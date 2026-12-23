@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scroll Builder: start on your phone</title><meta name="theme-color" content="#faf9f5"><link rel="icon" href="icono.svg">
+<style>
+@font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--ink:#17140f;--bg:#faf9f5;--red:#c9302a;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif}
+main{max-width:480px;min-height:100vh;min-height:100svh;margin:auto;padding:14px 20px 18px;display:flex;flex-direction:column}
+body.pc main{max-width:820px;justify-content:center;padding:40px 32px}
+h1{font:400 38px/1.04 Gloock,serif;letter-spacing:-.01em;margin:16px 0 6px;text-wrap:balance;outline:0}
+body.pc h1{font-size:64px}p{margin:0;color:var(--mut)}a{color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}h1:focus-visible{outline:0}
+header{display:flex;align-items:center;gap:10px;min-height:44px}header img{width:30px;height:30px}
+header b{font:400 20px/1 Gloock,serif;margin-right:auto}
+.lang{display:flex;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
+.lang button{font:600 13px/1 Inter;min-width:44px;height:40px;border:0;background:none;color:var(--ink);cursor:pointer}.lang [aria-pressed=true]{background:var(--ink);color:#fff}
+.bar{display:flex;gap:6px;margin-top:8px}.bar i{flex:1;height:8px;border:2px solid var(--ink);border-radius:9px}.bar i.on{background:var(--ink)}
+.f{display:block;margin-top:14px;font-weight:600}.f small{font-weight:400;color:var(--mut)}
+input,textarea{display:block;width:100%;font:16px/1.35 Inter,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:10px;padding:11px 13px;margin-top:6px;resize:none}
+::placeholder{color:#7a746c}
+.ac{list-style:none;margin:14px 0 0;padding:0;border-top:2px solid var(--ink)}
+.ac li{border-bottom:2px solid var(--line);padding:10px 0;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.ac p{font-size:14px;line-height:1.35}.ac a{grid-column:1/-1;justify-self:start;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
+.ac button{font:600 14px/1 Inter;min-height:44px;min-width:92px;border:2px solid var(--ink);border-radius:99px;background:#fff;color:var(--ink);cursor:pointer}.ac [aria-pressed=true]{background:var(--ink);color:#fff}
+.pie{margin-top:auto;padding-top:16px;display:grid;gap:4px}
+.b{font:400 23px/1.1 Gloock,serif;min-height:56px;border:3px solid var(--ink);border-radius:12px;background:var(--red);color:#fff;cursor:pointer;width:100%;padding:8px 14px}.b:active{transform:translateY(2px)}
+.t{font:600 15px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.err{color:#a3221d;font-weight:600;font-size:14px;min-height:20px}
+.mi{border:3px solid var(--ink);border-radius:14px;background:#fff;padding:12px 16px;margin-top:12px}.mi h2{font:400 21px/1.1 Gloock,serif;margin:0 0 6px}
+.mi ul{list-style:none;margin:0;padding:0}.mi li{display:flex;gap:10px;align-items:center;min-height:29px;font-size:15px}
+.mi li:before{content:"";flex:none;width:18px;height:18px;border:2px solid var(--ink);border-radius:50%}.mi li.ok:before{content:"✓";background:var(--ink);color:#fff;font:700 11px/14px Inter;text-align:center}
+.mi.falta{box-shadow:-5px 5px 0 #e8483d,5px 5px 0 var(--blue)}.cab{display:flex;align-items:flex-end;gap:12px}.cab div{flex:1}.cab img{width:84px;height:84px;object-fit:contain}
+.cmd{background:var(--ink);color:#fff;border-radius:14px;padding:20px;display:flex;gap:18px;align-items:center;margin:22px 0}.cmd code{flex:1;min-width:0;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;max-height:120px;overflow:auto}.cmd .b{width:150px;flex:none;border-color:#fff}
+.ps{margin:0;padding-left:22px;font-size:17px}.ps li{padding:5px 0}.nota{font-size:14px;margin-top:16px}
+@media(max-height:700px){h1{font-size:32px;margin-top:10px}.f{margin-top:7px}input,textarea{padding:9px 13px}.cab img{width:64px;height:64px}.mi{padding:9px 14px;margin-top:10px}.mi li{min-height:26px}.ac{margin-top:8px}.ac li{padding:6px 0}.pie{padding-top:10px}main{padding-bottom:10px}}
+@media(max-width:700px){body.pc main{padding:20px;justify-content:flex-start}body.pc h1{font-size:38px}.cmd{display:block}.cmd .b{width:100%;margin-top:14px}}
+</style></head><body><main>
+<header><img src="icono.svg" alt=""><b>Scroll Builder</b><div class="lang" role="group" aria-label="Language / Idioma"><button data-l="en">EN</button><button data-l="es">ES</button></div></header>
+<div id="v"></div><noscript><p>This page needs JavaScript. To install: https://scrollbuilder.dev</p></noscript>
+</main><script>
+// Todo queda en este teléfono (localStorage) hasta que la persona lo guarda con su cuenta (servicio de cuentas) o se
+// manda un enlace, donde va en el fragmento, que el navegador no manda a ningún servidor. Nunca se piden contraseñas.
+"use strict";
+const T={en:{
+ s1:"Let’s set you up.",s1p:"It takes two minutes.",user:"Pick a username",userh:"Lowercase letters and numbers.",userbad:"Use lowercase letters, numbers, dots or dashes.",
+ s2:"What do you want to build?",s2p:"Up to three. Each one gets its own folder.",p1:"First project",p2:"Second",p3:"Third",opt:"(optional)",idea:"What is the first one about?",ideaph:"A shop for hand-painted socks",ph:"Sock shop",
+ s3:"Your accounts",s3p:"Create the ones you are missing.",cl:"With a plan that includes Claude Code. It does the work.",gh:"Optional. To publish your code.",ts:"Optional app. Reaches your computer from anywhere.",mk:"Create account ↗",get:"Get the app ↗",have:"I have it",
+ next:"Next",back:"Back",half:"Half done.",halfp:"The rest is on your computer. Save it and continue when you are at it.",onph:"On your phone",onpc:"On your computer",un:"Username",pr:"projects",pr1:"project",nopr:"Projects: add them later",acc:"Claude account",accno:"Claude account: still to do",
+ i1:"Paste one command",i2:"Pick a password",i3:"Scan a code with this phone",save:"Save my progress",send:"Just send me a link",sent:"Copied. Paste it somewhere your computer can read.",sub:"Finish Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
+ hi:"Now the other half",hi0:"Install Scroll Builder",hip:"This command brings what you chose on your phone.",hig:"One command and you are in.",came:"I started on my phone",copy:"Copy",copied:"Copied",man:"Press Ctrl + C",
+ c0:"Install <a href='https://code.claude.com/docs/en/setup'>Claude Code</a> and sign in, if you have not yet.",c1:"Paste the command in a terminal. Linux, macOS, or Windows with WSL2.",c20:"Pick a password.",c2:"Pick a password. It creates your project folders if you say yes.",c3:"In Settings → Access, turn on remote access and scan the code with your phone. That is it.",
+ warn:"It is a beta, and agents run commands on your computer. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Read the security notes first</a>.",onphone:"You are on your phone. Open this link on your computer.",mine:"Start on this phone instead"},
+es:{
+ s1:"Vamos a prepararlo.",s1p:"Son dos minutos.",user:"Elige un usuario",userh:"Minúsculas y números.",userbad:"Usa minúsculas, números, puntos o guiones.",
+ s2:"¿Qué quieres construir?",s2p:"Hasta tres. Cada uno tendrá su carpeta.",p1:"Primer proyecto",p2:"Segundo",p3:"Tercero",opt:"(opcional)",idea:"¿De qué va el primero?",ideaph:"Una tienda de calcetines pintados a mano",ph:"Tienda de calcetines",
+ s3:"Tus cuentas",s3p:"Crea las que te falten.",cl:"Con un plan que incluya Claude Code. Hace el trabajo.",gh:"Opcional. Para publicar tu código.",ts:"App opcional. Llega a tu ordenador desde fuera.",mk:"Crear cuenta ↗",get:"Descargar la app ↗",have:"Ya la tengo",
+ next:"Siguiente",back:"Atrás",half:"Vas por la mitad.",halfp:"Lo que queda se hace en tu ordenador. Guárdalo y sigue cuando lo tengas delante.",onph:"En tu móvil",onpc:"En tu ordenador",un:"Usuario",pr:"proyectos",pr1:"proyecto",nopr:"Proyectos: los añades luego",acc:"Cuenta de Claude",accno:"Cuenta de Claude: pendiente",
+ i1:"Pega una orden",i2:"Pon una contraseña",i3:"Escanea un código con este móvil",save:"Guardar lo que llevo",send:"Solo envíame un enlace",sent:"Copiado. Pégalo donde tu ordenador pueda leerlo.",sub:"Termina Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
+ hi:"Ahora, la otra mitad",hi0:"Instala Scroll Builder",hip:"Esta orden trae lo que elegiste en el móvil.",hig:"Una orden y ya estás dentro.",came:"Empecé en el móvil",copy:"Copiar",copied:"Copiado",man:"Pulsa Ctrl + C",
+ c0:"Instala <a href='https://code.claude.com/docs/en/setup'>Claude Code</a> e inicia sesión, si aún no lo has hecho.",c1:"Pega la orden en una terminal. Linux, macOS o Windows con WSL2.",c20:"Pon una contraseña.",c2:"Pon una contraseña. Si dices que sí, crea las carpetas de tus proyectos.",c3:"En Ajustes → Acceso, activa el acceso desde fuera y escanea el código con el móvil. Ya está.",
+ warn:"Es una beta, y los agentes ejecutan órdenes en tu ordenador. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Lee antes las notas de seguridad</a>.",onphone:"Estás en el móvil. Abre este enlace en tu ordenador.",mine:"Empezar en este móvil"}};
+const CUENTAS="https://cuentas.sergimassabates.com",K="sb.start",URL_="https://scrollbuilder.dev/start/",CURL="curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh",V=document.getElementById("v");
+const D={paso:0,l:/^es/i.test(navigator.language)?"es":"en",u:"",p:["","",""],i:"",c:{}};
+try{const g=JSON.parse(localStorage.getItem(K));if(g&&typeof g==="object")Object.assign(D,g)}catch{}
+const guarda=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch{}};
+const movil=matchMedia("(max-width:700px)").matches||(matchMedia("(pointer:coarse)").matches&&!matchMedia("(any-pointer:fine)").matches);
+const codigo=()=>{const o={v:1,u:D.u,l:D.l,p:D.p.map(x=>x.trim()).filter(Boolean)};if(o.p.length&&D.p[0].trim()&&D.i.trim())o.i=D.i.trim();
+ return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
+let recibido=(location.hash.match(/^#pc=([A-Za-z0-9_-]{1,2000})$/)||[])[1]||"";
+if(recibido)try{const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(recibido.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));if(o.v!==1)throw 0;if(Object.hasOwn(T,o.l))D.l=o.l}catch{recibido=""}
+addEventListener("hashchange",()=>location.reload());
+let pc=!!recibido||!movil;
+// `e(etiqueta, atributos, ...hijos)`: los textos de la persona entran siempre como texto, nunca como HTML.
+const e=(n,a,...h)=>{const x=document.createElement(n);for(const k in a||{}){if(k==="on")x.onclick=a[k];else if(k==="html")x.innerHTML=a[k];else if(a[k]!==false&&a[k]!=null)x.setAttribute(k,a[k])}x.append(...h.filter(y=>y!=null));return x};
+const copia=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{return false}};
+const cabeza=(t,p)=>[e("h1",{tabindex:"-1"},t),e("p",{},p)];
+const ve=n=>{D.paso=n;guarda();pinta(true);scrollTo(0,0)};
+const pie=(sig,texto)=>e("div",{class:"pie"},e("button",{class:"b",type:"submit"},texto),D.paso?e("button",{class:"t",type:"button",on:()=>ve(D.paso-1)},T[D.l].back):null);
+const forma=(sig,...h)=>{const f=e("form",{novalidate:"",style:"display:flex;flex-direction:column;flex:1"},...h);f.onsubmit=x=>{x.preventDefault();sig()};return f};
+const campo=(et,op,attrs,val,pon)=>{const i=e(attrs.rows?"textarea":"input",{type:attrs.rows?null:"text",autocomplete:"off",...attrs});i.value=val;i.oninput=()=>{pon(i);guarda()};return e("label",{class:"f"},et,op?e("small",{}," "+op):null,i)};
+const P=[t=>{const err=e("p",{class:"err",role:"alert"});
+  const c=campo(t.user,"",{autocapitalize:"none",autocorrect:"off",spellcheck:"false",maxlength:32,placeholder:"ana"},D.u,i=>{D.u=i.value.trim().toLowerCase();err.textContent=""});
+  return forma(()=>{if(/^[a-z0-9][a-z0-9._-]{0,31}$/.test(D.u))ve(1);else{err.textContent=t.userbad;c.querySelector("input").focus()}},...cabeza(t.s1,t.s1p),c,e("p",{style:"font-size:14px;margin-top:6px"},t.userh),err,pie(0,t.next))},
+ t=>forma(()=>ve(2),...cabeza(t.s2,t.s2p),...[t.p1,t.p2,t.p3].map((n,k)=>campo(n,k?t.opt:"",{maxlength:40,placeholder:k?null:t.ph},D.p[k],i=>{D.p[k]=i.value})),
+  campo(t.idea,t.opt,{rows:2,maxlength:280,placeholder:t.ideaph},D.i,i=>{D.i=i.value}),pie(1,t.next)),
+ t=>forma(()=>ve(3),...cabeza(t.s3,t.s3p),e("ul",{class:"ac"},...[["claude","Claude",t.cl,t.mk,"https://claude.com/pricing"],["github","GitHub",t.gh,t.mk,"https://github.com/signup"],["tailscale","Tailscale",t.ts,t.get,"https://tailscale.com/download"]].map(([k,n,d,a,u])=>
+   e("li",{},e("div",{},e("b",{},n),e("p",{},d)),e("button",{type:"button","aria-pressed":String(!!D.c[k]),"aria-label":`${n}: ${t.have}`,on:x=>{D.c[k]=!D.c[k];guarda();x.currentTarget.setAttribute("aria-pressed",String(D.c[k]))}},t.have),e("a",{href:u,target:"_blank",rel:"noopener noreferrer"},a)))),pie(2,t.next)),
+ t=>{const n=D.p.filter(x=>x.trim()).length,li=(x,ok)=>e("li",{class:ok?"ok":null},x),aviso=e("p",{class:"err",role:"status",style:"color:var(--ink);overflow-wrap:anywhere"});
+  const manda=async()=>{const url=URL_+"#pc="+codigo();if(navigator.share)try{await navigator.share({title:t.sub,text:t.body,url});return}catch(x){if(x.name==="AbortError")return}
+   if(await copia(url)){aviso.textContent=t.sent;return}
+   const i=e("input",{readonly:"","aria-label":t.nocopy});i.value=url;V.querySelector(".mi").hidden=true;aviso.replaceChildren(t.nocopy,i);i.select()};
+  // La cuenta se pide aquí, al final. El formulario lleva lo elegido y el servicio lo guarda solo si entra.
+  const guardar=e("form",{method:"post",action:CUENTAS+"/preparar",style:"display:flex;flex-direction:column;flex:1"},e("input",{type:"hidden",name:"codigo",value:codigo()}),e("div",{class:"cab"},e("div",{},...cabeza(t.half,t.halfp)),e("img",{src:"lechuga.svg",alt:""})),
+   e("section",{class:"mi"},e("h2",{},t.onph),e("ul",{},li(`${t.un}: ${D.u}`,1),li(n?`${n} ${n===1?t.pr1:t.pr}`:t.nopr,n),li(D.c.claude?t.acc:t.accno,D.c.claude))),
+   e("section",{class:"mi falta"},e("h2",{},t.onpc),e("ul",{},li(t.i1),li(t.i2),li(t.i3))),aviso,
+   e("div",{class:"pie"},e("button",{class:"b",type:"submit"},t.save),e("div",{style:"display:flex;justify-content:space-between"},e("button",{class:"t",type:"button",on:()=>ve(2)},t.back),e("button",{class:"t",type:"button",on:manda},t.send))));return guardar}];
+function ordenador(t){const orden=CURL+(recibido?` -s -- --setup=${recibido}`:""),code=e("code",{tabindex:"0"},orden),b=e("button",{class:"b",type:"button","aria-live":"polite",on:async()=>{const ok=await copia(orden);if(!ok)getSelection().selectAllChildren(code);b.textContent=ok?t.copied:t.man;setTimeout(()=>{b.textContent=t.copy},2500)}},t.copy);
+ return e("div",{},...cabeza(recibido?t.hi:t.hi0,recibido?t.hip:t.hig),recibido?null:e("a",{class:"t",style:"display:inline-flex;align-items:center",href:CUENTAS+"/"},t.came),movil?e("p",{class:"err",role:"status"},t.onphone):null,e("div",{class:"cmd"},code,b),e("ol",{class:"ps"},...[t.c0,t.c1,recibido?t.c2:t.c20,t.c3].map(x=>e("li",{html:x}))),e("p",{class:"nota",html:t.warn}),movil?e("button",{class:"t",type:"button",on:()=>{pc=false;pinta(true)}},t.mine):null)}
+function pinta(foco){const t=T[D.l];document.documentElement.lang=D.l;document.body.classList.toggle("pc",pc);document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.l===D.l)));
+ if(D.paso>0&&!D.u)D.paso=0;D.paso=Math.min(Math.max(D.paso|0,0),3);
+ const barra=e("div",{class:"bar",role:"img","aria-label":`${D.paso+1} / 6`},...[0,1,2,3,4,5].map(k=>e("i",{class:k<D.paso?"on":null})));
+ V.style.cssText="display:flex;flex-direction:column;flex:1";if(pc)V.style.flex="none";
+ V.replaceChildren(...(pc?[ordenador(t)]:[barra,P[D.paso](t)]));if(foco)V.querySelector("h1").focus({preventScroll:true})}
+document.querySelector(".lang").onclick=x=>{const b=x.target.closest("button");if(b){D.l=b.dataset.l;guarda();pinta()}};
+pinta();
+</script></body></html>

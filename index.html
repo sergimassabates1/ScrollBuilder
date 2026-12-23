@@ -163,4 +163,6 @@ new IntersectionObserver(async(e,o)=>{if(!e[0].isIntersecting)return;o.disconnec
 // los SVG se pintan una vez a mapa de bits: así el scroll va fluido
 im=L.map((i,k)=>{const[w,h]=k<2?[MW*Q,MH*Q]:[1600,400],b=Object.assign(document.createElement("canvas"),{width:w,height:h});b.getContext("2d").drawImage(i,0,0,w,h);return b});sec.classList.add("ok");mide();mira()},{rootMargin:"900px"}).observe(sec);
 addEventListener("scroll",mira,{passive:true});addEventListener("resize",()=>{mide();mira()});if(quieto)sec.classList.add("quieto")})();
+// Desde un móvil, instalar empieza en /start: se prepara aquí y se termina en el ordenador (BAN-165).
+if(matchMedia("(max-width:700px)").matches||(matchMedia("(pointer:coarse)").matches&&!matchMedia("(any-pointer:fine)").matches))document.querySelectorAll('a[href="#install"]').forEach(a=>a.href="start/");
 </script></body></html>
