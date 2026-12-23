@@ -123,6 +123,7 @@ def test_sin_sesion_y_sin_csrf(cliente: TestClient) -> None:
         ("/api/plugins/notas/llamar", llamada),
         ("/api/plugins/instalar", {}),
         ("/api/plugins/quitar", {"id": "notas"}),
+        ("/api/plugins/automaticas", {"id": "notas", "activo": True}),
         ("/api/plugins/mirar", {}),
         ("/api/plugins/notas/publicar", {}),
         ("/api/plugins/notas/publicar/preparar", {}),

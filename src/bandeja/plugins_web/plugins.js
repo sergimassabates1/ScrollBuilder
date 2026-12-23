@@ -29,7 +29,7 @@
     recom: null, deSerie: [], lista: null, errorLista: "", cuandoLista: 0, pidiendo: null,
     catalogo: null, errorCat: null, cargandoCat: false, cuandoCat: 0,
     tab: "descubrir", q: "", abierta: "", detalle: new Map(), ocupado: new Set(), errores: new Map(),
-    fichas: {}, favoritos: new Set(), marcando: new Set(), cifras: {}, leyendo: new Set(), quitando: "", borrarDatos: false, nuevas: new Map(), mirados: new Map(), publicar: null,
+    fichas: {}, favoritos: new Set(), marcando: new Set(), cifras: {}, leyendo: new Set(), avisoAuto: "", quitando: "", borrarDatos: false, nuevas: new Map(), mirados: new Map(), publicar: null,
   };
 
   // --- piezas -----------------------------------------------------------------------------------------
@@ -464,10 +464,10 @@
       h("p", {}, trazo("M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2zM3.6 3.6l6.8 6.8", "no"), h("span", {}, h("b", {}, permisos.some((p) => p.id === "chat.skills") ? "Su pantalla no podrá: " : "No podrá: "), noPodra(permisos))));
   }
   // Lo que Claude sabrá hacer con él en el chat. Antes de instalar, con el texto entero de cada skill.
-  function skills(lista, id) {
+  function skills(lista, id, puestas) {
     if (!Array.isArray(lista) || !lista.length) return null;
     return h("div", { class: "pl-skills" }, h("p", {}, h("b", {}, "En el chat: "), "Claude las usa solo cuando toca, o las pides tú escribiendo «/»."),
-      lista.some((s) => s.texto) ? h("p", { class: "pl-nota" }, "Son instrucciones para Claude, que trabaja con los permisos de tu chat. Ábrelas y léelas antes de aceptar.") : null,
+      !puestas && lista.some((s) => s.texto) ? h("p", { class: "pl-nota" }, "Son instrucciones para Claude, que trabaja con los permisos de tu chat. Ábrelas y léelas antes de aceptar.") : null,
       h("ul", {}, lista.map((s) => {
         const cabeza_ = [h("b", {}, txt(s.nombre, 40)), " · ", txt(s.descripcion, 300)];
         if (!s.texto) return h("li", {}, cabeza_);
@@ -476,6 +476,29 @@
           h("summary", { "data-foco": `sk-${clave}` }, cabeza_,
           h("span", { class: "pl-leer" }, h("span", { class: "chev", "aria-hidden": "true" }, "›"), ` Leer las instrucciones · ${cuenta(n, "línea", "líneas")}`)), h("pre", { tabindex: "0" }, txt(s.texto, 50000))));
       })));
+  }
+  // «Usar también en tareas automáticas»: apagado de serie; encenderlo pide leer el riesgo. Solo con skills aceptadas.
+  function automaticas(p) {
+    if (!p.huella || p.bloqueado) return null;
+    const clave = `a:${p.id}`, si = !!p.automaticas, avisando = !si && S.avisoAuto === p.id, ocupado = S.ocupado.has(clave);
+    const poner_ = (activo) => {
+      S.ocupado.add(clave); S.errores.delete(clave);
+      pintar();
+      pedir("/api/plugins/automaticas", { id: p.id, activo, huella: p.huella })
+        .then(() => { S.avisoAuto = ""; return recargarLista(); })
+        .catch((e) => { S.errores.set(clave, motivo(e)); S.avisoAuto = ""; return recargarLista(); })
+        .finally(() => { S.ocupado.delete(clave); pintar(); });
+    };
+    return h("div", { class: "pl-auto" },
+      h("button", { class: "pl-sw", type: "button", role: "switch", "aria-checked": String(si), disabled: ocupado, "data-foco": clave,
+        onclick: () => { if (si) poner_(false); else { S.avisoAuto = avisando ? "" : p.id; pintar(); } } },
+        h("span", { class: "pl-pista", "aria-hidden": "true" }), "Usar también en tareas automáticas"),
+      avisando ? h("div", { class: "pl-riesgo", role: "group", "aria-label": "Antes de encenderlo" },
+        h("p", {}, "Claude seguirá estas instrucciones sin nadie delante y con los permisos de cada tarea. Enciéndelo solo si las has leído y te fías."),
+        h("div", { class: "pl-acciones" }, boton("Encender", () => poner_(true), { pri: true, foco: `${clave}-si`, no: ocupado }),
+          boton("Cancelar", () => { S.avisoAuto = ""; pintar(); }, { foco: `${clave}-no` })))
+        : h("p", { class: "pl-nota" }, si ? "Encendido. Si cambian sus instrucciones, se apaga solo." : "Apagado: solo se usan en tus chats."),
+      S.errores.has(clave) ? h("p", { class: "pl-mal", role: "alert" }, S.errores.get(clave)) : null);
   }
   // El botón que decide y su aviso, fijos al pie de la ficha abierta: se ven sin desplazar, también con una skill abierta.
   const piePara = (origen, ...hijos) => h("div", { class: "pl-pie" }, h("p", { class: "pl-nota" }, String(origen).startsWith("incluido:") ? "Viene con Scroll Builder." : AVISO), ...hijos);
@@ -542,7 +565,7 @@
     const clave = `i:${p.id}`, o = p.origen || {}, nueva = S.nuevas.get(p.id), abierta = S.abierta === clave;
     const carpeta = o.tipo === "carpeta", ocupado = S.ocupado.has(clave), nombre = txt(p.nombre || p.id, 40);
     const permisos = (Array.isArray(p.permisos) ? p.permisos : []).map((x) => ({ id: x, texto: txt((PERMISOS[x] || x) + textoPermiso(x, p), 2000) }));
-    const pie = [o.repo ? `por ${txt(o.repo, 140).split("/")[0]}` : "", p.version ? `versión ${txt(p.version, 20)}` : "", carpeta ? "desde una carpeta tuya" : "", o.tipo === "incluido" ? "viene con Scroll Builder" : "", o.tipo === "incluido" ? instalaciones(p.id) : "", ...numeros(o.repo)].filter(Boolean).join(" · ");
+    const pie = [o.repo ? `por ${txt(o.repo, 140).split("/")[0]}` : "", p.version ? `versión ${txt(p.version, 20)}` : "", carpeta ? "desde una carpeta tuya" : "", o.tipo === "incluido" ? "viene con Scroll Builder" : "", p.automaticas ? "en tareas automáticas" : "", o.tipo === "incluido" ? instalaciones(p.id) : "", ...numeros(o.repo)].filter(Boolean).join(" · ");
     const claveNueva = `u:${p.id}`;
     let abajo = null;
     if (S.quitando === p.id) {
@@ -553,7 +576,7 @@
         h("div", { class: "pl-acciones" }, boton("Sí, quitar", () => quitar(p), { pri: true, foco: `si-${p.id}`, no: ocupado }), boton("No", () => { S.quitando = ""; pintar(); }, { foco: `no-${p.id}` })));
     } else if (abierta) {
       const sube = S.detalle.get(claveNueva);
-      abajo = sube && nueva ? detalle(claveNueva) : h("div", { class: "pl-det" }, lineas(permisos), skills(p.skills, p.id), o.tipo === "github" ? h("p", { class: "pl-meta" }, enlaceGithub(`https://github.com/${o.repo}`, "Ver el código")) : o.ruta ? h("p", { class: "pl-meta pl-mono" }, txt(o.ruta, 300)) : null);
+      abajo = sube && nueva ? detalle(claveNueva) : h("div", { class: "pl-det" }, lineas(permisos), skills(p.skills, p.id, true), automaticas(p), o.tipo === "github" ? h("p", { class: "pl-meta" }, enlaceGithub(`https://github.com/${o.repo}`, "Ver el código")) : o.ruta ? h("p", { class: "pl-meta pl-mono" }, txt(o.ruta, 300)) : null);
     }
     // La actualización se mira aquí mismo: enseña lo que pide la versión nueva y se confirma.
     const actualizar = () => {
@@ -577,6 +600,7 @@
       h("div", { class: "pl-fila" }, icono(p),
         cabezaFila(clave, Object.assign({}, p, { nombre }), () => { S.detalle.delete(claveNueva); abrirFila(clave); }, pie, txt(p.autor, 60)),
         botonFavorito(claveDe(p), nombre), galon(clave)),
+      p.automaticas_apagada ? h("p", { class: "pl-det pl-mal", role: "status" }, "Han cambiado sus instrucciones: se apagó «Usar también en tareas automáticas».") : null,
       p.bloqueado ? h("p", { class: "pl-det pl-mal" }, "Bloqueado: no se puede abrir. Quítalo.") : p.error ? h("p", { class: "pl-det pl-mal" }, `No se puede abrir: ${txt(p.error)}`) : null,
       h("div", { class: "pl-botones" },
         abrible(p) ? boton("Abrir", () => abrir(p.id), { foco: `abrir-${p.id}`, etiqueta: `Abrir ${nombre}` }) : null,
@@ -701,7 +725,9 @@
   const borradores = new Map(); // id -> lo que estaba a medias
   const PISTA = "Pide un cambio…", EN_CURSO = new Set(["queued", "running"]);
   function crearAcoplado(p, avisar, marco) {
-    const m = memoria.leer(p.id);
+    // Un plugin con varios asuntos (p. ej. marcas) pone un `hilo` por cada uno: conversación, proyecto y borrador propios.
+    let clave = p.id, m = memoria.leer(clave), hay = null, pide = "", pendiente = null;
+    const fallidos = new Set(); // hilos cuyo envío falló mientras se miraba otro
     let sobre = "", enviando = false, reloj = 0, visto = "", fallos = 0, pasos = 0;
     // Lo que pone el plugin (la etiqueta o un borrador) hay que poder leerlo antes de enviarlo: «Enviar» espera un momento.
     // Tras un envío no admite borradores hasta que se vuelve a tocar el plugin: un doble toque no manda uno suyo.
@@ -715,7 +741,7 @@
     const proyecto = h("select", { class: "pl-ac-proy", "aria-label": "Proyecto donde trabaja Claude", title: "Proyecto donde trabaja Claude" });
     const punto = h("span", { class: "pl-ac-punto", "aria-hidden": "true" }), dice = h("div", { class: "pl-ac-dice", role: "status" });
     const abrirla = h("button", { class: "btn sm", type: "button", onclick: () => BandejaExt.abrirSesion(m.sesion) }, "Conversación ›");
-    const otra = h("button", { class: "btn sm", type: "button", title: "Empezar otra conversación", onclick: () => { delete m.sesion; memoria.guardar(p.id, m); clearTimeout(reloj); pintarEstado(null); campo.focus(); } }, "Nueva");
+    const otra = h("button", { class: "btn sm", type: "button", title: "Empezar otra conversación", onclick: () => { delete m.sesion; memoria.guardar(clave, m); clearTimeout(reloj); pintarEstado(null); campo.focus(); } }, "Nueva");
     const estado = h("div", { class: "pl-ac-estado", hidden: true }, punto, dice, abrirla, otra);
     const nodoA = h("form", { class: "pl-ac" }, estado, h("div", { class: "pl-ac-caja" }, h("div", { class: "pl-ac-cab" }, chip, proyecto), h("div", { class: "pl-ac-fila" }, campo, enviar)));
 
@@ -749,7 +775,8 @@
         if (visto === "va" && !va) avisar(); // ha terminado: el plugin vuelve a leer lo suyo
         visto = va ? "va" : "fin"; sigue = va;
       } catch (e) {
-        if (e && e.status === 404) { delete m.sesion; memoria.guardar(p.id, m); pintarEstado(null); return; }
+        if (m.sesion !== sesion) return;
+        if (e && e.status === 404) { delete m.sesion; memoria.guardar(clave, m); pintarEstado(null); return; }
         if (++fallos > 5) { pintarEstado({ e: "mal", texto: "No llega el ordenador. Ábrela para ver cómo va." }); return; }
       }
       if (sigue) reloj = setTimeout(mirarla, document.hidden ? 15000 : 3000);
@@ -758,34 +785,63 @@
       const escrito = campo.value.trim();
       if (!escrito || enviando || Date.now() < quieto) return;
       const texto = sobre ? `Sobre: ${sobre} (lo indica el plugin «${txt(p.nombre, 40)}»)\n\n${escrito}` : escrito; // la etiqueta se ve entera
+      const suya = clave, mm = m, scope = proyecto.value; // si se cambia de hilo a medias, la respuesta es del que envió
       enviando = true; ajustar();
       pintarEstado({ e: "va", texto: "Enviando…" });
       try {
-        if (m.sesion) await pedir(`/api/sesiones/${encodeURIComponent(m.sesion)}/mensajes`, { texto });
+        if (mm.sesion) await pedir(`/api/sesiones/${encodeURIComponent(mm.sesion)}/mensajes`, { texto });
         else {
-          const r = await pedir("/api/sesiones", { texto, scope: proyecto.value, ...(ESP && ESP.activo && ESP.activo.id === p.id ? { espacio: p.id } : {}) });
-          m.sesion = r.session.id; memoria.guardar(p.id, m);
+          const r = await pedir("/api/sesiones", { texto, scope, ...(ESP && ESP.activo && ESP.activo.id === p.id ? { espacio: p.id } : {}) });
+          mm.sesion = r.session.id; mm.scope = scope; memoria.guardar(suya, mm);
         }
-        campo.value = ""; suyo = ""; enviadoA = Date.now(); pasos = 0; borradores.delete(p.id); visto = "va";
+        borradores.delete(suya); enviadoA = Date.now();
+        if (suya !== clave) return;
+        m = mm;
+        campo.value = ""; suyo = ""; pasos = 0; visto = "va";
         pintarEstado({ e: "va", texto: "Claude está en ello…" });
         reloj = setTimeout(mirarla, 1200);
-      } catch (e) { pintarEstado({ e: "mal", texto: `No se ha enviado. ${motivo(e)}` }); } finally { enviando = false; ajustar(); }
+      } catch (e) { if (suya !== clave) { borradores.set(suya, escrito); fallidos.add(suya); } else pintarEstado({ e: "mal", texto: `No se ha enviado. ${motivo(e)}` }); } finally { enviando = false; ajustar(); }
     }
     nodoA.addEventListener("submit", (e) => { e.preventDefault(); mandar(); });
-    campo.addEventListener("input", () => { borradores.set(p.id, campo.value); ajustar(); });
+    campo.addEventListener("input", () => { borradores.set(clave, campo.value); ajustar(); });
     campo.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !estrecho) { e.preventDefault(); mandar(); } });
     // Cambiar de proyecto es empezar otra conversación: la de antes sigue en Chat.
-    proyecto.addEventListener("change", () => { m.scope = proyecto.value; delete m.sesion; memoria.guardar(p.id, m); clearTimeout(reloj); pintarEstado(null); });
+    proyecto.addEventListener("change", () => { m.scope = proyecto.value; delete m.sesion; memoria.guardar(clave, m); clearTimeout(reloj); pintarEstado(null); });
+    // El que se eligió la última vez en este hilo; si no, el que pide el plugin; si no, el primero. Siempre a la vista.
+    const elegir = () => {
+      if (!hay) return;
+      const vale = (v) => hay.some((s) => s.id === v);
+      proyecto.value = m.scope !== undefined && (m.scope === "" || vale(m.scope)) ? m.scope : vale(pide) ? pide : hay.length ? hay[0].id : "";
+    };
+    const cambiarHilo = (nueva) => {
+      // Solo se guarda lo que ha escrito la persona: un borrador del plugin no espera escondido en otro hilo.
+      clearTimeout(reloj); if (campo.value === suyo) borradores.delete(clave); else borradores.set(clave, campo.value);
+      clave = nueva; m = memoria.leer(clave); visto = ""; pasos = 0; fallos = 0; suyo = "";
+      campo.value = borradores.get(clave) || ""; deEl = !!campo.value;
+      const fallo = fallidos.delete(clave);
+      elegir(); pintarEstado(fallo ? { e: "mal", texto: "No se envió. Tu mensaje sigue aquí." } : null); calma();
+      if (!fallo) mirarla(); // si no, el «Hecho.» del mensaje anterior taparía el aviso
+    };
     pedir("/api/scopes").then((l) => {
-      const hay = (Array.isArray(l) ? l : []).filter((s) => s && typeof s.id === "string");
+      hay = (Array.isArray(l) ? l : []).filter((s) => s && typeof s.id === "string");
       poner(proyecto, ...hay.map((s) => h("option", { value: s.id }, txt(s.name || s.id, 40))), h("option", { value: "" }, "Sin proyecto"));
-      proyecto.value = m.scope !== undefined && (m.scope === "" || hay.some((s) => s.id === m.scope)) ? m.scope : hay.length ? hay[0].id : "";
+      elegir(); calma();
     }).catch(() => poner(proyecto, h("option", { value: "" }, "Sin proyecto")));
-    campo.value = borradores.get(p.id) || ""; deEl = !!campo.value;
+    campo.value = borradores.get(clave) || ""; deEl = !!campo.value;
     requestAnimationFrame(() => { ajustar(); mirarla(); });
-    return {
+    // Con la persona escribiendo aquí, nada cambia de hilo bajo sus dedos: se hace cuando sale.
+    nodoA.addEventListener("focusout", () => setTimeout(() => { if (pendiente && !nodoA.contains(document.activeElement)) acoplado.contexto(pendiente); }));
+    const acoplado = {
       nodo: nodoA,
       contexto(c) {
+        if (c.hilo !== undefined && !(typeof c.hilo === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(c.hilo))) return null;
+        const nueva = c.hilo ? `${p.id}/${c.hilo}` : p.id;
+        pendiente = null;
+        if (nueva !== clave) {
+          if (nodoA.contains(document.activeElement)) { pendiente = { ...c, borrador: "" }; return { borrador: false }; }
+          pide = typeof c.proyecto === "string" ? c.proyecto : "";
+          cambiarHilo(nueva);
+        }
         const nuevo = limpio(c.sobre, 120);
         if (nuevo !== sobre) { sobre = nuevo; chip.textContent = sobre ? `Sobre: ${sobre}` : ""; chip.hidden = !sobre; calma(); }
         campo.placeholder = limpio(c.pista, 60) || PISTA;
@@ -795,10 +851,11 @@
         if (!libre || (!b && !suyo)) return { borrador: false };
         campo.value = suyo = b; deEl = !!b; calma();
         if (campo.scrollHeight > campo.clientHeight + 1) { campo.value = suyo = ""; ajustar(); } // ni así cabe: no entra
-        borradores.set(p.id, campo.value);
+        borradores.delete(clave);
         return { borrador: !!campo.value };
       },
     };
+    return acoplado;
   }
 
   function crearMarco(id) {
@@ -816,6 +873,12 @@
     // Una sola cosa a la vez: la última que ha pedido el plugin. Recién puesta no responde, para que no cambie bajo el dedo.
     let ofrecidoA = 0;
     const ofrecer = (nodoO) => { ofrecidoA = Date.now(); poner(hueco, nodoO); };
+    // Un enlace o un fichero propuesto se va al usarlo o al minuto: si no, se quedaría junto a otra cosa.
+    const ofrecerUnRato = (nodoO) => {
+      ofrecer(nodoO);
+      nodoO.addEventListener("click", () => setTimeout(() => nodoO.remove(), 0));
+      setTimeout(() => nodoO.remove(), 60000);
+    };
     hueco.addEventListener("click", (e) => { if (Date.now() - ofrecidoA < 800) { e.preventDefault(); e.stopPropagation(); } }, true);
     const oir = (ev) => {
       if (!vivo || vivo.oir !== oir) return;
@@ -831,20 +894,21 @@
       try { peso = JSON.stringify(args).length; } catch (_) { /* no va en JSON */ }
       if (peso > 300000) { contestar({ error: "demasiado_grande" }); return; }
       if (d.metodo === "chat.contexto") {
-        contestar(acoplado ? { resultado: acoplado.contexto(args) } : { error: "sin_permiso" });
+        const r = acoplado && acoplado.contexto(args);
+        contestar(!acoplado ? { error: "sin_permiso" } : r ? { resultado: r } : { error: "hilo_no_valido" });
         return;
       }
       if (d.metodo === "enlaces.proponer") {
         const u = permitido(p, "enlaces.proponer") ? urlSegura(args.url) : null;
         if (!u) { contestar({ error: "enlace_no_valido" }); return; }
         const resto = `${u.pathname === "/" ? "" : u.pathname}${u.search}${u.hash}`; // el dominio, siempre entero
-        ofrecer(h("a", { class: "btn sm pl-mensaje", href: u.href, target: "_blank", rel: "noopener noreferrer", title: u.href }, `Abrir ${u.host}${resto.length > 30 ? `${resto.slice(0, 29)}…` : resto} ↗`));
+        ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: u.href, target: "_blank", rel: "noopener noreferrer", title: u.href }, `Abrir ${u.host}${resto.length > 30 ? `${resto.slice(0, 29)}…` : resto} ↗`));
         contestar({ resultado: true });
         return;
       }
       if (d.metodo === "datos.descargar") {
         if (typeof args.nombre !== "string" || !MEDIO.test(args.nombre)) { contestar({ error: "nombre_no_valido" }); return; }
-        ofrecer(h("a", { class: "btn sm pl-mensaje", href: `/api/plugins/${id}/medios/${args.nombre}`, download: args.nombre }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
+        ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: `/api/plugins/${id}/medios/${args.nombre}`, download: args.nombre }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
         contestar({ resultado: true });
         return;
       }

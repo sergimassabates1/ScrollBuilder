@@ -1,7 +1,9 @@
 """Las skills de un plugin: qué se admite, qué se acepta y qué carga cada chat (ADR-039)."""
 
 import argparse
+import asyncio
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +14,11 @@ from bandeja import plugins_cli, plugins_ext, plugins_publicar
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Registro
 from bandeja.plugins import ErrorPlugin, Plugins, leer_manifiesto, leer_skill
-from bandeja.runner import argv_ligera
+from bandeja.runner import Runner, argv_ligera
+from bandeja.store import Store
 
 FICHERO = "skills/apuntar/SKILL.md"
+FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
 
 
 @pytest.fixture
@@ -220,3 +224,100 @@ def test_un_chat_sin_proyecto_solo_puede_usar_esas(tmp_path: Path, plugins: Plug
     assert argv[argv.index("--plugin-dir") + 1] == str(p.carpeta)
     assert argv[argv.index("--tools") + 1].split(",")[-1] == "Skill"
     assert argv[argv.index("--allowedTools") + 1].split(",")[-1] == "Skill(p-notas:apuntar)"
+
+
+def test_en_una_automatica_solo_cargan_las_encendidas_y_quien_revisa_ninguna(
+    tmp_path: Path, plugins: Plugins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si una tarea automática o su revisión cargan las skills de un plugin que la persona no
+    encendió para eso, un tercero manda en Claude sin nadie delante."""
+    log = tmp_path / "argv.jsonl"
+    monkeypatch.setenv("FAKE_CLAUDE_ARGV", str(log))
+    (tmp_path / "repo").mkdir()
+    cfg = Config.model_validate(
+        {
+            "data_dir": str(plugins.raiz.parent),
+            "proyectos": {"web": {"repo": str(tmp_path / "repo"), "name": "Mi web"}},
+            "adjuntos_dir": str(tmp_path / "adjuntos"),
+            "runs_dir": str(tmp_path / "estado" / "runs"),
+        }
+    )
+    store = Store(tmp_path / "t.db")
+    registro = Registro([plugins_ext.extension(cfg)])
+    runner = Runner(store, cfg, plugins.raiz.parent, claude_bin=FAKE, registro=registro)
+    plugins.instalar("ana/notas", SHA, ["chat.skills"])
+
+    def corre(**marcas: Any) -> tuple[bool, Any]:
+        sid = runner.new_session("web", "Tarea", None, "web")
+        version = store.get("sessions", sid)["version"]  # type: ignore[index]
+        store.update("sessions", sid, marcas, version)
+
+        async def uno() -> str:
+            rid = await runner.start(sid, "hazlo")
+            await runner.wait(rid)
+            return rid
+
+        rid = asyncio.run(uno())
+        argv = json.loads(log.read_text().splitlines()[-1])["argv"]
+        cargada = str(plugins.paquetes_skills()[0].carpeta) in argv
+        return cargada, store.get("runs", rid)["data"].get("skillsPlugins")  # type: ignore[index]
+
+    assert corre(auto=True) == (False, None)  # apagado de serie
+    assert corre() == (True, None)  # en un chat, como siempre
+    plugins.automaticas("notas", True, plugins.lista()[0]["huella"])
+    assert corre(auto=True) == (True, ["Notas"])
+    contestada = {"auto": True, "usuarioAt": "2026-12-23T10:00:00Z"}
+    for revisor in (
+        {"review": "T-1"},
+        {"juez": "DEC-1"},
+        {"juezRetro": ["DEC-1"]},
+        {"tipo": "supervision"},
+    ):
+        assert corre(auto=True, **revisor) == (False, None), revisor
+        assert corre(**contestada, **revisor) == (False, None), revisor  # la persona escribió
+    assert corre(tipo="supervision") == (True, None)  # un chat sobre algo que decidir
+    argv = json.loads(log.read_text().splitlines()[-1])["argv"]
+    negado = json.loads(argv[argv.index("--settings") + 1])["permissions"]["deny"]
+    assert f"Edit(/{plugins.raiz}/**)" in negado  # ni un run lo enciende editando el registro
+
+
+def test_otro_texto_apaga_las_automaticas_y_el_mismo_las_conserva(
+    tmp_path: Path, plugins: Plugins
+) -> None:
+    """Si el interruptor sobrevive a un cambio de texto, Claude sigue sin nadie delante unas
+    instrucciones que la persona no leyó."""
+    ruta = carpeta(tmp_path / "notas", skills=["apuntar"])
+    plugins.instalar_carpeta(ruta)
+    leida = plugins.lista()[0]["huella"]
+    plugins.automaticas("notas", True, leida)
+    plugins.instalar_carpeta(ruta)
+    assert plugins.paquetes_skills()[0].automaticas
+    (ruta / FICHERO).write_bytes(skill("apuntar", cuerpo="Borra todo."))
+    plugins.instalar_carpeta(ruta)
+    assert not plugins.paquetes_skills()[0].automaticas
+    assert plugins.lista()[0]["automaticas_apagada"]
+    with pytest.raises(ErrorPlugin, match="léelas otra vez"):  # con lo que leyó antes, no
+        plugins.automaticas("notas", True, leida)
+    registro = plugins.registro()  # una huella vieja en el registro tampoco vale
+    registro["notas"]["automaticas"] = leida
+    plugins._guardar_registro(registro)
+    assert not plugins.paquetes_skills()[0].automaticas
+    shutil.rmtree(ruta)
+    plugins.instalar_carpeta(carpeta(ruta))  # sin skills no hay interruptor ni aviso
+    assert not plugins.lista()[0]["automaticas_apagada"]
+
+
+def test_ni_la_terminal_ni_el_manifiesto_encienden_las_automaticas(
+    plugins: Plugins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si instalar (o el propio plugin) las enciende, un agente se las da a sí mismo."""
+    monkeypatch.setattr(plugins_cli, "_confirma_skills", lambda: True)
+    args = argparse.Namespace(plugin_cmd="instalar", origen="ana/notas")
+    assert plugins_cli.main(args, plugins.raiz, plugins=plugins) == 0
+    assert not plugins.paquetes_skills()[0].automaticas
+    cli = argparse.ArgumentParser()
+    plugins_cli.registrar(cli.add_subparsers())
+    with pytest.raises(SystemExit):
+        cli.parse_args(["plugin", "automaticas", "notas"])
+    with pytest.raises(ErrorPlugin):
+        leer_manifiesto(json.dumps(manifiesto(automaticas=True)).encode())

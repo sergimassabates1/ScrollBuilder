@@ -228,6 +228,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "dictado-puro.js",
         "enlaces.js",
         "espacios.js",
+        "fonts",
         "icon-180.png",
         "icon-192.png",
         "icon-512.png",

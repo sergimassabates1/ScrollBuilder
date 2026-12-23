@@ -2,7 +2,8 @@
 
 [English](README.md) · **Español**
 
-**Todos tus proyectos de Claude Code en una sola bandeja, desde el ordenador y el móvil.** Ves qué
+**Tus proyectos de Claude Code en una sola bandeja, desde el ordenador y el móvil.** Reúne las
+conversaciones que empiezas desde Scroll Builder, no las sesiones que abres en tu terminal. Ves qué
 conversaciones te necesitan, cuáles están trabajando y cuáles han terminado, contestas con un botón y
 tienes a la vista tu uso de Claude y tu gasto en APIs. Es una web que corre en tu propio equipo, con
 tu propia sesión de Claude Code.
@@ -24,7 +25,7 @@ tu propia sesión de Claude Code.
 ![Scroll Builder en el ordenador, con una conversación abierta, y en el móvil, con una pregunta por contestar](docs/img/hero.png)
 
 > **Antes de instalarlo**
-> - **La interfaz está solo en español** por ahora.
+> - **La interfaz está en español por ahora**, y la documentación detallada también.
 > - Proyecto independiente. **No está afiliado con Anthropic**, ni respaldado ni mantenido por ella.
 > - No incluye ni modifica Claude Code: lanza **el que tú instalaste**, con tu sesión, y no lee ni
 >   guarda tus credenciales. **Una instalación por persona**; no compartas la cuenta.
@@ -128,7 +129,9 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
 - **Claude Code corre con el modo de permisos `auto`:** no se pide permiso para cada acción. Hay
   reglas que permiten y deniegan, y el clasificador de Claude Code decide el resto. De serie, una
   sesión en un proyecto puede leer ficheros, editar en tus carpetas de proyecto, en la carpeta de
-  datos y en `/tmp`, ejecutar `python3` y `uv run` y hacer commits sin preguntar. **Subir, abrir y
+  datos y en `/tmp`, hacer commits y pasar los tests con `uv run pytest` (que ejecuta código del
+  proyecto) sin preguntar. Casi todas las demás órdenes, como ejecutar un script, las decide el
+  clasificador de Claude Code. **Subir, abrir y
   fusionar PR viene apagado en una instalación nueva.** Las reglas hacen lo que pueden, **no son
   una caja de arena**: es como dejar a Claude Code trabajando solo con tu usuario. En la configuración,
   `permission_mode` admite `acceptEdits` o `dontAsk`; no hay `bypassPermissions`.
@@ -165,8 +168,8 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   instalados o en favoritos (los totales son públicos). Nunca lo que escribes o contesta Claude, nombres de proyectos, rutas,
   claves ni usuarios. El servidor no guarda tu IP. En Ajustes ves el envío exacto y puedes borrar tus
   datos; ahí y en [docs/privacidad.md](docs/privacidad.md) está quién responde de ellos.
-- **Otras conexiones.** Claude Code habla con Anthropic. La web carga sus tipografías de Google
-  Fonts. Lo que actives (voz en la nube, Gmail, imágenes, OpenCode, acceso remoto, avisos push, copia
+- **Otras conexiones.** Claude Code habla con Anthropic. La web sirve sus propias
+  tipografías. Lo que actives (voz en la nube, Gmail, imágenes, OpenCode, acceso remoto, avisos push, copia
   en git) manda datos al servicio correspondiente.
 
 ¿Has encontrado un fallo de seguridad? Mira [SECURITY.md](SECURITY.md).

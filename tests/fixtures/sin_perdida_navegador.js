@@ -6,12 +6,14 @@ const { chromium } = require(process.argv[2]);
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let caido = false;
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["microphone"] });
   const errores = [];
   const abrirPagina = async () => {
     const p = await ctx.newPage();
+    await p.routeWebSocket(/api\/voz\/ws/, (ws) => (caido ? ws.close() : ws.connectToServer()));
     p.on("pageerror", (e) => errores.push(e.message));
     await p.goto(base);
     if (await p.locator('input[name="usuario"]').isVisible().catch(() => false)) {
@@ -83,7 +85,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- C. un /parcial falla en plena grabación: el texto en vivo vuelve solo, sin esperar a parar ---
   await abrirChat(p);
   let parciales = 0;
-  await p.route("**/api/voz/parcial*", (route) => {
+  caido = true; await p.route("**/api/voz/parcial*", (route) => {
     if (parciales < 1) { parciales++; return route.abort(); }
     return route.continue();
   });
@@ -99,11 +101,11 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.parcialesAbortadosC = parciales;
   await esperar(async () => (await guardados(p)).items === 0, 5000);
   out.guardadosC = await guardados(p);
-  await p.unroute("**/api/voz/parcial*");
+  caido = false; await p.unroute("**/api/voz/parcial*");
   await p.fill(".c-componer textarea", "");
 
   // --- D. el PC deja de contestar al parar: pasados 10 s el micro queda libre y el dictado, guardado ---
-  await p.route("**/api/voz/**", (route) => route.abort());
+  caido = true; await p.route("**/api/voz/**", (route) => route.abort());
   await p.click(".c-componer .voz-btn");
   await dormir(2000);
   await p.click(".c-componer .voz-btn");
@@ -114,7 +116,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.guardadosD = await guardados(p);
   out.cuadroD = await p.inputValue(".c-componer textarea");
   await p.screenshot({ path: `${carpeta}/sin-perdida-dictado-guardado.png` });
-  await p.unroute("**/api/voz/**"); // vuelve el PC
+  caido = false; await p.unroute("**/api/voz/**"); // vuelve el PC
   await esperar(async () => (await p.inputValue(".c-componer textarea")).includes("hola equipo"), 40000);
   out.textoD = await p.inputValue(".c-componer textarea");
   await esperar(async () => (await p.locator(".pend-fila").count()) === 0, 5000);
@@ -124,7 +126,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // --- E. un dictado que sigue sin transcribir al cerrar la página se ofrece al volver ---
   await p.fill(".c-componer textarea", "");
-  await p.route("**/api/voz/**", (route) => route.abort());
+  caido = true; await p.route("**/api/voz/**", (route) => route.abort());
   await p.click(".c-componer .voz-btn");
   await dormir(1500);
   await p.click(".c-componer .voz-btn");
@@ -143,14 +145,14 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.close();
   p = await abrirPagina();
   await abrirChat(p);
-  await p.route("**/api/voz/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"fallo del oído"}' }));
+  caido = true; await p.route("**/api/voz/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"fallo del oído"}' }));
   await p.click(".c-componer .voz-btn");
   await dormir(1500);
   await p.click(".c-componer .voz-btn");
   await esperar(async () => (await p.locator(".pend-fila").count()) > 0 && (await p.locator(".pend-fila").first().innerText()).includes("no se pudo"), 20000);
   out.filaF = (await p.locator(".pend-fila").count()) ? await p.locator(".pend-fila").first().innerText() : "";
   out.guardadosF = await guardados(p);
-  await p.unroute("**/api/voz/**"); // el oído vuelve
+  caido = false; await p.unroute("**/api/voz/**"); // el oído vuelve
   await p.locator(".pend-fila button", { hasText: "Reenviar" }).first().click();
   await esperar(async () => (await p.locator(".pend-fila").count()) > 0 && (await p.locator(".pend-fila").first().innerText()).includes("Dictado recuperado"), 20000);
   out.filaFTrasReenviar = (await p.locator(".pend-fila").count()) ? await p.locator(".pend-fila").first().innerText() : "";

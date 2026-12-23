@@ -707,6 +707,7 @@ class PaqueteSkills:
     nombre: str  # `p-<id>`: no puede pasar por un plugin de Claude Code que ya tengas
     skills: tuple[Skill, ...]
     titulo: str  # cómo se llama el plugin para la persona
+    automaticas: bool = False  # la persona las encendió también para las tareas automáticas
 
     @property
     def ordenes(self) -> tuple[str, ...]:
@@ -1303,9 +1304,18 @@ class Plugins:
                 datos = dict(entrada["manifiesto"])
             datos.pop("formato", None)
             paquete = paquetes.get(f"p-{id_}")
+            if paquete:  # el interruptor solo existe con skills aceptadas
+                datos["huella"] = entrada["skills"]
+                datos["automaticas"] = paquete.automaticas
+            datos["automaticas_apagada"] = bool(entrada.get("automaticas_apagada"))
             datos["skills"] = (
                 [
-                    {"nombre": s.nombre, "descripcion": s.descripcion, "orden": f"/{orden}"}
+                    {
+                        "nombre": s.nombre,
+                        "descripcion": s.descripcion,
+                        "texto": s.texto,
+                        "orden": f"/{orden}",
+                    }
                     for s, orden in zip(paquete.skills, paquete.ordenes, strict=True)
                 ]
                 if paquete
@@ -1473,7 +1483,7 @@ class Plugins:
                     _escribir(tmp / fichero, crudo)
                 os.replace(tmp, nuevo)
                 paquete = self._empaquetar(m, skills)
-                plugins[m.id] = self._ficha(ficha, m, nuevo.name, skills)
+                plugins[m.id] = self._ficha(ficha, m, nuevo.name, skills, plugins.get(m.id))
                 self._guardar_registro(plugins)  # aquí cambia la versión, de una vez
             except BaseException:
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -1504,7 +1514,7 @@ class Plugins:
             plugins = self.registro()
             self._libre(plugins, m.id, origen)
             paquete = self._empaquetar(m, skills)
-            plugins[m.id] = self._ficha(origen, m, None, skills)
+            plugins[m.id] = self._ficha(origen, m, None, skills, plugins.get(m.id))
             self._guardar_registro(plugins)
             if (self.raiz / m.id).is_dir():
                 self._limpiar(self.raiz / m.id, paquete)
@@ -1558,8 +1568,28 @@ class Plugins:
                 continue
             skills = self._leer_paquete(carpeta, m)
             if skills and _huella_skills(skills) == entrada["skills"]:
-                out.append(PaqueteSkills(carpeta, f"p-{id_}", skills, m.nombre))
+                auto = entrada.get("automaticas") == entrada["skills"]
+                out.append(PaqueteSkills(carpeta, f"p-{id_}", skills, m.nombre, auto))
         return out
+
+    def automaticas(self, id_: object, activo: bool, huella: object = None) -> None:
+        """«Usar también en tareas automáticas». Solo lo llama la web (una persona con su sesión):
+        ni la CLI, ni instalar, ni el manifiesto. Se enciende para la huella que la persona leyó."""
+        with self._cerrojo():
+            id_, _ = self._utilizable(id_) if activo else self._entrada(id_)
+            plugins = self.registro()
+            ficha = plugins[id_]
+            if activo:
+                cargan = any(p.nombre == f"p-{id_}" for p in self.paquetes_skills())
+                if not cargan or huella != ficha["skills"]:
+                    raise ErrorPlugin(
+                        409, "cambio", "sus instrucciones han cambiado: léelas otra vez"
+                    )
+                ficha["automaticas"] = huella
+            else:
+                ficha.pop("automaticas", None)
+            ficha.pop("automaticas_apagada", None)
+            self._guardar_registro(plugins)
 
     @staticmethod
     def _ficha(
@@ -1567,6 +1597,7 @@ class Plugins:
         m: Manifiesto,
         carpeta: str | None,
         skills: tuple[Skill, ...] = (),
+        previo: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         ficha: dict[str, Any] = {
             "origen": dict(origen),
@@ -1577,6 +1608,12 @@ class Plugins:
             ficha["dir"] = carpeta
         if skills:
             ficha["skills"] = _huella_skills(skills)
+        # Las automáticas van atadas al texto: el mismo lo conserva; otro lo apaga, y se dice.
+        antes = (previo or {}).get("automaticas")
+        if antes and antes == ficha.get("skills"):
+            ficha["automaticas"] = antes
+        elif skills and (antes or (previo or {}).get("automaticas_apagada")):
+            ficha["automaticas_apagada"] = True
         return ficha
 
     @staticmethod

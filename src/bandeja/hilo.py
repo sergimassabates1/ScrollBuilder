@@ -672,6 +672,8 @@ def mensajes(
                 # Este mensaje contesta a la pregunta con botones `respondeA`.
                 "respondeA": r.get("respondeA"),
                 "respuestas": r.get("respuestas"),
+                # Automática que cargó skills de estos plugins.
+                "skillsPlugins": r.get("skillsPlugins") or [],
                 # Ya está dentro del `claude` en marcha; lo lee enseguida.
                 "inyectado": bool(r.get("inyectado")),
                 # Tareas de fondo que se cortaron al cerrar y el mensaje para reanudarlas.

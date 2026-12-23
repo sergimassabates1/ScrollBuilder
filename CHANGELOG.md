@@ -3,8 +3,24 @@
 Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al actualizar**. Quien actualiza
 (`ACTUALIZAR.md`) lee de aquí las novedades entre su versión y la nueva.
 
+## Sin publicar
+
+## 0.4.1 · 2026-12-23 · La web del repositorio dice lo que hace
+
+- **Abrir una conversación larga es mucho más rápido:** carga solo las últimas respuestas y, al subir, trae las anteriores sola, sin mover lo que estás leyendo. El botón «Ver anteriores» queda para el teclado y por si falla la conexión.
+- **Un reinicio ya no deja trabajo parado sin avisar:** si escribías a mitad de un trabajo con subagentes y el servidor se reiniciaba, o si se apagaba el equipo con algo de fondo en marcha, la conversación se daba por acabada y nadie lo retomaba. Ahora sigue esperándolos o, si murieron, se reanuda sola.
+- **El README dice lo que hace la app:** la interfaz está en español por ahora; solo salen las
+  conversaciones que empiezas desde Scroll Builder; y sin preguntar, una sesión lee, edita en tus
+  carpetas, hace commits y pasa tus tests con `uv run pytest`, que ejecuta código del proyecto. Casi
+  todas las demás órdenes las decide el clasificador de Claude Code.
+- **Las fuentes van dentro del paquete** y los documentos ya no dicen que vienen de Google Fonts.
+
 ## 0.4.0 · 2026-12-23 · Primera versión pública
 
+- **Las skills de un plugin, también en tareas automáticas, si tú quieres:** en «Plugins» → «Instalados», abre el plugin y enciende «Usar también en tareas automáticas». Viene apagado: encendido, Claude sigue sus instrucciones sin nadie delante y con los permisos de cada tarea. Quien revisa no las recibe, y si cambian las instrucciones se apaga solo. **Revisa al actualizar:** nada cambia hasta que lo enciendas.
+- **Un proyecto que quitas ya no deja la Bandeja vacía** en el aparato donde lo tenías elegido como filtro: vuelve a «Todas».
+- **Primer uso más corto:** la guía «Empieza por aquí» abre un paso cada vez y en el ordenador va en el centro; el paso del móvil dice que antes hay que activar el acceso, y el aviso de datos de uso es una línea que no tapa el campo de escribir.
+- **Nada de fuentes de Google:** la app sirve sus propias fuentes y no pide nada a dominios de terceros para pintarse.
 - **Claude ve y cambia lo que guardan tus plugins, si se lo permites.** En «Mi Negocio»: «¿qué tengo mañana?», «pasa a Ana a las 18:00», «Luis ya me ha pagado». Solo en chats sin proyecto, y los que abres dentro de un espacio ahora lo son. **Revisa al actualizar:** si ya tenías «Mi Negocio», acepta los dos permisos nuevos en «Plugins» → «Instalados» → «Actualizar».
 - **Una instalación nueva no sube a GitHub sola:** `bandeja init` crea la config con `git = { push = false, pr = false, merge = false }`. Se enciende cambiando esa línea a `true` y reiniciando. **Revisa al actualizar:** tu instalación no cambia; si tu `config.toml` no tiene esa línea ni una tabla `[git]`, Claude sigue pudiendo subir (también a `main`) y fusionar PR sin preguntar. `bandeja doctor` dice ahora qué clave de la config falla.
 - **Abrir la app y las conversaciones va más rápido.** Con muchas tareas y conversaciones, cada refresco releía el tablero entero y dejaba al servidor sin contestar alrededor de un segundo. Ahora solo relee lo que cambió, y mientras calcula sigue atendiendo lo demás.
@@ -13,12 +29,18 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Un cargador con el trazo del logo**, que se dibuja y se vacía en el centro de la pantalla con su texto debajo. Sale en todas las vistas, al recargar por una versión nueva y en los cortes de unos segundos, en vez de la barra azul de arriba.
 - **Skills de plugins más claras:** «Instalar» y «Actualizar ahora» quedan a la vista al abrir la ficha, las instrucciones se abren con «Leer las instrucciones», y el menú «/» separa las de tus plugins de las del proyecto (en el móvil, en dos líneas).
 - **La conversación ya no se mueve sola:** cuando cambiaba algo en el tablero, el chat podía saltar arriba y los HTML incrustados parpadeaban (también en el Feed). Y si no estás abajo del todo, una flecha redonda te baja al final.
+- **Dictar desde el móvil sin pasos raros:** el instalador pregunta si quieres el dictado en tu equipo (unos 400 MB más, y 500 MB del modelo la primera vez; Enter es sí) y `--voice` / `--no-voice` lo deciden sin preguntar. Actualizar conserva lo que tenías. Sin él, al pulsar el micro sale el comando para añadirlo, con «Copiar». Con él, el texto en vivo va por una conexión continua (antes caía siempre al camino lento). **Revisa al actualizar:** si ya lo tenías sin voz, ejecuta el instalador con `--voice`.
 - **Modelos, en una sola pantalla corta:** por cada tarea eliges con qué corre y a qué pasa si se agota, o lo cambias para todas a la vez. Se guarda solo, con «Deshacer». Si Claude llega a su límite, las conversaciones nuevas empiezan con la secundaria (OpenCode o un modelo de tu equipo); las que ya estaban en Claude lo esperan. De serie no hay secundaria. **Revisa al actualizar:** ya no se eligen modelos por proyecto; si tenías, siguen valiendo hasta que pulses «Usar estos en todos». Si un tipo tenía una lista de más de dos modelos de OpenCode, se conserva entera hasta que lo cambies.
 - **Plugins:** dos nuevos, «Legal España» y «Abogado del diablo»; «Caza Competidores» compara y dice si hay hueco, y «Cuentas Claras» hace cuentas en el chat. Las skills nuevas de estos dos hay que aceptarlas; «Cuentas Claras», si lo instalaste desde una carpeta, vuelve a instalarlo para tenerlas. Tus datos no cambian.
 - **Claude ya no puede saltarse tus límites desde `bandeja tablero`:** las conversaciones y su gasto (`runs`, `sessions`) son de solo lectura, y los permisos concedidos y los ajustes de GitHub (`config/permisos`, `config/git`) solo se cambian en Ajustes. **Revisa al actualizar:** si un script tuyo escribía ahí, ahora se rechaza; `bandeja tablero importar` solo restaura esos datos en una instalación sin conversaciones.
 - **El respaldo ya no se atasca** si su repositorio cambió en GitHub: une los cambios solo y, si chocan, no toca nada. Mientras falle, el aviso al móvil se repite cada día en vez de salir una sola vez.
 - **Integraciones:** la comparativa de calidad y precio (imágenes y código) se ve directamente en la página, con pestañas.
 **Qué cambia para ti, en corto**
+- Se instala con un comando (`curl … | sh`) desde el repositorio público, y el README explica qué hace y qué no.
+- El primer uso te guía y puedes añadir proyectos desde la web.
+- El móvil se conecta escaneando un QR.
+- Una conversación «Sin proyecto» se puede llevar a un proyecto.
+- El Mazo de cartas viaja con la bandeja.
 - **Codex:** con tu suscripción de ChatGPT, como principal o secundaria en Conversación y Resúmenes, o eligiéndolo en el chat.
 - **Respuestas más cortas, con interruptor en Ajustes.** Las conversaciones nuevas llevan una regla de brevedad: máximo 5 líneas salvo que pidas más, la conclusión primero, los datos en tabla o gráfico y sin repetir lo que ya sabes. Viene activada de serie. No toca las tareas automáticas. En Ajustes › «Respuestas más cortas» eliges «Sin regla», «Corta (5 líneas)» (de serie), «Muy corta (3 líneas)» o «Experimento» (la mitad de las conversaciones nuevas con regla y la otra mitad sin ella; cada una anota su brazo en `brevedad`). En una prueba sin conexión bajó los tokens de salida un 48 %; mide la tuya antes de fiarte.
 - **Haiku pesa 0,35 (antes 0,05) en el cálculo del gasto.** Medido sobre ventanas de uso real; el gasto que se enseña de Haiku sube unas 7 veces.
@@ -63,41 +85,10 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - API nueva: `GET` y `PUT /api/suscripciones`. `/api/uso` sigue igual.
 
 **Qué debes revisar al actualizar, en corto**
-- **El dictado ya no entiende el catalán**, y no se elige modelo: lo que tuvieras puesto (Whisper, idioma «Català», «Repasar al parar») deja de usarse. Si lo necesitas, `BANDEJA_PARAKEET=off` devuelve el dictado anterior con sus ajustes. Las reuniones siguen entendiendo catalán. Si dictabas con un servicio en la nube, sigue igual hasta que pulses «Transcribir en este equipo».
-- Con la voz en tu equipo, la primera vez se descargan 490 MB (0,7 GB en disco); mientras dictas ocupa unos 1,5 GB de memoria y se suelta a los 10 minutos. Reinstala con `bandeja[voz]` para que entre `sherpa-onnx`; sin él, o con `BANDEJA_PARAKEET=off`, sigue Whisper como antes. `BANDEJA_WHISPER_MODELO` ya solo decide el Whisper de las reuniones.
-
-**En detalle**
-- API: `GET /api/pareto`. Los datos (2026-12-22) van dentro del paquete y no se actualizan solos. La calidad de imagen y código es de Arena (CC BY 4.0, datos adaptados).
-- «En este equipo» solo admite direcciones de este equipo o de una red privada; clave y modelo son opcionales (al cambiar de dirección, la clave se borra); espera hasta 15 minutos por imagen. No se ha probado con un `sd-server` real.
-- **Extensiones:** `Vista(plugin="…")` (plugin de serie, se puede apagar), `Vista(interna=True)` (fuera del menú, se abre por `/#id`) y `BandejaExt.seccion("reunion", …)` (otro registro dentro de Reuniones). API: `POST /api/reunion/audio`, `POST /api/plugins/de-serie`.
-- **Extensiones:** `Integracion` admite `url_defecto` y `validar_url` para servidores propios (URL editable y clave opcional).
-- También las conversaciones «Sin proyecto», en solo lectura y leyendo solo los adjuntos. Si Claude no está instalado o sin sesión, el error ofrece seguir con Codex.
-- Instala el CLI, ejecuta `codex login` en la terminal y elígelo en Ajustes → Modelos.
-- Solo vale en «Conversación» y «Resumen de textos»: no hace commits, no usa internet, no escribe en el tablero ni pregunta con botones. El detalle, en `docs/integraciones.md`.
-- Si se agota un límite a mitad de un trabajo, no se relanza solo en otro modelo: se ofrece «Seguir con …», que le cuenta lo ya hecho. El siguiente mensaje usa el siguiente modelo libre, o Claude si no queda ninguno (también con OpenCode).
-- Parar un run de Codex u OpenCode mata también los comandos que hayan lanzado aparte.
-- **Seguridad:** las sesiones tienen denegado leer la credencial de Codex (`~/.codex/auth.json`).
-
-**Qué debes revisar al actualizar**
-- Para tener las demos en una instalación anterior, añade `bandeja.demos_ext:extension` a `extensiones` en tu config.
-- Para tener los plugins en una instalación anterior, añade `bandeja.plugins_ext:extension` a `extensiones` en tu config.
-- Para tener Reuniones en una instalación anterior, añade `bandeja.reunion_ext:extension` a `extensiones` en tu config. Grabar con el móvil pide entrar por HTTPS.
-- Tus vistas de extensión ya no salen solas en la barra: fíjalas con la chincheta o decláralas con `Vista(..., fijada=True)`.
-- Una sección de «En directo» con `titulo` pasa a ser un bloque plegado y se monta al abrirlo.
-- **Nada cambia solo.** Ningún tipo de tarea pasa a Codex hasta que lo añadas en Ajustes. Si ya tienes `codex` con sesión, verás «Codex» como opción al empezar una conversación.
-- Nada que configurar. Si tienes clave de OpenCode Go o `codex` con sesión, la bandeja consulta su uso como mucho cada 5 minutos mientras la web está abierta (Codex, solo a través de `codex app-server`; no lee sus credenciales).
-- **«Empieza por aquí» tiene un paso «Conecta GitHub»:** dice qué falta (git, `gh`, sesión, permiso de git para subir, nombre y correo) y la orden para cada cosa. Se puede saltar.
-
-**Qué cambia para ti, en corto**
-- Se instala con un comando (`curl … | sh`) desde el repositorio público, y el README explica qué hace y qué no.
-- El primer uso te guía y puedes añadir proyectos desde la web.
-- El móvil se conecta escaneando un QR.
-- Una conversación «Sin proyecto» se puede llevar a un proyecto.
-- El Mazo de cartas viaja con la bandeja.
-
-**Qué debes revisar al actualizar, en corto**
 - **Tu configuración no cambia.** El Mazo, Integraciones e imágenes vienen encendidos solo en instalaciones nuevas.
 - **Si la instalaste o clonaste desde el repositorio antiguo, cambia el remoto.** El repositorio público empieza sin historial: actualizar sin más no sirve. Los pasos están en `ACTUALIZAR.md`, «Si vienes del repositorio antiguo».
+- **El dictado ya no entiende el catalán**, y no se elige modelo: lo que tuvieras puesto (Whisper, idioma «Català», «Repasar al parar») deja de usarse. Si lo necesitas, `BANDEJA_PARAKEET=off` devuelve el dictado anterior con sus ajustes. Las reuniones siguen entendiendo catalán. Si dictabas con un servicio en la nube, sigue igual hasta que pulses «Transcribir en este equipo».
+- Con la voz en tu equipo, la primera vez se descargan 490 MB (0,7 GB en disco); mientras dictas ocupa unos 1,5 GB de memoria y se suelta a los 10 minutos. Reinstala con `bandeja[voz]` para que entre `sherpa-onnx`; sin él, o con `BANDEJA_PARAKEET=off`, sigue Whisper como antes. `BANDEJA_WHISPER_MODELO` ya solo decide el Whisper de las reuniones.
 
 **Qué cambia para ti, en detalle**
 - **Instalador de un comando.** `curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh` comprueba tu equipo, instala uv si le dejas, instala la bandeja y la configura. No usa sudo ni instala Claude Code; repetirlo actualiza sin tocar tu configuración, y `sh -s -- --uninstall` apaga el acceso por Tailscale o Cloudflare y quita servicio y programa conservando tus datos. Si ya hay otro programa llamado `bandeja`, no lo toca.
@@ -130,11 +121,29 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La tarjeta «¿Me ayudas a mejorar la bandeja?» ya sale en el primer uso** (la telemetría sigue apagada hasta que pulses «Sí»): ahora esta copia trae a quién y a dónde enviar (el responsable y el servidor en la UE). Puedes verlo todo («Ver lo que enviaré»), quitarla y «Borrar mis datos» desde Ajustes.
 
 - **La telemetría cuenta también el uso, solo con números.** Si la activaste, el aviso cambia (versión 2) y la bandeja **vuelve a preguntarte**: cada día cerrado manda cuántas respuestas de Claude recibiste, tokens por familia de modelo, veces que se usó cada herramienta y cada skill de una lista publicada (las demás cuentan como «otra») y el contexto al empezar una conversación, en tramos. Nada de lo que escribes. «Ver lo que enviaré» lo enseña antes.
+- API: `GET /api/pareto`. Los datos (2026-12-22) van dentro del paquete y no se actualizan solos. La calidad de imagen y código es de Arena (CC BY 4.0, datos adaptados).
+- «En este equipo» solo admite direcciones de este equipo o de una red privada; clave y modelo son opcionales (al cambiar de dirección, la clave se borra); espera hasta 15 minutos por imagen. No se ha probado con un `sd-server` real.
+- **Extensiones:** `Vista(plugin="…")` (plugin de serie, se puede apagar), `Vista(interna=True)` (fuera del menú, se abre por `/#id`) y `BandejaExt.seccion("reunion", …)` (otro registro dentro de Reuniones). API: `POST /api/reunion/audio`, `POST /api/plugins/de-serie`.
+- **Extensiones:** `Integracion` admite `url_defecto` y `validar_url` para servidores propios (URL editable y clave opcional).
+- También las conversaciones «Sin proyecto», en solo lectura y leyendo solo los adjuntos. Si Claude no está instalado o sin sesión, el error ofrece seguir con Codex.
+- Instala el CLI, ejecuta `codex login` en la terminal y elígelo en Ajustes → Modelos.
+- Solo vale en «Conversación» y «Resumen de textos»: no hace commits, no usa internet, no escribe en el tablero ni pregunta con botones. El detalle, en `docs/integraciones.md`.
+- Si se agota un límite a mitad de un trabajo, no se relanza solo en otro modelo: se ofrece «Seguir con …», que le cuenta lo ya hecho. El siguiente mensaje usa el siguiente modelo libre, o Claude si no queda ninguno (también con OpenCode).
+- Parar un run de Codex u OpenCode mata también los comandos que hayan lanzado aparte.
+- **Seguridad:** las sesiones tienen denegado leer la credencial de Codex (`~/.codex/auth.json`).
 
 **Qué debes revisar al actualizar, en detalle**
 - Si vienes del repositorio antiguo, cambia el remoto (ver `ACTUALIZAR.md`).
 - Para tener el Mazo, añade `bandeja.mazo_ext:extension` a `extensiones` en tu config (sin ella, la pestaña Mazo y sus rutas no existen). Si tenías una extensión propia con cartas, pasa su `cartas.js` a registrarse con `window.SBCARTAS_EXT` y su voz a `mazo_voz.registrar_*`; el nombre de quien usa la bandeja en la voz y en lo que se escribe a la conversación es «el usuario» salvo que lo des con `mazo_preferencias.registrar_usuario(nombre)` y `api.usuario(nombre)`.
 - Telemetría: nada que hacer; sin tu sí no sale ningún dato. Si ya habías dicho que sí, te preguntará de nuevo por el aviso nuevo.
+- Para tener las demos en una instalación anterior, añade `bandeja.demos_ext:extension` a `extensiones` en tu config.
+- Para tener los plugins en una instalación anterior, añade `bandeja.plugins_ext:extension` a `extensiones` en tu config.
+- Para tener Reuniones en una instalación anterior, añade `bandeja.reunion_ext:extension` a `extensiones` en tu config. Grabar con el móvil pide entrar por HTTPS.
+- Tus vistas de extensión ya no salen solas en la barra: fíjalas con la chincheta o decláralas con `Vista(..., fijada=True)`.
+- Una sección de «En directo» con `titulo` pasa a ser un bloque plegado y se monta al abrirlo.
+- **Nada cambia solo.** Ningún tipo de tarea pasa a Codex hasta que lo añadas en Ajustes. Si ya tienes `codex` con sesión, verás «Codex» como opción al empezar una conversación.
+- Nada que configurar. Si tienes clave de OpenCode Go o `codex` con sesión, la bandeja consulta su uso como mucho cada 5 minutos mientras la web está abierta (Codex, solo a través de `codex app-server`; no lee sus credenciales).
+- **«Empieza por aquí» tiene un paso «Conecta GitHub»:** dice qué falta (git, `gh`, sesión, permiso de git para subir, nombre y correo) y la orden para cada cosa. Se puede saltar.
 
 ## 0.3.0 · 2026-12-15 · Gmail, imágenes y telemetría opt-in dentro de la bandeja
 **Qué cambia para ti**

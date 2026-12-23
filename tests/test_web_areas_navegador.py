@@ -48,6 +48,7 @@ def test_todas_ficha_y_en_directo_por_areas(tmp_path: Path, ancho: int) -> None:
         ["Producto", "1"],
         ["Coordinación", "1"],
     ]
+    assert res["filtro"] is None  # el de un proyecto cerrado no deja la Bandeja vacía
     assert res["sub"] == "Tech · construir"
     assert res["filtradas"] == 2 and res["zona"] == 0 and res["cabe"]
     assert res["directo"] == ["Coordinación"]

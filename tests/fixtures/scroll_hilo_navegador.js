@@ -33,7 +33,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   });
 
   await p.evaluate(() => window.BandejaExt.abrirSesion("sa"));
-  await p.waitForFunction(() => document.querySelectorAll(".c-turnos .turno").length === 12);
+  await p.waitForFunction(() => document.querySelectorAll(".c-turnos .turno").length === 6); // la primera página
   await dormir(400);
   out.alAbrir = await estado();
 
@@ -51,6 +51,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     return { sigue, quieto };
   });
 
+  // Al subir llegan los anteriores: lo que sigue prueba el hilo entero (12).
+  await p.evaluate(() => { document.querySelector(".c-turnos").scrollTop = 0; });
+  await p.waitForFunction(() => document.querySelectorAll(".c-turnos .turno").length === 12);
   await marco(".c-turnos .turno");
   await p.evaluate(() => { const c = document.querySelector(".c-turnos"); c.dispatchEvent(new Event("wheel")); c.scrollTop = 1500; });
   await dormir(300);

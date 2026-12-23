@@ -133,3 +133,24 @@ def test_la_primera_vez_se_espera_a_la_descarga_y_no_se_pregunta_nada(
     assert "No he oído nada" not in dicho
     assert ("No se pudo descargar el modelo de voz" in dicho) == (caso == "falla")
     assert res["tarjetas"] == 0 and res["errores"] == []
+
+
+def test_sin_dictado_local_la_tarjeta_da_el_comando_y_deja_la_nube(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Quien instaló sin voz no sabe cómo añadirla desde el móvil, o se queda sin la opción de nube."""
+    monkeypatch.setattr(voz_parakeet, "disponible", lambda: False)
+    monkeypatch.setattr(voz_config, "find_spec", lambda n: None)
+    origen = 'git = "https://github.com/alguien/scrollbuilder"'
+    recibo = f'[tool]\nrequirements = [{{ name = "bandeja", {origen} }}]\n'
+    monkeypatch.setattr(voz_config, "_recibo", lambda: recibo)
+    store = Store(tmp_path / "t.db")
+    sesion = {"scope": "demo", "title": "Conversación A", "owner": "ana", "started": True}
+    store.set("sessions", "sa", sesion, None)
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro=Registro([]), cfg=config(tmp_path)
+    ) as url:
+        res = guion("voz_sin_local_navegador.js", url, carpeta_capturas(tmp_path), 90)
+    assert res["copiado"].startswith("curl ") and res["copiado"] == voz_config.orden_voz()
+    assert "Groq" in res["nube"] and "OpenAI" in res["nube"]
+    assert not res["fuera"] and res["errores"] == []

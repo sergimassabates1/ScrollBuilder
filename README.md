@@ -2,7 +2,8 @@
 
 **English** · [Español](README.es.md)
 
-**All your Claude Code projects in one inbox, from your computer and your phone.** See which
+**Your Claude Code projects in one inbox, from your computer and your phone.** It holds the chats
+you start from Scroll Builder, not the sessions you open in your own terminal. See which
 conversations need you, which are working and which finished, answer with a button and keep your
 Claude usage and API spend in sight. It is a self-hosted web app that runs on your own machine, with
 your own Claude Code session.
@@ -24,7 +25,7 @@ your own Claude Code session.
 ![Scroll Builder on a computer, with a conversation open, and on a phone, with a question waiting for an answer](docs/img/hero.png)
 
 > **Before you install**
-> - **The interface is Spanish only** for now, and so are the detailed docs.
+> - **The interface is in Spanish for now**, and so are the detailed docs.
 > - Independent project. **Not affiliated with, endorsed by or supported by Anthropic.**
 > - It does not include or modify Claude Code: it runs **the one you installed**, with your own
 >   sign-in, and does not read or store your credentials. **One install per person**; do not share an
@@ -132,9 +133,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   public internet, so use a strong password. Login is blocked for 15 minutes after repeated failures.
 - **Claude Code runs in `auto` permission mode:** nobody is asked for each action. Allow and deny
   rules apply and Claude Code's classifier decides the rest. By default a session in a project can
-  read files, edit inside your project folders, the app data folder and `/tmp`, run `python3` and
-  `uv run` and commit without asking. **Pushing, opening and merging pull requests are off in a new
-  install.** These rules are best effort, **not a sandbox**: treat it like leaving
+  read files, edit inside your project folders, the app data folder and `/tmp`, commit, and run the
+  project's tests with `uv run pytest` (which executes project code) without asking. Most other
+  commands, such as running a script, are left to Claude Code's classifier. **Pushing, opening and
+  merging pull requests are off in a new install.** These rules are best effort, **not a sandbox**: treat it like leaving
   Claude Code working unattended with your user account. `permission_mode` in the configuration can
   be set to `acceptEdits` or `dontAsk`; `bypassPermissions` is not offered.
 - **A session can read files on your computer**, not only those in your projects. The app denies
@@ -168,8 +170,8 @@ Read this before installing: **this app lets Claude run commands on your compute
   Claude write, project names, paths, keys or usernames. The server does not store your IP. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
   the data are shown there and in [docs/privacidad.md](docs/privacidad.md).
-- **Other network traffic.** Claude Code talks to Anthropic. The web page loads its fonts from
-  Google Fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
+- **Other network traffic.** Claude Code talks to Anthropic. The web page serves its own
+  fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
   notifications, git backup) send data to the services involved.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).

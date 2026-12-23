@@ -28,11 +28,17 @@ import asyncio
 import io
 import logging
 import os
+import re
+import shlex
+import sys
 import threading
+import tomllib
 import wave
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -80,6 +86,94 @@ def recomendar(equipo: dict[str, Any]) -> dict[str, Any]:
         "motivo": "en el procesador, sin tarjeta gráfica",
         "aviso": None,
     }
+
+
+def _recibo() -> str | None:
+    """El recibo de `uv tool install`: de dónde salió el paquete y con qué más se instaló."""
+    try:
+        return (Path(sys.prefix) / "uv-receipt.toml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def _requisito(r: Mapping[str, Any]) -> str | None:
+    """Un requisito del recibo tal como se le pasa a uv. None si trae algo que no sé repetir."""
+    origenes = [k for k in ("editable", "directory", "path", "url", "git") if k in r]
+    if len(origenes) > 1 or set(r) - {"name", "extras", "specifier", *origenes}:
+        return None
+    nombre = str(r["name"])
+    if r.get("extras"):
+        nombre += f"[{','.join(r['extras'])}]"
+    if not origenes:
+        return nombre + str(r.get("specifier", ""))
+    origen, valor = origenes[0], str(r[origenes[0]])
+    if origen in ("editable", "directory", "path"):
+        return valor + nombre[len(str(r["name"])) :]
+    if origen == "url":
+        return f"{nombre} @ {valor}"
+    partes = urlsplit(valor)
+    consulta = dict(parse_qsl(partes.query))
+    refs = [consulta[k] for k in ("tag", "rev", "branch") if k in consulta]
+    if (
+        partes.fragment
+        or set(consulta) - {"tag", "rev", "branch", "subdirectory"}
+        or len(refs) > 1
+        or any(c in x for x in refs for c in "@#")
+    ):
+        return None
+    url = f"git+{partes._replace(query='').geturl()}" + "".join(f"@{x}" for x in refs)
+    if sub := consulta.get("subdirectory"):
+        url += f"#subdirectory={sub}"
+    return f"{nombre} @ {url}"
+
+
+def orden_voz() -> str | None:
+    """El comando que añade el dictado local a ESTA instalación sin perder nada de ella. Desde
+    GitHub y sin paquetes propios, el instalador de ese repositorio; si no, `uv tool install`
+    repitiendo el origen, los extras y cada `--with`. None si algo no se puede repetir."""
+    try:
+        tool = tomllib.loads(_recibo() or "")["tool"]
+        reqs: list[dict[str, Any]] = tool["requirements"]
+        (base,) = [r for r in reqs if r["name"] == "bandeja"]
+        ajenos = (
+            "constraints",
+            "overrides",
+            "excludes",
+            "build-constraint-dependencies",
+            "options",
+        )
+        if any(tool.get(k) for k in ajenos) or any(
+            e.get("from", "bandeja") != "bandeja" for e in tool.get("entrypoints", [])
+        ):
+            return None
+        otros = [r for r in reqs if r is not base]
+        git = urlsplit(str(base.get("git", "")))
+        repo = re.fullmatch(r"/([\w.-]+/[\w.-]+?)(\.git)?/?", git.path)
+        if (
+            repo
+            and git.netloc == "github.com"
+            and not otros
+            and re.fullmatch(r"((tag|rev)=v\d[\w.]*)?", git.query)
+        ):
+            crudo = f"https://raw.githubusercontent.com/{repo[1]}/main/install.sh"
+            return f"curl -LsSf {crudo} | sh -s -- --voice"
+        extras = sorted({*base.get("extras", []), "voz"})
+        orden = ["uv", "tool", "install", "--force"]
+        if python := tool.get("python"):
+            orden += ["--python", str(python)]
+        for r in [{**base, "extras": extras}, *otros]:
+            texto = _requisito(r)
+            if texto is None:
+                return None
+            editable = "editable" in r
+            if r["name"] != "bandeja":
+                orden.append("--with-editable" if editable else "--with")
+            elif editable:
+                orden.append("--editable")
+            orden.append(texto)
+        return shlex.join(orden)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def modelos_locales() -> list[str]:
@@ -442,11 +536,20 @@ class GestorVoz:
                 op["aviso"] = rec["aviso"] if libre else None
                 op["dispositivo"] = rec["dispositivo"]
                 if not libre:
-                    op["no_disponible"] = (
-                        "Falta instalar faster-whisper: reinstala Scroll Builder "
-                        "con `bandeja[voz]` "
-                        "(ver «Instalar» en el README)."
-                    )
+                    orden = orden_voz()
+                    op["orden"] = orden
+                    if orden is None:
+                        op["no_disponible"] = (
+                            "Para dictar sin clave, reinstala Scroll Builder con bandeja[voz], "
+                            "conservando los paquetes que añadiste con --with, y reinícialo."
+                        )
+                    else:
+                        # El instalador reinicia el servicio; `uv` no.
+                        reinicia = "" if orden.startswith("curl ") else " y reinicia Scroll Builder"
+                        op["no_disponible"] = (
+                            "Para dictar sin clave, ejecuta esto en el equipo donde corre"
+                            f"{reinicia}:"
+                        )
             opciones.append(op)
         # El recomendado primero; el resto en el orden del registro.
         opciones.sort(key=lambda o: not o["recomendado"])

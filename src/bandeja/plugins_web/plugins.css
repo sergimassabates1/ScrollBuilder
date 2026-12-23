@@ -42,6 +42,14 @@
 .pl-leer .chev{display:inline-block;width:8px;transition:transform .15s}
 .pl-skills details[open] .chev{transform:rotate(90deg)}
 .pl-skills pre{max-height:260px;overflow:auto;margin:8px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono);font-size:12px;white-space:pre-wrap}
+.pl-auto{margin:0 0 8px}
+.pl-sw{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:var(--text);font:500 13px var(--font);text-align:left;cursor:pointer}
+.pl-pista{position:relative;flex:none;width:34px;height:20px;border:1px solid var(--faint);border-radius:999px;background:var(--bg)}
+.pl-pista::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--faint);transition:left .15s}
+.pl-sw[aria-checked="true"] .pl-pista{background:var(--accent);border-color:var(--accent)}
+.pl-sw[aria-checked="true"] .pl-pista::after{left:16px;background:var(--panel)}
+.pl-riesgo{border:1px solid var(--urgent);border-radius:12px;padding:10px 12px}
+@media (prefers-reduced-motion:reduce){.pl-pista::after{transition:none}}
 .pl-nota,.pl-meta{color:var(--muted)}
 .pl-mal{color:var(--peligro-texto)}
 .pl-acciones{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}

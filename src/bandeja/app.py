@@ -147,6 +147,8 @@ COLECCIONES_TABLERO = ("scopes", "roles", "goals", "tasks", "config", "gpu")
 DOCS_MAX = 200
 VOZ_TURNOS = 12  # los últimos turnos de los que salen los nombres para el dictado
 HILO_LIMITE_MAX = 500  # turnos por petición del historial de una conversación
+# Una página se corta antes de su `limite` si sus turnos pesan más que esto (uno llega a 1 MB).
+HILO_PAGINA_BYTES = 400_000
 # Un dictado de 10 minutos en opus pesa ~5 MB; esto corta subidas absurdas, no dictados largos.
 AUDIO_MAX = 80 * 1024 * 1024  # una hora de dictado; el túnel no deja pasar más de 100 MB
 # Lo que espera la pasada final de large-v3 antes de rendirse: más que lo que espera la
@@ -155,11 +157,11 @@ FINAL_ESPERA_S = 12.0
 # Defensa en profundidad contra XSS: la página no tiene scripts ni manejadores inline, así que solo
 # se ejecuta lo de /static. `blob:` en img-src: la vista previa local de una imagen que se está
 # subiendo (URL.createObjectURL; solo la crea nuestro propio script). Los estilos inline
-# (atributos style) y Google Fonts sí hacen falta.
+# (atributos style) sí hacen falta. Las fuentes van en /static.
 CSP = (
     "default-src 'self'; script-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self'; img-src 'self' data: blob:; "
     # La llamada con Gemini Live habla directo con Google por WebSocket.
     "connect-src 'self' wss://generativelanguage.googleapis.com; "
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
@@ -1370,7 +1372,9 @@ def crear_app(
             raise KeyError(sid)
         persona = str(sesion["data"].get("owner") or sesion["data"].get("agent") or "")
         limite = request.query_params.get("limite")
-        if limite is None:  # sin paginar: todos los turnos, como siempre
+        desde = request.query_params.get("desde")
+        antes = request.query_params.get("antes")
+        if limite is None and desde is None:  # sin paginar: todos los turnos, como siempre
             return JSONResponse(
                 hilo.mensajes(
                     store.query("runs", [("session", "==", sid)]),
@@ -1378,22 +1382,50 @@ def crear_app(
                     etiqueta=registro_.etiqueta_persona,
                 )
             )
-        # Paginado: los últimos `limite` turnos. Las cabeceras de todos van sin sus pasos (SQLite no
-        # los lee) y solo los de la ventana se leen enteros: abrir una conversación larga cuesta
-        # lo mismo que una corta.
-        n = int(limite)
+        # Paginado: los últimos `limite` turnos; con `antes=<run>`, los `limite` anteriores a ese;
+        # con `desde=<run>`, ese y todos los siguientes (rehacer lo ya visto). Las cabeceras de
+        # todos van sin sus pasos (SQLite no los lee) y solo los de la ventana se leen enteros:
+        # abrir una conversación larga cuesta lo mismo que una corta.
+        n = int(limite) if limite is not None else HILO_LIMITE_MAX
         if not 1 <= n <= HILO_LIMITE_MAX:
             raise ValueError(f"limite entre 1 y {HILO_LIMITE_MAX}")
         cabeceras = store.query("runs", [("session", "==", sid)], sin=("steps",))
-        cabeceras.sort(key=lambda d: str(d["data"].get("createdAt") or ""))
-        ventana = cabeceras[-n:]
-        runs = store.get_many("runs", [d["id"] for d in ventana])
+        cabeceras.sort(key=lambda d: (str(d["data"].get("createdAt") or ""), d["id"]))
+        sitio = {d["id"]: i for i, d in enumerate(cabeceras)}
+        if desde is not None:
+            if desde not in sitio:
+                raise KeyError(desde)
+            inicio = sitio[desde]
+            runs = store.get_many("runs", [d["id"] for d in cabeceras[inicio:]])
+        else:
+            if antes is not None and antes not in sitio:
+                raise KeyError(antes)
+            fin = inicio = sitio[antes] if antes is not None else len(cabeceras)
+            # Un turno sin acabar entra siempre en la primera página: el directo escribe en él.
+            vivo = next(
+                (
+                    i
+                    for i, d in enumerate(cabeceras)
+                    if antes is None and d["data"].get("status") in ("queued", "running")
+                ),
+                fin,
+            )
+            runs = []
+            bytes_ = 0
+            while inicio > 0 and (
+                not runs or inicio > vivo or (fin - inicio < n and bytes_ < HILO_PAGINA_BYTES)
+            ):
+                inicio -= 1
+                leidos = store.get_many("runs", [cabeceras[inicio]["id"]])
+                runs += leidos
+                bytes_ += sum(len(json.dumps(d["data"].get("steps"))) for d in leidos)
+            runs.reverse()  # en orden: dos del mismo instante no se cambian de sitio
         return JSONResponse(
             {
                 "mensajes": hilo.mensajes(
                     runs, persona=persona, etiqueta=registro_.etiqueta_persona
                 ),
-                "anteriores": len(cabeceras) - len(ventana),
+                "anteriores": inicio,
             }
         )
 

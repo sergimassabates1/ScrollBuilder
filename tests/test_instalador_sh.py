@@ -350,3 +350,85 @@ def test_desinstalar_quita_servicio_y_programa_y_conserva_datos(equipo: Equipo) 
     assert "uv tool uninstall bandeja" in equipo.llamadas()
     assert not servicio.exists()
     assert config.exists() and str(config.parent) in r.stdout
+
+
+def _en_terminal(equipo: Equipo, teclas: str, *args: str) -> str:
+    """Como `curl … | sh` en una terminal: el guion entra por una tubería y lo tecleado, por /dev/tty."""
+    import pty
+
+    pid, fd = pty.fork()
+    if pid == 0:  # pragma: no cover - el proceso hijo
+        orden = 'cat "$1" | { shift; sh -s -- "$@"; }'
+        os.execve(
+            str(equipo.bin / "sh"),
+            ["sh", "-c", orden, "sh", str(SCRIPT), *args],
+            {"HOME": str(equipo.home), "PATH": str(equipo.bin)},
+        )
+    os.write(fd, teclas.encode())
+    salida = b""
+    while True:
+        try:
+            trozo = os.read(fd, 4096)
+        except OSError:  # la terminal se cierra al acabar
+            break
+        if not trozo:
+            break
+        salida += trozo
+    os.close(fd)
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0, salida.decode()
+    return salida.decode()
+
+
+@pytest.mark.parametrize(("teclas", "con_voz"), [("\n", True), ("n\n", False)])
+def test_instalacion_nueva_pregunta_por_el_dictado(
+    equipo: Equipo, teclas: str, con_voz: bool
+) -> None:
+    """Si quien instala no puede dictar al acabar (Enter no pone la voz) o la recibe tras decir que no."""
+    (equipo.bin / "claude").unlink()  # sin `claude` no hay `init` que pregunte nada más
+    salida = _en_terminal(equipo, teclas)
+    assert "400 MB" in salida and "500 MB" in salida
+    assert ("bandeja[voz] @ git+" in equipo.llamadas()) is con_voz
+
+
+def test_sin_terminal_no_pone_la_voz_y_las_opciones_mandan(equipo: Equipo) -> None:
+    """Si una instalación por script descarga la voz sin que nadie lo pida, o `--voice` no hace nada."""
+    r = equipo.instalar("--dry-run")
+    assert "no terminal" in r.stdout and "[voz]" not in r.stdout
+    assert equipo.instalar().returncode == 0
+    assert "[voz]" not in equipo.llamadas()
+    assert equipo.instalar("--voice").returncode == 0  # sobre lo que dejó la anterior
+    assert "bandeja[voz] @ git+" in equipo.llamadas()
+
+
+@pytest.mark.parametrize(
+    ("extras", "opciones", "queda"),
+    [
+        ("", (), ""),
+        ("", ("--voice",), "[voz]"),
+        ('extras = ["voz"], ', ("--no-voice",), ""),
+        ('extras = ["reunion", "voz"], ', (), "[reunion,voz]"),
+        ('extras = ["reunion"], ', ("--voice",), "[reunion,voz]"),
+        ('extras = ["reunion", "voz"], ', ("--no-voice",), "[reunion]"),
+    ],
+)
+def test_actualizar_conserva_lo_elegido(
+    equipo: Equipo, extras: str, opciones: tuple[str, ...], queda: str
+) -> None:
+    """Si una actualización quita la voz, la añade sin que se pida o no deja cambiar de idea."""
+    _ya_instalada(equipo, f'{{ name = "bandeja", {extras}{ORIGEN} }}')
+    _servicio(equipo)
+    salida = _en_terminal(equipo, "\n", *opciones)  # hay terminal: aun así no pregunta
+    assert "400 MB" not in salida
+    # Con las reuniones puestas, quitar el dictado no se puede separar: tiene que decirlo.
+    assert ("dictation stays" in salida) == (queda == "[reunion]")
+    pedido = equipo.llamadas().split("--reinstall-package bandeja ")[1].splitlines()[0]
+    assert pedido.startswith(f"bandeja{queda} @ git+" if queda else "git+")
+
+
+def test_si_la_voz_no_se_puede_instalar_instala_sin_ella(equipo: Equipo) -> None:
+    """Si en un equipo sin paquetes de voz, decir que sí deja a la persona sin programa."""
+    equipo.falso("uv", 'case "$*" in *"[voz]"*) exit 1 ;; esac\n' + UV)
+    r = equipo.instalar("--voice")
+    assert r.returncode == 0, r.stderr
+    assert "trying without it" in r.stdout
+    assert "tool install" in equipo.llamadas() and "[voz]" not in equipo.llamadas()

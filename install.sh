@@ -37,6 +37,8 @@ Usage:
 
 Options:
   --dry-run         Show what it would do; change nothing
+  --voice           Install on-device dictation (about 400 MB more, plus a 500 MB model on first use)
+  --no-voice        Without it. An update keeps what you have unless you pass one of these two
   --uninstall       Turn off remote access, remove the service and the program; data stays
   --no-interactive  Ask nothing (for scripts)
   -h, --help        This help
@@ -251,9 +253,48 @@ warn_pinned() {
   say "ES: Sigues en $pinned; con la orden de arriba pasas a $REF."
 }
 
+has_voice() { case ",$extras," in *,voz,* | *,reunion,*) return 0 ;; esac; return 1; }
+
+# New installs only: on-device dictation? Enter means yes; without a terminal it is not installed.
+ask_voice() {
+  q="Install on-device dictation? About 400 MB more, plus a 500 MB model the first time you dictate. / ¿Dictado en este equipo?"
+  if ! has_tty; then
+    [ "$DRY" != 1 ] || say "would not ask about on-device dictation (no terminal): not installed; --voice adds it"
+    return 1
+  fi
+  if [ "$DRY" = 1 ]; then
+    say "would ask (Enter = yes): $q"
+    return 0
+  fi
+  printf '%s [Y/n] ' "$q"
+  answer=""
+  read -r answer < /dev/tty || answer="n"
+  case "$answer" in
+    "" | [Yy]* | [Ss]*) return 0 ;;
+  esac
+  return 1
+}
+
+# The requirement uv installs: the source in $source plus $extras.
+spec() {
+  e=""
+  [ -z "$extras" ] || e="[$extras]"
+  if [ -n "${BANDEJA_ORIGEN:-}" ]; then
+    printf '%s' "$source$e"
+  elif [ -n "$e" ]; then
+    printf '%s' "bandeja$e @ $source"
+  else
+    printf '%s' "$source"
+  fi
+}
+
+install_tool() { run uv tool install --python 3.13 --force --reinstall-package bandeja "$(spec)"; }
+
 install_program() {
   extras=""
+  new=1
   if [ -f "$RECEIPT" ]; then
+    new=0
     reqs="$(receipt_requirements "$RECEIPT")"
     # Your own copy (editable or a folder) or extra packages (--with): reinstalling would drop them.
     if printf '%s' "$reqs" | grep -q 'editable = ' ||
@@ -263,28 +304,53 @@ install_program() {
       run uv tool upgrade --reinstall-package bandeja bandeja ||
         die "the upgrade failed" "See the message above" "No se ha podido actualizar."
       warn_pinned
+      if [ -n "$VOICE" ]; then
+        say "warning: --voice and --no-voice do not change an install with your own options."
+        say "  Reinstall it yourself, with or without bandeja[voz], keeping your own packages."
+        say "ES: Con tus opciones propias, el dictado local se pone o se quita reinstalando tú con o sin bandeja[voz]."
+      fi
       return 0
     fi
     extras="$(printf '%s' "$reqs" | sed -n 's/.*extras = \[\([^]]*\)\].*/\1/p' | tr -d '" ')"
-    [ -z "$extras" ] || extras="[$extras]"
     step "Updating Scroll Builder / Actualizando"
+    # An update keeps what you chose: only the two options change it. `reunion` (meetings) shares the
+    # dictation libraries but not the live text one, so `voz` is still added on top of it.
+    case "$VOICE" in
+      yes) case ",$extras," in *,voz,*) ;; *) extras="${extras:+$extras,}voz" ;; esac ;;
+      no)
+        extras="$(printf '%s' "$extras" | tr ',' '\n' | grep -vx voz | tr '\n' ',' | sed 's/,$//')"
+        if has_voice; then
+          say "note: on-device dictation stays: the meetings extra (reunion) uses the same libraries."
+          say "  To remove both: run this with --uninstall (your data stays), then again with --no-voice."
+          say "ES: El dictado local se queda porque lo usan las reuniones; para quitar ambos, desinstala y repite con --no-voice."
+        fi
+        ;;
+      *) has_voice || say "note: on-device dictation is not installed; run this again with --voice to add it." ;;
+    esac
   else
+    if [ "$VOICE" = yes ] || { [ -z "$VOICE" ] && ask_voice; }; then extras=voz; fi
     step "Installing Scroll Builder (about a minute the first time) / Instalando"
   fi
 
   if [ -n "${BANDEJA_ORIGEN:-}" ]; then
     [ -e "$BANDEJA_ORIGEN" ] || die "BANDEJA_ORIGEN does not exist: $BANDEJA_ORIGEN" \
       "Point it to a source directory or a .whl file" "Esa ruta no existe."
-    spec="$BANDEJA_ORIGEN$extras"
+    source="$BANDEJA_ORIGEN"
   else
     pick_ref
     say "version: $REF"
-    spec="git+$REPO@$REF"
-    [ -z "$extras" ] || spec="bandeja$extras @ $spec"
+    source="git+$REPO@$REF"
   fi
-  run uv tool install --python 3.13 --force --reinstall-package bandeja "$spec" ||
-    die "the installation failed" \
-      "Check the message above and your network, then run this again" "La instalación ha fallado."
+  if install_tool; then return 0; fi
+  # A new install must not fail just because the voice libraries do not fit this computer.
+  if [ "$new" = 1 ] && has_voice; then
+    say "warning: installing with on-device dictation failed: trying without it."
+    say "ES: No he podido instalar el dictado local; instalo sin él. Para reintentarlo, añade --voice."
+    extras=""
+    if install_tool; then return 0; fi
+  fi
+  die "the installation failed" \
+    "Check the message above and your network, then run this again" "La instalación ha fallado."
 }
 
 config_file() { printf '%s' "${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"; }
@@ -492,6 +558,7 @@ uninstall() {
 
 main() {
   set -eu
+  VOICE=""
   DRY=0
   ASK=1
   REMOVE=0
@@ -501,6 +568,8 @@ main() {
       --dry-run) DRY=1 ;;
       --uninstall) REMOVE=1 ;;
       --no-interactive) ASK=0 ;;
+      --voice) VOICE=yes ;;
+      --no-voice) VOICE=no ;;
       -h | --help)
         usage
         return 0

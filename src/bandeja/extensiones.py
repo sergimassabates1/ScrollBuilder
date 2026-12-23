@@ -193,6 +193,8 @@ class PaqueteClaude:
     carpeta: Path  # la de `--plugin-dir`
     skills: Sequence[tuple[str, str]]  # («plugin:skill», su descripción)
     de: str = ""  # de quién son, para la persona
+    # ¿Cargan también en las tareas automáticas? Solo si la persona lo encendió.
+    automaticas: bool = False
 
     @property
     def ordenes(self) -> tuple[str, ...]:
@@ -268,7 +270,8 @@ class Extension:
     regla_sesion: Callable[[Mapping[str, Any]], str | None] | None = None
     # Frena un run antes de lanzarlo (un límite de gasto del proyecto).
     frena_run: FrenaRun | None = None
-    # Skills para los chats del usuario. También se pregunta en cada run y vale sin proyecto.
+    # Skills para los chats del usuario (y, las que digan `automaticas`, para las tareas
+    # automáticas). También se pregunta en cada run y vale sin proyecto.
     skills: Callable[[], Sequence[PaqueteClaude]] | None = None
 
     def __post_init__(self) -> None:
