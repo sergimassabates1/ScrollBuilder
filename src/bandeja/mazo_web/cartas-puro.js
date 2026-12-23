@@ -72,7 +72,7 @@
     if (!m) return { titulo: limpio, efecto: "" };
     return { titulo: limpio.slice(0, m.index).trim(), efecto: limpio.slice(m.index + m[0].length).trim() };
   }
-  const esSi = (t) => /^s[ií](?![\p{L}\p{N}])/iu.test(t);
+  const esSi = (t) => /^(s[ií]|yes)(?![\p{L}\p{N}])/iu.test(t);
   const esNo = (t) => /^no(?![\p{L}\p{N}])/iu.test(t);
   // Exactamente dos opciones: una que empieza por Sí y otra por No (en cualquier orden).
   function esSiNo(opciones) {
@@ -106,12 +106,29 @@
   const fechaCorta = (v) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
     if (!m) return "";
-    const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const meses = [/*tr*/"ene", /*tr*/"feb", /*tr*/"mar", /*tr*/"abr", /*tr*/"may", /*tr*/"jun", /*tr*/"jul", /*tr*/"ago", /*tr*/"sep", /*tr*/"oct", /*tr*/"nov", /*tr*/"dic"];
     return `${Number(m[3])} ${meses[Number(m[2]) - 1]}`;
   };
   const LARGO = 120; // un enunciado más largo no cabe de título: manda el título de la tarea
   const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : {}) } : null);
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+  // Las líneas «Etiqueta: texto» del detalle. Las que escribe este fichero llegan ya en el idioma de la app; las del
+  // servidor o de una extensión, en español: la expresión acepta las dos, y sale de literales para que se traduzca con ellos.
+  const ETIQUETAS_ES = [/*id*/"Por qué", /*id*/"Hicimos", /*id*/"Necesito", /*id*/"Desbloquea", /*id*/"Si no contestas", /*id*/"Hipótesis", /*id*/"Sirve a", /*id*/"Ejemplo", /*id*/"Decidir", /*id*/"Esperan tu respuesta"];
+  const ETIQUETAS_APP = [/*tr*/"Por qué", /*tr*/"Hicimos", /*tr*/"Necesito", /*tr*/"Desbloquea", /*tr*/"Si no contestas", /*tr*/"Hipótesis", /*tr*/"Sirve a", /*tr*/"Ejemplo", /*tr*/"Decidir", /*tr*/"Esperan tu respuesta"];
+  const ETIQUETAS = new RegExp(`^(${[...new Set([...ETIQUETAS_ES, ...ETIQUETAS_APP])].join("|")}):\\s*([\\s\\S]*)$`);
+  // «Hicimos: …», «Necesito: …» y «Desbloquea: …» (y las demás con su etiqueta) se leen como una tabla; el resto, suelto.
+  function partirDetalle(c) {
+    const filas = [], sueltas = [];
+    for (const t of c.detalle || []) { const m = ETIQUETAS.exec(String(t)); if (m) filas.push({ k: m[1], v: m[2].trim() }); else sueltas.push(String(t)); }
+    // Una carta redactada por el editor siempre enseña qué se hizo: si el equipo no lo contó, lo dice.
+    if (c.editor === "publicada" && !c.dato.redaccion.fija) {
+      const hicimos = /*tr*/"Hicimos";
+      if (!filas.some((f) => f.k === hicimos || f.k === /*id*/"Hicimos")) filas.unshift({ k: hicimos, v: "El equipo no ha contado qué hizo", vacio: true });
+    }
+    return { filas, sueltas };
+  }
 
   // La redacción del editor del Mazo (`it.redaccion`) sustituye lo que se ve de la carta, nunca lo que se manda al
   // contestar (`texto` de cada opción). Sin redacción con título, la carta es la de siempre.
@@ -249,7 +266,7 @@
     return out.sort((a, b) => (orden.indexOf(a.k) + 1 || 9) - (orden.indexOf(b.k) + 1 || 9)).slice(0, 3);
   }
   // Cada fuente: `[clave de /api/bandeja, fuente, elementos?]`. `elementos(b)` (opcional) da la lista cuando no es `b[clave]` tal cual.
-  const FUENTES = [["preguntas", "tarea"], ["preguntas_chat", "chat"], ["visuales_por_juzgar", "visual"], ["avisos_editor", "aviso"]];
+  const FUENTES = [["preguntas", /*id*/"tarea"], ["preguntas_chat", "chat"], ["visuales_por_juzgar", "visual"], ["avisos_editor", "aviso"]];
   // `tareaDe(id)` y `objetivoDe(id)` (opcionales) dan la tarea y su objetivo del tablero para la fila de cifras.
   function repartir(b, ocultas, tareaDe, objetivoDe) {
     const fuera = ocultas || new Set();
@@ -341,9 +358,13 @@
 
   // Una carta con dinero, algo legal o irreversible, o que el editor dejó «esperar» (no caduca: solo la decide el usuario), se contesta
   // tocando: deslizar a la derecha nunca la elige. Devuelve el motivo en llano, o "" si se puede deslizar.
-  const DINERO = /€|\$|\busd\b|\bd[oó]lares?\b|\beuros?\b|\bpagar\b|\bgastar\b|\bautorizas\b|\bcompr(ar|amos|a|o|e|emos|aremos)\b|\bcontrat(ar|amos|a|o|e|emos)\b|\bsuscripci[oó]n\b/i;
-// Lo legal o irreversible escrito en el texto, para las cartas que el editor aún no ha clasificado (sin `por_que` ni `vence`).
-const SENSIBLE = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|registro|autoridad)|hacienda|borr(ar|amos|a|o|e|emos)|elimin(ar|amos|a|o|e|emos)|public(ar|amos|a|o|e|emos)|env[ií](ar|amos|a|o|e|emos) (el |un )?(correo|email|mensaje)|irreversible|no se puede deshacer)\b/i;
+  // En español y en inglés a la vez, sea cual sea el idioma de la app: el texto lo escribe Claude y puede venir en cualquiera.
+  // En la duda, frena: un toque de más cuesta menos que borrar o pagar deslizando.
+  const DINERO_ES = /€|\$|\busd\b|\bd[oó]lares?\b|\beur\b|\beuros?\b|\bpagar\b|\bgastar\b|\bautorizas\b|\bcompr(ar|amos|a|o|e|emos|aremos)\b|\bcontrat(ar|amos|a|o|e|emos)\b|\bsuscripci[oó]n\b/i;
+  const DINERO_EN = /£|\bpag(o|os|a|an|amos|ue|uemos)\b|\b(pay|pays|paying|paid|payments?|spend|spends|spending|spent|buy|buys|buying|bought|purchas\w*|subscri(be|bes|bed|bing|ption|ptions)|charge[sd]?|charging|billing|invoic\w*|refund\w*|renew\w*|hire[sd]?|hiring|money|budget|checkout|credit ?card|dollars?|pounds?|authori[sz]\w*)\b/i;
+  // Lo legal o irreversible escrito en el texto, para las cartas que el editor aún no ha clasificado (sin `por_que` ni `vence`).
+  const SENSIBLE_ES = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|registro|autoridad)|hacienda|borr(ar|amos|a|o|e|emos)|elimin(ar|amos|a|o|e|emos)|public(ar|amos|a|o|e|emos|aci[oó]n)|env[ií](ar|amos|a|o|e|emos) (el |un )?(correo|email|mensaje)|irreversible|no se puede deshacer|despleg(ar|amos|ado)|despliego|despliegue|despliega|despleguemos|(lanz(ar|amos|a|o)|lancemos) (la |las |una |los |el |un )?(campa[ñn]as?|anuncios?|a producci[oó]n)|reinici(ar|amos|a|o|e|emos)|restablec\w+|restablezc\w+|resete\w+|descart(ar|amos|a|o|e|emos)(?! (la |las |esta |esa )?(opci[oó]n|opciones|ideas?)\b)|vaci(ar|amos|emos)|vac[ií](a|o|e) (la|el|los|las|todo)|limpi\w+ (\w+ ){0,3}(datos|base|tablas?|historial|cach[eé]|registros))\b/i;
+  const SENSIBLE_EN = /\b(delet(e|es|ed|ing|ion)|remov(e|es|ed|ing|al)|drop(s|ped|ping)?(?![ -]?down)|eras(e|es|ed|ing|ure)|wip(e|es|ed|ing)|destr(oy|oys|oyed|oying|uction|uctive)|purg(e|es|ed|ing)|truncat\w*|overwrit\w*|overwrote|force[ -]?push\w*|reset --hard|revok\w*|terminat\w*|shut(ting)? ?down|publish\w*|unpublish\w*|releas(e|es|ed|ing)|go(es|ing)? live|make (it |this |the repo )?public|tweet\w*|post(s|ed|ing)? (it|this|them|the|to|on)|sign(s|ed|ing)?(?![ -](in|up|out|on)\b)|signature|legal(ly)?|contracts?|tax(es)?|gdpr|personal data|submit\w*|(send|sends|sending|sent) (\w+ ){0,3}(e-?mails?|messages?|invit\w*|newsletters?|dms?)|e-?mail (the|all|our|your|my|every|them|him|her)|irreversibl\w*|permanent(ly)?|unrecoverable|(can ?not|can.?t|cannot) be (undone|reversed|recovered)|deploy(s|ed|ing|ment|ments)?|launch(es|ed|ing)? (it|this|now|today|(the |our |a )?(campaigns?|ads?))|ship(s|ped|ping)?(?! address)|reset(s|ting)?|discard\w*|clear(s|ed|ing)? (all|the|out|every\w*|my|our|your|user))\b/i;
   function pideTocar(c) {
     const it = (c && c.dato) || {};
     const qs = it.questions || [];
@@ -356,8 +377,8 @@ const SENSIBLE = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|re
     const texto = [c.titulo, c.texto, ...(c.detalle || []), ...(c.pasos || []).flatMap((p) => [p.pregunta, ...(p.opciones || []).map((o) => `${o.label} ${o.efecto || ""}`)])].join(" ");
     if (it.legal === true) return "es legal";
     if (it.irreversible === true) return "no se puede deshacer";
-    if (DINERO.test(texto)) return "mueve dinero";
-    if (SENSIBLE.test(texto)) return "puede ser legal o irreversible";
+    if (DINERO_ES.test(texto) || DINERO_EN.test(texto)) return /*tr*/"mueve dinero";
+    if (SENSIBLE_ES.test(texto) || SENSIBLE_EN.test(texto)) return "puede ser legal o irreversible";
     return "";
   }
   // Lo que deslizar a la derecha contesta: la recomendada de una pregunta o Sí/No de un solo paso, o «Visto», «Vale» o «Correcto»
@@ -367,7 +388,7 @@ const SENSIBLE = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|re
     if (motivo && (["pregunta", "sino", "demostracion"].includes(c.tipo) || ACEPTA.has(c.tipo))) return { r: null, motivo };
     if (c.tipo === "pregunta" || c.tipo === "sino") {
       const pasos = c.pasos || [];
-      if (pasos.length !== 1 || pasos[0].multi) return { r: null, motivo: "tiene varias respuestas" };
+      if (pasos.length !== 1 || pasos[0].multi) return { r: null, motivo: /*tr*/"tiene varias respuestas" };
       const r = respuestasDe(c, 0).find((x) => x.rec && x.id !== "otra" && x.id !== "noimporta");
       return r ? { r, motivo: "" } : { r: null, motivo: "no tiene recomendada" };
     }
@@ -426,7 +447,7 @@ const SENSIBLE = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|re
     if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
-  const API = { registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, partirBloqueo, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, partirBloqueo, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

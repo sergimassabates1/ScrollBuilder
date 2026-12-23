@@ -25,9 +25,22 @@
   }
   async function cargar() { return api("/api/voz/config"); }
   function detalle(op) {
-    if (op.tipo === "local") return op.no_disponible ? op.no_disponible : `${op.modelo} · ${op.dispositivo === "cuda" ? "GPU" : "procesador"}`;
+    if (op.tipo === "local") return op.orden ? "se añade con un comando" : op.no_disponible ? op.no_disponible : `${op.modelo} · ${op.dispositivo === "cuda" ? "GPU" : "procesador"}`;
     // «nube · pide clave» primero: en el móvil lo que se corta es el precio, nunca lo que dice qué es.
     return [op.id === "otro" ? "nube · URL, clave y modelo" : "nube · pide clave", op.id === "otro" ? null : op.modelo, op.precio].filter(Boolean).join(" · ");
+  }
+
+  // Sin el dictado local: qué es, en una línea, y el comando entero con «Copiar». Sin https no hay portapapeles:
+  // entonces queda seleccionado para copiarlo a mano.
+  function comoAnadir(op) {
+    const orden = h("code", { class: "vz-orden" }, op.orden);
+    const copiar = h("button", { type: "button", class: "btn sm vz-copiar", onclick: async () => {
+      try { await navigator.clipboard.writeText(op.orden); copiar.textContent = "Copiado"; } catch (_) {
+        window.getSelection().selectAllChildren(orden);
+        copiar.textContent = "Cópialo a mano";
+      }
+    } }, "Copiar");
+    return h("div", { class: "vz-anadir" }, h("p", { class: "vz-sub" }, h("b", {}, op.nombre), ` · ${op.no_disponible}`), h("div", { class: "vz-linea" }, orden, copiar));
   }
 
   // El pulso de la firma: una onda fina desde el botón por el suelo de su contenedor.
@@ -178,6 +191,7 @@
       function fin(texto) { ocupado = false; error = texto; estado = ""; tarjeta.classList.remove("trabaja"); pintar(); }
 
       function fila(op) {
+        if (op.orden) return comoAnadir(op);
         const abre = op.tipo !== "local" && op.disponible;
         const rec = op.recomendado ? h("span", { class: "vz-rec" }, "Recomendada") : null;
         const cuerpo = [
@@ -376,7 +390,7 @@
       h("span", { class: "vz-abrir", "aria-hidden": "true" }, abierta ? "Cerrar" : (op.necesita_clave ? (op.clave_mascara ? "Cambiar" : "Configurar") : (op.activo ? "Ver" : "Elegir"))));
     const li = h("div", { class: "vz-ajitem" + (abierta ? " abierta entra" : ""), role: "listitem" }, cab);
     if (!abierta) return li;
-    if (!op.disponible) { li.append(h("div", { class: "vz-ajcuerpo" }, h("p", { class: "vz-sub" }, op.no_disponible || ""))); return li; }
+    if (!op.disponible) { li.append(h("div", { class: "vz-ajcuerpo" }, op.orden ? comoAnadir(op) : h("p", { class: "vz-sub" }, op.no_disponible || ""))); return li; }
     if (!S.f || S.f.id !== op.id) S.f = { id: op.id, f: campos(op, { modelo: true }) };
     const f = S.f.f;
     const usar = h("button", { type: "button", class: "btn pri vz-ok", disabled: S.ocupado, onclick: (ev) => usarEste(op, f, ev.currentTarget) }, op.activo ? "Guardar cambios" : "Usar este");

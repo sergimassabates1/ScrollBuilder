@@ -11,7 +11,7 @@
   };
   try { S.filtro = localStorage.getItem("sb.scope") || ""; } catch (_) { /* sin almacenamiento */ }
   // La Bandeja alternativa de una extensión (`BandejaExt.bandeja`) es la vista principal; la lista de siempre queda a un toque.
-  try { S.vistaB = localStorage.getItem("sb.bandeja.vista") === "lista" ? "lista" : "alterna"; } catch (_) { S.vistaB = "alterna"; }
+  try { S.vistaB = localStorage.getItem("sb.bandeja.vista") === "lista" ? /*id*/"lista" : "alterna"; } catch (_) { S.vistaB = "alterna"; }
   try { S.chat.sesion = sessionStorage.getItem("sb-sesion") || null; } catch (_) { /* nada */ }
   try { S.detalle = localStorage.getItem("sb.detalle") === "1"; } catch (_) { S.detalle = false; }
   try { S.chat.verAuto = localStorage.getItem("sb.chat.verAuto") === "1"; } catch (_) { /* nada */ }
@@ -467,8 +467,8 @@
   // La real llegó tras pintar con la copia: se pone al día lo que se pintó (sin pedirla otra vez: `dejar` la guarda).
   function ponerAlDia(ruta) {
     if (ruta === "/api/datos") { if (window.SBT && window.SBT.recargar) window.SBT.recargar(true); }
-    else if (ruta === "/api/bandeja") cargarBandeja().then(repintarTablero).catch(() => null);
-    else if (ruta === "/api/scopes") cargarScopes().then(repintarTablero).catch(() => null);
+    else if (ruta === "/api/bandeja") cargarBandeja().then(() => { revisarFiltro(); return repintarTablero(); }).catch(() => null);
+    else if (ruta === "/api/scopes") cargarScopes().then(() => { revisarFiltro(); return repintarTablero(); }).catch(() => null);
     else if (ruta === "/api/sesiones") cargarSesiones().then(pintarListaSesiones).catch(() => null);
   }
 
@@ -476,7 +476,7 @@
     if (!iso) return "";
     const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
     if (!isFinite(s)) return "";
-    if (s < 90) return "ahora";
+    if (s < 90) return /*tr*/"ahora";
     if (s < 3600) return `hace ${Math.round(s / 60)} min`;
     if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
     return `hace ${Math.round(s / 86400)} d`;
@@ -560,6 +560,7 @@
     try { sinVista = !sessionStorage.getItem("sb-vista") && !location.hash && !location.search; } catch (_) { /* nada */ }
     await Promise.all([cargarExtensiones(), copiasListas]); // antes del tablero: su menú ya cuenta con las vistas registradas
     await Promise.all([cargarScopes(), cargarBandeja(), cargarSesiones()]).catch(() => null);
+    revisarFiltro();
     if (S.boot) await S.boot();
     S.listo = true;
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
@@ -577,6 +578,17 @@
   }
 
   async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; }
+
+  // El filtro guardado puede ser de un proyecto que ya no está: sin esto, la Bandeja sale vacía y sin su chip. Si aún
+  // tiene tarjetas, su chip sale y el filtro se respeta. Se mira al entrar y otra vez con lo real, por si se entró con la copia.
+  function revisarFiltro() {
+    const b = S.bandeja;
+    if (!S.filtro || !b || !S.scopesCargados || S.scopes.some((s) => s.id === S.filtro)) return;
+    if ([...b.preguntas, ...delChat(b), ...delJuicio(b)].some((i) => i.scope === S.filtro) || extEmpresas(b).includes(S.filtro)) return;
+    S.filtro = "";
+    try { localStorage.removeItem("sb.scope"); } catch (_) { /* sin almacenamiento */ }
+    pintarBandeja();
+  }
 
   // ¿Hay un borrador con el foco en la bandeja o el chat, o un dictado en marcha? Entonces el
   // tablero no repinta (el dictado escribe en su cuadro al acabar: repintar lo dejaría huérfano).
@@ -920,7 +932,7 @@
     for (const [id, e] of Object.entries(S.enviadas)) {
       if (Date.now() - e.at > 15 * 60000) { delete S.enviadas[id]; continue; }
       hijos.push(h("div", { class: "infobox enviada" },
-        h("span", { class: "tt" }, `${e.titulo || id} enviada. `, e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
+        h("span", { class: "tt" }, /*tr*/`${e.titulo || id} enviada. `, e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
         e.session ? h("button", { class: "btn sm", type: "button", onclick: () => abrirSesion(e.session) }, "Ver en el chat") : null,
         // El veredicto de una imagen no es una pregunta que escalar: sin control. El mismo nodo, para que un repintado no borre lo escrito.
         e.sinRegla ? null : (e.npq ||= controlPregunta(e.chat ? { id, chat: e.chat } : { id })).caja,
@@ -969,7 +981,7 @@
       iconoVoz, soltar: soltarPendientes, botonAvisos,
       // Con la lista de siempre, la Bandeja se repinta al volver a ella: lo decidido en otra vista (el Mazo) ya no sale.
       repintar: () => { if (!(S.vistaB === "alterna" && EXT.bandeja)) S.sucioB = true; pintarChips(); ponerTitulo(); repintarTablero(); pintarSeccionesB(); }, usoNodo: nodoU,
-      lista: () => ponerVistaB("lista"),
+      lista: () => ponerVistaB(/*id*/"lista"),
       quitarFiltro: () => { S.filtro = ""; try { localStorage.setItem("sb.scope", ""); } catch (_) { /* nada */ } pintarBandeja(); },
       desplegableEmpresa,
       filtros: (tras, clase) => h("div", { class: `filters${clase ? ` ${clase}` : ""}`, role: "group", "aria-label": "Empresa" }, ...chipsEmpresa(tras)),
@@ -1053,7 +1065,7 @@
     const pintarAdjT = () => { poner(chipsT, ctlT.chips()); chipsT.hidden = !adjT.length; mostrarOtra(); };
     const ctlT = controlAdjuntos({ adj: adjT, pintar: pintarAdjT, soloImagenes: true });
     const cajaAdj = h("div", { class: "dc-adj", "data-adjuntos": "" },
-      h("button", { class: "btn sm dc-adjuntar", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctlT.abrir }, "＋ Imagen"),
+      h("button", { class: "btn sm dc-adjuntar", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctlT.abrir }, /*tr*/"＋ Imagen"),
       ctlT.entrada, chipsT);
     otra.addEventListener("paste", (ev) => { // pegar una captura, como en el chat
       const fs2 = [...((ev.clipboardData && ev.clipboardData.files) || [])];
@@ -1139,7 +1151,7 @@
     });
     const soloImagenes = lista.every((v) => v.clase === "imagen");
     const una = lista.length === 1;
-    const pista = soloImagenes ? `${lista.length} ${una ? "imagen" : "imágenes"} · toca ${una ? "para verla" : "una para verla"} en grande`
+    const pista = soloImagenes ? `${lista.length} ${una ? "imagen" : /*tr*/"imágenes"} · toca ${una ? "para verla" : "una para verla"} en grande`
       : `${lista.length} ${una ? "visual" : "visuales"} · toca ${una ? "para verlo" : "uno para verlo"} en grande`;
     // Con varios, un carrusel (una a la vista, de izquierda a derecha); con uno, la tira de siempre.
     const carrusel = miniaturas.length > 1 && window.SBC ? window.SBC.carrusel({ diapositivas: miniaturas, nombre: "Lo que Claude te enseña" }) : null;
@@ -1246,7 +1258,7 @@
     const total = Math.max(Number(it.colgadasTotal || 0), (it.colgadas || []).length);
     const rec = (q0.options || []).find((o) => window.SBP.esRec(o.label));
     const desbloquea = total ? `Desbloquea ${total} ${total === 1 ? "tarea" : "tareas"} · ${diasTxt(Number(it.diasEsperando || 0))}` : q0.desbloquea ? `Desbloquea: ${q0.desbloquea}` : "";
-    const meta = h("span", { class: "pq-cm" }, punto(colorScope(it.scope)), nombreScope(it.scope), it.task ? ` · ${it.task}` : "", ` · ${hace(it.since)}`, preguntas.length > 1 ? ` · ${preguntas.length} preguntas` : "");
+    const meta = h("span", { class: "pq-cm" }, punto(colorScope(it.scope)), nombreScope(it.scope), it.task ? ` · ${it.task}` : "", ` · ${hace(it.since)}`, preguntas.length > 1 ? /*tr*/` · ${preguntas.length} preguntas` : "");
     const abrir = h("button", { class: "pq-abrir", type: "button", "aria-haspopup": "dialog", "aria-label": `Abrir la pregunta: ${q0.question || it.title}` },
       meta,
       h("span", { class: "pq-ct" }, q0.question || it.title),
@@ -1383,6 +1395,7 @@
   const cabHilo = h("div", { class: "c-cab" });
   const turnosC = h("div", { class: "c-turnos", "aria-live": "polite" });
   const zonaComponer = h("div", { class: "c-componer" });
+  const huecoTarjeta = h("div", { class: "c-hueco-datos" }); // telemetria.js: en el flujo, no tapa nada
   // Al repintar, el tablero saca el nodo del documento y el scroll se pierde: se recuerda aquí.
   turnosC.addEventListener("scroll", () => {
     if (!turnosC.isConnected) return;
@@ -1421,7 +1434,7 @@
         h("button", { class: "btn pri sm", type: "button", onclick: () => nuevaConversacion(null) }, "Nueva")),
       h("div", { class: "c-buscar-caja" }, buscadorEl),
       listaSes),
-    h("section", { class: "c-hilo", "aria-label": "Conversación" }, cabHilo, turnosC, h("div", { class: "c-bajar-caja" }, btnBajar), zonaComponer));
+    h("section", { class: "c-hilo", "aria-label": "Conversación" }, cabHilo, huecoTarjeta, turnosC, h("div", { class: "c-bajar-caja" }, btnBajar), zonaComponer));
 
   async function cargarSesiones() {
     S.chat.sesiones = await api("/api/sesiones");
@@ -1490,6 +1503,7 @@
 
   // `enSitio`: el hilo no ha salido de la página, así que su scroll sigue donde estaba.
   function pintarChat(enSitio) {
+    if (enSitio !== true && proy.movil === false) proy.movil = null; // quizá acaba de activar el acceso en Ajustes
     pintarListaSesiones();
     if (S.chat.sesion) {
       if (!S.chat.turnos.size && !turnosC.childElementCount) {
@@ -1519,7 +1533,20 @@
       marcarVista(S.chat.sesion);
       if (terminadas() !== S.chat.enMenu) setTimeout(repintarTablero, 0);
     }
-    if (S.chat.busqueda.q.trim()) { pintarResultados(); return; }
+    // La guía se vuelve a pintar entera (p. ej. al acabar la búsqueda de carpetas): el foco que
+    // estuviera en uno de sus botones pasa al mismo botón nuevo, no a `body`. Se coloca antes de mirar el
+    // buscador: en el panel ancho sigue a la vista, y tiene que responder, mientras la lista enseña resultados.
+    const rotulo = (b) => `${b.getAttribute("aria-label") || ""}|${b.textContent}`;
+    const enfocado = document.activeElement && document.activeElement.closest(".pu button");
+    const guia = conPrimeros() ? cajaPrimeros() : null;
+    const enPanel = !!(guia && ANCHO.matches && !S.chat.sesion && !S.chat.nueva);
+    const reenfocar = () => {
+      if (!enfocado || enfocado.isConnected) return;
+      const igual = [...nodoC.querySelectorAll(".pu button")].find((b) => rotulo(b) === rotulo(enfocado));
+      if (igual) igual.focus();
+    };
+    guiaEnPanel(enPanel ? guia : null);
+    if (S.chat.busqueda.q.trim()) { pintarResultados(); reenfocar(); return; }
     // Las automáticas, fuera salvo que el usuario pida verlas; la abierta se ve siempre.
     const nAuto = S.chat.sesiones.filter((s) => esAuto(s) && !s.data.pinnedAt && s.id !== S.chat.sesion).length;
     const ss = S.chat.verAuto ? S.chat.sesiones : S.chat.sesiones.filter((s) => !esAuto(s) || s.data.pinnedAt || s.id === S.chat.sesion);
@@ -1542,10 +1569,6 @@
     const verOcultas = S.chat.verOcultas || ocultas.some((s) => s.id === S.chat.sesion);
     const mas = quedan ? h("button", { class: "c-mas", type: "button", onclick: verMas }, `Cargando más… (quedan ${quedan})`) : null;
     const nSinVer = terminadas();
-    // La guía se vuelve a pintar entera (p. ej. al acabar la búsqueda de carpetas): el foco que
-    // estuviera en uno de sus botones pasa al mismo botón nuevo, no a `body`.
-    const rotulo = (b) => `${b.getAttribute("aria-label") || ""}|${b.textContent}`;
-    const enfocado = document.activeElement && document.activeElement.closest(".pu button");
     poner(listaSes,
       nSinVer ? h("button", {
         class: "c-marcar-vistas", type: "button", title: "Quita el aviso de las conversaciones que terminaron sin que las vieras",
@@ -1556,7 +1579,7 @@
         title: "Las que arranca el sistema solo (tareas programadas y revisiones)",
         onclick: () => { S.chat.verAuto = !S.chat.verAuto; try { localStorage.setItem("sb.chat.verAuto", S.chat.verAuto ? "1" : "0"); } catch (_) { /* nada */ } pintarListaSesiones(); },
       }, S.chat.verAuto ? `Ocultar las automáticas (${nAuto})` : `Ver también las automáticas (${nAuto})`) : null,
-      ss.length || (conPrimeros() && !S.chat.sesiones.length) ? null : h("div", { class: "empty" }, S.chat.sesiones.length ? "Nada tuyo por aquí: solo hay automáticas." : "Aún no hay conversaciones. Empieza una con «Nueva»."),
+      ss.length || (guia && !enPanel && !S.chat.sesiones.length) ? null : h("div", { class: "empty" }, S.chat.sesiones.length ? "Nada tuyo por aquí: solo hay automáticas." : "Aún no hay conversaciones. Empieza una con «Nueva»."),
       [["necesita", "Te necesita"], ["trabajando", "Trabajando"], ["terminado", "Terminado"]].flatMap(([g, titulo]) => {
         const l = enGrupo.get(g);
         return l.length ? [h("div", { class: "c-grp", "data-grupo": g }, titulo, h("span", { class: "n" }, String(l.length))), ...l.map((s) => filaSesion(s, { conDia: true }))] : [];
@@ -1573,11 +1596,8 @@
       }, h("span", { class: "c-grp-flecha", "aria-hidden": "true" }, "›"), "Ocultas", h("span", { class: "n" }, String(ocultas.length))) : null,
       !quedan && verOcultas ? ocultas.map((s) => filaSesion(s, { conDia: true })) : null,
       quedan ? ocultas.filter((s) => s.id === S.chat.sesion).map((s) => filaSesion(s, { conDia: true })) : null,
-      conPrimeros() ? cajaPrimeros() : null);
-    if (enfocado && !enfocado.isConnected) {
-      const igual = [...listaSes.querySelectorAll(".pu button")].find((b) => rotulo(b) === rotulo(enfocado));
-      if (igual) igual.focus();
-    }
+      enPanel ? null : guia);
+    reenfocar();
     observarMas(mas);
   }
 
@@ -1601,6 +1621,10 @@
   const EN_LETRA = { 2: "Dos", 3: "Tres", 4: "Cuatro", 5: "Cinco" };
   const esteEquipo = () => ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
   const proy = { lista: null, incompleto: false, error: "", pidiendo: false, movil: null };
+  // Un solo paso abierto: `null`, el primero sin hacer; "", ninguno (lo cerró la persona).
+  let pasoAbierto = null, abiertoHecho = false;
+  // En el escritorio, con la lista y el hilo a la vez (ver `.chat` en styles.css), la guía va en el panel ancho.
+  const ANCHO = window.matchMedia("(min-width: 1001px)");
   const SIN_TIEMPO = "No me ha dado tiempo a mirar todo: escribe la ruta.";
 
   // La tarjeta de datos de uso espera a la primera respuesta de una conversación y nunca se pone
@@ -1645,13 +1669,14 @@
     const pasos = (gh.estado && gh.estado.pasos) || [];
     const listo = !!(gh.estado && gh.estado.listo);
     if (listo) return [h("p", {}, `${pasos.find((p) => p.id === "sesion").titulo}.`)];
+    const toca = pasos.find((p) => !p.ok); // las órdenes, de una en una: la del primer requisito que falta
     return [h("p", {}, "Para publicar plugins y, si lo enciendes en la línea «git = …» de config.toml, para que Claude suba tu código. Lo demás funciona sin él."),
-      gh.estado ? h("p", {}, "Lo que falta se hace en la terminal de tu ordenador:") : null,
+      gh.estado ? h("p", {}, "Se hace en la terminal de tu ordenador, de uno en uno:") : null,
       h("ul", { class: "pu-reqs" }, ...pasos.map((p) => h("li", { class: p.ok ? "hecho" : "" },
         h("span", { class: "pu-marca", role: "img", "aria-label": p.ok ? "Hecho" : "Pendiente" }, p.ok ? "✓" : "○"),
         h("div", {}, h("span", {}, p.titulo.replaceAll("`", "")),
-          !p.ok && DESCARGA[p.id] ? h("a", { class: "pu-enlace", href: `https://${DESCARGA[p.id]}`, target: "_blank", rel: "noopener noreferrer" }, `Instalarlo desde ${DESCARGA[p.id]}`) : null,
-          ...p.ordenes.map(ordenGithub))))),
+          p === toca && DESCARGA[p.id] ? h("a", { class: "pu-enlace", href: `https://${DESCARGA[p.id]}`, target: "_blank", rel: "noopener noreferrer" }, `Instalarlo desde ${DESCARGA[p.id]}`) : null,
+          ...(p === toca ? p.ordenes.map(ordenGithub) : []))))),
       gh.error ? h("p", { role: "alert" }, gh.error) : null,
       h("button", { class: "btn", type: "button", disabled: gh.pidiendo, onclick: mirarGithub }, gh.pidiendo ? "Comprobando…" : "Comprobar otra vez")].filter(Boolean);
   }
@@ -1677,10 +1702,14 @@
     h("span", { class: "proy-t" }, h("b", {}, c.nombre), h("small", {}, c.corta)),
     h("button", { class: "btn", type: "button", "aria-label": `Añadir ${c.nombre}`, onclick: alTocar }, "Añadir"));
 
-  function pasoPrimeros(n, hecho, titulo, cuerpo) {
-    return h("li", { class: `pu-paso${hecho ? " hecho" : ""}` },
-      h("span", { class: "pu-n", role: "img", "aria-label": hecho ? `Paso ${n}, hecho` : `Paso ${n}` }, hecho ? "✓" : String(n)),
-      h("div", { class: "pu-cuerpo" }, h("h3", {}, titulo), ...cuerpo));
+  function pasoPrimeros(n, { id, hecho, titulo, cuerpo }, abierto) {
+    const alternar = () => { pasoAbierto = abierto ? "" : id; abiertoHecho = hecho; pintarListaSesiones(); };
+    return h("li", { class: `pu-paso${hecho ? " hecho" : ""}${abierto ? /*id*/" abierto" : ""}` },
+      h("h3", {}, h("button", { class: "pu-cab", type: "button", "aria-expanded": String(abierto), "aria-controls": `pu-${id}`, onclick: alternar },
+        h("span", { class: "pu-n", role: "img", "aria-label": hecho ? `Paso ${n}, hecho` : `Paso ${n}` }, hecho ? "✓" : String(n)),
+        h("span", { class: "pu-t" }, titulo),
+        h("span", { class: "pu-f", "aria-hidden": "true" }, "›"))),
+      h("div", { class: "pu-cuerpo", id: `pu-${id}`, hidden: !abierto }, ...cuerpo));
   }
 
   function cajaPrimeros() {
@@ -1703,18 +1732,24 @@
         h("ul", { class: "proy-lista" }, ...proy.lista.slice(0, 3).map((c) => filaCandidato(c, () => dialogoProyecto({ anadir: c.ruta })))),
         proy.incompleto ? h("p", {}, SIN_TIEMPO) : null, otra];
     }
+    // El móvil solo promete un código cuando ya se puede entrar desde fuera.
+    const movil = proy.movil
+      ? [h("p", {}, "Escanea un código y sigue desde el sofá."), h("button", { class: "btn", type: "button", onclick: irAlAcceso }, "Ver el código")]
+      : [h("p", {}, "Primero hay que activar un acceso desde fuera (lo más fácil es Tailscale, en el ordenador y en el móvil). Después sale el código QR."),
+        h("button", { class: "btn", type: "button", onclick: irAlAcceso }, "Preparar el acceso")];
     const pasos = [
-      [preguntado, "Pregunta algo", [h("p", {}, "No hace falta ningún proyecto."),
-        h("button", { class: `btn${preguntado ? "" : " pri"}`, type: "button", onclick: () => conversarEn("") }, "Nueva conversación")]],
-      S.puedeAnadir ? [conProyecto, "Añade un proyecto", dos] : null,
-      [!!proy.movil, "Conecta tu móvil", [h("p", {}, "Escanea un código y sigue desde el sofá."),
-        h("button", { class: "btn", type: "button", onclick: irAlAcceso }, "Ver el código")]],
-      ...pasosVisibles().map((d) => [d.hecho(), d.titulo, [...d.cuerpo(),
-        d.hecho() ? null : h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { guardarLocal(`sb.primeros.saltado.${d.id}`); pintarListaSesiones(); } }, "Saltar este paso")].filter(Boolean)]),
+      { id: "preguntar", hecho: preguntado, titulo: "Pregunta algo", cuerpo: [h("p", {}, "No hace falta ningún proyecto."),
+        h("button", { class: `btn${preguntado ? "" : " pri"}`, type: "button", onclick: () => conversarEn("") }, "Nueva conversación")] },
+      S.puedeAnadir ? { id: "proyecto", hecho: conProyecto, titulo: "Añade un proyecto", cuerpo: dos } : null,
+      { id: "movil", hecho: !!proy.movil, titulo: "Conecta tu móvil", cuerpo: movil },
+      ...pasosVisibles().map((d) => ({ id: d.id, hecho: d.hecho(), titulo: d.titulo, cuerpo: [...d.cuerpo(),
+        d.hecho() ? null : h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { pasoAbierto = null; guardarLocal(`sb.primeros.saltado.${d.id}`); pintarListaSesiones(); } }, "Saltar este paso")].filter(Boolean) })),
     ].filter(Boolean);
-    return h("section", { class: "pu", "aria-label": "Empieza por aquí" },
+    if (!abiertoHecho && pasos.some((x) => x.id === pasoAbierto && x.hecho)) pasoAbierto = null; // se completó: al siguiente
+    const abierto = pasoAbierto === null ? (pasos.find((x) => !x.hecho) || {}).id : pasoAbierto;
+    return h("section", { class: "pu", "aria-label": "Empieza por aquí", "aria-live": "off" },
       h("header", {}, h("h2", {}, "Empieza por aquí"), h("p", {}, `${EN_LETRA[pasos.length] || pasos.length} pasos, en el orden que quieras.`)),
-      h("ol", {}, ...pasos.map(([hecho, titulo, cuerpo], i) => pasoPrimeros(i + 1, hecho, titulo, cuerpo))),
+      h("ol", {}, ...pasos.map((x, i) => pasoPrimeros(i + 1, x, x.id === abierto))),
       h("footer", {}, h("button", { class: "tlink pu-enlace pu-no", type: "button", onclick: () => {
         try { localStorage.setItem(CLAVE_PRIMEROS, "1"); } catch (_) { /* sin almacenamiento: vuelve al recargar */ }
         pintarListaSesiones();
@@ -1835,7 +1870,7 @@
   }
   const horaDe = (iso) => { const d = new Date(iso); return isFinite(d) ? d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : ""; };
   // Fuera de los grupos por día (fijadas, ocultas, resultados): con su día delante.
-  const cuandoDe = (iso) => { const dia = etiquetaDia(iso); return dia === "Hoy" ? horaDe(iso) : `${dia}, ${horaDe(iso)}`; };
+  const cuandoDe = (iso) => { const dia = etiquetaDia(iso); return dia === /*tr*/"Hoy" ? horaDe(iso) : `${dia}, ${horaDe(iso)}`; };
 
   function porDia(lista, fila) {
     const out = [];
@@ -2107,6 +2142,14 @@
     pintarNueva();
     if (window.SBT) SBT.setView("chat");
   }
+  // La guía en el panel ancho, en el sitio del «Elige una conversación…».
+  function guiaEnPanel(guia) {
+    const antes = turnosC.querySelector(":scope>.pu"), vacio = turnosC.querySelector(":scope>.empty.box");
+    if (antes) antes.remove();
+    if (vacio) vacio.hidden = !!guia;
+    if (guia) turnosC.append(guia);
+  }
+  ANCHO.addEventListener("change", () => { if (nodoC.isConnected) pintarListaSesiones(); });
   const textoNueva = (scope, modelo) => (scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
     ? `Codex trabajará en el repo de ${nombreScope(scope)}. ${LIMITES_CODEX}`
     : !scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
@@ -2122,6 +2165,7 @@
       turnosC.append(h("div", { class: "empty box" }, "Elige una conversación o empieza una nueva. Claude Code trabaja en este ordenador, en la carpeta del proyecto que elijas."));
       zonaComponer.replaceChildren();
       nodoC.classList.remove("con-hilo");
+      if (ANCHO.matches && conPrimeros()) pintarListaSesiones(); // la guía vuelve al panel
       return;
     }
     const ext = n.tarea && n.tarea.ext ? n.tarea : null, tarea = ext ? null : n.tarea; // `ext`: BandejaExt.hablarDe
@@ -2388,7 +2432,7 @@
   function ctxLista(c) {
     const pct = pctContexto(c);
     if (pct == null) return null;
-    return h("span", { class: `c-ses-ctx${pct >= CTX_LLENO ? " lleno" : pct >= CTX_ALTO ? " alto" : ""}`, title: "Contexto usado" }, ` · ${pct} % contexto`);
+    return h("span", { class: `c-ses-ctx${pct >= CTX_LLENO ? " lleno" : pct >= CTX_ALTO ? " alto" : ""}`, title: "Contexto usado" }, /*tr*/` · ${pct} % contexto`);
   }
   const fmtMiles = (n) => (+n || 0).toLocaleString("es-ES");
 
@@ -2458,23 +2502,78 @@
     pararSesion(S.chat.sesion);
   });
 
-  // El historial llega por páginas: los últimos HILO_PAGINA turnos y, con «Ver anteriores», 25 más
-  // (cada turno trae sus pasos: una conversación larga entera pesa megas). `nTurnos` es cuántos
-  // se piden; al cambiar de conversación vuelve al primer tramo.
-  const HILO_PAGINA = 25, HILO_MAX = 500;
-  async function cargarHilo(id, { anteriores = false } = {}) {
+  // El historial llega por páginas: al abrir, los últimos HILO_PAGINA turnos; al subir, los HILO_MAS
+  // anteriores a lo que ya se ve, que se ponen encima sin rehacer el resto (cada turno trae sus pasos:
+  // una conversación larga entera pesa megas). Rehacer el mismo hilo pide justo lo que ya se veía.
+  const HILO_PAGINA = 6, HILO_MAS = 10;
+  const rutaHilo = (id, q) => `/api/sesiones/${encodeURIComponent(id)}/mensajes?${new URLSearchParams(q)}`;
+  const primerTurno = () => S.chat.turnos.keys().next().value;
+  // Antes de llegar arriba del todo ya se piden los anteriores. El botón se queda para el teclado y los fallos.
+  const vigiaHilo = "IntersectionObserver" in window
+    ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.target.isConnected) cargarAnteriores(); }, { root: turnosC, rootMargin: "800px 0px 0px" })
+    : null;
+  function ponerAnteriores(n) {
+    const viejo = turnosC.querySelector(":scope > .c-anteriores");
+    if (viejo) { if (vigiaHilo) vigiaHilo.unobserve(viejo); viejo.remove(); }
+    if (!n) return;
+    const b = h("button", { class: "c-mas c-anteriores", type: "button", onclick: () => cargarAnteriores() }, `Ver anteriores (${n} ${n === 1 ? "mensaje" : "mensajes"} más)`);
+    turnosC.prepend(b);
+    if (vigiaHilo) vigiaHilo.observe(b); // observar uno nuevo avisa otra vez si sigue a la vista
+  }
+  let pidiendoAnteriores = null; // la conversación de la petición en marcha
+  async function cargarAnteriores() {
+    const id = S.chat.sesion, primero = primerTurno();
+    if (!id || !primero || pidiendoAnteriores === id) return;
+    pidiendoAnteriores = id;
+    const sigue = () => S.chat.sesion === id && primerTurno() === primero;
+    const boton = turnosC.querySelector(":scope > .c-anteriores");
+    const rotulo = boton && boton.textContent;
+    if (boton) boton.textContent = "Cargando anteriores…";
+    try {
+      const pagina = await api(rutaHilo(id, { limite: HILO_MAS, antes: primero }));
+      if (!sigue()) return;
+      // Con otra vista delante no hay alturas que conservar: se deja y, al volver, el vigía la pide otra vez.
+      if (turnosC.isConnected) anteponerTurnos(pagina);
+      else if (boton) boton.textContent = rotulo;
+    } catch (_) {
+      const b = sigue() && turnosC.querySelector(":scope > .c-anteriores");
+      if (b) { if (vigiaHilo) vigiaHilo.unobserve(b); b.textContent = "No se pudieron cargar los anteriores. Reintentar"; }
+    } finally { if (pidiendoAnteriores === id) pidiendoAnteriores = null; }
+  }
+  function anteponerTurnos(pagina) {
+    const sitio = sitioDelHilo();
+    for (const m of pagina.mensajes) if (m.respondeA) S.chat.respuestas.set(m.respondeA, { texto: m.texto, respuestas: m.respuestas });
+    const tarjetas = new Set(S.chat.tarjetas.keys());
+    const nuevos = pagina.mensajes.map((m) => [m.run, new Turno(m)]);
+    // Sus preguntas ya tienen turnos detrás: caducan. La que siga abierta al final del hilo, no.
+    for (const [k, c] of S.chat.tarjetas) if (!tarjetas.has(k)) c.caducar();
+    const todos = [...nuevos, ...S.chat.turnos];
+    S.chat.turnos.clear();
+    for (const [k, t] of todos) S.chat.turnos.set(k, t); // en orden: el primero es el cursor de la página siguiente
+    const trozo = document.createDocumentFragment();
+    for (const [, t] of nuevos) trozo.append(t.el);
+    turnosC.prepend(trozo);
+    if (miraHilo) for (const [, t] of nuevos) miraHilo.observe(t.el);
+    ponerAnteriores(pagina.anteriores);
+    volverAlSitio(sitio); // sigue mirando lo mismo
+    refrescarParar();
+    refrescarSubagentes();
+    refrescarBajar();
+  }
+  async function cargarHilo(id) {
     const recarga = S.chat.hiloDe === id && S.chat.turnos.size > 0; // el mismo hilo, otra vez: quien lee más arriba se queda donde está
-    if (S.chat.hiloDe !== id) { S.chat.hiloDe = id; S.chat.nTurnos = HILO_PAGINA; }
-    if (anteriores) S.chat.nTurnos = Math.min(S.chat.nTurnos + HILO_PAGINA, HILO_MAX); // el núcleo no da más
-    const altoAntes = turnosC.scrollHeight;
+    S.chat.hiloDe = id;
+    const pide = recarga ? { desde: primerTurno() } : { limite: HILO_PAGINA };
     const espera = turnosC.childElementCount ? null : h("div", { class: "loading tarde" }, "Cargando…");
     if (espera) turnosC.append(espera);
     let pagina;
-    try { [pagina] = await Promise.all([api(`/api/sesiones/${encodeURIComponent(id)}/mensajes?limite=${S.chat.nTurnos}`), sesion(id) ? null : cargarSesiones()]); }
+    try { [pagina] = await Promise.all([api(rutaHilo(id, pide)), sesion(id) ? null : cargarSesiones()]); }
     finally { if (espera) espera.remove(); }
     const hist = pagina.mensajes;
     if (S.chat.sesion !== id) return;
-    const sitio = recarga && !anteriores && !enElFondo() ? sitioDelHilo() : null;
+    // Mientras se recargaba llegaron los anteriores: esta respuesta ya se queda corta y los borraría.
+    if (recarga && S.chat.turnos.size && primerTurno() !== pide.desde) return cargarHilo(id);
+    const sitio = recarga && !enElFondo() ? sitioDelHilo() : null;
     pintarListaSesiones();
     cabeceraSesion();
     S.chat.turnos.clear();
@@ -2484,18 +2583,12 @@
     for (const m of hist) if (m.respondeA) S.chat.respuestas.set(m.respondeA, { texto: m.texto, respuestas: m.respuestas });
     turnosC.replaceChildren();
     if (!hist.length) turnosC.append(h("div", { class: "empty" }, "Sin mensajes todavía."));
-    if (pagina.anteriores && S.chat.nTurnos < HILO_MAX) {
-      turnosC.append(h("button", { class: "c-mas c-anteriores", type: "button", onclick: () => cargarHilo(id, { anteriores: true }).catch(() => null) },
-        `Ver anteriores (${pagina.anteriores} ${pagina.anteriores === 1 ? "mensaje" : "mensajes"} más)`));
-    }
     for (const m of hist) anadirTurno(m);
+    ponerAnteriores(pagina.anteriores);
     if (!zonaComponer.querySelector("textarea") || zonaComponer.dataset.clave !== id) pintarComponerSesion();
     else refrescarParar();
-    // Los turnos se han vuelto a pintar: el directo repite el run en marcha sobre el turno nuevo.
-    if (anteriores && S.chat.vivo) cerrarFuente();
     escuchar(id);
-    if (anteriores) turnosC.scrollTop += turnosC.scrollHeight - altoAntes; // sigue mirando lo mismo
-    else if (sitio) volverAlSitio(sitio);
+    if (sitio) volverAlSitio(sitio);
     else {
       if (!recarga) S.chat.alFondo = true; // una conversación recién abierta empieza por el final, aunque cargue con otra vista delante
       abajo(true);
@@ -2696,7 +2789,7 @@
       const cuerpo = [
         miniatura && !a.error ? h("img", { src: miniatura, alt: "" }) : h("span", { class: "c-adj-ico", "aria-hidden": "true" }, a.error ? "!" : soloImagenes ? "" : "📄"),
         h("span", { class: "c-adj-n" }, a.nombre),
-        h("span", { class: "c-adj-m" }, a.error ? "no se subió" : a.id ? fmtBytes(a.tamano) : "subiendo…")];
+        h("span", { class: "c-adj-m" }, a.error ? "no se subió" : a.id ? fmtBytes(a.tamano) : /*tr*/"subiendo…")];
       return h("span", { class: `c-adj-item${a.error ? " mal" : ""}${a.id ? "" : " subiendo"}${nuevo ? " nuevo" : ""}`, title: a.error || a.nombre },
         miniatura && !a.error ? h("button", { class: "c-adj-ver", type: "button", "aria-label": `Ver en grande: ${a.nombre}`, onclick: () => verImagenes(adj, a) }, cuerpo) : cuerpo,
         h("button", { class: "c-adj-x", type: "button", "aria-label": `Quitar ${a.nombre}`, onclick: () => quitar(a) }, "×"));
@@ -2971,7 +3064,7 @@
     }
     if (!it.fuera) return; // un mensaje confirmado dentro de la espera: quien lo envió ya pinta la respuesta
     if (it.tipo === "accion") { // una respuesta o decisión que esperó al PC: lo que cambió se ve al recargar la bandeja
-      avisoBreve(`${it.etiqueta || "Acción"} enviada`, true);
+      avisoBreve(/*tr*/`${it.etiqueta || "Acción"} enviada`, true);
       await cargarBandeja().catch(() => null);
       repintarTablero();
       return;
@@ -3914,7 +4007,7 @@
       this.acabado = false;
       this.reiniciar();
       for (const p of m.steps || []) {
-        if (p.type === "text") this.texto(p.text);
+        if (p.type === "text") this.texto(p.text, true);
         else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta }); }
         else if (p.type === "fondo") this.fondo(p);
       }
@@ -3927,6 +4020,9 @@
       this.bloque = null; this.acabado = false;
       this.pie.replaceChildren();
       this.cuenta = new Map(); this.errores = 0; this.compacto.hidden = true;
+      // Una tarea automática que lleva instrucciones de plugins: se dice, se usen o no.
+      const de = this.m.skillsPlugins || [];
+      if (de.length) this.pasos.append(h("p", { class: "t-plugins" }, iconoVoz("skill"), h("span", {}, "Con skills de plugins: ", h("b", {}, de.join(", ")))));
     }
     trabajando(texto) {
       this.acabado = false;
@@ -3934,11 +4030,13 @@
       this.pie.replaceChildren(h("span", { class: "pulse", "aria-hidden": "true" }), texto || "Trabajando…");
       refrescarParar();
     }
-    texto(delta) {
+    // `guardado`: del historial, entero. Se pinta ya: diferido, cada bloque obligaba a recolocar todo el hilo.
+    texto(delta, guardado) {
       // Cada bloque de texto guarda su propio texto: el repintado diferido no depende de qué llegó después.
       if (!this.bloque) { this.bloque = { el: h("div", { class: "t-texto md" }), txt: "", pend: false }; this.pasos.append(this.bloque.el); }
       const b = this.bloque;
       b.txt += delta;
+      if (guardado) { b.el.replaceChildren(mdNodos(b.txt)); return; }
       if (!b.pend) {
         b.pend = true;
         requestAnimationFrame(() => { b.pend = false; b.el.replaceChildren(mdNodos(b.txt)); abajo(false); });
@@ -4138,7 +4236,7 @@
           if (EN_MARCHA.has(t.agente.status)) { t.agente.status = parado ? "stopped" : "unknown"; pintarAgente(t); }
           continue;
         }
-        if (parado && t.fila.classList.contains("corriendo")) t.estado.textContent = "parada";
+        if (parado && t.fila.classList.contains("corriendo")) t.estado.textContent = /*tr*/"parada";
         t.fila.classList.remove("corriendo");
       }
       for (const f of this.fondos.values()) if (EN_MARCHA.has(f.status)) f.status = parado ? "stopped" : "unknown";
@@ -4269,6 +4367,7 @@
         // Mientras se repite, el turno guarda su alto: vaciarlo encogía el hilo y subía a quien leía.
         const alto = t.el.offsetHeight;
         if (alto) { t.el.style.minHeight = `${alto}px`; clearTimeout(t.sueltaAlto); t.sueltaAlto = setTimeout(() => { t.el.style.minHeight = ""; }, 1500); }
+        if (ev.skillsPlugins) t.m.skillsPlugins = ev.skillsPlugins;
         t.reiniciar(); // al reconectar, el núcleo repite el run desde el principio
         S.chat.recortado = false;
         t.trabajando();
@@ -4581,7 +4680,7 @@
   };
 
   window.SBN = {
-    momentoTarjeta, // telemetria.js: cuándo puede salir su tarjeta
+    momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, hace, colorCss, escribiendo, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)

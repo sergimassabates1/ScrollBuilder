@@ -43,7 +43,7 @@ import tempfile
 import time
 import uuid
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Collection, Coroutine, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Coroutine, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -711,6 +711,20 @@ def _cortes_fondo(vivo: _Vivo) -> list[dict[str, Any]]:
     return out
 
 
+def _cortadas(vivo: _Vivo) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    """Lo que se ofrece «Reanudar» (subagentes y comandos finitos; un servidor, no) y todos los
+    cortes con su nombre y su tiempo, que quedan también en la línea de tiempo del run."""
+    cortadas = [t for t in vivo.fondo if t["tipo"] == "subagente"]
+    cortes = _cortes_fondo(vivo)
+    for c in cortes:
+        vivo.marcas.add("corte", **{k: v for k, v in c.items() if k != "desde"})
+        if c["tipo"] == "comando" and not _tarea_servidor(c, vivo.servidores):
+            cortadas.append(
+                {"id": c["id"], "tipo": "comando", "descripcion": _aviso_comando_cortado(c)}
+            )
+    return cortadas, cortes
+
+
 def _aviso_comando_cortado(corte: dict[str, Any]) -> str:
     """«el comando X tardó más de 15 min y se cortó» (el nombre es lo que Claude le puso)."""
     nombre = corte["descripcion"] or corte["id"]
@@ -748,6 +762,8 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
         "adjuntos": run.get("adjuntos") or [],
         "createdAt": run.get("createdAt"),
     }
+    if run.get("skillsPlugins"):
+        ev["skillsPlugins"] = run["skillsPlugins"]
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
     return ev
@@ -947,6 +963,25 @@ def version_del_log(log: Path) -> Any:
     return None
 
 
+def fondo_del_log(log: Path, hasta: int) -> list[dict[str, str]]:
+    """Las tareas de fondo que seguían vivas en el byte `hasta` del log. Un run partido por un
+    mensaje del usuario se relee desde `logDesde`, y lo que ya estaba en marcha se dijo antes."""
+    fondo: list[dict[str, str]] = []
+    leido = 0
+    with contextlib.suppress(OSError), open(log, "rb") as f:
+        for linea in f:
+            leido += len(linea)
+            if leido > hasta:
+                break
+            if b'"background_tasks_changed"' not in linea:
+                continue
+            with contextlib.suppress(ValueError):
+                ev = json.loads(linea)
+                if isinstance(ev, dict) and ev.get("subtype") == "background_tasks_changed":
+                    fondo = _tareas_fondo(ev.get("tasks"))
+    return fondo
+
+
 class Proceso:
     """El `claude` de un run: un hijo propio o, tras un reinicio, uno readoptado (solo su pid).
 
@@ -1106,6 +1141,11 @@ class _Vivo:
 
     def admite(self) -> bool:
         return not self.cerrado and self.proc.abierta and self.proc.vivo()
+
+    def recordar_fondo(self, tareas: list[dict[str, str]]) -> None:
+        """Lo que ya estaba en marcha al readoptar el proceso (el `desde` real se perdió)."""
+        self.fondo = tareas
+        self.fondo_desde = {t["id"]: (ahora_iso(), time.monotonic()) for t in tareas}
 
     def cerrar(self) -> None:
         self.cerrado = True
@@ -1843,7 +1883,7 @@ class Runner:
         # Lo que nadie ha escrito a mano (un tick, un triaje) no es algo que el usuario cuente.
         sin_usuario = bool(s.get("auto") and not s.get("usuarioAt"))
         escuchas = [] if sin_usuario else self.registro.escuchas(sin_proyecto=scope is None)
-        skills = [] if sin_usuario else self.registro.skills()
+        skills = self._skills_del_run(s, prompt, sin_usuario)
         reglas_sesion = [] if sin_usuario else self.registro.reglas_sesion(s)
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -1929,6 +1969,12 @@ class Runner:
             {
                 "status": "running",
                 "startedAt": ahora_iso(),
+                # Para que se vea en el hilo que una automática llevó instrucciones de un plugin.
+                **(
+                    {"skillsPlugins": [p.de for p in skills]}
+                    if sin_usuario and skills and con_claude
+                    else {}
+                ),
                 **({"copiaDe": base.sesion} if base else {}),
                 **({"tokensBase": previo} if previo else {}),
             },
@@ -1977,6 +2023,21 @@ class Runner:
             motor := opencode_adapter.motor_de_sesion(self.estado_opencode(), session_id)
         ):
             self._actualizar("sessions", session_id, {"motor": motor})
+
+    def _skills_del_run(
+        self, s: Mapping[str, Any], prompt: str, sin_usuario: bool
+    ) -> list[PaqueteClaude]:
+        """En una conversación, las de todos los plugins. En una automática, solo las de los que la
+        persona encendió; quien revisa o juzga no lleva ninguna: no debe trabajar con las mismas
+        instrucciones que lo revisado, ni con las de un tercero."""
+        # Antes que `sin_usuario`: que la persona escriba en una revisión no la vuelve una charla.
+        if any(s.get(c) for c in ("review", "juez", "juezRetro")):
+            return []
+        if s.get("auto") and modelos.tipo_de_run(s, prompt) == "supervision":
+            return []
+        if not sin_usuario:
+            return self.registro.skills()
+        return [p for p in self.registro.skills() if p.automaticas]
 
     def _acumulado(self, session_id: str) -> dict[str, dict[str, int]] | None:
         """Los tokens que `claude` ya lleva sumados en esta conversación, según sus runs."""
@@ -2340,6 +2401,8 @@ class Runner:
             vivo.cerrado = not proc.abierta  # readoptado: sigue si su entrada sigue abierta
             vivo.admite_ya = admite_ya(version_del_log(log))
             vivo.marcas = _Marcas(parcial=True)  # Las marcas previas al reinicio se perdieron
+            # Sin esto, un subagente lanzado antes del corte no se ve y el `result` lo mataba.
+            vivo.recordar_fondo(fondo_del_log(log, desde))
         try:
             self._procs[session_id] = (rid, proc)
             self._vivos[session_id] = vivo
@@ -2420,18 +2483,7 @@ class Runner:
             error = cola[-500:] or "claude terminó sin resultado"
         # Lo que seguía en segundo plano al cerrar (tope, fallo o fin de `claude`) se
         # cortó con el proceso; si lo paró el usuario, no.
-        cortadas = [] if parado else [t for t in vivo.fondo if t["tipo"] == "subagente"]
-        # Cada tarea de fondo cortada con su nombre y su tiempo, y su marca en la línea de
-        # tiempo del run. Los comandos cortados también se ofrecen para «Reanudar», con el aviso de
-        # cuál y cuánto tardó (antes se daban por servidores que ya no hacen falta).
-        cortes = [] if parado else _cortes_fondo(vivo)
-        for c in cortes:
-            vivo.marcas.add("corte", **{k: v for k, v in c.items() if k != "desde"})
-            if c["tipo"] == "comando" and not _tarea_servidor(c, vivo.servidores):
-                # Un comando finito cortado se ofrece para «Reanudar»; un servidor, no.
-                cortadas.append(
-                    {"id": c["id"], "tipo": "comando", "descripcion": _aviso_comando_cortado(c)}
-                )
+        cortadas, cortes = ([], []) if parado else _cortadas(vivo)
         self._cerrar(
             session_id,
             rid,
@@ -2744,9 +2796,12 @@ class Runner:
         self._actualizar("sessions", session_id, {"autoReanudaciones": n})
 
     def _programar_auto(self, session_id: str, rid: str, texto: str, n: int) -> None:
+        nombre = f"auto-{rid}"
+        if any(t.get_name() == nombre for t in self._auto):
+            return  # al arrancar se cierra el run y luego se repasan los recientes: una sola vez
         espera = min(self.cfg.auto_reanudar_espera_s * (2**n), ESPERA_AUTO_MAX_S)
         tarea = asyncio.get_running_loop().create_task(
-            self._reanudar_tras(session_id, rid, texto, n, espera)
+            self._reanudar_tras(session_id, rid, texto, n, espera), name=nombre
         )
         self._auto.add(tarea)
         tarea.add_done_callback(self._auto.discard)
@@ -3190,7 +3245,6 @@ class Runner:
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z")
         )
-        n = 0
         for doc in self.store.query(
             "runs",
             [("status", "in", ["done", "failed"])],
@@ -3207,10 +3261,8 @@ class Runner:
                 or ultimo.get("id") != doc["id"]
             ):
                 continue
-            antes = len(self._auto)
             self._reanudar_sola(str(d["session"]), doc["id"], d, None)
-            n += len(self._auto) - antes
-        return n
+        return len(self._auto)  # con las que ya programó `_recuperar` al cerrar un run cortado
 
     def _entrada(self, doc: Doc) -> str | None:
         """Lo que recibía `claude` de un run que esperaba en la cola: el prompt y sus adjuntos."""
@@ -3279,6 +3331,7 @@ class Runner:
         vivo.cerrado = True
         vivo.pendientes = self._pendientes_readopcion.pop(log.stem, {})
         vivo.base = dict(d.get("tokensBase") or {})
+        vivo.recordar_fondo(fondo_del_log(log, _entero(d.get("logDesde"))))
         self._vivos[sid] = vivo
         visto = Uso()
         visto.de_partida = dict(vivo.base)
@@ -3296,6 +3349,10 @@ class Runner:
                 del self._vivos[sid]
             self._procs.pop(sid, None)
         error = None if resultado is not None else "reinicio del núcleo"
+        # Contestó, pero lo que seguía de fondo murió con el PC: se reanuda como cualquier corte.
+        # Sin `result` ya sigue sola con «continue».
+        vivo.marcas = _Marcas(parcial=True)
+        cortadas, cortes = _cortadas(vivo) if resultado is not None else ([], [])
         # Las marcas de este run se estamparon al releer el log, no cuando ocurrieron, y
         # las anteriores se perdieron con el reinicio: no se guardan, solo que el run es parcial.
         self._cerrar(
@@ -3307,7 +3364,9 @@ class Runner:
             vivo.segundos(),
             uso=visto if resultado is None else None,
             base=vivo.base,
-            marcas=_Marcas(parcial=True).tomar(),
+            cortadas=cortadas,
+            cortes=[c for c in cortes if c["tipo"] == "comando"],
+            marcas=vivo.marcas.tomar(),
         )
         self._devolver_a_la_cola(sid, vivo)
         return "cerrados" if resultado is not None else "cortados"

@@ -24,6 +24,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.evaluate(() => BandejaExt.irA("chat"));
   // El paso de las demos en «Empieza por aquí». La guía se repinta entera cuando llegan datos al arrancar, así que
   // `scrollIntoViewIfNeeded` puede fallar por coger el nodo viejo: se espera a que esté y se desplaza en la página.
+  await p.locator(".pu .pu-cab", { hasText: "demos" }).click(); // los pasos van plegados
   await p.locator(".pu .dmo-chips").waitFor();
   await p.locator(".pu .dmo-chips").evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   await foto("0-primer-uso");

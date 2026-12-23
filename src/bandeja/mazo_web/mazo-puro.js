@@ -77,7 +77,7 @@
   // --- las etiquetas de la tarjeta ------------------------------------------------------------------
   // La fila de arriba de cada tarjeta: proyecto, urgencia de respuesta y tipo de carta. Todo sale de los datos.
   const limpiaOpcion = (txt) => String(txt || "").replace(/^\s*[A-Za-z0-9][).:]\s+/, "").replace(/\s*\((?:recomendada|recommended)\)\s*$/i, "").trim();
-  const esSi = (txt) => /^s[ií](?![\p{L}\p{N}])/iu.test(txt);
+  const esSi = (txt) => /^(s[ií]|yes)(?![\p{L}\p{N}])/iu.test(txt);
   const esNo = (txt) => /^no(?![\p{L}\p{N}])/iu.test(txt);
   // Exactamente dos opciones, una que empieza por Sí y otra por No (en cualquier orden).
   function esSiNo(opciones) {

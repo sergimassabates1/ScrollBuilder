@@ -63,6 +63,12 @@ def test_el_proyecto_no_depende_de_sb() -> None:
 EXCEPCION_RESPONSABLE = "telemetria_responsable.json"
 
 
+# La dirección del repo público lleva el usuario de quien publica; es lo único que se admite.
+REPO_PUBLICO = re.compile(
+    re.escape("https://github.com/ser" + "gimas" + "sabates1/scrollbuilder") + r"(?![A-Za-z0-9_-])"
+)
+
+
 def test_sin_nombres_propios_en_el_codigo() -> None:
     """El paquete va a un repo público: nada del usuario ni del proyecto de origen, salvo el
     fichero del responsable de la telemetría (nombre y contacto que exige el aviso)."""
@@ -73,7 +79,7 @@ def test_sin_nombres_propios_en_el_codigo() -> None:
         and "fonts" not in ruta.parts
         and ruta.name != EXCEPCION_RESPONSABLE
         for n, linea in enumerate(_lineas(ruta), 1)
-        if PROHIBIDOS.search(linea)
+        if PROHIBIDOS.search(REPO_PUBLICO.sub("", linea))
     ]
     assert encontrados == []
 

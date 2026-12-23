@@ -49,7 +49,7 @@
       m.id = id;
       const img = h("img", { src: `/api/visuales/${id}`, alt: texto, loading: "lazy", decoding: "async" });
       img.addEventListener("error", () => { marco.dataset.estado = "fallo"; marco.disabled = true; marco.replaceChildren(h("span", { class: "pq-img-espera" }, "No se pudo cargar la imagen.")); });
-      marco.dataset.estado = "lista";
+      marco.dataset.estado = /*id*/"lista";
       marco.disabled = false;
       marco.replaceChildren(img);
       if (m.sello) marco.append(m.sello);
@@ -219,7 +219,7 @@
       chipsAdj = h("div", { class: "c-adj pq-adj-chips" });
       ctl = controlAdjuntos({ adj, pintar: () => { chipsAdj.replaceChildren(...ctl.chips()); chipsAdj.hidden = !adj.length; verOtra(); }, soloImagenes: true });
       cajaAdj = h("div", { class: "pq-adjuntos", hidden: true },
-        h("button", { class: "btn sm pq-adjuntar", type: "button", "aria-label": `Adjuntar imágenes a la respuesta: ${q.header}`, onclick: ctl.abrir }, "＋ Imagen"),
+        h("button", { class: "btn sm pq-adjuntar", type: "button", "aria-label": `Adjuntar imágenes a la respuesta: ${q.header}`, onclick: ctl.abrir }, /*tr*/"＋ Imagen"),
         ctl.entrada, chipsAdj);
       otra.addEventListener("paste", (ev) => {
         const fs = [...((ev.clipboardData && ev.clipboardData.files) || [])];
@@ -231,7 +231,7 @@
     // «Que decida el equipo» solo en la pregunta con contexto para decidir; la antigua se pinta como hoy.
     const ops = h("div", { class: `pq-ops${conImagen ? " con-carr" : ""}` }, ...opciones.map((o) => o.label), otraLabel, ...(ctx.el ? [tuLabel] : []));
     const carr = conImagen && window.SBC ? carruselOpciones(q, opciones, ops) : null;
-    const cab = h("div", { class: "pq-cab" }, h("span", { class: "pill pq-h" }, q.header), multi ? h("span", { class: "pq-multi" }, "varias opciones") : null, q.informativo ? h("span", { class: "pq-multi" }, "informativo") : null);
+    const cab = h("div", { class: "pq-cab" }, h("span", { class: "pill pq-h" }, q.header), multi ? h("span", { class: "pq-multi" }, /*tr*/"varias opciones") : null, q.informativo ? h("span", { class: "pq-multi" }, /*tr*/"informativo") : null);
     // Con contexto, lo de decidir (adjunto, opciones, notas) va aparte: en PC es la columna derecha.
     const der = ctx.el ? h("div", { class: "pq-der" }, ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, otra, cajaAdj, nota) : null;
     const el = ctx.el
@@ -294,7 +294,7 @@
     const cuenta = pasos ? h("span", { class: "pq-cuenta-pasos", "aria-live": "polite" }) : null;
     const puntos = pasos ? bloques.map((b, k) => h("button", { class: "pq-punto", type: "button", "aria-label": `Ir a la pregunta ${k + 1}: ${b.q.header}`, onclick: () => irA(k, true) })) : [];
     const indicador = pasos ? h("div", { class: "pq-pasos", role: "group", "aria-label": "Preguntas" }, cuenta, h("span", { class: "pq-puntos" }, ...puntos)) : null;
-    const anterior = pasos ? h("button", { class: "btn", type: "button", hidden: true, onclick: () => { aviso.textContent = ""; irA(idx - 1, true); } }, "‹ Anterior") : null;
+    const anterior = pasos ? h("button", { class: "btn", type: "button", hidden: true, onclick: () => { aviso.textContent = ""; irA(idx - 1, true); } }, /*tr*/"‹ Anterior") : null;
     if (anterior) acts.prepend(anterior);
     const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}`, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
       h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),

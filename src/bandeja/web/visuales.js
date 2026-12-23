@@ -40,7 +40,7 @@
     const caja = h("div", { class: "vis-juicio" });
     const hecho = (tipo, texto) => poner(caja, h("p", { class: "vis-juicio-hecho", "data-tipo": tipo },
       tipo === "ya" ? h("b", {}, "Ya tenía veredicto")
-        : [h("b", {}, `Tu veredicto: ${VEREDICTO[tipo] || tipo}`), texto ? ` · ${texto}` : tipo === "ajustar" ? " · enviado a la conversación" : " · registrado"]));
+        : [h("b", {}, `Tu veredicto: ${VEREDICTO[tipo] || tipo}`), texto ? ` · ${texto}` : tipo === "ajustar" ? " · enviado a la conversación" : /*tr*/" · registrado"]));
     const ya = o.ya ? o.ya(v.id) : null;
     if (ya) { hecho(ya, ""); return caja; }
     const error = h("p", { class: "vis-juicio-error", role: "alert", hidden: true });

@@ -229,7 +229,12 @@ _SENSIBLE = re.compile(
     r"|present(?:ar|o|amos|an|ado)|registro mercantil|hacienda|agencia tributaria"
     r"|seguridad social|notari\w+|rgpd|datos personales"
     r"|(?:envi|mand)\w+ (?:\w+ )?(?:correos?|emails?|mails?|mensajes?)"
-    r"|(?:dar|doy|damos|dan|da) (?:\w+ )?de (?:alta|baja)|alta de|baja de)\b"
+    r"|(?:dar|doy|damos|dan|da) (?:\w+ )?de (?:alta|baja)|alta de|baja de|no se puede deshacer"
+    r"|despleg(ar|amos|ado)|despliego|despliegue|despliega|despleguemos|(lanz(ar|amos|a|o)|lancemos) (la |las |una |los |el |un )?(campa[ñn]as?|anuncios?|a producci[oó]n)|reinici(ar|amos|a|o|e|emos)|restablec\w+|restablezc\w+|resete\w+|descart(ar|amos|a|o|e|emos)(?! (la |las |esta |esa )?(opci[oó]n|opciones|ideas?)\b)|vaci(ar|amos|emos)|vaci(a|o|e) (la|el|los|las|todo)|limpi\w+ (\w+ ){0,3}(datos|base|tablas?|historial|cache|registros))\b"
+    # Lo mismo en inglés (la tarjeta la escribe Claude y puede venir en cualquiera de los dos).
+    r"|\b(?:pay|pays|paying|paid|payments?|spend|spends|spending|spent|buy|buys|buying|bought|purchas\w*|subscri(be|bes|bed|bing|ption|ptions)|charge[sd]?|charging|billing|invoic\w*|refund\w*|renew\w*|hire[sd]?|hiring|money|budget|checkout|credit ?card|dollars?|pounds?|authori[sz]\w*)\b"
+    r"|\b(?:delet(e|es|ed|ing|ion)|remov(e|es|ed|ing|al)|drop(s|ped|ping)?(?![ -]?down)|eras(e|es|ed|ing|ure)|wip(e|es|ed|ing)|destr(oy|oys|oyed|oying|uction|uctive)|purg(e|es|ed|ing)|truncat\w*|overwrit\w*|overwrote|force[ -]?push\w*|reset --hard|revok\w*|terminat\w*|shut(ting)? ?down|publish\w*|unpublish\w*|releas(e|es|ed|ing)|go(es|ing)? live|make (it |this |the repo )?public|tweet\w*|post(s|ed|ing)? (it|this|them|the|to|on)|sign(s|ed|ing)?(?![ -](in|up|out|on)\b)|signature|legal(ly)?|contracts?|tax(es)?|gdpr|personal data|submit\w*|(send|sends|sending|sent) (\w+ ){0,3}(e-?mails?|messages?|invit\w*|newsletters?|dms?)|e-?mail (the|all|our|your|my|every|them|him|her)|irreversibl\w*|permanent(ly)?|unrecoverable|(can ?not|can.?t|cannot) be (undone|reversed|recovered)"
+    r"|deploy(s|ed|ing|ment|ments)?|launch(es|ed|ing)? (it|this|now|today|(the |our |a )?(campaigns?|ads?))|ship(s|ped|ping)?(?! address)|reset(s|ting)?|discard\w*|clear(s|ed|ing)? (all|the|out|every\w*|my|our|your|user))\b"
 )
 # `por_que.tipo` de una pregunta con botones: lo que el agente declara que solo es de la persona.
 _TIPOS_SOLO_DE_LA_PERSONA = ("legal", "irreversible")

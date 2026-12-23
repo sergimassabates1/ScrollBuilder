@@ -21,7 +21,20 @@
   const cambiosHechos = h("div", {});
   if (window.SBPareto) plegados.append(window.SBPareto.plegado({ grafico: "codigo" })); // calidad y precio (pareto.js)
   plegados.append(cambiosHechos);
-  nodo.append(h("div", { class: "aj-cols" }, h("div", { class: "mo-col" }, bloque, plegados), lado), debajo);
+
+  // Idioma de la app (ADR-045): el servidor lo guarda en su config y sirve la web traducida.
+  const falloIdioma = h("p", { class: "mo-nota", role: "alert" });
+  async function cambiarIdioma(id) {
+    try {
+      await api("/api/idioma", { metodo: "POST", cuerpo: { idioma: id } });
+      location.reload();
+    } catch (e) { falloIdioma.textContent = (e && e.message) || "No se pudo cambiar el idioma."; }
+  }
+  const actual = document.documentElement.lang === "en" ? "en" : "es";
+  const botonIdioma = (id, texto) => h("button", { class: `btn sm${id === actual ? " pri" : ""}`, type: "button", lang: id, "aria-pressed": String(id === actual), onclick: () => { if (id !== actual) cambiarIdioma(id); } }, texto);
+  const idioma = h("section", { class: "mo aj-idioma", "aria-label": "Idioma" },
+    h("h2", {}, "Idioma"), h("div", { class: "acts" }, botonIdioma("es", "Español"), botonIdioma("en", "English")), falloIdioma);
+  nodo.append(h("div", { class: "aj-cols" }, h("div", { class: "mo-col" }, bloque, plegados, idioma), lado), debajo);
   if (window.SBN.secciones) {
     window.SBN.secciones("ajustes", lado, {}, true, (d) => d.sitio === "lado");
     window.SBN.secciones("ajustes", debajo, {}, true, (d) => d.sitio !== "lado");
@@ -235,7 +248,12 @@
   let seccion = "modelos", vozNodo = null;
   const pestanas = h("div", { class: "aj-secs", role: "tablist", "aria-label": "Ajustes" });
   const cuerpo = h("div", { class: "aj-sec-cuerpo" });
-  const raiz = h("div", { class: "aj-raiz" }, pestanas, cuerpo);
+  // Debajo de cualquier sección: que es una beta, dónde contar un fallo y la estrella. Solo enlaces.
+  const REPO = "https://github.com/sergimassabates1/scrollbuilder";
+  const enlace = (url, texto) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, texto);
+  const pieBeta = h("p", { class: "sb-pie" }, h("span", {}, "Scroll Builder ", h("span", { class: "beta" }, "Beta")),
+    enlace(`${REPO}/issues`, "Contar un fallo"), enlace(REPO, "Dar una estrella en GitHub"));
+  const raiz = h("div", { class: "aj-raiz" }, pestanas, h("div", { class: "aj-columna" }, cuerpo, pieBeta));
   function pintarSecciones() {
     poner(pestanas, ...SECCIONES.map(([id, nombreSec]) => h("button", { type: "button", role: "tab", class: "aj-sec" + (id === seccion ? " on" : ""),
       "aria-selected": String(id === seccion), onclick: () => { seccion = id; pintarSecciones(); } }, nombreSec)));

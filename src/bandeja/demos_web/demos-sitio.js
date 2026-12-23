@@ -102,7 +102,7 @@
       listo: () => !!S.conf, // hasta saberlo, el paso no sale
       hecho: () => !!(S.conf && S.conf.sitio),
       cuerpo: () => (S.conf && S.conf.sitio
-        ? [h("p", {}, `${sitio(S.conf.sitio).corto}. Se cambia en Ajustes → Demos.`)]
+        ? [h("p", {}, /*tr*/`${sitio(S.conf.sitio).corto}. Se cambia en Ajustes → Demos.`)]
         : [h("p", {}, "Para enseñar lo que haces con un botón. Lo puedes cambiar cuando quieras."),
           h("div", { class: "dmo-chips" }, ...SITIOS.map((s) => h("button", { class: "btn", type: "button", title: s.detalle, disabled: !!guardando, onclick: () => elegirEnPaso(s.id) }, s.nombre))),
           errorPaso ? h("p", { role: "alert" }, errorPaso) : null]),

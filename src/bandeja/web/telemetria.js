@@ -7,10 +7,10 @@
 // textContent siempre (CSP). Nada de esto manda datos: lo envía el servidor de la bandeja, y solo con el sí.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, envio: null, ver: false, error: "", ocupado: false, aviso: "" };
+  const S = { datos: null, envio: null, ver: false, abierta: false, error: "", ocupado: false, aviso: "" };
   const tarjeta = h("section", { class: "tel-tarjeta", "aria-label": "Datos de uso", hidden: true });
   const nodo = h("section", { class: "pm tel", "aria-label": "Privacidad y datos de uso" });
-  document.body.append(tarjeta);
+  window.SBN.huecoTarjeta.append(tarjeta);
 
   const estadoTexto = () => {
     const e = S.datos && S.datos.estado;
@@ -44,8 +44,12 @@
     const d = S.datos;
     if (!toca()) { tarjeta.hidden = true; return; }
     tarjeta.hidden = false;
+    // Plegada es una línea: el aviso y los dos botones salen juntos al abrirla.
+    const cab = h("h2", {}, h("button", { class: "tel-cab", type: "button", "aria-expanded": String(S.abierta), onclick: () => { S.abierta = !S.abierta; pintarTarjeta(); tarjeta.querySelector(".tel-cab").focus(); } },
+      h("span", {}, d.aviso.titulo), h("span", { class: "tel-ver" }, S.abierta ? "Cerrar" : "Ver")));
+    if (!S.abierta) { poner(tarjeta, cab); return; }
     poner(tarjeta,
-      h("h2", {}, d.aviso.titulo),
+      cab,
       h("p", { class: "tel-resumen" }, d.aviso.resumen),
       h("details", {}, h("summary", {}, "Qué se manda, qué no y quién lo guarda"), aviso(d.aviso)),
       S.error ? h("p", { class: "aj-error", role: "alert" }, S.error) : null,

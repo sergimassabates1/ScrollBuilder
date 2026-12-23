@@ -919,6 +919,70 @@ def test_reinicio_con_el_proceso_muerto_lee_solo_su_parte_del_log(
     assert [p.get("text") for p in run["steps"]] == ["del segundo"]
 
 
+def test_reinicio_tras_un_mensaje_a_mitad_no_mata_los_subagentes_que_ya_corrian(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el run empieza (`logDesde`) después del aviso de sus subagentes, un reinicio los daba por
+    acabados: los mataba sin decirlo y el trabajo se quedaba parado hasta que alguien escribía."""
+    monkeypatch.setenv("FAKE_CLAUDE_FONDO", "subagente")
+    cfg.espera_fondo_s = 3
+    r1 = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = r1.new_session("web", "x", None, "web-cto")
+
+    async def escenario() -> tuple[bool, dict[str, Any]]:
+        a = await r1.start(sid, "uno")
+        await _hasta(lambda: _run(store, a).get("log"))
+        log = Path(_run(store, a)["log"])
+        await _hasta(lambda: log.is_file() and b'"type": "result"' in log.read_bytes())
+        await _morir(r1)
+        crudo = log.read_bytes()
+        desde = crudo.index(b"\n", crudo.index(b"background_tasks_changed")) + 1
+        doc = store.get("runs", a)
+        assert doc is not None
+        store.update("runs", a, {"logDesde": desde}, doc["version"])
+        r2 = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+        assert (await r2.recover())["readoptados"] == 1
+        await asyncio.sleep(1.5)
+        sigue = _run(store, a)["status"] == "running" and _vivo(_run(store, a)["pid"])
+        return sigue, (await asyncio.wait_for(r2.wait(a), 15))["data"]
+
+    sigue, run = asyncio.run(escenario())
+    assert sigue
+    assert [c["tipo"] for c in run["cortadas"]] == ["subagente"]  # y al vencer el tope, lo dice
+
+
+def test_apagar_el_pc_con_un_subagente_en_marcha_lo_reanuda_solo(
+    cfg: Config, store: Store, tmp_path: Path
+) -> None:
+    """Si el PC se apaga cuando Claude ya contestó pero su subagente seguía, el run se cerraba como
+    acabado y nadie retomaba el trabajo. Se reanuda, y una sola vez."""
+    cfg.auto_reanudar_espera_s = 0.05
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "x", None, "web-cto")
+    cfg.runs_dir.mkdir(parents=True, exist_ok=True)
+    log = cfg.runs_dir / "r1.jsonl"
+    tarea = {"task_id": "s1", "task_type": "local_agent", "description": "Traducir la app"}
+    eventos = [
+        {"type": "system", "subtype": "init"},
+        {"type": "system", "subtype": "background_tasks_changed", "tasks": [tarea]},
+        {"type": "result", "subtype": "success", "is_error": False, "result": "en marcha"},
+    ]
+    log.write_text("".join(json.dumps(e) + "\n" for e in eventos))
+    ahora = datetime.now(UTC).isoformat()
+    hilo = {"session": sid, "status": "running", "prompt": "hola", "createdAt": ahora}
+    store.set("runs", "r1", {**hilo, "log": str(log), "pid": 0}, None)
+
+    async def escenario() -> dict[str, int]:
+        resumen = await runner.recover()
+        await _hasta(lambda: not runner._auto and not runner.busy(sid))
+        return resumen
+
+    assert asyncio.run(escenario())["reanudados"] == 1
+    assert "Traducir la app" in _run(store, "r1")["reanudar"]
+    otros = [d["data"] for d in store.query("runs", [("session", "==", sid)]) if d["id"] != "r1"]
+    assert [r["origen"] for r in otros] == ["reanudar-auto"]
+
+
 @pytest.mark.parametrize("muerto", [False, True])
 def test_reinicio_tras_partir_el_hilo_no_cuenta_dos_veces_los_tokens(
     cfg: Config,

@@ -41,6 +41,7 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     ruta = tmp_path / "config" / "config.toml"
     crear_config(ruta)
     cfg: Config = cargar_config(ruta)
+    cfg.idioma = "es"  # este recorrido busca los textos en español
     cfg.data_dir = tmp_path / "datos"
     cfg.auth_path = tmp_path / "auth.json"
     cfg.adjuntos_dir = cfg.data_dir / "adjuntos"
@@ -68,6 +69,11 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
         )
     assert res["tarjeta"] == [False, False, True]  # guía, antes de conversar, con respuesta
     assert res["foco"] == "tlink pu-enlace"
+    assert res["enPanel"] == (1 if ancho > 1000 else 0)
+    assert res["cabe"] and res["abiertos"] == 1  # la guía entera, sin bajar, con un paso abierto
+    assert res["barra"] and res["abiertaNoTapa"]  # los datos de uso no tapan el campo de escribir
+    assert res["fuera"] == []
+    assert ancho < 1001 or "Pregunta algo" in res["buscando"]
     assert res["pasos"] == ["1", "2", "3", "4", "5"] and res["trasSaltar"] == 4
     assert res["github"] == 5  # los cinco requisitos, todos pendientes en el test
     assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]

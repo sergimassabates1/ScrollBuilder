@@ -388,3 +388,28 @@ def test_uno_de_la_bandeja_ya_instalado_gana_su_skill_al_actualizar(tmp_path: Pa
         "p-competidores:buscar-competidores",
         "p-competidores:comparar-competidores",
     ]
+
+
+def test_el_interruptor_de_las_automaticas_pide_leer_el_riesgo(tmp_path: Path) -> None:
+    """Si el interruptor enciende de un toque, o el aviso no sale, la persona deja a un tercero
+    mandando en Claude sin nadie delante sin saberlo."""
+    cfg = config(tmp_path)
+    gh = GitHubConSkills()
+    gh.repos["ana/notas"] = (SHA, ficheros(skills=["apuntar"]))
+    propios = Plugins(cfg.data_dir, gh)
+    propios.instalar("ana/notas", SHA, ["chat.skills"])
+    store = Store(tmp_path / "t.db")
+    hilo = {"scope": "demo", "title": "Resumen de la semana", "auto": True, "started": True}
+    store.set("sessions", "s-auto", {**hilo, "createdAt": "2026-12-23T08:00:00Z"}, None)
+    run = {"session": "s-auto", "status": "done", "prompt": "Prepara el resumen"}
+    run |= {"skillsPlugins": ["Notas"], "createdAt": "2026-12-23T08:00:00Z", "result": "Hecho."}
+    store.set("runs", "r-auto", run, None)
+    ext = Registro([plugins_ext.extension(cfg, github=gh)])
+    with servidor(tmp_path, store, RunnerFalso(store), ext, cfg=cfg) as url:
+        x = guion("plugins_automaticas_navegador.js", url, carpeta_capturas(tmp_path))
+    assert x["errores"] == []
+    for ancho, m in x["medidas"].items():
+        assert (m["antes"], m["conElAviso"]) == ("false", "false"), ancho
+        assert "sin nadie delante" in m["aviso"] and "permisos" in m["aviso"]
+        assert m["desborde"] <= 0 and "Notas" in m["linea"], ancho
+    assert not propios.paquetes_skills()[0].automaticas  # la última pulsación lo apagó

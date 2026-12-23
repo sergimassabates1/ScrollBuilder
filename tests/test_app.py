@@ -253,6 +253,7 @@ def test_yo_devuelve_csrf(entorno: Any) -> None:
         "puedeAnadirProyectos": False,  # sin fichero de config no se ofrece
         "vistas": [],  # sin extensiones, la web no enseña más pestañas que las suyas
         "logo": None,  # y la «B» genérica
+        "idioma": "es",
     }
 
 
@@ -715,10 +716,10 @@ def test_csp_en_las_respuestas_html(entorno: Any) -> None:
             "object-src 'none'",
             "base-uri 'none'",
             "frame-ancestors 'none'",
-            "https://fonts.googleapis.com",
-            "https://fonts.gstatic.com",
+            "font-src 'self';",
         ):
             assert directiva in csp, (ruta, directiva)
+        assert "https://" not in csp  # las fuentes van en /static: nada se pide a terceros
         assert "'unsafe-eval'" not in csp
         assert "script-src 'self' 'unsafe-inline'" not in csp
 
@@ -1865,6 +1866,62 @@ def test_historial_paginado_da_los_ultimos_turnos_y_cuantos_quedan(entorno: Any)
     assert c.get("/api/sesiones/sp/mensajes?limite=0").status_code == 400
     assert c.get("/api/sesiones/sp/mensajes?limite=x").status_code == 400
     assert c.get("/api/sesiones/no-existe/mensajes?limite=3").status_code == 404
+
+
+def _hilo_largo(store: Any, n: int, **por_run: dict[str, Any]) -> None:
+    store.set("sessions", "sp", {"scope": "proy-a", "title": "larga", "owner": "x"}, None)
+    for i in range(n):
+        run = {
+            "session": "sp",
+            "status": "done",
+            "createdAt": f"2026-11-20T10:0{i}:00Z",
+            "steps": [{"type": "text", "text": f"r{i}"}],
+            **por_run.get(f"p{i}", {}),
+        }
+        store.set("runs", f"p{i}", run, None)
+
+
+def _pagina(c: Any, consulta: str) -> tuple[list[str], int]:
+    out = c.get(f"/api/sesiones/sp/mensajes?{consulta}").json()
+    return [m["run"] for m in out["mensajes"]], out["anteriores"]
+
+
+def test_historial_antes_y_desde_un_turno(entorno: Any) -> None:
+    _hilo_largo(entorno[0], 7)
+    c = _cliente(entorno)
+    _login(c)
+    assert _pagina(c, "limite=3&antes=p4") == (["p1", "p2", "p3"], 1)
+    assert _pagina(c, "limite=3&antes=p1") == (["p0"], 0)
+    assert _pagina(c, "limite=3&antes=p0") == ([], 0)
+    assert _pagina(c, "desde=p5") == (["p5", "p6"], 5)
+    for consulta in ("limite=3&antes=nada", "desde=nada"):
+        assert c.get(f"/api/sesiones/sp/mensajes?{consulta}").status_code == 404
+
+
+def test_historial_con_turnos_del_mismo_instante_no_los_repite_ni_invierte(entorno: Any) -> None:
+    igual = {"createdAt": "2026-11-20T10:03:00Z"}
+    _hilo_largo(entorno[0], 6, p2=igual, p3=igual, p4=igual)
+    c = _cliente(entorno)
+    _login(c)
+    assert _pagina(c, "limite=3") == (["p3", "p4", "p5"], 3)
+    assert _pagina(c, "limite=3&antes=p3") == (["p0", "p1", "p2"], 0)
+
+
+def test_historial_corta_la_pagina_por_peso_pero_siempre_da_un_turno(entorno: Any) -> None:
+    pesado = {"steps": [{"type": "text", "text": "x" * 500_000}]}
+    _hilo_largo(entorno[0], 7, p5=pesado, p3=pesado)
+    c = _cliente(entorno)
+    _login(c)
+    assert _pagina(c, "limite=6") == (["p5", "p6"], 5)
+    assert _pagina(c, "limite=6&antes=p4") == (["p3"], 3)
+
+
+def test_historial_incluye_el_turno_sin_acabar_aunque_no_quepa(entorno: Any) -> None:
+    _hilo_largo(entorno[0], 7, p2={"status": "running"})
+    c = _cliente(entorno)
+    _login(c)
+    assert _pagina(c, "limite=2") == (["p2", "p3", "p4", "p5", "p6"], 2)
+    assert _pagina(c, "limite=1&antes=p2") == (["p1"], 1)
 
 
 # --- acciones reenviadas por la cola del móvil: `X-Cid` (idempotencia) ----------------------------

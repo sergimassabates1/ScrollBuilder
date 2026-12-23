@@ -34,6 +34,15 @@ suscripciones.FETCH = _sin_red
 
 
 @pytest.fixture(autouse=True)
+def _idioma_de_serie() -> Iterator[None]:
+    """El idioma es global del proceso (lo fija `crear_app`): que no pase al test siguiente."""
+    yield
+    from bandeja import i18n
+
+    i18n.fijar("es")
+
+
+@pytest.fixture(autouse=True)
 def _salida_de_imagenes_aislada(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

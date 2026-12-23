@@ -3,6 +3,25 @@
 Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al actualizar**. Quien actualiza
 (`ACTUALIZAR.md`) lee de aquí las novedades entre su versión y la nueva.
 
+## Sin publicar
+
+## 0.4.1 · 2026-12-23 · La web del repositorio dice lo que hace
+
+- **Abrir una conversación larga es mucho más rápido:** carga solo las últimas respuestas y, al subir, trae las anteriores sola, sin mover lo que estás leyendo. El botón «Ver anteriores» queda para el teclado y por si falla la conexión.
+- **Un reinicio ya no deja trabajo parado sin avisar:** si escribías a mitad de un trabajo con subagentes y el servidor se reiniciaba, o si se apagaba el equipo con algo de fondo en marcha, la conversación se daba por acabada y nadie lo retomaba. Ahora sigue esperándolos o, si murieron, se reanuda sola.
+- **El README dice lo que hace la app:** el inglés es parcial por ahora; solo salen las
+  conversaciones que empiezas desde Scroll Builder; y sin preguntar, una sesión lee, edita en tus
+  carpetas, hace commits y pasa tus tests con `uv run pytest`, que ejecuta código del proyecto. Casi
+  todas las demás órdenes las decide el clasificador de Claude Code.
+- **Las fuentes van dentro del paquete** y los documentos ya no dicen que vienen de Google Fonts.
+- **Las skills de un plugin, también en tareas automáticas, si tú quieres:** en «Plugins» → «Instalados», abre el plugin y enciende «Usar también en tareas automáticas». Viene apagado: encendido, Claude sigue sus instrucciones sin nadie delante y con los permisos de cada tarea. Quien revisa no las recibe, y si cambian las instrucciones se apaga solo. **Revisa al actualizar:** nada cambia hasta que lo enciendas.
+- **Un proyecto que quitas ya no deja la Bandeja vacía** en el aparato donde lo tenías elegido como filtro: vuelve a «Todas».
+- **Primer uso más corto:** la guía «Empieza por aquí» abre un paso cada vez y en el ordenador va en el centro; el paso del móvil dice que antes hay que activar el acceso, y el aviso de datos de uso es una línea que no tapa el campo de escribir.
+- **Nada de fuentes de Google:** la app sirve sus propias fuentes y no pide nada a dominios de terceros para pintarse.
+- **Dictar desde el móvil sin pasos raros:** el instalador pregunta si quieres el dictado en tu equipo (unos 400 MB más, y 500 MB del modelo la primera vez; Enter es sí) y `--voice` / `--no-voice` lo deciden sin preguntar. Actualizar conserva lo que tenías. Sin él, al pulsar el micro sale el comando para añadirlo, con «Copiar». Con él, el texto en vivo va por una conexión continua (antes caía siempre al camino lento). **Revisa al actualizar:** si ya lo tenías sin voz, ejecuta el instalador con `--voice`.
+- **Scroll Builder sale como beta pública:** lo dicen el instalador, `init` y una marca «Beta» en la entrada, en «Más» y en Ajustes, con un enlace para contar un fallo y otro para dar una estrella en GitHub. El repositorio pasa a llamarse `scrollbuilder`; si instalaste desde `bandeja`, repite el instalador y se actualiza igual.
+- **Idioma: inglés y español.** Las instalaciones nuevas nacen en inglés (`idioma = "en"`); la tuya sigue en español sin tocar nada y puedes cambiarlo en Ajustes → Idioma. En inglés ya están la entrada, el primer uso, Feed, Chat, En directo, Más, Objetivos y Reportes; el resto de Ajustes, Integraciones, Plugins, Demos y Reuniones aún salen en español. El freno de deslizar (borrar, firmar, pagar, publicar, enviar, desplegar, lanzar, reiniciar) entiende los dos idiomas en ambos, así que alguna carta que antes se aceptaba deslizando ahora pide un toque.
+
 ## 0.4.0 · 2026-12-23 · Primera versión pública
 
 - **Claude ve y cambia lo que guardan tus plugins, si se lo permites.** En «Mi Negocio»: «¿qué tengo mañana?», «pasa a Ana a las 18:00», «Luis ya me ha pagado». Solo en chats sin proyecto, y los que abres dentro de un espacio ahora lo son. **Revisa al actualizar:** si ya tenías «Mi Negocio», acepta los dos permisos nuevos en «Plugins» → «Instalados» → «Actualizar».
@@ -135,6 +154,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - Si vienes del repositorio antiguo, cambia el remoto (ver `ACTUALIZAR.md`).
 - Para tener el Mazo, añade `bandeja.mazo_ext:extension` a `extensiones` en tu config (sin ella, la pestaña Mazo y sus rutas no existen). Si tenías una extensión propia con cartas, pasa su `cartas.js` a registrarse con `window.SBCARTAS_EXT` y su voz a `mazo_voz.registrar_*`; el nombre de quien usa la bandeja en la voz y en lo que se escribe a la conversación es «el usuario» salvo que lo des con `mazo_preferencias.registrar_usuario(nombre)` y `api.usuario(nombre)`.
 - Telemetría: nada que hacer; sin tu sí no sale ningún dato. Si ya habías dicho que sí, te preguntará de nuevo por el aviso nuevo.
+
 
 ## 0.3.0 · 2026-12-15 · Gmail, imágenes y telemetría opt-in dentro de la bandeja
 **Qué cambia para ti**

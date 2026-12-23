@@ -2248,7 +2248,8 @@ def test_base_caducada_u_olvidada_no_se_copia(tmp_path: Path) -> None:
     argv = [str(FAKE), "-p", "--session-id", "s1"]
 
     async def lanzar() -> str | None:
-        base = bases.preparar(argv, "s1", str(tmp_path), {})[2]
+        # Con `PATH`: el `claude` falso es un script que busca `python3` en él.
+        base = bases.preparar(argv, "s1", str(tmp_path), dict(os.environ))[2]
         await bases.esperar()
         return base.sesion if base else None
 

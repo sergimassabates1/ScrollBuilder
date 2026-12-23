@@ -111,6 +111,9 @@ function barraHtml(c){
 }
 const CHEVRON='<svg class="mf-ch" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PIN='<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 2h4M5.6 2v3.6L3.8 8h6.4L8.4 5.6V2M7 8v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/* El pie de «Más» (sin búsqueda): la marca Beta, contar un fallo y la estrella. Enlaces sin más: la app no llama a GitHub. */
+const REPO="https://github.com/sergimassabates1/scrollbuilder";
+const PIE=`<p class="sb-pie"><span>Scroll Builder <span class="beta">Beta</span></span><a href="${REPO}/issues" target="_blank" rel="noopener noreferrer">Contar un fallo</a><a href="${REPO}" target="_blank" rel="noopener noreferrer">Dar una estrella en GitHub</a></p>`;
 /* `c`: {esc, q, grupos:[{titulo, vistas:[{id,nombre,icono,insignia,on,empresa?,clave?,fija?}]}]}. Con `empresa`, la fila abre ese
    proyecto; con `clave`, lleva el botón de fijarla en la barra lateral (en el móvil no se ve: no hay barra lateral). */
 function cuerpoHtml(c){
@@ -121,7 +124,7 @@ function cuerpoHtml(c){
     return `<div class="mas-fl"><button class="mas-fila${v.on?" on":""}" ${abre} type="button"${v.on?' aria-current="page"':""}><span class="mf-ic">${v.icono}</span><span class="mf-t">${esc(v.nombre)}${nota?`<small class="mf-nota">${esc(nota)}</small>`:""}</span>${v.insignia||""}${CHEVRON}</button>${pin}</div>`;};
   const grupos=filtrar(c.grupos,c.q);
   if(!grupos.length) return `<p class="mas-nada">Ninguna vista se llama así.</p>`;
-  return grupos.map(g=>`<section class="mas-grupo" aria-label="${esc(g.titulo)}"><h3 class="mas-h">${esc(g.titulo)}</h3>${g.vistas.map(fila).join("")}</section>`).join("");
+  return grupos.map(g=>`<section class="mas-grupo" aria-label="${esc(g.titulo)}"><h3 class="mas-h">${esc(g.titulo)}</h3>${g.vistas.map(fila).join("")}</section>`).join("")+(c.q?"":PIE);
 }
 function masHtml(c){
   const esc=c.esc;

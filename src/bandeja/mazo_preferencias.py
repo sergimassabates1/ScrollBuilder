@@ -62,7 +62,7 @@ def registrar_tipo(tipo: str, nombre: str | None = None, *, con_carta: bool = Tr
 
 NO_SILENCIABLES = ("permiso",)  # frenan una conversación: no se pueden dejar de preguntar
 
-_SI = re.compile(r"^s[ií](?!\w)", re.I)
+_SI = re.compile(r"^(s[ií]|yes)(?!\w)", re.I)
 _NO = re.compile(r"^no(?!\w)", re.I)
 _PREFIJO = re.compile(r"^\s*[A-Za-z0-9][).:]\s+")
 _RECOMENDADA = re.compile(r"\s*\((?:recomendada|recommended)\)\s*$", re.I)

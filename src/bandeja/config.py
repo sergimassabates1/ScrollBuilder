@@ -113,6 +113,9 @@ class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     port: int = Field(default=PUERTO_POR_DEFECTO, ge=1, le=65535)
+    # Idioma de la app (ADR-045). Sin la clave, español: así una instalación que ya existe no
+    # cambia. `bandeja init` escribe `idioma = "en"` en las nuevas.
+    idioma: Literal["es", "en"] = "es"
     # Hosts válidos (cabecera Host): sin esto, un DNS rebinding hablaría con la bandeja desde otra
     # web. Una entrada de fuera (Tailscale, un túnel) se añade aquí.
     hosts: list[str] = Field(default_factory=lambda: list(HOSTS_POR_DEFECTO))

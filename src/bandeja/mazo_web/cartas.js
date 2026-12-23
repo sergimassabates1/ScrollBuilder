@@ -345,7 +345,7 @@
     // Lo pospuesto («Más tarde»): vuelve solo a su hora; aquí se trae ahora o se descarta, de una en una o varias a la vez.
     function pintarPosp(V, lista) {
       const c = E.c;
-      const hasta = (x) => { const d = new Date(x.hasta || x.snoozeUntil || ""); return isFinite(d) ? `vuelve ${d.toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "vuelve sola"; };
+      const hasta = (x) => { const d = new Date(x.hasta || x.snoozeUntil || ""); return isFinite(d) ? /*tr*/`vuelve ${d.toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : /*tr*/"vuelve sola"; };
       const post = (ruta, cuerpo) => apiSeguro(ruta, { cuerpo, etiqueta: "Feed" });
       const marcadas = E.selPosp;
       for (const k of [...marcadas]) if (!lista.some((x) => x.key === k)) marcadas.delete(k); // lo que ya no está pospuesto sale de la selección
@@ -492,7 +492,7 @@
       // un permiso se lee entero antes de contestar: su título nunca se recorta
       const titulo = h("h2", { class: `cj-post-titulo${String(c.titulo).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, c.titulo);
       // el texto: recortado a 3 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
-      const { filas, sueltas } = partirDetalle(c);
+      const { filas, sueltas } = P.partirDetalle(c);
       const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, f.v)])) : null;
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, sueltas.join(" · ")) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
@@ -803,18 +803,6 @@
       if (emerge) enfocarPrincipal();
     }
 
-    // «Hicimos: …», «Necesito: …» y «Desbloquea: …» (y las demás líneas con su etiqueta) se leen como una tabla de tres filas.
-    const ETIQUETAS = /^(Por qué|Hicimos|Necesito|Desbloquea|Si no contestas|Hipótesis|Sirve a|Ejemplo|Decidir|Esperan tu respuesta):\s*([\s\S]*)$/;
-    function partirDetalle(c) {
-      const filas = [], sueltas = [];
-      for (const t of c.detalle || []) { const m = ETIQUETAS.exec(String(t)); if (m) filas.push({ k: m[1], v: m[2].trim() }); else sueltas.push(String(t)); }
-      // Una carta redactada por el editor siempre enseña las tres, para que se lea sin contexto: si el equipo no contó qué hizo, lo dice.
-      if (c.editor === "publicada" && !c.dato.redaccion.fija) {
-        if (!filas.some((f) => f.k === "Hicimos")) filas.unshift({ k: "Hicimos", v: "El equipo no ha contado qué hizo", vacio: true });
-      }
-      return { filas, sueltas };
-    }
-
     function cartaDom(J, c) {
       const tipo = P.TIPOS[c.tipo];
       const it = c.dato;
@@ -839,7 +827,7 @@
       // título (2-4 palabras si lo redactó el editor) y subtítulo (la decisión)
       const titulo = h("h2", { class: "cj-titulo" }, c.titulo);
       const sub = c.texto ? h("p", { class: `cj-sub-carta${pasos.some((p) => p.bloqueo) ? " entero" : ""}` }, c.texto) : null;
-      const { filas, sueltas } = partirDetalle(c);
+      const { filas, sueltas } = P.partirDetalle(c);
       const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, f.v)])) : null;
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, sueltas.join(" · ")) : null;
       const medio = c.medios.length ? medioDom(c, null) : null;
@@ -866,7 +854,7 @@
       const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
       const der = P.gestoDerecha(c);
       v.der = der;
-      const pista = h("p", { class: "cj-pista-gesto" }, [der.r ? `→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : "← descarta"].filter(Boolean).join(" · ").replace(/^→ solo tocando$/, "Se contesta tocando"));
+      const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? `→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : "← descarta"].filter(Boolean).join(" · "));
       const pie = h("footer", { class: "cj-pie" }, comentar || vivo ? h("div", { class: "cj-pie-fila" }, comentar, vivo) : null, pista, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
       v.gDer = h("span", { class: `cj-gesto ${der.r ? "der" : "no"}`, "aria-hidden": "true" }, der.r ? `Elegir ${letraDe(c, der.r)} · ${der.r.label}` : "Solo tocando");
       v.gIzq = h("span", { class: "cj-gesto izq", "aria-hidden": "true" }, etiquetaDe(c, "gestoIzq", "Descartar"));
@@ -1075,7 +1063,7 @@
         J.aviso.hidden = false;
         if (J.aviso.firstChild !== v.nodos.t) J.aviso.replaceChildren(v.nodos.t, v.nodos.b, v.nodos.c);
         const resta = Math.max(0, Math.ceil((v.vence - Date.now()) / 1000));
-        v.nodos.t.firstChild.textContent = v.enviando ? `${v.texto} · enviando…` : `${v.texto} · en ${resta} s`;
+        v.nodos.t.firstChild.textContent = v.enviando ? /*tr*/`${v.texto} · enviando…` : `${v.texto} · en ${resta} s`;
         v.nodos.x.textContent = extra ? ` · ${extra}` : "";
         v.nodos.b.hidden = !!v.enviando; // ya se está enviando: no hay nada que cancelar, solo se deshace después
         return;
@@ -1116,7 +1104,7 @@
       if (E.c.controlAdjuntos) ctl = E.c.controlAdjuntos({ adj, pintar: () => { poner(chips, ctl.chips()); chips.hidden = !adj.length; if (!ctl.esperando()) { const a = document.querySelector(".cj-hoja .cj-ta-aviso"); if (a && /^Espera a que acabe/.test(a.textContent)) a.textContent = ""; } }, soloImagenes: true });
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
       const enviar = h("button", { class: "cj-r pri", type: "button" }, multiPaso ? "Guardar" : "Enviar");
-      const subir = ctl ? h("button", { class: "cj-r sec", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctl.abrir }, "＋ Imagen") : null;
+      const subir = ctl ? h("button", { class: "cj-r sec", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctl.abrir }, /*tr*/"＋ Imagen") : null;
       const cerrar = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
       cerrar.addEventListener("click", () => { st.otra[paso] = ta.value; cerrarHoja(); v.repintarResp(); });
       enviar.addEventListener("click", async () => {
@@ -1271,7 +1259,7 @@
       const lista = h("div", { class: "cj-horas" }, ...horas.map((o) => h("button", { class: "cj-r", type: "button", onclick: () => {
         cerrarHoja();
         const x = E.c, it = c.dato;
-        const txt = `Pospuesta hasta ${o.id === "manana" ? "mañana" : o.detalle}`;
+        const txt = `Pospuesta hasta ${o.id === "manana" ? /*tr*/"mañana" : o.detalle}`;
         decidir(J, c, txt, (s) => (c.fuente === "tarea"
           ? x.posponerTarea(it, o.hasta, s)
           : apiSeguro("/api/mazo/posponer", { cuerpo: { key: c.key, hasta: o.hasta.toISOString() }, etiqueta: "Más tarde", seguir: s })), "mas-tarde", inversoPosponer(c));

@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from bandeja import i18n
 from bandeja.llamada import ganchos
 
 if TYPE_CHECKING:
@@ -193,6 +194,8 @@ class PaqueteClaude:
     carpeta: Path  # la de `--plugin-dir`
     skills: Sequence[tuple[str, str]]  # («plugin:skill», su descripción)
     de: str = ""  # de quién son, para la persona
+    # ¿Cargan también en las tareas automáticas? Solo si la persona lo encendió.
+    automaticas: bool = False
 
     @property
     def ordenes(self) -> tuple[str, ...]:
@@ -268,7 +271,8 @@ class Extension:
     regla_sesion: Callable[[Mapping[str, Any]], str | None] | None = None
     # Frena un run antes de lanzarlo (un límite de gasto del proyecto).
     frena_run: FrenaRun | None = None
-    # Skills para los chats del usuario. También se pregunta en cada run y vale sin proyecto.
+    # Skills para los chats del usuario (y, las que digan `automaticas`, para las tareas
+    # automáticas). También se pregunta en cada run y vale sin proyecto.
     skills: Callable[[], Sequence[PaqueteClaude]] | None = None
 
     def __post_init__(self) -> None:
@@ -373,7 +377,10 @@ class Registro:
                         h.update(str(f.relative_to(e.estaticos)).encode())
                         h.update(f.read_bytes())
             self._huellas[e.nombre] = h.hexdigest()[:12]
-        return self._huellas[e.nombre]
+        huella = self._huellas[e.nombre]
+        if sello := i18n.sello():
+            return hashlib.sha256(f"{sello}{huella}".encode()).hexdigest()[:12]
+        return huella
 
     def _activos(self) -> Callable[[Vista], bool]:
         """Qué vistas salen: un plugin, salvo si se apagó; uno privado, solo si se encendió."""
@@ -396,7 +403,7 @@ class Registro:
             q = f"?v={self.huella(e)}"
             vista: dict[str, Any] = {
                 "id": v.id,
-                "nombre": v.nombre,
+                "nombre": i18n.t(v.nombre),
                 "script": f"/ext/{e.nombre}/{v.script}{q}",
                 "css": [f"/ext/{e.nombre}/{c}{q}" for c in v.css],
                 "grupo": v.grupo,

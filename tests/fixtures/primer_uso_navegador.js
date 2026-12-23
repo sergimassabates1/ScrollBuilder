@@ -10,6 +10,8 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   p.setDefaultTimeout(15000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
+  const fuera = []; // peticiones a otro origen: en una instalación local no puede haber ninguna
+  p.on("request", (r) => { const u = new URL(r.url()); if (/^(https?|wss?):$/.test(u.protocol) && u.host !== new URL(base).host) fuera.push(r.url()); });
   const foto = async (n, completa) => { await p.waitForTimeout(350); await p.screenshot({ path: `${carpeta}/primer-uso-${ancho}-${n}.png`, fullPage: !!completa }); };
   const ir = async (vista) => { await p.locator(`[data-view="${vista}"]:visible`).first().click(); if (!movil) await p.mouse.move(900, 500); }; // la barra lateral se abre al pasar
   const volver = async () => { const v = p.locator(".c-volver:visible"); if (await v.count()) await v.first().click(); };
@@ -27,29 +29,48 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
-  // Quien no tiene nada entra en Chat, con la guía a la vista.
-  await p.waitForSelector(".pu .proy-fila");
+  // Quien no tiene nada entra en Chat, con la guía a la vista (en el escritorio, en el panel ancho).
+  const paso = async (titulo) => { const c = p.locator(".pu .pu-cab", { hasText: titulo }); if ((await c.getAttribute("aria-expanded")) !== "true") await c.click(); };
+  await p.waitForSelector(".pu .proy-fila", { state: "attached" });
+  await p.evaluate(() => document.fonts.ready);
+  await foto("0-inicio");
   const out = {
+    enPanel: await p.locator(".c-turnos>.pu").count(),
+    cabe: await p.locator(".pu").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight),
+    abiertos: await p.locator('.pu-cab[aria-expanded="true"]').count(),
     pasos: await p.locator(".pu-n").nth(4).waitFor().then(() => p.locator(".pu-n").allTextContents()),
     candidatos: await p.locator(".pu .proy-fila button").evaluateAll((l) => l.map((x) => x.getAttribute("aria-label"))),
   };
   const tarjeta = () => p.locator(".tel-tarjeta").isVisible();
   await p.waitForTimeout(500);
   out.tarjeta = [await tarjeta()];
-  await p.waitForSelector(".pu-reqs li");
+  await p.waitForSelector(".pu-reqs li", { state: "attached" });
+  await paso("Conecta GitHub");
   out.github = await p.locator(".pu-reqs li").count();
   await foto("1-guia");
   await p.locator(".pu-reqs").scrollIntoViewIfNeeded();
   await foto("1b-github");
+  // Con texto en el buscador, la guía del panel ancho sigue respondiendo.
+  if (!movil) {
+    await p.fill(".c-lista input", "zzz");
+    await p.waitForTimeout(600);
+    await paso("Pregunta algo");
+    out.buscando = await p.locator('.pu-cab[aria-expanded="true"]').innerText();
+    await p.fill(".c-lista input", "");
+    await p.waitForTimeout(600);
+  }
+  await paso("Elige dónde corren");
   await p.getByRole("button", { name: /^Saltar: Elige dónde corren/ }).click(); // el paso de las demos, y no vuelve
   out.trasSaltar = await p.locator(".pu-n").count();
+  await paso("Conecta GitHub");
   await p.getByRole("button", { name: "Saltar: Conecta GitHub" }).click(); // como el de las demos: pendiente, retendría la guía
   // Cerrar el diálogo devuelve el foco a quien lo abrió, también si se cierra antes de que acabe la
   // búsqueda de carpetas (que repinta la guía).
   const lenta = async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); };
   await p.route("**/api/proyectos/candidatos", lenta);
   const buscada = p.waitForResponse("**/api/proyectos/candidatos");
-  await p.locator(".pu .pu-enlace").first().click();
+  await paso("Añade un proyecto");
+  await p.locator(".pu .pu-enlace:visible").first().click();
   await p.keyboard.press("Escape");
   await p.waitForSelector(".proy-dlg", { state: "detached" });
   await (await buscada).finished();
@@ -64,13 +85,16 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   await foto("2-mazo-vacio");
 
   await ir("chat");
-  await p.locator(".pu button", { hasText: "Ver el código" }).click();
+  await paso("Conecta tu móvil");
+  await foto("2b-movil");
+  await p.locator(".pu button", { hasText: "Preparar el acceso" }).click();
   await p.waitForSelector("#aj-acceso");
   await p.waitForTimeout(1800);
   out.acceso = await p.locator("#aj-acceso").evaluate((n) => { const r = n.getBoundingClientRect(); return r.top >= -5 && r.top < innerHeight - 100; });
   await foto("3-acceso");
 
   await ir("chat");
+  await paso("Añade un proyecto");
   await p.locator('.pu button[aria-label="Añadir mi-tienda"]').click();
   const seguir = p.locator(".proy-dlg button", { hasText: "Empezar una conversación" });
   await seguir.waitFor();
@@ -85,6 +109,14 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   await p.locator(".tel-tarjeta").waitFor();
   out.tarjeta.push(await tarjeta());
   await foto("5b-tarjeta");
+  // Plegada es una línea y no pisa el campo de escribir.
+  const caja = (s) => p.locator(s).first().boundingBox();
+  const [t, c] = [await caja(".tel-tarjeta"), await caja(".c-componer")];
+  out.barra = t.height <= 48 && t.y + t.height <= c.y;
+  await p.locator(".tel-cab").click();
+  await foto("5c-tarjeta-abierta");
+  const [a, d] = [await caja(".tel-tarjeta"), await caja(".c-componer")];
+  out.abiertaNoTapa = a.y + a.height <= d.y && d.y + d.height <= (movil ? 844 : 800);
   await p.locator(".tel-tarjeta button", { hasText: "No, gracias" }).click();
   await p.locator(".tel-tarjeta").waitFor({ state: "hidden" });
 
@@ -108,6 +140,7 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   out.guia = await p.locator(".pu").count();
   await foto("8-lista");
   out.errores = errores;
+  out.fuera = fuera;
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
