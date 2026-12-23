@@ -1,0 +1,93 @@
+"""Primer uso: «Empieza por aquí» → añadir un proyecto → empezar una conversación en él.
+
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
+
+from bandeja.config import Config, cargar_config
+from bandeja.extensiones import registro_de
+from bandeja.instalar import crear_config
+from bandeja.store import Store
+from bandeja.telemetria import Telemetria
+
+pytestmark = requiere_playwright
+
+
+class RunnerQueResponde(RunnerFalso):
+    """Como el falso, y la conversación queda con su respuesta recibida."""
+
+    async def start(self, session_id: str, prompt: str, *a: Any, **kw: Any) -> str:
+        rid = await super().start(session_id, prompt, *a, **kw)
+        doc = self.store.get("sessions", session_id)
+        assert doc is not None
+        fin = {"status": "done", "endedAt": "2026-01-01T00:00:00Z"}
+        self.store.update("sessions", session_id, {"lastRun": fin}, doc["version"])
+        return rid
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+    casa = tmp_path / "casa"
+    for rel in ("proyectos/mi-tienda", "proyectos/blog"):
+        (casa / rel / ".git").mkdir(parents=True)
+    (casa / "notas").mkdir()
+    # Solo `Path.home`: cambiar `HOME` dejaría a Playwright sin sus navegadores.
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: casa))
+    # Una instalación nueva: la config de `bandeja init`, con lo que trae encendido.
+    ruta = tmp_path / "config" / "config.toml"
+    crear_config(ruta)
+    cfg: Config = cargar_config(ruta)
+    cfg.data_dir = tmp_path / "datos"
+    cfg.auth_path = tmp_path / "auth.json"
+    cfg.adjuntos_dir = cfg.data_dir / "adjuntos"
+    cfg.visuales_dir = cfg.data_dir / "visuales"
+    cfg.claves_path = tmp_path / "claves" / "claves.json"
+    cfg.opencode_claves = tmp_path / "claves" / "opencode.json"
+    cfg.push_path = tmp_path / "claves" / "webpush.json"
+    store = Store(tmp_path / "t.db")
+    registro = registro_de(cfg)
+    with servidor(
+        tmp_path,
+        store,
+        RunnerQueResponde(store),
+        registro,
+        cfg=cfg,
+        config_ruta=ruta,
+        telemetria=Telemetria(cfg.data_dir),  # sin decidir: la tarjeta está pendiente
+    ) as url:
+        res: dict[str, Any] = guion(
+            "primer_uso_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=[str(ancho), str(casa / "notas")],
+        )
+    assert res["tarjeta"] == [False, False, True]  # guía, antes de conversar, con respuesta
+    assert res["foco"] == "tlink pu-enlace"
+    assert res["pasos"] == ["1", "2", "3", "4", "5"] and res["trasSaltar"] == 4
+    assert res["github"] == 5  # los cinco requisitos, todos pendientes en el test
+    assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
+    assert "no existe" in res["error"]
+    assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["mi-tienda"]
+    assert res["enNueva"] == ["mi-tienda", "notas", "Sin proyecto"] and res["elegidoTras"] == [
+        "notas"
+    ]
+    assert res["borrador"] == "no me borres"
+    assert res["guia"] == 0  # con conversaciones y proyectos, ya no sale
+    assert res["acceso"] is True
+    assert "No queda nada" in res["mazo"]
+    assert res["errores"] == []
+    assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["mi-tienda", "notas"]
+
+
+def test_sin_config_editable_no_se_ofrece_anadir(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    cfg = Config(data_dir=tmp_path / "datos", auth_path=tmp_path / "auth.json")
+    cfg.push_path = tmp_path / "webpush.json"
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
+        res = guion("primer_uso_sin_anadir.js", url, carpeta_capturas(tmp_path), timeout=60)
+    assert res == {"pasos": ["1", "2", "3"], "anadir": 0, "pedidos": 0, "errores": []}

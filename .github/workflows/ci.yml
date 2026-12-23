@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Repositorio público: el token solo lee, no hay secretos y las acciones van fijadas a un commit.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Calidad y tests con un `claude` falso: no gasta suscripción de nadie.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.13
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest
+
+  # La bandeja se instala sola, en un venv limpio, como lo hará otra persona.
+  paquete:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Sin datos de nadie en el repo
+        shell: bash
+        run: |
+          sin_datos() {
+            local brutos nombres correos
+            brutos="$(grep -rniIE --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ \
+              --exclude-dir=.ruff_cache --exclude-dir=.mypy_cache --exclude-dir=.pytest_cache \
+              --exclude=ci.yml --exclude=ci-local.sh --exclude=telemetria_responsable.json \
+              'sergi|massabates|startup[- ]builder' .)" || [ $? -eq 1 ] || return 1
+            # Solo se admiten la línea de copyright de LICENSE y la URL pública de este repositorio.
+            nombres="$(printf '%s\n' "$brutos" \
+              | grep -vE '^\./LICENSE:[0-9]+:Copyright \(c\) [0-9]{4} ' \
+              | sed -E 's#(github|raw\.githubusercontent)\.com/sergimassabates1/(bandeja|scrollbuilder)(\.git)?([^A-Za-z0-9_-]|$)#\4#g' \
+              | grep -iE 'sergi|massabates|startup[- ]builder')" || [ $? -eq 1 ] || return 1
+            brutos="$(grep -rnoIE --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ \
+              --exclude-dir=.ruff_cache --exclude-dir=.mypy_cache --exclude-dir=.pytest_cache \
+              --exclude=ci.yml --exclude=ci-local.sh --exclude=telemetria_responsable.json \
+              '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' .)" || [ $? -eq 1 ] || return 1
+            # Correos: solo los noreply, los de ejemplo (dominios reservados) y `git@github.com`.
+            correos="$(printf '%s' "$brutos" \
+              | grep -viE ':(no-?reply@[a-z0-9.-]+|[a-z0-9._%+-]+@users\.noreply\.github\.com|git@github\.com|[a-z0-9._%+-]+@([a-z0-9-]+\.)*(example\.(com|org|net)|ejemplo\.(com|es)|example|invalid|test))$')" \
+              || [ $? -eq 1 ] || return 1
+            if [ -n "$nombres$correos" ]; then
+              printf '%s\n' "$nombres" "$correos"
+              return 1
+            fi
+          }
+          sin_datos
+      - run: uv python install 3.13
+      - run: uv tool install .
+      - run: bandeja --help
+
+  # El instalador de un comando, como llega con `curl … | sh`: instalar, repetir y desinstalar.
+  instalador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: shellcheck install.sh
+      - name: instalar, repetir y desinstalar
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\necho "{\\"loggedIn\\": true}"\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          export PATH="$RUNNER_TEMP/bin:$PATH" BANDEJA_ORIGEN="$PWD"
+          sh -s -- --no-interactive < install.sh
+          sh -s -- --no-interactive < install.sh
+          "$(uv tool dir --bin)/bandeja" --version
+          sh -s -- --uninstall < install.sh
+          test ! -e "$(uv tool dir --bin)/bandeja"
+
+  # `bandeja init` en Linux con systemd de usuario de verdad: config, usuario, unidad, login y doctor.
+  # `claude` es un falso que solo contesta a `auth status`: aquí no hay sesión de nadie.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.13
+      - run: uv tool install .
+      - name: systemd de usuario
+        run: |
+          sudo loginctl enable-linger "$USER"
+          uid="$(id -u)"
+          for _ in $(seq 1 30); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+      - name: claude de mentira
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (falso)"\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - run: printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir
+      - run: bandeja doctor --servicio
+      - name: log del servicio si falla
+        if: failure()
+        run: journalctl --user -u bandeja.service --no-pager | tail -40
+      - run: systemctl --user disable --now bandeja.service
+        if: always()
+
+  # Lo mismo en un Mac (launchd). Tarda más: solo en main y a mano, no en cada PR.
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.13
+      - run: uv tool install .
+      - name: claude de mentira
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (falso)"\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - run: printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir
+      - run: bandeja doctor --servicio
+      - run: launchctl bootout "gui/$(id -u)/com.bandeja.serve"
+        if: always()

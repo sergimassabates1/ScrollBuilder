@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #0a0b0d; font-family: Inter, sans-serif; color: #f2f3f5; }
+  .capa { position: absolute; inset: 0; background: #0a0b0d; }
+  .rotulo { position: absolute; left: 0; top: 0; width: 1920px; height: 146px; display: flex; align-items: center; justify-content: center; font-size: 60px; font-weight: 600; letter-spacing: -.02em; }
+  .marco { position: absolute; overflow: hidden; border: 2px solid #33363f; background: #16171a; }
+  .marco.pc { border-radius: 14px; }
+  .marco.tel { border: 12px solid #000; border-radius: 52px; box-shadow: 0 0 0 2px #454954; }
+  .mundo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .mundo img { display: block; width: 100%; height: 100%; }
+  .puntero, .dedo, .onda { position: absolute; pointer-events: none; }
+  .puntero { width: 22px; height: 30px; }
+  .dedo { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: rgba(255,255,255,.32); border: 2px solid rgba(255,255,255,.85); }
+  .onda { border-radius: 50%; border: 3px solid #9aa4ff; }
+  .cierre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; }
+  .cierre .logo { width: 150px; height: 150px; border-radius: 34px; }
+  .cierre h1 { font-size: 124px; font-weight: 700; letter-spacing: -.03em; }
+  .cierre p { font-size: 46px; color: #b9bdc7; }
+  .cierre b { font-size: 54px; font-weight: 600; color: #aab2ff; }
+</style>
+<body>
+<script>
+  const T = {
+    en: { inbox: "All your projects in one inbox", answer: "Answer with a button", start: "Start work anywhere", spend: "Your plans and spending, side by side", phone: "Pick it up on your phone", cierre: "Claude Code, from your computer and your phone" },
+    es: { inbox: "Todos tus proyectos en una bandeja", answer: "Contesta con un botón", start: "Pon trabajo en marcha desde cualquier sitio", spend: "Tus planes y tu gasto, lado a lado", phone: "Sigue desde el móvil", cierre: "Claude Code, desde el ordenador y el móvil" },
+  };
+  // El hueco de cada aparato en el lienzo: su pantalla (o el recorte que pida la cámara) se ajusta dentro.
+  const SITIO = {
+    pc: { pc: { x: 96, y: 146, w: 1728, h: 922 } },
+    qr: { pc: { x: 96, y: 146, w: 1728, h: 922 } },
+    duo: { pc: { x: 300, y: 150, w: 620, h: 912 }, tel: { x: 1040, y: 150, w: 580, h: 912 } },
+    hero: { pc: { x: 32, y: 80, w: 1140, h: 740 }, tel: { x: 1202, y: 110, w: 366, h: 680 } },
+  };
+  const AUMENTO_MAX = 3.1; // más allá, el fotograma se ve borroso
+  const suave = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+  // El valor en `t` de una pista de fotogramas clave {t, dur, …}: cada uno sale de donde se iba.
+  function pista(claves, t, campos) {
+    let v = null;
+    for (let i = 0; i < claves.length; i++) {
+      const k = claves[i];
+      if (k.t > t) break;
+      const fin = i + 1 < claves.length && claves[i + 1].t <= t ? claves[i + 1].t : t;
+      const p = !v || !k.dur ? 1 : suave((fin - k.t) / k.dur);
+      v = Object.fromEntries(campos.map((c) => [c, v ? v[c] + (k[c] - v[c]) * p : k[c]]));
+    }
+    return v;
+  }
+  const cuadro = (frames, t) => { let f = frames[0]; for (const x of frames) { if (x.t > t) break; f = x; } return f && f.f; };
+  const el = (tag, cls, estilo) => { const e = document.createElement(tag); e.className = cls || ""; Object.assign(e.style, estilo || {}); return e; };
+  const cache = new Map();
+  async function imagen(src) {
+    let i = cache.get(src);
+    if (!i) { i = new Image(); i.src = src; await i.decode(); cache.set(src, i); if (cache.size > 24) cache.delete(cache.keys().next().value); }
+    return i.cloneNode();
+  }
+  const PUNTERO = '<svg width="22" height="30" viewBox="0 0 22 30"><path d="M2 2v22l5.6-5.2 3.6 8.6 4.4-1.9-3.6-8.3H20z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+  async function aparato(R, dev, sitio, o) {
+    const app = R.rec[dev];
+    const borde = dev === "tel" ? 12 : 2;
+    const r = (o.cam !== false && pista(R.rec.cam[dev], o.t, ["x", "y", "w", "h"])) || { x: 0, y: 0, w: app.width, h: app.height };
+    const k = Math.min((sitio.w - 2 * borde) / r.w, (sitio.h - 2 * borde) / r.h, AUMENTO_MAX);
+    const w = r.w * k + 2 * borde, h = r.h * k + 2 * borde;
+    const marco = el("div", `marco ${dev}`, { left: `${sitio.x + (sitio.w - w) / 2}px`, top: `${sitio.y + (sitio.h - h) / 2}px`, width: `${w}px`, height: `${h}px` });
+    const tx = -r.x * k, ty = -r.y * k;
+    const mundo = el("div", "mundo", { width: `${app.width * k}px`, height: `${app.height * k}px`, transform: `translate(${tx}px, ${ty}px)` });
+    mundo.append(await imagen(R.base + (o.foto || cuadro(R.rec.frames[dev], o.t))));
+    marco.append(mundo);
+    const c = !o.foto && pista(R.rec.cursor[dev], o.t, ["x", "y"]);
+    // El dedo solo se ve mientras toca; el ratón, mientras esté dentro de lo que se enseña.
+    const toca = dev !== "tel" || R.rec.cursor.tel.some((m) => m.dur && o.t >= m.t && o.t < m.t + m.dur + 0.5);
+    if (c && toca) {
+      const x = tx + c.x * k, y = ty + c.y * k;
+      for (const q of R.rec.clicks.filter((q) => q.dev === dev && o.t >= q.t && o.t < q.t + 0.45)) {
+        const p = (o.t - q.t) / 0.45, radio = 14 + 46 * p;
+        marco.append(el("div", "onda", { left: `${x - radio}px`, top: `${y - radio}px`, width: `${2 * radio}px`, height: `${2 * radio}px`, opacity: 1 - p }));
+      }
+      const puntero = el("div", dev === "tel" ? "dedo" : "puntero", { left: `${x}px`, top: `${y}px` });
+      if (dev === "pc") { puntero.innerHTML = PUNTERO; puntero.style.transform = "scale(1.35)"; puntero.style.transformOrigin = "0 0"; }
+      marco.append(puntero);
+    }
+    return marco;
+  }
+
+  async function capa(R, t, idioma, indice) {
+    const escena = R.rec.scenes[indice];
+    const c = el("div", "capa");
+    if (escena.layout === "end") {
+      const fin = el("div", "cierre");
+      fin.append(Object.assign(el("img", "logo"), { src: "../../src/bandeja/web/icon.svg", alt: "" }), Object.assign(el("h1"), { textContent: "Scroll Builder" }),
+        Object.assign(el("p"), { textContent: T[idioma].cierre }), Object.assign(el("b"), { textContent: "github.com/sergimassabates1/scrollbuilder" }));
+      c.append(fin);
+      return c;
+    }
+    c.append(Object.assign(el("div", "rotulo"), { textContent: T[idioma][escena.caption] }));
+    c.append(await aparato(R, "pc", SITIO[escena.layout].pc, { t }));
+    if (escena.layout === "duo") c.append(await aparato(R, "tel", SITIO.duo.tel, { t }));
+    return c;
+  }
+
+  window.pintar = async (R, t, idioma) => {
+    let i = 0;
+    R.rec.scenes.forEach((s, k) => { if (s.t <= t) i = k; });
+    const nueva = await capa(R, t, idioma, i);
+    const hijos = [nueva];
+    const s = R.rec.scenes[i], p = (t - s.t) / 0.35;
+    if (i > 0 && p < 1) { // fundido entre escenas
+      nueva.style.opacity = suave(p);
+      hijos.unshift(await capa(R, s.t - 0.001, idioma, i - 1));
+    }
+    document.body.replaceChildren(...hijos);
+  };
+
+  // La imagen principal del README: una conversación abierta y el móvil al lado.
+  window.heroe = async (R) => {
+    document.body.style.background = "#d9d6cf";
+    const pc = await aparato(R, "pc", SITIO.hero.pc, { t: 0, cam: false, foto: R.rec.stills.hero });
+    const tel = await aparato(R, "tel", SITIO.hero.tel, { t: 0, foto: R.rec.stills.tel });
+    for (const m of [pc, tel]) m.style.boxShadow = "0 24px 60px rgba(0,0,0,.35)";
+    document.body.replaceChildren(pc, tel);
+  };
+</script>

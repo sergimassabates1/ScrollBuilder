@@ -1,0 +1,76 @@
+/* El círculo de «En directo» y los límites por proyecto: tokens de la bandeja (DESIGN.md), bordes de 1 px,
+   sin sombras; los anillos emergen desde su suelo y sin rebote. */
+.dxa-host{margin:14px 18px 0}
+.dxa{position:relative;border-top:1px solid color-mix(in srgb,var(--text) 22%,transparent);padding:12px 0 0}
+.dxa-top{position:relative;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:10px}
+.dxa-chips{display:flex;gap:6px;flex-wrap:wrap}
+.dxa-chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 11px;border:1px solid var(--line);border-radius:4px;font-size:13px;background:transparent;color:var(--text)}
+.dxa-chip:hover{background:var(--hover)}
+.dxa-chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
+.dxa-chip .dot{width:9px;height:9px;border-radius:0;flex:none;outline:1px solid color-mix(in srgb,var(--text) 35%,transparent)}
+.dxa-chip .dxa-cc{font:500 11px var(--mono);font-variant-numeric:tabular-nums;opacity:.75}
+@media (pointer:coarse){.dxa-chip{min-height:44px}}
+.dxa-cuerpo{display:grid;grid-template-columns:minmax(0,640px) minmax(240px,1fr);gap:18px 28px;align-items:start}
+.dxa-fig{width:100%;max-width:640px;aspect-ratio:1}
+.dxa-svg{display:block;width:100%;height:100%;overflow:visible}
+.dxa-t,.cir-t{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.dxa-rot-t{pointer-events:none;font-weight:500}
+.dxa-pro{fill:var(--sc);fill-opacity:.6;stroke:var(--bg);stroke-width:1;cursor:pointer}
+.dxa-pro:hover,.dxa-pro:focus-visible{stroke:var(--text);stroke-width:2;outline:none}
+.dxa-per{fill:var(--sc);fill-opacity:.28;stroke:var(--bg);stroke-width:1}
+.dxa-per.yo{fill-opacity:.12;stroke:var(--sc);stroke-dasharray:3 3}
+.dxa-c{stroke:var(--sc);stroke-width:1;cursor:pointer}
+.dxa-c:hover{stroke:var(--text);stroke-width:2}
+.dxa-c.e-r{fill:var(--sc);stroke:var(--bg)}
+.dxa-c.e-a{fill:var(--sc);stroke:var(--urgent);stroke-width:2}
+.dxa-c.e-n{stroke-width:.8}
+.dxa-c.e-b{fill:var(--sc);fill-opacity:.07;stroke-opacity:.9;stroke-width:1.2}
+.dxa-c.e-b:hover{fill-opacity:.3}
+.dxa-star{fill:var(--bg);stroke:var(--text);stroke-width:1.3;stroke-linejoin:miter;pointer-events:none}
+/* leyenda y lado */
+.dxa-lado{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dxa-lectura{margin:0;font:400 13px/1.35 var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+.dxa-vacio{margin:0;color:var(--muted)}
+.dxa-ley{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:7px;font-size:12px;color:var(--muted)}
+.dxa-ley li{display:flex;align-items:center;gap:9px}
+.dxa-ley b{color:var(--text);font-weight:600}
+.dxa-ley-sw{flex:none;color:var(--text)}
+.dxa-ley-sw .e-r{fill:var(--text)}
+.dxa-ley-sw .e-b{fill:none;stroke:var(--text);stroke-width:1.2}
+.dxa-ley-sw .e-n{stroke:var(--text);stroke-width:1.2;fill-opacity:1}
+.dxa-estrellas{border-top:1px solid var(--line);padding-top:8px}
+.dxa-estrellas h3{margin:0 0 4px;font:600 11px var(--font);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.dxa-el{display:flex;gap:8px;width:100%;text-align:left;padding:5px 4px;border-radius:2px;font-size:12.5px;min-width:0}
+.dxa-el:hover{background:var(--hover)}
+.dxa-el .id{font:500 11px var(--mono);color:var(--muted);flex:none}
+.dxa-el .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dxa-suelo{height:1px;margin-top:12px;background:color-mix(in srgb,var(--text) 22%,transparent)}
+/* emerger: cada anillo sube desde su suelo (el radio interior), sin rebote */
+.dxa-svg.emerge .dxa-g{transform-box:view-box;transform-origin:50% 50%;animation:dxa-emerge 240ms cubic-bezier(.2,.9,.1,1) both}
+.dxa-svg.emerge .dxa-g1{animation-delay:50ms}
+.dxa-svg.emerge .dxa-g2{animation-delay:100ms}
+.dxa-svg.emerge .dxa-g3{animation-delay:100ms}
+@keyframes dxa-emerge{from{transform:scale(.975);opacity:.2}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.dxa-svg.emerge .dxa-g{animation:none}}
+@media (max-width:900px){.dxa-cuerpo{grid-template-columns:1fr}.dxa-fig{margin:0 auto}.dxa-host{margin:10px 12px 0}}
+@media (max-width:640px){.dxa-chips{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:4px;scrollbar-width:thin}.dxa-chip{flex:none}}
+.dxa-estn{fill:var(--text);font-weight:600;pointer-events:none}
+.dxa-ley-sw .esp{stroke:var(--urgent);stroke-width:2}
+.cir-centro{fill:var(--panel);stroke:var(--line);stroke-width:1.2}
+.cir-num{fill:var(--text);font-size:30px;font-weight:600}
+.cir-sub{fill:var(--muted);font-size:13px}
+.cir-limites{padding:4px 12px 12px}
+.cir-nota{margin:6px 0;font-size:12px;color:var(--muted)}
+.cir-error{margin:6px 0;font-size:12.5px;color:var(--urgent)}
+.cir-lista{list-style:none;margin:0;padding:0}
+.cir-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.cir-nom{display:flex;align-items:center;gap:8px;min-width:0;font-weight:600}
+.cir-nom span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cir-nom .dot{width:9px;height:9px;flex:none;border-radius:999px}
+.cir-campo{display:flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--muted)}
+.cir-lim{width:128px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:13px var(--mono);text-align:right}
+@media (pointer:coarse){.cir-lim{min-height:44px;font-size:16px}}
+.cir-barra{grid-column:1/-1;height:8px;border-radius:6px;background:var(--hover);overflow:hidden}
+.cir-barra i{display:block;height:100%}
+.cir-dato{grid-column:1/-1;font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+.cir-fila.lleno .cir-dato{color:var(--urgent)}

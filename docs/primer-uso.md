@@ -1,0 +1,59 @@
+# Primer uso, proyectos y móvil
+
+[← README](../README.es.md)
+
+## Primer uso y proyectos
+
+Al entrar por primera vez, **Chat** enseña «Empieza por aquí»: preguntar algo (sin proyecto),
+añadir un proyecto, conectar el móvil, [conectar GitHub](#github) y elegir [dónde corren tus demos](demos.md) (este paso se puede
+saltar solo). «Ahora no» la esconde en ese dispositivo.
+
+Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
+añade desde esa guía o desde **Nueva conversación → Añadir proyecto…**: Scroll Builder propone los
+repos git de tu carpeta personal (hasta 4 niveles) y con **Otra carpeta…** escribes la ruta de
+cualquier otra (no hace falta git). Queda disponible al momento y se guarda como una tabla
+`[proyectos.<id>]` al final de tu `config.toml`, sin tocar lo demás. No se puede añadir la raíz, tu
+carpeta personal entera, carpetas ocultas o del sistema, las `rutas_protegidas`, el `plugin_dir` ni las
+del propio Scroll Builder. Si no puede añadir (config en JSON o sin fichero), la web no lo ofrece. Para quitar uno o cambiarle el nombre, edita el `config.toml` y reinicia. Con la config en
+JSON, o si embebes Scroll Builder sin pasar `config_ruta` a `servir`, se añaden a mano.
+La tarjeta de datos de uso sale tras tu primera respuesta recibida, no sobre la guía.
+
+`scrollbuilder init` crea la config con el **Feed**, **Integraciones** e **imágenes** encendidos (ver
+[el Feed](mazo.md) e [integraciones](integraciones.md)). Una config que ya existía no cambia: añade las líneas de `extensiones` si las quieres.
+
+## GitHub
+
+Solo hace falta para publicar plugins, darles estrella y que Claude suba código o abra PR; el paso se
+puede saltar. En una instalación nueva, subir, abrir PR y fusionar vienen apagados: conectar GitHub no
+los enciende, eso se hace en la [línea `git = …` de `config.toml`](configuracion.md#github-lo-que-claude-puede-hacer) (ahí se explica también qué pasa en instalaciones anteriores, sin esa línea). Scroll Builder comprueba cinco cosas y enseña la orden de lo que falte, que ejecutas tú en
+la terminal de tu ordenador:
+
+| Requisito | Orden |
+|---|---|
+| [git](https://git-scm.com/downloads) instalado | según tu sistema |
+| [GitHub CLI](https://cli.github.com) (`gh`) instalado | según tu sistema |
+| Sesión iniciada | `gh auth login --hostname github.com --git-protocol https --web` |
+| git puede subir | `gh auth setup-git` (o `gh` configurado por SSH) |
+| Nombre y correo para los commits | `git config --global user.name "…"` y `user.email "…"` |
+
+## Conectar un móvil
+
+1. En **Ajustes → Acceso**, activa un acceso desde fuera (lo más fácil, Tailscale) y espera a que
+   salga como activo.
+2. Pulsa **Conectar un móvil** (o, en Linux, ejecuta `scrollbuilder movil` en una terminal; pide tu contraseña) y
+   escanea el QR con la cámara. El móvil queda con la sesión iniciada.
+
+El código del QR es una llave: vale **una sola vez**, caduca a los **10 minutos**, crear otro anula
+el anterior y no lo compartas. El QR se genera en tu equipo (con
+[`segno`](https://github.com/heuer/segno), BSD) y en la web sale un aviso cuando un móvil se conecta.
+La sesión es como la del login (30 días) y hoy no se puede cerrar a distancia: si pierdes el móvil,
+vuelve a crear el usuario (`scrollbuilder usuario <nombre>`) y reinicia Scroll Builder: se cierran todas.
+
+## Llevar una conversación sin proyecto a un proyecto
+
+En una conversación **Sin proyecto**, en el menú de opciones (junto a Enviar), **Llevar a un
+proyecto…**: eliges proyecto y se abre una conversación nueva con un resumen de lo hablado
+(objetivo, decisiones, pendientes y enlaces) **escrito en el cuadro, sin enviar**. Revísalo y
+mándalo tú: puede traer texto de páginas web, así que va citado como material, no como órdenes. El
+resumen lo hace Haiku sin herramientas; si falla, se copian los últimos mensajes recortados y se
+dice. La conversación original no cambia; solo enlaza a la nueva.

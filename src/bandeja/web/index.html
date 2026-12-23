@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="bandeja-web" content="">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<title>Scroll Builder</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/nav-movil.css">
+<link rel="stylesheet" href="/static/pareto.css">
+</head>
+<body>
+<div id="aviso" class="aviso" role="status" hidden></div>
+<div id="cargador" class="cargador" role="status" hidden></div>
+<div id="pend-envio" class="pend-envio" role="region" aria-label="Pendiente de enviar" hidden></div>
+
+<main id="login" class="login" hidden>
+  <form id="form-login" class="login-caja">
+    <div class="ws"><div class="ws-logo"><img src="/static/icon.svg" alt="" width="22" height="22"></div><div><h1>Scroll Builder</h1><div class="ws-sub">Decisiones, tareas y chat del equipo</div></div></div>
+    <div id="login-cuenta" class="login-cuenta" hidden>
+      <button type="button" class="btn pri">Entrar con mi cuenta</button>
+      <p class="login-o">o con la contraseña de este Scroll Builder</p>
+    </div>
+    <label>Usuario <input name="usuario" autocomplete="username" autocapitalize="none" required></label>
+    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="login-error" class="error" role="alert"></p>
+    <button type="submit" class="btn pri">Entrar</button>
+  </form>
+</main>
+
+<div id="root"><div class="loading">Cargando…</div></div>
+<div id="sheet-host"></div>
+<script src="/static/areas.js" defer></script>
+<script src="/static/dictado-puro.js" defer></script>
+<script src="/static/reloj.js" defer></script>
+<script src="/static/cola-envio.js" defer></script>
+<script src="/static/cache-rapida.js" defer></script>
+<script src="/static/voz-continua.js" defer></script>
+<script src="/static/tip.js" defer></script>
+<script src="/static/suscripciones.js" defer></script>
+<script src="/static/app.js" defer></script>
+<script src="/static/llevar.js" defer></script>
+<script src="/static/skills.js" defer></script>
+<script src="/static/carrusel.js" defer></script>
+<script src="/static/preguntas.js" defer></script>
+<script src="/static/visor-puro.js" defer></script>
+<script src="/static/visuales.js" defer></script>
+<script src="/static/pareto.js" defer></script>
+<script src="/static/voz-proveedores.js" defer></script>
+<script src="/static/ajustes-modelos.js" defer></script>
+<script src="/static/movil.js" defer></script>
+<script src="/static/ajustes-acceso.js" defer></script>
+<script src="/static/ajustes-permisos.js" defer></script>
+<script src="/static/ajustes-brevedad.js" defer></script>
+<script src="/static/cuenta.js" defer></script>
+<script src="/static/telemetria.js" defer></script>
+<script src="/static/enlaces.js" defer></script>
+<script src="/static/espacios.js" defer></script>
+<script src="/static/nav-movil.js" defer></script>
+<script src="/static/tablero.js" defer></script>
+</body>
+</html>

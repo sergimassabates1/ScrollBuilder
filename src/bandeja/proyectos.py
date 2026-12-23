@@ -1,0 +1,380 @@
+"""Añadir un proyecto desde la web: qué carpetas valen, cuáles se proponen y cómo se guarda.
+
+Un proyecto añadido es una carpeta en la que las sesiones de Claude pueden escribir
+(`permisos.carpetas_escribibles`), así que aquí se decide qué no se puede añadir nunca: la raíz,
+la carpeta personal entera y lo que la contiene, lo oculto de la carpeta personal, las carpetas
+del sistema, las rutas protegidas de la config, el `plugin_dir` y las carpetas de la propia bandeja.
+
+Se guarda añadiendo una tabla al final del `config.toml`, sin reescribir lo que ya había: el
+fichero nuevo se valida con `cargar_config` antes de reemplazar al de siempre.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+import unicodedata
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any
+
+from bandeja import codex
+from bandeja.config import Config, cargar_config, dir_config, dir_datos, dir_estado
+
+PROFUNDIDAD_MAX = 4
+CANDIDATOS_MAX = 30
+TIEMPO_MAX_S = 2.0
+NOMBRE_MAX = 60
+# `casa` es la carpeta personal en la pestaña Terminal.
+IDS_RESERVADOS = frozenset({"casa"})
+_SALTAR = frozenset(
+    {"node_modules", "venv", "env", "__pycache__", "site-packages", "Library", "snap"}
+)
+_SISTEMA = (
+    *("/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/boot", "/dev", "/proc"),
+    *("/sys", "/root", "/System", "/Library", "/private/etc"),
+)
+# Con estos, la ruta se leería como un patrón en las reglas de permisos.
+_COMODINES = frozenset("*?[]{}")
+# El disco de un Mac no suele distinguir mayúsculas: `~/library` es `~/Library`.
+_SIN_MAYUSCULAS = sys.platform == "darwin"
+# Lo que une o matiza un emoji compuesto (👨‍👩‍👧, banderas): formato, pero no «caracteres raros».
+_DE_EMOJI = frozenset({0x200C, 0x200D, *range(0xE0020, 0xE0080)})
+
+_candado = threading.Lock()
+
+
+def _resolver(ruta: Path) -> Path:
+    try:
+        return ruta.expanduser().resolve()
+    except (OSError, RuntimeError):
+        return ruta
+
+
+def _raro(c: str) -> bool:
+    """Controles, sustitutos y formato invisible (p. ej. el que da la vuelta al texto)."""
+    return unicodedata.category(c) in ("Cc", "Cf", "Cs") and ord(c) not in _DE_EMOJI
+
+
+def _partes(ruta: Path | str) -> tuple[str, ...]:
+    partes = Path(ruta).parts
+    if _SIN_MAYUSCULAS:
+        return tuple(unicodedata.normalize("NFC", p).casefold() for p in partes)
+    return partes
+
+
+def _dentro(hija: Path, madre: Path) -> bool:
+    """¿Es `hija` la carpeta `madre` o algo que cuelga de ella?"""
+    m = _partes(madre)
+    return _partes(hija)[: len(m)] == m
+
+
+def _casa_patron(ruta: tuple[str, ...], patron: tuple[str, ...]) -> bool:
+    """¿Casan los tramos de la ruta con los del patrón? `**` vale por cualquier número de tramos
+    (también ninguno); `*`, `?` y `[…]`, dentro de un tramo."""
+    if not patron:
+        return not ruta
+    if patron[0] == "**":
+        return any(_casa_patron(ruta[i:], patron[1:]) for i in range(len(ruta) + 1))
+    return bool(ruta) and fnmatchcase(ruta[0], patron[0]) and _casa_patron(ruta[1:], patron[1:])
+
+
+def _protegida(cfg: Config, real: Path) -> bool:
+    """¿Cae la carpeta en las `rutas_protegidas`? Sí si ella (o una que la contiene) casa con el
+    patrón, o si dentro tiene una carpeta protegida entera y sin comodines (`~/x/y/**`). Un fichero
+    o un patrón con comodines por el medio no cierran las carpetas de encima: su regla `deny`
+    sigue valiendo dentro del proyecto."""
+    for patron in cfg.rutas_protegidas:
+        if patron.startswith("//"):  # sintaxis de permisos: `//ruta` es absoluta
+            patron = patron[1:]
+        if patron.startswith("~"):
+            patron = os.path.expanduser(patron)
+        tramos = Path(patron).parts
+        if not tramos or not (Path(patron).is_absolute() or tramos[0] == "**"):
+            continue  # relativa a no se sabe dónde
+        n = next((i for i, t in enumerate(tramos) if _COMODINES & set(t)), len(tramos))
+        fijo, resto = tramos[:n], tramos[n:]
+        base = _resolver(Path(*fijo)) if Path(patron).is_absolute() and fijo else None
+        completo = _partes(Path(*(base.parts if base else ()), *resto))
+        partes = _partes(real)
+        if any(_casa_patron(partes[:i], completo) for i in range(1, len(partes) + 1)):
+            return True
+        if base is None or base == Path(base.anchor):
+            continue
+        entera = bool(resto) and all(t in ("*", "**") for t in resto)
+        # La carpeta protegida en sí (`~/x/**` protege también `~/x`) y las que la contienen.
+        if entera and _dentro(real, base):
+            return True
+        if (entera or (not resto and base.is_dir())) and _dentro(base, real):
+            return True
+    return False
+
+
+def _de_la_bandeja(cfg: Config, config_ruta: Path | None) -> tuple[list[Path], list[Path]]:
+    """Carpetas y ficheros de la propia bandeja."""
+    carpetas = [dir_config(), dir_datos(), dir_estado()]
+    carpetas += [cfg.data_dir, cfg.adjuntos, cfg.visuales, cfg.runs]
+    ficheros = [cfg.auth_path, cfg.claves_path, cfg.push, cfg.claves_opencode, cfg.store_path]
+    ficheros.append(codex.casa() / "auth.json")
+    if config_ruta is not None:
+        ficheros.append(config_ruta)
+    return [_resolver(p) for p in carpetas], [_resolver(p) for p in ficheros]
+
+
+def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Path:
+    """La carpeta real (con `~` y enlaces resueltos) que se puede añadir, o `ValueError` con lo
+    que tiene que hacer la persona."""
+    texto = texto.strip()
+    if not texto:
+        raise ValueError("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
+    if any(_raro(c) for c in texto):
+        raise ValueError("La ruta tiene caracteres raros. Escríbela otra vez a mano.")
+    try:
+        ruta = Path(texto).expanduser()
+        if not ruta.is_absolute():
+            raise ValueError("Escribe la ruta completa: que empiece por ~ o por /.")
+        real = ruta.resolve(strict=True)
+        es_carpeta = real.is_dir()
+    except FileNotFoundError:
+        raise ValueError("Esa carpeta no existe. Revisa la ruta o créala antes.") from None
+    except (OSError, RuntimeError):
+        raise ValueError("No puedo abrir esa carpeta. Revisa la ruta y sus permisos.") from None
+    if not es_carpeta:
+        raise ValueError("Eso es un fichero. Escribe la ruta de la carpeta que lo contiene.")
+    if _COMODINES & set(str(real)):
+        raise ValueError("La ruta no puede llevar * ? [ ] { }. Cambia el nombre de la carpeta.")
+    casa = _resolver(Path.home())
+    if _dentro(casa, real):
+        raise ValueError(
+            "Esa carpeta abarca toda tu carpeta personal. Elige la carpeta de un proyecto."
+        )
+    if _dentro(real, casa):
+        partes = _partes(real)[len(casa.parts) :]
+        if any(p.startswith(".") for p in partes) or partes[0] == _partes("Library")[0]:
+            raise ValueError(
+                "Las carpetas ocultas o de configuración no se pueden añadir. Elige otra."
+            )
+    elif any(_dentro(real, Path(s)) for s in _SISTEMA):
+        raise ValueError("Esa es una carpeta del sistema. Elige la carpeta de un proyecto.")
+    if _protegida(cfg, real):
+        raise ValueError("Esa carpeta está protegida en tu configuración. Elige otra.")
+    # Con él dentro de un proyecto, las sesiones podrían cambiar sus propias guardas.
+    if cfg.plugin_dir is not None:
+        plugin = _resolver(cfg.plugin_dir)
+        if _dentro(real, plugin) or _dentro(plugin, real):
+            raise ValueError("Ahí está el plugin que usan tus sesiones. Elige otra carpeta.")
+    carpetas, ficheros = _de_la_bandeja(cfg, config_ruta)
+    if any(_dentro(real, c) or _dentro(c, real) for c in carpetas) or any(
+        _dentro(f, real) for f in ficheros
+    ):
+        raise ValueError(
+            "Ahí guarda Scroll Builder sus datos o su configuración. Elige otra carpeta."
+        )
+    for s in cfg.scopes.values():
+        if _partes(_resolver(s.repo)) == _partes(real):
+            raise ValueError(f"Esa carpeta ya está añadida como «{s.name}».")
+    return real
+
+
+def _corta(ruta: Path, casa: Path) -> str:
+    return f"~/{ruta.relative_to(casa)}" if ruta.is_relative_to(casa) else str(ruta)
+
+
+def candidatos(
+    cfg: Config, config_ruta: Path | None = None, *, tiempo_s: float = TIEMPO_MAX_S
+) -> tuple[list[dict[str, str]], bool]:
+    """Los repos git bajo la carpeta personal que aún no son proyectos, el más reciente primero.
+
+    Búsqueda acotada: por niveles (lo de arriba antes), hasta `PROFUNDIDAD_MAX`, sin seguir
+    enlaces, sin entrar en ocultas ni en dependencias y con tope de tiempo. El segundo valor dice
+    si el tiempo se acabó antes de mirarlo todo."""
+    casa = _resolver(Path.home())
+    limite = time.monotonic() + tiempo_s
+    hallados: list[tuple[float, Path]] = []
+    nivel = [casa]
+    incompleto = False
+    for _ in range(PROFUNDIDAD_MAX):
+        siguiente: list[Path] = []
+        for carpeta in nivel:
+            if time.monotonic() > limite:
+                incompleto, siguiente = True, []
+                break
+            try:
+                with os.scandir(carpeta) as entradas:
+                    hijas = [
+                        Path(e.path)
+                        for e in entradas
+                        if not e.name.startswith(".")
+                        and e.name not in _SALTAR
+                        and e.is_dir(follow_symlinks=False)
+                    ]
+            except OSError:
+                continue
+            for hija in hijas:
+                if time.monotonic() > limite:
+                    incompleto = True
+                    break
+                git = hija / ".git"
+                try:
+                    if os.path.isfile(hija / "pyvenv.cfg"):
+                        continue
+                    if git.is_dir() and not git.is_symlink():
+                        marcas = [git, git / "HEAD", git / "index"]
+                        fecha = max(m.stat().st_mtime for m in marcas if m.exists())
+                        hallados.append((fecha, hija))
+                        continue  # dentro de un repo no se busca
+                except OSError:
+                    continue
+                siguiente.append(hija)
+        nivel = siguiente
+    out: list[dict[str, str]] = []
+    for _, repo in sorted(hallados, key=lambda x: (-x[0], str(x[1]))):
+        try:
+            validar_ruta(cfg, str(repo), config_ruta)
+        except ValueError:
+            continue
+        out.append({"ruta": str(repo), "nombre": repo.name, "corta": _corta(repo, casa)})
+        if len(out) == CANDIDATOS_MAX:
+            break
+    return out, incompleto
+
+
+def editable(config_ruta: Path | None) -> bool:
+    """¿Puede esta bandeja añadir proyectos desde la web? Hace falta un TOML donde escribirlos."""
+    if config_ruta is None or config_ruta.suffix.lower() != ".toml":
+        return False
+    carpeta = config_ruta.resolve().parent
+    return os.access(carpeta, os.W_OK) if carpeta.exists() else True
+
+
+def _slug(nombre: str, usados: set[str]) -> str:
+    plano = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode()
+    base = re.sub(r"[^a-z0-9]+", "-", plano.lower()).strip("-")[:40].rstrip("-") or "proyecto"
+    sid, n = base, 1
+    while sid in usados:
+        n += 1
+        sid = f"{base}-{n}"
+    return sid
+
+
+def _cadena_toml(texto: str) -> str:
+    """Una cadena básica de TOML, bien escapada."""
+    out = []
+    for c in texto:
+        if c in '"\\':
+            out.append("\\" + c)
+        elif ord(c) < 0x20 or ord(c) == 0x7F:
+            out.append(f"\\u{ord(c):04X}")
+        else:
+            out.append(c)
+    return '"' + "".join(out) + '"'
+
+
+def _sin_proyectos(cfg: Config) -> dict[str, Any]:
+    return cfg.model_dump(mode="json", exclude={"scopes"})
+
+
+def anadir(
+    cfg: Config, config_ruta: Path | None, ruta: str, nombre: str | None = None
+) -> tuple[str, str]:
+    """Añade el proyecto a la config (fichero y memoria) y devuelve `(id, nombre)`.
+
+    `cfg` es el objeto que comparten la web, el runner y los permisos: queda disponible sin
+    reiniciar."""
+    if config_ruta is None:
+        raise ValueError(
+            "Scroll Builder arrancó sin fichero de configuración: añade el proyecto en el código "
+            "que la arranca."
+        )
+    if config_ruta.suffix.lower() != ".toml":
+        raise ValueError(
+            f"Tu configuración no es un TOML. Añade el proyecto a mano en {config_ruta} "
+            "y reinicia Scroll Builder."
+        )
+    with _candado:
+        real = validar_ruta(cfg, ruta, config_ruta)
+        limpio = "".join(" " if _raro(c) else c for c in (nombre or real.name))
+        limpio = " ".join(limpio.split())[:NOMBRE_MAX].strip() or "Proyecto"
+        try:
+            str(real).encode()
+        except UnicodeEncodeError:
+            raise ValueError(
+                "El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar."
+            ) from None
+        try:
+            sid = _guardar(cfg, config_ruta.resolve(), real, limpio)
+        except OSError as e:
+            raise ValueError(
+                f"No pude escribir en {config_ruta} ({e.strerror}). Revisa sus permisos."
+            ) from None
+    return sid, limpio
+
+
+def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
+    previa: Config | None = None
+    datos: dict[str, Any] = {}
+    modo = 0o600
+    if destino.exists():
+        modo = destino.stat().st_mode & 0o7777
+        try:
+            with destino.open(encoding="utf-8", newline="") as f:
+                texto = f.read()
+            datos = tomllib.loads(texto)
+            previa = cargar_config(destino)
+        except ValueError:  # TOML roto, campo desconocido o codificación
+            raise ValueError(
+                f"Tu configuración tiene un error. Ejecuta `bandeja doctor`, corrige {destino} "
+                "y vuelve a probar."
+            ) from None
+    else:
+        texto = "# Configuración de la bandeja. Guía completa: README de la bandeja.\n"
+        if cfg.port != Config().port:
+            texto += f"port = {cfg.port}\n"
+    en_disco = previa.scopes if previa else {}
+    if any(_partes(_resolver(s.repo)) == _partes(repo) for s in en_disco.values()):
+        raise ValueError(
+            "Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla."
+        )
+    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS)
+    tabla = "scopes" if "scopes" in datos and "proyectos" not in datos else "proyectos"
+    salto = "\r\n" if "\r\n" in texto else "\n"
+    lineas = [f"[{tabla}.{sid}]", f"repo = {_cadena_toml(str(repo))}"]
+    lineas.append(f"name = {_cadena_toml(nombre)}")
+    if texto and not texto.endswith("\n"):
+        texto += salto
+    nuevo = texto + (salto if texto else "") + salto.join(lineas) + salto
+
+    destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp_nombre = tempfile.mkstemp(dir=destino.parent, prefix=".config-", suffix=".toml")
+    tmp = Path(tmp_nombre)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(nuevo)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, modo)
+        try:
+            revisada = cargar_config(tmp)
+            resto = dict(revisada.scopes)
+            alta = resto.pop(sid)
+            intacta = alta.repo == repo and resto == en_disco
+            if previa is not None:
+                intacta = intacta and _sin_proyectos(revisada) == _sin_proyectos(previa)
+            if not intacta:
+                raise ValueError("el resultado no coincide")
+        except (ValueError, KeyError):
+            raise ValueError(
+                f"No puedo añadirlo sin tocar lo que ya tienes. Añádelo a mano en {destino} "
+                f"con una tabla [{tabla}.{sid}] y reinicia Scroll Builder."
+            ) from None
+        os.replace(tmp, destino)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # Un diccionario nuevo (no se muta el de antes): quien lo esté recorriendo no se entera.
+    cfg.scopes = {**cfg.scopes, sid: alta}
+    return sid

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Entrar con tu cuenta · Scroll Builder</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<main class="login">
+  <form id="cuenta-form" class="login-caja">
+    <div class="ws"><div class="ws-logo"><img src="/static/icon.svg" alt="" width="22" height="22"></div><div><h1>Scroll Builder</h1><div class="ws-sub">Entrar con tu cuenta</div></div></div>
+    <p id="cuenta-estado" role="status">Comprobando…</p>
+    <label id="cuenta-pass" hidden>Contraseña de este Scroll Builder <input name="password" type="password" autocomplete="current-password"></label>
+    <p id="cuenta-error" class="error" role="alert"></p>
+    <button id="cuenta-seguir" type="submit" class="btn pri" hidden>Entrar</button>
+    <a id="cuenta-salir" class="btn" href="/" hidden>Volver</a>
+  </form>
+</main>
+<script src="/static/cuenta-vuelta.js" defer></script>
+</body>
+</html>

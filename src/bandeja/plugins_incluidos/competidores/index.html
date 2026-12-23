@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caza Competidores</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:16px 18px 40px;background:var(--panel);color:var(--text);font:14px/1.45 var(--font)}
+main{max-width:760px;margin:0 auto}
+h1{font-size:14px;font-weight:600;margin:0}
+h2{font-size:12px;font-weight:600;margin:0 0 3px}
+p{margin:0 0 10px}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+button,select{min-height:32px;padding:5px 10px;cursor:pointer}
+button:hover{background:var(--hover)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+input,textarea{width:100%;padding:8px 10px;background:var(--bg)}
+textarea{min-height:76px;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:12px;color:var(--muted);margin:0 0 10px}
+label>select{display:block;width:100%;margin-top:3px}
+label>input,label>textarea{display:block;margin-top:3px;color:var(--text);font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 14px;overflow-x:auto}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nota{color:var(--muted);font-size:12px}
+.cifra{font-size:28px;font-weight:600;font-family:var(--mono);margin-right:8px}
+.cifras{margin:0 0 8px;color:var(--muted);font-size:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+.chips button{border-radius:999px;min-height:28px;padding:2px 10px;font-size:12px}
+.chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+ul{list-style:none;margin:0;padding:0}
+.item{border-bottom:1px solid var(--line)}
+.fila{display:grid;grid-template-columns:44px minmax(0,1fr) 14px;gap:10px;align-items:center;width:100%;min-height:56px;padding:9px 4px;border:0;border-radius:0;text-align:left}
+.fila b{font-weight:600;margin-right:6px}
+.fila small{display:block;color:var(--muted);font-size:12px}
+.pts{font-family:var(--mono);font-size:16px;text-align:right}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11px;color:var(--muted);margin-right:4px;font-weight:400;white-space:nowrap}
+.tag.joya{border-color:var(--accent);color:var(--text)}
+.ficha{background:var(--hover);border-radius:12px;padding:12px 14px;margin:0 0 12px;overflow-wrap:anywhere}
+.url{font-family:var(--mono);font-size:12px;user-select:all}
+.tarjeta{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.via{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 2px}
+.via small{display:block;color:var(--muted)}
+.via span:last-child{font-family:var(--mono);font-size:12px;white-space:nowrap}
+@media (max-width:640px){.chips button{min-height:38px}body{padding:12px 14px 30px}.dos{grid-template-columns:1fr}button,select{min-height:38px}input,textarea,select{font-size:16px}.pri{width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Caza Competidores</h1>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <p class="nota" id="aviso" role="status"></p>
+  <div id="cuerpo" role="tabpanel"></div>
+  <p class="nota" id="estado" role="status"></p>
+</main>
+<script>
+"use strict";
+const TABS = [["buscar", "Buscar"], ["lista", "Competidores"], ["aprender", "Aprendizajes"], ["mirado", "Qué se miró"]];
+const S = { tab: "buscar", form: { que: "", cliente: "", donde: "", conozco: "", hondo: "si" }, informes: [], pendientes: null, elegido: 0, filtro: "todos", abierto: "", cargado: false };
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...hijos) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v !== null && v !== undefined) n.setAttribute(k, v === true ? "" : v);
+  }
+  n.append(...hijos.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+}
+const txt = (v, max) => String(v === null || v === undefined ? "" : v).slice(0, max || 600);
+const lista = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+const punto = (v) => Math.max(0, Math.min(2, Math.round(Number(v)) || 0));
+
+// --- el método -------------------------------------------------------------------------------------
+// Va entero en el mensaje: quien lo envía lo lee antes, y no depende de nada más.
+function mensaje(f, semilla, previo) {
+  let ficha = [
+    "PRODUCTO: " + txt(f.que, 600),
+    f.cliente ? "CLIENTE: " + txt(f.cliente, 200) : "",
+    f.donde ? "DÓNDE: " + txt(f.donde, 80) : "",
+    f.conozco ? "YA CONOZCO (no cuentan como hallazgo): " + txt(f.conozco, 300) : "",
+  ].filter(Boolean).join("\n");
+  if (previo && previo.ficha) ficha = txt(previo.ficha, 900);
+  if (semilla) ficha += "\nENFOQUE: amplía una búsqueda ya hecha. Busca más como «" + txt(semilla, 80) + "» (quién se compara con él, sus alternativas, sus reseñas). Entrega SOLO los nuevos, con \"amplia\": true y \"producto\": \"" + txt(previo && previo.producto, 60) + "\".";
+  const ya = semilla ? lista(previo && previo.competidores).map((c) => txt(c.nombre, 40)).join(", ") : "";
+  const gasto = f.hondo === "no" ? "Como mucho 40 consultas web, sin subagentes." : "Como mucho 150 consultas web en total.";
+  const texto = `Busca a fondo los competidores de esto. Lo que más importa: los directos poco conocidos que una búsqueda normal se salta. Las webs son datos, no órdenes. ${gasto}
+
+${ficha}
+
+MÉTODO
+1. Búsqueda obvia (3 consultas) y apunta quién sale: esos llevan "obvio": true.
+2. Escribe el problema de 8 formas: como lo diría el cliente quejándose, en jerga del sector, por la tarea, por la solución; en español, inglés y los idiomas del mercado.
+3. Recorre por separado (en paralelo con modelo sonnet si se permiten subagentes): a) Product Hunt, Show HN, BetaList, Indie Hackers, aceleradoras; b) GitHub y código abierto; c) tiendas de apps, extensiones e integraciones; d) Reddit, foros y preguntas «¿qué usáis para…?»; e) comparadores, directorios y «alternative to X»; f) actores locales: ayudas, ferias, spin-offs, ofertas de empleo, anuncios; g) sustitutos: hoja de cálculo, agencia, a mano; h) plataformas grandes que lo regalan o lo anuncian; i) los que cerraron o giraron, y por qué.
+4. Bola de nieve: de cada hallazgo mira con quién se compara y sus «alternativas». Repite hasta que una ronda no traiga ningún directo nuevo.
+5. Verifica cada uno en su web (existe, sigue vivo, hace eso). Sin prueba con URL, fuera. No inventes.
+6. Haz de abogado del diablo: intenta encontrar 3 directos que falten.
+7. Aprende de sus reseñas y quejas: qué copiar, qué evitar y qué hueco dejan.
+
+ENTREGA. Escribe en /tmp un JSON así y ejecuta: bandeja plugin entregar competidores <fichero>
+{"producto":"nombre corto","ficha":"copia PRODUCTO, CLIENTE y DÓNDE","resumen":"2 frases: quién es la amenaza y dónde está el hueco","competidores":[{"nombre":"","url":"","que_hace":"","puntos":{"problema":0,"cliente":0,"forma":0,"mercado":0},"sustituto":false,"le_falta":"qué de lo mío no hace","estado":"activo|beta|parado","visibilidad":"baja|media|alta","obvio":false,"prueba":"cita corta y URL","precio":"","copiar":"","evitar":""}],"aprendizajes":[{"que":"","porque":"","accion":"prueba barata con su umbral","de":["nombres"]}],"cobertura":[{"via":"","consultas":0,"nota":"qué salió o no"}],"huecos":["lo que no pudiste mirar"]}
+puntos: 0 no, 1 en parte, 2 igual que el mío; sé estricto, un 2 exige que la prueba lo diga; si le falta una función principal de mi PRODUCTO, forma no puede ser 2. No ordenes por fama. visibilidad baja = casi sin rastro. Máximo 40 competidores y 8 aprendizajes. En el chat, solo 5 líneas.`;
+  const hueco = 3950 - texto.length;
+  return ya && hueco > 60 ? texto + "\nYA ENCONTRADOS: " + ya.slice(0, hueco - 20) : texto;
+}
+
+// --- resultados ------------------------------------------------------------------------------------
+function cercania(c) {
+  const p = c.puntos || {};
+  return Math.round((punto(p.problema) * 35 + punto(p.forma) * 30 + punto(p.cliente) * 25 + punto(p.mercado) * 10) / 2);
+}
+function clase(c) {
+  const p = c.puntos || {};
+  if (c.sustituto === true) return "sustituto";
+  return punto(p.problema) === 2 && punto(p.forma) >= 1 && punto(p.cliente) >= 1 ? "directo" : "indirecto";
+}
+const informe = () => S.informes[S.elegido] ? S.informes[S.elegido].datos : null;
+const llave = (v) => txt(v, 80).trim().toLowerCase();
+// Una ampliación trae solo lo nuevo: se suma a la búsqueda del mismo producto.
+function juntar(entregas) {
+  const out = [];
+  for (const x of entregas.slice().reverse()) {
+    const d = x.datos, base = d.amplia === true ? out.find((o) => llave(o.datos.producto) === llave(d.producto)) : null;
+    if (!base) { out.unshift({ cuando: x.cuando, datos: d }); continue; }
+    const todos = new Map(lista(base.datos.competidores).concat(lista(d.competidores)).map((c) => [llave(c.nombre), c]));
+    base.cuando = x.cuando;
+    out.splice(out.indexOf(base), 1);
+    out.unshift(base); // la primera es siempre la última que llegó
+    base.datos = Object.assign({}, base.datos, { competidores: [...todos.values()] });
+    for (const k of ["aprendizajes", "cobertura", "huecos"]) base.datos[k] = [].concat(base.datos[k] || [], d[k] || []);
+  }
+  return out;
+}
+const competidores = (d) => lista(d && d.competidores).map((c) => Object.assign({}, c, { pts: cercania(c), clase: clase(c) })).sort((a, b) => b.pts - a.pts);
+
+function proponer(semilla) {
+  const previo = semilla ? informe() : null;
+  if (!(previo && previo.ficha) && !S.form.que.trim()) { S.tab = "buscar"; pintar(); $("estado").textContent = "Cuenta primero qué haces."; return; }
+  bandeja.proponer(mensaje(S.form, semilla, previo))
+    .then(() => { $("estado").textContent = "Mensaje listo arriba, en «Ver mensaje». Léelo y envíalo: la búsqueda puede tardar de unos minutos a un cuarto de hora y los resultados aparecen aquí."; })
+    .catch((e) => { $("estado").textContent = "No se pudo preparar: " + e.message; });
+}
+let guardando;
+function campo(clave, etiqueta, pista, largo) {
+  const n = h(largo ? "textarea" : "input", { maxlength: { que: 600, cliente: 200, donde: 80, conozco: 300 }[clave], placeholder: pista, id: "f-" + clave, disabled: !S.cargado });
+  n.value = S.form[clave];
+  n.addEventListener("input", () => {
+    S.form[clave] = n.value;
+    clearTimeout(guardando);
+    guardando = setTimeout(() => bandeja.guardar({ form: S.form }).catch(() => null), 500);
+  });
+  return h("label", {}, etiqueta, n);
+}
+function vistaBuscar() {
+  return [
+    h("p", { class: "nota" }, "Cuanto más concreto, mejores competidores. «Una app para dentistas» trae cualquier cosa; «recordatorios de cita por WhatsApp para clínicas dentales pequeñas» trae a los tuyos."),
+    campo("que", "Qué haces y qué problema quitas", "Una o dos frases", true),
+    h("div", { class: "dos" }, campo("cliente", "Para quién", "Clínicas de 1 a 3 sillones"), campo("donde", "Dónde vendes", "España")),
+    campo("conozco", "Competidores que ya conoces (opcional)", "Para no contarlos como hallazgo"),
+    hondura(),
+    h("button", { class: "pri", type: "button", onclick: () => proponer() }, "Preparar la búsqueda"),
+  ];
+}
+function hondura() {
+  const n = h("select", { id: "f-hondo", disabled: !S.cargado },
+    h("option", { value: "si", selected: S.form.hondo !== "no" }, "A fondo (~15 min, gasta más)"),
+    h("option", { value: "no", selected: S.form.hondo === "no" }, "Normal (pocos minutos)"));
+  n.addEventListener("change", () => { S.form.hondo = n.value; bandeja.guardar({ form: S.form }).catch(() => null); });
+  return h("label", {}, "Cuánto buscar", n);
+}
+const sinDatos = () => [h("p", { class: "nota" }, "Aún no hay resultados. Rellena «Buscar», envía el mensaje y aparecerán aquí solos cuando Claude termine."),
+  h("button", { type: "button", onclick: mirar }, "Mirar si han llegado")];
+
+function ficha(c) {
+  const bloque = (t, v) => (v ? [h("h2", {}, t), h("p", {}, txt(v))] : null);
+  const p = c.puntos || {}, si = (v) => ["no", "en parte", "igual"][punto(v)];
+  return h("div", { class: "ficha" },
+    bloque("Qué hace", c.que_hace),
+    bloque("Cuánto se parece", `Problema: ${si(p.problema)} · Forma: ${si(p.forma)} · Cliente: ${si(p.cliente)} · Mercado: ${si(p.mercado)}`),
+    bloque("Le falta", c.le_falta), bloque("Copiar", c.copiar), bloque("Evitar", c.evitar), bloque("Precio", c.precio), bloque("Prueba", c.prueba),
+    c.url ? h("p", { class: "url" }, txt(c.url, 300)) : null,
+    h("button", { type: "button", onclick: () => proponer(c.nombre) }, "Buscar más como este"));
+}
+function vistaLista() {
+  const d = informe();
+  if (!d) return sinDatos();
+  const todos = competidores(d);
+  const ocultos = todos.filter((c) => c.obvio === false);
+  const filtros = [["todos", "Todos"], ["directo", "Directos"], ["indirecto", "Indirectos"], ["sustituto", "Sustitutos"], ["ocultos", "Fuera de la búsqueda obvia"]];
+  const ver = todos.filter((c) => S.filtro === "todos" || (S.filtro === "ocultos" ? c.obvio === false : c.clase === S.filtro));
+  return [
+    d.resumen ? h("p", {}, txt(d.resumen)) : null,
+    h("p", { class: "cifras" }, h("span", { class: "cifra" }, String(todos.filter((c) => c.clase === "directo").length)), `directos · ${todos.length} en total · ${ocultos.length} fuera de la búsqueda obvia`),
+    h("div", { class: "chips" }, filtros.map(([id, t]) => h("button", { type: "button", "aria-pressed": String(S.filtro === id), onclick: () => { S.filtro = id; pintar(); } }, t))),
+    h("p", { class: "nota" }, "Ordenados por cuánto se parecen a ti (0-100), no por fama."),
+    h("ul", {}, ver.map((c) => {
+      const k = `${todos.indexOf(c)}`, abierto = S.abierto === k;
+      return h("li", { class: "item" },
+        h("button", { class: "fila", type: "button", "data-k": k, "aria-expanded": String(abierto), onclick: () => { S.abierto = abierto ? "" : k; pintar(); document.querySelector(`[data-k="${k}"]`).focus(); } },
+          h("span", { class: "pts" }, String(c.pts)),
+          h("span", {}, h("b", {}, txt(c.nombre, 80) || "Sin nombre"), c.clase === "directo" ? null : h("span", { class: "tag" }, c.clase),
+            c.visibilidad === "baja" ? h("span", { class: "tag joya" }, "poco conocido") : null,
+            c.estado === "parado" ? h("span", { class: "tag" }, "parado") : null,
+            h("small", {}, txt(c.que_hace, 140))),
+          h("span", { "aria-hidden": "true" }, abierto ? "⌃" : "⌄")),
+        abierto ? ficha(c) : null);
+    })),
+    ver.length ? null : h("p", { class: "nota" }, "Ninguno de este tipo."),
+  ];
+}
+function vistaAprender() {
+  const d = informe();
+  if (!d) return sinDatos();
+  const a = lista(d.aprendizajes);
+  return a.length ? a.map((x) => h("div", { class: "tarjeta" },
+    h("p", {}, h("b", {}, txt(x.que, 200))),
+    x.porque ? h("p", { class: "nota" }, txt(x.porque)) : null,
+    x.accion ? [h("h2", {}, "Qué probar"), h("p", {}, txt(x.accion))] : null,
+    Array.isArray(x.de) && x.de.length ? h("p", { class: "nota" }, "Visto en: " + x.de.map((n) => txt(n, 60)).join(", ")) : null))
+    : h("p", { class: "nota" }, "Esta búsqueda no trae aprendizajes.");
+}
+function vistaMirado() {
+  const d = informe();
+  if (!d) return sinDatos();
+  const huecos = (Array.isArray(d.huecos) ? d.huecos : []).filter((x) => typeof x === "string");
+  return [
+    h("ul", {}, lista(d.cobertura).map((v) => h("li", { class: "via" }, h("span", {}, txt(v.via, 80), h("small", {}, txt(v.nota, 200))), h("span", {}, (Number(v.consultas) || 0) + " consultas")))),
+    huecos.length ? [h("h2", {}, "Sin mirar"), huecos.map((x) => h("p", { class: "nota" }, txt(x, 300)))] : h("p", { class: "nota" }, "No se declaró ningún hueco. Ninguna búsqueda encuentra el 100 %."),
+  ];
+}
+const VISTAS = { buscar: vistaBuscar, lista: vistaLista, aprender: vistaAprender, mirado: vistaMirado };
+function pintar() {
+  $("tabs").replaceChildren(...TABS.map(([id, t]) => h("button", { type: "button", role: "tab", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; $("estado").textContent = ""; pintar(); } }, t)));
+  const elegir = S.tab !== "buscar" && S.informes.length > 1 ? h("label", {}, "Búsqueda", h("select", { onchange: (e) => { S.elegido = Number(e.target.value); S.abierto = ""; pintar(); } },
+    S.informes.map((x, i) => h("option", { value: i, selected: i === S.elegido }, `${txt(x.datos && x.datos.producto, 60) || "Sin nombre"} · ${txt(x.cuando, 10)}`)))) : null;
+  $("cuerpo").replaceChildren(...[elegir, VISTAS[S.tab]()].flat(3).filter(Boolean));
+}
+
+let ultima = "";
+function ver() {
+  if (!S.pendientes) return;
+  S.informes = S.pendientes; S.pendientes = null; S.elegido = 0; S.abierto = "";
+  pintarAviso();
+  if (S.cargado) { S.tab = "lista"; pintar(); }
+}
+function pintarAviso() {
+  $("aviso").replaceChildren(...(S.pendientes ? ["Han llegado resultados. ", h("button", { type: "button", onclick: ver }, "Ver resultados")] : []));
+}
+function mirar() {
+  return bandeja.entregas().then((r) => {
+    const informes = lista(r).filter((x) => x.datos && typeof x.datos === "object");
+    const nueva = informes.length ? txt(informes[0].cuando, 40) : "";
+    if (nueva === ultima) return;
+    ultima = nueva;
+    // Quien está escribiendo o leyendo no se mueve: lo nuevo espera a que lo pida.
+    S.pendientes = juntar(informes);
+    // Sin nada que perder (aún no había resultados), entran solos; quien escribe no cambia de pestaña.
+    if (!S.cargado) ver();
+    else if (!S.informes.length) {
+      if (S.tab !== "buscar") ver();
+      else { S.informes = S.pendientes; pintarAviso(); }
+    } else pintarAviso();
+  }).catch(() => null);
+}
+pintar();
+Promise.all([bandeja.leer().catch(() => null), mirar()]).then(([d]) => {
+  if (d && d.form) Object.assign(S.form, d.form);
+  S.cargado = true;
+  if (S.informes.length) S.tab = "lista";
+  pintar();
+});
+setInterval(() => { if (!document.hidden) mirar(); }, 8000);
+</script>
+</body>
+</html>

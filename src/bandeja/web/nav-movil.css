@@ -1,0 +1,108 @@
+/* Navegación del móvil (nav-movil.js): barra inferior de cuatro destinos (Mazo, Chat, En directo, Más) y hoja «Más».
+   Parte de DESIGN.md: bordes de 1 px, tokens de `:root`, hoja con radio 12 y `--shadow` (solo lo que flota), un solo
+   acento (selección), sin degradados. En el escritorio, la barra lateral y, detrás de «Más», la misma lista como paleta centrada. */
+.bbar{display:none}
+/* «Más»: el buscador de vistas. Las filas son las mismas en los dos tamaños; cambia el marco. */
+.mas-vela{position:fixed;left:0;right:0;top:0;bottom:0;z-index:44;background:var(--scrim)}
+.mas-hoja{position:fixed;z-index:45;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);outline:0}
+.mas-cab{display:flex;align-items:center;gap:4px;flex:none;border-bottom:1px solid var(--line)}
+.mas-q{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;outline:0;-webkit-appearance:none;appearance:none}
+.mas-q::placeholder{color:var(--muted)}
+.mas-q::-webkit-search-cancel-button{display:none}
+.mas-q:focus-visible{outline:0}
+.mas-x{display:grid;place-items:center;width:44px;height:44px;flex:none;color:var(--muted)}
+.mas-x svg{width:14px;height:14px}
+.mas-x:hover{color:var(--text)}
+.mas-cuerpo{overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px}
+.mas-h{margin:8px 16px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.mas-nada{margin:0;padding:18px 16px;color:var(--muted)}
+.mas-fl{position:relative;display:flex;align-items:center}
+.mas-fila{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:5px 16px;text-align:left;font-size:14px;color:var(--text);-webkit-tap-highlight-color:transparent}
+.mas-fila.on{font-weight:600}
+.mas-fila.on .mf-ic{color:var(--accent)}
+.mf-ic{flex:none;display:grid;place-items:center;width:24px;height:24px;color:var(--muted)}
+.mf-ic svg{width:20px;height:20px}
+.mf-ic svg *{vector-effect:non-scaling-stroke;stroke-width:1.5px}
+.mf-t{flex:1;min-width:0}
+.mf-nota{display:block;margin-top:1px;font-size:12px;font-weight:400;color:var(--muted)}
+.mf-ch{flex:none;width:14px;height:14px;color:var(--faint)}
+.mf-cnt{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--urgent);color:#fff;font:600 11px/18px var(--font);text-align:center;font-variant-numeric:tabular-nums}
+
+@media (min-width:761px){
+/* La paleta: arriba y centrada, como la de un editor de código. */
+.mas-hoja{top:12vh;left:max(24px,calc(50vw - 290px));width:min(580px,calc(100vw - 48px));max-height:min(560px,70vh);border-radius:12px;overflow:hidden}
+.mas-cab{padding:0 4px 0 16px}
+.mas-q{height:46px;font-size:15px}
+.mas-fila{min-height:38px;padding-right:48px}
+.mas-fila.sel{background:var(--hover)}
+.mas-fila .mf-ic svg{width:17px;height:17px}
+.mas-fila .mf-ch{display:none}
+.mas-pin{position:absolute;right:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:6px;color:var(--faint);opacity:0}
+.mas-pin svg,.flota-pin svg{width:14px;height:14px}
+.mas-fila.sel+.mas-pin,.mas-pin:focus-visible,.mas-pin.on{opacity:1}
+.mas-pin:hover{background:var(--line);color:var(--text)}
+.mas-pin.on,.flota-pin.on{color:var(--accent)}
+.mas-pie{flex:none;padding:8px 16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+/* El panel reducido: la vista elegida en «Más», centrada sobre lo que había. */
+.flota-vela{position:fixed;inset:0 0 0 56px;z-index:16;background:var(--scrim)}
+#flota-fondo{position:fixed;inset:0 0 0 56px;z-index:5;overflow:hidden;pointer-events:none}
+.app.flota>.main{position:fixed;inset:0 0 0 56px;margin:auto;z-index:17;width:min(980px,calc(100vw - 136px));height:min(780px,84vh);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.app.flota>.main:focus{outline:0}
+.app.flota>.side{z-index:18}
+.app.flota .flota-cab{position:static;transform:none;box-shadow:none;transition:none;gap:8px;padding:6px 6px 6px 12px}
+.flota-cab::after{display:none}
+.flota-pin{display:inline-flex;align-items:center;gap:6px}
+/* Lo fijado, separado de los tres destinos por una línea. */
+.nav-fijas{border-top:1px solid var(--line);padding-top:10px;margin-top:-8px}
+}
+@media (min-width:761px) and (prefers-reduced-motion:no-preference){
+.mas-hoja{animation:mas-abre 150ms ease-out both}
+@keyframes mas-abre{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
+}
+
+@media (max-width:760px){
+:root{--bbar:56px;--bbar-h:calc(var(--bbar) + env(safe-area-inset-bottom,0px))}
+:root.teclado{--bbar-h:0px}
+/* Pantalla completa de Android: si el teclado no encoge la página, la app se acorta lo que él tapa (`--kb`, nav-movil.js). */
+.app{height:calc(100% - var(--kb,0px))}
+
+.bbar{display:flex;flex:none;position:relative;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.teclado .bbar{display:none}
+.bb-i{flex:1 1 0;min-width:0;min-height:var(--bbar);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;color:var(--muted);font-size:11.5px;font-weight:500;line-height:1.2;-webkit-tap-highlight-color:transparent}
+.bb-i.on{color:var(--accent);font-weight:600}
+.bb-t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb-ic{position:relative;display:grid;place-items:center;width:28px;height:24px}
+.bb-ic svg{width:22px;height:22px}
+.bb-ic svg *{vector-effect:non-scaling-stroke;stroke-width:1.5px}
+/* Insignias: el contador de pendientes es solo el del Mazo; Chat y En directo llevan los suyos de siempre. */
+.bb-cnt{position:absolute;top:-5px;left:calc(50% + 4px);display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--urgent);color:#fff;font:600 10.5px/16px var(--font);font-variant-numeric:tabular-nums}
+.bb-cnt.bb-fin{background:var(--ok)}
+.bb-cnt.vivo::before{content:"";width:5px;height:5px;margin-right:4px;border-radius:50%;background:#fff;animation:vivo-pulso 2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.bb-cnt.vivo::before{animation:none}}
+.bb-ic .cnt-punto{position:absolute;top:-1px;left:calc(50% + 6px);margin:0}
+
+/* «Más»: hoja pegada a la barra, a pantalla completa al elegir. */
+.mas-vela{bottom:var(--bbar-h)}
+.mas-hoja{left:0;right:0;bottom:var(--bbar-h);max-height:calc(100vh - var(--bbar-h) - 48px - env(safe-area-inset-top,0px));max-height:calc(100dvh - var(--bbar-h) - var(--kb,0px) - 48px - env(safe-area-inset-top,0px));border-bottom:0;border-radius:12px 12px 0 0;clip-path:inset(-60px 0 0 0)}
+.mas-cab{padding:2px 4px 0 16px}
+.mas-q{height:44px;font-size:16px}
+.mas-fl{border-bottom:1px solid var(--line)}
+.mas-grupo .mas-fl:last-child{border-bottom:0}
+.mas-fila{min-height:44px}
+.mas-fila.on{background:var(--hover)}
+.mas-pin,.mas-pie{display:none}
+@media (hover:hover){.mas-fila:hover{background:var(--hover)}}
+@media (prefers-reduced-motion:no-preference){
+  .mas-hoja{animation:mas-sube 200ms cubic-bezier(.2,.9,.1,1) both}
+  .mas-vela{animation:mas-vela 160ms ease-out both}
+  @keyframes mas-sube{from{transform:translateY(16px);opacity:.4}to{transform:none;opacity:1}}
+  @keyframes mas-vela{from{opacity:0}to{opacity:1}}
+}
+
+/* La barra ya reserva el borde inferior seguro: el cuadro del chat no lo repite (con el teclado abierto, la barra se va y vuelve el suyo). */
+:root:not(.teclado) .c-componer{padding-bottom:10px}
+/* Lo que flota sobre el borde de abajo sube lo que mide la barra. */
+.toast{bottom:calc(18px + var(--bbar-h))}
+.pend-envio{bottom:var(--sobre-chat,calc(76px + var(--bbar-h)))}
+:root .cj .cj-feed-aviso{bottom:calc(12px + var(--bbar-h))}
+}

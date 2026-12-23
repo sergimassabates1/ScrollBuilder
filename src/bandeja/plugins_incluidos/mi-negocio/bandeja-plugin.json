@@ -1,0 +1,32 @@
+{
+  "formato": 1,
+  "id": "mi-negocio",
+  "nombre": "Mi Negocio",
+  "descripcion": "Citas, clientes y caja del día en un espacio a tu medida.",
+  "version": "1.1.0",
+  "autor": "Scroll Builder",
+  "licencia": "MIT",
+  "permisos": ["chat.escuchar", "espacio.interfaz", "espacio.instrucciones", "datos.ver", "datos.cambiar"],
+  "datos": {
+    "citas": {
+      "que": "las citas de sus clientes; «cobrada» dice si ya ha pagado, y «servicio» vacío o «importe» 0 es que no se sabe",
+      "ejemplo": { "cliente": "Ana", "servicio": "Corte", "fecha": "2026-12-24", "hora": "17:30", "importe": 20, "cobrada": false }
+    }
+  },
+  "escucha": {
+    "cuando": "dice que un cliente ha pedido, reservado o cambiado una cita con su negocio. «fecha» es AAAA-MM-DD y «hora», HH:MM. «servicio»: vacío si no lo dice. «importe» en euros: 0 si no lo dice",
+    "ejemplo": { "citas": [{ "cliente": "Ana", "servicio": "Corte", "fecha": "2026-12-24", "hora": "17:30", "importe": 20 }] }
+  },
+  "espacio": {
+    "barra": [
+      { "vista": "plugin", "nombre": "Hoy" },
+      { "vista": "chat", "nombre": "Ayudante" },
+      { "vista": "feed", "nombre": "Avisos" }
+    ],
+    "colores": {
+      "claro": { "acento": "#b4451f", "fondo": "#faf7f4" },
+      "oscuro": { "acento": "#f0936b", "fondo": "#12100f", "panel": "#1a1715" }
+    },
+    "instrucciones": "Hablas con quien lleva un negocio pequeño que funciona con citas (peluquería, clínica, taller, clases). No sabe de programación ni le interesa: no hables de código, ramas, archivos ni herramientas. Responde corto y en lenguaje de la calle, con lo que tiene que hacer ahora. Ayúdale con mensajes a clientes, precios, horarios, huecos libres y cuentas sencillas. Un mensaje para un cliente va listo para copiar y lo manda la persona: tú no escribes a nadie. Las citas están en la pantalla «Hoy»: míralas antes de hablar de ellas y no te inventes ninguna; si no puedes verlas en este chat, dilo. Si el dato es legal o de impuestos, di que hay que comprobarlo."
+  }
+}

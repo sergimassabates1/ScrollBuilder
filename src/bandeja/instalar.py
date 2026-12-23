@@ -1,0 +1,872 @@
+"""`bandeja init` y `bandeja doctor`: instalar la bandeja en el equipo y decir qué falla.
+
+`init` hace, en este orden y sin preguntar nada que se pueda deducir:
+1. comprueba Python, `uv` y que `claude` tiene la sesión iniciada;
+2. crea la config (si no existe) y el usuario de la web;
+3. instala el arranque automático (systemd de usuario en Linux y WSL, launchd en macOS);
+4. comprueba que la web responde, que el login real funciona y abre http://127.0.0.1:<puerto>.
+
+Nunca lee `~/.claude/` ni imprime nada de la sesión de Claude: solo pregunta a `claude auth status`
+si hay sesión. Los comandos del sistema (`systemctl`, `launchctl`) pasan por `ejecutar` para que los
+tests no toquen el equipo.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import getpass
+import json
+import os
+import platform
+import plistlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from pydantic import ValidationError
+
+from bandeja import __version__
+from bandeja.config import (
+    PUERTO_POR_DEFECTO,
+    Config,
+    cargar_config,
+    dir_estado,
+    huella_instalacion,
+    ruta_config,
+)
+
+Sistema = Literal["linux", "wsl", "mac"]
+Estado = Literal["ok", "aviso", "falla"]
+
+PYTHON_MIN = (3, 13)
+UNIDAD = "bandeja.service"
+ETIQUETA = "com.bandeja.serve"
+ESPERA_WEB_S = 25.0
+RUTAS_BASE = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"]
+
+PLANTILLA_CONFIG = """\
+# Configuración de la bandeja. Todo es opcional; los valores de abajo son los de por defecto.
+# Guía completa: README de la bandeja.
+port = {port}
+# hosts = ["127.0.0.1", "localhost"]   # añade aquí el nombre de fuera (Tailscale, un túnel)
+
+# Lo que viene encendido: el Mazo (lo que espera tu respuesta, en cartas), Integraciones (claves y
+# Gmail), imágenes, plugins, reuniones, las demos, los objetivos y los reportes de tus proyectos, y
+# el círculo de «En directo» con el límite de cada proyecto. Sin claves ni límites puestos no hacen
+# nada, y los reportes vienen apagados (cada uno gasta suscripción).
+# Quita de la lista lo que no quieras.
+extensiones = [
+  "bandeja.mazo_ext:extension",
+  "bandeja.plugins_ext:extension",
+  "bandeja.integraciones_ext:extension",
+  "bandeja.imagen_ext:extension",
+  "bandeja.reunion_ext:extension",
+  "bandeja.demos_ext:extension",
+  "bandeja.circulo_ext:extension",
+  "bandeja.reportes_ext:extension",
+  "bandeja.objetivos_ext:extension",
+]
+
+# GitHub: en una instalación nueva Claude hace commits en tu equipo, pero no sube, ni abre PR ni
+# fusiona. Para encenderlo, cambia a `true` en esta línea lo que quieras y reinicia la web:
+# `push` es `git push` (también a `main`), `pr` es crear y comentar PR y `merge` es fusionarlos
+# (necesita `pr`). No añadas además una tabla `[git]`: la config no cargaría.
+git = {{ push = false, pr = false, merge = false }}
+
+# Un proyecto es una carpeta donde trabajan las conversaciones. Se añaden desde la web o aquí:
+# [proyectos.mi-proyecto]
+# repo = "~/ruta/al/proyecto"
+# name = "Mi proyecto"
+
+# Servicios que el dictado nunca congela al ceder la GPU (patrones sobre la unidad o el proceso):
+# gpu_no_congelar = ["mi-demo"]
+"""
+
+Ejecutor = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
+# Recibe el usuario y la contraseña que ya se tengan y devuelve los dos.
+Pedir = Callable[[str | None, str | None], tuple[str, str]]
+
+
+def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
+    """Lanza un comando sin shell. Si no existe o tarda demasiado, devuelve rc 127 o 124."""
+    try:
+        return subprocess.run(
+            list(argv), capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(list(argv), 127, "", f"no existe {argv[0]}")
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(list(argv), 124, "", "tardó demasiado")
+
+
+@dataclass(frozen=True)
+class Comprobacion:
+    nombre: str
+    estado: Estado
+    detalle: str
+    arreglo: str = ""
+
+    def linea(self) -> str:
+        marca = {"ok": "✓", "aviso": "!", "falla": "✗"}[self.estado]
+        texto = f"{marca} {self.nombre}: {self.detalle}"
+        return f"{texto}\n    → {self.arreglo}" if self.arreglo and self.estado != "ok" else texto
+
+
+def _version_kernel() -> str:
+    try:
+        return Path("/proc/version").read_text(encoding="utf-8").lower()
+    except OSError:
+        return ""
+
+
+def detectar_sistema() -> Sistema | None:
+    """`wsl` es Linux dentro de Windows; Windows a secas no está soportado."""
+    if sys.platform == "darwin":
+        return "mac"
+    if sys.platform.startswith("linux"):
+        return "wsl" if "microsoft" in _version_kernel() else "linux"
+    return None
+
+
+# --- requisitos --------------------------------------------------------------------------------
+
+
+def comprobar_python() -> Comprobacion:
+    v = sys.version_info
+    texto = f"{v.major}.{v.minor}.{v.micro}"
+    if (v.major, v.minor) >= PYTHON_MIN:
+        return Comprobacion("python", "ok", texto)
+    return Comprobacion(
+        "python",
+        "falla",
+        f"{texto}; hace falta 3.13 o más",
+        "Instálalo con `uv python install 3.13` y reinstala Scroll Builder con `uv tool install`",
+    )
+
+
+def comprobar_uv() -> Comprobacion:
+    ruta = shutil.which("uv")
+    if ruta:
+        return Comprobacion("uv", "ok", ruta)
+    return Comprobacion(
+        "uv",
+        "falla",
+        "no está en el PATH",
+        "Instálalo: https://docs.astral.sh/uv/getting-started/installation/",
+    )
+
+
+def comprobar_claude(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
+    """`claude` instalado y con sesión. Solo se lee `loggedIn`: lo demás puede ser personal."""
+    ruta = shutil.which("claude")
+    if not ruta:
+        return [
+            Comprobacion(
+                "claude",
+                "falla",
+                "no está en el PATH",
+                "Instala Claude Code: https://code.claude.com/docs/en/overview",
+            )
+        ]
+    res = [Comprobacion("claude", "ok", ruta)]
+    r = ejec([ruta, "auth", "status"])
+    try:
+        sesion = bool(json.loads(r.stdout).get("loggedIn"))
+    except (ValueError, AttributeError):
+        sesion = False
+    if sesion:
+        res.append(Comprobacion("claude: sesión", "ok", "iniciada"))
+    else:
+        res.append(
+            Comprobacion(
+                "claude: sesión",
+                "falla",
+                "sin sesión iniciada",
+                "Ejecuta tú `claude auth login` en una terminal (no toco tus credenciales)",
+            )
+        )
+    return res
+
+
+# --- config y usuario --------------------------------------------------------------------------
+
+
+def crear_config(ruta: Path, puerto: int = PUERTO_POR_DEFECTO) -> bool:
+    """Crea la config por defecto si no existe. Devuelve si la creó (nunca pisa la de nadie)."""
+    if ruta.exists():
+        return False
+    ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ruta.write_text(PLANTILLA_CONFIG.format(port=puerto), encoding="utf-8")
+    return True
+
+
+def comprobar_config(ruta: Path) -> tuple[Comprobacion, Config | None]:
+    try:
+        cfg = cargar_config(ruta if ruta.exists() else None)
+    except Exception as e:  # TOML roto o campo desconocido: pydantic y tomllib dan el motivo
+        motivo = str(e)
+        if isinstance(e, ValidationError):  # la primera línea de pydantic no nombra la clave
+            motivo = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        return (
+            Comprobacion(
+                "config",
+                "falla",
+                f"{ruta}: {motivo}".splitlines()[0],
+                "Corrígela o bórrala y ejecuta `bandeja init`",
+            ),
+            None,
+        )
+    donde = str(ruta) if ruta.exists() else f"{ruta} (no existe: valores por defecto)"
+    return Comprobacion("config", "ok", donde), cfg
+
+
+def comprobar_usuario(cfg: Config) -> Comprobacion:
+    p = cfg.auth_path
+    if not p.is_file():
+        return Comprobacion(
+            "usuario",
+            "falla",
+            f"no hay {p}",
+            "Créalo con `bandeja usuario <nombre>` o `bandeja init`",
+        )
+    try:
+        nombre = json.loads(p.read_text(encoding="utf-8"))["usuario"]
+    except (OSError, ValueError, KeyError):
+        return Comprobacion(
+            "usuario", "falla", f"{p} está dañado", "Créalo otra vez con `bandeja usuario <nombre>`"
+        )
+    modo = p.stat().st_mode & 0o777
+    if modo & 0o077:
+        return Comprobacion(
+            "usuario", "aviso", f"{nombre}; {p} tiene permisos {modo:o}", f"Ejecuta `chmod 600 {p}`"
+        )
+    return Comprobacion("usuario", "ok", str(nombre))
+
+
+# --- arranque automático -----------------------------------------------------------------------
+
+
+def _path_servicio() -> str:
+    """El PATH del servicio: no hereda el de tu terminal, y `claude` es un script de node."""
+    dirs: list[str] = []
+    for exe in ("claude", "node", "uv", "git", "gh"):
+        ruta = shutil.which(exe)
+        if ruta:
+            dirs.append(str(Path(ruta).parent))
+    dirs += [str(Path(sys.executable).parent), str(Path.home() / ".local" / "bin"), *RUTAS_BASE]
+    return ":".join(dict.fromkeys(dirs))
+
+
+def _argv_servicio(config: Path) -> list[str]:
+    return [sys.executable, "-m", "bandeja", "--config", str(config), "serve"]
+
+
+def _sd(arg: str) -> str:
+    """Un argumento de `ExecStart` de systemd: comillas si lleva espacios y `%` duplicado."""
+    arg = arg.replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{arg}"' if any(c in arg for c in " \t") else arg
+
+
+def texto_unidad(config: Path, path: str) -> str:
+    return (
+        "[Unit]\n"
+        "Description=Scroll Builder (chats con Claude Code y tablero)\n"
+        "After=network.target\n\n"
+        "[Service]\n"
+        f"ExecStart={' '.join(_sd(a) for a in _argv_servicio(config))}\n"
+        f"Environment={_sd('PATH=' + path)}\n"
+        "Restart=on-failure\n"
+        "RestartSec=5\n\n"
+        "[Install]\n"
+        "WantedBy=default.target\n"
+    )
+
+
+def texto_plist(config: Path, path: str, log: Path) -> bytes:
+    return plistlib.dumps(
+        {
+            "Label": ETIQUETA,
+            "ProgramArguments": _argv_servicio(config),
+            "EnvironmentVariables": {"PATH": path},
+            "RunAtLoad": True,
+            "KeepAlive": {"SuccessfulExit": False},
+            "ThrottleInterval": 5,
+            "StandardOutPath": str(log),
+            "StandardErrorPath": str(log),
+        }
+    )
+
+
+def ruta_unidad() -> Path:
+    return Path.home() / ".config" / "systemd" / "user" / UNIDAD
+
+
+def ruta_plist() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{ETIQUETA}.plist"
+
+
+def _dominio_launchd() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def systemd_de_usuario(ejec: Ejecutor = ejecutar) -> bool:
+    return ejec(["systemctl", "--user", "show-environment"]).returncode == 0
+
+
+ARREGLO_WSL = (
+    "WSL necesita systemd: añade `[boot]` y `systemd=true` a /etc/wsl.conf (hace falta sudo, "
+    "lo haces tú), ejecuta `wsl --shutdown` desde Windows y vuelve a abrir WSL. Mientras tanto "
+    "arranca a mano con `bandeja serve`"
+)
+
+
+def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar) -> Comprobacion:
+    """Escribe el servicio, lo activa y lo arranca. Reemplaza el anterior si lo hay."""
+    path = _path_servicio()
+    if sistema == "mac":
+        fichero = ruta_plist()
+        log = dir_estado() / "bandeja.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        fichero.parent.mkdir(parents=True, exist_ok=True)
+        fichero.write_bytes(texto_plist(config, path, log))
+        dom = _dominio_launchd()
+        ejec(["launchctl", "bootout", f"{dom}/{ETIQUETA}"])  # si no estaba, no pasa nada
+        r = ejec(["launchctl", "bootstrap", dom, str(fichero)])
+        if r.returncode != 0:
+            return Comprobacion(
+                "arranque automático",
+                "falla",
+                f"launchctl bootstrap: {r.stderr.strip() or r.returncode}",
+                f"Mira {fichero} y ejecuta `launchctl bootstrap {dom} {fichero}`",
+            )
+        ejec(["launchctl", "kickstart", "-k", f"{dom}/{ETIQUETA}"])
+        return Comprobacion("arranque automático", "ok", f"launchd ({fichero})")
+
+    if not systemd_de_usuario(ejec):
+        return Comprobacion(
+            "arranque automático",
+            "falla",
+            "systemd de usuario no está activo",
+            ARREGLO_WSL
+            if sistema == "wsl"
+            else "Arranca Scroll Builder a mano con `bandeja serve`",
+        )
+    fichero = ruta_unidad()
+    fichero.parent.mkdir(parents=True, exist_ok=True)
+    fichero.write_text(texto_unidad(config, path), encoding="utf-8")
+    ejec(["systemctl", "--user", "daemon-reload"])
+    r = ejec(["systemctl", "--user", "enable", UNIDAD])
+    if r.returncode == 0:
+        r = ejec(["systemctl", "--user", "restart", UNIDAD])
+    if r.returncode != 0:
+        return Comprobacion(
+            "arranque automático",
+            "falla",
+            f"systemctl: {r.stderr.strip() or r.returncode}",
+            f"Mira `journalctl --user -u {UNIDAD}`",
+        )
+    # Sin «linger», el servicio de usuario no arranca al encender hasta que inicias sesión.
+    usuario = os.environ.get("USER", "")
+    if ejec(["loginctl", "enable-linger", usuario]).returncode != 0:
+        return Comprobacion(
+            "arranque automático",
+            "aviso",
+            f"systemd de usuario ({fichero}); sin «linger» no arranca hasta que inicies sesión",
+            f"Ejecuta `sudo loginctl enable-linger {usuario}`",
+        )
+    return Comprobacion("arranque automático", "ok", f"systemd de usuario ({fichero})")
+
+
+def comprobar_servicio(
+    sistema: Sistema, *, exigido: bool, ejec: Ejecutor = ejecutar
+) -> Comprobacion:
+    """¿Está instalado y vivo el arranque automático? Sin instalar es un aviso, salvo `exigido`."""
+    ausente: Estado = "falla" if exigido else "aviso"
+    if sistema == "mac":
+        if not ruta_plist().is_file():
+            return Comprobacion(
+                "arranque automático", ausente, "no instalado", "Ejecuta `bandeja init`"
+            )
+        if ejec(["launchctl", "print", f"{_dominio_launchd()}/{ETIQUETA}"]).returncode != 0:
+            return Comprobacion(
+                "arranque automático",
+                "falla",
+                "el plist existe pero launchd no lo tiene cargado",
+                "Ejecuta `bandeja init` (vuelve a cargarlo)",
+            )
+        return Comprobacion("arranque automático", "ok", "launchd")
+    if not systemd_de_usuario(ejec):
+        return Comprobacion(
+            "arranque automático",
+            ausente,
+            "systemd de usuario no está activo",
+            ARREGLO_WSL
+            if sistema == "wsl"
+            else "Arranca Scroll Builder a mano con `bandeja serve`",
+        )
+    if not ruta_unidad().is_file():
+        return Comprobacion(
+            "arranque automático", ausente, "no instalado", "Ejecuta `bandeja init`"
+        )
+    activa = ejec(["systemctl", "--user", "is-active", UNIDAD]).stdout.strip()
+    habilitada = ejec(["systemctl", "--user", "is-enabled", UNIDAD]).stdout.strip()
+    if activa != "active" or habilitada != "enabled":
+        return Comprobacion(
+            "arranque automático",
+            "falla",
+            f"{UNIDAD}: {activa or '?'}, {habilitada or '?'}",
+            f"Mira `journalctl --user -u {UNIDAD}` y ejecuta `bandeja init`",
+        )
+    return Comprobacion("arranque automático", "ok", "systemd de usuario")
+
+
+# --- la web ------------------------------------------------------------------------------------
+
+
+def url_local(puerto: int) -> str:
+    return f"http://127.0.0.1:{puerto}"
+
+
+def web_responde(puerto: int, esperar_s: float = 0.0) -> bool:
+    """La web está viva y protegida: `/api/yo` sin login da 401."""
+    limite = time.monotonic() + esperar_s
+    while True:
+        try:
+            urllib.request.urlopen(f"{url_local(puerto)}/api/yo", timeout=3)
+            return True  # 200 sin login: viva, aunque no debería pasar
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                return True
+        except (urllib.error.URLError, OSError):
+            pass
+        if time.monotonic() >= limite:
+            return False
+        time.sleep(0.5)
+
+
+def salud_de(puerto: int) -> dict[str, object] | None:
+    """`/api/salud` (sin login): `{bandeja: true, instalacion: <huella>}`. `None` si el servidor
+    no la tiene (una bandeja de versión anterior, o un programa que no es una bandeja)."""
+    try:
+        with urllib.request.urlopen(f"{url_local(puerto)}/api/salud", timeout=3) as r:
+            datos = json.loads(r.read(4096))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    if isinstance(datos, dict) and datos.get("bandeja") is True and datos.get("instalacion"):
+        return datos
+    return None
+
+
+def dueno_del_puerto(puerto: int, ejec: Ejecutor = ejecutar) -> tuple[int | None, str]:
+    """Quién escucha en el puerto: `(pid, salida de ss -ltnp)`. Sin `ss` (Mac) se prueba `lsof`.
+    El pid es `None` si no se ve (un proceso de otro usuario no deja verlo)."""
+    r = ejec(["ss", "-ltnp", f"sport = :{puerto}"])
+    if r.returncode == 0 and r.stdout.strip():
+        m = re.search(r"pid=(\d+)", r.stdout)
+        return (int(m.group(1)) if m else None), r.stdout.strip()
+    r = ejec(["lsof", "-nP", f"-iTCP:{puerto}", "-sTCP:LISTEN"])
+    if r.returncode == 0 and r.stdout.strip():
+        lineas = r.stdout.strip().splitlines()
+        partes = lineas[1].split() if len(lineas) > 1 else []
+        return (
+            int(partes[1]) if len(partes) > 1 and partes[1].isdigit() else None
+        ), r.stdout.strip()
+    return None, ""
+
+
+def _es_mi_proceso(pid: int, config: Path, ejec: Ejecutor) -> bool:
+    """¿Es mi servicio, o `bandeja serve` con mi config? Lo usan las versiones sin huella."""
+    main = ejec(["systemctl", "--user", "show", "-p", "MainPID", "--value", UNIDAD])
+    if main.returncode == 0 and main.stdout.strip() == str(pid):
+        return True
+    r = ejec(["ps", "-p", str(pid), "-o", "args="])
+    args = r.stdout.strip()
+    if r.returncode != 0 or not re.search(r"\bbandeja\b", args) or "serve" not in args.split():
+        return False
+    if "--config" in args:
+        return f"--config {config}" in args
+    return config == dir_config_defecto()  # sin --config usa la de por defecto
+
+
+def dir_config_defecto() -> Path:
+    from bandeja.config import dir_config
+
+    return dir_config() / "config.toml"
+
+
+Servidor = Literal["libre", "propio", "propio_sin_huella", "ajeno", "dudoso"]
+
+
+def identificar_servidor(
+    cfg: Config, config: Path, ejec: Ejecutor = ejecutar
+) -> tuple[Servidor, str]:
+    """¿Quién contesta en el puerto de mi config? La huella de `/api/salud` dice si es
+    mi instalación. Sin huella no se condena ni se perdona: se mira qué proceso escucha."""
+    if not web_responde(cfg.port):
+        return "libre", ""
+    salud = salud_de(cfg.port)
+    if salud is not None:
+        if salud["instalacion"] == huella_instalacion(cfg.data_dir):
+            return "propio", ""
+        return "ajeno", dueno_del_puerto(cfg.port, ejec)[1]
+    pid, ss = dueno_del_puerto(cfg.port, ejec)
+    if pid is None:
+        return "dudoso", ss
+    if _es_mi_proceso(pid, config, ejec):
+        return "propio_sin_huella", ss
+    return "ajeno", ss
+
+
+def comprobar_web(
+    cfg: Config,
+    config: Path,
+    esperar_s: float = 0.0,
+    ejec: Ejecutor = ejecutar,
+    *,
+    estricto: bool = False,
+) -> Comprobacion:
+    """La web de ESTA bandeja responde. Un servidor ajeno en el puerto nunca da verde.
+
+    `estricto` (el de `init`, que acaba de arrancar su servicio): si no puedo comprobar que sea la
+    tuya, falla en vez de avisar."""
+    puerto = cfg.port
+    limite = time.monotonic() + esperar_s
+    while True:
+        clase, ss = identificar_servidor(cfg, config, ejec)
+        if clase != "libre" or time.monotonic() >= limite:
+            break
+        time.sleep(0.5)
+    url = url_local(puerto)
+    if clase == "propio":
+        return Comprobacion("web", "ok", f"{url} responde y pide login")
+    if clase == "propio_sin_huella":
+        return Comprobacion(
+            "web",
+            "ok",
+            f"{url} es tu Scroll Builder, de una versión anterior (todavía sin huella); "
+            "se identificará al reiniciarlo",
+        )
+    if clase == "ajeno":
+        return Comprobacion(
+            "web",
+            "falla",
+            f"hay otro servidor en el puerto {puerto} y no es este Scroll Builder"
+            + (f":\n{ss}" if ss else ""),
+            f"Cambia `port` en la config (por ejemplo a {puerto + 1}) y ejecuta `bandeja init`; "
+            "o para el otro programa",
+        )
+    if clase == "dudoso":
+        return Comprobacion(
+            "web",
+            "falla" if estricto else "aviso",
+            f"algo responde en {url}, pero no puedo comprobar que sea la tuya "
+            "(no se identifica y no veo qué proceso lo abrió)",
+            f"Reinicia tu Scroll Builder (`bandeja init`) para que se identifique; si no es tuyo, "
+            f"cambia `port` en la config (por ejemplo a {puerto + 1})",
+        )
+    return Comprobacion(
+        "web",
+        "falla",
+        f"{url} no responde",
+        "¿Otro programa usa ese puerto? Cambia `port` en la config. Si está instalado como "
+        f"servicio: `journalctl --user -u {UNIDAD}` (Linux) o {dir_estado() / 'bandeja.log'} (Mac)",
+    )
+
+
+def probar_login(puerto: int, usuario: str, password: str) -> Comprobacion:
+    """Login real contra la web: la cookie tiene que quedar guardada, también en Safari.
+
+    Por eso en el loopback va sin `Secure` (ver `app._cookie_secure`)."""
+    req = urllib.request.Request(
+        f"{url_local(puerto)}/login",
+        data=json.dumps({"usuario": usuario, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            cookie = r.headers.get("set-cookie", "")
+    except (urllib.error.URLError, OSError) as e:
+        return Comprobacion(
+            "login", "falla", f"no se pudo entrar: {e}", "Mira el servicio con `bandeja doctor`"
+        )
+    if "bandeja_sesion=" not in cookie:
+        return Comprobacion(
+            "login",
+            "falla",
+            "la web no dio cookie de sesión",
+            "Mira el servicio con `bandeja doctor`",
+        )
+    if "secure" in cookie.lower():
+        return Comprobacion(
+            "login",
+            "aviso",
+            "la cookie lleva `Secure` por http://127.0.0.1: Safari no la guardaría",
+            "Usa Chrome o Firefox, o entra por una dirección https",
+        )
+    return Comprobacion("login", "ok", "usuario y contraseña entran, la cookie queda guardada")
+
+
+# --- el informe pegable --------------------------------------------------------------
+
+_CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_RUTA_PERSONAL = re.compile(r"(?:/home|/Users)/[^/\s:\"')]+|/root(?=[/\s:\"')]|$)")
+_CLAVE_VALOR = re.compile(
+    r"(?i)\b(token|secret|password|passwd|contraseña|clave|api[_-]?key|authorization)\b"
+    r"(\s*[=:]\s*)(?:Bearer\s+)?\S+"
+)
+_TOKEN_CONOCIDO = re.compile(
+    r"\b(?:sk-|ghp_|gho_|ghs_|github_pat_|xox[abp]-|eyJ)[A-Za-z0-9_.\-]{8,}"
+)
+_TOKEN_LARGO = re.compile(
+    r"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"
+)
+_HEX_LARGO = re.compile(r"\b[0-9a-fA-F]{16,}\b")
+
+
+def _nombres_propios(cfg: Config | None) -> list[str]:
+    """Nombres que no deben salir en el informe: usuario del sistema, el de la web y el equipo."""
+    nombres: set[str] = set()
+    with contextlib.suppress(KeyError, OSError):
+        nombres.add(getpass.getuser())
+    nombres.add(Path.home().name)
+    equipo = socket.gethostname() or platform.node()
+    nombres |= {equipo, equipo.split(".")[0], platform.node(), platform.node().split(".")[0]}
+    if cfg is not None:
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            nombres.add(str(json.loads(cfg.auth_path.read_text(encoding="utf-8"))["usuario"]))
+    return sorted((n for n in nombres if len(n) >= 2), key=len, reverse=True)
+
+
+def anonimizar(texto: str, nombres: Sequence[str] = ()) -> str:
+    """Quita lo personal de un texto: /home/<usuario> pasa a `~`; correos, tokens, el usuario y
+    el nombre del equipo se sustituyen por una etiqueta."""
+    home = str(Path.home())
+    if len(home) > 1:
+        texto = texto.replace(home, "~")
+    texto = _RUTA_PERSONAL.sub("~", texto)
+    texto = _CORREO.sub("<correo>", texto)
+    texto = _CLAVE_VALOR.sub(lambda m: f"{m.group(1)}{m.group(2)}<token>", texto)
+    for patron in (_TOKEN_CONOCIDO, _TOKEN_LARGO, _HEX_LARGO):
+        texto = patron.sub("<token>", texto)
+    for n in nombres:
+        texto = re.sub(rf"(?<![\w-]){re.escape(n)}(?![\w-])", "<nombre>", texto)
+    return texto
+
+
+# --- los comandos -------------------------------------------------------------------------------
+
+
+def requisitos(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
+    return [comprobar_python(), comprobar_uv(), *comprobar_claude(ejec)]
+
+
+def doctor(
+    config: Path | None = None,
+    *,
+    servicio_exigido: bool = False,
+    informe: bool = False,
+    ejec: Ejecutor = ejecutar,
+    salida: Callable[[str], None] = print,
+) -> int:
+    """Dice qué falla y cómo arreglarlo. Código 0 si nada falla (los avisos no cuentan).
+
+    Con `informe`, la salida se puede pegar en una incidencia: sin rutas personales, usuarios,
+    correos, tokens ni nombre del equipo (`anonimizar`)."""
+    sistema = detectar_sistema()
+    ruta = (config or ruta_config()).expanduser().resolve()
+    res = [Comprobacion("sistema", "ok" if sistema else "falla", sistema or sys.platform)]
+    if sistema is None:
+        res[0] = Comprobacion(
+            "sistema", "falla", sys.platform, "Windows no está soportado: usa WSL"
+        )
+    res += requisitos(ejec)
+    c, cfg = comprobar_config(ruta)
+    res.append(c)
+    if cfg is not None:
+        res.append(comprobar_usuario(cfg))
+        if sistema:
+            res.append(comprobar_servicio(sistema, exigido=servicio_exigido, ejec=ejec))
+        res.append(comprobar_web(cfg, ruta, ejec=ejec))
+    secretos = _nombres_propios(cfg)
+    if informe:
+        salida(f"Informe de `bandeja doctor` (sin datos personales) · bandeja {__version__}")
+    for r in res:
+        salida(anonimizar(r.linea(), secretos) if informe else r.linea())
+    return 1 if any(r.estado == "falla" for r in res) else 0
+
+
+def hay_escritorio(sistema: Sistema) -> bool:
+    """¿Hay dónde abrir un navegador? Por SSH o sin pantalla no: en Linux, `webbrowser` podría
+    abrir uno de texto encima de la terminal."""
+    if os.environ.get("SSH_CONNECTION"):
+        return False
+    if sistema == "linux":
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
+
+
+def abrir_navegador(sistema: Sistema, url: str) -> None:
+    """Abre la web. En WSL hay que pasar por Windows; si no se puede, se sigue sin él."""
+    if sistema == "wsl" and shutil.which("wslview"):
+        subprocess.run(["wslview", url], check=False, capture_output=True)
+    elif sistema == "wsl" and shutil.which("explorer.exe"):
+        subprocess.run(["explorer.exe", url], check=False, capture_output=True)
+    else:
+        webbrowser.open(url)
+
+
+def _init(
+    config: Path | None,
+    *,
+    usuario: str | None,
+    password: str | None,
+    servicio: bool = True,
+    abrir: bool = True,
+    ejec: Ejecutor = ejecutar,
+    salida: Callable[[str], None] = print,
+    pasos: list[Comprobacion] | None = None,
+    pedir: Pedir | None = None,
+) -> int:
+    """Instala la bandeja de principio a fin. Devuelve 0 si queda instalada (sin systemd, con el
+    arranque a mano). `pasos` recoge cada comprobación (solo su nombre y su estado, para la
+    telemetría si la persona la activa). `pedir` pregunta usuario y contraseña si hacen falta."""
+    from bandeja.auth import crear_usuario
+
+    pasos = pasos if pasos is not None else []
+
+    sistema = detectar_sistema()
+    if sistema is None:
+        salida("✗ sistema: Windows no está soportado\n    → Usa WSL")
+        return 1
+    ruta = (config or ruta_config()).expanduser().resolve()
+    # 1. requisitos: sin ellos no se toca nada
+    req = requisitos(ejec)
+    for r in req:
+        salida(r.linea())
+    pasos.extend(req)
+    if any(r.estado == "falla" for r in req):
+        return 1
+    # 2. config y usuario
+    if crear_config(ruta):
+        salida(f"✓ config: creada {ruta}")
+    c, cfg = comprobar_config(ruta)
+    pasos.append(c)
+    if cfg is None:
+        salida(c.linea())
+        return 1
+    cfg.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    nuevo = not cfg.auth_path.is_file()
+    if nuevo:
+        if pedir and (not usuario or not password):
+            usuario, password = pedir(usuario, password)
+        if not usuario or not password:
+            salida(
+                "✗ usuario: falta el nombre o la contraseña\n"
+                "    → Usa `--usuario <nombre>` y `--password-stdin`"
+            )
+            return 1
+        crear_usuario(cfg.auth_path, usuario, password)
+        salida(f"✓ usuario: {usuario}")
+        pasos.append(Comprobacion("usuario", "ok", ""))
+    else:
+        cu = comprobar_usuario(cfg)
+        pasos.append(cu)
+        salida(cu.linea())
+    # 3. arranque automático: si falla, config y usuario ya quedan hechos y se dice cómo seguir
+    if servicio and sistema != "mac" and not systemd_de_usuario(ejec):
+        # Contenedores, WSL sin systemd…: no es un fallo, queda instalada y se arranca a mano.
+        s = Comprobacion(
+            "arranque automático",
+            "aviso",
+            "systemd de usuario no está activo: queda instalado, pero no arranca solo",
+            ARREGLO_WSL
+            if sistema == "wsl"
+            else "Arranca Scroll Builder a mano con `bandeja serve`",
+        )
+        pasos.append(s)
+        salida(s.linea())
+        servicio = False
+    if servicio:
+        s = instalar_servicio(sistema, ruta, ejec)
+        pasos.append(s)
+        salida(s.linea())
+        if s.estado == "falla":
+            salida(f"Config y usuario listos. Arranca a mano: `bandeja --config {ruta} serve`")
+            return 1
+    # 4. la web viva, el login real y el navegador
+    hecho = [comprobar_web(cfg, ruta, ESPERA_WEB_S, ejec, estricto=True)] if servicio else []
+    if not servicio and web_responde(cfg.port):  # alguien la arrancó a mano
+        hecho = [comprobar_web(cfg, ruta, ejec=ejec)]
+    if hecho and hecho[0].estado == "ok" and nuevo and usuario and password:
+        hecho.append(probar_login(cfg.port, usuario, password))
+    for r in hecho:
+        salida(r.linea())
+    pasos.extend(hecho)
+    if any(r.estado == "falla" for r in hecho):
+        return 1
+    if servicio and abrir and hay_escritorio(sistema):
+        abrir_navegador(sistema, url_local(cfg.port))
+    if servicio or hecho:
+        salida(f"Lista. Abre {url_local(cfg.port)} y entra con tu usuario.")
+    else:
+        orden = "bandeja serve"
+        if ruta != dir_config_defecto().resolve():
+            orden = f"bandeja --config {ruta} serve"
+        salida(f"Instalada. Arráncala con `{orden}` y abre {url_local(cfg.port)}.")
+    salida("En «Chat»: pregunta algo, añade un proyecto y conecta tu móvil.")
+    salida("Si algo falla: `bandeja doctor`.")
+    return 0
+
+
+def init(
+    config: Path | None,
+    *,
+    usuario: str | None,
+    password: str | None,
+    servicio: bool = True,
+    abrir: bool = True,
+    ejec: Ejecutor = ejecutar,
+    salida: Callable[[str], None] = print,
+    pedir: Pedir | None = None,
+) -> int:
+    """Instala la bandeja de principio a fin (ver `_init`) y apunta en este equipo cómo fue cada
+    paso, por si la persona activa después la telemetría (`telemetria.py`; nada sale sin su sí)."""
+    pasos: list[Comprobacion] = []
+    codigo = _init(
+        config,
+        usuario=usuario,
+        password=password,
+        servicio=servicio,
+        abrir=abrir,
+        ejec=ejec,
+        salida=salida,
+        pasos=pasos,
+        pedir=pedir,
+    )
+    _apuntar_init(config, pasos, codigo == 0)
+    return codigo
+
+
+def _apuntar_init(config: Path | None, pasos: Sequence[Comprobacion], ok: bool) -> None:
+    from bandeja import telemetria
+    from bandeja.config import dir_datos
+
+    try:
+        ruta = (config or ruta_config()).expanduser().resolve()
+        datos = cargar_config(ruta).data_dir if ruta.is_file() else dir_datos()
+        tel = telemetria.Telemetria(datos)
+        for p in pasos:
+            tel.init_paso(p.nombre.split()[0].lower() if p.nombre else "otro", p.estado)
+        tel.init_fin(ok)
+    except Exception:
+        return

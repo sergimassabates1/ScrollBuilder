@@ -1,0 +1,352 @@
+"""`install.sh` sin red ni Docker: uv, git, claude y systemctl son falsos y HOME es de prueba.
+
+Las distribuciones limpias se prueban a mano con `tests/contenedor/instalador.py`.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "install.sh"
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="install.sh es de sh")
+
+# Lo mínimo del sistema que usa el script: el PATH de la prueba no lleva nada más.
+UTILES = (
+    "sh",
+    "cat",
+    "uname",
+    "id",
+    "sed",
+    "grep",
+    "sort",
+    "tail",
+    "head",
+    "tr",
+    "wc",
+    "rm",
+    "dirname",
+    "mkdir",
+    "chmod",
+    "ln",
+    "mv",
+    "readlink",
+)
+
+UV = """\
+echo "uv $*" >> "$HOME/llamadas"
+case "$1 $2" in
+  "tool dir") if [ "${3:-}" = --bin ]; then echo "$HOME/.local/bin"; else echo "$HOME/tools"; fi ;;
+  "tool install")
+    d="$HOME/tools/bandeja"
+    mkdir -p "$HOME/.local/bin" "$d/bin" "$d/lib/python3.13/site-packages/bandeja-0.4.0.dist-info"
+    printf '#!/bin/sh\\necho "bandeja $*" >> "$HOME/llamadas"\\n' > "$d/bin/bandeja"
+    chmod +x "$d/bin/bandeja"
+    ln -sf "$d/bin/bandeja" "$HOME/.local/bin/bandeja" ;;
+  "tool list") echo "bandeja v0.4.0" ;;
+esac
+"""
+GIT = """\
+if [ "$1" = ls-remote ]; then
+  printf 'x\\trefs/tags/v0.9.0\\nx\\trefs/tags/v0.10.0\\nx\\trefs/tags/v1.0.0-rc1\\n'
+fi
+"""
+
+
+class Equipo:
+    def __init__(self, raiz: Path) -> None:
+        self.home = raiz / "casa"
+        self.bin = raiz / "bin"
+        self.home.mkdir()
+        self.bin.mkdir()
+        for nombre in UTILES:
+            ruta = shutil.which(nombre)
+            assert ruta, nombre
+            (self.bin / nombre).symlink_to(ruta)
+        self.falso("uv", UV)
+        self.falso("git", GIT)
+        self.falso("claude", "echo '{\"loggedIn\": true}'\n")
+        self.falso("systemctl", 'echo "systemctl $*" >> "$HOME/llamadas"\n')
+        self.falso("launchctl", 'echo "launchctl $*" >> "$HOME/llamadas"\n')
+
+    def falso(self, nombre: str, cuerpo: str) -> None:
+        (self.bin / nombre).write_text(f"#!/bin/sh\n{cuerpo}", encoding="utf-8")
+        (self.bin / nombre).chmod(0o755)
+
+    def llamadas(self) -> str:
+        f = self.home / "llamadas"
+        return f.read_text(encoding="utf-8") if f.exists() else ""
+
+    def instalar(
+        self, *args: str, guion: str | None = None, **entorno: str
+    ) -> "subprocess.CompletedProcess[str]":
+        """Como `curl … | sh`: el script entra por la entrada estándar."""
+        return subprocess.run(
+            ["sh", "-s", "--", "--no-interactive", *args],
+            input=SCRIPT.read_text(encoding="utf-8") if guion is None else guion,
+            env={"HOME": str(self.home), "PATH": str(self.bin), **entorno},
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+
+@pytest.fixture
+def equipo(tmp_path: Path) -> Equipo:
+    return Equipo(tmp_path)
+
+
+def test_instala_la_ultima_etiqueta_y_deja_init_pendiente(equipo: Equipo) -> None:
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert "scrollbuilder@v0.10.0" in equipo.llamadas()
+    assert " init" in r.stdout
+    assert "bandeja init" not in equipo.llamadas()  # sin terminal no hay a quién preguntar
+
+
+def test_version_y_origen_eligen_la_fuente(equipo: Equipo, tmp_path: Path) -> None:
+    assert equipo.instalar(BANDEJA_VERSION="v0.9.0").returncode == 0
+    assert "scrollbuilder@v0.9.0" in equipo.llamadas()
+    rueda = tmp_path / "bandeja-0.4.0-py3-none-any.whl"
+    rueda.touch()
+    assert equipo.instalar(BANDEJA_ORIGEN=str(rueda)).returncode == 0
+    assert str(rueda) in equipo.llamadas()
+    r = equipo.instalar(BANDEJA_ORIGEN=str(tmp_path / "no-esta"))
+    assert r.returncode == 1 and "does not exist" in r.stderr
+
+
+RESUMEN = "Bandeja móvil para Claude Code: chats y tablero"
+UNIDAD = "ExecStart=/x/python -m bandeja --config {} serve\n"
+PLIST = "<string>-m</string>\n<string>bandeja</string>\n"
+ORIGEN = 'git = "https://github.com/sergimassabates1/bandeja?rev=v0.9.0"'
+
+
+def _ya_instalada(equipo: Equipo, requisitos: str, resumen: str = RESUMEN) -> None:
+    tool = equipo.home / "tools/bandeja"
+    info = tool / "lib/python3.13/site-packages/bandeja-0.4.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(f"Name: bandeja\nSummary: {resumen}\n", encoding="utf-8")
+    (tool / "uv-receipt.toml").write_text(
+        f'[tool]\nrequirements = [{requisitos}]\nentrypoints = [\n    {{ name = "bandeja" }},\n]\n',
+        encoding="utf-8",
+    )
+    (tool / "bin").mkdir()
+    (tool / "bin/bandeja").write_text("#!/bin/sh\n", encoding="utf-8")
+    (tool / "bin/bandeja").chmod(0o755)
+    (equipo.home / ".local/bin").mkdir(parents=True)
+    (equipo.home / ".local/bin/bandeja").symlink_to(tool / "bin/bandeja")
+
+
+def _escribir(ruta: Path, texto: str) -> Path:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(texto, encoding="utf-8")
+    return ruta
+
+
+def _servicio(equipo: Equipo) -> Path:
+    config = equipo.home / ".config/bandeja/config.toml"
+    unidad = _escribir(equipo.home / ".config/systemd/user/bandeja.service", UNIDAD.format(config))
+    plist = _escribir(equipo.home / "Library/LaunchAgents/com.bandeja.serve.plist", PLIST)
+    return plist if os.uname().sysname == "Darwin" else unidad
+
+
+def test_actualizar_respeta_extras_y_solo_reinicia_el_servicio(equipo: Equipo) -> None:
+    _ya_instalada(equipo, f'{{ name = "bandeja", extras = ["voz"], {ORIGEN} }}')
+    servicio = _servicio(equipo)
+    antes = servicio.read_text(encoding="utf-8")
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert "bandeja[voz] @ git+" in equipo.llamadas()
+    assert "restart bandeja.service" in equipo.llamadas() or "kickstart" in equipo.llamadas()
+    assert "bandeja init" not in equipo.llamadas()
+    assert servicio.read_text(encoding="utf-8") == antes
+
+
+def test_con_paquetes_propios_usa_upgrade_y_avisa_de_la_etiqueta(equipo: Equipo) -> None:
+    _ya_instalada(equipo, f'{{ name = "bandeja", {ORIGEN} }},\n{{ name = "mi-extension" }}')
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert "uv tool upgrade --reinstall-package bandeja bandeja" in equipo.llamadas()
+    assert "tool install" not in equipo.llamadas()
+    assert "still on v0.9.0" in r.stdout and "scrollbuilder@v0.10.0" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("requisitos", "resumen"),
+    [
+        ('{ name = "bandeja" }', "Otra cosa que también se llama así"),
+        ('{ name = "bandeja", git = "https://example.com/otro/bandeja" }', RESUMEN),
+    ],
+)
+def test_no_sustituye_una_herramienta_de_uv_ajena(
+    equipo: Equipo, requisitos: str, resumen: str
+) -> None:
+    _ya_instalada(equipo, requisitos, resumen)
+    r = equipo.instalar()
+    assert r.returncode == 1 and "Nothing was changed" in r.stderr and "->" in r.stderr
+    assert "tool install" not in equipo.llamadas() and "upgrade" not in equipo.llamadas()
+
+
+def test_no_pisa_un_scrollbuilder_ajeno(equipo: Equipo) -> None:
+    """Si `uv tool install --force` sobrescribe el programa `scrollbuilder` de otro."""
+    propio = _escribir(equipo.home / ".local/bin/scrollbuilder", "#!/bin/sh\necho mio\n")
+    r = equipo.instalar()
+    assert r.returncode == 1 and "another program" in r.stderr
+    assert "tool install" not in equipo.llamadas()
+    assert propio.read_text(encoding="utf-8") == "#!/bin/sh\necho mio\n"
+
+
+def test_desinstalar_con_un_scrollbuilder_ajeno_no_lo_borra(equipo: Equipo) -> None:
+    """Si otro programa llamado `scrollbuilder` impide desinstalar, o la desinstalación lo borra."""
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    # Como `uv`: al desinstalar borra sus órdenes por la ruta, sean de quien sean.
+    equipo.falso(
+        "uv",
+        UV + 'case "$1 $2" in "tool uninstall") rm -f "$HOME/.local/bin/scrollbuilder" ;; esac\n',
+    )
+    ajeno = _escribir(equipo.home / ".local/bin/scrollbuilder", "#!/bin/sh\necho mio\n")
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 0, r.stderr
+    assert "uv tool uninstall bandeja" in equipo.llamadas()
+    assert ajeno.read_text(encoding="utf-8") == "#!/bin/sh\necho mio\n"
+
+
+def test_actualiza_una_instalacion_venida_del_repo_scrollbuilder(equipo: Equipo) -> None:
+    """Si quien instaló desde `scrollbuilder` ya no puede actualizar («viene de otro repositorio»)."""
+    origen = 'git = "https://github.com/sergimassabates1/scrollbuilder"'
+    _ya_instalada(equipo, f'{{ name = "bandeja", {origen} }}')
+    _servicio(equipo)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert "tool install" in equipo.llamadas()
+
+
+@pytest.mark.parametrize("opciones", [(), ("--uninstall",)])
+def test_no_toca_un_ejecutable_ni_un_servicio_ajenos(
+    equipo: Equipo, opciones: tuple[str, ...]
+) -> None:
+    propio = _escribir(equipo.home / ".local/bin/bandeja", "#!/bin/sh\necho mio\n")
+    r = equipo.instalar(*opciones)
+    assert r.returncode == 1 and "another program" in r.stderr
+    assert propio.read_text(encoding="utf-8") == "#!/bin/sh\necho mio\n"
+    propio.unlink()
+    unidad = _escribir(equipo.home / ".config/systemd/user/bandeja.service", "ExecStart=/x/otro\n")
+    plist = _escribir(equipo.home / "Library/LaunchAgents/com.bandeja.serve.plist", "otro\n")
+    r = equipo.instalar(*opciones)
+    assert r.returncode == 1 and "does not run this program" in r.stderr
+    assert unidad.exists() and plist.exists()
+    assert "tool install" not in equipo.llamadas() and "tool uninstall" not in equipo.llamadas()
+
+
+def test_avisa_cuando_cae_a_main(equipo: Equipo) -> None:
+    equipo.falso("git", '[ "$1" != ls-remote ]\n')
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert (
+        "could not read the release tags" in r.stdout and "scrollbuilder@main" in equipo.llamadas()
+    )
+
+
+def _con_acceso_remoto(equipo: Equipo) -> tuple[Path, Path]:
+    config = equipo.home / ".config/bandeja"
+    _escribir(config / "acceso.json", '{\n "modo": "tailscale"\n}')
+    token = _escribir(config / "secretos/cloudflare.token", "x")
+    orden = f"cloudflared tunnel run --token-file {token}\n"
+    unidad = _escribir(
+        equipo.home / ".config/systemd/user/bandeja-cloudflared.service", f"ExecStart={orden}"
+    )
+    plist = _escribir(equipo.home / "Library/LaunchAgents/com.bandeja.cloudflared.plist", orden)
+    equipo.falso(
+        "tailscale",
+        'echo "tailscale $*" >> "$HOME/llamadas"\n'
+        '[ "$2" != status ] || echo "|-- / proxy http://127.0.0.1:8790"\n',
+    )
+    return (plist if os.uname().sysname == "Darwin" else unidad), token
+
+
+def test_desinstalar_apaga_primero_el_acceso_remoto(equipo: Equipo) -> None:
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    servicio = _servicio(equipo)
+    tunel, token = _con_acceso_remoto(equipo)
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 0, r.stderr
+    llamadas = equipo.llamadas()
+    assert "tailscale serve --https=443 off" in llamadas
+    assert llamadas.index("--https=443 off") < llamadas.index("uv tool uninstall bandeja")
+    assert "bandeja-cloudflared" in llamadas or "com.bandeja.cloudflared" in llamadas
+    assert not tunel.exists() and not token.exists() and not servicio.exists()
+
+
+@pytest.mark.parametrize("cual", ["tailscale", "tunel"])
+def test_si_no_puede_apagar_el_acceso_no_quita_nada(equipo: Equipo, cual: str) -> None:
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    servicio = _servicio(equipo)
+    tunel, token = _con_acceso_remoto(equipo)
+    if cual == "tailscale":
+        equipo.falso("tailscale", '[ "$2" = status ] && echo "proxy http://127.0.0.1:8790"\n')
+    else:
+        # systemctl falla; en macOS, bootout falla y el servicio sigue cargado.
+        equipo.falso("systemctl", "exit 1\n")
+        equipo.falso("launchctl", '[ "$1" = print ]\n')
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 1 and "removed" in r.stderr and "->" in r.stderr
+    assert servicio.exists() and tunel.exists() and token.exists()
+    assert "tool uninstall" not in equipo.llamadas()
+
+
+@pytest.mark.parametrize(("falta", "aviso"), [("git", "git is missing"), ("uv", "uv is missing")])
+def test_sin_requisitos_para_y_dice_que_hacer(equipo: Equipo, falta: str, aviso: str) -> None:
+    (equipo.bin / falta).unlink()
+    r = equipo.instalar()
+    assert r.returncode == 1 and aviso in r.stderr and "->" in r.stderr
+    assert "tool install" not in equipo.llamadas()
+
+
+def test_sin_claude_instala_y_da_el_enlace(equipo: Equipo) -> None:
+    (equipo.bin / "claude").unlink()
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert "https://code.claude.com/docs/en/setup" in r.stdout
+    assert "tool install" in equipo.llamadas()
+
+
+def test_claude_fuera_del_path_se_da_con_la_ruta_completa(equipo: Equipo) -> None:
+    """Si Claude Code se acaba de instalar, en esa terminal `claude` a secas no existe."""
+    local = equipo.home / ".local" / "bin"
+    local.mkdir(parents=True)
+    (equipo.bin / "claude").unlink()
+    (local / "claude").write_text("#!/bin/sh\necho '{\"loggedIn\": false}'\n", encoding="utf-8")
+    (local / "claude").chmod(0o755)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    assert f"{local}/claude auth login" in r.stdout
+
+
+def test_dry_run_y_ayuda_no_cambian_nada(equipo: Equipo) -> None:
+    for opcion in ("--dry-run", "--help"):
+        r = equipo.instalar(opcion)
+        assert r.returncode == 0, r.stderr
+    assert "tool install" not in equipo.llamadas()
+    assert not (equipo.home / ".local").exists()
+
+
+@pytest.mark.parametrize("quitar", [6, 12, 40, 2000, 6000])
+def test_descarga_cortada_no_ejecuta_nada(equipo: Equipo, quitar: int) -> None:
+    r = equipo.instalar(guion=SCRIPT.read_text(encoding="utf-8")[:-quitar])
+    assert equipo.llamadas() == ""
+    assert "==>" not in r.stdout
+
+
+def test_desinstalar_quita_servicio_y_programa_y_conserva_datos(equipo: Equipo) -> None:
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    servicio = _servicio(equipo)
+    config = _escribir(equipo.home / ".config/bandeja/config.toml", "x\n")
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 0, r.stderr
+    assert "uv tool uninstall bandeja" in equipo.llamadas()
+    assert not servicio.exists()
+    assert config.exists() and str(config.parent) in r.stdout

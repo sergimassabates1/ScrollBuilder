@@ -1,0 +1,13 @@
+{
+  "semana": "2026-12-21",
+  "plugins": [
+    {
+      "id": "mi-negocio",
+      "porque": "Convierte la app en la agenda de tu negocio. Vuelves cuando quieras."
+    },
+    {
+      "id": "competidores",
+      "porque": "Antes de invertir más en una idea, mira quién ya la está haciendo."
+    }
+  ]
+}

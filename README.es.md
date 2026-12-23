@@ -1,0 +1,237 @@
+# Scroll Builder
+
+[English](README.md) · **Español**
+
+**Todos tus proyectos de Claude Code en una sola bandeja, desde el ordenador y el móvil.** Ves qué
+conversaciones te necesitan, cuáles están trabajando y cuáles han terminado, contestas con un botón y
+tienes a la vista tu uso de Claude y tu gasto en APIs. Es una web que corre en tu propio equipo, con
+tu propia sesión de Claude Code.
+
+[![Demo de Scroll Builder: conversaciones de tres proyectos en una sola lista, una pregunta contestada con un botón, un trabajo nuevo, el uso de Claude y el gasto en APIs, y la misma bandeja en el móvil](docs/img/demo.es.gif)](docs/img/demo.es.mp4)
+
+<sub>Grabada sobre la interfaz real, con datos de ejemplo y un sustituto de Claude; las esperas están recortadas. [Verla en 1080p](docs/img/demo.es.mp4).</sub>
+
+## Por qué
+
+- **Una sola lista para todos tus proyectos**, agrupada en «Te necesita», «Trabajando» y «Terminado».
+- **Contestas con botones** cuando Claude pregunta, sin escribir en una terminal.
+- **Pones trabajo en marcha desde el navegador** en cualquiera de tus carpetas, en el ordenador o en
+  el móvil (con el ordenador encendido).
+- **Tu plan y tu gasto a la vista:** el uso de Claude de 5 horas y semanal, y el gasto del mes en APIs
+  de imagen frente a los topes que pongas.
+- **Tu equipo, tu sesión:** alojada por ti, con licencia MIT, y usando el Claude Code que instalaste.
+
+![Scroll Builder en el ordenador, con una conversación abierta, y en el móvil, con una pregunta por contestar](docs/img/hero.png)
+
+> **Antes de instalarlo**
+> - **La interfaz está solo en español** por ahora.
+> - Proyecto independiente. **No está afiliado con Anthropic**, ni respaldado ni mantenido por ella.
+> - No incluye ni modifica Claude Code: lanza **el que tú instalaste**, con tu sesión, y no lee ni
+>   guarda tus credenciales. **Una instalación por persona**; no compartas la cuenta.
+> - **Revisa las condiciones de tu plan, sobre todo si es para trabajo**
+>   ([legal y cumplimiento de Claude Code](https://code.claude.com/docs/en/legal-and-compliance),
+>   [condiciones de consumo](https://www.anthropic.com/legal/consumer-terms)). Esto no es
+>   asesoramiento legal.
+> - Puede **gastar tu límite más deprisa que la terminal** (instrucciones añadidas, títulos
+>   automáticos, varias conversaciones a la vez, reanudación automática).
+
+## Para quién es
+
+Para una persona que ya usa Claude Code y quiere encargarle trabajo, seguirlo y contestarle sin
+estar delante de la terminal. Una instancia, una persona: no es un servicio de equipo ni alojado.
+
+## Qué necesitas
+
+- Linux, macOS o Windows con WSL2 (Windows a secas no está soportado).
+- curl, git y [uv](https://docs.astral.sh/uv/) (el instalador ofrece instalar uv). Un Ubuntu de
+  escritorio recién instalado no trae curl ni git: `sudo apt install curl git`.
+- uv descarga Python (3.13 o posterior) si no lo tienes.
+- [Claude Code](https://code.claude.com/docs/en/overview) con la sesión iniciada con tu cuenta.
+
+## Instalar
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+```
+
+Comprueba tu sistema, pregunta antes de instalar uv, instala Scroll Builder y ejecuta `scrollbuilder init`, que
+pide usuario y contraseña (12 caracteres o más). Sin sudo. No instala Claude Code: si falta o no tiene
+sesión, dice qué ejecutar. Repetirlo actualiza Scroll Builder sin tocar tu configuración. Las opciones van
+detrás de `sh -s --`: `--dry-run`, `--uninstall`, `--help`.
+
+**¿Prefieres leerlo antes?** Descárgalo, léelo y ejecútalo:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh -o scrollbuilder-install.sh
+less scrollbuilder-install.sh
+sh scrollbuilder-install.sh
+```
+
+**A mano, con uv:**
+
+```bash
+uv tool install git+https://github.com/sergimassabates1/scrollbuilder
+claude auth login    # sáltalo si Claude Code ya tiene la sesión iniciada
+scrollbuilder init
+```
+
+`scrollbuilder init` comprueba los requisitos, crea la configuración y tu usuario de la web, instala el
+arranque automático (systemd de usuario en Linux y WSL2, launchd en macOS) y, si hay escritorio, abre
+<http://127.0.0.1:8790>. Si la terminal no encuentra `bandeja`, ejecuta `uv tool update-shell` y abre
+una nueva. `scrollbuilder doctor` dice qué falla y cómo arreglarlo.
+
+Con dictado por voz en tu equipo (descarga bastante más):
+
+```bash
+uv tool install "bandeja[voz] @ git+https://github.com/sergimassabates1/scrollbuilder"
+```
+
+En WSL2 el arranque automático necesita systemd: añade `[boot]` y `systemd=true` a `/etc/wsl.conf` y
+ejecuta `wsl --shutdown` desde Windows. Sin él (o en un contenedor) queda instalado igual: arráncalo a
+mano con `scrollbuilder serve`.
+
+**Sobre el nombre:** la app es Scroll Builder, antes Bandeja. `scrollbuilder` y `bandeja` son la misma orden. El
+paquete, el servicio, las carpetas y la dirección del repositorio siguen llamándose `bandeja`, así que las
+instalaciones que ya existen siguen funcionando.
+
+## Primer uso
+
+Una instalación nueva abre **Chat** con la guía **Empieza por aquí**:
+
+1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes.
+2. **Añade una carpeta desde la web** (**Añadir proyecto…**). Propone tus repos git y admite otras
+   carpetas. Claude puede leer y cambiar lo que haya dentro. No hace falta reiniciar.
+3. **Conecta el móvil con un QR.** En **Ajustes → Acceso**, activa Tailscale (privado, solo tus
+   equipos) o un túnel de Cloudflare, pulsa **Conectar un móvil** y escanea el código. Vale una vez y
+   caduca a los 10 minutos. `scrollbuilder movil` lo enseña en la terminal (Linux).
+
+`scrollbuilder init` deja además encendidos el Feed de cartas, las integraciones y las imágenes.
+
+## Qué hace y qué no
+
+**Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
+con botones; tablero de tareas; adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
+equipo o con el proveedor que elijas); terminal web. Trae el Feed de cartas para lo que
+espera tu decisión, Gmail e imágenes; la transcripción de reuniones (Linux) y tus propias pestañas y
+trabajos son extensiones opcionales. OpenCode puede llevar algunos tipos de tarea en vez de Claude.
+
+**No hace:** sustituir a Claude Code (maneja el que tienes instalado), traer un modelo ni una
+suscripción, atender a varias personas ni trabajar con tu equipo apagado o suspendido.
+
+## Seguridad y privacidad
+
+Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equipo.**
+
+- **Local de serie.** El servidor escucha solo en `127.0.0.1`. Desde fuera se llega solo si activas
+  el acceso remoto, que siempre pide contraseña. Una dirección de Cloudflare está en internet: usa una
+  contraseña fuerte. Tras varios fallos, el login se bloquea 15 minutos.
+- **Claude Code corre con el modo de permisos `auto`:** no se pide permiso para cada acción. Hay
+  reglas que permiten y deniegan, y el clasificador de Claude Code decide el resto. De serie, una
+  sesión en un proyecto puede leer ficheros, editar en tus carpetas de proyecto, en la carpeta de
+  datos y en `/tmp`, ejecutar `python3` y `uv run` y hacer commits sin preguntar. **Subir, abrir y
+  fusionar PR viene apagado en una instalación nueva.** Las reglas hacen lo que pueden, **no son
+  una caja de arena**: es como dejar a Claude Code trabajando solo con tu usuario. En la configuración,
+  `permission_mode` admite `acceptEdits` o `dontAsk`; no hay `bypassPermissions`.
+- **Una sesión puede leer ficheros de tu equipo**, no solo los de tus proyectos. La web deniega a las
+  sesiones su propio login, sus claves y su carpeta de secretos, pero esa protección es **de mejor
+  esfuerzo**: un programa que la sesión ejecute podría leerlos igual. No la instales junto a datos que
+  no puedas permitirte que se filtren.
+- **GitHub está apagado hasta que lo enciendas.** `scrollbuilder init` escribe esta línea en
+  `config.toml`:
+
+  ```toml
+  git = { push = false, pr = false, merge = false }
+  ```
+
+  Para permitir algo, cámbialo a `true` **en esa línea** y reinicia la web: `push` es `git push`,
+  `pr` es crear y comentar PR y `merge` es `gh pr merge` (necesita `pr`). No añadas además una tabla
+  `[git]`: la configuración no cargaría. Un proyecto puede tener sus propios valores en
+  `[proyectos.<id>.git]`. Con `push = true` Claude puede subir **también a `main`**, sin preguntar: la
+  web no distingue ramas, así que protege esa rama en el remoto. El push forzado se deniega siempre.
+  **¿Instalaste antes de este cambio?** Si tu `config.toml` no tiene esa línea ni una tabla `[git]`,
+  las tres están **encendidas**: añade la línea encima de la primera que empiece por `[`.
+- **QR del móvil.** Es una llave de un solo uso a tu cuenta: no lo compartas. La sesión que abre
+  dura 30 días y no se puede cerrar a distancia; si pierdes el móvil, ejecuta otra vez
+  `scrollbuilder usuario <nombre>` y reinicia la web: se cierran todas.
+- **Terminal web.** Tras el login, la pestaña **Terminal** es una shell de tu equipo. Por el túnel de
+  Cloudflare se rechaza. Para quitarla: `terminal = false` en la configuración.
+- **Tus credenciales de Claude** no se leen ni se guardan: la web lanza el comando `claude`.
+- **Telemetría apagada salvo que digas que sí.** Si lo dices, manda un identificador aleatorio, las
+  versiones de Scroll Builder, del sistema y de Python, cómo salió cada paso de la instalación, los
+  minutos desde que instalaste hasta tu primer chat respondido, las actualizaciones y recuentos
+  diarios: que estuvo en marcha, pantallas abiertas, respuestas de Claude, tokens por familia de
+  modelo, herramientas usadas, skills de una lista (de serie, ninguna) y lo grande que era el
+  contexto al empezar una conversación, y qué plugins de los que vienen con Scroll Builder tienes
+  instalados o en favoritos (los totales son públicos). Nunca lo que escribes o contesta Claude, nombres de proyectos, rutas,
+  claves ni usuarios. El servidor no guarda tu IP. En Ajustes ves el envío exacto y puedes borrar tus
+  datos; ahí y en [docs/privacidad.md](docs/privacidad.md) está quién responde de ellos.
+- **Otras conexiones.** Claude Code habla con Anthropic. La web carga sus tipografías de Google
+  Fonts. Lo que actives (voz en la nube, Gmail, imágenes, OpenCode, acceso remoto, avisos push, copia
+  en git) manda datos al servicio correspondiente.
+
+¿Has encontrado un fallo de seguridad? Mira [SECURITY.md](SECURITY.md).
+
+## Dónde están la configuración y los datos
+
+| Qué | Dónde |
+|---|---|
+| Configuración | `~/.config/bandeja/config.toml` (o `$BANDEJA_CONFIG`) |
+| Usuario de la web (contraseña cifrada con hash) y claves | `~/.config/bandeja/` |
+| Tablero, adjuntos y visuales | `~/.local/share/bandeja/` |
+| Registros de cada ejecución | `~/.local/state/bandeja/` |
+
+Claude Code guarda su historial de sesiones donde siempre.
+
+## Actualizar
+
+Vuelve a ejecutar el instalador. Pasa a la última versión publicada y reinicia el servicio:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+```
+
+`uv tool upgrade bandeja` no basta: el instalador deja fijada una etiqueta de versión y `upgrade` no sale
+de ella. Sin arranque automático, reinicia `scrollbuilder serve` a mano.
+
+Qué cambió: [CHANGELOG.md](CHANGELOG.md). Si has tocado el código, sigue [ACTUALIZAR.md](ACTUALIZAR.md).
+
+## Desinstalar
+
+Si activaste el acceso remoto, apágalo antes en Ajustes. Después:
+
+```bash
+# Linux y WSL2
+systemctl --user disable --now bandeja
+rm ~/.config/systemd/user/bandeja.service
+systemctl --user daemon-reload
+# macOS
+launchctl bootout gui/$(id -u)/com.bandeja.serve
+rm ~/Library/LaunchAgents/com.bandeja.serve.plist
+# en los dos
+uv tool uninstall bandeja
+```
+
+Tu configuración y tus datos se quedan en las carpetas de arriba; bórralos tú si no los quieres.
+
+## Más documentación
+
+[Primer uso, proyectos y móvil](docs/primer-uso.md) ·
+[Instalación](docs/instalacion.md) · [Configuración y terminal](docs/configuracion.md) ·
+[Plugins y extensiones](docs/extensiones.md) · [El Feed](docs/mazo.md) · [Voz y reuniones](docs/voz-y-reunion.md) ·
+[Demos de tus proyectos](docs/demos.md) · [Reportes y objetivos](docs/reportes-y-objetivos.md) ·
+[Integraciones y OpenCode](docs/integraciones.md) · [Entrar con tu cuenta](docs/cuentas.md) · [Telemetría](docs/privacidad.md)
+
+## Desarrollo
+
+```bash
+git clone https://github.com/sergimassabates1/scrollbuilder && cd scrollbuilder
+uv sync
+uv run pytest -q
+```
+
+Los tests usan un `claude` falso y no gastan cuota. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licencia
+
+[MIT](LICENSE). Sin garantía. Código, fuentes, dependencias y modelos de terceros:
+[TERCEROS.md](TERCEROS.md).

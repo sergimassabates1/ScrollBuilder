@@ -1,0 +1,11 @@
+{
+  "formato": 1,
+  "id": "competidores",
+  "nombre": "Caza Competidores",
+  "descripcion": "Encuentra quién compite contigo, hasta el más escondido.",
+  "version": "1.3.0",
+  "autor": "Bandeja",
+  "licencia": "MIT",
+  "permisos": ["chat.proponer", "chat.skills"],
+  "skills": ["buscar-competidores", "comparar-competidores"]
+}

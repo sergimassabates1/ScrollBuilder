@@ -1,0 +1,351 @@
+"""`bandeja init|doctor|serve|usuario|movil|tablero|plugin`: instala, arranca y comprueba."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import getpass
+import inspect
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from bandeja import __version__, cli_tablero, plugins_cli
+
+if TYPE_CHECKING:
+    from bandeja.config import Config
+    from bandeja.extensiones import Extension
+
+PASSWORD_MIN = 12
+WEB = Path(__file__).resolve().parent / "web"
+
+
+def _parser() -> argparse.ArgumentParser:
+    orden = "scrollbuilder" if Path(sys.argv[0]).stem == "scrollbuilder" else "bandeja"
+    ap = argparse.ArgumentParser(
+        prog=orden, description="Scroll Builder: chats con Claude Code y tablero"
+    )
+    ap.add_argument("--config", type=Path, help="Por defecto, ~/.config/bandeja/config.toml")
+    ap.add_argument("--version", action="version", version=f"bandeja {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    se = sub.add_parser("serve", help="Arranca la API, la web y el planificador")
+    se.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
+    us = sub.add_parser("usuario", help="Crea o cambia el usuario y la contraseña de la web")
+    us.add_argument("nombre")
+    us.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Lee la contraseña (una línea) de la entrada estándar, para scripts y agentes",
+    )
+    ini = sub.add_parser(
+        "init",
+        help="Instala Scroll Builder: comprueba claude, crea config y usuario, arranque automático",
+    )
+    ini.add_argument(
+        "--usuario",
+        help="Usuario de la web (por defecto, el del sistema; con --no-interactivo, obligatorio)",
+    )
+    ini.add_argument(
+        "--password-stdin", action="store_true", help="Lee la contraseña de la entrada estándar"
+    )
+    ini.add_argument(
+        "--no-interactivo", action="store_true", help="No pregunta nada: lo que falte, error"
+    )
+    ini.add_argument("--no-servicio", action="store_true", help="No instala el arranque automático")
+    ini.add_argument("--no-abrir", action="store_true", help="No abre el navegador")
+    doc = sub.add_parser("doctor", help="Dice qué falla y cómo arreglarlo")
+    doc.add_argument(
+        "--servicio",
+        action="store_true",
+        help="Falla (en vez de avisar) si no hay arranque automático",
+    )
+    doc.add_argument(
+        "--informe",
+        action="store_true",
+        help="Salida para pegar en una incidencia: sin rutas personales, usuarios, correos, "
+        "tokens ni nombre del equipo",
+    )
+    mo = sub.add_parser("movil", help="Enseña un QR para conectar un móvil (pide tu contraseña)")
+    mo.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
+    cli_tablero.registrar(sub)
+    plugins_cli.registrar(sub)
+    return ap
+
+
+def _error(texto: str) -> int:
+    print(f"error: {texto}", file=sys.stderr)
+    return 2
+
+
+def _leer_password_stdin() -> str:
+    return sys.stdin.readline().rstrip("\r\n")
+
+
+def _pedir_password() -> str:
+    """Pide la contraseña dos veces por terminal y repite hasta que valga."""
+    print(f"Contraseña de la web: {PASSWORD_MIN} caracteres o más (no se ve al escribirla).")
+    while True:
+        uno = getpass.getpass("Contraseña: ")
+        if len(uno) < PASSWORD_MIN:
+            print(f"Es corta: necesita al menos {PASSWORD_MIN} caracteres. Otra vez.")
+        elif getpass.getpass("Repítela: ") != uno:
+            print("No coinciden. Otra vez.")
+        else:
+            return uno
+
+
+def _pedir_usuario(usuario: str | None, password: str | None) -> tuple[str, str]:
+    if not usuario:
+        propio = getpass.getuser()
+        usuario = input(f"Usuario de la web [{propio}]: ").strip() or propio
+    return usuario, password or _pedir_password()
+
+
+def _interrumpido() -> int:
+    print("\nCancelado: no se ha creado el usuario.", file=sys.stderr)
+    return 130
+
+
+def _usuario(args: argparse.Namespace, auth_path: Path) -> int:
+    from bandeja.auth import crear_usuario
+
+    if args.password_stdin:
+        uno = _leer_password_stdin()  # una sola línea: quien la pasa ya la tiene confirmada
+        if len(uno) < PASSWORD_MIN:
+            return _error(f"la contraseña necesita al menos {PASSWORD_MIN} caracteres")
+    else:
+        try:
+            uno = _pedir_password()
+        except (KeyboardInterrupt, EOFError):
+            return _interrumpido()
+    crear_usuario(auth_path, args.nombre, uno)
+    print(json.dumps({"usuario": args.nombre, "auth": str(auth_path)}))
+    return 0
+
+
+def _init(args: argparse.Namespace) -> int:
+    from bandeja import instalar
+    from bandeja.config import cargar_config, ruta_config
+
+    ruta = (args.config or ruta_config()).expanduser()
+    usuario: str | None = args.usuario
+    password: str | None = _leer_password_stdin() if args.password_stdin else None
+    if password is not None and len(password) < PASSWORD_MIN:
+        return _error(f"la contraseña necesita al menos {PASSWORD_MIN} caracteres")
+    existe = ruta.is_file() and cargar_config(ruta).auth_path.is_file()
+    pedir = None
+    if not existe and (usuario is None or password is None):
+        if args.no_interactivo:
+            return _error("sin usuario: pasa `--usuario <nombre>` y `--password-stdin`")
+        if not sys.stdin.isatty():
+            return _error("sin terminal: pasa `--usuario <nombre>` y `--password-stdin`")
+        pedir = _pedir_usuario  # se pregunta después de comprobar los requisitos
+    try:
+        return instalar.init(
+            args.config,
+            usuario=usuario,
+            password=password,
+            servicio=not args.no_servicio,
+            abrir=not args.no_abrir and not args.no_interactivo,
+            pedir=pedir,
+        )
+    except (KeyboardInterrupt, EOFError):
+        return _interrumpido()
+
+
+def systemd_disponible() -> bool:
+    """¿Puede cada run ir en su propio scope de systemd? Se prueba una vez al arrancar."""
+    if shutil.which("systemd-run") is None:
+        return False
+    try:
+        r = subprocess.run(
+            ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "true"],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+async def _llamar(fn: Any, *args: Any) -> None:
+    if fn is None:
+        return
+    r = fn(*args)
+    if inspect.isawaitable(r):
+        await r
+
+
+TELEMETRIA_CADA_S = 900
+
+
+def _telemetria_arranque(tel: Any) -> None:
+    with contextlib.suppress(Exception):  # nunca impide arrancar
+        tel.al_arrancar()
+
+
+async def _bucle_telemetria(tel: Any) -> None:
+    """Cada 15 min manda lo apuntado si la persona la activó (si no, no hace nada)."""
+    while True:
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(tel.enviar)
+        await asyncio.sleep(TELEMETRIA_CADA_S)
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from bandeja.config import cargar_config, ruta_config
+
+    cfg = cargar_config(args.config)
+    ruta = (args.config or ruta_config()).expanduser().resolve()
+    return servir(cfg, puerto=args.port, config_ruta=ruta)
+
+
+def servir(
+    cfg: Config,
+    *,
+    extra: Sequence[Extension] = (),
+    puerto: int | None = None,
+    config_ruta: Path | None = None,
+) -> int:
+    """Arranca la bandeja con una `Config` ya construida (sin leer TOML) y, además de las
+    extensiones de la config, las de `extra` (las pasa a mano quien embebe la bandeja).
+    `config_ruta` es el TOML del que salió `cfg`: sin él no se añaden proyectos desde la web."""
+    import uvicorn
+
+    from bandeja import sesiones
+    from bandeja.acceso import Acceso, SistemaReal
+    from bandeja.app import crear_app, push_defecto
+    from bandeja.auth import Auth
+    from bandeja.extensiones import Nucleo, registro_de
+    from bandeja.planificador import bucle
+    from bandeja.runner import Runner
+    from bandeja.store import Store
+    from bandeja.telemetria import Telemetria
+    from bandeja.titulos import Titulador
+    from bandeja.uso import Sondeo
+    from bandeja.webpush import bucle as bucle_push
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    if not cfg.auth_path.is_file():
+        return _error(f"no hay usuario ({cfg.auth_path}); créalo con `bandeja usuario <nombre>`")
+    if cfg.terminal:
+        from bandeja.terminal import extension as terminal
+
+        extra = (*extra, terminal())
+    registro = registro_de(cfg, extra)
+    cfg.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    store = Store(cfg.store_path)
+    systemd = systemd_disponible()
+    runner = Runner(store, cfg, systemd=systemd, registro=registro)
+    sondeo = Sondeo(store, runner.claude_bin)
+    titulador = Titulador(store, runner.claude_bin)
+    auth = Auth(cfg.auth_path)
+    nucleo = Nucleo(store=store, cfg=cfg, runner=runner, registro=registro)
+    tel = Telemetria(cfg.data_dir)  # Apagada hasta que la persona la activa
+    nucleo.extra["sondeo_uso"] = (
+        sondeo.lanzar
+    )  # un solo sondeo del uso: el de `/api/uso` y el de las extensiones
+    # Web Push; las extensiones pueden añadir avisos de una vez (`Extension.avisos_push`).
+    push = push_defecto(cfg, extras=lambda st, ahora: registro.avisos_push(nucleo, st, ahora))
+    nucleo.extra["push"] = push  # el planificador avisa si el respaldo falla seguido
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: Any) -> AsyncIterator[None]:
+        log = logging.getLogger("bandeja")
+        # El oído de la voz se carga ya y se queda cargado: la primera llamada o dictado del día no
+        # espera al modelo. En un hilo, para no retrasar el arranque; si falla, carga al primer uso.
+        precargar = getattr(_app.state, "precargar_voz", None)
+        if callable(precargar):
+            asyncio.get_running_loop().run_in_executor(None, precargar)
+        if not systemd:
+            log.warning("sin systemd-run: un reinicio de Scroll Builder cortará los runs en marcha")
+        log.info("runs tras el reinicio: %s", await runner.recover())
+        rellenadas = runner.rellenar_actividad()  # Una vez, las de antes
+        if rellenadas:
+            log.info("último mensaje rellenado en %d conversaciones", rellenadas)
+        migradas = sesiones.migrar(store, datetime.now(UTC))  # Una vez, las de antes
+        if migradas:
+            log.info("automáticas y vistas migradas en %d conversaciones", migradas)
+        for e in registro.extensiones:
+            await _llamar(e.al_arrancar, nucleo)
+        tarea = asyncio.create_task(bucle(nucleo))
+        avisos = asyncio.create_task(bucle_push(push, store))  # Con el móvil bloqueado
+        await asyncio.to_thread(_telemetria_arranque, tel)
+        envios = asyncio.create_task(_bucle_telemetria(tel))
+        try:
+            yield
+        finally:
+            tarea.cancel()
+            avisos.cancel()
+            envios.cancel()
+            for e in registro.extensiones:
+                with contextlib.suppress(Exception):
+                    await _llamar(e.al_parar, nucleo)
+
+    datos = json.loads(cfg.auth_path.read_text(encoding="utf-8"))
+    app = crear_app(
+        store,
+        runner,
+        auth,
+        cfg,
+        static_dir=WEB,
+        usuario=str(datos["usuario"]),
+        lifespan=lifespan,
+        sondeo_uso=sondeo.lanzar,
+        titulador=titulador,
+        registro=registro,
+        push=push,
+        acceso=Acceso(cfg.auth_path.parent, puerto or cfg.port, SistemaReal()),
+        telemetria=tel,
+        config_ruta=config_ruta,
+    )
+    uvicorn.run(
+        app,
+        host="127.0.0.1",  # solo local: desde fuera se entra por Tailscale o un túnel
+        port=puerto or cfg.port,
+        proxy_headers=False,
+        log_level="info",
+        timeout_graceful_shutdown=5,  # un chat abierto (SSE) no retrasa el apagado
+    )
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.config:  # `bandeja tablero` y los runs leen la misma config
+        os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())
+    if args.cmd == "tablero":
+        return cli_tablero.main(args)
+    if args.cmd == "plugin":
+        from bandeja.config import cargar_config
+
+        return plugins_cli.main(args, cargar_config(args.config).data_dir)
+    if args.cmd == "init":
+        return _init(args)
+    if args.cmd == "doctor":
+        from bandeja import instalar
+
+        return instalar.doctor(args.config, servicio_exigido=args.servicio, informe=args.informe)
+    if args.cmd == "movil":
+        from bandeja import movil_cli
+        from bandeja.config import cargar_config
+
+        return movil_cli.main(cargar_config(args.config), args.port)
+    if args.cmd == "usuario":
+        from bandeja.config import cargar_config
+
+        return _usuario(args, cargar_config(args.config).auth_path)
+    return _serve(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

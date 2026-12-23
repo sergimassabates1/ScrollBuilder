@@ -1,0 +1,195 @@
+"""Ayudas para los tests de web en un navegador real (Playwright para Node).
+
+Si `PLAYWRIGHT_NODE` (la carpeta del paquete `playwright` de Node) no está puesta, o no hay `node`, los
+tests que usan `requiere_playwright` se saltan. Con `BANDEJA_CAPTURAS` guardan las capturas en esa
+carpeta (si no, en una temporal). Servidor real con uvicorn, runner falso y datos ficticios.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+import zlib
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+import uvicorn
+
+from bandeja.app import crear_app
+from bandeja.auth import Auth, crear_usuario
+from bandeja.config import Config
+from bandeja.extensiones import Registro
+from bandeja.store import Store
+from bandeja.telemetria import Telemetria
+
+WEB = Path(__file__).resolve().parents[1] / "src" / "bandeja" / "web"
+FIXTURES = Path(__file__).parent / "fixtures"
+USUARIO = "ana"
+CLAVE = "una-contraseña-larga"
+PLAYWRIGHT = Path(os.environ["PLAYWRIGHT_NODE"]) if os.environ.get("PLAYWRIGHT_NODE") else None
+requiere_playwright = pytest.mark.skipif(
+    not (shutil.which("node") and PLAYWRIGHT and PLAYWRIGHT.is_dir()),
+    reason="sin Playwright para Node (PLAYWRIGHT_NODE)",
+)
+
+
+class RunnerFalso:
+    """Un runner que no ejecuta nada: crea la sesión y el run en el store y recuerda los adjuntos."""
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+        self.adjuntos: list[list[dict[str, Any]] | None] = []
+        self.prompts: list[str] = []
+
+    def new_session(
+        self, scope: str, title: str, task_id: str | None, owner: str, model: str | None = None
+    ) -> str:
+        sid = f"s{len(self.prompts) + 1}"
+        self.store.set(
+            "sessions", sid, {"scope": scope, "title": title, "task": task_id, "owner": owner}, None
+        )
+        return sid
+
+    async def start(
+        self,
+        session_id: str,
+        prompt: str,
+        display: str | None = None,
+        adjuntos: list[dict[str, Any]] | None = None,
+        responde_a: str | None = None,
+        respuestas: list[dict[str, Any]] | None = None,
+    ) -> str:
+        self.adjuntos.append(adjuntos)
+        self.prompts.append(prompt)
+        rid = f"r{len(self.prompts)}"
+        self.store.set(
+            "runs", rid, {"session": session_id, "status": "done", "prompt": prompt}, None
+        )
+        return rid
+
+    async def subscribe(self, session_id: str) -> AsyncIterator[dict[str, Any]]:
+        return
+        yield {}  # pragma: no cover - hace de esto un generador vacío
+
+    async def stop(self, session_id: str) -> int:
+        return 0
+
+
+def config(tmp_path: Path) -> Config:
+    """La `Config` de un servidor de prueba: un proyecto, y todo lo que escribe dentro de `tmp_path`."""
+    return Config.model_validate(
+        {
+            "data_dir": tmp_path,
+            "auth_path": tmp_path / "auth.json",
+            "adjuntos_dir": tmp_path / "a",
+            "visuales_dir": tmp_path / "v",
+            "proyectos": {"demo": {"repo": str(tmp_path), "name": "Demo"}},
+        }
+    )
+
+
+@contextmanager
+def servidor(
+    tmp_path: Path,
+    store: Store,
+    runner: Any = None,
+    registro: Registro | None = None,
+    transcriptor: Any = None,
+    acceso: Any = None,
+    cfg: Config | None = None,
+    config_ruta: Path | None = None,
+    telemetria: Telemetria | None = None,
+) -> Iterator[str]:
+    """Levanta la bandeja en un puerto libre y devuelve su URL; la apaga al salir."""
+    crear_usuario(tmp_path / "auth.json", USUARIO, CLAVE)
+    # Si la copia trae a dónde enviar, la primera visita saca la tarjeta «Datos de uso» (fixed, z-index
+    # 60) y tapa los clics de los guiones. Quien prueba ya decidió «No, gracias»: nada se envía.
+    if telemetria is None:
+        telemetria = Telemetria(tmp_path)
+        telemetria.rechazar()
+    app = crear_app(
+        store,
+        runner,
+        Auth(tmp_path / "auth.json"),
+        cfg or config(tmp_path),
+        config_ruta=config_ruta,
+        static_dir=WEB,
+        usuario=USUARIO,
+        registro=registro,
+        transcriptor=transcriptor,
+        telemetria=telemetria,
+        acceso=acceso,
+    )
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        puerto = sk.getsockname()[1]
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="warning"))
+    hilo = threading.Thread(target=srv.run, daemon=True)
+    hilo.start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    assert srv.started
+    try:
+        yield f"http://127.0.0.1:{puerto}/"
+    finally:
+        srv.should_exit = True
+        hilo.join(5)
+
+
+def carpeta_capturas(tmp_path: Path) -> Path:
+    carpeta = Path(os.environ.get("BANDEJA_CAPTURAS") or tmp_path / "capturas")
+    carpeta.mkdir(parents=True, exist_ok=True)
+    return carpeta
+
+
+def guion(
+    nombre: str, url: str, carpeta: Path, timeout: int = 240, extra: list[str] | None = None
+) -> dict[str, Any]:
+    """Corre un guion de Playwright de `fixtures/` y devuelve el JSON de su última línea."""
+    assert PLAYWRIGHT is not None
+    r = subprocess.run(
+        ["node", str(FIXTURES / nombre), str(PLAYWRIGHT), url, str(carpeta), *(extra or [])],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    salida: dict[str, Any] = json.loads(r.stdout.strip().splitlines()[-1])
+    return salida
+
+
+def png(ruta: Path, tono: int, w: int = 640, h: int = 400) -> None:
+    """Un PNG de colores distintos según `tono` (sin dependencias)."""
+    filas = b"".join(
+        b"\x00"
+        + bytes(
+            v
+            for x in range(w)
+            for v in ((tono * 40 + x * 90 // w) % 256, 90 + 140 * y // h, 200 - tono * 20)
+        )
+        for y in range(h)
+    )
+
+    def trozo(tipo: bytes, datos: bytes) -> bytes:
+        crc = zlib.crc32(tipo + datos) & 0xFFFFFFFF
+        return struct.pack(">I", len(datos)) + tipo + datos + struct.pack(">I", crc)
+
+    cab = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    ruta.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + trozo(b"IHDR", cab)
+        + trozo(b"IDAT", zlib.compress(filas))
+        + trozo(b"IEND", b"")
+    )

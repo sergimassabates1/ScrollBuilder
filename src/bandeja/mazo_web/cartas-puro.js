@@ -1,0 +1,432 @@
+"use strict";
+// El Mazo de cartas: la lógica que no toca el DOM. Reparte lo que la Bandeja ya tiene en los 9 tipos de
+// carta, lo agrupa por proyecto y dice qué se puede contestar en cada tipo. cartas.js la usa desde `window.SBC_PURO`;
+// tests/js/cartas.test.js la carga con `require` y la ejercita con `node --test`.
+// Nombre interno `cartas`: «mazo» es el nombre de las colecciones `mazo` y `mazo_entradas`.
+(function (root) {
+  // --- los tipos del núcleo (una extensión añade los suyos con `registrarTipo`): sello (color), nombre y respuestas fijas ----------------------------------------------------
+  // `sello` es el color del lacre; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
+  const TIPOS = {
+    pregunta: { id: "pregunta", nombre: "Pregunta", sello: "#2a63e8", detalle: "Eliges una de 2 a 4 opciones", respuestas: ["A-D", "Otra…"] },
+    sino: { id: "sino", nombre: "Sí / No", sello: "#c42b22", detalle: "Una decisión cerrada", respuestas: ["Sí", "No", "No importa"] },
+    demostracion: { id: "demostracion", nombre: "Demostración", sello: "#1fa855", detalle: "La IA te enseña algo hecho", respuestas: ["Visto", "No me importa"] },
+  };
+  const ORDEN = ["pregunta", "sino", "demostracion"];
+
+  // --- el color de cada proyecto (canto del montón y lomo de la carta). Sin morado. --------------------------------
+  // Tres paradas por proyecto (el lomo es un degradado). Los que no tienen color propio toman uno por su nombre.
+  const COLORES = {
+    "*": { a: "#cfc9bd", b: "#e9e6df", c: "#fbfaf6" }, // «Para todos»: perla neutra, de ningún proyecto
+  };
+  // Una extensión (o el usuario) da color propio a sus proyectos: `{ scope: { a, b, c } }`.
+  const registrarColores = (colores) => { Object.assign(COLORES, colores || {}); };
+  // El logo de cada proyecto (lo da una extensión): `{ scope: ruta }`, solo rutas de esta web. Sin logo se pinta su inicial.
+  const LOGOS = {};
+  const registrarLogos = (logos) => { for (const [s, r] of Object.entries(logos || {})) if (/^\/(ext|static)\/[\w./-]+\.(svg|png)$/.test(String(r))) LOGOS[s] = r; };
+  const logoProyecto = (scope) => (Object.hasOwn(LOGOS, String(scope || "")) ? LOGOS[scope] : null);
+  // Sin morado: ni violeta (260-300°) ni índigo (240-260°). Verdes, azules, ámbares, corales y arenas.
+  const RESERVA = [
+    { a: "#2f9d8f", b: "#6fd4c0", c: "#bfeede" },
+    { a: "#d9743c", b: "#f4ab62", c: "#f8d2a6" },
+    { a: "#4a8fd6", b: "#7cc2ee", c: "#c9e6f8" },
+    { a: "#c9573f", b: "#f08a6e", c: "#f8c6b4" },
+    { a: "#8a9a3b", b: "#bcd062", c: "#e3edb4" },
+  ];
+  function hash(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+  function colorProyecto(scope) {
+    const s = String(scope || "");
+    return COLORES[s] || RESERVA[hash(s) % RESERVA.length];
+  }
+  // Contraste WCAG entre dos colores #rrggbb: el texto del lomo tiene que leerse sobre todo su degradado.
+  function luminancia(hex) {
+    const n = parseInt(String(hex).replace("#", ""), 16);
+    const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contraste(x, y) {
+    const a = luminancia(x), b = luminancia(y);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+  // El color de texto (blanco o casi negro) que más se lee sobre un fondo: el de las píldoras de tipo.
+  const tintaSobre = (hex) => (contraste(hex, "#ffffff") >= contraste(hex, "#08090b") ? "#ffffff" : "#08090b");
+  // El matiz (0-360) de un #rrggbb: para comprobar que ningún color del mazo cae en el morado.
+  function matiz(hex) {
+    const n = parseInt(String(hex).replace("#", ""), 16);
+    const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 0;
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return Math.round(((h * 60) + 360) % 360);
+  }
+
+  // --- texto de las opciones -----------------------------------------------------------------------------------------
+  const REC = /\s*\((?:recomendada|recommended)\)\s*$/i;
+  const esRec = (t) => REC.test(String(t || ""));
+  const quitaLetra = (t) => String(t || "").replace(/^\s*[A-Za-z0-9][).:]\s+/, "");
+  const quitaRec = (t) => String(t || "").replace(REC, "").trim(); // lo que se manda al contestar: igual que la Bandeja
+  const limpia = (t) => quitaLetra(String(t || "").replace(REC, "")).trim();
+  // «A) 9 € al mes: más altas, menos margen» → título «9 € al mes» y efecto «más altas, menos margen».
+  function partirOpcion(texto) {
+    const limpio = limpia(texto);
+    const m = /\s(?:—|–|-|→)\s|:\s/.exec(limpio);
+    if (!m) return { titulo: limpio, efecto: "" };
+    return { titulo: limpio.slice(0, m.index).trim(), efecto: limpio.slice(m.index + m[0].length).trim() };
+  }
+  const esSi = (t) => /^s[ií](?![\p{L}\p{N}])/iu.test(t);
+  const esNo = (t) => /^no(?![\p{L}\p{N}])/iu.test(t);
+  // Exactamente dos opciones: una que empieza por Sí y otra por No (en cualquier orden).
+  function esSiNo(opciones) {
+    const l = (opciones || []).map((o) => limpia(typeof o === "string" ? o : o && o.label));
+    return l.length === 2 && ((esSi(l[0]) && esNo(l[1])) || (esNo(l[0]) && esSi(l[1])));
+  }
+  // La petición de permiso de una sesión (`pedir_permiso`): Sí, esta vez / Sí, siempre / No.
+  const esPermiso = (q) => !!q && (!!q.permiso || /^permiso$/i.test(String(q.header || "").trim()));
+
+  // --- de dónde sale cada carta -----------------------------------------------------------------------------------------
+  // `fuente`: "tarea" (la pregunta de una tarea), "chat" (una pregunta con botones), "visual" (una imagen por juzgar),
+  // "aprendizaje", "objetivo", "oportunidad", "recordatorio" y "reparto". Función pura: mismo dato, mismo tipo.
+  function tipoDe(fuente, dato) {
+    const it = dato || {};
+    if (fuente === "visual") return "demostracion";
+    if (TIPO_DE_FUENTE[fuente]) return TIPO_DE_FUENTE[fuente];
+    if (fuente === "aviso") return "demostracion"; // lo que el editor decidió sin el usuario: se lee y se da por visto
+    if (fuente === "tarea") return esSiNo(it.options || []) ? "sino" : "pregunta";
+    // una pregunta con botones de una conversación: manda la primera pregunta
+    const q = (it.questions || [])[0] || {};
+    if (q.informativo === true && (it.questions || []).length === 1) return "demostracion"; // un aviso para leer: «Visto»
+    if (esPermiso(q)) return "sino";
+    if (q.multiSelect) return "pregunta";
+    if ((it.questions || []).length === 1 && esSiNo(q.options || [])) return "sino";
+    return "pregunta";
+  }
+
+  // --- la carta: lo mismo para todas las fuentes ------------------------------------------------------------------------
+  const ID_VISUAL = /^[0-9a-f]{32}$/;
+  const juntar = (...partes) => partes.filter((p) => p && String(p).trim()).map((p) => String(p).trim());
+  const fechaCorta = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
+    if (!m) return "";
+    const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    return `${Number(m[3])} ${meses[Number(m[2]) - 1]}`;
+  };
+  const LARGO = 120; // un enunciado más largo no cabe de título: manda el título de la tarea
+  const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : {}) } : null);
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+  // La redacción del editor del Mazo (`it.redaccion`) sustituye lo que se ve de la carta, nunca lo que se manda al
+  // contestar (`texto` de cada opción). Sin redacción con título, la carta es la de siempre.
+  const redaccionDe = (it) => (it && it.redaccion && typeof it.redaccion === "object" && String(it.redaccion.titulo || "").trim() ? it.redaccion : null);
+  // Los pasos y las opciones se reescriben solo si la redacción tiene los mismos pasos y las mismas opciones por paso. Y un paso
+  // solo se reescribe si la recomendada de la redacción es la misma (mismo índice) que la del original: el texto se empareja por
+  // posición, y si el modelo reordenó las opciones una etiqueta acabaría sobre la respuesta de otra. Ante la duda, el paso original.
+  const mismasRec = (op, r) => {
+    const rr = r.map((x, k) => (esRec(x && x.label) ? k : -1)).filter((k) => k >= 0);
+    const orig = op.map((o, k) => (o.rec ? k : -1)).filter((k) => k >= 0);
+    return rr.length <= 1 && rr.length === orig.length && rr.every((k, j) => k === orig[j]);
+  };
+  function conRedaccionEnPasos(pasos, red) {
+    const rp = Array.isArray(red.pasos) ? red.pasos : [];
+    const coincide = rp.length === pasos.length && pasos.every((p, i) => rp[i] && Array.isArray(rp[i].opciones) && rp[i].opciones.length === p.opciones.length);
+    if (!coincide) return pasos;
+    return pasos.map((p, i) => {
+      if (!mismasRec(p.opciones, rp[i].opciones)) return p;
+      return {
+        ...p,
+        pregunta: String(rp[i].pregunta || "").trim() || p.pregunta,
+        opciones: p.opciones.map((o, k) => {
+          const r = rp[i].opciones[k] || {};
+          const label = quitaRec(r.label);
+          return { ...o, label: label || o.label, efecto: r.efecto != null && String(r.efecto).trim() ? String(r.efecto) : o.efecto };
+        }),
+      };
+    });
+  }
+  // Lo que cambia en la carta (título, subtítulo, Hicimos/Necesito/Desbloquea, pasos, enlace, ficha y tema) cuando hay redacción.
+  function conRedaccion(carta, red) {
+    if (!red) return { ...carta, enlace: null, ficha: [], tema: "" };
+    // Un permiso, un bloqueo del PC o un aviso (`fija: true`, que pone el código y no el modelo) se leen enteros: su redacción
+    // fija recorta la pregunta y no lleva el «por qué» ni «Si no contestas». Solo se enseña de dónde vienen.
+    if (red.fija === true) return { ...carta, tema: String(red.tema || "").trim(), enlace: null, ficha: [] };
+    return {
+      ...carta, tema: String(red.tema || "").trim(),
+      titulo: String(red.titulo).trim(), texto: String(red.subtitulo || "").trim(),
+      detalle: juntar(red.hicimos && `Hicimos: ${String(red.hicimos).trim()}`, red.necesito && `Necesito: ${String(red.necesito).trim()}`, red.desbloquea && `Desbloquea: ${String(red.desbloquea).trim()}`),
+      pasos: conRedaccionEnPasos(carta.pasos, red),
+      enlace: red.enlace ? String(red.enlace) : null, ficha: (Array.isArray(red.ficha) ? red.ficha : []).map(String).filter((f) => f.trim()),
+    };
+  }
+
+  function cartaTarea(it) {
+    const texto = String(it.text || "");
+    const corto = texto && texto.length <= LARGO;
+    const opciones = (it.options || []).map((o, i) => { const p = partirOpcion(o); return { i, label: p.titulo || limpia(o), efecto: p.efecto, rec: i === it.recommended || esRec(o), imagen: null, texto: String(o) }; });
+    const cifras = [];
+    if (it.due) cifras.push({ k: "Vence", v: fechaCorta(it.due) || String(it.due) });
+    const colg = Math.max(Number(it.colgadasTotal || 0), (it.colgadas || []).length);
+    if (colg) cifras.push({ k: "Desbloquea", v: plural(colg, "tarea", "tareas") });
+    return conRedaccion({
+      titulo: corto ? texto : String(it.title || texto), texto: corto ? String(it.title || "") : texto,
+      detalle: [], medios: (it.visuales || []).map(medioDe).filter(Boolean), pasos: [{ header: it.id, pregunta: texto || it.title, multi: false, opciones }], cifras,
+      sesion: null, tarea: it.id,
+    }, redaccionDe(it));
+  }
+  // Un «Bloqueo manual en PC» llega como «acción · Cómo: pasos» (bloqueo_pc.py): la acción es el título y los pasos, el texto, cada
+  // uno en su línea si van numerados desde «1)». `null` si no lo es o no trae pasos.
+  function partirBloqueo(q) {
+    const m = q && q.bloqueoPc === true ? /^([\s\S]+?) · Cómo: ([\s\S]+)$/.exec(String(q.question || "")) : null;
+    if (!m) return null;
+    const pasos = m[2].trim();
+    return { accion: m[1].trim(), pasos: /^1[).]\s/.test(pasos) ? pasos.replace(/\s+(?=\d{1,2}[).]\s)/g, "\n") : pasos };
+  }
+  function cartaChat(it) {
+    const qs = it.questions || [];
+    const q0 = qs[0] || {};
+    const pasos = qs.map((q) => ({
+      header: q.header || "", pregunta: q.question || "", multi: !!q.multiSelect, informativo: q.informativo === true, permiso: esPermiso(q), bloqueo: q.bloqueoPc === true,
+      opciones: (q.options || []).map((o, i) => ({ i, label: limpia(o.label), efecto: o.description || "", rec: esRec(o.label), imagen: ID_VISUAL.test(String(o.imagen || "")) ? o.imagen : null, texto: quitaRec(o.label) })),
+    }));
+    const medios = [];
+    // Lo propio de la pregunta y lo que se enseñó en el mismo turno: el usuario lo ve aquí sin abrir el chat.
+    for (const v of [q0.visual, ...(it.visuales || [])]) {
+      const m = medioDe(v);
+      if (m && !medios.some((x) => x.id === m.id)) medios.push(m);
+    }
+    const por = q0.por_que && q0.por_que.texto;
+    const bloqueo = partirBloqueo(q0);
+    const cifras = [];
+    if (it.diasEsperando >= 3) cifras.push({ k: "Esperando", v: plural(it.diasEsperando, "día", "días") });
+    const colg = Math.max(Number(it.colgadasTotal || 0), (it.colgadas || []).length);
+    if (colg) cifras.push({ k: "Desbloquea", v: plural(colg, "tarea", "tareas") });
+    return conRedaccion({
+      titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? bloqueo.pasos : String(por || (q0.informativo ? "" : it.title) || ""),
+      detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
+      medios, pasos, cifras, sesion: it.session || null, tarea: it.task || null,
+    }, redaccionDe(it));
+  }
+  // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.
+  function cartaAviso(it) {
+    return { titulo: String(it.titulo || ""), texto: String(it.texto || ""), detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null };
+  }
+  function cartaVisual(it) {
+    return {
+      titulo: String(it.titulo || it.title || ""), texto: String(it.nota || it.title || ""), detalle: [],
+      medios: [medioDe({ ...it, clase: it.clase || "imagen" })].filter(Boolean), pasos: [], cifras: [],
+      sesion: it.session || null, tarea: it.task || null,
+    };
+  }
+  const CONSTRUYE = { tarea: cartaTarea, chat: cartaChat, visual: cartaVisual, aviso: cartaAviso };
+  // Qué tipo de carta sale de cada fuente que añade una extensión (`registrarTipo`), y lo que cada tipo pide además.
+  const TIPO_DE_FUENTE = {};
+  const RESPUESTAS = {}; // id del tipo -> (carta, paso) => respuestas
+  const ACEPTA = new Set(); // tipos que se aceptan o se rechazan con un gesto (una regla, un objetivo…): deslizar elige la principal
+  const PORTADA = new Set(); // tipos que, sin medio, llevan una portada de relleno en el feed
+
+  // Lo que se pinta de cada tarjeta y a qué proyecto va. Una regla de todos los proyectos (o de varios) va en «Para todos».
+  function cartaDe(fuente, it) {
+    const c = CONSTRUYE[fuente](it);
+    const scopes = Array.isArray(it.scopes) ? it.scopes : null;
+    const paraTodos = !it.scope || it.scope === "*" || (scopes && scopes.length !== 1);
+    return {
+      key: it.key, id: it.id, fuente, tipo: tipoDe(fuente, it), scope: paraTodos ? "*" : it.scope, since: it.since || "", dato: it,
+      prioridad: it.prioridad && it.prioridad.nivel ? it.prioridad.nivel : 3, motivos: (it.prioridad && it.prioridad.motivos) || [],
+      enlace: null, ficha: [], tema: "", editor: it.editor || null,
+      ...c,
+    };
+  }
+
+  // Todas las cartas de la Bandeja (`/api/bandeja`), de la más antigua a la más reciente: lo que lleva esperando, primero.
+  // `oportunidades_por_validar` es la fuente del tipo Oportunidad: aún no existe en el servidor,
+  // así que hoy no llega ninguna; el tipo ya está listo para cuando llegue.
+  // La fila de cifras de una carta con tarea: VENCE (`due` de la tarea), DESBLOQUEA (cuántas tareas esperan esta) y OBJETIVO (el nombre
+  // del objetivo `goal` de la tarea). Solo lo que la tarea tiene; lo que la carta ya traía no se repite. Como mucho 3.
+  function cifrasConTarea(carta, tarea, objetivo) {
+    const out = [...carta.cifras];
+    const tiene = (k) => out.some((x) => x.k === k);
+    if (tarea && tarea.due && !tiene("Vence")) out.unshift({ k: "Vence", v: fechaCorta(tarea.due) || String(tarea.due) });
+    const nombre = objetivo && (objetivo.short || objetivo.title);
+    if (nombre && !tiene("Objetivo")) out.push({ k: "Objetivo", v: String(nombre) });
+    const orden = ["Vence", "Desbloquea", "Objetivo"];
+    return out.sort((a, b) => (orden.indexOf(a.k) + 1 || 9) - (orden.indexOf(b.k) + 1 || 9)).slice(0, 3);
+  }
+  // Cada fuente: `[clave de /api/bandeja, fuente, elementos?]`. `elementos(b)` (opcional) da la lista cuando no es `b[clave]` tal cual.
+  const FUENTES = [["preguntas", "tarea"], ["preguntas_chat", "chat"], ["visuales_por_juzgar", "visual"], ["avisos_editor", "aviso"]];
+  // `tareaDe(id)` y `objetivoDe(id)` (opcionales) dan la tarea y su objetivo del tablero para la fila de cifras.
+  function repartir(b, ocultas, tareaDe, objetivoDe) {
+    const fuera = ocultas || new Set();
+    const out = [];
+    for (const [clave, fuente, elementos] of FUENTES) {
+      for (const it of (elementos ? elementos(b) : b && Array.isArray(b[clave]) ? b[clave] : [])) {
+        if (!it || !it.key || fuera.has(it.key)) continue;
+        const c = cartaDe(fuente, it);
+        if (c.tarea && tareaDe) { const t = tareaDe(c.tarea); if (t) c.cifras = cifrasConTarea(c, t, t.goal && objetivoDe ? objetivoDe(t.goal) : null); }
+        out.push(c);
+      }
+    }
+    const ms = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
+    // Primero lo más prioritario (1 antes que 3); a igual prioridad, lo que lleva más esperando.
+    return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
+  }
+
+  // `{ proyectos: [{scope, cartas, tipos: [{tipo, n}]}], paraTodos: {…} | null, total, nProyectos }`. Los proyectos con más
+  // cartas, primero; a igual cantidad, por nombre. `nombre(scope)` da el nombre que ve el usuario.
+  function resumenTipos(cartas) {
+    return ORDEN.map((t) => ({ tipo: t, n: cartas.filter((c) => c.tipo === t).length })).filter((x) => x.n > 0);
+  }
+  function agrupar(cartas, nombre) {
+    const nom = nombre || ((s) => s);
+    const por = new Map();
+    const todos = [];
+    for (const c of cartas) {
+      if (c.scope === "*") { todos.push(c); continue; }
+      if (!por.has(c.scope)) por.set(c.scope, []);
+      por.get(c.scope).push(c);
+    }
+    // Primero el proyecto con la carta más prioritaria (P1 antes que P3); a igual prioridad, el de más cartas; luego por nombre.
+    const mejor = (lista) => Math.min(...lista.map((c) => c.prioridad));
+    const proyectos = [...por.entries()]
+      .map(([scope, lista]) => ({ scope, nombre: nom(scope), cartas: lista, tipos: resumenTipos(lista), prioridad: mejor(lista) }))
+      .sort((a, b) => a.prioridad - b.prioridad || b.cartas.length - a.cartas.length || String(a.nombre).localeCompare(String(b.nombre), "es"));
+    return { proyectos, paraTodos: todos.length ? { scope: "*", nombre: "Para todos", cartas: todos, tipos: resumenTipos(todos) } : null, total: cartas.length, nProyectos: proyectos.length };
+  }
+
+  // --- las respuestas de una carta ---------------------------------------------------------------------------------------
+  // Cada respuesta: `{ id, label, primaria?, rec?, efecto?, i? }`. La primera es la principal (lleva el pulso) si `primaria`.
+  // Pregunta: A-D (la recomendada, primero) y «Otra…». Sí/No: Sí, No y No importa (en un permiso, Sí esta vez / No / Sí siempre).
+  function respuestasDe(carta, paso) {
+    const t = carta.tipo;
+    const p = (carta.pasos || [])[paso || 0] || { opciones: [] };
+    if (t === "pregunta") {
+      const ops = (p.opciones || []).map((o) => ({ id: `op${o.i}`, label: o.label, efecto: o.efecto, rec: !!o.rec, i: o.i, imagen: o.imagen || null }));
+      const orden = ops.map((o, k) => ({ o, k })).sort((a, b) => Number(!!b.o.rec) - Number(!!a.o.rec) || a.k - b.k).map((x) => x.o);
+      if (orden[0] && orden[0].rec) orden[0].primaria = true;
+      return [...orden, { id: "otra", label: "Otra…", efecto: "voz, texto o imagen" }];
+    }
+    if (t === "sino") {
+      const ops = p.opciones || [];
+      if (p.permiso) {
+        const esta = ops.find((o) => /esta vez/i.test(o.label)) || ops.find((o) => esSi(o.label));
+        const siempre = ops.find((o) => /siempre/i.test(o.label));
+        const no = ops.find((o) => esNo(o.label));
+        return [
+          { id: "si", label: "Sí", efecto: esta ? esta.efecto : "", i: esta ? esta.i : 0 },
+          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : 2 },
+          ...(siempre ? [{ id: "siempre", label: "Sí, siempre", efecto: siempre.efecto, i: siempre.i }] : []),
+        ];
+      }
+      const si = ops.find((o) => esSi(o.label)), no = ops.find((o) => esNo(o.label));
+      return [
+        { id: "si", label: "Sí", efecto: si ? si.efecto : "", rec: !!(si && si.rec), primaria: !!(si && si.rec), i: si ? si.i : 0 },
+        { id: "no", label: "No", efecto: no ? no.efecto : "", rec: !!(no && no.rec), primaria: !!(no && no.rec), i: no ? no.i : 1 },
+        { id: "noimporta", label: "No importa", efecto: "lo decide el equipo" },
+      ];
+    }
+    if (t === "demostracion") return [{ id: "visto", label: "Visto", primaria: true }, { id: "nomeimporta", label: "No me importa" }];
+    if (RESPUESTAS[t]) return RESPUESTAS[t](carta, paso || 0);
+    return [];
+  }
+
+  // --- «Top 5 de hoy» y los gestos de la carta ------------------------------------------------------------------
+  const TOP_N = 5;
+  // Las `n` cartas de más impacto de todos los proyectos. `repartir` ya las deja ordenadas (prioridad y luego antigüedad).
+  function top(cartas, n) { return (cartas || []).slice(0, n == null ? TOP_N : n); }
+  // El montón del Mazo (bandeja/DESIGN.md): un canto por cada carta que sigue a la de arriba, como mucho 5. Con una sola, ninguno.
+  const CANTOS_MAX = 5;
+  const cantos = (n) => Math.min(CANTOS_MAX, Math.max(0, (Number(n) || 0) - 1));
+  // «Qué incluye» del Top 5: de qué proyectos vienen las cartas, en el orden en que aparecen (el de más prioridad primero).
+  function proyectosDe(cartas) {
+    const m = new Map();
+    for (const c of cartas || []) m.set(c.scope, (m.get(c.scope) || 0) + 1);
+    return [...m].map(([scope, n]) => ({ scope, n }));
+  }
+
+  // Una carta con dinero, algo legal o irreversible, o que el editor dejó «esperar» (no caduca: solo la decide el usuario), se contesta
+  // tocando: deslizar a la derecha nunca la elige. Devuelve el motivo en llano, o "" si se puede deslizar.
+  const DINERO = /€|\$|\busd\b|\bd[oó]lares?\b|\beuros?\b|\bpagar\b|\bgastar\b|\bautorizas\b|\bcompr(ar|amos|a|o|e|emos|aremos)\b|\bcontrat(ar|amos|a|o|e|emos)\b|\bsuscripci[oó]n\b/i;
+// Lo legal o irreversible escrito en el texto, para las cartas que el editor aún no ha clasificado (sin `por_que` ni `vence`).
+const SENSIBLE = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|registro|autoridad)|hacienda|borr(ar|amos|a|o|e|emos)|elimin(ar|amos|a|o|e|emos)|public(ar|amos|a|o|e|emos)|env[ií](ar|amos|a|o|e|emos) (el |un )?(correo|email|mensaje)|irreversible|no se puede deshacer)\b/i;
+  function pideTocar(c) {
+    const it = (c && c.dato) || {};
+    const qs = it.questions || [];
+    const q0 = qs[0] || {};
+    const por = String((q0.por_que && q0.por_que.tipo) || (it.por_que && it.por_que.tipo) || "").toLowerCase();
+    if (por === "legal") return "es legal";
+    if (por === "irreversible") return "no se puede deshacer";
+    if (c.tipo === "sino" && (c.pasos || []).some((p) => p.permiso)) return "es un permiso";
+    if (it.vence && it.vence.alVencer === "esperar") return "solo la decides tú";
+    const texto = [c.titulo, c.texto, ...(c.detalle || []), ...(c.pasos || []).flatMap((p) => [p.pregunta, ...(p.opciones || []).map((o) => `${o.label} ${o.efecto || ""}`)])].join(" ");
+    if (it.legal === true) return "es legal";
+    if (it.irreversible === true) return "no se puede deshacer";
+    if (DINERO.test(texto)) return "mueve dinero";
+    if (SENSIBLE.test(texto)) return "puede ser legal o irreversible";
+    return "";
+  }
+  // Lo que deslizar a la derecha contesta: la recomendada de una pregunta o Sí/No de un solo paso, o «Visto», «Vale» o «Correcto»
+  // en las que solo se aceptan. `null` con su motivo si esa carta se contesta solo tocando.
+  function gestoDerecha(c) {
+    const motivo = pideTocar(c);
+    if (motivo && (["pregunta", "sino", "demostracion"].includes(c.tipo) || ACEPTA.has(c.tipo))) return { r: null, motivo };
+    if (c.tipo === "pregunta" || c.tipo === "sino") {
+      const pasos = c.pasos || [];
+      if (pasos.length !== 1 || pasos[0].multi) return { r: null, motivo: "tiene varias respuestas" };
+      const r = respuestasDe(c, 0).find((x) => x.rec && x.id !== "otra" && x.id !== "noimporta");
+      return r ? { r, motivo: "" } : { r: null, motivo: "no tiene recomendada" };
+    }
+    if (ACEPTA.has(c.tipo)) {
+      const r = respuestasDe(c, 0).find((x) => x.primaria);
+      return r ? { r, motivo: "" } : { r: null, motivo: "pide tu criterio" };
+    }
+    if (c.tipo === "demostracion") return { r: null, motivo: "pide tus estrellas" };
+    return { r: null, motivo: "pide tu criterio" };
+  }
+
+  // --- El feed: cada carta pendiente es un post (bandeja/DESIGN.md, «Feed del Mazo») ---------------------------------
+  // Lo que se enseña arriba de un post: los medios de la carta (imagen, vídeo o HTML) y, si no trae ninguno, la primera imagen de
+  // las opciones de una pregunta, que hace de portada. Sin nada, `[]`.
+  function mediosDePost(c) {
+    const propios = ((c && c.medios) || []).filter(Boolean);
+    if (propios.length) return propios;
+    for (const p of (c && c.pasos) || []) {
+      for (const o of p.opciones || []) {
+        const m = medioDe({ clase: "imagen", id: o.imagen, titulo: o.label });
+        if (m) return [m];
+      }
+    }
+    return [];
+  }
+  // Un «Visto» o un «Resultado» se enseña casi siempre con su medio: si no lo trae, el post lleva una portada de relleno (el color
+  // del proyecto y el sello) en vez de quedarse en texto.
+  const quierePortada = (c) => !!c && (c.tipo === "demostracion" || PORTADA.has(c.tipo));
+  // Un título más largo que esto (una pregunta que aún no ha redactado el editor) va en un cuerpo menor.
+  const TITULO_LARGO = 48;
+  // La pregunta que se enseña junto a las opciones: la de una carta redactada de un solo paso, si no repite el título ni el texto. Sin
+  // redacción la pregunta ya es el título, y con varios pasos cada uno lleva la suya.
+  function preguntaDePost(c) {
+    const red = c && c.dato && c.dato.redaccion;
+    const pasos = (c && c.pasos) || [];
+    if (!red || red.fija === true || pasos.length !== 1 || pasos[0].informativo) return "";
+    const plano = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const p = String(pasos[0].pregunta || "").trim();
+    return p && plano(p) !== plano(c.titulo) && plano(p) !== plano(c.texto) ? p : "";
+  }
+
+  // --- los tipos de una extensión ----------------------------------------------------------------------------------------
+  // `def`: `{ id, nombre, sello, detalle, respuestas: [nombres], despues?: id del tipo tras el que va en «Qué incluye»,
+  //   fuentes: [{ clave, fuente, elementos?(b) }], carta(it) → la carta, respuestasDe(carta, paso) → [respuesta],
+  //   acepta?: true (se acepta o se rechaza con un gesto), portada?: true }`. Registrar dos veces el mismo id lo reemplaza.
+  function registrarTipo(def) {
+    TIPOS[def.id] = { id: def.id, nombre: def.nombre, sello: def.sello, detalle: def.detalle || "", respuestas: def.respuestas || [] };
+    if (!ORDEN.includes(def.id)) { const k = ORDEN.indexOf(def.despues); if (k >= 0) ORDEN.splice(k + 1, 0, def.id); else ORDEN.push(def.id); }
+    for (const f of def.fuentes || []) {
+      if (!FUENTES.some(([clave, fuente]) => clave === f.clave && fuente === f.fuente)) FUENTES.push([f.clave, f.fuente, f.elementos]);
+      CONSTRUYE[f.fuente] = def.carta;
+      TIPO_DE_FUENTE[f.fuente] = def.id;
+    }
+    if (def.respuestasDe) RESPUESTAS[def.id] = def.respuestasDe;
+    if (def.acepta) ACEPTA.add(def.id); else ACEPTA.delete(def.id);
+    if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
+  }
+
+  const API = { registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, partirBloqueo, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
+  root.SBC_PURO = API;
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+})(typeof window !== "undefined" ? window : globalThis);

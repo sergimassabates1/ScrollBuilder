@@ -1,0 +1,53 @@
+/* Gráfico de calidad y precio (web/pareto.js). DESIGN.md §5. */
+.pa-plegado { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 12px 0; min-width: 0; text-align: left; }
+.pa-plegado > summary { cursor: pointer; padding: 0 14px; min-height: 40px; display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 12.5px; }
+.pa-plegado > summary::after { content: "›"; color: var(--muted); font-size: 16px; }
+.pa-plegado[open] > summary::after { transform: rotate(90deg); }
+.pa { padding: 4px 12px 12px; min-width: 0; color: var(--text); }
+.pa-cab h4 { margin: 0; font-size: 14px; }
+.pa-sub, .pa-pie, .pa-error { color: var(--muted); font-size: 11.5px; }
+.pa-leyenda { display: flex; flex-wrap: wrap; gap: 2px 12px; list-style: none; margin: 8px 0 4px; padding: 0; font-size: 11.5px; color: var(--muted); }
+.pa-leyenda li { display: flex; align-items: center; gap: 5px; }
+.pa-l-linea { width: 14px; height: 2px; background: var(--accent); }
+.pa-l-lleno, .pa-l-hueco { width: 9px; height: 9px; border-radius: 999px; border: 2px solid var(--muted); box-sizing: border-box; }
+.pa-l-lleno { background: var(--muted); }
+.pa-lienzo { width: 100%; overflow: hidden; }
+.pa-svg { display: block; }
+.pa-rejilla { stroke: var(--line); stroke-width: 1; }
+.pa-vertical { opacity: .6; }
+.pa-base { stroke: var(--faint); stroke-width: 1; }
+.pa-eje { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pa-frontera { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.pa-punto { cursor: pointer; outline: none; }
+.pa-toque { fill: transparent; }
+.pa-marca { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.pa-punto.elegible .pa-marca { fill: var(--muted); stroke: var(--panel); }
+.pa-punto.front .pa-marca { stroke: var(--accent); }
+.pa-punto.front.elegible .pa-marca { fill: var(--accent); stroke: var(--panel); }
+.pa-halo { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.pa-punto:focus-visible .pa-toque { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 2; }
+.pa-etiqueta, .pa-flotante { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.pa-etiqueta.elegido { font-weight: 600; }
+.pa-guia { stroke: var(--faint); stroke-width: 1; }
+.pa-ficha { margin: 6px 0 0; min-height: 36px; font-size: 12px; line-height: 1.45; }
+.pa-tira h4 { margin: 10px 0 4px; font-size: 12.5px; }
+.pa-tira h4 small { color: var(--muted); font-weight: 400; }
+.pa-tira ul { list-style: none; margin: 0; padding: 0; }
+.pa-local { width: 100%; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 5px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.pa-local:hover { background: var(--hover); }
+.pa-local.elegido { background: var(--hover); }
+.pa-punto-html { width: 9px; height: 9px; flex: none; border-radius: 999px; border: 2px solid var(--muted); box-sizing: border-box; }
+.pa-local.elegible .pa-punto-html { background: var(--muted); }
+.pa-local.front .pa-punto-html { border-color: var(--accent); }
+.pa-local.front.elegible .pa-punto-html { background: var(--accent); }
+.pa-dato { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.pa-tag { margin-left: auto; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; font-size: 11px; color: var(--accent); }
+.pa-mas { background: none; border: 0; padding: 0 4px; min-height: 36px; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.pa-tabla summary { cursor: pointer; font-size: 12px; min-height: 32px; display: flex; align-items: center; color: var(--accent); }
+.pa-tabla-caja { max-height: 320px; overflow: auto; }
+.pa-tabla table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.pa-tabla caption { text-align: left; color: var(--muted); padding: 4px 0; }
+.pa-tabla th, .pa-tabla td { border-top: 1px solid var(--line); padding: 4px 6px 4px 0; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+.pa-tabla thead th { color: var(--muted); }
+.pa-pie p { margin: 6px 0 0; }
+.pa-pie a { color: var(--accent); }

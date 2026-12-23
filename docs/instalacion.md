@@ -1,0 +1,147 @@
+# Instalación en detalle
+
+[← README](../README.es.md)
+
+## Instalarla
+Requisitos: Linux, macOS o Windows con WSL2; [uv](https://docs.astral.sh/uv/) (baja Python 3.13 o
+posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/overview) con tu sesión iniciada
+(`claude auth login`).
+
+**Con un comando** (comprueba todo, instala y configura):
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+```
+
+Qué hace `install.sh`, en orden: comprueba el sistema (Linux, macOS o WSL2) y git; si falta uv,
+pregunta y usa el instalador oficial de Astral (sin terminal, para y da la orden); instala con
+`uv tool install` la última etiqueta `vX.Y.Z` publicada, o `main` si no hay ninguna; y ejecuta
+`scrollbuilder init`. No usa sudo y no instala Claude Code. Sin terminal (o sin Claude con sesión) instala
+el programa y dice lo que queda. Repetirlo actualiza: respeta los extras (`voz`, `reunion`), no toca
+config, usuario ni servicio, y solo reinicia. Si instalaste con `--with`, `--editable` o desde
+una carpeta, hace `uv tool upgrade` y, si sigues en una etiqueta vieja, lo dice y da la orden. Si no puede
+leer las etiquetas, avisa de que instala `main`.
+
+Si ya hay otro programa llamado `bandeja` (otra herramienta de uv, un Scroll Builder instalado desde otro
+repositorio, un ejecutable propio en `~/.local/bin` o un servicio con ese nombre), para sin tocar nada y
+dice qué hacer. `--uninstall` apaga primero el acceso por Tailscale y el túnel de Cloudflare; si no puede,
+no quita nada y da la orden para apagarlos.
+
+| Opción o variable | Para qué |
+|---|---|
+| `sh -s -- --dry-run` | Ver qué haría, sin cambiar nada |
+| `sh -s -- --uninstall` | Apagar el acceso remoto y quitar el servicio y el programa; tus datos se quedan |
+| `sh -s -- --no-interactive` | No preguntar nada (scripts) |
+| `BANDEJA_VERSION=v0.4.0` | Instalar esa etiqueta |
+| `BANDEJA_ORIGEN=<carpeta o .whl>` | Instalar desde una copia local |
+
+**A mano, con uv:**
+
+```bash
+uv tool install git+https://github.com/sergimassabates1/scrollbuilder
+scrollbuilder init                         # pregunta usuario y contraseña (12 caracteres o más)
+```
+
+Con dictado por voz en tu equipo:
+
+```bash
+uv tool install "bandeja[voz] @ git+https://github.com/sergimassabates1/scrollbuilder"
+```
+
+Para separar voces en las reuniones, `bandeja[reunion]` en el mismo formato. Si tu terminal no
+encuentra `bandeja`, ejecuta `uv tool update-shell` y abre una terminal nueva.
+
+**Desde un clon** (para cambiar el código), dentro de la carpeta clonada:
+
+```bash
+uv tool install .                    # o, para cambiarla: uv tool install --editable .
+uv tool install '.[voz]'             # con dictado por voz
+```
+
+**Desde un archivo, sin GitHub ni git.** Si te han pasado el archivo `bandeja-<versión>-py3-none-any.whl`
+(unos 400 KB), no necesitas el repositorio:
+
+```bash
+uv tool install ./bandeja-<versión>-py3-none-any.whl     # con voz: uv tool install './bandeja-<versión>-py3-none-any.whl[voz]'
+scrollbuilder doctor                                       # dice qué falta (claude, sesión, usuario…) y cómo arreglarlo
+scrollbuilder init
+```
+
+Para actualizar, instala el archivo nuevo con
+`uv tool install --force ./bandeja-<versión nueva>-py3-none-any.whl`; tu config y tus datos
+(`~/.config/bandeja`, `~/.local/share/bandeja`) no se tocan. Para quitarla: `uv tool uninstall bandeja`.
+El archivo se genera con `uv build` en la carpeta del repositorio (deja el `.whl` y el `.tar.gz` en `dist/`).
+
+`scrollbuilder init` comprueba Python, `uv` y la sesión de `claude`, crea la config y el usuario,
+instala el arranque automático (systemd de usuario en Linux y WSL, launchd en Mac) y abre
+http://127.0.0.1:8790. No toca tus credenciales de Claude. Si algo falla, lo dice y cómo arreglarlo;
+`scrollbuilder doctor` repite las comprobaciones cuando quieras. Si en tu puerto (8790) contesta el servidor
+de otra persona o de otra instalación, no da verde: dice «hay otro servidor en el puerto» y enseña
+quién escucha. `scrollbuilder doctor --informe` saca lo mismo sin rutas personales, usuarios, correos,
+tokens ni nombre del equipo, para pegarlo en una incidencia.
+
+Sin terminal (un script o un agente): `printf '%s\n' "$CONTRASENA" | bandeja init --no-interactivo
+--usuario <nombre> --password-stdin`. Opciones: `--no-servicio` (sin arranque automático) y
+`--no-abrir` (sin navegador). Para cambiar la contraseña: `scrollbuilder usuario <nombre>`
+(`--password-stdin` la lee de la entrada estándar).
+
+Sin systemd de usuario (contenedores, WSL sin activarlo), `init` avisa, acaba bien (código 0) y dice
+que arranques con `scrollbuilder serve`. El navegador solo se abre si hay escritorio (no por SSH).
+
+- **WSL** necesita systemd: añade `[boot]` y `systemd=true` a `/etc/wsl.conf`, ejecuta
+  `wsl --shutdown` desde Windows y vuelve a abrir WSL.
+- **Safari** no guarda cookies `Secure` por `http://127.0.0.1`: Scroll Builder las manda sin `Secure`
+  solo cuando entras por 127.0.0.1 o localhost; por cualquier otro nombre (túnel, Tailscale) van con él.
+- Logs: `journalctl --user -u bandeja` en Linux; `~/.local/state/bandeja/bandeja.log` en Mac.
+- Probarla sin instalar nada permanente: `scrollbuilder usuario <nombre>` y `scrollbuilder serve`.
+
+## Conectar el móvil (o entrar desde fuera)
+
+De serie Scroll Builder solo se abre en el propio equipo. En **Ajustes → Acceso** hay dos formas de
+llegar desde otro sitio, y en las dos se pide usuario y contraseña:
+
+- **Tailscale** (la recomendada para uso propio): instala Tailscale en el equipo y en el móvil con la
+  misma cuenta y pulsa «Activar Tailscale». La dirección es privada: solo la abren tus equipos.
+- **Cloudflare**: un túnel con tu propio dominio (hace falta `cloudflared`) o una dirección de prueba
+  `trycloudflare.com`, que cambia en cada reinicio. Son direcciones de internet: cualquiera que las
+  conozca llega a la pantalla de login. La pestaña Terminal no se abre por esta vía.
+
+## Actualizar
+
+Vuelve a ejecutar el instalador. Pasa a la última versión publicada y reinicia el servicio:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+```
+
+`uv tool upgrade bandeja` no basta: el instalador deja fijada una etiqueta de versión y `upgrade` no sale
+de ella. Sin arranque automático, reinicia `scrollbuilder serve` a mano.
+
+Si trabajas desde un clon, sigue [ACTUALIZAR.md](../ACTUALIZAR.md).
+
+## Desinstalar
+
+Si activaste el acceso por Tailscale o Cloudflare, apágalo antes en Ajustes → Acceso. Después:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --uninstall
+```
+
+O a mano:
+
+```bash
+# Linux y WSL
+systemctl --user disable --now bandeja
+rm ~/.config/systemd/user/bandeja.service
+systemctl --user daemon-reload
+# macOS
+launchctl bootout gui/$(id -u)/com.bandeja.serve
+rm ~/Library/LaunchAgents/com.bandeja.serve.plist
+# en los dos
+uv tool uninstall bandeja
+```
+
+Tu configuración y tus datos se quedan en `~/.config/bandeja`, `~/.local/share/bandeja` y
+`~/.local/state/bandeja`; bórralos a mano si ya no los quieres. `scrollbuilder init` activa además el
+«linger» de systemd (que tus servicios arranquen sin iniciar sesión): si nada más lo usa,
+`loginctl disable-linger`.

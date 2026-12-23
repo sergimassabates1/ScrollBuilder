@@ -1,0 +1,67 @@
+/* Demos: la vista, la elección de sitio (también en Ajustes y en el primer uso). Tokens y piezas de DESIGN.md. */
+.dmo{padding:14px 18px 40px;max-width:760px}
+.dmo h2,.dmo-aj h2{margin:0;font-size:14px;font-weight:600}
+.dmo .tlink{min-height:32px}
+.dmo-donde{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.dmo-donde b{color:var(--text);font-weight:600}
+.dmo-ahora{margin:0;min-width:0;overflow-wrap:anywhere}
+.dmo-donde.elige{display:block;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px}
+.dmo-pregunta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:var(--text)}
+.dmo-sitios{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.dmo-sitio{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:10px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.dmo-sitio:first-child{border-top:0}
+.dmo-sitio:hover,.dmo-sitio.on{background:var(--hover)}
+.dmo-radio{flex:none;width:14px;height:14px;margin-top:3px;border:1px solid var(--faint);border-radius:50%}
+.dmo-sitio.on .dmo-radio{border:4px solid var(--accent)}
+.dmo-sitio-t{display:flex;flex-direction:column;min-width:0}
+.dmo-sitio-t b{font-size:13.5px;font-weight:600}
+.dmo-sitio-t small{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.dmo-servidor{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.dmo-servidor p{margin:0 0 8px}
+.dmo-campo{display:flex;gap:8px;flex-wrap:wrap}
+.dmo-in{flex:1 1 200px;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;font-size:13px}
+.dmo-aviso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 0;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.dmo-aviso[hidden],.dmo-servidor[hidden]{display:none}
+.dmo-aviso.mal,.dmo-t small.mal{color:var(--peligro-texto)}
+.dmo-caja{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.dmo-grupo{margin:18px 0 8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.dmo-fila{border-top:1px solid var(--line);padding:0 12px}
+.dmo-fila:first-child{border-top:0}
+.dmo-linea{display:flex;align-items:center;gap:10px;min-height:56px}
+.dmo-nombre{flex:1;display:flex;align-items:center;gap:10px;min-width:0;padding:8px 0;border:0;background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.dmo-punto{flex:none;width:8px;height:8px;border-radius:50%;border:1px solid var(--faint)}
+.dmo-punto.ok{background:var(--ok);border-color:var(--ok)}
+.dmo-punto.prog{background:var(--s-prog);border-color:var(--s-prog);animation:pulse 1.6s ease-in-out infinite}
+.dmo-punto.mal{background:var(--urgent);border-color:var(--urgent)}
+.dmo-t{display:flex;flex-direction:column;min-width:0}
+.dmo-t b{font-size:14px;font-weight:600}
+.dmo-t small{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.dmo-mas{margin-left:auto;color:var(--faint);transition:transform .15s}
+.dmo-fila.abierta .dmo-mas{transform:rotate(90deg)}
+.dmo-bot{display:flex;gap:6px;flex:none}
+.dmo .btn,.dmo-aj .btn{min-height:32px;text-decoration:none;color:var(--text)}
+.dmo .btn.pri,.dmo-aj .btn.pri{color:var(--on-accent)}
+.dmo-ejecuta{margin:0 0 10px 18px;font-size:12.5px;color:var(--muted)}
+.dmo code{font:12px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.dmo-fila>.dmo-aviso{margin:0 0 10px 18px}
+.dmo-detalle{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:0 0 14px 18px;padding-top:4px}
+.dmo-detalle>*{max-width:100%}
+.dmo-detalle>.dmo-campo,.dmo-detalle>.dmo-log{align-self:stretch}
+.dmo-op{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:12.5px}
+.dmo-op>span:first-child{color:var(--muted)}
+.dmo-op select{min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit}
+.dmo-chips{display:flex;gap:6px;flex-wrap:wrap}
+.dmo-log{margin:0;max-height:180px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:11.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.dmo-aj{max-width:640px}
+.dmo-aj .dmo-cab{margin:14px 0 12px}
+.dmo-aj .dmo-cab p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.dmo-aj>.btn{margin-top:14px}
+@media (max-width:760px){
+  .dmo{padding:12px 16px 32px}
+  .dmo .btn,.dmo-aj .btn{min-height:40px}
+  .dmo .chip{min-height:36px}
+  .dmo-in,.dmo-op select{font-size:16px;min-height:40px} /* así iOS no hace zoom al escribir */
+  .dmo-nombre{min-height:44px}
+  .dmo-mas{display:none} /* el nombre entero abre la fila: el sitio es para los botones */
+}
+@media (prefers-reduced-motion:reduce){.dmo-punto.prog{animation:none}.dmo-mas{transition:none}}

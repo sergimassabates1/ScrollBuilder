@@ -1,0 +1,34 @@
+/* Vista «Terminal»: la shell ocupa todo el alto; la barra de teclas solo en pantallas táctiles. */
+#content.montado-terminal{overflow:hidden;display:flex}
+.tm{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.tm-barra{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tm-tabs{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tm-tab{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;background:var(--panel);flex:none}
+.tm-tab.on{border-color:var(--accent);background:var(--accent-soft)}
+.tm-tab.muerta .tm-tab-b{color:var(--faint);text-decoration:line-through}
+.tm-tab-b,.tm-x{font:inherit;font-size:12.5px;color:var(--text);background:none;border:0;padding:5px 8px;cursor:pointer}
+.tm-x{color:var(--muted);padding:5px 8px 5px 2px}
+.tm-x:hover{color:var(--peligro-texto)}
+.tm-sel{font:inherit;font-size:12.5px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;max-width:40vw}
+.tm-cuerpo{flex:1;min-height:0;position:relative;padding:6px 8px;background:var(--bg)}
+.tm-host{position:absolute;inset:6px 8px}
+.tm-host[hidden]{display:none}
+.tm-host .xterm{height:100%}
+.tm-teclas{display:none;gap:6px;padding:6px 10px;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tm-tecla{font:inherit;font-size:12.5px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;flex:none;cursor:pointer}
+.tm-tecla.on{border-color:var(--accent);background:var(--accent-soft)}
+.tm-estado{margin:0;padding:0 14px;font-size:12.5px;color:var(--muted)}
+.tm-estado:empty{display:none}
+.tm-estado{padding-top:6px;padding-bottom:6px}
+.tm-acciones{display:flex;gap:6px;padding:6px 10px;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tm-acciones .tm-tecla{white-space:nowrap}
+.tm-tecla[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+/* El texto de la terminal como texto normal: aquí la selección nativa (mantener pulsado) funciona. */
+.tm-panel{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--bg)}
+.tm-panel[hidden]{display:none}
+.tm-panel-barra{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tm-panel-barra .tm-tecla{white-space:nowrap}
+.tm-texto{flex:1;min-height:0;margin:0;padding:8px 10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.45 "JetBrains Mono",ui-monospace,monospace;color:var(--text);-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;outline:0}
+@media (pointer:coarse){.tm-teclas{display:flex}}
+/* xterm pinta su visor de negro: aquí el fondo es el de la bandeja (claro u oscuro). */
+.tm-host .xterm,.tm-host .xterm .xterm-viewport{background-color:var(--bg)!important}

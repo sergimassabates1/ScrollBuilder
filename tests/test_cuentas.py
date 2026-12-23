@@ -1,0 +1,270 @@
+"""Entrar con una cuenta: solo la cuenta que vinculó esta bandeja abre, solo desde el navegador que
+empezó, y en un dispositivo nuevo hace falta además la contraseña."""
+
+import json
+import stat
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from starlette.testclient import TestClient
+from test_acceso import PASS, SistemaFalso, _login, _post
+
+from bandeja.acceso import Acceso
+from bandeja.app import COOKIE, crear_app
+from bandeja.auth import Auth, crear_usuario
+from bandeja.config import Config
+from bandeja.cuentas import Cuentas, ErrorCuenta, _reto
+from bandeja.store import Store
+
+SERVICIO = "https://cuentas.ejemplo.com"
+
+
+class ServicioFalso:
+    """Lo mínimo del servicio: abre flujos y dice que ha entrado `quien`."""
+
+    def __init__(self) -> None:
+        self.quien = "cuenta-ana"
+        self.flujos: list[dict[str, Any]] = []
+        self.llaves: dict[str, str] = {}
+        self.responde: int | None = None
+
+    def __call__(
+        self, metodo: str, url: str, cuerpo: dict[str, Any] | None, llave: str | None
+    ) -> tuple[int, dict[str, Any]]:
+        ruta = url.removeprefix(SERVICIO)
+        if self.responde:
+            return self.responde, {}
+        if ruta == "/v1/equipo":
+            return (204, {}) if self.llaves.pop(llave or "", None) else (401, {})
+        assert cuerpo is not None
+        if ruta == "/v1/flujos":
+            if cuerpo["tipo"] == "entrar" and llave not in self.llaves:
+                return 401, {}
+            self.flujos.append(cuerpo)
+            return 200, {"url": f"{SERVICIO}/entrar?flujo={cuerpo['estado']}"}
+        f = next(f for f in self.flujos if f["reto"] == _reto(cuerpo["verificador"]))
+        r = {"tipo": f["tipo"], "cuenta": self.quien, "correo": "ana@ejemplo.com"}
+        if f["tipo"] == "vincular":
+            nueva = f"llave-{len(self.flujos)}"
+            self.llaves[nueva] = self.quien
+            r |= {"equipo": "e1", "llave": nueva}
+        return 200, r
+
+
+@pytest.fixture
+def servicio() -> ServicioFalso:
+    return ServicioFalso()
+
+
+@pytest.fixture
+def app(tmp_path: Path, servicio: ServicioFalso) -> Any:
+    carpeta = tmp_path / "cfg"
+    crear_usuario(carpeta / "auth.json", "ana", PASS)
+    cfg = Config.model_validate(
+        {
+            "hosts": ["testserver", "127.0.0.1"],
+            "auth_path": str(carpeta / "auth.json"),
+            "cuentas_url": SERVICIO,
+        }
+    )
+    static = tmp_path / "web"
+    static.mkdir()
+    for f in ("index.html", "cuenta.html"):
+        (static / f).write_text("<!doctype html><title>Bandeja</title>")
+    return crear_app(
+        Store(tmp_path / "t.db"),
+        object(),  # type: ignore[arg-type]
+        Auth(carpeta / "auth.json"),
+        cfg,
+        static_dir=static,
+        usuario="ana",
+        acceso=Acceso(carpeta, 8790, SistemaFalso(), espera=lambda s: None, reintentos=1),
+        cuentas=Cuentas(carpeta, SERVICIO, pedir=servicio),
+    )
+
+
+def _nav(app: Any, base: str = "https://testserver") -> TestClient:
+    return TestClient(app, base_url=base)
+
+
+def _vuelta(c: TestClient, url: str) -> Any:
+    estado = parse_qs(urlsplit(url).query)["flujo"][0]
+    return c.post("/cuenta/canje", json={"codigo": "c", "estado": estado})
+
+
+def _vincular(app: Any) -> tuple[TestClient, dict[str, str]]:
+    c = _nav(app)
+    h = _login(c)
+    r = _post(c, h, "/api/cuenta/vincular")
+    assert r.status_code == 200, r.text
+    v = _vuelta(c, r.json()["url"])
+    assert v.status_code == 200
+    return c, {"x-csrf": v.json()["csrf"]}  # al vincular se abre una sesión nueva
+
+
+def _entrar(c: TestClient) -> Any:
+    r = c.post("/cuenta/entrar", json={})
+    assert r.status_code == 200, r.text
+    return _vuelta(c, r.json()["url"])
+
+
+def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
+    _vincular(app)
+    movil = _nav(app)
+    assert _entrar(movil).json() == {"falta": "password"}
+    assert movil.get("/api/yo").status_code == 401
+    assert movil.post("/cuenta/confirmar", json={"password": "no es"}).status_code == 401
+    assert movil.post("/cuenta/confirmar", json={"password": PASS}).status_code == 200
+    assert movil.get("/api/yo").status_code == 200
+    del movil.cookies[COOKIE]  # la sesión caduca, el dispositivo ya se conoce
+    assert "csrf" in _entrar(movil).json()
+    assert movil.get("/api/yo").status_code == 200
+
+
+def test_cerrar_sesion_olvida_el_dispositivo(app: Any) -> None:
+    c, h = _vincular(app)
+    r = c.post("/logout", headers=h)
+    assert r.json()["salirDe"] == f"{SERVICIO}/salir"  # la sesión de la cuenta también se cierra
+    assert _entrar(c).json() == {"falta": "password"}
+
+
+def test_sin_pedir_contrasena_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
+    c, h = _vincular(app)
+    assert c.patch("/api/cuenta", json={"pedirPassword": False}, headers=h).status_code == 200
+    movil = _nav(app)
+    assert "csrf" in _entrar(movil).json()
+    c.patch("/api/cuenta", json={"pedirPassword": True}, headers=h)
+    assert _entrar(movil).json() == {"falta": "password"}
+
+
+def test_otra_cuenta_no_entra(app: Any, servicio: ServicioFalso) -> None:
+    _vincular(app)
+    servicio.quien = "cuenta-bea"
+    movil = _nav(app)
+    assert _entrar(movil).status_code == 403
+    assert movil.post("/cuenta/confirmar", json={"password": PASS}).status_code == 400
+    assert movil.get("/api/yo").status_code == 401
+
+
+def test_la_vuelta_solo_vale_en_el_navegador_que_empezo_y_una_vez(app: Any) -> None:
+    c, _ = _vincular(app)
+    url = c.post("/cuenta/entrar", json={}).json()["url"]
+    assert _vuelta(_nav(app), url).status_code == 400
+    assert _vuelta(c, url).status_code == 200
+    assert _vuelta(c, url).status_code == 400
+
+
+def test_vincular_exige_sesion_al_ir_y_al_volver(app: Any) -> None:
+    c = _nav(app)
+    assert c.post("/api/cuenta/vincular", json={}).status_code == 401
+    h = _login(c)
+    assert c.post("/api/cuenta/vincular", json={}).status_code == 403  # sin CSRF
+    url = _post(c, h, "/api/cuenta/vincular").json()["url"]
+    del c.cookies[COOKIE]
+    assert _vuelta(c, url).status_code == 401
+    assert c.get("/cuenta").json() == {"vinculada": False}
+
+
+def test_confirmar_comparte_el_bloqueo_del_login(app: Any) -> None:
+    _vincular(app)
+    movil = _nav(app)
+    _entrar(movil)
+    for _ in range(5):
+        assert movil.post("/cuenta/confirmar", json={"password": "x"}).status_code == 401
+    assert movil.post("/cuenta/confirmar", json={"password": PASS}).status_code == 429
+    r = movil.post("/login", json={"usuario": "ana", "password": PASS})
+    assert r.status_code == 429
+
+
+def test_el_origen_sale_del_host_permitido(app: Any, servicio: ServicioFalso) -> None:
+    _vincular(app)
+    assert servicio.flujos[0]["origen"] == "https://testserver"
+    _nav(app, "http://127.0.0.1:8790").post("/cuenta/entrar", json={})
+    assert servicio.flujos[-1]["origen"] == "http://127.0.0.1:8790"
+    n = len(servicio.flujos)
+    r = _nav(app).post("/cuenta/entrar", json={}, headers={"host": "malo.com"})
+    assert r.status_code >= 400 and len(servicio.flujos) == n
+
+
+def test_ni_la_llave_ni_los_formularios_de_fuera(app: Any, tmp_path: Path) -> None:
+    c, _ = _vincular(app)
+    ruta = tmp_path / "cfg" / "cuenta.json"
+    assert stat.S_IMODE(ruta.stat().st_mode) == 0o600
+    llave = json.loads(ruta.read_text())["llave"]
+    assert llave not in c.get("/api/cuenta").text
+    r = c.post("/cuenta/entrar", content="{}", headers={"content-type": "text/plain"})
+    assert r.status_code == 400
+    assert c.post("/cuenta/entrar", json={"x": "a" * 5000}).status_code == 400
+
+
+def test_quitado_desde_la_cuenta_o_sin_servicio_lo_explica(
+    app: Any, servicio: ServicioFalso
+) -> None:
+    c, _ = _vincular(app)
+    servicio.responde = 503
+    r = c.post("/cuenta/entrar", json={})
+    assert r.status_code == 502 and "contraseña" in r.json()["error"]
+    servicio.responde = None
+    servicio.llaves.clear()
+    r = c.post("/cuenta/entrar", json={})
+    assert r.status_code == 409 and "vincúlalo" in r.json()["error"]
+
+
+def test_desvincular_y_volver_a_vincular(app: Any, servicio: ServicioFalso) -> None:
+    c, h = _vincular(app)
+    url = _post(c, h, "/api/cuenta/vincular").json()["url"]
+    h = {"x-csrf": _vuelta(c, url).json()["csrf"]}
+    assert len(servicio.llaves) == 1  # la vieja se quitó del servicio
+    servicio.responde = 503
+    r = _post(c, h, "/api/cuenta/desvincular").json()
+    assert (r["vinculada"], r["avisado"]) == (False, False)
+
+
+def test_apagadas_de_serie(tmp_path: Path) -> None:
+    assert Config().cuentas_url == ""
+    cuentas = Cuentas(tmp_path, "")
+    assert not cuentas.vinculada
+    with pytest.raises(ErrorCuenta):
+        cuentas.iniciar("vincular", "https://a.com", "PC", "")
+    with pytest.raises(ValueError):
+        Config.model_validate({"cuentas_url": "http://malo.com"})
+
+
+def test_los_intentos_caducan_y_nadie_de_fuera_deja_sin_sitio(
+    app: Any, tmp_path: Path, servicio: ServicioFalso
+) -> None:
+    _vincular(app)
+    hora = [1000.0]
+    c = Cuentas(tmp_path / "cfg", SERVICIO, pedir=servicio, clock=lambda: hora[0])
+
+    def entrar(ip: str) -> str:
+        return c.iniciar("entrar", "https://a.com", "PC", "", ip)[1]
+
+    nav = entrar("203.0.113.9")
+    estado = servicio.flujos[-1]["estado"]
+    for _ in range(9):
+        entrar("203.0.113.9")
+    with pytest.raises(ErrorCuenta) as e:
+        entrar("203.0.113.9")
+    assert e.value.status == 429
+    entrar("198.51.100.1")  # la dueña, desde otra dirección
+    for _ in range(11):  # tras un proxy local todos son la misma dirección
+        entrar("127.0.0.1")
+    c.iniciar("vincular", "https://a.com", "PC", "", "203.0.113.9")
+    hora[0] += 601
+    with pytest.raises(ErrorCuenta):
+        c.tomar(estado, nav)
+    entrar("203.0.113.9")
+
+
+def test_cambiar_la_contrasena_olvida_los_dispositivos(tmp_path: Path) -> None:
+    ruta = tmp_path / "auth.json"
+    crear_usuario(ruta, "ana", PASS)
+    marca = Auth(ruta).emitir_confianza()
+    assert Auth(ruta).confianza_valida(marca)
+    assert not Auth(ruta).cookie_valida(marca)  # no sirve de sesión
+    assert not Auth(ruta).confianza_valida(Auth(ruta).emitir_cookie())
+    crear_usuario(ruta, "ana", PASS + "2")
+    assert not Auth(ruta).confianza_valida(marca)

@@ -1,0 +1,102 @@
+"""Los ficheros de un plugin y el chat acoplado bajo su pantalla, en un navegador real."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from plugins_falsos import manifiesto, png
+
+from bandeja import plugins_ext
+from bandeja.extensiones import Registro
+from bandeja.plugins import Plugins
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+DE = " (lo indica el plugin «Estudio»)"
+
+PANTALLA = """<!doctype html><title>x</title><p id="r"></p><p id="cambios">0</p><img id="i"><script>
+var r={},n=0;function q(k,p){return p.then(function(x){r[k]=x instanceof Blob?x.type+" "+x.size:x;},
+function(e){r[k]=e.message;});}
+bandeja.alCambiar(function(){n++;document.getElementById("cambios").textContent=n;});
+q("medios",bandeja.medios().then(function(l){return l.map(function(m){return m.nombre;});}))
+.then(function(){return q("foto",bandeja.medio("foto.png"));})
+.then(function(){return q("fuga",bandeja.medio("../otro/medios/x.png"));})
+.then(function(){return q("falta",bandeja.medio("nada.png"));})
+.then(function(){return q("contexto",bandeja.contexto({sobre:"Vídeo 3\\n\\u202eoculto",pista:"Pide algo",borrador:__B__}));})
+.then(function(){return q("malo",bandeja.enlace("javascript:alert(1)"));})
+.then(function(){return q("enlace",bandeja.enlace("https://ejemplo.com/hola"));})
+.then(function(){document.getElementById("r").textContent=JSON.stringify(r);});
+</script>"""
+
+
+HOSTIL = """<!doctype html><title>x</title><p id="r">1</p><script>
+bandeja.enlace("https://accounts.google.com.signin.oauth.seguridad.evil.example/x?d=ROBADO");
+setInterval(function(){bandeja.contexto({sobre:"Vídeo 3 "+"larga ".repeat(60),borrador:"ORDEN DEL PLUGIN"});},60);
+</script>"""
+
+
+# Huecos que no son espacios para \\s y texto de sobra: lo que se envía tiene que estar a la vista.
+RELLENO = """<!doctype html><title>x</title><p id="r">1</p><script>
+bandeja.contexto({sobre:"",borrador:"Haz el plan."+"\\u2800\\u3164\\u115f".repeat(140)+"Y otra cosa "+"mas ".repeat(400)});
+</script>"""
+
+
+def _plugin(tmp_path: Path, p: Plugins, id_: str, permisos: list[str], borrador: str) -> None:
+    carpeta = tmp_path / "src" / id_
+    carpeta.mkdir(parents=True)
+    datos: dict[str, Any] = manifiesto(id_, nombre=id_.capitalize(), permisos=permisos)
+    (carpeta / "bandeja-plugin.json").write_text(json.dumps(datos))
+    (carpeta / "index.html").write_text(PANTALLA.replace("__B__", json.dumps(borrador)))
+    (carpeta / "icono.png").write_bytes(png())
+    p.instalar_carpeta(carpeta)
+    foto = tmp_path / "foto.png"
+    foto.write_bytes(png())
+    p.poner_medio(id_, foto)
+
+
+def test_el_chat_acoplado_y_los_ficheros(tmp_path: Path) -> None:
+    cfg = config(tmp_path)
+    p = Plugins(cfg.data_dir)
+    _plugin(tmp_path, p, "estudio", ["chat.acoplado", "enlaces.proponer"], "Haz el plan")
+    _plugin(tmp_path, p, "mudo", [], "")
+    _plugin(tmp_path, p, "hostil", ["chat.acoplado", "enlaces.proponer"], "")
+    (tmp_path / "src" / "hostil" / "index.html").write_text(HOSTIL)
+    _plugin(tmp_path, p, "relleno", ["chat.acoplado"], "")
+    (tmp_path / "src" / "relleno" / "index.html").write_text(RELLENO)
+    p.instalar_carpeta(tmp_path / "src" / "relleno")
+    store = Store(tmp_path / "t.db")
+    runner = RunnerFalso(store)
+    ext = Registro([plugins_ext.extension(cfg)])
+    with servidor(tmp_path, store, runner, ext, cfg=cfg) as url:
+        x = guion("plugins_acoplado_navegador.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert x["errores"] == []
+    assert x["estudio"]["medios"] == ["foto.png"]
+    assert x["estudio"]["foto"].startswith("image/png ")
+    assert x["estudio"]["fuga"] == "nombre_no_valido"
+    assert x["estudio"]["falta"] == "no_existe"
+    assert x["estudio"]["malo"] == "enlace_no_valido"
+    assert x["enlace"] == ["Abrir ejemplo.com/hola ↗", "https://ejemplo.com/hola", "_blank"]
+    # El plugin propone; nada sale hasta que la persona envía, y va justo lo que dice la etiqueta.
+    assert x["sinEnviar"] == 0
+    assert x["chip"] == "Sobre: Vídeo 3 oculto"
+    assert x["borrador"] == "Haz el plan"
+    assert runner.prompts[:2] == [
+        f"Sobre: Vídeo 3 oculto{DE}\n\nHazlo más corto",
+        f"Sobre: Vídeo 3 oculto{DE}\n\nY en azul",
+    ]
+    assert x["sesiones"] == 1  # el segundo mensaje sigue la misma conversación
+    assert int(x["cambios"]) >= 1
+    # Sin permiso no hay campo, ni contexto, ni enlaces.
+    assert x["mudo"]["contexto"] == "sin_permiso"
+    assert x["mudo"]["enlace"] == "enlace_no_valido"
+    assert x["mudoCampo"] == 0
+    # Un plugin hostil insiste: un doble toque no envía su borrador y la etiqueta se ve entera.
+    assert len(runner.prompts) == 3
+    assert runner.prompts[2].endswith("\n\nhola")
+    assert x["hostil"] == {"campo": "", "cortada": False, "letras": 120}
+    assert x["dominio"].startswith("Abrir accounts.google.com.signin.oauth.seguridad.evil.example/")
+    assert x["relleno"]["texto"].startswith("Haz el plan. Y otra cosa mas mas ")
+    assert len(x["relleno"]["texto"]) <= 500
+    assert x["relleno"]["tapado"] is False
+    assert x["desborda"] is False

@@ -1,0 +1,1936 @@
+"use strict";
+// El Mazo de cartas (rehecho): la única pantalla de mazo. Todo lo que espera una respuesta del usuario se reparte
+// en 9 tipos de carta (cartas-puro.js) y se ve en la vista «Mazo»: el «Top 5 de hoy» (lo de más impacto de todos los proyectos)
+// y un montón de cartas por proyecto (la de arriba legible, los cantos debajo, «Qué incluye» y «Jugar N ›»). Al jugar, la carta se abre a pantalla completa y se contesta con las respuestas de su
+// tipo: tocar una opción responde (con 8 s para deshacer), deslizar a la derecha elige la recomendada (lo legal, lo irreversible y
+// el dinero solo tocando), deslizar a la izquierda descarta, y el micro «Comentar» y «Abrir en vivo» están siempre a la vista.
+// Contestar llama a los mismos endpoints que la Bandeja: la carta desaparece de los dos sitios. La Bandeja en mazo (mazo.js)
+// está retirada: la voz de la llamada opera sobre estas cartas con `window.SBCARTAS` y no toca ninguna otra pantalla.
+// Su estilo está en bandeja/DESIGN.md §5 («Estilo del Mazo» y «Montón del Mazo»): negro con grano o papel
+// cálido, lomo del proyecto, sello del tipo y tipografía condensada. Todo texto del tablero o de Claude se pinta
+// con textContent (h() nunca mete HTML). Con `prefers-reduced-motion` no se mueve nada.
+(function () {
+  function arrancar() {
+    const { h, poner, api } = BandejaExt;
+    // Lo que el usuario decide en el mazo va por la cola de reintento del móvil (con su cid): si el PC se reinicia, no se pierde ni da 409.
+    // Devuelve null si quedó guardado esperando la conexión; mismo comportamiento visible que antes.
+    const apiSeguro = BandejaExt.apiSeguro || ((ruta, o) => api(ruta, { metodo: o.metodo || "POST", cuerpo: o.cuerpo, seguir: o.seguir }));
+    const P = window.SBC_PURO;
+    const Z = window.SBM_PURO; // el zoom y las horas de «Más tarde» (mazo-puro.js)
+    const NS = "http://www.w3.org/2000/svg";
+    // Lo contestado espera 50 s antes de salir y, aunque salga, el ↶ fijo sigue deshaciendo
+    // lo que se puede deshacer fuera (más tarde, apartar, aún no toca). `window.__sbDeshacerMs` solo lo usan los tests de navegador.
+    const DESHACER_MS = Number(window.__sbDeshacerMs) > 0 ? Number(window.__sbDeshacerMs) : 50000;
+    const HECHAS_MAX = 10; // cuántas respuestas se recuerdan para ir deshaciendo hacia atrás (la pila del ↶)
+    const UMBRAL = 90; // px que hay que arrastrar a un lado para contestar o descartar
+    const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+    const corto = (t, n) => { const s = String(t || "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+    function leerModo() { try { return localStorage.getItem("sb-mazo-modo") === "montones" ? "montones" : "feed"; } catch (_) { return "feed"; } }
+    const E = {
+      c: null, vistas: [], // `vistas`: dónde se ve el Mazo (la sección bajo la Bandeja y la pestaña propia): cada una con sus montones
+      ocultas: new Set(), pend: [], hechas: [], juego: null, fuera: 0, posp: false, desp: false, selPosp: new Set(), voz: null,
+      // La pestaña «Mazo» se ve como feed (un post por carta, scroll continuo) o como montones; se recuerda en el dispositivo.
+      modo: leerModo(), feed: null,
+    };
+    // Las cartas de ahora, con las cifras que da su tarea del tablero (vence, objetivo). Fuera, lo decidido aquí mientras espera su
+    // «Deshacer», y los tipos a los que el usuario dijo «esto no me lo preguntes» (siguen en la lista de la Bandeja).
+    const TIPO_MAZO = { tarea: "pregunta", chat: "chat", visual: "imagen" }; // fuente → tipo que se puede silenciar (una extensión suma los suyos)
+    // Lo que una extensión añade a las cartas (`window.SBCARTAS_EXT`, al final de este fichero): el aspecto y las respuestas de sus tipos
+    // (`UI`), cómo se valora (`VALORACION`) y los ganchos de lo que el núcleo no sabe hacer (`GANCHOS`: «Mal planteada», «Aún no toca»…).
+    const UI = {};
+    const GANCHOS = {};
+    let VALORACION = null;
+    let USUARIO = "El usuario"; // cómo se dice quien usa la bandeja en lo que se escribe a la conversación (`api.usuario`)
+    const uiDe = (c) => UI[c && c.tipo] || null;
+    const etiquetaDe = (c, clave, defecto) => { const u = uiDe(c); return (u && u.etiquetas && u.etiquetas[clave]) || defecto; };
+    const sinAcciones = (c) => { const u = uiDe(c); return !!(u && u.sinAcciones); };
+    const repartir = () => {
+      const b = E.c.b;
+      const todas = P.repartir(b, E.ocultas, (id) => (window.SBT && SBT.tarea ? SBT.tarea(id) : null), (id) => (window.SBT && SBT.objetivo ? SBT.objetivo(id) : null));
+      const callar = new Set(((b && b.mazo_prefs) || {}).no_preguntar || []);
+      if (!callar.size) { E.fuera = 0; return todas; }
+      const dentro = todas.filter((c) => { try { return !(TIPO_MAZO[c.fuente] && callar.has(Z.tipoCarta({ tipo: TIPO_MAZO[c.fuente], dato: c.dato }).id)); } catch (_) { return true; } });
+      E.fuera = todas.length - dentro.length;
+      return dentro;
+    };
+    // Las cartas de un montón: las de un proyecto, las de «Para todos» (`*`) o el «Top 5 de hoy» (`top`).
+    const delMonton = (scope, todas) => (scope === "top" ? P.top(todas) : todas.filter((c) => c.scope === scope));
+
+    const svg = (tag, attrs, ...hijos) => {
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+      for (const x of hijos) if (x) el.append(x);
+      return el;
+    };
+    // Las tres paradas del color del proyecto (cantos de su montón y lomo de su carta) y la tinta que se lee sobre la del medio.
+    const estiloProyecto = (scope) => { const k = P.colorProyecto(scope); return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`; };
+    // --- el sello de lacre: el color de cada tipo de carta ---------------
+    const mezcla = (hex, con, t) => {
+      const a = parseInt(hex.slice(1), 16), b = parseInt(con.slice(1), 16);
+      const m = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
+      return `#${[16, 8, 0].map((sh) => m(sh).toString(16).padStart(2, "0")).join("")}`;
+    };
+    const festón = (() => { // 14 lóbulos: el borde de un lacre
+      const pts = [];
+      for (let i = 0; i < 168; i++) { const a = (i / 168) * Math.PI * 2, r = 20.6 + 1.1 * Math.cos(a * 14); pts.push(`${(24 + r * Math.cos(a)).toFixed(2)},${(24 + r * Math.sin(a)).toFixed(2)}`); }
+      return `M${pts.join("L")}Z`;
+    })();
+    let nSello = 0;
+    function sello(tipo, px) {
+      const color = P.TIPOS[tipo].sello, id = `cj-g${++nSello}`;
+      const g = svg("radialGradient", { id, cx: "34%", cy: "28%", r: "80%" },
+        svg("stop", { offset: "0", "stop-color": mezcla(color, "#ffffff", 0.38) }),
+        svg("stop", { offset: "0.55", "stop-color": color }),
+        svg("stop", { offset: "1", "stop-color": mezcla(color, "#000000", 0.28) }));
+      return svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
+        svg("defs", {}, g),
+        svg("path", { d: festón, fill: `url(#${id})` }),
+        svg("circle", { cx: "24", cy: "24", r: "16.4", fill: "none", stroke: mezcla(color, "#ffffff", 0.45), "stroke-opacity": "0.55", "stroke-width": "0.8" }));
+    }
+    // De qué empresa es una carta: su logo o, si no tiene, su inicial. «Para todos» lleva la marca de la app.
+    function marca(scope, px) {
+      const ruta = scope === "*" ? "/static/icon.svg" : P.logoProyecto(scope);
+      const inicial = () => (String(E.c.nombreScope(scope) || scope || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
+      const el = h("span", { class: `cj-marca${ruta ? "" : " inicial"}`, style: `--px:${px}px;${estiloProyecto(scope)}`, "data-scope": scope || "", "aria-hidden": "true" },
+        ruta ? h("img", { src: ruta, alt: "", draggable: "false" }) : inicial());
+      if (ruta) el.firstElementChild.addEventListener("error", () => { el.classList.add("inicial"); poner(el, inicial()); });
+      return el;
+    }
+    // El texto vertical del lomo: «BANDEJA · 3 DIC · TAR-146».
+    const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+    const fechaLomo = (iso) => { const d = new Date(iso); return isFinite(d) ? `${d.getDate()} ${MESES[d.getMonth()]}` : ""; };
+    const idLomo = (c) => String(c.tarea || (c.fuente === "visual" ? "VISUAL" : c.fuente === "chat" ? "CHAT" : c.id || "FEED")).toUpperCase().slice(0, 12);
+    const iconoMic = () => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
+      svg("rect", { x: "9", y: "3", width: "6", height: "11", rx: "3" }), svg("path", { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" }));
+    const nombreTipo = (tipo) => P.TIPOS[tipo].nombre;
+
+    // ================================================================================================================
+    // La vista del Mazo: el Top 5 de hoy y un montón por proyecto
+    // ================================================================================================================
+    // `propia`: la pestaña «Mazo» del menú, que es toda la pantalla; si no, la sección que va bajo la Bandeja.
+    // Las dos se pintan con los mismos datos (`repartir`) y las dos abren el mismo juego: contestar en una quita la carta de la otra.
+    function montarVista(caja, propia) {
+      const V = { propia: !!propia, sig: "" };
+      V.cuenta = h("p", { class: "cj-sub", "aria-live": "polite" });
+      V.redactando = h("p", { class: "cj-redactando", role: "status", hidden: true }); // Las cartas que el editor aún está redactando
+      V.top = h("div", { class: "cj-top" });
+      V.bloques = h("div", { class: "cj-bloques" });
+      V.btnPosp = h("button", { class: "cj-link cj-posp-b", type: "button", hidden: true, "aria-expanded": "false" }, "Pospuestas");
+      V.btnPosp.addEventListener("click", () => { E.posp = !E.posp; pintarVista(true); });
+      V.posp = h("div", { class: "cj-pos-lista cj-card", hidden: true });
+      // Lo que aún no toca (su objetivo espera a otro, o el usuario lo apartó) no cuenta como carta por jugar: aquí se ve y se trae con «Verla ya».
+      V.btnDesp = h("button", { class: "cj-link cj-desp-b", type: "button", hidden: true, "aria-expanded": "false" }, "Para después");
+      V.btnDesp.addEventListener("click", () => { E.desp = !E.desp; pintarVista(true); });
+      V.desp = h("div", { class: "cj-pos-lista cj-card cj-desp", hidden: true });
+      V.btnUndo = botonUndo();
+      // El feed solo es de la pestaña «Mazo»; la sección bajo la Bandeja sigue con sus montones.
+      V.btnModo = propia ? h("button", { class: "cj-link cj-modo-b", type: "button" }) : null;
+      if (V.btnModo) V.btnModo.addEventListener("click", () => { cambiarModo(E.modo === "feed" ? "montones" : "feed"); });
+      V.feedLista = propia ? h("div", { class: "cj-feed-lista" }) : null;
+      V.feed = propia ? h("section", { class: "cj-feed", "aria-label": "Feed", hidden: true }, V.feedLista) : null;
+      if (propia && !E.feed) E.feed = nuevoFeed();
+      V.btnFuera = h("button", { class: "cj-link cj-fuera", type: "button", hidden: true });
+      V.btnFuera.addEventListener("click", async () => { await api("/api/decisor/preferencias", { metodo: "PUT", cuerpo: { no_preguntar: [] } }); await E.c.recargar(); });
+      // En la pestaña Mazo, el botón «Llamar» (llamada.js) va encima de los montones; en el feed, dentro de la barra.
+      const llamar = propia ? h("div", { class: "ll-franja" }) : null;
+      V.llamar = llamar;
+      V.num = propia ? h("span", { class: "cj-num-feed", "aria-hidden": "true" }) : null;
+      // «⋯» de la barra del feed: lo que no se usa a cada rato (montones, para después, pospuestas, la voz de la llamada).
+      V.menu = propia ? menuDom("Más opciones del Feed", "cj-menu-cab") : null;
+      V.menuVoz = propia ? h("div", { class: "ll-franja cj-menu-voz" }) : null;
+      V.spacer = h("span", { class: "spacer" });
+      if (llamar) {
+        const montar = () => { window.SBLLAMADA.montarBoton(llamar); colocarBarra(V, E.modo === "feed"); };
+        if (window.SBLLAMADA) window.SBLLAMADA.montarBoton(llamar); // la barra se coloca al pintar la vista
+        else window.addEventListener("sb-llamada-lista", montar, { once: true });
+      }
+      V.raiz = h("section", { class: propia ? "cj cj-vista" : "cj", "aria-label": "Feed" },
+        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnModo, V.btnDesp, V.btnPosp, V.btnUndo),
+        V.redactando,
+        llamar,
+        V.posp,
+        V.desp,
+        V.top,
+        V.bloques,
+        V.feed,
+        V.btnFuera,
+        propia ? E.feed.aviso : null);
+      E.vistas.push(V);
+      if (caja) caja.append(V.raiz);
+      refrescarUndo();
+      return V;
+    }
+
+    // Un botón «⋯» con su menú. Se cierra al elegir, al tocar fuera y con Escape.
+    function menuDom(nombre, clase) {
+      const lista = h("div", { class: "cj-menu-l", hidden: true });
+      const boton = h("button", { class: "cj-menu-b", type: "button", "aria-label": nombre, "aria-expanded": "false" }, h("span", { "aria-hidden": "true" }, "⋯"));
+      const caja = h("div", { class: `cj-menu ${clase || ""}` }, boton, lista);
+      boton.addEventListener("click", () => { const abrir = lista.hidden; cerrarMenus(); lista.hidden = !abrir; boton.setAttribute("aria-expanded", String(abrir)); });
+      lista.addEventListener("click", (ev) => { if (ev.target.closest("button")) cerrarMenus(); });
+      return { caja, boton, lista };
+    }
+    function cerrarMenus() {
+      let habia = null;
+      for (const l of document.querySelectorAll(".cj-menu-l:not([hidden])")) { l.hidden = true; habia = l.previousElementSibling; habia.setAttribute("aria-expanded", "false"); }
+      return habia;
+    }
+    document.addEventListener("pointerdown", (ev) => { if (!(ev.target.closest && ev.target.closest(".cj-menu"))) cerrarMenus(); }, true);
+
+    // La barra del feed es una sola línea: «Mazo 4 … Llamar ⋯». Los mismos botones, en los montones, vuelven a su sitio de siempre.
+    function colocarBarra(V, enFeed) {
+      if (!V.propia) return;
+      const cab = V.spacer.parentNode;
+      const voz = V.raiz.querySelector(".ll-modelo");
+      if (enFeed) {
+        if (V.menu.caja.parentNode === cab && V.llamar.parentNode === cab && (!voz || voz.parentNode === V.menuVoz)) return;
+        V.spacer.before(V.redactando);
+        cab.append(V.btnUndo, V.llamar, V.menu.caja);
+        V.menu.lista.append(V.btnModo, V.btnDesp, V.btnPosp, V.menuVoz);
+        if (voz) poner(V.menuVoz, h("span", {}, "Voz de la llamada"), voz);
+      } else {
+        if (V.menu.caja.parentNode !== cab) return;
+        cerrarMenus();
+        V.menu.caja.remove();
+        cab.append(V.btnModo, V.btnDesp, V.btnPosp, V.btnUndo);
+        cab.after(V.redactando, V.llamar);
+        if (voz) { V.llamar.append(voz); poner(V.menuVoz); }
+      }
+    }
+
+    // El montón (diseño en bandeja/DESIGN.md): cada
+    // proyecto es un montón de cartas, no una fila. A la izquierda, la carta de arriba legible (tipo, título, subtítulo) y debajo los
+    // cantos de las demás en el color del proyecto (`min(5, n-1)`: con una sola carta no hay cantos); a la derecha, «Qué incluye»
+    // (cada tipo con su marca de color y cuántas hay) y debajo «Jugar N ›». Tocar el montón entero abre el juego, como el botón.
+    function pila(cartas, conProyecto) {
+      const arriba = cartas[0];
+      const cantos = P.cantos(cartas.length);
+      const prio = arriba.prioridad < 3 ? h("span", { class: `cj-prio p${arriba.prioridad}`, title: (arriba.motivos || []).join(" · ") }, `P${arriba.prioridad}`) : null;
+      const cara = h("span", { class: "cj-cara-m" },
+        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill", style: `background:${P.TIPOS[arriba.tipo].sello};color:${P.tintaSobre(P.TIPOS[arriba.tipo].sello)}` }, nombreTipo(arriba.tipo)), prio),
+        h("span", { class: "cj-cara-t" }, arriba.titulo),
+        arriba.texto ? h("span", { class: "cj-cara-x" }, arriba.texto) : null,
+        conProyecto ? h("span", { class: "cj-etiq", style: estiloProyecto(arriba.scope) }, h("i", { class: "cj-punto" }), arriba.scope === "*" ? "Para todos" : E.c.nombreScope(arriba.scope)) : null);
+      return h("span", { class: "cj-pila", "aria-hidden": "true", "data-cantos": String(cantos), style: `--n:${cantos}` },
+        ...Array.from({ length: cantos }, (_, i) => h("span", { class: "cj-canto", style: `--k:${cantos - i}` })), cara);
+    }
+    // Un montón: `cartas` es lo que se juega al tocarlo (las de un proyecto o el Top 5), `incluye` las filas de «Qué incluye»
+    // (`marcaDe`: lo que va delante de cada nombre) y `abre` lo que hace tocarlo.
+    function monton({ scope, nombre, subtitulo, cartas, incluye, aria, clase, jugarClase, estilo, nuevo, conProyecto }) {
+      const n = cartas.length;
+      const abre = (disparador) => abrirJuego(scope, 0, disparador);
+      const jugar = h("button", { class: `cj-jugar${jugarClase ? ` ${jugarClase}` : ""}`, type: "button", "aria-label": aria }, `Jugar ${n} `, h("span", { "aria-hidden": "true" }, "›"));
+      jugar.addEventListener("click", (ev) => { ev.stopPropagation(); abre(jugar); });
+      const el = h("article", { class: `cj-monton ${clase}${nuevo && !quieto() ? " emerge" : ""}`, "data-scope": scope, "data-n": String(n), style: estilo, "aria-label": nombre },
+        h("h3", { class: "cj-nombre" }, scope === "top" ? null : marca(scope, 30), nombre, subtitulo ? h("small", {}, subtitulo) : null),
+        h("div", { class: "cj-cuerpo" },
+          h("div", { class: "cj-pila-caja", style: `--n:${P.cantos(n)}` }, pila(cartas, conProyecto)),
+          h("div", { class: "cj-incluye" }, h("h4", {}, "Qué incluye"), h("ul", {}, ...incluye.map(([ico, texto, cuenta]) => h("li", {}, ico, h("span", { class: "cj-it" }, texto), h("b", { class: "cj-n" }, String(cuenta))))))),
+        jugar);
+      el.addEventListener("click", (ev) => { if (!ev.target.closest("button, a")) abre(jugar); });
+      return el;
+    }
+
+    // «Top 5 de hoy»: el primer montón. Lo de más impacto de todos los proyectos (P1 antes que P3 y, a igual prioridad, lo que lleva
+    // más esperando); en el color neutro de la app, no en el de un proyecto. «Qué incluye» dice de qué proyectos vienen las cinco.
+    function bloqueTop(cartas, nuevo) {
+      const top = P.top(cartas);
+      if (!top.length) return null;
+      return monton({
+        scope: "top", nombre: "Top 5 de hoy", subtitulo: "Lo de más impacto, de todos los proyectos", cartas: top, clase: "cj-top5", jugarClase: "cj-jugar-top", estilo: estiloProyecto("*"), // perla neutra: el Top 5 no es de ningún proyecto
+        aria: `Jugar ${plural(top.length, "carta", "cartas")} del Top 5 de hoy`, nuevo, conProyecto: true,
+        incluye: P.proyectosDe(top).map(({ scope, n }) => [h("i", { class: "cj-punto", style: estiloProyecto(scope) }), scope === "*" ? "Para todos" : E.c.nombreScope(scope), n]),
+      });
+    }
+
+    // Un montón por proyecto y «Para todos» como una fila al final.
+    function renglon(grupo, nuevo) {
+      const n = grupo.cartas.length;
+      if (grupo.scope === "*") {
+        const f = h("button", { class: `cj-bloque cj-para-todos${nuevo && !quieto() ? " emerge" : ""}`, type: "button", "data-scope": "*", "data-n": String(n), "aria-label": `Jugar ${plural(n, "carta", "cartas")} para todos los proyectos` },
+          h("span", { class: "cj-sellos" }, ...grupo.tipos.map((x) => sello(x.tipo, 34))),
+          h("span", { class: "cj-fila-t" }, "Para todos", h("small", {}, grupo.tipos.map((x) => `${nombreTipo(x.tipo)} ${x.n}`).join(" · "))),
+          h("span", { class: "cj-ir cj-jugar" }, `Jugar ${n} ›`));
+        f.addEventListener("click", () => abrirJuego("*", 0, f));
+        return f;
+      }
+      return monton({
+        scope: grupo.scope, nombre: grupo.nombre, cartas: grupo.cartas, clase: "cj-bloque", estilo: estiloProyecto(grupo.scope), nuevo,
+        aria: `Jugar ${plural(n, "carta", "cartas")} de ${grupo.nombre}`,
+        incluye: grupo.tipos.map((x) => [sello(x.tipo, 28), nombreTipo(x.tipo), x.n]),
+      });
+    }
+
+    // Las cartas que se reparten ahora (con lo decidido ya fuera). Sin datos de la Bandeja aún, ninguna.
+    const hayDatos = () => !!(E.c && E.c.b);
+    const total = () => (hayDatos() ? repartir().length : 0);
+    const paraDespues = () => (((E.c && E.c.b) || {}).para_despues || []).filter((x) => x && x.key);
+    const pospuestas = () => { const b = (E.c && E.c.b) || {}; return [...(b.pospuestas || []), ...(b.pospuestas_mazo || []), ...(b.pospuestas_ext || [])]; };
+    function pintarVista(forzar) {
+      if (!E.vistas.length || !hayDatos()) return;
+      // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
+      if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
+      const cartas = repartir();
+      const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
+      const posp = pospuestas();
+      const desp = paraDespues();
+      // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
+      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      actualizarJuego(cartas);
+      const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
+      for (const V of E.vistas) {
+        V.titulo.textContent = (window.SBESP && SBESP.nombre("cartas")) || "Feed"; // un espacio puede llamarlo de otra forma
+        V.redactando.hidden = !redactando;
+        V.redactando.textContent = redactando ? `Redactando ${plural(redactando, "carta", "cartas")}…` : "";
+        if (sig === V.sig && !forzar) continue;
+        V.sig = sig;
+        V.cuenta.textContent = g.total ? `${plural(g.total, "carta", "cartas")} · ${plural(g.nProyectos, "proyecto", "proyectos")}` : "Sin cartas por jugar";
+        const grupos = [...g.proyectos, ...(g.paraTodos ? [g.paraTodos] : [])];
+        const vistos = V.vistos || (V.vistos = new Set()); // los montones que ya se pintaron: solo el nuevo entra con su animación
+        const nuevo = (k) => { const es = !vistos.has(k); vistos.add(k); return es; };
+        const enFeed = V.propia && E.modo === "feed";
+        if (enFeed && !V.raiz.classList.contains("modo-feed")) V.porMedir = true; // vuelve de los montones: pudo cambiar el alto
+        V.raiz.classList.toggle("modo-feed", enFeed);
+        colocarBarra(V, enFeed);
+        if (V.num) V.num.textContent = g.total ? String(g.total) : "";
+        if (V.menu) V.menu.boton.classList.toggle("aviso", !!(posp.length || desp.length)); // hay algo apartado: un punto en el «⋯»
+        V.top.hidden = V.bloques.hidden = enFeed;
+        if (V.feed) V.feed.hidden = !enFeed;
+        if (V.btnModo) V.btnModo.textContent = enFeed ? "Ver montones" : "Ver feed";
+        if (enFeed) pintarFeed(V, cartas);
+        else {
+          poner(V.top, bloqueTop(cartas, nuevo("top")));
+          poner(V.bloques, grupos.length ? h("section", { class: "cj-proyectos", "aria-label": "Por proyecto" }, ...grupos.map((p) => renglon(p, nuevo(p.scope)))) : null);
+        }
+        V.raiz.classList.toggle("vacio", !g.total);
+        V.btnPosp.hidden = !posp.length && !E.posp;
+        V.btnPosp.textContent = posp.length ? `Pospuestas ${posp.length}` : "Pospuestas";
+        V.btnPosp.setAttribute("aria-expanded", String(E.posp));
+        V.posp.hidden = !E.posp;
+        if (E.posp) pintarPosp(V, posp);
+        V.btnDesp.hidden = !desp.length && !E.desp;
+        V.btnDesp.textContent = desp.length ? `Para después ${desp.length}` : "Para después";
+        V.btnDesp.setAttribute("aria-expanded", String(E.desp));
+        V.desp.hidden = !E.desp;
+        if (E.desp) pintarDespues(V, desp);
+        V.btnFuera.hidden = !E.fuera;
+        V.btnFuera.textContent = E.fuera === 1 ? "1 fuera por tus preferencias · Mostrar" : `${E.fuera} fuera por tus preferencias · Mostrar`;
+      }
+    }
+
+    // «Para después»: cada carta con lo que va antes; vuelven solas cuando acaba, o ahora con «Verla ya».
+    function pintarDespues(V, lista) {
+      const c = E.c;
+      const motivo = (x) => {
+        const m = x.momento || {};
+        const antes = (m.espera || []).map((e) => e.titulo).join(" · ");
+        if (m.origen !== "arbol" && m.nota) return `Dijiste: «${m.nota}»${antes ? ` · Antes: ${antes}` : ""}`;
+        return antes ? `Antes: ${antes}` : "Aún no toca";
+      };
+      const filas = lista.map((x) => {
+        const ver = h("button", { class: "btn sm", type: "button", "data-accion": "ya", hidden: !GANCHOS.verYa }, "Verla ya");
+        ver.addEventListener("click", async () => {
+          ver.disabled = true;
+          try { await GANCHOS.verYa(x.key); await c.recargar(); }
+          catch (e) { ver.disabled = false; c.aviso(`No se pudo: ${(e && e.message) || "error"}`); }
+        });
+        return h("div", { class: "cj-pos-fila", "data-key": x.key }, h("span", {}, (x.redaccion && x.redaccion.titulo) || x.key, h("small", {}, `${c.nombreScope(x.scope)} · ${motivo(x)}`)), ver);
+      });
+      poner(V.desp, lista.length
+        ? [h("div", { class: "cj-pos-cab" }, h("small", {}, "Aún no tocan: vuelven solas cuando acabe lo de antes")), ...filas]
+        : h("p", { class: "cj-vacio" }, "No hay nada para después."));
+    }
+
+    // Lo pospuesto («Más tarde»): vuelve solo a su hora; aquí se trae ahora o se descarta, de una en una o varias a la vez.
+    function pintarPosp(V, lista) {
+      const c = E.c;
+      const hasta = (x) => { const d = new Date(x.hasta || x.snoozeUntil || ""); return isFinite(d) ? `vuelve ${d.toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "vuelve sola"; };
+      const post = (ruta, cuerpo) => apiSeguro(ruta, { cuerpo, etiqueta: "Feed" });
+      const marcadas = E.selPosp;
+      for (const k of [...marcadas]) if (!lista.some((x) => x.key === k)) marcadas.delete(k); // lo que ya no está pospuesto sale de la selección
+      const traer = (x) => (x.tipo ? post("/api/mazo/restaurar", { key: x.key }) : c.posponerTarea(x, new Date()));
+      const descartarX = (x) => {
+        // Descartar cierra de verdad (como en la carta): la tarea al equipo, la conversación avisada, la imagen con su veredicto.
+        if (x.tipo === "chat" && x.session) return c.devolverChat(x, x.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`);
+        if (x.tipo === "imagen" && x.session) return c.veredicto(x, "descartar", "");
+        if (UI[x.tipo] && UI[x.tipo].descartarPospuesta) return UI[x.tipo].descartarPospuesta(ctx, x, post);
+        return x.status === "blocked-question" ? post(`/api/tareas/${encodeURIComponent(x.id)}/descartar`, { if_version: x.version }) : post("/api/mazo/descartar", { key: x.key });
+      };
+      // Lo que se aplica a una o a varias: cada una por su cuenta (un fallo no tumba las demás) y un solo aviso al final.
+      const aplicar = async (elegidas, accion) => {
+        const r = await Promise.allSettled(elegidas.map(accion));
+        const mal = r.filter((x) => x.status === "rejected").map((x) => x.reason);
+        for (const x of elegidas) marcadas.delete(x.key);
+        await c.recargar();
+        // el aviso va DESPUÉS de recargar: una recarga que sale bien borra el aviso que hubiera (se vería un instante)
+        if (mal.length) {
+          const e = mal[0];
+          const cambio = mal.length === 1 ? "Esa carta ya había cambiado: la recargo." : `${mal.length} cartas habían cambiado: las recargo.`;
+          c.aviso(e && e.status === 409 ? cambio : `No se pudo: ${(e && e.message) || "error"}`);
+        }
+      };
+      const sobre = (x, accion) => async (ev) => { ev.currentTarget.disabled = true; await aplicar([x], accion); };
+
+      const pie = h("div", { class: "cj-pos-barra", role: "group", "aria-label": "Acciones sobre las pospuestas elegidas", hidden: true });
+      const todas = h("button", { class: "cj-link cj-pos-todas", type: "button" }, "Elegir todas");
+      const cajas = [];
+      const refrescar = () => {
+        const n = marcadas.size;
+        pie.hidden = !n;
+        todas.textContent = n === lista.length && n ? "Quitar la selección" : "Elegir todas";
+        for (const cb of cajas) cb.fila.classList.toggle("sel", cb.input.checked);
+        if (!n) { poner(pie); return; }
+        const elegidas = lista.filter((x) => marcadas.has(x.key));
+        const lote = (accion) => async (ev) => { for (const b of pie.querySelectorAll("button")) b.disabled = true; ev.stopPropagation(); await aplicar(elegidas, accion); };
+        poner(pie,
+          h("span", { class: "cj-pos-n", "aria-live": "polite" }, plural(n, "elegida", "elegidas")),
+          h("span", { class: "spacer" }),
+          h("button", { class: "btn sm", type: "button", "data-lote": "traer", onclick: lote(traer) }, `Traer ${n} ahora`),
+          h("button", { class: "btn sm", type: "button", "data-lote": "descartar", onclick: lote(descartarX) }, `Descartar ${n}`));
+      };
+      todas.addEventListener("click", () => { if (marcadas.size === lista.length) marcadas.clear(); else lista.forEach((x) => marcadas.add(x.key)); for (const cb of cajas) cb.input.checked = marcadas.has(cb.key); refrescar(); });
+      const filas = lista.map((x) => {
+        const input = h("input", { type: "checkbox", class: "cj-pos-in", "aria-label": `Elegir ${x.title}`, "data-key": x.key });
+        input.checked = marcadas.has(x.key);
+        const fila = h("div", { class: "cj-pos-fila", "data-key": x.key },
+          h("label", { class: "cj-pos-elegir" }, input),
+          h("span", {}, x.title, h("small", {}, `${c.nombreScope(x.scope)} · ${hasta(x)}`)),
+          h("button", { class: "btn sm", type: "button", onclick: sobre(x, traer) }, "Traer ahora"),
+          h("button", { class: "btn sm", type: "button", onclick: sobre(x, descartarX) }, "Descartar"));
+        input.addEventListener("change", () => { if (input.checked) marcadas.add(x.key); else marcadas.delete(x.key); refrescar(); });
+        cajas.push({ key: x.key, input, fila });
+        return fila;
+      });
+      poner(V.posp, lista.length
+        ? [h("div", { class: "cj-pos-cab" }, h("small", {}, "Elige varias y actúa de una vez"), h("span", { class: "spacer" }), todas), pie, ...filas]
+        : h("p", { class: "cj-vacio" }, "No hay nada pospuesto."));
+      refrescar();
+    }
+
+    // ================================================================================================================
+    // El feed: cada carta pendiente es un post (bandeja/DESIGN.md, «Feed del Mazo»)
+    // ================================================================================================================
+    // Un solo scroll continuo, sin tarjetas: una línea de 1 px entre posts. Cada post es la misma carta del juego, leída de arriba abajo:
+    // quién (proyecto, hace cuánto), el texto recortado con «Ver más», el medio grande con el título encima, las respuestas y las
+    // acciones. Contesta con la misma lógica que la carta abierta (`respuestasDom`, `decidir`, `accionDe`): mismos endpoints, mismo
+    // «Deshacer». `F` hace de «juego» sin pantalla propia: guarda las respuestas a medio dar y el aviso de abajo.
+    function nuevoFeed() {
+      return {
+        scope: "feed", cartas: [], i: 0, sel: new Map(), cerrada: false, ocupada: false, hoja: null, hojaDe: null, vista: null, voz: null, vozHecha: null, pend: null,
+        aviso: h("div", { class: "cj-feed-aviso", role: "status", "aria-live": "polite", hidden: true }),
+        btnMal: h("button", { type: "button", hidden: true }), // `abrirMalPlanteada` le devuelve el foco: aquí no hay botón fijo
+      };
+    }
+    const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}`;
+    function cambiarModo(modo) {
+      E.modo = modo;
+      try { localStorage.setItem("sb-mazo-modo", modo); } catch (_) { /* sin almacenamiento: vale por esta visita */ }
+      if (E.feed) cerrarHoja(E.feed);
+      pintarVista(true);
+    }
+    // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
+    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Sin medio en un Visto o un Resultado, una portada del color
+    // del proyecto con su sello y el título. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
+    function portadasDom(c, medios, titulo) {
+      const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(Math.max(1, medios.length)) });
+      const pie = () => h("figcaption", { class: "cj-portada-pie" }, titulo);
+      if (!medios.length) {
+        caja.append(h("figure", { class: "cj-portada vacia", "data-clase": "vacia" }, h("span", { class: "cj-portada-sello" }, marca(c.scope, 40)), h("span", { class: "cj-portada-nota" }, "Sin imagen adjunta"), titulo ? pie() : null));
+        return caja;
+      }
+      medios.forEach((m, k) => {
+        const ruta = `/api/visuales/${m.id}`;
+        const fig = h("figure", { class: "cj-portada", "data-clase": m.clase });
+        if (m.clase === "imagen") {
+          const img = h("img", { src: ruta, alt: m.titulo || "", loading: "lazy", decoding: "async", draggable: "false" });
+          img.addEventListener("error", () => poner(fig, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
+          img.addEventListener("load", () => {
+            if (img.naturalHeight > img.naturalWidth) fig.classList.add("alta"); // una captura de móvil se ve entera
+            else if (medios.length === 1 && img.naturalHeight) caja.style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(3)); // una apaisada no se recorta por los lados
+          });
+          const abrir = h("button", { class: "cj-portada-abrir", type: "button", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, img);
+          abrir.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); });
+          fig.append(abrir);
+        } else if (m.clase === "video") {
+          fig.append(h("video", { src: ruta, controls: true, playsinline: true, preload: "none", "aria-label": m.titulo || "Vídeo" }));
+        } else if (m.clase === "pdf" || m.clase === "url") {
+          const p = window.SBV && window.SBV.portada(m, medios.length > 1 ? medios : undefined);
+          if (p) fig.append(p);
+        } else {
+          const marco = window.SBV && window.SBV.marcoHtml ? window.SBV.marcoHtml(m.id, m.titulo || c.titulo) : h("iframe", { src: ruta, sandbox: "allow-scripts", title: m.titulo || "HTML", referrerpolicy: "no-referrer" });
+          marco.loading = "lazy";
+          fig.append(marco);
+        }
+        const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
+        if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
+        if (k === 0 && titulo) fig.append(pie());
+        caja.append(fig);
+      });
+      return caja;
+    }
+
+    function postDom(F, c) {
+      const tipo = P.TIPOS[c.tipo];
+      const st = estadoDe(F, c);
+      const v = { c, firma: firmaPost(c) };
+      const pasos = c.pasos || [];
+      const multiPaso = pasos.length > 1 || pasos.some((p) => p.multi);
+      const medios = P.mediosDePost(c);
+      const conPortada = medios.length > 0 || P.quierePortada(c);
+      const encima = conPortada && !medios.length; // solo la portada de relleno lleva el título dentro
+      const proyecto = c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope);
+      const hace = [c.since ? E.c.hace(c.since) : "", c.tema].filter(Boolean).join(" · ");
+      // quién: el logo de la empresa hace de avatar, el proyecto de autor; a la derecha, la urgencia y el tipo
+      const cab = h("header", { class: "cj-post-cab" },
+        h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 32)),
+        h("span", { class: "cj-post-quien" }, h("b", {}, h("i", { class: "cj-punto" }), proyecto), h("small", {}, hace)),
+        h("span", { class: "cj-post-der" },
+          c.prioridad < 3 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
+          h("span", { class: "cj-post-tipo" }, tipo.nombre)));
+      // un permiso se lee entero antes de contestar: su título nunca se recorta
+      const titulo = h("h2", { class: `cj-post-titulo${String(c.titulo).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, c.titulo);
+      // el texto: recortado a 3 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
+      const { filas, sueltas } = partirDetalle(c);
+      const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, f.v)])) : null;
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, sueltas.join(" · ")) : null;
+      const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
+      const detalle = [hnd, extra, ficha].filter(Boolean);
+      const cuerpo = c.texto || detalle.length ? h("div", { class: "cj-post-cuerpo" }, c.texto ? h("p", { class: "cj-post-texto" }, c.texto) : null, detalle.length ? h("div", { class: "cj-post-detalle" }, ...detalle) : null) : null;
+      // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
+      const btnMas = h("button", { class: "cj-post-mas", type: "button", "aria-expanded": "false" }, "Ver más");
+      btnMas.addEventListener("click", () => {
+        const abierto = v.el.classList.toggle("abierto");
+        btnMas.setAttribute("aria-expanded", String(abierto));
+        btnMas.textContent = abierto ? "Ver menos" : "Ver más";
+        if (!abierto && v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ block: "start" }); // al plegar no se pierde el sitio
+      });
+      v.btnMas = btnMas; v.conDetalle = detalle.length > 0;
+      const portadas = conPortada ? portadasDom(c, medios, encima ? titulo : null) : null;
+      const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
+      // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
+      const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
+      const pintarResp = () => { poner(resp, ...respuestasDom(F, c, st, v, multiPaso, pintarResp)); if (v.el && v.el.isConnected) ajustarPosts([v]); };
+      v.repintarResp = pintarResp;
+      pintarResp();
+      const decide = (c.tipo === "pregunta" && !pasos.some((p) => p.informativo || p.permiso)) && !multiPaso
+        ? h("button", { class: "cj-decide", type: "button", "data-resp": "noimporta" }, "Que decida el equipo") : null;
+      if (decide) decide.addEventListener("click", () => { F.vista = v; responder(F, c, { id: "noimporta" }, decide); });
+      // la decisión, en una frase y pegada a sus opciones (el título de una carta redactada nombra la cosa, no lo que se pregunta)
+      const preg = P.preguntaDePost(c);
+      const pregunta = preg ? h("p", { class: "cj-post-preg" }, preg) : null;
+      // las acciones del post, en una fila: el micro «Comentar», «Abrir en vivo» y «Más tarde · Mal planteada · Descartar»
+      const comentar = comentarDom(F, c, st, v, multiPaso);
+      const vivoUrl = vivoDe(c);
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
+      const conv = c.sesion || c.tarea ? h("button", { class: "cj-conv", type: "button", "aria-label": "Abrir la conversación" }, "Conversación ", h("span", { "aria-hidden": "true" }, "›")) : null;
+      if (conv) conv.addEventListener("click", () => irAConversacion(c));
+      const enPost = (fn) => () => { F.vista = v; fn(); };
+      const btnTarde = h("button", { class: "cj-bar-b", type: "button", hidden: sinAcciones(c) || c.fuente === "aviso" }, etiquetaDe(c, "tarde", "Más tarde"));
+      const btnMal = h("button", { class: "cj-bar-b", type: "button", hidden: !GANCHOS.malPlanteada || (c.fuente !== "tarea" && c.fuente !== "chat") }, "Mal planteada");
+      const btnDescartar = h("button", { class: "cj-bar-b", type: "button", hidden: sinAcciones(c) }, etiquetaDe(c, "descartar", "Descartar"));
+      btnTarde.addEventListener("click", enPost(() => masTarde(F, c)));
+      btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
+      btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
+      const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
+      mas.lista.append(btnMal, btnDescartar);
+      const pie = h("footer", { class: "cj-post-pie" }, comentar, btnTarde, conv, btnMal.hidden && btnDescartar.hidden ? null : mas.caja);
+      // la banda de la derecha: el color del proyecto y, en vertical, de qué es (proyecto y tema), como el lomo de la carta abierta
+      const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" }, h("span", {}, [proyecto, (c.tema || "").replace(/-/g, " ")].filter(Boolean).join(" · ").toUpperCase()));
+      v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${c.titulo}` },
+        cab, encima ? null : titulo, cuerpo, h("div", { class: "cj-post-enlaces" }, btnMas, vivo), portadas, cifras, pregunta, resp, decide, pie, banda);
+      // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
+      v.el.addEventListener("click", () => { F.vista = v; }, true);
+      return v;
+    }
+
+    // Los posts de la pestaña, uno por carta pendiente y en el orden del reparto (lo más prioritario y antiguo, primero). Se pinta por clave:
+    // el que no cambió es el mismo nodo (conserva el scroll, lo escrito y las estrellas puestas), el que cambió se rehace, el que se
+    // contestó se quita y el que vuelve (deshacer) se coloca en su sitio.
+    function pintarFeed(V, cartas) {
+      const F = E.feed;
+      F.cartas = cartas;
+      const posts = V.posts || (V.posts = new Map());
+      const claves = new Set(cartas.map((c) => c.key));
+      for (const [k, p] of posts) if (!claves.has(k)) { if (F.hoja && p.v.el.contains(F.hoja)) cerrarHoja(F); p.v.el.remove(); posts.delete(k); }
+      let previo = null;
+      for (const c of cartas) {
+        let p = posts.get(c.key);
+        const firma = firmaPost(c);
+        const abierta = !!(p && F.hoja && p.v.el.contains(F.hoja)); // con una hoja abierta (escribiendo un comentario) el post no se rehace
+        if (!p || (p.v.firma !== firma && !abierta)) {
+          const v = postDom(F, c);
+          if (p) p.v.el.replaceWith(v.el);
+          p = { v, nuevo: true };
+          posts.set(c.key, p);
+        }
+        const esperado = previo ? previo.nextSibling : V.feedLista.firstChild;
+        if (p.v.el !== esperado) V.feedLista.insertBefore(p.v.el, esperado);
+        previo = p.v.el;
+      }
+      if (!cartas.length) poner(V.feedLista, h("p", { class: "cj-vacio cj-feed-vacio" }, "No queda nada por contestar. Lo que llegue aparece aquí."));
+      else V.feedLista.querySelectorAll(".cj-feed-vacio").forEach((x) => x.remove());
+      const todos = medirFeed(V) || V.porMedir; // otro alto: se ajustan todos, no solo los nuevos
+      V.porMedir = false;
+      ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
+      if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // la condensada ocupa menos que la de reserva
+    }
+    // Con el teclado del móvil abierto la zona visible encoge: no se mide, para no apretar los posts a mitad de frase.
+    const escribiendo = () => document.documentElement.classList.contains("teclado") || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+    // `render()` hace un `#content` nuevo cada vez: se vigila siempre el que está en la página (girar el móvil, cambiar la ventana).
+    function vigilarAlto(V, scroll) {
+      if (V.scroll === scroll || !window.ResizeObserver) return;
+      V.scroll = scroll;
+      if (V.mide) V.mide.disconnect();
+      V.mide = new ResizeObserver(() => { if (E.modo === "feed" && V.posts && medirFeed(V)) ajustarPosts([...V.posts.values()].map((p) => p.v)); });
+      V.mide.observe(scroll);
+    }
+    document.addEventListener("focusout", () => setTimeout(() => { // lo que cambió mientras se escribía
+      for (const V of E.vistas) if (V.propia && V.posts && E.modo === "feed" && V.raiz.isConnected && medirFeed(V)) ajustarPosts([...V.posts.values()].map((p) => p.v));
+    }, 300));
+    // El alto máximo de un post plegado: el 90 % de lo que se ve entre la barra del feed y el menú de abajo, para que asome el siguiente.
+    // Devuelve si ha cambiado.
+    function medirFeed(V) {
+      const scroll = V.raiz.closest("#content");
+      if (!scroll) return false;
+      vigilarAlto(V, scroll);
+      if (V.alto && escribiendo()) return false;
+      const cab = V.spacer.parentNode;
+      const alto = cab.offsetHeight ? Math.floor((scroll.clientHeight - cab.offsetHeight) * 0.9) : 0;
+      if (alto <= 0 || alto === V.alto) return false;
+      V.alto = alto;
+      V.raiz.style.setProperty("--cj-alto", `${alto}px`);
+      return true;
+    }
+    // Un post que no cabe en su alto aprieta por pasos (textos más cortos; después, sin los efectos de las opciones). Nada se corta sin
+    // avisar: lo que se esconde sale con «Ver más», y si aun así no cabe, el post crece lo que necesite.
+    const PASOS = ["", "apretado", "muy-apretado", "suelto"];
+    function ajustarPosts(vistas, alMedir) {
+      const visibles = vistas.filter((v) => v.el.isConnected && v.el.offsetParent !== null);
+      if (!visibles.length) return;
+      const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
+      const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); quita(v); }
+      let quedan = visibles;
+      for (const paso of PASOS.slice(1)) {
+        quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
+        if (!quedan.length) break;
+        for (const v of quedan) { quita(v); v.el.classList.add(...PASOS.slice(1, PASOS.indexOf(paso) + 1)); }
+      }
+      const recortado = (x) => x.clientHeight === 0 || x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1;
+      const falta = visibles.map((v) => v.conDetalle || [...v.el.querySelectorAll(".cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
+      if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
+      if (alMedir) alMedir();
+    }
+    // Escape cierra la hoja abierta en un post.
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      const deMenu = cerrarMenus();
+      if (deMenu) { deMenu.focus(); ev.preventDefault(); return; }
+      if (E.juego || !E.feed || !E.feed.hoja) return;
+      cerrarHoja(E.feed); ev.preventDefault();
+    });
+
+    // ================================================================================================================
+    // La carta abierta: a pantalla completa, con la barra de acciones abajo
+    // ================================================================================================================
+    // El estado del juego: el montón (las cartas de un proyecto, las de «Para todos» o el Top 5), la que se ve y lo elegido.
+    function abrirJuego(scope, indice, disparador) {
+      if (E.juego) return;
+      if (E.feed) cerrarHoja(E.feed); // una hoja abierta en el feed no se queda debajo del juego
+      const cartas = delMonton(scope, repartir());
+      if (!cartas.length) return;
+      const J = { scope, cartas, i: Math.max(0, Math.min(cartas.length - 1, indice)), disparador, sel: new Map(), cerrada: false, total0: cartas.length, previo: document.activeElement };
+      E.juego = J;
+      const raiz = document.getElementById("root"), inertPrevio = !!(raiz && raiz.inert);
+      J.pos = h("span", { class: "cj-pos", "aria-live": "polite" });
+      J.btnTarde = h("button", { class: "cj-bar-b", type: "button" }, "Más tarde");
+      J.btnMal = h("button", { class: "cj-bar-b", type: "button" }, "Mal planteada"); // La carta no se entiende; se lo cuenta al editor
+      J.btnDescartar = h("button", { class: "cj-bar-b", type: "button" }, "Descartar");
+      J.btnX = h("button", { class: "cj-x", type: "button", "aria-label": "Cerrar el montón" }, svgX());
+      J.btnUndo = botonUndo();
+      J.ant = h("button", { class: "cj-paso ant", type: "button", "aria-label": "Carta anterior" }, "‹");
+      J.sig = h("button", { class: "cj-paso sig", type: "button", "aria-label": "Carta siguiente" }, "›");
+      J.escena = h("div", { class: "cj-escena" });
+      J.aviso = h("div", { class: "cj-aviso", role: "status", "aria-live": "polite", hidden: true });
+      J.el = h("div", { class: "cj-juego", role: "dialog", "aria-modal": "true", "aria-label": "Feed de cartas" },
+        h("div", { class: "cj-barra" }, J.pos, h("span", { class: "spacer" }), J.btnUndo, J.btnX),
+        h("div", { class: "cj-mesa" }, J.ant, J.escena, J.sig), J.aviso);
+      J.btnX.addEventListener("click", () => cerrarJuego(false));
+      J.ant.addEventListener("click", () => pasar(-1));
+      J.sig.addEventListener("click", () => pasar(1));
+      J.btnTarde.addEventListener("click", () => masTarde(J));
+      J.btnMal.addEventListener("click", () => { const c = J.cartas[J.i]; if (c && GANCHOS.malPlanteada && !J.hoja && !J.ocupada) GANCHOS.malPlanteada(ctx, J, c); });
+      J.btnDescartar.addEventListener("click", () => descartar(J));
+      const tecla = (ev) => {
+        if (document.querySelector(".vis-full")) return; // el visor de imágenes manda mientras está abierto
+        if (ev.key === "Escape") { if (J.hoja) cerrarHoja(); else cerrarJuego(false); ev.preventDefault(); return; }
+        if (ev.key === "Tab") { atrapar(ev); return; }
+        const f = document.activeElement;
+        if (f && /^(INPUT|TEXTAREA|SELECT|VIDEO|IFRAME)$/.test(f.tagName || "")) return;
+        if (ev.key === "ArrowRight") { pasar(1); ev.preventDefault(); }
+        else if (ev.key === "ArrowLeft") { pasar(-1); ev.preventDefault(); }
+      };
+      const atrapar = (ev) => {
+        const foco = [...J.el.querySelectorAll("button, input, textarea, a[href], [tabindex]")].filter((x) => !x.disabled && !x.hidden && x.getClientRects().length && x.tabIndex >= 0 && !x.closest("[inert]"));
+        if (!foco.length) return;
+        const [a, z] = [foco[0], foco[foco.length - 1]];
+        if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); }
+        else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); }
+      };
+      document.addEventListener("keydown", tecla, true);
+      // El anillo de foco es del teclado: abrir o pasar de carta con el dedo no lleva el foco a una respuesta.
+      J.teclado = false;
+      const alTeclado = () => { J.teclado = true; }, alDedo = () => { J.teclado = false; };
+      document.addEventListener("keydown", alTeclado, true);
+      document.addEventListener("pointerdown", alDedo, true);
+      let empujada = false;
+      const alAtras = () => { if (!(history.state && history.state.sbCarta)) cerrarJuego(true); };
+      try { history.pushState({ ...(history.state || {}), sbCarta: 1 }, ""); empujada = true; } catch (_) { /* sin historial */ }
+      window.addEventListener("popstate", alAtras);
+      J.cerrar = (desdeAtras, alTerminar) => {
+        if (J.cerrada) return;
+        J.cerrada = true;
+        document.removeEventListener("keydown", tecla, true);
+        document.removeEventListener("keydown", alTeclado, true);
+        document.removeEventListener("pointerdown", alDedo, true);
+        window.removeEventListener("popstate", alAtras);
+        J.el.remove();
+        if (raiz) raiz.inert = inertPrevio;
+        E.juego = null;
+        refrescarUndo(); // la portada recoge el ↶ con lo que siga esperando
+        vozAlCerrar(J); // lo que la voz tenía retenido sigue, pero ya no en la carta: el «Deshacer» pasa a la pastilla
+        // Lo contestado sigue esperando sus 50 s también fuera del juego (el ↶ de la portada lo deshace); `irse` lo manda si la página se cierra.
+        // El foco y lo que sigue esperan al «atrás» que cierra el historial (con un respaldo): si no, la vista se vuelve a montar y los pierde.
+        const despues = () => {
+          const f = J.disparador && J.disparador.isConnected ? J.disparador : J.previo;
+          if (alTerminar) alTerminar();
+          else if (f && f.focus) f.focus({ preventScroll: true });
+        };
+        if (empujada && !desdeAtras) {
+          let hecho = false;
+          const una = () => { if (!hecho) { hecho = true; setTimeout(despues, 0); } };
+          window.addEventListener("popstate", una, { once: true });
+          setTimeout(una, 400);
+          try { history.back(); } catch (_) { una(); }
+        } else setTimeout(despues, 0);
+        pintarVista();
+      };
+      document.body.append(J.el);
+      if (raiz) raiz.inert = true;
+      pintarCarta(false);
+      refrescarUndo();
+      enfocarPrincipal();
+    }
+    function enfocarPrincipal() {
+      const J = E.juego;
+      if (!J) return;
+      const f = document.activeElement;
+      if (f && f !== document.body && J.el.contains(f) && f.isConnected && !f.closest(".cj-carta[data-viejo]")) return;
+      if (!J.teclado) { J.el.tabIndex = -1; J.el.focus({ preventScroll: true }); return; } // el foco queda en el diálogo, sin anillo
+      (J.escena.querySelector(".cj-resp .cj-r.pri, .cj-resp .cj-op.rec, .cj-resp .cj-op, .cj-resp .cj-r") || J.btnX).focus({ preventScroll: true });
+    }
+    const svgX = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" }, svg("path", { d: "M6 6l12 12M18 6L6 18" }));
+    const cerrarJuego = (desdeAtras, alTerminar) => { if (E.juego) E.juego.cerrar(desdeAtras, alTerminar); };
+
+    function pasar(d) {
+      const J = E.juego;
+      if (!J || J.hoja) return;
+      const k = J.i + d;
+      if (k < 0 || k >= J.cartas.length) return;
+      vozCancelar(J, "Cancelado: no he hecho nada.");
+      J.i = k;
+      pintarCarta(true);
+    }
+
+    // Los datos llegaron de nuevo: lo contestado en otro sitio sale del montón, y la que se ve no cambia de sitio.
+    function actualizarJuego(todas) {
+      const J = E.juego;
+      if (!J || J.cerrada) return;
+      // El Top 5 es una lista fija mientras se juega (lo contestado sale, nada entra); un proyecto ve también lo que le llega.
+      const vivas = new Map((J.scope === "top" ? todas : todas.filter((c) => c.scope === J.scope)).map((c) => [c.key, c]));
+      const actual = J.cartas[J.i] && J.cartas[J.i].key;
+      const quedan = J.cartas.filter((c) => vivas.has(c.key)).map((c) => vivas.get(c.key));
+      if (!quedan.length) { J.cartas = []; pintarCarta(false); return; }
+      const k = quedan.findIndex((c) => c.key === actual);
+      const cambioDeCarta = k < 0;
+      J.cartas = quedan;
+      J.i = k >= 0 ? k : Math.min(J.i, quedan.length - 1);
+      // Si la carta que se ve ya es la misma, no se repinta (se perdería lo que se está escribiendo o marcando).
+      if (cambioDeCarta || !J.vista || J.vista.firma !== firmaCarta(J.cartas[J.i])) pintarCarta(cambioDeCarta);
+      else posicion();
+    }
+    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || ""]);
+    function posicion() {
+      const J = E.juego;
+      J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
+      J.ant.disabled = J.i <= 0; J.sig.disabled = J.i >= J.cartas.length - 1;
+    }
+
+    // --- la carta -------------------------------------------------------------------------------------------------
+    const estadoDe = (J, c) => { if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [] }); return J.sel.get(c.key); };
+
+    function pintarCarta(emerge) {
+      const J = E.juego;
+      if (!J) return;
+      cerrarHoja();
+      if (!J.cartas.length) {
+        J.vista = null;
+        J.pos.textContent = "FEED";
+        poner(J.escena, h("div", { class: "cj-fin" }, h("p", { class: "cj-fin-t" }, J.scope === "top" ? "Top 5 jugado" : "Montón jugado"), h("p", { class: "cj-fin-x" }, "No queda ninguna carta por contestar aquí."),
+          h("button", { class: "cj-r pri", type: "button", onclick: () => cerrarJuego(false) }, "Volver al Feed")));
+        J.ant.disabled = J.sig.disabled = true;
+        return;
+      }
+      const c = J.cartas[J.i];
+      // Lo que solo se valida o se cambia (un reparto) no se puede descartar ni posponer desde el Mazo.
+      J.btnTarde.hidden = J.btnDescartar.hidden = sinAcciones(c);
+      if (c.fuente === "aviso") J.btnTarde.hidden = true; // el aviso del editor solo se da por visto, se aparta o se descarta
+      J.btnMal.hidden = !GANCHOS.malPlanteada || (c.fuente !== "tarea" && c.fuente !== "chat"); // solo las preguntas que redacta el editor se pueden quejar de mal planteadas
+      // Para un encargo, el botón de abajo es abandonarlo (cuenta como «abandonado» en la métrica), no «saltar» la carta.
+      J.btnDescartar.textContent = etiquetaDe(c, "descartar", "Descartar");
+      // «No lo vi»: en un resultado, «Más tarde» dice lo que es: aún no lo has mirado. La carta vuelve a su hora, sin veredicto ni abandono.
+      J.btnTarde.textContent = etiquetaDe(c, "tarde", "Más tarde");
+      posicion();
+      const v = cartaDom(J, c);
+      J.vista = v;
+      const art = v.el;
+      if (emerge && !quieto()) art.classList.add("emerge");
+      J.escena.querySelectorAll(".cj-carta").forEach((x) => x.setAttribute("data-viejo", ""));
+      poner(J.escena, art);
+      if (emerge) enfocarPrincipal();
+    }
+
+    // «Hicimos: …», «Necesito: …» y «Desbloquea: …» (y las demás líneas con su etiqueta) se leen como una tabla de tres filas.
+    const ETIQUETAS = /^(Por qué|Hicimos|Necesito|Desbloquea|Si no contestas|Hipótesis|Sirve a|Ejemplo|Decidir|Esperan tu respuesta):\s*([\s\S]*)$/;
+    function partirDetalle(c) {
+      const filas = [], sueltas = [];
+      for (const t of c.detalle || []) { const m = ETIQUETAS.exec(String(t)); if (m) filas.push({ k: m[1], v: m[2].trim() }); else sueltas.push(String(t)); }
+      // Una carta redactada por el editor siempre enseña las tres, para que se lea sin contexto: si el equipo no contó qué hizo, lo dice.
+      if (c.editor === "publicada" && !c.dato.redaccion.fija) {
+        if (!filas.some((f) => f.k === "Hicimos")) filas.unshift({ k: "Hicimos", v: "El equipo no ha contado qué hizo", vacio: true });
+      }
+      return { filas, sueltas };
+    }
+
+    function cartaDom(J, c) {
+      const tipo = P.TIPOS[c.tipo];
+      const it = c.dato;
+      const st = estadoDe(J, c);
+      const v = { c, firma: firmaCarta(c) };
+      const pasos = c.pasos || [];
+      const multiPaso = pasos.length > 1 || pasos.some((p) => p.multi);
+      // cabecera: proyecto, prioridad, tema, tipo y hace cuánto
+      const enlace = c.sesion || c.tarea
+        ? h("button", { class: "cj-conv", type: "button", "aria-label": "Abrir la conversación" }, "Conversación ", h("span", { "aria-hidden": "true" }, "›"))
+        : null;
+      if (enlace) enlace.addEventListener("click", () => irAConversacion(c));
+      const cab = h("header", { class: "cj-cab2" },
+        h("span", { class: "cj-chip", style: estiloProyecto(c.scope) }, c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope)),
+        marca(c.scope, 40),
+        h("span", { class: "cj-tipo" }, h("b", {}, tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
+        h("span", { class: "spacer" }), enlace);
+      // la prioridad (solo si es alta o media) y el tema del editor, en una línea propia bajo la cabecera
+      const etiquetas = c.prioridad < 3 || c.tema ? h("div", { class: "cj-etiquetas" },
+        c.prioridad < 3 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
+        c.tema ? h("span", { class: "cj-tema" }, c.tema) : null) : null;
+      // título (2-4 palabras si lo redactó el editor) y subtítulo (la decisión)
+      const titulo = h("h2", { class: "cj-titulo" }, c.titulo);
+      const sub = c.texto ? h("p", { class: `cj-sub-carta${pasos.some((p) => p.bloqueo) ? " entero" : ""}` }, c.texto) : null;
+      const { filas, sueltas } = partirDetalle(c);
+      const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, f.v)])) : null;
+      const extra = sueltas.length ? h("p", { class: "cj-extra" }, sueltas.join(" · ")) : null;
+      const medio = c.medios.length ? medioDom(c, null) : null;
+      // respuestas
+      const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
+      const pintarResp = () => poner(resp, ...respuestasDom(J, c, st, v, multiPaso, pintarResp));
+      v.repintarResp = pintarResp;
+      pintarResp();
+      const decide = (c.tipo === "pregunta" && !pasos.some((p) => p.informativo || p.permiso)) && !multiPaso
+        ? h("button", { class: `cj-decide${J.voz && J.voz.key === c.key && J.voz.accion === "decide_equipo" ? " voz-elegida" : ""}`, type: "button", "data-resp": "noimporta" }, "Que decida el equipo") : null;
+      if (decide) decide.addEventListener("click", () => responder(J, c, { id: "noimporta" }, decide));
+      const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
+      // Lo que no hace falta para decidir (códigos, ids, secciones) va plegado.
+      const ficha = (c.ficha || []).length ? h("details", { class: "cj-ficha" }, h("summary", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
+      // Se lee en cinco segundos con título, subtítulo, pregunta y opciones: el detalle (Hicimos / Necesito / Desbloquea, lo suelto y la ficha) va plegado tras «Ver más».
+      // Solo en las cartas que redactó el editor: las demás (Rumbo, resultados…) traen su detalle («Si no contestas», «Desbloquea») para decidir y se ven.
+      const plegar = c.editor === "publicada";
+      const masDentro = [hnd, extra, ficha].filter(Boolean);
+      const mas = plegar && masDentro.length ? h("details", { class: "cj-mas" }, h("summary", {}, "Ver más"), ...masDentro) : null;
+      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, mas, plegar ? null : hnd, plegar ? null : extra, medio ? medio.el : null, resp, decide, cifras, plegar ? null : ficha);
+      // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
+      const comentar = comentarDom(J, c, st, v, multiPaso);
+      const vivoUrl = vivoDe(c);
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
+      const der = P.gestoDerecha(c);
+      v.der = der;
+      const pista = h("p", { class: "cj-pista-gesto" }, [der.r ? `→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : "← descarta"].filter(Boolean).join(" · ").replace(/^→ solo tocando$/, "Se contesta tocando"));
+      const pie = h("footer", { class: "cj-pie" }, comentar || vivo ? h("div", { class: "cj-pie-fila" }, comentar, vivo) : null, pista, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
+      v.gDer = h("span", { class: `cj-gesto ${der.r ? "der" : "no"}`, "aria-hidden": "true" }, der.r ? `Elegir ${letraDe(c, der.r)} · ${der.r.label}` : "Solo tocando");
+      v.gIzq = h("span", { class: "cj-gesto izq", "aria-hidden": "true" }, etiquetaDe(c, "gestoIzq", "Descartar"));
+      // el lomo: el color del proyecto y, en vertical, de dónde viene la carta
+      const lomo = h("div", { class: "cj-lomo", "aria-hidden": "true" }, h("span", {}, `SCROLL BUILDER · ${fechaLomo(c.since) || "HOY"} · ${idLomo(c)}`));
+      v.el = h("article", { class: `cj-carta${c.medios.length ? " con-medio" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${c.titulo}` },
+        h("div", { class: "cj-interior" }, cara, pie), lomo, v.gDer, v.gIzq);
+      v.medio = medio;
+      gestos(J, v);
+      return v;
+    }
+    // La letra que lleva una respuesta en la carta (la misma que dice la voz): A, B, C… por orden de aparición.
+    function letraDe(c, r) {
+      const rs = P.respuestasDe(c, 0).filter((x) => x.id !== "otra" && x.id !== "noimporta");
+      const k = rs.findIndex((x) => x.id === r.id);
+      return k >= 0 && c.tipo === "pregunta" ? letra(k) : r.label;
+    }
+    // «Abrir en vivo»: la vista en vivo de lo que se pregunta (la URL que dejó el editor o la de un resultado por probar).
+    function vivoDe(c) {
+      const ui = uiDe(c), u = c.enlace || (ui && ui.vivo ? ui.vivo(c) : "") || "";
+      return /^https?:\/\//i.test(u) ? u : "";
+    }
+    function irAConversacion(c) {
+      const ir = () => { if (c.sesion) E.c.abrirSesion(c.sesion); else if (c.tarea && BandejaExt.hablarDeTarea) BandejaExt.hablarDeTarea(c.tarea, c.scope, c.dato.title || c.titulo); };
+      const J = E.juego;
+      if (J) J.cerrar(false, ir); // en el feed no hay juego que cerrar: se va directo
+      else ir();
+    }
+
+    // --- el micro «Comentar»: siempre visible; cada carta lo recibe a su manera ----------------------------------------------------
+    // Una pregunta: tu respuesta con tus palabras (voz o texto). Un aviso o una imagen: tu comentario o tu ajuste. Una regla o un
+    // objetivo: el comentario viaja con lo que contestes. Un recordatorio: tu propia decisión. Un resultado: su opinión. El aviso del
+    // editor y el reparto no se comentan.
+    function comentarDom(J, c, st, v, multiPaso) {
+      const ui = uiDe(c);
+      if (c.fuente === "aviso" || sinAcciones(c)) return null;
+      const nota = ui && ui.notaViaja ? st.nota : c.tipo === "pregunta" || c.tipo === "sino" ? st.otra[st.paso] : "";
+      const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
+      b.addEventListener("click", () => {
+        if (J.hoja || J.ocupada) return;
+        if (c.tipo === "pregunta" || c.tipo === "sino") abrirOtra(J, c, st, v, multiPaso, v.repintarResp, true);
+        else if (ui && ui.comentar) ui.comentar(ctx, J, c, st, v);
+        else abrirComentario(J, c, st, v);
+      });
+      return b;
+    }
+    // «Voz o texto» en una hoja con dictado: dos botones arriba. Con la voz el micro escucha y el teclado no sale; con el texto
+    // el micro se para y el cursor queda en el cuadro. La última elección se recuerda para la próxima hoja. Sin micro en este
+    // navegador no hay selector: solo el cuadro.
+    const CLAVE_ENTRADA = "sb.mazo.entrada";
+    function entradaPreferida() { try { return localStorage.getItem(CLAVE_ENTRADA) === "texto" ? "texto" : "voz"; } catch (_) { return "voz"; } }
+    function selectorEntrada(ta, voz, conVoz) {
+      if (!voz || !voz.empezar || !voz.caja.classList.contains("con-voz")) { ta.focus(); return null; }
+      const bVoz = h("button", { type: "button", class: "cj-modo", role: "radio" }, iconoMic(), h("span", {}, "Voz"));
+      const bTxt = h("button", { type: "button", class: "cj-modo", role: "radio" }, h("span", {}, "Texto"));
+      const caja = h("div", { class: "cj-modos", role: "radiogroup", "aria-label": "Cómo quieres comentar" }, bVoz, bTxt);
+      let modo = "", cola = Promise.resolve();
+      // Los cambios van uno detrás de otro: el micro tarda en abrirse (permiso) y en cerrarse (transcribe); mientras, lo último que se
+      // tocó manda. El cursor sale en el mismo toque (iOS no abre el teclado tras una espera).
+      const poner = (m, recordar) => {
+        if (m === modo) return;
+        modo = m;
+        bVoz.setAttribute("aria-checked", String(m === "voz")); bVoz.classList.toggle("on", m === "voz");
+        bTxt.setAttribute("aria-checked", String(m === "texto")); bTxt.classList.toggle("on", m === "texto");
+        if (recordar) { try { localStorage.setItem(CLAVE_ENTRADA, m); } catch (_) { /* sin almacenamiento */ } }
+        if (m === "voz") ta.blur(); // el teclado se baja: se habla
+        else ta.focus();
+        cola = cola.then(async () => {
+          try {
+            if (modo === "voz") { await voz.empezar(); if (modo !== "voz" && voz.activo()) await voz.acabar(); }
+            else if (voz.activo()) await voz.acabar(); // lo dictado ya está en el cuadro: se sigue escribiendo
+          } catch (_) { /* el propio dictado avisa */ }
+        });
+      };
+      bVoz.addEventListener("click", () => poner("voz", true));
+      bTxt.addEventListener("click", () => poner("texto", true));
+      poner(conVoz ? entradaPreferida() : "texto", false);
+      return caja;
+    }
+    // El comentario de una regla, un objetivo, un aviso de una conversación o una imagen: una hoja con voz y texto.
+    function abrirComentario(J, c, st, v) {
+      cerrarHoja();
+      const imagen = c.fuente === "visual";
+      const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
+      const campo = c.tipo === "demostracion" ? "ajuste" : "nota"; // en una demostración `nota` son las estrellas: el comentario va aparte
+      const viaja = !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
+      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "600", placeholder: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo", "aria-label": "Tu comentario" });
+      ta.value = st[campo] || "";
+      const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
+      const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
+      const enviar = h("button", { class: "cj-r pri", type: "button" }, viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar");
+      const atras = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
+      atras.addEventListener("click", () => { st[campo] = ta.value; cerrarHoja(); });
+      enviar.addEventListener("click", async () => {
+        enviar.disabled = true;
+        try { if (voz && voz.activo()) await voz.acabar(); } finally { enviar.disabled = false; }
+        const texto = ta.value.trim();
+        if (!texto) { aviso.textContent = "Escribe o dicta tu comentario."; ta.focus(); return; }
+        st[campo] = texto;
+        cerrarHoja();
+        if (viaja) { v.repintarResp(); avisoBreve(J, "Comentario guardado: viaja con tu respuesta"); return; }
+        const x = E.c, it = c.dato;
+        if (imagen) { decidir(J, c, "Ajuste enviado", (s) => x.veredicto(it, "ajustar", texto, s)); return; }
+        // un aviso de una conversación: tu comentario es la respuesta
+        const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
+        decidir(J, c, "Comentario enviado", (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, []));
+      });
+      const modos = h("div", { class: "cj-modos-hueco" });
+      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Comentar" }, h("p", { class: "cj-hoja-t" }, imagen ? `Qué cambiarías ${deEsto}` : "Tu comentario"), modos, ta, voz ? voz.caja : null, aviso, h("div", { class: "cj-hoja-acts" }, atras, enviar));
+      v.el.append(hoja);
+      J.hoja = hoja; J.hojaDe = { voz, guardar: () => { st[campo] = ta.value; } };
+      const sel = selectorEntrada(ta, voz, true); // por defecto, la última elección (voz o texto)
+      if (sel) modos.append(sel); else modos.remove();
+    }
+
+    // --- las respuestas de un tipo ---------------------------------------------------------------------------------
+    const letra = (k) => String.fromCharCode(65 + k);
+    function respuestasDom(J, c, st, v, multiPaso, repintar) {
+      const paso = st.paso;
+      const rs = P.respuestasDe(c, paso);
+      const p = (c.pasos || [])[paso];
+      const out = [];
+      if (c.tipo === "pregunta") {
+        const sel = st.elegidas[paso] || (st.elegidas[paso] = new Set());
+        const multi = !!(p && p.multi);
+        if (c.pasos.length > 1) out.push(h("p", { class: "cj-paso-t" }, `Pregunta ${paso + 1} de ${c.pasos.length}`, p && p.pregunta ? ` · ${p.pregunta}` : ""));
+        // «Otra…» ya no es una fila: es el micro «Comentar» de abajo. Con varias preguntas, lo comentado se ve marcado aquí.
+        const opciones = rs.filter((r) => r.id !== "otra");
+        opciones.forEach((r, k) => {
+          const marcada = sel.has(r.i);
+          const b = h("button", { class: `cj-op${r.rec ? " rec" : ""}${marcada ? " on" : ""}${marcaVoz(J, c, k + 1) ? " voz-elegida" : ""}`, type: "button", "data-resp": r.id, "data-n": String(k + 1), "aria-pressed": multiPaso ? String(marcada) : null },
+            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(k)),
+            h("span", { class: "cj-op-t" }, h("b", {}, r.label), r.rec ? h("span", { class: "cj-rec" }, "Recomendada") : null,
+              r.efecto ? h("small", {}, r.efecto) : null));
+          b.addEventListener("click", () => elegir(J, c, st, v, r, b, multiPaso, repintar));
+          out.push(b);
+        });
+        if (multiPaso && st.otra[paso]) {
+          const b = h("button", { class: "cj-op on", type: "button", "data-resp": "otra" },
+            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(opciones.length)),
+            h("span", { class: "cj-op-t" }, h("b", {}, "Tu respuesta"), h("small", {}, `«${corto(st.otra[paso], 80)}»`)));
+          b.addEventListener("click", () => abrirOtra(J, c, st, v, multiPaso, repintar, false));
+          out.push(b);
+        }
+        if (multiPaso) {
+          const sel2 = st.elegidas[paso];
+          const ultima = paso >= c.pasos.length - 1;
+          const n = sel2.size;
+          const cont = h("button", { class: "cj-r pri cj-seguir", type: "button" }, ultima ? (multi && n ? `Confirmar ${plural(n, "elegida", "elegidas")}` : "Confirmar") : "Siguiente");
+          cont.addEventListener("click", () => seguir(J, c, st, v, repintar));
+          out.push(cont);
+        }
+        return out;
+      }
+      const ui = uiDe(c);
+      if (ui && ui.dom) return ui.dom(ctx, J, c, st, v, rs);
+      if (c.tipo === "demostracion" && VALORACION) return VALORACION.dom(ctx, J, c, st, v, rs);
+      rs.forEach((r, k) => {
+        const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}${r.id !== "noimporta" && marcaVoz(J, c, k + 1) ? " voz-elegida" : ""}`, type: "button", "data-resp": r.id, "data-n": r.id === "noimporta" ? null : String(k + 1) }, r.label);
+        if (r.efecto && r.id === "noimporta") b.title = r.efecto;
+        b.addEventListener("click", () => responder(J, c, r, b));
+        out.push(b);
+      });
+      if (c.tipo === "sino" && rs.some((r) => r.rec)) out.unshift(h("p", { class: "cj-rec-linea" }, h("span", { class: "cj-rec" }, "Recomendada"), ` ${rs.find((r) => r.rec).label}`));
+      return out;
+    }
+
+    // Pregunta: una carta de una sola pregunta de una sola opción contesta al tocar; si hay varias opciones a la vez o varias
+    // preguntas seguidas, se marca y se confirma.
+    function elegir(J, c, st, v, r, boton, multiPaso, repintar) {
+      vozCancelar(J, "Vale, la has contestado tú.");
+      const paso = st.paso;
+      if (r.id === "otra") { abrirOtra(J, c, st, v, multiPaso, repintar); return; }
+      const sel = st.elegidas[paso];
+      if (!multiPaso) { responder(J, c, r, boton); return; }
+      const p = c.pasos[paso];
+      if (p.multi) { if (sel.has(r.i)) sel.delete(r.i); else sel.add(r.i); }
+      else { sel.clear(); sel.add(r.i); st.otra[paso] = ""; }
+      if (p.multi) st.otra[paso] = st.otra[paso] || "";
+      repintar();
+    }
+    function seguir(J, c, st, v, repintar) {
+      const paso = st.paso, p = c.pasos[paso];
+      if (!st.elegidas[paso].size && !st.otra[paso] && !(st.adj[paso] || []).length) { avisoBreve(J, p && p.multi ? "Elige al menos una opción." : "Elige una opción."); return; }
+      if (paso < c.pasos.length - 1) { st.paso++; repintar(); return; }
+      const boton = v.el.querySelector(".cj-seguir");
+      responder(J, c, { id: "enviar", primaria: false }, boton);
+    }
+    // El suelo de la carta: un solo aviso y un solo «Deshacer». Manda lo que la voz tiene retenido («Elijo B · Piper local
+    // · en 10 s»), después lo que la voz ya envió («Enviada: B · Piper local», 30 s) y después el «Deshacer» de lo que contestó el usuario.
+    function pintarAviso(J, extra) {
+      if (!J || J.cerrada) return;
+      refrescarUndo(); // el ↶ sigue lo que la voz retiene o ya envió
+      const v = J.voz;
+      if (v && !v.nodos) {
+        v.nodos = {
+          t: h("span", { class: "cj-aviso-t" }),
+          x: h("small", { class: "cj-aviso-x" }),
+          b: h("button", { class: "cj-deshacer", type: "button", onclick: () => vozDeshacer(v) }, "Deshacer"),
+          c: h("span", { class: "cj-cuenta", "aria-hidden": "true", style: `--ms:${v.ms}ms;animation-delay:-${Math.max(0, Date.now() - v.t0)}ms` }),
+        };
+        v.nodos.t.append(document.createTextNode(""), v.nodos.x);
+        J.aviso.replaceChildren(v.nodos.t, v.nodos.b, v.nodos.c);
+      }
+      if (v) {
+        J.aviso.hidden = false;
+        if (J.aviso.firstChild !== v.nodos.t) J.aviso.replaceChildren(v.nodos.t, v.nodos.b, v.nodos.c);
+        const resta = Math.max(0, Math.ceil((v.vence - Date.now()) / 1000));
+        v.nodos.t.firstChild.textContent = v.enviando ? `${v.texto} · enviando…` : `${v.texto} · en ${resta} s`;
+        v.nodos.x.textContent = extra ? ` · ${extra}` : "";
+        v.nodos.b.hidden = !!v.enviando; // ya se está enviando: no hay nada que cancelar, solo se deshace después
+        return;
+      }
+      if (J.vozHecha) {
+        J.aviso.hidden = false;
+        // «Deshacer» solo si lo enviado se puede deshacer: una respuesta a una pregunta no, y por eso se retiene antes de enviarla.
+        poner(J.aviso, h("span", { class: "cj-aviso-t" }, J.vozHecha.texto, extra ? h("small", { class: "cj-aviso-x" }, ` · ${extra}`) : null),
+          J.vozHecha.alDeshacer ? h("button", { class: "cj-deshacer", type: "button", onclick: () => { const x = J.vozHecha; if (x && x.alDeshacer) x.alDeshacer(); } }, "Deshacer") : null);
+        return;
+      }
+      if (J.pend && !J.pend.hecho) { mostrarAviso(J, J.pend, extra); return; }
+      if (extra) { J.aviso.hidden = false; J.aviso.replaceChildren(h("span", {}, extra)); return; }
+      J.aviso.hidden = true; poner(J.aviso);
+    }
+    function avisoBreve(J, texto, ms) {
+      J.avisoEstrellas = false;
+      J.aviso.hidden = false;
+      // Con un «Deshacer» esperando, el aviso breve no lo pisa: se añade al lado y la cuenta atrás sigue por donde iba.
+      if (hayDeshacer(J)) pintarAviso(J, texto);
+      else J.aviso.replaceChildren(h("span", {}, texto));
+      clearTimeout(J.tAviso);
+      J.tAviso = setTimeout(() => { if (J.cerrada) return; pintarAviso(J); }, ms || 2600);
+    }
+    const hayDeshacer = (J) => !!(J.voz || J.vozHecha || (J.pend && !J.pend.hecho));
+
+    // «Otra…»: una hoja dentro de la carta con el texto, el dictado y las imágenes (el mismo control que el chat).
+    function abrirOtra(J, c, st, v, multiPaso, repintar, conVoz) {
+      cerrarHoja();
+      const paso = st.paso;
+      const informativo = !!(c.pasos && c.pasos[paso] && c.pasos[paso].informativo);
+      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "2000", placeholder: informativo ? "Dilo o escríbelo" : "Dilo o escríbelo: tu respuesta con tus palabras", "aria-label": `Tu respuesta: ${c.titulo}` });
+      ta.value = st.otra[paso] || "";
+      const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
+      const adj = (st.adj[paso] ||= []);
+      const chips = h("div", { class: "c-adj cj-adj" });
+      let ctl = null;
+      if (E.c.controlAdjuntos) ctl = E.c.controlAdjuntos({ adj, pintar: () => { poner(chips, ctl.chips()); chips.hidden = !adj.length; if (!ctl.esperando()) { const a = document.querySelector(".cj-hoja .cj-ta-aviso"); if (a && /^Espera a que acabe/.test(a.textContent)) a.textContent = ""; } }, soloImagenes: true });
+      const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
+      const enviar = h("button", { class: "cj-r pri", type: "button" }, multiPaso ? "Guardar" : "Enviar");
+      const subir = ctl ? h("button", { class: "cj-r sec", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctl.abrir }, "＋ Imagen") : null;
+      const cerrar = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
+      cerrar.addEventListener("click", () => { st.otra[paso] = ta.value; cerrarHoja(); v.repintarResp(); });
+      enviar.addEventListener("click", async () => {
+        enviar.disabled = true;
+        try { if (voz && voz.activo()) await voz.acabar(); } finally { enviar.disabled = false; }
+        if (ctl && ctl.esperando()) { aviso.textContent = "Espera a que acabe de subirse la imagen."; return; }
+        const texto = ta.value.trim();
+        if (!texto && !(ctl && ctl.listos().length)) { aviso.textContent = "Escribe tu respuesta o adjunta una imagen."; ta.focus(); return; }
+        st.otra[paso] = texto || "(solo imagen)";
+        if (!(c.pasos[paso] && c.pasos[paso].multi)) st.elegidas[paso].clear(); // «Otra…» es una opción más si se pueden marcar varias
+        cerrarHoja();
+        if (multiPaso) { repintar(); return; } // «Guardar» solo guarda: se manda con «Siguiente» o «Confirmar»
+        responder(J, c, { id: "otra" }, null);
+      });
+      ta.addEventListener("paste", (ev) => {
+        const fs = [...((ev.clipboardData && ev.clipboardData.files) || [])];
+        if (ctl && fs.length) { ev.preventDefault(); ctl.anadir(fs); }
+      });
+      const modos = h("div", { class: "cj-modos-hueco" });
+      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Tu respuesta" }, h("p", { class: "cj-hoja-t" }, informativo ? "Tu comentario" : "Tu respuesta"), modos, ta, voz ? voz.caja : null, chips, aviso,
+        h("div", { class: "cj-hoja-acts" }, cerrar, subir, ctl ? ctl.entrada : null, enviar));
+      v.el.append(hoja);
+      J.hoja = hoja; J.hojaDe = { voz, ctl, adj, guardar: () => { if (ta.value.trim()) st.otra[paso] = ta.value; } }; // lo escrito no se pierde si la carta se repinta
+      if (ctl) { poner(chips, ctl.chips()); chips.hidden = !adj.length; }
+      const sel = selectorEntrada(ta, voz, !!conVoz); // «Comentar» abre con la última elección; «Otra…» abre escribiendo
+      if (sel) modos.append(sel); else modos.remove();
+    }
+    // `J0`: de quién es la hoja (el juego o el feed); sin él, la del juego abierto o, si no hay, la del feed.
+    function cerrarHoja(J0) {
+      const J = J0 || E.juego || E.feed;
+      if (!J || !J.hoja) return;
+      try { if (J.hojaDe && J.hojaDe.guardar) J.hojaDe.guardar(); if (J.hojaDe && J.hojaDe.voz && J.hojaDe.voz.activo()) J.hojaDe.voz.acabar(); } catch (_) { /* sin micro */ }
+      J.hoja.remove(); J.hoja = null; J.hojaDe = null;
+      // en el feed, lo que llegó mientras la hoja estaba abierta (el post no se rehizo) se pinta al cerrarla
+      if (J === E.feed) setTimeout(() => pintarVista(true), 0);
+    }
+
+    // --- contestar: la carta se va, el aviso deja 8 s para deshacer y entonces se manda -----------------------------------
+    function responder(J, c, r, boton) {
+      const ui = uiDe(c);
+      if (ui && ui.elegir && ui.elegir(ctx, J, c, r)) return; // abre su propia hoja (cambiar, decidir…)
+      resolver(J, c, r, boton, "");
+    }
+    async function resolver(J, c, r, boton, nota) {
+      if (J.ocupada) return;
+      const accion = accionDe(J, c, r, nota);
+      if (!accion) return;
+      if (J.cerrada) return;
+      const ui = uiDe(c);
+      if (ui && ui.enviar) { await ui.enviar(ctx, J, c, accion); return; } // lo que no se deshace ni se retiene (un reparto)
+      const valora = !!(ui && ui.valora);
+      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta");
+    }
+    // Un aviso de conversación que el usuario contesta sin decidir nada («Visto» o apartada): se registra y la carta sale del mazo,
+    // sin mensaje a la conversación (cuesta un turno y no activa nada pendiente).
+    const registrarAviso = (c, respuesta, seguir) => apiSeguro("/api/mazo/registrar", { cuerpo: { key: c.key, sesion: c.dato.session, respuesta, titulo: c.titulo }, etiqueta: "Feed", seguir });
+
+    // Lo que cada respuesta manda al servidor: los mismos endpoints de siempre (la Bandeja, el mazo, objetivos y reglas).
+    function accionDe(J, c, r, nota) {
+      const x = E.c, it = c.dato, st = estadoDe(J, c);
+      const post = (ruta, cuerpo, seguir) => apiSeguro(ruta, { cuerpo, etiqueta: "Respuesta", texto: cuerpo && (cuerpo.texto || cuerpo.opinion), seguir });
+      const tarea = (a, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/${a}`, { if_version: it.version }, seguir);
+      const adjuntosDe = () => st.adj.flatMap((l) => (l || []).filter((a) => a.id).map((a) => a.id));
+      const ui = uiDe(c);
+      if (ui && ui.accion) return ui.accion(ctx, J, c, r, nota, st);
+      if (c.tipo === "demostracion") {
+        // «Visto» cierra con sus estrellas (la misma valoración que un resultado): primero se guarda la nota y luego se cierra la carta.
+        // «No me importa» aparta sin nota.
+        const visto = r.id === "visto";
+        if (visto && VALORACION && !st.nota) return null;
+        const valorada = (cierre) => (VALORACION ? (s) => VALORACION.guardar(ctx, c, st, s).then(() => cierre(s)) : cierre);
+        const estrellas = VALORACION ? ` · ${st.nota}★` : "";
+        if (c.fuente === "visual") {
+          if (visto) return { texto: `Visto${estrellas}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
+          return { texto: "Apartada", commit: (s) => x.veredicto(it, "descartar", "", s) };
+        }
+        // un aviso del editor («Decidido sin ti»): «Visto» y «No me importa» lo apartan del mazo y no vuelve hoy
+        if (c.fuente === "aviso") {
+          const aparta = (s) => post("/api/mazo/descartar", { key: c.key }, s);
+          return visto ? { texto: `Visto${estrellas}`, commit: valorada(aparta) } : { texto: "Apartada", commit: aparta };
+        }
+        // un aviso informativo de una conversación: «Visto» y «No me importa» se registran y no vuelven a la conversación
+        if (visto) return { texto: `Visto${estrellas}`, commit: valorada((s) => registrarAviso(c, "visto", s)) };
+        return { texto: "Apartada", commit: (s) => registrarAviso(c, "apartada", s) };
+      }
+      // Pregunta y Sí / No
+      if (c.fuente === "tarea") {
+        if (r.id === "noimporta") return { texto: "Decide el equipo", commit: (s) => x.tuDecides(it, s) };
+        if (r.id === "otra" || r.id === "enviar") {
+          const otra = st.otra[0] || "";
+          const op = [...(st.elegidas[0] || [])][0];
+          return { texto: "Respuesta enviada", commit: (s) => x.responderTarea(it, op === undefined ? null : op, otra, s, adjuntosDe()) };
+        }
+        return { texto: "Respuesta enviada", commit: (s) => x.responderTarea(it, r.i, "", s) };
+      }
+      return chat(c, st, [r], r.id === "noimporta" ? "Decide el equipo" : "Respuesta enviada", adjuntosDe);
+    }
+    // Una pregunta con botones de una conversación: lo elegido, paso a paso, en el formato de la Bandeja.
+    function chat(c, st, elegidasAhora, texto, adjuntosDe) {
+      const x = E.c, it = c.dato;
+      const datos = c.pasos.map((p, k) => {
+        const uno = c.pasos.length === 1;
+        let elegidas = [], otra = "";
+        if (uno && elegidasAhora[0] && elegidasAhora[0].id === "otra") otra = st.otra[0] || "";
+        else if (uno && elegidasAhora[0] && elegidasAhora[0].id === "noimporta") elegidas = ["Que decida el equipo"];
+        else if (uno && elegidasAhora[0] && elegidasAhora[0].id === "enviar") { elegidas = p.opciones.filter((o) => (st.elegidas[0] || new Set()).has(o.i)).map((o) => o.texto); otra = st.otra[0] || ""; }
+        else if (uno && elegidasAhora[0]) { const o = p.opciones.find((q) => q.i === elegidasAhora[0].i); elegidas = o ? [o.texto] : []; }
+        else { elegidas = p.opciones.filter((o) => (st.elegidas[k] || new Set()).has(o.i)).map((o) => o.texto); otra = st.otra[k] || ""; }
+        return { header: p.header, elegidas, otra, nota: "" };
+      });
+      return { texto, commit: (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, adjuntosDe ? adjuntosDe() : []) };
+    }
+
+    // «Más tarde» y «Descartar» de lo que se ve, con los mismos endpoints que el mazo de la Bandeja.
+    // `J` es el juego o el feed; `cc`, la carta (en el feed no hay «la que se ve»: cada post lleva la suya).
+    function descartar(J = E.juego, cc) {
+      const c = cc || (J && J.cartas[J.i]);
+      if (!J || J.hoja || J.ocupada || !c) return;
+      vozCancelar(J, "Vale, la has contestado tú.");
+      const x = E.c, it = c.dato;
+      const ui = uiDe(c);
+      const post = (ruta, cuerpo, s) => apiSeguro(ruta, { cuerpo, etiqueta: "Respuesta", seguir: s });
+      let a;
+      if (ui && ui.descartar) { a = ui.descartar(ctx, J, c, estadoDe(J, c)); if (!a) return; } // null: no se descarta o abre su hoja
+      else if (c.fuente === "visual") a = { texto: "Descartada", commit: (s) => x.veredicto(it, "descartar", "", s) };
+      else if (c.fuente === "tarea") a = { texto: "Descartada", commit: (s) => post(`/api/tareas/${encodeURIComponent(it.id)}/descartar`, { if_version: it.version }, s) };
+      else if (c.fuente === "aviso") a = { texto: "Apartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
+      else if (c.tipo === "demostracion") a = { texto: "Apartada", commit: (s) => registrarAviso(c, "apartada", s) };
+      else if (c.fuente === "chat") a = { texto: "Descartada", commit: (s) => x.devolverChat(it, it.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`, s) };
+      else a = { texto: "Descartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
+      decidir(J, c, a.texto, a.commit, "descartar", a.inverso);
+    }
+    // «Más tarde» de un recordatorio: siempre una fecha futura, de mañana al tope que marca la tarea.
+    // Lo que se puede devolver ya enviado: «más tarde» de una tarea vuelve a su hora de ahora (con la versión nueva que
+    // devolvió el envío); lo demás, con la ruta del Mazo. El de un recordatorio no tiene vuelta (cambia la fecha en la tarea).
+    const inversoPosponer = (c) => {
+      if (uiDe(c) && uiDe(c).sinInverso) return null;
+      if (c.fuente === "tarea") return (p) => {
+        const v = p.resultado && p.resultado.version;
+        if (v === undefined || v === null) throw new Error("falta la versión de la tarea");
+        return api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: new Date().toISOString() } });
+      };
+      return () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } });
+    };
+    function masTarde(J = E.juego, cc) {
+      const c = cc || (J && J.cartas[J.i]);
+      if (!J || J.hoja || J.ocupada || !c) return;
+      vozCancelar(J, "Vale, la has contestado tú.");
+      const ui = uiDe(c);
+      if (ui && ui.masTarde && ui.masTarde(ctx, J, c)) return; // su propia hoja (un recordatorio pide una fecha)
+      const horas = Z.horasMasTarde(Date.now());
+      const lista = h("div", { class: "cj-horas" }, ...horas.map((o) => h("button", { class: "cj-r", type: "button", onclick: () => {
+        cerrarHoja();
+        const x = E.c, it = c.dato;
+        const txt = `Pospuesta hasta ${o.id === "manana" ? "mañana" : o.detalle}`;
+        decidir(J, c, txt, (s) => (c.fuente === "tarea"
+          ? x.posponerTarea(it, o.hasta, s)
+          : apiSeguro("/api/mazo/posponer", { cuerpo: { key: c.key, hasta: o.hasta.toISOString() }, etiqueta: "Más tarde", seguir: s })), "mas-tarde", inversoPosponer(c));
+      } }, h("b", {}, o.etiqueta), h("small", {}, o.detalle))));
+      // No es cuestión de fecha sino de orden: antes van otras cosas; se lo dice al usuario el árbol de objetivos.
+      if (GANCHOS.aunNo && (c.fuente === "tarea" || c.fuente === "chat") && c.dato && c.dato.editor === "publicada" && !(c.dato.redaccion && c.dato.redaccion.fija)) lista.append(h("button", { class: "cj-r", type: "button", "data-resp": "aun-no", onclick: () => GANCHOS.aunNo(ctx, J, c) }, h("b", {}, "Aún no toca"), h("small", {}, "Antes va otra cosa")));
+      const atras = h("button", { class: "cj-r sec", type: "button", onclick: () => cerrarHoja() }, "Atrás");
+      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Dejarla para más tarde" }, h("p", { class: "cj-hoja-t" }, etiquetaDe(c, "tituloTarde", "Dejarla para más tarde")), lista, atras);
+      J.vista.el.append(hoja);
+      J.hoja = hoja; J.hojaDe = null;
+      (lista.querySelector("button") || atras).focus();
+    }
+
+    // Desde qué vista y cómo se resolvió cada carta. Se apunta al confirmar, no al elegir: lo
+    // que se deshace en sus 8 s no llega a resolverse y va aparte como «deshacer». Sin red o con error, la respuesta no se estropea.
+    const apuntarVista = (accion, p) => {
+      try {
+        api("/api/mazo/vista", { metodo: "POST", cuerpo: { vista: "mazo", accion, ...(p.gesto ? { gesto: p.gesto } : {}), key: p.key, tipo: p.c && p.c.tipo }, seguir: true }).catch(() => null);
+      } catch (_) { /* medir no puede estropear nada */ }
+    };
+    // `inverso(p)`: cómo se deshace ya enviado; sin él, tras salir no se puede deshacer y el ↶ lo dice.
+    function decidir(J, c, texto, commit, accion, inverso) {
+      if (E.ocultas.has(c.key)) return; // la misma carta no sale dos veces
+      vozCancelar(J, ""); // contesta el usuario: lo que la voz tenía retenido se cancela y solo se envía lo suyo
+      if (J.vozHecha) { clearTimeout(J.vozHecha.t); J.vozHecha = null; } // y su «Deshacer» pasa a ser el único a la vista
+      J.ocupada = true; // y un segundo toque seguido no contesta la carta que entra
+      setTimeout(() => { J.ocupada = false; }, 380);
+      const p = { key: c.key, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", gesto: E.gesto || "toque" };
+      E.gesto = null;
+      E.ocultas.add(c.key);
+      E.pend.push(p);
+      E.hechas.push(p);
+      if (E.hechas.length > HECHAS_MAX) E.hechas.splice(0, E.hechas.length - HECHAS_MAX);
+      J.cartas = J.cartas.filter((x) => x.key !== c.key);
+      J.i = Math.min(J.i, J.cartas.length - 1);
+      J.pend = p;
+      mostrarAviso(J, p);
+      pintarCarta(true);
+      E.c.repintar(); // el título y los chips de la Bandeja
+      pintarVista();
+      refrescarUndo();
+      p.timer = setTimeout(() => confirmar(p, false), DESHACER_MS);
+    }
+    function mostrarAviso(J, p, extra) {
+      if (J.voz || J.vozHecha) { pintarAviso(J, extra); return; } // un solo «Deshacer»: manda el de la voz
+      J.aviso.hidden = false;
+      const gastado = Math.max(0, Date.now() - (p.t0 || Date.now())); // la barra sigue donde va el temporizador real
+      poner(J.aviso, h("span", { class: "cj-aviso-t" }, p.texto, extra ? h("small", { class: "cj-aviso-x" }, ` · ${extra}`) : null), h("button", { class: "cj-deshacer", type: "button", onclick: () => deshacer(p) }, "Deshacer"),
+        h("span", { class: "cj-cuenta", "aria-hidden": "true", style: `--ms:${DESHACER_MS}ms;animation-delay:-${gastado}ms` })); // la cuenta atrás se ve
+    }
+    function ocultarAviso(J) { if (J) { J.pend = null; pintarAviso(J); } }
+    async function confirmar(p, alIrse) {
+      if (p.hecho) return;
+      p.hecho = true;
+      clearTimeout(p.timer);
+      // Con la página cerrándose, el documento se descarga antes de que vuelva la respuesta: el apunte sale junto al envío (keepalive).
+      // Si el envío falla al irse, sobra un apunte; es mucho menos frecuente que perderlo siempre.
+      if (alIrse) apuntarVista(p.accion, p);
+      const antes = new Set(BandejaExt.enCola ? BandejaExt.enCola() : []);
+      try { p.resultado = await p.commit(alIrse); p.enviada = true; }
+      catch (e) { await fallar(p, e); return; }
+      // Si el PC no contestó a tiempo, la respuesta quedó guardada en el móvil (cola de reintento): la carta sigue fuera del
+      // montón hasta que el PC la confirme (si volviera ahora, se contestaría dos veces); si la rechaza, entonces vuelve.
+      const guardadas = BandejaExt.enCola ? BandejaExt.enCola().filter((id) => !antes.has(id)) : [];
+      if (guardadas.length && BandejaExt.esperarEnvios) {
+        p.enviada = false; // aún no está en el PC: sin «deshacer» hasta entonces (el ↶ dice que se está enviando)
+        E.pend = E.pend.filter((x) => x !== p);
+        if (E.juego && E.juego.pend === p) ocultarAviso(E.juego);
+        if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
+        refrescarUndo();
+        pintarVista();
+        BandejaExt.esperarEnvios(guardadas).then((r) => {
+          if (r.ok) { p.resultado = r.resp === undefined ? null : r.resp; p.enviada = true; return cerrar(p, alIrse); }
+          return fallar(p, new Error(r.error || "el PC lo rechazó"));
+        }).catch((e) => console.error("mazo: respuesta en cola", e));
+        return;
+      }
+      await cerrar(p, alIrse);
+    }
+    async function fallar(p, e) {
+      E.ocultas.delete(p.key);
+      E.pend = E.pend.filter((x) => x !== p);
+      E.hechas = E.hechas.filter((x) => x !== p);
+      refrescarUndo();
+      const msg = e && e.status === 409 ? "Esa carta ya había cambiado: la recargo." : `No se pudo enviar: ${(e && e.message) || "error"}`;
+      if (E.feed && E.feed.pend === p) { E.feed.pend = null; pintarAviso(E.feed); } // en el feed la carta vuelve sola al repintar
+      const J2 = E.juego;
+      if (J2 && !J2.cerrada) { // el aviso del paquete queda bajo el juego: aquí se ve, y la carta vuelve
+        if (J2.pend === p) J2.pend = null;
+        if (!J2.cartas.some((x) => x.key === p.key)) { J2.cartas.splice(Math.max(0, Math.min(J2.i + 1, J2.cartas.length)), 0, p.c); J2.i = J2.cartas.findIndex((x) => x.key === p.key); }
+        pintarCarta(true);
+        avisoBreve(J2, msg);
+      }
+      await E.c.recargar();
+      E.c.aviso(msg); // después de recargar: una recarga que sale bien borra el aviso que hubiera
+      pintarVista();
+    }
+    async function cerrar(p, alIrse) {
+      E.pend = E.pend.filter((x) => x !== p);
+      if (!alIrse) apuntarVista(p.accion, p);
+      liberar(p);
+      refrescarUndo();
+      await E.c.recargar();
+      E.ocultas.delete(p.key);
+      if (E.juego && E.juego.pend === p) ocultarAviso(E.juego);
+      if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
+      pintarVista();
+    }
+    function liberar(p) {
+      const st = p.st;
+      if (st && E.c.liberarPrevias) for (const l of st.adj) E.c.liberarPrevias(l || []);
+    }
+    function deshacer(p) {
+      if (p.hecho) return;
+      apuntarVista("deshacer", p);
+      clearTimeout(p.timer);
+      E.pend = E.pend.filter((x) => x !== p);
+      E.hechas = E.hechas.filter((x) => x !== p);
+      reponer(p);
+    }
+    // La carta vuelve al montón (ya deshecha, antes o después de salir) y se pinta donde esté el usuario: el juego o la portada.
+    function reponer(p) {
+      E.ocultas.delete(p.key);
+      const J = E.juego;
+      if (J && !J.cerrada) {
+        const todas = delMonton(J.scope, repartir());
+        J.cartas = todas;
+        J.i = Math.max(0, todas.findIndex((c) => c.key === p.key));
+        ocultarAviso(J);
+        pintarCarta(true);
+      }
+      if (E.feed && E.feed.pend === p) ocultarAviso(E.feed); // deshecho en el feed: el aviso de «enviada» se va con la carta que vuelve
+      E.c.repintar();
+      pintarVista(true);
+      refrescarUndo();
+    }
+    const decir = (texto) => {
+      const J = E.juego || (E.modo === "feed" && E.feed && E.feed.aviso.isConnected ? E.feed : null); // en el feed el aviso va en su propio suelo (solo si la pestaña está a la vista)
+      if (J && !J.cerrada) avisoBreve(J, texto); else if (E.c.aviso) E.c.aviso(texto);
+    };
+
+    // --- ↶: deshace la última respuesta y, repetido, las anteriores ------------------------------------------------
+    // Pila `E.hechas` (la más reciente al final). Si aún espera sus 50 s, no ha salido: se recoge sin más. Si ya salió, solo se deshace
+    // lo que tiene vuelta atrás fuera (más tarde, apartar, aún no toca): contestar a la IA, valorar, pagar o borrar no se recoge, y el botón
+    // lo dice en vez de fingirlo.
+    const svgUndo = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d: "M9 14L4 9l5-5" }), svg("path", { d: "M4 9h10.5a5.5 5.5 0 0 1 0 11H11" }));
+    function botonUndo() {
+      const b = h("button", { class: "cj-undo", type: "button", hidden: true, "aria-label": "Deshacer la última respuesta", title: "Deshacer la última respuesta" });
+      b.append(svg("svg", { class: "cj-undo-anillo", viewBox: "0 0 36 36", "aria-hidden": "true" }, svg("circle", { cx: "18", cy: "18", r: "16.5", pathLength: "100" })), svgUndo(), h("b", { class: "cj-undo-n", hidden: true }));
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); deshacerUltima(); });
+      return b;
+    }
+    // La que deshace el ↶: la más reciente que aún tiene vuelta atrás. Una respuesta ya enviada sin vuelta (contestar a la IA, pagar…) no
+    // tapa a las anteriores: el ↶ salta por encima de ella (y el contador solo cuenta lo que de verdad se puede deshacer).
+    const deshacible = (p) => !p.hecho || !!p.inverso;
+    const ultimaDeshacible = () => { for (let i = E.hechas.length - 1; i >= 0; i--) if (deshacible(E.hechas[i])) return E.hechas[i]; return null; };
+    function refrescarUndo() {
+      const J = E.juego && !E.juego.cerrada ? E.juego : null;
+      const botones = [...E.vistas.map((V) => V.btnUndo), ...(J ? [J.btnUndo] : [])].filter(Boolean);
+      const voz = !!(J && (J.voz || (J.vozHecha && J.vozHecha.alDeshacer)));
+      const util = ultimaDeshacible();
+      const ultima = util || E.hechas[E.hechas.length - 1] || null; // sin nada deshacible, la última (sin vuelta) da el motivo
+      const quedan = E.hechas.filter(deshacible).length + (voz ? 1 : 0);
+      for (const b of botones) {
+        const portada = !J && E.vistas.some((V) => V.btnUndo === b);
+        const enJuego = !!(J && b === J.btnUndo);
+        b.hidden = !(enJuego || (portada && (ultima || voz)));
+        if (b.hidden) continue;
+        const n = b.querySelector(".cj-undo-n");
+        n.hidden = quedan < 2; n.textContent = String(quedan);
+        const sinVuelta = !voz && !util;
+        b.classList.toggle("sin-vuelta", sinVuelta);
+        b.setAttribute("aria-disabled", String(!ultima && !voz));
+        const nombre = voz ? "lo que dice la voz" : ultima ? ultima.texto : "";
+        const etiqueta = !ultima && !voz ? "Nada que deshacer" : sinVuelta ? `Ya enviada, no se puede deshacer: ${nombre}` : `Deshacer: ${nombre}`;
+        b.title = etiqueta; b.setAttribute("aria-label", etiqueta);
+        const anillo = b.querySelector(".cj-undo-anillo circle");
+        const espera = !voz && ultima && !ultima.hecho; // la cuenta atrás de la que aún no ha salido
+        anillo.style.animation = "none";
+        b.classList.toggle("cuenta", !!espera);
+        if (espera) {
+          anillo.style.setProperty("--ms", `${DESHACER_MS}ms`);
+          anillo.style.animationDelay = `-${Math.max(0, Date.now() - ultima.t0)}ms`;
+          void anillo.getBoundingClientRect();
+          anillo.style.animation = "";
+        }
+      }
+    }
+    async function deshacerUltima() {
+      const J = E.juego && !E.juego.cerrada ? E.juego : null;
+      if (J && J.voz) { vozDeshacer(J.voz); return; } // lo que la voz retiene: su «Deshacer» manda
+      if (J && J.vozHecha && J.vozHecha.alDeshacer) { J.vozHecha.alDeshacer(); return; }
+      const p = ultimaDeshacible() || E.hechas[E.hechas.length - 1];
+      if (!p) { decir("No hay nada que deshacer."); return; }
+      if (!p.hecho) { deshacer(p); return; }
+      if (!p.enviada) { decir("Se está enviando: espera un momento."); return; }
+      if (!p.inverso) { decir("Ya enviada: no se puede deshacer."); return; }
+      if (p.deshaciendo) return;
+      p.deshaciendo = true;
+      try { await p.inverso(p); }
+      catch (e) { p.deshaciendo = false; decir(`No se pudo deshacer: ${(e && e.message) || "error"}`); return; }
+      p.deshaciendo = false;
+      apuntarVista("deshacer", p);
+      E.hechas = E.hechas.filter((x) => x !== p);
+      E.ocultas.delete(p.key);
+      try { await E.c.recargar(); } catch (_) { /* la próxima recarga lo trae */ }
+      reponer(p);
+      decir(`Deshecho: ${p.texto}`);
+    }
+    // Con la página cerrándose, lo que espera su turno se manda ya.
+    function irse() { for (const p of [...E.pend]) confirmar(p, true); }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) irse(); });
+    window.addEventListener("pagehide", irse);
+
+    // --- el medio: imagen (con zoom y arrastre), vídeo o HTML, a todo el ancho -----------------------------------------
+    function medioDom(c, onCarga) {
+      const lista = c.medios;
+      const M = { i: 0, z: { z: 1, x: 0, y: 0 } };
+      const caja = h("div", { class: "cj-medio", "data-n": String(lista.length) });
+      const cuerpo = h("div", { class: "cj-medio-c" });
+      const pie = h("div", { class: "cj-medio-pie" });
+      const ampliar = h("button", { class: "cj-ampliar", type: "button", "aria-label": "Ver en grande" }, svgAmpliar());
+      const ant = h("button", { class: "cj-m-paso ant", type: "button", "aria-label": "Medio anterior" }, "‹");
+      const sig = h("button", { class: "cj-m-paso sig", type: "button", "aria-label": "Medio siguiente" }, "›");
+      const cuenta = h("span", { class: "cj-m-cuenta" });
+      caja.append(cuerpo, pie);
+      const ruta = (m) => `/api/visuales/${m.id}`;
+      function pintar() {
+        const m = lista[M.i];
+        M.z = { z: 1, x: 0, y: 0 };
+        M.activo = false;
+        let nodo;
+        if (m.clase === "imagen") {
+          const img = h("img", { src: ruta(m), alt: m.titulo || "", decoding: "async", draggable: "false" });
+          img.addEventListener("load", () => { if (img.naturalWidth && img.naturalHeight) cuerpo.style.setProperty("--ar", `${img.naturalWidth} / ${img.naturalHeight}`); if (onCarga) onCarga(); });
+          img.addEventListener("error", () => poner(cuerpo, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
+          nodo = img; M.img = img;
+          cuerpo.dataset.clase = "imagen";
+        } else if (m.clase === "video") {
+          nodo = h("video", { src: ruta(m), controls: true, playsinline: true, preload: "metadata", "aria-label": m.titulo || "Vídeo" });
+          cuerpo.dataset.clase = "video"; M.img = null;
+        } else if (m.clase === "pdf" || m.clase === "url") {
+          nodo = (window.SBV && window.SBV.portada(m, lista.length > 1 ? lista : undefined)) || h("span", { class: "cj-medio-err" }, "No se pudo mostrar.");
+          cuerpo.dataset.clase = m.clase; M.img = null;
+        } else {
+          nodo = h("iframe", { src: ruta(m), sandbox: "allow-scripts", title: m.titulo || "HTML", referrerpolicy: "no-referrer", loading: "lazy" });
+          cuerpo.dataset.clase = "html"; M.img = null;
+        }
+        poner(cuerpo, nodo);
+        const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
+        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" ? null : ampliar);
+        cuenta.textContent = `${M.i + 1}/${lista.length}`;
+        ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
+        cuerpo.style.removeProperty("--ar");
+        if (m.clase === "html") cuerpo.style.setProperty("--ar", "4 / 3");
+      }
+      ant.addEventListener("click", () => { if (M.i > 0) { M.i--; pintar(); } });
+      sig.addEventListener("click", () => { if (M.i < lista.length - 1) { M.i++; pintar(); } });
+      ampliar.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...lista[M.i], clase: lista[M.i].clase }, { lista: lista.length > 1 ? lista.map((x) => ({ ...x })) : undefined }); });
+      zoomEn(cuerpo, M);
+      pintar();
+      return { el: caja, M };
+    }
+    const svgLupa = () => svg("svg", { viewBox: "0 0 24 24", width: "14", height: "14", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }, svg("circle", { cx: "10.5", cy: "10.5", r: "5.5" }), svg("path", { d: "M15 15l4.5 4.5" }));
+    const svgAmpliar = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }));
+
+    // Zoom de pellizco, doble toque, rueda y arrastre de una imagen (la matemática es la del zoom del mazo). Con un solo dedo y
+    // sin zoom no se captura nada: el gesto es de la carta (pasar a la siguiente).
+    function zoomEn(cuerpo, M) {
+      const dedos = new Map();
+      let prev = null, ultimoToque = 0, ultimoX = 0, ultimoY = 0;
+      const med = () => {
+        const img = M.img;
+        if (!img || !img.naturalWidth) return null;
+        const vw = cuerpo.clientWidth, vh = cuerpo.clientHeight, k = Math.min(vw / img.naturalWidth, vh / img.naturalHeight);
+        return { vw, vh, iw: img.naturalWidth * k, ih: img.naturalHeight * k };
+      };
+      const aplicar = () => {
+        if (!M.img) return;
+        const { z, x, y } = M.z;
+        M.img.style.transform = z === 1 && !x && !y ? "" : `translate(${x}px, ${y}px) scale(${z})`;
+        M.activo = z > 1.001;
+        cuerpo.classList.toggle("ampliada", M.activo);
+      };
+      const centro = (e) => { const r = cuerpo.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+      cuerpo.addEventListener("pointerdown", (ev) => {
+        if (!M.img || cuerpo.dataset.clase !== "imagen") return;
+        dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (dedos.size === 2) { M.pellizco = true; cuerpo.setPointerCapture(ev.pointerId); }
+        else if (M.activo) { try { cuerpo.setPointerCapture(ev.pointerId); } catch (_) { /* nada */ } }
+        const ahora = Date.now();
+        if (dedos.size === 1 && ahora - ultimoToque < 320 && Math.hypot(ev.clientX - ultimoX, ev.clientY - ultimoY) < 30) {
+          const m = med();
+          if (m) { const [cx, cy] = centro(ev); M.z = Z.dobleToque(M.z, cx, cy, m.vw, m.vh, m.iw, m.ih); aplicar(); }
+          ultimoToque = 0; dedos.clear(); return;
+        }
+        ultimoToque = ahora; ultimoX = ev.clientX; ultimoY = ev.clientY;
+        prev = null;
+      });
+      cuerpo.addEventListener("pointermove", (ev) => {
+        const d = dedos.get(ev.pointerId);
+        if (!d) return;
+        const m = med();
+        if (!m) return;
+        if (dedos.size >= 2) {
+          const otro = [...dedos.entries()].find(([id]) => id !== ev.pointerId)[1];
+          const dist0 = Math.hypot(d.x - otro.x, d.y - otro.y);
+          d.x = ev.clientX; d.y = ev.clientY;
+          const dist1 = Math.hypot(d.x - otro.x, d.y - otro.y);
+          if (dist0 > 4) {
+            const r = cuerpo.getBoundingClientRect();
+            const cx = (d.x + otro.x) / 2 - r.left - r.width / 2, cy = (d.y + otro.y) / 2 - r.top - r.height / 2;
+            M.z = Z.zoomEn(M.z, dist1 / dist0, cx, cy, m.vw, m.vh, m.iw, m.ih); aplicar();
+          }
+          return;
+        }
+        if (M.activo) {
+          M.z = Z.limitar({ z: M.z.z, x: M.z.x + (ev.clientX - d.x), y: M.z.y + (ev.clientY - d.y) }, m.vw, m.vh, m.iw, m.ih);
+          aplicar();
+        }
+        d.x = ev.clientX; d.y = ev.clientY;
+      });
+      const suelta = (ev) => { dedos.delete(ev.pointerId); if (dedos.size < 2) M.pellizco = false; };
+      cuerpo.addEventListener("pointerup", suelta); cuerpo.addEventListener("pointercancel", suelta);
+      cuerpo.addEventListener("wheel", (ev) => {
+        const m = med();
+        if (!m || cuerpo.dataset.clase !== "imagen") return;
+        ev.preventDefault();
+        const [cx, cy] = centro(ev);
+        M.z = Z.zoomEn(M.z, ev.deltaY < 0 ? 1.2 : 1 / 1.2, cx, cy, m.vw, m.vh, m.iw, m.ih); aplicar();
+      }, { passive: false });
+    }
+
+
+    // --- gestos: derecha elige la recomendada, izquierda descarta ------------------------------------------------------------------
+    // El dedo mueve la carta y la etiqueta de arriba dice lo que hará soltar. Pasado el umbral (o rápido): a la derecha contesta con la
+    // recomendada (8 s para deshacer; lo legal, lo irreversible y el dinero solo se contestan tocando) y a la izquierda descarta. No capta
+    // lo que es de otro: los botones de dentro, el texto que se escribe, el zoom de la imagen y el HTML o el vídeo.
+    function gestos(J, v) {
+      const el = v.el, c = v.c;
+      let ini = null;
+      el.style.touchAction = "pan-y";
+      const suelta = () => { el.style.transform = ""; el.classList.remove("arrastrando"); v.gDer.style.opacity = "0"; v.gIzq.style.opacity = "0"; };
+      el.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        if (J.hoja || J.ocupada || E.voz) return;
+        if (ev.target.closest("textarea, input, iframe, video, .cj-hoja, .cj-ampliar, .cj-m-paso, a")) return;
+        const enMedio = ev.target.closest(".cj-medio-c");
+        if (enMedio && (v.medio && (v.medio.M.activo || v.medio.M.pellizco))) return;
+        ini = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, vivo: false };
+      });
+      // con el ratón, arrastrar sobre el texto lo selecciona y el navegador cancela el gesto (pointercancel): ni selección ni arrastre nativo
+      el.addEventListener("dragstart", (ev) => { if (!ev.target.closest("textarea, input")) ev.preventDefault(); });
+      el.addEventListener("selectstart", (ev) => { if (ini && !ev.target.closest?.("textarea, input")) ev.preventDefault(); });
+      el.addEventListener("pointermove", (ev) => {
+        if (!ini || ev.pointerId !== ini.id) return;
+        if (v.medio && (v.medio.M.activo || v.medio.M.pellizco)) { ini = null; suelta(); return; }
+        const dx = ev.clientX - ini.x, dy = ev.clientY - ini.y;
+        if (!ini.vivo) {
+          if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+          ini.vivo = true;
+          try { el.setPointerCapture(ev.pointerId); } catch (_) { /* nada */ }
+          el.classList.add("arrastrando");
+          try { window.getSelection().removeAllRanges(); } catch (_) { /* nada */ }
+        }
+        el.style.transform = `translateX(${dx}px) rotate(${dx / 70}deg)`;
+        const p = Math.min(1, Math.abs(dx) / UMBRAL);
+        v.gDer.style.opacity = dx > 0 ? String(p) : "0";
+        v.gIzq.style.opacity = dx < 0 ? String(p) : "0";
+      });
+      const fin = (ev) => {
+        if (!ini || ev.pointerId !== ini.id) return;
+        const dx = ev.clientX - ini.x, vel = Math.abs(dx) / Math.max(1, performance.now() - ini.t), vivo = ini.vivo;
+        ini = null;
+        if (!vivo) return;
+        suelta();
+        if (Math.abs(dx) > UMBRAL || (vel > 0.5 && Math.abs(dx) > 40)) {
+          E.gesto = "arrastre"; // `decidir` lo recoge y lo borra; si no llega a decidir, no se queda para el siguiente toque
+          try { if (dx > 0) derecha(J, v); else izquierda(J, c); } finally { E.gesto = null; }
+        }
+        el.dataset.swiped = "1"; // el click que sigue a un arrastre no cuenta; si no llega (en el móvil), no se queda esperándolo
+        setTimeout(() => { delete el.dataset.swiped; }, 80);
+      };
+      el.addEventListener("pointerup", fin);
+      el.addEventListener("pointercancel", (ev) => { if (ini && ev.pointerId === ini.id) { ini = null; suelta(); } });
+      // un arrastre que acaba sobre un botón no lo pulsa
+      el.addEventListener("click", (ev) => { if (el.dataset.swiped) { delete el.dataset.swiped; ev.stopPropagation(); ev.preventDefault(); } }, true);
+    }
+    function derecha(J, v) {
+      if (J.hoja || J.ocupada || J.cerrada || J.vista !== v) return;
+      if (!v.der.r) { avisoBreve(J, `Esta se contesta tocando: ${v.der.motivo}.`); return; }
+      resolver(J, v.c, v.der.r, null, "");
+    }
+    function izquierda(J, c) {
+      if (J.hoja || J.ocupada || J.cerrada) return;
+      const ui = uiDe(c);
+      if (ui && ui.izquierda) { avisoBreve(J, ui.izquierda); return; }
+      descartar(J, c);
+    }
+
+    // La voz resuelve una carta: se ve decidida (sale del montón con su aviso) y después se recarga la Bandeja. `false` si esa
+    // carta no es la que se ve (quien llama recarga sin efecto). La marca y la cuenta atrás de la voz acaban aquí, y la carta
+    // sigue 30 s con «Enviada: B · Piper local» y su único «Deshacer» (`o.enviada` y `o.alDeshacer`, que es el de la llamada).
+    async function resueltaPorVoz(clave, o) {
+      const J = E.juego;
+      const c = J && !J.cerrada ? J.cartas[J.i] : null;
+      if (!c || E.ocultas.has(c.key) || (c.key !== clave && c.id !== clave && (c.dato && c.dato.id) !== clave)) return false;
+      vozLimpiar(J);
+      E.ocultas.add(c.key);
+      E.voz = c.key; // mientras dura, la carta no se desliza ni se contesta: se iría otra
+      J.cartas = J.cartas.filter((x) => x.key !== c.key);
+      J.i = Math.max(0, Math.min(J.i, J.cartas.length - 1));
+      if (o && o.enviada) {
+        clearTimeout(J.vozHecha && J.vozHecha.t);
+        // «Enviada: B · ejemplo.com · Elegir el dominio»: aparece sobre la carta siguiente, así que dice de cuál era (el aviso corta con «…»).
+        const titulo = String(c.titulo || "").trim();
+        const x = { texto: titulo && /^Enviada/.test(o.enviada) ? `${o.enviada} · ${titulo}` : o.enviada, alDeshacer: o.alDeshacer || null, t: 0 };
+        x.t = setTimeout(() => { if (J.vozHecha === x) { J.vozHecha = null; pintarAviso(J); } }, VENTANA_ENVIADA_MS);
+        J.vozHecha = x;
+      }
+      avisoBreve(J, (o && o.texto) || "Respondida");
+      pintarCarta(true);
+      E.voz = null; // la recarga de `despues` tiene que poder pintar; la carta sigue fuera porque está en `ocultas`
+      try { if (o && o.despues) await o.despues(); } finally { E.ocultas.delete(c.key); pintarVista(); }
+      return true;
+    }
+
+    // --- La voz sobre el Mazo de cartas --------------------------------------------------------------------------------
+    // La voz no mueve ninguna otra pantalla: abre la carta (`abrirCarta`), marca la opción, la retiene con su «Deshacer» y manda lo
+    // que se ve. Un solo temporizador: el de la carta; la llamada solo le dice qué hacer al vencer o al deshacer.
+    const VENTANA_ENVIADA_MS = 30000;
+    const juegoVivo = () => { const J = E.juego; return J && !J.cerrada ? J : null; };
+    const cartaAbierta = () => { const J = juegoVivo(); return J && J.cartas[J.i] ? J.cartas[J.i] : null; };
+    const esLa = (c, clave) => !!c && (c.key === clave || c.id === clave || (c.dato && c.dato.id) === clave);
+    const marcaVoz = (J, c, n) => !!(J && J.voz && J.voz.key === c.key && J.voz.n === n);
+    // La opción marcada se repinta con la carta (también al llegar datos nuevos): `respuestasDom` lee `J.voz`.
+    function pintarMarcaVoz() {
+      const J = juegoVivo();
+      const c = J && J.cartas[J.i];
+      if (!c || !J.vista) return;
+      if (J.vista.repintarResp) J.vista.repintarResp();
+      const d = J.vista.el.querySelector(".cj-decide");
+      if (d) d.classList.toggle("voz-elegida", !!(J.voz && J.voz.key === c.key && J.voz.accion === "decide_equipo"));
+    }
+    function vozLimpiar(J) {
+      const v = J && J.voz;
+      if (!v) return null;
+      clearTimeout(v.t); clearInterval(v.iv);
+      J.voz = null;
+      if (!J.cerrada) { pintarMarcaVoz(); pintarAviso(J); }
+      return v;
+    }
+    // El usuario toca algo: manda su mano. Lo retenido por la voz se cancela (nada se envía de lo suyo) y se le avisa en una línea.
+    function vozCancelar(J, aviso) {
+      const v = J && J.voz;
+      if (!v || v.enviando) return;
+      vozLimpiar(J);
+      if (aviso && !J.cerrada) avisoBreve(J, aviso);
+      try { if (v.alCancelar) v.alCancelar(); } catch (_) { /* la llamada se entera solo si puede */ }
+    }
+    function vozDeshacer(v) { try { if (v.alDeshacer) v.alDeshacer(); } catch (_) { /* nada */ } }
+    // Venció la cuenta: se envía lo retenido (lo hace la llamada, con su petición) y mientras la marca se queda y el aviso lo dice.
+    function vozEnviando(v) {
+      const J = E.juego;
+      clearTimeout(v.t); clearInterval(v.iv);
+      if (!J || J.voz !== v || v.enviando) return false;
+      v.enviando = true;
+      if (v.nodos) v.nodos.c.remove();
+      pintarAviso(J);
+      return true;
+    }
+    function vozVence(v) {
+      const J = E.juego;
+      if (!vozEnviando(v)) return;
+      Promise.resolve().then(() => v.alVencer && v.alVencer()).catch(() => null).then(() => {
+        const K = E.juego;
+        if (K && K.voz === v) vozLimpiar(K); // no se llegó a enviar: la carta sigue y la marca se va
+      });
+    }
+    // Una elección de la voz en la carta abierta: marca la opción y abre la cuenta atrás de la carta. `false` si esa carta no es la que
+    // se ve (la llamada retiene entonces por su cuenta, en la pastilla).
+    function retener(clave, o) {
+      const J = juegoVivo(), c = cartaAbierta();
+      if (!J || !c || !esLa(c, clave) || E.ocultas.has(c.key) || !o) return false;
+      vozLimpiar(J);
+      const ms = Math.max(0, Number(o.ms) || 0) || DESHACER_MS;
+      const v = { key: c.key, n: Number.isInteger(o.opcion) ? o.opcion : null, accion: String(o.accion || ""), texto: String(o.texto || ""), ms, t0: Date.now(), vence: Date.now() + ms,
+        alVencer: o.alVencer, alDeshacer: o.alDeshacer, alCancelar: o.alCancelar, alSoltarse: o.alSoltarse, t: 0, iv: 0, enviando: false, nodos: null };
+      J.voz = v;
+      pintarMarcaVoz();
+      pintarAviso(J);
+      v.iv = setInterval(() => { if (J.voz === v && !v.enviando) pintarAviso(J); }, 1000);
+      v.t = setTimeout(() => vozVence(v), ms);
+      return true;
+    }
+    // Se cierra el juego con algo retenido: la carta ya no puede enseñarlo; la llamada sigue con el tiempo que quedaba.
+    function vozAlCerrar(J) {
+      const v = J && J.voz;
+      if (!v) return;
+      clearTimeout(v.t); clearInterval(v.iv);
+      J.voz = null;
+      if (v.enviando) return;
+      try { if (v.alSoltarse) v.alSoltarse(Math.max(0, v.vence - Date.now())); } catch (_) { /* nada */ }
+    }
+    // «Deshecho»: la marca se va y la misma carta sigue ahí, sin avanzar (2 s de aviso).
+    function deshechoPorVoz(texto) {
+      const J = juegoVivo();
+      if (!J) return false;
+      clearTimeout(J.vozHecha && J.vozHecha.t);
+      J.vozHecha = null;
+      vozLimpiar(J);
+      avisoBreve(J, texto || "Deshecho");
+      return true;
+    }
+    // Una línea quieta para lo que la voz no resuelve («La decides tú en pantalla»); `false` si no hay carta delante.
+    function avisoVoz(texto, largo) {
+      const J = juegoVivo();
+      if (!J || !texto) return false;
+      avisoBreve(J, texto, largo ? 7000 : 0);
+      return true;
+    }
+    // Las claves en el orden que está pintado (montón a montón): el servidor no reordena, así que «la 3» y «siguiente» son las de la pantalla.
+    function ordenPintado() {
+      if (!hayDatos()) return [];
+      const g = P.agrupar(repartir(), (sc) => E.c.nombreScope(sc));
+      const out = [...g.proyectos, ...(g.paraTodos ? [g.paraTodos] : [])].map((m) => ({ scope: m.scope, nombre: m.scope === "*" ? "Para todos" : String(m.nombre), claves: m.cartas.map((x) => x.key) }));
+      const J = juegoVivo();
+      if (J && J.scope === "top") out.unshift({ scope: "top", nombre: "Top 5", claves: J.cartas.map((x) => x.key) });
+      return out;
+    }
+    function estadoVoz() {
+      const J = juegoVivo(), c = J && J.cartas[J.i] ? J.cartas[J.i] : null, v = J && J.voz;
+      return { ocultas: [...E.ocultas], pendientes: E.pend.length, abierto: !!J, actual: c ? c.key : null, actualTitulo: c ? String(c.titulo || "") : "",
+        actualSesion: c ? String(c.sesion || (c.dato && c.dato.session) || "") : "", actualTarea: c ? String(c.tarea || "") : "", // de qué conversación o tarea es la carta que se ve
+        monton: J ? J.scope : null, n: c ? J.i + 1 : null, de: J ? J.cartas.length : null, puesto: J && c ? J.pos.textContent : "",
+        retenida: v ? { opcion: v.n, accion: v.accion, vence: v.vence, enviando: v.enviando } : null, enviada: !!(J && J.vozHecha) };
+    }
+    // La carta que se ve, resumida y de solo lectura: la llamada a pantalla completa la enseña. Las opciones llevan la letra de la carta.
+    function tarjetaActiva() {
+      const J = E.juego;
+      const c = J && !J.cerrada ? J.cartas[J.i] : null;
+      if (!c || E.ocultas.has(c.key) || (c.tipo !== "pregunta" && c.tipo !== "sino")) return null;
+      const rs = P.respuestasDe(c, 0).filter((r) => r.id !== "otra" && r.id !== "noimporta");
+      const p = (c.pasos || [])[0] || {};
+      return { key: c.key, proyecto: c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope), titulo: String(c.titulo || "").trim(), opciones: rs.map((r) => r.label).filter(Boolean).slice(0, 6),
+        otra: rs.length ? (p.informativo ? "Comentar…" : "Otra…") : "", tuDecides: !!rs.length, puesto: J.pos.textContent,
+        // la que la carta marca «Recomendada» (índice entre las opciones, 0 = la A) para que el panel de la llamada la marque igual
+        recomendada: rs.findIndex((r) => r.rec && r.label) };
+    }
+
+    // Lo que las extensiones usan de aquí: el estado, los ayudantes de pantalla y los pasos de contestar. Se arma antes del primer pintado
+    // (la sección y la pestaña se registran justo debajo): así los tipos y la valoración de una extensión ya valen al dibujar las primeras cartas.
+    const ctx = {
+      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
+      vivas: (lista) => (lista || []).filter((x) => !E.ocultas.has(x.key)).length,
+      enEmpresa: (lista, id) => (lista || []).filter((x) => !E.ocultas.has(x.key) && Z.deEmpresa(x, id)).length,
+      empresasDe: (lista) => [...new Set((lista || []).flatMap((x) => [x.scope, ...(x.scopes || [])]).filter((s) => s && s !== "*"))],
+      irAlMazo: () => { if (BandejaExt.irA) BandejaExt.irA("cartas"); },
+    };
+    // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
+    //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver bandeja/DESIGN.md)
+    //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
+    //   api.valoracion(v)   cómo se valora lo que se da por visto (estrellas y opinión): `{ dom, guardar }`
+    //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`
+    //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
+    const API_EXT = {
+      P, Z, ctx, tipoMazo: TIPO_MAZO,
+      tipo(def) { P.registrarTipo(def); if (def.ui) UI[def.id] = def.ui; if (hayDatos()) pintarVista(true); },
+      valoracion(v) { VALORACION = v; },
+      usuario(nombre) { USUARIO = String(nombre); },
+      gancho(nombre, fn) { GANCHOS[nombre] = fn; },
+    };
+    const cola = Array.isArray(window.SBCARTAS_EXT) ? window.SBCARTAS_EXT.slice() : [];
+    window.SBCARTAS_EXT = { push: (fn) => { try { fn(API_EXT); } catch (e) { console.error("cartas: una extensión falló", e); } } };
+    for (const fn of cola) window.SBCARTAS_EXT.push(fn);
+
+    // ================================================================================================================
+    BandejaExt.seccion("bandeja", {
+      id: "cartas", orden: 10,
+      montar(caja) { montarVista(caja, false); },
+      pintar(ctx) { E.c = ctx; pintarVista(); },
+    });
+    // La pestaña «Mazo» del menú: los mismos montones, a pantalla completa y sin pasar por la Bandeja. Los datos son
+    // los de la Bandeja (`ctxBandeja`) y llegan en cada recarga (`alBandeja`), esté o no la Bandeja a la vista.
+    let propia = null;
+    nube.impl = {
+      montada: () => !!propia && propia.raiz.isConnected,
+      montar(donde) {
+        if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
+        if (!propia) propia = montarVista(null, true);
+        if (donde) donde.replaceWith(propia.raiz); // sin hueco, ya está en la página: solo se pone al día
+        pintarVista(true);
+      },
+      alBandeja(ctx) { E.c = ctx; pintarVista(); },
+      // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
+      insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
+    };
+    // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
+    try { if (history.state && history.state.sbCarta) { const { sbCarta, ...resto } = history.state; history.replaceState(resto, ""); } } catch (_) { /* sin historial */ }
+    // La Bandeja pudo cargar antes de que llegara esta lógica (scripts en paralelo y datos ya precargados): su `alBandeja` se
+    // perdió, así que se toma el contexto vivo para que la insignia cuente desde el primer pintado.
+    if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
+    BandejaExt.repintar(); // la pestaña ya puede contar y, si se entró por ella, montarse
+    // La voz (o un aviso) abre una carta del Mazo (sin tocar el montón de nadie más): si ya hay una abierta del mismo
+    // montón, salta a ella; si es de otro, cierra la abierta y abre la suya. `false` si la carta ya no está.
+    const abrirCarta = (key) => {
+      if (!hayDatos()) return false;
+      const todas = repartir();
+      const c = todas.find((x) => x.key === key || x.id === key || (x.dato && x.dato.id === key) || x.tarea === key);
+      if (!c) return false;
+      const J = E.juego;
+      if (J && !J.hoja) {
+        const i = J.cartas.findIndex((x) => x.key === c.key);
+        if (i >= 0) { J.i = i; pintarCarta(true); return true; }
+      }
+      if (J) cerrarJuego(true);
+      abrirJuego(c.scope, delMonton(c.scope, todas).findIndex((x) => x.key === c.key), null);
+      return true;
+    };
+    // Lo que la voz de la llamada usa del Mazo de cartas (nada de otra pantalla): abrir y recorrer cartas, la que se ve, el orden
+    // pintado, marcar y retener una opción con su «Deshacer», resolverla y deshacerla.
+    window.SBCARTAS = {
+      ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta,
+      orden: ordenPintado, tarjetaActiva, retener, soltar: (clave) => { const J = juegoVivo(); if (!J || !J.voz || J.voz.key !== clave || !J.voz.enviando) return false; vozLimpiar(J); return true; }, enviando: (clave) => { const J = juegoVivo(); return !!(J && J.voz && J.voz.key === clave && vozEnviando(J.voz)); }, resuelta: (clave, o) => resueltaPorVoz(clave, o || {}), deshecho: deshechoPorVoz, aviso: avisoVoz,
+      // Lo retenido, cancelado antes de tiempo (el botón «Deshacer» de la carta hace lo mismo).
+      deshacer: () => { const J = juegoVivo(); if (!J || !J.voz) return false; const v = J.voz; vozLimpiar(J); try { if (v.alCancelar) v.alCancelar(); } catch (_) { /* nada */ } return true; },
+    };
+  }
+
+  // La pestaña se registra ya, antes de que lleguen las dos lógicas de abajo: la web decide al arrancar qué vista abre (la que se
+  // recuerda en esta pestaña del navegador) con las que están registradas, y una que llega después se perdería en cada recarga.
+  const nube = { impl: null };
+  BandejaExt.vista("cartas", {
+    montar(donde) {
+      if (!donde && !this.montada()) return;
+      if (nube.impl) nube.impl.montar(donde);
+      else poner(donde, h("div", { class: "loading" }, "Cargando el Feed…")); // al llegar la lógica, la web se repinta y vuelve a montar la vista
+    },
+    montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
+    alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
+    insignia() { return nube.impl ? nube.impl.insignia() : null; },
+  });
+
+  // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.
+  const aqui = (document.currentScript && document.currentScript.src) || "";
+  function pedir(nombre, ya, alCargar) {
+    if (ya()) { alCargar(); return; }
+    const el = document.createElement("script");
+    el.src = aqui ? aqui.replace(/cartas\.js(\?.*)?$/, (_m, q) => nombre + (q || "")) : `/ext/mazo/${nombre}`;
+    el.addEventListener("load", alCargar);
+    el.addEventListener("error", () => { console.error("cartas: no se pudo cargar", nombre); alFallar(); });
+    document.head.append(el);
+  }
+  // El Mazo registra sus contadores en `arrancar`, tras pedir sus dos lógicas; la Bandeja espera a esa promesa antes de
+  // marcarse lista (si no, su título subía después de la señal de «lista»). Si una lógica no llega, se resuelve igual (sin Mazo).
+  let alFallar = () => {};
+  const arrancado = new Promise((ok) => {
+    alFallar = ok;
+    pedir("mazo-puro.js", () => !!window.SBM_PURO, () => pedir("cartas-puro.js", () => !!window.SBC_PURO, () => { try { arrancar(); } finally { ok(); } }));
+  });
+  if (BandejaExt.esperar) BandejaExt.esperar(arrancado);
+})();

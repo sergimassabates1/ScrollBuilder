@@ -1,0 +1,53 @@
+// El círculo de «En directo» y el límite de un proyecto.
+// Uso: node circulo_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base, carpeta, ancho] = process.argv.slice(3);
+
+(async () => {
+  const b = await chromium.launch();
+  const movil = Number(ancho) < 761;
+  const ctx = await b.newContext({ viewport: { width: Number(ancho), height: movil ? 844 : 800 }, hasTouch: movil, isMobile: movil, colorScheme: movil ? "dark" : "light" });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(15000);
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
+  const foto = async (n) => { await p.waitForTimeout(400); await p.screenshot({ path: `${carpeta}/circulo-${ancho}-${n}.png` }); };
+
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  errores.length = 0; // el 401 de antes de entrar no cuenta
+  await p.click("#form-login button[type=submit]");
+  await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
+  await p.evaluate(() => BandejaExt.irA("directo"));
+  await p.waitForSelector(".dxa-c");
+  const out = { celdas: await p.locator(".dxa-c").count() };
+  await foto("1-circulo");
+  const caja = await p.locator(".dxa-fig").boundingBox();
+  out.circuloEntero = caja.y >= 0 && caja.y + caja.height <= (movil ? 844 - 56 : 800);
+  const cabe = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  out.sinScrollLateral = await cabe();
+
+  // Teclado: Intro sobre un gajo filtra por su proyecto.
+  await p.locator('.dxa-pro[data-scope="blog"]').focus();
+  await p.keyboard.press("Enter");
+  out.filtrado = await p.locator('.dxa-chip[aria-pressed="true"]').getAttribute("data-filtro");
+  await p.locator('.dxa-chip[data-filtro=""]').click();
+  out.resumenDirecto = await p.locator(".dx-big").textContent();
+
+  await p.locator('[data-dxfold="sec:circulo-limites"] > summary').click();
+  await p.fill('.cir-lim[data-lim="tienda"]', "0.5");
+  await p.locator('.cir-lim[data-lim="tienda"]').press("Tab"); // guarda y pasa al siguiente campo
+  await p.keyboard.type("2");
+  await p.waitForSelector('.cir-fila.lleno[data-pid="tienda"]');
+  out.foco = await p.evaluate(() => [document.activeElement.dataset.lim, document.activeElement.value]);
+  out.fila = await p.locator('.cir-fila[data-pid="tienda"] .cir-dato').textContent();
+  out.resumen = await p.locator('[data-resumen="circulo-limites"]').textContent();
+  await p.locator(".cir-limites").scrollIntoViewIfNeeded();
+  await foto("2-limites");
+  out.sinScrollLateral = out.sinScrollLateral && (await cabe());
+  out.errores = errores;
+  console.log(JSON.stringify(out));
+  await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });

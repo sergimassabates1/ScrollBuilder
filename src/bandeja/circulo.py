@@ -1,0 +1,274 @@
+"""El círculo de «En directo» y el límite semanal de tokens de cada proyecto (lógica, sin web).
+
+- `tareas`: cada tarea abierta del tablero como `{i, s, w, e, l, x?, sp?}` (id, proyecto, quién,
+  estado, título, estrella y «sin proceso»). Estados: `r` en curso, `a` espera algo (fallida, con
+  una pregunta o en curso sin nadie detrás), `n` próxima (lista para empezar) y `b` backlog.
+- `consumo`: los tokens ponderados (`bandeja.pesos`) que ha gastado cada proyecto esta semana en los
+  runs **de esta bandeja**. Lo que gastes con Claude Code por tu cuenta no está aquí.
+- `frena`: con el límite de un proyecto alcanzado, el runner no lanza `claude` en él. Lo que ya está
+  en marcha no se corta ni cuenta hasta que acaba, así que varias conversaciones a la vez pueden
+  pasarse del límite.
+
+La semana es la de la suscripción: parte de la última renovación que dijo Claude Code, aunque ya
+haya pasado, y avanza de 7 en 7 días. Sin ese dato nunca, de lunes 00:00 UTC a lunes.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+import weakref
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from bandeja import pesos, uso
+from bandeja.config import Config
+from bandeja.extensiones import LIMITE_PROYECTO
+from bandeja.store import Store, VersionConflict
+
+COLECCION = "circulo"
+DOC = "limites"
+LIMITE_MAX = 100_000.0  # millones: por encima es un dedo de más, no un límite
+ACTIVO = timedelta(hours=2)
+# Los de la paleta de los gráficos y otros que se distinguen en claro y oscuro (sin morado).
+COLORES = ("#2a78d6", "#eb6834", "#1baf7a", "#b88a00", "#c9557a", "#00929e", "#8a9a3b", "#8a6f52")
+
+
+def _fecha(valor: Any) -> datetime | None:
+    if not isinstance(valor, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def proyectos(cfg: Config, store: Store) -> list[dict[str, str]]:
+    """Los proyectos de la config y los que solo salen en el tablero, con su color: el de su
+    `scopes/<id>` si lo tiene y, si no, uno de la paleta por orden de aparición."""
+    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
+    nombres = {pid: sc.name for pid, sc in cfg.scopes.items()}
+    for pid, ficha in fichas.items():
+        nombres.setdefault(pid, str(ficha.get("name") or pid))
+    return [
+        {
+            "id": pid,
+            "name": nombre,
+            "color": str(fichas.get(pid, {}).get("color") or COLORES[i % len(COLORES)]),
+        }
+        for i, (pid, nombre) in enumerate(nombres.items())
+    ]
+
+
+# --- las tareas ---------------------------------------------------------------------------------
+
+
+def tareas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
+    todas = {d["id"]: d["data"] for d in store.list("tasks")}
+    cerradas = {i for i, t in todas.items() if t.get("status") in ("done", "cancelled")}
+    con_run = {
+        str(d["data"].get("tarea"))
+        for d in store.query("runs", [("status", "in", ["queued", "running"])], sin=("steps",))
+    }
+    out = []
+    for id_, t in todas.items():
+        if id_ in cerradas:
+            continue
+        estado = str(t.get("status") or "frontier")
+        crudo, crudos = t.get("lane"), t.get("blockedBy")
+        lane: dict[str, Any] = crudo if isinstance(crudo, dict) else {}
+        por = str(lane.get("by") or "")
+        if estado == "running" and t.get("kind") == "plan-epic" and not por:
+            continue  # una epic abierta no es trabajo de nadie: lo son sus hijas
+        owner = str(t.get("owner") or "yo")
+        bloqueos: list[Any] = crudos if isinstance(crudos, list) else []
+        bloqueada = any(b != id_ and b in todas and b not in cerradas for b in bloqueos)
+        sin = False
+        if estado == "running":
+            latido = _fecha(lane.get("beatAt") or t.get("updatedAt") or t.get("startedAt"))
+            sin = id_ not in con_run and (latido is None or ahora - latido >= ACTIVO)
+            e = "a" if sin else "r"
+        elif estado in ("failed", "blocked-question"):
+            e = "a"
+        elif t.get("later") or bloqueada or (estado == "pending" and not bloqueos):
+            e = "b"
+        else:
+            e = "n"
+        item: dict[str, Any] = {
+            "i": id_,
+            "s": str(t.get("scope") or ""),
+            "w": (por or owner) if e in ("r", "a") else owner,
+            "e": e,
+            "l": str(t.get("title") or id_),
+        }
+        if sin:
+            item["sp"] = 1
+        destacado = t.get("destacado")
+        if t.get("priority") == 1 or (
+            isinstance(destacado, dict) and destacado.get("decision") == "si"
+        ):
+            item["x"] = 1
+        out.append(item)
+    out.sort(key=lambda x: (x["s"], x["w"], x["e"], x["i"]))
+    return out
+
+
+# --- el gasto y el límite -----------------------------------------------------------------------
+
+
+def semana(store: Store, ahora: datetime) -> tuple[datetime, datetime]:
+    # El documento crudo: `uso.leer` descarta la ventana caducada y su renovación sigue valiendo.
+    doc = store.get(uso.COLECCION, uso.DOC)
+    ventana = ((doc["data"].get("windows") or {}) if doc else {}).get(uso.VENTANA_SEMANAL) or {}
+    fin = _fecha(ventana.get("resetsAt"))
+    if fin is None:
+        hoy = ahora.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        fin = hoy + timedelta(days=7 - hoy.weekday())
+    elif fin <= ahora:
+        fin += timedelta(days=7) * ((ahora - fin) // timedelta(days=7) + 1)
+    return fin - timedelta(days=7), fin
+
+
+def millones(tokens: Mapping[str, Mapping[str, int]]) -> float:
+    """Los tokens de un run (por modelo), ponderados, en millones."""
+    return (
+        sum(
+            pesos.ponderar(
+                modelo,
+                input=t.get("input", 0),
+                output=t.get("output", 0),
+                cache_write=t.get("cacheWrite", 0),
+                cache_read=t.get("cacheRead", 0),
+            )
+            for modelo, t in tokens.items()
+        )
+        / 1_000_000
+    )
+
+
+# (versión, cuándo, proyecto, millones) de cada run ya leído.
+_Run = tuple[int, datetime | None, str, float]
+
+
+class _Gasto:
+    """Los runs ya leídos de un store. La comprobación del límite corre en el bucle del servidor:
+    solo se relee lo que cambió, no la historia entera en cada mensaje."""
+
+    def __init__(self) -> None:
+        self.candado = threading.Lock()
+        self.runs: dict[str, _Run] = {}
+        self.proyecto: dict[str, str] = {}  # sesión → proyecto
+
+    def al_dia(self, store: Store) -> list[_Run]:
+        with self.candado:
+            versiones = store.versiones("runs")
+            for rid in self.runs.keys() - versiones.keys():
+                del self.runs[rid]
+            nuevos = [
+                rid
+                for rid, v in versiones.items()
+                if rid not in self.runs or self.runs[rid][0] != v
+            ]
+            if len(nuevos) > 200:  # la primera vez: una sola consulta
+                docs = store.list("runs", sin=("steps", "prompt"))
+                self.proyecto = {
+                    d["id"]: str(d["data"].get("scope") or "") for d in store.list("sessions")
+                }
+            else:
+                docs = [d for rid in nuevos if (d := store.get("runs", rid)) is not None]
+            for d in docs:
+                r = d["data"]
+                sid = str(r.get("session"))
+                if not self.proyecto.get(sid):
+                    sesion = store.get("sessions", sid)
+                    self.proyecto[sid] = str(sesion["data"].get("scope") or "") if sesion else ""
+                # `tokensSinResultado`: lo visto en un run que acabó sin `result`.
+                tokens = r.get("tokens") or r.get("tokensSinResultado")
+                self.runs[d["id"]] = (
+                    d["version"],
+                    _fecha(r.get("createdAt")),
+                    self.proyecto[sid],
+                    millones(tokens) if isinstance(tokens, dict) else 0.0,
+                )
+            return list(self.runs.values())
+
+
+_GASTOS: weakref.WeakKeyDictionary[Store, _Gasto] = weakref.WeakKeyDictionary()
+
+
+def consumo(store: Store, ahora: datetime) -> dict[str, float]:
+    """Millones de tokens ponderados de cada proyecto en la semana en curso."""
+    desde, _ = semana(store, ahora)
+    out: dict[str, float] = {}
+    for _v, creado, pid, gastado in _GASTOS.setdefault(store, _Gasto()).al_dia(store):
+        if pid and gastado and creado and creado >= desde:
+            out[pid] = out.get(pid, 0.0) + gastado
+    return out
+
+
+def limites(store: Store) -> dict[str, float]:
+    doc = store.get(COLECCION, DOC)
+    return dict(doc["data"].get("millones") or {}) if doc else {}
+
+
+def fijar(cfg: Config, store: Store, pid: str, limite: Any) -> None:
+    """Pone (número, en millones a la semana; 0 = no lanzar nada) o quita (`None`) un límite."""
+    cfg.scope(pid)  # KeyError: el proyecto no existe
+    if limite is not None and (
+        isinstance(limite, bool)
+        or not isinstance(limite, int | float)
+        or not math.isfinite(limite)
+        or not 0 <= limite <= LIMITE_MAX
+    ):
+        raise ValueError("el límite es un número de millones de tokens, 0 o más, o nada")
+    for _ in range(5):
+        doc = store.get(COLECCION, DOC)
+        actual = dict(doc["data"].get("millones") or {}) if doc else {}
+        if limite is None:
+            actual.pop(pid, None)
+        else:
+            actual[pid] = float(limite)
+        try:
+            store.set(COLECCION, DOC, {"millones": actual}, doc["version"] if doc else None)
+            return
+        except VersionConflict:
+            continue
+    raise ValueError("no se pudo guardar el límite: vuelve a probar")
+
+
+def _cifra(n: float) -> str:
+    return f"{n:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def frena(cfg: Config, store: Store, pid: str, ahora: datetime) -> str | None:
+    """Por qué no se puede lanzar un run en ese proyecto; None si se puede."""
+    limite = limites(store).get(pid)
+    if limite is None:
+        return None
+    gastado = consumo(store, ahora).get(pid, 0.0)
+    if gastado < limite:
+        return None
+    nombre = cfg.scopes[pid].name if pid in cfg.scopes else pid
+    return (
+        f"{LIMITE_PROYECTO}: «{nombre}» lleva {_cifra(gastado)} M de tokens esta semana "
+        f"y su límite es {_cifra(limite)} M. Este mensaje no se ha enviado a Claude. Sube o quita "
+        "el límite en «En directo» → «Límites por proyecto» y vuelve a enviarlo."
+    )
+
+
+def vista(cfg: Config, store: Store, ahora: datetime) -> dict[str, Any]:
+    desde, fin = semana(store, ahora)
+    return {
+        "proyectos": proyectos(cfg, store),
+        "tareas": tareas(store, ahora),
+        "semana": {"inicio": _iso(desde), "fin": _iso(fin)},
+        "consumo": {k: round(v, 3) for k, v in consumo(store, ahora).items()},
+        "limites": limites(store),
+        "conLimite": list(cfg.scopes),
+    }

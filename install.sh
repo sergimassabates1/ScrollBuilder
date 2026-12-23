@@ -1,0 +1,532 @@
+#!/bin/sh
+# Scroll Builder installer (Linux, macOS, WSL2). Instalador de Scroll Builder.
+#
+#   curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+#   ... | sh -s -- --help
+#
+# Everything lives inside functions and the last line calls `main`: a download cut halfway
+# runs nothing. No sudo. Safe to run again: it updates and never touches your configuration.
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n==> %s\n' "$*"; }
+# die <what happened> <what to do> <línea en español>
+die() {
+  printf '\nerror: %s\n  -> %s\n  ES: %s\n' "$1" "$2" "$3" >&2
+  exit 1
+}
+run() {
+  if [ "$DRY" = 1 ]; then
+    say "would run: $*"
+  else
+    "$@" < /dev/null
+  fi
+}
+has() { command -v "$1" > /dev/null 2>&1; }
+# Is there a terminal to ask questions? With `curl | sh` stdin is the script itself.
+has_tty() { [ "$ASK" = 1 ] && (exec < /dev/tty) 2> /dev/null; }
+
+usage() {
+  cat << 'EOF'
+Scroll Builder installer: a self-hosted web app for Claude Code.
+Instalador de Scroll Builder (Linux, macOS, WSL2; sin sudo).
+The package and the folders are still called `bandeja`; `scrollbuilder` and `bandeja` are the same command.
+
+Usage:
+  curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+  curl -LsSf <same url> | sh -s -- [options]
+
+Options:
+  --dry-run         Show what it would do; change nothing
+  --uninstall       Turn off remote access, remove the service and the program; data stays
+  --no-interactive  Ask nothing (for scripts)
+  -h, --help        This help
+
+Environment:
+  BANDEJA_VERSION   Release tag to install (e.g. v0.4.0). Default: latest tag, else main
+  BANDEJA_ORIGEN    Install from a local directory or .whl instead of GitHub
+EOF
+}
+
+check_system() {
+  case "$(uname -s)" in
+    Linux)
+      SO=linux
+      case "$(cat /proc/version 2> /dev/null || true)" in
+        *WSL2* | *microsoft-standard*) SO=wsl ;;
+        *Microsoft*)
+          die "WSL1 is not supported" \
+            "In PowerShell: wsl --set-version <your distro> 2" \
+            "Hace falta WSL2, no WSL1."
+          ;;
+      esac
+      ;;
+    Darwin) SO=mac ;;
+    MINGW* | MSYS* | CYGWIN*)
+      die "native Windows is not supported" \
+        "Install WSL2 (PowerShell: wsl --install), open Ubuntu and run this command there" \
+        "En Windows, instálalo dentro de WSL2."
+      ;;
+    *) die "unsupported system: $(uname -s)" "Use Linux, macOS or WSL2" "Sistema no soportado." ;;
+  esac
+}
+
+check_git() {
+  # On a Mac without developer tools `git` exists but only opens an install dialog.
+  if has git && git --version > /dev/null 2>&1; then return 0; fi
+  if [ "$SO" = mac ]; then
+    hint="xcode-select --install"
+  elif has apt-get; then
+    hint="sudo apt-get install git"
+  elif has dnf; then
+    hint="sudo dnf install git"
+  elif has apk; then
+    hint="apk add git (as root)"
+  else
+    hint="install git with your package manager"
+  fi
+  die "git is missing" "Run: $hint   then run this installer again" "Falta git."
+}
+
+check_uv() {
+  has uv && return 0
+  manual="curl -LsSf https://astral.sh/uv/install.sh | sh"
+  if [ "$DRY" = 1 ]; then
+    say "would ask to install uv with: $manual"
+    return 0
+  fi
+  has_tty || die "uv is missing" "Run: $manual   then run this installer again" \
+    "Falta uv: instálalo y vuelve a ejecutar esto."
+  say "uv (the Python tool installer, by Astral) is missing. / Falta uv."
+  printf 'Install it now with the official installer (astral.sh)? [Y/n] '
+  answer=""
+  read -r answer < /dev/tty || answer="n"
+  case "$answer" in
+    "" | [Yy]* | [Ss]*) ;;
+    *) die "uv is required" "Run: $manual" "Sin uv no se puede instalar." ;;
+  esac
+  has curl || die "curl is missing" "Install curl, then run this installer again" "Falta curl."
+  curl -LsSf https://astral.sh/uv/install.sh | sh ||
+    die "the uv installer failed" "Run it by hand: $manual" "El instalador de uv ha fallado."
+  has uv || die "uv was installed but I cannot find it" \
+    "Open a new terminal and run this installer again" "Abre otra terminal y repite."
+}
+
+# Claude Code is never installed here: it is yours, with your own account.
+check_claude() {
+  CLAUDE=ok
+  # Just installed, `claude` may not be in this terminal's PATH yet: then give the full path.
+  LOGIN="claude auth login"
+  found="$(command -v claude || true)"
+  case ":$ORIGINAL_PATH:" in
+    *":${found%/*}:"*) ;;
+    *) [ -z "$found" ] || LOGIN="$found auth login" ;;
+  esac
+  if ! has claude; then
+    CLAUDE=missing
+    say "note: Claude Code is not installed: https://code.claude.com/docs/en/setup"
+    say "ES: Falta Claude Code; instalo Scroll Builder y lo conectas después."
+  elif ! claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'; then
+    CLAUDE=nologin
+    say "note: Claude Code has no session. Run: $LOGIN"
+    say "ES: Claude Code no tiene la sesión iniciada."
+  fi
+}
+
+# Sets REF: BANDEJA_VERSION, else the latest release tag, else main (and says why).
+pick_ref() {
+  REF="${BANDEJA_VERSION:-}"
+  [ -z "$REF" ] || return 0
+  REF=main
+  if ! tags="$(GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "$REPO" 'v*' 2> /dev/null)"; then
+    say "warning: could not read the release tags from $REPO: using main (unreleased code)."
+    say "  To pin a release, run again with BANDEJA_VERSION=vX.Y.Z"
+    say "ES: No he podido leer las etiquetas: instalo main, que no es una versión publicada."
+    return 0
+  fi
+  tag="$(printf '%s\n' "$tags" |
+    sed -n 's#.*refs/tags/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p' |
+    sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+  if [ -n "$tag" ]; then
+    REF="v$tag"
+  else
+    say "note: there are no release tags yet: using main."
+  fi
+}
+
+# --- What is ours ------------------------------------------------------------------------
+# Only what this installer or Scroll Builder itself put there is ever replaced or removed.
+
+tool_dir() {
+  if has uv; then uv tool dir; else printf '%s' "${UV_TOOL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools}"; fi
+}
+bin_dir() {
+  if has uv; then uv tool dir --bin; else printf '%s' "${UV_TOOL_BIN_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}"; fi
+}
+receipt_requirements() { sed -n '/^requirements/,/^entrypoints/p' "$1" | sed '/^entrypoints/d'; }
+# The git URL Bandeja was installed from (with its ?rev=), if it came from git.
+receipt_git() { receipt_requirements "$1" | sed -n 's/.*name = "bandeja"[^}]*git = "\([^"]*\)".*/\1/p' | head -n 1; }
+
+normal_url() {
+  u="${1%%\?*}"
+  u="${u%%#*}"
+  u="${u%/}"
+  printf '%s' "${u%.git}"
+}
+
+# The service files written by `bandeja init` run `python -m bandeja … serve`.
+our_service() {
+  grep -Eq '^ExecStart=.*(-m bandeja |bin/bandeja"? )|<string>bandeja</string>|bin/bandeja</string>' "$1"
+}
+
+# True if `scrollbuilder` exists and this program did not put it there.
+foreign_alias() {
+  a="$(bin_dir)/scrollbuilder"
+  [ -e "$a" ] || [ -L "$a" ] || return 1
+  case "$(readlink "$a" 2> /dev/null || true)" in
+    "$(tool_dir)/bandeja/"*) return 1 ;;
+  esac
+}
+
+# check_ownership install|uninstall: stops, changing nothing, if a `bandeja` is someone else's.
+check_ownership() {
+  tools="$(tool_dir)"
+  exe="$(bin_dir)/bandeja"
+  RECEIPT="$tools/bandeja/uv-receipt.toml"
+  if [ -f "$RECEIPT" ]; then
+    origin="$(normal_url "$(receipt_git "$RECEIPT")")"
+    ours_origin=no
+    case "$origin" in
+      "$(normal_url "$REPO")" | *github.com/sergimassabates1/bandeja | *github.com/sergimassabates1/scrollbuilder) ours_origin=yes ;;
+    esac
+    summary="$(cat "$tools"/bandeja/lib/python*/site-packages/bandeja-*.dist-info/METADATA 2> /dev/null |
+      sed -n 's/^Summary: //p' | head -n 1)"
+    case "$summary" in
+      "Bandeja "*"Claude Code"* | "Scroll Builder"*"Claude Code"*) ;;
+      *)
+        [ -z "$summary" ] && [ "$ours_origin" = yes ] ||
+          die "uv already has a tool called bandeja that is not this program ($tools/bandeja). Nothing was changed" \
+            "Check it with: uv tool list. If you do not need it: uv tool uninstall bandeja, then run this again" \
+            "Ya tienes otra herramienta de uv llamada bandeja; no la toco."
+        ;;
+    esac
+    if [ "$1" = install ] && [ -n "$origin" ] && [ "$ours_origin" = no ]; then
+      die "your bandeja was installed from another repository ($origin). Nothing was changed" \
+        "Update it with: uv tool upgrade bandeja. To switch to this one: uv tool uninstall bandeja (your data stays), then run this again" \
+        "Tu instalación viene de otro repositorio; no la sustituyo."
+    fi
+  fi
+  if [ -e "$exe" ] || [ -L "$exe" ]; then
+    case "$(readlink "$exe" 2> /dev/null || true)" in
+      "$tools/bandeja/"*) ;;
+      *)
+        die "there is another program at $exe (not installed by this). Nothing was changed" \
+          "Move or rename it (or remove it with whatever installed it), then run this again" \
+          "Ya hay otro programa llamado bandeja; no lo toco."
+        ;;
+    esac
+  fi
+  # `uv tool install --force` would overwrite someone else's `scrollbuilder`.
+  if [ "$1" = install ] && foreign_alias; then
+    die "there is another program at $(bin_dir)/scrollbuilder (not installed by this). Nothing was changed" \
+      "Move or rename it (or remove it with whatever installed it), then run this again" \
+      "Ya hay otro programa llamado scrollbuilder; no lo toco."
+  fi
+  service="$(unit_file)"
+  [ "$SO" != mac ] || service="$(plist_file)"
+  if [ -f "$service" ] && ! our_service "$service"; then
+    die "there is a service at $service that does not run this program. Nothing was changed" \
+      "Rename or remove that file, then run this again" \
+      "Ya hay un servicio llamado bandeja que no es este; no lo toco."
+  fi
+}
+
+# `uv tool upgrade` stays on the tag it was installed from: say it, with the way forward.
+warn_pinned() {
+  pinned="$(receipt_git "$RECEIPT" | sed -n 's/.*[?&]rev=\(v[0-9][^&#]*\).*/\1/p; s/.*[?&]tag=\(v[0-9][^&#]*\).*/\1/p')"
+  [ -n "$pinned" ] || return 0
+  pick_ref
+  [ "$pinned" != "$REF" ] || return 0
+  say "warning: you are still on $pinned; to move to $REF, with your own packages:"
+  say "  uv tool install --force 'git+$REPO@$REF' --with <your packages>"
+  say "ES: Sigues en $pinned; con la orden de arriba pasas a $REF."
+}
+
+install_program() {
+  extras=""
+  if [ -f "$RECEIPT" ]; then
+    reqs="$(receipt_requirements "$RECEIPT")"
+    # Your own copy (editable or a folder) or extra packages (--with): reinstalling would drop them.
+    if printf '%s' "$reqs" | grep -q 'editable = ' ||
+      { [ -z "${BANDEJA_ORIGEN:-}" ] && printf '%s' "$reqs" | grep -q 'directory = '; } ||
+      [ "$(printf '%s' "$reqs" | grep -o 'name = ' | wc -l)" -gt 1 ]; then
+      step "Already installed with your own options: upgrading it as it is"
+      run uv tool upgrade --reinstall-package bandeja bandeja ||
+        die "the upgrade failed" "See the message above" "No se ha podido actualizar."
+      warn_pinned
+      return 0
+    fi
+    extras="$(printf '%s' "$reqs" | sed -n 's/.*extras = \[\([^]]*\)\].*/\1/p' | tr -d '" ')"
+    [ -z "$extras" ] || extras="[$extras]"
+    step "Updating Scroll Builder / Actualizando"
+  else
+    step "Installing Scroll Builder (about a minute the first time) / Instalando"
+  fi
+
+  if [ -n "${BANDEJA_ORIGEN:-}" ]; then
+    [ -e "$BANDEJA_ORIGEN" ] || die "BANDEJA_ORIGEN does not exist: $BANDEJA_ORIGEN" \
+      "Point it to a source directory or a .whl file" "Esa ruta no existe."
+    spec="$BANDEJA_ORIGEN$extras"
+  else
+    pick_ref
+    say "version: $REF"
+    spec="git+$REPO@$REF"
+    [ -z "$extras" ] || spec="bandeja$extras @ $spec"
+  fi
+  run uv tool install --python 3.13 --force --reinstall-package bandeja "$spec" ||
+    die "the installation failed" \
+      "Check the message above and your network, then run this again" "La instalación ha fallado."
+}
+
+config_file() { printf '%s' "${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"; }
+unit_file() { printf '%s' "$HOME/.config/systemd/user/bandeja.service"; }
+plist_file() { printf '%s' "$HOME/Library/LaunchAgents/com.bandeja.serve.plist"; }
+
+port() {
+  p="$(sed -n 's/^port *= *\([0-9][0-9]*\).*/\1/p' "$(config_file)" 2> /dev/null | head -n 1)"
+  printf '%s' "${p:-8790}"
+}
+
+# An update with the service already in place: restart it and leave every file as it is.
+restart_service() {
+  if [ "$SO" = mac ]; then
+    [ -f "$(plist_file)" ] || return 1
+    run launchctl kickstart -k "gui/$(id -u)/com.bandeja.serve"
+  else
+    [ -f "$(unit_file)" ] || return 1
+    run systemctl --user restart bandeja.service
+  fi
+}
+
+next_steps() {
+  say ""
+  say "Scroll Builder is ready: http://127.0.0.1:$(port)"
+  say "ES: Lista. Entra con el usuario y la contraseña que acabas de poner (la interfaz está en español)."
+  say "  1. Open it and sign in."
+  say "  2. Ask something in Chat, then add a project folder (\"Añadir proyecto…\")."
+  say "  3. Connect your phone: Ajustes → Acceso → \"Conectar un móvil\"."
+}
+
+pending() {
+  say ""
+  say "Scroll Builder is installed. To finish the setup:"
+  say "ES: Instalada. Falta configurarla:"
+  n=1
+  if [ "$CLAUDE" = missing ]; then
+    say "  $n. Install Claude Code: https://code.claude.com/docs/en/setup"
+    n=$((n + 1))
+  fi
+  if [ "$CLAUDE" != ok ]; then
+    say "  $n. $LOGIN"
+    n=$((n + 1))
+  fi
+  say "  $n. $1 init"
+}
+
+setup() {
+  if [ "$DRY" = 1 ]; then
+    say "would run: bandeja init (or restart the service if it is already set up)"
+    return 0
+  fi
+  bin="$(uv tool dir --bin)/bandeja"
+  [ -x "$bin" ] || die "cannot find the bandeja command" \
+    "Run: uv tool list   and check the messages above" "No encuentro el programa instalado."
+  cmd="bandeja"
+  # Older versions do not ship the `scrollbuilder` command.
+  if [ -x "${bin%/bandeja}/scrollbuilder" ]; then
+    cmd="scrollbuilder"
+    bin="${bin%/bandeja}/scrollbuilder"
+  fi
+  case ":$ORIGINAL_PATH:" in
+    *":${bin%/*}:"*) ;;
+    *)
+      cmd="$bin"
+      say "note: ${bin%/*} is not in your PATH. Run: uv tool update-shell (then open a new terminal)"
+      ;;
+  esac
+
+  step "Setting up / Configurando"
+  if restart_service; then
+    say "Updated and restarted. Your configuration and data are untouched."
+    say "ES: Actualizada; no he tocado tu configuración."
+    say "http://127.0.0.1:$(port)"
+    return 0
+  fi
+  check_claude
+  if [ "$CLAUDE" != ok ]; then
+    pending "$cmd"
+    return 0
+  fi
+  if has_tty; then
+    # The username and password are asked by `bandeja init` itself, straight from the terminal.
+    "$bin" init < /dev/tty || die "the setup did not finish" \
+      "Fix what is shown above and run: $cmd init" "La configuración no ha terminado."
+  elif [ -f "$(dirname "$(config_file)")/auth.json" ]; then
+    "$bin" init --no-interactivo < /dev/null || die "the setup did not finish" \
+      "Fix what is shown above and run: $cmd init" "La configuración no ha terminado."
+  else
+    say "No terminal here, so I cannot ask for a username and password."
+    pending "$cmd"
+    return 0
+  fi
+  # Without systemd `init` already said how to start it by hand.
+  if [ "$SO" = mac ] || [ -f "$(unit_file)" ]; then
+    next_steps
+  else
+    say ""
+    say "Start it with: $cmd serve   then open http://127.0.0.1:$(port)"
+    say "ES: Sin arranque automático: arráncalo con esa orden."
+  fi
+}
+
+# The configuration folder the service uses, and where Scroll Builder keeps its remote access state.
+access_dir() {
+  cfg="$(config_file)"
+  if [ -f "$(unit_file)" ]; then
+    used="$(sed -n 's/^ExecStart=.* --config "\{0,1\}\(.*[^"]\)"\{0,1\} serve$/\1/p' "$(unit_file)")"
+    [ -z "$used" ] || cfg="$used"
+  fi
+  auth="$(sed -n 's/^auth_path *= *"\(.*\)".*/\1/p' "$cfg" 2> /dev/null | head -n 1)"
+  case "$auth" in
+    \~/*) auth="$HOME/${auth#??}" ;;
+  esac
+  dirname "${auth:-$cfg}"
+}
+
+# Whatever publishes Scroll Builder outside this computer goes first: if it cannot be turned off,
+# stop before removing anything.
+stop_remote_access() {
+  dir="$(access_dir)"
+  if [ -f "$dir/acceso.json" ] && grep -q '"modo": *"tailscale"' "$dir/acceso.json"; then
+    stuck="Scroll Builder may still be published with Tailscale and I could not turn it off. Nothing was removed"
+    how="Run: sudo tailscale serve --https=443 off   then run --uninstall again"
+    if has tailscale; then
+      served="$(tailscale serve status 2>&1)" || die "$stuck" "$how" "No he podido apagar Tailscale."
+      p="$(port)"
+      if printf '%s\n' "$served" | grep -Eq "(127\.0\.0\.1|localhost):$p([^0-9]|\$)"; then
+        say "Turning off the Tailscale address / Apagando la dirección de Tailscale"
+        run tailscale serve --https=443 off || die "$stuck" "$how" "No he podido apagar Tailscale."
+      fi
+    else
+      say "note: Tailscale access was on, but there is no tailscale command here. Check the Tailscale app."
+    fi
+  fi
+
+  if [ "$SO" = mac ]; then
+    tunnel="$HOME/Library/LaunchAgents/com.bandeja.cloudflared.plist"
+  else
+    tunnel="$HOME/.config/systemd/user/bandeja-cloudflared.service"
+  fi
+  [ -f "$tunnel" ] || return 0
+  if ! grep -q 'secretos/cloudflare.token' "$tunnel"; then
+    say "note: $tunnel was not written by Scroll Builder: left as it is."
+    return 0
+  fi
+  say "Stopping the Cloudflare tunnel / Parando el túnel de Cloudflare"
+  stuck="the Cloudflare tunnel is still publishing Scroll Builder and I could not stop it. Nothing else was removed"
+  if [ "$SO" = mac ]; then
+    label="gui/$(id -u)/com.bandeja.cloudflared"
+    if ! run launchctl bootout "$label" && launchctl print "$label" > /dev/null 2>&1; then
+      die "$stuck" "Run: launchctl bootout $label   then run --uninstall again" "El túnel sigue en marcha."
+    fi
+    run rm -f "$tunnel"
+  else
+    run systemctl --user disable --now bandeja-cloudflared.service ||
+      die "$stuck" "Run: systemctl --user disable --now bandeja-cloudflared   then run --uninstall again" \
+        "El túnel sigue en marcha."
+    run rm -f "$tunnel"
+    run systemctl --user daemon-reload || true
+  fi
+  # The same as turning it off in the app: whoever has the token can start the tunnel.
+  run rm -f "$dir/secretos/cloudflare.token"
+  say "You can delete the tunnel itself in the Cloudflare dashboard."
+}
+
+uninstall() {
+  step "Removing Scroll Builder / Desinstalando"
+  check_ownership uninstall
+  stop_remote_access
+  if [ "$SO" = mac ]; then
+    if [ -f "$(plist_file)" ]; then
+      run launchctl bootout "gui/$(id -u)/com.bandeja.serve" || true
+      run rm -f "$(plist_file)"
+    fi
+  elif [ -f "$(unit_file)" ]; then
+    run systemctl --user disable --now bandeja.service ||
+      say "note: could not stop the service; if it is running, stop it by hand."
+    run rm -f "$(unit_file)"
+    run systemctl --user daemon-reload || true
+  fi
+  if has uv && uv tool list 2> /dev/null | grep -q '^bandeja '; then
+    # uv removes its commands by path: set aside a `scrollbuilder` that is someone else's.
+    alias_exe="$(bin_dir)/scrollbuilder"
+    keep=
+    if [ "$DRY" != 1 ] && foreign_alias; then
+      keep="$alias_exe.keep.$$"
+      mv "$alias_exe" "$keep"
+    fi
+    removed=yes
+    run uv tool uninstall bandeja || removed=no
+    [ -z "$keep" ] || mv "$keep" "$alias_exe"
+    [ "$removed" = yes ] || die "could not uninstall the program" \
+      "Run: uv tool uninstall bandeja" "No se ha podido desinstalar."
+  else
+    say "The program was not installed with uv. / No estaba instalado."
+  fi
+  say ""
+  say "Your configuration and data are kept. Delete them yourself if you want them gone:"
+  say "ES: Tu configuración y tus datos siguen aquí:"
+  say "  $(dirname "$(config_file)")"
+  say "  ${XDG_DATA_HOME:-$HOME/.local/share}/bandeja"
+  say "  ${XDG_STATE_HOME:-$HOME/.local/state}/bandeja"
+}
+
+main() {
+  set -eu
+  DRY=0
+  ASK=1
+  REMOVE=0
+  REPO="${BANDEJA_REPO:-https://github.com/sergimassabates1/scrollbuilder}"
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) DRY=1 ;;
+      --uninstall) REMOVE=1 ;;
+      --no-interactive) ASK=0 ;;
+      -h | --help)
+        usage
+        return 0
+        ;;
+      *) die "unknown option: $arg" "See --help" "Opción desconocida." ;;
+    esac
+  done
+  [ -n "${HOME:-}" ] || die "HOME is not set" "Run it from your own user" "Falta HOME."
+  check_system
+  # uv and Claude Code usually live in ~/.local/bin, which is not always in the PATH.
+  ORIGINAL_PATH="$PATH"
+  PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin"
+  export PATH
+  if [ "$REMOVE" = 1 ]; then
+    uninstall
+    return 0
+  fi
+  step "Checking your system ($SO) / Comprobando tu equipo"
+  check_git
+  check_uv
+  check_ownership install
+  if ! has claude; then
+    say "note: Claude Code not found yet; you will need it (https://code.claude.com/docs/en/setup)"
+  fi
+  install_program
+  setup
+}
+
+{ main "$@"; }

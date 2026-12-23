@@ -1,0 +1,41 @@
+"""Ajustes → Modelos en un navegador, a 390 y 1280 px. Playwright para Node; sin él, se salta."""
+
+from pathlib import Path
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
+
+from bandeja import modelos, modelos_web
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+
+def test_elegir_la_secundaria_para_todo_cambiar_una_y_deshacer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si un desplegable no guarda lo que dice o la caja no cabe, nadie termina de configurarlo."""
+    go = [
+        {"ref": f"opencode-go/m{i}", "nombre": f"DeepSeek V{i} Flash", "detalle": ""}
+        for i in range(7)
+    ]
+    grupos = [
+        modelos_web._grupo("claude", "suscripcion", [], nombre="Claude"),
+        modelos_web._grupo("opencode-go", "suscripcion", go),
+        modelos_web._grupo("ollama", "local", [{"ref": "ollama/q", "nombre": "q", "detalle": ""}]),
+    ]
+    monkeypatch.setattr(modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": grupos})
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        v = guion("modelos_navegador.js", url, carpeta_capturas(tmp_path))
+    assert v["errores"] == []
+    for ancho in ("390", "1280"):
+        o = v[ancho]
+        assert o["filas"] == 4 and not o["desborda"] and o["abajo"] <= o["alto"], o
+        assert o["opciones"] == 4 + 4 + 1 + 1  # Claude, cuatro de Go, el local y «Ver más»
+        assert o["todo"] == ["opencode-go/m0"] * 4
+        assert o["una"] == "opencode-go/m6" and o["deshecho"] == "opencode-go/m0"
+        assert o["local"] == ["ollama/q", ""]  # lo del equipo no hereda una secundaria de la nube
+        assert o["misma"] == "opencode-go"  # las dos de Go: el general no enseña otra cosa
+    par = modelos.orden(modelos.leer(store))
+    assert par["codigo"] == ["sonnet", None] and par["resumen"] == ["haiku", None]

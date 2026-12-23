@@ -1,0 +1,77 @@
+"""La extensión «círculo»: en «En directo», las tareas en anillos y el límite de cada proyecto.
+
+- `GET /api/circulo`: proyectos, tareas abiertas, gasto de la semana y límites (`circulo.vista`).
+- `PUT /api/circulo/limites/{id}` `{limite}`: millones de tokens a la semana; `null` lo quita.
+
+Se carga con `extensiones = ["bandeja.circulo_ext:extension"]`. La lógica está en `circulo.py`; la
+web, en `circulo_web/`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import BaseRoute, Route
+
+from bandeja import circulo
+from bandeja.extensiones import Extension, Nucleo, Vista
+
+if TYPE_CHECKING:
+    from bandeja.config import Config
+    from bandeja.store import Store
+
+WEB = Path(__file__).resolve().parent / "circulo_web"
+NOMBRE = "circulo"
+
+
+def rutas(n: Nucleo) -> Sequence[BaseRoute]:
+    assert n.protegido and n.leer_json and n.ahora, "Nucleo sin ayudas de rutas"
+    protegido, leer_json, ahora = n.protegido, n.leer_json, n.ahora
+
+    @protegido(False)
+    async def ver(request: Request) -> Response:
+        return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))
+
+    @protegido(True)
+    async def limitar(request: Request) -> Response:
+        cuerpo = await leer_json(request)
+        if "limite" not in cuerpo:
+            raise ValueError("falta `limite` (un número, o null para quitarlo)")
+        pid = request.path_params["id"]
+        await asyncio.to_thread(circulo.fijar, n.cfg, n.store, pid, cuerpo["limite"])
+        return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))
+
+    return [
+        Route("/api/circulo", ver),
+        Route("/api/circulo/limites/{id}", limitar, methods=["PUT"]),
+    ]
+
+
+def extension(cfg: Config) -> Extension:
+    """La fábrica que carga `extensiones = ["bandeja.circulo_ext:extension"]`."""
+
+    def frena(store: Store, sesion: Mapping[str, Any]) -> str | None:
+        pid = str(sesion.get("scope") or "")
+        return circulo.frena(cfg, store, pid, datetime.now(UTC)) if pid else None
+
+    async def calentar(n: Nucleo) -> None:
+        # La primera lectura del historial, fuera del bucle del servidor.
+        await asyncio.to_thread(circulo.consumo, n.store, datetime.now(UTC))
+
+    return Extension(
+        nombre=NOMBRE,
+        rutas=rutas,
+        vistas=(Vista("circulo", "Círculo y límites", "circulo.js", css=("circulo.css",)),),
+        estaticos=WEB,
+        frena_run=frena,
+        al_arrancar=calentar,
+        # El límite lo pone la persona en la web: `bandeja tablero` no lo escribe, ni tampoco los
+        # runs y las sesiones de los que sale el gasto (`cli_tablero.SOLO_LECTURA`).
+        privadas=(circulo.COLECCION,),
+    )

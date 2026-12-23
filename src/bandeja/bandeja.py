@@ -1,0 +1,1116 @@
+"""Bandeja del usuario: qué le toca decidir y qué pasa al responder.
+
+Entra lo que solo el usuario puede resolver: preguntas `to: yo` sin responder, y aparte (plegadas)
+sus acciones físicas o de cuenta. Responder escribe la respuesta con su rastro (qlog, timeline,
+lastAction) y retoma la sesión de la tarea con `claude -p`. No se piden minutos al usuario: su
+espera sale del `timeline`.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
+
+from bandeja.adjuntos import IMAGENES, Adjuntos
+from bandeja.bloqueo_pc import es_bloqueo
+from bandeja.esperas import (
+    esperando_del_store,
+    paso_de_pregunta,
+    pregunta_viva,
+    run_de_bandeja,
+)
+from bandeja.linea import anadir, entrada
+from bandeja.store import Doc, Store, VersionConflict
+
+if TYPE_CHECKING:
+    from bandeja.extensiones import Registro
+
+DELEGADA = "Decide tú con tu criterio y apúntalo en qlog."
+KIND_RECORDATORIO = "recordatorio"  # un recordatorio sale en el mazo (extensión), no en «Acciones»
+MAZO = "mazo"  # colección propia de la bandeja: lo que el usuario apartó del mazo
+# Una letra de prefijo: `t` (tarea), `c` (conversación), `v` (imagen) y las que añada una extensión
+# para sus propias tarjetas (`a:`, `o:`…).
+_CLAVE = re.compile(r"^[a-z]:[A-Za-z0-9_\-.~:@+]{1,190}$")
+POSPUESTA_MAX = timedelta(days=366)
+EN_MARCHA_VENTANA = timedelta(hours=24)
+_LETRA = re.compile(r"^\s*([A-Z])\s*[\):.\-·]")
+# Los visuales que van con la pregunta de una tarea (sus ids, en `question.visuales`).
+VISUALES_MAX = 6
+_ID_VISUAL = re.compile(r"^[0-9a-f]{32}$")
+_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url")
+_CLASES_VISUALES = ("imagen", "video", "html", "pdf", "url")
+# Cómo se llama cada clase en lo que lee la conversación.
+NOMBRE_CLASE = {"imagen": "imagen", "video": "vídeo", "html": "HTML", "pdf": "PDF", "url": "enlace"}
+
+
+class RunnerLike(Protocol):
+    def new_session(
+        self, scope: str, title: str, task_id: str | None, owner: str, model: str | None = None
+    ) -> str: ...
+
+    async def start(
+        self,
+        session_id: str,
+        prompt: str,
+        display: str | None = None,
+        adjuntos: list[dict[str, Any]] | None = None,
+        responde_a: str | None = None,
+        respuestas: list[dict[str, Any]] | None = None,
+        origen: str | None = None,
+    ) -> str: ...
+
+
+class Item(TypedDict):
+    id: str
+    scope: str
+    title: str
+    text: str
+    options: list[str]
+    recommended: int | None
+    since: str
+    version: int
+    key: str  # clave en el mazo (`t:<id>@<desde>`): una pregunta nueva de la tarea es otra tarjeta
+    due: str | None
+    hasta: str | None  # `snoozeUntil`: hasta cuándo está pospuesta
+    status: str
+    calidad: NotRequired[dict[str, Any]]
+    visuales: list[dict[str, Any]]  # los de `question.visuales`
+    colgadas: NotRequired[
+        list[dict[str, str]]
+    ]  # tareas que esperan esta respuesta (la carta las nombra)
+    colgadasTotal: NotRequired[int]
+
+
+class PreguntaChat(TypedDict):
+    """Una pregunta con botones que Claude dejó en una conversación y el usuario aún no contestó."""
+
+    id: str  # el tool_use_id: es lo que lleva `respondeA` al contestar
+    session: str
+    run: str
+    scope: str
+    title: str  # el de la conversación
+    since: str
+    questions: list[dict[str, Any]]
+    task: str | None  # la tarea de la conversación, si tiene
+    conImagen: bool  # alguna opción lleva imagen: elegir concepto
+    bloqueoPc: bool  # «Bloqueo manual en PC»: algo que solo puede hacer el usuario en su PC
+    visuales: list[dict[str, Any]]  # lo que se enseñó en el mismo turno que la pregunta
+    diasEsperando: int  # días enteros desde la pregunta
+    colgadas: list[dict[str, str]]  # tareas que esperan esta respuesta, del tablero
+    colgadasTotal: int  # cuántas son de verdad: `colgadas` se recorta a `COLGADAS_MAX`
+    key: str  # `c:<tool_use_id>`
+    calidad: dict[str, Any]  # ¿se entiende sin el contexto general?
+    devolucion: str  # lo que se manda a la conversación al «Devolver al equipo»
+    descarte: str  # y al «Descartar»
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _instante(valor: str) -> datetime:
+    dt = datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def recomendada(options: list[str], recommendation: str | None) -> int | None:
+    """Índice de la opción recomendada: igual al texto, o la que empieza por la misma letra."""
+    if not recommendation:
+        return None
+    for i, op in enumerate(options):
+        if op.strip() == recommendation.strip():
+            return i
+    letra = _LETRA.match(recommendation)
+    if letra:
+        for i, op in enumerate(options):
+            m = _LETRA.match(op)
+            if m and m.group(1) == letra.group(1):
+                return i
+    return None
+
+
+def _desde(t: dict[str, Any]) -> str:
+    q = t.get("question") or {}
+    if q.get("at"):
+        return str(q["at"])
+    for e in reversed(t.get("timeline") or []):
+        if e.get("status") == t.get("status"):
+            return str(e["at"])
+    return str(t.get("updatedAt") or t.get("createdAt") or "")
+
+
+def _item(doc: Doc, ficha_de: Callable[[str], dict[str, Any] | None] | None = None) -> Item:
+    t = doc["data"]
+    q = t.get("question") or {}
+    options = [str(o) for o in q.get("options") or []]
+    return {
+        "id": doc["id"],
+        "scope": str(t.get("scope") or ""),
+        "title": str(t.get("title") or doc["id"]),
+        "text": str(q.get("text") or ""),
+        "options": options,
+        "recommended": recomendada(options, q.get("recommendation")),
+        "since": _desde(t),
+        "version": doc["version"],
+        "key": f"t:{doc['id']}@{_desde(t)}"[:200],
+        "due": str(t["due"]) if t.get("due") else None,
+        "hasta": str(t["snoozeUntil"]) if t.get("snoozeUntil") else None,
+        "status": str(t.get("status") or ""),
+        "visuales": visuales_de_pregunta(q, ficha_de),
+    }
+
+
+def visuales_de_pregunta(
+    q: dict[str, Any], ficha_de: Callable[[str], dict[str, Any] | None] | None
+) -> list[dict[str, Any]]:
+    """Los visuales que van con una pregunta de tarea: los ids que ella misma lleva en
+    `question.visuales` (los que `mostrar` o `imaginar` devolvieron a quien pregunta), en ese
+    orden, sin repetir y como mucho `VISUALES_MAX`. Se atan a la pregunta y no se deducen de lo que
+    enseñó la sesión en una ventana de tiempo: una sesión enseña cosas de varias preguntas (o de
+    otra tarea) y una pregunta repetida tras una respuesta seguiría llevando las suyas. Un id
+    que ya no está en el almacén se salta."""
+    ids = q.get("visuales")
+    if ficha_de is None or not isinstance(ids, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for vid in ids:
+        if (
+            not isinstance(vid, str)
+            or not _ID_VISUAL.match(vid)
+            or any(v["id"] == vid for v in out)
+        ):
+            continue
+        ficha = ficha_de(vid)
+        if ficha is not None:
+            out.append({k: ficha[k] for k in _CLAVES_VISUAL if k in ficha})
+        if len(out) == VISUALES_MAX:
+            break
+    return out
+
+
+def _pospuesta(t: dict[str, Any], ahora: datetime) -> bool:
+    hasta = t.get("snoozeUntil")
+    return bool(hasta) and _instante(str(hasta)) > ahora
+
+
+def preguntas_chat(
+    store: Store,
+    scope: str | None,
+    ahora: datetime | None = None,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
+) -> list[PreguntaChat]:
+    """Las preguntas con botones sin contestar: la sesión señala la suya
+    (`preguntaPendiente`, que el runner pone al acabar el run y borra con el siguiente mensaje del
+    usuario); aquí solo se lee su tarjeta del run, con la misma regla que el triaje y el lanzador
+    (`pregunta_viva`). Las de conversaciones ocultas no salen. Primero las que llevan imágenes
+    (elegir concepto es lo que frena el trabajo) y, dentro de cada grupo, la más antigua
+    primero. `diasEsperando`, los días enteros desde que se hizo (con `ahora`)."""
+    out: list[PreguntaChat] = []
+    tareas: list[Doc] | None = None  # se lee una vez, y solo si alguna pregunta tiene tarea
+    for doc in store.list("sessions"):
+        s = doc["data"]
+        pend = s.get("preguntaPendiente")
+        if not isinstance(pend, dict) or (scope and s.get("scope") != scope):
+            continue
+        rid = str(pend.get("run") or "")
+        datos = run_de_bandeja(store, rid)
+        paso = paso_de_pregunta(s, datos)
+        # Oculta por el usuario, sin run o sin su tarjeta: no le reclama.
+        if datos is None or paso is None or not pregunta_viva(s, datos):
+            continue
+        tarea = str(s["task"]) if isinstance(s.get("task"), str) else None
+        if tarea and tareas is None:
+            tareas = store.list("tasks")
+        if tarea and any(
+            d["id"] == tarea and d["data"].get("status") == "cancelled" for d in tareas or []
+        ):
+            continue  # la tarea se canceló: su pregunta ya no espera a nadie
+        todas = _colgadas(tareas or [], tarea)
+        preguntas = copy.deepcopy(paso["pregunta"])  # el run se comparte: no se toca
+        _poner_conteo_real(preguntas, len(todas))
+        out.append(
+            {
+                "id": str(pend["tool"]),
+                "session": doc["id"],
+                "run": rid,
+                "scope": str(s.get("scope") or ""),
+                "title": str(s.get("title") or doc["id"]),
+                "since": str(pend.get("at") or ""),
+                "questions": preguntas,
+                "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
+                "conImagen": _con_imagen(preguntas),
+                "bloqueoPc": es_bloqueo(preguntas),
+                "visuales": _visuales_del_turno(rid, datos, preguntas, ficha_de),
+                "diasEsperando": _dias(str(pend.get("at") or ""), ahora),
+                "colgadas": todas[:COLGADAS_MAX],
+                "colgadasTotal": len(todas),
+                "key": f"c:{pend['tool']}"[:200],
+                "calidad": calidad_chat(preguntas),
+                "devolucion": texto_devolucion(_cabecera(preguntas)),
+                "descarte": texto_descarte(_cabecera(preguntas)),
+            }
+        )
+    return sorted(out, key=lambda p: (not p["conImagen"], p["since"]))
+
+
+def _visuales_del_turno(
+    run: str,
+    datos: dict[str, Any],
+    preguntas: Any,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None,
+) -> list[dict[str, Any]]:
+    """Lo que el run de una pregunta enseñó, salvo lo que ya va como imagen de una opción."""
+    en_opciones = {
+        o.get("imagen")
+        for q in (preguntas if isinstance(preguntas, list) else [])
+        if isinstance(q, dict)
+        for o in q.get("options") or []
+        if isinstance(o, dict)
+    }
+    out: dict[str, dict[str, Any]] = {}
+    for f in fichas_de_run(run, datos):
+        if f["id"] not in en_opciones:
+            if f["clase"] == "pdf" and ficha_de:
+                f = {**(ficha_de(f["id"]) or {}), **f}
+            out[f["id"]] = {k: f[k] for k in (*_CLAVES_VISUAL, "origen") if k in f}
+    return list(out.values())[:VISUALES_MAX]
+
+
+CERRADAS = ("done", "failed", "cancelled")
+COLGADAS_MAX = 20
+_CONTEO_TAREAS = re.compile(r"\b(\d+)\s+tareas?\b", re.I)
+
+
+def _colgadas(tareas: list[Doc], tarea: str | None) -> list[dict[str, str]]:
+    """Las tareas que esperan la respuesta de esta: las abiertas cuyo `blockedBy` la
+    incluye, todas (quien la usa recorta a `COLGADAS_MAX` después de contarlas). Lo cuenta el código
+    desde el tablero, nunca el modelo; sin tarea, no hay lista."""
+    if not tarea:
+        return []
+    out = [
+        {"id": d["id"], "title": str(d["data"].get("title") or "")}
+        for d in tareas
+        if tarea in (d["data"].get("blockedBy") or []) and d["data"].get("status") not in CERRADAS
+    ]
+    return sorted(out, key=lambda t: t["id"])
+
+
+def _poner_conteo_real(preguntas: Any, n: int) -> None:
+    """«3 tareas» en `desbloquea` solo se queda si es la cifra del tablero: si el modelo escribió
+    otra (o no hay tareas colgadas que la respalden), se muestra sin número («tareas»)."""
+    for q in preguntas if isinstance(preguntas, list) else []:
+        if isinstance(q, dict) and isinstance(q.get("desbloquea"), str):
+            q["desbloquea"] = _CONTEO_TAREAS.sub(
+                lambda m: m.group(0) if int(m.group(1)) == n else m.group(0).split(None, 1)[1],
+                q["desbloquea"],
+            )
+
+
+def _dias(desde: str, ahora: datetime | None) -> int:
+    """Días enteros de espera (0 si no se sabe): la Bandeja marca las de 3 o más."""
+    if ahora is None or not desde:
+        return 0
+    try:
+        return max(0, (ahora - _instante(desde)).days)
+    except ValueError:
+        return 0
+
+
+# --- ¿se entiende sin el contexto general? ------------------------------------------
+# El usuario decide a ciegas lo que no se explica solo: una pregunta sin su resumen («por qué es
+# tuya», `por_que`) o con opciones sin efecto está mal planteada y el mazo la devuelve al
+# equipo en vez de pedirle una decisión. Es la misma regla que `preguntar` exige al crearla
+# (`preguntas.validar(..., exigir_contexto=True)`); aquí se aplica también a lo que ya estaba
+# pendiente y a las preguntas de las tareas, que no pasan por esa herramienta.
+EFECTO_MIN = 8  # caracteres de una descripción para contar como «efecto»
+TEXTO_TAREA_MIN = 20
+_SEPARADOR = re.compile(r"\s(?:\u2014|\u2013|-|\u2192)\s|:\s")
+_PREFIJO_LETRA = re.compile(r"^\s*[A-Za-z0-9][\)\.:]\s*")
+
+
+def _texto_opcion(op: Any) -> tuple[str, str]:
+    if not isinstance(op, dict):
+        return "", ""
+    return str(op.get("label") or "").strip(), str(op.get("description") or "").strip()
+
+
+def calidad_chat(preguntas: Any) -> dict[str, Any]:
+    """`{ok, motivos}` de una pregunta con botones: cada pregunta necesita su resumen y cada
+    opción, su efecto (una descripción que no repita el título)."""
+    motivos: list[str] = []
+    for i, q in enumerate(preguntas if isinstance(preguntas, list) else [], 1):
+        if not isinstance(q, dict):
+            continue
+        if q.get("informativo") is True:
+            continue  # un aviso para leer: no pide decidir, así que no necesita resumen ni efectos
+        cab = f"Pregunta {i}: " if len(preguntas) > 1 else ""
+        por_que = q.get("por_que")
+        resumen = str(por_que.get("texto") or "").strip() if isinstance(por_que, dict) else ""
+        if not resumen:
+            motivos.append(f"{cab}falta el resumen de por qué decides tú")
+        sin_efecto = []
+        for k, op in enumerate(q.get("options") or []):
+            label, desc = _texto_opcion(op)
+            if len(desc) < EFECTO_MIN or desc.casefold() == label.casefold():
+                sin_efecto.append(chr(65 + k))
+        if sin_efecto:
+            motivos.append(f"{cab}opciones sin efecto: {', '.join(sin_efecto)}")
+    if not isinstance(preguntas, list) or not preguntas:
+        motivos.append("no trae preguntas")
+    return {"ok": not motivos, "motivos": motivos}
+
+
+def calidad_tarea(item: Item) -> dict[str, Any]:
+    """Lo mismo para la pregunta de una tarea (`question`: texto y opciones en prosa). Las
+    opciones valen si alguna dice su efecto tras un separador («A) 9 €: más altas») o tiene
+    al menos tres palabras; una lista de títulos sueltos («A) Publicar») no dice qué cambia."""
+    motivos: list[str] = []
+    if len(item["text"].strip()) < TEXTO_TAREA_MIN:
+        motivos.append("falta el enunciado: la pregunta no se explica sola")
+    if len(item["options"]) >= 2:
+        cuerpos = [_PREFIJO_LETRA.sub("", o) for o in item["options"]]
+        if not any(_SEPARADOR.search(c) or len(c.split()) >= 3 for c in cuerpos):
+            motivos.append("opciones sin efecto: solo títulos")
+    return {"ok": not motivos, "motivos": motivos}
+
+
+# --- el mazo: lo que el usuario aparta -----------------------------------------------
+# «Descartada» y «Más tarde» de lo que no es una tarea viven en la colección propia `mazo`, sin
+# tocar el modelo del tablero: `mazo/<clave>` = `{estado, at, hasta?}`. Las tareas se
+# posponen como siempre (`snoozeUntil`). Descartar la pregunta de una tarea no se queda en `mazo`:
+# la pasa al Chief of Staff (`descartar_tarea`) para que no cuelgue a nombre del usuario; en `mazo`
+# solo se descarta lo que no es una pregunta de tarea.
+
+
+def clave_valida(clave: Any) -> str:
+    if not isinstance(clave, str) or not _CLAVE.match(clave):
+        raise ValueError("clave inválida")
+    return clave
+
+
+def _poner_mazo(store: Store, clave: str, datos: dict[str, Any]) -> Doc:
+    actual = store.get(MAZO, clave)
+    return store.set(MAZO, clave, datos, actual["version"] if actual else None)
+
+
+def descartar(store: Store, clave: Any, *, ahora: datetime) -> Doc:
+    """La tarjeta ya no aplica: no vuelve al mazo. Idempotente."""
+    return _poner_mazo(store, clave_valida(clave), {"estado": "descartada", "at": _iso(ahora)})
+
+
+REGISTROS = "mazo_registros"  # lo que el usuario contesta en el mazo y no vuelve a la conversación
+RESPUESTAS_REGISTRO = ("visto", "apartada")
+
+
+def registrar(
+    store: Store, clave: Any, *, sesion: Any, respuesta: Any, titulo: str, ahora: datetime
+) -> Doc:
+    """Un aviso que la conversación dejó para leer («Visto») o que el usuario aparta («No me
+    importa»):
+    se apunta en `mazo_registros` y la carta sale del mazo, sin mensaje a la conversación. No es una
+    decisión que active algo pendiente, así que no la reactiva. Idempotente."""
+    clave = clave_valida(clave)
+    if not clave.startswith("c:"):
+        raise ValueError("solo se registran los avisos de una conversación (clave c:)")
+    if respuesta not in RESPUESTAS_REGISTRO:
+        raise ValueError(f"respuesta debe ser una de: {', '.join(RESPUESTAS_REGISTRO)}")
+    doc = store.get("sessions", sesion) if isinstance(sesion, str) else None
+    if doc is None:
+        raise KeyError(str(sesion))
+    if store.get(REGISTROS, clave) is None:
+        pend = doc["data"].get("preguntaPendiente")
+        if not isinstance(pend, dict) or pend.get("tool") != clave[2:]:
+            raise ValueError("ese aviso ya no es la pregunta que espera la conversación")
+        run_id = str(pend.get("run") or "")
+        run = store.get("runs", run_id)
+        paso = paso_de_pregunta(doc["data"], run["data"] if run else None)
+        preguntas = paso["pregunta"] if paso else []
+        if not preguntas or not all(
+            isinstance(q, dict) and q.get("informativo") is True for q in preguntas
+        ):
+            raise ValueError("solo se registran avisos para leer, no preguntas")
+        datos = {
+            "sesion": sesion,
+            "run": run_id,  # sus imágenes ya se vieron con el aviso: no vuelven al mazo
+            "respuesta": respuesta,
+            "titulo": str(titulo or "")[:140],
+            "at": _iso(ahora),
+        }
+        store.set(REGISTROS, clave, datos, None)
+    descartar(store, clave, ahora=ahora)
+    return store.get(REGISTROS, clave)  # type: ignore[return-value]
+
+
+def posponer_mazo(store: Store, clave: Any, *, hasta: datetime, ahora: datetime) -> Doc:
+    """«Más tarde» de una pregunta de conversación o de una imagen: vuelve sola a su hora."""
+    clave = clave_valida(clave)
+    if hasta <= ahora or hasta - ahora > POSPUESTA_MAX:
+        raise ValueError("la hora tiene que ser futura y dentro de un año")
+    datos = {"estado": "pospuesta", "at": _iso(ahora), "hasta": _iso(hasta)}
+    return _poner_mazo(store, clave, datos)
+
+
+def restaurar(store: Store, clave: Any) -> bool:
+    """Deshacer: la tarjeta vuelve al mazo. True si había algo que quitar."""
+    clave = clave_valida(clave)
+    actual = store.get(MAZO, clave)
+    if actual is None:
+        return False
+    store.delete(MAZO, clave, actual["version"])
+    return True
+
+
+def _apartada(estado: dict[str, Any] | None, ahora: datetime) -> str | None:
+    """`descartada`, `pospuesta` (aún vigente) o None."""
+    if not estado:
+        return None
+    if estado.get("estado") == "descartada":
+        return "descartada"
+    if estado.get("estado") == "pospuesta":
+        try:
+            return "pospuesta" if _instante(str(estado.get("hasta"))) > ahora else None
+        except ValueError:
+            return None
+    return None
+
+
+def _cabecera(preguntas: Any) -> str:
+    primera = preguntas[0] if isinstance(preguntas, list) and preguntas else {}
+    return str(primera.get("header") or primera.get("question") or "la pregunta")[:80]
+
+
+def texto_devolucion(cabecera: str) -> str:
+    """El mensaje con el que el usuario devuelve una pregunta de conversación: cierra la tarjeta (va
+    con `respondeA`) pero no decide nada."""
+    return (
+        f"El usuario te devuelve la pregunta «{cabecera}» sin decidir: no se entiende sin el "
+        "contexto general (o es demasiado profunda para él). No es una decisión ni una respuesta. "
+        "Resuélvela tú con tu criterio y apúntalo, o reformúlala con un resumen de una frase y el "
+        "efecto de cada opción, y solo entonces vuelve a preguntarle."
+    )
+
+
+def texto_descarte(cabecera: str) -> str:
+    """El mensaje con el que El usuario descarta una pregunta de conversación: la cierra (va con
+    `respondeA`) para que la conversación deje de estar «esperando», sin decidir nada."""
+    return (
+        f"El usuario descarta la pregunta «{cabecera}»: ya no aplica. No es una decisión ni una "
+        "respuesta, y no hace falta que contestes: apunta que quedó descartada y sigue con lo "
+        "demás, o termina."
+    )
+
+
+RESUMEN_DEVUELTA = "Devuelta al equipo desde la bandeja: mal planteada"
+RESUMEN_DESCARTADA = "Descartada por el usuario desde la bandeja: ya no aplica"
+
+
+def descartar_tarea(
+    store: Store,
+    task_id: str,
+    *,
+    if_version: int,
+    ahora: datetime,
+    owner_de: Callable[[str], str] = lambda scope: scope,
+) -> Doc:
+    """«Descartar» la pregunta de una tarea: ya no aplica. Para que no quede colgada a nombre de
+    el usuario (frena al lanzador y el triaje se la recordaría), pasa a su Chief of Staff como
+    `devolver`, con su nota, sin respuesta ni minutos del usuario y sin tocar el modelo del
+    tablero."""
+    return devolver(
+        store,
+        task_id,
+        if_version=if_version,
+        ahora=ahora,
+        resumen=RESUMEN_DESCARTADA,
+        owner_de=owner_de,
+    )
+
+
+def devolver(
+    store: Store,
+    task_id: str,
+    *,
+    if_version: int,
+    ahora: datetime,
+    resumen: str = RESUMEN_DEVUELTA,
+    owner_de: Callable[[str], str] = lambda scope: scope,
+) -> Doc:
+    """«Devolver al equipo»: la pregunta mal planteada de una tarea pasa a su Chief of Staff, sin
+    respuesta ni minutos del usuario (no cuenta como decisión)."""
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    if doc["version"] != if_version:
+        raise VersionConflict("tasks", task_id, doc["version"])
+    t = doc["data"]
+    q = dict(t.get("question") or {})
+    if t.get("status") != "blocked-question" or q.get("to") != "yo" or q.get("answer"):
+        raise ValueError(f"{task_id} no tiene una pregunta abierta para el usuario")
+    cos = _owner_que_ejecuta({**t, "owner": "yo"}, owner_de)
+    at = _iso(ahora)
+    q["to"] = cos
+    return store.update(
+        "tasks",
+        task_id,
+        {
+            "question": q,
+            "snoozeUntil": {"__delete__": True},  # ya no es suya: que no salga como «pospuesta»
+            "updatedAt": at,
+            "lastAction": {
+                "at": at,
+                "by": "yo",
+                "summary": resumen,
+            },
+        },
+        if_version,
+    )
+
+
+VENTANA_POR_JUZGAR = timedelta(days=7)
+POR_JUZGAR_MAX = 12
+VEREDICTOS = ("esta", "ajustar", "descartar")
+
+
+class VisualPorJuzgar(TypedDict):
+    """Un visual (imagen, vídeo, HTML, PDF o enlace) que Claude enseñó en una conversación y el
+    usuario aún no juzgó."""
+
+    id: str  # el id del visual en el almacén
+    session: str
+    run: str
+    scope: str
+    title: str  # el de la conversación
+    since: str
+    clase: str  # imagen | video | html | pdf | url
+    url: str | None  # solo los enlaces
+    vista: bool  # un PDF con su primera página en imagen
+    nombre: str
+    titulo: str  # el del visual
+    nota: str
+    origen: str | None  # generada | captura | dibujo
+    modelo: str | None
+    task: str | None
+    key: str  # `v:<id del visual>`
+
+
+def _vencido(fin: Any, ahora: datetime) -> bool:
+    """¿Acabó hace más que la ventana de «por juzgar»? Sin fecha o mal formada, no se sabe: no."""
+    if not isinstance(fin, str) or not fin:
+        return False
+    try:
+        return ahora - _instante(fin) > VENTANA_POR_JUZGAR
+    except ValueError:
+        return False
+
+
+def id_de_enlace(run: str, url: str) -> str:
+    """Un enlace no se guarda en el almacén: su id sale del turno y la dirección. Con la dirección
+    sola, una demo ya juzgada no volvería a pedir juicio al enseñarla corregida."""
+    return hashlib.sha256(f"{run}|{url}".encode()).hexdigest()[:32]
+
+
+def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
+    """Lo que un run enseñó (`mostrar` e `imaginar`), en orden, con id y sin repetidos; lo que
+    falló, fuera."""
+    out: dict[str, dict[str, Any]] = {}
+    for paso in datos.get("steps") or []:
+        fichas = [paso["visual"]] if isinstance(paso.get("visual"), dict) else []
+        fichas += [f for f in paso.get("visuales") or [] if isinstance(f, dict)]
+        for f in fichas:
+            clase, vid = f.get("clase"), f.get("id")
+            if clase == "url" and isinstance(f.get("url"), str):
+                vid = id_de_enlace(run, f["url"])
+            if clase in _CLASES_VISUALES and isinstance(vid, str):
+                out[vid] = {**f, "id": vid}
+    return list(out.values())
+
+
+def enlace_de(store: Store, sesion: str, vid: str) -> dict[str, Any] | None:
+    """El enlace `vid` que enseñó la conversación `sesion`, siga o no en la lista de por juzgar."""
+    for doc in store.query("runs", [("session", "==", sesion)]):
+        for f in fichas_de_run(doc["id"], doc["data"]):
+            if f["id"] == vid and f["clase"] == "url":
+                return f
+    return None
+
+
+def visuales_por_juzgar(
+    store: Store,
+    scope: str | None,
+    ahora: datetime | None = None,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
+) -> list[VisualPorJuzgar]:
+    """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
+    conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
+    sin ellas (un run nuevo ya las dejó atrás), de los últimos 7 días. Las imágenes de una pregunta
+    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Las más
+    nuevas, primero."""
+    ahora = ahora or datetime.now(UTC)
+    juzgados = {d["id"] for d in store.list("veredictos")}
+    # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
+    registrados = {str(d["data"].get("run")) for d in store.list(REGISTROS) if d["data"].get("run")}
+    out: list[VisualPorJuzgar] = []
+    for doc in store.list("sessions"):
+        s = doc["data"]
+        ultimo = s.get("lastRun")
+        if (
+            not isinstance(ultimo, dict)
+            or s.get("hiddenAt")
+            or s.get("preguntaPendiente")
+            or str(ultimo.get("id") or "") in registrados
+            or (s.get("auto") and not s.get("usuarioAt"))  # las automáticas el chat las oculta
+            or (scope and s.get("scope") != scope)
+        ):
+            continue
+        if _vencido(ultimo.get("endedAt"), ahora):
+            continue  # sin leer su run (con sus pasos): la sesión ya dice cuándo acabó
+        rid = str(ultimo.get("id") or "")
+        run = run_de_bandeja(store, rid)
+        if run is None:
+            continue
+        desde = str(run.get("endedAt") or run.get("createdAt") or "")
+        try:
+            if not desde or ahora - _instante(desde) > VENTANA_POR_JUZGAR:
+                continue
+        except ValueError:  # una fecha mal formada no tumba la bandeja entera
+            continue
+        for f in fichas_de_run(rid, run):
+            vid = f["id"]
+            if vid in juzgados:
+                continue
+            # La primera página de un PDF no viaja en el paso: la sabe el almacén.
+            meta = (ficha_de(vid) if ficha_de and f["clase"] == "pdf" else None) or {}
+            out.append(
+                {
+                    "id": vid,
+                    "session": doc["id"],
+                    "run": rid,
+                    "scope": str(s.get("scope") or ""),
+                    "title": str(s.get("title") or doc["id"]),
+                    "since": desde,
+                    "clase": f["clase"],
+                    "url": f.get("url") if f["clase"] == "url" else None,
+                    "vista": bool(meta.get("vista")),
+                    "nombre": str(meta.get("nombre") or ""),
+                    "titulo": str(f.get("titulo") or ""),
+                    "nota": str(f.get("nota") or ""),
+                    "origen": f.get("origen") if isinstance(f.get("origen"), str) else None,
+                    "modelo": f.get("modelo") if isinstance(f.get("modelo"), str) else None,
+                    "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
+                    "key": f"v:{vid}",
+                }
+            )
+    out.sort(key=lambda v: v["since"], reverse=True)
+    return out[:POR_JUZGAR_MAX]
+
+
+def texto_veredicto(
+    tipo: str,
+    titulo: str,
+    origen: str | None,
+    comentario: str,
+    modelo: str | None = None,
+    vid: str | None = None,
+    clase: str = "imagen",
+) -> str:
+    """El mensaje que recibe la conversación cuando el usuario juzga un visual: dice cuál
+    (con su id, porque los títulos se repiten al iterar), de dónde sale y qué hacer con ella según
+    eso, para que Claude siga sin preguntar otra vez."""
+    de = {
+        "generada": "generada por un modelo de imagen",
+        "captura": "una captura de pantalla",
+        "dibujo": "un dibujo hecho con código",
+    }.get(origen or "", "una imagen")
+    if origen == "generada" and modelo:
+        de += f" ({modelo})"
+    quien = f" (visual {vid})" if vid else ""
+    if clase == "imagen":
+        sobre = f"Veredicto del usuario sobre la imagen «{titulo}»{quien}, {de}:"
+    else:
+        que = NOMBRE_CLASE.get(clase, clase)
+        sobre = f"Veredicto del usuario sobre el {que} «{titulo}»{quien}:"
+    extra = f" {comentario.rstrip('.')}." if comentario else ""
+    if tipo == "esta":
+        return f"{sobre} ESTA. Es la dirección elegida; sigue desde ella.{extra}"
+    if tipo == "ajustar":
+        como = {
+            "generada": "Corrígela editando sobre ella (en `imaginar`, su ruta en `referencias`)",
+            "captura": "Cambia lo que se ve en el producto, captúrala de nuevo (no la retoques)",
+            "dibujo": "Cambia el código que la dibuja y renderízala de nuevo",
+        }.get(origen or "", "Corrígela")
+        if clase != "imagen":
+            return f"{sobre} AJUSTAR.{extra} Corrígelo y vuelve a enseñármelo."
+        return f"{sobre} AJUSTAR.{extra} {como} y vuelve a enseñármela."
+    return f"{sobre} DESCARTAR. No va por aquí; propón otra dirección.{extra}"
+
+
+def _con_imagen(preguntas: Any) -> bool:
+    return any(
+        isinstance(o, dict) and "imagen" in o
+        for q in (preguntas if isinstance(preguntas, list) else [])
+        if isinstance(q, dict)
+        for o in q.get("options") or []
+    )
+
+
+_REGISTRO: Registro | None = None
+
+
+def registro_defecto(registro: Registro | None) -> None:
+    """El registro que usa `items` cuando quien lo llama no da uno (el push, la voz): así sus
+    ganchos (`editar_bandeja`, `bandeja`) también valen ahí. `None` lo quita."""
+    global _REGISTRO
+    _REGISTRO = registro
+
+
+def items(
+    store: Store,
+    scope: str | None,
+    ahora: datetime,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
+    registro: Registro | None = None,
+) -> dict[str, Any]:
+    """Lo que espera al usuario; las extensiones añaden sus elementos (`Extension.bandeja`).
+    `ficha_de` da la ficha pública de un visual por su id; sin él, las preguntas de
+    tarea no llevan visuales. Sin `registro` usa el de `registro_defecto`, pero solo para
+    `editar_bandeja`: el push y la voz no calculan los items de las extensiones."""
+    propios = registro is not None  # solo con registro explícito se piden los items de extensión
+    registro = registro if propios else _REGISTRO
+    preguntas: list[Item] = []
+    acciones: list[Item] = []
+    pospuestas: list[Item] = []
+    en_marcha: list[Item] = []
+    tareas = {d["id"]: d for d in store.list("tasks")}
+    for doc in tareas.values():
+        t = doc["data"]
+        if scope and t.get("scope") != scope:
+            continue
+        q = t.get("question") or {}
+        es_pregunta = (
+            t.get("status") == "blocked-question" and q.get("to") == "yo" and not q.get("answer")
+        )
+        es_accion = (
+            t.get("owner") == "yo"
+            and t.get("kind") != KIND_RECORDATORIO  # tiene su tarjeta en el mazo
+            and t.get("status") in ("frontier", "pending", "running")
+            and not t.get("later")
+        )
+        if (es_pregunta or es_accion) and _pospuesta(t, ahora):
+            pospuestas.append(_item(doc))
+        elif es_pregunta:
+            it = _item(doc, ficha_de)
+            cuelgan = _colgadas(
+                list(tareas.values()), doc["id"]
+            )  # lo cuenta el código desde el tablero
+            it["colgadas"], it["colgadasTotal"] = cuelgan[:COLGADAS_MAX], len(cuelgan)
+            preguntas.append(it)
+        elif es_accion:
+            acciones.append(_item(doc))
+    vistas: set[str] = set()
+    sesiones = {d["id"]: d["data"] for d in store.list("sessions")}
+    for run in store.query("runs", [("status", "in", ["queued", "running"])], sin=("steps",)):
+        creado = run["data"].get("createdAt")
+        if creado and ahora - _instante(str(creado)) > EN_MARCHA_VENTANA:
+            continue
+        task_id = (sesiones.get(str(run["data"].get("session"))) or {}).get("task")
+        tarea = tareas.get(str(task_id)) if task_id else None
+        if tarea and task_id not in vistas and (not scope or tarea["data"].get("scope") == scope):
+            vistas.add(str(task_id))
+            en_marcha.append(_item(tarea))
+    # Tarea → conversación que espera la respuesta del usuario: la pastilla «Esperando tu
+    # respuesta» del tablero. La misma regla que el triaje y el lanzador.
+    esperando = {
+        tid: {"session": e.session, "desde": e.desde, "dias": _dias(e.desde, ahora)}
+        for tid, e in esperando_del_store(store).items()
+        if tid in tareas and (not scope or tareas[tid]["data"].get("scope") == scope)
+    }
+    apartadas = {d["id"]: d["data"] for d in store.list(MAZO)}
+    pospuestas_mazo: list[dict[str, Any]] = []
+
+    def del_mazo(it: Any, tipo: str, titulo: str) -> bool:
+        """¿Sigue en el mazo? Lo descartado no vuelve; lo pospuesto va a su lista hasta su hora."""
+        estado = apartadas.get(it["key"])
+        apartada = _apartada(estado, ahora)
+        if apartada == "pospuesta" and estado:
+            pospuestas_mazo.append(
+                {
+                    "key": it["key"],
+                    "tipo": tipo,
+                    "id": it["id"],
+                    "title": titulo,
+                    "scope": it["scope"],
+                    "hasta": estado["hasta"],
+                    "session": it.get("session"),
+                    "descarte": it.get("descarte"),
+                }
+            )
+        return apartada is None
+
+    preguntas = [i for i in preguntas if _apartada(apartadas.get(i["key"]), ahora) is None]
+    for i in preguntas:
+        i["calidad"] = calidad_tarea(i)
+    pospuestas = [i for i in pospuestas if _apartada(apartadas.get(i["key"]), ahora) is None]
+    chat = [
+        p for p in preguntas_chat(store, scope, ahora, ficha_de) if del_mazo(p, "chat", p["title"])
+    ]
+    imagenes = [
+        v
+        for v in visuales_por_juzgar(store, scope, ahora, ficha_de)
+        if del_mazo(v, "imagen", v["titulo"] or v["title"])
+    ]
+    out = {
+        "preguntas": sorted(preguntas, key=lambda i: i["since"]),  # la más antigua, primero
+        "preguntas_chat": chat,
+        "visuales_por_juzgar": imagenes,
+        "pospuestas_mazo": sorted(pospuestas_mazo, key=lambda p: p["hasta"]),
+        "veredictos": {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")},
+        "esperando": esperando,
+        "acciones_tuyas": sorted(acciones, key=lambda i: i["id"]),
+        "pospuestas": sorted(pospuestas, key=lambda i: i["id"]),
+        "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
+        **(registro.items_bandeja(store, scope, ahora) if registro and propios else {}),
+    }
+    return registro.editar_bandeja(store, out, ahora) if registro else out
+
+
+def _sesion_de(store: Store, task_id: str) -> str | None:
+    propias = [d for d in store.list("sessions") if d["data"].get("task") == task_id]
+    if not propias:
+        return None
+    return max(propias, key=lambda d: str(d["data"].get("createdAt") or ""))["id"]
+
+
+# Lo que se dice a Claude sobre cómo leer y escribir el tablero; una extensión lo cambia
+# (`Extension.prompt_tarea`) si sus sesiones usan otra herramienta o una skill propia.
+NOTA_TABLERO = "Lee y escribe el tablero solo con `bandeja tablero`."
+
+
+def _owner_que_ejecuta(t: dict[str, Any], owner_de: Callable[[str], str]) -> str:
+    """Quien trabaja la tarea: su dueño o, si es del usuario (`yo`), quien abre los chats del
+    proyecto (`Config.owner_chat`)."""
+    owner = str(t.get("owner") or "yo")
+    return owner_de(str(t.get("scope"))) if owner == "yo" else owner
+
+
+async def _contestar(
+    store: Store,
+    runner: RunnerLike,
+    task_id: str,
+    *,
+    if_version: int,
+    answer: str,
+    delegated: bool,
+    ahora: datetime,
+    owner_de: Callable[[str], str],
+    nota: str,
+    adjuntos: list[dict[str, Any]] | None = None,
+    by: str = "yo",
+    resumen: str = "Respondida desde la bandeja",
+) -> str:
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    if doc["version"] != if_version:  # otro escribió antes: conflicto, no «pregunta cerrada»
+        raise VersionConflict("tasks", task_id, doc["version"])
+    t = doc["data"]
+    q = dict(t.get("question") or {})
+    if not q:
+        raise ValueError(f"{task_id} no tiene pregunta")
+    if t.get("status") != "blocked-question" or q.get("answer"):
+        raise ValueError(f"{task_id} no tiene una pregunta abierta")
+    # La sesión se resuelve ANTES de escribir: si falla (scope desconocido), la pregunta sigue ahí.
+    sid = _sesion_de(store, task_id)
+    if sid is None:
+        try:
+            sid = runner.new_session(
+                str(t.get("scope")),
+                str(t.get("title") or task_id),
+                task_id,
+                _owner_que_ejecuta(t, owner_de),
+            )
+        except KeyError as exc:  # proyecto sin carpeta en la config: error de configuración
+            raise ValueError(f"proyecto sin configurar: {t.get('scope')}") from exc
+    sesion = store.get("sessions", sid)
+    # Sin arrancar (recién creada, o huérfana de un intento anterior): lleva el contexto.
+    nueva = not (sesion and sesion["data"].get("started"))
+    at = _iso(ahora)
+    q.update({"answer": answer, "answeredAt": at})
+    if delegated:
+        q["delegated"] = True
+    if by != "yo":  # quien contesta no es el usuario (el editor del mazo): no cuenta como suya
+        q["por"] = by
+    if adjuntos:  # las imágenes de «Otro» viajan con la respuesta (sin rutas del PC)
+        q["adjuntos"] = [Adjuntos.publico(a) for a in adjuntos]
+    cambios: dict[str, Any] = {
+        "question": q,
+        "qlog": [*(t.get("qlog") or []), dict(q)],
+        "status": "running",
+        "timeline": anadir(t.get("timeline"), entrada(at, "running", by)),
+        "updatedAt": at,
+        "lastAction": {"at": at, "by": by, "summary": resumen},
+    }
+    store.update("tasks", task_id, cambios, if_version)  # VersionConflict: no se lanza nada
+    prompt = f"El usuario respondió a {q.get('id', 'la pregunta')} de {task_id}: «{answer}». {nota}"
+    if nueva:
+        contexto = "\n".join(str(x) for x in (t.get("desc"), t.get("prompt")) if x)
+        prompt = f"Contexto de la tarea {task_id} ({t.get('title')}):\n{contexto}\n\n{prompt}"
+    visible = "Tú decides" if delegated else f"Respuesta: {answer}"
+    # Un `origen` lo deja fuera del `claude` en marcha: solo los mensajes del usuario entran.
+    extra: dict[str, Any] = {} if by == "yo" else {"origen": by}
+    if adjuntos:
+        return await runner.start(sid, prompt, display=visible, adjuntos=adjuntos, **extra)
+    return await runner.start(sid, prompt, display=visible, **extra)
+
+
+async def responder(
+    store: Store,
+    runner: RunnerLike,
+    task_id: str,
+    *,
+    if_version: int,
+    option: int | None,
+    texto: str | None,
+    ahora: datetime,
+    owner_de: Callable[[str], str] = lambda scope: scope,
+    nota: str = NOTA_TABLERO,
+    adjuntos: list[dict[str, Any]] | None = None,
+    by: str = "yo",
+    resumen: str = "Respondida desde la bandeja",
+) -> str:
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    for a in adjuntos or []:  # la respuesta lleva imágenes; otros archivos, al chat de la tarea
+        if a.get("tipo") not in IMAGENES:
+            raise ValueError(f"solo imágenes (png, jpeg, gif o webp): {a.get('nombre')}")
+    options = [str(o) for o in (doc["data"].get("question") or {}).get("options") or []]
+    partes = []
+    if option is not None:
+        if not 0 <= option < len(options):
+            raise ValueError(f"opción fuera de rango: {option}")
+        partes.append(options[option])
+    if texto and texto.strip():
+        partes.append(texto.strip())
+    if not partes and adjuntos:
+        partes.append("(solo adjuntos)")
+    if not partes:
+        raise ValueError("hace falta una opción o un texto")
+    return await _contestar(
+        store,
+        runner,
+        task_id,
+        if_version=if_version,
+        answer=" · ".join(partes),
+        delegated=False,
+        ahora=ahora,
+        owner_de=owner_de,
+        nota=nota,
+        adjuntos=adjuntos,
+        by=by,
+        resumen=resumen,
+    )
+
+
+async def tu_decides(
+    store: Store,
+    runner: RunnerLike,
+    task_id: str,
+    *,
+    if_version: int,
+    ahora: datetime,
+    owner_de: Callable[[str], str] = lambda scope: scope,
+    nota: str = NOTA_TABLERO,
+) -> str:
+    return await _contestar(
+        store,
+        runner,
+        task_id,
+        if_version=if_version,
+        answer=DELEGADA,
+        delegated=True,
+        ahora=ahora,
+        owner_de=owner_de,
+        nota=nota,
+    )
+
+
+async def hablar(
+    store: Store,
+    runner: RunnerLike,
+    task_id: str,
+    texto: str,
+    adjuntos: list[dict[str, Any]] | None = None,
+    *,
+    owner_de: Callable[[str], str] = lambda scope: scope,
+    nota: str = NOTA_TABLERO,
+    model: str | None = None,
+) -> tuple[str, str]:
+    """«Hablar de esta tarea»: retoma la sesión de la tarea o, si no hay, abre la suya, con su
+    dueño y su contexto. Responder luego en la bandeja retoma esa misma sesión.
+    `model`: el modelo de la sesión nueva (la voz abre con Haiku, más rápido); una sesión
+    que ya existe conserva el suyo.
+    """
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    t = doc["data"]
+    titulo = str(t.get("title") or task_id)
+    sid = _sesion_de(store, task_id)  # un doble toque no deja dos sesiones para la misma tarea
+    if sid is None:
+        try:
+            sid = runner.new_session(
+                str(t.get("scope")),
+                f"{task_id} · {titulo}"[:60],
+                task_id,
+                _owner_que_ejecuta(t, owner_de),
+                model=model,
+            )
+        except KeyError as exc:
+            raise ValueError(f"proyecto sin configurar: {t.get('scope')}") from exc
+    sesion = store.get("sessions", sid)
+    if sesion and sesion["data"].get("started"):  # ya conoce la tarea: basta con el mensaje
+        return sid, await runner.start(sid, texto, display=texto, adjuntos=adjuntos)
+    q = t.get("question") or {}
+    partes = [str(x) for x in (t.get("desc"), t.get("prompt")) if x]
+    if q.get("text") and not q.get("answer"):
+        partes.append(f"Pregunta abierta {q.get('id', '')} para {q.get('to', '?')}: {q['text']}")
+    mensaje = f"«{texto}»" if texto else "(solo adjuntos)"
+    prompt = (
+        f"Contexto de la tarea {task_id} ({titulo}):\n" + "\n".join(partes) + "\n\n"
+        f"El usuario te escribe desde la bandeja sobre esta tarea: {mensaje}. {nota}"
+    )
+    return sid, await runner.start(sid, prompt, display=texto, adjuntos=adjuntos)
+
+
+def posponer(
+    store: Store, task_id: str, *, if_version: int, hasta: datetime, ahora: datetime
+) -> Doc:
+    at = _iso(ahora)
+    return store.update(
+        "tasks",
+        task_id,
+        {
+            "snoozeUntil": _iso(hasta),
+            "updatedAt": at,
+            "lastAction": {"at": at, "by": "yo", "summary": f"Pospuesta hasta {_iso(hasta)}"},
+        },
+        if_version,
+    )
+
+
+def algun_dia(store: Store, task_id: str, *, if_version: int, ahora: datetime) -> Doc:
+    at = _iso(ahora)
+    return store.update(
+        "tasks",
+        task_id,
+        {
+            "later": True,
+            "updatedAt": at,
+            "lastAction": {"at": at, "by": "yo", "summary": "Algún día (sale de la bandeja)"},
+        },
+        if_version,
+    )

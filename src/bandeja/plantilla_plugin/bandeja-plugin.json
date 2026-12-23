@@ -1,0 +1,10 @@
+{
+  "formato": 1,
+  "id": "__ID__",
+  "nombre": "__NOMBRE__",
+  "descripcion": "Escribe una nota y se guarda sola.",
+  "version": "0.1.0",
+  "autor": "Anónimo",
+  "licencia": "MIT",
+  "permisos": []
+}

@@ -1,0 +1,562 @@
+/* El Mazo de cartas, en una pantalla y con un estilo propio:
+   la vista «Mazo» (el Top 5 de hoy y un montón de cartas por proyecto) y la carta abierta a pantalla completa. Su lenguaje, escrito en
+   bandeja/DESIGN.md («Mazo de cartas: estilo»): negro mate con grano, el lomo iridiscente del proyecto, el sello de lacre del tipo,
+   tipografía condensada (Archivo) en títulos y opciones, letras A/B/C en círculo y cifras en versalitas. En el tema claro, el mismo
+   estilo sobre papel cálido. Los colores de un proyecto y de un tipo salen de cartas-puro.js (sin morado); el resto, de las
+   variables de este bloque, que sustituyen a los tokens de la base solo dentro del Mazo. */
+@font-face{font-family:"SB Archivo";src:url("/ext/mazo/fonts/archivo-latin.woff2") format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+
+/* tema claro: papel cálido; tema oscuro: negro mate (el del concepto) */
+.cj,.cj-juego{
+  --bg:#efe9dd;--panel:#f8f3e9;--line:rgba(46,34,16,.22);--hover:rgba(46,34,16,.07);--text:#1b1712;--muted:#574e41;--faint:#6b6254;
+  --accent:#1b1712;--accent-soft:rgba(46,34,16,.1);--on-accent:#f8f3e9;--peligro-texto:#a8400f;--enlace:#0a58b0;--urgent:#cf531c;--urgent-soft:rgba(207,83,28,.12);--shadow:0 10px 30px rgba(46,34,16,.2);
+  --cj-cond:"SB Archivo","Archivo Narrow","Arial Narrow",sans-serif;
+  --cj-grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .18 0 0 0 0 .08 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  color:var(--text);font-family:var(--font);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .cj,:root:not([data-theme="light"]) .cj-juego{
+    --bg:#0b0d10;--panel:#111418;--line:rgba(255,255,255,.16);--hover:rgba(255,255,255,.07);--text:#f4f5f7;--muted:#a9b1bc;--faint:#79828d;
+    --accent:#fff;--accent-soft:rgba(255,255,255,.13);--on-accent:#07080a;--peligro-texto:#ff9a76;--enlace:#6ab0ff;--urgent:#e8803a;--urgent-soft:rgba(232,128,58,.16);--shadow:0 10px 40px rgba(0,0,0,.6);
+    --cj-grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="dark"] .cj,:root[data-theme="dark"] .cj-juego{
+  --bg:#0b0d10;--panel:#111418;--line:rgba(255,255,255,.16);--hover:rgba(255,255,255,.07);--text:#f4f5f7;--muted:#a9b1bc;--faint:#79828d;
+  --accent:#fff;--accent-soft:rgba(255,255,255,.13);--on-accent:#07080a;--peligro-texto:#ff9a76;--enlace:#6ab0ff;--urgent:#e8803a;--urgent-soft:rgba(232,128,58,.16);--shadow:0 10px 40px rgba(0,0,0,.6);
+  --cj-grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.cj button,.cj-juego button{font-family:inherit;color:inherit;cursor:pointer}
+.cj-juego:focus{outline:none}
+.cj button:focus-visible,.cj-juego button:focus-visible,.cj-juego textarea:focus-visible,.cj-juego input:focus-visible,.cj-juego a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cj .mono,.cj-pos,.cj-num{font-family:var(--mono)}
+.cj .punto,.cj-punto{flex:none;width:8px;height:8px;border-radius:50%;background:var(--a,var(--faint))}
+
+/* ---- la vista: debajo de la Bandeja y en su pestaña ------------------------------------------------------------- */
+.b-secciones{display:block}
+.cj{background:var(--bg);padding:18px 16px 28px;border-top:1px solid var(--line);margin-top:24px}
+.cj>*{max-width:720px;margin-left:auto;margin-right:auto}
+.cj-cab{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;margin-bottom:6px}
+.cj-t{margin:0;font-weight:800;font-size:46px;line-height:1;letter-spacing:.005em}
+.cj-sub{margin:0;font-size:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cj.vacio .cj-sub{font-size:14px}
+.cj-cab .spacer{flex:1}
+.cj-link{min-height:32px;padding:0 4px;border:0;background:none;font-size:12.5px;color:var(--muted)}
+.cj-link:hover{color:var(--text)}
+.cj-redactando{margin:2px 0 8px;font-size:12px;color:var(--muted)}
+.cj-fuera{margin:6px 0 0;font-size:12px;color:var(--muted)}
+
+.cj-card{margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.cj-card-cab{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px 6px 14px;border-bottom:1px solid var(--line)}
+.cj-card-cab h3{margin:0;font-size:14px;font-weight:600}
+.cj-card-cab small{min-width:0;flex:1;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-fila{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:4px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:14px}
+.cj-card .cj-fila:last-child{border-bottom:0}
+@media (hover:hover){.cj-fila:hover{background:var(--hover)}}
+.cj-num{flex:none;width:18px;font-size:12px;color:var(--faint)}
+.cj-fila-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-fila-t small{margin-left:8px;font-size:12px;color:var(--muted)}
+.cj-n{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cj-ir{flex:none;font-size:12.5px;font-weight:500;color:var(--accent)}
+.cj-prio{flex:none;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.cj-prio.p1{background:var(--urgent-soft);color:var(--peligro-texto)}
+.cj-prio.p2{border:1px solid var(--line);color:var(--muted)}
+.cj-etiq{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:120px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---- el montón: un proyecto es una pila de cartas, no una fila ----------
+   La carta de arriba es legible (tipo, título, subtítulo) y debajo van los cantos de las demás, uno por carta (como mucho 5), en el
+   color del proyecto (--a, --b, --c); el Top 5 los lleva en perla neutra. A la derecha «Qué incluye» con los sellos de cada tipo. */
+.cj-proyectos{margin:0}
+.cj-monton{padding:24px 0 18px;border-top:1px solid var(--line);cursor:pointer}
+.cj-top5{border-top:0;padding-top:10px}
+.cj-nombre{word-spacing:.14em;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;margin:0 0 18px;font-weight:800;font-size:32px;line-height:1;letter-spacing:.012em;text-transform:uppercase}
+.cj-nombre small{word-spacing:0;font-family:var(--font);font-stretch:100%;font-weight:400;font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.cj-cuerpo{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:18px;align-items:start}
+.cj-pila-caja{padding:6px 8px calc(var(--n,0) * 10px + 10px) 4px}
+.cj-pila{position:relative;display:block;transform:rotate(-2.4deg);transform-origin:28% 100%}
+.cj-canto{position:absolute;left:calc(var(--k) * -1px);right:calc(var(--k) * -1.5px);top:calc(var(--k) * 10px);bottom:calc(var(--k) * -10px);border-radius:11px;
+  background:linear-gradient(100deg,var(--a),var(--b) 55%,var(--c));filter:brightness(calc(1.04 - var(--k) * .09));box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+.cj-cara-m{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:150px;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;background-color:var(--panel);background-image:var(--cj-grano);text-align:left;overflow:hidden}
+.cj-cara-cab{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.cj-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-weight:700;font-size:10.5px;line-height:1.3;letter-spacing:.12em;white-space:nowrap;text-transform:uppercase;font-stretch:90%}
+.cj-cara-t{font-family:var(--cj-cond);font-weight:800;font-size:22px;line-height:1.04;font-stretch:62%;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.cj-cara-x{font-size:12.5px;line-height:1.38;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.cj-cara-m .cj-etiq{margin-top:auto}
+.cj-incluye h4{margin:2px 0 12px;font-size:14px;font-weight:600;color:var(--muted)}
+.cj-incluye ul{list-style:none;margin:0;padding:0;display:grid;gap:11px}
+.cj-incluye li{display:flex;align-items:center;gap:9px;min-width:0;font-size:15px;line-height:1.2}
+.cj-it{min-width:0;overflow-wrap:anywhere}
+.cj-n{flex:none;margin-left:-3px;font-weight:600;font-variant-numeric:tabular-nums}
+.cj-sello{flex:none;display:block}
+/* El logo de la empresa; sin logo, su inicial sobre el color del proyecto. */
+.cj-marca{flex:none;display:grid;place-items:center;width:var(--px);height:var(--px);border-radius:24%;overflow:hidden}
+.cj-marca img{display:block;width:100%;height:100%;object-fit:contain}
+.cj-marca.inicial{background:var(--b);color:var(--on-b);font:700 calc(var(--px)*.5)/1 var(--font);text-transform:uppercase;letter-spacing:0}
+.cj-nombre .cj-marca{align-self:center}
+.cj-jugar{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin-top:6px;padding:0 10px 0 0;border:0;background:none;font-size:19px;font-weight:600;color:var(--text)}
+.cj-jugar:hover{text-decoration:underline;text-underline-offset:4px}
+.cj-monton .cj-jugar:focus-visible{outline-offset:-2px}
+/* «Para todos»: una fila al final, con los sellos de sus tipos */
+.cj-para-todos{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-size:14px}
+.cj-sellos{display:flex;flex:none}
+.cj-sellos .cj-sello+.cj-sello{margin-left:-10px}
+.cj-para-todos .cj-fila-t{font-size:14px;letter-spacing:.04em;text-transform:uppercase;font-weight:500}
+.cj-para-todos .cj-fila-t small{margin-left:8px;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.cj-para-todos .cj-jugar{min-height:0;margin:0;padding:0;font-size:14px;font-weight:600;color:var(--text)}
+@media (prefers-reduced-motion:no-preference){.cj-monton.emerge,.cj-para-todos.emerge{animation:bj-emerger 240ms cubic-bezier(.2,.9,.1,1) both}}
+.cj-vacio{margin:0;padding:14px;font-size:13px;color:var(--muted)}
+.cj-pos-lista{margin:0 0 14px}
+.cj-pos-fila{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.cj-pos-fila:last-child{border-bottom:0}
+.cj-pos-fila span{flex:1;min-width:0}
+.cj-pos-fila small{display:block;font-size:12px;color:var(--muted)}
+.cj-pos-fila.sel{background:var(--hover)}
+.cj-pos-cab{display:flex;align-items:center;gap:8px;min-height:40px;padding:2px 14px;border-bottom:1px solid var(--line)}
+.cj-pos-cab small{font-size:12px;color:var(--muted)}
+.cj-pos-cab .spacer{flex:1}
+.cj-pos-cab .cj-link{white-space:nowrap}
+.cj-pos-elegir{flex:none;display:flex;align-items:center;justify-content:center;width:36px;min-height:44px;margin-left:-8px;cursor:pointer}
+.cj-pos-in{width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.cj-pos-in:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cj-pos-barra{display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--hover)}
+.cj-pos-barra[hidden]{display:none}
+.cj-pos-barra .spacer{flex:1}
+.cj-pos-n{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cj-pos-barra .btn{min-height:36px}
+
+/* la pestaña «Mazo» del menú: la misma vista, a pantalla completa*/
+.cj.cj-vista{margin-top:0;border-top:0;min-height:100%;box-sizing:border-box;padding-top:20px}
+@media (max-width:760px){
+  .main:has(#content.montado-cartas) .top{display:none}
+  .cj.cj-vista{padding-top:14px}
+}
+@media (min-width:761px){.cj{padding-left:24px;padding-right:24px}}
+
+/* ---- la carta abierta, a pantalla completa ---------------------------------------------------------------------- */
+.cj-juego{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);background:var(--bg);overflow:hidden}
+body.ll-con-pastilla .cj-juego{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: su «Deshacer» es el único a la vista */
+.cj-barra{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px 0 16px}
+.cj-pos{font-size:12px;color:var(--muted);white-space:nowrap}
+.cj-barra .spacer{flex:1}
+.cj-x{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--muted)}
+/* ↶ compacto y fijo (Mazo y carta abierta): deshace la última respuesta y, repetido, las anteriores. El anillo es la cuenta atrás de
+   la que aún no ha salido; sin ella, la última ya salió; «sin-vuelta» = ya enviada y no se puede deshacer (el botón lo dice al pulsarlo). */
+.cj-undo{position:relative;flex:none;width:36px;height:36px;margin:0 2px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:none;color:var(--text)}
+.cj-undo::after{content:"";position:absolute;inset:-4px} /* el dedo alcanza 44 px aunque se vea de 36 */
+.cj-undo[hidden]{display:none}
+.cj-undo.sin-vuelta,.cj-undo[aria-disabled="true"]{color:var(--faint);border-style:dashed}
+.cj-undo:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cj-undo-anillo{position:absolute;inset:-1px;width:36px;height:36px;transform:rotate(-90deg);fill:none;stroke:var(--accent);stroke-width:1.5;pointer-events:none;opacity:0}
+.cj-undo.cuenta .cj-undo-anillo{opacity:1}
+.cj-undo-anillo circle{stroke-dasharray:100;stroke-dashoffset:0;animation:cj-anillo var(--ms,50000ms) linear forwards}
+@keyframes cj-anillo{from{stroke-dashoffset:0}to{stroke-dashoffset:100}}
+.cj-undo-n{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--accent);color:var(--on-accent);font:700 10.5px/16px var(--font);text-align:center}
+.cj-undo-n[hidden]{display:none}
+.cj-cab .cj-undo{margin-left:6px}
+.cj-mesa{flex:1;min-height:0;display:flex;align-items:stretch;justify-content:center;gap:8px;padding:0 8px 8px}
+.cj-escena{flex:1;min-width:0;max-width:600px;display:flex;flex-direction:column;position:relative;min-height:0}
+.cj-paso{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cj-paso:focus-visible{position:static;width:44px;height:44px;clip:auto;margin:0;align-self:center;border:1px solid var(--line);border-radius:50%;background:var(--panel);font-size:20px}
+@media (pointer:fine) and (hover:hover){
+  .cj-paso{position:static;width:40px;height:40px;margin:0;clip:auto;align-self:center;flex:none;border:1px solid var(--line);border-radius:50%;background:var(--panel);font-size:20px;line-height:1;overflow:visible;color:var(--muted)}
+  .cj-paso:disabled{opacity:.35;cursor:default}
+}
+
+.cj-carta{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--panel);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.cj-carta:not(.arrastrando){transition:transform 200ms ease-out,opacity 150ms}
+.cj-carta.emerge{animation:cj-entra 200ms ease-out both}
+@keyframes cj-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* el gesto: lo que hará soltar ahora, escrito encima de la carta mientras se arrastra */
+.cj-gesto{position:absolute;top:14px;z-index:5;padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:600;pointer-events:none;opacity:0;max-width:calc(100% - 28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--panel)}
+.cj-gesto.der{right:14px;border:1px solid var(--accent);color:var(--accent)}
+.cj-gesto.izq{left:14px;border:1px solid var(--urgent);color:var(--peligro-texto)}
+.cj-gesto.no{right:14px;border:1px solid var(--line);color:var(--muted)}
+.cj-cara{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px 16px 8px;overflow-y:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
+.cj-cab2{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
+.cj-chip{flex:none;max-width:130px;display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-tipo{flex:none;margin:-8px 0 -4px;font-size:12px;color:var(--muted)}
+.cj-tema{flex:0 1 auto;min-width:0;max-width:150px;padding:1px 8px;border-radius:999px;background:var(--hover);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-cab2 .spacer{flex:1 1 0;min-width:0}
+.cj-conv{flex:0 0 auto;min-height:32px;padding:0 2px;border:0;background:none;font-size:12.5px;color:var(--muted);white-space:nowrap}
+@media (hover:hover){.cj-conv:hover{color:var(--text)}}
+
+.cj-titulo{flex:none;margin:0;font-weight:600;font-size:20px;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
+.cj-sub-carta{flex:none;margin:-6px 0 0;font-size:14px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.cj-texto{flex:none;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.cj-texto p{margin:0 0 .45em}
+.cj-texto p:last-child{margin-bottom:0}
+/* Hicimos / Necesito / Desbloquea: tres filas con su etiqueta, para leer la carta sin contexto */
+.cj-hnd{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:13.5px;line-height:1.4}
+.cj-hnd dt{margin:0;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.cj-hnd dd{margin:0;overflow-wrap:anywhere}
+.cj-hnd .vacio{color:var(--muted)}
+.cj-extra{flex:none;margin:0;font-size:12.5px;line-height:1.4;color:var(--muted)}
+
+/* el medio: imagen (con zoom), vídeo o HTML, a todo el ancho */
+.cj-medio{position:relative;flex:0 0 auto;min-height:92px;display:flex;flex-direction:column;overflow:hidden;border-radius:6px;border:1px solid var(--line);background:var(--hover)}
+.cj-medio-c{flex:1 1 auto;width:100%;aspect-ratio:var(--ar,16 / 10);max-height:46vh;min-height:0;position:relative;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center;cursor:zoom-in}
+.cj-medio-c.ampliada{cursor:grab}
+.cj-medio-c img{width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform;-webkit-user-drag:none;user-select:none}
+.cj-medio-c[data-clase="video"],.cj-medio-c[data-clase="html"]{touch-action:auto;cursor:auto}
+.cj-medio-c video{width:100%;height:100%;object-fit:contain;background:#000}
+.cj-medio-c iframe{width:100%;height:100%;border:0;background:#fff}
+.cj-medio-err{padding:16px;font-size:13px;color:var(--muted)}
+.cj-medio-pie{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;pointer-events:none}
+.cj-medio-pie>*{pointer-events:auto}
+.cj-medio-pie .spacer{flex:1;pointer-events:none}
+.cj-pista{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--muted);pointer-events:none}
+.cj-medio-pie .vis-det{display:none}
+.cj-medio-pie .vis-sello{flex:none;white-space:nowrap;border-radius:999px;padding:3px 10px;font-size:11.5px}
+.cj-ampliar,.cj-m-paso{flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.cj-ampliar{width:36px;height:36px}
+.cj-m-paso{width:32px;height:32px;font-size:16px;line-height:1}
+.cj-m-paso:disabled{opacity:.35}
+.cj-m-cuenta{padding:3px 8px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:11.5px var(--mono);color:var(--muted)}
+
+/* las respuestas: filas de 1 px con su letra; la recomendada lleva su etiqueta */
+.cj-resp{flex:none;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.cj-paso-t{margin:0;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted);background:var(--bg)}
+.cj-op{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:7px 12px;border:0;border-bottom:1px solid var(--line);background:var(--panel);text-align:left}
+.cj-op:last-child{border-bottom:0}
+@media (hover:hover){.cj-op:hover{background:var(--hover)}}
+.cj-letra{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);font:600 11.5px var(--mono);color:var(--muted)}
+.cj-op.rec .cj-letra{border-color:var(--accent);color:var(--accent)}
+.cj-op.on{background:var(--accent-soft)}
+.cj-op.on .cj-letra{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cj-op-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:1px 8px;line-height:1.3}
+.cj-op-t b{font-weight:500;font-size:14.5px;overflow-wrap:anywhere}
+.cj-op-t small{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.cj-rec{display:inline-block;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:600;line-height:1.7}
+/* Elección retenida: la opción que la voz va a elegir, marcada mientras cuenta atrás (el aviso lo da la llamada)*/
+.cj-op.voz-elegida{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);transition:box-shadow .15s ease-out,background .15s ease-out} /* Elección retenida; 150 ms sin rebote*/
+@media (prefers-reduced-motion:reduce){.cj-op.voz-elegida{transition:none}}
+.cj-op.voz-elegida .cj-letra{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cj-carta:has(.cj-op.voz-elegida) .cj-op.rec:not(.voz-elegida) .cj-letra{border-color:var(--line);color:var(--muted)}
+.cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:12.5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.cj-seguir{margin:0}
+/* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
+.cj-resp.t-sino,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
+.cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
+@media (hover:hover){.cj-r:hover{background:var(--hover)}}
+.cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+@media (hover:hover){.cj-r.pri:hover{filter:brightness(1.07);background:var(--accent)}}
+.cj-r:disabled{opacity:.5}
+.cj-r small{flex-basis:100%;text-align:center;font-weight:400;font-size:12px;opacity:.8}
+.cj-resp:not(.t-pregunta) .cj-r{flex:1 1 auto}
+.cj-seguir{width:100%}
+.cj-resp.t-pregunta .cj-seguir{margin:8px 8px 8px;width:calc(100% - 16px)}
+
+.cj-cifras{flex:none;display:flex;margin:0;padding:8px 0 0;border-top:1px solid var(--line)}
+.cj-cifras>div{flex:1 1 0;min-width:0;padding:0 10px;border-left:1px solid var(--line)}
+.cj-cifras>div:first-child{padding-left:0;border-left:0}
+.cj-cifras dt{margin:0 0 2px;font-size:11px;color:var(--muted)}
+.cj-cifras dd{margin:0;font-weight:600;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
+.cj-ficha{flex:none;margin:0;font-size:12px;color:var(--muted)}
+.cj-ficha summary{min-height:32px;display:flex;align-items:center;cursor:pointer;list-style:none}
+.cj-ficha summary::-webkit-details-marker{display:none}
+.cj-ficha summary::after{content:"›";margin-left:6px;transition:transform .15s}
+.cj-ficha[open] summary::after{transform:rotate(90deg)}
+.cj-ficha ul{margin:0 0 4px;padding-left:18px}
+.cj-mas{flex:none;margin:-4px 0 0;font-size:13px;color:var(--muted)}
+.cj-mas>summary{min-height:32px;display:flex;align-items:center;cursor:pointer;list-style:none}
+.cj-mas>summary::-webkit-details-marker{display:none}
+.cj-mas>summary::after{content:"›";margin-left:6px;transition:transform .15s}
+.cj-mas[open]>summary::after{transform:rotate(90deg)}
+.cj-mas[open]{display:flex;flex-direction:column;gap:10px}
+.cj-abrir{flex-basis:100%;display:block;margin:0 0 2px;font-size:14px;font-weight:500}
+
+/* el pie de la carta: Comentar (siempre), Abrir en vivo, la pista del gesto y la barra de acciones */
+.cj-pie{flex:none;display:flex;flex-direction:column;gap:8px;padding:8px 12px 0;border-top:1px solid var(--line);background:var(--panel)}
+.cj-pie-fila{display:flex;gap:8px}
+.cj-comentar{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border:1px solid var(--accent);border-radius:6px;background:var(--panel);color:var(--accent);font-size:14px;font-weight:500}
+.cj-comentar small{min-width:0;font-size:12px;font-weight:400;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-comentar svg{flex:none}
+@media (hover:hover){.cj-comentar:hover{background:var(--accent-soft)}}
+.cj-vivo{flex:none;min-height:44px;display:flex;align-items:center;gap:6px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:14px;font-weight:500;text-decoration:none;color:var(--text);white-space:nowrap}
+@media (hover:hover){.cj-vivo:hover{background:var(--hover)}}
+.cj-pista-gesto{margin:0;text-align:center;font-size:12px;color:var(--faint)}
+.cj-acciones{display:flex;margin:0 -12px;border-top:1px solid var(--line)}
+.cj-bar-b{flex:1 1 0;min-height:44px;padding:0 6px;border:0;background:none;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+.cj-bar-b+.cj-bar-b{border-left:1px solid var(--line)}
+@media (hover:hover){.cj-bar-b:hover{background:var(--hover);color:var(--text)}}
+.cj-bar-b[hidden]{display:none}
+
+/* hojas dentro de la carta («Comentar», «Más tarde», «Cambiar»): lo único que flota, con sombra */
+.cj-hoja{position:absolute;left:0;right:0;bottom:0;max-height:100%;overflow-y:auto;z-index:6;display:flex;flex-direction:column;gap:10px;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:var(--shadow);animation:cj-entra 180ms ease-out both}
+.cj-hoja>*{flex-shrink:0}
+.cj-hoja-t{margin:0;font-size:14px;font-weight:600}
+.cj-ta{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:14px/1.4 var(--font);resize:none;user-select:text;-webkit-user-select:text}
+.cj-ta-aviso{margin:0;min-height:0;font-size:12.5px;color:var(--peligro-texto)}
+.cj-ta-aviso:empty{display:none}
+.cj-hoja-acts{display:flex;gap:8px;flex-wrap:wrap}
+.cj-hoja-acts .cj-r{flex:1 1 auto;min-height:44px}
+.cj-horas{display:flex;flex-direction:column;gap:8px}
+.cj-horas .cj-r{flex-direction:row;justify-content:space-between;padding:0 14px}
+
+/* el aviso con «Deshacer»: 8 s, con la cuenta atrás a la vista*/
+/* El aviso va en el flujo, debajo de la carta (no flota encima): la carta cede su alto y ni la pista del gesto ni «Comentar» ni la
+   barra «Más tarde · Mal planteada · Descartar» quedan tapadas. Con la pastilla de la llamada, el padding del juego ya deja su sitio. */
+.cj-aviso,.cj-feed-aviso{position:relative;flex:none;margin:0 12px calc(12px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;align-items:center;gap:8px;padding:4px 12px;min-height:34px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font-size:13.5px;overflow:hidden}
+body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
+.cj-aviso[hidden],.cj-feed-aviso[hidden]{display:none}
+.cj-aviso .cj-aviso-t,.cj-feed-aviso .cj-aviso-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-deshacer{flex:none;min-height:28px;padding:0 6px;border:0;background:none;font-size:13px;font-weight:600;color:var(--accent)}
+.cj-cuenta{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform-origin:left;animation:cj-cuenta var(--ms,8000ms) linear forwards}
+@keyframes cj-cuenta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.cj-fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center}
+.cj-fin-t{margin:0;font-weight:600;font-size:18px}
+.cj-fin-x{margin:0 0 10px;color:var(--muted);font-size:14px}
+.cj-fin .cj-r{flex:none;min-width:200px}
+
+
+@media (max-width:760px){
+  .cj-mesa{padding:0 6px 6px}
+  .cj-escena{max-width:none}
+}
+@media (max-height:720px){
+  .cj-cara{gap:9px;padding-top:10px}
+  .cj-titulo{font-size:18px}
+  .cj-op{min-height:44px;padding:5px 12px}
+  .cj-medio-c{max-height:34vh}
+  .cj-pista-gesto{display:none}
+  .cj-pie{padding-top:6px;gap:6px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cj-carta.emerge,.cj-hoja{animation:none}
+  .cj-carta:not(.arrastrando){transition:none}
+  .cj-cuenta{animation-duration:1ms}
+  .cj-undo-anillo circle{animation-duration:1ms}
+}
+.cj-rec-linea{flex-basis:100%;margin:0;font-size:12.5px;color:var(--muted)}
+.cj-decide.voz-elegida{color:var(--accent);font-weight:600;text-decoration-thickness:2px}
+/* las imágenes adjuntas a un comentario entran creciendo: la hoja no da un salto*/
+.cj-adj:not([hidden]){overflow:hidden;animation:cj-crece 240ms ease-in both}
+@keyframes cj-crece{from{max-height:0;opacity:0}to{max-height:140px;opacity:1}}
+@media (prefers-reduced-motion:reduce){.cj-adj:not([hidden]){animation:none}}
+.cj-aviso-x{font-size:12px;color:var(--muted)}
+
+/* ==== el estilo del Mazo en la carta abierta ============
+   Sobre la estructura de la carta (título corto, «para qué», «Ver más» plegado, respuestas, Comentar y la barra de abajo):
+   negro mate con grano (papel con grano en el tema claro), el lomo del proyecto a la derecha con su texto vertical, el sello del
+   tipo en la cabecera, tipografía condensada, letras en círculo, «Recomendada» en pastilla y cifras con etiquetas en versalitas. */
+.cj-t,.cj-nombre,.cj-cara-t,.cj-titulo,.cj-cifras dd,.cj-op-t b,.cj-lomo span,.cj-pos,.cj-tipo b,.cj-fin-t{font-family:var(--cj-cond);font-stretch:68%}
+.cj-pos{font-weight:700;font-size:13px;letter-spacing:.22em;font-stretch:88%;color:var(--muted)}
+.cj-carta{flex-direction:row;border-radius:10px;background-color:var(--panel);background-image:var(--cj-grano)}
+.cj-interior{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column}
+.cj-lomo{flex:none;width:28px;display:flex;align-items:center;justify-content:center;background:linear-gradient(105deg,transparent 18%,rgba(255,255,255,.34) 44%,transparent 68%),linear-gradient(180deg,var(--a) 0%,var(--b) 17%,var(--c) 34%,var(--a) 50%,var(--b) 66%,var(--c) 83%,var(--a) 100%)}
+.cj-lomo span{writing-mode:vertical-rl;white-space:nowrap;font-weight:700;font-size:11.5px;letter-spacing:.24em;color:#050607;font-stretch:84%}
+.cj-cara{gap:8px;padding:12px 10px 8px 14px}
+.cj-cab2{gap:6px}
+.cj-chip{max-width:112px;padding:4px 9px;background:var(--hover);border:1px solid color-mix(in srgb,var(--a) 75%,transparent);font-size:11.5px;font-weight:600;line-height:1.2;color:var(--text)}
+.cj-cab2 .cj-marca{--px:40px!important}
+.cj-tipo{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px;margin:0;line-height:1;color:var(--muted)}
+.cj-tipo b{text-transform:uppercase;font-size:12px;letter-spacing:.1em;font-weight:700;color:var(--muted);font-stretch:88%}
+.cj-tipo b,.cj-tipo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-tipo small{font-size:12px}
+.cj-conv{min-height:44px;margin-right:-4px;padding:0 4px;font-size:12px;font-weight:500;color:var(--text)}
+.cj-etiquetas{flex:none;display:flex;align-items:center;gap:6px;margin:-2px 0 0}
+.cj-prio.p1{background:var(--urgent);color:#08090b}
+.cj-titulo{font-weight:800;font-size:31px;line-height:1.04;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;letter-spacing:0}
+.cj-sub-carta{margin:0;font-size:14.5px;line-height:1.42;color:var(--text)}
+.cj-mas{margin:-2px 0 0}
+.cj-mas>summary{color:var(--text);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.cj-mas>summary::after{content:none}
+.cj-medio{border-radius:8px;background:#000}
+.cj-resp{border:0;border-top:1px solid var(--line);border-radius:0;overflow:visible}
+.cj-paso-t{padding:8px 0 0;border:0;background:none;color:var(--muted)}
+.cj-op{gap:12px;min-height:46px;padding:5px 2px;background:none;border-bottom:1px solid var(--line)}
+.cj-op.on{background:var(--accent-soft)}
+.cj-letra{width:30px;height:30px;border:1.5px solid color-mix(in srgb,var(--text) 55%,transparent);font:700 13px var(--font);color:var(--text)}
+.cj-op.rec .cj-letra{border:2px solid var(--b);color:var(--text)}
+.cj-op.on .cj-letra{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cj-op-t b{font-weight:600;font-size:19px;font-stretch:72%}
+.cj-op-t small{font-size:12.5px;line-height:1.3}
+.cj-rec{padding:2px 9px;background:var(--b);color:var(--on-b,#07080a);font-size:11.5px;font-weight:700;line-height:1.35}
+.cj-r{min-height:48px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--text) 60%,transparent);background:transparent;font-size:16px;font-weight:600;line-height:1.1}
+.cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cj-r.sec{border-color:var(--line);font-weight:500}
+.cj-cifras{margin:2px 0 0;padding:8px 0 0}
+.cj-cifras dt{margin:0 0 2px;font-size:10.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.cj-cifras dd{font-weight:800;font-size:19px;line-height:1.08}
+.cj-pie{padding:8px 12px 0 14px;background:none}
+.cj-acciones{margin:0 -12px 0 -14px}
+.cj-comentar{border-radius:999px;border-color:var(--text);color:var(--text)}
+.cj-comentar svg{color:var(--text)}
+.cj-vivo{border-radius:999px}
+.cj-pista-gesto{color:var(--muted)}
+.cj-gesto.der,.cj-gesto.no{right:42px}
+.cj-gesto.izq{left:14px}
+.cj-hoja{right:28px;background:var(--panel);border-radius:0;border-top:1px solid var(--line)}
+.cj-ta{background:var(--bg);border-color:var(--line)}
+.cj-aviso,.cj-feed-aviso{border-radius:8px;background:color-mix(in srgb,var(--panel) 88%,var(--text));box-shadow:var(--shadow)}
+.cj-fin-t{font-weight:800;font-size:34px}
+@media (max-width:400px){
+  .cj-cara{padding:12px 8px 8px 12px}
+  .cj-cab2{gap:5px}
+  .cj-cab2 .cj-marca{--px:36px!important}
+  .cj-incluye li{font-size:14px;gap:7px}
+}
+@media (max-height:720px){
+  .cj-cara{gap:6px;padding-top:10px;padding-bottom:6px}
+  .cj-titulo{font-size:26px;-webkit-line-clamp:2}
+  .cj-sub-carta:not(.entero){font-size:13.5px;line-height:1.38;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .cj-medio-c{max-height:22vh}
+  .cj-medio{min-height:70px}
+  .cj-op{min-height:44px;padding:2px}
+  .cj-op-t b{font-size:17px}
+  .cj-letra{width:26px;height:26px}
+  .cj-r{min-height:44px}
+  .cj-cifras dd{font-size:18px}
+}
+@media (min-width:761px){
+  .cj-juego .cj-escena{max-width:560px}
+  .cj-titulo{font-size:34px}
+  .cj-cuerpo{grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:48px}
+}
+
+/* ==== El feed del Mazo, como un feed de red social. La pestaña «Mazo» es un solo scroll de posts sin tarjeta: una línea de 1 px entre uno y otro, el
+   fondo de la app, byline (sello, proyecto y hace cuánto a la izquierda; urgencia y tipo a la derecha), texto recortado con «Ver más», el
+   medio grande con el título encima y las respuestas debajo. Los colores y la tipografía son los del Mazo (bandeja/DESIGN.md §5). ---- */
+.cj-top[hidden],.cj-bloques[hidden],.cj-feed[hidden]{display:none}
+.cj-modo-b{white-space:nowrap}
+.cj.modo-feed{padding-top:0}
+.cj.modo-feed .cj-cab{position:sticky;top:0;z-index:8;flex-wrap:nowrap;align-items:center;gap:0 8px;height:48px;margin-bottom:0;background:var(--bg)}
+.cj.modo-feed .cj-t{flex:none;font-size:24px}
+.cj-num-feed{display:none}
+.cj.modo-feed .cj-num-feed{flex:none;font:700 18px var(--cj-cond);font-stretch:72%;color:var(--muted);font-variant-numeric:tabular-nums}
+.cj.modo-feed .cj-sub{min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj.modo-feed .cj-redactando{flex:0 1 auto;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj.modo-feed .cj-cab>.ll-franja{padding:0;min-height:0}
+.cj.modo-feed .cj-cab>.ll-franja .ll-llamar{min-height:36px;border-radius:999px}
+@media (max-width:480px){.cj.modo-feed .cj-sub{display:none}.cj.modo-feed .cj-num-feed{display:inline}}
+
+/* «⋯»: el menú de la barra (se abre hacia abajo) y el de cada post (hacia arriba: el post no pinta fuera de su caja) */
+.cj-menu{position:relative;flex:none}
+.cj-menu-b{position:relative;width:36px;height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;font-size:20px;line-height:1;color:var(--text)}
+.cj-menu-b::after{content:"";position:absolute;inset:-4px} /* 44 px para el dedo */
+@media (hover:hover){.cj-menu-b:hover{background:var(--hover)}}
+.cj-menu-b.aviso::before{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--urgent)}
+.cj-menu-l{position:absolute;right:0;top:calc(100% + 4px);z-index:9;min-width:210px;display:flex;flex-direction:column;padding:4px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow)}
+.cj-menu-l[hidden]{display:none}
+.cj-menu-post .cj-menu-l{top:auto;bottom:calc(100% + 4px)}
+.cj .cj-menu-l>button{flex:none;min-height:44px;padding:0 14px;border:0;background:none;text-align:left;font-size:14px;font-weight:500;color:var(--text)}
+.cj .cj-menu-l>button[hidden]{display:none}
+@media (hover:hover){.cj .cj-menu-l>button:hover{background:var(--hover)}}
+.cj.modo-feed .cj-menu-l .cj-menu-voz{display:flex;white-space:nowrap;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;padding:8px 14px 6px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.cj .cj-menu-l .cj-menu-voz:empty{display:none}
+.cj-feed{padding-bottom:40px}
+.cj-post{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;max-height:var(--cj-alto,calc(90vh - 110px));padding:12px 38px 6px 0;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 420px}
+.cj-post>*{flex:none} /* solo encoge el medio */
+.cj-post.abierto,.cj-post.suelto{max-height:none}
+.cj-post.midiendo{content-visibility:visible}
+.cj-post:has(.cj-hoja){content-visibility:visible} /* la hoja es fija a la pantalla: sin contención no se recorta ni cambia de referencia */
+.cj-feed-lista>.cj-post:first-child{border-top:0;padding-top:4px}
+.cj-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
+.cj-post-av{flex:none;display:grid}
+.cj-post-quien{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cj-post-quien b{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post-quien small{font-size:12.5px;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post-der{flex:none;display:flex;align-items:center;gap:8px}
+.cj-post-tipo{font-family:var(--cj-cond);font-stretch:88%;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.cj-post-titulo{margin:0;font-family:var(--cj-cond);font-stretch:72%;font-weight:800;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+.cj-post-titulo.largo{font-size:19px;font-stretch:78%;font-weight:700;line-height:1.18}
+.cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.cj-post-texto,.cj-sub-carta{white-space:pre-line} /* los pasos de un bloqueo, uno por línea */
+.cj-post-texto{margin:0;font-size:14.5px;line-height:1.42;color:color-mix(in srgb,var(--text) 84%,var(--bg));overflow-wrap:anywhere}
+.cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.cj-post:not(.abierto) .cj-post-detalle{display:none}
+.cj-post:not(.abierto) .cj-post-cuerpo:not(:has(.cj-post-texto)){display:none}
+.cj-post-preg{margin:2px 0 -4px;font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.cj-post-detalle{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.cj-post-ficha{font-size:12px;color:var(--muted)}
+.cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
+/* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
+.cj-post-enlaces{display:flex;align-items:center;gap:18px;margin-top:-6px}
+.cj-post-enlaces:not(:has(>:not([hidden]))){display:none}
+.cj-post-mas,.cj-post .cj-vivo{position:relative;min-height:24px;padding:0;border:0;background:none;font-size:14px;font-weight:500;color:var(--enlace);text-decoration:none}
+.cj .cj-post-mas{color:var(--enlace)}
+.cj-post-mas::after,.cj-post .cj-vivo::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
+.cj-post-mas[hidden]{display:none}
+@media (hover:hover){.cj-post-mas:hover,.cj-post .cj-vivo:hover{background:none;text-decoration:underline;text-underline-offset:3px}}
+/* las opciones, en filas bajas; plegado, el efecto ocupa dos líneas como mucho */
+.cj-post .cj-op{min-height:44px;padding:4px 2px;gap:10px}
+.cj-post .cj-letra{width:26px;height:26px;font-size:12px}
+.cj-post .cj-op-t b{font-size:17px;line-height:1.15}
+.cj-post:not(.abierto) .cj-op-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cj-post .cj-r{min-height:44px;font-size:15px}
+.cj-post .cj-decide{min-height:28px;margin:-2px 0 -8px;color:var(--muted)}
+/* cuando no cabe: primero textos más cortos, después sin efectos (salen con «Ver más») */
+.cj-post.apretado:not(.abierto) .cj-post-texto,.cj-post.apretado:not(.abierto) .cj-post-titulo:not(.entero){-webkit-line-clamp:2}
+.cj-post.apretado:not(.abierto) .cj-op-t small{-webkit-line-clamp:1}
+.cj-post.muy-apretado:not(.abierto) .cj-op-t small{display:none}
+.cj-post.muy-apretado:not(.abierto){gap:6px}
+.cj-post.muy-apretado:not(.abierto) .cj-post-texto{-webkit-line-clamp:1}
+.cj-post.muy-apretado>.cj-portadas{min-height:64px}
+.cj-post.suelto:not(.abierto)>.cj-portadas{flex-basis:96px}
+/* las cifras, en una línea */
+.cj-post .cj-cifras{flex-wrap:wrap;gap:2px 14px;margin:0;padding:0;border:0}
+.cj-post .cj-cifras>div{flex:none;max-width:100%;display:flex;gap:5px;padding:0;border:0;font-size:12.5px;line-height:1.35}
+.cj-post .cj-cifras dt{margin:0;font-size:12.5px;font-weight:400;letter-spacing:0;text-transform:none}
+.cj-post .cj-cifras dd{min-width:0;font:600 12.5px/1.35 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post.abierto .cj-cifras dd{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+
+/* la banda del proyecto, a la derecha del todo del post: el texto baja con el scroll para que se lea también en los posts altos */
+.cj-post-lomo{position:absolute;top:10px;bottom:10px;right:0;width:28px;flex-direction:column;justify-content:flex-start;border-radius:8px}
+.cj-post-lomo span{position:sticky;top:64px;max-height:min(100%,60vh);padding:14px 0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+
+/* el medio: a lo ancho, bajo el título y sin nada encima; es lo único que encoge para que el post quepa. En lo que se juzga mirando
+   (Visto, Resultado) es más alto. Con varios, una tira que se desliza */
+.cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
+.cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
+.cj-post.abierto>.cj-portadas{flex-shrink:0}
+.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 70px) / var(--ar))} /* 70 px: los márgenes y el lomo */
+.cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.cj-portadas::-webkit-scrollbar{display:none}
+.cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:10px;overflow:hidden;background:var(--hover);scroll-snap-align:start}
+.cj-portadas.varias .cj-portada{flex-basis:88%}
+.cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
+.cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
+.cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
+.cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
+.cj-portada-abrir img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.cj-portada.alta .cj-portada-abrir img{object-fit:contain;object-position:50% 50%}
+.cj-portada-origen{position:absolute;top:10px;left:10px;pointer-events:none}
+.cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:11.5px;white-space:nowrap}
+.cj-portada-origen .vis-det{display:none}
+.cj-post>.cj-portadas:has(>.vacia){flex-basis:132px}
+.cj-portada.vacia{box-sizing:border-box;display:flex;flex-direction:column;padding:12px 14px;background:linear-gradient(135deg,var(--a),var(--b) 62%,var(--c))}
+.cj-portada.vacia .cj-portada-pie{margin-top:auto}
+.cj-portada.vacia .cj-post-titulo{color:var(--on-b,black)}
+.cj-portada-nota{position:absolute;top:16px;right:16px;font-size:11.5px;font-weight:600;letter-spacing:.04em;color:var(--on-b,black);opacity:.75}
+
+/* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
+.cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.cj-post .cj-comentar,.cj-post .cj-conv,.cj-post-pie>.cj-bar-b{flex:0 1 auto;min-width:0;min-height:44px;margin:0;padding:0 2px;border:0;background:none;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+.cj-post .cj-comentar{gap:5px}
+.cj-post .cj-comentar svg{color:inherit}
+@media (hover:hover){.cj-post .cj-comentar:hover,.cj-post .cj-conv:hover,.cj-post-pie>.cj-bar-b:hover{background:none;color:var(--text)}}
+.cj-post-pie .cj-menu-b{color:var(--muted)}
+.cj-post .cj-resp.t-pregunta{margin-top:2px}
+/* las hojas («Comentar», «Más tarde», «Cambiar»…) se abren pegadas al borde de abajo de la pantalla, no dentro del post */
+.cj-post .cj-hoja{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:80vh;max-height:80dvh;z-index:75;border-radius:12px 12px 0 0}
+body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+/* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
+.cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
+body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+@media (max-width:400px){
+  .cj-portadas.varias .cj-portada{flex-basis:92%}
+}
+@media (min-width:761px){
+  .cj.modo-feed>*{max-width:640px}
+  .cj-post-titulo{font-size:28px}
+  .cj-post-titulo.largo{font-size:21px}
+}
+
+/* Voz o texto en la hoja de comentario */
+.cj-modos{display:inline-flex;gap:0;align-self:flex-start;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.cj-modo{min-height:40px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;font-size:14px;font-weight:500;color:var(--muted)}
+.cj-modo.on{background:var(--accent);color:var(--on-accent)}
+/* Un PDF (se abre en el visor) o un enlace (en otra pestaña) en el Mazo: su portada entera. */
+button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
+.cj-portada .vis-portada,.cj-medio-c .vis-portada{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;min-height:120px;padding:16px;text-align:center;text-decoration:none;color:var(--text);overflow-wrap:anywhere}
+.cj-portada .vis-portada img,.cj-medio-c .vis-portada img{width:100%;height:100%;object-fit:contain}

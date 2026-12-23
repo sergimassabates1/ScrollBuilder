@@ -1,0 +1,419 @@
+"""La bandeja en mazo: descartar, más tarde, calidad de las preguntas y devolver."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bandeja import bandeja
+from bandeja.store import Store, VersionConflict
+from bandeja.volcado import importar
+
+FIX = Path(__file__).parent / "fixtures" / "tablero_min"
+AHORA = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+CONTEXTO = {
+    "por_que": {"tipo": "estrategia", "texto": "Gasta dinero y cambia lo decidido."},
+    "desbloquea": "Las pruebas de impresión.",
+    "si_no": "Nada se rompe: siguen paradas.",
+}
+
+
+def _cos(scope: str) -> str:
+    """Quién abre los chats de un proyecto en estas pruebas (`Config.owner_chat = {scope}-cos`)."""
+    return f"{scope}-cos"
+
+
+def _q(**extra: Any) -> list[dict[str, Any]]:
+    base: dict[str, Any] = {
+        "question": "¿Qué precio?",
+        "header": "Precio",
+        "multiSelect": False,
+        "options": [
+            {"label": "9 €/mes (Recomendada)", "description": "Más altas, menos margen."},
+            {"label": "12 €/mes", "description": "Equilibrio entre altas y margen."},
+        ],
+        **CONTEXTO,
+    }
+    return [{**base, **extra}]
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+    s = Store(tmp_path / "t.db")
+    importar(s, FIX)
+    return s
+
+
+def _chat(store: Store, sid: str, tool: str, preguntas: list[dict[str, Any]], at: str) -> None:
+    store.set("sessions", sid, {"scope": "proy-a", "title": "Charla", "createdAt": at}, None)
+    paso = {"id": tool, "pregunta": preguntas}
+    store.set("runs", f"run-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
+    doc = store.get("sessions", sid)
+    assert doc is not None
+    pend = {"run": f"run-{sid}", "tool": tool, "at": at}
+    store.update("sessions", sid, {"preguntaPendiente": pend}, doc["version"])
+
+
+def _con_imagen(store: Store, sid: str, vid: str, at: str) -> None:
+    store.set(
+        "sessions",
+        sid,
+        {
+            "scope": "proy-a",
+            "title": "Visual",
+            "lastRun": {"id": "r-" + sid, "status": "done", "endedAt": at},
+        },
+        None,
+    )
+    paso = {"visual": {"id": vid, "clase": "imagen", "titulo": "Casa", "origen": "generada"}}
+    store.set(
+        "runs", "r-" + sid, {"session": sid, "status": "done", "endedAt": at, "steps": [paso]}, None
+    )
+
+
+# --- calidad: «mal planteada» -------------------------------------------------------------------
+
+
+def test_una_pregunta_completa_esta_bien_planteada() -> None:
+    assert bandeja.calidad_chat(_q()) == {"ok": True, "motivos": []}
+
+
+def test_sin_resumen_la_pregunta_esta_mal_planteada() -> None:
+    sin = _q()
+    del sin[0]["por_que"]
+    c = bandeja.calidad_chat(sin)
+    assert c["ok"] is False and any("resumen" in m for m in c["motivos"])
+
+
+def test_un_aviso_informativo_no_esta_mal_planteado() -> None:
+    """No pide decidir, así que no necesita resumen ni efecto en su opción «Entendido»."""
+    aviso = [
+        {
+            "question": "El PR ya está en main.",
+            "header": "Aviso",
+            "multiSelect": False,
+            "informativo": True,
+            "options": [{"label": "Entendido", "description": ""}],
+        }
+    ]
+    assert bandeja.calidad_chat(aviso) == {"ok": True, "motivos": []}
+
+
+def test_opciones_sin_efecto_estan_mal_planteadas() -> None:
+    q = _q(options=[{"label": "A", "description": ""}, {"label": "B", "description": "B"}])
+    c = bandeja.calidad_chat(q)
+    assert c["ok"] is False and any("efecto" in m for m in c["motivos"])
+
+
+def test_la_pregunta_antigua_sin_contexto_sale_mal_planteada(store: Store) -> None:
+    antigua = [{"question": "¿Color?", "header": "Color", "multiSelect": False, "options": []}]
+    _chat(store, "s1", "t1", antigua, "2026-11-29T09:00:00Z")
+    _chat(store, "s2", "t2", _q(), "2026-11-29T10:00:00Z")
+    por_id = {p["id"]: p for p in bandeja.items(store, None, AHORA)["preguntas_chat"]}
+    assert por_id["t1"]["calidad"]["ok"] is False
+    assert por_id["t2"]["calidad"] == {"ok": True, "motivos": []}
+
+
+def test_la_pregunta_de_tarea_lleva_calidad(store: Store) -> None:
+    store.set(
+        "tasks",
+        "T-9",
+        {
+            "status": "blocked-question",
+            "scope": "proy-a",
+            "title": "Precio",
+            "question": {
+                "id": "q1",
+                "to": "yo",
+                "text": "¿Qué precio de lanzamiento ponemos al plan Pro?",
+                "options": ["A) 9 € al mes: más altas, menos margen", "B) 12 € al mes: equilibrio"],
+            },
+        },
+        None,
+    )
+    it = {i["id"]: i for i in bandeja.items(store, None, AHORA)["preguntas"]}
+    assert it["T-9"]["calidad"]["ok"] is True
+    assert it["T-1"]["calidad"]["ok"] is False  # «A) Publicar»: sin efecto que decidir
+
+
+# --- descartar / restaurar -------------------------------------------------------------------
+
+
+def test_los_items_llevan_clave_y_plazo(store: Store) -> None:
+    it = bandeja.items(store, None, AHORA)["preguntas"][0]
+    assert it["key"].startswith("t:T-1@") and "due" in it
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    assert bandeja.items(store, None, AHORA)["preguntas_chat"][0]["key"] == "c:t1"
+
+
+def test_descartar_saca_la_tarjeta_y_no_vuelve(store: Store) -> None:
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    bandeja.descartar(store, clave, ahora=AHORA)
+    assert bandeja.items(store, None, AHORA)["preguntas"] == []
+    # ni más tarde, ni con otra lectura: queda en el almacén
+    assert bandeja.items(store, None, AHORA + timedelta(days=30))["preguntas"] == []
+    assert store.get("tasks", "T-1")["data"]["status"] == "blocked-question"  # type: ignore[index]
+
+
+def test_descartar_una_pregunta_de_la_tarea_no_toca_la_siguiente_pregunta(store: Store) -> None:
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    bandeja.descartar(store, clave, ahora=AHORA)
+    doc = store.get("tasks", "T-1")
+    assert doc is not None
+    q = dict(
+        doc["data"]["question"], text="¿Y si lo dejamos para enero?", at="2026-11-30T11:00:00Z"
+    )
+    store.update("tasks", "T-1", {"question": q}, doc["version"])
+    assert [i["id"] for i in bandeja.items(store, None, AHORA)["preguntas"]] == ["T-1"]
+
+
+def test_restaurar_devuelve_la_tarjeta_y_es_idempotente(store: Store) -> None:
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    bandeja.descartar(store, clave, ahora=AHORA)
+    assert bandeja.restaurar(store, clave) is True
+    assert [i["id"] for i in bandeja.items(store, None, AHORA)["preguntas"]] == ["T-1"]
+    assert bandeja.restaurar(store, clave) is False
+
+
+def test_descartar_dos_veces_no_falla(store: Store) -> None:
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    bandeja.descartar(store, clave, ahora=AHORA)
+    bandeja.descartar(store, clave, ahora=AHORA + timedelta(minutes=1))
+    assert bandeja.items(store, None, AHORA)["preguntas"] == []
+
+
+def test_descartar_pregunta_de_chat_e_imagen(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    _con_imagen(store, "s2", "a" * 32, "2026-11-30T11:00:00Z")
+    b = bandeja.items(store, None, AHORA)
+    assert [p["key"] for p in b["preguntas_chat"]] == ["c:t1"]
+    assert [v["key"] for v in b["visuales_por_juzgar"]] == ["v:" + "a" * 32]
+    bandeja.descartar(store, "c:t1", ahora=AHORA)
+    bandeja.descartar(store, "v:" + "a" * 32, ahora=AHORA)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
+
+
+@pytest.mark.parametrize(
+    "clave", ["", "1:1", "X:1", "xy:1", "t:", "c:a b", "c:../x", "c:" + "a" * 300, 5, None]
+)
+def test_una_clave_mal_formada_se_rechaza(store: Store, clave: Any) -> None:
+    with pytest.raises(ValueError):
+        bandeja.descartar(store, clave, ahora=AHORA)
+
+
+def test_una_extension_puede_apartar_tarjetas_con_su_propio_prefijo(store: Store) -> None:
+    """`a:` y `o:` (tarjetas de una extensión) se descartan, posponen y restauran igual."""
+    bandeja.descartar(store, "a:DEMO-12", ahora=AHORA)
+    bandeja.posponer_mazo(store, "o:g-1", hasta=AHORA + timedelta(hours=2), ahora=AHORA)
+    assert store.get(bandeja.MAZO, "a:DEMO-12")["data"]["estado"] == "descartada"  # type: ignore[index]
+    assert store.get(bandeja.MAZO, "o:g-1")["data"]["estado"] == "pospuesta"  # type: ignore[index]
+    assert bandeja.restaurar(store, "a:DEMO-12") is True
+    assert bandeja.restaurar(store, "o:g-1") is True
+
+
+# --- más tarde de lo que no es una tarea ------------------------------------------------------
+
+
+def test_posponer_una_pregunta_de_chat_la_aparta_hasta_su_hora(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    hasta = AHORA + timedelta(hours=1)
+    bandeja.posponer_mazo(store, "c:t1", hasta=hasta, ahora=AHORA)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == []
+    assert [(p["key"], p["tipo"], p["hasta"]) for p in b["pospuestas_mazo"]] == [
+        ("c:t1", "chat", "2026-11-30T13:00:00Z")
+    ]
+    later = bandeja.items(store, None, AHORA + timedelta(hours=2))  # a su hora vuelve sola
+    assert [p["id"] for p in later["preguntas_chat"]] == ["t1"] and later["pospuestas_mazo"] == []
+
+
+def test_posponer_en_el_pasado_o_demasiado_lejos_se_rechaza(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    with pytest.raises(ValueError):
+        bandeja.posponer_mazo(store, "c:t1", hasta=AHORA - timedelta(minutes=1), ahora=AHORA)
+    with pytest.raises(ValueError):
+        bandeja.posponer_mazo(store, "c:t1", hasta=AHORA + timedelta(days=400), ahora=AHORA)
+
+
+def test_restaurar_una_pospuesta_la_trae_ahora(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    bandeja.posponer_mazo(store, "c:t1", hasta=AHORA + timedelta(hours=5), ahora=AHORA)
+    bandeja.restaurar(store, "c:t1")
+    assert [p["id"] for p in bandeja.items(store, None, AHORA)["preguntas_chat"]] == ["t1"]
+
+
+# --- devolver al equipo -----------------------------------------------------------------------
+
+
+def test_devolver_pasa_la_pregunta_al_cos_sin_contar_como_decision(store: Store) -> None:
+    doc = store.get("tasks", "T-1")
+    assert doc is not None
+    bandeja.devolver(store, "T-1", if_version=doc["version"], ahora=AHORA, owner_de=_cos)
+    t = store.get("tasks", "T-1")["data"]  # type: ignore[index]
+    assert t["question"]["to"] == "web-cos" and not t["question"].get("answer")
+    assert t["status"] == "blocked-question"
+    assert "tiempoUsuario" not in t and "qlog" not in t
+    assert t["lastAction"]["by"] == "yo" and "mal planteada" in t["lastAction"]["summary"]
+    assert bandeja.items(store, None, AHORA)["preguntas"] == []
+
+
+def test_devolver_con_version_vieja_o_sin_pregunta_abierta_falla(store: Store) -> None:
+    with pytest.raises(VersionConflict):
+        bandeja.devolver(store, "T-1", if_version=99, ahora=AHORA)
+    doc = store.get("tasks", "T-2")
+    assert doc is not None
+    with pytest.raises(ValueError):
+        bandeja.devolver(store, "T-2", if_version=doc["version"], ahora=AHORA)
+
+
+def test_el_texto_de_devolver_una_pregunta_de_chat_dice_que_no_es_una_decision() -> None:
+    # La devolución de una pregunta de conversación es un mensaje que cita la pregunta
+    # (`respondeA`), como cualquier respuesta; el texto deja claro que el usuario no decidió.
+    t = bandeja.texto_devolucion("Precio")
+    assert "no es una decisión" in t.lower() and "Precio" in t
+
+
+# --- descartar una pregunta de tarea la cierra de verdad ---
+
+
+def test_descartar_una_tarea_la_pasa_al_cos_con_su_nota_y_sin_contar_como_decision(
+    store: Store,
+) -> None:
+    doc = store.get("tasks", "T-1")
+    assert doc is not None
+    bandeja.descartar_tarea(store, "T-1", if_version=doc["version"], ahora=AHORA, owner_de=_cos)
+    t = store.get("tasks", "T-1")["data"]  # type: ignore[index]
+    assert t["question"]["to"] == "web-cos" and not t["question"].get("answer")
+    assert t["status"] == "blocked-question"
+    assert "tiempoUsuario" not in t and "qlog" not in t
+    assert t["lastAction"]["by"] == "yo" and "ya no aplica" in t["lastAction"]["summary"]
+    assert "Descartada" in t["lastAction"]["summary"]
+    assert bandeja.items(store, None, AHORA)["preguntas"] == []  # ya no es «a el usuario»
+
+
+def test_descartar_una_tarea_con_version_vieja_o_ya_cerrada_falla(store: Store) -> None:
+    with pytest.raises(VersionConflict):
+        bandeja.descartar_tarea(store, "T-1", if_version=99, ahora=AHORA)
+    doc = store.get("tasks", "T-2")
+    assert doc is not None
+    with pytest.raises(ValueError):
+        bandeja.descartar_tarea(store, "T-2", if_version=doc["version"], ahora=AHORA)
+
+
+def test_el_texto_de_descartar_una_pregunta_de_chat_la_cierra_sin_pedir_respuesta() -> None:
+    t = bandeja.texto_descarte("Precio").lower()
+    assert "descarta" in t and "ya no aplica" in t and "no es una decisión" in t
+
+
+def test_la_pregunta_de_chat_trae_los_textos_de_cierre(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    it = bandeja.items(store, None, AHORA)["preguntas_chat"][0]
+    assert "devuelve" in it["devolucion"].lower() and "descarta" in it["descarte"].lower()
+
+
+def test_devolver_y_descartar_quitan_el_aplazamiento_de_la_tarea(store: Store) -> None:
+    for task_id, accion in (("T-1", bandeja.devolver), ("T-5", bandeja.descartar_tarea)):
+        if task_id == "T-5":
+            store.set(
+                "tasks",
+                "T-5",
+                {
+                    "status": "blocked-question",
+                    "scope": "proy-a",
+                    "title": "Otra",
+                    "question": {"id": "q1", "to": "yo", "text": "¿Algo que decidir de verdad?"},
+                },
+                None,
+            )
+        doc = store.get("tasks", task_id)
+        assert doc is not None
+        v = bandeja.posponer(
+            store, task_id, if_version=doc["version"], hasta=AHORA + timedelta(days=2), ahora=AHORA
+        )
+        accion(store, task_id, if_version=v["version"], ahora=AHORA)
+        assert "snoozeUntil" not in store.get("tasks", task_id)["data"]  # type: ignore[index]
+
+
+def test_los_items_de_tarea_dicen_su_estado(store: Store) -> None:
+    it = bandeja.items(store, None, AHORA)["preguntas"][0]
+    assert it["status"] == "blocked-question"
+
+
+def test_visuales_por_juzgar_no_lee_los_runs_ya_vencidos(store: Store, monkeypatch: Any) -> None:
+    """La sesión dice cuándo acabó su último run: pasada la ventana de 7 días no se lee el run (con
+    sus pasos, hasta 1 MB cada uno) para descartarlo; si no, cada sondeo costaba tanto como el
+    historial entero."""
+    _con_imagen(store, "s-vieja", "b" * 32, "2026-11-01T10:00:00Z")
+    _con_imagen(store, "s-nueva", "a" * 32, "2026-11-30T11:00:00Z")
+    leidos: list[str] = []
+    original = store.get
+
+    def get(coll: str, doc_id: str) -> Any:
+        if coll == "runs":
+            leidos.append(doc_id)
+        return original(coll, doc_id)
+
+    monkeypatch.setattr(store, "get", get)
+    b = bandeja.items(store, None, AHORA)
+    assert [v["key"] for v in b["visuales_por_juzgar"]] == ["v:" + "a" * 32]
+    assert not any("s-vieja" in r or "b" * 32 in r for r in leidos)
+    assert len(leidos) == 1
+
+
+def _enseno(store: Store, sid: str, pasos: list[dict[str, Any]], at: str) -> None:
+    store.set("sessions", sid, {"scope": "proy-a", "title": "Charla", "createdAt": at}, None)
+    store.set("runs", f"r-{sid}", {"status": "done", "endedAt": at, "steps": pasos}, None)
+    s = store.get("sessions", sid)
+    assert s is not None
+    store.update("sessions", sid, {"lastRun": {"id": f"r-{sid}", "endedAt": at}}, s["version"])
+
+
+def test_todo_lo_que_el_chat_ensena_llega_al_mazo(store: Store) -> None:
+    pasos = [
+        {"visual": {"clase": c, "id": c[0] * 32, "titulo": c}} for c in ("video", "html", "pdf")
+    ]
+    pasos.append({"visual": {"clase": "url", "url": "https://demo.example/", "titulo": "Demo"}})
+    pasos.append({"visual": {"clase": "video", "titulo": "falló: sin id"}})
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    ficha = {"vista": True, "nombre": "informe.pdf"}
+    lista = bandeja.visuales_por_juzgar(store, None, AHORA, lambda _id: ficha)
+    assert [v["clase"] for v in lista] == ["video", "html", "pdf", "url"]
+    assert lista[2]["vista"] is True and lista[2]["nombre"] == "informe.pdf"
+    assert lista[3]["url"] == "https://demo.example/"
+    assert lista[3]["id"] == bandeja.id_de_enlace("r-s1", "https://demo.example/")
+
+
+def test_la_pregunta_de_un_chat_lleva_lo_ensenado_en_su_turno(store: Store) -> None:
+    _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
+    run = store.get("runs", str(store.get("sessions", "s1")["data"]["preguntaPendiente"]["run"]))  # type: ignore[index]
+    assert run is not None
+    pasos = [{"visual": {"clase": "html", "id": "b" * 32, "titulo": "Maqueta"}}]
+    store.update("runs", run["id"], {"steps": pasos + run["data"]["steps"]}, run["version"])
+    (p,) = bandeja.preguntas_chat(store, None, AHORA)
+    assert [(v["clase"], v["id"]) for v in p["visuales"]] == [("html", "b" * 32)]
+
+
+def test_el_veredicto_de_un_video_no_habla_de_una_imagen() -> None:
+    t = bandeja.texto_veredicto("ajustar", "Recorrido", None, "más corto", clase="video")
+    assert "sobre el vídeo «Recorrido»" in t and "imagen" not in t
+    assert "vuelve a enseñármelo" in t
+
+
+def test_un_enlace_ya_juzgado_vuelve_al_ensenarlo_de_nuevo_y_no_se_repite(store: Store) -> None:
+    paso = {"visual": {"clase": "url", "url": "https://demo.example/", "titulo": "Demo"}}
+    _enseno(store, "s1", [paso, paso], "2026-11-30T10:00:00Z")
+    (primera,) = bandeja.visuales_por_juzgar(store, None, AHORA)
+    store.set("veredictos", primera["id"], {"tipo": "ajustar"}, None)
+    _enseno(store, "s2", [paso], "2026-11-30T11:00:00Z")
+    (nueva,) = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert nueva["session"] == "s2" and nueva["id"] != primera["id"]
+
+
+def test_un_enlace_se_puede_juzgar_aunque_la_conversacion_haya_seguido(store: Store) -> None:
+    vid = bandeja.id_de_enlace("r1", "https://demo.example/")
+    paso = {"visual": {"clase": "url", "url": "https://demo.example/", "titulo": "Demo"}}
+    store.set("runs", "r1", {"session": "s1", "status": "done", "steps": [paso]}, None)
+    assert bandeja.enlace_de(store, "s1", vid) is not None
+    assert bandeja.enlace_de(store, "s2", vid) is None

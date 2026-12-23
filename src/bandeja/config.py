@@ -1,0 +1,353 @@
+"""Configuración de la bandeja: nada escrito a fuego.
+
+Vive en `~/.config/bandeja/config.toml` (o en `$BANDEJA_CONFIG`). Sin fichero, la bandeja arranca
+con lo de por defecto: solo `127.0.0.1`, sin proyectos y sin plugin (Claude Code va con lo que
+tenga el usuario). Ejemplo:
+
+    port = 8790
+    hosts = ["127.0.0.1", "localhost", "mi-equipo.mi-red.ts.net"]
+    plugin_dir = "~/mi-plugin"          # opcional: `claude --plugin-dir`
+    max_runs_simultaneos = 3            # runs de `claude` a la vez; el resto espera en cola
+    data_dir = "~/.local/share/bandeja" # store, adjuntos, visuales y logs de los runs
+    add_dirs = ["~/proyectos/_worktrees"]
+    extensiones = ["mi_paquete.bandeja_ext:extension"]
+    voz = "local"                       # opcional: sin él, el primer audio pregunta
+
+    [proyectos.web]
+    repo = "~/proyectos/web"
+    name = "Mi web"
+
+    [ext.mi-extension]   # lo que lea cada extensión; el núcleo no lo mira
+    algo = 1
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tomllib
+from fnmatch import fnmatch
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+PUERTO_POR_DEFECTO = 8790
+HOSTS_POR_DEFECTO = ["127.0.0.1", "localhost"]
+
+
+def _xdg(var: str, defecto: str) -> Path:
+    valor = os.environ.get(var)
+    return Path(valor) if valor else Path.home() / defecto
+
+
+def dir_config() -> Path:
+    return _xdg("XDG_CONFIG_HOME", ".config") / "bandeja"
+
+
+def dir_datos() -> Path:
+    return _xdg("XDG_DATA_HOME", ".local/share") / "bandeja"
+
+
+def dir_estado() -> Path:
+    return _xdg("XDG_STATE_HOME", ".local/state") / "bandeja"
+
+
+def ruta_config() -> Path:
+    env = os.environ.get("BANDEJA_CONFIG")
+    return Path(env) if env else dir_config() / "config.toml"
+
+
+def huella_instalacion(data_dir: Path) -> str:
+    """Quién es esta bandeja: `/api/salud` la da sin login y `bandeja doctor` e `init`
+    la comparan con la de su config. Es un hash de la carpeta de datos (no la revela y es la misma
+    en cada arranque): un servidor de otra persona en ese puerto no se toma por tuyo."""
+    ruta = Path(data_dir).expanduser().resolve()
+    return hashlib.sha256(f"bandeja-instalacion:{ruta}".encode()).hexdigest()[:16]
+
+
+def _ruta(valor: Any) -> str:
+    """Expande `~` y resuelve; devuelve texto para que valga también al validar desde JSON."""
+    return str(Path(str(valor)).expanduser().resolve())
+
+
+_REMOTO = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+
+
+class GitPermisos(BaseModel):
+    """Lo que una sesión de la bandeja puede hacer en GitHub sin pedir permiso.
+
+    De serie, en todos los proyectos: subir ramas, abrir y comentar PRs y fusionarlos. Los
+    límites no se configuran: ni push forzado ni borrar ramas remotas (reglas `deny`)."""
+
+    model_config = ConfigDict(extra="forbid")
+    push: bool = True  # git push de ramas
+    pr: bool = True  # gh pr create / comment / view / edit…
+    merge: bool = True  # gh pr merge (necesita `pr`)
+    remote: str = Field(default="origin", pattern=rf"^{_REMOTO}$")  # remoto al que se sube
+
+
+class GitPermisosParcial(BaseModel):
+    """Override de un proyecto: lo que no dice, lo hereda de `Config.git`."""
+
+    model_config = ConfigDict(extra="forbid")
+    push: bool | None = None
+    pr: bool | None = None
+    merge: bool | None = None
+    remote: str | None = Field(default=None, pattern=rf"^{_REMOTO}$")
+
+
+class ScopeCfg(BaseModel):
+    """Un proyecto: la carpeta donde trabajan sus conversaciones y su nombre en la web."""
+
+    model_config = ConfigDict(extra="forbid")
+    repo: Path
+    name: str
+    git: GitPermisosParcial | None = None
+
+    _abs = field_validator("repo", mode="before")(_ruta)
+
+
+class Config(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    port: int = Field(default=PUERTO_POR_DEFECTO, ge=1, le=65535)
+    # Hosts válidos (cabecera Host): sin esto, un DNS rebinding hablaría con la bandeja desde otra
+    # web. Una entrada de fuera (Tailscale, un túnel) se añade aquí.
+    hosts: list[str] = Field(default_factory=lambda: list(HOSTS_POR_DEFECTO))
+    # `claude --plugin-dir`: opcional. Sin él, Claude Code va con los plugins del usuario.
+    plugin_dir: Path | None = None
+    # Las conversaciones nuevas copian una sesión ya preparada (escriben menos caché).
+    sesion_base: bool = False
+    # Un `settings.json` de Claude Code que va en cada conversación con proyecto, sea cual sea su
+    # carpeta: skills y conectores que no se usan y solo ocupan contexto. Opcional.
+    claude_settings: Path | None = None
+    data_dir: Path = Field(default_factory=dir_datos)
+    # Carpetas de trabajo extra (`--add-dir` y escribibles): worktrees, scratch…
+    add_dirs: list[Path] = []
+    auth_path: Path = Field(default_factory=lambda: dir_config() / "auth.json")
+    # Proyectos (en el TOML, `[proyectos.<id>]`). Sin ninguno, la web ofrece uno: el home.
+    scopes: dict[str, ScopeCfg] = Field(default_factory=dict, alias="proyectos")
+    models: dict[str, str] = {"*": "sonnet"}
+    # Los que se pueden elegir en el chat: alias de `claude --model`.
+    chat_models: list[str] = ["opus", "sonnet", "haiku", "fable"]
+    # Quién crea las conversaciones nuevas de un proyecto (el `owner` de la sesión): `{scope}`
+    # se cambia por el id del proyecto. Una extensión con roles lo cambia (p. ej. `{scope}-cos`).
+    owner_chat: str = "{scope}"
+    backup_every_minutes: int = 60
+    # Respaldo opcional: un repo git donde se vuelca el store (JSON) y se sube. Sin él, no hay.
+    respaldo_repo: Path | None = None
+    max_turns: int | None = None  # sin tope, como Claude Code; el límite real es run_timeout_s
+    run_timeout_s: int = 86400
+    # Tras la respuesta, lo que se espera a los subagentes y comandos de fondo que sigan
+    # vivos (`claude` retoma el turno al acabar cada uno). Pasado el rato, el run se cierra y la
+    # bandeja enseña las tareas cortadas con «Reanudar» (un servidor de fondo no acaba nunca).
+    espera_fondo_s: int = 3600
+    # Tope de los comandos de fondo finitos (tests, builds); mientras sigan escribiendo
+    # salida se renueva (hasta `espera_fondo_s`) y, si se cortan, el run enseña «Reanudar» con el
+    # aviso de qué comando y cuánto tardó.
+    espera_comandos_s: int = 900
+    # Un servidor de fondo (un proceso que no termina, p. ej. `npm run dev`; ver `es_servidor` en el
+    # runner) no retiene el run: este tope corto y no se ofrece para reanudar.
+    espera_servidores_s: int = 60
+    # Vigilancia de la sesión colgada: si el log del run no crece en tantos minutos y no hay
+    # subagentes ni comandos de fondo vivos, el run se corta como fallido («sin actividad desde
+    # HH:MM») y se ofrece «Reanudar». 0 la desactiva.
+    sin_actividad_min: float = Field(default=20.0, ge=0)
+    # Reanudación automática: cuando una sesión se corta sola (subagentes o comandos de fondo que
+    # el cierre del run se llevó por delante, error de la API, sin actividad, tiempo agotado), la
+    # bandeja le manda sola el mensaje de «Reanudar» tras `auto_reanudar_espera_s` (se duplica en
+    # cada intento seguido). Tope de intentos seguidos sin un run limpio de por medio; 0 la apaga.
+    # Nunca con el login caducado ni un límite de uso: ahí reintentar solo gasta intentos.
+    auto_reanudar_max: int = Field(default=3, ge=0)
+    auto_reanudar_espera_s: float = Field(default=20.0, ge=0)
+    # Tope de runs de `claude` a la vez en toda la bandeja.
+    # Los que pasan del tope esperan en cola (`queued`) hasta que sale uno. Es uso individual
+    # y normal; sube el número solo si sabes lo que haces con tu propio límite de suscripción.
+    max_runs_simultaneos: int = Field(default=3, ge=1)
+    # En «auto» un clasificador decide cada acción en vez de preguntar (en `claude -p` no hay a
+    # quién). Nunca bypassPermissions.
+    permission_mode: Literal["auto", "acceptEdits", "dontAsk"] = "auto"
+    # Fichero del store si no es `<data_dir>/tablero.db` (una instalación que ya tenía el suyo).
+    store_db: Path | None = None
+    # Compatibilidad con una instalación anterior: nombres de cookie de sesión que también se
+    # aceptan al leer (al escribir se usa siempre `bandeja_sesion`) y prefijos de scope de systemd
+    # de los runs vivos al actualizar (`<prefijo><run>.scope`; los nuevos son `bandeja-run-<run>`).
+    cookie_legado: list[str] = []
+    scopes_legado: list[str] = []
+    # Carpeta de trabajo temporal de los runs. Con ella, es lo único de `/tmp` donde pueden
+    # escribir (privada, 0700, creada antes de cada run); sin ella, una sesión escribe en todo
+    # `/tmp`.
+    scratch: Path | None = None
+    # Claves y suscripciones del Web Push: secretos, nunca dentro de un repo ni del
+    # directorio de datos. Por defecto, `~/.config/bandeja/webpush.json`.
+    push_path: Path | None = None
+    # Claves de OpenCode, un JSON 0600 (`opencode.Claves`): secretos, nunca dentro de un
+    # repo ni del directorio de datos. Por defecto, `~/.config/bandeja/secretos/opencode.json`.
+    opencode_claves: Path | None = None
+    adjuntos_dir: Path | None = None  # por defecto, <data_dir>/adjuntos
+    visuales_dir: Path | None = None  # por defecto, <data_dir>/visuales
+    # El stream-json de cada run, para que sobreviva a un reinicio. Nunca dentro de un repo.
+    runs_dir: Path | None = None  # por defecto, <estado>/runs
+    runs_keep_days: int = 7
+    git: GitPermisos = Field(default_factory=GitPermisos)
+    # Servicios del sistema que una sesión nunca para (`systemctl --user stop …`).
+    servicios_protegidos: list[str] = ["bandeja", "bandeja-cloudflared"]
+    # Servicios (o procesos) que el dictado nunca congela para quedarse con la GPU: patrones
+    # (regex) sobre la unidad de systemd o el nombre del proceso, p. ej. el servidor de una demo
+    # o un modelo local que atiende a alguien. Se suman a `BANDEJA_OIDO_NO_CONGELAR` (coma).
+    gpu_no_congelar: list[str] = []
+    # Rutas que una sesión nunca edita, además de la config de Claude Code.
+    rutas_protegidas: list[str] = [
+        "~/.claude.json",
+        "~/.config/bandeja/**",
+        "~/.cloudflared/**",
+        "~/.ssh/**",
+    ]
+    # Claves de los proveedores de la nube (voz…): un JSON 0600 fuera de repos y datos. Una
+    # extensión que ya guarde las suyas puede apuntarlo a ese fichero (misma forma).
+    claves_path: Path = Field(default_factory=lambda: dir_config() / "secretos" / "claves.json")
+    # Proveedor de voz de serie (`local`, `groq`…): sin él, el primer audio pregunta.
+    voz: str | None = None
+    # Servicio de cuentas (entrar con Google, GitHub o un código por correo; `cuentas.py`). Vacío,
+    # apagado. Nada sale del equipo hasta que se vincula desde Ajustes → Cuenta.
+    cuentas_url: str = Field(
+        default="", pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$"
+    )
+    # Pestaña «Terminal»: una shell real en este equipo, detrás del mismo login. `false` la quita.
+    terminal: bool = True
+    # Extensiones: `paquete.modulo:objeto` (una `Extension` o una función `(cfg) -> Extension`).
+    extensiones: list[str] = []
+    # Ajustes de cada extensión (`[ext.<nombre>]`): el núcleo no los lee.
+    ext: dict[str, dict[str, Any]] = {}
+
+    _abs = field_validator("data_dir", "auth_path", "claves_path", mode="before")(_ruta)
+
+    @field_validator(
+        "plugin_dir",
+        "claude_settings",
+        "respaldo_repo",
+        "adjuntos_dir",
+        "visuales_dir",
+        "runs_dir",
+        "store_db",
+        "scratch",
+        "push_path",
+        "opencode_claves",
+        mode="before",
+    )
+    @classmethod
+    def _opcional_abs(cls, valor: Any) -> Any:
+        return None if valor is None else _ruta(valor)
+
+    @field_validator("add_dirs", mode="before")
+    @classmethod
+    def _lista_abs(cls, valor: Any) -> Any:
+        return [_ruta(v) for v in valor] if isinstance(valor, list) else valor
+
+    @model_validator(mode="after")
+    def _derivadas(self) -> Config:
+        if self.adjuntos_dir is None:
+            self.adjuntos_dir = self.data_dir / "adjuntos"
+        if self.visuales_dir is None:
+            self.visuales_dir = self.data_dir / "visuales"
+        if self.runs_dir is None:
+            self.runs_dir = dir_estado() / "runs"
+        if self.push_path is None:
+            self.push_path = dir_config() / "webpush.json"
+        if self.opencode_claves is None:
+            self.opencode_claves = dir_config() / "secretos" / "opencode.json"
+        if "{scope}" not in self.owner_chat:
+            raise ValueError("owner_chat debe llevar «{scope}»")
+        return self
+
+    # Siempre con valor tras validar (`_derivadas`): para el tipado.
+    @property
+    def adjuntos(self) -> Path:
+        assert self.adjuntos_dir is not None
+        return self.adjuntos_dir
+
+    @property
+    def visuales(self) -> Path:
+        assert self.visuales_dir is not None
+        return self.visuales_dir
+
+    @property
+    def push(self) -> Path:
+        assert self.push_path is not None
+        return self.push_path
+
+    @property
+    def claves_opencode(self) -> Path:
+        assert self.opencode_claves is not None
+        return self.opencode_claves
+
+    @property
+    def runs(self) -> Path:
+        assert self.runs_dir is not None
+        return self.runs_dir
+
+    @property
+    def store_path(self) -> Path:
+        return self.store_db or self.data_dir / "tablero.db"
+
+    @property
+    def dir_sin_proyecto(self) -> Path:
+        """Carpeta de trabajo, vacía, de las conversaciones sin proyecto."""
+        return self.data_dir / "sin-proyecto"
+
+    def owner_de(self, scope_id: str) -> str:
+        return self.owner_chat.replace("{scope}", scope_id)
+
+    def git_de(self, scope_id: str | None) -> GitPermisos:
+        """Permisos de git y gh de un proyecto: el estándar y, encima, su override."""
+        sc = self.scopes.get(scope_id) if scope_id else None
+        if sc is None or sc.git is None:
+            return self.git
+        return self.git.model_copy(update=sc.git.model_dump(exclude_none=True))
+
+    def scope(self, scope_id: str) -> ScopeCfg:
+        try:
+            return self.scopes[scope_id]
+        except KeyError:
+            raise KeyError(f"proyecto desconocido: {scope_id}") from None
+
+
+def cargar_config(path: Path | None = None) -> Config:
+    """La config de `path` (TOML o JSON), o la de `ruta_config()`. Sin fichero, la de serie, salvo
+    que `BANDEJA_CONFIG` la señale a propósito (un run de la bandeja la recibe para cargar las
+    mismas extensiones): ahí un fichero que falta es un error, no la config de serie, que no cierra
+    lo que las extensiones cierran."""
+    ruta = path or ruta_config()
+    if not ruta.is_file():
+        if path is not None or os.environ.get("BANDEJA_CONFIG"):
+            raise FileNotFoundError(f"no existe la configuración {ruta}")
+        return Config()
+    texto = ruta.read_text(encoding="utf-8")
+    datos = json.loads(texto) if ruta.suffix == ".json" else tomllib.loads(texto)
+    return Config.model_validate(datos)
+
+
+def guardar_efectiva(cfg: Config, destino: Path) -> Path:
+    """Escribe la config tal como la usa esta bandeja (privada, 0600) para que otros procesos suyos
+    (el servidor MCP de cada run) carguen exactamente la misma, vengan los ajustes de un TOML o
+    se hayan construido a mano."""
+    destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    texto = json.dumps(cfg.model_dump(mode="json", by_alias=True), ensure_ascii=False)
+    tmp = destino.with_name(f"{destino.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(texto)
+    tmp.replace(destino)
+    return destino
+
+
+def modelo_para(cfg: Config, owner: str) -> str:
+    """Modelo del rol: coincidencia exacta y, si no, el primer patrón que encaje (en orden)."""
+    if owner in cfg.models:
+        return cfg.models[owner]
+    for patron, modelo in cfg.models.items():
+        if fnmatch(owner, patron):
+            return modelo
+    return "sonnet"

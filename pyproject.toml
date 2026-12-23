@@ -1,0 +1,82 @@
+[project]
+name = "bandeja"
+version = "0.4.0"
+description = "Bandeja (Scroll Builder) para Claude Code: chats con claude -p, tablero de tareas, preguntas con botones, adjuntos y voz, ampliable con extensiones."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "starlette>=0.41",
+    # ZoneInfo en sistemas sin base de zonas (contenedores, instalaciones mínimas).
+    "tzdata>=2024.1",
+    "cryptography>=50.0.2",
+    "segno>=1.6",
+    "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+# Dictado con Whisper en el equipo: pesa mucho (CTranslate2 y modelos), por eso es opcional.
+voz = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
+# Reuniones: separar quién habla en cada voz (sherpa-onnx, Apache-2.0; sus modelos se bajan solos).
+reunion = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
+
+[project.scripts]
+bandeja = "bandeja.cli:main"
+scrollbuilder = "bandeja.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "mypy>=1.13",
+    "numpy>=2",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Las imágenes y el vídeo del README y la grabación que los genera no van en el paquete fuente.
+[tool.hatch.build.targets.sdist]
+exclude = ["/docs/img", "/docs/demo"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bandeja"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+packages = ["bandeja"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+# La voz es opcional (`bandeja[voz]`): sin el extra, faster-whisper y numpy no están.
+# `websockets` solo lo importa el puente de Qwen, y solo si la persona activa ese motor.
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*", "numpy", "av", "av.*", "websockets", "websockets.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["bandeja.voz"]
+warn_unused_ignores = false
+
+[tool.ruff.lint.per-file-ignores]
+# Los tests llevan JSON, SVG y JS de ejemplo en una línea: partirlos los hace ilegibles.
+"tests/*" = ["E501"]
+# Las descripciones de las herramientas de la voz son texto en español que ve el modelo: partir las
+# líneas cambia lo que se le manda (y el prompt de cada llamada se compara byte a byte).
+"src/bandeja/llamada/herramientas.py" = ["E501"]
+"src/bandeja/llamada/gestion.py" = ["E501"]

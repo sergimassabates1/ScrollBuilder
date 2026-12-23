@@ -1,0 +1,133 @@
+/* Plugins. Solo tokens de la Bandeja (DESIGN.md). */
+.pl{max-width:900px;margin:0 auto;padding:12px 18px 40px}
+.pl [hidden]{display:none}
+.pl-busca{display:flex;gap:8px;align-items:center}
+.pl-q{flex:1;min-width:0;font:inherit;font-size:13px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.pl-crear svg{width:14px;height:14px}
+.pl-tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-top:10px}
+.pl-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 0;min-height:36px;font-size:13px;font-weight:500;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.pl-tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
+.pl-n{font:500 11px var(--mono);background:var(--hover);border-radius:999px;padding:0 7px}
+.pl-lista{list-style:none;margin:0;padding:0}
+.pl-item{border-bottom:1px solid var(--line);padding:10px 0}
+.pl-fila{display:flex;align-items:center;gap:12px}
+.pl-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:6px;color:var(--muted);background:var(--bg)}
+.pl-ico svg{width:22px;height:22px}
+.pl-ico img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.pl-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;overflow-wrap:anywhere}
+.pl-txt b{font-size:14px;font-weight:600}
+.pl-txt span{font-size:12.5px}
+.pl-txt small{font-size:11.5px;color:var(--muted)}
+.pl-galon{flex:none;width:16px;height:16px;color:var(--faint)}
+.pl-botones{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 52px}
+.pl-pin svg{width:14px;height:14px}
+.pl-pin.on{color:var(--accent)}
+.pl-fav{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;min-height:36px;padding:0 4px;background:none;border:0;cursor:pointer;color:var(--muted);font:500 12px var(--mono)}
+.pl-fav svg{width:16px;height:16px}
+.pl-fav.on{color:var(--accent)}
+.pl-fav.on svg path{fill:currentColor}
+.pl-det{margin:8px 0 0 52px;font-size:12.5px;overflow-wrap:anywhere}
+.pl-det p{margin:0 0 6px}
+.pl-puede{background:var(--hover);border-radius:12px;padding:10px 12px 4px;margin-bottom:8px}
+.pl-puede p{display:flex;gap:8px}
+.pl-puede svg{flex:none;width:14px;height:14px;margin-top:2px}
+.pl-puede svg.si{color:var(--ok)}
+.pl-puede svg.no{color:var(--urgent)}
+.pl-nuevo{margin-left:4px;color:var(--peligro-texto);border-color:var(--urgent)}
+.pl-skills ul{list-style:none;margin:4px 0 8px;padding:0}
+.pl-skills li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pl-skills summary{cursor:pointer;list-style:none}
+.pl-skills summary::-webkit-details-marker{display:none}
+.pl-leer{display:block;margin-top:2px;color:var(--accent);font-weight:500}
+.pl-leer .chev{display:inline-block;width:8px;transition:transform .15s}
+.pl-skills details[open] .chev{transform:rotate(90deg)}
+.pl-skills pre{max-height:260px;overflow:auto;margin:8px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono);font-size:12px;white-space:pre-wrap}
+.pl-nota,.pl-meta{color:var(--muted)}
+.pl-mal{color:var(--peligro-texto)}
+.pl-acciones{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.pl-pie{position:sticky;bottom:0;z-index:1;margin-top:8px;padding:8px 0;background:var(--panel);border-top:1px solid var(--line)}
+.pl-det :is(a,summary,pre){scroll-margin-bottom:110px}
+.pl-pie p:last-child,.pl-pie .pl-acciones{margin-bottom:0}
+.pl-pie .pl-acciones{margin-top:0}
+.pl-hecho{font-size:12px;font-weight:500;color:var(--ok-texto);white-space:nowrap}
+.pl-check,.pl-radio{display:flex;gap:8px;align-items:flex-start;min-height:28px}
+.pl-check input,.pl-radio input{margin:3px 0 0;accent-color:var(--accent)}
+.pl-esperando,.pl-vacio{color:var(--muted);margin:0;padding:18px 0}
+.pl-det .pl-esperando{padding:4px 0}
+.pl-fallo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0}
+.pl-fallo p{margin:0}
+.pl-publicar{max-width:560px;font-size:13px}
+.pl-publicar h2{font-size:14px;font-weight:600;margin:12px 0 8px}
+.pl-publicar h3{font-size:12.5px;font-weight:600;margin:12px 0 4px}
+.pl-quien{border:1px solid var(--line);border-radius:12px;padding:6px 12px 10px;margin:0}
+.pl-quien legend{font-size:12px;color:var(--muted);padding:0 4px}
+.pl-radio{padding:4px 0}
+.pl-radio span{display:flex;flex-direction:column}
+.pl-radio small{color:var(--muted);font-size:12px}
+.pl-datos{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:12px 0 0}
+.pl-datos dt{color:var(--muted)}
+.pl-datos dd{margin:0;overflow-wrap:anywhere}
+.pl-mono{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.pl-ficheros{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.pl-ficheros li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}
+.pl-problemas{color:var(--peligro-texto)}
+.pl-problemas ul{margin:0;padding-left:18px}
+.pl-url{overflow-wrap:anywhere}
+
+/* Un plugin abierto: una línea que dice de quién es y el marco, a todo el alto. */
+#content[class*="montado-p-"]{display:flex;flex-direction:column;overflow:hidden}
+.pl-abierto{flex:1;min-height:0;display:flex;flex-direction:column}
+.pl-abierto iframe{flex:1;min-height:0;width:100%;border:0;background:var(--panel)}
+.pl-barra{display:flex;align-items:center;gap:6px;padding:4px 12px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.pl-barra .pl-aviso{flex:0 1 auto;min-width:0}
+.pl-barra .pl-aviso .btn{max-width:100%;height:auto;min-height:26px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.pl-barra .pl-mensaje{border-color:var(--accent);color:var(--text)}
+.pl-barra span:not(.pl-aviso){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-abierto .pl-fallo{padding:18px}
+
+/* El icono propio de un plugin en la barra y en «Más». */
+.nav-img{flex:none;width:14px;height:14px;object-fit:contain}
+.mf-ic .nav-img,.bb-ic .nav-img{width:18px;height:18px}
+
+@media (max-width:760px){
+.pl{padding:10px 14px 30px}
+.pl-busca{flex-wrap:wrap}
+.pl-q{flex:1 1 100%;font-size:16px;padding:9px 10px}
+.pl-crear{margin-left:auto}
+.pl .btn{min-height:36px}
+.pl-botones,.pl-det{margin-left:0}
+.pl-pin{display:none}
+}
+.pl-recom{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:12px 0}
+.pl-recom h3{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 0}
+.pl-recom .pl-item:last-child{border-bottom:0}
+
+/* El chat abierto en un espacio dice de quién lleva instrucciones: se leen y se quitan ahí. */
+.pl-esp{position:relative;font-size:12px}
+.pl-esp summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted);max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-esp summary::-webkit-details-marker{display:none}
+.pl-esp>div{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(340px,86vw);padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.pl-esp p{margin:0 0 8px}
+.pl-esp pre{margin:0 0 10px;max-height:220px;overflow:auto;white-space:pre-wrap;font:12px/1.5 var(--font);color:var(--muted)}
+/* El chat acoplado bajo un plugin (DESIGN.md §5): lo pinta la Bandeja, nunca el plugin. */
+.pl-ac{flex:none;margin:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.pl-ac-caja{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:7px 8px 7px 14px}
+.pl-ac-caja:focus-within{border-color:var(--accent)}
+.pl-ac-cab{display:flex;align-items:center;gap:8px}
+.pl-ac-sobre{flex:1;min-width:0;font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.pl-ac-campo::placeholder{color:var(--muted);opacity:1}
+.pl-ac-sobre[hidden],.pl-ac-estado[hidden]{display:none}
+.pl-ac-fila{display:flex;align-items:flex-end;gap:8px}
+.pl-ac-campo{flex:1;min-width:0;border:0;outline:0;resize:none;background:none;color:var(--text);font:14px/1.45 var(--font,inherit);padding:5px 0;max-height:120px}
+.pl-ac-proy{max-width:150px;height:22px;margin-left:auto;border:0;background:none;color:var(--muted);font-size:12px;text-overflow:ellipsis}
+.pl-ac-enviar{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
+.pl-ac-enviar svg{width:14px;height:14px}
+.pl-ac-enviar:disabled{background:var(--hover);color:var(--muted);cursor:default}
+.pl-ac-estado{max-width:760px;margin:0 auto 7px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text)}
+.pl-ac-dice{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pl-ac-punto{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.pl-ac-estado[data-e=va] .pl-ac-punto{background:var(--s-prog);animation:pl-late 1.4s ease-in-out infinite}
+.pl-ac-estado[data-e=mal] .pl-ac-punto{background:var(--urgent)}
+@keyframes pl-late{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.pl-ac-estado[data-e=va] .pl-ac-punto{animation:none}}
+@media (max-width:760px){.pl-barra{flex-wrap:wrap}.pl-barra .pl-aviso:has(>:not([hidden])){order:9;flex:1 0 100%}.pl-barra .pl-aviso .btn{min-height:44px}.pl-ac{padding:6px 10px 8px}.pl-ac-campo{font-size:16px}.pl-ac-proy{max-width:110px;height:32px}.pl-ac-enviar{width:44px;height:44px}.pl-ac-estado .btn{min-height:44px}.pl-ac-campo{padding:10px 0}}

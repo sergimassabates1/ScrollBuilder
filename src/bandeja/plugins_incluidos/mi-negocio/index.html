@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Negocio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:18px 18px 48px;background:var(--panel);color:var(--text);font:14px/1.45 var(--font)}
+main{max-width:920px;margin:0 auto}
+h1{font-size:18px;font-weight:600;margin:0}
+h1::first-letter{text-transform:uppercase}
+p{margin:0}
+button,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:36px;padding:6px 11px;max-width:100%}
+button{cursor:pointer}
+button:hover{background:var(--hover)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gris{color:var(--muted);font-size:12.5px}
+.cab,.dia{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cab{justify-content:space-between;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs{display:flex}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);min-height:44px;background:none}
+.tabs button[aria-selected=true]{border-color:var(--accent);color:var(--text);font-weight:600}
+.dia h1{flex:1;min-width:190px}
+.dia button{min-width:38px}
+.cifras{display:flex;border:1px solid var(--line);border-radius:12px;margin:14px 0}
+.cifras div{flex:1;min-width:0;padding:10px 14px}
+.cifras div+div{border-left:1px solid var(--line)}
+.cifras b{display:block;font:600 21px/1.3 var(--mono)}
+.cifras span{color:var(--muted);font-size:12px}
+ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:56px;padding:7px 0;border-bottom:1px solid var(--line)}
+li .h{font:600 14px var(--mono)}
+li b,li small{display:block;overflow-wrap:anywhere}
+li small{color:var(--muted)}
+li .e{font-family:var(--mono);font-size:13px}
+li.ok .h,li.ok b{color:var(--muted);font-weight:500}
+li.ya{box-shadow:inset 3px 0 var(--accent);padding-left:10px}
+.acc{display:flex;gap:6px;flex-wrap:wrap}
+li .acc{grid-column:2/-1;padding-bottom:6px}
+li .quien{grid-column:1/3;display:grid;grid-template-columns:52px minmax(0,auto) 14px;justify-content:start;align-items:center;gap:0 10px;border:0;background:none;padding:4px 0;text-align:left;min-height:44px;min-width:0}
+li .quien::after{content:"›";color:var(--muted);font-size:17px;line-height:1}
+li .quien[aria-expanded=true]::after{transform:rotate(90deg)}
+li .cobrar{min-width:104px}
+li .cobrada{min-width:104px;text-align:center;color:var(--muted);font-size:13px}
+li .cobrada::before{content:"✓ ";color:var(--ok);font-weight:700}
+form h1,form #falta{grid-column:1/-1}
+#falta{font-size:13px;font-weight:600;border-left:3px solid var(--urgent);padding-left:8px}
+#falta:empty{display:none}
+form{display:grid;grid-template-columns:2fr 2fr 1.3fr 1fr .8fr;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}
+form label{font-size:12px;color:var(--muted);min-width:0}
+form input{display:block;width:100%;margin-top:3px;color:var(--text)}
+form .acc{grid-column:1/-1}
+.vacio{padding:34px 0;text-align:center;color:var(--muted)}
+#aviso{position:sticky;bottom:10px;margin:14px auto 0;width:max-content;max-width:100%;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 14px}
+#aviso button{border-radius:999px}
+@media(max-width:600px){
+body{padding:10px 14px 36px}
+button,input{min-height:44px}
+input{font-size:16px}
+form{grid-template-columns:1fr 1fr}
+form label:first-of-type{grid-column:1/-1}
+li{grid-template-columns:48px minmax(0,1fr) auto auto;gap:8px;padding:5px 0}
+li .cobrar,li .cobrada{min-width:84px}
+li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
+.cifras div{padding:9px 10px}
+.cifras b{font-size:18px}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="cab" id="cab">
+    <div class="tabs" role="tablist"><button id="t-hoy" role="tab" aria-selected="true">Citas</button><button id="t-cli" role="tab" aria-selected="false">Clientes</button></div>
+    <button class="pri" id="nueva">Nueva cita</button>
+  </div>
+  <form id="f" hidden>
+    <h1 id="f-titulo">Nueva cita</h1>
+    <label>Cliente<input name="cliente" required maxlength="80" list="conocidos" autocomplete="off"></label>
+    <label>Servicio<input name="servicio" maxlength="80" autocomplete="off"></label>
+    <label>Día<input name="fecha" type="date" required></label>
+    <label>Hora<input name="hora" type="time" required></label>
+    <label>Euros<input name="importe" type="number" min="0" max="99999" step="0.01" inputmode="decimal"></label>
+    <p id="falta" role="alert"></p>
+    <div class="acc"><button class="pri" type="button" id="guardar">Guardar cita</button><button type="button" id="cerrar">Cancelar</button></div>
+  </form>
+  <datalist id="conocidos"></datalist>
+  <section id="hoy">
+    <div class="dia"><h1 id="titulo"></h1><button id="antes" aria-label="Día anterior">‹</button><button id="ahora">Hoy</button><button id="luego" aria-label="Día siguiente">›</button></div>
+    <div class="cifras"><div><b id="c-caja">0 €</b><span>Cobrado</span></div><div><b id="c-falta">0 €</b><span>Por cobrar</span></div><div><b id="c-prox">–</b><span>Próxima cita</span></div></div>
+    <ul id="lista"></ul>
+    <p class="vacio" id="nada" hidden>Sin citas este día. Pulsa «Nueva cita» o cuéntaselo al Ayudante: «Ana viene mañana a las cinco».</p>
+  </section>
+  <section id="cli" hidden>
+    <input id="q" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente" style="width:100%;margin-bottom:12px">
+    <ul id="clientes"></ul>
+    <p class="vacio" id="nadie" hidden>Los clientes salen solos de tus citas.</p>
+  </section>
+  <div id="aviso" role="status" hidden><span></span><button type="button">Deshacer</button></div>
+</main>
+<script>
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const dos = (n) => String(n).padStart(2, "0");
+  const iso = (d) => d.getFullYear() + "-" + dos(d.getMonth() + 1) + "-" + dos(d.getDate());
+  const mover = (f, n) => { const d = new Date(f + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
+  const euros = (n) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " €";
+  const texto = (v) => String(v == null ? "" : v).trim().slice(0, 80);
+  const llano = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const TOPE = 230000; // el sitio de un plugin es de 256 KB
+  let D = { citas: [], oidas: {} }, dia = iso(new Date()), editando = null, original = null, abierta = "", cual = "hoy", cargado = false, reloj = 0;
+
+  function el(tag, clase, contenido) {
+    const n = document.createElement(tag);
+    if (clase) n.className = clase;
+    if (contenido !== undefined) n.textContent = contenido;
+    return n;
+  }
+  function avisar(t, deshacer) {
+    const a = $("aviso"), b = a.querySelector("button");
+    a.querySelector("span").textContent = t;
+    b.hidden = !deshacer;
+    b.onclick = () => { a.hidden = true; deshacer(); };
+    a.hidden = false;
+    clearTimeout(reloj); reloj = setTimeout(() => { a.hidden = true; }, 8000);
+  }
+  const sano = (d) => (d && Array.isArray(d.citas) ? { citas: d.citas, oidas: d.oidas && typeof d.oidas === "object" ? d.oidas : {} } : { citas: [], oidas: {} });
+  const de = (id) => D.citas.find((c) => c.id === id);
+  // Todo cambio se hace sobre lo que hay guardado en ese momento, no sobre lo que se leyó al abrir: el móvil y el
+  // ordenador pueden tener la agenda abierta a la vez. `hacer` devuelve false si no hay nada que guardar.
+  let cola = Promise.resolve();
+  function cambiar(hacer) {
+    if (!cargado) return cola; // sin haber leído lo que hay, no se pisa
+    cola = cola.then(async () => {
+      const antes = JSON.stringify(D);
+      // Si otra pantalla o Claude guarda entre medias, se rechaza: se vuelve a leer y se repite el cambio.
+      for (let intento = 1; ; intento++) {
+        const { datos, version } = await window.bandeja.leerConVersion();
+        D = sano(datos);
+        if (hacer() === false) break;
+        try { await window.bandeja.guardar(JSON.parse(JSON.stringify(D)), version); break; }
+        catch (e) { if (e.message !== "cambiado" || intento >= 5) throw e; }
+      }
+      if (JSON.stringify(D) !== antes) pintar();
+      return true;
+    }).catch(async () => {
+      avisar("No se ha podido guardar. Vuelve a intentarlo.");
+      try { D = sano(await window.bandeja.leer()); pintar(); } catch (_) { /* sin conexión: se ve lo último leído */ }
+      return false;
+    });
+    return cola;
+  }
+  // Una cita válida, o null: lo que llega del chat puede traer una fecha imposible.
+  function cita(c) {
+    const f = texto(c.fecha), h = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(texto(c.hora)), n = Number(c.importe) || 0;
+    if (!texto(c.cliente) || !h || !/^\d{4}-\d\d-\d\d$/.test(f) || mover(f, 0) !== f) return null;
+    return { id: Math.random().toString(36).slice(2, 10), cliente: texto(c.cliente), servicio: texto(c.servicio), fecha: f, hora: dos(h[1]) + ":" + h[2], importe: Math.min(Math.max(n, 0), 99999), cobrada: false };
+  }
+  // Lo que Claude apuntó de los chats. Una corrección repite el `id` con otro `cuando`. De cada cita se recuerda lo que
+  // se oyó (`oida`: día y hora; `dicho`: el resto): lo que ya no es igual lo cambió la persona, o Claude en otro chat, y
+  // eso manda. Lo demás se corrige.
+  const OIDOS = ["cliente", "servicio", "importe"];
+  const movida = (c) => c.fecha + c.hora !== c.oida;
+  const tocada = (c) => movida(c) || (c.dicho ? OIDOS.some((k) => c[k] !== c.dicho[k]) : !!c.mano);
+  function corregir(y, c) { // devuelve si lo dicho choca con lo que alguien cambió
+    let choca = false;
+    const vieja = y.mano && !y.dicho; // cambiada a mano antes de que se recordara lo oído: manda entera
+    if (!vieja && !movida(y)) Object.assign(y, { fecha: c.fecha, hora: c.hora });
+    else if (y.oida !== c.oida && y.fecha + y.hora !== c.oida) choca = true;
+    for (const k of OIDOS) {
+      if (!vieja && (!y.dicho || y[k] === y.dicho[k])) y[k] = c[k];
+      else if (y.dicho && c[k] !== y.dicho[k] && c[k] !== y[k]) choca = true;
+    }
+    Object.assign(y, { oida: c.oida, sola: c.sola });
+    if (!vieja) y.dicho = c.dicho;
+    return choca;
+  }
+  function oir(entregas) {
+    let nuevas = 0, dudas = 0, cambia = false;
+    const quitadas = [];
+    for (const e of entregas.slice().reverse()) {
+      if (e.via !== "chat" || !e.id || !e.datos || !Array.isArray(e.datos.citas)) continue;
+      // De cada entrega se guarda [cuándo, ...sus citas]; antes, solo el cuándo.
+      const [visto, ...antes] = [].concat(D.oidas[e.id] || []), solo = typeof D.oidas[e.id] === "string";
+      if (visto === e.cuando && !solo) continue;
+      const llegan = [], rotas = []; // rotas: los clientes de las que no se entienden (sin hora, «5pm»…)
+      for (const x of e.datos.citas) { const c = cita(x || {}); if (c) llegan.push(c); else rotas.push(llano(texto(x && x.cliente))); }
+      const suyo = (c) => llano((c.dicho || c).cliente), rota = (n) => rotas.some((r) => !r || r === n);
+      const clave = (c) => suyo(c) + "|" + c.oida;
+      for (const c of llegan) {
+        // `sola`: ese cliente solo tenía esa cita.
+        c.de = e.id; c.oida = c.fecha + c.hora;
+        c.dicho = { cliente: c.cliente, servicio: c.servicio, importe: c.importe };
+        c.sola = llegan.filter((y) => llano(y.cliente) === llano(c.cliente)).length === 1 && !rota(llano(c.cliente));
+      }
+      const quedan = D.citas.filter((c) => c.de === e.id);
+      if (visto === e.cuando) { // oída por la versión de antes: se completa lo que no recordaba
+        for (const c of llegan) {
+          const mismas = quedan.filter((y) => !y.dicho && y.oida === c.oida);
+          const y = mismas.find((z) => llano(z.cliente) === llano(c.cliente)) || (mismas.length === 1 ? mismas[0] : null);
+          if (y) y.dicho = c.dicho;
+        }
+        D.oidas[e.id] = [e.cuando, ...llegan.map(clave)]; cambia = true;
+        continue;
+      }
+      dudas += rotas.length;
+      // Las que se oyeron y ya no están: alguien las quitó.
+      const faltan = antes.slice();
+      for (const c of quedan) { const i = faltan.indexOf(clave(c)); if (i >= 0) faltan.splice(i, 1); }
+      const pareja = (c, vale) => {
+        const i = quedan.findIndex((y) => suyo(y) === suyo(c) && vale(y));
+        return i < 0 ? null : quedan.splice(i, 1)[0];
+      };
+      // Primero las que se dijeron igual; luego, la única de ese cliente. Sin pareja clara se añade: repetir se ve, perder no.
+      const casadas = new Map(llegan.map((c) => [c, pareja(c, (y) => y.oida === c.oida)]));
+      for (const c of llegan) {
+        const y = casadas.get(c) || (c.sola ? pareja(c, (z) => z.sola) : null);
+        if (y) { if (corregir(y, c)) dudas++; }
+        else if (faltan.includes(clave(c))) { faltan.splice(faltan.indexOf(clave(c)), 1); quitadas.push(c.cliente); } // no vuelve sola
+        else { D.citas.push(c); nuevas++; }
+      }
+      // Las que ya no se dicen se van, salvo la cobrada, la que alguien cambió y la de quien llega sin entenderse.
+      const fuera = new Set(quedan.filter((c) => !c.cobrada && !tocada(c) && !rota(suyo(c))));
+      dudas += quedan.filter((c) => !c.cobrada && tocada(c) && !rota(suyo(c))).length;
+      D.citas = D.citas.filter((c) => !fuera.has(c));
+      D.oidas[e.id] = [e.cuando, ...llegan.map(clave)]; cambia = true;
+    }
+    if (dudas) avisar(dudas === 1 ? "Una cita del chat no ha quedado clara: revísala." : dudas + " citas del chat no han quedado claras: revísalas.");
+    else if (quitadas.length) avisar("Ya se había quitado y no se ha vuelto a apuntar: " + quitadas.join(", ") + ".");
+    else if (nuevas) avisar(nuevas === 1 ? "Una cita apuntada desde el chat." : nuevas + " citas apuntadas desde el chat.");
+    if (!cambia) return false;
+    // Solo se recuerdan las que aún pueden volver.
+    const vivas = new Set(entregas.map((e) => e.id));
+    for (const k of Object.keys(D.oidas)) if (!vivas.has(k)) delete D.oidas[k];
+    return true;
+  }
+  // Del formulario solo cuenta lo que se cambió en él: lo demás pudo cambiarlo Claude mientras estaba abierto.
+  function editar(x, antes, c) {
+    for (const k of [...OIDOS, "fecha", "hora"]) if (c[k] !== antes[k]) x[k] = c[k];
+    x.mano = true;
+  }
+  const orden = (a, b) => (a.fecha + a.hora < b.fecha + b.hora ? -1 : 1);
+
+  function pintar() {
+    const hoy = iso(new Date()), ya = dos(new Date().getHours()) + ":" + dos(new Date().getMinutes());
+    $("titulo").textContent = new Date(dia + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+    const cs = D.citas.filter((c) => c.fecha === dia).sort(orden);
+    const suma = (cobrada) => euros(cs.filter((c) => c.cobrada === cobrada).reduce((n, c) => n + c.importe, 0));
+    const prox = D.citas.filter((c) => !c.cobrada && c.fecha === hoy && c.hora >= ya).sort(orden)[0];
+    $("c-caja").textContent = suma(true);
+    $("c-falta").textContent = suma(false);
+    $("c-prox").textContent = prox ? prox.hora : "–";
+    $("nada").hidden = !cargado || cs.length > 0;
+    $("lista").hidden = !cs.length;
+    $("lista").replaceChildren(...cs.map((c) => {
+      const li = el("li", (c.cobrada ? "ok" : "") + (c === prox ? " ya" : "")), q = el("button", "quien");
+      const boton = (nombre, hacer, clase) => {
+        const n = el("button", clase || "", nombre);
+        n.setAttribute("aria-label", nombre + ": " + c.cliente + ", " + c.hora);
+        n.onclick = hacer;
+        return n;
+      };
+      const cobrar = (si) => () => { abierta = ""; cambiar(() => { const x = de(c.id); if (!x) return false; x.cobrada = si; return true; }); };
+      const nombre = el("span");
+      nombre.append(el("b", "", c.cliente), el("small", "", c.servicio || "Sin servicio"));
+      q.append(el("span", "h", c.hora), nombre);
+      q.setAttribute("aria-expanded", String(abierta === c.id));
+      q.onclick = () => { abierta = abierta === c.id ? "" : c.id; pintar(); };
+      li.append(q, el("span", "e", euros(c.importe)), c.cobrada ? el("span", "cobrada", "Cobrada") : boton("Cobrar", cobrar(true), "cobrar"));
+      if (abierta === c.id) {
+        const acc = el("div", "acc");
+        if (c.cobrada) acc.append(boton("Deshacer cobro", cobrar(false)));
+        acc.append(boton("Cambiar", () => abrir(c)), boton("Quitar", () => {
+          cambiar(() => {
+            D.citas = D.citas.filter((x) => x.id !== c.id);
+            avisar("Cita de " + c.cliente + " quitada.", () => cambiar(() => { if (!de(c.id)) D.citas.push(c); }));
+          });
+        }));
+        li.append(acc);
+      }
+      return li;
+    }));
+    pintarClientes(hoy);
+  }
+  function pintarClientes(hoy) {
+    const m = new Map();
+    for (const c of D.citas) {
+      const k = llano(c.cliente), x = m.get(k) || { nombre: c.cliente, veces: 0, total: 0, ultima: "", sig: "" };
+      x.veces++;
+      if (c.cobrada) x.total += c.importe;
+      if (c.fecha <= hoy && c.fecha > x.ultima) x.ultima = c.fecha;
+      if (c.fecha > hoy && (!x.sig || c.fecha < x.sig)) x.sig = c.fecha;
+      m.set(k, x);
+    }
+    const todos = [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")), q = llano($("q").value.trim());
+    const corta = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    $("conocidos").replaceChildren(...todos.slice(0, 300).map((x) => { const o = el("option"); o.value = x.nombre; return o; }));
+    $("clientes").replaceChildren(...todos.filter((x) => llano(x.nombre).includes(q)).map((x) => {
+      const li = el("li"), d = el("div");
+      d.append(el("b", "", x.nombre), el("small", "", [x.sig ? "Próxima: " + corta(x.sig) : "", x.ultima ? "Última: " + corta(x.ultima) : ""].filter(Boolean).join(" · ")));
+      li.append(el("span", "h", x.veces + "×"), d, el("span", "e", euros(x.total)));
+      return li;
+    }));
+    $("clientes").hidden = !todos.length;
+    $("nadie").hidden = !cargado || todos.length > 0;
+  }
+  const campo = (n) => $("f").elements.namedItem(n);
+  function abrir(c) {
+    editando = c ? c.id : null;
+    original = c ? { ...c } : null;
+    campo("cliente").value = c ? c.cliente : "";
+    campo("servicio").value = c ? c.servicio : "";
+    campo("fecha").value = c ? c.fecha : dia;
+    campo("hora").value = c ? c.hora : "";
+    campo("importe").value = c && c.importe ? c.importe : "";
+    $("falta").textContent = "";
+    $("f-titulo").textContent = c ? "Cambiar cita" : "Nueva cita";
+    formulario(true);
+    campo("cliente").focus();
+  }
+  function apuntar() {
+    if ($("guardar").disabled) return;
+    const c = cita({ cliente: campo("cliente").value, servicio: campo("servicio").value, fecha: campo("fecha").value, hora: campo("hora").value, importe: campo("importe").value });
+    if (!c) { $("falta").textContent = "Faltan el cliente, el día o la hora."; return; }
+    if (!editando && JSON.stringify(D).length > TOPE) { $("falta").textContent = "No caben más citas: quita las antiguas."; return; }
+    const id = editando, antes = original;
+    $("guardar").disabled = true;
+    $("falta").textContent = "";
+    // Se cierra cuando está guardada: si falla, lo escrito sigue ahí.
+    cambiar(() => {
+      const x = id && de(id);
+      if (x) editar(x, antes, c);
+      else D.citas.push(c);
+    }).then((bien) => {
+      $("guardar").disabled = false;
+      if (!bien) { $("falta").textContent = "No se ha guardado. Vuelve a intentarlo."; return; }
+      dia = c.fecha; editando = null; abierta = ""; cual = "hoy";
+      formulario(false); pintar();
+    });
+  }
+  // El formulario va solo: así cabe en un móvil y no compite con «Nueva cita».
+  function formulario(si) { $("f").hidden = !si; $("cab").hidden = si; pestana(cual); }
+  function pestana(k) {
+    cual = k;
+    for (const x of ["hoy", "cli"]) { $(x).hidden = x !== k || !$("f").hidden; $("t-" + x).setAttribute("aria-selected", String(x === k)); }
+  }
+  $("t-hoy").onclick = () => pestana("hoy");
+  $("t-cli").onclick = () => pestana("cli");
+  $("nueva").onclick = () => abrir();
+  $("cerrar").onclick = () => { editando = null; formulario(false); };
+  $("guardar").onclick = apuntar;
+  $("f").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); apuntar(); } });
+  $("antes").onclick = () => { dia = mover(dia, -1); pintar(); };
+  $("luego").onclick = () => { dia = mover(dia, 1); pintar(); };
+  $("ahora").onclick = () => { dia = iso(new Date()); pintar(); };
+  $("q").oninput = () => pintarClientes(iso(new Date()));
+
+  pintar();
+  const escuchar = () => window.bandeja.entregas().then((e) => cambiar(() => oir(Array.isArray(e) ? e : []))).catch(() => null);
+  window.bandeja.leer().then((d) => {
+    D = sano(d);
+    cargado = true;
+    pintar();
+    escuchar();
+    setInterval(escuchar, 20000);
+  }).catch(() => { $("nueva").disabled = true; avisar("No se han podido leer tus citas. Pulsa «Recargar»."); });
+})();
+</script>
+</body>
+</html>
