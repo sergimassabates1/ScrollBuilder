@@ -5,6 +5,37 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.5.0 · 2026-12-23 · Empieza en el móvil y tareas automáticas
+
+- **README más corto:** el problema, qué hace y cómo se instala. El detalle pasa a la [guía](docs/guia.md) ([en inglés](docs/guide.md)).
+- **Los plugins pueden proponer publicaciones en X y LinkedIn:** cada una sale solo cuando la confirmas tú. Conectas tu propia app de cada red y las claves se guardan en tu equipo. También pueden guardar imágenes y vídeos, y tienen el mismo micro que el chat. **Revisa al actualizar:** son permisos nuevos; un plugin que los use te los enseña antes de instalarlo o actualizarlo. Es nuevo y aún no se ha probado con cuentas reales.
+- **Las preguntas del chat se ven como en el Feed:** todas, también los permisos, son el mismo post: proyecto, título grande, el porqué, las respuestas y «Comentar». Lo demás va tras «Ver más».
+- **Las estrellas de los plugins suman dentro de Scroll Builder:** ya no hace falta cuenta de GitHub ni permisos. Se manda qué plugin es y una marca al azar, sin tu nombre; al quitarla, se borra. Sin conexión queda guardada y sale después. **Revisa al actualizar:** las que diste antes siguen marcadas pero no suman; quítalas y ponlas otra vez si quieres que cuenten.
+- **Lo que tienes que hacer tú en el ordenador ya no parece una pregunta:** en el Feed sale como «Acción en tu PC», con su color, los pasos numerados y cada comando en una línea que se desliza, con su icono de copiar (y **Copiar todo** si hay varios seguidos). Con muchos pasos la lista se desliza por dentro y el post no crece. Las direcciones del Feed son enlaces. Se contesta con «Hecho» o «Ahora no». En el chat y en la Bandeja los comandos se copian igual.
+- **En inglés, Ajustes → Acceso ya no dice «ACTIVO», «ACTIVANDO» ni «CONECTANDO»:** salen en inglés.
+- **El aviso de dictados pendientes ya no tapa lo que escribes** al cerrar el teclado del móvil. Si un
+  dictado falla, dice por qué, y si se corta la conexión mientras baja el modelo de voz deja de enseñar
+  un porcentaje parado.
+- **Una tarea de Claude ya no se queda sin botón:** si la paraste, la ficha dice «En pausa: la paraste tú»; si quedó en marcha sin nadie, lo dice también. En las dos, **Que siga Claude** o **La hago yo** con un toque. Y darle una tarea a Claude justo después de escribir en su chat ya no la hace esperar 24 horas.
+- **Tareas automáticas, si tú quieres:** en Ajustes, enciende un proyecto y, en la ficha de una tarea, pulsa «Que la haga Claude». Claude trabaja solo las que sean suyas y otra conversación revisa cada entrega. De 1 a 3 a la vez; para al 50, 70 o 90 % de tu límite semanal y, tras 3 intentos o 3 revisiones, te pregunta; al contestar, la tarea queda como tuya. Si Claude no tiene la sesión iniciada o está fallando, espera y te lo dice. Si escribes en la conversación de una tarea, no lanza otra encima durante 24 horas. Las tareas que cree trabajando solo quedan para ti. **Revisa al actualizar:** viene apagado y es nuevo: con Claude real solo se ha probado una tarea pequeña de principio a fin. Antes de encenderlo, mira qué puede hacer Claude en GitHub (`git = …` en la config; si tu instalación es antigua y no tiene esa línea, push, PR y merge están encendidos): los permisos son los de tus conversaciones. Empieza con un proyecto, una a la vez y el 50 %.
+- **Codex, escribir durante una pausa:** si ChatGPT pide «demasiadas peticiones» y escribes o pulsas «Reanudar» en ese minuto, el mensaje espera y lo contesta Codex; antes la conversación pasaba a Claude. La pantalla lo dice y puedes pararlo. Y si contesta Claude porque Codex no puede (sin plan o sin sesión), la caja y el selector lo dicen.
+- **Codex, dos detalles:** tras un «demasiadas peticiones» pasajero, el reintento automático espera a que Codex vuelva y lo contesta él. Y con Codex elegido, la caja de texto ya no nombra a Claude.
+- **Codex falla con más claridad:** un «demasiadas peticiones» pasajero de ChatGPT ya no aparta Codex una hora como si hubieras agotado tu plan (solo un minuto). Y si Claude no puede correr, el error dice qué le falta a Codex: instalarlo, `codex login` o esperar a que vuelva el límite.
+- **Cabecera del móvil en una sola fila:** con varios anillos de suscripción, el botón de Ajustes bajaba a una segunda fila. La cabecera del móvil ya no enseña la fecha.
+- **Ajustes ya no se tapa con un cargador gigante:** mientras llegaba «Respuestas más cortas» salía un «Cargando…» en mitad de la pantalla, encima del resto. Ahora espera dentro de su bloque, como los demás.
+- **Empieza en el móvil y termina en el ordenador:** la página `start` de la web prepara tu usuario, el idioma y hasta tres proyectos, y lo guardas con tu cuenta o te lo mandas en un enlace para seguir en el ordenador. El instalador lo recoge con `--setup=CÓDIGO` (`init --desde-movil`), pide la contraseña y, si dices que sí, crea las carpetas en `~/scrollbuilder`. El código nunca lleva contraseñas; si usas la cuenta, lo guardamos 30 días, y con el enlace no pasa por ningún servidor nuestro. Una instalación que ya existe no cambia.
+- **«Repasar al parar» usa siempre large-v3:** en un equipo sin NVIDIA repasaba con `small` (o el Whisper
+  que hubieras elegido) y podía cambiar el texto por otro peor. Si lo tienes encendido, la primera vez
+  se baja large-v3 (unos 3 GB); si no llega a tiempo, se queda el texto que ya veías.
+- **Un concepto ya construido no vuelve al Feed:** si en el mismo turno Claude enseña la captura de lo
+  hecho, o la tarea ya está entregada con ella, la imagen generada con IA de antes no sale como carta.
+  Sigue en la conversación.
+- **El aviso de datos de uso es más exacto:** la base de datos está en la UE, pero Cloudflare es una empresa de EE. UU. y puede tratar datos (también la IP) fuera de la UE, y el aviso lo dice con sus garantías. Las pantallas que se cuentan por su nombre quedan claras (el Feed y los plugins van juntos) y «favorito» pasa a «estrella». No cambia lo que se manda ni para qué: no se vuelve a preguntar.
+- **Tareas automáticas, repartidas en la semana:** en Ajustes hay un interruptor nuevo, «Repartir el límite en la semana», apagado de serie. Encendido, no arranca trabajo nuevo si ya llevas gastada la parte de tu límite que toca a esa altura (a mitad de semana, la mitad; el primer día, una séptima parte), y la pantalla lo dice.
+- **Con la app en inglés, Claude contesta en inglés:** respuestas, preguntas y botones. Antes a veces
+  salían en español, porque las instrucciones que recibe lo están. Si le escribes en otro idioma, usa
+  ese. En español no cambia nada.
+
 ## 0.4.2 · 2026-12-23 · Cuenta cómo te fue al instalar
 
 - **Cuenta cómo te fue al instalar:** el README enlaza una plantilla de incidencia de un minuto (funcionó o no, sistema y paso donde te atascaste, sin datos personales).

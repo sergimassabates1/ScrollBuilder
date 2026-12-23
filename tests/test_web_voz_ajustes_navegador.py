@@ -125,6 +125,8 @@ def test_la_primera_vez_se_espera_a_la_descarga_y_no_se_pregunta_nada(
             "voz_primera_vez_navegador.js", url, carpeta_capturas(tmp_path), 90, extra=[caso]
         )
     assert "se escribirá solo al acabar de descargar la voz (30 %)" in res["tira"]
+    assert "se transcribirá al volver la conexión" in res["tiraSinPc"]
+    assert "%" not in res["tiraSinPc"]
     assert res["libre"] and res["pisa"] == [False, False, False]
     assert res["texto"].split() == ["escribo", "otra", "cosa"] + (
         ["hola", "de", "verdad"] if caso == "acaba" else []

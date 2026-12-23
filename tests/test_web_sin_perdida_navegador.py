@@ -133,6 +133,7 @@ def test_un_dictado_sin_transcribir_se_ofrece_al_reabrir_la_pagina(corrida: dict
     assert "sin transcribir" in corrida["filaE"]
     assert "hola equipo" in corrida["filaETrasTranscribir"]
     assert corrida["guardadosTrasE"] == {"items": 0, "trozos": 0}
+    assert corrida["pisaSinTeclado"] is False  # la tira no tapa la primera línea
 
 
 def test_reenviar_un_dictado_fallido_escribe_el_texto_antes_de_borrar_el_audio(
@@ -140,7 +141,7 @@ def test_reenviar_un_dictado_fallido_escribe_el_texto_antes_de_borrar_el_audio(
 ) -> None:
     """Si «Reenviar» confirmaba el audio sin dejar el texto en ningún sitio, la cola borraba el audio y el
     dictado entero se perdía."""
-    assert "no se pudo" in corrida["filaF"]
+    assert "no se pudo transcribir (fallo del oído)." in corrida["filaF"]
     assert corrida["guardadosF"]["items"] == 1 and corrida["guardadosF"]["trozos"] > 0
     assert "hola equipo" in corrida["filaFTrasReenviar"]  # el texto está a la vista...
     assert corrida["guardadosTrasF"] == {

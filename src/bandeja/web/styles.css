@@ -404,6 +404,13 @@ details.dlog>summary{cursor:pointer;padding:8px 0;font-size:12px;color:var(--mut
 .mtabs button{padding:6px 11px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
 .mtabs button.on{background:var(--hover);color:var(--text)}
 .top,.filters,.grp,.gsub{padding-left:16px;padding-right:16px}
+.top{flex-wrap:nowrap} /* una sola fila: sin la fecha (la da el móvil); si aún no cabe, ceden el título y el estado */
+.top h1,.top .sync{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .sync{display:block}
+.top .sync i{display:inline-block;margin-right:6px;vertical-align:middle}
+.top .date{display:none}
+.top .uso{flex:none}
+.top .uso-btn{white-space:nowrap}
 .row,.scard .row,.inbox .row{padding:0 16px;gap:8px}
 .row .id{display:none}
 .row .meta .tag:not(.role):not(.overdue):not(.nodel){display:none}
@@ -1473,8 +1480,33 @@ a.vis-medio{cursor:pointer}
 .b-avisos-caja{display:flex;justify-content:flex-end;margin:6px 18px 0}
 .b-avisos{color:var(--muted)}
 .pill.larga{background:var(--urgent-soft);color:var(--urgent);flex:none}
-/* «Bloqueo manual en PC»: algo que solo puedes hacer tú en tu PC frena un PR o una tarea. */
+/* «Acción en tu PC»: algo que solo puedes hacer tú en tu PC frena un PR o una tarea. */
 .pill.pc{background:var(--urgent-soft);color:var(--urgent);flex:none}
+/* Los pasos de una «Acción en tu PC» (pasos.js): cada comando en una línea que se desliza por dentro, con su icono de copiar; la lista
+   tiene tope y se desliza también. */
+.enlace-web{color:var(--enlace,var(--accent));text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.pasos-pc{display:flex;flex-direction:column;gap:2px;min-width:0;user-select:text;-webkit-user-select:text}
+.pasos-pc ol{list-style:none;counter-reset:paso;margin:0;padding:0 0 5px;min-height:0;max-height:min(44vh,340px);overflow:hidden auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:8px}
+.pasos-pc ol.sigue{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+.pasos-pc li{flex:none;counter-increment:paso;display:flex;align-items:flex-start;gap:8px;min-width:0}
+.pasos-pc ol:not(.uno)>li::before{content:counter(paso);flex:none;width:18px;padding-top:1px;font:600 11.5px/18px var(--mono);color:var(--muted)}
+.pasos-pc li:has(.pasos-pc-p>.pasos-pc-cmd:first-child)::before{padding-top:8px}
+.pasos-pc-p{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pasos-pc-p p{margin:0;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere;color:var(--text)}
+.pasos-pc-cmd{display:flex;align-items:center;height:34px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--hover)}
+.pasos-pc-cmd code{flex:1;min-width:0;padding:0 22px 0 10px;font:12px/32px var(--mono);color:var(--text);white-space:pre;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:none;font-variant-ligatures:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)} /* «--» se lee como dos guiones */
+.pasos-pc-cmd code::-webkit-scrollbar{display:none}
+.pasos-pc-b,.pasos-pc-todo{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;font:500 13px var(--font);color:var(--text);cursor:pointer}
+.pasos-pc-b{height:32px;min-width:40px;padding:0;color:var(--muted)}
+.pasos-pc-b span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pasos-pc-b.no span{position:static;width:auto;height:auto;clip-path:none;padding-right:8px}
+.pasos-pc-b::after{content:"";position:absolute;inset:-5px 0} /* 44 px para el dedo */
+.pasos-pc-todo{align-self:flex-start;min-height:24px;padding:0}
+.pasos-pc-todo::after{content:"";position:absolute;inset:-10px -8px}
+@media (min-width:960px){.pq-q.con-ctx>.pasos-pc{padding-right:24px}} /* la línea que separa las opciones */
+.pasos-pc-b svg,.pasos-pc-todo svg,.cj-pill-pc svg{flex:none}
+.pasos-pc-b.ok,.pasos-pc-todo.ok{color:var(--ok)}
+@media (hover:hover){.pasos-pc-b:hover{color:var(--text)}.pasos-pc-b.ok:hover{color:var(--ok)}.pasos-pc-todo:hover{text-decoration:underline;text-underline-offset:3px}}
 .tag.esp.larga{border-color:var(--urgent);color:var(--urgent);background:var(--urgent-soft)}
 .pq-marcas{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
 .aj{position:relative;padding:4px 18px 40px;max-width:1120px}
@@ -1645,7 +1677,7 @@ a.vis-medio{cursor:pointer}
 .dc-meta:has(.pq-conv)>.pq-conv{flex:0 1 auto}
 .pq-ctx{margin:8px 0 10px;padding:0;border-top:1px solid var(--line)}
 .pq-fila{display:grid;grid-template-columns:128px minmax(0,1fr);gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:start}
-.pq-fila dt{font:600 10.5px/1.7 var(--mono);letter-spacing:.06em;color:var(--muted);white-space:nowrap}
+.pq-fila dt{font:600 10.5px/1.7 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .pq-fila dd{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}
 .pq-fila.pq-sino dd{color:var(--muted)}
 .pq-sello{align-self:flex-start;padding:1px 6px;border:1px solid currentColor;border-radius:2px;font:600 10.5px/1.6 var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text);background:repeating-linear-gradient(135deg,transparent 0 4px,color-mix(in srgb,currentColor 14%,transparent) 4px 5px)}
@@ -1716,6 +1748,74 @@ a.vis-medio{cursor:pointer}
 }
 /* Móvil y Bandeja en general: la pregunta manda, por encima del resto de la tarjeta. */
 .pq-b .pq-q.con-ctx>.pq-t{font-size:22px;line-height:1.25}
+
+/* La pregunta en el hilo del chat: el mismo post que en el Feed (DESIGN.md §5), con la tinta de acento y la banda del proyecto. */
+.pq.pq-post{--accent:var(--text);--accent-soft:var(--hover);--on-accent:var(--bg);--enlace:#0a58b0;--cj-cond:"SB Archivo","Archivo Narrow","Arial Narrow",sans-serif;
+  position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;margin:10px 0;padding:12px 38px 6px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+:root[data-theme="dark"] .pq.pq-post{--enlace:#6ab0ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pq.pq-post{--enlace:#6ab0ff}}
+.pq-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
+.pq-post-av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:24%;overflow:hidden}
+.pq-post-av img{display:block;width:100%;height:100%;object-fit:contain}
+.pq-post-av.inicial{background:var(--b,var(--hover));color:var(--on-b,var(--text));font:700 16px/1 var(--font);text-transform:uppercase}
+.pq-post-quien{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pq-post-quien>*{line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pq-post-quien b{font-size:14px;font-weight:600}
+.pq-post-quien small{font-size:12.5px;color:var(--muted)}
+.pq-post-der{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.pq-post-tipo{font:700 12px/1.2 var(--cj-cond);font-stretch:88%;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.pq-post-tipo.pc{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#e0a13a;color:#08090b;font-size:10.5px;letter-spacing:.06em}
+.pq-post[data-estado="pendiente"] .pq-estado{display:none}
+.pq-post .pq-q{display:flex;flex-direction:column;gap:8px;margin:0}
+.pq-post .pq-t{margin:0;font:800 24px/1.1 var(--cj-cond);font-stretch:72%}
+.pq-post .pq-t.largo{font-size:19px;font-stretch:78%;font-weight:700;line-height:1.18}
+.pq-post-texto{margin:0;font-size:14.5px;line-height:1.42;color:color-mix(in srgb,var(--text) 84%,var(--bg));overflow-wrap:anywhere}
+.pq-post-mas{position:relative;align-self:flex-start;min-height:24px;padding:0;border:0;background:none;font:500 14px var(--font);color:var(--enlace);cursor:pointer}
+.pq-post-mas::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
+.pq-post-det{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:13.5px;line-height:1.4}
+.pq-post-det[hidden]{display:none}
+.pq-post-det dt{max-width:110px;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pq-post-det dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.pq-post-tareas{display:flex;flex-wrap:wrap;gap:4px 12px}
+.pq-post .pq-adj-grande{display:flex;width:100%;max-height:230px;border-radius:10px}
+.pq-post .pq-adj-grande.pq-img{display:block}
+/* respuestas: filas con su letra, o píldoras en un Sí / No. El control nativo sigue ahí para el teclado y el lector, sin verse. */
+.pq-post .pq-op{position:relative}
+.pq-post .pq-op>input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.pq-post .pq-op:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pq-post .pq-ops{gap:0;border-top:1px solid var(--line)}
+.pq-post .pq-ops .pq-op{min-height:44px;align-items:center;gap:10px;padding:4px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+.pq-post .pq-ops .pq-op:has(input:checked){background:var(--hover)}
+.pq-post .pq-letra{width:26px;height:26px;border:1.5px solid color-mix(in srgb,var(--text) 55%,transparent);border-radius:50%;background:none;font:700 12px/1 var(--font);color:var(--text)}
+.pq-post .pq-op.rec .pq-letra{border:2px solid var(--b,var(--text))}
+.pq-post .pq-op.actual:not(:has(input:checked)) .pq-letra{background:none;color:var(--text)} /* la imagen a la vista no es la elegida */
+.pq-post .pq-op:has(input:checked) .pq-letra{background:var(--text);border-color:var(--text);color:var(--bg)}
+.pq-post .pq-ops .pq-lbl{font:600 17px/1.15 var(--cj-cond);font-stretch:72%}
+.pq-post .pq-desc{font-size:12.5px;line-height:1.3;color:var(--muted)}
+.pq-post .pq-op>.pill.rec,.pq-post .pq-carr-cual .pill.rec{align-self:center;padding:2px 9px;border-radius:999px;background:var(--b,var(--text));color:var(--on-b,var(--bg));font-size:11.5px;font-weight:700}
+.pq-post .pq-ops.pildoras{flex-direction:row;flex-wrap:wrap;gap:8px;border:0}
+.pq-post .pildoras .pq-op{flex:1 1 auto;justify-content:center;padding:0 14px;border:1.5px solid color-mix(in srgb,var(--text) 60%,transparent);border-radius:999px;text-align:center}
+.pq-post .pildoras .dc-txt{flex:none}
+.pq-post .pildoras .pq-lbl{font:600 15px/1.1 var(--font);font-stretch:100%}
+.pq-post .pildoras .pq-op:has(input:checked){background:var(--text);border-color:var(--text);color:var(--bg)}
+/* «Que decida el equipo» y «Comentar»: texto suelto, sin caja */
+.pq-post .pq-tu,.pq-post .pq-otra-op{align-self:flex-start;min-height:44px;align-items:center;padding:0 2px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--muted)}
+.pq-post .pq-tu .pq-lbl{font-size:12.5px;font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.pq-post .pq-otra-op .pq-lbl{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:500}
+.pq-post :is(.pq-tu,.pq-otra-op):has(input:checked){border:0;box-shadow:none;color:var(--text)}
+.pq-post :is(.pq-tu,.pq-otra-op):has(input:checked) .pq-lbl{font-weight:600}
+.pq-post .pq-otra,.pq-post .pq-nota{margin:0}
+/* la nota y «Enviar» llegan al elegir; contestada, lo que no se usó se va */
+.pq-post .pq-q:not(:has(.pq-ops input:checked)) .pq-nota:placeholder-shown,.pq-post .pq-nota[hidden]{display:none} /* con texto se ve siempre: se envía */
+.pq-post:not(.pq-modo-pasos):not(:has(.pq-q input:checked)) .pq-acts{display:none}
+.pq-post:not([data-estado="pendiente"]) :is(.pq-tu,.pq-otra-op):not(:has(input:checked)){display:none}
+.pq-post .pq-post-pie:not(:has(.pq-otra-op)){display:none}
+.pq-post .pq-acts,.pq-post .pq-pasos,.pq-post .pq-texto{margin:0}
+.pq-post .pq-acts>.btn{min-height:48px;border-radius:999px}
+.pq-post .pq-aviso:empty{display:none}
+.pq-post-lomo{position:absolute;top:10px;bottom:10px;right:0;width:28px;display:flex;flex-direction:column;align-items:center;border-radius:8px;overflow:hidden;background:linear-gradient(105deg,transparent 18%,rgba(255,255,255,.34) 44%,transparent 68%),linear-gradient(180deg,var(--a,#cfc9bd) 0%,var(--b,#e9e6df) 17%,var(--c,#fbfaf6) 34%,var(--a,#cfc9bd) 50%,var(--b,#e9e6df) 66%,var(--c,#fbfaf6) 83%,var(--a,#cfc9bd) 100%)}
+.pq-post-lomo span{writing-mode:vertical-rl;max-height:100%;padding:14px 0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11.5px/1 var(--cj-cond);font-stretch:84%;letter-spacing:.24em;color:#050607}
+@media (min-width:761px){.pq-post .pq-t{font-size:28px}.pq-post .pq-t.largo{font-size:21px}}
 
 /* Bloques que una extensión añade a Ajustes (`BandejaExt.seccion("ajustes")`): al lado de los modelos
    (vacío no se ve ni ocupa) o debajo, a todo el ancho. */
@@ -2128,6 +2228,26 @@ a.vis-medio{cursor:pointer}
 .pm-txt small{font-size:12px;color:var(--muted)}
 .pm-aviso{margin:8px 0;font-size:12.5px;color:var(--muted)}
 .pm-aviso.mal{color:#b3261e}
+/* Ajustes: tareas automáticas (ajustes-automaticas.js) */
+.au-lista{list-style:none;margin:0 0 12px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.au-fila{display:flex;align-items:center;gap:10px;min-height:52px}
+.au-fila+.au-fila{border-top:1px solid var(--line)}
+.au-punto{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.au-txt{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13.5px;overflow-wrap:anywhere}
+.au-txt b{font-weight:500}
+.au-txt small,.au-opcion small{font-size:12px;color:var(--muted)}
+.au-sw{display:inline-flex;align-items:center;justify-content:flex-end;width:44px;height:44px;flex:none;padding:0;border:0;background:transparent;cursor:pointer}
+.au-pista{display:block;width:34px;height:20px;border:1px solid var(--faint);border-radius:999px;background:var(--bg);padding:2px;transition:background-color .15s}
+.au-pista i{display:block;width:14px;height:14px;border-radius:50%;background:var(--faint);transition:transform .15s}
+.au-sw.on .au-pista{background:var(--accent);border-color:var(--accent)}
+.au-sw.on .au-pista i{transform:translateX(14px);background:var(--panel)}
+.au-opcion{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0;font-size:13.5px}
+.au-opcion>span{min-width:120px}
+.au-opcion .seg button{min-width:52px;min-height:44px;justify-content:center;font-size:13px}
+.au-estado{display:flex;flex-direction:column;margin:12px 0 0;font-size:13px;color:var(--muted)}
+.au-nota{margin:-4px 0 8px;font-size:12.5px;color:var(--muted)}
+.au-vacio{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.au-pista,.au-pista i{transition:none}}
 
 /* Telemetría opt-in: la tarjeta de la primera vez y Ajustes › Privacidad. Sí y No pesan igual.*/
 .c-hueco-datos{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;max-height:60%}

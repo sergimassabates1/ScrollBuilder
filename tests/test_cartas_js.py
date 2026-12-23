@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 NODE = shutil.which("node")
-FICHEROS = ["cartas.test.js", "cartas-ext.test.js"]
+FICHEROS = ["cartas.test.js", "cartas-ext.test.js", "pasos.test.js"]
 
 
 @pytest.mark.skipif(NODE is None, reason="sin node")

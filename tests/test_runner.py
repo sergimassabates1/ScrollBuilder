@@ -8,11 +8,19 @@ from typing import Any
 
 import pytest
 
-from bandeja import hilo
+from bandeja import hilo, i18n
 from bandeja.bases import VIDA_S, Bases
 from bandeja.config import Config
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
-from bandeja.runner import SKILLS_PLUGIN, Runner, Uso, agente_para, argv_claude, argv_ligera
+from bandeja.runner import (
+    REGLA_INGLES,
+    SKILLS_PLUGIN,
+    Runner,
+    Uso,
+    agente_para,
+    argv_claude,
+    argv_ligera,
+)
 from bandeja.store import Doc, Store
 
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
@@ -115,6 +123,24 @@ def test_argv_reglas_con_espacios_intactas(cfg: Config, tmp_path: Path) -> None:
     assert f"Edit(/{repo}/**)" in _permitidas(argv)
     # `Edit(...)` ya cubre a Write; una regla `Write(...)` no casa
     assert f"Write(/{repo}/**)" not in _permitidas(argv)
+
+
+def test_en_ingles_el_system_prompt_pide_ingles_y_en_espanol_no_cambia(
+    cfg: Config, tmp_path: Path
+) -> None:
+    def prompts() -> list[str]:
+        ligera = argv_ligera(session_id="s-1", resume=False, model="sonnet", cfg=cfg)
+        con_proyecto = _argv(cfg, tmp_path, resume=False)
+        return [
+            con_proyecto[con_proyecto.index("--append-system-prompt") + 1],
+            ligera[ligera.index("--system-prompt") + 1],
+        ]
+
+    es = prompts()
+    i18n.fijar("en")  # `conftest` vuelve a dejarlo en español
+    assert prompts() == [f"{p}\n\n{REGLA_INGLES}" for p in es]
+    i18n.fijar("es")
+    assert prompts() == es
 
 
 def test_argv_modo_de_permisos_configurable(cfg: Config, tmp_path: Path) -> None:

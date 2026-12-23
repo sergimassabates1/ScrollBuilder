@@ -441,3 +441,21 @@ def test_si_la_voz_no_se_puede_instalar_instala_sin_ella(equipo: Equipo) -> None
     assert r.returncode == 0, r.stderr
     assert "trying without it" in r.stdout
     assert "tool install" in equipo.llamadas() and "[voz]" not in equipo.llamadas()
+
+
+def test_lo_preparado_en_el_movil_llega_a_init(equipo: Equipo) -> None:
+    """Si el código del móvil se pierde por el camino, con sesión de Claude o sin ella."""
+    r = equipo.instalar("--setup=eyJ2IjoxfQ")
+    assert r.returncode == 0, r.stderr
+    equipo.falso("claude", "echo '{\"loggedIn\": false}'\n")
+    r = equipo.instalar("--setup=eyJ2IjoxfQ")
+    assert "init --desde-movil eyJ2IjoxfQ" in r.stdout
+    r = equipo.instalar("--setup=x;id")
+    assert r.returncode == 1 and "phone code is not valid" in r.stderr
+
+
+def test_con_terminal_init_recibe_el_codigo(equipo: Equipo) -> None:
+    ayuda = 'case "$*" in *--help*) echo "--desde-movil CODIGO" ;; esac'
+    equipo.falso("uv", UV.replace("/llamadas\"\\n'", f"/llamadas\"\\n{ayuda}\\n'"))
+    _en_terminal(equipo, "n\n", "--setup=eyJ2IjoxfQ")
+    assert "bandeja init --desde-movil eyJ2IjoxfQ" in equipo.llamadas()

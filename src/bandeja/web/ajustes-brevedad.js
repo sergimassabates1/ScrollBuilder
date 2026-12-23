@@ -13,7 +13,7 @@
     if (!S.datos) {
       poner(nodo, ...cabeza, S.error
         ? h("div", { class: "aj-error" }, h("p", {}, S.error), h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; cargar(); } }, "Reintentar"))
-        : h("div", { class: "loading" }, "Cargando…"));
+        : h("div", { class: "loading local" }, "Cargando…"));
       return;
     }
     const vigente = S.datos.modos.find((m) => m.id === S.datos.modo);

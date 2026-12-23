@@ -1,6 +1,7 @@
 """Los ficheros de un plugin y el chat acoplado bajo su pantalla, en un navegador real."""
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -124,3 +125,71 @@ def test_el_chat_acoplado_y_los_ficheros(tmp_path: Path) -> None:
     assert x["hilos"]["sesiones"] == ["demo", "dos"]
     assert [q.split("\n\n")[1] for q in runner.prompts[3:]] == ["para uno", "para dos"]
     assert x["desborda"] is False
+
+
+class OidoFalso:
+    """Oye siempre lo mismo, con una pasada final que tarda un poco."""
+
+    en_vivo = True
+
+    def preparar(self) -> None:
+        pass
+
+    def soltar(self) -> None:
+        pass
+
+    def transcribir(self, audio: bytes, desde: float = 0.0) -> dict[str, Any]:
+        return {"texto": "más corto", "idioma": "es", "segundos": 1.2, "modelo": "falso"}
+
+    def parcial(
+        self, audio: bytes, desde: float, idioma: str | None, final: bool = False
+    ) -> dict[str, Any]:
+        if final:
+            time.sleep(1.5)
+        return {
+            "palabras": [
+                {"ini": 0.0, "fin": 0.4, "texto": "más"},
+                {"ini": 0.5, "fin": 0.8, "texto": "corto"},
+            ],
+            "pausas": [],
+            "segundos": 1.4,
+            "idioma": "es",
+            "idioma_fijo": True,
+        }
+
+
+class OidoDeNube(OidoFalso):
+    en_vivo = False
+
+
+def _dicta(tmp_path: Path, oido: OidoFalso, *extra: str) -> tuple[dict[str, Any], RunnerFalso]:
+    cfg = config(tmp_path)
+    p = Plugins(cfg.data_dir)
+    _plugin(tmp_path, p, "hilos", ["chat.acoplado"], "")
+    (tmp_path / "src" / "hilos" / "index.html").write_text(HILOS)
+    p.instalar_carpeta(tmp_path / "src" / "hilos")
+    store = Store(tmp_path / "t.db")
+    runner = RunnerFalso(store)
+    ext = Registro([plugins_ext.extension(cfg)])
+    with servidor(tmp_path, store, runner, ext, transcriptor=oido, cfg=cfg) as url:
+        x = guion("plugins_dictado_navegador.js", url, carpeta_capturas(tmp_path), 90, list(extra))
+    return x, runner
+
+
+def test_se_dicta_en_el_chat_acoplado(tmp_path: Path) -> None:
+    """Enviar dictando espera a lo último que se oyó, y lo dictado se queda en su hilo."""
+    x, runner = _dicta(tmp_path, OidoFalso())
+    assert x["errores"] == []
+    assert [q.split("\n\n")[1].lower() for q in runner.prompts] == ["hazlo más corto"]
+    assert x["mientras"] == ["Sobre: asunto uno", "asunto dos"]
+    assert x["dos"] == ""
+    assert "más corto" in x["uno"].lower()
+    assert x["desborda"] == [False, False]
+
+
+def test_con_voz_de_nube_se_envia_dictando_y_la_tira_no_tapa(tmp_path: Path) -> None:
+    x, runner = _dicta(tmp_path, OidoDeNube(), "nube")
+    assert x["errores"] == []
+    assert x["vacio"] == ""
+    assert [q.split("\n\n")[1] for q in runner.prompts] == ["más corto"]
+    assert x["tapa"] is False

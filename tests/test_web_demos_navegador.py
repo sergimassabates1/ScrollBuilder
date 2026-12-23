@@ -91,7 +91,11 @@ def test_demos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> N
             demos.Demos(store, cfg).apagar("blog")
     assert res["sitios"] == ["Este equipo", "Mi servidor", "Un servicio externo"]
     assert "usuario@" in res["servidorMalo"]
-    assert "en este equipo" in res["donde"]
+    assert res["pide"] == "Elige dónde corre y Claude prepara Blog"
+    assert res["focoAlPedir"] == "sitio:local"
+    assert "en este equipo" in res["donde"] and res["trasDejarlo"] == "local"
+    assert res["focoAlAbrir"] == "n:blog" and res["flechas"] is True
+    assert res["sobra"] <= 0
     assert "http.server" in res["ejecuta"]  # el comando, a la vista antes de activarla
     assert res["titulo"] == "Blog"  # la demo abierta de verdad
     assert "GPU" in res["ocupada"] and res["forzada"] == "encendida"

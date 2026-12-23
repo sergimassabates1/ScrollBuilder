@@ -11,8 +11,8 @@ const M = require(path.join(__dirname, "../../src/bandeja/mazo_web/mazo-puro.js"
 const tarea = (id, scope, options) => ({ key: `t:${id}@x`, id, scope, title: "Elegir", text: "¿Cuál?", options, recommended: null, since: "2026-12-01T09:00:00Z", questions: [] });
 const aviso = (key, scope, since) => ({ key, id: key, scope, since, texto: "Una nota" });
 
-test("sin extensiones el Mazo solo trae pregunta, sí / no y demostración, con respuestas y sello", () => {
-  assert.deepEqual(C.ORDEN, ["pregunta", "sino", "demostracion"]);
+test("sin extensiones el Mazo solo trae pregunta, sí / no, acción en tu PC y demostración, con respuestas y sello", () => {
+  assert.deepEqual(C.ORDEN, ["pregunta", "sino", "accion", "demostracion"]);
   for (const t of C.ORDEN) assert.ok(C.TIPOS[t].sello && C.TIPOS[t].nombre && C.TIPOS[t].respuestas.length >= 2, t);
   assert.deepEqual(C.repartir({ nota_por_ver: [aviso("n:1", "proy-a", "2026-12-01T00:00:00Z")] }), []); // una fuente que nadie registró no reparte nada
 });
@@ -24,7 +24,7 @@ test("un tipo registrado por una extensión reparte sus cartas, con su orden y s
     carta: (it) => ({ titulo: String(it.texto), texto: "", detalle: "", medios: [], pasos: [], cifras: [], sesion: null, tarea: null }),
     respuestasDe: () => [{ id: "vale", label: "Vale", primaria: true }, { id: "cambiar", label: "Cambiar" }],
   });
-  assert.deepEqual(C.ORDEN, ["pregunta", "sino", "nota", "demostracion"]);
+  assert.deepEqual(C.ORDEN, ["pregunta", "sino", "nota", "accion", "demostracion"]);
   const cartas = C.repartir({ notas_por_ver: [aviso("n:1", "proy-a", "2026-12-01T00:00:00Z")], preguntas: [tarea("PRA-9", "proy-a", ["A) Sí", "B) No"])] });
   assert.deepEqual(cartas.map((c) => [c.key, c.tipo]), [["n:1", "nota"], ["t:PRA-9@x", "sino"]]); // lo que más espera, primero: la nota es más antigua
   const nota = cartas.find((c) => c.tipo === "nota");

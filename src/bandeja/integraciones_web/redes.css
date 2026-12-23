@@ -1,0 +1,50 @@
+/* Conectar una red y publicar en ella (redes.js): hoja inferior en el móvil, panel a la derecha en el PC. */
+.rd-velo{position:fixed;inset:0;z-index:70;display:flex;justify-content:flex-end;background:rgba(0,0,0,.4)}
+.rd-hoja{display:flex;flex-direction:column;width:min(460px,100%);height:100%;background:var(--panel);color:var(--text);border-left:1px solid var(--line);outline:none}
+.rd-hoja:focus,.rd-hoja:focus-visible{outline:none}
+.rd-cab{display:flex;align-items:center;gap:12px;padding:16px 18px 8px}
+.rd-cab h2{flex:1;margin:0;font-size:18px;font-weight:600;line-height:1.2}
+.rd-x{width:44px;height:44px;margin:-8px -10px -8px 0;font-size:22px;line-height:1;color:var(--muted);border-radius:3px}
+.rd-x:hover{background:var(--hover);color:var(--text)}
+.rd-cuerpo{flex:1;overflow:auto;padding:4px 18px calc(24px + env(safe-area-inset-bottom));overscroll-behavior:contain;font-size:14px;line-height:1.5}
+.rd-cuerpo p{margin:0 0 12px}
+.rd-lead{color:var(--muted)}
+.rd-sutil{font-size:12.5px;color:var(--muted)}
+.rd-pasos{display:flex;flex-direction:column;gap:18px;margin:8px 0 18px;padding:0;list-style:none}
+.rd-pasos li{display:flex;gap:12px}
+.rd-pasos li>div{flex:1;min-width:0}
+.rd-pasos p{margin:2px 0 6px}
+.rd-pasos a{overflow-wrap:anywhere;color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.rd-num{flex:none;display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--text);border-radius:2px;font:600 12px var(--mono)}
+.rd-copia{display:flex;gap:8px;align-items:center;padding:6px 6px 6px 10px;border:1px solid var(--line);border-radius:3px;background:var(--bg)}
+.rd-copia code{flex:1;min-width:0;font:12px var(--mono);overflow-wrap:anywhere;user-select:all}
+.rd-copia .btn{flex:none;min-height:36px}
+.rd-campos{display:grid;gap:10px}
+.rd-campo{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.rd-campo input{height:44px;padding:0 10px;font:13px var(--mono);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:3px;width:100%;min-width:0}
+.rd-campo input:focus{border-color:var(--text);outline:none}
+.rd-acts,.rd-pie{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:16px}
+.rd-acts .btn,.rd-pie .btn{min-height:44px;padding:8px 16px;font-size:14px}
+.rd-pie .btn{flex:1;justify-content:center;text-align:center}
+.rd-pie:empty{display:none}
+.rd-enlace{min-height:44px;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.rd-enlace:hover{color:var(--text)}
+.rd-res{margin:12px 0 0!important;overflow-wrap:anywhere}
+.rd-res:empty{display:none}
+.rd-cuerpo .mal{color:var(--urgent)}
+.rd-cuentas{margin:4px 0 14px;padding:0;list-style:none;border-top:1px solid var(--line)}
+.rd-cuentas li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.rd-cuentas b{display:block;overflow-wrap:anywhere}
+.rd-cuentas li span{font-size:12.5px;color:var(--muted)}
+.rd-post{padding:14px;border:1px solid var(--line);border-radius:4px;margin-bottom:14px}
+.rd-post .rd-texto{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rd-medio{display:grid;place-items:center;min-height:120px;margin-top:12px;background:var(--bg);border-radius:3px;overflow:hidden}
+.rd-medio img,.rd-medio video{display:block;max-width:100%;max-height:44vh}
+.rd-aviso{padding-left:10px;border-left:2px solid var(--s-prog)}
+.rd-coste{font-size:13px;color:var(--muted)}
+.rd-coste b{color:var(--text)}
+@media (max-width:760px){
+  .rd-velo{align-items:flex-end}
+  .rd-hoja{width:100%;height:auto;max-height:92dvh;border-left:0;border-top:1px solid var(--text);border-radius:4px 4px 0 0}
+  .rd-campo input{font-size:16px}
+}

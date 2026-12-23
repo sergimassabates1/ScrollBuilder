@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import subprocess
+import urllib.error
 import zlib
 from collections.abc import Sequence
 from pathlib import Path
@@ -136,9 +137,8 @@ class GhFalso:
         self.sin_gh = False
         self.falla: str | None = None  # una escritura cuya ruta empiece así contesta 500
         self.avanza = False  # alguien sube un commit antes de que movamos la rama
-        self.estrellas: set[str] = set()
         self.error_crear = b""  # crear el repo falla con este aviso
-        self.sin_permiso = False  # la cuenta no puede crear repos ni poner temas ni estrellas
+        self.sin_permiso = False  # la cuenta no puede crear repos ni poner temas
 
     def repo(self, nombre: str, privado: bool = False, **ficheros_: bytes) -> dict[str, Any]:
         repo = {"privado": privado, "cabeza": None, "temas": [], "versiones": {}}
@@ -221,15 +221,6 @@ class GhFalso:
     def _http(self, codigo: int) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess([], 1, b"{}", f"gh: x (HTTP {codigo})".encode())
 
-    def _estrella(self, metodo: str, repo: str) -> subprocess.CompletedProcess[bytes]:
-        if self.sin_permiso:
-            return self._http(403)
-        if metodo == "GET" and repo not in self.estrellas:
-            return self._http(404)
-        if metodo != "GET":
-            (self.estrellas.add if metodo == "PUT" else self.estrellas.discard)(repo)
-        return subprocess.CompletedProcess([], 0, b"", b"")  # GitHub contesta 204, sin cuerpo
-
     def _api(self, args: list[str], entrada: bytes | None) -> subprocess.CompletedProcess[bytes]:
         metodo = "GET"
         if args[0] == "--method":
@@ -242,8 +233,7 @@ class GhFalso:
         ruta = args[0]
         if ruta == "user":
             return self._ok({"login": self.cuenta, "id": 42})
-        if ruta.startswith("user/starred/"):
-            return self._estrella(metodo, ruta.removeprefix("user/starred/"))
+        assert not ruta.startswith("user/starred"), "las estrellas ya no pasan por GitHub"
         _, dueno, nombre, *resto = ruta.split("/", 3)
         repo = self.repos.get(nombre)
         if repo is None:
@@ -320,3 +310,27 @@ class GhFalso:
 
 def _blob(crudo: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(crudo) + crudo).hexdigest()
+
+
+class ServidorEstrellas:
+    """El de verdad (`ops/telemetria-bandeja`) en pequeño: una marca por estrella."""
+
+    def __init__(self) -> None:
+        self.marcas: dict[str, set[str]] = {}
+        self.envios: list[dict[str, Any]] = []
+        self.sin_red = False
+        self.rechaza: set[str] = set()
+
+    def __call__(self, metodo: str, url: str, cuerpo: bytes | None) -> bytes:
+        if self.sin_red:
+            raise OSError("sin red")
+        assert url.endswith("/v1/estrellas")
+        if metodo == "GET":
+            return json.dumps({"estrellas": {p: len(m) for p, m in self.marcas.items()}}).encode()
+        c = json.loads(cuerpo or b"")
+        if c["plugin"] in self.rechaza:
+            raise urllib.error.HTTPError(url, 400, "plugin", {}, None)  # type: ignore[arg-type]
+        self.envios.append(c)
+        de = self.marcas.setdefault(c["plugin"], set())
+        (de.add if c["puesta"] else de.discard)(c["marca"])
+        return json.dumps({"total": len(de)}).encode()

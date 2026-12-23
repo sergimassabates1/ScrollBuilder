@@ -2,7 +2,9 @@
   "nombre": "Sergi Mas Sabatés",
   "contacto": "support@scrollbuilder.dev",
   "endpoint": "https://telemetria.sergimassabates.com",
-  "encargado": "Cloudflare, Inc. (Workers y D1, jurisdicción UE)",
+  "encargado": "Cloudflare, Inc. (EE. UU.; Workers y D1)",
+  "encargado_transferencia": "La base de datos está en la UE, pero Cloudflare es una empresa de EE. UU.: el envío pasa por su red mundial y puede tratar datos fuera de la UE, también en EE. UU. Lo cubren el Marco de Privacidad de Datos UE-EE. UU. y las cláusulas contractuales tipo de la Comisión Europea; las garantías están en cloudflare.com/cloudflare-customer-dpa.",
+  "encargado_ip": "como en cualquier conexión, Cloudflare la trata para recibir el envío y proteger su servicio",
   "politica": "",
   "skills": []
 }

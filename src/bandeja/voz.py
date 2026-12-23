@@ -27,7 +27,9 @@ se vio en vivo. El texto en vivo no cambia ni espera a esta pasada. Solo para lo
 con el equipo cargado, no cumple los 4 s fijados como objetivo). Se enciende para todos los idiomas
 con «Repasar al parar» (Ajustes → Voz) o, por entorno, con `BANDEJA_VOZ_REFINAR=es,ca`. En español
 baja las palabras mal de 4,4 % a 2,5 % (voz humana de FLEURS); el mismo oído de la GPU repasando el
-audio entero no mejora nada.
+audio entero no mejora nada. Repasa siempre con large-v3, sea cual sea el Whisper elegido o
+recomendado (sin NVIDIA sale `small`, que puede cambiar el texto del oído por otro peor); si no
+es el mismo, se carga aparte (la primera vez se baja) y solo con el repaso encendido.
 
 Con Parakeet Ultra (`voz_parakeet.py`, en el procesador y sin GPU) nada de lo anterior se usa para
 dictar: da el texto en vivo y el final, en español e inglés. No entiende el catalán. Whisper queda
@@ -372,6 +374,7 @@ class Transcriptor:
         self.ocioso_s = ocioso_s
         self.hilos = hilos or max(4, (os.cpu_count() or 8) // 2)
         self._m: Any = None
+        self._m_repaso: Any = None  # large-v3 para la pasada final, si `modelo` es otro
         self._candado = threading.Lock()  # una carga y una transcripción a la vez
         self._ultimo = 0.0
         self._reloj: threading.Timer | None = None
@@ -385,32 +388,44 @@ class Transcriptor:
 
     def _cargar(self) -> Any:
         if self._m is None:
-            t = time.monotonic()
-            opciones: dict[str, Any] = {
-                "device": self.dispositivo,
-                "compute_type": self.compute_type,
-                "cpu_threads": self.hilos,
-            }
-            try:
-                self._m = self._abrir(opciones)
-            except Exception:
-                if self.dispositivo == "cpu":
-                    raise
-                # CUDA que no carga (faltan cuBLAS/cuDNN, poca memoria…): al procesador.
-                log.warning("Whisper no carga en %s: se usa el procesador", self.dispositivo)
-                self.dispositivo, self.compute_type = "cpu", "int8"
-                opciones.update(device="cpu", compute_type="int8")
-                self._m = self._abrir(opciones)
-            log.info("Whisper %s cargado en %.1f s", self.modelo, time.monotonic() - t)
+            self._m = self._crear(self.modelo)
         return self._m
 
-    def _abrir(self, opciones: dict[str, Any]) -> Any:
+    def _cargar_repaso(self) -> Any:
+        """El modelo de la pasada final: siempre large-v3."""
+        if self.modelo == MODELO_POR_DEFECTO:
+            return self._cargar()
+        if self._m_repaso is None:
+            self._m_repaso = self._crear(MODELO_POR_DEFECTO)
+        return self._m_repaso
+
+    def _crear(self, modelo: str) -> Any:
+        t = time.monotonic()
+        opciones: dict[str, Any] = {
+            "device": self.dispositivo,
+            "compute_type": self.compute_type,
+            "cpu_threads": self.hilos,
+        }
+        try:
+            m = self._abrir(modelo, opciones)
+        except Exception:
+            if self.dispositivo == "cpu":
+                raise
+            # CUDA que no carga (faltan cuBLAS/cuDNN, poca memoria…): al procesador.
+            log.warning("Whisper no carga en %s: se usa el procesador", self.dispositivo)
+            self.dispositivo, self.compute_type = "cpu", "int8"
+            opciones.update(device="cpu", compute_type="int8")
+            m = self._abrir(modelo, opciones)
+        log.info("Whisper %s cargado en %.1f s", modelo, time.monotonic() - t)
+        return m
+
+    def _abrir(self, modelo: str, opciones: dict[str, Any]) -> Any:
         from faster_whisper import WhisperModel  # type: ignore[import-untyped]
 
         try:  # del disco, sin preguntar a Hugging Face; si no está, se descarga una vez
-            return WhisperModel(self.modelo, local_files_only=True, **opciones)
+            return WhisperModel(modelo, local_files_only=True, **opciones)
         except Exception:
-            return WhisperModel(self.modelo, **opciones)
+            return WhisperModel(modelo, **opciones)
 
     def poner_vocabulario(
         self,
@@ -436,7 +451,7 @@ class Transcriptor:
         with self._candado:
             if self._reloj is not None:
                 self._reloj.cancel()
-            self._m = None
+            self._m = self._m_repaso = None
         if self.vivo is not None:
             self.vivo.soltar()
 
@@ -455,11 +470,11 @@ class Transcriptor:
         with self._candado:
             if (
                 self.ocioso_s is not None
-                and self._m is not None
+                and (self._m is not None or self._m_repaso is not None)
                 and time.monotonic() - self._ultimo >= self.ocioso_s
             ):
-                self._m = None
-                log.info("Whisper %s soltado por inactividad", self.modelo)
+                self._m = self._m_repaso = None
+                log.info("Whisper soltado por inactividad")
 
     def preparar(self) -> None:
         """Carga el modelo mientras el usuario habla: al parar, solo queda transcribir."""
@@ -467,15 +482,19 @@ class Transcriptor:
             self.ligero.preparar()
             return
         if self.vivo is not None and getattr(self.vivo, "oido_gpu", False):
-            # El texto en vivo lo da el oído de la GPU; large-v3 (2 GB) solo se carga si
+            # El texto en vivo lo da el oído de la GPU; Whisper (2 GB) solo se carga si
             # hace falta de verdad (transcribir lo que falte, o el respaldo si el oído falla).
-            # Con pasada final del catalán hace falta siempre: se carga ya, mientras se
-            # habla, y no al parar (cargarlo tarda más que toda la pasada).
-            if self.refina:
-                with self._candado:
-                    self._cargar()
-                    self._usado()
+            # Con pasada final hace falta siempre: se carga ya, mientras se habla, y no al
+            # parar (cargarlo tarda más que toda la pasada). Después del oído: si large-v3
+            # hay que bajarlo, el texto en vivo no espera.
             self.vivo.preparar()
+            if self.refina:
+                try:
+                    with self._candado:
+                        self._cargar_repaso()
+                        self._usado()
+                except Exception:
+                    log.warning("pasada final: large-v3 no carga", exc_info=True)
             return
         with self._candado:
             self._cargar()
@@ -526,7 +545,7 @@ class Transcriptor:
         los segmentos tal cual lo escribe Whisper («l'oficina», no «l 'oficina»). Vacío = nada
         fiable."""
         with self._candado:
-            m = self._cargar()
+            m = self._cargar_repaso()
             t = time.monotonic()
             segs, _ = m.transcribe(
                 pcm,

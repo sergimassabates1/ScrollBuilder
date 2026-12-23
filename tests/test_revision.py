@@ -102,6 +102,11 @@ def test_quien_revisa_nunca_es_el_dueno(tarea: dict[str, Any]) -> None:
     assert quien.startswith("web-") and quien != tarea.get("owner")
 
 
+def test_el_estado_antiguo_progress_tambien_cuenta_como_entregada() -> None:
+    tarea = {"status": "progress", "lane": {"entregada": ENTREGADA}}
+    assert revision.entregada_en(tarea) == ENTREGADA
+
+
 def test_la_entrega_pasa_a_quien_revisa_con_su_sesion(store: Store) -> None:
     """Si falla, la revisión no se encuentra por su sesión o la tarea queda con quien la hizo."""
     _entregada(store)

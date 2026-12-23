@@ -488,6 +488,7 @@ def _pausa(fallo: opencode.Fallo) -> int:
         "saldo": opencode.PAUSA_SALDO_S,
         "clave": opencode.PAUSA_CLAVE_S,
         "modelo": opencode.PAUSA_MODELO_S,
+        "pasajero": opencode.PAUSA_PASAJERO_S,
     }.get(fallo.tipo, opencode.PAUSA_OTRO_S)
 
 

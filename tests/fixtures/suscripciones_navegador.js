@@ -29,6 +29,23 @@ const [base, carpeta] = process.argv.slice(3);
       const dentro = (sel) => p.$eval(sel, (e) => { const c = e.getBoundingClientRect(); return c.width > 0 && c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight; });
       r.botonDentro = await dentro(".uso-btn");
       r.ajustesDentro = await dentro(".top-aj");
+      // En el móvil, la cabecera en una sola fila y la cifra sin partir: también sin conexión, y en la
+      // vista de una empresa con una sola suscripción (título largo, que se ve entero).
+      const unaFila = () => p.$eval(".top", (e) => new Set([...e.querySelectorAll("h1,.uso,#sync,.top-aj")].map((x) => { const c = x.getBoundingClientRect(); return Math.round((c.top + c.bottom) / 16); })).size === 1 && e.querySelector(".uso-btn").getBoundingClientRect().height < 40 && e.querySelector(".top-aj").getBoundingClientRect().right <= innerWidth);
+      r.unaFila = !movil || await unaFila();
+      const html = await p.$eval(".top", (e) => e.innerHTML);
+      await p.$eval("#sync", (e) => { e.lastChild.textContent = "Sin conexión con el PC"; });
+      r.unaFilaSinConexion = !movil || await unaFila();
+      await p.$eval(".top", (e, antes) => {
+        e.innerHTML = antes;
+        e.querySelector("h1").textContent = "Mi tienda online";
+        e.querySelector(".uso").classList.remove("varias");
+        [...e.querySelectorAll(".uso-s")].slice(1).forEach((x) => x.remove());
+      }, html);
+      r.tituloEntero = !movil || (await unaFila() && await p.$eval(".top h1", (e) => e.scrollWidth <= e.clientWidth));
+      await p.reload();
+      await p.waitForFunction(() => document.querySelectorAll(".uso-btn .uso-s").length === 3);
+      await cabecera();
       r.sinDesborde = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
       await p.screenshot({ path: `${carpeta}/cabecera-${ancho}-${tema}.png`, clip: { x: movil ? 0 : ancho - 640, y: 0, width: movil ? ancho : 640, height: 60 } });
       await p.focus(".uso-btn");

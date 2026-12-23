@@ -1,10 +1,11 @@
 """La extensión «Plugins» por HTTP: sesión, CSRF, permisos y las cabeceras del marco."""
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
-from plugins_falsos import SHA, GhFalso, GitHubFalso, carpeta, ficheros, png
+from plugins_falsos import SHA, GhFalso, GitHubFalso, ServidorEstrellas, carpeta, ficheros, png
 from starlette.testclient import TestClient
 
 from bandeja import app as nucleo
@@ -13,9 +14,11 @@ from bandeja import plugins_ext
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
+from bandeja.estrellas import Estrellas, incluidos
 from bandeja.extensiones import Extension, Registro
 from bandeja.plugins import ErrorPlugin, Plugins
 from bandeja.store import Store
+from bandeja.telemetria import cargar_responsable
 
 PASS = "una-contraseña-larga"
 
@@ -32,9 +35,13 @@ def gh() -> GhFalso:
     return GhFalso()
 
 
-def _cliente(tmp_path: Path, *exts: Extension) -> TestClient:
+def _cliente(
+    tmp_path: Path, *exts: Extension, ajustes: dict[str, object] | None = None
+) -> TestClient:
     crear_usuario(tmp_path / "auth.json", "ana", PASS)
-    cfg = Config.model_validate({"hosts": ["testserver"], "data_dir": str(tmp_path / "datos")})
+    cfg = Config.model_validate(
+        {"hosts": ["testserver"], "data_dir": str(tmp_path / "datos"), **(ajustes or {})}
+    )
     static = tmp_path / "web"
     static.mkdir(exist_ok=True)
     (static / "index.html").write_text("<!doctype html><title>Bandeja</title>")
@@ -89,7 +96,12 @@ def test_la_vista(tmp_path: Path, github: GitHubFalso, gh: GhFalso) -> None:
 
 
 def test_instalar_listar_llamar_y_quitar(cliente: TestClient) -> None:
-    assert cliente.get("/api/plugins").json() == {"plugins": [], "de_serie": [], "favoritos": []}
+    assert cliente.get("/api/plugins").json() == {
+        "plugins": [],
+        "de_serie": [],
+        "favoritos": [],
+        "responsable": cargar_responsable().nombre,
+    }
     visto = cliente.post("/api/plugins/mirar", json={"origen": "ana/notas"}).json()
     assert visto["manifiesto"]["id"] == "notas" and visto["commit"] == SHA
     _instala(cliente)
@@ -179,6 +191,18 @@ def test_icono(cliente: TestClient, tmp_path: Path) -> None:
     assert cliente.get("/api/plugins").json()["plugins"][0]["icono"] is True
 
 
+def test_subir_un_fichero_a_un_plugin(cliente: TestClient, tmp_path: Path) -> None:
+    ruta = "/api/plugins/mio/medios/foto.png"
+    _carpeta(tmp_path, permisos=["medios.subir"])
+    assert cliente.post(ruta, content=png()).json()["bytes"] == len(png())
+    assert cliente.get(ruta).content == png()
+    assert cliente.post(ruta, content=png()).json()["error"] == "ya_existe"
+    otra = ruta.replace("foto", "otra")
+    grande = png() + bytes(plugins_ext.MEDIO_MAX)
+    assert cliente.post(otra, content=grande).status_code == 413
+    assert cliente.get(otra).status_code == 404
+
+
 def test_por_la_web_no_se_instala_una_carpeta(cliente: TestClient, tmp_path: Path) -> None:
     c = carpeta(tmp_path / "p")
     for ruta in ("/api/plugins/mirar", "/api/plugins/instalar"):
@@ -207,7 +231,6 @@ def test_catalogo_se_guarda_diez_minutos_y_filtra(
             "nombre": "notas",
             "descripcion": "d",
             "autor": "ana",
-            "estrellas": 3,
             "url": "https://github.com/ana/bandeja-plugin-notas",
             "instalado": False,
         }
@@ -264,27 +287,77 @@ def test_un_repo_que_no_vale_no_deja_sin_datos_a_los_demas(
     assert vistas["eva/bandeja-plugin-raro"] == {"no_vale": True}
 
 
-def test_favorito_se_guarda_y_en_github_es_una_estrella(cliente: TestClient, gh: GhFalso) -> None:
-    repo, ruta = "ana/bandeja-plugin-notas", "/api/plugins/favorito"
+def test_la_estrella_suma_en_scroll_builder_y_no_en_github(
+    tmp_path: Path, github: GitHubFalso, gh: GhFalso
+) -> None:
+    repo, ruta = "Ana/bandeja-plugin-notas", "/api/plugins/favorito"
+    github.items = [{"full_name": repo}]
+    servidor = ServidorEstrellas()
+    servidor.marcas[repo.lower()] = {"de-otra-persona"}
+    cfg = Config.model_validate({"data_dir": str(tmp_path / "datos")})
+    ext = plugins_ext.extension(cfg, github=github, gh=gh, pedir_estrellas=servidor)
+    c = _cliente(tmp_path, ext)
+    c.get("/api/plugins/catalogo")
 
     def marcar(clave: object, favorito: object):  # type: ignore[no-untyped-def]
-        return cliente.post(ruta, json={"clave": clave, "favorito": favorito})
+        return c.post(ruta, json={"clave": clave, "favorito": favorito})
 
-    def favoritos() -> list[str]:
-        return cliente.get("/api/plugins").json()["favoritos"]
+    def totales() -> dict[str, int]:
+        return c.get("/api/plugins/estrellas").json()["estrellas"]
 
-    assert marcar("finanzas", True).json() == {"favorito": True, "estrella": None, "suma": 0}
-    assert marcar(repo, True).json() == {"favorito": True, "estrella": True, "suma": 1}
-    assert marcar(repo, True).json()["suma"] == 0  # ya tenía la estrella: no suma dos veces
-    assert gh.estrellas == {repo} and favoritos() == [repo, "finanzas"]
-    assert marcar(repo, False).json()["suma"] == -1
-    assert gh.estrellas == set() and favoritos() == ["finanzas"]
-    assert marcar(repo, "sí").status_code == 400
-    assert marcar("../user", True).status_code == 422
-    assert marcar("Mal Id", True).status_code == 422
-    gh.sin_permiso = True  # sin estrella sigue siendo favorito
-    assert marcar(repo, True).json() == {"favorito": True, "estrella": False, "suma": 0}
-    assert repo in favoritos()
+    assert marcar(repo, True).json() == {"favorito": True, "total": 2, "pendiente": False}
+    assert marcar(repo, True).json()["total"] == 2  # repetir no suma dos veces
+    assert marcar("competidores", True).json()["total"] == 1
+    assert len({e["marca"] for e in servidor.envios}) == 2  # una marca distinta en cada plugin
+    assert marcar(repo, False).json() == {"favorito": False, "total": 1, "pendiente": False}
+    # Sin red queda guardada y sale sola la próxima vez que se piden los totales.
+    servidor.sin_red = True
+    assert marcar(repo, True).json() == {"favorito": True, "total": None, "pendiente": True}
+    assert repo in c.get("/api/plugins").json()["favoritos"]
+    servidor.sin_red = False
+    assert totales() == {repo.lower(): 2, "competidores": 1}
+    enviados = len(servidor.envios)
+    assert totales() and len(servidor.envios) == enviados
+    assert gh.llamadas == []
+
+
+def test_una_estrella_rechazada_no_atasca_las_demas(tmp_path: Path) -> None:
+    servidor = ServidorEstrellas()
+    servidor.sin_red = True
+    e = Estrellas(tmp_path, "https://x.example", servidor)
+    assert e.poner("ana/mala", True) is None and e.poner("ana/buena", True) is None
+    servidor.sin_red = False
+    servidor.rechaza = {"ana/mala"}
+    assert e.totales() == {"ana/buena": 1}
+    assert "ana/mala" not in (tmp_path / "estrellas.json").read_text()
+
+
+def test_el_servidor_admite_los_mismos_incluidos() -> None:
+    js = Path(__file__).resolve().parents[2] / "ops/telemetria-bandeja/src/validar.js"
+    if not js.exists():
+        pytest.skip("solo en el repo con el servidor")
+    texto = js.read_text()
+    propios = set(re.findall(r'"([a-z-]+)"', re.search(r"INCLUIDOS = \[(.*?)\]", texto)[1]))  # type: ignore[index]
+    de_serie = set(re.findall(r'"([a-z-]+)"', re.search(r"PLUGINS = \[(.*?)\]", texto)[1]))  # type: ignore[index]
+    assert propios | de_serie == incluidos()
+
+
+def test_el_nombre_de_un_plugin_propio_no_sale(
+    tmp_path: Path, github: GitHubFalso, gh: GhFalso
+) -> None:
+    servidor = ServidorEstrellas()
+    cfg = Config.model_validate({"data_dir": str(tmp_path / "datos")})
+    ext = plugins_ext.extension(cfg, github=github, gh=gh, pedir_estrellas=servidor)
+    c = _cliente(tmp_path, ext)
+    # Uno propio con el id de uno incluido tampoco: no es ese.
+    Plugins(tmp_path / "datos").instalar_carpeta(carpeta(tmp_path / "p", "competidores"))
+    for clave in ("mi-secreto", "competidores", "ana/repo-que-no-esta-en-el-catalogo"):
+        r = c.post("/api/plugins/favorito", json={"clave": clave, "favorito": True})
+        assert r.json() == {"favorito": True, "total": None, "pendiente": False}
+    assert servidor.envios == []
+    for clave, favorito in (("a/b", "sí"), ("../user", True), ("Mal Id", True)):
+        r = c.post("/api/plugins/favorito", json={"clave": clave, "favorito": favorito})
+        assert r.status_code in (400, 422)
 
 
 @pytest.mark.parametrize("error", ["sin_red", "sin_cupo"])

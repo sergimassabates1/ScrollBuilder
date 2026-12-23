@@ -645,6 +645,24 @@ def test_nada_viaja_dentro_del_final_de_un_png() -> None:
         m.limpiar_png(lleno)
 
 
+def test_subir_desde_la_pantalla_pide_permiso_y_no_sustituye(tmp_path: Path) -> None:
+    p = Plugins(tmp_path / "datos")
+    for id_, permisos in (("con", ["medios.subir"]), ("sin", [])):
+        carpeta = tmp_path / id_
+        carpeta.mkdir()
+        (carpeta / "bandeja-plugin.json").write_text(json.dumps(manifiesto(id_, permisos=permisos)))
+        (carpeta / "index.html").write_text("<p>")
+        (carpeta / "icono.png").write_bytes(png())
+        p.instalar_carpeta(carpeta)
+    assert _error(p.puede_subir, "sin").error == "sin_permiso"
+    assert _error(p.subir_medio, "sin", "a.png", png()).error == "sin_permiso"
+    assert p.subir_medio("con", "a.png", png())["tipo"] == "image/png"
+    assert _error(p.subir_medio, "con", "a.png", png()).error == "ya_existe"
+    for nombre in ("b.mp4", "b.jpg", "b.webp", "b.webm"):
+        assert _error(p.subir_medio, "con", nombre, b"<script>").error == "no_es_lo_que_dice"
+    assert _error(p.subir_medio, "con", "../b.png", png()).status == 422
+
+
 def test_los_ficheros_de_un_plugin(tmp_path: Path) -> None:
     p = Plugins(tmp_path / "datos")
     p.instalar("incluido:competidores", None, ["chat.proponer", "chat.skills"])

@@ -135,7 +135,8 @@ const isPaused=s=>!!s&&s.type==="company"&&!isFocus(s.id);
 const taskPaused=t=>!!t.later||isPaused(D.scopes[t.scope]);
 const pausedLabel=()=>"En pausa hasta completar "+(focusNames()||"la empresa en foco");
 const laterLabel=()=>"Después de "+(focusNames()||"la empresa en foco");
-function ownerName(o,short){ if(!o||o==="yo") return "Yo"; const r=D.roles[o]; if(!r) return o; const n=SBAreas.nombre(r.name); return short?n:n+" de "+scope(r.scope).name; }
+const conClaude=()=>!!(SBN.tareasDeClaude&&SBN.tareasDeClaude()); /* sin otro lanzador, quien no es «yo» ni un rol es Claude */
+function ownerName(o,short){ if(!o||o==="yo") return "Yo"; const r=D.roles[o]; if(!r) return conClaude()?"Claude":o; const n=SBAreas.nombre(r.name); return short?n:n+" de "+scope(r.scope).name; }
 /* Quién lleva la tarea: si es de un rol y tiene un área escrita, la del área (es la que la trabaja). */
 const respDe=t=>!isMine(t)&&SBAreas.areaDe({owner:t.owner})&&!SBAreas.esZona(t)?SBAreas.nombreArea(SBAreas.areaDe(t))+" de "+scope(t.scope).name:ownerName(t.owner);
 function areaOf(t){ const s=D.scopes[t.scope]; return s&&s.areas&&t.area?s.areas.find(a=>a.k===t.area)||null:null; }
@@ -981,6 +982,29 @@ function areaProp(t){
   if(rawSt(t)==="cancelled") return prop("Área",cur?`<span class="tag">${SBAreas.nombreArea(cur)}</span>`:"");
   return prop("Área",`<div class="seg" role="group" aria-label="Área">${SBAreas.LISTA.map(a=>`<button type="button" class="${cur===a[0]?"on":""}" data-act="tarea" data-v="${a[0]}" aria-pressed="${cur===a[0]}">${a[1]}</button>`).join("")}</div>`);
 }
+/* Dar una tarea a Claude o quedársela. El núcleo comprueba lo mismo (automaticas.cambiar_de_manos). */
+/* Parada por la persona o en marcha sin nadie: lo sabe el núcleo (automaticas.salidas). */
+const SALIDA=Object.create(null);
+const salidaDe=t=>(conClaude()&&!isMine(t)&&!isClosed(t)&&SALIDA[t.id])||{};
+async function mirarSalida(t){
+  if(!conClaude()||isMine(t)||isClosed(t)) return;
+  try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(t.id)}/quien`);const a=SALIDA[t.id]||{};SALIDA[t.id]=d;if(openTask===t.id&&(!!a.pausa!==!!d.pausa||!!a.suelta!==!!d.suelta)) renderSheet();}
+  catch(e){ /* sin conexión: la ficha se queda como estaba */ }
+}
+const botonQuien=(v,texto,cls)=>`<button class="btn${cls||""}" data-act="tquien" data-v="${v}" type="button">${texto}</button>`;
+function quienBtn(t){
+  const s=D.scopes[t.scope];
+  const sal=salidaDe(t);
+  if(sal.pausa||sal.suelta) return botonQuien("claude","Que siga Claude"," pri")+botonQuien("yo","La hago yo");
+  if(!conClaude()||!s||s.type==="personal"||t.kind==="recordatorio"||isClosed(t)||rawSt(t)==="running"||(t.question&&t.question.text&&!t.question.answer)) return "";
+  return botonQuien(isMine(t)?"claude":"yo",isMine(t)?"Que la haga Claude":"La hago yo");
+}
+async function cambiarQuien(id,claude){
+  await (colaEd[id]||Promise.resolve()); /* lo que se estaba guardando, antes */
+  try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/quien`,{metodo:"POST",cuerpo:{if_version:VER[id],claude:claude}});delete SALIDA[id];VER[id]=d.version;SRV[id]=d.data;D.tasks[id]=Object.assign({},d.data,{id:d.id});toast(claude?"Se la has dado a Claude":"La haces tú");}
+  catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);try{await cargar(["tasks/"+id]);}catch(x){}}
+  scheduleRender();
+}
 /* ---------- Editar mis tareas ----------*/
 let descEdit=null, descDraft="", sheetStale=false;
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
@@ -1051,12 +1075,14 @@ function renderSheet(){
   else if(t.prompt) promptBlock=`<div class="prompt"><div class="prompt-h">${role?`<span class="tag role">${esc(SBAreas.nombre(role.name))}</span>`:""}Super prompt${role?" para "+esc(ownerName(role.id)):""}<span class="spacer"></span><button class="btn pri" data-act="copy" type="button">Copiar prompt</button></div><pre>${esc(t.prompt)}</pre><details class="ctx"><summary>Contexto de ${esc(s.name)}${role?" y del rol":""} (se copia delante del prompt)</summary><pre>${esc(fullPrompt(t).slice(0,fullPrompt(t).length-t.prompt.length))}</pre></details></div>`;
   const g=t.goal&&goalOf(t.goal);
   const ed=canEdit(t);
+  const sal=salidaDe(t);
+  const salTxt=sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
     <div class="sh-body">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
-      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${extAcciones(t,"ficha").map(a=>`<button class="btn" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
+      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
       <div class="ext-ficha"></div>
       ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
       ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
@@ -1065,7 +1091,7 @@ function renderSheet(){
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
-        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(STD[stE]||"")}${ob.length?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
+        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
         ${prop("Responsable",esc(respDe(t)))}
         ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
         ${prop("Objetivo",g?esc(g.title):"")}
@@ -1082,9 +1108,10 @@ function renderSheet(){
       ${deliverableSection(t)}
       ${gitSection(t)}
       ${promptBlock}
-      <div class="sh-foot">${stE==="cancelled"?`<span>Cancelada: reábrela para editarla.</span>`:ed?`<span>Es tuya: los cambios se guardan al momento.</span>`:`<span>Es de un agente: se cambia con bandeja tablero.</span>`}<span class="spacer"></span><span>${t.updatedAt?"Actualizada "+esc(fmtShort(t.updatedAt.slice(0,10))):""}</span></div>
+      <div class="sh-foot">${stE==="cancelled"?`<span>Cancelada: reábrela para editarla.</span>`:ed?`<span>Es tuya: los cambios se guardan al momento.</span>`:!conClaude()?`<span>Es de un agente: se cambia con bandeja tablero.</span>`:salTxt?`<span>${salTxt}.</span>`:quienBtn(t)?`<span>La tiene Claude. Para editarla, pulsa «La hago yo».</span>`:`<span>La tiene Claude.</span>`}<span class="spacer"></span><span>${t.updatedAt?"Actualizada "+esc(fmtShort(t.updatedAt.slice(0,10))):""}</span></div>
     </div></div></div>`;
   if(ed&&host.querySelector) fitTtl(host.querySelector(".ttl-in"));
+  mirarSalida(t);
   montarPanelesExt(host,t);
 }
 /* Los paneles de extensión de la ficha (`BandejaExt.tarea({panel(t)})`): bajo los botones, en `.ext-ficha`. Cada repintado
@@ -1202,6 +1229,7 @@ document.addEventListener("click",e=>{
     if(act==="tdesc"&&openTask){descEdit=openTask;descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
     if(act==="tdescno"){descEdit=null;renderSheet();return;}
     if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
+    if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
     if(act==="hablar"&&openTask){const t=D.tasks[openTask];SBN.hablarDeTarea(t.id,t.scope,t.title);setView("chat");return;}
     return;
   }

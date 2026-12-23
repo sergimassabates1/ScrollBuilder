@@ -11,7 +11,8 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   p.on("console", (m) => { if (m.type() === "error" && !/401/.test(m.text())) errores.push(m.text()); /* el 401 de antes de entrar es normal */ });
   const entrar = async () => {
     await p.goto(base);
-    await p.waitForSelector("#login:not([hidden]), #root:not([hidden])");
+    // `#root` se ve desde el primer momento («Cargando…»): la señal de que ya está dentro es `data-sb-listo`.
+    await p.waitForSelector("#login:not([hidden]), html[data-sb-listo]");
     if (await p.$("#login:not([hidden])")) {
       await p.fill('input[name="usuario"]', "ana");
       await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -63,12 +64,9 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   // En el móvil la Terminal vive en la hoja «Más», con su nota fija sobre Tailscale (el servidor es quien lo impone).
   const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
   await m.goto(base);
-  await m.waitForSelector("#login:not([hidden]), #root:not([hidden])");
-  if (await m.$("#login:not([hidden])")) {
-    await m.fill('input[name="usuario"]', "ana");
-    await m.fill('input[name="password"]', "una-contraseña-larga");
-    await m.click("#form-login button[type=submit]");
-  }
+  await m.fill('input[name="usuario"]', "ana"); // contexto nuevo: siempre hay que entrar
+  await m.fill('input[name="password"]', "una-contraseña-larga");
+  await m.click("#form-login button[type=submit]");
   await m.waitForSelector(".bbar");
   await m.click('.bbar [data-act="mas"]');
   await m.waitForSelector('.mas-fila[data-view="terminal"]');

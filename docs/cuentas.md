@@ -12,7 +12,7 @@ cuentas_url = "https://cuentas.ejemplo.com"
 ```
 
 ## Vincular tu equipo
-1. Para entrar desde fuera, activa antes un acceso (Ajustes → Modelos → Acceso).
+1. Para entrar desde fuera, activa antes un acceso (Ajustes → Acceso).
 2. Ajustes → **Cuenta** → «Vincular este equipo» y entra con tu cuenta.
 3. En el móvil abre la dirección de tu Scroll Builder y pulsa «Entrar con mi cuenta», o abre la lista de equipos del servicio.
 
@@ -21,9 +21,11 @@ equipo, y así no basta con que alguien entre en tu correo. Se apaga en Ajustes 
 dispositivo y te lleva a cerrar también tu cuenta en ese navegador (hazlo si el equipo no es tuyo), y cambiar la contraseña los olvida todos. El usuario y la contraseña siguen valiendo siempre.
 
 ## Qué sale de tu equipo
-Solo si vinculas: tu correo, el nombre de tu equipo, su dirección y el último día que entraste con la cuenta.
-**Nunca** tus proyectos, conversaciones, archivos, contraseña ni tu sesión de Claude. «Quitar de mi cuenta» lo
-borra del servicio, y en la web del servicio puedes borrar la cuenta entera.
+Al crear la cuenta: tu correo, cuándo la creaste y la usaste por última vez y, si entras con Google o GitHub, el
+identificador que ellos nos dan. Si vinculas: el nombre de tu equipo, su dirección y cuándo lo vinculaste y usaste
+por última vez. Si empiezas en el móvil y lo guardas: el usuario, el idioma, los nombres de hasta tres proyectos y
+la frase sobre el primero, durante 30 días. **Nunca** el contenido de tus proyectos, tus conversaciones, archivos,
+contraseña ni tu sesión de Claude. «Quitar de mi cuenta» borra el equipo del servicio, y en la web del servicio puedes borrar la cuenta entera.
 
 Quitar un equipo impide entrar con la cuenta, pero no cierra las sesiones abiertas (duran hasta 30 días). Para
 cerrarlas todas, cambia la contraseña con `scrollbuilder usuario <nombre>` y reinicia Scroll Builder.

@@ -469,13 +469,15 @@ test("la pregunta redactada se enseña junto a las opciones, y no si repite el t
   assert.equal(C.preguntaDePost(null), "");
 });
 
-test("un bloqueo del PC lleva la acción de título y sus pasos de texto, uno por línea", () => {
-  const q = { question: "Publica el plugin · Cómo: 1) Abre la web. 2) Pulsa Publicar. 3) Guarda.", bloqueoPc: true, por_que: { tipo: "pc", texto: "No puedo entrar." }, options: [{ label: "Hecho" }, { label: "Ahora no" }] };
+test("una «Acción en tu PC» es un tipo propio: sus pasos aparte, Hecho y Ahora no, y nunca se elige deslizando", () => {
+  const q = { question: "Publica el plugin · Cómo: 1) Abre la web. 2) git push", bloqueoPc: true, por_que: { tipo: "pc", texto: "No puedo entrar." }, options: [{ label: "Hecho" }, { label: "Ahora no" }] };
   const c = C.cartaDe("chat", { key: "c:1", scope: "demo", questions: [q] });
+  assert.equal(c.tipo, "accion");
   assert.equal(c.titulo, "Publica el plugin");
-  assert.equal(c.texto, "1) Abre la web.\n2) Pulsa Publicar.\n3) Guarda.");
+  assert.equal(c.texto, "");
+  assert.deepEqual(c.manual, [{ texto: "Abre la web.", comando: "" }, { texto: "", comando: "git push" }]);
   assert.ok(c.detalle.includes("Por qué: No puedo entrar."));
-  assert.equal(C.partirBloqueo({ ...q, question: "Reinicia · Cómo: sudo x 2) y" }).pasos, "sudo x 2) y"); // un comando no se parte
-  assert.equal(C.partirBloqueo({ ...q, question: "Enchufa el disco" }), null);
-  assert.equal(C.partirBloqueo({ question: q.question }), null); // solo si el código lo marcó como bloqueo
+  assert.deepEqual(C.respuestasDe(c, 0).map((r) => [r.label, r.i, r.primaria]), [["Hecho", 0, true], ["Ahora no", 1, false]]);
+  assert.equal(C.gestoDerecha(c).r, null);
+  assert.equal(C.cartaDe("chat", { key: "c:2", scope: "demo", questions: [{ ...q, bloqueoPc: undefined }] }).tipo, "pregunta");
 });

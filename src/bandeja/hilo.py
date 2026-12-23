@@ -278,7 +278,7 @@ class Pasos:
                 ev["summary"] = _corta(ev["pregunta"][0]["question"], RESUMEN_MAX)
                 extra.append(json.dumps(ev["pregunta"], ensure_ascii=False))
         if nombre == bloqueo_pc.NOMBRE_COMPLETO and not parent:
-            # «Bloqueo manual en PC»: lo que solo el usuario puede hacer en su PC, como pregunta
+            # «Acción en tu PC»: lo que solo el usuario puede hacer en su PC, como pregunta
             # con dos botones fijos y el sello propio; el servidor MCP la rechaza si no vale.
             with contextlib.suppress(bloqueo_pc.BloqueoInvalido):
                 ev["pregunta"] = bloqueo_pc.pregunta_web(entrada_)
@@ -683,6 +683,7 @@ def mensajes(
                 **({"seguir": r["seguir"]} if r.get("seguir") else {}),
                 # Espera una plaza del tope global de runs (se explica).
                 "esperaPlaza": r.get("esperaPlaza") if r.get("status") == "queued" else None,
+                "esperaMotor": r.get("esperaMotor") if r.get("status") == "queued" else None,
             }
         )
     return out

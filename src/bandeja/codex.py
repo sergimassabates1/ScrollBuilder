@@ -197,6 +197,10 @@ _SESION = re.compile(
     r"\b401\b|unauthorized|not logged in|sign in again|refresh token|access token could not", re.I
 )
 _LIMITE = re.compile(r"usage limit|rate[- ]?limit|too many requests|\b429\b|\bquota\b", re.I)
+# El CLI se rindió tras reintentar un 429 sin decir que el plan se agotara: se pasa en un momento.
+_PASAJERO = re.compile(r"exceeded retry limit.*\b429\b", re.I | re.S)
+_PLAN = re.compile(r"usage limit|\bquota\b", re.I)
+SATURADO = "ChatGPT está saturado ahora mismo: vuelve a intentarlo en un minuto."
 _MODELO = re.compile(r"model.{0,80}(not supported|does not exist|not found|not have access)", re.I)
 
 
@@ -212,8 +216,11 @@ def liberar_tras_login(agotados: opencode.Agotados) -> None:
 
 
 def clasificar(mensaje: str) -> opencode.Fallo:
-    """El mensaje de un `turn.failed` → `clave` (sin sesión), `limite`, `modelo` u `otro`."""
+    """El mensaje de un `turn.failed` → `clave` (sin sesión), `limite`, `pasajero`, `modelo` u
+    `otro`."""
     corto = " ".join(mensaje.split())[:300]
+    if _PASAJERO.search(mensaje) and not _PLAN.search(mensaje):
+        return opencode.Fallo("pasajero", i18n.t(SATURADO), None)
     if _LIMITE.search(mensaje):
         return opencode.Fallo(
             "limite", i18n.t("Se agotó el límite de tu plan de ChatGPT ({0})").format(corto), None

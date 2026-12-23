@@ -76,6 +76,47 @@ tomaría como parte de esa tabla). Si ya tienes una tabla `[git]`, cambia sus va
 No hay interruptores en la web. El push forzado y borrar ramas remotas se deniegan siempre. Son
 reglas de mejor esfuerzo, no una caja de arena.
 
+## Tareas automáticas
+
+En **Ajustes → Modelos → Tareas automáticas**, apagadas de serie. Por cada proyecto encendido, Claude
+trabaja solo las tareas listas (con responsable de IA, sin bloqueos ni preguntas abiertas) y otra
+conversación revisa cada entrega. Gasta tu suscripción.
+
+Solo hace las tareas cuyo responsable es Claude: en la ficha de una tarea tuya, **Que la haga Claude** (y **La hago yo** para
+recuperarla mientras no esté en marcha). Si la paraste tú, la ficha dice «En pausa: la paraste tú»; si
+quedó en marcha sin nadie ni entrega, «Nadie la está trabajando ahora». En las dos, **Que siga Claude** o
+**La hago yo** con un toque. Una tarea sin `owner` es tuya. Las personales y los
+recordatorios no se dan.
+
+- A la vez: 1 (de serie), 2 o 3, contando las revisiones.
+- No arranca nada al llegar al 50, 70 (de serie) o 90 % de tu límite semanal, con la ventana de 5 h
+  agotada ni sin un dato de uso reciente. Siempre con Claude, no con Codex ni OpenCode.
+- **Repartir el límite en la semana** (apagado de serie): encendido, tampoco arranca nada si ya llevas
+  gastada la parte del límite que toca a esa altura de la semana (el primer día, una séptima parte).
+  Necesita saber cuándo se renueva tu semana; sin esa fecha no arranca nada.
+- 3 intentos de trabajo por tarea y 3 revisiones por trabajo; al llegar, te pregunta. Contestes lo
+  que contestes, la tarea queda como tuya (no hay más intentos sin que se la vuelvas a dar) y se abre
+  una cuenta nueva. Cuenta toda conversación que llegó a trabajar, falle por lo que falle. La
+  que no llegó no gasta intento: sin sesión de Claude no hay tope y por otra causa, a la décima, te
+  pregunta.
+- Tras un intento fallido, la tarea espera 10 minutos y va detrás de las demás.
+- Si falla la instalación (sin sesión, sin Claude, límite de uso o error del núcleo), no arranca nada
+  durante 15, 30 y hasta 60 minutos, hasta que algo acabe bien. Ajustes dice por qué está parado.
+- Nada se queda «en marcha» sin nadie: a los 10 minutos vuelve a la cola. Si después del último run
+  automático la retoma otro (un chat, una terminal), se respeta mientras su latido tenga menos de
+  24 horas.
+- Si escribes en una conversación de la tarea («Hablar de esta tarea», la haya abierto quien la haya
+  abierto), es tuya: durante 24 horas desde tu último mensaje contestado no se devuelve ni se lanza
+  otra encima, salvo que se la vuelvas a dar o que haya una entrega que revisar. Si paras tu mensaje,
+  queda en pausa hasta que se la vuelvas a dar. Lo tuyo no gasta intentos. Contestar con un botón
+  lo que te preguntó no cuenta: eso es seguir.
+- Una tarea automática no puede dar tareas a Claude: lo que cree queda para ti. El estado y el
+  proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota.
+- Apagar un proyecto no corta lo que está en marcha: termina de revisarlo.
+- Cada conversación tiene los mismos permisos que una tuya, incluido lo de GitHub y los «Sí,
+  siempre» que hayas dado. En instalaciones antiguas sin la línea `git`, push, PR y merge están
+  encendidos: míralo ([arriba](#github-lo-que-claude-puede-hacer)) antes de encenderlas.
+
 ## Suscripciones
 
 La cabecera enseña un anillo por cada suscripción conectada; no hay nada que configurar en

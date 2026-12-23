@@ -30,8 +30,8 @@ Y estos eventos, cada uno con su fecha y hora (UTC, al minuto):
 | Primer chat | minutos entre terminar la instalación y tu primera respuesta |
 | Actualización | versión de antes y de ahora |
 | En marcha | que Scroll Builder estuvo encendido ese día |
-| Plugins | cuáles de los que vienen con Scroll Builder tienes instalados o en favoritos (ninguno más); se manda al cambiar y una vez al mes |
-| Pantallas del día | cuántas veces abriste cada una (Bandeja, Chat, Ajustes, Directo, Todas); una pantalla de una extensión cuenta como «extension», sin su nombre |
+| Plugins | cuáles de los que vienen con Scroll Builder tienes instalados o con tu estrella (ninguno más); se manda al cambiar y una vez al mes |
+| Pantallas del día | cuántas veces abriste cada una (Bandeja, Chat, Ajustes, En directo, Todas); el Feed, los plugins y cualquier otra cuentan juntas como «extension», sin su nombre |
 | Uso del día | cuántas respuestas de Claude hubo |
 | | tokens (entrada, salida, leídos y escritos en caché) por familia de modelo (Opus, Sonnet, Haiku, otro) |
 | | cuántas veces se usó cada herramienta de Claude Code (las de un servidor MCP cuentan como «mcp» y las que no están en la lista, como «otra») |
@@ -45,7 +45,7 @@ guardarse.
 
 Lo que escribes o te contesta Claude; los nombres de tus proyectos, conversaciones, skills, plugins o
 pantallas propias; rutas, claves, tu usuario o el nombre de tu equipo; nada de tu sesión de Claude
-Code ni de tu cuenta de Anthropic. El servidor no guarda tu IP.
+Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
 
 ## Cuándo y dónde
 
@@ -58,17 +58,44 @@ Code ni de tu cuenta de Anthropic. El servidor no guarda tu IP.
 - El estado local está en `telemetria.json`, en la carpeta de datos, legible solo por tu usuario.
 - Si cambia lo que se manda o para qué, se te vuelve a preguntar. Hasta que aceptes, lo nuevo no se
   cuenta; lo que ya habías aceptado, sí.
+- En la copia oficial, el encargado es Cloudflare, Inc. (EE. UU.). La base de datos está en la UE, pero
+  el envío pasa por su red mundial y puede tratar datos (también la IP) fuera de la UE, incluido EE. UU.,
+  con el Marco de Privacidad de Datos UE-EE. UU. y las cláusulas contractuales tipo
+  ([acuerdo de tratamiento](https://www.cloudflare.com/cloudflare-customer-dpa/)).
 
 ## Para qué, base y plazo
 
 Para medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si cada versión
 mejora el uso y qué se usa más y cuánto pesa cada conversación, y para enseñar en cada plugin de la
-Scroll Builder cuántas instalaciones lo tienen y cuántas lo marcaron como favorito (**esos totales son
+Scroll Builder cuántas instalaciones lo tienen y cuántas le han dado su estrella (**esos totales son
 públicos**). No se usa para publicidad, ni se
 vende ni se cede, ni se junta con otros datos.
 
 La base es tu consentimiento (RGPD art. 6.1.a). Los eventos se borran del servidor a los 12 meses;
 los recuentos sin identificador pueden quedar más tiempo. Si tienes menos de 14 años, no la actives.
+
+## Estrellas de los plugins
+
+Van aparte de la telemetría, la tengas activada o no. Una estrella solo se envía si **tú la pulsas** en
+un plugin público. Sin conexión, se guarda en tu equipo y se envía la próxima vez que abras «Plugins»
+(igual al quitarla). Va por HTTPS al mismo servidor: qué plugin es (de los que vienen con Scroll Builder
+o un repositorio público de GitHub), si la das o la quitas, y una marca al azar, distinta en cada
+plugin, para no contarla dos veces y poder quitarla; no es el identificador de la telemetría ni sirve
+para juntar tus estrellas.
+
+Con la estrella no se guarda tu IP, tu usuario, la versión ni la fecha (como en cualquier conexión,
+Cloudflare trata la IP para recibirla y proteger su servicio). Se publica solo el **total** de cada
+plugin. Al abrir «Plugins» la app pide esos totales sin identificarte (interés legítimo en enseñar la
+cifra y proteger el servicio, RGPD art. 6.1.f).
+
+La base de la estrella es tu consentimiento (art. 6.1.a): lo das al pulsarla y lo retiras al quitarla.
+La fila se borra cuando la retirada llega al servidor; las copias de recuperación del proveedor pueden
+conservarla hasta 30 días. Si tienes menos de 14 años, no la des.
+
+Responsable y encargado: los de esta página. «Borrar mis datos» no quita las estrellas: se quitan una a
+una. No sabemos quién dio cada una (art. 11): tu marca está en `plugins/estrellas.json`, en tu equipo;
+si borras ese fichero ya no sabremos cuál es la tuya. Para ejercer otros derechos, escríbenos indicando
+la marca.
 
 ## Tus derechos
 
@@ -84,4 +111,4 @@ Una copia de Scroll Builder con `telemetria_responsable.json` sin responsable o 
 ni envía nada, hagas lo que hagas en Ajustes.
 
 Código: `src/bandeja/telemetria.py` (la lista cerrada es `EVENTOS`); pruebas:
-`tests/test_telemetria.py`. Las otras conexiones de Scroll Builder (Anthropic y lo que actives) están en el [README](../README.es.md#seguridad-y-privacidad).
+`tests/test_telemetria.py`. Las otras conexiones de Scroll Builder (Anthropic y lo que actives) están en la [guía](guia.md#seguridad-y-privacidad).

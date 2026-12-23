@@ -64,7 +64,7 @@
     return m;
   }
 
-  const TIPOS = { legal: "Legal", irreversible: "Irreversible", estrategia: "Estrategia", gusto: "Gusto", pc: "Bloqueo manual en PC" };
+  const TIPOS = { legal: "Legal", irreversible: "Irreversible", estrategia: "Estrategia", gusto: "Gusto", pc: "Acción en tu PC" };
   const FILAS_MAX = 6; // bloques de tareas visibles; el resto, «+N»
 
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -125,7 +125,7 @@
     const cuelga = suelo || adj ? h("div", { class: "pq-cuelga" }, suelo, adj ? adj.mini : null) : null;
     const el = h("dl", { class: "pq-ctx" },
       pq ? fila("pq-tuya", "ES TUYA", h("span", { class: "pq-txt" }, enl(pq.texto)), h("span", { class: `pq-sello t-${pq.tipo}` }, TIPOS[pq.tipo] || pq.tipo)) : null,
-      q.desbloquea || cuelga ? fila("pq-desb", "DESBLOQUEA", q.desbloquea ? h("span", { class: "pq-txt" }, enl(q.desbloquea)) : null, cuelga) : null,
+      q.desbloquea || cuelga ? fila("pq-desb", "Desbloquea", q.desbloquea ? h("span", { class: "pq-txt" }, enl(q.desbloquea)) : null, cuelga) : null,
       q.si_no ? fila("pq-sino", "SI NO CONTESTAS", h("span", { class: "pq-txt" }, enl(q.si_no))) : null);
     return { el, adjunto: adj };
   }
@@ -187,19 +187,80 @@
     return { el: c.el, elegir, sincronizar, aLaMarcada, ir: c.ir };
   }
 
-  function bloque(q, i, uid, extra, conAdjuntos) {
+  // --- la pregunta como post del Feed (en el hilo del chat) ---------------------------------------------------------
+  // El mismo post que en el Feed (DESIGN.md §5): quién, título condensado, por qué, «Ver más», respuestas y «Comentar», con la
+  // banda del proyecto a la derecha. Colores, logo y nombre del tipo salen de cartas-puro.js; sin el Feed instalado, neutros.
+  const TITULO_LARGO = 48;
+  const PURO = () => window.SBC_PURO || null;
+  const esPermiso = (q) => !!q.permiso;
+  // Sí / No (y los permisos): botones en fila, sin letra, como en el Feed.
+  function enPildoras(q) {
+    if (q.multiSelect || (q.options || []).some((o) => "imagen" in o)) return false;
+    return esPermiso(q) || q.bloqueoPc === true || q.informativo === true || !!(PURO() && PURO().esSiNo(q.options || []));
+  }
+  function tipoPost(preguntas) {
+    const P = PURO();
+    return P ? P.TIPOS[P.tipoDe("chat", { questions: preguntas })].nombre : "Pregunta";
+  }
+  function iconoMic() {
+    const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
+    p.setAttribute("d", /*id*/"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21");
+    s.append(p);
+    return s;
+  }
+  function cabeceraPost(post, preguntas, insignia) {
+    const P = PURO(), ruta = P && P.logoProyecto(post.scope), q0 = preguntas[0] || {};
+    const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
+    const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
+    if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });
+    const sello = preguntas.length === 1 && q0.por_que && TIPOS[q0.por_que.tipo]; // con varias, cada una lleva el suyo
+    const meta = [post.hace, ...(preguntas.length === 1 ? [q0.header] : []), sello].filter((t, k, l) => t && l.indexOf(t) === k).join(" · ");
+    return h("header", { class: "pq-post-cab" }, logo,
+      h("span", { class: "pq-post-quien" }, h("b", {}, post.nombre), h("small", {}, meta)),
+      h("span", { class: "pq-post-der" }, q0.bloqueoPc === true && window.SBPASOS
+        ? h("span", { class: "pq-post-tipo pc" }, window.SBPASOS.iconoPc(13), tipoPost(preguntas))
+        : h("span", { class: "pq-post-tipo" }, tipoPost(preguntas)), insignia));
+  }
+  function estiloPost(post) {
+    const P = PURO();
+    if (!P) return "";
+    const k = P.colorProyecto(post.scope);
+    return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`;
+  }
+  // El texto (por qué) a la vista; lo demás (qué desbloquea, qué pasa si no contestas, el efecto de cada botón), tras «Ver más».
+  function cuerpoPost(q, extra, pc) {
+    const por = q.por_que && q.por_que.texto;
+    const colgadas = (extra && extra.colgadas) || [], total = Math.max(Number((extra && extra.total) || 0), colgadas.length);
+    const fila = (k, ...v) => [h("dt", {}, k), h("dd", {}, ...v)];
+    const filas = [
+      ...(pc && por ? fila("Por qué", enl(por)) : []),
+      ...(q.desbloquea ? fila("Desbloquea", enl(q.desbloquea)) : []),
+      ...(colgadas.length ? fila("Esperan tu respuesta", h("span", { class: "pq-post-tareas" }, ...colgadas.slice(0, FILAS_MAX).map((t) => h("button", { class: "tlink", type: "button", "data-open": t.id, title: t.title || t.id, "aria-label": `${t.id}, abre la tarea` }, t.id)), total > FILAS_MAX ? `+${total - FILAS_MAX}` : null),
+        h("span", { class: "pq-cuenta" }, `${plural(total, "tarea", "tareas")} · ${paradas(Number((extra && extra.dias) || 0))}`)) : []),
+      ...(q.si_no ? fila("Si no contestas", enl(q.si_no)) : []),
+      ...(enPildoras(q) ? (q.options || []).filter((o) => o.description).flatMap((o) => fila(limpia(o.label), o.description)) : []),
+    ];
+    const det = filas.length ? h("dl", { class: "pq-post-det", hidden: true }, ...filas) : null;
+    const mas = det ? h("button", { class: "pq-post-mas", type: "button", "aria-expanded": "false" }, "Ver más") : null;
+    if (mas) mas.addEventListener("click", () => { det.hidden = !det.hidden; mas.setAttribute("aria-expanded", String(!det.hidden)); mas.textContent = det.hidden ? "Ver más" : "Ver menos"; });
+    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, det, mas];
+  }
+
+  function bloque(q, i, uid, extra, conAdjuntos, post, varias) {
     const multi = !!q.multiSelect;
     const nombre = `pq-${uid}-${i}`;
     const tipo = multi ? "checkbox" : "radio";
     const conImagen = (q.options || []).some((o) => "imagen" in o);
+    const pildoras = !!post && enPildoras(q);
     const opciones = (q.options || []).map((o, k) => {
       const rec = esRec(o.label);
       const input = h("input", { type: tipo, name: nombre, value: String(k) });
       const mini = "imagen" in o ? miniatura(o, limpia(o.label)) : null;
       const label = h("label", { class: `dc-op pq-op${rec ? " rec" : ""}` }, input,
-        conImagen && window.SBC ? h("b", { class: "pq-letra", "aria-hidden": "true" }, window.SBC.letra(k)) : null,
+        (post && !pildoras) || (conImagen && window.SBC) ? h("b", { class: "pq-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)) : null,
         h("span", { class: "dc-txt" }, window.SBC ? null : mini ? mini.el : null, h("b", { class: "pq-lbl" }, limpia(o.label)),
-          o.description ? h("small", { class: "pq-desc" }, o.description) : null),
+          o.description && !pildoras ? h("small", { class: "pq-desc" }, o.description) : null),
         rec ? h("span", { class: "pill rec" }, "Recomendada") : null);
       return { input, label, texto: limpia(o.label), mini, rec };
     });
@@ -227,16 +288,30 @@
       });
     }
     const verOtra = () => { otra.hidden = !otraIn.checked; if (cajaAdj) cajaAdj.hidden = !otraIn.checked && !adj.length; };
-    const ctx = contexto(q, i === 0 ? extra : null); // las tareas que cuelgan son de la decisión: una vez
-    // «Que decida el equipo» solo en la pregunta con contexto para decidir; la antigua se pinta como hoy.
-    const ops = h("div", { class: `pq-ops${conImagen ? " con-carr" : ""}` }, ...opciones.map((o) => o.label), otraLabel, ...(ctx.el ? [tuLabel] : []));
+    const ctx = post ? { el: null, adjunto: q.visual && typeof q.visual === "object" ? adjunto(q.visual) : null } : contexto(q, i === 0 ? extra : null); // las tareas que cuelgan son de la decisión: una vez
+    // Una «Acción en tu PC»: el título es la acción y los pasos van debajo, con sus comandos para copiar (pasos.js).
+    const pc = window.SBPASOS ? window.SBPASOS.partir(q) : null;
+    // «Que decida el equipo» solo en la pregunta con contexto para decidir; la antigua se pinta como hoy. Lo que se hace a mano en el PC no lo decide nadie.
+    const ops = h("div", { class: `pq-ops${conImagen ? " con-carr" : ""}` }, ...opciones.map((o) => o.label), ...(post ? [] : [otraLabel]), ...(ctx.el && !pc ? [tuLabel] : []));
     const carr = conImagen && window.SBC ? carruselOpciones(q, opciones, ops) : null;
+    const enunciado = [h("p", { class: "pq-t" }, nbsp(pc ? pc.accion : q.question)), pc ? window.SBPASOS.dom(pc.pasos) : null];
     const cab = h("div", { class: "pq-cab" }, h("span", { class: "pill pq-h" }, q.header), multi ? h("span", { class: "pq-multi" }, /*tr*/"varias opciones") : null, q.informativo ? h("span", { class: "pq-multi" }, /*tr*/"informativo") : null);
     // Con contexto, lo de decidir (adjunto, opciones, notas) va aparte: en PC es la columna derecha.
     const der = ctx.el ? h("div", { class: "pq-der" }, ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, otra, cajaAdj, nota) : null;
-    const el = ctx.el
-      ? h("div", { class: "pq-q con-ctx", role: "group", "aria-label": q.question }, cab, h("p", { class: "pq-t" }, nbsp(q.question)), ctx.el, der)
-      : h("div", { class: "pq-q", role: "group", "aria-label": q.question }, cab, h("p", { class: "pq-t" }, nbsp(q.question)), carr ? carr.el : null, ops, otra, cajaAdj, nota);
+    if (post) {
+      ops.classList.toggle("pildoras", pildoras);
+      enunciado[0].classList.toggle("largo", enunciado[0].textContent.length > TITULO_LARGO);
+      otraLabel.querySelector(".pq-lbl").replaceChildren(iconoMic(), "Comentar");
+      const suyo = varias && q.por_que && TIPOS[q.por_que.tipo];
+      if (suyo && suyo !== q.header) cab.append(h("span", { class: "pq-multi" }, suyo));
+      if (!varias) cab.firstElementChild.remove(); // con una sola pregunta, su tema ya va en la cabecera del post
+    }
+    const el = post
+      ? h("div", { class: "pq-q", role: "group", "aria-label": pc ? pc.accion : q.question }, cab.childElementCount ? cab : null, ...enunciado, ...cuerpoPost(q, i === 0 ? extra : null, pc),
+        ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, nota, esPermiso(q) || q.informativo === true || pc ? null : tuLabel, h("div", { class: "pq-post-pie" }, otraLabel), otra, cajaAdj)
+      : ctx.el
+      ? h("div", { class: "pq-q con-ctx", role: "group", "aria-label": pc ? pc.accion : q.question }, cab, ...enunciado, ctx.el, der)
+      : h("div", { class: "pq-q", role: "group", "aria-label": pc ? pc.accion : q.question }, cab, ...enunciado, carr ? carr.el : null, ops, otra, cajaAdj, nota);
     return {
       q, el, der, opciones, otraIn, tuIn, otra, nota, verOtra, adj, ctl, cajaAdj,
       // Los ids de las imágenes, que llegan con el resultado de `preguntar`.
@@ -275,9 +350,10 @@
   // Fuera de la hoja, varias preguntas seguidas de una misma consulta (2 a 4) van igual: un
   // carrusel de pasos, una pregunta a la vista, un contador «1/3» con sus puntos y una sola respuesta («Siguiente»
   // hasta la última; «Enviar» envía todas juntas). Con una sola pregunta, la tarjeta es la de siempre.
-  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, hoja, conAdjuntos }) {
+  // `post`: { scope, nombre, hace } la pinta como un post del Feed (el hilo del chat).
+  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, hoja, conAdjuntos, post }) {
     const uid = ++contador;
-    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos));
+    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1));
     const pasos = !hoja && bloques.length > 1;
     const deslizable = !!hoja || pasos;
     const insignia = h("span", { class: "pq-estado" }, ESTADOS.pendiente);
@@ -296,9 +372,10 @@
     const indicador = pasos ? h("div", { class: "pq-pasos", role: "group", "aria-label": "Preguntas" }, cuenta, h("span", { class: "pq-puntos" }, ...puntos)) : null;
     const anterior = pasos ? h("button", { class: "btn", type: "button", hidden: true, onclick: () => { aviso.textContent = ""; irA(idx - 1, true); } }, /*tr*/"‹ Anterior") : null;
     if (anterior) acts.prepend(anterior);
-    const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}`, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
-      h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),
-      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
+    const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}${post ? " pq-post" : ""}`, style: post ? estiloPost(post) : null, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
+      post ? cabeceraPost(post, preguntas || [], insignia) : h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),
+      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie),
+      post ? h("div", { class: "pq-post-lomo", "aria-hidden": "true" }, h("span", {}, [post.nombre, bloques.length === 1 ? bloques[0].q.header : ""].filter(Boolean).join(" · ").toUpperCase())) : null);
     if (ultimaDer) ultimaDer.append(...pie);
     let estado = "pendiente";
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -358,7 +435,8 @@
           // quitárselo a quien acaba de marcar otra opción.
           if (habia) b.sincronizar();
         }
-        b.verOtra(); if (b.otraIn.checked && !b.otra.value) b.otra.focus(); guardar(); });
+        b.verOtra(); if (b.otraIn.checked && !b.otra.value) b.otra.focus(); guardar();
+        if (post && /^(radio|checkbox)$/.test(ev.target.type)) acts.scrollIntoView({ block: "nearest" }); }); // «Enviar» acaba de salir: que se vea
       b.el.addEventListener("input", guardar);
     }
     const guardado = id && BORRADORES.get(id);

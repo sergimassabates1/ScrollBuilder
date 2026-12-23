@@ -26,6 +26,11 @@ const [base, carpeta] = process.argv.slice(3);
   }, 150);
   await p.locator(".pend-fila", { hasText: "descargar la voz" }).waitFor({ timeout: 15000 });
   out.tira = await p.locator(".pend-fila").first().innerText();
+  // El servidor deja de contestar: el último porcentaje no se queda escrito como si siguiera bajando.
+  await p.route("**/api/voz/config", (route) => route.abort());
+  await p.locator(".pend-fila", { hasText: "al volver la conexión" }).waitFor({ timeout: 8000 });
+  out.tiraSinPc = await p.locator(".pend-fila").first().innerText();
+  await p.unroute("**/api/voz/config");
   await p.waitForTimeout(700);
   out.libre = await p.evaluate(() => document.querySelector(".c-componer .voz-caja").dataset.voz === "reposo" && !document.querySelector(".c-componer .voz-btn").disabled);
   await p.screenshot({ path: `${carpeta}/voz-primera-vez.png` });

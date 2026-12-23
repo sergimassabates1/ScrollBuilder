@@ -40,6 +40,27 @@ def corrida(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]
     falso = Falso(tmp_path / "bin")
     store = Store(tmp_path / "t.db")
     _sesion(store, "sq", "A medias", {"modelo": "codex/default", "nombre": "Codex"})
+    datos = {"scope": "demo", "title": "Con Codex", "task": None, "owner": "ana", "started": True}
+    motor = {"motor": "codex", "model": "codex/default", "lastMessageAt": "2026-11-20T09:00:00Z"}
+    store.set("sessions", "cx", {**datos, **motor}, None)
+    # Eligió Codex, pero contesta Claude (plan agotado); y un mensaje que espera la pausa de un 429.
+    claude = {"motor": None, "model": "codex/default", "contesta": "sonnet"}
+    otra = {**datos, **claude, "title": "Contesta Claude", "lastMessageAt": "2026-11-20T08:00:00Z"}
+    store.set("sessions", "cl", otra, None)
+    pausa = {**datos, **motor, "title": "En pausa", "lastMessageAt": "2026-11-20T07:00:00Z"}
+    store.set("sessions", "pa", pausa, None)
+    store.set(
+        "runs",
+        "r-pa",
+        {
+            "session": "pa",
+            "status": "queued",
+            "prompt": "sigue",
+            "esperaMotor": {"motor": "codex", "segundos": 48},
+            "createdAt": "2026-11-20T07:00:00Z",
+        },
+        None,
+    )
     runner = RunnerFalso(store)
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("BANDEJA_CODEX_BIN", str(falso.bin))
@@ -59,3 +80,18 @@ def test_seguir_con_manda_el_mensaje_de_continuar_y_codex_sale_desactivado_donde
     assert corrida["desactivado"] and "Codex" in corrida["motivo"]
     assert not corrida["enConversacion"] and corrida["secundaria"] == "codex/default"
     assert corrida["estado"].startswith("Codex: conectado.")
+
+
+def test_con_codex_la_caja_de_texto_no_nombra_a_claude(corrida: dict[str, Any]) -> None:
+    """Si siguiera diciendo «Claude», quien eligió Codex no sabría quién le va a contestar."""
+    assert corrida["cajaAntes"].endswith("a Claude")
+    for caja in (corrida["cajaAbierta"], corrida["cajaElegido"]):
+        assert caja.endswith("a Codex") and "Claude" not in caja
+
+
+def test_la_caja_y_el_selector_nombran_a_quien_contesta_y_la_pausa_se_dice(
+    corrida: dict[str, Any],
+) -> None:
+    assert corrida["cajaClaude"].endswith("a Claude")
+    assert "Sonnet" in corrida["selectorClaude"] and "Codex" not in corrida["selectorClaude"]
+    assert "como mucho en 48 s" in corrida["pausa"] and "Codex" in corrida["pausa"]

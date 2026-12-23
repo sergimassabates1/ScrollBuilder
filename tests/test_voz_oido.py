@@ -311,7 +311,7 @@ class ModeloQueNoCarga:
 
 def test_preparar_no_carga_whisper_si_oye_la_gpu() -> None:
     t = voz.Transcriptor("grande", ocioso_s=60, vivo=OidoRoto())
-    t._abrir = lambda opciones: pytest.fail("no debe cargar large-v3")  # type: ignore[method-assign]
+    t._abrir = lambda modelo, opciones: pytest.fail("no debe cargar large-v3")  # type: ignore[method-assign]
     t.preparar()
 
 

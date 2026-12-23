@@ -23,10 +23,12 @@ Si el proyecto o tu encargo traen su propia forma de llevar tareas, sigue la suy
   las anteriores).
 
 ## Empezar
-- Si está `done` o `cancelled`, no la trabajes.
+- Si está `done` o `cancelled`, no la trabajes. Si tiene `lane.entregada`, tampoco la retomes: la
+  cierra quien la revisa.
 - Si otro tiene su `lane` con `beatAt` de menos de 24 h, no la toques. Si el `lane` es el que te
-  puso quien te lanzó, es tuyo.
-- Escribe `status: "running"` y `lane {by, where, note, beatAt}`, conservando lo que ya tuviera.
+  puso quien te lanzó, es tuyo: consérvalo entero, con su `session`.
+- Escribe `status: "running"` y `lane {by, where, note, beatAt}`, conservando lo que ya tuviera. Si
+  retomas la tarea de otro, quita de su `lane` la `session` y la `bandejaSession` que no sean tuyas.
 - Si no tiene `oracle` (cómo se comprueba), escríbelo antes de empezar.
 - En trabajos largos, renueva `lane.note` y `lane.beatAt` en cada hito.
 
@@ -38,6 +40,8 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
  "check": {"oracle": "…", "result": "pasa | no-pasa", "how": "qué ejecutaste o miraste",
            "evidence": ["comando y salida, ruta, commit o URL"]}}
 ```
+- Si ya había un `deliverable`, no se pierde: en la misma escritura añádelo al final de
+  `deliverableLog` (una lista con los 5 últimos como mucho).
 - **Si te lanzaron sola o te piden revisión, no la cierres:** en la misma escritura pon
   `lane.entregada` (la hora). Se queda en `running` y la cierra quien revisa.
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
@@ -51,3 +55,9 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - No se puede seguir ni hay nada que preguntar: `status: "failed"` y por qué.
 
 Lo que quede fuera, como mucho 3 tareas nuevas con `from: "<ID>"`, después de buscar duplicados.
+
+## De quién es una tarea nueva
+Ponle siempre `owner`.
+- **Te lanzaron sola** (nadie te lo está pidiendo en el chat): `"owner": "yo"`. La persona decide si
+  te la da; no se hace sola.
+- **Te la pide la persona para que la haga Claude:** el responsable de la tarea que trabajas.

@@ -5,7 +5,7 @@
 (function () {
   const { api, h, poner } = BandejaExt;
   const D = window.SBDEMOS;
-  const S = { datos: null, error: "", abierta: null, cambiar: false, ocupadas: new Set(), avisos: new Map(), horas: {}, notas: {}, pidiendo: false, ultimo: 0, huella: "" };
+  const S = { datos: null, error: "", abierta: null, cambiar: false, ocupadas: new Set(), avisos: new Map(), horas: {}, notas: {}, pendiente: null, antes: undefined, pidiendo: null, ultimo: 0, huella: "" };
   const esteEquipo = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
   const hora = (iso) => {
     const d = new Date(iso), hm = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -19,7 +19,8 @@
   const cab = h("section", { class: "dmo-donde" });
   const lista = h("div", { class: "dmo-lista" });
   nodo.append(cab, lista);
-  const elector = D.elector({ alElegir: () => { S.cambiar = false; cargar(true); } });
+  const elector = D.elector({ alElegir, alMover: () => { S.cambiar = true; if (S.antes === undefined) S.antes = (D.conf() || {}).sitio || null; } });
+  elector.nodo.firstChild.setAttribute("aria-describedby", "dmo-pide");
 
   // --- acciones ---------------------------------------------------------------------------------------
 
@@ -39,9 +40,28 @@
   }
   const encender = (f, forzar) => hacer(f, "/encender", { horas: S.horas[f.id] || f.horas.defecto, ...(f.firma ? { firma: f.firma } : {}), ...(forzar ? { forzar: true } : {}) });
   const preparar = (f, nota) => {
-    if (!f.sitio) { S.cambiar = true; pintar(); cab.scrollIntoView({ block: "nearest" }); return; }
-    hacer(f, "/preparar", nota ? { nota } : {});
+    if (f.sitio) {
+      if (S.pendiente && S.pendiente.id === f.id) S.pendiente = null;
+      hacer(f, "/preparar", nota ? { nota } : {});
+      return;
+    }
+    // Sin sitio elegido: se dice para qué se pregunta y, al elegir, se prepara sin volver a pulsar.
+    S.pendiente = { id: f.id, nombre: f.nombre, nota };
+    S.cambiar = true; S.abierta = null;
+    pintar();
+    cab.scrollIntoView({ block: "nearest" });
+    enfocarSitio();
   };
+  const enfocarSitio = () => { const n = cab.querySelector('.dmo-sitio[tabindex="0"]'); if (n) n.focus({ preventScroll: true }); };
+  async function alElegir() {
+    const p = S.pendiente;
+    S.pendiente = null; S.antes = undefined; S.cambiar = false;
+    await cargar(true);
+    const f = p && S.datos && S.datos.demos.find((x) => x.id === p.id);
+    // Si en el sitio elegido ya estaba preparada, no se rehace.
+    if (f && f.sitio && f.estado === "sin_preparar") preparar(f, p.nota);
+    enfocar(f ? `n:${f.id}` : "cambiar");
+  }
   const arreglar = (f) => preparar(f, `No funciona: ${f.fallo || ""}${f.log ? ` Últimas líneas: ${f.log.slice(-600)}` : ""}`.trim());
 
   // --- una fila ---------------------------------------------------------------------------------------
@@ -90,14 +110,16 @@
     if (!f.propia) {
       const opciones = [[null, "Como todos"], ...D.SITIOS.map((s) => [s.id, s.nombre])];
       const actual = f.sitioPropio ? f.sitio : null;
-      if (quieta) partes.push(h("div", { class: "dmo-op" }, h("span", {}, "Corre en"), h("div", { class: "dmo-chips", role: "group", "aria-label": `Dónde corre ${f.nombre}` },
-        ...opciones.map(([id, nombre]) => h("button", { class: `chip${id === actual ? " on" : ""}`, type: "button", "aria-pressed": String(id === actual), disabled: S.ocupadas.has(f.id), onclick: () => { if (id !== actual) hacer(f, "", { sitio: id }, "PUT"); } }, nombre)))));
+      if (quieta) partes.push(h("label", { class: "dmo-op" }, h("span", {}, "Corre en"),
+        h("select", { "aria-label": `Dónde corre ${f.nombre}`, "data-foco": `c:${f.id}`, onchange: (ev) => hacer(f, "", { sitio: ev.target.value || null }, "PUT") },
+          ...opciones.map(([id, nombre]) => h("option", { value: id || "", selected: id === actual }, nombre)))));
       if (f.receta) {
         const r = f.receta;
-        partes.push(h("div", { class: "dmo-op" }, h("span", {}, r.comando ? "Ejecuta" : "Dirección"), h("code", {}, r.comando || r.url), r.comando ? h("span", {}, lugar(f)) : null));
+        // Sin aprobar, el comando ya está a la vista encima: no se repite.
+        if (!porAprobar(f)) partes.push(h("div", { class: "dmo-op" }, h("span", {}, r.comando ? "Ejecuta" : "Dirección"), h("code", {}, r.comando || r.url), r.comando ? h("span", {}, lugar(f)) : null));
         if (quieta) {
-          const nota = h("input", { class: "dmo-in", type: "text", maxlength: "1000", placeholder: "Qué quieres cambiar (opcional)", "aria-label": `Qué cambiar en la demo de ${f.nombre}`, value: S.notas[f.id] || "", oninput: (ev) => { S.notas[f.id] = ev.target.value; } });
-          partes.push(h("form", { class: "dmo-campo", onsubmit: (ev) => { ev.preventDefault(); preparar(f, nota.value.trim()); } }, nota, h("button", { class: "btn", type: "submit", disabled: S.ocupadas.has(f.id) }, "Cambiar con Claude")));
+          const nota = h("input", { class: "dmo-in", type: "text", maxlength: "1000", placeholder: "Qué cambiar", "aria-label": `Qué cambiar en la demo de ${f.nombre}`, value: S.notas[f.id] || "", oninput: (ev) => { S.notas[f.id] = ev.target.value; } });
+          partes.push(h("form", { class: "dmo-campo dmo-cambio", onsubmit: (ev) => { ev.preventDefault(); preparar(f, nota.value.trim()); } }, nota, h("button", { class: "btn", type: "submit", disabled: S.ocupadas.has(f.id) }, "Cambiar con Claude")));
         }
       }
       if (f.sesion) partes.push(h("button", { class: "tlink", type: "button", onclick: () => BandejaExt.abrirSesion(f.sesion) }, "Ver la conversación donde se preparó"));
@@ -108,18 +130,19 @@
     return caja;
   }
 
+  // Lo que se va a ejecutar, a la vista mientras no lo haya aprobado (también si Claude lo cambió).
+  const porAprobar = (f) => !!(f.receta && f.receta.comando && !f.aprobada && ["apagada", "fallo"].includes(f.estado));
+
   function fila(f) {
     const abierta = S.abierta === f.id, aviso = S.avisos.get(f.id);
-    // Lo que se va a ejecutar, a la vista mientras no lo haya aprobado (también si Claude lo cambió).
-    const porAprobar = f.receta && f.receta.comando && !f.aprobada && ["apagada", "fallo"].includes(f.estado);
     return h("article", { class: `dmo-fila${abierta ? " abierta" : ""}`, "data-demo": f.id, "data-estado": f.estado },
       h("div", { class: "dmo-linea" },
-        h("button", { class: "dmo-nombre", type: "button", "aria-expanded": String(abierta), onclick: () => { S.abierta = abierta ? null : f.id; pintar(); } },
+        h("button", { class: "dmo-nombre", type: "button", "aria-expanded": String(abierta), "data-foco": `n:${f.id}`, onclick: () => { S.abierta = abierta ? null : f.id; pintar(); } },
           h("span", { class: `dmo-punto ${PUNTO[f.estado] || ""}`, "aria-hidden": "true" }),
           h("span", { class: "dmo-t" }, h("b", {}, f.nombre), h("small", { class: f.estado === "fallo" ? "mal" : "" }, frase(f))),
           h("span", { class: "dmo-mas", "aria-hidden": "true" }, "›")),
         h("div", { class: "dmo-bot" }, ...botones(f))),
-      porAprobar ? h("p", { class: "dmo-ejecuta" }, `Al activarla se ejecutará ${f.sitio === "servidor" ? `en ${S.datos.servidor}` : "en este equipo"}: `, h("code", {}, f.receta.comando), ` (${lugar(f)})`) : null,
+      porAprobar(f) ? h("p", { class: "dmo-ejecuta" }, `Al activarla se ejecutará ${f.sitio === "servidor" ? `en ${S.datos.servidor}` : "en este equipo"}: `, h("code", {}, f.receta.comando), ` (${lugar(f)})`) : null,
       aviso ? h("div", { class: "dmo-aviso mal", role: "alert" }, h("span", {}, aviso.texto), aviso.ocupada ? h("button", { class: "btn sm", type: "button", onclick: () => encender(f, true) }, "Encender igualmente") : null,
         aviso.parada ? h("button", { class: "btn sm", type: "button", onclick: () => hacer(f, "/apagar", { olvidar: true }) }, "Darla por apagada") : null,
         aviso.parada ? h("small", {}, "Puede seguir corriendo en el servidor hasta 24 horas.") : null) : null,
@@ -128,23 +151,39 @@
 
   // --- pintar -----------------------------------------------------------------------------------------
 
+  async function dejarlo() {
+    const antes = S.antes;
+    S.antes = undefined; S.cambiar = false; S.pendiente = null;
+    elector.cerrar(); pintar(); enfocar("cambiar");
+    if (antes) { await elector.restaurar(antes); await cargar(true); }
+  }
+
   function pintarDonde() {
     const d = S.datos, s = d && D.sitio(d.sitio);
     if (!d) { poner(cab); return; }
     if (s && !S.cambiar) {
       poner(cab, h("p", { class: "dmo-ahora" }, "Tus demos corren ", h("b", {}, s.id === "servidor" ? `en ${d.servidor}` : s.corto.toLowerCase()), "."),
-        h("button", { class: "tlink", type: "button", onclick: () => { S.cambiar = true; pintar(); } }, "Cambiar"));
+        h("button", { class: "tlink", type: "button", "data-foco": "cambiar", onclick: () => { S.cambiar = true; pintar(); enfocarSitio(); } }, "Cambiar"));
       return;
     }
-    poner(cab, h("div", { class: "dmo-pregunta" }, h("h2", {}, "¿Dónde corren tus demos?"),
-      s ? h("button", { class: "tlink", type: "button", onclick: () => { S.cambiar = false; pintar(); } }, "Dejarlo como está") : null), elector.nodo);
+    poner(cab, h("div", { class: "dmo-pregunta" }, h("h2", { id: "dmo-pide" }, S.pendiente ? `Elige dónde corre y Claude prepara ${S.pendiente.nombre}` : "¿Dónde corren tus demos?"),
+      s && S.antes !== null ? h("button", { class: "tlink", type: "button", "data-foco": "dejar", onclick: dejarlo }, "Dejarlo como está") : null), elector.nodo);
   }
 
   // Con algo a medias (la nota, el servidor, un desplegable) no se repinta encima; el siguiente sondeo lo hará.
   const enUso = () => { const a = document.activeElement; return !!(a && nodo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)); };
 
+  // Repintar rehace los botones: el foco del teclado se devuelve al mismo, o al nombre de su fila si ya no está.
+  function enfocar(clave, fila) {
+    const todos = [...nodo.querySelectorAll("[data-foco], [aria-label]")];
+    const n = todos.find((x) => (x.dataset.foco || x.getAttribute("aria-label")) === clave && !x.disabled) || (fila && todos.find((x) => x.dataset.foco === `n:${fila}`));
+    if (n && n !== document.activeElement) n.focus({ preventScroll: true });
+  }
+
   function pintar() {
-    const foco = document.activeElement && nodo.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
+    const activo = nodo.contains(document.activeElement) ? document.activeElement : null;
+    const foco = activo && (activo.dataset.foco || activo.getAttribute("aria-label"));
+    const enFila = activo && activo.closest("[data-demo]") ? activo.closest("[data-demo]").dataset.demo : null;
     cab.classList.toggle("elige", !!S.datos && (S.cambiar || !S.datos.sitio));
     pintarDonde();
     if (!S.datos) {
@@ -153,22 +192,32 @@
     }
     const filas = [...S.datos.demos].sort((a, b) => ORDEN.indexOf(a.estado) - ORDEN.indexOf(b.estado) || a.nombre.localeCompare(b.nombre, "es"));
     const con = filas.filter((f) => f.estado !== "sin_preparar"), sin = filas.filter((f) => f.estado === "sin_preparar");
+    // En el móvil, abrir una fila deja sola esa demo: así cabe sin desplazarse, haya las que haya.
+    const sola = filas.some((f) => f.id === S.abierta) ? S.abierta : null;
+    nodo.classList.toggle("una", !!sola);
     poner(lista,
+      sola ? h("button", { class: "tlink dmo-volver", type: "button", "data-foco": "volver", onclick: () => { S.abierta = null; pintar(); enfocar(`n:${sola}`); } }, "‹ Todas las demos") : null,
       !filas.length ? h("div", { class: "empty box" }, "Añade un proyecto en Chat y aquí podrás enseñarlo con un botón.") : null,
       con.length ? h("section", { class: "dmo-caja", "aria-label": "Tus demos" }, ...con.map(fila)) : null,
       sin.length ? h("h3", { class: "dmo-grupo" }, "Sin demo todavía") : null,
       sin.length ? h("section", { class: "dmo-caja", "aria-label": "Sin demo todavía" }, ...sin.map(fila)) : null);
-    if (foco) { const n = [...nodo.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === foco); if (n && n !== document.activeElement) n.focus({ preventScroll: true }); }
+    if (foco) enfocar(foco, enFila);
   }
 
   async function cargar(forzar) {
-    if (S.pidiendo) return;
-    S.pidiendo = true; S.ultimo = Date.now();
-    try { const d = await api("/api/demos"); if (!S.ocupadas.size) S.datos = d; S.error = ""; }
+    if (S.pidiendo) { await S.pidiendo; if (!forzar) return; } // tras un cambio hace falta leer otra vez
+    S.ultimo = Date.now();
+    let fin;
+    S.pidiendo = new Promise((r) => { fin = r; });
+    try {
+      const d = await api("/api/demos");
+      const previa = (x) => (S.ocupadas.has(x.id) && S.datos && S.datos.demos.find((y) => y.id === x.id)) || x;
+      S.datos = { ...d, demos: d.demos.map(previa) }; S.error = "";
+    }
     catch (e) { S.error = e.status === 0 ? "Sin conexión con tu ordenador." : "No se pudieron cargar las demos."; }
-    S.pidiendo = false;
+    S.pidiendo = null; fin();
     const huella = JSON.stringify([S.datos, S.error]);
-    if ((forzar || huella !== S.huella) && !enUso()) { S.huella = huella; pintar(); }
+    if (forzar || (huella !== S.huella && !enUso())) { S.huella = huella; pintar(); }
   }
 
   setInterval(() => {
@@ -177,5 +226,5 @@
     if (Date.now() - S.ultimo >= (deprisa ? 3000 : 15000)) cargar();
   }, 1000);
 
-  BandejaExt.vista("demo", { montar(donde) { if (donde) donde.replaceWith(nodo); pintar(); cargar(true); } });
+  BandejaExt.vista("demo", { montar(donde) { if (donde) donde.replaceWith(nodo); S.pendiente = null; S.antes = undefined; S.cambiar = false; pintar(); cargar(true); } });
 })();

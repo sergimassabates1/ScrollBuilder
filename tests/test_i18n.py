@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from bandeja import i18n
+from bandeja import i18n, telemetria, titulos
 from bandeja.claves import Claves
 from bandeja.config import Config, cargar_config
 from bandeja.extensiones import Registro
@@ -28,11 +28,13 @@ TRADUCIDAS = {
     "web/index.html": 0,
     "web/app.js": 0,
     "web/areas.js": 0,
+    "web/ajustes-automaticas.js": 0,
     "web/nav-movil.js": 0,
     "web/suscripciones.js": 0,
     "web/visuales.js": 0,
     "demos_web/demos-sitio.js": 0,
     "github_estado.py": 0,
+    "web/pasos.js": 0,
     "web/preguntas.js": 3,
     "web/tablero.js": 14,
     "mazo_web/cartas.js": 0,
@@ -262,3 +264,20 @@ def test_los_proveedores_de_voz_cambian_de_idioma_en_caliente(tmp_path: Path) ->
     assert nombres()["otro"] == "Other OpenAI-compatible"
     i18n.fijar("es")
     assert nombres()["otro"] == "Otro compatible con OpenAI"
+
+
+def test_los_estados_de_acceso_de_una_palabra_salen_en_ingles() -> None:
+    """Si el detector no ve como texto un rótulo en mayúsculas, la pantalla de Acceso en inglés dice
+    «ACTIVO» o «CONECTANDO»."""
+    i18n.fijar("en")
+    js = i18n.traducir(WEB / "web" / "ajustes-acceso.js")
+    assert not re.findall(r"""txt: (?:/\*tr\*/)?["`](?:ACTIVO|ACTIVANDO|CONECTANDO)""", js)
+
+
+def test_el_primer_uso_en_ingles_pide_y_ensena_ingles() -> None:
+    """Si el aviso de datos o la instrucción del título automático se quedan sin traducción, una
+    instalación nueva en inglés los enseña en español."""
+    i18n.fijar("en")
+    aviso = telemetria.aviso(telemetria.cargar_responsable())
+    assert aviso["titulo"] == "Will you help me improve Scroll Builder?"
+    assert "words in English" in titulos.argv_titulo("claude")[-1]

@@ -25,17 +25,43 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   const enviado = p.waitForResponse((r) => r.url().includes("/api/sesiones/sq/mensajes"), { timeout: 15000 });
   await boton.click();
   await enviado;
+  // Una conversación que ya va con Codex: la caja le nombra a él.
+  await p.goto(base);
+  await p.click('[data-view="chat"]');
+  await p.getByText("Con Codex").first().click();
+  const caja = p.getByRole("textbox", { name: "Mensaje" });
+  await caja.waitFor({ timeout: 10000 });
+  out.cajaAbierta = await caja.getAttribute("placeholder");
+  await p.screenshot({ path: `${carpeta}/codex-caja.png` });
+
+  // Eligió Codex pero contesta Claude: ni la caja ni el selector dicen «Codex».
+  await p.goto(base);
+  await p.click('[data-view="chat"]');
+  await p.getByText("Contesta Claude").first().click();
+  await caja.waitFor({ timeout: 10000 });
+  out.cajaClaude = await caja.getAttribute("placeholder");
+  out.selectorClaude = await p.locator(".c-opciones-t").innerText();
+  await p.screenshot({ path: `${carpeta}/codex-contesta-claude.png` });
+  await p.goto(base);
+  await p.click('[data-view="chat"]');
+  await p.getByText("En pausa").first().click();
+  const pausa = p.getByText(/pide una pausa/);
+  await pausa.waitFor({ timeout: 10000 });
+  out.pausa = await pausa.innerText();
+  await p.screenshot({ path: `${carpeta}/codex-pausa.png` });
 
   // El selector por proveedor: Codex es un grupo más en una conversación nueva.
   await p.goto(base);
   await p.click('[data-view="chat"]');
   await p.getByRole("button", { name: /Nueva/ }).first().click();
+  out.cajaAntes = await caja.getAttribute("placeholder");
   await p.locator(".c-opciones summary").first().click();
   const grupo = p.locator(".c-prov", { has: p.locator("summary b", { hasText: /^Codex$/ }) });
   await grupo.waitFor({ timeout: 15000 });
   await grupo.locator("summary").click();
   await grupo.locator('[data-modelo="codex/default"]').click();
   out.elegido = await p.locator(".c-opciones-t").innerText();
+  out.cajaElegido = await caja.getAttribute("placeholder");
   await p.screenshot({ path: `${carpeta}/codex-selector.png` });
 
   await p.goto(base);

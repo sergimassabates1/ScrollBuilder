@@ -90,7 +90,8 @@ def test_la_excepcion_del_responsable_es_un_solo_fichero_con_los_campos_de_siemp
     ficheros = [p for p in SRC.rglob(EXCEPCION_RESPONSABLE) if p.is_file()]
     assert len(ficheros) == 1
     datos = json.loads(ficheros[0].read_text(encoding="utf-8"))
-    assert set(datos) == {"nombre", "contacto", "endpoint", "encargado", "politica", "skills"}
+    campos = {"nombre", "contacto", "endpoint", "encargado", "politica", "skills"}
+    assert set(datos) == campos | {"encargado_transferencia", "encargado_ip"}
     assert datos["endpoint"].startswith("https://")
 
 

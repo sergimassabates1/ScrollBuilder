@@ -29,8 +29,10 @@ from starlette.routing import Route
 
 from bandeja import gastos_ia, i18n, plugins_mcp, plugins_publicar
 from bandeja.app import CSP_HTML, CSP_SVG, CSP_VISUAL
+from bandeja.estrellas import Estrellas, Pedir, incluidos
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, PaqueteClaude, Vista
 from bandeja.plugins import (
+    MEDIO_MAX,
     PREFIJO,
     ErrorPlugin,
     FuenteGitHub,
@@ -39,6 +41,8 @@ from bandeja.plugins import (
     leer_origen,
     repo_bloqueado,
 )
+from bandeja.redes import ErrorRed, Medio
+from bandeja.redes import servicio as servicio_redes
 from bandeja.telemetria import Telemetria
 
 if TYPE_CHECKING:
@@ -103,11 +107,15 @@ medio:function(nombre){return pedir("datos.medio",{nombre:nombre});},
 contexto:function(c){return pedir("chat.contexto",c||{});},
 enlace:function(url){return pedir("enlaces.proponer",{url:url});},
 descargar:function(nombre){return pedir("datos.descargar",{nombre:nombre});},
+subir:function(nombre,fichero){return pedir("medios.subir",{nombre:nombre,fichero:fichero});},
 alCambiar:function(f){if(typeof f==="function")oyen.push(f);},
 leerConVersion:function(){return pedir("datos.leer",{version:true});},
 guardar:function(obj,version){var a={datos:obj};if(version!==undefined)a.version=version;
 return pedir("datos.guardar",a);},
 proponer:function(texto){return pedir("chat.proponer",{texto:texto});},
+redes:function(){return pedir("redes.ver",{});},
+conectarRed:function(red){return pedir("redes.conectar",{red:red});},
+publicar:function(p){return pedir("redes.publicar",p||{});},
 get tema(){return q?q[1]:matchMedia("(prefers-color-scheme:dark)").matches?"oscuro":"claro";}
 });
 })();"""
@@ -159,14 +167,12 @@ def _catalogo(plugins: Plugins, cache: dict[str, Any]) -> dict[str, Any]:
         nombre = f"{dueno}/{repo}"
         if repo_bloqueado(nombre) or item.get("private"):
             continue
-        estrellas = item.get("stargazers_count")
         out.append(
             {
                 "repo": nombre,
                 "nombre": repo.removeprefix(PREFIJO)[:40],
                 "descripcion": str(item.get("description") or "")[:140],
                 "autor": dueno,
-                "estrellas": estrellas if isinstance(estrellas, int) else 0,
                 "url": f"https://github.com/{nombre}",
                 "instalado": nombre.lower() in instalados,
             }
@@ -241,13 +247,21 @@ def _fichas(plugins: Plugins, cache: dict[str, Any]) -> dict[str, Any]:
 
 
 def rutas(
-    n: Nucleo, github: FuenteGitHub | None, gh: plugins_publicar.Gh, tel: Telemetria | None = None
+    n: Nucleo,
+    github: FuenteGitHub | None,
+    gh: plugins_publicar.Gh,
+    tel: Telemetria | None = None,
+    pedir_estrellas: Pedir | None = None,
 ) -> list[Route]:
     assert n.protegido is not None and n.leer_json is not None
     protegido, leer_json = n.protegido, n.leer_json
     plugins = Plugins(n.cfg.data_dir, github)
     cache: dict[str, Any] = {}
     telemetria = tel or Telemetria(n.cfg.data_dir)
+    responsable = telemetria.responsable
+    estrellas = Estrellas(
+        plugins.raiz, responsable.endpoint if responsable.completo else "", pedir_estrellas
+    )
     cifras_guardadas: tuple[float, dict[str, Any]] = (-FICHAS_S, {})
     registro = n.registro
     ruta_apagadas = plugins.raiz / "apagadas.json"
@@ -262,8 +276,10 @@ def rutas(
     async def hilo(fn: Callable[..., Any], *args: Any) -> Any:
         try:
             return await asyncio.to_thread(fn, *args)
-        except ErrorPlugin as exc:
+        except (ErrorPlugin, ErrorRed) as exc:
             raise ErrorHttp(exc.status, exc.cuerpo()) from exc
+
+    redes = servicio_redes(n)
 
     def tareas() -> list[dict[str, Any]]:
         if n.registro is not None and "tasks" in n.registro.privadas():
@@ -278,7 +294,15 @@ def rutas(
         favoritos = sorted(_leer_apagadas(ruta_favoritos))  # mismo formato: una lista de textos
         instalados = await hilo(plugins.lista)
         await hilo(_contar, instalados, de_serie, favoritos)
-        return JSONResponse({"plugins": instalados, "de_serie": de_serie, "favoritos": favoritos})
+        return JSONResponse(
+            {
+                "plugins": instalados,
+                "de_serie": de_serie,
+                "favoritos": favoritos,
+                # A quién se manda una estrella; vacío si esta copia no tiene servidor.
+                "responsable": responsable.nombre if estrellas.url else "",
+            }
+        )
 
     def _contar(
         instalados: list[dict[str, Any]], de_serie: list[dict[str, Any]], favoritos: list[str]
@@ -337,11 +361,27 @@ def rutas(
     async def fichas(request: Request) -> Response:
         return JSONResponse({"fichas": await hilo(_con_turno)})
 
+    async def totales_estrellas(request: Request) -> Response:
+        return JSONResponse({"estrellas": await hilo(estrellas.totales)})
+
+    def _suma(clave: str) -> bool:
+        """¿Puede salir su nombre del equipo? Solo el de un plugin público: los que vienen con
+        Scroll Builder y los que se instalaron de GitHub o están en el catálogo."""
+        instalados = plugins.registro()
+        if "/" not in clave:
+            origen = instalados.get(clave, {}).get("origen") or {"tipo": "incluido"}
+            return clave in incluidos() and origen.get("tipo") == "incluido"
+        if "items" not in cache:  # recién arrancada, con la pantalla ya abierta de antes
+            with contextlib.suppress(ErrorPlugin):
+                _catalogo(plugins, cache)
+        repos = {str(e["origen"].get("repo") or "") for e in instalados.values()}
+        repos |= {str(i.get("full_name") or "") for i in cache.get("items", [])}
+        return clave.lower() in {r.lower() for r in repos}
+
     def _favorito(clave: str, favorito: bool) -> dict[str, Any]:
-        """Se guarda aquí siempre. Uno de GitHub suma además una estrella, que es la cifra que
-        ven los demás; si no se puede dar, sigue siendo favorito."""
-        repo = "/" in clave
-        if repo:
+        """Se guarda aquí siempre y, si el plugin es público, suma en el total de Scroll Builder.
+        `total` es la cifra nueva; `pendiente`, que aún no se pudo mandar."""
+        if "/" in clave:
             leer_origen(clave)
         elif not re.fullmatch(r"[a-z0-9-]{2,38}", clave):
             raise ErrorPlugin(422, "clave", i18n.t("ese plugin no existe"))
@@ -352,16 +392,11 @@ def rutas(
                 raise ErrorPlugin(422, "demasiados", "tienes demasiados favoritos: quita alguno")
             ruta_favoritos.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             _escribir(ruta_favoritos, json.dumps(sorted(ahora)).encode())
-        estrella, suma = None, 0
-        if repo:
-            try:
-                if plugins_publicar.le_gusta(clave, gh) != favorito:
-                    plugins_publicar.gustar(clave, favorito, gh)
-                    suma = 1 if favorito else -1
-                estrella = True
-            except ErrorPlugin:
-                estrella = False
-        return {"favorito": favorito, "estrella": estrella, "suma": suma}
+        # Quitarla no mira si es público: si nunca se apuntó para salir, `poner` no hace nada.
+        cuenta = bool(estrellas.url) and (not favorito or _suma(clave))
+        total = estrellas.poner(clave, favorito) if cuenta else None
+        pendiente = cuenta and favorito and total is None
+        return {"favorito": favorito, "total": total, "pendiente": pendiente}
 
     async def marcar_favorito(request: Request) -> Response:
         c = await leer_json(request)
@@ -433,6 +468,19 @@ def rutas(
             },
         )
 
+    async def subir_medio(request: Request) -> Response:
+        """Un fichero por petición, con el cuerpo en crudo, como los adjuntos del chat."""
+        id_ = request.path_params["id"]
+        await hilo(plugins.puede_subir, id_)
+        crudo = bytearray()
+        async for trozo in request.stream():
+            crudo += trozo
+            if len(crudo) > MEDIO_MAX:
+                detalle = i18n.t("un fichero es como mucho de 40 MB")
+                raise ErrorHttp(413, {"error": "demasiado", "detalle": detalle})
+        nombre = request.path_params["nombre"]
+        return JSONResponse(await hilo(plugins.subir_medio, id_, nombre, bytes(crudo)))
+
     async def icono(request: Request) -> Response:
         return _imagen(await hilo(plugins.icono, request.path_params["id"]))
 
@@ -482,8 +530,37 @@ def rutas(
             c.get("args"),
             tareas,
             gastos,
+            redes.para_plugin,
         )
         return JSONResponse({"resultado": resultado})
+
+    def _lo_propuesto(id_: str, c: dict[str, Any]) -> dict[str, Any]:
+        """Lo que un plugin pide publicar, con el fichero leído aquí: de él solo llega su nombre."""
+        id_ = plugins.puede_publicar(id_, c.get("red"))
+        medio = None
+        if nombre := c.get("medio"):
+            tipo, ruta = plugins.medio(id_, nombre)
+            medio = Medio(str(nombre), tipo, ruta.read_bytes())
+        suyo = {k: c.get(k) for k in ("red", "cuenta", "texto", "ref")}
+        return {"plugin": id_, "medio": medio, **suyo}
+
+    async def redes_preparar(request: Request) -> Response:
+        """Lo que se enseña a la persona antes de publicar. No publica nada."""
+        c = await leer_json(request)
+        id_ = request.path_params["id"]
+        return JSONResponse(await hilo(lambda: redes.preparar(**_lo_propuesto(id_, c))))
+
+    async def redes_publicar(request: Request) -> Response:
+        """El «Publicar» de la persona: única vía por la que sale algo (sesión, CSRF y huella)."""
+        c = await leer_json(request)
+        id_, otra = request.path_params["id"], c.get("otra_vez") is True
+        return JSONResponse(
+            await hilo(
+                lambda: redes.publicar(
+                    **_lo_propuesto(id_, c), huella=c.get("huella"), otra_vez=otra
+                )
+            )
+        )
 
     def _preparar(id_: str, privado: bool) -> plugins_publicar.Preparado:
         return plugins_publicar.preparar(plugins.carpeta_de(id_), privado, gh)
@@ -514,6 +591,7 @@ def rutas(
         get("/api/plugins", lista),
         get("/api/plugins/recomendados", recomendados),
         get("/api/plugins/cifras", cifras),
+        get("/api/plugins/estrellas", totales_estrellas),
         get("/api/plugins/catalogo", catalogo),
         get("/api/plugins/catalogo/fichas", fichas),
         post("/api/plugins/favorito", marcar_favorito),
@@ -527,7 +605,10 @@ def rutas(
         get("/api/plugins/incluidos/{id}/icono", icono_incluido),
         get("/api/plugins/{id}/icono", icono),
         get("/api/plugins/{id}/medios/{nombre}", medio),
+        post("/api/plugins/{id}/medios/{nombre}", subir_medio),
         post("/api/plugins/{id}/llamar", llamar),
+        post("/api/plugins/{id}/redes/preparar", redes_preparar),
+        post("/api/plugins/{id}/redes/publicar", redes_publicar),
         post("/api/plugins/{id}/publicar/preparar", preparar),
         post("/api/plugins/{id}/publicar", publicar),
     ]
@@ -558,10 +639,11 @@ def extension(
     github: FuenteGitHub | None = None,
     gh: plugins_publicar.Gh = plugins_publicar.ejecutar_gh,
     telemetria: Telemetria | None = None,
+    pedir_estrellas: Pedir | None = None,
 ) -> Extension:
     return Extension(
         nombre="plugins",
-        rutas=lambda n: rutas(n, github, gh, telemetria),
+        rutas=lambda n: rutas(n, github, gh, telemetria, pedir_estrellas),
         vistas=(
             Vista(
                 id="plugins",

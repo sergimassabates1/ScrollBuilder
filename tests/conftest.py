@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from bandeja import github_estado, suscripciones
+from bandeja import estrellas, github_estado, suscripciones
 
 # Los Chromium de los tests no heredan el D-Bus de la sesión de escritorio del equipo: si esa
 # sesión se reinicia (p. ej. un cuelgue de la GPU), abortan todos a la vez. A nivel de módulo porque
@@ -31,6 +31,7 @@ def _sin_red(*_: object, **__: object) -> None:
 
 
 suscripciones.FETCH = _sin_red
+estrellas.pedir_https = _sin_red  # ni suma estrellas en el servidor de verdad
 
 
 @pytest.fixture(autouse=True)

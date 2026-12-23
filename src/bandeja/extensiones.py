@@ -274,6 +274,9 @@ class Extension:
     # Skills para los chats del usuario (y, las que digan `automaticas`, para las tareas
     # automáticas). También se pregunta en cada run y vale sin proyecto.
     skills: Callable[[], Sequence[PaqueteClaude]] | None = None
+    # «Yo lanzo las tareas»: la instalación ya tiene su propio lanzador. El de serie
+    # (`bandeja.automaticas`) no corre, su ruta no deja escribir y Ajustes no enseña el bloque.
+    lanza_tareas: bool = False
 
     def __post_init__(self) -> None:
         _valida_id(self.nombre, "extensión")
@@ -559,6 +562,10 @@ class Registro:
 
     def prompt_tarea(self) -> str:
         return " ".join(e.prompt_tarea for e in self.extensiones if e.prompt_tarea)
+
+    def lanza_tareas(self) -> bool:
+        """¿Alguna extensión cargada lanza las tareas? Se pregunta cada vez: nunca dos."""
+        return any(e.lanza_tareas for e in self.extensiones)
 
     def privadas(self) -> set[str]:
         return {c for e in self.extensiones for c in e.privadas}

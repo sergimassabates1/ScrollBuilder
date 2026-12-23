@@ -254,6 +254,7 @@ def test_yo_devuelve_csrf(entorno: Any) -> None:
         "vistas": [],  # sin extensiones, la web no enseña más pestañas que las suyas
         "logo": None,  # y la «B» genérica
         "idioma": "es",
+        "tareasDeClaude": True,  # sin otro lanzador, la ficha deja dar tareas a Claude
     }
 
 

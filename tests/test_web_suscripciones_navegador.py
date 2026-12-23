@@ -46,5 +46,6 @@ def test_anillos_y_cambio_de_principal(tmp_path: Path, monkeypatch: pytest.Monke
         for nombre, pct in (("Claude", "62 %"), ("OpenCode Go", "85 %"), ("Codex", "81 %")):
             assert f"Uso de {nombre}: {pct}" in r["titulo"], caso
         assert r["botonDentro"] and r["ajustesDentro"] and r["panelDentro"], caso
+        assert r["unaFila"] and r["unaFilaSinConexion"] and r["tituloEntero"], caso
         assert r["sinDesborde"] and r["abiertoTras"] and r["cerrado"], caso
         assert r["foco"] == "uso-btn" and r["errores"] == [], caso

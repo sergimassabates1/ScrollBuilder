@@ -32,6 +32,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForSelector(".dmo .dmo-sitio");
   const out = { sitios: await p.locator(".dmo .dmo-sitio b").allTextContents() };
   await foto("1-elegir");
+  const enFoco = () => p.evaluate(() => document.activeElement.dataset.foco || document.activeElement.tagName);
+  // «Preparar» sin sitio elegido: se dice para qué se pregunta y el foco va a las opciones.
+  await fila("blog").getByRole("button", { name: /^Preparar/ }).click();
+  out.pide = await p.locator("#dmo-pide").textContent();
+  out.focoAlPedir = await enFoco();
+  await foto("1b-preparar-sin-sitio");
   await p.locator(".dmo .dmo-sitio", { hasText: "Mi servidor" }).click();
   await p.fill(".dmo .dmo-servidor input", "-oProxyCommand=x");
   await p.locator(".dmo .dmo-servidor button").click();
@@ -39,11 +45,19 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.servidorMalo = await p.locator(".dmo .dmo-elector .dmo-aviso").textContent();
   await foto("2-servidor");
   await p.locator(".dmo .dmo-sitio", { hasText: "Este equipo" }).click();
-  await p.waitForSelector(".dmo-ahora");
+  await estado("blog", "preparando"); // sin volver a pulsar
   out.donde = await p.locator(".dmo-ahora").textContent();
-
-  await fila("blog").getByRole("button", { name: /^Preparar/ }).click();
-  await estado("blog", "preparando");
+  // Mover con las flechas y arrepentirse: vuelve a quedar el sitio que había.
+  const sitioGuardado = () => p.evaluate(() => fetch("/api/demos-sitio").then((r) => r.json()).then((d) => d.sitio));
+  await p.locator(".dmo-ahora + .tlink").click();
+  // Con el guardado de la flecha aún en camino.
+  await p.route("**/api/demos-sitio", async (r) => { if (r.request().method() === "PUT") await new Promise((s) => setTimeout(s, 600)); await r.continue(); });
+  await p.keyboard.press("ArrowUp");
+  await p.getByRole("button", { name: "Dejarlo como está" }).click();
+  await p.waitForFunction(() => window.SBDEMOS.conf().sitio === "externo");
+  await p.waitForFunction(() => window.SBDEMOS.conf().sitio === "local");
+  out.trasDejarlo = await sitioGuardado();
+  await p.unroute("**/api/demos-sitio");
   await foto("3-preparando");
   await estado("blog", "apagada");
   out.ejecuta = await fila("blog").locator(".dmo-ejecuta").textContent();
@@ -61,18 +75,31 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await fila("tienda").getByRole("button", { name: "Encender igualmente" }).click();
   await estado("tienda", "encendida");
   out.forzada = await fila("tienda").getAttribute("data-estado");
-  await fila("blog").locator(".dmo-nombre").click();
+  await fila("blog").locator(".dmo-nombre").focus();
+  await p.keyboard.press("Enter"); // abrir con el teclado no pierde el foco
+  out.focoAlAbrir = await enFoco();
   await foto("6-encendidas");
   await fila("blog").getByRole("button", { name: /^Apagar/ }).click();
   await estado("blog", "apagada");
   out.apagada = await fila("blog").getAttribute("data-estado");
   await foto("7-detalle");
+  // Cuánto sobra por debajo de la pantalla con una fila abierta (en el móvil no se desplaza nada).
+  out.sobra = movil ? await p.evaluate(() => { const c = document.querySelector("#content"); return c.scrollHeight - c.clientHeight; }) : 0;
   out.ancho = await cabe();
 
   await p.evaluate(() => { SBAJ.ir("demos"); BandejaExt.irA("ajustes"); });
   await p.waitForSelector(".dmo-aj .dmo-sitio.on");
   out.ajustes = await p.locator(".dmo-aj .dmo-sitio", { hasText: "Este equipo" }).getAttribute("aria-checked");
   await foto("8-ajustes");
+  const marcada = (foco) => p.waitForFunction((f) => { const a = document.activeElement; return a.dataset.foco === f && a.getAttribute("aria-checked") === "true" && a.getAttribute("aria-disabled") === "false"; }, foco);
+  await p.locator(".dmo-aj .dmo-sitio.on").focus();
+  await p.keyboard.press("ArrowDown");
+  await marcada("sitio:servidor");
+  await p.keyboard.press("ArrowDown");
+  await marcada("sitio:externo");
+  await p.keyboard.press("ArrowDown"); // da la vuelta
+  await marcada("sitio:local");
+  out.flechas = true;
   out.ancho = out.ancho && (await cabe());
   out.errores = errores;
   await b.close();

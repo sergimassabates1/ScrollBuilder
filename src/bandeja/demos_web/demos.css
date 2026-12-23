@@ -11,6 +11,11 @@
 .dmo-sitio{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:10px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer}
 .dmo-sitio:first-child{border-top:0}
 .dmo-sitio:hover,.dmo-sitio.on{background:var(--hover)}
+.dmo-sitio:hover small,.dmo-sitio.on small{color:var(--hora)} /* --muted sobre --hover se queda en 4,37:1 */
+.dmo-volver{display:none}
+.dmo-servidor .dmo-campo,.dmo-cambio{flex-wrap:nowrap}
+.dmo-servidor .dmo-in,.dmo-cambio .dmo-in{flex-basis:0}
+.dmo-campo .btn{flex:none}
 .dmo-radio{flex:none;width:14px;height:14px;margin-top:3px;border:1px solid var(--faint);border-radius:50%}
 .dmo-sitio.on .dmo-radio{border:4px solid var(--accent)}
 .dmo-sitio-t{display:flex;flex-direction:column;min-width:0}
@@ -57,9 +62,21 @@
 .dmo-aj .dmo-cab p{margin:4px 0 0;font-size:13px;color:var(--muted)}
 .dmo-aj>.btn{margin-top:14px}
 @media (max-width:760px){
-  .dmo{padding:12px 16px 32px}
+  .dmo{padding:12px 16px 20px}
   .dmo .btn,.dmo-aj .btn{min-height:40px}
-  .dmo .chip{min-height:36px}
+  .dmo-sitio{padding:8px 12px}
+  .dmo-aj .dmo-cab{margin:0 0 8px}
+  .dmo-aj>.btn{margin-top:8px}
+  .dmo-detalle{gap:8px;margin-bottom:10px}
+  /* eligiendo sitio, la lista va justo debajo, sin rótulo: así caben las tres opciones y los proyectos */
+  .dmo:has(.dmo-donde.elige) .dmo-grupo{display:none}
+  .dmo-donde.elige{padding:10px 12px;margin-bottom:8px}
+  .dmo-donde.elige .dmo-pregunta{margin-bottom:8px}
+  .dmo.una .dmo-fila:not(.abierta),.dmo.una .dmo-grupo,.dmo.una .dmo-caja:not(:has(.abierta)),.dmo.una .dmo-donde:not(.elige){display:none}
+  .dmo.una .dmo-volver{display:inline-block;min-height:44px}
+  /* mientras se escribe el servidor, solo eso: la lista y «Ver mis demos» vuelven al acabar */
+  .dmo:has(.dmo-donde.elige .dmo-servidor:not([hidden])) .dmo-lista,.dmo-aj:has(.dmo-servidor:not([hidden]))>.btn{display:none}
+  .dmo-elector:has(.dmo-servidor:not([hidden])) .dmo-sitio:not(.on) small{display:none}
   .dmo-in,.dmo-op select{font-size:16px;min-height:40px} /* así iOS no hace zoom al escribir */
   .dmo-nombre{min-height:44px}
   .dmo-mas{display:none} /* el nombre entero abre la fila: el sitio es para los botones */

@@ -2,6 +2,15 @@
 
 [← README](../README.es.md)
 
+## Empezar en el móvil
+
+En la página `start` de la web eliges usuario, idioma y hasta tres proyectos, y creas las cuentas que te falten (Claude,
+GitHub, Tailscale). Al final lo guardas con tu cuenta (30 días) o, sin cuenta, te mandas un enlace. **Scroll Builder no funciona hasta hacer la otra mitad en el
+ordenador:** entra allí con la misma cuenta o abre el enlace, copia la orden (`… | sh -s -- --setup=CÓDIGO`) y pon la
+contraseña. Si dices que sí, crea una carpeta por proyecto en `~/scrollbuilder` (con `--password-stdin` no pregunta: las crea); una que ya tenga
+ficheros no se toca. Después, [conecta el móvil](#conectar-un-móvil). El código lleva solo esos datos,
+sin cifrar: no escribas ahí nada secreto.
+
 ## Primer uso y proyectos
 
 Al entrar por primera vez, **Chat** enseña «Empieza por aquí»: preguntar algo (sin proyecto),
@@ -23,7 +32,7 @@ La tarjeta de datos de uso sale tras tu primera respuesta recibida, no sobre la 
 
 ## GitHub
 
-Solo hace falta para publicar plugins, darles estrella y que Claude suba código o abra PR; el paso se
+Solo hace falta para publicar plugins y que Claude suba código o abra PR; el paso se
 puede saltar. En una instalación nueva, subir, abrir PR y fusionar vienen apagados: conectar GitHub no
 los enciende, eso se hace en la [línea `git = …` de `config.toml`](configuracion.md#github-lo-que-claude-puede-hacer) (ahí se explica también qué pasa en instalaciones anteriores, sin esa línea). Scroll Builder comprueba cinco cosas y enseña la orden de lo que falte, que ejecutas tú en
 la terminal de tu ordenador:
