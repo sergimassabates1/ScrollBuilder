@@ -17,6 +17,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 PLAZO_S = 20
 
 
@@ -70,7 +72,7 @@ def ejecutar(argv: Sequence[str], entrada: str = "") -> tuple[int, str]:
 
 
 def _paso(id_: str, titulo: str, ok: bool, *ordenes: str) -> dict[str, Any]:
-    return {"id": id_, "titulo": titulo, "ok": ok, "ordenes": [] if ok else list(ordenes)}
+    return {"id": id_, "titulo": i18n.t(titulo), "ok": ok, "ordenes": [] if ok else list(ordenes)}
 
 
 def _hay_git() -> bool:
@@ -84,7 +86,7 @@ def _hay_git() -> bool:
 def _sesion() -> dict[str, Any]:
     codigo, salida = ejecutar(["gh", "api", "user", "--jq", ".login"])
     if codigo == 0 and salida:
-        return _paso("sesion", f"Sesión iniciada: {salida}", True)
+        return _paso("sesion", i18n.t("Sesión iniciada: {0}").format(salida), True)
     # 4 es «no has iniciado sesión»; un 401, que caducó. Lo demás (sin red, GitHub caído) no
     # dice nada de la sesión: no se manda a nadie a iniciarla otra vez.
     if codigo in (4, 127) or "HTTP 401" in salida:
@@ -125,8 +127,8 @@ def comprobar() -> dict[str, Any]:
             "firma",
             "Nombre y correo para tus commits",
             firma,
-            'git config --global user.name "Tu nombre"',
-            'git config --global user.email "tu@correo"',
+            i18n.t('git config --global user.name "Tu nombre"'),
+            i18n.t('git config --global user.email "tu@correo"'),
         ),
     ]
     return {"listo": all(p["ok"] for p in pasos), "pasos": pasos}

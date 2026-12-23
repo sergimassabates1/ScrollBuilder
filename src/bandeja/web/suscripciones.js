@@ -59,7 +59,7 @@
     }
     const hoy = fin.toDateString() === new Date().toDateString();
     const dia = hoy ? "hoy a las" : fin.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }).replace(",", "") + ",";
-    return { agota: true, texto: `A este ritmo, se acaba ${dia} ${horaCorta(fin)}`, corto: `${hoy ? "hoy" : fin.toLocaleDateString("es-ES", { weekday: "short" })} ${horaCorta(fin)}` };
+    return { agota: true, texto: `A este ritmo, se acaba ${dia} ${horaCorta(fin)}`, corto: `${hoy ? /*tr*/"hoy" : fin.toLocaleDateString("es-ES", { weekday: "short" })} ${horaCorta(fin)}` };
   }
 
   window.SBUSO = function ({ api, h, poner, hace, dentro, irAAjustes }) {
@@ -103,7 +103,7 @@
         h("span", { class: "uso-aro" }, anillo(s.ventanas[0] ? s.ventanas[0].u : null, varias && s.principal ? 26 : 22), logo(s.id)),
         i === 0 && top ? h("span", { class: "uso-n" }, pct(top.u)) : null,
         s.id === "claude" && agota ? h("span", { class: "uso-ag", "aria-hidden": "true" }, "!") : null,
-        s.id === "claude" && agota ? h("span", { class: "uso-aviso" }, `se acaba ${aviso.corto}`) : null)));
+        s.id === "claude" && agota ? h("span", { class: "uso-aviso" }, /*tr*/`se acaba ${aviso.corto}`) : null)));
       const titulo = vistas.map(resumen).join(". ") + (aviso ? `. ${aviso.texto}` : "");
       boton.title = titulo; boton.setAttribute("aria-label", titulo);
       boton.setAttribute("aria-expanded", String(U.abierto));

@@ -103,7 +103,7 @@ llegar desde otro sitio, y en las dos se pide usuario y contraseña:
 - **Tailscale** (la recomendada para uso propio): instala Tailscale en el equipo y en el móvil con la
   misma cuenta y pulsa «Activar Tailscale». La dirección es privada: solo la abren tus equipos.
 - **Cloudflare**: un túnel con tu propio dominio (hace falta `cloudflared`) o una dirección de prueba
-  `trycloudflare.com`, que cambia en cada reinicio. Son direcciones de internet: cualquiera que las
+  `trycloudflare.com`, que se apaga al reiniciar la app (hay que volver a activarla en el ordenador). Son direcciones de internet: cualquiera que las
   conozca llega a la pantalla de login. La pestaña Terminal no se abre por esta vía.
 
 ## Actualizar

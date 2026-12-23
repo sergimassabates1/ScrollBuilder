@@ -146,7 +146,8 @@ def test_primero_el_local_si_el_equipo_lo_aguanta(tmp_path: Path) -> None:
     assert sin_fw[0] == "groq" and sin_fw[-1] != "groq"
     opciones = _gestor(tmp_path, SOLO_CPU, local=False).estado()["opciones"]
     local = next(o for o in opciones if o["id"] == "local")
-    assert local["disponible"] is False and "bandeja[voz]" in local["no_disponible"]
+    assert local["disponible"] is False and local["orden"] is None
+    assert "bandeja[voz]" in local["no_disponible"]  # sin recibo de uv no hay comando seguro
 
 
 # --- elegir, claves y estado --------------------------------------------------------------------
@@ -592,3 +593,44 @@ def test_el_vocabulario_se_guarda_y_llega_al_dictado(tmp_path: Path, nube: str) 
     assert texto == "hola desde Bandeja"
     mal = c.put("/api/voz/config", json={"vocabulario": [{"termino": ""}]}, headers=h)
     assert mal.status_code == 400 and c.get("/api/voz/config").json()["vocabulario"] == voc
+
+
+@pytest.mark.parametrize(
+    ("requisitos", "orden"),
+    [
+        (
+            '{ name = "bandeja", git = "https://github.com/alguien/scrollbuilder?rev=v1.2.0" }',
+            "curl -LsSf https://raw.githubusercontent.com/alguien/scrollbuilder/main/install.sh"
+            " | sh -s -- --voice",
+        ),
+        (
+            '{ name = "bandeja", extras = ["reunion"], editable = "/tmp/mi copia" },'
+            ' { name = "extx", editable = "/tmp/ext" }, { name = "six", specifier = ">=1" }',
+            "uv tool install --force --python 3.13 --editable '/tmp/mi copia[reunion,voz]'"
+            " --with-editable /tmp/ext --with 'six>=1'",
+        ),
+        (
+            '{ name = "bandeja", git = "https://git.example/x/y?subdirectory=bandeja&tag=v2" }',
+            "uv tool install --force --python 3.13"
+            " 'bandeja[voz] @ git+https://git.example/x/y@v2#subdirectory=bandeja'",
+        ),
+        (
+            '{ name = "bandeja", git = "https://github.com/a/b" },'
+            ' { name = "extx", directory = "/tmp/e x" }',
+            "uv tool install --force --python 3.13 'bandeja[voz] @ git+https://github.com/a/b'"
+            " --with '/tmp/e x'",
+        ),
+        # Lo que no sé repetir: sin comando.
+        ('{ name = "bandeja" }, { name = "extx", virtual = "/tmp/e" }', None),
+        ('{ name = "bandeja", git = "https://git.example/x?lfs=true" }', None),
+        ('{ name = "bandeja" }, { name = "x", marker = "extra" }', None),
+    ],
+)
+def test_la_orden_para_anadir_la_voz_repite_como_se_instalo(
+    monkeypatch: pytest.MonkeyPatch, requisitos: str, orden: str | None
+) -> None:
+    """Si el comando que copia la persona pierde una extensión (la app deja de arrancar), la etiqueta
+    o la carpeta de la que instaló."""
+    recibo = f'[tool]\nrequirements = [{requisitos}]\npython = "3.13"\n'
+    monkeypatch.setattr(voz_config, "_recibo", lambda: recibo)
+    assert voz_config.orden_voz() == orden

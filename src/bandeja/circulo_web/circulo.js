@@ -13,7 +13,7 @@
   const GAP_PERSONA = 0.01;
   const MIN_PERSONA = 0.045; // rad: la persona más pequeña aún se ve y se rotula
   const BANDAS = { run: { s: 16, max: 30 }, prox: { s: 12, max: 22 }, back: { s: 9, max: 18 } }; // celda de partida (unidades del viewBox)
-  const ESTADOS = { r: "en curso", a: "necesita a alguien", n: "próxima", b: "backlog" };
+  const ESTADOS = { r: "en curso", a: /*tr*/"necesita a alguien", n: /*tr*/"próxima", b: "backlog" };
 
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   const colorCss = (c, d = "#8f98a6") => (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(c || "")) ? String(c) : d);
@@ -279,7 +279,7 @@
         rotulo(capa, p.sigla, (RING.per[0] + RING.per[1]) / 2, p.a0, p.a1, "var(--text)", k, 0.62);
         p.celdas.forEach((c) => {
           const t = c.t, en = t.e;
-          const nombre = (en === "n" ? "próxima" : en === "b" ? "backlog" : en === "a" ? (t.sp ? "en curso, pero sin nadie detrás" : "espera algo") : "en curso") + (t.x ? " · estrella" : "");
+          const nombre = (en === "n" ? /*tr*/"próxima" : en === "b" ? "backlog" : en === "a" ? (t.sp ? "en curso, pero sin nadie detrás" : /*tr*/"espera algo") : "en curso") + (t.x ? /*tr*/" · estrella" : "");
           const cel = s("path", { d: arco(c.r0, c.r1, c.a0, c.a1), class: `dxa-c e-${en}${t.x ? " x" : ""}`, "data-open": t.i, "data-tip": `${t.i} · ${t.l || t.i} · ${p.name} · ${nombre}`, style: en === "n" ? `fill:url(#dxa-ray-${si})` : null });
           (en === "b" ? gs.b : gs.t).append(cel);
           if (t.x) {
@@ -367,11 +367,11 @@
   }
 
   function pintarLado(v, d, filtro) {
-    const claves = [["run", "En curso", "color lleno"], ["prox", "Próximas", "rayas"], ["back", "Backlog", "celda hueca"]];
+    const claves = [["run", "En curso", /*tr*/"color lleno"], ["prox", "Próximas", /*tr*/"rayas"], ["back", "Backlog", /*tr*/"celda hueca"]];
     const leyenda = h("ul", { class: "dxa-ley", "aria-label": "Cómo leer el círculo" },
       ...claves.map(([id, nombre, forma]) => h("li", {}, leySvg(id), h("span", {}, h("b", {}, nombre), ` · ${forma}`))),
-      h("li", {}, leySvg("esp"), h("span", {}, h("b", {}, "Espera algo"), " · borde rojo")),
-      h("li", {}, leySvg("star"), h("span", {}, h("b", {}, "Estrella"), " · prioridad 1")));
+      h("li", {}, leySvg("esp"), h("span", {}, h("b", {}, "Espera algo"), /*tr*/" · borde rojo")),
+      h("li", {}, leySvg("star"), h("span", {}, h("b", {}, "Estrella"), /*tr*/" · prioridad 1")));
     const todas = v.tareas.filter((t) => t.x && (!filtro || t.s === filtro));
     const lst = todas.length
       ? h("div", { class: "dxa-estrellas" }, h("h3", {}, todas.length > 8 ? `Estrellas 8 de ${todas.length}` : `Estrellas ${todas.length}`),

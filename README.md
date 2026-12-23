@@ -1,11 +1,63 @@
-# Scroll Builder
+# Scroll Builder <sup><code>Public beta</code></sup>
 
 **English** · [Español](README.es.md)
 
-**All your Claude Code projects in one inbox, from your computer and your phone.** See which
-conversations need you, which are working and which finished, answer with a button and keep your
-Claude usage and API spend in sight. It is a self-hosted web app that runs on your own machine, with
-your own Claude Code session.
+**Run your projects from one feed: a game, a campaign, a robot, an app.** Claude Code does the work and
+asks when it needs you. You decide what matters, from your computer or your phone. It covers the
+chats you start from Scroll Builder, not the sessions you open in your own terminal.
+
+*Attention is all you have.*
+
+**You don't have to be at your computer to run your projects.** Out walking in the mountains, you can
+talk into your phone and make the call with a tap. Your computer stays on at home
+([what it takes](#away-from-your-desk)).
+
+[![Promo video: a hand-drawn lettuce runs five projects from one feed. It tells the AI that a game boss is too cute, approves the scary one, picks a poster, says yes to bigger wheels for a robot and deploys an app. "Attention is all you have."](docs/img/promo.gif)](docs/img/promo.mp4)
+
+<sub>An illustration, not the app. [Watch with sound](docs/img/promo.mp4).</sub>
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
+```
+
+<sub>Linux, macOS or Windows with WSL2, with Claude Code already signed in. Read
+[Before you install](#before-you-install) first.</sub>
+
+⭐ If you like the idea, [star the repo](https://github.com/sergimassabates1/scrollbuilder): it helps other people find it.
+
+## Away from your desk
+
+<img src="docs/img/mountain.png" width="480" alt="Illustration: the lettuce walks a mountain path, reading its phone, past a sock shop, a tomato and a carrot; a rocket waits at the top">
+
+<sub>An illustration. The app does not call you or read anything aloud.</sub>
+
+What works today, and what you set up once:
+
+1. **Keep your computer on** and connected. Claude runs there, not on your phone.
+2. **Turn on remote access** in **Settings → Acceso** (that screen is still in Spanish). To get in
+   from away from home, use Tailscale, installed on the computer and the phone, or a Cloudflare tunnel
+   with your own domain. Cloudflare's temporary address switches off when the app restarts, and you
+   have to turn it on again at the computer. All of them give you HTTPS, which the browser requires to
+   use the microphone.
+3. **Set up dictation.** Pick one:
+   - **On your computer** (free, the audio stays on your machines): the installer asks; if you said
+     no, [add it later](#install). The first time you dictate it downloads a 490 MB model; it runs on the CPU, uses about 1.5 GB of memory while you dictate and handles Spanish and English.
+   - **A cloud service** with your own API key (Groq, OpenRouter, OpenAI or a compatible one). The
+     app asks the first time you dictate. Your audio goes to that service, which may charge you.
+4. **Talk and decide.** Tap the microphone, speak, send. When Claude asks something, tap an answer.
+
+Nothing is read aloud: you read the replies on the screen.
+
+## This is a beta
+
+- **Things will break.** It is an early release.
+- **It will change between versions**, sometimes in ways you have to act on. Read the
+  [CHANGELOG](CHANGELOG.md) before updating.
+- **Make a copy first:** your data lives in `~/.config/bandeja` and `~/.local/share/bandeja`.
+- **Tested on Linux.** macOS and WSL2 are supported by the installer but not proven yet.
+- **Found a bug?** [Open an issue](https://github.com/sergimassabates1/scrollbuilder/issues) (security problems: [SECURITY.md](SECURITY.md)).
+
+## See the app
 
 [![Scroll Builder demo: conversations from three projects in one inbox, a question answered with a button, a new task started, Claude usage and API spend, and the same inbox on a phone](docs/img/demo.gif)](docs/img/demo.mp4)
 
@@ -23,8 +75,12 @@ your own Claude Code session.
 
 ![Scroll Builder on a computer, with a conversation open, and on a phone, with a question waiting for an answer](docs/img/hero.png)
 
-> **Before you install**
-> - **The interface is Spanish only** for now, and so are the detailed docs.
+## Before you install
+
+> - **English is partial for now.** New installs start in English on the main screens (sign-in,
+>   first use, Feed, Chat, Live, More, Goals and Reports). The usage-data prompt, automatic chat
+>   titles, most of Settings, Integrations, Plugins, Demos, Meetings, the terminal, installer messages
+>   and the detailed docs are still in Spanish.
 > - Independent project. **Not affiliated with, endorsed by or supported by Anthropic.**
 > - It does not include or modify Claude Code: it runs **the one you installed**, with your own
 >   sign-in, and does not read or store your credentials. **One install per person**; do not share an
@@ -57,7 +113,7 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 It checks your system, asks before installing uv, installs Scroll Builder and runs `scrollbuilder init`, which asks
 for a username and a password (12+ characters). No sudo. It does not install Claude Code: if it is
 missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
-configuration alone. Options go after `sh -s --`: `--dry-run`, `--uninstall`, `--help`.
+configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
 **Prefer to read it first?** Download it, read it, then run it:
 
@@ -81,7 +137,13 @@ autostart (systemd user service on Linux and WSL2, launchd on macOS) and opens
 `uv tool update-shell` and open a new terminal. `scrollbuilder doctor` tells you what is wrong and how to
 fix it.
 
-With on-device voice dictation (a much bigger download):
+To add on-device dictation to an install made with the script (about 400 MB more, plus the model):
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --voice
+```
+
+By hand, with uv:
 
 ```bash
 uv tool install "bandeja[voz] @ git+https://github.com/sergimassabates1/scrollbuilder"
@@ -92,19 +154,19 @@ WSL2 needs systemd for autostart: add `[boot]` and `systemd=true` to `/etc/wsl.c
 start it by hand with `scrollbuilder serve`.
 
 **About the name:** the app is Scroll Builder, formerly Bandeja. `scrollbuilder` and `bandeja` are the same
-command. The package, service, folders and repository URL are still called `bandeja`, so existing
-installs keep working.
+command. The package, service and folders are still called `bandeja`, so existing installs keep
+working.
 
 ## First use
 
-A new install opens **Chat** with a short guide, *Empieza por aquí* ("Start here"):
+A new install opens **Chat** with a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach.
-2. **Add a folder from the web** (**Añadir proyecto…**). It suggests your git repositories and accepts
+2. **Add a folder from the web** (**Add project…**). It suggests your git repositories and accepts
    other folders. Claude can read and change what is inside. No restart needed.
-3. **Connect your phone with a QR code.** In **Ajustes → Acceso** (Settings → Access), turn on
-   Tailscale (private to your devices) or a Cloudflare tunnel, press **Conectar un móvil** and scan
-   the code. It works once and expires after 10 minutes. `scrollbuilder movil` shows it in the terminal (Linux).
+3. **Connect your phone with a QR code.** In **Settings → Acceso** (still in Spanish), turn on
+   Tailscale (private to your devices) or a Cloudflare tunnel, press **Conectar un móvil** ("connect a
+   phone") and scan the code. It works once and expires after 10 minutes. `scrollbuilder movil` shows it in the terminal (Linux).
 4. **Connect GitHub** (optional, skippable). Needed to publish plugins and, once you turn it on (see
    [Security](#security-and-privacy)), to let Claude push code and open pull requests. It checks five things and shows the command for whatever is missing:
    git and [`gh`](https://cli.github.com) installed, signed in (`gh auth login`), git able to push
@@ -117,8 +179,9 @@ A new install opens **Chat** with a short guide, *Empieza por aquí* ("Start her
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
 with buttons; a task board; attachments and visuals; push notifications; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. It comes with a Feed
-for pending decisions, Gmail and image generation; meeting transcription (Linux) and your own tabs
-and jobs are optional extensions. OpenCode can run some task types instead of Claude.
+for pending decisions, Gmail, image generation and a Meetings plugin: transcribing needs the `voz`
+extra, and capturing the audio of a call on the computer needs Linux with PipeWire. Your own tabs and
+jobs are optional extensions. OpenCode can run some task types instead of Claude.
 
 **It does not:** replace Claude Code (it drives the one you installed), include a model or a
 subscription, serve several users, or work while your computer is off or asleep.
@@ -132,9 +195,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   public internet, so use a strong password. Login is blocked for 15 minutes after repeated failures.
 - **Claude Code runs in `auto` permission mode:** nobody is asked for each action. Allow and deny
   rules apply and Claude Code's classifier decides the rest. By default a session in a project can
-  read files, edit inside your project folders, the app data folder and `/tmp`, run `python3` and
-  `uv run` and commit without asking. **Pushing, opening and merging pull requests are off in a new
-  install.** These rules are best effort, **not a sandbox**: treat it like leaving
+  read files, edit inside your project folders, the app data folder and `/tmp`, commit, and run the
+  project's tests with `uv run pytest` (which executes project code) without asking. Most other
+  commands, such as running a script, are left to Claude Code's classifier. **Pushing, opening and
+  merging pull requests are off in a new install.** These rules are best effort, **not a sandbox**: treat it like leaving
   Claude Code working unattended with your user account. `permission_mode` in the configuration can
   be set to `acceptEdits` or `dontAsk`; `bypassPermissions` is not offered.
 - **A session can read files on your computer**, not only those in your projects. The app denies
@@ -156,7 +220,7 @@ Read this before installing: **this app lets Claude run commands on your compute
 - **Phone QR code.** It is a single-use key to your account: do not share it. The session it opens
   lasts 30 days and cannot be closed remotely; if you lose the phone, run `scrollbuilder usuario <name>`
   again and restart the app, which closes every session.
-- **Web terminal.** After login, the **Terminal** tab is a real shell on your computer. It is
+- **Web terminal.** After login, **More → Terminal** is a real shell on your computer. It is
   refused through the Cloudflare tunnel. To remove it, set `terminal = false` in the configuration.
 - **Your Claude credentials** are not read or stored by the app: it launches the `claude` command.
 - **Telemetry is off unless you say yes.** If you do, it sends a random identifier, the app,
@@ -168,8 +232,8 @@ Read this before installing: **this app lets Claude run commands on your compute
   Claude write, project names, paths, keys or usernames. The server does not store your IP. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
   the data are shown there and in [docs/privacidad.md](docs/privacidad.md).
-- **Other network traffic.** Claude Code talks to Anthropic. The web page loads its fonts from
-  Google Fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
+- **Other network traffic.** Claude Code talks to Anthropic. The web page serves its own
+  fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
   notifications, git backup) send data to the services involved.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).

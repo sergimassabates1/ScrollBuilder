@@ -228,6 +228,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "dictado-puro.js",
         "enlaces.js",
         "espacios.js",
+        "fonts",
         "icon-180.png",
         "icon-192.png",
         "icon-512.png",
@@ -312,9 +313,14 @@ def test_sin_nombres_de_nadie_en_la_web() -> None:
     patron = re.compile(
         "|".join(("ser" + "gi", "mas" + "sabates", "startup" + r"[- ]builder")), re.I
     )
+    # La dirección del repo público (fallos y estrella) es lo único que lo lleva.
+    url = "https://github.com/ser" + "gimas" + "sabates1/scrollbuilder"
+    repo = re.compile(re.escape(url) + r"(?![A-Za-z0-9_-])")
     for p in sorted(WEB.rglob("*")):
         if p.is_file():
-            assert not patron.search(p.read_text(encoding="utf-8", errors="ignore")), p.name
+            texto = p.read_text(encoding="utf-8", errors="ignore")
+            texto = repo.sub("", texto)
+            assert not patron.search(texto), p.name
 
 
 def test_sin_escritura_ni_claude_ai() -> None:

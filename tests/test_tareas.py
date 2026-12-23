@@ -124,3 +124,63 @@ def test_tarea_recien_creada_desde_el_chat(minutos: int, motivo: str | None) -> 
     at = _hace(minutes=minutos)
     nueva = _tarea(createdAt=at, **_accion("claude", minutes=minutos))
     assert _motivo(nueva) == motivo
+
+
+def _soltada(hace: int, escrita: int | None = None, **datos: Any) -> dict[str, Any]:
+    """Tarea que alguien soltó a `frontier` hace `hace` minutos (y volvió a escribir en ella hace
+    `escrita`)."""
+    base = {
+        "timeline": [
+            {"at": _hace(days=2), "status": "running"},
+            {"at": _hace(minutes=hace), "status": "frontier"},
+        ],
+        **_accion("claude", minutes=hace if escrita is None else escrita),
+    }
+    return _tarea(**{**base, **datos})
+
+
+@pytest.mark.parametrize(
+    ("tarea", "motivo"),
+    [
+        (_soltada(31), None),
+        (_soltada(29), "actividad ajena reciente"),
+        # Lo que se tarda en escribir el estado y la acción (hasta 5 min) sigue siendo soltar.
+        (_soltada(40, escrita=35), None),
+        # Escribir más tarde ya es trabajar en ella: 24 h.
+        (_soltada(40, escrita=34), "actividad ajena reciente"),
+        # El último movimiento no fue hacia `frontier`: no la soltó nadie.
+        (
+            _soltada(40, timeline=[{"at": _hace(minutes=40), "status": "running"}]),
+            "actividad ajena reciente",
+        ),
+        # Una fecha futura no es un traspaso, y cuenta como actividad reciente.
+        (_soltada(-60), "actividad ajena reciente"),
+    ],
+    ids=["soltada", "recién soltada", "holgura", "tocada después", "no soltada", "futura"],
+)
+def test_tarea_soltada_a_frontier(tarea: dict[str, Any], motivo: str | None) -> None:
+    """Si falla, lo que alguien suelta se queda parado un día, o se arranca encima de quien sigue
+    escribiendo en ella."""
+    assert _motivo(tarea) == motivo
+
+
+@pytest.mark.parametrize(("horas", "motivo"), [(23.9, "lane vivo"), (24, None)])
+def test_el_latido_vale_24_horas(horas: float, motivo: str | None) -> None:
+    """Si falla, una tarea cuyo run murió no se retoma nunca, o se pisa una que aún late."""
+    assert _motivo(_tarea(lane={"beatAt": _hace(hours=horas)})) == motivo
+
+
+def test_de_quien_cuelga_de_una_epica() -> None:
+    """Si falla, se arranca una épica que ya está partida en hijas, o sus hijas quedan paradas
+    por una épica que nadie trabaja."""
+    epica = _tarea(kind="plan-epic")
+    assert _motivo(epica) is None
+    assert _motivo(epica, _tarea(id="T-2", **{"from": "T-1"})) == "plan-epic con hijas"
+    assert _motivo(epica, _tarea(id="T-2", epic="T-9", **{"from": "T-1"})) is None
+    hija = _tarea(epic="T-2")
+    for padre in (
+        _tarea(id="T-2", status="running", **_accion("orquestador", hours=2)),
+        _tarea(id="T-2", status="running", **_accion("otra-sesion", hours=25)),
+        _tarea(id="T-2", status="frontier", **_accion("otra-sesion", hours=2)),
+    ):
+        assert _motivo(hija, padre) is None

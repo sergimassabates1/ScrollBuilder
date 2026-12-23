@@ -19,6 +19,18 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
   await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
+  // El filtro elegido es de un proyecto recién cerrado, que aún sale en la copia guardada: se olvida al llegar la lista
+  // real, o la Bandeja saldría vacía.
+  await p.evaluate(async () => {
+    localStorage.setItem("sb.scope", "cerrado");
+    const cache = SBN_CACHE.crear({ almacen: SBN_CACHE.almacenIDB(indexedDB) });
+    const lista = (await cache.leer("/api/scopes")) || [];
+    await cache.guardar("/api/scopes", [...lista, { id: "cerrado", name: "Cerrado", pendientes: 0, modelo: "" }]);
+  });
+  await p.reload();
+  await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
+  await p.waitForFunction(() => localStorage.getItem("sb.scope") === null);
+  out.filtro = await p.evaluate(() => localStorage.getItem("sb.scope"));
   await p.evaluate(() => SBT.setView("todas"));
   await p.waitForSelector(".ar-res");
   out.resumen = await p.locator(".ar-fila").allInnerTexts();

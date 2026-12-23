@@ -32,13 +32,13 @@ const SORDER=["blocked-question","failed","running","frontier","pending","done",
 const SRANK={"blocked-question":0,failed:1,running:2,frontier:3,pending:4,done:5,cancelled:6};
 const OLDST={backlog:"pending",todo:"frontier",progress:"running"};
 const KIND={
-  research:{n:"research",d:"Pregunta con respuesta verificable: la resuelve un agente en paralelo.",rule:"Es una pregunta con respuesta verificable. Devuelve la respuesta, la evidencia (enlace, dato o comando reproducible) y cómo se comprueba. No decides nada: si la respuesta abre un trade-off, propón una issue de tipo decision. Puede trabajarse en paralelo con otras."},
-  decision:{n:"decision",d:"Trade-off que decide el humano: sin oráculo no hay autonomía.",rule:"Es un trade-off que decide el usuario. Tu trabajo es dejarla lista para decidir: opciones A/B/C, el criterio, los datos de cada una, los riesgos y tu recomendación. No ejecutes nada hasta que esté decidida."},
-  task:{n:"task",d:"Trabajo que desbloquea (alta, credencial, dato): hace, no decide.",rule:"Es trabajo que desbloquea a otras issues (una alta, una credencial, un dato). Hazlo sin cambiar el alcance. Si exige pagar, firmar algo legal o crear una cuenta a nombre del usuario, para y pregunta."},
-  "plan-epic":{n:"plan epic",d:"Crea el plan de una epic con sus issues hijas.",rule:"Es el plan de una epic. Entrega: destino (qué es «hecho»), lo que aún no sabemos y las issues hijas, cada una con tipo (research, decision, task, build o loop), responsable, «bloqueada por», oráculo (cómo se verifica) y su prompt. Máximo unas 10 issues. Créalas en el tablero con bandeja tablero (colección tasks, siguiente número libre del prefijo, status frontier, blockedBy y epic igual a esta issue) y lista sus IDs al cerrar."},
-  build:{n:"build",d:"Implementable con criterios de aceptación: un agente con TDD en su worktree.",rule:"Es una issue implementable con criterios de aceptación. Trabaja con TDD (los tests de los criterios de aceptación antes que el código) en tu propio worktree. Verifica ejecutando, no suponiendo, y deja un PR."},
-  recordatorio:{n:"recordatorio",d:"Insiste al usuario desde su fecha hasta que decide; nunca bloquea a la IA.",rule:"Es un recordatorio del usuario: no lo trabajas ni esperas por él. Si algo tuyo depende de su respuesta, aparca esa tarea (later) hasta que decida; no la bloquees con blockedBy."},
-  loop:{n:"loop",d:"Build con batería: itera hasta converger contra un expected aprobado.",rule:"Es un build con batería de pruebas. Itera contra el expected aprobado hasta converger o hasta el tope de iteraciones. En cada iteración apunta la métrica frente al expected. No cambies el expected: si crees que está mal, pregúntalo."}
+  research:{n:"research",d:/*tr*/"Pregunta con respuesta verificable: la resuelve un agente en paralelo.",rule:"Es una pregunta con respuesta verificable. Devuelve la respuesta, la evidencia (enlace, dato o comando reproducible) y cómo se comprueba. No decides nada: si la respuesta abre un trade-off, propón una issue de tipo decision. Puede trabajarse en paralelo con otras."},
+  decision:{n:"decision",d:/*tr*/"Trade-off que decide el humano: sin oráculo no hay autonomía.",rule:"Es un trade-off que decide el usuario. Tu trabajo es dejarla lista para decidir: opciones A/B/C, el criterio, los datos de cada una, los riesgos y tu recomendación. No ejecutes nada hasta que esté decidida."},
+  task:{n:"task",d:/*tr*/"Trabajo que desbloquea (alta, credencial, dato): hace, no decide.",rule:"Es trabajo que desbloquea a otras issues (una alta, una credencial, un dato). Hazlo sin cambiar el alcance. Si exige pagar, firmar algo legal o crear una cuenta a nombre del usuario, para y pregunta."},
+  "plan-epic":{n:"plan epic",d:/*tr*/"Crea el plan de una epic con sus issues hijas.",rule:"Es el plan de una epic. Entrega: destino (qué es «hecho»), lo que aún no sabemos y las issues hijas, cada una con tipo (research, decision, task, build o loop), responsable, «bloqueada por», oráculo (cómo se verifica) y su prompt. Máximo unas 10 issues. Créalas en el tablero con bandeja tablero (colección tasks, siguiente número libre del prefijo, status frontier, blockedBy y epic igual a esta issue) y lista sus IDs al cerrar."},
+  build:{n:"build",d:/*tr*/"Implementable con criterios de aceptación: un agente con TDD en su worktree.",rule:"Es una issue implementable con criterios de aceptación. Trabaja con TDD (los tests de los criterios de aceptación antes que el código) en tu propio worktree. Verifica ejecutando, no suponiendo, y deja un PR."},
+  recordatorio:{n:"recordatorio",d:/*tr*/"Insiste al usuario desde su fecha hasta que decide; nunca bloquea a la IA.",rule:"Es un recordatorio del usuario: no lo trabajas ni esperas por él. Si algo tuyo depende de su respuesta, aparca esa tarea (later) hasta que decida; no la bloquees con blockedBy."},
+  loop:{n:"loop",d:/*tr*/"Build con batería: itera hasta converger contra un expected aprobado.",rule:"Es un build con batería de pruebas. Itera contra el expected aprobado hasta converger o hasta el tope de iteraciones. En cada iteración apunta la métrica frente al expected. No cambies el expected: si crees que está mal, pregúntalo."}
 };
 const KIND_ES={research:"investigar",decision:"decidir",task:"hacer","plan-epic":"planificar",build:"construir",loop:"iterar",recordatorio:"recordar"};
 const KORDER=["research","decision","task","plan-epic","build","loop","recordatorio"];
@@ -98,7 +98,7 @@ const canWrite=false; /* Crear, borrar y mover el tablero de los agentes, solo c
    PATCH /api/tareas/{id} y la versión que trajo /api/datos. El núcleo comprueba lo mismo (es_tuya). */
 const VER=Object.create(null), SRV=Object.create(null); /* versión y copia del servidor de cada tarea */
 let conn="loading", seq=0;
-let curScope=lsGet("sl2-scope")||null, empTab=lsGet("sl2-emptab")||"tareas";
+let curScope=lsGet("sl2-scope")||null, empTab=lsGet("sl2-emptab")||/*id*/"tareas";
 const ssGet=k=>{try{return sessionStorage.getItem(k);}catch(e){return null;}};
 const ssSet=(k,v)=>{try{sessionStorage.setItem(k,v);}catch(e){}};
 /* La vista se recuerda solo en esta pestaña: al abrir la app se entra siempre por el Mazo (si no está, por la bandeja). */
@@ -180,7 +180,7 @@ function delivHtml(d,t){
       ${Array.isArray(c.evidence)&&c.evidence.length?`<div><span class="k">Evidencia:</span><ul class="dv-ev">${c.evidence.map(x=>`<li>${evHtml(x)}</li>`).join("")}</ul></div>`:""}</div>`;
   }
   const fu=Array.isArray(d.followUps)&&d.followUps.length?`<div class="dv-l"><b>Seguimiento:</b> ${d.followUps.map(taskLink).join(" ")}</div>`:"";
-  const aud=au?`<div class="dv-aud ${esc(au.result||"")}"><b>Auditoría: ${esc(au.result==="reabierta"?"reabierta":au.result==="ok"?"ok":au.result||"-")}</b>${au.by?" · "+esc(ownerName(au.by,true)):""}${fmtAt(au.at)?" · "+fmtAt(au.at):""}${au.note?`<div class="note" style="margin-top:2px">${esc(au.note)}</div>`:""}</div>`:"";
+  const aud=au?`<div class="dv-aud ${esc(au.result||"")}"><b>Auditoría: ${esc(au.result==="reabierta"?/*tr*/"reabierta":au.result==="ok"?"ok":au.result||"-")}</b>${au.by?" · "+esc(ownerName(au.by,true)):""}${fmtAt(au.at)?" · "+fmtAt(au.at):""}${au.note?`<div class="note" style="margin-top:2px">${esc(au.note)}</div>`:""}</div>`:"";
   return `<div class="dv-h0"><span class="vd ${esc(vcls)}">${esc(VERD[d.verdict]||d.verdict||"Sin veredicto")}</span> <span class="by">${d.by?esc(ownerName(d.by,true)):""}${fmtAt(d.at)?" · "+fmtAt(d.at):""}</span></div>${lst(d.done,"Hecho")}${lst(d.notDone,"No hecho")}${chk}${fu}${aud}`;
 }
 function costHtml(c){
@@ -192,8 +192,8 @@ function costHtml(c){
   const tr=(n,x,cls)=>`<tr class="${cls}"><th scope="row">${n}</th><td>${tokHtml(x.output)}</td><td>${tokHtml(x.input)}</td><td>${tokHtml(x.cacheRead)}</td><td>${tokHtml(x.cacheWrite)}</td></tr>`;
   const sup=!!c.naturaleza&&c.naturaleza!=="medido";
   const ses=Array.isArray(c.sessions)?c.sessions.length:0;
-  const meta=[c.wallSeconds!=null?"Tiempo "+fmtDur(c.wallSeconds):"",ses?ses+(ses===1?" sesión":" sesiones"):""].filter(Boolean).join(" · ");
-  return `<h4>Coste${sup?` <span class="tag sup" title="${esc(c.reason||"Coste estimado, no medido")}">supuesto</span>`:""}</h4>
+  const meta=[c.wallSeconds!=null?"Tiempo "+fmtDur(c.wallSeconds):"",ses?ses+(ses===1?/*tr*/" sesión":/*tr*/" sesiones"):""].filter(Boolean).join(" · ");
+  return `<h4>Coste${sup?/*tr*/` <span class="tag sup" title="${esc(c.reason||"Coste estimado, no medido")}">supuesto</span>`:""}</h4>
     <div class="tbl"><table class="ctab"><thead><tr><th scope="col">Modelo</th><th scope="col" title="Tokens que genera el modelo">Salida</th><th scope="col" title="Tokens que lee el modelo">Entrada</th><th scope="col" title="Entrada reutilizada de la caché">Caché lect.</th><th scope="col" title="Entrada guardada en la caché">Caché escr.</th></tr></thead>
     <tbody>${ms.map(m=>tr(esc(m),bm[m]||{},"")).join("")}${tr("Total",tot,"tot")}</tbody></table></div>
     ${meta||(sup&&c.reason)?`<p class="note">${esc(meta)}${sup&&c.reason?`${meta?" · ":""}${esc(c.reason)}`:""}</p>`:""}`;
@@ -227,7 +227,7 @@ function teamCost(sid){
     <div class="tbl"><table class="ctab"><thead><tr><th scope="col">Responsable / modelo</th><th scope="col">Salida</th><th scope="col">Entrada</th><th scope="col">Tareas</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 /* ---------- GitHub ----------*/
-const PRST={open:"abierto",merged:"fusionado",closed:"cerrado"};
+const PRST={open:/*tr*/"abierto",merged:/*tr*/"fusionado",closed:/*tr*/"cerrado"};
 /* Fase de entrega: el paso del camino rama → PR → CI → fusión → despliegue en el que está atascado el cambio.*/
 const FASE={"sin-subir":"Hay commits solo en local: falta subir la rama","sin-pr":"La rama está subida pero sin PR","ci-roto":"El CI del PR falla","fusionado":"Fusionado, pero aún no desplegado","listo-para-fusionar":"CI verde: falta fusionar","ci-en-curso":"El CI lleva mucho en cola o corriendo","pr-abierto":"PR abierto sin avance"};
 const gitOf=t=>t.git&&typeof t.git==="object"?t.git:null;
@@ -265,7 +265,7 @@ function gitSection(t){
   const lp=prs.map(p=>`<li><span class="k">PR</span><span><span class="tag pr-${esc(p.state)}">#${esc(p.n)} ${esc(PRST[p.state]||p.state)}</span> <a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.title)}</a> <code>${rn(p.repo)}</code> ${d(p.at)}</span></li>`).join("");
   const lc=cs.map(c=>`<li><span class="k"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener"><code>${esc(c.sha)}</code></a></span><span>${esc(c.msg)} <code>${rn(c.repo)}</code> ${d(c.at)}</span></li>`).join("");
   const n=gitCount(g), more=n>cs.length?`<p class="sub">y ${n-cs.length} commits más</p>`:"";
-  return `<section class="gh"><h4>GitHub<span class="by">${g.syncedAt?"actualizado "+d(g.syncedAt):""}</span></h4>
+  return `<section class="gh"><h4>GitHub<span class="by">${g.syncedAt?/*tr*/"actualizado "+d(g.syncedAt):""}</span></h4>
     ${br.length||prs.length?`<ul>${lb}${lp}</ul>`:""}${noPr(t,g)?`<p class="sub nopr">${esc(noPr(t,g))}</p>`:(!prs.length&&br.some(b=>+b.ahead>0)?`<p class="sub">Sin PR todavía.</p>`:"")}
     ${cs.length?`<h4 style="margin-top:12px">Últimos commits <span class="by">${n} en total</span></h4><ul>${lc}</ul>${more}`:""}</section>`;
 }
@@ -561,7 +561,7 @@ function focusStripOf(f){
     <div class="nums">
       ${kg?`<div class="num"><b>${num(kg.kpi.value)}/${num(kg.kpi.target)}</b><span>${esc(kg.kpi.unit||"")}</span></div>`:""}
       <div class="num"><b>${dn}/${ts.length}</b><span>tareas hechas</span></div>
-      ${left!=null?`<div class="num"><b>${Math.max(0,left)}</b><span>${left===1?"día":"días"} hasta ${fmtShort(f.to)}</span></div>`:""}
+      ${left!=null?`<div class="num"><b>${Math.max(0,left)}</b><span>${left===1?/*tr*/"día":/*tr*/"días"} hasta ${fmtShort(f.to)}</span></div>`:""}
     </div></div>`;
 }
 function urgentWarn(day,label){
@@ -608,9 +608,9 @@ function ago(isoStr){
   if(!isoStr) return "";
   const m=Math.max(0,Math.round((Date.now()-new Date(isoStr).getTime())/60000));
   if(!isFinite(m)) return "";
-  if(m<1) return "ahora"; if(m<60) return "hace "+m+" min";
-  const h=Math.round(m/60); if(h<48) return "hace "+h+" h";
-  return "hace "+Math.round(h/24)+" d";
+  if(m<1) return /*tr*/"ahora"; if(m<60) return `hace ${m} min`;
+  const h=Math.round(m/60); if(h<48) return `hace ${h} h`;
+  return `hace ${Math.round(h/24)} d`;
 }
 /* directo:start */
 /* «En directo»: quién trabaja en qué empresa y qué está haciendo. modeloDirecto es pura: la
@@ -715,7 +715,7 @@ function gpuCard(){
   const g=gpuDoc(), h=gpuHolder(), qu=gpuQueue(), w=gpuWarn(h);
   const cls=h?(w?"warn":"busy"):"free";
   const st=h?"Ocupada":"Libre";
-  const sub=h?"":qu.length?`· siguiente: ${esc(qu[0].task)} (la toma su agente)`:"· nadie espera turno";
+  const sub=h?"":qu.length?`· siguiente: ${esc(qu[0].task)} (la toma su agente)`:/*tr*/"· nadie espera turno";
   let html=`<details class="gpu ${cls}" data-dxfold="gpu"${dxOpen("gpu")} aria-label="GPU ahora"><summary class="ghead"><span class="dx-chev" aria-hidden="true"></span><h3>GPU</h3><span class="gst">${st}</span><span class="gdev">${esc(g.device||"")}${sub?" "+sub:""}</span><span class="spacer"></span>${h&&canWrite?`<button class="btn sm" data-act="gpufree" type="button" title="Quita el turno de ${esc(h.task)}. Úsalo si se quedó colgado: el agente que la usa no se entera.">Liberar</button>`:""}</summary>`;
   if(h) html+=gpuRow(h,"h")+(w?`<div class="gwarn">${esc(w)}</div>`:"");
   if(qu.length) html+=`<div class="gq"><div class="gql">En cola (${qu.length})</div>${qu.map((x,i)=>gpuRow(x,String(i+1))).join("")}</div>`;
@@ -733,11 +733,11 @@ function dirJob(x){
 }
 function dirSeat(s,c){
   const n=s.tasks.length, rol=D.roles[s.who];
-  return `<article class="dx-seat f-${s.fresh}"><header class="dx-who">${dirAv(s,c)}<div class="dx-wn"><b>${esc(s.name)}</b><small>${DIR_TXT[s.fresh]} · ${n} ${n===1?"tarea":"tareas"}</small></div>${rol?`<button class="btn sm" data-role="${esc(s.who)}" type="button">Contexto</button>`:""}</header>${s.tasks.map(dirJob).join("")}</article>`;
+  return `<article class="dx-seat f-${s.fresh}"><header class="dx-who">${dirAv(s,c)}<div class="dx-wn"><b>${esc(s.name)}</b><small>${DIR_TXT[s.fresh]} · ${n} ${n===1?/*tr*/"tarea":/*tr*/"tareas"}</small></div>${rol?`<button class="btn sm" data-role="${esc(s.who)}" type="button">Contexto</button>`:""}</header>${s.tasks.map(dirJob).join("")}</article>`;
 }
 function dirAtt(t){
   const st=stOf(t), q=qOpen(t)?t.question:null, who=quienDirName(t);
-  const why=st==="failed"?"falló: necesita que alguien intervenga":q?(q.to==="yo"?"te pregunta: "+q.text:"espera a "+ownerName(q.to,true)+": "+q.text):"espera una respuesta";
+  const why=st==="failed"?"falló: necesita que alguien intervenga":q?(q.to==="yo"?/*tr*/"te pregunta: "+q.text:/*tr*/"espera a "+ownerName(q.to,true)+": "+q.text):"espera una respuesta";
   return `<div class="dx-att ${q&&q.to==="yo"?"yo":""}" data-open="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.id+" "+(t.title||""))}">${statusIcon(st)}<span class="dot" style="background:${col(scope(t.scope).color)}" title="${esc(scope(t.scope).name)}"></span><div class="dx-an"><div class="dx-at"><span class="id">${esc(t.id)}</span><span class="tt">${esc(t.title)}</span></div><div class="dx-aw"><b>${esc(who)}</b> · ${esc(why)}</div></div></div>`;
 }
 const quienDirName=t=>quienDir(t,D.roles).name;
@@ -756,7 +756,7 @@ function viewDirecto(){
   const m=modeloDirecto({tasks:tasksArr().map(t=>Object.assign({},t,{st:stOf(t),paused:taskPaused(t)})),roles:D.roles,scopeOrder:scopesArr().map(s=>s.id),now:Date.now(),runs:P&&typeof P.mapa==="function"?P.mapa():null});
   const T=m.totals, pl=(n,a,b)=>n===1?a:b;
   /* «empresas» solo si el tablero tiene alguna (scopes de tipo «company»); si no, son proyectos. */
-  const emp=scopesArr().some(s=>s.type==="company"), grupos=n=>pl(n,emp?"empresa":"proyecto",emp?"empresas":"proyectos");
+  const emp=scopesArr().some(s=>s.type==="company"), grupos=n=>pl(n,emp?/*tr*/"empresa":/*tr*/"proyecto",emp?/*tr*/"empresas":/*tr*/"proyectos");
   /* Las cifras grandes: las de la extensión (cuenta conversaciones, con o sin tarea, igual que el menú); sin ella, las del tablero. */
   const R=(P&&typeof P.totales==="function"&&P.totales())||{personas:T.people,tareas:T.running,empresas:T.companies};
   const flag=(n,cls,txt,to)=>n?(to?`<button class="dx-flag ${cls}" data-act="dxgo" data-id="${to}" type="button"><b>${n}</b> ${txt}</button>`:`<span class="dx-flag ${cls}"><b>${n}</b> ${txt}</span>`):"";
@@ -770,7 +770,7 @@ function viewDirecto(){
     const tag=isFocus(c.id)?`<span class="tag">foco</span>`:""; /* «en pausa» no: aquí importa quién trabaja, no la prioridad */
     const n=c.seats.length;
     const k="co:"+c.id;
-    html+=`<details class="dx-co" id="dxco-${i}" data-dxfold="${esc(k)}"${dxOpen(k)} style="--sc:${col(s.color)}" aria-label="${esc(s.name)}"><summary class="dx-coh"><span class="dx-chev" aria-hidden="true"></span><span class="dot" style="background:${col(s.color)}"></span><h3>${esc(s.name)}</h3>${tag}<span class="sub">${n} ${pl(n,"persona","personas")} · ${c.ready} ${pl(c.ready,"lista","listas")} para arrancar${c.att?` · ${c.att} ${pl(c.att,"espera","esperan")} algo`:""}</span><span class="spacer"></span><span class="avs">${c.seats.map(x=>`<span class="dx-mav">${dirAv(x,s.color)}${x.tasks.length>1?`<i>${x.tasks.length}</i>`:""}</span>`).join("")}</span></summary>`
+    html+=`<details class="dx-co" id="dxco-${i}" data-dxfold="${esc(k)}"${dxOpen(k)} style="--sc:${col(s.color)}" aria-label="${esc(s.name)}"><summary class="dx-coh"><span class="dx-chev" aria-hidden="true"></span><span class="dot" style="background:${col(s.color)}"></span><h3>${esc(s.name)}</h3>${tag}<span class="sub">${n} ${pl(n,"persona","personas")} · ${c.ready} ${pl(c.ready,"lista","listas")} para arrancar${c.att?/*tr*/` · ${c.att} ${pl(c.att,"espera","esperan")} algo`:""}</span><span class="spacer"></span><span class="avs">${c.seats.map(x=>`<span class="dx-mav">${dirAv(x,s.color)}${x.tasks.length>1?`<i>${x.tasks.length}</i>`:""}</span>`).join("")}</span></summary>`
       +(c.epics.length||sc?`<div class="dx-epics">${c.epics.length?`<span>Epics abiertas</span>${c.epics.map(t=>`<button class="chip" data-open="${esc(t.id)}" type="button"><span class="id">${esc(t.id)}</span> ${esc(String(t.title||"").replace(/^Epic\s*·\s*/,""))}</button>`).join("")}`:""}${sc?`<button class="btn sm" data-act="goscope" data-id="${esc(c.id)}" type="button">Abrir el proyecto</button>`:""}</div>`:"")
       +`<div class="dx-seats">${c.seats.map(x=>dirSeat(x,s.color)).join("")}</div></details>`;
   });
@@ -875,7 +875,7 @@ function viewCrono(only){
     const its=list.filter(t=>t.scope===s.id).sort((a,b)=>(a.start||a.due).localeCompare(b.start||b.due)||idcmp(a,b));
     if(!its.length) return;
     const pz=isPaused(s);
-    rows+=`<div class="tl-row proj ${pz?"paused":""}"><div class="tl-lab"><span class="dot" style="background:${col(s.color)}"></span><span>${esc(s.name)}${pz?" · en pausa":isFocus(s.id)?" · foco":""}</span></div><div class="tl-track" style="width:${W}px;height:34px"></div></div>`;
+    rows+=`<div class="tl-row proj ${pz?"paused":""}"><div class="tl-lab"><span class="dot" style="background:${col(s.color)}"></span><span>${esc(s.name)}${pz?" · en pausa":isFocus(s.id)?/*tr*/" · foco":""}</span></div><div class="tl-track" style="width:${W}px;height:34px"></div></div>`;
     its.forEach(t=>{
       /* Fuera de fecha: la barra se alarga hasta hoy y el tramo vencido sale rayado en rojo. */
       const late=lateOf(t), end=late?T:t.due;
@@ -898,7 +898,7 @@ function viewCrono(only){
 function empHeader(){
   const s=D.scopes[curScope]; if(!s) return "";
   const pill=isFocus(s.id)?`<span class="pill focus">Foco</span>`:isPaused(s)?`<span class="pill paused">${esc(pausedLabel())}</span>`:`<span class="pill personal">Personal</span>`;
-  const tabs=[["tareas","Tareas"],["crono","Cronograma"],["equipo","Equipo"]].map(([k,n])=>`<button class="chip ${empTab===k?"on":""}" data-act="emptab" data-id="${k}" type="button">${n}</button>`).join("");
+  const tabs=[[/*id*/"tareas","Tareas"],["crono","Cronograma"],["equipo","Equipo"]].map(([k,n])=>`<button class="chip ${empTab===k?"on":""}" data-act="emptab" data-id="${k}" type="button">${n}</button>`).join("");
   return `<div class="ehead" style="--sc:${col(s.color)}">
     <div class="eline">${pill}</div>
     <div class="obj">${esc(s.objective||"")}${s.from&&s.to?" · "+fmtShort(s.from)+" → "+fmtShort(s.to):""}</div>
@@ -955,7 +955,7 @@ function fullPrompt(t){
   return out+(out?"---\n\n":"")+t.prompt;
 }
 function issueBlock(t){
-  const k=KIND[t.kind]; let o=`# Issue ${t.id}${k?" · tipo "+k.n:""}\n`;
+  const k=KIND[t.kind]; let o=`# Issue ${t.id}${k?/*tr*/" · tipo "+k.n:""}\n`;
   if(k) o+=k.rule+"\n";
   const bb=(t.blockedBy||[]).filter(id=>D.tasks[id]);
   if(bb.length) o+=`Bloqueada por: ${bb.map(id=>id+" ("+ST[stOf(D.tasks[id])]+")").join(", ")}. No arranques hasta que estén en done.\n`;
@@ -1059,13 +1059,13 @@ function renderSheet(){
       <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${extAcciones(t,"ficha").map(a=>`<button class="btn" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
       <div class="ext-ficha"></div>
       ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
-      ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?"día":"días"}).</div>`:""}
+      ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
       ${espBlock(t)}
       ${qBlock}
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
-        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(STD[stE]||"")}${ob.length?" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
+        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(STD[stE]||"")}${ob.length?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
         ${prop("Responsable",esc(respDe(t)))}
         ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
         ${prop("Objetivo",g?esc(g.title):"")}
@@ -1241,7 +1241,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset&&(
 /* El ratón y las flechas marcan la misma fila. */
 document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) return; const l=e.target.closest("#mas-host .mas-fl"), f=l&&l.querySelector(".mas-fila"); if(f&&!f.classList.contains("sel")){masSel=[...document.querySelectorAll("#mas-host .mas-fila")].indexOf(f);marcarMas(false);} });
 /* Tab da la vuelta dentro del buscador. */
-document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
+document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button,#mas-host a[href]")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
 document.addEventListener("focusout",()=>{ if(sheetStale) scheduleRender(); });
 document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;const pos=e.target.selectionStart;render();const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}} });
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
@@ -1289,7 +1289,7 @@ function navAplicar(st){
   /* Con el cursor en un cuadro de texto no se repinta (y en Android atrás solo cierra el teclado): se suelta. */
   const ae=document.activeElement; if(ae&&ae!==document.body&&ae.blur) ae.blur();
   try{
-    if(st.v==="empresa"&&st.s){curScope=st.s;lsSet("sl2-scope",st.s);empTab=st.e||"tareas";lsSet("sl2-emptab",empTab);}
+    if(st.v==="empresa"&&st.s){curScope=st.s;lsSet("sl2-scope",st.s);empTab=st.e||/*id*/"tareas";lsSet("sl2-emptab",empTab);}
     if(st.v==="chat") SBN.irAConversacion(st.c||null);
     syncViews();{const nv=SBN.vistaAlias?SBN.vistaAlias(st.v):st.v; if(nv!==st.v&&SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",st.v); setView(VIEWS.some(x=>x[0]===nv)||nv==="empresa"?nv:"bandeja",{origen:"atras",flota:!!st.f});}
     if(st.m){masAbierta=true;masQ="";masSel=0;render();}
@@ -1376,6 +1376,6 @@ function refsChat(){
 /* Recarga las tareas del núcleo y repinta: lo que una extensión llama tras cambiar una tarea por su cuenta (`BandejaExt.recargarTareas`). */
 /* `alDia`: los datos de verdad llegaron tras pintar con la copia de la última visita; su `seq` sustituye al de la copia (si no, el sondeo pide cambios desde una posición vieja). */
 async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia===true&&r&&Number.isFinite(r.seq)&&r.seq>seq) seq=r.seq; }catch(e){} scheduleRender(); }
-window.SBT={refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+window.SBT={refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

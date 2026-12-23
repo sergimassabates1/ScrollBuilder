@@ -15,7 +15,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
-  await p.waitForSelector(".pu-reqs");
+  await p.waitForSelector(".pu-reqs", { state: "attached" });
   const pasos = await p.locator(".pu-n").allTextContents();
   await p.screenshot({ path: `${carpeta}/primer-uso-sin-anadir.png` });
   await p.locator(".pu button", { hasText: "Nueva conversación" }).click();

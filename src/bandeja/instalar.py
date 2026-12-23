@@ -40,6 +40,7 @@ from bandeja.config import (
     PUERTO_POR_DEFECTO,
     Config,
     cargar_config,
+    dir_datos,
     dir_estado,
     huella_instalacion,
     ruta_config,
@@ -54,10 +55,17 @@ ETIQUETA = "com.bandeja.serve"
 ESPERA_WEB_S = 25.0
 RUTAS_BASE = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"]
 
+AVISO_BETA = (
+    "Scroll Builder está en beta. Cuenta los fallos en "
+    "https://github.com/sergimassabates1/scrollbuilder/issues"
+)
+
 PLANTILLA_CONFIG = """\
 # Configuración de la bandeja. Todo es opcional; los valores de abajo son los de por defecto.
 # Guía completa: README de la bandeja.
 port = {port}
+# Idioma de la app: "en" o "es". Se cambia también en Ajustes.
+{idioma}
 # hosts = ["127.0.0.1", "localhost"]   # añade aquí el nombre de fuera (Tailscale, un túnel)
 
 # Lo que viene encendido: el Mazo (lo que espera tu respuesta, en cartas), Integraciones (claves y
@@ -206,7 +214,10 @@ def crear_config(ruta: Path, puerto: int = PUERTO_POR_DEFECTO) -> bool:
     if ruta.exists():
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    ruta.write_text(PLANTILLA_CONFIG.format(port=puerto), encoding="utf-8")
+    # Quien ya usaba la bandeja sin fichero de config la tenía en español: se queda así.
+    ya_usada = (ruta.parent / "auth.json").exists() or (dir_datos() / "tablero.db").exists()
+    idioma = '# idioma = "es"' if ya_usada else 'idioma = "en"'
+    ruta.write_text(PLANTILLA_CONFIG.format(port=puerto, idioma=idioma), encoding="utf-8")
     return True
 
 
@@ -825,6 +836,7 @@ def _init(
         salida(f"Instalada. Arráncala con `{orden}` y abre {url_local(cfg.port)}.")
     salida("En «Chat»: pregunta algo, añade un proyecto y conecta tu móvil.")
     salida("Si algo falla: `bandeja doctor`.")
+    salida(AVISO_BETA)
     return 0
 
 

@@ -110,7 +110,7 @@
     requestAnimationFrame(() => {
       const ficha = caja.closest(".sheet");
       for (const k of ficha ? ficha.querySelectorAll(".props > .k") : []) {
-        if (k.textContent === "Objetivo") { k.hidden = true; k.nextElementSibling.hidden = true; }
+        if (k.textContent === /*tr*/"Objetivo") { k.hidden = true; k.nextElementSibling.hidden = true; }
       }
     });
   }

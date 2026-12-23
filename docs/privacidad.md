@@ -84,5 +84,4 @@ Una copia de Scroll Builder con `telemetria_responsable.json` sin responsable o 
 ni envía nada, hagas lo que hagas en Ajustes.
 
 Código: `src/bandeja/telemetria.py` (la lista cerrada es `EVENTOS`); pruebas:
-`tests/test_telemetria.py`. Las otras conexiones de Scroll Builder (Anthropic, tipografías de Google
-Fonts y lo que actives) están en el [README](../README.es.md#seguridad-y-privacidad).
+`tests/test_telemetria.py`. Las otras conexiones de Scroll Builder (Anthropic y lo que actives) están en el [README](../README.es.md#seguridad-y-privacidad).

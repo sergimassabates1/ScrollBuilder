@@ -78,7 +78,7 @@
         finIdAnterior = fin;
         // Un id con prefijo conocido que aún no existe se queda pendiente: puede ser una tarea recién creada que
         // llegue en el siguiente sondeo (resolver() lo convierte entonces en enlace, sin recargar).
-        if (ctx.existe && ctx.existe(m[0])) out.push({ ini, fin, tipo: "tarea", id: m[0] });
+        if (ctx.existe && ctx.existe(m[0])) out.push({ ini, fin, tipo: /*id*/"tarea", id: m[0] });
         else out.push({ ini, fin, tipo: "pendiente", id: m[0] });
       }
     }

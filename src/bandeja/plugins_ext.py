@@ -382,6 +382,14 @@ def rutas(
         await hilo(plugins.quitar, c.get("id"), c.get("borrar_datos", False))
         return JSONResponse({"ok": True})
 
+    async def automaticas(request: Request) -> Response:
+        c = await leer_json(request)
+        activo = c.get("activo")
+        if not isinstance(activo, bool):
+            raise ValueError("`activo` es true o false")
+        await hilo(plugins.automaticas, c.get("id"), activo, c.get("huella"))
+        return JSONResponse({"ok": True})
+
     async def marco(request: Request) -> Response:
         id_ = request.path_params["id"]
         html = await hilo(plugins.indice, id_)
@@ -509,6 +517,7 @@ def rutas(
         post("/api/plugins/mirar", mirar),
         post("/api/plugins/instalar", instalar),
         post("/api/plugins/quitar", quitar),
+        post("/api/plugins/automaticas", automaticas),
         get("/api/plugins/{id}/marco", marco),
         get("/api/plugins/catalogo/icono", icono_catalogo),  # antes que la de {id}
         get("/api/plugins/incluidos/{id}/icono", icono_incluido),
@@ -533,6 +542,7 @@ def _para_chats(plugins: Plugins) -> list[PaqueteClaude]:
             p.carpeta,
             [(o, s.descripcion) for o, s in zip(p.ordenes, p.skills, strict=True)],
             p.titulo,
+            p.automaticas,
         )
         for p in plugins.paquetes_skills()
     ]
@@ -561,6 +571,9 @@ def extension(
         estaticos=WEB,
         herramientas_mcp=("bandeja.plugins_mcp:HERRAMIENTAS",),
         permisos_allow=[plugins_mcp.NOMBRE_COMPLETO],
+        # El registro dice qué texto se aceptó y qué carga en automáticas: ningún run lo edita.
+        # Freno de mejor esfuerzo: no cubre lo que se escriba con Bash.
+        permisos_deny=[f"Edit(/{cfg.data_dir / 'plugins'}/**)"],
         escucha=lambda: plugins_mcp.escucha(Plugins(cfg.data_dir, github)),
         escucha_sin_proyecto=lambda: plugins_mcp.escucha_sin_proyecto(
             Plugins(cfg.data_dir, github)

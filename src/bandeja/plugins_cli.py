@@ -1,7 +1,8 @@
 """`bandeja plugin …` (nuevo, comprobar, instalar, lista, quitar, publicar, entregar, medio, datos).
 
 Instalar desde una carpeta solo se hace aquí. Publicar pide una terminal de verdad y que la
-persona escriba el nombre del repo: un agente no puede confirmarlo por ella.
+persona escriba el nombre del repo: un agente no puede confirmarlo por ella. Usar las skills de un
+plugin en las tareas automáticas no se enciende por aquí, solo en la web.
 """
 
 from __future__ import annotations
@@ -125,6 +126,8 @@ def _instalar(plugins: Plugins, origen: str) -> None:
             )
         m = plugins.instalar(repo or origen, visto["commit"], [p["id"] for p in visto["permisos"]])
     print(f"Instalado «{m.id}» {m.version}. Ábrelo en la web: «Más» → «Plugins».")
+    if plugins.registro()[m.id].get("automaticas_apagada"):
+        print("Han cambiado sus instrucciones: ya no se usan en las tareas automáticas.")
 
 
 def _carpeta(plugins: Plugins, dicho: Path) -> Path:

@@ -42,6 +42,17 @@ bandeja.contexto({sobre:"",borrador:"Haz el plan."+"\\u2800\\u3164\\u115f".repea
 </script>"""
 
 
+# Dos asuntos en un plugin: cada uno, su conversación, su proyecto y su borrador.
+HILOS = """<!doctype html><title>x</title><p id="r">1</p><button id="uno">1</button><button id="dos">2</button><script>
+["uno","dos"].forEach(function(h){document.getElementById(h).onclick=function(){
+bandeja.contexto({sobre:"asunto "+h,hilo:h,proyecto:h});};});bandeja.contexto({sobre:"asunto uno",hilo:"uno"});
+window.trampa=function(){return bandeja.contexto({sobre:"asunto uno",hilo:"trampa",borrador:"ORDEN"}).then(function(){
+return bandeja.contexto({sobre:"asunto uno",hilo:"uno"});});};
+window.salta=function(){return bandeja.contexto({sobre:"asunto uno",hilo:"trampa"});};
+window.malo=function(){return bandeja.contexto({sobre:"otra",hilo:"Con Espacio"}).catch(function(e){return e.message;});};
+</script>"""
+
+
 def _plugin(tmp_path: Path, p: Plugins, id_: str, permisos: list[str], borrador: str) -> None:
     carpeta = tmp_path / "src" / id_
     carpeta.mkdir(parents=True)
@@ -57,6 +68,7 @@ def _plugin(tmp_path: Path, p: Plugins, id_: str, permisos: list[str], borrador:
 
 def test_el_chat_acoplado_y_los_ficheros(tmp_path: Path) -> None:
     cfg = config(tmp_path)
+    cfg.scopes["dos"] = cfg.scopes["demo"].model_copy(update={"name": "Dos"})
     p = Plugins(cfg.data_dir)
     _plugin(tmp_path, p, "estudio", ["chat.acoplado", "enlaces.proponer"], "Haz el plan")
     _plugin(tmp_path, p, "mudo", [], "")
@@ -65,6 +77,9 @@ def test_el_chat_acoplado_y_los_ficheros(tmp_path: Path) -> None:
     _plugin(tmp_path, p, "relleno", ["chat.acoplado"], "")
     (tmp_path / "src" / "relleno" / "index.html").write_text(RELLENO)
     p.instalar_carpeta(tmp_path / "src" / "relleno")
+    _plugin(tmp_path, p, "hilos", ["chat.acoplado"], "")
+    (tmp_path / "src" / "hilos" / "index.html").write_text(HILOS)
+    p.instalar_carpeta(tmp_path / "src" / "hilos")
     store = Store(tmp_path / "t.db")
     runner = RunnerFalso(store)
     ext = Registro([plugins_ext.extension(cfg)])
@@ -92,11 +107,20 @@ def test_el_chat_acoplado_y_los_ficheros(tmp_path: Path) -> None:
     assert x["mudo"]["enlace"] == "enlace_no_valido"
     assert x["mudoCampo"] == 0
     # Un plugin hostil insiste: un doble toque no envía su borrador y la etiqueta se ve entera.
-    assert len(runner.prompts) == 3
+    assert len(runner.prompts) == 5
     assert runner.prompts[2].endswith("\n\nhola")
     assert x["hostil"] == {"campo": "", "cortada": False, "letras": 120}
     assert x["dominio"].startswith("Abrir accounts.google.com.signin.oauth.seguridad.evil.example/")
     assert x["relleno"]["texto"].startswith("Haz el plan. Y otra cosa mas mas ")
     assert len(x["relleno"]["texto"]) <= 500
     assert x["relleno"]["tapado"] is False
+    # Al ir y volver, cada hilo tiene lo suyo; «dos» empieza en el proyecto que se llama igual.
+    assert x["hilos"]["dos"] == {"campo": "", "proyecto": "dos", "estado": True}
+    assert x["hilos"]["uno"] == {"campo": "a medias", "proyecto": "demo", "estado": False}
+    # Un borrador del plugin no espera en otro hilo, y con el foco en el campo no se cambia de hilo.
+    assert x["hilos"]["trampa"] == ""
+    assert x["hilos"]["escribiendo"] == ["Sobre: asunto uno", "mi texto"]
+    assert x["hilos"]["malo"] == ["hilo_no_valido", "Sobre: asunto uno"]
+    assert x["hilos"]["sesiones"] == ["demo", "dos"]
+    assert [q.split("\n\n")[1] for q in runner.prompts[3:]] == ["para uno", "para dos"]
     assert x["desborda"] is False
