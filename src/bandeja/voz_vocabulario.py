@@ -25,6 +25,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 TERMINOS_MAX = 100
 ALIAS_MAX = 8
 LARGO_MAX = 50
@@ -73,20 +75,20 @@ def _llano(t: str) -> str:
 def validar(crudo: Any) -> list[dict[str, Any]]:
     """La lista `[{termino, alias: [...]}]` limpia, o ValueError con un texto para el usuario."""
     if not isinstance(crudo, list):
-        raise ValueError("el vocabulario es una lista de términos")
+        raise ValueError(i18n.t("el vocabulario es una lista de términos"))
     if len(crudo) > TERMINOS_MAX:
-        raise ValueError(f"caben {TERMINOS_MAX} términos como mucho")
+        raise ValueError(i18n.t("caben {0} términos como mucho").format(TERMINOS_MAX))
     out: list[dict[str, Any]] = []
     vistos: dict[str, str] = {}
     for x in crudo:
         termino = _llano(str(x.get("termino") or "")) if isinstance(x, dict) else ""
         alias_crudos = x.get("alias") if isinstance(x, dict) else None
         if not termino:
-            raise ValueError("falta el término")
+            raise ValueError(i18n.t("falta el término"))
         if not any(c.isalnum() for c in termino):
-            raise ValueError("el término necesita alguna letra o número")
+            raise ValueError(i18n.t("el término necesita alguna letra o número"))
         if termino.casefold() in vistos:
-            raise ValueError(f"«{termino}» ya está en tu vocabulario")
+            raise ValueError(i18n.t("«{0}» ya está en tu vocabulario").format(termino))
         vistos[termino.casefold()] = termino
         alias: list[str] = []
         for a in alias_crudos if isinstance(alias_crudos, list) else []:
@@ -94,13 +96,17 @@ def validar(crudo: Any) -> list[dict[str, Any]]:
             if not any(c.isalnum() for c in v) or v.casefold() == termino.casefold():
                 continue
             if v.casefold() in vistos:
-                raise ValueError(f"«{v}» ya se corrige como «{vistos[v.casefold()]}»")
+                raise ValueError(
+                    i18n.t("«{0}» ya se corrige como «{1}»").format(v, vistos[v.casefold()])
+                )
             vistos[v.casefold()] = termino
             alias.append(v)
         if len(alias) > ALIAS_MAX:
-            raise ValueError(f"caben {ALIAS_MAX} formas de «sale como» por término")
+            raise ValueError(
+                i18n.t("caben {0} formas de «sale como» por término").format(ALIAS_MAX)
+            )
         if any(len(v) > LARGO_MAX for v in (termino, *alias)):
-            raise ValueError(f"cada término, de {LARGO_MAX} letras como mucho")
+            raise ValueError(i18n.t("cada término, de {0} letras como mucho").format(LARGO_MAX))
         out.append({"termino": termino, "alias": alias})
     return out
 

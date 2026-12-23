@@ -88,7 +88,5 @@ def test_recorrido(
     sobran = {
         v: sorted(t for t in textos if otro.search(t) and t != "Español")
         for v, textos in res["vistas"].items()
-        # Ajustes se traduce en la segunda entrega (`pendientes.json`); en español sí se exige.
-        if not (v == "ajustes" and idioma == "en")
     }
     assert {v: t for v, t in sobran.items() if t} == {}

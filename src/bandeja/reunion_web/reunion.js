@@ -213,7 +213,7 @@
       }, { clase: "rn-borrar" });
       if (d.estado !== "lista") {
         return [u.cabecera(d.titulo || "Reunión", [u.cuando(d.inicio)]), aviso,
-          d.estado === "error" ? h("p", { class: "rn-mal" }, `No se pudo terminar: ${d.error || "error desconocido"}.`)
+          d.estado === "error" ? h("p", { class: "rn-mal" }, `No se pudo terminar: ${d.error || /*tr*/"error desconocido"}.`)
             : d.estado === "grabando" ? h("p", { class: "rn-gris" }, "Se está grabando ahora. Al parar saldrán aquí el resumen y la conversación.")
               : h("p", { class: "rn-gris", role: "status" }, `${d.fase || "Procesando…"} Puede tardar unos minutos; esta página se pone al día sola.`),
           d.estado === "error" ? borrar : null];
@@ -255,7 +255,7 @@
   const grabar = h("div", { class: "rn-grabar" });
   const V = {}; // los nodos vivos de la grabación: se actualizan sin rehacer la pantalla
 
-  const DONDE = { movil: tactil ? "este móvil" : "este dispositivo", remota: "el PC", presencial: "el PC" };
+  const DONDE = { movil: tactil ? "este móvil" : /*tr*/"este dispositivo", remota: "el PC", presencial: "el PC" };
   // Solo lo que se puede usar aquí: una opción apagada estorba y no ayuda a nadie.
   function modos() {
     const pc = !!(S.estado && S.estado.captura), aqui = !!(G() && G().posible());
@@ -380,7 +380,7 @@
         class: `rn-modo${m.id === sel ? " on" : ""}`, type: "button", role: "radio", "aria-checked": String(m.id === sel), "data-modo": m.id,
         onclick: () => { S.modo = m.id; pintarGrabar(); },
       }, h("span", { class: "rn-radio", "aria-hidden": "true" }), h("span", {}, h("b", {}, m.t), h("small", {}, m.sub)))))
-        : h("p", { class: "rn-unico", "data-modo": sel }, sel === "movil" ? `Con el micrófono de ${tactil ? "este móvil. Déjalo en la mesa" : "este dispositivo"}.`
+        : h("p", { class: "rn-unico", "data-modo": sel }, sel === "movil" ? `Con el micrófono de ${tactil ? "este móvil. Déjalo en la mesa" : /*tr*/"este dispositivo"}.`
           : S.estado && G() ? "Este navegador no deja usar el micrófono aquí. Entra en Scroll Builder por su dirección con https." : "Mirando con qué puedes grabar…"),
       h("select", { class: "rn-idioma", "aria-label": "Idioma", onchange: (ev) => { S.idioma = ev.target.value; } }, idiomas.map(([v, t]) => h("option", { value: v, selected: S.idioma === v }, t))),
       S.error ? h("div", { class: "rn-mal", role: "alert" }, h("p", {}, S.error), S.sinVoz ? boton("Abrir Ajustes → Voz", () => BandejaExt.irA("ajustes")) : null) : null,

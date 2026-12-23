@@ -53,6 +53,7 @@ from bandeja import (
     brevedad,
     codex,
     entrada_viva,
+    i18n,
     modelos,
     opencode,
     opencode_adapter,
@@ -730,15 +731,17 @@ def _aviso_comando_cortado(corte: dict[str, Any]) -> str:
     nombre = corte["descripcion"] or corte["id"]
     seg = corte.get("segundos")
     if not isinstance(seg, int | float) or seg < 1:
-        return f"el comando «{nombre}» seguía en marcha y se cortó"
+        return i18n.t("el comando «{0}» seguía en marcha y se cortó").format(nombre)
     cuanto = f"{int(seg // 60)} min" if seg >= 60 else f"{int(seg)} s"
-    return f"el comando «{nombre}» tardó más de {cuanto} y se cortó"
+    return i18n.t("el comando «{0}» tardó más de {1} y se cortó").format(nombre, cuanto)
 
 
 def _reanudable(error: str) -> bool:
     """Si tiene sentido ofrecer «Reanudar» tras este fallo: no si falta Claude Code o su sesión, ni
     si el fallo es del propio núcleo (ahí no hay sesión que retomar)."""
-    return error != NO_INSTALADO and not error.startswith(("error del núcleo", LIMITE_PROYECTO))
+    return error != i18n.t(NO_INSTALADO) and not error.startswith(
+        (i18n.t("error del núcleo"), i18n.t(LIMITE_PROYECTO))
+    )
 
 
 def _motivo_corto(error: str) -> str:
@@ -1526,7 +1529,7 @@ class Runner:
         """
         sesion_doc = self.store.get("sessions", session_id)
         if sesion_doc is None:
-            raise KeyError(f"sesión desconocida: {session_id}")
+            raise KeyError(i18n.t("sesión desconocida: {0}").format(session_id))
         tipo = modelos.tipo_de_run(sesion_doc["data"], prompt)  # Se mide por tipo
         # El enlace ejecución → tarea es un dato, no algo que haya que deducir del texto
         tarea = sesion_doc["data"].get("task") or sesion_doc["data"].get("review")
@@ -1763,7 +1766,7 @@ class Runner:
         """El run falló por un error del núcleo: pasa a `failed` con el motivo visible en el chat,
         y el worker sigue con la cola. Nunca lanza (cerrarlo es lo último que se intenta)."""
         self._parados.discard(rid)
-        motivo = f"error del núcleo: {exc or type(exc).__name__}"
+        motivo = i18n.t("error del núcleo: {0}").format(exc or type(exc).__name__)
         try:
             run = self.store.get("runs", rid)
             if run is not None and run["data"].get("status") in ("done", "failed", "stopped"):
@@ -1809,7 +1812,7 @@ class Runner:
             lista[-1] = {"type": "text", "delta": lista[-1]["delta"] + evento["delta"]}
             return
         if len(lista) >= EN_CURSO_MAX:
-            lista.append({"type": "text", "delta": AVISO_DIRECTO, "cerrado": True})
+            lista.append({"type": "text", "delta": i18n.t(AVISO_DIRECTO), "cerrado": True})
             return
         lista.append(evento)
 
@@ -1842,7 +1845,7 @@ class Runner:
                 session_id,
                 rid,
                 None,
-                SIN_CONFIG_EFECTIVA,
+                i18n.t(SIN_CONFIG_EFECTIVA),
                 Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona),
                 0.0,
             )
@@ -1994,11 +1997,13 @@ class Runner:
             proc, log = await self._lanzar(rid, argv, s["cwd"], env, mensaje_stdin(rid, prompt))
         except (FileNotFoundError, PermissionError):
             self._limpiar(rid)
-            self._cerrar(session_id, rid, None, NO_INSTALADO, pasos, time.monotonic() - t0)
+            self._cerrar(session_id, rid, None, i18n.t(NO_INSTALADO), pasos, time.monotonic() - t0)
             return
         except Exception as exc:  # nada deja un run en `running` ni la cola parada
             self._limpiar(rid)
-            self._cerrar(session_id, rid, None, f"error del núcleo: {exc}", pasos, 0.0)
+            self._cerrar(
+                session_id, rid, None, i18n.t("error del núcleo: {0}").format(exc), pasos, 0.0
+            )
             return
         proc.arbol = bool(cadena)
         # Lo que hace falta para readoptarlo si el núcleo se reinicia a mitad (el log ya se
@@ -2100,8 +2105,10 @@ class Runner:
                 # Uno local nunca pasa a la nube sin decirlo: si algo falta, lo dice el adaptador.
                 if s.get("started") and motor != "opencode":
                     raise _SinModeloLocal(
-                        f"Esta conversación empezó con Claude: abre una nueva para usar "
-                        f"{elegido}. No se ha enviado nada."
+                        i18n.t(
+                            "Esta conversación empezó con Claude: abre una nueva para usar "
+                            "{0}. No se ha enviado nada."
+                        ).format(elegido)
                     )
                 return self._con_motor(session_id, rid, [elegido])
             if motor == "opencode" and guardada and opencode.es_local(guardada[0]):
@@ -2147,7 +2154,9 @@ class Runner:
             if local := en_equipo():
                 log.exception("no se pudo preparar el modelo local de la sesión %s", session_id)
                 raise _SinModeloLocal(
-                    f"No se pudo preparar {local}. No se ha enviado nada: vuelve a intentarlo."
+                    i18n.t(
+                        "No se pudo preparar {0}. No se ha enviado nada: vuelve a intentarlo."
+                    ).format(local)
                 ) from None
             log.exception("sin Codex ni OpenCode para la sesión %s: se usa Claude", session_id)
             return []
@@ -2411,7 +2420,7 @@ class Runner:
                 raise _Parado
             falta = entrada is not None and not proc.con_prompt
             if falta and not proc.escribir(mensaje_stdin(rid, entrada or "")):
-                raise RuntimeError("no se pudo escribir el prompt a claude")
+                raise RuntimeError(i18n.t("no se pudo escribir el prompt a claude"))
             if una_vez:
                 vivo.cerrar()  # el adaptador solo lee un mensaje: lo demás, a la cola
             try:
@@ -2422,9 +2431,9 @@ class Runner:
                     ),
                 )
             except TimeoutError:
-                error = "tiempo agotado"
+                error = i18n.t("tiempo agotado")
             except _SinActividad as exc:
-                error = SIN_ACTIVIDAD.format(hora=f"{exc.desde.astimezone():%H:%M}")
+                error = i18n.t(SIN_ACTIVIDAD).format(hora=f"{exc.desde.astimezone():%H:%M}")
             else:
                 if resultado is not None:
                     self._resueltos.add(vivo.rid)
@@ -2439,7 +2448,7 @@ class Runner:
             apagando = True  # el núcleo se apaga: `claude` sigue y el siguiente lo readopta
             raise
         except Exception as exc:  # nada deja un run en `running` ni la cola parada
-            error = f"error del núcleo: {exc}"
+            error = i18n.t("error del núcleo: {0}").format(exc)
         finally:
             vivo.cerrado = True
             if self._vivos.get(session_id) is vivo:
@@ -2480,7 +2489,7 @@ class Runner:
             cola = (
                 err.read_bytes()[-2000:].decode(errors="replace").strip() if err.is_file() else ""
             )
-            error = cola[-500:] or "claude terminó sin resultado"
+            error = cola[-500:] or i18n.t("claude terminó sin resultado")
         # Lo que seguía en segundo plano al cerrar (tope, fallo o fin de `claude`) se
         # cortó con el proceso; si lo paró el usuario, no.
         cortadas, cortes = ([], []) if parado else _cortadas(vivo)
@@ -2679,8 +2688,8 @@ class Runner:
         if error is not None:
             if any(m in error.lower() for m in _SIN_LOGIN):
                 cambios["errorOriginal"] = error[:RESULTADO_MAX]
-                error = NO_INSTALADO
-            if error == NO_INSTALADO and not parado:
+                error = i18n.t(NO_INSTALADO)
+            if error == i18n.t(NO_INSTALADO) and not parado:
                 error, ofrecer = self._ofrecer_codex(session_id, rid)
                 if ofrecer:
                     cambios["seguir"] = ofrecer
@@ -2694,14 +2703,18 @@ class Runner:
                 # o la vigilancia; no el «claude terminó sin resultado» (sesión inexistente...).
                 and (
                     resultado is not None
-                    or error == "tiempo agotado"
-                    or error.startswith("Sin actividad")
+                    or error == i18n.t("tiempo agotado")
+                    or error.startswith(i18n.t("Sin actividad"))
                 )
             ):
                 # Un fallo de la sesión (error de la API, sin resultado, sin actividad, tiempo): con
                 # un toque en «Reanudar» sigue donde se quedó, sin repetir el mensaje entero.
                 cambios["cortadas"] = [
-                    {"id": "sesion", "tipo": "sesion", "descripcion": "la sesión se interrumpió"}
+                    {
+                        "id": "sesion",
+                        "tipo": "sesion",
+                        "descripcion": i18n.t("la sesión se interrumpió"),
+                    }
                 ]
                 cambios["reanudar"] = REANUDAR_SESION.format(motivo=_motivo_corto(error))
         doc = self._actualizar("runs", rid, cambios)
@@ -2738,17 +2751,21 @@ class Runner:
         no tiene ninguna respuesta que perder, ofrece pasarla a Codex (`seguir.elegir`)."""
         sesion, run = self.store.get("sessions", session_id), self.store.get("runs", rid)
         if sesion is None or run is None:
-            return NO_INSTALADO, None
+            return i18n.t(NO_INSTALADO), None
         tipo = str(run["data"].get("tipo") or sesion["data"].get("tipo") or "conversacion")
         if tipo not in modelos.TIPOS_CODEX or not self._opencode_listo([codex.POR_DEFECTO]):
-            return NO_INSTALADO, None
+            return i18n.t(NO_INSTALADO), None
         runs = self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
         if any(r["data"].get("status") == "done" for r in runs):
-            return f"{NO_INSTALADO}. Tienes Codex: empieza otra conversación y elígelo.", None
+            return i18n.t("{0}. Tienes Codex: empieza otra conversación y elígelo.").format(
+                i18n.t(NO_INSTALADO)
+            ), None
         # `claude` la dio por empezada al arrancar, aunque no contestó: Codex puede cogerla.
         self._actualizar("sessions", session_id, {"started": False})
         ofrecer = {"modelo": codex.POR_DEFECTO, "nombre": "Codex", "elegir": True}
-        return f"{NO_INSTALADO}. Tienes Codex: puedes seguir con él.", ofrecer
+        return i18n.t("{0}. Tienes Codex: puedes seguir con él.").format(
+            i18n.t(NO_INSTALADO)
+        ), ofrecer
 
     # --- reanudación automática ---------------------------------------------------
 
@@ -2829,7 +2846,7 @@ class Runner:
             await self.start(
                 session_id,
                 texto,
-                display=AVISO_AUTO_REANUDAR.format(n=n + 1, max=self.cfg.auto_reanudar_max),
+                display=i18n.t(AVISO_AUTO_REANUDAR).format(n=n + 1, max=self.cfg.auto_reanudar_max),
                 origen="reanudar-auto",
             )
         except asyncio.CancelledError:
@@ -3231,7 +3248,7 @@ class Runner:
             sesion = self.store.get("sessions", sid)
             d = sesion["data"] if sesion else {}
             if d.get("started") and "preguntaPendiente" not in d and not self.busy(sid):
-                await self.start(sid, CONTINUAR, display=AVISO_CONTINUAR, origen="reinicio")
+                await self.start(sid, CONTINUAR, display=i18n.t(AVISO_CONTINUAR), origen="reinicio")
                 n["continuados"] += 1
         n["reanudados"] = self._reanudar_cortes_recientes()
         return n

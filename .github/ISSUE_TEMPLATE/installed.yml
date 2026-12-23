@@ -1,0 +1,58 @@
+name: I installed Scroll Builder · He instalado Scroll Builder
+description: Did it work, or where did you get stuck? One minute · ¿Funcionó o dónde te atascaste? Un minuto
+title: "[install] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not include personal data: no names, emails, folder paths, addresses or tokens.
+        **Esta incidencia es pública.** No pongas datos personales: ni nombres, correos, rutas de carpetas, direcciones ni claves.
+
+        Security problem? Do not post it here, see SECURITY.md · ¿Fallo de seguridad? No lo pongas aquí, mira SECURITY.md.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Did it work? · ¿Funcionó?
+      options:
+        - "Yes · Sí"
+        - "Yes, after a problem · Sí, tras un problema"
+        - "No · No"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System · Sistema
+      options:
+        - Linux
+        - macOS
+        - Windows (WSL2)
+        - "Other · Otro"
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where did you get stuck? · ¿Dónde te atascaste?
+      description: The first place that gave you trouble · El primer sitio que te dio problemas
+      options:
+        - "Nowhere · En ningún sitio"
+        - "Requirements: curl, git, uv · Requisitos"
+        - "The install command · El comando de instalar"
+        - "scrollbuilder init: username and password · Usuario y contraseña"
+        - "Claude Code sign-in · Iniciar sesión en Claude Code"
+        - "Opening the app and logging in · Abrir la app y entrar"
+        - "First chat or adding a project · Primer chat o añadir un proyecto"
+        - "Connecting the phone · Conectar el móvil"
+        - "Dictation · Dictado"
+        - "Somewhere else · En otro sitio"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened (optional) · Qué pasó (opcional)
+      description: >-
+        One or two lines. If you paste an error, or the output of `scrollbuilder doctor --informe`, read it first and
+        delete anything personal · Una o dos líneas. Si pegas un error, o la salida de `scrollbuilder doctor --informe`,
+        léelo antes y borra lo personal.

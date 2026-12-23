@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.telemetria import Telemetria
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -45,7 +46,7 @@ def rutas(
         body = await leer_json(request)
         activar = body.get("activar")
         if not isinstance(activar, bool):
-            raise ValueError("falta `activar` (true o false)")
+            raise ValueError(i18n.t("falta `activar` (true o false)"))
         if activar:
             await asyncio.to_thread(tel.activar)
             await asyncio.to_thread(tel.enviar)
@@ -63,7 +64,7 @@ def rutas(
         body = await leer_json(request)
         nombre = body.get("vista")
         if not isinstance(nombre, str):
-            raise ValueError("falta la vista")
+            raise ValueError(i18n.t("falta la vista"))
         await asyncio.to_thread(tel.vista, nombre)
         return Response(status_code=204)
 

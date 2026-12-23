@@ -82,7 +82,8 @@
       if (cf.hostPrevio && !(c && c.estado === "ok")) return { txt: `ACTIVO · SE CAMBIA${aqui}`, trazo: "solido" };
       if (cf.temporal) {
         if (!c || c.estado === "comprobando") return { txt: "CONECTANDO", trazo: "puntos" };
-        return c.estado === "ok" ? { txt: `ACTIVO · TEMPORAL${aqui}`, trazo: "solido" } : { txt: "ERROR", trazo: "puntos", error: true };
+        if (c.estado === "ok") return { txt: `ACTIVO · TEMPORAL${aqui}`, trazo: "solido" };
+        return c.codigo === "no-responde" ? { txt: "SIN RESPUESTA", trazo: "puntos" } : { txt: "ERROR", trazo: "puntos", error: true };
       }
       if (!cf.host) return t && t.estado === "error" ? { txt: "ERROR", trazo: "puntos", error: true } : { txt: "A MEDIAS", trazo: "puntos" };
       if (!c || c.estado === "comprobando") return { txt: "CONECTANDO", trazo: "puntos" };
@@ -149,7 +150,7 @@
     return h("ol", { class: "aj-ac-ruta", "aria-label": "Comprobación" }, ...marcas.map(([txt, ok]) =>
       h("li", { class: ok === true ? "ok" : ok === false ? "mal" : "" },
         h("span", { class: "aj-ac-marca", "aria-hidden": "true" }, ok === true ? "■" : ok === false ? "×" : "□"),
-        txt, h("span", { class: "aj-ac-vh" }, ok === true ? " (hecho)" : ok === false ? " (falló)" : " (pendiente)"))));
+        txt, h("span", { class: "aj-ac-vh" }, ok === true ? " (hecho)" : ok === false ? " (falló)" : /*tr*/" (pendiente)"))));
   }
   function marcasRuta(primera) {
     const c = comp();
@@ -200,7 +201,7 @@
   function panelLocal() {
     const d = S.datos;
     const out = [h("div", { class: "aj-ac-dir" }, h("code", {}, d.local.url))];
-    if (d.modo !== "local") out.push(h("div", { class: "aj-ac-acts" }, boton("Volver a solo este equipo", () => pedirCierre("este equipo"), { peligro: true })));
+    if (d.modo !== "local") out.push(h("div", { class: "aj-ac-acts" }, boton("Volver a solo este equipo", () => pedirCierre(/*id*/"este equipo"), { peligro: true })));
     return out;
   }
 
@@ -262,6 +263,24 @@
       h("div", { class: "aj-ac-paso-cuerpo", hidden: abierto ? null : "" }, ...cuerpo));
   }
 
+  // Una dirección temporal tarda: se dice desde el principio, con el último intento y «Comprobar».
+  // Comprobar pregunta por la misma dirección; pedir otra volvería a empezar la espera.
+  function esperaTemporal(c) {
+    if (!c || c.estado === "ok") return [];
+    const comprobar = h("div", { class: "aj-ac-acts" }, boton(S.ocupado === "comprobar" ? "Comprobando…" : "Comprobar", () => hacer("comprobar", "/api/acceso/comprobar", {}), { ocupado: !!S.ocupado }));
+    if (c.estado === "comprobando") return [
+      nota_("Puede tardar varios minutos (a veces más de 15) en empezar a responder. La sigo comprobando durante media hora: puedes irte y volver."),
+      nota_(c.ultimo ? `Último intento a las ${hora(c.ultimo)}: todavía no responde.` : "Comprobando ahora…"),
+      comprobar,
+    ];
+    if (c.codigo === "no-responde") return [
+      nota_("Todavía no responde. Puede tardar varios minutos: espera un poco y pulsa Comprobar."),
+      h("details", { class: "aj-ac-det" }, h("summary", {}, "Ver lo que dijo cloudflared"), h("pre", {}, sinToken(c.detalle))),
+      comprobar,
+    ];
+    return [bloqueError({ codigo: c.codigo, detalle: c.detalle, crudo: c.detalle, de: "cloudflared" }, boton("Reintentar", () => hacer("comprobar", "/api/acceso/comprobar", {})))];
+  }
+
   function panelCloudflare() {
     const d = S.datos, cf = d.cloudflare, c = comp(), e = S.err && S.err.fila === "cloudflare" ? S.err : null;
     const out = [];
@@ -277,13 +296,13 @@
       out.push(...(cf.host ? [direccion(cf.host, "cf", !!(c && c.estado === "ok"))] : []), ruta(marcasRuta(["Dirección temporal", !!cf.host])));
       out.push(h("p", { class: "aj-ac-t aj-ac-temporal" }, "Dirección de prueba: cambia cada vez que se reinicia Scroll Builder o el equipo, y el chat en directo puede ir con retraso (Cloudflare no lo permite en estas direcciones). Para quedarte, usa tu dominio."));
       if (c && c.estado === "ok") out.push(sello());
-      if (c && c.estado === "error") out.push(bloqueError({ codigo: c.codigo, detalle: c.detalle, crudo: c.detalle, de: "cloudflared" }, boton("Reintentar", () => hacer("comprobar", "/api/acceso/comprobar", {}))));
+      out.push(...esperaTemporal(c));
       out.push(h("div", { class: "aj-ac-acts" }, boton("Desactivar la dirección temporal", () => pedirCierre("la dirección temporal"), { peligro: true })));
       return out;
     }
     if (d.modo === "cloudflare" && cf.host && c && c.estado === "ok" && !S.cambiando) return out.concat(panelCloudflareActivo());
     if (activoOtro && !cfViejo()) {
-      out.push(h("div", { class: "aj-ac-temp" }, h("span", {}, "¿Sin dominio en Cloudflare?"),
+      out.push(h("div", { class: "aj-ac-temp" }, h("span", {}, "¿Sin dominio en Cloudflare? La dirección de prueba puede tardar varios minutos en responder."),
         boton(S.ocupado === "temporal" ? "Conectando…" : "Probar sin cuenta", () => hacer("temporal", "/api/acceso", { modo: "temporal" }), { ocupado: !!S.ocupado, pulso: true })));
     }
     // Los tres pasos, en el orden real de Cloudflare: el túnel, su token y, ya conectado, la dirección.
@@ -308,7 +327,7 @@
     let pasosUno;
     if (!pedirToken) {
       // Hechos los pasos 1 y 2: una sola línea, que se abre si se quiere volver a ellos.
-      pasosUno = [paso(2, "Túnel creado", false, { hecho: true, resumen: conectado ? `…${cf.tokenFin} · conectado` : `…${cf.tokenFin} · arrancando…` },
+      pasosUno = [paso(2, "Túnel creado", false, { hecho: true, resumen: conectado ? /*tr*/`…${cf.tokenFin} · conectado` : /*tr*/`…${cf.tokenFin} · arrancando…` },
         nota_("En Cloudflare, ve a Networking → Tunnels → Create a tunnel. Ponle un nombre, por ejemplo «bandeja»."),
         h("div", { class: "aj-ac-acts" }, enlace(cf.panel, "Abrir Cloudflare")),
         h("p", { class: "aj-ac-t" }, `Token guardado · acaba en ${cf.tokenFin}`))];
@@ -481,8 +500,8 @@
 
   // Cada marca de la ruta se dice en voz alta cuando vuelve (región aria-live).
   function anunciarMarcas(c) {
-    const m = [`Responde desde fuera: ${c.responde ? "hecho" : "falló"}.`];
-    if (c.responde) m.push(`Pide contraseña: ${c.login ? "hecho" : "falló"}.`);
+    const m = [`Responde desde fuera: ${c.responde ? "hecho" : /*tr*/"falló"}.`];
+    if (c.responde) m.push(`Pide contraseña: ${c.login ? "hecho" : /*tr*/"falló"}.`);
     vivo.textContent = m.join(" ");
   }
 
@@ -508,7 +527,7 @@
       if (antes === "comprobando" && ahora && ahora !== "comprobando") anunciarMarcas(comp());
       if (antes === "comprobando" && ahora === "ok") { S.clava = S.datos.modo; pintar(); S.clava = null; vivo.textContent += ` Activo · comprobado a las ${hora(comp().at)}`; }
       sondear();
-    }, 1500);
+    }, S.datos.cloudflare && S.datos.cloudflare.temporal ? 5000 : 1500);
   }
 
   window.SBAC = {

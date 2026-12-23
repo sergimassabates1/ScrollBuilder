@@ -44,6 +44,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.auth import clave_ip, ip_cliente
 from bandeja.extensiones import ErrorHttp
 
@@ -89,7 +90,7 @@ def pedir_http(
     except urllib.error.HTTPError as exc:
         estado, crudo = exc.code, exc.read(CUERPO_MAX)
     except (OSError, ValueError) as exc:
-        raise ErrorCuenta(502, SIN_SERVICIO) from exc
+        raise ErrorCuenta(502, i18n.t(SIN_SERVICIO)) from exc
     try:
         datos = json.loads(crudo) if crudo else {}
     except ValueError:
@@ -184,16 +185,20 @@ class Cuentas:
         if estado == 401:
             raise ErrorCuenta(
                 409,
-                "Este equipo ya no está en tu cuenta. Entra con tu contraseña y vincúlalo otra vez "
-                "en Ajustes → Cuenta.",
+                i18n.t(
+                    "Este equipo ya no está en tu cuenta. Entra con tu contraseña y "
+                    "vincúlalo otra vez en Ajustes → Cuenta."
+                ),
             )
         if estado == 429:
-            raise ErrorCuenta(429, "Demasiados intentos. Prueba dentro de una hora.")
+            raise ErrorCuenta(429, i18n.t("Demasiados intentos. Prueba dentro de una hora."))
         if estado == 409:
-            raise ErrorCuenta(409, "Tu cuenta ya tiene el máximo de equipos. Quita uno antes.")
+            raise ErrorCuenta(
+                409, i18n.t("Tu cuenta ya tiene el máximo de equipos. Quita uno antes.")
+            )
         if estado >= 500:
-            raise ErrorCuenta(502, SIN_SERVICIO)
-        raise ErrorCuenta(400, "Esta entrada ha caducado. Prueba otra vez.")
+            raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
+        raise ErrorCuenta(400, i18n.t("Esta entrada ha caducado. Prueba otra vez."))
 
     def iniciar(
         self, tipo: str, origen: str, nombre: str, direccion: str, ip: str = ""
@@ -201,10 +206,12 @@ class Cuentas:
         """Abre una entrada (`entrar`) o una vinculación (`vincular`). Devuelve la dirección a la
         que va el navegador y el secreto que lo identifica a la vuelta."""
         if not self.activas:
-            raise ErrorCuenta(404, "Las cuentas no están activadas en este Scroll Builder.")
+            raise ErrorCuenta(404, i18n.t("Las cuentas no están activadas en este Scroll Builder."))
         d = self._leer()
         if tipo == "entrar" and not d:
-            raise ErrorCuenta(409, "Este Scroll Builder no está vinculado a ninguna cuenta.")
+            raise ErrorCuenta(
+                409, i18n.t("Este Scroll Builder no está vinculado a ninguna cuenta.")
+            )
         verificador, estado = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
         navegador = secrets.token_urlsafe(32)
         with self._candado:
@@ -217,7 +224,9 @@ class Cuentas:
                 suyos = 0
             # Vincular pide la sesión abierta: no cuenta en el tope de los de fuera.
             if tipo == "entrar" and (len(otros) >= PENDIENTES_MAX or suyos >= PENDIENTES_POR_IP):
-                raise ErrorCuenta(429, "Hay demasiadas entradas a medias. Prueba en 10 minutos.")
+                raise ErrorCuenta(
+                    429, i18n.t("Hay demasiadas entradas a medias. Prueba en 10 minutos.")
+                )
             self._intentos[estado] = {
                 "tipo": tipo,
                 "verificador": verificador,
@@ -241,7 +250,7 @@ class Cuentas:
             )
             url = str(r.get("url") or "")
             if not url.startswith(self.servicio + "/"):
-                raise ErrorCuenta(502, SIN_SERVICIO)
+                raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
         except ErrorCuenta:
             with self._candado:
                 self._intentos.pop(estado, None)
@@ -257,7 +266,7 @@ class Cuentas:
                 or i["caduca"] <= self._clock()
                 or not hmac.compare_digest(i["navegador"].encode(), navegador.encode())
             ):
-                raise ErrorCuenta(400, "Esta entrada ha caducado. Prueba otra vez.")
+                raise ErrorCuenta(400, i18n.t("Esta entrada ha caducado. Prueba otra vez."))
             return self._intentos.pop(estado)
 
     def canjear(self, intento: dict[str, Any], codigo: str, nombre: str) -> None:
@@ -271,13 +280,13 @@ class Cuentas:
             previa.get("llave") if intento["tipo"] == "entrar" else None,
         )
         if r.get("tipo") != intento["tipo"] or not r.get("cuenta"):
-            raise ErrorCuenta(502, SIN_SERVICIO)
+            raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
         if intento["tipo"] == "entrar":
             if not previa or r["cuenta"] != previa.get("cuenta"):
-                raise ErrorCuenta(403, "Esa cuenta no es la de este Scroll Builder.")
+                raise ErrorCuenta(403, i18n.t("Esa cuenta no es la de este Scroll Builder."))
             return
         if not r.get("llave"):
-            raise ErrorCuenta(502, SIN_SERVICIO)
+            raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
         self._guardar(
             {
                 "servicio": self.servicio,
@@ -308,7 +317,9 @@ class Cuentas:
     def ajustar(self, pedir_password: bool) -> None:
         d = self._leer()
         if not d:
-            raise ErrorCuenta(409, "Este Scroll Builder no está vinculado a ninguna cuenta.")
+            raise ErrorCuenta(
+                409, i18n.t("Este Scroll Builder no está vinculado a ninguna cuenta.")
+            )
         self._guardar({**d, "pedirPassword": pedir_password})
 
     # --- la contraseña, una vez por dispositivo -------------------------------------------------
@@ -362,7 +373,7 @@ def rutas(
     async def _cuerpo(request: Request) -> dict[str, Any]:
         """El JSON de una ruta sin sesión: con tope y solo `application/json` (un formulario de otra
         web no puede mandarlo sin permiso)."""
-        malo = ErrorCuenta(400, "Petición inválida.")
+        malo = ErrorCuenta(400, i18n.t("Petición inválida."))
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             raise malo
         crudo = bytearray()
@@ -418,7 +429,7 @@ def rutas(
             intento = cuentas.tomar(str(datos.get("estado") or ""), navegador)
             # Vincular decide quién manda aquí: solo con la sesión abierta.
             if intento["tipo"] == "vincular" and not con_sesion(request):
-                raise ErrorCuenta(401, "Tu sesión se ha cerrado. Entra y vincula otra vez.")
+                raise ErrorCuenta(401, i18n.t("Tu sesión se ha cerrado. Entra y vincula otra vez."))
             await _fuera(cuentas.canjear, intento, str(datos.get("codigo") or ""), nombre_equipo())
         except ErrorCuenta as exc:
             return _no(exc)
@@ -443,12 +454,12 @@ def rutas(
         try:
             datos = await _cuerpo(request)
             if not cuentas.espera_password(navegador):
-                raise ErrorCuenta(400, "Esta entrada ha caducado. Prueba otra vez.")
+                raise ErrorCuenta(400, i18n.t("Esta entrada ha caducado. Prueba otra vez."))
             estado = await comprobar_password(request, str(datos.get("password") or ""))
             if estado == 429:
-                raise ErrorCuenta(429, "Demasiados intentos. Prueba en 15 minutos.")
+                raise ErrorCuenta(429, i18n.t("Demasiados intentos. Prueba en 15 minutos."))
             if estado != 200:
-                raise ErrorCuenta(401, "Esa no es la contraseña de este Scroll Builder.")
+                raise ErrorCuenta(401, i18n.t("Esa no es la contraseña de este Scroll Builder."))
         except ErrorCuenta as exc:
             return _no(exc)
         cuentas.confirmado(navegador)
@@ -475,7 +486,7 @@ def rutas(
     async def ajustar(request: Request) -> Response:
         valor = (await leer_json(request)).get("pedirPassword")
         if not isinstance(valor, bool):
-            raise ValueError("pedirPassword debe ser sí o no")
+            raise ValueError(i18n.t("pedirPassword debe ser sí o no"))
         try:
             cuentas.ajustar(valor)
         except ErrorCuenta as exc:

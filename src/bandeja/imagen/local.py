@@ -29,6 +29,7 @@ import urllib.request
 from http.client import HTTPMessage
 from typing import IO, Any
 
+from bandeja import i18n
 from bandeja.imagen.proveedores import (
     RESPUESTA_MAX,
     Credito,
@@ -73,7 +74,9 @@ def _direcciones(host: str) -> list[str]:
     try:
         return [str(a[4][0]) for a in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
     except (OSError, UnicodeError):
-        raise ValueError(f"no encuentro el equipo «{host}»: revisa la dirección") from None
+        raise ValueError(
+            i18n.t("no encuentro el equipo «{0}»: revisa la dirección").format(host)
+        ) from None
 
 
 def _validadas(host: str) -> list[str]:
@@ -83,8 +86,10 @@ def _validadas(host: str) -> list[str]:
         dir_ = ipaddress.ip_address(ip.split("%")[0])
         if not any(dir_ in red for red in _REDES):
             raise ValueError(
-                "solo vale un servidor de este equipo o de tu red privada (p. ej. 127.0.0.1 o "
-                "192.168.1.20)"
+                i18n.t(
+                    "solo vale un servidor de este equipo o de tu red privada (p. ej. 127.0.0.1 o "
+                    "192.168.1.20)"
+                )
             )
     return ips
 
@@ -93,16 +98,18 @@ def url_local(texto: Any) -> str:
     """La URL base normalizada (sin `/v1` ni barra final). ValueError si no es `http(s)` o apunta
     fuera de este equipo y de la red privada."""
     if not isinstance(texto, str) or not texto.strip() or len(texto) > 300:
-        raise ValueError(f"pon la dirección del servidor, p. ej. {URL_DEFECTO}")
+        raise ValueError(i18n.t("pon la dirección del servidor, p. ej. {0}").format(URL_DEFECTO))
     partes = urllib.parse.urlsplit(texto.strip())
     try:
         puerto = partes.port
     except ValueError:
-        raise ValueError("el puerto de la dirección no vale") from None
+        raise ValueError(i18n.t("el puerto de la dirección no vale")) from None
     if partes.scheme not in ("http", "https") or not partes.hostname:
-        raise ValueError(f"la dirección debe empezar por http://, p. ej. {URL_DEFECTO}")
+        raise ValueError(
+            i18n.t("la dirección debe empezar por http://, p. ej. {0}").format(URL_DEFECTO)
+        )
     if partes.username or partes.password or partes.query or partes.fragment:
-        raise ValueError("la dirección no puede llevar usuario, «?» ni «#»")
+        raise ValueError(i18n.t("la dirección no puede llevar usuario, «?» ni «#»"))
     _validadas(partes.hostname)
     host = f"[{partes.hostname}]" if ":" in partes.hostname else partes.hostname
     ruta = partes.path.rstrip("/").removesuffix("/v1")
@@ -151,7 +158,7 @@ class _Conexion:
                 return self._sock
             except OSError as e:
                 fallo = e
-        raise fallo or OSError("sin dirección")
+        raise fallo or OSError(i18n.t("sin dirección"))
 
     def abridor(self) -> urllib.request.OpenerDirector:
         conexion = self
@@ -199,10 +206,13 @@ def enviar_local(s: Solicitud) -> Respuesta:
     base = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(s.url))
     req = urllib.request.Request(s.url, data=s.cuerpo, headers=s.cabeceras, method=s.metodo)
     tarde = (
-        f"El servidor de imágenes de {base} no contestó en {s.timeout / 60:.0f} min. Mira su "
-        "ventana: puede que siga generando o que el modelo no quepa en tu GPU."
+        i18n.t(
+            "El servidor de imágenes de {0} no contestó en {1} min. Mira su "
+            "ventana: puede que siga generando o que el modelo no quepa en tu "
+            "GPU."
+        ).format(base, format(s.timeout / 60, ".0f"))
         if s.timeout >= 60
-        else f"El servidor de imágenes de {base} no contesta."
+        else i18n.t("El servidor de imágenes de {0} no contesta.").format(base)
     )
     with _Conexion(s.timeout) as conexion:
         try:
@@ -218,11 +228,14 @@ def enviar_local(s: Solicitud) -> Respuesta:
                 raise ErrorProveedor(tarde) from None
             if isinstance(e, http.client.HTTPException) and not isinstance(e, OSError):
                 raise ErrorProveedor(
-                    f"En {base} contesta algo que no es un servidor de imágenes."
+                    i18n.t("En {0} contesta algo que no es un servidor de imágenes.").format(base)
                 ) from None
             raise ErrorProveedor(
-                f"No hay ningún servidor de imágenes escuchando en {base}. Arráncalo (p. ej. "
-                f"sd-server) o corrige la dirección en Integraciones. Detalle: {motivo}"
+                i18n.t(
+                    "No hay ningún servidor de imágenes escuchando en {0}. Arráncalo "
+                    "(p. ej. sd-server) o corrige la dirección en Integraciones. "
+                    "Detalle: {1}"
+                ).format(base, motivo)
             ) from None
         if conexion.vencido:  # al cortar, la lectura puede acabar «bien» y a medias
             raise ErrorProveedor(tarde)
@@ -245,7 +258,7 @@ class Local:
         self.url_base = url_local(url_base or URL_DEFECTO)
         self.clave = (clave or "").strip()
         self.pedido = (modelo or "").strip()
-        self.modelo = self.pedido or "el modelo de tu servidor"
+        self.modelo = self.pedido or i18n.t("el modelo de tu servidor")
         self._enviar = enviar or enviar_local
 
     def modelo_para(self, pet: Peticion) -> str:
@@ -262,15 +275,19 @@ class Local:
 
     def _error(self, r: Respuesta) -> ErrorProveedor:
         if r.estado == 401:
-            texto = "El servidor de imágenes pide una clave: pégala en Integraciones."
+            texto = i18n.t("El servidor de imágenes pide una clave: pégala en Integraciones.")
         elif r.estado == 503 and b"model_not_loaded" in r.cuerpo:
-            texto = "El servidor de imágenes no tiene ningún modelo cargado: elige uno en él."
+            texto = i18n.t(
+                "El servidor de imágenes no tiene ningún modelo cargado: elige uno en él."
+            )
         elif r.estado == 403:
-            texto = (
+            texto = i18n.t(
                 "El servidor de imágenes rechaza la dirección: usa su IP o localhost, no un nombre."
             )
         else:
-            texto = f"El servidor de imágenes respondió {r.estado}: {_mensaje(r.cuerpo)}"
+            texto = i18n.t("El servidor de imágenes respondió {0}: {1}").format(
+                r.estado, _mensaje(r.cuerpo)
+            )
         return ErrorProveedor(_sin_clave(texto, self.clave), estado=r.estado)
 
     def generar(self, pet: Peticion) -> list[bytes]:
@@ -304,7 +321,7 @@ class Local:
             datos = json.loads(r.cuerpo)
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise ErrorProveedor("El servidor de imágenes no devolvió JSON") from None
-        return _b64_pngs(datos, "tu servidor de imágenes")
+        return _b64_pngs(datos, i18n.t("tu servidor de imágenes"))
 
     def probar(self) -> Credito | None:
         """`GET /v1/models`, sin generar. Un servidor sin esa ruta (404) vale: responde."""
@@ -324,10 +341,14 @@ class Local:
             datos = json.loads(r.cuerpo)
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise ErrorProveedor(
-                f"En {self.url_base} contesta algo que no es un servidor de imágenes."
+                i18n.t("En {0} contesta algo que no es un servidor de imágenes.").format(
+                    self.url_base
+                )
             ) from None
         if isinstance(datos, dict) and datos.get("data") == []:
             raise ErrorProveedor(
-                "El servidor responde, pero no tiene ningún modelo cargado: elige uno en él."
+                i18n.t(
+                    "El servidor responde, pero no tiene ningún modelo cargado: elige uno en él."
+                )
             )
         return None

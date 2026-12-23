@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any
 
+from bandeja import i18n
 from bandeja.extensiones import Nucleo
 from bandeja.imagen.generador import USD_A_EUR
 
@@ -89,7 +90,7 @@ def leer(n: Nucleo, ahora: datetime) -> list[dict[str, Any]]:
                 "cada": "mes",
                 "mes": "",
                 "eur": round(usd * USD_A_EUR, 2),
-                "nota": f"precio de lista, {usd} $ sin impuestos",
+                "nota": i18n.t("precio de lista, {0} $ sin impuestos").format(usd),
             }
         )
     for d in servicio(n).catalogo.values():
@@ -110,7 +111,7 @@ def leer(n: Nucleo, ahora: datetime) -> list[dict[str, Any]]:
                         "cada": "",
                         "mes": mes,
                         "eur": round(eur, 2),
-                        "nota": "estimado por tu uso",
+                        "nota": i18n.t("estimado por tu uso"),
                     }
                 )
     return out

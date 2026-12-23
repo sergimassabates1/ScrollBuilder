@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import brevedad
+from bandeja import brevedad, i18n
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -21,7 +21,9 @@ Handler = Callable[[Request], Awaitable[Response]]
 
 def vista(store: Store) -> dict[str, Any]:
     return {
-        "modos": [{"id": m, **d} for m, d in brevedad.MODOS.items()],
+        "modos": [
+            {"id": m, **{k: i18n.t(v) for k, v in d.items()}} for m, d in brevedad.MODOS.items()
+        ],
         **brevedad.leer(store),
     }
 

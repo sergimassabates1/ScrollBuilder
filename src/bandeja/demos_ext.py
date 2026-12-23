@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import demos, demos_mcp, sesiones
+from bandeja import demos, demos_mcp, i18n, sesiones
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Trabajo, Vista
 
 if TYPE_CHECKING:
@@ -105,7 +105,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     async def probar(request: Request) -> Response:
         destino = d.config()["servidor"]
         if not destino:
-            raise ValueError("Escribe antes tu servidor.")
+            raise ValueError(i18n.t("Escribe antes tu servidor."))
         await _hacer(d.servidor_.probar, destino)
         return JSONResponse({"ok": True})
 
@@ -113,7 +113,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     async def cambiar(request: Request) -> Response:
         body = await _json(request)
         if set(body) != {"sitio"}:
-            raise ValueError("solo se cambia `sitio`")
+            raise ValueError(i18n.t("solo se cambia `sitio`"))
         pid = request.path_params["id"]
         await _hacer(d.elegir_sitio, pid, body["sitio"])
         return JSONResponse(await _hacer(d.estado, pid))
@@ -127,20 +127,23 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             if fila["estado"] == "preparando":
                 return JSONResponse(fila)
             if fila.get("propia"):
-                raise ValueError("esta demo ya está preparada")
+                raise ValueError(i18n.t("esta demo ya está preparada"))
             if fila["estado"] in ("encendida", "arrancando") and fila["sitio"] != "externo":
                 raise ErrorHttp(
-                    409, {"error": "encendida", "detalle": "Apágala antes de cambiarla."}
+                    409, {"error": "encendida", "detalle": i18n.t("Apágala antes de cambiarla.")}
                 )
             if fila["sitio"] is None:
                 raise ErrorHttp(
-                    409, {"error": "sitio", "detalle": "Elige antes dónde corren tus demos."}
+                    409,
+                    {"error": "sitio", "detalle": i18n.t("Elige antes dónde corren tus demos.")},
                 )
             texto = prompt_preparar(
                 fila["nombre"], pid, fila["sitio"], d.config()["servidor"], nota
             )
-            sid = n.runner.new_session(pid, "Preparar la demo", None, n.cfg.owner_de(pid))
-            rid = await n.runner.start(sid, texto, display=nota or "Prepara la demo del proyecto")
+            sid = n.runner.new_session(pid, i18n.t("Preparar la demo"), None, n.cfg.owner_de(pid))
+            rid = await n.runner.start(
+                sid, texto, display=nota or i18n.t("Prepara la demo del proyecto")
+            )
             sesiones.del_usuario(n.store, sid, _ahora())
             await _hacer(d.preparando, pid, sid, rid)
             return JSONResponse(await _hacer(d.estado, pid))
@@ -150,7 +153,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         body = await _cuerpo(request)
         firma, forzar = body.get("firma"), body.get("forzar", False)
         if not isinstance(forzar, bool):
-            raise ValueError("`forzar` es verdadero o falso")
+            raise ValueError(i18n.t("`forzar` es verdadero o falso"))
         fila = await _hacer(
             d.encender,
             request.path_params["id"],
@@ -164,7 +167,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     async def apagar(request: Request) -> Response:
         olvidar = (await _cuerpo(request)).get("olvidar", False)
         if not isinstance(olvidar, bool):
-            raise ValueError("`olvidar` es verdadero o falso")
+            raise ValueError(i18n.t("`olvidar` es verdadero o falso"))
         return JSONResponse(await _hacer(d.apagar, request.path_params["id"], olvidar=olvidar))
 
     return [
@@ -190,7 +193,12 @@ def extension(cfg: Config) -> Extension:
         rutas=rutas,
         vistas=(
             # Al entrar: el selector de sitio, el paso del primer uso y Ajustes → Demos.
-            Vista("demos-sitio", "Dónde corren las demos", "demos-sitio.js", css=("demos.css",)),
+            Vista(
+                "demos-sitio",
+                "Dónde corren las demos",
+                "demos-sitio.js",
+                css=("demos.css",),
+            ),
             Vista("demo", "Demos", "demos.js", demanda="demo"),
         ),
         estaticos=WEB,

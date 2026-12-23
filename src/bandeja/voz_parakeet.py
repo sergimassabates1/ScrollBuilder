@@ -29,7 +29,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from bandeja import voz_vocabulario
+from bandeja import i18n, voz_vocabulario
 from bandeja.voz import MUESTREO, cortes, ocioso_por_defecto, pausas
 from bandeja.voz_oido import _OidoGPU
 
@@ -239,7 +239,9 @@ class OidoLigero(_OidoGPU):
                     )
                 except Exception as exc:
                     self._r = None
-                    raise RuntimeError(f"no carga el modelo de voz: {exc}") from exc
+                    raise RuntimeError(
+                        i18n.t("no carga el modelo de voz: {0}").format(exc)
+                    ) from exc
                 self._pistas = voz_vocabulario.pistas(self._terminos, self._piezas)
                 log.info("Oído %s cargado en %.1f s", self.modelo, time.monotonic() - t)
             self._en_uso()
@@ -248,11 +250,13 @@ class OidoLigero(_OidoGPU):
     def falta(self) -> str:
         """Por qué no puede transcribir aún, para quien dicta."""
         if self.descarga.bajando():
-            return (
-                f"Descargando el modelo de voz ({self.descarga.hecho:.0%}, unos 490 MB, "
-                "solo esta vez). Inténtalo de nuevo en unos minutos."
-            )
-        return f"No se pudo bajar el modelo de voz: {self.descarga.error or 'inténtalo de nuevo'}"
+            return i18n.t(
+                "Descargando el modelo de voz ({0}, unos 490 MB, solo esta vez). "
+                "Inténtalo de nuevo en unos minutos."
+            ).format(format(self.descarga.hecho, ".0%"))
+        return i18n.t("No se pudo bajar el modelo de voz: {0}").format(
+            self.descarga.error or i18n.t("inténtalo de nuevo")
+        )
 
     def _en_uso(self) -> None:
         """Con el candado cogido: reinicia la cuenta atrás para soltar el modelo."""

@@ -1546,6 +1546,8 @@
       if (igual) igual.focus();
     };
     guiaEnPanel(enPanel ? guia : null);
+    // Sin ninguna conversación no hay nada que buscar: en el móvil ese alto es para la guía.
+    nodoC.classList.toggle("solo-guia", !!guia && !S.chat.sesiones.length && !S.chat.busqueda.q.trim());
     if (S.chat.busqueda.q.trim()) { pintarResultados(); reenfocar(); return; }
     // Las automáticas, fuera salvo que el usuario pida verlas; la abierta se ve siempre.
     const nAuto = S.chat.sesiones.filter((s) => esAuto(s) && !s.data.pinnedAt && s.id !== S.chat.sesion).length;
@@ -1669,16 +1671,16 @@
     const pasos = (gh.estado && gh.estado.pasos) || [];
     const listo = !!(gh.estado && gh.estado.listo);
     if (listo) return [h("p", {}, `${pasos.find((p) => p.id === "sesion").titulo}.`)];
-    const toca = pasos.find((p) => !p.ok); // las órdenes, de una en una: la del primer requisito que falta
-    return [h("p", {}, "Para publicar plugins y, si lo enciendes en la línea «git = …» de config.toml, para que Claude suba tu código. Lo demás funciona sin él."),
-      gh.estado ? h("p", {}, "Se hace en la terminal de tu ordenador, de uno en uno:") : null,
-      h("ul", { class: "pu-reqs" }, ...pasos.map((p) => h("li", { class: p.ok ? "hecho" : "" },
-        h("span", { class: "pu-marca", role: "img", "aria-label": p.ok ? "Hecho" : "Pendiente" }, p.ok ? "✓" : "○"),
-        h("div", {}, h("span", {}, p.titulo.replaceAll("`", "")),
-          p === toca && DESCARGA[p.id] ? h("a", { class: "pu-enlace", href: `https://${DESCARGA[p.id]}`, target: "_blank", rel: "noopener noreferrer" }, `Instalarlo desde ${DESCARGA[p.id]}`) : null,
-          ...(p === toca ? p.ordenes.map(ordenGithub) : []))))),
+    // Solo el requisito que toca, con su sitio en la cuenta: la guía tiene que caber en un móvil.
+    const i = pasos.findIndex((p) => !p.ok), toca = pasos[i];
+    return [h("p", {}, "Opcional: para publicar plugins y código."),
+      toca ? h("div", { class: "pu-req" },
+        h("span", {}, h("small", {}, `${i + 1} de ${pasos.length}`), ` ${toca.titulo.replaceAll("`", "")}`),
+        DESCARGA[toca.id] ? h("a", { class: "pu-enlace", href: `https://${DESCARGA[toca.id]}`, target: "_blank", rel: "noopener noreferrer" }, `Instalarlo desde ${DESCARGA[toca.id]}`) : null,
+        toca.ordenes.length ? h("small", {}, "En la terminal de tu ordenador:") : null,
+        ...toca.ordenes.map(ordenGithub)) : null,
       gh.error ? h("p", { role: "alert" }, gh.error) : null,
-      h("button", { class: "btn", type: "button", disabled: gh.pidiendo, onclick: mirarGithub }, gh.pidiendo ? "Comprobando…" : "Comprobar otra vez")].filter(Boolean);
+      h("div", { class: "pu-acciones" }, h("button", { class: "btn", type: "button", disabled: gh.pidiendo, onclick: mirarGithub }, gh.pidiendo ? "Comprobando…" : "Comprobar otra vez"))].filter(Boolean);
   }
   pasosExt.push({
     id: "github", titulo: "Conecta GitHub",
@@ -1712,6 +1714,16 @@
       h("div", { class: "pu-cuerpo", id: `pu-${id}`, hidden: !abierto }, ...cuerpo));
   }
 
+  // «Saltar este paso» va en la fila de acciones del paso si la trae (así no gasta otra línea).
+  function cuerpoConSalto(d) {
+    const cuerpo = d.cuerpo().filter(Boolean);
+    if (d.hecho()) return cuerpo;
+    const saltar = h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { pasoAbierto = null; guardarLocal(`sb.primeros.saltado.${d.id}`); pintarListaSesiones(); } }, "Saltar este paso");
+    const fila = cuerpo.find((n) => n.classList && n.classList.contains("pu-acciones"));
+    if (fila) fila.append(saltar); else cuerpo.push(saltar);
+    return cuerpo;
+  }
+
   function cajaPrimeros() {
     guardarLocal(CLAVE_VISTA);
     mirarMovil();
@@ -1742,8 +1754,7 @@
         h("button", { class: `btn${preguntado ? "" : " pri"}`, type: "button", onclick: () => conversarEn("") }, "Nueva conversación")] },
       S.puedeAnadir ? { id: "proyecto", hecho: conProyecto, titulo: "Añade un proyecto", cuerpo: dos } : null,
       { id: "movil", hecho: !!proy.movil, titulo: "Conecta tu móvil", cuerpo: movil },
-      ...pasosVisibles().map((d) => ({ id: d.id, hecho: d.hecho(), titulo: d.titulo, cuerpo: [...d.cuerpo(),
-        d.hecho() ? null : h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { pasoAbierto = null; guardarLocal(`sb.primeros.saltado.${d.id}`); pintarListaSesiones(); } }, "Saltar este paso")].filter(Boolean) })),
+      ...pasosVisibles().map((d) => ({ id: d.id, hecho: d.hecho(), titulo: d.titulo, cuerpo: cuerpoConSalto(d) })),
     ].filter(Boolean);
     if (!abiertoHecho && pasos.some((x) => x.id === pasoAbierto && x.hecho)) pasoAbierto = null; // se completó: al siguiente
     const abierto = pasoAbierto === null ? (pasos.find((x) => !x.hecho) || {}).id : pasoAbierto;

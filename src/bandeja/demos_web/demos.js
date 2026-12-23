@@ -55,7 +55,7 @@
     if (f.estado === "sin_preparar") return f.fallo || "Claude la deja lista en unos minutos.";
     if (f.estado === "apagada") return f.nota || "Apagada";
     const donde = f.propia ? "" : D.sitio(f.sitio).corto;
-    const hasta = f.until ? `se apaga ${hora(f.until)}` : "siempre encendida";
+    const hasta = f.until ? /*tr*/`se apaga ${hora(f.until)}` : /*tr*/"siempre encendida";
     return [soloAqui(f) ? "Ábrela en el ordenador de Scroll Builder" : donde, hasta, f.nota].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
   }
 
@@ -75,7 +75,7 @@
   }
 
   // El mismo comando en otra carpeta es otro programa: se aprueba viendo las dos cosas.
-  const lugar = (f) => [f.receta.carpeta ? `en la carpeta ${f.receta.carpeta}` : "en la carpeta del proyecto", `puerto ${f.receta.puerto}`, f.receta.url ? `se abre en ${f.receta.url}` : ""].filter(Boolean).join(" · ");
+  const lugar = (f) => [f.receta.carpeta ? `en la carpeta ${f.receta.carpeta}` : "en la carpeta del proyecto", /*tr*/`puerto ${f.receta.puerto}`, f.receta.url ? `se abre en ${f.receta.url}` : ""].filter(Boolean).join(" · ");
 
   function detalle(f) {
     const partes = [];

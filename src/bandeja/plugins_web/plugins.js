@@ -133,7 +133,7 @@
   const textoPermiso = (x, p) => (x === "chat.escuchar" && p.escucha ? `: «${p.escucha.cuando}». Con esta forma: ${JSON.stringify(p.escucha.ejemplo)}`
     : x === "espacio.interfaz" && p.espacio ? `. En el menú: ${p.espacio.barra.map((b) => b.nombre).join(", ")}`
       : x === "espacio.instrucciones" && p.espacio ? `: «${p.espacio.instrucciones}»`
-        : x === "datos.ver" && p.datos ? `: ${Object.entries(p.datos).map(([k, d]) => `${k} (${d.que}; por ejemplo, ${Object.entries(d.ejemplo).map(([c, v]) => `${c}: ${v === true ? "sí" : v === false ? "no" : v}`).join(", ")})`).join("; ")}` : "");
+        : x === "datos.ver" && p.datos ? `: ${Object.entries(p.datos).map(([k, d]) => `${k} (${d.que}; por ejemplo, ${Object.entries(d.ejemplo).map(([c, v]) => `${c}: ${v === true ? /*tr*/"sí" : v === false ? "no" : v}`).join(", ")})`).join("; ")}` : "");
   const porId = (id) => (S.lista || []).find((p) => p.id === id);
 
   // La lista manda: instalar o quitar desde otra pantalla o desde la terminal se nota al volver, sin recargar.
@@ -166,7 +166,7 @@
   }
   const instalaciones = (id) => {
     const c = S.cifras[id];
-    return c && Number.isInteger(c.instalaciones) ? cuenta(c.instalaciones, "instalación", "instalaciones") : "";
+    return c && Number.isInteger(c.instalaciones) ? cuenta(c.instalaciones, /*tr*/"instalación", /*tr*/"instalaciones") : "";
   };
   function filaRecomendado(p) {
     const clave = `r:${p.id}`, ver = () => abrirFila(clave, p.origen);
@@ -207,7 +207,7 @@
   // Las instalaciones (`descargas`: lo que cuenta GitHub al instalar), solo si se saben: un número que no se sabe no se inventa.
   function numeros(repo) {
     const f = S.fichas[repo] || {};
-    return Number.isInteger(f.descargas) ? [cuenta(f.descargas, "instalación", "instalaciones")] : [];
+    return Number.isInteger(f.descargas) ? [cuenta(f.descargas, /*tr*/"instalación", /*tr*/"instalaciones")] : [];
   }
 
   // --- estrellas ------------------------------------------------------------------------------------
@@ -220,10 +220,10 @@
   function botonFavorito(clave, nombre) {
     const si = S.favoritos.has(clave), p = delCatalogo(clave), c = S.cifras[clave];
     const n = p && Number.isInteger(p.estrellas) ? p.estrellas : c && Number.isInteger(c.favoritos) ? c.favoritos : null;
-    const que = `${si ? "Quitar la" : "Dar una"} estrella: ${txt(nombre, 60)}`;
+    const que = /*tr*/`${si ? "Quitar la" : "Dar una"} estrella: ${txt(nombre, 60)}`;
     return h("button", { class: `pl-fav${si ? " on" : ""}`, type: "button", "data-foco": `fav-${clave}`, "data-fav": clave,
       "aria-pressed": String(si), "aria-disabled": S.marcando.has(clave) ? "true" : undefined,
-      "aria-label": n === null ? que : `${que} (${cuenta(n, "estrella", "estrellas")})`,
+      "aria-label": n === null ? que : `${que} (${cuenta(n, /*tr*/"estrella", /*tr*/"estrellas")})`,
       title: clave.includes("/") ? "Estrella pública, con tu cuenta de GitHub. Lo verás primero" : "Estrella. Lo verás primero",
       onclick: () => marcar(clave) }, trazo(ESTRELLA), n === null ? null : h("span", {}, n.toLocaleString("es-ES")));
   }
@@ -406,7 +406,7 @@
   }
   function panelPublicar() {
     const pub = S.publicar, p = porId(pub.id) || { id: pub.id, nombre: pub.id }, d = pub.preparado;
-    const volver = h("button", { class: "btn sm", type: "button", "data-foco": "volver", onclick: cerrarPublicar }, "‹ Instalados");
+    const volver = h("button", { class: "btn sm", type: "button", "data-foco": "volver", onclick: cerrarPublicar }, /*tr*/"‹ Instalados");
     const titulo = h("h2", {}, `Publicar «${txt(p.nombre, 40)}»`);
     if (pub.hecho) {
       return [volver, titulo, h("p", { role: "status" }, pub.privado ? "Publicado en privado: solo lo ves tú." : "Publicado. Ya lo puede instalar cualquiera."),
@@ -458,7 +458,7 @@
 
   function lineas(permisos) {
     return h("div", { class: "pl-puede" },
-      h("p", {}, trazo("M2.8 7.4l2.8 2.8 5.6-6", "si"), h("span", {}, h("b", {}, "Podrá: "),
+      h("p", {}, trazo("M2.8 7.4l2.8 2.8 5.6-6", /*id*/"si"), h("span", {}, h("b", {}, "Podrá: "),
         permisos.flatMap((p, i) => [i ? " · " : "", p.texto, p.nuevo ? h("span", { class: "tag pl-nuevo" }, "Nuevo") : null]),
         permisos.length ? " · " : "", PROPIOS)),
       h("p", {}, trazo("M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2zM3.6 3.6l6.8 6.8", "no"), h("span", {}, h("b", {}, permisos.some((p) => p.id === "chat.skills") ? "Su pantalla no podrá: " : "No podrá: "), noPodra(permisos))));
@@ -474,7 +474,7 @@
         const clave = `${id}/${s.nombre}`, n = String(s.texto).split("\n").length;
         return h("li", {}, h("details", { open: S.leyendo.has(clave), ontoggle: (ev) => { if (ev.target.open) S.leyendo.add(clave); else S.leyendo.delete(clave); } },
           h("summary", { "data-foco": `sk-${clave}` }, cabeza_,
-          h("span", { class: "pl-leer" }, h("span", { class: "chev", "aria-hidden": "true" }, "›"), ` Leer las instrucciones · ${cuenta(n, "línea", "líneas")}`)), h("pre", { tabindex: "0" }, txt(s.texto, 50000))));
+          h("span", { class: "pl-leer" }, h("span", { class: "chev", "aria-hidden": "true" }, "›"), ` Leer las instrucciones · ${cuenta(n, /*tr*/"línea", /*tr*/"líneas")}`)), h("pre", { tabindex: "0" }, txt(s.texto, 50000))));
       })));
   }
   // «Usar también en tareas automáticas»: apagado de serie; encenderlo pide leer el riesgo. Solo con skills aceptadas.

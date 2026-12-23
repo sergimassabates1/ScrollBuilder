@@ -16,6 +16,7 @@ import os
 import signal
 import tempfile
 
+from bandeja import i18n
 from bandeja.entorno import scrubbed_env
 from bandeja.store import Store, VersionConflict
 
@@ -55,7 +56,7 @@ def argv_titulo(claude_bin: str, sistema: str = SISTEMA) -> list[str]:
         "--disable-slash-commands",
         "--no-session-persistence",
         "--system-prompt",
-        sistema,
+        i18n.t(sistema),
     ]
 
 

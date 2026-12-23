@@ -49,6 +49,7 @@ from urllib.parse import urlsplit
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
+from bandeja import i18n
 from bandeja.dictado_log import dispositivo
 from bandeja.voz import ID_GRABACION, MUESTREO, FueraDeOrden, Grabaciones
 
@@ -101,7 +102,7 @@ class _Pcm:
 
         datos = self._suelto + datos
         if self._n * 2 + len(datos) > tope:
-            raise ValueError("la grabación es demasiado larga")
+            raise ValueError(i18n.t("la grabación es demasiado larga"))
         pares = len(datos) // 2
         self._suelto = datos[pares * 2 :]
         fin = self._n + pares
@@ -170,7 +171,7 @@ async def servir(ws: WebSocket, c: Contexto) -> None:
         return
     transcriptor = await asyncio.to_thread(c.transcriptor)
     if transcriptor is None or not getattr(transcriptor, "en_vivo", True):
-        await _enviar(ws, {"t": "error", "status": 501, "error": "Sin texto en vivo."})
+        await _enviar(ws, {"t": "error", "status": 501, "error": i18n.t("Sin texto en vivo.")})
         await _cerrar(ws, 4501)
         return
 
@@ -226,12 +227,18 @@ async def servir(ws: WebSocket, c: Contexto) -> None:
                     audio = c.grabaciones.anadir(id_, parte, b"".join(lote), final=final)
             except FueraDeOrden:
                 await _enviar(
-                    ws, {"t": "error", "status": 409, "error": "Falta un trozo de la grabación."}
+                    ws,
+                    {
+                        "t": "error",
+                        "status": 409,
+                        "error": i18n.t("Falta un trozo de la grabación."),
+                    },
                 )
                 return
             except ValueError:
                 await _enviar(
-                    ws, {"t": "error", "status": 413, "error": "El audio es demasiado largo."}
+                    ws,
+                    {"t": "error", "status": 413, "error": i18n.t("El audio es demasiado largo.")},
                 )
                 return
             if parte == 0:

@@ -19,7 +19,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import objetivos
+from bandeja import i18n, objetivos
 from bandeja.extensiones import Extension, Nucleo, Vista
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     async def colgar(request: Request) -> Response:
         body = await leer_json(request)
         if "goal" not in body:
-            raise ValueError("falta `goal` (null para soltarla)")
+            raise ValueError(i18n.t("falta `goal` (null para soltarla)"))
         objetivos.colgar(n.store, request.path_params["id"], body["goal"])
         return JSONResponse(_estado())
 

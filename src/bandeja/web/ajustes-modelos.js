@@ -145,7 +145,7 @@
     const info = S.datos.tipos.find((x) => x.id === t), corto = CORTOS[t] || info.nombre;
     return h("div", { class: "mo-fila", "data-tipo": t },
       h("span", { class: "mo-nom", title: info.ayuda }, corto),
-      desplegable(`${corto}: principal`, `${t}-0`, modelosPara(t, 0), (v) => cambiar({ [t]: conPrincipal(t, v) })),
+      desplegable(/*tr*/`${corto}: principal`, `${t}-0`, modelosPara(t, 0), (v) => cambiar({ [t]: conPrincipal(t, v) })),
       desplegable(`${corto}: si se agota`, `${t}-1`, modelosPara(t, 1), (v) => cambiar({ [t]: valido(par(t)[0], v || null) })));
   }
 
@@ -206,8 +206,8 @@
         ...ORDEN.filter((t) => S.datos.orden[t]).map(fila), ligeras()),
       pie(),
       otra ? h("p", { class: "mo-nota" }, "Fuera de Claude no hay skills ni preguntas con botones.") : null,
-      grupo("codex") ? h("p", { class: "mo-nota" }, `Codex: ${grupo("codex").nota || "conectado."} Solo vale en Conversación y Resúmenes: sin commits, internet ni tablero.`) : null,
-      propios ? h("p", { class: "mo-nota" }, `${propios} ${propios === 1 ? "proyecto usa" : "proyectos usan"} otros modelos. `,
+      grupo("codex") ? h("p", { class: "mo-nota" }, `Codex: ${grupo("codex").nota || /*tr*/"conectado."} Solo vale en Conversación y Resúmenes: sin commits, internet ni tablero.`) : null,
+      propios ? h("p", { class: "mo-nota" }, /*tr*/`${propios} ${propios === 1 ? "proyecto usa" : "proyectos usan"} otros modelos. `,
         h("button", { class: "mo-enlace", type: "button", onclick: () => window.confirm("Se quitan los modelos propios de los proyectos. ¿Seguir?") && mandar({ quitarProyectos: true }, { texto: "Todos los proyectos usan estos modelos.", tono: "ok" }) }, "Usar estos en todos")) : null);
     const hist = S.datos.historial || [];
     poner(cambiosHechos, hist.length ? h("details", { class: "mo-hist" }, h("summary", {}, "Últimos cambios"),

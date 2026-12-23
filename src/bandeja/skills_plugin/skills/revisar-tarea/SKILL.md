@@ -1,0 +1,39 @@
+---
+name: revisar-tarea
+description: Revisión independiente de una tarea entregada en el tablero de Scroll Builder. Úsala con `/bandeja:revisar-tarea <ID>` o al revisar el trabajo de otro.
+---
+# Revisar una tarea entregada
+
+Quien revisa no es quien hizo el trabajo. **No lo arregles:** si falta algo o está mal, devuélvela
+diciendo qué. Si el proyecto o tu encargo traen su propia forma de revisar, sigue la suya.
+
+## Método
+1. Lee: `bandeja tablero get --coll tasks --id <ID>`. Si no está en `running` o no tiene
+   `lane.entregada`, dilo y termina sin escribir.
+2. Abre lo entregado, no solo el resumen: ficheros, commits, enlaces y `deliverable.check`.
+3. Repite tú la comprobación del `oracle`. Código: ejecuta los tests. Investigación: comprueba
+   que las fuentes existen y dicen lo que se les atribuye. Cifras: recalcúlalas. Con interfaz:
+   mírala.
+4. Decide:
+
+| Qué has visto | Estado |
+|---|---|
+| Pasa y lo has comprobado tú | `done`, con `doneOn` (`AAAA-MM-DD`) y `check.result: "pasa"` |
+| No pasa pero se puede seguir | `frontier`, `verdict: "parcial"`, `check.result: "no-pasa"` y lo que falta en `notDone` y en `lastAction.summary` |
+| Es una decisión, o depende del gusto de la persona | `blocked-question` con `question {id, at, text, to: "yo", options, recommendation}` |
+| Falta un acceso o el entorno está roto | `failed`, con el motivo |
+
+Una evidencia que no se abre o una comprobación que no puedes repetir no dan `done`.
+
+## Escribir
+Una sola escritura, con `bandeja tablero update --coll tasks --id <ID> --if-version <version>
+--data '<json>'` (salida 3: relee y rehaz). Lleva:
+- `status` y su entrada `{at, status, by}` al final de `timeline`, sin tocar las anteriores;
+- `deliverable` con tu comprobación añadida en `check.evidence` (conserva lo que trajo);
+- `"lane": {"__delete__": true}`, siempre: con `lane.entregada` puesta se revisaría otra vez;
+- `updatedAt` y `lastAction {at, by, summary}`, con `by` igual al `lane.by` que leíste.
+
+La hora sale de `date -u +%Y-%m-%dT%H:%M:%SZ`. Si escribes una pregunta y había otra respondida,
+guarda la anterior en `qlog`. Relee y confirma que quedó.
+
+Acaba con una línea: el estado y el motivo.

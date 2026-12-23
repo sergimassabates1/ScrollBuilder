@@ -46,7 +46,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from bandeja import voz_vocabulario
+from bandeja import i18n, voz_vocabulario
 from bandeja.voz_final import MINIMO_S, PasadaFinal
 
 if TYPE_CHECKING:
@@ -185,7 +185,7 @@ class Grabaciones:
             ini = len(g.audio)
             if ini + len(datos) > self.tope_bytes:
                 del self._g[id]
-                raise ValueError("la grabación es demasiado larga")
+                raise ValueError(i18n.t("la grabación es demasiado larga"))
             g.audio += datos
             g.partes, g.ini, g.uso, g.cerrada = g.partes + 1, ini, ahora, final
             return bytes(g.audio)
@@ -336,11 +336,11 @@ def decodificar(audio: Any) -> Any:
                 check=False,
             )
         except FileNotFoundError as exc:
-            raise RuntimeError("falta ffmpeg en el PC") from exc
+            raise RuntimeError(i18n.t("falta ffmpeg en el PC")) from exc
         except subprocess.TimeoutExpired as exc:
-            raise ValueError("el audio tardó demasiado en leerse") from exc
+            raise ValueError(i18n.t("el audio tardó demasiado en leerse")) from exc
     if r.returncode != 0 or not r.stdout:
-        raise ValueError("no se pudo leer el audio")
+        raise ValueError(i18n.t("no se pudo leer el audio"))
     return np.frombuffer(r.stdout, np.int16).astype(np.float32) / 32768.0
 
 

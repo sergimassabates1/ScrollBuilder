@@ -14,6 +14,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from bandeja import i18n
 from bandeja.config import Config, GitPermisos, GitPermisosParcial
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -71,9 +72,9 @@ def guardar(
     comprueba además que el resultado sea coherente (fusionar necesita PR). ValueError si algo no
     vale; VersionConflict si otro escribió antes."""
     if not isinstance(scope, str) or not _SCOPE_OK.match(scope):
-        raise ValueError(f"proyecto no válido: {scope!r}")
+        raise ValueError(i18n.t("proyecto no válido: {0}").format(repr(scope)))
     if not isinstance(cambios, Mapping) or not cambios:
-        raise ValueError("faltan los cambios")
+        raise ValueError(i18n.t("faltan los cambios"))
     for k in cambios:
         if k not in CAMPOS:
             raise ValueError(f"cambio desconocido: {k!r} (valen {list(CAMPOS)})")
@@ -86,17 +87,22 @@ def guardar(
     parcial = GitPermisosParcial(**nuevo)  # ValueError si un valor no vale (tipo o remoto)
     for k, v in nuevo.items():
         if k != "remote" and not isinstance(v, bool):
-            raise ValueError(f"{k} debe ser verdadero o falso")
+            raise ValueError(i18n.t("{0} debe ser verdadero o falso").format(k))
     nuevo = parcial.model_dump(exclude_none=True)
     if cfg is not None:
         ef = cfg.git_de(scope).model_copy(update=nuevo)
         if ef.merge and not ef.pr:
-            raise ValueError("fusionar necesita poder abrir PRs: desactiva también la fusión")
+            raise ValueError(
+                i18n.t("fusionar necesita poder abrir PRs: desactiva también la fusión")
+            )
     proyectos = {k: v for k, v in previo.items() if k != scope}
     if nuevo:
         proyectos[scope] = nuevo
     data = {
         "proyectos": proyectos,
-        "lastAction": {"by": by, "summary": f"GitHub de {scope} cambiado en Ajustes del proyecto"},
+        "lastAction": {
+            "by": by,
+            "summary": i18n.t("GitHub de {0} cambiado en Ajustes del proyecto").format(scope),
+        },
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)

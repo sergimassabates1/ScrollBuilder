@@ -44,11 +44,11 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   const tarjeta = () => p.locator(".tel-tarjeta").isVisible();
   await p.waitForTimeout(500);
   out.tarjeta = [await tarjeta()];
-  await p.waitForSelector(".pu-reqs li", { state: "attached" });
+  await p.waitForSelector(".pu-req", { state: "attached" });
   await paso("Conecta GitHub");
-  out.github = await p.locator(".pu-reqs li").count();
+  out.github = await p.locator(".pu-req").innerText();
   await foto("1-guia");
-  await p.locator(".pu-reqs").scrollIntoViewIfNeeded();
+  await p.locator(".pu-req").scrollIntoViewIfNeeded();
   await foto("1b-github");
   // Con texto en el buscador, la guía del panel ancho sigue respondiendo.
   if (!movil) {

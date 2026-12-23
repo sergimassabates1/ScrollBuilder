@@ -35,6 +35,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.entorno import scrubbed_env
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Vista
 
@@ -146,7 +147,7 @@ class Terminales:
         try:
             return self._por_id[tid]
         except KeyError:
-            raise KeyError(f"no hay terminal {tid}") from None
+            raise KeyError(i18n.t("no hay terminal {0}").format(tid)) from None
 
     def abrir(self, titulo: str, cwd: Path, shell: str, filas: int, columnas: int) -> Terminal:
         self.limpiar()
@@ -155,7 +156,9 @@ class Terminales:
                 409,
                 {
                     "error": "demasiadas",
-                    "detalle": f"Ya hay {MAX_TERMINALES} terminales abiertas: cierra alguna.",
+                    "detalle": i18n.t("Ya hay {0} terminales abiertas: cierra alguna.").format(
+                        MAX_TERMINALES
+                    ),
                 },
             )
         maestro, esclavo = pty.openpty()
@@ -244,10 +247,13 @@ class Terminales:
         cabe de una vez); si la cola se llena, se rechaza entero en vez de perder un trozo."""
         t = self.get(tid)
         if not t.vivo or t.cerrando:
-            raise ErrorHttp(409, {"error": "terminada", "detalle": "La terminal ya terminó."})
+            raise ErrorHttp(
+                409, {"error": "terminada", "detalle": i18n.t("La terminal ya terminó.")}
+            )
         if len(t.pendiente) + len(datos) > MAX_ENTRADA:
             raise ErrorHttp(
-                429, {"error": "ocupada", "detalle": "La terminal no lee: espera un momento."}
+                429,
+                {"error": "ocupada", "detalle": i18n.t("La terminal no lee: espera un momento.")},
             )
         t.usada = self._reloj()
         t.pendiente += datos
@@ -344,7 +350,7 @@ def _shell() -> str:
 
 def _carpetas(nucleo: Nucleo) -> dict[str, tuple[str, Path]]:
     """Dónde se puede abrir una terminal: la casa y el repo de cada proyecto de la config."""
-    out = {"casa": ("Inicio", Path.home())}
+    out = {"casa": (i18n.t("Inicio"), Path.home())}
     for sid, s in nucleo.cfg.scopes.items():
         if s.repo.is_dir():
             out[sid] = (s.name, s.repo)
@@ -425,10 +431,12 @@ def rutas(nucleo: Nucleo, terminales: Terminales) -> list[BaseRoute]:
         cuerpo = await leer_json(request)
         texto = cuerpo.get("d")
         if not isinstance(texto, str):
-            raise ValueError("falta `d` (el texto que se teclea)")
+            raise ValueError(i18n.t("falta `d` (el texto que se teclea)"))
         datos = texto.encode("utf-8")
         if len(datos) > MAX_ENTRADA:
-            raise ErrorHttp(413, {"error": "grande", "detalle": "Demasiado texto de una vez."})
+            raise ErrorHttp(
+                413, {"error": "grande", "detalle": i18n.t("Demasiado texto de una vez.")}
+            )
         terminales.escribir(request.path_params["id"], datos)
         return JSONResponse({"ok": True})
 

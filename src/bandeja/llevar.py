@@ -20,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.config import Config
 from bandeja.contexto import COMPACTAR
 from bandeja.extensiones import ErrorHttp
@@ -83,14 +84,14 @@ def literal(hablado: Sequence[tuple[str, str]]) -> str:
 
 
 def borrador(titulo: str, cuerpo: str, *, resumido: bool, adjuntos: bool = False) -> str:
-    que = "un resumen" if resumido else "los últimos mensajes, recortados"
+    que = i18n.t("un resumen") if resumido else i18n.t("los últimos mensajes, recortados")
     cita = "\n".join(f"> {linea}".rstrip() for linea in cuerpo.strip().splitlines())
     titulo = " ".join(titulo.split())  # va fuera de la cita: en una línea
-    sin_adjuntos = "\nLos adjuntos de esa charla no pasan aquí." if adjuntos else ""
-    return (
-        f"Vengo de una conversación sin proyecto, «{titulo}». Te paso {que}.{sin_adjuntos}\n"
-        f"{AVISO_CITA}\n\n{cita}\n\nLo que quiero ahora: "
-    )
+    sin_adjuntos = i18n.t("\nLos adjuntos de esa charla no pasan aquí.") if adjuntos else ""
+    return i18n.t(
+        "Vengo de una conversación sin proyecto, «{0}». Te paso "
+        "{1}.{2}\n{3}\n\n{4}\n\nLo que quiero ahora: "
+    ).format(titulo, que, sin_adjuntos, i18n.t(AVISO_CITA), cita)
 
 
 def rutas(
@@ -138,21 +139,23 @@ def rutas(
         if doc is None:
             raise KeyError(sid)
         if doc["data"].get("scope") != "":
-            raise ValueError("solo una conversación sin proyecto se lleva a un proyecto")
+            raise ValueError(i18n.t("solo una conversación sin proyecto se lleva a un proyecto"))
         if scope not in cfg.scopes:
-            raise ValueError(f"proyecto desconocido: {scope}")
+            raise ValueError(i18n.t("proyecto desconocido: {0}").format(scope))
         runs = store.query("runs", [("session", "==", sid)], sin=("steps",))
         hablado = mensajes(runs)
         if not hablado:
-            raise ValueError("en esta conversación aún no hay nada que llevar")
+            raise ValueError(i18n.t("en esta conversación aún no hay nada que llevar"))
         if sid in en_curso:
-            raise ErrorHttp(409, {"error": "en curso", "detalle": "Ya la estoy resumiendo."})
+            raise ErrorHttp(
+                409, {"error": i18n.t("en curso"), "detalle": i18n.t("Ya la estoy resumiendo.")}
+            )
         en_curso.add(sid)
         try:
             resumen = await _resumir(material(hablado))
         finally:
             en_curso.discard(sid)
-        titulo = str(doc["data"].get("title") or "Sin título")
+        titulo = str(doc["data"].get("title") or i18n.t("Sin título"))
         nueva = runner.new_session(scope, titulo, None, cfg.owner_de(scope))
         _cambiar(
             nueva,

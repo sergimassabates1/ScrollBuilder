@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 TAMANO_MAX = 20 * 1024 * 1024  # por archivo; el túnel de Cloudflare admite hasta 100 MB
 POR_MENSAJE_MAX = 10
 CUOTA_MAX = 2 * 1024 * 1024 * 1024  # toda la carpeta: subir sin parar no llena el disco del PC
@@ -69,7 +71,7 @@ class Adjuntos:
         self.carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
         ocupado = sum(f.stat().st_size for f in self.carpeta.iterdir() if f.is_file())
         if ocupado >= CUOTA_MAX:
-            raise Lleno(f"la carpeta de adjuntos ya ocupa {_tamano(ocupado)}")
+            raise Lleno(i18n.t("la carpeta de adjuntos ya ocupa {0}").format(_tamano(ocupado)))
         nombre = _nombre(nombre)
         aid = uuid.uuid4().hex
         destino = self.carpeta / f"{aid}.{_ext(nombre)}"
@@ -80,10 +82,10 @@ class Adjuntos:
                 async for trozo in trozos:
                     total += len(trozo)
                     if total > TAMANO_MAX:
-                        raise Demasiado(f"el archivo supera {_tamano(TAMANO_MAX)}")
+                        raise Demasiado(i18n.t("el archivo supera {0}").format(_tamano(TAMANO_MAX)))
                     f.write(trozo)
             if total == 0:
-                raise ValueError("archivo vacío")
+                raise ValueError(i18n.t("archivo vacío"))
             parcial.rename(destino)
         finally:
             parcial.unlink(missing_ok=True)
@@ -116,7 +118,7 @@ class Adjuntos:
         if ids is None:
             return []
         if not isinstance(ids, list) or len(ids) > POR_MENSAJE_MAX:
-            raise ValueError(f"adjuntos: una lista de hasta {POR_MENSAJE_MAX}")
+            raise ValueError(i18n.t("adjuntos: una lista de hasta {0}").format(POR_MENSAJE_MAX))
         vistos: list[str] = []
         for aid in ids:
             if aid not in vistos:

@@ -35,6 +35,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 IMAP_HOST = "imap.gmail.com"
 SMTP_HOST = "smtp.gmail.com"
 TIMEOUT_S = 20
@@ -55,13 +57,13 @@ class ErrorCorreo(ValueError):
 
 def _texto_error(exc: BaseException) -> str:
     if isinstance(exc, imaplib.IMAP4.error | smtplib.SMTPAuthenticationError):
-        return (
+        return i18n.t(
             "Google rechazó el correo o la contraseña de aplicación: comprueba que es una "
             "contraseña de aplicación (16 letras) y que la verificación en dos pasos sigue activa"
         )
     if isinstance(exc, smtplib.SMTPException):
-        return f"Google no aceptó el envío ({str(exc)[:120]})"
-    return "no se pudo hablar con Gmail (sin red o tarda demasiado)"
+        return i18n.t("Google no aceptó el envío ({0})").format(str(exc)[:120])
+    return i18n.t("no se pudo hablar con Gmail (sin red o tarda demasiado)")
 
 
 @contextlib.contextmanager
@@ -79,7 +81,9 @@ def _imap(email: str, clave: str) -> Any:
     try:
         yield m
     except imaplib.IMAP4.error as exc:  # ya dentro: es la operación, no la contraseña
-        raise ErrorCorreo(f"Gmail rechazó la operación ({str(exc)[:100]})") from None
+        raise ErrorCorreo(
+            i18n.t("Gmail rechazó la operación ({0})").format(str(exc)[:100])
+        ) from None
     except (OSError, TimeoutError) as exc:
         raise ErrorCorreo(_texto_error(exc)) from None
     finally:
@@ -102,7 +106,7 @@ def _carpeta_todos(m: Any) -> str:
 def _abrir_lectura(m: Any) -> None:
     typ, _ = m.select(f'"{_carpeta_todos(m)}"', readonly=True)  # EXAMINE: no cambia nada
     if typ != "OK":
-        raise ErrorCorreo("no se pudo abrir el buzón de Gmail")
+        raise ErrorCorreo(i18n.t("no se pudo abrir el buzón de Gmail"))
 
 
 def _decodifica(valor: Any) -> str:
@@ -121,8 +125,14 @@ def probar(email: str, clave: str) -> str:
         with smtplib.SMTP_SSL(SMTP_HOST, 465, timeout=TIMEOUT_S) as s:
             s.login(email, clave)
     except (smtplib.SMTPException, OSError, TimeoutError) as exc:
-        raise ErrorCorreo(f"se puede leer pero no enviar: {_texto_error(exc)}") from None
-    return f"Conectado · {email} · {total:,} correos en la bandeja de entrada".replace(",", ".")
+        raise ErrorCorreo(
+            i18n.t("se puede leer pero no enviar: {0}").format(_texto_error(exc))
+        ) from None
+    return (
+        i18n.t("Conectado · {0} · {1} correos en la bandeja de entrada")
+        .format(email, format(total, ","))
+        .replace(",", ".")
+    )
 
 
 def buscar(email: str, clave: str, consulta: str, maximo: int = 10) -> list[dict[str, str]]:
@@ -192,7 +202,7 @@ def leer(email: str, clave: str, uid: str) -> dict[str, Any]:
         raise ErrorCorreo(f"no existe el correo {uid}")
     msg = message_from_bytes(crudo, policy=policy.default)
     texto = _a_texto(msg)
-    adjuntos = [a.get_filename() or "sin nombre" for a in msg.iter_attachments()]
+    adjuntos = [a.get_filename() or i18n.t("sin nombre") for a in msg.iter_attachments()]
     return {
         "id": str(uid),
         "de": _decodifica(msg["From"]),
@@ -364,9 +374,9 @@ class Pendientes:
         try:
             borrador = json.loads(en_curso.read_text(encoding="utf-8"))
             if not hmac.compare_digest(self.huella(borrador), str(huella)):
-                raise ErrorCorreo("el correo cambió desde que lo viste: revísalo de nuevo")
+                raise ErrorCorreo(i18n.t("el correo cambió desde que lo viste: revísalo de nuevo"))
             if ahora - datetime.fromisoformat(borrador["creado"]) > CADUCA:
-                raise ErrorCorreo("el correo caducó: pídelo de nuevo")
+                raise ErrorCorreo(i18n.t("el correo caducó: pídelo de nuevo"))
             borrador = {**borrador, **validar_borrador(borrador)}  # por si el fichero se tocó
             enviar(email, clave, borrador)
         except BaseException:

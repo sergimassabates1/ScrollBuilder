@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from bandeja import bandeja
+from bandeja import bandeja, i18n
 from bandeja.bloqueo_pc import NOMBRE as BLOQUEO_PC
 from bandeja.store import Store
 
@@ -108,7 +108,7 @@ def cifrar(
     ua_publica = desb64(p256dh)
     secreto_auth = desb64(auth)
     if len(ua_publica) != 65 or len(secreto_auth) != 16:
-        raise ValueError("suscripción inválida: claves con longitud incorrecta")
+        raise ValueError(i18n.t("suscripción inválida: claves con longitud incorrecta"))
     privada = efimera or ec.generate_private_key(ec.SECP256R1())
     publica = _punto(privada.public_key())
     sal = sal or os.urandom(16)
@@ -146,13 +146,13 @@ def autorizacion(
 
 def endpoint_valido(endpoint: Any) -> str:
     if not isinstance(endpoint, str) or len(endpoint) > 1000:
-        raise ValueError("endpoint inválido")
+        raise ValueError(i18n.t("endpoint inválido"))
     partes = urlsplit(endpoint)
     host = (partes.hostname or "").lower()
     if partes.scheme != "https" or partes.port not in (None, 443) or partes.username:
-        raise ValueError("endpoint inválido: solo https")
+        raise ValueError(i18n.t("endpoint inválido: solo https"))
     if not any(host == s or host.endswith("." + s) for s in SERVICIOS):
-        raise ValueError(f"endpoint de un servicio de push desconocido: {host}")
+        raise ValueError(i18n.t("endpoint de un servicio de push desconocido: {0}").format(host))
     return endpoint
 
 
@@ -197,7 +197,7 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
         if not al_momento(it):
             continue
         out[f"t:{it['id']}|{it.get('text') or ''}"] = {
-            "title": f"Pregunta para ti: {it['title']}",
+            "title": i18n.t("Pregunta para ti: {0}").format(it["title"]),
             "body": str(it.get("text") or ""),
             "tag": TAG,
             "tarea": it["id"],
@@ -212,9 +212,9 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
         if it.get("bloqueoPc"):
             titulo = f"{BLOQUEO_PC}: {it['title']}"
         elif con_imagen:
-            titulo = f"Elige concepto: {it['title']}"
+            titulo = i18n.t("Elige concepto: {0}").format(it["title"])
         else:
-            titulo = f"Pregunta en «{it['title']}»"
+            titulo = i18n.t("Pregunta en «{0}»").format(it["title"])
         out[f"c:{it['id']}"] = {
             "title": titulo,
             "body": str(primera.get("question") or ""),
@@ -225,8 +225,10 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
         }
     for it in b["visuales_por_juzgar"]:
         out[f"v:{it['id']}"] = {
-            "title": f"{_QUE.get(it['clase'], 'Imagen')} por juzgar: {it['titulo'] or it['title']}",
-            "body": str(it.get("nota") or f"En «{it['title']}»"),
+            "title": i18n.t("{0} por juzgar: {1}").format(
+                _QUE.get(it["clase"], "Imagen"), it["titulo"] or it["title"]
+            ),
+            "body": str(it.get("nota") or i18n.t("En «{0}»").format(it["title"])),
             "tag": TAG,
             "mazo": it["key"],
             "imagen": False,
@@ -237,7 +239,7 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
 def _aviso_agrupado(titulos: list[str], total: int) -> dict[str, Any]:
     """«3 cosas nuevas por decidir», con los títulos de lo último de cuerpo; abre el mazo."""
     return {
-        "title": f"{total} cosas nuevas por decidir",
+        "title": i18n.t("{0} cosas nuevas por decidir").format(total),
         "body": " · ".join(titulos),
         "tag": TAG,
         "mazo": "",
@@ -320,13 +322,13 @@ class Push:
 
     def suscribir(self, sub: Any, ahora: datetime) -> None:
         if not isinstance(sub, dict) or not isinstance(sub.get("keys"), dict):
-            raise ValueError("suscripción inválida")
+            raise ValueError(i18n.t("suscripción inválida"))
         endpoint = endpoint_valido(sub.get("endpoint"))
         p256dh, auth = sub["keys"].get("p256dh"), sub["keys"].get("auth")
         if not isinstance(p256dh, str) or not isinstance(auth, str):
-            raise ValueError("suscripción inválida: faltan las claves")
+            raise ValueError(i18n.t("suscripción inválida: faltan las claves"))
         if len(p256dh) > CLAVE_MAX or len(auth) > CLAVE_MAX:
-            raise ValueError("suscripción inválida: claves demasiado largas")
+            raise ValueError(i18n.t("suscripción inválida: claves demasiado largas"))
         cifrar(b"", p256dh, auth)  # solo comprueba que las claves sirven; falla con ValueError
         with self._candado:
             datos = self._leer()
@@ -401,8 +403,8 @@ class Push:
     def probar(self) -> dict[str, int]:
         return self.avisar(
             {
-                "title": "Avisos activados",
-                "body": "Te avisaré aquí cuando el equipo te necesite.",
+                "title": i18n.t("Avisos activados"),
+                "body": i18n.t("Te avisaré aquí cuando el equipo te necesite."),
                 "tag": "sb-prueba",
             }
         )

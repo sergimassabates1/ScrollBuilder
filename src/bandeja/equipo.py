@@ -13,6 +13,8 @@ import subprocess
 from importlib.util import find_spec
 from typing import Any
 
+from bandeja import i18n
+
 # large-v3 en float16 ocupa unos 3 GB de la GPU; con margen para el resto de lo que haya abierto.
 VRAM_MIN_MB = 4096
 NVIDIA_SMI_TIMEOUT_S = 5
@@ -83,18 +85,22 @@ def recomendar(equipo: dict[str, Any]) -> dict[str, Any]:
             "modelo": "large-v3",
             "dispositivo": "cuda",
             "compute_type": "float16",
-            "motivo": f"{gpu['nombre']} con {libre:.0f} GB libres",
+            "motivo": i18n.t("{0} con {1} GB libres").format(gpu["nombre"], format(libre, ".0f")),
             "aviso": None,
         }
     if equipo.get("cuda") and gpu:
-        motivo = f"{gpu['nombre']} con poca memoria libre ({gpu['vram_libre_mb']} MB)"
+        motivo = i18n.t("{0} con poca memoria libre ({1} MB)").format(
+            gpu["nombre"], gpu["vram_libre_mb"]
+        )
     else:
-        motivo = f"solo procesador ({equipo.get('hilos', 1)} hilos)"
+        motivo = i18n.t("solo procesador ({0} hilos)").format(equipo.get("hilos", 1))
     return {
         "modelo": "small",
         "dispositivo": "cpu",
         "compute_type": "int8",
         "motivo": motivo,
-        "aviso": "Sin una GPU NVIDIA libre va en el procesador: es más lento y menos preciso "
-        "que en la nube.",
+        "aviso": i18n.t(
+            "Sin una GPU NVIDIA libre va en el procesador: es más lento y menos preciso "
+            "que en la nube."
+        ),
     }

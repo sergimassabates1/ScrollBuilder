@@ -29,8 +29,10 @@ class RunnerQueResponde(RunnerFalso):
         return rid
 
 
-@pytest.mark.parametrize("ancho", [390, 1280])
-def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+def instalacion_nueva(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Config, Path, Store, Path]:
+    """Una instalación recién hecha, con dos carpetas con git que ofrecer como proyecto."""
     casa = tmp_path / "casa"
     for rel in ("proyectos/mi-tienda", "proyectos/blog"):
         (casa / rel / ".git").mkdir(parents=True)
@@ -50,6 +52,12 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     cfg.opencode_claves = tmp_path / "claves" / "opencode.json"
     cfg.push_path = tmp_path / "claves" / "webpush.json"
     store = Store(tmp_path / "t.db")
+    return cfg, ruta, store, casa
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     registro = registro_de(cfg)
     with servidor(
         tmp_path,
@@ -75,7 +83,7 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert res["fuera"] == []
     assert ancho < 1001 or "Pregunta algo" in res["buscando"]
     assert res["pasos"] == ["1", "2", "3", "4", "5"] and res["trasSaltar"] == 4
-    assert res["github"] == 5  # los cinco requisitos, todos pendientes en el test
+    assert res["github"].startswith("1 de 5")  # solo el requisito que toca
     assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
     assert "no existe" in res["error"]
     assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["mi-tienda"]
@@ -88,6 +96,20 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert "No queda nada" in res["mazo"]
     assert res["errores"] == []
     assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["mi-tienda", "notas"]
+
+
+def test_la_guia_cabe_en_el_movil_con_cualquier_paso(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    (casa / "proyectos/web/.git").mkdir(parents=True)  # tres: el máximo que ofrece la guía
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+    ) as url:
+        res = guion("primer_uso_alto.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert len(res["pasos"]) == 18  # 2 tamaños: 5 pasos, y GitHub con sus otros 4 requisitos
+    assert [p for p in res["pasos"] if p["sobra"] > 0] == []
+    assert res["errores"] == []
 
 
 def test_sin_config_editable_no_se_ofrece_anadir(tmp_path: Path) -> None:

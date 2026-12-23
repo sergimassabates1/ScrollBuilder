@@ -27,6 +27,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Vista
 from bandeja.reunion import COLECCION, TROZO_MAX, ErrorReunion, Reuniones
 
@@ -87,14 +88,14 @@ def rutas(n: Nucleo) -> list[Route]:
     async def audio(request: Request) -> Response:
         desde = request.query_params.get("desde") or ""
         if not (desde.isascii() and desde.isdigit() and len(desde) < 12):
-            raise ValueError("`desde` es el número de la primera muestra")
+            raise ValueError(i18n.t("`desde` es el número de la primera muestra"))
         pcm = bytearray()
         try:
             async for trozo in request.stream():
                 pcm += trozo
                 if len(pcm) > TROZO_MAX:
                     raise ErrorHttp(
-                        413, {"error": "grande", "detalle": "El trozo es demasiado largo"}
+                        413, {"error": "grande", "detalle": i18n.t("El trozo es demasiado largo")}
                     )
         except ClientDisconnect:  # mala cobertura: el navegador lo repite
             return Response(status_code=400)
@@ -110,9 +111,9 @@ def rutas(n: Nucleo) -> list[Route]:
         hablantes = cuerpo.get("hablantes")
         titulo = cuerpo.get("titulo")
         if titulo is not None and not isinstance(titulo, str):
-            raise ValueError("el título es un texto")
+            raise ValueError(i18n.t("el título es un texto"))
         if hablantes is not None and not isinstance(hablantes, dict):
-            raise ValueError("`hablantes` es {id: nombre}")
+            raise ValueError(i18n.t("`hablantes` es {id: nombre}"))
         return JSONResponse(
             await asyncio.to_thread(
                 reuniones.renombrar, request.path_params["id"], titulo, hablantes
@@ -178,9 +179,9 @@ def extension(cfg: Config) -> Extension:
     def _ocupada() -> str | None:
         for s in creado:
             if s.curso is not None and s.curso.parar.is_set():
-                return "Se está guardando una reunión. Prueba en unos minutos."
+                return i18n.t("Se está guardando una reunión. Prueba en unos minutos.")
             if s.curso is not None:
-                return "Hay una reunión grabándose. Párala antes de apagar el plugin."
+                return i18n.t("Hay una reunión grabándose. Párala antes de apagar el plugin.")
         return None
 
     return Extension(

@@ -22,7 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import codex, modelos, opencode, pareto
+from bandeja import codex, i18n, modelos, opencode, pareto
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -32,7 +32,7 @@ def vista(store: Store) -> dict[str, Any]:
     cfg = modelos.leer(store)
     return {
         "tipos": [
-            {"id": t, **{k: v for k, v in d.items() if k != "defecto"}}
+            {"id": t, **{k: i18n.t(v) for k, v in d.items() if k != "defecto"}}
             for t, d in modelos.TIPOS.items()
         ],
         "modelos": [{"id": m, **d} for m, d in modelos.MODELOS.items()],
@@ -113,9 +113,9 @@ def catalogo_de_chat(
         nota = ""
         lista: list[dict[str, Any]] = []
         if not instalado:
-            nota = "Falta OpenCode en el PC (npm i -g opencode-ai)."
+            nota = i18n.t("Falta OpenCode en el PC (npm i -g opencode-ai).")
         elif pid == "opencode-go" and not clave:
-            nota = "Sin conectar: pon la clave en Integraciones."
+            nota = i18n.t("Sin conectar: pon la clave en Integraciones.")
         else:
             try:
                 if not pedidos[pid].done():
@@ -123,16 +123,16 @@ def catalogo_de_chat(
                 lista = pedidos[pid].result()
             except OSError:
                 nota = (
-                    "No está abierto en este equipo."
+                    i18n.t("No está abierto en este equipo.")
                     if pid in opencode.LOCALES
-                    else "No se pudo leer su lista de modelos."
+                    else i18n.t("No se pudo leer su lista de modelos.")
                 )
             else:
                 if pid == "opencode" and not clave:
                     lista = [m for m in lista if m["gratis"]]
-                    nota = "Sin clave: solo los gratis."
+                    nota = i18n.t("Sin clave: solo los gratis.")
                 elif pid in opencode.LOCALES and not lista:
-                    nota = "Abierto, pero sin ningún modelo de chat cargado."
+                    nota = i18n.t("Abierto, pero sin ningún modelo de chat cargado.")
         grupos.append(
             _grupo(
                 pid,
@@ -144,13 +144,15 @@ def catalogo_de_chat(
     suyos: list[dict[str, str]] = []
     if de_codex:  # con sesión: el de por defecto siempre; el resto, si el CLI ya contestó
         listos = de_codex.result() if de_codex.done() else []
-        listos = listos or [{"ref": codex.POR_DEFECTO, "nombre": "Modelo por defecto"}]
+        listos = listos or [{"ref": codex.POR_DEFECTO, "nombre": i18n.t("Modelo por defecto")}]
         suyos = [{"ref": m["ref"], "nombre": m["nombre"], "detalle": ""} for m in listos]
     nota = ""
     if not cx["sesion"]:
-        nota = "Sin sesión: ejecuta `codex login` en la terminal del PC."
+        nota = i18n.t("Sin sesión: ejecuta `codex login` en la terminal del PC.")
     elif cx["claveApi"]:
-        nota = "Con clave de API se cobra por uso: entra con `codex login` y tu suscripción."
+        nota = i18n.t(
+            "Con clave de API se cobra por uso: entra con `codex login` y tu suscripción."
+        )
     if cx["instalado"]:
         grupos.insert(1, _grupo(codex.PROVEEDOR, "suscripcion", suyos, nota, nombre="Codex"))
     orden = {"suscripcion": 0, "api": 1, "local": 2}
@@ -182,7 +184,7 @@ def rutas(
         elif isinstance(body.get("cambios"), dict):
             modelos.guardar(store, body["cambios"], if_version=v, by=modelos.QUIEN)
         else:
-            raise ValueError("falta orden o cambios")
+            raise ValueError(i18n.t("falta orden o cambios"))
         return JSONResponse(vista(store))
 
     @protegido(False)

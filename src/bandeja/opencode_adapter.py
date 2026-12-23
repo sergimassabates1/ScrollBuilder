@@ -34,7 +34,7 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from bandeja import codex, codex_adapter, opencode
+from bandeja import codex, codex_adapter, i18n, opencode
 
 # Nombres de herramienta de OpenCode → los de Claude Code, que el directo ya sabe resumir.
 HERRAMIENTAS = {
@@ -526,9 +526,9 @@ def correr(
     pendiente = list(opencode.disponibles(usables, agotados.activos(), con_clave=con_clave))
     if not pendiente:
         if con_codex and not con_codex["instalado"]:
-            error_final = codex.NO_INSTALADO
+            error_final = i18n.t(codex.NO_INSTALADO)
         elif con_codex and not con_codex["sesion"]:
-            error_final = codex.SIN_SESION
+            error_final = i18n.t(codex.SIN_SESION)
         elif not binario and any(opencode.es_opencode(r) for r in cadena):
             error_final = "OpenCode no está instalado en el PC (npm i -g opencode-ai)."
         else:

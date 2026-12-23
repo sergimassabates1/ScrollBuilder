@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import opencode
+from bandeja import i18n, opencode
 
 BIN = "codex"
 ENV_BIN = "BANDEJA_CODEX_BIN"
@@ -165,7 +165,11 @@ _cache_modelos: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 def modelos(*, refrescar: bool = False) -> list[dict[str, Any]]:
     """El modelo por defecto del CLI y, detrás, los que el propio CLI liste. Sin lista (versión
     antigua, sin red), solo el de por defecto: aquí no se inventan nombres."""
-    por_defecto = {"ref": POR_DEFECTO, "nombre": "Modelo por defecto", "proveedor": PROVEEDOR}
+    por_defecto = {
+        "ref": POR_DEFECTO,
+        "nombre": i18n.t("Modelo por defecto"),
+        "proveedor": PROVEEDOR,
+    }
     ruta = binario()
     if ruta is None:
         return [por_defecto]
@@ -211,12 +215,16 @@ def clasificar(mensaje: str) -> opencode.Fallo:
     """El mensaje de un `turn.failed` → `clave` (sin sesión), `limite`, `modelo` u `otro`."""
     corto = " ".join(mensaje.split())[:300]
     if _LIMITE.search(mensaje):
-        return opencode.Fallo("limite", f"Se agotó el límite de tu plan de ChatGPT ({corto})", None)
+        return opencode.Fallo(
+            "limite", i18n.t("Se agotó el límite de tu plan de ChatGPT ({0})").format(corto), None
+        )
     if _SESION.search(mensaje):
-        return opencode.Fallo("clave", SIN_SESION, None)
+        return opencode.Fallo("clave", i18n.t(SIN_SESION), None)
     if _MODELO.search(mensaje):
-        return opencode.Fallo("modelo", f"Tu plan no tiene ese modelo ({corto})", None)
-    return opencode.Fallo("otro", corto or "error de Codex", None)
+        return opencode.Fallo(
+            "modelo", i18n.t("Tu plan no tiene ese modelo ({0})").format(corto), None
+        )
+    return opencode.Fallo("otro", corto or i18n.t("error de Codex"), None)
 
 
 def hasta_del_limite(mensaje: str, ahora: datetime) -> datetime:

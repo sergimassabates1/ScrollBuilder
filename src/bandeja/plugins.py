@@ -38,6 +38,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from bandeja import i18n
+
 FORMATO = 1
 MANIFIESTO = "bandeja-plugin.json"
 INDICE = "index.html"
@@ -262,7 +264,7 @@ def _invalido(detalle: str) -> ErrorPlugin:
 
 def valida_id(valor: object) -> str:
     if not isinstance(valor, str) or not _ID.fullmatch(valor):
-        raise _invalido("el id son de 2 a 40 minúsculas, cifras o «-»")
+        raise _invalido(i18n.t("el id son de 2 a 40 minúsculas, cifras o «-»"))
     return valor
 
 
@@ -350,7 +352,7 @@ def _borrador(texto: str) -> str:
     """El borrador sin huecos: cien líneas en blanco esconderían lo que va debajo."""
     texto = texto.replace("\r\n", "\n").strip()
     if _oculto(texto):
-        raise _invalido("el borrador lleva letras que no se ven")
+        raise _invalido(i18n.t("el borrador lleva letras que no se ven"))
     texto = re.sub(r"[^\S\n]{9,}", " ", texto)
     return re.sub(r"\n(?:[^\S\n]*\n){2,}", "\n\n", texto)
 
@@ -365,11 +367,17 @@ def _linea(datos: Mapping[str, Any], clave: str, tope: int) -> str:
         or "\t" in valor
         or _oculto(valor)
     ):
-        raise _invalido(f"{MANIFIESTO}: «{clave}» es un texto de una línea de 1 a {tope} letras")
+        raise _invalido(
+            i18n.t("{0}: «{1}» es un texto de una línea de 1 a {2} letras").format(
+                MANIFIESTO, clave, tope
+            )
+        )
     try:
         valor.encode()
     except UnicodeEncodeError:
-        raise _invalido(f"{MANIFIESTO}: «{clave}» tiene letras que no son texto") from None
+        raise _invalido(
+            i18n.t("{0}: «{1}» tiene letras que no son texto").format(MANIFIESTO, clave)
+        ) from None
     return valor.strip()
 
 
@@ -390,19 +398,21 @@ def _leer_escucha(datos: Mapping[str, Any]) -> dict[str, Any] | None:
     pide = "chat.escuchar" in datos["permisos"]
     if "escucha" not in datos:
         if pide:
-            raise _invalido(f"{MANIFIESTO}: con «chat.escuchar» falta «escucha»")
+            raise _invalido(i18n.t("{0}: con «chat.escuchar» falta «escucha»").format(MANIFIESTO))
         return None
     escucha = datos["escucha"]
     if not pide:
-        raise _invalido(f"{MANIFIESTO}: «escucha» necesita el permiso «chat.escuchar»")
+        raise _invalido(
+            i18n.t("{0}: «escucha» necesita el permiso «chat.escuchar»").format(MANIFIESTO)
+        )
     if not isinstance(escucha, dict) or set(escucha) != {"cuando", "ejemplo"}:
-        raise _invalido(f"{MANIFIESTO}: «escucha» lleva «cuando» y «ejemplo»")
+        raise _invalido(i18n.t("{0}: «escucha» lleva «cuando» y «ejemplo»").format(MANIFIESTO))
     ejemplo = escucha["ejemplo"]
     try:
         texto = json.dumps(ejemplo, ensure_ascii=False, allow_nan=False)
         texto.encode()
     except (ValueError, RecursionError):
-        raise _invalido(f"{MANIFIESTO}: «ejemplo» no es un JSON válido") from None
+        raise _invalido(i18n.t("{0}: «ejemplo» no es un JSON válido").format(MANIFIESTO)) from None
     if (
         not isinstance(ejemplo, dict)
         or not ejemplo
@@ -411,8 +421,10 @@ def _leer_escucha(datos: Mapping[str, Any]) -> dict[str, Any] | None:
         or not _ejemplo_util(ejemplo)
     ):
         raise _invalido(
-            f"{MANIFIESTO}: «ejemplo» es un objeto de hasta {EJEMPLO_MAX} letras, sin listas "
-            "vacías ni valores nulos"
+            i18n.t(
+                "{0}: «ejemplo» es un objeto de hasta {1} letras, sin listas "
+                "vacías ni valores nulos"
+            ).format(MANIFIESTO, EJEMPLO_MAX)
         )
     return {"cuando": _linea(escucha, "cuando", CUANDO_MAX), "ejemplo": ejemplo}
 
@@ -423,20 +435,28 @@ def _leer_listas(datos: Mapping[str, Any]) -> dict[str, Any] | None:
     enseñan sin JSON y se comprueban de uno en uno."""
     ve, cambia = ("datos.ver" in datos["permisos"], "datos.cambiar" in datos["permisos"])
     if cambia and not ve:
-        raise _invalido(f"{MANIFIESTO}: «datos.cambiar» necesita también «datos.ver»")
+        raise _invalido(
+            i18n.t("{0}: «datos.cambiar» necesita también «datos.ver»").format(MANIFIESTO)
+        )
     if ve != ("datos" in datos):
-        raise _invalido(f"{MANIFIESTO}: «datos» y el permiso «datos.ver» van juntos")
+        raise _invalido(
+            i18n.t("{0}: «datos» y el permiso «datos.ver» van juntos").format(MANIFIESTO)
+        )
     if not ve:
         return None
     listas = datos["datos"]
     if not isinstance(listas, dict) or not 1 <= len(listas) <= LISTAS_MAX:
-        raise _invalido(f"{MANIFIESTO}: «datos» lleva de 1 a {LISTAS_MAX} listas")
+        raise _invalido(
+            i18n.t("{0}: «datos» lleva de 1 a {1} listas").format(MANIFIESTO, LISTAS_MAX)
+        )
     out = {}
     for nombre, lista in listas.items():
         if not _CAMPO.fullmatch(nombre) or _oculto(nombre):
-            raise _invalido(f"{MANIFIESTO}: {nombre!r} no vale como nombre de una lista")
+            raise _invalido(
+                i18n.t("{0}: {1} no vale como nombre de una lista").format(MANIFIESTO, repr(nombre))
+            )
         if not isinstance(lista, dict) or set(lista) != {"que", "ejemplo"}:
-            raise _invalido(f"{MANIFIESTO}: «{nombre}» lleva «que» y «ejemplo»")
+            raise _invalido(i18n.t("{0}: «{1}» lleva «que» y «ejemplo»").format(MANIFIESTO, nombre))
         ejemplo = lista["ejemplo"]
         if (
             not isinstance(ejemplo, dict)
@@ -449,15 +469,17 @@ def _leer_listas(datos: Mapping[str, Any]) -> dict[str, Any] | None:
             or any(isinstance(v, str) and ("\n" in v or "\t" in v) for v in ejemplo.values())
         ):
             raise _invalido(
-                f"{MANIFIESTO}: el ejemplo de «{nombre}» lleva de 1 a {CAMPOS_MAX} campos con un "
-                f"texto, un número o true/false (sin «id»), hasta {EJEMPLO_MAX} letras"
+                i18n.t(
+                    "{0}: el ejemplo de «{1}» lleva de 1 a {2} campos con un texto, un "
+                    "número o true/false (sin «id»), hasta {3} letras"
+                ).format(MANIFIESTO, nombre, CAMPOS_MAX, EJEMPLO_MAX)
             )
         out[nombre] = {"que": _linea(lista, "que", QUE_MAX), "ejemplo": dict(ejemplo)}
     return out
 
 
 def _llano(valor: object) -> str:
-    return ("sí" if valor else "no") if isinstance(valor, bool) else str(valor)
+    return (i18n.t("sí") if valor else "no") if isinstance(valor, bool) else str(valor)
 
 
 def _campo_malo(ejemplo: Any, valor: Any, donde: str) -> str | None:
@@ -466,20 +488,20 @@ def _campo_malo(ejemplo: Any, valor: Any, donde: str) -> str | None:
     if mal := _distinto(ejemplo, valor, donde):
         return mal
     if isinstance(valor, float) and not math.isfinite(valor):
-        return f"{donde} es un número"
+        return i18n.t("{0} es un número").format(donde)
     if not isinstance(valor, str):
         return None
     if len(valor) > CAMPO_MAX:
-        return f"{donde} pasa de {CAMPO_MAX} letras"
+        return i18n.t("{0} pasa de {1} letras").format(donde, CAMPO_MAX)
     if _FECHA.fullmatch(ejemplo):
         try:
             if _FECHA.fullmatch(valor) and datetime.strptime(valor, "%Y-%m-%d"):
                 return None
         except ValueError:
             pass
-        return f"{donde} es una fecha como 2026-12-24"
+        return i18n.t("{0} es una fecha como 2026-12-24").format(donde)
     if _HORA.fullmatch(ejemplo) and not _HORA.fullmatch(valor):
-        return f"{donde} es una hora como 17:30"
+        return i18n.t("{0} es una hora como 17:30").format(donde)
     return None
 
 
@@ -487,10 +509,12 @@ def _leer_nombres_skills(datos: Mapping[str, Any]) -> tuple[str, ...]:
     pide = "chat.skills" in datos["permisos"]
     if "skills" not in datos:
         if pide:
-            raise _invalido(f"{MANIFIESTO}: con «chat.skills» falta «skills»")
+            raise _invalido(i18n.t("{0}: con «chat.skills» falta «skills»").format(MANIFIESTO))
         return ()
     if not pide:
-        raise _invalido(f"{MANIFIESTO}: «skills» necesita el permiso «chat.skills»")
+        raise _invalido(
+            i18n.t("{0}: «skills» necesita el permiso «chat.skills»").format(MANIFIESTO)
+        )
     skills = datos["skills"]
     if (
         not isinstance(skills, list)
@@ -499,8 +523,10 @@ def _leer_nombres_skills(datos: Mapping[str, Any]) -> tuple[str, ...]:
         or len(set(skills)) != len(skills)
     ):
         raise _invalido(
-            f"{MANIFIESTO}: «skills» es una lista de 1 a {SKILLS_MAX} nombres de carpeta de "
-            "skills/, en minúsculas, cifras o «-»"
+            i18n.t(
+                "{0}: «skills» es una lista de 1 a {1} nombres de carpeta de "
+                "skills/, en minúsculas, cifras o «-»"
+            ).format(MANIFIESTO, SKILLS_MAX)
         )
     return tuple(skills)
 
@@ -520,7 +546,7 @@ def _contraste(a: str, b: str) -> float:
 def _leer_colores(datos: object) -> dict[str, dict[str, str]]:
     donde = f"{MANIFIESTO}: «colores»"
     if not isinstance(datos, dict) or not datos or set(datos) - set(TEMAS):
-        raise _invalido(f"{donde} lleva «claro», «oscuro» o los dos")
+        raise _invalido(i18n.t("{0} lleva «claro», «oscuro» o los dos").format(donde))
     for tema, colores in datos.items():
         if (
             not isinstance(colores, dict)
@@ -528,7 +554,9 @@ def _leer_colores(datos: object) -> dict[str, dict[str, str]]:
             or set(colores) - set(COLORES)
             or not all(isinstance(c, str) and _COLOR.fullmatch(c) for c in colores.values())
         ):
-            raise _invalido(f"{donde}: {', '.join(COLORES)} son colores como #b4451f")
+            raise _invalido(
+                i18n.t("{0}: {1} son colores como #b4451f").format(donde, ", ".join(COLORES))
+            )
         t = {**TEMAS[tema], **colores}
         # Pares que se leen juntos en la app, con el mínimo de cada uno.
         for tinta, papel, minimo in (
@@ -542,8 +570,10 @@ def _leer_colores(datos: object) -> dict[str, dict[str, str]]:
         ):
             if _contraste(t[tinta], t[papel]) < minimo:
                 raise _invalido(
-                    f"{donde}: en {tema} no se leería ({tinta} sobre {papel}); "
-                    "usa un fondo más cercano al de serie o un acento con más contraste"
+                    i18n.t(
+                        "{0}: en {1} no se leería ({2} sobre {3}); usa un fondo más "
+                        "cercano al de serie o un acento con más contraste"
+                    ).format(donde, tema, tinta, papel)
                 )
     return {tema: dict(colores) for tema, colores in datos.items()}
 
@@ -554,15 +584,19 @@ def _leer_espacio(datos: Mapping[str, Any]) -> dict[str, Any] | None:
     permisos = datos["permisos"]
     if "espacio" not in datos:
         if pide := [p for p in permisos if p.startswith("espacio.")]:
-            raise _invalido(f"{MANIFIESTO}: con «{pide[0]}» falta «espacio»")
+            raise _invalido(i18n.t("{0}: con «{1}» falta «espacio»").format(MANIFIESTO, pide[0]))
         return None
     if "espacio.interfaz" not in permisos:
-        raise _invalido(f"{MANIFIESTO}: «espacio» necesita el permiso «espacio.interfaz»")
+        raise _invalido(
+            i18n.t("{0}: «espacio» necesita el permiso «espacio.interfaz»").format(MANIFIESTO)
+        )
     espacio = datos["espacio"]
     claves = {"barra", "colores", "instrucciones"}
     if not isinstance(espacio, dict) or "barra" not in espacio or set(espacio) - claves:
         raise _invalido(
-            f"{MANIFIESTO}: «espacio» lleva «barra» y, si quiere, colores e instrucciones"
+            i18n.t("{0}: «espacio» lleva «barra» y, si quiere, colores e instrucciones").format(
+                MANIFIESTO
+            )
         )
     barra = espacio["barra"]
     if (
@@ -571,13 +605,17 @@ def _leer_espacio(datos: Mapping[str, Any]) -> dict[str, Any] | None:
         or not all(isinstance(b, dict) and set(b) == {"vista", "nombre"} for b in barra)
     ):
         raise _invalido(
-            f"{MANIFIESTO}: «barra» es de 1 a {BARRA_MAX} entradas con «vista» y «nombre»"
+            i18n.t("{0}: «barra» es de 1 a {1} entradas con «vista» y «nombre»").format(
+                MANIFIESTO, BARRA_MAX
+            )
         )
     vistas = [b["vista"] for b in barra]
     if not all(isinstance(v, str) and (v == "plugin" or v in PIEZAS) for v in vistas):
-        raise _invalido(f"{MANIFIESTO}: «vista» es «plugin», {', '.join(PIEZAS)}")
+        raise _invalido(
+            i18n.t("{0}: «vista» es «plugin», {1}").format(MANIFIESTO, ", ".join(PIEZAS))
+        )
     if len(set(vistas)) != len(vistas):
-        raise _invalido(f"{MANIFIESTO}: una «vista» sale una sola vez en «barra»")
+        raise _invalido(i18n.t("{0}: una «vista» sale una sola vez en «barra»").format(MANIFIESTO))
     limpia = [{"vista": b["vista"], "nombre": _linea(b, "nombre", 14)} for b in barra]
     for b in limpia:
         # Su pantalla no pasa por una de la app, ni una pieza de la app por otra.
@@ -588,7 +626,9 @@ def _leer_espacio(datos: Mapping[str, Any]) -> dict[str, Any] | None:
             or llano.startswith(("volver", "salir"))
         ):
             raise _invalido(
-                f"{MANIFIESTO}: «{b['nombre']}» se confunde con otra vista de Scroll Builder"
+                i18n.t("{0}: «{1}» se confunde con otra vista de Scroll Builder").format(
+                    MANIFIESTO, b["nombre"]
+                )
             )
     out: dict[str, Any] = {"barra": limpia}
     if "colores" in espacio:
@@ -596,7 +636,9 @@ def _leer_espacio(datos: Mapping[str, Any]) -> dict[str, Any] | None:
     pide_texto = "espacio.instrucciones" in permisos
     if pide_texto != ("instrucciones" in espacio):
         raise _invalido(
-            f"{MANIFIESTO}: «instrucciones» y el permiso «espacio.instrucciones» van juntos"
+            i18n.t("{0}: «instrucciones» y el permiso «espacio.instrucciones» van juntos").format(
+                MANIFIESTO
+            )
         )
     if pide_texto:
         texto = espacio["instrucciones"]
@@ -608,8 +650,10 @@ def _leer_espacio(datos: Mapping[str, Any]) -> dict[str, Any] | None:
             or ">>>" in texto  # son las marcas entre las que va en el prompt
         ):
             raise _invalido(
-                f"{MANIFIESTO}: «instrucciones» es un texto de 1 a {INSTRUCCIONES_MAX} letras "
-                "sin letras ocultas ni «<<<» o «>>>»"
+                i18n.t(
+                    "{0}: «instrucciones» es un texto de 1 a {1} letras sin letras "
+                    "ocultas ni «<<<» o «>>>»"
+                ).format(MANIFIESTO, INSTRUCCIONES_MAX)
             )
         out["instrucciones"] = texto.strip()
     return out
@@ -645,37 +689,49 @@ def _valor_yaml(crudo: str) -> str | None:
 def leer_skill(nombre: str, crudo: bytes) -> Skill:
     donde = fichero_skill(nombre)
     if len(crudo) > SKILL_MAX:
-        raise _invalido(f"{donde} pasa de {SKILL_MAX // 1024} KB")
+        raise _invalido(i18n.t("{0} pasa de {1} KB").format(donde, SKILL_MAX // 1024))
     try:
         texto = crudo.decode("utf-8-sig").replace("\r\n", "\n")
     except UnicodeDecodeError:
-        raise _invalido(f"{donde} no está en UTF-8") from None
+        raise _invalido(i18n.t("{0} no está en UTF-8").format(donde)) from None
     if _oculto(texto):
-        raise _invalido(f"{donde} lleva letras que no se ven")
+        raise _invalido(i18n.t("{0} lleva letras que no se ven").format(donde))
     partes = re.fullmatch(r"---\n(.*?)\n---[ \t]*\n(.*)", texto, re.DOTALL)
     if partes is None:
-        raise _invalido(f"{donde} empieza con una cabecera «---» con «name» y «description»")
+        raise _invalido(
+            i18n.t("{0} empieza con una cabecera «---» con «name» y «description»").format(donde)
+        )
     datos: dict[str, Any] = {}
     for linea in partes[1].split("\n"):
         clave, dos, valor = linea.partition(":")
         if not dos or clave not in ("name", "description") or clave in datos:
-            raise _invalido(f"{donde}: la cabecera solo lleva «name» y «description», en una línea")
+            raise _invalido(
+                i18n.t("{0}: la cabecera solo lleva «name» y «description», en una línea").format(
+                    donde
+                )
+            )
         datos[clave] = _valor_yaml(valor.strip())
     if datos.get("name") != nombre:
-        raise _invalido(f"{donde}: «name» tiene que ser «{nombre}», como su carpeta")
+        raise _invalido(
+            i18n.t("{0}: «name» tiene que ser «{1}», como su carpeta").format(donde, nombre)
+        )
     descripcion = datos.get("description")
     if not isinstance(descripcion, str) or not 1 <= len(descripcion) <= SKILL_DESCRIPCION_MAX:
-        raise _invalido(f"{donde}: «description» es de 1 a {SKILL_DESCRIPCION_MAX} letras")
+        raise _invalido(
+            i18n.t("{0}: «description» es de 1 a {1} letras").format(donde, SKILL_DESCRIPCION_MAX)
+        )
     if _oculto(descripcion) or "\n" in descripcion or "\t" in descripcion:
-        raise _invalido(f"{donde}: «description» es una línea sin letras ocultas")
+        raise _invalido(i18n.t("{0}: «description» es una línea sin letras ocultas").format(donde))
     cuerpo = partes[2].strip()
     if not cuerpo:
-        raise _invalido(f"{donde} no dice qué hacer")
+        raise _invalido(i18n.t("{0} no dice qué hacer").format(donde))
     todo = f"{descripcion}\n{cuerpo}"
     if _SKILL_ORDEN.search(todo) or "@" in _CORREO.sub("", todo):
         raise _invalido(
-            f"{donde}: una skill no ejecuta órdenes (!`…`) ni abre ficheros (@ruta) al cargarse: "
-            "quita la «@» (solo vale en un correo)"
+            i18n.t(
+                "{0}: una skill no ejecuta órdenes (!`…`) ni abre ficheros (@ruta) "
+                "al cargarse: quita la «@» (solo vale en un correo)"
+            ).format(donde)
         )
     return Skill(nombre, descripcion, cuerpo)
 
@@ -726,21 +782,21 @@ def _distinto(ejemplo: Any, valor: Any, donde: str = "datos") -> str | None:
     """En qué no tiene `valor` la forma de `ejemplo` (mismas claves y tipos), o None si la tiene."""
     if isinstance(ejemplo, dict):
         if not isinstance(valor, dict):
-            return f"{donde} es un objeto"
+            return i18n.t("{0} es un objeto").format(donde)
         if set(valor) != set(ejemplo):
             return f"{donde} lleva exactamente: {', '.join(ejemplo)}"
         partes = ((ejemplo[k], valor[k], f"{donde}.{k}") for k in ejemplo)
     elif isinstance(ejemplo, list):
         if not isinstance(valor, list):
-            return f"{donde} es una lista"
+            return i18n.t("{0} es una lista").format(donde)
         partes = ((ejemplo[0], v, f"{donde}[{i}]") for i, v in enumerate(valor))
     elif isinstance(ejemplo, bool):
-        return None if isinstance(valor, bool) else f"{donde} es true o false"
+        return None if isinstance(valor, bool) else i18n.t("{0} es true o false").format(donde)
     elif isinstance(ejemplo, int | float):
         es_numero = isinstance(valor, int | float) and not isinstance(valor, bool)
-        return None if es_numero else f"{donde} es un número"
+        return None if es_numero else i18n.t("{0} es un número").format(donde)
     else:
-        return None if isinstance(valor, str) else f"{donde} es un texto"
+        return None if isinstance(valor, str) else i18n.t("{0} es un texto").format(donde)
     return next((d for e, v, dd in partes if (d := _distinto(e, v, dd))), None)
 
 
@@ -748,29 +804,35 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
     try:
         datos = json.loads(crudo.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError):
-        raise _invalido(f"{MANIFIESTO} no es un JSON válido en UTF-8") from None
+        raise _invalido(i18n.t("{0} no es un JSON válido en UTF-8").format(MANIFIESTO)) from None
     if not isinstance(datos, dict):
-        raise _invalido(f"{MANIFIESTO} tiene que ser un objeto")
+        raise _invalido(i18n.t("{0} tiene que ser un objeto").format(MANIFIESTO))
     if sobran := sorted(set(datos) - _CLAVES - {"escucha", "skills", "espacio", "datos"}):
         raise _invalido(f"{MANIFIESTO}: clave desconocida {', '.join(map(repr, sobran[:5]))}")
     if faltan := sorted(_CLAVES - set(datos)):
         raise _invalido(f"{MANIFIESTO}: falta {', '.join(faltan)}")
     if type(datos["formato"]) is not int or datos["formato"] != FORMATO:
-        raise _invalido(f"{MANIFIESTO}: «formato» tiene que ser {FORMATO}")
+        raise _invalido(i18n.t("{0}: «formato» tiene que ser {1}").format(MANIFIESTO, FORMATO))
     version = datos["version"]
     if not isinstance(version, str) or not _VERSION.fullmatch(version):
-        raise _invalido(f"{MANIFIESTO}: «version» es del tipo 1.0.0")
+        raise _invalido(i18n.t("{0}: «version» es del tipo 1.0.0").format(MANIFIESTO))
     if datos["licencia"] not in LICENCIAS:
-        raise _invalido(f"{MANIFIESTO}: «licencia» tiene que ser una de {', '.join(LICENCIAS)}")
+        raise _invalido(
+            i18n.t("{0}: «licencia» tiene que ser una de {1}").format(
+                MANIFIESTO, ", ".join(LICENCIAS)
+            )
+        )
     permisos = datos["permisos"]
     if not isinstance(permisos, list) or not all(isinstance(p, str) for p in permisos):
-        raise _invalido(f"{MANIFIESTO}: «permisos» es una lista")
+        raise _invalido(i18n.t("{0}: «permisos» es una lista").format(MANIFIESTO))
     if raros := [p for p in permisos if p not in PERMISOS]:
         raise _invalido(f"{MANIFIESTO}: permiso desconocido {raros[0]!r}")
     nombre = _linea(datos, "nombre", 40)
     if _reservado(nombre):
         raise _invalido(
-            f"{MANIFIESTO}: «nombre» {nombre!r} se confunde con una vista de Scroll Builder"
+            i18n.t("{0}: «nombre» {1} se confunde con una vista de Scroll Builder").format(
+                MANIFIESTO, repr(nombre)
+            )
         )
     return Manifiesto(
         id=valida_id(datos["id"]),
@@ -788,7 +850,7 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
 
 
 def _texto_permiso(permiso: str, m: Manifiesto) -> str:
-    texto = PERMISOS[permiso]
+    texto = i18n.t(PERMISOS[permiso])
     if permiso == "chat.escuchar" and m.escucha:
         # También el ejemplo: va entero al prompt, y ahí también cabe una instrucción.
         ejemplo = json.dumps(m.escucha["ejemplo"], ensure_ascii=False)
@@ -814,7 +876,7 @@ def validar(ficheros: Mapping[str, bytes], skills: bool = True) -> Manifiesto:
     for nombre, crudo in ficheros.items():
         tope = tope_de(nombre)
         if tope is None:
-            raise _invalido(f"fichero no admitido: {nombre}")
+            raise _invalido(i18n.t("fichero no admitido: {0}").format(nombre))
         if len(crudo) > tope:
             raise _demasiado_grande(nombre)
     if MANIFIESTO not in ficheros:
@@ -824,9 +886,9 @@ def validar(ficheros: Mapping[str, bytes], skills: bool = True) -> Manifiesto:
     try:
         ficheros[INDICE].decode("utf-8")
     except UnicodeDecodeError:
-        raise _invalido(f"{INDICE} no está en UTF-8") from None
+        raise _invalido(i18n.t("{0} no está en UTF-8").format(INDICE)) from None
     if ICONO in ficheros and ICONO_PNG in ficheros:
-        raise _invalido(f"deja un solo icono: {ICONO} o {ICONO_PNG}")
+        raise _invalido(i18n.t("deja un solo icono: {0} o {1}").format(ICONO, ICONO_PNG))
     if ICONO_PNG in ficheros:
         limpiar_png(ficheros[ICONO_PNG])
     m = leer_manifiesto(ficheros[MANIFIESTO])
@@ -838,7 +900,9 @@ def validar(ficheros: Mapping[str, bytes], skills: bool = True) -> Manifiesto:
 def limpiar_png(crudo: bytes) -> bytes:
     """El PNG con solo lo que se pinta. Falla si no es un PNG cuadrado del tamaño admitido."""
     malo = _invalido(
-        f"{ICONO_PNG} tiene que ser un PNG cuadrado de {PNG_LADO[0]} a {PNG_LADO[1]} píxeles"
+        i18n.t("{0} tiene que ser un PNG cuadrado de {1} a {2} píxeles").format(
+            ICONO_PNG, PNG_LADO[0], PNG_LADO[1]
+        )
     )
     if not crudo.startswith(b"\x89PNG\r\n\x1a\n"):
         raise malo
@@ -871,16 +935,22 @@ def consejos(m: Manifiesto, ficheros: Mapping[str, bytes]) -> list[str]:
     """Lo que no impide usarlo ni publicarlo, pero hace que se entienda peor."""
     out = []
     if len(m.nombre) > NOMBRE_CORTO:
-        out.append(f"nombre de {NOMBRE_CORTO} letras como mucho: corto y que diga qué hace")
+        out.append(
+            i18n.t("nombre de {0} letras como mucho: corto y que diga qué hace").format(
+                NOMBRE_CORTO
+            )
+        )
     if len(m.descripcion) > DESCRIPCION_CORTA:
-        out.append(f"descripción de {DESCRIPCION_CORTA} letras como mucho: una sola frase")
+        out.append(
+            i18n.t("descripción de {0} letras como mucho: una sola frase").format(DESCRIPCION_CORTA)
+        )
     if not ICONOS.keys() & ficheros.keys():
-        out.append(f"ponle icono: {ICONO} o {ICONO_PNG}, cuadrado y con fondo")
+        out.append(i18n.t("ponle icono: {0} o {1}, cuadrado y con fondo").format(ICONO, ICONO_PNG))
     return out
 
 
 def _demasiado_grande(nombre: str) -> ErrorPlugin:
-    return _invalido(f"{nombre} pasa de {(tope_de(nombre) or 0) // 1024} KB")
+    return _invalido(i18n.t("{0} pasa de {1} KB").format(nombre, (tope_de(nombre) or 0) // 1024))
 
 
 # --- una carpeta -------------------------------------------------------------------------------
@@ -894,17 +964,19 @@ def _leer_regular(nombre: str, dir_fd: int, donde: str = "") -> bytes | None:
     except FileNotFoundError:
         return None
     if stat.S_ISLNK(info.st_mode):
-        raise _invalido(f"{nombre} es un enlace simbólico: copia el fichero de verdad")
+        raise _invalido(
+            i18n.t("{0} es un enlace simbólico: copia el fichero de verdad").format(nombre)
+        )
     if not stat.S_ISREG(info.st_mode):
-        raise _invalido(f"{nombre} no es un fichero normal")
+        raise _invalido(i18n.t("{0} no es un fichero normal").format(nombre))
     # O_NOFOLLOW y O_NONBLOCK: si cambia entre mirarlo y abrirlo, ni sigue un enlace ni se cuelga.
     try:
         fd = os.open(nombre, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     except OSError:
-        raise _invalido(f"no se puede leer {nombre}") from None
+        raise _invalido(i18n.t("no se puede leer {0}").format(nombre)) from None
     with os.fdopen(fd, "rb") as f:
         if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-            raise _invalido(f"{nombre} no es un fichero normal")
+            raise _invalido(i18n.t("{0} no es un fichero normal").format(nombre))
         tope = tope_de(Path(donde, nombre).as_posix()) or 0
         crudo = f.read(tope + 1)
     if len(crudo) > tope:
@@ -925,7 +997,9 @@ def _leer_skill_de(carpeta: Path, nombre: str) -> bytes | None:
     except FileNotFoundError:
         return None
     except OSError:
-        raise _invalido(f"no se puede abrir skills/{nombre}: ¿es un enlace?") from None
+        raise _invalido(
+            i18n.t("no se puede abrir skills/{0}: ¿es un enlace?").format(nombre)
+        ) from None
     finally:
         for fd in abiertas:
             os.close(fd)
@@ -935,10 +1009,12 @@ def leer_carpeta(carpeta: Path, nombres: tuple[str, ...] = tuple(FICHEROS)) -> d
     """Los ficheros admitidos de `carpeta` (una ruta ya resuelta)."""
     try:
         if os.path.realpath(carpeta) != str(carpeta):
-            raise _invalido(f"la carpeta {carpeta} ahora es un enlace a otro sitio")
+            raise _invalido(
+                i18n.t("la carpeta {0} ahora es un enlace a otro sitio").format(carpeta)
+            )
         fd = os.open(carpeta, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        raise _invalido(f"no se puede abrir la carpeta {carpeta}") from None
+        raise _invalido(i18n.t("no se puede abrir la carpeta {0}").format(carpeta)) from None
     try:
         leidos = {n: _leer_regular(n, fd) for n in nombres}
     finally:
@@ -966,7 +1042,7 @@ def leer_origen(origen: object) -> tuple[str, str]:
         raise ErrorPlugin(
             422,
             "origen",
-            "pega una dirección como https://github.com/persona/repo o persona/repo",
+            i18n.t("pega una dirección como https://github.com/persona/repo o persona/repo"),
         )
     return m.group(1), m.group(2)
 
@@ -996,7 +1072,9 @@ class _MismoDominio(urllib.request.HTTPRedirectHandler):
         # Los ficheros de una versión los sirve otro dominio de GitHub: solo desde github.com.
         propio = (antes.netloc, despues.netloc) == ("github.com", GitHub.VERSIONES)
         if despues.scheme != "https" or (despues.netloc != antes.netloc and not propio):
-            raise ErrorPlugin(502, "sin_red", "GitHub ha redirigido a otra web: no se sigue")
+            raise ErrorPlugin(
+                502, "sin_red", i18n.t("GitHub ha redirigido a otra web: no se sigue")
+            )
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -1026,23 +1104,27 @@ class GitHub:
                     total += len(trozo)
                     if total > tope:
                         raise ErrorPlugin(
-                            422, "invalido", "un fichero del repo es demasiado grande"
+                            422, "invalido", i18n.t("un fichero del repo es demasiado grande")
                         )
                     if time.monotonic() > limite:
-                        raise ErrorPlugin(503, "sin_red", "GitHub tarda demasiado")
+                        raise ErrorPlugin(503, "sin_red", i18n.t("GitHub tarda demasiado"))
                     trozos.append(trozo)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
             if e.code in (403, 429):
                 raise ErrorPlugin(
-                    503, "sin_cupo", "GitHub no admite más consultas por ahora: espera un rato"
+                    503,
+                    "sin_cupo",
+                    i18n.t("GitHub no admite más consultas por ahora: espera un rato"),
                 ) from None
             if e.code in (409, 422):  # un repo vacío
                 return None
-            raise ErrorPlugin(503, "sin_red", f"GitHub ha contestado con un {e.code}") from None
+            raise ErrorPlugin(
+                503, "sin_red", i18n.t("GitHub ha contestado con un {0}").format(e.code)
+            ) from None
         except (urllib.error.URLError, http.client.HTTPException, OSError):
-            raise ErrorPlugin(503, "sin_red", "no se llega a GitHub") from None
+            raise ErrorPlugin(503, "sin_red", i18n.t("no se llega a GitHub")) from None
         return b"".join(trozos)
 
     def commit(self, dueno: str, repo: str) -> str:
@@ -1052,13 +1134,15 @@ class GitHub:
         )
         sha = (crudo or b"").decode("ascii", "replace").strip()
         if not _SHA.fullmatch(sha):
-            raise ErrorPlugin(404, "no_existe", "ese repo no existe, está vacío o no es público")
+            raise ErrorPlugin(
+                404, "no_existe", i18n.t("ese repo no existe, está vacío o no es público")
+            )
         return sha
 
     def fichero(self, dueno: str, repo: str, sha: str, nombre: str, tope: int) -> bytes | None:
         leer_origen(f"{dueno}/{repo}")
         if not _SHA.fullmatch(sha) or tope_de(nombre) is None:
-            raise _invalido("petición a GitHub no válida")
+            raise _invalido(i18n.t("petición a GitHub no válida"))
         return self._pedir(f"{self.RAW}/{dueno}/{repo}/{sha}/{nombre}", tope, "*/*")
 
     def _buscar(self, consulta: str) -> list[dict[str, Any]]:
@@ -1072,7 +1156,7 @@ class GitHub:
             assert isinstance(items, list)
         except (ValueError, KeyError, TypeError, AssertionError, RecursionError):
             raise ErrorPlugin(
-                503, "sin_red", "GitHub ha contestado algo que no se entiende"
+                503, "sin_red", i18n.t("GitHub ha contestado algo que no se entiende")
             ) from None
         return [i for i in items if isinstance(i, dict)]
 
@@ -1131,7 +1215,7 @@ class GitHub:
             return sum(bajadas) if bajadas else None
         except (ValueError, KeyError, TypeError, RecursionError):
             raise ErrorPlugin(
-                503, "sin_red", "GitHub ha contestado algo que no se entiende"
+                503, "sin_red", i18n.t("GitHub ha contestado algo que no se entiende")
             ) from None
 
     def contar(self, dueno: str, repo: str) -> None:
@@ -1164,7 +1248,9 @@ def _clave_origen(origen: Mapping[str, Any]) -> str:
 def _carpeta_incluida(id_: object) -> Path:
     ruta = INCLUIDOS / valida_id(id_)
     if not ruta.is_dir():
-        raise ErrorPlugin(404, "no_existe", f"Scroll Builder no trae ningún plugin «{id_}»")
+        raise ErrorPlugin(
+            404, "no_existe", i18n.t("Scroll Builder no trae ningún plugin «{0}»").format(id_)
+        )
     return ruta
 
 
@@ -1208,7 +1294,7 @@ class Plugins:
         except (OSError, ValueError, KeyError, TypeError, AssertionError):
             # Nunca se reescribe encima de un registro que no se entiende.
             raise ErrorPlugin(
-                500, "registro", f"{self.raiz / 'registro.json'} está dañado"
+                500, "registro", i18n.t("{0} está dañado").format(self.raiz / "registro.json")
             ) from None
         return plugins
 
@@ -1227,13 +1313,15 @@ class Plugins:
         id_ = valida_id(id_)
         entrada = self.registro().get(id_)
         if entrada is None:
-            raise ErrorPlugin(404, "no_existe", f"no hay ningún plugin «{id_}» instalado")
+            raise ErrorPlugin(
+                404, "no_existe", i18n.t("no hay ningún plugin «{0}» instalado").format(id_)
+            )
         return id_, entrada
 
     def _utilizable(self, id_: object) -> tuple[str, dict[str, Any]]:
         id_, entrada = self._entrada(id_)
         if bloqueado(id_, entrada["origen"]):
-            raise ErrorPlugin(403, "bloqueado", "este plugin está bloqueado y no se abre")
+            raise ErrorPlugin(403, "bloqueado", i18n.t("este plugin está bloqueado y no se abre"))
         return id_, entrada
 
     def _ficheros(
@@ -1256,7 +1344,9 @@ class Plugins:
         # De carpeta o incluido: se lee en vivo, sin ganar permisos.
         vivo = validar(self._ficheros(id_, entrada, (MANIFIESTO, INDICE)), skills=False)
         if vivo.id != id_:
-            raise _invalido(f"la carpeta dice ahora que es «{vivo.id}», no «{id_}»")
+            raise _invalido(
+                i18n.t("la carpeta dice ahora que es «{0}», no «{1}»").format(vivo.id, id_)
+            )
         permisos = tuple(p for p in vivo.permisos if p in aceptado.permisos)
         # Lo que oye es el texto que la persona aceptó, no el que la carpeta diga ahora.
         escucha = aceptado.escucha if "chat.escuchar" in permisos else None
@@ -1282,7 +1372,7 @@ class Plugins:
     def carpeta_de(self, id_: object) -> Path:
         id_, entrada = self._utilizable(id_)
         if entrada["origen"]["tipo"] != "carpeta":
-            raise _invalido("solo se publica un plugin de una carpeta tuya")
+            raise _invalido(i18n.t("solo se publica un plugin de una carpeta tuya"))
         return Path(entrada["origen"]["ruta"])
 
     def lista(self) -> list[dict[str, Any]]:
@@ -1346,7 +1436,9 @@ class Plugins:
             if nombre == MANIFIESTO:
                 if crudo is None:
                     raise _invalido(
-                        f"ese repo no es un plugin de Scroll Builder: falta {MANIFIESTO}"
+                        i18n.t("ese repo no es un plugin de Scroll Builder: falta {0}").format(
+                            MANIFIESTO
+                        )
                     )
                 skills = leer_manifiesto(crudo).skills  # antes de bajar el resto
         for skill in map(fichero_skill, skills):
@@ -1357,7 +1449,9 @@ class Plugins:
 
     def _comprobar_bloqueo(self, repo: str, id_: str | None = None) -> None:
         if repo_bloqueado(repo) or (id_ is not None and id_ in IDS_BLOQUEADOS):
-            raise ErrorPlugin(403, "bloqueado", "este plugin está bloqueado y no se instala")
+            raise ErrorPlugin(
+                403, "bloqueado", i18n.t("este plugin está bloqueado y no se instala")
+            )
 
     def _resumen(
         self, m: Manifiesto, origen: Mapping[str, Any], ficheros: Mapping[str, bytes]
@@ -1411,7 +1505,7 @@ class Plugins:
             out.append(
                 {
                     **m.dict(),
-                    "porque": r["porque"],
+                    "porque": i18n.t(r["porque"]),
                     "icono": bool(ICONOS.keys() & ficheros.keys()),
                     "origen": f"{_PREFIJO_INCLUIDO}{m.id}",
                     "instalado": previo is not None and previo["origen"]["tipo"] == "incluido",
@@ -1445,7 +1539,9 @@ class Plugins:
             raise ErrorPlugin(
                 409,
                 "id_ocupado",
-                f"ya tienes otro plugin con el id «{id_}»: quítalo antes de instalar este",
+                i18n.t(
+                    "ya tienes otro plugin con el id «{0}»: quítalo antes de instalar este"
+                ).format(id_),
             )
         return previo
 
@@ -1456,19 +1552,19 @@ class Plugins:
             visto = self.mirar_incluido(str(origen))
             m = leer_manifiesto(json.dumps(visto["manifiesto"]).encode())
             if not isinstance(permisos, list) or sorted(map(str, permisos)) != sorted(m.permisos):
-                raise ErrorPlugin(409, "permisos", "los permisos no son los que aceptaste")
+                raise ErrorPlugin(409, "permisos", i18n.t("los permisos no son los que aceptaste"))
             self._apuntar(m, visto)
             return m
         dueno, repo = leer_origen(origen)
         nombre = f"{dueno}/{repo}"
         self._comprobar_bloqueo(nombre)
         if self.github.commit(dueno, repo) != commit:
-            raise ErrorPlugin(409, "cambio", "el plugin ha cambiado desde que lo miraste")
+            raise ErrorPlugin(409, "cambio", i18n.t("el plugin ha cambiado desde que lo miraste"))
         assert isinstance(commit, str)
         ficheros, m = self._bajar(dueno, repo, commit)
         self._comprobar_bloqueo(nombre, m.id)
         if not isinstance(permisos, list) or sorted(map(str, permisos)) != sorted(m.permisos):
-            raise ErrorPlugin(409, "permisos", "los permisos no son los que aceptaste")
+            raise ErrorPlugin(409, "permisos", i18n.t("los permisos no son los que aceptaste"))
         skills = leer_skills(m, ficheros)
         ficha = {"tipo": "github", "repo": nombre, "commit": commit}
         with self._cerrojo():
@@ -1583,7 +1679,7 @@ class Plugins:
                 cargan = any(p.nombre == f"p-{id_}" for p in self.paquetes_skills())
                 if not cargan or huella != ficha["skills"]:
                     raise ErrorPlugin(
-                        409, "cambio", "sus instrucciones han cambiado: léelas otra vez"
+                        409, "cambio", i18n.t("sus instrucciones han cambiado: léelas otra vez")
                     )
                 ficha["automaticas"] = huella
             else:
@@ -1679,7 +1775,9 @@ class Plugins:
         permisos = self.manifiesto(id_, entrada).permisos
         datos = args if isinstance(args, dict) else {}
         if metodo in PERMISOS and metodo not in permisos:
-            raise ErrorPlugin(403, "sin_permiso", f"este plugin no tiene el permiso {metodo}")
+            raise ErrorPlugin(
+                403, "sin_permiso", i18n.t("este plugin no tiene el permiso {0}").format(metodo)
+            )
         if metodo == "tareas.leer":
             return _tareas(tareas())
         if metodo == "gastos.leer":
@@ -1696,30 +1794,34 @@ class Plugins:
             return guardado
         if metodo == "datos.guardar":
             if "datos" not in datos:
-                raise _invalido("faltan los datos")
+                raise _invalido(i18n.t("faltan los datos"))
             try:
                 crudo = json.dumps(datos["datos"], ensure_ascii=False, allow_nan=False).encode()
             except (ValueError, TypeError, RecursionError):
-                raise _invalido("los datos no son un JSON válido") from None
+                raise _invalido(i18n.t("los datos no son un JSON válido")) from None
             if len(crudo) > DATOS_MAX:
-                raise ErrorPlugin(413, "demasiado", "un plugin guarda como mucho 256 KB")
+                raise ErrorPlugin(413, "demasiado", i18n.t("un plugin guarda como mucho 256 KB"))
             sobre = datos.get("version")
             if sobre is None and "datos.cambiar" in permisos:
-                raise _invalido("falta la versión: lee con `leerConVersion` y pásala al guardar")
+                raise _invalido(
+                    i18n.t("falta la versión: lee con `leerConVersion` y pásala al guardar")
+                )
             with self._cerrojo():
                 self._entrada(id_)  # quitado mientras tanto: no se resucita su carpeta
                 if sobre is not None and sobre != self._guardado(fichero)[1]:
                     raise ErrorPlugin(
-                        409, "cambiado", "los datos han cambiado desde que se leyeron"
+                        409, "cambiado", i18n.t("los datos han cambiado desde que se leyeron")
                     )
                 _escribir(fichero, crudo)
             return True if sobre is None else _version(crudo)
         if metodo == "chat.proponer":
             texto = datos.get("texto")
             if not isinstance(texto, str) or not texto.strip() or len(texto) > TEXTO_MAX:
-                raise _invalido(f"el borrador es un texto de 1 a {TEXTO_MAX} letras")
+                raise _invalido(
+                    i18n.t("el borrador es un texto de 1 a {0} letras").format(TEXTO_MAX)
+                )
             return {"texto": _borrador(texto)}
-        raise ErrorPlugin(400, "metodo", "método desconocido")
+        raise ErrorPlugin(400, "metodo", i18n.t("método desconocido"))
 
     @staticmethod
     def _guardado(fichero: Path) -> tuple[Any, str]:
@@ -1764,9 +1866,11 @@ class Plugins:
         id_, entrada = self._utilizable(id_)
         m = self.manifiesto(id_, entrada)
         if not m.datos or permiso not in m.permisos:
-            raise ErrorPlugin(403, "sin_permiso", f"«{id_}» no tiene el permiso {permiso}")
+            raise ErrorPlugin(
+                403, "sin_permiso", i18n.t("«{0}» no tiene el permiso {1}").format(id_, permiso)
+            )
         if not isinstance(lista, str) or lista not in m.datos:
-            raise _invalido(f"«{id_}» tiene estas listas: {', '.join(m.datos)}")
+            raise _invalido(i18n.t("«{0}» tiene estas listas: {1}").format(id_, ", ".join(m.datos)))
         return self._fichero_datos(id_, entrada), m.datos[lista]["ejemplo"]
 
     @staticmethod
@@ -1775,7 +1879,11 @@ class Plugins:
         if todos is None:
             return []
         if not isinstance(todos, list):
-            raise ErrorPlugin(409, "forma", f"«{lista}» no es una lista en lo que guarda el plugin")
+            raise ErrorPlugin(
+                409,
+                "forma",
+                i18n.t("«{0}» no es una lista en lo que guarda el plugin").format(lista),
+            )
         return [x for x in todos if isinstance(x, dict) and isinstance(x.get("id"), str)]
 
     def ver(
@@ -1786,7 +1894,7 @@ class Plugins:
         fichero, ejemplo = self._lista(id_, lista, "datos.ver")
         filtro = {} if filtro is None else filtro
         if not isinstance(filtro, dict) or set(filtro) - set(ejemplo):
-            raise _invalido(f"`filtro` lleva campos de: {', '.join(ejemplo)}")
+            raise _invalido(i18n.t("`filtro` lleva campos de: {0}").format(", ".join(ejemplo)))
         for k, v in filtro.items():
             if mal := _distinto(ejemplo[k], v, k):
                 raise _invalido(mal)
@@ -1796,7 +1904,9 @@ class Plugins:
         if rango is not None:
             campo = rango.get("campo") if isinstance(rango, dict) else None
             if not isinstance(rango, dict) or not isinstance(campo, str) or campo not in ejemplo:
-                raise _invalido(f"`rango` lleva «campo» (uno de {', '.join(ejemplo)})")
+                raise _invalido(
+                    i18n.t("`rango` lleva «campo» (uno de {0})").format(", ".join(ejemplo))
+                )
             desde, hasta = rango.get("desde"), rango.get("hasta")
             for v in (desde, hasta):
                 if v is not None and (mal := _distinto(ejemplo[campo], v, "rango")):
@@ -1868,13 +1978,13 @@ class Plugins:
         fichero, ejemplo = self._lista(id_, lista, "datos.cambiar")
         assert isinstance(lista, str)
         if accion not in ("crear", "cambiar", "quitar"):
-            raise _invalido("`accion` es crear, cambiar o quitar")
+            raise _invalido(i18n.t("`accion` es crear, cambiar o quitar"))
         nuevos = campos if isinstance(campos, dict) else {}
         if accion != "quitar":
             if not nuevos or set(nuevos) - set(ejemplo):
-                raise _invalido(f"`campos` lleva alguno de: {', '.join(ejemplo)}")
+                raise _invalido(i18n.t("`campos` lleva alguno de: {0}").format(", ".join(ejemplo)))
             if accion == "crear" and (faltan := [k for k in ejemplo if k not in nuevos]):
-                raise _invalido(f"para crear falta: {', '.join(faltan)}")
+                raise _invalido(i18n.t("para crear falta: {0}").format(", ".join(faltan)))
             for k, v in nuevos.items():
                 if mal := _campo_malo(ejemplo[k], v, k):
                     raise _invalido(mal)
@@ -1884,7 +1994,7 @@ class Plugins:
             if guardado is None:
                 guardado = {}
             if not isinstance(guardado, dict):
-                raise ErrorPlugin(409, "forma", "el plugin no guarda listas")
+                raise ErrorPlugin(409, "forma", i18n.t("el plugin no guarda listas"))
             mios = self._elementos(guardado, lista)
             if guardado.get(lista) is None:
                 guardado[lista] = []
@@ -1896,7 +2006,9 @@ class Plugins:
             else:
                 previos = [x for x in mios if x["id"] == elemento]
                 if len(previos) != 1:
-                    raise ErrorPlugin(404, "no_existe", f"no hay nada con el id {elemento!r}")
+                    raise ErrorPlugin(
+                        404, "no_existe", i18n.t("no hay nada con el id {0}").format(repr(elemento))
+                    )
                 (previo,) = previos
                 antes = {"id": previo["id"], **{k: previo.get(k) for k in ejemplo}}
                 if accion == "quitar":
@@ -1908,9 +2020,11 @@ class Plugins:
             try:
                 crudo = json.dumps(guardado, ensure_ascii=False, allow_nan=False).encode()
             except (ValueError, RecursionError):
-                raise _invalido("los datos no son un JSON válido") from None
+                raise _invalido(i18n.t("los datos no son un JSON válido")) from None
             if len(crudo) > DATOS_MAX:
-                raise ErrorPlugin(413, "demasiado", "no cabe: un plugin guarda como mucho 256 KB")
+                raise ErrorPlugin(
+                    413, "demasiado", i18n.t("no cabe: un plugin guarda como mucho 256 KB")
+                )
             fichero.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             _escribir(fichero, crudo)
         ahora = {"id": queda["id"], **{k: queda.get(k) for k in ejemplo}} if queda else None
@@ -1955,9 +2069,11 @@ class Plugins:
     @staticmethod
     def _nombre_medio(nombre: object) -> str:
         if not isinstance(nombre, str) or not _MEDIO.fullmatch(nombre):
-            raise _invalido("el nombre del fichero solo lleva minúsculas, cifras, «-» y «_»")
+            raise _invalido(
+                i18n.t("el nombre del fichero solo lleva minúsculas, cifras, «-» y «_»")
+            )
         if Path(nombre).suffix not in MEDIOS:
-            raise _invalido(f"solo se admiten {', '.join(MEDIOS)}")
+            raise _invalido(i18n.t("solo se admiten {0}").format(", ".join(MEDIOS)))
         return nombre
 
     def poner_medio(self, id_: object, fichero: Path) -> str:
@@ -1966,15 +2082,19 @@ class Plugins:
         with open(fichero, "rb") as f:
             crudo = f.read(MEDIO_MAX + 1)
         if len(crudo) > MEDIO_MAX:
-            raise ErrorPlugin(413, "demasiado", "un fichero es como mucho de 40 MB")
+            raise ErrorPlugin(413, "demasiado", i18n.t("un fichero es como mucho de 40 MB"))
         with self._cerrojo():
             id_, entrada = self._utilizable(id_)
             carpeta = self._carpeta_medios(id_, entrada)
             otros = [m for m in self._medios(carpeta) if m["nombre"] != nombre]
             if len(otros) >= MEDIOS_MAX:
-                raise ErrorPlugin(413, "demasiados", f"un plugin guarda {MEDIOS_MAX} ficheros")
+                raise ErrorPlugin(
+                    413, "demasiados", i18n.t("un plugin guarda {0} ficheros").format(MEDIOS_MAX)
+                )
             if sum(m["bytes"] for m in otros) + len(crudo) > MEDIOS_TOTAL_MAX:
-                raise ErrorPlugin(413, "demasiado", "un plugin guarda como mucho 1 GB de ficheros")
+                raise ErrorPlugin(
+                    413, "demasiado", i18n.t("un plugin guarda como mucho 1 GB de ficheros")
+                )
             _escribir(carpeta / nombre, crudo)
         return nombre
 
@@ -1985,14 +2105,16 @@ class Plugins:
             try:
                 (self._carpeta_medios(id_, entrada) / nombre).unlink()
             except FileNotFoundError:
-                raise ErrorPlugin(404, "no_existe", f"no hay ningún «{nombre}»") from None
+                raise ErrorPlugin(
+                    404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre)
+                ) from None
 
     def medio(self, id_: object, nombre: object) -> tuple[str, Path]:
         nombre = self._nombre_medio(nombre)
         id_, entrada = self._utilizable(id_)
         ruta = self._carpeta_medios(id_, entrada) / nombre
         if ruta.is_symlink() or not ruta.is_file():
-            raise ErrorPlugin(404, "no_existe", f"no hay ningún «{nombre}»")
+            raise ErrorPlugin(404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre))
         return MEDIOS[ruta.suffix], ruta
 
     def datos(self, id_: object) -> dict[str, Any]:
@@ -2011,15 +2133,15 @@ class Plugins:
         """Deja un resultado (JSON) para que el plugin lo lea. Solo desde la terminal: el
         plugin no puede escribirlas ni borrarlas, y guardar sus datos no las pisa."""
         if len(crudo) > DATOS_MAX:
-            raise ErrorPlugin(413, "demasiado", "una entrega es como mucho de 256 KB")
+            raise ErrorPlugin(413, "demasiado", i18n.t("una entrega es como mucho de 256 KB"))
         try:
             datos = json.loads(crudo.decode("utf-8-sig"))
             # También descarta NaN y letras sueltas que luego no se podrían guardar.
             json.dumps(datos, ensure_ascii=False, allow_nan=False).encode()
         except (UnicodeDecodeError, ValueError, RecursionError):
-            raise _invalido("la entrega no es un JSON válido en UTF-8") from None
+            raise _invalido(i18n.t("la entrega no es un JSON válido en UTF-8")) from None
         if not isinstance(datos, dict):
-            raise _invalido("la entrega tiene que ser un objeto JSON")
+            raise _invalido(i18n.t("la entrega tiene que ser un objeto JSON"))
         with self._cerrojo():
             id_, entrada = self._utilizable(id_)
             fichero = self._fichero_entregas(id_, entrada)
@@ -2086,15 +2208,17 @@ class Plugins:
         de la misma conversación; una lista vacía dentro de `datos` la anula."""
         m = next((x for x in self.oyentes() if x.id == id_), None)
         if m is None or m.escucha is None:
-            raise ErrorPlugin(404, "no_existe", f"ningún plugin «{id_}» escucha conversaciones")
+            raise ErrorPlugin(
+                404, "no_existe", i18n.t("ningún plugin «{0}» escucha conversaciones").format(id_)
+            )
         if mal := _distinto(m.escucha["ejemplo"], datos):
             raise _invalido(f"{mal}. Ejemplo: {json.dumps(m.escucha['ejemplo'])}")
         try:
             crudo = json.dumps(datos, ensure_ascii=False, allow_nan=False).encode()
         except (ValueError, RecursionError):
-            raise _invalido("los datos no son un JSON válido") from None
+            raise _invalido(i18n.t("los datos no son un JSON válido")) from None
         if len(crudo) > ESCUCHADA_MAX:
-            raise ErrorPlugin(413, "demasiado", "como mucho 4 KB cada vez")
+            raise ErrorPlugin(413, "demasiado", i18n.t("como mucho 4 KB cada vez"))
         with self._cerrojo():
             id_, entrada = self._utilizable(id_)
             fichero = self._fichero_entregas(id_, entrada)
@@ -2103,10 +2227,14 @@ class Plugins:
             previa = next((e for e in mias if e["id"] == sustituye), None)
             if sustituye and previa is None:
                 raise ErrorPlugin(
-                    404, "no_existe", f"en esta conversación no hay ninguna entrega «{sustituye}»"
+                    404,
+                    "no_existe",
+                    i18n.t("en esta conversación no hay ninguna entrega «{0}»").format(sustituye),
                 )
             if previa is None and not otra and any(e["datos"] == datos for e in mias):
-                raise ErrorPlugin(409, "repetida", "eso ya se lo pasaste en esta conversación")
+                raise ErrorPlugin(
+                    409, "repetida", i18n.t("eso ya se lo pasaste en esta conversación")
+                )
             nueva = {
                 "id": previa["id"] if previa else secrets.token_hex(6),
                 "via": "chat",
@@ -2131,7 +2259,7 @@ def _icono(ficheros: Mapping[str, bytes]) -> tuple[str, bytes]:
     for nombre, tipo in ICONOS.items():
         if nombre in ficheros:
             return tipo, ficheros[nombre]
-    raise ErrorPlugin(404, "no_existe", "este plugin no tiene icono")
+    raise ErrorPlugin(404, "no_existe", i18n.t("este plugin no tiene icono"))
 
 
 def _tareas(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:

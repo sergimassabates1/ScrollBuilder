@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import codex, modelos, opencode
+from bandeja import codex, i18n, modelos, opencode
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -116,7 +116,7 @@ def rutas(
         body = await leer_json(request)
         nuevas = body.get("cadenas")
         if not isinstance(nuevas, dict):
-            raise ValueError("faltan las cadenas")
+            raise ValueError(i18n.t("faltan las cadenas"))
         modelos.guardar_cadenas(store, nuevas, if_version=version(body), by=modelos.QUIEN)
         return JSONResponse(await asyncio.to_thread(_ver))
 
@@ -142,7 +142,7 @@ def rutas(
         body = await leer_json(request)
         clave = body.get("clave")
         if not isinstance(clave, str):
-            raise ValueError("falta la clave")
+            raise ValueError(i18n.t("falta la clave"))
         await asyncio.to_thread(claves.guardar, pid, clave)
         return JSONResponse(await asyncio.to_thread(_ver))
 
@@ -151,7 +151,7 @@ def rutas(
         pid = _proveedor(request)
         clave = str(claves.proveedor(pid).get("clave") or "")
         if not clave:
-            raise ValueError("no hay clave guardada: pégala y guárdala antes de probar")
+            raise ValueError(i18n.t("no hay clave guardada: pégala y guárdala antes de probar"))
         try:
             detalle = await asyncio.to_thread(opencode.probar, pid, clave)
             error = None
