@@ -11,6 +11,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La guía de primer uso cabe entera en el móvil** con cualquier paso abierto. En «Conecta GitHub» sale solo el requisito que toca.
 - **La dirección temporal de Cloudflare ya no se da por fallida a los 45 segundos:** puede tardar varios minutos en responder, así que Ajustes → Acceso lo avisa, la sigue comprobando durante media hora y deja pulsar «Comprobar». Además acepta las direcciones `.z1.trycloudflare.com`.
 - **Dos skills nuevas en el paquete**, `bandeja:trabajar-tarea` y `bandeja:revisar-tarea`, para trabajar y revisar tareas del tablero. La app aún no lanza revisiones por su cuenta.
+- **Más pantallas en inglés:** Ajustes, el aviso de datos de uso, Integraciones, Plugins, Terminal, Demos, Reuniones, los errores y los títulos automáticos. Una instalación nueva ve `install.sh` en inglés. `init`, `doctor` y el resto de la línea de órdenes siguen en español. En español no cambia nada.
 
 ## 0.4.1 · 2026-12-23 · La web del repositorio dice lo que hace
 
