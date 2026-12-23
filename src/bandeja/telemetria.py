@@ -55,7 +55,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
-from bandeja import __version__
+from bandeja import __version__, i18n
 
 log = logging.getLogger("bandeja.telemetria")
 
@@ -114,11 +114,13 @@ def registrar_skills(nombres: Iterable[str]) -> None:
 
 def _frase_skills() -> str:
     if len(SKILLS) == 1:
-        return "cuántas veces se usó alguna skill (sin su nombre: todas cuentan como «otra»)"
+        return i18n.t(
+            "cuántas veces se usó alguna skill (sin su nombre: todas cuentan como «otra»)"
+        )
     return (
-        "cada una de estas skills: "
+        i18n.t("cada una de estas skills: ")
         + ", ".join(SKILLS[:-1])
-        + " (las que no están cuentan como «otra»)"
+        + i18n.t(" (las que no están cuentan como «otra»)")
     )
 
 
@@ -652,7 +654,7 @@ class Telemetria:
     def activar(self) -> None:
         if not self.disponible:
             raise ValueError(
-                "esta copia de Scroll Builder no trae a dónde enviar: no se puede activar"
+                i18n.t("esta copia de Scroll Builder no trae a dónde enviar: no se puede activar")
             )
         with self._abierto() as d:
             d["estado"] = "activada"
@@ -817,54 +819,106 @@ def aviso(r: Responsable) -> dict[str, Any]:
     responde del tratamiento; si cambia lo que se manda, sube `AVISO_VERSION`."""
     return {
         "version": AVISO_VERSION,
-        "titulo": "¿Me ayudas a mejorar Scroll Builder?",
+        "titulo": i18n.t("¿Me ayudas a mejorar Scroll Builder?"),
         "resumen": (
-            "Scroll Builder mejora cada semana y queremos saber con datos, no a ojo, si cada cambio te lo "
-            "pone más fácil. Si dices que sí, cuenta unas pocas cosas sin contenido: si se instaló "
-            "bien, cuánto se usa, qué skills y herramientas se usan más, cuántos tokens cuesta cada conversación, "
-            "si una actualización mejora o empeora el uso y qué plugins de Scroll Builder se usan. Nada de lo que "
-            "escribes. Está apagada hasta que digas que sí y la quitas cuando quieras."
+            i18n.t(
+                "Scroll Builder mejora cada semana y queremos saber con datos, no "
+                "a ojo, si cada cambio te lo pone más fácil. Si dices que sí, "
+                "cuenta unas pocas cosas sin contenido: si se instaló bien, cuánto "
+                "se usa, qué skills y herramientas se usan más, cuántos tokens "
+                "cuesta cada conversación, si una actualización mejora o empeora "
+                "el uso y qué plugins de Scroll Builder se usan. Nada de lo que "
+                "escribes. Está apagada hasta que digas que sí y la quitas cuando "
+                "quieras."
+            )
         ),
         "se_manda": [
-            "Un identificador aleatorio que se crea al activar (no es tu usuario, tu cuenta ni tu equipo).",
-            "La versión de Scroll Builder, tu sistema (Linux, Mac o WSL) y la versión de Python.",
-            "Qué pasos de la instalación salieron bien o mal (python, uv, claude, config, usuario, servicio, web, login), sin mensajes.",
-            "Los minutos entre terminar la instalación y tu primer chat respondido.",
-            "Las actualizaciones (versión de antes y de ahora).",
-            "Que Scroll Builder estuvo en marcha cada día y cuántas veces abriste cada pantalla de Scroll Builder (Bandeja, Chat, Ajustes, Directo, Todas).",
-            "Cada día, solo con números: cuántas respuestas de Claude recibiste, cuántos tokens gastaste por familia de modelo (Opus, Sonnet, Haiku), cuántas veces se usó cada herramienta de Claude Code y "
+            i18n.t(
+                "Un identificador aleatorio que se crea al activar (no es tu "
+                "usuario, tu cuenta ni tu equipo)."
+            ),
+            i18n.t(
+                "La versión de Scroll Builder, tu sistema (Linux, Mac o WSL) y la "
+                "versión de Python."
+            ),
+            i18n.t(
+                "Qué pasos de la instalación salieron bien o mal (python, uv, "
+                "claude, config, usuario, servicio, web, login), sin mensajes."
+            ),
+            i18n.t("Los minutos entre terminar la instalación y tu primer chat respondido."),
+            i18n.t("Las actualizaciones (versión de antes y de ahora)."),
+            i18n.t(
+                "Que Scroll Builder estuvo en marcha cada día y cuántas veces "
+                "abriste cada pantalla de Scroll Builder (Bandeja, Chat, Ajustes, "
+                "Directo, Todas)."
+            ),
+            i18n.t(
+                "Cada día, solo con números: cuántas respuestas de Claude "
+                "recibiste, cuántos tokens gastaste por familia de modelo (Opus, "
+                "Sonnet, Haiku), cuántas veces se usó cada herramienta de Claude "
+                "Code y "
+            )
             + _frase_skills()
-            + " y lo grande que era el contexto al empezar una conversación nueva, en tramos.",
-            "Cuáles de los plugins que vienen con Scroll Builder tienes instalados o en favoritos (ninguno más).",
+            + i18n.t(
+                " y lo grande que era el contexto al empezar una conversación nueva, en tramos."
+            ),
+            i18n.t(
+                "Cuáles de los plugins que vienen con Scroll Builder tienes "
+                "instalados o en favoritos (ninguno más)."
+            ),
         ],
         "nunca": [
-            "Lo que escribes o te contesta Claude, ni los nombres de tus proyectos, conversaciones, skills, plugins o pantallas propias.",
-            "Rutas de tu equipo, claves, tu usuario, el nombre de tu equipo ni tu IP (el servidor no la guarda).",
-            "Nada de tu sesión de Claude Code ni de tu cuenta de Anthropic.",
+            i18n.t(
+                "Lo que escribes o te contesta Claude, ni los nombres de tus "
+                "proyectos, conversaciones, skills, plugins o pantallas propias."
+            ),
+            i18n.t(
+                "Rutas de tu equipo, claves, tu usuario, el nombre de tu equipo ni "
+                "tu IP (el servidor no la guarda)."
+            ),
+            i18n.t("Nada de tu sesión de Claude Code ni de tu cuenta de Anthropic."),
         ],
         "para_que": (
-            "Solo para medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si "
-            "cada versión nueva mejora el uso respecto a la anterior y qué se usa más y cuánto pesa cada conversación, "
-            "para afinar las instrucciones y las skills de Scroll Builder, y para enseñar en cada plugin cuántas "
-            "instalaciones lo tienen y cuántas lo marcaron como favorito (esos totales son públicos). No se usa para publicidad, ni se vende ni se cede, ni se junta con otros datos."
+            i18n.t(
+                "Solo para medir si Scroll Builder se instala y se actualiza sin "
+                "ayuda, cuánta gente lo usa, si cada versión nueva mejora el uso "
+                "respecto a la anterior y qué se usa más y cuánto pesa cada "
+                "conversación, para afinar las instrucciones y las skills de "
+                "Scroll Builder, y para enseñar en cada plugin cuántas "
+                "instalaciones lo tienen y cuántas lo marcaron como favorito (esos "
+                "totales son públicos). No se usa para publicidad, ni se vende ni "
+                "se cede, ni se junta con otros datos."
+            )
         ),
-        "base": "Tu consentimiento (RGPD art. 6.1.a). Lo retiras cuando quieras y es tan fácil como darlo.",
+        "base": i18n.t(
+            "Tu consentimiento (RGPD art. 6.1.a). Lo retiras cuando quieras y "
+            "es tan fácil como darlo."
+        ),
         "responsable": {"nombre": r.nombre, "contacto": r.contacto},
         "encargado": (
-            f"{r.encargado} recibe y guarda los datos por cuenta del responsable (encargado del "
-            "tratamiento, con contrato de encargo y datos en la UE)."
+            i18n.t(
+                "{0} recibe y guarda los datos por cuenta del responsable "
+                "(encargado del tratamiento, con contrato de encargo y datos en la "
+                "UE)."
+            ).format(i18n.t(r.encargado))
             if r.encargado
             else ""
         ),
-        "plazo": "Los eventos se borran del servidor a los 12 meses. Los recuentos sin identificador pueden quedar más tiempo.",
+        "plazo": i18n.t(
+            "Los eventos se borran del servidor a los 12 meses. Los recuentos "
+            "sin identificador pueden quedar más tiempo."
+        ),
         "derechos": (
-            "Puedes ver lo que se enviaría («Ver lo que enviaré»), pedir que se borre todo lo tuyo "
-            "(«Borrar mis datos»: se retira el consentimiento y se borra en el servidor), "
-            "acceder, rectificar o limitar escribiendo al contacto, y reclamar ante la Agencia "
-            "Española de Protección de Datos (aepd.es)."
+            i18n.t(
+                "Puedes ver lo que se enviaría («Ver lo que enviaré»), pedir que "
+                "se borre todo lo tuyo («Borrar mis datos»: se retira el "
+                "consentimiento y se borra en el servidor), acceder, rectificar o "
+                "limitar escribiendo al contacto, y reclamar ante la Agencia "
+                "Española de Protección de Datos (aepd.es)."
+            )
         ),
         "politica": r.politica,
-        "menores": "Si tienes menos de 14 años, no la actives.",
+        "menores": i18n.t("Si tienes menos de 14 años, no la actives."),
     }
 
 

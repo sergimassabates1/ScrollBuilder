@@ -7,11 +7,19 @@
 # Everything lives inside functions and the last line calls `main`: a download cut halfway
 # runs nothing. No sudo. Safe to run again: it updates and never touches your configuration.
 
-say() { printf '%s\n' "$*"; }
+# ES=1: this computer already had it in Spanish, so lines are bilingual (see detect_language).
+ES=1
+say() {
+  case "$ES$*" in "0ES: "*) return 0 ;; esac
+  printf '%s\n' "$*"
+}
+# both <English> <español>: "English / español", or only the English one.
+both() { if [ "$ES" = 1 ]; then printf '%s / %s' "$1" "$2"; else printf '%s' "$1"; fi; }
 step() { printf '\n==> %s\n' "$*"; }
 # die <what happened> <what to do> <línea en español>
 die() {
-  printf '\nerror: %s\n  -> %s\n  ES: %s\n' "$1" "$2" "$3" >&2
+  printf '\nerror: %s\n  -> %s\n' "$1" "$2" >&2
+  [ "$ES" != 1 ] || printf '  ES: %s\n' "$3" >&2
   exit 1
 }
 run() {
@@ -26,9 +34,9 @@ has() { command -v "$1" > /dev/null 2>&1; }
 has_tty() { [ "$ASK" = 1 ] && (exec < /dev/tty) 2> /dev/null; }
 
 usage() {
+  say "Scroll Builder installer: a self-hosted web app for Claude Code."
+  [ "$ES" != 1 ] || say "Instalador de Scroll Builder (Linux, macOS, WSL2; sin sudo)."
   cat << 'EOF'
-Scroll Builder installer: a self-hosted web app for Claude Code.
-Instalador de Scroll Builder (Linux, macOS, WSL2; sin sudo).
 The package and the folders are still called `bandeja`; `scrollbuilder` and `bandeja` are the same command.
 
 Usage:
@@ -98,7 +106,7 @@ check_uv() {
   fi
   has_tty || die "uv is missing" "Run: $manual   then run this installer again" \
     "Falta uv: instálalo y vuelve a ejecutar esto."
-  say "uv (the Python tool installer, by Astral) is missing. / Falta uv."
+  say "$(both "uv (the Python tool installer, by Astral) is missing." "Falta uv.")"
   printf 'Install it now with the official installer (astral.sh)? [Y/n] '
   answer=""
   read -r answer < /dev/tty || answer="n"
@@ -257,7 +265,7 @@ has_voice() { case ",$extras," in *,voz,* | *,reunion,*) return 0 ;; esac; retur
 
 # New installs only: on-device dictation? Enter means yes; without a terminal it is not installed.
 ask_voice() {
-  q="Install on-device dictation? About 400 MB more, plus a 500 MB model the first time you dictate. / ¿Dictado en este equipo?"
+  q="$(both "Install on-device dictation? About 400 MB more, plus a 500 MB model the first time you dictate." "¿Dictado en este equipo?")"
   if ! has_tty; then
     [ "$DRY" != 1 ] || say "would not ask about on-device dictation (no terminal): not installed; --voice adds it"
     return 1
@@ -312,7 +320,7 @@ install_program() {
       return 0
     fi
     extras="$(printf '%s' "$reqs" | sed -n 's/.*extras = \[\([^]]*\)\].*/\1/p' | tr -d '" ')"
-    step "Updating Scroll Builder / Actualizando"
+    step "$(both "Updating Scroll Builder" "Actualizando")"
     # An update keeps what you chose: only the two options change it. `reunion` (meetings) shares the
     # dictation libraries but not the live text one, so `voz` is still added on top of it.
     case "$VOICE" in
@@ -329,7 +337,7 @@ install_program() {
     esac
   else
     if [ "$VOICE" = yes ] || { [ -z "$VOICE" ] && ask_voice; }; then extras=voz; fi
-    step "Installing Scroll Builder (about a minute the first time) / Instalando"
+    step "$(both "Installing Scroll Builder (about a minute the first time)" "Instalando")"
   fi
 
   if [ -n "${BANDEJA_ORIGEN:-}" ]; then
@@ -374,6 +382,14 @@ restart_service() {
 }
 
 next_steps() {
+  if [ "$ES" != 1 ]; then
+    say ""
+    say "Scroll Builder is ready: http://127.0.0.1:$(port)"
+    say "  1. Open it and sign in."
+    say "  2. Ask something in Chat, then add a project folder (\"Add project…\")."
+    say "  3. Connect your phone: Settings → Access → \"Connect a phone\"."
+    return 0
+  fi
   say ""
   say "Scroll Builder is ready: http://127.0.0.1:$(port)"
   say "ES: Lista. Entra con el usuario y la contraseña que acabas de poner."
@@ -420,7 +436,7 @@ setup() {
       ;;
   esac
 
-  step "Setting up / Configurando"
+  step "$(both "Setting up" "Configurando")"
   if restart_service; then
     say "Updated and restarted. Your configuration and data are untouched."
     say "ES: Actualizada; no he tocado tu configuración."
@@ -479,7 +495,7 @@ stop_remote_access() {
       served="$(tailscale serve status 2>&1)" || die "$stuck" "$how" "No he podido apagar Tailscale."
       p="$(port)"
       if printf '%s\n' "$served" | grep -Eq "(127\.0\.0\.1|localhost):$p([^0-9]|\$)"; then
-        say "Turning off the Tailscale address / Apagando la dirección de Tailscale"
+        say "$(both "Turning off the Tailscale address" "Apagando la dirección de Tailscale")"
         run tailscale serve --https=443 off || die "$stuck" "$how" "No he podido apagar Tailscale."
       fi
     else
@@ -497,7 +513,7 @@ stop_remote_access() {
     say "note: $tunnel was not written by Scroll Builder: left as it is."
     return 0
   fi
-  say "Stopping the Cloudflare tunnel / Parando el túnel de Cloudflare"
+  say "$(both "Stopping the Cloudflare tunnel" "Parando el túnel de Cloudflare")"
   stuck="the Cloudflare tunnel is still publishing Scroll Builder and I could not stop it. Nothing else was removed"
   if [ "$SO" = mac ]; then
     label="gui/$(id -u)/com.bandeja.cloudflared"
@@ -518,7 +534,7 @@ stop_remote_access() {
 }
 
 uninstall() {
-  step "Removing Scroll Builder / Desinstalando"
+  step "$(both "Removing Scroll Builder" "Desinstalando")"
   check_ownership uninstall
   stop_remote_access
   if [ "$SO" = mac ]; then
@@ -546,7 +562,7 @@ uninstall() {
     [ "$removed" = yes ] || die "could not uninstall the program" \
       "Run: uv tool uninstall bandeja" "No se ha podido desinstalar."
   else
-    say "The program was not installed with uv. / No estaba instalado."
+    say "$(both "The program was not installed with uv." "No estaba instalado.")"
   fi
   say ""
   say "Your configuration and data are kept. Delete them yourself if you want them gone:"
@@ -556,8 +572,22 @@ uninstall() {
   say "  ${XDG_STATE_HOME:-$HOME/.local/state}/bandeja"
 }
 
+# Spanish only where it already is: a config without `idioma = "en"`, or a user or board from before
+# there was a config (the same rule as `bandeja init`). A new install is English only.
+detect_language() {
+  ES=1
+  [ -n "${HOME:-}" ] || return 0
+  if [ -f "$(config_file)" ]; then
+    ! grep -Eq '^idioma[[:space:]]*=[[:space:]]*"en"' "$(config_file)" || ES=0
+  elif [ ! -f "$(dirname "$(config_file)")/auth.json" ] &&
+    [ ! -f "${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/tablero.db" ]; then
+    ES=0
+  fi
+}
+
 main() {
   set -eu
+  detect_language
   VOICE=""
   DRY=0
   ASK=1
@@ -587,8 +617,8 @@ main() {
     uninstall
     return 0
   fi
-  say "Scroll Builder is in public beta: things may break. / Está en beta: algo puede fallar."
-  step "Checking your system ($SO) / Comprobando tu equipo"
+  say "$(both "Scroll Builder is in public beta: things may break." "Está en beta: algo puede fallar.")"
+  step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git
   check_uv
   check_ownership install

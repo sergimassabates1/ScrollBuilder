@@ -24,7 +24,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import reportes
+from bandeja import i18n, reportes
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Trabajo, Vista
 from bandeja.visuales import Visuales
 
@@ -169,7 +169,9 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         body = await leer_json(request)
         scope = _proyecto(body)
         if not f.lanzar(scope, str(body.get("tipo")), ahora(), auto=False):
-            raise ErrorHttp(409, {"error": "en curso", "detalle": "Ya se está preparando."})
+            raise ErrorHttp(
+                409, {"error": i18n.t("en curso"), "detalle": i18n.t("Ya se está preparando.")}
+            )
         return JSONResponse(_estado())
 
     return [

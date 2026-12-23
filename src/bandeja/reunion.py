@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from bandeja import titulos
+from bandeja import i18n, titulos
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.reunion")
@@ -255,9 +255,9 @@ class CapturaRemota(Captura):
             total = self.muestras("mic")
             tope = int(DURACION_MAX_S * MUESTREO)
             if not self._abierta or total >= tope:
-                raise ErrorReunion(410, "la grabación ya terminó")
+                raise ErrorReunion(410, i18n.t("la grabación ya terminó"))
             if desde > total:
-                raise ErrorReunion(409, "falta un trozo de audio", {"total": total})
+                raise ErrorReunion(409, i18n.t("falta un trozo de audio"), {"total": total})
             nuevo = pcm[2 * (total - desde) : len(pcm) // 2 * 2][: 2 * (tope - total)]
             total += len(nuevo) // 2
             if nuevo:
@@ -533,6 +533,20 @@ def nombres_por_defecto(lineas: list[dict[str, Any]]) -> dict[str, str]:
     return out
 
 
+def nombres(d: dict[str, Any]) -> dict[str, str]:
+    """Los nombres como se enseñan. Se guardan en español; solo se traducen los de serie."""
+    serie = nombres_por_defecto(d.get("lineas") or [])
+    out = {**serie, **(d.get("hablantes") or {})}
+    for q, v in out.items():
+        if v != serie.get(q):
+            continue  # el que puso la persona, tal cual
+        if v.startswith("Persona "):
+            out[q] = i18n.t("Persona {0}").format(v.removeprefix("Persona "))
+        elif v in ("Tú", "Otros", "Sala"):
+            out[q] = i18n.t(v)
+    return out
+
+
 def _hora(s: float) -> str:
     s = int(max(0, s))
     return (
@@ -550,7 +564,7 @@ def duracion_texto(s: float) -> str:
 def textos(d: dict[str, Any]) -> dict[str, str]:
     """Lo que se copia y pega: `resumen`, `transcripcion` y `todo`, en markdown (se lee igual de
     bien como texto plano y se pega bien en un chat)."""
-    nombres = {**nombres_por_defecto(d.get("lineas") or []), **(d.get("hablantes") or {})}
+    quienes = nombres(d)
     r = d.get("resumen") or {}
     inicio = str(d.get("inicio") or "")[:16].replace("T", " ")
     meta = " · ".join(
@@ -560,22 +574,22 @@ def textos(d: dict[str, Any]) -> dict[str, str]:
     if r.get("resumen"):
         partes.append(str(r["resumen"]))
     if r.get("puntos"):
-        partes.append("**Puntos principales**\n" + "\n".join(f"- {p}" for p in r["puntos"]))
+        partes.append(i18n.t("**Puntos principales**\n") + "\n".join(f"- {p}" for p in r["puntos"]))
     if r.get("acuerdos"):
         partes.append(
-            "**Acuerdos y próximos pasos**\n" + "\n".join(f"- {p}" for p in r["acuerdos"])
+            i18n.t("**Acuerdos y próximos pasos**\n") + "\n".join(f"- {p}" for p in r["acuerdos"])
         )
     resumen = "\n\n".join(partes)
     trans = "\n\n".join(
-        f"**{nombres.get(t['quien'], t['quien'])}** [{_hora(t['ini'])}]: {t['texto']}"
+        f"**{quienes.get(t['quien'], t['quien'])}** [{_hora(t['ini'])}]: {t['texto']}"
         for t in armar_turnos(d.get("lineas") or [])
     )
-    cab = f"# {d.get('titulo') or 'Reunión'}\n{meta}".strip()
+    cab = f"# {d.get('titulo') or i18n.t('Reunión')}\n{meta}".strip()
     todo = cab
     if resumen:
-        todo += f"\n\n## Resumen\n\n{resumen}"
+        todo += f"\n\n{i18n.t('## Resumen')}\n\n{resumen}"
     if trans:
-        todo += f"\n\n## Transcripción\n\n{trans}"
+        todo += f"\n\n{i18n.t('## Transcripción')}\n\n{trans}"
     return {
         "resumen": f"{cab}\n\n{resumen}".strip(),
         "transcripcion": f"{cab}\n\n{trans}".strip(),
@@ -587,9 +601,9 @@ def textos(d: dict[str, Any]) -> dict[str, str]:
 
 
 def transcripcion_para_haiku(d: dict[str, Any]) -> str:
-    nombres = {**nombres_por_defecto(d.get("lineas") or []), **(d.get("hablantes") or {})}
+    quienes = nombres(d)
     texto = "\n".join(
-        f"{nombres.get(t['quien'], t['quien'])}: {t['texto']}"
+        f"{quienes.get(t['quien'], t['quien'])}: {t['texto']}"
         for t in armar_turnos(d.get("lineas") or [])
     )
     if len(texto) > TEXTO_MAX:
@@ -645,7 +659,7 @@ def _iso(dt: datetime) -> str:
 
 
 def titulo_defecto(inicio: datetime) -> str:
-    return "Reunión " + inicio.astimezone().strftime("%d/%m/%Y %H:%M")
+    return i18n.t("Reunión ") + inicio.astimezone().strftime(i18n.t("%d/%m/%Y %H:%M"))
 
 
 @dataclass
@@ -676,7 +690,7 @@ def contiene(texto: str, q: str) -> bool:
 def _buscable(x: dict[str, Any]) -> str:
     r = x.get("resumen") or {}
     partes = [x.get("titulo"), r.get("resumen"), *(r.get("puntos") or [])]
-    partes += [*(r.get("acuerdos") or []), *(x.get("hablantes") or {}).values()]
+    partes += [*(r.get("acuerdos") or []), *nombres(x).values()]
     partes += [f.get("texto") for f in x.get("lineas") or []]
     return " ".join(str(p) for p in partes if p)
 
@@ -720,7 +734,7 @@ class Reuniones:
             "modo": c.modo,
             "inicio": _iso(c.inicio),
             "segundos": round((datetime.now(UTC) - c.inicio).total_seconds()),
-            "fase": c.fase,
+            "fase": i18n.t(c.fase),
             "parando": c.parar.is_set(),
             "lineas": lineas,
             "desde": desde,
@@ -764,7 +778,13 @@ class Reuniones:
 
     def ver(self, id: str) -> dict[str, Any]:
         d = self._doc(id)
-        return {"id": id, **d["data"], "texto": textos(d["data"]), "version": d["version"]}
+        return {
+            "id": id,
+            **d["data"],
+            "hablantes": nombres(d["data"]),
+            "texto": textos(d["data"]),
+            "version": d["version"],
+        }
 
     def _doc(self, id: str) -> Doc:
         if not ID.fullmatch(id):
@@ -785,7 +805,7 @@ class Reuniones:
             if titulo is not None:
                 t = " ".join(titulo.split())[:120]
                 if not t:
-                    raise ValueError("el título no puede quedar vacío")
+                    raise ValueError(i18n.t("el título no puede quedar vacío"))
                 cambios["titulo"], cambios["titulo_a_mano"] = t, True
             if hablantes is not None:
                 actuales = {**nombres_por_defecto(d["data"].get("lineas") or [])}
@@ -799,22 +819,22 @@ class Reuniones:
                 return self.ver(id)
             except VersionConflict:
                 continue
-        raise ValueError("la reunión cambiaba a la vez: inténtalo otra vez")
+        raise ValueError(i18n.t("la reunión cambiaba a la vez: inténtalo otra vez"))
 
     def borrar(self, id: str) -> None:
         d = self._doc(id)
         if self.curso is not None and self.curso.id == id:
-            raise ValueError("esa reunión se está grabando: páralo primero")
+            raise ValueError(i18n.t("esa reunión se está grabando: páralo primero"))
         self.store.delete(COLECCION, id, d["version"])
         shutil.rmtree(self.carpeta / id, ignore_errors=True)
 
     def regenerar_resumen(self, id: str) -> dict[str, Any]:
         d = self._doc(id)
         if d["data"].get("estado") != "lista":
-            raise ValueError("la reunión aún no ha terminado")
+            raise ValueError(i18n.t("la reunión aún no ha terminado"))
         r = asyncio.run(redactar(self.claude_bin, d["data"]))
         if r is None:
-            raise ValueError("no se pudo redactar el resumen (¿hay texto suficiente?)")
+            raise ValueError(i18n.t("no se pudo redactar el resumen (¿hay texto suficiente?)"))
         self._guardar_resumen(id, r)
         return self.ver(id)
 
@@ -836,19 +856,20 @@ class Reuniones:
 
     def iniciar(self, modo: str = "remota", idioma: str = "auto") -> dict[str, Any]:
         if modo not in MODOS or idioma not in IDIOMAS:
-            raise ValueError("modo o idioma no válido")
+            raise ValueError(i18n.t("modo o idioma no válido"))
         if modo != "movil" and not captura_posible():
             raise ErrorReunion(
-                501, "El ordenador no puede grabar su sonido. Graba con este dispositivo."
+                501, i18n.t("El ordenador no puede grabar su sonido. Graba con este dispositivo.")
             )
         t = self.transcriptor()
         if t is None or not hasattr(t, "segmentos"):
             raise ErrorReunion(
-                428, "las reuniones necesitan el Whisper local (Ajustes → Voz → En este equipo)"
+                428,
+                i18n.t("las reuniones necesitan el Whisper local (Ajustes → Voz → En este equipo)"),
             )
         with self._candado:
             if self.curso is not None:
-                raise ErrorReunion(409, "ya hay una reunión grabándose")
+                raise ErrorReunion(409, i18n.t("ya hay una reunión grabándose"))
             id = f"r-{uuid.uuid4().hex[:12]}"
             captura = self._captura(modo, self.carpeta / id)
             inicio = datetime.now(UTC)
@@ -861,7 +882,7 @@ class Reuniones:
                     {
                         "titulo": titulo_defecto(inicio),
                         "estado": "grabando",
-                        "fase": curso.fase,
+                        "fase": i18n.t(curso.fase),
                         "inicio": _iso(inicio),
                         "modo": modo,
                         "idioma": idioma,
@@ -893,25 +914,25 @@ class Reuniones:
         if modo == "remota":
             pistas["sistema"] = disp["sistema"]
         if not any(pistas.values()):
-            raise ErrorReunion(409, "no se encontró ninguna entrada de audio en el PC")
+            raise ErrorReunion(409, i18n.t("no se encontró ninguna entrada de audio en el PC"))
         return Captura(carpeta, pistas)
 
     def audio(self, id: str, desde: int, pcm: bytes) -> dict[str, Any]:
         """Un trozo del micrófono del navegador que graba la reunión `id`."""
         c = self.curso
         if c is None or c.id != id or c.parar.is_set():
-            raise ErrorReunion(410, "la grabación ya terminó")
+            raise ErrorReunion(410, i18n.t("la grabación ya terminó"))
         if not isinstance(c.captura, CapturaRemota):
-            raise ErrorReunion(409, "esa reunión la graba el PC")
+            raise ErrorReunion(409, i18n.t("esa reunión la graba el PC"))
         return {"total": c.captura.anadir(desde, pcm)}
 
     def parar(self, id: str = "") -> dict[str, Any]:
         """Para la que hay; con `id`, solo si es esa (un reintento no corta la siguiente)."""
         c = self.curso
         if c is None or (id and c.id != id):
-            raise ErrorReunion(409, "no hay ninguna reunión grabándose")
+            raise ErrorReunion(409, i18n.t("no hay ninguna reunión grabándose"))
         c.parar.set()
-        c.fase = "Terminando…"
+        c.fase = i18n.t("Terminando…")
         return self.estado()
 
     def esperar(self, segundos: float = 60) -> None:
@@ -927,9 +948,9 @@ class Reuniones:
             with contextlib.suppress(Exception):
                 t.preparar()
             c.avance = Avance(c.captura, t, idioma, c.cursores)
-            c.fase = "Grabando y transcribiendo"
+            c.fase = i18n.t("Grabando y transcribiendo")
             self._bucle(c)
-            c.fase = "Cerrando la grabación…"
+            c.fase = i18n.t("Cerrando la grabación…")
             c.captura.parar()
             self._terminar(c.id, c.captura, c.avance, c)
         except Exception as exc:
@@ -954,7 +975,7 @@ class Reuniones:
             if (datetime.now(UTC) - c.inicio).total_seconds() >= DURACION_MAX_S:
                 break
             if not c.captura.vivas():
-                c.fase = "La captura de audio se detuvo"
+                c.fase = i18n.t("La captura de audio se detuvo")
                 break
             if not mas:
                 c.parar.wait(RONDA_S)
@@ -985,19 +1006,20 @@ class Reuniones:
                 return
             except VersionConflict:
                 continue
-        raise RuntimeError(f"no se pudo escribir la reunión {id}")
+        raise RuntimeError(i18n.t("no se pudo escribir la reunión {0}").format(id))
 
     def _terminar(self, id: str, captura: Captura, avance: Avance, c: EnCurso | None) -> None:
         """Lo que queda al parar: el texto pendiente, las voces, el título y el resumen."""
 
         def fase(texto: str) -> None:
+            traducida = i18n.t(texto)
             if c is not None:
-                c.fase = texto
-            self._actualizar(id, {"estado": "procesando", "fase": texto})
+                c.fase = traducida
+            self._actualizar(id, {"estado": "procesando", "fase": traducida})
 
         d0 = self._doc(id)["data"]
         modo = d0.get("modo", "remota")
-        fase("Terminando la transcripción…")
+        fase(i18n.t("Terminando la transcripción…"))
         while not avance.termino():
             nuevas, _ = avance.avanzar(final=True)
             if c is not None:
@@ -1022,7 +1044,7 @@ class Reuniones:
         ]
         doc = {**self._doc(id)["data"], "lineas": lineas, "hablantes": nombres_por_defecto(lineas)}
 
-        fase("Redactando el título y el resumen…")
+        fase(i18n.t("Redactando el título y el resumen…"))
         resumen = asyncio.run(redactar(self.claude_bin, doc))
         self._cerrar(id, lineas, segundos, resumen)
         if not self.conservar_audio:
@@ -1055,12 +1077,12 @@ class Reuniones:
         if not frases:
             return []
         if not self.voces.listo():
-            fase("Esperando los modelos de voces…")
+            fase(i18n.t("Esperando los modelos de voces…"))
             self.voces.preparar()
             self.voces.esperar(300)
         if not self.voces.listo():
             return [{**f, "quien": sin_voces} for f in frases]
-        fase("Separando las voces…")
+        fase(i18n.t("Separando las voces…"))
         try:
             pcm = captura.leer(pista, 0, captura.muestras(pista))
             return asignar_voces(frases, self.voces.turnos(pcm))
@@ -1095,7 +1117,9 @@ class Reuniones:
                 return
             except VersionConflict:
                 continue
-        raise RuntimeError("no se pudo guardar la reunión terminada")  # el audio se conserva
+        raise RuntimeError(
+            i18n.t("no se pudo guardar la reunión terminada")
+        )  # el audio se conserva
 
     def _fallo(self, id: str, motivo: str) -> None:
         with contextlib.suppress(Exception):
@@ -1154,11 +1178,11 @@ class Reuniones:
             pistas: dict[str, str | None] = {p: "x" for p in x.get("pistas") or []}
             captura = Captura(self.carpeta / id, pistas)
             if not any(captura.muestras(p) for p in captura.pistas):
-                self._fallo(id, "el servidor se paró y no quedó audio")
+                self._fallo(id, i18n.t("el servidor se paró y no quedó audio"))
                 return
             t = self.transcriptor()
             if t is None or not hasattr(t, "segmentos"):
-                self._fallo(id, "falta el Whisper local para terminarla")
+                self._fallo(id, i18n.t("falta el Whisper local para terminarla"))
                 return
             avance = Avance(captura, t, x.get("idioma"), x.get("cursores") or {})
             self._terminar(id, captura, avance, None)

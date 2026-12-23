@@ -9,7 +9,14 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja.acceso import Acceso, ErrorAcceso, SistemaReal, extraer_token, normalizar_host
+from bandeja.acceso import (
+    URL_TEMPORAL,
+    Acceso,
+    ErrorAcceso,
+    SistemaReal,
+    extraer_token,
+    normalizar_host,
+)
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -268,6 +275,37 @@ def test_temporal_sin_cuenta_y_vuelve_a_local_al_reiniciar(entorno: Any) -> None
     # el túnel temporal muere con la bandeja: un arranque nuevo lo deja en local
     de_nuevo = Acceso(carpeta, 8790, SistemaFalso())
     assert de_nuevo.hosts() == [] and de_nuevo.estado()["modo"] == "local"
+
+
+@pytest.mark.parametrize(
+    ("linea", "host"),
+    [
+        ("|  https://azul-rojo.trycloudflare.com   |", "azul-rojo.trycloudflare.com"),
+        ("|  https://azul-rojo.z1.trycloudflare.com  |", "azul-rojo.z1.trycloudflare.com"),
+        ('failed: Post "https://api.trycloudflare.com/tunnel": EOF', None),
+    ],
+)
+def test_la_direccion_temporal_en_el_registro(linea: str, host: str | None) -> None:
+    m = URL_TEMPORAL.search(linea)
+    assert (m.group(1) if m else None) == host
+
+
+def test_la_direccion_temporal_tarda_y_se_sigue_comprobando(tmp_path: Path) -> None:
+    sis = SistemaFalso()
+    tarde = {"responde": False, "login": False, "codigo": "no-responde", "detalle": "no llega"}
+    vistas: list[dict[str, Any]] = []
+
+    def espera(_s: float) -> None:
+        vistas.append(acceso.estado()["comprobacion"])
+        if len(vistas) == 40:  # más que los reintentos de un túnel con dominio
+            sis.responde_con = {"responde": True, "login": True, "detalle": "ok"}
+
+    sis.responde_con = tarde
+    acceso = Acceso(tmp_path, 8790, sis, espera=espera)
+    acceso.temporal()
+    acceso.esperar()
+    assert vistas[-1]["estado"] == "comprobando" and vistas[-1]["ultimo"]
+    assert acceso.estado()["comprobacion"]["estado"] == "ok"
 
 
 def test_comprobacion_que_no_pide_login_es_un_error(entorno: Any) -> None:

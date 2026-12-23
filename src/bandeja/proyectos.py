@@ -23,7 +23,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
-from bandeja import codex
+from bandeja import codex, i18n
 from bandeja.config import Config, cargar_config, dir_config, dir_datos, dir_estado
 
 PROFUNDIDAD_MAX = 4
@@ -131,53 +131,61 @@ def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Pa
     que tiene que hacer la persona."""
     texto = texto.strip()
     if not texto:
-        raise ValueError("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
+        raise ValueError(i18n.t("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web."))
     if any(_raro(c) for c in texto):
-        raise ValueError("La ruta tiene caracteres raros. Escríbela otra vez a mano.")
+        raise ValueError(i18n.t("La ruta tiene caracteres raros. Escríbela otra vez a mano."))
     try:
         ruta = Path(texto).expanduser()
         if not ruta.is_absolute():
-            raise ValueError("Escribe la ruta completa: que empiece por ~ o por /.")
+            raise ValueError(i18n.t("Escribe la ruta completa: que empiece por ~ o por /."))
         real = ruta.resolve(strict=True)
         es_carpeta = real.is_dir()
     except FileNotFoundError:
-        raise ValueError("Esa carpeta no existe. Revisa la ruta o créala antes.") from None
+        raise ValueError(i18n.t("Esa carpeta no existe. Revisa la ruta o créala antes.")) from None
     except (OSError, RuntimeError):
-        raise ValueError("No puedo abrir esa carpeta. Revisa la ruta y sus permisos.") from None
+        raise ValueError(
+            i18n.t("No puedo abrir esa carpeta. Revisa la ruta y sus permisos.")
+        ) from None
     if not es_carpeta:
-        raise ValueError("Eso es un fichero. Escribe la ruta de la carpeta que lo contiene.")
+        raise ValueError(
+            i18n.t("Eso es un fichero. Escribe la ruta de la carpeta que lo contiene.")
+        )
     if _COMODINES & set(str(real)):
-        raise ValueError("La ruta no puede llevar * ? [ ] { }. Cambia el nombre de la carpeta.")
+        raise ValueError(
+            i18n.t("La ruta no puede llevar * ? [ ] { }. Cambia el nombre de la carpeta.")
+        )
     casa = _resolver(Path.home())
     if _dentro(casa, real):
         raise ValueError(
-            "Esa carpeta abarca toda tu carpeta personal. Elige la carpeta de un proyecto."
+            i18n.t("Esa carpeta abarca toda tu carpeta personal. Elige la carpeta de un proyecto.")
         )
     if _dentro(real, casa):
         partes = _partes(real)[len(casa.parts) :]
         if any(p.startswith(".") for p in partes) or partes[0] == _partes("Library")[0]:
             raise ValueError(
-                "Las carpetas ocultas o de configuración no se pueden añadir. Elige otra."
+                i18n.t("Las carpetas ocultas o de configuración no se pueden añadir. Elige otra.")
             )
     elif any(_dentro(real, Path(s)) for s in _SISTEMA):
-        raise ValueError("Esa es una carpeta del sistema. Elige la carpeta de un proyecto.")
+        raise ValueError(i18n.t("Esa es una carpeta del sistema. Elige la carpeta de un proyecto."))
     if _protegida(cfg, real):
-        raise ValueError("Esa carpeta está protegida en tu configuración. Elige otra.")
+        raise ValueError(i18n.t("Esa carpeta está protegida en tu configuración. Elige otra."))
     # Con él dentro de un proyecto, las sesiones podrían cambiar sus propias guardas.
     if cfg.plugin_dir is not None:
         plugin = _resolver(cfg.plugin_dir)
         if _dentro(real, plugin) or _dentro(plugin, real):
-            raise ValueError("Ahí está el plugin que usan tus sesiones. Elige otra carpeta.")
+            raise ValueError(
+                i18n.t("Ahí está el plugin que usan tus sesiones. Elige otra carpeta.")
+            )
     carpetas, ficheros = _de_la_bandeja(cfg, config_ruta)
     if any(_dentro(real, c) or _dentro(c, real) for c in carpetas) or any(
         _dentro(f, real) for f in ficheros
     ):
         raise ValueError(
-            "Ahí guarda Scroll Builder sus datos o su configuración. Elige otra carpeta."
+            i18n.t("Ahí guarda Scroll Builder sus datos o su configuración. Elige otra carpeta.")
         )
     for s in cfg.scopes.values():
         if _partes(_resolver(s.repo)) == _partes(real):
-            raise ValueError(f"Esa carpeta ya está añadida como «{s.name}».")
+            raise ValueError(i18n.t("Esa carpeta ya está añadida como «{0}».").format(s.name))
     return real
 
 
@@ -288,13 +296,17 @@ def anadir(
     reiniciar."""
     if config_ruta is None:
         raise ValueError(
-            "Scroll Builder arrancó sin fichero de configuración: añade el proyecto en el código "
-            "que la arranca."
+            i18n.t(
+                "Scroll Builder arrancó sin fichero de configuración: añade el "
+                "proyecto en el código que la arranca."
+            )
         )
     if config_ruta.suffix.lower() != ".toml":
         raise ValueError(
-            f"Tu configuración no es un TOML. Añade el proyecto a mano en {config_ruta} "
-            "y reinicia Scroll Builder."
+            i18n.t(
+                "Tu configuración no es un TOML. Añade el proyecto a mano en {0} y "
+                "reinicia Scroll Builder."
+            ).format(config_ruta)
         )
     with _candado:
         real = validar_ruta(cfg, ruta, config_ruta)
@@ -304,13 +316,15 @@ def anadir(
             str(real).encode()
         except UnicodeEncodeError:
             raise ValueError(
-                "El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar."
+                i18n.t("El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar.")
             ) from None
         try:
             sid = _guardar(cfg, config_ruta.resolve(), real, limpio)
         except OSError as e:
             raise ValueError(
-                f"No pude escribir en {config_ruta} ({e.strerror}). Revisa sus permisos."
+                i18n.t("No pude escribir en {0} ({1}). Revisa sus permisos.").format(
+                    config_ruta, e.strerror
+                )
             ) from None
     return sid, limpio
 
@@ -328,8 +342,10 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
             previa = cargar_config(destino)
         except ValueError:  # TOML roto, campo desconocido o codificación
             raise ValueError(
-                f"Tu configuración tiene un error. Ejecuta `bandeja doctor`, corrige {destino} "
-                "y vuelve a probar."
+                i18n.t(
+                    "Tu configuración tiene un error. Ejecuta `bandeja doctor`, "
+                    "corrige {0} y vuelve a probar."
+                ).format(destino)
             ) from None
     else:
         texto = "# Configuración de la bandeja. Guía completa: README de la bandeja.\n"
@@ -338,7 +354,7 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
     en_disco = previa.scopes if previa else {}
     if any(_partes(_resolver(s.repo)) == _partes(repo) for s in en_disco.values()):
         raise ValueError(
-            "Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla."
+            i18n.t("Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla.")
         )
     sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS)
     tabla = "scopes" if "scopes" in datos and "proyectos" not in datos else "proyectos"
@@ -369,8 +385,10 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
                 raise ValueError("el resultado no coincide")
         except (ValueError, KeyError):
             raise ValueError(
-                f"No puedo añadirlo sin tocar lo que ya tienes. Añádelo a mano en {destino} "
-                f"con una tabla [{tabla}.{sid}] y reinicia Scroll Builder."
+                i18n.t(
+                    "No puedo añadirlo sin tocar lo que ya tienes. Añádelo a mano en "
+                    "{0} con una tabla [{1}.{2}] y reinicia Scroll Builder."
+                ).format(destino, tabla, sid)
             ) from None
         os.replace(tmp, destino)
     finally:

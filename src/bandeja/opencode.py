@@ -34,6 +34,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 PROVEEDORES: dict[str, dict[str, str]] = {
     "opencode-go": {"nombre": "OpenCode Go", "url": "https://opencode.ai/inference/go/v1"},
     "opencode": {"nombre": "OpenCode Zen", "url": "https://opencode.ai/inference/v1"},
@@ -130,7 +132,11 @@ def modelos_locales(pid: str, fetch: Fetch | None = None) -> list[dict[str, Any]
     de embeddings (no conversan) y los `cloud` de Ollama (no corren en este equipo). `OSError` si
     no contesta."""
     if urllib.parse.urlsplit(url_local(pid)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise OSError(f"{nombre_proveedor(pid)}: {LOCALES[pid]['env']} no apunta a este equipo")
+        raise OSError(
+            i18n.t("{0}: {1} no apunta a este equipo").format(
+                nombre_proveedor(pid), LOCALES[pid]["env"]
+            )
+        )
     try:
         datos = (fetch or _fetch_local)(f"{url_local(pid)}/models", None)
         ids = [
@@ -140,7 +146,9 @@ def modelos_locales(pid: str, fetch: Fetch | None = None) -> list[dict[str, Any]
             if isinstance(m, dict) and m.get("owned_by") != "remote"
         ]
     except Exception:  # apagado, otro programa en el puerto o una respuesta rara
-        raise OSError(f"{nombre_proveedor(pid)} no responde en {url_local(pid)}") from None
+        raise OSError(
+            i18n.t("{0} no responde en {1}").format(nombre_proveedor(pid), url_local(pid))
+        ) from None
     return [
         {
             "ref": f"{pid}/{i}",
@@ -252,7 +260,7 @@ class Catalogo:
             visto = self._cache.get(proveedor)
             if visto and not refrescar and self._reloj() - visto[0] < CATALOGO_TTL_S:
                 return visto[1]
-            sin_lista = f"no se pudo leer la lista de modelos de {proveedor}"
+            sin_lista = i18n.t("no se pudo leer la lista de modelos de {0}").format(proveedor)
             hace = self._reloj() - self._fallo.get(proveedor, float("-inf"))
             if not visto and not refrescar and hace < CATALOGO_FALLO_S:
                 raise OSError(sin_lista)
@@ -297,16 +305,16 @@ def _rechazo(
     """`dicho`: lo que ya se leyó del cuerpo (se lee una sola vez: un segundo `read()` da vacío)."""
     dicho = _dicho_por_opencode(exc, clave) if dicho is None else dicho
     if exc.code == 401:
-        base = "OpenCode no acepta la clave (no vale o ha caducado)"
+        base = i18n.t("OpenCode no acepta la clave (no vale o ha caducado)")
     elif exc.code == 403 and que == "Go" and "entitlement" in dicho.lower():
-        base = (
+        base = i18n.t(
             "esa clave no tiene la suscripción OpenCode Go: usa una clave creada en el espacio "
             "de trabajo que tiene Go activo"
         )
     elif exc.code == 403:
-        base = f"OpenCode rechaza la clave para {que} (403)"
+        base = i18n.t("OpenCode rechaza la clave para {0} (403)").format(que)
     else:
-        base = f"OpenCode respondió {exc.code}"
+        base = i18n.t("OpenCode respondió {0}").format(exc.code)
     return ValueError(f"{base}. OpenCode dice: {dicho}" if dicho else base)
 
 
@@ -324,10 +332,10 @@ def uso_go(clave: str, fetch: Fetch | None = None) -> dict[str, Any]:
         error = _rechazo(exc, "Go", clave)
         raise (_ContadorCaido(str(error)) if exc.code >= 500 else error) from None
     except (OSError, ValueError):
-        raise _ContadorCaido("no se pudo hablar con OpenCode Go") from None
+        raise _ContadorCaido(i18n.t("no se pudo hablar con OpenCode Go")) from None
     uso = datos.get("usage") if isinstance(datos, dict) else None
     if not isinstance(uso, dict):
-        raise ValueError("OpenCode Go devolvió algo inesperado")
+        raise ValueError(i18n.t("OpenCode Go devolvió algo inesperado"))
     return uso
 
 
@@ -358,10 +366,10 @@ def _respuesta_minima(proveedor: str, clave: str, fetch: Fetch) -> str:
             f for m in datos.get("data", []) if isinstance(m, dict) and (f := _modelo(proveedor, m))
         ]
     except (OSError, ValueError, AttributeError):
-        raise ValueError("no se pudo leer la lista de modelos de OpenCode") from None
+        raise ValueError(i18n.t("no se pudo leer la lista de modelos de OpenCode")) from None
     candidatos = _mas_baratos(fichas)
     if not candidatos:
-        raise ValueError("no hay un modelo de pago con el que probar la clave")
+        raise ValueError(i18n.t("no hay un modelo de pago con el que probar la clave"))
     apagados = 0
     for modelo in candidatos:
         try:
@@ -376,9 +384,11 @@ def _respuesta_minima(proveedor: str, clave: str, fetch: Fetch) -> str:
             )
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                return f"clave válida, pero {modelo['nombre']} ya alcanzó su límite"
+                return i18n.t("clave válida, pero {0} ya alcanzó su límite").format(
+                    modelo["nombre"]
+                )
             if exc.code == 402:
-                return (
+                return i18n.t(
                     "clave válida, pero sin saldo: los modelos de pago de Zen piden créditos "
                     "(recarga en la consola de OpenCode); los gratis funcionan sin ellos"
                 )
@@ -389,12 +399,13 @@ def _respuesta_minima(proveedor: str, clave: str, fetch: Fetch) -> str:
             que = "Go" if proveedor == "opencode-go" else "Zen"
             raise _rechazo(exc, que, clave, dicho) from None
         except (OSError, ValueError):
-            raise ValueError("no se pudo hablar con OpenCode") from None
-        return f"clave válida (probada con {modelo['nombre']})"
-    return (
-        f"clave válida, pero los {apagados} modelos probados están desactivados en tu workspace "
-        "(actívalos en la consola de OpenCode, apartado Models)"
-    )
+            raise ValueError(i18n.t("no se pudo hablar con OpenCode")) from None
+        return i18n.t("clave válida (probada con {0})").format(modelo["nombre"])
+    return i18n.t(
+        "clave válida, pero los {0} modelos probados están desactivados en "
+        "tu workspace (actívalos en la consola de OpenCode, apartado "
+        "Models)"
+    ).format(apagados)
 
 
 def probar(proveedor: str, clave: str, fetch: Fetch | None = None) -> str:
@@ -407,10 +418,16 @@ def probar(proveedor: str, clave: str, fetch: Fetch | None = None) -> str:
             uso = uso_go(clave, fetch)
         except _ContadorCaido as caido:
             valida = _respuesta_minima(proveedor, clave, fetch)
-            return f"Conectado, {valida}; el contador de uso de OpenCode falla ahora ({caido})."
+            return i18n.t(
+                "Conectado, {0}; el contador de uso de OpenCode falla ahora ({1})."
+            ).format(valida, caido)
         mensual = (uso.get("monthly") or {}).get("percent")
-        return f"Conectado · bolsa mensual al {mensual} %." if mensual is not None else "Conectado."
-    return f"Conectado · {_respuesta_minima(proveedor, clave, fetch)}."
+        return (
+            i18n.t("Conectado · bolsa mensual al {0} %.").format(mensual)
+            if mensual is not None
+            else i18n.t("Conectado.")
+        )
+    return i18n.t("Conectado · {0}.").format(_respuesta_minima(proveedor, clave, fetch))
 
 
 # --- el binario ---------------------------------------------------------------------------------
@@ -463,7 +480,9 @@ class Claves:
 
     def _escribir(self, proveedores: dict[str, dict[str, Any]]) -> None:
         if self.ruta is None:
-            raise ValueError("no hay dónde guardar las claves de OpenCode (opencode_claves)")
+            raise ValueError(
+                i18n.t("no hay dónde guardar las claves de OpenCode (opencode_claves)")
+            )
         self.ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:  # conserva lo que otros proveedores (de una extensión) tengan en el mismo fichero
             previo = json.loads(self.ruta.read_text(encoding="utf-8"))
@@ -487,7 +506,9 @@ class Claves:
             raise KeyError(nombre)
         clave = clave.strip()
         if len(clave) > 500 or any(c.isspace() for c in clave):
-            raise ValueError("la clave no tiene buena pinta (sin espacios, hasta 500 caracteres)")
+            raise ValueError(
+                i18n.t("la clave no tiene buena pinta (sin espacios, hasta 500 caracteres)")
+            )
         previo = self._leer()
         if clave:
             self._escribir({nombre: {**previo.get(nombre, {}), "clave": clave, "error": None}})
@@ -605,7 +626,7 @@ def clasificar(error: Mapping[str, Any]) -> Fallo:
     datos: Mapping[str, Any] = crudo if isinstance(crudo, Mapping) else {}
     codigo = datos.get("statusCode")
     estado = codigo if isinstance(codigo, int) else None
-    mensaje = str(datos.get("message") or error.get("name") or "error de OpenCode")[:300]
+    mensaje = str(datos.get("message") or error.get("name") or i18n.t("error de OpenCode"))[:300]
     cuerpo = str(datos.get("responseBody") or "")
     texto = f"{mensaje} {cuerpo}"
     if estado == 401 or (estado == 403 and _SUSCRIPCION.search(texto)):

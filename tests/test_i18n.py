@@ -1,5 +1,6 @@
 """Idioma de la app (ADR-045): ningún texto nuevo sin traducir y el español, intacto."""
 
+import ast
 import json
 import re
 import shutil
@@ -10,12 +11,16 @@ from pathlib import Path
 import pytest
 
 from bandeja import i18n
+from bandeja.claves import Claves
 from bandeja.config import Config, cargar_config
+from bandeja.extensiones import Registro
 from bandeja.i18n import pendientes
 from bandeja.i18n.detectar import es_forma_plural, es_texto, textos_js, textos_py
 from bandeja.i18n.js import literales
 from bandeja.i18n.web import guardar
 from bandeja.instalar import crear_config
+from bandeja.store import Store
+from bandeja.voz_config import GestorVoz, registrar_nucleo
 
 WEB = Path(i18n.__file__).resolve().parents[1]
 # Las pantallas ya traducidas. Lo único que les puede faltar es lo que la app manda a Claude.
@@ -36,6 +41,25 @@ TRADUCIDAS = {
     "circulo_web/circulo.js": 0,
     "objetivos_web/objetivos.js": 0,
     "reportes_web/reportes.js": 0,
+    "web/ajustes-acceso.js": 0,
+    "web/cuenta.js": 0,
+    "web/cuenta.html": 0,
+    "web/movil.js": 0,
+    "web/movil.html": 0,
+    "web/movil-canje.js": 0,
+    "web/voz-proveedores.js": 0,
+    "web/ajustes-modelos.js": 0,
+    "web/ajustes-permisos.js": 0,
+    "web/ajustes-brevedad.js": 0,
+    "web/pareto.js": 0,
+    "web/telemetria.js": 0,
+    "web/espacios.js": 0,
+    "integraciones_web/integraciones.js": 0,
+    "plugins_web/plugins.js": 0,
+    "web_terminal/terminal.js": 0,
+    "demos_web/demos.js": 0,
+    "reunion_web/reunion.js": 0,
+    "reunion_web/grabadora.js": 0,
 }
 
 
@@ -191,3 +215,50 @@ def test_guardar_el_idioma_no_toca_lo_demas(tmp_path: Path) -> None:
     guardar(ruta, "es")
     assert ruta.read_text() == f'idioma = "es"\n{original}'
     assert ruta.stat().st_mode & 0o777 == 0o600
+
+
+def test_lo_que_el_codigo_pide_traducido_tiene_ingles() -> None:
+    """Un `i18n.t("…")` sin su clave sale en español sin avisar."""
+    raiz, catalogo = Path(i18n.__file__).resolve().parents[1], i18n.catalogo()
+    faltan = [
+        f"{f.relative_to(raiz)}:{n.lineno} {n.args[0].value}"
+        for f in sorted(raiz.rglob("*.py"))
+        for n in ast.walk(ast.parse(f.read_text()))
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "t"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "i18n"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and n.args[0].value not in catalogo
+    ]
+    assert not faltan
+
+
+def test_ningun_texto_en_ingles_ensena_llaves_dobles() -> None:
+    """`{{` solo tiene sentido en un texto que pasa por `.format`, y ahí el español también
+    lo lleva."""
+    dobles = [
+        es
+        for es, en in i18n.catalogo().items()
+        if en and any(x in en and x not in es for x in ("{{", "}}"))
+    ]
+    assert not dobles
+
+
+def test_los_proveedores_de_voz_cambian_de_idioma_en_caliente(tmp_path: Path) -> None:
+    registro = Registro()
+    i18n.fijar("es")
+    registrar_nucleo(registro)
+    voz = GestorVoz(Store(tmp_path / "t.db"), Claves(tmp_path / "claves.json"), registro)
+
+    def nombres() -> dict[str, str]:
+        return {o["id"]: o["nombre"] for o in voz.estado()["opciones"]}
+
+    assert nombres()["local"] == "En este equipo"
+    i18n.fijar("en")
+    assert nombres()["local"] == "On this computer"
+    assert nombres()["otro"] == "Other OpenAI-compatible"
+    i18n.fijar("es")
+    assert nombres()["otro"] == "Otro compatible con OpenAI"

@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import opencode
+from bandeja import i18n, opencode
 from bandeja.config import dir_config
 
 POR_DEFECTO = dir_config() / "secretos" / "opencode.json"  # el de `Config.opencode_claves`
@@ -223,12 +223,14 @@ def ficha(nombre: str, logos: str = "") -> dict[str, Any]:
 def fila_ficha(c: Mapping[str, Any], logos: str = "") -> dict[str, Any]:
     logo = c.get("logo")
     return {
-        "categoria": c["categoria"],
+        "categoria": i18n.t(c["categoria"]),
         "logo": logo,
         "logoUrl": f"{logos or LOGOS}/{logo}" if logo else None,
         "color": c.get("color"),
-        "descripcion": c["descripcion"],
-        "alta": [dict(p) for p in c["alta"]],
+        "descripcion": i18n.t(c["descripcion"]),
+        "alta": [
+            {k: i18n.t(v) if isinstance(v, str) else v for k, v in p.items()} for p in c["alta"]
+        ],
     }
 
 
@@ -250,20 +252,22 @@ def enmascarar(clave: str | None) -> str | None:
 
 def _clave(valor: Any) -> str:
     if not isinstance(valor, str):
-        raise ValueError("la clave debe ser un texto")
+        raise ValueError(i18n.t("la clave debe ser un texto"))
     limpia = valor.strip()
     if not limpia or len(limpia) > CLAVE_MAX:
-        raise ValueError(f"la clave debe tener de 1 a {CLAVE_MAX} caracteres")
+        raise ValueError(i18n.t("la clave debe tener de 1 a {0} caracteres").format(CLAVE_MAX))
     if any(c.isspace() or not c.isprintable() for c in limpia):
-        raise ValueError("la clave no puede llevar espacios ni caracteres de control")
+        raise ValueError(i18n.t("la clave no puede llevar espacios ni caracteres de control"))
     return limpia
 
 
 def _tope(valor: Any) -> float:
     if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor):
-        raise ValueError("el tope debe ser un número de euros")
+        raise ValueError(i18n.t("el tope debe ser un número de euros"))
     if not 0 < valor <= TOPE_MAX_EUR:
-        raise ValueError(f"el tope debe estar entre 0 y {TOPE_MAX_EUR:.0f} €")
+        raise ValueError(
+            i18n.t("el tope debe estar entre 0 y {0} €").format(format(TOPE_MAX_EUR, ".0f"))
+        )
     return float(valor)
 
 
@@ -308,7 +312,9 @@ class Integraciones:
             base = Path(p).expanduser().resolve()
             if real == base or real.is_relative_to(base):
                 raise ValueError(
-                    f"las integraciones (con claves) deben ir fuera de repos y datos: {ruta}"
+                    i18n.t(
+                        "las integraciones (con claves) deben ir fuera de repos y datos: {0}"
+                    ).format(ruta)
                 )
         self.ruta = ruta.expanduser()
         self.catalogo: dict[str, Integracion] = {i.id: i for i in (*catalogo, *propias())}
@@ -325,11 +331,15 @@ class Integraciones:
             return {"version": 1, "proveedores": {}}
         except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             if estricto:
-                raise ValueError(f"el fichero de integraciones está roto: {self.ruta}") from None
+                raise ValueError(
+                    i18n.t("el fichero de integraciones está roto: {0}").format(self.ruta)
+                ) from None
             return {"version": 1, "proveedores": {}}
         if not isinstance(datos, dict) or not isinstance(datos.get("proveedores"), dict):
             if estricto:
-                raise ValueError(f"el fichero de integraciones está roto: {self.ruta}")
+                raise ValueError(
+                    i18n.t("el fichero de integraciones está roto: {0}").format(self.ruta)
+                )
             return {"version": 1, "proveedores": {}}
         return datos
 
@@ -380,7 +390,9 @@ class Integraciones:
 
     def conocido(self, nombre: str) -> None:
         if nombre == "claude":
-            raise ValueError("Claude es de solo lectura: usa el login de Claude Code del PC")
+            raise ValueError(
+                i18n.t("Claude es de solo lectura: usa el login de Claude Code del PC")
+            )
         if nombre not in self.catalogo and nombre not in CORREO:
             raise KeyError(f"proveedor desconocido: {nombre}")
 
@@ -417,11 +429,13 @@ class Integraciones:
         if "modelo" in cambios and d.url_defecto:
             modelo = cambios["modelo"]
             if not isinstance(modelo, str) or len(modelo) > 100 or not modelo.isprintable():
-                raise ValueError("el modelo debe ser un texto de hasta 100 caracteres")
+                raise ValueError(i18n.t("el modelo debe ser un texto de hasta 100 caracteres"))
             conf["modelo"] = modelo.strip()
         elif "modelo" in cambios:
             if cambios["modelo"] not in d.modelos:
-                raise ValueError(f"modelo desconocido para {nombre}: {cambios['modelo']}")
+                raise ValueError(
+                    i18n.t("modelo desconocido para {0}: {1}").format(nombre, cambios["modelo"])
+                )
             conf["modelo"] = cambios["modelo"]
         if "topeEur" in cambios:
             conf["topeEur"] = _tope(cambios["topeEur"])
@@ -435,9 +449,9 @@ class Integraciones:
                     cambios = {**cambios, "activo": True}
             if "activo" in cambios:
                 if not isinstance(cambios["activo"], bool):
-                    raise ValueError("activo debe ser true o false")
+                    raise ValueError(i18n.t("activo debe ser true o false"))
                 if cambios["activo"] and not (conf.get("clave") or d.url_defecto):
-                    raise ValueError("no se puede activar sin clave")
+                    raise ValueError(i18n.t("no se puede activar sin clave"))
                 if cambios["activo"]:  # uno activo a la vez
                     for otro, c in datos["proveedores"].items():
                         if otro != nombre and isinstance(c, dict):
@@ -468,12 +482,12 @@ class Integraciones:
             if not isinstance(email, str) or not re.fullmatch(
                 r"[^\s@<>,;\"']{1,64}@[^\s@<>,;\"']{1,190}", email.strip()
             ):
-                raise ValueError("el correo no tiene la forma nombre@dominio")
+                raise ValueError(i18n.t("el correo no tiene la forma nombre@dominio"))
             conf["email"] = email.strip().lower()
         if "clave" in cambios:
             clave = cambios["clave"]
             if not isinstance(clave, str):
-                raise ValueError("la contraseña de aplicación debe ser un texto")
+                raise ValueError(i18n.t("la contraseña de aplicación debe ser un texto"))
             conf["clave"] = _clave(re.sub(r"\s+", "", clave))  # Google la enseña con espacios
         if cambios:
             for campo in ("error", "probadoAt", "detalle"):
@@ -492,7 +506,7 @@ class Integraciones:
             datos = self._leer(estricto=True)
             conf = datos["proveedores"].get(nombre)
             if not isinstance(conf, dict):
-                raise KeyError(f"{nombre} no está dado de alta")
+                raise KeyError(i18n.t("{0} no está dado de alta").format(nombre))
             conf["probadoAt"] = _iso(ahora)
             if error:
                 conf["error"] = error[:ERROR_MAX]
@@ -548,7 +562,7 @@ class Integraciones:
         estado = "sin-clave" if not listo else "error" if conf.get("error") else "conectado"
         fila: dict[str, Any] = {
             "id": d.id,
-            "nombre": d.nombre,
+            "nombre": i18n.t(d.nombre),
             "tipo": d.tipo,
             "estado": estado,
             "clave": enmascarar(clave),

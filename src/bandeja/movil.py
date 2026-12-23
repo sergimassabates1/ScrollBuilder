@@ -36,6 +36,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.acceso import Acceso
 from bandeja.auth import clave_ip, ip_cliente
 from bandeja.extensiones import ErrorHttp
@@ -159,24 +160,24 @@ def rutas(
     async def canjear(request: Request) -> Response:
         # Solo JSON: un formulario de otra web no puede mandarlo sin pedir permiso antes (CORS).
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
-            return _no(400, NO_VALE)
+            return _no(400, i18n.t(NO_VALE))
         # Sin sesión: se lee con tope, y un JSON roto o muy anidado es un 400, no un fallo.
         cuerpo = bytearray()
         async for trozo in request.stream():
             cuerpo += trozo
             if len(cuerpo) > CUERPO_MAX:
-                return _no(400, NO_VALE)
+                return _no(400, i18n.t(NO_VALE))
         try:
             datos = json.loads(cuerpo)
         except (ValueError, RecursionError):
-            return _no(400, NO_VALE)
+            return _no(400, i18n.t(NO_VALE))
         codigo = datos.get("codigo") if isinstance(datos, dict) else None
         ip = ip_cliente(request.headers, request.client.host if request.client else "?")
         aparato = aparato_de(request.headers.get("user-agent", ""))
         res = movil.canjear(codigo if isinstance(codigo, str) else "", ip, aparato)
         if res != "ok":
             log.warning("canje de un código de móvil rechazado (%s)", res)
-            return _no(429, DEMASIADOS) if res == "bloqueado" else _no(401, NO_VALE)
+            return _no(429, i18n.t(DEMASIADOS)) if res == "bloqueado" else _no(401, i18n.t(NO_VALE))
         log.info("móvil conectado con un código")
         resp = abrir_sesion(request)
         resp.headers.update(SIN_RASTRO)
@@ -193,10 +194,10 @@ def rutas(
     async def crear(request: Request) -> Response:
         # Con `X-Cid` la respuesta (que lleva el código) se guardaría en el store: no se admite.
         if request.headers.get("x-cid"):
-            raise ValueError("esta acción no se reenvía")
+            raise ValueError(i18n.t("esta acción no se reenvía"))
         host = acceso.host_movil()
         if host is None:
-            raise ErrorHttp(400, {"error": "sin acceso", "detalle": SIN_ACCESO})
+            raise ErrorHttp(400, {"error": i18n.t("sin acceso"), "detalle": i18n.t(SIN_ACCESO)})
         codigo, _ = movil.crear()
         url = url_movil(host, codigo)
         return JSONResponse(

@@ -50,12 +50,16 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from bandeja import i18n
+
 log = logging.getLogger("bandeja.acceso")
 
 MODOS = ("local", "tailscale", "cloudflare")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_=+/.-]{20,2000}$")
 HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-URL_TEMPORAL = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)")
+# La dirección puede venir en una subzona (`x.z1.trycloudflare.com`). `api.` es el servidor al que
+# `cloudflared` pide el túnel y sale en sus errores: no es una dirección.
+URL_TEMPORAL = re.compile(r"https://(?!api\.)([a-z0-9-]+(?:\.z\d+)?\.trycloudflare\.com)")
 URL_HTTPS = re.compile(r"https://[^\s\"'<>]+")
 SERVICIO = "bandeja-cloudflared"
 ETIQUETA_LAUNCHD = "com.bandeja.cloudflared"
@@ -69,6 +73,10 @@ ENLACES = {
 COMPROBAR_REINTENTOS = 15
 COMPROBAR_ESPERA_S = 3.0
 TEMPORAL_ESPERA_S = 40.0
+# Una dirección temporal tarda en existir en el DNS (visto: unos 15 min), y en `.z1.` el «no existe»
+# queda 30 min en caché: se sigue comprobando 35 min.
+TEMPORAL_REINTENTOS = 210
+TEMPORAL_PAUSA_S = 10.0
 LOG_LEER = 64 * 1024
 CAMPOS_ACCESO = ("modo", "host", "temporal", "tailscale")
 
@@ -117,7 +125,7 @@ def normalizar_host(texto: str) -> str:
     h = h.split("/", 1)[0].strip().rstrip(".")
     if not HOST_RE.match(h) or h.split(".")[-1].isdigit():
         raise ErrorAcceso(
-            "host-invalido", "Escribe solo la dirección, por ejemplo bandeja.tudominio.com."
+            "host-invalido", i18n.t("Escribe solo la dirección, por ejemplo bandeja.tudominio.com.")
         )
     return h
 
@@ -132,8 +140,10 @@ def extraer_token(texto: str) -> str:
     if len(elegidas) != 1:
         raise ErrorAcceso(
             "token-invalido",
-            "Esto no parece un token de Cloudflare. Copia el comando que empieza por "
-            "«cloudflared» o el texto largo que empieza por «eyJ».",
+            i18n.t(
+                "Esto no parece un token de Cloudflare. Copia el comando que empieza por "
+                "«cloudflared» o el texto largo que empieza por «eyJ»."
+            ),
         )
     return elegidas[0]
 
@@ -176,6 +186,7 @@ class Acceso:
         espera: Callable[[float], None] = time.sleep,
         reintentos: int = COMPROBAR_REINTENTOS,
         pausa_s: float = COMPROBAR_ESPERA_S,
+        reintentos_temporal: int = TEMPORAL_REINTENTOS,
     ) -> None:
         self.carpeta = carpeta
         self.puerto = puerto
@@ -183,6 +194,7 @@ class Acceso:
         self._espera = espera
         self._reintentos = reintentos
         self._pausa_s = pausa_s
+        self._reintentos_temporal = reintentos_temporal
         self._candado = threading.RLock()
         self._hilo: threading.Thread | None = None
         self._generacion = 0  # un cambio de modo invalida la comprobación que estaba en marcha
@@ -356,7 +368,7 @@ class Acceso:
         with self._candado:
             d = self._leer()
             if d["modo"] == "local":
-                raise ErrorAcceso("sin-acceso", "Ahora solo se entra desde este equipo.")
+                raise ErrorAcceso("sin-acceso", i18n.t("Ahora solo se entra desde este equipo."))
             self._generacion += 1
             if (
                 solo_direccion
@@ -390,15 +402,19 @@ class Acceso:
             if not ts.get("instalado"):
                 raise ErrorAcceso(
                     "falta-tailscale",
-                    "Tailscale no está instalado en este equipo. Instálalo, inicia sesión y "
-                    "vuelve aquí.",
+                    i18n.t(
+                        "Tailscale no está instalado en este equipo. Instálalo, inicia sesión y "
+                        "vuelve aquí."
+                    ),
                     ENLACES["tailscale"],
                 )
             if not ts.get("conectado") or not ts.get("dns"):
                 raise ErrorAcceso(
                     "tailscale-sin-sesion",
-                    "Tailscale está instalado, pero falta iniciar sesión. Ábrelo en este equipo, "
-                    "entra con tu cuenta y pulsa Comprobar.",
+                    i18n.t(
+                        "Tailscale está instalado, pero falta iniciar sesión. Ábrelo en "
+                        "este equipo, entra con tu cuenta y pulsa Comprobar."
+                    ),
                     ENLACES["tailscale"],
                 )
             dns = normalizar_host(ts["dns"])
@@ -420,8 +436,10 @@ class Acceso:
         if not self.sistema.cloudflared_instalado():
             raise ErrorAcceso(
                 "falta-cloudflared",
-                "Falta un programa pequeño de Cloudflare en este equipo (se llama cloudflared). "
-                "Instálalo y pulsa Comprobar.",
+                i18n.t(
+                    "Falta un programa pequeño de Cloudflare en este equipo (se llama "
+                    "cloudflared). Instálalo y pulsa Comprobar."
+                ),
                 ENLACES["cloudflared"],
             )
 
@@ -452,7 +470,9 @@ class Acceso:
         with self._candado:
             d = self._leer()
             if d["modo"] != "cloudflare" or d.get("temporal") or self.token_fin() is None:
-                raise ErrorAcceso("sin-tunel", "Primero arranca el túnel con su token (paso 2).")
+                raise ErrorAcceso(
+                    "sin-tunel", i18n.t("Primero arranca el túnel con su token (paso 2).")
+                )
             self._generacion += 1
             viejo = d.get("host")
             if viejo and viejo != h:
@@ -489,7 +509,9 @@ class Acceso:
         with self._candado:
             d = self._leer()
             if d["modo"] != "cloudflare" or d.get("temporal"):
-                raise ErrorAcceso("sin-tunel", "No hay un túnel de Cloudflare con token que rotar.")
+                raise ErrorAcceso(
+                    "sin-tunel", i18n.t("No hay un túnel de Cloudflare con token que rotar.")
+                )
             _escribir_0600(self._token_path, t)
             _escribir_0600(self._log, "")
             self.sistema.servicio_instalar(self._token_path, self._log)
@@ -507,7 +529,7 @@ class Acceso:
             d = self._leer()
             hosts = _propios(d)
             if d["modo"] == "local" or not hosts:
-                raise ErrorAcceso("sin-acceso", "Ahora solo se entra desde este equipo.")
+                raise ErrorAcceso("sin-acceso", i18n.t("Ahora solo se entra desde este equipo."))
             self._generacion += 1
             gen, host = self._generacion, hosts[0]
         self._comprobar_en_segundo_plano(host, gen)
@@ -534,8 +556,9 @@ class Acceso:
             return True
 
     def _comprobar_en_segundo_plano(self, host: str, gen: int) -> None:
-        self._apuntar(gen, {"estado": "comprobando", "host": host, "at": _ahora()})
-        hilo = threading.Thread(target=self._comprobar, args=(host, gen), daemon=True)
+        desde = _ahora()
+        self._apuntar(gen, {"estado": "comprobando", "host": host, "at": desde})
+        hilo = threading.Thread(target=self._comprobar, args=(host, gen, desde), daemon=True)
         self._hilo = hilo
         hilo.start()
 
@@ -545,10 +568,13 @@ class Acceso:
         if hilo:
             hilo.join(timeout)
 
-    def _comprobar(self, host: str, gen: int) -> None:
+    def _comprobar(self, host: str, gen: int, desde: str) -> None:
         """Un túnel nuevo tarda en responder (DNS, conexión de cloudflared): se reintenta."""
         r: dict[str, Any] = {"responde": False, "login": False, "codigo": "no-responde"}
-        for i in range(self._reintentos):
+        temporal = host.endswith(".trycloudflare.com")
+        reintentos = self._reintentos_temporal if temporal else self._reintentos
+        pausa_s = TEMPORAL_PAUSA_S if temporal else self._pausa_s
+        for i in range(reintentos):
             if gen != self._generacion:
                 return
             try:
@@ -562,8 +588,13 @@ class Acceso:
                 }
             if r.get("codigo") != "no-responde":
                 break
-            if i < self._reintentos - 1:
-                self._espera(self._pausa_s)
+            if i < reintentos - 1:
+                if temporal:  # la web enseña cuándo fue el último intento
+                    self._apuntar(
+                        gen,
+                        {"estado": "comprobando", "host": host, "at": desde, "ultimo": _ahora()},
+                    )
+                self._espera(pausa_s)
         ok = bool(r.get("responde")) and bool(r.get("login"))
         self._apuntar(
             gen,
@@ -617,7 +648,9 @@ def _ejecutar(cmd: list[str], timeout: float = 20.0) -> subprocess.CompletedProc
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ErrorAcceso("comando", f"No pude ejecutar «{cmd[0]}»: {exc}") from exc
+        raise ErrorAcceso(
+            "comando", i18n.t("No pude ejecutar «{0}»: {1}").format(cmd[0], exc)
+        ) from exc
 
 
 def _texto(x: str | bytes | None) -> str:
@@ -655,27 +688,34 @@ class SistemaReal:
             # La primera vez, Tailscale espera a que se active HTTPS en su web y da el enlace.
             salida, codigo = _texto(exc.stderr) + _texto(exc.stdout), -1
         except OSError as exc:
-            raise ErrorAcceso("comando", f"No pude ejecutar «tailscale»: {exc}") from exc
+            raise ErrorAcceso(
+                "comando", i18n.t("No pude ejecutar «tailscale»: {0}").format(exc)
+            ) from exc
         if codigo == 0:
             return
         enlace = next((u.rstrip(".,") for u in URL_HTTPS.findall(salida)), None)
         if enlace and ("enable" in salida.lower() or codigo == -1):
             raise ErrorAcceso(
                 "tailscale-permiso",
-                "Tailscale necesita un permiso, solo esta vez: activar direcciones seguras "
-                "(HTTPS) en tu red.",
+                i18n.t(
+                    "Tailscale necesita un permiso, solo esta vez: activar direcciones seguras "
+                    "(HTTPS) en tu red."
+                ),
                 enlace,
             )
         if "operator" in salida.lower() or "access denied" in salida.lower():
             raise ErrorAcceso(
                 "tailscale-operador",
-                "Tailscale no me deja publicar Scroll Builder. Abre una terminal en este equipo, "
-                "escribe `sudo tailscale set --operator=$USER` y pulsa Seguir.",
+                i18n.t(
+                    "Tailscale no me deja publicar Scroll Builder. Abre una terminal "
+                    "en este equipo, escribe `sudo tailscale set --operator=$USER` y "
+                    "pulsa Seguir."
+                ),
             )
         raise ErrorAcceso(
             "tailscale-serve",
-            "Tailscale no ha podido activar la dirección: "
-            + (salida.strip()[:300] or "sin detalle"),
+            i18n.t("Tailscale no ha podido activar la dirección: ")
+            + (salida.strip()[:300] or i18n.t("sin detalle")),
             ENLACES["tailscale"],
         )
 
@@ -697,7 +737,9 @@ class SistemaReal:
     def servicio_instalar(self, token_file: Path, log: Path) -> None:
         exe = shutil.which("cloudflared")
         if exe is None:
-            raise ErrorAcceso("falta-cloudflared", "Falta cloudflared.", ENLACES["cloudflared"])
+            raise ErrorAcceso(
+                "falta-cloudflared", i18n.t("Falta cloudflared."), ENLACES["cloudflared"]
+            )
         orden = [exe, "tunnel", "--no-autoupdate", "run", "--token-file", str(token_file)]
         if sys.platform == "darwin":
             plist = self._plist()
@@ -719,7 +761,7 @@ class SistemaReal:
             p = _ejecutar(["launchctl", "bootstrap", dominio, str(plist)])
             if p.returncode != 0:
                 raise ErrorAcceso(
-                    "servicio", "No pude arrancar cloudflared: " + p.stderr.strip()[:300]
+                    "servicio", i18n.t("No pude arrancar cloudflared: ") + p.stderr.strip()[:300]
                 )
             return
         unidad = self._unidad()
@@ -741,7 +783,9 @@ class SistemaReal:
         _ejecutar(["systemctl", "--user", "daemon-reload"])
         p = _ejecutar(["systemctl", "--user", "enable", "--now", SERVICIO])
         if p.returncode != 0:
-            raise ErrorAcceso("servicio", "No pude arrancar cloudflared: " + p.stderr.strip()[:300])
+            raise ErrorAcceso(
+                "servicio", i18n.t("No pude arrancar cloudflared: ") + p.stderr.strip()[:300]
+            )
         _ejecutar(["systemctl", "--user", "restart", SERVICIO])  # con el token nuevo si lo hubo
 
     def servicio_quitar(self) -> None:
@@ -768,7 +812,7 @@ class SistemaReal:
             return {
                 "estado": "error",
                 "codigo": "parado",
-                "detalle": "cloudflared no está en marcha",
+                "detalle": i18n.t("cloudflared no está en marcha"),
             }
         try:
             with log.open("rb") as f:
@@ -797,7 +841,9 @@ class SistemaReal:
         self.temporal_parar()
         exe = shutil.which("cloudflared")
         if exe is None:
-            raise ErrorAcceso("falta-cloudflared", "Falta cloudflared.", ENLACES["cloudflared"])
+            raise ErrorAcceso(
+                "falta-cloudflared", i18n.t("Falta cloudflared."), ENLACES["cloudflared"]
+            )
         proc = subprocess.Popen(
             [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{puerto}"],
             stdout=subprocess.DEVNULL,
@@ -820,7 +866,8 @@ class SistemaReal:
         if not listo.wait(TEMPORAL_ESPERA_S):
             self.temporal_parar()
             raise ErrorAcceso(
-                "temporal", "Cloudflare no dio una dirección temporal a tiempo. Inténtalo de nuevo."
+                "temporal",
+                i18n.t("Cloudflare no dio una dirección temporal a tiempo. Inténtalo de nuevo."),
             )
         return encontrado[0]
 
@@ -849,16 +896,16 @@ class SistemaReal:
                 "responde": False,
                 "login": False,
                 "codigo": "no-responde",
-                "detalle": f"no llega: {exc}",
+                "detalle": i18n.t("no llega: {0}").format(exc),
             }
         if codigo == 401:
-            return {"responde": True, "login": True, "detalle": "responde y pide login"}
+            return {"responde": True, "login": True, "detalle": i18n.t("responde y pide login")}
         if codigo == 200:
             return {
                 "responde": True,
                 "login": False,
                 "codigo": "sin-login",
-                "detalle": "responde, pero NO pide login",
+                "detalle": i18n.t("responde, pero NO pide login"),
             }
         if codigo == 404 or codigo >= 500:
             return {
@@ -871,5 +918,5 @@ class SistemaReal:
             "responde": True,
             "login": False,
             "codigo": "otra-cosa",
-            "detalle": f"responde {codigo}: no es este Scroll Builder",
+            "detalle": i18n.t("responde {0}: no es este Scroll Builder").format(codigo),
         }

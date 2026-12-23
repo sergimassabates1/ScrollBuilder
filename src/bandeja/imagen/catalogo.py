@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja import integraciones as base
 from bandeja.imagen import local
 from bandeja.imagen import registro as registro_imagen
@@ -119,7 +120,7 @@ def integraciones_imagen(
                     credito = crear(nombre, clave, modelo or None).probar()
             except ErrorProveedor as exc:
                 raise ErrorIntegracion(str(exc)) from exc
-            return "Conectado.", credito
+            return i18n.t("Conectado."), credito
 
         return probar
 
@@ -138,7 +139,7 @@ def integraciones_imagen(
             servidor.probar()
         except (ErrorProveedor, ValueError) as exc:
             raise ErrorIntegracion(str(exc)) from exc
-        return f"Conectado. El servidor responde en {servidor.url_base}.", None
+        return i18n.t("Conectado. El servidor responde en {0}.").format(servidor.url_base), None
 
     en_tu_equipo = Integracion(
         id=local.NOMBRE,

@@ -5,6 +5,13 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.4.2 · 2026-12-23 · Cuenta cómo te fue al instalar
+
+- **Cuenta cómo te fue al instalar:** el README enlaza una plantilla de incidencia de un minuto (funcionó o no, sistema y paso donde te atascaste, sin datos personales).
+- **La guía de primer uso cabe entera en el móvil** con cualquier paso abierto. En «Conecta GitHub» sale solo el requisito que toca.
+- **La dirección temporal de Cloudflare ya no se da por fallida a los 45 segundos:** puede tardar varios minutos en responder, así que Ajustes → Acceso lo avisa, la sigue comprobando durante media hora y deja pulsar «Comprobar». Además acepta las direcciones `.z1.trycloudflare.com`.
+- **Dos skills nuevas en el paquete**, `bandeja:trabajar-tarea` y `bandeja:revisar-tarea`, para trabajar y revisar tareas del tablero. La app aún no lanza revisiones por su cuenta.
+
 ## 0.4.1 · 2026-12-23 · La web del repositorio dice lo que hace
 
 - **Abrir una conversación larga es mucho más rápido:** carga solo las últimas respuestas y, al subir, trae las anteriores sola, sin mover lo que estás leyendo. El botón «Ver anteriores» queda para el teclado y por si falla la conexión.

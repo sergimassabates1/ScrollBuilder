@@ -36,8 +36,9 @@ What works today, and what you set up once:
 1. **Keep your computer on** and connected. Claude runs there, not on your phone.
 2. **Turn on remote access** in **Settings → Acceso** (that screen is still in Spanish). To get in
    from away from home, use Tailscale, installed on the computer and the phone, or a Cloudflare tunnel
-   with your own domain. Cloudflare's temporary address switches off when the app restarts, and you
-   have to turn it on again at the computer. All of them give you HTTPS, which the browser requires to
+   with your own domain. A temporary Cloudflare address can take several
+   minutes to start answering, switches off when the app restarts, and you have to turn it on again
+   at the computer. All of them give you HTTPS, which the browser requires to
    use the microphone.
 3. **Set up dictation.** Pick one:
    - **On your computer** (free, the audio stays on your machines): the installer asks; if you said
@@ -55,6 +56,7 @@ Nothing is read aloud: you read the replies on the screen.
   [CHANGELOG](CHANGELOG.md) before updating.
 - **Make a copy first:** your data lives in `~/.config/bandeja` and `~/.local/share/bandeja`.
 - **Tested on Linux.** macOS and WSL2 are supported by the installer but not proven yet.
+- **Installed it?** [Tell us in one minute whether it worked or where you got stuck](https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml) (public, needs a GitHub account).
 - **Found a bug?** [Open an issue](https://github.com/sergimassabates1/scrollbuilder/issues) (security problems: [SECURITY.md](SECURITY.md)).
 
 ## See the app

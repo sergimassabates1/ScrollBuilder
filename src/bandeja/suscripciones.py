@@ -40,7 +40,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import opencode, uso
+from bandeja import i18n, opencode, uso
 from bandeja.config import dir_estado
 from bandeja.entorno import scrubbed_env
 from bandeja.store import Store, VersionConflict
@@ -87,7 +87,7 @@ def _ventana(vid: str, nombre: str, porciento: Any, resets: datetime | None) -> 
     u = min(max(float(porciento) / 100, 0.0), 1.0)
     return {
         "id": vid,
-        "nombre": nombre,
+        "nombre": i18n.t(nombre),
         "utilization": u,
         "resetsAt": _iso(resets) if resets else None,
     }
@@ -184,9 +184,11 @@ def _ventanas_codex(limites: Any) -> list[dict[str, Any]]:
         elif isinstance(mins, int) and mins > 0:
             dias = mins / 1440
             vid = hueco
-            nombre = f"{round(dias)} días" if dias >= 2 else f"{round(mins / 60)} h"
+            nombre = (
+                i18n.t("{0} días").format(round(dias)) if dias >= 2 else f"{round(mins / 60)} h"
+            )
         else:
-            vid, nombre = hueco, "Límite"
+            vid, nombre = hueco, i18n.t("Límite")
         resets = None
         if _es_numero(w.get("resetsAt")):
             with contextlib.suppress(ValueError, OverflowError, OSError):
@@ -309,19 +311,19 @@ class Suscripciones:
         principal = cambios.get("principal", previo["principal"])
         ocultas = cambios.get("ocultas", previo["ocultas"])
         if not isinstance(principal, str) or principal not in CONOCIDAS:
-            raise ValueError("esa suscripción no existe")
+            raise ValueError(i18n.t("esa suscripción no existe"))
         if not isinstance(ocultas, list) or not all(
             isinstance(s, str) and s in CONOCIDAS for s in ocultas
         ):
-            raise ValueError("`ocultas` es una lista de suscripciones conocidas")
+            raise ValueError(i18n.t("`ocultas` es una lista de suscripciones conocidas"))
         if "principal" in cambios:
             ocultas = [s for s in ocultas if s != principal]
         elif principal in ocultas:
-            raise ValueError("la principal no se puede ocultar")
+            raise ValueError(i18n.t("la principal no se puede ocultar"))
         data = {
             "principal": principal,
             "ocultas": sorted(set(ocultas)),
-            "lastAction": {"by": "yo", "summary": "Suscripciones cambiadas en la web"},
+            "lastAction": {"by": "yo", "summary": i18n.t("Suscripciones cambiadas en la web")},
         }
         self.store.set(COLECCION, DOC, data, previo["version"] or None)
 
@@ -353,11 +355,11 @@ class Suscripciones:
             r = leer()
         except (OSError, ValueError) as exc:
             log.warning("no se pudo leer el uso de %s: %s", sid, exc)
-            c.error = str(exc) if sid == "opencode-go" else "no se pudo leer el uso"
+            c.error = str(exc) if sid == "opencode-go" else i18n.t("no se pudo leer el uso")
             return
         except Exception:
             log.exception("fallo al leer el uso de %s", sid)
-            c.error = "no se pudo leer el uso"
+            c.error = i18n.t("no se pudo leer el uso")
             return
         if r is None:
             c.conectada, c.ventanas, c.at, c.error = False, [], None, None
@@ -419,7 +421,7 @@ class Suscripciones:
         ventanas = [
             {
                 "id": k,
-                "nombre": VENTANAS_CLAUDE.get(k, k.replace("_", " ")),
+                "nombre": i18n.t(VENTANAS_CLAUDE.get(k, k.replace("_", " "))),
                 "utilization": w.get("utilization"),
                 "resetsAt": w.get("resetsAt"),
             }
@@ -505,7 +507,7 @@ def rutas(
         body = await leer_json(request)
         cambios: dict[str, Any] = {k: body[k] for k in ("principal", "ocultas") if k in body}
         if not cambios:
-            raise ValueError("no hay nada que cambiar")
+            raise ValueError(i18n.t("no hay nada que cambiar"))
         servicio.guardar(cambios, version(body))
         return JSONResponse(await asyncio.to_thread(servicio.estado))
 

@@ -36,8 +36,8 @@ Lo que funciona hoy, y lo que se prepara una vez:
 1. **Deja el ordenador encendido** y con conexión. Claude trabaja ahí, no en el móvil.
 2. **Activa el acceso desde fuera** en **Ajustes → Acceso** (en inglés, **Settings → Acceso**). Para
    salir de casa usa Tailscale, instalado en el ordenador y en el móvil, o un túnel de Cloudflare con
-   tu dominio. La dirección de prueba de Cloudflare se apaga al reiniciar la app y hay que volver a
-   activarla en el ordenador. Todos dan HTTPS, que el navegador exige para usar el micrófono.
+   tu dominio. La dirección de prueba de Cloudflare puede tardar varios
+   minutos en responder, se apaga al reiniciar la app y hay que volver a activarla en el ordenador. Todos dan HTTPS, que el navegador exige para usar el micrófono.
 3. **Prepara el dictado.** Una de dos:
    - **En tu equipo** (gratis, el audio no sale de tus aparatos): el instalador te lo pregunta; si
      dijiste que no, [añádelo después](#instalar). La primera vez que dictas descarga un modelo de 490 MB; usa el procesador, unos 1,5 GB de memoria mientras dictas, y entiende español e inglés.
@@ -54,6 +54,7 @@ No te lee nada en voz alta: las respuestas se leen en la pantalla.
   [CHANGELOG](CHANGELOG.md) antes de actualizar.
 - **Haz copia antes:** tus datos están en `~/.config/bandeja` y `~/.local/share/bandeja`.
 - **Probado en Linux.** El instalador admite macOS y WSL2, pero ahí aún no está probado.
+- **¿Lo has instalado?** [Cuenta en un minuto si funcionó o dónde te atascaste](https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml) (es público y pide cuenta de GitHub).
 - **¿Un fallo?** [Abre una incidencia](https://github.com/sergimassabates1/scrollbuilder/issues) (si es de seguridad: [SECURITY.md](SECURITY.md)).
 
 ## La app

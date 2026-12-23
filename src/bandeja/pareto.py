@@ -25,6 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.imagen.proveedores import MODELOS as MODELOS_IMAGEN
 
 DATOS = Path(__file__).with_name("pareto_datos.json")
@@ -117,8 +118,17 @@ def _datos() -> str:
     return DATOS.read_text("utf-8")
 
 
+def _traducido(x: Any) -> Any:
+    """Notas y ejes del JSON en el idioma de la app; lo que no está en el catálogo, igual."""
+    if isinstance(x, dict):
+        return {k: _traducido(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_traducido(v) for v in x]
+    return i18n.t(x) if isinstance(x, str) and " " in x else x
+
+
 def vista() -> dict[str, Any]:
-    datos: dict[str, Any] = json.loads(_datos())
+    datos: dict[str, Any] = _traducido(json.loads(_datos()))
     for grafico, g in datos.items():
         signo = 1.0 if g["mejor"] == "alto" else -1.0
         en: set[tuple[bool, str]] = set()

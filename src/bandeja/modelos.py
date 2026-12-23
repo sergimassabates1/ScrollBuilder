@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import codex, opencode, uso
+from bandeja import codex, i18n, opencode, uso
 from bandeja.pesos import PESOS
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -138,7 +138,11 @@ AGENTE_TIPO: dict[str, str] = {}
 def _registrar(destino: dict[str, str], tipos: Mapping[str, str]) -> None:
     for nombre, tipo in tipos.items():
         if tipo not in TIPOS:
-            raise ValueError(f"tipo de modelo desconocido: {tipo!r} (tipos: {', '.join(TIPOS)})")
+            raise ValueError(
+                i18n.t("tipo de modelo desconocido: {0} (tipos: {1})").format(
+                    repr(tipo), ", ".join(TIPOS)
+                )
+            )
         destino[nombre] = tipo
 
 
@@ -307,15 +311,19 @@ def modelo_de_tipo(store: Store, tipo: str, scope: str | None = None) -> str:
 
 def _cambios_validos(cambios: Mapping[str, Any], *, permite_quitar: bool = False) -> None:
     if not isinstance(cambios, Mapping) or not cambios:
-        raise ValueError("faltan los cambios ({tipo: modelo})")
+        raise ValueError(i18n.t("faltan los cambios ({tipo: modelo})"))
     for tipo, modelo in cambios.items():
         if tipo not in TIPOS:
-            raise ValueError(f"tipo desconocido: {tipo!r} (los hay: {list(TIPOS)})")
+            raise ValueError(
+                i18n.t("tipo desconocido: {0} (los hay: {1})").format(repr(tipo), list(TIPOS))
+            )
         if permite_quitar and modelo is None:
             continue
         if not _valido(modelo):
             raise ValueError(
-                f"modelo no permitido para {tipo}: {modelo!r} (elige entre {list(MODELOS)})"
+                i18n.t("modelo no permitido para {0}: {1} (elige entre {2})").format(
+                    tipo, repr(modelo), list(MODELOS)
+                )
             )
 
 
@@ -329,7 +337,8 @@ def guardar(store: Store, cambios: Mapping[str, Any], if_version: int, by: str =
         raise VersionConflict(COLECCION, DOC_ID, actual)
     previo = leer(store)
     qué = "; ".join(
-        f"{TIPOS[t]['nombre']}: {_nombre_modelo(previo['porDefecto'][t])} → {_nombre_modelo(m)}"
+        f"{i18n.t(TIPOS[t]['nombre'])}: "
+        f"{_nombre_modelo(previo['porDefecto'][t])} → {_nombre_modelo(m)}"
         for t, m in cambios.items()
         if previo["porDefecto"][t] != m
     )
@@ -338,8 +347,10 @@ def guardar(store: Store, cambios: Mapping[str, Any], if_version: int, by: str =
         "proyectos": previo["proyectos"],
         "cadenas": previo["cadenasGuardadas"],
         "respaldo": previo["respaldo"],
-        "historial": _con_historial(previo, by, qué or "Modelos por tipo guardados sin cambios"),
-        "lastAction": {"by": by, "summary": "Modelos por tipo cambiados en Ajustes"},
+        "historial": _con_historial(
+            previo, by, qué or i18n.t("Modelos por tipo guardados sin cambios")
+        ),
+        "lastAction": {"by": by, "summary": i18n.t("Modelos por tipo cambiados en Ajustes")},
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
 
@@ -354,7 +365,7 @@ def guardar_proyecto(
     la sobrescritura de ese tipo («igual que el global»). Sin ninguna, el proyecto desaparece de
     `proyectos`. ValueError si algo no vale; VersionConflict si otro escribió antes."""
     if not isinstance(scope, str) or not _SCOPE_OK.match(scope):
-        raise ValueError(f"proyecto no válido: {scope!r}")
+        raise ValueError(i18n.t("proyecto no válido: {0}").format(repr(scope)))
     _cambios_validos(cambios, permite_quitar=True)
     doc = _doc(store)
     actual = doc["version"] if doc else 0
@@ -373,7 +384,7 @@ def guardar_proyecto(
     else:
         proyectos.pop(scope, None)
     qué = "; ".join(
-        f"{TIPOS[t]['nombre']}: {_nombre_modelo(m) if m else 'igual que el global'}"
+        f"{i18n.t(TIPOS[t]['nombre'])}: {_nombre_modelo(m) if m else i18n.t('igual que el global')}"
         for t, m in cambios.items()
     )
     data = {
@@ -381,10 +392,10 @@ def guardar_proyecto(
         "proyectos": proyectos,
         "cadenas": previo["cadenasGuardadas"],
         "respaldo": previo["respaldo"],
-        "historial": _con_historial(previo, by, f"Proyecto {scope} · {qué}"),
+        "historial": _con_historial(previo, by, i18n.t("Proyecto {0} · {1}").format(scope, qué)),
         "lastAction": {
             "by": by,
-            "summary": f"Modelos de {scope} cambiados en Ajustes del proyecto",
+            "summary": i18n.t("Modelos de {0} cambiados en Ajustes del proyecto").format(scope),
         },
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
@@ -399,13 +410,17 @@ def guardar_cadenas(
     """Cambia la cadena de OpenCode de varios tipos (`{tipo: [ref]}`); una lista vacía la quita.
     ValueError si algo no vale; VersionConflict si otro escribió antes."""
     if not isinstance(cadenas, Mapping) or not cadenas:
-        raise ValueError("faltan las cadenas ({tipo: [modelo]})")
+        raise ValueError(i18n.t("faltan las cadenas ({tipo: [modelo]})"))
     nuevas: dict[str, list[str]] = {}
     for tipo, lista in cadenas.items():
         if tipo not in TIPOS:
-            raise ValueError(f"tipo desconocido: {tipo!r} (los hay: {list(TIPOS)})")
+            raise ValueError(
+                i18n.t("tipo desconocido: {0} (los hay: {1})").format(repr(tipo), list(TIPOS))
+            )
         if not isinstance(lista, list) or len(lista) > MAX_CADENA:
-            raise ValueError(f"la cadena de {tipo} debe ser una lista de hasta {MAX_CADENA}")
+            raise ValueError(
+                i18n.t("la cadena de {0} debe ser una lista de hasta {1}").format(tipo, MAX_CADENA)
+            )
         for ref in lista:
             if codex.es_codex(ref):
                 if tipo not in TIPOS_CODEX:
@@ -420,8 +435,9 @@ def guardar_cadenas(
     previo = leer(store)
     antes = previo["cadenas"]  # lo efectivo (con la propuesta), para contar el cambio
     qué = "; ".join(
-        f"{TIPOS[t]['nombre']}: antes {_texto_cadena(antes.get(t, []))}, "
-        f"ahora {_texto_cadena(lista)}"
+        i18n.t("{0}: antes {1}, ahora {2}").format(
+            i18n.t(TIPOS[t]["nombre"]), _texto_cadena(antes.get(t, [])), _texto_cadena(lista)
+        )
         for t, lista in nuevas.items()
         if antes.get(t, []) != lista
     )
@@ -430,8 +446,10 @@ def guardar_cadenas(
         "proyectos": previo["proyectos"],
         "cadenas": {**previo["cadenasGuardadas"], **nuevas},  # también las vacías: «a Claude»
         "respaldo": previo["respaldo"],
-        "historial": _con_historial(previo, by, qué or "Cadenas de OpenCode guardadas sin cambios"),
-        "lastAction": {"by": by, "summary": "Cadenas de OpenCode cambiadas en Ajustes"},
+        "historial": _con_historial(
+            previo, by, qué or i18n.t("Cadenas de OpenCode guardadas sin cambios")
+        ),
+        "lastAction": {"by": by, "summary": i18n.t("Cadenas de OpenCode cambiadas en Ajustes")},
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
 
@@ -440,7 +458,7 @@ def guardar_orden(store: Store, nuevo: Mapping[str, Any], if_version: int, by: s
     """Cambia la principal y la secundaria de varios tipos (`{tipo: [principal, secundaria]}`).
     ValueError si algo no vale; VersionConflict si otro escribió antes."""
     if not isinstance(nuevo, Mapping) or not nuevo:
-        raise ValueError("falta el orden ({tipo: [principal, secundaria]})")
+        raise ValueError(i18n.t("falta el orden ({tipo: [principal, secundaria]})"))
     doc = _doc(store)
     actual = doc["version"] if doc else 0
     if if_version != actual:
@@ -453,28 +471,34 @@ def guardar_orden(store: Store, nuevo: Mapping[str, Any], if_version: int, by: s
     cambios: list[str] = []
     for tipo, par in nuevo.items():
         if tipo not in TIPOS:
-            raise ValueError(f"tipo desconocido: {tipo!r} (los hay: {list(TIPOS)})")
+            raise ValueError(
+                i18n.t("tipo desconocido: {0} (los hay: {1})").format(repr(tipo), list(TIPOS))
+            )
         if not isinstance(par, list) or len(par) != 2:
-            raise ValueError(f"{tipo}: hacen falta principal y secundaria")
+            raise ValueError(i18n.t("{0}: hacen falta principal y secundaria").format(tipo))
         principal, segunda = par
         for m in (principal, *([] if segunda is None else [segunda])):
             if not _valido(m) and not codex.es_externo(m):
-                raise ValueError(f"modelo no permitido para {tipo}: {m!r}")
+                raise ValueError(i18n.t("modelo no permitido para {0}: {1}").format(tipo, repr(m)))
             if codex.es_codex(m) and tipo not in TIPOS_CODEX:
                 raise ValueError(CODEX_NO.format(nombre=TIPOS[tipo]["nombre"]))
         if segunda == principal:
-            raise ValueError(f"{tipo}: la secundaria es la misma que la principal")
+            raise ValueError(i18n.t("{0}: la secundaria es la misma que la principal").format(tipo))
         respaldo.pop(tipo, None)
         if _valido(principal):
             if _valido(segunda):
-                raise ValueError(f"{tipo}: las dos gastan la misma suscripción de Claude")
+                raise ValueError(
+                    i18n.t("{0}: las dos gastan la misma suscripción de Claude").format(tipo)
+                )
             por_defecto[tipo] = principal
             cadenas[tipo] = []
             if segunda is not None:
                 respaldo[tipo] = segunda
         elif _valido(segunda):
             if opencode.es_local(principal):
-                raise ValueError(f"{tipo}: un modelo de tu equipo no pasa solo a Claude")
+                raise ValueError(
+                    i18n.t("{0}: un modelo de tu equipo no pasa solo a Claude").format(tipo)
+                )
             por_defecto[tipo] = segunda
             cadenas[tipo] = [principal]
         else:
@@ -483,15 +507,17 @@ def guardar_orden(store: Store, nuevo: Mapping[str, Any], if_version: int, by: s
             cadenas[tipo] = [principal] if segunda is None else [principal, segunda, *cola]
         if antes[tipo] != par:
             cambios.append(
-                f"{TIPOS[tipo]['nombre']}: {_texto_par(antes[tipo])} → {_texto_par(par)}"
+                f"{i18n.t(TIPOS[tipo]['nombre'])}: {_texto_par(antes[tipo])} → {_texto_par(par)}"
             )
     data = {
         "porDefecto": por_defecto,
         "proyectos": previo["proyectos"],
         "cadenas": cadenas,
         "respaldo": respaldo,
-        "historial": _con_historial(previo, by, "; ".join(cambios) or "Modelos sin cambios"),
-        "lastAction": {"by": by, "summary": "Modelos cambiados en Ajustes"},
+        "historial": _con_historial(
+            previo, by, "; ".join(cambios) or i18n.t("Modelos sin cambios")
+        ),
+        "lastAction": {"by": by, "summary": i18n.t("Modelos cambiados en Ajustes")},
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
 
@@ -500,7 +526,9 @@ def _texto_par(par: list[str | None]) -> str:
     principal, segunda = (
         _nombre_ref(m) if m and "/" in m else m and _nombre_modelo(m) for m in par
     )
-    return f"{principal} (si se agota, {segunda})" if segunda else str(principal)
+    return (
+        i18n.t("{0} (si se agota, {1})").format(principal, segunda) if segunda else str(principal)
+    )
 
 
 def quitar_proyectos(store: Store, if_version: int, by: str = "yo") -> Doc:
@@ -517,8 +545,10 @@ def quitar_proyectos(store: Store, if_version: int, by: str = "yo") -> Doc:
     data = {
         **doc["data"],
         "proyectos": {},
-        "historial": _con_historial(previo, by, f"Sin modelos por proyecto; tenían {tenian}"),
-        "lastAction": {"by": by, "summary": "Modelos por proyecto quitados en Ajustes"},
+        "historial": _con_historial(
+            previo, by, i18n.t("Sin modelos por proyecto; tenían {0}").format(tenian)
+        ),
+        "lastAction": {"by": by, "summary": i18n.t("Modelos por proyecto quitados en Ajustes")},
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"])
 
@@ -600,7 +630,7 @@ def regla_modelos(store: Store, scope: str | None = None) -> str:
     """Instrucción para la sesión principal: delegar por tipo con el `model` de Ajustes (el del
     proyecto, si sobrescribe alguno)."""
     filas = "\n".join(
-        f"- {TIPOS[t]['nombre']} ({t}): `{modelo_de_tipo(store, t, scope)}`" for t in TIPOS
+        f"- {i18n.t(TIPOS[t]['nombre'])} ({t}): `{modelo_de_tipo(store, t, scope)}`" for t in TIPOS
     )
     return (
         "MODELOS POR TIPO (Ajustes de la bandeja; los fija el usuario). Al lanzar un agente "

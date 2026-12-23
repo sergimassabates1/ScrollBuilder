@@ -433,8 +433,8 @@ class Registro:
         return [
             {
                 "id": v.id,
-                "nombre": v.nombre,
-                "descripcion": v.plugin,
+                "nombre": i18n.t(v.nombre),
+                "descripcion": i18n.t(v.plugin),
                 "activo": activa(v),
                 "privado": v.privado,
                 # La misma norma que los demás: `<id>.svg` entre sus estáticos.
@@ -590,7 +590,7 @@ class Registro:
         se piden notas."""
         reglas = [e.puede_pedir_nota for e in self.extensiones if e.puede_pedir_nota is not None]
         if not reglas:
-            return "esta bandeja no recoge valoraciones"
+            return i18n.t("esta bandeja no recoge valoraciones")
         for regla in reglas:
             if motivo := regla(nucleo, sesion, clase, peticiones):
                 return motivo

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
+from bandeja import i18n
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.esperas import (
@@ -388,7 +389,7 @@ def calidad_tarea(item: Item) -> dict[str, Any]:
 
 def clave_valida(clave: Any) -> str:
     if not isinstance(clave, str) or not _CLAVE.match(clave):
-        raise ValueError("clave inválida")
+        raise ValueError(i18n.t("clave inválida"))
     return clave
 
 
@@ -415,16 +416,18 @@ def registrar(
     decisión que active algo pendiente, así que no la reactiva. Idempotente."""
     clave = clave_valida(clave)
     if not clave.startswith("c:"):
-        raise ValueError("solo se registran los avisos de una conversación (clave c:)")
+        raise ValueError(i18n.t("solo se registran los avisos de una conversación (clave c:)"))
     if respuesta not in RESPUESTAS_REGISTRO:
-        raise ValueError(f"respuesta debe ser una de: {', '.join(RESPUESTAS_REGISTRO)}")
+        raise ValueError(
+            i18n.t("respuesta debe ser una de: {0}").format(", ".join(RESPUESTAS_REGISTRO))
+        )
     doc = store.get("sessions", sesion) if isinstance(sesion, str) else None
     if doc is None:
         raise KeyError(str(sesion))
     if store.get(REGISTROS, clave) is None:
         pend = doc["data"].get("preguntaPendiente")
         if not isinstance(pend, dict) or pend.get("tool") != clave[2:]:
-            raise ValueError("ese aviso ya no es la pregunta que espera la conversación")
+            raise ValueError(i18n.t("ese aviso ya no es la pregunta que espera la conversación"))
         run_id = str(pend.get("run") or "")
         run = store.get("runs", run_id)
         paso = paso_de_pregunta(doc["data"], run["data"] if run else None)
@@ -432,7 +435,7 @@ def registrar(
         if not preguntas or not all(
             isinstance(q, dict) and q.get("informativo") is True for q in preguntas
         ):
-            raise ValueError("solo se registran avisos para leer, no preguntas")
+            raise ValueError(i18n.t("solo se registran avisos para leer, no preguntas"))
         datos = {
             "sesion": sesion,
             "run": run_id,  # sus imágenes ya se vieron con el aviso: no vuelven al mazo
@@ -449,7 +452,7 @@ def posponer_mazo(store: Store, clave: Any, *, hasta: datetime, ahora: datetime)
     """«Más tarde» de una pregunta de conversación o de una imagen: vuelve sola a su hora."""
     clave = clave_valida(clave)
     if hasta <= ahora or hasta - ahora > POSPUESTA_MAX:
-        raise ValueError("la hora tiene que ser futura y dentro de un año")
+        raise ValueError(i18n.t("la hora tiene que ser futura y dentro de un año"))
     datos = {"estado": "pospuesta", "at": _iso(ahora), "hasta": _iso(hasta)}
     return _poner_mazo(store, clave, datos)
 
@@ -525,7 +528,7 @@ def descartar_tarea(
         task_id,
         if_version=if_version,
         ahora=ahora,
-        resumen=RESUMEN_DESCARTADA,
+        resumen=i18n.t(RESUMEN_DESCARTADA),
         owner_de=owner_de,
     )
 
@@ -536,7 +539,7 @@ def devolver(
     *,
     if_version: int,
     ahora: datetime,
-    resumen: str = RESUMEN_DEVUELTA,
+    resumen: str | None = None,
     owner_de: Callable[[str], str] = lambda scope: scope,
 ) -> Doc:
     """«Devolver al equipo»: la pregunta mal planteada de una tarea pasa a su Chief of Staff, sin
@@ -549,7 +552,9 @@ def devolver(
     t = doc["data"]
     q = dict(t.get("question") or {})
     if t.get("status") != "blocked-question" or q.get("to") != "yo" or q.get("answer"):
-        raise ValueError(f"{task_id} no tiene una pregunta abierta para el usuario")
+        raise ValueError(
+            i18n.t("{0} no tiene una pregunta abierta para el usuario").format(task_id)
+        )
     cos = _owner_que_ejecuta({**t, "owner": "yo"}, owner_de)
     at = _iso(ahora)
     q["to"] = cos
@@ -563,7 +568,7 @@ def devolver(
             "lastAction": {
                 "at": at,
                 "by": "yo",
-                "summary": resumen,
+                "summary": resumen or i18n.t(RESUMEN_DEVUELTA),
             },
         },
         if_version,
@@ -909,7 +914,7 @@ async def _contestar(
     nota: str,
     adjuntos: list[dict[str, Any]] | None = None,
     by: str = "yo",
-    resumen: str = "Respondida desde la bandeja",
+    resumen: str | None = None,
 ) -> str:
     doc = store.get("tasks", task_id)
     if doc is None:
@@ -919,9 +924,9 @@ async def _contestar(
     t = doc["data"]
     q = dict(t.get("question") or {})
     if not q:
-        raise ValueError(f"{task_id} no tiene pregunta")
+        raise ValueError(i18n.t("{0} no tiene pregunta").format(task_id))
     if t.get("status") != "blocked-question" or q.get("answer"):
-        raise ValueError(f"{task_id} no tiene una pregunta abierta")
+        raise ValueError(i18n.t("{0} no tiene una pregunta abierta").format(task_id))
     # La sesión se resuelve ANTES de escribir: si falla (scope desconocido), la pregunta sigue ahí.
     sid = _sesion_de(store, task_id)
     if sid is None:
@@ -933,7 +938,7 @@ async def _contestar(
                 _owner_que_ejecuta(t, owner_de),
             )
         except KeyError as exc:  # proyecto sin carpeta en la config: error de configuración
-            raise ValueError(f"proyecto sin configurar: {t.get('scope')}") from exc
+            raise ValueError(i18n.t("proyecto sin configurar: {0}").format(t.get("scope"))) from exc
     sesion = store.get("sessions", sid)
     # Sin arrancar (recién creada, o huérfana de un intento anterior): lleva el contexto.
     nueva = not (sesion and sesion["data"].get("started"))
@@ -951,14 +956,18 @@ async def _contestar(
         "status": "running",
         "timeline": anadir(t.get("timeline"), entrada(at, "running", by)),
         "updatedAt": at,
-        "lastAction": {"at": at, "by": by, "summary": resumen},
+        "lastAction": {
+            "at": at,
+            "by": by,
+            "summary": resumen or i18n.t("Respondida desde la bandeja"),
+        },
     }
     store.update("tasks", task_id, cambios, if_version)  # VersionConflict: no se lanza nada
     prompt = f"El usuario respondió a {q.get('id', 'la pregunta')} de {task_id}: «{answer}». {nota}"
     if nueva:
         contexto = "\n".join(str(x) for x in (t.get("desc"), t.get("prompt")) if x)
         prompt = f"Contexto de la tarea {task_id} ({t.get('title')}):\n{contexto}\n\n{prompt}"
-    visible = "Tú decides" if delegated else f"Respuesta: {answer}"
+    visible = i18n.t("Tú decides") if delegated else i18n.t("Respuesta: {0}").format(answer)
     # Un `origen` lo deja fuera del `claude` en marcha: solo los mensajes del usuario entran.
     extra: dict[str, Any] = {} if by == "yo" else {"origen": by}
     if adjuntos:
@@ -979,26 +988,28 @@ async def responder(
     nota: str = NOTA_TABLERO,
     adjuntos: list[dict[str, Any]] | None = None,
     by: str = "yo",
-    resumen: str = "Respondida desde la bandeja",
+    resumen: str | None = None,
 ) -> str:
     doc = store.get("tasks", task_id)
     if doc is None:
         raise KeyError(task_id)
     for a in adjuntos or []:  # la respuesta lleva imágenes; otros archivos, al chat de la tarea
         if a.get("tipo") not in IMAGENES:
-            raise ValueError(f"solo imágenes (png, jpeg, gif o webp): {a.get('nombre')}")
+            raise ValueError(
+                i18n.t("solo imágenes (png, jpeg, gif o webp): {0}").format(a.get("nombre"))
+            )
     options = [str(o) for o in (doc["data"].get("question") or {}).get("options") or []]
     partes = []
     if option is not None:
         if not 0 <= option < len(options):
-            raise ValueError(f"opción fuera de rango: {option}")
+            raise ValueError(i18n.t("opción fuera de rango: {0}").format(option))
         partes.append(options[option])
     if texto and texto.strip():
         partes.append(texto.strip())
     if not partes and adjuntos:
         partes.append("(solo adjuntos)")
     if not partes:
-        raise ValueError("hace falta una opción o un texto")
+        raise ValueError(i18n.t("hace falta una opción o un texto"))
     return await _contestar(
         store,
         runner,
@@ -1070,7 +1081,7 @@ async def hablar(
                 model=model,
             )
         except KeyError as exc:
-            raise ValueError(f"proyecto sin configurar: {t.get('scope')}") from exc
+            raise ValueError(i18n.t("proyecto sin configurar: {0}").format(t.get("scope"))) from exc
     sesion = store.get("sessions", sid)
     if sesion and sesion["data"].get("started"):  # ya conoce la tarea: basta con el mensaje
         return sid, await runner.start(sid, texto, display=texto, adjuntos=adjuntos)
@@ -1096,7 +1107,11 @@ def posponer(
         {
             "snoozeUntil": _iso(hasta),
             "updatedAt": at,
-            "lastAction": {"at": at, "by": "yo", "summary": f"Pospuesta hasta {_iso(hasta)}"},
+            "lastAction": {
+                "at": at,
+                "by": "yo",
+                "summary": i18n.t("Pospuesta hasta {0}").format(_iso(hasta)),
+            },
         },
         if_version,
     )
@@ -1110,7 +1125,11 @@ def algun_dia(store: Store, task_id: str, *, if_version: int, ahora: datetime) -
         {
             "later": True,
             "updatedAt": at,
-            "lastAction": {"at": at, "by": "yo", "summary": "Algún día (sale de la bandeja)"},
+            "lastAction": {
+                "at": at,
+                "by": "yo",
+                "summary": i18n.t("Algún día (sale de la bandeja)"),
+            },
         },
         if_version,
     )

@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import gastos_ia, plugins_mcp, plugins_publicar
+from bandeja import gastos_ia, i18n, plugins_mcp, plugins_publicar
 from bandeja.app import CSP_HTML, CSP_SVG, CSP_VISUAL
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, PaqueteClaude, Vista
 from bandeja.plugins import (
@@ -312,10 +312,12 @@ def rutas(
         c = await leer_json(request)
         id_, activo = c.get("id"), c.get("activo")
         if not isinstance(activo, bool):
-            raise ValueError("`activo` es true o false")
+            raise ValueError(i18n.t("`activo` es true o false"))
         privados = {p["id"]: p["privado"] for p in registro.plugins_de_serie()} if registro else {}
         if registro is None or id_ not in privados:
-            raise ErrorHttp(404, {"error": "no_existe", "detalle": "Ese plugin no viene de serie"})
+            raise ErrorHttp(
+                404, {"error": "no_existe", "detalle": i18n.t("Ese plugin no viene de serie")}
+            )
         motivo = None if activo else registro.ocupada(str(id_))
         if motivo:
             raise ErrorHttp(409, {"error": "ocupado", "detalle": motivo})
@@ -342,7 +344,7 @@ def rutas(
         if repo:
             leer_origen(clave)
         elif not re.fullmatch(r"[a-z0-9-]{2,38}", clave):
-            raise ErrorPlugin(422, "clave", "ese plugin no existe")
+            raise ErrorPlugin(422, "clave", i18n.t("ese plugin no existe"))
         with cerrojo:
             antes = _leer_apagadas(ruta_favoritos)
             ahora = antes | {clave} if favorito else antes - {clave}
@@ -365,7 +367,7 @@ def rutas(
         c = await leer_json(request)
         clave, favorito = c.get("clave"), c.get("favorito")
         if not isinstance(clave, str) or not isinstance(favorito, bool):
-            raise ValueError("`clave` es un texto y `favorito`, true o false")
+            raise ValueError(i18n.t("`clave` es un texto y `favorito`, true o false"))
         return JSONResponse(await hilo(_favorito, clave, favorito))
 
     async def mirar(request: Request) -> Response:
@@ -386,7 +388,7 @@ def rutas(
         c = await leer_json(request)
         activo = c.get("activo")
         if not isinstance(activo, bool):
-            raise ValueError("`activo` es true o false")
+            raise ValueError(i18n.t("`activo` es true o false"))
         await hilo(plugins.automaticas, c.get("id"), activo, c.get("huella"))
         return JSONResponse({"ok": True})
 
@@ -448,7 +450,9 @@ def rutas(
         cuando, hallado = iconos.get(repo, (-FICHAS_S, None))
         if monotonic() - cuando >= FICHAS_S:
             if monotonic() < no_antes:
-                raise ErrorPlugin(503, "sin_red", "GitHub no contesta: se prueba en un momento")
+                raise ErrorPlugin(
+                    503, "sin_red", i18n.t("GitHub no contesta: se prueba en un momento")
+                )
             try:
                 hallado = plugins.icono_catalogo(repo)
             except ErrorPlugin as exc:
@@ -461,7 +465,7 @@ def rutas(
                 iconos.clear()
             iconos[repo] = (monotonic(), hallado)
         if hallado is None:
-            raise ErrorPlugin(404, "no_existe", "este plugin no tiene icono")
+            raise ErrorPlugin(404, "no_existe", i18n.t("este plugin no tiene icono"))
         return hallado
 
     async def icono_catalogo(request: Request) -> Response:
@@ -532,7 +536,7 @@ def rutas(
 def _privado(cuerpo: dict[str, Any]) -> bool:
     privado = cuerpo.get("privado", False)
     if not isinstance(privado, bool):
-        raise ValueError("`privado` es true o false")
+        raise ValueError(i18n.t("`privado` es true o false"))
     return privado
 
 

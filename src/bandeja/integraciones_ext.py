@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import correo, integraciones, opencode, uso
+from bandeja import correo, i18n, integraciones, opencode, uso
 from bandeja.correo_mcp import NOMBRES as HERRAMIENTAS_CORREO
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Vista
 from bandeja.integraciones import ErrorIntegracion, Integracion, Integraciones
@@ -117,7 +117,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         conf = integ.proveedor("gmail")
         if not (conf.get("email") and conf.get("clave")):
             raise ValueError(
-                "Gmail no está conectado: guarda el correo y la contraseña de aplicación"
+                i18n.t("Gmail no está conectado: guarda el correo y la contraseña de aplicación")
             )
         return str(conf["email"]), str(conf["clave"])
 
@@ -156,21 +156,25 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         """Una llamada mínima con la clave guardada. Sin clave: 400."""
         nombre = request.path_params["id"]
         if nombre == "claude":
-            raise ValueError("Claude es de solo lectura: no hay nada que probar")
+            raise ValueError(i18n.t("Claude es de solo lectura: no hay nada que probar"))
         if nombre in opencode.LOCALES:
-            raise ValueError("un modelo local no lleva clave: su estado sale al abrir esta vista")
+            raise ValueError(
+                i18n.t("un modelo local no lleva clave: su estado sale al abrir esta vista")
+            )
         conf = integ.proveedor(nombre)
         if nombre == "gmail":
             return await _probar_gmail()
         integ.conocido(nombre)  # un proveedor que no existe: 404
         if integ.catalogo[nombre].url_defecto:
             if not conf:
-                raise ValueError("guarda la dirección del servidor antes de probar")
+                raise ValueError(i18n.t("guarda la dirección del servidor antes de probar"))
         elif not conf.get("clave"):
-            raise ValueError(f"{nombre} no tiene clave: pégala y guárdala antes de probar")
+            raise ValueError(
+                i18n.t("{0} no tiene clave: pégala y guárdala antes de probar").format(nombre)
+            )
         probar = integ.catalogo[nombre].probar
         credito: Any = None
-        detalle_ok = "Conectado."
+        detalle_ok = i18n.t("Conectado.")
         error = None
         if probar is not None:
             try:
@@ -211,13 +215,13 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         email, clave = _cuenta_gmail()
         huella = (await _json(request)).get("huella")
         if not isinstance(huella, str) or not huella:
-            raise ValueError("falta `huella`: es lo que viste en pantalla")
+            raise ValueError(i18n.t("falta `huella`: es lo que viste en pantalla"))
         try:
             enviado = await asyncio.to_thread(
                 _pendientes().enviar, request.path_params["id"], email, clave, huella
             )
         except correo.ErrorCorreo as exc:
-            raise ErrorHttp(502, {"error": "no se envió", "detalle": str(exc)}) from None
+            raise ErrorHttp(502, {"error": i18n.t("no se envió"), "detalle": str(exc)}) from None
         return JSONResponse({"ok": True, "id": enviado["id"], "para": enviado["para"]})
 
     @protegido(True)

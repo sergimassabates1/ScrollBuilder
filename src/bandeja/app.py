@@ -455,7 +455,7 @@ def crear_app(
                     return await _ejecutar(request)
                 if not ID_MENSAJE.fullmatch(cid):
                     return JSONResponse(
-                        {"error": "inválido", "detalle": "X-Cid inválido"}, status_code=400
+                        {"error": "inválido", "detalle": i18n.t("X-Cid inválido")}, status_code=400
                     )
                 # Una acción reenviada por la cola del móvil (el PC se reinició y la respuesta
                 # se perdió): la misma respuesta de la primera vez, sin repetirla ni dar un 409.
@@ -471,7 +471,10 @@ def crear_app(
                         if previo is not None:
                             if previo[0] != clave:
                                 return JSONResponse(
-                                    {"error": "inválido", "detalle": "X-Cid de otra acción"},
+                                    {
+                                        "error": "inválido",
+                                        "detalle": i18n.t("X-Cid de otra acción"),
+                                    },
                                     status_code=400,
                                 )
                             return Response(
@@ -512,9 +515,9 @@ def crear_app(
         try:
             body = await request.json()
         except json.JSONDecodeError as exc:
-            raise ValueError("cuerpo JSON inválido") from exc
+            raise ValueError(i18n.t("cuerpo JSON inválido")) from exc
         if not isinstance(body, dict):
-            raise ValueError("se esperaba un objeto JSON")
+            raise ValueError(i18n.t("se esperaba un objeto JSON"))
         return body
 
     almacen = Adjuntos(cfg.adjuntos)
@@ -543,14 +546,16 @@ def crear_app(
         try:
             body = await _json(request)
         except ValueError:
-            return JSONResponse({"error": "cuerpo inválido"}, status_code=400)
+            return JSONResponse({"error": i18n.t("cuerpo inválido")}, status_code=400)
         estado = await comprobar_password(
             request, str(body.get("password", "")), str(body.get("usuario", ""))
         )
         if estado == 429:
-            return JSONResponse({"error": "Demasiados intentos. Prueba en 15 minutos."}, 429)
+            return JSONResponse(
+                {"error": i18n.t("Demasiados intentos. Prueba en 15 minutos.")}, 429
+            )
         if estado != 200:
-            return JSONResponse({"error": "Usuario o contraseña incorrectos."}, 401)
+            return JSONResponse({"error": i18n.t("Usuario o contraseña incorrectos.")}, 401)
         return abrir_sesion(request)
 
     async def comprobar_password(request: Request, password: str, nombre: str = usuario) -> int:
@@ -748,7 +753,7 @@ def crear_app(
         body = await _json(request)
         option = body.get("option")
         if option is not None and (not isinstance(option, int) or isinstance(option, bool)):
-            raise ValueError("option inválida")
+            raise ValueError(i18n.t("option inválida"))
         texto = body.get("texto")
         try:  # las imágenes de «Otro», subidas antes con /api/adjuntos
             adjuntos = almacen.resolver(body.get("adjuntos"))
@@ -877,7 +882,7 @@ def crear_app(
         except KeyError as exc:
             raise ValueError(exc.args[0]) from None  # un id malo es un mensaje inválido
         if not texto and not adjuntos:
-            raise ValueError("mensaje vacío")
+            raise ValueError(i18n.t("mensaje vacío"))
         return texto, adjuntos
 
     def _cid(body: dict[str, Any]) -> str | None:
@@ -888,7 +893,7 @@ def crear_app(
         if cid is None:
             return None
         if not isinstance(cid, str) or not ID_MENSAJE.fullmatch(cid):
-            raise ValueError("cid inválido")
+            raise ValueError(i18n.t("cid inválido"))
         return cid
 
     def _run_de_cid(cid: str | None) -> str | None:
@@ -1000,14 +1005,16 @@ def crear_app(
             if meta is None:
                 raise  # → 404
         if tipo not in bandeja.VEREDICTOS:
-            raise ValueError(f"tipo debe ser uno de: {', '.join(bandeja.VEREDICTOS)}")
+            raise ValueError(
+                i18n.t("tipo debe ser uno de: {0}").format(", ".join(bandeja.VEREDICTOS))
+            )
         if len(comentario) > 1000:
-            raise ValueError("el comentario supera 1000 caracteres")
+            raise ValueError(i18n.t("el comentario supera 1000 caracteres"))
         if tipo == "ajustar" and not comentario:
-            raise ValueError("di qué cambiarías: el comentario no puede estar vacío")
+            raise ValueError(i18n.t("di qué cambiarías: el comentario no puede estar vacío"))
         if store.get("veredictos", vid) is not None:
             return JSONResponse(
-                {"error": "juzgada", "detalle": "ya tiene veredicto"}, status_code=409
+                {"error": "juzgada", "detalle": i18n.t("ya tiene veredicto")}, status_code=409
             )
         run = None
         if tipo == "ajustar":
@@ -1101,7 +1108,9 @@ def crear_app(
     def _codex_vale(modelo: str | None, tipo: str | None) -> None:
         """Codex no se asigna a lo que tiene que entregar (commit, internet, tablero)."""
         if codex.es_codex(modelo) and tipo and tipo not in modelos.TIPOS_CODEX:
-            raise ValueError(modelos.CODEX_NO.format(nombre=modelos.TIPOS[tipo]["nombre"]))
+            raise ValueError(
+                i18n.t(modelos.CODEX_NO).format(nombre=i18n.t(modelos.TIPOS[tipo]["nombre"]))
+            )
 
     def _modelo(valor: Any) -> str:
         """Uno de Claude (`chat_models`), de Codex con sesión o `proveedor/modelo` de un proveedor
@@ -1113,8 +1122,14 @@ def crear_app(
                 con_clave = [p for p, c in claves_opencode.claves().items() if c]
                 if opencode.disponibles([valor], {}, con_clave=con_clave):
                     return valor
-                raise ValueError(f"{valor}: falta la clave de ese proveedor (Integraciones)")
-        raise ValueError(f"modelo no permitido: {valor!r} (elige entre {cfg.chat_models})")
+                raise ValueError(
+                    i18n.t("{0}: falta la clave de ese proveedor (Integraciones)").format(valor)
+                )
+        raise ValueError(
+            i18n.t("modelo no permitido: {0} (elige entre {1})").format(
+                repr(valor), cfg.chat_models
+            )
+        )
 
     def _mismo_motor(sid: str, modelo: str) -> None:
         """Una conversación que ya empezó no cambia de motor: Claude, Codex y OpenCode no se leen
@@ -1125,13 +1140,15 @@ def crear_app(
             return
         motor = codex.motor_de(modelo) if codex.es_externo(modelo) else None
         if motor != sesion.get("motor"):
-            raise ValueError("esta conversación ya empezó con otro motor: abre una nueva")
+            raise ValueError(i18n.t("esta conversación ya empezó con otro motor: abre una nueva"))
 
     def _sin_opencode(modelo: str | None) -> None:
         """Una conversación sin proyecto no corre con OpenCode: con un modelo suyo, la web
         enseñaría uno y correría otro."""
         if modelo is not None and opencode.es_opencode(modelo):
-            raise ValueError("una conversación sin proyecto solo usa modelos de Claude o Codex")
+            raise ValueError(
+                i18n.t("una conversación sin proyecto solo usa modelos de Claude o Codex")
+            )
 
     def _cambiar_sesion(sid: str, cambios: dict[str, Any]) -> dict[str, Any]:
         for _ in range(5):  # el runner también escribe la sesión (started): se reintenta
@@ -1189,7 +1206,7 @@ def crear_app(
             _sin_opencode(modelo)
         espacio = body.get("espacio")
         if espacio is not None and not re.fullmatch(r"[a-z0-9-]{2,38}", str(espacio)):
-            raise ValueError("espacio no válido")
+            raise ValueError(i18n.t("espacio no válido"))
         provisional = _titulo(texto, adjuntos)
         sid = runner.new_session(
             scope, provisional, None, cfg.owner_de(scope) if scope else "", model=modelo
@@ -1216,22 +1233,24 @@ def crear_app(
             raise KeyError(sid)
         desconocidos = set(body) - {"pinned", "hidden", "model", "title", "espacio"}
         if desconocidos or not body:
-            raise ValueError(f"campos no permitidos o vacío: {sorted(desconocidos)}")
+            raise ValueError(
+                i18n.t("campos no permitidos o vacío: {0}").format(sorted(desconocidos))
+            )
         for campo in ("pinned", "hidden"):
             if campo in body and not isinstance(body[campo], bool):
-                raise ValueError(f"{campo} debe ser true o false")
+                raise ValueError(i18n.t("{0} debe ser true o false").format(campo))
         if body.get("pinned") and body.get("hidden"):
-            raise ValueError("una conversación no puede estar fijada y oculta a la vez")
+            raise ValueError(i18n.t("una conversación no puede estar fijada y oculta a la vez"))
         borrar = {"__delete__": True}
         cambios: dict[str, Any] = {}
         if "espacio" in body:  # solo se quita: entrar en uno no cambia una conversación ya abierta
             if body["espacio"] is not None:
-                raise ValueError("espacio solo admite null")
+                raise ValueError(i18n.t("espacio solo admite null"))
             cambios["espacio"] = borrar
         if "title" in body:
             titulo = body["title"].strip() if isinstance(body["title"], str) else ""
             if not titulo:
-                raise ValueError("title debe ser un texto no vacío")
+                raise ValueError(i18n.t("title debe ser un texto no vacío"))
             cambios["title"] = " ".join(titulo.split())[:TITULO_EDITADO_MAX]
         ahora = _ahora().isoformat(timespec="seconds").replace("+00:00", "Z")
         if "model" in body:
@@ -1261,7 +1280,9 @@ def crear_app(
         body = await _json(request)
         v = body.get("vistas")
         if not isinstance(v, dict) or not v or len(v) > 1000:
-            raise ValueError("vistas debe ser un objeto {id: endedAt} con 1 a 1000 entradas")
+            raise ValueError(
+                i18n.t("vistas debe ser un objeto {id: endedAt} con 1 a 1000 entradas")
+            )
         return JSONResponse({"cambiadas": sesiones_.marcar_vistas(store, v, _ahora())})
 
     def _respuestas(body: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1271,15 +1292,17 @@ def crear_app(
         if brutas is None:
             return []
         if not isinstance(brutas, list) or len(brutas) > RESPUESTAS_MAX:
-            raise ValueError("respuestas debe ser una lista de hasta 4")
+            raise ValueError(i18n.t("respuestas debe ser una lista de hasta 4"))
         out = []
         for r in brutas:
             elegidas = r.get("elegidas") if isinstance(r, dict) else None
             if not isinstance(elegidas, list) or len(elegidas) > RESPUESTAS_MAX:
-                raise ValueError("cada respuesta lleva `elegidas`, una lista de hasta 4 opciones")
+                raise ValueError(
+                    i18n.t("cada respuesta lleva `elegidas`, una lista de hasta 4 opciones")
+                )
             campos = [r.get("header"), r.get("otra") or "", r.get("nota") or "", *elegidas]
             if not all(isinstance(c, str) for c in campos):
-                raise ValueError("las respuestas son textos")
+                raise ValueError(i18n.t("las respuestas son textos"))
             out.append(
                 {
                     "header": r["header"][:40],
@@ -1305,7 +1328,7 @@ def crear_app(
         if responde_a is not None and (
             not isinstance(responde_a, str) or not responde_a or len(responde_a) > 100
         ):
-            raise ValueError("respondeA debe ser el id de la pregunta")
+            raise ValueError(i18n.t("respondeA debe ser el id de la pregunta"))
         respuestas = _respuestas(body) if responde_a else []
         # Sin `await` entre esta comprobación y `runner.start` (que escribe el run al momento):
         # dos dispositivos contestando a la vez no cuelan dos respuestas a la misma pregunta.
@@ -1314,7 +1337,7 @@ def crear_app(
             for d in store.query("runs", [("session", "==", sid)], sin=("steps",))
         ):
             return JSONResponse(
-                {"error": "respondida", "detalle": "esa pregunta ya tiene respuesta"},
+                {"error": "respondida", "detalle": i18n.t("esa pregunta ya tiene respuesta")},
                 status_code=409,
             )
         permiso = pedir_permiso.permiso_de(store, sid, responde_a) if responde_a else None
@@ -1360,7 +1383,7 @@ def crear_app(
         if doc is None:
             raise KeyError(sid)
         if not doc["data"].get("started"):
-            raise ValueError("la conversación aún no tiene nada que compactar")
+            raise ValueError(i18n.t("la conversación aún no tiene nada que compactar"))
         rid = await runner.start(sid, COMPACTAR, display=COMPACTAR)
         return JSONResponse({"run": _run(rid)})
 
@@ -1396,7 +1419,7 @@ def crear_app(
         # abrir una conversación larga cuesta lo mismo que una corta.
         n = int(limite) if limite is not None else HILO_LIMITE_MAX
         if not 1 <= n <= HILO_LIMITE_MAX:
-            raise ValueError(f"limite entre 1 y {HILO_LIMITE_MAX}")
+            raise ValueError(i18n.t("limite entre 1 y {0}").format(HILO_LIMITE_MAX))
         cabeceras = store.query("runs", [("session", "==", sid)], sin=("steps",))
         cabeceras.sort(key=lambda d: (str(d["data"].get("createdAt") or ""), d["id"]))
         sitio = {d["id"]: i for i, d in enumerate(cabeceras)}
@@ -1610,7 +1633,11 @@ def crear_app(
 
     def _apagando() -> Response:
         return JSONResponse(
-            {"error": "Scroll Builder se está reiniciando; vuelve a intentarlo en unos segundos."},
+            {
+                "error": i18n.t(
+                    "Scroll Builder se está reiniciando; vuelve a intentarlo en unos segundos."
+                )
+            },
             status_code=503,
             headers={"Retry-After": "5"},
         )
@@ -1653,11 +1680,13 @@ def crear_app(
         async for trozo in request.stream():
             total += len(trozo)
             if total > AUDIO_MAX:
-                return JSONResponse({"error": "El audio es demasiado largo."}, status_code=413)
+                return JSONResponse(
+                    {"error": i18n.t("El audio es demasiado largo.")}, status_code=413
+                )
             trozos.append(trozo)
         audio = b"".join(trozos)
         if not audio:
-            raise ValueError("audio vacío")
+            raise ValueError(i18n.t("audio vacío"))
         grabaciones.soltar(request.query_params.get("id") or "")  # la del texto en vivo, si la hubo
         # Si el texto en vivo falló a medias, la web pide solo lo que le falta.
         try:
@@ -1694,15 +1723,17 @@ def crear_app(
         if transcriptor is None:
             return voz_config.configurar()
         if not getattr(transcriptor, "en_vivo", True):  # la nube no da texto en vivo
-            return JSONResponse({"error": "Este proveedor no da texto en vivo."}, status_code=501)
+            return JSONResponse(
+                {"error": i18n.t("Este proveedor no da texto en vivo.")}, status_code=501
+            )
         q = request.query_params
         id_ = q.get("id") or ""
         if not ID_GRABACION.fullmatch(id_):
-            raise ValueError("id de grabación inválido")
+            raise ValueError(i18n.t("id de grabación inválido"))
         try:
             parte = int(q.get("parte") or 0)
         except ValueError as exc:
-            raise ValueError("parte inválida") from exc
+            raise ValueError(i18n.t("parte inválida")) from exc
         try:
             desde = float(q.get("desde") or 0)
         except ValueError:
@@ -1714,7 +1745,9 @@ def crear_app(
         async for trozo in request.stream():
             total += len(trozo)
             if total > AUDIO_MAX:
-                return JSONResponse({"error": "El audio es demasiado largo."}, status_code=413)
+                return JSONResponse(
+                    {"error": i18n.t("El audio es demasiado largo.")}, status_code=413
+                )
             trozos.append(trozo)
         datos = b"".join(trozos)
         final = q.get("fin") == "1"
@@ -1724,9 +1757,11 @@ def crear_app(
         try:
             audio = grabaciones.anadir(id_, parte, datos, final=final)
         except FueraDeOrden:
-            return JSONResponse({"error": "Falta un trozo de la grabación."}, status_code=409)
+            return JSONResponse(
+                {"error": i18n.t("Falta un trozo de la grabación.")}, status_code=409
+            )
         except ValueError:
-            return JSONResponse({"error": "El audio es demasiado largo."}, status_code=413)
+            return JSONResponse({"error": i18n.t("El audio es demasiado largo.")}, status_code=413)
         try:
             bucle = asyncio.get_running_loop()
             t_pasada = time.monotonic()

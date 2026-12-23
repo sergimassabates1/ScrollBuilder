@@ -99,3 +99,14 @@ def _lineas(ruta: Path) -> list[str]:
         return ruta.read_text(encoding="utf-8").splitlines()
     except UnicodeDecodeError:  # un binario (logos, fuentes): no hay texto que mirar
         return []
+
+
+def test_los_enlaces_a_plantillas_de_incidencia_de_los_readme_existen() -> None:
+    """GitHub abre el formulario en blanco, sin avisar, si la plantilla enlazada no existe."""
+    for readme in ("README.md", "README.es.md"):
+        enlazadas = re.findall(
+            r"issues/new\?template=([\w.-]+)", (RAIZ / readme).read_text(encoding="utf-8")
+        )
+        assert "installed.yml" in enlazadas, readme
+        for nombre in enlazadas:
+            assert (RAIZ / ".github" / "ISSUE_TEMPLATE" / nombre).is_file(), nombre

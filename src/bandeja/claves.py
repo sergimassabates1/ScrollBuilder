@@ -17,6 +17,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 CLAVE_MAX = 500
 _CERROJO = threading.Lock()
 
@@ -30,12 +32,12 @@ def enmascarar(clave: str | None) -> str | None:
 
 def validar(valor: Any) -> str:
     if not isinstance(valor, str):
-        raise ValueError("la clave debe ser un texto")
+        raise ValueError(i18n.t("la clave debe ser un texto"))
     limpia = valor.strip()
     if not limpia or len(limpia) > CLAVE_MAX:
-        raise ValueError(f"la clave debe tener de 1 a {CLAVE_MAX} caracteres")
+        raise ValueError(i18n.t("la clave debe tener de 1 a {0} caracteres").format(CLAVE_MAX))
     if any(c.isspace() or not c.isprintable() for c in limpia):
-        raise ValueError("la clave no puede llevar espacios ni caracteres de control")
+        raise ValueError(i18n.t("la clave no puede llevar espacios ni caracteres de control"))
     return limpia
 
 

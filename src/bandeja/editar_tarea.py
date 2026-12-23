@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bandeja import i18n
 from bandeja.areas import AREAS, area_explicita
 from bandeja.linea import ESTADOS, anadir, entrada
 from bandeja.store import DELETE, Doc, Store
@@ -60,15 +61,15 @@ def _fecha(v: Any, campo: str) -> str | None:
 
 def _validar(cambios: dict[str, Any], t: dict[str, Any]) -> dict[str, Any]:
     if not cambios:
-        raise ValueError("no hay cambios")
+        raise ValueError(i18n.t("no hay cambios"))
     sobran = set(cambios) - CAMPOS
     if sobran:
-        raise ValueError(f"campos no editables: {', '.join(sorted(sobran))}")
+        raise ValueError(i18n.t("campos no editables: {0}").format(", ".join(sorted(sobran))))
     out: dict[str, Any] = {}
     for k, v in cambios.items():
         if k == "title":
             if not isinstance(v, str) or not v.strip():
-                raise ValueError("el título no puede quedar vacío")
+                raise ValueError(i18n.t("el título no puede quedar vacío"))
             out[k] = " ".join(v.split())[:TITULO_MAX]  # un pegado no cuela saltos de línea
         elif k == "desc":
             if not isinstance(v, str):
@@ -78,7 +79,7 @@ def _validar(cambios: dict[str, Any], t: dict[str, Any]) -> dict[str, Any]:
             if v not in ESTADOS:
                 raise ValueError(f"estado desconocido: {v!r}")
             if v == "cancelled":
-                raise ValueError("cancelar tiene su propio botón")
+                raise ValueError(i18n.t("cancelar tiene su propio botón"))
             out[k] = v
         elif k == "priority":
             if v is not None and (type(v) is not int or v not in (1, 2, 3, 4)):
@@ -88,25 +89,27 @@ def _validar(cambios: dict[str, Any], t: dict[str, Any]) -> dict[str, Any]:
             out[k] = _fecha(v, k)
         elif k == "labels":
             if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
-                raise ValueError("labels: lista de textos")
+                raise ValueError(i18n.t("labels: lista de textos"))
             etiquetas = [x.strip()[:ETIQUETA_MAX] for x in v if x.strip()]
             if len(etiquetas) > ETIQUETAS_MAX:
-                raise ValueError(f"como mucho {ETIQUETAS_MAX} etiquetas")
+                raise ValueError(i18n.t("como mucho {0} etiquetas").format(ETIQUETAS_MAX))
             out[k] = etiquetas
         elif k == "later":
             if not isinstance(v, bool):
-                raise ValueError("later: sí o no")
+                raise ValueError(i18n.t("later: sí o no"))
             out[k] = v
         elif k == "area":
             if v is not None and v not in AREAS:
-                raise ValueError(f"área desconocida: {v!r}")
+                raise ValueError(i18n.t("área desconocida: {0}").format(repr(v)))
             if t.get("area") and not area_explicita(t):
-                raise ValueError("esta tarea usa `area` como zona del proyecto: no se cambia")
+                raise ValueError(
+                    i18n.t("esta tarea usa `area` como zona del proyecto: no se cambia")
+                )
             out[k] = v
     inicio = out["start"] if "start" in out else t.get("start")
     fin = out["due"] if "due" in out else t.get("due")
     if inicio and fin and inicio > fin:
-        raise ValueError("el inicio va después del fin")
+        raise ValueError(i18n.t("el inicio va después del fin"))
     return out
 
 
@@ -133,7 +136,7 @@ def editar(
     if not es_tuya(store, t) and not ajena_vale:
         raise NoEsTuya(task_id)
     if t.get("status") == "cancelled":
-        raise ValueError("está cancelada: se reabre antes de editarla")
+        raise ValueError(i18n.t("está cancelada: se reabre antes de editarla"))
     limpio = _validar(cambios, t)
     at = ahora.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
     patch: dict[str, Any] = {k: ({DELETE: True} if v is None else v) for k, v in limpio.items()}
@@ -157,6 +160,6 @@ def editar(
     patch["lastAction"] = {
         "at": at,
         "by": "yo",
-        "summary": "Editada desde la bandeja: " + (", ".join(que) or "sin cambios"),
+        "summary": i18n.t("Editada desde la bandeja: ") + (", ".join(que) or i18n.t("sin cambios")),
     }
     return store.update("tasks", task_id, patch, if_version)

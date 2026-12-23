@@ -1,6 +1,6 @@
 [project]
 name = "bandeja"
-version = "0.4.1"
+version = "0.4.2"
 description = "Bandeja (Scroll Builder) para Claude Code: chats con claude -p, tablero de tareas, preguntas con botones, adjuntos y voz, ampliable con extensiones."
 readme = "README.md"
 license = "MIT"

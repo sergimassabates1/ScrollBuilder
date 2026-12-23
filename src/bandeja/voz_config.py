@@ -45,7 +45,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import equipo as equipo_mod
-from bandeja import voz_parakeet, voz_vocabulario
+from bandeja import i18n, voz_parakeet, voz_vocabulario
 from bandeja.claves import Claves, validar
 from bandeja.extensiones import Proveedor, Registro
 from bandeja.store import Doc, Store, VersionConflict
@@ -83,7 +83,7 @@ def recomendar(equipo: dict[str, Any]) -> dict[str, Any]:
         "modelo": voz_parakeet.MODELO,
         "dispositivo": "cpu",
         "compute_type": "int8",
-        "motivo": "en el procesador, sin tarjeta gráfica",
+        "motivo": i18n.t("en el procesador, sin tarjeta gráfica"),
         "aviso": None,
     }
 
@@ -351,7 +351,7 @@ class GestorVoz:
     def elegir_idioma(self, idioma: Any) -> None:
         """ValueError con un texto para el usuario si no es uno de los elegibles."""
         if idioma not in self.idiomas():
-            raise ValueError("ese idioma no se puede elegir")
+            raise ValueError(i18n.t("ese idioma no se puede elegir"))
         self._escribir(lambda a: a, idioma=str(idioma))
 
     def repaso(self) -> bool:
@@ -360,7 +360,7 @@ class GestorVoz:
 
     def elegir_repaso(self, repaso: Any) -> None:
         if not isinstance(repaso, bool):
-            raise ValueError("el repaso se enciende o se apaga")
+            raise ValueError(i18n.t("el repaso se enciende o se apaga"))
         self._escribir(lambda a: a, repaso=repaso)
 
     def vocabulario(self) -> list[dict[str, Any]]:
@@ -515,10 +515,10 @@ class GestorVoz:
             libre = p.disponible()
             op: dict[str, Any] = {
                 "id": p.id,
-                "nombre": p.nombre,
+                "nombre": i18n.t(p.nombre),
                 "tipo": p.tipo,
-                "descripcion": p.descripcion,
-                "precio": p.precio,
+                "descripcion": i18n.t(p.descripcion) if p.descripcion else p.descripcion,
+                "precio": i18n.t(p.precio) if p.precio else p.precio,
                 "aviso": None,
                 "recomendado": p.id == primero,
                 "activo": p.id == activo,
@@ -539,17 +539,20 @@ class GestorVoz:
                     orden = orden_voz()
                     op["orden"] = orden
                     if orden is None:
-                        op["no_disponible"] = (
+                        op["no_disponible"] = i18n.t(
                             "Para dictar sin clave, reinstala Scroll Builder con bandeja[voz], "
                             "conservando los paquetes que añadiste con --with, y reinícialo."
                         )
                     else:
                         # El instalador reinicia el servicio; `uv` no.
-                        reinicia = "" if orden.startswith("curl ") else " y reinicia Scroll Builder"
-                        op["no_disponible"] = (
-                            "Para dictar sin clave, ejecuta esto en el equipo donde corre"
-                            f"{reinicia}:"
+                        reinicia = (
+                            ""
+                            if orden.startswith("curl ")
+                            else i18n.t(" y reinicia Scroll Builder")
                         )
+                        op["no_disponible"] = i18n.t(
+                            "Para dictar sin clave, ejecuta esto en el equipo donde corre{0}:"
+                        ).format(reinicia)
             opciones.append(op)
         # El recomendado primero; el resto en el orden del registro.
         opciones.sort(key=lambda o: not o["recomendado"])
@@ -589,30 +592,30 @@ class GestorVoz:
         try:
             p = self.registro.proveedor(CAPACIDAD, id_)
         except KeyError:
-            raise ValueError("ese proveedor de voz no existe") from None
+            raise ValueError(i18n.t("ese proveedor de voz no existe")) from None
         if not p.disponible():
-            raise ValueError("ese proveedor no está disponible en este equipo")
+            raise ValueError(i18n.t("ese proveedor no está disponible en este equipo"))
         nuevos: dict[str, str] = {}
         if url_base not in (None, ""):
             if not p.url_editable and p.tipo != "local":
-                raise ValueError("la URL base de este proveedor no se cambia")
+                raise ValueError(i18n.t("la URL base de este proveedor no se cambia"))
             nuevos["url_base"] = valida_url_base(str(url_base))
         if modelo not in (None, ""):
             m = str(modelo).strip()
             if not m or len(m) > MODELO_MAX or any(c.isspace() or not c.isprintable() for c in m):
-                raise ValueError("el modelo no vale: sin espacios y de 1 a 100 caracteres")
+                raise ValueError(i18n.t("el modelo no vale: sin espacios y de 1 a 100 caracteres"))
             nuevos["modelo"] = m
         if clave not in (None, ""):
             if not p.necesita_clave:
-                raise ValueError("este proveedor no usa clave")
+                raise ValueError(i18n.t("este proveedor no usa clave"))
             clave = validar(clave)
         if p.necesita_clave and not clave and not self.claves.obtener(id_):
-            raise ValueError("falta la clave de este proveedor")
+            raise ValueError(i18n.t("falta la clave de este proveedor"))
         _, ajustes = self._guardado()
         if p.url_editable and not (
             nuevos.get("url_base") or (ajustes.get(id_) or {}).get("url_base")
         ):
-            raise ValueError("falta la URL base")
+            raise ValueError(i18n.t("falta la URL base"))
         if clave:  # lo último que puede fallar ya pasó: la clave solo se escribe si todo vale
             self.claves.guardar(id_, str(clave))
         self._escribir(lambda a: {**a, id_: {**(a.get(id_) or {}), **nuevos}}, activo=id_)
@@ -621,7 +624,7 @@ class GestorVoz:
         try:
             self.registro.proveedor(CAPACIDAD, id_)
         except KeyError:
-            raise ValueError("ese proveedor de voz no existe") from None
+            raise ValueError(i18n.t("ese proveedor de voz no existe")) from None
         self.claves.borrar(id_)
         if self.activo() == id_:
             self._escribir(lambda a: a, activo=None)
@@ -643,30 +646,30 @@ class GestorVoz:
             data["ajustes"] = ajustar(dict(previos) if isinstance(previos, dict) else {})
             if idioma is not None:
                 data["idioma"] = idioma
-                resumen = "Idioma del dictado cambiado en Ajustes"
+                resumen = i18n.t("Idioma del dictado cambiado en Ajustes")
             elif repaso is not None:
                 data["repaso"] = repaso
-                resumen = "Repaso del dictado cambiado en Ajustes"
+                resumen = i18n.t("Repaso del dictado cambiado en Ajustes")
             elif vocabulario is not None:
                 data["vocabulario"] = vocabulario
-                resumen = "Vocabulario del dictado cambiado en Ajustes"
+                resumen = i18n.t("Vocabulario del dictado cambiado en Ajustes")
             else:
                 data["proveedor"] = activo
-                resumen = "Proveedor de voz cambiado en Ajustes"
+                resumen = i18n.t("Proveedor de voz cambiado en Ajustes")
             data["lastAction"] = {"by": "yo", "summary": resumen}
             try:
                 self.store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
                 return
             except VersionConflict:
                 continue
-        raise ValueError("otro cambio se cruzó: inténtalo de nuevo")
+        raise ValueError(i18n.t("otro cambio se cruzó: inténtalo de nuevo"))
 
     def probar(self) -> dict[str, Any]:
         """Un segundo de silencio por el proveedor activo: dice si la clave, la URL y el modelo
         valen (la nube) o si el modelo carga (local)."""
         t = self.actual()
         if t is None:
-            return {"ok": False, "mensaje": "No hay ningún proveedor listo."}
+            return {"ok": False, "mensaje": i18n.t("No hay ningún proveedor listo.")}
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
@@ -681,7 +684,7 @@ class GestorVoz:
         except (RuntimeError, ValueError) as exc:
             return {"ok": False, "mensaje": str(exc)}
         except Exception as exc:  # el modelo no carga, falta ffmpeg…
-            return {"ok": False, "mensaje": f"No arranca: {exc}"}
+            return {"ok": False, "mensaje": i18n.t("No arranca: {0}").format(exc)}
         return {"ok": True, "mensaje": "Funciona.", "modelo": r.get("modelo")}
 
 
@@ -691,7 +694,8 @@ class GestorVoz:
 def configurar() -> JSONResponse:
     """Lo que contestan `/api/voz/*` si falta elegir cómo transcribir (428: falta algo previo)."""
     return JSONResponse(
-        {"error": "Falta elegir cómo transcribir tu voz.", "configurar": CAPACIDAD}, status_code=428
+        {"error": i18n.t("Falta elegir cómo transcribir tu voz."), "configurar": CAPACIDAD},
+        status_code=428,
     )
 
 
@@ -711,16 +715,16 @@ def rutas(
         id_ = body.get("proveedor")
         idioma = body.get("idioma")
         if idioma is not None and idioma not in await asyncio.to_thread(gestor.idiomas):
-            raise ValueError("ese idioma no se puede elegir")  # antes de guardar nada
+            raise ValueError(i18n.t("ese idioma no se puede elegir"))  # antes de guardar nada
         repaso = body.get("repaso")
         if repaso is not None and not isinstance(repaso, bool):
-            raise ValueError("el repaso se enciende o se apaga")
+            raise ValueError(i18n.t("el repaso se enciende o se apaga"))
         vocabulario = body.get("vocabulario")
         if vocabulario is not None:
             voz_vocabulario.validar(vocabulario)
         if id_ is not None or (idioma is None and repaso is None and vocabulario is None):
             if not isinstance(id_, str):
-                raise ValueError("falta el proveedor")
+                raise ValueError(i18n.t("falta el proveedor"))
             await asyncio.to_thread(
                 gestor.elegir,
                 id_,

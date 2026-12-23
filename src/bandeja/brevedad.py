@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from bandeja import i18n
 from bandeja.store import Doc, Store, VersionConflict
 
 COLECCION = "config"
@@ -100,12 +101,12 @@ def guardar(store: Store, nuevo: str, if_version: int, by: str = QUIEN) -> Doc:
     entrada = {
         "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "by": by,
-        "summary": f"{MODOS[previo['modo']]['nombre']} → {MODOS[nuevo]['nombre']}",
+        "summary": f"{i18n.t(MODOS[previo['modo']]['nombre'])} → {i18n.t(MODOS[nuevo]['nombre'])}",
     }
     data = {
         "modo": nuevo,
         "historial": [*previo["historial"], entrada][-HISTORIAL_MAX:],
-        "lastAction": {"by": by, "summary": "Regla de brevedad cambiada en Ajustes"},
+        "lastAction": {"by": by, "summary": i18n.t("Regla de brevedad cambiada en Ajustes")},
     }
     return store.set(COLECCION, DOC_ID, data, doc["version"] if doc else None)
 

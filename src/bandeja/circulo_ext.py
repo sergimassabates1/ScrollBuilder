@@ -19,7 +19,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import circulo
+from bandeja import circulo, i18n
 from bandeja.extensiones import Extension, Nucleo, Vista
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     async def limitar(request: Request) -> Response:
         cuerpo = await leer_json(request)
         if "limite" not in cuerpo:
-            raise ValueError("falta `limite` (un número, o null para quitarlo)")
+            raise ValueError(i18n.t("falta `limite` (un número, o null para quitarlo)"))
         pid = request.path_params["id"]
         await asyncio.to_thread(circulo.fijar, n.cfg, n.store, pid, cuerpo["limite"])
         return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))

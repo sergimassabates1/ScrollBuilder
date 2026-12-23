@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import pedir_permiso
+from bandeja import i18n, pedir_permiso
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.permisos import reglas_nucleo
@@ -69,7 +69,7 @@ def contestar(
                 deny=denegaciones(cfg, store, registro, sesion, data),
             )
         except pedir_permiso.PermisoInvalido as exc:
-            elegido, motivo = "no", f"No se pudo conceder: {exc}."
+            elegido, motivo = "no", i18n.t("No se pudo conceder: {0}.").format(exc)
     elif respuestas:
         libre = str(respuestas[0].get("otra") or respuestas[0].get("nota") or "").strip()
         if libre:
@@ -92,7 +92,7 @@ def rutas(
         body = await leer_json(request)
         regla = body.get("regla")
         if not isinstance(regla, str) or not regla or len(regla) > pedir_permiso.REGLA_MAX:
-            raise ValueError("regla debe ser el texto de una regla guardada")
+            raise ValueError(i18n.t("regla debe ser el texto de una regla guardada"))
         if not pedir_permiso.quitar(store, regla):
             raise KeyError(regla)
         return JSONResponse({"siempre": pedir_permiso.siempre(store)})

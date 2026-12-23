@@ -25,6 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.acceso import Acceso, ErrorAcceso
 from bandeja.extensiones import ErrorHttp
 
@@ -69,13 +70,13 @@ def rutas(
         if modo == "cloudflare":
             token, host = body.get("token"), body.get("host")
             if not isinstance(token, str | None) or not isinstance(host, str | None):
-                raise ValueError("token o host inválido")
+                raise ValueError(i18n.t("token o host inválido"))
             if token and token.strip():
                 estado = await _hacer(acceso.cloudflare_tunel, token)
                 if not host:
                     return JSONResponse(estado)
             if not host:
-                raise ValueError("falta el token o la dirección")
+                raise ValueError(i18n.t("falta el token o la dirección"))
             return JSONResponse(await _hacer(acceso.cloudflare_direccion, host))
         raise ValueError("modo desconocido")
 

@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import pesos, uso
+from bandeja import i18n, pesos, uso
 from bandeja.config import Config
 from bandeja.extensiones import LIMITE_PROYECTO
 from bandeja.store import Store, VersionConflict
@@ -226,7 +226,7 @@ def fijar(cfg: Config, store: Store, pid: str, limite: Any) -> None:
         or not math.isfinite(limite)
         or not 0 <= limite <= LIMITE_MAX
     ):
-        raise ValueError("el límite es un número de millones de tokens, 0 o más, o nada")
+        raise ValueError(i18n.t("el límite es un número de millones de tokens, 0 o más, o nada"))
     for _ in range(5):
         doc = store.get(COLECCION, DOC)
         actual = dict(doc["data"].get("millones") or {}) if doc else {}
@@ -239,7 +239,7 @@ def fijar(cfg: Config, store: Store, pid: str, limite: Any) -> None:
             return
         except VersionConflict:
             continue
-    raise ValueError("no se pudo guardar el límite: vuelve a probar")
+    raise ValueError(i18n.t("no se pudo guardar el límite: vuelve a probar"))
 
 
 def _cifra(n: float) -> str:
@@ -255,11 +255,11 @@ def frena(cfg: Config, store: Store, pid: str, ahora: datetime) -> str | None:
     if gastado < limite:
         return None
     nombre = cfg.scopes[pid].name if pid in cfg.scopes else pid
-    return (
-        f"{LIMITE_PROYECTO}: «{nombre}» lleva {_cifra(gastado)} M de tokens esta semana "
-        f"y su límite es {_cifra(limite)} M. Este mensaje no se ha enviado a Claude. Sube o quita "
-        "el límite en «En directo» → «Límites por proyecto» y vuelve a enviarlo."
-    )
+    return i18n.t(
+        "{0}: «{1}» lleva {2} M de tokens esta semana y su límite es {3} M. Este mensaje no se "
+        "ha enviado a Claude. Sube o quita el límite en «En directo» → «Límites por proyecto» y "
+        "vuelve a enviarlo."
+    ).format(i18n.t(LIMITE_PROYECTO), nombre, _cifra(gastado), _cifra(limite))
 
 
 def vista(cfg: Config, store: Store, ahora: datetime) -> dict[str, Any]:

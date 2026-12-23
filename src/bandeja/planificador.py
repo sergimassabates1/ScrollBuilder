@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
 from bandeja.store import Store, VersionConflict
@@ -80,10 +81,12 @@ async def _respaldo_fallido(
         log.error("respaldo: %d fallos seguidos y sin push al que avisar", fallos)
         return
     ultimo = estado["ultimo"].get(RESPALDO)
-    desde = f" Último bueno: {ultimo[:10]}." if ultimo else ""
+    desde = i18n.t(" Último bueno: {0}.").format(ultimo[:10]) if ultimo else ""
     aviso = {
-        "title": "El respaldo del tablero no funciona",
-        "body": f"Falló {fallos} veces seguidas.{desde} {str(exc)[:120] or type(exc).__name__}",
+        "title": i18n.t("El respaldo del tablero no funciona"),
+        "body": i18n.t("Falló {0} veces seguidas.{1} {2}").format(
+            fallos, desde, str(exc)[:120] or type(exc).__name__
+        ),
         "tag": "sb-respaldo",
     }
     try:

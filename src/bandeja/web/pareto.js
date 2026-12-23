@@ -37,7 +37,7 @@
     if (m.precio === null) return "precio sin publicar";
     return `${m.aproximado ? "≈ " : ""}${num(m.precio)} $ ${UNIDAD[g]}`;
   }
-  const calidad = (g, m) => (m.calidad === null ? "sin medida todavía" : `${num(m.calidad, 0)} puntos`);
+  const calidad = (g, m) => (m.calidad === null ? "sin medida todavía" : /*tr*/`${num(m.calidad, 0)} puntos`);
 
   const opcionDe = (op, m) => m.opciones.find((o) => !op.proveedor || o.proveedor === op.proveedor) || null;
   function esElegido(op, m) {
@@ -259,7 +259,7 @@
       ficha.textContent = actual ? descripcion(op.grafico, op, actual) : "Toca un punto para ver sus datos.";
       poner(raiz,
         h("div", { class: "pa-cab" }, h("h4", { id: `${id}-t` }, "Calidad frente a precio"),
-          h("span", { class: "pa-sub" }, `${g.eje_calidad} · arriba, mejor`)),
+          h("span", { class: "pa-sub" }, /*tr*/`${g.eje_calidad} · arriba, mejor`)),
         leyenda, lienzo, ficha, tira(), tabla(), pie());
       raiz.setAttribute("aria-labelledby", `${id}-t`);
       dibujar();

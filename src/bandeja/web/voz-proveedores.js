@@ -16,7 +16,7 @@
   const trozo = (t) => h("span", { class: "vz-t" }, t);
   function placa(d) {
     const e = d.equipo, g = e.gpu;
-    const datos = g ? [g.nombre, `${gb(g.vram_libre_mb)} GB libres`, `${e.hilos} hilos`] : ["Sin GPU NVIDIA", `${e.hilos} hilos`];
+    const datos = g ? [g.nombre, `${gb(g.vram_libre_mb)} GB libres`, /*tr*/`${e.hilos} hilos`] : ["Sin GPU NVIDIA", /*tr*/`${e.hilos} hilos`];
     return datos.flatMap((t, i) => (i ? [" · ", trozo(t)] : [trozo(t)]));
   }
   function recomendacion(d) {
@@ -25,9 +25,9 @@
   }
   async function cargar() { return api("/api/voz/config"); }
   function detalle(op) {
-    if (op.tipo === "local") return op.orden ? "se añade con un comando" : op.no_disponible ? op.no_disponible : `${op.modelo} · ${op.dispositivo === "cuda" ? "GPU" : "procesador"}`;
+    if (op.tipo === "local") return op.orden ? "se añade con un comando" : op.no_disponible ? op.no_disponible : `${op.modelo} · ${op.dispositivo === "cuda" ? "GPU" : /*tr*/"procesador"}`;
     // «nube · pide clave» primero: en el móvil lo que se corta es el precio, nunca lo que dice qué es.
-    return [op.id === "otro" ? "nube · URL, clave y modelo" : "nube · pide clave", op.id === "otro" ? null : op.modelo, op.precio].filter(Boolean).join(" · ");
+    return [op.id === "otro" ? "nube · URL, clave y modelo" : /*tr*/"nube · pide clave", op.id === "otro" ? null : op.modelo, op.precio].filter(Boolean).join(" · ");
   }
 
   // Sin el dictado local: qué es, en una línea, y el comando entero con «Copiar». Sin https no hay portapapeles:
@@ -61,13 +61,13 @@
     const url = h("input", { type: "url", class: "vz-in", autocomplete: "off", spellcheck: "false", value: op.url_base || "", placeholder: "https://…/v1", "aria-label": "URL base" });
     const mod = op.tipo === "local"
       ? h("select", { class: "vz-in", "aria-label": "Modelo" }, ...(op.modelos || []).map((m) => h("option", { value: m, selected: m === op.modelo }, m)))
-      : h("input", { type: "text", class: "vz-in", autocomplete: "off", spellcheck: "false", value: op.modelo || "", placeholder: "p. ej. whisper-1", "aria-label": "Modelo" });
+      : h("input", { type: "text", class: "vz-in", autocomplete: "off", spellcheck: "false", value: op.modelo || "", placeholder: /*tr*/"p. ej. whisper-1", "aria-label": "Modelo" });
     const enlace = https(op.enlace_clave) && h("a", { class: "vz-enlace", href: op.enlace_clave, target: "_blank", rel: "noopener noreferrer" }, "Crear una clave ↗");
     const cambiar = h("button", { type: "button", class: "btn sm vz-cambiar", onclick: () => { cambiando = true; pintar(); clave.focus(); } }, "Cambiar");
     const bloqueClave = h("div", { class: "vz-campo" });
     function pintar() {
       poner(bloqueClave,
-        h("span", { class: "vz-et" }, op.nombre === "Otro compatible con OpenAI" ? "Clave" : `Clave de ${op.nombre}`),
+        h("span", { class: "vz-et" }, op.id === "otro" ? "Clave" : `Clave de ${op.nombre}`),
         cambiando ? clave : h("span", { class: "vz-mono" }, op.clave_mascara),
         cambiando ? null : cambiar,
         cambiando ? enlace : null);
@@ -220,9 +220,9 @@
           const usar = form.cambiando() ? "Guardar y transcribir" : `Usar ${op.clave_mascara} y transcribir`;
           const guardar = h("button", { type: "button", class: "btn pri vz-ok", disabled: ocupado, onclick: (ev) => elegir(op, ev.currentTarget) }, usar);
           poner(lista,
-            h("button", { type: "button", class: "vz-atras", disabled: ocupado, onclick: () => { abierta = null; form = null; error = ""; pintar(); } }, "← Otras opciones"),
+            h("button", { type: "button", class: "vz-atras", disabled: ocupado, onclick: () => { abierta = null; form = null; error = ""; pintar(); } }, /*tr*/"← Otras opciones"),
             h("div", { class: "vz-abierta" },
-              h("p", { class: "vz-sub" }, h("b", {}, op.nombre), ` · el audio irá a ${op.id === "otro" ? "ese servicio" : op.nombre}`),
+              h("p", { class: "vz-sub" }, h("b", {}, op.nombre), ` · el audio irá a ${op.id === "otro" ? /*tr*/"ese servicio" : op.nombre}`),
               form.nodo, h("div", { class: "vz-acts" }, guardar)));
           if (!ocupado) { const f = form.foco(); if (f) setTimeout(() => f.focus(), 0); }
         } else {
@@ -285,7 +285,7 @@
     }
     const repaso = d.repaso_posible && h("select", { class: "vz-in", disabled: S.ocupado, onchange: (ev) => guardarDictado({ repaso: ev.currentTarget.value === "si" }, "Guardado: vale desde el siguiente dictado.") },
       h("option", { value: "no", selected: !d.repaso }, "No: el texto queda como se ve"),
-      h("option", { value: "si", selected: d.repaso }, "Sí: menos errores, tarda más"));
+      h("option", { value: /*id*/"si", selected: d.repaso }, "Sí: menos errores, tarda más"));
     poner(idioma, h("label", { class: "vz-campo" }, h("span", { class: "vz-et" }, "Idioma en el que dictas"), sel),
       h("p", { class: "vz-sub" }, d.idioma === "auto" ? "Si siempre dictas en el mismo, elígelo: así no se cambia de idioma a media frase." : "Los nombres en otro idioma se pueden seguir diciendo en medio."),
       repaso ? h("label", { class: "vz-campo" }, h("span", { class: "vz-et" }, "Repasar al parar"), repaso) : null,
@@ -308,7 +308,7 @@
       filas.length ? h("ul", { class: "vz-voc-lista" }, ...filas) : null,
       lleno ? h("p", { class: "vz-sub" }, `Están los ${d.vocabulario_max} que caben: quita alguno para añadir otro.`)
         : h("form", { class: "vz-voc-form", onsubmit: anadirTermino },
-          campo("termino", "Cómo se escribe bien", "p. ej. Kubernetes"), campo("alias", "Me sale como (opcional)", "p. ej. kubernetis, cubernetes"),
+          campo("termino", "Cómo se escribe bien", /*tr*/"p. ej. Kubernetes"), campo("alias", "Me sale como (opcional)", /*tr*/"p. ej. kubernetis, cubernetes"),
           h("button", { type: "submit", class: "btn vz-voc-ok", disabled: S.ocupado }, "Añadir"))];
     poner(vocabulario, h("details", { class: "vz-voc-det", open: V.abierto, ontoggle: (ev) => { V.abierto = ev.currentTarget.open; } },
       h("summary", {}, "Palabras que te salen mal", filas.length ? h("span", { class: "vz-voc-n" }, ` · ${filas.length}`) : null), ...dentro));
@@ -358,7 +358,7 @@
     const abierta = S.abierta && d.opciones.find((o) => o.id === S.abierta);
     // Con una fila abierta, las demás se pliegan: «Usar este» se ve sin mover la pantalla (móvil 375×667).
     if (abierta) {
-      poner(lista, h("button", { type: "button", class: "vz-atras", disabled: S.ocupado, onclick: () => { S.abierta = null; S.quitando = null; S.f = null; pintarAjustes(); } }, "← Otras opciones"), filaAjustes(abierta));
+      poner(lista, h("button", { type: "button", class: "vz-atras", disabled: S.ocupado, onclick: () => { S.abierta = null; S.quitando = null; S.f = null; pintarAjustes(); } }, /*tr*/"← Otras opciones"), filaAjustes(abierta));
     } else poner(lista, ...d.opciones.map(filaAjustes));
   }
 

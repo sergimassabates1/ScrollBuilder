@@ -234,7 +234,7 @@
     poner(panel,
       h("div", { class: "tm-panel-barra" },
         btn("Último comando", { "data-modo": "ultimo", "aria-pressed": "false" }, () => ver("ultimo")),
-        btn("Todo", { "data-modo": "todo", "aria-pressed": "false" }, () => ver("todo")),
+        btn("Todo", { "data-modo": /*id*/"todo", "aria-pressed": "false" }, () => ver(/*id*/"todo")),
         btn("Seleccionar todo", {}, seleccionar),
         btn("Copiar", {}, () => copiar(pre.textContent === SIN_COMANDO ? "" : pre.textContent, SIN_COMANDO)),
         btn("Cerrar", { class: "tm-tecla tm-cerrar" }, cerrarTexto)),
@@ -248,7 +248,7 @@
   const accion = (txt, titulo, fn) => h("button", { class: "tm-tecla", type: "button", title: titulo, onmousedown: (ev) => ev.preventDefault(), onclick: fn }, txt);
   acciones.append(
     accion("Copiar último comando", "Copia el último comando y su salida", () => { const t = activa(); if (t) copiar(ultimoComando(t), SIN_COMANDO); }),
-    accion("Texto…", "Abre el texto para seleccionarlo a mano", () => abrirTexto("todo")));
+    accion("Texto…", "Abre el texto para seleccionarlo a mano", () => abrirTexto(/*id*/"todo")));
 
   // --- barra y teclas ----------------------------------------------------------------------
   function pintarBarra() {

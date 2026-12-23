@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from bandeja import bloqueo_pc, imaginar, pedir_permiso, preguntas, visuales
+from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
 from bandeja.extensiones import SIN_PERSONA
 from bandeja.store import Doc
 
@@ -67,7 +67,7 @@ def _corta(texto: str, maximo: int) -> str:
 def _recorta(texto: str, maximo: int = RECORTE) -> str:
     if len(texto) <= maximo:
         return texto
-    return f"{texto[:maximo]}\n… (recortado: {len(texto)} caracteres en total)"
+    return i18n.t("{0}\n… (recortado: {1} caracteres en total)").format(texto[:maximo], len(texto))
 
 
 def _ahora() -> str:

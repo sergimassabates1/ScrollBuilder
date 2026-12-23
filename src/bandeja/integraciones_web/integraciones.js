@@ -99,7 +99,7 @@
     const entra = S.entra && !quieto() && i < 3; // como mucho 3 escalonadas: el resto ya está ahí
     let pieT;
     if (esServidor(f)) {
-      pieT = [h("span", { class: "in-cifra" }, f.servidos.length ? `${cuantos(f.servidos.length)} · gratis` : "Cómo activarlo"),
+      pieT = [h("span", { class: "in-cifra" }, f.servidos.length ? /*tr*/`${cuantos(f.servidos.length)} · gratis` : "Cómo activarlo"),
         barra(0, "Sin gasto: corre en tu equipo")];
     } else if (f.soloLectura) {
       const u = usoClaude(f);
@@ -338,7 +338,7 @@
     const conectada = f.estado !== "sin-clave";
     const b = S.borradores[f.id] || (S.borradores[f.id] = { email: f.cuenta || "", clave: "" });
     const emailIn = h("input", { class: "in-clave", type: "email", autocomplete: "off", spellcheck: "false", autocapitalize: "none",
-      placeholder: "tucorreo@ejemplo.com", "aria-label": "Correo de Gmail" });
+      placeholder: /*tr*/"tucorreo@ejemplo.com", "aria-label": "Correo de Gmail" });
     emailIn.value = b.email;
     emailIn.addEventListener("input", () => { b.email = emailIn.value; });
     const claveIn = h("input", { class: "in-clave", type: "password", autocomplete: "off", spellcheck: "false", autocapitalize: "none",
@@ -419,7 +419,7 @@
         enviar.disabled = descartar.disabled = true;
         res.className = "in-res"; res.textContent = texto;
         try { await api(`/api/correo/pendientes/${encodeURIComponent(c.id)}/${ruta}`, { metodo: "POST", cuerpo: { huella: c.huella } }); aviso(f.id, ok, "ok"); }
-        catch (e) { aviso(f.id, `No se ${ruta === "enviar" ? "envió" : "descartó"}: ${(e && e.message) || "error"}`, "mal"); }
+        catch (e) { aviso(f.id, `No se ${ruta === "enviar" ? /*tr*/"envió" : /*tr*/"descartó"}: ${(e && e.message) || "error"}`, "mal"); }
         await cargar(true);
       };
       enviar.addEventListener("click", () => accion("enviar", "Enviando…", `Enviado a ${c.para.join(", ")} ✓`));
@@ -498,7 +498,7 @@
       const r = await api(`/api/integraciones/${encodeURIComponent(f.id)}/probar`, { metodo: "POST" });
       if (!r.ok) { aviso(f.id, `No conecta: ${r.detalle}`, "mal"); return; }
       if (local) { aviso(f.id, `${r.detalle} ✓ Una imagen puede tardar varios minutos.`, "ok"); return; }
-      if (esIA(f)) { aviso(f.id, `Conectado ✓ · ${String(r.detalle).replace(/^Conectado\s*·?\s*/, "") || "la clave funciona"}`, "ok"); return; }
+      if (esIA(f)) { aviso(f.id, `Conectado ✓ · ${String(r.detalle).replace(/^(?:Conectado|Connected)\s*·?\s*/, "") || "la clave funciona"}`, "ok"); return; }
       const c = r.credito;
       if (c && c.limiteUsd === null) aviso(f.id, "Conectado ✓ · la clave no tiene límite de crédito: pónselo de 30 $ (paso 2), que es el tope real si se filtra.", "alto");
       else if (c && typeof c.restanteUsd === "number") aviso(f.id, `Conectado ✓ · le quedan ${usd(c.restanteUsd)}${typeof c.limiteUsd === "number" ? ` de ${usd(c.limiteUsd)}` : ""} de crédito en la clave`, "ok");

@@ -18,7 +18,7 @@ import uuid
 import wave
 from typing import Any
 
-from bandeja import voz_vocabulario
+from bandeja import i18n, voz_vocabulario
 from bandeja.voz import MUESTREO, decodificar
 
 log = logging.getLogger("bandeja.voz")
@@ -49,11 +49,11 @@ def valida_url_base(url: str) -> str:
     p = urllib.parse.urlsplit(url.strip())
     local = p.hostname in ("localhost", "127.0.0.1", "::1")
     if p.scheme not in ("http", "https") or not p.hostname:
-        raise ValueError("la URL base debe empezar por https://")
+        raise ValueError(i18n.t("la URL base debe empezar por https://"))
     if p.scheme == "http" and not local:
-        raise ValueError("la URL base debe ser https (http solo hacia este equipo)")
+        raise ValueError(i18n.t("la URL base debe ser https (http solo hacia este equipo)"))
     if p.username or p.password or p.query or p.fragment:
-        raise ValueError("la URL base no puede llevar usuario, parámetros ni #")
+        raise ValueError(i18n.t("la URL base no puede llevar usuario, parámetros ni #"))
     return url.strip().rstrip("/")
 
 
@@ -147,25 +147,39 @@ class TranscriptorNube:
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
                 raise RuntimeError(
-                    f"{self.nombre} no acepta esta clave ({exc.code}). Revisa que esté entera."
+                    i18n.t("{0} no acepta esta clave ({1}). Revisa que esté entera.").format(
+                        i18n.t(self.nombre), exc.code
+                    )
                 ) from exc
             if exc.code == 429:
                 raise RuntimeError(
-                    f"{self.nombre} pide esperar un poco: inténtalo de nuevo."
+                    i18n.t("{0} pide esperar un poco: inténtalo de nuevo.").format(
+                        i18n.t(self.nombre)
+                    )
                 ) from exc
             if exc.code in (400, 404, 422):
                 raise RuntimeError(
-                    f"{self.nombre} no reconoce el modelo «{self.modelo}» o el audio "
-                    f"(error {exc.code}). Cámbialo en Ajustes → Voz."
+                    i18n.t(
+                        "{0} no reconoce el modelo «{1}» o el audio (error {2}). Cámbialo "
+                        "en Ajustes → Voz."
+                    ).format(i18n.t(self.nombre), self.modelo, exc.code)
                 ) from exc
-            raise RuntimeError(f"{self.nombre} falló (error {exc.code}).") from exc
+            raise RuntimeError(
+                i18n.t("{0} falló (error {1}).").format(i18n.t(self.nombre), exc.code)
+            ) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError(f"No llego a {self.nombre}: ¿hay conexión?") from exc
+            raise RuntimeError(
+                i18n.t("No llego a {0}: ¿hay conexión?").format(i18n.t(self.nombre))
+            ) from exc
         except ValueError as exc:
-            raise RuntimeError(f"{self.nombre} contestó algo que no entiendo.") from exc
+            raise RuntimeError(
+                i18n.t("{0} contestó algo que no entiendo.").format(i18n.t(self.nombre))
+            ) from exc
         texto = datos.get("text") if isinstance(datos, dict) else None
         if not isinstance(texto, str):
-            raise RuntimeError(f"{self.nombre} contestó algo que no entiendo.")
+            raise RuntimeError(
+                i18n.t("{0} contestó algo que no entiendo.").format(i18n.t(self.nombre))
+            )
         return texto.strip()
 
     def transcribir(self, audio: bytes, desde: float = 0.0) -> dict[str, Any]:
@@ -194,4 +208,4 @@ class TranscriptorNube:
     def parcial(
         self, audio: bytes, desde: float, idioma: str | None, final: bool = False
     ) -> dict[str, Any]:
-        raise RuntimeError("Este proveedor no da texto en vivo.")
+        raise RuntimeError(i18n.t("Este proveedor no da texto en vivo."))

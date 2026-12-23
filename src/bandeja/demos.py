@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
+from bandeja import i18n
 from bandeja.config import Config
 from bandeja.store import Store, VersionConflict
 
@@ -116,21 +117,25 @@ def _texto(valor: Any, que: str, maximo: int) -> str:
     # `isprintable` deja fuera los caracteres invisibles y los que cambian la dirección del texto:
     # con ellos, el comando que se aprueba podría leerse distinto del que se ejecuta.
     if len(limpio) > maximo or not limpio.isprintable():
-        raise ValueError(f"{que}: una línea de hasta {maximo} caracteres, sin ninguno invisible")
+        raise ValueError(
+            i18n.t("{0}: una línea de hasta {1} caracteres, sin ninguno invisible").format(
+                que, maximo
+            )
+        )
     return limpio
 
 
 def validar_url(valor: Any) -> str:
-    url = _texto(valor, "la dirección (`url`)", URL_MAX)
+    url = _texto(valor, i18n.t("la dirección (`url`)"), URL_MAX)
     partes = urlsplit(url)
     try:
         _ = partes.port  # un puerto que no es un número lanza aquí, no al comprobar si responde
     except ValueError:
-        raise ValueError("el puerto de la dirección no vale") from None
+        raise ValueError(i18n.t("el puerto de la dirección no vale")) from None
     if " " in url:
-        raise ValueError("la dirección no lleva espacios")
+        raise ValueError(i18n.t("la dirección no lleva espacios"))
     if partes.scheme not in ("http", "https") or not partes.hostname or partes.username:
-        raise ValueError("la dirección empieza por https:// (o http://) y no lleva usuario")
+        raise ValueError(i18n.t("la dirección empieza por https:// (o http://) y no lleva usuario"))
     return url
 
 
@@ -138,15 +143,17 @@ def validar_servidor(valor: Any) -> str:
     destino = str(valor or "").strip()
     if len(destino) > 200 or not _DESTINO.fullmatch(destino):
         raise ValueError(
-            "Escribe el servidor como en tu terminal: usuario@servidor.ejemplo.com, "
-            "o su alias de SSH."
+            i18n.t(
+                "Escribe el servidor como en tu terminal: usuario@servidor.ejemplo.com, "
+                "o su alias de SSH."
+            )
         )
     return destino
 
 
 def _puerto(valor: Any) -> int:
     if isinstance(valor, bool) or not isinstance(valor, int) or not 1024 <= valor <= 65535:
-        raise ValueError("`puerto` es un número entre 1024 y 65535")
+        raise ValueError(i18n.t("`puerto` es un número entre 1024 y 65535"))
     return valor
 
 
@@ -160,15 +167,18 @@ def validar_receta(sitio: str, datos: Mapping[str, Any]) -> dict[str, Any]:
     sobran = {k for k, v in datos.items() if v is not None} - campos
     if sobran:
         raise ValueError(
-            f"en «{sitio}» la receta lleva solo {', '.join(sorted(campos))}; "
-            f"sobra {', '.join(sorted(sobran))}"
+            i18n.t("en «{0}» la receta lleva solo {1}; sobra {2}").format(
+                sitio, ", ".join(sorted(campos)), ", ".join(sorted(sobran))
+            )
         )
     receta: dict[str, Any] = {}
     if "comando" in campos:
-        receta["comando"] = _texto(datos.get("comando"), "el comando (`comando`)", COMANDO_MAX)
+        receta["comando"] = _texto(
+            datos.get("comando"), i18n.t("el comando (`comando`)"), COMANDO_MAX
+        )
         receta["puerto"] = _puerto(datos.get("puerto"))
     if "carpeta" in campos:
-        receta["carpeta"] = _texto(datos.get("carpeta"), "la carpeta (`carpeta`)", 300)
+        receta["carpeta"] = _texto(datos.get("carpeta"), i18n.t("la carpeta (`carpeta`)"), 300)
     if "url" in campos:
         receta["url"] = validar_url(datos.get("url"))
     return receta
@@ -184,9 +194,11 @@ def _ejecutar(argv: Sequence[str], **kw: Any) -> subprocess.CompletedProcess[str
             list(argv), capture_output=True, text=True, check=False, **{"timeout": 30, **kw}
         )
     except FileNotFoundError:
-        return subprocess.CompletedProcess(list(argv), 127, "", f"no está instalado: {argv[0]}")
+        return subprocess.CompletedProcess(
+            list(argv), 127, "", i18n.t("no está instalado: {0}").format(argv[0])
+        )
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(list(argv), 124, "", "tardó demasiado")
+        return subprocess.CompletedProcess(list(argv), 124, "", i18n.t("tardó demasiado"))
 
 
 def puerto_abierto(puerto: int) -> bool:
@@ -258,7 +270,9 @@ class Procesos:
             if r.returncode != 0:
                 if r.returncode == 124:  # tardó: pudo quedar lanzada
                     self.ejecutor(["systemctl", "--user", "stop", self.unidad(pid)], timeout=100)
-                raise ErrorDemo(f"No se pudo arrancar: {(r.stderr or r.stdout).strip()[:300]}")
+                raise ErrorDemo(
+                    i18n.t("No se pudo arrancar: {0}").format((r.stderr or r.stdout).strip()[:300])
+                )
             return {"unidad": self.unidad(pid)}
         with ruta.open("ab") as salida:
             p = subprocess.Popen(
@@ -299,7 +313,7 @@ class Procesos:
         if marca.get("unidad"):
             r = self.ejecutor(["systemctl", "--user", "stop", str(marca["unidad"])], timeout=100)
             if r.returncode != 0 and self.vivo(marca):
-                raise ErrorDemo(f"No se pudo parar: {r.stderr.strip()[:300]}")
+                raise ErrorDemo(i18n.t("No se pudo parar: {0}").format(r.stderr.strip()[:300]))
             return
         if not self.vivo(marca):
             return
@@ -313,7 +327,7 @@ class Procesos:
                 if not self._grupo_vivo(int(marca["pid"])):  # el grupo: un hijo puede tardar más
                     return
                 time.sleep(0.1)
-        raise ErrorDemo("No se pudo parar: el proceso no responde.")
+        raise ErrorDemo(i18n.t("No se pudo parar: el proceso no responde."))
 
     def cola(self, pid: str, lineas: int = 12) -> str:
         """Las últimas líneas de la salida, para decir por qué falló."""
@@ -381,14 +395,22 @@ class Servidor:
         detalle = r.stderr.strip()
         # Si se cortó con el guion ya empezado, no se sabe si la demo arrancó.
         if r.returncode == 124 or (r.returncode == 255 and "dentro" in r.stdout):
-            raise ErrorDemo(f"{destino} no contestó a tiempo.", "duda")
+            raise ErrorDemo(i18n.t("{0} no contestó a tiempo.").format(destino), "duda")
         if r.returncode == 255:
             if "Host key verification failed" in detalle:
-                detalle = f"es la primera vez: conéctate una vez con «ssh {destino}» y acéptalo"
+                detalle = i18n.t(
+                    "es la primera vez: conéctate una vez con «ssh {0}» y acéptalo"
+                ).format(destino)
             elif "Permission denied" in detalle:
-                detalle = f"no acepta tu clave de SSH: prueba «ssh {destino}» en una terminal"
-            raise ErrorDemo(f"No se pudo entrar en {destino}: {detalle[-300:]}", "ssh")
-        raise ErrorDemo(f"Falló en el servidor: {detalle[-600:] or 'sin detalle'}")
+                detalle = i18n.t(
+                    "no acepta tu clave de SSH: prueba «ssh {0}» en una terminal"
+                ).format(destino)
+            raise ErrorDemo(
+                i18n.t("No se pudo entrar en {0}: {1}").format(destino, detalle[-300:]), "ssh"
+            )
+        raise ErrorDemo(
+            i18n.t("Falló en el servidor: {0}").format(detalle[-600:] or i18n.t("sin detalle"))
+        )
 
     def probar(self, destino: str) -> None:
         self._ssh(destino, "true\n", 20)
@@ -475,12 +497,12 @@ class Demos:
             cambios["servidor"] = validar_servidor(servidor)
         if sitio is not None:
             if sitio not in SITIOS:
-                raise ValueError(f"`sitio` es uno de: {', '.join(SITIOS)}")
+                raise ValueError(i18n.t("`sitio` es uno de: {0}").format(", ".join(SITIOS)))
             if sitio == "servidor" and not (cambios.get("servidor") or self.config()["servidor"]):
-                raise ValueError("Falta tu servidor: escribe usuario@servidor.ejemplo.com.")
+                raise ValueError(i18n.t("Falta tu servidor: escribe usuario@servidor.ejemplo.com."))
             cambios["sitio"] = sitio
         if not cambios:
-            raise ValueError("nada que cambiar")
+            raise ValueError(i18n.t("nada que cambiar"))
         self._poner(*CONFIG, cambios)
         return self.config()
 
@@ -489,7 +511,7 @@ class Demos:
 
     def _proyecto(self, pid: str) -> str:
         if pid not in self.cfg.scopes:
-            raise KeyError(f"no existe el proyecto {pid}")
+            raise KeyError(i18n.t("no existe el proyecto {0}").format(pid))
         return self.cfg.scopes[pid].name
 
     def sitio(self, pid: str, doc: Mapping[str, Any] | None = None) -> str | None:
@@ -517,19 +539,23 @@ class Demos:
     def _sin_propia(self, pid: str) -> None:
         self._proyecto(pid)
         if self._propia(pid) is not None:
-            raise ValueError("esta demo la lleva otra extensión: aquí solo se enciende y se apaga")
+            raise ValueError(
+                i18n.t("esta demo la lleva otra extensión: aquí solo se enciende y se apaga")
+            )
 
     def _apagada(self, doc: Mapping[str, Any]) -> None:
         if doc.get("activo"):
-            raise ErrorDemo("La demo está encendida: apágala antes de cambiarla.", "encendida")
+            raise ErrorDemo(
+                i18n.t("La demo está encendida: apágala antes de cambiarla."), "encendida"
+            )
 
     def elegir_sitio(self, pid: str, sitio: Any) -> None:
         """`None` vuelve al de todos los proyectos."""
         self._sin_propia(pid)
         if sitio is not None and sitio not in SITIOS:
-            raise ValueError(f"`sitio` es uno de: {', '.join(SITIOS)}")
+            raise ValueError(i18n.t("`sitio` es uno de: {0}").format(", ".join(SITIOS)))
         if sitio == "servidor" and not self.config()["servidor"]:
-            raise ValueError("Falta tu servidor: escríbelo en Ajustes → Demos.")
+            raise ValueError(i18n.t("Falta tu servidor: escríbelo en Ajustes → Demos."))
         with self._candados[pid]:
             self._apagada(self._doc(pid))
             self._poner(COLECCION, pid, {"sitio": sitio, "fallo": None})
@@ -540,7 +566,9 @@ class Demos:
             doc = self._doc(pid)
             sitio = self.sitio(pid, doc)
             if sitio is None:
-                raise ErrorDemo("El usuario aún no ha elegido dónde corren sus demos.", "sitio")
+                raise ErrorDemo(
+                    i18n.t("El usuario aún no ha elegido dónde corren sus demos."), "sitio"
+                )
             self._apagada(doc)
             receta = validar_receta(sitio, datos)
             recetas = {**(doc.get("recetas") or {}), sitio: receta}
@@ -564,9 +592,9 @@ class Demos:
         tope = propia.horas() if propia else {"max": HORAS_MAX, "defecto": HORAS_DEFECTO}
         horas = tope["defecto"] if horas is None else horas
         if isinstance(horas, bool) or not isinstance(horas, int):
-            raise ValueError("`horas` es un número entero")
+            raise ValueError(i18n.t("`horas` es un número entero"))
         if not HORAS_MIN <= horas <= tope["max"]:
-            raise ValueError(f"`horas` va de {HORAS_MIN} a {tope['max']}")
+            raise ValueError(i18n.t("`horas` va de {0} a {1}").format(HORAS_MIN, tope["max"]))
         if propia is not None:
             propia.encender(horas, forzar)
             return self.estado(pid)
@@ -582,26 +610,30 @@ class Demos:
             sitio = self.sitio(pid, doc)
             receta = self._receta(sitio, doc)
             if sitio is None:
-                raise ErrorDemo("Elige antes dónde corren tus demos.", "sitio")
+                raise ErrorDemo(i18n.t("Elige antes dónde corren tus demos."), "sitio")
             if receta is None:
-                raise ErrorDemo("Aún no está preparada.", "receta")
+                raise ErrorDemo(i18n.t("Aún no está preparada."), "receta")
             if sitio == "externo":
                 return self.estado(pid)  # siempre encendida: no hay nada que arrancar
             actual = self.firma(pid, sitio, receta)
             if firma is None and doc.get("aprobada") != actual:
                 raise ErrorDemo(
-                    "El comando es nuevo o ha cambiado: el usuario tiene que verlo y pulsar "
-                    "«Activar» en Demos una vez.",
+                    i18n.t(
+                        "El comando es nuevo o ha cambiado: el usuario tiene que verlo y pulsar "
+                        "«Activar» en Demos una vez."
+                    ),
                     "aprobar",
                 )
             if firma is not None and firma != actual:
-                raise ErrorDemo("La demo ha cambiado: revísala y pulsa otra vez.", "cambio")
+                raise ErrorDemo(i18n.t("La demo ha cambiado: revísala y pulsa otra vez."), "cambio")
             activo: dict[str, Any] = {"sitio": sitio, "puerto": receta["puerto"]}
             if sitio == "local":
                 if self.abierto(receta["puerto"]):
                     raise ErrorDemo(
-                        f"El puerto {receta['puerto']} ya lo usa otro programa. Ciérralo o pide a "
-                        "Claude que cambie el puerto.",
+                        i18n.t(
+                            "El puerto {0} ya lo usa otro programa. Ciérralo o pide a Claude "
+                            "que cambie el puerto."
+                        ).format(receta["puerto"]),
                         "puerto",
                     )
                 activo["url"] = f"http://localhost:{receta['puerto']}"
@@ -634,8 +666,10 @@ class Demos:
                 if isinstance(exc, ErrorDemo) and exc.codigo == "duda":
                     self._poner(COLECCION, pid, {"activo": activo})
                     raise ErrorDemo(
-                        f"{exc} Puede que haya arrancado: se queda como encendida y se apaga a su "
-                        "hora.",
+                        i18n.t(
+                            "{0} Puede que haya arrancado: se queda como encendida y se apaga "
+                            "a su hora."
+                        ).format(exc),
                         "duda",
                     ) from exc
                 self._poner(COLECCION, pid, _SIN_ACTIVO)
@@ -651,7 +685,9 @@ class Demos:
                 raise VersionConflict(COLECCION, pid, doc["version"])
             self.store.set(COLECCION, pid, datos, doc["version"])
         except VersionConflict as exc:
-            raise ErrorDemo("Ya se está encendiendo: espera unos segundos.", "a_la_vez") from exc
+            raise ErrorDemo(
+                i18n.t("Ya se está encendiendo: espera unos segundos."), "a_la_vez"
+            ) from exc
 
     def _lanzando(self, doc: Mapping[str, Any]) -> bool:
         """Reservada y aún sin confirmar: otro proceso la está lanzando ahora mismo."""
@@ -692,14 +728,18 @@ class Demos:
             doc = self._doc(pid)
             if activo := doc.get("activo"):
                 if self._lanzando(doc):
-                    raise ErrorDemo("Se está encendiendo: espera unos segundos.", "a_la_vez")
+                    raise ErrorDemo(
+                        i18n.t("Se está encendiendo: espera unos segundos."), "a_la_vez"
+                    )
                 try:
                     self._parar(pid, activo)  # si no se puede, sigue saliendo como encendida
                 except ErrorDemo as exc:
                     if activo.get("sitio") == "local":
                         raise
                     if not olvidar:
-                        raise ErrorDemo(f"No se pudo apagar. {exc}", "parada") from exc
+                        raise ErrorDemo(
+                            i18n.t("No se pudo apagar. {0}").format(exc), "parada"
+                        ) from exc
                 self._poner(COLECCION, pid, {**_SIN_ACTIVO, "fallo": fallo})
         return self.estado(pid)
 
@@ -716,7 +756,7 @@ class Demos:
                     self.apagar(pid)
                     hubo = True
                 elif not self._viva(d):
-                    self.apagar(pid, "Se ha cerrado sola.")
+                    self.apagar(pid, i18n.t("Se ha cerrado sola."))
                     hubo = True
             except (ErrorDemo, OSError) as exc:
                 log.warning("demo %s: el apagado automático falló; se reintenta: %s", pid, exc)
@@ -779,12 +819,12 @@ class Demos:
         elif receta is None:
             fila["estado"] = "sin_preparar"
             if prep:
-                fila["fallo"] = "Claude terminó sin dejarla lista: mira qué dice."
+                fila["fallo"] = i18n.t("Claude terminó sin dejarla lista: mira qué dice.")
         elif sitio == "externo":
             fila["url"] = receta["url"]
             va = self._responde(receta["url"])
             fila["estado"] = "encendida" if va else "fallo"
-            fila["fallo"] = None if va else "La dirección no responde."
+            fila["fallo"] = None if va else i18n.t("La dirección no responde.")
         else:
             fila["estado"] = "fallo" if fila["fallo"] else "apagada"
         if fila["estado"] == "fallo" and sitio == "local":
@@ -795,15 +835,19 @@ class Demos:
         self, doc: Mapping[str, Any], activo: Mapping[str, Any]
     ) -> tuple[str, str | None]:
         if not self._viva(doc):
-            return "fallo", "Se ha cerrado sola."
+            return "fallo", i18n.t("Se ha cerrado sola.")
         local = activo["sitio"] == "local"
         if self.abierto(activo["puerto"]) if local else self._responde(activo["url"]):
             return "encendida", None
         desde = _instante(doc.get("desde"))
         if desde is not None and self.reloj() - desde < ARRANQUE:
             return "arrancando", None
-        donde = f"en el puerto {activo['puerto']}" if local else "en su dirección"
-        return "fallo", f"Está en marcha, pero no responde {donde}."
+        donde = (
+            i18n.t("en el puerto {0}").format(activo["puerto"])
+            if local
+            else i18n.t("en su dirección")
+        )
+        return "fallo", i18n.t("Está en marcha, pero no responde {0}.").format(donde)
 
     def _fila(self, pid: str) -> dict[str, Any]:
         """Una fila que no se puede leer no deja sin lista a las demás."""
@@ -816,7 +860,7 @@ class Demos:
                 "nombre": self._proyecto(pid),
                 "sitio": None,
                 "estado": "fallo",
-                "fallo": "No se pudo leer su estado.",
+                "fallo": i18n.t("No se pudo leer su estado."),
                 "horas": {"min": HORAS_MIN, "max": HORAS_MAX, "defecto": HORAS_DEFECTO},
             }
 
