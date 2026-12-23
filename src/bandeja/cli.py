@@ -22,6 +22,7 @@ from bandeja import __version__, cli_tablero, plugins_cli
 
 if TYPE_CHECKING:
     from bandeja.config import Config
+    from bandeja.desde_movil import Preparado
     from bandeja.extensiones import Extension
 
 PASSWORD_MIN = 12
@@ -61,6 +62,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     ini.add_argument("--no-servicio", action="store_true", help="No instala el arranque automático")
     ini.add_argument("--no-abrir", action="store_true", help="No abre el navegador")
+    ini.add_argument(
+        "--desde-movil",
+        metavar="CODIGO",
+        help="Lo que preparaste en el móvil (usuario, idioma y proyectos; nunca contraseñas)",
+    )
     doc = sub.add_parser("doctor", help="Dice qué falla y cómo arreglarlo")
     doc.add_argument(
         "--servicio",
@@ -131,8 +137,16 @@ def _usuario(args: argparse.Namespace, auth_path: Path) -> int:
     return 0
 
 
+def _confirmar_proyectos(movil: Preparado) -> bool:
+    print(f"Del móvil: {', '.join(movil.proyectos)}.")
+    if movil.idea:
+        print(f"  {movil.proyectos[0]}: {movil.idea}")
+    r = input("¿Creo sus carpetas en ~/scrollbuilder? Claude podrá trabajar en ellas [S/n]: ")
+    return r.strip().lower() in ("", "s", "si", "sí", "y", "yes")
+
+
 def _init(args: argparse.Namespace) -> int:
-    from bandeja import instalar
+    from bandeja import desde_movil, instalar
     from bandeja.config import cargar_config, ruta_config
 
     ruta = (args.config or ruta_config()).expanduser()
@@ -140,6 +154,13 @@ def _init(args: argparse.Namespace) -> int:
     password: str | None = _leer_password_stdin() if args.password_stdin else None
     if password is not None and len(password) < PASSWORD_MIN:
         return _error(f"la contraseña necesita al menos {PASSWORD_MIN} caracteres")
+    movil = None
+    if args.desde_movil:
+        try:
+            movil = desde_movil.leer(args.desde_movil)
+        except ValueError as e:
+            return _error(str(e))
+        usuario = usuario or movil.usuario
     existe = ruta.is_file() and cargar_config(ruta).auth_path.is_file()
     pedir = None
     if not existe and (usuario is None or password is None):
@@ -156,6 +177,8 @@ def _init(args: argparse.Namespace) -> int:
             servicio=not args.no_servicio,
             abrir=not args.no_abrir and not args.no_interactivo,
             pedir=pedir,
+            movil=movil,
+            confirmar=(lambda: _confirmar_proyectos(movil)) if movil and pedir else None,
         )
     except (KeyboardInterrupt, EOFError):
         return _interrumpido()

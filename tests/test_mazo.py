@@ -385,6 +385,45 @@ def test_todo_lo_que_el_chat_ensena_llega_al_mazo(store: Store) -> None:
     assert lista[3]["id"] == bandeja.id_de_enlace("r-s1", "https://demo.example/")
 
 
+def _img(letra: str, origen: str) -> dict[str, Any]:
+    v = {"clase": "imagen", "id": letra * 32, "titulo": letra, "origen": origen}
+    return {"visual": v}
+
+
+def test_un_concepto_ya_construido_no_sale_pero_el_del_siguiente_cambio_si(store: Store) -> None:
+    pasos = [_img("a", "generada"), _img("b", "captura"), _img("c", "generada")]
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    lista = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert [v["titulo"] for v in lista] == ["b", "c"]
+
+
+def test_el_concepto_de_otra_conversacion_sale_hasta_que_su_tarea_se_entrega_con_captura(
+    store: Store,
+) -> None:
+    _enseno(store, "s1", [_img("a", "generada")], "2026-11-30T11:00:00Z")
+    s = store.get("sessions", "s1")
+    assert s is not None
+    store.update("sessions", "s1", {"task": "T-9"}, s["version"])
+    entrega = {"at": "2026-11-30T11:30:00Z", "visuales": ["a" * 32, "b" * 32]}
+    origenes = {"a" * 32: {"origen": "generada"}, "b" * 32: {"origen": "captura"}}
+
+    def salen(**tarea: Any) -> int:
+        previa = store.get("tasks", "T-9")
+        store.set("tasks", "T-9", tarea, previa["version"] if previa else None)
+        return len(bandeja.visuales_por_juzgar(store, None, AHORA, origenes.get))
+
+    assert salen(status="running", deliverable=entrega) == 1
+    assert salen(status="done", deliverable={**entrega, "visuales": ["a" * 32]}) == 1
+    # un concepto posterior a la entrega es el siguiente cambio
+    assert salen(status="done", deliverable={**entrega, "at": "2026-11-30T10:00:00Z"}) == 1
+    # datos mal formados: sale, y la bandeja no se cae
+    for mala in ("hecho", ["x"], {"at": None, "visuales": "x"}):
+        assert salen(status="done", deliverable=mala) == 1
+    assert salen(status="running", lane="cto", deliverable=entrega) == 1
+    assert salen(status="running", lane={"entregada": "x"}, deliverable=entrega) == 0
+    assert salen(status="done", deliverable=entrega) == 0
+
+
 def test_la_pregunta_de_un_chat_lleva_lo_ensenado_en_su_turno(store: Store) -> None:
     _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
     run = store.get("runs", str(store.get("sessions", "s1")["data"]["preguntaPendiente"]["run"]))  # type: ignore[index]

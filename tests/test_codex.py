@@ -7,7 +7,7 @@ import json
 import stat
 import sys
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +45,9 @@ with open(carpeta + "/llamadas.jsonl", "a") as f:
 out({{"type": "thread.started", "thread_id": "hilo-1"}})
 out({{"type": "turn.started"}})
 out({{"type": "error", "message": "Reconnecting... 1/5"}})
+if modo == "pasajero":
+    m = "exceeded retry limit, last status: 429 Too Many Requests"
+    out({{"type": "turn.failed", "error": {{"message": m}}}}); sys.exit(1)
 if modo == "limite":
     m = "You've hit your usage limit. Try again in 2 days 3 hours."
     out({{"type": "turn.failed", "error": {{"message": m}}}}); sys.exit(1)
@@ -255,6 +258,164 @@ def test_sin_sesion_la_conversacion_nueva_sigue_con_claude(tmp_path: Path, falso
     doc = store.get("sessions", sid)
     assert doc is not None
     assert runner._cadena_opencode(sid, "x", {**doc["data"], "tipo": "conversacion"}) == []
+
+
+@pytest.mark.parametrize(
+    ("modo", "debe"), [("sin-sesion", "codex login"), ("no-instalado", "Codex no está instalado")]
+)
+def test_sin_claude_y_con_codex_elegido_sin_poder_usarlo_el_error_dice_que_le_falta(
+    tmp_path: Path, falso: Falso, monkeypatch: pytest.MonkeyPatch, modo: str, debe: str
+) -> None:
+    """Si solo hablara de Claude, quien instaló la Bandeja para usar Codex no sabría que le basta
+    con `codex login` o con instalarlo."""
+    falso.modo(modo)
+    if modo == "no-instalado":
+        monkeypatch.setenv(codex.ENV_BIN, "/nonexistent/codex")
+    runner, store, sid = _runner(tmp_path)
+
+    async def guion() -> str:
+        rid = await runner.start(sid, "hola")
+        await asyncio.wait_for(runner.wait(rid), 30)
+        return rid
+
+    doc = store.get("runs", asyncio.run(guion()))
+    assert doc is not None
+    assert doc["data"]["status"] == "failed" and debe in doc["data"]["error"]
+    assert "seguir" not in doc["data"] and "reanudar" not in doc["data"]
+
+
+def test_un_429_suelto_no_da_el_plan_por_agotado() -> None:
+    """Visto con el CLI real: tomarlo por el límite del plan apartaba Codex una hora, y a los tres
+    minutos respondía."""
+    suelto = codex.clasificar("exceeded retry limit, last status: 429 Too Many Requests")
+    assert suelto.tipo == "pasajero" and opencode_adapter._pausa(suelto) <= 120
+    assert codex.clasificar("You've hit your usage limit.").tipo == "limite"
+
+
+def test_tras_un_429_suelto_el_reintento_solo_espera_la_pausa_y_lo_contesta_codex(
+    tmp_path: Path, falso: Falso
+) -> None:
+    """Si saliera antes de que Codex vuelva, se iría a Claude y el reintento nunca le llegaría."""
+    falso.modo("pasajero")
+    runner, store, sid = _runner(tmp_path)
+    runner.cfg.auto_reanudar_espera_s = 1.0
+
+    async def guion() -> tuple[datetime, dict[str, Any]]:
+        rid = await runner.start(sid, "hola")
+        await asyncio.wait_for(runner.wait(rid), 30)
+        falso.modo("")
+        agotados = opencode.Agotados(runner.estado_opencode() / "agotados.json")
+        apartado = agotados.activos()["codex/default"]
+        assert apartado["motivo"].startswith("pasajero:")
+        # La pausa real son 60 s y la escribe otro proceso: se acorta aquí, antes de la espera.
+        hasta = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=4)
+        agotados.marcar(["codex/default"], hasta, apartado["motivo"])
+        for _ in range(300):
+            ultimo = store.get("sessions", sid)["data"]["lastRun"]  # type: ignore[index]
+            if ultimo["id"] != rid and ultimo["status"] != "running":
+                break
+            await asyncio.sleep(0.05)
+        run = store.get("runs", ultimo["id"])
+        assert run
+        return hasta, dict(run["data"])
+
+    hasta, run = asyncio.run(guion())
+    assert run["status"] == "done" and run["motor"] == "codex"
+    assert datetime.fromisoformat(run["startedAt"]) >= hasta
+    assert falso.llamadas()[-1]["argv"][:2] == ["exec", "resume"]
+
+
+async def _corta_con_429(runner: Runner, sid: str, falso: Falso, segundos: int) -> datetime:
+    """Deja Codex apartado por un 429 pasajero y devuelve cuándo vuelve."""
+    falso.modo("pasajero")
+    rid = await runner.start(sid, "hola")
+    await asyncio.wait_for(runner.wait(rid), 30)
+    falso.modo("")
+    agotados = opencode.Agotados(runner.estado_opencode() / "agotados.json")
+    motivo = agotados.activos()["codex/default"]["motivo"]
+    hasta = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=segundos)
+    agotados.marcar(["codex/default"], hasta, motivo)  # la pausa real son 60 s
+    return hasta
+
+
+def test_escribir_durante_la_pausa_de_un_429_espera_a_codex_y_no_pasa_a_claude(
+    tmp_path: Path, falso: Falso, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si saliera ya, contestaría Claude sin el hilo aunque la persona eligió Codex, también en
+    una conversación recién abierta. Y esa espera se tiene que poder parar."""
+    monkeypatch.setenv(opencode.ENV_BIN, sys.executable)  # OpenCode «instalado»
+    runner, store, sid = _runner(tmp_path)
+    runner.cfg.auto_reanudar_max = 0
+    nueva = runner.new_session("web", "otra", None, "", "codex/default")
+    cambiada = runner.new_session("web", "tercera", None, "", "codex/m-1")
+    suelta = runner.new_session("", "sin proyecto", None, "", "codex/default")
+
+    async def guion() -> tuple[datetime, list[dict[str, Any]], dict[str, Any]]:
+        for s in (cambiada, suelta):
+            await asyncio.wait_for(runner.wait(await runner.start(s, "hola")), 30)
+        hasta = await _corta_con_429(runner, sid, falso, 4)
+        # Venía de otro modelo de Codex y ahora ha elegido el apartado.
+        version = store.get("sessions", cambiada)["version"]  # type: ignore[index]
+        store.update("sessions", cambiada, {"model": "codex/default"}, version)
+        rids = [await runner.start(s, "sigue") for s in (sid, nueva, cambiada)]
+        await asyncio.sleep(0.5)  # que miren la lista antes de cambiarla
+        # Sin proyecto, otro de OpenCode en la lista no sirve: no puede quitarle la espera.
+        version = store.get(modelos.COLECCION, modelos.DOC_ID)["version"]  # type: ignore[index]
+        con_otro = {"conversacion": ["codex/default", "opencode/big-pickle"]}
+        modelos.guardar_cadenas(store, con_otro, if_version=version)
+        rids.append(await runner.start(suelta, "sigue"))
+        await asyncio.sleep(0.5)
+        for rid in rids:
+            espera = store.get("runs", rid)["data"]  # type: ignore[index]
+            assert espera["status"] == "queued" and espera["esperaMotor"]["motor"] == "codex"
+        runs = [(await asyncio.wait_for(runner.wait(r), 30))["data"] for r in rids]
+        await _corta_con_429(runner, sid, falso, 60)
+        rid = await runner.start(sid, "otra vez")
+        await asyncio.sleep(0.5)
+        assert await runner.stop(sid) == 1
+        return hasta, runs, (await asyncio.wait_for(runner.wait(rid), 5))["data"]
+
+    hasta, runs, parado = asyncio.run(guion())
+    for run in runs:
+        assert run["status"] == "done" and run["motor"] == "codex"
+        assert datetime.fromisoformat(run["startedAt"]) >= hasta and "esperaMotor" not in run
+    assert parado["status"] == "stopped"
+    assert store.get("sessions", sid)["data"]["motor"] == "codex"  # type: ignore[index]
+
+
+def test_si_codex_agota_el_plan_la_conversacion_dice_que_contesta_claude(
+    tmp_path: Path, falso: Falso
+) -> None:
+    """Elegido a mano, `model` sigue diciendo Codex: sin `contesta`, la web mentiría."""
+    runner, store, _ = _runner(tmp_path)
+    sid = runner.new_session("web", "t", None, "", "codex/default")
+
+    async def guion() -> None:
+        for modo, mensaje in (("limite", "hola"), ("", "sigue")):
+            falso.modo(modo)
+            await asyncio.wait_for(runner.wait(await runner.start(sid, mensaje)), 30)
+
+    asyncio.run(guion())
+    sesion = store.get("sessions", sid)["data"]  # type: ignore[index]
+    assert not sesion["motor"] and sesion["model"] == "codex/default"
+    assert sesion["contesta"] and not sesion["contesta"].startswith("codex")
+
+
+def test_sin_claude_y_con_codex_apartado_el_error_dice_por_que(
+    tmp_path: Path, falso: Falso
+) -> None:
+    """Si no, tras agotar el plan de ChatGPT el siguiente mensaje solo hablaría de Claude."""
+    falso.modo("limite")
+    runner, store, sid = _runner(tmp_path)
+
+    async def guion() -> str:
+        for texto in ("hola", "otra vez"):
+            rid = await runner.start(sid, texto)
+            await asyncio.wait_for(runner.wait(rid), 30)
+        return rid
+
+    doc = store.get("runs", asyncio.run(guion()))
+    assert doc is not None and "límite de tu plan de ChatGPT" in doc["data"]["error"]
 
 
 def test_argv_solo_niega_rutas_reales_que_existen_y_no_da_tmp(tmp_path: Path) -> None:

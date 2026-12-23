@@ -14,7 +14,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     const p = await ctx.newPage();
     p.on("pageerror", (e) => errores.push(e.message));
     await p.goto(base);
-    if (await p.locator('input[name="usuario"]').isVisible().catch(() => false)) {
+    // La segunda página ya entra logada: se espera a lo que salga (formulario o la app). `isVisible` no espera.
+    await p.waitForSelector("#login:not([hidden]), html[data-sb-listo]");
+    if (await p.$("#login:not([hidden])")) {
       await p.fill('input[name="usuario"]', "ana");
       await p.fill('input[name="password"]', "una-contraseña-larga");
       await p.click("#form-login button[type=submit]");

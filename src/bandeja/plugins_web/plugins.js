@@ -14,6 +14,8 @@
     "chat.skills": "dar a Claude instrucciones suyas (skills) en tus chats, con sus permisos",
     "chat.acoplado": "poner un chat bajo su pantalla y decir a Claude qué miras (escribes tú)",
     "enlaces.proponer": "proponerte enlaces: ves la dirección y los abres tú",
+    "medios.subir": "guardar en él las imágenes y los vídeos que elijas en tu equipo",
+    "redes.publicar": "ver qué cuentas de redes conectas y proponerte publicar (lo confirmas tú)",
     "espacio.interfaz": "cambiar el menú, el inicio y los colores cuando actives su espacio",
     "espacio.instrucciones": "decir a Claude cómo tratarte en los chats que abras en su espacio",
     "datos.ver": "que Claude vea lo que guardas en él, en tus chats sin proyecto",
@@ -29,7 +31,7 @@
     recom: null, deSerie: [], lista: null, errorLista: "", cuandoLista: 0, pidiendo: null,
     catalogo: null, errorCat: null, cargandoCat: false, cuandoCat: 0,
     tab: "descubrir", q: "", abierta: "", detalle: new Map(), ocupado: new Set(), errores: new Map(),
-    fichas: {}, favoritos: new Set(), marcando: new Set(), cifras: {}, leyendo: new Set(), avisoAuto: "", quitando: "", borrarDatos: false, nuevas: new Map(), mirados: new Map(), publicar: null,
+    fichas: {}, favoritos: new Set(), marcando: new Set(), cifras: {}, estrellas: {}, responsable: "", leyendo: new Set(), avisoAuto: "", quitando: "", borrarDatos: false, nuevas: new Map(), mirados: new Map(), publicar: null,
   };
 
   // --- piezas -----------------------------------------------------------------------------------------
@@ -143,11 +145,12 @@
       const foto = () => JSON.stringify([S.lista, S.deSerie, [...S.favoritos].sort()]);
       const antes = foto(), habia = S.errorLista;
       S.deSerie = Array.isArray(r && r.de_serie) ? r.de_serie : [];
+      const nadie = !S.responsable; S.responsable = txt(r && r.responsable, 80);
       S.lista = (Array.isArray(r && r.plugins) ? r.plugins : []).filter(sana);
       if (!S.marcando.size) S.favoritos = new Set(Array.isArray(r && r.favoritos) ? r.favoritos : []);
       S.errorLista = ""; S.cuandoLista = Date.now();
       ponerVistas();
-      if (habia || antes !== foto()) pintar();
+      if (habia || (nadie && S.responsable) || antes !== foto()) pintar();
     }).catch((e) => { // sin lista no se quita nada: un corte no vacía la barra
       S.errorLista = motivo(e);
       pintar();
@@ -163,6 +166,9 @@
   // Instalaciones de los que vienen con la Bandeja: solo hay cifras si compartes las estadísticas.
   function cargarCifras() {
     pedir("/api/plugins/cifras").then((r) => { S.cifras = (r && r.cifras) || {}; pintar(); }).catch(() => null);
+  }
+  function cargarEstrellas() {
+    pedir("/api/plugins/estrellas").then((r) => { if (!S.marcando.size) S.estrellas = (r && r.estrellas) || {}; pintar(); }).catch(() => null);
   }
   const instalaciones = (id) => {
     const c = S.cifras[id];
@@ -212,32 +218,36 @@
 
   // --- estrellas ------------------------------------------------------------------------------------
   // La clave es `dueño/repo` si el plugin está en GitHub, y su id si no. Los que tienen tu estrella salen primero.
-  // La cifra son las estrellas de GitHub o, en los de la Bandeja, el total de las estadísticas opcionales.
+  // La cifra es el total de Scroll Builder: quien la da no necesita cuenta de GitHub. Sin red no hay cifra.
   const ESTRELLA = "M7 1.6l1.65 3.4 3.75.5-2.75 2.6.7 3.7L7 10l-3.35 1.8.7-3.7L1.6 5.5l3.75-.5z";
   const claveDe = (p) => (p.origen && p.origen.repo) || p.id;
-  const primeroFavoritos = (lista, clave) => [...lista].sort((a, b) => S.favoritos.has(clave(b)) - S.favoritos.has(clave(a)));
-  const delCatalogo = (repo) => (S.catalogo || []).find((x) => x.repo === repo);
+  const PRIVACIDAD = "https://github.com/sergimassabates1/scrollbuilder/blob/main/docs/privacidad.md#estrellas-de-los-plugins";
+  // Se lee antes de dar una estrella (RGPD, art. 13): por eso va encima de la lista y no en el aviso de después.
+  const avisoEstrellas = () => (S.responsable ? h("p", { class: "pl-aviso-fav" },
+    `Al dar una estrella aceptas que se envíe a ${S.responsable} (Scroll Builder) qué plugin es y una marca al azar, para sumarla al total público. Puedes quitarla cuando quieras. Si tienes menos de 14 años, no la des. `,
+    h("a", { href: PRIVACIDAD, target: "_blank", rel: "noopener noreferrer" }, "Privacidad")) : null);
+  const estrellasDe = (clave) => { const n = S.estrellas[String(clave).toLowerCase()]; return Number.isInteger(n) ? n : 0; };
+  const primeroFavoritos = (lista, clave) => [...lista].sort((a, b) => S.favoritos.has(clave(b)) - S.favoritos.has(clave(a)) || estrellasDe(clave(b)) - estrellasDe(clave(a)));
   function botonFavorito(clave, nombre) {
-    const si = S.favoritos.has(clave), p = delCatalogo(clave), c = S.cifras[clave];
-    const n = p && Number.isInteger(p.estrellas) ? p.estrellas : c && Number.isInteger(c.favoritos) ? c.favoritos : null;
+    const si = S.favoritos.has(clave), n = estrellasDe(clave) || null;
     const que = /*tr*/`${si ? "Quitar la" : "Dar una"} estrella: ${txt(nombre, 60)}`;
     return h("button", { class: `pl-fav${si ? " on" : ""}`, type: "button", "data-foco": `fav-${clave}`, "data-fav": clave,
-      "aria-pressed": String(si), "aria-disabled": S.marcando.has(clave) ? "true" : undefined,
+      "aria-pressed": String(si), "aria-disabled": !S.lista || S.marcando.has(clave) ? "true" : undefined,
       "aria-label": n === null ? que : `${que} (${cuenta(n, /*tr*/"estrella", /*tr*/"estrellas")})`,
-      title: clave.includes("/") ? "Estrella pública, con tu cuenta de GitHub. Lo verás primero" : "Estrella. Lo verás primero",
+      title: "Estrella. Lo verás primero",
       onclick: () => marcar(clave) }, trazo(ESTRELLA), n === null ? null : h("span", {}, n.toLocaleString("es-ES")));
   }
   function marcar(clave) {
-    if (S.marcando.has(clave)) return;
+    if (!S.lista || S.marcando.has(clave)) return; // sin la lista aún no se ha visto a quién se manda
     const si = !S.favoritos.has(clave);
     const poner_ = (v) => { if (v) S.favoritos.add(clave); else S.favoritos.delete(clave); };
     S.marcando.add(clave); poner_(si); pintar();
     pedir("/api/plugins/favorito", { clave, favorito: si })
       .then((r) => {
-        const p = delCatalogo(clave);
-        if (p && r && r.suma) p.estrellas = Math.max(0, (p.estrellas || 0) + r.suma);
-        if (r && r.estrella === false) BandejaExt.avisoBreve("Guardado aquí, pero no se pudo cambiar tu estrella en GitHub.");
-        else if (r && r.suma > 0) BandejaExt.avisoBreve("Estrella dada. Es pública, con tu cuenta de GitHub.", true);
+        const total = r && Number.isInteger(r.total) ? r.total : null;
+        if (total !== null) S.estrellas = { ...S.estrellas, [clave.toLowerCase()]: total };
+        if (r && r.pendiente) BandejaExt.avisoBreve("Estrella guardada. Sumará al total cuando haya conexión.");
+        else if (si && total !== null) BandejaExt.avisoBreve("Estrella dada. Suma en el total público, sin tu nombre.", true);
       })
       .catch(() => { poner_(!si); BandejaExt.avisoBreve("No se pudo guardar la estrella. Prueba otra vez."); })
       .finally(() => { S.marcando.delete(clave); pintar(); });
@@ -668,7 +678,7 @@
     pintarPestanas();
     crear.classList.toggle("pri", !S.abierta && !S.quitando);
     if (S.publicar) poner(cuerpo, h("div", { class: "pl-publicar" }, panelPublicar().flat()));
-    else poner(cuerpo, S.tab === "descubrir" ? descubrir() : instalados());
+    else poner(cuerpo, ...[avisoEstrellas(), S.tab === "descubrir" ? descubrir() : instalados()].flat());
     if (foco) {
       const otro = [...nodo.querySelectorAll("[data-foco]")].find((x) => x.getAttribute("data-foco") === foco && !x.disabled);
       if (otro) otro.focus({ preventScroll: true });
@@ -678,6 +688,7 @@
   function entrar() {
     if (S.tab === "descubrir") cargarRecomendados();
     cargarCifras();
+    cargarEstrellas();
     if (S.tab === "descubrir" && !S.cargandoCat && (!S.catalogo || Date.now() - S.cuandoCat > 600000)) cargarCatalogo();
     else if (S.tab === "instalados") buscarNuevas();
     if (Date.now() - S.cuandoLista > 2000) cargarLista();
@@ -687,8 +698,8 @@
   // --- un plugin abierto -----------------------------------------------------------------------------
   // El marco no comparte nada con la Bandeja (origen propio, sin cookie, sin red): solo habla por mensajes, y cada
   // llamada la comprueba el núcleo. El plugin es el del marco que manda el mensaje, nunca el que diga el mensaje.
-  const METODOS = new Set(["tareas.leer", "datos.leer", "datos.entregas", "datos.guardar", "datos.medios", "chat.proponer", "gastos.leer"]);
-  const DE_LA_WEB = new Set(["datos.medio", "datos.descargar", "chat.contexto", "enlaces.proponer"]); // no llegan a /llamar
+  const METODOS = new Set(["tareas.leer", "datos.leer", "datos.entregas", "datos.guardar", "datos.medios", "chat.proponer", "gastos.leer", "redes.ver"]);
+  const DE_LA_WEB = new Set(["datos.medio", "datos.descargar", "chat.contexto", "enlaces.proponer", "medios.subir", "redes.conectar", "redes.publicar"]); // no llegan a /llamar
   const MEDIO = /^[a-z0-9][a-z0-9_-]{0,79}\.[a-z0-9]{3,4}$/;
   let vivo = null; // {id, firma, nodo, oir}
 
@@ -703,6 +714,42 @@
     const r = await fetch(`/api/plugins/${id}/medios/${nombre}`, { credentials: "same-origin" });
     if (!r.ok) throw new Error(r.status === 404 ? "no_existe" : "error");
     return r.blob();
+  }
+
+  // Lo que la persona ha elegido dentro del plugin. El marco no tiene red: la subida la hace la web, con su sesión.
+  const SUBIDA_MAX = 40 * 1024 * 1024;
+  async function subirMedio(p, nombre, fichero) {
+    if (!permitido(p, "medios.subir")) throw new Error("sin_permiso");
+    if (typeof nombre !== "string" || !MEDIO.test(nombre)) throw new Error("nombre_no_valido");
+    if (!(fichero instanceof Blob) || !fichero.size) throw new Error("fichero_no_valido");
+    if (fichero.size > SUBIDA_MAX) throw new Error("demasiado_grande");
+    try { return await api(`/api/plugins/${p.id}/medios/${nombre}`, { metodo: "POST", bruto: fichero, errorPropio: true }); } catch (e) { throw new Error((e.body && e.body.error) || (e.status ? "error" : "sin_conexion")); }
+  }
+
+  // Conectar una red y publicar los enseña la Bandeja por encima del plugin (redes.js), que solo recibe cómo acabó.
+  let cargaRedes = null, redesHasta = 0;
+  function conRedes() {
+    if (window.SBRedes) return Promise.resolve(window.SBRedes);
+    if (!cargaRedes) cargaRedes = new Promise((ok, ko) => {
+      const el = h("script", { src: "/ext/integraciones/redes.js" });
+      el.addEventListener("load", () => (window.SBRedes ? ok(window.SBRedes) : ko(new Error("error"))));
+      el.addEventListener("error", () => { cargaRedes = null; el.remove(); ko(new Error("sin_conexion")); });
+      document.head.append(el);
+    });
+    return cargaRedes;
+  }
+  async function enRedes(p, metodo, args) {
+    if (!permitido(p, "redes.publicar")) throw new Error("sin_permiso");
+    if (!(p.redes || []).includes(args.red)) throw new Error("red_no_declarada");
+    const R = await conRedes();
+    // Una hoja a la vez, y al cerrarla el plugin no la puede reabrir al instante.
+    if (R.abierta() || Date.now() < redesHasta) throw new Error("ocupado");
+    if (!vivo || vivo.id !== p.id) throw new Error(/*id*/"cerrado");
+    try {
+      if (metodo === "redes.conectar") return { cuentas: await R.conectar(args.red) };
+      const e = await R.publicar(p.id, args);
+      return { estado: e.estado, url: e.url || null, cuando: e.cuando || null };
+    } finally { redesHasta = Date.now() + 1000; }
   }
 
   // --- el chat acoplado -------------------------------------------------------------------------------
@@ -737,17 +784,21 @@
     window.addEventListener("blur", tocado);
     const chip = h("span", { class: "pl-ac-sobre", hidden: true });
     const campo = h("textarea", { class: "pl-ac-campo", rows: "1", maxlength: "3500", placeholder: PISTA, "aria-label": "Mensaje para Claude" });
+    const voz = window.SBN.dictado(campo, () => m.sesion); // el mismo micro que el chat
+    voz.caja.classList.add("en-pildora");
     const enviar = h("button", { class: "pl-ac-enviar", type: "submit", "aria-label": "Enviar", disabled: true }, trazo("M7 11.5v-9M3.2 6.2L7 2.4l3.8 3.8"));
     const proyecto = h("select", { class: "pl-ac-proy", "aria-label": "Proyecto donde trabaja Claude", title: "Proyecto donde trabaja Claude" });
     const punto = h("span", { class: "pl-ac-punto", "aria-hidden": "true" }), dice = h("div", { class: "pl-ac-dice", role: "status" });
     const abrirla = h("button", { class: "btn sm", type: "button", onclick: () => BandejaExt.abrirSesion(m.sesion) }, "Conversación ›");
     const otra = h("button", { class: "btn sm", type: "button", title: "Empezar otra conversación", onclick: () => { delete m.sesion; memoria.guardar(clave, m); clearTimeout(reloj); pintarEstado(null); campo.focus(); } }, "Nueva");
     const estado = h("div", { class: "pl-ac-estado", hidden: true }, punto, dice, abrirla, otra);
-    const nodoA = h("form", { class: "pl-ac" }, estado, h("div", { class: "pl-ac-caja" }, h("div", { class: "pl-ac-cab" }, chip, proyecto), h("div", { class: "pl-ac-fila" }, campo, enviar)));
+    const nodoA = h("form", { class: "pl-ac" }, estado, h("div", { class: "pl-ac-caja" }, h("div", { class: "pl-ac-cab" }, chip, proyecto), h("div", { class: "pl-ac-fila" }, voz.caja, enviar)));
 
     // Mientras quede texto del plugin, el campo crece lo que haga falta: no puede llevar nada fuera de la vista.
     const tope = () => (deEl ? Math.round(innerHeight * 0.6) : 120);
-    const ajustar = () => { if (!campo.value.trim()) deEl = false; campo.style.maxHeight = `${tope()}px`; campo.style.height = "auto"; campo.style.height = `${Math.min(campo.scrollHeight, tope())}px`; enviar.disabled = enviando || Date.now() < quieto || !campo.value.trim(); };
+    const ajustar = () => { if (!campo.value.trim()) deEl = false; campo.style.maxHeight = `${tope()}px`; campo.style.height = "auto"; campo.style.height = `${Math.min(campo.scrollHeight, tope())}px`; enviar.disabled = enviando || Date.now() < quieto || (!campo.value.trim() && !voz.activo()); };
+    // Dictando se puede enviar aunque el campo siga vacío: con una voz de nube el texto llega al parar.
+    new MutationObserver(() => ajustar()).observe(voz.caja, { attributes: true, attributeFilter: ["data-voz"] });
     const pintarEstado = (x) => {
       estado.hidden = !x;
       if (!x) return;
@@ -781,9 +832,19 @@
       }
       if (sigue) reloj = setTimeout(mirarla, document.hidden ? 15000 : 3000);
     }
+    let esperaVoz = false; // el aviso de que el dictado llegará luego se quita al llegar
     async function mandar() {
+      if (enviando || Date.now() < quieto) return;
+      if (voz.activo()) { // enviar dictando: para, espera a lo último que se oyó y envía
+        const antes = sobre;
+        let completo = true;
+        enviando = true; ajustar();
+        try { completo = await voz.acabar(); } finally { enviando = false; ajustar(); }
+        if (!completo) { esperaVoz = true; pintarEstado({ e: "mal", texto: "Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces." }); return; }
+        if (sobre !== antes) { pintarEstado({ e: "mal", texto: "No se ha enviado: ha cambiado de qué trata. Míralo y envía." }); return; }
+      }
       const escrito = campo.value.trim();
-      if (!escrito || enviando || Date.now() < quieto) return;
+      if (!escrito) return;
       const texto = sobre ? `Sobre: ${sobre} (lo indica el plugin «${txt(p.nombre, 40)}»)\n\n${escrito}` : escrito; // la etiqueta se ve entera
       const suya = clave, mm = m, scope = proyecto.value; // si se cambia de hilo a medias, la respuesta es del que envió
       enviando = true; ajustar();
@@ -803,7 +864,7 @@
       } catch (e) { if (suya !== clave) { borradores.set(suya, escrito); fallidos.add(suya); } else pintarEstado({ e: "mal", texto: `No se ha enviado. ${motivo(e)}` }); } finally { enviando = false; ajustar(); }
     }
     nodoA.addEventListener("submit", (e) => { e.preventDefault(); mandar(); });
-    campo.addEventListener("input", () => { borradores.set(clave, campo.value); ajustar(); });
+    campo.addEventListener("input", () => { if (esperaVoz) { esperaVoz = false; pintarEstado(null); mirarla(); } borradores.set(clave, campo.value); ajustar(); });
     campo.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !estrecho) { e.preventDefault(); mandar(); } });
     // Cambiar de proyecto es empezar otra conversación: la de antes sigue en Chat.
     proyecto.addEventListener("change", () => { m.scope = proyecto.value; delete m.sesion; memoria.guardar(clave, m); clearTimeout(reloj); pintarEstado(null); });
@@ -829,8 +890,16 @@
     }).catch(() => poner(proyecto, h("option", { value: "" }, "Sin proyecto")));
     campo.value = borradores.get(clave) || ""; deEl = !!campo.value;
     requestAnimationFrame(() => { ajustar(); mirarla(); });
-    // Con la persona escribiendo aquí, nada cambia de hilo bajo sus dedos: se hace cuando sale.
-    nodoA.addEventListener("focusout", () => setTimeout(() => { if (pendiente && !nodoA.contains(document.activeElement)) acoplado.contexto(pendiente); }));
+    window.SBN.sobreCuadro(nodoA); // la tira de lo que espera al PC no tapa este cuadro
+    // Con la persona escribiendo o dictando aquí, nada cambia de hilo bajo sus dedos: se hace cuando acaba.
+    const ocupado = () => nodoA.contains(document.activeElement) || voz.vivo();
+    let espera = 0;
+    const retomar = () => {
+      clearTimeout(espera);
+      if (!pendiente || !nodoA.isConnected) return;
+      if (!ocupado()) acoplado.contexto(pendiente); else if (voz.vivo()) espera = setTimeout(retomar, 500);
+    };
+    nodoA.addEventListener("focusout", () => setTimeout(retomar));
     const acoplado = {
       nodo: nodoA,
       contexto(c) {
@@ -838,7 +907,7 @@
         const nueva = c.hilo ? `${p.id}/${c.hilo}` : p.id;
         pendiente = null;
         if (nueva !== clave) {
-          if (nodoA.contains(document.activeElement)) { pendiente = { ...c, borrador: "" }; return { borrador: false }; }
+          if (ocupado()) { pendiente = { ...c, borrador: "" }; retomar(); return { borrador: false }; }
           pide = typeof c.proyecto === "string" ? c.proyecto : "";
           cambiarHilo(nueva);
         }
@@ -847,7 +916,7 @@
         campo.placeholder = limpio(c.pista, 60) || PISTA;
         // Un borrador del plugin solo entra en un campo vacío (o con otro borrador suyo sin tocar) que nadie está usando.
         const b = limpio(c.borrador, 500);
-        const libre = (!campo.value.trim() || campo.value === suyo) && document.activeElement !== campo && Date.now() - enviadoA > 10000;
+        const libre = (!campo.value.trim() || campo.value === suyo) && document.activeElement !== campo && !voz.vivo() && Date.now() - enviadoA > 10000;
         if (!libre || (!b && !suyo)) return { borrador: false };
         campo.value = suyo = b; deEl = !!b; calma();
         if (campo.scrollHeight > campo.clientHeight + 1) { campo.value = suyo = ""; ajustar(); } // ni así cabe: no entra
@@ -915,6 +984,14 @@
       enVuelo++;
       if (d.metodo === "datos.medio") {
         traerMedio(id, args.nombre).then((b) => contestar({ resultado: b })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
+        return;
+      }
+      if (d.metodo === "medios.subir") {
+        subirMedio(p, args.nombre, args.fichero).then((m) => contestar({ resultado: m })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
+        return;
+      }
+      if (d.metodo === "redes.conectar" || d.metodo === "redes.publicar") {
+        enRedes(p, d.metodo, args).then((r) => contestar({ resultado: r })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
         return;
       }
       pedir(`/api/plugins/${id}/llamar`, { metodo: d.metodo, args }).then((r) => {

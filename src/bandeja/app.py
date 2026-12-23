@@ -40,6 +40,7 @@ from starlette.websockets import WebSocket
 
 from bandeja import (
     acceso_web,
+    automaticas_web,
     bandeja,
     brevedad_web,
     codex,
@@ -634,6 +635,8 @@ def crear_app(
                 if previo is not None and desde != web
                 else [],
                 "puedeAnadirProyectos": proyectos.editable(config_ruta),
+                # Sin otro lanzador, un responsable sin rol es Claude y la ficha deja dársela.
+                **({} if registro_.lanza_tareas() else {"tareasDeClaude": True}),
                 "idioma": i18n.idioma(),
                 "vistas": registro_.vistas(),  # las pestañas de las extensiones
                 "logo": registro_.logo(),  # el logo de la barra lateral, si una extensión lo da
@@ -1954,6 +1957,8 @@ def crear_app(
             leer_json=_json,
             version=_version,
         ),
+        # Ajustes: las tareas automáticas (apagadas de serie).
+        *automaticas_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.

@@ -5,7 +5,7 @@
 (function () {
   const { api, h, poner } = BandejaExt;
   const SITIOS = [
-    { id: "local", nombre: "Este equipo", corto: "En este equipo", detalle: "Gratis y privado. Se abre en el navegador de este ordenador." },
+    { id: "local", nombre: "Este equipo", corto: "En este equipo", detalle: "Gratis y privado. Solo se abre en el ordenador donde está Scroll Builder, no en el móvil" },
     { id: "servidor", nombre: "Mi servidor", corto: "En tu servidor", detalle: "Un VPS u otro ordenador tuyo, por SSH. Se abre desde donde quieras." },
     { id: "externo", nombre: "Un servicio externo", corto: "En un servicio externo", detalle: "Vercel, Netlify, Fly… Publicada siempre, sin gastar tu equipo." },
   ];
@@ -28,7 +28,7 @@
   }
 
   // La elección completa: tres filas y, en «Mi servidor», el campo con su comprobación.
-  function elector({ alElegir } = {}) {
+  function elector({ alElegir, alMover } = {}) {
     const E = { abierto: false, ocupado: false, aviso: null };
     const lista = h("div", { class: "dmo-sitios", role: "radiogroup", "aria-label": "Dónde corren tus demos" });
     const aviso = h("p", { class: "dmo-aviso", role: "status" });
@@ -49,20 +49,43 @@
     async function hacer(espera, fn, id) {
       if (E.ocupado) return;
       E.ocupado = true; E.aviso = { texto: espera }; pintar();
-      try { E.aviso = { texto: await fn() }; if (alElegir) alElegir(id); }
+      try { E.aviso = { texto: await fn() }; if (id && alElegir) alElegir(id); }
       catch (e) { E.aviso = { texto: fallo(e, "No se pudo guardar."), mal: true }; }
       E.ocupado = false; pintar();
     }
-    function elegir(id) {
-      if (id === "servidor") { E.abierto = true; E.aviso = null; campo.value = (S.conf && S.conf.servidor) || ""; pintar(); campo.focus(); return; }
+    // `confirma`: con clic, Intro o espacio. Con las flechas la elección se mueve (y se guarda), pero no se da
+    // por cerrada: ni se quita la pregunta ni se le pide nada a Claude hasta confirmar.
+    function elegir(id, confirma = true) {
+      if (E.ocupado) return;
+      if (id === "servidor") { E.abierto = true; E.aviso = null; campo.value = (S.conf && S.conf.servidor) || ""; pintar(); if (confirma) campo.focus(); return; }
       E.abierto = false;
-      hacer("Guardando…", async () => { await guardar({ sitio: id }); return `Listo: ${sitio(id).corto.toLowerCase()}.`; }, id);
+      hacer("Guardando…", async () => { await guardar({ sitio: id }); return `Listo: ${sitio(id).corto.toLowerCase()}.`; }, confirma ? id : null);
     }
+    // Volver al sitio que había: primero acaba el guardado de la flecha, que si no llegaría después.
+    async function restaurar(id) {
+      while (E.ocupado) await new Promise((r) => setTimeout(r, 50));
+      if (S.conf && S.conf.sitio !== id) await hacer("Guardando…", async () => { await guardar({ sitio: id }); return ""; }, null);
+    }
+    lista.addEventListener("keydown", (ev) => {
+      const paso = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+      const i = [...lista.children].indexOf(ev.target);
+      if (!paso || i < 0) return;
+      ev.preventDefault();
+      if (E.ocupado) return;
+      const j = (i + paso + SITIOS.length) % SITIOS.length;
+      lista.children[j].focus();
+      if (alMover) alMover();
+      elegir(SITIOS[j].id, false);
+    });
     function pintar() {
       const actual = E.abierto ? "servidor" : S.conf && S.conf.sitio;
-      poner(lista, ...SITIOS.map((s) => h("button", { type: "button", role: "radio", class: `dmo-sitio${s.id === actual ? " on" : ""}`, "aria-checked": String(s.id === actual), disabled: E.ocupado, onclick: () => elegir(s.id) },
+      const conFoco = [...lista.children].indexOf(document.activeElement);
+      const parada = Math.max(0, SITIOS.findIndex((s) => s.id === actual)); // con Tab se entra por la elegida
+      // `aria-disabled` y no `disabled`: un botón desactivado suelta el foco.
+      poner(lista, ...SITIOS.map((s, i) => h("button", { type: "button", role: "radio", class: `dmo-sitio${s.id === actual ? " on" : ""}`, "aria-checked": String(s.id === actual), "aria-disabled": String(E.ocupado), tabindex: i === parada ? "0" : "-1", "data-foco": `sitio:${s.id}`, onclick: () => elegir(s.id) },
         h("span", { class: "dmo-radio", "aria-hidden": "true" }),
         h("span", { class: "dmo-sitio-t" }, h("b", {}, s.nombre), h("small", {}, s.id === "servidor" && S.conf && S.conf.servidor ? `${s.detalle} Ahora: ${S.conf.servidor}` : s.detalle)))));
+      if (conFoco >= 0) lista.children[conFoco].focus({ preventScroll: true });
       form.hidden = !E.abierto;
       boton.disabled = E.ocupado;
       aviso.hidden = !E.aviso && !S.error;
@@ -71,7 +94,7 @@
     }
     oyentes.add(pintar);
     pintar();
-    return { nodo, abrirServidor: () => elegir("servidor") };
+    return { nodo, abrirServidor: () => elegir("servidor"), restaurar, cerrar: () => { E.abierto = false; E.aviso = null; pintar(); } };
   }
 
   // --- Ajustes → Demos --------------------------------------------------------------------------------

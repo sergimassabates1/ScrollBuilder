@@ -16,7 +16,9 @@ let caido = false;
     await p.routeWebSocket(/api\/voz\/ws/, (ws) => (caido ? ws.close() : ws.connectToServer()));
     p.on("pageerror", (e) => errores.push(e.message));
     await p.goto(base);
-    if (await p.locator('input[name="usuario"]').isVisible().catch(() => false)) {
+    // La segunda página ya entra logada: se espera a lo que salga (formulario o la app). `isVisible` no espera.
+    await p.waitForSelector("#login:not([hidden]), html[data-sb-listo]");
+    if (await p.$("#login:not([hidden])")) {
       await p.fill('input[name="usuario"]', "ana");
       await p.fill('input[name="password"]', "una-contraseña-larga");
       await p.click('#form-login button[type=submit]');
@@ -140,6 +142,20 @@ let caido = false;
   await esperar(async () => (await p.locator(".pend-fila").first().innerText().catch(() => "")).includes("Dictado recuperado"), 25000);
   out.filaETrasTranscribir = await p.locator(".pend-fila").first().innerText();
   out.guardadosTrasE = await guardados(p);
+
+  // en el móvil, al cerrarse el teclado vuelve la barra de abajo y el cuadro sube: la tira sube con él
+  await abrirChat(p);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await dormir(500);
+  await p.focus(".c-componer textarea");
+  await dormir(500);
+  await p.fill(".c-componer textarea", "una\ndos\ntres"); // el cuadro crece: la tira se recoloca con el teclado abierto
+  await dormir(500);
+  await p.locator(".c-componer textarea").blur();
+  await dormir(500);
+  out.pisaSinTeclado = await p.evaluate(() => document.querySelector("#pend-envio").getBoundingClientRect().bottom > document.querySelector(".c-componer textarea").getBoundingClientRect().top);
+  await p.screenshot({ path: `${carpeta}/sin-perdida-sin-teclado.png` });
+  await p.setViewportSize({ width: 1280, height: 900 });
 
   // --- F. un dictado «fallido» (el PC rechaza la transcripción) y luego «Reenviar»: el texto sale, el audio no se pierde ---
   await p.close();

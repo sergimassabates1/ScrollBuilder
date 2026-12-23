@@ -70,7 +70,7 @@ def test_la_portada_es_la_del_mazo_con_un_monton_por_proyecto(res: dict[str, Any
 
 
 def test_sin_extensiones_solo_hay_los_tipos_del_nucleo(res: dict[str, Any]) -> None:
-    assert set(res["sinExtension"]["tipos"]) <= {"pregunta", "sino", "demostracion"}
+    assert set(res["sinExtension"]["tipos"]) <= {"pregunta", "sino", "accion", "demostracion"}
     assert res["sinExtension"]["ext"] == "function"  # el gancho para extensiones está puesto
 
 

@@ -10,11 +10,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
   await p.goto(base);
-  if (await p.locator('input[name="usuario"]').isVisible().catch(() => false)) {
-    await p.fill('input[name="usuario"]', "ana");
-    await p.fill('input[name="password"]', "una-contraseña-larga");
-    await p.click("#form-login button[type=submit]");
-  }
+  // Contexto nuevo: siempre hay que entrar. `fill` espera al formulario; `isVisible` no, y lo saltaba.
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
   await p.waitForFunction(() => window.SBV && window.SBZ, null, { timeout: 10000 });
   await dormir(800);
   const cdp = await ctx.newCDPSession(p);

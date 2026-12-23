@@ -46,9 +46,9 @@ O en la web: «Más» → «Plugins» → «Crear uno», y se lo pides a Claude.
 
 - **Instalaciones:** al instalar un plugin por primera vez, Scroll Builder baja ese fichero y GitHub suma uno. Actualizar no
   suma. No se envía nada tuyo; quien publica solo ve el total. Es orientativo: cualquiera puede bajarlo a mano.
-- **Estrellas:** las de GitHub, con tu cuenta y públicas. Los que tienen la tuya salen primero. Sin `gh` o sin permiso,
-  o si el plugin no está en GitHub, tu estrella se guarda en tu equipo. La de los que vienen con Scroll Builder cuenta
-  además en su total, solo si compartes las estadísticas opcionales.
+- **Estrellas:** suman en Scroll Builder y no hace falta cuenta de GitHub. Los que tienen la tuya salen primero. Al pulsarla se
+  manda qué plugin es y una marca al azar, sin tu nombre; al quitarla, se borra. Sin conexión queda guardada y sale después. La
+  de un plugin tuyo que no está publicado no sale de tu equipo. El total es orientativo. Más en [privacidad](privacidad.md#estrellas-de-los-plugins).
 
 ### Instalar el de otra persona
 
@@ -117,6 +117,10 @@ BandejaExt.vista("hola", {
   montar(donde) { BandejaExt.api("/api/hola").then((r) => { donde.textContent = `Tareas: ${r.hola}`; }); },
 });
 ```
+
+Si tu extensión ya lanza las tareas del tablero a su manera, decláralo con `Extension(lanza_tareas=True)`:
+las [tareas automáticas](configuracion.md#tareas-automáticas) de serie no corren y su bloque de Ajustes
+no sale.
 
 ### Dónde sale tu vista
 

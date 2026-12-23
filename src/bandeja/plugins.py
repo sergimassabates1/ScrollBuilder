@@ -32,13 +32,14 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
 from bandeja import i18n
+from bandeja.redes import REDES
 
 FORMATO = 1
 MANIFIESTO = "bandeja-plugin.json"
@@ -78,6 +79,8 @@ PERMISOS: Mapping[str, str] = {
     "chat.skills": "Dar a Claude instrucciones suyas (skills) en tus chats, con sus permisos",
     "chat.acoplado": "Poner un chat bajo su pantalla y decir a Claude qué miras (escribes tú)",
     "enlaces.proponer": "Proponerte enlaces: ves la dirección y los abres tú",
+    "medios.subir": "Guardar en él las imágenes y los vídeos que elijas en tu equipo",
+    "redes.publicar": "Ver qué cuentas de redes conectas y proponerte publicar (lo confirmas tú)",
     "espacio.interfaz": "Cambiar el menú, el inicio y los colores cuando actives su espacio",
     "espacio.instrucciones": "Decir a Claude cómo tratarte en los chats que abras en su espacio",
     "datos.ver": "Que Claude vea lo que guardas en él, en tus chats sin proyecto",
@@ -155,6 +158,14 @@ MEDIOS: Mapping[str, str] = {
     ".webp": "image/webp",
 }
 MEDIO_MAX = 40 * 1024 * 1024
+# Cómo empieza cada tipo: lo que se sube es lo que dice su nombre.
+_FIRMAS: Mapping[str, Callable[[bytes], bool]] = {
+    ".mp4": lambda b: b[4:8] == b"ftyp",
+    ".webm": lambda b: b.startswith(b"\x1aE\xdf\xa3"),
+    ".png": lambda b: b.startswith(b"\x89PNG\r\n\x1a\n"),
+    ".jpg": lambda b: b.startswith(b"\xff\xd8\xff"),
+    ".webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+}
 MEDIOS_MAX = 300
 MEDIOS_TOTAL_MAX = 1024 * 1024 * 1024
 _MEDIO = re.compile(r"[a-z0-9][a-z0-9_-]{0,79}\.[a-z0-9]{3,4}")
@@ -288,6 +299,8 @@ class Manifiesto:
     espacio: Mapping[str, Any] | None = None
     # Con `datos.ver`: {lista: {"que": qué hay, "ejemplo": un elemento sin su id}}.
     datos: Mapping[str, Any] | None = None
+    # Con `redes.publicar`: en cuáles (ids de `bandeja.redes.REDES`). Salen en «Integraciones».
+    redes: tuple[str, ...] = ()
 
     def dict(self) -> dict[str, Any]:
         return {
@@ -295,6 +308,7 @@ class Manifiesto:
             **({"skills": list(self.skills)} if self.skills else {}),
             **({"espacio": dict(self.espacio)} if self.espacio else {}),
             **({"datos": dict(self.datos)} if self.datos else {}),
+            **({"redes": list(self.redes)} if self.redes else {}),
             "formato": FORMATO,
             "id": self.id,
             "nombre": self.nombre,
@@ -427,6 +441,23 @@ def _leer_escucha(datos: Mapping[str, Any]) -> dict[str, Any] | None:
             ).format(MANIFIESTO, EJEMPLO_MAX)
         )
     return {"cuando": _linea(escucha, "cuando", CUANDO_MAX), "ejemplo": ejemplo}
+
+
+def _leer_redes(datos: Mapping[str, Any]) -> tuple[str, ...]:
+    if ("redes.publicar" in datos["permisos"]) != ("redes" in datos):
+        raise _invalido(
+            i18n.t("{0}: «redes» y el permiso «redes.publicar» van juntos").format(MANIFIESTO)
+        )
+    lista = datos.get("redes", [])
+    if "redes" in datos and (
+        not isinstance(lista, list) or not lista or not all(x in list(REDES) for x in lista)
+    ):
+        raise _invalido(
+            i18n.t("{0}: «redes» es una lista con alguna de {1}").format(
+                MANIFIESTO, ", ".join(REDES)
+            )
+        )
+    return tuple(dict.fromkeys(lista))
 
 
 def _leer_listas(datos: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -807,7 +838,7 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
         raise _invalido(i18n.t("{0} no es un JSON válido en UTF-8").format(MANIFIESTO)) from None
     if not isinstance(datos, dict):
         raise _invalido(i18n.t("{0} tiene que ser un objeto").format(MANIFIESTO))
-    if sobran := sorted(set(datos) - _CLAVES - {"escucha", "skills", "espacio", "datos"}):
+    if sobran := sorted(set(datos) - _CLAVES - {"escucha", "skills", "espacio", "datos", "redes"}):
         raise _invalido(f"{MANIFIESTO}: clave desconocida {', '.join(map(repr, sobran[:5]))}")
     if faltan := sorted(_CLAVES - set(datos)):
         raise _invalido(f"{MANIFIESTO}: falta {', '.join(faltan)}")
@@ -846,6 +877,7 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
         skills=_leer_nombres_skills(datos),
         espacio=_leer_espacio(datos),
         datos=_leer_listas(datos),
+        redes=_leer_redes(datos),
     )
 
 
@@ -1366,6 +1398,7 @@ class Plugins:
                 "skills": skills,
                 "espacio": espacio or None,
                 "datos": aceptado.datos if "datos.ver" in permisos else None,
+                "redes": aceptado.redes if "redes.publicar" in permisos else (),
             }
         )
 
@@ -1466,6 +1499,8 @@ class Plugins:
             antes = [p for p in antes if not p.startswith("espacio.")]  # cambiaría otra cosa
         if previo is not None and previo["manifiesto"].get("datos") != m.dict().get("datos"):
             antes = [p for p in antes if not p.startswith("datos.")]  # le enseñaría otra cosa
+        if previo is not None and previo["manifiesto"].get("redes") != m.dict().get("redes"):
+            antes = [p for p in antes if p != "redes.publicar"]  # publicaría en otra red
         if previo is not None and skills and previo.get("skills") != _huella_skills(skills):
             antes = [p for p in antes if p != "chat.skills"]  # le diría a Claude otra cosa
         return {
@@ -1767,10 +1802,11 @@ class Plugins:
         args: object,
         tareas: Any,
         gastos: Any = None,
+        redes: Any = None,
     ) -> Any:
         """Lo que pide el plugin por el puente. El permiso se comprueba aquí, en cada llamada.
         `tareas()` da los documentos de tareas que la web puede enseñar; `gastos()`, lo que se paga
-        por la IA."""
+        por la IA; `redes(id, declaradas)`, las cuentas conectadas, sin claves."""
         id_, entrada = self._utilizable(id_)
         permisos = self.manifiesto(id_, entrada).permisos
         datos = args if isinstance(args, dict) else {}
@@ -1780,6 +1816,15 @@ class Plugins:
             )
         if metodo == "tareas.leer":
             return _tareas(tareas())
+        if metodo == "redes.ver":
+            m = self.manifiesto(id_, entrada)
+            if redes is None or not m.redes:
+                raise ErrorPlugin(
+                    403,
+                    "sin_permiso",
+                    i18n.t("este plugin no tiene el permiso {0}").format("redes.publicar"),
+                )
+            return redes(id_, m.redes)
         if metodo == "gastos.leer":
             return gastos() if gastos is not None else []
         fichero = self._fichero_datos(id_, entrada)
@@ -2077,15 +2122,58 @@ class Plugins:
         return nombre
 
     def poner_medio(self, id_: object, fichero: Path) -> str:
-        """Copia un vídeo o una imagen para que el plugin lo enseñe. Solo desde la terminal."""
+        """Copia un vídeo o una imagen para que el plugin lo enseñe. Desde la terminal."""
         nombre = self._nombre_medio(fichero.name)
         with open(fichero, "rb") as f:
             crudo = f.read(MEDIO_MAX + 1)
+        self._guardar_medio(id_, nombre, crudo)
+        return nombre
+
+    def subir_medio(self, id_: object, nombre: object, crudo: bytes) -> dict[str, Any]:
+        """Lo que la persona ha elegido en la pantalla del plugin. Nunca sustituye a otro: un plugin
+        no puede cambiar por su cuenta un fichero que ya se había visto."""
+        nombre = self._nombre_medio(nombre)
+        if not _FIRMAS[Path(nombre).suffix](crudo[:16]):
+            raise ErrorPlugin(
+                422, "no_es_lo_que_dice", i18n.t("ese fichero no es del tipo que dice su nombre")
+            )
+        self._guardar_medio(id_, nombre, crudo, permiso="medios.subir")
+        return {"nombre": nombre, "tipo": MEDIOS[Path(nombre).suffix], "bytes": len(crudo)}
+
+    def redes(self) -> set[str]:
+        """Las redes que pide algún plugin instalado."""
+        return {r for m in self._sanos() for r in m.redes}
+
+    def puede_publicar(self, id_: object, red: object) -> str:
+        id_, entrada = self._utilizable(id_)
+        self._con_permiso(id_, entrada, "redes.publicar")
+        if red not in self.manifiesto(id_, entrada).redes:
+            raise ErrorPlugin(403, "sin_permiso", i18n.t("este plugin no publica en esa red"))
+        return id_
+
+    def puede_subir(self, id_: object) -> None:
+        """Antes de recibir el fichero: sin permiso no se lee ni un byte."""
+        id_, entrada = self._utilizable(id_)
+        self._con_permiso(id_, entrada, "medios.subir")
+
+    def _con_permiso(self, id_: str, entrada: Mapping[str, Any], permiso: str) -> None:
+        if permiso not in self.manifiesto(id_, entrada).permisos:
+            raise ErrorPlugin(
+                403, "sin_permiso", i18n.t("«{0}» no tiene el permiso {1}").format(id_, permiso)
+            )
+
+    def _guardar_medio(
+        self, id_: object, nombre: str, crudo: bytes, permiso: str | None = None
+    ) -> None:
         if len(crudo) > MEDIO_MAX:
             raise ErrorPlugin(413, "demasiado", i18n.t("un fichero es como mucho de 40 MB"))
         with self._cerrojo():
             id_, entrada = self._utilizable(id_)
+            if permiso:
+                self._con_permiso(id_, entrada, permiso)
             carpeta = self._carpeta_medios(id_, entrada)
+            if permiso and (carpeta / nombre).exists():
+                raise ErrorPlugin(409, "ya_existe", i18n.t("ya hay un «{0}»").format(nombre))
             otros = [m for m in self._medios(carpeta) if m["nombre"] != nombre]
             if len(otros) >= MEDIOS_MAX:
                 raise ErrorPlugin(
@@ -2096,7 +2184,6 @@ class Plugins:
                     413, "demasiado", i18n.t("un plugin guarda como mucho 1 GB de ficheros")
                 )
             _escribir(carpeta / nombre, crudo)
-        return nombre
 
     def quitar_medio(self, id_: object, nombre: object) -> None:
         nombre = self._nombre_medio(nombre)

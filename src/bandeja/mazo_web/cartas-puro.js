@@ -4,14 +4,16 @@
 // tests/js/cartas.test.js la carga con `require` y la ejercita con `node --test`.
 // Nombre interno `cartas`: «mazo» es el nombre de las colecciones `mazo` y `mazo_entradas`.
 (function (root) {
+  const PASOS = root.SBPASOS || require("../web/pasos.js"); // en la web lo carga index.html
   // --- los tipos del núcleo (una extensión añade los suyos con `registrarTipo`): sello (color), nombre y respuestas fijas ----------------------------------------------------
   // `sello` es el color del lacre; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
   const TIPOS = {
     pregunta: { id: "pregunta", nombre: "Pregunta", sello: "#2a63e8", detalle: "Eliges una de 2 a 4 opciones", respuestas: ["A-D", "Otra…"] },
     sino: { id: "sino", nombre: "Sí / No", sello: "#c42b22", detalle: "Una decisión cerrada", respuestas: ["Sí", "No", "No importa"] },
+    accion: { id: "accion", nombre: "Acción en tu PC", sello: "#e0a13a", detalle: "Algo que solo puedes hacer tú en tu ordenador", respuestas: ["Hecho", "Ahora no"] },
     demostracion: { id: "demostracion", nombre: "Demostración", sello: "#1fa855", detalle: "La IA te enseña algo hecho", respuestas: ["Visto", "No me importa"] },
   };
-  const ORDEN = ["pregunta", "sino", "demostracion"];
+  const ORDEN = ["pregunta", "sino", "accion", "demostracion"];
 
   // --- el color de cada proyecto (canto del montón y lomo de la carta). Sin morado. --------------------------------
   // Tres paradas por proyecto (el lomo es un degradado). Los que no tienen color propio toman uno por su nombre.
@@ -94,6 +96,7 @@
     // una pregunta con botones de una conversación: manda la primera pregunta
     const q = (it.questions || [])[0] || {};
     if (q.informativo === true && (it.questions || []).length === 1) return "demostracion"; // un aviso para leer: «Visto»
+    if (q.bloqueoPc === true && (it.questions || []).length === 1) return "accion"; // lo que se hace a mano en el ordenador no es una pregunta
     if (esPermiso(q)) return "sino";
     if (q.multiSelect) return "pregunta";
     if ((it.questions || []).length === 1 && esSiNo(q.options || [])) return "sino";
@@ -187,14 +190,6 @@
       sesion: null, tarea: it.id,
     }, redaccionDe(it));
   }
-  // Un «Bloqueo manual en PC» llega como «acción · Cómo: pasos» (bloqueo_pc.py): la acción es el título y los pasos, el texto, cada
-  // uno en su línea si van numerados desde «1)». `null` si no lo es o no trae pasos.
-  function partirBloqueo(q) {
-    const m = q && q.bloqueoPc === true ? /^([\s\S]+?) · Cómo: ([\s\S]+)$/.exec(String(q.question || "")) : null;
-    if (!m) return null;
-    const pasos = m[2].trim();
-    return { accion: m[1].trim(), pasos: /^1[).]\s/.test(pasos) ? pasos.replace(/\s+(?=\d{1,2}[).]\s)/g, "\n") : pasos };
-  }
   function cartaChat(it) {
     const qs = it.questions || [];
     const q0 = qs[0] || {};
@@ -209,15 +204,15 @@
       if (m && !medios.some((x) => x.id === m.id)) medios.push(m);
     }
     const por = q0.por_que && q0.por_que.texto;
-    const bloqueo = partirBloqueo(q0);
+    const bloqueo = PASOS.partir(q0); // «Acción en tu PC»: la acción es el título y sus pasos van aparte, con los comandos para copiar
     const cifras = [];
     if (it.diasEsperando >= 3) cifras.push({ k: "Esperando", v: plural(it.diasEsperando, "día", "días") });
     const colg = Math.max(Number(it.colgadasTotal || 0), (it.colgadas || []).length);
     if (colg) cifras.push({ k: "Desbloquea", v: plural(colg, "tarea", "tareas") });
     return conRedaccion({
-      titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? bloqueo.pasos : String(por || (q0.informativo ? "" : it.title) || ""),
+      titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? "" : String(por || (q0.informativo ? "" : it.title) || ""),
       detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
-      medios, pasos, cifras, sesion: it.session || null, tarea: it.task || null,
+      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], cifras, sesion: it.session || null, tarea: it.task || null,
     }, redaccionDe(it));
   }
   // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.
@@ -337,6 +332,8 @@
         { id: "noimporta", label: "No importa", efecto: "lo decide el equipo" },
       ];
     }
+    // Hecho / Ahora no: las opciones que puso bloqueo_pc.py, como botones y sin letra. Lo demás se dice con «Comentar».
+    if (t === "accion") return (p.opciones || []).map((o) => ({ id: `op${o.i}`, label: o.label, efecto: o.efecto, i: o.i, primaria: o.i === 0 }));
     if (t === "demostracion") return [{ id: "visto", label: "Visto", primaria: true }, { id: "nomeimporta", label: "No me importa" }];
     if (RESPUESTAS[t]) return RESPUESTAS[t](carta, paso || 0);
     return [];
@@ -424,7 +421,7 @@
   function preguntaDePost(c) {
     const red = c && c.dato && c.dato.redaccion;
     const pasos = (c && c.pasos) || [];
-    if (!red || red.fija === true || pasos.length !== 1 || pasos[0].informativo) return "";
+    if (!red || red.fija === true || c.tipo === "accion" || pasos.length !== 1 || pasos[0].informativo) return "";
     const plano = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const p = String(pasos[0].pregunta || "").trim();
     return p && plano(p) !== plano(c.titulo) && plano(p) !== plano(c.texto) ? p : "";
@@ -447,7 +444,7 @@
     if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, partirBloqueo, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,4 +1,4 @@
-"""«Bloqueo manual en PC»: lo que solo el usuario puede hacer en su PC sale como un tipo de aviso
+"""«Acción en tu PC»: lo que solo el usuario puede hacer en su PC sale como un tipo de aviso
 propio de la bandeja (tarjeta, Bandeja, push y prompt de los runs)."""
 
 from datetime import UTC, datetime
@@ -60,6 +60,12 @@ def store(tmp_path: Path) -> Store:
         {"desbloquea": "dos\nlíneas"},
         {"si_no": "Hazlo cuanto antes o se rompe todo."},
         {"pasos": "y" * (bloqueo_pc.PASOS_MAX + 1)},
+        {"pasos": [{"comando": "z" * (bloqueo_pc.COMANDO_MAX + 1)}]},
+        {"pasos": [{"comando": "ls\nrm x"}]},
+        {"pasos": [{}]},
+        {"pasos": [{"comando": "ls", "valor": "x"}]},
+        {"pasos": ["ls"]},
+        {"pasos": [{"texto": "a"}] * (bloqueo_pc.PASOS_N_MAX + 1)},
     ],
 )
 def test_un_bloqueo_con_textos_invalidos_se_rechaza(cambio: dict[str, Any]) -> None:
@@ -78,6 +84,18 @@ def test_la_tarjeta_lleva_el_sello_los_pasos_y_dos_botones_sin_recomendada() -> 
     assert not any("recomendada" in o["label"].casefold() for o in q["options"])
     assert q["bloqueoPc"] is True and len(q["header"]) <= 12
     assert bandeja.calidad_chat([q])["ok"]  # pasa el control de calidad de la Bandeja
+
+
+def test_los_pasos_en_lista_viajan_enteros_y_en_prosa_para_el_push() -> None:
+    pasos = [
+        {"texto": "Abre la terminal"},
+        {"texto": "Entra", "comando": "cd ~/demo"},
+        {"valor": "K"},
+    ]
+    (q,) = bloqueo_pc.pregunta_web(_entrada(pasos=pasos))
+    assert q["pasos"] == pasos
+    assert q["question"].endswith(" · Cómo: 1) Abre la terminal 2) Entra: cd ~/demo 3) K")
+    assert bandeja.calidad_chat([q])["ok"]
 
 
 def test_sin_pasos_la_pregunta_es_solo_la_accion() -> None:
@@ -131,7 +149,7 @@ def test_el_servidor_ofrece_la_herramienta_y_valida_la_entrada() -> None:
         "si_no",
     ]
     ok = _llamar(_entrada())
-    assert not ok.get("isError") and "Bloqueo manual en PC" in ok["content"][0]["text"]
+    assert not ok.get("isError") and "Acción en tu PC" in ok["content"][0]["text"]
     mal = _llamar(_entrada(accion=""))
     assert mal["isError"] is True and "accion" in mal["content"][0]["text"]
 
@@ -153,7 +171,7 @@ def test_la_herramienta_esta_permitida_y_el_prompt_la_explica(cfg: Config, tmp_p
     )
     prompt = argv[argv.index("--append-system-prompt") + 1]
     assert REGLA_BLOQUEO_PC in prompt and NOMBRE in REGLA_BLOQUEO_PC
-    assert "Bloqueo manual en PC" in REGLA_BLOQUEO_PC and "UNA vez" in REGLA_BLOQUEO_PC
+    assert "Acción en tu PC" in REGLA_BLOQUEO_PC and "UNA vez" in REGLA_BLOQUEO_PC
 
 
 # --- la Bandeja y el push -----------------------------------------------------------------------
@@ -182,7 +200,7 @@ def test_la_bandeja_lo_marca_y_el_push_lo_avisa_con_su_nombre(store: Store) -> N
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is True and it["conImagen"] is False
     aviso = webpush.avisos_pendientes(store, AHORA)["c:b1"]
-    assert aviso["title"] == "Bloqueo manual en PC: Despliegue PR 300"
+    assert aviso["title"] == "Acción en tu PC: Despliegue PR 300"
     assert aviso["body"].startswith("Reiniciar el servicio de la demo con sudo")
     assert aviso["sesion"] == "s1" and aviso["mazo"] == "c:b1"
 

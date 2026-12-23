@@ -251,9 +251,9 @@ def test_refinar_por_entorno(
 
 def test_apagada_de_serie_la_pasada_final_no_toca_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BANDEJA_VOZ_REFINAR", raising=False)
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
     assert t.refina == ()
-    t._abrir = lambda opciones: pytest.fail("no debía cargar large-v3")  # type: ignore[method-assign]
+    t._abrir = lambda modelo, opciones: pytest.fail("no debía cargar large-v3")  # type: ignore[method-assign]
     t.preparar()  # el oído de la GPU, y nada más
     t.pasada_vista("g1", _audio(12), "ca", False, _res_pasada(12, (6.0, 7.0)))
     t.pasada_vista("g1", _audio(12), "ca", True)
@@ -265,10 +265,10 @@ def test_preparar_carga_large_v3_por_delante_si_hay_pasada_final(
 ) -> None:
     monkeypatch.setenv("BANDEJA_VOZ_REFINAR", "ca")
     vivo = Vivo()
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=vivo)  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=vivo)  # type: ignore[arg-type]
     t._m = None
     cargado = []
-    t._abrir = lambda opciones: cargado.append(opciones) or ModeloFalso([("es", 1.0)])  # type: ignore[method-assign]
+    t._abrir = lambda modelo, opciones: cargado.append(modelo) or ModeloFalso([("es", 1.0)])  # type: ignore[method-assign]
     t.preparar()
     assert len(cargado) == 1  # large-v3 ya cargado: al parar no se espera a cargarlo
     assert vivo.preparado == 1
@@ -276,8 +276,8 @@ def test_preparar_carga_large_v3_por_delante_si_hay_pasada_final(
 
 def test_preparar_sin_pasada_final_no_carga_large_v3(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BANDEJA_VOZ_REFINAR", "off")
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
-    t._abrir = lambda opciones: pytest.fail("no debía cargar large-v3")  # type: ignore[method-assign]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t._abrir = lambda modelo, opciones: pytest.fail("no debía cargar large-v3")  # type: ignore[method-assign]
     t.preparar()
 
 
@@ -294,7 +294,7 @@ class ModeloTrozo(ModeloFalso):
 
 
 def test_el_trozo_va_a_large_v3_en_catalan_con_las_opciones_de_la_pasada_final() -> None:
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
     t._m = ModeloTrozo(
         [SegmentoT(" L'oficina ", 3.0), SegmentoT("  ", 4.0), SegmentoT("diu.", 6.0)]
     )
@@ -312,7 +312,7 @@ def test_el_trozo_descarta_lo_que_no_es_voz_ni_frases_de_video() -> None:
     sin_voz.no_speech_prob = 0.95
     bucle = SegmentoT("no tinc gaire no tinc gaire", 2.0)
     bucle.compression_ratio = 3.0
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
     t._m = ModeloTrozo([sin_voz, bucle, SegmentoT("Bon dia.", 3.0)])
     assert t._texto_cpu(_audio(3), "ca") == "Bon dia."
     t._m = ModeloTrozo([SegmentoT("Subtítulos por la comunidad de Amara.org", 3.0)])
@@ -320,7 +320,7 @@ def test_el_trozo_descarta_lo_que_no_es_voz_ni_frases_de_video() -> None:
 
 
 def test_pasada_vista_encadena_trozos_y_cola_y_nunca_falla() -> None:
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
     t._m = ModeloTrozo([SegmentoT("hola", 3.0)])
     audio = _audio(12)
     t.pasada_vista("g1", audio, "ca", False, _res_pasada(12, (6.0, 7.0)))
@@ -332,7 +332,7 @@ def test_pasada_vista_encadena_trozos_y_cola_y_nunca_falla() -> None:
 
 
 def test_si_la_web_aun_no_sabia_el_idioma_la_cola_sale_con_el_de_la_respuesta() -> None:
-    t = voz.Transcriptor("grande", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
     t._m = ModeloTrozo([SegmentoT("hola", 3.0)])
     audio = _audio(3)
     t.pasada_vista("g1", audio, None, True)  # sin idioma: nada
@@ -488,6 +488,26 @@ def test_repasar_al_parar_enciende_la_pasada_final_donde_cambia_algo(
     assert t.refina == ()  # apagado de serie
     t.repaso = True
     assert t.refina == esperado
+
+
+@pytest.mark.parametrize("modelo", ["small", "tiny", "large-v3"])
+def test_el_repaso_carga_large_v3_sea_cual_sea_el_modelo(
+    monkeypatch: pytest.MonkeyPatch, modelo: str
+) -> None:
+    class Modelo:
+        def transcribe(self, pcm: Any, **kw: Any) -> tuple[list[Any], None]:
+            return [], None
+
+    cargados: list[str] = []
+    monkeypatch.delenv("BANDEJA_VOZ_REFINAR", raising=False)
+    t = voz.Transcriptor(modelo, ocioso_s=None, vivo=Vivo())  # type: ignore[arg-type]
+    monkeypatch.setattr(t, "_abrir", lambda m, o: cargados.append(m) or Modelo())
+    t.preparar()
+    assert cargados == []  # apagado, el repaso no carga nada
+    t.repaso = True
+    t.preparar()
+    t._texto_final(_audio(1), "es")
+    assert cargados == ["large-v3"]
 
 
 def test_si_la_deteccion_cambia_de_idioma_se_repite_desde_el_principio() -> None:

@@ -58,6 +58,16 @@ PERMITIDO: dict[tuple[str, str], tuple[int, str]] = {
         2,
         "listas de rutas protegidas que el permiso nunca concede (denegación, no lee nada)",
     ),
+    # `redes.py` publica en X y LinkedIn con la app y la cuenta que conecta la propia persona (OAuth 2.0
+    # de cada red). Nombra campos de esos tokens, nunca los de Claude ni los de Anthropic.
+    ("redes.py", "https://www.linkedin.com/oauth/v2/accessToken"): (
+        1,
+        "dirección pública de LinkedIn donde se canjea el código (no es una credencial)",
+    ),
+    ("redes.py", "refresh_token"): (
+        4,
+        "campo estándar de OAuth 2.0 al pedir y leer la renovación del token de X o LinkedIn",
+    ),
 }
 
 

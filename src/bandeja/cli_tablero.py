@@ -8,8 +8,14 @@ documentos (`Extension.protegidos`: los que solo se escriben por su ruta de la A
 
 El núcleo cierra además a la escritura, siempre, lo que sostiene sus propios frenos: las
 conversaciones y su gasto (`runs`, `sessions`: de ahí salen el límite por proyecto y las reglas
-concedidas a una conversación) y `config/permisos` y `config/git`. Se leen como antes; los escribe
-el servidor. No es un aislamiento: quien ejecuta código en el equipo puede abrir el store.
+concedidas a una conversación), `config/permisos`, `config/git` y los de las tareas automáticas
+(`config/automaticas` y `config/automaticas-estado`). Se leen como antes; los escribe el servidor.
+Sin otro lanzador, una conversación que abrieron las tareas automáticas (y sus subagentes y
+comandos, que heredan `BANDEJA_SESSION`) no puede dar tareas a Claude: ni crearlas con un
+responsable distinto de `yo` ni cambiarlo a otro. Y el `status` y el `scope` solo los cambia (o
+borra) en su tarea y en las que ella creó: en las demás lee y anota.
+
+No es un aislamiento: quien ejecuta código en el equipo puede abrir el store.
 """
 
 import argparse
@@ -20,14 +26,23 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from bandeja.store import Store, VersionConflict
+from bandeja.mcp_bandeja import ENV_SESION
+from bandeja.store import Doc, Store, VersionConflict
 from bandeja.volcado import huella, importar, volcar
 
 CONFLICTO = 3
 INVALIDO = 2
 
 SOLO_LECTURA = frozenset({"runs", "sessions"})
-DOCS_DEL_NUCLEO = frozenset({("config", "permisos"), ("config", "git")})
+DOCS_DEL_NUCLEO = frozenset(
+    {
+        ("config", "permisos"),
+        ("config", "git"),
+        # Las tareas automáticas: una no puede encenderlas, subirse el límite ni borrar sus topes.
+        ("config", "automaticas"),
+        ("config", "automaticas-estado"),
+    }
+)
 
 
 def db_path() -> Path:
@@ -45,8 +60,9 @@ def _ruta_cerradas() -> Path:
     return db_path().with_name(db_path().name + ".cerradas.json")
 
 
-def _cerradas() -> tuple[set[str], set[tuple[str, str]]]:
-    """Colecciones privadas y documentos protegidos que declaran las extensiones de la config.
+def _cerradas() -> tuple[set[str], set[tuple[str, str]], bool]:
+    """Colecciones privadas y documentos protegidos que declaran las extensiones de la config, y
+    si alguna lanza las tareas (`lanza_tareas`).
 
     Una extensión que no carga no tumba la herramienta (si la carpeta del paquete cambia
     de rama, todo `bandeja tablero` fallaba): se avisa por stderr y se siguen cerrando las
@@ -62,27 +78,35 @@ def _cerradas() -> tuple[set[str], set[tuple[str, str]]]:
         # se toca nada (falla cerrado). Sin la variable, la config de serie no tiene extensiones.
         raise ValueError(f"no se puede comprobar qué está cerrado: {exc}") from exc
     privadas, protegidos = registro.privadas(), registro.protegidos()
+    lanza = registro.lanza_tareas()
     cache = _ruta_cerradas()
     if not registro.omitidas:
         # la caché es un respaldo: sin ella, solo se pierde ese respaldo
         with contextlib.suppress(OSError):
             cache.write_text(
-                json.dumps({"privadas": sorted(privadas), "protegidos": sorted(protegidos)}),
+                json.dumps(
+                    {
+                        "privadas": sorted(privadas),
+                        "protegidos": sorted(protegidos),
+                        "lanzaTareas": lanza,
+                    }
+                ),
                 encoding="utf-8",
             )
-        return privadas, protegidos
+        return privadas, protegidos, lanza
     for ref, motivo in registro.omitidas:
         print(f"aviso: la extensión {ref} no carga y se salta ({motivo})", file=sys.stderr)
     try:
         previo = json.loads(cache.read_text(encoding="utf-8"))
         privadas |= {str(c) for c in previo.get("privadas", [])}
         protegidos |= {(str(c), str(d)) for c, d in previo.get("protegidos", [])}
+        lanza = lanza or previo.get("lanzaTareas") is True
     except (OSError, ValueError, TypeError):
         print(
             "aviso: sin lista guardada de lo que cerraban; solo vale lo de las que cargan",
             file=sys.stderr,
         )
-    return privadas, protegidos
+    return privadas, protegidos, lanza
 
 
 def _valor(texto: str) -> Any:
@@ -101,7 +125,7 @@ def _datos(arg: str) -> Any:
 
 
 def _comprobar(destinos: list[tuple[Any, Any]], escribe: bool) -> None:
-    privadas, protegidos = _cerradas()
+    privadas, protegidos, _ = _cerradas()
     for coll, doc_id in destinos:
         if coll in privadas:
             raise ValueError(f"la colección {coll} no se toca con bandeja tablero: solo la web")
@@ -127,6 +151,78 @@ def _comprobar_importar(store: Store, dump_dir: Path) -> None:
                 f"{coll}/{doc_id} solo se importa en un store sin conversaciones (restaurar un "
                 "respaldo en una instalación nueva)"
             )
+
+
+def _automatica(store: Store) -> Doc | None:
+    """La conversación de las tareas automáticas de la que sale la orden; None si no lo es."""
+    for nombre in ("BANDEJA_SESSION", ENV_SESION):  # los runs ponen la primera; los MCP, la otra
+        sid = os.environ.get(nombre)
+        sesion = store.get("sessions", sid) if sid else None
+        if sesion and (sesion["data"].get("launcher") or sesion["data"].get("review")):
+            return None if _cerradas()[2] else sesion  # con otro lanzador, sus reglas
+    return None
+
+
+def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | None:
+    """Una tarea automática no se da tareas (ni a Claude las que crea ni las de otros) y solo
+    mueve de estado o de proyecto la suya y las que creó. Devuelve su conversación y las que estas
+    escrituras crean, para apuntarlas."""
+    sesion = _automatica(store)
+    if sesion is None:
+        return None
+    s = sesion["data"]
+    propias = {s.get("task"), s.get("review"), *(s.get("creadas") or [])}
+    borradas: set[str] = set()
+    nuevas: set[str] = set()
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "tasks":
+            continue
+        tid, datos, op = str(w.get("doc_id")), w.get("data"), w.get("op")
+        antes = store.get("tasks", tid)
+        ajena = antes is not None and tid not in propias
+        if op == "delete":
+            if ajena:  # borrar y volver a crear sería moverla
+                raise ValueError(f"tasks/{tid}: una tarea automática no borra tareas de otros")
+            borradas.add(tid)
+            continue
+        if not isinstance(datos, dict):
+            continue
+        if antes is None:
+            nuevas.add(tid)
+        elif ajena and any(
+            (op == "set" or k in datos) and datos.get(k) != antes["data"].get(k)
+            for k in ("status", "scope")
+        ):
+            raise ValueError(
+                f"tasks/{tid}: una tarea automática solo cambia `status` o `scope` de su tarea y "
+                "de las que ha creado; en esta, anótalo y que la persona decida"
+            )
+        if op != "set" and "owner" not in datos:
+            continue
+        owner = datos.get("owner")
+        if owner in (None, "yo", {"__delete__": True}):
+            continue
+        if antes is None or tid in borradas or antes["data"].get("owner") != owner:
+            raise ValueError(
+                f'tasks/{tid}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
+                "(o no lo cambies) y la persona decide"
+            )
+    return sesion["id"], nuevas
+
+
+def _apuntar_creadas(store: Store, manos: tuple[str, set[str]] | None) -> None:
+    """En su conversación, que `bandeja tablero` no escribe."""
+    if manos is None or not manos[1]:
+        return
+    sid, nuevas = manos
+    for _ in range(5):  # el servidor escribe la conversación mientras el run vive
+        sesion = store.get("sessions", sid)
+        if sesion is None:
+            return
+        creadas = sorted({*(sesion["data"].get("creadas") or []), *nuevas})
+        with contextlib.suppress(VersionConflict):
+            store.update("sessions", sid, {"creadas": creadas}, sesion["version"])
+            return
 
 
 def _comprobar_timeline(coll: Any, data: Any) -> None:
@@ -204,9 +300,15 @@ def main(args: argparse.Namespace) -> int:
         elif a in ("set", "update"):
             datos = _datos(args.data)
             _comprobar_timeline(args.coll, datos)
+            manos = _comprobar_manos(
+                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            )
             escribir = store.set if a == "set" else store.update
-            _imprimir(escribir(args.coll, args.id, datos, args.if_version))
+            doc = escribir(args.coll, args.id, datos, args.if_version)
+            _apuntar_creadas(store, manos)
+            _imprimir(doc)
         elif a == "delete":
+            _comprobar_manos(store, [{"op": a, "collection": args.coll, "doc_id": args.id}])
             store.delete(args.coll, args.id, args.if_version)
             _imprimir({"deleted": args.id})
         elif a == "batch":
@@ -219,8 +321,13 @@ def main(args: argparse.Namespace) -> int:
                 for w in writes:
                     if isinstance(w, dict):
                         _comprobar_timeline(w.get("collection"), w.get("data"))
-            _imprimir(store.batch(writes))
+            manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
+            docs = store.batch(writes)
+            _apuntar_creadas(store, manos)
+            _imprimir(docs)
         elif a == "importar":
+            if _automatica(store):
+                raise ValueError("importar no vale desde una tarea automática")
             _comprobar_importar(store, args.dir)
             _imprimir({"importados": importar(store, args.dir), "huella": huella(store)})
         elif a == "volcar":

@@ -11,7 +11,7 @@ Habla MCP (JSON-RPC 2.0, un mensaje por línea) por stdio y ofrece estas herrami
   está bloqueada. Valida la regla (nada sin acotar, nada que una `deny` cubra) y, como `preguntar`,
   deja la petición como tarjeta con botones y pide terminar el turno (`pedir_permiso.py`).
 - `bloqueo_pc`: lo que solo el usuario puede hacer sentado en su PC (un `sudo`, iniciar sesión,
-  una clave de su máquina) y frena un PR o una tarea. Sale como tarjeta «Bloqueo manual en PC»
+  una clave de su máquina) y frena un PR o una tarea. Sale como tarjeta «Acción en tu PC»
   con «Hecho» y «Ahora no», y pide terminar el turno si lo demás depende de ello (`bloqueo_pc.py`).
 - `mostrar`, que copia una imagen, un vídeo, un PDF o un HTML al almacén de visuales
   (o acepta una URL) para que el usuario lo vea como tarjeta en el chat (`visuales.py`). Con
@@ -65,7 +65,7 @@ HERRAMIENTA_PEDIR_PERMISO = {  # Va la última, tras `imaginar` si la hay
     "description": pedir_permiso.DESCRIPCION,
     "inputSchema": pedir_permiso.ESQUEMA,
 }
-HERRAMIENTA_BLOQUEO_PC = {  # «Bloqueo manual en PC»: tras `pedir_permiso`, la última
+HERRAMIENTA_BLOQUEO_PC = {  # «Acción en tu PC»: tras `pedir_permiso`, la última
     "name": bloqueo_pc.HERRAMIENTA,
     "description": bloqueo_pc.DESCRIPCION,
     "inputSchema": bloqueo_pc.ESQUEMA,

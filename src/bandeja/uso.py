@@ -85,8 +85,11 @@ def registrar(store: Store, info: Any, fuente: str) -> bool:
     for _ in range(REINTENTOS):
         doc = store.get(COLECCION, DOC)
         guardadas: dict[str, Any] = dict(doc["data"].get("windows") or {}) if doc else {}
-        guardadas.update(nuevas)
         ahora = _ahora()
+        # Cada ventana con su hora: un evento que solo trae una no rejuvenece las demás.
+        if doc:
+            guardadas = {k: {"at": doc["data"].get("at"), **w} for k, w in guardadas.items()}
+        guardadas.update({k: {**w, "at": ahora} for k, w in nuevas.items()})
         datos = {
             "windows": guardadas,
             "status": str(info.get("status") or ""),

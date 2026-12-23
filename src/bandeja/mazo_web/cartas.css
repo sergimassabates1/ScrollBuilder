@@ -235,7 +235,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:12.5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .cj-seguir{margin:0}
 /* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
-.cj-resp.t-sino,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
+.cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
 @media (hover:hover){.cj-r:hover{background:var(--hover)}}
 .cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -399,7 +399,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 @media (max-height:720px){
   .cj-cara{gap:6px;padding-top:10px;padding-bottom:6px}
   .cj-titulo{font-size:26px;-webkit-line-clamp:2}
-  .cj-sub-carta:not(.entero){font-size:13.5px;line-height:1.38;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .cj-sub-carta{font-size:13.5px;line-height:1.38;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
   .cj-medio-c{max-height:22vh}
   .cj-medio{min-height:70px}
   .cj-op{min-height:44px;padding:2px}
@@ -458,10 +458,11 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-quien small{font-size:12.5px;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj-post-der{flex:none;display:flex;align-items:center;gap:8px}
 .cj-post-tipo{font-family:var(--cj-cond);font-stretch:88%;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.cj-pill-pc{display:inline-flex;align-items:center;gap:5px;letter-spacing:.06em}
+.cj-post[data-tipo="accion"] .cj-resp .cj-r.pri,.cj-carta[data-tipo="accion"] .cj-resp .cj-r.pri{flex:2 1 auto}
 .cj-post-titulo{margin:0;font-family:var(--cj-cond);font-stretch:72%;font-weight:800;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
 .cj-post-titulo.largo{font-size:19px;font-stretch:78%;font-weight:700;line-height:1.18}
 .cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.cj-post-texto,.cj-sub-carta{white-space:pre-line} /* los pasos de un bloqueo, uno por línea */
 .cj-post-texto{margin:0;font-size:14.5px;line-height:1.42;color:color-mix(in srgb,var(--text) 84%,var(--bg));overflow-wrap:anywhere}
 .cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cj-post:not(.abierto) .cj-post-detalle{display:none}
@@ -485,6 +486,15 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post:not(.abierto) .cj-op-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post .cj-r{min-height:44px;font-size:15px}
 .cj-post .cj-decide{min-height:28px;margin:-2px 0 -8px;color:var(--muted)}
+/* «Acción en tu PC»: lo que encoge es la lista de pasos, que se desliza por dentro; así el post nunca pasa de su alto */
+.cj-post>.pasos-pc{flex:0 1 auto;min-height:50px} /* lo que ocupan dos pasos cortos: no deja hueco */
+.cj-post>.pasos-pc:has(>ol.uno){flex:none;min-height:0}
+.cj-post .pasos-pc ol{max-height:none}
+.cj-post.suelto:not(.abierto) .pasos-pc ol{max-height:120px} /* móvil tumbado: ni así cabe, pero no se alarga */
+.cj-post.abierto>.pasos-pc{flex-shrink:0}
+.cj-post[data-tipo="accion"]:not(.abierto)>.cj-portadas{display:none} /* el adjunto no hace falta para hacerlo: con «Ver más» */
+.cj-post[data-tipo="accion"].muy-apretado:not(.abierto)>.cj-cifras{display:none}
+.cj-cara>.pasos-pc{flex:none}
 /* cuando no cabe: primero textos más cortos, después sin efectos (salen con «Ver más») */
 .cj-post.apretado:not(.abierto) .cj-post-texto,.cj-post.apretado:not(.abierto) .cj-post-titulo:not(.entero){-webkit-line-clamp:2}
 .cj-post.apretado:not(.abierto) .cj-op-t small{-webkit-line-clamp:1}

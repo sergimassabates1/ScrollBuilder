@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
 from bandeja import i18n
 from bandeja.adjuntos import IMAGENES, Adjuntos
+from bandeja.automaticas import PREGUNTA as PREGUNTA_DE_TOPE
 from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.esperas import (
     esperando_del_store,
@@ -98,7 +99,7 @@ class PreguntaChat(TypedDict):
     questions: list[dict[str, Any]]
     task: str | None  # la tarea de la conversación, si tiene
     conImagen: bool  # alguna opción lleva imagen: elegir concepto
-    bloqueoPc: bool  # «Bloqueo manual en PC»: algo que solo puede hacer el usuario en su PC
+    bloqueoPc: bool  # «Acción en tu PC»: algo que solo puede hacer el usuario en su PC
     visuales: list[dict[str, Any]]  # lo que se enseñó en el mismo turno que la pregunta
     diasEsperando: int  # días enteros desde la pregunta
     colgadas: list[dict[str, str]]  # tareas que esperan esta respuesta, del tablero
@@ -634,6 +635,40 @@ def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
     return list(out.values())
 
 
+def sin_conceptos_superados(fichas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sin las imágenes generadas que van antes de una captura: un concepto sirve para corregir la
+    idea antes de construirla, y con la captura de lo construido ya no hay nada que decidir en él.
+    Uno enseñado después de la última captura (el siguiente cambio) sí se queda."""
+    ultima = max((i for i, f in enumerate(fichas) if f.get("origen") == "captura"), default=-1)
+    return [f for i, f in enumerate(fichas) if i > ultima or f.get("origen") != "generada"]
+
+
+def ya_construida(
+    tarea: dict[str, Any],
+    concepto_at: Any,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None,
+) -> bool:
+    """¿La tarea se entregó, con la captura de lo construido, después de enseñar el concepto? Uno
+    posterior a la entrega es el siguiente cambio, y si la tarea se reabre vuelve a estar por
+    construir. Ante un dato que falta o está mal formado, no."""
+    lane, entrega = tarea.get("lane"), tarea.get("deliverable")
+    if tarea.get("status") != "done" and not (isinstance(lane, dict) and lane.get("entregada")):
+        return False
+    if ficha_de is None or not isinstance(entrega, dict):
+        return False
+    try:
+        if _instante(str(concepto_at)) > _instante(str(entrega.get("at"))):
+            return False
+    except (ValueError, TypeError):
+        return False
+    ids = entrega.get("visuales")
+    return any(
+        (ficha_de(v) or {}).get("origen") == "captura"
+        for v in (ids if isinstance(ids, list) else [])
+        if isinstance(v, str) and _ID_VISUAL.match(v)
+    )
+
+
 def enlace_de(store: Store, sesion: str, vid: str) -> dict[str, Any] | None:
     """El enlace `vid` que enseñó la conversación `sesion`, siga o no en la lista de por juzgar."""
     for doc in store.query("runs", [("session", "==", sesion)]):
@@ -652,8 +687,9 @@ def visuales_por_juzgar(
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
     conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
     sin ellas (un run nuevo ya las dejó atrás), de los últimos 7 días. Las imágenes de una pregunta
-    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Las más
-    nuevas, primero."""
+    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Tampoco un
+    concepto generado si ya hay captura de lo construido, en el mismo turno o en la entrega de su
+    tarea. Las más nuevas, primero."""
     ahora = ahora or datetime.now(UTC)
     juzgados = {d["id"] for d in store.list("veredictos")}
     # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
@@ -683,7 +719,14 @@ def visuales_por_juzgar(
                 continue
         except ValueError:  # una fecha mal formada no tumba la bandeja entera
             continue
-        for f in fichas_de_run(rid, run):
+        fichas = sin_conceptos_superados(fichas_de_run(rid, run))
+        if isinstance(s.get("task"), str) and any(f.get("origen") == "generada" for f in fichas):
+            tarea = store.get("tasks", s["task"])
+            # La hora en que empezó el turno: el que entrega acaba después de `deliverable.at`.
+            empezo = run.get("createdAt") or desde
+            if tarea and ya_construida(tarea["data"], empezo, ficha_de):
+                fichas = [f for f in fichas if f.get("origen") != "generada"]
+        for f in fichas:
             vid = f["id"]
             if vid in juzgados:
                 continue
@@ -915,6 +958,7 @@ async def _contestar(
     adjuntos: list[dict[str, Any]] | None = None,
     by: str = "yo",
     resumen: str | None = None,
+    boton: bool = False,
 ) -> str:
     doc = store.get("tasks", task_id)
     if doc is None:
@@ -962,7 +1006,14 @@ async def _contestar(
             "summary": resumen or i18n.t("Respondida desde la bandeja"),
         },
     }
+    # La pregunta de un tope de las tareas automáticas: contestarla deja la tarea para el usuario
+    # (no hay más intentos sin que la vuelva a dar) y abre una cuenta nueva.
+    de_tope = by == "yo" and str(q.get("id") or "").startswith(PREGUNTA_DE_TOPE)
+    if de_tope:
+        cambios["owner"] = "yo"
     store.update("tasks", task_id, cambios, if_version)  # VersionConflict: no se lanza nada
+    if de_tope and (marcada := store.get("sessions", sid)):
+        store.update("sessions", sid, {"topeContestado": at}, marcada["version"])
     prompt = f"El usuario respondió a {q.get('id', 'la pregunta')} de {task_id}: «{answer}». {nota}"
     if nueva:
         contexto = "\n".join(str(x) for x in (t.get("desc"), t.get("prompt")) if x)
@@ -971,8 +1022,14 @@ async def _contestar(
     # Un `origen` lo deja fuera del `claude` en marcha: solo los mensajes del usuario entran.
     extra: dict[str, Any] = {} if by == "yo" else {"origen": by}
     if adjuntos:
-        return await runner.start(sid, prompt, display=visible, adjuntos=adjuntos, **extra)
-    return await runner.start(sid, prompt, display=visible, **extra)
+        extra["adjuntos"] = adjuntos
+    rid = await runner.start(sid, prompt, display=visible, **extra)
+    # Para las tareas automáticas: contestar un tope, o con un botón, no es la persona tomando la
+    # conversación (`automaticas.runs_automaticos`).
+    continua = "tope" if de_tope else "boton" if boton or delegated or by != "yo" else None
+    if continua and (run := store.get("runs", rid)):
+        store.update("runs", rid, {"continua": continua}, run["version"])
+    return rid
 
 
 async def responder(
@@ -1023,6 +1080,7 @@ async def responder(
         adjuntos=adjuntos,
         by=by,
         resumen=resumen,
+        boton=option is not None,
     )
 
 

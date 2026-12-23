@@ -90,6 +90,7 @@ class Reglas:
     # La entrega llegó al tope: se llama en cada pasada mientras siga así, así que quien escriba
     # algo tiene que mirar antes si ya lo hizo. De serie no toca nada.
     al_tope: Callable[[Store, Entrega, datetime], None] = _no_hacer
+    modelo_fijo: bool = False  # la sesión se queda en el modelo con el que nace (Claude)
 
 
 def entregada_en(task: Mapping[str, Any]) -> Any:
@@ -192,7 +193,8 @@ async def lanzar(
             **r.marcas,
         }
         store.update("sessions", sid, marcas, sesion["version"])
-        modelos.marcar_sesion(store, sid, TIPO)  # el modelo sigue a Ajustes en cada run
+        # Sin `modelo_fijo`, el modelo sigue a Ajustes en cada run
+        modelos.marcar_sesion(store, sid, TIPO, auto=not r.modelo_fijo)
         await runner.start(sid, r.prompt(tid), display=t.display.format(tid=tid))
     except Exception as exc:
         log.exception("%s: no se pudo lanzar la revisión", tid)

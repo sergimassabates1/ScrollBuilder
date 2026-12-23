@@ -91,9 +91,11 @@ NO_FRENAN = [
 
 def _node(js: str, tmp_path: Path, datos: Any) -> Any:
     modulo = tmp_path / "cartas-puro.js"
+    ruta = FUENTE.parents[1] / "web" / "pasos.js"  # en la web lo carga antes index.html
+    pasos = f"globalThis.SBPASOS = require({json.dumps(str(ruta))});\n"
     modulo.write_text(i18n.traducir(FUENTE) if i18n.idioma() == "en" else FUENTE.read_text())
     r = subprocess.run(
-        ["node", "-e", f"const P = require({json.dumps(str(modulo))});\n{js}"],
+        ["node", "-e", f"{pasos}const P = require({json.dumps(str(modulo))});\n{js}"],
         input=json.dumps(datos),
         capture_output=True,
         text=True,

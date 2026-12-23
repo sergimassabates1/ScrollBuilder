@@ -69,6 +69,7 @@ ENV_CLAVES = "BANDEJA_OPENCODE_CLAVES"  # el JSON de claves, para el adaptador d
 PAUSA_LIMITE_S = 3600
 PAUSA_SALDO_S = 6 * 3600
 PAUSA_OTRO_S = 600
+PAUSA_PASAJERO_S = 60  # un 429 suelto: no es el plan agotado
 PAUSA_CLAVE_S = 3600  # clave rechazada: se aparta el proveedor una hora
 PAUSA_MODELO_S = 6 * 3600  # modelo o región no permitidos en el workspace (lo arregla el usuario)
 

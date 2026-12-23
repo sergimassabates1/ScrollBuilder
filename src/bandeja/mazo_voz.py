@@ -43,7 +43,7 @@ _FUERA = {
     "imagen": "Hay algo que te enseñaron por juzgar.",
     "imagen-opciones": "Hay que elegir entre varias imágenes.",
     "informativo": "Hay un aviso para leer.",
-    "bloqueo": "Hay un bloqueo del PC que se resuelve en el ordenador.",
+    "bloqueo": "Hay algo que hacer a mano en tu ordenador.",
     "sin-opciones": "Esta tarjeta no se puede contestar por voz.",
 }
 

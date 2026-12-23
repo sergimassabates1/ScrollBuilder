@@ -71,10 +71,12 @@ def test_cada_logo_cita_su_origen_y_es_inofensivo() -> None:
         "codex.svg",
         "fal.svg",
         "gmail.svg",
+        "linkedin.svg",
         "local.svg",
         "openai.svg",
         "opencode.svg",
         "openrouter.svg",
+        "x.svg",
     ]
     for svg in svgs:
         assert f"`{svg.name}`" in fuentes, svg.name  # cada logo cita su origen y licencia

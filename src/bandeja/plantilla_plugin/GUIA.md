@@ -44,6 +44,10 @@ internet o hacer un trabajo largo, se lo pide a Claude con `proponer` y Claude d
 | `bandeja.alCambiar(fn)` | avisa mientras Claude avanza en ese chat y al acabar: vuelve a leer `entregas()` y `medios()` | ninguno |
 | `bandeja.enlace(url)` | ofrece en la barra de arriba un enlace https; lo abre la persona | `enlaces.proponer` |
 | `bandeja.descargar(nombre)` | ofrece en la barra guardar uno de tus `medios()` | ninguno |
+| `bandeja.subir(nombre, fichero)` | guarda un `File` que la persona ha elegido con tu `<input type=file>` y devuelve `{nombre,tipo,bytes}`. Mismos tipos y tamaño que `medios()`; no sustituye: usa un nombre nuevo cada vez (`ya_existe`, `demasiado`, `no_es_lo_que_dice`) | `medios.subir` |
+| `bandeja.redes()` | `{redes:[{id,nombre,letras,cuentas:[{id,usuario,reconectar}]}], publicadas:[{ref,red,estado,url,cuando}]}`: las cuentas conectadas y lo que ya ha salido de tu plugin. Nunca claves | `redes.publicar` |
+| `bandeja.conectarRed(red)` | abre los pasos para conectar esa red; acaba al cerrarlos, con `{cuentas}` | `redes.publicar` |
+| `bandeja.publicar({red,cuenta,texto,medio,ref})` | enseña a la persona lo que va a salir, con su coste; publica solo si ella lo confirma. `medio`: uno de tus `medios()`, o nada. `ref`: tu id de esa publicación; la misma no sale dos veces en la misma cuenta. Devuelve `{estado,url,cuando}`, con `estado` `publicado`, `cancelado`, `fallido`, `incierto` (la red no contestó), `subiendo` o `enviando` (se cerró antes de acabar: míralo en `publicadas`) | `redes.publicar` |
 | `bandeja.tareas()` | `[{id,title,status,scope,priority,due}]` | `tareas.leer` |
 | `bandeja.gastos()` | `[{id,nombre,cada,mes,eur,nota}]`: el plan de Claude (`cada: "mes"`) y el gasto de cada integración por `mes`. Estimado | `gastos.leer` |
 | `bandeja.proponer(texto)` | propone un mensaje para el chat; la persona lo abre y lo envía | `chat.proponer` |
@@ -52,6 +56,9 @@ internet o hacer un trabajo largo, se lo pide a Claude con `proponer` y Claude d
 **Chat debajo de tu pantalla** (`chat.acoplado`): lo pinta Scroll Builder, fuera de tu marco. Escribe y envía la persona; tú
 solo dices de qué va con `contexto`, y ella lee esa etiqueta. Acompáñalo de una skill que sepa hacer el cambio. Claude ve lo
 que la persona tiene guardado, y lo entregado que quizá aún no se ha sumado, con `bandeja plugin datos <id>`.
+
+**Publicar en redes** (`redes.publicar`): di cuáles en el manifiesto, `"redes": ["x", "linkedin", "linkedin-pagina"]` (no hay más por ahora).
+Al instalar tu plugin, las que pidas salen también en «Integraciones». Las claves, el alta y el envío son de Scroll Builder.
 
 Si cambias `permisos`, la persona tiene que aceptarlos: `bandeja plugin instalar <esta carpeta>`.
 Pide solo los que uses.

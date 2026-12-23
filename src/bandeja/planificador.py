@@ -1,5 +1,5 @@
-"""Planificador de la bandeja: el respaldo del store (si hay `respaldo_repo`) y los trabajos que
-registran las extensiones (`Extension.trabajos`).
+"""Planificador de la bandeja: el respaldo del store (si hay `respaldo_repo`), los trabajos que
+registran las extensiones (`Extension.trabajos`) y las tareas automáticas (`bandeja.automaticas`).
 
 Da una vuelta cada `TICK_S`. Un trabajo con `cada_minutos` se lanza cuando toca y su hora queda en
 `config/bandeja-planificador`, así que un reinicio no lo repite. Uno sin `cada_minutos` se llama
@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import i18n
+from bandeja import automaticas, i18n
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
 from bandeja.store import Store, VersionConflict
@@ -139,6 +139,11 @@ async def ronda(
             cambiado = True
         if hecho:
             hechos.append(clave)
+    try:  # las tareas automáticas: apagadas de serie, y nunca si una extensión ya lanza
+        if await automaticas.pasada(nucleo, ahora):
+            hechos.append("automaticas")
+    except Exception:
+        log.exception("tareas automáticas: pasada fallida")
     if cambiado:
         try:
             store.set("config", DOC, estado, version)

@@ -762,6 +762,16 @@ def test_quien_acepto_el_aviso_anterior_sigue_con_el_uso_pero_no_con_los_plugins
     assert t.pregunta() is True and d["plugins"] is None and d["uso"] and t.cifras_plugins() == {}
 
 
+def test_lo_de_cloudflare_va_con_el_encargado_del_json_y_no_se_hereda() -> None:
+    """Transferencia fuera de la UE e IP, solo si las trae el fichero del responsable."""
+    de_serie = telemetria.aviso(telemetria.cargar_responsable())
+    assert "puede tratar datos fuera de la UE" in de_serie["encargado"]
+    assert "Cloudflare la trata" in " ".join(de_serie["nunca"])
+    otra_copia = telemetria.aviso(RESP)
+    assert "Cloudflare" not in json.dumps(otra_copia, ensure_ascii=False)
+    assert "Tu IP no se guarda con los datos." in " ".join(otra_copia["nunca"])
+
+
 def test_el_aviso_dice_lo_que_se_cuenta_del_uso() -> None:
     a = telemetria.aviso(RESP)
     todo = json.dumps(a, ensure_ascii=False)

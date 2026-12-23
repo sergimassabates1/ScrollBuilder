@@ -31,7 +31,6 @@ from bandeja.plugins import (
     ErrorPlugin,
     Manifiesto,
     es_skill,
-    leer_origen,
     leer_plugin,
     limpiar_png,
     validar,
@@ -307,33 +306,6 @@ def _version(gh: Gh, nombre: str, version: str, commit: str) -> None:
             return
     if r.returncode != 0:
         raise _fallo(r, "crear la versión que cuenta las instalaciones (lo demás ya está subido)")
-
-
-# --- favorito: una estrella de GitHub, con la cuenta de la persona -----------------------------
-
-
-def _fallo_estrella(r: subprocess.CompletedProcess[bytes], que: str) -> ErrorPlugin:
-    if b"HTTP 403" in r.stderr or b"HTTP 404" in r.stderr:
-        return ErrorPlugin(403, "sin_permiso", "tu sesión de `gh` no puede dar estrellas")
-    return _fallo(r, que)
-
-
-def le_gusta(repo: object, gh: Gh = ejecutar_gh) -> bool:
-    dueno, nombre = leer_origen(repo)
-    r = gh(["api", f"user/starred/{dueno}/{nombre}"], None)
-    if r.returncode == 0:
-        return True
-    if b"HTTP 404" in r.stderr:
-        return False
-    raise _fallo_estrella(r, "mirar tu estrella")
-
-
-def gustar(repo: object, gusta: bool, gh: Gh = ejecutar_gh) -> None:
-    dueno, nombre = leer_origen(repo)
-    metodo = "PUT" if gusta else "DELETE"
-    r = gh(["api", "--method", metodo, f"user/starred/{dueno}/{nombre}"], None)
-    if r.returncode != 0:
-        raise _fallo_estrella(r, "guardar tu estrella")
 
 
 def _crealo_tu(p: Preparado) -> ErrorPlugin:

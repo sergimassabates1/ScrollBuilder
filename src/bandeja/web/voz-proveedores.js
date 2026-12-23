@@ -104,7 +104,10 @@
   async function esperarModelo(alAvanzar, parado) {
     for (;;) {
       let d = null;
-      try { d = await cargar(); } catch (e) { if (e.status === 401) return { que: "fallo" }; }
+      try { d = await cargar(); } catch (e) {
+        if (e.status === 401) return { que: "fallo" };
+        alAvanzar(null); // sin respuesta no se sabe cuánto va: el último porcentaje ya no vale
+      }
       if (parado()) return { que: "fallo" };
       if (d) {
         if (!d.de_serie) return { que: "elegir" };

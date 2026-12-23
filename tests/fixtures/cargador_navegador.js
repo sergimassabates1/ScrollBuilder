@@ -1,5 +1,5 @@
 // El cargador en cada espera. Uso: node cargador_navegador.js <ruta de playwright> <url> <capturas> <ancho>.
-// Última línea: JSON. Las esperas se alargan desde el navegador (route), no en el servidor.
+// Última línea: JSON. Cada espera se retiene desde el navegador (route) hasta haberla mirado: con tiempos fijos, en un PC cargado la respuesta llegaba antes.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, ancho] = [process.argv[3], process.argv[4], +process.argv[5]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,7 +18,13 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     return { texto: ns[0] ? ns[0].textContent : "", centrado: !!centro, visibles: ns.length };
   };
   const mirar = () => p.evaluate(ver);
-  const lento = async (ruta, ms) => { await p.route(ruta, async (r) => { await dormir(ms); await r.continue().catch(() => null); }); };
+  // Retiene las respuestas de `ruta`; devuelve con qué soltarlas.
+  const retener = async (ruta) => {
+    let soltar;
+    const puerta = new Promise((r) => { soltar = r; });
+    await p.route(ruta, async (r) => { await puerta; await r.continue().catch(() => null); });
+    return soltar;
+  };
 
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
@@ -28,17 +34,19 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(1000); // que se guarde la copia de la última vez
 
   // Al abrir: la página espera a saber quién eres.
-  await lento("**/api/yo*", 1500);
+  let soltar = await retener("**/api/yo*");
   await p.reload({ waitUntil: "commit" });
   await p.waitForSelector("#root > .loading");
+  await p.waitForLoadState("load"); // con sus estilos y su código: antes, lo que se ve es el HTML en crudo
   await dormir(700);
   out.arranque = await mirar();
   await foto("arranque");
+  soltar();
   await p.waitForSelector('[data-view="chat"]:visible');
   await p.unroute("**/api/yo*");
 
   // Con la copia pintada y los datos de verdad en camino.
-  await lento("**/api/bandeja", 4000);
+  soltar = await retener("**/api/bandeja");
   await p.reload();
   await p.waitForSelector("#cargador:visible", { timeout: 8000 });
   await dormir(500);
@@ -46,25 +54,31 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.barra = await p.locator("#aviso").isVisible();
   out.dejaTocar = await p.evaluate(() => !document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest("#cargador"));
   await foto("datos");
+  soltar();
   await p.waitForSelector("#cargador", { state: "hidden", timeout: 10000 });
   out.trasDatos = (await mirar()).visibles;
   await p.unroute("**/api/bandeja");
 
   // Una conversación que tarda en llegar.
-  await lento("**/api/sesiones/*/mensajes*", 1500);
+  soltar = await retener("**/api/sesiones/*/mensajes*");
   await p.locator('[data-view="chat"]:visible').first().click();
   await p.locator(".c-ses", { hasText: "Conversación A" }).first().click();
   await dormir(800);
   out.hilo = await mirar();
   await foto("hilo");
+  soltar();
   await dormir(1200);
 
   // Ajustes tiene varios bloques esperando a la vez: cada uno con el suyo, ninguno en el centro (se pisarían).
-  await lento("**/api/modelos*", 1500);
+  const soltarModelos = await retener("**/api/modelos*");
+  const soltarBrevedad = await retener("**/api/brevedad*");
   await p.evaluate(() => BandejaExt.irA("ajustes"));
   await p.waitForSelector(".loading.local:visible");
+  await p.waitForSelector('[aria-label="Respuestas más cortas"] .loading:visible');
   out.ajustes = (await mirar()).visibles;
   await foto("ajustes");
+  soltarModelos();
+  soltarBrevedad();
   await dormir(1500);
 
   // El PC se reinicia: el aviso sale en el centro, también si la vista está cargando.
@@ -83,7 +97,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await p.locator(".version-nueva .btn.pri").waitFor({ timeout: 10000 });
   await p.unroute("**/api/yo*");
-  await lento("**/api/yo*", 1500);
+  soltar = await retener("**/api/yo*");
   // Con algo a medias el navegador pregunta; quien se queda recupera la página.
   await p.evaluate(() => { window.freno = (ev) => ev.preventDefault(); addEventListener("beforeunload", window.freno); });
   const pregunta = p.waitForEvent("dialog");
@@ -95,8 +109,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // Pulsar y mirar en la misma vuelta: con la navegación en marcha, Playwright ya no deja leer la página vieja.
   out.recarga = await p.evaluate(`document.querySelector(".version-nueva .btn.pri").click(); (${ver})()`);
   await p.waitForSelector("#root > .loading", { timeout: 8000 });
+  await p.waitForLoadState("load");
   await dormir(500);
   out.paginaNueva = await mirar();
+  soltar();
   await p.waitForSelector('[data-view="chat"]:visible');
   await b.close();
   console.log(JSON.stringify(out));

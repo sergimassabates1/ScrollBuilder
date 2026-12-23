@@ -9,8 +9,14 @@
 - `GET  /api/correo/pendientes`, `POST /api/correo/pendientes/{id}/enviar` `{huella}` y
   `/descartar`: los correos que una sesión preparó y esperan el «Enviar» del usuario. Es la única
   vía por la que sale un correo (con sesión, CSRF y la huella de lo que vio).
+- Redes sociales (`redes.py`), las que pide algún plugin instalado: `POST /api/integraciones/{id}`
+  `{cliente, clave}` guarda la app; `POST /api/redes/{id}/conectar` `{origen}` da la dirección donde
+  la persona da permiso y `/desconectar` `{cuenta}` quita una cuenta; `GET /api/redes/{id}` es su
+  fila y `GET /api/redes/envios/{id}`, cómo va una publicación.
+- `GET /api/redes/vuelta`: donde la red devuelve a la persona. **La única sin cookie**: en el móvil
+  vuelve a otro navegador. Vale por el `state` de un solo uso que se creó con su sesión.
 
-Todas con el login y el CSRF de la bandeja. Además aporta las herramientas MCP de Gmail
+Las demás, con el login y el CSRF de la bandeja. Además aporta las herramientas MCP de Gmail
 (`correo_mcp`). Los proveedores de imágenes y de voz los declaran otras extensiones con
 `Extension.integraciones`. La web está en `integraciones_web/`.
 
@@ -20,17 +26,23 @@ Se carga con `extensiones = ["bandeja.integraciones_ext:extension"]`.
 from __future__ import annotations
 
 import asyncio
+import html
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from bandeja import correo, i18n, integraciones, opencode, uso
 from bandeja.correo_mcp import NOMBRES as HERRAMIENTAS_CORREO
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Vista
 from bandeja.integraciones import ErrorIntegracion, Integracion, Integraciones
+from bandeja.plugins import Plugins
+from bandeja.redes import REDES, VUELTA, ErrorRed
+from bandeja.redes import servicio as servicio_redes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -66,6 +78,13 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     protegido, _json, _ahora = n.protegido, n.leer_json, n.ahora
     store = n.store
     integ = servicio(n)
+    redes = servicio_redes(n)
+
+    async def red(fn: Callable[..., Any], *args: Any) -> Any:
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except ErrorRed as exc:
+            raise ErrorHttp(exc.status, exc.cuerpo()) from exc
 
     def _local(pid: str) -> dict[str, Any]:
         """Un programa de modelos en este equipo: nada que guardar, solo si responde ahora."""
@@ -103,9 +122,15 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             **integraciones.ficha("claude"),
         }
         return {
-            "proveedores": [claude, *map(_local, opencode.LOCALES), *integ.filas(ahora)],
+            "proveedores": [claude, *map(_local, opencode.LOCALES), *integ.filas(ahora), *_redes()],
             "mes": f"{ahora:%Y-%m}",
         }
+
+    def _redes() -> list[dict[str, Any]]:
+        try:
+            return redes.filas(Plugins(n.cfg.data_dir).redes())
+        except ErrorRed:  # su fichero roto no esconde las demás
+            return []
 
     def _fila(nombre: str) -> dict[str, Any]:
         return cast(dict[str, Any], next(f for f in _filas()["proveedores"] if f["id"] == nombre))
@@ -130,6 +155,9 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         """Alta o cambio: `clave`, `modelo`, `topeEur` y `activo` (lo que no venga, se queda)."""
         nombre = request.path_params["id"]
         body = await _json(request)
+        if nombre in REDES:
+            await red(redes.guardar_app, nombre, body.get("cliente"), body.get("clave"))
+            return JSONResponse(await red(redes.fila, nombre))
         antes = integ.proveedor("gmail").get("email") if nombre == "gmail" else None
         await asyncio.to_thread(integ.guardar, nombre, body, _ahora())
         if nombre == "gmail" and antes and integ.proveedor("gmail").get("email") != antes:
@@ -198,6 +226,9 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     @protegido(True)
     async def borrar_integracion(request: Request) -> Response:
         nombre = request.path_params["id"]
+        if nombre in REDES:
+            await red(redes.borrar, nombre)
+            return JSONResponse(await red(redes.fila, nombre))
         await asyncio.to_thread(integ.borrar, nombre)
         if nombre == "gmail":
             await asyncio.to_thread(_pendientes().vaciar)
@@ -229,7 +260,45 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         await asyncio.to_thread(_pendientes().descartar, request.path_params["id"])
         return JSONResponse({"ok": True})
 
+    @protegido(False)
+    async def red_ver(request: Request) -> Response:
+        return JSONResponse(await red(redes.fila, request.path_params["id"]))
+
+    @protegido(True)
+    async def red_conectar(request: Request) -> Response:
+        base = _origen(request, (await _json(request)).get("origen"))
+        return JSONResponse({"url": await red(redes.empezar, request.path_params["id"], base)})
+
+    @protegido(True)
+    async def red_desconectar(request: Request) -> Response:
+        cuenta = (await _json(request)).get("cuenta")
+        if not isinstance(cuenta, str) or not cuenta:
+            raise ValueError(i18n.t("falta la cuenta"))
+        await red(redes.borrar, request.path_params["id"], cuenta)
+        return JSONResponse(await red(redes.fila, request.path_params["id"]))
+
+    @protegido(False)
+    async def red_envio(request: Request) -> Response:
+        return JSONResponse(await red(redes.envio, request.path_params["id"]))
+
+    async def red_vuelta(request: Request) -> Response:
+        q = request.query_params
+        try:
+            r, cuentas = await asyncio.to_thread(
+                redes.volver, q.get("state") or "", "" if "error" in q else q.get("code") or ""
+            )
+        except ErrorRed as exc:
+            return _pagina(i18n.t("No se ha conectado"), exc.detalle, 400)
+        titulo = i18n.t("{0} conectado").format(r.nombre)
+        vuelve = i18n.t("Ya puedes cerrar esta página y volver a Scroll Builder.")
+        return _pagina(titulo, f"{', '.join(cuentas)}. {vuelve}")
+
     return [
+        Route(VUELTA, red_vuelta),
+        Route("/api/redes/envios/{id}", red_envio),
+        Route("/api/redes/{id}", red_ver),
+        Route("/api/redes/{id}/conectar", red_conectar, methods=["POST"]),
+        Route("/api/redes/{id}/desconectar", red_desconectar, methods=["POST"]),
         Route("/api/integraciones", ver_integraciones),
         Route("/api/integraciones/{id}", guardar_integracion, methods=["POST"]),
         Route("/api/integraciones/{id}", borrar_integracion, methods=["DELETE"]),
@@ -240,6 +309,43 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             "/api/correo/pendientes/{id}/descartar", correo_descartar_pendiente, methods=["POST"]
         ),
     ]
+
+
+def _origen(request: Request, origen: object) -> str:
+    """El de la página que lo pide, que es a donde la red tiene que volver: el mismo sitio al que
+    llega esta petición, por https o en este equipo."""
+    u = urlsplit(origen if isinstance(origen, str) else "")
+    en_casa = u.hostname in ("127.0.0.1", "localhost")
+    if u.netloc.lower() != request.headers.get("host", "").lower() or not (
+        u.scheme == "https" or (u.scheme == "http" and en_casa)
+    ):
+        raise ErrorHttp(
+            422,
+            {
+                "error": "sin_https",
+                "detalle": i18n.t(
+                    "Para conectar una red, abre Scroll Builder por https o en su ordenador."
+                ),
+            },
+        )
+    # X no admite «localhost», pero sí la misma dirección con números.
+    return f"{u.scheme}://{u.netloc.lower().replace('localhost', '127.0.0.1', 1)}"
+
+
+def _pagina(titulo: str, texto: str, status: int = 200) -> Response:
+    t, x = html.escape(titulo), html.escape(texto)
+    return HTMLResponse(
+        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        f"<title>{t}</title><style>:root{{color-scheme:light dark}}body{{font:16px/1.5 system-ui;"
+        "max-width:26rem;margin:20vh auto;padding:0 24px}h1{font-size:22px;margin:0 0 8px}</style>"
+        f"<h1>{t}</h1><p>{x}</p>",
+        status_code=status,
+        headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
 
 
 def extension(cfg: Config) -> Extension:
@@ -267,5 +373,7 @@ def extension(cfg: Config) -> Extension:
         permisos_deny=[
             *(f"{h}(/{p})" for h in ("Read", "Edit") for p in (ruta, f"{secretos}/**")),
             f"Bash(*{ruta.name}*)",
+            "Bash(*redes-cuentas.json*)",
+            "Bash(*redes-envios.json*)",
         ],
     )

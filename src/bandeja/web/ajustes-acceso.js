@@ -63,11 +63,11 @@
   function estadoFila(id) {
     const d = S.datos, c = comp();
     const aqui = dondeEstoy() === id ? " · ESTÁS AQUÍ" : "";
-    if (id === "local") return abierto().k === "local" ? { txt: `ACTIVO${aqui}`, trazo: "solido" } : { txt: aqui ? aqui.slice(3) : "", trazo: "" };
+    if (id === "local") return abierto().k === "local" ? { txt: /*tr*/`ACTIVO${aqui}`, trazo: "solido" } : { txt: aqui ? aqui.slice(3) : "", trazo: "" };
     if (id === "tailscale") {
       if (d.modo === "tailscale") {
-        if (!c || c.estado === "comprobando") return { txt: "ACTIVANDO", trazo: "puntos" };
-        if (c.estado === "ok") return { txt: `ACTIVO${aqui}`, trazo: "solido" };
+        if (!c || c.estado === "comprobando") return { txt: /*tr*/"ACTIVANDO", trazo: "puntos" };
+        if (c.estado === "ok") return { txt: /*tr*/`ACTIVO${aqui}`, trazo: "solido" };
         return { txt: "ERROR", trazo: "puntos", error: true };
       }
       if (tsViejo()) return { txt: `ACTIVO · SE CAMBIA${aqui}`, trazo: "solido" };
@@ -81,13 +81,13 @@
       const t = cf.tunel;
       if (cf.hostPrevio && !(c && c.estado === "ok")) return { txt: `ACTIVO · SE CAMBIA${aqui}`, trazo: "solido" };
       if (cf.temporal) {
-        if (!c || c.estado === "comprobando") return { txt: "CONECTANDO", trazo: "puntos" };
+        if (!c || c.estado === "comprobando") return { txt: /*tr*/"CONECTANDO", trazo: "puntos" };
         if (c.estado === "ok") return { txt: `ACTIVO · TEMPORAL${aqui}`, trazo: "solido" };
         return c.codigo === "no-responde" ? { txt: "SIN RESPUESTA", trazo: "puntos" } : { txt: "ERROR", trazo: "puntos", error: true };
       }
       if (!cf.host) return t && t.estado === "error" ? { txt: "ERROR", trazo: "puntos", error: true } : { txt: "A MEDIAS", trazo: "puntos" };
-      if (!c || c.estado === "comprobando") return { txt: "CONECTANDO", trazo: "puntos" };
-      return c.estado === "ok" ? { txt: `ACTIVO${aqui}`, trazo: "solido" } : { txt: "ERROR", trazo: "puntos", error: true };
+      if (!c || c.estado === "comprobando") return { txt: /*tr*/"CONECTANDO", trazo: "puntos" };
+      return c.estado === "ok" ? { txt: /*tr*/`ACTIVO${aqui}`, trazo: "solido" } : { txt: "ERROR", trazo: "puntos", error: true };
     }
     if (cfViejo()) return { txt: `ACTIVO · SE CAMBIA${aqui}`, trazo: "solido" };
     if (!cf.instalado) return { txt: "FALTA INSTALAR", trazo: "" };

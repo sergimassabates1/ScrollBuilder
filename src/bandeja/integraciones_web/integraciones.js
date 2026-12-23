@@ -30,6 +30,7 @@
   const imagenes = () => (S.datos ? S.datos.proveedores.filter((f) => f.tipo === "imagen") : []);
   const esIA = (f) => f.tipo === "modelos"; // OpenCode: solo clave; el orden de modelos va en Ajustes
   const esCuenta = (f) => f.tipo === "cuenta"; // Gmail: se conecta con Google (OAuth), no con una clave
+  const esRed = (f) => f.tipo === "red"; // X y LinkedIn: su hoja es la de redes.js, la misma que abre un plugin
   const esServidor = (f) => f.tipo === "servidor"; // modelos en este equipo (Atomic Chat, Ollama)
   const cuantos = (n) => `${n} ${n === 1 ? "modelo" : "modelos"}`;
   const esLocal = (f) => !!f.urlBase; // un servidor propio de imágenes: dirección en vez de clave, gratis
@@ -107,6 +108,8 @@
         barra(u || 0, u === null ? "Uso semanal sin medir" : `Uso semanal: ${pct(u)}`)];
     } else if (off) {
       pieT = [h("span", { class: "in-conectar" }, "Conectar"), barra(0, esIA(f) ? "No está conectada" : "Sin gasto: no está conectada")];
+    } else if (esRed(f)) {
+      pieT = [h("span", { class: "in-cifra" }, f.cuentas.map((c) => c.usuario).join(", ")), barra(0, "Cada publicación la confirmas tú")];
     } else if (esCuenta(f)) {
       const n = (S.pendientes || []).length;
       pieT = [h("span", { class: "in-cifra" }, f.cuenta || "Cuenta conectada", n ? h("b", {}, ` · ${n} por confirmar`) : null), barra(0, "Sin gasto en euros")];
@@ -250,6 +253,7 @@
 
   function abrir(id) {
     if (!fila(id)) return;
+    if (esRed(fila(id))) { if (window.SBRedes) window.SBRedes.conectar(id).then(() => cargar(true)); return; }
     origen = document.activeElement;
     S.abierta = id;
     if (!fondo.isConnected) document.body.append(fondo);
@@ -625,6 +629,8 @@
     if (!tras && hoja.contains(ae) && ae.tagName !== "BUTTON" && ae !== hoja && !ae.classList.contains("in-res")) return;
     pintarHoja();
   }
+
+  document.head.append(h("script", { src: "/ext/integraciones/redes.js" }));
 
   BandejaExt.vista("integraciones", {
     montar(donde) {

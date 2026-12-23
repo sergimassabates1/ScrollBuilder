@@ -25,7 +25,7 @@ lista:
 Cada envío lleva además: un identificador aleatorio (`uuid4`, creado al activar, sin relación con el
 equipo, la cuenta ni el usuario), la versión de la bandeja, el sistema (linux, macos o wsl) y la
 versión menor de Python. Nunca: texto de chats, nombres de proyectos o vistas propias, rutas,
-claves, usuario, nombre del equipo ni la IP (el servidor tampoco la guarda).
+claves, usuario ni nombre del equipo. La IP no se guarda con los datos.
 
 Antes de decidir, solo se apuntan **en este equipo** los cuatro eventos de la instalación
 (`init_paso`, `init_fin`, `primer_chat`, `actualizacion`); se envían si activas y se borran si no.
@@ -262,6 +262,10 @@ class Responsable:
     contacto: str = ""
     endpoint: str = ""
     encargado: str = ""
+    # Lo que solo vale para ese encargado (dónde trata los datos y la IP): viaja con él en el JSON,
+    # para que una copia con otro servidor no lo herede.
+    encargado_transferencia: str = ""
+    encargado_ip: str = ""
     politica: str = ""
 
     @property
@@ -849,8 +853,9 @@ def aviso(r: Responsable) -> dict[str, Any]:
             i18n.t("Las actualizaciones (versión de antes y de ahora)."),
             i18n.t(
                 "Que Scroll Builder estuvo en marcha cada día y cuántas veces "
-                "abriste cada pantalla de Scroll Builder (Bandeja, Chat, Ajustes, "
-                "Directo, Todas)."
+                "abriste sus pantallas: Bandeja, Chat, Ajustes, En directo y "
+                "Todas, por su nombre; el Feed, los plugins y cualquier otra, "
+                "juntas como «extension», sin su nombre."
             ),
             i18n.t(
                 "Cada día, solo con números: cuántas respuestas de Claude "
@@ -864,7 +869,7 @@ def aviso(r: Responsable) -> dict[str, Any]:
             ),
             i18n.t(
                 "Cuáles de los plugins que vienen con Scroll Builder tienes "
-                "instalados o en favoritos (ninguno más)."
+                "instalados o con tu estrella (ninguno más)."
             ),
         ],
         "nunca": [
@@ -873,9 +878,11 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "proyectos, conversaciones, skills, plugins o pantallas propias."
             ),
             i18n.t(
-                "Rutas de tu equipo, claves, tu usuario, el nombre de tu equipo ni "
-                "tu IP (el servidor no la guarda)."
-            ),
+                "Rutas de tu equipo, claves, tu usuario ni el nombre de tu equipo. "
+                "Tu IP no se guarda con los datos"
+            )
+            + (f" ({i18n.t(r.encargado_ip)})" if r.encargado_ip else "")
+            + ".",
             i18n.t("Nada de tu sesión de Claude Code ni de tu cuenta de Anthropic."),
         ],
         "para_que": (
@@ -885,7 +892,7 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "respecto a la anterior y qué se usa más y cuánto pesa cada "
                 "conversación, para afinar las instrucciones y las skills de "
                 "Scroll Builder, y para enseñar en cada plugin cuántas "
-                "instalaciones lo tienen y cuántas lo marcaron como favorito (esos "
+                "instalaciones lo tienen y cuántas le han dado su estrella (esos "
                 "totales son públicos). No se usa para publicidad, ni se vende ni "
                 "se cede, ni se junta con otros datos."
             )
@@ -898,9 +905,9 @@ def aviso(r: Responsable) -> dict[str, Any]:
         "encargado": (
             i18n.t(
                 "{0} recibe y guarda los datos por cuenta del responsable "
-                "(encargado del tratamiento, con contrato de encargo y datos en la "
-                "UE)."
+                "(encargado del tratamiento, con contrato de encargo)."
             ).format(i18n.t(r.encargado))
+            + (f" {i18n.t(r.encargado_transferencia)}" if r.encargado_transferencia else "")
             if r.encargado
             else ""
         ),

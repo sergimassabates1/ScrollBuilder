@@ -440,15 +440,19 @@ def soltar_con_parcial(
     *,
     reglas: Reglas | None = None,
     mas: Mapping[str, Any] | None = None,
+    version: int | None = None,
 ) -> bool:
     """Devuelve a `frontier`, sin `lane` y con un entregable parcial, la tarea del run de `sid`.
-    Solo si es `cortable`; False si no se escribió. `mas` son campos que se escriben a la vez. No
-    para el proceso: eso es de quien llama (`runner.stop`), antes."""
+    Solo si es `cortable`; con `version` decide quien llama, y solo se escribe si sigue siendo la
+    que leyó. False si no se escribió. `mas` son campos que se escriben a la vez. No para el
+    proceso: eso es de quien llama (`runner.stop`), antes."""
     r = reglas or Reglas()
     t = r.textos
     doc = store.get("tasks", tid)
     previo = doc["data"] if doc else {}
-    if doc is None or not cortable(previo, sid, r):
+    if doc is None:
+        return False
+    if not (cortable(previo, sid, r) if version is None else doc["version"] == version):
         return False
     at = iso(ahora)
     try:

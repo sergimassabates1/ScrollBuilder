@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
-from plugins_falsos import GhFalso, ficheros, skill
+from plugins_falsos import GhFalso, ServidorEstrellas, ficheros, skill
 from plugins_falsos import GitHubFalso as GitHubConSkills
 
 from bandeja import plugins_ext
@@ -196,7 +196,10 @@ def visto(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     gh = GhFalso("ana-dev")
     runner = RunnerFalso(store)
     nueva = tmp / "version-nueva"
-    registro = Registro([plugins_ext.extension(cfg, github=GitHubFalso(nueva), gh=gh)])
+    estrellas = ServidorEstrellas()
+    estrellas.marcas["luz/bandeja-plugin-habitos"] = {str(i) for i in range(12)}
+    ext = plugins_ext.extension(cfg, github=GitHubFalso(nueva), gh=gh, pedir_estrellas=estrellas)
+    registro = Registro([ext])
     try:
         with servidor(tmp, store, runner, registro, cfg=cfg) as url:
             out = guion("plugins_navegador.js", url, carpeta_capturas(tmp), extra=[str(nueva)])
@@ -242,7 +245,6 @@ def test_el_catalogo_ensena_instalaciones_y_estrellas(visto: dict[str, Any]) -> 
     assert gastos == "por mar · 1 instalación"
     assert raro == "por eva"  # sin dato no se inventa un cero
     assert (visto["favAntes"], visto["favTras"]) == ("12", "13")
-    assert ["api", "--method", "PUT", "user/starred/luz/bandeja-plugin-habitos"] in visto["gh"]
 
 
 def test_el_texto_de_un_desconocido_es_solo_texto(visto: dict[str, Any]) -> None:

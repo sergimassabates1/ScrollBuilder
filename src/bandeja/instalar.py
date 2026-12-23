@@ -35,7 +35,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from bandeja import __version__
+from bandeja import __version__, desde_movil
 from bandeja.config import (
     PUERTO_POR_DEFECTO,
     Config,
@@ -45,6 +45,7 @@ from bandeja.config import (
     huella_instalacion,
     ruta_config,
 )
+from bandeja.desde_movil import Preparado
 
 Sistema = Literal["linux", "wsl", "mac"]
 Estado = Literal["ok", "aviso", "falla"]
@@ -209,14 +210,16 @@ def comprobar_claude(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
 # --- config y usuario --------------------------------------------------------------------------
 
 
-def crear_config(ruta: Path, puerto: int = PUERTO_POR_DEFECTO) -> bool:
+def crear_config(
+    ruta: Path, puerto: int = PUERTO_POR_DEFECTO, idioma_elegido: str | None = None
+) -> bool:
     """Crea la config por defecto si no existe. Devuelve si la creó (nunca pisa la de nadie)."""
     if ruta.exists():
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Quien ya usaba la bandeja sin fichero de config la tenía en español: se queda así.
     ya_usada = (ruta.parent / "auth.json").exists() or (dir_datos() / "tablero.db").exists()
-    idioma = '# idioma = "es"' if ya_usada else 'idioma = "en"'
+    idioma = '# idioma = "es"' if ya_usada else f'idioma = "{idioma_elegido or "en"}"'
     ruta.write_text(PLANTILLA_CONFIG.format(port=puerto, idioma=idioma), encoding="utf-8")
     return True
 
@@ -747,10 +750,14 @@ def _init(
     salida: Callable[[str], None] = print,
     pasos: list[Comprobacion] | None = None,
     pedir: Pedir | None = None,
+    movil: Preparado | None = None,
+    confirmar: Callable[[], bool] | None = None,
 ) -> int:
     """Instala la bandeja de principio a fin. Devuelve 0 si queda instalada (sin systemd, con el
     arranque a mano). `pasos` recoge cada comprobación (solo su nombre y su estado, para la
-    telemetría si la persona la activa). `pedir` pregunta usuario y contraseña si hacen falta."""
+    telemetría si la persona la activa). `pedir` pregunta usuario y contraseña si hacen falta.
+    `movil` es lo que dejó preparado en el teléfono (solo cuenta en una instalación nueva) y
+    `confirmar` pregunta antes de crear las carpetas de sus proyectos."""
     from bandeja.auth import crear_usuario
 
     pasos = pasos if pasos is not None else []
@@ -768,7 +775,7 @@ def _init(
     if any(r.estado == "falla" for r in req):
         return 1
     # 2. config y usuario
-    if crear_config(ruta):
+    if crear_config(ruta, idioma_elegido=movil.idioma if movil else None):
         salida(f"✓ config: creada {ruta}")
     c, cfg = comprobar_config(ruta)
     pasos.append(c)
@@ -778,6 +785,7 @@ def _init(
     cfg.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     nuevo = not cfg.auth_path.is_file()
     if nuevo:
+        usuario = usuario or (movil.usuario if movil else None)
         if pedir and (not usuario or not password):
             usuario, password = pedir(usuario, password)
         if not usuario or not password:
@@ -786,10 +794,17 @@ def _init(
                 "    → Usa `--usuario <nombre>` y `--password-stdin`"
             )
             return 1
+        # Antes de crear nada: si cancela aquí, la misma orden vuelve a empezar con todo.
+        con_proyectos = bool(movil and movil.proyectos and (confirmar is None or confirmar()))
         crear_usuario(cfg.auth_path, usuario, password)
         salida(f"✓ usuario: {usuario}")
         pasos.append(Comprobacion("usuario", "ok", ""))
+        if movil and con_proyectos:
+            for linea in desde_movil.crear_proyectos(cfg, ruta, movil, ejec):
+                salida(linea)
     else:
+        if movil:
+            salida("! Ya estaba instalada: no aplico lo que preparaste en el móvil.")
         cu = comprobar_usuario(cfg)
         pasos.append(cu)
         salida(cu.linea())
@@ -850,6 +865,8 @@ def init(
     ejec: Ejecutor = ejecutar,
     salida: Callable[[str], None] = print,
     pedir: Pedir | None = None,
+    movil: Preparado | None = None,
+    confirmar: Callable[[], bool] | None = None,
 ) -> int:
     """Instala la bandeja de principio a fin (ver `_init`) y apunta en este equipo cómo fue cada
     paso, por si la persona activa después la telemetría (`telemetria.py`; nada sale sin su sí)."""
@@ -864,6 +881,8 @@ def init(
         salida=salida,
         pasos=pasos,
         pedir=pedir,
+        movil=movil,
+        confirmar=confirmar,
     )
     _apuntar_init(config, pasos, codigo == 0)
     return codigo

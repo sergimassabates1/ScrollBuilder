@@ -47,6 +47,7 @@ Options:
   --dry-run         Show what it would do; change nothing
   --voice           Install on-device dictation (about 400 MB more, plus a 500 MB model on first use)
   --no-voice        Without it. An update keeps what you have unless you pass one of these two
+  --setup=CODE      What you prepared on your phone at scrollbuilder.dev/start (never passwords)
   --uninstall       Turn off remote access, remove the service and the program; data stays
   --no-interactive  Ask nothing (for scripts)
   -h, --help        This help
@@ -411,7 +412,7 @@ pending() {
     say "  $n. $LOGIN"
     n=$((n + 1))
   fi
-  say "  $n. $1 init"
+  say "  $n. $1 init${SETUP:+ --desde-movil $SETUP}"
 }
 
 setup() {
@@ -440,6 +441,10 @@ setup() {
   if restart_service; then
     say "Updated and restarted. Your configuration and data are untouched."
     say "ES: Actualizada; no he tocado tu configuración."
+    if [ -n "$SETUP" ]; then
+      say "note: it was already set up, so what you prepared on your phone was not applied."
+      say "ES: Ya estaba configurada: no aplico lo que preparaste en el móvil."
+    fi
     say "http://127.0.0.1:$(port)"
     return 0
   fi
@@ -448,10 +453,15 @@ setup() {
     pending "$cmd"
     return 0
   fi
+  # A pinned older version does not know the phone code.
+  if [ -n "$SETUP" ] && ! "$bin" init --help 2> /dev/null < /dev/null | grep -q -- --desde-movil; then
+    say "note: this version cannot read what you prepared on your phone."
+    SETUP=""
+  fi
   if has_tty; then
     # The username and password are asked by `bandeja init` itself, straight from the terminal.
-    "$bin" init < /dev/tty || die "the setup did not finish" \
-      "Fix what is shown above and run: $cmd init" "La configuración no ha terminado."
+    "$bin" init ${SETUP:+--desde-movil "$SETUP"} < /dev/tty || die "the setup did not finish" \
+      "Fix what is shown above and run: $cmd init${SETUP:+ --desde-movil $SETUP}" "La configuración no ha terminado."
   elif [ -f "$(dirname "$(config_file)")/auth.json" ]; then
     "$bin" init --no-interactivo < /dev/null || die "the setup did not finish" \
       "Fix what is shown above and run: $cmd init" "La configuración no ha terminado."
@@ -589,6 +599,7 @@ main() {
   set -eu
   detect_language
   VOICE=""
+  SETUP=""
   DRY=0
   ASK=1
   REMOVE=0
@@ -600,6 +611,15 @@ main() {
       --no-interactive) ASK=0 ;;
       --voice) VOICE=yes ;;
       --no-voice) VOICE=no ;;
+      --setup=*)
+        SETUP="${arg#--setup=}"
+        case "$SETUP" in
+          "" | *[!A-Za-z0-9_-]*)
+            die "the phone code is not valid" "Copy the whole command again, or remove --setup" \
+              "El código del móvil no vale: cópialo otra vez entero."
+            ;;
+        esac
+        ;;
       -h | --help)
         usage
         return 0

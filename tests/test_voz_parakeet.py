@@ -101,7 +101,7 @@ def ligero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> voz_parakeet.Oido
 
 def _transcriptor(ligero: Any, **kw: Any) -> voz.Transcriptor:
     t = voz.Transcriptor("whisper-falso", ligero=ligero, **kw)
-    t._abrir = lambda opciones: pytest.fail("no debía cargar Whisper")  # type: ignore[method-assign]
+    t._abrir = lambda modelo, opciones: pytest.fail("no debía cargar Whisper")  # type: ignore[method-assign]
     t.poner_vocabulario([{"termino": "mini PC", "alias": ["minecraft"]}], ("a",))
     return t
 

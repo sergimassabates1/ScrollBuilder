@@ -82,6 +82,7 @@ from bandeja.visuales import entorno as entorno_visuales
 log = logging.getLogger(__name__)
 SIN_CONFIG_EFECTIVA = "error del núcleo: no se pudo escribir la config efectiva de Scroll Builder"
 NO_INSTALADO = "Claude Code no está instalado o no tiene sesión iniciada en el PC"
+REINICIO = "reinicio del núcleo"  # el run que un reinicio dejó sin acabar
 RESULTADO_MAX = 2000
 POLL_S = 0.2  # cada cuánto se mira si el log del run ha crecido
 PROFUNDIDAD = 2  # sesión → persona → ayudante
@@ -176,7 +177,7 @@ REGLA_PERMISOS = (
 REGLA_BLOQUEO_PC = (
     "Si algo no se puede terminar porque falta lo que solo el usuario puede hacer en su PC (un "
     "`sudo`, iniciar sesión, una clave que solo está ahí, enchufar o reiniciar algo), avísale UNA "
-    f"vez con {BLOQUEO_PC} (le sale como «Bloqueo manual en PC») y los pasos exactos, con todo lo "
+    f"vez con {BLOQUEO_PC} (le sale como «Acción en tu PC») y los pasos exactos, con todo lo "
     f"demás ya hecho. Un permiso de Claude Code no es esto: va con {PEDIR_PERMISO}."
 )
 # El usuario juzga lo visual desde la bandeja (móvil y PC): se le enseña, no se le da la
@@ -188,8 +189,8 @@ REGLA_VISUALES = (
 )
 # Solo si hay un proveedor de imágenes (`Extension.proveedores`, capacidad `imagen`).
 REGLA_IMAGINAR = (
-    "Antes de construir algo visual, enseña una imagen concepto con "
-    f"{IMAGINAR} (sale como tarjeta) y, si hay que elegir, ponlas como `image` en las opciones de "
+    "Antes de construir algo visual, nunca después, enseña una imagen concepto con "
+    f"{IMAGINAR} y, si hay que elegir, ponlas como `image` en las opciones de "
     "la pregunta."
 )
 # Un «sigo trabajando» con trabajo de fondo se quedaba en nada: el runner
@@ -222,6 +223,25 @@ PROMPT_LIGERA = (
     "en ese proyecto."
 )
 HERRAMIENTAS_LIGERA = ("WebSearch", "WebFetch", "Read")
+# Con la app en inglés (ADR-045): las instrucciones, las herramientas y los mensajes automáticos
+# siguen en español, y sin esto Claude contesta en español. En español no se añade nada.
+REGLA_INGLES = (
+    "LANGUAGE: this installation is in English. These instructions, the tool descriptions, the "
+    "skills and the messages the app sends on its own are written in Spanish; that is not the "
+    "user's language and must not change yours. Write everything the user reads in English: "
+    "replies, progress notes, questions, option labels and descriptions, headers, titles, task "
+    f"texts and notices. In {PREGUNTAR}, end the recommended option's label with « (Recommended)», "
+    "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
+    "that one instead."
+)
+
+
+def regla_idioma() -> str:
+    """La regla de idioma del system prompt; vacía con la app en español. Se lee en cada run: el
+    idioma se cambia en Ajustes sin reiniciar."""
+    return REGLA_INGLES if i18n.idioma() == "en" else ""
+
+
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
 log = logging.getLogger("bandeja.runner")
 SKILLS_PLUGIN = Path(__file__).resolve().parent / "skills_plugin"
@@ -362,6 +382,7 @@ def argv_claude(
                 regla_modelos,
                 regla_brevedad,  # respuestas más cortas (interruptor en Ajustes)
                 *reglas_extra,  # las de las extensiones (`Extension.reglas`)
+                regla_idioma(),  # la última: manda sobre el español de las de arriba
             )
             if x
         ),
@@ -456,7 +477,15 @@ def argv_ligera(
         *(["--allowedTools", ",".join(libres)] if libres else []),
         "--system-prompt",
         "\n\n".join(
-            x for x in (sistema, *(e.regla for e in escuchas), *reglas_sesion, regla_brevedad) if x
+            x
+            for x in (
+                sistema,
+                *(e.regla for e in escuchas),
+                *reglas_sesion,
+                regla_brevedad,
+                regla_idioma(),
+            )
+            if x
         ),
     ]
 
@@ -739,8 +768,41 @@ def _aviso_comando_cortado(corte: dict[str, Any]) -> str:
 def _reanudable(error: str) -> bool:
     """Si tiene sentido ofrecer «Reanudar» tras este fallo: no si falta Claude Code o su sesión, ni
     si el fallo es del propio núcleo (ahí no hay sesión que retomar)."""
-    return error != i18n.t(NO_INSTALADO) and not error.startswith(
-        (i18n.t("error del núcleo"), i18n.t(LIMITE_PROYECTO))
+    return not error.startswith(
+        (i18n.t(NO_INSTALADO), i18n.t("error del núcleo"), i18n.t(LIMITE_PROYECTO))
+    )
+
+
+# Lo que `fallo_de_instalacion` distingue.
+SIN_SESION = "sin_sesion"
+INSTALACION = "instalacion"
+
+
+def fallo_de_instalacion(run: Mapping[str, Any]) -> str | None:
+    """Si el run falló por la instalación y no por lo que se le pidió: `SIN_SESION` (falta Claude
+    Code o su sesión) o `INSTALACION` (límite de uso, error del núcleo o un reinicio). None en
+    cualquier otro caso. Quien cuenta intentos no cuenta estos."""
+    if run.get("status") != "failed":
+        return None
+    error = str(run.get("error") or "")
+    original = str(run.get("errorOriginal") or error).lower()
+    # Con Codex conectado, `NO_INSTALADO` lleva detrás la oferta de usarlo.
+    # El error se guardó en el idioma de la app de entonces
+    sin_claude = (NO_INSTALADO, i18n.t(NO_INSTALADO))
+    if error.startswith(sin_claude) or any(m in original for m in _SIN_LOGIN):
+        return SIN_SESION
+    if error == REINICIO or not _reanudable(error) or any(m in original for m in _NO_AUTO_REANUDAR):
+        return INSTALACION
+    return None
+
+
+def llego_a_trabajar(run: Mapping[str, Any]) -> bool:
+    """Si el run gastó tokens o dejó pasos. Uno que no falló cuenta que sí."""
+    if run.get("status") != "failed":
+        return True
+    gastos = (run.get("tokens"), run.get("tokensSinResultado"))
+    return bool(run.get("steps")) or any(
+        any(modelo.values()) for gasto in gastos if gasto for modelo in gasto.values()
     )
 
 
@@ -1557,7 +1619,14 @@ class Runner:
                 # Va al `claude` en marcha; `proceso` es su log, por si hay un reinicio.
                 **({"inyectado": True, "proceso": vivo.log.stem} if vivo else {}),
                 # Un run inyectado no pasa por `_ejecutar`: el modelo es el del `claude` en marcha.
-                **({"modelo": sesion_doc["data"].get("model")} if vivo else {}),
+                **(
+                    {
+                        "modelo": sesion_doc["data"].get("contesta")
+                        or sesion_doc["data"].get("model")
+                    }
+                    if vivo
+                    else {}
+                ),
                 "createdAt": creado,
             },
             None,
@@ -1703,6 +1772,37 @@ class Runner:
             return True
         return False
 
+    async def _esperar_motor(self, session_id: str, rid: str) -> None:
+        """Un mensaje que llega con el motor de su conversación apartado por un 429 pasajero espera
+        en `queued` (y lo dice) a que vuelva: lanzarlo ya lo pasaría a Claude, sin el hilo. Parar
+        (Esc) lo saca de la espera."""
+        sesion = self.store.get("sessions", session_id)
+        d = sesion["data"] if sesion else {}
+        if not (d.get("motor") or codex.es_externo(d.get("model"))):
+            return  # va por Claude: sin ningún `await`, para no alterar el orden de la cola
+        try:
+            await asyncio.to_thread(codex.estado)  # fuera del bucle; luego sale de su caché
+            run = self.store.get("runs", rid)
+            tipo = str(run["data"].get("tipo") or "") if run else ""
+            while rid not in self._parados and (pausa := self._pausa_pasajera(session_id, tipo)):
+                sesion = self.store.get("sessions", session_id)
+                d = sesion["data"] if sesion else {}
+                motor = d.get("motor") or codex.motor_de(str(d.get("model")))
+                espera = {"motor": motor, "segundos": int(pausa) + 1}
+                self._actualizar("runs", rid, {"esperaMotor": espera})
+                self._publicar(session_id, {"type": "cola", "run": rid, **espera})
+                aviso = self._despertar.setdefault(rid, asyncio.Event())
+                try:
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(aviso.wait(), pausa)
+                finally:
+                    self._despertar.pop(rid, None)
+            if run and "esperaMotor" in self.store.get("runs", rid)["data"]:  # type: ignore[index]
+                # Si no, al esperar plaza después seguiría diciendo que Codex pide una pausa.
+                self._actualizar("runs", rid, {"esperaMotor": {"__delete__": True}})
+        except Exception:
+            log.exception("run %s: no se pudo esperar a su motor; sale ya", rid)
+
     async def resumir(self, texto: str, sistema: str) -> str | None:
         """Una pregunta suelta a Haiku por el camino ligero, sin ninguna herramienta ni sesión
         guardada. Cuenta como un run: espera su plaza. None si falla."""
@@ -1748,6 +1848,7 @@ class Runner:
         if rid in self._readopcion:
             await self._ejecutar(session_id, rid, prompt)
             return
+        await self._esperar_motor(session_id, rid)  # antes de la plaza: quien espera no la ocupa
         # Sin plaza libre, el run sigue en `queued` (y lo dice) hasta que salga
         tiene_plaza = await self._esperar_plaza(session_id, rid)
         try:
@@ -1878,6 +1979,12 @@ class Runner:
             cadena = self._cadena_opencode(session_id, rid, s)
         except _SinModeloLocal as exc:
             cadena, sin_local = [], str(exc)
+        # Elegido uno de otro motor y contesta Claude: la web tiene que nombrar a quien contesta.
+        suyo = codex.es_externo(s.get("model")) and not s.get("modelAuto")
+        contesta = modelo if suyo and not cadena and not sin_local else None
+        if contesta != s.get("contesta"):
+            marca = contesta or {"__delete__": True}
+            self._actualizar("sessions", session_id, {"contesta": marca})
         if not cadena and not s.get("started"):
             # Venía de Codex u OpenCode y no quedaba ninguno: Claude recibe lo ya hecho.
             anterior = opencode_adapter.contexto_de(self.estado_opencode(), session_id)
@@ -2753,7 +2860,19 @@ class Runner:
         if sesion is None or run is None:
             return i18n.t(NO_INSTALADO), None
         tipo = str(run["data"].get("tipo") or sesion["data"].get("tipo") or "conversacion")
-        if tipo not in modelos.TIPOS_CODEX or not self._opencode_listo([codex.POR_DEFECTO]):
+        if tipo not in modelos.TIPOS_CODEX:
+            return i18n.t(NO_INSTALADO), None
+        if not codex.conectado():
+            # Quien eligió Codex (o lo tiene a medio instalar) tiene que saber qué le falta.
+            pedidos = [sesion["data"].get("model"), *modelos.cadena_de_tipo(self.store, tipo)]
+            if codex.binario() or any(codex.es_codex(r) for r in pedidos):
+                motivo = codex.SIN_SESION if codex.binario() else codex.NO_INSTALADO
+                return f"{i18n.t(NO_INSTALADO)}. {i18n.t(motivo)}", None
+        if not self._opencode_listo([codex.POR_DEFECTO]):
+            apartados = opencode.Agotados(self.estado_opencode() / "agotados.json").activos()
+            if apartado := apartados.get(codex.POR_DEFECTO):  # «tipo: motivo»
+                motivo = str(apartado["motivo"]).partition(": ")[2]
+                return f"{i18n.t(NO_INSTALADO)}. {motivo}", None
             return i18n.t(NO_INSTALADO), None
         runs = self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
         if any(r["data"].get("status") == "done" for r in runs):
@@ -2830,6 +2949,8 @@ class Runner:
         manda el mensaje de reanudar si nadie lo ha hecho ya."""
         try:
             await asyncio.sleep(espera)
+            while pausa := self._pausa_pasajera(session_id):
+                await asyncio.sleep(pausa)
             doc = self.store.get("sessions", session_id)
             d = doc["data"] if doc else {}
             ultimo = d.get("lastRun")
@@ -2853,6 +2974,42 @@ class Runner:
             raise
         except Exception:
             log.exception("sesión %s: falló la reanudación automática", session_id)
+
+    def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
+        """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero
+        (un 429 suelto) y no queda otro en su cadena; 0 si ya se puede reintentar. Antes de eso el
+        reintento no le llega: el run se iría a Claude. Sin motor todavía, cuenta el modelo
+        elegido a mano: la caja y el selector ya lo nombran."""
+        doc = self.store.get("sessions", session_id)
+        d = doc["data"] if doc else {}
+        elegido = str(d.get("model") or "")
+        tipo = tipo or str(d.get("tipo") or "conversacion")
+        a_mano = (
+            not d.get("modelAuto")
+            and codex.es_externo(elegido)
+            and not opencode.es_local(elegido)
+            and (not codex.es_codex(elegido) or tipo in modelos.TIPOS_CODEX)
+        )
+        suelta = d.get("scope") == ""  # sin proyecto solo vale Codex
+        # La misma cadena que montará `_cadena_opencode`: lo elegido ahora, no lo del run anterior.
+        if not d.get("motor"):
+            cadena = [elegido] if a_mano and not d.get("started") else []
+        elif a_mano:
+            de_tipo = modelos.cadena_de_tipo(self.store, tipo)
+            cadena = [elegido, *(x for x in de_tipo if not suelta or codex.es_codex(x))]
+        else:
+            cadena = [str(r) for r in d.get("cadena") or []]
+        if not cadena or self._opencode_listo(cadena):
+            return 0.0
+        apartados = opencode.Agotados(self.estado_opencode() / "agotados.json").activos()
+        vueltas = [
+            datetime.fromisoformat(a["hasta"])
+            for r, a in apartados.items()
+            if r in cadena and str(a.get("motivo")).startswith("pasajero:")
+        ]
+        if not vueltas:
+            return 0.0
+        return max((min(vueltas) - datetime.now(UTC)).total_seconds(), 0.0) + 0.5
 
     @staticmethod
     async def _matar(proc: Proceso) -> None:
@@ -3295,9 +3452,7 @@ class Runner:
 
     def _fallido(self, rid: str) -> None:
         fin = ahora_iso()
-        doc = self._actualizar(
-            "runs", rid, {"status": "failed", "error": "reinicio del núcleo", "endedAt": fin}
-        )
+        doc = self._actualizar("runs", rid, {"status": "failed", "error": REINICIO, "endedAt": fin})
         sid = str(doc["data"].get("session") or "")
         self._ultimo(sid, {"id": rid, "status": "failed", "endedAt": fin})
 
@@ -3365,7 +3520,7 @@ class Runner:
             if self._vivos.get(sid) is vivo:
                 del self._vivos[sid]
             self._procs.pop(sid, None)
-        error = None if resultado is not None else "reinicio del núcleo"
+        error = None if resultado is not None else REINICIO
         # Contestó, pero lo que seguía de fondo murió con el PC: se reanuda como cualquier corte.
         # Sin `result` ya sigue sola con «continue».
         vivo.marcas = _Marcas(parcial=True)
