@@ -50,13 +50,13 @@ def test_validar_acepta_captura_y_dibujo_pero_no_generada() -> None:
 
 
 def test_mostrar_una_imagen_sin_origen_se_rechaza_y_dice_que_poner(almacen: Path) -> None:
-    texto, error = _llamar("mostrar", {"ruta": str(_png(almacen)), "titulo": "x"})
+    texto, error = _llamar("mostrar", {"ruta": str(_png(almacen)), "titulo": "x", "para": "mirar"})
     assert error and "falta `origen`" in texto and "captura" in texto
 
 
 def test_mostrar_con_origen_declarado_lo_guarda_y_lo_dice(almacen: Path) -> None:
     texto, error = _llamar(
-        "mostrar", {"ruta": str(_png(almacen)), "titulo": "x", "origen": "dibujo"}
+        "mostrar", {"ruta": str(_png(almacen)), "titulo": "x", "para": "mirar", "origen": "dibujo"}
     )
     assert not error
     vid = visuales.ID_EN_RESPUESTA.search(texto).group(1)  # type: ignore[union-attr]
@@ -70,7 +70,9 @@ def test_una_imagen_de_imaginar_es_generada_diga_lo_que_diga_quien_la_enseña(
     ruta = _png(almacen, "gen.png")
     escribir_origen_generada(ruta, "openai/gpt-image-2.5-flare")
     for extra in ({}, {"origen": "captura"}):  # sin declarar vale; declarar otra cosa no la cambia
-        texto, error = _llamar("mostrar", {"ruta": str(ruta), "titulo": "g", **extra})
+        texto, error = _llamar(
+            "mostrar", {"ruta": str(ruta), "titulo": "g", "para": "mirar", **extra}
+        )
         assert not error, texto
         ((vid, (origen, modelo)),) = visuales.origenes_de(texto).items()
         assert (origen, modelo) == ("generada", "openai/gpt-image-2.5-flare"), vid
@@ -78,9 +80,11 @@ def test_una_imagen_de_imaginar_es_generada_diga_lo_que_diga_quien_la_enseña(
 
 def test_el_html_y_las_url_no_piden_origen(almacen: Path) -> None:
     (almacen / "trabajo" / "d.html").write_text("<p>hola</p>")
-    _, error = _llamar("mostrar", {"ruta": str(almacen / "trabajo" / "d.html"), "titulo": "d"})
+    _, error = _llamar(
+        "mostrar", {"ruta": str(almacen / "trabajo" / "d.html"), "titulo": "d", "para": "mirar"}
+    )
     assert not error
-    _, error = _llamar("mostrar", {"url": "https://a.example.com", "titulo": "u"})
+    _, error = _llamar("mostrar", {"url": "https://a.example.com", "titulo": "u", "para": "mirar"})
     assert not error
 
 
@@ -163,12 +167,16 @@ def test_una_copia_de_una_generada_sigue_saliendo_generada_por_su_contenido(alma
     escribir_origen_generada(original, "openai/gpt-image-2.5-flare")
     copia = almacen / "trabajo" / "copia-sin-fichero-al-lado.png"
     copia.write_bytes(contenido)
-    texto, error = _llamar("mostrar", {"ruta": str(copia), "titulo": "c", "origen": "captura"})
+    texto, error = _llamar(
+        "mostrar", {"ruta": str(copia), "titulo": "c", "para": "mirar", "origen": "captura"}
+    )
     assert not error, texto
     assert list(visuales.origenes_de(texto).values()) == [
         ("generada", "openai/gpt-image-2.5-flare")
     ]
     otra = almacen / "trabajo" / "otra.png"
     otra.write_bytes(PNG + b"distinta")  # un contenido que nadie generó
-    texto, _ = _llamar("mostrar", {"ruta": str(otra), "titulo": "o", "origen": "captura"})
+    texto, _ = _llamar(
+        "mostrar", {"ruta": str(otra), "titulo": "o", "para": "mirar", "origen": "captura"}
+    )
     assert list(visuales.origenes_de(texto).values()) == [("captura", None)]

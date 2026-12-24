@@ -60,6 +60,18 @@ PARCIAL_MAX_S = 3600  # una copia a medias de hace más de una hora es un resto 
 TITULO_MAX = 80
 MOTIVO_NOTA_MAX = 90  # de `pedir_nota`
 NOTA_MAX = 300
+# Para qué se enseña: `mirar`, el usuario tiene que verlo y sale en el Feed como carta por juzgar;
+# `prueba`, es la evidencia de que algo funciona y se queda en el hilo de su conversación.
+PARA = ("mirar", "prueba")
+# Los topes de lo nuevo; `TITULO_MAX` y `NOTA_MAX` siguen valiendo para releer lo ya enseñado.
+TITULO_CORTO_MAX = 60
+NOTA_CORTA_MAX = 140
+# Lo que un título no lleva: ids de tarea o de PR, revisiones y página («r2», «p12») y medidas.
+_CODIGO = re.compile(
+    r"\b(?!(?:GPT|UTF|SHA|ISO|COVID|MP|GTX|RTX)-)[A-Z]{2,6}-\d+\b"
+    r"|\bPR ?#?\d+\b|(?<![\w&])#\d+\b|\b[rp]\d{1,3}\b"
+)
+_MEDIDA = re.compile(r"\d{3,} ?[\u00d7x] ?\d{3,}|\d ?(?:%|(?:ms|px|fps|MB|GB)\b)|\d ?→ ?\d")
 RUTA_MAX = 4096
 URL_MAX = 2000
 NOMBRE_MAX = 120
@@ -109,10 +121,13 @@ DESCRIPCION = (
     "una demo, "
     "haz una captura y enséñala; un HTML autocontenido se enseña tal cual (se abre aislado y no "
     "carga nada de internet). Pasa `ruta` (un fichero de tus carpetas de "
-    f"trabajo, hasta {TAMANO_MAX // (1024 * 1024)} MB) o `url`, nunca las dos, un `titulo` corto "
-    "que nombre lo que se ve (mejor en 40 caracteres) "
-    "y, si ayuda, una `nota` de una frase con qué mirar y qué esperas del usuario, no cómo lo "
-    "hiciste. Una imagen lleva siempre su `origen`: "
+    f"trabajo, hasta {TAMANO_MAX // (1024 * 1024)} MB) o `url`, nunca las dos, y `para`: «mirar» "
+    "solo si el usuario tiene que verlo para juzgar o decidir algo (le sale en el Feed); «prueba» "
+    "si es la evidencia de que algo funciona (antes y después, otro tamaño, un test): se queda en "
+    "esta conversación y no le interrumpe. El `titulo` nombra lo que se ve en palabras de "
+    f"persona (hasta {TITULO_CORTO_MAX} caracteres), sin códigos de tarea ni medidas, y la `nota`, "
+    f"si ayuda, es una frase (hasta {NOTA_CORTA_MAX}) con qué mirar y qué esperas del usuario, no "
+    "cómo lo hiciste. Una imagen lleva siempre su `origen`: "
     "`captura` (captura de pantalla de un programa o de una web) o `dibujo` (boceto, diagrama o "
     "render hecho con código); las que generó `imaginar` salen solas como «generada». El usuario "
     "lo ve en una etiqueta y juzga distinto una captura (lo que hay) que un concepto (lo que "
@@ -130,8 +145,16 @@ ESQUEMA: dict[str, Any] = {
         "url": {"type": "string", "description": "URL http o https (en vez de `ruta`)."},
         "titulo": {
             "type": "string",
-            "maxLength": TITULO_MAX,
-            "description": f"Título corto, una línea (máximo {TITULO_MAX} caracteres).",
+            "maxLength": TITULO_CORTO_MAX,
+            "description": "Qué se ve, en una línea, sin códigos de tarea ni medidas.",
+        },
+        "para": {
+            "type": "string",
+            "enum": list(PARA),
+            "description": (
+                "«mirar»: el usuario tiene que juzgarlo (sale en su Feed). «prueba»: evidencia "
+                "de que funciona (solo en esta conversación)."
+            ),
         },
         "origen": {
             "type": "string",
@@ -144,7 +167,7 @@ ESQUEMA: dict[str, Any] = {
         },
         "nota": {
             "type": "string",
-            "maxLength": NOTA_MAX,
+            "maxLength": NOTA_CORTA_MAX,
             "description": "Opcional: una línea con qué debe mirar el usuario.",
         },
         "pedir_nota": {
@@ -160,7 +183,7 @@ ESQUEMA: dict[str, Any] = {
             ),
         },
     },
-    "required": ["titulo"],
+    "required": ["titulo", "para"],
 }
 
 
@@ -222,7 +245,9 @@ def _ruta(valor: Any) -> str:
 
 
 def validar(entrada: Any) -> dict[str, str]:
-    """La entrada normalizada (`ruta` o `url`, `titulo` y `nota`) o `VisualInvalido`."""
+    """La entrada normalizada (`ruta` o `url`, `titulo`, `nota` y `para`) o `VisualInvalido`.
+    Aquí `para` es opcional y valen los topes largos: también relee lo enseñado antes de ellos.
+    Lo que se exige a una llamada nueva está en `exigir_demo`."""
     if not isinstance(entrada, dict):
         raise VisualInvalido("los argumentos deben ser un objeto con `ruta` o `url` y `titulo`")
     tiene_ruta, tiene_url = entrada.get("ruta") is not None, entrada.get("url") is not None
@@ -231,13 +256,39 @@ def validar(entrada: Any) -> dict[str, str]:
     fuente = {"ruta": _ruta(entrada["ruta"])} if tiene_ruta else {"url": _url(entrada["url"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
     origen = origen_declarado(entrada.get("origen"), "origen")
+    para = entrada.get("para")
+    if para is not None and para not in PARA:
+        raise VisualInvalido(f"`para` debe ser una de: {', '.join(PARA)}")
     return {
         **fuente,
         "titulo": _una_linea(entrada.get("titulo"), "titulo", TITULO_MAX, obligatorio=True),
         "nota": _una_linea(entrada.get("nota"), "nota", NOTA_MAX, obligatorio=False),
         **({"origen": origen} if origen else {}),
+        **({"para": para} if para else {}),
         **({"pedir_nota": pide} if pide else {}),
     }
+
+
+def exigir_demo(validado: dict[str, str]) -> None:
+    """Lo que se exige a una llamada nueva a `mostrar`: decir si el usuario tiene que mirarlo y
+    un título y una nota que se entiendan sin conocer el trabajo."""
+    if "para" not in validado:
+        raise VisualInvalido(
+            "falta `para`: «mirar» (el usuario tiene que juzgarlo y sale en su Feed) o «prueba» "
+            "(evidencia de que funciona, solo en esta conversación)"
+        )
+    if validado.get("pedir_nota") and validado["para"] != "mirar":
+        raise VisualInvalido("`pedir_nota` solo va con `para`: «mirar»")
+    titulo, nota = validado["titulo"], validado["nota"]
+    if len(titulo) > TITULO_CORTO_MAX:
+        raise VisualInvalido(f"`titulo` supera {TITULO_CORTO_MAX} caracteres ({len(titulo)})")
+    if len(nota) > NOTA_CORTA_MAX:
+        raise VisualInvalido(f"`nota` supera {NOTA_CORTA_MAX} caracteres ({len(nota)})")
+    if hallado := _CODIGO.search(titulo) or _MEDIDA.search(titulo):
+        raise VisualInvalido(
+            f"`titulo` lleva un código o una medida («{hallado.group(0)}»): nombra lo que se ve "
+            "en palabras de persona; si el dato importa, va en `nota`"
+        )
 
 
 def origen_declarado(valor: Any, donde: str) -> str | None:
@@ -343,16 +394,13 @@ def linea_origen(meta: dict[str, Any]) -> str:
 
 
 def ficha(validado: dict[str, str]) -> dict[str, str]:
-    """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota y la URL."""
+    """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota, para qué se
+    enseña y la URL."""
+    datos: dict[str, str] = {k: validado[k] for k in ("titulo", "nota", "para") if k in validado}
     if "url" in validado:
-        return {
-            "clase": "url",
-            "titulo": validado["titulo"],
-            "nota": validado["nota"],
-            "url": validado["url"],
-        }
+        return {"clase": "url", **datos, "url": validado["url"]}
     clase = TIPOS[_ext(validado["ruta"].rsplit("/", 1)[-1])][1]
-    return {"clase": clase, "titulo": validado["titulo"], "nota": validado["nota"]}
+    return {"clase": clase, **datos}
 
 
 def respuesta(meta: dict[str, Any], pedida: str | None = None, rechazo: str | None = None) -> str:

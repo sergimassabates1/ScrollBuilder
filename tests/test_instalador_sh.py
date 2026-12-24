@@ -312,6 +312,8 @@ def test_sin_requisitos_para_y_dice_que_hacer(equipo: Equipo, falta: str, aviso:
     (equipo.bin / falta).unlink()
     r = equipo.instalar()
     assert r.returncode == 1 and aviso in r.stderr and "->" in r.stderr
+    # El enlace a incidencias se enseña, no se abre ni se envía (el PATH de prueba no tiene curl).
+    assert "github.com/sergimassabates1/scrollbuilder/issues/new" in r.stderr
     assert "tool install" not in equipo.llamadas()
 
 

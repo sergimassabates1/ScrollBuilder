@@ -51,7 +51,7 @@ internet o hacer un trabajo largo, se lo pide a Claude con `proponer` y Claude d
 | `bandeja.tareas()` | `[{id,title,status,scope,priority,due}]` | `tareas.leer` |
 | `bandeja.gastos()` | `[{id,nombre,cada,mes,eur,nota}]`: el plan de Claude (`cada: "mes"`) y el gasto de cada integración por `mes`. Estimado | `gastos.leer` |
 | `bandeja.proponer(texto)` | propone un mensaje para el chat; la persona lo abre y lo envía | `chat.proponer` |
-| `bandeja.tema` | `"claro"` u `"oscuro"` | ninguno |
+| `bandeja.tema` | `"claro"` u `"oscuro"`. Si cambia con tu pantalla abierta, los colores cambian solos, sin recargar | ninguno |
 
 **Chat debajo de tu pantalla** (`chat.acoplado`): lo pinta Scroll Builder, fuera de tu marco. Escribe y envía la persona; tú
 solo dices de qué va con `contexto`, y ella lee esa etiqueta. Acompáñalo de una skill que sepa hacer el cambio. Claude ve lo

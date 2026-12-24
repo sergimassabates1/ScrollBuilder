@@ -443,9 +443,13 @@
     const otraActiva = imagenes().some((x) => x.id !== f.id && x.activo);
     const local = esLocal(f);
     const conTope = (!esIA(f) && !local) || esVoz(f);
+    // El sí explícito a enviar la voz y el contexto a la nube de este proveedor (regla 3): una casilla
+    // propia que se guarda con la clave. Si quien instala ya lo había dado (`previo`), no sale.
+    const cons = f.consentimiento && !f.consentimiento.previo ? f.consentimiento : null;
     const b = S.borradores[f.id] || (S.borradores[f.id] = {
       clave: "", url: f.urlBase || "", modelo: f.modelo, tope: conTope ? String(f.topeEur) : "",
       activo: f.estado !== "sin-clave" ? f.activo : !otraActiva, // la primera clave, sin otra en uso, ya se usa
+      consentir: cons ? !!cons.dado : false,
     });
     const clave = h("input", {
       class: "in-clave", type: "password", autocomplete: "off", spellcheck: "false", autocapitalize: "none",
@@ -473,6 +477,8 @@
     topeIn.addEventListener("input", () => { b.tope = topeIn.value; });
     const usar = h("input", { type: "checkbox", checked: b.activo });
     usar.addEventListener("change", () => { b.activo = usar.checked; });
+    const doy = h("input", { type: "checkbox", checked: b.consentir, "aria-label": `Doy mi sí a enviar mi voz y el contexto a ${f.nombre}` });
+    doy.addEventListener("change", () => { b.consentir = doy.checked; });
     const listo = local ? !off : !!f.clave; // ya dado de alta: se puede probar y desconectar
     const guardar = h("button", { class: "btn pri in-guardar", type: "button" }, off ? "Guardar y conectar" : "Guardar");
     const probar = h("button", { class: "btn", type: "button", disabled: !listo }, "Probar");
@@ -487,6 +493,9 @@
         ...(esIA(f) || local ? [] : [h("label", { class: "in-campo" }, h("span", {}, "Modelo"), modelo)]),
         ...(conTope ? [h("label", { class: "in-campo in-campo-tope" }, h("span", {}, "Tope al mes (€)"), topeIn)] : []),
         ...(esIA(f) ? [] : [h("label", { class: "in-usar" }, usar, h("span", {}, "Usar para imágenes"))])),
+      ...(cons ? [h("label", { class: "in-consiente" }, doy,
+        h("span", {}, h("b", {}, `Sí, envío mi voz y el contexto de la llamada a ${f.nombre}. `), cons.texto,
+          h("em", {}, ` Dónde se procesa: ${cons.region}`)))] : []),
       h("div", { class: "in-acts" }, guardar, probar, h("span", { class: "spacer" }), quitar),
       res);
 
@@ -521,6 +530,10 @@
       }
       // Con la primera clave se manda siempre si se usa: si no, el servidor la activaría sola.
       if (!esIA(f) && (b.activo !== f.activo || (datos.clave && !f.clave) || (local && off))) datos.activo = b.activo;
+      if (cons && b.consentir !== !!cons.dado) datos.consentimiento = b.consentir;
+      if (cons && !b.consentir && (datos.clave || !f.clave)) {
+        aviso(f.id, "Marca tu sí a enviar tu voz y el contexto: sin él no hay llamadas.", "mal"); pintarHoja(); return;
+      }
       if (!local && !f.clave && !datos.clave) { aviso(f.id, "Pega la clave para conectar.", "mal"); pintarHoja(); return; }
       if (!Object.keys(datos).length) { aviso(f.id, "No hay nada que guardar."); pintarHoja(); return; }
       pulso(guardar, hoja); // en la hoja, que no se repinta: la onda sobrevive a la respuesta

@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
+from bandeja import pesos
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
@@ -55,6 +56,7 @@ class RunnerFalso:
         responde_a: str | None = None,
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
+        tambien_responde_a: list[str] | None = None,
     ) -> str:
         self.adjuntos.append(adjuntos)
         self.starts.append((session_id, prompt))
@@ -71,6 +73,8 @@ class RunnerFalso:
         if responde_a:
             datos["respondeA"] = responde_a
             datos["respuestas"] = respuestas
+            if tambien_responde_a:
+                datos["tambienRespondeA"] = tambien_responde_a
         if self.falla:
             datos["error"] = "Claude Code no está instalado o no tiene sesión iniciada en el PC"
         self.store.set("runs", rid, datos, None)
@@ -248,6 +252,7 @@ def test_yo_devuelve_csrf(entorno: Any) -> None:
         "csrf": csrf,
         "modelos": ["opus", "sonnet", "haiku", "fable"],
         "modeloSinProyecto": "sonnet",
+        "pesos": pesos.para_web(),
         "web": c.get("/api/yo").json()["web"],
         "cambios": [],
         "puedeAnadirProyectos": False,  # sin fichero de config no se ofrece
@@ -1486,6 +1491,81 @@ def test_responder_dos_veces_a_la_misma_pregunta_es_409(entorno: Any) -> None:
         c.post(f"/api/sesiones/{sid}/mensajes", json=cuerpo2, headers={"x-csrf": csrf}).status_code
         == 200
     )
+
+
+def test_un_grupo_de_preguntas_se_contesta_con_un_solo_mensaje(entorno: Any) -> None:
+    """`respondeA` con la lista de ids cierra varias preguntas de la conversación a la vez."""
+    _, runner, *_ = entorno
+    sid = _con_pregunta(entorno)
+    c = _cliente(entorno)
+    csrf = _login(c)
+    cuerpo = {
+        "texto": "Respuestas del usuario:\n- A: x\n- B: y\n- C: z",
+        "respondeA": ["q1", "q2", "q3"],
+        "respuestas": RESPUESTAS * 3,
+    }
+    r = c.post(f"/api/sesiones/{sid}/mensajes", json=cuerpo, headers={"x-csrf": csrf})
+    assert r.status_code == 200, r.text
+    assert len(runner.starts) == 1  # un solo mensaje a la conversación
+    run = r.json()["run"]["data"]
+    assert (
+        run["respondeA"] == "q1"
+        and run["tambienRespondeA"] == ["q2", "q3"]
+        and len(run["respuestas"]) == 3
+    )
+    # el historial lo conserva: así las tres tarjetas salen respondidas al recargar
+    hist = c.get(f"/api/sesiones/{sid}/mensajes").json()
+    resp = next(m for m in hist if m.get("respondeA") == "q1")
+    assert resp["tambienRespondeA"] == ["q2", "q3"]
+    # ninguna de las tres se puede volver a contestar, ni suelta ni en otro grupo
+    for otro in ("q2", ["q3", "q9"]):
+        r2 = c.post(
+            f"/api/sesiones/{sid}/mensajes",
+            json={"texto": "x", "respondeA": otro},
+            headers={"x-csrf": csrf},
+        )
+        assert r2.status_code == 409 and r2.json()["error"] == "respondida"
+    assert len(runner.starts) == 1
+
+
+@pytest.mark.parametrize(
+    "responde_a",
+    [["q1"], ["q1", "q1"], ["q1", ""], ["q1", 5], [f"q{k}" for k in range(7)], ["q1", "x" * 101]],
+)
+def test_un_grupo_invalido_es_400(entorno: Any, responde_a: Any) -> None:
+    _, runner, *_ = entorno
+    sid = _con_pregunta(entorno)
+    c = _cliente(entorno)
+    csrf = _login(c)
+    r = c.post(
+        f"/api/sesiones/{sid}/mensajes",
+        json={"texto": "x", "respondeA": responde_a},
+        headers={"x-csrf": csrf},
+    )
+    assert r.status_code == 400, r.text
+    assert runner.starts == []
+
+
+def test_un_grupo_admite_hasta_seis_respuestas_y_una_pregunta_sola_sigue_con_cuatro(
+    entorno: Any,
+) -> None:
+    _, runner, *_ = entorno
+    sid = _con_pregunta(entorno)
+    c = _cliente(entorno)
+    csrf = _login(c)
+    seis = {"texto": "x", "respondeA": [f"q{k}" for k in range(6)], "respuestas": RESPUESTAS * 6}
+    assert (
+        c.post(f"/api/sesiones/{sid}/mensajes", json=seis, headers={"x-csrf": csrf}).status_code
+        == 200
+    )
+    cinco_sueltas = {"texto": "x", "respondeA": "qz", "respuestas": RESPUESTAS * 5}
+    assert (
+        c.post(
+            f"/api/sesiones/{sid}/mensajes", json=cinco_sueltas, headers={"x-csrf": csrf}
+        ).status_code
+        == 400
+    )
+    assert len(runner.starts) == 1
 
 
 @pytest.mark.parametrize(

@@ -212,6 +212,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
     assert nombres == {
         "ajustes-acceso.js",
         "areas.js",
+        "errores.js",
         "movil.html",
         "movil.js",
         "movil-canje.js",
@@ -225,6 +226,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "cache-rapida.js",
         "carrusel.js",
         "cola-envio.js",
+        "coste.js",
         "cuenta.html",
         "cuenta.js",
         "cuenta-vuelta.js",

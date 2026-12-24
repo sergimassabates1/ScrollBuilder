@@ -14,6 +14,7 @@ from starlette.testclient import TestClient
 
 from bandeja import skills
 from bandeja.extensiones import PaqueteClaude
+from bandeja.runner import skills_propias
 from bandeja.store import Store
 
 COMANDOS = [
@@ -55,7 +56,45 @@ def test_salen_las_skills_y_no_los_mandos_de_la_terminal() -> None:
         "nombre": "code-review",
         "descripcion": "Revisa el diff",
         "args": "[--fix]",
+        "origen": "claude",
     }
+
+
+def test_cada_skill_dice_de_donde_viene() -> None:
+    comandos = [
+        {"name": "suelta", "source": "user"},
+        {"name": "del-repo", "source": "project"},
+        {"name": "equipo:una", "aliases": ["una"]},
+        {"name": "pdf", "aliases": ["anthropic-skills:pdf"], "source": "synced"},
+        {"name": "anthropic-skills:docs", "source": "synced"},
+    ]
+    assert [s["origen"] for s in skills.de_comandos(comandos)] == [
+        "tuyas",
+        "proyecto",
+        "equipo",
+        "claude",
+        "claude",
+    ]
+
+
+def test_el_logo_del_harness_es_el_de_su_carpeta(tmp_path: Path) -> None:
+    ficha = tmp_path / "h" / ".claude-plugin"
+    ficha.mkdir(parents=True)
+    (ficha / "plugin.json").write_text('{"name": "mi-harness"}', encoding="utf-8")
+    cfg = config(tmp_path).model_copy(update={"plugin_dir": tmp_path / "h"})
+    s = skills.Skills(cfg, "no-existe")
+    rutas = skills.rutas(Store(tmp_path / "t.db"), cfg, s, protegido=lambda **_: lambda f: f)
+    with TestClient(Starlette(routes=rutas)) as cliente:
+
+        def origen() -> dict[str, str]:
+            return cliente.get("/api/skills?scope=").json()["origenes"]["mi-harness"]
+
+        assert origen() == {"nombre": "Mi Harness", "logo": ""}
+        assert cliente.get("/api/skills/logo").status_code == 404
+        (ficha / "icono.svg").write_text("<svg/>", encoding="utf-8")
+        assert origen()["logo"] == "/api/skills/logo"
+        r = cliente.get("/api/skills/logo")
+        assert r.text == "<svg/>" and "sandbox" in r.headers["content-security-policy"]
 
 
 def test_pregunta_una_vez_y_solo_se_queda_con_los_comandos(tmp_path: Path) -> None:
@@ -114,14 +153,21 @@ def test_las_de_plugins_salen_aunque_falten_las_del_proyecto(tmp_path: Path) -> 
             r = cliente.get(f"/api/skills?{consulta}").json()
             return [x["nombre"] for x in r["skills"]], r["motivo"]
 
-        suya = ["p-notas:apuntar"]
+        suya = ["p-notas:apuntar", *skills_propias().ordenes]
+        assert "bandeja:crear-plugin" in suya
         assert pide("scope=demo&ya=1") == (suya, "cargando")
         assert not marca.exists()  # en el acto: no arranca `claude`
         assert pide("scope=demo") == (suya, "error") and marca.exists()
         assert pide("scope=") == pide("scope=&ya=1") == (suya, "sin_proyecto")
         assert pide("sesion=oc") == pide("sesion=oc&ya=1") == ([], "motor")
         assert pide("sesion=cx") == ([], "motor")
-        s._listas[s.cfg.scope("demo").repo] = (0.0, [{"nombre": "propia"}])
+        s._listas[s.cfg.scope("demo").repo] = (
+            0.0,
+            [
+                {"nombre": "propia", "origen": "tuyas"},
+                {"nombre": "crear-plugin", "origen": "bandeja"},
+            ],
+        )
         assert pide("scope=demo&ya=1") == ([*suya, "propia"], None)
 
 

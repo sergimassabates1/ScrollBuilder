@@ -9,6 +9,25 @@ import pytest
 
 from bandeja import estrellas, github_estado, suscripciones
 
+# Un agente corre los tests con el entorno del núcleo (`BANDEJA_DB`, `SB_DATA_DIR`…), que
+# apunta a los datos reales. Ningún test los hereda, ni la config o los datos de la persona: lo que
+# un test no fije cae en carpetas temporales. A nivel de módulo, por los servidores de navegador.
+for _var in (
+    "BANDEJA_DB",
+    "BANDEJA_DATA_DIR",
+    "BANDEJA_CONFIG",
+    "BANDEJA_SCOPE",
+    "BANDEJA_SESSION",
+    "BANDEJA_COPIA",
+    "SB_TABLERO_DB",
+    "SB_SCOPE",
+):
+    os.environ.pop(_var, None)
+_aislado = tempfile.mkdtemp(prefix="bandeja-aislado-")
+os.environ["XDG_CONFIG_HOME"] = f"{_aislado}/config"
+os.environ["XDG_DATA_HOME"] = f"{_aislado}/data"
+# `sb` sin `SB_DATA_DIR` usa el repo de datos vecino del harness: se le da uno temporal.
+os.environ["SB_DATA_DIR"] = _aislado
 # Los Chromium de los tests no heredan el D-Bus de la sesión de escritorio del equipo: si esa
 # sesión se reinicia (p. ej. un cuelgue de la GPU), abortan todos a la vez. A nivel de módulo porque
 # los guiones los lanzan fixtures de módulo, que se crean antes que los de test.

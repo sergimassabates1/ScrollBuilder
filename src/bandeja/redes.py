@@ -52,6 +52,8 @@ IMAGEN_MAX = 5 * 1024 * 1024
 TROZO = 4 * 1024 * 1024
 ESPERA_MEDIO_S = 600.0  # lo que se espera a que la red procese un vídeo
 ENVIOS_MAX = 2000
+CIFRAS_S = 600.0  # una lectura se reutiliza: cada una puede costar dinero
+CIFRAS_MAX = 100  # las publicaciones que X devuelve en una página
 AVISO_CADUCA_S = 7 * 86400
 LINKEDIN_VERSION = "202611"
 # Precio de X por publicación (docs.x.com/x-api/getting-started/pricing, 23-12-2026).
@@ -214,6 +216,7 @@ class Red:
     letras: int
     imagenes: tuple[str, ...]
     pkce: bool = False
+    revocar: str = ""  # dónde se quita el permiso, si la Bandeja no puede anularlo
 
     def _api(
         self,
@@ -279,6 +282,29 @@ class RedX(Red):
                 "nombre": str(d.get("name") or ""),
             }
         ]
+
+    def cifras(self, pedir: Pedir, token: str, usuario: str) -> dict[str, dict[str, int]]:
+        """Las de las últimas publicaciones de la cuenta, por su id. Lo que X no dice, no sale."""
+        pide = f"max_results={CIFRAS_MAX}&tweet.fields=public_metrics"
+        url = f"{self.API}/users/{usuario}/tweets?{pide}"
+        d = _bien(self._api(pedir, token, "GET", url), self.nombre).json()
+        nombres = {
+            "visitas": ("impression_count",),
+            "reacciones": ("like_count",),
+            "comentarios": ("reply_count",),
+            "compartidos": ("retweet_count", "quote_count"),
+        }
+        salen: dict[str, dict[str, int]] = {}
+        for t in d.get("data") or []:
+            m = t.get("public_metrics") or {}
+            if "repost_count" in m:  # la referencia de la ruta lo llama así; la guía, «retweet»
+                m = {"retweet_count": m["repost_count"], **m}
+            salen[str(t.get("id"))] = {
+                k: sum(m[c] for c in claves)
+                for k, claves in nombres.items()
+                if all(type(m.get(c)) is int for c in claves)
+            }
+        return salen
 
     def coste(self, texto: str) -> float:
         return X_USD_ENLACE if _ENLACE.search(texto) else X_USD
@@ -494,37 +520,13 @@ _LI = {
     "logo": "linkedin.svg",
     "color": "#0A66C2",
     "letras": 3000,
+    # Aquí no se anula el permiso: se quita en su web (linkedin.com/help/linkedin/answer/1207).
+    "revocar": "https://www.linkedin.com/psettings/permitted-services",
     "imagenes": ("image/png", "image/jpeg"),
 }
 REDES: dict[str, Red] = {
     r.id: r
     for r in (
-        RedX(
-            id="x",
-            nombre="X",
-            logo="x.svg",
-            color=None,
-            descripcion="Publicar en tu cuenta, cuando tú lo confirmas",
-            autorizar="https://x.com/i/oauth2/authorize",
-            token="https://api.x.com/2/oauth2/token",
-            permisos=("tweet.read", "tweet.write", "users.read", "media.write", "offline.access"),
-            pkce=True,
-            letras=280,
-            imagenes=("image/png", "image/jpeg", "image/webp"),
-            alta=(
-                (
-                    "Entra en la consola de X, acepta sus condiciones y crea una app. X cobra por "
-                    "publicación: añade crédito ahí.",
-                    "https://console.x.com",
-                ),
-                (
-                    "En la app, activa OAuth 2.0 con permiso de leer y escribir, de tipo «Web "
-                    "App», y pon esta dirección de vuelta:",
-                    None,
-                ),
-                ("Copia de la app el Client ID y el Client Secret de OAuth 2.0:", None),
-            ),
-        ),
         RedLinkedIn(
             id="linkedin",
             nombre="LinkedIn",
@@ -532,7 +534,8 @@ REDES: dict[str, Red] = {
             permisos=("openid", "profile", "w_member_social"),
             alta=(
                 (
-                    "Crea una app en LinkedIn (gratis). Te pide asociarla a una página de empresa.",
+                    "Crea una app en LinkedIn (gratis). Te pide una página de empresa y no se "
+                    "puede cambiar después: si no tienes, créala ahí mismo.",
                     "https://www.linkedin.com/developers/apps/new",
                 ),
                 (
@@ -560,6 +563,32 @@ REDES: dict[str, Red] = {
                 ("Copia de «Auth» el Client ID y el Client Secret:", None),
             ),
             **_LI,  # type: ignore[arg-type]
+        ),
+        RedX(
+            id="x",
+            nombre="X",
+            logo="x.svg",
+            color=None,
+            descripcion="Publicar en tu cuenta, cuando tú lo confirmas",
+            autorizar="https://x.com/i/oauth2/authorize",
+            token="https://api.x.com/2/oauth2/token",
+            permisos=("tweet.read", "tweet.write", "users.read", "media.write", "offline.access"),
+            pkce=True,
+            letras=280,
+            imagenes=("image/png", "image/jpeg", "image/webp"),
+            alta=(
+                (
+                    "Entra en la consola de X, acepta sus condiciones y crea una app. X cobra por "
+                    "publicación: añade crédito ahí.",
+                    "https://console.x.com",
+                ),
+                (
+                    "En la app, activa OAuth 2.0 con permiso de leer y escribir, de tipo «Web "
+                    "App», y pon esta dirección de vuelta:",
+                    None,
+                ),
+                ("Copia de la app el Client ID y el Client Secret de OAuth 2.0:", None),
+            ),
         ),
     )
 }
@@ -595,6 +624,8 @@ class Redes:
         self._cerrojo = threading.RLock()
         self._renueva = threading.Lock()
         self._estados: dict[str, dict[str, Any]] = {}
+        self._cifras: dict[str, tuple[float, dict[str, dict[str, int]]]] = {}
+        self._leyendo = threading.Lock()
         self._cortados()
 
     def _leer(self, ruta: Path) -> dict[str, Any]:
@@ -707,13 +738,14 @@ class Redes:
             "cuentas": cuentas,
             "publicadasMes": len(envios),
             "usdMes": round(sum(e.get("usd") or 0 for e in envios), 3),
-            "categoria": i18n.t("Redes sociales"),
+            "categoria": i18n.t("Marketing"),
             "logo": r.logo,
             "logoUrl": f"/ext/integraciones/logos/{r.logo}",
             "color": r.color,
             "descripcion": i18n.t(r.descripcion),
             "alta": [{"texto": i18n.t(t), "enlace": e} for t, e in r.alta],
             "vuelta": VUELTA,
+            "revocar": r.revocar,
         }
 
     def _publicas(self, conf: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -897,6 +929,48 @@ class Redes:
             if mal:
                 raise _reconectar(red.nombre)
             return str(nuevo["token"]), viva
+
+    # --- cifras ----------------------------------------------------------------------------------
+
+    def cifras(self, red: object, cuenta: object, ids: object) -> dict[str, Any]:
+        """Visitas e interacciones de publicaciones propias. Solo X las da a una app cualquiera."""
+        r = self.red(red)
+        if not isinstance(r, RedX):
+            raise ErrorRed(
+                422,
+                "sin_cifras",
+                i18n.t("{0} no deja leer las cifras a tu app: anótalas a mano.").format(r.nombre),
+            )
+        if (
+            not isinstance(ids, list)
+            or not 0 < len(ids) <= CIFRAS_MAX
+            or not all(isinstance(i, str) and re.fullmatch(r"[0-9]{5,25}", i) for i in ids)
+        ):
+            raise ErrorRed(422, "invalido", i18n.t("Falta decir qué publicación es."))
+        cuentas = {c["id"]: c for c in self._publicas(self._de(r.id))}
+        if not isinstance(cuenta, str) or cuenta not in cuentas:
+            raise ErrorRed(409, "sin_cuenta", i18n.t("Esa cuenta ya no está conectada."))
+        if cuentas[cuenta]["reconectar"]:
+            raise _reconectar(r.nombre)
+        with self._leyendo:  # dos pantallas a la vez no pagan dos veces
+            cuando, leidas = self._cifras.get(cuenta, (-CIFRAS_S, {}))
+            # Si falta alguna (recién publicada), se vuelve a preguntar antes.
+            dura = CIFRAS_S if all(i in leidas for i in ids) else CIFRAS_S / 10
+            if self.reloj() - cuando >= dura:
+                token = ""
+                try:
+                    token, _ = self._vigente(r, cuenta)
+                    leidas = r.cifras(self.pedir, token, cuenta)
+                except OSError as exc:
+                    detalle = i18n.t("No se pudo conectar con {0}.").format(r.nombre)
+                    raise ErrorRed(502, "sin_red", detalle) from exc
+                except ErrorRed as exc:
+                    if exc.error == "reconectar":
+                        self._romper(r.id, cuenta, token)
+                    raise
+                cuando = self.reloj()
+                self._cifras[cuenta] = (cuando, leidas)
+        return {"cuando": _iso(cuando), "cifras": {i: leidas[i] for i in ids if i in leidas}}
 
     # --- publicar --------------------------------------------------------------------------------
 

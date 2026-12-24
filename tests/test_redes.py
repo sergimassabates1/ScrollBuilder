@@ -116,7 +116,10 @@ def test_solo_salen_las_declaradas_o_dadas_de_alta(b: Banco) -> None:
     assert b.r.filas(set()) == []
     assert [f["id"] for f in b.r.filas({"linkedin"})] == ["linkedin"]
     b.conecta("x")
-    assert [f["id"] for f in b.r.filas({"linkedin"})] == ["x", "linkedin"]
+    filas = b.r.filas({"linkedin"})
+    assert [f["id"] for f in filas] == ["linkedin", "x"]  # la gratis, primero
+    assert {f["categoria"] for f in filas} == {"Marketing"}
+    assert filas[0]["revocar"].startswith("https://www.linkedin.com/") and not filas[1]["revocar"]
 
 
 def test_publicar_en_x_con_video_por_trozos(b: Banco) -> None:
@@ -127,6 +130,31 @@ def test_publicar_en_x_con_video_por_trozos(b: Banco) -> None:
     assert b.r.fila("x")["usdMes"] == 0.2
     assert b.r.para_plugin("plug", ("x",))["publicadas"][0]["ref"] == "a/1"
     assert b.r.para_plugin("otro", ("x",))["publicadas"] == []
+
+
+def test_las_cifras_de_x_solo_lo_que_x_dice_y_sin_pagar_dos_veces(b: Banco) -> None:
+    cuenta = b.conecta()
+    r = b.r.cifras("x", cuenta, ["1234567", "7654321", "9999999"])
+    entera = {"visitas": 120, "reacciones": 9, "comentarios": 2, "compartidos": 4}
+    # Lo que X no da (aquí, visitas de la segunda) no sale como cero.
+    assert r["cifras"] == {"1234567": entera, "7654321": {"reacciones": 4}}
+    b.r.cifras("x", cuenta, ["1234567"])
+    assert b.red.rutas().count("GET /2/users/7/tweets") == 1
+    # Una que falta se vuelve a pedir antes, pero no en bucle.
+    b.r.cifras("x", cuenta, ["9999999"])
+    assert b.red.rutas().count("GET /2/users/7/tweets") == 1
+    b.ahora += 61
+    b.r.cifras("x", cuenta, ["9999999"])
+    assert b.red.rutas().count("GET /2/users/7/tweets") == 2
+    b.ahora += 601
+    b.r.cifras("x", cuenta, ["1234567"])
+    assert b.red.rutas().count("GET /2/users/7/tweets") == 3
+    assert _error(b.r.cifras, "linkedin", "abc", ["1234567"]).error == "sin_cifras"
+    assert _error(b.r.cifras, "x", "otra", ["1234567"]).error == "sin_cuenta"
+    assert _error(b.r.cifras, "x", cuenta, ["1; drop"]).error == "invalido"
+    b.ahora += 601
+    b.red.lectura = Respuesta(402, {}, b"{}")
+    assert _error(b.r.cifras, "x", cuenta, ["1234567"]).error == "sin_credito"
 
 
 def test_publicar_en_linkedin_perfil_y_pagina(b: Banco) -> None:

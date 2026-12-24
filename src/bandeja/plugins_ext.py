@@ -88,6 +88,8 @@ if(q)document.documentElement.setAttribute("data-tema",q[1]);
 addEventListener("message",function(e){
 var d=e.data;
 if(e.source!==parent||!d||d.bandeja!==1)return;
+if(d.aviso==="tema"){if(d.tema==="claro"||d.tema==="oscuro"){q=[0,d.tema];
+document.documentElement.setAttribute("data-tema",d.tema);}return;}
 if(d.aviso==="cambio"){oyen.forEach(function(f){try{f();}catch(x){console.error(x);}});return;}
 if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
@@ -116,6 +118,7 @@ proponer:function(texto){return pedir("chat.proponer",{texto:texto});},
 redes:function(){return pedir("redes.ver",{});},
 conectarRed:function(red){return pedir("redes.conectar",{red:red});},
 publicar:function(p){return pedir("redes.publicar",p||{});},
+cifras:function(p){return pedir("redes.cifras",p||{});},
 get tema(){return q?q[1]:matchMedia("(prefers-color-scheme:dark)").matches?"oscuro":"claro";}
 });
 })();"""
@@ -562,6 +565,12 @@ def rutas(
             )
         )
 
+    async def redes_cifras(request: Request) -> Response:
+        """Leer las cifras de lo publicado. No escribe nada en la red."""
+        c = await leer_json(request)
+        await hilo(plugins.puede_publicar, request.path_params["id"], c.get("red"))
+        return JSONResponse(await hilo(redes.cifras, c.get("red"), c.get("cuenta"), c.get("ids")))
+
     def _preparar(id_: str, privado: bool) -> plugins_publicar.Preparado:
         return plugins_publicar.preparar(plugins.carpeta_de(id_), privado, gh)
 
@@ -609,6 +618,7 @@ def rutas(
         post("/api/plugins/{id}/llamar", llamar),
         post("/api/plugins/{id}/redes/preparar", redes_preparar),
         post("/api/plugins/{id}/redes/publicar", redes_publicar),
+        post("/api/plugins/{id}/redes/cifras", redes_cifras),
         post("/api/plugins/{id}/publicar/preparar", preparar),
         post("/api/plugins/{id}/publicar", publicar),
     ]
@@ -628,6 +638,7 @@ def _para_chats(plugins: Plugins) -> list[PaqueteClaude]:
             [(o, s.descripcion) for o, s in zip(p.ordenes, p.skills, strict=True)],
             p.titulo,
             p.automaticas,
+            f"/api/plugins/{p.nombre.removeprefix('p-')}/icono",
         )
         for p in plugins.paquetes_skills()
     ]

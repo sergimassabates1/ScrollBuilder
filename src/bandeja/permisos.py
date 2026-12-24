@@ -106,7 +106,13 @@ _BASH_PERMITIDO = (
     "git add*",
     "git commit*",
     "git merge*",
-    "git rebase*",
+    # Solo formas exactas: `git rebase*` dejaba pasar `-ix '<orden>'` y `--exe=`
+    "git rebase origin/main",
+    "git rebase -q origin/main",
+    "git rebase main",
+    "git rebase --continue",
+    "git rebase --abort",
+    "git rebase --skip",
     "git switch*",
     "git stash",
     "git stash list*",
@@ -262,10 +268,11 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
             deny += [f"{pref} remote {o}*", f"{pref} remote -v* {o}*"]
             deny.append(f"{pref} remote --verbose* {o}*")
         deny += [f"{pref} stash {o}*" for o in ("clear", "drop")]
-        # Opciones de órdenes permitidas que ejecutan otro programa
-        deny += [f"{pref} {o}*--upload-pack*" for o in ("fetch", "pull")]
-        deny += [f"{pref} push*--receive-pack*", f"{pref} push*--exec*"]
-        deny += [f"{pref} rebase*--exec*", f"{pref} rebase* -x*"]
+        # Opciones de órdenes permitidas que ejecutan otro programa. git acepta la opción
+        # abreviada (`--upload-pac`, `--exe`): se deniega desde el primer prefijo sin ambigüedad
+        deny += [f"{pref} {o}*--upl*" for o in ("fetch", "pull")]
+        deny += [f"{pref} push*--rece*", f"{pref} push*--exe*"]
+        deny += [f"{pref} rebase*--ex*", f"{pref} rebase* -x*"]
     # Push forzado de cualquier rama (no solo de main): una rama que se reescribe se rehace nueva
     for pref in _PREFIJOS_PUSH:
         deny += [f"{pref}*--force*", f"{pref} -f*", f"{pref}* -f*"]

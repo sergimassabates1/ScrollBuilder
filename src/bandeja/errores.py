@@ -1,0 +1,202 @@
+"""Errores de Scroll Builder que nadie cuenta: solo *dónde* y *de qué tipo*.
+
+De un error salen dos palabras de listas cerradas: `donde` (un módulo propio, `web:<pantalla>`,
+«extension» u «otro») y `tipo` (la clase de la excepción u «otro»). Nunca el mensaje, la traza, la
+línea, la ruta ni la URL. Lo de una extensión, un plugin o código ajeno es «extension», sin nombre.
+
+`instalar(contar)` es el único enganche del servidor: mira los registros de log de nivel error que
+traen una excepción (los 500 que anota uvicorn, las tareas de fondo que asyncio da por perdidas y
+los `log.exception` de las redes de seguridad del núcleo) y los hilos que mueren. Los errores
+esperados (sin red, respuestas 4xx, cancelaciones) no cuentan. Contar nunca rompe nada.
+"""
+
+from __future__ import annotations
+
+import errno
+import logging
+import socket
+import ssl
+import sys
+import sysconfig
+import threading
+import urllib.error
+from collections.abc import Callable, Iterable
+from pathlib import Path
+from types import TracebackType
+
+# Módulos propios. `tests/test_errores.py` falla si falta uno; el servidor de la telemetría
+# (ops/telemetria-bandeja/src/validar.js) lleva la misma lista y se despliega antes que la app.
+MODULOS = (
+    "acceso", "acceso_web", "acumulado", "adjuntos", "app", "areas", "auth", "automaticas",
+    "automaticas_web", "bandeja", "bases", "bloqueo_pc", "brevedad", "brevedad_web", "busqueda",
+    "ciclo", "circulo", "circulo_ext", "claves", "cli", "cli_tablero", "codex", "codex_adapter",
+    "config", "contexto", "correo", "correo_mcp", "cuentas", "demos", "demos_ext", "demos_mcp",
+    "desde_movil", "dictado_log", "editar_tarea", "entorno", "entrada_viva", "equipo",
+    "errores", "esperas", "estrellas", "extensiones", "gastos_ia", "git_proyectos",
+    "github_estado", "hilo", "i18n", "imagen", "imagen_ext", "imaginar", "instalar",
+    "integraciones", "integraciones_ext", "linea", "llamada", "llamada_ext", "llevar",
+    "mazo_ejecutar", "mazo_ext", "mazo_plantillas", "mazo_preferencias", "mazo_rutas",
+    "mazo_tipos", "mazo_vistas", "mazo_voz", "mcp_bandeja", "modelos", "modelos_web", "movil",
+    "movil_cli", "objetivos", "objetivos_ext", "opencode", "opencode_adapter", "opencode_web",
+    "pareto", "pedir_permiso", "permisos", "permisos_web", "pesos", "planificador", "plugins",
+    "plugins_cli", "plugins_ext", "plugins_mcp", "plugins_publicar", "preguntas", "proyectos",
+    "proyectos_web", "redes", "reportes", "reportes_ext", "respaldo", "reunion", "reunion_ext",
+    "revision", "runner", "sesiones", "skills", "store", "suscripciones", "tareas",
+    "telemetria", "telemetria_web", "terminal", "titulos", "uso", "vistas_uso", "visuales",
+    "volcado", "voz", "voz_config", "voz_final", "voz_gpu", "voz_nube", "voz_oido",
+    "voz_parakeet", "voz_vocabulario", "voz_ws", "webpush"
+)  # fmt: skip
+PANTALLAS = (
+    "bandeja", "chat", "ajustes", "silla", "directo", "empresa", "empresas", "roles", "todas",
+    "cartas", "plugins", "reportes", "objetivos", "reunion", "integraciones", "demo", "circulo",
+    "terminal",
+)  # fmt: skip
+TIPOS_PY = (
+    "ArithmeticError", "AssertionError", "AttributeError", "CalledProcessError",
+    "DatabaseError", "FileExistsError", "FileNotFoundError", "ImportError", "IndexError",
+    "IntegrityError", "IsADirectoryError", "JSONDecodeError", "KeyError", "LookupError",
+    "MemoryError", "ModuleNotFoundError", "NameError", "NotADirectoryError",
+    "NotImplementedError", "OSError", "OperationalError", "OverflowError", "PermissionError",
+    "RecursionError", "RuntimeError", "StopAsyncIteration", "StopIteration", "SyntaxError",
+    "TypeError", "UnboundLocalError", "UnicodeDecodeError", "UnicodeEncodeError", "ValueError",
+    "VersionConflict", "ZeroDivisionError",
+)  # fmt: skip
+TIPOS_JS = (
+    "TypeError", "ReferenceError", "SyntaxError", "RangeError", "URIError", "EvalError",
+    "PromesaRechazada",
+)  # fmt: skip
+DONDE = (*MODULOS, *(f"web:{p}" for p in PANTALLAS), "extension", "otro")
+TIPOS = (*dict.fromkeys((*TIPOS_PY, *TIPOS_JS)), "otro")
+
+PAQUETE = Path(__file__).resolve().parent
+_LIBRERIAS = tuple(
+    {str(Path(sysconfig.get_paths()[k]).resolve()) for k in ("stdlib", "platstdlib", "purelib")}
+)
+# De dónde puede venir una clase para contarse por su nombre: una clase ajena que se llame igual que
+# una de la lista cuenta como «otro».
+_ORIGENES = ("builtins", "json.decoder", "sqlite3", "subprocess", "bandeja.store")
+_SIN_RED = (ConnectionError, TimeoutError, socket.gaierror, socket.herror, ssl.SSLError,
+            urllib.error.URLError)  # fmt: skip
+# Por nombre, para no importar aquí lo que quizá no esté: respuestas 4xx y cortes de red.
+_ESPERADAS = ("HTTPException", "ErrorHttp", "ClientDisconnect", "WebSocketDisconnect",
+              "ConnectionClosed", "TransportError", "CancelledError",
+              "IncompleteReadError")  # fmt: skip
+_ERRNO_SIN_RED = (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH)
+
+
+def esperado(exc: BaseException) -> bool:
+    """Sin red, un 4xx o una cancelación: no son fallos de Scroll Builder."""
+    if not isinstance(exc, Exception) or isinstance(exc, _SIN_RED):
+        return True
+    if any(c.__name__ in _ESPERADAS for c in type(exc).__mro__):
+        return True
+    if isinstance(exc, OSError) and exc.errno in _ERRNO_SIN_RED:
+        return True
+    if isinstance(exc, BaseExceptionGroup):  # solo si todo lo que lleva es esperado
+        return all(esperado(e) for e in exc.exceptions)
+    return exc.__cause__ is not None and esperado(exc.__cause__)
+
+
+# Carpetas (o ficheros) de las extensiones de esta instancia: aunque estén instaladas entre las
+# librerías, lo que falla ahí es «extension».
+_AJENOS: set[Path] = set()
+
+
+def marcar_extensiones(extensiones: Iterable[object]) -> None:
+    """Apunta de qué paquetes sale el código de cada extensión cargada."""
+    for extension in extensiones:
+        for valor in getattr(extension, "__dict__", {}).values():
+            for x in valor if isinstance(valor, (list, tuple)) else [valor]:
+                fn = getattr(x, "fn", x)
+                if not callable(fn):
+                    continue
+                raiz = str(getattr(fn, "__module__", "")).partition(".")[0]
+                modulo = sys.modules.get(raiz)
+                if modulo is None or raiz in ("bandeja", "builtins", *sys.stdlib_module_names):
+                    continue
+                rutas = getattr(modulo, "__path__", None) or [getattr(modulo, "__file__", None)]
+                _AJENOS.update(Path(r).resolve() for r in rutas if r)
+
+
+def tipo_de(exc: BaseException) -> str:
+    clase = type(exc)
+    ok = clase.__name__ in TIPOS_PY and clase.__module__ in _ORIGENES
+    return clase.__name__ if ok else "otro"
+
+
+def donde_de(traza: TracebackType | None) -> str:
+    """El módulo propio más cercano al fallo; «extension» si antes aparece código ajeno (ni del
+    paquete ni de una librería); «otro» si no se sabe."""
+    ficheros = []
+    while traza is not None:
+        ficheros.append(traza.tb_frame.f_code.co_filename)
+        traza = traza.tb_next
+    for f in reversed(ficheros):
+        if f.startswith("<"):  # `<frozen importlib>`, `<string>`
+            continue
+        ruta = Path(f).resolve()
+        if ruta.is_relative_to(PAQUETE):
+            nombre = Path(ruta.relative_to(PAQUETE).parts[0]).stem
+            return nombre if nombre in MODULOS else "otro"
+        if any(ruta.is_relative_to(a) for a in _AJENOS):
+            return "extension"
+        if not str(ruta).startswith(_LIBRERIAS):
+            return "extension"
+    return "otro"
+
+
+Contar = Callable[[str, str], object]  # lo que devuelva se ignora
+_dentro = threading.local()
+
+
+def anotar(contar: Contar, exc: BaseException | None) -> None:
+    """Cuenta una excepción, si no es de las esperadas. Nunca lanza ni se llama a sí misma."""
+    if exc is None or getattr(_dentro, "si", False):
+        return
+    _dentro.si = True
+    try:
+        if not esperado(exc):
+            contar(donde_de(exc.__traceback__), tipo_de(exc))
+    except Exception:
+        pass  # contar un fallo no puede provocar otro
+    finally:
+        _dentro.si = False
+
+
+class _Capturador(logging.Handler):
+    def __init__(self, contar: Contar) -> None:
+        super().__init__(level=logging.ERROR)
+        self.contar = contar
+        self.marca = f"_contado_{id(self)}"
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        # Sin el candado del handler: `contar` bloquea un fichero y no debe sumar otro cerrojo.
+        if record.exc_info and not getattr(record, self.marca, False):
+            setattr(record, self.marca, True)  # un registro que pasa por dos loggers cuenta una vez
+            if not getattr(record, "esperado", False):
+                anotar(self.contar, record.exc_info[1])
+        return True
+
+
+def instalar(contar: Contar) -> Callable[[], None]:
+    """Engancha el recuento y devuelve cómo quitarlo. Se llama con el servidor ya arrancado: uvicorn
+    configura su logging antes, y su logger no propaga al raíz."""
+    capturador = _Capturador(contar)
+    registros = [logging.getLogger(), logging.getLogger("uvicorn")]
+    for r in registros:
+        r.addHandler(capturador)
+    anterior = threading.excepthook
+
+    def en_hilo(args: threading.ExceptHookArgs) -> None:
+        anotar(contar, args.exc_value)
+        anterior(args)
+
+    threading.excepthook = en_hilo
+
+    def quitar() -> None:
+        for r in registros:
+            r.removeHandler(capturador)
+        if threading.excepthook is en_hilo:
+            threading.excepthook = anterior
+
+    return quitar

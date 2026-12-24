@@ -45,6 +45,7 @@ import uuid
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Collection, Coroutine, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,9 @@ from bandeja import (
     telemetria,
     titulos,
 )
+from bandeja.acumulado import contiene, restaurado
+from bandeja.acumulado import restar as _restar
+from bandeja.acumulado import sumar as _sumar
 from bandeja.adjuntos import Adjuntos, bloque
 from bandeja.bases import Bases
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
@@ -249,6 +253,25 @@ SKILLS_PLUGIN = Path(__file__).resolve().parent / "skills_plugin"
 
 def ahora_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+@cache
+def skills_propias() -> PaqueteClaude:
+    """Las que trae Scroll Builder (`skills_plugin`), con lo que dice de ellas su cabecera."""
+    nombre = nombre_plugin(SKILLS_PLUGIN) or "bandeja"
+    skills = []
+    for ruta in sorted((SKILLS_PLUGIN / "skills").glob("*/SKILL.md")):
+        m = re.search(r"^description: (.+)$", ruta.read_text("utf-8"), re.M)
+        skills.append((f"{nombre}:{ruta.parent.name}", m[1].strip() if m else ""))
+    return PaqueteClaude(SKILLS_PLUGIN, skills, "Scroll Builder", logo="/static/icon.svg")
+
+
+def pide_propia(prompt: str) -> bool:
+    """¿El mensaje empieza por una skill de Scroll Builder («/bandeja:area-tech» o «/area-tech»)?"""
+    m = re.match(r"\s*/([\w:-]+)(?=\s|$)", prompt)
+    if m is None:
+        return False
+    return any(m[1] in (o, o.partition(":")[2]) for o in skills_propias().ordenes)
 
 
 def nombre_plugin(plugin_dir: Path) -> str | None:
@@ -523,36 +546,6 @@ def mensaje_stdin(rid: str, texto: str, ya: bool = False) -> bytes:
         **({"priority": "now", "origin": {"kind": "human"}} if ya else {}),
     }
     return (json.dumps(linea, ensure_ascii=False) + "\n").encode()
-
-
-def _restar(
-    total: dict[str, dict[str, int]], base: dict[str, dict[str, int]]
-) -> dict[str, dict[str, int]]:
-    """Tokens de un run que comparte proceso: el `result` suma todo lo del proceso."""
-    out: dict[str, dict[str, int]] = {}
-    for modelo, t in total.items():
-        previo = base.get(modelo, {})
-        resto = {k: max(0, v - previo.get(k, 0)) for k, v in t.items()}
-        if any(resto.values()):
-            out[modelo] = resto
-    return out
-
-
-def _sumar(a: dict[str, dict[str, int]], b: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
-    out = {modelo: dict(t) for modelo, t in a.items()}
-    for modelo, t in b.items():
-        previo = out.get(modelo, {})
-        out[modelo] = {k: previo.get(k, 0) + v for k, v in t.items()}
-    return out
-
-
-def _trae_lo_de_antes(total: dict[str, dict[str, int]], base: dict[str, dict[str, int]]) -> bool:
-    """Si el `result` incluye `base`. Con `--resume`, `claude` suma los turnos anteriores; si no
-    los ha podido recuperar, el total se queda muy por debajo y es entero de este run. El margen
-    cubre que `base` salga estimada tras un turno cortado."""
-    return sum(map(sum, (t.values() for t in total.values()))) >= 0.9 * sum(
-        map(sum, (t.values() for t in base.values()))
-    )
 
 
 def _tokens(model_usage: dict[str, Any]) -> dict[str, dict[str, int]]:
@@ -831,6 +824,8 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
         ev["skillsPlugins"] = run["skillsPlugins"]
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
+        if run.get("tambienRespondeA"):  # un grupo de preguntas
+            ev["tambienRespondeA"] = run["tambienRespondeA"]
     return ev
 
 
@@ -1580,11 +1575,13 @@ class Runner:
         responde_a: str | None = None,
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
+        tambien_responde_a: list[str] | None = None,
     ) -> str:
         """Encola `prompt`; `display` es lo que verá el usuario en el chat (si no, el prompt).
 
         `responde_a` es el `tool_use_id` de la pregunta con botones que contesta este mensaje, y
         `respuestas` lo que eligió (para marcar la tarjeta como respondida).
+        `tambien_responde_a`: las demás preguntas de un grupo que este mensaje cierra.
 
         `adjuntos` (de `Adjuntos.resolver`) van al final del prompt con su ruta, solo en lo que
         recibe `claude`: el run guarda el prompt y los adjuntos sin las rutas del PC.
@@ -1611,6 +1608,11 @@ class Runner:
                 **({"display": display} if display is not None else {}),
                 **({"adjuntos": [Adjuntos.publico(a) for a in adjuntos]} if adjuntos else {}),
                 **({"respondeA": responde_a} if responde_a else {}),
+                **(
+                    {"tambienRespondeA": list(tambien_responde_a)}
+                    if responde_a and tambien_responde_a
+                    else {}
+                ),
                 **({"respuestas": respuestas} if responde_a and respuestas else {}),
                 **({"origen": origen} if origen else {}),
                 "tipo": tipo,
@@ -2011,7 +2013,9 @@ class Runner:
                 regla_brevedad=regla_brevedad,
                 escuchas=escuchas,
                 entorno_mcp=_entorno_mcp(self.store, session_id, self._config_efectiva()),
-                skills=skills,
+                # Las de Scroll Builder, solo si el mensaje pide una: sus descripciones no se
+                # pagan en cada chat sin proyecto.
+                skills=[*skills, *([skills_propias()] if pide_propia(prompt) else [])],
                 reglas_sesion=reglas_sesion,
             )
             argv[0] = self.claude_bin
@@ -2153,18 +2157,24 @@ class Runner:
 
     def _acumulado(self, session_id: str) -> dict[str, dict[str, int]] | None:
         """Los tokens que `claude` ya lleva sumados en esta conversación, según sus runs."""
+        previos = self._acumulados(session_id)
+        return previos[-1] if previos else None
+
+    def _acumulados(self, session_id: str) -> list[dict[str, dict[str, int]]]:
+        """El total acumulado tras cada run acabado, del más antiguo al último."""
         runs = [
             d["data"]
             for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
             if d["data"].get("motor") not in ("codex", "opencode") and d["data"].get("endedAt")
         ]
-        for run in sorted(runs, key=lambda r: str(r["endedAt"]), reverse=True):
+        out = []
+        for run in sorted(runs, key=lambda r: str(r["endedAt"])):
             if "tokensAcumulados" in run:
-                return dict(run["tokensAcumulados"])
+                out.append(dict(run["tokensAcumulados"]))
             # Runs de antes de guardarlo: su `result` completo es la base más lo suyo.
-            if run.get("tokens") and not run.get("tokensParciales"):
-                return _sumar(run.get("tokensBase") or {}, run["tokens"])
-        return None
+            elif run.get("tokens") and not run.get("tokensParciales"):
+                out.append(_sumar(run.get("tokensBase") or {}, run["tokens"]))
+        return out
 
     def _cadena_opencode(self, session_id: str, rid: str, s: dict[str, Any]) -> list[str]:
         """Los modelos de Codex u OpenCode con los que corre este run, o `[]` si corre con Claude.
@@ -2766,9 +2776,10 @@ class Runner:
                 cambios["seguir"] = resultado["seguir"]
             cambios["result"] = str(resultado.get("result") or "")[:RESULTADO_MAX]
             total = _tokens(resultado.get("modelUsage") or {})
-            cambios["tokens"] = (
-                _restar(total, base) if base and _trae_lo_de_antes(total, base) else total
-            )
+            antes = base or None
+            if base and not contiene(total, base):  # retomó desde un turno anterior, o de cero
+                antes = restaurado(total, [*self._acumulados(session_id), base])
+            cambios["tokens"] = _restar(total, antes) if antes else total
             if total:  # un `result` sin uso no borra lo que ya se llevaba
                 cambios["tokensAcumulados"] = total
                 if base is not None:

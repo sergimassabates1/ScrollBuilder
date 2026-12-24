@@ -426,6 +426,24 @@
     const p = String(pasos[0].pregunta || "").trim();
     return p && plano(p) !== plano(c.titulo) && plano(p) !== plano(c.texto) ? p : "";
   }
+  // El título de un post es la decisión («¿Autorizas 5 €?») y el nombre de la cosa pasa a `nombre`. Sin pregunta propia, el de siempre.
+  function tituloDePost(c) {
+    const p = preguntaDePost(c), titulo = String((c && c.titulo) || "");
+    return p ? { titulo: p, nombre: titulo } : { titulo, nombre: "" };
+  }
+  // Dos opciones cortas caben una al lado de la otra en el móvil; con una etiqueta más larga, cada una en su fila para no cortarla.
+  const ETIQUETA_CORTA = 18;
+  function enDosColumnas(c) {
+    const pasos = (c && c.pasos) || [];
+    if (!c || c.tipo !== "pregunta" || pasos.length !== 1 || pasos[0].multi) return false;
+    const ops = pasos[0].opciones || [];
+    return ops.length === 2 && ops.every((o) => String(o.label || "").length <= ETIQUETA_CORTA);
+  }
+  // La imagen va en pequeño si solo acompaña: una decisión con una sola imagen y sin imágenes en las opciones (esas se eligen mirando).
+  function conMiniatura(c, medios) {
+    return !!c && (c.tipo === "pregunta" || c.tipo === "sino") && (medios || []).length === 1 && medios[0].clase === "imagen"
+      && !(c.pasos || []).some((p) => (p.opciones || []).some((o) => o.imagen));
+  }
 
   // --- los tipos de una extensión ----------------------------------------------------------------------------------------
   // `def`: `{ id, nombre, sello, detalle, respuestas: [nombres], despues?: id del tipo tras el que va en «Qué incluye»,
@@ -444,7 +462,82 @@
     if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
+  // --- el grupo de preguntas (bandeja/DESIGN.md «Grupo de preguntas») ------------------
+  // Varias preguntas seguidas de una conversación son una sola carta: se marcan una a una y se mandan juntas. Esta función se aplica a las
+  // cartas ya repartidas, ANTES de contarlas, de agruparlas por proyecto y de pintar el feed y los montones, para que «Mazo · N cartas»
+  // cuente 1. Es pura: mismo reparto, mismo grupo.
+  const GRUPO_MAX = 6; // tope de preguntas por grupo: la 7.ª abre otro
+  // Entra una pregunta con botones de una conversación (`chat`, tipo Pregunta o Sí/No) que se contesta eligiendo: ni un permiso (bloquea una
+  // herramienta y se contesta ya) ni un aviso para leer (se da por visto).
+  const entraEnGrupo = (c) => !!c && c.fuente === "chat" && !!c.sesion && (c.tipo === "pregunta" || c.tipo === "sino") && (c.pasos || []).length > 0
+    && !(c.pasos || []).some((p) => p.informativo || p.permiso);
+  // Si una pregunta del grupo se contesta tocando (legal, irreversible, dinero) y por qué: lo mismo que `pideTocar`, pregunta a pregunta.
+  function tocaDe(c, k) {
+    if (c.pasos.length === 1) return pideTocar(c);
+    const p = c.pasos[k], it = c.dato || {}, q = (it.questions || [])[k];
+    // lo de la carta entera (su título, su «para qué», `legal`, `irreversible`, `vence`) vale para su primera pregunta; las demás, solo lo suyo
+    const base = k === 0 ? { titulo: c.titulo, texto: c.texto, detalle: c.detalle, dato: { ...it, questions: q ? [q] : [] } } : { titulo: p.pregunta, texto: "", detalle: [], dato: { ...it, questions: q ? [q] : [], por_que: null, legal: undefined, irreversible: undefined } };
+    return pideTocar({ tipo: c.tipo, pasos: [p], ...base });
+  }
+  const msDe = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
+  function cartaGrupo(items) {
+    const primera = items[0];
+    const pasos = [];
+    items.forEach((c, de) => c.pasos.forEach((p, k) => pasos.push({
+      ...p, id: `${c.key}#${k}`, origen: c.key, de, toca: tocaDe(c, k),
+      // lo que se ve de cada pregunta (diapositiva): la primera de cada carta, con su título, su «para qué» y su detalle; las demás, su enunciado
+      titulo: k === 0 ? c.titulo : p.pregunta, texto: k === 0 ? c.texto : "", detalle: k === 0 ? c.detalle : [], medios: k === 0 ? c.medios : [], cifras: k === 0 ? c.cifras : [],
+    })));
+    const motivos = [...new Set(items.flatMap((c) => c.motivos || []))];
+    return {
+      ...primera,
+      // clave estable: la de la sesión y la de su primera pregunta (los borradores no se pierden si el grupo crece)
+      // una sola carta con varias preguntas conserva su clave
+      key: items.length === 1 ? primera.key : `g:${primera.sesion}:${primera.key}`,
+      tipo: "pregunta", prioridad: Math.min(...items.map((c) => c.prioridad)), motivos,
+      since: items.reduce((a, c) => (msDe(c.since) < msDe(a) ? c.since : a), primera.since),
+      pasos, medios: [], detalle: [], cifras: [], titulo: primera.titulo, texto: primera.texto,
+      grupo: {
+        n: pasos.length, keys: items.map((c) => c.key), items: items.map((c) => ({ key: c.key, id: c.id, dato: c.dato, n: c.pasos.length })),
+        // lo que obliga a repintar: las preguntas que lo forman, sus textos y sus opciones
+        firma: JSON.stringify(items.map((c) => [c.key, c.titulo, c.texto, c.detalle, (c.dato && c.dato.version) || 0, c.pasos.map((p) => [p.pregunta, p.multi, p.opciones.map((o) => [o.label, o.efecto, o.rec])])])),
+      },
+    };
+  }
+  // `cartas`: lo repartido, en su orden. Devuelve lo mismo con cada grupo como UNA carta (la del lugar de su primera pregunta). Una pregunta
+  // sola, sin varios pasos, sigue como carta normal; una carta de hoy con varios pasos es el mismo componente (sus pasos son las preguntas).
+  function agruparPreguntas(cartas) {
+    const lista = cartas || [];
+    // por conversación y proyecto, de la más antigua a la más reciente; otra carta pendiente de esa conversación corta la racha
+    const porSesion = new Map();
+    for (const c of lista) if (c && c.sesion) { if (!porSesion.has(c.sesion)) porSesion.set(c.sesion, []); porSesion.get(c.sesion).push(c); }
+    const grupoDe = new Map(); // clave de una carta -> el grupo (lista de cartas) en que va
+    for (const delaSesion of porSesion.values()) {
+      const orden = [...delaSesion].sort((a, b) => msDe(a.since) - msDe(b.since) || (a.key < b.key ? -1 : 1));
+      let racha = [], pasos = 0;
+      const cerrar = () => { if (racha.length) { const g = racha; racha = []; pasos = 0; if (g.reduce((n, c) => n + c.pasos.length, 0) > 1) for (const c of g) grupoDe.set(c.key, g); } };
+      for (const c of orden) {
+        if (!entraEnGrupo(c)) { cerrar(); continue; } // otra carta de esa conversación (una imagen, un permiso, un aviso): corta
+        if (racha.length && (c.scope !== racha[0].scope || pasos + c.pasos.length > GRUPO_MAX)) cerrar(); // otro proyecto, o el tope: otro grupo
+        racha.push(c); pasos += c.pasos.length;
+      }
+      cerrar();
+    }
+    const hechos = new Set();
+    const out = [];
+    for (const c of lista) {
+      const g = c && grupoDe.get(c.key);
+      if (!g) { out.push(c); continue; }
+      if (hechos.has(g)) continue;
+      hechos.add(g);
+      out.push(cartaGrupo(g));
+    }
+    // el grupo ocupa el sitio de su pregunta más prioritaria y antigua: el orden del reparto (prioridad y antigüedad) se mantiene
+    const ms = (v) => msDe(v);
+    return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
+  }
+
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

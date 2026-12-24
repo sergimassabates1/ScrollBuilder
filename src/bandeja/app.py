@@ -58,6 +58,7 @@ from bandeja import (
     pareto,
     pedir_permiso,
     permisos_web,
+    pesos,
     proyectos,
     proyectos_web,
     skills,
@@ -142,6 +143,8 @@ TITULO_EDITADO_MAX = 120
 # `cid`: lo pone la web al guardar el mensaje en el móvil, para reenviarlo sin duplicarlo
 ID_MENSAJE = re.compile(r"[A-Za-z0-9-]{8,64}")
 RESPUESTAS_MAX = 4  # preguntas por tarjeta y opciones elegidas por pregunta
+# preguntas de un grupo (tarjetas de una conversación) que se contestan con un solo mensaje
+GRUPO_MAX = 6
 # Lo que la web pinta como tablero. Nunca `runs` ni `sessions`: son internas del núcleo.
 LOGOS_DIR = Path(__file__).parent / "integraciones_web" / "logos"
 COLECCIONES_TABLERO = ("scopes", "roles", "goals", "tasks", "config", "gpu")
@@ -624,6 +627,8 @@ def crear_app(
                 "usuario": usuario,
                 "csrf": auth.csrf_para(token),
                 "modelos": await asyncio.to_thread(_modelos_chat),
+                # Peso de cada modelo en el límite de uso: el aviso de coste del chat lo formatea.
+                "pesos": pesos.para_web(),
                 # La conversación nueva sale con Codex sin elegirlo: la web avisa de sus límites.
                 **({"codexPorDefecto": True} if _codex_por_defecto() else {}),
                 # Con el que empieza una conversación sin proyecto (las demás, en /api/scopes).
@@ -1288,14 +1293,14 @@ def crear_app(
             )
         return JSONResponse({"cambiadas": sesiones_.marcar_vistas(store, v, _ahora())})
 
-    def _respuestas(body: dict[str, Any]) -> list[dict[str, Any]]:
+    def _respuestas(body: dict[str, Any], maximo: int = RESPUESTAS_MAX) -> list[dict[str, Any]]:
         """Lo que el usuario eligió en la tarjeta, validado y recortado: la tarjeta lo usa
         para marcar lo elegido al recargar, y el modelo recibe el mismo dato en `texto`."""
         brutas = body.get("respuestas")
         if brutas is None:
             return []
-        if not isinstance(brutas, list) or len(brutas) > RESPUESTAS_MAX:
-            raise ValueError(i18n.t("respuestas debe ser una lista de hasta 4"))
+        if not isinstance(brutas, list) or len(brutas) > maximo:
+            raise ValueError(i18n.t("respuestas debe ser una lista de hasta {n}").format(n=maximo))
         out = []
         for r in brutas:
             elegidas = r.get("elegidas") if isinstance(r, dict) else None
@@ -1328,15 +1333,30 @@ def crear_app(
         if previo is not None:  # reenvío de un mensaje que el PC ya recibió: la misma respuesta
             return JSONResponse({"run": _run(previo)})
         responde_a = body.get("respondeA")
-        if responde_a is not None and (
+        # un grupo de preguntas seguidas se contesta con UN mensaje: `respondeA` lleva la
+        # lista de ids (de 2 a `GRUPO_MAX`, sin repetir). El run guarda la primera en `respondeA` y
+        # el resto en `tambienRespondeA`.
+        tambien: list[str] = []
+        if isinstance(responde_a, list):
+            ids = responde_a
+            if (
+                not 2 <= len(ids) <= GRUPO_MAX
+                or len(set(ids)) != len(ids)
+                or not all(isinstance(i, str) and i and len(i) <= 100 for i in ids)
+            ):
+                raise ValueError(f"respondeA debe ser un id o una lista de 2 a {GRUPO_MAX} ids")
+            responde_a, tambien = ids[0], ids[1:]
+        elif responde_a is not None and (
             not isinstance(responde_a, str) or not responde_a or len(responde_a) > 100
         ):
             raise ValueError(i18n.t("respondeA debe ser el id de la pregunta"))
-        respuestas = _respuestas(body) if responde_a else []
+        maximo = GRUPO_MAX if tambien else RESPUESTAS_MAX
+        respuestas = _respuestas(body, maximo) if responde_a else []
         # Sin `await` entre esta comprobación y `runner.start` (que escribe el run al momento):
         # dos dispositivos contestando a la vez no cuelan dos respuestas a la misma pregunta.
+        contestadas = {responde_a, *tambien}
         if responde_a and any(
-            d["data"].get("respondeA") == responde_a
+            contestadas & {d["data"].get("respondeA"), *(d["data"].get("tambienRespondeA") or [])}
             for d in store.query("runs", [("session", "==", sid)], sin=("steps",))
         ):
             return JSONResponse(
@@ -1362,8 +1382,10 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
+        # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
+        grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
         rid = await runner.start(
-            sid, texto, adjuntos=adjuntos, responde_a=responde_a, respuestas=respuestas
+            sid, texto, adjuntos=adjuntos, responde_a=responde_a, respuestas=respuestas, **grupo
         )
         _marcar_cid(rid, cid)
         if "borrador" in (store.get("sessions", sid) or {"data": {}})["data"]:  # ya se envió
@@ -1468,10 +1490,13 @@ def crear_app(
         sid = request.path_params["id"]
 
         async def flujo() -> AsyncIterator[str]:
-            yield ": conectado\n\n"
             eventos = runner.subscribe(sid).__aiter__()
-            siguiente: asyncio.Future[dict[str, Any]] | None = None
+            # Suscrito antes del primer byte: la web pide al abrirse lo ya acabado, sin hueco.
+            siguiente: asyncio.Future[dict[str, Any]] | None = asyncio.ensure_future(
+                eventos.__anext__()
+            )
             try:
+                yield ": conectado\n\n"
                 while True:
                     if siguiente is None:
                         siguiente = asyncio.ensure_future(eventos.__anext__())

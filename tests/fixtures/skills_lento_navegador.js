@@ -17,13 +17,13 @@ const [base, carpeta, suelta] = process.argv.slice(3);
   await p.locator('[data-view="chat"]:visible').first().click();
   await p.locator(".c-ses", { hasText: "Charla" }).click();
   const ta = p.locator(".c-componer textarea"), nota = p.locator(".sk-nota");
-  const nombres = () => p.locator(".sk-fila b").allInnerTexts();
+  const nombres = async () => { await p.waitForTimeout(200); return p.locator(".sk-fila b").allInnerTexts(); };
   await ta.click();
   await ta.pressSequentially("/");
   await p.locator(".sk-fila").first().waitFor();
   out.antes = { filas: await nombres(), nota: await nota.innerText() };
   await p.screenshot({ path: `${carpeta}/skills-cargando.png` });
-  await ta.pressSequentially("di"); // de las que hay, ninguna: no dice que no exista
+  await ta.pressSequentially("diseno"); // de las que hay, ninguna: no dice que no exista
   out.sinCoincidir = { filas: await nombres(), nota: await nota.innerText() };
   await ta.fill("/");
   await ta.press("ArrowDown");

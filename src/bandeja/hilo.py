@@ -574,14 +574,19 @@ class Pasos:
 
     def pregunta_en_texto(self, run_id: str) -> str | None:
         """Si el turno acabó con una pregunta al usuario escrita en texto plano (sin la herramienta
-        de preguntas), la añade como tarjeta informativa para que llegue también al mazo y no se
-        quede dentro de la conversación. Devuelve el id del paso, o None si no hay pregunta.
+        de preguntas), la añade como tarjeta con respuestas (`_opciones_de_texto`) para que llegue
+        también al mazo y su respuesta vuelva a la conversación. Devuelve el id del paso, o None si
+        no hay pregunta.
 
         Solo cuenta el último párrafo del último texto, desde su último «¿», y si acaba en «?».
         Una pregunta con botones, de permiso o de bloqueo ya enviada la deja como está."""
         if self.ultima_pregunta() is not None or not self._pasos:
             return None
-        if any(p.get("visual") or p.get("visuales") for p in self._pasos):
+        if any(
+            p.get("visuales") or (p.get("visual") and p["visual"].get("para") != "prueba")
+            for p in self._pasos
+            if not p.get("isError")  # una llamada rechazada no enseñó nada
+        ):
             return (
                 None  # el bucle visual ya tiene su carta («Por juzgar»): no la sustituye un aviso
             )
@@ -603,8 +608,7 @@ class Pasos:
                 "question": _corta(texto, preguntas.TITULO_MAX),
                 "header": "Pregunta",
                 "multiSelect": False,
-                "options": [dict(preguntas.OPCION_INFORMATIVA)],
-                "informativo": True,
+                "options": _opciones_de_texto(texto),
             }
         ]
         self._pasos.append(
@@ -627,6 +631,37 @@ class Pasos:
             if paso.get("pregunta") and paso.get("id"):
                 return str(paso["id"])
         return None
+
+
+# Empieza por un interrogativo («¿Qué…?», «¿A cuál…?», «Which…?»): no se contesta con sí o no.
+_ABIERTA = re.compile(
+    r"^¿?\s*(?:(?:y|a|con|de|en|para|por|entonces)\s+){0,2}"
+    r"(?:qué|cuál(?:es)?|cómo|cuándo|a?dónde|quién(?:es)?|cuánt[oa]s?|"
+    r"what|which|how|when|where|who|why)\b",
+    re.IGNORECASE,
+)
+# Da a elegir («¿Lo hago o espero?»); «¿… o no?» sigue siendo de sí o no.
+_ALTERNATIVA = re.compile(r"\s(?:o|u|or)\s(?!(?:no|not)\b)", re.IGNORECASE)
+
+
+def _opciones_de_texto(texto: str) -> list[dict[str, str]]:
+    """Las respuestas de una pregunta escrita en texto. «Sí / No» solo si se puede contestar así;
+    si pide un dato o da a elegir, se deja en manos de Claude o se para. Con otra respuesta, el
+    usuario la escribe («Otra…», que ya trae toda pregunta)."""
+    # La última frase: desde su «¿» o, en inglés, desde el último punto.
+    desde = texto.rfind("¿")
+    frase = texto[desde:] if desde >= 0 else re.split(r"(?<=[.!?:])\s+", texto)[-1]
+    if _ABIERTA.match(frase) or _ALTERNATIVA.search(frase):
+        opciones = (
+            (i18n.t("Lo que recomiendes"), i18n.t("Claude sigue con lo que él recomienda")),
+            (i18n.t("Ahora no"), i18n.t("Claude lo deja como está")),
+        )
+    else:
+        opciones = (
+            (i18n.t("Sí"), i18n.t("Claude sigue con lo que propone")),
+            (i18n.t("No"), i18n.t("Claude no lo hace")),
+        )
+    return [{"label": label, "description": efecto} for label, efecto in opciones]
 
 
 def _skill_del_turno(pasos: Sequence[Any]) -> str | None:
@@ -671,6 +706,8 @@ def mensajes(
                 "adjuntos": r.get("adjuntos") or [],
                 # Este mensaje contesta a la pregunta con botones `respondeA`.
                 "respondeA": r.get("respondeA"),
+                # las demás preguntas de un grupo que este mensaje también contesta.
+                "tambienRespondeA": r.get("tambienRespondeA") or [],
                 "respuestas": r.get("respuestas"),
                 # Automática que cargó skills de estos plugins.
                 "skillsPlugins": r.get("skillsPlugins") or [],

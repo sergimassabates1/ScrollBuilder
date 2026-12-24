@@ -175,3 +175,13 @@ test("si no se puede guardar, lo dice y no insiste sin fin", async () => {
     assert.equal(P.avisos.length, 1);
   }
 });
+
+// Si el aviso no dice de quién es la cita dudosa, hay que revisar la agenda entera para encontrarla.
+test("el aviso nombra a cada cliente con una cita sin aclarar", () => {
+  const A = agenda();
+  A.oir(dicho("1", dora(HOY, "17:00")));
+  A.oir(dicho("2", dora(HOY, "5pm")));
+  assert.equal(A.avisos.at(-1), "La cita de Dora no ha quedado clara: revísala.");
+  A.oir(dicho("3", dora(HOY, ""), { ...dora(HOY, ""), cliente: "Eva" }, { ...dora(HOY, ""), cliente: "" }));
+  assert.equal(A.avisos.at(-1), "Revisa las citas de Dora, Eva y 1 más: no han quedado claras.");
+});

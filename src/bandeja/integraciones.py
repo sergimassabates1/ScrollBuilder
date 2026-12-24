@@ -159,12 +159,36 @@ Prueba = tuple[str, Mapping[str, Any] | None]
 
 
 @dataclass(frozen=True)
+class Consentimiento:
+    """El «sí» explícito que pide un proveedor antes de recibir datos de la persona (regla 3 de
+    `CLAUDE.md`: nada sale del equipo sin un sí). No es un aviso: es una casilla propia, junto a la
+    clave, que se guarda **por proveedor** y sin la cual quien lo usa no manda nada.
+
+    `texto`: qué se envía y a quién; `region`: dónde se procesa. `version` sube cuando cambia el
+    texto o el destino (se vuelve a preguntar). `previo`: el dueño de la instalación ya lo dio
+    antes de que existiera la casilla (sus llamadas hechas con su clave): cuenta como dado y no se
+    le pide otro."""
+
+    texto: str
+    region: str
+    version: int = 1
+    previo: bool = False
+
+    def vigente(self, conf: Mapping[str, Any]) -> bool:
+        """¿Hay un sí de esta versión del texto en lo guardado del proveedor (`conf`)?"""
+        if self.previo:
+            return True
+        dado = conf.get("consentimiento")
+        return isinstance(dado, Mapping) and dado.get("version") == self.version
+
+
+@dataclass(frozen=True)
 class Integracion:
     """Un proveedor que una extensión da de alta en Integraciones (imágenes, voz…).
 
     Qué campos se pueden guardar sale de lo que declara: `clave` siempre; `modelo` si hay
     `modelos`; `topeEur` si hay `tope_defecto_eur`; `activo` si es `activable` (solo uno de los
-    activables a la vez)."""
+    activables a la vez); `consentimiento` si pide un sí explícito (`Consentimiento`)."""
 
     id: str
     nombre: str
@@ -185,6 +209,7 @@ class Integracion:
     # Gasto del mes (`{"eur": float, "llamadas": int}`) y «Probar» (lanza `ErrorIntegracion`).
     gasto: Callable[[datetime], Mapping[str, Any]] | None = None
     probar: Callable[[Mapping[str, Any]], Prueba] | None = None
+    consentimiento: Consentimiento | None = None  # None: no manda datos de la persona a nadie
 
     @property
     def campos(self) -> tuple[str, ...]:
@@ -194,7 +219,15 @@ class Integracion:
             *(("modelo",) if self.modelos or self.url_defecto else ()),
             *(("topeEur",) if self.tope_defecto_eur is not None else ()),
             *(("activo",) if self.activable else ()),
+            *(("consentimiento",) if self.consentimiento is not None else ()),
         )
+
+    def consentido(self, conf: Mapping[str, Any]) -> bool:
+        """¿Hay un sí vigente? Sin `consentimiento` declarado no hace falta. `conf` es lo guardado
+        de este proveedor: `consentimiento: {version, at}` si la persona marcó la casilla de esta
+        versión del texto."""
+        c = self.consentimiento
+        return True if c is None else c.vigente(conf)
 
 
 def _probar_opencode(nombre: str) -> Callable[[Mapping[str, Any]], Prueba]:
@@ -359,6 +392,11 @@ class Integraciones:
                 return str(nombre)
         return None
 
+    def consentido(self, nombre: str) -> bool:
+        """¿La persona dio su sí a mandar sus datos a este proveedor? (Para los que lo piden.)"""
+        d = self.catalogo.get(nombre)
+        return d.consentido(self.proveedor(nombre)) if d is not None else False
+
     def tope_eur(self, nombre: str) -> float:
         """El tope mensual en euros de un proveedor (el de serie si no hay o no vale)."""
         d = self.catalogo.get(nombre)
@@ -464,6 +502,13 @@ class Integraciones:
             conf.setdefault("modelo", d.modelo_defecto)
         if d.tope_defecto_eur is not None:
             conf.setdefault("topeEur", d.tope_defecto_eur)
+        if "consentimiento" in cambios:
+            if not isinstance(cambios["consentimiento"], bool):
+                raise ValueError(i18n.t("consentimiento debe ser true o false"))
+            if cambios["consentimiento"] and d.consentimiento is not None:
+                conf["consentimiento"] = {"version": d.consentimiento.version, "at": _iso(ahora)}
+            else:
+                conf.pop("consentimiento", None)  # retirar el sí es siempre posible
         conf["actualizadoAt"] = _iso(ahora)
         datos["proveedores"][nombre] = conf
         self._escribir(datos)
@@ -582,6 +627,14 @@ class Integraciones:
             fila["llamadasMes"] = int(gasto.get("llamadas") or 0)
         if d.estimado:
             fila["estimado"] = True
+        if d.consentimiento is not None:
+            fila["consentimiento"] = {
+                "texto": d.consentimiento.texto,
+                "region": d.consentimiento.region,
+                "version": d.consentimiento.version,
+                "previo": d.consentimiento.previo,
+                "dado": d.consentido(conf),
+            }
         if d.gasto_url:
             fila["gastoUrl"] = d.gasto_url
         fila["error"] = conf.get("error")

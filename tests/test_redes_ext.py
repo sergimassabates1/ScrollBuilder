@@ -91,7 +91,7 @@ def test_un_plugin_sin_permiso_o_en_otra_red_no_puede(c: TestClient) -> None:
     r = c.post("/api/plugins/mudo/llamar", json={"metodo": "redes.ver"})
     assert (r.status_code, r.json()["error"]) == (403, "sin_permiso")
     for id_, red in (("mudo", "x"), ("pub", "linkedin")):
-        for que in ("preparar", "publicar"):
+        for que in ("preparar", "publicar", "cifras"):
             r = c.post(f"/api/plugins/{id_}/redes/{que}", json={"red": red, "ref": "a"})
             assert (r.status_code, r.json()["error"]) == (403, "sin_permiso")
 
@@ -102,11 +102,12 @@ def test_sin_sesion_y_sin_csrf(c: TestClient) -> None:
         "/api/redes/x/desconectar",
         "/api/plugins/pub/redes/preparar",
         "/api/plugins/pub/redes/publicar",
+        "/api/plugins/pub/redes/cifras",
     )
     del c.headers["x-csrf"]
-    assert [c.post(r, json={}).status_code for r in rutas] == [403] * 4
+    assert [c.post(r, json={}).status_code for r in rutas] == [403] * 5
     c.cookies.clear()
-    assert [c.post(r, json={}).status_code for r in rutas] == [401] * 4
+    assert [c.post(r, json={}).status_code for r in rutas] == [401] * 5
     assert c.get("/api/redes/x").status_code == c.get("/api/redes/envios/a").status_code == 401
 
 

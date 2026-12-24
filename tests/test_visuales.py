@@ -366,7 +366,8 @@ def test_entorno_del_run_lleva_carpeta_y_raices(tmp_path: Path) -> None:
     assert all(isinstance(r, str) and os.path.isabs(r) for r in raices)
 
 
-def test_la_carpeta_por_defecto_va_fuera_de_los_repos() -> None:
+def test_la_carpeta_por_defecto_va_fuera_de_los_repos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("XDG_DATA_HOME")  # el defecto de verdad, no el aislado del conftest
     cfg = Config()
     assert cfg.visuales_dir == cfg.data_dir / "visuales"
     assert mod.CARPETA_POR_DEFECTO.name == "visuales"

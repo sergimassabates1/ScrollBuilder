@@ -86,6 +86,12 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _t(texto: str, *huecos: object) -> str:
+    from bandeja import i18n
+
+    return i18n.t(texto).format(*huecos)
+
+
 def _error(texto: str) -> int:
     print(f"error: {texto}", file=sys.stderr)
     return 2
@@ -97,13 +103,13 @@ def _leer_password_stdin() -> str:
 
 def _pedir_password() -> str:
     """Pide la contraseña dos veces por terminal y repite hasta que valga."""
-    print(f"Contraseña de la web: {PASSWORD_MIN} caracteres o más (no se ve al escribirla).")
+    print(_t("Contraseña de la web: {0} caracteres o más (no se ve al escribirla).", PASSWORD_MIN))
     while True:
-        uno = getpass.getpass("Contraseña: ")
+        uno = getpass.getpass(_t("Contraseña: "))
         if len(uno) < PASSWORD_MIN:
-            print(f"Es corta: necesita al menos {PASSWORD_MIN} caracteres. Otra vez.")
-        elif getpass.getpass("Repítela: ") != uno:
-            print("No coinciden. Otra vez.")
+            print(_t("Es corta: necesita al menos {0} caracteres. Otra vez.", PASSWORD_MIN))
+        elif getpass.getpass(_t("Repítela: ")) != uno:
+            print(_t("No coinciden. Otra vez."))
         else:
             return uno
 
@@ -111,12 +117,12 @@ def _pedir_password() -> str:
 def _pedir_usuario(usuario: str | None, password: str | None) -> tuple[str, str]:
     if not usuario:
         propio = getpass.getuser()
-        usuario = input(f"Usuario de la web [{propio}]: ").strip() or propio
+        usuario = input(_t("Usuario de la web [{0}]: ", propio)).strip() or propio
     return usuario, password or _pedir_password()
 
 
 def _interrumpido() -> int:
-    print("\nCancelado: no se ha creado el usuario.", file=sys.stderr)
+    print(_t("\nCancelado: no se ha creado el usuario."), file=sys.stderr)
     return 130
 
 
@@ -126,7 +132,7 @@ def _usuario(args: argparse.Namespace, auth_path: Path) -> int:
     if args.password_stdin:
         uno = _leer_password_stdin()  # una sola línea: quien la pasa ya la tiene confirmada
         if len(uno) < PASSWORD_MIN:
-            return _error(f"la contraseña necesita al menos {PASSWORD_MIN} caracteres")
+            return _error(_t("la contraseña necesita al menos {0} caracteres", PASSWORD_MIN))
     else:
         try:
             uno = _pedir_password()
@@ -138,36 +144,43 @@ def _usuario(args: argparse.Namespace, auth_path: Path) -> int:
 
 
 def _confirmar_proyectos(movil: Preparado) -> bool:
-    print(f"Del móvil: {', '.join(movil.proyectos)}.")
+    print(_t("Del móvil: {0}.", ", ".join(movil.proyectos)))
     if movil.idea:
         print(f"  {movil.proyectos[0]}: {movil.idea}")
-    r = input("¿Creo sus carpetas en ~/scrollbuilder? Claude podrá trabajar en ellas [S/n]: ")
+    r = input(_t("¿Creo sus carpetas en ~/scrollbuilder? Claude podrá trabajar en ellas [S/n]: "))
     return r.strip().lower() in ("", "s", "si", "sí", "y", "yes")
 
 
 def _init(args: argparse.Namespace) -> int:
     from bandeja import desde_movil, instalar
-    from bandeja.config import cargar_config, ruta_config
+    from bandeja.config import ruta_config
 
-    ruta = (args.config or ruta_config()).expanduser()
+    ruta = (args.config or ruta_config()).expanduser().resolve()
+    instalar.fijar_idioma(ruta)
     usuario: str | None = args.usuario
     password: str | None = _leer_password_stdin() if args.password_stdin else None
-    if password is not None and len(password) < PASSWORD_MIN:
-        return _error(f"la contraseña necesita al menos {PASSWORD_MIN} caracteres")
     movil = None
     if args.desde_movil:
         try:
             movil = desde_movil.leer(args.desde_movil)
         except ValueError as e:
-            return _error(str(e))
+            return _error(_t(str(e)))
         usuario = usuario or movil.usuario
-    existe = ruta.is_file() and cargar_config(ruta).auth_path.is_file()
+        instalar.fijar_idioma(ruta, movil)
+    if password is not None and len(password) < PASSWORD_MIN:
+        return _error(_t("la contraseña necesita al menos {0} caracteres", PASSWORD_MIN))
+    existe = False
+    if ruta.is_file():
+        cfg = instalar.comprobar_config(ruta)[1]
+        # Config rota: no se pregunta nada; `init` dice qué le pasa y cómo arreglarlo.
+        existe = cfg is None or cfg.auth_path.is_file()
     pedir = None
+    nombre = instalar._marca("nombre", "name")
     if not existe and (usuario is None or password is None):
         if args.no_interactivo:
-            return _error("sin usuario: pasa `--usuario <nombre>` y `--password-stdin`")
+            return _error(_t("sin usuario: pasa `--usuario {0}` y `--password-stdin`", nombre))
         if not sys.stdin.isatty():
-            return _error("sin terminal: pasa `--usuario <nombre>` y `--password-stdin`")
+            return _error(_t("sin terminal: pasa `--usuario {0}` y `--password-stdin`", nombre))
         pedir = _pedir_usuario  # se pregunta después de comprobar los requisitos
     try:
         return instalar.init(
@@ -232,6 +245,15 @@ def _serve(args: argparse.Namespace) -> int:
     return servir(cfg, puerto=args.port, config_ruta=ruta)
 
 
+def _claude_al_alcance() -> None:
+    """Recién instalado, `claude` puede no estar aún en el PATH de la terminal que arranca
+    `serve`: sin esto, el primer mensaje falla. Misma carpeta que mira `install.sh`."""
+    if shutil.which("claude") is None:
+        local = Path.home() / ".local" / "bin"
+        if shutil.which("claude", path=str(local)):
+            os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local)])
+
+
 def servir(
     cfg: Config,
     *,
@@ -244,7 +266,9 @@ def servir(
     `config_ruta` es el TOML del que salió `cfg`: sin él no se añaden proyectos desde la web."""
     import uvicorn
 
-    from bandeja import sesiones
+    _claude_al_alcance()
+
+    from bandeja import acumulado, errores, sesiones
     from bandeja.acceso import Acceso, SistemaReal
     from bandeja.app import crear_app, push_defecto
     from bandeja.auth import Auth
@@ -291,6 +315,9 @@ def servir(
             asyncio.get_running_loop().run_in_executor(None, precargar)
         if not systemd:
             log.warning("sin systemd-run: un reinicio de Scroll Builder cortará los runs en marcha")
+        recalculados = acumulado.migrar(store, cfg.data_dir)  # Una vez, los de antes
+        if recalculados:
+            log.info("tokens recalculados en %d runs antiguos", recalculados)
         log.info("runs tras el reinicio: %s", await runner.recover())
         rellenadas = runner.rellenar_actividad()  # Una vez, las de antes
         if rellenadas:
@@ -304,9 +331,13 @@ def servir(
         avisos = asyncio.create_task(bucle_push(push, store))  # Con el móvil bloqueado
         await asyncio.to_thread(_telemetria_arranque, tel)
         envios = asyncio.create_task(_bucle_telemetria(tel))
+        # Los errores que nadie cuenta: solo dónde y de qué tipo, y solo con el sí (`errores.py`).
+        errores.marcar_extensiones(registro.extensiones)
+        quitar_errores = errores.instalar(tel.error)
         try:
             yield
         finally:
+            quitar_errores()
             tarea.cancel()
             avisos.cancel()
             envios.cancel()
@@ -364,8 +395,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return movil_cli.main(cargar_config(args.config), args.port)
     if args.cmd == "usuario":
-        from bandeja.config import cargar_config
+        from bandeja import instalar
+        from bandeja.config import cargar_config, ruta_config
 
+        instalar.fijar_idioma((args.config or ruta_config()).expanduser().resolve())
         return _usuario(args, cargar_config(args.config).auth_path)
     return _serve(args)
 

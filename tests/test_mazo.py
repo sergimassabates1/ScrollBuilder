@@ -424,6 +424,16 @@ def test_el_concepto_de_otra_conversacion_sale_hasta_que_su_tarea_se_entrega_con
     assert salen(status="done", deliverable=entrega) == 0
 
 
+def test_las_pruebas_no_llegan_a_por_juzgar(store: Store) -> None:
+    pasos = [
+        {"visual": {"clase": "imagen", "id": i * 32, "titulo": i, **extra}}
+        for i, extra in (("a", {"para": "prueba"}), ("b", {"para": "mirar"}), ("c", {}))
+    ]
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    lista = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert [v["titulo"] for v in lista] == ["b", "c"]  # lo anterior a `para` sigue llegando
+
+
 def test_la_pregunta_de_un_chat_lleva_lo_ensenado_en_su_turno(store: Store) -> None:
     _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
     run = store.get("runs", str(store.get("sessions", "s1")["data"]["preguntaPendiente"]["run"]))  # type: ignore[index]
