@@ -34,6 +34,8 @@ TRADUCIDAS = {
     "web/visuales.js": 0,
     "demos_web/demos-sitio.js": 0,
     "github_estado.py": 0,
+    "instalar.py": 1,  # la expresión regular del informe
+    "desde_movil.py": 0,
     "web/pasos.js": 0,
     "web/preguntas.js": 3,
     "web/tablero.js": 14,

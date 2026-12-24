@@ -41,6 +41,9 @@ fi
 
 TMP="$(mktemp -d /tmp/bandeja-ci-XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
+# Temporales propios: otro pytest del mismo equipo podría borrar los de esta comprobación.
+export TMPDIR="$TMP/t"
+mkdir "$TMPDIR"
 LOGDIR="${CI_LOCAL_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/bandeja-ci}"
 mkdir -p "$LOGDIR"
 LOG="$LOGDIR/$SHA.log"

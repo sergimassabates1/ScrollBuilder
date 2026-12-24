@@ -369,8 +369,9 @@ def test_tools_list_ofrece_mostrar() -> None:
         "origen",
         "nota",
         "pedir_nota",
+        "para",
     }
-    assert tool["inputSchema"]["required"] == ["titulo"]
+    assert tool["inputSchema"]["required"] == ["titulo", "para"]
     for texto in ("captura", "HTML", "subagente", "ruta", "url"):
         assert texto in tool["description"], texto
 
@@ -379,7 +380,12 @@ def test_mostrar_copia_y_devuelve_el_id(almacen: Path) -> None:
     (almacen / "trabajo" / "c.png").write_bytes(PNG)
     r = mcp_bandeja.responder(
         _mostrar(
-            {"ruta": str(almacen / "trabajo" / "c.png"), "titulo": "Portada", "origen": "captura"}
+            {
+                "ruta": str(almacen / "trabajo" / "c.png"),
+                "titulo": "Portada",
+                "para": "mirar",
+                "origen": "captura",
+            }
         )
     )
     assert r is not None and r["result"]["isError"] is False
@@ -394,6 +400,7 @@ def _con_nota(almacen: Path, **extra: Any) -> str:
     args = {
         "ruta": str(almacen / "trabajo" / "c.png"),
         "titulo": "Portada",
+        "para": "mirar",
         "origen": "captura",
         **extra,
     }
@@ -447,7 +454,12 @@ def test_pedir_nota_sin_motivo_o_demasiado_largo_no_se_pide(con_regla: Path) -> 
     assert not visuales.PIDE_NOTA_EN_RESPUESTA.search(_con_nota(con_regla, pedir_nota="  "))
     r = mcp_bandeja.responder(
         _mostrar(
-            {"ruta": str(con_regla / "trabajo" / "c.png"), "titulo": "x", "pedir_nota": "x" * 91}
+            {
+                "ruta": str(con_regla / "trabajo" / "c.png"),
+                "titulo": "x",
+                "para": "mirar",
+                "pedir_nota": "x" * 91,
+            }
         )
     )
     assert r is not None and r["result"]["isError"] is True  # el esquema lo rechaza
@@ -455,7 +467,9 @@ def test_pedir_nota_sin_motivo_o_demasiado_largo_no_se_pide(con_regla: Path) -> 
 
 
 def test_mostrar_url(almacen: Path) -> None:
-    r = mcp_bandeja.responder(_mostrar({"url": "https://a.example.com", "titulo": "Demo"}))
+    r = mcp_bandeja.responder(
+        _mostrar({"url": "https://a.example.com", "titulo": "Demo", "para": "mirar"})
+    )
     assert r is not None and r["result"]["isError"] is False
     assert r["result"]["content"][0]["text"] == visuales.RESPUESTA_URL
 
@@ -463,10 +477,10 @@ def test_mostrar_url(almacen: Path) -> None:
 @pytest.mark.parametrize(
     ("args", "fragmento"),
     [
-        ({"titulo": "x"}, "ruta o url"),
-        ({"ruta": "/etc/passwd.png", "titulo": "x"}, "carpetas permitidas"),
-        ({"ruta": "/etc/hostname", "titulo": "x"}, "extensión"),
-        ({"url": "javascript:alert(1)", "titulo": "x"}, "http"),
+        ({"titulo": "x", "para": "mirar"}, "ruta o url"),
+        ({"ruta": "/etc/passwd.png", "titulo": "x", "para": "mirar"}, "carpetas permitidas"),
+        ({"ruta": "/etc/hostname", "titulo": "x", "para": "mirar"}, "extensión"),
+        ({"url": "javascript:alert(1)", "titulo": "x", "para": "mirar"}, "http"),
     ],
 )
 def test_mostrar_invalido_es_un_error_de_la_herramienta(
@@ -482,7 +496,7 @@ def test_mostrar_invalido_es_un_error_de_la_herramienta(
 def test_mostrar_fuera_de_las_carpetas_es_un_error(almacen: Path) -> None:
     fuera = almacen / "fuera.png"
     fuera.write_bytes(PNG)
-    r = mcp_bandeja.responder(_mostrar({"ruta": str(fuera), "titulo": "x"}))
+    r = mcp_bandeja.responder(_mostrar({"ruta": str(fuera), "titulo": "x", "para": "mirar"}))
     assert r is not None and r["result"]["isError"] is True
     assert "carpetas permitidas" in r["result"]["content"][0]["text"]
     assert not (almacen / "vis").exists()
@@ -497,7 +511,9 @@ def test_stdio_real_mostrar_con_el_entorno_del_runner(tmp_path: Path) -> None:
             visuales.ENV_RAICES: json.dumps([str(tmp_path / "trabajo")]),
         }
     )
-    msg = _mostrar({"ruta": str(tmp_path / "trabajo" / "demo.html"), "titulo": "Demo, ñandú"})
+    msg = _mostrar(
+        {"ruta": str(tmp_path / "trabajo" / "demo.html"), "titulo": "Demo, ñandú", "para": "prueba"}
+    )
     salida, err = p.communicate(json.dumps(msg, ensure_ascii=False) + "\n", timeout=20)
     assert p.returncode == 0, err
     (resp,) = [json.loads(x) for x in salida.splitlines()]
@@ -510,6 +526,26 @@ def test_stdio_real_mostrar_con_el_entorno_del_runner(tmp_path: Path) -> None:
 def _texto(r: dict[str, Any] | None) -> str:
     assert r is not None and "error" not in r
     return str(r["result"]["content"][0]["text"])
+
+
+@pytest.mark.parametrize(
+    ("extra", "fragmento"),
+    [
+        ({"titulo": "Portada"}, "falta `para`"),
+        ({"titulo": "Portada", "para": "mirar", "nota": "x" * 141}, "`nota` supera"),
+        ({"titulo": "x" * 61, "para": "mirar"}, "`titulo` supera"),
+        ({"titulo": "ABC-713: la figura", "para": "mirar"}, "«ABC-713»"),
+        ({"titulo": "Figura r2: p12 nuevo", "para": "mirar"}, "«r2»"),
+        ({"titulo": "Portada a 390\u00d7844", "para": "prueba"}, "«390\u00d7844»"),
+        ({"titulo": "Portada", "para": "prueba", "pedir_nota": "gusto"}, "solo va con"),
+    ],
+)
+def test_mostrar_exige_para_y_titulo_en_palabras_de_persona(
+    almacen: Path, extra: dict[str, str], fragmento: str
+) -> None:
+    r = mcp_bandeja.responder(_mostrar({"url": "https://a.example.com", **extra}))
+    assert r is not None and r["result"]["isError"] is True
+    assert fragmento in _texto(r)
 
 
 # --- preguntas con imagen ------------------------------------------------------------

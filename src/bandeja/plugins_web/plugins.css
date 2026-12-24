@@ -147,3 +147,12 @@
 @keyframes pl-late{50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.pl-ac-estado[data-e=va] .pl-ac-punto{animation:none}}
 @media (max-width:760px){.pl-barra{flex-wrap:wrap}.pl-barra .pl-aviso:has(>:not([hidden])){order:9;flex:1 0 100%}.pl-barra .pl-aviso .btn{min-height:44px}.pl-ac{padding:6px 10px 8px}.pl-ac-campo{font-size:16px}.pl-ac-proy{max-width:110px;height:32px}.pl-ac-enviar{width:44px;height:44px}.pl-ac .voz-btn,.pl-ac .voz-x{width:44px;height:44px}.pl-ac-estado .btn{min-height:44px}.pl-ac-campo{padding:10px 0}}
+.pl-permisos{margin:0 0 8px;padding:0 0 0 36px;overflow-wrap:anywhere}
+.pl-permisos>li{margin-bottom:4px}
+.pl-ejemplo summary{cursor:pointer;color:var(--muted);min-height:32px;display:flex;align-items:center;gap:6px;list-style:none}
+.pl-ejemplo summary::-webkit-details-marker{display:none}
+.pl-ejemplo[open] .chev{transform:rotate(90deg)}
+.pl-ejemplo .chev{display:inline-block;flex:none}
+.pl-resumen{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pl-ejemplo ul{margin:0;padding:0 0 0 14px}
+.pl-puede p.pl-entero{display:block;margin:0 0 6px 14px}

@@ -61,9 +61,11 @@ def test_oye_el_texto_aceptado_y_no_el_que_la_carpeta_diga_luego(
     assert m.escucha == ESCUCHA
     visto = plugins.mirar_carpeta(ruta)
     assert visto["permisos_nuevos"] == ["chat.escuchar"]
-    texto = visto["permisos"][0]["texto"]
-    # Todo lo que irá al prompt se lee antes de aceptar.
-    assert "dice cualquier cosa" in texto and json.dumps(EJEMPLO, ensure_ascii=False) in texto
+    permiso = visto["permisos"][0]
+    # Todo lo que irá al prompt se lee antes de aceptar: qué le interesa y, aparte y sin JSON,
+    # cada campo del ejemplo.
+    assert "dice cualquier cosa" in permiso["texto"]
+    assert permiso["detalle"] == ["apuntes: concepto: Café, importe: 5, cada: «»"]
 
 
 def test_un_plugin_que_empieza_a_escuchar_hay_que_aceptarlo(tmp_path: Path) -> None:

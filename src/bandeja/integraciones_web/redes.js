@@ -136,6 +136,7 @@
           f.cuentas.length ? h("ul", { class: "rd-cuentas" }, ...f.cuentas.map(cuenta)) : h("p", {}, `Falta dar permiso a una cuenta en ${f.nombre}.`),
           f.publicadasMes ? h("p", { class: "rd-sutil" }, `Este mes: ${f.publicadasMes} ${f.publicadasMes === 1 ? /*tr*/"publicación" : /*tr*/"publicaciones"}${f.usdMes ? `, unos ${dolares(f.usdMes)}` : ""}.`) : null,
           h("p", { class: "rd-sutil" }, "Nada sale solo: cada publicación la confirmas tú."),
+          f.cuentas.length && /^https:\/\//.test(f.revocar || "") ? h("p", { class: "rd-sutil" }, "Desconectar borra la cuenta de este ordenador. El permiso se quita aparte: ", h("a", { href: f.revocar, target: "_blank", rel: "noopener noreferrer" }, "quitarlo en LinkedIn ↗")) : null,
           h("div", { class: "rd-acts" }, b, h("button", { class: "rd-enlace", type: "button", onclick: () => { cambiar = true; pintar(); } }, "Cambiar la app"), quitarTodo()), res);
       }
       function quitarTodo() {

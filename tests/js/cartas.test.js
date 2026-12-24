@@ -481,3 +481,26 @@ test("una «Acción en tu PC» es un tipo propio: sus pasos aparte, Hecho y Ahor
   assert.equal(C.gestoDerecha(c).r, null);
   assert.equal(C.cartaDe("chat", { key: "c:2", scope: "demo", questions: [{ ...q, bloqueoPc: undefined }] }).tipo, "pregunta");
 });
+
+test("el título del post es la decisión y el nombre de la cosa va aparte", () => {
+  const c = { titulo: "Envío de prueba", texto: "Medir", tipo: "pregunta", pasos: [{ pregunta: "¿Autorizas 5 €?" }], dato: { redaccion: { titulo: "x" } } };
+  assert.deepEqual(C.tituloDePost(c), { titulo: "¿Autorizas 5 €?", nombre: "Envío de prueba" });
+  assert.deepEqual(C.tituloDePost({ ...c, dato: {} }), { titulo: "Envío de prueba", nombre: "" });
+});
+
+test("dos opciones cortas van en dos columnas; una larga, tres opciones o varias a la vez, en filas", () => {
+  const c = (labels, multi) => ({ tipo: "pregunta", pasos: [{ multi: !!multi, opciones: labels.map((label) => ({ label })) }] });
+  assert.equal(C.enDosColumnas(c(["Cancelar las dos", "Mantenerlas"])), true);
+  assert.equal(C.enDosColumnas(c(["Cancelar las dos", "Mantenerlas por si vuelve"])), false);
+  assert.equal(C.enDosColumnas(c(["A", "B", "C"])), false);
+  assert.equal(C.enDosColumnas(c(["A", "B"], true)), false);
+  assert.equal(C.enDosColumnas(null), false);
+});
+
+test("la imagen va en pequeño si acompaña a una decisión, y grande si hay que juzgarla", () => {
+  const img = [{ clase: "imagen", id: IMG }], c = (tipo, imagen) => ({ tipo, pasos: [{ opciones: [{ label: "A", imagen }] }] });
+  assert.equal(C.conMiniatura(c("pregunta", null), img), true);
+  assert.equal(C.conMiniatura(c("pregunta", IMG), img), false);
+  assert.equal(C.conMiniatura(c("demostracion", null), img), false);
+  assert.equal(C.conMiniatura(c("pregunta", null), [...img, ...img]), false);
+});

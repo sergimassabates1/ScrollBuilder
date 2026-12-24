@@ -424,6 +424,10 @@ def test_ningun_allow_de_bash_deja_el_programa_o_la_orden_al_comodin(tmp_path: P
         "git push --exec=/tmp/x.sh origin feat",
         "git rebase --exec 'sh /tmp/x.sh' origin/main",
         "git rebase -x 'sh /tmp/x.sh' origin/main",
+        "git rebase --exe='sh /tmp/x.sh' origin/main",
+        "git fetch --upload-pac=/tmp/x.sh origin",
+        "git pull --upl /tmp/x.sh",
+        "git push origin feat --rece=/tmp/x.sh",
         "rg --pre /tmp/x.sh hola",
         "rg hola --pre=/tmp/x.sh",
     ],
@@ -438,3 +442,8 @@ def test_opciones_que_lanzan_otro_programa_se_deniegan(tmp_path: Path, comando: 
 )
 def test_lo_frecuente_y_acotado_sigue_pasando(tmp_path: Path, comando: str) -> None:
     assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) == "allow", comando
+
+
+@pytest.mark.parametrize("comando", ["git rebase -ix 'sh /tmp/x.sh'", "git rebase -i HEAD~2"])
+def test_un_rebase_con_opciones_no_pasa_por_regla(tmp_path: Path, comando: str) -> None:
+    assert decision(_reglas(_cfg(tmp_path), tmp_path), comando) != "allow", comando

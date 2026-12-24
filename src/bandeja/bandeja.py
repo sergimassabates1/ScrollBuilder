@@ -624,6 +624,8 @@ def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
     falló, fuera."""
     out: dict[str, dict[str, Any]] = {}
     for paso in datos.get("steps") or []:
+        if paso.get("isError"):
+            continue  # una llamada rechazada no enseñó nada
         fichas = [paso["visual"]] if isinstance(paso.get("visual"), dict) else []
         fichas += [f for f in paso.get("visuales") or [] if isinstance(f, dict)]
         for f in fichas:
@@ -687,7 +689,8 @@ def visuales_por_juzgar(
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
     conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
     sin ellas (un run nuevo ya las dejó atrás), de los últimos 7 días. Las imágenes de una pregunta
-    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Tampoco un
+    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Ni las
+    pruebas (`para`: «prueba»), que se quedan en el hilo de su conversación. Tampoco un
     concepto generado si ya hay captura de lo construido, en el mismo turno o en la entrega de su
     tarea. Las más nuevas, primero."""
     ahora = ahora or datetime.now(UTC)
@@ -728,7 +731,7 @@ def visuales_por_juzgar(
                 fichas = [f for f in fichas if f.get("origen") != "generada"]
         for f in fichas:
             vid = f["id"]
-            if vid in juzgados:
+            if vid in juzgados or f.get("para") == "prueba":
                 continue
             # La primera página de un PDF no viaja en el paso: la sabe el almacén.
             meta = (ficha_de(vid) if ficha_de and f["clase"] == "pdf" else None) or {}

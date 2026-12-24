@@ -175,8 +175,8 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   diarios: que estuvo en marcha, pantallas abiertas, respuestas de Claude, tokens por familia de
   modelo, herramientas usadas, skills de una lista (de serie, ninguna) y lo grande que era el
   contexto al empezar una conversación, y qué plugins de los que vienen con Scroll Builder tienes
-  instalados o con tu estrella (los totales son públicos). Nunca lo que escribes o contesta Claude, nombres de proyectos, rutas,
-  claves ni usuarios. Tu IP no se guarda con los datos. En Ajustes ves el envío exacto y puedes borrar tus
+  instalados o con tu estrella (los totales son públicos), y cada día los fallos de Scroll Builder: en qué módulo o pantalla propia, el tipo de error y cuántas veces. Nunca lo que escribes o contesta Claude, nombres de proyectos, rutas,
+  claves ni usuarios, ni el mensaje o la traza de un fallo. Tu IP no se guarda con los datos. En Ajustes ves el envío exacto y puedes borrar tus
   datos; ahí y en [docs/privacidad.md](privacidad.md) está quién responde de ellos.
 - **Estrellas de plugins.** Si pulsas la estrella de un plugin público se envía qué plugin es y una marca
   al azar, aunque la telemetría esté apagada; al abrir «Plugins» se piden los totales. Ver

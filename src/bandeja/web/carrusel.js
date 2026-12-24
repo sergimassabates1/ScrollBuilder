@@ -11,7 +11,11 @@
   const letra = (k) => (k < 26 ? String.fromCharCode(65 + k) : String(k + 1));
   const quieto = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  // opts: { diapositivas: [Node] (cada una pasa a ser una diapositiva: se le añade la clase `carr-diapo`), nombre, pie?: Node, alCambiar?(k) }. `pie` va entre la pista y las letras.
+  // opts: { diapositivas: [Node] (cada una pasa a ser una diapositiva: se le añade la clase `carr-diapo`), nombre, pie?: Node, alCambiar?(k),
+  //         numeros?, asoma?, sinFichas? }. `pie` va entre la pista y las letras.
+  // (grupo de preguntas del Mazo), tres opciones que no cambian el uso de antes: `numeros` rotula 1, 2, 3 en vez de A, B, C (las letras son
+  // de las opciones); `asoma` deja ver el borde de la siguiente (la diapositiva es más estrecha que la pista y `ir(k)` se desplaza con el
+  // `offsetLeft` de la diapositiva); `sinFichas` quita la fila de letras (el indicador de quien lo usa ya dice dónde está).
   // Devuelve { el, pista, ir(k, suave), actual(), total(), refrescar() }.
   function carrusel(opts) {
     const o = opts || {};
@@ -20,13 +24,22 @@
     const sig = h("button", { class: "carr-flecha sig", type: "button", "aria-label": "Siguiente" }, "›");
     const letras = h("div", { class: "carr-letras", role: "group", "aria-label": "Ir a una" });
     const vista = h("div", { class: "carr-vista" }, pista, ant, sig);
-    const el = h("div", { class: "carr", role: "group", "aria-roledescription": "carrusel", "aria-label": o.nombre || "Imágenes" }, vista, o.pie || null, letras);
+    const el = h("div", { class: `carr${o.asoma ? " carr-asoma" : ""}${o.sinFichas ? " carr-sin-fichas" : ""}`, role: "group", "aria-roledescription": "carrusel", "aria-label": o.nombre || "Imágenes" }, vista, o.pie || null, o.sinFichas ? null : letras);
+    const rotulo = (k) => (o.numeros ? String(k + 1) : letra(k));
     let cur = 0;
     let chips = [];
 
     const diapos = () => [...pista.children];
     const total = () => pista.children.length;
     const ancho = () => pista.clientWidth;
+    // Dónde se para la pista para ver la diapositiva k: un ancho por diapositiva, o su `offsetLeft` si asoma la siguiente.
+    const izq = (k) => { const d = diapos()[k]; return o.asoma && d ? d.offsetLeft - pista.offsetLeft : k * ancho(); };
+    const cual = () => {
+      if (!o.asoma) return Math.round(pista.scrollLeft / ancho());
+      let mejor = 0, dist = Infinity;
+      diapos().forEach((d, k) => { const x = Math.abs(d.offsetLeft - pista.offsetLeft - pista.scrollLeft); if (x < dist) { dist = x; mejor = k; } });
+      return mejor;
+    };
 
     function pintar() {
       const n = total();
@@ -35,14 +48,14 @@
       el.classList.toggle("una", n < 2); // con una sola, ni flechas ni letras
       ant.disabled = cur <= 0;
       sig.disabled = cur >= n - 1;
-      diapos().forEach((d, k) => { d.dataset.k = String(k); d.setAttribute("role", "group"); d.setAttribute("aria-roledescription", "diapositiva"); d.setAttribute("aria-label", `${letra(k)} de ${letra(n - 1)}`); d.toggleAttribute("data-actual", k === cur); });
+      diapos().forEach((d, k) => { d.dataset.k = String(k); d.setAttribute("role", "group"); d.setAttribute("aria-roledescription", "diapositiva"); d.setAttribute("aria-label", `${rotulo(k)} de ${rotulo(n - 1)}`); d.toggleAttribute("data-actual", k === cur); });
       chips.forEach((c, k) => { c.setAttribute("aria-current", k === cur ? "true" : "false"); });
     }
 
     function recontar() {
       const n = total();
-      if (chips.length !== n) {
-        chips = Array.from({ length: n }, (_, k) => h("button", { class: "carr-letra", type: "button", "aria-label": `Ver la ${letra(k)}`, onclick: () => ir(k, true) }, letra(k)));
+      if (!o.sinFichas && chips.length !== n) {
+        chips = Array.from({ length: n }, (_, k) => h("button", { class: "carr-letra", type: "button", "aria-label": `Ver la ${rotulo(k)}`, onclick: () => ir(k, true) }, rotulo(k)));
         letras.replaceChildren(...chips);
       }
       pintar();
@@ -53,7 +66,7 @@
       if (!n) return;
       const nuevo = Math.max(0, Math.min(n - 1, k));
       const w = ancho();
-      if (w) pista.scrollTo({ left: nuevo * w, behavior: suave && !quieto() ? "smooth" : "auto" });
+      if (w) pista.scrollTo({ left: izq(nuevo), behavior: suave && !quieto() ? "smooth" : "auto" });
       if (nuevo !== cur) { cur = nuevo; pintar(); if (o.alCambiar) o.alCambiar(cur); }
     }
 
@@ -64,7 +77,7 @@
       espera = requestAnimationFrame(() => {
         const w = ancho();
         if (!w) return;
-        const k = Math.max(0, Math.min(total() - 1, Math.round(pista.scrollLeft / w)));
+        const k = Math.max(0, Math.min(total() - 1, cual()));
         if (k !== cur) { cur = k; pintar(); if (o.alCambiar) o.alCambiar(cur); }
       });
     }, { passive: true });
@@ -78,7 +91,7 @@
     // Al girar el móvil o cambiar el ancho, la diapositiva actual se queda en su sitio.
     // Solo si cambia el ANCHO: una imagen que acaba de llegar cambia el alto y no debe devolver el carrusel a la anterior.
     let anchoVisto = 0;
-    if (typeof ResizeObserver === "function") new ResizeObserver(() => { const w = ancho(); if (w && w !== anchoVisto) { pista.scrollLeft = cur * w; anchoVisto = w; } }).observe(pista);
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => { const w = ancho(); if (w && w !== anchoVisto) { pista.scrollLeft = izq(cur); anchoVisto = w; } }).observe(pista);
     if (typeof MutationObserver === "function") new MutationObserver(recontar).observe(pista, { childList: true });
 
     for (const d of o.diapositivas || []) { d.classList.add("carr-diapo"); pista.append(d); }

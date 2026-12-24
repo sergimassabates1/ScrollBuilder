@@ -70,12 +70,14 @@ def test_cada_logo_cita_su_origen_y_es_inofensivo() -> None:
         "claude.svg",
         "codex.svg",
         "fal.svg",
+        "gemini.svg",
         "gmail.svg",
         "linkedin.svg",
         "local.svg",
         "openai.svg",
         "opencode.svg",
         "openrouter.svg",
+        "qwen.svg",
         "x.svg",
     ]
     for svg in svgs:

@@ -80,7 +80,10 @@ PERMISOS: Mapping[str, str] = {
     "chat.acoplado": "Poner un chat bajo su pantalla y decir a Claude qué miras (escribes tú)",
     "enlaces.proponer": "Proponerte enlaces: ves la dirección y los abres tú",
     "medios.subir": "Guardar en él las imágenes y los vídeos que elijas en tu equipo",
-    "redes.publicar": "Ver qué cuentas de redes conectas y proponerte publicar (lo confirmas tú)",
+    "redes.publicar": (
+        "Ver qué cuentas de redes conectas, leer las cifras de tus publicaciones"
+        " y proponerte publicar (lo confirmas tú)"
+    ),
     "espacio.interfaz": "Cambiar el menú, el inicio y los colores cuando actives su espacio",
     "espacio.instrucciones": "Decir a Claude cómo tratarte en los chats que abras en su espacio",
     "datos.ver": "Que Claude vea lo que guardas en él, en tus chats sin proyecto",
@@ -884,9 +887,7 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
 def _texto_permiso(permiso: str, m: Manifiesto) -> str:
     texto = i18n.t(PERMISOS[permiso])
     if permiso == "chat.escuchar" and m.escucha:
-        # También el ejemplo: va entero al prompt, y ahí también cabe una instrucción.
-        ejemplo = json.dumps(m.escucha["ejemplo"], ensure_ascii=False)
-        return f"{texto}: «{m.escucha['cuando']}». Con esta forma: {ejemplo}"
+        return f"{texto}: «{m.escucha['cuando']}»"
     if permiso == "espacio.interfaz" and m.espacio:
         return f"{texto}. En el menú: {', '.join(b['nombre'] for b in m.espacio['barra'])}"
     if permiso == "espacio.instrucciones" and m.espacio:
@@ -900,6 +901,24 @@ def _texto_permiso(permiso: str, m: Manifiesto) -> str:
         ]
         return f"{texto}: {'; '.join(listas)}"
     return texto
+
+
+def _sin_json(valor: object) -> str:
+    """Un valor del ejemplo, para leerlo alguien que no programa: sin llaves ni comillas."""
+    if isinstance(valor, dict):
+        return ", ".join(f"{_sin_json(k)}: {_sin_json(v)}" for k, v in valor.items())
+    if isinstance(valor, list):
+        return " / ".join(
+            f"({_sin_json(v)})" if isinstance(v, list) else _sin_json(v) for v in valor
+        )
+    return " ".join(_llano(valor).split()) or "«»"
+
+
+def _detalle_escucha(escucha: Mapping[str, Any] | None) -> list[str]:
+    """El ejemplo entero, una línea por clave: va al prompt, y ahí también cabe una instrucción."""
+    if not escucha:
+        return []
+    return [f"{_sin_json(k)}: {_sin_json(v)}" for k, v in escucha["ejemplo"].items()]
 
 
 def validar(ficheros: Mapping[str, bytes], skills: bool = True) -> Manifiesto:
@@ -1426,6 +1445,8 @@ class Plugins:
                 error = exc.detalle
                 datos = dict(entrada["manifiesto"])
             datos.pop("formato", None)
+            if datos.get("escucha"):
+                datos["detalle_escucha"] = _detalle_escucha(datos["escucha"])
             paquete = paquetes.get(f"p-{id_}")
             if paquete:  # el interruptor solo existe con skills aceptadas
                 datos["huella"] = entrada["skills"]
@@ -1505,7 +1526,11 @@ class Plugins:
             antes = [p for p in antes if p != "chat.skills"]  # le diría a Claude otra cosa
         return {
             "manifiesto": m.dict(),
-            "permisos": [{"id": p, "texto": _texto_permiso(p, m)} for p in m.permisos],
+            "permisos": [
+                {"id": p, "texto": _texto_permiso(p, m)}
+                | ({"detalle": _detalle_escucha(m.escucha)} if p == "chat.escuchar" else {})
+                for p in m.permisos
+            ],
             # Enteras: es lo que Claude va a leer, y se puede leer antes de aceptar.
             "skills": [
                 {"nombre": s.nombre, "descripcion": s.descripcion, "texto": s.texto} for s in skills

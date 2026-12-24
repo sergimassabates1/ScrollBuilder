@@ -173,7 +173,8 @@ def test_el_puente_sigue_si_el_navegador_no_contesta_la_herramienta() -> None:
 
 def test_sin_pedirlo_no_hay_proveedor_falso() -> None:
     assert falso.habilitado(Config()) is False
-    assert Registro([llamada_ext.extension(Config())]).proveedores(CAPACIDAD) == []
+    ids = [p.id for p in Registro([llamada_ext.extension(Config())]).proveedores(CAPACIDAD)]
+    assert ids == ["gemini", "qwen"]  # los reales; el falso no sale sin pedirlo
 
 
 def test_con_el_entorno_o_la_config_aparece(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -192,7 +193,9 @@ def test_con_el_entorno_o_la_config_aparece(monkeypatch: pytest.MonkeyPatch) -> 
 def test_el_proveedor_falso_no_pide_clave_ni_sale_en_la_tarjeta() -> None:
     cfg = Config.model_validate({"ext": {"llamada": {"falsos": True}}})
     reg = Registro([llamada_ext.extension(cfg)])
-    (p,) = reg.proveedores(CAPACIDAD)
+    p = reg.proveedor("llamada", "falso")
+    assert [x.id for x in reg.proveedores(CAPACIDAD)] == ["gemini", "qwen", "falso"]
+    assert p is not None
     assert (p.id, p.capacidad) == ("falso", "llamada")
     assert p.necesita_clave is False and p.en_tarjeta is False and p.disponible()
     assert isinstance(p.crear({}), MotorFalso)

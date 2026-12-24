@@ -1,9 +1,11 @@
+import os
+import shutil
 from pathlib import Path
 
 import pytest
 
 from bandeja.auth import Auth, crear_usuario
-from bandeja.cli import main
+from bandeja.cli import _claude_al_alcance, main
 
 
 def test_serve_no_admite_host_publico(capsys: pytest.CaptureFixture[str]) -> None:
@@ -119,3 +121,19 @@ def test_serve_el_flag_port_gana_a_la_config(
     monkeypatch.setenv("BANDEJA_CONFIG", str(conf))
     assert main(["serve", "--port", "9300"]) == 0
     assert visto["port"] == 9300
+
+
+def test_serve_encuentra_claude_aunque_no_este_en_el_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude = tmp_path / ".local" / "bin" / "claude"
+    claude.parent.mkdir(parents=True)
+    claude.write_text("#!/bin/sh\n")
+    claude.chmod(0o755)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+    _claude_al_alcance()
+    assert shutil.which("claude") == str(claude)
+    path = os.environ["PATH"]
+    _claude_al_alcance()  # ya se encuentra: el PATH no cambia
+    assert os.environ["PATH"] == path

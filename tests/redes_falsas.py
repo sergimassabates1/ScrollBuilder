@@ -16,6 +16,7 @@ class RedesFalsas:
         self.fallo: Respuesta | OSError | None = None  # al publicar
         self.renovar: Respuesta | None = None
         self.subida: OSError | None = None
+        self.lectura: Respuesta | None = None
 
     def rutas(self) -> list[str]:
         return [f"{m} {urlsplit(u).path}" for m, u, _, _ in self.llamadas]
@@ -46,6 +47,18 @@ class RedesFalsas:
             return ok({"revoked": True})
         if ruta == "/2/users/me":
             return ok({"data": {"id": "7", "username": "marca", "name": "Marca"}})
+        if ruta == "/2/users/7/tweets":
+            if self.lectura:
+                return self.lectura
+            m = {"impression_count": 120, "like_count": 9, "reply_count": 2, "retweet_count": 3}
+            return ok(
+                {
+                    "data": [
+                        {"id": "1234567", "public_metrics": m | {"quote_count": 1}},
+                        {"id": "7654321", "public_metrics": {"like_count": 4}},
+                    ]
+                }
+            )
         if ruta == "/v2/userinfo":
             return ok({"sub": "abc", "name": "Ana Ruiz"})
         if ruta == "/rest/organizationAcls":

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from bandeja import proyectos
+from bandeja import i18n, proyectos
 from bandeja.config import Config
 
 CODIGO_MAX = 2000
@@ -84,7 +84,8 @@ def crear_proyectos(
         carpeta = Path.home() / CARPETA / slug
         try:
             if carpeta.is_symlink() or (carpeta.exists() and any(carpeta.iterdir())):
-                lineas.append(f"! {nombre}: {carpeta} ya tiene ficheros; añádelo desde la web")
+                aviso = i18n.t("! {0}: {1} ya tiene ficheros; añádelo desde la web")
+                lineas.append(aviso.format(nombre, carpeta))
                 continue
             carpeta.mkdir(parents=True, exist_ok=True)
             proyectos.anadir(cfg, config_ruta, str(carpeta), nombre)

@@ -22,11 +22,15 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bandeja.llamada.motor import Puente, coste_con
 from bandeja.llamada.tickets import Tickets
 
+ID = "qwen"
+RUTA_WS = "/api/llamada/live/qwen"
 MODELO = "qwen3.5-omni-flash-realtime"
 # Los dos modelos de la lista; la web solo elige entre Gemini y «qwen», y el modelo de Qwen se
 # cambia aquí o con BANDEJA_QWEN_MODELO sin tocar la web (SB_QWEN_MODELO, el nombre de antes, se
@@ -416,3 +420,35 @@ def probar(clave: str) -> str:
         mensaje = (primero.get("error") or {}).get("message") or "error de Qwen"
         raise ValueError(str(mensaje).replace(clave, "…")[:300])
     return "Conectado. La voz está lista."
+
+
+class MotorQwen:
+    """El motor `qwen`: el núcleo hace de puente con DashScope (la clave no sale de este equipo y
+    el navegador solo recibe un ticket de un solo uso para abrir `RUTA_WS`)."""
+
+    id = ID
+    voz = VOZ
+
+    def __init__(self, conf: Mapping[str, Any] | None = None) -> None:
+        self.modelo: str = modelo()
+        self.puente: Puente | None = self._puente
+
+    async def _puente(self, navegador: Any, setup: Mapping[str, Any], clave: str) -> None:
+        await puente(navegador, dict(setup), clave, nombre=self.modelo)
+
+    def emitir(self, clave: str, setup: Mapping[str, Any], ahora: datetime) -> dict[str, Any]:
+        """Sin nada que pedir fuera: el setup bloqueado queda aquí con un ticket de un solo uso."""
+        return {
+            "token": emitir_ticket(dict(setup)),
+            "modelo": self.modelo,
+            "ws": RUTA_WS,
+            "expira": (ahora.astimezone(UTC) + timedelta(seconds=TICKET_S)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            ),
+        }
+
+    def precios(self) -> Mapping[str, float]:
+        return precios(self.modelo)
+
+    def coste_usd(self, uso: Mapping[str, int]) -> float:
+        return coste_con(self.precios(), uso)

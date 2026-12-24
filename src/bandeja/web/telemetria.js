@@ -3,7 +3,8 @@
 //  - la tarjeta de la primera vez: solo sale si esta copia sabe a dónde enviar y la persona aún no ha decidido.
 //    «Sí» y «No» pesan lo mismo (mismo botón, mismo tamaño); «No» no vuelve a preguntar y borra lo apuntado;
 //  - Ajustes › Privacidad: estado, «Ver lo que enviaré» (el JSON exacto), «Borrar mis datos» y el aviso entero;
-//  - `SBTEL.vista(id)`: cuenta una vista abierta (el servidor solo la guarda si la telemetría está activada).
+//  - `SBTEL.vista(id)`: cuenta una vista abierta (el servidor solo la guarda si la telemetría está activada);
+//  - los errores que recoge errores.js se mandan solo con la telemetría activada y el aviso actual aceptado.
 // textContent siempre (CSP). Nada de esto manda datos: lo envía el servidor de la bandeja, y solo con el sí.
 (function () {
   const { api, h, poner } = window.SBN;
@@ -53,6 +54,7 @@
       h("p", { class: "tel-resumen" }, d.aviso.resumen),
       h("details", {}, h("summary", {}, "Qué se manda, qué no y quién lo guarda"), aviso(d.aviso)),
       S.error ? h("p", { class: "aj-error", role: "alert" }, S.error) : null,
+      d.estado === "activada" ? h("p", { class: "tel-resumen" }, "Ya la tenías activada y desde entonces ha cambiado lo que se manda: míralo en «Qué se manda». Si dices «No, gracias», se desactiva toda la telemetría, también lo que habías aceptado.") : null,
       h("div", { class: "tel-botones" },
         h("button", { class: "btn", type: "button", disabled: S.ocupado, onclick: () => decidir(true) }, "Sí, quiero ayudar"),
         h("button", { class: "btn", type: "button", disabled: S.ocupado, onclick: () => decidir(false) }, "No, gracias"),
@@ -70,9 +72,13 @@
       e.enviado.length ? h("p", { class: "tel-nota" }, `Ya enviado: ${e.enviado.length} eventos (los últimos 100 se guardan aquí para que los veas).`) : null);
   }
 
+  const contarError = (dato) => { api("/api/telemetria/error", { metodo: "POST", cuerpo: dato }).catch(() => {}); };
+
   function pintar() {
     pintarTarjeta();
     const d = S.datos;
+    // `pregunta` con la telemetría activada es un aviso nuevo sin aceptar.
+    if (d && window.SBERR) window.SBERR.activar(d.estado === "activada" && !d.pregunta ? contarError : null);
     if (!d) { poner(nodo, h("h2", {}, "Privacidad y datos de uso"), h("div", { class: "loading local" }, "Cargando…")); return; }
     const activa = d.estado === "activada";
     poner(nodo,
@@ -121,9 +127,11 @@
     try {
       const r = await api("/api/telemetria/borrar", { metodo: "POST" });
       S.datos = r; S.envio = null; S.ver = false;
-      S.aviso = r.servidor
-        ? "Borrado: se retiró tu consentimiento y se pidió al servidor que borre todo lo tuyo."
-        : "Retirado el consentimiento aquí. No pude avisar al servidor ahora: lo reintentará solo.";
+      S.aviso = r.servidor === null
+        ? "No hay ningún identificador en este equipo: no se ha pedido ningún borrado al servidor."
+        : r.servidor
+          ? "Borrado: se retiró tu consentimiento y se pidió al servidor que borre todo lo tuyo."
+          : "Retirado el consentimiento aquí. No pude avisar al servidor ahora: lo reintentará solo.";
     } catch (e) { S.error = "No se pudo borrar. Inténtalo de nuevo."; }
     S.ocupado = false; pintar();
   }

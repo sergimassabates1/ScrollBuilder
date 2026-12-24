@@ -1,6 +1,6 @@
 [project]
 name = "bandeja"
-version = "0.5.0"
+version = "0.6.0"
 description = "Bandeja (Scroll Builder) para Claude Code: chats con claude -p, tablero de tareas, preguntas con botones, adjuntos y voz, ampliable con extensiones."
 readme = "README.md"
 license = "MIT"
@@ -22,6 +22,9 @@ dependencies = [
 voz = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4", "websockets>=13"]
 # Reuniones: separar quién habla en cada voz (sherpa-onnx, Apache-2.0; sus modelos se bajan solos).
 reunion = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
+# La llamada con Qwen Omni (Alibaba Cloud): el núcleo hace de puente WebSocket con DashScope. Gemini
+# Live no lo necesita (el navegador habla directo con Google).
+llamada = ["websockets>=13"]
 
 [project.scripts]
 bandeja = "bandeja.cli:main"
@@ -65,7 +68,8 @@ testpaths = ["tests"]
 addopts = "-q"
 
 # La voz es opcional (`bandeja[voz]`): sin el extra, faster-whisper y numpy no están.
-# `websockets` (extra `voz`): aquí solo lo importa el puente de Qwen, si la persona activa ese motor.
+# `websockets` (extras `voz` y `llamada`): aquí solo lo importa el puente de Qwen, si la persona
+# activa ese motor.
 [[tool.mypy.overrides]]
 module = ["faster_whisper", "faster_whisper.*", "numpy", "av", "av.*", "websockets", "websockets.*"]
 ignore_missing_imports = true
@@ -81,3 +85,4 @@ warn_unused_ignores = false
 # líneas cambia lo que se le manda (y el prompt de cada llamada se compara byte a byte).
 "src/bandeja/llamada/herramientas.py" = ["E501"]
 "src/bandeja/llamada/gestion.py" = ["E501"]
+"src/bandeja/llamada/live.py" = ["E501"]

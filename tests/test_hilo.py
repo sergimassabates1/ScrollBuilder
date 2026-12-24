@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+import bandeja.bandeja as bandeja
 import bandeja.hilo as hilo
 from bandeja.hilo import RECORTE, Pasos, entrada, mensajes, resumen, salida
 from bandeja.store import Doc
@@ -915,15 +916,39 @@ def _con_texto(texto: str) -> Pasos:
     return p
 
 
-def test_pregunta_en_texto_plano_se_vuelve_tarjeta_informativa() -> None:
+def test_pregunta_en_texto_plano_se_vuelve_tarjeta_con_respuestas() -> None:
     p = _con_texto("Tarea creada.\n\nLa tarea está lista. ¿Arranco ya o no?")
     assert p.pregunta_en_texto("r1") == "texto-r1"
     assert p.ultima_pregunta() == "texto-r1"
     paso = p.lista()[-1]
     q = paso["pregunta"][0]
-    assert q["question"] == "La tarea está lista. ¿Arranco ya o no?" and q["informativo"] is True
-    assert q["options"] == [{"label": "Entendido", "description": ""}]
+    assert q["question"] == "La tarea está lista. ¿Arranco ya o no?" and "informativo" not in q
+    assert [o["label"] for o in q["options"]] == ["Sí", "No"]
     assert paso["enTexto"] is True
+
+
+@pytest.mark.parametrize(
+    ("texto", "respuestas"),
+    [
+        ("¿Empiezo con el script de exportación y la limpieza?", ["Sí", "No"]),
+        ("¿Quieres que la redacte y abra las tareas?", ["Sí", "No"]),
+        ("¿Quieres que mire qué tamaños tienen los modelos?", ["Sí", "No"]),
+        ("Done. Should I deploy it?", ["Sí", "No"]),
+        (
+            "¿Quieres que monte el test o que primero mire el repo?",
+            ["Lo que recomiendes", "Ahora no"],
+        ),
+        ("¿Qué nombre le pongo al proyecto?", ["Lo que recomiendes", "Ahora no"]),
+        ("¿Con cuál de los dos sigo?", ["Lo que recomiendes", "Ahora no"]),
+        ("All set. Which one do you prefer?", ["Lo que recomiendes", "Ahora no"]),
+    ],
+)
+def test_las_respuestas_contestan_a_la_pregunta(texto: str, respuestas: list[str]) -> None:
+    p = _con_texto(texto)
+    p.pregunta_en_texto("r1")
+    opciones = p.lista()[-1]["pregunta"][0]["options"]
+    assert [o["label"] for o in opciones] == respuestas
+    assert all(o["description"] for o in opciones)
 
 
 @pytest.mark.parametrize(
@@ -983,7 +1008,26 @@ def test_pregunta_en_texto_no_actua_si_el_turno_enseno_imagenes() -> None:
     assert p.pregunta_en_texto("r1") is None
 
 
+def test_pregunta_en_texto_si_el_turno_solo_enseno_pruebas() -> None:
+    p = Pasos(CWD)
+    entrada = {"ruta": "/tmp/a.png", "titulo": "Logo", "para": "prueba"}
+    p.herramienta({"id": "m1", "name": MOSTRAR, "input": entrada})
+    p.texto("Ya está en producción. ¿Lo dejo así?")
+    assert p.lista()[0]["visual"]["para"] == "prueba"
+    assert p.pregunta_en_texto("r1") == "texto-r1"
+
+
 def test_pregunta_en_texto_con_negrita_sin_asteriscos_en_el_titulo() -> None:
     p = _con_texto("Listo.\n\n**¿Sigo con la tarea de la bandeja?**")
     p.pregunta_en_texto("r1")
     assert p.lista()[-1]["pregunta"][0]["question"] == "¿Sigo con la tarea de la bandeja?"
+
+
+def test_un_mostrar_rechazado_ni_llega_al_feed_ni_tapa_la_pregunta_en_texto() -> None:
+    p = Pasos(CWD)
+    entrada_ = {"url": "https://example.com", "titulo": "ABC-12 r2", "para": "mirar"}
+    p.herramienta({"id": "m1", "name": MOSTRAR, "input": entrada_})
+    p.resultado({"tool_use_id": "m1", "content": "`titulo` lleva un código", "is_error": True})
+    p.texto("Ya está en producción. ¿Lo dejo así?")
+    assert bandeja.fichas_de_run("r1", {"steps": p.lista()}) == []
+    assert p.pregunta_en_texto("r1") == "texto-r1"

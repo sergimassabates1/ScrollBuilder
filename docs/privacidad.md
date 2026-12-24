@@ -3,8 +3,8 @@
 [← README](../README.es.md)
 
 La telemetría está **apagada hasta que digas que sí**. Solo puede mandar datos de uso **sin
-contenido**, para saber si Scroll Builder se instala y se actualiza bien, cuánto se usa y cuánto cuesta
-cada conversación. La primera vez que la usas te pregunta (con «Sí» y «No» del mismo tamaño) y, si
+contenido**, para saber si Scroll Builder se instala y se actualiza bien, cuánto se usa, cuánto cuesta
+cada conversación y qué falla. La primera vez que la usas te pregunta (con «Sí» y «No» del mismo tamaño) y, si
 dices que no, no vuelve a preguntar. Se cambia en **Ajustes → Privacidad y datos de uso**.
 
 ## Quién responde
@@ -37,13 +37,14 @@ Y estos eventos, cada uno con su fecha y hora (UTC, al minuto):
 | | cuántas veces se usó cada herramienta de Claude Code (las de un servidor MCP cuentan como «mcp» y las que no están en la lista, como «otra») |
 | | cuántas veces se usaron skills: por su nombre solo las de la lista que enseña el aviso; las demás, como «otra». De serie la lista está vacía |
 | | cuánto ocupaba el contexto al empezar cada conversación nueva, en tramos (menos de 20.000 tokens, 20.000-40.000, 40.000-60.000, 60.000-100.000, 100.000 o más) |
+| Fallos del día | dónde (un módulo o pantalla propia de Scroll Builder; lo de una extensión o un plugin, como «extension», sin su nombre), de qué tipo (la clase del error, como TypeError; las que no están en la lista, «otro») y cuántas veces, con un tope de 100 por par y 20 pares al día. Sin mensaje, traza, línea, ruta, URL ni texto |
 
 La lista es cerrada: un evento, un campo o un valor que no esté en ella se rechaza antes de
 guardarse.
 
 ## Qué no se manda nunca
 
-Lo que escribes o te contesta Claude; los nombres de tus proyectos, conversaciones, skills, plugins o
+De un fallo, ni su mensaje ni su traza, línea, ruta o URL. Tampoco lo que escribes o te contesta Claude; los nombres de tus proyectos, conversaciones, skills, plugins o
 pantallas propias; rutas, claves, tu usuario o el nombre de tu equipo; nada de tu sesión de Claude
 Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
 
@@ -54,10 +55,12 @@ Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
   el día ha terminado.
 - Antes de decidir solo se apuntan **en tu equipo**, sin identificador, los pasos de la instalación,
   el primer chat y las actualizaciones, como mucho 30 días. Si dices que sí, se envían; si dices que
-  no, se borran. El uso diario y los plugins no se cuentan sin tu sí.
+  no, se borran. El uso diario, los plugins y los fallos no se cuentan sin tu sí.
 - El estado local está en `telemetria.json`, en la carpeta de datos, legible solo por tu usuario.
+- Si la desactivas, el identificador que usaste se queda en ese fichero, solo en tu equipo y solo
+  para que puedas pedir su borrado. No se envía nada con él; si vuelves a activarla se crea otro.
 - Si cambia lo que se manda o para qué, se te vuelve a preguntar. Hasta que aceptes, lo nuevo no se
-  cuenta; lo que ya habías aceptado, sí.
+  cuenta; lo que ya habías aceptado, sí. Si contestas «No, gracias», se desactiva toda la telemetría.
 - En la copia oficial, el encargado es Cloudflare, Inc. (EE. UU.). La base de datos está en la UE, pero
   el envío pasa por su red mundial y puede tratar datos (también la IP) fuera de la UE, incluido EE. UU.,
   con el Marco de Privacidad de Datos UE-EE. UU. y las cláusulas contractuales tipo
@@ -65,7 +68,7 @@ Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
 
 ## Para qué, base y plazo
 
-Para medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si cada versión
+Para detectar y arreglar fallos, medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si cada versión
 mejora el uso y qué se usa más y cuánto pesa cada conversación, y para enseñar en cada plugin de la
 Scroll Builder cuántas instalaciones lo tienen y cuántas le han dado su estrella (**esos totales son
 públicos**). No se usa para publicidad, ni se
@@ -101,7 +104,11 @@ la marca.
 
 - **«Ver lo que enviaré»** enseña el JSON exacto del próximo envío; lo ya enviado queda a la vista.
 - **«Borrar mis datos»** retira tu consentimiento y pide al servidor que borre todo lo de tu
-  identificador; si no responde, se reintenta.
+  identificador (de todos, si desactivaste y volviste a activar). Cada uno se borra de tu equipo
+  cuando el servidor lo confirma; si no responde, se reintenta. Desactivar no pide el borrado.
+- Si en tu equipo no queda ningún identificador (nunca activaste, ya se borró o desactivaste con
+  una versión anterior, que no lo guardaba), no se puede pedir el borrado y la app te lo dice. Los
+  eventos se borran igualmente del servidor a los 12 meses.
 - Puedes acceder, rectificar o limitar el tratamiento escribiendo al contacto de Scroll Builder, y
   reclamar ante la Agencia Española de Protección de Datos ([aepd.es](https://www.aepd.es)).
 
