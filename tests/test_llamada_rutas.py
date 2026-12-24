@@ -1,0 +1,170 @@
+"""Las rutas HTTP de `bandeja.llamada_ext` en una bandeja sin nada de quien la empezó: login, CSRF,
+409 sin clave, sin sí o con el tope pasado, el ticket de Qwen de un solo uso y lo que una extensión
+suma por `Extension.llamada` (una herramienta con su ruta, consultas y qué hacer al colgar). El
+motor de Qwen es de mentira: nada sale del equipo."""
+
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from bandeja.app import crear_app
+from bandeja.auth import Auth, crear_usuario
+from bandeja.config import Config
+from bandeja.extensiones import Extension, Nucleo, Registro
+from bandeja.integraciones_ext import extension as integraciones_ext
+from bandeja.llamada import live, qwen
+from bandeja.llamada.ganchos import AporteLlamada, ConsultaVoz, HerramientaVoz
+from bandeja.llamada_ext import extension as llamada_ext
+from bandeja.store import Store
+
+PASS = "una-contraseña-larga"
+CLAVE = "clave-de-prueba-4321"
+
+
+class Mundo:
+    def __init__(self, tmp_path: Path, *extensiones: Extension) -> None:
+        self.store = Store(tmp_path / "t.db")
+        crear_usuario(tmp_path / "auth.json", "ana", PASS)
+        cfg = Config.model_validate(
+            {
+                "hosts": ["testserver"],
+                "data_dir": str(tmp_path / "datos"),
+                "adjuntos_dir": str(tmp_path / "local" / "adjuntos"),
+                "opencode_claves": str(tmp_path / "cfg" / "integraciones.json"),
+            }
+        )
+        static = tmp_path / "web"
+        static.mkdir()
+        (static / "index.html").write_text("<!doctype html><title>Bandeja</title>")
+        app = crear_app(
+            self.store,
+            None,  # type: ignore[arg-type]
+            Auth(tmp_path / "auth.json"),
+            cfg,
+            static_dir=static,
+            usuario="ana",
+            registro=Registro([integraciones_ext(cfg), llamada_ext(cfg), *extensiones]),
+        )
+        self.c = TestClient(app, base_url="https://testserver")
+
+    def entrar(self) -> None:
+        r = self.c.post("/login", json={"usuario": "ana", "password": PASS})
+        assert r.status_code == 200
+        self.c.headers["x-csrf"] = r.json()["csrf"]
+
+    def clave(self, proveedor: str, **mas: Any) -> None:
+        r = self.c.post(f"/api/integraciones/{proveedor}", json={"clave": CLAVE, **mas})
+        assert r.status_code == 200, r.text
+
+    def token(self, modelo: str = "qwen") -> Any:
+        return self.c.post("/api/llamada/live/token", json={"modelo": modelo})
+
+
+@pytest.fixture
+def mundo(tmp_path: Path) -> Mundo:
+    m = Mundo(tmp_path)
+    m.entrar()
+    return m
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"),
+    [
+        ("post", "/api/llamada/live/token"),
+        ("post", "/api/llamada/live/mazo"),
+        ("post", "/api/llamada/live/fin"),
+        ("get", "/api/llamadas"),
+        ("get", "/api/llamada/live/eventos-store?llamada=ll-1"),
+    ],
+)
+def test_sin_sesion_no_hay_nada(tmp_path: Path, metodo: str, ruta: str) -> None:
+    assert getattr(Mundo(tmp_path).c, metodo)(ruta).status_code == 401
+
+
+def test_escribir_pide_el_csrf(mundo: Mundo) -> None:
+    del mundo.c.headers["x-csrf"]
+    r = mundo.c.post("/api/llamada/live/token", json={})
+    assert (r.status_code, r.json()) == (403, {"error": "csrf"})
+
+
+@pytest.mark.parametrize("modelo", ["gemini", "qwen"])
+def test_sin_clave_409(mundo: Mundo, modelo: str) -> None:
+    r = mundo.token(modelo)
+    assert (r.status_code, r.json()["error"]) == (409, "sin_clave")
+
+
+def test_con_clave_pero_sin_el_si_409(mundo: Mundo) -> None:
+    mundo.clave("qwen")
+    r = mundo.token()
+    assert (r.status_code, r.json()["error"]) == (409, "sin_consentimiento")
+    assert mundo.store.list(live.COLECCION) == []
+
+
+def test_pasado_el_tope_del_mes_409(mundo: Mundo) -> None:
+    mundo.clave("qwen", consentimiento=True, topeEur=1)
+    mundo.store.set(
+        live.COLECCION,
+        "ll-cara",
+        {"motor": qwen.MODELO, "inicio": datetime.now(UTC).isoformat(), "coste_eur": 50},
+        None,
+    )
+    r = mundo.token()
+    assert (r.status_code, r.json()["error"]) == (409, "tope")
+
+
+def test_el_ticket_de_qwen_abre_el_puente_una_sola_vez(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visto: dict[str, Any] = {}
+
+    async def puente_falso(ws: Any, setup: Mapping[str, Any], clave: str, **_: Any) -> None:
+        visto.update(clave=clave, hay_setup="systemInstruction" in setup)
+        await ws.send_text('{"setupComplete": {}}')
+        await ws.close()
+
+    monkeypatch.setattr(qwen, "puente", puente_falso)
+    mundo.clave("qwen", consentimiento=True)
+    datos = mundo.token().json()
+    assert datos["ws"] == "/api/llamada/live/qwen" and CLAVE not in str(datos)
+    url = f"/api/llamada/live/qwen?ticket={datos['token']}"
+    with mundo.c.websocket_connect(url) as ws:
+        assert ws.receive_json() == {"setupComplete": {}}
+    assert visto == {"clave": CLAVE, "hay_setup": True}
+    with pytest.raises(WebSocketDisconnect) as exc, mundo.c.websocket_connect(url):
+        pass
+    assert exc.value.code == 4401
+
+
+def test_una_extension_suma_su_herramienta_sus_consultas_y_el_colgar(tmp_path: Path) -> None:
+    colgadas: list[Mapping[str, Any]] = []
+
+    def llamar(_n: Nucleo, argumentos: Mapping[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "texto": f"riego {argumentos['zona']}"}
+
+    def aporte(_n: Nucleo) -> AporteLlamada:
+        return AporteLlamada(
+            herramientas=[
+                HerramientaVoz("regar", {"name": "regar", "description": "Riega."}, llamar, 1)
+            ],
+            consultas=[
+                ConsultaVoz("huerto", "`huerto`: cómo está.", lambda _n, _a: "Huerto regado."),
+                ConsultaVoz("en_marcha", "`en_marcha`: el riego.", lambda _n, _a: "Riego parado."),
+            ],
+            al_colgar=lambda _n, llamada: colgadas.append(llamada),
+        )
+
+    m = Mundo(tmp_path, Extension(nombre="huerto", llamada=aporte))
+    m.entrar()
+    r = m.c.post("/api/llamada/live/regar", json={"zona": "norte"})
+    assert r.json() == {"ok": True, "texto": "riego norte"}
+    consulta = "/api/llamada/live/consulta"
+    assert m.c.post(consulta, json={"que": "huerto"}).json() == {"texto": "Huerto regado."}
+    en_marcha = m.c.post(consulta, json={"que": "en_marcha"}).json()["texto"]
+    assert en_marcha.endswith(" Riego parado.") and "Tareas en marcha" in en_marcha
+    assert m.c.post("/api/llamada/live/fin", json={"segundos": 3}).status_code == 200
+    assert [d["segundos"] for d in colgadas] == [3]

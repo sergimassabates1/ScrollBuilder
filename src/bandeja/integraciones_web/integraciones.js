@@ -490,7 +490,7 @@
         ...(local ? [h("label", { class: "in-campo in-campo-clave" }, h("span", {}, "Dirección del servidor"), urlIn)] : []),
         h("label", { class: "in-campo in-campo-clave" }, h("span", {}, local ? "Clave (opcional)" : "Clave"), clave),
         ...(local ? [h("label", { class: "in-campo in-campo-clave" }, h("span", {}, "Modelo (opcional)"), modeloLibre)] : []),
-        ...(esIA(f) || local ? [] : [h("label", { class: "in-campo" }, h("span", {}, "Modelo"), modelo)]),
+        ...((esIA(f) && !(f.modelos || []).length) || local ? [] : [h("label", { class: "in-campo" }, h("span", {}, "Modelo"), modelo)]),
         ...(conTope ? [h("label", { class: "in-campo in-campo-tope" }, h("span", {}, "Tope al mes (€)"), topeIn)] : []),
         ...(esIA(f) ? [] : [h("label", { class: "in-usar" }, usar, h("span", {}, "Usar para imágenes"))])),
       ...(cons ? [h("label", { class: "in-consiente" }, doy,
@@ -576,9 +576,9 @@
       h("span", { class: "in-lab" }, `Gastado este mes${f.llamadasMes ? ` · ${f.llamadasMes} ${f.llamadasMes === 1 ? "llamada" : "llamadas"}` : ""}`),
       h("span", { class: "in-grande" }, h("b", {}, eur(f.gastoMesEur)), h("small", {}, ` de ${eurCorto(f.topeEur)}`)),
       barra(fracGasto(f), `Gasto estimado: ${eur(f.gastoMesEur)} de ${eurCorto(f.topeEur)}`),
-      h("p", { class: "in-sutil" }, `Estimado con los tokens de cada llamada; el gasto real está en ${f.id === "qwen" ? "Alibaba Cloud Model Studio" : "Google AI Studio"}.`),
+      h("p", { class: "in-sutil" }, f.id === "openrouter-voz" ? "El coste que informa OpenRouter en cada llamada; la factura está en tu cuenta." : `Estimado con los tokens de cada llamada; el gasto real está en ${f.id === "qwen" ? "Alibaba Cloud Model Studio" : "Google AI Studio"}.`),
       f.gastoUrl && /^https:\/\//.test(f.gastoUrl)
-        ? h("p", { class: "in-sutil" }, h("a", { href: f.gastoUrl, target: "_blank", rel: "noopener noreferrer" }, `Ver la facturación en ${f.id === "qwen" ? "Alibaba Cloud Model Studio" : "Google AI Studio"} ↗`))
+        ? h("p", { class: "in-sutil" }, h("a", { href: f.gastoUrl, target: "_blank", rel: "noopener noreferrer" }, `Ver la facturación en ${f.id === "openrouter-voz" ? "OpenRouter" : f.id === "qwen" ? "Alibaba Cloud Model Studio" : "Google AI Studio"} ↗`))
         : null) : null;
     const textoLocal = local ? h("p", { class: "in-texto" }, "Las imágenes las genera un servidor tuyo (recomendado: sd-server, de stable-diffusion.cpp), en este equipo o en otro de tu red. No cuesta dinero y puede tardar varios minutos por imagen.") : null;
     const gasto = gastoVoz || (local ? textoLocal : off || esIA(f) ? textoIA : h("section", { class: "in-gasto" },

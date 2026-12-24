@@ -2046,6 +2046,7 @@ def crear_app(
             comprobar_password=comprobar_password,
             protegido=protegido,
             leer_json=_json,
+            acceso=acceso_,
         ),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *(r for e in registro_.extensiones if e.rutas for r in e.rutas(nucleo)),

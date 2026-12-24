@@ -1,0 +1,60 @@
+"use strict";
+// `mazo_web/valorar.js` con un DOM de mentira: un toque guarda, repetirlo quita y, si las rutas son de otro, no registra.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const FUENTE = fs.readFileSync(path.join(__dirname, "../../src/bandeja/mazo_web/valorar.js"), "utf8");
+
+function nodo(tag, attrs = {}, ...hijos) {
+  const oyentes = {};
+  return {
+    tag, attrs: { ...attrs }, hijos, hidden: false, textContent: "", value: "", isConnected: false,
+    setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener(k, f) { oyentes[k] = f; },
+    append(...x) { this.hijos.push(...x); },
+    tocar() { oyentes.click(); },
+  };
+}
+
+async function cargar(respuesta) {
+  const env = { enviados: [], valorador: null };
+  const BandejaExt = {
+    h: nodo,
+    api: async () => respuesta,
+    apiSeguro: async (ruta, o) => { env.enviados.push(o.cuerpo); },
+    valorador: (fn) => { env.valorador = fn; },
+  };
+  const window = {};
+  const document = { head: nodo("head"), createElementNS: (_, t) => nodo(t) };
+  vm.runInNewContext(FUENTE, { BandejaExt, window, document });
+  await window.SBVAL.listo;
+  return env;
+}
+
+const visual = { que: { tipo: "visual", id: "v1" }, titulo: "Portada", clase: "imagen" };
+const ciclo = () => new Promise((ok) => setImmediate(ok));
+
+test("un toque guarda, el comentario solo sale con «no me gusta» y repetir quita", async () => {
+  const env = await cargar({ origen: "bandeja", valoraciones: [] });
+  assert.equal(env.valorador(visual), null); // sin `pedir_nota` no se pinta
+  const v = env.valorador({ ...visual, pide: "es un formato nuevo" });
+  const [si, no] = v.sello.hijos;
+  assert.equal(v.tira.hidden, true);
+  si.tocar();
+  assert.equal(si.attrs["aria-pressed"], "true");
+  assert.equal(v.tira.hidden, true);
+  no.tocar();
+  assert.equal(v.tira.hidden, false);
+  no.tocar();
+  assert.equal(v.tira.hidden, true);
+  await ciclo();
+  assert.deepEqual(env.enviados.map((x) => x.voto), ["like", "dislike", null]);
+});
+
+test("si las rutas son de otra extensión, no registra nada", async () => {
+  const env = await cargar({ valoraciones: [] });
+  assert.equal(env.valorador, null);
+});

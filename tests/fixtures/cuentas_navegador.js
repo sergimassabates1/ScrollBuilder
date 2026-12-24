@@ -56,6 +56,10 @@ const CLAVE = "una-contraseña-larga";
   r.vueltaLimpia = !pc.url().includes("codigo");
   await ajustes(pc);
   await pc.waitForSelector("text=ana@ejemplo.com");
+  // Este servicio no abre túneles: se dice cómo entrar desde fuera, sin quedarse mudo.
+  const abrirFuera = pc.locator('button:has-text("Abrir desde fuera")');
+  if (await abrirFuera.count()) await abrirFuera.click();
+  await pc.waitForSelector("text=Tu servicio de cuentas no abre túneles");
   await foto(pc, "5-ajustes-vinculada");
 
   // 2. En un móvil nuevo: botón, código, contraseña una vez.

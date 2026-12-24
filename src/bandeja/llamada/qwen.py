@@ -17,8 +17,6 @@ omni-realtime-interaction-process} y alibabacloud.com/help/en/model-studio/{real
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import json
 import os
 import time
@@ -27,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bandeja.llamada.motor import Puente, coste_con
+from bandeja.llamada.puente import TIMEOUT_CONEXION_S, abrir, tender
 from bandeja.llamada.tickets import Tickets
 
 ID = "qwen"
@@ -42,7 +41,6 @@ SILENCIO_FIN_TURNO_MS = 1200  # el mismo fin de turno que Gemini; rango de Qwen 
 TICKET_S = 60
 TICKETS_MAX = 50
 SESION_MAX_S = 7200  # Qwen corta a los 120 min
-TIMEOUT_CONEXION_S = 15
 
 # Precios de la página de Alibaba Cloud (2026-12-09), endpoint internacional, dólares por millón de
 # tokens. La familia Qwen3.5-Omni-Realtime solo cobra el audio de salida: el texto no se factura.
@@ -316,6 +314,23 @@ def canjear_ticket(
 # --- el puente ----------
 
 
+class _Puenteado(Traductor):
+    """El `Traductor` de Qwen con la forma que pide `puente.tender`."""
+
+    def a_nube(self, m: Any) -> list[dict[str, Any]]:
+        return self.a_qwen(m)
+
+    def de_nube(self, ev: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        if isinstance(ev, dict) and ev.get("type") == "error":
+            if not self.listo:  # antes de `session.updated` el setup se rechazó: no hay llamada
+                e = ev.get("error") or {}
+                raise RuntimeError(str(e.get("message") or "error de Qwen")[:200])
+            # Ya en llamada, un error (p. ej. un aviso de texto que Qwen no acepta o un
+            # `response.create` con una respuesta en marcha) no tira la llamada entera.
+            return [], []
+        return [], self.de_qwen(ev)
+
+
 async def puente(
     navegador: Any,
     cfg: dict[str, Any],
@@ -328,79 +343,14 @@ async def puente(
 
     `conectar(url, cabeceras)` abre la conexión con DashScope (en los tests, un servidor falso).
     """
-    if conectar is None:
-        import websockets
-
-        def conectar(u: str, cabeceras: dict[str, str]) -> Any:
-            return websockets.connect(
-                u,
-                additional_headers=cabeceras,
-                open_timeout=TIMEOUT_CONEXION_S,
-                max_size=8 * 1024 * 1024,
-            )
-
-    t = Traductor(cfg)
-    try:
-        remoto_cm = conectar(url(nombre), {"Authorization": f"Bearer {clave}"})
-        async with remoto_cm as remoto:
-            await remoto.send(json.dumps(session_update(cfg)))
-
-            async def hacia_qwen() -> None:
-                while True:
-                    mensaje = await navegador.receive()
-                    if mensaje.get("type") == "websocket.disconnect":
-                        return
-                    crudo = mensaje.get("text")
-                    if crudo is None and mensaje.get("bytes"):
-                        crudo = mensaje["bytes"].decode("utf-8", "replace")
-                    try:
-                        m = json.loads(crudo or "")
-                    except ValueError:
-                        continue
-                    if not t.listo:
-                        # Hasta `session.updated` no se manda audio (la documentación lo exige).
-                        continue
-                    for ev in t.a_qwen(m):
-                        await remoto.send(json.dumps(ev))
-
-            async def hacia_navegador() -> None:
-                async for crudo in remoto:
-                    try:
-                        ev = json.loads(crudo)
-                    except ValueError:
-                        continue
-                    if ev.get("type") == "error":
-                        e = ev.get("error") or {}
-                        if (
-                            not t.listo
-                        ):  # antes de `session.updated` el setup se rechazó: no hay llamada
-                            raise RuntimeError(str(e.get("message") or "error de Qwen")[:200])
-                        # Ya en llamada, un error (p. ej. un aviso de texto que Qwen no acepta o un
-                        # `response.create` con una respuesta en marcha) no tira la llamada entera.
-                        continue
-                    for m in t.de_qwen(ev):
-                        await navegador.send_text(json.dumps(m))
-
-            tareas = [
-                asyncio.ensure_future(hacia_qwen()),
-                asyncio.ensure_future(hacia_navegador()),
-            ]
-            hecho, pendientes = await asyncio.wait(
-                tareas, timeout=SESION_MAX_S, return_when=asyncio.FIRST_COMPLETED
-            )
-            for p in pendientes:
-                p.cancel()
-            for h in hecho:
-                exc = h.exception()
-                if exc is not None:
-                    raise exc
-    except Exception as exc:  # red, clave rechazada, error de Qwen…
-        motivo = str(exc).replace(clave, "…")[:120] or exc.__class__.__name__
-        with contextlib.suppress(Exception):  # ya estaba cerrado
-            await navegador.close(code=1011, reason=motivo)
-        return
-    with contextlib.suppress(Exception):
-        await navegador.close(code=1000)
+    await tender(
+        navegador,
+        (conectar or abrir)(url(nombre), {"Authorization": f"Bearer {clave}"}),
+        session_update(cfg),
+        _Puenteado(cfg),
+        clave=clave,
+        sesion_max_s=SESION_MAX_S,
+    )
 
 
 def probar(clave: str) -> str:

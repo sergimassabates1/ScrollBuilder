@@ -426,12 +426,12 @@ test("lo legal, lo irreversible, el dinero, los permisos y lo que el editor deja
 });
 
 
-test("«Visto» se valora con estrellas como un resultado: deslizar a la derecha no lo cierra", () => {
+test("«Visto» se valora como un resultado: deslizar a la derecha no lo cierra", () => {
   const c = C.cartaDe("visual", { key: "v:1", id: "a".repeat(32), scope: "x" });
   assert.equal(c.tipo, "demostracion");
   const g = C.gestoDerecha(c);
   assert.equal(g.r, null);
-  assert.match(g.motivo, /estrellas/);
+  assert.match(g.motivo, /valoración/);
 });
 
 test("una carta sin clasificar con texto legal, irreversible o de dinero (dólares, comprar, firmar…) solo se contesta tocando", () => {

@@ -34,6 +34,7 @@ from bandeja.llamada import consentimiento, privacidad
 from bandeja.llamada import encargo as llamada_encargo
 from bandeja.llamada import gestion as llamada_gestion
 from bandeja.llamada import herramientas as llamada_herramientas
+from bandeja.llamada import openrouter as llamada_openrouter
 from bandeja.llamada import qwen as llamada_qwen
 from bandeja.llamada import tareas as llamada_tareas
 from bandeja.llamada.ganchos import FUENTE_VOZ_POR_DEFECTO, AporteLlamada
@@ -982,7 +983,8 @@ def gasto_mes(
     llamadas = 0
     for doc in store.list(COLECCION):
         d = doc["data"]
-        if d.get("motor") not in motores:
+        motor = str(d.get("motor"))
+        if not any(motor == m or (m.endswith(":") and motor.startswith(m)) for m in motores):
             continue
         inicio = fecha_iso(d.get("inicio"))
         coste = d.get("coste_eur")
@@ -1510,6 +1512,52 @@ def emitir_ticket_qwen(
     return {**datos, "llamada": id}
 
 
+def emitir_ticket_openrouter(
+    modelo: str,
+    *,
+    scopes: Any = None,
+    ahora: datetime | None = None,
+    store: Store | None = None,
+    llamada: str | None = None,
+    sesion: str | None = None,
+    consentido: bool = False,
+    vistas: Sequence[Mapping[str, str]] | None = None,
+    aporte: AporteLlamada | None = None,
+    integraciones: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Como `emitir_ticket_qwen`, con el modelo de OpenRouter que eligió la persona. El ticket
+    lleva el id de la llamada: el puente apunta en ella el coste."""
+    consentimiento.exigir(llamada_openrouter.INTEGRACION, consentido)
+    momento = _ahora(ahora)
+    fuente = aporte.fuente_voz if aporte is not None else FUENTE_VOZ_POR_DEFECTO
+    conversacion, prefs = _contexto_de_llamada(store, sesion, fuente)
+    cfg = setup(
+        scopes, conversacion, prefs, vistas=vistas, aporte=aporte, integraciones=integraciones
+    )
+    motor = llamada_openrouter.MotorOpenRouter({"modelo": modelo})
+    nombre = llamada_openrouter.PREFIJO + motor.modelo
+    id = _llamada_para(store, llamada, cfg, momento, sesion, nombre, motor.voz)
+    ticket = llamada_openrouter.emitir_ticket({"setup": cfg, "modelo": motor.modelo, "llamada": id})
+    return {**motor.respuesta(ticket, momento), "llamada": id}
+
+
+def apuntador_de_coste(store: Any, llamada: str) -> Callable[[float], None]:
+    """Apunta en la llamada el coste que informa la nube, acumulado por conexión: al reconectar,
+    el de la anterior se queda y se le suma el de la nueva."""
+    doc = store.get(COLECCION, llamada)
+    base = float((doc or {}).get("data", {}).get("coste_usd") or 0)
+
+    def apuntar(usd: float) -> None:
+        def aplicar(d: dict[str, Any]) -> dict[str, Any]:
+            total = round(max(float(d.get("coste_usd") or 0), base + usd), 6)
+            d.update({"coste_usd": total, "coste_eur": round(total * USD_A_EUR, 6)})
+            return d
+
+        _mutar(store, COLECCION, llamada, aplicar)
+
+    return apuntar
+
+
 def probar(clave: str, *, scopes: Any = None, consentido: bool = False) -> str:
     """«Probar» de Integraciones: emitir un token valida la clave sin generar audio. Manda el
     setup a Google, así que también pide el sí de la persona."""
@@ -1563,8 +1611,11 @@ def guardar_fin(store: Any, body: dict[str, Any], ahora: datetime) -> dict[str, 
     existente = store.get(COLECCION, pedida) if isinstance(pedida, str) else None
     # El modelo de la voz lo fijó el servidor al crear la llamada; la web no lo cambia.
     motor = (existente or {}).get("data", {}).get("motor") or MODELO
-    coste = {}
-    if any(uso.values()):
+    coste: dict[str, Any] = {}
+    # Con OpenRouter el coste lo apunta el puente (lo informa OpenRouter): no se estima.
+    if any(uso.values()) and str(motor).startswith(llamada_openrouter.PREFIJO):
+        coste = {"uso": uso}
+    elif any(uso.values()):
         usd = round(coste_usd(uso, motor), 6)
         coste = {
             "uso": uso,

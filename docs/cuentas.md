@@ -12,8 +12,10 @@ cuentas_url = "https://cuentas.ejemplo.com"
 ```
 
 ## Vincular tu equipo
-1. Para entrar desde fuera, activa antes un acceso (Ajustes → Acceso).
-2. Ajustes → **Cuenta** → «Vincular este equipo» y entra con tu cuenta.
+1. Ajustes → **Cuenta** → «Vincular este equipo» y entra con tu cuenta.
+2. Si tu servicio de cuentas abre túneles, ya está: en un minuto verás tu dirección «Desde fuera». No hace falta
+   Tailscale ni configurar nada (la bandeja descarga `cloudflared` si falta). Si no, activa un acceso en
+   Ajustes → Acceso.
 3. En el móvil abre la dirección de tu Scroll Builder y pulsa «Entrar con mi cuenta», o abre la lista de equipos del servicio.
 
 En un **dispositivo nuevo** se pide también la contraseña de Scroll Builder, una sola vez: quien entra aquí usa tu
@@ -25,7 +27,8 @@ Al crear la cuenta: tu correo, cuándo la creaste y la usaste por última vez y,
 identificador que ellos nos dan. Si vinculas: el nombre de tu equipo, su dirección y cuándo lo vinculaste y usaste
 por última vez. Si empiezas en el móvil y lo guardas: el usuario, el idioma, los nombres de hasta tres proyectos y
 la frase sobre el primero, durante 30 días. **Nunca** el contenido de tus proyectos, tus conversaciones, archivos,
-contraseña ni tu sesión de Claude. «Quitar de mi cuenta» borra el equipo del servicio, y en la web del servicio puedes borrar la cuenta entera.
+contraseña ni tu sesión de Claude. Con el túnel automático, además, el tráfico entre tu móvil y tu equipo pasa
+por Cloudflare, que lo descifra para entregarlo. «Quitar de mi cuenta» borra el equipo del servicio, y en la web del servicio puedes borrar la cuenta entera.
 
 Quitar un equipo impide entrar con la cuenta, pero no cierra las sesiones abiertas (duran hasta 30 días). Para
 cerrarlas todas, cambia la contraseña con `scrollbuilder usuario <nombre>` y reinicia Scroll Builder.

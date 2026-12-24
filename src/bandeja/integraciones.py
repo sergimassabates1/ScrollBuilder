@@ -197,6 +197,8 @@ class Integracion:
     ficha: Mapping[str, Any] = field(default_factory=dict)
     logos: str = ""  # URL base de sus logos; vacío = los del paquete
     modelos: Mapping[str, str] = field(default_factory=dict)  # id → nombre
+    # Una lista que depende de la clave (se pide al proveedor): sustituye a `modelos`.
+    modelos_de: Callable[[Mapping[str, Any]], Mapping[str, str]] | None = None
     modelo_defecto: str | None = None
     tope_defecto_eur: float | None = None  # None: sin tope en euros
     activable: bool = False
@@ -216,7 +218,7 @@ class Integracion:
         return (
             "clave",
             *(("urlBase",) if self.url_defecto else ()),
-            *(("modelo",) if self.modelos or self.url_defecto else ()),
+            *(("modelo",) if self.modelos or self.modelos_de or self.url_defecto else ()),
             *(("topeEur",) if self.tope_defecto_eur is not None else ()),
             *(("activo",) if self.activable else ()),
             *(("consentimiento",) if self.consentimiento is not None else ()),
@@ -470,7 +472,7 @@ class Integraciones:
                 raise ValueError(i18n.t("el modelo debe ser un texto de hasta 100 caracteres"))
             conf["modelo"] = modelo.strip()
         elif "modelo" in cambios:
-            if cambios["modelo"] not in d.modelos:
+            if cambios["modelo"] not in (d.modelos_de(conf) if d.modelos_de else d.modelos):
                 raise ValueError(
                     i18n.t("modelo desconocido para {0}: {1}").format(nombre, cambios["modelo"])
                 )
@@ -498,7 +500,7 @@ class Integraciones:
             conf.setdefault("activo", False)
         if d.url_defecto:
             conf.setdefault("urlBase", d.url_defecto)
-        if d.modelos and d.modelo_defecto:
+        if (d.modelos or d.modelos_de) and d.modelo_defecto:
             conf.setdefault("modelo", d.modelo_defecto)
         if d.tope_defecto_eur is not None:
             conf.setdefault("topeEur", d.tope_defecto_eur)
@@ -612,9 +614,10 @@ class Integraciones:
             "estado": estado,
             "clave": enmascarar(clave),
         }
-        if d.modelos:
+        if d.modelos or d.modelos_de:
+            lista = d.modelos_de(conf) if d.modelos_de else d.modelos
             fila["modelo"] = conf.get("modelo") or d.modelo_defecto
-            fila["modelos"] = [{"id": m, "nombre": n} for m, n in d.modelos.items()]
+            fila["modelos"] = [{"id": m, "nombre": n} for m, n in lista.items()]
         if d.activable:
             fila["activo"] = bool(conf.get("activo")) and listo
         if d.url_defecto:
@@ -638,7 +641,7 @@ class Integraciones:
         if d.gasto_url:
             fila["gastoUrl"] = d.gasto_url
         fila["error"] = conf.get("error")
-        if not d.modelos and not d.url_defecto:
+        if not (d.modelos or d.modelos_de) and not d.url_defecto:
             fila["detalle"] = conf.get("detalle")
         fila["probadoAt"] = conf.get("probadoAt")
         return {**fila, **fila_ficha(d.ficha, d.logos)}

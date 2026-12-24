@@ -5,6 +5,19 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.7.0 · 2026-12-24 · El Feed: cartas claras, recordatorios y lo que aprende de ti
+
+- **La llamada también con OpenRouter (voz en directo, alfa):** si cargas la extensión de llamada (no viene encendida), en Integraciones sale «OpenRouter (voz)»: pegas tu clave, eliges el modelo de la lista y marcas tu «sí». El gasto es el que informa OpenRouter en cada llamada y cuenta para el tope del mes. **Todavía sin probar contra OpenRouter de verdad.** En los modelos de Google por OpenRouter no hay texto de lo que contesta la voz (la alfa no lo manda). Todavía no hay botón de llamar en el paquete.
+- **Tu comentario no se pierde:** si escribes qué cambiarías y apartas la carta («No me importa», «Descartar» o deslizando), se guarda y el aviso lo dice. En escritorio, «Más tarde» y el aviso de «Deshacer» salen centrados con el Feed.
+- **«Más tarde», ordenado:** cada opción enseña el nombre a la izquierda y la hora a la derecha, en una sola línea. En inglés, «No me importa» es ahora «Not relevant».
+- **Acceso desde fuera al vincular.** Si tu servicio de cuentas abre túneles, vincular el equipo lo deja accesible desde el móvil sin Tailscale ni un túnel a mano. Si ya tienes un acceso puesto, no lo toca.
+- **Cartas mejor redactadas, si tú quieres:** en Ajustes, «Redactar mejor las cartas» hace que Claude reescriba cada pregunta antes de enseñártela en el Feed (título claro, el porqué y opciones que se entienden), sin cambiar las opciones ni lo que se contesta. La original queda en «Ver más». Con «Mal planteada» la redacta otra vez. **Revisa al actualizar:** viene apagado, porque usa tu suscripción.
+- **Valorar de un toque:** cuando Claude pide tu valoración de algo que enseña, o al dar por visto algo en el Feed, tocas me gusta o no me gusta. Si no te gusta puedes decir qué cambiarías (opcional). El pulgar elegido sale relleno y, con «No me gusta» puesto, el botón dice «Enviar y cerrar». Se puede cambiar o quitar, y se queda en tu equipo: sin gasto.
+- **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar», con su aviso en el móvil. No bloquea ninguna tarea.
+- **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera.
+- **Con las cartas redactadas, el aviso del móvil dice lo mismo que ves:** la notificación usa ese título y esa pregunta. Lo que se contesta sigue siendo la opción original. Y una pregunta que repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra.
+- **Aprende de lo que le dices:** si dictas «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta (para todo o para un proyecto), te lo confirma y lo sigue en las siguientes conversaciones y tareas automáticas. En **Ajustes → Lo que he aprendido de ti** lo ves, editas, pausas o borras. Empieza vacío. Si no te lo confirma, no lo ha apuntado (a veces pasa cuando el mensaje es solo eso): díselo otra vez. No usa ningún modelo aparte: solo suma unas líneas a cada conversación.
+
 ## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma
 
 - **El primer mensaje funciona en la misma terminal donde acabas de instalar Claude Code:** en un equipo sin systemd, `serve` lo busca también en `~/.local/bin`, donde lo deja su instalador, sin abrir una terminal nueva.

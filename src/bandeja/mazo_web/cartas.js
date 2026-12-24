@@ -349,7 +349,7 @@
       const post = (ruta, cuerpo) => apiSeguro(ruta, { cuerpo, etiqueta: "Feed" });
       const marcadas = E.selPosp;
       for (const k of [...marcadas]) if (!lista.some((x) => x.key === k)) marcadas.delete(k); // lo que ya no está pospuesto sale de la selección
-      const traer = (x) => (x.tipo ? post("/api/mazo/restaurar", { key: x.key }) : c.posponerTarea(x, new Date()));
+      const traer = (x) => (UI[x.tipo] && UI[x.tipo].traer ? UI[x.tipo].traer(ctx, x) : x.tipo ? post("/api/mazo/restaurar", { key: x.key }) : c.posponerTarea(x, new Date()));
       const descartarX = (x) => {
         // Descartar cierra de verdad (como en la carta): la tarea al equipo, la conversación avisada, la imagen con su veredicto.
         if (x.tipo === "chat" && x.session) return c.devolverChat(x, x.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`);
@@ -1141,7 +1141,7 @@
     const CON_OTRA = new Set(["pregunta", "sino", "accion"]); // se contestan también con tus palabras
     function comentarDom(J, c, st, v, multiPaso) {
       const ui = uiDe(c);
-      if (c.fuente === "aviso" || sinAcciones(c)) return null;
+      if (c.fuente === "aviso" || sinAcciones(c) || (ui && ui.sinComentar)) return null;
       const nota = ui && ui.notaViaja ? st.nota : CON_OTRA.has(c.tipo) ? st.otra[st.paso] : "";
       const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
       b.addEventListener("click", () => {
@@ -1190,7 +1190,7 @@
       cerrarHoja();
       const imagen = c.fuente === "visual";
       const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
-      const campo = c.tipo === "demostracion" ? "ajuste" : "nota"; // en una demostración `nota` son las estrellas: el comentario va aparte
+      const campo = c.tipo === "demostracion" ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
       const viaja = !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
       const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "600", placeholder: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo", "aria-label": "Tu comentario" });
       ta.value = st[campo] || "";
@@ -1423,24 +1423,26 @@
       const ui = uiDe(c);
       if (ui && ui.accion) return ui.accion(ctx, J, c, r, nota, st);
       if (c.tipo === "demostracion") {
-        // «Visto» cierra con sus estrellas (la misma valoración que un resultado): primero se guarda la nota y luego se cierra la carta.
-        // «No me importa» aparta sin nota.
+        // «Visto» cierra con su valoración, si la hay (la misma que un resultado): primero se guarda la nota y luego se cierra la carta.
+        // «No me importa» aparta sin nota, salvo que haya un comentario escrito: ese se guarda antes (`conLoEscrito`).
         const visto = r.id === "visto";
-        if (visto && VALORACION && !st.nota) return null;
+        if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
         const valorada = (cierre) => (VALORACION ? (s) => VALORACION.guardar(ctx, c, st, s).then(() => cierre(s)) : cierre);
-        const estrellas = VALORACION ? ` · ${st.nota}★` : "";
+        // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
+        const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
+        const apartada = (commit) => (visto ? null : conLoEscrito(J, c, { texto: "Apartada", commit }));
         if (c.fuente === "visual") {
-          if (visto) return { texto: `Visto${estrellas}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
-          return { texto: "Apartada", commit: (s) => x.veredicto(it, "descartar", "", s) };
+          if (visto) return { texto: `Visto${pulgar}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
+          return apartada((s) => x.veredicto(it, "descartar", "", s));
         }
         // un aviso del editor («Decidido sin ti»): «Visto» y «No me importa» lo apartan del mazo y no vuelve hoy
         if (c.fuente === "aviso") {
           const aparta = (s) => post("/api/mazo/descartar", { key: c.key }, s);
-          return visto ? { texto: `Visto${estrellas}`, commit: valorada(aparta) } : { texto: "Apartada", commit: aparta };
+          return visto ? { texto: `Visto${pulgar}`, commit: valorada(aparta) } : apartada(aparta);
         }
         // un aviso informativo de una conversación: «Visto» y «No me importa» se registran y no vuelven a la conversación
-        if (visto) return { texto: `Visto${estrellas}`, commit: valorada((s) => registrarAviso(c, "visto", s)) };
-        return { texto: "Apartada", commit: (s) => registrarAviso(c, "apartada", s) };
+        if (visto) return { texto: `Visto${pulgar}`, commit: valorada((s) => registrarAviso(c, "visto", s)) };
+        return apartada((s) => registrarAviso(c, "apartada", s));
       }
       // Pregunta y Sí / No
       if (c.grupo) return null; // un grupo solo se contesta tocando y con su botón (`enviarGrupo`): ni el gesto ni la voz lo contestan
@@ -1471,6 +1473,16 @@
       return { texto, commit: (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, adjuntosDe ? adjuntosDe() : []) };
     }
 
+    // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
+    // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
+    function conLoEscrito(J, c, a) {
+      const st = estadoDe(J, c);
+      if (c.tipo !== "demostracion" || !VALORACION || !VALORACION.escrito || !VALORACION.escrito(st)) return a;
+      const falta = VALORACION.falta && VALORACION.falta(st);
+      if (falta) { avisoBreve(J, falta); J.avisoEstrellas = true; return null; }
+      return { ...a, texto: "Apartada · comentario guardado", commit: (s) => VALORACION.guardar(ctx, c, st, s).then(() => a.commit(s)) };
+    }
+
     // «Más tarde» y «Descartar» de lo que se ve, con los mismos endpoints que el mazo de la Bandeja.
     // `J` es el juego o el feed; `cc`, la carta (en el feed no hay «la que se ve»: cada post lleva la suya).
     function descartar(J = E.juego, cc) {
@@ -1489,6 +1501,8 @@
       else if (c.fuente === "chat" && c.grupo && c.grupo.items.length > 1) a = { texto: `Descartadas las ${c.grupo.n}`, commit: (s) => x.responderGrupo(c.grupo.items.map((i) => i.dato), `${USUARIO} descarta sus ${c.grupo.n} preguntas: ya no aplican. No son una decisión ni una respuesta, y no hace falta que contestes: apunta que quedaron descartadas y sigue con lo demás, o termina.`, [], s) };
       else if (c.fuente === "chat") a = { texto: c.grupo ? `Descartadas las ${c.grupo.n}` : "Descartada", commit: (s) => x.devolverChat(it, it.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`, s) };
       else a = { texto: "Descartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
+      if (!(ui && ui.descartar)) a = conLoEscrito(J, c, a);
+      if (!a) return;
       decidir(J, c, a.texto, a.commit, "descartar", a.inverso);
     }
     // «Más tarde» de un recordatorio: siempre una fecha futura, de mañana al tope que marca la tarea.
@@ -2081,7 +2095,7 @@
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver bandeja/DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
-    //   api.valoracion(v)   cómo se valora lo que se da por visto (estrellas y opinión): `{ dom, guardar }`
+    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, opcional?, escrito?, falta? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {
@@ -2164,12 +2178,12 @@
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.
   const aqui = (document.currentScript && document.currentScript.src) || "";
-  function pedir(nombre, ya, alCargar) {
+  function pedir(nombre, ya, alCargar, alError = () => alFallar()) {
     if (ya()) { alCargar(); return; }
     const el = document.createElement("script");
     el.src = aqui ? aqui.replace(/cartas\.js(\?.*)?$/, (_m, q) => nombre + (q || "")) : `/ext/mazo/${nombre}`;
     el.addEventListener("load", alCargar);
-    el.addEventListener("error", () => { console.error("cartas: no se pudo cargar", nombre); alFallar(); });
+    el.addEventListener("error", () => { console.error("cartas: no se pudo cargar", nombre); alError(); });
     document.head.append(el);
   }
   // El Mazo registra sus contadores en `arrancar`, tras pedir sus dos lógicas; la Bandeja espera a esa promesa antes de
@@ -2179,5 +2193,13 @@
     alFallar = ok;
     pedir("mazo-puro.js", () => !!window.SBM_PURO, () => pedir("cartas-puro.js", () => !!window.SBC_PURO, () => { try { arrancar(); } finally { ok(); } }));
   });
-  if (BandejaExt.esperar) BandejaExt.esperar(arrancado);
+  // Recordatorios, «Mal planteada» y los pulgares: solo si las pone el Feed (no si otra extensión trae las suyas, `piezas.py`). Van
+  // aparte: si no llegan, el Feed sigue sin ellas.
+  const valorando = arrancado.then(() => BandejaExt.api("/api/mazo/piezas")).then((p) => {
+    if (!p || !p.activas) return null;
+    pedir("recordatorios.js", () => false, () => {}, () => {});
+    pedir("editor.js", () => false, () => {}, () => {});
+    return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
+  }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
+  if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));
 })();

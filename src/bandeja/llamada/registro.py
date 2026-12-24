@@ -259,7 +259,11 @@ def conversacion(datos: dict[str, Any]) -> list[dict[str, Any]]:
     else:
         for x in datos.get("transcripcion") or []:
             if isinstance(x, dict):
-                yo = x.get("quien") == mazo_preferencias.nombre_usuario()
+                # La web guarda el nombre con mayúscula («El usuario»); las de antes, sin ella.
+                yo = x.get("quien") in {
+                    mazo_preferencias.nombre_usuario(),
+                    mazo_preferencias.nombre_usuario(inicio=True),
+                }
                 dicho.append((yo, None, str(x.get("texto") or "")))
     out: list[dict[str, Any]] = []
     for yo, seg, texto in dicho:

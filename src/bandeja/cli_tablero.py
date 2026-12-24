@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from bandeja import recordatorios, repetidas
 from bandeja.mcp_bandeja import ENV_SESION
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.volcado import huella, importar, volcar
@@ -263,6 +264,11 @@ def registrar(sub: Any) -> None:
             p.add_argument("--out-dir", type=Path)
     b = acc.add_parser("batch")
     b.add_argument("--data", required=True, help="Lista de writes: JSON, @fichero o -")
+    rec = acc.add_parser("recordar", help="Crea un recordatorio para la persona")
+    rec.add_argument("--titulo", required=True)
+    rec.add_argument("--cuando", required=True, help="AAAA-MM-DD o AAAA-MM-DDTHH:MM")
+    rec.add_argument("--detalle", default="")
+    rec.add_argument("--proyecto", help="id del proyecto (por defecto, el de la conversación)")
     imp = acc.add_parser("importar", help="Importa un volcado de ArtifactData (out_dir)")
     imp.add_argument("dir", type=Path)
     vol = acc.add_parser("volcar", help="Vuelca todo el store con el formato de out_dir")
@@ -303,6 +309,9 @@ def main(args: argparse.Namespace) -> int:
             manos = _comprobar_manos(
                 store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
             )
+            repetidas.comprobar_escritura(
+                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            )
             escribir = store.set if a == "set" else store.update
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
@@ -322,9 +331,26 @@ def main(args: argparse.Namespace) -> int:
                     if isinstance(w, dict):
                         _comprobar_timeline(w.get("collection"), w.get("data"))
             manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
+            if isinstance(writes, list):
+                repetidas.comprobar_escritura(store, writes)
             docs = store.batch(writes)
             _apuntar_creadas(store, manos)
             _imprimir(docs)
+        elif a == "recordar":
+            sesion = store.get("sessions", os.environ.get("BANDEJA_SESSION") or "")
+            scope = args.proyecto
+            if scope is None:
+                scope = str((sesion["data"].get("scope") if sesion else "") or "")
+            tid, datos = recordatorios.nuevo(
+                store, titulo=args.titulo, cuando=args.cuando, detalle=args.detalle, scope=scope
+            )
+            _comprobar([("tasks", tid)], escribe=True)
+            manos = _comprobar_manos(
+                store, [{"op": "set", "collection": "tasks", "doc_id": tid, "data": datos}]
+            )
+            doc = store.set("tasks", tid, datos, None)
+            _apuntar_creadas(store, manos)
+            _imprimir(doc)
         elif a == "importar":
             if _automatica(store):
                 raise ValueError("importar no vale desde una tarea automática")

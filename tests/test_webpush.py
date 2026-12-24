@@ -661,6 +661,20 @@ def test_solo_lo_prioritario_avisa_al_momento_y_lo_que_no_tiene_prioridad_tambie
     assert set(avisos_pendientes(store, AHORA)) == {"t:T-1|¿T-1?", "t:T-4|¿T-4?"}
 
 
+def test_el_aviso_dice_lo_mismo_que_la_carta_redactada(store: Store) -> None:
+    """Con «Redactar mejor las cartas», el móvil no puede sonar con la pregunta cruda."""
+    red = {"titulo": "Precio del plan", "pasos": [{"pregunta": "¿Cuánto cobramos?"}]}
+
+    def editar(_s: Store, items: dict[str, Any], _a: datetime) -> dict[str, Any]:
+        return {**items, "preguntas": [{**i, "redaccion": red} for i in items["preguntas"]]}
+
+    bandeja.registro_defecto(Registro([Extension(nombre="ed", editar_bandeja=editar)]))
+    _tarea(store, "T-1", "Fijar pricing.tier_basic")
+    (aviso,) = avisos_pendientes(store, AHORA).values()
+    assert aviso["title"] == "Pregunta para ti: Precio del plan"
+    assert aviso["body"] == "¿Cuánto cobramos?"
+
+
 def test_una_carta_que_sube_a_prioridad_1_avisa_entonces(
     push: Push, servicio: Servicio, store: Store
 ) -> None:

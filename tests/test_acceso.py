@@ -51,6 +51,10 @@ class SistemaFalso:
     def cloudflared_instalado(self) -> bool:
         return self.cloudflared
 
+    def cloudflared_descargar(self) -> None:
+        self.llamadas.append("descargar")
+        self.cloudflared = True
+
     def servicio_instalar(self, token_file: Path, log: Path) -> None:
         self.llamadas.append("instalar")
         assert token_file.read_text() == token_file.read_text().strip()

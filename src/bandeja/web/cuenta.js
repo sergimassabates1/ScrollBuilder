@@ -60,7 +60,31 @@
   const salir = () => hacer(async () => { const r = await api("/logout", { metodo: "POST" }); location.assign(r.salirDe || "/"); });
   const ajustar = (valor) => hacer(async () => { S.d = { ...S.d, ...(await api("/api/cuenta", { metodo: "PATCH", cuerpo: { pedirPassword: valor } })) }; });
 
+  // Cómo se llega desde fuera: la dirección, lo que está haciendo el túnel automático o cómo activarlo.
+  function fuera(d) {
+    const f = d.fuera || {};
+    if (f.paso) return h("p", { class: "cta-t", role: "status" }, `Preparando el acceso desde fuera: ${f.paso}…`);
+    if (d.direccion) return texto(`Desde fuera: ${d.direccion}`);
+    const aviso = f.sinTunel
+      ? "Tu servicio de cuentas no abre túneles: activa un acceso en Ajustes → Acceso."
+      : f.error || "Ahora solo se abre desde aquí.";
+    return h("div", {}, texto(aviso),
+      h("div", { class: "cta-b" }, btn(f.error ? "Reintentar" : "Abrir desde fuera", abrir, true)));
+  }
+  const abrir = () => hacer(async () => {
+    const r = await api("/api/cuenta/acceso", { metodo: "POST", errorPropio: true });
+    S.d = { ...S.d, ...r };
+    if (!r.fuera) S.error = "Tienes un acceso a medias en Ajustes → Acceso: termínalo o quítalo.";
+  });
+  // Mientras se prepara, se mira cada 2 s para contar por dónde va.
+  let reloj = null;
+  function seguir() {
+    clearTimeout(reloj);
+    if (S.d && S.d.fuera && S.d.fuera.paso && nodo.isConnected) reloj = setTimeout(cargar, 2000);
+  }
+
   function pintar() {
+    seguir();
     const d = S.d;
     if (!d) { poner(nodo, S.error ? texto(S.error) : h("div", { class: "loading local" }, "Cargando…")); return; }
     const err = h("p", { class: "error", role: "alert" }, S.error);
@@ -69,7 +93,6 @@
         h("h3", {}, "Entra desde cualquier dispositivo"),
         texto("Vincula este equipo a tu cuenta (Google, GitHub o un código a tu correo) y ábrelo desde el móvil u otro ordenador, con tus proyectos y tu configuración."),
         texto("Tus proyectos y conversaciones no salen de aquí: la cuenta solo guarda tu correo, el nombre de este equipo y su dirección."),
-        d.direccion ? null : texto("Ahora solo se entra desde este equipo. Para abrirlo desde fuera, activa antes un acceso en Ajustes → Modelos."),
         err, h("div", { class: "cta-b" }, btn("Vincular este equipo", vincular, true)));
       return;
     }
@@ -77,7 +100,8 @@
     casilla.checked = d.pedirPassword; casilla.disabled = S.ocupado;
     poner(nodo,
       h("h3", {}, d.correo || "Cuenta vinculada"),
-      texto(`Este equipo («${d.equipo || "PC"}») está en tu cuenta.${d.direccion ? "" : " Ahora solo se abre desde aquí: activa un acceso en Ajustes → Modelos para entrar desde fuera."}`),
+      texto(`Este equipo («${d.equipo || "PC"}») está en tu cuenta.`),
+      fuera(d),
       h("label", { class: "cta-sw", for: "cta-pass" }, casilla, h("span", {}, h("b", {}, "Pedir la contraseña en un dispositivo nuevo"),
         h("small", {}, d.pedirPassword ? "Una sola vez por dispositivo. Protege este equipo si alguien entra en tu correo." : "Apagado: quien entre en tu correo o en tu Google puede usar este equipo."))),
       err,

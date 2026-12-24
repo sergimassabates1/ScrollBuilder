@@ -291,7 +291,8 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-hoja-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cj-hoja-acts .cj-r{flex:1 1 auto;min-height:44px}
 .cj-horas{display:flex;flex-direction:column;gap:8px}
-.cj-horas .cj-r{flex-direction:row;justify-content:space-between;padding:0 14px}
+.cj-horas .cj-r{flex-direction:row;flex-wrap:nowrap;justify-content:space-between;padding:0 14px}
+.cj-horas .cj-r small{flex-basis:auto;white-space:nowrap}
 
 /* el aviso con «Deshacer»: 8 s, con la cuenta atrás a la vista*/
 /* El aviso va en el flujo, debajo de la carta (no flota encima): la carta cede su alto y ni la pista del gesto ni «Comentar» ni la
@@ -572,6 +573,11 @@ body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bo
 /* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+/* con la barra lateral (56 px), las dos se centran en la columna del Feed y no en la pantalla */
+@media (min-width:761px){
+  .app .cj-post .cj-hoja{left:56px}
+  .app .cj .cj-feed-aviso{left:68px}
+}
 @media (max-width:400px){
   .cj-portadas.varias .cj-portada{flex-basis:92%}
 }
