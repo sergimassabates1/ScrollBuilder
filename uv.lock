@@ -120,7 +120,7 @@ wheels = [
 
 [[package]]
 name = "bandeja"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -132,6 +132,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+llamada = [
+    { name = "websockets" },
+]
 reunion = [
     { name = "faster-whisper" },
     { name = "sherpa-onnx" },
@@ -163,9 +166,10 @@ requires-dist = [
     { name = "starlette", specifier = ">=0.41" },
     { name = "tzdata", specifier = ">=2024.1" },
     { name = "uvicorn", specifier = ">=0.32" },
+    { name = "websockets", marker = "extra == 'llamada'", specifier = ">=13" },
     { name = "websockets", marker = "extra == 'voz'", specifier = ">=13" },
 ]
-provides-extras = ["voz", "reunion"]
+provides-extras = ["voz", "reunion", "llamada"]
 
 [package.metadata.requires-dev]
 dev = [

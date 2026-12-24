@@ -16,7 +16,7 @@ const DESTINO_SIN_MAZO=["bandeja","Bandeja"];
 const GRUPOS=[
   ["Lo más usado",["aprendizajes","bandeja","objetivos","autonomia","todas"]], /* Aprendizajes, arriba */
   ["Equipo y personas",["personas","entregables"]],
-  ["Dinero y herramientas",["finanzas","integraciones","demo","ecosistema"]],
+  ["Dinero y herramientas",["finanzas","integraciones","demo"]],
   ["Plugins",["plugins","reunion"],"p-"], /* el gestor, los de serie y, detrás, cada plugin instalado */
   ["Avanzado",["ajustes","terminal"]]
 ];
@@ -89,7 +89,6 @@ const ICONOS={
   finanzas:`<path d="M2.5 11.5V8.2M6 11.5V4.5M9.5 11.5V6.5M1.8 12.4h10.4" ${T}/>`,
   integraciones:`<path d="M5.6 8.4l2.8-2.8M4.3 7.2L3.2 8.3a2.1 2.1 0 0 0 3 3l1.1-1.1M9.7 6.8l1.1-1.1a2.1 2.1 0 0 0-3-3L6.7 3.8" ${T}/>`,
   demo:`<circle cx="7" cy="7" r="5.2" ${T}/><path d="M5.9 4.9l3 2.1-3 2.1z" ${T}/>`,
-  ecosistema:`<circle cx="7" cy="3.2" r="1.5" ${T}/><circle cx="3.2" cy="10.6" r="1.5" ${T}/><circle cx="10.8" cy="10.6" r="1.5" ${T}/><path d="M6.3 4.5L3.9 9.2M7.7 4.5l2.4 4.7M4.7 10.6h4.6" ${T}/>`,
   terminal:`<rect x="1.8" y="2.8" width="10.4" height="8.4" rx="1.6" ${T}/><path d="M4.4 6l1.8 1.4L4.4 8.8M7.6 9h2.2" ${T}/>`
 };
 const icono=id=>ICONOS[id]||"";

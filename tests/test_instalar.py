@@ -44,6 +44,16 @@ class Sistema:
         return subprocess.CompletedProcess(argv, 0, "", "")
 
 
+FIJAR_IDIOMA = instalar.fijar_idioma
+
+
+@pytest.fixture(autouse=True)
+def _mensajes_en_espanol(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un equipo de prueba es nuevo y hablaría inglés: estos tests miran el español. El idioma
+    que toca en cada caso se prueba en `test_instalar_idioma.py`."""
+    monkeypatch.setattr(instalar, "fijar_idioma", lambda *a: None)
+
+
 @pytest.fixture
 def equipo_sin_web(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """HOME y XDG en una carpeta de prueba, con `claude` y `uv` «instalados»; la web, la real."""
@@ -150,6 +160,25 @@ def test_init_sin_sesion_de_claude_no_toca_nada(
     assert _init(Sistema(sesion=False), salida) == 1
     assert "claude auth login" in "\n".join(salida)
     assert not (equipo / ".config").exists()
+
+
+def test_un_paso_que_falla_dice_como_arreglarlo_y_donde_contarlo_sin_enviar_nada(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    envios: list[object] = []
+
+    def sin_red(*a: object, **_k: object) -> None:
+        envios.append(a)  # `_apuntar_init` se traga las excepciones: se comprueba al final
+        raise OSError("el instalador no puede mandar nada solo")
+
+    monkeypatch.setattr("socket.socket.connect", sin_red)
+    monkeypatch.setattr(instalar.shutil, "which", lambda n: None if n == "claude" else f"/bin/{n}")
+    salida: list[str] = []
+    assert _init(Sistema(), salida) == 1
+    texto = "\n".join(salida)
+    assert "Instala Claude Code" in texto
+    assert salida[-1] == instalar.AYUDA_FALLO and instalar.INCIDENCIA_INSTALAR in salida[-1]
+    assert not envios
 
 
 def test_init_sin_claude(equipo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

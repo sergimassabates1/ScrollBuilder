@@ -23,7 +23,7 @@ const [base, carpeta] = process.argv.slice(3);
     x.usada = (await p.locator("details.tool.skill > summary").innerText()).replace(/\s+/g, " ").trim();
     x.otrasHerramientas = await p.locator("details.tool:not(.skill):visible").count();
     const ta = p.locator(".c-componer textarea"), menu = p.locator(".sk-menu");
-    const nombres = () => p.locator(".sk-fila b").allInnerTexts();
+    const nombres = async () => { await p.waitForTimeout(200); return p.locator(".sk-fila b").allInnerTexts(); };
     await ta.click();
     await ta.pressSequentially("/");
     await p.waitForSelector(".sk-fila");
@@ -52,8 +52,16 @@ const [base, carpeta] = process.argv.slice(3);
     await p.waitForFunction(() => document.querySelector(".c-componer").dataset.clave === "sin");
     await ta.click();
     await ta.pressSequentially("/");
-    await p.waitForFunction(() => /Elige/.test((document.querySelector(".sk-nota") || {}).textContent || ""));
-    x.sinProyecto = await p.locator(".sk-nota").innerText();
+    await p.waitForSelector(".sk-fila");
+    x.sinProyectoFilas = await nombres();
+    x.logos = await p.locator(".sk-fila img.sk-logo").evaluateAll((l) => l.every((i) => i.complete && i.naturalWidth > 0));
+    x.avisoAbierta = await p.locator(".sk-nota").count();
+    if (nombre === "pc") { // coincide solo por su descripción: Enter la elige, no envía el texto
+      await ta.fill("/contratos");
+      await ta.press("Enter");
+      x.porDescripcion = await ta.inputValue();
+      await ta.fill("/");
+    }
     if (nombre === "movil") continue;
     // Enviar cierra el aviso, y tras Esc y enviar el menú vuelve con la siguiente «/».
     await ta.press("Escape");
@@ -70,7 +78,8 @@ const [base, carpeta] = process.argv.slice(3);
     await chip("Sin proyecto").click();
     await ta.click();
     await ta.pressSequentially("/");
-    await p.waitForSelector(".sk-nota:visible");
+    await p.waitForFunction(() => /Elige/.test((document.querySelector(".sk-nota") || {}).textContent || ""));
+    x.sinProyecto = await p.locator(".sk-nota").innerText();
     await p.screenshot({ path: `${carpeta}/skills-nueva.png` });
     await chip("Demo").click({ timeout: 3000 });
     await ta.click();

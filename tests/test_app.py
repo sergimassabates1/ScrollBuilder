@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
+from bandeja import pesos
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
@@ -248,6 +249,7 @@ def test_yo_devuelve_csrf(entorno: Any) -> None:
         "csrf": csrf,
         "modelos": ["opus", "sonnet", "haiku", "fable"],
         "modeloSinProyecto": "sonnet",
+        "pesos": pesos.para_web(),
         "web": c.get("/api/yo").json()["web"],
         "cambios": [],
         "puedeAnadirProyectos": False,  # sin fichero de config no se ofrece

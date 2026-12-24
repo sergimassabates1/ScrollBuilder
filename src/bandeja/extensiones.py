@@ -196,6 +196,7 @@ class PaqueteClaude:
     de: str = ""  # de quién son, para la persona
     # ¿Cargan también en las tareas automáticas? Solo si la persona lo encendió.
     automaticas: bool = False
+    logo: str = ""  # la ruta de su icono en la web; sin ella sale su inicial
 
     @property
     def ordenes(self) -> tuple[str, ...]:
@@ -651,6 +652,24 @@ class Registro:
         return ganchos.juntar(
             [(e.nombre, e.llamada(nucleo)) for e in self.extensiones if e.llamada is not None]
         )
+
+    def pantallas(self) -> list[dict[str, str]]:
+        """Las vistas de las extensiones a las que la persona puede ir: `{id, nombre, despues}`
+        (`despues` vacío si no pide sitio). Un `Vista` también puede ser una pieza que se carga
+        sin pantalla propia (insignias, secciones de otra vista): solo cuenta la que su script
+        registra con `BandejaExt.vista("<id>"`. Es lo que la voz de la llamada ofrece a
+        `cambiar_vista`, junto a `VISTAS_NUCLEO`."""
+        out: list[dict[str, str]] = []
+        for e, v in self._vistas.values():
+            if e.estaticos is None or v.privado:  # un plugin privado no se anuncia a la voz
+                continue
+            try:
+                codigo = (e.estaticos / v.script).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if re.search(r"BandejaExt\.vista\(\s*[\"']" + re.escape(v.id) + r"[\"']", codigo):
+                out.append({"id": v.id, "nombre": v.nombre, "despues": v.despues or ""})
+        return out
 
     def estaticos(self) -> list[tuple[str, Path]]:
         return [(e.nombre, e.estaticos) for e in self.extensiones if e.estaticos is not None]

@@ -445,7 +445,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj.modo-feed .cj-menu-l .cj-menu-voz{display:flex;white-space:nowrap;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;padding:8px 14px 6px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
 .cj .cj-menu-l .cj-menu-voz:empty{display:none}
 .cj-feed{padding-bottom:40px}
-.cj-post{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;max-height:var(--cj-alto,calc(90vh - 110px));padding:12px 38px 6px 0;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 420px}
+.cj-post{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;max-height:var(--cj-alto,calc(90vh - 110px));padding:12px 16px 4px 0;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 420px}
 .cj-post>*{flex:none} /* solo encoge el medio */
 .cj-post.abierto,.cj-post.suelto{max-height:none}
 .cj-post.midiendo{content-visibility:visible}
@@ -453,9 +453,12 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-feed-lista>.cj-post:first-child{border-top:0;padding-top:4px}
 .cj-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
 .cj-post-av{flex:none;display:grid}
-.cj-post-quien{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-.cj-post-quien b{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post-quien{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:7px}
+.cj-post-quien small{flex:1 1 0;min-width:0}
+.cj-post-quien b{flex:none;max-width:60%;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj-post-quien small{font-size:12.5px;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post.abierto .cj-post-quien{flex-wrap:wrap}
+.cj-post.abierto .cj-post-quien small{flex-basis:auto;white-space:normal;overflow-wrap:anywhere}
 .cj-post-der{flex:none;display:flex;align-items:center;gap:8px}
 .cj-post-tipo{font-family:var(--cj-cond);font-stretch:88%;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .cj-pill-pc{display:inline-flex;align-items:center;gap:5px;letter-spacing:.06em}
@@ -464,10 +467,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-titulo.largo{font-size:19px;font-stretch:78%;font-weight:700;line-height:1.18}
 .cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cj-post-texto{margin:0;font-size:14.5px;line-height:1.42;color:color-mix(in srgb,var(--text) 84%,var(--bg));overflow-wrap:anywhere}
-.cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post:not(.abierto) .cj-post-detalle{display:none}
 .cj-post:not(.abierto) .cj-post-cuerpo:not(:has(.cj-post-texto)){display:none}
-.cj-post-preg{margin:2px 0 -4px;font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .cj-post-detalle{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .cj-post-ficha{font-size:12px;color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
@@ -485,7 +487,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post .cj-op-t b{font-size:17px;line-height:1.15}
 .cj-post:not(.abierto) .cj-op-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post .cj-r{min-height:44px;font-size:15px}
-.cj-post .cj-decide{min-height:28px;margin:-2px 0 -8px;color:var(--muted)}
+
 /* «Acción en tu PC»: lo que encoge es la lista de pasos, que se desliza por dentro; así el post nunca pasa de su alto */
 .cj-post>.pasos-pc{flex:0 1 auto;min-height:50px} /* lo que ocupan dos pasos cortos: no deja hueco */
 .cj-post>.pasos-pc:has(>ol.uno){flex:none;min-height:0}
@@ -496,7 +498,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post[data-tipo="accion"].muy-apretado:not(.abierto)>.cj-cifras{display:none}
 .cj-cara>.pasos-pc{flex:none}
 /* cuando no cabe: primero textos más cortos, después sin efectos (salen con «Ver más») */
-.cj-post.apretado:not(.abierto) .cj-post-texto,.cj-post.apretado:not(.abierto) .cj-post-titulo:not(.entero){-webkit-line-clamp:2}
 .cj-post.apretado:not(.abierto) .cj-op-t small{-webkit-line-clamp:1}
 .cj-post.muy-apretado:not(.abierto) .cj-op-t small{display:none}
 .cj-post.muy-apretado:not(.abierto){gap:6px}
@@ -510,16 +511,32 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post .cj-cifras dd{min-width:0;font:600 12.5px/1.35 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj-post.abierto .cj-cifras dd{white-space:normal;overflow:visible;overflow-wrap:anywhere}
 
-/* la banda del proyecto, a la derecha del todo del post: el texto baja con el scroll para que se lea también en los posts altos */
-.cj-post-lomo{position:absolute;top:10px;bottom:10px;right:0;width:28px;flex-direction:column;justify-content:flex-start;border-radius:8px}
-.cj-post-lomo span{position:sticky;top:64px;max-height:min(100%,60vh);padding:14px 0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+/* la banda del proyecto, a la derecha del todo del post: solo color */
+.cj-post-lomo{position:absolute;top:12px;bottom:12px;right:0;width:6px;border-radius:3px}
+/* dos opciones cortas, una al lado de la otra; la recomendada, rellena y con ★ (el lector de pantalla sigue leyendo «Recomendada») */
+.cj-post .cj-resp.dos{flex-direction:row;gap:8px;border-top:0;overflow:visible}
+.cj-post .cj-resp.dos .cj-op{flex:1 1 0;min-width:0;align-items:flex-start;gap:7px;padding:7px 9px;border:1.5px solid color-mix(in srgb,var(--text) 40%,transparent);border-radius:10px}
+.cj-post .cj-resp.dos .cj-op.rec{background:var(--b);border-color:var(--b);color:var(--on-b,black)}
+.cj-post .cj-resp.dos .cj-op.rec :is(small,.cj-letra){border-color:currentColor;color:inherit}
+.cj-post .cj-resp.dos .cj-letra{width:20px;height:20px;font-size:11px}
+.cj-post .cj-resp.dos .cj-rec{position:absolute;top:3px;right:6px;padding:0;background:none;color:inherit;font-size:0;line-height:1}
+.cj-post .cj-resp.dos .cj-rec::before{content:"★";font-size:12px}
+.cj-post .cj-resp.dos .cj-op.rec .cj-op-t b{padding-right:8px}
+/* la imagen que acompaña a una decisión: en pequeño junto al título; con «Ver más», a lo ancho */
+.cj-post-fila{display:flex;gap:12px;align-items:flex-start}
+.cj-post-lado{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.cj-post-fila>.cj-portadas{flex:none;width:88px;height:88px}
+.cj-post:not(.abierto) .cj-post-fila .cj-portada-origen{display:none}
+.cj-post.abierto .cj-post-fila{flex-direction:column;align-items:stretch}
+.cj-post.abierto .cj-post-lado{flex:none}
+.cj-post.abierto .cj-post-fila>.cj-portadas{width:100%;height:clamp(150px,25vh,230px)}
 
 /* el medio: a lo ancho, bajo el título y sin nada encima; es lo único que encoge para que el post quepa. En lo que se juzga mirando
    (Visto, Resultado) es más alto. Con varios, una tira que se desliza */
 .cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
-.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 70px) / var(--ar))} /* 70 px: los márgenes y el lomo */
+.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 48px) / var(--ar))} /* 48 px: los márgenes y la banda */
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:10px;overflow:hidden;background:var(--hover);scroll-snap-align:start}
@@ -542,7 +559,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .cj-post .cj-comentar,.cj-post .cj-conv,.cj-post-pie>.cj-bar-b{flex:0 1 auto;min-width:0;min-height:44px;margin:0;padding:0 2px;border:0;background:none;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
-.cj-post .cj-comentar{gap:5px}
+.cj-post .cj-comentar{gap:0;min-width:44px;justify-content:center;font-size:0} /* solo el micro: el texto queda para el lector de pantalla */
+.cj-post-pie .cj-post-mas{flex:none;min-height:44px}
+.cj-post-pie .cj-post-mas::after{inset:0 -8px}
 .cj-post .cj-comentar svg{color:inherit}
 @media (hover:hover){.cj-post .cj-comentar:hover,.cj-post .cj-conv:hover,.cj-post-pie>.cj-bar-b:hover{background:none;color:var(--text)}}
 .cj-post-pie .cj-menu-b{color:var(--muted)}

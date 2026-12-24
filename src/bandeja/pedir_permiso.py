@@ -286,8 +286,22 @@ DESCRIPCION = (
     "`cp`, `tar`…) sin `*`: una regla por fichero. `accion` es, en lenguaje llano y sin jerga, qué "
     f"quieres hacer (máximo {ACCION_MAX} caracteres); `por_que` por qué lo necesitas (máximo "
     f"{POR_QUE_MAX}); `si_no` qué pasa si dice que no (un hecho; máximo {SI_NO_MAX}). Después de "
-    "llamarla, termina el turno."
+    "llamarla, termina el turno, salvo que te devuelva un error: entonces haz lo que diga."
 )
+
+
+def ya_permitida(ancha: str) -> str:
+    """Lo que se le dice a la sesión que pide algo que `ancha` ya permite. Casi siempre se bloqueó
+    por ir en un comando compuesto, que el modo auto juzga entero."""
+    return (
+        f"No hace falta pedirlo: ya lo permite la regla `{ancha}`. Si se bloqueó, lo más probable "
+        "es que fuera en la misma llamada que otras órdenes, que se juzgan juntas. Lanza esa orden "
+        "sola, escrita como en la regla, y lo demás en llamadas aparte; para cambiar un fichero, "
+        "usa Edit o Write en vez de Bash. Si ya iba sola, o el motivo del bloqueo era esa orden y "
+        "no las que la acompañaban, no la repitas: vuelve a pedir el permiso con la misma "
+        "regla y le llegará al usuario."
+    )
+
 
 ESQUEMA: dict[str, Any] = {
     "type": "object",
@@ -756,6 +770,26 @@ def cubierta_por_deny(regla: str, deny: Sequence[str]) -> str | None:
             continue
         if dspec is None or _solapan(pedida, _normal(nombre, dspec)):
             return d
+    return None
+
+
+def cubierta_por_allow(regla: str, allow: Sequence[str]) -> str | None:
+    """La primera regla `allow` que ya permite TODO lo que pide `regla` (ya validada), o None:
+    `Bash(git add *)` cubre `Bash(git add a.py)`, y no al revés. Una `allow` de la herramienta a
+    secas (`Read`) no cuenta: Claude Code puede bloquear igual una ruta de fuera."""
+    nombre, spec = partir_regla(regla)
+    nombre = _EQUIVALENTE.get(nombre, nombre)
+    pedida = _normal(nombre, spec or "")
+    for a in allow:
+        try:
+            an, aspec = partir_regla(a)
+        except PermisoInvalido:
+            continue  # la herramienta de un MCP
+        if aspec is None or _EQUIVALENTE.get(an, an) != nombre:
+            continue
+        # El `*` de la pedida se compara como una letra más: solo lo casa un `*` de la `allow`
+        if _como_regex(_normal(nombre, aspec)).fullmatch(pedida):
+            return a
     return None
 
 

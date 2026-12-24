@@ -88,6 +88,8 @@ if(q)document.documentElement.setAttribute("data-tema",q[1]);
 addEventListener("message",function(e){
 var d=e.data;
 if(e.source!==parent||!d||d.bandeja!==1)return;
+if(d.aviso==="tema"){if(d.tema==="claro"||d.tema==="oscuro"){q=[0,d.tema];
+document.documentElement.setAttribute("data-tema",d.tema);}return;}
 if(d.aviso==="cambio"){oyen.forEach(function(f){try{f();}catch(x){console.error(x);}});return;}
 if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
@@ -628,6 +630,7 @@ def _para_chats(plugins: Plugins) -> list[PaqueteClaude]:
             [(o, s.descripcion) for o, s in zip(p.ordenes, p.skills, strict=True)],
             p.titulo,
             p.automaticas,
+            f"/api/plugins/{p.nombre.removeprefix('p-')}/icono",
         )
         for p in plugins.paquetes_skills()
     ]

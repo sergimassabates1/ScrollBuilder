@@ -8,9 +8,11 @@ import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
+from bandeja.runner import skills_propias
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
+PROPIAS = [f"/{o.partition(':')[2]}" for o in skills_propias().ordenes]
 
 FALSO = """#!{python}
 import json, sys
@@ -62,14 +64,17 @@ def test_menu_de_skills_y_skill_usada(tmp_path: Path) -> None:
         assert x["pedida"] == "/mom-test"
         assert x["usada"] == "Skill diseno"  # con «Detalle» apagado
         assert x["otrasHerramientas"] == 0
-        assert x["todas"] == ["/diseno", "/decidir-puerta", "/mom-test", "/calcular"]
-        assert x["filtradas"] == ["/diseno", "/decidir-puerta"]
+        assert x["todas"] == [*PROPIAS, "/diseno", "/decidir-puerta", "/mom-test", "/calcular"]
+        assert x["filtradas"][:3] == ["/diseno", "/decidir-puerta", "/area-datos"]
         assert x["cabe"] is True
         assert x["puesta"] == {"cuadro": "/decidir-puerta ", "menu": False, "foco": True}
-        assert "Elige un proyecto" in x["sinProyecto"]
+        assert x["avisoAbierta"] == 0
+        assert x["sinProyectoFilas"] == PROPIAS and x["logos"] is True
+    assert "Elige un proyecto" in res["pc"]["sinProyecto"]
+    assert res["pc"]["porDescripcion"] == "/bandeja:area-legal "
     assert res["pc"]["trasEsc"] == {"cuadro": "/d", "menu": False}
     assert res["pc"]["avisoTrasEnviar"] is False and res["pc"]["vuelveTrasEnviar"] is True
-    assert res["pc"]["nueva"] == 4
+    assert res["pc"]["nueva"] == len(PROPIAS) + 4
     assert runner.prompts == [
         "/calcular",
         "/hola",
@@ -101,9 +106,10 @@ for _ in range(250):
         x = guion("skills_lento_navegador.js", url, capturas, timeout=90, extra=[str(suelta)])
     assert x["errores"] == []
     suyas, buscando = ["/apuntar", "/leer"], "Buscando las skills del proyecto…"
-    assert x["antes"] == {"filas": suyas, "nota": buscando}
+    assert x["antes"] == {"filas": [*suyas, *PROPIAS], "nota": buscando}
     assert x["sinCoincidir"] == {"filas": [], "nota": buscando}
-    todas = [*suyas, "/diseno", "/decidir-puerta", "/mom-test", "/calcular"] if contesta else suyas
+    todas = [*suyas, *PROPIAS]
+    todas += ["/diseno", "/decidir-puerta", "/mom-test", "/calcular"] if contesta else []
     nota = [] if contesta else ["No se pudieron leer las del proyecto."]
     assert x["despues"] == {
         "filas": todas,

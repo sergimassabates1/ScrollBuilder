@@ -214,6 +214,7 @@ class Red:
     letras: int
     imagenes: tuple[str, ...]
     pkce: bool = False
+    revocar: str = ""  # dónde se quita el permiso, si la Bandeja no puede anularlo
 
     def _api(
         self,
@@ -494,37 +495,13 @@ _LI = {
     "logo": "linkedin.svg",
     "color": "#0A66C2",
     "letras": 3000,
+    # Aquí no se anula el permiso: se quita en su web (linkedin.com/help/linkedin/answer/1207).
+    "revocar": "https://www.linkedin.com/psettings/permitted-services",
     "imagenes": ("image/png", "image/jpeg"),
 }
 REDES: dict[str, Red] = {
     r.id: r
     for r in (
-        RedX(
-            id="x",
-            nombre="X",
-            logo="x.svg",
-            color=None,
-            descripcion="Publicar en tu cuenta, cuando tú lo confirmas",
-            autorizar="https://x.com/i/oauth2/authorize",
-            token="https://api.x.com/2/oauth2/token",
-            permisos=("tweet.read", "tweet.write", "users.read", "media.write", "offline.access"),
-            pkce=True,
-            letras=280,
-            imagenes=("image/png", "image/jpeg", "image/webp"),
-            alta=(
-                (
-                    "Entra en la consola de X, acepta sus condiciones y crea una app. X cobra por "
-                    "publicación: añade crédito ahí.",
-                    "https://console.x.com",
-                ),
-                (
-                    "En la app, activa OAuth 2.0 con permiso de leer y escribir, de tipo «Web "
-                    "App», y pon esta dirección de vuelta:",
-                    None,
-                ),
-                ("Copia de la app el Client ID y el Client Secret de OAuth 2.0:", None),
-            ),
-        ),
         RedLinkedIn(
             id="linkedin",
             nombre="LinkedIn",
@@ -532,7 +509,8 @@ REDES: dict[str, Red] = {
             permisos=("openid", "profile", "w_member_social"),
             alta=(
                 (
-                    "Crea una app en LinkedIn (gratis). Te pide asociarla a una página de empresa.",
+                    "Crea una app en LinkedIn (gratis). Te pide una página de empresa y no se "
+                    "puede cambiar después: si no tienes, créala ahí mismo.",
                     "https://www.linkedin.com/developers/apps/new",
                 ),
                 (
@@ -560,6 +538,32 @@ REDES: dict[str, Red] = {
                 ("Copia de «Auth» el Client ID y el Client Secret:", None),
             ),
             **_LI,  # type: ignore[arg-type]
+        ),
+        RedX(
+            id="x",
+            nombre="X",
+            logo="x.svg",
+            color=None,
+            descripcion="Publicar en tu cuenta, cuando tú lo confirmas",
+            autorizar="https://x.com/i/oauth2/authorize",
+            token="https://api.x.com/2/oauth2/token",
+            permisos=("tweet.read", "tweet.write", "users.read", "media.write", "offline.access"),
+            pkce=True,
+            letras=280,
+            imagenes=("image/png", "image/jpeg", "image/webp"),
+            alta=(
+                (
+                    "Entra en la consola de X, acepta sus condiciones y crea una app. X cobra por "
+                    "publicación: añade crédito ahí.",
+                    "https://console.x.com",
+                ),
+                (
+                    "En la app, activa OAuth 2.0 con permiso de leer y escribir, de tipo «Web "
+                    "App», y pon esta dirección de vuelta:",
+                    None,
+                ),
+                ("Copia de la app el Client ID y el Client Secret de OAuth 2.0:", None),
+            ),
         ),
     )
 }
@@ -707,13 +711,14 @@ class Redes:
             "cuentas": cuentas,
             "publicadasMes": len(envios),
             "usdMes": round(sum(e.get("usd") or 0 for e in envios), 3),
-            "categoria": i18n.t("Redes sociales"),
+            "categoria": i18n.t("Marketing"),
             "logo": r.logo,
             "logoUrl": f"/ext/integraciones/logos/{r.logo}",
             "color": r.color,
             "descripcion": i18n.t(r.descripcion),
             "alta": [{"texto": i18n.t(t), "enlace": e} for t, e in r.alta],
             "vuelta": VUELTA,
+            "revocar": r.revocar,
         }
 
     def _publicas(self, conf: Mapping[str, Any]) -> list[dict[str, Any]]:

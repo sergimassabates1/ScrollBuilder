@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import shutil
 import stat
+import subprocess
+import threading
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -55,6 +60,7 @@ class Falso:
         self.envios: list[tuple[str, bytes]] = []
         self.borrados: list[tuple[str, str]] = []
         self.falla = False
+        self.falla_ids: set[str] = set()
 
     def leer(self, url: str) -> bytes:
         if self.falla:
@@ -69,7 +75,7 @@ class Falso:
         self.envios.append((url, cuerpo))
 
     def borrar(self, url: str, id_: str) -> None:
-        if self.falla:
+        if self.falla or id_ in self.falla_ids:
             raise OSError("sin red")
         self.borrados.append((url, id_))
 
@@ -251,6 +257,62 @@ def test_un_envio_en_vuelo_no_se_apunta_si_se_retira_mientras_viaja(tmp_path: Pa
     assert t.estado() == "rechazada" and t.ya_enviado() == []
 
 
+def test_borrar_con_un_envio_en_vuelo_borra_despues_de_que_llegue(tmp_path: Path) -> None:
+    """Si el DELETE adelanta al POST, los eventos se quedan en el servidor y el id ya se olvidó."""
+    viaja, llega = threading.Event(), threading.Event()
+    orden: list[str] = []
+
+    class Lento(Falso):
+        def enviar(self, url: str, cuerpo: bytes) -> None:
+            viaja.set()
+            assert llega.wait(5)
+            orden.append("POST")
+
+        def borrar(self, url: str, id_: str) -> None:
+            orden.append("DELETE")
+
+    t = _tel(tmp_path, Lento())
+    t.init_paso("web", "ok")
+    t.activar()
+    envio = threading.Thread(target=t.enviar)
+    envio.start()
+    assert viaja.wait(5)
+    borrado = threading.Thread(target=t.borrar)
+    borrado.start()
+    borrado.join(0.3)  # con el envío en camino, el borrado espera…
+    assert borrado.is_alive() and orden == []
+    assert t.estado() == "rechazada"  # …pero el consentimiento ya está retirado
+    llega.set()
+    envio.join(5)
+    borrado.join(5)
+    assert orden == ["POST", "DELETE"]
+    assert json.loads(t.ruta.read_text())["borrado_pendiente"] == []
+
+
+@pytest.mark.parametrize("fallo", [OSError("sin red"), http.client.IncompleteRead(b"")])
+def test_una_respuesta_rota_no_frena_los_demas_borrados_ni_los_envios(
+    tmp_path: Path, fallo: Exception
+) -> None:
+    """Un id corrupto o una respuesta a medias no puede dejar a los demás sin borrar ni sin salir."""
+    roto, sano = str(uuid.uuid4()), str(uuid.uuid4())
+
+    class Rompe(Falso):
+        def borrar(self, url: str, id_: str) -> None:
+            if id_ == roto:
+                raise fallo
+            super().borrar(url, id_)
+
+    falso = Rompe()
+    t = _tel(tmp_path, falso)
+    pendientes = ["con espacio", "../x", roto, sano]
+    t.ruta.write_text(json.dumps({"estado": "rechazada", "borrado_pendiente": pendientes}))
+    t.activar()
+    t.init_paso("web", "ok")
+    assert t.enviar() > 0
+    assert falso.borrados == [(RESP.endpoint, sano)]
+    assert json.loads(t.ruta.read_text())["borrado_pendiente"] == [roto]
+
+
 # --- primer chat, actualización, init -----------------------------------------------------------
 
 
@@ -287,6 +349,8 @@ def test_init_apunta_pasos_sin_texto(tmp_path: Path, monkeypatch: pytest.MonkeyP
         instalar.Comprobacion(
             "claude (sesión)", "falla", "no hay sesión de ana@example.com", "arréglalo"
         ),
+        instalar.Comprobacion("claude: sesión", "falla", "sin sesión iniciada"),
+        instalar.Comprobacion("arranque automático", "falla", "no arranca"),
         instalar.Comprobacion("algo raro", "aviso", "x"),
     ]
     instalar._apuntar_init(cfg, pasos, ok=False)
@@ -295,6 +359,8 @@ def test_init_apunta_pasos_sin_texto(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert [(e["e"], e.get("paso")) for e in ev] == [
         ("init_paso", "python"),
         ("init_paso", "claude"),
+        ("init_paso", "claude"),
+        ("init_paso", "servicio"),
         ("init_paso", "otro"),
         ("init_fin", None),
     ]
@@ -354,6 +420,7 @@ def test_ningun_campo_admite_texto_libre() -> None:
         "activo",
         "vistas_dia",
         "uso_dia",
+        "errores_dia",
     }
 
 
@@ -432,11 +499,120 @@ def test_si_no_hay_red_el_borrado_se_reintenta(tmp_path: Path) -> None:
     id_ = t.cuerpo_siguiente()["id"]
     falso.falla = True
     assert t.borrar() is False
-    assert t.estado() == "rechazada" and json.loads(t.ruta.read_text())["borrado_pendiente"] == id_
+    assert t.estado() == "rechazada" and json.loads(t.ruta.read_text())["borrado_pendiente"] == [
+        id_
+    ]
     falso.falla = False
     t.enviar()  # cada vuelta reintenta
     assert falso.borrados == [(RESP.endpoint, id_)]
-    assert json.loads(t.ruta.read_text())["borrado_pendiente"] is None
+    assert json.loads(t.ruta.read_text())["borrado_pendiente"] == []
+
+
+def test_desactivar_guarda_el_id_solo_para_borrarlo(tmp_path: Path) -> None:
+    """Si desactivar tira el id, «Borrar mis datos» ya no borra nada del servidor; si lo sigue
+    usando o pide el borrado solo, se hace algo que la persona no ha pedido."""
+    falso, reloj = Falso(), Reloj()
+    t = _tel(tmp_path, falso, reloj)
+    t.activar()
+    id_ = t.cuerpo_siguiente()["id"]
+    assert t.enviar() == 1
+    t.rechazar()
+    t.rechazar()  # pulsar dos veces no lo pierde
+    reloj.avanza(days=1)
+    t.vista("chat")
+    assert t.enviar() == 0 and len(falso.envios) == 1 and falso.borrados == []
+    assert t.cuerpo_siguiente()["id"] is None and id_ in t.ruta.read_text()
+    assert t.borrar() is True
+    assert falso.borrados == [(RESP.endpoint, id_)]
+    assert id_ not in t.ruta.read_text()
+
+
+def test_borrar_alcanza_los_ids_de_cada_activacion(tmp_path: Path) -> None:
+    """Si al reactivar solo se recuerda el último id, lo enviado con los anteriores se queda."""
+    falso = Falso()
+    t = _tel(tmp_path, falso)
+    ids = []
+    for _ in range(3):
+        t.activar()
+        ids.append(t.cuerpo_siguiente()["id"])
+        t.rechazar()
+    t.activar()
+    ids.append(t.cuerpo_siguiente()["id"])
+    assert t.borrar() is True
+    assert len(set(ids)) == 4 and [i for _, i in falso.borrados] == ids
+
+
+def test_sin_red_no_se_pierde_ningun_borrado_aunque_se_reactive(tmp_path: Path) -> None:
+    """Si un fallo de red, o volver a activar, descarta un borrado pendiente, ese id ya no se
+    borra nunca."""
+    falso = Falso()
+    t = _tel(tmp_path, falso)
+    t.activar()
+    primero = t.cuerpo_siguiente()["id"]
+    t.rechazar()
+    t.activar()
+    segundo = t.cuerpo_siguiente()["id"]
+    falso.falla_ids = {primero}
+    assert t.borrar() is False  # el otro se confirma y se olvida
+    assert falso.borrados == [(RESP.endpoint, segundo)]
+    assert segundo not in t.ruta.read_text() and primero in t.ruta.read_text()
+    t.activar()
+    nuevo = t.cuerpo_siguiente()["id"]
+    falso.falla_ids = set()
+    t.enviar()
+    assert falso.borrados == [(RESP.endpoint, segundo), (RESP.endpoint, primero)]
+    assert primero not in t.ruta.read_text() and t.cuerpo_siguiente()["id"] == nuevo
+
+
+def test_el_borrado_pendiente_de_una_version_anterior_sigue_vivo(tmp_path: Path) -> None:
+    """Si el fichero antiguo (un solo id como texto) no carga o activar lo cancela, se pierde un
+    borrado que la persona ya pidió."""
+    falso, antiguo = Falso(), str(uuid.uuid4())
+    t = _tel(tmp_path, falso)
+    t.ruta.write_text(json.dumps({"estado": "rechazada", "borrado_pendiente": antiguo}))
+    t.activar()
+    t.enviar()
+    assert falso.borrados == [(RESP.endpoint, antiguo)]
+
+
+def test_sin_identificador_no_se_dice_que_se_pidio_el_borrado(tmp_path: Path) -> None:
+    """Si «no hay id» (desactivó con una versión anterior) cuenta como borrado confirmado, la web
+    afirma algo falso."""
+    falso = Falso()
+    c, h = _app(tmp_path, _tel(tmp_path / "t", falso))
+    (tmp_path / "t").mkdir(exist_ok=True)
+    (tmp_path / "t" / "telemetria.json").write_text('{"estado": "rechazada", "id": null}')
+    r = c.post("/api/telemetria/borrar", headers=h).json()
+    assert r["servidor"] is None and falso.borrados == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="sin Node")
+@pytest.mark.parametrize(
+    ("servidor", "empieza"),
+    [("null", "No hay ningún identificador"), ("true", "Borrado:"), ("false", "Retirado")],
+)
+def test_la_web_dice_lo_que_paso_con_el_borrado(servidor: str, empieza: str) -> None:
+    """Si la pantalla confunde «no había id» con confirmado o fallido, miente a la persona."""
+    guion = f"""
+const h = (tag, a, ...hijos) => ({{ tag, a: a || {{}}, hijos }});
+let vista;
+const d = {{ estado: "rechazada", disponible: true, pregunta: false, aviso: {{ se_manda: [], nunca: [], responsable: {{}} }} }};
+global.window = {{
+  SBN: {{ h, poner: (n, ...x) => {{ vista = x; }}, huecoTarjeta: {{ append() {{}} }}, momentoTarjeta: () => false,
+    api: async (ruta) => ruta.endsWith("borrar") ? {{ ...d, servidor: {servidor} }} : d }},
+  SBAJ: {{ nodo: {{ append() {{}} }}, montar() {{}} }},
+}};
+require({json.dumps(str(WEB / "telemetria.js"))});
+const todos = (n) => Array.isArray(n) ? n.flatMap(todos) : n && n.hijos ? [n, ...todos(n.hijos)] : [];
+(async () => {{
+  window.SBAJ.montar();
+  await new Promise((r) => setImmediate(r));
+  await todos(vista).find((n) => n.hijos[0] === "Borrar mis datos").a.onclick();
+  process.stdout.write(todos(vista).find((n) => n.a.class === "pm-aviso").hijos[0]);
+}})();
+"""
+    r = subprocess.run(["node", "-e", guion], capture_output=True, text=True, check=True)
+    assert r.stdout.startswith(empieza)
 
 
 def test_volver_a_activar_tras_borrar_da_otro_id(tmp_path: Path) -> None:
@@ -730,7 +906,7 @@ def test_el_aviso_nuevo_vuelve_a_preguntar_a_quien_dijo_que_si(tmp_path: Path) -
     d = json.loads(t.ruta.read_text())
     d["aviso"] = 1
     t.ruta.write_text(json.dumps(d))
-    assert telemetria.AVISO_VERSION == 3 and t.pregunta() is True
+    assert telemetria.AVISO_VERSION == 4 and t.pregunta() is True
 
 
 def test_de_los_plugins_solo_se_cuentan_los_de_la_bandeja_y_solo_con_el_si(tmp_path: Path) -> None:

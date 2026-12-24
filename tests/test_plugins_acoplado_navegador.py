@@ -162,7 +162,9 @@ class OidoDeNube(OidoFalso):
     en_vivo = False
 
 
-def _dicta(tmp_path: Path, oido: OidoFalso, *extra: str) -> tuple[dict[str, Any], RunnerFalso]:
+def _dicta(
+    tmp_path: Path, oido: OidoFalso, *extra: str, guion_: str = "plugins_dictado_navegador.js"
+) -> tuple[dict[str, Any], RunnerFalso]:
     cfg = config(tmp_path)
     p = Plugins(cfg.data_dir)
     _plugin(tmp_path, p, "hilos", ["chat.acoplado"], "")
@@ -172,7 +174,7 @@ def _dicta(tmp_path: Path, oido: OidoFalso, *extra: str) -> tuple[dict[str, Any]
     runner = RunnerFalso(store)
     ext = Registro([plugins_ext.extension(cfg)])
     with servidor(tmp_path, store, runner, ext, transcriptor=oido, cfg=cfg) as url:
-        x = guion("plugins_dictado_navegador.js", url, carpeta_capturas(tmp_path), 90, list(extra))
+        x = guion(guion_, url, carpeta_capturas(tmp_path), 150, list(extra))
     return x, runner
 
 
@@ -193,3 +195,39 @@ def test_con_voz_de_nube_se_envia_dictando_y_la_tira_no_tapa(tmp_path: Path) -> 
     assert x["vacio"] == ""
     assert [q.split("\n\n")[1] for q in runner.prompts] == ["más corto"]
     assert x["tapa"] is False
+
+
+def test_recargar_el_plugin_no_pierde_lo_dictado(tmp_path: Path) -> None:
+    """Si «Recargar» cambia el cuadro, lo que se estaba dictando no llega a ninguno."""
+    x, _ = _dicta(tmp_path, OidoDeNube(), "recargar", guion_="plugins_dictado_espera_navegador.js")
+    assert x == {"errores": [], "sigue": "grabando", "grabando": True, "esperando": True}
+
+
+def test_el_aviso_de_dictado_guardado_se_quita_aunque_llegue_lo_mismo(tmp_path: Path) -> None:
+    """Si el aviso solo se quita cuando cambia el campo, se queda pidiendo enviar algo ya escrito."""
+    x, _ = _dicta(tmp_path, OidoFalso(), "aviso", guion_="plugins_dictado_espera_navegador.js")
+    assert x["errores"] == []
+    assert x["antes"] == x["despues"]
+    assert x["quitado"] is True
+
+
+def test_con_un_dictado_esperando_se_cambia_de_vista_sin_perderlo(tmp_path: Path) -> None:
+    """Si la espera al PC congela la pantalla, tocar otra vista no hace nada."""
+    x, _ = _dicta(tmp_path, OidoDeNube(), "vista", guion_="plugins_dictado_espera_navegador.js")
+    assert x == {"errores": [], "sale": True, "plugin": True, "saleChat": True, "chat": True}
+
+
+def test_el_cuadro_reutilizado_envia_con_el_modelo_que_ensena(tmp_path: Path) -> None:
+    """Si el cuadro conserva las opciones de la conversación anterior, dice un modelo y va otro."""
+    x, _ = _dicta(tmp_path, OidoDeNube(), "modelo", guion_="dictado_cuadro_navegador.js")
+    assert x["errores"] == []
+    assert x["trasNueva"] == x["deSerie"] != x["trasElegir"]
+    assert [e.get("model") for e in x["envios"]] == [x["elegido"]]
+
+
+def test_una_propuesta_nueva_no_la_tapa_el_dictado_de_la_anterior(tmp_path: Path) -> None:
+    """Si la propuesta reutiliza el cuadro, se abre el mensaje de un plugin y se ve el de otro."""
+    x, _ = _dicta(tmp_path, OidoDeNube(), "propuesta", guion_="dictado_cuadro_navegador.js")
+    assert x["errores"] == []
+    assert x["cuadro"] == x["despues"] == "PROPUESTA B"
+    assert "más corto" in x["enLaTira"] and "PROPUESTA" not in x["enLaTira"]

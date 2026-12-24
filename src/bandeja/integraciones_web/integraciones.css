@@ -81,6 +81,9 @@ details.in-alta .in-pasos{margin-top:10px}
 .in-campo input:focus,.in-campo select:focus{border-color:var(--text);outline:none}
 .in-usar{grid-column:1/-1;display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;width:max-content}
 .in-usar input{width:16px;height:16px;margin:0;accent-color:var(--text)}
+.in-consiente{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;line-height:1.4;cursor:pointer}
+.in-consiente input{width:16px;height:16px;margin:2px 0 0;flex:none;accent-color:var(--text)}
+.in-consiente em{display:block;margin-top:4px;color:var(--muted);font-style:normal}
 .in-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .in-acts .btn{border-radius:3px;min-height:38px;padding:6px 14px;font-size:13px}
 .in-guardar{position:relative}

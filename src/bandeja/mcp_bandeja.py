@@ -329,6 +329,11 @@ def _reglas_del_run() -> dict[str, Any]:
     return reglas_nucleo(nucleo.cfg, data, repo, scope, nucleo.store, allow, deny, sesion=sesion)
 
 
+# Reglas que este run pidió teniéndolas ya por otra más ancha. La primera vez se le dice cómo
+# usarla; si aun así la pide de nuevo, llega al usuario (el servidor vive lo que el run).
+_YA_AVISADAS: set[str] = set()
+
+
 def _pedir_permiso(argumentos: Any) -> dict[str, Any]:
     try:
         validado = pedir_permiso.validar(argumentos)
@@ -356,6 +361,10 @@ def _pedir_permiso(argumentos: Any) -> dict[str, Any]:
             f"La regla {validado['regla']} ya está permitida: vuelve a intentar la acción.",
             error=True,  # error: `hilo.py` no deja la tarjeta (preguntaFallida)
         )
+    ancha = pedir_permiso.cubierta_por_allow(validado["regla"], reglas["allow"])
+    if ancha is not None and validado["regla"] not in _YA_AVISADAS:
+        _YA_AVISADAS.add(validado["regla"])
+        return _texto(pedir_permiso.ya_permitida(ancha), error=True)
     return _texto(pedir_permiso.RESPUESTA_AL_MODELO)
 
 

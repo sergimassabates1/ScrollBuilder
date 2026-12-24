@@ -14,7 +14,7 @@ from bandeja import plugins_cli, plugins_ext, plugins_publicar
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Registro
 from bandeja.plugins import ErrorPlugin, Plugins, leer_manifiesto, leer_skill
-from bandeja.runner import Runner, argv_ligera
+from bandeja.runner import Runner, argv_ligera, pide_propia
 from bandeja.store import Store
 
 FICHERO = "skills/apuntar/SKILL.md"
@@ -224,6 +224,14 @@ def test_un_chat_sin_proyecto_solo_puede_usar_esas(tmp_path: Path, plugins: Plug
     assert argv[argv.index("--plugin-dir") + 1] == str(p.carpeta)
     assert argv[argv.index("--tools") + 1].split(",")[-1] == "Skill"
     assert argv[argv.index("--allowedTools") + 1].split(",")[-1] == "Skill(p-notas:apuntar)"
+
+
+def test_sin_proyecto_las_de_la_bandeja_cargan_solo_si_el_mensaje_pide_una() -> None:
+    """Sus descripciones no se pagan en cada chat sin proyecto, pero lo que ofrece el menú va."""
+    for si in ("/bandeja:area-legal mira esto", "/area-legal", " /crear-plugin\nuno"):
+        assert pide_propia(si), si
+    for no in ("area-legal", "hola /area-legal", "/area-legales", "/otra", "/ruta/area-legal"):
+        assert not pide_propia(no), no
 
 
 def test_en_una_automatica_solo_cargan_las_encendidas_y_quien_revisa_ninguna(

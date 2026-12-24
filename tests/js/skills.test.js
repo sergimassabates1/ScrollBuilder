@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { consulta, filtrar, partir, porNombre } = require(path.join(__dirname, "../../src/bandeja/web/skills.js"));
+const { agrupar, consulta, corto, filtrar, partir, porNombre, titulo } = require(path.join(__dirname, "../../src/bandeja/web/skills.js"));
 
 test("el menú solo sale mientras el mensaje es «/algo»", () => {
   assert.equal(consulta("/"), "");
@@ -31,4 +31,17 @@ test("un mensaje que empieza por una skill se parte; una ruta, no", () => {
   assert.deepEqual(partir("/plugin:mi-skill dos\ntres"), ["/plugin:mi-skill", " dos\ntres"]);
   assert.equal(partir("/home/ana"), null);
   assert.equal(partir("hola"), null);
+});
+
+test("sin buscar, un grupo por origen: plugins, Scroll Builder, harness, las tuyas y Claude", () => {
+  const l = [["review", "claude"], ["mia", "tuyas"], ["cpo", "equipo"], ["bandeja:area-tech", "bandeja"], ["p-a:x", "p-a", "A"], ["p-b:y", "p-b", "B"], ["suelta"]].map(([nombre, origen, de]) => ({ nombre, origen, de }));
+  assert.deepEqual(agrupar(l).map(([g, s]) => [g, s.map(corto).join()]), [["plugins", "x,y"], ["bandeja", "area-tech"], ["equipo", "cpo"], ["tuyas", "mia"], ["proyecto", "suelta"], ["claude", "review"]]);
+  assert.equal(titulo("frontend-design"), "Frontend Design");
+});
+
+test("el nombre que enseña la fila, escrito entero, gana a otro que empieza igual", () => {
+  const l = ["crear-plugin-python", "bandeja:crear-plugin"].map((nombre) => ({ nombre, descripcion: "" }));
+  assert.equal(filtrar(l, "crear-plugin")[0].nombre, "bandeja:crear-plugin");
+  const dos = ["p-finanzas:calcular", "calcular"].map((nombre) => ({ nombre, descripcion: "" }));
+  assert.equal(filtrar(dos, "calcular")[0].nombre, "calcular");
 });

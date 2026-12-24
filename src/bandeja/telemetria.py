@@ -21,6 +21,8 @@ lista:
 - `uso_dia`  qué se usó ese día, solo con contadores: chats, tokens por familia de modelo, veces
   que se usó cada skill y herramienta **de una lista cerrada** (lo demás cuenta como «otra») y el
   tamaño del contexto con que arranca cada chat, en tramos. Sin una palabra de lo que se escribe.
+- `errores_dia`  qué falló ese día: pares (módulo o pantalla propia, tipo de error) y cuántas veces.
+  Listas cerradas (`errores.py`); nunca el mensaje, la traza, la línea, rutas ni URL.
 
 Cada envío lleva además: un identificador aleatorio (`uuid4`, creado al activar, sin relación con el
 equipo, la cuenta ni el usuario), la versión de la bandeja, el sistema (linux, macos o wsl) y la
@@ -32,7 +34,8 @@ Antes de decidir, solo se apuntan **en este equipo** los cuatro eventos de la in
 «Ver lo que enviaré» (`cuerpo_siguiente`) da exactamente el JSON del próximo envío.
 
 Todo vive en `<data_dir>/telemetria.json` (0600), fuera del store para que ni el respaldo ni
-`bandeja tablero` lo vean.
+`bandeja tablero` lo vean. Al desactivar, los identificadores usados se quedan ahí solo para poder
+pedir su borrado («Borrar mis datos»): con ellos no se envía nada.
 """
 
 # ruff: noqa: E501  (los textos del aviso son de cara a la persona: se leen mejor enteros)
@@ -40,13 +43,13 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import http.client
 import json
 import logging
 import os
 import re
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -55,12 +58,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
-from bandeja import __version__, i18n
+from bandeja import __version__, errores, i18n
 
 log = logging.getLogger("bandeja.telemetria")
 
 ESQUEMA = 1
-AVISO_VERSION = 3  # sube si cambia lo que se manda o para qué: obliga a volver a preguntar
+AVISO_VERSION = 4  # sube si cambia lo que se manda o para qué: obliga a volver a preguntar
 ARCHIVO = "telemetria.json"
 RESPONSABLE = Path(__file__).with_name("telemetria_responsable.json")
 
@@ -70,6 +73,11 @@ MAX_POR_ENVIO = 200
 CADUCA_SIN_DECIDIR = timedelta(days=30)  # lo apuntado antes de decidir no se guarda para siempre
 TIMEOUT_S = 10.0
 CUERPO_MAX = 32_768
+# Lo que puede lanzar el transporte: red (`URLError` es un `OSError`), respuesta a medias o mal
+# formada (`HTTPException`) y contenido que no se entiende.
+_FALLOS_RED = (OSError, ValueError, http.client.HTTPException)
+# Los identificadores son uuid4; es lo único que admite el servidor (`validar.js`).
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 SISTEMAS = ("linux", "macos", "wsl")
 VISTAS = ("bandeja", "chat", "ajustes", "directo", "todas", "extension")
@@ -130,6 +138,10 @@ PLUGINS = ("competidores", "reunion")
 # El aviso desde el que se puede mandar cada cosa: quien aceptó uno anterior vuelve a decidir.
 AVISO_USO = 2
 AVISO_PLUGINS = 3
+AVISO_ERRORES = 4
+# Topes por día: un fallo en bucle no infla la cuenta ni el envío.
+ERRORES_MAX_VECES = 100  # de un mismo par (dónde, tipo)
+ERRORES_MAX_PARES = 20
 # Tamaño del contexto del primer mensaje de un chat (tokens): el «peso de arranque» del prompt.
 TRAMOS_CTX = ("lt20k", "20k_40k", "40k_60k", "60k_100k", "ge100k")
 # Lo único que se apunta antes de que la persona decida (todo ello en este equipo).
@@ -203,6 +215,23 @@ def _modelos(v: Any) -> bool:
     )
 
 
+def _errores(v: Any) -> bool:
+    """`[{donde, tipo, veces}]`, sin pares repetidos."""
+    return (
+        isinstance(v, list)
+        and 0 < len(v) <= ERRORES_MAX_PARES
+        and all(
+            isinstance(x, dict)
+            and set(x) == {"donde", "tipo", "veces"}
+            and _en(errores.DONDE)(x["donde"])
+            and _en(errores.TIPOS)(x["tipo"])
+            and _entero(1, ERRORES_MAX_VECES)(x["veces"])
+            for x in v
+        )
+        and len({(x["donde"], x["tipo"]) for x in v}) == len(v)
+    )
+
+
 # evento -> {campo: validador}. Todos los campos son obligatorios.
 EVENTOS: dict[str, dict[str, Validador]] = {
     "init_paso": {"paso": _en(PASOS_INIT), "resultado": _en(RESULTADOS)},
@@ -210,6 +239,7 @@ EVENTOS: dict[str, dict[str, Validador]] = {
     "primer_chat": {"min_desde_init": _entero(0, 525_600)},
     "actualizacion": {"desde": _version, "a": _version},
     "activo": {},
+    "errores_dia": {"dia": _dia, "n": _errores},
     "plugins": {"instalados": _plugins, "favoritos": _plugins},
     "vistas_dia": {"dia": _dia, "n": _contadores},
     "uso_dia": {
@@ -380,14 +410,26 @@ def _estado_nuevo() -> dict[str, Any]:
         "enviados": [],
         "vistas": {},
         "uso": {},
+        "errores": {},
         "plugins": None,
         "plugins_enviado": None,
         "ultimo_activo": None,
         "version_vista": None,
         "init_fin_ok": None,
         "primer_chat": False,
-        "borrado_pendiente": None,
+        "ids_anteriores": [],  # de antes de desactivar: solo para poder pedir su borrado
+        "borrado_pendiente": [],  # borrados pedidos que el servidor aún no ha confirmado
     }
+
+
+def _ids(*valores: Any) -> list[str]:
+    """Junta identificadores sin repetir. Admite un texto suelto o `None`: así guardaban
+    `borrado_pendiente` las versiones anteriores. Lo que no es un uuid4 (fichero tocado a mano o
+    roto) se descarta: el servidor no puede tener nada suyo."""
+    juntos: list[str] = []
+    for valor in valores:
+        juntos += valor if isinstance(valor, list) else [valor]
+    return list(dict.fromkeys(i for i in juntos if isinstance(i, str) and _UUID.match(i)))
 
 
 def _int(v: Any) -> int:
@@ -455,12 +497,13 @@ class Telemetria:
     # -- fichero --
 
     @contextlib.contextmanager
-    def _abierto(self) -> Iterator[dict[str, Any]]:
+    def _abierto(self, *, esperar: bool = True) -> Iterator[dict[str, Any]]:
         """Lee el estado con el fichero bloqueado (`bandeja init` y el servidor pueden coincidir)
-        y lo escribe entero al salir, con un renombrado atómico y permisos 0600."""
+        y lo escribe entero al salir, con un renombrado atómico y permisos 0600. Con
+        `esperar=False`, si otro lo tiene lanza `BlockingIOError` en vez de esperar."""
         self.ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(self.ruta.with_suffix(".lock"), "a+") as cerrojo:
-            fcntl.flock(cerrojo, fcntl.LOCK_EX)
+            fcntl.flock(cerrojo, fcntl.LOCK_EX | (0 if esperar else fcntl.LOCK_NB))
             try:
                 datos = _estado_nuevo()
                 with contextlib.suppress(OSError, ValueError):
@@ -480,6 +523,16 @@ class Telemetria:
                     raise
             finally:
                 fcntl.flock(cerrojo, fcntl.LOCK_UN)
+
+    @contextlib.contextmanager
+    def _red(self) -> Iterator[None]:
+        """Un envío o un borrado a la vez, también entre procesos. Así un DELETE nunca adelanta a un
+        POST en camino: «Borrar mis datos» espera a que el envío acabe y borra después. Va aparte del
+        cerrojo del estado para que retirar el consentimiento no espere a la red. No se anida."""
+        self.ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(self.ruta.with_suffix(".red.lock"), "a+") as cerrojo:
+            fcntl.flock(cerrojo, fcntl.LOCK_EX)  # se suelta al cerrar el fichero
+            yield
 
     def _leer(self) -> dict[str, Any]:
         datos = _estado_nuevo()
@@ -580,6 +633,39 @@ class Telemetria:
             for viejo in sorted(d["uso"])[:-30]:  # nunca más de 30 días acumulados
                 del d["uso"][viejo]
 
+    def _cuenta_errores(self, d: Mapping[str, Any]) -> bool:
+        return d["estado"] == "activada" and (d["aviso"] or 0) >= AVISO_ERRORES
+
+    def error(self, donde: str, tipo: str) -> bool:
+        """Suma un fallo al día de hoy (solo con el sí al aviso de los errores). Lo que no esté en las
+        listas cerradas pasa a «otro» aquí, antes de guardarse. `False` si el fichero estaba ocupado
+        y la cuenta no se ha apuntado."""
+        donde = donde if donde in errores.DONDE else "otro"
+        tipo = tipo if tipo in errores.TIPOS else "otro"
+        hoy = self.ahora().strftime("%Y-%m-%d")
+
+        def cabe(d: Mapping[str, Any]) -> bool:
+            dia = d["errores"].get(hoy, {})
+            n = dia.get(f"{donde} {tipo}")
+            return self._cuenta_errores(d) and (
+                len(dia) < ERRORES_MAX_PARES if n is None else _int(n) < ERRORES_MAX_VECES
+            )
+
+        if not cabe(self._leer()):  # en un bucle de fallos no se reescribe el fichero
+            return True
+        # Sin esperar: un fallo puede anotarse con este mismo hilo ya dentro del cerrojo (asyncio lo
+        # hace desde el recolector de basura) y se esperaría a sí mismo. Ocupado, esa cuenta se pierde.
+        try:
+            with self._abierto(esperar=False) as d:
+                if cabe(d):
+                    par = f"{donde} {tipo}"
+                    _sumar(d["errores"].setdefault(hoy, {}), par, 1, ERRORES_MAX_VECES)
+                    for viejo in sorted(d["errores"])[:-30]:  # nunca más de 30 días acumulados
+                        del d["errores"][viejo]
+        except BlockingIOError:
+            return False
+        return True
+
     def _cuenta_plugins(self, d: Mapping[str, Any]) -> bool:
         return d["estado"] == "activada" and (d["aviso"] or 0) >= AVISO_PLUGINS
 
@@ -608,7 +694,7 @@ class Telemetria:
                 for p in PLUGINS
                 if p in datos
             }
-        except (OSError, urllib.error.URLError, ValueError, KeyError, TypeError) as e:
+        except (*_FALLOS_RED, KeyError, TypeError) as e:
             log.info("telemetria: sin cifras de plugins (%s)", type(e).__name__)
             return {}
 
@@ -665,45 +751,54 @@ class Telemetria:
             d["id"] = d["id"] or str(uuid.uuid4())
             d["decidida"] = _iso_min(self.ahora())
             d["aviso"] = AVISO_VERSION
-            d["borrado_pendiente"] = None
 
     def rechazar(self) -> None:
-        """No, gracias (o retirar el consentimiento sin pedir el borrado en el servidor): nada
-        guardado salvo la decisión."""
+        """No, gracias (o retirar el consentimiento sin pedir el borrado en el servidor): queda la
+        decisión y, si la hubo activada, los identificadores usados, solo para poder pedir su
+        borrado más adelante."""
         with self._abierto() as d:
-            borrado = d["borrado_pendiente"]
-            d.clear()
-            d.update(_estado_nuevo())
-            d["estado"] = "rechazada"
-            d["decidida"] = _iso_min(self.ahora())
-            d["borrado_pendiente"] = borrado
+            self._retirar(d)
 
-    def borrar(self) -> bool:
-        """Retira el consentimiento y pide al servidor que borre todo lo de este identificador.
-        Devuelve `True` si el servidor lo confirmó; si no, el identificador queda solo para
-        reintentar el borrado (se guarda aparte y no se usa para nada más)."""
+    def _retirar(self, d: dict[str, Any]) -> None:
+        anteriores = _ids(d["ids_anteriores"], d["id"])
+        pendientes = _ids(d["borrado_pendiente"])
+        d.clear()
+        d.update(_estado_nuevo())
+        d["estado"] = "rechazada"
+        d["decidida"] = _iso_min(self.ahora())
+        d["ids_anteriores"] = anteriores
+        d["borrado_pendiente"] = pendientes
+
+    def borrar(self) -> bool | None:
+        """Retira el consentimiento y pide al servidor que borre todo lo de cada identificador
+        guardado. `True` si lo confirmó todo; `False` si queda alguno por reintentar; `None` si en
+        este equipo no hay ningún identificador y por tanto no se ha pedido nada."""
         with self._abierto() as d:
-            id_ = d["id"]
-        self.rechazar()
-        if not id_:
-            return True
-        with self._abierto() as d:
-            d["borrado_pendiente"] = id_
+            self._retirar(d)
+            pedir = _ids(d["borrado_pendiente"], d["ids_anteriores"])
+            d["borrado_pendiente"] = pedir
+            d["ids_anteriores"] = []
+        if not pedir:
+            return None
         return self.reintentar_borrado()
 
     def reintentar_borrado(self) -> bool:
-        with self._abierto() as d:
-            id_ = d["borrado_pendiente"]
-        if not id_:
-            return True
-        try:
-            self.transporte.borrar(self.responsable.endpoint, id_)
-        except (OSError, urllib.error.URLError, ValueError) as e:
-            log.info("telemetria: no se pudo pedir el borrado (%s); se reintenta", type(e).__name__)
-            return False
-        with self._abierto() as d:
-            d["borrado_pendiente"] = None
-        return True
+        """Pide los borrados pendientes; cada identificador se olvida cuando el servidor confirma."""
+        confirmados = True
+        with self._red():
+            for id_ in _ids(self._leer()["borrado_pendiente"]):
+                try:
+                    self.transporte.borrar(self.responsable.endpoint, id_)
+                except _FALLOS_RED as e:
+                    log.info(
+                        "telemetria: no se pudo pedir el borrado (%s); se reintenta",
+                        type(e).__name__,
+                    )
+                    confirmados = False
+                    continue
+                with self._abierto() as d:
+                    d["borrado_pendiente"] = [i for i in _ids(d["borrado_pendiente"]) if i != id_]
+        return confirmados
 
     # -- enviar --
 
@@ -736,6 +831,14 @@ class Telemetria:
             ev = {"e": "uso_dia", "ts": f"{dia}T23:59Z", "dia": dia, **u}
             if dia < hoy and u.get("runs") and _es_valido(ev):  # un fichero tocado a mano no cuela
                 uso.append(ev)
+        for dia in sorted(d["errores"]) if self._cuenta_errores(d) else []:
+            n = [
+                dict(zip(("donde", "tipo"), par.split(" ", 1), strict=False), veces=veces)
+                for par, veces in sorted(d["errores"][dia].items())
+            ]
+            ev = {"e": "errores_dia", "ts": f"{dia}T23:59Z", "dia": dia, "n": n}
+            if dia < hoy and _es_valido(ev):  # un fichero tocado a mano no cuela
+                uso.append(ev)
         # Sin red durante semanas el envío crece: sale lo que cabe y el resto, en la vuelta siguiente.
         tamano = len(json.dumps(base, separators=(",", ":"), ensure_ascii=False)) + 400
         for ev in uso[: MAX_POR_ENVIO - len(base)]:
@@ -766,6 +869,10 @@ class Telemetria:
         if not self.disponible:
             return 0
         self.reintentar_borrado()
+        with self._red():  # el estado se lee ya dentro: si se retiró mientras esperaba, no sale
+            return self._enviar_lo_pendiente()
+
+    def _enviar_lo_pendiente(self) -> int:
         d = self._leer()
         if d["estado"] != "activada" or not d["id"]:
             self._caducar()
@@ -779,7 +886,7 @@ class Telemetria:
             return 0
         try:
             self.transporte.enviar(self.responsable.endpoint, datos)
-        except (OSError, urllib.error.URLError, ValueError) as e:
+        except _FALLOS_RED as e:
             log.info("telemetria: no se pudo enviar (%s); se reintenta", type(e).__name__)
             return 0
         enviados = cuerpo["eventos"]
@@ -794,12 +901,13 @@ class Telemetria:
                     d2["vistas"].pop(ev["dia"], None)
                 if ev["e"] == "uso_dia":
                     d2["uso"].pop(ev["dia"], None)
+                if ev["e"] == "errores_dia":
+                    d2["errores"].pop(ev["dia"], None)
                 if ev["e"] == "plugins":
                     estado = {k: ev[k] for k in ("instalados", "favoritos")}
                     d2["plugins_enviado"] = {"mes": hoy[:7], **estado}
-            n_pend = sum(
-                1 for e in enviados if e["e"] not in ("activo", "plugins", "vistas_dia", "uso_dia")
-            )
+            resumidos = ("activo", "plugins", "vistas_dia", "uso_dia", "errores_dia")
+            n_pend = sum(1 for e in enviados if e["e"] not in resumidos)
             validos = [
                 e for e in d2["pendientes"] if _es_valido(e)
             ]  # y a la basura lo tocado a mano
@@ -831,7 +939,8 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "cuenta unas pocas cosas sin contenido: si se instaló bien, cuánto "
                 "se usa, qué skills y herramientas se usan más, cuántos tokens "
                 "cuesta cada conversación, si una actualización mejora o empeora "
-                "el uso y qué plugins de Scroll Builder se usan. Nada de lo que "
+                "el uso, qué plugins de Scroll Builder se usan y cuántas veces falla "
+                "cada parte, para arreglarlo. Nada de lo que "
                 "escribes. Está apagada hasta que digas que sí y la quitas cuando "
                 "quieras."
             )
@@ -871,6 +980,11 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "Cuáles de los plugins que vienen con Scroll Builder tienes "
                 "instalados o con tu estrella (ninguno más)."
             ),
+            i18n.t(
+                "Cada día, los fallos de Scroll Builder: en qué módulo o pantalla "
+                "propia, de qué tipo (por ejemplo, TypeError) y cuántas veces. Lo de "
+                "una extensión o un plugin cuenta como «extension», sin su nombre."
+            ),
         ],
         "nunca": [
             i18n.t(
@@ -884,10 +998,15 @@ def aviso(r: Responsable) -> dict[str, Any]:
             + (f" ({i18n.t(r.encargado_ip)})" if r.encargado_ip else "")
             + ".",
             i18n.t("Nada de tu sesión de Claude Code ni de tu cuenta de Anthropic."),
+            i18n.t(
+                "De un fallo, ni su mensaje ni su traza, la línea, la ruta, la URL o "
+                "cualquier texto."
+            ),
         ],
         "para_que": (
             i18n.t(
-                "Solo para medir si Scroll Builder se instala y se actualiza sin "
+                "Para detectar y arreglar fallos, medir si Scroll Builder se instala "
+                "y se actualiza sin "
                 "ayuda, cuánta gente lo usa, si cada versión nueva mejora el uso "
                 "respecto a la anterior y qué se usa más y cuánto pesa cada "
                 "conversación, para afinar las instrucciones y las skills de "

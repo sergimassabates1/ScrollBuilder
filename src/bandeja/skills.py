@@ -6,7 +6,10 @@ stream-json, que contesta con sus comandos (nombre, descripción, alias) **sin t
 con el mismo plugin y los mismos ajustes que llevan los runs. De esa respuesta, que trae también
 datos de la cuenta, solo se queda `commands`: lo demás ni se guarda ni se apunta en el log.
 
-Con `&ya=1` contesta en el acto con lo que ya se sabe (las de los plugins y la lista guardada) y, si
+Cada una dice su `origen` y `origenes` da el nombre y el logo de los que se conocen. Las de Scroll
+Builder y las de los plugins no esperan a `claude`: salen siempre, también sin proyecto.
+
+Con `&ya=1` contesta en el acto con lo que ya se sabe (esas y la lista guardada) y, si
 falta la del proyecto, `motivo` es `cargando`: el menú no espera a que arranque `claude`.
 """
 
@@ -30,7 +33,8 @@ from starlette.routing import Route
 from bandeja.config import Config
 from bandeja.entorno import scrubbed_env
 from bandeja.extensiones import PaqueteClaude
-from bandeja.runner import SKILLS_PLUGIN, ajustes_claude
+from bandeja.plugins import ICONOS
+from bandeja.runner import SKILLS_PLUGIN, ajustes_claude, nombre_plugin, skills_propias
 from bandeja.store import Store
 
 log = logging.getLogger("bandeja.skills")
@@ -43,6 +47,11 @@ TIMEOUT_S = 30.0
 LIMITE_LINEA = 32 * 1024 * 1024  # un hook o plugin puede escribir una línea larga
 DESCRIPCION_MAX = 240
 _ID = "skills"
+LOGO_MAX = 200 * 1024
+CSP_LOGO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+# Orígenes que no son un plugin: las de Claude (de serie o de la cuenta) y las sueltas en el disco.
+CLAUDE, TUYAS, PROYECTO = "claude", "tuyas", "proyecto"
+_DE_LA_CUENTA = "anthropic-skills"
 
 
 def argv_skills(claude_bin: str, cfg: Config) -> list[str]:
@@ -70,6 +79,16 @@ def argv_skills(claude_bin: str, cfg: Config) -> list[str]:
 
 def _texto(valor: Any) -> str:
     return " ".join(valor.split()) if isinstance(valor, str) else ""
+
+
+def _origen(c: dict[str, Any], plugin: str) -> str:
+    if c.get("builtin") or plugin == _DE_LA_CUENTA:
+        return CLAUDE
+    if plugin:
+        return plugin
+    if any(str(a).startswith(f"{_DE_LA_CUENTA}:") for a in c.get("aliases") or []):
+        return CLAUDE
+    return TUYAS if c.get("source") == "user" else PROYECTO
 
 
 def de_comandos(comandos: Any) -> list[dict[str, str]]:
@@ -103,6 +122,7 @@ def de_comandos(comandos: Any) -> list[dict[str, str]]:
                 "nombre": nombre,
                 "descripcion": descripcion[:DESCRIPCION_MAX],
                 "args": _texto(c.get("argumentHint")),
+                "origen": _origen(c, plugin),
             }
         )
     return [*propias, *de_serie]
@@ -199,6 +219,29 @@ async def _leer(proc: asyncio.subprocess.Process) -> list[Any] | None:
     return None
 
 
+def logo_harness(carpeta: Path | None) -> tuple[str, bytes] | None:
+    """El icono del `plugin_dir` (`.claude-plugin/icono.svg` o `.png`), con su tipo."""
+    for nombre, tipo in ICONOS.items() if carpeta else ():
+        ruta = carpeta / ".claude-plugin" / nombre  # type: ignore[operator]
+        with contextlib.suppress(OSError):
+            if ruta.stat().st_size <= LOGO_MAX:
+                return tipo, ruta.read_bytes()
+    return None
+
+
+def _origenes(cfg: Config, paquetes: Sequence[PaqueteClaude]) -> dict[str, dict[str, str]]:
+    out = {
+        p.ordenes[0].partition(":")[0]: {"nombre": p.de, "logo": p.logo}
+        for p in paquetes
+        if p.ordenes
+    }
+    out[CLAUDE] = {"nombre": "Claude", "logo": "/static/logos/claude.svg"}
+    if cfg.plugin_dir and (harness := nombre_plugin(cfg.plugin_dir)):
+        logo = "/api/skills/logo" if logo_harness(cfg.plugin_dir) else ""
+        out.setdefault(harness, {"nombre": harness.replace("-", " ").title(), "logo": logo})
+    return out
+
+
 def rutas(
     store: Store,
     cfg: Config,
@@ -221,17 +264,42 @@ def rutas(
             scope = str(doc["data"].get("scope") or "")
             if doc["data"].get("motor") in ("opencode", "codex"):
                 return JSONResponse({"skills": [], "motivo": "motor"})
+        plugins, bandeja = await asyncio.to_thread(de_plugins), skills_propias()
         propias = [
-            {"nombre": orden, "descripcion": descripcion, "args": "", "de": p.de}
-            for p in await asyncio.to_thread(de_plugins)
+            {
+                "nombre": orden,
+                "descripcion": descripcion[:DESCRIPCION_MAX],
+                "args": "",
+                "origen": orden.partition(":")[0],
+                **({"de": p.de} if p is not bandeja else {}),
+            }
+            for p in (*plugins, bandeja)
             for orden, descripcion in p.skills
         ]
-        if not scope:  # sin proyecto, Claude solo lleva las de los plugins (`argv_ligera`)
-            return JSONResponse({"skills": propias, "motivo": "sin_proyecto"})
+        origenes = await asyncio.to_thread(_origenes, cfg, [*plugins, bandeja])
+
+        def contesta(lista: Sequence[dict[str, str]], motivo: str | None) -> Response:
+            return JSONResponse({"skills": lista, "motivo": motivo, "origenes": origenes})
+
+        if not scope:  # sin proyecto, Claude solo lleva esas (`argv_ligera`)
+            return contesta(propias, "sin_proyecto")
         carpeta, ya = cfg.scope(scope).repo, request.query_params.get("ya") == "1"
         lista = skills.guardada(carpeta) if ya else await skills.de(carpeta)
         if lista is None:
-            return JSONResponse({"skills": propias, "motivo": "cargando" if ya else "error"})
-        return JSONResponse({"skills": [*propias, *lista], "motivo": None})
+            return contesta(propias, "cargando" if ya else "error")
+        ya_estan = {s["origen"] for s in propias}
+        return contesta([*propias, *(s for s in lista if s["origen"] not in ya_estan)], None)
 
-    return [Route("/api/skills", listar)]
+    @protegido(escribe=False)
+    async def logo(request: Request) -> Response:
+        hallado = await asyncio.to_thread(logo_harness, cfg.plugin_dir)
+        if hallado is None:
+            return Response(status_code=404)
+        cabeceras = {
+            "Content-Security-Policy": CSP_LOGO,
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        }
+        return Response(hallado[1], media_type=hallado[0], headers=cabeceras)
+
+    return [Route("/api/skills", listar), Route("/api/skills/logo", logo)]

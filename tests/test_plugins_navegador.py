@@ -231,7 +231,7 @@ def test_cada_plugin_instalado_es_una_vista_mas(visto: dict[str, Any]) -> None:
 
 def test_antes_de_instalar_se_ve_lo_que_podra(visto: dict[str, Any]) -> None:
     assert visto["filas"] == 3 and visto["filtradas"] == 1
-    for texto in ("Podrá: guardar sus propios datos", "No podrá:", "Nadie ha revisado"):
+    for texto in ("Podrá:", "guardar sus propios datos", "No podrá:", "Nadie ha revisado"):
         assert texto in visto["detalle"]
     assert visto["principales"] == 1
     assert visto["pegada"] == ["luz/bandeja-plugin-habitos"]
@@ -295,11 +295,14 @@ def test_proponer_y_crear_dejan_un_borrador_sin_enviar(visto: dict[str, Any]) ->
 
 def test_la_barra_ofrece_las_skills_de_los_plugins(visto: dict[str, Any]) -> None:
     # En un chat sin proyecto, donde son las únicas.
-    assert visto["menu"] == ["/ordenar-dia", "/resumir-dia"]
-    assert visto["menuRotulos"] == ["De tus plugins"]  # si no, no se sabe de dónde sale cada una
-    assert visto["menuDe"] == ["Tareas de hoy"] * 2
+    assert visto["menu"][:2] == ["/ordenar-dia", "/resumir-dia"]
+    assert visto["menuRotulos"] == [
+        "De tus plugins2",
+        "Scroll Builder11",
+    ]  # si no, no se sabe de dónde sale cada una
+    assert visto["menuDe"][:2] == ["Tareas de hoy"] * 2
     assert visto["menuTexto"] == "<b>Ordena</b> tu día."  # lo de un desconocido es solo texto
-    assert visto["menuFiltrado"] == ["/resumir-dia"]
+    assert visto["menuFiltrado"][:1] == ["/resumir-dia"]
     assert visto["elegida"] == "/p-tareas-hoy:resumir-dia "
     assert visto["menuCerrado"] is True and visto["enviosMenu"] == 0
     assert visto["menuMovil"] is True

@@ -7,6 +7,8 @@
 # Everything lives inside functions and the last line calls `main`: a download cut halfway
 # runs nothing. No sudo. Safe to run again: it updates and never touches your configuration.
 
+ISSUES="https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml"
+
 # ES=1: this computer already had it in Spanish, so lines are bilingual (see detect_language).
 ES=1
 say() {
@@ -20,6 +22,10 @@ step() { printf '\n==> %s\n' "$*"; }
 die() {
   printf '\nerror: %s\n  -> %s\n' "$1" "$2" >&2
   [ "$ES" != 1 ] || printf '  ES: %s\n' "$3" >&2
+  # Nothing is sent: whoever stops here never reaches the app, so this link is how we hear of it.
+  printf '\nStill stuck? Tell us (public issue, no personal data; nothing is sent automatically):\n' >&2
+  [ "$ES" != 1 ] || printf 'ES: ¿Sigue fallando? Cuéntalo (es público, sin datos personales; no se envía nada solo):\n' >&2
+  printf '  %s\n' "$ISSUES" >&2
   exit 1
 }
 run() {

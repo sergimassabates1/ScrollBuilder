@@ -35,7 +35,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from bandeja import __version__, desde_movil
+from bandeja import __version__, desde_movil, i18n
 from bandeja.config import (
     PUERTO_POR_DEFECTO,
     Config,
@@ -59,6 +59,16 @@ RUTAS_BASE = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"]
 AVISO_BETA = (
     "Scroll Builder está en beta. Cuenta los fallos en "
     "https://github.com/sergimassabates1/scrollbuilder/issues"
+)
+
+INCIDENCIA_INSTALAR = (
+    "https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml"
+)
+# Lo último que ve quien no consigue instalar: la telemetría no lo cuenta (no llegó a decir sí).
+AYUDA_FALLO = (
+    "¿Sigue fallando? Cuéntalo (es público, no pongas datos personales; no se envía nada solo):\n"
+    "Still stuck? Tell us (public, no personal data; nothing is sent automatically):\n"
+    f"  {INCIDENCIA_INSTALAR}"
 )
 
 PLANTILLA_CONFIG = """\
@@ -106,6 +116,37 @@ Ejecutor = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 Pedir = Callable[[str | None, str | None], tuple[str, str]]
 
 
+def _t(texto: str, *huecos: object) -> str:
+    """`texto` en el idioma de la instalación, con sus `{0}` rellenos."""
+    return i18n.t(texto).format(*huecos)
+
+
+def _marca(es: str, en: str) -> str:
+    """Un hueco entre `<>`: el catálogo conserva el marcado, así que no puede traducirlo."""
+    return f"<{en if i18n.idioma() == 'en' else es}>"
+
+
+def _ya_usada(ruta: Path) -> bool:
+    """Quien ya usaba la bandeja sin fichero de config la tenía en español: se queda así."""
+    return (ruta.parent / "auth.json").exists() or (dir_datos() / "tablero.db").exists()
+
+
+def fijar_idioma(ruta: Path, movil: Preparado | None = None) -> None:
+    """Antes del primer mensaje: el idioma de la instalación, exista ya su config o no."""
+    if not ruta.exists():
+        elegido = movil.idioma if movil else None
+        i18n.fijar("es" if _ya_usada(ruta) else elegido or "en")
+        return
+    try:
+        i18n.fijar(cargar_config(ruta).idioma)
+    except Exception:  # config rota: justo cuando más falta hace entender el arreglo
+        texto = ""
+        with contextlib.suppress(OSError):
+            texto = ruta.read_text(encoding="utf-8", errors="replace")
+        linea = re.search(r"""^\s*idioma\s*=\s*["'](en|es)["']""", texto, re.MULTILINE)
+        i18n.fijar(linea[1] if linea else "es")
+
+
 def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
     """Lanza un comando sin shell. Si no existe o tarda demasiado, devuelve rc 127 o 124."""
     try:
@@ -113,9 +154,9 @@ def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.Completed
             list(argv), capture_output=True, text=True, timeout=timeout, check=False
         )
     except FileNotFoundError:
-        return subprocess.CompletedProcess(list(argv), 127, "", f"no existe {argv[0]}")
+        return subprocess.CompletedProcess(list(argv), 127, "", _t("no existe {0}", argv[0]))
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(list(argv), 124, "", "tardó demasiado")
+        return subprocess.CompletedProcess(list(argv), 124, "", _t("tardó demasiado"))
 
 
 @dataclass(frozen=True)
@@ -127,7 +168,8 @@ class Comprobacion:
 
     def linea(self) -> str:
         marca = {"ok": "✓", "aviso": "!", "falla": "✗"}[self.estado]
-        texto = f"{marca} {self.nombre}: {self.detalle}"
+        # `nombre` se queda en español: es la clave que cuenta la telemetría.
+        texto = f"{marca} {_t(self.nombre)}: {self.detalle}"
         return f"{texto}\n    → {self.arreglo}" if self.arreglo and self.estado != "ok" else texto
 
 
@@ -158,8 +200,11 @@ def comprobar_python() -> Comprobacion:
     return Comprobacion(
         "python",
         "falla",
-        f"{texto}; hace falta 3.13 o más",
-        "Instálalo con `uv python install 3.13` y reinstala Scroll Builder con `uv tool install`",
+        _t("{0}; hace falta 3.13 o más", texto),
+        _t(
+            "Instálalo con `uv python install 3.13` y reinstala Scroll Builder con "
+            "`uv tool install`"
+        ),
     )
 
 
@@ -170,8 +215,8 @@ def comprobar_uv() -> Comprobacion:
     return Comprobacion(
         "uv",
         "falla",
-        "no está en el PATH",
-        "Instálalo: https://docs.astral.sh/uv/getting-started/installation/",
+        _t("no está en el PATH"),
+        _t("Instálalo: https://docs.astral.sh/uv/getting-started/installation/"),
     )
 
 
@@ -183,8 +228,8 @@ def comprobar_claude(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
             Comprobacion(
                 "claude",
                 "falla",
-                "no está en el PATH",
-                "Instala Claude Code: https://code.claude.com/docs/en/overview",
+                _t("no está en el PATH"),
+                _t("Instala Claude Code: https://code.claude.com/docs/en/overview"),
             )
         ]
     res = [Comprobacion("claude", "ok", ruta)]
@@ -194,14 +239,14 @@ def comprobar_claude(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
     except (ValueError, AttributeError):
         sesion = False
     if sesion:
-        res.append(Comprobacion("claude: sesión", "ok", "iniciada"))
+        res.append(Comprobacion("claude: sesión", "ok", _t("iniciada")))
     else:
         res.append(
             Comprobacion(
                 "claude: sesión",
                 "falla",
-                "sin sesión iniciada",
-                "Ejecuta tú `claude auth login` en una terminal (no toco tus credenciales)",
+                _t("sin sesión iniciada"),
+                _t("Ejecuta tú `claude auth login` en una terminal (no toco tus credenciales)"),
             )
         )
     return res
@@ -217,9 +262,7 @@ def crear_config(
     if ruta.exists():
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    # Quien ya usaba la bandeja sin fichero de config la tenía en español: se queda así.
-    ya_usada = (ruta.parent / "auth.json").exists() or (dir_datos() / "tablero.db").exists()
-    idioma = '# idioma = "es"' if ya_usada else f'idioma = "{idioma_elegido or "en"}"'
+    idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{idioma_elegido or "en"}"'
     ruta.write_text(PLANTILLA_CONFIG.format(port=puerto, idioma=idioma), encoding="utf-8")
     return True
 
@@ -236,11 +279,11 @@ def comprobar_config(ruta: Path) -> tuple[Comprobacion, Config | None]:
                 "config",
                 "falla",
                 f"{ruta}: {motivo}".splitlines()[0],
-                "Corrígela o bórrala y ejecuta `bandeja init`",
+                _t("Corrígela o bórrala y ejecuta `bandeja init`"),
             ),
             None,
         )
-    donde = str(ruta) if ruta.exists() else f"{ruta} (no existe: valores por defecto)"
+    donde = str(ruta) if ruta.exists() else _t("{0} (no existe: valores por defecto)", ruta)
     return Comprobacion("config", "ok", donde), cfg
 
 
@@ -250,19 +293,25 @@ def comprobar_usuario(cfg: Config) -> Comprobacion:
         return Comprobacion(
             "usuario",
             "falla",
-            f"no hay {p}",
-            "Créalo con `bandeja usuario <nombre>` o `bandeja init`",
+            _t("no hay {0}", p),
+            _t("Créalo con `bandeja usuario {0}` o `bandeja init`", _marca("nombre", "name")),
         )
     try:
         nombre = json.loads(p.read_text(encoding="utf-8"))["usuario"]
     except (OSError, ValueError, KeyError):
         return Comprobacion(
-            "usuario", "falla", f"{p} está dañado", "Créalo otra vez con `bandeja usuario <nombre>`"
+            "usuario",
+            "falla",
+            _t("{0} está dañado", p),
+            _t("Créalo otra vez con `bandeja usuario {0}`", _marca("nombre", "name")),
         )
     modo = p.stat().st_mode & 0o777
     if modo & 0o077:
         return Comprobacion(
-            "usuario", "aviso", f"{nombre}; {p} tiene permisos {modo:o}", f"Ejecuta `chmod 600 {p}`"
+            "usuario",
+            "aviso",
+            _t("{0}; {1} tiene permisos {2}", nombre, p, f"{modo:o}"),
+            _t("Ejecuta `chmod 600 {0}`", p),
         )
     return Comprobacion("usuario", "ok", str(nombre))
 
@@ -337,6 +386,7 @@ def systemd_de_usuario(ejec: Ejecutor = ejecutar) -> bool:
     return ejec(["systemctl", "--user", "show-environment"]).returncode == 0
 
 
+ARREGLO_A_MANO = "Arranca Scroll Builder a mano con `bandeja serve`"
 ARREGLO_WSL = (
     "WSL necesita systemd: añade `[boot]` y `systemd=true` a /etc/wsl.conf (hace falta sudo, "
     "lo haces tú), ejecuta `wsl --shutdown` desde Windows y vuelve a abrir WSL. Mientras tanto "
@@ -361,7 +411,7 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
                 "arranque automático",
                 "falla",
                 f"launchctl bootstrap: {r.stderr.strip() or r.returncode}",
-                f"Mira {fichero} y ejecuta `launchctl bootstrap {dom} {fichero}`",
+                _t("Mira {0} y ejecuta `launchctl bootstrap {1} {2}`", fichero, dom, fichero),
             )
         ejec(["launchctl", "kickstart", "-k", f"{dom}/{ETIQUETA}"])
         return Comprobacion("arranque automático", "ok", f"launchd ({fichero})")
@@ -370,10 +420,8 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
         return Comprobacion(
             "arranque automático",
             "falla",
-            "systemd de usuario no está activo",
-            ARREGLO_WSL
-            if sistema == "wsl"
-            else "Arranca Scroll Builder a mano con `bandeja serve`",
+            _t("systemd de usuario no está activo"),
+            _t(ARREGLO_WSL if sistema == "wsl" else ARREGLO_A_MANO),
         )
     fichero = ruta_unidad()
     fichero.parent.mkdir(parents=True, exist_ok=True)
@@ -387,7 +435,7 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
             "arranque automático",
             "falla",
             f"systemctl: {r.stderr.strip() or r.returncode}",
-            f"Mira `journalctl --user -u {UNIDAD}`",
+            _t("Mira `journalctl --user -u {0}`", UNIDAD),
         )
     # Sin «linger», el servicio de usuario no arranca al encender hasta que inicias sesión.
     usuario = os.environ.get("USER", "")
@@ -395,10 +443,13 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
         return Comprobacion(
             "arranque automático",
             "aviso",
-            f"systemd de usuario ({fichero}); sin «linger» no arranca hasta que inicies sesión",
-            f"Ejecuta `sudo loginctl enable-linger {usuario}`",
+            _t(
+                "systemd de usuario ({0}); sin «linger» no arranca hasta que inicies sesión",
+                fichero,
+            ),
+            _t("Ejecuta `sudo loginctl enable-linger {0}`", usuario),
         )
-    return Comprobacion("arranque automático", "ok", f"systemd de usuario ({fichero})")
+    return Comprobacion("arranque automático", "ok", _t("systemd de usuario ({0})", fichero))
 
 
 def comprobar_servicio(
@@ -409,28 +460,29 @@ def comprobar_servicio(
     if sistema == "mac":
         if not ruta_plist().is_file():
             return Comprobacion(
-                "arranque automático", ausente, "no instalado", "Ejecuta `bandeja init`"
+                "arranque automático",
+                ausente,
+                _t("no instalado"),
+                _t("Ejecuta `bandeja init`"),
             )
         if ejec(["launchctl", "print", f"{_dominio_launchd()}/{ETIQUETA}"]).returncode != 0:
             return Comprobacion(
                 "arranque automático",
                 "falla",
-                "el plist existe pero launchd no lo tiene cargado",
-                "Ejecuta `bandeja init` (vuelve a cargarlo)",
+                _t("el plist existe pero launchd no lo tiene cargado"),
+                _t("Ejecuta `bandeja init` (vuelve a cargarlo)"),
             )
         return Comprobacion("arranque automático", "ok", "launchd")
     if not systemd_de_usuario(ejec):
         return Comprobacion(
             "arranque automático",
             ausente,
-            "systemd de usuario no está activo",
-            ARREGLO_WSL
-            if sistema == "wsl"
-            else "Arranca Scroll Builder a mano con `bandeja serve`",
+            _t("systemd de usuario no está activo"),
+            _t(ARREGLO_WSL if sistema == "wsl" else ARREGLO_A_MANO),
         )
     if not ruta_unidad().is_file():
         return Comprobacion(
-            "arranque automático", ausente, "no instalado", "Ejecuta `bandeja init`"
+            "arranque automático", ausente, _t("no instalado"), _t("Ejecuta `bandeja init`")
         )
     activa = ejec(["systemctl", "--user", "is-active", UNIDAD]).stdout.strip()
     habilitada = ejec(["systemctl", "--user", "is-enabled", UNIDAD]).stdout.strip()
@@ -439,7 +491,7 @@ def comprobar_servicio(
             "arranque automático",
             "falla",
             f"{UNIDAD}: {activa or '?'}, {habilitada or '?'}",
-            f"Mira `journalctl --user -u {UNIDAD}` y ejecuta `bandeja init`",
+            _t("Mira `journalctl --user -u {0}` y ejecuta `bandeja init`", UNIDAD),
         )
     return Comprobacion("arranque automático", "ok", "systemd de usuario")
 
@@ -562,38 +614,54 @@ def comprobar_web(
         time.sleep(0.5)
     url = url_local(puerto)
     if clase == "propio":
-        return Comprobacion("web", "ok", f"{url} responde y pide login")
+        return Comprobacion("web", "ok", _t("{0} responde y pide login", url))
     if clase == "propio_sin_huella":
         return Comprobacion(
             "web",
             "ok",
-            f"{url} es tu Scroll Builder, de una versión anterior (todavía sin huella); "
-            "se identificará al reiniciarlo",
+            _t(
+                "{0} es tu Scroll Builder, de una versión anterior (todavía sin huella); "
+                "se identificará al reiniciarlo",
+                url,
+            ),
         )
     if clase == "ajeno":
         return Comprobacion(
             "web",
             "falla",
-            f"hay otro servidor en el puerto {puerto} y no es este Scroll Builder"
+            _t("hay otro servidor en el puerto {0} y no es este Scroll Builder", puerto)
             + (f":\n{ss}" if ss else ""),
-            f"Cambia `port` en la config (por ejemplo a {puerto + 1}) y ejecuta `bandeja init`; "
-            "o para el otro programa",
+            _t(
+                "Cambia `port` en la config (por ejemplo a {0}) y ejecuta `bandeja init`; "
+                "o para el otro programa",
+                puerto + 1,
+            ),
         )
     if clase == "dudoso":
         return Comprobacion(
             "web",
             "falla" if estricto else "aviso",
-            f"algo responde en {url}, pero no puedo comprobar que sea la tuya "
-            "(no se identifica y no veo qué proceso lo abrió)",
-            f"Reinicia tu Scroll Builder (`bandeja init`) para que se identifique; si no es tuyo, "
-            f"cambia `port` en la config (por ejemplo a {puerto + 1})",
+            _t(
+                "algo responde en {0}, pero no puedo comprobar que sea la tuya "
+                "(no se identifica y no veo qué proceso lo abrió)",
+                url,
+            ),
+            _t(
+                "Reinicia tu Scroll Builder (`bandeja init`) para que se identifique; si no es "
+                "tuyo, cambia `port` en la config (por ejemplo a {0})",
+                puerto + 1,
+            ),
         )
     return Comprobacion(
         "web",
         "falla",
-        f"{url} no responde",
-        "¿Otro programa usa ese puerto? Cambia `port` en la config. Si está instalado como "
-        f"servicio: `journalctl --user -u {UNIDAD}` (Linux) o {dir_estado() / 'bandeja.log'} (Mac)",
+        _t("{0} no responde", url),
+        _t(
+            "¿Otro programa usa ese puerto? Cambia `port` en la config. Si está instalado como "
+            "servicio: `journalctl --user -u {0}` (Linux) o {1} (Mac)",
+            UNIDAD,
+            dir_estado() / "bandeja.log",
+        ),
     )
 
 
@@ -611,23 +679,26 @@ def probar_login(puerto: int, usuario: str, password: str) -> Comprobacion:
             cookie = r.headers.get("set-cookie", "")
     except (urllib.error.URLError, OSError) as e:
         return Comprobacion(
-            "login", "falla", f"no se pudo entrar: {e}", "Mira el servicio con `bandeja doctor`"
+            "login",
+            "falla",
+            _t("no se pudo entrar: {0}", e),
+            _t("Mira el servicio con `bandeja doctor`"),
         )
     if "bandeja_sesion=" not in cookie:
         return Comprobacion(
             "login",
             "falla",
-            "la web no dio cookie de sesión",
-            "Mira el servicio con `bandeja doctor`",
+            _t("la web no dio cookie de sesión"),
+            _t("Mira el servicio con `bandeja doctor`"),
         )
     if "secure" in cookie.lower():
         return Comprobacion(
             "login",
             "aviso",
-            "la cookie lleva `Secure` por http://127.0.0.1: Safari no la guardaría",
-            "Usa Chrome o Firefox, o entra por una dirección https",
+            _t("la cookie lleva `Secure` por http://127.0.0.1: Safari no la guardaría"),
+            _t("Usa Chrome o Firefox, o entra por una dirección https"),
         )
-    return Comprobacion("login", "ok", "usuario y contraseña entran, la cookie queda guardada")
+    return Comprobacion("login", "ok", _t("usuario y contraseña entran, la cookie queda guardada"))
 
 
 # --- el informe pegable --------------------------------------------------------------
@@ -668,12 +739,12 @@ def anonimizar(texto: str, nombres: Sequence[str] = ()) -> str:
     if len(home) > 1:
         texto = texto.replace(home, "~")
     texto = _RUTA_PERSONAL.sub("~", texto)
-    texto = _CORREO.sub("<correo>", texto)
+    texto = _CORREO.sub(_marca("correo", "email"), texto)
     texto = _CLAVE_VALOR.sub(lambda m: f"{m.group(1)}{m.group(2)}<token>", texto)
     for patron in (_TOKEN_CONOCIDO, _TOKEN_LARGO, _HEX_LARGO):
         texto = patron.sub("<token>", texto)
     for n in nombres:
-        texto = re.sub(rf"(?<![\w-]){re.escape(n)}(?![\w-])", "<nombre>", texto)
+        texto = re.sub(rf"(?<![\w-]){re.escape(n)}(?![\w-])", _marca("nombre", "name"), texto)
     return texto
 
 
@@ -698,10 +769,11 @@ def doctor(
     correos, tokens ni nombre del equipo (`anonimizar`)."""
     sistema = detectar_sistema()
     ruta = (config or ruta_config()).expanduser().resolve()
+    fijar_idioma(ruta)
     res = [Comprobacion("sistema", "ok" if sistema else "falla", sistema or sys.platform)]
     if sistema is None:
         res[0] = Comprobacion(
-            "sistema", "falla", sys.platform, "Windows no está soportado: usa WSL"
+            "sistema", "falla", sys.platform, _t("Windows no está soportado: usa WSL")
         )
     res += requisitos(ejec)
     c, cfg = comprobar_config(ruta)
@@ -713,7 +785,7 @@ def doctor(
         res.append(comprobar_web(cfg, ruta, ejec=ejec))
     secretos = _nombres_propios(cfg)
     if informe:
-        salida(f"Informe de `bandeja doctor` (sin datos personales) · bandeja {__version__}")
+        salida(_t("Informe de `bandeja doctor` (sin datos personales) · bandeja {0}", __version__))
     for r in res:
         salida(anonimizar(r.linea(), secretos) if informe else r.linea())
     return 1 if any(r.estado == "falla" for r in res) else 0
@@ -764,7 +836,7 @@ def _init(
 
     sistema = detectar_sistema()
     if sistema is None:
-        salida("✗ sistema: Windows no está soportado\n    → Usa WSL")
+        salida(_t("✗ sistema: Windows no está soportado\n    → Usa WSL"))
         return 1
     ruta = (config or ruta_config()).expanduser().resolve()
     # 1. requisitos: sin ellos no se toca nada
@@ -776,7 +848,7 @@ def _init(
         return 1
     # 2. config y usuario
     if crear_config(ruta, idioma_elegido=movil.idioma if movil else None):
-        salida(f"✓ config: creada {ruta}")
+        salida(_t("✓ config: creada {0}", ruta))
     c, cfg = comprobar_config(ruta)
     pasos.append(c)
     if cfg is None:
@@ -790,21 +862,24 @@ def _init(
             usuario, password = pedir(usuario, password)
         if not usuario or not password:
             salida(
-                "✗ usuario: falta el nombre o la contraseña\n"
-                "    → Usa `--usuario <nombre>` y `--password-stdin`"
+                _t(
+                    "✗ usuario: falta el nombre o la contraseña\n"
+                    "    → Usa `--usuario {0}` y `--password-stdin`",
+                    _marca("nombre", "name"),
+                )
             )
             return 1
         # Antes de crear nada: si cancela aquí, la misma orden vuelve a empezar con todo.
         con_proyectos = bool(movil and movil.proyectos and (confirmar is None or confirmar()))
         crear_usuario(cfg.auth_path, usuario, password)
-        salida(f"✓ usuario: {usuario}")
+        salida(_t("✓ usuario: {0}", usuario))
         pasos.append(Comprobacion("usuario", "ok", ""))
         if movil and con_proyectos:
             for linea in desde_movil.crear_proyectos(cfg, ruta, movil, ejec):
                 salida(linea)
     else:
         if movil:
-            salida("! Ya estaba instalada: no aplico lo que preparaste en el móvil.")
+            salida(_t("! Ya estaba instalada: no aplico lo que preparaste en el móvil."))
         cu = comprobar_usuario(cfg)
         pasos.append(cu)
         salida(cu.linea())
@@ -814,10 +889,8 @@ def _init(
         s = Comprobacion(
             "arranque automático",
             "aviso",
-            "systemd de usuario no está activo: queda instalado, pero no arranca solo",
-            ARREGLO_WSL
-            if sistema == "wsl"
-            else "Arranca Scroll Builder a mano con `bandeja serve`",
+            _t("systemd de usuario no está activo: queda instalado, pero no arranca solo"),
+            _t(ARREGLO_WSL if sistema == "wsl" else ARREGLO_A_MANO),
         )
         pasos.append(s)
         salida(s.linea())
@@ -827,7 +900,9 @@ def _init(
         pasos.append(s)
         salida(s.linea())
         if s.estado == "falla":
-            salida(f"Config y usuario listos. Arranca a mano: `bandeja --config {ruta} serve`")
+            salida(
+                _t("Config y usuario listos. Arranca a mano: `bandeja --config {0} serve`", ruta)
+            )
             return 1
     # 4. la web viva, el login real y el navegador
     hecho = [comprobar_web(cfg, ruta, ESPERA_WEB_S, ejec, estricto=True)] if servicio else []
@@ -843,15 +918,15 @@ def _init(
     if servicio and abrir and hay_escritorio(sistema):
         abrir_navegador(sistema, url_local(cfg.port))
     if servicio or hecho:
-        salida(f"Lista. Abre {url_local(cfg.port)} y entra con tu usuario.")
+        salida(_t("Lista. Abre {0} y entra con tu usuario.", url_local(cfg.port)))
     else:
         orden = "bandeja serve"
         if ruta != dir_config_defecto().resolve():
             orden = f"bandeja --config {ruta} serve"
-        salida(f"Instalada. Arráncala con `{orden}` y abre {url_local(cfg.port)}.")
-    salida("En «Chat»: pregunta algo, añade un proyecto y conecta tu móvil.")
-    salida("Si algo falla: `bandeja doctor`.")
-    salida(AVISO_BETA)
+        salida(_t("Instalada. Arráncala con `{0}` y abre {1}.", orden, url_local(cfg.port)))
+    salida(_t("En «Chat»: pregunta algo, añade un proyecto y conecta tu móvil."))
+    salida(_t("Si algo falla: `bandeja doctor`."))
+    salida(_t(AVISO_BETA))
     return 0
 
 
@@ -870,20 +945,29 @@ def init(
 ) -> int:
     """Instala la bandeja de principio a fin (ver `_init`) y apunta en este equipo cómo fue cada
     paso, por si la persona activa después la telemetría (`telemetria.py`; nada sale sin su sí)."""
+    fijar_idioma((config or ruta_config()).expanduser().resolve(), movil)
     pasos: list[Comprobacion] = []
-    codigo = _init(
-        config,
-        usuario=usuario,
-        password=password,
-        servicio=servicio,
-        abrir=abrir,
-        ejec=ejec,
-        salida=salida,
-        pasos=pasos,
-        pedir=pedir,
-        movil=movil,
-        confirmar=confirmar,
-    )
+    try:
+        codigo = _init(
+            config,
+            usuario=usuario,
+            password=password,
+            servicio=servicio,
+            abrir=abrir,
+            ejec=ejec,
+            salida=salida,
+            pasos=pasos,
+            pedir=pedir,
+            movil=movil,
+            confirmar=confirmar,
+        )
+    except EOFError:  # quien cancela no ha tenido un fallo
+        raise
+    except Exception:
+        salida(AYUDA_FALLO)
+        raise
+    if codigo != 0 or any(p.estado == "falla" for p in pasos):
+        salida(AYUDA_FALLO)
     _apuntar_init(config, pasos, codigo == 0)
     return codigo
 
@@ -897,7 +981,9 @@ def _apuntar_init(config: Path | None, pasos: Sequence[Comprobacion], ok: bool) 
         datos = cargar_config(ruta).data_dir if ruta.is_file() else dir_datos()
         tel = telemetria.Telemetria(datos)
         for p in pasos:
-            tel.init_paso(p.nombre.split()[0].lower() if p.nombre else "otro", p.estado)
+            palabra = p.nombre.split()[0].lower().rstrip(":") if p.nombre else "otro"
+            # «claude: sesión» y «arranque automático» tienen que contar como claude y servicio.
+            tel.init_paso("servicio" if palabra == "arranque" else palabra, p.estado)
         tel.init_fin(ok)
     except Exception:
         return

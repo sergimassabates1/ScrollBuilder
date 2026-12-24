@@ -132,10 +132,9 @@
       h("div", {}, h("p", {}, `Claude sigue aquí las instrucciones de «${txt(p.nombre, 40)}», de ${txt(p.autor, 60)}:`), h("pre", { tabindex: "0" }, txt(p.espacio.instrucciones, 2000)),
         h("button", { class: "btn sm", type: "button", onclick: alQuitar }, "Quitarlas de este chat")));
   });
-  const textoPermiso = (x, p) => (x === "chat.escuchar" && p.escucha ? `: «${p.escucha.cuando}». Con esta forma: ${JSON.stringify(p.escucha.ejemplo)}`
+  const textoPermiso = (x, p) => (x === "chat.escuchar" && p.escucha ? `: «${p.escucha.cuando}»`
     : x === "espacio.interfaz" && p.espacio ? `. En el menú: ${p.espacio.barra.map((b) => b.nombre).join(", ")}`
-      : x === "espacio.instrucciones" && p.espacio ? `: «${p.espacio.instrucciones}»`
-        : x === "datos.ver" && p.datos ? `: ${Object.entries(p.datos).map(([k, d]) => `${k} (${d.que}; por ejemplo, ${Object.entries(d.ejemplo).map(([c, v]) => `${c}: ${v === true ? /*tr*/"sí" : v === false ? "no" : v}`).join(", ")})`).join("; ")}` : "");
+      : x === "datos.ver" && p.datos ? `: ${Object.entries(p.datos).map(([k, d]) => `${k} (${d.que}; por ejemplo, ${Object.entries(d.ejemplo).map(([c, v]) => `${c}: ${v === true ? /*tr*/"sí" : v === false ? "no" : v}`).join(", ")})`).join("; ")}` : "");
   const porId = (id) => (S.lista || []).find((p) => p.id === id);
 
   // La lista manda: instalar o quitar desde otra pantalla o desde la terminal se nota al volver, sin recargar.
@@ -261,8 +260,11 @@
     const nuevos = new Set((Array.isArray(r.permisos_nuevos) ? r.permisos_nuevos : []).map((x) => (typeof x === "string" ? x : x && (x.id || x.permiso))));
     const permisos = crudos.map((x) => {
       const id = typeof x === "string" ? x : x && (x.id || x.permiso);
-      const texto = txt((x && x.texto) || PERMISOS[id] || id, 2000);
-      return { id, texto: texto.charAt(0).toLowerCase() + texto.slice(1), nuevo: nuevos.has(id) };
+      const texto = String((x && x.texto) || PERMISOS[id] || id); // sin tope: lo que se aprueba se lee entero (lo limita el manifiesto)
+      // Las instrucciones del espacio son largas: van aparte, plegadas.
+      const largo = id === "espacio.instrucciones" && m.espacio ? txt(m.espacio.instrucciones, 5000) : "";
+      const corto = largo ? PERMISOS[id] : texto;
+      return { id, texto: corto.charAt(0).toLowerCase() + corto.slice(1), largo, nuevo: nuevos.has(id), detalle: (x && x.detalle) || [] };
     }).filter((x) => typeof x.id === "string");
     return { id: m.id, nombre: txt(m.nombre, 40), descripcion: txt(m.descripcion, 140), autor: txt(m.autor, 60), version: txt(m.version, 20), skills: Array.isArray(r.skills) ? r.skills : [],
       licencia: txt(m.licencia, 20), commit: r.commit, instalado: !!r.instalado, ocupado: !!r.id_ocupado, permisos };
@@ -466,11 +468,21 @@
   const cabeza = h("div", { class: "pl-cab" }, h("div", { class: "pl-busca" }, buscador, crear), pestanas);
   const nodo = h("div", { class: "pl", "data-vivo": true }, cabeza, cuerpo);
 
-  function lineas(permisos) {
+  // Lo largo de un permiso va plegado bajo una línea que dice qué es y cómo empieza; dentro, entero: es lo que se aprueba.
+  function plegado(clave, resumen, cuerpo_) {
+    return h("details", { class: "pl-ejemplo", open: S.leyendo.has(clave), ontoggle: (ev) => { if (ev.target.open) S.leyendo.add(clave); else S.leyendo.delete(clave); } },
+      h("summary", { "data-foco": `ej-${clave}` }, h("span", { class: "chev", "aria-hidden": "true" }, "›"), h("span", { class: "pl-resumen" }, resumen)), cuerpo_);
+  }
+  function punto(p, id) {
+    const clave = `${id}/${p.id}`;
+    return h("li", {}, p.texto, p.nuevo ? h("span", { class: "tag pl-nuevo" }, "Nuevo") : null,
+      p.largo ? plegado(clave, `Instrucciones: «${p.largo.slice(0, 120)}»`, h("p", { class: "pl-entero" }, p.largo)) : null,
+      p.detalle && p.detalle.length ? plegado(clave, "Ver un ejemplo de lo que recibe", h("ul", {}, p.detalle.map((l) => h("li", {}, String(l))))) : null);
+  }
+  function lineas(permisos, id) {
     return h("div", { class: "pl-puede" },
-      h("p", {}, trazo("M2.8 7.4l2.8 2.8 5.6-6", /*id*/"si"), h("span", {}, h("b", {}, "Podrá: "),
-        permisos.flatMap((p, i) => [i ? " · " : "", p.texto, p.nuevo ? h("span", { class: "tag pl-nuevo" }, "Nuevo") : null]),
-        permisos.length ? " · " : "", PROPIOS)),
+      h("p", {}, trazo("M2.8 7.4l2.8 2.8 5.6-6", /*id*/"si"), h("span", {}, h("b", {}, "Podrá:"))),
+      h("ul", { class: "pl-permisos" }, permisos.map((p) => punto(p, id)), h("li", {}, PROPIOS)),
       h("p", {}, trazo("M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2zM3.6 3.6l6.8 6.8", "no"), h("span", {}, h("b", {}, permisos.some((p) => p.id === "chat.skills") ? "Su pantalla no podrá: " : "No podrá: "), noPodra(permisos))));
   }
   // Lo que Claude sabrá hacer con él en el chat. Antes de instalar, con el texto entero de cada skill.
@@ -520,7 +532,7 @@
     const m = d.mirado, ocupado = S.ocupado.has(clave);
     const ya = !m.ocupado && (m.instalado || !!porId(m.id));
     return h("div", { class: "pl-det" },
-      lineas(m.permisos), skills(m.skills, m.id),
+      lineas(m.permisos, clave), skills(m.skills, m.id),
       h("p", { class: "pl-meta" }, [`Versión ${m.version}`, m.licencia ? `Licencia ${m.licencia}` : "", m.autor ? `por ${m.autor}` : ""].filter(Boolean).join(" · "),
         extra ? [" · ", extra] : null),
       piePara(d.origen,
@@ -574,7 +586,7 @@
   function filaInstalado(p) {
     const clave = `i:${p.id}`, o = p.origen || {}, nueva = S.nuevas.get(p.id), abierta = S.abierta === clave;
     const carpeta = o.tipo === "carpeta", ocupado = S.ocupado.has(clave), nombre = txt(p.nombre || p.id, 40);
-    const permisos = (Array.isArray(p.permisos) ? p.permisos : []).map((x) => ({ id: x, texto: txt((PERMISOS[x] || x) + textoPermiso(x, p), 2000) }));
+    const permisos = (Array.isArray(p.permisos) ? p.permisos : []).map((x) => ({ id: x, texto: (PERMISOS[x] || x) + textoPermiso(x, p), largo: x === "espacio.instrucciones" && p.espacio ? txt(p.espacio.instrucciones, 5000) : "", detalle: x === "chat.escuchar" ? p.detalle_escucha : [] }));
     const pie = [o.repo ? `por ${txt(o.repo, 140).split("/")[0]}` : "", p.version ? `versión ${txt(p.version, 20)}` : "", carpeta ? "desde una carpeta tuya" : "", o.tipo === "incluido" ? "viene con Scroll Builder" : "", p.automaticas ? "en tareas automáticas" : "", o.tipo === "incluido" ? instalaciones(p.id) : "", ...numeros(o.repo)].filter(Boolean).join(" · ");
     const claveNueva = `u:${p.id}`;
     let abajo = null;
@@ -586,7 +598,7 @@
         h("div", { class: "pl-acciones" }, boton("Sí, quitar", () => quitar(p), { pri: true, foco: `si-${p.id}`, no: ocupado }), boton("No", () => { S.quitando = ""; pintar(); }, { foco: `no-${p.id}` })));
     } else if (abierta) {
       const sube = S.detalle.get(claveNueva);
-      abajo = sube && nueva ? detalle(claveNueva) : h("div", { class: "pl-det" }, lineas(permisos), skills(p.skills, p.id, true), automaticas(p), o.tipo === "github" ? h("p", { class: "pl-meta" }, enlaceGithub(`https://github.com/${o.repo}`, "Ver el código")) : o.ruta ? h("p", { class: "pl-meta pl-mono" }, txt(o.ruta, 300)) : null);
+      abajo = sube && nueva ? detalle(claveNueva) : h("div", { class: "pl-det" }, lineas(permisos, clave), skills(p.skills, p.id, true), automaticas(p), o.tipo === "github" ? h("p", { class: "pl-meta" }, enlaceGithub(`https://github.com/${o.repo}`, "Ver el código")) : o.ruta ? h("p", { class: "pl-meta pl-mono" }, txt(o.ruta, 300)) : null);
     }
     // La actualización se mira aquí mismo: enseña lo que pide la versión nueva y se confirma.
     const actualizar = () => {
@@ -701,7 +713,15 @@
   const METODOS = new Set(["tareas.leer", "datos.leer", "datos.entregas", "datos.guardar", "datos.medios", "chat.proponer", "gastos.leer", "redes.ver"]);
   const DE_LA_WEB = new Set(["datos.medio", "datos.descargar", "chat.contexto", "enlaces.proponer", "medios.subir", "redes.conectar", "redes.publicar"]); // no llegan a /llamar
   const MEDIO = /^[a-z0-9][a-z0-9_-]{0,79}\.[a-z0-9]{3,4}$/;
-  let vivo = null; // {id, firma, nodo, oir}
+  let vivo = null; // {id, firma, nodo, oir, marco}
+
+  // Claro u oscuro con la app: el plugin abierto cambia sin recargar, así no se pierde lo que tenga a medias.
+  const temaActual = () => (getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "oscuro" : "claro");
+  function avisarTema() {
+    if (vivo && vivo.marco.contentWindow) vivo.marco.contentWindow.postMessage({ bandeja: 1, aviso: "tema", tema: temaActual() }, "*");
+  }
+  if (window.matchMedia) matchMedia("(prefers-color-scheme:dark)").addEventListener("change", avisarTema);
+  new MutationObserver(avisarTema).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   function cerrarMarco() {
     if (!vivo) return;
@@ -770,6 +790,8 @@
     guardar(id, x) { try { localStorage.setItem(`sb-acoplado-${id}`, JSON.stringify(x)); } catch (_) { /* sin sitio: solo se olvida */ } },
   };
   const borradores = new Map(); // id -> lo que estaba a medias
+  // Con un dictado aún vivo, el chat de ese plugin es el mismo al recargarlo o al volver a él: su texto se escribirá ahí.
+  const acoplados = new Map(); // id -> el último que se montó
   const PISTA = "Pide un cambio…", EN_CURSO = new Set(["queued", "running"]);
   function crearAcoplado(p, avisar, marco) {
     // Un plugin con varios asuntos (p. ej. marcas) pone un `hilo` por cada uno: conversación, proyecto y borrador propios.
@@ -784,7 +806,7 @@
     window.addEventListener("blur", tocado);
     const chip = h("span", { class: "pl-ac-sobre", hidden: true });
     const campo = h("textarea", { class: "pl-ac-campo", rows: "1", maxlength: "3500", placeholder: PISTA, "aria-label": "Mensaje para Claude" });
-    const voz = window.SBN.dictado(campo, () => m.sesion); // el mismo micro que el chat
+    const voz = window.SBN.dictado(campo, () => m.sesion, { suelto: true }); // el mismo micro que el chat
     voz.caja.classList.add("en-pildora");
     const enviar = h("button", { class: "pl-ac-enviar", type: "submit", "aria-label": "Enviar", disabled: true }, trazo("M7 11.5v-9M3.2 6.2L7 2.4l3.8 3.8"));
     const proyecto = h("select", { class: "pl-ac-proy", "aria-label": "Proyecto donde trabaja Claude", title: "Proyecto donde trabaja Claude" });
@@ -845,6 +867,7 @@
       }
       const escrito = campo.value.trim();
       if (!escrito) return;
+      esperaVoz = false;
       const texto = sobre ? `Sobre: ${sobre} (lo indica el plugin «${txt(p.nombre, 40)}»)\n\n${escrito}` : escrito; // la etiqueta se ve entera
       const suya = clave, mm = m, scope = proyecto.value; // si se cambia de hilo a medias, la respuesta es del que envió
       enviando = true; ajustar();
@@ -864,7 +887,8 @@
       } catch (e) { if (suya !== clave) { borradores.set(suya, escrito); fallidos.add(suya); } else pintarEstado({ e: "mal", texto: `No se ha enviado. ${motivo(e)}` }); } finally { enviando = false; ajustar(); }
     }
     nodoA.addEventListener("submit", (e) => { e.preventDefault(); mandar(); });
-    campo.addEventListener("input", () => { if (esperaVoz) { esperaVoz = false; pintarEstado(null); mirarla(); } borradores.set(clave, campo.value); ajustar(); });
+    campo.addEventListener("input", () => { borradores.set(clave, campo.value); ajustar(); });
+    campo.addEventListener("sb-dictado-fin", () => { if (esperaVoz && !voz.vivo()) { esperaVoz = false; pintarEstado(null); mirarla(); } ajustar(); });
     campo.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !estrecho) { e.preventDefault(); mandar(); } });
     // Cambiar de proyecto es empezar otra conversación: la de antes sigue en Chat.
     proyecto.addEventListener("change", () => { m.scope = proyecto.value; delete m.sesion; memoria.guardar(clave, m); clearTimeout(reloj); pintarEstado(null); });
@@ -902,6 +926,14 @@
     nodoA.addEventListener("focusout", () => setTimeout(retomar));
     const acoplado = {
       nodo: nodoA,
+      vivo: () => voz.vivo(),
+      // Pasa a la pantalla recién cargada: el marco es otro y el cuadro, el mismo.
+      atar(nuevoP, nuevoAvisar, nuevoMarco) {
+        p = nuevoP; avisar = nuevoAvisar; marco = nuevoMarco; pendiente = null;
+        window.addEventListener("blur", tocado);
+        window.SBN.sobreCuadro(nodoA);
+        requestAnimationFrame(() => { ajustar(); mirarla(); });
+      },
       contexto(c) {
         if (c.hilo !== undefined && !(typeof c.hilo === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(c.hilo))) return null;
         const nueva = c.hilo ? `${p.id}/${c.hilo}` : p.id;
@@ -931,11 +963,17 @@
     const p = porId(id);
     const caja = h("div", { class: "pl-abierto" });
     if (!p || !abrible(p)) { caja.append(h("p", { class: "pl-vacio" }, "Este plugin ya no está disponible.")); return caja; }
-    const oscuro = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    const tema = temaActual();
     const marco = h("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", title: txt(p.nombre, 40),
-      src: `/api/plugins/${id}/marco?tema=${oscuro ? "oscuro" : "claro"}` });
+      src: `/api/plugins/${id}/marco?tema=${tema}` });
     let cargas = 0, enVuelo = 0, propuesto = "";
-    const acoplado = conChat(p) ? crearAcoplado(p, () => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage({ bandeja: 1, aviso: "cambio" }, "*"); }, marco) : null;
+    const avisarCambio = () => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage({ bandeja: 1, aviso: "cambio" }, "*"); };
+    let acoplado = null;
+    if (conChat(p)) {
+      acoplado = acoplados.get(id);
+      if (acoplado && acoplado.vivo()) acoplado.atar(p, avisarCambio, marco);
+      else acoplados.set(id, (acoplado = crearAcoplado(p, avisarCambio, marco)));
+    }
     const verMensaje = h("button", { class: "btn sm pl-mensaje", type: "button", hidden: true, title: "Lo lees en el chat y lo envías tú",
       onclick: () => { if (!propuesto) return; cerrarMarco(); BandejaExt.borrador(propuesto); } }, "Ver mensaje");
     const hueco = h("span", { class: "pl-aviso", role: "status" }, verMensaje);
@@ -1010,7 +1048,7 @@
     };
     // Un marco que cambia de página ya no es el plugin que se abrió: se corta.
     marco.addEventListener("load", () => {
-      if (++cargas < 2) return;
+      if (++cargas < 2) { avisarTema(); return; } // el tema pudo cambiar mientras cargaba
       cerrarMarco();
       poner(caja, fallo("Este plugin ha intentado cambiar de página y se ha cerrado.", rehacer));
     });
@@ -1025,7 +1063,7 @@
       h("button", { class: "btn sm", type: "button", onclick: rehacer }, "Recargar"),
       suyo ? h("button", { class: "btn sm", type: "button", "data-act": "espaciosalir" }, "Volver a Scroll Builder")
         : h("button", { class: "btn sm", type: "button", onclick: () => { S.tab = "instalados"; S.publicar = null; if (window.SBT) SBT.setView("plugins", { origen: "interno", flota: !!document.querySelector(".app.flota") }); } }, "Gestionar")), marco, acoplado ? acoplado.nodo : "");
-    vivo = { id, firma: firma(p), nodo: caja, oir };
+    vivo = { id, firma: firma(p), nodo: caja, oir, marco };
     return caja;
   }
   function rehacerMarco() {

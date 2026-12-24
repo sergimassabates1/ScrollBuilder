@@ -749,6 +749,46 @@ def test_regla_ya_permitida_no_vuelve_a_pedirse(reglas_del_run: Any) -> None:
     assert res["isError"] is True and "ya está permitida" in res["content"][0]["text"]
 
 
+def test_lo_que_cubre_una_regla_mas_ancha_no_llega_al_usuario_a_la_primera(
+    reglas_del_run: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mcp_bandeja, "_YA_AVISADAS", set())
+    pedida = _entrada(regla="Bash(ya permitida 718 --espera-min 8)")
+    res = _llamar(pedida)
+    assert res["isError"] is True
+    assert "`Bash(ya permitida *)`" in res["content"][0]["text"]
+    # Se bloquea también sola y la vuelve a pedir: ahora sí le llega
+    assert _llamar(pedida)["isError"] is False
+
+
+def test_la_deny_gana_aunque_una_allow_tambien_la_cubra(reglas_del_run: Any) -> None:
+    reglas_del_run["allow"].append("Bash(cat *)")
+    pedida = _entrada(regla="Bash(cat /home/x/store.sqlite)")
+    for _ in range(2):  # tampoco a la segunda
+        res = _llamar(pedida)
+        assert res["isError"] is True and "denegación explícita" in res["content"][0]["text"]
+
+
+@pytest.mark.parametrize(
+    ("regla", "allow", "cubre"),
+    [
+        ("Bash(gh pr merge 7 --merge)", "Bash(gh pr merge*)", True),
+        ("Bash(git add src/*)", "Bash(git add *)", True),
+        ("Edit(//srv/_wt/rama/tests/test_a.py)", "Edit(//srv/_wt/**)", True),
+        ("Edit(//srv/_wt/rama/tests/*.py)", "Edit(//srv/_wt/**)", True),
+        # Más ancha que lo permitido, otra orden, otra carpeta u otra herramienta
+        ("Bash(git add *)", "Bash(git add src/a.py)", False),
+        ("Bash(git commit -m x)", "Bash(git add *)", False),
+        ("Edit(//srv/otra/a.py)", "Edit(//srv/_wt/**)", False),
+        ("Edit(//srv/_wt/rama/a.py)", "Read(//srv/_wt/**)", False),
+        ("Read(//srv/fuera/a.py)", "Read", False),
+        ("Bash(git add a.py)", "mcp__bandeja__mostrar", False),
+    ],
+)
+def test_cubierta_por_allow(regla: str, allow: str, cubre: bool) -> None:
+    assert (pedir_permiso.cubierta_por_allow(regla, [allow]) == allow) is cubre
+
+
 def test_sin_poder_comprobar_las_reglas_no_se_pide(monkeypatch: pytest.MonkeyPatch) -> None:
     def rota() -> dict[str, Any]:
         raise RuntimeError("store roto")

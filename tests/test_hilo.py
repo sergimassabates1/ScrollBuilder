@@ -915,15 +915,39 @@ def _con_texto(texto: str) -> Pasos:
     return p
 
 
-def test_pregunta_en_texto_plano_se_vuelve_tarjeta_informativa() -> None:
+def test_pregunta_en_texto_plano_se_vuelve_tarjeta_con_respuestas() -> None:
     p = _con_texto("Tarea creada.\n\nLa tarea está lista. ¿Arranco ya o no?")
     assert p.pregunta_en_texto("r1") == "texto-r1"
     assert p.ultima_pregunta() == "texto-r1"
     paso = p.lista()[-1]
     q = paso["pregunta"][0]
-    assert q["question"] == "La tarea está lista. ¿Arranco ya o no?" and q["informativo"] is True
-    assert q["options"] == [{"label": "Entendido", "description": ""}]
+    assert q["question"] == "La tarea está lista. ¿Arranco ya o no?" and "informativo" not in q
+    assert [o["label"] for o in q["options"]] == ["Sí", "No"]
     assert paso["enTexto"] is True
+
+
+@pytest.mark.parametrize(
+    ("texto", "respuestas"),
+    [
+        ("¿Empiezo con el script de exportación y la limpieza?", ["Sí", "No"]),
+        ("¿Quieres que la redacte y abra las tareas?", ["Sí", "No"]),
+        ("¿Quieres que mire qué tamaños tienen los modelos?", ["Sí", "No"]),
+        ("Done. Should I deploy it?", ["Sí", "No"]),
+        (
+            "¿Quieres que monte el test o que primero mire el repo?",
+            ["Lo que recomiendes", "Ahora no"],
+        ),
+        ("¿Qué nombre le pongo al proyecto?", ["Lo que recomiendes", "Ahora no"]),
+        ("¿Con cuál de los dos sigo?", ["Lo que recomiendes", "Ahora no"]),
+        ("All set. Which one do you prefer?", ["Lo que recomiendes", "Ahora no"]),
+    ],
+)
+def test_las_respuestas_contestan_a_la_pregunta(texto: str, respuestas: list[str]) -> None:
+    p = _con_texto(texto)
+    p.pregunta_en_texto("r1")
+    opciones = p.lista()[-1]["pregunta"][0]["options"]
+    assert [o["label"] for o in opciones] == respuestas
+    assert all(o["description"] for o in opciones)
 
 
 @pytest.mark.parametrize(

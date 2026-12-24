@@ -5,6 +5,22 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma
+
+- **El primer mensaje funciona en la misma terminal donde acabas de instalar Claude Code:** en un equipo sin systemd, `serve` lo busca también en `~/.local/bin`, donde lo deja su instalador, sin abrir una terminal nueva.
+- **La instalación habla en inglés a quien instala en inglés:** `bandeja init` y `bandeja doctor` dicen qué falla y cómo arreglarlo en el idioma de la instalación (una nueva nace en inglés; quien ya la usaba la sigue viendo en español).
+- **Si tu mensaje falla al instante** (por ejemplo, sin Claude Code instalado o sin sesión), la conversación enseña el error en vez de quedarse en «En cola…». Lo mismo si la respuesta acabó mientras se había cortado la conexión.
+- **Si la instalación falla, dice dónde contarlo:** tras el arreglo sale el enlace para abrir una incidencia en GitHub. No se envía nada solo.
+- **El chat te dice lo que cuesta antes de enviar:** con Opus (≈2× la cuota de Sonnet) o Fable (≈4×), y cuando la conversación pasa de 150 k tokens, sale una línea sobre el cuadro. Las cifras son estimadas; no cambia de modelo ni compacta, y se quita con la ✕.
+- Plugins: lo que un plugin escucha se lee sin JSON (el ejemplo, plegado), «Mi Negocio» dice de qué cliente es la cita dudosa, el tema claro u oscuro cambia sin recargar y un dictado que espera al PC ya no se pierde al recargar el plugin ni impide cambiar de vista.
+- **Los fallos se pueden arreglar sin que los cuentes** (si tienes activados los datos de uso): Scroll Builder apunta en qué módulo o pantalla propia falló, el tipo de error y cuántas veces; nunca el mensaje, la traza, rutas ni texto. Sirve para detectar y arreglar fallos y se borra a los 12 meses. **Revisa al actualizar:** como se manda algo nuevo, te vuelve a preguntar; hasta que digas que sí no se cuenta ni se guarda ningún fallo, y lo que ya habías aceptado sigue igual («No, gracias» desactiva toda la telemetría).
+- **Menú «/» más claro y rápido:** cada skill lleva el logo de su origen (tus plugins, Scroll Builder, el plugin de tu equipo, Claude) y salen agrupadas; al buscar, la más parecida va primero, sin retraso al escribir. Las de Scroll Builder salen siempre, también en una conversación nueva, sin proyecto o sobre una tarea. Si tienes un `plugin_dir`, pon su logo en `.claude-plugin/icono.svg`.
+- **«Borrar mis datos» pide el borrado también si antes habías desactivado los datos de uso,** y ya no dice que lo pidió cuando no queda ningún identificador.
+- **El Feed ocupa menos y va al grano:** el título de cada publicación es lo que tienes que decidir, con el porqué debajo. Dos opciones cortas salen una al lado de la otra, la imagen que solo acompaña va en pequeño y «Que decida el equipo» pasa al «⋯». Las demos siguen en grande.
+- **Menos tarjetas de «Permiso»:** si Claude pide permiso para algo que ya tenía permitido (fusionar un PR, editar un fichero de tu proyecto), se le dice que lance esa orden sola. Solo te llega si lo vuelve a pedir porque sigue bloqueado.
+- **X y LinkedIn, en el grupo «Marketing» de Integraciones:** LinkedIn sale primero, porque es gratis. Al conectarlo, te avisa de que pide una página de empresa que no se puede cambiar después, y te da el enlace para quitar el permiso en LinkedIn.
+- **La llamada en directo empieza a viajar con el paquete:** el motor (Gemini Live y Qwen Omni), el registro de llamadas y las claves en Integraciones, cada una con una casilla de «sí» a enviar tu voz y el contexto. Todavía no hay botón de llamar en el paquete: llega con las rutas y la pantalla. El audio de las llamadas no se guarda salvo que pongas `[ext.llamada] guardar_audio`, y el de una llamada a otra persona, nunca. Los guardados se borran a los 30 días.
+
 ## 0.5.0 · 2026-12-23 · Empieza en el móvil y tareas automáticas
 
 - **README más corto:** el problema, qué hace y cómo se instala. El detalle pasa a la [guía](docs/guia.md) ([en inglés](docs/guide.md)).

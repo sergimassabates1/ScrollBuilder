@@ -116,7 +116,10 @@ def test_solo_salen_las_declaradas_o_dadas_de_alta(b: Banco) -> None:
     assert b.r.filas(set()) == []
     assert [f["id"] for f in b.r.filas({"linkedin"})] == ["linkedin"]
     b.conecta("x")
-    assert [f["id"] for f in b.r.filas({"linkedin"})] == ["x", "linkedin"]
+    filas = b.r.filas({"linkedin"})
+    assert [f["id"] for f in filas] == ["linkedin", "x"]  # la gratis, primero
+    assert {f["categoria"] for f in filas} == {"Marketing"}
+    assert filas[0]["revocar"].startswith("https://www.linkedin.com/") and not filas[1]["revocar"]
 
 
 def test_publicar_en_x_con_video_por_trozos(b: Banco) -> None:

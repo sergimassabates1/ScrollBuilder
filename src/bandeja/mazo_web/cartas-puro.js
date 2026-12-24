@@ -426,6 +426,24 @@
     const p = String(pasos[0].pregunta || "").trim();
     return p && plano(p) !== plano(c.titulo) && plano(p) !== plano(c.texto) ? p : "";
   }
+  // El título de un post es la decisión («¿Autorizas 5 €?») y el nombre de la cosa pasa a `nombre`. Sin pregunta propia, el de siempre.
+  function tituloDePost(c) {
+    const p = preguntaDePost(c), titulo = String((c && c.titulo) || "");
+    return p ? { titulo: p, nombre: titulo } : { titulo, nombre: "" };
+  }
+  // Dos opciones cortas caben una al lado de la otra en el móvil; con una etiqueta más larga, cada una en su fila para no cortarla.
+  const ETIQUETA_CORTA = 18;
+  function enDosColumnas(c) {
+    const pasos = (c && c.pasos) || [];
+    if (!c || c.tipo !== "pregunta" || pasos.length !== 1 || pasos[0].multi) return false;
+    const ops = pasos[0].opciones || [];
+    return ops.length === 2 && ops.every((o) => String(o.label || "").length <= ETIQUETA_CORTA);
+  }
+  // La imagen va en pequeño si solo acompaña: una decisión con una sola imagen y sin imágenes en las opciones (esas se eligen mirando).
+  function conMiniatura(c, medios) {
+    return !!c && (c.tipo === "pregunta" || c.tipo === "sino") && (medios || []).length === 1 && medios[0].clase === "imagen"
+      && !(c.pasos || []).some((p) => (p.opciones || []).some((o) => o.imagen));
+  }
 
   // --- los tipos de una extensión ----------------------------------------------------------------------------------------
   // `def`: `{ id, nombre, sello, detalle, respuestas: [nombres], despues?: id del tipo tras el que va en «Qué incluye»,
@@ -444,7 +462,7 @@
     if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

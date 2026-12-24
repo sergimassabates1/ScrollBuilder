@@ -115,7 +115,8 @@ async def ronda(
         try:
             await asyncio.to_thread(respaldar, store, cfg.respaldo_repo)
         except Exception as exc:
-            log.exception("respaldo fallido")
+            # Un push sin red no es un fallo de Scroll Builder (ya avisa a la persona aparte).
+            log.exception("respaldo fallido", extra={"esperado": isinstance(exc, RuntimeError)})
             await _respaldo_fallido(nucleo, estado, ahora, exc)
         else:
             ultimo[RESPALDO] = _iso(ahora)

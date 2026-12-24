@@ -172,8 +172,8 @@ Read this before installing: **this app lets Claude run commands on your compute
   your first answered chat, version updates, and daily counts: that the app was running, screens
   opened, Claude answers, tokens per model family, tools used, listed skills used (none listed by
   default), how large the context was when a conversation started, and which of the plugins shipped
-  with the app you have installed or starred (the totals are public). Never what you or
-  Claude write, project names, paths, keys or usernames. Your IP address is not stored with the data. You can
+  with the app you have installed or starred (the totals are public), and each day Scroll Builder's failures: which of its own modules or screens, the type of error and how many times. Never what you or
+  Claude write, project names, paths, keys or usernames, or the message or traceback of a failure. Your IP address is not stored with the data. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
   the data are shown there and in [docs/privacidad.md](privacidad.md).
 - **Plugin stars.** If you star a public plugin, which plugin it is and a random tag are sent, even with

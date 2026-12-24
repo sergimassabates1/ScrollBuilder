@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from bandeja import hilo, i18n
+from bandeja.bandeja import preguntas_chat
 from bandeja.bases import VIDA_S, Bases
 from bandeja.config import Config
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
@@ -1409,6 +1410,19 @@ def test_run_que_acaba_con_pregunta_en_texto_la_deja_pendiente_para_el_mazo(
     pendiente = sesion["data"]["preguntaPendiente"]
     assert pendiente["tool"] == paso["id"] and pendiente["enTexto"] is True
 
+    # Sale en el Feed con respuestas que la contestan y la elegida llega a la conversación.
+    (carta,) = preguntas_chat(store, None)
+    assert [o["label"] for o in carta["questions"][0]["options"]] == ["Sí", "No"]
+    respuesta = "Respuestas del usuario:\n- Pregunta: Sí"
+
+    async def contestar() -> dict:  # type: ignore[type-arg]
+        rid = await runner.start(sid, respuesta, responde_a=carta["id"])
+        return (await runner.wait(rid))["data"]
+
+    segundo = asyncio.run(contestar())
+    assert segundo["respondeA"] == carta["id"] and segundo["prompt"] == respuesta
+    assert "Pregunta: S" in argv_log.read_text(encoding="utf-8")
+
 
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(
     cfg: Config,
@@ -2364,6 +2378,20 @@ def test_si_claude_no_recupera_lo_anterior_no_se_resta(
         guardado.unlink()
     c = asyncio.run(_correr(runner, sid))
     assert c["tokens"]["claude-sonnet-5-5"] == _UN_TURNO
+
+
+def test_si_claude_retoma_desde_un_turno_anterior_se_resta_aquel(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    """Si el último proceso no guardó su total, `--resume` parte del de uno anterior."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "x", None, "web-cto")
+    for _ in range(3):
+        asyncio.run(_correr(runner, sid))
+    for guardado in tmp_path.rglob("fake-claude-*.turnos"):
+        guardado.write_text("1")
+    d = asyncio.run(_correr(runner, sid))
+    assert d["tokens"]["claude-sonnet-5-5"] == _UN_TURNO
 
 
 def test_tras_un_turno_cortado_el_siguiente_resta_lo_que_claude_guardo(

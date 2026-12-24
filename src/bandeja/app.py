@@ -58,6 +58,7 @@ from bandeja import (
     pareto,
     pedir_permiso,
     permisos_web,
+    pesos,
     proyectos,
     proyectos_web,
     skills,
@@ -624,6 +625,8 @@ def crear_app(
                 "usuario": usuario,
                 "csrf": auth.csrf_para(token),
                 "modelos": await asyncio.to_thread(_modelos_chat),
+                # Peso de cada modelo en el límite de uso: el aviso de coste del chat lo formatea.
+                "pesos": pesos.para_web(),
                 # La conversación nueva sale con Codex sin elegirlo: la web avisa de sus límites.
                 **({"codexPorDefecto": True} if _codex_por_defecto() else {}),
                 # Con el que empieza una conversación sin proyecto (las demás, en /api/scopes).
@@ -1468,10 +1471,13 @@ def crear_app(
         sid = request.path_params["id"]
 
         async def flujo() -> AsyncIterator[str]:
-            yield ": conectado\n\n"
             eventos = runner.subscribe(sid).__aiter__()
-            siguiente: asyncio.Future[dict[str, Any]] | None = None
+            # Suscrito antes del primer byte: la web pide al abrirse lo ya acabado, sin hueco.
+            siguiente: asyncio.Future[dict[str, Any]] | None = asyncio.ensure_future(
+                eventos.__anext__()
+            )
             try:
+                yield ": conectado\n\n"
                 while True:
                     if siguiente is None:
                         siguiente = asyncio.ensure_future(eventos.__anext__())

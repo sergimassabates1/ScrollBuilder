@@ -86,6 +86,8 @@ def _permisos(visto: dict[str, Any]) -> None:
     print("Podrá:")
     for p in visto["permisos"]:
         print(f"  - {p['texto']}" + (" (nuevo)" if p["id"] in visto["permisos_nuevos"] else ""))
+        for linea in p.get("detalle", []):
+            print(f"      {linea}")
     for s in visto["skills"]:
         print(f"\n--- skill /p-{visto['manifiesto']['id']}:{s['nombre']}: {s['descripcion']}")
         print(s["texto"])

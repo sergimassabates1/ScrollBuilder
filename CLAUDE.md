@@ -14,6 +14,10 @@ Lee `README.md` para instalarla y usarla.
    `~/.claude.json`, `.credentials.json`, tokens OAuth, `CLAUDE_CODE_OAUTH_TOKEN` ni el llavero, y no
    escribas código que lo haga. `tests/test_sin_credenciales.py` falla si el código lo intenta.
    Si algo pide iniciar sesión en Claude, la persona ejecuta `claude auth login` ella misma.
+   Única excepción: leer, solo en local, los `.jsonl` de `~/.claude/projects` para **contar tokens**.
+   Se sacan solo los datos técnicos que hacen falta para contar (recuentos, modelo, hora, ids de
+   mensaje y de conversación, origen y carpeta del proyecto); el texto de la conversación no se guarda,
+   no se enseña y no se envía.
 2. **Una instancia, una persona.** No añadas nada que haga que otra persona lance runs con la sesión
    de Claude de esta (login de claude.ai, compartir token, proxy). Cada persona, su bandeja.
 3. **Nada sale del equipo sin un sí explícito de la persona.** Los datos viven en el equipo

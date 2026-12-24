@@ -178,16 +178,26 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     if (!vieja) y.dicho = c.dicho;
     return choca;
   }
+  // De quién son las citas dudosas: hasta tres nombres, y cuántas quedan sin nombrar.
+  function avisoDudas(dudas) {
+    const unos = new Map(dudas.filter(Boolean).map((n) => [llano(n), n])), nombres = [...unos.values()].slice(0, 3);
+    if (!nombres.length) return dudas.length === 1 ? "Una cita del chat no ha quedado clara: revísala." : `${dudas.length} citas del chat no han quedado claras: revísalas.`;
+    if (dudas.length === 1) return `La cita de ${nombres[0]} no ha quedado clara: revísala.`;
+    const nombradas = new Set(nombres.map(llano)), resto = dudas.filter((n) => !nombradas.has(llano(n))).length;
+    const quien = nombres.join(", ") + (resto ? ` y ${resto} más` : "");
+    return `Revisa las citas de ${quien}: no han quedado claras.`;
+  }
   function oir(entregas) {
-    let nuevas = 0, dudas = 0, cambia = false;
-    const quitadas = [];
+    let nuevas = 0, cambia = false;
+    const quitadas = [], dudas = []; // dudas: el cliente de cada cita que no quedó clara («» si no se sabe)
     for (const e of entregas.slice().reverse()) {
       if (e.via !== "chat" || !e.id || !e.datos || !Array.isArray(e.datos.citas)) continue;
       // De cada entrega se guarda [cuándo, ...sus citas]; antes, solo el cuándo.
       const [visto, ...antes] = [].concat(D.oidas[e.id] || []), solo = typeof D.oidas[e.id] === "string";
       if (visto === e.cuando && !solo) continue;
-      const llegan = [], rotas = []; // rotas: los clientes de las que no se entienden (sin hora, «5pm»…)
-      for (const x of e.datos.citas) { const c = cita(x || {}); if (c) llegan.push(c); else rotas.push(llano(texto(x && x.cliente))); }
+      const llegan = [], malas = []; // malas: las que no se entienden (sin hora, «5pm»…)
+      for (const x of e.datos.citas) { const c = cita(x || {}); if (c) llegan.push(c); else malas.push(texto(x && x.cliente)); }
+      const rotas = malas.map(llano);
       const suyo = (c) => llano((c.dicho || c).cliente), rota = (n) => rotas.some((r) => !r || r === n);
       const clave = (c) => suyo(c) + "|" + c.oida;
       for (const c of llegan) {
@@ -206,7 +216,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
         D.oidas[e.id] = [e.cuando, ...llegan.map(clave)]; cambia = true;
         continue;
       }
-      dudas += rotas.length;
+      dudas.push(...malas);
       // Las que se oyeron y ya no están: alguien las quitó.
       const faltan = antes.slice();
       for (const c of quedan) { const i = faltan.indexOf(clave(c)); if (i >= 0) faltan.splice(i, 1); }
@@ -218,17 +228,17 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       const casadas = new Map(llegan.map((c) => [c, pareja(c, (y) => y.oida === c.oida)]));
       for (const c of llegan) {
         const y = casadas.get(c) || (c.sola ? pareja(c, (z) => z.sola) : null);
-        if (y) { if (corregir(y, c)) dudas++; }
+        if (y) { if (corregir(y, c)) dudas.push(y.cliente); }
         else if (faltan.includes(clave(c))) { faltan.splice(faltan.indexOf(clave(c)), 1); quitadas.push(c.cliente); } // no vuelve sola
         else { D.citas.push(c); nuevas++; }
       }
       // Las que ya no se dicen se van, salvo la cobrada, la que alguien cambió y la de quien llega sin entenderse.
       const fuera = new Set(quedan.filter((c) => !c.cobrada && !tocada(c) && !rota(suyo(c))));
-      dudas += quedan.filter((c) => !c.cobrada && tocada(c) && !rota(suyo(c))).length;
+      dudas.push(...quedan.filter((c) => !c.cobrada && tocada(c) && !rota(suyo(c))).map((c) => c.cliente));
       D.citas = D.citas.filter((c) => !fuera.has(c));
       D.oidas[e.id] = [e.cuando, ...llegan.map(clave)]; cambia = true;
     }
-    if (dudas) avisar(dudas === 1 ? "Una cita del chat no ha quedado clara: revísala." : dudas + " citas del chat no han quedado claras: revísalas.");
+    if (dudas.length) avisar(avisoDudas(dudas));
     else if (quitadas.length) avisar("Ya se había quitado y no se ha vuelto a apuntar: " + quitadas.join(", ") + ".");
     else if (nuevas) avisar(nuevas === 1 ? "Una cita apuntada desde el chat." : nuevas + " citas apuntadas desde el chat.");
     if (!cambia) return false;
