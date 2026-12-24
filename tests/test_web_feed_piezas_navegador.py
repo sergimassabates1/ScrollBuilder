@@ -1,0 +1,48 @@
+"""Las piezas del Feed llegan a la pantalla: la carta del recordatorio, los pulgares y la hoja «Más tarde».
+
+Si la web deja de cargarlas, el servidor y sus tests siguen en verde; solo se ve en un navegador.
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+
+from bandeja import recordatorios
+from bandeja.extensiones import Registro
+from bandeja.mazo_ext import extension
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+
+def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    ayer = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    tid, datos = recordatorios.nuevo(store, titulo="Renovar el dominio", cuando=ayer, scope="demo")
+    store.set("tasks", tid, datos, None)
+    # un aviso que solo se da por visto: lleva los pulgares
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    aviso = [
+        {"question": "La página ya se ve en el móvil.", "header": "Aviso", "informativo": True}
+    ]
+    store.set("sessions", "s1", {"scope": "demo", "title": "Página", "createdAt": at}, None)
+    paso = {"id": "t1", "pregunta": aviso}
+    store.set("runs", "r1", {"session": "s1", "status": "done", "steps": [paso]}, None)
+    pendiente = {"run": "r1", "tool": "t1", "at": at}
+    store.update("sessions", "s1", {"preguntaPendiente": pendiente}, 1)
+
+    registro = Registro([extension(config(tmp_path))])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res = guion("feed_piezas_navegador.js", url, carpeta_capturas(tmp_path))
+
+    assert res["errores"] == []
+    assert res["recordatorio"] == 1
+    assert res["pulgares"] == 2
+    assert res["envia"] == "Enviar y cerrar"
+    assert res["desnivel"] <= 2
+    assert res["hoja"] <= 1
+    assert res["aparta"] == "Apartada · comentario guardado"
+    assert (res["guardado"]["voto"], res["guardado"]["comentario"]) == ("dislike", "Falta el menú")
+    (valoracion,) = store.query("valoraciones", [])
+    assert valoracion["data"]["comentario"] == "Falta el menú"

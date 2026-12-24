@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
-from bandeja import i18n
+from bandeja import i18n, piezas, recordatorios
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.automaticas import PREGUNTA as PREGUNTA_DE_TOPE
 from bandeja.bloqueo_pc import es_bloqueo
@@ -27,12 +27,12 @@ from bandeja.esperas import (
 )
 from bandeja.linea import anadir, entrada
 from bandeja.store import Doc, Store, VersionConflict
+from bandeja.tareas import KIND_RECORDATORIO
 
 if TYPE_CHECKING:
     from bandeja.extensiones import Registro
 
 DELEGADA = "Decide tú con tu criterio y apúntalo en qlog."
-KIND_RECORDATORIO = "recordatorio"  # un recordatorio sale en el mazo (extensión), no en «Acciones»
 MAZO = "mazo"  # colección propia de la bandeja: lo que el usuario apartó del mazo
 # Una letra de prefijo: `t` (tarea), `c` (conversación), `v` (imagen) y las que añada una extensión
 # para sus propias tarjetas (`a:`, `o:`…).
@@ -846,7 +846,12 @@ def items(
         )
         es_accion = (
             t.get("owner") == "yo"
-            and t.get("kind") != KIND_RECORDATORIO  # tiene su tarjeta en el mazo
+            # Un recordatorio tiene su carta en el Feed. Con los del paquete, pasa por aquí cuando
+            # le toca (de ahí salen sus pospuestas); con los de otra extensión, nunca.
+            and (
+                t.get("kind") != KIND_RECORDATORIO
+                or (piezas.activas(store) and recordatorios.llegado(t, ahora))
+            )
             and t.get("status") in ("frontier", "pending", "running")
             and not t.get("later")
         )

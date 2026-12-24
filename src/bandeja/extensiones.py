@@ -270,6 +270,9 @@ class Extension:
     # Lo que se suma al prompt de una conversación concreta (el espacio en que se abrió), o None.
     # Se pregunta en cada run y vale también sin proyecto; nunca en las automáticas.
     regla_sesion: Callable[[Mapping[str, Any]], str | None] | None = None
+    # Como `regla_sesion`, pero va también en las tareas automáticas: `(store, sesion)` → el texto
+    # o None. Se pregunta en cada run; que sea estable para no romper la caché del prompt.
+    regla_siempre: Callable[[Store, Mapping[str, Any]], str | None] | None = None
     # Frena un run antes de lanzarlo (un límite de gasto del proyecto).
     frena_run: FrenaRun | None = None
     # Skills para los chats del usuario (y, las que digan `automaticas`, para las tareas
@@ -496,6 +499,19 @@ class Registro:
                     out.append(regla)
             except Exception:
                 log.exception("extensión %s: regla_sesion", e.nombre)
+        return out
+
+    def reglas_siempre(self, store: Store, sesion: Mapping[str, Any]) -> list[str]:
+        """Como `escuchas`: una que falla no deja al usuario sin conversación."""
+        out = []
+        for e in self.extensiones:
+            if e.regla_siempre is None:
+                continue
+            try:
+                if regla := e.regla_siempre(store, sesion):
+                    out.append(regla)
+            except Exception:
+                log.exception("extensión %s: regla_siempre", e.nombre)
         return out
 
     def frena_run(self, store: Store, sesion: Mapping[str, Any]) -> str | None:

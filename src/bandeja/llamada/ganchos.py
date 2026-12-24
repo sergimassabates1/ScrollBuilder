@@ -145,7 +145,9 @@ class HerramientaVoz:
 class ConsultaVoz:
     """Amplía `consultar` con otra cosa que leer en voz alta (p. ej. los recursos del equipo).
     `clave` es el valor de `que`; `descripcion` se suma a la de la herramienta; `leer(nucleo,
-    argumentos)` devuelve el texto que se lee, ya corto y sin jerga."""
+    argumentos)` devuelve el texto que se lee, ya corto y sin jerga. Con `clave` «en_marcha» no
+    sustituye a la lectura del paquete: lo suyo se lee detrás (si no se pregunta por un
+    proyecto)."""
 
     clave: str
     descripcion: str
@@ -232,6 +234,8 @@ class AporteLlamada:
     `mazo`: cómo se declaran sus `acciones_mazo` (descripción y parámetros de `mazo`).
     `fuente_voz`: el `source` de las tareas que la voz encarga (por defecto «usuario:voz»; una
     instalación con datos anteriores pone el suyo y no migra nada).
+    `cierre_encargo`: lo que se añade al final de la descripción de un encargo por voz (con su
+    espacio inicial): qué pasa cuando el agente lo cierra.
     `instrucciones`: texto de más al final del prompt (con sus saltos de línea).
     `es_encargo`: qué tarea cuenta como un encargo hecho por voz.
     `eventos(nucleo, ahora)`: avisos a la voz de lo que ha pasado (`{id, texto, …}`).
@@ -242,6 +246,7 @@ class AporteLlamada:
     acciones_mazo: Sequence[AccionMazoVoz] = ()
     mazo: DeclaracionMazoVoz = field(default_factory=DeclaracionMazoVoz)
     fuente_voz: str = FUENTE_VOZ_POR_DEFECTO
+    cierre_encargo: str = ""
     instrucciones: Callable[[Nucleo, ContextoLlamada], str] | None = None
     es_encargo: Callable[[Mapping[str, Any]], bool] | None = None
     eventos: Callable[[Nucleo, datetime], Sequence[Mapping[str, Any]]] | None = None
@@ -315,6 +320,7 @@ def juntar(aportes: Sequence[tuple[str, AporteLlamada]]) -> AporteLlamada:
     cs: list[ConsultaVoz] = []
     acs: list[AccionMazoVoz] = []
     descripcion_mazo: list[str] = []
+    cierres: list[str] = []
     props_mazo: dict[str, Mapping[str, Any]] = {}
     notas_mazo: dict[str, str] = {}
     instrucciones: list[tuple[str, Callable[[Nucleo, ContextoLlamada], str]]] = []
@@ -335,6 +341,7 @@ def juntar(aportes: Sequence[tuple[str, AporteLlamada]]) -> AporteLlamada:
             _sin_repetir(de, acciones, a.nombre, "acción del Feed por voz")
             acs.append(a)
         descripcion_mazo.append(aporte.mazo.descripcion)
+        cierres.append(aporte.cierre_encargo)
         for nombre, decl in aporte.mazo.parametros.items():
             _sin_repetir(de, parametros_mazo, nombre, "parámetro de `mazo`")
             props_mazo[nombre] = decl
@@ -361,6 +368,7 @@ def juntar(aportes: Sequence[tuple[str, AporteLlamada]]) -> AporteLlamada:
         acciones_mazo=tuple(acs),
         mazo=DeclaracionMazoVoz("".join(descripcion_mazo), props_mazo, notas_mazo),
         fuente_voz=next(iter(fuentes), FUENTE_VOZ_POR_DEFECTO),
+        cierre_encargo="".join(cierres),
         instrucciones=_texto(instrucciones) if instrucciones else None,
         es_encargo=_alguna(es_encargo) if es_encargo else None,
         eventos=_avisos(eventos) if eventos else None,

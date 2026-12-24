@@ -12,6 +12,9 @@ Quién hace qué:
   serie). Quien entra aquí ejecuta órdenes en el equipo: así, ni un correo robado ni un fallo del
   servicio bastan para entrar.
 
+Al vincular (ADR-046), si el servicio ofrece túnel, la bandeja queda además accesible desde fuera
+sin montar nada: `pedir_tunel` trae la dirección y `Acceso.abrir_solo` la arranca.
+
 La ida y la vuelta van como en OAuth: la bandeja abre la entrada con su llave y un reto PKCE, el
 navegador vuelve a `/cuenta/vuelta#codigo=…&estado=…` (el fragmento no llega a ningún servidor) y la
 página lo canjea aquí. El intento queda atado al navegador que lo empezó por una cookie `Strict`.
@@ -45,6 +48,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import i18n
+from bandeja.acceso import Acceso
 from bandeja.auth import clave_ip, ip_cliente
 from bandeja.extensiones import ErrorHttp
 
@@ -314,6 +318,25 @@ class Cuentas:
             return exc.status == 409  # ya lo habían quitado desde la cuenta
         return True
 
+    def pedir_tunel(self, puerto: int) -> tuple[str, str] | None:
+        """La dirección y el token del túnel de este equipo, o None si el servicio no lo da."""
+        d = self._leer()
+        if not d:
+            return None
+        try:
+            estado, r = self._pedir(
+                "POST", f"{self.servicio}/v1/tunel", {"puerto": puerto}, d["llave"]
+            )
+        except ErrorCuenta:
+            estado, r = 502, {}
+        if estado == 404:
+            return None
+        if estado != 200 or not r.get("host") or not r.get("token"):
+            raise ErrorCuenta(
+                502, i18n.t("El servicio de cuentas no ha podido preparar tu dirección.")
+            )
+        return str(r["host"]), str(r["token"])
+
     def ajustar(self, pedir_password: bool) -> None:
         d = self._leer()
         if not d:
@@ -355,8 +378,10 @@ def rutas(
     comprobar_password: Callable[[Request, str], Awaitable[int]],
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
+    acceso: Acceso,
 ) -> list[Route]:
     """- `direccion`: por dónde se entra desde fuera (`https://…`) o `""`.
+    - `acceso`: el túnel automático se arranca al vincular y se apaga al desvincular.
     - `segura`: ¿la cookie va con `Secure`? (también dice si el navegador está en https).
     - `abrir_sesion(request, confiar)`: `confiar` apunta el dispositivo como conocido.
     - `comprobar_password`: 200, 401 o 429, con el mismo bloqueo que el login."""
@@ -394,7 +419,7 @@ def rutas(
         origen = f"{'https' if segura(request) else 'http'}://{request.url.netloc}"
         ip = ip_cliente(request.headers, request.client.host if request.client else "?")
         url, navegador = await _fuera(
-            cuentas.iniciar, tipo, origen, nombre_equipo(), direccion(), ip
+            cuentas.iniciar, tipo, origen, nombre_equipo(), await _fuera(direccion), ip
         )
         resp = JSONResponse({"url": url}, headers=SIN_RASTRO)
         resp.set_cookie(
@@ -407,6 +432,12 @@ def rutas(
             samesite="strict",
         )
         return resp
+
+    async def _abrir_fuera() -> None:
+        # Quien ya entra desde fuera (Tailscale, su túnel, un host en la config) no recibe otro.
+        sin_direccion = not await _fuera(direccion)
+        if sin_direccion or await _fuera(acceso.fuera) is not None:
+            await _fuera(acceso.abrir_solo, cuentas.pedir_tunel)
 
     async def ver_pagina(request: Request) -> Response:
         return FileResponse(pagina, media_type="text/html", headers=SIN_RASTRO)
@@ -435,6 +466,8 @@ def rutas(
             return _no(exc)
         if intento["tipo"] == "vincular":
             log.info("bandeja vinculada a una cuenta")
+            await _fuera(acceso.anular_solo)  # una apertura a medias era del equipo anterior
+            await _abrir_fuera()
             resp = abrir_sesion(request, True)
         elif cuentas.pide_password and not de_confianza(request):
             cuentas.esperar_password(navegador)
@@ -468,7 +501,9 @@ def rutas(
 
     @protegido(False)
     async def ver(request: Request) -> Response:
-        return JSONResponse({**cuentas.estado(), "direccion": direccion()})
+        fuera = await _fuera(acceso.fuera)
+        donde = await _fuera(direccion)
+        return JSONResponse({**cuentas.estado(), "direccion": donde, "fuera": fuera})
 
     @protegido(True)
     async def vincular(request: Request) -> Response:
@@ -480,7 +515,16 @@ def rutas(
     @protegido(True)
     async def desvincular(request: Request) -> Response:
         avisado = await _fuera(cuentas.desvincular)
+        await _fuera(acceso.cerrar_solo)
         return JSONResponse({**cuentas.estado(), "avisado": avisado})
+
+    @protegido(True)
+    async def abrir(request: Request) -> Response:
+        """Para quien vinculó antes de que hubiera túnel, o para reintentar."""
+        if not cuentas.vinculada:
+            raise ErrorHttp(409, {"error": i18n.t("Vincula antes este equipo a tu cuenta.")})
+        await _abrir_fuera()
+        return JSONResponse({"fuera": await _fuera(acceso.fuera)})
 
     @protegido(True)
     async def ajustar(request: Request) -> Response:
@@ -502,6 +546,7 @@ def rutas(
         Route("/api/cuenta", ver),
         Route("/api/cuenta", ajustar, methods=["PATCH"]),
         Route("/api/cuenta/vincular", vincular, methods=["POST"]),
+        Route("/api/cuenta/acceso", abrir, methods=["POST"]),
         Route("/api/cuenta/desvincular", desvincular, methods=["POST"]),
     ]
 
@@ -509,5 +554,6 @@ def rutas(
 def direccion_publica(host_movil: str | None, hosts: list[str]) -> str:
     """Por dónde se abre desde otro dispositivo: el acceso comprobado o el primer host público."""
     locales = ("127.0.0.1", "localhost", "::1")
-    host = host_movil or next((h for h in hosts if h not in locales and "*" not in h), None)
+    publicos = (h for h in hosts if h not in locales and "." in h and "*" not in h)
+    host = host_movil or next(publicos, None)
     return f"https://{host}" if host else ""

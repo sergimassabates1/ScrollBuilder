@@ -762,8 +762,11 @@
   }
   function notificar(it, chat) {
     const img = chat && it.conImagen ? primeraImagen(it.questions) : null;
-    const titulo = chat ? (it.bloqueoPc ? `Acción en tu PC: ${it.title}` : it.conImagen ? `Elige concepto: ${it.title}` : `Pregunta en «${it.title}»`) : `Pregunta para ti: ${it.title}`;
-    const cuerpo = chat ? String(((it.questions || [])[0] || {}).question || "") : String(it.text || "");
+    const red = it.redaccion; // la del editor del Feed, como en la carta
+    const nombre = (red && red.titulo) || it.title;
+    const titulo = chat ? (it.bloqueoPc ? `Acción en tu PC: ${nombre}` : it.conImagen ? `Elige concepto: ${nombre}` : `Pregunta en «${nombre}»`) : `Pregunta para ti: ${nombre}`;
+    const paso = red && red.pasos && red.pasos[0];
+    const cuerpo = paso ? String(paso.pregunta) : chat ? String(((it.questions || [])[0] || {}).question || "") : String(it.text || "");
     const opciones = { body: cuerpo.slice(0, 180), tag: `sb-${it.id}`, icon: img ? `/api/visuales/${img}` : "/static/icon-192.png" };
     if (img) opciones.image = `/api/visuales/${img}`;
     try {
@@ -4875,6 +4878,7 @@
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
+    sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable

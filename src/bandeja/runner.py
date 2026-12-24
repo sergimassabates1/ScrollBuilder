@@ -1997,6 +1997,7 @@ class Runner:
         escuchas = [] if sin_usuario else self.registro.escuchas(sin_proyecto=scope is None)
         skills = self._skills_del_run(s, prompt, sin_usuario)
         reglas_sesion = [] if sin_usuario else self.registro.reglas_sesion(s)
+        reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
         if cadena:  # El tipo corre con Codex u OpenCode; el adaptador habla como `claude`

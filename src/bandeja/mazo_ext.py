@@ -30,13 +30,26 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bandeja import mazo_preferencias, mazo_rutas
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from bandeja import (
+    editor,
+    mazo_preferencias,
+    mazo_rutas,
+    piezas,
+    recordatorios,
+    repetidas,
+    valoraciones,
+)
+from bandeja.aprendizajes_web import con_aprendizajes
 from bandeja.extensiones import Extension, Nucleo, Vista
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
+    from starlette.requests import Request
     from starlette.routing import BaseRoute
 
     from bandeja.config import Config
@@ -55,14 +68,22 @@ ICONO = (
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     assert n.protegido and n.leer_json and n.version and n.ahora  # los pone el servidor
-    return mazo_rutas.rutas(
-        n.store,
-        protegido=n.protegido,
-        leer_json=n.leer_json,
-        version=n.version,
-        ahora=n.ahora,
-        owner_de=n.cfg.owner_de,
-    )
+    activas = piezas.propias(n.cfg)
+
+    async def ver_piezas(_request: Request) -> JSONResponse:
+        return JSONResponse({"activas": activas})
+
+    return [
+        *mazo_rutas.rutas(
+            n.store,
+            protegido=n.protegido,
+            leer_json=n.leer_json,
+            version=n.version,
+            ahora=n.ahora,
+            owner_de=n.cfg.owner_de,
+        ),
+        Route("/api/mazo/piezas", n.protegido(False)(ver_piezas)),
+    ]
 
 
 def items(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
@@ -72,7 +93,7 @@ def items(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
 
 def extension(cfg: Config) -> Extension:
     """La fábrica que carga `extensiones = ["bandeja.mazo_ext:extension"]`."""
-    return Extension(
+    mazo = Extension(
         nombre=NOMBRE,
         rutas=rutas,
         # Se carga al entrar: aporta las cartas de la Bandeja, la cuenta de la pestaña y el título.
@@ -88,4 +109,12 @@ def extension(cfg: Config) -> Extension:
         ),
         estaticos=WEB,
         bandeja=items,
+        al_arrancar=lambda n: piezas.marcar(n.store, piezas.propias(n.cfg)),
     )
+    if not piezas.propias(cfg):  # otra extensión trae las suyas: el Mazo solo
+        return mazo
+    fabrica = lambda _cfg: editor.enganchar(mazo)  # noqa: E731
+    # recordatorios, repetidas, valorar de un toque y «Lo que he aprendido de ti»
+    for sumar in (con_aprendizajes, recordatorios.enganchar, repetidas.enganchar):
+        fabrica = sumar(fabrica)
+    return valoraciones.enganchar(fabrica)(cfg)

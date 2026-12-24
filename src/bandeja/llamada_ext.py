@@ -1,6 +1,7 @@
 """La extensión «Llamada» de la bandeja.
 
 Aporta:
+- las **rutas** de la llamada en directo y del registro de llamadas (`bandeja.llamada.rutas`);
 - los **motores** de la capacidad `llamada` (`Extension.proveedores`): Gemini Live y Qwen Omni, cada
   uno con su `MotorLlamada` (`bandeja.llamada.gemini`, `bandeja.llamada.qwen`), y el `falso` de
   las pruebas (`bandeja.llamada.falso`), que solo existe con `BANDEJA_LLAMADA_FALSA=1` o
@@ -9,9 +10,14 @@ Aporta:
   mensual, su gasto estimado por tokens y «Probar». Cada uno lleva su casilla de **sí explícito**
   (`bandeja.llamada.consentimiento`): sin ella guardada, no se emite token ni ticket.
 
+La web en directo (`llamada_web/`) se sirve en `/ext/llamada/`. La carga una vista interna sin
+pestaña, `llamada-live`; las extensiones le suman herramientas con `window.SBLLLIVE_EXT`.
+
 `[ext.llamada] guardar_audio` (apagado de serie) dice si se guarda el audio de las llamadas; una
-llamada a un tercero no lo guarda nunca. Las rutas, la web y las herramientas llegan con las hijas
-siguientes. Se carga con `extensiones = ["bandeja.llamada_ext:extension"]`.
+llamada a un tercero no lo guarda nunca. `[ext.llamada] consentimiento_previo` (apagado de serie)
+es para quien ya dio su sí a los proveedores de voz antes de que existiera la casilla. La pantalla y
+el botón «Llamar» llegan con la hija siguiente. Se carga con
+`extensiones = ["bandeja.llamada_ext:extension"]`.
 """
 
 from __future__ import annotations
@@ -19,20 +25,23 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bandeja import integraciones as base
-from bandeja.extensiones import Extension, Nucleo, Proveedor, Trabajo
+from bandeja.extensiones import Extension, Nucleo, Proveedor, Trabajo, Vista
 from bandeja.imagen.proveedores import ErrorProveedor
 from bandeja.integraciones import ErrorIntegracion, Integracion
 from bandeja.llamada import consentimiento, falso, gemini, live
 from bandeja.llamada import qwen as llamada_qwen
+from bandeja.llamada import rutas as llamada_rutas
 
 if TYPE_CHECKING:
     from bandeja.config import Config
     from bandeja.store import Store
 
 NOMBRE = "llamada"
+WEB = Path(__file__).parent / "llamada_web"
 TOPE_DEFECTO_VOZ_EUR = 20.0  # la facturación de Google, con su tope de 20 € al mes
 # La voz de la llamada: qué proveedores hay y cómo se llaman en Integraciones. Su gasto se estima
 # con los tokens de cada llamada.
@@ -183,10 +192,16 @@ def extension(cfg: Config) -> Extension:
     """La fábrica que carga `extensiones = ["bandeja.llamada_ext:extension"]`."""
 
     def integraciones(n: Nucleo) -> list[Integracion]:
-        return integraciones_voz(store=n.store, scopes=n.cfg.scopes)
+        previo = n.ajustes(NOMBRE).get("consentimiento_previo") is True
+        return integraciones_voz(store=n.store, scopes=n.cfg.scopes, previo=previo)
 
     return Extension(
         nombre=NOMBRE,
+        rutas=llamada_rutas.rutas,
+        # Sin pestaña (`interna` y no registra pantalla): solo hace que la web cargue su script,
+        # con la huella de esta extensión en la URL.
+        vistas=[Vista("llamada-live", "Llamada en directo", "llamada-live.js", interna=True)],
+        estaticos=WEB,
         proveedores=[*motores(), *([falso.proveedor()] if falso.habilitado(cfg) else [])],
         integraciones=integraciones,
         trabajos=[trabajo_limpieza()],

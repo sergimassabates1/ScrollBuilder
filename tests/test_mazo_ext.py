@@ -1,6 +1,8 @@
 """La extensión «Mazo»: sus rutas con sesión y CSRF, su pestaña y sus estáticos, y los
 ganchos para quien añade clases de carta (`mazo_voz`, `mazo_preferencias`, `mazo_plantillas`)."""
 
+import sys
+import types
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -8,7 +10,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import mazo_plantillas, mazo_preferencias, mazo_voz
+from bandeja import mazo_ext, mazo_plantillas, mazo_preferencias, mazo_voz
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -82,7 +84,7 @@ def cliente(tmp_path: Path, store: Store) -> TestClient:
 def test_la_pestana_mazo_va_tras_la_bandeja_con_su_script_y_su_css(tmp_path: Path) -> None:
     cfg = Config.model_validate({"hosts": ["testserver"], "data_dir": str(tmp_path)})
     ext = extension(cfg)
-    (vista,) = ext.vistas
+    vista = ext.vistas[0]
     assert (vista.id, vista.nombre, vista.despues) == ("cartas", "Feed", "bandeja")
     assert vista.script == "cartas.js" and vista.css == ("cartas.css",)
     assert vista.demanda is None  # carga al entrar: aporta las cartas de la Bandeja y la cuenta
@@ -249,3 +251,16 @@ def test_los_prefijos_de_codigo_de_tarea_los_trae_cada_instalacion(
     mazo_plantillas.registrar_prefijos("tar")
     assert mazo_plantillas.sin_codigos("TAR 218 hecha") == "hecha"
     mazo_plantillas._regex_codigos.cache_clear()
+
+
+def test_con_otra_extension_que_trae_su_feed_no_se_duplica(monkeypatch: pytest.MonkeyPatch) -> None:
+    propia = types.ModuleType("mi_feed")
+    propia.TRAE_SU_FEED = True  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "mi_feed", propia)
+    cfg = Config.model_validate(
+        {"extensiones": ["mi_feed:extension", "bandeja.mazo_ext:extension"]}
+    )
+    suya = mazo_ext.extension(cfg)
+    assert [v.id for v in suya.vistas] == ["cartas"]
+    assert not suya.editar_bandeja and not suya.herramientas_mcp and not suya.reglas
+    assert "aprendizajes" in [v.id for v in mazo_ext.extension(Config()).vistas]

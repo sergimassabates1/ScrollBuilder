@@ -3,6 +3,8 @@ empezó, y en un dispositivo nuevo hace falta además la contraseña."""
 
 import json
 import stat
+import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +31,7 @@ class ServicioFalso:
         self.flujos: list[dict[str, Any]] = []
         self.llaves: dict[str, str] = {}
         self.responde: int | None = None
+        self.tunel = False  # ¿abre túneles este servicio?
 
     def __call__(
         self, metodo: str, url: str, cuerpo: dict[str, Any] | None, llave: str | None
@@ -39,6 +42,10 @@ class ServicioFalso:
         if ruta == "/v1/equipo":
             return (204, {}) if self.llaves.pop(llave or "", None) else (401, {})
         assert cuerpo is not None
+        if ruta == "/v1/tunel":
+            if not self.tunel:
+                return 404, {}
+            return 200, {"host": "b-0a1b.ejemplo.com", "token": "eyJ" + "t" * 40}
         if ruta == "/v1/flujos":
             if cuerpo["tipo"] == "entrar" and llave not in self.llaves:
                 return 401, {}
@@ -60,11 +67,15 @@ def servicio() -> ServicioFalso:
 
 @pytest.fixture
 def app(tmp_path: Path, servicio: ServicioFalso) -> Any:
+    return _app(tmp_path, servicio)
+
+
+def _app(tmp_path: Path, servicio: ServicioFalso, hosts: Sequence[str] = ()) -> Any:
     carpeta = tmp_path / "cfg"
     crear_usuario(carpeta / "auth.json", "ana", PASS)
     cfg = Config.model_validate(
         {
-            "hosts": ["testserver", "127.0.0.1"],
+            "hosts": ["testserver", "127.0.0.1", *hosts],
             "auth_path": str(carpeta / "auth.json"),
             "cuentas_url": SERVICIO,
         }
@@ -73,16 +84,19 @@ def app(tmp_path: Path, servicio: ServicioFalso) -> Any:
     static.mkdir()
     for f in ("index.html", "cuenta.html"):
         (static / f).write_text("<!doctype html><title>Bandeja</title>")
-    return crear_app(
+    acceso = Acceso(carpeta, 8790, SistemaFalso(), espera=lambda s: None, reintentos=1)
+    app = crear_app(
         Store(tmp_path / "t.db"),
         object(),  # type: ignore[arg-type]
         Auth(carpeta / "auth.json"),
         cfg,
         static_dir=static,
         usuario="ana",
-        acceso=Acceso(carpeta, 8790, SistemaFalso(), espera=lambda s: None, reintentos=1),
+        acceso=acceso,
         cuentas=Cuentas(carpeta, SERVICIO, pedir=servicio),
     )
+    app.acceso_de_prueba = acceso
+    return app
 
 
 def _nav(app: Any, base: str = "https://testserver") -> TestClient:
@@ -108,6 +122,93 @@ def _entrar(c: TestClient) -> Any:
     r = c.post("/cuenta/entrar", json={})
     assert r.status_code == 200, r.text
     return _vuelta(c, r.json()["url"])
+
+
+def test_vincular_deja_el_equipo_accesible_desde_fuera(app: Any, servicio: ServicioFalso) -> None:
+    servicio.tunel = True
+    acceso, sistema = app.acceso_de_prueba, app.acceso_de_prueba.sistema
+    sistema.cloudflared = False  # equipo limpio: ni el programa
+    c, h = _vincular(app)
+    acceso.esperar_solo()
+    assert sistema.llamadas[:2] == ["descargar", "instalar"]
+    assert c.get("/api/cuenta").json()["fuera"] == {"url": "https://b-0a1b.ejemplo.com"}
+    # Desde el móvil, por el host nuevo: la bandeja lo admite y pide entrar.
+    movil = _nav(app, "https://b-0a1b.ejemplo.com")
+    assert movil.get("/api/yo").status_code == 401
+    assert _entrar(movil).json() == {"falta": "password"}
+    _post(c, h, "/api/cuenta/desvincular")
+    assert acceso.fuera() is None and sistema.servicio is None
+    assert movil.get("/api/yo").status_code == 400  # el host ya no vale
+
+
+def test_quitar_el_equipo_mientras_se_prepara_no_deja_el_tunel_abierto(
+    app: Any, servicio: ServicioFalso
+) -> None:
+    servicio.tunel = True
+    acceso, sistema = app.acceso_de_prueba, app.acceso_de_prueba.sistema
+    sistema.cloudflared = False
+    descargando, seguir = threading.Event(), threading.Event()
+
+    def descarga_lenta() -> None:
+        descargando.set()
+        assert seguir.wait(5)
+        sistema.cloudflared = True
+
+    sistema.cloudflared_descargar = descarga_lenta
+    c, h = _vincular(app)
+    assert descargando.wait(5)
+    _post(c, h, "/api/cuenta/desvincular")
+    seguir.set()
+    acceso.esperar_solo()
+    assert "instalar" not in sistema.llamadas and sistema.servicio is None
+    assert acceso.fuera() is None and acceso.estado()["modo"] == "local"
+
+
+def test_quitar_el_equipo_a_medio_cambiar_de_acceso_apaga_el_tunel(
+    app: Any, servicio: ServicioFalso
+) -> None:
+    servicio.tunel = True
+    acceso, sistema = app.acceso_de_prueba, app.acceso_de_prueba.sistema
+    c, h = _vincular(app)
+    acceso.esperar_solo()
+    sistema.responde_con = {"responde": False, "login": False, "codigo": "no-responde"}
+    acceso.tailscale()  # no responde: el túnel de la cuenta sigue en marcha
+    acceso.esperar()
+    assert sistema.servicio is not None
+    _post(c, h, "/api/cuenta/desvincular")
+    assert sistema.servicio is None and acceso.estado()["anterior"] is None
+
+
+def test_con_un_servicio_sin_tuneles_se_dice_como_entrar(app: Any) -> None:
+    acceso = app.acceso_de_prueba
+    c, h = _vincular(app)
+    acceso.esperar_solo()
+    assert c.get("/api/cuenta").json()["fuera"] == {"sinTunel": "1"}
+    _post(c, h, "/api/cuenta/acceso")
+    acceso.esperar_solo()
+    assert c.get("/api/cuenta").json()["fuera"] == {"sinTunel": "1"}
+
+
+def test_el_tunel_automatico_no_pisa_un_acceso_puesto_a_mano(
+    app: Any, servicio: ServicioFalso
+) -> None:
+    servicio.tunel = True
+    acceso = app.acceso_de_prueba
+    acceso.tailscale()
+    c, _ = _vincular(app)
+    acceso.esperar_solo()
+    assert c.get("/api/cuenta").json()["fuera"] is None
+    assert acceso.estado()["modo"] == "tailscale" and acceso.sistema.servicio is None
+
+
+def test_con_un_host_publico_en_la_config_no_se_abre_otro(
+    tmp_path: Path, servicio: ServicioFalso
+) -> None:
+    servicio.tunel = True
+    con_host = _app(tmp_path, servicio, hosts=["bandeja.ejemplo.com"])
+    _vincular(con_host)
+    con_host.acceso_de_prueba.esperar_solo()
+    assert con_host.acceso_de_prueba.sistema.servicio is None
 
 
 def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
