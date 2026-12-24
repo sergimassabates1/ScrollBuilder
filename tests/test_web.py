@@ -633,7 +633,7 @@ def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
     assert "Notification.requestPermission" in boton and 'addEventListener("click"' in boton
     assert "Avisarme en este navegador" in boton
     assert "new Notification(titulo, opciones)" in js
-    assert "`Elige concepto: ${it.title}`" in js
+    assert "`Elige concepto: ${nombre}`" in js
     assert "icon: img ? `/api/visuales/${img}`" in js  # la primera miniatura, de icono
     # Solo si no la está mirando, y lo que ya había al abrir no avisa.
     assert "!document.hidden && nodoB.isConnected" in js

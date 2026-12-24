@@ -7,6 +7,10 @@ usuario, el usuario escribe su dirección y la bandeja la añade a la lista perm
 responde y pide login). La variante `temporal` (`trycloudflare.com`) prueba sin cuenta y desaparece
 al reiniciar.
 
+**Automático** (ADR-046): si la bandeja está vinculada a una cuenta y el servicio de cuentas da
+túnel, `abrir_solo` pone ese mismo modo `cloudflare` sin que nadie pegue nada (descarga
+`cloudflared` si falta). Queda marcado con `auto` y nunca pisa un acceso puesto a mano.
+
 Desde fuera **siempre hay login**: esto solo decide por dónde llega la petición, nunca salta
 `protegido` de `app.py`. La comprobación pide `/api/yo` sin cookie y exige un 401. Si la dirección
 abre la bandeja sin pedir login, se cierra ese acceso y se avisa.
@@ -29,14 +33,18 @@ Lo que toca el sistema (`tailscale`, `cloudflared`, `systemctl`/`launchctl`, la 
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import io
 import json
 import logging
 import os
+import platform
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.error
@@ -78,7 +86,27 @@ TEMPORAL_ESPERA_S = 40.0
 TEMPORAL_REINTENTOS = 210
 TEMPORAL_PAUSA_S = 10.0
 LOG_LEER = 64 * 1024
-CAMPOS_ACCESO = ("modo", "host", "temporal", "tailscale")
+CAMPOS_ACCESO = ("modo", "host", "temporal", "tailscale", "auto")
+# `cloudflared` (Apache-2.0) para el túnel automático: versión fija y su huella. Se sube a mano.
+CLOUDFLARED_VERSION = "2026.12.2"
+CLOUDFLARED = {
+    ("linux", "x86_64"): (
+        "cloudflared-linux-amd64",
+        "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
+    ),
+    ("linux", "aarch64"): (
+        "cloudflared-linux-arm64",
+        "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947",
+    ),
+    ("darwin", "x86_64"): (
+        "cloudflared-darwin-amd64.tgz",
+        "f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97",
+    ),
+    ("darwin", "arm64"): (
+        "cloudflared-darwin-arm64.tgz",
+        "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3",
+    ),
+}
 
 
 class ErrorAcceso(Exception):
@@ -101,6 +129,7 @@ class Sistema(Protocol):
     def tailscale_servir(self, puerto: int) -> None: ...
     def tailscale_quitar(self) -> None: ...
     def cloudflared_instalado(self) -> bool: ...
+    def cloudflared_descargar(self) -> None: ...
     def servicio_instalar(self, token_file: Path, log: Path) -> None: ...
     def servicio_quitar(self) -> None: ...
     def servicio_activo(self) -> bool: ...
@@ -199,6 +228,11 @@ class Acceso:
         self._hilo: threading.Thread | None = None
         self._generacion = 0  # un cambio de modo invalida la comprobación que estaba en marcha
         self._cache: tuple[int, list[str]] | None = None
+        # El túnel automático mientras se prepara: `{paso}`, `{error}` o `{sinTunel}`.
+        self._auto: dict[str, str] | None = None
+        self._auto_hilo: threading.Thread | None = None
+        self._auto_gen = 0  # desvincular o elegir otro acceso anula la apertura en marcha
+        self._auto_hilo_gen = 0
         self._arrancar()
 
     # --- fichero -------------------------------------------------------------------------
@@ -354,6 +388,7 @@ class Acceso:
 
     def local(self) -> dict[str, Any]:
         with self._candado:
+            self.anular_solo()
             previo = self._leer()
             self._generacion += 1
             self._apagar_anterior(previo)
@@ -366,6 +401,7 @@ class Acceso:
         Con `solo_direccion`, cancela solo la dirección que se está conectando: el túnel y su
         token se quedan, y se vuelve al paso de la dirección."""
         with self._candado:
+            self.anular_solo()
             d = self._leer()
             if d["modo"] == "local":
                 raise ErrorAcceso("sin-acceso", i18n.t("Ahora solo se entra desde este equipo."))
@@ -443,7 +479,7 @@ class Acceso:
                 ENLACES["cloudflared"],
             )
 
-    def cloudflare_tunel(self, token: str) -> dict[str, Any]:
+    def cloudflare_tunel(self, token: str, auto: bool = False) -> dict[str, Any]:
         """Paso 2: guarda el token y arranca `cloudflared` como servicio. Aún sin dirección."""
         self._requiere_cloudflared()
         t = extraer_token(token)
@@ -458,6 +494,7 @@ class Acceso:
                 nuevo = previo
             else:
                 nuevo = self._nuevo(previo, {"modo": "cloudflare", "temporal": False})
+            nuevo["auto"] = auto
             self._guardar(nuevo)
             gen, host = self._generacion, nuevo.get("host")
         if host:
@@ -517,6 +554,7 @@ class Acceso:
             self.sistema.servicio_instalar(self._token_path, self._log)
             self._generacion += 1
             d.pop("comprobacion", None)
+            d.pop("auto", None)  # el token ya es de quien lo pega
             self._guardar(d)
             gen, host = self._generacion, d.get("host")
         if host:
@@ -534,6 +572,104 @@ class Acceso:
             gen, host = self._generacion, hosts[0]
         self._comprobar_en_segundo_plano(host, gen)
         return self.estado()
+
+    # --- el túnel automático (ADR-046) -----------------------------------------------------
+
+    def abrir_solo(self, pedir: Callable[[int], tuple[str, str] | None]) -> None:
+        """En segundo plano: pide el túnel de la cuenta (`pedir(puerto)` da `(host, token)`, o None
+        si el servicio no lo ofrece) y lo arranca. Con un acceso puesto a mano no hace nada."""
+        with self._candado:
+            d = self._leer()
+            ocupado = (
+                self._auto_hilo is not None
+                and self._auto_hilo.is_alive()
+                and self._auto_hilo_gen == self._auto_gen  # una anulada no cuenta
+            )
+            if ocupado or (d["modo"] != "local" and not d.get("auto")):
+                return
+            self._auto = {"paso": i18n.t("pidiendo tu dirección")}
+            self._auto_hilo_gen = self._auto_gen
+            self._auto_hilo = threading.Thread(
+                target=self._abrir_solo, args=(pedir, self._auto_gen), daemon=True
+            )
+            self._auto_hilo.start()
+
+    def anular_solo(self) -> None:
+        """La apertura que estuviera en marcha ya no instala nada."""
+        with self._candado:
+            self._auto_gen += 1
+            self._auto = None
+
+    def _contar(self, gen: int, estado: dict[str, str] | None) -> bool:
+        """Apunta por dónde va la apertura `gen`; False si la anularon."""
+        with self._candado:
+            if gen != self._auto_gen:
+                return False
+            self._auto = estado
+            return True
+
+    def _abrir_solo(self, pedir: Callable[[int], tuple[str, str] | None], gen: int) -> None:
+        try:
+            dado = pedir(self.puerto)
+            if dado is None:
+                self._contar(gen, {"sinTunel": "1"})
+                return
+            host, token = normalizar_host(dado[0]), dado[1]
+            if not self.sistema.cloudflared_instalado():
+                paso = i18n.t("descargando el programa del túnel (unos 40 MB)")
+                if not self._contar(gen, {"paso": paso}):
+                    return
+                self.sistema.cloudflared_descargar()
+            with self._candado:
+                if not self._contar(gen, {"paso": i18n.t("conectando")}):
+                    return
+                d = self._leer()
+                if d["modo"] != "local" and not d.get("auto"):
+                    self._auto = None  # alguien puso otro acceso mientras tanto
+                    return
+                self.cloudflare_tunel(token, auto=True)
+                if d.get("host") != host:  # si es el mismo, ya se vuelve a comprobar
+                    self.cloudflare_direccion(host)
+                self._auto = None
+        except Exception as exc:
+            log.warning("no pude abrir el acceso automático: %s", exc)
+            detalle = getattr(exc, "detalle", None)
+            self._contar(
+                gen, {"error": detalle or i18n.t("No he podido preparar el acceso desde fuera.")}
+            )
+
+    def esperar_solo(self, timeout: float = 10.0) -> None:
+        """Para los tests."""
+        if self._auto_hilo:
+            self._auto_hilo.join(timeout)
+        self.esperar(timeout)
+
+    def fuera(self) -> dict[str, str] | None:
+        """Cómo va el túnel automático: `{paso}`, `{error}`, `{sinTunel}`, `{url}` o None."""
+        if self._auto:
+            return dict(self._auto)
+        with self._candado:
+            d = self._leer()
+        if not d.get("auto"):
+            return None
+        host = self.host_movil()
+        if host:
+            return {"url": f"https://{host}"}
+        if (d.get("comprobacion") or {}).get("estado") == "error":
+            return {"error": i18n.t("La dirección todavía no responde.")}
+        return {"paso": i18n.t("comprobando que responde (puede tardar un minuto)")}
+
+    def cerrar_solo(self) -> None:
+        """Al desvincular: se anula la apertura en marcha y se apaga el túnel que puso la cuenta;
+        uno puesto a mano se queda."""
+        with self._candado:
+            self.anular_solo()
+            d = self._leer()
+            if d.get("auto"):
+                self.local()
+            elif (d.get("anterior") or {}).get("auto"):  # cambiando a otro acceso, aún sin probar
+                self._apagar(d.pop("anterior"))
+                self._guardar(d)
 
     # --- comprobación --------------------------------------------------------------------
 
@@ -725,8 +861,41 @@ class SistemaReal:
             raise ErrorAcceso("tailscale-serve", (p.stderr or p.stdout).strip()[:300])
 
     # cloudflared como servicio de usuario
+    def _cloudflared(self) -> str | None:
+        """El del sistema, o el que descargó la bandeja."""
+        propio = self.home / ".local" / "share" / "bandeja" / "bin" / "cloudflared"
+        return shutil.which("cloudflared") or (str(propio) if propio.is_file() else None)
+
     def cloudflared_instalado(self) -> bool:
-        return shutil.which("cloudflared") is not None
+        return self._cloudflared() is not None
+
+    def cloudflared_descargar(self) -> None:
+        nombre, huella = CLOUDFLARED.get((sys.platform, platform.machine()), ("", ""))
+        if not nombre:
+            raise ErrorAcceso(
+                "falta-cloudflared",
+                i18n.t("Instala cloudflared en este equipo y vuelve a intentarlo."),
+                ENLACES["cloudflared"],
+            )
+        url = f"https://github.com/cloudflare/cloudflared/releases/download/{CLOUDFLARED_VERSION}/{nombre}"
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                datos = r.read()
+        except OSError as exc:
+            raise ErrorAcceso("descarga", i18n.t("No he podido descargar cloudflared.")) from exc
+        if hashlib.sha256(datos).hexdigest() != huella:
+            raise ErrorAcceso("descarga", i18n.t("La descarga de cloudflared no es la esperada."))
+        if nombre.endswith(".tgz"):
+            with tarfile.open(fileobj=io.BytesIO(datos)) as t:
+                f = t.extractfile("cloudflared")
+                datos = f.read() if f else b""
+        destino = self.home / ".local" / "share" / "bandeja" / "bin" / "cloudflared"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        # Con nombre propio: una apertura anulada puede estar descargando a la vez.
+        tmp = destino.with_name(f"cloudflared.{threading.get_ident()}.tmp")
+        tmp.write_bytes(datos)
+        tmp.chmod(0o755)
+        tmp.replace(destino)
 
     def _unidad(self) -> Path:
         return self.home / ".config" / "systemd" / "user" / f"{SERVICIO}.service"
@@ -735,7 +904,7 @@ class SistemaReal:
         return self.home / "Library" / "LaunchAgents" / f"{ETIQUETA_LAUNCHD}.plist"
 
     def servicio_instalar(self, token_file: Path, log: Path) -> None:
-        exe = shutil.which("cloudflared")
+        exe = self._cloudflared()
         if exe is None:
             raise ErrorAcceso(
                 "falta-cloudflared", i18n.t("Falta cloudflared."), ENLACES["cloudflared"]
@@ -839,7 +1008,7 @@ class SistemaReal:
     # túnel temporal
     def temporal_lanzar(self, puerto: int) -> str:
         self.temporal_parar()
-        exe = shutil.which("cloudflared")
+        exe = self._cloudflared()
         if exe is None:
             raise ErrorAcceso(
                 "falta-cloudflared", i18n.t("Falta cloudflared."), ENLACES["cloudflared"]

@@ -224,7 +224,7 @@ def test_los_motores_son_proveedores_de_la_capacidad_llamada() -> None:
     ext = llamada_ext.extension(cfg)
     registro = Registro([ext])
     ids = {p.id for p in registro.proveedores("llamada")}
-    assert ids == {"gemini", "qwen"}  # el falso solo existe si se pide
+    assert ids == {"gemini", "qwen", "openrouter"}  # el falso solo existe si se pide
     g = registro.proveedor("llamada", "gemini").crear({})
     q = registro.proveedor("llamada", "qwen").crear({})
     assert g.puente is None and q.puente is not None
@@ -545,7 +545,7 @@ def test_las_integraciones_de_voz_traen_su_casilla_de_si_en_la_fila() -> None:
     from bandeja.integraciones import Integracion
 
     voz: list[Integracion] = llamada_ext.integraciones_voz()
-    assert {i.id for i in voz} == {"gemini", "qwen"}
+    assert {i.id for i in voz} == {"gemini", "qwen", "openrouter-voz"}
     assert all("consentimiento" in i.campos for i in voz)
 
 

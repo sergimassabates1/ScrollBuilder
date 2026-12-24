@@ -229,6 +229,20 @@ def _titulo_editado(it: dict[str, Any], defecto: str) -> str:
     return t.strip() if isinstance(t, str) and t.strip() else plantillas.sin_codigos(defecto)
 
 
+def _redactada(it: dict[str, Any], n: int) -> tuple[str, list[str]] | None:
+    """La pregunta y las `n` opciones como las escribió el editor: la voz dice lo que se ve. Se
+    contesta igual con la original, por su puesto."""
+    r = it.get("redaccion")
+    pasos = r.get("pasos") if isinstance(r, dict) else None
+    if not pasos or len(pasos) != 1 or len(pasos[0]["opciones"]) != n:
+        return None
+    textos = []
+    for o in pasos[0]["opciones"]:
+        label = _RECOMENDADA.sub("", o["label"]).strip()
+        textos.append(f"{label}: {o['efecto']}" if o.get("efecto") else label)
+    return pasos[0]["pregunta"], textos
+
+
 def _sin_codigos(c: Carta, prefijos: frozenset[str] = frozenset()) -> Carta:
     """La carta con lo que la voz dice sin códigos de tarea: título, contexto, pregunta y opciones.
     La clave y el dato crudo no cambian: con ellos se actúa, no se habla."""
@@ -266,12 +280,15 @@ def _de_tarea(it: dict[str, Any], ahora: datetime) -> tuple[Carta, int]:
             prioridad=prioridad_de(nivel),
         )
         return Carta(t, "pregunta", it, resoluble=False), nivel
+    red = _redactada(it, len(ops))
+    if red:
+        ops = tuple(Opcion(str(i), x) for i, x in enumerate(red[1]))
     ops, rec = _recomendada_primero(ops, it.get("recommended"))
     t = Tarjeta(
         key=it["key"],
         titulo=_titulo_editado(it, it["title"]),
         contexto=_titulo_editado(it, it["title"]),
-        pregunta=it["text"] or None,
+        pregunta=red[0] if red else it["text"] or None,
         opciones=ops,
         proyecto=it.get("scope") or None,
         prioridad=prioridad_de(nivel),
@@ -349,12 +366,15 @@ def _de_chat(it: dict[str, Any], ahora: datetime) -> tuple[Carta, int]:
         for i, (label, desc) in enumerate(pares)
     )
     rec = next((i for i, (label, _) in enumerate(pares) if _RECOMENDADA.search(label)), None)
+    red = _redactada(it, len(ops))
+    if red:
+        ops = tuple(Opcion(str(i), x) for i, x in enumerate(red[1]))
     ops, rec = _recomendada_primero(ops, rec)
     t = Tarjeta(
         key=it["key"],
         titulo=titulo,
         contexto=_titulo_editado(it, str(it["title"])),
-        pregunta=str(q.get("question") or "") or None,
+        pregunta=red[0] if red else str(q.get("question") or "") or None,
         opciones=ops,
         proyecto=it.get("scope") or None,
         prioridad=prioridad_de(nivel),

@@ -183,6 +183,13 @@ def al_momento(it: dict[str, Any]) -> bool:
     return True
 
 
+def _visible(it: dict[str, Any], titulo: Any, texto: Any) -> tuple[str, str]:
+    """Lo que dice la notificación: la redacción del editor del Feed, si la tarjeta la trae."""
+    r = it.get("redaccion") or {}
+    pasos = r.get("pasos") or [{}]
+    return str(r.get("titulo") or titulo), str(pasos[0].get("pregunta") or texto or "")
+
+
 def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]]:
     """Lo que espera al usuario ahora, con la clave de cada aviso y lo que dice la notificación.
 
@@ -196,9 +203,10 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
     for it in b["preguntas"]:
         if not al_momento(it):
             continue
+        titulo, texto = _visible(it, it["title"], it.get("text"))
         out[f"t:{it['id']}|{it.get('text') or ''}"] = {
-            "title": i18n.t("Pregunta para ti: {0}").format(it["title"]),
-            "body": str(it.get("text") or ""),
+            "title": i18n.t("Pregunta para ti: {0}").format(titulo),
+            "body": texto,
             "tag": TAG,
             "tarea": it["id"],
             "mazo": it["key"],
@@ -209,15 +217,16 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
             continue
         primera = (it.get("questions") or [{}])[0]
         con_imagen = bool(it.get("conImagen"))
+        visible, texto = _visible(it, it["title"], primera.get("question"))
         if it.get("bloqueoPc"):
-            titulo = f"{BLOQUEO_PC}: {it['title']}"
+            titulo = f"{BLOQUEO_PC}: {visible}"
         elif con_imagen:
-            titulo = i18n.t("Elige concepto: {0}").format(it["title"])
+            titulo = i18n.t("Elige concepto: {0}").format(visible)
         else:
-            titulo = i18n.t("Pregunta en «{0}»").format(it["title"])
+            titulo = i18n.t("Pregunta en «{0}»").format(visible)
         out[f"c:{it['id']}"] = {
             "title": titulo,
-            "body": str(primera.get("question") or ""),
+            "body": texto,
             "tag": TAG,
             "sesion": it["session"],
             "mazo": it["key"],

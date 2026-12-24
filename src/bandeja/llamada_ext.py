@@ -1,6 +1,7 @@
 """La extensión «Llamada» de la bandeja.
 
 Aporta:
+- las **rutas** de la llamada en directo y del registro de llamadas (`bandeja.llamada.rutas`);
 - los **motores** de la capacidad `llamada` (`Extension.proveedores`): Gemini Live y Qwen Omni, cada
   uno con su `MotorLlamada` (`bandeja.llamada.gemini`, `bandeja.llamada.qwen`), y el `falso` de
   las pruebas (`bandeja.llamada.falso`), que solo existe con `BANDEJA_LLAMADA_FALSA=1` o
@@ -9,9 +10,14 @@ Aporta:
   mensual, su gasto estimado por tokens y «Probar». Cada uno lleva su casilla de **sí explícito**
   (`bandeja.llamada.consentimiento`): sin ella guardada, no se emite token ni ticket.
 
+La web en directo (`llamada_web/`) se sirve en `/ext/llamada/`. La carga una vista interna sin
+pestaña, `llamada-live`; las extensiones le suman herramientas con `window.SBLLLIVE_EXT`.
+
 `[ext.llamada] guardar_audio` (apagado de serie) dice si se guarda el audio de las llamadas; una
-llamada a un tercero no lo guarda nunca. Las rutas, la web y las herramientas llegan con las hijas
-siguientes. Se carga con `extensiones = ["bandeja.llamada_ext:extension"]`.
+llamada a un tercero no lo guarda nunca. `[ext.llamada] consentimiento_previo` (apagado de serie)
+es para quien ya dio su sí a los proveedores de voz antes de que existiera la casilla. La pantalla y
+el botón «Llamar» llegarán en una versión posterior. Se carga con
+`extensiones = ["bandeja.llamada_ext:extension"]`.
 """
 
 from __future__ import annotations
@@ -19,28 +25,37 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bandeja import integraciones as base
-from bandeja.extensiones import Extension, Nucleo, Proveedor, Trabajo
+from bandeja.extensiones import Extension, Nucleo, Proveedor, Trabajo, Vista
 from bandeja.imagen.proveedores import ErrorProveedor
 from bandeja.integraciones import ErrorIntegracion, Integracion
 from bandeja.llamada import consentimiento, falso, gemini, live
+from bandeja.llamada import openrouter as llamada_openrouter
 from bandeja.llamada import qwen as llamada_qwen
+from bandeja.llamada import rutas as llamada_rutas
 
 if TYPE_CHECKING:
     from bandeja.config import Config
     from bandeja.store import Store
 
 NOMBRE = "llamada"
+WEB = Path(__file__).parent / "llamada_web"
 TOPE_DEFECTO_VOZ_EUR = 20.0  # la facturación de Google, con su tope de 20 € al mes
 # La voz de la llamada: qué proveedores hay y cómo se llaman en Integraciones. Su gasto se estima
 # con los tokens de cada llamada.
-VOZ = {"gemini": {"nombre": "Gemini"}, "qwen": {"nombre": "Qwen Omni"}}
+VOZ = {
+    "gemini": {"nombre": "Gemini"},
+    "qwen": {"nombre": "Qwen Omni"},
+    llamada_openrouter.INTEGRACION: {"nombre": "OpenRouter (voz)"},
+}
 GASTO_VOZ_URL = "https://aistudio.google.com/usage"
 GASTO_VOZ_URLS = {
     "gemini": GASTO_VOZ_URL,
     "qwen": "https://modelstudio.console.alibabacloud.com/",
+    llamada_openrouter.INTEGRACION: "https://openrouter.ai/activity",
 }
 # Cómo se ve cada uno en Integraciones: como `bandeja.integraciones.CATALOGO`. Los logos
 # están en `integraciones_web/logos/`. Enlaces comprobados el 2026-11-25.
@@ -59,6 +74,19 @@ CATALOGO: dict[str, dict[str, Any]] = {
                 "enlace": "https://modelstudio.console.alibabacloud.com/",
             },
             {"texto": "Pégala aquí y guarda.", "enlace": None},
+        ],
+    },
+    llamada_openrouter.INTEGRACION: {
+        "categoria": "Modelos de IA",
+        "logo": "openrouter.svg",
+        "color": None,
+        "descripcion": "Voz de la llamada (el modelo que elijas, por OpenRouter)",
+        "alta": [
+            {
+                "texto": "Entra en OpenRouter, añade saldo y crea una clave de API.",
+                "enlace": "https://openrouter.ai/settings/keys",
+            },
+            {"texto": "Pégala aquí, guarda y elige el modelo.", "enlace": None},
         ],
     },
     "gemini": {
@@ -102,6 +130,8 @@ def integraciones_voz(
                         str(conf["clave"]), scopes=scopes, consentido=consentido
                     ), None
                 consentimiento.exigir(nombre, consentido)
+                if nombre == llamada_openrouter.INTEGRACION:  # pide la lista, sin gastar
+                    return llamada_openrouter.probar(str(conf["clave"])), None
                 return llamada_qwen.probar(str(conf["clave"])), None  # abre la conexión, sin audio
             except (ErrorProveedor, consentimiento.SinConsentimiento, gemini.ErrorGoogle) as exc:
                 raise ErrorIntegracion(str(exc)) from exc
@@ -109,7 +139,11 @@ def integraciones_voz(
         return probar
 
     def _gasto_voz(nombre: str) -> Callable[[datetime], Mapping[str, Any]]:
-        motores = (gemini.MODELO,) if nombre == "gemini" else llamada_qwen.MODELOS_QWEN
+        motores = {
+            "gemini": (gemini.MODELO,),
+            "qwen": llamada_qwen.MODELOS_QWEN,
+            llamada_openrouter.INTEGRACION: (llamada_openrouter.PREFIJO,),
+        }[nombre]
 
         def gasto(ahora: datetime) -> Mapping[str, Any]:
             return live.gasto_mes(store, ahora, motores) if store is not None else {}
@@ -128,14 +162,26 @@ def integraciones_voz(
             gasto_url=GASTO_VOZ_URLS.get(nombre, GASTO_VOZ_URL),
             gasto=_gasto_voz(nombre),
             probar=_probar_voz(nombre),
-            consentimiento=consentimiento.consentimiento(nombre, previo=previo),
+            # `previo` es el sí de antes a Gemini y Qwen: OpenRouter es nuevo y pide el suyo.
+            consentimiento=consentimiento.consentimiento(
+                nombre, previo=previo and nombre != llamada_openrouter.INTEGRACION
+            ),
+            **(_modelos_openrouter() if nombre == llamada_openrouter.INTEGRACION else {}),
         )
         for nombre, datos in VOZ.items()
     ]
 
 
+def _modelos_openrouter() -> dict[str, Any]:
+    def lista(conf: Mapping[str, Any]) -> Mapping[str, str]:
+        clave = conf.get("clave")
+        return llamada_openrouter.modelos(str(clave)) if clave else {}
+
+    return {"modelos_de": lista, "modelo_defecto": llamada_openrouter.MODELO}
+
+
 def motores() -> list[Proveedor]:
-    """Los motores de voz con nube: `gemini` y `qwen`, proveedores de la capacidad `llamada`."""
+    """Los motores de voz con nube (`gemini`, `qwen`, `openrouter`), de la capacidad `llamada`."""
     from bandeja.llamada.motor import CAPACIDAD
 
     return [
@@ -163,6 +209,18 @@ def motores() -> list[Proveedor]:
             enlace_clave=CATALOGO["qwen"]["alta"][0]["enlace"],
             modelo=llamada_qwen.MODELO,
         ),
+        Proveedor(
+            id=llamada_openrouter.ID,
+            nombre="OpenRouter",
+            capacidad=CAPACIDAD,
+            crear=llamada_openrouter.MotorOpenRouter,
+            tipo="nube",
+            descripcion="El modelo de voz que elijas en OpenRouter: el núcleo hace de puente y la "
+            "clave no sale de este equipo.",
+            necesita_clave=True,
+            enlace_clave=CATALOGO[llamada_openrouter.INTEGRACION]["alta"][0]["enlace"],
+            modelo=llamada_openrouter.MODELO,
+        ),
     ]
 
 
@@ -183,10 +241,16 @@ def extension(cfg: Config) -> Extension:
     """La fábrica que carga `extensiones = ["bandeja.llamada_ext:extension"]`."""
 
     def integraciones(n: Nucleo) -> list[Integracion]:
-        return integraciones_voz(store=n.store, scopes=n.cfg.scopes)
+        previo = n.ajustes(NOMBRE).get("consentimiento_previo") is True
+        return integraciones_voz(store=n.store, scopes=n.cfg.scopes, previo=previo)
 
     return Extension(
         nombre=NOMBRE,
+        rutas=llamada_rutas.rutas,
+        # Sin pestaña (`interna` y no registra pantalla): solo hace que la web cargue su script,
+        # con la huella de esta extensión en la URL.
+        vistas=[Vista("llamada-live", "Llamada en directo", "llamada-live.js", interna=True)],
+        estaticos=WEB,
         proveedores=[*motores(), *([falso.proveedor()] if falso.habilitado(cfg) else [])],
         integraciones=integraciones,
         trabajos=[trabajo_limpieza()],

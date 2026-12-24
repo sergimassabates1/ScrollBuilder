@@ -371,7 +371,9 @@
     if (por === "irreversible") return "no se puede deshacer";
     if (c.tipo === "sino" && (c.pasos || []).some((p) => p.permiso)) return "es un permiso";
     if (it.vence && it.vence.alVencer === "esperar") return "solo la decides tú";
-    const texto = [c.titulo, c.texto, ...(c.detalle || []), ...(c.pasos || []).flatMap((p) => [p.pregunta, ...(p.opciones || []).map((o) => `${o.label} ${o.efecto || ""}`)])].join(" ");
+    // Lo original también cuenta: una redacción que suaviza las palabras no hace deslizable una carta.
+    const original = [it.text, ...(it.options || []), ...qs.flatMap((q) => [q.question, ...(q.options || []).map((o) => `${o.label} ${o.description || ""}`)])];
+    const texto = [...original, c.titulo, c.texto, ...(c.detalle || []), ...(c.pasos || []).flatMap((p) => [p.pregunta, ...(p.opciones || []).map((o) => `${o.label} ${o.efecto || ""}`)])].join(" ");
     if (it.legal === true) return "es legal";
     if (it.irreversible === true) return "no se puede deshacer";
     if (DINERO_ES.test(texto) || DINERO_EN.test(texto)) return /*tr*/"mueve dinero";
@@ -393,7 +395,7 @@
       const r = respuestasDe(c, 0).find((x) => x.primaria);
       return r ? { r, motivo: "" } : { r: null, motivo: "pide tu criterio" };
     }
-    if (c.tipo === "demostracion") return { r: null, motivo: "pide tus estrellas" };
+    if (c.tipo === "demostracion") return { r: null, motivo: /*tr*/"pide tu valoración" };
     return { r: null, motivo: "pide tu criterio" };
   }
 

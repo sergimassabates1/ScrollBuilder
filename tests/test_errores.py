@@ -233,6 +233,7 @@ def test_la_lista_de_modulos_esta_al_dia() -> None:
     reales = {p.stem for p in errores.PAQUETE.glob("*.py") if not p.stem.startswith("__")}
     reales |= {p.parent.name for p in errores.PAQUETE.glob("*/__init__.py")}
     assert reales <= set(errores.MODULOS)
+    assert list(errores.MODULOS) == sorted(errores.MODULOS), "en orden: así dos PR no chocan"
 
 
 def test_la_web_pide_sesion_y_csrf_limita_y_no_guarda_texto(tmp_path: Path) -> None:

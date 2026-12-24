@@ -47,8 +47,19 @@ REGIONES = {
         " que no usa tus datos para entrenar modelos; su aviso de privacidad no dice cuánto tiempo"
         " los guarda."
     ),
+    "openrouter-voz": (
+        "OpenRouter (EE. UU.) y la empresa del modelo que elijas: fuera de la UE. OpenRouter dice"
+        " que no guarda lo dicho salvo que actives su registro (sí guarda datos técnicos de cada"
+        " uso, y puede retenerlo para prevenir abusos) y que no entrena con ello. La empresa del"
+        " modelo aplica sus propias condiciones: puede guardarlo y algunas entrenan con ello"
+        " (míralo en los ajustes de privacidad de OpenRouter)."
+    ),
 }
-DESTINOS = {"gemini": "Google (Gemini Live)", "qwen": "Alibaba Cloud (Qwen Omni Realtime)"}
+DESTINOS = {
+    "gemini": "Google (Gemini Live)",
+    "qwen": "Alibaba Cloud (Qwen Omni Realtime)",
+    "openrouter-voz": "OpenRouter y la empresa del modelo elegido",
+}
 
 _FALTA_EL_SI = (
     "Antes de llamar con {0} tienes que dar tu sí a enviarle tu voz y el contexto de la llamada: "

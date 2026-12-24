@@ -10,3 +10,12 @@ Con la extensión `bandeja.mazo_ext:extension` (`extensiones = [...]` en la conf
 - *Los datos:* tus tarjetas entran por `Extension.bandeja` (claves nuevas de `/api/bandeja`, p. ej. `notas_por_ver`).
 - *El aspecto y las respuestas:* un script de tu extensión se apunta con `(window.SBCARTAS_EXT = window.SBCARTAS_EXT || []).push((api) => …)` y usa `api.tipo(def)` (nombre, sello, de qué claves sale, cómo se pinta la carta, cómo se contesta), `api.valoracion(v)` (estrellas y opinión al dar algo por visto), `api.gancho(nombre, fn)` y `api.usuario(nombre)`. Los colores de tus proyectos, con `registrarColores`. La referencia completa está en los comentarios de `mazo_web/cartas.js` y un ejemplo en `tests/js/cartas-ext.test.js`.
 - *La voz:* `mazo_voz.registrar_fuente`, `registrar_cartas` y `registrar_fuera` (cómo se lee y cuándo solo se anuncia), `mazo_preferencias.registrar_tipo` (para poder decir «esto no me lo preguntes») y `mazo_plantillas.registrar_prefijos` (los códigos de tus tareas, para que la voz no los lea).
+
+## Cartas claras, sin repetidas, con valoración y memoria
+
+Las cuatro cosas vienen con el Feed y sus datos se quedan en tu equipo.
+
+- **Cartas bien redactadas.** En Ajustes, «Redactar mejor las cartas» (apagado de serie, porque gasta tu suscripción: una llamada por pregunta, como mucho 30 por hora). Encendido, cada pregunta se reescribe antes de enseñarla: título, porqué y opciones claras. Las opciones son las mismas y al contestar se manda la original. Mientras se redacta, la carta espera como mucho 30 s; si falla, sale tal cual. Si no se entiende, «⋯ → Mal planteada» la redacta otra vez. Los permisos y los avisos no se reescriben.
+- **Recordatorios y sin repetidas.** Di «recuérdame…» y ese día aparece una carta con **Hecho**, **Más tarde** y **Descartar**. Y si una conversación o tarea quiere preguntar algo que ya te espera en ese proyecto, o que ya contestaste en esa tarea, no te llega dos veces.
+- **Valorar de un toque.** Lo que solo hay que ver (una imagen, un aviso) lleva 👍 y 👎; lo mismo un visual por el que Claude pide nota. El comentario aparece solo con 👎 y es opcional; tocar otra vez el pulgar lo quita.
+- **Aprende de lo que dices.** Cuando dices «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta y lo sigue en las siguientes conversaciones y tareas. En Ajustes, «Lo que he aprendido de ti», lo ves, editas, pausas o borras. Empieza vacío.

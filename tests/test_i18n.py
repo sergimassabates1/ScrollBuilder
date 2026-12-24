@@ -14,7 +14,7 @@ from bandeja import i18n, telemetria, titulos
 from bandeja.claves import Claves
 from bandeja.config import Config, cargar_config
 from bandeja.extensiones import Registro
-from bandeja.i18n import pendientes
+from bandeja.i18n import ordenar, pendientes
 from bandeja.i18n.detectar import es_forma_plural, es_texto, textos_js, textos_py
 from bandeja.i18n.js import literales
 from bandeja.i18n.web import guardar
@@ -40,8 +40,11 @@ TRADUCIDAS = {
     "web/preguntas.js": 3,
     "web/tablero.js": 14,
     "mazo_web/cartas.js": 0,
+    "mazo_web/recordatorios.js": 0,
+    "mazo_web/editor.js": 0,
     "mazo_web/cartas-puro.js": 0,
     "mazo_web/mazo-puro.js": 0,
+    "mazo_web/valorar.js": 0,
     "circulo_web/circulo.js": 0,
     "objetivos_web/objetivos.js": 0,
     "reportes_web/reportes.js": 0,
@@ -90,7 +93,8 @@ def test_ningun_texto_nuevo_sin_traducir() -> None:
     assert not fallan, (
         "Textos nuevos sin inglés en pantallas ya traducidas. Añade cada uno como clave a "
         "bandeja/src/bandeja/i18n/en.json con su inglés (null si no se traduce; si es un "
-        "identificador que parece texto, márcalo `/*id*/` en el código). En Python, además, el "
+        "identificador que parece texto, márcalo `/*id*/` en el código) y ordena con "
+        "`uv run python -m bandeja.i18n.ordenar`. En Python, además, el "
         "texto tiene que pasar por `i18n.t()`:\n" + json.dumps(fallan, ensure_ascii=False, indent=1)
     )
 
@@ -283,3 +287,19 @@ def test_el_primer_uso_en_ingles_pide_y_ensena_ingles() -> None:
     aviso = telemetria.aviso(telemetria.cargar_responsable())
     assert aviso["titulo"] == "Will you help me improve Scroll Builder?"
     assert "words in English" in titulos.argv_titulo("claude")[-1]
+
+
+def test_el_catalogo_va_ordenado() -> None:
+    """Si una clave se añade al final, el siguiente PR choca con este y vuelve a la cola."""
+    texto = i18n.CATALOGO.read_text(encoding="utf-8")
+    assert texto == ordenar.formatear(json.loads(texto)), "uv run python -m bandeja.i18n.ordenar"
+
+
+def test_unir_no_pierde_textos_ni_elige_por_nadie() -> None:
+    """Si al resolver un conflicto se pierde un texto o revive uno borrado, la app sale sin él."""
+    base = {"a": "1", "borrado": "x", "cambiado": "v", "choca": "v"}
+    mia = {"a": "1", "cambiado": "v", "choca": "m", "mio": "m"}
+    suya = {"a": "1", "borrado": "x", "cambiado": "w", "choca": "s", "suyo": None}
+    fin, chocan = ordenar.unir(base, mia, suya)
+    assert fin == {"a": "1", "cambiado": "w", "mio": "m", "suyo": None}
+    assert chocan == ["choca"]

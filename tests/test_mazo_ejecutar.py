@@ -372,3 +372,34 @@ def test_el_ejecutor_se_importa_sin_cargar_sb() -> None:
     )
     r = subprocess.run([sys.executable, "-I", "-c", codigo], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_la_voz_dice_la_pregunta_redactada_y_contesta_por_el_puesto_original() -> None:
+    red = {
+        "titulo": "Precio del plan",
+        "pasos": [
+            {
+                "pregunta": "¿Cuánto cobramos al mes?",
+                "opciones": [
+                    {"i": 0, "label": "9 €", "efecto": "Entrada baja."},
+                    {"i": 1, "label": "12 € (Recomendada)", "efecto": ""},
+                ],
+            }
+        ],
+    }
+    carta, _ = mazo_voz._de_tarea(
+        {
+            "key": "t:T-1",
+            "id": "T-1",
+            "title": "pricing",
+            "text": "Fijar pricing.tier_basic",
+            "options": ["A) 9", "B) 12"],
+            "recommended": 1,
+            "redaccion": red,
+        },
+        datetime(2026, 12, 24, tzinfo=UTC),
+    )
+    t = carta.tarjeta
+    assert t.pregunta == "¿Cuánto cobramos al mes?"
+    assert [o.texto for o in t.opciones] == ["12 €", "9 €: Entrada baja."]
+    assert mazo_voz.posicion_original(t, 0) == 1
