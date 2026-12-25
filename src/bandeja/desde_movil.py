@@ -1,10 +1,11 @@
 """Lo que la persona dejó preparado en el móvil antes de tener Scroll Builder en el ordenador.
 
-La página `/start` de la web pública guarda las respuestas en el propio teléfono y las mete en un
-código (JSON en base64url) que viaja en la orden de instalar: `init --desde-movil <código>`. No hay
-servidor por medio, y el código nunca lleva contraseñas ni claves. Cualquiera puede fabricar uno:
-aquí se valida todo y solo puede traer un nombre de usuario, el idioma, hasta tres nombres de
-proyecto y una frase sobre el primero.
+La página `/start` de la web pública guarda las respuestas en el propio teléfono y las mete en
+un código (JSON en base64url) que viaja en la orden de instalar: `init --desde-movil <código>`.
+La orden de instalar lleva el código; si la persona lo guarda con su cuenta, el servicio de
+cuentas lo conserva 30 días. El código nunca lleva contraseñas ni claves. Cualquiera puede
+fabricar uno: aquí se valida todo y solo puede traer un nombre de usuario, el idioma, hasta tres
+nombres de proyecto y una frase sobre el primero.
 """
 
 from __future__ import annotations

@@ -79,6 +79,18 @@ def test_lo_apuntado_por_la_herramienta_llega_al_siguiente_run(
     assert "- APR-2 (solo este proyecto): Nunca uses tablas" in despues
     assert prompt_de(chat) == despues  # estable: no rompe la caché
 
+    # La nota va con lo que se le escribe a Claude, no en el mensaje del hilo ni en lo automático.
+    async def dictar() -> str:
+        rid = await runner.start(chat, "Nunca uses tablas")
+        await runner.wait(rid)
+        doc = store.get("runs", rid)
+        assert doc
+        return str(doc["data"]["prompt"])
+
+    assert asyncio.run(dictar()) == "Nunca uses tablas"
+    assert runner._pistas({"scope": "web"}, "Nunca uses tablas") == aprendizajes.PISTA
+    assert not runner._pistas({"scope": "web", "auto": True}, "Nunca uses tablas")
+
     auto = sesion("otra", auto=True)
     en_auto = prompt_de(auto)
     assert "APR-1" in en_auto and "APR-2" not in en_auto and aprendizajes.REGLA not in en_auto
@@ -135,3 +147,14 @@ def test_ajustes_ver_editar_pausar_y_borrar(cfg: Config, tmp_path: Path) -> None
     assert c.put(ruta, json=cambio).status_code == 409
     borrar = c.request("DELETE", ruta, json={"if_version": item["version"]})
     assert borrar.json() == {"items": []}
+
+
+def test_un_mensaje_que_empieza_dictando_lleva_la_nota() -> None:
+    for dicho in (
+        "Nunca uses emojis.",
+        "Por favor, a partir de ahora IVA incluido",
+        "never do that",
+    ):
+        assert aprendizajes.pista(dicho) == aprendizajes.PISTA
+    for otro in ("Arregla el test que nunca pasa", "¿Siempre tarda tanto?", "Neverland"):
+        assert not aprendizajes.pista(otro)

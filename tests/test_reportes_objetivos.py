@@ -9,11 +9,13 @@ from typing import Any
 import pytest
 from navegador import CLAVE, USUARIO, WEB, RunnerFalso, config, png
 from starlette.testclient import TestClient
+from test_runner import FAKE
 
-from bandeja import objetivos_ext, reportes, reportes_ext
+from bandeja import circulo, circulo_ext, objetivos_ext, reportes, reportes_ext
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
-from bandeja.extensiones import Nucleo, Registro
+from bandeja.extensiones import GASTOS_SUELTOS, Nucleo, Registro
+from bandeja.runner import Runner
 from bandeja.store import Store
 from bandeja.visuales import Visuales
 
@@ -26,7 +28,7 @@ class ConResumen(RunnerFalso):
         super().__init__(store)
         self.respuesta, self.pedidos = respuesta, []
 
-    async def resumir(self, texto: str, sistema: str) -> str | None:
+    async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
         self.pedidos.append(texto)
         if self.respuesta is None:
             raise OSError("sin cuota")
@@ -103,7 +105,7 @@ def test_un_reinicio_no_repite_la_llamada_y_el_manual_no_quita_el_del_lunes(
     reportes.encender(store, "demo", "semanal", True)
 
     class Colgado(ConResumen):
-        async def resumir(self, texto: str, sistema: str) -> str | None:
+        async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
             self.pedidos.append(texto)
             await asyncio.sleep(3600)
             return None
@@ -213,3 +215,37 @@ def test_una_tarea_cuelga_de_la_semana_y_cuenta_en_su_mes(
 
     p = arbol(c.put("/api/arbol-tarea/A-1", json={"goal": None}))
     assert "goal" not in store.get("tasks", "A-1")["data"]  # type: ignore[index]
+
+
+def test_el_resumen_cuenta_en_el_gasto_del_proyecto_y_respeta_su_limite(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El resumen no es un run: sin apuntarlo aparte, el límite del proyecto no lo vería y los
+    reportes gastarían suscripción por encima de él."""
+    argv_log = tmp_path / "argv.jsonl"
+    monkeypatch.setenv("FAKE_CLAUDE_ARGV", str(argv_log))
+    monkeypatch.setenv("FAKE_CLAUDE_RESULTADO", '{"titular": "Hecho", "resumen": ["Una."]}')
+    cfg = config(tmp_path).model_copy(update={"runs": tmp_path_factory.mktemp("estado") / "runs"})
+    store = Store(tmp_path / "t.db")
+    sembrar(store, tmp_path)
+    registro = Registro([circulo_ext.extension(cfg)])
+    runner = Runner(store, cfg, tmp_path, str(FAKE), registro=registro)
+    n = Nucleo(store=store, cfg=cfg, runner=runner, registro=registro)
+
+    async def a_mano() -> dict[str, Any]:
+        f = reportes_ext._fabrica(n)
+        f.lanzar("demo", "semanal", AHORA, auto=False)
+        await asyncio.gather(*f.en_curso.values())
+        (doc,) = store.list(reportes.COLECCION)
+        return doc["data"]
+
+    assert asyncio.run(a_mano())["titular"] == "Hecho"
+    (gasto,) = store.list(GASTOS_SUELTOS)
+    gastado = circulo.consumo(store, datetime.now(UTC))["demo"]
+    assert gastado == circulo.millones(gasto["data"]["tokens"]) > 0
+
+    circulo.fijar(cfg, store, "demo", gastado)  # justo en el límite
+    antes = argv_log.read_text()
+    d = asyncio.run(a_mano())
+    assert d["frenado"] and d["titular"] == "" and d["hechoTotal"] == 1
+    assert argv_log.read_text() == antes and len(store.list(GASTOS_SUELTOS)) == 1

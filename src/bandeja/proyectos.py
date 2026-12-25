@@ -24,7 +24,14 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import codex, i18n
-from bandeja.config import Config, cargar_config, dir_config, dir_datos, dir_estado
+from bandeja.config import (
+    Config,
+    cargar_config,
+    carpetas_reales,
+    dir_config,
+    dir_datos,
+    dir_estado,
+)
 
 PROFUNDIDAD_MAX = 4
 CANDIDATOS_MAX = 30
@@ -117,7 +124,7 @@ def _protegida(cfg: Config, real: Path) -> bool:
 
 def _de_la_bandeja(cfg: Config, config_ruta: Path | None) -> tuple[list[Path], list[Path]]:
     """Carpetas y ficheros de la propia bandeja."""
-    carpetas = [dir_config(), dir_datos(), dir_estado()]
+    carpetas = [dir_config(), dir_datos(), dir_estado(), *carpetas_reales()]
     carpetas += [cfg.data_dir, cfg.adjuntos, cfg.visuales, cfg.runs]
     ficheros = [cfg.auth_path, cfg.claves_path, cfg.push, cfg.claves_opencode, cfg.store_path]
     ficheros.append(codex.casa() / "auth.json")
@@ -189,19 +196,16 @@ def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Pa
     return real
 
 
-def _corta(ruta: Path, casa: Path) -> str:
+def corta(ruta: Path, casa: Path) -> str:
     return f"~/{ruta.relative_to(casa)}" if ruta.is_relative_to(casa) else str(ruta)
 
 
-def candidatos(
-    cfg: Config, config_ruta: Path | None = None, *, tiempo_s: float = TIEMPO_MAX_S
-) -> tuple[list[dict[str, str]], bool]:
-    """Los repos git bajo la carpeta personal que aún no son proyectos, el más reciente primero.
+def repos_git(casa: Path, tiempo_s: float = TIEMPO_MAX_S) -> tuple[list[tuple[float, Path]], bool]:
+    """Los repos git bajo `casa`, con la fecha de su último movimiento, sin orden ni filtro.
 
     Búsqueda acotada: por niveles (lo de arriba antes), hasta `PROFUNDIDAD_MAX`, sin seguir
     enlaces, sin entrar en ocultas ni en dependencias y con tope de tiempo. El segundo valor dice
     si el tiempo se acabó antes de mirarlo todo."""
-    casa = _resolver(Path.home())
     limite = time.monotonic() + tiempo_s
     hallados: list[tuple[float, Path]] = []
     nivel = [casa]
@@ -240,13 +244,22 @@ def candidatos(
                     continue
                 siguiente.append(hija)
         nivel = siguiente
+    return hallados, incompleto
+
+
+def candidatos(
+    cfg: Config, config_ruta: Path | None = None, *, tiempo_s: float = TIEMPO_MAX_S
+) -> tuple[list[dict[str, str]], bool]:
+    """Los repos git bajo la carpeta personal que aún no son proyectos, el más reciente primero."""
+    casa = _resolver(Path.home())
+    hallados, incompleto = repos_git(casa, tiempo_s)
     out: list[dict[str, str]] = []
     for _, repo in sorted(hallados, key=lambda x: (-x[0], str(x[1]))):
         try:
             validar_ruta(cfg, str(repo), config_ruta)
         except ValueError:
             continue
-        out.append({"ruta": str(repo), "nombre": repo.name, "corta": _corta(repo, casa)})
+        out.append({"ruta": str(repo), "nombre": repo.name, "corta": corta(repo, casa)})
         if len(out) == CANDIDATOS_MAX:
             break
     return out, incompleto
@@ -258,6 +271,36 @@ def editable(config_ruta: Path | None) -> bool:
         return False
     carpeta = config_ruta.resolve().parent
     return os.access(carpeta, os.W_OK) if carpeta.exists() else True
+
+
+def carpeta_plugins() -> Path:
+    """Donde quedan los plugins de quien aún no tiene ningún proyecto."""
+    return Path.home() / "scrollbuilder-plugins"
+
+
+def es_carpeta_plugins(repo: Path) -> bool:
+    return _partes(_resolver(repo)) == _partes(_resolver(carpeta_plugins()))
+
+
+def anadir_plugins(cfg: Config, config_ruta: Path | None) -> str | None:
+    """«Crear uno» sin proyectos: el chat sin proyecto no puede escribir, así que se añade
+    `carpeta_plugins` como proyecto «Plugins» y devuelve su id. None si ya hay otros proyectos o
+    esta bandeja no puede añadirlos."""
+    for sid, s in cfg.scopes.items():
+        if es_carpeta_plugins(s.repo):
+            return sid
+    if cfg.scopes or not editable(config_ruta):
+        return None
+    carpeta = carpeta_plugins()
+    try:
+        carpeta.mkdir(exist_ok=True)
+    except OSError as e:
+        raise ValueError(
+            i18n.t("No pude escribir en {0} ({1}). Revisa sus permisos.").format(
+                carpeta, e.strerror
+            )
+        ) from None
+    return anadir(cfg, config_ruta, str(carpeta), "Plugins")[0]
 
 
 def _slug(nombre: str, usados: set[str]) -> str:

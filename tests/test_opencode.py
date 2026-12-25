@@ -859,6 +859,40 @@ def test_el_runner_oculta_las_carpetas_con_sus_claves_y_sus_datos(
     assert runner.estado_opencode() == tmp_path / "estado" / "opencode"
 
 
+def test_opencode_trabaja_en_las_carpetas_extra_y_no_ve_los_datos_de_la_bandeja(
+    tmp_path: Path,
+) -> None:
+    """Sin esto, un subagente en un worktree moría con «The user rejected permission»."""
+    from bandeja.config import Config
+    from bandeja.runner import Runner
+
+    datos, arboles = tmp_path / "datos", tmp_path / "_worktrees"
+    cfg = Config.model_validate(
+        {
+            "data_dir": str(datos),
+            "store_db": str(datos / "t.db"),
+            "auth_path": str(tmp_path / "cfg" / "auth.json"),
+            "runs_dir": str(tmp_path / "estado" / "runs"),
+            "adjuntos_dir": str(datos / "adjuntos"),
+            # las dos últimas llevan dentro el login y las claves de OpenCode: no se abren
+            "add_dirs": [str(datos), str(arboles), str(tmp_path / "cfg"), str(tmp_path / "estado")],
+            "scratch": str(tmp_path / "scratch"),
+        }
+    )
+    argv = Runner(Store(datos / "t.db"), cfg, datos)._argv_opencode("s1", ["opencode/x"], "/d")
+    carpetas = [argv[i + 1] for i, x in enumerate(argv) if x == "--carpeta"]
+    assert {str(arboles), str(tmp_path / "scratch"), str(datos / "adjuntos")} <= set(carpetas)
+    assert not {str(datos), str(tmp_path / "cfg"), str(tmp_path / "estado")} & set(carpetas)
+
+    env = opencode_adapter.entorno({}, tmp_path / "est", carpetas=[str(arboles)])
+    config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+    fuera = config["permission"]["external_directory"]
+    assert next(iter(fuera.items())) == ("*", "deny")  # en OpenCode gana la última regla que casa
+    assert fuera[f"{arboles}/*"] == "allow"
+    assert "ask" not in json.dumps(config)  # sin nadie que conteste, un `ask` corta al agente
+    assert "experimental" not in config  # `continue_loop_on_deny` quitaría el freno de bucles
+
+
 # --- las rutas de Ajustes ------------------------------------------------------------------------
 
 

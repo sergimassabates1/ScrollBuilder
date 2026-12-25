@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Scroll Builder
+Comment=A self-hosted web app for Claude Code
+Comment[es]=Una web en tu equipo para Claude Code
+Exec=/usr/lib/scrollbuilder/launch
+Icon=scrollbuilder
+Terminal=false
+StartupNotify=false
+Categories=Development;
+Keywords=claude;agents;

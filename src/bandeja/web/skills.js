@@ -120,7 +120,7 @@
     }
     let hechas = { r: null, filas: new Map() };
     function logo(o) {
-      if (o.logo === "/static/logos/claude.svg") return h("span", { class: "sk-logo sk-claude", "aria-hidden": "true" });
+      if (o.logo === "/static/logos/claude-c.svg") return h("span", { class: "sk-logo sk-claude", "aria-hidden": "true" });
       const inicial = h("span", { class: "sk-logo sk-inicial", "aria-hidden": "true" }, o.sueltas ? "/" : o.nombre.slice(0, 1).toUpperCase());
       if (!o.logo) return inicial;
       return h("img", { class: "sk-logo", src: o.logo, alt: "", width: "18", height: "18", onerror: (ev) => ev.currentTarget.replaceWith(inicial) });
@@ -144,8 +144,7 @@
     // Por encima también de lo que haya sobre el cuadro: en una conversación nueva, los proyectos se tienen que poder tocar.
     function abrir(...hijos) {
       if (menu.hidden) { // medir obliga a recolocar la página: solo al abrirlo
-        const hermanos = [...form.parentElement.children];
-        const encima = hermanos.slice(0, hermanos.indexOf(form)).find((x) => x.offsetHeight); // lo más alto que se ve
+        const encima = form.previousElementSibling;
         const alto = encima ? form.getBoundingClientRect().top - encima.getBoundingClientRect().top : 0;
         menu.style.bottom = `calc(100% + ${Math.max(0, alto) + 6}px)`;
       }

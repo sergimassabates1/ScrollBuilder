@@ -56,8 +56,8 @@ _FILAS, _COLUMNAS = 24, 80
 
 
 def _entorno() -> dict[str, str]:
-    """El entorno de la shell: el del servidor sin lo que es del servidor (claves de API de
-    Anthropic, su venv, su configuración), para que `python` o `claude` sean los del usuario."""
+    """El entorno de la shell: el del servidor sin lo que es del servidor (su venv, su
+    configuración), para que `python` o `claude` sean los del usuario."""
     env = scrubbed_env({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
     venv = env.pop("VIRTUAL_ENV", None)
     for k in [k for k in env if k.startswith("BANDEJA_")]:

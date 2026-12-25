@@ -21,6 +21,7 @@ from bandeja.plugins import (
     PUBLICABLES,
     ErrorPlugin,
     Plugins,
+    carpeta_propia,
     consejos,
     leer_plugin,
     valida_id,
@@ -35,7 +36,9 @@ def registrar(sub: Any) -> None:
     cmds = ap.add_subparsers(dest="plugin_cmd", required=True)
     nu = cmds.add_parser("nuevo", help="Crea un plugin que ya funciona y lo instala")
     nu.add_argument("id", help="Minúsculas, cifras y «-»")
-    nu.add_argument("--carpeta", type=Path, help="Dónde crearlo (por defecto, ./<id>)")
+    nu.add_argument(
+        "--carpeta", type=Path, help="Dónde crearlo (por defecto, ~/scrollbuilder-plugins/<id>)"
+    )
     co = cmds.add_parser("comprobar", help="Dice si una carpeta es un plugin válido")
     co.add_argument("carpeta", type=Path, nargs="?", default=Path(), help="Carpeta o id")
     ins = cmds.add_parser("instalar", help="Desde GitHub (persona/repo) o desde una carpeta")
@@ -60,7 +63,7 @@ def registrar(sub: Any) -> None:
 
 def nuevo(plugins: Plugins, id_: str, carpeta: Path | None) -> Path:
     valida_id(id_)
-    destino = (carpeta or Path(id_)).expanduser().resolve()
+    destino = (carpeta or carpeta_propia() / id_).expanduser().resolve()
     if destino.exists() and (not destino.is_dir() or any(destino.iterdir())):
         raise ErrorPlugin(409, "existe", f"{destino} ya existe y no está vacía")
     previo = plugins.registro().get(id_)

@@ -2,6 +2,49 @@
 
 [← README](../README.es.md)
 
+## Probarlo sin instalar
+
+Arranca una copia temporal en un puerto libre de `127.0.0.1` y abre el navegador ya dentro (no hay
+contraseña que inventar). El enlace (`/entrar`) no lleva ningún secreto: solo deja pasar, una vez, a
+un navegador de tu mismo usuario del equipo.
+
+```bash
+uvx --from git+https://github.com/sergimassabates1/scrollbuilder scrollbuilder try
+# sin uv:
+curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --try
+```
+
+- Usa tu sesión de Claude Code (hace falta `claude` instalado y con sesión) y gasta tu suscripción.
+- Su config y sus datos van a una carpeta temporal. **Ctrl+C** (o cerrar la terminal) corta lo que
+  hayan dejado en marcha sus conversaciones y la borra. No instala servicio ni toca
+  `~/.config/bandeja` ni una instalación que ya tengas, y sus conversaciones tienen prohibido leer
+  los secretos de las dos. Al cerrar, si algo no se pudo borrar, dice dónde está.
+- Un aviso fijo en la app lo recuerda: «Prueba: al cerrarla se borran chats, tareas y objetivos. Los
+  ficheros de tus proyectos se quedan.» También se borra lo creado en un chat sin proyecto (al
+  cerrar dice cuántos ficheros eran).
+- Sin uv, `--try` baja una copia temporal de uv y de Python y la borra al salir. Con `uvx`, uv guarda
+  su caché como siempre.
+- Se quedan: el historial que Claude Code guarda de las conversaciones (`~/.claude`) y los cambios
+  que los agentes hagan en tus ficheros.
+- No hay acceso desde fuera (ni móvil), ni demos, ni dictado local (`--voice` no se aplica).
+- Si matan a la fuerza el proceso principal (`kill -9`), el servidor se cierra solo y borra la
+  carpeta. Si matan a los dos, `scrollbuilder-try-*` queda en el directorio temporal del sistema.
+- Probado en Linux. En Mac y WSL2, no.
+- `--no-abrir` no abre el navegador; `--port` elige puerto. Pulsar Intro vuelve a abrir el enlace.
+- En WSL2, o en un Mac sin `lsof`, no se puede saber de quién es la conexión: no se abre el
+  navegador y la terminal enseña un enlace de un solo uso para copiar.
+- `/entrar` confía en la conexión: si compartes con otra persona un proxy tuyo en este equipo (por
+  ejemplo `ssh -D`), lo que entre por él cuenta como tuyo. No lo compartas mientras pruebas.
+- Un enlace pinchado desde otra web no entra: pégalo en la barra del navegador.
+
+## Paquete `.deb` (Ubuntu y Debian; todavía sin publicar)
+
+`bandeja/deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` (reproducible: mismo commit,
+mismos bytes). Añade «Scroll Builder» al menú de aplicaciones. No lleva el programa: la primera vez
+abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sudo); después arranca
+lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;
+el programa se quita con `install.sh --uninstall`.
+
 ## Instalarla
 Requisitos: Linux, macOS o Windows con WSL2; [uv](https://docs.astral.sh/uv/) (baja Python 3.13 o
 posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/overview) con tu sesión iniciada
@@ -29,6 +72,7 @@ no quita nada y da la orden para apagarlos.
 
 | Opción o variable | Para qué |
 |---|---|
+| `sh -s -- --try` | Probarlo una vez sin instalar |
 | `sh -s -- --dry-run` | Ver qué haría, sin cambiar nada |
 | `sh -s -- --uninstall` | Apagar el acceso remoto y quitar el servicio y el programa; tus datos se quedan |
 | `sh -s -- --no-interactive` | No preguntar nada (scripts) |
@@ -93,7 +137,7 @@ que arranques con `scrollbuilder serve`. El navegador solo se abre si hay escrit
 - **Safari** no guarda cookies `Secure` por `http://127.0.0.1`: Scroll Builder las manda sin `Secure`
   solo cuando entras por 127.0.0.1 o localhost; por cualquier otro nombre (túnel, Tailscale) van con él.
 - Logs: `journalctl --user -u bandeja` en Linux; `~/.local/state/bandeja/bandeja.log` en Mac.
-- Probarla sin instalar nada permanente: `scrollbuilder usuario <nombre>` y `scrollbuilder serve`.
+- Probarla sin instalar nada permanente: `scrollbuilder try` (arriba).
 
 ## Conectar el móvil (o entrar desde fuera)
 

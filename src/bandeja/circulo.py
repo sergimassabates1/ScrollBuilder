@@ -4,7 +4,8 @@
   estado, título, estrella y «sin proceso»). Estados: `r` en curso, `a` espera algo (fallida, con
   una pregunta o en curso sin nadie detrás), `n` próxima (lista para empezar) y `b` backlog.
 - `consumo`: los tokens ponderados (`bandeja.pesos`) que ha gastado cada proyecto esta semana en los
-  runs **de esta bandeja**. Lo que gastes con Claude Code por tu cuenta no está aquí.
+  runs **de esta bandeja** y en el resumen de sus reportes. Lo que gastes con Claude Code por tu
+  cuenta no está aquí.
 - `frena`: con el límite de un proyecto alcanzado, el runner no lanza `claude` en él. Lo que ya está
   en marcha no se corta ni cuenta hasta que acaba, así que varias conversaciones a la vez pueden
   pasarse del límite.
@@ -24,7 +25,7 @@ from typing import Any
 
 from bandeja import i18n, pesos, uso
 from bandeja.config import Config
-from bandeja.extensiones import LIMITE_PROYECTO
+from bandeja.extensiones import GASTOS_SUELTOS, LIMITE_PROYECTO
 from bandeja.store import Store, VersionConflict
 
 COLECCION = "circulo"
@@ -209,6 +210,11 @@ def consumo(store: Store, ahora: datetime) -> dict[str, float]:
     for _v, creado, pid, gastado in _GASTOS.setdefault(store, _Gasto()).al_dia(store):
         if pid and gastado and creado and creado >= desde:
             out[pid] = out.get(pid, 0.0) + gastado
+    for doc in store.list(GASTOS_SUELTOS):  # pocos: uno por resumen de reporte
+        g = doc["data"]
+        creado = _fecha(g.get("createdAt"))
+        if creado and creado >= desde:
+            out[g["scope"]] = out.get(g["scope"], 0.0) + millones(g["tokens"])
     return out
 
 

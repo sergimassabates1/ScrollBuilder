@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import re
 import socket
 import ssl
 import sys
@@ -32,6 +33,8 @@ MODULOS = (
     "acceso_web",
     "acumulado",
     "adjuntos",
+    "agentes",
+    "analisis",
     "app",
     "aprendizajes",
     "aprendizajes_web",
@@ -41,7 +44,11 @@ MODULOS = (
     "automaticas_web",
     "bandeja",
     "bases",
+    "bienvenida",
+    "bienvenida_proyectos",
+    "bienvenida_web",
     "bloqueo_pc",
+    "bloqueos",
     "brevedad",
     "brevedad_web",
     "busqueda",
@@ -54,15 +61,18 @@ MODULOS = (
     "codex",
     "codex_adapter",
     "config",
+    "consumo",
     "contexto",
     "correo",
     "correo_mcp",
+    "coste",
     "cuentas",
     "demos",
     "demos_ext",
     "demos_mcp",
     "desde_movil",
     "dictado_log",
+    "directivas",
     "editar_tarea",
     "editor",
     "entorno",
@@ -74,6 +84,7 @@ MODULOS = (
     "extensiones",
     "gastos_ia",
     "git_proyectos",
+    "git_tareas",
     "github_estado",
     "hilo",
     "i18n",
@@ -106,6 +117,7 @@ MODULOS = (
     "opencode_adapter",
     "opencode_web",
     "pareto",
+    "pausas",
     "pedir_permiso",
     "permisos",
     "permisos_web",
@@ -120,6 +132,7 @@ MODULOS = (
     "preguntas",
     "proyectos",
     "proyectos_web",
+    "prueba",
     "recordatorios",
     "redes",
     "repetidas",
@@ -139,8 +152,10 @@ MODULOS = (
     "telemetria_web",
     "terminal",
     "titulos",
+    "transcripts",
     "uso",
     "valoraciones",
+    "vencimientos",
     "vistas_uso",
     "visuales",
     "volcado",
@@ -176,6 +191,49 @@ TIPOS_JS = (
 )  # fmt: skip
 DONDE = (*MODULOS, *(f"web:{p}" for p in PANTALLAS), "extension", "otro")
 TIPOS = (*dict.fromkeys((*TIPOS_PY, *TIPOS_JS)), "otro")
+
+# Cuando Claude, Codex u otro motor no contesta: quién y por qué, también de listas
+# cerradas. Solo `NUESTROS` puede abrir una carta; el resto es de la persona o del proveedor.
+MOTORES = ("claude", "codex", "otro")
+NUESTROS = ("no_arranca", "cortado", "sin_respuesta")
+MOTIVOS = (*NUESTROS, "saturado", "sin_instalar", "sin_sesion", "limite")
+
+# El orden importa: primero lo de la persona, que nunca puede contar como fallo nuestro.
+_SIN_SESION = re.compile(
+    r"not logged in|please run (/login|claude login)|invalid api key|failed to authenticate"
+    r"|authentication_error|oauth token|\b401\b"
+)
+_LIMITE = re.compile(
+    r"usage limit|rate[- _]?limit|quota|credit balance|limit reached|spend cap"
+    r"|hit your [\w' ]{0,40}limit|out of [\w ]{0,20}(usage|credits)|too many requests|\b429\b"
+)
+_SATURADO = re.compile(
+    r"overloaded|at capacity|high demand|internal server error|\b529\b"
+    r"|(api error:|status:?) 5\d\d"
+)
+# El proceso murió por algo que no es nuestro: la red del equipo.
+_RED = re.compile(
+    r"connection (error|failed|closed)|fetch failed|enotfound|etimedout|eai_again|econn"
+    r"|unable to connect|socket|timed out|certificate|stream disconnected|error sending request"
+)
+
+
+def motivo_sin_respuesta(
+    texto: str, *, contesto: bool = False, sin_salida: bool = False
+) -> str | None:
+    """El motivo de un turno fallido a partir de lo que dijo el motor. El texto se mira aquí y no
+    sale de esta función. `contesto`: el motor devolvió un error como respuesta; solo cuenta si
+    dice que es de la persona o del proveedor, nunca como fallo nuestro (un mensaje que no se
+    conoce abriría una carta falsa). `sin_salida`: el proceso no llegó a escribir ni una línea."""
+    t = texto.lower()
+    for motivo, patron in (("sin_sesion", _SIN_SESION), ("limite", _LIMITE),
+                           ("saturado", _SATURADO)):  # fmt: skip
+        if patron.search(t):
+            return motivo
+    if contesto or _RED.search(t):
+        return None
+    return "no_arranca" if sin_salida else "cortado"
+
 
 PAQUETE = Path(__file__).resolve().parent
 _LIBRERIAS = tuple(

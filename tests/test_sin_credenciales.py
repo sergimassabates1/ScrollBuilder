@@ -58,6 +58,18 @@ PERMITIDO: dict[tuple[str, str], tuple[int, str]] = {
         2,
         "listas de rutas protegidas que el permiso nunca concede (denegación, no lee nada)",
     ),
+    # `bienvenida_proyectos.py` recorre `projects/` del historial de Claude Code, solo cuando la
+    # persona pulsa «Buscar mis proyectos», y de cada sesión saca la carpeta de trabajo y la fecha.
+    # No abre la sesión de Claude ni ningún fichero de credenciales, no guarda lo hablado y nada
+    # sale del equipo (revisado por el CLO el 2026-12-24).
+    ("bienvenida_proyectos.py", ".claude"): (
+        1,
+        "historial de sesiones: solo carpeta y fecha, al pedirlo la persona",
+    ),
+    # `coste.py` mide tokens: lee los `.jsonl` de `~/.claude/projects` (el registro de las
+    # conversaciones de la propia persona, en su equipo). `transcripts.py` lee lo mismo a través de
+    # `PROYECTOS_CLAUDE`. Ninguno abre nada más de `~/.claude` ni conserva el texto. Revisado (CLO).
+    ("coste.py", ".claude"): (1, "carpeta de transcripts, solo lectura, para contar tokens"),
     # `redes.py` publica en X y LinkedIn con la app y la cuenta que conecta la propia persona (OAuth 2.0
     # de cada red). Nombra campos de esos tokens, nunca los de Claude ni los de Anthropic.
     ("redes.py", "https://www.linkedin.com/oauth/v2/accessToken"): (

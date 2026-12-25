@@ -67,13 +67,20 @@ class RunnerFalso:
         adjuntos: list[dict[str, Any]] | None = None,
         responde_a: str | None = None,
         respuestas: list[dict[str, Any]] | None = None,
+        tambien_responde_a: list[str] | None = None,
     ) -> str:
         self.adjuntos.append(adjuntos)
         self.prompts.append(prompt)
         rid = f"r{len(self.prompts)}"
-        self.store.set(
-            "runs", rid, {"session": session_id, "status": "done", "prompt": prompt}, None
-        )
+        run: dict[str, Any] = {"session": session_id, "status": "done", "prompt": prompt}
+        if responde_a:  # Lo que guarda el runner de verdad, para que el chat las marque
+            run.update(
+                respondeA=responde_a,
+                respuestas=respuestas,
+                createdAt="2099-01-01T00:00:00Z",
+                **({"tambienRespondeA": tambien_responde_a} if tambien_responde_a else {}),
+            )
+        self.store.set("runs", rid, run, None)
         return rid
 
     async def subscribe(self, session_id: str) -> AsyncIterator[dict[str, Any]]:

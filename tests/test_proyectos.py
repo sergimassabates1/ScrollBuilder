@@ -334,3 +334,18 @@ def test_la_config_de_los_runs_se_reescribe(casa: Path) -> None:
     proyectos.anadir(cfg, ruta, str(_carpeta(casa, "web")))
     runner.config_cambiada()
     assert list(cargar_config(efectiva).scopes) == ["web"]
+
+
+def test_sin_proyectos_los_plugins_van_a_su_carpeta(casa: Path) -> None:
+    cfg, ruta = _config(casa)
+    assert proyectos.anadir_plugins(cfg, ruta) == "plugins"
+    assert proyectos.anadir_plugins(cfg, ruta) == "plugins"  # pulsar otra vez no duplica
+    assert [s.repo for s in cargar_config(ruta).scopes.values()] == [casa / "scrollbuilder-plugins"]
+
+
+def test_con_proyectos_no_se_anade_la_carpeta_de_plugins(casa: Path) -> None:
+    cfg, ruta = _config(casa)
+    proyectos.anadir(cfg, ruta, str(_carpeta(casa, "web")))
+    assert proyectos.anadir_plugins(cfg, ruta) is None
+    assert proyectos.anadir_plugins(Config(), None) is None
+    assert not (casa / "scrollbuilder-plugins").exists()

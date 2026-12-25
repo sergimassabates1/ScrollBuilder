@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import modelos, modelos_web
+from bandeja import modelos, modelos_web, opencode
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -39,3 +39,44 @@ def test_elegir_la_secundaria_para_todo_cambiar_una_y_deshacer(
         assert o["misma"] == "opencode-go"  # las dos de Go: el general no enseña otra cosa
     par = modelos.orden(modelos.leer(store))
     assert par["codigo"] == ["sonnet", None] and par["resumen"] == ["haiku", None]
+
+
+def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si Claude saliera antes que los demás, el menú saltaría al llegar el resto; si el esfuerzo
+    no viajara con el mensaje, el control no haría nada."""
+    niveles = opencode.ESFUERZOS_CLAUDE
+    fichas = [
+        ("glm-5.4", "GLM 5.4"),
+        ("minimax-m4", "MiniMax M4"),
+        ("kimi-k3.2-flash", "Kimi K3.2"),
+    ]
+    go = [modelos_web._ficha(f"opencode-go/{i}", n, "", ("low", "high", "max")) for i, n in fichas]
+    zen = [modelos_web._ficha("opencode/x", "GPT X", "2 / 10 $ por M")]
+    claude = [modelos_web._ficha(m, m, "", niveles) for m in modelos.MODELOS]
+    grupos = [
+        modelos_web._grupo("claude", "suscripcion", claude, nombre="Claude"),
+        modelos_web._grupo("opencode-go", "suscripcion", go),
+        modelos_web._grupo("opencode", "api", zen, "Créditos aparte."),
+    ]
+
+    monkeypatch.setattr(modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": grupos})
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        v = guion("selector_navegador.js", url, carpeta_capturas(tmp_path))
+    assert v["errores"] == []
+    for ancho in ("390", "1280"):
+        o = v[ancho]
+        assert o["antes"] == {"cargador": True, "modelos": 0}, o  # nada a medias
+        assert o["grupos"] == ["Claude", "OpenCode Go", "OpenCode Zen"]
+        assert o["accesos"][0] == "Incluido en tu suscripción" and len(o["accesos"]) == 2
+        assert o["puntos"] == 7 and "$" not in o["grafico"]  # Zen no gasta suscripción
+        assert o["dentro"] and o["lista"] and not o["desborda"] and o["pisadas"] == 0, o
+        assert o["elegido"] == "opencode-go/glm-5.4" and o["abierto"]
+        assert o["niveles"] == ["auto", "low", "high", "max"]
+        assert o["boton"].endswith("· Alto") and o["otro"] == "auto"
+        assert o["enviado"] == {
+            "model": "opencode-go/glm-5.4",
+            "effort": {"opencode-go/glm-5.4": "high"},
+        }

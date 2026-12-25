@@ -1,0 +1,83 @@
+/* Vista «Registro de llamadas». Solo los tokens de bandeja/DESIGN.md, .btn y .pill; el color marca
+   estado (error, mejora, voto). En el móvil la lista y el detalle se apilan. */
+.llv{display:flex;flex-direction:column;gap:12px;max-width:1100px;margin:0 auto;padding:16px 16px 28px;min-width:0}
+.llv-cab{display:flex;align-items:flex-start;gap:8px}
+.llv-tit{margin:0;font-size:14px;font-weight:600}
+.llv-sub{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.llv-sec{margin:8px 0 0;font-size:12px;font-weight:600;color:var(--muted)}
+.llv-estado{margin:0;padding:8px 12px;border-left:3px solid var(--urgent);background:var(--urgent-soft);border-radius:0 8px 8px 0;font-size:13px}
+.llv-vacio{margin:0;padding:12px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13px}
+.llv-mejoras-lista{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.llv-mejora{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t a" "m a";gap:0 10px;align-items:center;min-height:44px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.llv-mejora.hecha{opacity:.55}
+.llv-mejora-t{grid-area:t;overflow-wrap:anywhere}
+.llv-mejora-m{grid-area:m;font:400 11.5px var(--mono);color:var(--muted)}
+.llv-mejora .btn{grid-area:a}
+.llv-cuerpo{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+.llv-lista{display:flex;flex-direction:column;border-top:1px solid var(--line);min-width:0}
+.llv-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.llv-item:hover{background:var(--panel)}
+.llv-item.sel{background:var(--panel);box-shadow:inset 3px 0 0 var(--accent)}
+.llv-item-f{font-weight:600;font-size:13px}
+.llv-item-d{font:500 11.5px var(--mono);color:var(--muted)}
+.llv-item-n,.llv-item-l{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.llv-detalle{display:flex;flex-direction:column;gap:8px;min-width:0}
+.llv-det-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.llv-det-cab h3{margin:0;font:600 13px var(--mono);overflow-wrap:anywhere}
+.llv-det-m{font-size:12px;color:var(--muted)}
+.llv-det-cab .spacer{flex:1}
+.llv-audio{width:100%;max-width:520px}
+.llv-linea{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.llv-ev{display:grid;grid-template-columns:52px 96px minmax(0,1fr);grid-template-areas:"t q x" "t q v";gap:0 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.llv-t{grid-area:t;font:500 11.5px var(--mono);color:var(--faint)}
+.llv-quien{grid-area:q;font-weight:600;font-size:12px}
+.llv-texto{grid-area:x;min-width:0;overflow-wrap:anywhere}
+.llv-vot{grid-area:v;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}
+.llv-comentario{min-width:0;flex:1 1 160px;min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px}
+.llv-voto{font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:999px;border:1px solid var(--line)}
+.llv-voto.bien{color:var(--ok);border-color:var(--ok)}
+.llv-voto.mal{color:var(--urgent);border-color:var(--urgent)}
+.llv-ev-error{background:var(--urgent-soft)}
+.llv-ev-error .llv-quien{color:var(--urgent)}
+.llv-ev-mejora{background:var(--warn-soft, var(--panel))}
+.llv-ev-mejora .llv-quien{color:var(--s-prog)}
+.llv-ev-herramienta .llv-texto{font:500 12px var(--mono)}
+.llv-ev-turno .llv-texto{grid-column:2 / -1}
+.llv-latencias{display:flex;flex-direction:column;gap:2px;font:400 12px var(--mono);color:var(--muted)}
+.llv-lat-cab{font-weight:600;color:var(--text)}
+.llv-nota{width:100%;min-height:72px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;font-size:13px;resize:vertical}
+.llv-acciones{display:flex;gap:8px}
+.llv-det-mejoras{display:flex;flex-direction:column;gap:4px}
+.llv-item-v{font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.llv-bien{color:var(--ok)}
+.llv-mal{color:var(--urgent)}
+.llv-sinvotos{color:var(--faint)}
+.llv-turnos{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.llv-turno{display:grid;grid-template-columns:58px minmax(0,1fr) auto;grid-template-areas:"t c v";gap:0 10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.llv-turno.bien{border-left:3px solid var(--ok);padding-left:8px}
+.llv-turno.mal{border-left:3px solid var(--urgent);padding-left:8px}
+.llv-turno-c{grid-area:c;min-width:0;display:flex;flex-direction:column;gap:6px}
+.llv-dijo{margin:0;font-size:14px;overflow-wrap:anywhere}
+.llv-chips{display:flex;flex-wrap:wrap;gap:6px}
+.llv-chip{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:11.5px;white-space:nowrap}
+.llv-c-mono{font-family:var(--mono)}
+.llv-c-ok{color:var(--ok);border-color:var(--ok)}
+.llv-c-aviso{color:var(--urgent);border-color:var(--urgent)}
+.llv-respuesta{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.llv-fallo{margin:0;font-size:12px;color:var(--urgent)}
+.llv-motivo .llv-comentario{width:100%;max-width:420px}
+.llv-turno-v{grid-area:v;display:flex;gap:6px}
+.llv-voto-b{min-height:32px;padding:0 14px}
+.llv-voto-b.marcado.bien{color:var(--ok);border-color:var(--ok)}
+.llv-voto-b.marcado.mal{color:var(--urgent);border-color:var(--urgent)}
+.llv-tecnico{margin-top:4px;font-size:12.5px}
+.llv-tecnico summary{cursor:pointer;color:var(--muted);padding:6px 0}
+@media (max-width:820px){
+  .llv-turno{grid-template-columns:62px minmax(0,1fr);grid-template-areas:"t c" ". v"}
+  .llv-turno-v{margin-top:6px}
+  .llv-voto-b{min-height:44px;min-width:64px}
+  .llv-cuerpo{grid-template-columns:minmax(0,1fr)}
+  .llv-ev{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"t q" "x x" "v v"}
+}
+.llv a.btn{text-decoration:none}
+.llv a.btn:not(.pri){color:var(--text)}

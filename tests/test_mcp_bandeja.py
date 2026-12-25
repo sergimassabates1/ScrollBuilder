@@ -95,6 +95,7 @@ def test_tools_list_ofrece_preguntar_con_el_esquema_de_ask_user_question() -> No
         "visual_origen",
         "hicimos",
         "prueba",
+        "reversible",
         "multiSelect",
         "informativo",
         "options",

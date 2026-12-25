@@ -23,6 +23,8 @@ lista:
   tamaño del contexto con que arranca cada chat, en tramos. Sin una palabra de lo que se escribe.
 - `errores_dia`  qué falló ese día: pares (módulo o pantalla propia, tipo de error) y cuántas veces.
   Listas cerradas (`errores.py`); nunca el mensaje, la traza, la línea, rutas ni URL.
+- `respuestas_dia`  cuántas veces Claude, Codex u otro motor no contestó ese día y por qué (no
+  arrancó, se cortó, sin instalar, límite…), de listas cerradas. Nunca el mensaje ni el modelo.
 
 Cada envío lleva además: un identificador aleatorio (`uuid4`, creado al activar, sin relación con el
 equipo, la cuenta ni el usuario), la versión de la bandeja, el sistema (linux, macos o wsl) y la
@@ -63,7 +65,7 @@ from bandeja import __version__, errores, i18n
 log = logging.getLogger("bandeja.telemetria")
 
 ESQUEMA = 1
-AVISO_VERSION = 4  # sube si cambia lo que se manda o para qué: obliga a volver a preguntar
+AVISO_VERSION = 5  # sube si cambia lo que se manda o para qué: obliga a volver a preguntar
 ARCHIVO = "telemetria.json"
 RESPONSABLE = Path(__file__).with_name("telemetria_responsable.json")
 
@@ -139,6 +141,7 @@ PLUGINS = ("competidores", "reunion")
 AVISO_USO = 2
 AVISO_PLUGINS = 3
 AVISO_ERRORES = 4
+AVISO_RESPUESTAS = 5
 # Topes por día: un fallo en bucle no infla la cuenta ni el envío.
 ERRORES_MAX_VECES = 100  # de un mismo par (dónde, tipo)
 ERRORES_MAX_PARES = 20
@@ -232,6 +235,23 @@ def _errores(v: Any) -> bool:
     )
 
 
+def _respuestas(v: Any) -> bool:
+    """`[{motor, motivo, veces}]`, sin pares repetidos."""
+    return (
+        isinstance(v, list)
+        and 0 < len(v) <= len(errores.MOTORES) * len(errores.MOTIVOS)
+        and all(
+            isinstance(x, dict)
+            and set(x) == {"motor", "motivo", "veces"}
+            and _en(errores.MOTORES)(x["motor"])
+            and _en(errores.MOTIVOS)(x["motivo"])
+            and _entero(1, ERRORES_MAX_VECES)(x["veces"])
+            for x in v
+        )
+        and len({(x["motor"], x["motivo"]) for x in v}) == len(v)
+    )
+
+
 # evento -> {campo: validador}. Todos los campos son obligatorios.
 EVENTOS: dict[str, dict[str, Validador]] = {
     "init_paso": {"paso": _en(PASOS_INIT), "resultado": _en(RESULTADOS)},
@@ -240,6 +260,7 @@ EVENTOS: dict[str, dict[str, Validador]] = {
     "actualizacion": {"desde": _version, "a": _version},
     "activo": {},
     "errores_dia": {"dia": _dia, "n": _errores},
+    "respuestas_dia": {"dia": _dia, "n": _respuestas},
     "plugins": {"instalados": _plugins, "favoritos": _plugins},
     "vistas_dia": {"dia": _dia, "n": _contadores},
     "uso_dia": {
@@ -411,6 +432,7 @@ def _estado_nuevo() -> dict[str, Any]:
         "vistas": {},
         "uso": {},
         "errores": {},
+        "respuestas": {},
         "plugins": None,
         "plugins_enviado": None,
         "ultimo_activo": None,
@@ -666,6 +688,23 @@ class Telemetria:
             return False
         return True
 
+    def _cuenta_respuestas(self, d: Mapping[str, Any]) -> bool:
+        return d["estado"] == "activada" and (d["aviso"] or 0) >= AVISO_RESPUESTAS
+
+    def sin_respuesta(self, motor: str, motivo: str) -> None:
+        """Suma a hoy una vez que un motor no contestó (solo con el sí al aviso 5). Un motivo fuera
+        de la lista no se apunta."""
+        if motivo not in errores.MOTIVOS or not self._cuenta_respuestas(self._leer()):
+            return
+        par = f"{motor if motor in errores.MOTORES else 'otro'} {motivo}"
+        with self._abierto() as d:
+            if not self._cuenta_respuestas(d):
+                return
+            hoy = self.ahora().strftime("%Y-%m-%d")
+            _sumar(d["respuestas"].setdefault(hoy, {}), par, 1, ERRORES_MAX_VECES)
+            for viejo in sorted(d["respuestas"])[:-30]:  # nunca más de 30 días acumulados
+                del d["respuestas"][viejo]
+
     def _cuenta_plugins(self, d: Mapping[str, Any]) -> bool:
         return d["estado"] == "activada" and (d["aviso"] or 0) >= AVISO_PLUGINS
 
@@ -839,6 +878,14 @@ class Telemetria:
             ev = {"e": "errores_dia", "ts": f"{dia}T23:59Z", "dia": dia, "n": n}
             if dia < hoy and _es_valido(ev):  # un fichero tocado a mano no cuela
                 uso.append(ev)
+        for dia in sorted(d["respuestas"]) if self._cuenta_respuestas(d) else []:
+            n = [
+                dict(zip(("motor", "motivo"), par.split(" ", 1), strict=False), veces=veces)
+                for par, veces in sorted(d["respuestas"][dia].items())
+            ]
+            ev = {"e": "respuestas_dia", "ts": f"{dia}T23:59Z", "dia": dia, "n": n}
+            if dia < hoy and _es_valido(ev):  # un fichero tocado a mano no cuela
+                uso.append(ev)
         # Sin red durante semanas el envío crece: sale lo que cabe y el resto, en la vuelta siguiente.
         tamano = len(json.dumps(base, separators=(",", ":"), ensure_ascii=False)) + 400
         for ev in uso[: MAX_POR_ENVIO - len(base)]:
@@ -903,10 +950,19 @@ class Telemetria:
                     d2["uso"].pop(ev["dia"], None)
                 if ev["e"] == "errores_dia":
                     d2["errores"].pop(ev["dia"], None)
+                if ev["e"] == "respuestas_dia":
+                    d2["respuestas"].pop(ev["dia"], None)
                 if ev["e"] == "plugins":
                     estado = {k: ev[k] for k in ("instalados", "favoritos")}
                     d2["plugins_enviado"] = {"mes": hoy[:7], **estado}
-            resumidos = ("activo", "plugins", "vistas_dia", "uso_dia", "errores_dia")
+            resumidos = (
+                "activo",
+                "plugins",
+                "vistas_dia",
+                "uso_dia",
+                "errores_dia",
+                "respuestas_dia",
+            )
             n_pend = sum(1 for e in enviados if e["e"] not in resumidos)
             validos = [
                 e for e in d2["pendientes"] if _es_valido(e)
@@ -940,7 +996,7 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "se usa, qué skills y herramientas se usan más, cuántos tokens "
                 "cuesta cada conversación, si una actualización mejora o empeora "
                 "el uso, qué plugins de Scroll Builder se usan y cuántas veces falla "
-                "cada parte, para arreglarlo. Nada de lo que "
+                "cada parte o no te responde Claude o Codex, para arreglarlo. Nada de lo que "
                 "escribes. Está apagada hasta que digas que sí y la quitas cuando "
                 "quieras."
             )
@@ -956,7 +1012,8 @@ def aviso(r: Responsable) -> dict[str, Any]:
             ),
             i18n.t(
                 "Qué pasos de la instalación salieron bien o mal (python, uv, "
-                "claude, config, usuario, servicio, web, login), sin mensajes."
+                "claude, config, usuario, servicio, web, login), sin mensajes. En «claude» "
+                "cuenta si está instalado y si tiene la sesión iniciada."
             ),
             i18n.t("Los minutos entre terminar la instalación y tu primer chat respondido."),
             i18n.t("Las actualizaciones (versión de antes y de ahora)."),
@@ -985,6 +1042,12 @@ def aviso(r: Responsable) -> dict[str, Any]:
                 "propia, de qué tipo (por ejemplo, TypeError) y cuántas veces. Lo de "
                 "una extensión o un plugin cuenta como «extension», sin su nombre."
             ),
+            i18n.t(
+                "Cada día, cuántas veces Claude, Codex u otro motor no te respondió y "
+                "por qué, de una lista cerrada: no arrancó, se cortó, tardó demasiado, "
+                "el servicio estaba saturado, no está instalado, no has iniciado sesión "
+                "o llegaste a tu límite de uso."
+            ),
         ],
         "nunca": [
             i18n.t(
@@ -997,7 +1060,10 @@ def aviso(r: Responsable) -> dict[str, Any]:
             )
             + (f" ({i18n.t(r.encargado_ip)})" if r.encargado_ip else "")
             + ".",
-            i18n.t("Nada de tu sesión de Claude Code ni de tu cuenta de Anthropic."),
+            i18n.t(
+                "Nada que identifique tu cuenta de Anthropic u OpenAI (correo, plan, "
+                "claves), ni lo que hay dentro de tus sesiones de Claude Code o Codex."
+            ),
             i18n.t(
                 "De un fallo, ni su mensaje ni su traza, la línea, la ruta, la URL o "
                 "cualquier texto."
@@ -1005,7 +1071,8 @@ def aviso(r: Responsable) -> dict[str, Any]:
         ],
         "para_que": (
             i18n.t(
-                "Para detectar y arreglar fallos, medir si Scroll Builder se instala "
+                "Para detectar y arreglar fallos, ver qué te impide recibir respuesta, "
+                "medir si Scroll Builder se instala "
                 "y se actualiza sin "
                 "ayuda, cuánta gente lo usa, si cada versión nueva mejora el uso "
                 "respecto a la anterior y qué se usa más y cuánto pesa cada "

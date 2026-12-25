@@ -1,7 +1,7 @@
 // Vista Demos: elegir sitio, preparar, activar, abrir y apagar.
-// Uso: node demos_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
+// Uso: node demos_navegador.js <ruta de playwright> <url> <carpeta> <ancho> <fichero que suelta a Claude>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, ancho] = process.argv.slice(3);
+const [base, carpeta, ancho, suelta] = process.argv.slice(3);
 
 (async () => {
   const b = await chromium.launch();
@@ -59,6 +59,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.trasDejarlo = await sitioGuardado();
   await p.unroute("**/api/demos-sitio");
   await foto("3-preparando");
+  require("fs").writeFileSync(suelta, ""); // con el sitio ya de vuelta, Claude puede dejar la receta
   await estado("blog", "apagada");
   out.ejecuta = await fila("blog").locator(".dmo-ejecuta").textContent();
   await foto("4-lista");

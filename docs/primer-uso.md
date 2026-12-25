@@ -14,8 +14,10 @@ sin cifrar: no escribas ahí nada secreto.
 ## Primer uso y proyectos
 
 Al entrar por primera vez, **Chat** enseña «Empieza por aquí»: preguntar algo (sin proyecto),
-añadir un proyecto, conectar el móvil, [conectar GitHub](#github) y elegir [dónde corren tus demos](demos.md) (este paso se puede
-saltar solo). «Ahora no» la esconde en ese dispositivo.
+añadir un proyecto, conectar el móvil, elegir tus herramientas (agente, idioma, voz, imágenes y Gmail; cada una se cambia después en
+Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos](demos.md). Estos tres
+últimos se pueden saltar uno a uno. «Ahora no» la esconde en ese dispositivo.
+Para volver a verla, añade `?guia` al final de la dirección de Scroll Builder.
 
 Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
 añade desde esa guía o desde **Nueva conversación → Añadir proyecto…**: Scroll Builder propone los

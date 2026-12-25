@@ -115,6 +115,7 @@ leerConVersion:function(){return pedir("datos.leer",{version:true});},
 guardar:function(obj,version){var a={datos:obj};if(version!==undefined)a.version=version;
 return pedir("datos.guardar",a);},
 proponer:function(texto){return pedir("chat.proponer",{texto:texto});},
+avisar:function(a){return pedir("avisos.programar",a||{});},
 redes:function(){return pedir("redes.ver",{});},
 conectarRed:function(red){return pedir("redes.conectar",{red:red});},
 publicar:function(p){return pedir("redes.publicar",p||{});},
@@ -590,6 +591,10 @@ def rutas(
         url = await hilo(_publicar, id_, _privado(c), c.get("huella"), crear)
         return JSONResponse({"url": url})
 
+    async def avisos(_: Request) -> Response:
+        """Los avisos de plugins cuya hora ha llegado: la web abierta los enseña."""
+        return JSONResponse({"avisos": await hilo(plugins.avisos_vencidos, time())})
+
     def get(ruta: str, fn: Handler) -> Route:
         return Route(ruta, protegido(False)(fn))
 
@@ -599,6 +604,7 @@ def rutas(
     return [
         get("/api/plugins", lista),
         get("/api/plugins/recomendados", recomendados),
+        get("/api/plugins/avisos", avisos),
         get("/api/plugins/cifras", cifras),
         get("/api/plugins/estrellas", totales_estrellas),
         get("/api/plugins/catalogo", catalogo),
@@ -644,6 +650,22 @@ def _para_chats(plugins: Plugins) -> list[PaqueteClaude]:
     ]
 
 
+def _avisos_push(cfg: Config, ahora: datetime) -> list[tuple[str, dict[str, Any]]]:
+    """Los mismos avisos, al móvil o al escritorio con Scroll Builder cerrado."""
+    return [
+        (
+            a["clave"],
+            {
+                "title": a["nombre"],
+                "body": a["texto"],
+                "tag": f"sb-pl-{a['plugin']}",
+                "vista": f"p-{a['plugin']}",
+            },
+        )
+        for a in Plugins(cfg.data_dir).avisos_vencidos(ahora.timestamp())
+    ]
+
+
 def extension(
     cfg: Config,
     *,
@@ -654,6 +676,7 @@ def extension(
 ) -> Extension:
     return Extension(
         nombre="plugins",
+        avisos_push=lambda _n, _s, ahora: _avisos_push(cfg, ahora),
         rutas=lambda n: rutas(n, github, gh, telemetria, pedir_estrellas),
         vistas=(
             Vista(

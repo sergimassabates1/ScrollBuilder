@@ -120,7 +120,7 @@ wheels = [
 
 [[package]]
 name = "bandeja"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -129,12 +129,10 @@ dependencies = [
     { name = "starlette" },
     { name = "tzdata" },
     { name = "uvicorn" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
-llamada = [
-    { name = "websockets" },
-]
 reunion = [
     { name = "faster-whisper" },
     { name = "sherpa-onnx" },
@@ -142,7 +140,6 @@ reunion = [
 voz = [
     { name = "faster-whisper" },
     { name = "sherpa-onnx" },
-    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -152,6 +149,7 @@ dev = [
     { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -166,8 +164,7 @@ requires-dist = [
     { name = "starlette", specifier = ">=0.41" },
     { name = "tzdata", specifier = ">=2024.1" },
     { name = "uvicorn", specifier = ">=0.32" },
-    { name = "websockets", marker = "extra == 'llamada'", specifier = ">=13" },
-    { name = "websockets", marker = "extra == 'voz'", specifier = ">=13" },
+    { name = "websockets", specifier = ">=13" },
 ]
 provides-extras = ["voz", "reunion", "llamada"]
 
@@ -178,6 +175,7 @@ dev = [
     { name = "numpy", specifier = ">=2" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
+    { name = "websockets", specifier = ">=13" },
 ]
 
 [[package]]

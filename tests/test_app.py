@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import pesos
+from bandeja import git_tareas, pesos
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
@@ -1397,10 +1397,12 @@ PREGUNTA = [
 RESPUESTAS = [{"header": "Color", "elegidas": ["Azul"], "otra": "", "nota": "el de siempre"}]
 
 
-def _con_pregunta(entorno: Any, scope: str = "web") -> str:
-    """Una conversación cuyo último run acabó con una pregunta con botones sin contestar."""
+def _con_pregunta(entorno: Any, scope: str = "web", n: int = 1) -> str:
+    """Una conversación cuyo último run acabó con `n` preguntas con botones sin contestar (`q1`…
+    `q<n>`), como las deja el runner: la última en `tool` y las anteriores en `tambien`."""
     store, runner, *_ = entorno
     sid = runner.new_session(scope, "Logo de Mi web", None, f"{scope}-cos")
+    ids = [f"q{k}" for k in range(1, n + 1)]
     store.set(
         "runs",
         "rQ",
@@ -1411,12 +1413,8 @@ def _con_pregunta(entorno: Any, scope: str = "web") -> str:
             "createdAt": "2026-11-20T10:00:00Z",
             "endedAt": "2026-11-20T10:01:00Z",
             "steps": [
-                {
-                    "type": "tool",
-                    "id": "q1",
-                    "name": "mcp__bandeja__preguntar",
-                    "pregunta": PREGUNTA,
-                }
+                {"type": "tool", "id": i, "name": "mcp__bandeja__preguntar", "pregunta": PREGUNTA}
+                for i in ids
             ],
         },
         None,
@@ -1425,7 +1423,14 @@ def _con_pregunta(entorno: Any, scope: str = "web") -> str:
     store.update(
         "sessions",
         sid,
-        {"preguntaPendiente": {"run": "rQ", "tool": "q1", "at": "2026-11-20T10:01:00Z"}},
+        {
+            "preguntaPendiente": {
+                "run": "rQ",
+                "tool": ids[-1],
+                **({"tambien": ids[:-1]} if n > 1 else {}),
+                "at": "2026-11-20T10:01:00Z",
+            }
+        },
         doc["version"],
     )
     return str(sid)
@@ -1496,7 +1501,7 @@ def test_responder_dos_veces_a_la_misma_pregunta_es_409(entorno: Any) -> None:
 def test_un_grupo_de_preguntas_se_contesta_con_un_solo_mensaje(entorno: Any) -> None:
     """`respondeA` con la lista de ids cierra varias preguntas de la conversación a la vez."""
     _, runner, *_ = entorno
-    sid = _con_pregunta(entorno)
+    sid = _con_pregunta(entorno, n=3)
     c = _cliente(entorno)
     csrf = _login(c)
     cuerpo = {
@@ -1518,7 +1523,7 @@ def test_un_grupo_de_preguntas_se_contesta_con_un_solo_mensaje(entorno: Any) -> 
     resp = next(m for m in hist if m.get("respondeA") == "q1")
     assert resp["tambienRespondeA"] == ["q2", "q3"]
     # ninguna de las tres se puede volver a contestar, ni suelta ni en otro grupo
-    for otro in ("q2", ["q3", "q9"]):
+    for otro in ("q2", ["q3", "q1"]):
         r2 = c.post(
             f"/api/sesiones/{sid}/mensajes",
             json={"texto": "x", "respondeA": otro},
@@ -1550,10 +1555,10 @@ def test_un_grupo_admite_hasta_seis_respuestas_y_una_pregunta_sola_sigue_con_cua
     entorno: Any,
 ) -> None:
     _, runner, *_ = entorno
-    sid = _con_pregunta(entorno)
+    sid = _con_pregunta(entorno, n=6)
     c = _cliente(entorno)
     csrf = _login(c)
-    seis = {"texto": "x", "respondeA": [f"q{k}" for k in range(6)], "respuestas": RESPUESTAS * 6}
+    seis = {"texto": "x", "respondeA": [f"q{k}" for k in range(1, 7)], "respuestas": RESPUESTAS * 6}
     assert (
         c.post(f"/api/sesiones/{sid}/mensajes", json=seis, headers={"x-csrf": csrf}).status_code
         == 200
@@ -2122,6 +2127,32 @@ def test_el_mismo_cid_con_otro_cuerpo_no_devuelve_la_respuesta_vieja(entorno: An
     assert igual.status_code == 200 and igual.json() == ok.json()
 
 
+def test_dos_tarjetas_pendientes_de_una_conversacion_salen_como_dos_cartas_sueltas(
+    entorno: Any,
+) -> None:
+    """Cada llamada a `preguntar` sin contestar es una carta de `preguntas_chat`, en orden."""
+    sid = _con_pregunta(entorno, n=2)
+    c = _cliente(entorno)
+    _login(c)
+    cartas = c.get("/api/bandeja").json()["preguntas_chat"]
+    assert [p["id"] for p in cartas] == ["q1", "q2"]
+    assert {p["session"] for p in cartas} == {sid} and {p["run"] for p in cartas} == {"rQ"}
+    assert [p["key"] for p in cartas] == ["c:q1", "c:q2"]
+
+
+def test_un_grupo_con_una_pregunta_de_otra_conversacion_es_400(entorno: Any) -> None:
+    _, runner, *_ = entorno
+    sid = _con_pregunta(entorno, n=2)
+    c = _cliente(entorno)
+    csrf = _login(c)
+    r = c.post(
+        f"/api/sesiones/{sid}/mensajes",
+        json={"texto": "x", "respondeA": ["q1", "ajena"], "respuestas": RESPUESTAS * 2},
+        headers={"x-csrf": csrf},
+    )
+    assert r.status_code == 400 and runner.starts == []
+
+
 def test_el_espacio_se_guarda_al_abrir_el_chat_y_solo_se_puede_quitar(entorno: Any) -> None:
     store = entorno[0]
     c = _cliente(entorno)
@@ -2136,3 +2167,31 @@ def test_el_espacio_se_guarda_al_abrir_el_chat_y_solo_se_puede_quitar(entorno: A
     assert c.patch(ruta, json={"espacio": "otro"}, headers=h).status_code == 400
     assert c.patch(ruta, json={"espacio": None}, headers=h).status_code == 200
     assert "espacio" not in store.get("sessions", sid)["data"]
+
+
+def test_el_esfuerzo_se_guarda_por_modelo_y_no_admite_inventos(entorno: Any) -> None:
+    """Si poner el de un modelo borrara el de otro, o entrara un nivel que el CLI no conoce, el
+    mensaje siguiente saldría con otro esfuerzo del que se ve, o fallaría."""
+    c = _cliente(entorno)
+    csrf = _login(c)
+    sid = _nueva(c, csrf, effort={"opus": "high"})
+    assert _patch(c, csrf, sid, {"effort": {"sonnet": "low"}}).status_code == 200
+    r = _patch(c, csrf, sid, {"model": "opus", "effort": {"sonnet": None}})
+    assert r.json()["data"]["esfuerzo"] == {"opus": "high"}
+    for mal in ({"opus": "none"}, {"opus": "--x"}, {"nadie": "low"}, {}, "high"):
+        assert _patch(c, csrf, sid, {"effort": mal}).status_code == 400, mal
+
+
+def test_cerrar_desde_la_web_con_el_pr_abierto_se_rechaza(
+    entorno: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = entorno[0]
+    store.set("tasks", "P-1", {"status": "frontier", "owner": "yo", "scope": "x"}, None)
+    motivo = "P-1: el PR #7 sigue sin fusionar"
+    monkeypatch.setattr(git_tareas, "motivo_no_cerrar", lambda *a: motivo)
+    c = _cliente(entorno)
+    h = {"x-csrf": _login(c)}
+    cuerpo = {"if_version": 1, "cambios": {"status": "done"}}
+    r = c.patch("/api/tareas/P-1", json=cuerpo, headers=h)
+    assert r.status_code == 400 and motivo in r.text
+    assert store.get("tasks", "P-1")["data"]["status"] == "frontier"

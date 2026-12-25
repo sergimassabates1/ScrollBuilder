@@ -35,8 +35,9 @@ from typing import Any
 
 from bandeja import codex, git_proyectos, pedir_permiso
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
-from bandeja.config import Config, GitPermisos, dir_config
+from bandeja.config import Config, GitPermisos, carpetas_reales, dir_config
 from bandeja.pedir_permiso import NOMBRE_COMPLETO as PEDIR_PERMISO
+from bandeja.plugins import carpeta_propia
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.store import Store
 from bandeja.visuales import NOMBRE_COMPLETO as MOSTRAR
@@ -226,7 +227,7 @@ def carpetas_escribibles(cfg: Config, data: Path, repo: Path | None) -> list[Pat
     """Donde la bandeja puede editar: datos, carpetas de los proyectos, las de `add_dirs`
     (worktrees…) y scratch: `cfg.scratch` si está definido y, si no, todo `/tmp`."""
     candidatas = [data, *([repo] if repo else []), *(s.repo for s in cfg.scopes.values())]
-    candidatas += [*cfg.add_dirs, cfg.scratch or Path("/tmp")]
+    candidatas += [*cfg.add_dirs, cfg.scratch or Path("/tmp"), carpeta_propia()]
     vistas: list[Path] = []
     for p in candidatas:
         if p not in vistas:
@@ -372,17 +373,27 @@ def _como_se_nombra(ruta: Path) -> list[Path]:
     """La ruta, la de destino si pasa por un enlace y la que usa ese enlace. La config guarda las
     rutas ya resueltas: con `~/.config` enlazada, `~/.config/bandeja/…` hay que rehacerla."""
     formas = [ruta, ruta.resolve()]
-    for base in (dir_config(), dir_config().parent, Path.home()):
+    reales = [p for real in carpetas_reales()[:1] for p in (real, real.parent)]
+    for base in (dir_config(), dir_config().parent, *reales, Path.home()):
         real = base.resolve()
         if real != base and formas[1].is_relative_to(real):
             formas.append(base / formas[1].relative_to(real))
     return list(dict.fromkeys(formas))
 
 
+def _ficheros_secretos(cfg: Config) -> list[Path]:
+    """Los de esta bandeja y, en la prueba, también los de la instalación de verdad."""
+    ficheros = [cfg.auth_path, cfg.claves_opencode, cfg.push]
+    for real in carpetas_reales()[:1]:
+        ficheros += [real / "auth.json", real / "webpush.json"]
+    return ficheros
+
+
 def secretos_rutas(cfg: Config) -> list[Path]:
     """Las mismas rutas secretas, como rutas (para la sandbox de Codex)."""
-    ficheros = (cfg.auth_path, cfg.claves_opencode, cfg.push)
+    ficheros = _ficheros_secretos(cfg)
     carpetas = [dir_config() / "secretos", cfg.auth_path.parent / "secretos"]
+    carpetas += [real / "secretos" for real in carpetas_reales()[:1]]
     carpetas += [f.parent for f in (cfg.claves_path, *ficheros) if f.parent.name == "secretos"]
     return list(dict.fromkeys([*ficheros, *carpetas]))
 
@@ -392,7 +403,7 @@ def secretos_deny(cfg: Config) -> list[str]:
     firma la cookie de la web), las claves de OpenCode y del push y las carpetas de secretos (ahí
     está el token del túnel) y la credencial de Codex. Por ruta, no por nombre. De mejor esfuerzo,
     como las claves."""
-    ficheros = (cfg.auth_path, cfg.claves_opencode, cfg.push, codex.casa() / "auth.json")
+    ficheros = (*_ficheros_secretos(cfg), codex.casa() / "auth.json")
     carpetas = [r for r in secretos_rutas(cfg) if r.name == "secretos"]
     reglas: list[str] = []
     for ruta in (f for fichero in ficheros for f in _como_se_nombra(fichero)):
@@ -432,7 +443,7 @@ def reglas_nucleo(
     allow += allow_git
     allow += allow_extra
     # Nunca `rm -rf` sobre el home, el repo de datos ni las carpetas de los proyectos
-    protegidas = (Path.home(), data, *(s.repo for s in cfg.scopes.values()))
+    protegidas = (Path.home(), data, carpeta_propia(), *(s.repo for s in cfg.scopes.values()))
     # Sin esto, `cd ../_worktrees/x && …` o `cd /tmp && …` (fuera del cwd) se bloquea aunque `cd`
     # esté permitido: Claude Code no deja cambiar a una carpeta que no sea de trabajo.
     carpetas = [str(p) for p in carpetas_escribibles(cfg, data, repo) if p not in (data, repo)]

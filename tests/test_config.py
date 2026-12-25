@@ -10,6 +10,7 @@ from bandeja.config import (
     modelo_para,
     ruta_config,
 )
+from bandeja.entorno import scrubbed_env
 
 
 @pytest.fixture
@@ -222,3 +223,14 @@ def test_ruta_config_respeta_el_entorno(tmp_path: Path, monkeypatch: pytest.Monk
 def test_los_datos_van_a_xdg_data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "datos"))
     assert Config().data_dir == (tmp_path / "datos" / "bandeja").resolve()
+
+
+@pytest.mark.parametrize(("linea", "quita"), [("", False), ("quitar_claves_api = true", True)])
+def test_la_clave_de_api_solo_se_quita_si_se_pide(
+    linea: str, quita: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-mia")
+    ruta = tmp_path / "config.toml"
+    ruta.write_text(linea, encoding="utf-8")
+    cargar_config(ruta)
+    assert ("ANTHROPIC_API_KEY" not in scrubbed_env({})) is quita

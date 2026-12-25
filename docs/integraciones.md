@@ -81,4 +81,9 @@ ruta en `$BANDEJA_OPENCODE_BIN`) y, salvo para los modelos gratis de Zen, una cl
 - `opencode` corre con su propio estado (`~/.local/state/bandeja/opencode`): no toca tu login de
   `opencode`, y el modelo no ve las claves ni los datos de Scroll Builder (ni en variables ni en
   carpetas enlazadas). Un `bash` del modelo sigue corriendo con tu usuario: úsalo con repos tuyos.
+- Trabaja en la carpeta del proyecto y en las mismas carpetas extra que Claude (`add_dirs`, tus otros
+  proyectos, los temporales), salvo las que contengan los datos o las claves de Scroll Builder, y lee
+  los adjuntos del chat. Lo demás se le niega, y sigue sin ello. Estas reglas (`external_directory` y
+  la lectura de `*.env`) mandan sobre las del `opencode.json` del proyecto: para abrir otra carpeta,
+  añádela a `add_dirs`. Tampoco abre los ficheros sueltos de tus skills personales de Claude.
 - Un run de OpenCode no tiene las skills ni las herramientas de Scroll Builder (`preguntar`, `mostrar`).

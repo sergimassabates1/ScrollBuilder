@@ -41,6 +41,7 @@ from bandeja import (
     recordatorios,
     repetidas,
     valoraciones,
+    vencimientos,
 )
 from bandeja.aprendizajes_web import con_aprendizajes
 from bandeja.extensiones import Extension, Nucleo, Vista
@@ -115,6 +116,12 @@ def extension(cfg: Config) -> Extension:
         return mazo
     fabrica = lambda _cfg: editor.enganchar(mazo)  # noqa: E731
     # recordatorios, repetidas, valorar de un toque y «Lo que he aprendido de ti»
-    for sumar in (con_aprendizajes, recordatorios.enganchar, repetidas.enganchar):
+    # vencimientos, el último: ordena lo que los demás dejan en el Feed
+    for sumar in (
+        con_aprendizajes,
+        recordatorios.enganchar,
+        repetidas.enganchar,
+        vencimientos.enganchar,
+    ):
         fabrica = sumar(fabrica)
     return valoraciones.enganchar(fabrica)(cfg)

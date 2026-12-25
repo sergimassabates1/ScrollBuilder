@@ -162,6 +162,8 @@ def test_carpetas_escribibles_sin_repetidos(cfg: Config) -> None:
     carpetas = carpetas_escribibles(cfg, Path("/d"), repo)
     assert len(carpetas) == len(set(carpetas))
     assert carpetas[0] == Path("/d")
+    # un chat de cualquier proyecto puede editar los plugins propios
+    assert Path.home() / "scrollbuilder-plugins" in carpetas
 
 
 @pytest.mark.parametrize(

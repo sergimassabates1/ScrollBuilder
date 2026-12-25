@@ -56,8 +56,8 @@ CAMPOS_CORREO = ("email", "clave")
 CATALOGO: dict[str, dict[str, Any]] = {
     "claude": {
         "categoria": "Modelos de IA",
-        "logo": "claude.svg",
-        "color": "#D97757",
+        "logo": "claude-c.svg",
+        "color": None,
         "descripcion": "Chat y equipo, por la suscripción",
         "alta": [],
     },

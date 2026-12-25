@@ -2,6 +2,8 @@
 
 - `GET /api/proyectos/candidatos`: repos git del equipo que aún no son proyectos.
 - `POST /api/proyectos` `{ruta, nombre?}`: añade la carpeta (`proyectos.py`).
+- `POST /api/proyectos/plugins`: sin proyectos, añade la carpeta de los plugins propios; `{id}`
+  (null si ya hay otros).
 """
 
 from __future__ import annotations
@@ -44,7 +46,15 @@ def rutas(
         al_anadir()
         return JSONResponse({"id": sid, "name": nombre})
 
+    @protegido(True)
+    async def plugins(request: Request) -> Response:
+        sid = await asyncio.to_thread(proyectos.anadir_plugins, cfg, config_ruta)
+        if sid:
+            al_anadir()
+        return JSONResponse({"id": sid})
+
     return [
+        Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
         Route("/api/proyectos", nuevo, methods=["POST"]),
     ]

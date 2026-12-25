@@ -2,8 +2,9 @@
 
 Encendido en Ajustes («Redactar mejor las cartas»), cada pregunta de tarea o de conversación se
 reescribe con la suscripción de la persona (`claude -p` de un turno, sin herramientas, sin sesión
-y sin claves de API, con el modelo del tipo «Resumen de textos»). Cambia solo lo que se ve: las
-opciones son las mismas, en el mismo orden, y al contestar se manda la original.
+con la entrada de siempre a Claude Code, con el modelo del tipo «Resumen de textos»). Cambia
+solo lo que se ve: las opciones son las mismas, en el mismo orden, y al contestar se manda la
+original.
 
 - Una llamada por versión de la pregunta y como mucho `TOPE_HORA` por hora.
 - La carta se esconde como mucho `PLAZO_S` mientras se redacta. Si falla, no hay cupo o la salida

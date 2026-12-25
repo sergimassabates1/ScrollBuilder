@@ -1,4 +1,4 @@
-"""La lógica del aviso de coste del chat, con `node --test` (tests/js/coste.test.js)."""
+"""Qué modelos marca el selector como caros, con `node --test` (tests/js/coste.test.js)."""
 
 import shutil
 import subprocess

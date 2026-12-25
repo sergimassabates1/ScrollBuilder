@@ -421,6 +421,7 @@ def test_ningun_campo_admite_texto_libre() -> None:
         "vistas_dia",
         "uso_dia",
         "errores_dia",
+        "respuestas_dia",
     }
 
 
@@ -906,7 +907,7 @@ def test_el_aviso_nuevo_vuelve_a_preguntar_a_quien_dijo_que_si(tmp_path: Path) -
     d = json.loads(t.ruta.read_text())
     d["aviso"] = 1
     t.ruta.write_text(json.dumps(d))
-    assert telemetria.AVISO_VERSION == 4 and t.pregunta() is True
+    assert telemetria.AVISO_VERSION == 5 and t.pregunta() is True
 
 
 def test_de_los_plugins_solo_se_cuentan_los_de_la_bandeja_y_solo_con_el_si(tmp_path: Path) -> None:

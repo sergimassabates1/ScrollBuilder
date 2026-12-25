@@ -41,6 +41,17 @@ def test_el_catalogo_agrupa_por_acceso_y_no_ofrece_lo_que_no_se_puede_usar(
     assert [m["ref"] for m in grupos["ollama"]["modelos"]] == ["ollama/qwen3:8b"]
     assert grupos["opencode-go"]["modelos"] == [] and "clave" in grupos["opencode-go"]["nota"]
     assert [m["ref"] for m in grupos["claude"]["modelos"]] == ["opus", "sonnet"]
+    # Lo que pinta el gráfico y el control de esfuerzo; Sonnet 5.6 aún va con la nota de la 5.5.
+    opus, sonnet = grupos["claude"]["modelos"]
+    assert opus["esfuerzos"] == ["low", "medium", "high", "xhigh", "max"]
+    assert opus["calidad"] > sonnet["calidad"] and (opus["gasto"], sonnet["gasto"]) == (2, 1)
+    assert d["notas"]["licencia"] == "CC BY 4.0"  # la licencia pide decir de dónde sale la nota
+    caro, barato = (
+        modelos_web._ficha("opencode-go/glm-5.4", "", entrada=1.4, salida=4.4, limite=n)["gasto"]
+        for n in (15, 60)
+    )
+    assert caro == pytest.approx(4 * barato, rel=0.01)  # con menos límite, la bolsa dura menos
+    assert not opus["notaDe"] and "5.5" in sonnet["notaDe"]
 
 
 def test_un_local_apagado_lo_dice_y_no_llama_a_nadie(

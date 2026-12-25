@@ -14,6 +14,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bandeja.esperas import ids_pendientes, pendiente_sin
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger(__name__)
@@ -65,10 +66,14 @@ def cerrar_pregunta(store: Store, sid: str, tool: str) -> None:
     if doc is None:
         return
     pend = doc["data"].get("preguntaPendiente")
-    if not isinstance(pend, dict) or pend.get("tool") != tool:
+    if tool not in ids_pendientes(pend):
         return
+    nueva = pendiente_sin(pend, [tool])  # Las otras cartas de la conversación siguen
     try:
-        _actualizar(store, sid, {"preguntaPendiente": {"__delete__": True}})
+        if nueva is not None:
+            _actualizar(store, sid, {"preguntaPendiente": nueva})
+        else:
+            _actualizar(store, sid, {"preguntaPendiente": {"__delete__": True}})
     except VersionConflict:
         log.warning("no se pudo cerrar la pregunta pendiente de la sesión %s", sid)
 

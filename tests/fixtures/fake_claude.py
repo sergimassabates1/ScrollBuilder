@@ -9,8 +9,8 @@ error, como podría hacer `claude` al pararlo), FAKE_CLAUDE_CONTEXTO=<tokens> (u
 principal con ese uso de contexto y otro de un subagente, que no cuenta). Con «/compact» por stdin
 emite solo la compactación, FAKE_CLAUDE_AGENT=1 (lanza un subagente con sus
 eventos task_* y su informe en tool_use_result, como Claude Code 2026-11), FAKE_CLAUDE_PREGUNTA=1
-(llama a mcp__bandeja__preguntar con una pregunta válida si el prompt dice «elige»),
-FAKE_CLAUDE_RESULTADO=<texto> (el `result` final en vez de «Hola»), FAKE_CLAUDE_SILENCIO=1
+(llama a mcp__bandeja__preguntar con una pregunta válida si el prompt dice «elige»; con N, N veces:
+toolu_q1…N), FAKE_CLAUDE_RESULTADO=<texto> (el `result` final en vez de «Hola»), FAKE_CLAUDE_SILENCIO=1
 (empieza el turno y se queda callado sin dar `result`: una sesión colgada), FAKE_CLAUDE_API_ERROR=<texto>
 (el `result` es un error de la API, como los de los logs reales: subtype `success` con is_error),
 FAKE_CLAUDE_FONDO=comando|subagente (antes del `result` anuncia una tarea de fondo viva y, tras él,
@@ -432,40 +432,42 @@ if os.environ.get("FAKE_CLAUDE_PREGUNTA") and "elige" in stdin.lower():
             }
         ]
     }
-    emit(
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "toolu_q1",
-                        "name": "mcp__bandeja__preguntar",
-                        "input": pregunta,
-                    }
-                ]
-            },
-            "parent_tool_use_id": None,
-            "session_id": sid,
-        }
-    )
-    emit(
-        {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": "toolu_q1",
-                        "content": [{"type": "text", "text": "Pregunta enviada al usuario."}],
-                    }
-                ],
-            },
-            "parent_tool_use_id": None,
-            "session_id": sid,
-        }
-    )
+    n_preguntas = max(1, int(os.environ["FAKE_CLAUDE_PREGUNTA"] or 1))
+    for k in range(n_preguntas):
+        emit(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": f"toolu_q{k + 1}",
+                            "name": "mcp__bandeja__preguntar",
+                            "input": pregunta,
+                        }
+                    ]
+                },
+                "parent_tool_use_id": None,
+                "session_id": sid,
+            }
+        )
+        emit(
+            {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": f"toolu_q{k + 1}",
+                            "content": [{"type": "text", "text": "Pregunta enviada al usuario."}],
+                        }
+                    ],
+                },
+                "parent_tool_use_id": None,
+                "session_id": sid,
+            }
+        )
 if os.environ.get("FAKE_CLAUDE_AGENT"):
     agente = {"description": "Revisa el PR", "subagent_type": "critico", "prompt": "…"}
     emit(

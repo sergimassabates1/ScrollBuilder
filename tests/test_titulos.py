@@ -60,13 +60,13 @@ def test_limpiar(bruto: str, titulo: str | None) -> None:
     assert limpiar(bruto) == titulo
 
 
-def test_pone_el_titulo_de_haiku_sin_clave_de_api(
+def test_pone_el_titulo_de_haiku_con_la_clave_del_usuario(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     log = tmp_path / "argv.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_ARGV", str(log))
     monkeypatch.setenv("FAKE_CLAUDE_RESULTADO", "Títulos automáticos con Haiku")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-no")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-mia")
 
     async def correr() -> None:
         tarea = Titulador(store, FAKE).lanzar(
@@ -79,7 +79,7 @@ def test_pone_el_titulo_de_haiku_sin_clave_de_api(
     assert _titulo(store) == "Títulos automáticos con Haiku"
     llamada = json.loads(log.read_text())
     assert llamada["stdin"] == "<mensaje>\nquiero que las conversaciones tengan título\n</mensaje>"
-    assert llamada["env"]["ANTHROPIC_API_KEY"] is None
+    assert llamada["env"]["ANTHROPIC_API_KEY"] == "sk-mia"
 
 
 def test_no_pisa_el_titulo_que_el_usuario_cambio(

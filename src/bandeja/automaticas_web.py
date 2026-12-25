@@ -5,7 +5,11 @@
   que el GET.
 - `POST /api/tareas/{id}/quien`: `{if_version, claude}`, «Que la haga Claude» o «La hago yo» en la
   ficha; devuelve la tarea.
-- `GET /api/tareas/{id}/quien`: `{pausa, suelta}` (`automaticas.salidas`), para la ficha.
+- `GET /api/tareas/{id}/quien`: `automaticas.ficha`, para la ficha.
+- `PUT /api/automaticas/pausa` `{todo?, scopes?}` (`bloqueos`) y `PUT /api/automaticas/relleno`
+  `{activo, hasta?}`; `POST /api/automaticas/directivas` `{scope, tipo, objetivos?, areas?, …}` y
+  `DELETE /api/automaticas/directivas/{id}`. Devuelven lo mismo que el GET.
+- `POST /api/tareas/{id}/pausa` `{pausar}`: pausa o reanuda una tarea a medias.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import automaticas, i18n
+from bandeja import areas, automaticas, bloqueos, directivas, i18n
 from bandeja.extensiones import ErrorHttp, Nucleo
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -54,7 +58,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         if registro.lanza_tareas():
             return JSONResponse({"pausa": False, "suelta": False})
         tid = request.path_params["id"]
-        libre = await asyncio.to_thread(automaticas.salidas, nucleo.store, nucleo.cfg, tid)
+        libre = await asyncio.to_thread(automaticas.ficha, nucleo.store, nucleo.cfg, tid, ahora())
         return JSONResponse(libre)
 
     @protegido(True)
@@ -91,8 +95,73 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         )
         return JSONResponse(await vista())
 
+    def proyecto(valor: Any) -> str:
+        if not isinstance(valor, str) or valor not in nucleo.cfg.scopes:
+            raise ValueError(i18n.t("Proyecto desconocido: {0}").format(valor))
+        return valor
+
+    @protegido(True)
+    async def pausa(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        cambios = await leer_json(request)
+        # Un proyecto en pausa que ya no está en la config no impide pausar o reanudar los demás
+        conocidos = {*nucleo.cfg.scopes, *bloqueos.leer(nucleo.store).scopes}
+        bloqueos.guardar(nucleo.store, cambios, ahora(), "yo", conocidos)
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def relleno(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        directivas.guardar_relleno(nucleo.store, await leer_json(request), ahora(), "yo")
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def ordenar(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        body = await leer_json(request)
+        campos = ("tipo", "objetivos", "areas", "palabras", "roles", "caduca", "cita")
+        datos = {k: body[k] for k in campos if body.get(k) is not None}
+        datos["scope"] = proyecto(body.get("scope"))
+        pedidas = datos.get("areas") or []
+        if not isinstance(pedidas, list) or not all(
+            isinstance(a, str) and a in areas.AREAS for a in pedidas
+        ):
+            raise ValueError(i18n.t("área desconocida"))
+        datos.setdefault("cita", i18n.t("Puesto en Ajustes"))
+        directivas.crear(nucleo.store, datos, ahora(), "yo")
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def retirar(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        directivas.retirar(
+            nucleo.store, request.path_params["id"], "retirada en Ajustes", ahora(), "yo"
+        )
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def pausar_tarea(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        body = await leer_json(request)
+        if not isinstance(pausar := body.get("pausar"), bool):
+            raise ValueError("pausar: sí o no")
+        tid = request.path_params["id"]
+        reanudada = False
+        if pausar:
+            await automaticas.pausar(nucleo, tid, ahora())
+        else:
+            reanudada = await automaticas.reanudar(nucleo, tid, ahora())
+        doc = nucleo.store.get("tasks", tid)
+        cuerpo: dict[str, Any] = dict(doc) if doc else {}
+        return JSONResponse({**cuerpo, "reanudada": reanudada})
+
     return [
         Route("/api/automaticas", ver),
+        Route("/api/automaticas/pausa", pausa, methods=["PUT"]),
+        Route("/api/automaticas/relleno", relleno, methods=["PUT"]),
+        Route("/api/automaticas/directivas", ordenar, methods=["POST"]),
+        Route("/api/automaticas/directivas/{id}", retirar, methods=["DELETE"]),
+        Route("/api/tareas/{id}/pausa", pausar_tarea, methods=["POST"]),
         Route("/api/automaticas", poner, methods=["PUT"]),
         Route("/api/tareas/{id}/quien", salidas),
         Route("/api/tareas/{id}/quien", quien, methods=["POST"]),

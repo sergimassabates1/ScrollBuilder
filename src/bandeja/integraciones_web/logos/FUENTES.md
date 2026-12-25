@@ -4,7 +4,7 @@ Se sirven desde aquí porque la CSP de la bandeja no deja cargar imágenes de fu
 
 | Fichero | Origen | Licencia | Notas |
 |---|---|---|---|
-| `claude.svg` | Simple Icons 16.38.1, slug `claude`: https://cdn.jsdelivr.net/npm/simple-icons@16.38.1/icons/claude.svg (fuente que cita Simple Icons: https://claude.ai) | CC0 1.0 (el SVG); la marca es de Anthropic | Color de marca según Simple Icons: `#D97757`. Descargado el 2026-11-25, sin cambios. |
+| `claude-c.svg` | Hecho a mano para la bandeja: una «C» de un solo trazo | Propio | No se usa el logo de Claude: la marca es de Anthropic y su uso pide permiso escrito. Se pinta con el color del texto. |
 | `opencode.svg` | Hecho a mano para la bandeja: un marco cuadrado con un cuadrado más pequeño dentro (evoca el cursor de terminal), dibujado con trazos | Propio | No se descargó el logo de OpenCode (sin licencia comprobada; no está en Simple Icons 16.38.1). Se pinta con el color del texto. Sirve a las dos filas, OpenCode Go y OpenCode Zen. |
 | `gmail.svg` | Hecho a mano para la bandeja: un sobre dibujado con trazos | Propio | La integración Gmail. Sin licencia comprobada del logo de Google/Gmail, se dibuja un sobre sencillo de una tinta y se pinta con el color del catálogo. |
 | `openrouter.svg` | Simple Icons 16.38.1, slug `openrouter`: https://cdn.jsdelivr.net/npm/simple-icons@16.38.1/icons/openrouter.svg (fuente: https://openrouter.ai) | CC0 1.0 (el SVG); la marca es de OpenRouter | Se pinta con el color del texto (el `#94A3B8` de Simple Icons se pierde en el tema claro). Descargado el 2026-11-25, sin cambios. |
@@ -17,6 +17,6 @@ Se sirven desde aquí porque la CSP de la bandeja no deja cargar imágenes de fu
 | `linkedin.svg` | Hecho a mano para la bandeja: las letras «in» recortadas en un cuadrado | Propio | Simple Icons no tiene LinkedIn en la 16.38.1 (`icons/linkedin.svg`: 404). |
 | `local.svg` | Hecho a mano para la bandeja: un monitor dibujado con trazos | Propio | «En este equipo» (tu servidor de imágenes). Se pinta con el color del texto. |
 
-`claude.svg`, `opencode.svg` y `codex.svg` se usan además dentro del anillo de uso de cada suscripción (Claude, OpenCode Go y Codex), servidos en `/static/logos/`.
+`claude-c.svg`, `opencode.svg` y `codex.svg` se usan además dentro del anillo de uso de cada suscripción (Claude, OpenCode Go y Codex), servidos en `/static/logos/`.
 
 Simple Icons: https://simpleicons.org (licencia CC0 de los SVG: https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). CC0 cubre el dibujo, no la marca: aquí solo se usan para nombrar la integración a la que se conecta el usuario, en su propia bandeja.

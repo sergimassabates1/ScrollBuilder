@@ -14,8 +14,14 @@ const [base, carpeta, suelta] = process.argv.slice(3);
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
-  await p.locator('[data-view="chat"]:visible').first().click();
-  await p.locator(".c-ses", { hasText: "Charla" }).click();
+  // Con el cursor quieto en la barra lateral, esta se abre y tapa la lista: se sale de ella, como haría una persona.
+  const abrirCharla = async () => {
+    await p.locator('[data-view="chat"]:visible').first().click();
+    await p.mouse.move(900, 400);
+    await p.locator(".side:not(.abierta)").waitFor();
+    await p.locator(".c-ses", { hasText: "Charla" }).click();
+  };
+  await abrirCharla();
   const ta = p.locator(".c-componer textarea"), nota = p.locator(".sk-nota");
   const nombres = async () => { await p.waitForTimeout(200); return p.locator(".sk-fila b").allInnerTexts(); };
   await ta.click();
@@ -44,10 +50,7 @@ const [base, carpeta, suelta] = process.argv.slice(3);
   await p.route((u) => u.pathname === "/api/skills" && !u.searchParams.has("ya"), (r) => r.abort());
   await p.reload();
   await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
-  if (!(await ta.isVisible())) {
-    await p.locator('[data-view="chat"]:visible').first().click();
-    await p.locator(".c-ses", { hasText: "Charla" }).click();
-  }
+  if (!(await ta.isVisible())) await abrirCharla();
   await ta.click();
   await ta.pressSequentially("/");
   await p.waitForFunction(() => document.querySelector(".sk-fila") && !/Buscando/.test(document.querySelector(".sk-menu").textContent));

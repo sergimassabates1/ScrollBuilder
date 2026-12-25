@@ -1,7 +1,6 @@
 """Ids y PRs clicables en el chat: la parte pura (partir) en node y el DOM en Chrome."""
 
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -331,9 +330,10 @@ def test_un_id_de_una_tarea_creada_despues_de_pintar_se_resuelve_sin_recargar(
 
 
 @pytest.mark.skipif(CHROME is None, reason="sin Chrome")
-def test_repintar_300_lineas_con_600_tareas_es_rapido(tmp_path: Path) -> None:
-    """Antes ~65-75 ms (cada fragmento recorría todas las tareas); el contexto se precalcula una
-    vez."""
+def test_repintar_300_lineas_con_600_tareas_recorre_el_tablero_una_vez(tmp_path: Path) -> None:
+    """Antes ~65-75 ms porque cada fragmento recorría todas las tareas. No se cronometra
+    (fallaba con la máquina cargada): se cuentan las pasadas por el tablero en un
+    repintado, que no deben crecer con el número de fragmentos."""
     tablero = (WEB / "tablero.js").read_text(encoding="utf-8")
     refs = tablero[tablero.index("function refsChat(){") : tablero.index("window.SBT=")]
     out = chrome(
@@ -342,21 +342,24 @@ def test_repintar_300_lineas_con_600_tareas_es_rapido(tmp_path: Path) -> None:
         "const D={scopes:{a:{prefix:'DEMO'},b:{prefix:'PRA'},c:{prefix:'PRB'}},tasks:{}};const got={tasks:true};\n"
         "for(let i=1;i<=600;i++){const p=['DEMO','PRA','PRB'][i%3];D.tasks[p+'-'+i]={id:p+'-'+i,scope:['proy','pra','prb'][i%3],title:'t'+i,status:'done',\n"
         " git:{prs:[{n:i,url:'https://github.com/o/r/pull/'+i,repo:'o/r',title:'x'},{n:i+1000,url:'https://github.com/o/r/pull/'+(i+1000),repo:'o/r'}]}};}\n"
-        "const tasksArr=()=>Object.values(D.tasks);const gitOf=t=>t.git;const safeUrl=u=>/^https:[/][/]github[.]com[/]/.test(String(u||''))?u:'#';const stOf=t=>t.status;\n"
+        "const tasksArr=()=>Object.values(D.tasks);let lecturas=0;const gitOf=t=>{lecturas++;return t.git;};const safeUrl=u=>/^https:[/][/]github[.]com[/]/.test(String(u||''))?u:'#';const stOf=t=>t.status;\n"
         + refs
         + "\nwindow.SBN={scopeChat:()=>'proy'};window.SBT={refs:refsChat};\n"
         "</script><script src='" + ENLACES.as_uri() + "'></script><script>\n"
         "const ls=[];for(let i=0;i<300;i++)ls.push(['Hecho ','DEMO-'+(i+1),' y PRA-'+(i+2)+', ver PR #'+(i+3)+' (https://github.com/o/r/pull/'+(i+3)+') y DEMO-9999 y la opcion #2']);\n"
         "function pintar(){const f=document.createDocumentFragment();for(const l of ls)for(const x of l)f.append(SBL.nodos(x));return f;}\n"
-        "const ts=[];for(let k=0;k<12;k++){const t=performance.now();pintar();ts.push(performance.now()-t);}\n"
-        "ts.sort((a,b)=>a-b);document.title='ms='+ts[6].toFixed(2);\n"
+        "let recorridos=0;D.tasks=new Proxy(D.tasks,{ownKeys(t){recorridos++;return Reflect.ownKeys(t);}});\n"
+        "const f=pintar();document.title='n='+[recorridos,lecturas,f.querySelectorAll('[data-open]').length,"
+        "f.querySelectorAll('a.sb-pr').length].join(',');\n"
         "</script>",
         tmp_path,
     )
-    ms = float(out.split("<title>ms=")[1].split("</title>")[0])
-    print(f"repintado de 300 lineas con 600 tareas: {ms:.2f} ms (mediana)")
-    # Objetivo < 10 ms. Se sigue midiendo en CI, con más margen: los runners compartidos dan 26 ms.
-    assert ms < (60 if os.environ.get("CI") else 25), ms
+    titulo = out.split("<title>n=")[1].split("</title>")[0]
+    recorridos, lecturas, tareas, prs = (int(x) for x in titulo.split(","))
+    assert tareas >= 200 and prs >= 300, titulo  # el repintado ha enlazado de verdad
+    # Hoy 2 pasadas (prefijos y PRs) y 200 lecturas; sin las cachés son cientos de miles.
+    assert 1 <= recorridos <= 4, titulo
+    assert 1 <= lecturas <= 600, titulo
 
 
 def test_el_css_de_la_etiqueta_de_pr_no_desborda_en_movil() -> None:

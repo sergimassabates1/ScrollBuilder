@@ -451,7 +451,14 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post.abierto,.cj-post.suelto{max-height:none}
 .cj-post.midiendo{content-visibility:visible}
 .cj-post:has(.cj-hoja){content-visibility:visible} /* la hoja es fija a la pantalla: sin contención no se recorta ni cambia de referencia */
-.cj-feed-lista>.cj-post:first-child{border-top:0;padding-top:4px}
+.cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){border-top:0;padding-top:4px}
+/* la salida de un post contestado: fijo donde estaba mientras implosiona, y el logo en ese punto (lima sobre oscuro, tinta sobre claro) */
+.cj-feed-lista>.cj-post.sale{position:fixed;z-index:7;margin:0;max-height:none;content-visibility:visible;pointer-events:none}
+.cj-implo{position:fixed;z-index:7;width:0;height:0;display:grid;place-content:center;place-items:center;color:#10140f;pointer-events:none}
+.cj-implo>*{grid-area:1/1}
+.cj-implo>i{width:62px;height:62px;border:1.5px solid currentColor;border-radius:50%}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cj-implo{color:#c8f542}}
+:root[data-theme="dark"] .cj-implo{color:#c8f542}
 .cj-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
 .cj-post-av{flex:none;display:grid}
 .cj-post-quien{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:7px}
@@ -650,3 +657,5 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
   .cj-grupo .cj-cara{gap:4px}
 }
 @media (prefers-reduced-motion:reduce){.cj-grupo .carr-pista{scroll-behavior:auto}}
+/* Vence sola (vencimientos.py): se lee sin desplegar; lo que no cabe es el final, el nombre de la opción. */
+.cj .cj-vence{flex:none;min-width:0;margin:0;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

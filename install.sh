@@ -50,6 +50,7 @@ Usage:
   curl -LsSf <same url> | sh -s -- [options]
 
 Options:
+  --try             Try it once: nothing is installed and everything is deleted when you close it
   --dry-run         Show what it would do; change nothing
   --voice           Install on-device dictation (about 400 MB more, plus a 500 MB model on first use)
   --no-voice        Without it. An update keeps what you have unless you pass one of these two
@@ -588,6 +589,52 @@ uninstall() {
   say "  ${XDG_STATE_HOME:-$HOME/.local/state}/bandeja"
 }
 
+# `--try`: run it once from a temporary environment (`scrollbuilder try`). Nothing is installed.
+# Without uv, a temporary copy of it (with its Python and cache) goes to a folder that is deleted
+# at the end: asking to install uv would not be "try without installing".
+try_it() {
+  [ "$VOICE" != yes ] ||
+    say "$(both "note: --voice does nothing with --try: the trial has no on-device dictation." "--voice no se aplica con --try: la prueba no tiene dictado local.")"
+  check_git
+  uvx=uvx
+  if ! has uv; then
+    say "$(both "uv (Astral's Python tool runner) is not here: downloading a temporary copy, deleted when you close the trial. Nothing gets installed." "Falta uv: bajo una copia temporal que se borra al cerrar; no se instala nada.")"
+    if [ "$DRY" = 1 ]; then
+      say "would download uv into a temporary folder"
+    else
+      has curl || die "curl is missing" "Install curl, then run this again" "Falta curl."
+      TRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/scrollbuilder-uv-XXXXXX")" ||
+        die "cannot create a temporary folder" "Check TMPDIR and the free space" "No puedo crear una carpeta temporal."
+      trap 'rm -rf "$TRY_DIR"' EXIT
+      # With a handler (not ignored) the shell waits for the trial to close before cleaning up.
+      trap : INT
+      trap 'exit 1' HUP TERM
+      curl -LsSf https://astral.sh/uv/install.sh |
+        env UV_UNMANAGED_INSTALL="$TRY_DIR/bin" sh > "$TRY_DIR/uv-install.log" 2>&1 || true
+      [ -x "$TRY_DIR/bin/uvx" ] || die "could not download uv" \
+        "Check your network and run this again" "No he podido bajar uv."
+      export UV_CACHE_DIR="$TRY_DIR/cache" UV_PYTHON_INSTALL_DIR="$TRY_DIR/python"
+      export UV_PYTHON_BIN_DIR="$TRY_DIR/bin" UV_TOOL_DIR="$TRY_DIR/tools"
+      uvx="$TRY_DIR/bin/uvx"
+    fi
+  fi
+  if [ -n "${BANDEJA_ORIGEN:-}" ]; then
+    source="$BANDEJA_ORIGEN"
+  else
+    pick_ref
+    source="git+$REPO@$REF"
+  fi
+  if [ "$DRY" = 1 ]; then
+    say "would run: uvx --from $source scrollbuilder try"
+    return 0
+  fi
+  step "$(both "Starting the trial (about a minute the first time)" "Arrancando la prueba")"
+  set -- --python 3.13 --refresh-package bandeja --from "$source" scrollbuilder try
+  # With `curl | sh` stdin is this script: give the trial the terminal, if there is one.
+  if has_tty; then "$uvx" "$@" < /dev/tty; else "$uvx" "$@" < /dev/null; fi ||
+    die "the trial did not finish" "Read the message above" "La prueba no ha terminado bien."
+}
+
 # Spanish only where it already is: a config without `idioma = "en"`, or a user or board from before
 # there was a config (the same rule as `bandeja init`). A new install is English only.
 detect_language() {
@@ -609,11 +656,13 @@ main() {
   DRY=0
   ASK=1
   REMOVE=0
+  TRY=0
   REPO="${BANDEJA_REPO:-https://github.com/sergimassabates1/scrollbuilder}"
   for arg in "$@"; do
     case "$arg" in
       --dry-run) DRY=1 ;;
       --uninstall) REMOVE=1 ;;
+      --try) TRY=1 ;;
       --no-interactive) ASK=0 ;;
       --voice) VOICE=yes ;;
       --no-voice) VOICE=no ;;
@@ -644,6 +693,10 @@ main() {
     return 0
   fi
   say "$(both "Scroll Builder is in public beta: things may break." "Está en beta: algo puede fallar.")"
+  if [ "$TRY" = 1 ]; then
+    try_it
+    return 0
+  fi
   step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git
   check_uv

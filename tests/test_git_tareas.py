@@ -1,0 +1,160 @@
+"""La rama, el PR y la fase de cada tarea en una instalación cualquiera, y la regla de cierre."""
+
+import json
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bandeja import cli, git_tareas
+from bandeja.cli_tablero import db_path
+from bandeja.config import cargar_config
+from bandeja.store import Store
+
+AHORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+CIERRE = json.dumps({"status": "done"})
+
+
+def _git(repo: Path, *args: str) -> str:
+    orden = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+    return subprocess.run(orden, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class GitHub:
+    """Un `gh` falso: los PRs que haya en `prs`, o el fallo de una máquina sin sesión."""
+
+    def __init__(self) -> None:
+        self.prs: list[dict[str, Any]] = []
+        self.caido = False
+        self.sin_checks = False  # un token que no puede leer el CI
+
+    def __call__(self, argv: list[str], entrada: str = "") -> tuple[int, str]:
+        if self.caido:
+            return 4, "no has iniciado sesión"
+        if self.sin_checks and "statusCheckRollup" in argv[-1]:
+            return 1, "Resource not accessible by personal access token"
+        estado = argv[argv.index("--state") + 1]
+        return 0, json.dumps([p for p in self.prs if estado == "all" or p["state"] == "OPEN"])
+
+    def pr(self, sha: str, state: str = "OPEN") -> None:
+        fusion = {"oid": sha} if state == "MERGED" else None
+        self.prs = [
+            {
+                "number": 7,
+                "title": "t-1: el cambio",
+                "state": state,
+                "headRefName": "feat/t-1-cambio",
+                "headRefOid": sha,
+                "mergeCommit": fusion,
+                "url": "https://github.com/ana/demo/pull/7",
+                "updatedAt": "2026-12-01T11:00:00Z",
+                "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}],
+            }
+        ]
+
+
+@pytest.fixture
+def gh(monkeypatch: pytest.MonkeyPatch) -> GitHub:
+    falso = GitHub()
+    monkeypatch.setattr(git_tareas, "ejecutar", falso)
+    monkeypatch.setattr(git_tareas.shutil, "which", lambda exe: f"/usr/bin/{exe}")
+    return falso
+
+
+@pytest.fixture
+def instalacion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str, Store]:
+    """Un proyecto con su remoto en GitHub, una rama de la tarea T-1 y la config que lo apunta."""
+    repo = tmp_path / "demo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "inicio")
+    _git(repo, "remote", "add", "origin", "git@github.com:ana/demo.git")
+    _git(repo, "switch", "-q", "-c", "feat/t-1-cambio")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "el cambio (T-1)")
+    sha = _git(repo, "rev-parse", "HEAD")
+    conf = tmp_path / "bandeja.toml"
+    conf.write_text(f'data_dir = "{tmp_path}"\n[proyectos.demo]\nrepo = "{repo}"\nname = "Demo"\n')
+    monkeypatch.setenv("BANDEJA_CONFIG", str(conf))
+    monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
+    store = Store(tmp_path / "t.db")
+    store.set("tasks", "T-1", {"scope": "demo", "status": "running"}, None)
+    return conf, sha, store
+
+
+def _cerrar(capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+    version = Store(db_path()).get("tasks", "T-1")["version"]  # type: ignore[index]
+    codigo = cli.main(
+        [
+            "tablero",
+            "update",
+            "--coll",
+            "tasks",
+            "--id",
+            "T-1",
+            "--data",
+            CIERRE,
+            "--if-version",
+            str(version),
+        ]
+    )
+    return codigo, capsys.readouterr().err
+
+
+def test_la_tarea_recibe_su_rama_pr_y_fase(
+    instalacion: tuple[Path, str, Store], gh: GitHub
+) -> None:
+    conf, sha, store = instalacion
+    gh.pr(sha)
+    gh.sin_checks = True
+    assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == ["T-1"]
+    git = store.get("tasks", "T-1")["data"]["git"]  # type: ignore[index]
+    assert git["prs"][0]["n"] == 7 and git["branches"][0]["name"] == "feat/t-1-cambio"
+    assert git["fase"] == "sin-subir"  # la rama aún no está en `origin`: manda lo más urgente
+    # Sin cambios no se reescribe, y un `gh` sin sesión no borra lo que se sabía.
+    assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == []
+    gh.caido = True
+    assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == []
+    assert store.get("tasks", "T-1")["data"]["git"] == git  # type: ignore[index]
+
+
+def test_con_el_pr_abierto_no_se_cierra_y_fusionado_si(
+    instalacion: tuple[Path, str, Store], gh: GitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, sha, store = instalacion
+    gh.pr(sha)  # aún sin `git` guardado: se pregunta en el momento de cerrar
+    codigo, error = _cerrar(capsys)
+    assert codigo == 2 and "#7 sigue sin fusionar" in error
+    gh.pr(sha, "MERGED")
+    assert _cerrar(capsys)[0] == 0
+    assert store.get("tasks", "T-1")["data"]["status"] == "done"  # type: ignore[index]
+
+
+def test_con_copia_desplegada_no_se_cierra_hasta_que_lo_tiene(
+    instalacion: tuple[Path, str, Store], gh: GitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    conf, sha, _ = instalacion
+    repo = conf.parent / "demo"
+    copia = conf.parent / "produccion"
+    _git(conf.parent, "clone", "-q", "--branch", "main", str(repo), str(copia))
+    conf.write_text(conf.read_text() + f'despliegue = "{copia}"\n')
+    gh.pr(sha, "MERGED")
+    codigo, error = _cerrar(capsys)
+    assert codigo == 2 and "no desplegado" in error
+    _git(copia, "merge", "-q", "origin/feat/t-1-cambio")
+    assert _cerrar(capsys)[0] == 0
+
+
+def test_sin_gh_vale_lo_guardado(
+    instalacion: tuple[Path, str, Store], gh: GitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    conf, sha, store = instalacion
+    gh.pr(sha)
+    git_tareas.actualizar(cargar_config(conf), store, AHORA)
+    gh.caido = True
+    assert _cerrar(capsys)[0] == 2
+    # Y sin nada guardado no se bloquea: quien no usa GitHub cierra como siempre.
+    version = store.get("tasks", "T-1")["version"]  # type: ignore[index]
+    store.update("tasks", "T-1", {"git": {"__delete__": True}}, version)
+    assert _cerrar(capsys)[0] == 0

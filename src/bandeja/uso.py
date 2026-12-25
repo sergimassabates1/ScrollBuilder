@@ -274,6 +274,8 @@ class Sondeo:
             return True
         if self._ultimo is not None and time.monotonic() - self._ultimo < FRESCO_S:
             return False
+        if "ANTHROPIC_API_KEY" in scrubbed_env({}):
+            return False  # con clave no hay ventanas de suscripción y el sondeo se pagaría
         self._ultimo = time.monotonic()
         self._tarea = asyncio.create_task(self.sondear())
         self._tarea.add_done_callback(_avisar_si_falla)

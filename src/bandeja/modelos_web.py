@@ -55,7 +55,7 @@ ACCESO = {"opencode-go": "suscripcion", "opencode": "api"}
 
 
 def _grupo(
-    pid: str, acceso: str, lista: list[dict[str, str]], nota: str = "", nombre: str = ""
+    pid: str, acceso: str, lista: list[dict[str, Any]], nota: str = "", nombre: str = ""
 ) -> dict[str, Any]:
     return {
         "id": pid,
@@ -64,6 +64,38 @@ def _grupo(
         "nota": nota,
         "modelos": lista,
         "destacados": pareto.destacados([m["ref"] for m in lista]),  # lo que Ajustes enseña primero
+    }
+
+
+# El límite mensual de Go (en dólares) que cuenta como 1: el de sus modelos de uso normal. Mover la
+# referencia desplaza todos los de Go a la vez frente a Claude; entre ellos no cambia nada.
+LIMITE_GO_REF = 60
+
+
+def _ficha(
+    ref: str, nombre: str, detalle: str = "", esfuerzos: Sequence[str] = (), **precio: Any
+) -> dict[str, Any]:
+    """Un modelo del selector: con qué esfuerzo se puede pedir y, para el gráfico de una
+    suscripción, su nota y cuánto gasta por token frente a Sonnet. En Claude es el peso de
+    `bandeja.pesos`; en lo demás, su precio frente al de Sonnet: orienta, no es un cobro. En Go
+    cuenta además el límite mensual del modelo: con 15 $ vacía la bolsa 4 veces antes que con 60."""
+    m = pareto.medida(ref)
+    if ref in modelos.MODELOS:
+        gasto = modelos.MODELOS[ref]["peso"]
+    else:
+        entrada, salida = precio.get("entrada"), precio.get("salida")
+        usd = m["precio"] if entrada is None or salida is None else (3 * entrada + salida) / 4
+        gasto = usd / pareto.precio_de_sonnet() if usd else None
+        if gasto and precio.get("limite"):
+            gasto *= LIMITE_GO_REF / precio["limite"]
+    return {
+        "ref": ref,
+        "nombre": nombre,
+        "detalle": detalle,
+        "esfuerzos": list(esfuerzos),
+        "calidad": m["calidad"],
+        "notaDe": m["notaDe"],
+        "gasto": round(gasto, 4) if gasto else None,
     }
 
 
@@ -90,7 +122,11 @@ def catalogo_de_chat(
     """Los grupos del selector: solo se ofrece lo que se puede usar ahora; lo que no, con su
     motivo en `nota`. Un proveedor sin clave o apagado no tumba a los demás."""
     propios = [
-        {"ref": m, "nombre": str(modelos.MODELOS.get(m, {}).get("nombre") or m), "detalle": ""}
+        _ficha(
+            m,
+            str(modelos.MODELOS.get(m, {}).get("nombre") or m),
+            esfuerzos=opencode.ESFUERZOS_CLAUDE,
+        )
         for m in claude
         if not codex.es_externo(m)
     ]
@@ -131,21 +167,34 @@ def catalogo_de_chat(
                 if pid == "opencode" and not clave:
                     lista = [m for m in lista if m["gratis"]]
                     nota = i18n.t("Sin clave: solo los gratis.")
+                elif pid == "opencode":
+                    nota = i18n.t("Créditos aparte: no entra en tu suscripción de Go.")
                 elif pid in opencode.LOCALES and not lista:
                     nota = i18n.t("Abierto, pero sin ningún modelo de chat cargado.")
         grupos.append(
             _grupo(
                 pid,
                 acceso,
-                [{"ref": m["ref"], "nombre": m["nombre"], "detalle": _detalle(m)} for m in lista],
+                [
+                    _ficha(
+                        m["ref"],
+                        m["nombre"],
+                        _detalle(m),
+                        m.get("esfuerzos") or (),
+                        entrada=m.get("entradaUsd"),
+                        salida=m.get("salidaUsd"),
+                        limite=m.get("limiteGoUsd") if pid == "opencode-go" else None,
+                    )
+                    for m in lista
+                ],
                 nota,
             )
         )
-    suyos: list[dict[str, str]] = []
+    suyos: list[dict[str, Any]] = []
     if de_codex:  # con sesión: el de por defecto siempre; el resto, si el CLI ya contestó
         listos = de_codex.result() if de_codex.done() else []
         listos = listos or [{"ref": codex.POR_DEFECTO, "nombre": i18n.t("Modelo por defecto")}]
-        suyos = [{"ref": m["ref"], "nombre": m["nombre"], "detalle": ""} for m in listos]
+        suyos = [_ficha(m["ref"], m["nombre"], "", m.get("esfuerzos") or ()) for m in listos]
     nota = ""
     if not cx["sesion"]:
         nota = i18n.t("Sin sesión: ejecuta `codex login` en la terminal del PC.")
@@ -156,7 +205,10 @@ def catalogo_de_chat(
     if cx["instalado"]:
         grupos.insert(1, _grupo(codex.PROVEEDOR, "suscripcion", suyos, nota, nombre="Codex"))
     orden = {"suscripcion": 0, "api": 1, "local": 2}
-    return {"grupos": sorted(grupos, key=lambda g: orden[g["acceso"]])}
+    return {
+        "grupos": sorted(grupos, key=lambda g: orden[g["acceso"]]),
+        "notas": pareto.origen_de_las_notas(),
+    }
 
 
 def rutas(

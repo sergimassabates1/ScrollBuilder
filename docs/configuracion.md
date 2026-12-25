@@ -19,6 +19,7 @@ sesion_base = true                   # opcional: las conversaciones nuevas copia
 data_dir = "~/.local/share/bandeja"  # store, adjuntos y visuales
 add_dirs = ["~/proyectos/_worktrees"]
 max_runs_simultaneos = 3             # runs de `claude` a la vez (por defecto 3); el resto, en cola
+quitar_claves_api = false            # true: quita las claves de API de Anthropic del entorno de `claude` (ver abajo)
 chat_models = ["opus", "sonnet", "haiku"]
 respaldo_repo = "~/bandeja-respaldo" # opcional: vuelca el store aquí y hace git push
 opencode_claves = "~/.config/bandeja/secretos/opencode.json"  # opcional: claves de OpenCode
@@ -34,6 +35,12 @@ gpu_no_congelar = ["mi-demo"]        # opcional: servicios que el dictado nunca 
 repo = "~/proyectos/web"
 name = "Mi web"
 ```
+
+Scroll Builder no toca cómo entra Claude Code: usa tu sesión o tu clave de API, como en la terminal.
+El servicio de fondo (systemd o launchd) no hereda las variables de tu terminal: si entras con clave,
+ponla en el bloque `env` de `~/.claude/settings.json` (o usa `apiKeyHelper`), que Claude Code lee él
+mismo, o arranca `scrollbuilder serve` desde esa terminal. Con una clave de API **pagas por token**;
+si tienes una definida pero quieres gastar solo de tu suscripción, pon `quitar_claves_api = true`.
 
 `sesion_base` (por defecto `false`) hace que, cuando se repiten lanzamientos iguales en menos de una
 hora, Scroll Builder prepare una sesión base y las siguientes nazcan copiándola
@@ -145,6 +152,26 @@ recargas la página o vuelves desde el móvil (en pantallas táctiles salen Esc,
 Es lo mismo que sentarte en el equipo, así que va detrás del mismo usuario y contraseña que todo lo
 demás; si no la quieres, `terminal = false` en la config. Se apagan solas tras 8 h sin uso y al
 parar el servidor. Lleva [xterm.js](https://xtermjs.org) (MIT) incluido en `web_terminal/`.
+
+## La tarea enseña su rama y su PR
+
+Con un proyecto cuyo `origin` está en GitHub y `gh` con sesión iniciada, cada 5 minutos se leen la
+rama, los PRs y los commits que lleven el código de una tarea (en la rama, el mensaje o el título
+del PR) y la ficha enseña en qué punto va. Solo se mira: ni `fetch`, ni push, ni fusión. Para leerlo
+ya: `bandeja tablero github`.
+
+Una tarea con un PR sin fusionar no pasa a hecha. Si además dices dónde está la copia que corre en
+producción, tampoco hasta que la fusión esté en ella (es un clon del repo que actualiza tu
+despliegue):
+
+```toml
+[proyectos.mi-proyecto]
+repo = "/ruta/al/repo"
+name = "Mi proyecto"
+despliegue = "/ruta/de/la/copia/en/produccion"
+```
+
+Sin `gh`, sin sesión o sin red, vale lo último que se leyó; si nunca se leyó, no se bloquea nada.
 
 ## Tablero desde la terminal
 

@@ -186,6 +186,15 @@ ESQUEMA: dict[str, Any] = {
                             "va en `visual`."
                         ),
                     },
+                    "reversible": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": (
+                            "true solo si seguir la recomendada se deshace sin coste ni efectos: "
+                            "sin dinero, sin borrar, sin publicar ni enviar nada fuera. Sin "
+                            "respuesta, puede seguirse sola."
+                        ),
+                    },
                     "multiSelect": {
                         "type": "boolean",
                         "default": False,
@@ -471,6 +480,8 @@ def _pregunta(
     }
     if informativo:
         out["informativo"] = True
+    elif p.get("reversible") is True:  # solo así puede vencer sola (vencimientos.py)
+        out["reversible"] = True
     hicimos = _una_linea(
         _texto(p.get("hicimos"), f"{donde}.hicimos", HICIMOS_MAX, obligatorio=False, avisos=avisos),
         f"{donde}.hicimos",

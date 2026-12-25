@@ -59,6 +59,18 @@ def test_el_html_y_las_urls_sin_version_se_revalidan_siempre(web: tuple[TestClie
     assert c.get("/ext/terminal/terminal.js").headers["cache-control"] == "no-cache"
 
 
+def test_las_fuentes_que_pide_el_css_sin_version_no_se_revalidan(
+    web: tuple[TestClient, Path],
+) -> None:
+    c, static = web
+    (static / "fonts").mkdir()
+    (static / "fonts" / "inter.woff2").write_bytes(b"wOF2")
+    assert c.get("/static/fonts/inter.woff2").headers["cache-control"] == "public, max-age=86400"
+    # las fuentes y los logos de una extensión, igual (el Mazo y el equipo traen los suyos)
+    for ruta in ("/ext/terminal/fonts/x.woff2", "/ext/terminal/logos/empresas/x.svg"):
+        assert c.get(ruta).headers["cache-control"] == "public, max-age=86400", ruta
+
+
 def test_un_estatico_con_su_huella_actual_es_inmutable(web: tuple[TestClient, Path]) -> None:
     c, _ = web
     r = c.get(_url(c, "app.js"))

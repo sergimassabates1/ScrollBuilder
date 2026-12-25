@@ -72,3 +72,14 @@ def test_la_web_no_trae_pesos_fijos() -> None:
     for js in scripts:
         texto = js.read_text(encoding="utf-8")
         assert not re.search(r"\b(?:Haiku|Sonnet|Opus|Fable)\s+\d+(?![\d.]\d)", texto), js.name
+
+
+def test_ponderado_y_familia() -> None:
+    assert pesos.ponderado("claude-opus-5-5", (10, 100, 1000, 0)) == pytest.approx(2 * (110 + 50))
+    assert pesos.ponderado("claude-sonnet-5-5", (0, 0, 100, 0)) == pytest.approx(5)
+    assert pesos.ponderado("raro", (1, 1, 0, 0)) == 2  # peso 1
+    assert [pesos.familia(m) for m in ("claude-opus-5-5", "claude-haiku-5", "gpt")] == [
+        "Opus",
+        "Haiku",
+        "Otros",
+    ]

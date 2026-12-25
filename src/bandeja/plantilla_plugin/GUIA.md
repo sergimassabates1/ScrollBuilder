@@ -4,6 +4,9 @@ La persona quiere un plugin de su Scroll Builder. Edita **esta carpeta**; ya est
 que cada cambio en `index.html` se ve al volver a abrirlo («Más» → el nombre del plugin, o «Plugins»).
 Esta guía no se publica.
 
+No es una copia de trabajo de git: no crees ramas, worktrees ni commits. Al terminar di solo qué hace y
+dónde abrirlo, sin rutas ni palabras técnicas: la persona quizá no programa.
+
 ## Ficheros (no hay más: el resto se ignora)
 - `bandeja-plugin.json`: `formato` 1 · `id` (no lo cambies) · `nombre` (≤ 40) · `descripcion`
   (≤ 140) · `version` (`x.y.z`, súbela al publicar cambios) · `autor` (≤ 60, sale publicado) ·
@@ -50,6 +53,7 @@ internet o hacer un trabajo largo, se lo pide a Claude con `proponer` y Claude d
 | `bandeja.publicar({red,cuenta,texto,medio,ref})` | enseña a la persona lo que va a salir, con su coste; publica solo si ella lo confirma. `medio`: uno de tus `medios()`, o nada. `ref`: tu id de esa publicación; la misma no sale dos veces en la misma cuenta. Devuelve `{estado,url,cuando}`, con `estado` `publicado`, `cancelado`, `fallido`, `incierto` (la red no contestó), `subiendo` o `enviando` (se cerró antes de acabar: míralo en `publicadas`) | `redes.publicar` |
 | `bandeja.tareas()` | `[{id,title,status,scope,priority,due}]` | `tareas.leer` |
 | `bandeja.gastos()` | `[{id,nombre,cada,mes,eur,nota}]`: el plan de Claude (`cada: "mes"`) y el gasto de cada integración por `mes`. Estimado | `gastos.leer` |
+| `bandeja.avisar({id, en, texto})` | programa un aviso dentro de `en` segundos (≥ 60, hasta un año): sale aunque la persona esté en el chat, y con Scroll Builder cerrado si activó los avisos en ese dispositivo. `id` (minúsculas, cifras, «-», «_»): repetirlo lo cambia; `en: null` lo anula. `texto` ≤ 120. Hasta 20 pendientes, separados al menos un minuto | `avisos.programar` |
 | `bandeja.proponer(texto)` | propone un mensaje para el chat; la persona lo abre y lo envía | `chat.proponer` |
 | `bandeja.tema` | `"claro"` u `"oscuro"`. Si cambia con tu pantalla abierta, los colores cambian solos, sin recargar | ninguno |
 
@@ -62,6 +66,13 @@ Al instalar tu plugin, las que pidas salen también en «Integraciones». Las cl
 
 Si cambias `permisos`, la persona tiene que aceptarlos: `bandeja plugin instalar <esta carpeta>`.
 Pide solo los que uses.
+
+## Avisar a una hora («avísame cuando…»)
+Un temporizador en `index.html` (`setTimeout`) solo corre con la pantalla abierta: **no sirve para avisar**. Usa
+`bandeja.avisar` en cuanto se sepa la hora. Para algo que se repite («un descanso cada 50 minutos»), programa los
+siguientes de una vez (hasta 20) y anúlalos con `en: null` al parar. El ordenador donde está Scroll Builder tiene que
+estar encendido. No suena ninguna alarma propia: es una notificación. No puede reaccionar a lo que la persona hace
+fuera (cuánto lleva trabajando, qué tiene abierto).
 
 ## Escuchar las conversaciones
 Con el permiso `chat.escuchar`, Claude le pasa a tu plugin lo que la persona cuente en sus chats, sin que tenga que

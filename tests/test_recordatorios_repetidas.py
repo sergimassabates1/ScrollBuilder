@@ -67,6 +67,42 @@ def test_una_tarea_no_repite_en_el_tablero_lo_que_ya_espera(
     assert store.get("tasks", "T-1") is None and "«s1»" in capsys.readouterr().err
 
 
+def test_el_modelo_frena_la_reescrita_solo_con_el_editor_encendido(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vistas: list[str] = []
+
+    async def claude(argv: list[str], entrada: bytes, env: dict[str, str], t: float) -> str:
+        vistas.append(entrada.decode())
+        return '{"misma": 1}' if "<nueva>" in vistas[-1] else '{"misma": true}'
+
+    monkeypatch.setattr("bandeja.titulos.preguntar", claude)
+    nucleo = Nucleo(store=store, cfg=Config())
+    otra = [{"question": "¿Sacamos ya la web de tarifas?", "options": [{"label": "Adelante"}]}]
+
+    def preguntar(sid: str, preguntas: list[dict[str, Any]]) -> str | None:
+        return _registro().antes_de_preguntar(nucleo, sid, preguntas, None)
+
+    assert preguntar("s1", PREGUNTA) is None
+    assert preguntar("s2", otra) is None and not vistas  # apagado: ni una llamada
+    store.set("config", "editor", {"activo": True}, None)
+    store.set(
+        "tarjetas_vivas", "s2", {"preguntas": []}, store.get("tarjetas_vivas", "s2")["version"]
+    )
+    store.set(
+        "tarjetas_vivas", "s1", {"preguntas": []}, store.get("tarjetas_vivas", "s1")["version"]
+    )
+    assert preguntar("s1", PREGUNTA) is None and not vistas  # sin otras abiertas, tampoco
+    aviso = preguntar("s2", otra)
+    assert aviso and "«s1»" in aviso and TEXTO in vistas[0]
+
+    async def roto(*_: Any) -> str:
+        return "no sé"
+
+    monkeypatch.setattr("bandeja.titulos.preguntar", roto)
+    assert preguntar("s2", otra) is None  # ante un fallo, la pregunta sale
+
+
 def _config() -> Config:
     return Config.model_validate({"extensiones": ["bandeja.mazo_ext:extension"]})
 
@@ -143,3 +179,15 @@ def test_repetir_una_cifra_o_reordenar_las_opciones_no_la_hace_otra() -> None:
     subir = h("¿Cambiamos el precio del plan de 9 € a 12 €?", "Sí", "No")
     bajar = h("¿Cambiamos el precio del plan de 12 € a 9 €?", "Sí", "No")
     assert not repetidas.iguales(subir, bajar, cerca=True)
+
+
+def test_las_mismas_cifras_repartidas_de_otra_forma_son_otra_pregunta() -> None:
+    def h(*opciones: str) -> repetidas.Huella:
+        texto = "¿Qué par de precios ponemos al plan básico?"
+        return repetidas.huella({"question": texto, "options": list(opciones)})
+
+    una = h("12 € al mes y 29 € el extra", "9 € al mes y 39 € el extra")
+    cruzada = h("12 € al mes y 39 € el extra", "9 € al mes y 29 € el extra")
+    reordenada = h("9 € al mes y 39 € el extra", "12 € al mes y 29 € el extra")
+    assert not repetidas.iguales(una, cruzada, cerca=True)
+    assert repetidas.iguales(una, reordenada, cerca=True)

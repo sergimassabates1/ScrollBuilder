@@ -76,6 +76,7 @@ PERMISOS: Mapping[str, str] = {
     "chat.proponer": "Pedirle cosas a Claude, como buscar en internet (el mensaje lo envías tú)",
     "chat.escuchar": "Recibir de Claude, sin preguntarte, lo que digas en tus chats sobre lo suyo",
     "gastos.leer": "Leer lo que pagas por la IA: tu plan de Claude y el gasto de tus integraciones",
+    "avisos.programar": "Avisarte a la hora que él fije, aunque estés en otra pantalla",
     "chat.skills": "Dar a Claude instrucciones suyas (skills) en tus chats, con sus permisos",
     "chat.acoplado": "Poner un chat bajo su pantalla y decir a Claude qué miras (escribes tú)",
     "enlaces.proponer": "Proponerte enlaces: ves la dirección y los abres tú",
@@ -150,6 +151,13 @@ IDS_BLOQUEADOS: frozenset[str] = frozenset()
 TAREAS_MAX = 500
 CAMPOS_TAREA = ("title", "status", "scope", "priority", "due")
 DATOS_MAX = 256 * 1024
+# Avisos que un plugin programa (`avisos.programar`).
+AVISOS_MAX = 20
+AVISO_ID = re.compile(r"[a-z0-9_-]{1,40}")
+AVISO_TEXTO_MAX = 120
+AVISO_MIN_S = 60
+AVISO_MAX_S = 366 * 86400
+AVISO_VENTANA_S = 900  # pasados 15 min, un aviso ya no sirve
 # Lo que un proceso de este equipo (Claude, por la terminal) le deja a un plugin: las últimas.
 ENTREGAS_MAX = 40
 # Los ficheros de un plugin (vídeos, imágenes): los deja la terminal y él solo los lee.
@@ -1305,6 +1313,14 @@ def _carpeta_incluida(id_: object) -> Path:
     return ruta
 
 
+def _carpeta_mudada(ruta: Path) -> Path:
+    """Quien instaló desde la carpeta un plugin que ahora viene incluido tiene apuntada la ruta de
+    antes, hoy un enlace: se sigue solo si lleva justo a la carpeta del incluido."""
+    if ruta.is_symlink() and ruta.resolve().parent == INCLUIDOS:
+        return ruta.resolve()
+    return ruta
+
+
 def _es_incluido(origen: object) -> bool:
     return isinstance(origen, str) and origen.startswith(_PREFIJO_INCLUIDO)
 
@@ -1322,6 +1338,11 @@ def _escribir(destino: Path, crudo: bytes) -> None:
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)
+
+
+def carpeta_propia() -> Path:
+    """Donde quedan los plugins que crea la persona: fija y sin git, no depende del chat."""
+    return Path.home() / "scrollbuilder-plugins"
 
 
 class Plugins:
@@ -1380,7 +1401,7 @@ class Plugins:
     ) -> dict[str, bytes]:
         origen = entrada["origen"]
         if origen["tipo"] == "carpeta":
-            return leer_carpeta(Path(origen["ruta"]), nombres)
+            return leer_carpeta(_carpeta_mudada(Path(origen["ruta"])), nombres)
         if origen["tipo"] == "incluido":
             return leer_carpeta(_carpeta_incluida(origen["id"]), nombres)
         return leer_carpeta((self.raiz / id_ / str(entrada["dir"])).resolve(), nombres)
@@ -1791,6 +1812,8 @@ class Plugins:
                 shutil.rmtree(casa, ignore_errors=True)
             elif casa.is_dir():
                 self._limpiar(casa, None)
+                for pendiente in casa.glob("avisos-*.json"):  # quitado: ya no avisa
+                    pendiente.unlink(missing_ok=True)
 
     # --- lo que el plugin usa ------------------------------------------------------------------
 
@@ -1819,6 +1842,68 @@ class Plugins:
         if ICONO_PNG in ficheros:
             ficheros[ICONO_PNG] = limpiar_png(ficheros[ICONO_PNG])
         return _icono(ficheros)
+
+    # --- avisos a una hora ---------------------------------------------------------------------
+
+    def _programar(self, id_: str, entrada: Mapping[str, Any], datos: Mapping[str, Any]) -> bool:
+        """Guarda (o anula, con `en: None`) un aviso del plugin. Quien lo entrega es el núcleo:
+        la web abierta y el Web Push, sin que la pantalla del plugin siga abierta."""
+        clave, en = datos.get("id"), datos.get("en")
+        if not isinstance(clave, str) or not AVISO_ID.fullmatch(clave):
+            raise _invalido(i18n.t("el id del aviso son minúsculas, cifras, «-» o «_» (≤ 40)"))
+        texto = datos.get("texto")
+        if en is not None:
+            if (
+                not isinstance(en, int | float)
+                or isinstance(en, bool)
+                or not AVISO_MIN_S <= en <= AVISO_MAX_S
+            ):
+                raise _invalido(i18n.t("«en» son segundos: de 60 a un año"))
+            if not isinstance(texto, str) or not texto.strip() or len(texto) > AVISO_TEXTO_MAX:
+                raise _invalido(i18n.t("el aviso es un texto de 1 a 120 letras"))
+        fichero = self._fichero_datos(id_, entrada, "avisos")
+        ahora = time.time()
+        with self._cerrojo():
+            self._entrada(id_)  # quitado mientras tanto: no se resucita su carpeta
+            quedan = [
+                a
+                for a in self._entregas(fichero)
+                if a["id"] != clave and a["cuando"] > ahora - AVISO_VENTANA_S
+            ]
+            if en is not None:
+                cuando = int(ahora + en)
+                if len(quedan) >= AVISOS_MAX:
+                    raise ErrorPlugin(
+                        413, "demasiado", i18n.t("un plugin tiene como mucho 20 avisos a la vez")
+                    )
+                # Uno por minuto como mucho: un plugin no puede llenar el móvil de avisos.
+                if any(abs(a["cuando"] - cuando) < AVISO_MIN_S for a in quedan):
+                    raise _invalido(i18n.t("deja al menos un minuto entre dos avisos"))
+                limpio = " ".join(_borrador(str(texto)).split())
+                quedan.append({"id": clave, "cuando": cuando, "texto": limpio})
+            fichero.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _escribir(fichero, json.dumps(quedan, ensure_ascii=False).encode())
+        return True
+
+    def avisos_vencidos(self, ahora: float) -> list[dict[str, Any]]:
+        """Los avisos cuya hora ha llegado hace menos de `AVISO_VENTANA_S` (uno más viejo ya no
+        sirve), el más antiguo primero. Solo de instalados que se abren y tienen el permiso."""
+        out: list[tuple[int, dict[str, Any]]] = []
+        entradas = self.registro()
+        for m in self._sanos():
+            if "avisos.programar" not in m.permisos or m.id not in entradas:
+                continue
+            fichero = self._fichero_datos(m.id, entradas[m.id], "avisos")
+            for a in self._entregas(fichero):
+                if ahora - AVISO_VENTANA_S < a["cuando"] <= ahora:
+                    aviso = {
+                        "clave": f"pl:{m.id}:{a['id']}:{a['cuando']}",
+                        "plugin": m.id,
+                        "nombre": m.nombre,
+                        "texto": a["texto"],
+                    }
+                    out.append((a["cuando"], aviso))
+        return [aviso for _, aviso in sorted(out, key=lambda x: x[0])]
 
     def llamar(
         self,
@@ -1852,6 +1937,8 @@ class Plugins:
             return redes(id_, m.redes)
         if metodo == "gastos.leer":
             return gastos() if gastos is not None else []
+        if metodo == "avisos.programar":
+            return self._programar(id_, entrada, datos)
         fichero = self._fichero_datos(id_, entrada)
         if metodo == "datos.entregas":
             return self._recoger(id_, entrada)
