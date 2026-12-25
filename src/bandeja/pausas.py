@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 COLECCION = "pausas"
 POR = "yo"
-PararScope = Callable[[str], Awaitable[None]]
+PararScope = Callable[[str], Awaitable[bool | None]]  # False: no se pudo
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,8 @@ class Textos:
 
     mensaje: str = (
         "La persona pausó esta tarea ({id}) y ahora la reanuda: sigue donde lo dejaste, con las "
-        "mismas reglas."
+        "mismas reglas. Al pausar se cerraron tus procesos en segundo plano: vuelve a arrancar los "
+        "que necesites."
     )
     se_reanuda_en: str = "En pausa; se reanuda en la misma conversación"
     se_reanuda_a_mano: str = "En pausa; se reanuda a mano"
@@ -77,9 +78,10 @@ class Reglas:
 REGLAS = Reglas()
 
 
-async def parar_scope_systemd(run_id: str, prefijo: str = "bandeja-run-") -> None:
+async def parar_scope_systemd(run_id: str, prefijo: str = "bandeja-run-") -> bool:
     """Para el scope de systemd del run: mata lo que haya dejado `claude` (servidores o comandos en
-    segundo plano) y libera la memoria de verdad. Un scope que ya no existe no es un error."""
+    segundo plano) y libera la memoria de verdad. Un scope que ya no existe no es un error.
+    False si no se pudo ni intentar (sin `systemctl`, o no contesta)."""
     try:
         proc = await asyncio.create_subprocess_exec(
             "systemctl",
@@ -92,6 +94,8 @@ async def parar_scope_systemd(run_id: str, prefijo: str = "bandeja-run-") -> Non
         await asyncio.wait_for(proc.wait(), 20)
     except (OSError, TimeoutError):
         log.warning("no se pudo parar el scope %s%s", prefijo, run_id)
+        return False
+    return True
 
 
 def _scopes_de(run: dict[str, Any], rid: str) -> list[str]:
@@ -132,9 +136,11 @@ async def parar_runs(
     parar_scope: PararScope | None = None,
     *,
     vivas: list[str] | None = None,
+    sin_parar: list[str] | None = None,
 ) -> int:
     """Para el run de cada sesión viva de la tarea (y su scope de systemd). Devuelve cuántos
-    runs paró. Lo usan pausar y cancelar."""
+    runs paró. Lo usan pausar y cancelar. En `sin_parar` apunta los runs cuyo scope no se pudo
+    parar."""
     if vivas is None:
         sesiones = _sesiones_de(store, tid)
         ultimos = ciclo.ultimos_runs(store, list(sesiones))
@@ -152,7 +158,8 @@ async def parar_runs(
         parados += int(await runner.stop(sid))
         if parar_scope is not None:
             for rid in scopes:
-                await parar_scope(rid)
+                if await parar_scope(rid) is False and sin_parar is not None:
+                    sin_parar.append(rid)
     return parados
 
 
@@ -171,9 +178,11 @@ async def pausar(
     motivo: str | None = None,
     parar_scope: PararScope | None = None,
     reglas: Reglas = REGLAS,
+    resumen: str | None = None,
 ) -> dict[str, Any]:
     """Pausa la tarea `tid`. Idempotente: pausar lo ya pausado no cambia nada. `KeyError` si no
-    existe; `ValueError` si ya entregó (está en revisión, no se pausa)."""
+    existe; `ValueError` si ya entregó (está en revisión, no se pausa). `resumen` es lo que queda
+    como última acción; sin él, dónde se reanuda."""
     doc = store.get("tasks", tid)
     if doc is None:
         raise KeyError(tid)
@@ -215,7 +224,9 @@ async def pausar(
         },
         None,
     )
-    _frontier(store, tid, at, _resumen(sesion_a_reanudar(store, guardadas), reglas), reglas)
+    if resumen is None:
+        resumen = _resumen(sesion_a_reanudar(store, guardadas), reglas)
+    _frontier(store, tid, at, resumen, reglas)
     return {"pausada": True, "parados": parados, "sesiones": guardadas}
 
 

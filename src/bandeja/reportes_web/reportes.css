@@ -31,3 +31,7 @@
 .rep-ver.img{padding:0}
 .rep-ver.img img{display:block;width:150px;height:100px;object-fit:cover}
 @media (max-width:760px){.rep{padding:12px 12px 32px}.rep-fila{gap:0 12px}.rep-nombre{flex-basis:100%}.rep-fila .btn{margin-left:auto}}
+.rep-obj{display:flex;flex-direction:column;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px;overflow-wrap:anywhere}
+.rep-obj small,.rep-consumo small{font-size:12px;color:var(--muted)}
+.rep-consumo{margin:8px 0 0;font-size:13.5px}
+.rep-preguntar{margin-top:10px}

@@ -95,7 +95,7 @@ def test_ningun_texto_nuevo_sin_traducir() -> None:
         )
     assert not fallan, (
         "Textos nuevos sin inglés en pantallas ya traducidas. Añade cada uno como clave a "
-        "bandeja/src/bandeja/i18n/en.json con su inglés (null si no se traduce; si es un "
+        "src/bandeja/i18n/en.json con su inglés (null si no se traduce; si es un "
         "identificador que parece texto, márcalo `/*id*/` en el código) y ordena con "
         "`uv run python -m bandeja.i18n.ordenar`. En Python, además, el "
         "texto tiene que pasar por `i18n.t()`:\n" + json.dumps(fallan, ensure_ascii=False, indent=1)

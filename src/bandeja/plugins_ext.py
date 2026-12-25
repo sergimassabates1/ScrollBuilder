@@ -120,7 +120,8 @@ redes:function(){return pedir("redes.ver",{});},
 conectarRed:function(red){return pedir("redes.conectar",{red:red});},
 publicar:function(p){return pedir("redes.publicar",p||{});},
 cifras:function(p){return pedir("redes.cifras",p||{});},
-get tema(){return q?q[1]:matchMedia("(prefers-color-scheme:dark)").matches?"oscuro":"claro";}
+get tema(){return q?q[1]:matchMedia("(prefers-color-scheme:dark)").matches?"oscuro":"claro";},
+get idioma(){return window.bandejaIdioma;}
 });
 })();"""
 CABEZA = (
@@ -153,7 +154,8 @@ def con_puente(html: str, colores: dict[str, dict[str, str]] | None = None) -> s
     """El puente y los colores delante de todo el documento. No se busca el `<head>` del plugin
     (un comentario bastaría para engañar a la búsqueda): el navegador mete en la cabeza lo que
     va antes de cualquier etiqueta suya."""
-    return CABEZA + (_estilo(colores) if colores else "") + _DOCTYPE.sub("", html, count=1)
+    idioma = f'<script>window.bandejaIdioma="{i18n.idioma()}";</script>\n'
+    return CABEZA + idioma + (_estilo(colores) if colores else "") + _DOCTYPE.sub("", html, count=1)
 
 
 def _catalogo(plugins: Plugins, cache: dict[str, Any]) -> dict[str, Any]:

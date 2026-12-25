@@ -620,8 +620,8 @@ function ago(isoStr){
   return `hace ${Math.round(h/24)} d`;
 }
 /* directo:start */
-/* «En directo»: quién trabaja en qué empresa y qué está haciendo. modeloDirecto es pura: la
-   prueba tests/test_tablero_directo.py con Node. Cada tarea llega con st (su estado calculado) y paused. */
+/* «En directo»: quién trabaja en qué empresa y qué está haciendo. modeloDirecto es pura.
+   Cada tarea llega con st (su estado calculado) y paused. */
 const DIR_ACTIVO=2*36e5, DIR_SIN=864e5; /* trabajando: señal en las últimas 2 h; sin señal: más de 24 h */
 const DIR_FR={activo:0,quieto:1,sin:2};
 const dirOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -651,6 +651,8 @@ function modeloDirecto(o){
   const co=id=>by[id]||(by[id]={id:id,seats:[],epics:[],sin:[],ready:0,att:0,seat:Object.create(null)});
   /* tarea → {minutos, ultima} de sus procesos vivos, si una extensión los da (BandejaExt.procesos); null = sin dato: todo `running` cuenta como en marcha */
   const runs=o.runs&&typeof o.runs==="object"?o.runs:null, sinProc=[];
+  /* las «sin proceso» que enseña la lista de la extensión (null = no la da: se cuentan las de aquí) */
+  const enLista=o.sinLista&&typeof o.sinLista==="object"?o.sinLista:null;
   (o.tasks||[]).forEach(t=>{
     if(!t||typeof t!=="object"||!t.id) return;
     const st=t.st, c=co(String(t.scope||""));
@@ -659,7 +661,7 @@ function modeloDirecto(o){
     if(st!=="running") return;
     if(t.kind==="plan-epic"&&!(t.lane&&t.lane.by)){ c.epics.push(t); return; } /* una epic abierta no es trabajo de nadie: lo son sus hijas */
     const run=runs&&dirOwn(runs,t.id)?runs[t.id]:null;
-    if(runs&&!run&&frescura(t,now)!=="activo"){ c.sin.push(t); sinProc.push(t); return; } /* reclamada y sin nadie detrás: no es «en marcha» */
+    if(runs&&!run&&frescura(t,now)!=="activo"){ if(!enLista||dirOwn(enLista,t.id)){ c.sin.push(t); sinProc.push(t); } return; } /* reclamada y sin nadie detrás: no es «en marcha» */
     const w=quienDir(t,roles);
     let s=c.seat[w.id];
     if(!s){ s={who:w.id,name:w.name,sigla:siglaDir(w.name),fresh:"sin",beat:null,tasks:[]}; c.seat[w.id]=s; c.seats.push(s); }
@@ -667,6 +669,8 @@ function modeloDirecto(o){
   });
   const bt=x=>{const b=Date.parse(x||"");return isNaN(b)?0:b;};
   const all=Object.keys(by).map(k=>by[k]);
+  /* con las listas que cuenta el servidor (las que de verdad puede coger), solo esas */
+  if(o.listas) all.forEach(c=>{c.ready=dirOwn(o.listas,c.id)?o.listas[c.id]:0;});
   all.forEach(c=>{
     delete c.seat;
     c.seats.forEach(s=>{
@@ -684,7 +688,7 @@ function modeloDirecto(o){
   const people=new Set(), jobs=companies.reduce((n,c)=>n+c.seats.reduce((m,s)=>{people.add(s.who);return m+s.tasks.length;},0),0);
   let stale=0; companies.forEach(c=>c.seats.forEach(s=>s.tasks.forEach(x=>{if(x.fresh==="sin")stale++;})));
   return {companies:companies,idle:idle,att:att,totals:{
-    running:jobs,people:people.size,companies:companies.length,stale:stale,...(runs?{sinProceso:sinProc.length}:{}),
+    running:jobs,people:people.size,companies:companies.length,stale:stale,...(runs?{sinProceso:enLista?Object.keys(enLista).length:sinProc.length}:{}),
     ask:att.filter(qYo).length,failed:att.filter(t=>t.st==="failed").length,
     waiting:att.filter(t=>!qYo(t)&&t.st!=="failed").length,ready:all.reduce((n,c)=>n+c.ready,0)}};
 }
@@ -697,7 +701,7 @@ function gpuWarn(h){
   if(!h) return "";
   if(h.bad) return "Alguien escribió el turno sin el formato {task, by, since}: revisa quién usa la GPU o libérala.";
   const t=D.tasks[h.task], s=t?stOf(t):null;
-  if(t&&s!=="running") return `${h.task} ya no está en marcha (${ST[s]||s}) y sigue con la GPU: si nadie la está usando, libérala.`;
+  if(!h.pid&&t&&s!=="running") return `${h.task} ya no está en marcha (${ST[s]||s}) y sigue con la GPU: si nadie la está usando, libérala.`;
   const b=h.beatAt||h.since;
   if(b&&(Date.now()-new Date(b).getTime())>432e5) return `Sin señales desde ${ago(b)}: puede ser un turno olvidado.`;
   return "";
@@ -712,23 +716,23 @@ function gpuRow(x,lead){
   const when=lead==="h"?(x.since?"desde "+ago(x.since):""):(x.at?"en cola "+ago(x.at):"");
   const beat=lead==="h"&&x.beatAt&&x.beatAt!==x.since?"última señal "+ago(x.beatAt):"";
   return `<div class="lrow" ${t?`data-open="${esc(x.task)}" role="button" tabindex="0"`:""} aria-label="${esc(x.task+(t?" "+t.title:""))}">
-    <div class="l1">${lead==="h"?`<span class="pulse" aria-hidden="true"></span>`:`<span class="qn">${lead}</span>`}<span class="id">${esc(x.task)}</span><span class="tt">${esc(t?t.title:"Tarea que no está en el tablero")}</span></div>
+    <div class="l1">${lead==="h"?`<span class="pulse" aria-hidden="true"></span>`:`<span class="qn">${lead}</span>`}<span class="id">${esc(x.task)}</span><span class="tt">${esc(t?t.title:x.pid?"":"Tarea que no está en el tablero")}</span></div>
     <div class="l2">${who?`<span class="tag">${esc(who)}</span>`:""}${when?`<span>${esc(when)}</span>`:""}${beat?`<span>· ${esc(beat)}</span>`:""}</div>
     ${x.note?`<div class="note">${esc(x.note)}</div>`:""}
   </div>`;
 }
 function gpuCard(){
-  if(!got.gpu) return "";
+  if(!got.gpu||!Object.keys(gpuDoc()).length) return ""; /* sin gráfica nadie escribe el turno: no se ve nada */
   const g=gpuDoc(), h=gpuHolder(), qu=gpuQueue(), w=gpuWarn(h);
   const cls=h?(w?"warn":"busy"):"free";
   const st=h?"Ocupada":"Libre";
-  const sub=h?"":qu.length?`· siguiente: ${esc(qu[0].task)} (la toma su agente)`:/*tr*/"· nadie espera turno";
+  const sub=h?"":qu.length?qu[0].pid?`· siguiente: ${esc(qu[0].task)}`:`· siguiente: ${esc(qu[0].task)} (la toma su agente)`:/*tr*/"· nadie espera turno";
   let html=`<details class="gpu ${cls}" data-dxfold="gpu"${dxOpen("gpu")} aria-label="GPU ahora"><summary class="ghead"><span class="dx-chev" aria-hidden="true"></span><h3>GPU</h3><span class="gst">${st}</span><span class="gdev">${esc(g.device||"")}${sub?" "+sub:""}</span><span class="spacer"></span>${h&&canWrite?`<button class="btn sm" data-act="gpufree" type="button" title="Quita el turno de ${esc(h.task)}. Úsalo si se quedó colgado: el agente que la usa no se entera.">Liberar</button>`:""}</summary>`;
   if(h) html+=gpuRow(h,"h")+(w?`<div class="gwarn">${esc(w)}</div>`:"");
   if(qu.length) html+=`<div class="gq"><div class="gql">En cola (${qu.length})</div>${qu.map((x,i)=>gpuRow(x,String(i+1))).join("")}</div>`;
   return html+`</details>`;
 }
-const DIR_TXT={activo:"trabajando",quieto:"quieto",sin:"sin señal"};
+const DIR_TXT={activo:/*tr*/"trabajando",quieto:/*tr*/"quieto",sin:/*tr*/"sin señal"};
 const dirAv=(s,c)=>`<span class="av f-${s.fresh}${s.sigla.length>4?" larga":""}" style="--sc:${col(c)}" title="${esc(s.name+" · "+DIR_TXT[s.fresh])}">${esc(s.sigla)}</span>`;
 function dirJob(x){
   const t=x.t, ln=t.lane||{}, nota=typeof ln.note==="string"?ln.note:"";
@@ -776,16 +780,22 @@ const DX_ARRIBA=25; /* las secciones de extensión con `orden` menor que esto y 
 function viewDirecto(){
   const P=procesos();
   if(!got.tasks||(P&&typeof P.listo==="function"&&!P.listo())) return `<div class="loading">Cargando…</div>`;
-  const m=modeloDirecto({tasks:tasksArr().map(t=>Object.assign({},t,{st:stOf(t),paused:taskPaused(t)})),roles:D.roles,scopeOrder:scopesArr().map(s=>s.id),now:Date.now(),runs:P&&typeof P.mapa==="function"?P.mapa():null});
+  const m=modeloDirecto({tasks:tasksArr().map(t=>Object.assign({},t,{st:stOf(t),paused:taskPaused(t)})),roles:D.roles,scopeOrder:scopesArr().map(s=>s.id),now:Date.now(),sinLista:P&&typeof P.sinProceso==="function"?P.sinProceso():null,runs:P&&typeof P.mapa==="function"?P.mapa():null,listas:P&&typeof P.listas==="function"?P.listas():null});
   const T=m.totals, pl=(n,a,b)=>n===1?a:b;
+  /* Las atascadas salen una sola vez, con su porqué y su botón, en la lista de la extensión que las dé */
+  const atasco=P&&typeof P.atascadas==="function"?P.atascadas():null, att=m.att.filter(t=>!(atasco&&dirOwn(atasco,t.id)));
+  /* cada cifra lleva a la lista donde esas tareas están */
+  const aFallidas=att.some(t=>t.st==="failed")?"dx-attn":"dx-sec-runs", aEspera=att.some(t=>t.st!=="failed")?"dx-attn":"dx-sec-runs";
   /* «empresas» solo si el tablero tiene alguna (scopes de tipo «company»); si no, son proyectos. */
   const emp=scopesArr().some(s=>s.type==="company"), grupos=n=>pl(n,emp?/*tr*/"empresa":/*tr*/"proyecto",emp?/*tr*/"empresas":/*tr*/"proyectos");
   /* Las cifras grandes: las de la extensión (cuenta conversaciones, con o sin tarea, igual que el menú); sin ella, las del tablero. */
   const R=(P&&typeof P.totales==="function"&&P.totales())||{personas:T.people,tareas:T.running,empresas:T.companies};
+  /* Sin ninguna tarea ni nada en marcha, ni ceros ni pliegues del paquete: qué es esto y qué hacer. Los huecos siguen, para los controles y las secciones de extensión. */
+  if(!tasksArr().length&&!R.tareas) return `<div id="dx-ext-top" class="dx-ext"></div><section class="dx-inicio"><h2>Aquí verás lo que Claude hace en tus proyectos</h2><p>Todavía no hay tareas. Pide a Claude en un chat que apunte en el tablero las de tu proyecto y saldrán aquí: lo que está en marcha y lo que te espera.</p><button class="btn pri" data-act="dxprimera" type="button">Pedírselo en un chat</button></section><div class="dx-lista vacia"><div id="dx-ext" class="dx-ext"></div></div>`;
   const flag=(n,cls,txt,to)=>n?(to?`<button class="dx-flag ${cls}" data-act="dxgo" data-id="${to}" type="button"><b>${n}</b> ${txt}</button>`:`<span class="dx-flag ${cls}"><b>${n}</b> ${txt}</span>`):"";
   /* Lo que se configura, arriba; lo que solo se consulta, en una línea de resumen y una lista plegada (cada bloque recuerda si se abrió). */
   let html=`<div id="dx-ext-top" class="dx-ext"></div><section class="dx-sum" aria-label="Resumen en directo"><div class="dx-big"><span><b>${R.personas}</b> ${pl(R.personas,"persona","personas")}</span><span><b>${R.tareas}</b> ${pl(R.tareas,"tarea en marcha","tareas en marcha")}</span><span><b>${R.empresas}</b> ${grupos(R.empresas)}</span></div>`
-    +`<div class="dx-flags">${flag(T.ask,"q",pl(T.ask,"te pregunta","te preguntan"),"dx-attn")}${flag(T.failed,"bad",pl(T.failed,"fallida","fallidas"),"dx-attn")}${flag(T.waiting,"wait",pl(T.waiting,"espera a otro","esperan a otro"),"dx-attn")}${flag(T.sinProceso,"stale","sin proceso","dx-sec-runs")}${flag(T.stale,"stale","sin señal en 24 h")}${flag(T.ready,"ok",pl(T.ready,"lista para arrancar","listas para arrancar"))}</div>`
+    +`<div class="dx-flags">${flag(T.ask,"q",pl(T.ask,"te pregunta","te preguntan"),"dx-attn")}${flag(T.failed,"bad",pl(T.failed,"fallida","fallidas"),aFallidas)}${flag(T.waiting,"wait",pl(T.waiting,"espera a otro","esperan a otro"),aEspera)}${flag(T.sinProceso,"stale","sin proceso","dx-sec-runs")}${flag(T.stale,"stale","sin señal en 24 h")}${flag(T.ready,"ok",pl(T.ready,"lista para arrancar","listas para arrancar"))}</div>`
     +`<div class="dx-all"><button class="btn sm" data-act="dxall" data-id="abrir" type="button">Desplegar todo</button><button class="btn sm" data-act="dxall" data-id="cerrar" type="button"${dxAbre.size?"":" disabled"}>Plegar todo</button></div></section>`;
   html+=`<div class="dx-lista"><div id="dx-ext" class="dx-ext"></div>`;
   m.companies.forEach((c,i)=>{
@@ -797,11 +807,11 @@ function viewDirecto(){
       +(c.epics.length||sc?`<div class="dx-epics">${c.epics.length?`<span>Epics abiertas</span>${c.epics.map(t=>`<button class="chip" data-open="${esc(t.id)}" type="button"><span class="id">${esc(t.id)}</span> ${esc(String(t.title||"").replace(/^Epic\s*·\s*/,""))}</button>`).join("")}`:""}${sc?`<button class="btn sm" data-act="goscope" data-id="${esc(c.id)}" type="button">Abrir el proyecto</button>`:""}</div>`:"")
       +`<div class="dx-seats">${c.seats.map(x=>dirSeat(x,s.color)).join("")}</div></details>`;
   });
-  if(m.att.length) html+=`<details class="dx-attn" id="dx-attn" data-dxfold="attn"${dxOpen("attn")} aria-label="Esperan algo"><summary><span class="dx-chev" aria-hidden="true"></span><h3>Esperan algo</h3><span class="sub">${m.att.length} ${pl(m.att.length,"tarea","tareas")}</span></summary>${m.att.map(dirAtt).join("")}</details>`;
+  if(att.length) html+=`<details class="dx-attn" id="dx-attn" data-dxfold="attn"${dxOpen("attn")} aria-label="Esperan algo"><summary><span class="dx-chev" aria-hidden="true"></span><h3>Esperan algo</h3><span class="sub">${att.length} ${pl(att.length,"tarea","tareas")}</span></summary>${att.map(dirAtt).join("")}</details>`;
   html+=gpuCard();
   if(m.idle.length) html+=`<details class="dx-f" data-dxfold="idle"${dxOpen("idle")} aria-label="Sin nadie ahora"><summary><span class="dx-chev" aria-hidden="true"></span><h3>Sin nadie ahora</h3><span class="sub">${m.idle.length} ${grupos(m.idle.length)}</span></summary><div class="dx-idle">${m.idle.map(c=>{const s=scope(c.id);return `<button class="chip" ${D.scopes[c.id]?`data-act="goscope" data-id="${esc(c.id)}"`:""} type="button"><span class="dot" style="background:${col(s.color)}"></span>${esc(s.name)}${c.ready?` · ${c.ready} ${pl(c.ready,"lista","listas")}`:""}${c.att?` · ${c.att} ${pl(c.att,"espera","esperan")}`:""}${c.sin.length?` · ${c.sin.length} sin proceso`:""}</button>`;}).join("")}</div></details>`;
   html+=`</div>`;
-  if(!m.companies.length&&!R.tareas) html+=`<div class="empty">Nadie está trabajando ahora mismo. Hay ${T.ready} ${pl(T.ready,"tarea lista","tareas listas")} para arrancar.</div>`;
+  if(!m.companies.length&&!R.tareas) html+=T.ready||!(P&&P.listas&&P.listas())?`<div class="empty">Nadie está trabajando ahora mismo. Hay ${T.ready} ${pl(T.ready,"tarea lista","tareas listas")} para arrancar.</div>`:`<div class="empty">Nadie está trabajando ahora mismo.</div>`; /* con 0 del servidor, el porqué ya lo dice arriba */
   return html;
 }
 
@@ -1030,6 +1040,19 @@ async function cambiarQuien(id,claude){
   catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);try{await cargar(["tasks/"+id]);}catch(x){}}
   scheduleRender();
 }
+/* El modelo de una tarea de Claude: el de Ajustes o uno fijado para ella */
+const NOMBRE_MODELO={haiku:"Haiku",sonnet:"Sonnet",opus:"Opus",fable:"Fable"};
+function modeloProp(t){
+  const m=salidaDe(t).modelo; if(!m) return "";
+  const de=k=>`<button type="button" class="${(m.elegido||"")===k?"on":""}" data-act="tmodelo" data-v="${k}" aria-pressed="${(m.elegido||"")===k}">${k?NOMBRE_MODELO[k]:"Automático"}</button>`;
+  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":m.sube?"La próxima vez usa Opus: no quedó cerrada.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+".";
+  return prop("Modelo",`<div class="seg" role="group" aria-label="Modelo">${["","haiku","sonnet","opus","fable"].map(de).join("")}</div><div class="kdesc">${esc(nota)}</div>`);
+}
+async function fijarModelo(id,modelo){
+  try{SALIDA[id]=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/modelo`,{metodo:"PUT",cuerpo:{modelo:modelo}});}
+  catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);}
+  if(openTask===id) renderSheet();
+}
 async function pausarTarea(id,pausar){
   try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/pausa`,{metodo:"POST",cuerpo:{pausar:pausar}});delete SALIDA[id];VER[id]=d.version;SRV[id]=d.data;D.tasks[id]=Object.assign({},d.data,{id:d.id});toast(pausar?"En pausa":d.reanudada?"Reanudada":"Pausa quitada");}
   catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);try{await cargar(["tasks/"+id]);}catch(x){}}
@@ -1108,12 +1131,13 @@ function renderSheet(){
   const sal=salidaDe(t);
   const salTxt=sal.reanudable?"En pausa a medias":sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
   const noArranca=sal.motivo?"No arranca: "+sal.motivo:""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
+  const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
     <div class="sh-body">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
-      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
+      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
       <div class="ext-ficha"></div>
       ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
       ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
@@ -1122,8 +1146,9 @@ function renderSheet(){
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
-        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||noArranca||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length&&(salTxt||!noArranca)?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
+        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||noArranca||sinRevisar||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length&&(salTxt||!noArranca)?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
         ${prop("Responsable",esc(respDe(t)))}
+        ${modeloProp(t)}
         ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
         ${prop("Objetivo",g?esc(g.title):"")}
         ${prop("Bloqueada por",(t.blockedBy||[]).length?(t.blockedBy||[]).map(taskLink).join(" "):"")}
@@ -1210,7 +1235,8 @@ document.addEventListener("focusin",e=>{ if(e.target.closest&&e.target.closest("
 document.addEventListener("focusout",e=>{ if(!ptrSide&&!ptrTouch&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest(".side"))) wantSide(false,0); });
 /* `o`: {origen, reemplazar (la entrada del historial), flota (en el panel reducido: solo en el escritorio y si no es un destino de la barra)}. */
 function setView(v,o){
-  const ae=document.activeElement; if(ae&&ae.tagName==="TEXTAREA"&&ae.blur) ae.blur(); /* cambiar de vista suelta el cuadro: si no, render() esperaría a que lo soltaras */
+  const ae=document.activeElement; if(ae&&ae.blur&&(ae.tagName==="TEXTAREA"||ae===SBN.campoEnUso())) ae.blur(); /* cambiar de vista suelta el cuadro: si no, render() esperaría a que lo soltaras */
+  if(SBN.soltarPulsacion) SBN.soltarPulsacion();
   if(ptrTouch&&sideOpen){sideOpen=sideWant=false;}
   v=vistaReal(v); masAbierta=false;
   const panel=!!(o&&o.flota)&&!esMovil()&&!sitiosVistas().barra.some(b=>b[0]===v), vuelve=!panel&&flota&&flotaDe&&flotaDe.v===v?flotaDe.alto:0;
@@ -1261,6 +1287,8 @@ document.addEventListener("click",e=>{
     if(act==="tdescno"){descEdit=null;renderSheet();return;}
     if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
+    if(act==="dxprimera"){window.BandejaExt.borrador(/*tr*/"Apunta en el tablero las tareas de mi proyecto.");return;}
+    if(act==="tmodelo"&&openTask){fijarModelo(openTask,a.dataset.v||null);return;}
     if(act==="tpausa"&&openTask){pausarTarea(openTask,a.dataset.v==="1");return;}
     if(act==="hablar"&&openTask){const t=D.tasks[openTask];SBN.hablarDeTarea(t.id,t.scope,t.title);setView("chat");return;}
     return;
@@ -1385,6 +1413,7 @@ async function cargar(refs){
   (r.tasks||[]).forEach(d=>{VER[d.id]=d.version;SRV[d.id]=d.data;});
   if(!refs){ COLS.forEach(c=>{const m=Object.create(null);(r[c]||[]).forEach(d=>{m[d.id]=doc(d);});D[c]=m;got[c]=true;}); window.dispatchEvent(new Event("sb-datos")); }
   else { COLS.forEach(c=>(r[c]||[]).forEach(d=>{D[c][d.id]=doc(d);})); if((r.tasks||[]).length) window.dispatchEvent(new Event("sb-datos")); /* tareas nuevas: los ids pendientes del chat se resuelven */ (r.borrados||[]).forEach(ref=>{const i=ref.indexOf("/");const c=ref.slice(0,i),id=ref.slice(i+1);if(D[c])delete D[c][id];}); }
+  if(!refs||(r.scopes||[]).length||(r.borrados||[]).some(x=>x.startsWith("scopes/"))) SBN.listaPorRepintar(); /* de aquí salen los colores de la Bandeja */
   return r;
 }
 let sondeando=false;

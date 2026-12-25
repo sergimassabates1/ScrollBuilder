@@ -242,7 +242,7 @@ def test_cli_lee_los_protegidos_y_escribe_el_resto_de_la_coleccion(
 
 def test_sin_extensiones_nada_esta_cerrado(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["tablero", "set", "--coll", "secretos", "--id", "x", "--data", "{}"]) == 0
-    assert main(["tablero", "set", "--coll", "config", "--id", "reparto", "--data", "{}"]) == 0
+    assert main(["tablero", "set", "--coll", "config", "--id", "niveles", "--data", "{}"]) == 0
 
 
 def test_importar_vuelca_todo_sin_filtrar(

@@ -2,7 +2,7 @@
 // La última copia de lo que la bandeja pinta al abrir (datos del tablero, bandeja, empresas y conversaciones), guardada
 // en el móvil (IndexedDB): al abrir se pinta la misma vista de siempre con esos datos y los de verdad llegan detrás, en
 // vez de una pantalla en blanco mientras el PC contesta. Aquí vive lo que no toca el DOM; app.js la usa desde
-// `window.SBN_CACHE` y tests/js/cache-rapida.test.js la carga con `require`. Nada se guarda sin sesión: al cerrarse la
+// `window.SBN_CACHE`. Nada se guarda sin sesión: al cerrarse la
 // sesión (401) se borra todo.
 (function (root) {
   const VERSION = 1; // sube si cambia la forma de lo guardado: una copia de otra versión se ignora

@@ -3,6 +3,10 @@
 - `GET /api/automaticas`: `automaticas.resumen`; con otro lanzador, solo `{disponible: false}`.
 - `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?}`; devuelve lo mismo
   que el GET.
+- `PUT /api/automaticas/reparto` `{pct?, cartaSemanal?}` (`automaticas.guardar_reparto`);
+  devuelve lo mismo que el GET.
+- `PUT /api/automaticas/subir` `{veces}` (0, 1, 3 o 5 por semana) y `PUT /api/tareas/{id}/modelo`
+  `{modelo|null}` (`bandeja.modelo_tarea`): el primero devuelve lo del GET; el segundo, la ficha.
 - `POST /api/tareas/{id}/quien`: `{if_version, claude}`, «Que la haga Claude» o «La hago yo» en la
   ficha; devuelve la tarea.
 - `GET /api/tareas/{id}/quien`: `automaticas.ficha`, para la ficha.
@@ -10,6 +14,9 @@
   `{activo, hasta?}`; `POST /api/automaticas/directivas` `{scope, tipo, objetivos?, areas?, …}` y
   `DELETE /api/automaticas/directivas/{id}`. Devuelven lo mismo que el GET.
 - `POST /api/tareas/{id}/pausa` `{pausar}`: pausa o reanuda una tarea a medias.
+- `PUT /api/automaticas/apagado` `{modo}` (`encendido`, `suave` o `total`, `bandeja.apagado`) y
+  `PUT /api/automaticas/concurrencia` `{max?, ramMaxGb?, gpuMaxGb?, techo?, aLaVez?, limite?}`
+  (`automaticas.ajustar`). Devuelven lo mismo que el GET; el apagado, además, `hecho`.
 """
 
 from __future__ import annotations
@@ -22,7 +29,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import areas, automaticas, bloqueos, directivas, i18n
+from bandeja import areas, automaticas, bloqueos, directivas, i18n, modelo_tarea
 from bandeja.extensiones import ErrorHttp, Nucleo
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -53,13 +60,16 @@ def rutas(nucleo: Nucleo) -> list[Route]:
                 },
             )
 
+    def la_ficha(tid: str) -> dict[str, Any]:
+        libre = automaticas.ficha(nucleo.store, nucleo.cfg, tid, ahora(), registro)
+        return {**libre, **automaticas.modelo_en_ficha(nucleo.store, tid, ahora())}
+
     @protegido(False)
     async def salidas(request: Request) -> Response:
         if registro.lanza_tareas():
             return JSONResponse({"pausa": False, "suelta": False})
         tid = request.path_params["id"]
-        libre = await asyncio.to_thread(automaticas.ficha, nucleo.store, nucleo.cfg, tid, ahora())
-        return JSONResponse(libre)
+        return JSONResponse(await asyncio.to_thread(la_ficha, tid))
 
     @protegido(True)
     async def quien(request: Request) -> Response:
@@ -95,6 +105,15 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         )
         return JSONResponse(await vista())
 
+    @protegido(True)
+    async def repartir(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        try:
+            automaticas.guardar_reparto(nucleo.store, nucleo.cfg, await leer_json(request), ahora())
+        except automaticas.RepartoCambiado as exc:
+            raise ErrorHttp(409, {"error": "no se puede", "detalle": str(exc)}) from None
+        return JSONResponse(await vista())
+
     def proyecto(valor: Any) -> str:
         if not isinstance(valor, str) or valor not in nucleo.cfg.scopes:
             raise ValueError(i18n.t("Proyecto desconocido: {0}").format(valor))
@@ -106,8 +125,40 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         cambios = await leer_json(request)
         # Un proyecto en pausa que ya no está en la config no impide pausar o reanudar los demás
         conocidos = {*nucleo.cfg.scopes, *bloqueos.leer(nucleo.store).scopes}
-        bloqueos.guardar(nucleo.store, cambios, ahora(), "yo", conocidos)
+        if cambios.get("todo") is not False:
+            bloqueos.guardar(nucleo.store, cambios, ahora(), "yo", conocidos)
+            return JSONResponse(await vista())
+        # Reanudar todo devuelve además lo que paró un apagado total
+        if resto := {k: v for k, v in cambios.items() if k != "todo"}:
+            bloqueos.guardar(nucleo.store, resto, ahora(), "yo", conocidos)
+        hecho = await automaticas.apagar(nucleo, "encendido", ahora())
+        return JSONResponse({**await vista(), "hecho": hecho})
+
+    @protegido(True)
+    async def apagar(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        modo = (await leer_json(request)).get("modo")
+        hecho = await automaticas.apagar(nucleo, modo, ahora())
+        return JSONResponse({**await vista(), "hecho": hecho})
+
+    @protegido(True)
+    async def ajustar(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        automaticas.ajustar(nucleo.store, await leer_json(request), ahora())
         return JSONResponse(await vista())
+
+    @protegido(True)
+    async def subir(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        modelo_tarea.fijar_veces(nucleo.store, (await leer_json(request)).get("veces"))
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def modelo(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        tid = request.path_params["id"]
+        modelo_tarea.fijar(nucleo.store, tid, (await leer_json(request)).get("modelo"))
+        return JSONResponse(await asyncio.to_thread(la_ficha, tid))
 
     @protegido(True)
     async def relleno(request: Request) -> Response:
@@ -158,11 +209,16 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     return [
         Route("/api/automaticas", ver),
         Route("/api/automaticas/pausa", pausa, methods=["PUT"]),
+        Route("/api/automaticas/reparto", repartir, methods=["PUT"]),
         Route("/api/automaticas/relleno", relleno, methods=["PUT"]),
+        Route("/api/automaticas/apagado", apagar, methods=["PUT"]),
+        Route("/api/automaticas/concurrencia", ajustar, methods=["PUT"]),
         Route("/api/automaticas/directivas", ordenar, methods=["POST"]),
         Route("/api/automaticas/directivas/{id}", retirar, methods=["DELETE"]),
         Route("/api/tareas/{id}/pausa", pausar_tarea, methods=["POST"]),
         Route("/api/automaticas", poner, methods=["PUT"]),
+        Route("/api/automaticas/subir", subir, methods=["PUT"]),
+        Route("/api/tareas/{id}/modelo", modelo, methods=["PUT"]),
         Route("/api/tareas/{id}/quien", salidas),
         Route("/api/tareas/{id}/quien", quien, methods=["POST"]),
     ]

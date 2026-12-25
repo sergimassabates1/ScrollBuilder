@@ -23,6 +23,8 @@ _PALABRAS_TXT = """
 de del la las el los un una en con sin por para que qué no ya tu tus su sus hay más muy al y o
 es son está están ver hoy ayer mañana ahora nada todo todos otra otro cada entre desde hasta
 hace cuando como pero si sí aún solo nuevo nueva tarea tareas día días hora horas semana mes
+trabajando apagado libre corriendo esperando ocupado ocupados
+trabajando apagado libre corriendo esperando
 proyecto proyectos abierto cerrado hecho listo lista guardar cerrar enviar
 """
 _PALABRAS = frozenset(_PALABRAS_TXT.split())

@@ -3,7 +3,7 @@
 # time and then opens the app. It does not carry the program: install.sh downloads it.
 # Reproducible: same commit, same bytes (SOURCE_DATE_EPOCH = date of that commit).
 #
-#   bandeja/deb/build.sh [output folder]     (default: bandeja/dist)
+#   deb/build.sh [output folder]     (default: dist)
 set -eu
 umask 022
 here="$(cd "$(dirname "$0")" && pwd)"

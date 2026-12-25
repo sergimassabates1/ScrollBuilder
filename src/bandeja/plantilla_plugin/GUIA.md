@@ -56,6 +56,7 @@ internet o hacer un trabajo largo, se lo pide a Claude con `proponer` y Claude d
 | `bandeja.avisar({id, en, texto})` | programa un aviso dentro de `en` segundos (≥ 60, hasta un año): sale aunque la persona esté en el chat, y con Scroll Builder cerrado si activó los avisos en ese dispositivo. `id` (minúsculas, cifras, «-», «_»): repetirlo lo cambia; `en: null` lo anula. `texto` ≤ 120. Hasta 20 pendientes, separados al menos un minuto | `avisos.programar` |
 | `bandeja.proponer(texto)` | propone un mensaje para el chat; la persona lo abre y lo envía | `chat.proponer` |
 | `bandeja.tema` | `"claro"` u `"oscuro"`. Si cambia con tu pantalla abierta, los colores cambian solos, sin recargar | ninguno |
+| `bandeja.idioma` | el de Scroll Builder: `"es"` o `"en"`. En versiones anteriores no existe: usa entonces `navigator.language` | ninguno |
 
 **Chat debajo de tu pantalla** (`chat.acoplado`): lo pinta Scroll Builder, fuera de tu marco. Escribe y envía la persona; tú
 solo dices de qué va con `contexto`, y ella lee esa etiqueta. Acompáñalo de una skill que sepa hacer el cambio. Claude ve lo

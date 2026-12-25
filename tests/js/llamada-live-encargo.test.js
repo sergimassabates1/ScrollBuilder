@@ -1,5 +1,5 @@
 "use strict";
-// Encargar desde la llamada, con resultado (ABC-320): bandeja/src/bandeja/llamada_web/llamada-live-encargo.js.
+// Encargar desde la llamada, con resultado (ABC-320): src/bandeja/llamada_web/llamada-live-encargo.js.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

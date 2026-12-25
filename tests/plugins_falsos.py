@@ -313,7 +313,7 @@ def _blob(crudo: bytes) -> str:
 
 
 class ServidorEstrellas:
-    """El de verdad (`ops/telemetria-bandeja`) en pequeño: una marca por estrella."""
+    """El servidor de estrellas de verdad en pequeño: una marca por estrella."""
 
     def __init__(self) -> None:
         self.marcas: dict[str, set[str]] = {}

@@ -35,19 +35,26 @@ from starlette.responses import (
     Response,
     StreamingResponse,
 )
-from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from bandeja import (
     acceso_web,
+    ajustes_proyecto_web,
     automaticas_web,
     bandeja,
     bienvenida_web,
     brevedad_web,
+    cancelar_web,
+    ci_web,
     codex,
     dictado_log,
+    directo,
+    directo_concurrencia,
+    directo_mandos,
+    directo_web,
     equipo,
     git_tareas,
     github_estado,
@@ -197,11 +204,22 @@ CSP_PDF = "frame-ancestors 'self'"
 CACHE_VISUAL = "private, max-age=604800, immutable"
 
 
+# Ficheros web del paquete que no son de `static_dir` y que también puede pedir la vista de otra
+# extensión (los gráficos de consumo): cuentan en la huella aunque la suya no esté cargada.
+COMUNES: tuple[tuple[str, Path], ...] = (("consumo/", Path(__file__).parent / "consumo_web"),)
+
+
+def _carpetas_web(
+    static_dir: Path, extensiones: Sequence[tuple[str, Path]]
+) -> list[tuple[str, Path]]:
+    return [("", static_dir), *COMUNES, *((f"ext/{n}/", c) for n, c in extensiones)]
+
+
 def huella_web(static_dir: Path, extensiones: Sequence[tuple[str, Path]] = ()) -> str:
     """Huella de toda la web, con los ficheros de las extensiones (`/ext/<nombre>/`): cambia con
     cada despliegue que toque un fichero y así la página abierta avisa para recargar."""
     h = hashlib.sha256(i18n.sello().encode())
-    for prefijo, carpeta in [("", static_dir), *((f"ext/{n}/", c) for n, c in extensiones)]:
+    for prefijo, carpeta in _carpetas_web(static_dir, extensiones):
         for f in sorted(carpeta.iterdir()):
             if f.is_file():
                 h.update(prefijo.encode() + f.name.encode() + b"\0" + f.read_bytes())
@@ -212,7 +230,7 @@ def mapa_web(static_dir: Path, extensiones: Sequence[tuple[str, Path]] = ()) -> 
     """Huella de cada fichero de la web (`app.js`, `ext/<nombre>/x.js`…): dice qué cambió entre la
     versión que una página tiene abierta y la de ahora."""
     mapa: dict[str, str] = {}
-    for prefijo, carpeta in [("", static_dir), *((f"ext/{n}/", c) for n, c in extensiones)]:
+    for prefijo, carpeta in _carpetas_web(static_dir, extensiones):
         for f in sorted(carpeta.iterdir()):
             if f.is_file():
                 mapa[prefijo + f.name] = _huella_fichero(f)[:8]
@@ -239,6 +257,34 @@ def _dentro(carpeta: Path, rel: str) -> Path | None:
     except (OSError, ValueError):
         return None
     return fichero
+
+
+def _rutas_de_extensiones(registro: Registro, nucleo: Nucleo) -> list[BaseRoute]:
+    """Las rutas de cada extensión. Si dos ponen la misma, responde la primera: se avisa."""
+    todas: list[BaseRoute] = []
+    duenos: dict[tuple[str, str], str] = {}
+    for e in registro.extensiones:
+        if not e.rutas:
+            continue
+        repetidas: dict[str, list[str]] = {}
+        for r in e.rutas(nucleo):
+            todas.append(r)
+            if not isinstance(r, Route):
+                continue
+            for metodo in r.methods or ():
+                dueno = duenos.setdefault((metodo, r.path), e.nombre)
+                if dueno != e.nombre and r.path not in repetidas.setdefault(dueno, []):
+                    repetidas[dueno].append(r.path)
+        for dueno, rutas in repetidas.items():
+            log.warning(
+                "La extensión «%s» repite rutas que ya pone «%s» (%s): solo responde «%s». "
+                "Quita una de las dos de `extensiones` en la configuración y reinicia.",
+                e.nombre,
+                dueno,
+                ", ".join(rutas),
+                dueno,
+            )
+    return todas
 
 
 def _index_versionado(static_dir: Path, extensiones: Sequence[tuple[str, Path]] = ()) -> str:
@@ -654,6 +700,8 @@ def crear_app(
                 "puedeAnadirProyectos": proyectos.editable(config_ruta),
                 # Sin otro lanzador, un responsable sin rol es Claude y la ficha deja dársela.
                 **({} if registro_.lanza_tareas() else {"tareasDeClaude": True}),
+                # Cómo llamar a la persona (`Extension.directo`); sin ella, la web dice «ti».
+                **({"persona": nombre} if (nombre := registro_.directo().yo) else {}),
                 "idioma": i18n.idioma(),
                 "vistas": registro_.vistas(),  # las pestañas de las extensiones
                 "logo": registro_.logo(),  # el logo de la barra lateral, si una extensión lo da
@@ -719,9 +767,11 @@ def crear_app(
         scope = request.query_params.get("scope") or None
 
         def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
-            return JSONResponse(
-                bandeja.items(store.foto(), scope, _ahora(), ficha_visual, registro_)
-            )
+            items = bandeja.items(store.foto(), scope, _ahora(), ficha_visual, registro_)
+            if "en_marcha_n" not in items:  # el número del menú, el mismo que en «En directo»
+                marcha = directo.totales(store, _ahora(), registro_.etiqueta_persona)
+                items["en_marcha_n"] = marcha["tareas"]
+            return JSONResponse(items)
 
         return await asyncio.to_thread(calcular)
 
@@ -2040,6 +2090,13 @@ def crear_app(
         ),
         # Ajustes: las tareas automáticas (apagadas de serie).
         *automaticas_web.rutas(nucleo),
+        # «En directo»: lo que corre de verdad y lo que espera a la persona.
+        *directo_web.rutas(nucleo),
+        *directo_mandos.rutas(nucleo),
+        *directo_concurrencia.rutas(nucleo),
+        *cancelar_web.rutas(nucleo),
+        # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
+        *ci_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
@@ -2067,6 +2124,8 @@ def crear_app(
             leer_json=_json,
             al_anadir=getattr(runner, "config_cambiada", lambda: None),
         ),
+        # Detrás: `/api/proyectos/{id}` no tapa a `/api/proyectos/candidatos`.
+        *ajustes_proyecto_web.rutas(nucleo),
         # La bienvenida: agentes, proyectos y análisis con marca y objetivos.
         *bienvenida_web.rutas(
             store, cfg, config_ruta, runner, protegido=protegido, leer_json=_json
@@ -2109,7 +2168,7 @@ def crear_app(
             acceso=acceso_,
         ),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
-        *(r for e in registro_.extensiones if e.rutas for r in e.rutas(nucleo)),
+        *_rutas_de_extensiones(registro_, nucleo),
         *(
             Mount(f"/ext/{nombre}", i18n_web.Estaticos(directory=carpeta), name=f"ext-{nombre}")
             for nombre, carpeta in registro_.estaticos()

@@ -124,10 +124,24 @@ siguen funcionando.
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
 con botones; tablero de tareas; adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
-equipo o con el proveedor que elijas); terminal web. Trae el Feed de cartas para lo que
+equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones (CI)» ves, sin poder
+tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
+sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
 grabar en el ordenador el audio de una llamada, Linux con PipeWire. Tus propias pestañas y trabajos
 son extensiones opcionales. OpenCode puede llevar algunos tipos de tarea en vez de Claude.
+
+**Tarjeta gráfica:** con una (Linux; AMD o NVIDIA), `bandeja gpu usar --gb <GB> -- <orden>` pone turno
+a los trabajos que la usan: de uno en uno, sin arrancar si no cabe en memoria, y el turno se libera si el
+proceso muere. `bandeja gpu estado` dice quién la tiene. Es un turno por equipo, también con varias
+tarjetas (cuenta la de más memoria), y solo lo respeta lo que pasa por la orden. El turno se suelta al acabar la orden, aunque deje procesos
+en segundo plano. Si hay NVIDIA y `nvidia-smi` no contesta, se espera: no arranca a ciegas.
+
+**Tareas atascadas:** «En directo» enseña las que no van a avanzar solas (sin nadie detrás, fallidas,
+bloqueadas por algo cancelado, respondidas y paradas), con el motivo y, casi siempre, un botón. Con las
+tareas automáticas encendidas, una sin nadie detrás vuelve sola a la cola (tras 24 h sin señales; 2 h si
+su conversación está aquí, ya acabó y la tarea no lleva un latido de las últimas 24 h). Con una
+conversación suya en marcha o en cola no se toca.
 
 **No hace:** sustituir a Claude Code (maneja el que tienes instalado), traer un modelo ni una
 suscripción, atender a varias personas ni trabajar con tu equipo apagado o suspendido.
@@ -166,6 +180,9 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   web no distingue ramas, así que protege esa rama en el remoto. El push forzado se deniega siempre.
   **¿Instalaste antes de este cambio?** Si tu `config.toml` no tiene esa línea ni una tabla `[git]`,
   las tres están **encendidas**: añade la línea encima de la primera que empiece por `[`.
+  También puedes cambiarlo por proyecto, sin reiniciar, en **Ajustes → Por proyecto**. Con Codex no
+  se sube ni se fusiona nada (corre sin red); con OpenCode solo se compara el texto de la orden, así
+  que un script o un alias se salta el permiso (y con OpenCode V2 no está comprobado que se aplique).
 - **QR del móvil.** Es una llave de un solo uso a tu cuenta: no lo compartas. La sesión que abre
   dura 30 días y no se puede cerrar a distancia; si pierdes el móvil, ejecuta otra vez
   `scrollbuilder usuario <nombre>` y reinicia la web: se cierran todas.
@@ -178,6 +195,10 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   (`~/.claude/projects`), que contienen tus conversaciones. Saca solo los datos técnicos que hacen
   falta para contar: recuentos, modelo, hora, ids de mensaje y de conversación, origen y carpeta del
   proyecto. Lo que escribisteis no se guarda, no se enseña y no se envía.
+- **En qué se va la suscripción.** La vista «Consumo» (en «Más») reparte la cuota de la semana por modelo, proyecto,
+  tipo de tarea y tarea, con los mismos recuentos. `scrollbuilder consumo informe` deja una página y un CSV de la
+  semana en la carpeta `consumo` de tus datos. El informe de cada lunes viene apagado (`informe_semanal = true` en
+  `[ext.consumo]`). Si ya la tenías instalada, añade `"bandeja.consumo_ext:extension"` a `extensiones`.
 - **Telemetría apagada salvo que digas que sí.** Si lo dices, manda un identificador aleatorio, las
   versiones de Scroll Builder, del sistema y de Python, cómo salió cada paso de la instalación, los
   minutos desde que instalaste hasta tu primer chat respondido, las actualizaciones y recuentos

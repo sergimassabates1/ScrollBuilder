@@ -1,4 +1,4 @@
-"""El sí explícito antes de la primera llamada (regla 3 de `bandeja/CLAUDE.md`, ADR-022 Enm. 9).
+"""El sí explícito antes de la primera llamada (regla 3 de `CLAUDE.md`, ADR-022 Enm. 9).
 
 La llamada en directo manda a una nube la voz de la persona y el contexto del setup: los nombres
 de sus proyectos y, si llama desde una conversación, su título y sus últimos mensajes (que pueden

@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import circulo
+from bandeja import circulo, circulo_historia
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.circulo_ext import extension
 from bandeja.config import Config
-from bandeja.extensiones import Extension, Registro
+from bandeja.extensiones import Extension, Nucleo, Registro
 from bandeja.runner import Runner
 from bandeja.store import Store
 
@@ -99,9 +99,23 @@ def test_las_tareas_de_cualquiera_salen_en_su_estado(tmp_path: Path) -> None:
     assert vistas == {
         "T-1": ("n", "yo", None),
         "T-2": ("b", "yo", None),
-        "T-3": ("a", "yo", 1),
+        "T-3": ("a", "yo", None),  # lo tuyo parado espera, pero no es «sin proceso»
         "T-4": ("r", "claude", None),
     }
+
+
+def test_la_marca_sin_proceso_es_la_de_la_lista(tmp_path: Path) -> None:
+    """Si el círculo cuenta una que la lista ya no enseña, la persona busca algo que no está."""
+    store = Store(tmp_path / "t.db")
+    lane = {"by": "claude", "beatAt": "2026-01-01T00:00:00Z"}
+    for id_, t in {
+        "PARADA": {"status": "running", "lane": lane},
+        "PLAN": {"status": "running", "lane": lane, "kind": "plan-epic"},
+        "HIJA": {"status": "frontier", "epic": "PLAN"},
+    }.items():
+        store.set("tasks", id_, {"scope": "web", "title": id_, "owner": "claude", **t}, None)
+    marcas = {x["i"]: x.get("sp") for x in circulo.tareas(store, AHORA)}
+    assert marcas == {"PARADA": 1, "PLAN": None, "HIJA": None}
 
 
 def test_el_limite_solo_lo_cambia_la_persona_desde_la_web(cfg: Config, tmp_path: Path) -> None:
@@ -172,3 +186,34 @@ def test_un_freno_que_no_devuelve_texto_no_frena() -> None:
     """Si un freno devuelve `True`, el run acababa en «error del núcleo»."""
     raro = Extension(nombre="raro", frena_run=lambda store, sesion: True)  # type: ignore[arg-type,return-value]
     assert Registro([raro]).frena_run(None, {}) is None  # type: ignore[arg-type]
+
+
+def test_guarda_fotos_cada_2_h_y_cuenta_lo_movido(cfg: Config, tmp_path: Path) -> None:
+    """Sin las fotos no hay historia; si no se podan, el disco crece sin fin."""
+    store = Store(tmp_path / "t.db")
+    pasos = [{"status": "running", "at": AHORA.isoformat()}]
+    tarea = {"scope": "web", "title": "Portada", "owner": "claude", "timeline": pasos}
+    store.set(
+        "tasks",
+        "WEB-1",
+        {**tarea, "status": "running", "lane": {"by": "claude", "beatAt": pasos[0]["at"]}},
+        None,
+    )
+    fin = [{"status": "done", "at": AHORA.isoformat()}]
+    store.set("tasks", "WEB-2", {**tarea, "status": "done", "timeline": fin}, None)
+    store.set("directo-fotos", "f-20251201T0000", {"at": "2025-12-01T00:00:00Z", "t": []}, None)
+    ext = extension(cfg)
+    assert "directo-fotos" in ext.privadas
+    (trabajo,) = ext.trabajos
+    nucleo = Nucleo(cfg=cfg, store=store)
+
+    assert asyncio.run(trabajo.fn(nucleo, AHORA)) is True
+    assert asyncio.run(trabajo.fn(nucleo, AHORA + timedelta(minutes=50))) is False
+    assert [f["id"] for f in circulo_historia.indice(store)] == ["f-20260107T1200"]
+    foto = circulo_historia.vista(store, "f-20260107T1200", AHORA, circulo.calcular)
+    assert [(x["i"], x["e"], x["l"]) for x in foto["t"]] == [("WEB-1", "r", "Portada")]
+
+    despues = AHORA + timedelta(hours=1)
+    mov = circulo_historia.movimientos(store, None, despues, circulo.calcular)
+    assert [x["i"] for x in mov["terminadas"]] == ["WEB-2"]
+    assert [x["i"] for x in mov["empezadas"]] == ["WEB-1"]

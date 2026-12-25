@@ -1,6 +1,6 @@
 [project]
 name = "bandeja"
-version = "0.8.0"
+version = "0.9.0"
 description = "Bandeja (Scroll Builder) para Claude Code: chats con claude -p, tablero de tareas, preguntas con botones, adjuntos y voz, ampliable con extensiones."
 readme = "README.md"
 license = "MIT"
@@ -85,6 +85,8 @@ warn_unused_ignores = false
 [tool.ruff.lint.per-file-ignores]
 # Los tests llevan JSON, SVG y JS de ejemplo en una línea: partirlos los hace ilegibles.
 "tests/*" = ["E501"]
+# La página HTML del informe de consumo va en cadenas HTML que no se parten sin ensuciarlas.
+"src/bandeja/consumo_html.py" = ["E501"]
 # Las descripciones de las herramientas de la voz son texto en español que ve el modelo: partir las
 # líneas cambia lo que se le manda (y el prompt de cada llamada se compara byte a byte).
 "src/bandeja/llamada/herramientas.py" = ["E501"]

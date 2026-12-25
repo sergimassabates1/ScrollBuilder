@@ -1,12 +1,130 @@
-/* Objetivos. Tokens y piezas de DESIGN.md (tarjeta de 1 px y radio 12, filas de 40 px, chips). */
-.obj{padding:14px 18px 40px;max-width:760px;display:flex;flex-direction:column;gap:18px}
-.obj>.empty{padding:0}
-.obj-p h2{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;font-weight:600}
-.obj-o.mes,.obj-sin{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;margin-bottom:8px}
-.obj-o.semana{margin-top:10px;padding-left:12px;border-left:1px solid var(--line)}
-.obj-p>.obj-o.semana{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;margin:0 0 8px}
-.obj-cab{display:flex;align-items:center;gap:8px;min-height:32px}
-.obj-cab b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+/* Objetivos: el estilo base (DESIGN.md): tarjeta de 1 px con radio 12 por proyecto, filas de lista, etiquetas píldora y
+   los tokens de styles.css. Lo que se ve primero (Ahora) es lo más grande; el resto, filas. El color del proyecto solo va en su
+   punto. Debajo, «Todos los objetivos» para editarlos. */
+.obj{padding:18px 18px 56px;max-width:1180px;display:flex;flex-direction:column;gap:18px}
+.obj-mono{font-size:12px;font-variant-numeric:tabular-nums}
+.obj-tareas .obj-mono,.obj-ex,.obj-cambios li>.obj-mono:first-child,.obj-rango,.obj-num{font-family:var(--mono)}
+.obj-tenue,.obj-sin{color:var(--muted)}
+.obj-avisos{display:flex;flex-wrap:wrap;gap:6px}
+.obj-aviso{display:inline-flex;align-items:center;min-height:32px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:12px;color:var(--text);text-align:left}
+.obj-aviso:hover{background:var(--hover)}
+.obj-error{display:flex;align-items:center;gap:10px;margin:0;font-size:13px}
+.obj-vacio{margin:0;padding:14px 16px;font-size:13px;color:var(--muted)}
+.obj-terreno{display:flex;flex-direction:column;gap:14px}
+.obj-col{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+/* Cabecera de el proyecto: su punto de color, el nombre y lo que queda de foco */
+.obj-filo{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--muted)}
+.obj-filo-l{order:-1;flex:none;width:8px;height:8px;border-radius:50%;background:var(--sc,var(--faint))}
+.obj-filo h3{flex:0 1 auto;min-width:0;margin:0;font:600 14px/1.2 var(--font);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj-filo>.obj-mono{flex:none;margin-left:auto;white-space:nowrap}
+.obj-cell{min-width:0}
+.obj-cell:empty{display:none}
+.obj-cell+.obj-cell{border-top:1px solid var(--line)}
+.obj-capa,.obj-fila{position:relative;min-height:40px}
+.obj-capa{padding:12px 16px}
+[data-act="objabrir"]{cursor:pointer}
+[data-act="objabrir"]:hover{background:var(--hover)}
+.obj [data-act="objabrir"]:focus-visible{outline-offset:-2px;border-radius:0} /* la tarjeta recorta (overflow): el anillo de foco va por dentro */
+.obj-cab{display:flex;justify-content:space-between;align-items:baseline;gap:10px;color:var(--muted)}
+.obj-ahora{padding:14px 16px 16px}
+.obj-tit{margin:4px 0 10px;font:600 18px/1.3 var(--font);letter-spacing:-.01em;color:var(--text);text-wrap:balance}
+.obj-prog{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.obj-bar{flex:1;max-width:240px;height:6px;border-radius:999px;background:var(--accent-soft);overflow:hidden}
+.obj-bar i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.obj-yo{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:600 11px/1.5 var(--font)}
+/* El último cambio de la capa, en una línea de texto gris */
+.obj-marca{display:block;margin-top:6px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj-ahora .obj-marca{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical}
+.obj-despues{padding:8px 0 4px;cursor:default}
+.obj-despues>.obj-cab{padding:2px 16px 6px}
+.obj-fila{display:grid;grid-template-columns:minmax(24px,auto) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px;border-top:1px solid var(--line)}
+.obj-rango{color:var(--muted);white-space:nowrap}
+.obj-ft{min-width:0;font-size:14px;color:var(--text)}
+.obj-num{color:var(--muted);white-space:nowrap}
+.obj-der{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0}
+.obj-der .obj-marca{margin:0;font-size:11.5px}
+/* «Espera a…»: una etiqueta píldora discontinua, como las demás etiquetas de la Bandeja */
+.obj-falla{display:inline-flex;max-width:46vw;padding:1px 8px;border:1px dashed var(--faint);border-radius:999px;color:var(--muted);font-size:11.5px}
+.obj-falla .obj-mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.obj-ahora .obj-falla{max-width:none}
+.obj-mes,.obj-destino{display:flex;align-items:baseline;gap:10px;padding:10px 16px}
+.obj-mes>.obj-lbl,.obj-destino>.obj-lbl{flex:none;min-width:92px;font-size:12px;color:var(--muted);white-space:nowrap}
+.obj-mes>.obj-ft,.obj-destino>.obj-ft{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj-mes>.obj-yo,.obj-destino>.obj-yo{flex:none;margin-left:0}
+.obj-mes>.obj-num,.obj-destino>.obj-num{flex:none;margin-left:auto;display:flex;gap:8px}
+.obj-destino .obj-ft{font-weight:600}
+.obj-propuesto{outline:1px dashed var(--line);outline-offset:-4px}
+/* Al tocar: el porqué, en línea y debajo */
+.obj-det{padding:10px 16px 16px;font-size:13px;border-top:1px solid var(--line);background:var(--bg)}
+.obj-dgrid{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px 12px}
+.obj-dk{padding-top:1px;font-size:12px;font-weight:500;color:var(--muted)}
+.obj-cadena{display:block}
+.obj-tareas{list-style:none;margin:0;padding:0}
+.obj-tareas li{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.obj-tareas li>:first-child{flex:none}
+.obj-tareas li .obj-mono{color:var(--muted);flex:none}
+.obj-tareas li .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj-tareas li:hover .t{text-decoration:underline}
+.obj-ex{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:0;font-size:12px;line-height:1.5}
+.obj-ex dt{color:var(--muted)}
+.obj-ex dd{margin:0}
+.obj-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.obj-cambio{display:block;margin-top:2px;color:var(--muted);overflow-wrap:anywhere}
+/* Debajo de todos los proyectos: tareas sin objetivo y lo que cambió, con su empresa */
+.obj-registro{display:flex;flex-direction:column;gap:6px}
+.obj-sinobjs{display:flex;flex-wrap:wrap;gap:6px}
+.obj-sinobj{display:inline-flex;align-items:center;min-height:32px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted);text-align:left}
+.obj-sinobj:hover{background:var(--hover);color:var(--text)}
+.obj-emp{color:var(--text);font-weight:600;margin-right:2px}
+.obj-cambios h2{margin:6px 0 4px;font-size:14px;font-weight:600}
+.obj-cambios ol{list-style:none;margin:0;padding:0}
+.obj-cambios li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:baseline;padding:5px 0;font-size:12.5px}
+.obj-cambios li>.obj-mono:first-child{color:var(--muted)}
+.obj-orig{margin-right:6px;color:var(--muted)}
+.obj-ct b{font-weight:600}
+.obj-cambios summary,.obj-fuera>summary{display:flex;align-items:center;gap:12px;min-height:40px;cursor:pointer;color:var(--muted)}
+/* Propuestos: tarjetas con Aceptar / Descartar */
+.obj-props h2{margin:0 0 8px;font-size:14px;font-weight:600}
+.obj-props ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.obj-prop{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 16px}
+.obj-pt{font-size:14px;font-weight:500}
+.obj-pt .obj-mono{display:block;margin-bottom:3px;font-weight:400;color:var(--muted)}
+.obj-pex{margin:6px 0 2px;font-size:11.5px;line-height:1.5;color:var(--muted)}
+.obj-acc,.obj-desc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.obj-desc label{flex-basis:100%;color:var(--muted)}
+.obj-desc input{flex:1 1 200px;min-height:36px;font:inherit;font-size:13px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 10px}
+@media (pointer:coarse){.obj .btn{min-height:40px}}
+/* Fuera de foco: plegado */
+.obj-fuera{border-top:1px solid var(--line)}
+.obj-fuera>summary{justify-content:space-between;font-size:13px}
+.obj-fuera[open]>.obj-terreno{margin:10px 0 8px}
+.obj-cambios summary,.obj-fuera>summary{list-style:none}
+.obj-cambios summary::-webkit-details-marker,.obj-fuera>summary::-webkit-details-marker{display:none}
+@media (max-width:600px){
+  .obj{padding:14px 14px 48px;gap:14px}
+  .obj-dgrid{grid-template-columns:minmax(0,1fr);gap:4px}
+  .obj-dk{padding-top:8px}
+  .obj-fila.falla .obj-der{grid-column:1/-1;align-items:flex-start}
+  .obj-fila.falla .obj-falla{max-width:none}
+  .obj-mesn,.obj-unit{display:none}
+  .obj-mes>.obj-lbl,.obj-destino>.obj-lbl{min-width:56px}
+  .obj-mes>.obj-ft,.obj-destino>.obj-ft{white-space:normal}
+}
+/* Escritorio: los proyectos en foco, uno al lado de otro */
+@media (min-width:900px){
+  .obj-terreno.n2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .obj-props ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Todos los objetivos: añadir, cambiar, cerrar y colgar tareas */
+.obj-editar{width:100%;display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line);padding-top:14px}
+.obj-editar>h2{margin:0;font-size:14px;font-weight:600}
+.obj-editar>.empty{padding:0}
+.obj-p h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13.5px;font-weight:600}
+.obj-o.destino,.obj-o.mes,.obj-sueltas{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;margin-bottom:8px}
+.obj-o .obj-o{margin-top:10px;padding:0 0 0 12px;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent}
+.obj-p>.obj-o.semana,.obj-p>.obj-o.dia{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;margin:0 0 8px}
+.obj-o>.obj-cab{justify-content:flex-start;align-items:center;min-height:32px;color:var(--text)}
+.obj-o>.obj-cab b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
 .obj-o.logrado>.obj-cab b{color:var(--muted)}
 .obj-n{font:500 11.5px var(--mono);color:var(--muted)}
 .obj-barra{height:4px;border-radius:999px;background:var(--hover);overflow:hidden;margin:2px 0 6px}
@@ -17,14 +135,19 @@
 .obj-tarea.hecha .obj-abrir>span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
 .obj-sel,.obj-in{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px}
 .obj-sel{width:min(45%,240px);flex:none}
-.obj-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.obj-botones{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.obj-nuevo{display:flex;align-items:center;gap:8px}
+.obj-nuevo>.obj-hz{width:auto}
+.obj-nuevo>.obj-alta{flex:1;min-width:0}
 .obj-alta{display:flex;gap:8px;margin:8px 0}
 .obj-in{flex:1;min-width:0;font-size:13px}
-.obj-sin summary{cursor:pointer;font-size:12.5px;color:var(--muted);min-height:32px;display:flex;align-items:center}
-.obj-aviso{margin:0;font-size:12.5px;color:var(--peligro-texto)}
+.obj-sueltas summary{cursor:pointer;font-size:12.5px;color:var(--muted);min-height:32px;display:flex;align-items:center}
+.obj-alerta{margin:0;font-size:12.5px;color:var(--peligro-texto)}
 .obj-ficha{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
 .obj-ficha label{display:flex;align-items:center;gap:10px}
-.obj-ficha .obj-aviso{margin-top:6px}
+.obj-ficha .obj-alerta{margin-top:6px}
 .obj-ficha:empty{display:none}
 .obj-ficha .obj-sel{flex:1;width:auto;min-width:0}
-@media (max-width:760px){.obj{padding:12px 12px 32px}}
+@media (max-width:600px){.obj-nuevo{flex-wrap:wrap}.obj-nuevo>.obj-alta{flex-basis:100%;margin-top:0}}
+.obj>.obj-editar:first-child{border-top:0;padding-top:0}
+.cj-hoja .obj-nota-cambio{margin:0;font-size:12.5px;line-height:1.4;color:var(--muted)}

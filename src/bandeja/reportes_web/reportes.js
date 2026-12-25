@@ -1,13 +1,14 @@
 "use strict";
-// Vista «Reportes»: un interruptor semanal y otro mensual por proyecto (apagados de serie) y los reportes hechos.
+// Vista «Reportes»: un interruptor diario, semanal y mensual por proyecto (apagados de serie) y los reportes hechos.
 (function () {
   const { api, h, poner, punto } = BandejaExt;
   const S = { datos: null, error: "", aviso: "", abiertos: new Map(), ocupado: false, huella: "", ultimo: 0 };
-  const NOMBRES = { semanal: "Semanal", mensual: "Mensual" };
+  const NOMBRES = { diario: "Diario", semanal: "Semanal", mensual: "Mensual" };
   const nodo = h("div", { class: "rep" });
 
   const dia = (iso, extra) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short", ...extra });
-  const rango = (r) => `${dia(r.desde)} – ${dia(r.hasta)}`;
+  const rango = (r) => (r.desde === r.hasta ? dia(r.hasta) : `${dia(r.desde)} – ${dia(r.hasta)}`);
+  const numero = (n) => Number(n).toLocaleString("es-ES");
 
   async function pedir(metodo, ruta, cuerpo) {
     if (S.ocupado) return;
@@ -20,7 +21,7 @@
   function interruptor(p, tipo) {
     return h("button", {
       class: `rep-sw${p[tipo] ? " on" : ""}`, type: "button", role: "switch", "aria-checked": p[tipo] ? "true" : "false",
-      "aria-label": `Reporte ${tipo} de ${p.nombre}`,
+      "aria-label": `Reporte ${NOMBRES[tipo].toLowerCase()} de ${p.nombre}`,
       onclick: () => pedir("PUT", "/api/informes-ajustes", { scope: p.id, tipo, activo: !p[tipo] }),
     }, h("span", { class: "rep-pista", "aria-hidden": "true" }, h("i")), NOMBRES[tipo]);
   }
@@ -28,10 +29,14 @@
   function ajustes() {
     const filas = S.datos.proyectos.map((p) => h("div", { class: "rep-fila" },
       h("span", { class: "rep-nombre" }, punto(p.color), p.nombre),
-      interruptor(p, "semanal"), interruptor(p, "mensual"),
+      Object.keys(NOMBRES).map((t) => interruptor(p, t)),
       h("button", { class: "btn sm", type: "button", "aria-label": `Hacer ahora el reporte de ${p.nombre}`, onclick: () => pedir("POST", "/api/informes", { scope: p.id, tipo: "semanal" }) }, "Hacer uno ahora")));
-    return h("section", { class: "rep-caja" }, filas,
-      h("p", { class: "rep-nota" }, "Apagados de serie. El semanal sale los lunes y el mensual el día 1; cada uno gasta una llamada corta de tu suscripción. «Hacer uno ahora» resume los últimos 7 días."));
+    const { gasto } = S.datos;
+    return h("section", { class: "rep-caja" },
+      h("p", { class: "rep-nota" }, "Apagados de serie. Cada reporte gasta una llamada corta a Haiku de tu suscripción. Los automáticos solo salen si hubo algo cerrado o que ver: el diario, hasta 31 al mes por proyecto; el semanal, 4 o 5; el mensual, 1. Con todo en pausa esperan. Al encender uno se prepara ya el último periodo."),
+      gasto ? h("p", { class: "rep-nota" }, `El último gastó ${numero(gasto)} tokens.`) : null,
+      filas,
+      h("p", { class: "rep-nota" }, "El diario sale cada mañana con lo de ayer, el semanal los lunes y el mensual el día 1. «Hacer uno ahora» resume los últimos 7 días."));
   }
 
   function enlace(v) {
@@ -53,6 +58,26 @@
       total > vistos ? h("p", { class: "rep-nota" }, `y ${total - vistos} más`) : null);
   }
 
+  function objetivo(o) {
+    const nuevas = o.enPeriodo ? `+${o.enPeriodo} en estos días` : "";
+    return h("div", { class: "rep-obj" },
+      h("span", {}, o.logrado ? `✓ ${o.titulo}` : o.titulo),
+      h("small", {}, [o.total ? `${o.hechas} de ${o.total} tareas` : "Sin tareas", nuevas].filter(Boolean).join(" · ")));
+  }
+
+  function consumo(c) {
+    const parte = c.parte === null || c.parte === undefined ? "" : c.parte > 0 && c.parte < 1 ? "menos del 1 %" : `${Math.round(c.parte)} %`;
+    return h("p", { class: "rep-consumo" }, `Consumo: ${numero(c.tokens)} tokens`, parte ? h("small", {}, ` (${parte} de lo gastado en esos días)`) : null);
+  }
+
+  function preguntar(r, p) {
+    BandejaExt.hablarDe({
+      campo: "informe", id: r.id, scope: r.scope, ruta: `/api/informes/${encodeURIComponent(r.id)}/preguntar`,
+      titulo: `${p.nombre} · ${rango(r)}`, cabecera: "Pregunta al reporte",
+      vacio: "Pregunta lo que quieras sobre este reporte: Claude lo recibe con tu primer mensaje.",
+    });
+  }
+
   function reporte(r, i) {
     const p = S.datos.proyectos.find((x) => x.id === r.scope) || { nombre: r.scope };
     const abierto = S.abiertos.has(r.id) ? S.abiertos.get(r.id) : i === 0;
@@ -63,9 +88,12 @@
       h("summary", {}, h("small", {}, punto(p.color), `${p.nombre} · ${NOMBRES[r.tipo]} · ${rango(r)}`), h("b", {}, titular)),
       r.frenado ? h("p", { class: "rep-nota" }, "Sin resumen de Claude: el proyecto llegó a su límite semanal de tokens. Sube o quita el límite en «En directo» → «Límites por proyecto» y pulsa «Hacer uno ahora».") : null,
       (r.resumen || []).length ? h("ul", { class: "rep-resumen" }, r.resumen.map((t) => h("li", {}, t))) : null,
+      r.consumo ? consumo(r.consumo) : null,
+      (r.objetivos || []).length ? bloque("Objetivos", 0, r.objetivos.map(objetivo), "") : null,
       r.ver.length ? bloque("Para ver", r.ver.length, [h("div", { class: "rep-vistas" }, r.ver.map(enlace))], "", r.ver.length) : null,
       bloque("Hecho", r.hechoTotal, hecho, "Nada cerrado."),
-      bloque("Te espera", r.esperaTotal, espera, "Nada te esperaba."));
+      bloque("Te espera", r.esperaTotal, espera, "Nada te esperaba."),
+      h("button", { class: "btn sm rep-preguntar", type: "button", onclick: () => preguntar(r, p) }, "Preguntar en un chat"));
   }
 
   function pintar() {

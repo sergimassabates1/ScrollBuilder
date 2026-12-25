@@ -128,7 +128,7 @@
 .ll-live .ll-cascos small{flex:1 1 100%;font-size:12px;color:var(--muted);font-weight:400}
 .ll-live .ll-cascos[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 
-/* la llamada flotante y a pantalla completa. Mismos tokens y botones de bandeja/DESIGN.md. */
+/* la llamada flotante y a pantalla completa. Mismos tokens y botones de DESIGN.md. */
 .ll-live .ll-tiempo{flex:none;font:500 12px var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
 .ll-live .ll-tiempo:empty{display:none}
 .ll-live .ll-ico{flex:none}

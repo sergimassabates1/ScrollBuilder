@@ -9,6 +9,7 @@ El código de Scroll Builder es MIT ([LICENSE](LICENSE)). Esto no lo cubre:
 | xterm.js y su complemento `addon-fit` (pestaña Terminal) | MIT | [LICENSE-xterm](src/bandeja/web_terminal/LICENSE-xterm) |
 | Fuente Archivo (Feed) | SIL OFL 1.1 | [OFL.txt](src/bandeja/mazo_web/fonts/OFL.txt) |
 | Fuentes Inter y JetBrains Mono (web) | SIL OFL 1.1 | [LICENCIAS.md](src/bandeja/web/fonts/LICENCIAS.md) |
+| Las mismas, incrustadas en el plugin «Lanza tu Marca» | SIL OFL 1.1 | [LICENSE](src/bandeja/plugins_incluidos/lanza-tu-marca/LICENSE) |
 | Logo `openrouter.svg`, de Simple Icons | CC0 1.0 el dibujo; la marca es de su dueño | [FUENTES.md](src/bandeja/integraciones_web/logos/FUENTES.md) |
 | Datos de calidad de modelos de imagen y de código (`pareto_datos.json`), de [Arena](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Datos adaptados: subconjunto de modelos, con nombres acortados y precios añadidos. La atribución va al pie de cada gráfico |
 | Datos de acierto de modelos de voz (WER en español), del [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) de Hugging Face | Sin licencia declarada para los resultados | Se citan con enlace, al pie del gráfico |

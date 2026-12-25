@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import automaticas, git_tareas, i18n
+from bandeja import automaticas, git_tareas, i18n, turno_gpu
 from bandeja.adjuntos import Adjuntos
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
@@ -168,6 +168,11 @@ async def ronda(
                 hechos.append(GITHUB)
         except Exception:
             log.exception("GitHub de las tareas: lectura fallida")
+    try:  # que no quede a la vista el turno de GPU de un proceso muerto
+        if await asyncio.to_thread(turno_gpu.limpiar, store):
+            hechos.append("gpu")
+    except Exception:
+        log.exception("turno de GPU: limpieza fallida")
     try:  # las tareas automáticas: apagadas de serie, y nunca si una extensión ya lanza
         if await automaticas.pasada(nucleo, ahora):
             hechos.append("automaticas")

@@ -148,6 +148,25 @@ Si tu extensión ya enciende una demo a su manera, dala con `Extension(demos=lam
 «Empieza por aquí» se añade con `BandejaExt.primerPaso({id, titulo, listo, hecho, cuerpo})`, y una pestaña
 de Ajustes, con `SBAJ.anadir({id, nombre, nodo, montar})`.
 
+«En directo» trae de serie «Te esperan a ti» y «Trabajando ahora». Para ajustarlas a tu equipo,
+`Extension(directo=Directo(...))`: `yo` (el nombre con que sale la persona cuando una tarea es suya),
+`por_que` (tu propio «por qué no arranca», si lanzas las tareas a tu manera) y `toca` (cuándo un
+recordatorio entra en «Te esperan a ti») y `mandos` (`Mandos`: cómo parar, seguir y pausar con tu
+lanzador, para «Automode» y «En pausa»; con `lanza_tareas` y sin ellos, no salen). Lo que no des, se
+queda como de serie.
+
+En Ajustes › «Por proyecto» (identidad visual y git) se suman datos con `Extension(ajustes_proyecto=AjustesProyecto(...))`: `detalle(nucleo, id, ficha, detalle)` añade claves a `GET /api/proyectos/<id>`, `fila(nucleo, id, ficha)` a cada proyecto de la lista y `solo_tablero=True` deja fuera los proyectos sin ficha en el tablero. Los bloques se ponen en la web con `SBPP.bloque({ id, orden, pintar(ctx) })` (la identidad va en 20 y GitHub en 40) y sus textos se cambian en `SBPP.textos`.
+
+Ajustes › «Comprobaciones (CI)» lee GitHub Actions del repo de cada proyecto y solo mira. En la web, `SBCI.bloque({ id, orden, pintar(ctx) })` añade un bloque (runners van en 10, lo de ahora en 20 y los flujos en 50; con el mismo `id` sustituye al de serie, y con `nodo` queda fijo arriba) y `SBCI.textos` cambia los textos. Si tu instalación lee sus propios datos, `Extension(sirve_ci=True)` quita la ruta de serie y pones tu `GET /api/ci`, que puede partir de `bandeja.ci.leer`.
+
+**Cancelar una tarea** también es de serie. `directo.yo` es además el nombre que firma la cancelación
+(sin él, «ti»), y `Extension(al_cancelar=cancelar.Reglas(soltar=...))` cambia cómo se escribe la tarea
+que se cierra, para soltar en la misma transacción algo que tuviera tomado.
+
+`BandejaExt.hablarDe({campo, id, scope, titulo, cabecera, vacio, ruta})` abre (o reabre) la conversación ligada a
+algo tuyo (`session.data[campo]`); el primer mensaje va a tu `ruta` (`{texto, adjuntos}` → `{session, run}`), que
+crea la sesión, le pone ese campo y añade el contexto.
+
 Para vistas que aparecen o desaparecen sin recargar: `BandejaExt.anadirVista(…)` y `BandejaExt.quitarVista(id)`; `BandejaExt.borrador(texto)` abre un
 chat con el texto puesto, sin enviarlo.
 

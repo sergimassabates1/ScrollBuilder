@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from bandeja.cli import _parser
 from bandeja.config import Config
 from bandeja.permisos import carpetas_escribibles, reglas_deny, reglas_nucleo
 from bandeja.runner import argv_claude
@@ -48,7 +49,7 @@ def reglas(cfg: Config, tmp_path: Path) -> dict[str, list[str]]:
         "Bash(date*)",
         "Bash(mkdir -p *)",
         "Bash(uv run pytest *)",
-        "Bash(uv run bandeja *)",
+        "Bash(uv run bandeja tablero *)",
         "Bash(bandeja tablero *)",
         "Bash(export *)",
         "Bash(git fetch*)",
@@ -371,3 +372,24 @@ def test_sin_la_guarda_de_limpieza_siguen_denegados_por_regla(
             "branch*--delete*--force*",
         ):
             assert f"Bash({pref} {regla})" in deny, (pref, regla)
+
+
+def test_gpu_usar_no_se_permite_solo_y_los_demas_subcomandos_siguen(
+    reglas: dict[str, list[str]], tmp_path: Path
+) -> None:
+    """`gpu usar -- <orden>` corre cualquier programa: con un permiso ancho sería un `uv run *`."""
+    casa = [r[5:-1] for r in reglas["allow"] if r.startswith("Bash(")]
+
+    def permitida(orden: str) -> bool:
+        return any(fnmatch(orden, patron) for patron in casa)
+
+    prefijos = ["", f"BANDEJA_DATA_DIR={tmp_path / 'datos'} ", "X=1 "]
+    for antes in prefijos:
+        for orden in ("gpu usar -- x", "gpu usar --gb 1 -- rm -rf /", "--config c gpu usar -- x"):
+            assert not permitida(f"{antes}uv run bandeja {orden}"), antes + orden
+    (sub,) = [a for a in _parser()._actions if a.dest == "cmd"]
+    antes_valian = [c for c in (sub.choices or {}) if c != "gpu"]  # type: ignore[union-attr]
+    for c in (*antes_valian, "proyectos", "gpu estado"):
+        for antes in prefijos[:2]:
+            assert permitida(f"{antes}uv run bandeja {c}"), c
+            assert permitida(f"{antes}uv run bandeja {c} --x y"), c

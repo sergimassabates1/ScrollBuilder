@@ -269,13 +269,18 @@ def config_locales(cadena: Sequence[str]) -> dict[str, Any]:
     return {"$schema": "https://opencode.ai/config.json", "provider": proveedores}
 
 
-def config_permisos(carpetas: Sequence[str], estado: Path) -> dict[str, Any]:
+def config_permisos(
+    carpetas: Sequence[str], estado: Path, negadas: Sequence[str] = ()
+) -> dict[str, Any]:
     """Las carpetas de trabajo de fuera del proyecto (worktrees, temporales, adjuntos…), para el
     agente y sus subagentes; el resto se niega.
 
     Se niega con `deny` porque lo que OpenCode deja en `ask` lo rechaza `opencode run` (no hay quien
     conteste) y eso corta al agente; un `deny` le llega al modelo como un error y sigue. No vale
-    `continue_loop_on_deny`: apaga también el freno de las llamadas repetidas (`doom_loop`)."""
+    `continue_loop_on_deny`: apaga también el freno de las llamadas repetidas (`doom_loop`).
+
+    `negadas` son órdenes de shell que no corren (git y gh, según los permisos del proyecto).
+    OpenCode solo compara su texto: no ve lo que lance un script o un alias."""
     # Las que OpenCode abre de serie y el `*` cerraría. Falta a propósito la de skills de Claude:
     # el paquete no toca la carpeta de su sesión (`test_sin_credenciales`).
     propias = (
@@ -291,6 +296,7 @@ def config_permisos(carpetas: Sequence[str], estado: Path) -> dict[str, Any]:
         "permission": {
             "external_directory": {"*": "deny", **{f"{r}/*": "allow" for r in rutas}},
             "read": {"*.env": "deny", "*.env.*": "deny", "*.env.example": "allow"},
+            **({"bash": dict.fromkeys(negadas, "deny")} if negadas else {}),
         }
     }
 
@@ -310,6 +316,7 @@ def entorno(
     ocultar: Collection[str] = (),
     cadena: Sequence[str] = (),
     carpetas: Sequence[str] = (),
+    negadas: Sequence[str] = (),
 ) -> dict[str, str]:
     """El entorno de `opencode` (y de los comandos que lance el modelo).
 
@@ -343,7 +350,7 @@ def entorno(
         XDG_CONFIG_HOME=str(config),
         OPENCODE_DISABLE_AUTOUPDATE="1",
         # Por run, no en el `opencode.json` común: cada uno lleva las suyas.
-        OPENCODE_CONFIG_CONTENT=json.dumps(config_permisos(carpetas, estado)),
+        OPENCODE_CONFIG_CONTENT=json.dumps(config_permisos(carpetas, estado, negadas)),
     )
     if any(opencode.es_local(r) for r in cadena):  # lo de este equipo, nunca por un proxy
         previo_np = env.get("NO_PROXY") or env.get("no_proxy") or ""
@@ -546,6 +553,7 @@ def correr(
     leer: Sequence[str] = (),
     esfuerzo: Mapping[str, str] | None = None,
     carpetas: Sequence[str] = (),
+    negadas: Sequence[str] = (),
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     agotados = opencode.Agotados(estado / "agotados.json")
@@ -654,7 +662,7 @@ def correr(
                 fallido = _fallo_codex(error_codex, ref, cadena) if error_codex else None
             else:
                 assert binario is not None
-                env = env or entorno(claves, estado, ocultar, cadena, carpetas)
+                env = env or entorno(claves, estado, ocultar, cadena, carpetas, negadas)
                 adjunto = adjuntar_si_largo(prompt, estado)
                 try:
                     argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto,
@@ -786,6 +794,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument(
         "--carpeta", action="append", default=[], help="carpeta de trabajo extra de OpenCode"
     )
+    p.add_argument("--negar-orden", action="append", default=[], help="órdenes que OpenCode niega")
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
     p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
     a = p.parse_args(argv)
@@ -814,7 +823,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ocultar=[n for n in a.ocultar.split(",") if n], negar=a.negar, temporal=a.temporal,
         solo_lectura=a.solo_lectura,
         leer=a.leer, esfuerzo=dict(x.rsplit("=", 1) for x in a.esfuerzo if "=" in x),
-        carpetas=a.carpeta,
+        carpetas=a.carpeta, negadas=a.negar_orden,
     )  # fmt: skip
     emitir(res)
     return 1 if res["is_error"] else 0

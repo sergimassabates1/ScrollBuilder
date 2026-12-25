@@ -1,0 +1,30 @@
+/* «Automode» (En directo, arriba): encendido / apagado suave / apagado total; sin tarjeta, parte de la franja de controles. */
+.dx-bloqueos{margin:12px 18px 0}
+.dx-ap{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.dx-ap-t{font-size:13px;font-weight:600}
+.dx-ap-seg{display:inline-flex;gap:5px}
+/* Tres botones pequeños, cada uno con su color: verde (encendido), ámbar (suave), rojo (total). El activo se rellena. */
+.dx-ap-b{--c:var(--faint);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer}
+.dx-ap-b[data-modo="encendido"]{--c:var(--ok)}
+.dx-ap-b[data-modo="suave"]{--c:var(--s-prog)}
+.dx-ap-b[data-modo="total"]{--c:var(--urgent)}
+.dx-ap-b i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.dx-ap-b:hover:not(.on):not(:disabled){border-color:var(--c);color:var(--text)}
+.dx-ap-b:disabled{cursor:wait;opacity:.7}
+.dx-ap-b.on{background:color-mix(in srgb,var(--c) 22%,var(--panel));border-color:var(--c);color:var(--text);font-weight:600}
+.dx-ap-b.on i{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
+.dx-ap-n{order:1;margin:0;font-size:12px;color:var(--muted)}
+.dx-ap-proy{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-top:8px}
+/* Sin franja de controles, los proyectos van bajo el mando. */
+.dx-ap>.dx-ap-proy{order:2;width:100%}
+.dx-ap>.dx-ap-proy .dxc-t{font-size:13px;font-weight:600}
+.dx-ap-res{font:500 12px var(--mono);color:var(--muted)}
+.dx-ap-proy.hay .dx-ap-res{color:var(--s-prog)}
+.dx-ap-chips{width:100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:8px}
+.dx-ap-p{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text);font-size:12px;cursor:pointer}
+.dx-ap-p i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.dx-ap-p.off{color:var(--faint);text-decoration:line-through}
+.dx-ap-p.off i{background:var(--faint);opacity:.6}
+.dx-ap-p:disabled{cursor:default;opacity:.6}
+@media (pointer:coarse){.dx-ap-b{padding:7px 11px}.dx-ap-p{padding:8px 12px}}
+@media (max-width:760px){.dx-bloqueos{margin:8px 12px 0}.dx-ap-n{order:0}.dx-ap-seg{width:100%}.dx-ap-b{flex:1;justify-content:center;gap:5px;padding-left:4px;padding-right:4px}}

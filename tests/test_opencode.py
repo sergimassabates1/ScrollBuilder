@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import stat
 import sys
@@ -12,7 +13,9 @@ from typing import Any
 
 import pytest
 
-from bandeja import modelos, opencode, opencode_adapter
+from bandeja import git_proyectos, modelos, opencode, opencode_adapter, permisos
+from bandeja.config import Config, GitPermisos
+from bandeja.runner import Runner
 from bandeja.store import Store, VersionConflict
 
 AHORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -986,3 +989,24 @@ def test_api_opencode_probar_apunta_el_resultado(
     zen = next(p for p in c.get("/api/opencode").json()["proveedores"] if p["id"] == "opencode")
     assert zen["conectado"] is False and zen["clave"] is True  # clave rechazada: no conectado
     assert c.post("/api/opencode/probar/otro", headers=h).status_code == 404
+
+
+def test_opencode_niega_el_git_que_el_proyecto_no_permite(tmp_path: Path) -> None:
+    """OpenCode decide con la última regla que casa: todo lo que negamos tiene que ser `deny`."""
+    apagado = permisos.ordenes_git_denegadas(GitPermisos(push=False, pr=False, merge=False))
+    conf = opencode_adapter.config_permisos([], tmp_path, apagado)["permission"]["bash"]
+    assert set(conf.values()) == {"deny"}
+    for orden in ("git push origin rama", "git -C x push", "gh pr create", "gh pr merge 3"):
+        assert any(fnmatch.fnmatchcase(orden, p) for p in conf), orden
+    encendido = permisos.ordenes_git_denegadas(GitPermisos())
+    assert any(fnmatch.fnmatchcase("git push --force origin rama", p) for p in encendido)
+    assert not any(fnmatch.fnmatchcase("git push -u origin rama", p) for p in encendido)
+    assert not any(fnmatch.fnmatchcase("gh pr merge 3 --squash", p) for p in encendido)
+    assert "bash" not in opencode_adapter.config_permisos([], tmp_path)["permission"]
+    # y el run lleva lo del proyecto, con lo que se cambió en Ajustes
+    cfg = Config.model_validate({"data_dir": str(tmp_path), "store_db": str(tmp_path / "t.db")})
+    store = Store(tmp_path / "t.db")
+    git_proyectos.guardar(store, "demo", {"merge": False}, if_version=0)
+    runner = Runner(store, cfg, tmp_path)
+    assert "gh pr merge*" in runner._argv_opencode("s1", ["opencode/x"], "/d", scope="demo")
+    assert "gh pr merge*" not in runner._argv_opencode("s1", ["opencode/x"], "/d")

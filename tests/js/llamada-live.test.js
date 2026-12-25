@@ -1,5 +1,5 @@
 "use strict";
-// La lógica sin DOM de la llamada con Gemini Live (ABC-331): bandeja/src/bandeja/llamada_web/llamada-live-puro.js.
+// La lógica sin DOM de la llamada con Gemini Live (ABC-331): src/bandeja/llamada_web/llamada-live-puro.js.
 // `node --test tests/js`.
 const test = require("node:test");
 const assert = require("node:assert/strict");

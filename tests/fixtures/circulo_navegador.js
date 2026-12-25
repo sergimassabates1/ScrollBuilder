@@ -23,6 +23,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.evaluate(() => BandejaExt.irA("directo"));
   await p.waitForSelector(".dxa-c");
   const out = { celdas: await p.locator(".dxa-c").count() };
+  // Lo movido desde la última visita: la línea sale sola y se puede repetir el efecto.
+  await p.waitForSelector(".dxa-mov:not([hidden]) .dxa-mov-t b");
+  out.movimiento = await p.locator(".dxa-mov-t").textContent();
+  await p.locator(".dxa-rep").click();
+  await p.waitForSelector(".dxa-vuelos .dxa-vuelo", { state: "attached" });
+  await p.waitForSelector(".dxa-vuelos .dxa-vuelo", { state: "detached" });
   await foto("1-circulo");
   const caja = await p.locator(".dxa-fig").boundingBox();
   out.circuloEntero = caja.y >= 0 && caja.y + caja.height <= (movil ? 844 - 56 : 800);
@@ -37,6 +43,14 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.resumenDirecto = await p.locator(".dx-big").textContent();
 
   await p.locator('[data-dxfold="sec:circulo-limites"] > summary').click();
+  // Un repintado del tablero (lo que hace un mando al acabar) no quita el límite a medio escribir.
+  await p.locator('.cir-lim[data-lim="app"]').focus();
+  await p.keyboard.type("1");
+  await p.evaluate(() => BandejaExt.recargarTareas());
+  await p.waitForTimeout(600);
+  await p.keyboard.type("2");
+  out.aMedias = await p.evaluate(() => [document.activeElement.dataset.lim, document.activeElement.value]);
+  await p.fill('.cir-lim[data-lim="app"]', "");
   await p.fill('.cir-lim[data-lim="tienda"]', "0.5");
   await p.locator('.cir-lim[data-lim="tienda"]').press("Tab"); // guarda y pasa al siguiente campo
   await p.keyboard.type("2");

@@ -1,5 +1,5 @@
 "use strict";
-// Los eventos del store en la llamada con Gemini Live (ABC-318): bandeja/src/bandeja/llamada_web/llamada-live-eventos.js.
+// Los eventos del store en la llamada con Gemini Live (ABC-318): src/bandeja/llamada_web/llamada-live-eventos.js.
 // `node --test tests/js`.
 const test = require("node:test");
 const assert = require("node:assert/strict");

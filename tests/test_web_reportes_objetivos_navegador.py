@@ -17,7 +17,9 @@ pytestmark = requiere_playwright
 
 
 class ConResumen(RunnerFalso):
-    async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
+    async def resumir(
+        self, texto: str, sistema: str, scope: str | None = None, **_: object
+    ) -> str | None:
         return '{"titular": "La portada ya está publicada", "resumen": ["Falta elegir el precio."]}'
 
 
@@ -31,6 +33,7 @@ def test_reportes_y_objetivos(tmp_path: Path, ancho: int) -> None:
             "title": "Portada nueva",
             "status": "done",
             "doneOn": str(fin - timedelta(days=1)),
+            "goal": "suelta",
             "deliverable": {
                 "check": {"evidence": ["https://example.com/a", "https://example.com/b"]}
             },
@@ -51,7 +54,8 @@ def test_reportes_y_objetivos(tmp_path: Path, ancho: int) -> None:
         None,
     )
     registro = Registro([reportes_ext.extension(cfg), objetivos_ext.extension(cfg)])
-    with servidor(tmp_path, store, ConResumen(store), registro, cfg=cfg) as url:
+    runner = ConResumen(store)
+    with servidor(tmp_path, store, runner, registro, cfg=cfg) as url:
         res = guion(
             "reportes_objetivos_navegador.js",
             url,
@@ -68,4 +72,7 @@ def test_reportes_y_objetivos(tmp_path: Path, ancho: int) -> None:
     assert res["alineados"] and res["repetido"] == 0
     assert res["trasFallo"] == "Semana: Página de compra publicada"  # no enseña lo que no se guardó
     assert "No se ha guardado" in res["aviso"]
+    assert res["objetivo"].startswith("Avisar a la lista")
+    assert "Precio del plan" in runner.prompts[-1] and "¿Qué falta?" in runner.prompts[-1]
+    assert res["intentos"] >= 2 and len(runner.prompts) == 1  # reenviado, preguntado una vez
     assert res["errores"] == []

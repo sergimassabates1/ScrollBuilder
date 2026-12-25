@@ -6,7 +6,7 @@
 // el dinero solo tocando), deslizar a la izquierda descarta, y el micro «Comentar» y «Abrir en vivo» están siempre a la vista.
 // Contestar llama a los mismos endpoints que la Bandeja: la carta desaparece de los dos sitios. La Bandeja en mazo (mazo.js)
 // está retirada: la voz de la llamada opera sobre estas cartas con `window.SBCARTAS` y no toca ninguna otra pantalla.
-// Su estilo está en bandeja/DESIGN.md §5 («Estilo del Mazo» y «Montón del Mazo»): negro con grano o papel
+// Su estilo está en DESIGN.md §5 («Estilo del Mazo» y «Montón del Mazo»): negro con grano o papel
 // cálido, lomo del proyecto, sello del tipo y tipografía condensada. Todo texto del tablero o de Claude se pinta
 // con textContent (h() nunca mete HTML). Con `prefers-reduced-motion` no se mueve nada.
 (function () {
@@ -204,7 +204,7 @@
       }
     }
 
-    // El montón (diseño en bandeja/DESIGN.md): cada
+    // El montón (diseño en DESIGN.md): cada
     // proyecto es un montón de cartas, no una fila. A la izquierda, la carta de arriba legible (tipo, título, subtítulo) y debajo los
     // cantos de las demás en el color del proyecto (`min(5, n-1)`: con una sola carta no hay cantos); a la derecha, «Qué incluye»
     // (cada tipo con su marca de color y cuántas hay) y debajo «Jugar N ›». Tocar el montón entero abre el juego, como el botón.
@@ -340,10 +340,10 @@
           try { await GANCHOS.verYa(x.key); await c.recargar(); }
           catch (e) { ver.disabled = false; c.aviso(`No se pudo: ${(e && e.message) || "error"}`); }
         });
-        return h("div", { class: "cj-pos-fila", "data-key": x.key }, h("span", {}, (x.redaccion && x.redaccion.titulo) || x.key, h("small", {}, `${c.nombreScope(x.scope)} · ${motivo(x)}`)), ver);
+        return h("div", { class: "cj-pos-fila", "data-key": x.key }, h("span", {}, (x.redaccion && x.redaccion.titulo) || x.title || x.key, h("small", {}, `${c.nombreScope(x.scope)} · ${motivo(x)}`)), ver);
       });
       poner(V.desp, lista.length
-        ? [h("div", { class: "cj-pos-cab" }, h("small", {}, "Aún no tocan: vuelven solas cuando acabe lo de antes")), ...filas]
+        ? [h("div", { class: "cj-pos-cab" }, h("small", {}, lista.every((x) => (x.momento || {}).origen === "persona") ? "Aún no tocan: las apartaste tú y vuelven solas" : "Aún no tocan: vuelven solas cuando acabe lo de antes")), ...filas]
         : h("p", { class: "cj-vacio" }, "No hay nada para después."));
     }
 
@@ -414,7 +414,7 @@
     }
 
     // ================================================================================================================
-    // El feed: cada carta pendiente es un post (bandeja/DESIGN.md, «Feed del Mazo»)
+    // El feed: cada carta pendiente es un post (DESIGN.md, «Feed del Mazo»)
     // ================================================================================================================
     // Un solo scroll continuo, sin tarjetas: una línea de 1 px entre posts. Cada post es la misma carta del juego, leída de arriba abajo:
     // quién (proyecto, hace cuánto), el texto recortado con «Ver más», el medio grande con el título encima, las respuestas y las
@@ -1003,7 +1003,7 @@
       const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
       const der = P.gestoDerecha(c);
       v.der = der;
-      const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? `→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : "← descarta"].filter(Boolean).join(" · "));
+      const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? /*tr*/`→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : /*tr*/"← descarta"].filter(Boolean).join(" · "));
       const pie = h("footer", { class: "cj-pie" }, comentar || vivo ? h("div", { class: "cj-pie-fila" }, comentar, vivo) : null, pista, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
       v.gDer = h("span", { class: `cj-gesto ${der.r ? "der" : "no"}`, "aria-hidden": "true" }, der.r ? `Elegir ${letraDe(c, der.r)} · ${der.r.label}` : "Solo tocando");
       v.gIzq = h("span", { class: "cj-gesto izq", "aria-hidden": "true" }, etiquetaDe(c, "gestoIzq", "Descartar"));
@@ -1016,7 +1016,7 @@
       return v;
     }
     // ================================================================================================================
-    // El grupo de preguntas (bandeja/DESIGN.md «Grupo de preguntas»)
+    // El grupo de preguntas (DESIGN.md «Grupo de preguntas»)
     // ================================================================================================================
     // Varias preguntas seguidas de una conversación son UNA carta: cada una es una diapositiva de un carrusel (la siguiente asoma 16 px),
     // se marcan sin enviar y se mandan juntas con un solo botón («Enviar respuestas · 2 de 3»). Las marcas son borradores del dispositivo
@@ -1664,7 +1664,7 @@
           : Promise.all(clavesDe(c).map((key) => apiSeguro("/api/mazo/posponer", { cuerpo: { key, hasta: o.hasta.toISOString() }, etiqueta: "Más tarde", seguir: s })))), "mas-tarde", inversoPosponer(c));
       } }, h("b", {}, o.etiqueta), h("small", {}, o.detalle))));
       // No es cuestión de fecha sino de orden: antes van otras cosas; se lo dice al usuario el árbol de objetivos.
-      if (GANCHOS.aunNo && (c.fuente === "tarea" || c.fuente === "chat") && !c.grupo && c.dato && c.dato.editor === "publicada" && !(c.dato.redaccion && c.dato.redaccion.fija)) lista.append(h("button", { class: "cj-r", type: "button", "data-resp": "aun-no", onclick: () => GANCHOS.aunNo(ctx, J, c) }, h("b", {}, "Aún no toca"), h("small", {}, "Antes va otra cosa")));
+      if (GANCHOS.aunNo && (c.fuente === "tarea" || c.fuente === "chat") && !c.grupo && c.dato && (c.dato.puedeApartar || (c.dato.editor === "publicada" && !(c.dato.redaccion && c.dato.redaccion.fija)))) lista.append(h("button", { class: "cj-r", type: "button", "data-resp": "aun-no", onclick: () => GANCHOS.aunNo(ctx, J, c) }, h("b", {}, "Aún no toca"), h("small", {}, "Antes va otra cosa")));
       const atras = h("button", { class: "cj-r sec", type: "button", onclick: () => cerrarHoja() }, "Atrás");
       const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Dejarla para más tarde" }, h("p", { class: "cj-hoja-t" }, c.grupo && c.grupo.n > 1 ? `Dejar las ${c.grupo.n} para más tarde` : etiquetaDe(c, "tituloTarde", "Dejarla para más tarde")), lista, atras);
       J.vista.el.append(hoja);
@@ -2241,7 +2241,7 @@
       irAlMazo: () => { if (BandejaExt.irA) BandejaExt.irA("cartas"); },
     };
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
-    //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver bandeja/DESIGN.md)
+    //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
     //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, opcional?, escrito?, falta? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`
@@ -2348,6 +2348,7 @@
     pedir("recordatorios.js", () => false, () => {}, () => {});
     pedir("editor.js", () => false, () => {}, () => {});
     pedir("vencer.js", () => false, () => {}, () => {});
+    pedir("reparto-semanal.js", () => false, () => {}, () => {});
     return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
   }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
   if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));

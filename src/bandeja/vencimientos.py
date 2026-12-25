@@ -35,9 +35,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import bandeja, i18n, mazo_preferencias, modelos, sesiones, uso
+from bandeja import bandeja, i18n, mazo_preferencias, modelos, objetivos_momento, sesiones, uso
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro, Trabajo
+from bandeja.objetivos_ext import aun_no_activo as objetivos_momento_activo
 from bandeja.preguntas import HEADER_MAX, esta_recomendada
 from bandeja.store import Store, VersionConflict
 
@@ -304,6 +305,10 @@ async def vencer(n: Nucleo, ahora: datetime) -> bool:
         return False
     # Sin los ganchos de las extensiones: el editor escondería (y redactaría) cartas desde aquí.
     items = bandeja.items(store, None, ahora, registro=Registro([]))
+    if objetivos_momento_activo(n.cfg):  # lo que «aún no toca» no corre: la persona no lo ve
+        apartadas = objetivos_momento.apartadas(store, items, ahora)
+        for lista in ("preguntas", "preguntas_chat"):
+            items[lista] = [c for c in items[lista] if c["key"] not in apartadas]
     cartas = [*items["preguntas"], *items["preguntas_chat"]]
     vivas = {_id(str(c["key"])) for c in cartas}
     for d in store.list(COLECCION):

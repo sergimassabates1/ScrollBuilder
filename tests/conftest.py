@@ -4,14 +4,16 @@ el `opencode` ni las claves reales de la máquina."""
 import os
 import tempfile
 from collections.abc import Generator, Iterator
+from pathlib import Path
 
+import casa
 import pytest
 import temporales
 
-from bandeja import estrellas, github_estado, suscripciones
-
 # Temporales propios por sesión, antes de crear ninguno.
 temporales.aislar()
+# Antes de importar `bandeja`: carpeta personal de mentira y claves vedadas.
+casa.aislar()
 
 # Un agente corre los tests con el entorno del núcleo (`BANDEJA_DB`, `SB_DATA_DIR`…), que
 # apunta a los datos reales. Ningún test los hereda, ni la config o los datos de la persona: lo que
@@ -48,13 +50,44 @@ os.environ["BANDEJA_CODEX_BIN"] = "/nonexistent/codex"
 # Ni baja o carga el modelo de voz de verdad (0,5 GB); los tests que lo prueban lo encienden.
 os.environ["BANDEJA_PARAKEET"] = "off"
 
+from bandeja import coste, estrellas, github_estado, reunion, suscripciones  # noqa: E402
+
 
 def _sin_red(*_: object, **__: object) -> None:
     raise OSError("sin red en los tests")
 
 
 suscripciones.FETCH = _sin_red
+# Ni lee las conversaciones reales de Claude Code (los reportes cuentan sus tokens).
+coste.PROYECTOS_CLAUDE = Path(_aislado) / "claude"
 estrellas.pedir_https = _sin_red  # ni suma estrellas en el servidor de verdad
+
+
+_claves_vistas = 0
+
+
+@pytest.fixture(autouse=True)
+def _sin_tocar_claves() -> Generator[None]:
+    """Falla la prueba durante la que alguien (ella, un fixture o un hilo) intente abrir claves."""
+    global _claves_vistas
+    yield
+    nuevas = casa.accesos()[_claves_vistas:]
+    _claves_vistas += len(nuevas)
+    assert not nuevas, f"abre ficheros de claves: {sorted(set(nuevas))}"
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Lo que se abra fuera de una prueba (al importar o al cerrar) también la hace fallar."""
+    if os.environ.get("PYTEST_XDIST_WORKER") or exitstatus:
+        return
+    if abiertas := casa.todos_los_accesos():
+        print(f"\nSe intentó abrir ficheros de claves: {sorted(set(abiertas))}")
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+# Ni baja los modelos de voces de las reuniones (46 MB de GitHub en cada pasada): con la red lenta el
+# hilo de la reunión sobrevivía a su test y lanzaba el `claude` falso dentro del siguiente.
+reunion.Voces._descargar = staticmethod(_sin_red)  # type: ignore[method-assign]
 
 
 @pytest.fixture(autouse=True)

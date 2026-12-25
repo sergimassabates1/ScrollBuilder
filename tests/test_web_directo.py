@@ -34,10 +34,12 @@ def _bloque() -> str:
     return areas + js[js.index("/* directo:start */") : js.index("/* directo:end */")]
 
 
-def modelo(tareas: list[dict[str, Any]], runs: Any = None) -> Any:
+def modelo(tareas: list[dict[str, Any]], runs: Any = None, listas: Any = None) -> Any:
     arg = {"tasks": tareas, "roles": ROLES, "scopeOrder": ORDEN, "now": f"Date.parse('{AHORA}')"}
     if runs is not None:
         arg["runs"] = runs
+    if listas is not None:
+        arg["listas"] = listas
     arg_js = json.dumps(arg).replace(f"\"Date.parse('{AHORA}')\"", f"Date.parse('{AHORA}')")
     codigo = (
         _bloque()
@@ -394,3 +396,17 @@ def test_la_frescura_de_un_proceso_es_la_de_su_actividad_no_la_del_lane() -> Non
 def test_un_id_como_un_metodo_de_object_no_cuenta_como_proceso() -> None:
     m = modelo([corriendo("toString", "proy-b", "proy-b-clo", "2026-11-19T10:00:00Z")], runs={})
     assert m["totals"]["sinProceso"] == 1
+
+
+def test_con_las_listas_del_servidor_la_cabecera_cuenta_solo_esas() -> None:
+    """Sin esto la cabecera dice «1 lista» encima de «No hay tareas listas»."""
+    tareas = [
+        {"id": "A-1", "title": "A-1", "scope": "proy-a", "st": "frontier"},
+        {"id": "A-2", "title": "A-2", "scope": "proy-a", "st": "frontier"},
+        {"id": "B-1", "title": "B-1", "scope": "proy-b", "st": "frontier"},
+    ]
+    assert modelo(tareas)["totals"]["ready"] == 3  # sin el dato, como siempre
+    m = modelo(tareas, listas={"proy-a": 1})  # proy-b no está encendido
+    assert m["totals"]["ready"] == 1
+    assert [(c["id"], c["ready"]) for c in m["idle"]] == [("proy-a", 1)]
+    assert modelo(tareas, listas={"proy-a": 0})["totals"]["ready"] == 0

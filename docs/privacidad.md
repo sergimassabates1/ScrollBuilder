@@ -40,8 +40,8 @@ Y estos eventos, cada uno con su fecha y hora (UTC, al minuto):
 | Fallos del día | dónde (un módulo o pantalla propia de Scroll Builder; lo de una extensión o un plugin, como «extension», sin su nombre), de qué tipo (la clase del error, como TypeError; las que no están en la lista, «otro») y cuántas veces, con un tope de 100 por par y 20 pares al día. Sin mensaje, traza, línea, ruta, URL ni texto |
 | Respuestas que no llegan | si fue Claude, Codex u otro motor, por qué (no arrancó, se cortó sin respuesta, tardó demasiado, el servicio estaba saturado, no está instalado, no has iniciado sesión o llegaste a tu límite de uso) y cuántas veces. Con los mismos topes que los fallos. Sin mensaje, traza, modelo ni texto |
 
-La lista es cerrada: un evento, un campo o un valor que no esté en ella se rechaza antes de
-guardarse.
+La lista es cerrada: un evento, un campo o un valor que no esté en ella se rechaza o se cuenta
+como «otro», sin guardar el valor.
 
 ## Qué no se manda nunca
 

@@ -126,10 +126,25 @@ working.
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
 with buttons; a task board; attachments and visuals; push notifications; voice dictation (optional,
-on your computer or through a provider you choose); a web terminal. It comes with a Feed
+on your computer or through a provider you choose); a web terminal. Settings › “Automated checks
+(CI)” shows, view only, each project's GitHub Actions runs and self-hosted runners (using `gh` and
+your GitHub session). It comes with a Feed
 for pending decisions, Gmail, image generation and a Meetings plugin: transcribing needs the `voz`
 extra, and capturing the audio of a call on the computer needs Linux with PipeWire. Your own tabs and
 jobs are optional extensions. OpenCode can run some task types instead of Claude.
+
+**Graphics card:** with one (Linux; AMD or NVIDIA), `bandeja gpu usar --gb <GB> -- <command>` makes the
+jobs that use it take turns: one at a time, not starting when it does not fit in memory, and the turn is
+freed if the process dies. `bandeja gpu estado` shows who has it. There is one turn per machine, even with
+several cards (the one with the most memory counts), and only what goes through the command respects it. The turn is freed when the command ends, even if it
+leaves background processes. With an NVIDIA card, if `nvidia-smi` does not answer it waits: it never
+starts blind.
+
+**Stuck tasks:** Live shows the ones that will not move on their own (nobody behind them, failed, blocked
+by something cancelled, answered and still stopped), with the reason and, in most cases, a button. With
+automatic tasks on, a task with nobody behind it goes back to the queue on its own (after 24 h with no
+sign of life; 2 h if its conversation is here, has ended and the task has no heartbeat from the last
+24 h). While one of its conversations is running or queued it is left alone.
 
 **It does not:** replace Claude Code (it drives the one you installed), include a model or a
 subscription, serve several users, or work while your computer is off or asleep.
@@ -165,6 +180,9 @@ Read this before installing: **this app lets Claude run commands on your compute
   does not tell branches apart, so protect that branch on the remote. Force pushes are always denied.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
+  You can also change it per project, without restarting, in **Settings → By project**. With Codex
+  nothing gets pushed or merged (it runs with no network); with OpenCode only the text of the command
+  is compared, so a script or an alias gets around the permission (and with OpenCode V2 it is not verified that it applies).
 - **Phone QR code.** It is a single-use key to your account: do not share it. The session it opens
   lasts 30 days and cannot be closed remotely; if you lose the phone, run `scrollbuilder usuario <name>`
   again and restart the app, which closes every session.
@@ -176,6 +194,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   (`~/.claude/projects`), which contain your conversations. It takes only the technical data needed
   to count: token counts, model, time, message and conversation ids, origin and project folder. What
   you and Claude wrote is not stored, shown or sent.
+- **Where your subscription goes.** The “Usage” view (under “More”) splits the week's quota by model, project, task
+  type and task, from the same counts. `scrollbuilder consumo informe` writes a page and a CSV for the week into the
+  `consumo` folder of your data. The Monday report is off by default (`informe_semanal = true` under
+  `[ext.consumo]`). If you already had it installed, add `"bandeja.consumo_ext:extension"` to `extensiones`.
 - **Telemetry is off unless you say yes.** If you do, it sends a random identifier, the app,
   operating system and Python versions, the result of the install steps, the minutes from install to
   your first answered chat, version updates, and daily counts: that the app was running, screens

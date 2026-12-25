@@ -96,8 +96,9 @@ for i, a in enumerate(sys.argv):
         sid = sys.argv[i + 1]
 
 
-def emit(obj: dict) -> None:
-    print(json.dumps(obj), flush=True)
+def emit(*objs: dict) -> None:
+    """Una línea por objeto y todas en una sola escritura: quien lee las ve a la vez."""
+    print("\n".join(json.dumps(o) for o in objs), flush=True)
 
 
 def eco(texto: str, uuid: str | None) -> None:
@@ -184,27 +185,31 @@ if os.environ.get("FAKE_CLAUDE_PRETURNO"):
             "session_id": sid,
         }
     )
-    emit(
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": False,
-            "num_turns": 0,
-            "result": "",
-            "session_id": sid,
-        }
-    )
+    vacio = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "num_turns": 0,
+        "result": "",
+        "session_id": sid,
+    }
+    init = {"type": "system", "subtype": "init", "session_id": sid, "model": "claude-sonnet-5-5"}
     modo = os.environ["FAKE_CLAUDE_PRETURNO"]
-    if modo == "solo":
-        sys.exit(0)
-    if modo == "colgado":
-        time.sleep(3600)
     if modo == "compacta":  # el turno empieza con una compactación larga que casi no escribe
-        emit({"type": "system", "subtype": "status", "status": "compacting", "session_id": sid})
+        estado = {"type": "system", "subtype": "status", "session_id": sid}
+        # Sin pausas fuera de la compactación: las pruebas acortan la espera del turno y una pausa
+        # de décimas entre dos líneas la supera si el equipo va cargado.
+        emit(vacio, {**estado, "status": "compacting"})
         time.sleep(1.5)
-        emit({"type": "system", "subtype": "status", "status": None, "session_id": sid})
-    time.sleep(float(modo) if modo.replace(".", "", 1).isdigit() else 0.3)
-    emit({"type": "system", "subtype": "init", "session_id": sid, "model": "claude-sonnet-5-5"})
+        emit({**estado, "status": None}, init)
+    else:
+        emit(vacio)
+        if modo == "solo":
+            sys.exit(0)
+        if modo == "colgado":
+            time.sleep(3600)
+        time.sleep(float(modo) if modo.replace(".", "", 1).isdigit() else 0.3)
+        emit(init)
 if os.environ.get("FAKE_CLAUDE_TERM_RESULT"):
 
     def _term(*_: object) -> None:

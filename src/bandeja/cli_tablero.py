@@ -9,13 +9,17 @@ documentos (`Extension.protegidos`: los que solo se escriben por su ruta de la A
 El núcleo cierra además a la escritura, siempre, lo que sostiene sus propios frenos: las
 conversaciones y su gasto (`runs`, `sessions`, `gastos`: de ahí salen el límite por proyecto y las
 reglas concedidas a una conversación), `config/permisos`, `config/git` y los de las tareas
-automáticas
-(`config/automaticas` y `config/automaticas-estado`). Se leen como antes; los escribe el servidor.
+automáticas (`config/automaticas`, `config/automaticas-estado`, `config/concurrencia`,
+`config/apagado`, `config/reparto`, `config/bloqueos`, `config/relleno` y `pausas`). Se leen como
+antes; los escribe el servidor. De `directivas` solo se anota `discusion` y `lastAction`. Nada de
+esto depende de `BANDEJA_SESSION`.
 Sin otro lanzador, una conversación que abrieron las tareas automáticas (y sus subagentes y
 comandos, que heredan `BANDEJA_SESSION`) no puede dar tareas a Claude: ni crearlas con un
 responsable distinto de `yo` ni cambiarlo a otro. Y el `status` y el `scope` solo los cambia (o
-borra) en su tarea y en las que ella creó: en las demás lee y anota. Tampoco toca la pausa, el
-foco ni el veto, ni con un cambio en tareas u objetivos que deje sin freno una tarea frenada.
+borra) en su tarea y en las que ella creó: en las demás lee y anota, y no les quita lo que las
+hace esperar (`_comprobar_espera`). No escribe `dadaAt` en ninguna. Tampoco toca la pausa, el foco
+ni el veto, ni con un cambio en tareas u objetivos que deje sin freno una tarea frenada (tampoco
+cerrando la suya para reabrirla después).
 
 No es un aislamiento: quien ejecuta código en el equipo puede abrir el store.
 """
@@ -25,14 +29,24 @@ import contextlib
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import bloqueos, directivas, git_tareas, recordatorios, repetidas
+from bandeja import (
+    bloqueos,
+    directivas,
+    git_tareas,
+    modelo_tarea,
+    modelos,
+    objetivos_cambiar,
+    objetivos_modelo,
+    recordatorios,
+    repetidas,
+)
 from bandeja.mcp_bandeja import ENV_SESION
 from bandeja.store import Doc, Store, VersionConflict, _mezclar
-from bandeja.tareas import es_ia, estado
+from bandeja.tareas import bloquea_a_otras, es_ia, espera_al_usuario, estado
 from bandeja.volcado import huella, importar, volcar
 
 CONFLICTO = 3
@@ -46,8 +60,21 @@ DOCS_DEL_NUCLEO = frozenset(
         # Las tareas automáticas: una no puede encenderlas, subirse el límite ni borrar sus topes.
         ("config", "automaticas"),
         ("config", "automaticas-estado"),
+        ("config", "concurrencia"),
+        ("config", "apagado"),
+        ("config", "reparto"),  # qué parte del gasto toca a cada proyecto
+        ("config", "modelo-tarea"),  # una tarea no se sube de modelo
+        ("config", "modelos"),  # ni se lo sube a todas
+        # Sostienen la pausa de todo o de un proyecto, el apagado y el modo relleno.
+        ("config", "bloqueos"),
+        ("config", "relleno"),
     }
 )
+# Borrar la pausa de una tarea la suelta: la quita la persona desde su ficha.
+COLECCIONES_DEL_NUCLEO = frozenset({"pausas"})
+# De una directiva por aquí solo se anota lo que se habla de ella; crearla, cambiarla o retirarla
+# lo cambia todo (un veto menos) y va por su ruta.
+ANOTABLE_DIRECTIVA = frozenset({"discusion", "lastAction"})
 
 
 # La pausa, el foco, el veto y el modo relleno los pone la persona: una tarea automática no
@@ -144,8 +171,23 @@ def _comprobar(destinos: list[tuple[Any, Any]], escribe: bool) -> None:
                 f"la colección {coll} es de solo lectura en bandeja tablero: guarda las "
                 "conversaciones y su gasto, y la escribe el servidor"
             )
-        if escribe and (coll, doc_id) in protegidos | DOCS_DEL_NUCLEO:
+        if escribe and (
+            coll in COLECCIONES_DEL_NUCLEO or (coll, doc_id) in protegidos | DOCS_DEL_NUCLEO
+        ):
             raise ValueError(f"{coll}/{doc_id} no se escribe con bandeja tablero: va por su ruta")
+
+
+def _comprobar_directivas(writes: list[Any]) -> None:
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != directivas.COLECCION:
+            continue
+        datos = w.get("data")
+        solo_anota = isinstance(datos, dict) and datos.keys() <= ANOTABLE_DIRECTIVA
+        if w.get("op") != "update" or not solo_anota:
+            raise ValueError(
+                f"directivas/{w.get('doc_id')}: con bandeja tablero solo se anota `discusion` y "
+                "`lastAction` (update); crear, cambiar o retirar una directiva va por su ruta"
+            )
 
 
 def _comprobar_importar(store: Store, dump_dir: Path) -> None:
@@ -156,7 +198,8 @@ def _comprobar_importar(store: Store, dump_dir: Path) -> None:
     cerrados = DOCS_DEL_NUCLEO | _cerradas()[1]
     for ruta in dump_dir.glob("*/*.json"):
         coll, doc_id = ruta.parent.name, ruta.stem
-        if coll in SOLO_LECTURA or (coll, doc_id) in cerrados:
+        enteras = SOLO_LECTURA | COLECCIONES_DEL_NUCLEO | {directivas.COLECCION}
+        if coll in enteras or (coll, doc_id) in cerrados:
             raise ValueError(
                 f"{coll}/{doc_id} solo se importa en un store sin conversaciones (restaurar un "
                 "respaldo en una instalación nueva)"
@@ -186,13 +229,75 @@ def _frenos(vista: directivas.Vista, pausa: bloqueos.Bloqueos, tarea: dict[str, 
     return {nombre for nombre, puesto in puestos.items() if puesto}
 
 
-def _comprobar_frenos(store: Store, writes: list[Any]) -> None:
+CERRADAS = ("done", "cancelled")
+
+
+def _lista(valor: Any) -> list[str]:
+    return [x for x in valor if isinstance(x, str)] if isinstance(valor, list) else []
+
+
+def _hijas(tid: str, tasks: dict[str, dict[str, Any]]) -> set[str]:
+    return {
+        i
+        for i, h in tasks.items()
+        if i != tid and (h.get("epic") == tid or (not h.get("epic") and h.get("from") == tid))
+    }
+
+
+def _empieza(tarea: dict[str, Any]) -> date | None:
+    try:
+        return date.fromisoformat(str(tarea.get("start")))
+    except ValueError:
+        return None
+
+
+def _comprobar_espera(
+    antes: dict[str, dict[str, Any]], despues: dict[str, dict[str, Any]], propias: set[Any]
+) -> None:
+    """A una tarea de otros que Claude pueda arrancar no se le quita lo que la hace esperar:
+    `later`, una tarea sin hacer de su `blockedBy` (tampoco convirtiendo esa en recordatorio), una
+    fecha de inicio por llegar, su pregunta abierta a la persona o las hijas de un plan. Que la
+    bloqueadora se cierre sí la libera: es el recorrido normal."""
+    hoy = datetime.now().astimezone().date()
+    for tid, previa in antes.items():
+        tarea = despues.get(tid)
+        if tarea is None or tid in propias or not es_ia(tarea) or estado(tarea) in CERRADAS:
+            continue
+        esperaba = [
+            b
+            for b in _lista(previa.get("blockedBy"))
+            if estado(antes.get(b, {})) != "done" and bloquea_a_otras(antes.get(b))
+        ]
+        sigue = _lista(tarea.get("blockedBy"))
+        inicio, nuevo = _empieza(previa), _empieza(tarea)
+        hijas = _hijas(tid, antes) if previa.get("kind") == "plan-epic" else set()
+        quita = {
+            "`later`": previa.get("later") is True and tarea.get("later") is not True,
+            "`blockedBy`": any(
+                b not in sigue or not bloquea_a_otras(despues.get(b)) for b in esperaba
+            ),
+            "`start`": inicio is not None and inicio > hoy and (nuevo is None or nuevo < inicio),
+            "`question`": espera_al_usuario(previa) and not espera_al_usuario(tarea),
+            # Borrar una hija que ella misma creó no cuenta: deja el plan como estaba
+            "el plan (`kind` o sus hijas)": bool(hijas)
+            and (
+                tarea.get("kind") != "plan-epic"
+                or (not _hijas(tid, despues) and not hijas <= propias)
+            ),
+        }
+        if que := [nombre for nombre, quitado in quita.items() if quitado]:
+            raise ValueError(
+                f"tasks/{tid}: una tarea automática no le quita {', '.join(que)} a una tarea que "
+                "no es suya; anótalo y que lo decida la persona"
+            )
+
+
+def _comprobar_frenos(store: Store, writes: list[Any], propias: set[Any]) -> None:
     """Una tarea automática no levanta el foco, un veto ni una pausa, toque el campo que toque
     (área, objetivo, texto, `blockedBy`, el padre de un objetivo…): se comparan antes y después de
-    sus escrituras las tareas que luego pueda arrancar Claude (ni cerradas ni de la persona)."""
-    vigentes, _ = directivas.leer_con_ilegibles(store)
-    pausa = bloqueos.leer(store)
-    if not vigentes and not pausa.scopes:
+    sus escrituras las tareas que luego pueda arrancar Claude (ni de la persona ni cerradas). Las
+    suyas cuentan también cerradas, porque las puede reabrir."""
+    if not any(isinstance(w, dict) and w.get("collection") in ("tasks", "goals") for w in writes):
         return
     antes = {c: {d["id"]: d["data"] for d in store.list(c)} for c in ("tasks", "goals")}
     despues = {c: dict(docs) for c, docs in antes.items()}
@@ -205,6 +310,12 @@ def _comprobar_frenos(store: Store, writes: list[Any]) -> None:
         elif isinstance(datos, dict):
             docs[i] = _mezclar(docs.get(i, {}), datos) if w.get("op") == "update" else datos
 
+    _comprobar_espera(antes["tasks"], despues["tasks"], propias)
+    vigentes, _ = directivas.leer_con_ilegibles(store)
+    pausa = bloqueos.leer(store)
+    if not vigentes and not pausa.scopes:
+        return
+
     def mirar(tablas: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
         tasks = {i: {**d, "id": i} for i, d in tablas["tasks"].items()}
         vista = directivas.vista(vigentes, tablas["goals"], tasks)
@@ -213,13 +324,60 @@ def _comprobar_frenos(store: Store, writes: list[Any]) -> None:
     queda = mirar(despues)
     for tid, frenos in mirar(antes).items():
         tarea = despues["tasks"].get(tid)
-        if tarea is None or not es_ia(tarea) or estado(tarea) in ("done", "cancelled"):
+        if tarea is None or not es_ia(tarea) or (estado(tarea) in CERRADAS and tid not in propias):
             continue
         if frenos - queda[tid]:
             raise ValueError(
                 f"tasks/{tid}: con este cambio dejaría de estar frenada por el foco, un veto o "
                 "una pausa, y eso lo decide la persona; anótalo y que lo decida"
             )
+
+
+def _comprobar_objetivos(store: Store, writes: list[Any], suyos: set[Any]) -> set[str]:
+    """Una tarea automática no cambia los objetivos de la persona ni los que no propuso su sesión
+    (solo su avance, sus fechas y el paso a logrado), ni crea uno como de la persona, ni activa los
+    que propone. `suyos` son las marcas `goals/<id>` de su conversación; devuelve las que crea."""
+    nuevos: set[str] = set()
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "goals":
+            continue
+        gid, datos, op = str(w.get("doc_id")), w.get("data"), w.get("op")
+        previo = store.get("goals", gid)
+        antes = previo["data"] if previo else None
+        propio = f"goals/{gid}" in suyos | nuevos
+        if op == "delete":
+            if antes is not None and (not propio or objetivos_modelo.de_la_persona(antes)):
+                raise ValueError(
+                    f"goals/{gid}: una tarea automática no borra objetivos que no propuso"
+                )
+            continue
+        if not isinstance(datos, dict):
+            continue
+        despues = _mezclar(antes or {}, datos) if op == "update" else dict(datos)
+        if antes is None:
+            if despues.get("decidedBy", "yo") == "yo":
+                raise ValueError(
+                    f'goals/{gid}: un objetivo de una tarea automática lleva "decidedBy" y no '
+                    'es "yo"'
+                )
+            nuevos.add(f"goals/{gid}")
+        objetivos_cambiar.comprobar_permiso(antes, despues, "automatica")
+        if antes is not None and not propio:
+            objetivos_cambiar.comprobar_ajeno(antes, despues)
+    return nuevos
+
+
+def _peso(store: Store, antes: dict[str, Any], datos: dict[str, Any], op: Any) -> float:
+    """Cuánto más caro sería el modelo de la tarea después de escribir `datos`."""
+    despues = datos if op == "set" else _mezclar(antes, datos)
+
+    def de(tarea: dict[str, Any]) -> float:
+        sano = {**tarea, "scope": str(tarea.get("scope") or "")}
+        if not isinstance(sano.get("labels"), list):
+            sano["labels"] = []
+        return float(modelos.MODELOS[modelo_tarea.de_serie(store, sano)[1]]["peso"])
+
+    return de(despues) - de(antes)
 
 
 def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | None:
@@ -253,6 +411,17 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
             continue
         if not isinstance(datos, dict):
             continue
+        dada = (antes["data"] if antes else {}).get("dadaAt")
+        if datos.get("dadaAt") not in (None, {"__delete__": True}, dada):
+            raise ValueError(
+                f"tasks/{tid}: `dadaAt` dice que la persona se la volvió a dar a Claude; no lo "
+                "escribe una tarea automática"
+            )
+        if antes is not None and _peso(store, antes["data"], datos, op) > 0:
+            raise ValueError(
+                f"tasks/{tid}: una tarea automática no sube el modelo de una tarea (etiqueta "
+                "`tipo:`, `kind` o `tamano`); anótalo y que la persona decida"
+            )
         if antes is None:
             nuevas.add(tid)
         elif ajena and any(
@@ -273,7 +442,9 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
                 f'tasks/{tid}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
                 "(o no lo cambies) y la persona decide"
             )
-    _comprobar_frenos(store, writes)
+    objetivos = _comprobar_objetivos(store, writes, propias)
+    _comprobar_frenos(store, writes, propias | nuevas)
+    nuevas |= objetivos
     return sesion["id"], nuevas
 
 
@@ -419,6 +590,9 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
         elif a in ("set", "update"):
             datos = _datos(args.data)
             _comprobar_timeline(args.coll, datos)
+            _comprobar_directivas(
+                [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            )
             manos = _comprobar_manos(
                 store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
             )
@@ -434,6 +608,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             _apuntar_creadas(store, manos)
             _imprimir(doc)
         elif a == "delete":
+            _comprobar_directivas([{"op": a, "collection": args.coll, "doc_id": args.id}])
             _comprobar_manos(store, [{"op": a, "collection": args.coll, "doc_id": args.id}])
             store.delete(args.coll, args.id, args.if_version)
             _imprimir({"deleted": args.id})
@@ -447,6 +622,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 for w in writes:
                     if isinstance(w, dict):
                         _comprobar_timeline(w.get("collection"), w.get("data"))
+                _comprobar_directivas(writes)
             manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
             if isinstance(writes, list):
                 repetidas.comprobar_escritura(store, writes)

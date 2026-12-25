@@ -70,6 +70,26 @@ def herramientas(data: Path, repo: Path | None) -> list[str]:
     ]
 
 
+# `bandeja` va subcomando a subcomando: `gpu usar -- <orden>` corre cualquier programa y por eso no
+# está; pasa por la consulta normal. Un subcomando nuevo entra aquí solo si no lanza órdenes ajenas.
+_SUBCOMANDOS = (
+    "serve",
+    "usuario",
+    "init",
+    "doctor",
+    "try",
+    "movil",
+    "tablero",
+    "objetivos",
+    "proyectos",
+    "coste",
+    "consumo",
+    "plugin",
+    "gpu estado",
+)
+_BANDEJA = tuple(f"uv run bandeja {s}{resto}" for s in _SUBCOMANDOS for resto in ("", " *"))
+_BANDEJA += ("uv run bandeja --help", "uv run bandeja --version")
+
 # Comandos inofensivos (o que solo tocan el repo de la rama) que se permiten sin consultar.
 _BASH_PERMITIDO = (
     "cd *",
@@ -87,7 +107,6 @@ _BASH_PERMITIDO = (
     "echo *",
     "mkdir -p *",
     # Solo programas concretos: `uv run python`, `bash`, `git`… los decide el clasificador
-    "uv run bandeja *",
     "uv run pytest *",
     "uv run ruff *",
     "bandeja tablero *",
@@ -290,6 +309,13 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
     return [f"Bash({r})" for r in dict.fromkeys(allow)], [f"Bash({r})" for r in dict.fromkeys(deny)]
 
 
+def ordenes_git_denegadas(git: GitPermisos) -> list[str]:
+    """Las órdenes de git y gh que un run no puede lanzar, sin el envoltorio `Bash(…)`: las mismas
+    de un run de Claude, para los motores que casan la orden por texto (OpenCode)."""
+    deny = [*reglas_git(git)[1], *(r for r in reglas_deny() if " push" in r)]
+    return list(dict.fromkeys(r.removeprefix("Bash(").removesuffix(")") for r in deny))
+
+
 def reglas_deny(
     protegidas: tuple[Path, ...] = (),
     servicios: tuple[str, ...] | list[str] = ("bandeja",),
@@ -438,7 +464,8 @@ def reglas_nucleo(
     allow += [f"Edit({_abs(p)})" for p in carpetas_escribibles(cfg, data, repo)]
     allow += [f"Bash({c})" for c in _BASH_PERMITIDO]
     # Un prefijo de variable impide casar la regla; con la ruta literal, sin `*`
-    allow.append(f"Bash(BANDEJA_DATA_DIR={data} uv run bandeja *)")
+    allow += [f"Bash({c})" for c in _BANDEJA]
+    allow += [f"Bash(BANDEJA_DATA_DIR={data} {c})" for c in _BANDEJA]
     allow_git, deny_git = reglas_git(git_proyectos.efectivo(cfg, store, scope))
     allow += allow_git
     allow += allow_extra

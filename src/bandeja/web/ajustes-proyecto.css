@@ -1,0 +1,85 @@
+/* Ajustes › «Por proyecto». Lo heredado es un trazo de puntos, lo propio un trazo clavado. Suelos de 1 px, bordes duros,
+   sin sombras ni tarjetas; el pulso sale solo del «Guardar» del bloque. Reutiliza .aj-escala/.aj-op de Ajustes. */
+.pp{margin-top:36px;padding-top:6px;max-width:760px}
+.pp-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:14px 0 10px}
+.pp-cab h2{margin:0 0 4px;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.pp-sub{margin:0;font-size:13px;color:var(--muted)}
+.pp-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 12px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+.pp-tab{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:38px;padding:4px 12px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--muted);font-size:13px;font-weight:500;cursor:pointer}
+.pp-tab small{font:500 11px var(--mono);color:var(--muted)}
+.pp-tab.on small{color:var(--text)}
+.pp-dif{margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
+.pp-dif b{color:var(--text);font-weight:600}
+.pp-dif .pp-sep{color:var(--faint)}
+.pp-par{white-space:nowrap}
+.pp-tab:hover{color:var(--text);background:var(--hover)}
+.pp-tab.on{color:var(--text);border-color:var(--text);box-shadow:inset 0 -3px 0 var(--c)}
+.pp-punto{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.pp-bloque{position:relative;padding:16px 0 4px;border-bottom:1px solid var(--line)}
+.pp-bloque.entra{animation:bj-emerger 240ms cubic-bezier(.2,.9,.1,1) both}
+.pp-bcab{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin-bottom:6px}
+.pp-bcab h3{margin:0;font-size:14px;font-weight:600}
+.pp-nota{margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
+.pp-bcab .pp-nota{font-variant-numeric:tabular-nums}
+.pp-filas{display:flex;flex-direction:column}
+.pp-filas>.pp-nota{padding:8px 0 0}
+.pp-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 0}
+.pp-fila-alta{align-items:flex-start}
+.pp-et{flex:0 0 108px;font-size:13px;font-weight:600}
+.pp-fijo{font-size:13px;color:var(--muted)}
+.pp-repo{font:500 12.5px var(--mono);color:var(--text);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.pp-select,.pp-input{min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text);font:inherit;font-size:13px}
+.pp-input{width:140px;font-family:var(--mono)}
+.pp-input::placeholder{color:var(--muted);opacity:1}
+.pp-select:disabled,.pp-input:disabled{opacity:.5}
+/* identidad visual: texto descriptivo y rejilla de imágenes de referencia */
+.pp-area{width:100%;min-height:150px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text);font:13px/1.5 var(--font);resize:vertical}
+.pp-area::placeholder{color:var(--muted);opacity:1}
+.pp-ide-pie{display:flex;justify-content:flex-end;padding:2px 0 6px}
+.pp-cuenta{font:500 11px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.pp-ide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;padding:8px 0 4px}
+.pp-ide-img{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pp-ide-img a{display:block;border:1px solid var(--line);border-radius:3px;background:var(--bg);overflow:hidden}
+.pp-ide-img img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.pp-ide-hueco{display:grid;place-items:center;aspect-ratio:4/3;padding:8px;border:1px dotted var(--muted);border-radius:3px;font-size:12px;color:var(--muted);text-align:center}
+.pp-pie{width:100%;font-family:var(--font)}
+.pp-ide-quitar{align-self:flex-start;border-radius:3px;min-height:32px}
+/* modelos y GitHub: la fila-estrato de Ajustes, con su trazo a la izquierda */
+.pp-filas>.pp-gfila{position:relative}
+.pp-gfila{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:11px 0 13px}
+.pp-gfila{padding:9px 0 11px;border-top:1px solid var(--line);--p:2}
+.pp-traza{position:absolute;left:0;top:9px;bottom:11px;width:calc(1.5px + var(--p) * 1px);pointer-events:none;transform-origin:bottom}
+.pp-gfila.hereda .pp-traza{width:0;border-left:3px dotted var(--muted)}
+.pp-gfila.propio .pp-traza{background:var(--text)}
+.pp-gfila .aj-nom{padding-left:16px}
+.pp-gfila.cambiado .aj-sin{color:var(--text)}
+.pp-escala{flex-wrap:nowrap}
+.pp-escala .aj-op{min-width:56px}
+.pp-escala .aj-op.pp-igual{min-width:0;font-weight:400;font-style:normal}
+/* heredar elegido: apagado y de puntos (como el trazo); lo propio es lo que se rellena */
+.pp-escala .aj-op.pp-igual.on{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px transparent;outline:1px dotted var(--muted);outline-offset:-4px}
+.pp-escala .aj-op.pp-igual.on:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pp-acts{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 12px}
+.pp-acts.marcado{box-shadow:inset 0 -2px 0 var(--text)}
+.pp-acts .aj-aviso{margin:0}
+.pp-guardar{border-radius:3px;min-height:38px;padding:6px 18px;font-size:13px;flex:none}
+.pp-guardar:disabled{opacity:.45;cursor:default}
+.pp-botones{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:12px}
+.pp-botones .btn{border-radius:3px;min-height:36px}
+.pp .aj-ondas{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+@media (max-width:760px){
+  .pp{margin-top:28px}
+  .pp-et{flex:1 1 100%}
+  .pp-gfila{grid-template-columns:minmax(0,1fr)}
+  .pp-gfila .pp-escala{display:flex;flex-wrap:wrap;width:calc(100% - 16px);margin-left:16px}
+  .pp-escala .aj-op{flex:1 1 0;min-width:0;min-height:38px;padding:6px 8px}
+  /* «igual que el global/estándar» ocupa su fila: así cabe el nombre del modelo */
+  .pp-escala .aj-op.pp-igual{flex:1 0 100%;border-right:0;border-bottom:1px solid var(--line)}
+  .pp-gfila .aj-ayuda{display:none}
+  .pp-select{width:100%}
+  .pp-guardar{min-height:42px;padding:6px 22px}
+  /* con cambios sin guardar, la barra se queda abajo aunque el botón caiga fuera de la pantalla */
+  .pp-acts.sucio{position:sticky;bottom:0;z-index:2;background:var(--panel);border-top:1px solid var(--text)}
+}
+@media (pointer:coarse){.pp-persona,.pp-tab{min-height:40px}}
+@media (prefers-reduced-motion:reduce){.pp-bloque.entra{animation:none}}

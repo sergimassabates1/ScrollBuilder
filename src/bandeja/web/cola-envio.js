@@ -3,8 +3,7 @@
 // dictado se escriben en el móvil (IndexedDB) y no se borran hasta que el PC confirma con un 2xx. Mientras la
 // página está abierta se reenvían con espera creciente; al volver a abrirla se recuperan y se ofrece reenviarlos.
 // Aquí vive lo que no toca el DOM: qué fallos se reintentan, cuánto se espera, qué aviso toca según cuánto dura
-// el corte y la cola. app.js la usa desde `window.SBN_COLA`; la prueba tests/js/cola-envio.test.js la carga con
-// `require` y la ejercita con `node --test`. Nada aquí escribe HTML.
+// el corte y la cola. app.js la usa desde `window.SBN_COLA`. Nada aquí escribe HTML.
 (function (root) {
   const ESPERAS_S = [1, 2, 4, 8, 15]; // la última se repite: el tope es 15 s
   const REINICIO_S = 30; // reiniciar el núcleo tarda ~7 s (en cada despliegue); si dura más que esto, algo va mal
@@ -140,12 +139,15 @@
   // respuesta, o lanza algo con `.status` (0 si no hubo respuesta). Solo un 2xx lo borra del almacén.
   // `esperar(ms)` es el sueño entre intentos (las pruebas lo sustituyen); `despertar()` lo corta, para reintentar
   // al momento cuando vuelve la conexión.
+  // Los items con la misma `serie` (cambios sucesivos de una misma cosa) se guardan al momento, pero salen de uno en uno
+  // y en el orden en que se pidieron, para que en el PC quede lo último que se quiso.
   // `sondear()` (opcional) dice si el PC contesta, con una petición mínima: antes de volver a mandar un envío tras un corte se
   // espera a que sea cierto, para no subir megas de audio cada 15 s con el PC caído. `azar()` da el 0-1 del jitter.
   function crearCola({ almacen, enviar, esperar, alCambiar, alConfirmar, sondear, azar, reenviarSolo }) {
     const jitter = (ms) => Math.round(ms * (1 + 0.3 * (azar || Math.random)()));
     const dormir = esperar || ((ms) => new Promise((res) => setTimeout(res, ms)));
     const items = new Map(), activos = new Map(); // id → item; id → {despertar}
+    const series = new Map(); // serie → la promesa del último que se lanzó
     let cerrada = false; // la página se cierra: se dejan de reintentar y lo guardado queda para la siguiente
     const avisar = () => { if (alCambiar) { try { alCambiar(lista()); } catch (e) { console.error("cola:", e); } } };
     const lista = () => [...items.values()];
@@ -156,7 +158,7 @@
     // ya lo aplicó contesta lo mismo y no lo repite), p. ej. la respuesta que salió al cerrar la página y quedó sin confirmar.
     async function recuperar(excluir) {
       const solos = [];
-      for (const it of await almacen.todos()) {
+      for (const it of (await almacen.todos()).sort((a, b) => (a.creado || 0) - (b.creado || 0))) {
         if (items.has(it.id) || (excluir && excluir(it))) continue;
         items.set(it.id, it);
         if (reenviarSolo && it.estado !== "fallido" && reenviarSolo(it)) solos.push(it);
@@ -170,18 +172,36 @@
     // se rechaza si el servidor lo rechaza para siempre (4xx): el item queda guardado como «fallido».
     async function anadir(item) {
       const it = { intentos: 0, estado: "pendiente", ...item };
+      if (it.serie) await adelantar(it.serie);
       await almacen.poner(it);
       items.set(it.id, it);
       avisar();
       return { item: it, hecho: lanzar(it) };
     }
 
+    // Antes de sumar uno a una serie: lo que dejó de ella una página anterior va delante aunque aún no se haya
+    // recuperado, y lo que el PC rechazó se olvida (reenviarlo pisaría lo nuevo).
+    async function adelantar(serie) {
+      const guardados = (await almacen.todos()).filter((i) => i.serie === serie).sort((a, b) => (a.creado || 0) - (b.creado || 0));
+      for (const g of guardados) {
+        const it = items.get(g.id) || g;
+        if (it.estado === "fallido") { items.delete(it.id); await almacen.borrar(it.id); continue; }
+        if (!items.has(it.id)) { items.set(it.id, it); lanzar(it); }
+      }
+    }
+
     function lanzar(it) {
       if (activos.has(it.id)) return activos.get(it.id).hecho;
       const a = { despertar: () => {}, hecho: null };
       activos.set(it.id, a);
+      const antes = it.serie ? series.get(it.serie) : null;
       a.hecho = (async () => {
         try {
+          if (antes) {
+            await antes.catch(() => null);
+            if (cerrada) return new Promise(() => {}); // queda guardado para la página siguiente
+            if (!items.has(it.id)) return null; // lo descartó la persona mientras esperaba
+          }
           for (;;) {
             let r;
             try { r = await enviar(it); }
@@ -210,6 +230,10 @@
             // Confirmado por el servidor (2xx): ahora sí se borra del móvil.
             items.delete(it.id);
             await almacen.borrar(it.id);
+            // Lo anterior de la misma serie que falló ya no se ofrece: reenviarlo pisaría esto.
+            for (const v of it.serie ? lista() : []) {
+              if (v.serie === it.serie && v.estado === "fallido" && (v.creado || 0) <= (it.creado || 0)) { items.delete(v.id); await almacen.borrar(v.id); }
+            }
             avisar();
             if (alConfirmar) { try { await alConfirmar(it, r); } catch (e2) { console.error("cola:", e2); } }
             return r;
@@ -217,6 +241,7 @@
         } finally { activos.delete(it.id); }
       })();
       a.hecho.catch(() => null); // quien no espere el resultado no deja un rechazo sin atender
+      if (it.serie) series.set(it.serie, a.hecho);
       return a.hecho;
     }
 

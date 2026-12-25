@@ -1,8 +1,7 @@
 "use strict";
 // La lógica del dictado en vivo que no toca el DOM de la bandeja: dónde se escribe
 // el texto en el cuadro, cómo se reparte una edición del usuario, dónde se corta lo oído y qué se
-// repite. app.js la usa desde `window.SBN_DICTADO`; la prueba tests/js/dictado.test.js la carga con
-// `require` y la ejercita con `node --test`. Nada aquí escribe HTML.
+// repite. app.js la usa desde `window.SBN_DICTADO`. Nada aquí escribe HTML.
 (function (root) {
   const VIVO = {
     VENTANA_S: 6, // con más de 6 s sin fijar (antes 12), se corta: en una pausa, o entre dos palabras que dos pasadas dicen igual

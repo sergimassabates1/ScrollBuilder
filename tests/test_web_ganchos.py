@@ -291,7 +291,7 @@ def test_directo_da_a_sus_secciones_el_host_y_el_contexto(tmp_path: Path) -> Non
         "goals": [],
         "config": [],
         "gpu": [],
-        "tasks": [],
+        "tasks": [{"id": "T-1", "scope": "proy-a", "status": "frontier", "title": "Una"}],
         "vistas": [],
     }
     ruta = tmp_path / "datos.json"

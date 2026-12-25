@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import casa
 import pytest
 
 from bandeja import mcp_bandeja, pedir_permiso
@@ -15,8 +16,15 @@ from bandeja.permisos import reglas_deny, reglas_nucleo
 from bandeja.runner import REGLA_PERMISOS, argv_claude
 from bandeja.store import Store
 
-HOME = Path.home()
+HOME = Path(casa.real())
 NOMBRE = pedir_permiso.NOMBRE_COMPLETO
+
+
+@pytest.fixture(autouse=True)
+def _rutas_de_una_carpeta_personal_en_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las reglas comparan rutas con comodines (`/home/*`, `/tmp/*`): la carpeta de mentira, que
+    está en `/tmp`, las cambiaría. Aquí solo se comparan rutas, no se abre nada (`casa`)."""
+    monkeypatch.setenv("HOME", str(HOME))
 
 
 def _entrada(**cambios: Any) -> dict[str, Any]:

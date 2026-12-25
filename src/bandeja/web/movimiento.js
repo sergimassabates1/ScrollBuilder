@@ -1,7 +1,7 @@
 "use strict";
 // El movimiento del círculo de «En directo»: qué celdas salen (terminadas) y cuáles entran
 // (empezadas), cómo se agrupan cuando son muchas y por dónde va cada una. Puro, sin DOM: lo pinta
-// quien dibuja el círculo (la prueba: tests/test_movimiento_js.py con Node).
+// quien dibuja el círculo.
 (function (root) {
   const C = 500; // centro del viewBox 1000 × 1000, como el círculo
   const MAX = 12; // vuelos por sentido; el resto se agrupa por proyecto

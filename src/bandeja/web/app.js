@@ -285,7 +285,8 @@
     // la copia) no van en la barra: salen con el cargador, en el centro.
     // Lo segundo, solo si la real tarda más de AVISO_ACTUALIZANDO_MS: una apertura normal no estrena un cargador que parpadea.
     const pasajero = corte.calma();
-    const actualizando = !corte.texto() && copiaReal.pendientes > 0 && Date.now() - copiaReal.desde >= AVISO_ACTUALIZANDO_MS;
+    // `desde` es 0 hasta leer todas las copias: aún no hay desde cuándo contar.
+    const actualizando = !corte.texto() && copiaReal.pendientes > 0 && copiaReal.desde > 0 && Date.now() - copiaReal.desde >= AVISO_ACTUALIZANDO_MS;
     ponerCargador(pasajero ? corte.texto() : actualizando ? "Actualizando…" : "");
     let t = texto || (pasajero ? "" : corte.texto());
     if (texto) breve = null; // lo nuevo sustituye al breve
@@ -553,6 +554,7 @@
       S.pesos = yo.pesos || {};
       S.puedeAnadir = yo.puedeAnadirProyectos === true;
       S.tareasDeClaude = yo.tareasDeClaude === true;
+      S.persona = typeof yo.persona === "string" ? yo.persona : "";
       EXT.anunciadas = vistasValidas(yo.vistas);
       S.logo = typeof yo.logo === "string" && /^\/ext\/[\w-]+\/[\w.-]+\.(svg|png)$/.test(yo.logo) ? yo.logo : "";
     } catch (e) {
@@ -589,7 +591,8 @@
     if (!S.pushIniciado) { S.pushIniciado = true; iniciarPush(); }
   }
 
-  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; }
+  // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
+  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; }
 
   // El filtro guardado puede ser de un proyecto que ya no está: sin esto, la Bandeja sale vacía y sin su chip. Si aún
   // tiene tarjetas, su chip sale y el filtro se respeta. Se mira al entrar y otra vez con lo real, por si se entró con la copia.
@@ -606,22 +609,82 @@
   // tablero no repinta (el dictado escribe en su cuadro al acabar: repintar lo dejaría huérfano).
   function escribiendo() {
     if (S.dictando > 0) return true;
+    if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
+    return !!campoEnUso();
+  }
+  // El campo con el cursor que frena los repintados, o null. Lo usan `escribiendo()` y `setView` (tablero.js, que lo
+  // suelta al cambiar de vista): una sola lista para los dos.
+  function campoEnUso() {
     const a = document.activeElement;
+    if (!a) return null;
     // El buscador del chat también: repintar le quitaría el foco y cerraría el teclado.
     // Un cuadro de texto largo con el cursor dentro, esté en la vista que esté (el Mazo, una hoja de comentario, la ficha de
     // una tarea…): el sondeo de cada 10 s repintaba el tablero entero, sacaba el cuadro del DOM y el móvil cerraba el teclado.
     // (No el del terminal: tiene el cursor siempre y congelaría el menú.)
-    if (a && a.tagName === "TEXTAREA" && a.isConnected && !a.readOnly && !a.disabled && !a.classList.contains("xterm-helper-textarea")) return true;
-    const caja = a && (a === buscadorEl || (a.tagName === "INPUT" && a.type === "number"));
-    return !!caja && (nodoB.contains(a) || nodoC.contains(a));
+    if (a.tagName === "TEXTAREA" && a.isConnected && !a.readOnly && !a.disabled && !a.classList.contains("xterm-helper-textarea")) return a;
+    // Igual con el control bajo cada pregunta («esto no me lo preguntes»): su desplegable y su línea van dentro de la
+    // tarjeta, que se rehace al repintar.
+    if ((a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type === "text")) && a.isConnected && a.closest("[data-control-pregunta]")) return a;
+    // Y «Qué cambiarías» de una imagen por juzgar: su tarjeta también se rehace.
+    if (a.classList.contains("vis-juicio-campo") && a.isConnected && !a.disabled) return a;
+    const numero = a.tagName === "INPUT" && a.type === "number";
+    // Un número a medio escribir en «En directo» (un límite): repintar le quitaría el foco y guardaría lo que llevara.
+    if (numero && a.closest("#dx-ext, #dx-ext-top")) return a;
+    // Y en cualquier sección que se rehace sola y lo pide con `data-sin-repintar`: sus campos y desplegables.
+    const campo = a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio");
+    if (campo && a.isConnected && !a.disabled && a.closest("[data-sin-repintar]")) return a;
+    return (a === buscadorEl || numero) && (nodoB.contains(a) || nodoC.contains(a)) ? a : null;
   }
   function soltarPendientes() {
     if (!S.alSoltar.size || escribiendo()) return;
     const fns = [...S.alSoltar]; S.alSoltar.clear(); for (const fn of fns) fn();
   }
+  // Para una sección que se rehace sola: con el cursor en un campo de `donde`, `pintar` espera a que se salga. true = aplazado.
+  function aplazar(donde, pintar) {
+    const a = S.pulsada || campoEnUso();
+    if (!a || !donde.contains(a)) return false;
+    S.alSoltar.add(pintar);
+    return true;
+  }
+  // La pulsación en marcha dentro de una sección `data-sin-repintar`. Se da por acabada un poco después de soltar: el
+  // `click` llega detrás.
+  // Sin su final (se suelta fuera, se cambia de ventana o de vista, sale un menú) no puede frenar los repintados: se
+  // suelta entonces, y como mucho a los pocos segundos. Solo cuenta el botón principal.
+  const PULSADA_MS = 4000;
+  let pulsacion = 0, topePulsada = null;
+  const soltarPulsacion = () => {
+    pulsacion += 1; clearTimeout(topePulsada);
+    if (S.pulsada) { S.pulsada = null; soltarPendientes(); }
+  };
+  const pulsar = (e) => {
+    if (e.button > 0) return;
+    pulsacion += 1; clearTimeout(topePulsada);
+    S.pulsada = (e.target.closest && e.target.closest("[data-sin-repintar]")) || null;
+    if (S.pulsada) topePulsada = setTimeout(soltarPulsacion, PULSADA_MS);
+  };
+  const soltar = () => {
+    const esta = pulsacion;
+    if (S.pulsada) setTimeout(() => { if (esta === pulsacion) { S.pulsada = null; soltarPendientes(); } }, 50);
+  };
+  document.addEventListener("pointerdown", pulsar, true);
+  document.addEventListener("pointerup", soltar, true);
+  document.addEventListener("pointercancel", soltar, true);
+  document.addEventListener("contextmenu", soltarPulsacion, true);
+  document.addEventListener("visibilitychange", soltarPulsacion);
+  window.addEventListener("blur", soltarPulsacion);
+  // Un campo de esas secciones olvidado con el cursor dentro las dejaría viejas sin límite: tras un rato sin teclear se
+  // suelta, como al tocar fuera.
+  const OLVIDO_MS = 30000;
+  let olvido = null;
+  const vigilarOlvido = () => {
+    clearTimeout(olvido);
+    const a = campoEnUso();
+    if (a && a.closest("[data-sin-repintar]")) olvido = setTimeout(() => { if (document.activeElement === a) a.blur(); }, OLVIDO_MS);
+  };
+  for (const tipo of ["focusin", "input", "keydown"]) document.addEventListener(tipo, vigilarOlvido);
   // Con retraso: un toque en «Enviar» quita el foco antes del click; repintar en medio lo perdería.
   document.addEventListener("focusout", () => { setTimeout(soltarPendientes, 400); });
 
@@ -862,7 +925,10 @@
       history.replaceState(null, "", location.pathname);
       abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
     }
-    pintarBandeja();
+    // Solo si quedó suscrito (sale el botón «Avisarme»); y sin pisar a quien ya está escribiendo.
+    if (!S.push) return;
+    if (escribiendo()) S.alSoltar.add(pintarBandeja);
+    else pintarBandeja();
   }
   // Con la pestaña oculta, tablero.js no sondea: si hay permiso, la bandeja se mira cada 30 s
   // (el navegador puede espaciarlo hasta 1 min en segundo plano).
@@ -1044,6 +1110,7 @@
   function controlPregunta(it) {
     let c = null;
     if (EXT.control) { try { c = EXT.control(it); } catch (e) { console.error("bandeja: control de la pregunta", e); } }
+    if (c && c.caja) c.caja.setAttribute("data-control-pregunta", ""); // lo mira `escribiendo()`
     return { caja: null, pendiente: () => false, guardar: async () => true, it, ...(c || {}) };
   }
 
@@ -1574,7 +1641,7 @@
     const ss = S.chat.verAuto ? S.chat.sesiones : S.chat.sesiones.filter((s) => !esAuto(s) || s.data.pinnedAt || s.id === S.chat.sesion);
     const ocultas = ss.filter((s) => s.data.hiddenAt).sort(porActividad);
     // Arriba, lo que pide atención. Una fijada solo sube si pregunta o trabaja; terminada, sigue en Fijadas.
-    const enGrupo = new Map([["necesita", []], ["trabajando", []], ["terminado", []]]);
+    const enGrupo = new Map([["necesita", []], [/*id*/"trabajando", []], ["terminado", []]]);
     const agrupadas = new Set();
     for (const s of ss.filter((x) => !x.data.hiddenAt).sort(porActividad)) {
       const g = grupoDe(s);
@@ -1603,7 +1670,7 @@
         onclick: () => { S.chat.verAuto = !S.chat.verAuto; try { localStorage.setItem("sb.chat.verAuto", S.chat.verAuto ? "1" : "0"); } catch (_) { /* nada */ } pintarListaSesiones(); },
       }, S.chat.verAuto ? `Ocultar las automáticas (${nAuto})` : `Ver también las automáticas (${nAuto})`) : null,
       ss.length || (guia && !enPanel && !S.chat.sesiones.length) ? null : h("div", { class: "empty" }, S.chat.sesiones.length ? "Nada tuyo por aquí: solo hay automáticas." : "Aún no hay conversaciones. Empieza una con «Nueva»."),
-      [["necesita", "Te necesita"], ["trabajando", "Trabajando"], ["terminado", "Terminado"]].flatMap(([g, titulo]) => {
+      [["necesita", "Te necesita"], [/*id*/"trabajando", "Trabajando"], ["terminado", "Terminado"]].flatMap(([g, titulo]) => {
         const l = enGrupo.get(g);
         return l.length ? [h("div", { class: "c-grp", "data-grupo": g }, titulo, h("span", { class: "n" }, String(l.length))), ...l.map((s) => filaSesion(s, { conDia: true }))] : [];
       }),
@@ -1893,7 +1960,7 @@
   const esperaPlaza = (s) => !!(s.estado || {}).enCola;
   const enCurso = (s) => esperaPlaza(s) || (s.data.lastRun || {}).status === "running";
   const tePregunta = (s) => !!(s.estado || {}).pregunta && !enCurso(s);
-  const grupoDe = (s) => (tePregunta(s) ? "necesita" : enCurso(s) ? "trabajando" : sinVer(s) && !s.data.pinnedAt ? "terminado" : null);
+  const grupoDe = (s) => (tePregunta(s) ? "necesita" : enCurso(s) ? /*id*/"trabajando" : sinVer(s) && !s.data.pinnedAt ? "terminado" : null);
 
   const PAGINA = 30;
   const actividadDe = (s) => String(s.data.lastMessageAt || s.data.createdAt || "");
@@ -2171,7 +2238,7 @@
     const propias = S.chat.sesiones.filter((s) => s.data[o.campo] === o.id);
     if (propias.length) abrirSesion(propias[0].id, true);
     else {
-      nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, true);
+      nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, ruta: o.ruta, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, true);
       if (window.SBT) SBT.setView("chat", { reemplazar: true });
     }
   }
@@ -2243,7 +2310,7 @@
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
       const ids = adjuntos.map((a) => a.id);
       const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model ? { model: n.model } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
-      const r = await enviarSeguro({ ruta: "/api/sesiones", cuerpo, texto });
+      const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
       // Enviar espera al dictado: si mientras tanto se abrió otra conversación, la nueva se crea y sale en
@@ -3210,7 +3277,7 @@
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
 
   async function enviarItem(it) {
-    if (it.tipo === "mensaje") return api(it.ruta, { metodo: "POST", cuerpo: it.cuerpo, seguir: it.seguir, limiteMs: LIMITE_ENVIO_MS });
+    if (it.tipo === "mensaje") return api(it.ruta, { metodo: "POST", cuerpo: it.cuerpo, cid: it.propia ? it.cuerpo.cid : undefined, seguir: it.seguir, limiteMs: LIMITE_ENVIO_MS });
     if (it.tipo === "accion") return api(it.ruta, { metodo: it.metodo || "POST", cuerpo: it.cuerpo, cid: it.id, seguir: it.seguir, limiteMs: LIMITE_ENVIO_MS });
     const trozos = await almacenEnvios.trozos(it.id);
     if (!trozos.length) { const e = new ErrorApi(410, null); e.message = "El audio ya no está en este móvil."; throw e; }
@@ -3267,14 +3334,15 @@
 
   // Envía un mensaje: si el PC contesta en `VENTANA_ENVIO_MS` (reintentando por el camino, que cubre un reinicio de
   // ~6 s) devuelve la respuesta; si no, queda guardado, se sigue reintentando y devuelve null (el cuadro puede vaciarse).
-  async function enviarSeguro({ ruta, cuerpo, texto, sesion, seguir }) {
+  // `propia`: la ruta es de una extensión, que no mira el `cid` del cuerpo: va también como X-Cid y un reenvío no se repite.
+  async function enviarSeguro({ ruta, cuerpo, texto, sesion, seguir, propia }) {
     await listoCola;
-    if (!cola) return api(ruta, { metodo: "POST", cuerpo, seguir });
-    const cid = idUnico();
+    const cid = idUnico(), cab = propia ? cid : undefined;
+    if (!cola) return api(ruta, { metodo: "POST", cuerpo: propia ? { ...cuerpo, cid } : cuerpo, cid: cab, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, propia: !!propia, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
     } catch (e) {
-      if (e && e.noGuardado) return api(ruta, { metodo: "POST", cuerpo: { ...cuerpo, cid }, seguir }); // el móvil no deja guardar: se envía igual
+      if (e && e.noGuardado) return api(ruta, { metodo: "POST", cuerpo: { ...cuerpo, cid }, cid: cab, seguir }); // el móvil no deja guardar: se envía igual
       throw e; // el PC lo rechazó: el texto sigue en el cuadro, no hay nada que guardar
     }
   }
@@ -3283,12 +3351,13 @@
   // móvil con un `cid` (cabecera X-Cid: el servidor da la respuesta de la primera vez si la acción ya se aplicó) y se
   // reintenta como un mensaje. Devuelve la respuesta del PC, o null si quedó guardada esperando la conexión (quien llama
   // ya puede dar la acción por hecha). `etiqueta` y `texto` salen en la tira «Pendiente de enviar».
-  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir }) {
+  // `serie`: cambios sucesivos de una misma cosa; salen en orden (ver `cola-envio.js`).
+  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie }) {
     await listoCola;
     const cid = idUnico();
     if (!cola) return api(ruta, { metodo, cuerpo, cid, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo, cuerpo, cid, seguir });
       throw e;
@@ -3380,7 +3449,7 @@
   // pasada al parar (salvo el catalán: large-v3 afina el texto, ver `afinar`): se transcribe solo lo que
   // faltaba y se puede dar a Enviar sin parar antes.
   // La lógica que no toca el DOM (dónde se escribe, el diff de lo que teclea el usuario, los cortes) está
-  // en dictado-puro.js y la prueba tests/js/dictado.test.js; sus umbrales, en `D.VIVO`.
+  // en dictado-puro.js; sus umbrales, en `D.VIVO`.
   const D = window.SBN_DICTADO;
   // Con el oído de la GPU (Parakeet, ~0,1-0,4 s por pasada) se sube un trozo cada 250 ms y se
   // pide otra pasada en cuanto vuelve la anterior (mínimo 100 ms entre inicios). Medido con 10 dictados
@@ -4890,10 +4959,15 @@
     itemBandeja(clave, def) {
       if (typeof clave !== "string" || !def || typeof def.tarjeta !== "function") { console.error("bandeja: itemBandeja necesita clave y tarjeta(datos)"); return; }
       EXT.items.set(clave, def);
-      if (S.listo) { S.sucioB = true; ponerTitulo(); repintarTablero(); } // el título cuenta también lo que traen estos elementos
+      S.sucioB = true; // la lista puede estar ya pintada sin ellos, aunque aún no esté todo listo
+      if (S.listo) { ponerTitulo(); repintarTablero(); } // el título cuenta también lo que traen estos elementos
     },
     // `fabrica(it)` -> {caja, pendiente(), guardar()}: un control bajo cada pregunta (ver `controlPregunta`).
-    controlPregunta(fabrica) { EXT.control = typeof fabrica === "function" ? fabrica : null; if (S.listo) { S.sucioB = true; repintarTablero(); } },
+    controlPregunta(fabrica) {
+      EXT.control = typeof fabrica === "function" ? fabrica : null;
+      S.npqs = {}; S.sucioB = true; // una tarjeta pintada antes guardó el hueco vacío
+      if (S.listo) repintarTablero();
+    },
     // `fn({que, titulo, clase, autor, pide, etiqueta})` -> {sello, lineas, tira, destruir()} | null: la puntuación
     // de lo que Claude responde o enseña (chat y visuales). `escribiendo()` dice si hay una opinión a medias
     // (como un borrador: no se repinta encima). Sin valorador no se pinta nada.
@@ -4909,14 +4983,15 @@
     bandeja(def) {
       if (!def || typeof def.pintar !== "function" || typeof def.nombre !== "string") { console.error("bandeja: bandeja necesita nombre y pintar(donde, ctx)"); return; }
       EXT.bandeja = def;
-      if (S.listo) { S.sucioB = true; repintarTablero(); }
+      S.sucioB = true;
+      if (S.listo) repintarTablero();
     },
     // `fn()` corre tras iniciar sesión en esta página (no al recargar con la sesión viva): vaciar lo que esperaba la sesión.
     alEntrar(fn) { if (typeof fn === "function") EXT.alEntrar.push(fn); },
     // `fn()` corre cada vez que la web cambia de vista: una extensión que abre algo por encima (un diálogo) lo cierra aquí.
     alCambiarVista(fn) { if (typeof fn === "function") EXT.alCambiarVista.push(fn); },
     // Lo que una extensión añade a las tareas. `etiqueta(t)` -> {texto, titulo?} | null: una etiqueta junto a las de la fila.
-    // `accion(t, donde)` -> {texto, titulo?, alPulsar()} | null con `donde` "directo" (una tarea en marcha) o "ficha" (su
+    // `accion(t, donde)` -> {texto, titulo?, peligro?, alPulsar()} | null con `donde` "directo" (una tarea en marcha) o "ficha" (su
     // ficha): un botón; `alPulsar` corre al pulsarlo. La extensión llama a `BandejaExt.repintar()` cuando cambia lo que dice.
     // `def`: {etiqueta?(t) -> {texto, titulo?}, accion?(t, donde) -> {texto, titulo?, alPulsar()}, panel?(t) -> Node | Node[] | null}.
     // `panel` va en la ficha de la tarea, bajo sus botones (p. ej. un formulario o un aviso); se pide en cada repintado de la ficha.
@@ -4943,6 +5018,7 @@
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
     pulso: pulsoBandeja, // (tarjeta, boton) -> {fin: Promise, quitar()}: la onda de la firma al contestar en una tarjeta
+    persona: () => S.persona || "", // cómo llamar a la persona, si una extensión lo dice
     enMarcha, // () -> {n, objetivo}: tareas en marcha ahora (`en_marcha_n` y `objetivo` de /api/bandeja, si la extensión los da)
     tarjetaPregunta: (o) => window.SBP.tarjeta(o), // = SBP.tarjeta
     tarjetaVisual: (v, o) => window.SBV.tarjeta(v, o), // = SBV.tarjeta
@@ -4953,7 +5029,7 @@
   window.SBN = {
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
-    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
+    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
@@ -4995,7 +5071,7 @@
       const out = [];
       EXT.tarea.forEach((d, i) => {
         if (typeof d.accion !== "function") return;
-        try { const x = d.accion(t, donde); if (x && typeof x.texto === "string" && x.texto && typeof x.alPulsar === "function") out.push({ i, texto: x.texto, titulo: typeof x.titulo === "string" ? x.titulo : "" }); }
+        try { const x = d.accion(t, donde); if (x && typeof x.texto === "string" && x.texto && typeof x.alPulsar === "function") out.push({ i, texto: x.texto, titulo: typeof x.titulo === "string" ? x.titulo : "", peligro: x.peligro === true }); }
         catch (e) { console.error("bandeja: acción de la tarea", e); }
       });
       return out;
@@ -5016,12 +5092,15 @@
     },
     secciones: montarSecciones, // (lugar, host, ctx, persistente, filtro): las secciones de extensión de una vista del núcleo
     refrescarSecciones, seccionesOcupadas, // (lugar): al entrar en la vista y cada minuto; ¿hay una sección con algo en la mano?
+    // Tras un mando que arranca o para tareas: el número del menú, a la vez que la lista.
+    recargarBandeja: () => cargarBandeja().then((cambio) => (cambio ? repintarTablero() : null)).catch(() => null),
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
     montarUso, conversacion, irAConversacion, alPulsarChat,
     controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },
+    listaPorRepintar: () => { S.sucioB = true; }, // tablero.js: llegaron los proyectos de /api/datos (su color y su nombre)
     dentro: () => S.dentro,
     vistaCambia: () => { for (const fn of EXT.alCambiarVista) { try { fn(); } catch (e) { console.error("bandeja: alCambiarVista", e); } } },
   };

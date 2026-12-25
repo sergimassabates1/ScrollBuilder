@@ -1000,7 +1000,7 @@
       : await (async () => { const r = await api()("/api/llamada/live/encargo", { metodo: "POST", cuerpo: { proyecto, encargo, texto } });
         return { aqui: false, tarea: r && r.tarea ? String(r.tarea) : "", sesion: r && r.session && r.session.id ? String(r.session.id) : "", r }; })();
     const titulo = (res.aqui ? "" : P.tituloDeSesion(res.r)) || encargo.slice(0, 80);
-    S.encargos.push({ proyecto, encargo, titulo, sesion: res.sesion, tarea: res.tarea, estado: "trabajando" }); // aunque se haya colgado: el encargo existe
+    S.encargos.push({ proyecto, encargo, titulo, sesion: res.sesion, tarea: res.tarea, estado: /*id*/"trabajando" }); // aunque se haya colgado: el encargo existe
     pintar();
     // Lo que lee la voz lleva el título y nunca el código de la tarea (queda en `S.encargos` y en la ficha).
     if (res.aqui) return `Añadido a la entrega: ${P.sinCodigos(titulo)}`;
