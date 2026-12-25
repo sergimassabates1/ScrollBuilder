@@ -2,9 +2,11 @@
 
 - `GET /api/circulo`: proyectos, tareas abiertas, gasto de la semana y límites (`circulo.vista`).
 - `PUT /api/circulo/limites/{id}` `{limite}`: millones de tokens a la semana; `null` lo quita.
+- `GET /api/circulo/fotos` y `GET /api/circulo/fotos/{id}`: las fotos guardadas y el círculo de una.
+- `GET /api/circulo/movimientos?desde=<ISO>`: terminadas y empezadas desde entonces.
 
-Se carga con `extensiones = ["bandeja.circulo_ext:extension"]`. La lógica está en `circulo.py`; la
-web, en `circulo_web/`.
+Se carga con `extensiones = ["bandeja.circulo_ext:extension"]`. La lógica está en `circulo.py` y
+`circulo_historia.py` (que guarda una foto cada 2 h); la web, en `circulo_web/`.
 """
 
 from __future__ import annotations
@@ -19,8 +21,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import circulo, i18n
-from bandeja.extensiones import Extension, Nucleo, Vista
+from bandeja import circulo, circulo_historia, i18n
+from bandeja.extensiones import Extension, Nucleo, Trabajo, Vista
 
 if TYPE_CHECKING:
     from bandeja.config import Config
@@ -47,8 +49,38 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         await asyncio.to_thread(circulo.fijar, n.cfg, n.store, pid, cuerpo["limite"])
         return JSONResponse(await asyncio.to_thread(circulo.vista, n.cfg, n.store, ahora()))
 
+    @protegido(False)
+    async def fotos(request: Request) -> Response:
+        datos = await asyncio.to_thread(circulo_historia.indice, n.store)
+        return JSONResponse({"fotos": datos, "cadaHoras": circulo_historia.CADA_HORAS})
+
+    @protegido(False)
+    async def una_foto(request: Request) -> Response:
+        datos = await asyncio.to_thread(
+            circulo_historia.vista,
+            n.store,
+            request.path_params["id"],
+            ahora(),
+            circulo.calcular,
+        )
+        return JSONResponse(datos)
+
+    @protegido(False)
+    async def movimientos(request: Request) -> Response:
+        datos = await asyncio.to_thread(
+            circulo_historia.movimientos,
+            n.store,
+            request.query_params.get("desde"),
+            ahora(),
+            circulo.calcular,
+        )
+        return JSONResponse(datos)
+
     return [
         Route("/api/circulo", ver),
+        Route("/api/circulo/fotos", fotos),
+        Route("/api/circulo/fotos/{id}", una_foto),
+        Route("/api/circulo/movimientos", movimientos),
         Route("/api/circulo/limites/{id}", limitar, methods=["PUT"]),
     ]
 
@@ -64,8 +96,14 @@ def extension(cfg: Config) -> Extension:
         # La primera lectura del historial, fuera del bucle del servidor.
         await asyncio.to_thread(circulo.consumo, n.store, datetime.now(UTC))
 
+    async def fotografiar(n: Nucleo, ahora: datetime) -> bool:
+        return await asyncio.to_thread(
+            circulo_historia.guardar_foto, n.store, ahora, circulo.calcular
+        )
+
     return Extension(
         nombre=NOMBRE,
+        trabajos=(Trabajo("foto", fotografiar),),
         rutas=rutas,
         vistas=(Vista("circulo", "Círculo y límites", "circulo.js", css=("circulo.css",)),),
         estaticos=WEB,
@@ -73,5 +111,5 @@ def extension(cfg: Config) -> Extension:
         al_arrancar=calentar,
         # El límite lo pone la persona en la web: `bandeja tablero` no lo escribe, ni tampoco los
         # runs y las sesiones de los que sale el gasto (`cli_tablero.SOLO_LECTURA`).
-        privadas=(circulo.COLECCION,),
+        privadas=(circulo.COLECCION, circulo_historia.COLECCION),
     )

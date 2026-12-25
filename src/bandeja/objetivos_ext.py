@@ -1,17 +1,29 @@
-"""La extensión «Objetivos»: un árbol de mes y semana por proyecto, y cada tarea colgada del suyo.
+"""La extensión «Objetivos»: el árbol de cada proyecto (destino, mes, semana y día) con sus tareas,
+la carta «Nuevo objetivo» y «Aún no toca».
 
-- `GET   /api/arbol`: por proyecto, sus objetivos con sus tareas y las abiertas sin objetivo.
-- `POST  /api/arbol` `{scope, title, horizon, parent?}`: añade uno.
+- `GET  /api/objetivos` y `POST /api/objetivos/{id}/decidir` (`objetivos_vista.py`).
+- `GET  /api/arbol`: por proyecto, sus objetivos con sus tareas y las abiertas sin objetivo.
+- `POST /api/arbol` `{scope, title, horizon, parent?}`: añade uno.
 - `PATCH /api/arbol/{id}` `{if_version, title?, status?}`: renombra, logrado o abandonado.
-- `PUT   /api/arbol-tarea/{id}` `{goal}`: cuelga la tarea (`null`: la suelta).
+- `PUT  /api/arbol-tarea/{id}` `{goal}`: cuelga la tarea (`null`: la suelta).
+- `/api/mazo/aun-no`, `/aun-no/deshacer` y `/ya` (`objetivos_momento.py`).
 
-La lógica está en `objetivos.py`; la web, en `objetivos_web/`. No gasta suscripción.
+La web está en `objetivos_web/`. No gasta suscripción.
 
-Se carga con `extensiones = ["bandeja.objetivos_ext:extension"]`."""
+Se carga con `extensiones = ["bandeja.objetivos_ext:extension"]`. Otra extensión que ya traiga su
+editor de objetivos, sus cartas y sus reglas puede cargarla solo para la vista, en la config:
+
+    [ext.objetivos]
+    solo_vista = true        # sin editar desde la vista, sin cartas, «Aún no toca» ni reglas
+    quien = "Ana"            # cómo se nombra a la persona en el historial y en los rechazos
+    origen = "ana"           # el `origen` de lo que ella decide desde la vista
+    grupo = "principal"      # su sitio en «Más»; `despues`: tras qué vista va
+"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,8 +31,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n, objetivos
+from bandeja import i18n, objetivos, objetivos_momento, objetivos_vista
+from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
+from bandeja.store import Store
 
 if TYPE_CHECKING:
     from bandeja.config import Config
@@ -28,18 +42,69 @@ if TYPE_CHECKING:
 WEB = Path(__file__).resolve().parent / "objetivos_web"
 NOMBRE = "objetivos"
 ICONO = (
-    '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/>'
-    '<circle cx="7" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+    '<circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+    '<circle cx="7" cy="7" r="2" fill="currentColor"/>'
 )
 REGLA = (
-    "Los objetivos de cada proyecto están en la colección `goals` (`bandeja tablero`). Al crear "
-    "una tarea, pon en `goal` el id del objetivo activo al que sirve (mejor el de semana), si hay."
+    "Los objetivos de cada proyecto están en la colección `goals`: míralos con `bandeja objetivos "
+    "arbol --scope <proyecto>`. Al crear una tarea, pon en `goal` el id del objetivo activo al que "
+    "sirve (mejor el de semana o día), si hay. Los crea y cambia `bandeja objetivos cambiar` "
+    "(deja su historial): uno de mes o destino que no te hayan pedido va como `propuesto`, y lo "
+    "acepta o cambia la persona. Los suyos (`decidedBy: yo`) no los cambies sin que te lo diga."
 )
+
+
+def opciones(cfg: Config) -> dict[str, Any]:
+    return dict(cfg.ext.get(NOMBRE) or {})
+
+
+def aun_no_activo(cfg: Config) -> bool:
+    """¿Se aparta en este Feed lo que aún no toca? Solo con la extensión entera y el Feed."""
+    refs = {r.partition(":")[0] for r in cfg.extensiones}
+    return {"bandeja.objetivos_ext", "bandeja.mazo_ext"} <= refs and not opciones(cfg).get(
+        "solo_vista"
+    )
+
+
+def cartas(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
+    """Lo que se suma a `/api/bandeja`: los objetivos propuestos que esperan a la persona."""
+    apartadas = {d["id"]: d["data"] for d in store.list(MAZO)}
+    quedan, pospuestas = objetivos_vista.apartar(
+        objetivos_vista.propuestos(store, scope), apartadas, ahora, "title"
+    )
+    return {
+        "objetivos_por_validar": sorted(quedan, key=lambda i: (i["since"], i["id"])),
+        "pospuestas_ext": sorted(pospuestas, key=lambda p: p["hasta"]),
+    }
 
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
-    assert n.protegido and n.leer_json and n.version, "Nucleo sin ayudas de rutas"
-    protegido, leer_json, version = n.protegido, n.leer_json, n.version
+    assert n.protegido and n.leer_json and n.version and n.ahora, "Nucleo sin ayudas de rutas"
+    protegido, leer_json, version, ahora = n.protegido, n.leer_json, n.version, n.ahora
+    conf = opciones(n.cfg)
+    propia = not conf.get("solo_vista")
+
+    def ver() -> dict[str, Any]:
+        out = objetivos_vista.vista(
+            n.store,
+            ahora(),
+            nombres={sid: s.name for sid, s in n.cfg.scopes.items()},
+            sin_foco_todos=propia,
+        )
+        return {**out, "editable": True} if propia else out
+
+    vista = objetivos_vista.rutas(
+        n.store,
+        protegido=protegido,
+        leer_json=leer_json,
+        version=version,
+        ahora=ahora,
+        ver=ver,
+        quien=str(conf.get("quien") or "la persona"),
+        origen=str(conf.get("origen") or objetivos.ORIGEN),
+    )
+    if not propia:
+        return vista
 
     def _estado() -> dict[str, Any]:
         colores = {d["id"]: d["data"].get("color") for d in n.store.list("scopes")}
@@ -56,7 +121,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         }
 
     @protegido(False)
-    async def ver(request: Request) -> Response:
+    async def arbol(request: Request) -> Response:
         return JSONResponse(_estado())
 
     @protegido(True)
@@ -82,19 +147,24 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         return JSONResponse(_estado())
 
     return [
-        Route("/api/arbol", ver),
+        *vista,
+        Route("/api/arbol", arbol),
         Route("/api/arbol", crear, methods=["POST"]),
         Route("/api/arbol/{id}", cambiar, methods=["PATCH"]),
         Route("/api/arbol-tarea/{id}", colgar, methods=["PUT"]),
+        *objetivos_momento.rutas(n.store, protegido=protegido, leer_json=leer_json, ahora=ahora),
     ]
 
 
 def extension(cfg: Config) -> Extension:
     """La fábrica que carga `extensiones = ["bandeja.objetivos_ext:extension"]`."""
+    conf = opciones(cfg)
+    propia = not conf.get("solo_vista")
+    apartar = aun_no_activo(cfg)
     return Extension(
         nombre=NOMBRE,
         rutas=rutas,
-        # Carga al entrar: añade el selector de objetivo a la ficha de cada tarea.
+        # Cargan al entrar: el selector de la ficha y la carta del Feed se ven sin abrir la vista.
         vistas=(
             Vista(
                 "objetivos",
@@ -102,9 +172,14 @@ def extension(cfg: Config) -> Extension:
                 "objetivos.js",
                 css=("objetivos.css",),
                 icono=ICONO,
-                grupo="mas",
+                grupo=str(conf.get("grupo") or "mas"),
+                despues=conf.get("despues"),
             ),
+            Vista("objetivos-cartas", "Cartas de objetivos", "cartas-objetivos.js"),
         ),
         estaticos=WEB,
-        reglas=(REGLA,),
+        bandeja=cartas if propia else None,
+        editar_bandeja=objetivos_momento.apartar if apartar else None,
+        privadas=(objetivos_momento.COLECCION,) if propia else (),
+        reglas=(REGLA,) if propia else (),
     )

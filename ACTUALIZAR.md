@@ -48,7 +48,7 @@ datos no cambian.
 6. **No reinicies el servicio tú.** Esta misma tarea corre dentro de Scroll Builder: reiniciarlo corta tu
    propia sesión. Termina con el aviso «Listo; reinicia Scroll Builder (Linux: `systemctl --user restart bandeja`; Mac:
    `launchctl kickstart -k gui/$(id -u)/com.bandeja.serve`) y recarga la página», y la persona lo hace cuando quiera.
-7. **Vuelta atrás** (si algo sale mal): `git switch -c vuelta antes-de-<versión nueva>`, reinstalar
+7. **Vuelta atrás** (si algo sale mal): antes, apaga en Reportes los **diarios** (una versión anterior a la 0.9.0 no los conoce; si la nueva no arranca y los tenías encendidos, vuelve a poner la carpeta de datos de la copia del paso 2) y, si tienes tareas automáticas encendidas, apágalas o revisa sus topes: la anterior tampoco conoce el máximo, el techo de la semana ni el reparto propios, y podría gastar más; después, `git switch -c vuelta antes-de-<versión nueva>`, reinstalar
    (`uv tool install --editable --force .`, o `'.[voz]'` si usas el dictado local), reiniciar. Los datos de la copia del paso 2 siguen ahí.
 
 ## Informe final (corto)

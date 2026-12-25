@@ -39,7 +39,7 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 
 ## Paquete `.deb` (Ubuntu y Debian; todavía sin publicar)
 
-`bandeja/deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` (reproducible: mismo commit,
+`deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` (reproducible: mismo commit,
 mismos bytes). Añade «Scroll Builder» al menú de aplicaciones. No lleva el programa: la primera vez
 abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sudo); después arranca
 lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;

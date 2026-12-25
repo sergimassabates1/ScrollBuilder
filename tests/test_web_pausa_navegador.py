@@ -31,9 +31,9 @@ def test_la_ficha_en_pausa_o_sin_nadie_tiene_salida(tmp_path: Path) -> None:
         )
     assert res["errores"] == []
     assert "En pausa: la paraste tú" in res["pausa"]["ficha"]
-    assert res["pausa"]["botones"][-2:] == ["Que siga Claude", "La hago yo"]
+    assert res["pausa"]["botones"][-3:] == ["Que siga Claude", "La hago yo", "Cancelar tarea"]
     assert "Nadie la está trabajando ahora" in res["suelta"]["ficha"]
-    assert res["suelta"]["botones"][-2:] == ["Que siga Claude", "La hago yo"]
+    assert res["suelta"]["botones"][-3:] == ["Que siga Claude", "La hago yo", "Cancelar tarea"]
     assert (
         "En pausa" not in res["tras"]["ficha"] and "Que siga Claude" not in res["tras"]["botones"]
     )

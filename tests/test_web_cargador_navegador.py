@@ -32,3 +32,12 @@ def test_cargador(tmp_path: Path, ancho: int) -> None:
     assert res["trasQuedarse"] == [False, None]
     assert res["recarga"] == {"texto": "Actualizando…", "centrado": True, "visibles": 1}
     assert res["paginaNueva"] == {"texto": "Actualizando…", "centrado": True, "visibles": 1}
+
+
+def test_una_copia_que_tarda_en_leerse_no_adelanta_actualizando(tmp_path: Path) -> None:
+    """Si avisa antes de un segundo, una apertura normal estrena un cargador que parpadea."""
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        res = guion("cargador_copia_lenta_navegador.js", url, carpeta_capturas(tmp_path))
+    assert res["errores"] == []
+    assert res["trasMs"] >= 1000

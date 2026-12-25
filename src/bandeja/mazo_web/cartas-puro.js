@@ -343,7 +343,7 @@
   const TOP_N = 5;
   // Las `n` cartas de más impacto de todos los proyectos. `repartir` ya las deja ordenadas (prioridad y luego antigüedad).
   function top(cartas, n) { return (cartas || []).slice(0, n == null ? TOP_N : n); }
-  // El montón del Mazo (bandeja/DESIGN.md): un canto por cada carta que sigue a la de arriba, como mucho 5. Con una sola, ninguno.
+  // El montón del Mazo (DESIGN.md): un canto por cada carta que sigue a la de arriba, como mucho 5. Con una sola, ninguno.
   const CANTOS_MAX = 5;
   const cantos = (n) => Math.min(CANTOS_MAX, Math.max(0, (Number(n) || 0) - 1));
   // «Qué incluye» del Top 5: de qué proyectos vienen las cartas, en el orden en que aparecen (el de más prioridad primero).
@@ -420,7 +420,7 @@
     return { r: null, motivo: "pide tu criterio" };
   }
 
-  // --- El feed: cada carta pendiente es un post (bandeja/DESIGN.md, «Feed del Mazo») ---------------------------------
+  // --- El feed: cada carta pendiente es un post (DESIGN.md, «Feed del Mazo») ---------------------------------
   // Lo que se enseña arriba de un post: los medios de la carta (imagen, vídeo o HTML) y, si no trae ninguno, la primera imagen de
   // las opciones de una pregunta, que hace de portada. Sin nada, `[]`.
   function mediosDePost(c) {
@@ -477,7 +477,10 @@
   //   acepta?: true (se acepta o se rechaza con un gesto), portada?: true }`. Registrar dos veces el mismo id lo reemplaza.
   function registrarTipo(def) {
     TIPOS[def.id] = { id: def.id, nombre: def.nombre, sello: def.sello, detalle: def.detalle || "", respuestas: def.respuestas || [] };
-    if (!ORDEN.includes(def.id)) { const k = ORDEN.indexOf(def.despues); if (k >= 0) ORDEN.splice(k + 1, 0, def.id); else ORDEN.push(def.id); }
+    if (!ORDEN.includes(def.id)) {
+      const k = ORDEN.indexOf(def.despues), a = ORDEN.indexOf(def.antes); // `antes` y `despues`: su sitio entre los demás, lleguen en el orden que lleguen
+      if (k >= 0) ORDEN.splice(k + 1, 0, def.id); else if (a >= 0) ORDEN.splice(a, 0, def.id); else ORDEN.push(def.id);
+    }
     for (const f of def.fuentes || []) {
       if (!FUENTES.some(([clave, fuente]) => clave === f.clave && fuente === f.fuente)) FUENTES.push([f.clave, f.fuente, f.elementos]);
       CONSTRUYE[f.fuente] = def.carta;
@@ -488,7 +491,7 @@
     if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
-  // --- el grupo de preguntas (bandeja/DESIGN.md «Grupo de preguntas») ------------------
+  // --- el grupo de preguntas (DESIGN.md «Grupo de preguntas») ------------------
   // Varias preguntas seguidas de una conversación son una sola carta: se marcan una a una y se mandan juntas. Esta función se aplica a las
   // cartas ya repartidas, ANTES de contarlas, de agruparlas por proyecto y de pintar el feed y los montones, para que «Mazo · N cartas»
   // cuente 1. Es pura: mismo reparto, mismo grupo.

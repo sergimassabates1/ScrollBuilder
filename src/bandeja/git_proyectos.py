@@ -84,10 +84,15 @@ def guardar(
         raise VersionConflict(COLECCION, DOC_ID, actual)
     previo = leer(store)["proyectos"]
     nuevo = {k: v for k, v in {**override(store, scope), **cambios}.items() if v is not None}
-    parcial = GitPermisosParcial(**nuevo)  # ValueError si un valor no vale (tipo o remoto)
     for k, v in nuevo.items():
         if k != "remote" and not isinstance(v, bool):
             raise ValueError(i18n.t("{0} debe ser verdadero o falso").format(k))
+    try:
+        parcial = GitPermisosParcial(**nuevo)
+    except ValueError:  # solo puede ser el remoto; el error de pydantic no se enseña
+        raise ValueError(
+            i18n.t("el remoto es el nombre de un remoto de git (como «origin»), no una dirección")
+        ) from None
     nuevo = parcial.model_dump(exclude_none=True)
     if cfg is not None:
         ef = cfg.git_de(scope).model_copy(update=nuevo)

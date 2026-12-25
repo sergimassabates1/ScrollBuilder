@@ -1,5 +1,5 @@
-"""`bandeja init|doctor|serve|try|usuario|movil|tablero|plugin|coste`: instala, arranca y
-comprueba."""
+"""`bandeja init|doctor|serve|try|usuario|movil|tablero|gpu|plugin|coste|consumo`: instala,
+arranca y comprueba."""
 
 from __future__ import annotations
 
@@ -19,7 +19,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bandeja import __version__, cli_tablero, coste, i18n, plugins_cli
+from bandeja import (
+    __version__,
+    cli_tablero,
+    consumo_cli,
+    coste,
+    i18n,
+    objetivos_cli,
+    plugins_cli,
+    proyectos,
+    turno_gpu,
+)
 
 if TYPE_CHECKING:
     from bandeja.acceso import Acceso
@@ -92,8 +102,12 @@ def _parser() -> argparse.ArgumentParser:
     mo = sub.add_parser("movil", help="Enseña un QR para conectar un móvil (pide tu contraseña)")
     mo.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
     cli_tablero.registrar(sub)
+    objetivos_cli.registrar(sub)
+    sub.add_parser("proyectos", help="El id y el nombre de tus proyectos, en JSON")
     coste.registrar(sub)
+    consumo_cli.registrar(sub)
     plugins_cli.registrar(sub)
+    turno_gpu.registrar(sub)
     return ap
 
 
@@ -398,12 +412,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())
     if args.cmd == "tablero":
         return cli_tablero.main(args)
+    if args.cmd == "gpu":
+        from bandeja.config import cargar_config
+        from bandeja.store import Store
+
+        with contextlib.suppress(Exception):  # el turno no depende de la config: solo su idioma
+            i18n.fijar(cargar_config(args.config).idioma)
+        return turno_gpu.main(args, Store(cli_tablero.db_path()))
+    if args.cmd == "objetivos":
+        return objetivos_cli.main(args, proyectos=proyectos.del_tablero)
+    if args.cmd == "proyectos":
+        return proyectos.orden()
     if args.cmd == "coste":
         from bandeja.config import cargar_config
 
         with contextlib.suppress(Exception):  # medir no depende de la config: solo su idioma
             i18n.fijar(cargar_config(args.config).idioma)
         return coste.main(args)
+    if args.cmd == "consumo":
+        from bandeja.config import cargar_config
+
+        cfg = cargar_config(args.config)
+        i18n.fijar(cfg.idioma)
+        return consumo_cli.main(args, cfg)
     if args.cmd == "plugin":
         from bandeja.config import cargar_config
 

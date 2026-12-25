@@ -82,9 +82,10 @@ port = {port}
 # hosts = ["127.0.0.1", "localhost"]   # añade aquí el nombre de fuera (Tailscale, un túnel)
 
 # Lo que viene encendido: el Mazo (lo que espera tu respuesta, en cartas), Integraciones (claves y
-# Gmail), imágenes, plugins, reuniones, las demos, los objetivos y los reportes de tus proyectos, y
-# el círculo de «En directo» con el límite de cada proyecto. Sin claves ni límites puestos no hacen
-# nada, y los reportes vienen apagados (cada uno gasta suscripción).
+# Gmail), imágenes, plugins, reuniones, las demos, los objetivos y los reportes de tus proyectos, el
+# círculo de «En directo» con el límite de cada proyecto y «Consumo» (en qué se va la suscripción).
+# Sin claves ni límites puestos no hacen nada, y los reportes vienen apagados (cada uno gasta
+# suscripción), como el informe de consumo de cada lunes: `[ext.consumo] informe_semanal = true`.
 # Quita de la lista lo que no quieras.
 extensiones = [
   "bandeja.mazo_ext:extension",
@@ -96,6 +97,7 @@ extensiones = [
   "bandeja.circulo_ext:extension",
   "bandeja.reportes_ext:extension",
   "bandeja.objetivos_ext:extension",
+  "bandeja.consumo_ext:extension",
 ]
 
 # GitHub: en una instalación nueva Claude hace commits en tu equipo, pero no sube, ni abre PR ni

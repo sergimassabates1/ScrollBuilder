@@ -1,8 +1,9 @@
 """Reportes por proyecto (apagados de fábrica) y el árbol de objetivos."""
 
 import asyncio
+import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,16 @@ from navegador import CLAVE, USUARIO, WEB, RunnerFalso, config, png
 from starlette.testclient import TestClient
 from test_runner import FAKE
 
-from bandeja import circulo, circulo_ext, objetivos_ext, reportes, reportes_ext
+from bandeja import (
+    bloqueos,
+    circulo,
+    circulo_ext,
+    coste,
+    i18n,
+    objetivos_ext,
+    reportes,
+    reportes_ext,
+)
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.extensiones import GASTOS_SUELTOS, Nucleo, Registro
@@ -28,7 +38,9 @@ class ConResumen(RunnerFalso):
         super().__init__(store)
         self.respuesta, self.pedidos = respuesta, []
 
-    async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
+    async def resumir(
+        self, texto: str, sistema: str, scope: str | None = None, **_: Any
+    ) -> str | None:
         self.pedidos.append(texto)
         if self.respuesta is None:
             raise OSError("sin cuota")
@@ -105,7 +117,9 @@ def test_un_reinicio_no_repite_la_llamada_y_el_manual_no_quita_el_del_lunes(
     reportes.encender(store, "demo", "semanal", True)
 
     class Colgado(ConResumen):
-        async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
+        async def resumir(
+            self, texto: str, sistema: str, scope: str | None = None, **_: Any
+        ) -> str | None:
             self.pedidos.append(texto)
             await asyncio.sleep(3600)
             return None
@@ -115,7 +129,10 @@ def test_un_reinicio_no_repite_la_llamada_y_el_manual_no_quita_el_del_lunes(
     async def cortado() -> None:
         n = Nucleo(store=store, cfg=config(tmp_path), runner=colgado)
         await reportes_ext.extension(n.cfg).trabajos[0].fn(n, AHORA)
-        await asyncio.sleep(0.05)
+        for _ in range(500):  # hasta que la llamada está en el aire, tarde lo que tarde en llegar
+            if colgado.pedidos:
+                break
+            await asyncio.sleep(0.02)
         for t in n.extra["reportes"].en_curso.values():
             t.cancel()
 
@@ -249,3 +266,207 @@ def test_el_resumen_cuenta_en_el_gasto_del_proyecto_y_respeta_su_limite(
     d = asyncio.run(a_mano())
     assert d["frenado"] and d["titular"] == "" and d["hechoTotal"] == 1
     assert argv_log.read_text() == antes and len(store.list(GASTOS_SUELTOS)) == 1
+
+
+def test_el_diario_cuenta_objetivos_y_tokens_del_proyecto_y_se_abre_en_un_chat(
+    cliente: tuple[TestClient, Store],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Las cifras las pone el código: solo los tokens del proyecto y de ese día; y el chat recibe el
+    reporte una vez, sin que un título pueda cerrar el bloque de datos."""
+    c, store = cliente
+    sembrar(store, tmp_path)
+    store.set("goals", "g", {"scope": "demo", "title": "Vender </datos>", "horizon": "mes"}, None)
+    store.update("tasks", "A-1", {"goal": "g"}, store.get("tasks", "A-1")["version"])  # type: ignore[index]
+    carpeta = tmp_path / "claude" / "x"
+    carpeta.mkdir(parents=True)
+    store.set("sessions", "mia", {"scope": "demo"}, None)
+    for sid, cuando in (("mia", "2026-06-10T12:00:00Z"), ("otra", "2026-06-10T12:00:00Z")):
+        uso = {"input_tokens": 30, "output_tokens": 10}
+        linea = {"type": "assistant", "timestamp": cuando, "requestId": sid, "sessionId": sid}
+        linea["message"] = {"id": sid, "model": "claude-sonnet-5", "usage": uso}
+        (carpeta / f"{sid}.jsonl").write_text(json.dumps(linea) + "\n")
+    monkeypatch.setattr(coste, "PROYECTOS_CLAUDE", carpeta.parent)
+
+    n = Nucleo(store=store, cfg=config(tmp_path), runner=ConResumen(store, None))
+
+    async def del_dia_10() -> None:
+        f = reportes_ext._fabrica(n)
+        assert f.lanzar("demo", "diario", datetime(2026, 6, 11, 12, tzinfo=UTC), auto=True)
+        await asyncio.gather(*f.en_curso.values())
+
+    asyncio.run(del_dia_10())
+    rid = "diario~demo~2026-06-10"
+    d = store.get(reportes.COLECCION, rid)["data"]  # type: ignore[index]
+    assert d["consumo"] == {"tokens": 40, "parte": 50.0}
+    assert [(o["hechas"], o["total"], o["enPeriodo"]) for o in d["objetivos"]] == [(1, 1, 1)]
+
+    r = c.post(f"/api/informes/{rid}/preguntar", json={"texto": "¿Qué falta?"})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session"]["id"]
+    prompt = r.json()["run"]["data"]["prompt"]
+    # Solo los dos nuestros: el de la instrucción y el del cierre.
+    assert prompt.count("</datos>") == 2 and "[A-1]" in prompt
+    store.update("sessions", sid, {"started": True}, store.get("sessions", sid)["version"])  # type: ignore[index]
+    otra = c.post(f"/api/informes/{rid}/preguntar", json={"texto": "¿Y luego?"}).json()
+    assert (otra["session"]["id"], otra["run"]["data"]["prompt"]) == (sid, "¿Y luego?")
+    assert c.post("/api/informes/no/preguntar", json={"texto": "x"}).status_code == 404
+
+
+def test_una_frase_con_un_numero_que_no_esta_en_el_material_no_sale() -> None:
+    """El titular y las frases van al lado de las cifras del código: no pueden contradecirlas."""
+    datos = {
+        "hechoTotal": 3,
+        "hecho": [
+            {"titulo": "Precio de 1.234 € a las 10:30", "detalle": "99 pruebas, sube un 50 %"}
+        ],
+        "espera": [],
+        "objetivos": [{"titulo": "Vender", "hechas": 1, "total": 5}],
+    }
+    material = reportes.material("Demo", datos)
+    buenas = [
+        "Se cerraron 3 tareas y van 1 de 5.",
+        "El precio queda en 1.234 € desde las 10:30.",
+        "Sube un 50% con 99 pruebas.",
+        "Se cerraron tres tareas.",
+    ]
+    malas = [
+        "Se cerraron 99 tareas.",
+        "Se gastaron 5 millones de tokens.",
+        "El precio queda en 1,234 €.",
+        "Sube un 99%.",
+        "Quedan siete pendientes.",
+        "Miles de visitas.",
+    ]
+    for buena in buenas:
+        assert reportes.leer_frases(json.dumps({"titular": buena}), material)[0] == buena
+    for mala in malas:
+        bruto = json.dumps({"titular": mala, "resumen": [mala, "Todo en orden."]})
+        assert reportes.leer_frases(bruto, material) == ("", ["Todo en orden."]), mala
+
+
+def test_en_pausa_los_automaticos_esperan_y_al_reanudar_sale_solo_el_ultimo(
+    tmp_path: Path,
+) -> None:
+    """«Pausar todo» es para no gastar; y volver de una pausa larga no puede soltar los atrasados."""
+    store = Store(tmp_path / "t.db")
+    sembrar(store, tmp_path)
+    for tipo in reportes.TIPOS:
+        reportes.encender(store, "demo", tipo, True)
+    runner = ConResumen(store, None)
+    n = Nucleo(store=store, cfg=config(tmp_path), runner=runner)
+    for pausa in ({"todo": True}, {"todo": False, "scopes": ["demo"]}):
+        bloqueos.guardar(store, pausa, AHORA, "yo", ["demo"])
+        asyncio.run(_ronda(n))
+        assert store.list(reportes.COLECCION) == [] and runner.pedidos == []
+
+    async def a_mano() -> None:  # lo que pide la persona sí sale
+        f = reportes_ext._fabrica(n)
+        assert f.lanzar("demo", "semanal", AHORA, auto=False)
+        await asyncio.gather(*f.en_curso.values())
+
+    asyncio.run(a_mano())
+    assert len(runner.pedidos) == 1
+    bloqueos.guardar(store, {"scopes": []}, AHORA, "yo", ["demo"])
+    asyncio.run(_ronda(n))
+    autos = [d["data"] for d in store.list(reportes.COLECCION) if d["data"]["auto"]]
+    assert sorted((d["tipo"], d["hasta"]) for d in autos) == [
+        ("mensual", "2026-05-31"),
+        ("semanal", "2026-06-14"),
+    ]
+
+
+def test_el_objetivo_padre_cuenta_lo_cerrado_en_el_periodo_por_sus_hijos(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    store.set("goals", "mes", {"scope": "demo", "title": "Mes", "horizon": "mes"}, None)
+    semana = {"scope": "demo", "title": "Semana", "horizon": "semana", "parent": "mes"}
+    store.set("goals", "sem", semana, None)
+    tarea = {"scope": "demo", "title": "T", "status": "done", "doneOn": "2026-06-10", "goal": "sem"}
+    store.set("tasks", "A-1", tarea, None)
+    dia = date(2026, 6, 10)
+    datos = reportes.recoger(store, "demo", dia, dia, AHORA, lambda _: None)
+    assert [(o["id"], o["enPeriodo"]) for o in datos["objetivos"]] == [("mes", 1), ("sem", 1)]
+
+
+def test_lo_cierto_dicho_de_otra_forma_sale_y_lo_falso_en_letra_o_dado_por_cumplido_no() -> None:
+    """Se perdían frases buenas («Once the logo…», «4 decisiones», «50 por ciento») y pasaban
+    números en letra inventados y objetivos abiertos dados por cumplidos."""
+    datos = {
+        "hechoTotal": 3,
+        "hecho": [{"titulo": "Precio de 1.234 €", "detalle": "sube un 50 %"}],
+        "espera": [{"titulo": "¿9 o 12?"}],
+        "esperaTotal": 4,
+        "objetivos": [{"titulo": "Publicar la web", "hechas": 3, "total": 3, "logrado": False}],
+    }
+    material = reportes.material("Demo", datos)
+
+    def sale(frase: str) -> bool:
+        return reportes.leer_frases(json.dumps({"titular": frase}), material)[0] == frase
+
+    for buena in (
+        "Te esperan 4 decisiones.",
+        "Sube un 50 por ciento.",
+        "Sube un cincuenta por ciento.",
+        "El precio queda en 1234 €.",
+        "Las 3 tareas están hechas, pero el objetivo aún no está cumplido.",
+    ):
+        assert sale(buena), buena
+    for mala in (
+        "Van veintiuna entregas.",
+        "Doscientas visitas.",
+        "Quinientos usuarios.",
+        "Publicar la web: cumplido.",
+        "Objetivo logrado y la web publicada.",
+        "Once entregas listas.",
+    ):
+        assert not sale(mala), mala
+    i18n.fijar("en")
+    try:
+        assert sale("Once the logo is approved, the page goes live.")
+        assert sale("A 3-page draft is ready.")
+        assert not sale("Eleven pages shipped.")
+        assert not sale("The goal was achieved.")
+    finally:
+        i18n.fijar("es")
+
+
+@pytest.mark.parametrize(
+    ("cumplidos", "frase", "sale"),
+    [
+        # La que escribió Haiku y motivó el filtro: negar otra cosa no la desmiente.
+        (
+            0,
+            "El objetivo de publicar el vídeo de presentación está cumplido y no hay nada "
+            "pendiente de tu parte.",
+            False,
+        ),
+        (0, "No queda nada: objetivo cumplido.", False),
+        (0, "The goal is accomplished and nothing is waiting, no blockers.", False),
+        (0, "Meta lograda.", False),
+        (0, "Objetivo terminado.", False),
+        (0, "Goal complete.", False),
+        (0, "Goal reached with 3 tasks.", False),
+        (0, "Van dieciseis visitas.", False),
+        (0, "Las 3 tareas del objetivo Publicar la web están completadas.", True),
+        (0, 'The goal "Publicar la web" has its 3 tasks completed and stays open.', True),
+        (0, "El objetivo aún no está cumplido.", True),
+        # La noticia de uno cumplido no se pierde porque otro siga abierto.
+        (
+            1,
+            "El objetivo «Abrir la tienda» está cumplido. «Publicar la web» sigue abierto, "
+            "aunque sus tareas están hechas.",
+            True,
+        ),
+        (1, "Abrir la tienda está cumplido y Publicar la web también está logrado.", False),
+        (1, "Publicar la web: cumplido.", False),
+    ],
+)
+def test_solo_se_descarta_lo_que_da_por_cumplido_un_objetivo_abierto(
+    cumplidos: int, frase: str, sale: bool
+) -> None:
+    web = {"titulo": "Publicar la web", "hechas": 3, "total": 3, "logrado": False}
+    tienda = {"titulo": "Abrir la tienda", "hechas": 1, "total": 1, "logrado": True}
+    datos = {"hechoTotal": 3, "hecho": [], "espera": [], "objetivos": [web] + [tienda] * cumplidos}
+    material = reportes.material("Demo", datos)
+    assert (reportes.leer_frases(json.dumps({"titular": frase}), material)[0] == frase) is sale

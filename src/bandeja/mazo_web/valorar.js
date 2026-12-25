@@ -1,7 +1,7 @@
 "use strict";
 // Valorar de un toque: me gusta o no me gusta. El comentario solo se ofrece tras «no me gusta» y es opcional; tocar el
 // pulgar ya marcado quita la valoración. Da el valorador de la web (visuales con `pedir_nota`) y la valoración de lo que
-// se da por visto en el Feed. Servidor: `bandeja/valoraciones.py`. Si las rutas son de otra extensión, no registra nada.
+// se da por visto en el Feed. Servidor: `src/bandeja/valoraciones.py`. Si las rutas son de otra extensión, no registra nada.
 (function () {
   const { h, api } = BandejaExt;
   const NS = "http://www.w3.org/2000/svg";
@@ -18,7 +18,8 @@
     avisar();
   }
 
-  const enviar = (cuerpo, seguir) => BandejaExt.apiSeguro("/api/valoraciones", { cuerpo, etiqueta: "Valoración", texto: cuerpo.comentario, seguir });
+  // En serie por cosa valorada: se guardan en el dispositivo al momento y llegan al PC en orden.
+  const enviar = (cuerpo, seguir) => BandejaExt.apiSeguro("/api/valoraciones", { cuerpo, etiqueta: "Valoración", texto: cuerpo.comentario, seguir, serie: `valorar:${clave(cuerpo.que)}` });
   const titulo = (t) => Array.from(String(t || "")).slice(0, 80).join("");
 
   function pulgar(abajo) {
@@ -58,7 +59,7 @@
     tira.hidden = true;
     const propia = { tira, campo };
     tiras.add(propia);
-    let cola = Promise.resolve(), montado = false;
+    let ultimo = 0, montado = false;
 
     function pintar() {
       if (sello.isConnected) montado = true;
@@ -80,7 +81,12 @@
       // La conversación solo dice de qué proyecto es si se valora desde ella.
       const sesion = window.SBT && window.SBT.vista() === "chat" && window.SBN.sesionAbierta && window.SBN.sesionAbierta();
       if (sesion) cuerpo.sesion = sesion;
-      cola = cola.then(() => enviar(cuerpo)).catch(() => { apuntar(que, antes && antes.voto, antes && antes.comentario); fallo.hidden = false; });
+      const turno = ++ultimo;
+      enviar(cuerpo).catch(() => {
+        if (turno !== ultimo) return; // ya hay algo más nuevo en camino
+        apuntar(que, antes && antes.voto, antes && antes.comentario);
+        fallo.hidden = false;
+      });
     }
     function elegir(voto) {
       const v = mapa.get(clave(que)) || {};

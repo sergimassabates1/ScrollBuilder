@@ -1,0 +1,100 @@
+"""El reparto entre proyectos en un navegador real: Ajustes y su carta del Feed, a 390 px.
+Playwright para Node; sin él, se salta."""
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
+
+from bandeja import automaticas, concurrencia, cuotas
+from bandeja.config import Config
+from bandeja.extensiones import Registro
+from bandeja.mazo_ext import extension
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+PROYECTOS = {"web": "Tienda online", "blog": "Blog de recetas", "app": "App del gimnasio"}
+
+
+def _montar(tmp_path: Path, idioma: str) -> tuple[Store, Config]:
+    store = Store(tmp_path / "t.db")
+    cfg = Config.model_validate(
+        {
+            "data_dir": tmp_path,
+            "auth_path": tmp_path / "auth.json",
+            "idioma": idioma,
+            "proyectos": {p: {"repo": str(tmp_path), "name": n} for p, n in PROYECTOS.items()},
+        }
+    )
+    automaticas.guardar(
+        store,
+        proyectos=list(PROYECTOS),
+        a_la_vez=2,
+        limite=70,
+        if_version=0,
+        conocidos=cfg.scopes,
+    )
+    return store, cfg
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+def test_en_ajustes_se_elige_el_reparto(tmp_path: Path, idioma: str) -> None:
+    store, cfg = _montar(tmp_path, idioma)
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res: dict[str, Any] = guion(
+            "reparto_navegador.js", url, carpeta_capturas(tmp_path), timeout=120, extra=[idioma]
+        )
+    assert res["errores"] == [] and res["desborda"] is False and res["sinSumar"] is True
+    assert res["cartaTrasGuardar"] == 0
+    assert cuotas.vigente(store) == {"web": 0.7, "blog": 0.2, "app": 0.1}
+    assert cuotas.leer(store)[0]["cartaSemanal"] is True
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -> None:
+    store, cfg = _montar(tmp_path, idioma)
+    automaticas.guardar_reparto(store, cfg, {"cartaSemanal": True}, datetime.now(UTC))
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res: dict[str, Any] = guion(
+            "reparto_carta_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=150,
+            extra=[idioma],
+        )
+    assert res == {"errores": [], "desborda": False, "estado": 200}
+    assert cuotas.vigente(store) == {"web": 0.5, "blog": 0.3, "app": 0.2}
+
+
+def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> None:
+    store, cfg = _montar(tmp_path, "es")
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res: dict[str, Any] = guion(
+            "ajustes_repintado_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
+        )
+    assert res["errores"] == [] and res["sinGuardar"] is False
+    assert res["cuota"] == [True, "7"] and res["tope"] == [True, "5"]
+    assert res["trasIntro"] != "INPUT"
+    assert res["siguiente"][0] is True and res["siguiente"][1].endswith("5")
+    assert cuotas.vigente(store) == {"web": 0.7, "blog": 0.2, "app": 0.1}
+    assert concurrencia.propios(store).max == 6
+
+
+def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
+    store, cfg = _montar(tmp_path, "es")
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res: dict[str, Any] = guion(
+            "ajustes_guardar_navegador.js", url, carpeta_capturas(tmp_path), timeout=180
+        )
+    assert res["errores"] == []
+    assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
+        res["casos"]
+    ) == 19
+    assert res["aviso"] == "Sin conexión con el PC: no se ha guardado"

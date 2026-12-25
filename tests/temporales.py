@@ -1,6 +1,6 @@
 """Cada sesión de pytest, con su propia carpeta temporal.
 
-Dos problemas con `/tmp` compartido (lo usan `tests/conftest.py` y `bandeja/tests/conftest.py`):
+Dos problemas con `/tmp` compartido (lo usa `tests/conftest.py`):
 
 - pytest 9.2 con `tmp_path_retention_policy = "failed"` deja que una sesión le borre la carpeta a
   otra que sigue viva;

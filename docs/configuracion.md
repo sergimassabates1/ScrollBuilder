@@ -80,8 +80,18 @@ push = true
 **encendidas**. Para apagarlas, añade la línea encima de la primera que empiece por `[` (debajo se
 tomaría como parte de esa tabla). Si ya tienes una tabla `[git]`, cambia sus valores ahí.
 
-No hay interruptores en la web. El push forzado y borrar ramas remotas se deniegan siempre. Son
-reglas de mejor esfuerzo, no una caja de arena.
+**Desde la web:** en **Ajustes → Por proyecto** eliges, proyecto a proyecto, subir ramas, abrir PRs,
+fusionarlos y el remoto. Vale desde el siguiente run, sin reiniciar, y manda sobre el fichero (la web
+no lo escribe: lo guarda en el tablero). Claude no puede cambiarlo con `bandeja tablero`.
+
+El push forzado y borrar ramas remotas se deniegan siempre. Son reglas de mejor esfuerzo, no una caja
+de arena, y no valen igual en todos los motores:
+
+- **Claude:** lo que no permites se deniega; una orden escrita de otra forma la decide su clasificador.
+- **Codex:** corre sin red, así que no sube ni fusiona nada, digas lo que digas.
+- **OpenCode:** se deniegan las mismas órdenes, comparando solo su texto. Un script, un alias o la
+  configuración de OpenCode del propio proyecto pueden saltárselas. Comprobado con OpenCode 1.x: con
+  la V2 no está comprobado que las reglas se apliquen.
 
 ## Tareas automáticas
 
@@ -96,8 +106,29 @@ quedó en marcha sin nadie ni entrega, «Nadie la está trabajando ahora». En l
 recordatorios no se dan.
 
 - A la vez: 1 (de serie), 2 o 3, contando las revisiones.
+- **Qué va primero:** en cada proyecto, la de más prioridad; a igualdad, la de fecha límite más cercana
+  (sin fecha, detrás) y luego la más antigua. Las que fallaron la última vez van detrás de todas. Para
+  apartar o forzar un tema, «Dejar parado», «No tocar» y «Trabajar solo en».
+- **Modelo:** el de Ajustes para ese tipo de tarea. En la ficha de una tarea de Claude puedes fijar otro
+  para ella («Automático» vuelve a Ajustes); vale para el trabajo, no para la revisión.
+- **Si una tarea falla, reintentar con Opus** (apagado de serie; 1, 3 o 5 veces por semana como mucho):
+  si el último intento acabó sin entregar, se quedó sin turnos o presupuesto, o la revisión la devolvió,
+  y le tocaba Haiku o Sonnet, el siguiente va con Opus, que gasta bastante más. Una sola subida por
+  tarea (para otra, fija Opus en su ficha). Pararla, un reinicio, un límite de uso, un error de Claude o
+  reabrirla no cuentan. Con un modelo fijado en la ficha o Opus sin cuota, no sube.
+- Si el modelo de una tarea está sin cuota, esa espera (su ficha lo dice) y arranca la siguiente.
 - No arranca nada al llegar al 50, 70 (de serie) o 90 % de tu límite semanal, con la ventana de 5 h
   agotada ni sin un dato de uso reciente. Siempre con Claude, no con Codex ni OpenCode.
+- **Reparto entre proyectos** (con dos o más encendidos): el porcentaje de cada uno. El siguiente hueco
+  es del que va más atrasado en gasto de la semana (solo cuentan las tareas automáticas y sus revisiones).
+  Sin elegir, a partes iguales. Si a uno no le queda nada listo, su parte la usan los demás; con 0 % no
+  arranca nada suyo, y uno recién encendido se lleva una parte igual. El 0 % vale siempre: si al apagar
+  otro se quedan todos los encendidos a 0 %, no arranca nada y Ajustes lo dice. Con un solo proyecto
+  encendido el reparto no se aplica. «Preguntármelo cada semana» (apagado
+  de serie) saca una carta en el Feed para validarlo o cambiarlo; no gasta suscripción.
+- **Por qué no pasa nada:** Ajustes lista, por proyecto, las tareas que no arrancan y su motivo; «En
+  directo» dice el freno o, sin ninguna lista, cuántas hay de cada causa; la ficha de una entrega sin
+  revisar dice por qué («Sin revisar. …»).
 - **Repartir el límite en la semana** (apagado de serie): encendido, tampoco arranca nada si ya llevas
   gastada la parte del límite que toca a esa altura de la semana (el primer día, una séptima parte).
   Necesita saber cuándo se renueva tu semana; sin esa fecha no arranca nada.
@@ -118,7 +149,15 @@ recordatorios no se dan.
   queda en pausa hasta que se la vuelvas a dar. Lo tuyo no gasta intentos. Contestar con un botón
   lo que te preguntó no cuenta: eso es seguir.
 - Una tarea automática no puede dar tareas a Claude: lo que cree queda para ti. El estado y el
-  proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota.
+  proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota, sin
+  quitarles lo que las hace esperar («Algún día», otras tareas, su fecha de inicio, la pregunta
+  para ti o las tareas de un plan), ni volver a arrancar lo que paraste.
+- Un veto («No tocar») o un objetivo parado («Dejar parado») puesto mientras Claude trabaja la tarea
+  la corta: queda en pausa a medias y la ficha dice por qué. Quita la orden y pulsa **Reanudar** para
+  que siga en la misma conversación. No se corta lo ya entregado ni una tarea en la que tienes un
+  mensaje en marcha. «Pausar» (un proyecto o todo) no corta nada por sí solo; tras «Pausar todo»,
+  **Parar también eso** sí corta las tareas y revisiones automáticas en curso, y **Reanudar todo** las
+  retoma.
 - Apagar un proyecto no corta lo que está en marcha: termina de revisarlo.
 - Cada conversación tiene los mismos permisos que una tuya, incluido lo de GitHub y los «Sí,
   siempre» que hayas dado. En instalaciones antiguas sin la línea `git`, push, PR y merge están

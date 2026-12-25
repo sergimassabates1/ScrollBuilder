@@ -34,6 +34,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from bandeja import (
+    cuotas_carta,
     editor,
     mazo_preferencias,
     mazo_rutas,
@@ -121,6 +122,7 @@ def extension(cfg: Config) -> Extension:
         con_aprendizajes,
         recordatorios.enganchar,
         repetidas.enganchar,
+        cuotas_carta.enganchar,
         vencimientos.enganchar,
     ):
         fabrica = sumar(fabrica)

@@ -1,8 +1,9 @@
-"""Objetivos por proyecto: un árbol de mes y semana del que cuelgan las tareas.
+"""Objetivos por proyecto: un árbol (destino, mes, semana y día) del que cuelgan las tareas.
 
 Son los documentos de la colección `goals` que la vista de cada proyecto ya usa para agrupar
-(`task.goal`); aquí solo se les añade `horizon` (mes o semana), `parent` y `status`. Uno sin
-`horizon` se lee como mes y uno sin `status`, como activo."""
+(`task.goal`). Aquí está lo que la persona hace desde la app: añadir, renombrar, cerrar y colgar.
+El modelo está en `objetivos_modelo.py` y las reglas de quién cambia qué, en `objetivos_cambiar.py`.
+"""
 
 from __future__ import annotations
 
@@ -11,21 +12,18 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from bandeja import i18n
+from bandeja import objetivos_cambiar as reglas
+from bandeja import objetivos_modelo as modelo
 from bandeja.store import DELETE, Doc, Store, VersionConflict
 
 COLECCION = "goals"
-HORIZONTES = ("mes", "semana")
-ESTADOS = ("activo", "logrado", "abandonado")
+HORIZONTES = modelo.HORIZONTES
+ESTADOS = ("activo", "logrado", "abandonado")  # los que la persona pone desde el árbol
+ORIGEN = "persona"
+ORIGENES = modelo.ORIGENES
 TITULO_MAX = 120
 ABIERTAS = ("frontier", "pending", "running", "blocked-question")
-
-
-def _es_objetivo(g: Mapping[str, Any]) -> bool:
-    return bool(g.get("type", "goal") == "goal")
-
-
-def _horizonte(g: Mapping[str, Any]) -> str:
-    return "semana" if g.get("horizon") == "semana" else "mes"
 
 
 def _titulo(valor: Any) -> str:
@@ -35,14 +33,32 @@ def _titulo(valor: Any) -> str:
     return titulo
 
 
+def _mas_largo(padre: Mapping[str, Any], hijo: str) -> bool:
+    return HORIZONTES.index(modelo.horizonte(dict(padre))) < HORIZONTES.index(hijo)
+
+
+def _escribir(store: Store, gid: str, cambios: dict[str, Any], version: int | None) -> None:
+    reglas.cambiar(
+        store,
+        gid,
+        cambios,
+        by=reglas.PERSONA,
+        motivo=i18n.t("Desde la app"),
+        origen=ORIGEN,
+        ahora=datetime.now(UTC),
+        if_version=version,
+        origenes=ORIGENES,
+    )
+
+
 def arbol(store: Store, scope: str) -> dict[str, Any]:
     """Los objetivos vivos y logrados de un proyecto con sus tareas, y las abiertas sin objetivo."""
     goals = {
         d["id"]: (d["data"], d["version"])
         for d in store.list(COLECCION)
         if d["data"].get("scope") == scope
-        and _es_objetivo(d["data"])
-        and d["data"].get("status", "activo") in ("activo", "logrado")
+        and modelo.es_objetivo(d["data"])
+        and modelo.estado(d["data"]) in ("activo", "logrado")
     }
     tareas = [
         {
@@ -57,19 +73,17 @@ def arbol(store: Store, scope: str) -> dict[str, Any]:
     fichas: dict[str, dict[str, Any]] = {}
     for gid, (g, version) in goals.items():
         padre = g.get("parent")
-        # Lo escribe también Claude: lo que no sea el id de un mes de aquí se ignora.
+        horizonte = modelo.horizonte(g)
+        # Lo escribe también Claude: lo que no sea el id de uno más largo de aquí se ignora.
         cuelga = (
-            isinstance(padre, str)
-            and padre in goals
-            and _horizonte(goals[padre][0]) == "mes"
-            and _horizonte(g) == "semana"
+            isinstance(padre, str) and padre in goals and _mas_largo(goals[padre][0], horizonte)
         )
         fichas[gid] = {
             "id": gid,
             "title": str(g.get("title") or gid),
-            "horizon": _horizonte(g),
-            "status": g.get("status", "activo"),
-            "order": g.get("order") if isinstance(g.get("order"), int) else 99,
+            "horizon": horizonte,
+            "status": modelo.estado(g),
+            "order": modelo.orden(g),
             "parent": padre if cuelga else None,
             "version": version,
             "tareas": sorted(
@@ -77,9 +91,23 @@ def arbol(store: Store, scope: str) -> dict[str, Any]:
                 key=lambda t: (t["status"] == "done", t["id"]),
             ),
         }
-    orden = sorted(fichas.values(), key=lambda f: (f["status"] != "activo", f["order"], f["id"]))
+    orden = sorted(
+        fichas.values(),
+        key=lambda f: (
+            f["status"] != "activo",
+            HORIZONTES.index(f["horizon"]),
+            f["order"],
+            f["id"],
+        ),
+    )
+
+    def con_hijos(f: dict[str, Any]) -> list[dict[str, Any]]:
+        # Los padres siempre son de un horizonte más largo: no puede haber ciclos.
+        propias: list[dict[str, Any]] = f["tareas"]
+        return propias + [t for h in orden if h["parent"] == f["id"] for t in con_hijos(h)]
+
     for f in orden:
-        suyas = f["tareas"] + [t for h in orden if h["parent"] == f["id"] for t in h["tareas"]]
+        suyas = con_hijos(f)
         f["total"] = len(suyas)
         f["hechas"] = sum(t["status"] == "done" for t in suyas)
     return {
@@ -90,14 +118,14 @@ def arbol(store: Store, scope: str) -> dict[str, Any]:
 
 def _del_proyecto(store: Store, gid: Any, scope: str) -> Doc:
     doc = store.get(COLECCION, gid) if isinstance(gid, str) and gid else None
-    if doc is None or doc["data"].get("scope") != scope or not _es_objetivo(doc["data"]):
+    if doc is None or doc["data"].get("scope") != scope or not modelo.es_objetivo(doc["data"]):
         raise ValueError("ese objetivo no es de este proyecto")
     return doc
 
 
 def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = None) -> str:
     if horizonte not in HORIZONTES:
-        raise ValueError("el horizonte es «mes» o «semana»")
+        raise ValueError("el horizonte es «destino», «mes», «semana» o «dia»")
     data: dict[str, Any] = {
         "scope": scope,
         "title": _titulo(titulo),
@@ -108,18 +136,18 @@ def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = No
     }
     if padre:
         p = _del_proyecto(store, padre, scope)
-        if horizonte != "semana" or _horizonte(p["data"]) != "mes":
-            raise ValueError("solo un objetivo de semana cuelga de uno de mes")
+        if not _mas_largo(p["data"], horizonte):
+            raise ValueError("un objetivo solo cuelga de otro más largo")
         data["parent"] = padre
     gid = f"obj-{secrets.token_hex(4)}"
-    store.set(COLECCION, gid, data, None)
+    _escribir(store, gid, data, None)
     return gid
 
 
 def cambiar(store: Store, gid: str, cambios: Mapping[str, Any], version: int) -> None:
     """Título o estado (logrado, abandonado o de vuelta a activo)."""
     doc = store.get(COLECCION, gid)
-    if doc is None or not _es_objetivo(doc["data"]):
+    if doc is None or not modelo.es_objetivo(doc["data"]):
         raise KeyError(gid)
     patch: dict[str, Any] = {}
     if "title" in cambios:
@@ -129,10 +157,10 @@ def cambiar(store: Store, gid: str, cambios: Mapping[str, Any], version: int) ->
             raise ValueError(f"el estado es uno de: {', '.join(ESTADOS)}")
         patch["status"] = cambios["status"]
         # La vista de cada proyecto no mira `status`: `oculto` es lo que la hace dejar de salir.
-        patch["oculto"] = True if cambios["status"] == "abandonado" else {DELETE: True}
+        patch["oculto"] = True if cambios["status"] == "abandonado" else None
     if not patch:
         raise ValueError("no hay nada que cambiar")
-    store.update(COLECCION, gid, patch, version)
+    _escribir(store, gid, patch, version)
 
 
 def colgar(store: Store, tid: str, gid: Any) -> None:

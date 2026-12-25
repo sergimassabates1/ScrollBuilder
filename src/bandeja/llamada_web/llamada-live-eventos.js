@@ -37,7 +37,7 @@
     if (ev.tipo === "encargo_fallado") return `ha fallado el encargo${con}`;
     if (ev.tipo === "pregunta_agente") return `un agente te pregunta${t ? `:${con}` : " algo"}`;
     // Lo que hace una conversación que abrió la llamada, aunque la persona esté en otra pantalla.
-    if (ev.tipo === "conversacion_actividad") return `la conversación${con} está ${limpio(ev.detalle) || "trabajando"}`;
+    if (ev.tipo === "conversacion_actividad") return `la conversación${con} está ${limpio(ev.detalle) || /*tr*/"trabajando"}`;
     if (ev.tipo === "conversacion_respondio") return `la conversación${con} ya ha respondido; puedes abrirla para verlo`;
     if (ev.tipo === "conversacion_fallo") return `la conversación${con} ha fallado`;
     if (ev.tipo === "tarjeta_nueva") return `hay una tarjeta nueva en el Feed${t ? `:${con}` : ""}`;

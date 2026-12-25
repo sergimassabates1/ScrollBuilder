@@ -11,6 +11,7 @@ fichero nuevo se valida con `cargar_config` antes de reemplazar al de siempre.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -21,7 +22,7 @@ import tomllib
 import unicodedata
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bandeja import codex, i18n
 from bandeja.config import (
@@ -32,6 +33,9 @@ from bandeja.config import (
     dir_datos,
     dir_estado,
 )
+
+if TYPE_CHECKING:
+    from bandeja.store import Store
 
 PROFUNDIDAD_MAX = 4
 CANDIDATOS_MAX = 30
@@ -439,3 +443,28 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
     # Un diccionario nuevo (no se muta el de antes): quien lo esté recorriendo no se entera.
     cfg.scopes = {**cfg.scopes, sid: alta}
     return sid
+
+
+# --- `bandeja proyectos`: id y nombre, y nada más de la config -----------------------------------
+
+
+def del_tablero(store: Store) -> list[str]:
+    """Los ids de los proyectos que enseña la app: los de la config y los del tablero."""
+    from bandeja.circulo import proyectos
+
+    return [p["id"] for p in proyectos(cargar_config(), store)]
+
+
+def orden() -> int:
+    from bandeja import cli_tablero
+    from bandeja.circulo import proyectos
+    from bandeja.store import Store
+
+    try:
+        lista = proyectos(cargar_config(), Store(cli_tablero.db_path()))
+    except (OSError, ValueError):  # el detalle podría enseñar rutas o valores de la config
+        print("error: no se puede leer la configuración; mira `bandeja doctor`", file=sys.stderr)
+        return 1
+    salida = [{"id": p["id"], "nombre": p["name"]} for p in lista]
+    print(json.dumps(salida, ensure_ascii=False, indent=2))
+    return 0

@@ -3,7 +3,7 @@
 // «En directo»…). Con la pestaña oculta se para todo lo que solo sirve a la vista (el móvil con la pantalla apagada no
 // despierta la CPU ni la radio cada pocos segundos) y, al volver, cada tarea corre al momento y sigue su ritmo. Una tarea
 // `oculta` hace lo contrario: solo corre con la pestaña oculta (mirar la bandeja para los avisos). Lo que no toca el DOM
-// vive aquí; app.js lo expone como `SBN.cada` y tests/js/reloj.test.js lo prueba con un reloj falso.
+// vive aquí; app.js lo expone como `SBN.cada`.
 (function (root) {
   // `ahora()`: ms actuales; `fijar(fn, ms)` / `quitar(id)`: setTimeout y clearTimeout; `oculta()`: ¿la pestaña está oculta?
   function crear({ ahora = Date.now, fijar = (fn, ms) => setTimeout(fn, ms), quitar = (id) => clearTimeout(id), oculta = () => false } = {}) {

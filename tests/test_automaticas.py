@@ -673,6 +673,16 @@ def test_repartido_no_gasta_mas_de_lo_que_toca_a_esa_altura(
         assert (d["parado"], d.get("toca")) == (parado, 35 if parado == "ritmo" else None)
 
 
+def test_por_debajo_de_la_media_el_reparto_no_frena(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web", repartir=True)
+    m.renueva, m.semana = MITAD, 0.36
+    assert not m.pasada()
+    automaticas.ajustar(m.nucleo.store, {"aLaVez": 2}, m.ahora)
+    automaticas.ajustar(m.nucleo.store, {"min": 0, "media": 1}, m.ahora)
+    assert m.pasada()
+
+
 def test_ni_con_la_ventana_de_5_h_agotada(m: Mundo) -> None:
     m.tarea("T-1")
     m.encender("web")
@@ -742,7 +752,7 @@ def test_guardar_con_version_vieja_choca(m: Mundo) -> None:
         )
 
 
-@pytest.mark.parametrize("doc", [automaticas.DOC, automaticas.DOC_ESTADO])
+@pytest.mark.parametrize("doc", [automaticas.DOC, automaticas.DOC_ESTADO, "modelo-tarea"])
 def test_bandeja_tablero_no_escribe_la_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, doc: str
 ) -> None:

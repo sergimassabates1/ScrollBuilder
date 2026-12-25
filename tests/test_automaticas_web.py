@@ -104,6 +104,16 @@ def test_con_otro_lanzador_ni_se_ensena_ni_se_escribe(tmp_path: Path) -> None:
     assert c.get("/api/automaticas").json() == {"disponible": False}
 
 
+def test_el_reparto_pide_sesion_csrf_y_los_mismos_proyectos(tmp_path: Path) -> None:
+    c, csrf = _cliente(tmp_path)
+    cuerpo = {"cartaSemanal": True}
+    sin_sesion = TestClient(c.app, base_url="http://localhost")
+    assert sin_sesion.put("/api/automaticas/reparto", json=cuerpo).status_code == 401
+    assert c.put("/api/automaticas/reparto", json=cuerpo).status_code == 403
+    cambiados = {"pct": {"web": 50, "otro": 50}}
+    assert c.put("/api/automaticas/reparto", json=cambiados, headers=csrf).status_code == 409
+
+
 # --- «Que la haga Claude» / «La hago yo» ---------------------------------------------------------
 
 
@@ -199,3 +209,28 @@ def test_con_otro_lanzador_no_se_da_ninguna(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     assert "tareasDeClaude" not in c.get("/api/yo").json()
     assert _quien(c, csrf, store, "T-1", claude=False).status_code == 403
+
+
+def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
+    """Sin tareas automáticas no sale; encendidas, guarda, dice por qué no llega al mínimo y bajar
+    cuántas a la vez no tropieza con un mínimo puesto antes."""
+    c, csrf = _cliente(tmp_path)
+    assert c.get("/api/concurrencia").json() == {}
+    cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
+    c.put("/api/automaticas", json=cuerpo, headers=csrf)
+    d = c.get("/api/concurrencia").json()
+    assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (0, 0, 3)
+    assert d["estado"] == {"nivel": "ok"}
+    d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
+    assert d["estado"]["nivel"] == "bajo_minimo" and d["estado"]["causaTexto"]
+    assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
+    r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
+    assert r.status_code == 200, r.text
+    d = c.get("/api/concurrencia").json()
+    assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (1, 1, 1)
+
+
+def test_con_otro_lanzador_sin_franja_propia_no_sale(tmp_path: Path) -> None:
+    c, csrf = _cliente(tmp_path, Extension(nombre="propia", lanza_tareas=True))
+    assert c.get("/api/concurrencia").json() == {}
+    assert c.put("/api/concurrencia", json={"min": 1}, headers=csrf).status_code == 403

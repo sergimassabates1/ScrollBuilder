@@ -651,7 +651,7 @@
   function filaDeSerie(p) {
     const clave = `s:${p.id}`, nombre = txt(p.nombre, 40);
     return h("li", { class: "pl-item", "data-id": p.id },
-      h("div", { class: "pl-fila" }, icono(null, p.imagen), h("div", { class: "pl-txt" }, h("b", {}, nombre), h("span", {}, txt(p.descripcion, 140)), h("small", {}, [p.privado ? "Privado" : "Viene con Scroll Builder", p.activo ? "" : "apagado", p.privado ? "" : instalaciones(p.id)].filter(Boolean).join(" · "))), botonFavorito(p.id, nombre)),
+      h("div", { class: "pl-fila" }, icono(null, p.imagen), h("div", { class: "pl-txt" }, h("b", {}, nombre), h("span", {}, txt(p.descripcion, 140)), h("small", {}, [p.privado ? "Privado" : "Viene con Scroll Builder", p.activo ? "" : /*tr*/"apagado", p.privado ? "" : instalaciones(p.id)].filter(Boolean).join(" · "))), botonFavorito(p.id, nombre)),
       S.errores.has(clave) ? h("p", { class: "pl-det pl-mal", role: "alert" }, S.errores.get(clave)) : null,
       h("div", { class: "pl-botones" },
         p.activo ? [boton("Abrir", () => abrirVista(p.id), { foco: `abrir-${p.id}`, etiqueta: `Abrir ${nombre}` }), botonFijar(p.id)] : null,
@@ -771,7 +771,7 @@
     if (!(p.redes || []).includes(args.red)) throw new Error("red_no_declarada");
     const R = await conRedes();
     // Una hoja a la vez, y al cerrarla el plugin no la puede reabrir al instante.
-    if (R.abierta() || Date.now() < redesHasta) throw new Error("ocupado");
+    if (R.abierta() || Date.now() < redesHasta) throw new Error(/*id*/"ocupado");
     if (!vivo || vivo.id !== p.id) throw new Error(/*id*/"cerrado");
     try {
       if (metodo === "redes.conectar") return { cuentas: await R.conectar(args.red) };

@@ -10,7 +10,7 @@ instalación lo guarda) y al colgar cierra el mismo documento con `POST /api/lla
 El setup y la lista de proyectos y vistas se arman en el servidor: los `scopes` de la configuración
 y las vistas de `VISTAS_NUCLEO` más las de las extensiones (`Registro.pantallas()`).
 
-Privacidad (regla 3 de `bandeja/CLAUDE.md`): ni se emite token ni ticket sin el sí explícito de la
+Privacidad (regla 3 de `CLAUDE.md`): ni se emite token ni ticket sin el sí explícito de la
 persona a ese proveedor (`consentimiento.exigir`); el audio no se guarda salvo que la instalación lo
 pida (`[ext.llamada] guardar_audio`) y una llamada a un tercero nunca guarda audio ni lo dicho.
 """

@@ -6,7 +6,7 @@ una tarea sin estar trabajándola y cómo se dicen los motivos) entra por `Regla
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
@@ -222,6 +222,25 @@ def _actor_ajeno(
     está trabajando."""
     por = (task.get("lastAction") or {}).get("by")
     return por not in neutrales(task.get("scope"))
+
+
+# En qué grupo cae una tarea que no está lista, para contarlas en una línea
+ESPERA_OTRA = "espera_otra"
+MAS_TARDE = "mas_tarde"
+ESPERA_PERSONA = "espera_persona"
+APARCADA = "aparcada"
+OTRA_CAUSA = "otra"
+SIN_PARTE = "sin_parte"  # su proyecto, a 0 % en el reparto
+FALLO_RECIENTE = "fallo_reciente"
+EN_LIMITE = "en_limite"  # su proyecto llegó a un límite
+
+
+def contar_grupos(
+    n: Mapping[str, int], orden: Iterable[str], textos: Mapping[str, tuple[str, str]]
+) -> str:
+    """«2 esperan a otra · 1 aparcada»: los grupos de `orden` que tengan tareas. `textos` da el
+    singular y el plural de cada uno."""
+    return " · ".join(f"{n[g]} {textos[g][n[g] != 1]}" for g in orden if n.get(g))
 
 
 def motivo_no_lista[T: Tablero](

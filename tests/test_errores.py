@@ -229,7 +229,7 @@ def test_contar_un_fallo_nunca_rompe_a_quien_lo_anota() -> None:
 
 def test_la_lista_de_modulos_esta_al_dia() -> None:
     """Un módulo nuevo sin apuntar contaría como «otro» y no se sabría dónde falla. Al añadirlo,
-    cópialo también a ops/telemetria-bandeja/src/validar.js."""
+    cópialo también al `validar.js` del servidor de telemetría."""
     reales = {p.stem for p in errores.PAQUETE.glob("*.py") if not p.stem.startswith("__")}
     reales |= {p.parent.name for p in errores.PAQUETE.glob("*/__init__.py")}
     assert reales <= set(errores.MODULOS)

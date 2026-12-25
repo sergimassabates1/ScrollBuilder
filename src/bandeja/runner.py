@@ -53,8 +53,10 @@ from bandeja import (
     areas,
     brevedad,
     codex,
+    concurrencia,
     entrada_viva,
     errores,
+    git_proyectos,
     i18n,
     modelos,
     opencode,
@@ -84,7 +86,12 @@ from bandeja.hilo import EN_MARCHA, Pasos
 from bandeja.imaginar import NOMBRE_COMPLETO as IMAGINAR
 from bandeja.mcp_bandeja import ENV_CONFIG, ENV_DB, ENV_SESION, ENV_SOLO
 from bandeja.pedir_permiso import NOMBRE_COMPLETO as PEDIR_PERMISO
-from bandeja.permisos import carpetas_escribibles, reglas_nucleo, secretos_rutas
+from bandeja.permisos import (
+    carpetas_escribibles,
+    ordenes_git_denegadas,
+    reglas_nucleo,
+    secretos_rutas,
+)
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.preguntas import SERVIDOR as SERVIDOR_MCP
 from bandeja.store import Doc, Store, VersionConflict
@@ -1415,8 +1422,12 @@ class Runner:
 
     def tope_runs(self) -> int:
         """Cuántos runs a la vez valen ahora: el de la config o, si una extensión lo mueve en
-        caliente (`Extension.tope_runs`), el suyo."""
-        return self.registro.tope_runs(self.store, self.cfg.max_runs_simultaneos)
+        caliente (`Extension.tope_runs`), el suyo. Si la persona pidió más tareas automáticas a la
+        vez de las de serie, caben."""
+        base = self.cfg.max_runs_simultaneos
+        if not self.registro.lanza_tareas():
+            base = max(base, concurrencia.tope_de_runs(self.store))
+        return self.registro.tope_runs(self.store, base)
 
     def _config_efectiva(self) -> Path | None:
         """La config con la que corre esta bandeja, en un fichero para el servidor MCP de cada
@@ -2078,6 +2089,7 @@ class Runner:
             argv = self._argv_opencode(
                 session_id, cadena, s["cwd"], limpiar["temporal"], solo_lectura=scope is None,
                 esfuerzo={r: str(n) for r, n in (niveles or {}).items() if n and r in cadena},
+                scope=scope,
             )  # fmt: skip
         elif scope is None:
             argv = argv_ligera(
@@ -2466,7 +2478,9 @@ class Runner:
         temporal: str = "",
         solo_lectura: bool = False,
         esfuerzo: Mapping[str, str] | None = None,
+        scope: str | None = None,
     ) -> list[str]:
+        git = git_proyectos.efectivo(self.cfg, self.store, scope)
         return [
             sys.executable,
             "-P",  # sin la carpeta del run en sys.path: un `json.py` suyo no sustituye al estándar
@@ -2487,6 +2501,7 @@ class Runner:
             *(x for ruta in self._negado_a_codex(cwd) for x in ("--negar", ruta)),
             *(x for r, n in (esfuerzo or {}).items() for x in ("--esfuerzo", f"{r}={n}")),
             *(x for c in self._carpetas_opencode() for x in ("--carpeta", c) if not solo_lectura),
+            *(x for o in ordenes_git_denegadas(git) for x in ("--negar-orden", o)),
         ]
 
     def _carpetas_opencode(self) -> list[str]:

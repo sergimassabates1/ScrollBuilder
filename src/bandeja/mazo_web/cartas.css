@@ -1,6 +1,6 @@
 /* El Mazo de cartas, en una pantalla y con un estilo propio:
    la vista «Mazo» (el Top 5 de hoy y un montón de cartas por proyecto) y la carta abierta a pantalla completa. Su lenguaje, escrito en
-   bandeja/DESIGN.md («Mazo de cartas: estilo»): negro mate con grano, el lomo iridiscente del proyecto, el sello de lacre del tipo,
+   DESIGN.md («Mazo de cartas: estilo»): negro mate con grano, el lomo iridiscente del proyecto, el sello de lacre del tipo,
    tipografía condensada (Archivo) en títulos y opciones, letras A/B/C en círculo y cifras en versalitas. En el tema claro, el mismo
    estilo sobre papel cálido. Los colores de un proyecto y de un tipo salen de cartas-puro.js (sin morado); el resto, de las
    variables de este bloque, que sustituyen a los tokens de la base solo dentro del Mazo. */
@@ -235,7 +235,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:12.5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .cj-seguir{margin:0}
 /* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
-.cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
+.cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto,.cj-resp.t-cuotas{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
 @media (hover:hover){.cj-r:hover{background:var(--hover)}}
 .cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -288,6 +288,10 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-ta{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:14px/1.4 var(--font);resize:none;user-select:text;-webkit-user-select:text}
 .cj-ta-aviso{margin:0;min-height:0;font-size:12.5px;color:var(--peligro-texto)}
 .cj-ta-aviso:empty{display:none}
+.cj-cuotas{display:grid;gap:8px;max-height:40vh;overflow:auto;margin:-4px;padding:4px}
+.cj-hoja-t.cj-mal{color:var(--peligro-texto)}
+.cj-cuota{display:grid;grid-template-columns:minmax(0,1fr) 86px 14px;gap:8px;align-items:center;font-size:14px}
+.cj-pct{box-sizing:border-box;width:86px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:14px/1.2 var(--font);text-align:right}
 .cj-hoja-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cj-hoja-acts .cj-r{flex:1 1 auto;min-height:44px}
 .cj-horas{display:flex;flex-direction:column;gap:8px}
@@ -417,7 +421,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 
 /* ==== El feed del Mazo, como un feed de red social. La pestaña «Mazo» es un solo scroll de posts sin tarjeta: una línea de 1 px entre uno y otro, el
    fondo de la app, byline (sello, proyecto y hace cuánto a la izquierda; urgencia y tipo a la derecha), texto recortado con «Ver más», el
-   medio grande con el título encima y las respuestas debajo. Los colores y la tipografía son los del Mazo (bandeja/DESIGN.md §5). ---- */
+   medio grande con el título encima y las respuestas debajo. Los colores y la tipografía son los del Mazo (DESIGN.md §5). ---- */
 .cj-top[hidden],.cj-bloques[hidden],.cj-feed[hidden]{display:none}
 .cj-modo-b{white-space:nowrap}
 .cj.modo-feed{padding-top:0}
@@ -603,7 +607,7 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-portada .vis-portada,.cj-medio-c .vis-portada{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;min-height:120px;padding:16px;text-align:center;text-decoration:none;color:var(--text);overflow-wrap:anywhere}
 .cj-portada .vis-portada img,.cj-medio-c .vis-portada img{width:100%;height:100%;object-fit:contain}
 
-/* Grupo de preguntas (bandeja/DESIGN.md §5 «Grupo de preguntas»).
+/* Grupo de preguntas (DESIGN.md §5 «Grupo de preguntas»).
    Varias preguntas seguidas de una conversación son una carta: un carrusel con la siguiente asomando 16 px, el indicador «1/3» junto al
    tipo y un solo botón al pie. Todo sale de los tokens del Mazo: sin color nuevo, sin sombra, sin degradado. */
 .cj-carta.cj-grupo{touch-action:auto} /* el dedo es de las preguntas: pasa de una a otra y no contesta ni descarta */

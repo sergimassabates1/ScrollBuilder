@@ -75,6 +75,7 @@ API_EXT = [
     "itemBandeja",
     "nombreScope",
     "pendientes",
+    "persona",
     "poner",
     "primerPaso",
     "procesos",
@@ -183,6 +184,10 @@ def test_estaticos_servidos(tmp_path: Path) -> None:
         "ajustes-modelos.js",
         "ajustes-acceso.js",
         "ajustes-permisos.js",
+        "ajustes-ci.css",
+        "ajustes-ci.js",
+        "ajustes-proyecto.css",
+        "ajustes-proyecto.js",
         "ajustes-brevedad.js",
         "ajustes-automaticas.js",
         "carriles.js",
@@ -216,8 +221,24 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
     nombres = {p.name for p in WEB.iterdir()}
     assert nombres == {
         "ajustes-acceso.js",
+        "ajustes-ci.css",
+        "ajustes-ci.js",
+        "anillos.css",
+        "anillos.js",
+        "directo-concurrencia.js",
+        "directo-concurrencia.css",
+        "ajustes-proyecto.css",
+        "ajustes-proyecto.js",
         "areas.js",
         "errores.js",
+        "directo-bloqueos.css",
+        "directo-bloqueos.js",
+        "directo-pausas.css",
+        "directo-pausas.js",
+        "directo-humano.css",
+        "directo-humano.js",
+        "directo-runs.css",
+        "directo-runs.js",
         "movil.html",
         "movil.js",
         "movil-canje.js",
@@ -231,6 +252,8 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "primer-herramientas.js",
         "app.js",
         "cache-rapida.js",
+        "cancelar.css",
+        "cancelar.js",
         "carriles.js",
         "carrusel.js",
         "cola-envio.js",
@@ -303,7 +326,7 @@ def test_la_web_no_llama_a_la_api_de_otras_vistas() -> None:
         "/api/uso/reparto",
     ):
         assert ruta not in js, ruta
-    for palabra in ("PANEL_URL", "SBN_ANILLOS", "hablarDeReporte", "reparto"):
+    for palabra in ("PANEL_URL", "SBN_ANILLOS", "hablarDeReporte"):
         assert palabra not in js, palabra
 
 

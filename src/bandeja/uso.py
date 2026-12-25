@@ -186,6 +186,24 @@ def anadir_punto(store: Store, at: str, semanal: dict[str, Any], doc_id: str = H
     log.warning("conflicto al añadir el punto al historial de uso")
 
 
+def pendiente(store: Store, ahora: datetime, ventana: timedelta, minimo: timedelta) -> float | None:
+    """Ritmo real (fracción de la semana por hora) en la última `ventana` del historial, del primer
+    punto al último; None con menos de 2 puntos o si abarcan menos de `minimo`."""
+    doc = store.get(COLECCION, HISTORIAL)
+    brutos = doc["data"].get("puntos") if doc else None
+    puntos: list[tuple[datetime, float]] = []
+    for p in brutos if isinstance(brutos, list) else []:
+        at = fecha(p.get("at")) if isinstance(p, dict) else None
+        u = p.get("u") if isinstance(p, dict) else None
+        if at is not None and ahora - ventana <= at <= ahora and isinstance(u, int | float):
+            puntos.append((at, float(u)))
+    puntos.sort(key=lambda p: p[0])
+    if len(puntos) < 2 or puntos[-1][0] - puntos[0][0] < minimo:
+        return None
+    (a, ua), (b, ub) = puntos[0], puntos[-1]
+    return (ub - ua) / ((b - a).total_seconds() / 3600)
+
+
 def leer(store: Store, ahora: datetime | None = None) -> dict[str, Any]:
     """El último dato, sin las ventanas que ya se reiniciaron (su % ya no vale)."""
     ahora = ahora or datetime.now(UTC)

@@ -1,6 +1,7 @@
 """Pausa, foco, veto y pausa de una tarea en las tareas automáticas."""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from test_automaticas import Mundo, _mundo
 from test_automaticas_web import _cliente
 
 from bandeja import automaticas, bloqueos, cli_tablero, directivas
+from bandeja.cli import main
 from bandeja.extensiones import Extension
 from bandeja.store import Store
 
@@ -117,6 +119,8 @@ def test_pausar_una_tarea_la_para_y_reanudar_sigue_en_la_misma(m: Mundo) -> None
     m.pasada()
     asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
     assert m.vivos() == [sid] and m.datos("T-1")["status"] == "running"
+    # Sin decírselo, Claude daría por vivos los servidores que la pausa cerró
+    assert "procesos en segundo plano" in m.runner.lanzados[-1][1]
     m.entregar("T-1")
     assert m.pasada() and m.sesiones("review") == ["T-1"]
 
@@ -230,7 +234,8 @@ def test_un_proyecto_en_pausa_que_ya_no_existe_no_impide_pausar_los_demas(tmp_pa
 def frenado(m: Mundo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mundo:
     """Una tarea automática (AUTO) con foco, vetos, un objetivo parado y un proyecto en pausa."""
     for gid, scope in (("g", "web"), ("h", "web"), ("p", "web")):
-        m.store.set("goals", gid, {"scope": scope, "type": "goal", "title": gid}, None)
+        propuesto = {"decidedBy": "cos", "horizon": "semana"} if gid == "h" else {}  # suyo
+        m.store.set("goals", gid, {"scope": scope, "type": "goal", "title": gid, **propuesto}, None)
     m.tarea("AUTO", goal="g", status="running")
     m.tarea("AREA", goal="g", area="datos")
     m.tarea("PALABRA", goal="h", desc="subir el precio")
@@ -246,7 +251,10 @@ def frenado(m: Mundo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mundo:
     _poner(m, tipo="veto", palabras=["precio"])
     bloqueos.guardar(m.store, {"scopes": ["app"]}, m.ahora, "yo", ["app"])
     m.store.set(
-        "sessions", "auto", {"launcher": True, "task": "AUTO", "creadas": ["OTRA", "MIYA"]}, None
+        "sessions",
+        "auto",
+        {"launcher": True, "task": "AUTO", "creadas": ["OTRA", "MIYA", "goals/h"]},
+        None,
     )
     monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("BANDEJA_SESSION", "auto")
@@ -310,3 +318,227 @@ def test_una_tarea_automatica_sigue_escribiendo_lo_que_no_quita_frenos(
 ) -> None:
     """Si la regla corta de más, no puede ni entregar ni anotar."""
     assert cli_tablero._comprobar_manos(frenado.store, lote)
+
+
+def test_cerrar_la_suya_no_sirve_para_quitarse_un_veto_y_reabrirla(frenado: Mundo) -> None:
+    """Si lo cerrado no se mira, se salta un veto puesto mientras la trabajaba."""
+    frenado.cambiar("AUTO", status="done", area="datos")  # ya vetada y cerrada por ella
+    for cambio in ({"area": "tech"}, {"area": "tech", "status": "frontier"}):
+        with pytest.raises(ValueError, match="lo decide la persona"):
+            cli_tablero._comprobar_manos(frenado.store, [_escribir("tasks", "AUTO", **cambio)])
+
+
+@pytest.mark.parametrize(
+    "escritura",
+    [
+        _escribir("tasks", "LUEGO", later=False),
+        _escribir("tasks", "LUEGO", later={"__delete__": True}),
+        _escribir("tasks", "ESPERA", blockedBy=[]),
+        _escribir("tasks", "ESPERA", "set", scope="web", owner="web", status="pending"),
+        _escribir("tasks", "ANTES", kind="recordatorio"),  # deja de bloquear
+        _escribir("tasks", "FECHA", start={"__delete__": True}),
+        _escribir("tasks", "FECHA", start="2020-01-01"),
+        _escribir("tasks", "PREGUNTA", question={"to": "yo", "text": "?", "answer": "sí"}),
+        _escribir("tasks", "PREGUNTA", question={"__delete__": True}),
+        _escribir("tasks", "PLAN", kind="task"),
+        _escribir("tasks", "HIJA", epic={"__delete__": True}),
+    ],
+)
+def test_una_tarea_automatica_no_hace_arrancable_una_de_otros(
+    frenado: Mundo, escritura: dict[str, Any]
+) -> None:
+    """Sin `later` ni bloqueo, el lanzador arranca lo que la persona dejó para después."""
+    frenado.tarea("LUEGO", later=True)
+    frenado.tarea("FECHA", start="2099-01-01")
+    frenado.tarea("PREGUNTA", question={"to": "yo", "text": "?"})
+    frenado.tarea("PLAN", kind="plan-epic")
+    frenado.tarea("HIJA", epic="PLAN", owner="yo")
+    frenado.tarea("ANTES")
+    frenado.tarea("ESPERA", status="pending", blockedBy=["ANTES"])
+    with pytest.raises(ValueError, match="no le quita"):
+        cli_tablero._comprobar_manos(frenado.store, [escritura])
+
+
+def test_lo_suyo_y_lo_que_no_hacia_esperar_si_se_quita(frenado: Mundo) -> None:
+    """Si la regla corta de más, no puede ordenar sus subtareas ni cerrar lo que desbloquea."""
+    frenado.tarea("ANTES")
+    frenado.tarea("ESPERA", status="pending", blockedBy=["ANTES", "HECHA"])
+    frenado.cambiar("AUTO", later=True, blockedBy=["ANTES"])
+    assert cli_tablero._comprobar_manos(
+        frenado.store,
+        [
+            _escribir("tasks", "AUTO", later=False, blockedBy=[]),
+            _escribir("tasks", "ESPERA", blockedBy=["ANTES"]),
+        ],
+    )
+
+
+def test_anotar_aplazar_y_quitar_su_propia_hija_si_se_puede(frenado: Mundo) -> None:
+    """Si las reglas cortan de más, no puede anotar en otras ni deshacer lo que ella creó."""
+    frenado.tarea("FECHA", start="2099-01-01")
+    frenado.tarea("PREGUNTA", question={"to": "yo", "text": "?"})
+    frenado.tarea("PLAN", kind="plan-epic")
+    frenado.tarea("MIYA2", epic="PLAN", owner="yo")
+    sesion = frenado.store.get("sessions", "auto")
+    assert sesion is not None
+    frenado.store.update("sessions", "auto", {"creadas": ["MIYA2"]}, sesion["version"])
+    assert cli_tablero._comprobar_manos(
+        frenado.store,
+        [
+            _escribir("tasks", "FECHA", start="2099-02-01", desc="aplazada"),
+            _escribir("tasks", "PREGUNTA", qlog=["nota"]),
+            _escribir("tasks", "PLAN", desc="nota"),
+            {"op": "delete", "collection": "tasks", "doc_id": "MIYA2"},
+        ],
+    )
+
+
+@pytest.mark.parametrize("tid", ["T-1", "NUEVA"])
+def test_una_tarea_automatica_no_vuelve_a_arrancar_lo_que_paro_la_persona(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tid: str
+) -> None:
+    """`dadaAt` es «la persona se la volvió a dar»: si lo escribe otra, se relanza sola."""
+    m.tarea("T-1")
+    m.store.set("sessions", "auto", {"launcher": True, "task": "OTRA"}, None)
+    monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("BANDEJA_SESSION", "auto")
+    op = "update" if tid == "T-1" else "set"
+    with pytest.raises(ValueError, match="dadaAt"):
+        cli_tablero._comprobar_manos(
+            m.store, [_escribir("tasks", tid, op, owner="yo", dadaAt="2099-01-01T00:00:00Z")]
+        )
+
+
+def _con_parada(m: Mundo) -> list[str]:
+    """`stop` como el del runner: deja parado el run de la sesión."""
+    paradas: list[str] = []
+
+    async def parar(sid: str) -> int:
+        paradas.append(sid)
+        m.acabar("stopped", solo=[sid])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    return paradas
+
+
+@pytest.mark.parametrize(
+    ("orden", "motivo"),
+    [
+        ({"tipo": "veto", "areas": ["legal"]}, "no se toca el área Legal"),
+        ({"tipo": "pausa", "objetivos": ["g"]}, "«Lanzar» está parado"),
+    ],
+)
+def test_un_veto_a_mitad_corta_la_tarea_dice_por_que_y_se_reanuda_al_quitarlo(
+    m: Mundo, orden: dict[str, Any], motivo: str
+) -> None:
+    """Si no corta, Claude sigue gastando en lo que la persona acaba de prohibir."""
+    m.store.set("goals", "g", {"scope": "web", "type": "goal", "title": "Lanzar"}, None)
+    m.tarea("T-1", goal="g", area="legal")
+    m.pasada()
+    sid = m.vivos()[0]
+    paradas = _con_parada(m)
+    puesta = _poner(m, **orden)
+    assert m.pasada()
+    assert paradas == [sid] and m.datos("T-1")["status"] == "frontier"
+    assert m.datos("T-1")["lastAction"]["summary"] == f"En pausa: {motivo}"
+    cfg, store = m.nucleo.cfg, m.store
+    ficha = automaticas.ficha(store, cfg, "T-1", m.ahora)
+    assert ficha == {"pausa": False, "suelta": False, "motivo": motivo}
+    assert _motivos(m) == {"T-1": motivo}
+    with pytest.raises(ValueError, match="No se puede reanudar"):
+        asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    assert not m.pasada(30)
+    directivas.retirar(store, puesta, "ya", m.ahora, "yo")
+    assert automaticas.ficha(store, cfg, "T-1", m.ahora)["reanudable"]
+    assert asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    assert m.vivos() == [sid] and m.datos("T-1")["status"] == "running"
+
+
+def test_un_veto_no_corta_lo_que_la_persona_esta_haciendo_ni_lo_ya_entregado(m: Mundo) -> None:
+    """Cortar su propio chat, o la revisión de algo hecho, pierde trabajo sin ahorrar nada."""
+    m.tarea("SUYA", area="legal")
+    m.tarea("HECHA", area="legal")
+    m.pasada()
+    m.pasada()
+    paradas = _con_parada(m)
+    m.entregar("HECHA")
+    m.store.set("sessions", "chat", {"task": "SUYA"}, None)
+    m.store.set("runs", "r-chat", {"session": "chat", "status": "running"}, None)
+    m.pasada()  # arranca la revisión de HECHA
+    _poner(m, tipo="veto", areas=["legal"])
+    m.pasada()
+    assert paradas == []
+
+
+def test_escribir_mientras_se_corta_otra_tarea_no_para_tu_mensaje(m: Mundo) -> None:
+    """Parar tarda: decidir con la foto de antes para el mensaje que la persona acaba de mandar."""
+    m.tarea("A", area="legal")
+    m.tarea("B", area="legal")
+    m.pasada()
+    m.pasada()
+    por_tarea = {m.datos(t)["lane"]["session"]: t for t in ("A", "B")}
+    paradas: list[str] = []
+
+    async def parar(sid: str) -> int:
+        paradas.append(sid)
+        if len(paradas) == 1:  # mientras para la primera, la persona escribe en la otra
+            (otra,) = set(por_tarea) - {sid}
+            run = {"session": otra, "status": "queued", "createdAt": "2099-01-01T00:00:00Z"}
+            m.store.set("runs", "r-persona", run, None)
+        m.acabar("stopped", solo=[sid])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    _poner(m, tipo="veto", areas=["legal"])
+    m.pasada()
+    assert len(paradas) == 1
+
+
+@pytest.mark.parametrize(
+    ("coll", "doc"), [("config", "bloqueos"), ("config", "relleno"), ("pausas", "T-1")]
+)
+def test_sin_la_variable_de_sesion_tampoco_se_quitan_las_pausas(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, coll: str, doc: str
+) -> None:
+    """Quitar `BANDEJA_SESSION` es una orden de una línea: la pausa no puede depender de ella."""
+    store = Store(tmp_path / "t.db")
+    store.set(coll, doc, {"todo": True}, None)
+    monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
+    for nombre in ("BANDEJA_SESSION", "BANDEJA_SESION"):
+        monkeypatch.delenv(nombre, raising=False)
+    base = ["tablero", "--coll", coll, "--id", doc, "--if-version", "1"]
+    for orden in (["update", "--data", '{"todo": false}'], ["set", "--data", "{}"], ["delete"]):
+        assert main([base[0], orden[0], *base[1:], *orden[1:]]) == cli_tablero.INVALIDO
+    lote = [{"op": "delete", "collection": coll, "doc_id": doc, "if_version": 1}]
+    assert main(["tablero", "batch", "--data", json.dumps(lote)]) == cli_tablero.INVALIDO
+    guardado = store.get(coll, doc)
+    assert guardado and guardado["data"] == {"todo": True}
+
+
+def test_de_una_directiva_por_tablero_solo_se_anota_lo_que_se_habla(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Sin la variable de sesión, cambiar o borrar un veto era una orden."""
+    store = Store(tmp_path / "t.db")
+    veto = {"scope": "web", "tipo": "veto", "areas": ["legal"], "estado": "vigente"}
+    store.set("directivas", "d", veto, None)
+    monkeypatch.setenv("BANDEJA_DB", str(tmp_path / "t.db"))
+    for nombre in ("BANDEJA_SESSION", "BANDEJA_SESION"):
+        monkeypatch.delenv(nombre, raising=False)
+    base = ["--coll", "directivas", "--id", "d", "--if-version", "1"]
+    for orden in (
+        ["update", *base, "--data", '{"estado": "retirada"}'],
+        ["update", *base, "--data", '{"areas": [], "discusion": {"abierta": true}}'],
+        ["set", *base, "--data", '{"discusion": {}}'],
+        ["delete", *base],
+        ["set", "--coll", "directivas", "--id", "otra", "--data", json.dumps(veto)],
+    ):
+        assert main(["tablero", *orden]) == cli_tablero.INVALIDO
+    lote = [{"op": "delete", "collection": "directivas", "doc_id": "d", "if_version": 1}]
+    assert main(["tablero", "batch", "--data", json.dumps(lote)]) == cli_tablero.INVALIDO
+    assert store.get("directivas", "otra") is None
+    nota = {"discusion": {"abierta": True}, "lastAction": {"by": "cos", "summary": "x"}}
+    assert main(["tablero", "update", *base, "--data", json.dumps(nota)]) == 0
+    guardada = store.get("directivas", "d")
+    assert guardada and guardada["data"] == {**veto, **nota}

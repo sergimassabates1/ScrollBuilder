@@ -19,11 +19,11 @@ from __future__ import annotations
 import math
 import threading
 import weakref
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import i18n, pesos, uso
+from bandeja import atascos, directo, i18n, pesos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, LIMITE_PROYECTO
 from bandeja.store import Store, VersionConflict
@@ -31,7 +31,6 @@ from bandeja.store import Store, VersionConflict
 COLECCION = "circulo"
 DOC = "limites"
 LIMITE_MAX = 100_000.0  # millones: por encima es un dedo de más, no un límite
-ACTIVO = timedelta(hours=2)
 # Los de la paleta de los gráficos y otros que se distinguen en claro y oscuro (sin morado).
 COLORES = ("#2a78d6", "#eb6834", "#1baf7a", "#b88a00", "#c9557a", "#00929e", "#8a9a3b", "#8a6f52")
 
@@ -69,44 +68,33 @@ def proyectos(cfg: Config, store: Store) -> list[dict[str, str]]:
 
 # --- las tareas ---------------------------------------------------------------------------------
 
+# Qué es cada tarea abierta para el círculo: `(id, tarea, estado, quién la lleva, dueño)` →
+# `(e, sin proceso)`, o None si no sale.
+Regla = Callable[[str, dict[str, Any], str, str, str], tuple[str, bool] | None]
 
-def tareas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
-    todas = {d["id"]: d["data"] for d in store.list("tasks")}
-    cerradas = {i for i, t in todas.items() if t.get("status") in ("done", "cancelled")}
-    con_run = {
-        str(d["data"].get("tarea"))
-        for d in store.query("runs", [("status", "in", ["queued", "running"])], sin=("steps",))
-    }
+
+def repartir(todas: Mapping[str, dict[str, Any]], regla: Regla) -> list[dict[str, Any]]:
+    """Las tareas abiertas de `todas` como entradas `{i, s, w, e, x?, sp?}`, según `regla`: el
+    cálculo del círculo, el mismo para quien ponga sus propias reglas."""
     out = []
     for id_, t in todas.items():
-        if id_ in cerradas:
+        st = directo.estado(t)
+        if st in ("done", "cancelled"):
             continue
-        estado = str(t.get("status") or "frontier")
-        crudo, crudos = t.get("lane"), t.get("blockedBy")
-        lane: dict[str, Any] = crudo if isinstance(crudo, dict) else {}
-        por = str(lane.get("by") or "")
-        if estado == "running" and t.get("kind") == "plan-epic" and not por:
+        lane: dict[str, Any] = t["lane"] if isinstance(t.get("lane"), dict) else {}
+        por = lane["by"] if isinstance(lane.get("by"), str) else ""
+        if st == "running" and t.get("kind") == "plan-epic" and not por:
             continue  # una epic abierta no es trabajo de nadie: lo son sus hijas
-        owner = str(t.get("owner") or "yo")
-        bloqueos: list[Any] = crudos if isinstance(crudos, list) else []
-        bloqueada = any(b != id_ and b in todas and b not in cerradas for b in bloqueos)
-        sin = False
-        if estado == "running":
-            latido = _fecha(lane.get("beatAt") or t.get("updatedAt") or t.get("startedAt"))
-            sin = id_ not in con_run and (latido is None or ahora - latido >= ACTIVO)
-            e = "a" if sin else "r"
-        elif estado in ("failed", "blocked-question"):
-            e = "a"
-        elif t.get("later") or bloqueada or (estado == "pending" and not bloqueos):
-            e = "b"
-        else:
-            e = "n"
+        owner = t["owner"] if isinstance(t.get("owner"), str) and t["owner"] else "yo"
+        que = regla(id_, t, st, por, owner)
+        if que is None:
+            continue
+        e, sin = que
         item: dict[str, Any] = {
             "i": id_,
             "s": str(t.get("scope") or ""),
             "w": (por or owner) if e in ("r", "a") else owner,
             "e": e,
-            "l": str(t.get("title") or id_),
         }
         if sin:
             item["sp"] = 1
@@ -118,6 +106,41 @@ def tareas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
         out.append(item)
     out.sort(key=lambda x: (x["s"], x["w"], x["e"], x["i"]))
     return out
+
+
+def calcular(store: Store, ahora: datetime) -> list[dict[str, Any]]:
+    todas = {d["id"]: d["data"] for d in store.list("tasks")}
+    cerradas = {i for i, t in todas.items() if directo.estado(t) in ("done", "cancelled")}
+    # Lo mismo que la lista «Trabajando ahora», para que el círculo y ella cuenten igual
+    con_run = directo.tareas_con_run(store)
+    en_marcha = directo.ids_en_marcha(store, ahora)
+    listadas = atascos.ids_sin_proceso(store, ahora, directo.sin_proceso(store, ahora, con_run))
+
+    def regla(id_: str, t: dict[str, Any], estado: str, por: str, owner: str) -> tuple[str, bool]:
+        if estado == "running":
+            # Se pinta en marcha solo lo que cuenta: una entregada sin revisor espera algo
+            # «sin proceso» son las de la lista de «En directo», ni una más
+            return "r" if id_ in en_marcha else "a", id_ in listadas
+        if estado in ("failed", "blocked-question"):
+            return "a", False
+        crudos = t.get("blockedBy")
+        bloqueos: list[Any] = crudos if isinstance(crudos, list) else []
+        bloqueada = any(b != id_ and b in todas and b not in cerradas for b in bloqueos)
+        if t.get("later") or bloqueada or (estado == "pending" and not bloqueos):
+            return "b", False
+        return "n", False
+
+    return repartir(todas, regla)
+
+
+def con_titulos(store: Store, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cada entrada con `l`, el título de hoy (una tarea borrada, su id)."""
+    titulos = {d["id"]: d["data"].get("title") for d in store.list("tasks")}
+    return [{**x, "l": str(titulos.get(x["i"]) or x["i"])} for x in items]
+
+
+def tareas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
+    return con_titulos(store, calcular(store, ahora))
 
 
 # --- el gasto y el límite -----------------------------------------------------------------------
@@ -273,6 +296,7 @@ def vista(cfg: Config, store: Store, ahora: datetime) -> dict[str, Any]:
     return {
         "proyectos": proyectos(cfg, store),
         "tareas": tareas(store, ahora),
+        "enMarcha": directo.en_marcha_por_proyecto(store, ahora),
         "semana": {"inicio": _iso(desde), "fin": _iso(fin)},
         "consumo": {k: round(v, 3) for k, v in consumo(store, ahora).items()},
         "limites": limites(store),

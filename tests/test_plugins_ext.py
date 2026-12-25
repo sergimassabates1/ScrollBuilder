@@ -11,8 +11,8 @@ from plugins_falsos import SHA, GhFalso, GitHubFalso, ServidorEstrellas, carpeta
 from starlette.testclient import TestClient
 
 from bandeja import app as nucleo
+from bandeja import i18n, plugins_ext
 from bandeja import plugins as m
-from bandeja import plugins_ext
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -566,3 +566,13 @@ def test_sin_el_permiso_no_hay_avisos_y_quitar_los_borra(tmp_path: Path) -> None
     plugins.quitar("mio")  # conservando sus datos
     plugins.instalar_carpeta(mio)
     assert plugins.avisos_vencidos(time.time() + 70) == []
+
+
+def test_el_puente_dice_el_idioma_de_la_app():
+    antes = i18n.idioma()
+    try:
+        for idioma in ("es", "en"):
+            i18n.fijar(idioma)
+            assert f'window.bandejaIdioma="{idioma}"' in plugins_ext.con_puente("<p>")
+    finally:
+        i18n.fijar(antes)

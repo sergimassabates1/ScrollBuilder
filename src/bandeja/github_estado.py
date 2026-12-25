@@ -40,7 +40,7 @@ def _entorno() -> dict[str, str]:
     }
 
 
-def ejecutar(argv: Sequence[str], entrada: str = "") -> tuple[int, str]:
+def ejecutar(argv: Sequence[str], entrada: str = "", plazo: float | None = None) -> tuple[int, str]:
     """`(código, salida)`, o `(código, error)` si falla; 127 sin el programa y 124 sin respuesta."""
     try:
         # En su propio grupo: al agotar el plazo también muere lo que haya lanzado (git → helper).
@@ -60,7 +60,7 @@ def ejecutar(argv: Sequence[str], entrada: str = "") -> tuple[int, str]:
     except OSError:
         return 124, ""
     try:
-        salida, error = p.communicate(entrada, timeout=PLAZO_S)
+        salida, error = p.communicate(entrada, timeout=plazo or PLAZO_S)
     except subprocess.TimeoutExpired:
         with contextlib.suppress(OSError):
             os.killpg(p.pid, signal.SIGKILL)

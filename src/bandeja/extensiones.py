@@ -47,6 +47,7 @@ from bandeja.llamada import ganchos
 if TYPE_CHECKING:
     from starlette.routing import BaseRoute
 
+    from bandeja.cancelar import Reglas as ReglasCancelar
     from bandeja.config import Config
     from bandeja.demos import DemoPropia
     from bandeja.integraciones import Integracion
@@ -208,6 +209,61 @@ class PaqueteClaude:
         return tuple(orden for orden, _ in self.skills)
 
 
+@dataclass(frozen=True)
+class AjustesProyecto:
+    """Lo propio de una instalación en «Ajustes, Por proyecto» (`bandeja.ajustes_proyecto_web`)."""
+
+    # `(nucleo, id, ficha del proyecto, detalle)` → claves que se suman al detalle (sus
+    # `versiones` se unen a las que ya van).
+    detalle: Callable[[Nucleo, str, dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None
+    # `(nucleo, id, ficha)` → claves de su fila de la lista (pueden cambiar `propios`).
+    fila: Callable[[Nucleo, str, dict[str, Any]], dict[str, Any]] | None = None
+    # La lista son los proyectos del tablero, sin añadir los de la config que no tengan ficha.
+    solo_tablero: bool = False
+
+
+@dataclass(frozen=True)
+class Mandos:
+    """Los mandos de «En directo» (`bandeja.directo_mandos`) sobre un lanzador propio."""
+
+    # `{apagado, bloqueos: {scopes, proyectos: [{id, nombre, sinRepo?, aviso?}]}, pausadas, ficha,
+    # crea}`: `ficha` pone «Pausar» en la ficha de la tarea y `crea` dice que además crea tareas
+    ver: Callable[[Nucleo], dict[str, Any]]
+    apagar: Callable[[Nucleo, Any, datetime], Awaitable[dict[str, Any]]]
+    bloquear: Callable[[Nucleo, dict[str, Any], datetime], object]
+    pausar: Callable[[Nucleo, str, datetime], Awaitable[dict[str, Any]]]
+    reanudar: Callable[[Nucleo, str, datetime], Awaitable[dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class Concurrencia:
+    """La franja de tareas a la vez (`bandeja.directo_concurrencia`) sobre un lanzador propio."""
+
+    # `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha, …}, estado, uso}`; `{}`, no
+    # sale
+    ver: Callable[[Nucleo, datetime], dict[str, Any]]
+    # `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian; ValueError si no valen
+    guardar: Callable[[Nucleo, dict[str, Any], datetime], object]
+
+
+@dataclass(frozen=True)
+class Directo:
+    """Lo propio de una instalación en «En directo» (`bandeja.directo`); lo que no dé queda como en
+    el paquete."""
+
+    # Cómo llamar a la persona en las filas de sus conversaciones; None, «Tú».
+    yo: str | None = None
+    # `(nucleo, ahora, en_marcha, tareas_con_run)` → `{motivo, …}`: por qué su lanzador no arranca
+    # más, en una frase.
+    por_que: Callable[[Nucleo, datetime, int, set[str]], dict[str, Any]] | None = None
+    # `(tarea, ahora)`: si un recordatorio ya espera a la persona.
+    toca: Callable[[dict[str, Any], datetime], bool] | None = None
+    # Parar, seguir y pausar; None, los de las tareas automáticas del paquete.
+    mandos: Mandos | None = None
+    # Las tareas a la vez; None, las de las tareas automáticas del paquete.
+    concurrencia: Concurrencia | None = None
+
+
 @dataclass
 class Extension:
     nombre: str
@@ -267,6 +323,13 @@ class Extension:
     # Demos que esta extensión enciende a su manera (con invitaciones, turno de GPU…): salen en la
     # vista Demos, en la fila de su proyecto, con el mismo botón (`bandeja.demos.DemoPropia`).
     demos: Callable[[Nucleo], Sequence[DemoPropia]] | None = None
+    # Lo suyo en «En directo» (`Directo`).
+    directo: Directo | None = None
+    # Lo suyo en «Ajustes, Por proyecto».
+    ajustes_proyecto: AjustesProyecto | None = None
+    # Lo suyo al cancelar una tarea (`bandeja.cancelar.Reglas`). El nombre de la persona sale de
+    # `directo.yo`.
+    al_cancelar: ReglasCancelar | None = None
     # Lo que quiere oír de las conversaciones del usuario: se pregunta en cada run (lo que escucha
     # puede cambiar sin reiniciar) y vale también en los chats sin proyecto.
     escucha: Callable[[], Escucha | None] | None = None
@@ -289,6 +352,9 @@ class Extension:
     # «Yo leo GitHub»: la instalación ya rellena `git` en las tareas y decide cuándo se cierran.
     # Ni la lectura de serie (`bandeja.git_tareas`) corre ni su regla de cierre.
     sigue_git: bool = False
+    # «Yo sirvo `/api/ci`»: la instalación tiene su propia lectura de Comprobaciones (puede partir
+    # de `bandeja.ci.leer`) y la ruta de serie no se pone.
+    sirve_ci: bool = False
 
     def __post_init__(self) -> None:
         _valida_id(self.nombre, "extensión")
@@ -591,6 +657,27 @@ class Registro:
     def lanza_tareas(self) -> bool:
         """¿Alguna extensión cargada lanza las tareas? Se pregunta cada vez: nunca dos."""
         return any(e.lanza_tareas for e in self.extensiones)
+
+    def sirve_ci(self) -> bool:
+        """¿Alguna extensión cargada sirve su propia `/api/ci`?"""
+        return any(e.sirve_ci for e in self.extensiones)
+
+    def directo(self) -> Directo:
+        """Lo de «En directo» de la primera extensión que lo dé; sin ninguna, lo del paquete."""
+        return next((e.directo for e in self.extensiones if e.directo is not None), Directo())
+
+    def ajustes_proyecto(self) -> AjustesProyecto:
+        """Lo de la primera extensión que lo dé; sin ninguna, lo del paquete."""
+        return next(
+            (e.ajustes_proyecto for e in self.extensiones if e.ajustes_proyecto is not None),
+            AjustesProyecto(),
+        )
+
+    def al_cancelar(self) -> ReglasCancelar:
+        """Lo de cancelar de la primera extensión que lo dé; sin ninguna, lo del paquete."""
+        from bandeja.cancelar import REGLAS  # aquí: `cancelar` importa medio núcleo
+
+        return next((e.al_cancelar for e in self.extensiones if e.al_cancelar is not None), REGLAS)
 
     def sigue_git(self) -> bool:
         """¿Alguna extensión cargada ya lleva el GitHub de las tareas?"""

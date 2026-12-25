@@ -33,6 +33,13 @@ def sembrar(store: Store) -> None:
             if k == 1:
                 tarea["priority"] = 1
             store.set("tasks", f"{pid.upper()}-{k + 1}", tarea, None)
+        hecha = [{"status": "done", "at": iso(2)}]
+        store.set(
+            "tasks",
+            f"{pid.upper()}-HECHA",
+            {"scope": pid, "title": "Hecha", "status": "done", "timeline": hecha},
+            None,
+        )
         store.set("sessions", f"ses-{pid}", {"scope": pid, "title": nombre}, None)
         usados = {"input": 900_000 - 250_000 * n, "output": 300_000}
         run = {"session": f"ses-{pid}", "status": "done", "createdAt": iso(1)}
@@ -59,6 +66,8 @@ def test_circulo_y_limites(tmp_path: Path, ancho: int) -> None:
         res = guion("circulo_navegador.js", url, carpeta_capturas(tmp_path), extra=[str(ancho)])
     assert res["errores"] == []
     assert res["celdas"] == 14 + 11 + 8
+    assert res["aMedias"] == ["app", "12"]
+    assert res["movimiento"].endswith(": 3 terminadas")  # sin ceros de más
     assert res["circuloEntero"] and res["sinScrollLateral"]
     assert res["resumen"] == "1 con límite · 1 al tope"
     assert "al tope" in res["fila"]
@@ -66,3 +75,27 @@ def test_circulo_y_limites(tmp_path: Path, ancho: int) -> None:
     assert res["filtrado"] == "blog"
     assert "3 proyectos" in res["resumenDirecto"]
     assert circulo.limites(store) == {"tienda": 0.5}
+
+
+def test_sin_tareas_se_puede_subir_un_limite_gastado(tmp_path: Path) -> None:
+    (tmp_path / "tienda").mkdir()
+    cfg = Config.model_validate(
+        {
+            "data_dir": tmp_path / "datos",
+            "auth_path": tmp_path / "auth.json",
+            "proyectos": {"tienda": {"repo": str(tmp_path / "tienda"), "name": "Tienda"}},
+        }
+    )
+    store = Store(tmp_path / "t.db")
+    store.set("sessions", "s", {"scope": "tienda"}, None)
+    ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    tokens = {"claude-sonnet-5-5": {"input": 900_000, "output": 300_000}}
+    run = {"session": "s", "status": "done", "createdAt": ahora, "tokens": tokens}
+    store.set("runs", "r", run, None)
+    circulo.fijar(cfg, store, "tienda", 0.5)
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
+        carpeta = carpeta_capturas(tmp_path)
+        res = guion("circulo_vacio_navegador.js", url, carpeta, extra=["390"])
+    assert res == {"resumen": "1 con límite · 1 al tope", "errores": []}
+    assert circulo.limites(store) == {"tienda": 9}

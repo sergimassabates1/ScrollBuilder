@@ -1,4 +1,4 @@
-/* Vista «Registro de llamadas». Solo los tokens de bandeja/DESIGN.md, .btn y .pill; el color marca
+/* Vista «Registro de llamadas». Solo los tokens de DESIGN.md, .btn y .pill; el color marca
    estado (error, mejora, voto). En el móvil la lista y el detalle se apilan. */
 .llv{display:flex;flex-direction:column;gap:12px;max-width:1100px;margin:0 auto;padding:16px 16px 28px;min-width:0}
 .llv-cab{display:flex;align-items:flex-start;gap:8px}

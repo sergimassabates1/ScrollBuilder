@@ -35,17 +35,18 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   const alto = async (l) => (await p.getByRole("switch", { name: `Reporte ${l} de Demo` }).boundingBox()).y;
   out.alineados = (await alto("semanal")) === (await alto("mensual"));
   out.anchoReportes = await cabe();
+  out.objetivo = await p.locator(".rep-rep .rep-obj").first().textContent();
 
   await p.evaluate(() => BandejaExt.irA("objetivos"));
   await p.getByRole("textbox", { name: "Objetivo del mes en Demo" }).fill("Vender las primeras 10 unidades");
-  await p.locator(".obj-p > .obj-alta button").click();
+  await p.locator(".obj-nuevo .obj-alta button").click();
   await p.getByRole("button", { name: "+ Semana" }).click();
   await p.getByRole("textbox", { name: "Objetivo de la semana en Demo" }).fill("Página de compra publicada");
   await p.locator(".obj-o.mes .obj-alta button").click();
   await p.waitForSelector(".obj-o.semana");
-  await p.locator(".obj-sin summary").click();
+  await p.locator(".obj-sueltas summary").click();
   await p.getByRole("combobox", { name: "Objetivo de Escribir el correo de aviso" }).selectOption({ label: "Semana: Página de compra publicada" });
-  await p.waitForSelector(".obj-o.semana .obj-tarea");
+  await p.waitForSelector(".obj-o.mes .obj-tarea");
   out.mes = await p.locator(".obj-o.mes > .obj-cab .obj-n").textContent();
   await foto("3-objetivos");
   out.anchoObjetivos = await cabe();
@@ -64,6 +65,25 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.trasFallo = await ficha.evaluate((s) => s.selectedOptions[0].textContent);
   out.aviso = await p.locator(".sheet .obj-ficha [role=alert]").textContent();
   await foto("5-ficha-fallo");
+
+  // El reporte se abre en un chat: el primer mensaje va a la ruta del reporte, que le da el contexto.
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => BandejaExt.irA("reportes"));
+  await p.getByRole("button", { name: "Preguntar en un chat" }).first().click();
+  const cuadro = p.locator("textarea:visible").last();
+  await cuadro.fill("¿Qué falta?");
+  await foto("6-chat");
+  // La primera respuesta se pierde: la web reintenta sola y el PC no puede preguntar dos veces.
+  let intentos = 0;
+  await p.route(/\/preguntar$/, async (r) => {
+    if (intentos++ === 0) { await r.fetch(); return r.abort("connectionreset"); }
+    return r.continue();
+  });
+  const enviado = p.waitForResponse((r) => /\/api\/informes\/.+\/preguntar$/.test(r.url()) && r.ok());
+  await cuadro.press(movil ? "Control+Enter" : "Enter");
+  await enviado;
+  out.intentos = intentos;
+  await foto("7-chat-enviado");
   out.errores = errores;
   console.log(JSON.stringify(out));
   await b.close();

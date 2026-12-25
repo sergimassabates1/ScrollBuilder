@@ -5,12 +5,20 @@ El planificador llama a `pasada`, que junta piezas que ya existen (`bandeja.tare
 `revision`) y les pone los frenos:
 
 - **Nunca dos lanzadores:** si una extensión cargada declara `lanza_tareas`, aquí no se hace nada.
+- **Reparto entre proyectos:** con dos o más encendidos, el siguiente hueco es del que va más
+  atrasado respecto a su parte (`bandeja.cuotas`, `config/reparto`); sin nada elegido, a partes
+  iguales. Lo que uno no puede gastar lo aprovechan los demás; a 0 %, nada.
 - **Apagado:** sin proyectos encendidos ni nada a medias, solo se leen sus dos documentos.
-- **A la vez:** de 1 a 3, contando las revisiones y lo que ya corre (`ciclo.en_marcha`).
+- **A la vez:** de 1 a 3, o más si la persona pone un máximo propio (`config/concurrencia`),
+  contando las revisiones y lo que ya corre (`ciclo.en_marcha`).
+- **Equipo:** por encima de 3, o con un tope de RAM o de GPU puesto, no arranca lo que no cabe.
+- **Apagado total** (`bandeja.apagado`): además de no arrancar, para lo que corre y no revisa.
 - **Uso:** no arranca nada al llegar al límite semanal elegido, con la ventana de 5 h agotada ni
   sin un dato de uso reciente. Solo se lanza con Claude, que es de quien se mide el uso.
-- **Reparto** (apagado de serie): encendido, tampoco arranca nada con el uso semanal por encima de
-  la parte del límite que toca a esa altura de la semana (`parte_que_toca`).
+- **Repartir en la semana** (apagado de serie): encendido, tampoco arranca nada con el uso semanal
+  por encima de la parte del límite que toca a esa altura de la semana (`parte_que_toca`).
+- **Veto u objetivo parado puesto a mitad:** lo automático que corre se corta y queda en pausa,
+  con el motivo. No se reanuda mientras la orden siga puesta.
 - **Intentos:** 3 por tarea y 3 revisiones por trabajo; al llegar, una pregunta al usuario, y su
   respuesta abre una cuenta nueva. Cuenta toda conversación que llegó a trabajar, falle por lo que
   falle. La que no llegó no gasta intento: sin sesión de Claude no tiene tope; por otra cosa, a la
@@ -33,8 +41,8 @@ Una tarea solo es de Claude si tiene `owner`: el usuario se la da o se la quita 
 `cambiar_de_manos`.
 
 Dos documentos de `config`, ambos cerrados a `bandeja tablero`: `automaticas` (lo que elige el
-usuario) y `automaticas-estado` (lo que apunta el lanzador: proyectos con algo a medias, a quién le
-tocó y la espera tras un fallo de la instalación).
+usuario) y `automaticas-estado` (lo que apunta el lanzador: proyectos con algo a medias y la espera
+tras un fallo de la instalación).
 """
 
 from __future__ import annotations
@@ -42,12 +50,30 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from bandeja import areas, bloqueos, ciclo, directivas, i18n, modelos, pausas, revision, tareas, uso
+from bandeja import (
+    apagado,
+    areas,
+    atascos,
+    bloqueos,
+    ciclo,
+    concurrencia,
+    cuotas,
+    directivas,
+    i18n,
+    modelo_tarea,
+    modelos,
+    pausas,
+    recursos,
+    revision,
+    tareas,
+    uso,
+)
 from bandeja.config import Config
 from bandeja.esperas import esperando_del_store
 from bandeja.extensiones import Nucleo, Registro
@@ -81,14 +107,25 @@ PREGUNTA = "automaticas-"  # el id de la pregunta de un tope empieza así
 ESPERAS_MIN = (15, 30, 60)  # sin arrancar nada, tras cada fallo seguido de la instalación
 ESPERA_TAREA = timedelta(minutes=10)  # la misma tarea, tras un fallo
 FALLANDO = "fallando"
+# Para calcular qué cabe en el equipo (prudente: un `claude` ocupa menos, sus comandos no)
+GB_POR_TAREA = 1.0
+RAM_LIBRE_GB = 2.0  # nunca se baja de aquí
+PARTE_LIBRE = 0.2  # sin un tope de RAM propio, se deja libre esta parte de la memoria
+CARGA_MAX = 1.0  # carga a 1 min por CPU
 
 SIN_DATO = "sin_dato"
 AL_LIMITE = "limite"
 AGOTADA = "agotada"
 RITMO = "ritmo"
 SIN_FECHA = "sin_fecha"  # con reparto y sin saber cuándo se renueva la semana
+SIN_REPARTO = "reparto"  # todos los proyectos encendidos a 0 %
 
 SEMANA = timedelta(days=7)
+# Lo que se le apunta a un run que sigue vivo (aún no ha dicho cuánto gasta), en tokens ponderados:
+# sin esto, un proyecto recién lanzado parecería no haber gastado nada y se llevaría todo el hueco.
+# Es lo que la extensión de la que sale este lanzador espera que gaste una tarea de tamaño M (0,6
+# millones), medido sobre sus runs.
+TOKENS_DE_UN_RUN = 600_000.0
 MARGEN_INICIAL = 1 / 7  # con reparto, el primer día cuenta entero desde el principio
 
 _CIERRE = (
@@ -171,7 +208,7 @@ def guardar(
 # --- los frenos ----------------------------------------------------------------------------------
 
 
-def parte_que_toca(limite: int, resets: Any, ahora: datetime) -> float | None:
+def parte_que_toca(limite: float, resets: Any, ahora: datetime) -> float | None:
     """La parte del límite (fracción 0-1 de la ventana semanal) que se puede llevar gastada a
     estas alturas: límite por lo transcurrido de los 7 días que acaban en `resets`.
 
@@ -187,7 +224,7 @@ def parte_que_toca(limite: int, resets: Any, ahora: datetime) -> float | None:
 
 
 def freno(
-    store: Store, ahora: datetime, limite: int, modelo: str = "", *, repartir: bool = False
+    store: Store, ahora: datetime, limite: float, modelo: str = "", *, repartir: bool = False
 ) -> str | None:
     """Por qué el uso de la suscripción no deja arrancar nada; None si deja."""
     dato = uso.leer(store, ahora)
@@ -203,14 +240,58 @@ def freno(
         parte = parte_que_toca(limite, semana.get("resetsAt"), ahora)
         if parte is None:
             return SIN_FECHA  # sin saber cuándo se renueva no se sabe qué toca
-        if float(semana.get("utilization") or 0) >= parte:
+        # Por debajo de la media que puso la persona, el reparto en la semana no frena.
+        if float(semana.get("utilization") or 0) >= parte and not _bajo_la_media(store):
             return RITMO
     return None
+
+
+def _bajo_la_media(store: Store) -> bool:
+    media = concurrencia.objetivos(store)[1]
+    return media > 0 and ciclo.en_marcha(store) < media
 
 
 def _esperando(espera: Mapping[str, Any], ahora: datetime) -> bool:
     hasta = instante_o_none(espera.get("hasta"))
     return hasta is not None and ahora < hasta
+
+
+def a_la_vez(store: Store) -> int:
+    """Cuántas a la vez valen ahora: el máximo de `config/concurrencia` o, sin él, el de Ajustes."""
+    propio = concurrencia.propios(store).max
+    return leer(store).a_la_vez if propio is None else propio
+
+
+def limite_semanal(store: Store) -> float:
+    """El % de la semana al que se para: el techo de `config/concurrencia` o el de Ajustes."""
+    techo = concurrencia.propios(store).techo
+    return leer(store).limite if techo is None else round(techo * 100, 2)
+
+
+def sitio_en_el_equipo(store: Store) -> tuple[int | None, str | None]:
+    """(cuántas tareas nuevas caben, qué lo limita). (None, None) si no se mira el equipo: hasta 3 a
+    la vez y sin topes puestos, o sin dato de sus recursos."""
+    propio = concurrencia.propios(store)
+    mirar = a_la_vez(store) > concurrencia.DE_SERIE
+    if not (mirar or propio.ram_max_gb is not None or propio.gpu_max_gb is not None):
+        return None, None
+    lectura = recursos.leer()
+    if lectura is None:
+        return None, None
+    if recursos.gpu_llena(lectura, propio.gpu_max_gb):
+        return 0, "gpu"
+    if not mirar and propio.ram_max_gb is None:
+        return None, None
+    total = lectura.mem_total_gb or 0.0
+    cupo = recursos.cupo(
+        lectura,
+        por_run_gb=GB_POR_TAREA,
+        reserva_gb=max(RAM_LIBRE_GB, total * PARTE_LIBRE),
+        max_load=CARGA_MAX,
+        ram_max_gb=propio.ram_max_gb,
+        suelo_gb=RAM_LIBRE_GB,
+    )
+    return cupo.n, cupo.motivo.lower()
 
 
 # --- lo que se lee del tablero -------------------------------------------------------------------
@@ -290,6 +371,7 @@ class _Foto:
     relleno: bool
     en_pausa: set[str]  # las que tienen un documento `pausas/<tarea>`
     ilegibles: list[Doc]  # directivas guardadas que no se entienden
+    sin_parte: frozenset[str] = frozenset()  # encendidos a 0 % en el reparto (`_sin_parte`)
 
     def ultimo(self, sid: str) -> dict[str, Any]:
         runs = self.runs.get(sid)
@@ -454,28 +536,87 @@ _VISIBLES = {
 
 def motivo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> str | None:
     """Por qué no se arranca esta tarea de un proyecto encendido; None si está lista. Es la única
-    condición: la usan el lanzador y lo que enseña la pantalla."""
+    condición: la usan el lanzador y lo que enseñan las pantallas."""
+    causa = _motivo_y_grupo(foto, task, ahora)
+    return causa[0] if causa else None
+
+
+# En qué grupo caen los motivos de `bandeja.tareas`; el resto, en «otras causas»
+_GRUPO_DE = {
+    tareas.Textos().pausada: tareas.APARCADA,
+    "later (aparcada)": tareas.APARCADA,
+    tareas.Textos().espera: tareas.ESPERA_PERSONA,
+    "espera visual": tareas.ESPERA_PERSONA,
+    "bloqueada por otra tarea": tareas.ESPERA_OTRA,
+    "empieza más tarde": tareas.MAS_TARDE,
+}
+
+
+def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple[str, str] | None:
+    """`motivo` y el grupo en el que se cuenta."""
     suyo = foto.persona(task["id"]) or {}
     if suyo.get("status") == "stopped":
-        return i18n.t("la paraste tú")  # hasta que la vuelva a dar
+        return i18n.t("la paraste tú"), tareas.APARCADA  # hasta que la vuelva a dar
     if foto.con_persona(task["id"], ahora):
-        return i18n.t("la estás trabajando tú")
+        return i18n.t("la estás trabajando tú"), tareas.OTRA_CAUSA
+    # Cortada a medias por un veto o un objetivo parado: se dice eso, no solo «en pausa»
+    if task["id"] in foto.en_pausa and (por_que := foto.vista.bloqueo(task)) is not None:
+        return por_que, tareas.APARCADA
     reglas: tareas.Reglas[_Tablero] = tareas.Reglas(veto_antes=lambda t, _: foto.vista.bloqueo(t))
     dia = ahora.astimezone().date()
     crudo = motivo_no_lista(task, foto.tablero, ahora, dia, reglas)
     if crudo == "bloqueada por otra tarea":
-        return i18n.t("espera a {0}").format(_bloqueadoras(foto, task))
+        return i18n.t("espera a {0}").format(_bloqueadoras(foto, task)), tareas.ESPERA_OTRA
     if crudo is not None:
-        return i18n.t(_VISIBLES.get(crudo, crudo))
+        vetada = crudo == foto.vista.bloqueo(task)
+        grupo = tareas.APARCADA if vetada else _GRUPO_DE.get(crudo, tareas.OTRA_CAUSA)
+        return i18n.t(_VISIBLES.get(crudo, crudo)), grupo
     if foto.bloqueos.todo:
-        return i18n.t("todo en pausa")
+        return i18n.t("todo en pausa"), tareas.APARCADA
     if foto.bloqueos.bloquea(str(task.get("scope"))):
-        return i18n.t("proyecto en pausa")
+        return i18n.t("proyecto en pausa"), tareas.APARCADA
+    if task.get("scope") in foto.sin_parte:
+        return i18n.t("su parte del reparto es 0 %"), tareas.SIN_PARTE
     if not foto.relleno and not foto.vista.en_foco(task):
         metas = sorted(foto.vista.foco(str(task.get("scope"))))
         nombres = ", ".join(f"«{foto.vista.titulo(g)}»" for g in metas)
-        return i18n.t("este proyecto está centrado en {0}").format(nombres)
+        return i18n.t("este proyecto está centrado en {0}").format(nombres), tareas.APARCADA
     return None
+
+
+def _recien_fallada(foto: _Foto, sids: list[str], ahora: datetime) -> bool:
+    fin = foto.fallo(sids)
+    return fin is not None and ahora - fin < ESPERA_TAREA
+
+
+def _causa(
+    foto: _Foto, task: dict[str, Any], registro: Registro, ahora: datetime
+) -> tuple[str, str] | None:
+    """Por qué la siguiente pasada no puede coger esta tarea, y su grupo; None si está lista. Suma
+    a `motivo` lo demás que el lanzador mira antes de elegir: es lo que enseñan las pantallas."""
+    if causa := _motivo_y_grupo(foto, task, ahora):
+        return causa
+    if foto.cuenta_trabajo(task["id"]).al_tope():
+        return i18n.t("ha llegado al tope de intentos"), tareas.OTRA_CAUSA
+    if _recien_fallada(foto, foto.trabajos(task["id"]), ahora):
+        return i18n.t("falló hace poco: la reintento en unos minutos"), tareas.FALLO_RECIENTE
+    if registro.frena_run(foto.store, {"scope": task["scope"]}) is not None:
+        return i18n.t("su proyecto ha llegado a un límite"), tareas.EN_LIMITE
+    return None
+
+
+def _disponibles(
+    foto: _Foto, scopes: set[str], registro: Registro, ahora: datetime
+) -> list[dict[str, Any]]:
+    """Las listas que la siguiente pasada puede coger (las que cuentan las pantallas)."""
+    out = []
+    for task in _listas(foto, scopes, ahora):
+        try:
+            if _causa(foto, task, registro, ahora) is None:
+                out.append(task)
+        except Exception:  # una tarea mal escrita no para a las demás
+            log.exception("%s: no se pudo mirar si está lista", task.get("id"))
+    return out
 
 
 def _bloqueadoras(foto: _Foto, task: Mapping[str, Any]) -> str:
@@ -503,10 +644,220 @@ def _listas(foto: _Foto, scopes: set[str], ahora: datetime) -> list[dict[str, An
     return out
 
 
-def _orden(task: Mapping[str, Any]) -> tuple[int, str, str]:
-    """Por prioridad (1 la más alta; sin ella, la última) y luego la más antigua."""
+def _limite_de(task: Mapping[str, Any]) -> str:
+    """La fecha límite como `AAAA-MM-DD`; lo que no se entienda cuenta como sin fecha (detrás)."""
+    try:
+        return date.fromisoformat(task["due"][:10]).isoformat()
+    except (KeyError, TypeError, ValueError):
+        return "9999"
+
+
+def _orden(task: Mapping[str, Any]) -> tuple[int, str, str, str]:
+    """Por prioridad (1 la más alta; sin ella, la última), la fecha límite más cercana (sin ella,
+    detrás) y la más antigua."""
     prioridad = _entero(task.get("priority"), (1, 2, 3)) or 4
-    return prioridad, str(task.get("createdAt") or task.get("updatedAt") or ""), str(task["id"])
+    creada = str(task.get("createdAt") or task.get("updatedAt") or "")
+    return prioridad, _limite_de(task), creada, str(task["id"])
+
+
+# --- el reparto entre proyectos ------------------------------------------------------------------
+
+
+def partes(store: Store, activos: Iterable[str]) -> dict[str, float]:
+    """La parte (0-1) de cada proyecto encendido: la elegida o, sin ella, a partes iguales."""
+    return cuotas.efectivas(_elegido(store), sorted(activos))
+
+
+def _elegido(store: Store) -> dict[str, float]:
+    try:
+        return cuotas.vigente(store)
+    except (AttributeError, TypeError, ValueError):
+        log.warning("automáticas: el reparto guardado no se entiende; a partes iguales")
+        return {}
+
+
+def _sin_parte(store: Store, activos: set[str]) -> frozenset[str]:
+    return frozenset(s for s, p in partes(store, activos).items() if p <= 0)
+
+
+def inicio_de_semana(store: Store, ahora: datetime) -> datetime:
+    """Desde cuándo se cuenta lo gastado: la semana de la suscripción o, sin su fecha de
+    renovación, los últimos 7 días."""
+    semana = uso.leer(store, ahora)["windows"].get(uso.VENTANA_SEMANAL) or {}
+    renueva = uso.fecha(semana["resetsAt"]) if semana.get("resetsAt") else None
+    if renueva is None or not timedelta(0) < renueva - ahora <= SEMANA:
+        return ahora - SEMANA
+    return renueva - SEMANA
+
+
+def _gastado(foto: _Foto, desde: datetime) -> dict[str, cuotas.Gasto]:
+    """Lo que han gastado las tareas automáticas (trabajo y revisiones) de cada proyecto desde
+    `desde`. Lo que la persona conversa a mano no cuenta."""
+    runs: list[tuple[str, str | None, float]] = []
+    for sid, sesion in foto.sesiones.items():
+        if sid not in foto.runs:
+            continue
+        scope = str(sesion.get("scope") or "")
+        for doc in foto.automaticos(sid):
+            run = doc["data"]
+            creado = instante_o_none(run.get("createdAt"))
+            if creado is None or creado < desde:
+                continue
+            tokens = cuotas.tokens_de_run(run)
+            if run.get("status") in ciclo.VIVOS:
+                tokens = max(tokens, TOKENS_DE_UN_RUN)
+            tarea = sesion.get("task") or sesion.get("review")
+            runs.append((scope, str(tarea) if tarea else None, tokens))
+    return cuotas.sumar(runs)
+
+
+class RepartoCambiado(ValueError):
+    """Los proyectos encendidos ya no son los que la persona tenía delante."""
+
+
+def guardar_reparto(store: Store, cfg: Config, cambios: Mapping[str, Any], ahora: datetime) -> None:
+    """Lo que la persona elige del reparto: `pct` (`{proyecto: %}` de los encendidos, que suman
+    100; None, a partes iguales) y `cartaSemanal` (preguntárselo cada semana en el Feed).
+    ValueError si algo no vale."""
+    if desconocidos := sorted(set(cambios) - {"pct", "cartaSemanal"}):
+        raise ValueError(i18n.t("Campo desconocido: {0}").format(", ".join(desconocidos)))
+    activos = {x for x in leer(store).proyectos if x in cfg.scopes}
+    carta = cambios.get("cartaSemanal")
+    if carta is not None and not isinstance(carta, bool):
+        raise ValueError(i18n.t("cartaSemanal: sí o no"))
+    fracciones: dict[str, float] | None = None
+    pct = cambios.get("pct")
+    if pct is not None:
+        if not isinstance(pct, dict) or set(pct) != activos:
+            raise RepartoCambiado(i18n.t("Los proyectos encendidos han cambiado: vuelve a mirar."))
+        if not all(type(v) in (int, float) and 0 <= v <= 100 for v in pct.values()):
+            raise ValueError(i18n.t("Cada porcentaje va de 0 a 100."))
+        if abs(sum(pct.values()) - 100) > 0.1:
+            raise ValueError(i18n.t("Los porcentajes tienen que sumar 100."))
+        total = sum(pct.values())
+        fracciones = {s: v / total for s, v in pct.items()}
+        cuotas.fijar(store, fracciones, ahora=ahora, conocidos=cfg.scopes, semana=semana_de(ahora))
+
+    iguales = "pct" in cambios and pct is None
+
+    def cambiar(data: dict[str, Any]) -> None:
+        if iguales:
+            if data.get("vigente"):
+                data["historial"] = [*cuotas.historial(data), data["vigente"]]
+            data["vigente"] = None
+        if carta is not None:
+            data["cartaSemanal"] = carta
+
+    if iguales or carta is not None:
+        cuotas.escribir(store, cambiar)
+
+
+def semana_de(ahora: datetime) -> str:
+    """La semana del calendario («2026-W52»): la carta sale como mucho una vez en cada una."""
+    año, semana, _ = ahora.astimezone().isocalendar()
+    return f"{año}-W{semana:02d}"
+
+
+def _enteros(pct: Mapping[str, float]) -> dict[str, int]:
+    """A porcentajes enteros que siguen sumando lo mismo (restos mayores)."""
+    exactos = {s: p * 100 for s, p in pct.items()}
+    out = {s: int(v + 1e-9) for s, v in exactos.items()}
+    faltan = round(sum(exactos.values())) - sum(out.values())
+    for s in sorted(out, key=lambda s: (-(exactos[s] - out[s]), s))[: max(faltan, 0)]:
+        out[s] += 1
+    return out
+
+
+def estado_del_reparto(store: Store, activos: set[str]) -> dict[str, Any] | None:
+    """Lo que enseñan Ajustes y la carta; None con menos de dos proyectos encendidos."""
+    if len(activos) < 2:
+        return None
+    datos, _ = cuotas.leer(store)
+    return {
+        "pct": _enteros(partes(store, activos)),
+        "elegido": bool(_elegido(store)),
+        "cartaSemanal": datos.get("cartaSemanal") is True,
+    }
+
+
+def _la_que_toca(
+    store: Store,
+    foto: _Foto,
+    activos: set[str],
+    candidatas: list[dict[str, Any]],
+    ahora: datetime,
+) -> dict[str, Any] | None:
+    """Primero el proyecto (el más atrasado respecto a su parte) y luego su tarea. Las que
+    fallaron la última vez van detrás de todas, sean del proyecto que sean; con el modo relleno,
+    el foco va delante."""
+    sanas = [t for t in candidatas if foto.fallo(foto.trabajos(t["id"])) is None] or candidatas
+    de_foco = [t for t in sanas if foto.vista.en_foco(t)] or sanas
+    nunca = datetime.min.replace(tzinfo=UTC)
+    primeras: dict[str, dict[str, Any]] = {}  # la primera de cada proyecto
+    for t in sorted(
+        de_foco, key=lambda t: (foto.fallo(foto.trabajos(t["id"])) or nunca, _orden(t))
+    ):
+        primeras.setdefault(str(t["scope"]), t)
+    scope = cuotas.elegir(
+        partes(store, activos),
+        _gastado(foto, inicio_de_semana(store, ahora)),
+        set(primeras),
+        desempate=lambda s: _orden(primeras[s]),  # a la par, la más urgente
+    )
+    return primeras.get(scope) if scope else None
+
+
+# Con estos errores el run trabajó hasta agotar lo que tenía y no acabó. Cualquier otro (un límite
+# de uso, un 529, un reinicio) no dice nada de la tarea.
+_SIN_MARGEN = ("error_max_turns", "error_max_budget_usd")
+
+
+def _fallo_de_verdad(foto: _Foto, task: Mapping[str, Any]) -> bool:
+    """¿El último intento que llegó a trabajar acabó mal o lo devolvió la revisión? Lo que paró la
+    persona, lo que se quedó esperando su respuesta y lo que reabrió ya hecho no cuentan."""
+    tid = str(task["id"])
+    trabajos = [s for s in foto.trabajos(tid) if foto.cuenta([s]).intentos]
+    if not trabajos:
+        return False
+    desde = foto.creada(trabajos[-1])
+    entregable = task.get("deliverable")
+    entregable = entregable if isinstance(entregable, dict) else {}
+    if foto.despues(foto.revisiones(tid), desde):
+        comprobado = entregable.get("check")
+        return isinstance(comprobado, dict) and comprobado.get("result") == "no-pasa"
+    run = foto.automatico(trabajos[-1])
+    if run.get("status") == "failed":
+        return str(run.get("errorOriginal") or run.get("error")) in _SIN_MARGEN
+    lane = task.get("lane")
+    if run.get("status") != "done" or (isinstance(lane, dict) and lane.get("entregada")):
+        return False
+    preguntas = [task.get("question"), *(task.get("qlog") or [])]
+    pregunto = any(
+        isinstance(q, dict)
+        and not str(q.get("id")).startswith(PREGUNTA)
+        and (at := instante_o_none(q.get("at"))) is not None
+        and (desde is None or at >= desde)
+        for q in preguntas
+    )
+    return not pregunto and entregable.get("verdict") != "cumple"
+
+
+def _modelo_de(foto: _Foto, task: Mapping[str, Any], ahora: datetime) -> tuple[str, str, bool]:
+    """`(tipo, modelo, subida)` con el que se lanzaría ahora (`bandeja.modelo_tarea`)."""
+    desde = inicio_de_semana(foto.store, ahora)
+    gastadas = {  # las subidas que llegaron a gastar, o están en ello
+        sid
+        for sid, s in foto.sesiones.items()
+        if s.get("subida") and (foto.viva(sid) or foto.cuenta([sid]).intentos)
+    }
+    return modelo_tarea.para(
+        foto.store,
+        task,
+        fallo=_fallo_de_verdad(foto, task),
+        ya_subio=not gastadas.isdisjoint(foto.de_tarea.get(str(task["id"]), [])),
+        subidas=sum((c := foto.creada(sid)) is not None and c >= desde for sid in gastadas),
+        ahora=ahora,
+    )
 
 
 # --- de quién es la tarea -------------------------------------------------------------------------
@@ -540,6 +891,75 @@ def _quieta(store: Store, cfg: Config, task: Mapping[str, Any]) -> str | None:
     if _pregunta_abierta(task):
         return i18n.t("Tiene una pregunta sin responder.")
     return None
+
+
+def _sin_revisor(
+    store: Store,
+    cfg: Config,
+    foto: _Foto,
+    tid: str,
+    scope: str,
+    activos: set[str],
+    vigilar: set[str],
+) -> str | None:
+    """Por qué nadie puede revisar sola esta entrega; None si se puede. Lo usan el lanzador y la
+    ficha. Un proyecto apagado solo se revisa si la tarea se lanzó aquí y aún se vigila."""
+    if apagado.modo(store) == "total":
+        return i18n.t("Está todo parado.")
+    if scope not in cfg.scopes:
+        return i18n.t("Su proyecto no está configurado.")
+    if not (scope in activos or (scope in vigilar and foto.lanzada(tid))):
+        return i18n.t("Las tareas automáticas están apagadas en este proyecto.")
+    return None
+
+
+def _sin_entregar(foto: _Foto, tid: str, entregada: Any) -> Mapping[str, Any] | None:
+    """El último run de la persona en la tarea, si es posterior a la entrega y no la ha rehecho."""
+    run = foto.persona(tid)
+    if run is None:
+        return None
+    # Si su run (o algo posterior) dejó una entrega, está terminada
+    cuando, desde = instante_o_none(entregada), instante_o_none(run.get("createdAt"))
+    return None if cuando and desde and cuando >= desde else run
+
+
+def _sin_revisar(
+    store: Store,
+    cfg: Config,
+    foto: _Foto,
+    task: Mapping[str, Any],
+    registro: Registro,
+    ahora: datetime,
+) -> str | None:
+    """Por qué la entrega de `task` no se está revisando ni se va a revisar en seguida; None si se
+    revisa ya, espera hueco o espera a la persona (que ya se ve)."""
+    tid, scope = str(task["id"]), str(task["scope"])
+    activos = {x for x in leer(store).proyectos if x in cfg.scopes}
+    doc = store.get(COLECCION, DOC_ESTADO)
+    vigilar = {str(x) for x in (doc["data"].get("vigilar") if doc else None) or []}
+    if por_que := _sin_revisor(store, cfg, foto, tid, scope, activos, vigilar):
+        return por_que
+    if tid in foto.tablero.esperando or espera_al_usuario(task):
+        return None
+    lane = task.get("lane") or {}
+    sids = [*foto.de_tarea.get(tid, [])]
+    if escribio := str(lane.get("bandejaSession") or ""):
+        sids.append(escribio)
+    ultimos = ciclo.ultimos_runs(store, sids)
+    if any(run.get("status") in ciclo.VIVOS for run in ultimos.values()):
+        return None
+    if _sin_entregar(foto, tid, lane.get("entregada")) and foto.con_persona(tid, ahora):
+        return i18n.t("La estás trabajando tú.")
+    if foto.cuenta_revision(tid).al_tope():
+        return i18n.t("Ha llegado al tope de revisiones.")
+    if _recien_fallada(foto, foto.revisiones(tid), ahora):
+        return i18n.t("Su revisión falló hace poco: la repito en unos minutos.")
+    if registro.frena_run(store, {"scope": scope}) is not None:
+        return i18n.t("Su proyecto ha llegado a un límite.")
+    tope = _concurrencia(store)["techo"]
+    limite = leer(store).limite if tope is None else tope
+    modelo = modelos.modelo_de_tipo(store, revision.TIPO, scope)
+    return _frase_del_freno(_parada(store, {scope}, ahora, modelo), limite)
 
 
 def salidas(store: Store, cfg: Config, tid: str, ahora: datetime) -> dict[str, bool]:
@@ -577,7 +997,9 @@ def _salidas(store: Store, cfg: Config, tid: str, foto: _Foto) -> dict[str, bool
     trabajos = foto.trabajos(tid)
     suyo = foto.persona(tid) or {}
     pausa = suyo.get("status") == "stopped" or bool(trabajos and foto.parada(tid, trabajos[-1]))
-    return {"pausa": pausa or tid in foto.en_pausa, "suelta": suelta}
+    if tid in foto.en_pausa:  # con un veto o su objetivo parado, «Que siga Claude» no vale
+        pausa = foto.vista.bloqueo(task) is None
+    return {"pausa": pausa, "suelta": suelta}
 
 
 def cambiar_de_manos(
@@ -633,27 +1055,64 @@ def cambiar_de_manos(
 PAUSA = pausas.Reglas(origen="reanudar-auto")  # lo que siga es del lanzador, no de la persona
 
 
-def ficha(store: Store, cfg: Config, tid: str, ahora: datetime) -> dict[str, Any]:
+def _parar_scope(nucleo: Nucleo) -> pausas.PararScope | None:
+    return pausas.parar_scope_systemd if getattr(nucleo.runner, "systemd", False) else None
+
+
+def ficha(
+    store: Store, cfg: Config, tid: str, ahora: datetime, registro: Registro | None = None
+) -> dict[str, Any]:
     """Lo que la ficha de una tarea de Claude no sabe por sí sola: `salidas`, si se puede pausar
-    (`pausable`), si está pausada a medias (`reanudable`) y por qué no arranca (`motivo`)."""
+    (`pausable`), si está pausada a medias (`reanudable`), por qué no arranca (`motivo`) y por
+    qué no se revisa su entrega (`sinRevisar`)."""
     foto = _foto(store, ahora)
+    foto.sin_parte = _sin_parte(store, {x for x in leer(store).proyectos if x in cfg.scopes})
     out: dict[str, Any] = dict(_salidas(store, cfg, tid, foto))
     task = foto.tablero.tasks.get(tid)
     if task is None or not es_ia(task):
         return out
     if tid in foto.en_pausa:
-        out["reanudable"] = True
+        if (por_que := foto.vista.bloqueo(task)) is None:
+            out["reanudable"] = True
+        else:
+            out["motivo"] = por_que
     lane = task.get("lane")
     entregada = isinstance(lane, dict) and lane.get("entregada")
     if estado(task) == "running" and not entregada:
         if any(foto.viva(sid) for sid in foto.trabajos(tid)):
             out["pausable"] = True
+    elif estado(task) == "running":
+        if por_que := _sin_revisar(store, cfg, foto, task, registro or Registro(), ahora):
+            out["sinRevisar"] = por_que
     elif estado(task) in ("frontier", "pending") and tid not in foto.en_pausa:
         activo = task["scope"] in leer(store).proyectos
         apagado = i18n.t("las tareas automáticas están apagadas en este proyecto")
-        if por_que := motivo(foto, task, ahora) if activo else apagado:
+        causa = _causa(foto, task, registro or Registro(), ahora) if activo else None
+        por_que = (causa[0] if causa else None) if activo else apagado
+        if activo and not por_que:
+            modelo = _modelo_de(foto, task, ahora)[1]
+            if uso.agotado(store, modelo, ahora) and not uso.agotado(store, "", ahora):
+                por_que = i18n.t("el modelo {0} está sin cuota: espera a que se renueve").format(
+                    modelo.capitalize()
+                )
+        if por_que:
             out["motivo"] = por_que
     return out
+
+
+def modelo_en_ficha(store: Store, tid: str, ahora: datetime) -> dict[str, Any]:
+    """`{modelo: {elegido, serie, sube}}` de una tarea de Claude; `{}` si no lo es. `serie` es el de
+    Ajustes y `sube`, si el próximo lanzamiento iría con Opus porque no quedó cerrada."""
+    foto = _foto(store, ahora)
+    task = foto.tablero.tasks.get(tid)
+    if task is None or not es_ia(task):
+        return {}
+    modelo = {
+        "elegido": modelo_tarea.leer(store).tareas.get(tid),
+        "serie": modelo_tarea.de_serie(store, task)[1],
+        "sube": _modelo_de(foto, task, ahora)[2],
+    }
+    return {"modelo": modelo}
 
 
 async def pausar(nucleo: Nucleo, tid: str, ahora: datetime) -> None:
@@ -661,18 +1120,81 @@ async def pausar(nucleo: Nucleo, tid: str, ahora: datetime) -> None:
     doc = nucleo.store.get("tasks", tid)
     if doc is not None and not es_ia(doc["data"]):
         raise ValueError(i18n.t("Solo se pausan las tareas de Claude."))
-    scope = pausas.parar_scope_systemd if getattr(nucleo.runner, "systemd", False) else None
+    scope = _parar_scope(nucleo)
     await pausas.pausar(nucleo.store, nucleo.runner, tid, ahora, parar_scope=scope, reglas=PAUSA)
 
 
 async def reanudar(nucleo: Nucleo, tid: str, ahora: datetime) -> bool:
-    """Si la conversación volvió a arrancar; False si solo se quitó la pausa."""
+    """Si la conversación volvió a arrancar; False si solo se quitó la pausa. ValueError si un
+    veto o un objetivo parado la sigue frenando."""
     store = nucleo.store
     doc = store.get("tasks", tid)
+    if store.get(pausas.COLECCION, tid) is not None:
+        foto = await asyncio.to_thread(_foto, store, ahora)
+        task = foto.tablero.tasks.get(tid)
+        if task and (por_que := foto.vista.bloqueo(task)) is not None:
+            raise ValueError(i18n.t("No se puede reanudar: {0}").format(por_que))
     if doc is not None:  # aunque el proyecto esté apagado, su entrega se revisa
         _vigilar(store, str(doc["data"].get("scope")))
     hecho = await pausas.reanudar(store, nucleo.runner, tid, ahora, reglas=PAUSA)
     return bool(hecho["reanudada"])
+
+
+async def apagar(nucleo: Nucleo, modo: Any, ahora: datetime) -> dict[str, Any]:
+    """`bandeja.apagado.poner` para las tareas automáticas; espera a la pasada en curso."""
+    store = nucleo.store
+    async with nucleo.extra.setdefault("automaticas_candado", asyncio.Lock()):
+        for _, scope in apagado.paradas(store):  # lo reanudado se vuelve a vigilar
+            if modo != "total" and scope:
+                _vigilar(store, scope)
+        systemd = getattr(nucleo.runner, "systemd", False)
+        return await apagado.poner(
+            store,
+            nucleo.runner,
+            modo,
+            ahora,
+            "yo",
+            sorted({*nucleo.cfg.scopes, *bloqueos.leer(store).scopes}),
+            parar_scope=pausas.parar_scope_systemd if systemd else None,
+            reglas=apagado.Reglas(pausa=PAUSA),
+        )
+
+
+def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
+    """Cuántas a la vez y sus topes: `min`, `media`, `max`, `ramMaxGb`, `gpuMaxGb` y `techo` (None
+    lo quita).
+    `aLaVez` y `limite` son las opciones de serie de Ajustes: ponerlas quita el `max` o el `techo`
+    propios. `ValueError` si algo no vale."""
+    pedidos = dict(cambios)
+    serie: dict[str, int] = {}
+    for campo, propio, validos in (("aLaVez", "max", A_LA_VEZ), ("limite", "techo", LIMITES)):
+        if campo in pedidos:
+            if _entero(pedidos[campo], validos) is None:
+                raise ValueError(i18n.t("Campo desconocido: {0}").format(campo))
+            serie[campo] = pedidos.pop(campo)
+            pedidos[propio] = None
+    if desconocidos := sorted(set(pedidos) - set(concurrencia.CAMPOS)):
+        raise ValueError(i18n.t("Campo desconocido: {0}").format(", ".join(desconocidos)))
+    a = leer(store)
+    # Al bajar cuántas a la vez, el mínimo y la media bajan con ello: no impiden el cambio.
+    if "max" in pedidos and not {"min", "media"} & set(pedidos):
+        tope = pedidos["max"] if pedidos["max"] is not None else serie.get("aLaVez", a.a_la_vez)
+        minimo, media = concurrencia.objetivos(store)
+        if isinstance(tope, int) and media > tope:
+            pedidos["min"], pedidos["media"] = min(minimo, tope), tope
+    base = concurrencia.Ajustes(0, 0, a.a_la_vez, None, None, techo=a.limite / 100)
+    hay = store.get(concurrencia.COLECCION, concurrencia.DOC) is not None
+    if hay or any(v is not None for v in pedidos.values()):  # sin nada puesto no se crea
+        concurrencia.guardar(store, base, pedidos, ahora, "yo", recursos.leer())
+    if serie:
+        guardar(
+            store,
+            proyectos=list(a.proyectos),
+            a_la_vez=serie.get("aLaVez", a.a_la_vez),
+            limite=serie.get("limite", a.limite),
+            if_version=a.version,
+            conocidos=dict.fromkeys(a.proyectos),
+        )
 
 
 def _vigilar(store: Store, scope: str) -> None:
@@ -734,7 +1256,6 @@ class _Pasada:
         datos = doc["data"] if doc else {}
         self.version = doc["version"] if doc else None
         self.vigilar = {str(x) for x in datos.get("vigilar") or [] if x in self.cfg.scopes}
-        self.turnos: dict[str, int] = dict(datos.get("turnos") or {})
         self.espera: dict[str, Any] = dict(datos.get("espera") or {})
         self.visto = str(datos.get("visto") or "")  # el último run ya mirado, por su final
         self.guardado = self._datos()
@@ -743,12 +1264,13 @@ class _Pasada:
             es_servicio=lambda t: t.get("scope") not in self._activos(),
         )
         self.hecho = False
+        self._sitio: int | None = None  # tareas nuevas que caben en el equipo, leído una vez
+        self._sitio_leido = False
 
     def _datos(self) -> dict[str, Any]:
         return copy.deepcopy(
             {
                 "vigilar": sorted(self.vigilar),
-                "turnos": self.turnos,
                 "espera": self.espera,
                 "visto": self.visto,
             }
@@ -770,13 +1292,17 @@ class _Pasada:
         return {x for x in leer(self.store).proyectos if x in self.cfg.scopes}
 
     def _hueco(self) -> int:
-        return leer(self.store).a_la_vez - ciclo.en_marcha(self.store)
+        return a_la_vez(self.store) - ciclo.en_marcha(self.store)
 
     def _frenado(self, tipo_modelo: str) -> bool:
         if _esperando(self.espera, self.ahora):
             return True
-        a = leer(self.store)
-        motivo = freno(self.store, self.ahora, a.limite, tipo_modelo, repartir=a.repartir)
+        if not self._sitio_leido:
+            self._sitio, self._sitio_leido = sitio_en_el_equipo(self.store)[0], True
+        if self._sitio is not None and self._sitio <= 0:
+            return True
+        limite, repartir = limite_semanal(self.store), leer(self.store).repartir
+        motivo = freno(self.store, self.ahora, limite, tipo_modelo, repartir=repartir)
         if (
             motivo in (SIN_DATO, SIN_FECHA)
             and (pedir := self.nucleo.extra.get("sondeo_uso")) is not None
@@ -794,16 +1320,17 @@ class _Pasada:
             return False
         self.nucleo.extra.setdefault("automaticas_arranque", self.ahora)
         await self._paso(self._observar)
+        await self._paso(self._cortar)
         # Primero lo barato: sin nada en marcha no hay qué devolver ni revisar, y sin hueco o con
         # el gasto frenado no hace falta leer el tablero para arrancar.
         if self.store.query("tasks", [("status", "==", "running")]):
             await self._paso(self._devolver)
             await self._paso(self._revisar)
-        a = leer(self.store)
+        limite, repartir = limite_semanal(self.store), leer(self.store).repartir
         if (
             self._hueco() > 0
             and not _esperando(self.espera, self.ahora)
-            and freno(self.store, self.ahora, a.limite, repartir=a.repartir)
+            and freno(self.store, self.ahora, limite, repartir=repartir)
             in (None, SIN_DATO, SIN_FECHA)
         ):
             await self._paso(self._arrancar)
@@ -818,7 +1345,9 @@ class _Pasada:
             log.exception("automáticas: falló %s", getattr(paso, "__name__", paso))
 
     async def _mirar(self) -> _Foto:
-        return await asyncio.to_thread(_foto, self.store, self.ahora)  # sin parar el servidor
+        foto = await asyncio.to_thread(_foto, self.store, self.ahora)  # sin parar el servidor
+        foto.sin_parte = _sin_parte(self.store, self._activos())
+        return foto
 
     # --- 0. mirar cómo han acabado los runs ---
 
@@ -864,6 +1393,64 @@ class _Pasada:
             "hasta": iso(cuando + timedelta(minutes=ESPERAS_MIN[veces - 1])),
         }
 
+    # --- cortar lo que la persona acaba de vetar o parar ---
+
+    async def _cortar(self) -> None:
+        """Para lo automático que corre sobre una tarea que un veto o un objetivo parado ya no
+        dejaría arrancar: queda en pausa, con el motivo. Lo entregado no se corta (queda
+        revisarlo), ni una tarea en la que la persona tiene un run en marcha."""
+        ordenes, _ = directivas.leer_con_ilegibles(self.store, self.ahora)
+        if not any(d.tipo in ("veto", "pausa") for d in ordenes):
+            return
+        if not self.store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",)):
+            return
+        foto = await self._mirar()
+        for tid in list(foto.tablero.tasks):
+            try:
+                if self._por_cortar(tid, foto) is not None:
+                    await self._cortar_una(tid)
+            except Exception:  # una tarea mal escrita no para a las demás
+                log.exception("%s: no se pudo cortar", tid)
+
+    def _por_cortar(self, tid: str, foto: _Foto) -> tuple[str, list[str]] | None:
+        """Por qué hay que cortar `tid` y qué conversaciones tiene vivas; None si no toca."""
+        task = foto.tablero.tasks.get(tid)
+        vivas = [sid for sid in foto.de_tarea.get(tid, []) if foto.viva(sid)]
+        lane = (task or {}).get("lane")
+        if (
+            task is None
+            or not any(foto.sesiones[sid].get("launcher") for sid in vivas)
+            or any(foto.runs[sid][-1] not in foto.automaticos(sid) for sid in vivas)
+            or (isinstance(lane, dict) and lane.get("entregada"))
+            or (por_que := foto.vista.bloqueo(task)) is None
+        ):
+            return None
+        return por_que, vivas
+
+    async def _cortar_una(self, tid: str) -> None:
+        # Parar una tarea tarda hasta ~20 s, y en ese rato la persona puede escribir en otra: se
+        # decide con lo que hay ahora, sin ningún `await` entre mirar y parar.
+        foto = _foto(self.store, self.ahora)
+        if (toca := self._por_cortar(tid, foto)) is None:
+            return
+        por_que, vivas = toca
+        task = foto.tablero.tasks[tid]
+        scope = _parar_scope(self.nucleo)
+        if tid in foto.en_pausa or estado(task) in ("done", "cancelled"):
+            await pausas.parar_runs(self.store, self.runner, tid, scope, vivas=vivas)
+        else:
+            await pausas.pausar(
+                self.store,
+                self.runner,
+                tid,
+                self.ahora,
+                motivo=por_que,
+                parar_scope=scope,
+                reglas=PAUSA,
+                resumen=i18n.t("En pausa: {0}").format(por_que),
+            )
+        self.hecho = True
+
     # --- 1. devolver lo que quedó sin nadie ---
 
     async def _devolver(self) -> None:
@@ -886,7 +1473,10 @@ class _Pasada:
         lane = task.get("lane")
         lane = lane if isinstance(lane, dict) else {}
         nota = self.reglas.textos.nota
-        if lane.get("entregada") or not (foto.lanzada(tid) or lane.get("note") == nota):
+        if lane.get("entregada"):
+            return
+        if not (foto.lanzada(tid) or lane.get("note") == nota):
+            self._retomar_ajena(tid, task, lane, foto)
             return
         sids = [*foto.de_tarea.get(tid, [])]
         sids += [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
@@ -941,6 +1531,41 @@ class _Pasada:
         ):
             self.hecho = True
 
+    def _retomar_ajena(
+        self, tid: str, task: Mapping[str, Any], lane: Mapping[str, Any], foto: _Foto
+    ) -> None:
+        """Una tarea de Claude que no salió de aquí y se quedó sin nadie detrás vuelve a la
+        cola, solo en un proyecto encendido y sin pausas ni vetos. Al volver a `frontier` deja de
+        estar en marcha: no puede entrar en bucle, y sus intentos cuentan como los de cualquiera."""
+        if (
+            task["scope"] not in self._activos()
+            or apagado.modo(self.store) != "encendido"
+            or foto.bloqueos.bloquea(str(task["scope"]))
+            or foto.vista.bloqueo(dict(task)) is not None
+            or not es_ia(task)
+            or lane.get("by") == "yo"
+            or atascos.es_servicio(task)
+            or task.get("kind") == "plan-epic"
+            or task.get("later") is True
+            or tid in foto.en_pausa
+            or espera_al_usuario(task)
+            or foto.con_persona(tid, self.ahora)
+        ):
+            return
+        quien = atascos.Presencia(self.store).de(task, foto.tablero, self.ahora)
+        if quien != atascos.NADIE:
+            return
+        por = self.reglas.textos.por
+        motivo = i18n.t("no quedó nadie trabajándola")
+        cambios = atascos.de_vuelta(
+            task, self.at, por, self.reglas.textos.cortado.format(motivo=motivo)
+        )
+        try:
+            self.store.update("tasks", tid, cambios, foto.versiones[tid])
+        except VersionConflict:
+            return
+        self.hecho = True
+
     def _despues(self, task: Mapping[str, Any], fines: Iterable[datetime | None]) -> bool:
         """Algo pasó en la tarea después de todos esos finales. Lo que firma el lanzador no
         cuenta."""
@@ -993,9 +1618,8 @@ class _Pasada:
 
     async def _revisar_una(self, e: revision.Entrega, foto: _Foto) -> bool:
         """True si lanzó (o intentó lanzar) su revisión."""
-        activo = e.scope in self._activos()
-        propia = foto.lanzada(e.task)
-        if e.scope not in self.cfg.scopes or not (activo or (e.scope in self.vigilar and propia)):
+        activos, vigilar = self._activos(), self.vigilar
+        if _sin_revisor(self.store, self.cfg, foto, e.task, e.scope, activos, vigilar):
             return False
         if e.task in foto.tablero.esperando or espera_al_usuario(e.data):
             return False
@@ -1006,20 +1630,17 @@ class _Pasada:
         ultimos = ciclo.ultimos_runs(self.store, sids)
         if any(run.get("status") in ciclo.VIVOS for run in ultimos.values()):
             return False  # alguien sigue en ello
-        if run := foto.persona(e.task):
-            # Si su run (o algo posterior) dejó una entrega, está terminada
-            entregada, desde = instante_o_none(e.entregada), instante_o_none(run.get("createdAt"))
-            if not (entregada and desde and entregada >= desde):
-                if foto.con_persona(e.task, self.ahora):
-                    return False  # sigue en ello
-                if run.get("status") == "stopped":
-                    self._al_usuario(e.task, foto)  # la paró: decide la persona
-                    return False
+        if run := _sin_entregar(foto, e.task, e.entregada):
+            if foto.con_persona(e.task, self.ahora):
+                return False  # sigue en ello
+            if run.get("status") == "stopped":
+                self._al_usuario(e.task, foto)  # la paró: decide la persona
+                return False
         cuenta = foto.cuenta_revision(e.task)
         if cuenta.al_tope():
             self._preguntar(e.task, "revision", cuenta, e.entregada)
             return False
-        if self._recien_fallada(foto, foto.revisiones(e.task)):
+        if _recien_fallada(foto, foto.revisiones(e.task), self.ahora):
             return False
         revisiones, trabajos = foto.revisiones(e.task), foto.trabajos(e.task)
         if (
@@ -1036,6 +1657,7 @@ class _Pasada:
             return False
         self.vigilar.add(e.scope)
         self._apuntar()
+        self._ocupar()
         fallo = await revision.lanzar(
             self.store,
             self.runner,
@@ -1051,9 +1673,10 @@ class _Pasada:
             self._esperar(INSTALACION, self.at, self.at)
         return True
 
-    def _recien_fallada(self, foto: _Foto, sids: list[str]) -> bool:
-        fin = foto.fallo(sids)
-        return fin is not None and self.ahora - fin < ESPERA_TAREA
+    def _ocupar(self) -> None:
+        """Lo recién lanzado aún no gasta memoria: se descuenta a mano."""
+        if self._sitio is not None:
+            self._sitio -= 1
 
     def _preguntar(self, tid: str, clase: str, cuenta: _Cuenta, entregada: Any = None) -> None:
         """La tarea llegó a un tope: pasa a preguntar al usuario."""
@@ -1101,7 +1724,6 @@ class _Pasada:
 
     async def _arrancar(self) -> None:
         vistas: set[str] = set()  # las que ya se intentaron en esta pasada
-        nunca = datetime.min.replace(tzinfo=UTC)
         while self._hueco() > 0:
             foto = await self._mirar()
             candidatas = []
@@ -1112,41 +1734,30 @@ class _Pasada:
                     self._preguntar(tid, "trabajo", cuenta)
                 elif (
                     tid not in vistas
-                    and not self._recien_fallada(foto, foto.trabajos(tid))
+                    and not _recien_fallada(foto, foto.trabajos(tid), self.ahora)
                     and not self._frena_proyecto(task["scope"])
                 ):
                     candidatas.append(task)
             if not candidatas:
                 return
-            en_curso: dict[str, int] = {}
-            for t in foto.tablero.tasks.values():
-                if estado(t) == "running" and foto.lanzada(t["id"]):
-                    en_curso[t["scope"]] = en_curso.get(t["scope"], 0) + 1
-            # La que falló la última vez, detrás de todas; luego, el proyecto con menos en marcha
-            # y al que hace más que no le toca
-            task = min(
-                candidatas,
-                key=lambda t: (
-                    foto.fallo(foto.trabajos(t["id"])) or nunca,
-                    not foto.vista.en_foco(t),  # con modo relleno, el foco va delante
-                    en_curso.get(t["scope"], 0),
-                    self.turnos.get(t["scope"], 0),
-                    _orden(t),
-                ),
-            )
+            elegida = _la_que_toca(self.store, foto, self._activos(), candidatas, self.ahora)
+            if elegida is None:
+                return
+            task = elegida
             tid, scope = str(task["id"]), str(task["scope"])
             vistas.add(tid)
             try:
-                tamano = str(task.get("tamano") or "") or None
-                tipo = modelos.tipo_de_tarea(task, tamano)
-                modelo = modelos.modelo_de_tipo(self.store, tipo, scope)
+                tipo, modelo, subida = _modelo_de(foto, task, self.ahora)
                 if self._frenado(modelo):
-                    return
-                await self._lanzar(tid, scope, tipo, modelo)
+                    if self._frenado(""):
+                        return
+                    continue  # solo su modelo está sin cuota: la siguiente
+                self._ocupar()
+                await self._lanzar(tid, scope, tipo, modelo, subida)
             except Exception:  # una tarea mal escrita no para a las demás
                 log.exception("%s: no se pudo arrancar", tid)
 
-    async def _lanzar(self, tid: str, scope: str, tipo: str, modelo: str) -> None:
+    async def _lanzar(self, tid: str, scope: str, tipo: str, modelo: str, subida: bool) -> None:
         doc = self.store.get("tasks", tid)
         if doc is None or not es_ia(doc["data"]):
             return
@@ -1154,7 +1765,6 @@ class _Pasada:
         owner = str(previo["owner"])
         # Antes de reclamar: si el proceso muere aquí, se sabe que hay algo a medias.
         self.vigilar.add(scope)
-        self.turnos[scope] = max(self.turnos.values(), default=0) + 1
         self._apuntar()
         if ciclo.reclamar(self.store, tid, doc, self.at, owner, reglas=self.reglas) is not None:
             return
@@ -1170,6 +1780,7 @@ class _Pasada:
                 modelo=modelo,
                 tipo=tipo,
                 auto=False,  # solo Claude: es de quien se mide el uso
+                mas={"subida": True} if subida else None,
             )
             prompt = ciclo.prompt_de({**previo, "id": tid}, reglas=self.reglas)
             await self.runner.start(sid, prompt, display=f"{tid} · {titulo}")
@@ -1222,6 +1833,132 @@ async def pasada(nucleo: Nucleo, ahora: datetime) -> bool:
 # --- lo que enseña Ajustes -----------------------------------------------------------------------
 
 
+# --- por qué no arranca nada ----------------------------------------------------------------------
+
+
+def _parada(store: Store, activos: set[str], ahora: datetime, modelo: str = "") -> dict[str, Any]:
+    """El freno que para a las tareas automáticas ahora (`parado`, None si ninguno), con
+    `reintento` si vuelve solo y `toca` (el % que se puede llevar gastado) con el reparto
+    semanal. Con `modelo`, también su ventana propia (`modelo` en la respuesta si es esa)."""
+    a = leer(store)
+    doc = store.get(COLECCION, DOC_ESTADO)
+    espera = (doc["data"].get("espera") if doc else None) or {}
+    limite = limite_semanal(store)
+    parado = freno(store, ahora, limite, modelo, repartir=a.repartir) if activos else None
+    del_modelo = parado == AGOTADA and not uso.agotado(store, "", ahora)
+    if activos and parado is None:
+        sitio, de_que = sitio_en_el_equipo(store)
+        parado = de_que if sitio is not None and sitio <= 0 else None
+    toca = None
+    if parado == RITMO:
+        semana = uso.leer(store, ahora)["windows"][uso.VENTANA_SEMANAL]
+        toca = round((parte_que_toca(limite, semana.get("resetsAt"), ahora) or 0) * 100)
+    reintento = None
+    if activos and _esperando(espera, ahora):
+        parado = SIN_SESION if espera.get("motivo") == SIN_SESION else FALLANDO
+        reintento = espera.get("hasta")
+    elif parado in (SIN_DATO, SIN_FECHA) and espera.get("motivo") == SIN_SESION:
+        parado = SIN_SESION  # sin sesión tampoco hay dato de uso: se dice la causa
+    return {
+        "parado": parado,
+        **({"reintento": reintento} if reintento else {}),
+        **({"toca": toca} if parado == RITMO else {}),
+        **({"modelo": modelo} if del_modelo and parado == AGOTADA else {}),
+    }
+
+
+def _modelo_agotado(
+    store: Store, cfg: Config, foto: _Foto, activos: set[str], registro: Registro, ahora: datetime
+) -> str | None:
+    """El modelo sin cuota que deja esperando a la siguiente pasada: con todas las listas sin
+    cuota, el de la que tocaría; sin ninguna lista, el de una entrega por revisar. None si no."""
+    entregas = revision.pendientes(store).entregas
+    if candidatas := _disponibles(foto, activos, registro, ahora):
+        # Una tarea con su modelo sin cuota no para a las demás: solo si no queda ninguna con cuota
+        if any(not uso.agotado(store, _modelo_de(foto, t, ahora)[1], ahora) for t in candidatas):
+            return None
+        task = _la_que_toca(store, foto, activos, candidatas, ahora)
+        return _modelo_de(foto, task, ahora)[1] if task else None
+    doc = store.get(COLECCION, DOC_ESTADO)
+    vigilar = {str(x) for x in (doc["data"].get("vigilar") if doc else None) or []}
+    for e in entregas:
+        if _sin_revisor(store, cfg, foto, e.task, e.scope, activos, vigilar):
+            continue
+        modelo = modelos.modelo_de_tipo(store, revision.TIPO, e.scope)
+        if e.task not in foto.tablero.esperando and uso.agotado(store, modelo, ahora):
+            return modelo
+    return None
+
+
+def _frase_del_freno(parada: Mapping[str, Any], limite: int | float) -> str | None:
+    """La frase de `parada["parado"]`, la misma en todas las pantallas; None sin freno."""
+    parado = parada.get("parado")
+    if parado == AL_LIMITE:
+        return i18n.t(
+            "Has llegado al {0} %: no arranco nada más hasta que se renueve tu semana."
+        ).format(limite)
+    if parado == RITMO:
+        return i18n.t(
+            "Reparto tu límite en la semana: a estas alturas toca hasta el {0} % y ya está "
+            "gastado. Arranco cuando pase más semana."
+        ).format(parada.get("toca"))
+    if parado == AGOTADA and parada.get("modelo"):
+        return i18n.t("Tu límite de {0} está agotado: espero a que se renueve.").format(
+            str(parada["modelo"]).capitalize()
+        )
+    textos = {
+        AGOTADA: i18n.t("Tu suscripción está agotada por ahora: espero a que se renueve."),
+        SIN_SESION: i18n.t("Parado: Claude no tiene la sesión iniciada"),
+        FALLANDO: i18n.t("Parado: Claude está fallando, lo reintento dentro de un rato."),
+        SIN_FECHA: i18n.t(
+            "No sé cuándo se renueva tu semana: con «Repartir el límite en la semana» encendido "
+            "no arranco nada hasta saberlo."
+        ),
+        SIN_DATO: i18n.t("Sin dato de uso: no arranco nada hasta tener uno reciente."),
+        SIN_REPARTO: i18n.t("Todos los proyectos encendidos están a 0 % en el reparto."),
+        "ram": i18n.t("Sin memoria libre en el equipo: arranco cuando quede sitio."),
+        "cpu": i18n.t("El equipo está muy cargado: arranco cuando baje."),
+        "gpu": i18n.t("La memoria de la GPU ha llegado a tu tope: arranco cuando baje."),
+    }
+    return textos.get(str(parado))
+
+
+def _frase_sin_listas(d: Mapping[str, Any]) -> str | None:
+    """Sin ninguna tarea lista en los encendidos, cuántas hay de cada causa."""
+    if any(p["listas"] for p in d["proyectos"] if p["activo"]):
+        return None
+    textos = {
+        tareas.ESPERA_OTRA: (i18n.t("espera a otra"), i18n.t("esperan a otra")),
+        tareas.MAS_TARDE: (i18n.t("con inicio más adelante"), i18n.t("con inicio más adelante")),
+        tareas.ESPERA_PERSONA: (i18n.t("pendiente de ti"), i18n.t("pendientes de ti")),
+        tareas.APARCADA: (i18n.t("aparcada"), i18n.t("aparcadas")),
+        tareas.SIN_PARTE: (
+            i18n.t("en un proyecto a 0 % del reparto"),
+            i18n.t("en proyectos a 0 % del reparto"),
+        ),
+        tareas.FALLO_RECIENTE: (i18n.t("falló hace poco"), i18n.t("fallaron hace poco")),
+        tareas.EN_LIMITE: (
+            i18n.t("en un proyecto en su límite"),
+            i18n.t("en proyectos en su límite"),
+        ),
+        tareas.OTRA_CAUSA: (i18n.t("por otra causa"), i18n.t("por otras causas")),
+    }
+    n = Counter(x["grupo"] for x in d["frenadas"])
+    cuenta = tareas.contar_grupos(n, textos, textos)
+    return i18n.t("No hay tareas listas: {0}.").format(cuenta) if cuenta else None
+
+
+def frase_de_parada(d: Mapping[str, Any]) -> str | None:
+    """De `resumen`, por qué no arranca nada; None si no hay nada que explicar."""
+    if d.get("pausa", {}).get("todo"):
+        if d.get("apagado") == "total":
+            return i18n.t("Todo parado: lo que estaba a medias sigue cuando reanudes.")
+        return i18n.t("Todo en pausa: no empiezo tareas nuevas.")
+    if not any(p.get("activo") for p in d.get("proyectos", [])):
+        return None  # sin encender las tareas automáticas no hay nada parado
+    return d.get("paradoFrase") or _frase_sin_listas(d)
+
+
 def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     """Los ajustes, las tareas listas de cada proyecto (y las del usuario que podría darle), lo
     que hay en marcha y por qué no arranca nada (`parado`, y `reintento` si vuelve solo)."""
@@ -1229,10 +1966,18 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     a = leer(store)
     activos = {x for x in a.proyectos if x in cfg.scopes}
     foto = _foto(store, ahora)
+    foto.sin_parte = _sin_parte(store, activos)
+    registro = nucleo.registro or Registro()
+    reparto = estado_del_reparto(store, activos)
+    if reparto is not None:
+        gastos = _gastado(foto, inicio_de_semana(store, ahora))
+        total = sum(g.tokens for s, g in gastos.items() if s in activos)
+        reparto["gastado"] = _enteros(
+            {s: (gastos[s].tokens / total if total and s in gastos else 0.0) for s in activos}
+        )
     listas: dict[str, int] = {}
-    for task in _listas(foto, set(cfg.scopes), ahora):
-        if not foto.cuenta_trabajo(task["id"]).al_tope():
-            listas[task["scope"]] = listas.get(task["scope"], 0) + 1
+    for task in _disponibles(foto, set(cfg.scopes), registro, ahora):
+        listas[task["scope"]] = listas.get(task["scope"], 0) + 1
 
     tuyas: dict[str, int] = {}
     for task in foto.tablero.tasks.values():
@@ -1250,22 +1995,21 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
             if s.get(campo) and sid in foto.runs
         )
 
-    doc = store.get(COLECCION, DOC_ESTADO)
-    espera = (doc["data"].get("espera") if doc else None) or {}
-    parado = freno(store, ahora, a.limite, repartir=a.repartir) if activos else None
-    toca = None
-    if parado == RITMO:
-        semana = uso.leer(store, ahora)["windows"][uso.VENTANA_SEMANAL]
-        toca = round((parte_que_toca(a.limite, semana.get("resetsAt"), ahora) or 0) * 100)
-    reintento = None
-    if activos and _esperando(espera, ahora):
-        parado = SIN_SESION if espera.get("motivo") == SIN_SESION else FALLANDO
-        reintento = espera.get("hasta")
-    elif parado in (SIN_DATO, SIN_FECHA) and espera.get("motivo") == SIN_SESION:
-        parado = SIN_SESION  # sin sesión tampoco hay dato de uso: se dice la causa
+    parada = _parada(store, activos, ahora)
+    if activos and parada["parado"] is None and activos <= foto.sin_parte:
+        parada["parado"] = SIN_REPARTO
+    elif (
+        activos
+        and parada["parado"] is None
+        and (modelo := _modelo_agotado(store, cfg, foto, activos, registro, ahora))
+    ):
+        parada = {"parado": AGOTADA, "modelo": modelo}
+    concurrencia = _concurrencia(store)
+    tope = concurrencia["techo"]
+    parada["paradoFrase"] = _frase_del_freno(parada, a.limite if tope is None else tope)
     colores = {d["id"]: d["data"].get("color") for d in store.list("scopes")}
     return {
-        **_mandos(store, cfg, foto, activos, ahora),
+        **_mandos(store, cfg, foto, activos, registro, ahora),
         "disponible": True,
         "proyectos": [
             {
@@ -1281,13 +2025,30 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
         "aLaVez": a.a_la_vez,
         "limite": a.limite,
         "repartir": a.repartir,
+        "subir": modelo_tarea.leer(store).veces,
+        "reparto": reparto,
         "version": a.version,
         "opciones": {"aLaVez": list(A_LA_VEZ), "limite": list(LIMITES)},
+        "concurrencia": concurrencia,
+        "apagado": apagado.modo(store),
         "trabajando": vivas("launcher"),
         "revisando": vivas("review"),
-        "parado": parado,
-        **({"reintento": reintento} if reintento else {}),
-        **({"toca": toca} if parado == RITMO else {}),
+        **parada,
+    }
+
+
+def _concurrencia(store: Store) -> dict[str, Any]:
+    """Lo propio de `config/concurrencia` y lo que tiene el equipo, para Ajustes."""
+    propio = concurrencia.propios(store)
+    lectura = recursos.leer()
+    return {
+        "max": propio.max,
+        "ramMaxGb": propio.ram_max_gb,
+        "gpuMaxGb": propio.gpu_max_gb,
+        "techo": None if propio.techo is None else round(propio.techo * 100),
+        "tope": concurrencia.TOPE,
+        "ramTotalGb": lectura.mem_total_gb if lectura else None,
+        "gpuTotalGb": lectura.gpu_total_gb if lectura else None,
     }
 
 
@@ -1298,7 +2059,12 @@ def _ilegible(doc: Doc) -> dict[str, str]:
 
 
 def _mandos(
-    store: Store, cfg: Config, foto: _Foto, activos: set[str], ahora: datetime
+    store: Store,
+    cfg: Config,
+    foto: _Foto,
+    activos: set[str],
+    registro: Registro,
+    ahora: datetime,
 ) -> dict[str, Any]:
     """La pausa, las directivas vigentes, los objetivos que se pueden señalar y por qué no arranca
     cada tarea de Claude por empezar en los proyectos encendidos."""
@@ -1312,16 +2078,20 @@ def _mandos(
         ):
             continue
         try:
-            por_que = motivo(foto, task, ahora)
-            if por_que is None and foto.cuenta_trabajo(tid).al_tope():
-                por_que = i18n.t("ha llegado al tope de intentos")
+            causa = _causa(foto, task, registro, ahora)
         except Exception:  # una tarea mal escrita no tapa a las demás
             log.exception("%s: no se pudo mirar por qué no arranca", tid)
             continue
-        if por_que is not None:
+        if causa is not None:
             titulo = str(task.get("title") or tid)
             paradas.append(
-                {"id": tid, "proyecto": task["scope"], "titulo": titulo, "motivo": por_que}
+                {
+                    "id": tid,
+                    "proyecto": task["scope"],
+                    "titulo": titulo,
+                    "motivo": causa[0],
+                    "grupo": causa[1],
+                }
             )
 
     def nombre(gid: str) -> str:

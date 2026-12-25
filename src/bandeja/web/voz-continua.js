@@ -1,5 +1,5 @@
 "use strict";
-// La conexión continua del texto en vivo (protocolo en bandeja/src/bandeja/voz_ws.py). El navegador
+// La conexión continua del texto en vivo (protocolo en src/bandeja/voz_ws.py). El navegador
 // empuja cada trozo del MediaRecorder según sale, sin esperar a que vuelva la pasada anterior, y el núcleo
 // devuelve el texto por la misma conexión. Aquí solo el transporte: qué se hace con cada respuesta (dónde se
 // escribe, qué se fija) sigue en app.js y dictado-puro.js. Si la conexión no se abre o se cae, quien la usa lo sabe

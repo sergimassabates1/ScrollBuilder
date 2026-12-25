@@ -47,6 +47,13 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
   `status: "done"`, `doneOn` (`AAAA-MM-DD`) y borra `lane`.
 
+## Si la tarea usa la tarjeta gráfica
+Entrenar, generar imágenes o vídeo, o un modelo local: córrelo siempre con
+`bandeja gpu usar --gb <GB que pide> -- <orden>`. Espera su turno y a que haya memoria, y lo suelta
+al acabar o si el proceso muere. `bandeja gpu estado` dice quién la tiene. Puede esperar mucho: lánzalo
+en segundo plano y adelanta lo que no use la gráfica. No escribas tú `gpu/main`. En un equipo sin
+gráfica la orden corre igual.
+
 ## Si la tarea toca código en GitHub
 - Pon el código de la tarea en la rama (`feat/<id>-…`) y en el título del PR: así la ficha enseña su
   rama, su PR y su fase (`bandeja tablero github` lo lee ya).

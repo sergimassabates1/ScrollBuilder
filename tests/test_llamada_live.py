@@ -1,7 +1,7 @@
 """La llamada en directo del paquete: el token, el setup, el registro y la privacidad.
 
 Sin red y sin `sb`: el POST a Google es un parámetro (`postear`) y los motores son los del paquete.
-Lo que cuida la regla 3 de `bandeja/CLAUDE.md` («nada sale del equipo sin un sí explícito»):
+Lo que cuida la regla 3 de `CLAUDE.md` («nada sale del equipo sin un sí explícito»):
 - sin el sí guardado por proveedor, no se emite token (Gemini) ni ticket (Qwen) ni se prueba la clave;
 - el audio no se guarda de serie, y una llamada a un tercero no guarda audio ni lo dicho nunca.
 """
