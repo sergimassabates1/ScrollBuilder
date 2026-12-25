@@ -96,7 +96,10 @@ def _fila(cuerpo: dict[str, Any], id_: str) -> dict[str, Any]:
 
 def test_aporta_su_vista_bajo_demanda_y_las_herramientas_de_gmail() -> None:
     ext = extension(Config())
-    assert [(v.id, v.demanda) for v in ext.vistas] == [("integraciones", "integraciones")]
+    assert [(v.id, v.demanda) for v in ext.vistas] == [
+        ("integraciones", "integraciones"),
+        ("integraciones-primer", None),  # al entrar: sus filas del primer uso
+    ]
     assert ext.estaticos is not None and (ext.estaticos / "integraciones.js").is_file()
     assert (ext.estaticos / "integraciones.css").is_file()
     assert ext.herramientas_mcp == ("bandeja.correo_mcp:HERRAMIENTAS",)

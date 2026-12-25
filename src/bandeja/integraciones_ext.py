@@ -364,6 +364,8 @@ def extension(cfg: Config) -> Extension:
                 css=("integraciones.css",),
                 demanda=NOMBRE,
             ),
+            # Al entrar: las filas de imágenes y Gmail del primer uso.
+            Vista("integraciones-primer", "Integraciones", "primer.js"),
         ),
         estaticos=WEB,
         herramientas_mcp=("bandeja.correo_mcp:HERRAMIENTAS",),

@@ -434,6 +434,32 @@ def test_argv_solo_niega_rutas_reales_que_existen_y_no_da_tmp(tmp_path: Path) ->
     assert 'shell_environment_policy.set={TMPDIR="/un/temporal"}' in argv
 
 
+def test_cada_modelo_de_la_cadena_va_con_su_esfuerzo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el del primero se colara en el siguiente, este podría no admitirlo y fallar."""
+    argv = codex_adapter.argv_codex("codex", "codex/x", None, [], "/t", esfuerzo="high")
+    assert argv[argv.index('model_reasoning_effort="high"') - 1] == "-c"
+    vistos: list[list[str]] = []
+
+    def intento(argv: list[str], *_: Any) -> tuple[dict[str, Any], None]:
+        vistos.append(argv)
+        return {"name": "APIError", "data": {"message": "model not found", "statusCode": 404}}, None
+
+    monkeypatch.setattr(opencode_adapter, "intento", intento)
+    opencode_adapter.correr(
+        "hola",
+        session_id="s",
+        cadena=["opencode-go/a", "opencode-go/b"],
+        estado=tmp_path,
+        cwd=str(tmp_path),
+        claves={"opencode-go": "x"},
+        binario="opencode",
+        esfuerzo={"opencode-go/a": "max"},
+    )
+    assert [a[a.index("--variant") + 1] if "--variant" in a else "" for a in vistos] == ["max", ""]
+
+
 def _opencode_falso(tmp_path: Path) -> str:
     """Contesta con el mensaje que recibe."""
     otro = tmp_path / "opencode"
@@ -561,23 +587,34 @@ def test_un_login_nuevo_libera_los_modelos_apartados_por_sesion(
 
 def test_un_codex_lento_al_mirar_la_sesion_no_para_el_nucleo(tmp_path: Path, falso: Falso) -> None:
     """Si `codex login status` corriera en el bucle, un CLI colgado congelaría la web."""
+    # El CLI falso no contesta hasta que el bucle, mientras tanto, lo suelta. No se miden tiempos:
+    # con el PC cargado un margen daba falsos rojos.
+    soltar, miradas = tmp_path / "soltar", tmp_path / "miradas"
     lento = falso.bin.read_text().replace(
-        'if a == ["login", "status"]:', 'if a == ["login", "status"]:\n    time.sleep(1)', 1
+        'if a == ["login", "status"]:',
+        'if a == ["login", "status"]:\n'
+        f'    def apunta(x): open({str(miradas)!r}, "a").write(x + "\\n")\n'
+        '    apunta("entra")\n'
+        "    fin = time.monotonic() + 10\n"  # por debajo de `codex.TIMEOUT_S`
+        f"    while not os.path.exists({str(soltar)!r}) and time.monotonic() < fin:\n"
+        "        time.sleep(0.01)\n"
+        f'    if os.path.exists({str(soltar)!r}): apunta("soltado")',
+        1,
     )
     falso.bin.write_text(lento)
     falso.modo("")
     runner, _store, sid = _runner(tmp_path)
 
-    async def guion() -> float:
-        rid = await runner.start(sid, "hola")
-        hueco, antes = 0.0, time.monotonic()
-        fin = asyncio.ensure_future(runner.wait(rid))
+    async def guion() -> None:
+        fin = asyncio.ensure_future(runner.wait(await runner.start(sid, "hola")))
         while not fin.done():
-            await asyncio.sleep(0.05)
-            hueco, antes = max(hueco, time.monotonic() - antes), time.monotonic()
-        return hueco
+            await asyncio.sleep(0.01)
+            if miradas.exists():
+                soltar.touch()
 
-    assert asyncio.run(guion()) < 0.6
+    asyncio.run(guion())
+    vistas = miradas.read_text().split()
+    assert vistas.count("entra") == vistas.count("soltado") > 0, vistas
 
 
 def test_sin_proyecto_va_con_codex_en_solo_lectura_solo_si_se_elige_o_va_primero(

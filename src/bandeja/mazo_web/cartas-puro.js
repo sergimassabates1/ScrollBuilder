@@ -362,6 +362,27 @@
   // Lo legal o irreversible escrito en el texto, para las cartas que el editor aún no ha clasificado (sin `por_que` ni `vence`).
   const SENSIBLE_ES = /\b(firm(ar|amos|a|o|e|emos)|present(ar|amos)\b.*\b(hacienda|registro|autoridad)|hacienda|borr(ar|amos|a|o|e|emos)|elimin(ar|amos|a|o|e|emos)|public(ar|amos|a|o|e|emos|aci[oó]n)|env[ií](ar|amos|a|o|e|emos) (el |un )?(correo|email|mensaje)|irreversible|no se puede deshacer|despleg(ar|amos|ado)|despliego|despliegue|despliega|despleguemos|(lanz(ar|amos|a|o)|lancemos) (la |las |una |los |el |un )?(campa[ñn]as?|anuncios?|a producci[oó]n)|reinici(ar|amos|a|o|e|emos)|restablec\w+|restablezc\w+|resete\w+|descart(ar|amos|a|o|e|emos)(?! (la |las |esta |esa )?(opci[oó]n|opciones|ideas?)\b)|vaci(ar|amos|emos)|vac[ií](a|o|e) (la|el|los|las|todo)|limpi\w+ (\w+ ){0,3}(datos|base|tablas?|historial|cach[eé]|registros))\b/i;
   const SENSIBLE_EN = /\b(delet(e|es|ed|ing|ion)|remov(e|es|ed|ing|al)|drop(s|ped|ping)?(?![ -]?down)|eras(e|es|ed|ing|ure)|wip(e|es|ed|ing)|destr(oy|oys|oyed|oying|uction|uctive)|purg(e|es|ed|ing)|truncat\w*|overwrit\w*|overwrote|force[ -]?push\w*|reset --hard|revok\w*|terminat\w*|shut(ting)? ?down|publish\w*|unpublish\w*|releas(e|es|ed|ing)|go(es|ing)? live|make (it |this |the repo )?public|tweet\w*|post(s|ed|ing)? (it|this|them|the|to|on)|sign(s|ed|ing)?(?![ -](in|up|out|on)\b)|signature|legal(ly)?|contracts?|tax(es)?|gdpr|personal data|submit\w*|(send|sends|sending|sent) (\w+ ){0,3}(e-?mails?|messages?|invit\w*|newsletters?|dms?)|e-?mail (the|all|our|your|my|every|them|him|her)|irreversibl\w*|permanent(ly)?|unrecoverable|(can ?not|can.?t|cannot) be (undone|reversed|recovered)|deploy(s|ed|ing|ment|ments)?|launch(es|ed|ing)? (it|this|now|today|(the |our |a )?(campaigns?|ads?))|ship(s|ped|ping)?(?! address)|reset(s|ting)?|discard\w*|clear(s|ed|ing)? (all|the|out|every\w*|my|our|your|user))\b/i;
+  // La línea de una pregunta que vence sola, encima de sus respuestas: el día, relativo, va antes que el nombre de la opción,
+  // así que si no cabe se corta el nombre y nunca la fecha. La opción es la del botón (`paso`, ya redactado). `""` si espera.
+  function lineaVence(v, paso, ahora = new Date()) {
+    const d = new Date((v && v.at) || "");
+    if (!v || !["adelante_recomendada", "visto"].includes(v.alVencer) || !isFinite(d)) return "";
+    const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const faltan = Math.max(0, Math.round((dia(d) - dia(ahora)) / 864e5));
+    const semana = d.toLocaleDateString("es-ES", { weekday: "long" }), num = d.getDate();
+    if (v.alVencer === "visto") {
+      if (faltan === 0) return /*tr*/"Se da por visto hoy";
+      return faltan === 1 ? /*tr*/"Se da por visto mañana" : /*tr*/`Se da por visto el ${semana} ${num}`;
+    }
+    const rec = paso && !paso.informativo && (paso.opciones || []).find((o) => o.rec);
+    if (!rec) return "";
+    const op = rec.label;
+    if (faltan === 0) {
+      const hora = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+      return d > ahora ? /*tr*/`Si no contestas, hoy a las ${hora} sale «${op}»` : /*tr*/`Si no contestas, hoy sale «${op}»`;
+    }
+    return faltan === 1 ? /*tr*/`Si no contestas, mañana sale «${op}»` : /*tr*/`Si no contestas, el ${semana} ${num} sale «${op}»`;
+  }
   function pideTocar(c) {
     const it = (c && c.dato) || {};
     const qs = it.questions || [];
@@ -415,7 +436,10 @@
   }
   // Un «Visto» o un «Resultado» se enseña casi siempre con su medio: si no lo trae, el post lleva una portada de relleno (el color
   // del proyecto y el sello) en vez de quedarse en texto.
-  const quierePortada = (c) => !!c && (c.tipo === "demostracion" || PORTADA.has(c.tipo));
+  // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
+  // así ni pide una imagen que no tiene.
+  const esAviso = (c) => !!c && c.tipo === "demostracion" && (c.fuente === "aviso" || ((c.pasos || []).length === 1 && !!c.pasos[0].informativo));
+  const quierePortada = (c) => !!c && !esAviso(c) && (c.tipo === "demostracion" || PORTADA.has(c.tipo));
   // Un título más largo que esto (una pregunta que aún no ha redactado el editor) va en un cuerpo menor.
   const TITULO_LARGO = 48;
   // La pregunta que se enseña junto a las opciones: la de una carta redactada de un solo paso, si no repite el título ni el texto. Sin
@@ -477,8 +501,8 @@
   function tocaDe(c, k) {
     if (c.pasos.length === 1) return pideTocar(c);
     const p = c.pasos[k], it = c.dato || {}, q = (it.questions || [])[k];
-    // lo de la carta entera (su título, su «para qué», `legal`, `irreversible`, `vence`) vale para su primera pregunta; las demás, solo lo suyo
-    const base = k === 0 ? { titulo: c.titulo, texto: c.texto, detalle: c.detalle, dato: { ...it, questions: q ? [q] : [] } } : { titulo: p.pregunta, texto: "", detalle: [], dato: { ...it, questions: q ? [q] : [], por_que: null, legal: undefined, irreversible: undefined } };
+    // lo de la carta entera (su título, su «para qué», `vence`) vale para su primera pregunta; las demás, solo lo suyo, salvo la marca `legal` o `irreversible` de la carta: una carta marcada lo está en todas sus preguntas
+    const base = k === 0 ? { titulo: c.titulo, texto: c.texto, detalle: c.detalle, dato: { ...it, questions: q ? [q] : [] } } : { titulo: p.pregunta, texto: "", detalle: [], dato: { ...it, questions: q ? [q] : [], por_que: null } };
     return pideTocar({ tipo: c.tipo, pasos: [p], ...base });
   }
   const msDe = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
@@ -486,7 +510,7 @@
     const primera = items[0];
     const pasos = [];
     items.forEach((c, de) => c.pasos.forEach((p, k) => pasos.push({
-      ...p, id: `${c.key}#${k}`, origen: c.key, de, toca: tocaDe(c, k),
+      ...p, id: `${c.key}#${k}`, origen: c.key, de, toca: tocaDe(c, k), vence: (c.dato || {}).vence,
       // lo que se ve de cada pregunta (diapositiva): la primera de cada carta, con su título, su «para qué» y su detalle; las demás, su enunciado
       titulo: k === 0 ? c.titulo : p.pregunta, texto: k === 0 ? c.texto : "", detalle: k === 0 ? c.detalle : [], medios: k === 0 ? c.medios : [], cifras: k === 0 ? c.cifras : [],
     })));
@@ -539,7 +563,7 @@
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

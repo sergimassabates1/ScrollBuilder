@@ -8,11 +8,17 @@ De una frase a un plugin instalado que se puede abrir. La persona no tiene que s
 
 1. **Entiende la definición.** Con lo que haya dicho, decide tú lo razonable. Pregunta solo si no se
    sabe para qué sirve (una vez, con opciones).
+   **Antes de construir, di lo que no se podrá.** Si la frase pide algo que un plugin no hace (ver «Lo que
+   un plugin NO puede» en la guía), dilo en una línea con lo que sí harás. Si pide avisos («avísame cuando…»),
+   van con `bandeja.avisar`, nunca solo con un temporizador en la pantalla; di de entrada que el ordenador tiene que
+   estar encendido y que con Scroll Builder cerrado hacen falta los avisos activados en ese dispositivo.
 2. **Nombre y descripción** (antes de programar, y díselos):
    - nombre ≤ 24 letras, con gancho y autoexplicativo («Caza Ayudas», «Cuentas Claras»);
    - descripción de una frase ≤ 70 letras con lo que consigue la persona;
    - el `id` es el nombre en minúsculas, sin tildes y con «-».
-3. **Crea la carpeta:** `bandeja plugin nuevo <id>`. Deja un plugin que ya funciona y lo instala.
+3. **Crea la carpeta:** `bandeja plugin nuevo <id>`, sin `--carpeta`. Deja en
+   `~/scrollbuilder-plugins/<id>` un plugin que ya funciona y lo instala. Edítalo ahí. No es código del
+   proyecto del chat: aunque otra regla pida rama o worktree, aquí no hay git, ramas ni commits.
    **Lee su `GUIA.md` entera**: formato, puente con la Bandeja, permisos y aspecto. Manda sobre esta skill.
 4. **Icono** (nunca se queda el «+» de la plantilla):
    - de serie, escribe tú `icono.svg`: cuadrado, fondo de color, dibujo blanco sencillo, sin letras;
@@ -31,5 +37,7 @@ De una frase a un plugin instalado que se puede abrir. La persona no tiene que s
 6. **README.md:** qué hace y cómo se usa, en cinco líneas. `autor`: lo que diga la persona.
 7. **Comprueba:** `bandeja plugin comprobar <carpeta>` sin errores, avisos ni consejos. Si puedes,
    abre `index.html` en un navegador y mira que no falle.
-8. **Entrega:** nombre, descripción, qué permisos pide y dónde abrirlo («Más» → su nombre). Publicar
-   lo decide la persona («Plugins» → «Publicar»): no lo hagas tú.
+8. **Entrega:** nombre, qué hace y dónde abrirlo («Más» → su nombre). Si pide permisos, di en palabras
+   normales qué podrá hacer. Nada de carpetas, rutas, ficheros, comandos, git, ramas, worktrees ni
+   commits: la persona puede no saber qué son. Publicar lo decide ella («Plugins» → «Publicar»): no lo
+   hagas tú.

@@ -354,6 +354,21 @@ def test_modelo_a_mano_por_la_api_se_respeta_en_el_siguiente_run(
     assert run["modelo"] == "opus" and _opcion(_argv(argv_log), "--model") == "opus"
 
 
+@pytest.mark.parametrize("scope", ["web", ""])
+def test_claude_va_con_el_esfuerzo_del_modelo_que_contesta(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path, scope: str
+) -> None:
+    """Si el esfuerzo de Opus se pegara a Sonnet, gastaría cuota que nadie pidió."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session(scope, "Charla", None, "", model="opus")
+    runner._actualizar("sessions", sid, {"esfuerzo": {"opus": "high"}})
+    asyncio.run(_correr(runner, sid, "uno"))
+    assert _opcion(_argv(argv_log), "--effort") == "high"
+    runner._actualizar("sessions", sid, {"model": "sonnet"})
+    asyncio.run(_correr(runner, sid, "dos"))
+    assert "--effort" not in _argv(argv_log)
+
+
 def test_si_falla_el_plugin_el_run_lo_apunta(
     cfg: Config,
     store: Store,

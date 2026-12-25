@@ -160,7 +160,7 @@ def test_con_el_lane_reescrito_tambien_se_devuelve(m: Mundo) -> None:
     tarea = m.datos("T-1")
     assert tarea["status"] == "frontier" and "lane" not in tarea
     assert tarea["deliverable"]["verdict"] == "parcial"
-    assert automaticas._foto(m.store).cuenta_trabajo("T-1").intentos == 1
+    assert automaticas._foto(m.store, m.ahora).cuenta_trabajo("T-1").intentos == 1
 
 
 def test_la_tarea_del_usuario_que_marco_en_marcha_no_se_toca(m: Mundo) -> None:
@@ -447,7 +447,7 @@ def test_al_azar_nada_queda_en_marcha_y_las_sesiones_tienen_tope(
     for _ in range(3):
         m.pasada(61)
         m.acabar()
-    foto = automaticas._foto(m.store)
+    foto = automaticas._foto(m.store, m.ahora)
     for i in range(4):
         tid = f"T-{i}"
         assert not (m.datos(tid)["status"] == "running" and foto.lanzada(tid)), m.datos(tid)
@@ -522,7 +522,9 @@ def test_lo_que_la_persona_escribe_en_la_conversacion_no_es_automatico(
     for _ in range(23):
         m.pasada(60)
     assert m.datos("T-1")["status"] == "running" and len(m.sesiones("task")) == 1
-    assert automaticas._foto(m.store).cuenta_trabajo("T-1").intentos == 1  # el suyo no cuenta
+    assert (
+        automaticas._foto(m.store, m.ahora).cuenta_trabajo("T-1").intentos == 1
+    )  # el suyo no cuenta
     m.pasada(61)
     assert m.datos("T-1")["status"] == "frontier"  # pasadas 24 h, a la lista; parada, no sola
     m.pasada(61)
@@ -576,7 +578,7 @@ def test_en_la_de_revision_tambien(m: Mundo) -> None:
     for _ in range(23):
         m.pasada(60)
     assert m.datos("T-1")["status"] == "running" and len(m.sesiones("review")) == 1
-    assert automaticas._foto(m.store).cuenta_revision("T-1").intentos == 1
+    assert automaticas._foto(m.store, m.ahora).cuenta_revision("T-1").intentos == 1
     m.pasada(61)
     tarea = m.datos("T-1")  # pasadas 24 h: la revisión la paró, queda para la persona
     assert (tarea["status"], tarea["owner"]) == ("frontier", "yo")
@@ -770,7 +772,7 @@ def test_su_tarea_en_marcha_a_mano_no_se_toca_por_hablarla_en_un_chat(m: Mundo) 
 
 
 def _salidas(m: Mundo, tid: str) -> tuple[bool, bool]:
-    s = automaticas.salidas(m.store, m.nucleo.cfg, tid)
+    s = automaticas.salidas(m.store, m.nucleo.cfg, tid, m.ahora)
     return s["pausa"], s["suelta"]
 
 

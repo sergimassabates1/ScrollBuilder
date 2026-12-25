@@ -260,11 +260,15 @@ def test_el_run_sabe_donde_esta_la_config_con_las_extensiones(
     assert ruta and Path(ruta).is_file()
 
 
-def test_env_sin_api_key(cfg: Config, store: Store, tmp_path: Path, argv_log: Path) -> None:
+@pytest.mark.parametrize(("quitar", "llega"), [(False, "sk-no"), (True, None)])
+def test_env_respeta_la_clave_del_usuario(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path, quitar: bool, llega: str | None
+) -> None:
+    cfg = cfg.model_copy(update={"quitar_claves_api": quitar})
     runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
     sid = runner.new_session("web", "x", None, "web-cto")
     asyncio.run(_correr(runner, sid))
-    assert _llamadas(argv_log)[0]["env"]["ANTHROPIC_API_KEY"] is None
+    assert _llamadas(argv_log)[0]["env"]["ANTHROPIC_API_KEY"] == llega
 
 
 def test_env_lleva_el_scope_de_la_sesion(
@@ -2502,3 +2506,62 @@ def test_una_copia_matada_en_su_primer_turno_no_deja_nada_heredado(
     assert primero["copiaDe"] and primero["tokensAcumulados"] == {}
     assert "tokensBase" not in segundo
     assert segundo["tokens"]["claude-sonnet-5-5"] == _UN_TURNO
+
+
+def test_en_la_carpeta_de_plugins_no_se_piden_ramas(
+    cfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import bandeja.runner as mod
+
+    monkeypatch.setattr(mod.proyectos, "carpeta_plugins", lambda: tmp_path / "plugins")
+    argv = argv_claude(
+        session_id="s",
+        resume=False,
+        model="sonnet",
+        agent=None,
+        cfg=cfg,
+        data=tmp_path / "datos",
+        repo=tmp_path / "plugins",
+    )
+    regla = argv[argv.index("--append-system-prompt") + 1]
+    assert regla.startswith(mod.REGLA_CARPETA_PLUGINS) and mod.REGLA_RAMA not in regla
+
+
+def test_un_run_con_dos_preguntas_las_deja_pendientes_y_contestar_una_deja_la_otra(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La sesión guarda todas las preguntas sin contestar (la última en `tool`, las demás
+    en `tambien`); una respuesta a una deja las otras, y cualquier otro mensaje las cierra."""
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA", "3")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "elige un color"))
+    sesion = store.get("sessions", sid)
+    assert sesion is not None
+    pend = sesion["data"]["preguntaPendiente"]
+    assert pend["tool"] == "toolu_q3" and pend["tambien"] == ["toolu_q1", "toolu_q2"]
+    monkeypatch.delenv("FAKE_CLAUDE_PREGUNTA")
+
+    async def contestar() -> None:  # contesta solo la 3.ª
+        await runner.wait(await runner.start(sid, "uno", responde_a="toolu_q3", respuestas=[]))
+
+    asyncio.run(contestar())
+    pend = (store.get("sessions", sid) or {"data": {}})["data"]["preguntaPendiente"]
+    assert pend["tool"] == "toolu_q2" and pend["tambien"] == ["toolu_q1"]
+    sesion = store.get("sessions", sid)
+    assert sesion is not None and not runner._frena_la_espera(sesion["data"])  # cortado, seguiría
+
+    async def seguir() -> None:  # reanudarse sola no borra las que quedan
+        await runner.wait(await runner.start(sid, "continue", origen="reinicio"))
+
+    asyncio.run(seguir())
+    sesion = store.get("sessions", sid)
+    assert sesion is not None and sesion["data"]["preguntaPendiente"] == pend
+    assert not runner._frena_la_espera(sesion["data"])  # otro corte seguido, también sigue
+    asyncio.run(_correr(runner, sid, "otra cosa"))  # un mensaje sin respondeA las cierra todas
+    sesion = store.get("sessions", sid)
+    assert sesion is not None and "preguntaPendiente" not in sesion["data"]

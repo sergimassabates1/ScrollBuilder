@@ -230,7 +230,9 @@ function teamCost(sid){
 /* ---------- GitHub ----------*/
 const PRST={open:/*tr*/"abierto",merged:/*tr*/"fusionado",closed:/*tr*/"cerrado"};
 /* Fase de entrega: el paso del camino rama → PR → CI → fusión → despliegue en el que está atascado el cambio.*/
-const FASE={"sin-subir":"Hay commits solo en local: falta subir la rama","sin-pr":"La rama está subida pero sin PR","ci-roto":"El CI del PR falla","fusionado":"Fusionado, pero aún no desplegado","listo-para-fusionar":"CI verde: falta fusionar","ci-en-curso":"El CI lleva mucho en cola o corriendo","pr-abierto":"PR abierto sin avance"};
+const FASE={"sin-subir":"Hay commits solo en local: falta subir la rama","sin-pr":"La rama está subida pero sin PR","ci-roto":"El CI del PR falla","fusionado":"Fusionado, pero aún no desplegado","listo-para-fusionar":"CI verde: falta fusionar","ci-en-curso":"El CI lleva mucho en cola o corriendo","pr-abierto":"PR abierto sin avance","pr-abierto-hecha":"Marcada como hecha, pero su PR sigue sin fusionar"};
+/* En qué punto del camino va el cambio (lo dice la ficha; la etiqueta de arriba solo avisa de lo atascado). */
+const FASE_AHORA={"sin-subir":/*tr*/"Commits sin subir","sin-pr":/*tr*/"Rama subida, sin PR","ci-roto":/*tr*/"El CI del PR falla","ci-en-curso":/*tr*/"CI en marcha","pr-abierto":/*tr*/"PR abierto","listo-para-fusionar":/*tr*/"CI verde, listo para fusionar","fusionado":/*tr*/"Fusionado, sin desplegar","desplegado":/*tr*/"Desplegado","integrado":/*tr*/"Fusionado"};
 const gitOf=t=>t.git&&typeof t.git==="object"?t.git:null;
 const safeUrl=u=>/^https:\/\/github\.com\//.test(String(u||""))?u:"#";
 const isCode=t=>t.kind==="build"||t.kind==="loop";
@@ -251,6 +253,9 @@ function gitTag(t){
   if(pr) o+=`<span class="tag pr-${esc(pr.state)}" title="${esc(pr.title||"")}">PR #${esc(pr.n)} ${esc(PRST[pr.state]||pr.state)}</span>`;
   if(noPr(t,g)) o+=`<span class="tag nopr" title="${esc(noPr(t,g))}">sin PR</span>`;
   if(unp) o+=`<span class="tag unpushed" title="Hay commits en local que no están en GitHub">sin subir</span>`;
+  /* Cerrada y sin estar en producción: se dice aunque esté «hecha» (sin-pr y sin-subir no: casi siempre son ramas viejas). */
+  const open=prs.some(p=>p.state==="open");
+  if(rawSt(t)==="done"&&(open||g.fase==="fusionado")) o+=`<span class="tag unpushed" title="${esc(open?FASE["pr-abierto-hecha"]:FASE.fusionado)}">sin desplegar</span>`;
   if(g.atascada&&!isClosed(t)&&FASE[g.fase]) o+=`<span class="tag unpushed" title="${esc(FASE[g.fase])}">atascada: ${esc(g.fase)}</span>`;
   return o;
 }
@@ -267,6 +272,7 @@ function gitSection(t){
   const lc=cs.map(c=>`<li><span class="k"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener"><code>${esc(c.sha)}</code></a></span><span>${esc(c.msg)} <code>${rn(c.repo)}</code> ${d(c.at)}</span></li>`).join("");
   const n=gitCount(g), more=n>cs.length?`<p class="sub">y ${n-cs.length} commits más</p>`:"";
   return `<section class="gh"><h4>GitHub<span class="by">${g.syncedAt?/*tr*/"actualizado "+d(g.syncedAt):""}</span></h4>
+    ${FASE_AHORA[g.fase]?`<p class="sub">Fase: <b>${esc(FASE_AHORA[g.fase])}</b></p>`:""}
     ${br.length||prs.length?`<ul>${lb}${lp}</ul>`:""}${noPr(t,g)?`<p class="sub nopr">${esc(noPr(t,g))}</p>`:(!prs.length&&br.some(b=>+b.ahead>0)?`<p class="sub">Sin PR todavía.</p>`:"")}
     ${cs.length?`<h4 style="margin-top:12px">Últimos commits <span class="by">${n} en total</span></h4><ul>${lc}</ul>${more}`:""}</section>`;
 }
@@ -736,10 +742,26 @@ function dirSeat(s,c){
   const n=s.tasks.length, rol=D.roles[s.who];
   return `<article class="dx-seat f-${s.fresh}"><header class="dx-who">${dirAv(s,c)}<div class="dx-wn"><b>${esc(s.name)}</b><small>${DIR_TXT[s.fresh]} · ${n} ${n===1?/*tr*/"tarea":/*tr*/"tareas"}</small></div>${rol?`<button class="btn sm" data-role="${esc(s.who)}" type="button">Contexto</button>`:""}</header>${s.tasks.map(dirJob).join("")}</article>`;
 }
+/* La fila de tarea de «En directo» (DESIGN.md, «Fila de tarea»): la misma en «Esperan algo» y en las listas de las
+   extensiones (`SBT.fila`, abajo). `linea` es HTML ya escapado; `extra` va bajo la fila, dentro de ella. La ✕ y su confirmación las
+   pone quien sabe cancelar (`SBN_CANCELAR`); `lista` distingue la misma tarea repetida en dos listas. */
+function dxFila({lista,id,titulo,color,nombre,icono,linea,extra="",cancela=false,corre=false,yo=false}){
+  const C=window.SBN_CANCELAR, x=!!(id&&cancela&&C&&C.enFila), k=lista+":"+id;
+  const cab=`${id?`<span class="id">${esc(id)}</span>`:""}<span class="tt">${esc(titulo)}</span>`;
+  return `<div class="dx-fila${yo?" yo":""}${x?" con-x":""}"><div class="dx-att">${statusIcon(icono)}<span class="dot" style="background:${col(color)}" title="${esc(nombre||"")}"></span><div class="dx-an">${id?`<button class="dx-at" type="button" data-open="${esc(id)}">${cab}</button>`:`<div class="dx-at">${cab}</div>`}<div class="dx-aw">${linea}</div></div></div>${x?`<button class="dx-x" type="button" data-cnc="x" data-cnc-k="${esc(k)}" data-id="${esc(id)}"${corre?" data-corre":""} aria-label="${esc("Cancelar "+id)}" aria-expanded="${C.abierta(k)}">✕</button>${C.enFila(k)}`:""}${extra}</div>`;
+}
+/* La misma fila como nodo, para las extensiones (no escriben HTML): `linea` es texto y `mas` un nodo que la sigue. */
+function dxFilaNodo(o){
+  const m=document.createElement("template"); m.innerHTML=dxFila({...o,linea:esc(o.linea),extra:""});
+  const n=m.content.firstElementChild; if(o.mas){ /* se recorta el texto, nunca el botón */
+    const aw=n.querySelector(".dx-aw"), txt=document.createElement("span"); txt.textContent=aw.textContent; aw.classList.add("con-mas"); aw.replaceChildren(txt," · ",o.mas);
+  }
+  return n;
+}
 function dirAtt(t){
   const st=stOf(t), q=qOpen(t)?t.question:null, who=quienDirName(t);
   const why=st==="failed"?"falló: necesita que alguien intervenga":q?(q.to==="yo"?/*tr*/"te pregunta: "+q.text:/*tr*/"espera a "+ownerName(q.to,true)+": "+q.text):"espera una respuesta";
-  return `<div class="dx-att ${q&&q.to==="yo"?"yo":""}" data-open="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.id+" "+(t.title||""))}">${statusIcon(st)}<span class="dot" style="background:${col(scope(t.scope).color)}" title="${esc(scope(t.scope).name)}"></span><div class="dx-an"><div class="dx-at"><span class="id">${esc(t.id)}</span><span class="tt">${esc(t.title)}</span></div><div class="dx-aw"><b>${esc(who)}</b> · ${esc(why)}</div></div></div>`;
+  return dxFila({lista:"algo",id:t.id,titulo:t.title,color:scope(t.scope).color,nombre:scope(t.scope).name,icono:st,linea:`<b>${esc(who)}</b> · ${esc(why)}`,cancela:true,corre:st==="running",yo:!!(q&&q.to==="yo")});
 }
 const quienDirName=t=>quienDir(t,D.roles).name;
 /* Lo que las secciones de extensión de «En directo» (BandejaExt.seccion("directo")) saben de la vista: las
@@ -988,13 +1010,16 @@ const SALIDA=Object.create(null);
 const salidaDe=t=>(conClaude()&&!isMine(t)&&!isClosed(t)&&SALIDA[t.id])||{};
 async function mirarSalida(t){
   if(!conClaude()||isMine(t)||isClosed(t)) return;
-  try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(t.id)}/quien`);const a=SALIDA[t.id]||{};SALIDA[t.id]=d;if(openTask===t.id&&(!!a.pausa!==!!d.pausa||!!a.suelta!==!!d.suelta)) renderSheet();}
+  try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(t.id)}/quien`);const a=SALIDA[t.id]||{};SALIDA[t.id]=d;if(openTask===t.id&&JSON.stringify(a)!==JSON.stringify(d)) renderSheet();}
   catch(e){ /* sin conexión: la ficha se queda como estaba */ }
 }
 const botonQuien=(v,texto,cls)=>`<button class="btn${cls||""}" data-act="tquien" data-v="${v}" type="button">${texto}</button>`;
+const botonPausa=(v,texto,cls)=>`<button class="btn${cls||""}" data-act="tpausa" data-v="${v}" type="button">${texto}</button>`;
 function quienBtn(t){
   const s=D.scopes[t.scope];
   const sal=salidaDe(t);
+  if(sal.reanudable) return botonPausa("0","Reanudar"," pri")+botonQuien("yo","La hago yo");
+  if(sal.pausable) return botonPausa("1","Pausar");
   if(sal.pausa||sal.suelta) return botonQuien("claude","Que siga Claude"," pri")+botonQuien("yo","La hago yo");
   if(!conClaude()||!s||s.type==="personal"||t.kind==="recordatorio"||isClosed(t)||rawSt(t)==="running"||(t.question&&t.question.text&&!t.question.answer)) return "";
   return botonQuien(isMine(t)?"claude":"yo",isMine(t)?"Que la haga Claude":"La hago yo");
@@ -1002,6 +1027,11 @@ function quienBtn(t){
 async function cambiarQuien(id,claude){
   await (colaEd[id]||Promise.resolve()); /* lo que se estaba guardando, antes */
   try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/quien`,{metodo:"POST",cuerpo:{if_version:VER[id],claude:claude}});delete SALIDA[id];VER[id]=d.version;SRV[id]=d.data;D.tasks[id]=Object.assign({},d.data,{id:d.id});toast(claude?"Se la has dado a Claude":"La haces tú");}
+  catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);try{await cargar(["tasks/"+id]);}catch(x){}}
+  scheduleRender();
+}
+async function pausarTarea(id,pausar){
+  try{const d=await SBN.api(`/api/tareas/${encodeURIComponent(id)}/pausa`,{metodo:"POST",cuerpo:{pausar:pausar}});delete SALIDA[id];VER[id]=d.version;SRV[id]=d.data;D.tasks[id]=Object.assign({},d.data,{id:d.id});toast(pausar?"En pausa":d.reanudada?"Reanudada":"Pausa quitada");}
   catch(e){toast(e&&e.status===0?"Sin conexión: no se ha guardado":"No se ha guardado: "+((e&&e.message)||"error"),4000);try{await cargar(["tasks/"+id]);}catch(x){}}
   scheduleRender();
 }
@@ -1076,7 +1106,8 @@ function renderSheet(){
   const g=t.goal&&goalOf(t.goal);
   const ed=canEdit(t);
   const sal=salidaDe(t);
-  const salTxt=sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
+  const salTxt=sal.reanudable?"En pausa a medias":sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
+  const noArranca=sal.motivo?"No arranca: "+sal.motivo:""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   if(descEdit&&descEdit!==t.id) descEdit=null;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
@@ -1091,7 +1122,7 @@ function renderSheet(){
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
-        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
+        ${ed?editProps(t):prop("Estado",`<span class="tag">${statusIcon(stE)} ${esc(ST[stE]||stE)}</span><div class="kdesc">${esc(salTxt||noArranca||(stE==="frontier"&&conClaude()?"Sin bloqueos":STD[stE]||""))}${ob.length&&(salTxt||!noArranca)?/*tr*/" · espera a "+esc(ob.join(", ")):""}</div>`)+prop("Prioridad",t.priority?`<span class="tag">${priIcon(t.priority)} ${esc(PRI[t.priority]||t.priority)}</span>`:"")}
         ${prop("Responsable",esc(respDe(t)))}
         ${prop("Ámbito",esc(s.name)+(a?" · "+esc(a.n):""))}
         ${prop("Objetivo",g?esc(g.title):"")}
@@ -1230,6 +1261,7 @@ document.addEventListener("click",e=>{
     if(act==="tdescno"){descEdit=null;renderSheet();return;}
     if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
+    if(act==="tpausa"&&openTask){pausarTarea(openTask,a.dataset.v==="1");return;}
     if(act==="hablar"&&openTask){const t=D.tasks[openTask];SBN.hablarDeTarea(t.id,t.scope,t.title);setView("chat");return;}
     return;
   }
@@ -1254,7 +1286,7 @@ document.addEventListener("keydown",e=>{
     /* El panel, al final y solo si nadie más usó esta tecla (una hoja o un visor de la propia vista). */
     else if(flota&&!e.defaultPrevented&&!document.querySelector(".vis-full,.pq-hoja,dialog[open]")) setTimeout(()=>{if(flota&&!e.defaultPrevented)cerrarPanel();},0);
     return; }
-  if(e.key==="Enter"){const o=e.target.closest&&e.target.closest(".row[data-open],.lrow[data-open],.dx-job[data-open],.dx-att[data-open]");if(o&&e.target===o){openTaskSheet(o.dataset.open);return;}}
+  if(e.key==="Enter"){const o=e.target.closest&&e.target.closest(".row[data-open],.lrow[data-open],.dx-job[data-open]");if(o&&e.target===o){openTaskSheet(o.dataset.open);return;}}
 });
 document.addEventListener("change",e=>{
   const f=e.target.dataset&&e.target.dataset.tf, t=openTask&&D.tasks[openTask]; if(!f||!t) return;
@@ -1404,6 +1436,6 @@ function refsChat(){
 /* Recarga las tareas del núcleo y repinta: lo que una extensión llama tras cambiar una tarea por su cuenta (`BandejaExt.recargarTareas`). */
 /* `alDia`: los datos de verdad llegaron tras pintar con la copia de la última visita; su `seq` sustituye al de la copia (si no, el sondeo pide cambios desde una posición vieja). */
 async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia===true&&r&&Number.isFinite(r.seq)&&r.seq>seq) seq=r.seq; }catch(e){} scheduleRender(); }
-window.SBT={refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+window.SBT={fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

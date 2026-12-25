@@ -136,8 +136,9 @@ def salida(contenido: Any, maximo: int = RECORTE) -> str:
     return _recorta(json.dumps(contenido, ensure_ascii=False), maximo)
 
 
-def ficha_agente(entrada_: Any) -> dict[str, Any]:
-    """Lo que se ve de un subagente al lanzarlo: tipo, encargo, modelo pedido y estado."""
+def ficha_agente(entrada_: Any, inicio: str | None = None) -> dict[str, Any]:
+    """Lo que se ve de un subagente al lanzarlo: tipo, encargo, modelo pedido, estado y desde
+    cuándo (`inicio`, la hora del evento)."""
     e = entrada_ if isinstance(entrada_, dict) else {}
     return {
         "type": str(e.get("subagent_type") or "general-purpose"),
@@ -145,7 +146,7 @@ def ficha_agente(entrada_: Any) -> dict[str, Any]:
         "model": str(e["model"]) if e.get("model") else None,
         "background": bool(e.get("run_in_background")),
         "status": "running",
-        "startedAt": _ahora(),
+        "startedAt": inicio or _ahora(),
     }
 
 
@@ -198,9 +199,27 @@ class Pasos:
         self._otras: dict[str, dict[str, Any]] = {}  # task_id → tarea en primer plano, por si pasa
         self._bytes = 0
         self._lleno = False
+        self._hora: str | None = None  # la del evento que se está leyendo
         # Solo nombres y recuentos de lo usado en este run (telemetría opt-in): nunca su entrada.
         self._n_herramientas: dict[str, int] = {}
         self._n_skills: dict[str, int] = {}
+
+    def hora(self, ev: dict[str, Any]) -> None:
+        """La hora a la que Claude escribió este evento. Al releer el log tras un reinicio, la del
+        reloj es la de la relectura: con ella, los tramos de los subagentes saldrían movidos."""
+        valor = ev.get("timestamp") or ev.get("written_at")
+        self._hora = None
+        if isinstance(valor, str):
+            with contextlib.suppress(ValueError):
+                if datetime.fromisoformat(valor.replace("Z", "+00:00")).tzinfo is not None:
+                    self._hora = valor
+
+    def _cerrar_tramo(self, agente: dict[str, Any]) -> None:
+        """Cuándo acabó: la primera vez que deja de estar en marcha. Si se retoma, se borra."""
+        if agente.get("status") in EN_MARCHA:
+            agente.pop("endedAt", None)
+        elif not agente.get("endedAt"):
+            agente["endedAt"] = self._hora or _ahora()
 
     def conteo(self) -> tuple[dict[str, int], dict[str, int]]:
         """Veces que este run usó cada herramienta y cada skill (solo nombres)."""
@@ -252,7 +271,7 @@ class Pasos:
             "parent": parent,
         }
         if nombre in AGENTES:  # su tarjeta se ve aunque el detalle esté apagado
-            ev["agent"] = ficha_agente(entrada_)
+            ev["agent"] = ficha_agente(entrada_, self._hora)
         if nombre == "Skill" and isinstance(entrada_, dict) and entrada_.get("skill"):
             self._skills[parent or ""] = str(entrada_["skill"])
         extra: list[str] = []
@@ -384,6 +403,7 @@ class Pasos:
                 if meta.get("agentId"):
                     self._tareas[str(meta["agentId"])] = tid
             agente.update({k: v for k, v in cambios.items() if v is not None})
+            self._cerrar_tramo(agente)
             ev["agent"] = dict(agente)
         visual = self._visual(paso, texto, error)
         if visual is not None:
@@ -474,7 +494,8 @@ class Pasos:
     def tarea(self, ev: dict[str, Any]) -> list[dict[str, Any]]:
         """Eventos `system` task_* de un subagente: en qué está, tokens, herramientas y tiempo."""
         task_id = str(ev.get("task_id") or "")
-        tid = str(ev.get("tool_use_id") or "") or self._tareas.get(task_id, "")
+        # Primero por tarea: al retomarlo, `tool_use_id` es el del SendMessage y no el de su Agent.
+        tid = self._tareas.get(task_id) or str(ev.get("tool_use_id") or "")
         paso = self._herramientas.get(tid)
         agente = paso.get("agent") if paso else None
         if agente is None:
@@ -498,7 +519,10 @@ class Pasos:
                 cambios["summary"] = resumen_
         elif tipo == "task_updated" and isinstance(ev.get("patch"), dict):
             cambios["status"] = ev["patch"].get("status")
+        elif tipo == "task_started" and agente.get("status") not in EN_MARCHA:
+            cambios["status"] = "running"  # retomado (SendMessage) tras acabar
         agente.update({k: v for k, v in cambios.items() if v is not None})
+        self._cerrar_tramo(agente)
         return [{"type": "agent", "id": tid, "agent": dict(agente)}]
 
     def _tarea_fondo(self, ev: dict[str, Any], task_id: str) -> list[dict[str, Any]]:
@@ -519,7 +543,7 @@ class Pasos:
                 "description": _corta(str(ev.get("description") or ""), RESUMEN_MAX),
                 "parent": str(ev.get("tool_use_id") or "") or None,
                 "status": "running",
-                "startedAt": _ahora(),
+                "startedAt": self._hora or _ahora(),
             }
             if ev.get("is_backgrounded") or clase != TAREA_BASH:
                 return self._mostrar(tarea)
@@ -534,7 +558,7 @@ class Pasos:
         if isinstance(cambios.get("end_time"), (int, float)) and tarea.get("startedAt"):
             inicio = datetime.fromisoformat(str(tarea["startedAt"]).replace("Z", "+00:00"))
             ms = int(cambios["end_time"] - inicio.timestamp() * 1000)
-            # Al releer el log tras reiniciar el núcleo, `startedAt` es el de la relectura.
+            # Sin la hora del evento (log antiguo), al releerlo `startedAt` es el de la relectura.
             if ms >= 0:
                 tarea["ms"] = ms
         if task_id in self._otras:  # una de primer plano que pasó a segundo plano
@@ -624,6 +648,16 @@ class Pasos:
             }
         )
         return paso_id
+
+    def preguntas(self) -> list[str]:
+        """Los `tool_use_id` de todas las preguntas con botones del hilo principal, en orden y sin
+        repetir: una conversación puede dejar varias sin contestar."""
+        ids: list[str] = []
+        for paso in self._pasos:
+            pid = paso.get("id")
+            if paso.get("pregunta") and pid and str(pid) not in ids:
+                ids.append(str(pid))
+        return ids
 
     def ultima_pregunta(self) -> str | None:
         """El `tool_use_id` de la última pregunta con botones del hilo principal."""

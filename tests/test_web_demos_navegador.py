@@ -4,6 +4,7 @@ Si algo se rompe aquí, la persona ve un botón que no hace nada o activa un com
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,20 +43,25 @@ class Ocupada:
 
 
 class ClaudePrepara(RunnerEnMarcha):
-    """Lo que hace Claude tras «Preparar»: trabaja un rato, deja la receta y termina."""
+    """Lo que hace Claude tras «Preparar»: trabaja hasta que el guion lo suelta, deja la receta y
+    termina. Con un tiempo fijo, en un PC cargado acababa mientras el guion aún cambiaba de sitio."""
 
-    def __init__(self, store: Store, d: demos.Demos, receta: dict[str, Any]) -> None:
+    def __init__(self, store: Store, d: demos.Demos, receta: dict[str, Any], suelta: Path) -> None:
         super().__init__(store)
-        self.d, self.receta = d, receta
+        self.d, self.receta, self.suelta = d, receta, suelta
 
     async def start(self, session_id: str, prompt: str, *a: Any, **kw: Any) -> str:
         rid = await super().start(session_id, prompt, *a, **kw)
 
         def acabar() -> None:
+            for _ in range(900):
+                if self.suelta.exists():
+                    break
+                time.sleep(0.1)
             self.d.guardar_receta("blog", self.receta)
             self.estado_run(rid, "done")
 
-        threading.Timer(2.5, acabar).start()
+        threading.Thread(target=acabar, daemon=True).start()
         return rid
 
 
@@ -77,7 +83,8 @@ def test_demos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> N
     store = Store(tmp_path / "t.db")
     propia = Extension(nombre="otra", demos=lambda n: [Ocupada()])
     receta = {"comando": "python3 -m http.server $PORT", "puerto": libre()}
-    runner = ClaudePrepara(store, demos.Demos(store, cfg), receta)
+    suelta = tmp_path / "suelta"
+    runner = ClaudePrepara(store, demos.Demos(store, cfg), receta, suelta)
     with servidor(tmp_path, store, runner, Registro([extension(cfg), propia]), cfg=cfg) as url:
         try:
             res = guion(
@@ -85,7 +92,7 @@ def test_demos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> N
                 url,
                 carpeta_capturas(tmp_path),
                 timeout=90,
-                extra=[str(ancho)],
+                extra=[str(ancho), str(suelta)],
             )
         finally:
             demos.Demos(store, cfg).apagar("blog")

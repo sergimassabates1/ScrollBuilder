@@ -448,17 +448,30 @@ button.dx-flag:hover{filter:brightness(.96);text-decoration:underline}
 .av.f-activo{--ring:var(--ok)}
 .av.f-quieto{--ring:var(--s-prog)}
 .av.f-sin{--ring:var(--line);filter:grayscale(1);opacity:.5}
-.dx-att{display:flex;align-items:flex-start;gap:9px;padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
-.dx-att:last-child{border-bottom:0}
-.dx-att:hover{background:var(--hover)}
-.dx-att.yo{background:var(--s-q-soft)}
-.dx-att>svg,.dx-att>.dot{margin-top:3px}
+.dx-fila{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}
+.dx-fila.con-x{grid-template-columns:minmax(0,1fr) 44px;padding-right:4px}
+.dx-fila:last-child,li:last-child>.dx-fila{border-bottom:0}
+.dx-fila:hover{background:var(--hover)}
+.dx-fila.yo{background:var(--s-q-soft)}
+.dx-fila>:not(.dx-att,.dx-x){grid-column:1/-1}
+.dx-att{position:relative;display:flex;align-items:flex-start;gap:9px;min-height:52px;padding:8px 14px;min-width:0;cursor:pointer}
+.dx-att>svg,.dx-att>.dot{flex:none;margin-top:4px}
 .dx-an{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
-.dx-at{display:flex;gap:8px;min-width:0;align-items:baseline}
+.dx-at{display:flex;gap:8px;min-width:0;align-items:baseline;padding:0;border:0;background:none;color:inherit;font:inherit;line-height:20px;text-align:left}
+button.dx-at{cursor:pointer}
+button.dx-at::after{content:"";position:absolute;inset:0} /* toda la fila abre la ficha, sin anidar botones */
+button.dx-at:focus-visible{outline:none}
+button.dx-at:focus-visible::after{outline:2px solid var(--accent);outline-offset:-2px}
+.dx-at .id{flex:none;font-family:var(--mono)}
+.dx-aw.con-mas{display:flex;white-space:pre}
+.dx-aw.con-mas>span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dx-aw.con-mas>button{flex:none}
 .dx-at .tt,.dx-aw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dx-at .tt{font-weight:500}
 .dx-aw{font-size:12px;color:var(--muted)}
 .dx-aw b{color:var(--text);font-weight:600}
+.dx-x{align-self:center;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:15px;cursor:pointer}
+.dx-x:hover{color:var(--text)}
 .dx-lista{margin:8px 18px 24px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .dx-lista:not(:has(details)){display:none}
 .dx-lista details:is(.dx-f,.dx-co,.dx-attn,.gpu){margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;scroll-margin-top:12px}
@@ -541,6 +554,11 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 }
 /* ===== Lo propio de la web del núcleo (login, bandeja y chat) con los tokens del tablero =====*/
 #root{height:100%;padding-top:env(safe-area-inset-top,0px)}
+/* Aviso fijo de `scrollbuilder try`: una línea discreta sobre la app (punto `--s-prog`, como `.c-coste`) */
+body:has(>.aviso-fijo){display:flex;flex-direction:column}
+body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
+.aviso-fijo{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:calc(4px + env(safe-area-inset-top,0px)) 12px 4px;border-bottom:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:12px;line-height:16px}
+.aviso-fijo::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--s-prog);flex:none}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .aviso{position:fixed;top:0;left:0;right:0;z-index:60;padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--urgent);color:#fff;text-align:center;font-weight:600;font-size:13px}
@@ -760,6 +778,12 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 .pu-cuerpo>p{margin:0 0 2px}
 .pu-cuerpo .proy-lista{align-self:stretch}
 .pu>footer{padding:4px 14px;border-top:1px solid var(--line)}
+.pu-elecciones{align-self:stretch;list-style:none;margin:0;padding:0}
+.pu-eleccion{display:flex;align-items:center;gap:8px;min-height:36px}
+.pu-k{flex:none;width:68px;color:var(--muted)}
+.pu-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pu-idiomas{display:flex;gap:6px;overflow:visible}
+.pu-idiomas button{min-height:32px;padding-inline:10px}
 .pu .btn,.proy-dlg .btn{min-height:36px}
 .pu-enlace{min-height:32px;padding:0;text-align:left}
 .pu-no{color:var(--muted)}
@@ -777,6 +801,8 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 .pu>header p{display:none}
 .pu-cuerpo{padding-bottom:8px;padding-right:10px;padding-left:40px}
 .pu>footer{padding-top:0;padding-bottom:0}
+.pu-cab{min-height:38px}
+.pu-eleccion{min-height:32px}
 }
 .proy-lista{list-style:none;margin:0;padding:0}
 .proy-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
@@ -839,7 +865,11 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 .c-opc{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
 .c-opc-t{display:flex;flex-direction:column;gap:2px;font-size:13px}
 .c-opc-t small{color:var(--muted);font-size:11.5px}
-.c-modelos{display:flex;flex-direction:column;gap:6px}
+.c-modelos,.c-mlista{display:flex;flex-direction:column;gap:6px;min-width:0}
+.c-opciones-menu:has(.c-modelos){width:380px}
+.c-esfuerzo{display:flex;flex-direction:column;gap:6px;padding:4px 0 6px}
+.pa-origen{margin:2px 0 0}
+.c-niv:empty{display:none}
 .c-acceso{margin:6px 0 0;font-size:11px;color:var(--faint)}
 .c-prov>summary,.c-prov-off{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;min-height:28px;line-height:28px;font-size:13px}
 .c-prov>summary{cursor:pointer;border-radius:6px}
@@ -866,16 +896,6 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
    arriba, y los botones en su fila debajo. */
 .c-componer{position:relative;padding:8px 18px calc(10px + env(safe-area-inset-bottom,0px));background:var(--panel)}
 .c-componer:empty{display:none}
-/* Aviso en línea (coste del modelo y chat largo): 24 px sin caja, encima del cuadro. La ✕ se toca en 32 px sin
-   llegar a él. */
-.c-coste{display:flex;align-items:center;gap:6px;height:24px;max-width:860px;margin:0 auto 4px;padding:0 0 0 8px;font-size:12px;color:var(--muted)}
-.c-coste[hidden]{display:none}
-.c-coste::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--s-prog);flex:none}
-.c-coste-t{min-width:0;height:24px;padding:0;font-size:12px;color:var(--muted);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-coste-x{position:relative;width:24px;height:24px;flex:none;display:grid;place-items:center;padding:0;font-size:12px;color:var(--faint)}
-.c-coste-x::after{content:"";position:absolute;inset:-4px}
-.c-coste-t:focus-visible,.c-coste-x:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
-@media (max-width:760px){.c-coste-x{margin-left:auto}}
 /* «Bajar al final»: flota sobre el final del hilo, centrada, sin ocupar sitio. */
 .c-bajar-caja{position:relative;height:0;z-index:5}
 .c-bajar{position:absolute;left:50%;bottom:10px;width:36px;height:36px;margin-left:-18px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:var(--shadow)}
@@ -974,7 +994,7 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 .sk-logo{flex:none;width:18px;height:18px;border-radius:4px;object-fit:contain}
 .sk-inicial{display:grid;place-items:center;background:var(--hover);color:var(--muted);font-size:10.5px;font-weight:600}
 .sk-fila.on .sk-inicial{background:var(--line);color:var(--hora)}
-.sk-claude{background:#d97757;border-radius:0;-webkit-mask:url(logos/claude.svg) center/15px no-repeat;mask:url(logos/claude.svg) center/15px no-repeat} /* color de la marca */
+.sk-claude{background:currentColor;border-radius:0;-webkit-mask:url(logos/claude-c.svg) center/15px no-repeat;mask:url(logos/claude-c.svg) center/15px no-repeat}
 .sk-grupo+.sk-fila{scroll-margin-top:30px}
 .sk-fila b{font-weight:600;flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis}
 .sk-args{color:var(--muted);font:11.5px var(--mono);flex:0 1 auto;min-width:0;max-width:30%;overflow:hidden;text-overflow:ellipsis}
@@ -1084,7 +1104,7 @@ details.tool.error .t-bola{background:var(--urgent)}
 .ag-pie{display:flex;flex-direction:column;gap:2px}
 .ag-det>summary{cursor:pointer;font-size:11.5px;color:var(--muted);list-style:none}
 .ag-det>summary::-webkit-details-marker{display:none}
-.ag-det>summary::before{content:"› ";display:inline-block;transition:transform .15s}
+.ag-det>summary::before{content:"›";display:inline-block;margin-right:5px;transition:transform .15s}
 .ag-det[open]>summary::before{transform:rotate(90deg)}
 .ag-det[hidden]{display:none}
 .ag-det>pre{margin:4px 0 0;font:11.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -1130,7 +1150,7 @@ details.tool.skill .t-resumen{font:500 12px var(--font);color:var(--text)}
 @media (prefers-reduced-motion:reduce){
 .c-opciones[open] .c-opciones-menu,.voz-caja[data-voz="grabando"] .voz-reloj,.voz-caja[data-voz="grabando"] .voz-x{animation:none}
 }
-.c-opciones-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:6;min-width:240px;width:max-content;max-width:min(340px,calc(100vw - 65px));max-height:min(60vh,460px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px}
+.c-opciones-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:6;min-width:240px;width:max-content;max-width:min(380px,calc(100vw - 65px));max-height:min(70vh,620px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px}
 .c-switch{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px}
 .c-switch>span{display:flex;flex-direction:column;gap:2px}
 .c-switch small{color:var(--muted);font-size:11.5px}
@@ -1224,7 +1244,7 @@ pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .uso-logo[data-logo="opencode-go"]{width:13px;height:13px} /* su dibujo trae margen */
 .uso.varias .uso-s.principal .uso-logo{width:13px;height:13px}
 .uso.varias .uso-s.principal .uso-logo[data-logo="opencode-go"]{width:15px;height:15px}
-.uso-logo[data-logo="claude"]{background:#d97757;-webkit-mask-image:url(logos/claude.svg);mask-image:url(logos/claude.svg)} /* color de la marca */
+.uso-logo[data-logo="claude"]{-webkit-mask-image:url(logos/claude-c.svg);mask-image:url(logos/claude-c.svg)}
 .uso-logo[data-logo="opencode-go"]{-webkit-mask-image:url(logos/opencode.svg);mask-image:url(logos/opencode.svg)}
 .uso-logo[data-logo="codex"]{-webkit-mask-image:url(logos/codex.svg);mask-image:url(logos/codex.svg)}
 .anillo{flex:none}
@@ -1283,10 +1303,10 @@ pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .c-ag-btn{width:auto;min-width:30px;padding:0 7px;display:inline-flex;gap:5px}
 .c-ag-btn.on{color:var(--text)}
 .c-ag-btn.on .voz-ico path:first-child{fill:none}
-/* El mapa: estratos de la firma, sin tarjetas flotando. Sube desde su suelo al abrirse. */
-.c-mapa{width:min(720px,calc(100% - 32px));max-height:min(82vh,760px);padding:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);box-shadow:0 1px 0 var(--line);overflow:auto}
+/* El panel «Subagentes»: flota sobre la conversación; en el móvil sube desde abajo. */
+.c-mapa{width:min(720px,calc(100% - 32px));max-height:min(82vh,760px);padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);box-shadow:var(--shadow);overflow:auto}
 .c-mapa::backdrop{background:var(--scrim)}
-.c-mapa[open],.c-mapa .entra{animation:bj-emerger 240ms cubic-bezier(.2,.9,.1,1) both}
+.c-mapa[open]{animation:bj-emerger 240ms cubic-bezier(.2,.9,.1,1) both}
 @media (min-width:641px){
 .c-mapa{margin-top:10vh}
 }
@@ -1295,33 +1315,84 @@ pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .c-mapa-cab .c-ico{color:var(--muted)}
 .c-mapa-cab h3{margin:0;font-size:15px;font-weight:600;flex:1}
 .c-mapa-sub{margin:4px 16px 12px;font-size:12.5px;color:var(--muted)}
-.c-mapa-arbol{border-top:1px solid var(--line);padding:6px 0 10px}
-.c-mapa-raiz,.c-mapa-fila{display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:8px 16px}
-.c-mapa-raiz{border-bottom:1px solid var(--line)}
-button.c-mapa-fila{cursor:pointer}
+/* --- Carriles de subagentes (carriles.js): la tarjeta del hilo y el panel ---------*/
+.carriles{min-width:0;font-size:13px}
+.carriles.tarjeta{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:6px 0;overflow:hidden}
+.carriles:not(.abierta) .cl-cuerpo{display:none}
+.cl-cab{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:0 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cl-punto{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.viva>.cl-cab .cl-punto{background:var(--ok-punto)}
+.fallida>.cl-cab .cl-punto{background:var(--urgent)}
+.cl-cab b{font-weight:600;white-space:nowrap}
+.cl-cab small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-mini{position:relative;margin-left:auto;width:96px;height:22px;flex:none}
+.cl-mini i{position:absolute;height:2px;min-width:2px;border-radius:2px;background:var(--faint)}
+.cl-mini i.viva{background:var(--ok)}
+.cl-mini i.mal{background:var(--urgent)}
+.cl-mini i:nth-child(1){top:0}
+.cl-mini i:nth-child(2){top:4px}
+.cl-mini i:nth-child(3){top:8px}
+.cl-mini i:nth-child(4){top:12px}
+.cl-mini i:nth-child(5){top:16px}
+.cl-mini i:nth-child(6){top:20px}
+.abierta>.cl-cab .cl-mini{visibility:hidden}
+.cl-total,.cl-dur,.cl-eje{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.cl-total{font-size:12px;color:var(--muted);flex:none}
+.cl-chev{width:7px;height:7px;margin-right:3px;border:solid var(--muted);border-width:1.4px 1.4px 0 0;transform:rotate(45deg);transition:transform .15s;flex:none}
+.abierta>.cl-cab .cl-chev{transform:rotate(135deg)}
+.cl-cuerpo{position:relative;border-top:1px solid var(--line);padding-bottom:6px}
+.cl-lineas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.cl-lineas path{fill:none;stroke:var(--faint);stroke-width:1}
+.cl-lineas path.sel{stroke:var(--accent);stroke-width:1.6}
+.cl-eje{position:relative;height:24px;margin:0 82px 0 226px;font-size:10.5px;color:var(--muted)}
+.cl-eje span{position:absolute;top:6px;transform:translateX(-50%)}
+.cl-eje .cero{transform:none}
+.cl-fila{position:relative;display:grid;grid-template-columns:200px minmax(0,1fr) 56px;gap:0 12px;align-items:center;width:100%;min-height:40px;padding:3px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left}
+button.cl-fila{cursor:pointer}
+.cl-fila.sel,.cl-hueco{background:var(--hover)}
 @media (hover:hover){
-button.c-mapa-fila:hover{background:var(--hover)}
+button.cl-fila:hover,.cl-cab:hover{background:var(--hover);--muted:var(--hora)}
+button.viva:hover>.cl-dur{color:color-mix(in srgb,var(--ok-texto) 88%,var(--text))}
 }
-button.c-mapa-fila:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.c-mapa-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
-.c-mapa-txt b{font-size:13.5px;font-weight:500;overflow-wrap:anywhere}
-.c-mapa-raiz .c-mapa-txt b{font-weight:600}
-.c-mapa-meta{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.c-mapa-act{font-size:12px;color:var(--muted);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.c-mapa-bola{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--faint)}
-.corriendo>.c-mapa-bola{background:var(--ok-punto)}
-.error>.c-mapa-bola{background:var(--urgent)}
-/* El árbol: cada rama cuelga de un raíl de 1 px, con su escalón hasta la fila. */
-.c-mapa-rama{list-style:none;margin:0 0 0 20px;padding:0;border-left:0}
-.c-mapa-rama>li{position:relative}
-.c-mapa-rama>li::before,.c-mapa-rama>li::after{content:"";position:absolute;left:0}
-.c-mapa-rama>li::before{top:18px;width:10px;border-top:1px solid color-mix(in srgb,currentColor 22%,transparent)}
-.c-mapa-rama>li::after{top:0;bottom:0;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent)}
-.c-mapa-rama>li:last-child::after{bottom:auto;height:18px}
-/* el raíl acaba en el último hijo */
-.c-mapa-rama>li>.c-mapa-fila{padding-left:16px}
-.c-mapa-sec{margin:0;padding:12px 16px 4px;border-top:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
-.c-mapa-fondo{list-style:none;margin:0 0 10px;padding:0}
+.cl-cab:focus-visible,.cl-fila:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+.cl-quien{display:block;min-width:0;line-height:1.3;padding-left:calc(var(--nivel,0)*14px)}
+.cl-quien>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-quien>:empty{display:none}
+.cl-quien b{font-size:13px;font-weight:500}
+.raiz .cl-quien b{font-weight:600}
+.cl-quien small{font-size:11.5px;color:var(--muted)}
+.cl-acto{font:11px var(--mono);color:var(--muted)}
+.cl-pista{position:relative;height:10px;z-index:2}
+.cl-pista i{position:absolute;top:0;height:100%;min-width:4px;border-radius:3px;background:color-mix(in srgb,var(--faint) 60%,var(--panel))}
+.cl-pista i[hidden]{display:none}
+.viva>.cl-pista i{background:var(--ok)}
+.viva>.cl-pista i::after{content:"";position:absolute;inset:0 0 0 auto;width:min(26px,100%);border-radius:3px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--panel) 65%,transparent));animation:cl-late 1.8s ease-in-out infinite}
+.mal>.cl-pista i{background:var(--urgent)}
+.raiz>.cl-pista i{background:var(--text)}
+.raiz>.cl-pista::before{content:"";position:absolute;left:0;right:0;top:calc(50% - .5px);height:1px;background:var(--faint)}
+.cl-dur{font-size:12px;color:var(--muted);text-align:right}
+.viva>.cl-dur{color:var(--ok-texto);font-weight:500}
+@keyframes cl-late{
+50%{opacity:.15}
+}
+.cl-hueco{padding:0 14px 10px}
+/* Sobre el gris de la fila abierta o con el ratón encima, los grises y el verde se oscurecen: contraste AA. */
+.cl-hueco{--muted:var(--hora);--faint:var(--hora)}
+.cl-fila.sel{--muted:var(--hora)}
+.viva.sel>.cl-dur{color:color-mix(in srgb,var(--ok-texto) 88%,var(--text))}
+.cl-hueco .ag-mas{color:var(--text);text-decoration:underline}
+.cl-hueco[hidden]{display:none}
+/* Dentro de su fila, la tarjeta del subagente no repite nombre, estado ni encargo. */
+/* Encima de las líneas y solo tan ancha como su texto: no cruzan el informe y siguen enteras al lado. */
+.cl-hueco>.agente{position:relative;z-index:2;width:fit-content;max-width:100%;border:0;background:var(--hover);padding:0}
+.cl-hueco>.agente>.ag-cab,.cl-hueco>.agente>.ag-desc,.cl-hueco>.agente>.ag-meta>:is(.ag-reloj,.ag-sep){display:none}
+/* En el panel, el sitio que piden el modelo y los tokens. */
+@media (min-width:641px){
+.c-mapa .cl-fila{grid-template-columns:260px minmax(0,1fr) 56px}
+.c-mapa .cl-eje{margin-left:286px}
+}
+.cl-hueco .ag-informe{color:var(--text)}
+.cl-aparte{margin:6px 0 0;padding:10px 14px 4px;border-top:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
 /* La tarjeta a la que se llega desde el mapa se marca un momento. */
 .agente.resaltado{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:640px){
@@ -1331,10 +1402,23 @@ button.c-mapa-fila:focus-visible{outline:2px solid var(--accent);outline-offset:
 .c-cab{flex-wrap:wrap;row-gap:4px;padding-top:6px;padding-bottom:6px}
 .c-cab h2{flex:1 1 calc(100% - 48px)}
 .c-cab>.spacer{display:none}
-.c-mapa{width:100%;max-width:100%;max-height:85vh;margin:auto 0 0;border-left:0;border-right:0;border-bottom:0}
+.c-mapa{width:100%;max-width:100%;max-height:85vh;margin:auto 0 0;border-left:0;border-right:0;border-bottom:0;border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+/* Sin sitio para dos columnas: el nombre arriba y su tramo debajo, a todo el ancho. */
+.cl-lineas{display:none}
+.cl-eje{margin:0 14px}
+.cl-fila{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;min-height:46px;padding:7px 14px}
+.cl-pista{grid-column:1/-1;grid-row:2;height:6px}
+.cl-quien{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px}
+.cl-quien b{flex:0 1 auto;max-width:100%}
+.cl-quien small{flex:1 1 0;min-width:0}
+.cl-acto{flex-basis:100%}
+/* Si no cabe todo, cede primero la miniatura y luego el texto pasa a dos líneas; la hora y la flecha, siempre. */
+.cl-mini{flex:0 9999 64px;min-width:0;overflow:hidden}
+.cl-cab small{flex:0 1 auto;min-width:0;white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){
-.c-mapa[open],.c-mapa .entra{animation:none}
+.c-mapa[open],.cl-pista i::after{animation:none}
+.cl-chev{transition:none}
 }
 /* En el móvil, las fechas caben en su columna y lo que se toca mide al menos 36 px*/
 @media (max-width:760px){
@@ -2275,6 +2359,25 @@ a.vis-medio{cursor:pointer}
 .au-estado{display:flex;flex-direction:column;margin:12px 0 0;font-size:13px;color:var(--muted)}
 .au-nota{margin:-4px 0 8px;font-size:12.5px;color:var(--muted)}
 .au-vacio{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.au-mandos{margin-top:20px}
+.au-cab,.au-orden{display:flex;align-items:center;gap:10px;min-height:52px}
+.au-mandos .btn{min-height:44px;flex:none}
+.au-mando{padding:6px 6px 10px 0}
+.au-mando+.au-mando{border-top:1px solid var(--line)}
+.au-orden{min-height:44px;margin-bottom:8px;padding-left:18px}
+.au-mandos>.au-cab{margin-bottom:10px}
+.au-mandos>.au-orden{padding-left:0}
+.au-txt .au-mal{color:var(--peligro-texto)}
+.au-sel{width:100%;margin-bottom:2px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;font-size:13px}
+.au-frenadas{font-size:13px}
+.au-frenadas summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer}
+.au-frenadas summary::-webkit-details-marker{display:none}
+.au-frenadas summary::after{content:"›";font-size:16px}
+.au-frenadas[open] summary::after{transform:rotate(90deg)}
+.au-frenadas ul{margin:0;padding:0 0 4px;list-style:none}
+.au-frenadas li{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.au-frenadas li b{font-family:"JetBrains Mono",monospace;font-size:11.5px;font-weight:500}
+.au-frenadas li small{display:block;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.au-pista,.au-pista i{transition:none}}
 
 /* Telemetría opt-in: la tarjeta de la primera vez y Ajustes › Privacidad. Sí y No pesan igual.*/

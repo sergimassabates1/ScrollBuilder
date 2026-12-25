@@ -2,6 +2,8 @@
 
 import dataclasses
 import re
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -519,3 +521,48 @@ def test_un_corte_no_deja_sin_icono(
     reloj = plugins_ext.monotonic() + plugins_ext.ICONOS_PAUSA_S + 1
     monkeypatch.setattr(plugins_ext, "monotonic", lambda: reloj)
     assert cliente.get("/api/plugins/catalogo/icono?repo=ana/foto").status_code == 200
+
+
+def test_un_plugin_programa_un_aviso_que_llega_a_su_hora(
+    tmp_path: Path, github: GitHubFalso, gh: GhFalso
+) -> None:
+    ext = _ext(tmp_path, github, gh)
+    c = _cliente(tmp_path, ext)
+    _carpeta(tmp_path, permisos=["avisos.programar"])
+
+    def pide(**args: object) -> int:
+        cuerpo = {"metodo": "avisos.programar", "args": args}
+        return c.post("/api/plugins/mio/llamar", json=cuerpo).status_code
+
+    assert pide(id="descanso", en=60, texto="Toca descansar") == 200
+    assert pide(id="ya", en=5, texto="x") == 422, "menos de un minuto"
+    assert pide(id="pegado", en=90, texto="x") == 422, "a menos de un minuto de otro"
+    assert c.get("/api/plugins/avisos").json() == {"avisos": []}, "todavía no es la hora"
+
+    cfg = tmp_path / "datos"
+    plugins = Plugins(cfg)
+    en_hora = time.time() + 70
+    (aviso,) = plugins.avisos_vencidos(en_hora)
+    assert (aviso["plugin"], aviso["texto"]) == ("mio", "Toca descansar")
+    assert plugins.avisos_vencidos(en_hora + 3600) == [], "uno viejo ya no suena"
+    assert ext.avisos_push is not None
+    hora = datetime.fromtimestamp(en_hora, UTC)
+    ((clave, push),) = ext.avisos_push(None, None, hora)  # type: ignore[arg-type]
+    assert clave == aviso["clave"] and push["vista"] == "p-mio"
+
+    assert pide(id="descanso", en=None) == 200
+    assert plugins.avisos_vencidos(en_hora) == [], "anulado"
+
+
+def test_sin_el_permiso_no_hay_avisos_y_quitar_los_borra(tmp_path: Path) -> None:
+    plugins = Plugins(tmp_path / "datos")
+    plugins.instalar_carpeta(carpeta(tmp_path / "s", "otro", permisos=[]))
+    args = {"id": "a", "en": 60, "texto": "x"}
+    with pytest.raises(ErrorPlugin, match="permiso"):
+        plugins.llamar("otro", "avisos.programar", args, list)
+    mio = carpeta(tmp_path / "p", "mio", permisos=["avisos.programar"])
+    plugins.instalar_carpeta(mio)
+    plugins.llamar("mio", "avisos.programar", args, list)
+    plugins.quitar("mio")  # conservando sus datos
+    plugins.instalar_carpeta(mio)
+    assert plugins.avisos_vencidos(time.time() + 70) == []

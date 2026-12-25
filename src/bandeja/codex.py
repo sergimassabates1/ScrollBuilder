@@ -169,6 +169,7 @@ def modelos(*, refrescar: bool = False) -> list[dict[str, Any]]:
         "ref": POR_DEFECTO,
         "nombre": i18n.t("Modelo por defecto"),
         "proveedor": PROVEEDOR,
+        "esfuerzos": [],
     }
     ruta = binario()
     if ruta is None:
@@ -176,13 +177,23 @@ def modelos(*, refrescar: bool = False) -> list[dict[str, Any]]:
     visto = _cache_modelos.get(ruta)
     if visto and not refrescar and time.monotonic() - visto[0] < CATALOGO_TTL_S:
         return visto[1]
-    lista = [por_defecto]
+    lista: list[dict[str, Any]] = [por_defecto]
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         for m in _pedir_modelos(ruta):
             ref = f"codex/{m.get('model') or m.get('id')}"
+            niveles = opencode.esfuerzos_validos(
+                [
+                    e.get("reasoningEffort")
+                    for e in m.get("supportedReasoningEfforts") or []
+                    if isinstance(e, dict)
+                ]
+            )
+            if m.get("isDefault"):  # `codex/default` es este
+                por_defecto["esfuerzos"] = niveles
             if es_codex(ref) and ref != POR_DEFECTO and not m.get("hidden"):
                 nombre = str(m.get("displayName") or ref.partition("/")[2])
-                lista.append({"ref": ref, "nombre": nombre, "proveedor": PROVEEDOR})
+                lista.append({"ref": ref, "nombre": nombre, "proveedor": PROVEEDOR,
+                              "esfuerzos": niveles})  # fmt: skip
     if len(lista) > 1:
         _cache_modelos[ruta] = (time.monotonic(), lista)
     return lista

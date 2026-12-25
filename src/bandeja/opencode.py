@@ -208,6 +208,16 @@ def _fetch_http(url: str, clave: str | None, cuerpo: dict[str, Any] | None = Non
         return json.loads(r.read().decode("utf-8"))
 
 
+# Niveles de esfuerzo (cuánto piensa el modelo antes de contestar), de menos a más. Cada modelo
+# admite unos cuantos; los de Claude Code son los cinco últimos.
+ESFUERZOS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+ESFUERZOS_CLAUDE = ESFUERZOS[2:]
+
+
+def esfuerzos_validos(valor: Any) -> list[str]:
+    return [e for e in ESFUERZOS if isinstance(valor, list) and e in valor]
+
+
 def _modelo(proveedor: str, m: Mapping[str, Any]) -> dict[str, Any] | None:
     """Una ficha compacta, o None si no sirve para programar (imagen, voz, embeddings…)."""
     caps = m.get("capabilities") or {}
@@ -232,6 +242,7 @@ def _modelo(proveedor: str, m: Mapping[str, Any]) -> dict[str, Any] | None:
         # Límite mensual del modelo dentro de Go, en dólares: más alto = más uso por la misma bolsa.
         "limiteGoUsd": go,
         "contexto": (m.get("limit") or {}).get("context"),
+        "esfuerzos": esfuerzos_validos((caps.get("reasoning") or {}).get("effort")),
         # Solo los de «chat completions» (formato OpenAI) sirven para la prueba mínima.
         "chatUrl": (
             ((m.get("api") or {}).get("chat-completions") or {}).get("base_url")

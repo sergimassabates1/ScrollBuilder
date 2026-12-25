@@ -21,6 +21,7 @@ from bandeja.automaticas import PREGUNTA as PREGUNTA_DE_TOPE
 from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.esperas import (
     esperando_del_store,
+    ids_pendientes,
     paso_de_pregunta,
     pregunta_viva,
     run_de_bandeja,
@@ -117,6 +118,19 @@ def _iso(dt: datetime) -> str:
 def _instante(valor: str) -> datetime:
     dt = datetime.fromisoformat(valor.replace("Z", "+00:00"))
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _hora_en_orden(at: str, orden: int, varias: bool) -> str:
+    """`at` más `orden` milisegundos: las tarjetas de una misma conversación llevan la
+    misma hora, y el Mazo desempata por clave; así salen en el orden en que se hicieron. Con
+    varias, todas en milisegundos para que también se ordenen como texto."""
+    if not varias or not at:
+        return at
+    try:
+        dt = _instante(at) + timedelta(milliseconds=orden)
+    except ValueError:
+        return at
+    return dt.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def recomendada(options: list[str], recommendation: str | None) -> int | None:
@@ -232,30 +246,37 @@ def preguntas_chat(
         ):
             continue  # la tarea se canceló: su pregunta ya no espera a nadie
         todas = _colgadas(tareas or [], tarea)
-        preguntas = copy.deepcopy(paso["pregunta"])  # el run se comparte: no se toca
-        _poner_conteo_real(preguntas, len(todas))
-        out.append(
-            {
-                "id": str(pend["tool"]),
-                "session": doc["id"],
-                "run": rid,
-                "scope": str(s.get("scope") or ""),
-                "title": str(s.get("title") or doc["id"]),
-                "since": str(pend.get("at") or ""),
-                "questions": preguntas,
-                "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
-                "conImagen": _con_imagen(preguntas),
-                "bloqueoPc": es_bloqueo(preguntas),
-                "visuales": _visuales_del_turno(rid, datos, preguntas, ficha_de),
-                "diasEsperando": _dias(str(pend.get("at") or ""), ahora),
-                "colgadas": todas[:COLGADAS_MAX],
-                "colgadasTotal": len(todas),
-                "key": f"c:{pend['tool']}"[:200],
-                "calidad": calidad_chat(preguntas),
-                "devolucion": texto_devolucion(_cabecera(preguntas)),
-                "descarte": texto_descarte(_cabecera(preguntas)),
-            }
-        )
+        # Una conversación puede dejar varias tarjetas sin contestar (varias llamadas a
+        # `preguntar` en el mismo run): cada una es una carta suelta, en el orden de hacerse.
+        ids = ids_pendientes(pend)
+        for orden, tool in enumerate(ids):
+            tarjeta = paso if tool == pend.get("tool") else paso_de_pregunta(s, datos, tool)
+            if tarjeta is None:
+                continue
+            preguntas = copy.deepcopy(tarjeta["pregunta"])  # el run se comparte: no se toca
+            _poner_conteo_real(preguntas, len(todas))
+            out.append(
+                {
+                    "id": tool,
+                    "session": doc["id"],
+                    "run": rid,
+                    "scope": str(s.get("scope") or ""),
+                    "title": str(s.get("title") or doc["id"]),
+                    "since": _hora_en_orden(str(pend.get("at") or ""), orden, len(ids) > 1),
+                    "questions": preguntas,
+                    "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
+                    "conImagen": _con_imagen(preguntas),
+                    "bloqueoPc": es_bloqueo(preguntas),
+                    "visuales": _visuales_del_turno(rid, datos, preguntas, ficha_de),
+                    "diasEsperando": _dias(str(pend.get("at") or ""), ahora),
+                    "colgadas": todas[:COLGADAS_MAX],
+                    "colgadasTotal": len(todas),
+                    "key": f"c:{tool}"[:200],
+                    "calidad": calidad_chat(preguntas),
+                    "devolucion": texto_devolucion(_cabecera(preguntas)),
+                    "descarte": texto_descarte(_cabecera(preguntas)),
+                }
+            )
     return sorted(out, key=lambda p: (not p["conImagen"], p["since"]))
 
 
@@ -427,11 +448,11 @@ def registrar(
         raise KeyError(str(sesion))
     if store.get(REGISTROS, clave) is None:
         pend = doc["data"].get("preguntaPendiente")
-        if not isinstance(pend, dict) or pend.get("tool") != clave[2:]:
+        if clave[2:] not in ids_pendientes(pend):
             raise ValueError(i18n.t("ese aviso ya no es la pregunta que espera la conversación"))
-        run_id = str(pend.get("run") or "")
+        run_id = str((pend or {}).get("run") or "")
         run = store.get("runs", run_id)
-        paso = paso_de_pregunta(doc["data"], run["data"] if run else None)
+        paso = paso_de_pregunta(doc["data"], run["data"] if run else None, clave[2:])
         preguntas = paso["pregunta"] if paso else []
         if not preguntas or not all(
             isinstance(q, dict) and q.get("informativo") is True for q in preguntas

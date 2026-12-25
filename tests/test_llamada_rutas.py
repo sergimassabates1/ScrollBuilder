@@ -3,6 +3,7 @@
 suma por `Extension.llamada` (una herramienta con su ruta, consultas y qué hacer al colgar). El
 motor de Qwen es de mentira: nada sale del equipo."""
 
+import tomllib
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -79,11 +80,29 @@ def mundo(tmp_path: Path) -> Mundo:
         ("post", "/api/llamada/live/mazo"),
         ("post", "/api/llamada/live/fin"),
         ("get", "/api/llamadas"),
+        ("get", "/api/llamada/motores"),
         ("get", "/api/llamada/live/eventos-store?llamada=ll-1"),
     ],
 )
 def test_sin_sesion_no_hay_nada(tmp_path: Path, metodo: str, ruta: str) -> None:
     assert getattr(Mundo(tmp_path).c, metodo)(ruta).status_code == 401
+
+
+def test_el_selector_ofrece_los_motores_sin_el_de_pruebas(tmp_path: Path) -> None:
+    m = Mundo(tmp_path)
+    m.entrar()
+    assert m.c.get("/api/llamada/motores").json() == [
+        {"id": "gemini", "nombre": "Gemini Live"},
+        {"id": "qwen", "nombre": "Qwen Omni"},
+        {"id": "openrouter", "nombre": "OpenRouter"},
+    ]
+
+
+def test_una_instalacion_sin_extras_sabe_servir_websocket() -> None:
+    """Si `websockets` vuelve a un extra, uvicorn responde 404 y la llamada con Qwen u OpenRouter no
+    conecta. Se mira el `pyproject`: el entorno de pruebas puede llevar extras."""
+    proyecto = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
+    assert any(d.startswith("websockets") for d in proyecto["project"]["dependencies"])
 
 
 def test_escribir_pide_el_csrf(mundo: Mundo) -> None:

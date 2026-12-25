@@ -537,7 +537,7 @@ def test_github_no_sigue_a_otro_dominio(destino: str) -> None:
 
 def test_un_incluido_se_instala_sin_red_y_lee_sus_entregas(tmp_path: Path) -> None:
     p = Plugins(tmp_path, GitHubFalso())
-    (negocio, r) = p.recomendados()["plugins"]
+    (negocio, r, _) = p.recomendados()["plugins"]
     assert negocio["id"] == "mi-negocio"
     assert (r["id"], r["instalado"]) == ("competidores", False)
     with pytest.raises(ErrorPlugin):  # los permisos aceptados tienen que ser los suyos
@@ -684,3 +684,25 @@ def test_los_ficheros_de_un_plugin(tmp_path: Path) -> None:
     p.entregar("competidores", b'{"n": 1}')
     datos = p.datos("competidores")
     assert (datos["guardado"], [e["datos"] for e in datos["entregas"]]) == (None, [{"n": 1}])
+
+
+def test_una_carpeta_instalada_antes_de_mudarse_al_paquete_sigue_abriendo(tmp_path: Path) -> None:
+    """Si quien instaló «Lanza tu Marca» desde su carpeta del repo se queda sin él al mudarse al
+    paquete (la carpeta de antes es ahora un enlace), perdería la pantalla. Un enlace a otro sitio
+    sigue sin abrirse."""
+    antes = tmp_path / "plugins-bandeja" / "lanza-tu-marca"
+    antes.parent.mkdir()
+    antes.symlink_to(m.INCLUIDOS / "lanza-tu-marca")
+    otra = tmp_path / "ajena"
+    otra.symlink_to(tmp_path)
+    p = Plugins(tmp_path / "datos")
+    manifiesto_ = json.loads((m.INCLUIDOS / "lanza-tu-marca" / m.MANIFIESTO).read_text())
+    for ruta in (antes, otra):
+        p.raiz.mkdir(parents=True, exist_ok=True)
+        entrada = {"origen": {"tipo": "carpeta", "ruta": str(ruta)}, "manifiesto": manifiesto_}
+        (p.raiz / "registro.json").write_text(json.dumps({"plugins": {"lanza-tu-marca": entrada}}))
+        if ruta == antes:
+            assert "Lanza tu Marca" in p.indice("lanza-tu-marca")
+        else:
+            with pytest.raises(ErrorPlugin):
+                p.indice("lanza-tu-marca")

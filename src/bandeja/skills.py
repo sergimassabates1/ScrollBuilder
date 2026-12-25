@@ -235,7 +235,7 @@ def _origenes(cfg: Config, paquetes: Sequence[PaqueteClaude]) -> dict[str, dict[
         for p in paquetes
         if p.ordenes
     }
-    out[CLAUDE] = {"nombre": "Claude", "logo": "/static/logos/claude.svg"}
+    out[CLAUDE] = {"nombre": "Claude", "logo": "/static/logos/claude-c.svg"}
     if cfg.plugin_dir and (harness := nombre_plugin(cfg.plugin_dir)):
         logo = "/api/skills/logo" if logo_harness(cfg.plugin_dir) else ""
         out.setdefault(harness, {"nombre": harness.replace("-", " ").title(), "logo": logo})

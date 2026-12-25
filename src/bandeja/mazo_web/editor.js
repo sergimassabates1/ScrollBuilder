@@ -22,7 +22,7 @@
   function pintar() {
     if (!S.datos) return;
     poner(nodo, h("h2", {}, "Redactar mejor las cartas"),
-      h("p", { class: "pm-sub" }, "Antes de enseñarte una pregunta, Claude la reescribe: título claro, el porqué y opciones que se entienden. Las opciones y lo que se contesta no cambian. Usa tu suscripción: una llamada por pregunta."),
+      h("p", { class: "pm-sub" }, "Antes de enseñarte una pregunta, Claude la reescribe: título claro, el porqué y opciones que se entienden. Las opciones y lo que se contesta no cambian. También frena la pregunta que ya te espera dicha con otras palabras. Usa tu suscripción: una o dos llamadas cortas por pregunta."),
       h("div", { class: "seg", role: "radiogroup", "aria-label": "Redactar mejor las cartas" },
         ...[[false, "Apagado"], [true, "Encendido"]].map(([valor, nombre]) => h("button", {
           type: "button", role: "radio", class: valor === S.datos.activo ? "on" : "", "aria-checked": String(valor === S.datos.activo),

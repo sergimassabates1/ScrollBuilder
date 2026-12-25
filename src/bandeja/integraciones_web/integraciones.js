@@ -636,11 +636,22 @@
       if (e.status !== 0 && !S.datos) S.error = "No se pudieron cargar las integraciones.";
     }
     pintar();
+    abrirApuntada();
     if (!S.abierta) return;
     // Con un campo de la hoja a medio escribir no se repinta (perdería el foco), salvo tras una acción.
     const ae = document.activeElement;
     if (!tras && hoja.contains(ae) && ae.tagName !== "BUTTON" && ae !== hoja && !ae.classList.contains("in-res")) return;
     pintarHoja();
+  }
+
+  // «Empieza por aquí» abre una ficha desde fuera (`primer-herramientas.js`): con los datos ya cargados.
+  // «Empieza por aquí» deja apuntado adónde ir (`primer.js`): una ficha, o «comparar» (calidad y precio).
+  function abrirApuntada() {
+    const id = window.SB_ABRIR_INTEGRACION;
+    if (!id || !S.datos) return;
+    window.SB_ABRIR_INTEGRACION = null;
+    if (id !== "comparar") { abrir(id); return; }
+    setTimeout(() => { const c = nodo.querySelector(".in-comparar"); if (c) c.scrollIntoView({ block: "start" }); }, 100);
   }
 
   document.head.append(h("script", { src: "/ext/integraciones/redes.js" }));
@@ -651,6 +662,7 @@
       donde.replaceWith(nodo);
       if (!S.datos) S.entra = true;
       pintar();
+      abrirApuntada();
       if (dentro() && Date.now() - S.cuando > 30000) cargar();
     },
   });

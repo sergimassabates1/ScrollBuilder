@@ -657,7 +657,7 @@ MITAD = "2026-12-27T00:00:00Z"
         (True, MITAD, 0.34, None),
         (False, MITAD, 0.36, None),
         (True, "2026-12-30T11:00:00Z", 0.09, None),  # recién renovada: el primer día, un 10 %
-        (True, None, 0.01, automaticas.SIN_DATO),  # sin saber cuándo se renueva
+        (True, None, 0.01, automaticas.SIN_FECHA),  # sin saber cuándo se renueva
     ],
 )
 def test_repartido_no_gasta_mas_de_lo_que_toca_a_esa_altura(

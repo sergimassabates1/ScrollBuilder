@@ -7,6 +7,7 @@ la cabecera `X-CSRF`. Escucha solo en 127.0.0.1: desde fuera se llega por el tú
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -17,6 +18,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from concurrent.futures import CancelledError, ThreadPoolExecutor
 from datetime import UTC, datetime
+from html import escape
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import parse_qs, quote
@@ -42,10 +44,12 @@ from bandeja import (
     acceso_web,
     automaticas_web,
     bandeja,
+    bienvenida_web,
     brevedad_web,
     codex,
     dictado_log,
     equipo,
+    git_tareas,
     github_estado,
     hilo,
     i18n,
@@ -100,7 +104,7 @@ from bandeja.voz import (
 )
 from bandeja.webpush import Extras, Push
 
-COOKIE = "bandeja_sesion"
+COOKIE = "bandeja_sesion"  # de serie; cada instalación usa `cfg.cookie`
 COOKIE_CONFIANZA = "bandeja_dispositivo"  # ya se escribió aquí la contraseña (`cuentas.py`)
 # Safari no guarda una cookie `Secure` que llega por http://127.0.0.1 (Chrome y Firefox sí, porque
 # tratan el loopback como contexto seguro): sin esto, en un Mac el login no se queda.
@@ -123,7 +127,7 @@ log = logging.getLogger("bandeja.app")
 def token_de(request: HTTPConnection, cfg: Config) -> str | None:
     """La cookie de sesión: la actual y, si no está, una de las `cookie_legado` (las sesiones
     abiertas antes de cambiar el nombre siguen valiendo)."""
-    for nombre in (COOKIE, *cfg.cookie_legado):
+    for nombre in (cfg.cookie, *cfg.cookie_legado):
         if token := request.cookies.get(nombre):
             return token
     return None
@@ -305,15 +309,19 @@ class CabecerasHtml:
                     cabeceras["Cache-Control"] = CACHE_VISUAL
                 elif ruta.startswith("/api/"):
                     cabeceras["Cache-Control"] = "no-store"
-                elif ruta.startswith("/static/logos/"):
+                elif ruta.startswith(("/static/", "/ext/")) and (
+                    "/logos/" in ruta or "/fonts/" in ruta
+                ):
                     # Los pide el CSS (sin `?v=`) y casi no cambian: no se revalidan en cada visita.
                     cabeceras["Cache-Control"] = CACHE_LOGOS
                 elif ruta == "/" or ruta.startswith(("/static/", "/ext/")):
-                    cabeceras["Cache-Control"] = (
-                        CACHE_VERSIONADO
-                        if message.get("status") in (200, 206, 304) and self._versionada(scope)
-                        else "no-cache"
-                    )
+                    if message.get("status") in (200, 206, 304) and self._versionada(scope):
+                        cabeceras["Cache-Control"] = CACHE_VERSIONADO
+                    elif ruta == "/static/icon.svg":
+                        # Lo pide también el JS sin `?v=`: como los logos, para no revalidarlo.
+                        cabeceras["Cache-Control"] = CACHE_LOGOS
+                    else:
+                        cabeceras["Cache-Control"] = "no-cache"
             await send(message)
 
         await self.app(scope, receive, enviar)
@@ -388,6 +396,7 @@ def crear_app(
     telemetria: Telemetria | None = None,
     cuentas: Cuentas | None = None,
     config_ruta: Path | None = None,
+    codigos_movil: movil.Movil | None = None,
 ) -> Starlette:
     i18n.fijar(cfg.idioma)
     registro_ = registro or Registro()
@@ -430,7 +439,10 @@ def crear_app(
 
     # Web Push, con sus claves fuera de repos y datos.
     push_ = push or push_defecto(cfg)
-    colecciones_refresco = (*COLECCIONES_TABLERO, *registro_.colecciones())
+    # sin repetir: una extensión puede declarar alguna de estas
+    colecciones_refresco = tuple(
+        dict.fromkeys((*COLECCIONES_TABLERO, "directivas", "pausas", *registro_.colecciones()))
+    )
     nota_tarea = registro_.prompt_tarea() or bandeja.NOTA_TABLERO
 
     # acciones con X-Cid en curso (una a la vez por cid):
@@ -577,7 +589,7 @@ def crear_app(
         token = auth.emitir_cookie()
         resp = JSONResponse({"csrf": auth.csrf_para(token)})
         resp.set_cookie(
-            COOKIE,
+            cfg.cookie,
             token,
             max_age=VALIDEZ_S,
             httponly=True,
@@ -599,7 +611,7 @@ def crear_app(
     @protegido(escribe=True)
     async def logout(request: Request) -> Response:
         resp = JSONResponse({"ok": True, "salirDe": cuentas_.salir_de})
-        for nombre in (COOKIE, *cfg.cookie_legado):
+        for nombre in (cfg.cookie, *cfg.cookie_legado):
             resp.delete_cookie(
                 nombre, httponly=True, secure=_cookie_secure(request), samesite="strict"
             )
@@ -627,7 +639,7 @@ def crear_app(
                 "usuario": usuario,
                 "csrf": auth.csrf_para(token),
                 "modelos": await asyncio.to_thread(_modelos_chat),
-                # Peso de cada modelo en el límite de uso: el aviso de coste del chat lo formatea.
+                # Peso de cada modelo en el límite de uso: el selector del chat lo formatea.
                 "pesos": pesos.para_web(),
                 # La conversación nueva sale con Codex sin elegirlo: la web avisa de sus límites.
                 **({"codexPorDefecto": True} if _codex_por_defecto() else {}),
@@ -871,6 +883,18 @@ def crear_app(
         cambios = body.get("cambios")
         if not isinstance(cambios, dict):
             raise ValueError("falta cambios")
+        previo = store.get("tasks", request.path_params["id"])
+        if previo and cambios.get("status") == "done" and not registro_.sigue_git():
+            antes = previo["data"]
+            motivo = await asyncio.to_thread(
+                git_tareas.motivo_no_cerrar,
+                cfg,
+                previo["id"],
+                antes,
+                {**antes, "status": "done"},
+            )
+            if motivo:
+                raise ValueError(motivo)
         doc = editar_tarea_.editar(
             store,
             request.path_params["id"],
@@ -1139,6 +1163,18 @@ def crear_app(
             )
         )
 
+    def _esfuerzo(valor: Any) -> dict[str, str | None]:
+        """`{modelo: nivel}`: cuánto piensa cada modelo en esta conversación. `null` lo quita (el
+        modelo va con el suyo de serie)."""
+        if not isinstance(valor, dict) or not 1 <= len(valor) <= 20:
+            raise ValueError(i18n.t("effort debe ser un objeto {modelo: nivel}"))
+        for ref, nivel in valor.items():
+            _modelo(ref)
+            niveles = opencode.ESFUERZOS if codex.es_externo(ref) else opencode.ESFUERZOS_CLAUDE
+            if nivel is not None and nivel not in niveles:
+                raise ValueError(i18n.t("esfuerzo no permitido: {0}").format(repr(nivel)))
+        return dict(valor)
+
     def _mismo_motor(sid: str, modelo: str) -> None:
         """Una conversación que ya empezó no cambia de motor: Claude, Codex y OpenCode no se leen
         el historial, y cambiarlo la dejaría sin memoria o mandaría a otro sitio lo dicho."""
@@ -1215,6 +1251,7 @@ def crear_app(
         espacio = body.get("espacio")
         if espacio is not None and not re.fullmatch(r"[a-z0-9-]{2,38}", str(espacio)):
             raise ValueError(i18n.t("espacio no válido"))
+        esfuerzo = _esfuerzo(body["effort"]) if body.get("effort") is not None else {}
         provisional = _titulo(texto, adjuntos)
         sid = runner.new_session(
             scope, provisional, None, cfg.owner_de(scope) if scope else "", model=modelo
@@ -1222,6 +1259,8 @@ def crear_app(
         # El espacio (un plugin) donde se abrió: solo sus conversaciones llevan sus instrucciones.
         if espacio is not None:
             _cambiar_sesion(sid, {"espacio": espacio})
+        if esfuerzo:
+            _cambiar_sesion(sid, {"esfuerzo": {r: n for r, n in esfuerzo.items() if n}})
         rid = await runner.start(sid, texto, adjuntos=adjuntos)
         _marcar_cid(rid, cid)
         # Con un modelo local nada sale del equipo, tampoco para ponerle título con Haiku.
@@ -1239,7 +1278,7 @@ def crear_app(
         sid = request.path_params["id"]
         if store.get("sessions", sid) is None:
             raise KeyError(sid)
-        desconocidos = set(body) - {"pinned", "hidden", "model", "title", "espacio"}
+        desconocidos = set(body) - {"pinned", "hidden", "model", "title", "espacio", "effort"}
         if desconocidos or not body:
             raise ValueError(
                 i18n.t("campos no permitidos o vacío: {0}").format(sorted(desconocidos))
@@ -1271,6 +1310,11 @@ def crear_app(
                 _sin_opencode(cambios["model"])
             _mismo_motor(sid, cambios["model"])
             cambios["modelAuto"] = False  # lo eligió el usuario: Ajustes ya no lo pisa
+        if "effort" in body:
+            await asyncio.to_thread(codex.estado)
+            previo = (store.get("sessions", sid) or {"data": {}})["data"].get("esfuerzo") or {}
+            juntos = {**previo, **_esfuerzo(body["effort"])}
+            cambios["esfuerzo"] = {r: n for r, n in juntos.items() if n}
         if body.get("pinned") is True:  # fijar la saca de las ocultas
             cambios.update({"pinnedAt": ahora, "hiddenAt": borrar})
         elif body.get("pinned") is False:
@@ -1345,6 +1389,15 @@ def crear_app(
                 or not all(isinstance(i, str) and i and len(i) <= 100 for i in ids)
             ):
                 raise ValueError(f"respondeA debe ser un id o una lista de 2 a {GRUPO_MAX} ids")
+            # Todas tienen que ser preguntas de ESTA conversación
+            propias = {
+                str(p.get("id"))
+                for d in store.query("runs", [("session", "==", sid)])
+                for p in (d["data"].get("steps") or [])
+                if isinstance(p, dict) and p.get("pregunta") and p.get("id")
+            }
+            if not set(ids) <= propias:
+                raise ValueError("respondeA lleva una pregunta que no es de esta conversación")
             responde_a, tambien = ids[0], ids[1:]
         elif responde_a is not None and (
             not isinstance(responde_a, str) or not responde_a or len(responde_a) > 100
@@ -1910,6 +1963,9 @@ def crear_app(
             # Sin sesión no hay bandeja que enseñar: el «Cargando…» de la raíz no parpadea antes
             # del acceso.
             html = html.replace('<div id="root">', '<div id="root" hidden>', 1)
+        elif cfg.aviso_fijo:
+            aviso = f'<p class="aviso-fijo" role="note">{escape(i18n.t(cfg.aviso_fijo))}</p>'
+            html = html.replace('<div id="root">', aviso + '<div id="root">', 1)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     claves_opencode = opencode.Claves(cfg.opencode_claves)
@@ -2011,6 +2067,10 @@ def crear_app(
             leer_json=_json,
             al_anadir=getattr(runner, "config_cambiada", lambda: None),
         ),
+        # La bienvenida: agentes, proyectos y análisis con marca y objetivos.
+        *bienvenida_web.rutas(
+            store, cfg, config_ruta, runner, protegido=protegido, leer_json=_json
+        ),
         # Ajustes: el idioma de la app.
         *i18n_web.rutas(cfg, config_ruta, protegido=protegido, leer_json=_json),
         # Ajustes: cómo se entra desde fuera.
@@ -2027,7 +2087,7 @@ def crear_app(
         ),
         # Conectar un móvil con un QR.
         *movil.rutas(
-            movil.Movil(),
+            codigos_movil or movil.Movil(),
             acceso_,
             pagina=static_dir / "movil.html",
             abrir_sesion=abrir_sesion,
@@ -2071,4 +2131,10 @@ def crear_app(
     )
     # El servidor carga la voz al arrancar (oído siempre encendido): `cli` lo llama en su lifespan.
     app.state.precargar_voz = voz.precargar
+
+    def precargar_modelos() -> None:  # así el selector abre con todos los proveedores a la vez
+        with contextlib.suppress(Exception):
+            modelos_web.catalogo_de_chat(cfg.chat_models, claves_opencode, catalogo_opencode)
+
+    app.state.precargar_modelos = precargar_modelos
     return app

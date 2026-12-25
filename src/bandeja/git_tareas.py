@@ -1,0 +1,515 @@
+"""La rama, el PR y la fase de entrega de cada tarea, leídos de git y de `gh`.
+
+Cada tarea se reconoce por su ID en el nombre de la rama, el mensaje del commit o el título del
+PR, y lo que se sabe se guarda en `git` de la tarea (la ficha lo enseña). Es determinista y solo
+mira: ni hace `fetch`, ni sube, ni fusiona.
+
+Fases, de más urgente a menos (con varias ramas o PRs manda la más urgente): `sin-subir`,
+`sin-pr`, `ci-roto`, `fusionado` (fusionado, la copia desplegada aún no lo tiene),
+`listo-para-fusionar`, `ci-en-curso`, `pr-abierto`, `desplegado` e `integrado` (fusionado en un
+proyecto sin copia desplegada: ahí acaba su camino).
+
+Sin `gh`, sin sesión, sin red o sin un remoto de GitHub no se lee nada y no se bloquea nada que no
+se supiera ya.
+
+Regla de cierre: una tarea no pasa a `done` con un PR abierto ni, si el proyecto dice dónde está
+su copia desplegada, con uno fusionado que esa copia aún no tenga.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import shutil
+import subprocess
+from collections.abc import Callable, Iterable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from bandeja import i18n
+from bandeja.config import Config
+from bandeja.github_estado import ejecutar
+from bandeja.store import Store, VersionConflict
+
+log = logging.getLogger("bandeja.git_tareas")
+
+CADA_MIN = 5
+MAX_COMMITS = 5
+_SEP = "\x1f"
+_SLUG = re.compile(
+    r"^(?:git@github\.com:|(?:https|ssh)://(?:[^/@]+@)?github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$"
+)
+_CAMPOS_PR = "number,title,state,headRefName,headRefOid,mergeCommit,url,updatedAt,mergedAt"
+
+# De más a menos urgente.
+FASES = (
+    "sin-subir",
+    "sin-pr",
+    "ci-roto",
+    "fusionado",
+    "listo-para-fusionar",
+    "ci-en-curso",
+    "pr-abierto",
+    "desplegado",
+)
+# Minutos que una fase puede durar antes de considerarla atascada.
+LIMITE_MIN = {
+    "sin-subir": 20,
+    "sin-pr": 60,
+    "ci-roto": 60,
+    "fusionado": 30,
+    "listo-para-fusionar": 30,
+    "ci-en-curso": 90,
+    "pr-abierto": 240,
+}
+
+Prs = Callable[[str], list[dict[str, Any]]]
+Ci = Callable[[str], dict[str, Any] | None]
+Desplegado = Callable[[str, str], bool]
+# El CI de cada repo (slug → sha → run) y si un commit ya está en la copia desplegada.
+Fases = tuple[Callable[[str], Ci], Desplegado]
+
+
+# ---------------------------------------------------------------- fase de entrega
+
+
+def _t(valor: Any) -> datetime | None:
+    if not isinstance(valor, str) or not valor:
+        return None
+    try:
+        return datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def estado_ci(run: dict[str, Any] | None) -> str | None:
+    """`ci-roto`, `ci-en-curso` o `listo-para-fusionar` según el CI del PR (None si no hay)."""
+    if not run:
+        return None
+    if run.get("status") != "completed":
+        return "ci-en-curso"
+    c = run.get("conclusion")
+    if c == "success":
+        return "listo-para-fusionar"
+    return None if c in ("cancelled", "skipped") else "ci-roto"
+
+
+def calcular(
+    g: dict[str, Any],
+    ahora: datetime,
+    ci: Ci = lambda sha: None,
+    desplegado: Desplegado = lambda repo, sha: True,
+) -> dict[str, Any] | None:
+    """Fase de entrega de una tarea a partir de su `git` (ramas y PRs de `collect`).
+
+    Devuelve `{fase, faseDesde, atascada}` o None si git no sabe nada (aún no hay rama).
+    """
+    prs = [p for p in g.get("prs", []) if p]
+    fusionadas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "merged"}
+    abiertas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "open"}
+    cerradas = {(p.get("repo"), p.get("head")) for p in prs if p.get("state") == "closed"}
+    # Una rama más vieja que lo último fusionado de la tarea está sustituida por ese trabajo.
+    ult_fusion = max(
+        (t for p in prs if p.get("state") == "merged" if (t := _t(p.get("at")))), default=None
+    )
+    cand: list[tuple[str, datetime | None]] = []
+
+    for b in g.get("branches", []):
+        clave = (b.get("repo"), b.get("name"))
+        if not b.get("ahead") or clave in fusionadas:
+            continue
+        tip = _t(b.get("tipAt"))
+        if clave not in abiertas and (
+            clave in cerradas or (ult_fusion and tip and tip <= ult_fusion)
+        ):
+            continue  # PR cerrado sin fusionar o rama sustituida: no es trabajo pendiente
+        if not b.get("pushed"):
+            cand.append(("sin-subir", _t(b.get("tipAt"))))
+        elif clave not in abiertas:
+            cand.append(("sin-pr", _t(b.get("tipAt"))))
+
+    hubo_fusion = False
+    for p in prs:
+        if p.get("state") == "open":
+            run = ci(p["sha"]) if p.get("sha") else None
+            fase = estado_ci(run) or "pr-abierto"
+            desde = _t((run or {}).get("at")) or _t(p.get("at"))
+            cand.append((fase, desde))
+        elif p.get("state") == "merged":
+            hubo_fusion = True
+            if p.get("mergeSha") and not desplegado(str(p.get("repo")), p["mergeSha"]):
+                cand.append(("fusionado", _t(p.get("at"))))
+
+    if not cand:
+        return {"fase": "desplegado", "faseDesde": None, "atascada": False} if hubo_fusion else None
+    fase, desde = min(cand, key=lambda c: FASES.index(c[0]))
+    minutos = (ahora - desde).total_seconds() / 60 if desde else 0
+    return {
+        "fase": fase,
+        "faseDesde": desde.strftime("%Y-%m-%dT%H:%M:%SZ") if desde else None,
+        "atascada": minutos > LIMITE_MIN.get(fase, 10**9),
+    }
+
+
+def sin_desplegar(git: Any) -> str | None:
+    """Qué le falta a una tarea para estar en producción (None si nada, o no se sabe).
+
+    Solo lo que GitHub afirma: un PR abierto o una fusión que la copia desplegada no tiene.
+    `sin-pr` y `sin-subir` no cuentan: son casi todas ramas viejas ya integradas por otra vía."""
+    if not isinstance(git, dict):
+        return None
+    abiertos = [f"#{p.get('n')}" for p in git.get("prs") or [] if p and p.get("state") == "open"]
+    if abiertos:
+        return f"PR {', '.join(abiertos)} sin fusionar"
+    return "fusionado sin desplegar" if git.get("fase") == "fusionado" else None
+
+
+def desplegado_en(copias: dict[str, Path]) -> Desplegado:
+    """¿Está `sha` en la copia desplegada del repo? Sin copia configurada, se da por desplegado."""
+
+    def f(slug: str, sha: str) -> bool:
+        copia = copias.get(slug)
+        if copia is None:
+            return True
+        r = subprocess.run(
+            ["git", "-C", str(copia), "merge-base", "--is-ancestor", sha, "HEAD"],
+            capture_output=True,
+        )
+        return r.returncode == 0
+
+    return f
+
+
+# ---------------------------------------------------------------- ramas, commits y PRs
+
+
+def _git(repo: Path, *args: str) -> str:
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace"
+        )
+    except OSError:
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _default_branch(repo: Path) -> str:
+    head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return head.removeprefix("origin/") if head else "main"
+
+
+def _log(repo: Path, rev: str) -> list[dict[str, Any]]:
+    out = _git(repo, "log", f"--format=%H{_SEP}%s{_SEP}%cI", *rev.split())
+    rows = []
+    for line in out.split("\n") if out else []:
+        partes = line.split(_SEP)
+        if len(partes) == 3:
+            rows.append({"sha": partes[0], "msg": partes[1], "at": partes[2]})
+    return rows
+
+
+def _branches(repo: Path, default: str) -> dict[str, dict[str, Any]]:
+    """Ramas locales y remotas (sin la principal): nombre → ref local y remota."""
+    found: dict[str, dict[str, Any]] = {}
+    for ref in _git(
+        repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"
+    ).splitlines():
+        if ref.startswith("refs/heads/"):
+            name, kind = ref.removeprefix("refs/heads/"), "local"
+        else:
+            name, kind = ref.removeprefix("refs/remotes/origin/"), "remote"
+        if name in (default, "HEAD"):
+            continue
+        found.setdefault(name, {})[kind] = ref
+    return found
+
+
+def _empty() -> dict[str, Any]:
+    return {"branches": [], "prs": [], "commits": [], "commitCount": 0}
+
+
+def collect(
+    repos: Iterable[tuple[str, Path]],
+    prs: Prs,
+    ids_in: Callable[[str], list[str]],
+    aliases: dict[str, str] | None = None,
+    fases: Fases | None = None,
+) -> dict[str, dict[str, Any]]:
+    """ID de tarea → {branches, prs, commits (últimos 5), commitCount; con `fases`, la fase}."""
+    aliases = aliases or {}
+    repos = list(repos)
+    out: dict[str, dict[str, Any]] = {}
+    seen: dict[str, dict[str, dict[str, Any]]] = {}  # ID → sha → commit
+
+    def ids_for(text: str) -> list[str]:
+        ids = ids_in(text)
+        if text in aliases and aliases[text] not in ids:
+            ids.append(aliases[text])
+        return ids
+
+    def add_commit(tid: str, slug: str, c: dict[str, Any]) -> None:
+        seen.setdefault(tid, {})[c["sha"]] = {
+            "repo": slug,
+            "sha": c["sha"][:7],
+            "msg": c["msg"],
+            "at": c["at"],
+            "url": f"https://github.com/{slug}/commit/{c['sha']}",
+        }
+
+    for slug, repo in repos:
+        repo = Path(repo).expanduser()
+        default = _default_branch(repo)
+        # Contra `origin/main`: el `main` local puede ir cientos de commits por detrás y colgaría en
+        # la tarea fusiones ajenas. Sin remoto, el local.
+        remota = f"origin/{default}"
+        base = remota if _git(repo, "rev-parse", "--verify", "-q", remota) else default
+
+        for name, refs in sorted(_branches(repo, default).items()):
+            ids = ids_for(name)
+            if not ids:
+                continue
+            tip = refs.get("local") or refs["remote"]
+            commits = _log(repo, f"{base}..{tip}")
+            local_ahead = (
+                _git(repo, "rev-list", "--count", f"{refs['remote']}..{refs['local']}")
+                if "local" in refs and "remote" in refs
+                else None
+            )
+            pushed = "remote" in refs and (local_ahead in (None, "0"))
+            tip_at = commits[0]["at"] if commits else None
+            for tid in ids:
+                out.setdefault(tid, _empty())["branches"].append(
+                    {
+                        "repo": slug,
+                        "name": name,
+                        "ahead": len(commits),
+                        "pushed": pushed,
+                        "tipAt": tip_at,
+                        "url": f"https://github.com/{slug}/tree/{name}",
+                    }
+                )
+                for c in commits:
+                    add_commit(tid, slug, c)
+
+        for c in _log(repo, "--all"):
+            for tid in ids_in(c["msg"]):
+                out.setdefault(tid, _empty())
+                add_commit(tid, slug, c)
+
+        for pr in prs(slug):
+            for tid in dict.fromkeys(
+                ids_in(pr.get("title", "")) + ids_for(pr.get("headRefName", ""))
+            ):
+                out.setdefault(tid, _empty())["prs"].append(
+                    {
+                        "repo": slug,
+                        "n": pr["number"],
+                        "title": pr["title"],
+                        "state": str(pr["state"]).lower(),
+                        "head": pr.get("headRefName"),
+                        "sha": pr.get("headRefOid"),
+                        "mergeSha": (pr.get("mergeCommit") or {}).get("oid"),
+                        "url": pr["url"],
+                        "at": pr.get("mergedAt") or pr.get("updatedAt"),
+                    }
+                )
+
+    for tid, por_sha in seen.items():
+        ordered = sorted(por_sha.values(), key=lambda c: c["at"], reverse=True)
+        out[tid]["commits"] = ordered[:MAX_COMMITS]
+        out[tid]["commitCount"] = len(ordered)
+    if fases is not None:
+        ci_de, desplegado = fases
+        ahora = datetime.now(UTC)
+        cis = {slug: ci_de(slug) for slug, _ in repos}
+        for g in out.values():
+            ci = lambda sha, g=g: next(  # noqa: E731
+                (r for c in cis.values() if (r := c(sha))), None
+            )
+            f = calcular(g, ahora, ci, desplegado)
+            if f:
+                g.update(fase=f["fase"], faseDesde=f["faseDesde"], atascada=f["atascada"])
+    return out
+
+
+def sincronizar(store: Store, data: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
+    """Sube `git` a cada tarea existente de `data` (ID → git). Solo ese campo, sin `lastAction`.
+
+    Lee la versión de cada tarea justo antes de escribir y reintenta una vez si otra sesión
+    se adelantó (solo se manda `git`, así que releer y repetir no pisa nada). Un conflicto
+    persistente se anota y la ronda sigue: la siguiente lo recalcula. Nunca crea tareas.
+    """
+    out: dict[str, list[str]] = {"escritas": [], "sin_tarea": [], "conflictos": []}
+    for tid, git in sorted(data.items()):
+        for _ in range(2):
+            doc = store.get("tasks", tid)
+            if doc is None:
+                out["sin_tarea"].append(tid)
+                break
+            try:
+                store.update("tasks", tid, {"git": git}, doc["version"])
+            except VersionConflict:
+                continue
+            out["escritas"].append(tid)
+            break
+        else:
+            out["conflictos"].append(tid)
+    return out
+
+
+# ---------------------------------------------------------------- los proyectos de la instalación
+
+
+def slug_de(repo: Path, remoto: str = "origin") -> str | None:
+    """`dueño/repo` si el remoto de la carpeta está en GitHub; None en otro caso."""
+    m = _SLUG.match(_git(Path(repo).expanduser(), "remote", "get-url", remoto))
+    return m.group(1) if m else None
+
+
+def _lista_gh(slug: str, estado: str, campos: str) -> list[dict[str, Any]] | None:
+    codigo, salida = ejecutar(
+        ["gh", "pr", "list", "--repo", slug, "--state", estado, "--limit", "200", "--json", campos]
+    )
+    if codigo != 0:
+        return None
+    try:
+        return list(json.loads(salida or "[]"))
+    except ValueError:
+        return None
+
+
+def gh_prs(slug: str, checks: bool = False) -> list[dict[str, Any]] | None:
+    """Los últimos 200 PRs y todos los abiertos (un PR viejo sin fusionar no puede perderse).
+
+    None si `gh` falla (no está, sin sesión o sin red): es distinto de «no hay PRs». Con `checks`,
+    los abiertos traen además el estado de su CI (`statusCheckRollup`)."""
+    todos = _lista_gh(slug, "all", _CAMPOS_PR)
+    if todos is None:
+        return None
+    abiertos = _lista_gh(slug, "open", _CAMPOS_PR + ",statusCheckRollup") if checks else None
+    # Un token sin permiso para leer el CI tumba la consulta entera: sin CI, pero con los PRs.
+    abiertos = abiertos if abiertos is not None else _lista_gh(slug, "open", _CAMPOS_PR)
+    if abiertos is None:
+        return None
+    return list({p["number"]: p for p in [*todos, *abiertos]}.values())
+
+
+def _run_de_checks(checks: Any) -> dict[str, Any] | None:
+    """Resume los checks de un PR en un run (`status`, `conclusion`) como los de `estado_ci`."""
+    filas = [c for c in checks or [] if isinstance(c, dict)]
+    if not filas:
+        return None
+    pendiente = False
+    for c in filas:
+        # CheckRun trae `status`+`conclusion`; un estado de commit, solo `state`.
+        fin = str(c.get("conclusion") or c.get("state") or "").upper()
+        if fin in ("FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"):
+            return {"status": "completed", "conclusion": "failure"}
+        if str(c.get("status") or "").upper() not in ("", "COMPLETED") or fin in ("", "PENDING"):
+            pendiente = True
+    if pendiente:
+        return {"status": "in_progress"}
+    return {"status": "completed", "conclusion": "success"}
+
+
+def ids_de(conocidos: Sequence[str]) -> Callable[[str], list[str]]:
+    """Reconoce en un texto los ids de las tareas que existen (sin mirar mayúsculas). Solo los que
+    llevan algún número: uno que sea una palabra saldría en cualquier mensaje."""
+    por_clave = {t.lower(): t for t in conocidos if any(c.isdigit() for c in t)}
+    if not por_clave:
+        return lambda texto: []
+    alternativas = "|".join(re.escape(t) for t in sorted(por_clave, key=len, reverse=True))
+    patron = re.compile(rf"(?<![A-Za-z0-9])({alternativas})(?![A-Za-z0-9])", re.IGNORECASE)
+
+    def f(texto: str) -> list[str]:
+        return list(dict.fromkeys(por_clave[m.lower()] for m in patron.findall(texto or "")))
+
+    return f
+
+
+def leer_proyecto(cfg: Config, scope: str, ids: Sequence[str]) -> dict[str, dict[str, Any]] | None:
+    """ID → `git` de las tareas `ids` del proyecto `scope`. None si no se puede leer: proyecto sin
+    carpeta o sin GitHub, o `gh` que no responde."""
+    proyecto = cfg.scopes.get(scope)
+    if proyecto is None or not (proyecto.repo / ".git").exists() or shutil.which("gh") is None:
+        return None
+    slug = slug_de(proyecto.repo)
+    if slug is None:
+        return None
+    prs = gh_prs(slug, checks=True)
+    if prs is None:
+        return None
+    runs = {
+        p["headRefOid"]: run
+        for p in prs
+        if p.get("headRefOid") and (run := _run_de_checks(p.get("statusCheckRollup")))
+    }
+    copia = proyecto.despliegue
+    desplegado = desplegado_en({slug: copia} if copia else {})
+    data = collect(
+        [(slug, proyecto.repo)],
+        lambda _: prs,
+        ids_de(ids),
+        fases=(lambda _: runs.get, desplegado),
+    )
+    if copia is None:  # sin copia desplegada el camino acaba al fusionar
+        for g in data.values():
+            if g.get("fase") == "desplegado":
+                g["fase"] = "integrado"
+    return data
+
+
+def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
+    """Pone al día `git` en las tareas de cada proyecto con GitHub; devuelve las que cambian."""
+    cambiadas: list[str] = []
+    for scope in cfg.scopes:
+        tareas = {d["id"]: d["data"] for d in store.query("tasks", [("scope", "==", scope)])}
+        if not tareas:
+            continue
+        data = leer_proyecto(cfg, scope, list(tareas))
+        nuevas: dict[str, dict[str, Any]] = {}
+        for tid, git in (data or {}).items():
+            previo = tareas[tid].get("git")
+            if isinstance(previo, dict):
+                previo = {k: v for k, v in previo.items() if k != "syncedAt"}
+            if previo != git:
+                nuevas[tid] = {**git, "syncedAt": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        cambiadas += sincronizar(store, nuevas)["escritas"]
+    return cambiadas
+
+
+def motivo_no_cerrar(
+    cfg: Config, tid: str, antes: dict[str, Any], despues: dict[str, Any]
+) -> str | None:
+    """Por qué la tarea no puede pasar a `done` (None si puede). Se pregunta a GitHub en el momento
+    (el dato guardado puede tener minutos); si no responde, vale lo guardado."""
+    if despues.get("status") != "done" or antes.get("status") == "done":
+        return None
+    scope = despues.get("scope")
+    if not isinstance(scope, str) or scope not in cfg.scopes:
+        return None
+    try:
+        data = leer_proyecto(cfg, scope, [tid])
+    except Exception:
+        log.exception("git_tareas: no se pudo leer %s", tid)
+        data = None
+    git = despues.get("git") if data is None else data.get(tid)
+    falta = sin_desplegar(git)
+    if falta is None:
+        return None
+    if falta == "fusionado sin desplegar":
+        texto = i18n.t(
+            "{0} no puede quedar hecha: su cambio está fusionado pero aún no desplegado. "
+            "Despliégalo y vuelve a cerrarla."
+        )
+        return texto.format(tid)
+    numeros = ", ".join(
+        f"#{p.get('n')}" for p in (git or {}).get("prs") or [] if p and p.get("state") == "open"
+    )
+    texto = i18n.t(
+        "{0} no puede quedar hecha: el PR {1} sigue sin fusionar. Fusiónalo (o ciérralo) "
+        "y vuelve a cerrarla."
+    )
+    return texto.format(tid, numeros)

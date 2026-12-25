@@ -362,3 +362,16 @@ test("limitarPosicion (ABC-13): la ventana arrastrada se queda entera dentro de 
   assert.deepEqual(G.limitarPosicion(50, 50, 2000, 2000, 400, 300), { x: 8, y: 8 }); // mayor que la pantalla: arriba a la izquierda
   assert.deepEqual(G.limitarPosicion(NaN, undefined, 290, 120, 1280, 800), { x: 8, y: 8 });
 });
+
+test("llamada-live.js::leerModelo devuelve gemini, qwen u openrouter; cualquier otra cosa guardada cae en gemini", () => {
+  const fs = require("node:fs");
+  const fuente = fs.readFileSync(path.join(__dirname, "../../src/bandeja/llamada_web/llamada-live.js"), "utf8");
+  const m = /function leerModelo\(\) \{[^\n]*\n/.exec(fuente);
+  const ajuste = /function leerAjuste\(nombre\) \{[^\n]*\n/.exec(fuente);
+  assert.ok(m && ajuste, "no encuentro leerModelo");
+  for (const [guardado, esperado] of [["local", "gemini"], ["qwen", "qwen"], ["openrouter", "openrouter"], ["gemini", "gemini"], [null, "gemini"]]) {
+    const root = { localStorage: { getItem: () => guardado } };
+    const leer = new Function("root", `${ajuste[0]}${m[0]}; return leerModelo();`);
+    assert.equal(leer(root), esperado);
+  }
+});

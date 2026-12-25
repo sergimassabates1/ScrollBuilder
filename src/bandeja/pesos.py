@@ -51,6 +51,30 @@ def peso_modelo(modelo: str) -> float:
     return PESO_DESCONOCIDO
 
 
+def familia(modelo: str) -> str:
+    """«Opus», «Sonnet», «Haiku» o «Fable» por el alias o el id del modelo; si no, «Otros»."""
+    nombre = modelo.lower()
+    for clave in ("opus", "sonnet", "haiku", "fable"):
+        if clave in nombre:
+            return clave.capitalize()
+    return "Otros"
+
+
+def ponderado(modelo: str, tokens: tuple[int, int, int, int]) -> float:
+    """`ponderar` con los tokens en el orden (input, output, cacheRead, cacheWrite)."""
+    inp, out, cr, cw = tokens
+    return ponderar(modelo, input=inp, output=out, cache_write=cw, cache_read=cr)
+
+
+def ponderados_por_modelo(por_modelo: dict[str, dict[str, int]]) -> float:
+    """Los tokens de `bandeja coste` (`byModel`) ponderados con la misma escala."""
+    total = 0.0
+    for modelo, t in por_modelo.items():
+        tokens = (t.get("input", 0), t.get("output", 0), t.get("cacheRead", 0))
+        total += ponderado(modelo, (*tokens, t.get("cacheWrite", 0)))
+    return total
+
+
 def ponderar(
     modelo: str,
     *,

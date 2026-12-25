@@ -1,4 +1,5 @@
-"""Planificador de la bandeja: el respaldo del store (si hay `respaldo_repo`), los trabajos que
+"""Planificador de la bandeja: el respaldo del store (si hay `respaldo_repo`), la limpieza de
+adjuntos sin usar, los trabajos que
 registran las extensiones (`Extension.trabajos`) y las tareas automáticas (`bandeja.automaticas`).
 
 Da una vuelta cada `TICK_S`. Un trabajo con `cada_minutos` se lanza cuando toca y su hora queda en
@@ -15,7 +16,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import automaticas, i18n
+from bandeja import automaticas, git_tareas, i18n
+from bandeja.adjuntos import Adjuntos
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
 from bandeja.store import Store, VersionConflict
@@ -24,6 +26,9 @@ log = logging.getLogger(__name__)
 DOC = "bandeja-planificador"
 TICK_S = 60
 RESPALDO = "respaldo"
+GITHUB = "github"
+ADJUNTOS = "adjuntos"
+ADJUNTOS_CADA_MIN = 6 * 60
 # Un respaldo que falla no cuenta como hecho: se reintenta a los `REINTENTO_RESPALDO_MIN` minutos, y
 # a la `FALLOS_AVISO`-ésima vez seguida se avisa al usuario, y otra vez cada
 # `REPETIR_AVISO_H` horas mientras siga fallando: un aviso único se pierde y nadie se entera.
@@ -124,6 +129,19 @@ async def ronda(
                 estado.pop(clave, None)
             hechos.append(RESPALDO)
         cambiado = True
+    # Sin carpeta de adjuntos no hay nada que limpiar ni hora que guardar.
+    if cfg.adjuntos.is_dir() and toca(ultimo.get(ADJUNTOS), ahora, ADJUNTOS_CADA_MIN):
+        try:
+            almacen = Adjuntos(cfg.adjuntos)
+            borrados = await asyncio.to_thread(almacen.limpiar, store, ahora.timestamp())
+        except Exception:
+            log.exception("adjuntos: limpieza fallida")
+        else:
+            if borrados:
+                log.info("adjuntos: %d sin usar borrados", borrados)
+                hechos.append(ADJUNTOS)
+        ultimo[ADJUNTOS] = _iso(ahora)
+        cambiado = True
     for ext, trabajo in registro.trabajos():
         clave = f"{ext.nombre}:{trabajo.nombre}"
         if trabajo.cada_minutos is not None and not toca(
@@ -140,6 +158,16 @@ async def ronda(
             cambiado = True
         if hecho:
             hechos.append(clave)
+    # La rama, el PR y la fase de cada tarea; sin proyectos no hay de dónde leerlos.
+    con_github = bool(cfg.scopes) and not registro.sigue_git()
+    if con_github and toca(ultimo.get(GITHUB), ahora, git_tareas.CADA_MIN):
+        ultimo[GITHUB] = _iso(ahora)  # también si falla: se reintenta en la siguiente ventana
+        cambiado = True
+        try:
+            if await asyncio.to_thread(git_tareas.actualizar, cfg, store, ahora):
+                hechos.append(GITHUB)
+        except Exception:
+            log.exception("GitHub de las tareas: lectura fallida")
     try:  # las tareas automáticas: apagadas de serie, y nunca si una extensión ya lanza
         if await automaticas.pasada(nucleo, ahora):
             hechos.append("automaticas")

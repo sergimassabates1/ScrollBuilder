@@ -120,7 +120,8 @@ BandejaExt.vista("hola", {
 
 Si tu extensión ya lanza las tareas del tablero a su manera, decláralo con `Extension(lanza_tareas=True)`:
 las [tareas automáticas](configuracion.md#tareas-automáticas) de serie no corren y su bloque de Ajustes
-no sale.
+no sale. Y si ya rellena la rama y el PR de las tareas, `Extension(sigue_git=True)` apaga la
+[lectura de GitHub](configuracion.md#la-tarea-enseña-su-rama-y-su-pr) de serie y su regla de cierre.
 
 ### Dónde sale tu vista
 

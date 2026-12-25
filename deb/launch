@@ -1,0 +1,119 @@
+#!/bin/sh
+# Scroll Builder, from the applications menu (.deb). The first time it runs the usual per-user
+# installer (install.sh: no sudo) in a terminal, because it asks for a username and a password.
+# After that it only starts what is installed and opens the app.
+set -eu
+
+SHARE="${SCROLLBUILDER_SHARE:-/usr/share/scrollbuilder}"
+PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}"
+export PATH
+config="${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"
+bin="${UV_TOOL_BIN_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}/bandeja"
+
+installed() {
+  [ -x "$bin" ] || return 1
+  [ -f "$(dirname "$config")/auth.json" ] || [ -f "$HOME/.config/systemd/user/bandeja.service" ]
+}
+
+url() {
+  port="$(sed -n 's/^port *= *\([0-9][0-9]*\).*/\1/p' "$config" 2> /dev/null | head -n 1)"
+  printf 'http://127.0.0.1:%s' "${port:-8790}"
+}
+
+up() { curl -s -o /dev/null --max-time 2 "$(url)/api/yo"; }
+
+wait_up() {
+  n=0
+  while [ "$n" -lt "$1" ]; do
+    up && return 0
+    n=$((n + 1))
+    sleep 1
+  done
+  return 1
+}
+
+open_app() { xdg-open "$(url)" > /dev/null 2>&1 || printf 'Open %s\n' "$(url)"; }
+
+# For messages that must be seen even without a terminal.
+tell() {
+  notify-send "Scroll Builder" "$1" 2> /dev/null ||
+    zenity --info --title="Scroll Builder" --text="$1" 2> /dev/null || printf '%s\n' "$1"
+}
+
+start_service() { systemctl --user start bandeja.service > /dev/null 2>&1; }
+
+# The service is starting: only wait for it. A second server here would fight it for the port.
+open_when_up() {
+  if wait_up 90; then
+    open_app
+  else
+    tell "Scroll Builder is taking longer than usual to start. Open it again in a minute."
+    [ ! -t 0 ] || pause
+  fi
+}
+
+pause() {
+  printf '\nPress Enter to close this window. '
+  read -r _ || true
+}
+
+# Runs this launcher again inside a terminal window (we were started from the menu).
+in_terminal() {
+  for term in xdg-terminal-exec "x-terminal-emulator -e" "gnome-terminal --" "ptyxis --" \
+    "konsole -e" "xfce4-terminal -x" "xterm -e"; do
+    command -v "${term%% *}" > /dev/null 2>&1 || continue
+    # shellcheck disable=SC2086
+    exec $term "$0" "$1"
+  done
+  tell "Open a terminal and run: $0 $1"
+  exit 1
+}
+
+# No service on this computer (no systemd): Scroll Builder runs while this window stays open.
+serve_here() {
+  printf 'Scroll Builder runs while this window is open.\n'
+  (wait_up 60 && open_app) &
+  exec "$bin" serve
+}
+
+case "${1:-}" in
+  --setup)
+    if ! installed; then
+      printf 'Setting up Scroll Builder for your user (no sudo).\n'
+      if ! sh "$SHARE/install.sh"; then
+        pause
+        exit 1
+      fi
+      # Claude Code missing or signed out: the installer said what is left to do.
+      if ! installed; then
+        pause
+        exit 0
+      fi
+      # With a service that answers, `init` has already opened the browser.
+      wait_up 3 && exit 0
+    fi
+    if start_service; then open_when_up; else serve_here; fi
+    ;;
+  --serve) serve_here ;;
+  "")
+    if installed; then
+      if up; then
+        open_app
+      elif start_service; then
+        open_when_up
+      elif [ -t 0 ]; then
+        serve_here
+      else
+        in_terminal --serve
+      fi
+    elif [ -t 0 ]; then
+      exec "$0" --setup
+    else
+      in_terminal --setup
+    fi
+    ;;
+  *)
+    printf 'Usage: %s\n' "$0" >&2
+    exit 2
+    ;;
+esac

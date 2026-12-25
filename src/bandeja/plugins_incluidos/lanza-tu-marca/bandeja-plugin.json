@@ -1,0 +1,24 @@
+{
+  "formato": 1,
+  "id": "lanza-tu-marca",
+  "nombre": "Lanza tu Marca",
+  "descripcion": "Tus marcas, sus vídeos y cuándo se publica cada uno, en un sitio.",
+  "version": "1.5.1",
+  "autor": "Scroll Builder",
+  "licencia": "MIT",
+  "permisos": [
+    "chat.acoplado",
+    "chat.skills",
+    "enlaces.proponer",
+    "medios.subir",
+    "redes.publicar"
+  ],
+  "skills": [
+    "estudio-de-marca"
+  ],
+  "redes": [
+    "x",
+    "linkedin",
+    "linkedin-pagina"
+  ]
+}

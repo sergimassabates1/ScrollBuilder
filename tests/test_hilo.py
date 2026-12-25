@@ -200,6 +200,52 @@ def test_agente_lleva_su_ficha_desde_el_principio() -> None:
     assert p.lista()[0]["agent"] == ag
 
 
+def test_inicio_y_fin_del_subagente_salen_de_la_hora_del_evento() -> None:
+    """Al releer el log tras un reinicio, el reloj es el de la relectura: valen las del log."""
+    p = Pasos(CWD)
+    p.hora({"type": "assistant", "timestamp": "2026-12-23T22:54:59.731Z"})
+    _agente(p)
+    base = {"type": "system", "task_id": "k1", "tool_use_id": "a1"}
+    p.hora({"written_at": "2026-12-23T22:55:02.530Z"})
+    (vivo,) = p.tarea({**base, "subtype": "task_progress", "description": "Lee"})
+    assert "endedAt" not in vivo["agent"]
+    p.hora({"written_at": "2026-12-23T22:58:46.851Z"})
+    p.tarea({**base, "subtype": "task_updated", "patch": {"status": "completed"}})
+    p.hora({"written_at": "2026-12-23T22:59:00.000Z"})  # el aviso repetido no alarga el tramo
+    (fin,) = p.tarea({**base, "subtype": "task_notification", "status": "completed"})
+    assert fin["agent"]["startedAt"] == "2026-12-23T22:54:59.731Z"
+    assert fin["agent"]["endedAt"] == "2026-12-23T22:58:46.851Z"
+
+
+def test_un_subagente_retomado_vuelve_a_estar_en_marcha() -> None:
+    p = Pasos(CWD)
+    _agente(p)
+    base = {"type": "system", "task_id": "k1", "tool_use_id": "a1"}
+    p.tarea({**base, "subtype": "task_started"})
+    p.hora({"written_at": "2026-12-23T22:58:00.000Z"})
+    p.tarea({**base, "subtype": "task_notification", "status": "completed"})
+    # Un progreso que llega tarde no lo resucita: solo que empiece otra vez.
+    (tarde,) = p.tarea({**base, "subtype": "task_progress", "description": "Lee"})
+    assert tarde["agent"]["status"] == "completed" and p.activos() == 0
+    base["tool_use_id"] = "s1"  # se retoma con SendMessage: el aviso lleva el id de esa llamada
+    (otra,) = p.tarea({**base, "subtype": "task_started"})
+    assert otra["id"] == "a1"
+    assert otra["agent"]["status"] == "running" and "endedAt" not in otra["agent"]
+    assert p.activos() == 1
+    p.hora({"written_at": "2026-12-23T23:10:00.000Z"})
+    (fin,) = p.tarea({**base, "subtype": "task_notification", "status": "completed"})
+    assert fin["agent"]["endedAt"] == "2026-12-23T23:10:00.000Z" and p.activos() == 0
+
+
+def test_sin_hora_en_el_evento_o_con_una_rota_vale_la_del_reloj() -> None:
+    p = Pasos(CWD)
+    p.hora({"timestamp": "2026-12-23T22:54:59.731Z"})
+    p.hora({"timestamp": "ayer"})
+    (ev,) = _agente(p)
+    assert ev["agent"]["startedAt"] not in ("ayer", "2026-12-23T22:54:59.731Z")
+    assert hilo.datetime.fromisoformat(ev["agent"]["startedAt"].replace("Z", "+00:00"))
+
+
 def test_herramienta_normal_no_lleva_ficha_de_agente() -> None:
     p = Pasos(CWD)
     (ev,) = p.herramienta({"id": "t1", "name": "Bash", "input": {"command": "ls"}})

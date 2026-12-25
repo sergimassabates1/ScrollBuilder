@@ -19,7 +19,9 @@ pytestmark = requiere_playwright
 def visto(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     tmp = tmp_path_factory.mktemp("pareto")
     ruta = tmp / "config" / "config.toml"
-    crear_config(ruta)  # con las extensiones de serie: Integraciones e imágenes
+    crear_config(
+        ruta, idioma_elegido="es"
+    )  # extensiones de serie; lo que se comprueba va en español
     cfg = cargar_config(ruta)
     cfg.data_dir = tmp / "datos"
     cfg.auth_path = tmp / "auth.json"

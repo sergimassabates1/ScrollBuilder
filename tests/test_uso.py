@@ -200,13 +200,14 @@ def test_argv_sondeo_barato() -> None:
     assert "bypassPermissions" not in argv
 
 
-def test_sondeo_guarda_el_evento_sin_clave_de_api(
+def test_sondeo_guarda_el_evento_sin_clave_si_se_quita(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     log = tmp_path / "argv.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_ARGV", str(log))
     monkeypatch.setenv("FAKE_CLAUDE_USO", "0.42")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-no")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-mia")
+    monkeypatch.setattr("bandeja.entorno._quitar", True)
 
     async def correr() -> None:
         s = Sondeo(store, FAKE)
@@ -220,6 +221,11 @@ def test_sondeo_guarda_el_evento_sin_clave_de_api(
     llamadas = [json.loads(x) for x in log.read_text().splitlines()]
     assert len(llamadas) == 1
     assert llamadas[0]["env"]["ANTHROPIC_API_KEY"] is None
+
+
+def test_con_clave_del_usuario_no_se_sondea(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-mia")
+    assert not Sondeo(store, FAKE).lanzar()
 
 
 def test_sondeo_fallido_no_se_repite_en_bucle(store: Store, tmp_path: Path) -> None:

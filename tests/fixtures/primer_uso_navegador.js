@@ -64,6 +64,8 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   out.trasSaltar = await p.locator(".pu-n").count();
   await paso("Conecta GitHub");
   await p.getByRole("button", { name: "Saltar: Conecta GitHub" }).click(); // como el de las demos: pendiente, retendría la guía
+  await paso("Elige tus herramientas");
+  await p.getByRole("button", { name: "Me vale así" }).click(); // lo que hay puesto vale: el paso queda hecho
   // Cerrar el diálogo devuelve el foco a quien lo abrió, también si se cierra antes de que acabe la
   // búsqueda de carpetas (que repinta la guía).
   const lenta = async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); };

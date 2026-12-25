@@ -78,6 +78,48 @@ def _calidades() -> dict[str, float]:
     }
 
 
+# Sin nota propia todavía: se enseña la de la versión anterior, y se dice cuál es.
+_ANTERIOR = {"anthropic/claude-sonnet-5.6": "anthropic/claude-sonnet-5.5"}
+
+
+@cache
+def _filas() -> dict[str, dict[str, Any]]:
+    filas = json.loads(DATOS.read_text(encoding="utf-8"))["codigo"]["modelos"]
+    return {str(m["id"]): m for m in filas if not m["local"]}
+
+
+def medida(ref: str) -> dict[str, Any]:
+    """`{calidad, precio, notaDe}` de un modelo del selector (`opus`, `codex/…`, `opencode-go/…`).
+    `notaDe` es el nombre de la versión anterior cuando la nota es suya."""
+    proveedor, _, nombre = ref.rpartition("/")
+    if not proveedor:
+        id_ = next((i for i, ops in _CODIGO.items() if ("claude", ref) in ops), "")
+        id_ = id_ or ("opencode-go/claude-haiku-5-5" if ref == "haiku" else "")
+    elif proveedor == "codex":
+        id_ = next((i for i in _filas() if i.rpartition("/")[2] == nombre), "")
+    else:
+        id_ = ref if ref in _filas() else next((i for i, r in _EN_GO.items() if r == ref), "")
+    fila = _filas().get(id_)
+    if fila is None:
+        return {"calidad": None, "precio": None, "notaDe": ""}
+    anterior = _filas().get(_ANTERIOR.get(id_, "")) if fila["calidad"] is None else None
+    return {
+        "calidad": (anterior or fila)["calidad"],
+        "precio": fila["precio"],
+        "notaDe": str(anterior["nombre"]) if anterior else "",
+    }
+
+
+def origen_de_las_notas() -> dict[str, str]:
+    """De dónde sale la calidad: la licencia (CC BY) pide decirlo donde se enseñe."""
+    g = json.loads(DATOS.read_text(encoding="utf-8"))["codigo"]
+    return {"fuente": g["fuente"], "publicado": g["publicado"], "licencia": g["licencia"]["nombre"]}
+
+
+def precio_de_sonnet() -> float:
+    return float(_filas()["anthropic/claude-sonnet-5.6"]["precio"])
+
+
 def destacados(refs: Sequence[str], cuantos: int = 4) -> list[str]:
     """Los mejores de la lista en código, de más a menos; sin medida de ninguno, los primeros."""
     con_medida = [r for r in refs if r in _calidades()]

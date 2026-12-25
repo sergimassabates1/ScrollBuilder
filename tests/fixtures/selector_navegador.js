@@ -1,0 +1,71 @@
+// El selector de modelo del chat: todo a la vez, el gráfico y el esfuerzo de cada modelo.
+// Uso: node selector_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base, carpeta] = process.argv.slice(3);
+
+(async () => {
+  const b = await chromium.launch();
+  const out = { errores: [] };
+  for (const ancho of [390, 1280]) {
+    const movil = ancho < 761;
+    const ctx = await b.newContext({ viewport: { width: ancho, height: 844 }, hasTouch: movil, isMobile: movil, colorScheme: movil ? "dark" : "light", reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(15000);
+    p.on("pageerror", (e) => out.errores.push(e.message));
+    await p.goto(base);
+    await p.fill('input[name="usuario"]', "ana");
+    await p.fill('input[name="password"]', "una-contraseña-larga");
+    // El catálogo no contesta hasta que se ha mirado el menú a medio cargar.
+    let soltar;
+    const espera = new Promise((r) => { soltar = r; });
+    await p.route("**/api/modelos/catalogo", async (r) => { await espera; await r.continue(); });
+    await p.click("#form-login button[type=submit]");
+    await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
+    await p.evaluate(() => window.SBT.setView("chat"));
+    await p.getByRole("button", { name: /Nueva/ }).first().click();
+    const proyecto = p.locator(".c-empresas .chip", { hasText: "Demo" }).first();
+    if (await proyecto.count()) await proyecto.click();
+    await p.click(".c-opciones > summary");
+    const o = {};
+    await p.waitForSelector(".c-modelos .loading, .c-modelos [data-modelo]");
+    o.antes = await p.evaluate(() => ({ cargador: !!document.querySelector(".c-modelos .loading"), modelos: document.querySelectorAll(".c-modelos [data-modelo]").length }));
+    soltar();
+    await p.waitForSelector(".c-pareto .pa-etiqueta");
+    await p.waitForTimeout(200);
+    Object.assign(o, await p.evaluate(() => {
+      const menu = document.querySelector(".c-opciones-menu"), r = menu.getBoundingClientRect();
+      const cajas = [...menu.querySelectorAll(".pa-etiqueta")].map((t) => t.getBoundingClientRect());
+      let pisadas = 0;
+      cajas.forEach((a, i) => cajas.slice(i + 1).forEach((c) => { if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 3 && c.top < a.bottom - 3) pisadas++; }));
+      return {
+        grupos: [...menu.querySelectorAll(".c-prov > summary b")].map((x) => x.textContent),
+        accesos: [...menu.querySelectorAll(".c-acceso")].map((x) => x.textContent),
+        puntos: menu.querySelectorAll(".pa-punto").length, grafico: menu.querySelector(".c-pareto").textContent, pisadas,
+        dentro: r.left >= 0 && r.right <= window.innerWidth && r.top >= 0, lista: menu.querySelector('[data-modelo]').checkVisibility(), desborda: menu.scrollWidth > menu.clientWidth + 1,
+      };
+    }));
+    const foto = (n) => p.screenshot({ path: `${carpeta}/selector-${n}-${ancho}.png` });
+    await foto("inicio");
+    await p.locator('.c-pareto .pa-punto[data-id="opencode-go/glm-5.4"]').click();
+    await p.waitForSelector('.c-modelos [data-modelo="opencode-go/glm-5.4"].on', { state: "attached" });
+    o.elegido = await p.$eval(".c-pareto .pa-punto.elegido", (x) => x.dataset.id);
+    o.abierto = await p.$eval(".c-opciones", (d) => d.open);
+    o.niveles = await p.$$eval("[data-esfuerzo]", (bs) => bs.map((x) => x.dataset.esfuerzo));
+    await p.click('[data-esfuerzo="high"]');
+    await foto("esfuerzo");
+    o.boton = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    // El esfuerzo es de cada modelo: el de GLM no se le pega a MiniMax.
+    await p.locator('.c-pareto .pa-punto[data-id="opencode-go/minimax-m4"]').click();
+    o.otro = await p.$eval("[data-esfuerzo].on", (x) => x.dataset.esfuerzo);
+    await p.locator('.c-pareto .pa-punto[data-id="opencode-go/glm-5.4"]').click();
+    await p.click(".c-opciones > summary");
+    await p.fill(".c-form textarea", "Hola");
+    const [req] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/sesiones") && r.method() === "POST"), p.click(".c-enviar")]);
+    const { model, effort } = req.postDataJSON();
+    o.enviado = { model, effort };
+    out[ancho] = o;
+    await ctx.close();
+  }
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });

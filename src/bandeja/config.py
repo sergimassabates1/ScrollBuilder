@@ -33,11 +33,24 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from bandeja.entorno import quitar_claves_api
+
 PUERTO_POR_DEFECTO = 8790
 HOSTS_POR_DEFECTO = ["127.0.0.1", "localhost"]
 
 
+_XDG = (("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"))
+
+
 def _xdg(var: str, defecto: str) -> Path:
+    # `scrollbuilder try`: todo lo de Scroll Builder bajo una carpeta temporal. Las XDG no se
+    # cambian: las heredarían git, gh y claude dentro de cada run.
+    if base := os.environ.get("BANDEJA_BASE"):
+        return Path(base) / var.split("_")[1].lower()
+    return _xdg_real(var, defecto)
+
+
+def _xdg_real(var: str, defecto: str) -> Path:
     valor = os.environ.get(var)
     return Path(valor) if valor else Path.home() / defecto
 
@@ -52,6 +65,15 @@ def dir_datos() -> Path:
 
 def dir_estado() -> Path:
     return _xdg("XDG_STATE_HOME", ".local/state") / "bandeja"
+
+
+def carpetas_reales() -> list[Path]:
+    """En la prueba (`BANDEJA_BASE`), las carpetas de config, datos y estado de la instalación de
+    verdad de este usuario: lo que protege sus secretos las sigue cubriendo. Fuera de ella, nada."""
+    if not os.environ.get("BANDEJA_BASE"):
+        return []
+    todas = (*_XDG, ("XDG_STATE_HOME", ".local/state"))
+    return [_xdg_real(var, defecto) / "bandeja" for var, defecto in todas]
 
 
 def ruta_config() -> Path:
@@ -105,8 +127,11 @@ class ScopeCfg(BaseModel):
     repo: Path
     name: str
     git: GitPermisosParcial | None = None
+    # Carpeta de la copia que está en producción: con ella, una tarea no se cierra hasta que su
+    # cambio fusionado esté ahí. Sin ella, fusionar es el final (`bandeja.git_tareas`).
+    despliegue: Path | None = None
 
-    _abs = field_validator("repo", mode="before")(_ruta)
+    _abs = field_validator("repo", "despliegue", mode="before")(_ruta)
 
 
 class Config(BaseModel):
@@ -141,6 +166,9 @@ class Config(BaseModel):
     backup_every_minutes: int = 60
     # Respaldo opcional: un repo git donde se vuelca el store (JSON) y se sube. Sin él, no hay.
     respaldo_repo: Path | None = None
+    # `true` quita `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` y `ANTHROPIC_BASE_URL` del entorno
+    # de cada `claude` (nunca se paga por token). De serie no se toca cómo entra cada uno.
+    quitar_claves_api: bool = False
     max_turns: int | None = None  # sin tope, como Claude Code; el límite real es run_timeout_s
     run_timeout_s: int = 86400
     # Tras la respuesta, lo que se espera a los subagentes y comandos de fondo que sigan
@@ -178,6 +206,11 @@ class Config(BaseModel):
     # aceptan al leer (al escribir se usa siempre `bandeja_sesion`) y prefijos de scope de systemd
     # de los runs vivos al actualizar (`<prefijo><run>.scope`; los nuevos son `bandeja-run-<run>`).
     cookie_legado: list[str] = []
+    # Nombre de la cookie de sesión. El navegador no separa cookies por puerto: dos instalaciones en
+    # 127.0.0.1 (la de `try` y la de verdad) se pisarían la sesión con el mismo nombre.
+    cookie: str = Field(default="bandeja_sesion", pattern=r"^[a-z_]+$")
+    # Una línea fija sobre la web (`scrollbuilder try`: lo que se va a borrar). Vacío, nada.
+    aviso_fijo: str = ""
     scopes_legado: list[str] = []
     # Carpeta de trabajo temporal de los runs. Con ella, es lo único de `/tmp` donde pueden
     # escribir (privada, 0700, creada antes de cada run); sin ella, una sesión escribe en todo
@@ -326,10 +359,13 @@ def cargar_config(path: Path | None = None) -> Config:
     if not ruta.is_file():
         if path is not None or os.environ.get("BANDEJA_CONFIG"):
             raise FileNotFoundError(f"no existe la configuración {ruta}")
+        quitar_claves_api(False)
         return Config()
     texto = ruta.read_text(encoding="utf-8")
     datos = json.loads(texto) if ruta.suffix == ".json" else tomllib.loads(texto)
-    return Config.model_validate(datos)
+    cfg = Config.model_validate(datos)
+    quitar_claves_api(cfg.quitar_claves_api)
+    return cfg
 
 
 def guardar_efectiva(cfg: Config, destino: Path) -> Path:

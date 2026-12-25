@@ -6,7 +6,7 @@ readopción y las paradas funcionen sin cambios: lee UN mensaje de stdin, ejecut
 con el siguiente en la misma sesión de OpenCode. Al acabar emite un `result` y sale.
 
     python -m bandeja.opencode_adapter --session-id SID --cadena a,b --estado DIR --dir CWD
-        [--ocultar a,b] [--negar RUTA]... [--temporal DIR]
+        [--ocultar a,b] [--negar RUTA]... [--temporal DIR] [--carpeta DIR]...
 
 Un modelo `codex/…` de la cadena lo corre `codex_adapter`. La conversación prefiere el motor que le
 contestó (`<estado>/sesiones/<sid>.motor`); si no le queda ninguno libre, sigue con otro, al que se
@@ -23,18 +23,19 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from bandeja import codex, codex_adapter, i18n, opencode
+from bandeja import codex, codex_adapter, errores, i18n, opencode
 
 # Nombres de herramienta de OpenCode → los de Claude Code, que el directo ya sabe resumir.
 HERRAMIENTAS = {
@@ -187,9 +188,16 @@ LEER_FICHERO = "Las instrucciones de la tarea están en el fichero adjunto: lée
 
 
 def argv_opencode(
-    binario: str, ref: str, cwd: str, sesion: str | None, mensaje: str, adjunto: Path | None = None
+    binario: str,
+    ref: str,
+    cwd: str,
+    sesion: str | None,
+    mensaje: str,
+    adjunto: Path | None = None,
+    esfuerzo: str = "",
 ) -> list[str]:
-    """`opencode run` en JSON, en `cwd`, sin `--auto`: lo de fuera de la carpeta se rechaza."""
+    """`opencode run` en JSON, en `cwd`, sin `--auto`: fuera de ella solo valen las
+    carpetas de `config_permisos`; lo demás se rechaza."""
     return [
         binario,
         "run",
@@ -199,6 +207,7 @@ def argv_opencode(
         cwd,
         "-m",
         ref,
+        *(["--variant", esfuerzo] if esfuerzo else []),
         *(["--session", sesion] if sesion else []),
         *(["--file", str(adjunto)] if adjunto else []),
         "--",
@@ -260,6 +269,32 @@ def config_locales(cadena: Sequence[str]) -> dict[str, Any]:
     return {"$schema": "https://opencode.ai/config.json", "provider": proveedores}
 
 
+def config_permisos(carpetas: Sequence[str], estado: Path) -> dict[str, Any]:
+    """Las carpetas de trabajo de fuera del proyecto (worktrees, temporales, adjuntos…), para el
+    agente y sus subagentes; el resto se niega.
+
+    Se niega con `deny` porque lo que OpenCode deja en `ask` lo rechaza `opencode run` (no hay quien
+    conteste) y eso corta al agente; un `deny` le llega al modelo como un error y sigue. No vale
+    `continue_loop_on_deny`: apaga también el freno de las llamadas repetidas (`doom_loop`)."""
+    # Las que OpenCode abre de serie y el `*` cerraría. Falta a propósito la de skills de Claude:
+    # el paquete no toca la carpeta de su sesión (`test_sin_credenciales`).
+    propias = (
+        estado / "data" / "opencode" / "tool-output",
+        estado / "config" / "opencode" / "skills",
+        Path.home() / ".agents" / "skills",
+        Path(tempfile.gettempdir()) / "opencode",
+    )
+    rutas = dict.fromkeys(
+        str(r) for c in (*propias, *map(Path, carpetas)) for r in (c, c.resolve())
+    )
+    return {
+        "permission": {
+            "external_directory": {"*": "deny", **{f"{r}/*": "allow" for r in rutas}},
+            "read": {"*.env": "deny", "*.env.*": "deny", "*.env.example": "allow"},
+        }
+    }
+
+
 def _escribir(carpeta: Path, nombre: str, texto: str) -> None:
     """Fichero privado (0600) y atómico: otro run puede estar leyéndolo."""
     carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -274,6 +309,7 @@ def entorno(
     estado: Path,
     ocultar: Collection[str] = (),
     cadena: Sequence[str] = (),
+    carpetas: Sequence[str] = (),
 ) -> dict[str, str]:
     """El entorno de `opencode` (y de los comandos que lance el modelo).
 
@@ -306,6 +342,8 @@ def entorno(
         XDG_DATA_HOME=str(datos),
         XDG_CONFIG_HOME=str(config),
         OPENCODE_DISABLE_AUTOUPDATE="1",
+        # Por run, no en el `opencode.json` común: cada uno lleva las suyas.
+        OPENCODE_CONFIG_CONTENT=json.dumps(config_permisos(carpetas, estado)),
     )
     if any(opencode.es_local(r) for r in cadena):  # lo de este equipo, nunca por un proxy
         previo_np = env.get("NO_PROXY") or env.get("no_proxy") or ""
@@ -506,6 +544,8 @@ def correr(
     temporal: str | None = None,
     solo_lectura: bool = False,
     leer: Sequence[str] = (),
+    esfuerzo: Mapping[str, str] | None = None,
+    carpetas: Sequence[str] = (),
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     agotados = opencode.Agotados(estado / "agotados.json")
@@ -525,19 +565,35 @@ def correr(
     if con_codex and con_codex["sesion"]:
         con_clave.append(codex.PROVEEDOR)
     pendiente = list(opencode.disponibles(usables, agotados.activos(), con_clave=con_clave))
+    sin_respuesta: tuple[str, str] | None = None  # motor y motivo, para contarlo
     if not pendiente:
         if con_codex and not con_codex["instalado"]:
             error_final = i18n.t(codex.NO_INSTALADO)
+            sin_respuesta = ("codex", "sin_instalar")
         elif con_codex and not con_codex["sesion"]:
             error_final = i18n.t(codex.SIN_SESION)
+            sin_respuesta = ("codex", "sin_sesion")
         elif not binario and any(opencode.es_opencode(r) for r in cadena):
             error_final = "OpenCode no está instalado en el PC (npm i -g opencode-ai)."
+            sin_respuesta = ("otro", "sin_instalar")
         else:
             solo_oc = all(opencode.es_opencode(r) for r in cadena)
             error_final = (
                 f"Todos los modelos {'de OpenCode ' if solo_oc else ''}de la cadena están "
                 "agotados o sin clave. Para seguir con Claude, abre una conversación nueva."
             )
+            # Apartados por un fallo anterior: se cuenta por lo que fue, no siempre como límite.
+            antes = {
+                str(d["motivo"]).partition(":")[0]
+                for ref, d in agotados.activos().items()
+                if ref in usables
+            }
+            motivo_antes = next(
+                (m for t, m in _MOTIVO_DE_FALLO.items() if t in antes),
+                None if antes else "sin_sesion",  # ninguno apartado: falta la clave
+            )
+            if motivo_antes:
+                sin_respuesta = ("otro" if solo_oc else "codex", motivo_antes)
     for viejo in (estado / "prompts").glob("*.md"):  # de un run muerto con SIGKILL
         with contextlib.suppress(OSError):  # solo los viejos: otro run en marcha usa los suyos
             if time.time() - viejo.stat().st_mtime > PROMPT_VIEJO_S:
@@ -590,7 +646,7 @@ def correr(
                 error_codex, nueva = codex_adapter.intento(
                     codex_adapter.argv_codex(
                         codex.binario() or codex.BIN, ref, sesion, negar, propio, solo_lectura,
-                        (cwd, *leer),
+                        (cwd, *leer), (esfuerzo or {}).get(ref, ""),
                     ),
                     cwd, prompt, ref, emitir=emitir_codex, sumar=cuenta.sumar, texto=texto,
                     carpeta=estado / "sesiones", al_hilo=partial(_guardar, fichero),
@@ -598,10 +654,11 @@ def correr(
                 fallido = _fallo_codex(error_codex, ref, cadena) if error_codex else None
             else:
                 assert binario is not None
-                env = env or entorno(claves, estado, ocultar, cadena)
+                env = env or entorno(claves, estado, ocultar, cadena, carpetas)
                 adjunto = adjuntar_si_largo(prompt, estado)
                 try:
-                    argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto)
+                    argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto,
+                                         (esfuerzo or {}).get(ref, ""))  # fmt: skip
                     error, nueva = intento(argv, env, ref, cuenta, texto, apuntar)
                 finally:
                     if adjunto:
@@ -617,6 +674,9 @@ def correr(
             motivo = fallo.tipo
             local = opencode.es_local(ref)  # nada que apartar: no hay cuota ni saldo que esperar
             razon = f"{_nombre_local(ref)} falló: {fallo.motivo}" if local else fallo.motivo
+            clave = _motivo_contado(fallo)  # un modelo local es cosa del equipo
+            quien = "codex" if motor == "codex" else "otro"
+            sin_respuesta = (quien, clave) if clave and not local else None
             if not local:
                 agotados.marcar(apartar, hasta, f"{fallo.tipo}: {fallo.motivo}")
             pendiente = [r for r in pendiente if r not in apartar]
@@ -649,7 +709,28 @@ def correr(
                 )
     final = ("\n\n" if motor == "codex" else "").join(texto).strip()
     res = resultado(final, error_final, cuenta, session_id, time.monotonic() - t0)
+    if error_final is not None:
+        res["fallo"] = list(sin_respuesta) if sin_respuesta else None
     return {**res, "seguir": seguir} if seguir else res
+
+
+_MOTIVO_DE_FALLO = {
+    "limite": "limite",
+    "saldo": "limite",
+    "clave": "sin_sesion",
+    "pasajero": "saturado",
+}
+
+
+def _motivo_contado(fallo: opencode.Fallo) -> str | None:
+    """El motivo de la lista cerrada. `otro` es un cajón de sastre: solo es fallo nuestro si el
+    proceso salió sin decir nada."""
+    if fallo.tipo != "otro":
+        return _MOTIVO_DE_FALLO.get(fallo.tipo)
+    if fallo.estado is not None and fallo.estado >= 500:
+        return "saturado"
+    mudo = re.match(r"(codex|opencode) salió con ", fallo.motivo) is not None
+    return errores.motivo_sin_respuesta(fallo.motivo, contesto=not mudo)
 
 
 def _nombre_local(ref: str) -> str:
@@ -702,7 +783,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--negar", action="append", default=[], help="rutas que Codex no puede leer")
     p.add_argument("--temporal", help="el TMPDIR de los comandos de Codex")
     p.add_argument("--leer", action="append", default=[], help="lo que se lee sin proyecto")
+    p.add_argument(
+        "--carpeta", action="append", default=[], help="carpeta de trabajo extra de OpenCode"
+    )
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
+    p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
     a = p.parse_args(argv)
     cadena = [r for r in a.cadena.split(",") if r]
     linea = sys.stdin.readline()
@@ -728,7 +813,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         claves=claves_de(os.environ.get(opencode.ENV_CLAVES)), binario=opencode.binario(),
         ocultar=[n for n in a.ocultar.split(",") if n], negar=a.negar, temporal=a.temporal,
         solo_lectura=a.solo_lectura,
-        leer=a.leer,
+        leer=a.leer, esfuerzo=dict(x.rsplit("=", 1) for x in a.esfuerzo if "=" in x),
+        carpetas=a.carpeta,
     )  # fmt: skip
     emitir(res)
     return 1 if res["is_error"] else 0

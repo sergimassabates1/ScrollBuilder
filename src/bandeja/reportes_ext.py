@@ -93,8 +93,8 @@ class Fabrica:
             log.error("el reporte %s falló", rid, exc_info=tarea.exception())
 
     async def _escribir(self, rid: str, datos: dict[str, Any], novedades: bool) -> None:
-        def guardar(titular: str, resumen: list[str]) -> None:
-            frases = {"titular": titular, "resumen": resumen, "sinNada": not novedades}
+        def guardar(titular: str, resumen: list[str], **extra: bool) -> None:
+            frases = {"titular": titular, "resumen": resumen, "sinNada": not novedades, **extra}
             reportes.guardar(self.n.store, rid, {**datos, **frases})
 
         # Antes de llamar: un reinicio a media llamada no la repite, y lo calculado ya se ve.
@@ -102,10 +102,15 @@ class Fabrica:
         resumir = getattr(self.n.runner, "resumir", None)
         if not novedades or resumir is None:
             return
-        nombre = self.n.cfg.scope(datos["scope"]).name
+        scope = datos["scope"]
+        # Con el límite del proyecto alcanzado no se llama: el reporte dice por qué no lleva frases.
+        if self.n.registro and self.n.registro.frena_run(self.n.store, {"scope": scope}):
+            guardar("", [], frenado=True)
+            return
+        nombre = self.n.cfg.scope(scope).name
         try:
             bruto = await asyncio.wait_for(
-                resumir(reportes.material(nombre, datos), reportes.SISTEMA), ESPERA_CLAUDE_S
+                resumir(reportes.material(nombre, datos), reportes.SISTEMA, scope), ESPERA_CLAUDE_S
             )
         except Exception:  # sin frases se queda: no se reintenta ni se gasta dos veces
             log.warning("reporte %s: sin resumen de Claude", rid, exc_info=True)

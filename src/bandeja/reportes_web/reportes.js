@@ -61,6 +61,7 @@
     const titular = r.titular || (r.sinNada ? "Sin nada cerrado en estos días" : `${r.hechoTotal} ${r.hechoTotal === 1 ? "tarea cerrada" : "tareas cerradas"}`);
     return h("details", { class: "rep-caja rep-rep", open: abierto, ontoggle: (ev) => S.abiertos.set(r.id, ev.target.open) },
       h("summary", {}, h("small", {}, punto(p.color), `${p.nombre} · ${NOMBRES[r.tipo]} · ${rango(r)}`), h("b", {}, titular)),
+      r.frenado ? h("p", { class: "rep-nota" }, "Sin resumen de Claude: el proyecto llegó a su límite semanal de tokens. Sube o quita el límite en «En directo» → «Límites por proyecto» y pulsa «Hacer uno ahora».") : null,
       (r.resumen || []).length ? h("ul", { class: "rep-resumen" }, r.resumen.map((t) => h("li", {}, t))) : null,
       r.ver.length ? bloque("Para ver", r.ver.length, [h("div", { class: "rep-vistas" }, r.ver.map(enlace))], "", r.ver.length) : null,
       bloque("Hecho", r.hechoTotal, hecho, "Nada cerrado."),

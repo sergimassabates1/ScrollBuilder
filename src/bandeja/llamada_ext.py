@@ -10,13 +10,13 @@ Aporta:
   mensual, su gasto estimado por tokens y «Probar». Cada uno lleva su casilla de **sí explícito**
   (`bandeja.llamada.consentimiento`): sin ella guardada, no se emite token ni ticket.
 
-La web en directo (`llamada_web/`) se sirve en `/ext/llamada/`. La carga una vista interna sin
-pestaña, `llamada-live`; las extensiones le suman herramientas con `window.SBLLLIVE_EXT`.
+La web (`llamada_web/`) se sirve en `/ext/llamada/`: la vista sin pestaña `llamada` monta el botón
+«Llamar» y carga la llamada en directo; las extensiones le suman herramientas y otros motores con
+`window.SBLLLIVE_EXT`. El registro de llamadas es un apartado de «Reuniones».
 
 `[ext.llamada] guardar_audio` (apagado de serie) dice si se guarda el audio de las llamadas; una
 llamada a un tercero no lo guarda nunca. `[ext.llamada] consentimiento_previo` (apagado de serie)
-es para quien ya dio su sí a los proveedores de voz antes de que existiera la casilla. La pantalla y
-el botón «Llamar» llegarán en una versión posterior. Se carga con
+es para quien ya dio su sí a los proveedores de voz antes de que existiera la casilla. Se carga con
 `extensiones = ["bandeja.llamada_ext:extension"]`.
 """
 
@@ -98,6 +98,13 @@ CATALOGO: dict[str, dict[str, Any]] = {
             {
                 "texto": "Entra en Google AI Studio con tu cuenta y crea una clave de API.",
                 "enlace": "https://aistudio.google.com/apikey",
+            },
+            {
+                "texto": (
+                    "En la Unión Europea, Suiza o Reino Unido, activa además la facturación del "
+                    "proyecto de esa clave: ahí Google no deja usar el plan gratuito."
+                ),
+                "enlace": "https://aistudio.google.com/usage",
             },
             {"texto": "Pégala aquí y guarda.", "enlace": None},
         ],
@@ -237,6 +244,24 @@ def trabajo_limpieza() -> Trabajo:
     return Trabajo("borrar-audios", _borrar_audios_caducados, cada_minutos=24 * 60)
 
 
+def vistas() -> list[Vista]:
+    """La pantalla (sin pestaña: el botón «Llamar» y la carga de la llamada en directo), el
+    apartado «Llamadas» de «Reuniones» y «Afinar las llamadas», interna."""
+    return [
+        Vista("llamada", "Llamada", "llamada.js", css=("llamada.css",), interna=True),
+        Vista(
+            "llamadas-afinar",
+            "Afinar las llamadas",
+            "llamadas.js",
+            css=("llamadas.css",),
+            grupo="mas",
+            demanda="llamadas-afinar",
+            interna=True,
+        ),
+        Vista("llamadas-registro", "Llamadas", "llamadas-registro.js", demanda="reunion"),
+    ]
+
+
 def extension(cfg: Config) -> Extension:
     """La fábrica que carga `extensiones = ["bandeja.llamada_ext:extension"]`."""
 
@@ -247,9 +272,7 @@ def extension(cfg: Config) -> Extension:
     return Extension(
         nombre=NOMBRE,
         rutas=llamada_rutas.rutas,
-        # Sin pestaña (`interna` y no registra pantalla): solo hace que la web cargue su script,
-        # con la huella de esta extensión en la URL.
-        vistas=[Vista("llamada-live", "Llamada en directo", "llamada-live.js", interna=True)],
+        vistas=vistas(),
         estaticos=WEB,
         proveedores=[*motores(), *([falso.proveedor()] if falso.habilitado(cfg) else [])],
         integraciones=integraciones,

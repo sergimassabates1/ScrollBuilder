@@ -4,7 +4,7 @@
 // de «Respuestas más cortas» y no sale si la instalación ya tiene su propio lanzador. textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, error: "", guardando: false, aviso: "", sinRuta: false, pendiente: null };
+  const S = { datos: null, error: "", guardando: false, aviso: "", sinRuta: false, pendiente: null, abiertas: new Set() };
   // Con otro lanzador, /api/yo no lo dice: ni se pide ni sale, falle o no la red
   const toca = () => !S.sinRuta && window.SBN.tareasDeClaude();
   const nodo = h("section", { class: "pm au", "aria-label": "Tareas automáticas", hidden: true });
@@ -26,8 +26,10 @@
     else if (d.parado === "agotada") parado = "Tu suscripción está agotada por ahora: espero a que se renueve.";
     else if (d.parado === "sin_sesion") parado = "Parado: Claude no tiene la sesión iniciada";
     else if (d.parado === "fallando") parado = `Parado: Claude está fallando, lo reintento a las ${hora(d.reintento)}`;
+    else if (d.parado === "sin_fecha") parado = "No sé cuándo se renueva tu semana: con «Repartir el límite en la semana» encendido no arranco nada hasta saberlo.";
     else if (d.parado === "sin_dato") parado = "Sin dato de uso: no arranco nada hasta tener uno reciente.";
     else if (!encendido) parado = "Apagadas: enciende un proyecto.";
+    if (d.pausa.todo) parado = "Todo en pausa: no empiezo tareas nuevas.";
     return [parado, vivo || (encendido && !parado ? "Nada en marcha." : "")].filter(Boolean);
   }
 
@@ -60,6 +62,84 @@
       }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
   }
 
+  // --- pausa, foco y veto ---
+
+  const TIPO_DE = { foco: "Solo esto", pausa: "Parado", veto: "No tocar" };
+
+  function selector(d, p) {
+    const metas = d.objetivos.filter((o) => o.proyecto === p.id);
+    const grupo = (tipo, rotulo, opciones) => opciones.length
+      ? h("optgroup", { label: rotulo }, ...opciones.map(([id, texto]) => h("option", { value: `${tipo}:${id}` }, texto))) : null;
+    const s = h("select", { class: "au-sel", "aria-label": `Añadir foco o veto en ${p.nombre}` },
+      h("option", { value: "" }, "Añadir foco o veto…"),
+      grupo("foco", "Trabajar solo en", metas.map((o) => [o.id, o.titulo])),
+      grupo("pausa", "Dejar parado", metas.map((o) => [o.id, o.titulo])),
+      grupo("veto", "No tocar el área", d.areas.map((a) => [a.id, a.nombre])));
+    s.addEventListener("change", () => {
+      const corte = s.value.indexOf(":");
+      if (corte < 0) return;
+      const tipo = s.value.slice(0, corte), id = s.value.slice(corte + 1);
+      mandar("/api/automaticas/directivas", "POST", { scope: p.id, tipo, [tipo === "veto" ? "areas" : "objetivos"]: [id] });
+    });
+    return s;
+  }
+
+  function mando(d, p) {
+    const parado = d.pausa.scopes.includes(p.id);
+    const suyas = d.directivas.filter((x) => x.proyecto === p.id);
+    const frenadas = d.frenadas.filter((x) => x.proyecto === p.id);
+    const otros = d.pausa.scopes.filter((x) => x !== p.id);
+    return h("li", { class: "au-mando" },
+      h("div", { class: "au-cab" },
+        h("span", { class: "au-punto", style: p.color ? `background:${p.color}` : "" }),
+        h("span", { class: "au-txt" }, h("b", {}, p.nombre), parado ? h("small", {}, "En pausa") : null),
+        h("button", { type: "button", class: "btn sm", "aria-disabled": String(S.guardando),
+          onclick: () => mandar("/api/automaticas/pausa", "PUT", { scopes: parado ? otros : [...otros, p.id] }),
+        }, parado ? "Reanudar" : "Pausar")),
+      ...suyas.map((x) => h("div", { class: "au-orden" },
+        h("span", { class: "au-txt" }, h("small", {}, TIPO_DE[x.tipo]), h("span", {}, x.que.join(", ") || x.id)),
+        quitar(x.id))),
+      selector(d, p),
+      frenadas.length ? detalle(p.id, frenadas) : null);
+  }
+
+  function detalle(id, frenadas) {
+    const nodoDet = h("details", { class: "au-frenadas", ...(S.abiertas.has(id) ? { open: "" } : {}) },
+      h("summary", {}, frenadas.length === 1 ? "1 tarea no arranca" : `${frenadas.length} tareas no arrancan`),
+      h("ul", {}, ...frenadas.map((t) => h("li", {}, h("b", {}, t.id), ` ${t.titulo}`, h("small", {}, t.motivo.charAt(0).toUpperCase() + t.motivo.slice(1))))));
+    nodoDet.addEventListener("toggle", () => { if (nodoDet.open) S.abiertas.add(id); else S.abiertas.delete(id); });
+    return nodoDet;
+  }
+
+  // Lo que está guardado y no se entiende: no se aplica, se dice y se puede quitar
+  function ilegible(d, x) {
+    const donde = (d.proyectos.find((p) => p.id === x.proyecto) || {}).nombre || x.proyecto;
+    const que = [TIPO_DE[x.tipo] || x.tipo, donde, x.cita ? `«${x.cita}»` : ""].filter(Boolean).join(" · ");
+    return h("div", { class: "au-orden" },
+      h("span", { class: "au-txt" }, h("span", {}, que || x.id), h("small", { class: "au-mal" }, "No se entiende: no se está aplicando.")),
+      quitar(x.id));
+  }
+
+  function quitar(id) {
+    return h("button", { type: "button", class: "btn sm", "aria-disabled": String(S.guardando),
+      onclick: () => mandar(`/api/automaticas/directivas/${encodeURIComponent(id)}`, "DELETE"),
+    }, "Quitar");
+  }
+
+  function mandos(d) {
+    const vistos = d.proyectos.filter((p) => p.activo || d.pausa.scopes.includes(p.id));
+    if (!vistos.length && !d.pausa.todo && !d.ilegibles.length) return null;
+    return h("div", { class: "au-mandos" },
+      h("div", { class: "au-cab" },
+        h("span", { class: "au-txt" }, h("b", {}, "Pausa y foco"),
+          h("small", {}, "En pausa no empieza tareas nuevas; lo que está en marcha termina y se revisa.")),
+        h("button", { type: "button", class: "btn sm", "aria-disabled": String(S.guardando),
+          onclick: () => mandar("/api/automaticas/pausa", "PUT", { todo: !d.pausa.todo }),
+        }, d.pausa.todo ? "Reanudar todo" : "Pausar todo")),
+      ...d.ilegibles.map((x) => ilegible(d, x)),
+      vistos.length ? h("ul", { class: "au-lista" }, ...vistos.map((p) => mando(d, p))) : null);
+  }
+
   function pintar() {
     nodo.hidden = !toca() || (!S.datos && !S.error);
     const cabeza = [h("h2", {}, "Tareas automáticas"),
@@ -84,7 +164,8 @@
         h("small", {}, "de tu límite semanal")),
       filaRepartir(d),
       h("p", { class: "au-estado", role: "status" }, ...estado(d).map((t) => h("span", {}, t))),
-      S.aviso ? h("p", { class: "pm-aviso mal", role: "alert" }, S.aviso) : null);
+      S.aviso ? h("p", { class: "pm-aviso mal", role: "alert" }, S.aviso) : null,
+      mandos(d));
   }
 
   function alternar(id) {
@@ -104,6 +185,15 @@
       if (e.status === 409) { await cargarUna(); S.aviso = "Otra pestaña lo había cambiado: mira cómo queda y vuelve a elegir."; }
       else S.aviso = e.message || "No se pudo guardar.";
     }
+    S.guardando = false;
+    pintar();
+  }
+
+  async function mandar(ruta, metodo, cuerpo) {
+    if (S.guardando) return;
+    S.guardando = true; S.aviso = ""; pintar();
+    try { S.datos = await api(ruta, { metodo, ...(cuerpo ? { cuerpo } : {}) }); }
+    catch (e) { S.aviso = e.message || "No se pudo guardar."; }
     S.guardando = false;
     pintar();
   }
@@ -132,7 +222,7 @@
     };
     SBAJ.cambios = (lista) => {
       cambiosAj.call(SBAJ, lista);
-      const suyo = lista.some(([c, id]) => (c === "config" && String(id).startsWith("automaticas")) || c === "tasks" || c === "runs" || c === "uso");
+      const suyo = lista.some(([c, id]) => (c === "config" && /^(automaticas|bloqueos|relleno)/.test(String(id))) || c === "directivas" || c === "goals" || c === "tasks" || c === "runs" || c === "uso");
       if (!suyo || !toca() || S.guardando || S.pendiente || !nodo.isConnected) return;
       S.pendiente = setTimeout(() => { S.pendiente = null; cargar(); }, 2000); // un run escribe a cada paso
     };

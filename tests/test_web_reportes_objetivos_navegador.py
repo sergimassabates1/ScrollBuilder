@@ -17,7 +17,7 @@ pytestmark = requiere_playwright
 
 
 class ConResumen(RunnerFalso):
-    async def resumir(self, texto: str, sistema: str) -> str | None:
+    async def resumir(self, texto: str, sistema: str, scope: str | None = None) -> str | None:
         return '{"titular": "La portada ya está publicada", "resumen": ["Falta elegir el precio."]}'
 
 

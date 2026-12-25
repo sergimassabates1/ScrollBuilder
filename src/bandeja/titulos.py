@@ -15,6 +15,8 @@ import logging
 import os
 import signal
 import tempfile
+from collections.abc import Callable
+from typing import Any
 
 from bandeja import i18n
 from bandeja.entorno import scrubbed_env
@@ -132,9 +134,17 @@ async def consultar(
 
 
 async def preguntar(
-    argv: list[str], entrada: bytes, env: dict[str, str], timeout_s: float | None = None
+    argv: list[str],
+    entrada: bytes,
+    env: dict[str, str],
+    timeout_s: float | None = None,
+    medida: dict[str, Any] | None = None,
+    al_acabar: Callable[[dict[str, Any]], None] | None = None,
 ) -> str | None:
-    """Lanza un `claude -p` de un turno, le manda `entrada` por stdin y devuelve su `result`."""
+    """Lanza un `claude -p` de un turno, le manda `entrada` por stdin y devuelve su `result`. Con
+    `medida`, apunta ahí los tokens y el coste que dice el resultado.
+
+    `al_acabar` recibe el evento `result` entero (trae los tokens), también si es un error."""
     with tempfile.TemporaryDirectory() as cwd:  # sin CLAUDE.md ni plugins del proyecto
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -154,7 +164,7 @@ async def preguntar(
             proc.stdin.write(entrada)
             await proc.stdin.drain()
             proc.stdin.close()
-            return await asyncio.wait_for(_leer(proc), timeout_s or TIMEOUT_S)
+            return await asyncio.wait_for(_leer(proc, medida, al_acabar), timeout_s or TIMEOUT_S)
         except (TimeoutError, OSError, ValueError):  # ValueError: línea más larga que el límite
             log.warning("sin respuesta de Haiku")
             return None
@@ -166,7 +176,11 @@ async def preguntar(
                 await asyncio.wait_for(proc.wait(), 10)
 
 
-async def _leer(proc: asyncio.subprocess.Process) -> str | None:
+async def _leer(
+    proc: asyncio.subprocess.Process,
+    medida: dict[str, Any] | None = None,
+    al_acabar: Callable[[dict[str, Any]], None] | None = None,
+) -> str | None:
     assert proc.stdout is not None
     async for linea in proc.stdout:
         try:
@@ -174,6 +188,11 @@ async def _leer(proc: asyncio.subprocess.Process) -> str | None:
         except json.JSONDecodeError:
             continue
         if isinstance(ev, dict) and ev.get("type") == "result":
+            if medida is not None:
+                campos = ("usage", "total_cost_usd", "duration_ms", "num_turns", "modelUsage")
+                medida.update({k: ev[k] for k in campos if k in ev})
+            if al_acabar is not None:
+                al_acabar(ev)
             if ev.get("is_error"):
                 return None
             return str(ev.get("result") or "")

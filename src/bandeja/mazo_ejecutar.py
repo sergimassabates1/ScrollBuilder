@@ -179,11 +179,7 @@ class Ejecutor:
         """Lo mismo que la ruta `mensaje` de la bandeja con `respondeA`: una sola respuesta."""
         q = carta.crudo["questions"][0]
         tool = str(carta.crudo["id"])
-        if any(
-            d["data"].get("respondeA") == tool
-            for d in self.store.query("runs", [("session", "==", sid)], sin=("steps",))
-        ):
-            raise YaRespondida(tool)
+        self._no_respondida_ya(sid, tool)
         label = str(q["options"][opcion].get("label") or "")
         header = str(q.get("header") or "")[:HEADER_MAX]
         texto = f"Respuestas del usuario:\n- {header}: {label}"
@@ -243,8 +239,9 @@ class Ejecutor:
         return Hecho(f"Descartada: {plantillas.para_voz(t.titulo, 80)}", t.key, None)
 
     def _no_respondida_ya(self, sid: str, tool: str) -> None:
+        # Un grupo de preguntas cierra varias con un mensaje (`tambienRespondeA`)
         if any(
-            d["data"].get("respondeA") == tool
+            tool == d["data"].get("respondeA") or tool in (d["data"].get("tambienRespondeA") or [])
             for d in self.store.query("runs", [("session", "==", sid)], sin=("steps",))
         ):
             raise YaRespondida(tool)

@@ -387,3 +387,14 @@ def test_el_icono_png_se_publica_sin_metadatos(tmp_path: Path, gh: GhFalso) -> N
     (c / "icono.png").write_bytes(png(extra=b"hecho en /home/ana por ana@ejemplo.com"))
     p = plugins_publicar.preparar(c, False, gh)
     assert p.problemas == [] and p.ficheros["icono.png"] == png()
+
+
+def test_nuevo_sin_carpeta_va_al_sitio_fijo_y_no_al_cwd(
+    tmp_path: Path, gh: GhFalso, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    monkeypatch.chdir(tmp_path)  # el chat está en un proyecto
+    assert _cli(tmp_path, gh, "nuevo", "mi-nota") == 0
+    (p,) = Plugins(tmp_path / "datos").lista()
+    assert p["origen"]["ruta"] == str((tmp_path / "casa/scrollbuilder-plugins/mi-nota").resolve())
+    assert not (tmp_path / "mi-nota").exists()

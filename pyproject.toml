@@ -1,6 +1,6 @@
 [project]
 name = "bandeja"
-version = "0.7.0"
+version = "0.8.0"
 description = "Bandeja (Scroll Builder) para Claude Code: chats con claude -p, tablero de tareas, preguntas con botones, adjuntos y voz, ampliable con extensiones."
 readme = "README.md"
 license = "MIT"
@@ -14,17 +14,18 @@ dependencies = [
     "cryptography>=50.0.2",
     "segno>=1.6",
     "uvicorn>=0.32",
+    # Sin ella uvicorn responde 404 a todo WebSocket y la llamada con Qwen u OpenRouter no conecta.
+    # BSD-3-Clause, sin dependencias.
+    "websockets>=13",
 ]
 
 [project.optional-dependencies]
 # Dictado con Whisper en el equipo: pesa mucho (CTranslate2 y modelos), por eso es opcional.
-# `websockets` (BSD-3-Clause): uvicorn lo usa para el texto en vivo por WebSocket; sin él va por HTTP.
-voz = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4", "websockets>=13"]
+voz = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
 # Reuniones: separar quién habla en cada voz (sherpa-onnx, Apache-2.0; sus modelos se bajan solos).
 reunion = ["faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
-# La llamada con Qwen Omni (Alibaba Cloud): el núcleo hace de puente WebSocket con DashScope. Gemini
-# Live no lo necesita (el navegador habla directo con Google).
-llamada = ["websockets>=13"]
+# Vacío porque `websockets` va de serie: se queda para quien ya instaló `bandeja[llamada]`.
+llamada = []
 
 [project.scripts]
 bandeja = "bandeja.cli:main"
@@ -37,6 +38,9 @@ dev = [
     "numpy>=2",
     "pytest>=8.3",
     "ruff>=0.8",
+    # La llamada de voz de prueba va por WebSocket: sin esto, `uv run pytest` desde `bandeja/` no
+    # llega a «escuchando».
+    "websockets>=13",
 ]
 
 [build-system]
@@ -66,12 +70,12 @@ packages = ["bandeja"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# Sin esto `tests/temporales.py` conservaría la carpeta de cada sesión.
+tmp_path_retention_policy = "failed"
 
 # La voz es opcional (`bandeja[voz]`): sin el extra, faster-whisper y numpy no están.
-# `websockets` (extras `voz` y `llamada`): aquí solo lo importa el puente de Qwen, si la persona
-# activa ese motor.
 [[tool.mypy.overrides]]
-module = ["faster_whisper", "faster_whisper.*", "numpy", "av", "av.*", "websockets", "websockets.*"]
+module = ["faster_whisper", "faster_whisper.*", "numpy", "av", "av.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

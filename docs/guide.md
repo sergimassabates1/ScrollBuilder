@@ -59,6 +59,10 @@ A new install opens **Chat** with a short guide, **Start here**:
 - **Check your plan's terms, especially for work use**
   ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
   [consumer terms](https://www.anthropic.com/legal/consumer-terms)). This is not legal advice.
+- **Anthropic can change its terms and limit or suspend your account without notice.**
+- **API keys work too.** Scroll Builder does not change how Claude Code signs in. With `ANTHROPIC_API_KEY`
+  set, Claude Code uses it and **you pay per token**, including titles and automatic work. The background
+  service does not inherit your terminal's variables: see [configuration](configuracion.md) (in Spanish).
 - It can **use up your plan limits faster than the terminal does** (extra instructions, automatic
   titles, several conversations at once, automatic resume).
 
@@ -167,6 +171,11 @@ Read this before installing: **this app lets Claude run commands on your compute
 - **Web terminal.** After login, **More → Terminal** is a real shell on your computer. It is
   refused through the Cloudflare tunnel. To remove it, set `terminal = false` in the configuration.
 - **Your Claude credentials** are not read or stored by the app: it launches the `claude` command.
+- **The welcome screen.** “Find my projects” looks at your git folders and at your Claude Code and Codex history. It opens those files only to get the working folder and the date: what you talked about is not stored or sent to anyone. When it analyses a project, it sends Anthropic (Claude), with your account, its name, the README, description files (such as `package.json`), the subjects and dates of recent commits, file names, parts of some code files and the goals you have already accepted. It leaves out `.env` and files that look like they hold keys and, if you use git, anything git ignores; it tries to blank out keys and emails, but it can miss some. Your Claude account's terms and privacy settings apply, and it uses your plan.
+- **Token counting.** `scrollbuilder coste` reads the logs Claude Code keeps on your computer
+  (`~/.claude/projects`), which contain your conversations. It takes only the technical data needed
+  to count: token counts, model, time, message and conversation ids, origin and project folder. What
+  you and Claude wrote is not stored, shown or sent.
 - **Telemetry is off unless you say yes.** If you do, it sends a random identifier, the app,
   operating system and Python versions, the result of the install steps, the minutes from install to
   your first answered chat, version updates, and daily counts: that the app was running, screens

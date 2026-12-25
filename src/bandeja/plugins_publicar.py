@@ -65,7 +65,7 @@ def ejecutar_gh(
 
 # --- lo que no puede salir del equipo ----------------------------------------------------------
 
-_CLAVES = (
+CLAVES = (
     r"(?<![A-Za-z0-9_-])gh[pousr]_[A-Za-z0-9]{20,}",
     r"(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}",
     r"(?<![A-Za-z0-9_-])sk-(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}",
@@ -83,7 +83,7 @@ _CLAVES = (
     r"[\"'](?=[^\"'\s]*[0-9])(?=[^\"'\s]*[A-Za-z])[^\"'\s]{16,}[\"']",
 )
 _HALLAZGOS = (
-    ("una clave", re.compile("|".join(_CLAVES))),
+    ("una clave", re.compile("|".join(CLAVES))),
     (
         "un correo",
         re.compile(

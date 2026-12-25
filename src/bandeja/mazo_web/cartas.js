@@ -23,6 +23,8 @@
     const DESHACER_MS = Number(window.__sbDeshacerMs) > 0 ? Number(window.__sbDeshacerMs) : 50000;
     const HECHAS_MAX = 10; // cuántas respuestas se recuerdan para ir deshaciendo hacia atrás (la pila del ↶)
     const UMBRAL = 90; // px que hay que arrastrar a un lado para contestar o descartar
+    const SALE_MS = 200; // cada mitad de la salida de un post del Feed: implosiona y, después, el hueco se cierra
+    const TRAZO_LOGO = /*id*/"M828 652C880 590 840 470 719 470C625 470 555 545 555 635C555 735 640 800 775 800L835 800C950 800 1045 868 1045 968C1045 1060 975 1130 878 1130C795 1130 739 1080 739 1010C739 950 785 916 838 922"; // el de web/icon.svg
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
     const corto = (t, n) => { const s = String(t || "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -104,6 +106,9 @@
     const iconoMic = () => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
       svg("rect", { x: "9", y: "3", width: "6", height: "11", rx: "3" }), svg("path", { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" }));
     const nombreTipo = (tipo) => P.TIPOS[tipo].nombre;
+    // Un aviso para leer se contesta como una demostración («Visto»), pero no enseña nada hecho: se llama por lo que es.
+    const nombreDe = (c) => (P.esAviso(c) ? "Aviso" : nombreTipo(c.tipo));
+    const tipoDeCarta = (c) => ({ ...P.TIPOS[c.tipo], nombre: nombreDe(c) });
 
     // ================================================================================================================
     // La vista del Mazo: el Top 5 de hoy y un montón por proyecto
@@ -208,7 +213,7 @@
       const cantos = P.cantos(cartas.length);
       const prio = arriba.prioridad < 3 ? h("span", { class: `cj-prio p${arriba.prioridad}`, title: (arriba.motivos || []).join(" · ") }, `P${arriba.prioridad}`) : null;
       const cara = h("span", { class: "cj-cara-m" },
-        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill", style: `background:${P.TIPOS[arriba.tipo].sello};color:${P.tintaSobre(P.TIPOS[arriba.tipo].sello)}` }, arriba.grupo ? `${nombreTipo(arriba.tipo)} · ${arriba.grupo.n}` : nombreTipo(arriba.tipo)), prio),
+        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill", style: `background:${P.TIPOS[arriba.tipo].sello};color:${P.tintaSobre(P.TIPOS[arriba.tipo].sello)}` }, arriba.grupo ? `${nombreDe(arriba)} · ${arriba.grupo.n}` : nombreDe(arriba)), prio),
         h("span", { class: "cj-cara-t" }, arriba.titulo),
         arriba.grupo ? h("span", { class: "cj-cara-x" }, `${arriba.grupo.n} preguntas de una conversación`) : arriba.texto ? h("span", { class: "cj-cara-x" }, arriba.texto) : null,
         conProyecto ? h("span", { class: "cj-etiq", style: estiloProyecto(arriba.scope) }, h("i", { class: "cj-punto" }), arriba.scope === "*" ? "Para todos" : E.c.nombreScope(arriba.scope)) : null);
@@ -420,6 +425,7 @@
         scope: "feed", cartas: [], i: 0, sel: new Map(), cerrada: false, ocupada: false, hoja: null, hojaDe: null, vista: null, voz: null, vozHecha: null, pend: null,
         aviso: h("div", { class: "cj-feed-aviso", role: "status", "aria-live": "polite", hidden: true }),
         btnMal: h("button", { type: "button", hidden: true }), // `abrirMalPlanteada` le devuelve el foco: aquí no hay botón fijo
+        sale: new Set(), idas: new Set(), // lo que acaba de contestar el usuario (sale con efecto) y lo que ya se fue (si vuelve, a su sitio)
       };
     }
     const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}`;
@@ -478,7 +484,7 @@
 
     function postDom(F, c) {
       if (c.grupo) return grupoPostDom(F, c);
-      const tipo = P.TIPOS[c.tipo];
+      const tipo = tipoDeCarta(c);
       const st = estadoDe(F, c);
       const v = { c, firma: firmaPost(c) };
       const pasos = c.pasos || [];
@@ -517,6 +523,7 @@
       v.btnMas = btnMas; v.conDetalle = detalle.length > 0;
       const portadas = conPortada ? portadasDom(c, medios, encima ? titulo : null) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
+      const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
       const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
       const pintarResp = () => { poner(resp, ...respuestasDom(F, c, st, v, multiPaso, pintarResp)); if (v.el && v.el.isConnected) ajustarPosts([v]); };
@@ -550,7 +557,7 @@
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas)]
         : [encima ? null : titulo, manual, cuerpo, enlaces, portadas];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
-        cab, ...alto, cifras, resp, pie, banda);
+        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, resp, pie, banda);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
@@ -564,7 +571,20 @@
       F.cartas = cartas;
       const posts = V.posts || (V.posts = new Map());
       const claves = new Set(cartas.map((c) => c.key));
-      for (const [k, p] of posts) if (!claves.has(k)) { if (F.hoja && p.v.el.contains(F.hoja)) cerrarHoja(F); p.v.el.remove(); posts.delete(k); }
+      const salen = [...posts.keys()].filter((k) => !claves.has(k));
+      const vuelven = cartas.filter((c) => F.idas.has(c.key) && !posts.has(c.key)).map((c) => c.key);
+      for (const k of vuelven) { F.idas.delete(k); const s = V.salidas && V.salidas.get(k); if (s) s(); } // deshecha a media salida: sin restos
+      const foto = salen.length || vuelven.length ? mirarFeed(V) : null;
+      let efecto = false;
+      for (const k of salen) {
+        const p = posts.get(k);
+        if (F.hoja && p.v.el.contains(F.hoja)) cerrarHoja(F);
+        if (F.sale.has(k) && foto && !quieto() && implosionar(V, k, p.v.el, foto)) efecto = true;
+        else p.v.el.remove();
+        posts.delete(k);
+      }
+      F.sale.clear();
+      const sigue = (n) => { while (n && n.classList.contains("sale")) n = n.nextSibling; return n; }; // lo que está saliendo no cuenta para el orden
       let previo = null;
       for (const c of cartas) {
         let p = posts.get(c.key);
@@ -576,16 +596,96 @@
           p = { v, nuevo: true };
           posts.set(c.key, p);
         }
-        const esperado = previo ? previo.nextSibling : V.feedLista.firstChild;
+        const esperado = sigue(previo ? previo.nextSibling : V.feedLista.firstChild);
         if (p.v.el !== esperado) V.feedLista.insertBefore(p.v.el, esperado);
         previo = p.v.el;
       }
-      if (!cartas.length) poner(V.feedLista, h("p", { class: "cj-vacio cj-feed-vacio" }, "No queda nada por contestar. Lo que llegue aparece aquí."));
+      // se añade, sin vaciar la lista: la última carta aún puede estar saliendo
+      if (!cartas.length) { if (!V.feedLista.querySelector(".cj-feed-vacio")) V.feedLista.append(h("p", { class: "cj-vacio cj-feed-vacio" }, "No queda nada por contestar. Lo que llegue aparece aquí.")); }
       else V.feedLista.querySelectorAll(".cj-feed-vacio").forEach((x) => x.remove());
       const todos = medirFeed(V) || V.porMedir; // otro alto: se ajustan todos, no solo los nuevos
       V.porMedir = false;
       ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
+      if (foto) recolocarFeed(V, foto, salen, vuelven, efecto);
       if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // la condensada ocupa menos que la de reserva
+    }
+    // --- salir del feed: la carta implosiona y lo de abajo sube a su sitio (DESIGN.md, «El Feed») ----------------------
+    // Dónde está cada post antes de quitar nada: `ve` es lo que se ve (con un deslizamiento a medias) y `top`/`bottom`, su sitio real.
+    function mirarFeed(V) {
+      const scroll = V.raiz.closest("#content");
+      if (!scroll || !V.feedLista.offsetParent) return null;
+      const els = [...V.feedLista.children].filter((x) => x.classList.contains("cj-post") && !x.classList.contains("sale"));
+      const ve = new Map(els.map((x) => [x, x.getBoundingClientRect().top]));
+      for (const a of V.desliza || []) a.cancel();
+      V.desliza = [];
+      const vista = scroll.getBoundingClientRect();
+      const barra = Math.max(vista.top, V.spacer.parentNode.getBoundingClientRect().bottom);
+      scroll.style.overflowAnchor = "none"; // el sitio lo pone `recolocarFeed`, no el anclaje del navegador
+      const items = els.map((el) => { const r = el.getBoundingClientRect(); return { key: el.dataset.key, ve: ve.get(el), top: r.top, bottom: r.bottom }; });
+      return { scroll, barra, suelo: vista.bottom, items };
+    }
+    // Se sostiene lo que se estaba leyendo (el primer post a la vista). Si es el que se fue, el siguiente empieza donde empezaba (o bajo
+    // la barra, si se había bajado dentro de él). Cuando la lista se queda corta, un hueco al final evita que el navegador suba la vista.
+    function recolocarFeed(V, foto, salen, vuelven, efecto) {
+      const { scroll, barra, items } = foto, posts = V.posts;
+      const fuera = new Set(salen), vueltos = new Set(vuelven.map((k) => posts.get(k).v.el));
+      const i = items.findIndex((x) => x.bottom > barra + 1), lector = items[i];
+      let el = null, top = 0;
+      if (lector && fuera.has(lector.key)) {
+        const sig = items.slice(i + 1).find((x) => posts.has(x.key));
+        if (sig) { el = posts.get(sig.key).v.el; top = Math.max(lector.top, barra); }
+      } else if (lector) {
+        el = posts.get(lector.key).v.el; top = lector.top;
+        // deshecho justo encima de lo que se lee: la que vuelve ocupa su sitio de antes
+        if (lector.top >= barra - 1) for (let x = el.previousElementSibling; x && (vueltos.has(x) || x.classList.contains("sale")); x = x.previousElementSibling) if (vueltos.has(x)) el = x;
+      }
+      // solo hay hueco si queda algún post por debajo del que se fue: la última carta no deja la pantalla vacía
+      const debajo = items.some((x, k) => fuera.has(x.key) && items.slice(k + 1).some((y) => posts.has(y.key)));
+      const quiere = el ? scroll.scrollTop + el.getBoundingClientRect().top - top : null;
+      let falta = 0;
+      if (quiere !== null && (debajo || vuelven.length)) {
+        V.feedLista.style.paddingBottom = `${scroll.clientHeight}px`; // con la lista más corta que la pantalla, `scrollHeight` no dice cuánto falta
+        falta = Math.max(0, Math.ceil(quiere - (scroll.scrollHeight - 2 * scroll.clientHeight)));
+      }
+      V.feedLista.style.paddingBottom = falta ? `${falta}px` : "";
+      if (quiere !== null) scroll.scrollTop = quiere;
+      requestAnimationFrame(() => { scroll.style.overflowAnchor = ""; });
+      if (!efecto) return;
+      for (const x of items) { // el hueco se cierra: cada post a la vista se desliza desde donde se veía
+        const p = posts.get(x.key);
+        if (!p) continue;
+        const r = p.v.el.getBoundingClientRect(), d = x.ve - r.top;
+        if (Math.abs(d) < 1 || Math.min(r.top, x.ve) > foto.suelo || Math.max(r.bottom, r.bottom + d) < barra) continue;
+        V.desliza.push(p.v.el.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: SALE_MS, delay: SALE_MS, easing: "cubic-bezier(.4,0,.2,1)", fill: "backwards" }));
+      }
+      const vacio = V.feedLista.querySelector(".cj-feed-vacio");
+      if (vacio) vacio.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SALE_MS, delay: SALE_MS, fill: "backwards" });
+    }
+    // El post se queda fijo donde estaba (sin moverlo del DOM: no pierde su carrusel ni sus marcos), inerte, y encoge hacia el centro
+    // de su parte visible; ahí aparece el logo con un anillo que se cierra. Devuelve `false` si no se veía (se quita sin más).
+    function implosionar(V, key, el, foto) {
+      const r = el.getBoundingClientRect(), arriba = Math.max(r.top, foto.barra), abajo = Math.min(r.bottom, foto.suelo);
+      if (abajo - arriba < 8 || !el.animate) return false;
+      const x = r.left + r.width / 2, y = (arriba + abajo) / 2;
+      el.classList.add("sale");
+      el.inert = true;
+      el.setAttribute("aria-hidden", "true");
+      el.removeAttribute("data-key");
+      Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, clipPath: `inset(${arriba - r.top}px 0 ${r.bottom - abajo}px 0)`, transformOrigin: `50% ${y - r.top}px` });
+      const logo = h("span", { class: "cj-implo", "aria-hidden": "true", style: `left:${x}px;top:${y}px` }, h("i", {}),
+        svg("svg", { viewBox: "480 410 640 780", width: "36", height: "44", fill: "none", stroke: "currentColor", "stroke-width": "88", "stroke-linecap": "round", "stroke-linejoin": "round" },
+          svg("path", { d: TRAZO_LOGO }), svg("circle", { cx: "719", cy: "632", r: "52", fill: "currentColor", stroke: "none" })));
+      V.raiz.append(logo);
+      el.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.05)", opacity: 0 }], { duration: SALE_MS, easing: "cubic-bezier(.5,0,.9,.4)", fill: "forwards" });
+      const vida = { duration: 180, delay: 110, fill: "both" }; // se ha ido a los 290 ms, antes de que le alcance lo que sube
+      const fin = logo.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], vida);
+      logo.lastElementChild.animate([{ transform: "scale(.5)" }, { transform: "scale(1)", offset: 0.35 }, { transform: "scale(.9)" }], { ...vida, easing: "ease-out" });
+      logo.firstElementChild.animate([{ transform: "scale(1.7)" }, { transform: "scale(.85)" }], { ...vida, easing: "cubic-bezier(.2,.6,.3,1)" });
+      const salidas = V.salidas || (V.salidas = new Map());
+      const quitar = () => { el.remove(); logo.remove(); if (salidas.get(key) === quitar) salidas.delete(key); };
+      salidas.set(key, quitar);
+      fin.onfinish = quitar;
+      return true;
     }
     // Con el teclado del móvil abierto la zona visible encoge: no se mide, para no apretar los posts a mitad de frase.
     const escribiendo = () => document.documentElement.classList.contains("teclado") || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
@@ -593,6 +693,14 @@
     function vigilarAlto(V, scroll) {
       if (V.scroll === scroll || !window.ResizeObserver) return;
       V.scroll = scroll;
+      // el hueco que sostiene el sitio se recoge según se sube: nunca se puede bajar a más vacío del que ya se ve
+      scroll.addEventListener("scroll", () => {
+        const hueco = parseFloat(V.feedLista.style.paddingBottom) || 0;
+        // a media salida el `translateY` de los posts alarga `scrollHeight`: recoger ahora quitaría hueco que hace falta
+        if (!hueco || (V.desliza && V.desliza.some((a) => a.playState === "running"))) return;
+        const queda = Math.max(0, Math.ceil(hueco - (scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop)));
+        if (queda < hueco) V.feedLista.style.paddingBottom = queda ? `${queda}px` : "";
+      }, { passive: true });
       if (V.mide) V.mide.disconnect();
       V.mide = new ResizeObserver(() => { if (E.modo === "feed" && V.posts && medirFeed(V)) ajustarPosts([...V.posts.values()].map((p) => p.v)); });
       V.mide.observe(scroll);
@@ -763,10 +871,12 @@
       if (!J || J.cerrada) return;
       // El Top 5 es una lista fija mientras se juega (lo contestado sale, nada entra); un proyecto ve también lo que le llega.
       const vivas = new Map((J.scope === "top" ? todas : todas.filter((c) => c.scope === J.scope)).map((c) => [c.key, c]));
-      const actual = J.cartas[J.i] && J.cartas[J.i].key;
-      const quedan = J.cartas.filter((c) => vivas.has(c.key)).map((c) => vivas.get(c.key));
+      const porPregunta = new Map();
+      for (const c of vivas.values()) for (const k of clavesDe(c)) porPregunta.set(k, c);
+      const actual = J.cartas[J.i] ? clavesDe(J.cartas[J.i]) : [];
+      const quedan = [...new Set(J.cartas.map((c) => vivas.get(c.key) || porPregunta.get(clavesDe(c).find((k) => porPregunta.has(k)))).filter(Boolean))];
       if (!quedan.length) { J.cartas = []; pintarCarta(false); return; }
-      const k = quedan.findIndex((c) => c.key === actual);
+      const k = quedan.findIndex((c) => clavesDe(c).some((x) => actual.includes(x)));
       const cambioDeCarta = k < 0;
       J.cartas = quedan;
       J.i = k >= 0 ? k : Math.min(J.i, quedan.length - 1);
@@ -774,7 +884,10 @@
       if (cambioDeCarta || !J.vista || J.vista.firma !== firmaCarta(J.cartas[J.i])) pintarCarta(cambioDeCarta);
       else posicion();
     }
-    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.grupo ? c.grupo.firma : null]);
+    // La línea de «vence sola» de cada pregunta; en un grupo cada una trae el `vence` de su carta.
+    const venceDe = (c, p) => P.lineaVence((p && p.vence) || (c.dato || {}).vence, p);
+    const lineaDom = (c, p) => (venceDe(c, p) ? h("p", { class: "cj-vence" }, venceDe(c, p)) : null);
+    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.grupo ? c.grupo.firma : null, (c.pasos || []).map((p) => venceDe(c, p))]);
     function posicion() {
       const J = E.juego;
       J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
@@ -782,7 +895,24 @@
     }
 
     // --- la carta -------------------------------------------------------------------------------------------------
+    // Una carta que pasa a grupo (llega otra pregunta de su conversación) o un grupo que se queda en una cambia de clave: lo marcado
+    // se busca por el id de sus preguntas y se muda a la clave nueva.
+    function heredar(J, c) {
+      const ids = c.grupo ? c.pasos.map((p) => p.id) : c.pasos.map((_, k) => `${c.key}#${k}`);
+      const marcas = new Map(), viejas = [];
+      for (const [key, st] of J.sel) {
+        const suyos = st.ids || st.elegidas.map((_, k) => `${key}#${k}`);
+        if (!suyos.some((id) => ids.includes(id))) continue;
+        viejas.push(key);
+        suyos.forEach((id, k) => marcas.set(id, { elegidas: st.elegidas[k], otra: st.otra[k], adj: (st.adj || [])[k], deleg: (st.deleg || [])[k], actual: k === st.paso }));
+      }
+      if (!viejas.length) return;
+      for (const key of viejas) J.sel.delete(key);
+      const de = (campo, nuevo) => ids.map((id) => (marcas.get(id) || {})[campo] || nuevo());
+      J.sel.set(c.key, { paso: Math.max(0, ids.findIndex((id) => (marcas.get(id) || {}).actual)), elegidas: de("elegidas", () => new Set()), otra: de("otra", () => ""), adj: de("adj", () => []), deleg: de("deleg", () => false), ids });
+    }
     const estadoDe = (J, c) => {
+      if (!J.sel.has(c.key)) heredar(J, c);
       if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [] });
       const st = J.sel.get(c.key);
       if (c.grupo) alinearGrupo(st, c); // las marcas de un grupo siguen a su pregunta aunque el grupo crezca
@@ -822,7 +952,7 @@
 
     function cartaDom(J, c) {
       if (c.grupo) return grupoCartaDom(J, c);
-      const tipo = P.TIPOS[c.tipo];
+      const tipo = tipoDeCarta(c);
       const it = c.dato;
       const st = estadoDe(J, c);
       const v = { c, firma: firmaCarta(c) };
@@ -866,7 +996,7 @@
       const plegar = c.editor === "publicada";
       const masDentro = [hnd, extra, ficha].filter(Boolean);
       const mas = plegar && masDentro.length ? h("details", { class: "cj-mas" }, h("summary", {}, "Ver más"), ...masDentro) : null;
-      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), mas, plegar ? null : hnd, plegar ? null : extra, medio ? medio.el : null, resp, decide, cifras, plegar ? null : ficha);
+      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), mas, plegar ? null : hnd, plegar ? null : extra, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras, plegar ? null : ficha);
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
@@ -961,7 +1091,7 @@
         if (decide) { decide.classList.toggle("on", !!st.deleg[k]); decide.setAttribute("aria-pressed", String(!!st.deleg[k])); }
         el.classList.toggle("marcada", marcada(st, k));
       };
-      el.append(...[titulo, sub, mas, medio, toca, resp, decide].filter(Boolean));
+      el.append(...[titulo, sub, mas, medio, toca, lineaDom(c, p), resp, decide].filter(Boolean));
       pintar();
       return { el, pintar };
     }
@@ -1056,7 +1186,7 @@
     const itemsDe = (c) => (c.grupo ? c.grupo.items : [{ key: c.key, id: c.id, dato: c.dato }]);
 
     function grupoCartaDom(J, c) {
-      const tipo = P.TIPOS[c.tipo];
+      const tipo = tipoDeCarta(c);
       const st = estadoDe(J, c);
       const v = { c, firma: firmaCarta(c), grupo: true };
       const g = grupoDom(J, c, st, v, false);
@@ -1084,7 +1214,7 @@
       return v;
     }
     function grupoPostDom(F, c) {
-      const tipo = P.TIPOS[c.tipo];
+      const tipo = tipoDeCarta(c);
       const st = estadoDe(F, c);
       const v = { c, firma: firmaPost(c), grupo: true };
       const g = grupoDom(F, c, st, v, true);
@@ -1560,6 +1690,7 @@
       const p = { key: c.key, keys: claves, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", gesto: E.gesto || "toque" };
       E.gesto = null;
       for (const k of claves) E.ocultas.add(k);
+      if (J === E.feed) { J.sale.add(c.key); J.idas.add(c.key); }
       E.pend.push(p);
       E.hechas.push(p);
       if (E.hechas.length > HECHAS_MAX) E.hechas.splice(0, E.hechas.length - HECHAS_MAX);
@@ -1934,7 +2065,18 @@
     // La voz resuelve una carta: se ve decidida (sale del montón con su aviso) y después se recarga la Bandeja. `false` si esa
     // carta no es la que se ve (quien llama recarga sin efecto). La marca y la cuenta atrás de la voz acaban aquí, y la carta
     // sigue 30 s con «Enviada: B · Piper local» y su único «Deshacer» (`o.enviada` y `o.alDeshacer`, que es el de la llamada).
+    // El servidor pospone la carta que le dio la voz (la primera del grupo): el resto va detrás, a la misma hora.
+    async function aplazarRestoDelGrupo(clave, o) {
+      E.vozResto = null;
+      if (o.accion !== "mas_tarde" || !o.hasta) return;
+      const c = (E.juego && E.juego.cartas.find((x) => esLa(x, clave))) || (hayDatos() ? P.agruparPreguntas(repartir()).find((x) => esLa(x, clave)) : null);
+      if (!c || !c.grupo || c.grupo.keys.length < 2) return;
+      const resto = c.grupo.keys.filter((k) => k !== clave);
+      E.vozResto = { clave, resto };
+      await Promise.all(resto.map((key) => apiSeguro("/api/mazo/posponer", { cuerpo: { key, hasta: o.hasta }, etiqueta: "Más tarde" })));
+    }
     async function resueltaPorVoz(clave, o) {
+      await aplazarRestoDelGrupo(clave, o || {});
       const J = E.juego;
       const c = J && !J.cerrada ? J.cartas[J.i] : null;
       if (!c || E.ocultas.has(c.key) || !esLa(c, clave)) return false;
@@ -1967,6 +2109,7 @@
     const esLa = (c, clave) => !!c && (c.key === clave || c.id === clave || (c.dato && c.dato.id) === clave || !!(c.grupo && c.grupo.keys.includes(clave)));
     // El servidor no sabe de grupos: a la voz se le da la clave de la primera carta (con `g:…` actuaría sobre otra).
     const claveVoz = (c) => (c.grupo ? c.grupo.keys[0] : c.key);
+    const vozDe = (J, clave) => !!(J && J.voz && (J.voz.key === clave || J.voz.claves.includes(clave)));
     const marcaVoz = (J, c, n) => !!(J && J.voz && J.voz.key === c.key && J.voz.n === n);
     // La opción marcada se repinta con la carta (también al llegar datos nuevos): `respuestasDom` lee `J.voz`.
     function pintarMarcaVoz() {
@@ -2019,7 +2162,7 @@
       if (!J || !c || !esLa(c, clave) || E.ocultas.has(c.key) || !o) return false;
       vozLimpiar(J);
       const ms = Math.max(0, Number(o.ms) || 0) || DESHACER_MS;
-      const v = { key: c.key, n: Number.isInteger(o.opcion) ? o.opcion : null, accion: String(o.accion || ""), texto: String(o.texto || ""), ms, t0: Date.now(), vence: Date.now() + ms,
+      const v = { key: c.key, claves: clavesDe(c), n: Number.isInteger(o.opcion) ? o.opcion : null, accion: String(o.accion || ""), texto: String(o.texto || ""), ms, t0: Date.now(), vence: Date.now() + ms,
         alVencer: o.alVencer, alDeshacer: o.alDeshacer, alCancelar: o.alCancelar, alSoltarse: o.alSoltarse, t: 0, iv: 0, enviando: false, nodos: null };
       J.voz = v;
       pintarMarcaVoz();
@@ -2038,7 +2181,12 @@
       try { if (v.alSoltarse) v.alSoltarse(Math.max(0, v.vence - Date.now())); } catch (_) { /* nada */ }
     }
     // «Deshecho»: la marca se va y la misma carta sigue ahí, sin avanzar (2 s de aviso).
-    function deshechoPorVoz(texto) {
+    function deshechoPorVoz(texto, clave) {
+      const x = E.vozResto;
+      if (x && x.clave === clave) {
+        E.vozResto = null;
+        Promise.all(x.resto.map((key) => apiSeguro("/api/mazo/restaurar", { cuerpo: { key }, etiqueta: "Deshacer" }))).then(() => E.c.recargar()).catch(() => null);
+      }
       const J = juegoVivo();
       if (!J) return false;
       clearTimeout(J.vozHecha && J.vozHecha.t);
@@ -2156,7 +2304,7 @@
     // pintado, marcar y retener una opción con su «Deshacer», resolverla y deshacerla.
     window.SBCARTAS = {
       ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta,
-      orden: ordenPintado, tarjetaActiva, retener, soltar: (clave) => { const J = juegoVivo(); if (!J || !J.voz || J.voz.key !== clave || !J.voz.enviando) return false; vozLimpiar(J); return true; }, enviando: (clave) => { const J = juegoVivo(); return !!(J && J.voz && J.voz.key === clave && vozEnviando(J.voz)); }, resuelta: (clave, o) => resueltaPorVoz(clave, o || {}), deshecho: deshechoPorVoz, aviso: avisoVoz,
+      orden: ordenPintado, tarjetaActiva, retener, soltar: (clave) => { const J = juegoVivo(); if (!vozDe(J, clave) || !J.voz.enviando) return false; vozLimpiar(J); return true; }, enviando: (clave) => { const J = juegoVivo(); return !!(vozDe(J, clave) && vozEnviando(J.voz)); }, resuelta: (clave, o) => resueltaPorVoz(clave, o || {}), deshecho: deshechoPorVoz, aviso: avisoVoz,
       // Lo retenido, cancelado antes de tiempo (el botón «Deshacer» de la carta hace lo mismo).
       deshacer: () => { const J = juegoVivo(); if (!J || !J.voz) return false; const v = J.voz; vozLimpiar(J); try { if (v.alCancelar) v.alCancelar(); } catch (_) { /* nada */ } return true; },
     };
@@ -2199,6 +2347,7 @@
     if (!p || !p.activas) return null;
     pedir("recordatorios.js", () => false, () => {}, () => {});
     pedir("editor.js", () => false, () => {}, () => {});
+    pedir("vencer.js", () => false, () => {}, () => {});
     return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
   }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
   if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));

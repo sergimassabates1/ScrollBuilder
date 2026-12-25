@@ -35,7 +35,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from bandeja import __version__, desde_movil, i18n
+from bandeja import __version__, desde_movil, i18n, plugins
 from bandeja.config import (
     PUERTO_POR_DEFECTO,
     Config,
@@ -48,6 +48,8 @@ from bandeja.config import (
 from bandeja.desde_movil import Preparado
 
 Sistema = Literal["linux", "wsl", "mac"]
+# Los plugins incluidos que una instalación nueva trae puestos.
+DE_SERIE = ("lanza-tu-marca",)
 Estado = Literal["ok", "aviso", "falla"]
 
 PYTHON_MIN = (3, 13)
@@ -265,6 +267,22 @@ def crear_config(
     idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{idioma_elegido or "en"}"'
     ruta.write_text(PLANTILLA_CONFIG.format(port=puerto, idioma=idioma), encoding="utf-8")
     return True
+
+
+def preinstalar_plugins(cfg: Config, salida: Callable[[str], None] = print) -> None:
+    """Deja puestos los plugins que vienen de serie. Solo en una instalación nueva, y sin pisar
+    uno que ya esté con su id. Se ven sus permisos en «Plugins», donde se puede quitar."""
+    caja = plugins.Plugins(cfg.data_dir)
+    for id_ in DE_SERIE:
+        try:
+            if id_ in caja.registro():
+                continue
+            visto = caja.mirar_incluido(f"incluido:{id_}")
+            m = caja.instalar(f"incluido:{id_}", None, visto["manifiesto"]["permisos"])
+        except (plugins.ErrorPlugin, OSError) as e:  # sin él, la instalación sigue
+            salida(_t("! plugin {0}: no se pudo dejar puesto ({1})", id_, e))
+            continue
+        salida(_t("✓ plugin: {0} viene puesto. Sus permisos y «Quitar», en «Plugins».", m.nombre))
 
 
 def comprobar_config(ruta: Path) -> tuple[Comprobacion, Config | None]:
@@ -874,6 +892,7 @@ def _init(
         crear_usuario(cfg.auth_path, usuario, password)
         salida(_t("✓ usuario: {0}", usuario))
         pasos.append(Comprobacion("usuario", "ok", ""))
+        preinstalar_plugins(cfg, salida)
         if movil and con_proyectos:
             for linea in desde_movil.crear_proyectos(cfg, ruta, movil, ejec):
                 salida(linea)

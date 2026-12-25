@@ -7,13 +7,15 @@ Las extensiones pueden cerrar colecciones (`Extension.privadas`: datos que solo 
 documentos (`Extension.protegidos`: los que solo se escriben por su ruta de la API).
 
 El núcleo cierra además a la escritura, siempre, lo que sostiene sus propios frenos: las
-conversaciones y su gasto (`runs`, `sessions`: de ahí salen el límite por proyecto y las reglas
-concedidas a una conversación), `config/permisos`, `config/git` y los de las tareas automáticas
+conversaciones y su gasto (`runs`, `sessions`, `gastos`: de ahí salen el límite por proyecto y las
+reglas concedidas a una conversación), `config/permisos`, `config/git` y los de las tareas
+automáticas
 (`config/automaticas` y `config/automaticas-estado`). Se leen como antes; los escribe el servidor.
 Sin otro lanzador, una conversación que abrieron las tareas automáticas (y sus subagentes y
 comandos, que heredan `BANDEJA_SESSION`) no puede dar tareas a Claude: ni crearlas con un
 responsable distinto de `yo` ni cambiarlo a otro. Y el `status` y el `scope` solo los cambia (o
-borra) en su tarea y en las que ella creó: en las demás lee y anota.
+borra) en su tarea y en las que ella creó: en las demás lee y anota. Tampoco toca la pausa, el
+foco ni el veto, ni con un cambio en tareas u objetivos que deje sin freno una tarea frenada.
 
 No es un aislamiento: quien ejecuta código en el equipo puede abrir el store.
 """
@@ -23,18 +25,20 @@ import contextlib
 import json
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import recordatorios, repetidas
+from bandeja import bloqueos, directivas, git_tareas, recordatorios, repetidas
 from bandeja.mcp_bandeja import ENV_SESION
-from bandeja.store import Doc, Store, VersionConflict
+from bandeja.store import Doc, Store, VersionConflict, _mezclar
+from bandeja.tareas import es_ia, estado
 from bandeja.volcado import huella, importar, volcar
 
 CONFLICTO = 3
 INVALIDO = 2
 
-SOLO_LECTURA = frozenset({"runs", "sessions"})
+SOLO_LECTURA = frozenset({"runs", "sessions", "gastos"})
 DOCS_DEL_NUCLEO = frozenset(
     {
         ("config", "permisos"),
@@ -44,6 +48,11 @@ DOCS_DEL_NUCLEO = frozenset(
         ("config", "automaticas-estado"),
     }
 )
+
+
+# La pausa, el foco, el veto y el modo relleno los pone la persona: una tarea automática no
+FRENOS = frozenset({"directivas", "pausas"})
+DOCS_FRENOS = frozenset({("config", "bloqueos"), ("config", "relleno")})
 
 
 def db_path() -> Path:
@@ -164,6 +173,55 @@ def _automatica(store: Store) -> Doc | None:
     return None
 
 
+def _frenos(vista: directivas.Vista, pausa: bloqueos.Bloqueos, tarea: dict[str, Any]) -> set[str]:
+    """Qué impide arrancar la tarea por orden de la persona."""
+    try:
+        puestos = {
+            "veto": vista.bloqueo(tarea) is not None,
+            "foco": not vista.en_foco(tarea),
+            "pausa": pausa.bloquea(str(tarea.get("scope") or "")),
+        }
+    except Exception:  # una tarea que no se puede mirar tampoco arranca
+        return {"veto", "foco", "pausa"}
+    return {nombre for nombre, puesto in puestos.items() if puesto}
+
+
+def _comprobar_frenos(store: Store, writes: list[Any]) -> None:
+    """Una tarea automática no levanta el foco, un veto ni una pausa, toque el campo que toque
+    (área, objetivo, texto, `blockedBy`, el padre de un objetivo…): se comparan antes y después de
+    sus escrituras las tareas que luego pueda arrancar Claude (ni cerradas ni de la persona)."""
+    vigentes, _ = directivas.leer_con_ilegibles(store)
+    pausa = bloqueos.leer(store)
+    if not vigentes and not pausa.scopes:
+        return
+    antes = {c: {d["id"]: d["data"] for d in store.list(c)} for c in ("tasks", "goals")}
+    despues = {c: dict(docs) for c, docs in antes.items()}
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") not in despues:
+            continue
+        docs, i, datos = despues[w["collection"]], str(w.get("doc_id")), w.get("data")
+        if w.get("op") == "delete":
+            docs.pop(i, None)
+        elif isinstance(datos, dict):
+            docs[i] = _mezclar(docs.get(i, {}), datos) if w.get("op") == "update" else datos
+
+    def mirar(tablas: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
+        tasks = {i: {**d, "id": i} for i, d in tablas["tasks"].items()}
+        vista = directivas.vista(vigentes, tablas["goals"], tasks)
+        return {i: _frenos(vista, pausa, t) for i, t in tasks.items()}
+
+    queda = mirar(despues)
+    for tid, frenos in mirar(antes).items():
+        tarea = despues["tasks"].get(tid)
+        if tarea is None or not es_ia(tarea) or estado(tarea) in ("done", "cancelled"):
+            continue
+        if frenos - queda[tid]:
+            raise ValueError(
+                f"tasks/{tid}: con este cambio dejaría de estar frenada por el foco, un veto o "
+                "una pausa, y eso lo decide la persona; anótalo y que lo decida"
+            )
+
+
 def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | None:
     """Una tarea automática no se da tareas (ni a Claude las que crea ni las de otros) y solo
     mueve de estado o de proyecto la suya y las que creó. Devuelve su conversación y las que estas
@@ -176,6 +234,13 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
     borradas: set[str] = set()
     nuevas: set[str] = set()
     for w in writes:
+        if isinstance(w, dict) and (
+            w.get("collection") in FRENOS or (w.get("collection"), w.get("doc_id")) in DOCS_FRENOS
+        ):
+            raise ValueError(
+                f"{w.get('collection')}/{w.get('doc_id')}: la pausa, el foco y el veto los pone "
+                "la persona, no una tarea automática"
+            )
         if not isinstance(w, dict) or w.get("collection") != "tasks":
             continue
         tid, datos, op = str(w.get("doc_id")), w.get("data"), w.get("op")
@@ -208,6 +273,7 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
                 f'tasks/{tid}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
                 "(o no lo cambies) y la persona decide"
             )
+    _comprobar_frenos(store, writes)
     return sesion["id"], nuevas
 
 
@@ -244,6 +310,51 @@ def _comprobar_timeline(coll: Any, data: Any) -> None:
         )
 
 
+def _comprobar_cierre(store: Store, writes: list[Any]) -> None:
+    """Una tarea con su PR sin fusionar (o sin desplegar) no pasa a `done`."""
+    cierran = [
+        w
+        for w in writes
+        if isinstance(w, dict)
+        and w.get("collection") == "tasks"
+        and w.get("op") != "delete"
+        and isinstance(w.get("data"), dict)
+        and w["data"].get("status") == "done"
+    ]
+    if not cierran:
+        return
+    leido = _config_y_registro()
+    if leido is None or leido[1].sigue_git():
+        return
+    for w in cierran:
+        tid = str(w.get("doc_id"))
+        previo = store.get("tasks", tid)
+        antes = previo["data"] if previo else {}
+        despues = w["data"] if w.get("op") == "set" else {**antes, **w["data"]}
+        if motivo := git_tareas.motivo_no_cerrar(leido[0], tid, antes, despues):
+            raise ValueError(motivo)
+
+
+def _config_y_registro() -> tuple[Any, Any] | None:
+    from bandeja.config import cargar_config
+    from bandeja.extensiones import registro_de
+
+    try:
+        cfg = cargar_config()
+        return cfg, registro_de(cfg, tolerante=True)
+    except (OSError, ValueError):
+        return None
+
+
+def _github(store: Store) -> Any:
+    leido = _config_y_registro()
+    if leido is None:
+        raise ValueError("no se puede leer la configuración")
+    if leido[1].sigue_git():
+        raise ValueError("el GitHub de las tareas ya lo lee una extensión")
+    return {"actualizadas": git_tareas.actualizar(leido[0], store, datetime.now(UTC))}
+
+
 def registrar(sub: Any) -> None:
     tb = sub.add_parser("tablero", help="Tareas del store local (lee y escribe como ArtifactData)")
     acc = tb.add_subparsers(dest="action", required=True)
@@ -274,13 +385,15 @@ def registrar(sub: Any) -> None:
     vol = acc.add_parser("volcar", help="Vuelca todo el store con el formato de out_dir")
     vol.add_argument("--out-dir", type=Path, required=True)
     acc.add_parser("huella", help="sha256 del contenido del store")
+    acc.add_parser("github", help="Lee ya la rama, el PR y la fase de las tareas (con `gh`)")
 
 
 def _imprimir(obj: Any) -> None:
     print(json.dumps(obj, ensure_ascii=False))
 
 
-def main(args: argparse.Namespace) -> int:
+def main(args: argparse.Namespace, *, github: bool = True) -> int:
+    """`github=False`: quien envuelve la orden ya lleva el GitHub de las tareas."""
     a = args.action
     try:
         store = Store(db_path())
@@ -312,6 +425,10 @@ def main(args: argparse.Namespace) -> int:
             repetidas.comprobar_escritura(
                 store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
             )
+            if github:
+                _comprobar_cierre(
+                    store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+                )
             escribir = store.set if a == "set" else store.update
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
@@ -333,6 +450,8 @@ def main(args: argparse.Namespace) -> int:
             manos = _comprobar_manos(store, writes) if isinstance(writes, list) else None
             if isinstance(writes, list):
                 repetidas.comprobar_escritura(store, writes)
+                if github:
+                    _comprobar_cierre(store, writes)
             docs = store.batch(writes)
             _apuntar_creadas(store, manos)
             _imprimir(docs)
@@ -358,6 +477,10 @@ def main(args: argparse.Namespace) -> int:
             _imprimir({"importados": importar(store, args.dir), "huella": huella(store)})
         elif a == "volcar":
             _imprimir({"volcados": volcar(store, args.out_dir), "huella": huella(store)})
+        elif a == "github":
+            if not github:
+                raise ValueError("aquí el GitHub de las tareas lo lee otro proceso")
+            _imprimir(_github(store))
         elif a == "huella":
             _imprimir({"huella": huella(store)})
     except VersionConflict as exc:

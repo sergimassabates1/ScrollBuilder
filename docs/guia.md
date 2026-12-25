@@ -58,6 +58,10 @@ Una instalación nueva abre **Chat** con la guía **Start here** (en español, *
 - **Revisa las condiciones de tu plan, sobre todo si es para trabajo**
   ([legal y cumplimiento de Claude Code](https://code.claude.com/docs/en/legal-and-compliance),
   [condiciones de consumo](https://www.anthropic.com/legal/consumer-terms)). Esto no es asesoramiento legal.
+- **Anthropic puede cambiar sus condiciones y limitar o suspender tu cuenta sin avisar.**
+- **También vale tu clave de API.** Scroll Builder no cambia cómo entra Claude Code. Con `ANTHROPIC_API_KEY`
+  definida, Claude Code la usa y **pagas por token**, también en los títulos y el trabajo automático. El
+  servicio de fondo no hereda las variables de tu terminal: mira [configuración](configuracion.md).
 - Puede **gastar tu límite más deprisa que la terminal** (instrucciones añadidas, títulos automáticos,
   varias conversaciones a la vez, reanudación automática).
 
@@ -169,6 +173,11 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   de tu equipo. Por el túnel de
   Cloudflare se rechaza. Para quitarla: `terminal = false` en la configuración.
 - **Tus credenciales de Claude** no se leen ni se guardan: la web lanza el comando `claude`.
+- **La bienvenida.** «Buscar mis proyectos» mira tus carpetas con git y el historial de Claude Code y Codex. Abre esos ficheros solo para sacar la carpeta de trabajo y la fecha: lo que hablaste no se guarda ni se envía a nadie. Al analizar un proyecto, envía a Anthropic (Claude), con tu cuenta, su nombre, el README, los ficheros de descripción (como `package.json`), los asuntos y fechas de los últimos commits, nombres de ficheros, trozos de algunos ficheros de código y los objetivos que ya aceptaste. No incluye `.env` ni ficheros con pinta de guardar claves y, si usas git, tampoco lo que git ignora; intenta tachar claves y correos, pero puede fallar. Se aplican las condiciones y los ajustes de privacidad de tu cuenta de Claude, y gasta de tu plan.
+- **Recuento de tokens.** `scrollbuilder coste` lee los registros que Claude Code guarda en tu equipo
+  (`~/.claude/projects`), que contienen tus conversaciones. Saca solo los datos técnicos que hacen
+  falta para contar: recuentos, modelo, hora, ids de mensaje y de conversación, origen y carpeta del
+  proyecto. Lo que escribisteis no se guarda, no se enseña y no se envía.
 - **Telemetría apagada salvo que digas que sí.** Si lo dices, manda un identificador aleatorio, las
   versiones de Scroll Builder, del sistema y de Python, cómo salió cada paso de la instalación, los
   minutos desde que instalaste hasta tu primer chat respondido, las actualizaciones y recuentos

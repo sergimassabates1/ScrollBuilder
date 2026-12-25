@@ -1,4 +1,5 @@
-"""`bandeja init|doctor|serve|usuario|movil|tablero|plugin`: instala, arranca y comprueba."""
+"""`bandeja init|doctor|serve|try|usuario|movil|tablero|plugin|coste`: instala, arranca y
+comprueba."""
 
 from __future__ import annotations
 
@@ -18,12 +19,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bandeja import __version__, cli_tablero, plugins_cli
+from bandeja import __version__, cli_tablero, coste, i18n, plugins_cli
 
 if TYPE_CHECKING:
+    from bandeja.acceso import Acceso
     from bandeja.config import Config
     from bandeja.desde_movil import Preparado
     from bandeja.extensiones import Extension
+    from bandeja.movil import Movil
 
 PASSWORD_MIN = 12
 WEB = Path(__file__).resolve().parent / "web"
@@ -79,9 +82,17 @@ def _parser() -> argparse.ArgumentParser:
         help="Salida para pegar en una incidencia: sin rutas personales, usuarios, correos, "
         "tokens ni nombre del equipo",
     )
+    pr = sub.add_parser(
+        "try",
+        help="Pruébalo una vez sin instalar nada: todo va a una carpeta temporal que se borra",
+    )
+    pr.add_argument("--port", type=int, help="Por defecto, uno libre")
+    pr.add_argument("--no-abrir", action="store_true", help="No abre el navegador")
+    pr.add_argument("--servir", action="store_true", help=argparse.SUPPRESS)
     mo = sub.add_parser("movil", help="Enseña un QR para conectar un móvil (pide tu contraseña)")
     mo.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
     cli_tablero.registrar(sub)
+    coste.registrar(sub)
     plugins_cli.registrar(sub)
     return ap
 
@@ -260,6 +271,9 @@ def servir(
     extra: Sequence[Extension] = (),
     puerto: int | None = None,
     config_ruta: Path | None = None,
+    clase_acceso: type[Acceso] | None = None,
+    codigos_movil: Movil | None = None,
+    nivel_log: str = "info",
 ) -> int:
     """Arranca la bandeja con una `Config` ya construida (sin leer TOML) y, además de las
     extensiones de la config, las de `extra` (las pasa a mano quien embebe la bandeja).
@@ -281,7 +295,7 @@ def servir(
     from bandeja.uso import Sondeo
     from bandeja.webpush import bucle as bucle_push
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.basicConfig(level=nivel_log.upper(), format="%(asctime)s %(name)s %(message)s")
     if not cfg.auth_path.is_file():
         return _error(f"no hay usuario ({cfg.auth_path}); créalo con `bandeja usuario <nombre>`")
     if cfg.terminal:
@@ -310,14 +324,18 @@ def servir(
         log = logging.getLogger("bandeja")
         # El oído de la voz se carga ya y se queda cargado: la primera llamada o dictado del día no
         # espera al modelo. En un hilo, para no retrasar el arranque; si falla, carga al primer uso.
-        precargar = getattr(_app.state, "precargar_voz", None)
-        if callable(precargar):
-            asyncio.get_running_loop().run_in_executor(None, precargar)
+        for nombre in ("precargar_voz", "precargar_modelos"):
+            precargar = getattr(_app.state, nombre, None)
+            if callable(precargar):
+                asyncio.get_running_loop().run_in_executor(None, precargar)
         if not systemd:
             log.warning("sin systemd-run: un reinicio de Scroll Builder cortará los runs en marcha")
-        recalculados = acumulado.migrar(store, cfg.data_dir)  # Una vez, los de antes
-        if recalculados:
-            log.info("tokens recalculados en %d runs antiguos", recalculados)
+        try:
+            recalculados = acumulado.migrar(store, cfg.data_dir)  # Una vez, los de antes
+            if recalculados:
+                log.info("tokens recalculados en %d runs antiguos", recalculados)
+        except Exception:  # corregir cifras viejas nunca vale más que arrancar
+            log.exception("tokens antiguos sin recalcular; se reintenta al próximo arranque")
         log.info("runs tras el reinicio: %s", await runner.recover())
         rellenadas = runner.rellenar_actividad()  # Una vez, las de antes
         if rellenadas:
@@ -358,7 +376,8 @@ def servir(
         titulador=titulador,
         registro=registro,
         push=push,
-        acceso=Acceso(cfg.auth_path.parent, puerto or cfg.port, SistemaReal()),
+        acceso=(clase_acceso or Acceso)(cfg.auth_path.parent, puerto or cfg.port, SistemaReal()),
+        codigos_movil=codigos_movil,
         telemetria=tel,
         config_ruta=config_ruta,
     )
@@ -367,7 +386,7 @@ def servir(
         host="127.0.0.1",  # solo local: desde fuera se entra por Tailscale o un túnel
         port=puerto or cfg.port,
         proxy_headers=False,
-        log_level="info",
+        log_level=nivel_log,
         timeout_graceful_shutdown=5,  # un chat abierto (SSE) no retrasa el apagado
     )
     return 0
@@ -379,12 +398,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())
     if args.cmd == "tablero":
         return cli_tablero.main(args)
+    if args.cmd == "coste":
+        from bandeja.config import cargar_config
+
+        with contextlib.suppress(Exception):  # medir no depende de la config: solo su idioma
+            i18n.fijar(cargar_config(args.config).idioma)
+        return coste.main(args)
     if args.cmd == "plugin":
         from bandeja.config import cargar_config
 
         return plugins_cli.main(args, cargar_config(args.config).data_dir)
     if args.cmd == "init":
         return _init(args)
+    if args.cmd == "try":
+        from bandeja import prueba
+
+        if args.servir:
+            return prueba.servir_prueba(args.port, abrir=not args.no_abrir)
+        if args.config:
+            return _error("`try` uses its own temporary config: remove --config")
+        _claude_al_alcance()
+        return prueba.probar(args.port, abrir=not args.no_abrir)
     if args.cmd == "doctor":
         from bandeja import instalar
 

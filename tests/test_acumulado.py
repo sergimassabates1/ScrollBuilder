@@ -22,6 +22,9 @@ def test_los_runs_antiguos_pasan_a_tener_solo_lo_suyo_una_vez(tmp_path: Path) ->
         "c": {"tokens": _t(45)},
         "d": {"tokens": _t(17)},
         "otra": {"tokens": _t(30), "session": "s2"},
+        # Mal formado: no puede tumbar la corrección del resto (ni, con ella, el arranque).
+        "roto": {"tokens": {"claude-sonnet-5-5": None}, "session": "s3"},
+        "roto2": {"tokens": _t(5), "session": "s3"},
     }
     for i, (rid, run) in enumerate(runs.items()):
         store.set("runs", rid, {"session": "s1", "endedAt": f"2026-12-20T1{i}:00:00Z"} | run, None)
@@ -35,6 +38,8 @@ def test_los_runs_antiguos_pasan_a_tener_solo_lo_suyo_una_vez(tmp_path: Path) ->
         "c": _t(15),
         "d": _t(7),
         "otra": _t(30),
+        "roto": {"claude-sonnet-5-5": None},
+        "roto2": _t(5),
     }
     assert guardado["c"]["tokensOriginal"] == _t(45)
     copia = json.loads((tmp_path / acumulado.COPIA).read_text())

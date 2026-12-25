@@ -58,6 +58,9 @@ log = logging.getLogger("bandeja.extensiones")
 _ID = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 # Así empieza el error de un run que un límite no dejó lanzar: no se ofrece «Reanudar».
 LIMITE_PROYECTO = "límite del proyecto"
+# Lo que gasta una llamada a `claude` que no es un run (`Runner.resumir`), por proyecto: lo suma el
+# límite semanal junto a los runs. Como ellos, `bandeja tablero` no lo escribe.
+GASTOS_SUELTOS = "gastos"
 SIN_PERSONA = "Claude"  # sin dato, nunca se inventa una persona
 
 
@@ -185,6 +188,8 @@ class Escucha:
 
     regla: str
     herramientas: tuple[str, ...]
+    # Lo que se añade, sin que se vea en el hilo, a un mensaje suyo que lo pide: `(texto)` → nota.
+    pista: Callable[[str], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -281,6 +286,9 @@ class Extension:
     # «Yo lanzo las tareas»: la instalación ya tiene su propio lanzador. El de serie
     # (`bandeja.automaticas`) no corre, su ruta no deja escribir y Ajustes no enseña el bloque.
     lanza_tareas: bool = False
+    # «Yo leo GitHub»: la instalación ya rellena `git` en las tareas y decide cuándo se cierran.
+    # Ni la lectura de serie (`bandeja.git_tareas`) corre ni su regla de cierre.
+    sigue_git: bool = False
 
     def __post_init__(self) -> None:
         _valida_id(self.nombre, "extensión")
@@ -583,6 +591,10 @@ class Registro:
     def lanza_tareas(self) -> bool:
         """¿Alguna extensión cargada lanza las tareas? Se pregunta cada vez: nunca dos."""
         return any(e.lanza_tareas for e in self.extensiones)
+
+    def sigue_git(self) -> bool:
+        """¿Alguna extensión cargada ya lleva el GitHub de las tareas?"""
+        return any(e.sigue_git for e in self.extensiones)
 
     def privadas(self) -> set[str]:
         return {c for e in self.extensiones for c in e.privadas}

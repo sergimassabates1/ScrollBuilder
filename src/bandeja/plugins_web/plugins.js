@@ -11,6 +11,7 @@
     "chat.proponer": "pedirle cosas a Claude, como buscar en internet (el mensaje lo envías tú)",
     "chat.escuchar": "recibir de Claude, sin preguntarte, lo que digas en tus chats sobre lo suyo",
     "gastos.leer": "leer lo que pagas por la IA: tu plan de Claude y el gasto de tus integraciones",
+    "avisos.programar": "avisarte a la hora que él fije, aunque estés en otra pantalla",
     "chat.skills": "dar a Claude instrucciones suyas (skills) en tus chats, con sus permisos",
     "chat.acoplado": "poner un chat bajo su pantalla y decir a Claude qué miras (escribes tú)",
     "enlaces.proponer": "proponerte enlaces: ves la dirección y los abres tú",
@@ -462,7 +463,7 @@
     if (REPO.test(S.q.trim())) S.tab = "descubrir";
     pintar();
   });
-  const crear = h("button", { class: "btn pri pl-crear", type: "button", onclick: () => BandejaExt.borrador(BORRADOR) }, trazo("M7 3v8M3 7h8"), "Crear uno");
+  const crear = h("button", { class: "btn pri pl-crear", type: "button", onclick: () => BandejaExt.borradorPlugin(BORRADOR) }, trazo("M7 3v8M3 7h8"), "Crear uno");
   const pestanas = h("div", { class: "pl-tabs", role: "tablist" });
   const cuerpo = h("div", { class: "pl-cuerpo", role: "tabpanel" });
   const cabeza = h("div", { class: "pl-cab" }, h("div", { class: "pl-busca" }, buscador, crear), pestanas);
@@ -710,7 +711,7 @@
   // --- un plugin abierto -----------------------------------------------------------------------------
   // El marco no comparte nada con la Bandeja (origen propio, sin cookie, sin red): solo habla por mensajes, y cada
   // llamada la comprueba el núcleo. El plugin es el del marco que manda el mensaje, nunca el que diga el mensaje.
-  const METODOS = new Set(["tareas.leer", "datos.leer", "datos.entregas", "datos.guardar", "datos.medios", "chat.proponer", "gastos.leer", "redes.ver"]);
+  const METODOS = new Set(["tareas.leer", "datos.leer", "datos.entregas", "datos.guardar", "datos.medios", "chat.proponer", "gastos.leer", "redes.ver", "avisos.programar"]);
   const DE_LA_WEB = new Set(["datos.medio", "datos.descargar", "chat.contexto", "enlaces.proponer", "medios.subir", "redes.conectar", "redes.publicar", "redes.cifras"]); // no llegan a /llamar
   const MEDIO = /^[a-z0-9][a-z0-9_-]{0,79}\.[a-z0-9]{3,4}$/;
   let vivo = null; // {id, firma, nodo, oir, marco}
@@ -1084,6 +1085,55 @@
   }
   function montarPlugin(id, donde) { if (donde) donde.replaceWith(crearMarco(id)); }
 
+  // --- avisos que un plugin programó ----------------------------------------------------------------
+  // Una sola banda encima de cualquier pantalla (el chat, un montón, el visor), que no se va sola: enseña el más
+  // antiguo y cuántos quedan. Con Scroll Builder cerrado los da el push.
+  const VISTOS = "sb.avisos-vistos";
+  const vistos = () => { try { const v = JSON.parse(localStorage.getItem(VISTOS)); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
+  const banda = h("div", { class: "pl-avisos", role: "alert" });
+  let cola = [], pintado = "";
+  function pintarAviso() {
+    const ya = new Set(vistos()); // lo atendido en otra pestaña tampoco vuelve
+    cola = cola.filter((a) => !ya.has(a.clave) && sana({ id: a.plugin }));
+    const a = cola[0], mas = cola.length - 1;
+    if (!a) { banda.remove(); pintado = ""; return; }
+    if (pintado === `${a.clave} ${mas}` && banda.isConnected) return; // repintar lo mismo quitaría el foco y repetiría el anuncio
+    pintado = `${a.clave} ${mas}`;
+    banda.replaceChildren(h("div", { class: "pl-avisado", "data-aviso": a.clave },
+      h("div", { class: "pl-txt" },
+        h("small", {}, h("span", {}, txt(a.nombre, 40)), mas ? h("span", { class: "pl-mas" }, ` · ${cuenta(mas, /*tr*/"aviso más", /*tr*/"avisos más")}`) : null),
+        h("b", {}, txt(a.texto, 120))),
+      h("div", { class: "pl-av-botones" },
+        boton("Abrir", () => { darPorVisto(a.clave); despejar(() => abrir(a.plugin)); }),
+        boton("Entendido", () => darPorVisto(a.clave), { pri: true }))));
+    if (!banda.isConnected) document.body.append(banda);
+  }
+  function darPorVisto(clave) {
+    try { localStorage.setItem(VISTOS, JSON.stringify([...vistos(), clave].slice(-100))); } catch (_) { /* sin almacén: se quita igual */ }
+    cola = cola.filter((a) => a.clave !== clave);
+    pintarAviso();
+  }
+  // «Abrir» con algo a pantalla completa encima: se cierra antes por su propio botón, que deshace su entrada del historial.
+  function despejar(luego, quedan = 3) {
+    const x = document.querySelector(".vis-full .vis-cerrar") || document.querySelector(".pq-hoja .ph-x") || document.querySelector(".cj-juego .cj-x");
+    if (!x || !quedan) return luego();
+    let hecho = false;
+    const sigue = () => { if (hecho) return; hecho = true; window.removeEventListener("popstate", sigue); setTimeout(() => despejar(luego, quedan - 1), 50); };
+    window.addEventListener("popstate", sigue);
+    setTimeout(sigue, 500);
+    x.click();
+  }
+  function mirarAvisos() {
+    if (!(S.lista || []).some((p) => permitido(p, "avisos.programar"))) return;
+    pedir("/api/plugins/avisos").then((r) => {
+      const ya = new Set(cola.map((a) => a.clave));
+      cola.push(...((r && r.avisos) || []).filter((a) => !ya.has(a.clave)));
+      pintarAviso();
+    }).catch(() => null); // sin PC no hay aviso que enseñar: se vuelve a mirar
+  }
+  setInterval(mirarAvisos, 10000);
+  window.addEventListener("focus", mirarAvisos);
+
   BandejaExt.vista("plugins", { montar(donde) { if (S.publicar && S.publicar.hecho) S.publicar = null; donde.replaceWith(nodo); entrar(); }, refrescar() { if (S.tab === "descubrir") entrar(); else cargarLista(); } });
   BandejaExt.alCambiarVista(() => {
     const v = window.SBT && SBT.vista();
@@ -1092,5 +1142,5 @@
   });
   window.addEventListener("focus", () => cargarLista());
   setInterval(() => { if (!document.hidden && Date.now() - S.cuandoLista > 25000) cargarLista(); }, 30000);
-  BandejaExt.esperar(cargarLista()); // antes de dar la web por lista: un plugin fijado sigue ahí al recargar
+  BandejaExt.esperar(cargarLista().then(mirarAvisos)); // antes de dar la web por lista: un plugin fijado sigue ahí al recargar
 })();

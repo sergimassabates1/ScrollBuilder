@@ -104,7 +104,12 @@ def migrar(store: Store, carpeta: Path) -> int:
         return 0
     runs = store.list("runs", sin=("steps",))
     docs = {d["id"]: d for d in runs}
-    cambios = {k: v for c in por_conversacion(runs).values() for k, v in recalcular(c).items()}
+    cambios: dict[str, tuple[Tokens, Tokens]] = {}
+    for sesion, suyos in por_conversacion(runs).items():
+        try:
+            cambios.update(recalcular(suyos))
+        except Exception:  # un run mal formado deja su conversación como estaba, no las demás
+            logging.getLogger("bandeja").exception("tokens sin recalcular en %s", sesion)
     carpeta.mkdir(parents=True, exist_ok=True)
     if cambios and not (carpeta / COPIA).exists():  # nunca se pisa la primera copia
         antes = {k: docs[k]["data"]["tokens"] for k in cambios}

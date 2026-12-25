@@ -1,0 +1,393 @@
+"""La bienvenida sin pantalla: analizar un proyecto, decidir las piezas y buscar proyectos."""
+
+import asyncio
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from starlette.testclient import TestClient
+
+from bandeja import analisis, bienvenida_proyectos, codex
+from bandeja.app import crear_app
+from bandeja.auth import Auth, crear_usuario
+from bandeja.bienvenida import Bienvenida
+from bandeja.config import Config
+from bandeja.plugins import Plugins
+from bandeja.store import Store
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(40)
+PROPUESTA = {
+    "que_es": "Una tienda de jabones para quien compra por internet.",
+    "falta": ["Poder pagar"],
+    "objetivos": [
+        {"titulo": "Semana A", "porque": "index.html", "horizonte": "semana"},
+        {"titulo": "El mes", "porque": "README", "horizonte": "mes"},
+        {"titulo": "Semana B", "porque": "commits", "horizonte": "semana"},
+    ],
+    "primer_paso": {"titulo": "Escribe el precio", "porque": "index.html"},
+}
+
+
+class Modelo:
+    def __init__(self, respuesta: str | None) -> None:
+        self.respuesta = respuesta
+        self.entrada = ""
+
+    async def resumir(self, texto: str, sistema: str, **_: Any) -> str | None:
+        self.entrada = texto
+        return self.respuesta
+
+
+def _repo(ruta: Path, ficheros: dict[str, str | bytes]) -> Path:
+    ruta.mkdir(parents=True)
+    for nombre, contenido in ficheros.items():
+        (ruta / nombre).write_bytes(
+            contenido if isinstance(contenido, bytes) else contenido.encode()
+        )
+    for orden in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "Portada"]):
+        quien = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+        subprocess.run(["git", "-C", str(ruta), *quien, *orden], check=True)
+    return ruta
+
+
+def _estado(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True
+    ).stdout
+
+
+def test_analizar_y_aceptar_por_la_api(tmp_path: Path) -> None:
+    """Si el análisis manda al modelo claves o ficheros ignorados, escribe en el repo, pierde la
+    marca detectada o crea objetivos que nadie aceptó (o dos al pulsar dos veces)."""
+    repo = _repo(
+        tmp_path / "tienda",
+        {
+            "README.md": "# Jabones\n\nTienda. API_TOKEN=abcdef123456 hola@example.com\n",
+            "styles.css": ":root{--color-primary:#5B7B4A}\nbody{font-family:'Karla',sans-serif}\n",
+            "logo.png": PNG,
+            ".gitignore": "privado.html\n",
+        },
+    )
+    (repo / "privado.html").write_text("LO-IGNORADO")
+    (repo / ".env").write_text("CLAVE=NO-SE-MANDA")
+    antes = _estado(repo)
+    cfg = Config.model_validate(
+        {
+            "hosts": ["testserver"],
+            "data_dir": str(tmp_path / "datos"),
+            "proyectos": {"web": {"repo": str(repo), "name": "Jabones"}},
+        }
+    )
+    plugins = Plugins(cfg.data_dir)
+    visto = plugins.mirar_incluido("incluido:lanza-tu-marca")
+    plugins.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+    crear_usuario(tmp_path / "auth.json", "ana", "una-contraseña-larga")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!doctype html>")
+    store = Store(tmp_path / "t.db")
+    modelo = Modelo(f"Aquí va:\n{json.dumps(PROPUESTA)}")
+    app = crear_app(store, modelo, Auth(tmp_path / "auth.json"), cfg, static_dir=tmp_path / "web")  # type: ignore[arg-type]
+
+    with TestClient(app, base_url="https://testserver") as c:
+        assert c.get("/api/bienvenida").status_code == 401
+        login = c.post("/login", json={"usuario": "ana", "password": "una-contraseña-larga"})
+        h = {"x-csrf": login.json()["csrf"]}
+        sin_csrf = c.post("/api/bienvenida/analizar", json={"scope": "web"})
+        assert sin_csrf.status_code == 403
+        assert c.post("/api/bienvenida/analizar", json={"scope": "web"}, headers=h).is_success
+        for _ in range(200):
+            a = c.get("/api/bienvenida").json()["analisis"]
+            if a["estado"] != "en_curso":
+                break
+        assert a["estado"] == "listo"
+        marca, mes, semana = a["piezas"][0], a["piezas"][1], a["piezas"][2]
+        assert marca["marca"]["colores"] == ["#5b7b4a"]
+        assert marca["marca"]["fuentes"] == ["Karla"]
+        assert c.get(marca["marca"]["logo"]).content == PNG
+        assert [p["titulo"] for p in a["piezas"][1:4]] == ["El mes", "Semana A", "Semana B"]
+        assert store.list("goals") == []
+
+        def decidir(pieza: dict[str, Any], accion: str, **mas: str) -> dict[str, Any]:
+            url = f"/api/bienvenida/piezas/{pieza['id']}"
+            r = c.post(url, json={"accion": accion, **mas}, headers=h)
+            assert r.is_success, r.text
+            return dict(r.json())
+
+        decidir(mes, "aceptar")
+        decidir(semana, "aceptar", titulo="Semana corregida")
+        decidir(semana, "aceptar")
+        decidir(marca, "aceptar")
+        metas = {d["data"]["title"]: d for d in store.list("goals")}
+        assert sorted(metas) == ["El mes", "Semana corregida"]
+        assert metas["Semana corregida"]["data"]["parent"] == metas["El mes"]["id"]
+
+    assert "LO-IGNORADO" not in modelo.entrada and "NO-SE-MANDA" not in modelo.entrada
+    assert "abcdef123456" not in modelo.entrada and "hola@example.com" not in modelo.entrada
+    assert _estado(repo) == antes
+    (entrega,) = plugins.datos("lanza-tu-marca")["entregas"]
+    assert entrega["datos"]["para"] == "jabones"
+    assert entrega["datos"]["marca"]["logo"] == "jabones-logo.png"
+
+
+def test_si_el_modelo_falla_o_se_reinicia_no_se_pierde_la_marca(tmp_path: Path) -> None:
+    """Si una respuesta que no cumple el formato se publica, borra la marca ya sacada, o un
+    reinicio a medias deja la pantalla «analizando» para siempre."""
+    repo = _repo(tmp_path / "web", {"styles.css": "a{color:#c8794a}\n"})
+    cfg = Config.model_validate(
+        {
+            "data_dir": str(tmp_path / "datos"),
+            "proyectos": {"web": {"repo": str(repo), "name": "Web"}},
+        }
+    )
+    store = Store(tmp_path / "t.db")
+    dos_meses = {**PROPUESTA, "objetivos": [PROPUESTA["objetivos"][1]] * 3}
+
+    async def una_vez() -> None:
+        motor = Bienvenida(store, cfg, Modelo(json.dumps(dos_meses)))
+        motor.analizar("web")
+        await motor.esperar("web")
+        a = motor.leer("web")
+        assert a is not None and a["estado"] == "fallo" and a["error"]
+        assert [p["tipo"] for p in a["piezas"]] == ["marca"]
+        motor.analizar("web")  # se corta aquí, sin esperar: el proceso se apaga
+
+    asyncio.run(una_vez())
+    despues = Bienvenida(store, cfg, Modelo(None)).leer()
+    assert despues is not None and despues["estado"] == "fallo"
+
+
+def test_buscar_proyectos_solo_saca_carpeta_y_fecha(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si del historial sale algo de lo hablado, un worktree aparece como otro proyecto, o se
+    cuelan carpetas temporales u ocultas."""
+    casa, fuera = tmp_path / "casa", tmp_path / "fuera"
+    repo = _repo(casa / "codigo" / "tienda", {"README.md": "x"})
+    hoja = casa / "trabajo" / "tienda-rama"
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "-q", str(hoja), "-b", "rama"], check=True
+    )
+    notas = casa / "notas"
+    for carpeta in (notas, fuera, casa / ".oculta"):
+        carpeta.mkdir()
+    monkeypatch.setenv("HOME", str(casa))
+    monkeypatch.setattr(Path, "home", lambda: casa)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(casa / ".claude-de-prueba"))
+    monkeypatch.setattr(codex, "casa", lambda: casa / ".codex-de-prueba")
+
+    def sesion(fichero: Path, fecha: float, *lineas: dict[str, Any]) -> None:
+        fichero.parent.mkdir(parents=True, exist_ok=True)
+        fichero.write_text("".join(json.dumps(x) + "\n" for x in lineas))
+        os.utime(fichero, (fecha, fecha))
+
+    claude = casa / ".claude-de-prueba" / "projects"
+    hablado = {"type": "user", "message": {"content": 'SECRETO "cwd": "/SECRETO"'}}
+    sesion(claude / "a" / "1.jsonl", 2_000_000_000, hablado, {"cwd": str(hoja)})
+    sesion(claude / "b" / "1.jsonl", 1_900_000_000, {"cwd": str(fuera)})
+    sesion(claude / "c" / "1.jsonl", 1_900_000_000, {"cwd": str(casa / ".oculta")})
+    sesion(claude / "d" / "1.jsonl", 1_900_000_000, {"cwd": str(casa / "borrada")})
+    sesion(
+        casa / ".codex-de-prueba" / "sessions" / "2026" / "12" / "01" / "rollout-1.jsonl",
+        1_800_000_000,
+        {"type": "session_meta", "payload": {"cwd": str(notas), "instructions": "SECRETO"}},
+    )
+    monkeypatch.setattr(bienvenida_proyectos, "_TEMPORALES", (str(fuera),))
+
+    lista, incompleto = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
+
+    assert not incompleto
+    assert [(p["corta"], p["fuentes"]) for p in lista] == [
+        ("~/codigo/tienda", ["claude", "git"]),
+        ("~/notas", ["codex"]),
+    ]
+    assert lista[0]["ultimo"] == "2033-05-18T03:33:20Z"
+    assert "SECRETO" not in json.dumps(lista)
+
+
+def _clave(*trozos: str) -> str:
+    """Claves falsas partidas, para que ningún escáner las tome por buenas."""
+    return "".join(trozos)
+
+
+SECRETOS = {
+    "stripe suelta": ('Stripe("{0}")', _clave("sk_", "live_", "A1b2C3d4E5f6G7h8")),
+    "nombre STRIPE_KEY": ('STRIPE_KEY = "{0}"', "valorsecreto"),
+    "ACCESS_KEY": ('ACCESS_KEY="{0}"', "wJalrXUtnFEMIK"),
+    "PRIVATE_KEY": ('PRIVATE_KEY = "{0}"', "abcdef0123456789"),
+    "DB_PASS": ('DB_PASS = "{0}"', "hunter3xx"),
+    "PWD": ("PWD={0}", "hunter2xx"),
+    "Bearer": ('h = {{"Authorization": "Bearer {0}"}}', "abcdef0123456789abcdef"),
+    "CLAVE": ('CLAVE = "{0}"', "MiClaveLarga"),
+    "contraseña con frase": ('contraseña = "{0}"', "caballo grapa correcta"),
+    "password sin comillas": ("password: {0}", "caballo grapa correcta"),
+    "llamada": ('config.set("api_key", "{0}")', "valorsecreto"),
+    "bandera": ("run --token {0}", "valorsecreto"),
+    "url con clave": ("postgres://ana:{0}@host/db", "p4ss/con@arroba"),
+    "url con token": ("https://{0}@github.com/a/b", "tokensecreto"),
+    "bloque PEM": ("-----BEGIN RSA PRIVATE KEY-----\n{0}", "MIIabc+def/ghi=="),
+    "cadena al azar": ('x = "{0}"', _clave("q8Zr2LmP9x", "Kd4Vt7Wc1Ny6Bs3Hj")),
+    "hexadecimal largo": ("id {0}", "0123456789abcdef0123456789abcdef"),
+    "array de PHP": ("$config['password'] = '{0}';", "verano2026x"),
+    "alternativa ||": ("process.env.DB_PASSWORD || '{0}'", "verano2026x"),
+    "alternativa ??": ('cfg.apiKey ?? "{0}"', "veranoazul"),
+    "comparado al revés": ("if ('{0}' === password) {{", "veranoazul"),
+    "SQL": ("IDENTIFIED BY '{0}';", "veranoazul"),
+    "DSN de Go": ("ana:{0}@tcp(db:3306)/x", "veranoazul"),
+    "curl -u": ("curl -u ana:{0} https://a.es", "veranoazul"),
+    "mysql -p": ("mysql -u root -p{0} tienda", "veranoazul"),
+    "contraseña sin dos puntos": ("la contraseña {0}", "verano2026x"),
+}
+
+
+@pytest.mark.parametrize(("linea", "valor"), SECRETOS.values(), ids=SECRETOS)
+def test_una_clave_escrita_en_el_codigo_no_llega_al_modelo(
+    tmp_path: Path, linea: str, valor: str
+) -> None:
+    """Si una clave, contraseña o token del código viaja al modelo."""
+    repo = _repo(tmp_path / "p", {"app.py": linea.format(valor) + "\n"})
+    assert valor not in analisis.mirar(repo).material
+
+
+def test_tachar_no_se_lleva_lo_que_sirve_para_proponer() -> None:
+    """Si el tachado borra código y textos normales, los objetivos salen genéricos."""
+    normal = (
+        "def limpiar(filas):\n    vistas = set()\n"
+        "body { color: var(--color-primary); font-family: 'Karla'; }\n"
+        '<a href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600">Comprar</a>\n'
+        "python -m csvlimpio.cli entrada.csv salida.csv\n"
+        "src/components/HeaderNavigationMenu.tsx  version-2024-12-01-final\n"
+        "<li key={item.id} onClick={abrir}>{item.nombre}</li>\n"
+        "if (!token || !user) return redirigir('/entrar')\n"
+    )
+    assert analisis.tachar(normal) == normal
+
+
+def test_una_clave_partida_por_el_recorte_no_viaja_a_medias(tmp_path: Path) -> None:
+    """Si se recorta antes de tachar, el principio de una clave viaja."""
+    clave = _clave("AKIA", "IOSFODNN7EXAMPLE")
+    relleno = "x " * ((analisis.EXTRACTO_MAX - 12) // 2)
+    repo = _repo(tmp_path / "p", {"app.js": f"{relleno}\n{clave}\n"})
+    assert clave[:8] not in analisis.mirar(repo).material
+
+
+def test_los_colores_en_tokens_css_son_la_marca(tmp_path: Path) -> None:
+    """Si `tokens.css` se toma por un secreto, el proyecto sale «sin marca»."""
+    css = ":root{--color-primary:#5B7B4A}"
+    repo = _repo(tmp_path / "p", {"design-tokens.css": css, "api-token.txt": "NO"})
+    assert analisis.mirar(repo).marca.colores == ["#5b7b4a"]
+    assert "api-token.txt" not in analisis.ficheros(repo)
+
+
+def test_lo_que_git_ignora_no_se_lee_ni_con_git_roto_ni_si_ya_estaba_versionado(
+    tmp_path: Path,
+) -> None:
+    """Si en una subcarpeta de un repo se recorre el disco cuando git falla, o viaja un fichero
+    que ya estaba versionado y ahora se ignora."""
+    repo = _repo(tmp_path / "madre", {"index.html": "hola", "viejo.py": "VERSIONADO"})
+    (repo / "web").mkdir()
+    (repo / "web" / "index.html").write_text("hola")
+    (repo / ".gitignore").write_text("viejo.py\nweb/privado.html\n")
+    (repo / "web" / "privado.html").write_text("IGNORADO")
+    material = analisis.mirar(repo).material
+    assert "VERSIONADO" not in material and "IGNORADO" not in material
+    (repo / ".git" / "config").write_text("[core\nroto")
+    with pytest.raises(analisis.ErrorGit):
+        analisis.mirar(repo / "web")
+
+
+def test_de_un_repo_dentro_de_una_carpeta_sin_git_no_se_lee_lo_que_ignora(tmp_path: Path) -> None:
+    """Si al analizar una carpeta que contiene repos (con `.git` carpeta o fichero, a cualquier
+    nivel) viaja lo que ignoran, o se leen cuando su git falla."""
+    empresa = tmp_path / "empresa"
+    for nombre in ("web", "libs/api", "rota"):
+        ignora = {".gitignore": "privado.py\n", "privado.py": "IGNORADO", "app.py": f"ok {nombre}"}
+        _repo(empresa / nombre, ignora)
+    # Como en un submódulo o un worktree: `.git` es un fichero que apunta a otra carpeta.
+    (empresa / "libs/api/.git").rename(tmp_path / "api.git")
+    (empresa / "libs/api/.git").write_text(f"gitdir: {tmp_path / 'api.git'}\n")
+    (empresa / "rota/.git/config").write_text("[core\nroto")
+    material = analisis.mirar(empresa).material
+    assert "ok web" in material and "ok libs/api" in material
+    assert "IGNORADO" not in material and "ok rota" not in material
+
+
+def test_ni_autores_del_manifiesto_ni_de_los_commits(tmp_path: Path) -> None:
+    """Si viajan nombres de personas en `author` o en el asunto de un commit."""
+    manifiesto = {"name": "tienda", "author": "Marta Ruiz", "contributors": [{"name": "Luis"}]}
+    repo = _repo(tmp_path / "p", {"package.json": json.dumps(manifiesto)})
+    quien = ["-c", "user.name=Ana Perez", "-c", "user.email=a@example.com"]
+    orden = ["commit", "-q", "--allow-empty", "-m", "Arreglo de Ana Perez en la portada"]
+    subprocess.run(["git", "-C", str(repo), *quien, *orden], check=True)
+    material = analisis.mirar(repo).material
+    assert "en la portada" in material and '"name": "tienda"' in material
+    for nombre in ("Marta", "Luis", "Ana", "Perez"):
+        assert nombre not in material
+
+
+def test_al_reanalizar_se_respeta_lo_decidido(tmp_path: Path) -> None:
+    """Si un objetivo descartado vuelve, el de semana queda suelto de su mes, o el logo de la
+    marca aceptada da 404 porque ya no está en el proyecto (o el `.jpeg` no llega al plugin)."""
+    repo = _repo(tmp_path / "web", {"logo.jpeg": b"\xff\xd8\xff" + bytes(20)})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    plugins = Plugins(cfg.data_dir)
+    visto = plugins.mirar_incluido("incluido:lanza-tu-marca")
+    plugins.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+    store = Store(tmp_path / "t.db")
+    propuesta = {
+        **PROPUESTA,
+        "marca": {"colores": ["#000000", "#ffffff"], "fuentes": ["Inter"]},
+        "objetivos": [
+            {"titulo": "Cobrar el primer pedido", "porque": "README", "horizonte": "mes"},
+            {"titulo": "Añadir fotos de los jabones", "porque": "x y z", "horizonte": "semana"},
+            {"titulo": "Escribir el precio del envío", "porque": "x y z", "horizonte": "semana"},
+        ],
+    }
+
+    async def recorrido() -> None:
+        motor = Bienvenida(store, cfg, Modelo(json.dumps(propuesta)))
+        motor.analizar("web")
+        await motor.esperar("web")
+        a = motor.leer("web")
+        assert a is not None
+        marca, mes, fotos, envio = a["piezas"][:4]
+        await motor.decidir(marca["id"], "aceptar")
+        await motor.decidir(fotos["id"], "aceptar")
+        await motor.decidir(mes["id"], "aceptar")
+        await motor.decidir(envio["id"], "descartar")
+        metas = {d["data"]["title"]: d for d in store.list("goals")}
+        assert metas[fotos["titulo"]]["data"]["parent"] == metas[mes["titulo"]]["id"]
+        (repo / "logo.jpeg").unlink()
+        propuesta["objetivos"][2]["titulo"] = "Escribir el precio del envío en la web"
+        motor.runner = Modelo(json.dumps(propuesta))
+        motor.analizar("web")
+        await motor.esperar("web")
+        despues = motor.leer("web")
+        assert despues is not None and despues["estado"] == "listo"
+        assert not any("envío" in p["titulo"] for p in despues["piezas"])
+        assert motor.logo("web") is not None
+        # Cambiar el verbo es otro objetivo; si todo está descartado, no se dice que hay.
+        propuesta["objetivos"][2]["titulo"] = "Comparar el precio del envío"
+        motor.runner = Modelo(json.dumps(propuesta))
+        motor.analizar("web")
+        await motor.esperar("web")
+        nuevas = motor.leer("web")
+        assert nuevas is not None
+        (_,) = [p for p in nuevas["piezas"] if "envío" in p["titulo"]]
+        for p in nuevas["piezas"]:
+            if p["tipo"] == "objetivo":
+                await motor.decidir(p["id"], "descartar")
+        motor.analizar("web")
+        await motor.esperar("web")
+        vacio = motor.leer("web")
+        assert vacio is not None
+        assert not any(p["tipo"] == "objetivo" for p in vacio["piezas"])
+        assert "ya descartaste" in vacio["pasos"][-1]["texto"]
+
+    asyncio.run(recorrido())
+    (entrega,) = plugins.datos("lanza-tu-marca")["entregas"]
+    assert entrega["datos"]["marca"]["logo"] == "web-logo.jpg"

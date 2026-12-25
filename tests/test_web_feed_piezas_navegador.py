@@ -6,6 +6,7 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
 
 from bandeja import recordatorios
@@ -46,3 +47,35 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path) -> None:
     assert (res["guardado"]["voto"], res["guardado"]["comentario"]) == ("dislike", "Falta el menú")
     (valoracion,) = store.query("valoraciones", [])
     assert valoracion["data"]["comentario"] == "Falta el menú"
+
+
+@pytest.mark.parametrize("preguntas", [1, 2])  # dos: la carta agrupada, una línea por pregunta
+def test_la_carta_que_vence_dice_que_saldra_sin_desplegarla(tmp_path: Path, preguntas: int) -> None:
+    store = Store(tmp_path / "t.db")
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pregunta = {
+        "question": "¿Qué color ponemos al botón principal?",
+        "header": "Color",
+        "reversible": True,
+        "por_que": {"tipo": "gusto", "texto": "Es tu marca."},
+        "desbloquea": "Se termina la página.",
+        "si_no": "No pasa nada.",
+        "options": [{"label": "Azul (Recomendada)"}, {"label": "Verde"}],
+    }
+    store.set("sessions", "s1", {"scope": "demo", "title": "Página", "createdAt": at}, None)
+    otra = {**pregunta, "question": "¿Y el tamaño?", "header": "Talla"}
+    paso = {"id": "t1", "pregunta": [pregunta, otra][:preguntas]}
+    store.set("runs", "r1", {"session": "s1", "status": "done", "steps": [paso]}, None)
+    pendiente = {"run": "r1", "tool": "t1", "at": at}
+    store.update("sessions", "s1", {"preguntaPendiente": pendiente}, 1)
+    store.set("config", "vencimientos", {"activo": True}, None)
+
+    registro = Registro([extension(config(tmp_path))])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res = guion("feed_vence_navegador.js", url, carpeta_capturas(tmp_path))
+
+    assert res["errores"] == []
+    for (carta,) in res["vistas"]:
+        assert carta["lineas"] == ["Si no contestas, mañana sale «Azul»"] * preguntas
+        assert carta["encima"] and not carta["repetida"]
+        assert carta["alto"] <= 0.9 * carta["pantalla"]

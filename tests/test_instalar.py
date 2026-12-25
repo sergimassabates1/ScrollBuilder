@@ -16,6 +16,7 @@ from bandeja.auth import Auth
 from bandeja.cli import main
 from bandeja.config import Config, cargar_config, huella_instalacion
 from bandeja.permisos import reglas_git
+from bandeja.plugins import Plugins
 
 PASS = "una-contraseña-larga"
 
@@ -605,3 +606,14 @@ def test_una_clave_anadida_al_final_de_la_config_nueva_no_la_rompe(tmp_path: Pat
     with ruta.open("a", encoding="utf-8") as f:
         f.write("sobra = 1\n")
     assert "sobra: " in instalar.comprobar_config(ruta)[0].detalle
+
+
+def test_solo_una_instalacion_nueva_trae_lanza_tu_marca(equipo: Path) -> None:
+    """Si el plugin de serie no queda puesto al instalar, la persona no lo ve; si volviera al
+    repetir `init`, reaparecería uno que ella quitó."""
+    assert _init(Sistema(), []) == 0
+    caja = Plugins(cargar_config(instalar.ruta_config()).data_dir)
+    assert "redes.publicar" in caja.registro()["lanza-tu-marca"]["manifiesto"]["permisos"]
+    caja.quitar("lanza-tu-marca")
+    assert _init(Sistema(), []) == 0
+    assert caja.registro() == {}

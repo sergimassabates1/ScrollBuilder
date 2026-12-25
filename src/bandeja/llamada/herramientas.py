@@ -51,7 +51,7 @@ from bandeja.llamada.ganchos import (
     ContextoMazoVoz,
     resolver,
 )
-from bandeja.mazo_ejecutar import Ejecutor, Hecho, YaRespondida
+from bandeja.mazo_ejecutar import POSPUESTA_H, Ejecutor, Hecho, YaRespondida
 from bandeja.mazo_voz import Carta
 from bandeja.store import Store, VersionConflict
 
@@ -1275,7 +1275,12 @@ class Herramientas:
         descrita = self._describir_siguiente(
             cartas, montones, c.tarjeta.key, siguiente, body.get("monton")
         )
+        aplazada: dict[str, str] = {}
+        if accion == "mas_tarde":  # la pantalla aplaza a la misma hora el resto de un grupo
+            fin = _hasta_pedida(body, self.ahora()) or self.ahora() + timedelta(hours=POSPUESTA_H)
+            aplazada["hasta"] = fin.strftime("%Y-%m-%dT%H:%M:%SZ")
         return {
+            **aplazada,
             "ok": True,
             "hecho": True,
             "key": c.tarjeta.key,

@@ -180,6 +180,7 @@ def test_un_pegado_grande_llega_entero(web: Any) -> None:
 
 
 def test_la_shell_no_hereda_lo_del_servidor(web: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """La clave de API es del usuario y sí pasa a su shell."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secreta")
     monkeypatch.setenv("VIRTUAL_ENV", "/srv/venv")
     monkeypatch.setenv("BANDEJA_CONFIG", "/srv/config.toml")
@@ -195,7 +196,9 @@ def test_la_shell_no_hereda_lo_del_servidor(web: Any, monkeypatch: pytest.Monkey
         headers=h,
     )
     texto, _, _ = _leer(c, tid)
-    assert "K=no V=no B=no" in texto and "\r\nPATHBIEN" in texto and "\r\nPATHMAL" not in texto
+    assert (
+        "K=sk-secreta V=no B=no" in texto and "\r\nPATHBIEN" in texto and "\r\nPATHMAL" not in texto
+    )
 
 
 def test_una_shell_que_sale_con_un_trabajo_de_fondo_se_da_por_terminada(tmp_path: Path) -> None:

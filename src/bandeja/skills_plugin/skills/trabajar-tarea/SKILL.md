@@ -47,6 +47,13 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
   `status: "done"`, `doneOn` (`AAAA-MM-DD`) y borra `lane`.
 
+## Si la tarea toca código en GitHub
+- Pon el código de la tarea en la rama (`feat/<id>-…`) y en el título del PR: así la ficha enseña su
+  rama, su PR y su fase (`bandeja tablero github` lo lee ya).
+- Con el PR sin fusionar (o fusionado y sin desplegar, si el proyecto tiene `despliegue`) no pasa a
+  `done`: la escritura se rechaza. No es un error que rodear: fusiónalo, ciérralo o deja la tarea
+  abierta.
+
 ## Parar sin terminar
 - Te falta una decisión: `status: "blocked-question"` y `question {id, at, text, to: "yo",
   options, recommendation}`, con las opciones ya preparadas. Una pregunta anterior respondida se

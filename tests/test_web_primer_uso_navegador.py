@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja.config import Config, cargar_config
+from bandeja.config import Config, ScopeCfg, cargar_config
 from bandeja.extensiones import registro_de
 from bandeja.instalar import crear_config
 from bandeja.store import Store
@@ -82,7 +82,7 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert res["barra"] and res["abiertaNoTapa"]  # los datos de uso no tapan el campo de escribir
     assert res["fuera"] == []
     assert ancho < 1001 or "Pregunta algo" in res["buscando"]
-    assert res["pasos"] == ["1", "2", "3", "4", "5"] and res["trasSaltar"] == 4
+    assert res["pasos"] == ["1", "2", "3", "4", "5", "6"] and res["trasSaltar"] == 5
     assert res["github"].startswith("1 de 5")  # solo el requisito que toca
     assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
     assert "no existe" in res["error"]
@@ -107,9 +107,36 @@ def test_la_guia_cabe_en_el_movil_con_cualquier_paso(
         tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
     ) as url:
         res = guion("primer_uso_alto.js", url, carpeta_capturas(tmp_path), timeout=120)
-    assert len(res["pasos"]) == 18  # 2 tamaños: 5 pasos, y GitHub con sus otros 4 requisitos
+    assert len(res["pasos"]) == 20  # 2 tamaños: 6 pasos, y GitHub con sus otros 4 requisitos
     assert [p for p in res["pasos"] if p["sobra"] > 0] == []
     assert res["errores"] == []
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_elegir_las_herramientas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    """Cada elección se ve en la guía, lleva a donde se cambia y el idioma se queda en la config."""
+    cfg, ruta, store, _ = instalacion_nueva(tmp_path, monkeypatch)
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+    ) as url:
+        res = guion(
+            "primer_uso_herramientas.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=[str(ancho)],
+        )
+    assert res["filas"] == ["agente", "idioma", "voz", "imagenes", "gmail"]
+    assert res["destinos"] == {"agente": True, "voz": True, "imagenes": True, "gmail": True}
+    assert res["comparativa"]  # «Imágenes» lleva al gráfico de calidad y precio
+    assert res["alVolver"]  # al volver de Ajustes se ve lo elegido, sin esperar
+    assert res["fallo"] == "No se pudo cambiar el idioma."
+    assert res["foco"] == "true" and res["sigueAbierto"]
+    assert res["idioma"] == "en" and res["abierto"] == "Pick your tools"
+    assert cargar_config(ruta).idioma == "es"  # se cambió a inglés y se volvió
+    assert res["hecho"] and res["errores"] == []
 
 
 def test_sin_config_editable_no_se_ofrece_anadir(tmp_path: Path) -> None:
@@ -118,4 +145,35 @@ def test_sin_config_editable_no_se_ofrece_anadir(tmp_path: Path) -> None:
     cfg.push_path = tmp_path / "webpush.json"
     with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
         res = guion("primer_uso_sin_anadir.js", url, carpeta_capturas(tmp_path), timeout=60)
-    assert res == {"pasos": ["1", "2", "3"], "anadir": 0, "pedidos": 0, "errores": []}
+    assert res == {"pasos": ["1", "2", "3", "4"], "anadir": 0, "pedidos": 0, "errores": []}
+
+
+def test_crear_un_plugin_sin_proyectos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+    ) as url:
+        res = guion("crear_plugin_sin_proyecto.js", url, carpeta_capturas(tmp_path), timeout=60)
+    assert res["marcado"] == ["Plugins"] and res["cuerpo"]["scope"] == "plugins"
+    assert res["errores"] == []
+    assert (casa / "scrollbuilder-plugins").is_dir()
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_la_guia_se_puede_volver_a_ver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    cfg.scopes["tienda"] = ScopeCfg(name="Tienda", repo=casa / "proyectos/mi-tienda")
+    for i in range(30):  # una lista larga: la guía no puede quedar al final
+        store.set(
+            "sessions",
+            f"s{i}",
+            {"title": f"Conversación {i}", "createdAt": "2026-01-01T00:00:00Z"},
+            None,
+        )
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+    ) as url:
+        res = guion("primer_uso_volver.js", url, carpeta_capturas(tmp_path), extra=[str(ancho)])
+    assert res == {"sin": 0, "con": 1, "aLaVista": True, "trasRecargar": 0, "errores": []}

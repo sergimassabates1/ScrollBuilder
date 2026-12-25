@@ -1,5 +1,6 @@
 """Las rutas HTTP de la llamada en directo y del registro de llamadas (`bandeja.llamada_ext`).
 
+- `GET /api/llamada/motores`: los modelos de voz que ofrece el selector de la pantalla.
 - `POST /api/llamada/live/token` `{llamada?, sesion?, modelo?}`: token efímero de Gemini Live con el
   setup bloqueado (con el contexto de la conversación `sesion`, si se llama desde una) y el
   documento de la llamada, creado la primera vez. Con `modelo: "qwen"` devuelve un ticket de un
@@ -66,6 +67,7 @@ from bandeja.llamada.consentimiento import SinConsentimiento
 from bandeja.llamada.ganchos import AporteLlamada, HerramientaVoz, resolver
 from bandeja.llamada.gemini import MODELO as GEMINI_MODELO
 from bandeja.llamada.gemini import ErrorGoogle
+from bandeja.llamada.motor import CAPACIDAD
 
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -119,6 +121,13 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         if not await request.body():
             return {}
         return await leer_json(request)
+
+    @protegido(False)
+    async def motores(request: Request) -> Response:
+        lista = registro.proveedores(CAPACIDAD)
+        return JSONResponse(
+            [{"id": p.id, "nombre": p.nombre} for p in lista if p.en_tarjeta and p.disponible()]
+        )
 
     @protegido(True)
     async def live_token(request: Request) -> Response:
@@ -537,6 +546,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         return Route(f"/api/llamada/live/{h.nombre}", llamar, methods=["POST"])
 
     return [
+        Route("/api/llamada/motores", motores),
         Route("/api/llamada/live/token", live_token, methods=["POST"]),
         WebSocketRoute("/api/llamada/live/qwen", live_qwen_ws),
         WebSocketRoute(llamada_openrouter.RUTA_WS, live_openrouter_ws),

@@ -31,6 +31,7 @@ const github = (toca) => ({ listo: false, pasos: REQUISITOS.map(([id, titulo, or
       await p.locator(".pu-n").nth(4).waitFor();
       await p.evaluate(() => document.fonts.ready);
       // Los demás pasos no cambian con el requisito: se miden una vez por tamaño.
+      await p.waitForTimeout(400); // las filas de las herramientas llegan después
       const titulos = toca ? ["Conecta GitHub"] : await p.locator(".pu-t").allTextContents();
       for (const titulo of titulos) {
         const cab = p.locator(".pu .pu-cab", { hasText: titulo });

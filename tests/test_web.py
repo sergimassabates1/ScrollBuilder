@@ -40,6 +40,7 @@ VISTAS_NUCLEO = [
 VISTAS_OCULTAS = {"silla", "empresas", "roles"}
 # Lo que `window.BandejaExt` da a las extensiones, en orden alfabético: ni una función más sin su test.
 API_EXT = [
+    "abrirPrimero",
     "abrirSesion",
     "abrirTarea",
     "alCambiarVista",
@@ -52,6 +53,7 @@ API_EXT = [
     "avisoBreve",
     "bandeja",
     "borrador",
+    "borradorPlugin",
     "cadaSeccion",
     "cargarBandeja",
     "colorCss",
@@ -85,6 +87,7 @@ API_EXT = [
     "repintarPrimeros",
     "resumen",
     "seccion",
+    "seguirPrimeros",
     "tarea",
     "tarjetaPregunta",
     "tarjetaVisual",
@@ -182,12 +185,14 @@ def test_estaticos_servidos(tmp_path: Path) -> None:
         "ajustes-permisos.js",
         "ajustes-brevedad.js",
         "ajustes-automaticas.js",
+        "carriles.js",
         "carrusel.js",
         "enlaces.js",
         "nav-movil.css",
         "nav-movil.js",
         "pareto.css",
         "pareto.js",
+        "primer-herramientas.js",
         "tablero.js",
         "tip.js",
         "styles.css",
@@ -216,14 +221,17 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "movil.html",
         "movil.js",
         "movil-canje.js",
+        "movimiento.js",
         "llevar.js",
         "skills.js",
         "ajustes-modelos.js",
         "ajustes-permisos.js",
         "ajustes-brevedad.js",
         "ajustes-automaticas.js",
+        "primer-herramientas.js",
         "app.js",
         "cache-rapida.js",
+        "carriles.js",
         "carrusel.js",
         "cola-envio.js",
         "coste.js",
@@ -443,7 +451,7 @@ def test_chat_fija_oculta_elige_modelo_y_pinta_subagentes() -> None:
     assert (
         "{ pinned: !d.pinnedAt }" in js and "{ hidden: true }" in js and "{ hidden: false }" in js
     )
-    assert "{ model: m }" in js
+    assert "{ model: m, " in js
     assert 'ev.type === "agent"' in js and "pintarAgente" in js
     assert ".chat.sin-detalle .turno:not(.abierto) .agente details.tool{display:block}" in css
     assert ".agentes{display:grid" in css

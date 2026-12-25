@@ -37,6 +37,8 @@ TRADUCIDAS = {
     "instalar.py": 1,  # la expresión regular del informe
     "desde_movil.py": 0,
     "web/pasos.js": 0,
+    "web/carriles.js": 0,
+    "web/primer-herramientas.js": 0,
     "web/preguntas.js": 3,
     "web/tablero.js": 14,
     "mazo_web/cartas.js": 0,
@@ -62,6 +64,7 @@ TRADUCIDAS = {
     "web/telemetria.js": 0,
     "web/espacios.js": 0,
     "integraciones_web/integraciones.js": 0,
+    "integraciones_web/primer.js": 0,
     "plugins_web/plugins.js": 0,
     "web_terminal/terminal.js": 0,
     "demos_web/demos.js": 0,

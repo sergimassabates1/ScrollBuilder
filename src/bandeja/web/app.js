@@ -275,8 +275,10 @@
   // al momento (reloj.js). tablero.js lo usa como `SBN.cada`. Los relojes cortos de una grabación o de un subagente en
   // marcha no entran: duran lo que dura eso.
   const RELOJ = window.SBN_RELOJ.crear({ oculta: () => document.hidden });
+  let ultimoFallo = 0; // cuándo falló la última petición
   const corte = COLA.crearCorte(Date.now, () => navigator.onLine === false, COLA.esDirecto(location.hostname));
   // `calma`: un aviso que no es una avería (un corte corto, «Guardado…»), sin el rojo de las alertas.
+  let breve = null; // el `avisoBreve` mientras se lee: quien limpia la barra por su cuenta (una respuesta, un refresco) no lo borra
   function aviso(texto, calma) {
     const el = $("#aviso");
     // Sin texto propio, queda el del corte si lo hay. Un corte que se arregla solo (reinicio, red) y «Actualizando…» (llegan los datos de verdad tras pintar
@@ -285,10 +287,12 @@
     const pasajero = corte.calma();
     const actualizando = !corte.texto() && copiaReal.pendientes > 0 && Date.now() - copiaReal.desde >= AVISO_ACTUALIZANDO_MS;
     ponerCargador(pasajero ? corte.texto() : actualizando ? "Actualizando…" : "");
-    const t = texto || (pasajero ? "" : corte.texto());
+    let t = texto || (pasajero ? "" : corte.texto());
+    if (texto) breve = null; // lo nuevo sustituye al breve
+    else if (!t && breve) ({ texto: t, calma } = breve);
     el.textContent = t;
     el.hidden = !t;
-    el.classList.toggle("calma", !!texto && !!calma);
+    el.classList.toggle("calma", !!(texto || (breve && t === breve.texto)) && !!calma);
   }
   function ponerCargador(texto) {
     const el = $("#cargador");
@@ -325,8 +329,9 @@
   }
 
   const LIMITE_SALUD_MS = 10000; // una red que se traga las peticiones no las rechaza: se cortan y se vuelve a probar
-  let vigiaCorte = 0, cola = null, avisoHasta = 0; // `avisoHasta`: mientras se lee un `avisoBreve`, una respuesta del PC no lo borra
+  let vigiaCorte = 0, cola = null;
   function sinConexion(status) {
+    ultimoFallo = Date.now();
     corte.fallo(status);
     aviso("");
     // Un microcorte no se avisa al fallar: se vuelve a mirar al pasar ese margen, aunque la vigilancia siga esperando respuesta.
@@ -336,7 +341,7 @@
   function hayConexion() {
     const habia = corte.activo();
     corte.ok();
-    if (habia || Date.now() >= avisoHasta) aviso("");
+    aviso("");
     if (habia && cola) cola.despertar(); // lo guardado se reenvía ya, sin esperar a su turno
   }
   // Mientras dura el corte se pregunta al PC con espera creciente (1, 2, 4, 8 y 15 s): el aviso se actualiza con
@@ -379,6 +384,7 @@
       opts.body = form || bruto || JSON.stringify(cuerpo || {});
     }
     let r, corta = 0, porTiempo = false;
+    const salio = Date.now();
     try {
       if (limiteMs) { const ctl = new AbortController(); opts.signal = ctl.signal; corta = setTimeout(() => { porTiempo = true; ctl.abort(); }, limiteMs); }
       r = await fetch(path, opts);
@@ -394,7 +400,8 @@
       sinConexion(r.status);
       throw new ErrorApi(r.status, null);
     }
-    hayConexion();
+    // Lo que se pidió antes del corte no prueba que haya vuelto: lo dirá la vigilancia o la siguiente petición.
+    if (salio >= ultimoFallo) hayConexion();
     // Un chorro de eventos (la voz de la llamada por frases): cada `data: {...}` va a `alEvento` según llega y
     // el resultado es el de `final`. Sin `alEvento` o con una respuesta normal (JSON), todo sigue como siempre.
     if (alEvento && r.ok && r.body && (r.headers.get("content-type") || "").includes("text/event-stream")) return leerEventos(r, alEvento);
@@ -560,6 +567,7 @@
     marcarSesion(true);
     let sinVista = false; // ¿entra sin haber elegido vista ni venir de un enlace?
     try { sinVista = !sessionStorage.getItem("sb-vista") && !location.hash && !location.search; } catch (_) { /* nada */ }
+    if (guiaPedida) S.chat.sesion = null; // con una conversación abierta, el móvil la taparía
     await Promise.all([cargarExtensiones(), copiasListas]); // antes del tablero: su menú ya cuenta con las vistas registradas
     await Promise.all([cargarScopes(), cargarBandeja(), cargarSesiones()]).catch(() => null);
     revisarFiltro();
@@ -569,13 +577,15 @@
     // aún no refrescaba el título: sin esto quedaba con la cuenta vieja hasta el siguiente repintado. `data-sb-listo` marca que la
     // Bandeja terminó de cargar (los tests de navegador esperan a esta señal, no a que pase un rato).
     ponerTitulo();
-    if (sinVista && conPrimeros() && !misSesiones().length && !S.scopes.length && window.SBT) SBT.setView("chat", { reemplazar: true });
-    else if (conPrimeros()) pintarListaSesiones();
+    if (guiaPedida) history.replaceState(history.state, "", location.pathname + location.hash); // recargar ya no la abre
+    if (window.SBT && conPrimeros() && (guiaPedida || (sinVista && !misSesiones().length && !S.scopes.length))) SBT.setView("chat", { reemplazar: true });
+    if (conPrimeros()) pintarListaSesiones();
     document.documentElement.dataset.sbListo = "1";
     for (const ruta of S.alDia) ponerAlDia(ruta); // las reales que llegaron mientras arrancaba con la copia
     S.alDia.clear();
     recuperarEnvios().catch((e) => console.error("bandeja: recuperar envíos", e));
     cargarUso();
+    cargarCatalogo().catch(() => null); // el selector de modelo abre ya con todos los proveedores
     if (!S.pushIniciado) { S.pushIniciado = true; iniciarPush(); }
   }
 
@@ -1354,7 +1364,7 @@
     const r = await enviarSeguro({ ruta: `/api/sesiones/${encodeURIComponent(sid)}/mensajes`, cuerpo: { texto, respondeA: tool, respuestas, ...(ids.length ? { adjuntos: ids } : {}) }, texto, sesion: sid, seguir });
     for (const t of varias ? tool : [tool]) S.chat.respuestas.set(t, { texto, respuestas });
     if (r && S.chat.sesion === sid) {
-      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: r.run.data.adjuntos || [], respondeA: primera, respuestas, inyectado: !!r.run.data.inyectado });
+      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: r.run.data.adjuntos || [], respondeA: primera, ...(varias ? { tambienRespondeA: tool.slice(1) } : {}), respuestas, inyectado: !!r.run.data.inyectado });
       escuchar(sid);
       abajo(true);
     }
@@ -1514,6 +1524,7 @@
   function pintarChat(enSitio) {
     if (enSitio !== true && proy.movil === false) proy.movil = null; // quizá acaba de activar el acceso en Ajustes
     pintarListaSesiones();
+    for (const t of S.chat.turnos.values()) t.pintarCarriles(); // fuera del Chat su reloj se para
     if (S.chat.sesion) {
       if (!S.chat.turnos.size && !turnosC.childElementCount) {
         cargarHilo(S.chat.sesion).catch((e) => {
@@ -1581,6 +1592,7 @@
     const mas = quedan ? h("button", { class: "c-mas", type: "button", onclick: verMas }, `Cargando más… (quedan ${quedan})`) : null;
     const nSinVer = terminadas();
     poner(listaSes,
+      guiaPedida && !enPanel ? guia : null,
       nSinVer ? h("button", {
         class: "c-marcar-vistas", type: "button", title: "Quita el aviso de las conversaciones que terminaron sin que las vieras",
         onclick: marcarTodasVistas,
@@ -1607,7 +1619,7 @@
       }, h("span", { class: "c-grp-flecha", "aria-hidden": "true" }, "›"), "Ocultas", h("span", { class: "n" }, String(ocultas.length))) : null,
       !quedan && verOcultas ? ocultas.map((s) => filaSesion(s, { conDia: true })) : null,
       quedan ? ocultas.filter((s) => s.id === S.chat.sesion).map((s) => filaSesion(s, { conDia: true })) : null,
-      enPanel ? null : guia);
+      enPanel || guiaPedida ? null : guia);
     reenfocar();
     observarMas(mas);
   }
@@ -1626,10 +1638,13 @@
   const pasosExt = [];
   const pasosVisibles = () => pasosExt.filter((d) => d.listo() && !leerLocal(`sb.primeros.saltado.${d.id}`));
   const faltaBasico = () => !(misSesiones().length && (S.scopes.length || !S.puedeAnadir));
+  // `?guia` en la dirección la abre aunque ya esté todo puesto, hasta «Ahora no» o la siguiente carga.
+  // Un enlace a una tarea o a un aviso (`#…`, `?abrir=`) manda sobre ella.
+  let guiaPedida = !location.hash && /[?&]guia\b/.test(location.search) && !/[?&]abrir=/.test(location.search);
   // En el espacio de un plugin no: quien lo usa ha venido a su herramienta, no a configurar la app.
-  const conPrimeros = () => !!(!(window.SBESP && SBESP.activo) && S.chat.cargadas && S.scopesCargados && !primerosOculto()
-    && (faltaBasico() || (leerLocal(CLAVE_VISTA) && pasosVisibles().some((d) => !d.hecho()))));
-  const EN_LETRA = { 2: "Dos", 3: "Tres", 4: "Cuatro", 5: "Cinco" };
+  const conPrimeros = () => !!(!(window.SBESP && SBESP.activo) && S.chat.cargadas && S.scopesCargados && (guiaPedida || (!primerosOculto()
+    && (faltaBasico() || (leerLocal(CLAVE_VISTA) && pasosVisibles().some((d) => !d.hecho()))))));
+  const EN_LETRA = { 2: "Dos", 3: "Tres", 4: "Cuatro", 5: "Cinco", 6: "Seis" };
   const esteEquipo = () => ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
   const proy = { lista: null, incompleto: false, error: "", pidiendo: false, movil: null };
   // Un solo paso abierto: `null`, el primero sin hacer; "", ninguno (lo cerró la persona).
@@ -1723,18 +1738,27 @@
       h("div", { class: "pu-cuerpo", id: `pu-${id}`, hidden: !abierto }, ...cuerpo));
   }
 
+  // Un paso dado por bueno o saltado: se abre el siguiente y el foco va a su cabecera, no a `body`.
+  function seguirPrimeros() {
+    pasoAbierto = null;
+    if (!S.listo) return;
+    pintarListaSesiones();
+    const cab = [...document.querySelectorAll('.pu .pu-cab[aria-expanded="true"]')].find((n) => n.getClientRects().length);
+    if (cab) cab.focus();
+  }
+
   // «Saltar este paso» va en la fila de acciones del paso si la trae (así no gasta otra línea).
   function cuerpoConSalto(d) {
     const cuerpo = d.cuerpo().filter(Boolean);
     if (d.hecho()) return cuerpo;
-    const saltar = h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { pasoAbierto = null; guardarLocal(`sb.primeros.saltado.${d.id}`); pintarListaSesiones(); } }, "Saltar este paso");
+    const saltar = h("button", { class: "tlink pu-enlace pu-no", type: "button", "aria-label": `Saltar: ${d.titulo}`, onclick: () => { guardarLocal(`sb.primeros.saltado.${d.id}`); seguirPrimeros(); } }, "Saltar este paso");
     const fila = cuerpo.find((n) => n.classList && n.classList.contains("pu-acciones"));
     if (fila) fila.append(saltar); else cuerpo.push(saltar);
     return cuerpo;
   }
 
   function cajaPrimeros() {
-    guardarLocal(CLAVE_VISTA);
+    if (!guiaPedida) guardarLocal(CLAVE_VISTA); // verla a petición no la trae de vuelta en las siguientes cargas
     mirarMovil();
     const preguntado = !!misSesiones().length, conProyecto = !!S.scopes.length;
     if (!conProyecto && S.puedeAnadir && proy.lista === null && !proy.error) pedirCandidatos();
@@ -1772,6 +1796,7 @@
       h("ol", {}, ...pasos.map((x, i) => pasoPrimeros(i + 1, x, x.id === abierto))),
       h("footer", {}, h("button", { class: "tlink pu-enlace pu-no", type: "button", onclick: () => {
         try { localStorage.setItem(CLAVE_PRIMEROS, "1"); } catch (_) { /* sin almacenamiento: vuelve al recargar */ }
+        guiaPedida = false;
         pintarListaSesiones();
       } }, "Ahora no")));
   }
@@ -2165,6 +2190,24 @@
     pintarNueva();
     if (window.SBT) SBT.setView("chat");
   }
+  // «Crear uno» (Plugins): sin ningún proyecto el chat no podría escribir, así que antes se añade el de los plugins.
+  let abriendoPlugin = false;
+  async function borradorPlugin(texto) {
+    if (abriendoPlugin) return;
+    if (!S.scopes.length && S.puedeAnadir) {
+      abriendoPlugin = true;
+      try {
+        await api("/api/proyectos/plugins", { metodo: "POST", cuerpo: {} });
+        await cargarScopes();
+      } catch (e) {
+        avisoBreve(e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo." : e.message);
+        return;
+      } finally { abriendoPlugin = false; }
+      pintarListaSesiones();
+      repintarTablero();
+    }
+    proponerBorrador(texto);
+  }
   // La guía en el panel ancho, en el sitio del «Elige una conversación…».
   function guiaEnPanel(guia) {
     const antes = turnosC.querySelector(":scope>.pu"), vacio = turnosC.querySelector(":scope>.empty.box");
@@ -2199,10 +2242,9 @@
       : textoNueva(n.scope, n.model)));
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
       const ids = adjuntos.map((a) => a.id);
-      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model ? { model: n.model } : {}), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
-      const r = await enviarSeguro({ ruta: "/api/sesiones", cuerpo, texto, ocultos: n.ocultos });
+      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model ? { model: n.model } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
+      const r = await enviarSeguro({ ruta: "/api/sesiones", cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
-      trasladarCoste(n.ocultos, r.session.id);
       await cargarSesiones().catch(() => null);
       // Enviar espera al dictado: si mientras tanto se abrió otra conversación, la nueva se crea y sale en
       // la lista, pero la pantalla no salta a ella.
@@ -2309,6 +2351,7 @@
   const botonAg = h("button", { class: "c-ico c-ag-btn", type: "button", hidden: true, "aria-haspopup": "dialog", onclick: () => abrirMapa() });
   const mapaEl = h("dialog", { class: "c-mapa", "aria-labelledby": "c-mapa-t" });
   mapaEl.addEventListener("click", (ev) => { if (ev.target === mapaEl) mapaEl.close(); }); // tocar fuera cierra
+  mapaEl.addEventListener("close", () => { if (carrilesMapa) carrilesMapa.parar(); });
   let ultimoActivos = -1;
 
   // Un repintado por fotograma: al cargar un hilo o con muchos avisos de progreso seguidos,
@@ -2337,87 +2380,59 @@
     poner(botonAg, iconoVoz("agentes"), n ? h("span", { class: "c-ag-cuenta" }, h("span", { class: "c-ag-punto", "aria-hidden": "true" }), String(n)) : null);
   }
 
-  // Las filas que ya se vieron con el mapa abierto: las nuevas emergen (firma), las demás no.
-  let vistasMapa = null;
   function abrirMapa() {
     if (!mapaEl.isConnected) nodoC.append(mapaEl);
-    vistasMapa = null;
-    pintarMapa();
     if (!mapaEl.open) mapaEl.showModal();
+    pintarMapa(); // ya abierto: las líneas se miden en pantalla
   }
 
   const CLASE_TAREA = { local_bash: "Bash", monitor: "Monitor", local_workflow: "Workflow", remote_agent: "Remoto" };
-  // Sin hora de inicio ni duración (p. ej. un subagente que falló al lanzarse), no hay reloj.
-  const reloj = (x) => {
-    const el = h("span", { class: "ag-reloj" });
-    if (EN_MARCHA.has(x.status) && x.startedAt) el.dataset.desde = x.startedAt;
-    else if (x.ms != null) el.textContent = fmtDur(x.ms / 1000);
-    else return null;
-    return el;
-  };
-  const conPuntos = (...partes) => partes.flat().filter((x) => x !== null && x !== undefined && x !== "").flatMap((x, i) => (i ? [" · ", x] : [x]));
-  const claseFila = (st) => (EN_MARCHA.has(st) ? "corriendo" : st === "failed" ? "error" : "hecho");
   const estadoFin = (st) => (EN_MARCHA.has(st) ? null : (ESTADO_AGENTE[st] || "").toLowerCase() || null);
 
+  // Lo que comparten la tarjeta del hilo y el panel: los textos y cómo se lee cada subagente.
+  const TEXTO_CARRILES = {
+    claude: "Reparte y decide", agente: "Subagente", 
+    agentes: (n) => `${n} ${n === 1 ? "subagente" : "subagentes"}`,
+    // «2 trabajando · 1 falló · 2 terminados»
+    cuenta: ({ agentes, vivos, fallos, parados }) => {
+      const hechos = agentes - vivos - fallos - parados;
+      return [vivos ? /*tr*/`${vivos} trabajando` : "", fallos ? `${fallos} ${fallos === 1 ? /*tr*/"falló" : /*tr*/"fallaron"}` : "",
+        parados ? `${parados} ${parados === 1 ? /*tr*/"parado" : /*tr*/"parados"}` : "",
+        hechos ? `${hechos} ${hechos === 1 ? /*tr*/"terminado" : /*tr*/"terminados"}` : ""].filter(Boolean).join(" · ");
+    },
+    aparte: (n) => `${n} ${n === 1 ? "tarea" : "tareas"} en segundo plano`,
+  };
+  const estadoCarril = (a) => (EN_MARCHA.has(a.status) ? /*tr*/"trabajando" : estadoFin(a.status) || "");
+  const detalleCarril = (a) => [a.model ? nombreModelo(a.model) : null, a.tokens != null ? `${fmtTok(a.tokens)} tokens` : null].filter(Boolean).join(" · ");
+  const desdeTurno = (t) => (t && t.m.createdAt ? Date.parse(t.m.createdAt) / 1000 : null);
+  const agentesDe = (t) => (t ? [...t.herramientas.entries()].filter(([, x]) => x.agente).map(([id, x]) => ({ id, padre: x.padre, agente: x.agente })) : []);
+
+  // El panel: los carriles de la última respuesta con subagentes, con su modelo y tokens, y las tareas en segundo plano.
+  const subMapa = h("p", { class: "c-mapa-sub" });
+  let carrilesMapa = null;
   function pintarMapa() {
-    const s = sesion(S.chat.sesion);
-    const d = (s && s.data) || {};
-    const t = turnoDelMapa();
-    const agentes = t ? [...t.herramientas.entries()].filter(([, x]) => x.agente).map(([id, x]) => ({ id, ...x })) : [];
-    const fondos = t ? [...t.fondos.values()] : [];
-    const ids = new Set(agentes.map((x) => x.id));
-    // Un subagente cuelga de su padre si es otro subagente de la lista; si no, de la conversación.
-    const padreDe = (x) => (x.padre && ids.has(x.padre) ? x.padre : null);
-    const rama = (padre) => {
-      const hs = agentes.filter((x) => padreDe(x) === padre);
-      return hs.length ? h("ul", { class: "c-mapa-rama" }, hs.map((x) => h("li", {}, filaAgente(x), rama(x.id)))) : null;
-    };
-    const vivos = agentes.filter((x) => EN_MARCHA.has(x.agente.status)).length;
-    const sub = [agentes.length ? `${agentes.length} ${agentes.length === 1 ? "subagente" : "subagentes"}` : "Sin subagentes",
-      vivos ? `${vivos} trabajando` : null,
+    if (!carrilesMapa) {
+      carrilesMapa = new window.SBCarriles.Carriles({
+        texto: TEXTO_CARRILES, estado: estadoCarril, detalle: detalleCarril, alAbrir: irAlAgente,
+        datos: () => {
+          const t = turnoDelMapa();
+          const fondos = t ? [...t.fondos.values()].map((f) => ({ id: `fondo:${f.id}`, aparte: true, agente: { ...f, type: f.description || "Tarea", description: CLASE_TAREA[f.kind] || f.kind || "" } })) : [];
+          return { lista: [...agentesDe(t), ...fondos], desde: desdeTurno(t) };
+        },
+      });
+      poner(mapaEl,
+        h("div", { class: "c-mapa-cab" },
+          h("h3", { id: "c-mapa-t" }, "Subagentes"),
+          h("button", { class: "c-ico", type: "button", "aria-label": "Cerrar", title: "Cerrar", onclick: () => mapaEl.close() }, iconoVoz("cerrar"))),
+        subMapa, carrilesMapa.el);
+    }
+    const t = turnoDelMapa(), agentes = agentesDe(t);
+    carrilesMapa.pintar();
+    const tokens = agentes.reduce((n, x) => n + (+x.agente.tokens || 0), 0);
+    subMapa.textContent = [agentes.length ? TEXTO_CARRILES.agentes(agentes.length) : "Sin subagentes",
+      agentes.length ? TEXTO_CARRILES.cuenta(carrilesMapa.c) : null,
+      tokens ? `${fmtTok(tokens)} tokens` : null,
       t && t.m.createdAt ? `respuesta de las ${horaDe(t.m.createdAt)}` : null].filter(Boolean).join(" · ");
-    const ctx = d.contexto && d.contexto.tokens ? `${fmtTok(d.contexto.tokens)} tokens de contexto` : null;
-    // El directo repinta el mapa: el foco del teclado vuelve a la misma fila.
-    const foco = mapaEl.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-    poner(mapaEl,
-      h("div", { class: "c-mapa-cab" },
-        h("h3", { id: "c-mapa-t" }, "Subagentes"),
-        h("button", { class: "c-ico", type: "button", "data-id": "cerrar", "aria-label": "Cerrar", title: "Cerrar", onclick: () => mapaEl.close() }, iconoVoz("cerrar"))),
-      h("p", { class: "c-mapa-sub" }, sub, agentes.length ? " · toca uno para verlo en la conversación" : ""),
-      h("div", { class: "c-mapa-arbol" },
-        h("div", { class: `c-mapa-raiz ${t && !t.acabado ? "corriendo" : "hecho"}` },
-          h("span", { class: "c-mapa-bola", "aria-hidden": "true" }),
-          h("span", { class: "c-mapa-txt" }, h("b", {}, d.title || "Conversación"),
-            h("span", { class: "c-mapa-meta" }, [d.model ? nombreModelo(d.model) : null, ctx].filter(Boolean).join(" · ")))),
-        rama(null)),
-      fondos.length ? h("h4", { class: "c-mapa-sec" }, `${fondos.length} ${fondos.length === 1 ? "tarea" : "tareas"} en segundo plano`) : null,
-      fondos.length ? h("ul", { class: "c-mapa-fondo" }, fondos.map((f) => h("li", {}, filaFondo(f)))) : null);
-    for (const r of mapaEl.querySelectorAll(".ag-reloj[data-desde]")) tictac(r);
-    const filas = [...mapaEl.querySelectorAll("[data-id]")];
-    if (vistasMapa) for (const f of filas) if (!vistasMapa.has(f.dataset.id)) f.classList.add("entra");
-    vistasMapa = new Set(filas.map((f) => f.dataset.id));
-    const volver = foco && filas.find((f) => f.dataset.id === foco);
-    if (volver) volver.focus({ preventScroll: true });
-  }
-
-  function filaAgente(x) {
-    const a = x.agente, vivo = EN_MARCHA.has(a.status);
-    // El estado también escrito: el color solo no basta.
-    const estado = vivo ? (a.background ? "en segundo plano" : "trabajando") : estadoFin(a.status);
-    const meta = [a.type, a.model ? nombreModelo(a.model) : null, a.tokens != null ? `${fmtTok(a.tokens)} tokens` : null, estado].filter(Boolean).join(" · ");
-    return h("button", { class: `c-mapa-fila ${claseFila(a.status)}`, type: "button", "data-id": x.id, onclick: () => irAlAgente(x.id) },
-      h("span", { class: "c-mapa-bola", "aria-hidden": "true" }),
-      h("span", { class: "c-mapa-txt" }, h("b", {}, a.description || a.type || "Subagente"),
-        h("span", { class: "c-mapa-meta" }, conPuntos(reloj(a), meta)),
-        vivo && a.activity ? h("span", { class: "c-mapa-act" }, a.activity) : null));
-  }
-
-  function filaFondo(f) {
-    const fin = EN_MARCHA.has(f.status) ? "en marcha" : estadoFin(f.status);
-    return h("div", { class: `c-mapa-fila ${claseFila(f.status)}`, "data-id": `fondo:${f.id}` },
-      h("span", { class: "c-mapa-bola", "aria-hidden": "true" }),
-      h("span", { class: "c-mapa-txt" }, h("b", {}, f.description || "Tarea"),
-        h("span", { class: "c-mapa-meta" }, conPuntos(CLASE_TAREA[f.kind] || f.kind || "Tarea", reloj(f), fin))));
   }
 
   // Del mapa a la tarjeta del subagente en el hilo: abre lo que la tape y la marca un momento.
@@ -2425,6 +2440,7 @@
     mapaEl.close();
     const fila = [...turnosC.querySelectorAll(".agente[data-id]")].find((el) => el.dataset.id === id);
     if (!fila) return;
+    for (const t of S.chat.turnos.values()) if (t.carriles && t.carriles.filas.has(id)) { t.carriles.desplegar(true); t.carriles.abrir(id); }
     for (let el = fila.parentElement; el && el !== turnosC; el = el.parentElement) {
       if (el.tagName === "DETAILS") el.open = true; // un subagente anidado va en los «Pasos» de su padre
     }
@@ -2441,7 +2457,6 @@
   const pctContexto = (c) => (c && c.ventana ? Math.min(100, Math.round((100 * (+c.tokens || 0)) / c.ventana)) : null);
 
   function pintarContexto() {
-    pintarCoste();
     const s = sesion(S.chat.sesion);
     const c = s && s.data.contexto;
     const boton = cabHilo.querySelector(".c-compactar");
@@ -2572,7 +2587,7 @@
   }
   function anteponerTurnos(pagina) {
     const sitio = sitioDelHilo();
-    for (const m of pagina.mensajes) if (m.respondeA) S.chat.respuestas.set(m.respondeA, { texto: m.texto, respuestas: m.respuestas });
+    for (const m of pagina.mensajes) for (const t of [m.respondeA, ...(m.tambienRespondeA || [])]) if (t) S.chat.respuestas.set(t, { texto: m.texto, respuestas: m.respuestas });
     const tarjetas = new Set(S.chat.tarjetas.keys());
     const nuevos = pagina.mensajes.map((m) => [m.run, new Turno(m)]);
     // Sus preguntas ya tienen turnos detrás: caducan. La que siga abierta al final del hilo, no.
@@ -2658,58 +2673,6 @@
   function pintarAyuda() {
     const ta = zonaComponer.querySelector("textarea[aria-label]");
     if (ta) ta.setAttribute("placeholder", ayudaDeCaja());
-    pintarCoste();
-  }
-
-  // --- aviso de coste: una línea sobre el cuadro (coste.js); informa, no cambia de modelo ni frena el envío ----
-  const CLAVE_COSTE = "sb.coste.ocultos";
-  const lineaCoste = h("div", { class: "c-coste", role: "note", hidden: true });
-  function ocultosCoste() {
-    try { return { ...SBCOSTE.vacia(), ...JSON.parse(localStorage.getItem(CLAVE_COSTE)) }; }
-    catch (_) { return SBCOSTE.vacia(); }
-  }
-  function guardarCoste(m) {
-    try { localStorage.setItem(CLAVE_COSTE, JSON.stringify(m)); } catch (_) { /* sin almacenamiento: vuelve al recargar */ }
-  }
-  let serieCoste = 0, costePintado = ""; // rehacer los botones sin que nada cambie quitaría el foco
-  // La conversación nueva ya existe: lo ocultado antes de enviar pasa a ella.
-  function trasladarCoste(ocultos, sid) {
-    if (!ocultos) return;
-    const m = ocultosCoste();
-    SBCOSTE.trasladar(ocultos, m, "nueva", sid);
-    guardarCoste(m);
-  }
-  function pintarCoste() {
-    const sid = S.chat.sesion, n = S.chat.nueva;
-    if (!sid && !n) { lineaCoste.hidden = true; return; }
-    // En una nueva lo ocultado vive con ella; sobre una tarea, el modelo lo pone el núcleo al crearla y aún no se sabe.
-    const memoria = sid ? ocultosCoste() : (n.ocultos = n.ocultos || SBCOSTE.vacia());
-    const conv = sid || "nueva";
-    const antes = JSON.stringify(memoria);
-    const d = sid ? (sesion(sid) || {}).data || {} : {};
-    const v = SBCOSTE.ver(!sid && n.tarea ? "" : modeloDeCaja(), d.contexto && d.contexto.tokens, S.pesos, memoria, conv);
-    if (sid && JSON.stringify(memoria) !== antes) guardarCoste(memoria);
-    lineaCoste.hidden = !v.modelo && !v.largo;
-    if (lineaCoste.hidden) { costePintado = ""; return; }
-    const nombre = v.modelo && nombreModelo(v.modelo);
-    const texto = v.modelo && v.largo ? /*tr*/`${nombre} ≈${v.peso}× cuota · chat largo: relee ${v.k} k tokens`
-      : v.modelo ? `${nombre} gasta ≈${v.peso}× la cuota de Sonnet`
-      : `Chat largo: cada respuesta relee ${v.k} k tokens`;
-    const porque = [
-      v.modelo ? "Por token, estimado por el precio de lista: Anthropic no publica cuánto pesa cada modelo." : "",
-      v.largo ? "Cada respuesta vuelve a leer toda la conversación. Para otro tema, mejor un chat nuevo." : "",
-    ].filter(Boolean).join(" ");
-    // `conv` y `memoria` van en la ✕: en otra conversación nueva hay que rehacerla aunque diga lo mismo.
-    const pintado = `${sid || n.serie || (n.serie = ++serieCoste)}|${texto}|${porque}`;
-    if (pintado === costePintado) return;
-    costePintado = pintado;
-    const cerrar = h("button", { class: "c-coste-x", type: "button", "aria-label": "Ocultar aviso", title: "Ocultar aviso", onclick: () => {
-      const m = sid ? ocultosCoste() : memoria;
-      SBCOSTE.ocultar(m, conv, v);
-      if (sid) guardarCoste(m);
-      pintarCoste();
-    } }, "✕");
-    poner(lineaCoste, h("button", { class: "c-coste-t", type: "button", title: porque, onclick: () => avisoBreve(porque, true) }, texto), cerrar);
   }
 
   // El composer: un borrador por conversación, que sobrevive a cambiar de vista o de sesión.
@@ -2731,9 +2694,8 @@
       previo.skills = skills;
       previo.form.querySelector(".c-opciones").replaceWith(opcionesChat());
       Object.assign(zonaComponer, previo.arrastre);
-      poner(zonaComponer, encima, lineaCoste, previo.form, pie);
+      poner(zonaComponer, encima, previo.form, pie);
       pintarAyuda();
-      pintarCoste();
       requestAnimationFrame(previo.crecer);
       return { form: previo.form, btn: previo.btn };
     }
@@ -2803,14 +2765,17 @@
       const texto = ta.value.trim();
       if (adj.some((a) => !a.id && !a.error)) { aviso("Espera a que acaben de subirse los archivos."); setTimeout(() => aviso(""), 4000); return; }
       const listos = adj.filter((a) => a.id);
+      const fallidos = adj.filter((a) => a.error);
       if (!texto && !listos.length) return;
       pulso(form, btn);
       btn.disabled = true;
       try {
         await este.alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })));
         delete S.chat.borradores[clave]; ta.value = ""; crecer();
-        // Solo lo enviado: lo que se añadió mientras se enviaba se queda para el siguiente mensaje.
-        for (const a of adj.filter((x) => x.id && listos.includes(x))) adj.splice(adj.indexOf(a), 1);
+        // Lo enviado y lo que ya había fallado: lo añadido mientras se enviaba se queda para el siguiente mensaje.
+        const fuera = adj.filter((x) => listos.includes(x) || fallidos.includes(x));
+        for (const a of fuera) adj.splice(adj.indexOf(a), 1);
+        liberarPrevias(fallidos);
         pintarAdj();
       }
       catch (e) { aviso(e.message || "No se pudo enviar."); setTimeout(() => aviso(""), 5000); }
@@ -2854,9 +2819,8 @@
     const { ondragover, ondragleave, ondrop } = zonaComponer;
     const este = { voz, form, btn, crecer, alEnviar, skills, retirado: false, arrastre: { ondragover, ondragleave, ondrop } };
     compositores.set(clave, este);
-    poner(zonaComponer, encima, lineaCoste, form, pie);
+    poner(zonaComponer, encima, form, pie);
     pintarAdj();
-    pintarCoste();
     requestAnimationFrame(() => { // con el borrador ya en el documento, que es cuando mide
       crecer();
       if (leido || ta.scrollHeight <= ta.clientHeight + 4) return;
@@ -3030,17 +2994,34 @@
   // Modelo: al crear la conversación y, después, para los mensajes siguientes. Una
   // conversación sobre una tarea empieza con el modelo de su dueño; luego se puede cambiar.
   // La lista es la misma que la de Ajustes: agrupada por proveedor y por cómo se paga.
-  const ACCESOS = { suscripcion: "Suscripción", api: "API · pago por uso", local: "En tu equipo" };
-  let catalogo = null, catalogoEn = 0, catalogoPide = null;
+  const ACCESOS = { suscripcion: "Incluido en tu suscripción", api: "API · pago por uso", local: "En tu equipo" };
+  const ESFUERZOS = { none: "Sin pensar", minimal: "Mínimo", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto", max: "Máximo" };
+  let catalogo = null, notas = {}, catalogoEn = 0, catalogoPide = null;
+  let rotularModelo = null; // el botón cerrado también dice el esfuerzo, que necesita el catálogo
+  const NIVELES_CLAUDE = ["low", "medium", "high", "xhigh", "max"]; // los de siempre, sin catálogo
+  const fichaDe = (ref) => (catalogo || []).flatMap((g) => g.modelos).find((m) => m.ref === ref)
+    || (S.modelos.includes(ref) && !proveedorDe(ref) ? { ref, esfuerzos: NIVELES_CLAUDE } : null);
   function cargarCatalogo() {
     if (catalogo && Date.now() - catalogoEn < 15000) return Promise.resolve(catalogo);
     catalogoPide = catalogoPide || api("/api/modelos/catalogo")
-      .then((r) => { catalogo = r.grupos; catalogoEn = Date.now(); return catalogo; })
+      .then((r) => { catalogo = r.grupos; notas = r.notas || {}; catalogoEn = Date.now(); if (rotularModelo) rotularModelo(); return catalogo; })
       // Sin catálogo (sin red con el PC o un núcleo anterior), los de Claude de siempre.
-      .catch(() => catalogo || [{ id: "claude", nombre: "Claude", acceso: "suscripcion", nota: "", modelos: S.modelos.filter((m) => !proveedorDe(m)).map((m) => ({ ref: m, nombre: nombreModelo(m), detalle: "" })) }])
+      .catch(() => catalogo || [{ id: "claude", nombre: "Claude", acceso: "suscripcion", nota: "No se pudieron leer los demás proveedores.", modelos: S.modelos.filter((m) => !proveedorDe(m)).map((m) => ({ ref: m, nombre: nombreModelo(m), detalle: "", esfuerzos: NIVELES_CLAUDE })) }])
       .finally(() => { catalogoPide = null; });
     return catalogoPide;
   }
+
+  // El último esfuerzo que se eligió para cada modelo: con él empieza una conversación nueva.
+  const esfuerzosGuardados = () => { try { return JSON.parse(localStorage.getItem("sb.esfuerzo")) || {}; } catch (_) { return {}; } };
+  function guardarEsfuerzo(ref, nivel) {
+    const e = esfuerzosGuardados();
+    if (nivel) e[ref] = nivel; else delete e[ref];
+    try { localStorage.setItem("sb.esfuerzo", JSON.stringify(e)); } catch (_) { /* sin almacenamiento */ }
+  }
+  // Solo si ese modelo lo admite hoy: un nivel que ya no existe haría fallar el mensaje.
+  const esfuerzoInicial = (ref) => { const e = esfuerzosGuardados()[ref], f = fichaDe(ref); return e && f && (f.esfuerzos || []).includes(e) ? e : ""; };
+  const modeloDeNueva = (n) => n.model || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
+  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoInicial(m); return e ? { effort: { [m]: e } } : {}; };
 
   // El que de verdad contesta: si la conversación va por una lista de Ajustes, su primero.
   const modeloEfectivo = (d) => (["codex", "opencode"].includes(d.motor) && d.modelAuto && (d.cadena || [])[0])
@@ -3049,7 +3030,8 @@
     const sid = S.chat.sesion, n = S.chat.nueva;
     if (!S.modelos.length || (!sid && (!n || n.tarea))) return null;
     const datos = () => (sid ? (sesion(sid) || {}).data || {} : {});
-    const actual = () => (sid ? modeloEfectivo(datos()) : n.model || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope)));
+    const actual = () => (sid ? modeloEfectivo(datos()) : modeloDeNueva(n));
+    const nivelDe = (ref) => (sid ? (datos().esfuerzo || {})[ref] || "" : esfuerzoInicial(ref));
     // Una conversación que ya empezó no cambia de motor (sus historiales no se leen entre sí);
     // sin proyecto no va OpenCode y Codex solo vale donde no hay que entregar. Lo que no cabe se
     // ve apagado, con su porqué.
@@ -3061,69 +3043,119 @@
       if ((ses.started || motor) && suyo !== motor) return "Esta conversación ya empezó con otro motor: abre una nueva.";
       return "";
     };
-    // Los botones no se recrean al elegir: un nodo quitado del documento haría que el «clic fuera»
-    // cerrase el menú.
-    let botones = [];
-    const caja = h("div", { class: "c-modelos", role: "radiogroup", "aria-label": "Modelo" });
+    let botones = [], grafico = null, pintado = "";
+    const caja = h("div", { class: "c-modelos" });
+    const zonaEsfuerzo = h("div", { class: "c-esfuerzo" });
+    const nombre = () => { const m = actual(), e = nivelDe(m); return e ? `${modeloYProveedor(m)} · ${ESFUERZOS[e]}` : modeloYProveedor(m); };
     const pintar = () => {
       const a = actual();
       for (const b of botones) {
-        const si = b.dataset.modelo === a;
+        const si = b.dataset.modelo === a, e = nivelDe(b.dataset.modelo);
         b.classList.toggle("on", si);
         b.setAttribute("aria-checked", String(si));
+        b.querySelector(".c-niv").textContent = e ? ESFUERZOS[e] : "";
       }
+      pintarEsfuerzo(a);
+      const t = caja.closest(".c-opciones");
+      if (t) t.querySelector(".c-opciones-t").textContent = nombre();
     };
+    function pintarEsfuerzo(ref) {
+      const niveles = (fichaDe(ref) || {}).esfuerzos || [], e = nivelDe(ref);
+      const foco = zonaEsfuerzo.contains(document.activeElement);
+      poner(zonaEsfuerzo,
+        h("span", { class: "c-opc-t" }, h("b", {}, "Esfuerzo"), h("small", {}, niveles.length ? "Cuánto piensa este modelo. Más esfuerzo gasta más." : "Este modelo no deja elegirlo.")),
+        niveles.length ? h("div", { class: "seg", role: "radiogroup", "aria-label": "Esfuerzo" }, ["", ...niveles].map((v) => h("button", {
+          type: "button", role: "radio", "data-esfuerzo": v || "auto", class: v === e ? "on" : null, "aria-checked": String(v === e), onclick: () => ponerEsfuerzo(ref, v) }, v ? ESFUERZOS[v] : "Auto"))) : null);
+      if (foco) { const b = zonaEsfuerzo.querySelector(".on"); if (b) b.focus(); }
+    }
+    async function ponerEsfuerzo(ref, nivel) {
+      if (nivel === nivelDe(ref)) return;
+      if (sid && !(await cambiarSesion(sid, { effort: { [ref]: nivel || null } }))) return;
+      guardarEsfuerzo(ref, nivel);
+      pintar();
+    }
     const elegir = async (m) => {
       if (m === actual() && (sid || n.model)) return; // en una nueva, tocar el de serie lo fija
-      if (sid) await cambiarSesion(sid, { model: m });
-      else {
+      if (sid) {
+        const e = nivelDe(m) ? "" : esfuerzoInicial(m);
+        await cambiarSesion(sid, { model: m, ...(e ? { effort: { [m]: e } } : {}) });
+      } else {
         n.model = m;
         const vacio = turnosC.querySelector(".empty");
         if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model);
         pintarAyuda();
       }
       pintar();
-      const t = caja.closest(".c-opciones");
-      if (t) t.querySelector(".c-opciones-t").textContent = modeloYProveedor(actual());
+      if (grafico) grafico.elegir({ proveedor: "chat", modelo: actual() });
+    };
+    // Calidad frente a gasto de lo que va en una suscripción. Lo de pago por uso y lo local no gastan cuota: solo en la lista.
+    const puntos = (grupos) => {
+      const vistos = new Set(), a = actual(), out = [];
+      // Primero lo que se puede elegir: si dos caen en el mismo sitio, se ve el que vale.
+      for (const g of grupos.filter((x) => x.acceso === "suscripcion").sort((x, y) => !!porQueNo(x.id) - !!porQueNo(y.id))) {
+        const no = porQueNo(g.id);
+        for (const m of g.modelos) {
+          if (!m.calidad || !m.gasto) continue;
+          const mismo = `${m.calidad}:${m.gasto}`; // el mismo modelo en dos suscripciones cae en el mismo sitio
+          if (vistos.has(mismo) && m.ref !== a) continue;
+          vistos.add(mismo);
+          out.push({ id: m.ref, clave: m.ref, nombre: g.id === "claude" ? nombreModelo(m.ref) : m.nombre, local: false, calidad: m.calidad, precio: m.gasto,
+            opciones: no ? [] : [{ proveedor: "chat", modelo: m.ref }],
+            estado: no || /*tr*/`Incluido en tu suscripción de ${g.nombre}`, nota: m.notaDe ? /*tr*/`Nota de ${m.notaDe}: la suya aún no está publicada.` : "" });
+        }
+      }
+      const f = window.SBPareto.frontera(out);
+      return out.map((m) => ({ ...m, enFrontera: f.has(m.id) }));
     };
     const llenar = (grupos) => {
+      const firma = JSON.stringify([grupos, sid ? [datos().started, datos().motor, datos().scope] : n.scope]);
+      if (firma === pintado) { pintar(); return; } // nada nuevo: no se mueve lo que se está mirando
+      pintado = firma;
+      if (grafico) { grafico.destruir(); grafico = null; }
       botones = [];
       const a = actual(), de = proveedorDe(a) || "claude";
       let acceso = "";
-      const hijos = [];
+      const hijos = [], lista = h("div", { class: "c-mlista", role: "radiogroup", "aria-label": "Modelo" });
       for (const g of grupos) {
         if (g.acceso !== acceso) { acceso = g.acceso; hijos.push(h("p", { class: "c-acceso" }, ACCESOS[acceso] || acceso)); }
         const no = porQueNo(g.id);
         const suyos = g.modelos.map((m) => {
           const peso = g.id === "claude" && S.pesos[SBCOSTE.caro(m.ref)];
           const b = h("button", { class: "chip", type: "button", role: "radio", "data-modelo": m.ref, disabled: no ? "" : null, onclick: () => elegir(m.ref) },
-            g.id === "claude" ? nombreModelo(m.ref) : m.nombre, m.detalle ? h("small", {}, m.detalle) : null, peso ? h("small", { class: "c-mult" }, `≈${peso}×`) : null);
+            g.id === "claude" ? nombreModelo(m.ref) : m.nombre, m.detalle ? h("small", {}, m.detalle) : null, peso ? h("small", { class: "c-mult" }, `≈${peso}×`) : null, h("small", { class: "c-niv" }));
           botones.push(b);
           return b;
         });
         const nota = (suyos.length && no) || g.nota;
         if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
-        hijos.push(h("details", { class: "c-prov", open: g.id === de || g.id === "claude" ? "" : null },
+        hijos.push(h("details", { class: "c-prov", open: g.id === de ? "" : null },
           h("summary", {}, h("b", {}, g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
           nota ? h("small", { class: "c-prov-nota" }, nota) : null,
           h("div", { class: "c-prov-chips" }, suyos)));
       }
-      poner(caja, ...hijos);
+      poner(lista, ...hijos);
+      const ms = window.SBPareto ? puntos(grupos) : [], sitio = h("div", { class: "c-pareto" });
+      poner(caja, ms.length > 1 ? sitio : null, zonaEsfuerzo, lista);
+      if (ms.length > 1) grafico = window.SBPareto.montar(sitio, { grafico: "chat", proveedor: "chat", datos: { mejor: "alto", modelos: ms, ...notas }, elegido: { proveedor: "chat", modelo: a }, alElegir: (id) => elegir(id) });
       pintar();
     };
-    // Claude se pinta al momento; los demás llegan cuando contesten.
-    llenar(catalogo || [{ id: "claude", nombre: "Claude", acceso: "suscripcion", nota: "", modelos: S.modelos.filter((m) => !proveedorDe(m)).map((m) => ({ ref: m })) }]);
-    const refrescar = () => { pintar(); cargarCatalogo().then(llenar); };
+    rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) t.querySelector(".c-opciones-t").textContent = nombre(); };
+    // Todos los proveedores salen a la vez: hasta que contestan, el cargador; después, lo último visto al momento.
+    const refrescar = () => {
+      if (catalogo) llenar(catalogo);
+      else if (!pintado) poner(caja, h("div", { class: "loading local" }, "Cargando modelos…"));
+      cargarCatalogo().then(llenar);
+    };
     return {
       pintar: refrescar,
-      nombre: () => modeloYProveedor(actual()),
+      nombre,
       el: h("div", { class: "c-opc" },
         h("span", { class: "c-opc-t" }, h("b", {}, "Modelo"), h("small", {}, sid ? "Vale desde el siguiente mensaje. × = cuota frente a Sonnet" : "Con el que empieza la conversación. × = cuota frente a Sonnet")),
         caja),
     };
   }
   document.addEventListener("click", (ev) => { // el menú se cierra al tocar fuera
-    for (const d of nodoC.querySelectorAll(".c-opciones[open]")) if (!d.contains(ev.target)) d.open = false;
+    for (const d of nodoC.querySelectorAll(".c-opciones[open]")) if (!ev.composedPath().includes(d)) d.open = false; // el camino: elegir repinta y quita el nodo tocado
   });
 
   // «12 herramientas · 3 Bash · 5 Read · 1 error»: las tres más usadas, de más a menos.
@@ -3194,7 +3226,6 @@
       pintarPend();
       return;
     }
-    if (it.ocultos && r && r.session) trasladarCoste(it.ocultos, r.session.id); // una nueva que esperó al PC
     if (!it.fuera) return; // un mensaje confirmado dentro de la espera: quien lo envió ya pinta la respuesta
     if (it.tipo === "accion") { // una respuesta o decisión que esperó al PC: lo que cambió se ve al recargar la bandeja
       avisoBreve(/*tr*/`${it.etiqueta || "Acción"} enviada`, true);
@@ -3236,12 +3267,12 @@
 
   // Envía un mensaje: si el PC contesta en `VENTANA_ENVIO_MS` (reintentando por el camino, que cubre un reinicio de
   // ~6 s) devuelve la respuesta; si no, queda guardado, se sigue reintentando y devuelve null (el cuadro puede vaciarse).
-  async function enviarSeguro({ ruta, cuerpo, texto, sesion, seguir, ocultos }) {
+  async function enviarSeguro({ ruta, cuerpo, texto, sesion, seguir }) {
     await listoCola;
     if (!cola) return api(ruta, { metodo: "POST", cuerpo, seguir });
     const cid = idUnico();
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now(), ...(ocultos ? { ocultos } : {}) }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo: "POST", cuerpo: { ...cuerpo, cid }, seguir }); // el móvil no deja guardar: se envía igual
       throw e; // el PC lo rechazó: el texto sigue en el cuadro, no hay nada que guardar
@@ -3376,7 +3407,12 @@
     .find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
   const tactil = () => window.matchMedia && matchMedia("(pointer: coarse)").matches;
   let avisoVoz = null;
-  function avisoBreve(texto, calma) { aviso(texto, calma); avisoHasta = Date.now() + 5000; clearTimeout(avisoVoz); avisoVoz = setTimeout(() => aviso(""), 5000); }
+  function avisoBreve(texto, calma) {
+    clearTimeout(avisoVoz); breve = null;
+    aviso(texto, calma);
+    if (texto) breve = { texto, calma };
+    avisoVoz = setTimeout(() => { breve = null; aviso(""); }, 5000);
+  }
 
   // Dos notas suaves al abrir el micro (suben) y al cerrarlo (bajan): se sabe si graba sin mirar. El contexto es uno, se
   // despierta con el toque que empieza el dictado y sigue despierto hasta la nota final, que puede salir sin tocar nada.
@@ -4175,6 +4211,10 @@
     reiniciar() {
       this.pasos.replaceChildren();
       this.herramientas.clear();
+      // Al repetirse el run se rehace la tarjeta de carriles, plegada o abierta como estaba.
+      if (this.carriles) this.antesCarriles = { desplegada: this.carriles.el.classList.contains("abierta"), fila: this.carriles.abierta };
+      cancelAnimationFrame(this.rafCarriles || 0);
+      this.carriles = null; this.rafCarriles = 0;
       this.fondos = new Map(); // tareas en segundo plano: solo salen en el mapa
       this.bloque = null; this.acabado = false;
       this.pie.replaceChildren();
@@ -4297,14 +4337,9 @@
         h("div", { class: "ag-desc" }, a.description || ""),
         t.actividad, t.meta, t.cuerpoInforme, t.mas,
         h("div", { class: "ag-pie" }, t.pasosAg, h("details", { class: "ag-det" }, h("summary", {}, "Encargo"), h("pre", {}, ev.input || ""))));
-      const padre = ev.parent && this.herramientas.get(ev.parent);
-      const destino = padre ? padre.hijos : this.pasos;
-      let grupo = destino.lastElementChild;
-      if (!grupo || !grupo.classList.contains("agentes")) { grupo = h("div", { class: "agentes" }); destino.append(grupo); }
-      grupo.append(t.fila);
-      if (padre && padre.agente) padre.pasosAg.hidden = false;
-      t.padre = ev.parent || null; // para el árbol del mapa
+      t.padre = ev.parent || null; // para saber de quién cuelga
       if (ev.id) this.herramientas.set(ev.id, t);
+      this.colocarAgente(t, ev.id);
       this.cuenta.set("Agent", (this.cuenta.get("Agent") || 0) + 1);
       this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
       this.compacto.hidden = false;
@@ -4312,11 +4347,49 @@
       refrescarSubagentes();
       abajo(false);
     }
+    // Uno solo es su tarjeta de siempre. Desde el segundo, una sola tarjeta de carriles por respuesta, en el sitio del
+    // último lanzado; la tarjeta de cada uno (informe, pasos, encargo) pasa a ser el detalle de su fila.
+    colocarAgente(t, id) {
+      const todos = [...this.herramientas.entries()].filter(([, x]) => x.agente);
+      if (!id || todos.length < 2) {
+        const padre = t.padre && this.herramientas.get(t.padre);
+        const grupo = h("div", { class: "agentes" }, t.fila);
+        (padre ? padre.hijos : this.pasos).append(grupo);
+        if (padre && padre.agente) padre.pasosAg.hidden = false;
+        return;
+      }
+      let nuevos = [[id, t]];
+      if (!this.carriles) {
+        this.carriles = new window.SBCarriles.Carriles({ tarjeta: true, texto: TEXTO_CARRILES, estado: estadoCarril, detalle: detalleCarril,
+          datos: () => ({ lista: agentesDe(this), desde: desdeTurno(this) }) });
+        // Lo ya terminado, en una línea.
+        this.carriles.desplegar(this.antesCarriles ? this.antesCarriles.desplegada : this.m.status === "queued" || this.m.status === "running");
+        nuevos = todos;
+      }
+      for (const [k, x] of nuevos) {
+        const grupo = x.fila.parentElement;
+        this.carriles.detalle(k, x.fila);
+        if (grupo && grupo.classList.contains("agentes")) grupo.remove();
+        pintarAgente(x);
+        if (this.antesCarriles && this.antesCarriles.fila === k) this.carriles.abrir(k);
+      }
+      if (!t.padre || !this.carriles.el.isConnected) {
+        const foco = document.activeElement;
+        this.pasos.append(this.carriles.el);
+        if (foco && foco !== document.activeElement && this.carriles.el.contains(foco)) foco.focus({ preventScroll: true });
+      }
+      this.pintarCarriles();
+    }
+    pintarCarriles() {
+      if (!this.carriles || this.rafCarriles) return;
+      this.rafCarriles = requestAnimationFrame(() => { this.rafCarriles = 0; this.carriles.pintar(); });
+    }
     progresoAgente(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t || !t.agente) return;
       Object.assign(t.agente, ev.agent || {});
       pintarAgente(t);
+      this.pintarCarriles();
       refrescarSubagentes();
     }
     fondo(tarea) {
@@ -4357,6 +4430,7 @@
         t.informe = ev.output || "";
         if (ev.isError) { this.errores += 1; this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores); }
         pintarAgente(t);
+        this.pintarCarriles();
         refrescarSubagentes();
         return;
       }
@@ -4394,12 +4468,13 @@
         if (t.visuales) { for (const c of t.visuales) if (!c.hecho) c.fallo(parado ? "Parado antes de generarse." : "No llegó a generarse."); continue; }
         if (t.pregunta) { t.pregunta.sinImagenes(); continue; }
         if (t.agente) {
-          if (EN_MARCHA.has(t.agente.status)) { t.agente.status = parado ? "stopped" : "unknown"; pintarAgente(t); }
+          if (EN_MARCHA.has(t.agente.status)) { t.agente.status = parado ? "stopped" : "unknown"; if (!t.agente.endedAt && m.endedAt) t.agente.endedAt = m.endedAt; pintarAgente(t); }
           continue;
         }
         if (parado && t.fila.classList.contains("corriendo")) t.estado.textContent = /*tr*/"parada";
         t.fila.classList.remove("corriendo");
       }
+      this.pintarCarriles();
       for (const f of this.fondos.values()) if (EN_MARCHA.has(f.status)) f.status = parado ? "stopped" : "unknown";
       refrescarSubagentes();
       this.pie.className = `t-pie ${st === "failed" ? "mal" : parado ? "parado" : "ok"}`;
@@ -4470,7 +4545,7 @@
     const reloj = h("span", { class: "ag-reloj" });
     if (vivo && a.startedAt) reloj.dataset.desde = a.startedAt;
     else if (a.ms != null) reloj.textContent = fmtDur(a.ms / 1000);
-    poner(t.meta, reloj, partes.length ? `· ${partes.join(" · ")}` : null);
+    poner(t.meta, reloj, partes.length && (reloj.dataset.desde || reloj.textContent) ? h("span", { class: "ag-sep" }, "·") : null, partes.join(" · ") || null);
     tictac(reloj);
     const texto = a.report || t.informe || a.summary || "";
     t.cuerpoInforme.hidden = !texto;
@@ -4493,7 +4568,7 @@
     }
     if (relojAgentes || !el || !el.dataset.desde) return;
     relojAgentes = setInterval(() => {
-      const vivos = nodoC.querySelectorAll(".agente.corriendo .ag-reloj[data-desde], .c-mapa .corriendo .ag-reloj[data-desde]");
+      const vivos = nodoC.querySelectorAll(".agente.corriendo .ag-reloj[data-desde]");
       if (!vivos.length) { clearInterval(relojAgentes); relojAgentes = null; return; }
       for (const r of vivos) tictac(r);
     }, 1000);
@@ -4529,7 +4604,7 @@
       if (ev.type === "start") {
         let t = S.chat.turnos.get(ev.run);
         // Suele llegar antes que la respuesta del POST: el turno sale ya con el mensaje del usuario.
-        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, respuestas: ev.respuestas, createdAt: ev.createdAt });
+        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, tambienRespondeA: ev.tambienRespondeA || [], respuestas: ev.respuestas, createdAt: ev.createdAt });
         // Mientras se repite, el turno guarda su alto: vaciarlo encogía el hilo y subía a quien leía.
         const alto = t.el.offsetHeight;
         if (alto) { t.el.style.minHeight = `${alto}px`; clearTimeout(t.sueltaAlto); t.sueltaAlto = setTimeout(() => { t.el.style.minHeight = ""; }, 1500); }
@@ -4797,10 +4872,12 @@
     vista: registrarVista,
     anadirVista, quitarVista, // ({id: "p-…", nombre, imagen?}, {montar}) y (id): vistas que van y vienen sin recargar
     // Un paso más en «Empieza por aquí»: `{id, titulo, listo(), hecho(), cuerpo() -> nodos}`. Se puede saltar.
-    primerPaso(def) { pasosExt.push(def); }, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
+    primerPaso(def) { const i = pasosExt.findIndex((d) => d.id === def.antesDe); pasosExt.splice(i < 0 ? pasosExt.length : i, 0, def); },
+    abrirPrimero: (id, hecho) => { pasoAbierto = id; abiertoHecho = !!hecho; }, seguirPrimeros, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
     // `fn(id, quitar)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
     etiquetaEspacio(fn) { EXT.etiquetaEspacio = typeof fn === "function" ? fn : null; },
     borrador: proponerBorrador, // (texto): abre un chat nuevo con ese borrador, sin enviarlo
+    borradorPlugin, // (texto): como `borrador`, para crear un plugin: sin proyectos, añade antes el de los plugins
     esperar(promesa) { if (promesa && typeof promesa.then === "function") EXT.esperas.push(promesa); }, // la Bandeja no se marca lista hasta que se resuelva (con tope de 8 s)
     recargarTareas: () => (window.SBT && window.SBT.recargar ? window.SBT.recargar() : Promise.resolve()), // tras cambiar una tarea por su cuenta
     seccion: registrarSeccion, // (lugar: "ajustes" | "directo" | "bandeja", {id, montar(donde, ctx), pintar?(ctx) (solo «bandeja»), cambios?(lista), refrescar?(), ocupado?()})

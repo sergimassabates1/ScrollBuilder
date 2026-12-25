@@ -4,12 +4,17 @@ Como en Claude Code: el usuario adjunta un archivo y Claude lo recibe con su rut
 lee con Read (que también ve las imágenes y los PDF). Se guardan fuera de los repos y del volcado
 que va a GitHub: `<carpeta>/<id>.<ext>`, con sus datos en `<id>.meta.json` al lado. El nombre
 original solo se guarda como texto: nunca forma parte de una ruta.
+
+Lo que se sube y no llega a usarse (quitado del cuadro, o de un mensaje que no se envió) se borra al
+cabo de `SIN_USAR_S` (`limpiar`). Lo usado no se borra nunca.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
@@ -17,15 +22,21 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import i18n
+from bandeja.store import Store
 
 TAMANO_MAX = 20 * 1024 * 1024  # por archivo; el túnel de Cloudflare admite hasta 100 MB
 POR_MENSAJE_MAX = 10
 CUOTA_MAX = 2 * 1024 * 1024 * 1024  # toda la carpeta: subir sin parar no llena el disco del PC
 NOMBRE_MAX = 120
+SIN_USAR_S = 24 * 60 * 60  # lo que vive un adjunto que nadie ha usado
 # Lo que la web puede pintar como imagen. SVG no: abierto en la misma web podría ejecutar scripts.
 IMAGENES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _EXT = re.compile(r"^[a-z0-9]{1,10}$")
+_FICHERO = re.compile(r"^([0-9a-f]{32})\.")  # lo que ha escrito `guardar`: lo demás no se toca
+_IDS = re.compile(r"[0-9a-f]{32}")
+# Subidas en curso por carpeta: hay varios `Adjuntos` sobre la misma (app y extensiones).
+_EN_CURSO: dict[Path, int] = {}
 
 
 class Demasiado(ValueError):
@@ -62,6 +73,18 @@ def _tamano(n: int) -> str:
     return f"{n / (1024 * 1024):.1f} MB"
 
 
+def _ocupado(carpeta: Path) -> int:
+    """Lo que pesa la carpeta, sin las subidas a medias. La limpieza puede borrar a la vez."""
+    total = 0
+    for f in carpeta.iterdir():
+        if f.suffix == ".parcial":
+            continue
+        with contextlib.suppress(FileNotFoundError):
+            if f.is_file():
+                total += f.stat().st_size
+    return total
+
+
 class Adjuntos:
     def __init__(self, carpeta: Path) -> None:
         self.carpeta = carpeta
@@ -69,9 +92,20 @@ class Adjuntos:
     async def guardar(self, nombre: str, tipo: str, trozos: AsyncIterator[bytes]) -> dict[str, Any]:
         """Guarda lo que llega en `trozos`; pasado TAMANO_MAX no deja nada y lanza Demasiado."""
         self.carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
-        ocupado = sum(f.stat().st_size for f in self.carpeta.iterdir() if f.is_file())
-        if ocupado >= CUOTA_MAX:
+        ocupado = _ocupado(self.carpeta)
+        # Cada subida en curso reserva TAMANO_MAX: en paralelo tampoco se pasa de la cuota más
+        # que con una sola.
+        if ocupado + _EN_CURSO.get(self.carpeta, 0) * TAMANO_MAX >= CUOTA_MAX:
             raise Lleno(i18n.t("la carpeta de adjuntos ya ocupa {0}").format(_tamano(ocupado)))
+        _EN_CURSO[self.carpeta] = _EN_CURSO.get(self.carpeta, 0) + 1
+        try:
+            return await self._escribir(nombre, tipo, trozos)
+        finally:
+            _EN_CURSO[self.carpeta] -= 1
+
+    async def _escribir(
+        self, nombre: str, tipo: str, trozos: AsyncIterator[bytes]
+    ) -> dict[str, Any]:
         nombre = _nombre(nombre)
         aid = uuid.uuid4().hex
         destino = self.carpeta / f"{aid}.{_ext(nombre)}"
@@ -123,7 +157,58 @@ class Adjuntos:
         for aid in ids:
             if aid not in vistos:
                 vistos.append(aid)
-        return [self.meta(aid) for aid in vistos]
+        encontrados = [self.meta(aid) for aid in vistos]
+        for aid in vistos:  # todos existen: quedan como usados y la limpieza no los toca
+            self.marcar(aid)
+        return encontrados
+
+    def marcar(self, aid: str) -> None:
+        """Apunta que el adjunto se ha usado, aunque luego desaparezca quien lo citaba."""
+        ruta = self._ruta_meta(aid)
+        meta = json.loads(ruta.read_text("utf-8"))
+        if "usadoAt" in meta:
+            return
+        meta["usadoAt"] = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+        nuevo = ruta.with_name(f"{ruta.name}.{uuid.uuid4().hex}.parcial")
+        nuevo.write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
+        nuevo.replace(ruta)
+
+    def _usado(self, aid: str) -> bool:
+        try:
+            return "usadoAt" in json.loads(self._ruta_meta(aid).read_text("utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return False
+
+    def limpiar(self, store: Store, ahora: float | None = None) -> int:
+        """Borra los adjuntos sin usar de más de `SIN_USAR_S` y los restos de subidas rotas;
+        devuelve cuántos. Usado es el que está marcado (`usadoAt`) o citado en cualquier documento
+        del store (runs, preguntas, identidad de un proyecto…): así no se borra lo enviado antes
+        de que existiera la marca."""
+        # Un store sin ningún run no es el de esta carpeta (o no hay con qué saber qué se envió).
+        if not self.carpeta.is_dir() or not store.versiones("runs"):
+            return 0
+        limite = (time.time() if ahora is None else ahora) - SIN_USAR_S
+        grupos: dict[str, list[Path]] = {}
+        recientes: set[str] = set()
+        for f in self.carpeta.iterdir():
+            if not (m := _FICHERO.match(f.name)):
+                continue
+            with contextlib.suppress(FileNotFoundError):
+                if f.stat().st_mtime >= limite:
+                    recientes.add(m[1])
+                grupos.setdefault(m[1], []).append(f)
+        viejos = {a for a in grupos if a not in recientes and not self._usado(a)}
+        for coll in store.collections() if viejos else ():
+            for doc in store.list(coll):
+                viejos.difference_update(_IDS.findall(json.dumps(doc["data"])))
+        borrados = 0
+        for aid in viejos:
+            if self._usado(aid):  # enviado mientras se miraba
+                continue
+            for f in grupos[aid]:
+                f.unlink(missing_ok=True)
+            borrados += 1
+        return borrados
 
     def _ruta_meta(self, aid: str) -> Path:
         # `.meta.json` y no `.json`: un adjunto `x.json` se guarda como `<id>.json`.

@@ -38,6 +38,7 @@ def argv_codex(
     temporal: str,
     solo_lectura: bool = False,
     leer: Sequence[str] = (),
+    esfuerzo: str = "",
 ) -> list[str]:
     """La orden; el mensaje va por stdin (`-`), nunca en argv."""
     # Solo lo que existe y por su ruta real: con una que no está (o a través de un enlace), la
@@ -68,6 +69,8 @@ def argv_codex(
         ),
         *(f"features.{f}=false" for f in APAGADO),
     ]
+    if esfuerzo:
+        ajustes.append(f"model_reasoning_effort={json.dumps(esfuerzo)}")
     nombre = codex.modelo(ref)
     return [
         binario,

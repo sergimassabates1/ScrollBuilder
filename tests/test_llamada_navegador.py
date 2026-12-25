@@ -1,7 +1,8 @@
 """La llamada en directo del paquete, de punta a punta en un navegador.
 
-Micro falso de Chromium y la voz `falso` (sin clave ni nube): conecta, muestra la transcripción y
-un `encargar` de la voz deja la tarea en el tablero. Playwright para Node (`PLAYWRIGHT_NODE`);
+Micro falso de Chromium y la voz `falso` (sin clave ni nube): el botón «Llamar» del Feed con su
+selector, conecta, muestra la transcripción, un `encargar` de la voz deja la tarea en el tablero y
+la llamada queda en el registro («Reuniones» y «Afinar las llamadas»). Playwright para Node (`PLAYWRIGHT_NODE`);
 sin él, se salta."""
 
 from pathlib import Path
@@ -13,7 +14,7 @@ from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket
 
 import bandeja.app
-from bandeja import llamada_ext
+from bandeja import llamada_ext, mazo_ext, reunion_ext
 from bandeja.extensiones import Registro
 from bandeja.llamada import falso
 from bandeja.store import Store
@@ -50,7 +51,9 @@ def test_conecta_transcribe_y_deja_la_tarea(
 
     monkeypatch.setattr("navegador.crear_app", con_voz_de_prueba)
     cfg = config(tmp_path)
-    registro = Registro([llamada_ext.extension(cfg)])
+    registro = Registro(
+        [mazo_ext.extension(cfg), llamada_ext.extension(cfg), reunion_ext.extension(cfg)]
+    )
     store = Store(tmp_path / "t.db")
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res = guion(
@@ -64,5 +67,13 @@ def test_conecta_transcribe_y_deja_la_tarea(
     assert any("Hecho, lo encargo." in linea for linea in res["transcripcion"])
     assert "Revisar la portada" in res["encargo"]
     assert any("llamada-live.js?v=" in s for s in res["scripts"])
+    assert res["modelos"] == [
+        "Gemini Live",
+        "Qwen Omni",
+        "OpenRouter",
+    ]  # los de `proveedores("llamada")`
+    assert "Revisar la portada" in res["registro"] or "Encarga revisar" in res["registro"]
+    assert "Afinar las llamadas" in res["afinar"]
+    assert "Probar el decisor" not in res["afinar"]  # ese enlace lo pone quien lo tiene
     tareas = [t["data"] for t in store.query("tasks", [])]
     assert [t for t in tareas if "Revisar la portada" in str(t.get("title"))], tareas

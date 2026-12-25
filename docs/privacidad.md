@@ -1,6 +1,6 @@
 # Datos de uso (telemetría)
 
-[← README](../README.es.md)
+[← README](../README.es.md) · La [llamada de voz](#llamada-de-voz) va aparte.
 
 La telemetría está **apagada hasta que digas que sí**. Solo puede mandar datos de uso **sin
 contenido**, para saber si Scroll Builder se instala y se actualiza bien, cuánto se usa, cuánto cuesta
@@ -25,7 +25,7 @@ Y estos eventos, cada uno con su fecha y hora (UTC, al minuto):
 
 | Evento | Qué lleva |
 |---|---|
-| Paso de `scrollbuilder init` | cuál (python, uv, claude, config, usuario, servicio, web, login, otro) y si salió bien, con aviso o falló; sin mensajes |
+| Paso de `scrollbuilder init` | cuál (python, uv, claude, config, usuario, servicio, web, login, otro; «claude» cubre si está instalado y si tiene la sesión iniciada) y si salió bien, con aviso o falló; sin mensajes |
 | Fin de `scrollbuilder init` | bien o mal |
 | Primer chat | minutos entre terminar la instalación y tu primera respuesta |
 | Actualización | versión de antes y de ahora |
@@ -38,6 +38,7 @@ Y estos eventos, cada uno con su fecha y hora (UTC, al minuto):
 | | cuántas veces se usaron skills: por su nombre solo las de la lista que enseña el aviso; las demás, como «otra». De serie la lista está vacía |
 | | cuánto ocupaba el contexto al empezar cada conversación nueva, en tramos (menos de 20.000 tokens, 20.000-40.000, 40.000-60.000, 60.000-100.000, 100.000 o más) |
 | Fallos del día | dónde (un módulo o pantalla propia de Scroll Builder; lo de una extensión o un plugin, como «extension», sin su nombre), de qué tipo (la clase del error, como TypeError; las que no están en la lista, «otro») y cuántas veces, con un tope de 100 por par y 20 pares al día. Sin mensaje, traza, línea, ruta, URL ni texto |
+| Respuestas que no llegan | si fue Claude, Codex u otro motor, por qué (no arrancó, se cortó sin respuesta, tardó demasiado, el servicio estaba saturado, no está instalado, no has iniciado sesión o llegaste a tu límite de uso) y cuántas veces. Con los mismos topes que los fallos. Sin mensaje, traza, modelo ni texto |
 
 La lista es cerrada: un evento, un campo o un valor que no esté en ella se rechaza antes de
 guardarse.
@@ -45,8 +46,9 @@ guardarse.
 ## Qué no se manda nunca
 
 De un fallo, ni su mensaje ni su traza, línea, ruta o URL. Tampoco lo que escribes o te contesta Claude; los nombres de tus proyectos, conversaciones, skills, plugins o
-pantallas propias; rutas, claves, tu usuario o el nombre de tu equipo; nada de tu sesión de Claude
-Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
+pantallas propias; rutas, claves, tu usuario o el nombre de tu equipo; nada que identifique tu cuenta de Anthropic u OpenAI (correo,
+plan, claves), ni lo que hay dentro de tus sesiones de Claude Code o Codex. Tu IP no se guarda con
+los datos.
 
 ## Cuándo y dónde
 
@@ -68,7 +70,7 @@ Code ni de tu cuenta de Anthropic. Tu IP no se guarda con los datos.
 
 ## Para qué, base y plazo
 
-Para detectar y arreglar fallos, medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si cada versión
+Para detectar y arreglar fallos, ver qué te impide recibir respuesta, medir si Scroll Builder se instala y se actualiza sin ayuda, cuánta gente lo usa, si cada versión
 mejora el uso y qué se usa más y cuánto pesa cada conversación, y para enseñar en cada plugin de la
 Scroll Builder cuántas instalaciones lo tienen y cuántas le han dado su estrella (**esos totales son
 públicos**). No se usa para publicidad, ni se
@@ -119,3 +121,27 @@ ni envía nada, hagas lo que hagas en Ajustes.
 
 Código: `src/bandeja/telemetria.py` (la lista cerrada es `EVENTOS`); pruebas:
 `tests/test_telemetria.py`. Las otras conexiones de Scroll Builder (Anthropic y lo que actives) están en la [guía](guia.md#seguridad-y-privacidad).
+
+## Llamada de voz
+
+Nada de esto es telemetría: **no lo recibimos**. La llamada solo existe si pones **tu clave** de un proveedor
+(Gemini Live, Qwen Omni u OpenRouter) en **Integraciones** y marcas, para cada uno, la casilla de sí que hay junto a la
+clave. Sin ese sí no se conecta. Si lo quitas, no hay más llamadas.
+
+**Qué se envía al proveedor al llamar**, desde tu equipo y con tu clave: tu voz y todo lo que capte el
+micrófono (también la de quien hable cerca: avísale antes), lo que dices y lo que te contesta, y el contexto
+de la llamada: los nombres de tus proyectos y pantallas, tus preferencias de trato, los últimos mensajes de
+la conversación desde la que llamas y lo que la voz consulte (tareas, cartas del Feed, conversaciones y
+estado de la app). Puede incluir datos de otras personas, como nombres o correos.
+
+| Proveedor | Dónde se procesa y qué hace con ello |
+|---|---|
+| Google (Gemini Live) | Puede procesarlo y guardarlo fuera de la UE, 55 días para detectar abusos. En el Espacio Económico Europeo, Suiza y Reino Unido exige facturación activada y no lo usa para mejorar sus productos. Fuera de esas zonas, con el plan gratuito sí lo usa y pueden leerlo revisores humanos. La voz puede buscar en Google |
+| Alibaba Cloud (Qwen Omni) | Datos guardados en Singapur; el procesamiento puede hacerse en otros países, fuera de la UE. Declara que no los usa para entrenar; su aviso no dice cuánto tiempo los guarda |
+| OpenRouter y la empresa del modelo que elijas | Fuera de la UE. Lo que guarda cada uno depende de sus condiciones y de los ajustes de privacidad de tu cuenta de OpenRouter |
+
+El texto exacto de cada casilla, el que vale, es el que enseña la app.
+
+**Qué queda en tu equipo:** la transcripción y lo que se hizo en cada llamada («Reuniones» → «Llamadas»). El
+audio solo se guarda si lo activas (`[ext.llamada] guardar_audio`, apagado de serie) y se borra a los 30 días.
+

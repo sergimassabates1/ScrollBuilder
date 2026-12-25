@@ -1,0 +1,248 @@
+/* La llamada de voz. Parte de DESIGN.md: solo sus tokens, botones .btn, borde de 1 px, radio 12 en lo que
+   flota y sombra solo en la hoja (que flota). El color solo marca estado: verde escuchando, ámbar pensando, acento hablando. */
+
+/* El botón «Llamar»: una franja fina encima del Mazo (en la pestaña Mazo, bajo su cabecera). */
+.ll-franja{flex:none;display:flex;align-items:center;gap:8px;padding:6px 16px 0;min-height:36px}
+.ll-franja:empty{display:none}
+.ll-llamar{min-height:32px;padding:4px 12px}
+.ll-llamar svg{flex:none}
+.ll-llamar.en-llamada{color:var(--muted)}
+.ll-modelo{min-height:32px;margin-left:6px;padding:4px 8px;border:1px solid var(--line,currentColor);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:12px}
+.ll-modelo-tag{align-self:flex-start;font:12px/1 var(--mono,monospace);color:var(--muted);padding:2px 6px;border:1px solid var(--line,currentColor);border-radius:6px}
+.cj-vista .ll-franja{padding:0 0 8px}
+/* La llamada desde una conversación: el botón va al final de la cabecera del chat, sin crecer. */
+.c-cab .ll-chat{flex:none;min-height:28px;padding:2px 10px}
+.c-cab .ll-modelo{flex:none;min-height:28px;padding:2px 6px}
+
+/* La hoja de la llamada: pegada abajo, el Mazo se sigue viendo (y recargando) por encima. */
+.ll-panel{position:fixed;left:0;right:0;bottom:0;z-index:75;max-width:560px;margin:0 auto;max-height:62vh;max-height:62dvh;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));background:var(--panel);color:var(--text);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;box-shadow:var(--shadow);font-size:14px}
+.ll-cab{display:flex;align-items:center;gap:8px;min-height:44px}
+.ll-cab .spacer{flex:1 1 0;min-width:0}
+.ll-punto{flex:none;width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.ll-panel[data-estado="escuchando"] .ll-punto{background:var(--ok-punto)}
+.ll-panel[data-estado="pensando"] .ll-punto,.ll-panel[data-estado="conectando"] .ll-punto,.ll-panel[data-estado="colgando"] .ll-punto{background:var(--s-prog)}
+.ll-panel[data-estado="hablando"] .ll-punto{background:var(--accent)}
+.ll-panel[data-estado="error"] .ll-punto{background:var(--urgent)}
+.ll-estado{font-size:14px;font-weight:600}
+.ll-n{font:500 11.5px var(--mono);color:var(--faint)}
+.ll-colgar{flex:none;min-height:40px;padding:6px 14px;font-size:13px;color:var(--peligro-texto);border-color:var(--urgent)}
+.ll-colgar svg{flex:none}
+.ll-colgar:hover{background:var(--urgent-soft)}
+
+/* El medidor de la voz que oye el micro: una línea de 3 px que crece con el nivel (sin transición: no hay nada que animar). */
+.ll-medidor{height:3px;border-radius:2px;background:var(--hover);overflow:hidden;margin-top:-2px}
+.ll-medidor i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left center;transform:scaleX(var(--nivel,0))}
+
+.ll-cuerpo{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ll-tarjeta{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ll-tarjeta:empty{display:none}
+.ll-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.ll-titulo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ll-q{margin:0;font-size:16px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.ll-ctx{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ll-vacia{margin:0;font-size:13px;color:var(--muted)}
+.ll-ops{list-style:none;margin:2px 0 0;padding:0;border-top:1px solid var(--line)}
+.ll-ops li{display:flex;align-items:baseline;gap:10px;min-height:36px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ll-num{flex:none;width:16px;font:500 12.5px var(--mono);color:var(--muted)}
+.ll-op{min-width:0;overflow-wrap:anywhere}
+
+.ll-dijo,.ll-voz{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ll-dijo b{color:var(--text);font-weight:500}
+.ll-hechos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ll-hechos li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-height:40px;padding:4px 0;border-top:1px solid var(--line);font-size:13px}
+.ll-hecho-t{min-width:0;overflow-wrap:anywhere}
+.ll-sep{color:var(--faint)}
+.ll-deshacer{min-height:32px;padding:4px 8px;margin:-4px 0;border-radius:6px;font-size:13px;font-weight:500;color:var(--accent)}
+.ll-deshacer:hover{background:var(--hover)}
+.ll-deshacer:disabled{color:var(--muted)}
+.ll-deshecho{color:var(--muted);font-size:13px}
+
+.ll-aviso{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-left:3px solid var(--urgent);background:var(--urgent-soft);border-radius:0 8px 8px 0;font-size:13px}
+.ll-aviso-t{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.ll-aviso .btn{min-height:36px}
+.ll-resumen{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.ll-pie{display:flex;gap:8px;flex-wrap:wrap}
+.ll-pie .btn{min-height:40px}
+
+@media (min-width:761px){
+  /* en el PC la llamada es una ventana flotante en la esquina inferior izquierda (junto a la barra lateral), con todos
+     los bordes y sin ocupar el centro: las tarjetas del Mazo quedan a la vista. A pantalla completa sigue ocupándolo todo. */
+  .ll-panel:not([data-modo="completa"]){left:12px;right:auto;bottom:12px;width:290px;max-width:calc(100vw - 24px);margin:0;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:10px 12px 12px;border:1px solid var(--line);border-radius:12px}
+  .ll-franja{padding-top:8px}
+  /* en 290 px la cabecera no cabe en una fila y se partía en tres, sin casi sitio de donde arrastrar. Ahora son dos a
+     propósito: estado y tiempo (la agarradera) y, debajo, todos los botones; el separador vacío hace de salto de línea. Con
+     «Hablar» o una elección retenida, «Colgar» queda solo con icono; «Silenciar» solo se va si coinciden las dos y la carta no
+     está delante (ahí no caben los cinco). */
+  .ll-live[data-modo="flotante"]:not([data-minimizada]) .ll-cab{column-gap:6px;row-gap:4px}
+  .ll-live[data-modo="flotante"]:not([data-minimizada]) .ll-cab .spacer{flex:0 0 100%}
+  .ll-live[data-modo="flotante"]:not([data-minimizada]) .ll-silenciar{width:40px;min-width:40px;min-height:40px;padding:0;justify-content:center}
+  .ll-live[data-modo="flotante"]:not([data-minimizada]) .ll-silenciar .ll-t,.ll-live[data-modo="flotante"][data-hablar]:not([data-minimizada]) .ll-colgar .ll-t,.ll-live[data-modo="flotante"][data-pendiente]:not([data-minimizada]) .ll-colgar .ll-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .ll-live[data-modo="flotante"][data-hablar]:not([data-minimizada]) .ll-colgar,.ll-live[data-modo="flotante"][data-pendiente]:not([data-minimizada]) .ll-colgar{width:40px;min-width:40px;padding:0;justify-content:center}
+  .ll-live[data-modo="flotante"][data-hablar]:not([data-minimizada]) .ll-hablar svg{display:none}
+  .ll-live[data-modo="flotante"][data-pendiente]:not([data-minimizada]):not([data-en-carta]) .ll-modo,.ll-live[data-modo="flotante"][data-pendiente]:not([data-minimizada])[data-hablar]:not([data-en-carta]) .ll-silenciar{display:none}
+  /* minimizada, la ventana es solo su cabecera (estado, tiempo y botones); «Restaurar» la despliega. */
+  .ll-panel[data-minimizada]{gap:0;padding:4px 8px}
+  .ll-panel[data-minimizada] .ll-cuerpo{display:none}
+  .ll-live[data-minimizada] .ll-cab{min-height:40px;flex-wrap:nowrap;gap:6px}
+  .ll-live[data-minimizada] .ll-modo{display:none} /* a pantalla completa se va desde la ventana restaurada, o con un clic en la cabecera */
+  .ll-live[data-minimizada] .ll-cab{cursor:pointer}
+  .ll-live[data-minimizada] .ll-estado{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ll-live[data-minimizada] .btn{width:36px;height:36px;min-height:36px;min-width:36px;padding:0;justify-content:center;border-radius:50%;flex:none}
+  .ll-live[data-minimizada] .btn.ll-cab-deshacer,.ll-live[data-minimizada] .btn.ll-hablar{width:auto;padding:0 10px;border-radius:18px}
+  .ll-live[data-minimizada] .btn .ll-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media (max-height:700px){
+  .ll-panel{max-height:58vh;max-height:58dvh;padding-top:8px}
+  .ll-cab{min-height:40px}
+  .ll-q{font-size:15px}
+}
+
+/* la llamada con Gemini Live. El panel es la hoja de siempre; dentro, la transcripción en
+   vivo y una línea por encargo con «Abrir» y «Parar». */
+.ll-live .ll-cuerpo{gap:8px}
+.ll-live-texto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:34vh;max-height:34dvh;overflow:auto;overscroll-behavior:contain}
+.ll-live-linea{margin:0;font-size:13.5px;line-height:1.35;overflow-wrap:anywhere}
+.ll-live-linea b{font-weight:600}
+.ll-live-linea.de-usuario{color:var(--muted)}
+.ll-live-linea.de-ia{color:var(--text)}
+.ll-live-nota{margin:0;color:var(--accent);font-size:12.5px}
+.ll-live-encargos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ll-live-encargos:empty{display:none}
+.ll-live-encargo{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:40px;padding:4px 0;border-top:1px solid var(--line);font-size:13px}
+.ll-live-encargo-t{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.ll-live-encargo-t small{color:var(--muted);font-size:12px}
+.ll-live-abrir,.ll-live-parar{min-height:32px;padding:4px 8px;margin:-4px 0;border-radius:6px;font-size:13px;font-weight:500;color:var(--accent)}
+.ll-live-parar{color:var(--peligro-texto)}
+.ll-live-abrir:hover,.ll-live-parar:hover{background:var(--hover)}
+.ll-silenciar{min-height:40px;padding:6px 14px;font-size:13px}
+.ll-silenciar.activo{color:var(--peligro-texto);border-color:var(--urgent);background:var(--urgent-soft)}
+.ll-live-ver{align-self:flex-start;min-height:32px;padding:4px 0;font-size:12.5px;font-weight:500;color:var(--muted);background:none;border:0;cursor:pointer}
+.ll-live-ver:hover{color:var(--text)}
+.ll-live-guardada{font-size:12.5px;color:var(--muted);align-self:center}
+.ll-live .ll-cab{flex-wrap:wrap}
+
+/* sin cascos. «Hablar» corta a la IA (solo aparece mientras suena y sin cascos); «Tengo cascos» cambia el modo de audio. */
+.ll-live .btn.ll-hablar{gap:6px;min-height:40px;padding:6px 14px;font-size:13px}
+.ll-live .btn.ll-hablar[hidden],.ll-live .ll-cascos[hidden]{display:none}
+.ll-live .ll-cascos{align-self:flex-start;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:36px;padding:4px 12px;font-size:13px;text-align:left}
+.ll-live .ll-cascos small{flex:1 1 100%;font-size:12px;color:var(--muted);font-weight:400}
+.ll-live .ll-cascos[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+
+/* la llamada flotante y a pantalla completa. Mismos tokens y botones de bandeja/DESIGN.md. */
+.ll-live .ll-tiempo{flex:none;font:500 12px var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+.ll-live .ll-tiempo:empty{display:none}
+.ll-live .ll-ico{flex:none}
+.ll-live .btn.ll-modo{min-height:40px;min-width:40px;padding:6px 10px;font-size:13px}
+.ll-live .ll-silenciar,.ll-live .ll-colgar{gap:6px}
+.ll-live .btn.ll-min{min-height:40px;min-width:40px;padding:6px 10px;font-size:13px}
+.ll-live .ll-min .ll-t{display:none}
+.ll-live .ll-min[hidden]{display:none}
+@media (max-width:760px){.ll-live .ll-min{display:none}} /* en el móvil la flotante ya es una pastilla */
+.ll-live .ll-modo .ll-t{display:none} /* en la hoja el botón de tamaño es solo el icono */
+.ll-live-tarjeta{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.ll-live-tarjeta[hidden]{display:none}
+.ll-live-rotulo{font-size:12px;color:var(--muted)}
+
+/* Pantalla completa (móvil y PC): la transcripción y la tarjeta ocupan lo que sobra; la cabecera se queda arriba. */
+.ll-panel.ll-live[data-modo="completa"]{inset:0;z-index:90;max-width:none;max-height:none;height:100vh;height:100dvh;margin:0;gap:0;padding:calc(8px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px));border:0;border-radius:0;box-shadow:none;overflow:hidden}
+.ll-live[data-modo="completa"] .ll-cab{flex:none;border-bottom:1px solid var(--line);padding-bottom:8px}
+.ll-live[data-modo="completa"] .ll-cuerpo{flex:1 1 auto;min-height:0;padding-top:12px;overflow:auto;overscroll-behavior:contain}
+.ll-live[data-modo="completa"] .ll-live-texto{max-height:none;flex:0 1 auto;min-height:64px;overflow:auto}
+/* la transcripción se ancla al pie (como un chat): con pocos turnos el hueco queda arriba, bajo la tarjeta, y lo último
+   que se dijo está junto a los controles. Con muchos, el espacio se acaba y la lista hace scroll sola. */
+.ll-live[data-modo="completa"] .ll-live-etiqueta:not([hidden]){margin-top:auto;padding-top:12px}
+.ll-live[data-modo="completa"] .ll-live-texto:empty{min-height:0}
+.ll-live[data-modo="completa"] .ll-cuerpo:has(.ll-live-etiqueta[hidden]) .ll-cascos{margin-top:auto}
+.ll-live[data-modo="completa"] .ll-live-tarjeta,.ll-live[data-modo="completa"] .ll-cascos{flex:none}
+.ll-live[data-modo="completa"] .ll-live-linea{font-size:14.5px}
+/* Revisión de diseño: la tarjeta primero, la transcripción con su etiqueta, la hora de cada turno y aire entre turnos;
+   «Tengo cascos» es un ajuste y va al final, a todo el ancho. */
+.ll-live[data-modo="completa"] .ll-live-tarjeta{margin-bottom:8px}
+.ll-ops li.elegida{flex-wrap:wrap;margin:0 -8px;padding:7px 8px;border-radius:8px;border:1px solid var(--accent);background:var(--hover);font-weight:600}
+/* las marcas A-C como en el Mazo: un círculo de 26 px (acento suave; con acento pleno si es la elegida) y «Tú decides» con el círculo vacío. */
+.ll-live .ll-num{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--text);font:600 12.5px var(--font)}
+.ll-live .ll-num-vacia{background:transparent;border:1.5px solid var(--line)}
+.ll-live .ll-ops li{align-items:center;gap:10px;min-height:44px}
+.ll-live .ll-ops li.elegida{align-items:center}
+.ll-live .ll-ops li.elegida .ll-num{background:var(--accent);color:var(--on-accent)}
+.ll-mas{list-style:none;margin:0;padding:0}
+.ll-mas li{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ll-mas .ll-op{display:flex;flex-direction:column;gap:1px}
+/* «Tú decides» dicho por voz: la fila se marca como una opción elegida, con la cuenta atrás debajo. */
+.ll-mas li.elegida{flex-wrap:wrap;margin:0 -8px;padding:7px 8px;border:1px solid var(--accent);border-radius:8px;background:var(--hover);font-weight:600}
+.ll-mas li.elegida .ll-num-vacia{background:var(--accent);border-color:var(--accent)}
+.ll-mas li.elegida .ll-op{flex:1 1 0}
+.ll-mas small{font-size:12px;color:var(--muted);font-weight:400}
+.ll-dilo{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.ll-ops li .ll-op{flex:1 1 auto}
+.ll-live-rec{flex:none;padding:1px 8px;border-radius:999px;background:var(--accent-soft);font-size:11.5px;font-weight:600;color:var(--text)}
+.ll-live-se-hace{flex:1 1 100%;padding-left:36px;font:500 12px var(--mono);color:var(--muted)}
+.ll-live-pend{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;font-size:13px;color:var(--muted)}
+.ll-live-nota{margin:0;font-size:13px;color:var(--muted)}
+.ll-live-valorar{align-self:flex-start;min-height:44px}
+.ll-live-deshacer{min-height:36px;text-transform:none;letter-spacing:0}
+.ll-live-pend-suelto{margin-top:0;padding-top:8px;border-top:1px solid var(--line);font-weight:500}
+.ll-live[data-modo="completa"] .ll-live-texto{gap:12px;padding-top:16px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 16px);mask-image:linear-gradient(to bottom,transparent 0,#000 16px)} /* la primera línea no se corta a media altura: nace bajo el degradado */
+.ll-live-etiqueta{margin:0;font-size:12px;color:var(--muted)}
+.ll-live-etiqueta[hidden]{display:none}
+.ll-live-hora{display:none;margin-right:8px;font:500 11.5px var(--mono);font-variant-numeric:tabular-nums;color:var(--hora)} /* «ahora», «hace 3 min»: nunca una hora de reloj junto al «00:01» de la llamada */
+.ll-live[data-modo="completa"] .ll-live-hora{display:inline}
+.ll-live[data-modo="completa"] .ll-cascos{order:10;align-self:stretch;margin-top:4px}
+.ll-live[data-modo="completa"] .ll-live-encargos,.ll-live[data-modo="completa"] .ll-pie{flex:none}
+body.ll-completa{overflow:hidden}
+
+/* La pestaña flotante del móvil: una pastilla fina pegada abajo, con el Mazo y las demás vistas a la vista encima.
+   Solo estado, tiempo y los tres botones; el resto de la hoja (avisos, encargos…) queda en la pantalla completa. */
+@media (max-width:760px){
+  .ll-panel.ll-live[data-modo="flotante"]{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:75;max-width:none;max-height:none;overflow:visible;gap:0;padding:4px 8px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .ll-live[data-modo="flotante"] .ll-cuerpo{display:none}
+  .ll-live[data-modo="flotante"] .ll-cab{min-height:48px;gap:8px;cursor:pointer}
+  .ll-live[data-modo="flotante"] .btn{width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%}
+  .ll-live[data-modo="flotante"] .btn.ll-cab-deshacer{width:auto;min-width:44px;padding:0 12px;border-radius:22px;flex:none}
+  /* Con algo retenido el sitio es del estado: sin el hueco vacío y con los huecos justos cabe un nombre corto entero. */
+  .ll-live[data-modo="flotante"][data-pendiente] .ll-cab{gap:6px}
+  .ll-live[data-modo="flotante"][data-pendiente] .spacer{display:none}
+  .ll-live[data-modo="flotante"][data-pendiente] .btn.ll-cab-deshacer{padding:0 10px}
+  .ll-live[data-modo="flotante"][data-pendiente] .ll-estado{flex:1}
+  .ll-live[data-modo="flotante"][data-pendiente] .ll-tiempo,.ll-live[data-modo="flotante"][data-pendiente] .ll-silenciar,.ll-live[data-modo="flotante"][data-pendiente]:not([data-en-carta]) .ll-modo{display:none}
+  .ll-live[data-modo="flotante"] .btn.ll-hablar{width:auto;min-width:44px;padding:0 14px;border-radius:22px;flex:none}
+  .ll-live .ll-hablar svg{display:none} /* en el móvil cabe solo la palabra */
+  /* Con «Hablar» a la vista la cabecera no salta de fila: en la pastilla el punto de color ya dice el estado; a pantalla completa sobra el reloj. */
+  .ll-live[data-modo="completa"] .ll-cab{flex-wrap:nowrap}
+  .ll-live[data-modo="completa"] .ll-estado{flex:none;white-space:nowrap}
+  .ll-live[data-modo="completa"] .ll-cab{gap:6px}
+  .ll-live .ll-colgar{min-height:44px}
+  .ll-live[data-modo="completa"] .ll-colgar{padding:6px 10px}
+  .ll-live[data-modo="flotante"][data-hablar] .ll-estado,.ll-live[data-modo="completa"][data-hablar] .ll-tiempo{display:none}
+  .ll-live[data-modo="flotante"] .ll-cab{flex-wrap:nowrap}
+  .ll-live[data-modo="flotante"] .ll-estado{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ll-live[data-modo="flotante"] .btn .ll-t,.ll-live[data-modo="hoja"] .ll-modo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .ll-live[data-modo="flotante"] .ll-colgar:hover{background:var(--urgent-soft)}
+  /* A pantalla completa en el móvil, silenciar y tamaño son solo icono para que quepa «Colgar» con su texto en la misma fila. */
+  .ll-live[data-modo="completa"] .ll-silenciar,.ll-live[data-modo="completa"] .ll-modo{width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%}
+  .ll-live[data-modo="completa"] .ll-silenciar .ll-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  /* Las hojas de detalle (pregunta, juego de cartas) llevan sus botones abajo: la pastilla les deja ese hueco. */
+  body.ll-con-pastilla .pq-hoja{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  /* La app se encoge lo que ocupa la pastilla: no tapa los botones de abajo del Mazo ni el cuadro del chat. */
+  body.ll-con-pastilla #root{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+}
+@media (min-width:761px){
+  /* En el PC la pantalla completa no estira las líneas: la columna se queda en un ancho de lectura. */
+  .ll-live[data-modo="completa"] .ll-cab,.ll-live[data-modo="completa"] .ll-cuerpo{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
+  .ll-live .ll-modo .ll-t{display:none}
+}
+
+/* «MAZO · 3 DE 11» de la carta que se resume, el mismo que dice la voz */
+.ll-live-puesto{font-size:12px;letter-spacing:.04em;color:var(--muted)}
+/* la opción que la voz ha retenido, marcada en la tarjeta del Mazo */
+/* la opción que la voz va a elegir se marca en la carta del Mazo: su estilo vive en cartas.css (`.cj-op.voz-elegida`) */
+.cj-r.voz-elegida{outline:2px solid var(--accent);outline-offset:-2px}
+.ll-live .ll-cab-deshacer[hidden]{display:none}
+.ll-live[data-pendiente] .ll-estado{display:flex;min-width:0}
+.ll-pend-ini,.ll-pend-resta{flex:none;white-space:pre}
+.ll-pend-nombre{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:clip;white-space:pre} /* el «…» lo pone `ajustarNombre` */
+
+/* la ventana flotante se arrastra desde la cabecera (llamada-live.js); el toque corto sigue ampliándola en el móvil. */
+.ll-live[data-modo="flotante"] .ll-cab,.ll-live[data-modo="hoja"] .ll-cab{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.ll-live.ll-arrastrando .ll-cab{cursor:grabbing}
+.ll-live.ll-arrastrando{box-shadow:var(--shadow);transition:none}

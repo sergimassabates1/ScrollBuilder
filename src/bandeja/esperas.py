@@ -22,19 +22,46 @@ class Espera:
 RunDe = Callable[[str], dict[str, Any] | None]  # id de run → sus datos, o None si no existe
 
 
-def paso_de_pregunta(sesion: dict[str, Any], run: dict[str, Any] | None) -> dict[str, Any] | None:
+PENDIENTES_MAX = 20  # tope de preguntas sin contestar por conversación
+
+
+def ids_pendientes(pend: Any) -> list[str]:
+    """Los `tool_use_id` de las preguntas que espera la conversación, de la más antigua
+    a la más reciente: las anteriores del mismo run (`tambien`) y, la última, `tool`. Vacía si la
+    sesión no espera ninguna. `tool` sigue siendo la que ven los lectores de siempre."""
+    if not isinstance(pend, dict) or not pend.get("tool"):
+        return []
+    antes = pend.get("tambien")
+    ids = [str(i) for i in antes if isinstance(i, str) and i] if isinstance(antes, list) else []
+    tool = str(pend["tool"])
+    return [*[i for i in ids if i != tool][-PENDIENTES_MAX:], tool]
+
+
+def pendiente_sin(pend: Any, contestadas: Iterable[str]) -> dict[str, Any] | None:
+    """`preguntaPendiente` sin las preguntas `contestadas`: lo que sigue esperando la
+    conversación, o None si no queda ninguna (o si no contestó ninguna de las que esperaba)."""
+    ids = ids_pendientes(pend)
+    quitar = set(contestadas)
+    resto = [i for i in ids if i not in quitar]
+    if not resto or len(resto) == len(ids):
+        return None
+    base = {k: v for k, v in pend.items() if k not in ("tool", "tambien", "enTexto")}
+    return {**base, "tool": resto[-1], **({"tambien": resto[:-1]} if resto[:-1] else {})}
+
+
+def paso_de_pregunta(
+    sesion: dict[str, Any], run: dict[str, Any] | None, tool: str | None = None
+) -> dict[str, Any] | None:
     """El paso del run con la tarjeta de la pregunta pendiente de la sesión (`preguntaPendiente`),
-    o None si ya no está. Lo que pinta la Bandeja."""
+    o None si ya no está. Lo que pinta la Bandeja. `tool` pide otra de las pendientes;
+    sin él, la última."""
     pend = sesion.get("preguntaPendiente")
     if not isinstance(pend, dict) or not isinstance(run, dict):
         return None
+    buscada = tool if tool is not None else pend.get("tool")
     pasos = run.get("steps") or []
     return next(
-        (
-            p
-            for p in pasos
-            if isinstance(p, dict) and p.get("id") == pend.get("tool") and p.get("pregunta")
-        ),
+        (p for p in pasos if isinstance(p, dict) and p.get("id") == buscada and p.get("pregunta")),
         None,
     )
 

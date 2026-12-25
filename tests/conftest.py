@@ -3,11 +3,15 @@ el `opencode` ni las claves reales de la máquina."""
 
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 
 import pytest
+import temporales
 
 from bandeja import estrellas, github_estado, suscripciones
+
+# Temporales propios por sesión, antes de crear ninguno.
+temporales.aislar()
 
 # Un agente corre los tests con el entorno del núcleo (`BANDEJA_DB`, `SB_DATA_DIR`…), que
 # apunta a los datos reales. Ningún test los hereda, ni la config o los datos de la persona: lo que
@@ -54,12 +58,29 @@ estrellas.pedir_https = _sin_red  # ni suma estrellas en el servidor de verdad
 
 
 @pytest.fixture(autouse=True)
+def _config_no_se_hereda(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`main(["--config", …])` deja `BANDEJA_CONFIG` puesta y el test siguiente leía esa ruta (o la
+    configuración real del equipo). Cada test empieza sin ella y al acabar se restaura."""
+    monkeypatch.setenv("BANDEJA_CONFIG", "")
+    monkeypatch.delenv("BANDEJA_CONFIG")
+
+
+@pytest.fixture(autouse=True)
 def _idioma_de_serie() -> Iterator[None]:
     """El idioma es global del proceso (lo fija `crear_app`): que no pase al test siguiente."""
     yield
     from bandeja import i18n
 
     i18n.fijar("es")
+
+
+@pytest.fixture(autouse=True)
+def _claves_de_api_de_serie() -> Iterator[None]:
+    """El filtro de claves también es global del proceso."""
+    yield
+    from bandeja.entorno import quitar_claves_api
+
+    quitar_claves_api(False)
 
 
 @pytest.fixture(autouse=True)
@@ -128,3 +149,16 @@ def _dictado_log_aislado(
 def _github_del_equipo_fuera(monkeypatch: pytest.MonkeyPatch) -> None:
     """Un test no mira la sesión de `gh` ni las credenciales de git de la máquina."""
     monkeypatch.setattr(github_estado, "ejecutar", lambda *_a, **_k: (127, ""))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    """Con `SB_EXIGIR_NAVEGADOR=1` (el job `navegador` de la CI), saltarse un test por falta
+    de Playwright es un fallo (salía verde saltándose 300 de 311)."""
+    report = yield
+    exigido = os.environ.get("SB_EXIGIR_NAVEGADOR") == "1"
+    if exigido and report.skipped and "playwright" in str(report.longrepr).lower():
+        report.outcome = "failed"
+    return report
