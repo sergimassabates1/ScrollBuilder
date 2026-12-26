@@ -660,7 +660,7 @@
       if (V !== mia || V.elegido !== e) return;
       V.analisis = { ...V.analisis, dibujando: false };
       V.logoViejo = "";
-      V.error = frase(err);
+      V.error = err && err.status === 0 ? "Sin conexión con tu ordenador." : frase(err); // corta: va en la línea del logo
     }
     pintar();
     seguir();

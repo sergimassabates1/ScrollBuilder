@@ -28,7 +28,7 @@ Responde SOLO con un SVG, sin texto antes ni después y sin bloque de código. R
   engranaje, una bombilla o un cohete. Centrado, entre 20 y 80, y que se entienda a 24 píxeles.
 - Plano y geométrico, como el icono de una buena app: de 1 a 4 formas grandes, trazos de 6 o más,
   dos o tres colores planos con mucho contraste con el fondo. Cada forma significa algo: nada de
-  puntos ni adornos sueltos.
+  puntos ni adornos sueltos, y como mucho 6 piezas contando las repetidas.
 - Solo estas formas: g, path, circle, ellipse, rect, line, polygon y polyline. Colores en #rrggbb.
   Nada de texto, degradados, filtros, estilos, clases, enlaces ni imágenes."""
 
