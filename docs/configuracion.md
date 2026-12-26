@@ -109,6 +109,8 @@ quedó en marcha sin nadie ni entrega, «Nadie la está trabajando ahora». En l
 **La hago yo** con un toque. Una tarea sin `owner` es tuya. Las personales y los
 recordatorios no se dan.
 
+- **Todas / Solo lo prioritario**, en cada proyecto encendido: con lo segundo solo empiezan solas las
+  urgentes y las altas, y las que hacen falta para llegar a ellas (de serie, todas).
 - A la vez: 1 (de serie), 2 o 3, contando las revisiones.
 - **Qué va primero:** en cada proyecto, la de más prioridad; a igualdad, la de fecha límite más cercana
   (sin fecha, detrás) y luego la más antigua. Las que fallaron la última vez van detrás de todas. Para

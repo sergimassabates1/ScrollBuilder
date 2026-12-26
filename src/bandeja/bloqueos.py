@@ -20,6 +20,8 @@ from bandeja.store import Doc, Store, VersionConflict
 COLECCION = "config"
 DOC = "bloqueos"
 MOTIVO = "en pausa: no empiezan tareas nuevas"
+DOC_NIVELES = "niveles"  # {niveles: {proyecto: "prioritarias" | "todas"}}
+PRIORITARIAS, TODAS = "prioritarias", "todas"
 
 
 @dataclass(frozen=True)
@@ -103,3 +105,29 @@ def guardar(
             if intento == 2:
                 raise
     raise AssertionError("inalcanzable")
+
+
+def solo_prioritarias(store: Store) -> frozenset[str]:
+    """Los proyectos donde la persona quiere que solo arranque lo prioritario."""
+    doc = store.get(COLECCION, DOC_NIVELES)
+    niveles = doc["data"].get("niveles") if doc else None
+    if not isinstance(niveles, dict):
+        return frozenset()
+    return frozenset(str(s) for s, n in niveles.items() if n == PRIORITARIAS)
+
+
+def fijar_prioritarias(store: Store, scope: str, activo: bool, ahora: datetime, por: str) -> None:
+    """Pone o quita «solo lo prioritario» en un proyecto; no toca el de los demás."""
+    nivel = PRIORITARIAS if activo else TODAS
+    for intento in (1, 2):
+        doc = store.get(COLECCION, DOC_NIVELES)
+        datos = dict(doc["data"]) if doc else {}
+        previos = datos.get("niveles")
+        datos["niveles"] = {**(previos if isinstance(previos, dict) else {}), scope: nivel}
+        datos["lastAction"] = {"at": iso(ahora), "by": por, "summary": f"{scope}: {nivel}"}
+        try:
+            store.set(COLECCION, DOC_NIVELES, datos, doc["version"] if doc else None)
+            return
+        except VersionConflict:
+            if intento == 2:
+                raise
