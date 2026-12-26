@@ -703,6 +703,13 @@ def test_una_tarea_automatica_no_se_salta_solo_lo_prioritario(
     assert baja and baja["data"]["priority"] == 3
 
 
+def test_un_proyecto_mal_escrito_no_deja_a_las_automaticas_sin_escribir(frenado: Mundo) -> None:
+    """Con «solo lo prioritario», una sola tarea así tumbaba cualquier entrega."""
+    frenado.tarea("RARA", scope=["web"])
+    bloqueos.fijar_prioritarias(frenado.store, "web", True, frenado.ahora, "yo")
+    assert cli_tablero._comprobar_manos(frenado.store, [_escribir("tasks", "AUTO", title="Otro")])
+
+
 @pytest.mark.parametrize(
     "lote",
     [
