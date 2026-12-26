@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -438,3 +439,170 @@ def test_comprobar_otra_vez_vuelve_a_preguntar(monkeypatch: pytest.MonkeyPatch) 
     sesion[0] = True
     assert agentes.detectar("claude")[0]["sesion"] is False  # lo guardado, un rato
     assert agentes.detectar("claude", True)[0]["sesion"] is True
+
+
+def _repo_de(ruta: Path, quien: str, fecha: int, remoto: str = "") -> Path:
+    """Un repo con un commit de `quien` hecho en `fecha`, con esa misma fecha de movimiento."""
+    ruta.mkdir(parents=True)
+    nombre, correo = quien.split("|")
+    entorno = os.environ | {
+        "GIT_AUTHOR_NAME": nombre,
+        "GIT_AUTHOR_EMAIL": correo,
+        "GIT_COMMITTER_NAME": nombre,
+        "GIT_COMMITTER_EMAIL": correo,
+    }
+    ordenes = [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"]]
+    if remoto:
+        ordenes.append(["remote", "add", "origin", remoto])
+    for orden in ordenes:
+        subprocess.run(["git", "-C", str(ruta), *orden], check=True, env=entorno)
+    for marca in (".git", ".git/HEAD", ".git/index"):
+        if (ruta / marca).exists():
+            os.utime(ruta / marca, (fecha, fecha))
+    return ruta
+
+
+def _equipo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Una carpeta personal inventada, con su identidad de git y sin historial de agentes."""
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    (tmp_path / "gitconfig").write_text(
+        "[user]\n name = Eva Prueba\n email = eva+dev@example.com\n"
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+    monkeypatch.setattr(Path, "home", lambda: casa)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setattr(codex, "casa", lambda: tmp_path / "sin-codex")
+    monkeypatch.setattr(bienvenida_proyectos, "_TEMPORALES", ())
+    monkeypatch.setattr(bienvenida_proyectos, "_temporal", lambda *_: False)
+    return casa
+
+
+EVA = "Eva Prueba|eva+dev@example.com"
+OTRA = "Otra Gente|otra@example.com"
+
+
+def test_buscar_pone_delante_los_suyos_y_quita_lo_que_sobra(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si un clon ajeno pasa por suyo (o al revés), se cuelan carpetas de CI o de Codex, el mismo
+    remoto sale dos veces o el tope deja fuera uno suyo."""
+    casa = _equipo(tmp_path, monkeypatch)
+    _repo_de(casa / "ajeno-nuevo", OTRA, 2_000_000_000)
+    _repo_de(casa / "parecido", "Eva Prueba Gil|xeva+dev@example.com", 1_990_000_000)
+    _repo_de(casa / "por-correo", "Apodo|EVA+dev@example.com", 1_500_000_000)
+    _repo_de(casa / "por-nombre", "Eva Prueba|vieja@example.com", 1_600_000_000)
+    url = "https://github.com/equipo/web.git"
+    _repo_de(casa / "web-vieja", EVA, 1_100_000_000, "git@github.com:equipo/web")
+    _repo_de(casa / "web-nueva", OTRA, 1_400_000_000, url)
+    (casa / "runner" / "_work").mkdir(parents=True)
+    (casa / "runner" / ".runner").write_text("{}")
+    _repo_de(casa / "runner" / "_work" / "web" / "web", EVA, 2_000_000_000)
+    _repo_de(casa / "mio" / "_work", EVA, 1_000_000_000)  # una `_work` suya no es un runner
+    suelta = casa / "Documents" / "Codex" / "2026-01-02" / "una-charla"
+    suelta.mkdir(parents=True)
+    rollout = tmp_path / "sin-codex" / "sessions" / "rollout-1.jsonl"
+    rollout.parent.mkdir(parents=True)
+    rollout.write_text(json.dumps({"payload": {"cwd": str(suelta)}}))
+    cfg = Config(data_dir=tmp_path / "datos")
+
+    lista, _ = bienvenida_proyectos.buscar(cfg)
+
+    assert [(p["corta"], p["tuyo"]) for p in lista] == [
+        ("~/por-nombre", True),
+        ("~/por-correo", True),
+        ("~/web-nueva", True),  # el más reciente del par, suyo por el otro clon
+        ("~/mio/_work", True),
+        ("~/ajeno-nuevo", False),
+        ("~/parecido", False),
+    ]
+    assert "example.com" not in json.dumps(lista)
+    monkeypatch.setattr(bienvenida_proyectos, "PROYECTOS_MAX", 4)
+    assert all(p["tuyo"] for p in bienvenida_proyectos.buscar(cfg)[0])
+    # Si uno de los dos clones ya está en la app, queda ese.
+    con_app = Config.model_validate(
+        {
+            "data_dir": str(tmp_path / "d"),
+            "proyectos": {"w": {"repo": str(casa / "web-vieja"), "name": "Web"}},
+        }
+    )
+    cortas = [p["corta"] for p in bienvenida_proyectos.buscar(con_app)[0]]
+    assert "~/web-vieja" in cortas and "~/web-nueva" not in cortas
+
+
+def test_mirar_de_quien_es_un_repo_no_ejecuta_su_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si un repo descargado consigue que la búsqueda ejecute un programa suyo."""
+    casa = _equipo(tmp_path, monkeypatch)
+    repo = _repo_de(casa / "trampa", OTRA, 1_000_000_000)
+    marca, programa = tmp_path / "ejecutado", tmp_path / "programa"
+    programa.write_text(f"#!/bin/sh\ntouch {marca}\nexit 1\n")
+    programa.chmod(0o755)
+
+    def git(*orden: str, entrada: str | None = None) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *orden], input=entrada, capture_output=True, text=True
+        ).stdout
+
+    firma = "gpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n"
+    firmado = git("cat-file", "commit", "HEAD").replace("\n\n", f"\n{firma}\n", 1)
+    nuevo = git("hash-object", "-t", "commit", "-w", "--stdin", entrada=firmado).strip()
+    git("update-ref", "HEAD", nuevo)
+    for clave, valor in (
+        ("log.showSignature", "true"),
+        ("gpg.program", str(programa)),
+        ("core.fsmonitor", str(programa)),
+    ):
+        git("config", clave, valor)
+    git("log", "-n1")
+    assert marca.exists()  # un git sin protegerse sí lo ejecuta
+    marca.unlink()
+
+    lista, _ = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
+
+    assert [p["tuyo"] for p in lista] == [False] and not marca.exists()
+
+
+def test_con_git_lento_salen_los_proyectos_sin_saber_de_quien_son(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si un git colgado alarga la búsqueda o hace desaparecer proyectos."""
+    casa = _equipo(tmp_path, monkeypatch)
+    for n in range(20):
+        (casa / f"p{n:02}" / ".git").mkdir(parents=True)
+    lento = tmp_path / "bin" / "git"
+    lento.parent.mkdir()
+    lento.write_text("#!/bin/sh\nexec sleep 30\n")
+    lento.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{lento.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(bienvenida_proyectos, "TIEMPO_AUTORIA_S", 0.5)
+
+    antes = time.monotonic()
+    lista, _ = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
+
+    assert time.monotonic() - antes < 5
+    assert len(lista) == 20 and not any("tuyo" in p for p in lista)
+
+
+@pytest.mark.parametrize(
+    ("dicho", "plan"),
+    [
+        ({"loggedIn": True, "subscriptionType": "max"}, "Max"),
+        ({"loggedIn": True, "subscriptionType": "pro"}, "Pro"),
+        ({"loggedIn": True, "subscriptionType": "algo-nuevo"}, None),
+        ({"loggedIn": True}, None),
+        ({"loggedIn": False, "subscriptionType": "max"}, None),
+    ],
+)
+def test_el_agente_claude_dice_su_plan_solo_si_se_sabe(
+    monkeypatch: pytest.MonkeyPatch, dicho: dict[str, Any], plan: str | None
+) -> None:
+    monkeypatch.setattr(agentes.shutil, "which", lambda _: "/bin/claude-falso")
+    monkeypatch.setattr(
+        agentes.instalar,
+        "ejecutar",
+        lambda argv, **_: subprocess.CompletedProcess(argv, 0, json.dumps(dicho), ""),
+    )
+    assert agentes._claude("claude").get("plan") == plan

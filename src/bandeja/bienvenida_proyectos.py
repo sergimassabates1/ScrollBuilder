@@ -4,15 +4,23 @@ Claude Code o Codex.
 Del historial de esos programas solo salen dos cosas: la carpeta de trabajo y la fecha. Cada
 fichero se lee hasta dar con la carpeta, lo demás se descarta sin guardarlo ni devolverlo, y nada
 sale del equipo. Solo se llama al pedirlo la persona (`POST /api/bienvenida/proyectos`).
+
+Para saber si un repo es de la persona se mira con git su nombre, su correo, el remoto y si hay
+commits con esa autoría. Se compara aquí dentro: ni se devuelve ni se registra. Los repos pueden ser
+de cualquiera, así que git corre sin red y sin lo que su config local podría ejecutar.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
 import tempfile
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,14 +28,28 @@ from typing import Any
 from bandeja import codex, proyectos
 from bandeja.config import Config
 
-PROYECTOS_MAX = 50
+# Solo acota la respuesta: la pantalla pagina y busca, y los de la persona van delante.
+PROYECTOS_MAX = 500
 TIEMPO_GIT_S = 2.0
+# Para todos los git que miran de quién es cada repo, y para cada uno de ellos.
+TIEMPO_AUTORIA_S = 3.0
+TIEMPO_ORDEN_S = 1.5
+HILOS_GIT = 8
 TIEMPO_HISTORIAL_S = 4.0
 # Cuánto se lee de un fichero del historial buscando la carpeta.
 LINEAS_MAX = 40
 LINEA_MAX = 1024 * 1024
 FICHEROS_POR_CARPETA = 3
 _TEMPORALES = ("/tmp", "/var/tmp", "/private/tmp", "/private/var/folders")
+# Lo que la config de un repo ajeno podría ejecutar o pedir a la red, apagado por línea de órdenes.
+_GIT_SEGURO = (
+    "core.fsmonitor=false",
+    "core.hooksPath=/dev/null",
+    "log.showSignature=false",
+    "protocol.allow=never",
+)
+_FECHA_CODEX = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DE_RUNNER = ("_actions", "_temp", "_PipelineMapping")
 
 
 def casa_claude() -> Path:
@@ -155,13 +177,171 @@ def _temporal(ruta: Path, casa: Path) -> bool:
     return any(ruta.is_relative_to(Path(t).resolve()) for t in temporales)
 
 
+def _de_runner(ruta: Path) -> bool:
+    """Dentro de la carpeta `_work` de un runner de GitHub Actions."""
+    return any(
+        p.name == "_work"
+        and ((p.parent / ".runner").is_file() or any((p / d).is_dir() for d in _DE_RUNNER))
+        for p in (ruta, *ruta.parents)
+    )
+
+
+def _suelta_de_codex(ruta: Path, casa: Path) -> bool:
+    """Las carpetas sin git que Codex crea por fecha en `~/Documents/Codex`."""
+    base = casa / "Documents" / "Codex"
+    if not ruta.is_relative_to(base) or (ruta / ".git").exists():
+        return False
+    partes = ruta.relative_to(base).parts
+    return bool(partes) and _FECHA_CODEX.fullmatch(partes[0]) is not None
+
+
+def _git(repo: Path, limite: float, *orden: str) -> str | None:
+    """La salida de un git de solo lectura sobre `repo`; None si falla o no da tiempo."""
+    queda = min(TIEMPO_ORDEN_S, limite - time.monotonic())
+    if queda <= 0:
+        return None
+    fuera = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS")
+    entorno = {k: v for k, v in os.environ.items() if k not in fuera}
+    # Sin protocolos ni descargas a medida: un clon parcial no puede salir a la red.
+    entorno |= {"GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    seguro = [x for ajuste in _GIT_SEGURO for x in ("-c", ajuste)]
+    try:
+        r = subprocess.run(
+            ["git", "--no-pager", f"--git-dir={repo / '.git'}", *seguro, *orden],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            env=entorno,
+            stdin=subprocess.DEVNULL,
+            timeout=queda,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    # `config --get-regexp` sale con 1 cuando no hay nada que enseñar.
+    return r.stdout if r.returncode == 0 or (r.returncode == 1 and orden[0] == "config") else None
+
+
+def _mismo_remoto(url: str, repo: Path) -> str:
+    """La forma de comparar dos remotos: `equipo/camino`, sin protocolo, usuario ni `.git`."""
+    url = url.strip().rstrip("/").removesuffix(".git")
+    if m := re.match(r"[a-z+]+://(?:[^/@]*@)?([^/]*)(/.*)?$", url, re.IGNORECASE):
+        equipo, camino = m[1], m[2] or ""
+    elif m := re.match(r"(?:[^/@:]+@)?([^/:]{2,}):(.*)$", url):
+        equipo, camino = m[1], f"/{m[2]}"
+    else:
+        return os.path.normpath(repo / Path(url).expanduser())
+    return f"{equipo.lower()}{camino}" if equipo else os.path.normpath(camino)
+
+
+@dataclass
+class _Repo:
+    remoto: str | None = None
+    # Los patrones de `git log --author`; None si no se pudo leer la config.
+    autor: list[str] | None = None
+
+
+def _config(repo: Path, limite: float) -> _Repo:
+    patron = r"^(user\.(name|email)|remote\..*\.url)$"
+    salida = _git(repo, limite, "config", "-z", "--get-regexp", patron)
+    if salida is None:
+        return _Repo()
+    remotos: dict[str, str] = {}
+    autor: list[str] = []
+    for entrada in salida.split("\0"):
+        clave, _, valor = entrada.partition("\n")
+        if not valor.strip():
+            continue
+        if clave.startswith("remote."):
+            remotos[clave[len("remote.") : -len(".url")]] = valor
+            continue
+        literal = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", valor.strip())
+        autor.append(f"<{literal}>" if clave == "user.email" else f"^{literal} <")
+    url = remotos.get("origin") or (next(iter(remotos.values())) if len(remotos) == 1 else None)
+    return _Repo(_mismo_remoto(url, repo) if url else None, autor)
+
+
+def _con_commits(repo: Path, datos: _Repo, limite: float) -> bool | None:
+    """¿Hay algún commit con su nombre o su correo? None si no se sabe."""
+    if datos.autor is None:
+        return None
+    if not datos.autor:
+        return False
+    autores = [f"--author={a}" for a in datos.autor]
+    orden = (
+        "log",
+        "--all",
+        "-n1",
+        "--format=%H",
+        "--no-show-signature",
+        "--no-mailmap",
+        "-E",
+        "-i",
+    )
+    salida = _git(repo, limite, *orden, *autores)
+    return None if salida is None else bool(salida.strip())
+
+
 def _iso(fecha: float) -> str:
     return datetime.fromtimestamp(fecha, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+@dataclass
+class _Hallado:
+    ruta: Path
+    fecha: float
+    fuentes: set[str]
+    scope: str | None = None
+    tuyo: bool | None = None
+
+
+def _mirar_autoria(hallados: list[_Hallado]) -> list[_Hallado]:
+    """Pone `tuyo` y junta los clones de un mismo remoto."""
+    limite = time.monotonic() + TIEMPO_AUTORIA_S
+    for h in hallados:
+        if h.fuentes & {"claude", "codex"}:
+            h.tuyo = True
+    repos = []
+    for h in hallados:
+        if (h.ruta / ".git").exists():
+            repos.append(h)
+        elif h.tuyo is None:
+            h.tuyo = False
+    with ThreadPoolExecutor(max_workers=HILOS_GIT) as hilos:
+        datos = dict(
+            zip(
+                (h.ruta for h in repos),
+                hilos.map(lambda h: _config(h.ruta, limite), repos),
+                strict=True,
+            )
+        )
+        dudosos = [h for h in repos if h.tuyo is None]
+        con = hilos.map(lambda h: _con_commits(h.ruta, datos[h.ruta], limite), dudosos)
+        for h, tuyo in zip(dudosos, con, strict=True):
+            h.tuyo = tuyo
+
+    clones: dict[str, list[_Hallado]] = {}
+    for h in hallados:
+        if (d := datos.get(h.ruta)) and d.remoto:
+            clones.setdefault(d.remoto, []).append(h)
+    sobran: set[Path] = set()
+    for grupo in clones.values():
+        # Manda el que ya está en la app y, si no, el usado más reciente (vienen en ese orden).
+        quedan = [h for h in grupo if h.scope] or grupo[:1]
+        for h in grupo:
+            if h in quedan:
+                continue
+            sobran.add(h.ruta)
+            quedan[0].fecha = max(quedan[0].fecha, h.fecha)
+            quedan[0].fuentes |= h.fuentes
+            quedan[0].tuyo = True if h.tuyo else quedan[0].tuyo
+    return [h for h in hallados if h.ruta not in sobran]
+
+
 def buscar(cfg: Config, config_ruta: Path | None = None) -> tuple[list[dict[str, Any]], bool]:
-    """Los proyectos que se pueden elegir, el más reciente primero. Los ya añadidos salen con su
-    `scope`. El segundo valor dice si se acabó el tiempo antes de mirarlo todo."""
+    """Los proyectos que se pueden elegir: primero los de la persona y, dentro de cada grupo, el más
+    reciente. Los ya añadidos salen con su `scope`. El segundo valor dice si se acabó el tiempo
+    antes de mirarlo todo; a los que no dio tiempo a mirar de quién son les falta `tuyo`."""
     casa = Path.home().resolve()
     git, incompleto = proyectos.repos_git(casa, TIEMPO_GIT_S)
     claude, a_medias = historial_claude(time.monotonic() + TIEMPO_HISTORIAL_S / 2)
@@ -187,26 +367,34 @@ def buscar(cfg: Config, config_ruta: Path | None = None) -> tuple[list[dict[str,
     # Una carpeta sin git que contiene otros proyectos es la carpeta donde se guardan, no uno.
     madres = {m for ruta in hallados for m in ruta.parents}
     anadidos = {Path(s.repo).expanduser().resolve(): sid for sid, s in cfg.scopes.items()}
-    out: list[dict[str, Any]] = []
+    validos: list[_Hallado] = []
     for ruta, (fecha, fuentes) in sorted(hallados.items(), key=lambda x: (-x[1][0], str(x[0]))):
         if _temporal(ruta, casa) or (ruta in madres and not (ruta / ".git").exists()):
             continue
         scope = anadidos.get(ruta)
         if scope is None:
+            if _de_runner(ruta) or _suelta_de_codex(ruta, casa):
+                continue
             try:
                 proyectos.validar_ruta(cfg, str(ruta), config_ruta)
             except ValueError:
                 continue
+        validos.append(_Hallado(ruta, fecha, fuentes, scope))
+
+    validos = _mirar_autoria(validos)
+    validos.sort(key=lambda h: (not h.tuyo, -h.fecha, str(h.ruta)))
+    out: list[dict[str, Any]] = []
+    for h in validos[:PROYECTOS_MAX]:
         ficha: dict[str, Any] = {
-            "ruta": str(ruta),
-            "nombre": cfg.scopes[scope].name if scope else ruta.name,
-            "corta": proyectos.corta(ruta, casa),
-            "fuentes": [f for f in ("claude", "codex", "git") if f in fuentes],
-            "ultimo": _iso(fecha),
+            "ruta": str(h.ruta),
+            "nombre": cfg.scopes[h.scope].name if h.scope else h.ruta.name,
+            "corta": proyectos.corta(h.ruta, casa),
+            "fuentes": [f for f in ("claude", "codex", "git") if f in h.fuentes],
+            "ultimo": _iso(h.fecha),
         }
-        if scope:
-            ficha["scope"] = scope
+        if h.tuyo is not None:
+            ficha["tuyo"] = h.tuyo
+        if h.scope:
+            ficha["scope"] = h.scope
         out.append(ficha)
-        if len(out) == PROYECTOS_MAX:
-            break
     return out, incompleto

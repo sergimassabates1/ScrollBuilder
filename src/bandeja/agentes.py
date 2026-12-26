@@ -21,18 +21,32 @@ from bandeja import codex, instalar, opencode
 TTL_S = 60.0
 ESPERA_S = 10.0
 
+# Lo que dice `subscriptionType` → cómo se llama el plan. Uno que no esté aquí no se enseña.
+PLANES = {
+    "pro": "Pro",
+    "max": "Max",
+    "max_5x": "Max 5x",
+    "max_20x": "Max 20x",
+    "team": "Team",
+    "enterprise": "Enterprise",
+}
+
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
 
 def _claude(programa: str) -> dict[str, Any]:
     ruta = shutil.which(programa)
     sesion: bool | None = None
+    plan: str | None = None
     if ruta:
         with contextlib.suppress(OSError, subprocess.SubprocessError, ValueError, AttributeError):
             r = instalar.ejecutar([ruta, "auth", "status"], timeout=ESPERA_S)
-            dicho = json.loads(r.stdout).get("loggedIn")
+            datos = json.loads(r.stdout)
+            dicho = datos.get("loggedIn")
             sesion = dicho if isinstance(dicho, bool) else None
-    return {"instalado": ruta is not None, "sesion": sesion}
+            tipo = datos.get("subscriptionType")
+            plan = PLANES.get(tipo.lower()) if sesion and isinstance(tipo, str) else None
+    return {"instalado": ruta is not None, "sesion": sesion} | ({"plan": plan} if plan else {})
 
 
 def _codex(refrescar: bool = False) -> dict[str, Any]:
@@ -47,7 +61,8 @@ def _antigravity() -> bool:
 
 
 def detectar(claude_bin: str = "claude", refrescar: bool = False) -> list[dict[str, Any]]:
-    """`[{id, nombre, instalado, sesion}]`, guardado un rato: preguntar lanza programas."""
+    """`[{id, nombre, instalado, sesion}]` (Claude, además `plan` si se sabe), guardado un rato:
+    preguntar lanza programas."""
     visto = _cache.get(claude_bin)
     if visto and not refrescar and time.monotonic() - visto[0] < TTL_S:
         return visto[1]
