@@ -385,7 +385,7 @@
             h("span", { class: `bv-estado ${clase}` }, a.plan ? `${texto} · ${a.plan}` : texto));
         })),
       ayudaClaude(),
-      h("p", { class: "bv-legal" }, "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía."),
+      h("p", { class: "bv-legal" }, "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos."),
     ], [boton("Buscar mis proyectos", buscar, { pri: true, f: /*id*/"buscar" })]];
   }
 
@@ -411,14 +411,17 @@
     const filas = h("ul", { class: "bv-filas", "aria-label": "Tus proyectos" });
     const cuantos = h("p", { class: muchos ? "bv-nota bv-cuantos" : "bv-oculto", role: "status", "aria-live": "polite" });
     const numero = h("span", { class: "bv-pagina" });
+    // La página se dice solo al pasarla: al escribir ya se oye el recuento.
+    const dicha = h("p", { class: "bv-oculto bv-dicha", "aria-live": "polite" });
     const pasar = (paso) => (ev) => {
       if (ev.currentTarget.getAttribute("aria-disabled") === "true") return;
       V.pagina += paso;
       refrescar();
+      dicha.textContent = numero.textContent;
     };
     // `aria-disabled` y no `disabled`: un botón apagado de verdad suelta el foco.
-    const anterior = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"anterior", onclick: pasar(-1) }, "‹ Anterior");
-    const siguiente = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"siguiente", onclick: pasar(1) }, "Siguiente ›");
+    const anterior = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"anterior", onclick: pasar(-1) }, /*tr*/"‹ Anterior");
+    const siguiente = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"siguiente", onclick: pasar(1) }, /*tr*/"Siguiente ›");
     const paginas = h("nav", { class: "bv-paginas", "aria-label": "Páginas" }, anterior, numero, siguiente);
 
     function refrescar() {
@@ -439,8 +442,8 @@
     refrescar();
     if (!muchos) return h("div", {}, cuantos, filas);
     const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": "Buscar por nombre o ruta", placeholder: "Buscar por nombre o ruta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
-    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; refrescar(); });
-    return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas);
+    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
+    return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas, dicha);
   }
 
   function proyectos() {

@@ -118,11 +118,18 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800 };
       }
       out.focoAlPaginar = await foco();
       await foto("lista-ultima");
+      const dicha = () => p.locator('.bv-dicha[aria-live="polite"]').evaluate((n) => n.textContent);
+      await p.locator('[data-f="filtro"]').fill("a");
+      await p.locator('[data-f="filtro"]').fill("");
+      out.dichas = [await dicha()];
+      while ((await siguiente.getAttribute("aria-disabled")) !== "true") await siguiente.click();
       await p.locator('[data-f="anterior"]').click();
       out.atras = await pagina();
+      out.dichas.push(await dicha());
       const busca = p.locator(".bv-busca");
       await busca.click();
       await busca.pressSequentially("CANCION");
+      out.dichas.push(await dicha());
       out.alBuscar = await pagina();
       out.focoAlBuscar = await foco();
       out.tildes = await nombres();
@@ -226,6 +233,12 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800 };
 
   if (caso === "ingles") {
     await p.locator('[data-f="buscar"]').click();
+    const busca = p.locator(".bv-busca");
+    await busca.waitFor();
+    const texto = (sel) => p.locator(sel).innerText();
+    out.lista = [await titulo(), await texto(".bv-proyectos .bv-sub"), await busca.getAttribute("placeholder"), await texto(".bv-cuantos"),
+      await texto('[data-f="anterior"]'), await texto(".bv-pagina"), await texto('[data-f="siguiente"]'), await p.locator(".bv-paginas").getAttribute("aria-label")];
+    await busca.fill("mi-tienda");
     await p.locator(".bv-proyecto", { hasText: "mi-tienda" }).click();
     out.legal2 = await p.locator(".bv-legal").innerText();
     await p.locator('[data-f="analizar"]').click();

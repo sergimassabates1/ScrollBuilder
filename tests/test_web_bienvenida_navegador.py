@@ -215,6 +215,8 @@ def test_elegir_entre_muchos_proyectos(
     assert res["paginas"] == [f"{n} de {paginas}" for n in range(1, paginas + 1)]
     assert res["recuento"] == f"{cuantos} proyectos"
     assert res["focoAlPaginar"] == "siguiente" and res["atras"] == f"{paginas - 1} de {paginas}"
+    # La página se dice al pasarla, y no al escribir.
+    assert res["dichas"] == ["", f"{paginas - 1} de {paginas}", ""]
     assert res["tildes"] == ["Canción-app"] and res["porRuta"] == ["mi-tienda"]
     assert res["alBuscar"] == "1 de 1" and res["focoAlBuscar"] == "filtro"
     assert res["nada"] == [0, "Ningún proyecto coincide con lo que buscas."]
@@ -224,11 +226,24 @@ def test_elegir_entre_muchos_proyectos(
 
 
 def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma="en")
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch, idioma="en")
     _agentes(monkeypatch)
+    for n in range(4):  # más de cinco: sale el buscador y las páginas
+        (casa / "proyectos" / f"web-{n}" / ".git").mkdir(parents=True)
     modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "ingles", 390)
     assert res["legal1"].startswith("I look at your git folders")
+    assert res["legal1"].endswith("without storing or sending them.")
+    assert res["lista"] == [
+        "Select 1 project",
+        "Yours first, newest to oldest.",
+        "Search by name or path",
+        "6 projects",
+        "\u2039 Previous",
+        "1 of 2",
+        "Next \u203a",
+        "Pages",
+    ]
     assert res["legal2"].startswith("To analyse it I send Claude (Anthropic)")
     assert res["boton"] == "Accept all 3 and open my Feed"
     assert res["posts"] == ["marca", "primer_paso"]

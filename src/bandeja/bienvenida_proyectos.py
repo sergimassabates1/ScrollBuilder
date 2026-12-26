@@ -13,12 +13,13 @@ de cualquiera, así que git corre sin red y sin lo que su config local podría e
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -27,6 +28,8 @@ from typing import Any
 
 from bandeja import codex, proyectos
 from bandeja.config import Config
+
+log = logging.getLogger(__name__)
 
 # Solo acota la respuesta: la pantalla pagina y busca, y los de la persona van delante.
 PROYECTOS_MAX = 500
@@ -258,27 +261,26 @@ def _config(repo: Path, limite: float) -> _Repo:
         literal = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", valor.strip())
         autor.append(f"<{literal}>" if clave == "user.email" else f"^{literal} <")
     url = remotos.get("origin") or (next(iter(remotos.values())) if len(remotos) == 1 else None)
-    return _Repo(_mismo_remoto(url, repo) if url else None, autor)
+    try:
+        remoto = _mismo_remoto(url, repo) if url else None
+    except (OSError, RuntimeError, ValueError):  # p. ej. `~alguien-que-no-existe/x.git`
+        remoto = None
+    return _Repo(remoto, autor)
 
 
-def _con_commits(repo: Path, datos: _Repo, limite: float) -> bool | None:
-    """¿Hay algún commit con su nombre o su correo? None si no se sabe."""
-    if datos.autor is None:
+def _es_suyo(repo: Path, datos: _Repo, limite: float) -> bool | None:
+    """Sí, si hay algún commit con su nombre o su correo, o si aún no hay ninguno (un `git init`
+    recién hecho). None si no se sabe."""
+    orden = ("log", "--all", "-n1", "--format=%H", "--no-show-signature", "--no-mailmap")
+    alguno = _git(repo, limite, *orden)
+    if alguno is None or datos.autor is None:
         return None
+    if not alguno.strip():
+        return True
     if not datos.autor:
         return False
     autores = [f"--author={a}" for a in datos.autor]
-    orden = (
-        "log",
-        "--all",
-        "-n1",
-        "--format=%H",
-        "--no-show-signature",
-        "--no-mailmap",
-        "-E",
-        "-i",
-    )
-    salida = _git(repo, limite, *orden, *autores)
+    salida = _git(repo, limite, *orden, "-E", "-i", *autores)
     return None if salida is None else bool(salida.strip())
 
 
@@ -295,8 +297,18 @@ class _Hallado:
     tuyo: bool | None = None
 
 
+def _sin_romper[T](mirar: Callable[[], T], si_falla: T) -> T:
+    """Lo raro de un repo no puede llevarse por delante la lista."""
+    try:
+        return mirar()
+    except Exception as e:
+        # Solo el tipo: el mensaje puede llevar rutas o direcciones.
+        log.warning("no se pudo mirar un repo: %s", type(e).__name__)
+        return si_falla
+
+
 def _mirar_autoria(hallados: list[_Hallado]) -> list[_Hallado]:
-    """Pone `tuyo` y junta los clones de un mismo remoto."""
+    """Pone `tuyo` y quita los clones ajenos que repiten remoto."""
     limite = time.monotonic() + TIEMPO_AUTORIA_S
     for h in hallados:
         if h.fuentes & {"claude", "codex"}:
@@ -311,12 +323,14 @@ def _mirar_autoria(hallados: list[_Hallado]) -> list[_Hallado]:
         datos = dict(
             zip(
                 (h.ruta for h in repos),
-                hilos.map(lambda h: _config(h.ruta, limite), repos),
+                hilos.map(lambda h: _sin_romper(lambda: _config(h.ruta, limite), _Repo()), repos),
                 strict=True,
             )
         )
         dudosos = [h for h in repos if h.tuyo is None]
-        con = hilos.map(lambda h: _con_commits(h.ruta, datos[h.ruta], limite), dudosos)
+        con = hilos.map(
+            lambda h: _sin_romper(lambda: _es_suyo(h.ruta, datos[h.ruta], limite), None), dudosos
+        )
         for h, tuyo in zip(dudosos, con, strict=True):
             h.tuyo = tuyo
 
@@ -326,15 +340,10 @@ def _mirar_autoria(hallados: list[_Hallado]) -> list[_Hallado]:
             clones.setdefault(d.remoto, []).append(h)
     sobran: set[Path] = set()
     for grupo in clones.values():
-        # Manda el que ya está en la app y, si no, el usado más reciente (vienen en ese orden).
-        quedan = [h for h in grupo if h.scope] or grupo[:1]
-        for h in grupo:
-            if h in quedan:
-                continue
-            sobran.add(h.ruta)
-            quedan[0].fecha = max(quedan[0].fecha, h.fecha)
-            quedan[0].fuentes |= h.fuentes
-            quedan[0].tuyo = True if h.tuyo else quedan[0].tuyo
+        # Solo se oculta el que se sabe que no es suyo y no está en la app. Si ninguno queda, el más
+        # reciente (vienen en ese orden).
+        quedan = [h for h in grupo if h.scope or h.tuyo is not False] or grupo[:1]
+        sobran.update(h.ruta for h in grupo if h not in quedan)
     return [h for h in hallados if h.ruta not in sobran]
 
 

@@ -486,8 +486,8 @@ OTRA = "Otra Gente|otra@example.com"
 def test_buscar_pone_delante_los_suyos_y_quita_lo_que_sobra(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Si un clon ajeno pasa por suyo (o al revés), se cuelan carpetas de CI o de Codex, el mismo
-    remoto sale dos veces o el tope deja fuera uno suyo."""
+    """Si un clon ajeno pasa por suyo (o al revés), se cuelan carpetas de CI o de Codex, un clon
+    ajeno repetido sigue saliendo o el tope deja fuera uno suyo."""
     casa = _equipo(tmp_path, monkeypatch)
     _repo_de(casa / "ajeno-nuevo", OTRA, 2_000_000_000)
     _repo_de(casa / "parecido", "Eva Prueba Gil|xeva+dev@example.com", 1_990_000_000)
@@ -496,6 +496,11 @@ def test_buscar_pone_delante_los_suyos_y_quita_lo_que_sobra(
     url = "https://github.com/equipo/web.git"
     _repo_de(casa / "web-vieja", EVA, 1_100_000_000, "git@github.com:equipo/web")
     _repo_de(casa / "web-nueva", OTRA, 1_400_000_000, url)
+    for nombre, fecha in (("copia-a", 1_200_000_000), ("copia-b", 1_300_000_000)):
+        _repo_de(casa / nombre, OTRA, fecha, "https://example.com/equipo/libreria")
+    subprocess.run(["git", "init", "-q", str(casa / "recien-creado")], check=True)
+    os.utime(casa / "recien-creado" / ".git", (900_000_000, 900_000_000))
+    os.utime(casa / "recien-creado" / ".git" / "HEAD", (900_000_000, 900_000_000))
     (casa / "runner" / "_work").mkdir(parents=True)
     (casa / "runner" / ".runner").write_text("{}")
     _repo_de(casa / "runner" / "_work" / "web" / "web", EVA, 2_000_000_000)
@@ -512,57 +517,132 @@ def test_buscar_pone_delante_los_suyos_y_quita_lo_que_sobra(
     assert [(p["corta"], p["tuyo"]) for p in lista] == [
         ("~/por-nombre", True),
         ("~/por-correo", True),
-        ("~/web-nueva", True),  # el más reciente del par, suyo por el otro clon
+        ("~/web-vieja", True),  # `web-nueva` es el mismo remoto y no tiene nada suyo
         ("~/mio/_work", True),
+        ("~/recien-creado", True),  # `git init` sin commits: de nadie más
         ("~/ajeno-nuevo", False),
         ("~/parecido", False),
+        ("~/copia-b", False),  # dos clones ajenos del mismo remoto: uno
     ]
     assert "example.com" not in json.dumps(lista)
     monkeypatch.setattr(bienvenida_proyectos, "PROYECTOS_MAX", 4)
     assert all(p["tuyo"] for p in bienvenida_proyectos.buscar(cfg)[0])
-    # Si uno de los dos clones ya está en la app, queda ese.
+    # El que ya está en la app sale siempre, aunque sea el ajeno.
+    monkeypatch.setattr(bienvenida_proyectos, "PROYECTOS_MAX", 500)
     con_app = Config.model_validate(
         {
             "data_dir": str(tmp_path / "d"),
-            "proyectos": {"w": {"repo": str(casa / "web-vieja"), "name": "Web"}},
+            "proyectos": {"w": {"repo": str(casa / "web-nueva"), "name": "Web"}},
         }
     )
     cortas = [p["corta"] for p in bienvenida_proyectos.buscar(con_app)[0]]
-    assert "~/web-vieja" in cortas and "~/web-nueva" not in cortas
+    assert "~/web-vieja" in cortas and "~/web-nueva" in cortas
+
+
+def test_dos_proyectos_de_la_misma_plantilla_salen_los_dos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si compartir `origin` hace desaparecer un proyecto de verdad."""
+    casa = _equipo(tmp_path, monkeypatch)
+    plantilla = "https://example.com/equipo/plantilla"
+    _repo_de(casa / "tienda", EVA, 1_000_000_000, plantilla)
+    _repo_de(casa / "gimnasio", EVA, 1_100_000_000, plantilla)
+    # Sin commits suyos todavía, pero trabajado con Codex.
+    usado = _repo_de(casa / "academia", OTRA, 900_000_000, plantilla)
+    _repo_de(casa / "sin-tocar", OTRA, 1_200_000_000, plantilla)
+    rollout = tmp_path / "sin-codex" / "sessions" / "rollout-1.jsonl"
+    rollout.parent.mkdir(parents=True)
+    rollout.write_text(json.dumps({"payload": {"cwd": str(usado)}}))
+
+    lista, _ = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
+
+    assert sorted(p["nombre"] for p in lista) == ["academia", "gimnasio", "tienda"]
+
+
+def test_un_repo_raro_no_tumba_la_busqueda(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si un remoto imposible, o cualquier fallo al mirar un repo, deja la lista sin él o vacía."""
+    casa = _equipo(tmp_path, monkeypatch)
+    _repo_de(casa / "normal", EVA, 1_000_000_000)
+    _repo_de(casa / "remoto-raro", EVA, 900_000_000, "~no-existe-este-usuario/x.git")
+    _repo_de(casa / "revienta", EVA, 800_000_000)
+    mirar = bienvenida_proyectos._config
+
+    def config(repo: Path, limite: float) -> Any:
+        if repo.name == "revienta":
+            raise RuntimeError("fallo inesperado")
+        return mirar(repo, limite)
+
+    monkeypatch.setattr(bienvenida_proyectos, "_config", config)
+
+    lista, _ = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
+
+    assert [(p["nombre"], p.get("tuyo")) for p in lista] == [
+        ("normal", True),
+        ("remoto-raro", True),
+        ("revienta", None),
+    ]
 
 
 def test_mirar_de_quien_es_un_repo_no_ejecuta_su_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Si un repo descargado consigue que la búsqueda ejecute un programa suyo."""
+    """Si un repo descargado consigue que la búsqueda ejecute un programa suyo: al verificar la
+    firma de un commit o al ir a la red a por un objeto que le falta."""
     casa = _equipo(tmp_path, monkeypatch)
-    repo = _repo_de(casa / "trampa", OTRA, 1_000_000_000)
+    firmado = _repo_de(casa / "firmado", EVA, 1_000_000_000)
+    parcial = _repo_de(casa / "parcial", OTRA, 900_000_000)
     marca, programa = tmp_path / "ejecutado", tmp_path / "programa"
     programa.write_text(f"#!/bin/sh\ntouch {marca}\nexit 1\n")
     programa.chmod(0o755)
 
-    def git(*orden: str, entrada: str | None = None) -> str:
+    def git(repo: Path, *orden: str, entrada: str | None = None) -> str:
         return subprocess.run(
             ["git", "-C", str(repo), *orden], input=entrada, capture_output=True, text=True
         ).stdout
 
+    # Un commit firmado a nombre de la persona: es el que `--author` llega a mirar.
     firma = "gpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n"
-    firmado = git("cat-file", "commit", "HEAD").replace("\n\n", f"\n{firma}\n", 1)
-    nuevo = git("hash-object", "-t", "commit", "-w", "--stdin", entrada=firmado).strip()
-    git("update-ref", "HEAD", nuevo)
+    crudo = git(firmado, "cat-file", "commit", "HEAD").replace("\n\n", f"\n{firma}\n", 1)
+    nuevo = git(firmado, "hash-object", "-t", "commit", "-w", "--stdin", entrada=crudo).strip()
+    git(firmado, "update-ref", "HEAD", nuevo)
+    for clave, valor in (("log.showSignature", "true"), ("gpg.program", str(programa))):
+        git(firmado, "config", clave, valor)
+    git(firmado, "config", "core.fsmonitor", str(programa))
+    # Un clon parcial con una rama que apunta a un objeto que no está: git iría a buscarlo.
+    (parcial / ".git" / "refs" / "heads" / "falta").write_text("1234567890" * 4 + "\n")
     for clave, valor in (
-        ("log.showSignature", "true"),
-        ("gpg.program", str(programa)),
-        ("core.fsmonitor", str(programa)),
+        ("core.repositoryformatversion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.url", str(tmp_path / "lejos")),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.uploadpack", str(programa)),
     ):
-        git("config", clave, valor)
-    git("log", "-n1")
-    assert marca.exists()  # un git sin protegerse sí lo ejecuta
-    marca.unlink()
+        git(parcial, "config", clave, valor)
+    for repo in (firmado, parcial):
+        git(repo, "log", "--all", "-n1")
+        assert marca.exists(), repo.name  # un git sin protegerse sí lo ejecuta
+        marca.unlink()
+
+    llamadas: list[tuple[list[str], dict[str, str]]] = []
+    correr = subprocess.run
+
+    def apuntar(argv: list[str], **opciones: Any) -> Any:
+        llamadas.append((argv, opciones["env"]))
+        return correr(argv, **opciones)
+
+    monkeypatch.setattr(bienvenida_proyectos.subprocess, "run", apuntar)
 
     lista, _ = bienvenida_proyectos.buscar(Config(data_dir=tmp_path / "datos"))
 
-    assert [p["tuyo"] for p in lista] == [False] and not marca.exists()
+    assert not marca.exists()
+    assert [(p["nombre"], p.get("tuyo")) for p in lista] == [("firmado", True), ("parcial", None)]
+    # Varias protecciones se cubren entre sí, o git no llega a usarlas con estas órdenes: quitar una
+    # sola no ejecuta nada hoy, así que además se comprueba que van todas.
+    for argv, entorno in llamadas:
+        assert {"core.fsmonitor=false", "core.hooksPath=/dev/null"} <= set(argv)
+        assert {"log.showSignature=false", "protocol.allow=never"} <= set(argv)
+        assert entorno["GIT_ALLOW_PROTOCOL"] == "" and entorno["GIT_NO_LAZY_FETCH"] == "1"
+        assert "log" not in argv or "--no-show-signature" in argv
 
 
 def test_con_git_lento_salen_los_proyectos_sin_saber_de_quien_son(
