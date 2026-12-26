@@ -83,6 +83,7 @@ def _agentes(monkeypatch: pytest.MonkeyPatch, claude: bool = True) -> None:
             "nombre": "Claude Code",
             "instalado": claude,
             "sesion": claude,
+            **({"plan": "Max"} if claude else {}),
         },
         {"id": "codex", "nombre": "Codex", "instalado": True, "sesion": True},
     ]
@@ -189,12 +190,60 @@ def test_el_recorrido_entero(
     assert [titulo, porque] == [paso["titulo"], paso["porque"]]
 
 
-def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma="en")
+@pytest.mark.parametrize("ancho", [390, 1280])
+@pytest.mark.parametrize("cuantos", [5, 6, 12])
+def test_elegir_entre_muchos_proyectos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cuantos: int, ancho: int
+) -> None:
+    """Si salen más de cinco de golpe, no se llega a alguno paginando o buscando, el foco se pierde
+    o la pantalla salta de alto."""
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch)
+    # Ya hay dos (`mi-tienda` y `blog`).
+    nombres = ["Canción-app"] + [f"web-{n}" for n in range(cuantos - 3)]
+    for nombre in nombres:
+        (casa / "proyectos" / nombre / ".git").mkdir(parents=True)
+    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "lista", ancho)
+    assert res["plan"] == "Listo · Max"
+    assert res["titulo"] == "Selecciona 1 proyecto"
+    assert res["vistos"] == cuantos and res["filas"] == 5
+    if cuantos == 5:
+        assert res["controles"] == 0
+        return
+    paginas = 2 if cuantos == 6 else 3
+    assert res["controles"] == 2
+    assert res["paginas"] == [f"{n} de {paginas}" for n in range(1, paginas + 1)]
+    assert res["recuento"] == f"{cuantos} proyectos"
+    assert res["focoAlPaginar"] == "siguiente" and res["atras"] == f"{paginas - 1} de {paginas}"
+    # La página se dice al pasarla, y no al escribir.
+    assert res["dichas"] == ["", f"{paginas - 1} de {paginas}", ""]
+    assert res["tildes"] == ["Canción-app"] and res["porRuta"] == ["mi-tienda"]
+    assert res["alBuscar"] == "1 de 1" and res["focoAlBuscar"] == "filtro"
+    assert res["nada"] == [0, "Ningún proyecto coincide con lo que buscas."]
+    assert len(set(res["altos"])) == 1
+    assert res["sinDesbordar"]
+    assert res["elegido"] == "¿Analizo Canción-app?"
+
+
+def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch, idioma="en")
+    _agentes(monkeypatch)
+    for n in range(4):  # más de cinco: sale el buscador y las páginas
+        (casa / "proyectos" / f"web-{n}" / ".git").mkdir(parents=True)
     modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "ingles", 390)
     assert res["legal1"].startswith("I look at your git folders")
+    assert res["legal1"].endswith("without storing or sending them.")
+    assert res["lista"] == [
+        "Select 1 project",
+        "Yours first, newest to oldest.",
+        "Search by name or path",
+        "6 projects",
+        "\u2039 Previous",
+        "1 of 2",
+        "Next \u203a",
+        "Pages",
+    ]
     assert res["legal2"].startswith("To analyse it I send Claude (Anthropic)")
     assert res["boton"] == "Accept all 3 and open my Feed"
     assert res["posts"] == ["marca", "primer_paso"]
