@@ -90,6 +90,58 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800 };
     out.legal1 = await p.locator(".bv-legal").innerText();
   }
 
+  if (caso === "lista") {
+    out.plan = await p.locator('[data-agente="claude"] .bv-estado').evaluate((n) => n.textContent);
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator(".bv-proyecto").first().waitFor();
+    out.titulo = await titulo();
+    out.filas = await p.locator(".bv-proyecto").count();
+    out.controles = await p.locator(".bv-busca, .bv-paginas").count();
+    const nombres = () => p.locator(".bv-proyecto b").allInnerTexts();
+    const pagina = () => p.locator(".bv-pagina").innerText();
+    const foco = () => p.evaluate(() => document.activeElement.getAttribute("data-f"));
+    const vistos = new Set(await nombres());
+    await foto("lista-1");
+    if (out.controles) {
+      // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
+      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
+      out.recuento = await p.locator('.bv-cuantos[aria-live="polite"]').innerText();
+      out.paginas = [await pagina()];
+      out.altos = [await alto()];
+      const siguiente = p.locator('[data-f="siguiente"]');
+      await siguiente.focus();
+      while ((await siguiente.getAttribute("aria-disabled")) !== "true") {
+        await p.keyboard.press("Enter");
+        out.paginas.push(await pagina());
+        out.altos.push(await alto());
+        for (const n of await nombres()) vistos.add(n);
+      }
+      out.focoAlPaginar = await foco();
+      await foto("lista-ultima");
+      await p.locator('[data-f="anterior"]').click();
+      out.atras = await pagina();
+      const busca = p.locator(".bv-busca");
+      await busca.click();
+      await busca.pressSequentially("CANCION");
+      out.alBuscar = await pagina();
+      out.focoAlBuscar = await foco();
+      out.tildes = await nombres();
+      out.altos.push(await alto());
+      await foto("lista-busqueda");
+      await busca.fill("proyectos/mi-tíenda");
+      out.porRuta = await nombres();
+      await busca.fill("no-existe");
+      out.nada = [await p.locator(".bv-proyecto").count(), await p.locator(".bv-cuantos").innerText()];
+      out.altos.push(await alto());
+      await foto("lista-sin-resultados");
+      out.sinDesbordar = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollWidth <= n.clientWidth);
+      await busca.fill("canción");
+      await p.locator(".bv-proyecto").click();
+      out.elegido = await titulo();
+    }
+    out.vistos = vistos.size;
+  }
+
   if (caso === "recorrido") {
     await foto("1-agentes");
     await p.locator('[data-f="buscar"]').click();

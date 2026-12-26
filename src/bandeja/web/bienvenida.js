@@ -8,6 +8,7 @@
   const PLUGIN = "p-lanza-tu-marca";
   const HUECO_MS = 400; // cada pieza se ve al menos este rato antes de la siguiente
   const CONSULTA_MS = 1000;
+  const POR_PAGINA = 5;
 
   const leer = () => { try { const x = JSON.parse(localStorage.getItem(CLAVE)); return x && typeof x === "object" ? x : null; } catch (_) { return null; } };
   const guardar = (x) => { try { localStorage.setItem(CLAVE, JSON.stringify(x)); } catch (_) { /* sin almacenamiento: la recarga empieza de cero */ } };
@@ -17,7 +18,7 @@
   let V = null; // lo abierto: null si no está en pantalla
 
   const nuevoEstado = (ctx) => ({
-    ctx, pantalla: "inicio", agentes: null, lista: null, incompleto: false, error: "", ocupado: false, elegido: null,
+    ctx, pantalla: "inicio", agentes: null, lista: null, filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
     analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", reloj: 0, ritmo: 0, vistas: new Set(),
     animadas: new Set(), abiertos: new Set(), plegado: true, sinRed: false, firma: "",
   });
@@ -220,8 +221,7 @@
 
   async function buscar() {
     const mia = V;
-    V.lista = null;
-    V.error = "";
+    Object.assign(V, { lista: null, filtro: "", pagina: 0, error: "" });
     ir(/*id*/"proyectos");
     try {
       const r = await api("/api/bienvenida/proyectos", { metodo: "POST", cuerpo: {} });
@@ -340,13 +340,17 @@
     const enObra = V.pantalla === "obra";
     V.saltar.hidden = V.pantalla === /*id*/"proyectos" || (enObra && !V.atascada && !!V.analisis && (acabado() || V.analisis.estado === "fallo"));
     V.saltar.textContent = enObra ? "Saltar" : "Empezar sin proyecto";
-    const foco = V.nodo.contains(document.activeElement) ? document.activeElement.getAttribute("data-f") : null;
+    const activo = V.nodo.contains(document.activeElement) ? document.activeElement : null;
+    const foco = activo && activo.getAttribute("data-f");
+    const cursor = activo && typeof activo.selectionStart === "number" ? [activo.selectionStart, activo.selectionEnd] : null;
     const [cuerpo, pie] = { inicio: inicio, proyectos: proyectos, aviso: aviso, obra: obra }[V.pantalla]();
     V.cuerpo.className = `bv-cuerpo bv-${V.pantalla}`;
     poner(V.cuerpo, ...cuerpo);
     poner(V.pie, ...pie);
     V.pie.hidden = !pie.filter(Boolean).length;
-    if (foco) { const n = V.nodo.querySelector(`[data-f="${foco}"]`); if (n) n.focus({ preventScroll: true }); }
+    const n = foco && V.nodo.querySelector(`[data-f="${foco}"]`);
+    if (n) n.focus({ preventScroll: true });
+    if (n && cursor && typeof n.selectionStart === "number") n.setSelectionRange(...cursor);
   }
 
   const titulo = (texto, sub) => [h("h1", { tabindex: "-1" }, texto), sub ? h("p", { class: "bv-sub" }, sub) : null];
@@ -377,7 +381,8 @@
       V.agentes === null ? h("p", { role: "status", class: "bv-nota" }, "Mirando qué agentes tienes…")
         : h("ul", { class: "bv-filas", "aria-label": "Agentes en tu ordenador" }, ...vistos.map((a) => {
           const [texto, clase] = estadoAgente(a);
-          return h("li", { class: "bv-agente", "data-agente": a.id }, h("b", {}, a.nombre), h("span", { class: `bv-estado ${clase}` }, texto));
+          return h("li", { class: "bv-agente", "data-agente": a.id }, h("b", {}, a.nombre),
+            h("span", { class: `bv-estado ${clase}` }, a.plan ? `${texto} · ${a.plan}` : texto));
         })),
       ayudaClaude(),
       h("p", { class: "bv-legal" }, "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía."),
@@ -392,6 +397,52 @@
   }
   const FUENTES = { claude: "Claude Code", codex: "Codex", git: "git" };
 
+  // Para buscar: sin mayúsculas ni tildes.
+  const llano = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  const fila = (p, n) => h("li", {},
+    h("button", { class: "bv-proyecto", type: "button", "data-f": `proyecto-${n}`, onclick: () => elegir(p) },
+      h("span", { class: "bv-p-nombre" }, h("b", {}, p.nombre), h("small", {}, p.corta)),
+      h("span", { class: "bv-p-dato" }, h("span", {}, hace(p.ultimo)), h("small", {}, (p.fuentes || []).map((f) => FUENTES[f] || f).join(" · ")))));
+
+  // Cinco por página. Escribir o pasar de página solo cambia las filas y el recuento: el foco y el cursor se quedan.
+  function listaProyectos() {
+    const muchos = V.lista.length > POR_PAGINA;
+    const filas = h("ul", { class: "bv-filas", "aria-label": "Tus proyectos" });
+    const cuantos = h("p", { class: muchos ? "bv-nota bv-cuantos" : "bv-oculto", role: "status", "aria-live": "polite" });
+    const numero = h("span", { class: "bv-pagina" });
+    const pasar = (paso) => (ev) => {
+      if (ev.currentTarget.getAttribute("aria-disabled") === "true") return;
+      V.pagina += paso;
+      refrescar();
+    };
+    // `aria-disabled` y no `disabled`: un botón apagado de verdad suelta el foco.
+    const anterior = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"anterior", onclick: pasar(-1) }, "‹ Anterior");
+    const siguiente = h("button", { class: "bv-enlace", type: "button", "data-f": /*id*/"siguiente", onclick: pasar(1) }, "Siguiente ›");
+    const paginas = h("nav", { class: "bv-paginas", "aria-label": "Páginas" }, anterior, numero, siguiente);
+
+    function refrescar() {
+      const busco = llano(V.filtro.trim());
+      const hay = busco ? V.lista.filter((p) => llano(p.nombre).includes(busco) || llano(p.corta).includes(busco)) : V.lista;
+      const total = Math.ceil(hay.length / POR_PAGINA);
+      V.pagina = Math.max(0, Math.min(V.pagina, total - 1));
+      const desde = V.pagina * POR_PAGINA;
+      poner(filas, ...hay.slice(desde, desde + POR_PAGINA).map((p, i) => fila(p, i)));
+      filas.hidden = !hay.length;
+      const texto = !hay.length ? "Ningún proyecto coincide con lo que buscas." : hay.length === 1 ? "1 proyecto" : /*tr*/`${hay.length} proyectos`;
+      if (cuantos.textContent !== texto) cuantos.textContent = texto;
+      numero.textContent = /*tr*/`${V.pagina + 1} de ${total}`;
+      paginas.style.visibility = total ? "" : /*id*/"hidden";
+      anterior.setAttribute("aria-disabled", String(V.pagina <= 0));
+      siguiente.setAttribute("aria-disabled", String(V.pagina >= total - 1));
+    }
+    refrescar();
+    if (!muchos) return h("div", {}, cuantos, filas);
+    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": "Buscar por nombre o ruta", placeholder: "Buscar por nombre o ruta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
+    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; refrescar(); });
+    return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas);
+  }
+
   function proyectos() {
     const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.texto });
     caja.addEventListener("input", () => { V.texto = caja.value; });
@@ -403,14 +454,9 @@
     let lista;
     if (V.lista === null) lista = h("p", { role: "status", class: "bv-nota" }, "Buscando en tu ordenador… (unos segundos)");
     else if (!V.lista.length) lista = h("p", { class: "bv-nota" }, "No veo ningún proyecto. Escribe la ruta de su carpeta o empieza sin proyecto.");
-    else {
-      lista = h("ul", { class: "bv-filas", "aria-label": "Tus proyectos" }, ...V.lista.map((p) => h("li", {},
-        h("button", { class: "bv-proyecto", type: "button", "data-f": /*id*/"proyecto", onclick: () => elegir(p) },
-          h("span", { class: "bv-p-nombre" }, h("b", {}, p.nombre), h("small", {}, p.corta)),
-          h("span", { class: "bv-p-dato" }, h("span", {}, hace(p.ultimo)), h("small", {}, (p.fuentes || []).map((f) => FUENTES[f] || f).join(" · ")))))));
-    }
+    else lista = listaProyectos();
     return [[
-      ...titulo("Elige un proyecto", V.lista && V.lista.length ? "El más reciente, primero." : null),
+      ...titulo("Selecciona 1 proyecto", V.lista && V.lista.length ? "Primero los tuyos, del más reciente al más antiguo." : null),
       error(),
       lista,
       V.incompleto ? h("p", { class: "bv-nota" }, "No me ha dado tiempo a mirar todo: si falta, escribe la ruta.") : null,
