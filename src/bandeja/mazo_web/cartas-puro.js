@@ -125,6 +125,7 @@
   function partirDetalle(c) {
     const filas = [], sueltas = [];
     for (const t of c.detalle || []) { const m = ETIQUETAS.exec(String(t)); if (m) filas.push({ k: m[1], v: m[2].trim() }); else sueltas.push(String(t)); }
+    filas.push(...(c.filas || [])); // las que un tipo ya da partidas (una por proyecto en el Rumbo)
     // Una carta redactada por el editor siempre enseña qué se hizo: si el equipo no lo contó, lo dice.
     if (c.editor === "publicada" && !c.dato.redaccion.fija) {
       const hicimos = /*tr*/"Hicimos";
@@ -269,9 +270,11 @@
     for (const [clave, fuente, elementos] of FUENTES) {
       for (const it of (elementos ? elementos(b) : b && Array.isArray(b[clave]) ? b[clave] : [])) {
         if (!it || !it.key || fuera.has(it.key)) continue;
-        const c = cartaDe(fuente, it);
-        if (c.tarea && tareaDe) { const t = tareaDe(c.tarea); if (t) c.cifras = cifrasConTarea(c, t, t.goal && objetivoDe ? objetivoDe(t.goal) : null); }
-        out.push(c);
+        try { // una carta mal formada se salta: las demás siguen
+          const c = cartaDe(fuente, it);
+          if (c.tarea && tareaDe) { const t = tareaDe(c.tarea); if (t) c.cifras = cifrasConTarea(c, t, t.goal && objetivoDe ? objetivoDe(t.goal) : null); }
+          out.push(c);
+        } catch (e) { console.warn("cartas: una carta mal formada no sale", it.key, e); }
       }
     }
     const ms = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
@@ -382,6 +385,13 @@
       return d > ahora ? /*tr*/`Si no contestas, hoy a las ${hora} sale «${op}»` : /*tr*/`Si no contestas, hoy sale «${op}»`;
     }
     return faltan === 1 ? /*tr*/`Si no contestas, mañana sale «${op}»` : /*tr*/`Si no contestas, el ${semana} ${num} sale «${op}»`;
+  }
+  // ¿Se puede ofrecer «Esto no me lo preguntes» para la pregunta `k` de `c`? Lo dice el PC (`regla`, con la misma lista que
+  // los vencimientos y el área de la tarea); sin ese dato, no.
+  function admiteRegla(c, k = 0) {
+    const p = (c.pasos || [])[k];
+    if (!p || p.informativo || p.permiso || (c.grupo ? tocaDe(c, k) : pideTocar(c))) return false;
+    return c.grupo ? p.regla === true : ((c.dato || {}).regla || [])[k] === true;
   }
   function pideTocar(c) {
     const it = (c && c.dato) || {};
@@ -513,7 +523,7 @@
     const primera = items[0];
     const pasos = [];
     items.forEach((c, de) => c.pasos.forEach((p, k) => pasos.push({
-      ...p, id: `${c.key}#${k}`, origen: c.key, de, toca: tocaDe(c, k), vence: (c.dato || {}).vence,
+      ...p, id: `${c.key}#${k}`, origen: c.key, de, en: k, regla: ((c.dato || {}).regla || [])[k] === true, toca: tocaDe(c, k), vence: (c.dato || {}).vence,
       // lo que se ve de cada pregunta (diapositiva): la primera de cada carta, con su título, su «para qué» y su detalle; las demás, su enunciado
       titulo: k === 0 ? c.titulo : p.pregunta, texto: k === 0 ? c.texto : "", detalle: k === 0 ? c.detalle : [], medios: k === 0 ? c.medios : [], cifras: k === 0 ? c.cifras : [],
     })));
@@ -566,7 +576,7 @@
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -18,7 +18,7 @@ const medir = (p) => p.evaluate(() => {
   const out = { errores: [], medidas: {} };
   for (const [ancho, alto] of [[390, 844], [375, 667]]) {
     const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
-    await ctx.addInitScript(() => { try { localStorage.setItem("sb-mazo-modo", "montones"); } catch (_) { /* sin almacenamiento */ } });
+    await ctx.addInitScript(() => { window.__sbMazoMontones = true; });
     const p = await ctx.newPage();
     p.setDefaultTimeout(15000);
     p.on("pageerror", (e) => out.errores.push(e.message));

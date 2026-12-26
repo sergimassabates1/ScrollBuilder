@@ -25,6 +25,7 @@ from bandeja.store import Store, VersionConflict
 COLECCION = "uso"
 DOC = "claude"
 HISTORIAL = "historial"
+DOC_LECTURA = "lectura"  # `uso/lectura`: {"apagada": bool}, lo que dice la config al arrancar
 DOC_SEMANAS = "semanas"  # `uso/semanas`: {"u": {resetsAt de la semana: % final 0-1}}
 VENTANA_SEMANAL = "seven_day"
 FRESCO_S = 15 * 60  # con un dato más viejo, la web pide un sondeo
@@ -252,6 +253,25 @@ def viejo(dato: dict[str, Any], ahora: datetime | None = None) -> bool:
     return (ahora - at).total_seconds() > FRESCO_S
 
 
+def con_clave() -> bool:
+    """Con clave de API no hay ventanas de suscripción y la lectura se pagaría: no se hace."""
+    return bool(scrubbed_env({}).get("ANTHROPIC_API_KEY"))
+
+
+def anotar_lectura(store: Store, encendida: bool) -> None:
+    """Deja en el store si la lectura de cuota está apagada, para que las pantallas lo digan."""
+    doc = store.get(COLECCION, DOC_LECTURA)
+    if (doc is None and not encendida) or (doc and doc["data"].get("apagada") == encendida):
+        with contextlib.suppress(VersionConflict):  # otro proceso lo está apuntando
+            version = doc["version"] if doc else None
+            store.set(COLECCION, DOC_LECTURA, {"apagada": not encendida}, version)
+
+
+def lectura_apagada(store: Store) -> bool:
+    doc = store.get(COLECCION, DOC_LECTURA)
+    return bool(doc and doc["data"].get("apagada"))
+
+
 def argv_sondeo(claude_bin: str) -> list[str]:
     """El `claude -p` más barato posible: Haiku, sin herramientas, sin MCP y sin guardar sesión.
     Solo se quiere su `rate_limit_event`."""
@@ -277,7 +297,9 @@ class Sondeo:
     """Refresca `uso/claude` con un `claude -p` mínimo: uno a la vez y, salga bien o mal, como
     mucho uno cada `FRESCO_S` (un sondeo que falla no se repite en bucle)."""
 
-    def __init__(self, store: Store, claude_bin: str = "claude") -> None:
+    def __init__(self, store: Store, claude_bin: str = "claude", encendido: bool = True) -> None:
+        anotar_lectura(store, encendido)
+        self.encendido = encendido
         self.store = store
         self.claude_bin = claude_bin
         self._tarea: asyncio.Task[None] | None = None
@@ -288,12 +310,14 @@ class Sondeo:
 
     def lanzar(self) -> bool:
         """Arranca un sondeo en segundo plano si toca. Devuelve si hay uno en curso."""
+        if not self.encendido:
+            return False
         if self.activo():
             return True
         if self._ultimo is not None and time.monotonic() - self._ultimo < FRESCO_S:
             return False
-        if "ANTHROPIC_API_KEY" in scrubbed_env({}):
-            return False  # con clave no hay ventanas de suscripción y el sondeo se pagaría
+        if con_clave():
+            return False
         self._ultimo = time.monotonic()
         self._tarea = asyncio.create_task(self.sondear())
         self._tarea.add_done_callback(_avisar_si_falla)

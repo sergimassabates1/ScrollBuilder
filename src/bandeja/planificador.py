@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import automaticas, git_tareas, i18n, turno_gpu
+from bandeja import asesor, automaticas, git_tareas, i18n, limpieza, turno_gpu
 from bandeja.adjuntos import Adjuntos
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
@@ -178,6 +178,16 @@ async def ronda(
             hechos.append("automaticas")
     except Exception:
         log.exception("tareas automáticas: pasada fallida")
+    try:  # la pasada de limpieza con Claude: apagada de serie y en segundo plano
+        if await limpieza.pasada_programada(nucleo, ahora):
+            hechos.append("limpieza")
+    except Exception:
+        log.exception("limpieza: pasada fallida")
+    try:  # el resumen semanal del asesor, si la persona lo pidió
+        if await asesor.ronda(nucleo, ahora):
+            hechos.append("asesor")
+    except Exception:
+        log.exception("asesor: resumen semanal fallido")
     if cambiado:
         try:
             store.set("config", DOC, estado, version)

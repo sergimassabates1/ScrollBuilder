@@ -23,6 +23,7 @@ from bandeja import consumo as cs
 from bandeja import i18n, pesos, reparto, uso
 from bandeja.consumo_html import Textos, renderizar
 from bandeja.coste import PROYECTOS_CLAUDE, measure
+from bandeja.extensiones import GASTOS_SUELTOS
 from bandeja.store import Store
 from bandeja.transcripts import Indice, codificar, epoch
 
@@ -96,6 +97,7 @@ def cargar_entradas(f: Fuente) -> dict[str, Any]:
         "runs_dump": runs_dump,
         "runs": cs.ejecuciones(((r["id"], r) for r in runs_dump), sesiones, f.actividad_de),
         "tareas": tareas,
+        "gastos": [d["data"] for d in f.store.list(GASTOS_SUELTOS)],
         "carpetas": carpetas,
         "nombres": {k: v[0] for k, v in f.opciones.proyectos.items()},
     }
@@ -136,6 +138,7 @@ def calcular(
         runs_dump=e["runs_dump"],
         sesiones=e["sesiones"],
         tareas=e["tareas"],
+        gastos=e.get("gastos") or (),
         cierre=f.cierre,
         proyecto_carpeta=lambda sid: carpetas.get(ind_info.get(sid, ""), ""),
         nombre_proyecto=lambda k: e["nombres"].get(k) or k,

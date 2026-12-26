@@ -535,9 +535,104 @@ def test_github_no_sigue_a_otro_dominio(destino: str) -> None:
 # --- incluidos, recomendados y entregas ---------------------------------------------------------
 
 
+def test_el_incluido_sustituye_al_propio_sin_perder_lo_guardado(
+    tmp_path: Path, gh: GitHubFalso
+) -> None:
+    p = Plugins(tmp_path / "datos", gh)
+    id_, origen = "planifica-tu-semana", "incluido:planifica-tu-semana"
+    permisos = ["chat.proponer", "chat.skills"]
+    suyo = carpeta(tmp_path / "suyo", id_)
+    p.instalar_carpeta(suyo)
+
+    def leer() -> Any:
+        return p.llamar(id_, "datos.leer", {}, lambda: [])
+
+    def guardar(n: int) -> None:
+        p.llamar(id_, "datos.guardar", {"datos": {"n": n}}, lambda: [])
+
+    guardar(1)
+    p.entregar(id_, b'{"entrega": 1}')
+    assert p.mirar(origen)["id_ocupado"]
+    assert _error(p.instalar, origen, None, permisos).error == "id_ocupado"
+    p.instalar(origen, None, permisos, True)
+    assert p.registro()[id_]["origen"]["tipo"] == "incluido"
+    assert leer() == {"n": 1}
+    assert [e["datos"] for e in p.llamar(id_, "datos.entregas", {}, lambda: [])] == [{"entrega": 1}]
+    # El suyo conserva lo suyo, y volver a cambiar se queda con lo último.
+    guardar(2)
+    p.quitar(id_)
+    p.instalar_carpeta(suyo)
+    assert leer() == {"n": 1}
+    guardar(3)
+    p.instalar(origen, None, permisos, True)
+    assert leer() == {"n": 3}
+    # Solo el que viene con la app hereda: uno de GitHub con ese id no se lleva lo guardado.
+    gh.repos["eva/otro"] = (SHA, ficheros(id_))
+    visto = p.mirar("eva/otro")
+    pide = [x["id"] for x in visto["permisos"]]
+    assert _error(p.instalar, "eva/otro", SHA, pide, True).error == "id_ocupado"
+
+
+@pytest.mark.parametrize("fallo", ["a_medias", "registro", None])
+def test_lo_apartado_al_cambiar_no_se_pisa(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallo: str | None
+) -> None:
+    """Con el disco lleno (copiando o al apuntar) y repitiendo, o cambiando dos veces, lo que se
+    guardó en el incluido sigue en algún sitio."""
+    p = Plugins(tmp_path / "datos", GitHubFalso())
+    id_, origen = "planifica-tu-semana", "incluido:planifica-tu-semana"
+    permisos = ["chat.proponer", "chat.skills"]
+    suyo = carpeta(tmp_path / "suyo", id_, nombre="Mi semana")
+    casa = tmp_path / "datos" / "plugins" / id_
+
+    def guardar(que: str) -> None:
+        p.llamar(id_, "datos.guardar", {"datos": {"de": que}}, lambda: [])
+        p.entregar(id_, json.dumps({"de": que}).encode())
+
+    def todo() -> str:
+        return "".join(f.read_text() for f in casa.glob("*.json*"))
+
+    p.instalar(origen, None, permisos)
+    guardar("incluido")
+    p.quitar(id_)
+    p.instalar_carpeta(suyo)
+    guardar("propio")
+    if fallo:
+        nombre = "entregas-" if fallo == "a_medias" else "registro.json"
+        escribir = m._escribir
+
+        def lleno(destino: Path, crudo: bytes) -> None:
+            if destino.name.startswith(nombre):
+                raise OSError("No space left on device")
+            escribir(destino, crudo)
+
+        monkeypatch.setattr(m, "_escribir", lleno)
+        with pytest.raises(OSError):
+            p.instalar(origen, None, permisos, True)
+        monkeypatch.undo()
+        assert p.registro()[id_]["origen"]["tipo"] == "carpeta"
+    p.instalar(origen, None, permisos, True)
+    assert p.apartado(id_) == str(casa)
+    assert p.registro()[id_]["sustituye"]["nombre"] == "Mi semana"
+    assert p.registro()[id_]["sustituye"]["origen"]["ruta"] == str(suyo.resolve())
+    guardar("incluido, otra vez")
+    p.quitar(id_)
+    p.instalar_carpeta(suyo)
+    p.instalar(origen, None, permisos, True)
+    assert '"incluido"' in todo() and "incluido, otra vez" in todo()
+    assert p.llamar(id_, "datos.leer", {}, lambda: []) == {"de": "propio"}
+    antes = sorted(f.name for f in casa.iterdir())
+    p.quitar(id_)
+    p.instalar_carpeta(suyo)
+    p.instalar(origen, None, permisos, True)  # ya es igual: no se aparta otra copia
+    assert sorted(f.name for f in casa.iterdir()) == antes
+    assert p.lista()[0]["datos_de_otros"]
+
+
 def test_un_incluido_se_instala_sin_red_y_lee_sus_entregas(tmp_path: Path) -> None:
     p = Plugins(tmp_path, GitHubFalso())
-    (negocio, r, _) = p.recomendados()["plugins"]
+    (negocio, r, _, semana) = p.recomendados()["plugins"]
+    assert semana["id"] == "planifica-tu-semana"
     assert negocio["id"] == "mi-negocio"
     assert (r["id"], r["instalado"]) == ("competidores", False)
     with pytest.raises(ErrorPlugin):  # los permisos aceptados tienen que ser los suyos

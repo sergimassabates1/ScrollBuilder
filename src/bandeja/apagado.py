@@ -87,7 +87,7 @@ def _corriendo(store: Store) -> list[str]:
     return sorted(ids)
 
 
-def _marcar_cortada(store: Store, sid: str, marca: dict[str, Any]) -> None:
+def marcar_cortada(store: Store, sid: str, marca: dict[str, Any]) -> None:
     """Relee y reintenta: el runner escribe en la sesión mientras corre."""
     for intento in range(5):
         doc = store.get("sessions", sid)
@@ -120,7 +120,7 @@ async def cortar_revisiones(
             continue
         try:
             # La marca va antes de parar: si el lanzador pasa entre medias, ya no la cuenta.
-            _marcar_cortada(store, sid, {"at": iso(ahora), "by": by})
+            marcar_cortada(store, sid, {"at": iso(ahora), "by": by})
             await pausas.parar_runs(store, runner, "", parar_scope, vivas=[sid])
             cortadas.append(sid)
         except Exception:
@@ -198,6 +198,7 @@ async def poner(
                 motivo=reglas.motivo,
                 parar_scope=parar_scope,
                 reglas=reglas.pausa,
+                manda=False,
             )
             hecho["pausadas"].append(tid)
         except (KeyError, ValueError):

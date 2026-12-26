@@ -1,0 +1,46 @@
+name: Browser tests
+
+# Only by hand for now (Actions › Run workflow), until we know how long it takes and how flaky it is.
+# `ci.yml` skips these tests: they need Playwright for Node.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_NODE=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
+      - run: uv python install 3.13
+      - run: uv sync
+      - name: browser tests
+        env:
+          # A test skipped for lack of Playwright counts as a failure.
+          SB_EXIGIR_NAVEGADOR: "1"
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mapfile -t files < <(ls tests/*_navegador.py | awk -v s="$SHARD" 'NR % 3 == s')
+          uv run --with pytest-xdist==3.8.0 --with pytest-timeout==2.4.0 \
+            pytest -n 2 --dist loadscope --timeout=300 "${files[@]}"

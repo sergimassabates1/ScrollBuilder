@@ -8,11 +8,12 @@ documentos (`Extension.protegidos`: los que solo se escriben por su ruta de la A
 
 El núcleo cierra además a la escritura, siempre, lo que sostiene sus propios frenos: las
 conversaciones y su gasto (`runs`, `sessions`, `gastos`: de ahí salen el límite por proyecto y las
-reglas concedidas a una conversación), `config/permisos`, `config/git` y los de las tareas
-automáticas (`config/automaticas`, `config/automaticas-estado`, `config/concurrencia`,
-`config/apagado`, `config/reparto`, `config/bloqueos`, `config/relleno` y `pausas`). Se leen como
-antes; los escribe el servidor. De `directivas` solo se anota `discusion` y `lastAction`. Nada de
-esto depende de `BANDEJA_SESSION`.
+reglas concedidas a una conversación), `config/permisos`, `config/git`, los de la limpieza
+(`config/limpieza`, `config/limpieza-pasada`) y los de las tareas automáticas
+(`config/automaticas`, `config/automaticas-estado`, `config/concurrencia`, `config/apagado`,
+`config/reparto`, `config/bloqueos`, `config/relleno` y `pausas`). Se leen como antes; los escribe
+el servidor. De `directivas` solo se anota `discusion` y `lastAction`. Nada de esto depende de
+`BANDEJA_SESSION`.
 Sin otro lanzador, una conversación que abrieron las tareas automáticas (y sus subagentes y
 comandos, que heredan `BANDEJA_SESSION`) no puede dar tareas a Claude: ni crearlas con un
 responsable distinto de `yo` ni cambiarlo a otro. Y el `status` y el `scope` solo los cambia (o
@@ -21,7 +22,11 @@ hace esperar (`_comprobar_espera`). No escribe `dadaAt` en ninguna. Tampoco toca
 ni el veto, ni con un cambio en tareas u objetivos que deje sin freno una tarea frenada (tampoco
 cerrando la suya para reabrirla después).
 
-No es un aislamiento: quien ejecuta código en el equipo puede abrir el store.
+Que la orden sale de una tarea automática se sabe por `BANDEJA_SESSION` y, en Linux con systemd,
+también por el scope del proceso (`bandeja-run-<run>.scope`): quitar la variable no basta. En macOS
+y sin systemd solo queda la variable.
+
+No es un aislamiento: quien ejecuta código en el equipo puede abrir el store o salirse del scope.
 """
 
 import argparse
@@ -29,6 +34,7 @@ import contextlib
 import json
 import os
 import sys
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -41,6 +47,7 @@ from bandeja import (
     modelos,
     objetivos_cambiar,
     objetivos_modelo,
+    piezas,
     recordatorios,
     repetidas,
 )
@@ -59,9 +66,16 @@ DOCS_DEL_NUCLEO = frozenset(
         ("config", "git"),
         # Las tareas automáticas: una no puede encenderlas, subirse el límite ni borrar sus topes.
         ("config", "automaticas"),
+        # La limpieza del tablero: una no puede encender su gasto ni dar por aceptada una propuesta.
+        ("config", "limpieza"),
+        ("config", "limpieza-pasada"),
+        # Las oportunidades: una tarea no enciende su gasto ni se aprueba una propuesta.
+        ("config", "oportunidades"),
+        ("config", "oportunidades-estado"),
         ("config", "automaticas-estado"),
         ("config", "concurrencia"),
         ("config", "apagado"),
+        ("config", "asesor"),
         ("config", "reparto"),  # qué parte del gasto toca a cada proyecto
         ("config", "modelo-tarea"),  # una tarea no se sube de modelo
         ("config", "modelos"),  # ni se lo sube a todas
@@ -71,7 +85,8 @@ DOCS_DEL_NUCLEO = frozenset(
     }
 )
 # Borrar la pausa de una tarea la suelta: la quita la persona desde su ficha.
-COLECCIONES_DEL_NUCLEO = frozenset({"pausas"})
+# Tampoco `gasto_tarea`: desde cuándo cuenta el tope y qué tarea no se corta por el límite.
+COLECCIONES_DEL_NUCLEO = frozenset({"pausas", "gasto_tarea"})
 # De una directiva por aquí solo se anota lo que se habla de ella; crearla, cambiarla o retirarla
 # lo cambia todo (un veto menos) y va por su ruta.
 ANOTABLE_DIRECTIVA = frozenset({"discusion", "lastAction"})
@@ -206,11 +221,46 @@ def _comprobar_importar(store: Store, dump_dir: Path) -> None:
             )
 
 
+CGROUP = Path("/proc/self/cgroup")  # solo existe en Linux
+
+
+def _runs_del_scope() -> list[str]:
+    """Los runs en cuyo scope de systemd corre este proceso."""
+    try:
+        rutas = CGROUP.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return []
+    from bandeja.config import cargar_config
+
+    prefijos = ["bandeja-run-"]
+    with contextlib.suppress(OSError, ValueError):  # los de una instalación anterior, aún vivos
+        prefijos += [p for p in cargar_config().scopes_legado if p]
+    return [
+        parte.removeprefix(p).removesuffix(".scope")
+        for parte in rutas.replace("\n", "/").split("/")
+        if parte.endswith(".scope")
+        for p in prefijos
+        if parte.startswith(p)
+    ]
+
+
+def _sesiones_de_la_orden(store: Store) -> Iterator[str]:
+    # Antes el scope que las variables: desde una automática no vale decir que se es otra.
+    # El scope lleva el id del run que arrancó el proceso; un mensaje que entra en un `claude` ya
+    # en marcha es otro run, pero de la misma conversación.
+    for rid in _runs_del_scope():
+        run = store.get("runs", rid)
+        if run and (sid := run["data"].get("session")):
+            yield str(sid)
+    for nombre in ("BANDEJA_SESSION", ENV_SESION):  # los runs ponen la primera; los MCP, la otra
+        if sid := os.environ.get(nombre):
+            yield sid
+
+
 def _automatica(store: Store) -> Doc | None:
     """La conversación de las tareas automáticas de la que sale la orden; None si no lo es."""
-    for nombre in ("BANDEJA_SESSION", ENV_SESION):  # los runs ponen la primera; los MCP, la otra
-        sid = os.environ.get(nombre)
-        sesion = store.get("sessions", sid) if sid else None
+    for sid in _sesiones_de_la_orden(store):
+        sesion = store.get("sessions", sid)
         if sesion and (sesion["data"].get("launcher") or sesion["data"].get("review")):
             return None if _cerradas()[2] else sesion  # con otro lanzador, sus reglas
     return None
@@ -420,7 +470,7 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
         if antes is not None and _peso(store, antes["data"], datos, op) > 0:
             raise ValueError(
                 f"tasks/{tid}: una tarea automática no sube el modelo de una tarea (etiqueta "
-                "`tipo:`, `kind` o `tamano`); anótalo y que la persona decida"
+                "`tipo:`, `kind`, `tamano` o proyecto); anótalo y que la persona decida"
             )
         if antes is None:
             nuevas.add(tid)
@@ -446,6 +496,29 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
     _comprobar_frenos(store, writes, propias | nuevas)
     nuevas |= objetivos
     return sesion["id"], nuevas
+
+
+def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
+    """Las tareas que Claude crea en una conversación de la persona (no en una automática) son
+    cosas que ella pidió: su entrega vuelve al Feed como carta «Resultado»."""
+    sid = os.environ.get("BANDEJA_SESSION") or os.environ.get(ENV_SESION)
+    sesion = store.get("sessions", sid) if sid else None
+    if sesion is None or sesion["data"].get("auto") or _automatica(store) is not None:
+        return
+    if not piezas.activas(store):
+        return
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") == "delete":
+            continue
+        datos = w.get("data")
+        if not isinstance(datos, dict) or datos.get("owner") == "yo":
+            continue
+        # lo que Claude parte por su cuenta (subtareas, hijas) y los planes no se pidieron así
+        if datos.get("from") or datos.get("epic") or datos.get("kind") in ("epic", "plan-epic"):
+            continue
+        if store.get("tasks", str(w.get("doc_id"))) is None:
+            datos["pedida"] = at
 
 
 def _apuntar_creadas(store: Store, manos: tuple[str, set[str]] | None) -> None:
@@ -550,6 +623,9 @@ def registrar(sub: Any) -> None:
     rec.add_argument("--titulo", required=True)
     rec.add_argument("--cuando", required=True, help="AAAA-MM-DD o AAAA-MM-DDTHH:MM")
     rec.add_argument("--detalle", default="")
+    rec.add_argument("--pregunta", default="", help="Lo que se decide desde la carta")
+    rec.add_argument("--opcion", action="append", default=[], help="Una opción (de 2 a 4)")
+    rec.add_argument("--recomendada", default="", help="El texto de la opción recomendada")
     rec.add_argument("--proyecto", help="id del proyecto (por defecto, el de la conversación)")
     imp = acc.add_parser("importar", help="Importa un volcado de ArtifactData (out_dir)")
     imp.add_argument("dir", type=Path)
@@ -603,6 +679,9 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 _comprobar_cierre(
                     store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
                 )
+            _marcar_pedidas(
+                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            )
             escribir = store.set if a == "set" else store.update
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
@@ -628,6 +707,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 repetidas.comprobar_escritura(store, writes)
                 if github:
                     _comprobar_cierre(store, writes)
+                _marcar_pedidas(store, writes)
             docs = store.batch(writes)
             _apuntar_creadas(store, manos)
             _imprimir(docs)
@@ -637,7 +717,14 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             if scope is None:
                 scope = str((sesion["data"].get("scope") if sesion else "") or "")
             tid, datos = recordatorios.nuevo(
-                store, titulo=args.titulo, cuando=args.cuando, detalle=args.detalle, scope=scope
+                store,
+                titulo=args.titulo,
+                cuando=args.cuando,
+                detalle=args.detalle,
+                scope=scope,
+                pregunta=args.pregunta,
+                opciones=args.opcion,
+                recomendada=args.recomendada,
             )
             _comprobar([("tasks", tid)], escribe=True)
             manos = _comprobar_manos(

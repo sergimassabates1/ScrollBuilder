@@ -26,6 +26,14 @@
     }, h("span", { class: "rep-pista", "aria-hidden": "true" }, h("i")), NOMBRES[tipo]);
   }
 
+  // Encendido y sin nada: por qué está vacío y cuándo llega el primero.
+  const CUANDO = { diario: "El diario llega a las 8:00 del día siguiente.", semanal: "El semanal llega el lunes siguiente, desde las 8:00.", mensual: "El mensual llega el día 1 del mes siguiente, desde las 8:00." };
+  function sinReportes(proyectos) {
+    const puestos = Object.keys(CUANDO).filter((t) => proyectos.some((p) => p[t]));
+    if (!puestos.length) return "Aún no hay reportes.";
+    return ["Aún no hay reportes: solo salen si en esos días hubo algo cerrado o que ver.", "Cuando cierres algo:", ...puestos.map((t) => CUANDO[t])].join(" ");
+  }
+
   function ajustes() {
     const filas = S.datos.proyectos.map((p) => h("div", { class: "rep-fila" },
       h("span", { class: "rep-nombre" }, punto(p.color), p.nombre),
@@ -103,7 +111,7 @@
     poner(nodo, ajustes(),
       S.aviso ? h("p", { class: "rep-aviso", role: "alert" }, S.aviso) : null,
       preparando.length ? h("p", { class: "rep-aviso", role: "status" }, "Preparando el reporte… suele tardar menos de un minuto.") : null,
-      reportes.length ? reportes.map(reporte) : h("p", { class: "empty" }, preparando.length ? "" : "Aún no hay reportes."));
+      reportes.length ? reportes.map(reporte) : h("p", { class: "empty" }, preparando.length ? "" : sinReportes(proyectos)));
   }
 
   async function cargar() {

@@ -25,12 +25,15 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await boton("Pausar todo").click();
   await boton("Parar también eso").click();
   await panel.locator(".pm-aviso").waitFor();
+  // El aviso sale al momento, pero la sección se repinta un poco después de soltar: se espera a lo que dice
+  await estado.filter({ hasText: "queda algo en marcha" }).waitFor();
   out.fallo = await estado.innerText();
   out.aviso = await panel.locator(".pm-aviso").innerText();
   await boton("Parar también eso").scrollIntoViewIfNeeded();
   await p.screenshot({ path: `${carpeta}/ajustes-sin-parar.png` });
   await boton("Parar también eso").click(); // el segundo intento sí para
   await boton("Parar también eso").waitFor({ state: "detached" });
+  await estado.filter({ hasText: "Todo parado" }).waitFor();
   out.parado = await estado.innerText();
   out.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   out.errores = errores;

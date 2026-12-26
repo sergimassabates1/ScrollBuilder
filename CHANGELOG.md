@@ -3,6 +3,84 @@
 Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al actualizar**. Quien actualiza
 (`ACTUALIZAR.md`) lee de aquí las novedades entre su versión y la nueva.
 
+## Sin publicar
+
+## 0.10.0 · 2026-12-26 · Al instalar encuentra tus proyectos, y tu Feed llega más lejos
+
+### La bienvenida, al instalar
+
+- **Encuentra tus proyectos.** En una instalación sin proyectos ni conversaciones, Scroll Builder enseña los agentes que tienes y, cuando se lo pides, busca tus proyectos. Eliges uno, te dice qué va a enviar a Claude y lo analiza.
+- **Saca su marca y propone tres objetivos.** Ves el antes y el ahora de tu proyecto (su marca, qué es y qué le falta) y aceptas los objetivos que quieras. Acabas en el Feed, con la marca y un primer paso que puedes encargar a Claude. Se ven en el dispositivo donde hiciste la bienvenida.
+- **El análisis gasta de tu plan de Claude** y no cambia nada en tu proyecto. Sin Claude Code o sin su sesión iniciada no propone objetivos, y saca la marca solo si tu proyecto ya la tiene (logo, colores o letra).
+- Se puede saltar («Empezar sin proyecto»). Para volver a verla, añade `?bienvenida` a la dirección. **Si ya usas Scroll Builder, no te sale sola.**
+
+### Revisa al actualizar
+
+Si vienes de la 0.8.0 o anterior, mira también «Revisa al actualizar» de la 0.9.0, más abajo.
+
+- **La vista «Bandeja» ya no está en el móvil si usas el Feed** (en el ordenador ya no estaba): era la misma lista dos veces. Todo lo que espera tu respuesta llega al Feed. Lo pospuesto está en el «⋯» del Feed; lo que está en marcha, en «En directo»; lo que solo puedes hacer tú, en «En directo» › «Te esperan a ti»; y «Avisarme en este dispositivo», en Ajustes. Los avisos del móvil abren su carta en el Feed, y si le pides «la Bandeja» a la llamada de voz, abre el Feed. Sin el Feed (no instalado, apagado o si no carga), «Bandeja» sigue como antes.
+- **El Feed ya no tiene «Ver montones» en su «⋯».** Se ve siempre como una lista que se desliza, aunque antes hubieras elegido los montones.
+- **La vista «Autonomía» no sale sola** en una instalación que ya tienes: añade `"bandeja.autonomia_ext:extension"` a `extensiones` en tu `config.toml` y reinicia.
+- **Una pregunta que Claude deja escrita, sin botones, ya no frena su tarea automática** (tareas automáticas, apagadas de serie): la tarea puede arrancar aunque no la hayas contestado. Si quieres que espere, pausa la tarea o el proyecto.
+- **«Planifica tu semana», si lo instalaste por tu cuenta:** el tuyo sigue funcionando. Scroll Builder trae ahora el suyo; para pasarte a él, en «Más» → «Plugins» → recomendados pulsa «Cambiar». Lo que habías guardado se conserva, y antes de confirmar te dice a cuál sustituye y cómo volver.
+- **«Esto no me lo preguntes» por voz** (si usas la llamada) ya no esconde un tipo entero de cartas: guarda una regla del proyecto, como en el Feed. Lo que ya tenías escondido sigue igual.
+
+### Nuevo, apagado de serie
+
+Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo enciendas.
+
+- **Asesor:** una conversación fija a la que preguntar cómo va todo y qué conviene hacer. Conoce tus proyectos, objetivos, tareas, lo que espera respuesta, el reparto y lo gastado. Propone repartir la semana, cambiar la prioridad de una tarea o centrarte en un objetivo, y solo se aplica si lo aceptas con un toque: no enciende nada ni quita pausas o vetos, y si algo ha cambiado desde que viste la propuesta, aceptar no lo pisa. **Cada mensaje suyo gasta tu suscripción** (Sonnet de serie; Haiku u Opus si quieres) y se ve en «Consumo». En cada mensaje Claude recibe los nombres de tus proyectos, los títulos de tareas y objetivos y las preguntas pendientes. Si quieres, además te escribe solo, como mucho una vez cada siete días (también apagado).
+- **Rumbo:** cada día o cada semana, una carta en el Feed con los objetivos de cada proyecto, lo que espera tu respuesta, cuánto queda de tu suscripción y qué irá primero. Solo llega si algo ha cambiado, no sale con «Pausar todo» y no gasta suscripción. Con un toque pones primero otra tarea de ese proyecto (las demás urgentes bajan a alta) y lo deshaces en Ajustes. Si tienes las tareas automáticas, también dice cuáles van a entrar y en qué orden, por qué está parado y qué no puede arrancar.
+- **Oportunidades:** cada semana, cada día o con «Buscar ahora», Claude busca cosas nuevas que probar en los proyectos que elijas y deja como mucho 3 cartas por proyecto, cada una con una prueba barata. «Hacer la prueba» la pone en la cola de tareas (con las tareas automáticas encendidas, Claude puede empezarla); «No me interesa» la descarta para siempre. Las dos se deshacen. **Cada búsqueda gasta tu suscripción** (Sonnet de serie) y se ve en «Consumo». Claude recibe los nombres de tus proyectos, objetivos y títulos de tareas; no busca en internet, no publica nada ni escribe a nadie.
+- **Frenos de gasto** (para las tareas automáticas): repartir la semana por horas en vez de por días; parar lo que está en marcha al llegar a tu límite; y un tope de gasto por tarea. Lo que se para queda en pausa sin perder lo hecho y ves por qué. Lo parado por el límite semanal sigue solo cuando vuelve a haber semana (si podría arrancar de nuevas y no estás tú con ello); lo parado por el tope de una tarea espera a que la reanudes, y entonces recibe otro tope entero. Si reanudas tú una, no se vuelve a cortar por ese mismo límite hasta que se renueve. Rumbo pone delante lo que seguirá solo, y «Pausar» sobre una de esas tareas la deja en tus manos.
+
+### Feed
+
+- **Lo que le pides a Claude vuelve como carta «Resultado»** cuando lo entrega: «👍 Aceptar» o «👎 Rehacer» (con lo que cambiarías, si quieres). Cuenta desde que actualizas, y no gasta suscripción por sí mismo: solo lo que mandes rehacer.
+- **«Esto no me lo preguntes»**, en el «⋯» de una pregunta: Claude aprende la regla para ese proyecto, la ves y la borras en Ajustes, y esa pregunta la decide él. Si lo dices en la llamada de voz, guarda la misma regla, pero la carta sigue pendiente y «deshaz» borra la regla. No sale en permisos, avisos, dinero, asuntos legales, cosas que no se puedan deshacer, publicar o enviar fuera, datos de otras personas ni tareas de Legal o Finanzas.
+- **Recordatorios con opciones:** Claude puede dejarte uno con 2 a 4 opciones y lo decides en la propia carta.
+- **Recargar o cerrar antes de que acabe «Deshacer» ya no pierde tu respuesta.** Sale al momento; si no llega, se envía al volver a abrir, una sola vez, y si han pasado más de dos días te lo pregunta antes. Al cerrar la sesión también intenta salir, y si no puede, te avisa.
+- **«Mostrar» vuelve a traer las cartas apartadas por tipo** (el botón no hacía nada). Solo aparece si usas la llamada de voz y tienes algún tipo de carta escondido.
+
+### Tareas automáticas (apagadas de serie)
+
+- **No se arranca nada encima de una conversación:** si una tarea tiene un chat respondiendo, en cola o esperando tu respuesta con botones, no se abre otra, y ves por qué. Tampoco al reanudar.
+- **La ficha de una tarea dice por qué espera** (tu límite de la semana, el equipo sin sitio, falta de datos de uso, ya hay el máximo a la vez…).
+- **Más difícil saltarse tus frenos:** en Linux con systemd, una tarea automática ya no puede hacerse pasar por ti desde el tablero. En macOS y en otros Linux la protección es más débil. No es un muro de seguridad. Tus conversaciones no cambian.
+- **En los proyectos añadidos desde la web ya sale «Que la haga Claude».**
+- **Arreglos:** una tarea que esperaba a otra ya no cuenta esa espera como un fallo suyo; si bajas cuántas van a la vez, el mínimo y la media bajan con ello; se avisa de que Opus o Fable gastan bastante más; una revisión que paraste dice que la paraste; y sin ninguna tarea lista, la pantalla dice por qué.
+
+### Pantallas y Claude (viene encendido)
+
+- **«Planifica tu semana»** viene con Scroll Builder sin instalar: se instala desde «Más» → «Plugins», en los recomendados, sin conexión ni terminal. Si ya tenías otro con su mismo identificador, «Cambiar» pone este en su lugar sin perder lo guardado; si este tenía cosas de otra vez, no se borran: quedan apartadas, marcadas con «.antes» y la fecha.
+- **Claude trabaja con más criterio**, sin instalar nada: antes de construir algo que se ve te enseña una imagen, y antes de cerrarlo lo repasa con capturas de móvil y de ordenador; te pregunta solo lo tuyo (legal, dinero, lo que no se puede deshacer, estrategia o gusto) y decide el resto; comprueba los resultados contra lo que se escribió antes de medir; y no crea por su cuenta tareas repetidas o que no aportan (las que pides tú, las crea y te avisa). Son instrucciones que Claude sigue, no frenos que el programa imponga.
+- **Autonomía** (en «Más»): cuánto trabaja Claude sin preguntarte, qué se le bloquea más y si va a mejor o a peor. Con pocos datos lo dice. No gasta suscripción ni envía nada fuera. Solo cuenta lo que pasa dentro de Scroll Builder. (En una instalación que ya tienes, mira «Revisa al actualizar».)
+- **«Limpieza del tablero»** (en «En directo»): qué tareas quizá sobran y por qué. Aceptas o descartas con un toque, se puede deshacer y nada se cancela solo. Que Claude las repase cada día o semana viene **apagado**, porque gasta suscripción; si lo enciendes, ves lo que costó, y con «Pausar todo» no sale.
+- **Tareas atascadas, también las entregas paradas** (proyectos con GitHub): trabajo subido que nadie ha propuesto integrar, con las comprobaciones en rojo o aprobadas y sin integrar desde hace más de un día. Solo avisa: no toca nada.
+- **Cerrar un grupo de tareas terminado** con un toque, con «Deshacer» unos segundos.
+- **La llamada de voz, en inglés** si usas Scroll Builder en inglés (y tienes la llamada puesta). Y si no le das permiso para el micrófono, ahora lo dice en vez de «Sin conexión con el PC».
+- **Si no quieres que se consulte tu cuota:** pon `leer_cuota = false` en `config.toml`. Es una llamada mínima a Haiku, encendida de serie. Sin ese dato las tareas automáticas no arrancan, y lo dicen.
+
+### Instalar y desinstalar
+
+- **Instalar ya no falla si otro programa usa el puerto 8790:** una instalación nueva coge el siguiente libre, lo escribe en `config.toml` y te lo dice, y no te cierra la sesión de la otra app. Si ya tienes Scroll Builder, tu puerto y tu sesión no cambian.
+- **Dos Scroll Builder en el mismo equipo:** cada uno puede tener su puerto, pero activar el acceso desde fuera con Tailscale en uno sustituye al del otro.
+- **Desinstalar solo apaga en Tailscale lo tuyo,** lo que apunta a tu puerto, esté en el 443 o en el 8443. Si no puede saber cuál es, no apaga nada y lo dice.
+
+### Arreglos
+
+- **Con una clave de API de Anthropic se explica por qué no arrancan las tareas automáticas:** Claude no dice cuánta cuota queda. Para usar tu suscripción, quita la clave o pon `quitar_claves_api = true` en `config.toml`, encima de la primera línea que empiece por `[`, y reinicia. Esa opción no quita una clave puesta en `~/.claude/settings.json`.
+- **Cada proyecto tiene el mismo color en todas las pantallas,** y uno que quitas lo conserva en «Consumo».
+- **Lo que Claude aprendió de un proyecto ya no se cuela en los demás**, tampoco al corregirlo, al usar «Esto no me lo preguntes» en un proyecto que ya no está en tu configuración o si lo guardó otra app con sus propios proyectos o roles. Si quieres que valga en todos, pídeselo a Claude.
+- **Los proyectos añadidos desde la web o la configuración salen en «Por empresa»**, con su ficha, cronograma, filtros, nombre y color (también los que ya tenías).
+- **Al abrir con la red lenta ya no se queda en blanco:** el acceso sale al momento, y si Scroll Builder no responde en 8 segundos lo dice y ofrece «Reintentar».
+- **Ajustes:** «Pausar todo» avisa si el ordenador no contesta; «Parar también eso» funciona aunque la red se retrase; sin conexión se dice de qué proyecto era; «Guardar topes» se toca mejor en el móvil; y «Por proyecto» ya no pierde el cursor, tampoco al subir imágenes mientras escribes.
+- **Instalación recién hecha:** «Todas» habla en palabras normales, «Consumo» distingue los proyectos, se explica desde cuándo podrá empezar una tarea y por qué un reporte sale vacío, y en inglés las áreas salen traducidas.
+- **«Más» conserva el foco del teclado** cuando la pantalla se pone al día con la hoja abierta.
+- **Cuentas:** el aviso «Queda algo sin enviar» desaparece en cuanto se envía o al quitar el equipo.
+- **Fechas y horas en el idioma de la app**, y en inglés «%» sin espacio.
+- **Tarjeta gráfica** (`bandeja gpu usar`): en equipos sin NVIDIA o que no informan de su memoria, ya no se queda esperando sin explicación.
+
 ## 0.9.0 · 2026-12-25 · Ve qué hace la IA, qué se ha atascado y en qué se va tu suscripción
 
 ### Revisa al actualizar

@@ -31,7 +31,7 @@ from typing import Any
 from bandeja import i18n
 from bandeja.config import Config
 from bandeja.github_estado import ejecutar
-from bandeja.store import Store, VersionConflict
+from bandeja.store import DELETE, Store, VersionConflict
 
 log = logging.getLogger("bandeja.git_tareas")
 
@@ -401,17 +401,18 @@ def _run_de_checks(checks: Any) -> dict[str, Any] | None:
     filas = [c for c in checks or [] if isinstance(c, dict)]
     if not filas:
         return None
-    pendiente = False
+    pendiente = cancelado = False
     for c in filas:
         # CheckRun trae `status`+`conclusion`; un estado de commit, solo `state`.
         fin = str(c.get("conclusion") or c.get("state") or "").upper()
         if fin in ("FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"):
             return {"status": "completed", "conclusion": "failure"}
+        cancelado = cancelado or fin == "CANCELLED"
         if str(c.get("status") or "").upper() not in ("", "COMPLETED") or fin in ("", "PENDING"):
             pendiente = True
     if pendiente:
         return {"status": "in_progress"}
-    return {"status": "completed", "conclusion": "success"}
+    return {"status": "completed", "conclusion": "cancelled" if cancelado else "success"}
 
 
 def ids_de(conocidos: Sequence[str]) -> Callable[[str], list[str]]:
@@ -461,21 +462,49 @@ def leer_proyecto(cfg: Config, scope: str, ids: Sequence[str]) -> dict[str, dict
     return data
 
 
+def sin_rastro(git: dict[str, Any], ahora: datetime, desplegado: Desplegado) -> dict[str, Any]:
+    """El `git` de una tarea de la que una lectura buena ya no encuentra ni rama, ni commit, ni PR:
+    quedan sus PRs fusionados o cerrados, como historia. Sin ninguno, se quita."""
+    prs = [p for p in git.get("prs") or [] if p and p.get("state") != "open"]
+    if not prs:
+        return {DELETE: True}
+    viejo = ("fase", "faseDesde", "atascada", "syncedAt")
+    queda = {k: v for k, v in git.items() if k not in viejo} | {"branches": [], "prs": prs}
+    return queda | (calcular(queda, ahora, desplegado=desplegado) or {})
+
+
 def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
     """Pone al día `git` en las tareas de cada proyecto con GitHub; devuelve las que cambian."""
     cambiadas: list[str] = []
-    for scope in cfg.scopes:
-        tareas = {d["id"]: d["data"] for d in store.query("tasks", [("scope", "==", scope)])}
-        if not tareas:
-            continue
-        data = leer_proyecto(cfg, scope, list(tareas))
+    por_proyecto: dict[str, dict[str, dict[str, Any]]] = {}
+    for d in store.list("tasks"):
+        por_proyecto.setdefault(str(d["data"].get("scope") or ""), {})[d["id"]] = d["data"]
+    for scope, tareas in por_proyecto.items():
+        proyecto = cfg.scopes.get(scope)
         nuevas: dict[str, dict[str, Any]] = {}
-        for tid, git in (data or {}).items():
-            previo = tareas[tid].get("git")
-            if isinstance(previo, dict):
-                previo = {k: v for k, v in previo.items() if k != "syncedAt"}
-            if previo != git:
-                nuevas[tid] = {**git, "syncedAt": ahora.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        if proyecto is None or not (proyecto.repo / ".git").exists() or not slug_de(proyecto.repo):
+            # Sin GitHub no hay entrega que avisar
+            for tid, t in tareas.items():
+                previo = t.get("git")
+                if isinstance(previo, dict) and previo.get("atascada"):
+                    nuevas[tid] = {**previo, "atascada": False}
+        elif (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
+            copia, slug = proyecto.despliegue, str(slug_de(proyecto.repo))
+            desplegado = desplegado_en({slug: copia} if copia else {})
+            reconoce = ids_de(list(tareas))
+            for tid, t in tareas.items():
+                if tid not in data and isinstance(t.get("git"), dict) and reconoce(tid):
+                    data[tid] = sin_rastro(t["git"], ahora, desplegado)
+                    if copia is None and data[tid].get("fase") == "desplegado":
+                        data[tid]["fase"] = "integrado"
+            for tid, git in data.items():
+                previo = tareas[tid].get("git")
+                if isinstance(previo, dict):
+                    previo = {k: v for k, v in previo.items() if k != "syncedAt"}
+                if previo != git:
+                    nuevas[tid] = git
+        sello = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+        nuevas = {i: g if DELETE in g else {**g, "syncedAt": sello} for i, g in nuevas.items()}
         cambiadas += sincronizar(store, nuevas)["escritas"]
     return cambiadas
 

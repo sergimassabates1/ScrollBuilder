@@ -1,7 +1,7 @@
 "use strict";
 // La cuenta: el botón de la pantalla de entrada y la sección Ajustes → Cuenta (`cuentas.py`).
 (function () {
-  const { api, h, poner } = window.SBN;
+  const { api, h, poner, enviarPendiente, olvidarPendiente, sinEnviar } = window.SBN;
 
   // --- pantalla de entrada --------------------------------------------------------------
   const caja = document.getElementById("login-cuenta");
@@ -30,16 +30,18 @@
     let d = {};
     try { d = await (await fetch("/cuenta", { credentials: "same-origin" })).json(); } catch (_) { /* sin cuenta: queda la contraseña */ }
     caja.hidden = d.vinculada !== true;
-    if (!caja.hidden && solo) { solo = false; entrar(); }
+    // Solo entra sola cuando el servidor confirma que no hay sesión: llegando desde otra web, el formulario puede salir
+    // pintado aunque la haya (la cookie no viaja con la página).
+    if (!caja.hidden && solo && login.dataset.sinSesion) { solo = false; entrar(); }
   }
-  new MutationObserver(mirarLogin).observe(login, { attributes: true, attributeFilter: ["hidden"] });
+  new MutationObserver(mirarLogin).observe(login, { attributes: true, attributeFilter: ["hidden", "data-sin-sesion"] });
   window.addEventListener("pageshow", (ev) => { if (ev.persisted) boton.disabled = false; }); // vuelve con «atrás»
   mirarLogin();
 
   // --- Ajustes → Cuenta -------------------------------------------------------------------
   const SBAJ = window.SBAJ;
   if (!SBAJ || !SBAJ.anadir) return;
-  const S = { d: null, error: "", ocupado: false, seguro: false };
+  const S = { d: null, error: "", ocupado: false, seguro: false, avisados: [] };
   const nodo = h("div", { class: "cta" });
   const texto = (t) => h("p", { class: "cta-t" }, t);
   const btn = (t, onclick, pri) => h("button", { class: `btn${pri ? " pri" : ""}`, type: "button", disabled: S.ocupado ? "" : null, onclick }, t);
@@ -53,11 +55,19 @@
   const vincular = () => hacer(async () => { location.assign((await api("/api/cuenta/vincular", { metodo: "POST", errorPropio: true })).url); });
   const quitar = () => hacer(async () => {
     const r = await api("/api/cuenta/desvincular", { metodo: "POST", errorPropio: true });
-    S.d = { ...S.d, ...r }; S.seguro = false;
+    S.d = { ...S.d, ...r }; S.seguro = false; S.avisados = [];
     if (!r.avisado) S.error = "Quitada aquí, pero no llego al servicio de cuentas: quita también este equipo en tu lista de equipos.";
   });
   // Cerrar sesión aquí y ofrecer cerrar también la de la cuenta: con ella abierta, un clic volvería a entrar.
-  const salir = () => hacer(async () => { const r = await api("/logout", { metodo: "POST" }); location.assign(r.salirDe || "/"); });
+  // Antes sale lo que quede por enviar; si no puede, se avisa y el segundo toque lo borra de este dispositivo. Solo se
+  // borra lo que ya iba en ese aviso, que sigue a la vista mientras cuente (`pintar`) y se olvida al volver a entrar en Cuenta.
+  const salir = () => hacer(async () => {
+    const quedan = await enviarPendiente();
+    if (quedan.some((id) => !S.avisados.includes(id))) { S.avisados = quedan; return; }
+    const r = await api("/logout", { metodo: "POST" });
+    await olvidarPendiente(quedan);
+    location.assign(r.salirDe || "/");
+  });
   const ajustar = (valor) => hacer(async () => { S.d = { ...S.d, ...(await api("/api/cuenta", { metodo: "PATCH", cuerpo: { pedirPassword: valor } })) }; });
 
   // Cómo se llega desde fuera: la dirección, lo que está haciendo el túnel automático o cómo activarlo.
@@ -87,7 +97,8 @@
     seguir();
     const d = S.d;
     if (!d) { poner(nodo, S.error ? texto(S.error) : h("div", { class: "loading local" }, "Cargando…")); return; }
-    const err = h("p", { class: "error", role: "alert" }, S.error);
+    const falta = d.vinculada && sinEnviar().some((id) => S.avisados.includes(id)); // lo que ya salió no se cuenta
+    const err = h("p", { class: "error", role: "alert" }, S.error, S.error && falta ? " " : "", falta ? "Queda algo sin enviar. Si vuelves a pulsar «Cerrar sesión aquí», se borra de este dispositivo." : "");
     if (!d.vinculada) {
       poner(nodo,
         h("h3", {}, "Entra desde cualquier dispositivo"),
@@ -112,6 +123,8 @@
         S.seguro ? btn("Cancelar", () => { S.seguro = false; pintar(); }) : null));
   }
 
+  window.addEventListener("sb-cola", () => { if (S.avisados.length && nodo.isConnected) pintar(); });
+
   async function cargar() {
     try { S.d = await api("/api/cuenta"); S.error = ""; } catch (e) { S.error = "No se ha podido leer la cuenta."; }
     pintar();
@@ -123,7 +136,7 @@
     try { S.d = await api("/api/cuenta"); } catch (_) { return; }
     if (!S.d.activas || puesta) return;
     puesta = true;
-    SBAJ.anadir({ id: "cuenta", nombre: "Cuenta", nodo, montar: cargar });
+    SBAJ.anadir({ id: "cuenta", nombre: "Cuenta", nodo, montar: () => { S.avisados = []; cargar(); } });
   }
   const montar = SBAJ.montar;
   SBAJ.montar = (donde) => { montar.call(SBAJ, donde); sondear(); };

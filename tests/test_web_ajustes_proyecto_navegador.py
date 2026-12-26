@@ -84,3 +84,42 @@ def test_guardar_sin_respuesta_se_dice_y_se_reintenta_sin_perder_el_foco(tmp_pat
     assert r["focoGuardado"].startswith("git:aj-aviso")  # ya no queda nada que guardar
     doc = store.get("config", "git")
     assert doc is not None and doc["data"]["proyectos"]["demo"]["push"] is False
+
+
+def test_un_cambio_que_llega_antes_de_escribir_no_borra_lo_escrito(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=config(tmp_path)) as url:
+        r = guion(
+            "ajustes_proyecto_cambio_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO],
+        )
+    assert r["errores"] == []
+    assert r["git"] == {"trasAviso": "upstream", "alFinal": "upstream"}
+    assert r["ide"] == {"trasAviso": "Verde y sin sombras", "alFinal": "Verde y sin sombras"}
+    doc = store.get("config", "git")
+    assert doc is not None  # el «push» que cambió el otro sigue como lo dejó
+    assert doc["data"]["proyectos"]["demo"] == {"push": False, "remote": "upstream"}
+
+
+def test_subir_imagenes_escribiendo_no_esconde_el_fallo_ni_frena_guardar(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=config(tmp_path)) as url:
+        r = guion(
+            "ajustes_proyecto_subida_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO],
+        )
+    assert r["errores"] == []
+    assert r["fallo"] == {
+        "aviso": "No se pudo subir la imagen.",
+        "cursor": True,
+        "texto": "Verde y gris",
+    }
+    assert r["listo"] == {"subir": "Añadir imágenes", "guardar": True, "cursor": True}
+    assert r["dos"] == {"cursor": True, "texto": "Verde y gris, sin sombras"}
+    assert r["imagenes"] == 3
+    ide = store.get("scopes", "demo")  # lo del primer toque en «Guardar»
+    assert ide is not None and "Verde y gris" in str(ide["data"])

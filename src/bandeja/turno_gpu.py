@@ -228,6 +228,7 @@ class Turno:
         self.pid = os.getpid()
         self.marca = {"pid": self.pid, "inicio": inicio(self.pid)}
         self.espera: str | None = None  # por qué no le toca aún
+        self.sin_lectura = False  # y si es porque no se puede leer la memoria
         self.total: float | None = None  # memoria de la tarjeta, cuando se ha podido leer
 
     def _mio(self, entrada: Any) -> bool:
@@ -241,6 +242,8 @@ class Turno:
         memoria, ilegible = None, False
         try:
             memoria = self.leer()
+        except recursos.SinCifras:
+            pass  # no la va a dar: basta con el turno
         except recursos.SinLectura:
             ilegible = True
         if memoria:
@@ -285,9 +288,11 @@ class Turno:
                     mio = previo
                     cola[mio] = {**cola[mio], **self.marca}
             delante = any(_frena(q) for q in cola[:mio])
+            self.sin_lectura = False
             if holder or delante:
                 self.espera = i18n.t("Espera a que la GPU quede libre")
             elif ilegible:
+                self.sin_lectura = True
                 self.espera = i18n.t(
                     "Espera: nvidia-smi no contesta y no se sabe qué memoria queda"
                 )
@@ -397,12 +402,16 @@ def usar(
     if _prohibida(orden):
         _aviso(i18n.t("git y gh no usan la GPU: córrelos sin `gpu usar`."))
         return 2
-    ilegible = False
+    ilegible = sin_cifras = False
     try:
         memoria = leer()
+    except recursos.SinCifras:  # hay gráfica: turno de uno en uno, sin mirar la memoria
+        memoria, sin_cifras = None, True
     except recursos.SinLectura:  # hay gráfica: se pide turno igual y no se da la memoria por buena
         memoria, ilegible = None, True
-    if memoria is None and not ilegible:  # sin gráfica: ni turno ni nada que enseñar
+    if memoria is None and not (
+        ilegible or sin_cifras
+    ):  # sin gráfica: ni turno ni nada que enseñar
         return _correr(orden)
     holder = _leer(store)[0].get("holder")
     if (
@@ -412,6 +421,13 @@ def usar(
         and vive(holder)
     ):
         return _correr(orden)  # ya corre dentro de este turno
+    if sin_cifras:
+        _aviso(
+            i18n.t(
+                "La tarjeta no dice cuánta memoria usa: va con turno, de una en una, sin comprobar "
+                "la memoria ni --gb."
+            )
+        )
     tope = concurrencia.propios(store).gpu_max_gb
     if memoria and (motivo := no_cabe(memoria[1], pide_gb, tope)):
         _aviso(motivo)
@@ -433,6 +449,13 @@ def usar(
             if turno.espera != dicho:
                 dicho = turno.espera
                 _aviso(str(dicho))
+                if turno.sin_lectura:  # puede no volver nunca: cómo salir
+                    _aviso(
+                        i18n.t(
+                            "Ctrl+C para dejarlo. Si acabas de actualizar el driver, reinicia; si "
+                            "la orden no usa la gráfica, lánzala sin «gpu usar»."
+                        )
+                    )
             # Si al empezar no se pudo leer, lo que no cabe nunca se ve en cuanto se lea
             if turno.total and (motivo := no_cabe(turno.total, pide_gb, tope)):
                 _aviso(motivo)
@@ -467,13 +490,18 @@ def estado(store: Store, drm: Path = recursos.DRM) -> dict[str, Any] | None:
     try:
         if (memoria := leer_memoria(drm)) is None:
             return None
+        aviso = ""
+    except recursos.SinCifras:
+        memoria = None
+        aviso = i18n.t("La tarjeta no dice cuánta memoria usa: el turno es de uno en uno")
     except recursos.SinLectura:
         memoria = None
+        aviso = i18n.t("nvidia-smi no contesta: no se sabe qué memoria queda")
     limpiar(store)
     datos, _ = _leer(store)
     turno = {"holder": datos.get("holder"), "queue": datos.get("queue") or []}
     if memoria is None:
-        return {"aviso": i18n.t("nvidia-smi no contesta: no se sabe qué memoria queda"), **turno}
+        return {"aviso": aviso, **turno}
     usada, total, libre = memoria
     gb = {"usadaGb": round(usada, 1), "totalGb": round(total, 1), "libreGb": round(libre, 1)}
     return {**gb, **turno}

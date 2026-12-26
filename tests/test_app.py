@@ -6,7 +6,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from bandeja import git_tareas, pesos
-from bandeja.app import crear_app
+from bandeja.app import crear_app, nombre_cookie
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
 from bandeja.store import Store, VersionConflict
@@ -2195,3 +2195,12 @@ def test_cerrar_desde_la_web_con_el_pr_abierto_se_rechaza(
     r = c.patch("/api/tareas/P-1", json=cuerpo, headers=h)
     assert r.status_code == 400 and motivo in r.text
     assert store.get("tasks", "P-1")["data"]["status"] == "frontier"
+
+
+def test_con_cookie_propia_las_demas_cookies_tampoco_se_comparten() -> None:
+    """Dos apps en 127.0.0.1 comparten las cookies: con la de serie no cambian (nadie pierde nada
+    al actualizar) y con una propia ninguna coincide."""
+    propia = Config(cookie="bandeja_sesion_abc")
+    for base in ("bandeja_dispositivo", "bandeja_cuenta"):
+        assert nombre_cookie(Config(), base) == base
+        assert nombre_cookie(propia, base) == f"{base}_bandeja_sesion_abc"

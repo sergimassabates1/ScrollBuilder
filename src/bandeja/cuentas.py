@@ -379,6 +379,7 @@ def rutas(
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
     acceso: Acceso,
+    cookie_intento: str = COOKIE_INTENTO,
 ) -> list[Route]:
     """- `direccion`: por dónde se entra desde fuera (`https://…`) o `""`.
     - `acceso`: el túnel automático se arranca al vincular y se apaga al desvincular.
@@ -423,7 +424,7 @@ def rutas(
         )
         resp = JSONResponse({"url": url}, headers=SIN_RASTRO)
         resp.set_cookie(
-            COOKIE_INTENTO,
+            cookie_intento,
             navegador,
             max_age=CADUCA_S,
             path="/cuenta",
@@ -456,7 +457,7 @@ def rutas(
     async def canje(request: Request) -> Response:
         try:
             datos = await _cuerpo(request)
-            navegador = request.cookies.get(COOKIE_INTENTO, "")
+            navegador = request.cookies.get(cookie_intento, "")
             intento = cuentas.tomar(str(datos.get("estado") or ""), navegador)
             # Vincular decide quién manda aquí: solo con la sesión abierta.
             if intento["tipo"] == "vincular" and not con_sesion(request):
@@ -478,12 +479,12 @@ def rutas(
         return _cerrar(resp)
 
     def _cerrar(resp: Response) -> Response:
-        resp.delete_cookie(COOKIE_INTENTO, path="/cuenta", httponly=True, samesite="strict")
+        resp.delete_cookie(cookie_intento, path="/cuenta", httponly=True, samesite="strict")
         resp.headers.update(SIN_RASTRO)
         return resp
 
     async def confirmar(request: Request) -> Response:
-        navegador = request.cookies.get(COOKIE_INTENTO, "")
+        navegador = request.cookies.get(cookie_intento, "")
         try:
             datos = await _cuerpo(request)
             if not cuentas.espera_password(navegador):

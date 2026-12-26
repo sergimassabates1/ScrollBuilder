@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
-from plugins_falsos import GhFalso, ServidorEstrellas, ficheros, skill
+from plugins_falsos import GhFalso, ServidorEstrellas, carpeta, ficheros, skill
 from plugins_falsos import GitHubFalso as GitHubConSkills
 
 from bandeja import plugins_ext
@@ -418,3 +418,35 @@ def test_el_interruptor_de_las_automaticas_pide_leer_el_riesgo(tmp_path: Path) -
         assert "sin nadie delante" in m["aviso"] and "permisos" in m["aviso"]
         assert m["desborde"] <= 0 and "Notas" in m["linea"], ancho
     assert not propios.paquetes_skills()[0].automaticas  # la última pulsación lo apagó
+
+
+@pytest.mark.parametrize("caso", ["nuevo", "cambiar"])
+def test_un_incluido_se_instala_o_sustituye_desde_recomendados(tmp_path: Path, caso: str) -> None:
+    """Si no sale en la pantalla, quien no usa la terminal no puede instalarlo ni pasarse a él."""
+    cfg = config(tmp_path)
+    propios = Plugins(cfg.data_dir, GitHubConSkills())
+    id_ = "planifica-tu-semana"
+    if caso == "cambiar":
+        propios.instalar_carpeta(carpeta(tmp_path / "suyo", id_, nombre="Mi semana"))
+        propios.llamar(id_, "datos.guardar", {"datos": {"n": 7}}, lambda: [])
+    store = Store(tmp_path / "t.db")
+    ext = Registro([plugins_ext.extension(cfg, github=GitHubConSkills())])
+    with servidor(tmp_path, store, RunnerFalso(store), ext, cfg=cfg) as url:
+        capturas = carpeta_capturas(tmp_path)
+        x = guion("plugins_incluido_navegador.js", url, capturas, timeout=100, extra=[caso])
+    assert x["errores"] == []
+    boton = "Instalar" if caso == "nuevo" else "Cambiar por este"
+    for ancho, m in x["medidas"].items():
+        assert m["boton"] == boton and m["desborde"] <= 0, ancho
+        assert ("Lo que guardaste se conserva" in m["ficha"]) == (caso == "cambiar"), ancho
+        assert ("Sustituye a «Mi semana», de tu carpeta" in m["ficha"]) == (caso == "cambiar"), (
+            ancho
+        )
+    assert "Instalado" in x["medidas"]["1280"]["hecho"]
+    if caso == "cambiar":
+        assert "Para volver: quita este" in x["medidas"]["1280"]["hecho"]
+        assert "Sustituye a «Mi semana»" in x["medidas"]["1280"]["quitar"]
+        assert "se borra también lo que guardaron otros" in x["medidas"]["1280"]["quitar"]
+    assert propios.registro()[id_]["origen"]["tipo"] == "incluido"
+    guardado = propios.llamar(id_, "datos.leer", {}, lambda: [])
+    assert guardado == ({"n": 7} if caso == "cambiar" else None)

@@ -30,7 +30,10 @@ Nothing is read aloud: you read the replies on the screen.
 
 ## First use
 
-A new install opens **Chat** with a short guide, **Start here**:
+A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects when
+you ask, analyses the one you pick (it tells you first what it will send to Claude) and proposes three
+goals. You can skip it; add `?bienvenida` to the address to see it again ([details, in Spanish](primer-uso.md#la-bienvenida)).
+After it, **Chat** shows a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach.
 2. **Add a folder from the web** (**Add project…**). It suggests your git repositories and accepts
@@ -98,7 +101,8 @@ scrollbuilder init
 
 `scrollbuilder init` checks the requirements, creates the configuration and your web user, installs
 autostart (systemd user service on Linux and WSL2, launchd on macOS) and opens
-<http://127.0.0.1:8790> if there is a desktop. If your shell cannot find `bandeja`, run
+<http://127.0.0.1:8790> if there is a desktop (if another program uses that port, it takes the next free one
+and `init` tells you). If your shell cannot find `bandeja`, run
 `uv tool update-shell` and open a new terminal. `scrollbuilder doctor` tells you what is wrong and how to
 fix it.
 
@@ -125,13 +129,20 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board; attachments and visuals; push notifications; voice dictation (optional,
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. Settings › “Automated checks
 (CI)” shows, view only, each project's GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
 for pending decisions, Gmail, image generation and a Meetings plugin: transcribing needs the `voz`
 extra, and capturing the audio of a call on the computer needs Linux with PipeWire. Your own tabs and
 jobs are optional extensions. OpenCode can run some task types instead of Claude.
+
+If you turn on the **Advisor** (Settings › “Advisor”, off by default), you get a pinned chat where you
+can ask how everything is going and what's worth doing. With each message it receives your projects,
+goals, tasks, what is waiting for an answer, the split and what has been spent; it proposes how to split
+the week, a task's priority or a focus on a goal, and nothing is applied unless you accept it. It has no
+tools that change anything and no internet access. Each message uses your subscription (shown in
+“Usage”); it can also write to you on its own, at most once every seven days, if you turn that on.
 
 **Graphics card:** with one (Linux; AMD or NVIDIA), `bandeja gpu usar --gb <GB> -- <command>` makes the
 jobs that use it take turns: one at a time, not starting when it does not fit in memory, and the turn is
@@ -194,10 +205,25 @@ Read this before installing: **this app lets Claude run commands on your compute
   (`~/.claude/projects`), which contain your conversations. It takes only the technical data needed
   to count: token counts, model, time, message and conversation ids, origin and project folder. What
   you and Claude wrote is not stored, shown or sent.
+- **Reading how much quota is left uses a little of it.** The figure arrives when Claude works. If it is older than 15
+  minutes and you have the web app in view (or automatic tasks need it), Scroll Builder runs `claude -p --model haiku`
+  with the phrase “Responde solo: ok” (“just answer ok”), with no tools, no MCP and no saved conversation (Claude Code
+  adds its own instructions and your global settings, as in any call). At most once every 15 minutes. It comes out of
+  your subscription. With `ANTHROPIC_API_KEY` set it does not run.
+  Turn it off with `leer_cuota = false` in `config.toml` (then restart; there is no switch in Settings). With it off,
+  the figure only arrives when Claude works and goes stale after 15 minutes: without a recent one the quota limits
+  cannot be checked and automatic tasks **do not start** (Settings and the task say so). “Stop what’s running when
+  you hit the limit” does not act on a stale figure either, and anything paused by the limit does not resume on its
+  own until there is a new figure. In practice they only start
+  in the 15 minutes after Claude has worked. Other things that look at the quota (cleanup, advisor, summaries) carry
+  on as if there were some left.
 - **Where your subscription goes.** The “Usage” view (under “More”) splits the week's quota by model, project, task
   type and task, from the same counts. `scrollbuilder consumo informe` writes a page and a CSV for the week into the
   `consumo` folder of your data. The Monday report is off by default (`informe_semanal = true` under
   `[ext.consumo]`). If you already had it installed, add `"bandeja.consumo_ext:extension"` to `extensiones`.
+- **How much Claude works without asking you.** The “Autonomy” view (under “More”) counts the runs with a blocked action,
+  the questions you get per day and what gets blocked most, and compares it with the week before. It doesn't use your
+  subscription. If you already had it installed, add `"bandeja.autonomia_ext:extension"` to `extensiones`.
 - **Telemetry is off unless you say yes.** If you do, it sends a random identifier, the app,
   operating system and Python versions, the result of the install steps, the minutes from install to
   your first answered chat, version updates, and daily counts: that the app was running, screens

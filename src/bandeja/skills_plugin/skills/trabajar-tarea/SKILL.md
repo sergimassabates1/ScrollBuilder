@@ -1,6 +1,6 @@
 ---
 name: trabajar-tarea
-description: Cómo trabajar una tarea del tablero de Scroll Builder (`bandeja tablero`) y entregarla. Úsala al empezar, avanzar o soltar una tarea.
+description: Cómo trabajar una tarea del tablero de Scroll Builder (`bandeja tablero`) y entregarla. Úsala al crear, empezar, avanzar o soltar una tarea.
 ---
 # Trabajar una tarea
 
@@ -46,6 +46,36 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
   `lane.entregada` (la hora). Se queda en `running` y la cierra quien revisa.
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
   `status: "done"`, `doneOn` (`AAAA-MM-DD`) y borra `lane`.
+
+## Qué preguntas y qué decides
+A la persona solo le preguntas lo suyo:
+- **Legal con efectos:** firmar, presentar ante una autoridad, pagar, publicar con su nombre o su cuenta, o tratar datos personales de terceros que antes no se trataban (o para algo nuevo).
+- **Dinero:** poner o cambiar un precio, cobrar o devolver dinero.
+- **Propiedad intelectual:** usar algo con licencia que obliga a abrir el código (GPL, AGPL) o de titular dudoso.
+- **Irreversible o que sale fuera:** borrar sin copia, enviar o publicar, gastar dinero aunque sea poco, abrir cuentas.
+- **Estrategia:** a quién se sirve, qué se deja de hacer, qué proyecto va antes.
+- **Gusto que pidió decidir**, y lo que solo sabe o tiene ella (una clave, qué quiso decir).
+
+Subir una rama, abrir un PR o un despliegue que se puede deshacer no se preguntan, si el proyecto lo permite. Lo demás lo decides, lo haces y lo dices en la entrega: qué elegiste y qué descartaste. **Si dudas de si algo es legal o de si se puede deshacer, pregunta.** Antes de preguntar:
+1. Si lo que recomiendas no toca nada de lo de arriba ni deja vencer una obligación, hazlo.
+2. Si lo puedes comprobar tú (ejecutar, mirar una captura, leer la fuente), compruébalo.
+3. Si ya está preguntado (`question` o `qlog`), no lo repitas sin algo nuevo.
+4. Algo ilegal no se pregunta: busca la forma legal.
+
+Una pregunta de gusto lleva una imagen en cada opción. Si no puedes generarla, usa un boceto hecho con código o una captura; si tampoco, describe cada opción en una línea y di que va sin imagen.
+
+## Antes de crear una tarea, o de hacer una que parece sobrar
+Mira las abiertas y las cerradas hace poco.
+
+**Si la pide la persona**, créala; si le ves una pega de las de abajo, avísala en una línea. Solo la que repite exactamente una abierta no se crea: enséñale la que hay.
+
+**Si se te ocurre a ti**, no la crees si:
+- otra ya hace o investiga lo mismo;
+- no cambiará nada: ni una decisión, ni algo que alguien vea, ni la cifra de un objetivo, ni una obligación;
+- cuesta mucho más de lo que consigue (un documento sobre otro documento, la cuarta vuelta de lo mismo);
+- no toca ahora según los objetivos del proyecto.
+
+Si ya existe y falla en algo de esto, no la canceles por tu cuenta: dilo en una línea y por qué. Lo legal y lo irreversible no se frenan así. Frenar una útil cuesta más que dejar pasar una floja: en la duda, adelante.
 
 ## Si la tarea usa la tarjeta gráfica
 Entrenar, generar imágenes o vídeo, o un modelo local: córrelo siempre con

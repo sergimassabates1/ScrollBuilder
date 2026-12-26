@@ -157,6 +157,7 @@ def _a_sql(campo: str, op: str, valor: Any) -> tuple[str, list[str]] | None:
 class Store:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.seq: int | None = None  # solo en una `Foto`: hasta qué cambio ve
         self._cache = _Cache()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as con:
@@ -471,6 +472,8 @@ class Foto(Store):
         self._colecciones: dict[str, dict[str, Doc]] = {}
         with self._cache.candado:
             self._cache.al_dia(self)
+            # El último cambio que se vio al hacer la foto: lo posterior puede no estar en ella
+            self.seq = self._cache.seq
 
     def foto(self) -> Foto:
         return self

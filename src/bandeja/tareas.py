@@ -215,6 +215,19 @@ def _hijas(task: Mapping[str, Any], t: Tablero) -> list[str]:
     )
 
 
+def _ventana(task: Mapping[str, Any], ahora: datetime) -> timedelta | None:
+    """Cuánto cuenta como reciente la última acción; None, las `ACTIVIDAD_HORAS` de siempre."""
+    return timedelta(minutes=TRASPASO_MIN) if _traspaso_explicito(task, ahora) else None
+
+
+def libre_desde(task: Mapping[str, Any], ahora: datetime) -> datetime | None:
+    """Cuándo deja de contar como reciente la última acción de la tarea."""
+    ultima = _ultima_marca(task)
+    if ultima is None:
+        return None
+    return ultima + (_ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
+
+
 def _actor_ajeno(
     task: Mapping[str, Any], neutrales: Callable[[str | None], Collection[str]]
 ) -> bool:
@@ -289,8 +302,7 @@ def motivo_no_lista[T: Tablero](
         return "lane vivo"
     if task.get("kind") == "plan-epic" and _hijas(task, t):
         return "plan-epic con hijas"
-    ventana = timedelta(minutes=TRASPASO_MIN) if _traspaso_explicito(task, ahora) else None
-    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, ventana):
+    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, _ventana(task, ahora)):
         return "actividad ajena reciente"
     padre = t.tasks.get(str(task.get("epic") or ""))
     if (

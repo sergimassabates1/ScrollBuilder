@@ -137,3 +137,19 @@ def test_el_index_sin_sesion_nace_con_la_raiz_oculta_y_con_sesion_no(
     r = c.post("/login", json={"usuario": "ana", "password": "una-contraseña-larga"})
     assert r.status_code == 200
     assert '<div id="root">' in c.get("/").text
+
+
+def test_el_index_solo_ensena_el_acceso_sin_una_sesion_valida(
+    web: tuple[TestClient, Path],
+) -> None:
+    c, static = web
+    (static / "index.html").write_text('<main class="login" hidden></main><div id="root">x</div>')
+    r = c.get("/")
+    assert '<main class="login">' in r.text and r.headers["vary"] == "Cookie, Sec-Fetch-Site"
+    c.cookies.set("bandeja_sesion", "caducada")
+    assert '<main class="login">' in c.get("/").text
+    c.cookies.clear()
+    ajena = c.get("/", headers={"sec-fetch-site": "cross-site"}).text  # no se sabe: «Cargando…»
+    assert '<main class="login" hidden>' in ajena and '<div id="root">' in ajena
+    assert c.post("/login", json={"usuario": "ana", "password": "una-contraseña-larga"}).is_success
+    assert '<main class="login" hidden>' in c.get("/").text

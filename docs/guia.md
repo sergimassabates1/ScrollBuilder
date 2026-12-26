@@ -28,7 +28,11 @@ No te lee nada en voz alta: las respuestas se leen en la pantalla.
 
 ## Primer uso
 
-Una instalación nueva abre **Chat** con la guía **Start here** (en español, **Empieza por aquí**):
+Una instalación nueva, sin proyectos ni conversaciones, enseña primero la **bienvenida**: busca tus
+proyectos cuando se lo pides, analiza el que elijas (antes te dice qué va a enviar a Claude) y propone tres
+objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la dirección
+([detalles](primer-uso.md#la-bienvenida)). Después, **Chat** enseña la guía **Start here** (en español,
+**Empieza por aquí**):
 
 1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes.
 2. **Añade una carpeta desde la web** (**Add project…**, en español **Añadir proyecto…**). Propone tus repos git y admite otras
@@ -97,7 +101,7 @@ scrollbuilder init
 
 `scrollbuilder init` comprueba los requisitos, crea la configuración y tu usuario de la web, instala el
 arranque automático (systemd de usuario en Linux y WSL2, launchd en macOS) y, si hay escritorio, abre
-<http://127.0.0.1:8790>. Si la terminal no encuentra `bandeja`, ejecuta `uv tool update-shell` y abre
+<http://127.0.0.1:8790> (si otro programa usa ese puerto, en el siguiente libre: `init` te lo dice). Si la terminal no encuentra `bandeja`, ejecuta `uv tool update-shell` y abre
 una nueva. `scrollbuilder doctor` dice qué falla y cómo arreglarlo.
 
 Para añadir el dictado en tu equipo si instalaste con el script (unos 400 MB más, aparte del modelo):
@@ -123,13 +127,20 @@ siguen funcionando.
 ## Qué hace y qué no
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
-con botones; tablero de tareas; adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
+con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
 equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones (CI)» ves, sin poder
 tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
 grabar en el ordenador el audio de una llamada, Linux con PipeWire. Tus propias pestañas y trabajos
 son extensiones opcionales. OpenCode puede llevar algunos tipos de tarea en vez de Claude.
+
+Si enciendes el **Asesor** (Ajustes › «Asesor», apagado de serie), tienes una conversación fija a la que
+preguntar cómo va todo y qué conviene hacer. Recibe en cada mensaje tus proyectos, objetivos, tareas,
+lo que espera respuesta, el reparto y lo gastado; propone repartir la semana, cambiar la prioridad de una
+tarea o poner foco en un objetivo, y solo se aplica si lo aceptas. No tiene herramientas que cambien
+nada ni acceso a internet. Cada mensaje gasta tu suscripción (se ve en «Consumo»); también puede
+escribirte solo, como mucho una vez cada siete días, si lo enciendes.
 
 **Tarjeta gráfica:** con una (Linux; AMD o NVIDIA), `bandeja gpu usar --gb <GB> -- <orden>` pone turno
 a los trabajos que la usan: de uno en uno, sin arrancar si no cabe en memoria, y el turno se libera si el
@@ -195,10 +206,25 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   (`~/.claude/projects`), que contienen tus conversaciones. Saca solo los datos técnicos que hacen
   falta para contar: recuentos, modelo, hora, ids de mensaje y de conversación, origen y carpeta del
   proyecto. Lo que escribisteis no se guarda, no se enseña y no se envía.
+- **Leer cuánta cuota queda gasta un poco.** El dato llega solo cuando Claude trabaja. Si tiene más de 15 minutos y
+  tienes la web a la vista (o las tareas automáticas lo necesitan), Scroll Builder lanza `claude -p --model haiku` con
+  la frase «Responde solo: ok», sin herramientas, sin MCP y sin guardar la conversación (Claude Code añade sus propias
+  instrucciones y tu configuración global, como en cualquier llamada). Como mucho una vez cada 15 minutos. Sale de tu
+  suscripción. Con `ANTHROPIC_API_KEY` no se lanza.
+  Se apaga con `leer_cuota = false` en `config.toml` (reinicia después; no hay interruptor en Ajustes). Apagada, el
+  dato solo llega cuando Claude trabaja y caduca a los 15 minutos: sin uno reciente los frenos por cuota no pueden
+  comprobarse y las tareas automáticas **no arrancan** (lo dicen en Ajustes y en la ficha). «Parar lo que está en
+  marcha al llegar al límite» tampoco actúa con el dato caducado, y lo que se pausó por el límite no sigue solo
+  hasta que haya un dato nuevo. En la práctica, solo
+  arrancan en los 15 minutos siguientes a que Claude haya trabajado. Lo demás que mira la cuota (limpieza, asesor,
+  resúmenes) sigue como si quedara.
 - **En qué se va la suscripción.** La vista «Consumo» (en «Más») reparte la cuota de la semana por modelo, proyecto,
   tipo de tarea y tarea, con los mismos recuentos. `scrollbuilder consumo informe` deja una página y un CSV de la
   semana en la carpeta `consumo` de tus datos. El informe de cada lunes viene apagado (`informe_semanal = true` en
   `[ext.consumo]`). Si ya la tenías instalada, añade `"bandeja.consumo_ext:extension"` a `extensiones`.
+- **Cuánto trabaja Claude sin preguntarte.** La vista «Autonomía» (en «Más») cuenta las ejecuciones con alguna acción
+  bloqueada, las preguntas que te llegan al día y lo que más se bloquea, y lo compara con la semana anterior. No gasta
+  suscripción. Si ya lo tenías instalado, añade `"bandeja.autonomia_ext:extension"` a `extensiones`.
 - **Telemetría apagada salvo que digas que sí.** Si lo dices, manda un identificador aleatorio, las
   versiones de Scroll Builder, del sistema y de Python, cómo salió cada paso de la instalación, los
   minutos desde que instalaste hasta tu primer chat respondido, las actualizaciones y recuentos

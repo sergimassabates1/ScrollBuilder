@@ -103,6 +103,8 @@ test("compuerta: un golpe suelto no abre", () => {
 
 test("vistaDestino: «mazo» es la pestaña cartas y lo demás pasa tal cual", () => {
   assert.equal(G.vistaDestino("mazo"), "cartas");
+  assert.equal(G.vistaDestino("bandeja", true), "cartas"); // con Feed no hay vista «Bandeja»
+  assert.equal(G.vistaDestino("bandeja", false), "bandeja");
   assert.equal(G.vistaDestino("directo"), "directo");
   assert.equal(G.vistaDestino(null), "");
 });
@@ -374,4 +376,11 @@ test("llamada-live.js::leerModelo devuelve gemini, qwen u openrouter; cualquier 
     const leer = new Function("root", `${ajuste[0]}${m[0]}; return leerModelo();`);
     assert.equal(leer(root), esperado);
   }
+});
+
+test("un micrófono denegado no se cuenta como falta de conexión", () => {
+  const e = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+  assert.match(G.errorMicro(e), /permiso para usar el micrófono/);
+  assert.equal(G.errorMicro(new Error("x")), "No he podido abrir el micrófono.");
+  assert.match(G.errorMicro({ name: "ModuloDeAudio" }), /cargar el audio/);
 });

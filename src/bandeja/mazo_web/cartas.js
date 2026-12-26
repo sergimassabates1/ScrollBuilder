@@ -28,12 +28,12 @@
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
     const corto = (t, n) => { const s = String(t || "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
-    function leerModo() { try { return localStorage.getItem("sb-mazo-modo") === "montones" ? "montones" : "feed"; } catch (_) { return "feed"; } }
     const E = {
       c: null, vistas: [], // `vistas`: dónde se ve el Mazo (la sección bajo la Bandeja y la pestaña propia): cada una con sus montones
       ocultas: new Set(), pend: [], hechas: [], juego: null, fuera: 0, posp: false, desp: false, selPosp: new Set(), voz: null,
-      // La pestaña «Mazo» se ve como feed (un post por carta, scroll continuo) o como montones; se recuerda en el dispositivo.
-      modo: leerModo(), feed: null,
+      // La pestaña es siempre el feed (un post por carta, scroll continuo): sin paso a los montones (decisión del dueño).
+      // `window.__sbMazoMontones` solo lo usan los tests de navegador de la carta abierta, que entran a ella por un montón.
+      modo: window.__sbMazoMontones ? "montones" : "feed", feed: null,
     };
     // Las cartas de ahora, con las cifras que da su tarea del tablero (vence, objetivo). Fuera, lo decidido aquí mientras espera su
     // «Deshacer», y los tipos a los que el usuario dijo «esto no me lo preguntes» (siguen en la lista de la Bandeja).
@@ -130,18 +130,16 @@
       V.desp = h("div", { class: "cj-pos-lista cj-card cj-desp", hidden: true });
       V.btnUndo = botonUndo();
       // El feed solo es de la pestaña «Mazo»; la sección bajo la Bandeja sigue con sus montones.
-      V.btnModo = propia ? h("button", { class: "cj-link cj-modo-b", type: "button" }) : null;
-      if (V.btnModo) V.btnModo.addEventListener("click", () => { cambiarModo(E.modo === "feed" ? "montones" : "feed"); });
       V.feedLista = propia ? h("div", { class: "cj-feed-lista" }) : null;
       V.feed = propia ? h("section", { class: "cj-feed", "aria-label": "Feed", hidden: true }, V.feedLista) : null;
       if (propia && !E.feed) E.feed = nuevoFeed();
       V.btnFuera = h("button", { class: "cj-link cj-fuera", type: "button", hidden: true });
-      V.btnFuera.addEventListener("click", async () => { await api("/api/decisor/preferencias", { metodo: "PUT", cuerpo: { no_preguntar: [] } }); await E.c.recargar(); });
+      V.btnFuera.addEventListener("click", async () => { await api("/api/mazo/preferencias", { metodo: "PUT", cuerpo: { no_preguntar: [] } }); await E.c.recargar(); });
       // En la pestaña Mazo, el botón «Llamar» (llamada.js) va encima de los montones; en el feed, dentro de la barra.
       const llamar = propia ? h("div", { class: "ll-franja" }) : null;
       V.llamar = llamar;
       V.num = propia ? h("span", { class: "cj-num-feed", "aria-hidden": "true" }) : null;
-      // «⋯» de la barra del feed: lo que no se usa a cada rato (montones, para después, pospuestas, la voz de la llamada).
+      // «⋯» de la barra del feed: lo que no se usa a cada rato (para después, pospuestas, la voz de la llamada).
       V.menu = propia ? menuDom("Más opciones del Feed", "cj-menu-cab") : null;
       V.menuVoz = propia ? h("div", { class: "ll-franja cj-menu-voz" }) : null;
       V.spacer = h("span", { class: "spacer" });
@@ -151,7 +149,7 @@
         else window.addEventListener("sb-llamada-lista", montar, { once: true });
       }
       V.raiz = h("section", { class: propia ? "cj cj-vista" : "cj", "aria-label": "Feed" },
-        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnModo, V.btnDesp, V.btnPosp, V.btnUndo),
+        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo),
         V.redactando,
         llamar,
         V.posp,
@@ -183,7 +181,10 @@
     }
     document.addEventListener("pointerdown", (ev) => { if (!(ev.target.closest && ev.target.closest(".cj-menu"))) cerrarMenus(); }, true);
 
-    // La barra del feed es una sola línea: «Mazo 4 … Llamar ⋯». Los mismos botones, en los montones, vuelven a su sitio de siempre.
+    // El «⋯» de la barra solo se ve si tiene algo dentro.
+    const verMenu = (V) => { if (V.menu) V.menu.caja.hidden = V.btnDesp.hidden && V.btnPosp.hidden && !V.menuVoz.childElementCount; };
+
+    // La barra del feed es una sola línea: «Mazo 4 … Llamar ⋯». Sin feed, los mismos botones van sueltos en la cabecera.
     function colocarBarra(V, enFeed) {
       if (!V.propia) return;
       const cab = V.spacer.parentNode;
@@ -192,13 +193,14 @@
         if (V.menu.caja.parentNode === cab && V.llamar.parentNode === cab && (!voz || voz.parentNode === V.menuVoz)) return;
         V.spacer.before(V.redactando);
         cab.append(V.btnUndo, V.llamar, V.menu.caja);
-        V.menu.lista.append(V.btnModo, V.btnDesp, V.btnPosp, V.menuVoz);
+        V.menu.lista.append(V.btnDesp, V.btnPosp, V.menuVoz);
         if (voz) poner(V.menuVoz, h("span", {}, "Voz de la llamada"), voz);
+        verMenu(V);
       } else {
         if (V.menu.caja.parentNode !== cab) return;
         cerrarMenus();
         V.menu.caja.remove();
-        cab.append(V.btnModo, V.btnDesp, V.btnPosp, V.btnUndo);
+        cab.append(V.btnDesp, V.btnPosp, V.btnUndo);
         cab.after(V.redactando, V.llamar);
         if (voz) { V.llamar.append(voz); poner(V.menuVoz); }
       }
@@ -291,18 +293,18 @@
         if (sig === V.sig && !forzar) continue;
         V.sig = sig;
         V.cuenta.textContent = g.total ? `${plural(g.total, "carta", "cartas")} · ${plural(g.nProyectos, "proyecto", "proyectos")}` : "Sin cartas por jugar";
+        V.cuenta.classList.toggle("cj-sin", !g.total); // la bienvenida la calla mientras deja sus posts
         const grupos = [...g.proyectos, ...(g.paraTodos ? [g.paraTodos] : [])];
         const vistos = V.vistos || (V.vistos = new Set()); // los montones que ya se pintaron: solo el nuevo entra con su animación
         const nuevo = (k) => { const es = !vistos.has(k); vistos.add(k); return es; };
         const enFeed = V.propia && E.modo === "feed";
-        if (enFeed && !V.raiz.classList.contains("modo-feed")) V.porMedir = true; // vuelve de los montones: pudo cambiar el alto
+        if (enFeed && !V.raiz.classList.contains("modo-feed")) V.porMedir = true;
         V.raiz.classList.toggle("modo-feed", enFeed);
         colocarBarra(V, enFeed);
         if (V.num) V.num.textContent = g.total ? String(g.total) : "";
         if (V.menu) V.menu.boton.classList.toggle("aviso", !!(posp.length || desp.length)); // hay algo apartado: un punto en el «⋯»
         V.top.hidden = V.bloques.hidden = enFeed;
         if (V.feed) V.feed.hidden = !enFeed;
-        if (V.btnModo) V.btnModo.textContent = enFeed ? "Ver montones" : "Ver feed";
         if (enFeed) pintarFeed(V, cartas);
         else {
           poner(V.top, bloqueTop(cartas, nuevo("top")));
@@ -317,6 +319,7 @@
         V.btnDesp.hidden = !desp.length && !E.desp;
         V.btnDesp.textContent = desp.length ? `Para después ${desp.length}` : "Para después";
         V.btnDesp.setAttribute("aria-expanded", String(E.desp));
+        verMenu(V);
         V.desp.hidden = !E.desp;
         if (E.desp) pintarDespues(V, desp);
         V.btnFuera.hidden = !E.fuera;
@@ -428,13 +431,8 @@
         sale: new Set(), idas: new Set(), // lo que acaba de contestar el usuario (sale con efecto) y lo que ya se fue (si vuelve, a su sitio)
       };
     }
-    const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}`;
-    function cambiarModo(modo) {
-      E.modo = modo;
-      try { localStorage.setItem("sb-mazo-modo", modo); } catch (_) { /* sin almacenamiento: vale por esta visita */ }
-      if (E.feed) cerrarHoja(E.feed);
-      pintarVista(true);
-    }
+    const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
+    const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Sin medio en un Visto o un Resultado, una portada del color
     // del proyecto con su sello y el título. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
@@ -512,6 +510,8 @@
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
       const detalle = [hnd, extra, ficha].filter(Boolean);
       const cuerpo = c.texto || detalle.length ? h("div", { class: "cj-post-cuerpo" }, c.texto ? h("p", { class: "cj-post-texto" }, ENL(c.texto)) : null, detalle.length ? h("div", { class: "cj-post-detalle" }, ...detalle) : null) : null;
+      // lo que una carta no deja plegar: se lee antes de contestar (desplegada ya sale en el detalle)
+      const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
       // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
       const btnMas = h("button", { class: "cj-post-mas", type: "button", "aria-expanded": "false" }, "Ver más");
       btnMas.addEventListener("click", () => {
@@ -546,8 +546,9 @@
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
-      mas.lista.append(...[decide, btnMal, btnDescartar].filter(Boolean));
-      const pie = h("footer", { class: "cj-post-pie" }, btnMas, comentar, btnTarde, conv, !decide && btnMal.hidden && btnDescartar.hidden ? null : mas.caja);
+      const btnRegla = btnReglaDe(F, v, c);
+      mas.lista.append(...[decide, btnMal, btnDescartar, btnRegla].filter(Boolean));
+      const pie = h("footer", { class: "cj-post-pie" }, btnMas, comentar, btnTarde, conv, !decide && !btnRegla && btnMal.hidden && btnDescartar.hidden ? null : mas.caja);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
       // la banda de la derecha: solo el color del proyecto (su nombre ya está arriba)
       const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
@@ -555,7 +556,7 @@
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas)]
-        : [encima ? null : titulo, manual, cuerpo, enlaces, portadas];
+        : [encima ? null : titulo, manual, cuerpo, vista, enlaces, portadas];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, resp, pie, banda);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
@@ -591,7 +592,8 @@
         const firma = firmaPost(c);
         const abierta = !!(p && F.hoja && p.v.el.contains(F.hoja)); // con una hoja abierta (escribiendo un comentario) el post no se rehace
         if (!p || (p.v.firma !== firma && !abierta)) {
-          const v = postDom(F, c);
+          let v;
+          try { v = postDom(F, c); } catch (e) { console.warn("cartas: una carta mal formada no sale", c.key, e); continue; }
           if (p) p.v.el.replaceWith(v.el);
           p = { v, nuevo: true };
           posts.set(c.key, p);
@@ -749,7 +751,10 @@
       const deMenu = cerrarMenus();
       if (deMenu) { deMenu.focus(); ev.preventDefault(); return; }
       if (E.juego || !E.feed || !E.feed.hoja) return;
+      // la que se abrió desde el «⋯» devuelve el foco a él
+      const menu = E.feed.hoja.dataset.vuelve === "menu" ? (E.feed.hoja.closest(".cj-post") || E.feed.hoja).querySelector(".cj-menu-post .cj-menu-b") : null;
       cerrarHoja(E.feed); ev.preventDefault();
+      if (menu) menu.focus();
     });
 
     // ================================================================================================================
@@ -904,12 +909,12 @@
         const suyos = st.ids || st.elegidas.map((_, k) => `${key}#${k}`);
         if (!suyos.some((id) => ids.includes(id))) continue;
         viejas.push(key);
-        suyos.forEach((id, k) => marcas.set(id, { elegidas: st.elegidas[k], otra: st.otra[k], adj: (st.adj || [])[k], deleg: (st.deleg || [])[k], actual: k === st.paso }));
+        suyos.forEach((id, k) => marcas.set(id, { elegidas: st.elegidas[k], otra: st.otra[k], adj: (st.adj || [])[k], deleg: (st.deleg || [])[k], reglas: (st.reglas || [])[k], actual: k === st.paso }));
       }
       if (!viejas.length) return;
       for (const key of viejas) J.sel.delete(key);
       const de = (campo, nuevo) => ids.map((id) => (marcas.get(id) || {})[campo] || nuevo());
-      J.sel.set(c.key, { paso: Math.max(0, ids.findIndex((id) => (marcas.get(id) || {}).actual)), elegidas: de("elegidas", () => new Set()), otra: de("otra", () => ""), adj: de("adj", () => []), deleg: de("deleg", () => false), ids });
+      J.sel.set(c.key, { paso: Math.max(0, ids.findIndex((id) => (marcas.get(id) || {}).actual)), elegidas: de("elegidas", () => new Set()), otra: de("otra", () => ""), adj: de("adj", () => []), deleg: de("deleg", () => false), reglas: de("reglas", () => null), ids });
     }
     const estadoDe = (J, c) => {
       if (!J.sel.has(c.key)) heredar(J, c);
@@ -1028,7 +1033,7 @@
       const ids = c.pasos.map((p) => p.id);
       if (st.ids && st.ids.join("|") !== ids.join("|")) {
         const de = (arr, nuevo) => ids.map((id) => { const j = st.ids.indexOf(id); return j >= 0 && arr[j] !== undefined ? arr[j] : nuevo(); });
-        st.elegidas = de(st.elegidas, () => new Set()); st.otra = de(st.otra, () => ""); st.adj = de(st.adj, () => []); st.deleg = de(st.deleg || [], () => false);
+        st.elegidas = de(st.elegidas, () => new Set()); st.otra = de(st.otra, () => ""); st.adj = de(st.adj, () => []); st.deleg = de(st.deleg || [], () => false); st.reglas = de(st.reglas || [], () => null);
         const actual = st.ids[st.paso];
         st.paso = Math.max(0, ids.indexOf(actual));
       }
@@ -1128,7 +1133,11 @@
       const adj = st.adj.flatMap((l) => (l || []).filter((a) => a.id).map((a) => a.id));
       const texto = x.textoRespuestas(datos);
       const items = c.grupo.items;
-      const commit = (s) => (items.length === 1 ? x.responderChat(items[0].dato, texto, datos, s, adj) : x.responderGrupo(items.map((i) => i.dato), texto, datos, s, adj));
+      const enviar = (s) => (items.length === 1 ? x.responderChat(items[0].dato, texto, datos, s, adj) : x.responderGrupo(items.map((i) => i.dato), texto, datos, s, adj));
+      // «Esto no me lo preguntes»: sus reglas se guardan al enviar, y solo las de lo que sigue en manos del equipo
+      const reglas = (st.reglas || []).filter((r, k) => r && st.deleg[k]);
+      // al irse la página (`s`) salen a la vez: la que esperase a la otra ya no saldría
+      const commit = reglas.length ? (s) => (s ? Promise.all([...reglas.map((r) => r(s)), enviar(s)]) : reglas.reduce((antes, r) => antes.then(() => r(s)), Promise.resolve()).then(() => enviar(s))) : enviar;
       decidir(J, c, `Respuestas enviadas · ${r.hechas} de ${r.n}`, commit, "respuesta");
     }
     // El armazón del grupo, igual en la carta abierta y en el feed: indicador «1/3» con flechas, carrusel, «Comentar la 2 de 3» y el botón.
@@ -1237,13 +1246,42 @@
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       // el mismo pie que cualquier post: comentar, «Más tarde», «Conversación ›» y el «⋯»
       const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
-      mas.lista.append(btnMal, btnDescartar);
+      mas.lista.append(...[btnMal, btnDescartar, btnReglaDe(F, v, c)].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, g.coment, btnTarde, conv, mas.caja);
       const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
       v.el = h("article", { class: "cj-post cj-grupo abierto", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
         cab, g.carr.el, vivo ? h("div", { class: "cj-post-enlaces" }, vivo) : null, g.boton, pie, banda);
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
+    }
+
+    // El control que una extensión cuelga de cada pregunta (`BandejaExt.controlPregunta`, p. ej. «Esto no me lo preguntes»): en el
+    // Feed va en el «⋯» del post y se abre en una hoja. Un grupo lleva uno por cada pregunta que lo forma.
+    // Sin ese control, el del Feed (`regla.js`): no vale para permisos, avisos, «Acción en tu PC» ni lo que hay que contestar
+    // tocando (legal, irreversible, dinero): una regla aprendida no puede saltarse eso.
+    const preguntable = (c) => (c.fuente === "tarea" || c.fuente === "chat") && (c.tipo === "pregunta" || c.tipo === "sino")
+      && !(c.pasos || []).some((p) => p.informativo || p.permiso) && (c.pasos || []).some((_p, k) => P.admiteRegla(c, k));
+    const conReglaPropia = (c) => !!GANCHOS.noPreguntar && !conRegla(c) && preguntable(c);
+    function btnReglaDe(F, v, c) {
+      if (!conRegla(c) && !conReglaPropia(c)) return null;
+      const b = h("button", { class: "cj-bar-b", type: "button", "data-accion": "regla" }, "Esto no me lo preguntes");
+      b.addEventListener("click", () => { F.vista = v; if (conRegla(c)) hojaRegla(F, c); else GANCHOS.noPreguntar(ctx, F, c); });
+      return b;
+    }
+    function hojaRegla(J, c) {
+      if (J.hoja || J.ocupada) return;
+      const items = c.grupo ? c.grupo.items : [c];
+      // cada control, con el texto de su pregunta: en un grupo, el título de la conversación es el mismo para todas
+      const controles = items.map((x) => ({ titulo: (x.dato.questions || []).map((q) => q.question).filter(Boolean).join(" / ") || x.dato.title, k: BandejaExt.controlDeCarta(c.fuente, x.dato) })).filter((x) => x.k && x.k.caja);
+      if (!controles.length) return;
+      for (const { k } of controles) k.caja.open = true;
+      const hecho = h("button", { class: "cj-r sec", type: "button", onclick: () => cerrarHoja(J) }, "Hecho");
+      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Esto no me lo preguntes", "data-vuelve": "menu" },
+        ...controles.flatMap((x) => [controles.length > 1 ? h("p", { class: "cj-hoja-t" }, x.titulo) : null, x.k.caja]).filter(Boolean), hecho);
+      J.vista.el.append(hoja);
+      // lo elegido y sin guardar se guarda al cerrar la hoja
+      J.hoja = hoja; J.hojaDe = { guardar: () => { for (const { k } of controles) if (k.pendiente()) k.guardar(); } };
+      hecho.focus();
     }
 
     // La letra que lleva una respuesta en la carta (la misma que dice la voz): A, B, C… por orden de aparición.
@@ -1271,7 +1309,7 @@
     const CON_OTRA = new Set(["pregunta", "sino", "accion"]); // se contestan también con tus palabras
     function comentarDom(J, c, st, v, multiPaso) {
       const ui = uiDe(c);
-      if (c.fuente === "aviso" || sinAcciones(c) || (ui && ui.sinComentar)) return null;
+      if (c.fuente === "aviso" || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar))) return null;
       const nota = ui && ui.notaViaja ? st.nota : CON_OTRA.has(c.tipo) ? st.otra[st.paso] : "";
       const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
       b.addEventListener("click", () => {
@@ -1322,11 +1360,12 @@
       const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
       const campo = c.tipo === "demostracion" ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
       const viaja = !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
+      const libre = uiDe(c) && uiDe(c).libre; // lo escrito ES la respuesta (la decisión de un recordatorio)
       const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "600", placeholder: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo", "aria-label": "Tu comentario" });
       ta.value = st[campo] || "";
       const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
-      const enviar = h("button", { class: "cj-r pri", type: "button" }, viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar");
+      const enviar = h("button", { class: "cj-r pri", type: "button" }, libre ? "Decidir" : viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar");
       const atras = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
       atras.addEventListener("click", () => { st[campo] = ta.value; cerrarHoja(); });
       enviar.addEventListener("click", async () => {
@@ -1337,6 +1376,7 @@
         st[campo] = texto;
         cerrarHoja();
         if (viaja) { v.repintarResp(); avisoBreve(J, "Comentario guardado: viaja con tu respuesta"); return; }
+        if (libre) { J.vista = v; libre(ctx, J, c, texto); return; }
         const x = E.c, it = c.dato;
         if (imagen) { decidir(J, c, "Ajuste enviado", (s) => x.veredicto(it, "ajustar", texto, s)); return; }
         // un aviso de una conversación: tu comentario es la respuesta
@@ -1344,7 +1384,7 @@
         decidir(J, c, "Comentario enviado", (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, []));
       });
       const modos = h("div", { class: "cj-modos-hueco" });
-      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Comentar" }, h("p", { class: "cj-hoja-t" }, imagen ? `Qué cambiarías ${deEsto}` : "Tu comentario"), modos, ta, voz ? voz.caja : null, aviso, h("div", { class: "cj-hoja-acts" }, atras, enviar));
+      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Comentar" }, h("p", { class: "cj-hoja-t" }, libre ? "Tu decisión" : imagen ? `Qué cambiarías ${deEsto}` : "Tu comentario"), modos, ta, voz ? voz.caja : null, aviso, h("div", { class: "cj-hoja-acts" }, atras, enviar));
       v.el.append(hoja);
       J.hoja = hoja; J.hojaDe = { voz, guardar: () => { st[campo] = ta.value; } };
       const sel = selectorEntrada(ta, voz, true); // por defecto, la última elección (voz o texto)
@@ -1538,7 +1578,7 @@
       const ui = uiDe(c);
       if (ui && ui.enviar) { await ui.enviar(ctx, J, c, accion); return; } // lo que no se deshace ni se retiene (un reparto)
       const valora = !!(ui && ui.valora);
-      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta");
+      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta", accion.inverso);
     }
     // Un aviso de conversación que el usuario contesta sin decidir nada («Visto» o apartada): se registra y la carta sale del mazo,
     // sin mensaje a la conversación (cuesta un turno y no activa nada pendiente).
@@ -1557,7 +1597,7 @@
         // «No me importa» aparta sin nota, salvo que haya un comentario escrito: ese se guarda antes (`conLoEscrito`).
         const visto = r.id === "visto";
         if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
-        const valorada = (cierre) => (VALORACION ? (s) => VALORACION.guardar(ctx, c, st, s).then(() => cierre(s)) : cierre);
+        const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
         const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
         const apartada = (commit) => (visto ? null : conLoEscrito(J, c, { texto: "Apartada", commit }));
@@ -1603,6 +1643,9 @@
       return { texto, commit: (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, adjuntosDe ? adjuntosDe() : []) };
     }
 
+    // La nota y luego el cierre; al irse la página salen a la vez (la que esperase a la otra ya no saldría).
+    const trasGuardar = (guardado, cierre, s) => (s ? Promise.all([guardado, cierre(s)]) : guardado.then(() => cierre(s)));
+
     // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
     // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
     function conLoEscrito(J, c, a) {
@@ -1610,7 +1653,7 @@
       if (c.tipo !== "demostracion" || !VALORACION || !VALORACION.escrito || !VALORACION.escrito(st)) return a;
       const falta = VALORACION.falta && VALORACION.falta(st);
       if (falta) { avisoBreve(J, falta); J.avisoEstrellas = true; return null; }
-      return { ...a, texto: "Apartada · comentario guardado", commit: (s) => VALORACION.guardar(ctx, c, st, s).then(() => a.commit(s)) };
+      return { ...a, texto: "Apartada · comentario guardado", commit: (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), a.commit, s) };
     }
 
     // «Más tarde» y «Descartar» de lo que se ve, con los mismos endpoints que el mazo de la Bandeja.
@@ -1875,6 +1918,7 @@
     function irse() { for (const p of [...E.pend]) confirmar(p, true); }
     document.addEventListener("visibilitychange", () => { if (document.hidden) irse(); });
     window.addEventListener("pagehide", irse);
+    window.addEventListener("sb-salir", irse); // se cierra la sesión
 
     // --- el medio: imagen (con zoom y arrastre), vídeo o HTML, a todo el ancho -----------------------------------------
     function medioDom(c, onCarga) {
@@ -2244,14 +2288,15 @@
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
     //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, opcional?, escrito?, falta? }`
-    //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`
+    //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`, `noPreguntar`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {
       P, Z, ctx, tipoMazo: TIPO_MAZO,
       tipo(def) { P.registrarTipo(def); if (def.ui) UI[def.id] = def.ui; if (hayDatos()) pintarVista(true); },
       valoracion(v) { VALORACION = v; },
       usuario(nombre) { USUARIO = String(nombre); },
-      gancho(nombre, fn) { GANCHOS[nombre] = fn; },
+      accionDe: (J, c, r) => accionDe(J, c, r, ""),
+      gancho(nombre, fn) { GANCHOS[nombre] = fn; if (hayDatos()) pintarVista(true); },
     };
     const cola = Array.isArray(window.SBCARTAS_EXT) ? window.SBCARTAS_EXT.slice() : [];
     window.SBCARTAS_EXT = { push: (fn) => { try { fn(API_EXT); } catch (e) { console.error("cartas: una extensión falló", e); } } };
@@ -2312,12 +2357,13 @@
 
   // La pestaña se registra ya, antes de que lleguen las dos lógicas de abajo: la web decide al arrancar qué vista abre (la que se
   // recuerda en esta pestaña del navegador) con las que están registradas, y una que llega después se perdería en cada recarga.
-  const nube = { impl: null };
+  const nube = { impl: null, rota: false };
   BandejaExt.vista("cartas", {
+    rota: () => nube.rota, // sin su lógica no cuenta como Feed: la web devuelve «Bandeja» para poder contestar
     montar(donde) {
       if (!donde && !this.montada()) return;
       if (nube.impl) nube.impl.montar(donde);
-      else poner(donde, h("div", { class: "loading" }, "Cargando el Feed…")); // al llegar la lógica, la web se repinta y vuelve a montar la vista
+      else donde.replaceChildren(BandejaExt.h("div", { class: "loading" }, "Cargando el Feed…")); // al llegar la lógica, la web se repinta y vuelve a montar la vista
     },
     montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
     alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
@@ -2341,14 +2387,19 @@
     alFallar = ok;
     pedir("mazo-puro.js", () => !!window.SBM_PURO, () => pedir("cartas-puro.js", () => !!window.SBC_PURO, () => { try { arrancar(); } finally { ok(); } }));
   });
+  arrancado.then(() => { if (!nube.impl) { nube.rota = true; BandejaExt.repintar(); } });
   // Recordatorios, «Mal planteada» y los pulgares: solo si las pone el Feed (no si otra extensión trae las suyas, `piezas.py`). Van
   // aparte: si no llegan, el Feed sigue sin ellas.
   const valorando = arrancado.then(() => BandejaExt.api("/api/mazo/piezas")).then((p) => {
     if (!p || !p.activas) return null;
     pedir("recordatorios.js", () => false, () => {}, () => {});
+    pedir("resultados.js", () => false, () => {}, () => {});
+    pedir("regla.js", () => false, () => {}, () => {});
     pedir("editor.js", () => false, () => {}, () => {});
     pedir("vencer.js", () => false, () => {}, () => {});
     pedir("reparto-semanal.js", () => false, () => {}, () => {});
+    pedir("rumbo-carta.js", () => false, () => {}, () => {});
+    pedir("oportunidades-carta.js", () => false, () => {}, () => {});
     return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
   }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
   if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));

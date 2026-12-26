@@ -31,7 +31,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from bandeja import mazo_preferencias, mazo_voz, uso
+from bandeja import i18n, mazo_preferencias, mazo_voz, uso
 from bandeja.imagen.catalogo import integraciones_imagen
 from bandeja.integraciones import Integracion, Integraciones, ids_ordenados
 from bandeja.llamada import herramientas as hv
@@ -350,28 +350,30 @@ class Gestion:
                 return {"ok": True, "texto": f"«{titulo}» ya está fijada."}
             # Fijar saca la conversación de las ocultas: el deshacer la devuelve a donde estaba.
             vuelta = {"hidden": True} if oculta else {"pinned": False}
-            hecho, deshecho = f"Hecho: «{titulo}» fijada.", f"«{titulo}» ya no está fijada."
+            hecho = i18n.t("Hecho: «{0}» fijada.").format(titulo)
+            deshecho = i18n.t("«{0}» ya no está fijada.").format(titulo)
             cambio = {"pinned": True}
         elif accion == "quitar_fija":
             if not fijada:
                 return {"ok": True, "texto": f"«{titulo}» no estaba fijada."}
             vuelta, cambio = {"pinned": True}, {"pinned": False}
-            hecho, deshecho = (
-                f"Hecho: «{titulo}» ya no está fijada.",
-                f"«{titulo}» vuelve a estar fijada.",
-            )
+            hecho = i18n.t("Hecho: «{0}» ya no está fijada.").format(titulo)
+            deshecho = i18n.t("«{0}» vuelve a estar fijada.").format(titulo)
         elif accion == "ocultar":
             if oculta:
                 return {"ok": True, "texto": f"«{titulo}» ya está oculta."}
             vuelta = {"pinned": True} if fijada else {"hidden": False}
             cambio = {"hidden": True}
-            hecho = f"Hecho: «{titulo}» oculta (no se borra). Di «deshaz» y vuelve."
-            deshecho = f"«{titulo}» vuelve a verse."
+            hecho = i18n.t("Hecho: «{0}» oculta (no se borra). Di «deshaz» y vuelve.").format(
+                titulo
+            )
+            deshecho = i18n.t("«{0}» vuelve a verse.").format(titulo)
         else:
             if not oculta:
                 return {"ok": True, "texto": f"«{titulo}» ya se ve."}
             vuelta, cambio = {"hidden": True}, {"hidden": False}
-            hecho, deshecho = f"Hecho: «{titulo}» vuelve a verse.", f"«{titulo}» otra vez oculta."
+            hecho = i18n.t("Hecho: «{0}» vuelve a verse.").format(titulo)
+            deshecho = i18n.t("«{0}» otra vez oculta.").format(titulo)
         return {
             "ok": True,
             "plan": True,
@@ -392,7 +394,7 @@ class Gestion:
             return {"ok": False, "texto": "¿Qué nombre le pongo?"}
         antes = str(datos.get("title") or "")
         url = f"/api/sesiones/{sid}"
-        hecho = f"Hecho: ahora se llama «{hv.corto(nuevo, 70)}»."
+        hecho = i18n.t("Hecho: ahora se llama «{0}».").format(hv.corto(nuevo, 70))
         return {
             "ok": True,
             "plan": True,
@@ -401,7 +403,7 @@ class Gestion:
             "deshacer": [_peticion(url, "PATCH", {"title": antes})] if antes.strip() else None,
             "espera_s": 0,
             "hecho": hecho,
-            "deshecho": f"Vuelve a llamarse «{titulo}».",
+            "deshecho": i18n.t("Vuelve a llamarse «{0}».").format(titulo),
             "texto": hecho,
         }
 
@@ -425,12 +427,12 @@ class Gestion:
             "http": _peticion("/api/sesiones", "POST", {"scope": proyecto, "texto": texto}),
             "resultado": "nueva",
             "espera_s": ESPERA_S,  # arranca un agente: gasta cuota, así que se retiene
-            "hecho": f"Hecho: conversación nueva en {nombre}.",
-            "deshecho": "Conversación nueva oculta y parada.",
-            "texto": (
-                f"Entendido: abro una conversación nueva en {nombre} con «{hv.corto(texto, 60)}». "
-                f"Lo hago en {ESPERA_S} segundos; di «cancela» para pararlo."
-            ),
+            "hecho": i18n.t("Hecho: conversación nueva en {0}.").format(nombre),
+            "deshecho": i18n.t("Conversación nueva oculta y parada."),
+            "texto": i18n.t(
+                "Entendido: abro una conversación nueva en {0} con «{1}». "
+                "Lo hago en {2} segundos; di «cancela» para pararlo."
+            ).format(nombre, hv.corto(texto, 60), ESPERA_S),
         }
 
     def _parar(self, sid: str, titulo: str) -> dict[str, Any]:
@@ -449,11 +451,11 @@ class Gestion:
             "deshacer": None,
             "confirmar": True,
             "espera_s": 0,
-            "hecho": f"Hecho: he parado «{titulo}». Lo que ya hizo se queda.",
-            "texto": (
-                f"Voy a parar lo que está haciendo «{titulo}»: lo que lleve a medias se corta. "
+            "hecho": i18n.t("Hecho: he parado «{0}». Lo que ya hizo se queda.").format(titulo),
+            "texto": i18n.t(
+                "Voy a parar lo que está haciendo «{0}»: lo que lleve a medias se corta. "
                 "¿Lo hago? Dime «sí»."
-            ),
+            ).format(titulo),
         }
 
     # --- integraciones -------------------------------------------------------------------------
@@ -580,15 +582,18 @@ class Gestion:
             "resultado": "probar",
             "deshacer": None,
             "espera_s": ESPERA_S if cuesta else 0,
-            "hecho_ok": f"{f['nombre']} responde.",
-            "hecho_error": f"{f['nombre']} falla: mira el detalle en Ajustes › Integraciones.",  # noqa: RUF001
-            "texto": (
-                f"Pruebo {f['nombre']}."
-                + (
-                    f" Gasta un token: lo hago en {ESPERA_S} segundos; di «cancela» para pararlo."
-                    if cuesta
-                    else ""
-                )
+            "hecho_ok": i18n.t("{0} responde.").format(f["nombre"]),
+            "hecho_error": i18n.t(
+                "{0} falla: mira el detalle en Ajustes › Integraciones."  # noqa: RUF001
+            ).format(f["nombre"]),
+            "texto": i18n.t("Pruebo {0}.").format(f["nombre"])
+            + (
+                " "
+                + i18n.t(
+                    "Gasta un token: lo hago en {0} segundos; di «cancela» para pararlo."
+                ).format(ESPERA_S)
+                if cuesta
+                else ""
             ),
         }
 
@@ -619,18 +624,21 @@ class Gestion:
                 if otra
                 else [_peticion(url, "POST", {"activo": False})]
             )
-            quita = f" {otra['nombre']} queda desactivada." if otra else ""
-            hecho = f"Hecho: {f['nombre']} activa.{quita}"
-            deshecho = f"{f['nombre']} desactivada" + (
-                f" y {otra['nombre']} activa otra vez." if otra else "."
-            )
+            hecho = i18n.t("Hecho: {0} activa.").format(f["nombre"])
+            deshecho = i18n.t("{0} desactivada.").format(f["nombre"])
+            if otra:
+                queda = i18n.t("{0} queda desactivada.").format(otra["nombre"])
+                hecho = f"{hecho} {queda}"
+                deshecho = i18n.t("{0} desactivada y {1} activa otra vez.").format(
+                    f["nombre"], otra["nombre"]
+                )
         else:
             vuelta = [_peticion(url, "POST", {"activo": True})]
-            hecho = (
-                f"Hecho: {f['nombre']} desactivada (la clave se conserva). "
+            hecho = i18n.t(
+                "Hecho: {0} desactivada (la clave se conserva). "
                 "Sin ninguna activa no se generan imágenes."
-            )
-            deshecho = f"{f['nombre']} activa otra vez."
+            ).format(f["nombre"])
+            deshecho = i18n.t("{0} activa otra vez.").format(f["nombre"])
         return {
             "ok": True,
             "plan": True,
@@ -659,7 +667,9 @@ class Gestion:
         antes = float(f["topeEur"])
         url = f"/api/integraciones/{f['id']}"
         gasto = float(f.get("gastoMesEur") or 0)
-        aviso = f" Ojo: este mes ya lleva {_eur(gasto)}." if gasto > importe else ""
+        aviso = ""
+        if gasto > importe:
+            aviso = " " + i18n.t("Ojo: este mes ya lleva {0}.").format(_eur(gasto))
         return {
             "ok": True,
             "plan": True,
@@ -667,10 +677,14 @@ class Gestion:
             "deshacer": [_peticion(url, "POST", {"topeEur": antes})],
             "confirmar": True,  # N2: es dinero
             "espera_s": 0,
-            "hecho": f"Hecho: tope de {f['nombre']} en {_eur(importe)} (antes {_eur(antes)}).",
-            "deshecho": f"Tope de {f['nombre']} otra vez en {_eur(antes)}.",
-            "texto": (
-                f"Pongo el tope de {f['nombre']} en {_eur(importe)} al mes; ahora {_eur(antes)}."
-                f"{aviso} ¿Lo hago? Dime «sí»."
+            "hecho": i18n.t("Hecho: tope de {0} en {1} (antes {2}).").format(
+                f["nombre"], _eur(importe), _eur(antes)
             ),
+            "deshecho": i18n.t("Tope de {0} otra vez en {1}.").format(f["nombre"], _eur(antes)),
+            "texto": i18n.t("Pongo el tope de {0} en {1} al mes; ahora {2}.").format(
+                f["nombre"], _eur(importe), _eur(antes)
+            )
+            + aviso
+            + " "
+            + i18n.t("¿Lo hago? Dime «sí»."),
         }

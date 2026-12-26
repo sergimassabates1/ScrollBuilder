@@ -78,7 +78,8 @@ ESQUEMA: dict[str, Any] = {
         "proyecto": {
             "type": "string",
             "description": "Solo si vale para un proyecto: su id, o «este» (el de esta "
-            "conversación). Sin él, es general.",
+            "conversación). Sin él, es general; al corregir uno marcado con su proyecto o «solo "
+            "en: …», conserva el que tenía, salvo con «todos», que lo hace general.",
         },
         "sustituye": {
             "type": "string",
@@ -89,6 +90,20 @@ ESQUEMA: dict[str, Any] = {
 }
 
 _ID = re.compile(r"^APR-(\d+)$")
+
+
+def _valor_general(scopes: Mapping[str, Any]) -> str:
+    """Con qué `proyecto` se pide que sea general: «todos», salvo que un proyecto se llame así."""
+    return "*" if "todos" in scopes else "todos"
+
+
+def _esquema(general: str) -> dict[str, Any]:
+    proyecto = ESQUEMA["properties"]["proyecto"]
+    texto = proyecto["description"].replace("«todos»", f"«{general}»")
+    return {
+        **ESQUEMA,
+        "properties": {**ESQUEMA["properties"], "proyecto": {**proyecto, "description": texto}},
+    }
 
 
 def _numero(doc_id: str) -> int:
@@ -117,19 +132,55 @@ def listar(store: Store) -> list[Doc]:
     return sorted(store.list(COLECCION), key=lambda d: _numero(d["id"]))
 
 
-def apuntar(store: Store, texto: Any, proyecto: str | None, sustituye: Any = None) -> Doc:
-    """Alta, o cambio de la que `sustituye`. Repetir una ya apuntada la deja activa."""
+def ambito(datos: Mapping[str, Any]) -> tuple[str, ...] | None:
+    """Los proyectos en los que vale: None, en todos; vacío, en ninguno.
+
+    Aquí se guarda `proyecto`, pero otra app puede usar la colección con `scopes` (proyectos,
+    `*` todos) y `roles` (a quién va). Lo que limita y no se entiende no pasa por general."""
+    scopes = datos.get("scopes", ["*"])
+    entendido = isinstance(scopes, list) and scopes and all(isinstance(s, str) for s in scopes)
+    roles = datos.get("roles")
+    todos = roles in (None, []) or (isinstance(roles, list) and "*" in roles)
+    if not entendido or not todos:  # aquí no hay roles: lo dirigido a uno no vale
+        return ()
+    suyos = None if "*" in scopes else tuple(scopes)
+    proyecto = datos.get("proyecto")
+    if proyecto is None:
+        return suyos
+    return (str(proyecto),) if suyos is None or proyecto in suyos else ()
+
+
+def apuntar(
+    store: Store, texto: Any, proyecto: str | None, sustituye: Any = None, *, general: bool = False
+) -> Doc:
+    """Alta, o cambio de la que `sustituye`. Repetir una ya apuntada la deja activa.
+
+    Con `proyecto` None, una corrección conserva el límite que tenía; `general` se lo quita."""
     limpio = limpiar(texto)
-    datos = {"texto": limpio, "proyecto": proyecto, "estado": "activo", "updatedAt": _ahora()}
+    datos: dict[str, Any] = {
+        "texto": limpio,
+        "proyecto": proyecto,
+        "estado": "activo",
+        "updatedAt": _ahora(),
+    }
     docs = listar(store)
     if sustituye:
         vieja = next((d for d in docs if d["id"] == sustituye), None)
         if vieja is None:
             raise ValueError(f"no existe el aprendizaje {sustituye}")
+        # Sin decir proyecto, el límite que tenía se queda: corregir el texto no lo ensancha
+        if proyecto is None and not general:
+            datos["proyecto"] = vieja["data"].get("proyecto")
+        # Lo de otra app: sus `scopes` siguen o pasan al dicho, y el rol no lo puede limitar
+        if "scopes" in vieja["data"] and (proyecto or general):
+            datos["scopes"] = [proyecto or "*"]
+        if "roles" in vieja["data"]:
+            datos["roles"] = ["*"]
         return store.update(COLECCION, vieja["id"], datos, vieja["version"])
     for d in docs:
         x = d["data"]
-        if x.get("proyecto") == proyecto and str(x.get("texto")).casefold() == limpio.casefold():
+        suyo = None if proyecto is None else (proyecto,)
+        if ambito(x) == suyo and str(x.get("texto")).casefold() == limpio.casefold():
             if x.get("estado") == "activo":
                 return d
             return store.update(COLECCION, d["id"], datos, d["version"])
@@ -151,15 +202,17 @@ def bloque(store: Store, sesion: Mapping[str, Any]) -> str | None:
     caben, se quedan fuera las generales más antiguas."""
     scope = sesion.get("scope")
     valen = [
-        d
+        (d, a)
         for d in listar(store)
-        if d["data"].get("estado") == "activo" and d["data"].get("proyecto") in (None, scope)
+        if d["data"].get("estado") == "activo" and ((a := ambito(d["data"])) is None or scope in a)
     ]
-    valen.sort(key=lambda d: (d["data"].get("proyecto") is None, -_numero(d["id"])))
+    valen.sort(key=lambda v: (v[1] is None, -_numero(v[0]["id"])))
     dentro: list[tuple[int, str]] = []
     largo = len(CABECERA)
-    for d in valen:
-        marca = " (solo este proyecto)" if d["data"].get("proyecto") else ""
+    for d, a in valen:
+        marca = ""
+        if a:  # con su límite a la vista, al corregirlo no se toma por general
+            marca = " (solo este proyecto)" if len(a) == 1 else f" (solo en: {', '.join(a)})"
         linea = f"- {d['id']}{marca}: {d['data'].get('texto')}"
         if largo + 1 + len(linea) > TOPE_CHARS:
             break
@@ -172,6 +225,26 @@ def bloque(store: Store, sesion: Mapping[str, Any]) -> str | None:
 
 def _resultado(texto: str, *, error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": texto}], **({"isError": True} if error else {})}
+
+
+def _donde(datos: Mapping[str, Any]) -> str:
+    suyos = ambito(datos)
+    if suyos is None:
+        return "general"
+    if not suyos:
+        return "sin proyecto donde usarse: repítelo diciendo `proyecto`"
+    return ("del proyecto " if len(suyos) == 1 else "de los proyectos ") + ", ".join(suyos)
+
+
+def _perdidos(vieja: Doc | None, proyecto: str | None) -> str:
+    """Lo que deja de cubrir una corrección hecha para un solo proyecto."""
+    if vieja is None or proyecto is None:
+        return ""
+    antes = ambito(vieja["data"])
+    if antes is None:
+        return " Antes valía en todos: dilo."
+    otros = ", ".join(p for p in antes if p != proyecto)
+    return f" Ya no se usa en: {otros}. Dilo." if otros else ""
 
 
 class Herramienta:
@@ -194,9 +267,11 @@ class Herramienta:
 
     @property
     def definiciones(self) -> list[dict[str, Any]]:
-        if self._contexto() is None:
+        contexto = self._contexto()
+        if contexto is None:
             return []
-        return [{"name": HERRAMIENTA, "description": DESCRIPCION, "inputSchema": ESQUEMA}]
+        esquema = _esquema(_valor_general(contexto[0].cfg.scopes))
+        return [{"name": HERRAMIENTA, "description": DESCRIPCION, "inputSchema": esquema}]
 
     def llamar(self, nombre: object, argumentos: Any) -> dict[str, Any] | None:
         if nombre != HERRAMIENTA:
@@ -207,19 +282,26 @@ class Herramienta:
         n, s = contexto
         args = argumentos if isinstance(argumentos, dict) else {}
         proyecto = args.get("proyecto") or None
-        if proyecto == "este":
+        general = proyecto == _valor_general(n.cfg.scopes)
+        if general:
+            proyecto = None
+        elif proyecto == "este":
             proyecto = s.get("scope")
             if not proyecto:
                 return _resultado("Esta conversación no tiene proyecto: di cuál.", error=True)
         if proyecto is not None and proyecto not in n.cfg.scopes:
             ids = ", ".join(n.cfg.scopes) or "ninguno"
             return _resultado(f"Proyecto desconocido. Los que hay: {ids}.", error=True)
+        sustituye = args.get("sustituye")
+        vieja = n.store.get(COLECCION, sustituye) if isinstance(sustituye, str) else None
         try:
-            doc = apuntar(n.store, args.get("texto"), proyecto, args.get("sustituye"))
+            doc = apuntar(n.store, args.get("texto"), proyecto, sustituye, general=general)
         except (ValueError, VersionConflict) as exc:
             return _resultado(f"No se ha apuntado: {exc}", error=True)
-        donde = f"del proyecto {proyecto}" if proyecto else "general"
-        return _resultado(f"Apuntado ({doc['id']}, {donde}). Confírmalo en una línea.")
+        return _resultado(
+            f"Apuntado ({doc['id']}, {_donde(doc['data'])}).{_perdidos(vieja, proyecto)} "
+            "Confírmalo en una línea."
+        )
 
 
 HERRAMIENTA_MCP = Herramienta()

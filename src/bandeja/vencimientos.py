@@ -60,7 +60,8 @@ _DINERO = re.compile(
     r"compr\w*|contrat\w*|suscrip\w*|presupuesto|pay\w*|paid|spen[dt]\w*|buy\w*|bought|purchas\w*|"
     r"subscri\w*|charg\w*|billing|invoic\w*|refund\w*|renew\w*|hir(?:e|es|ed|ing)|money|budget|"
     r"checkout|credit ?card|dollars?|pounds?|authori[sz]\w*|"
-    r"invert\w*|inversi[oó]n\w*|invest\w*|precios?|prices?|pricing|cobr\w*|fees?)\b",
+    r"invert\w*|inversi[oó]n\w*|invest\w*|precios?|prices?|pricing|cobr\w*|fees?|"
+    r"transferenc\w*|factur\w*|n[oó]minas?|cuotas?)\b",
     re.I,
 )
 _SENSIBLE = re.compile(
@@ -78,7 +79,7 @@ _SENSIBLE = re.compile(
     r"migr\w*|(?:dar|damos|doy|demos) de baja|unsubscrib\w*|unpublish\w*|signature|legally|"
     r"mand(?:ar|amos|a|o|e|emos)|tu[ií]t\w*|contact\w*|producci[oó]n|production|"
     r"fusion\w*|merg(?:e|es|ed|ing)|post(?:s|ed|ing)? (?:it|this|them|the|to|on)|"
-    r"make (?:it |this |the repo )?public)\b",
+    r"make (?:it |this |the repo )?public|revoc\w*|revoqu\w*)\b",
     re.I,
 )
 
@@ -89,6 +90,11 @@ TEXTO_VENCIDA = (
     "Sigue con ello. No hagas por esta respuesta nada que cueste dinero, tenga efectos legales "
     "o no se pueda deshacer: para eso pregunta otra vez."
 )
+
+
+def sensible(texto: str) -> bool:
+    """¿Habla de dinero, de algo legal o que no se deshace, o de salir fuera?"""
+    return bool(_DINERO.search(texto) or _SENSIBLE.search(texto))
 
 
 def _iso(d: datetime) -> str:
@@ -142,7 +148,7 @@ def plazo(it: dict[str, Any]) -> tuple[str, timedelta | None]:
         if q.get("permiso") or str(q.get("header") or "").strip().lower() == "permiso":
             return "esperar", None
         texto = _textos(it, q)
-        if _DINERO.search(texto) or _SENSIBLE.search(texto):
+        if sensible(texto):
             return "esperar", None
         if q.get("informativo") is True:
             continue

@@ -65,7 +65,7 @@ def test_leer_guardar_y_chocar(tmp_path: Path) -> None:
         None,
     )
     assert d["proyectos"] == [
-        {"id": "web", "nombre": "Web", "color": None, "activo": False, "listas": 1, "tuyas": 0}
+        {"id": "web", "nombre": "Web", "color": "#2a78d6", "activo": False, "listas": 1, "tuyas": 0}
     ]
     cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 2, "limite": 90}
     assert c.put("/api/automaticas", json=cuerpo).status_code == 403  # sin CSRF

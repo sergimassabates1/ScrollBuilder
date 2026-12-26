@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from bandeja import fichas
 from bandeja.store import Store
 
 MARCA = ".bandeja-volcado"  # sin ella, volcar se niega a tocar la carpeta (podría ser un repo)
@@ -40,14 +41,19 @@ def _ficheros(dump_dir: Path) -> list[tuple[str, str, Path]]:
 
 
 def importar(store: Store, dump_dir: Path) -> dict[str, int]:
-    """Crea cada documento del volcado (versión 1); falla si alguno ya existe en el store."""
+    """Crea cada documento del volcado (versión 1); falla si alguno ya existe en el store (salvo
+    una ficha de proyecto puesta desde la config, que se sustituye)."""
     if not dump_dir.is_dir() or not _ficheros(dump_dir):
         raise ValueError(f"volcado vacío o inexistente: {dump_dir}")
     writes: list[Any] = []
     cuenta: dict[str, int] = {}
+    intactas = fichas.intactas(store)
     for coll, doc_id, ruta in _ficheros(dump_dir):
         data = json.loads(ruta.read_text(encoding="utf-8"))
-        writes.append({"op": "set", "collection": coll, "doc_id": doc_id, "data": data})
+        version = intactas.get(doc_id) if coll == "scopes" else None
+        writes.append(
+            {"op": "set", "collection": coll, "doc_id": doc_id, "data": data, "if_version": version}
+        )
         cuenta[coll] = cuenta.get(coll, 0) + 1
     store.batch(writes)
     return dict(sorted(cuenta.items()))

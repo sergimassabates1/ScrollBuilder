@@ -52,7 +52,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
-from bandeja import bandeja, integraciones_ext, mazo_preferencias
+from bandeja import bandeja, i18n, integraciones_ext, mazo_preferencias
 from bandeja.busqueda import Buscador
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.llamada import encargo as llamada_encargo
@@ -74,7 +74,7 @@ Handler = Callable[[Request], Awaitable[Response]]
 
 def _id(valor: Any) -> str:
     if not isinstance(valor, str) or not valor or len(valor) > 64:
-        raise ValueError("falta el id de la llamada")
+        raise ValueError(i18n.t("falta el id de la llamada"))
     return valor
 
 
@@ -94,7 +94,7 @@ def entorno_setup(nucleo: Nucleo) -> dict[str, Any]:
 def _quien() -> dict[str, str]:
     """Cómo nombra la web a quien usa la bandeja y el `tipo` de sus eventos de llamada."""
     return {
-        "nombre": mazo_preferencias.nombre_usuario(inicio=True),
+        "nombre": i18n.t(mazo_preferencias.nombre_usuario(inicio=True)),
         "tipo": llamada_live.tipo_usuario(),
     }
 
@@ -150,7 +150,10 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         if not clave:
             raise ErrorHttp(
                 409,
-                {"error": "sin_clave", "detalle": f"Añade la clave de {nombre} en Integraciones"},
+                {
+                    "error": "sin_clave",
+                    "detalle": i18n.t("Añade la clave de {0} en Integraciones").format(nombre),
+                },
             )
         tope = integ.tope_eur(proveedor)
         gasto = await asyncio.to_thread(llamada_live.gasto_mes, store, ahora(), motores)
@@ -159,10 +162,9 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
                 409,
                 {
                     "error": "tope",
-                    "detalle": (
-                        f"Has llegado al tope de {llamada_live.importe(tope)} de {nombre} este "
-                        "mes. Súbelo en Integraciones."
-                    ),
+                    "detalle": i18n.t(
+                        "Has llegado al tope de {0} de {1} este mes. Súbelo en Integraciones."
+                    ).format(llamada_live.importe(tope), nombre),
                 },
             )
         llamada = body.get("llamada")
@@ -215,7 +217,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             raise ErrorHttp(409, {"error": "sin_consentimiento", "detalle": str(exc)}) from exc
         except llamada_live.SesionNoExiste as exc:
             raise ErrorHttp(
-                404, {"error": "no existe", "detalle": "Esa conversación ya no existe"}
+                404, {"error": "no existe", "detalle": i18n.t("Esa conversación ya no existe")}
             ) from exc
         except ErrorGoogle as exc:
             raise ErrorHttp(502, {"error": "google", "detalle": str(exc)[:300]}) from exc
@@ -260,7 +262,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
     async def live_audio_subir(request: Request) -> Response:
         llamada = request.query_params.get("llamada") or ""
         if not llamada:
-            raise ValueError("falta la llamada")
+            raise ValueError(i18n.t("falta la llamada"))
         guardar = llamada_live.guardar_audio_activo(n.ajustes("llamada"))
         # Apagado de serie: sin `[ext.llamada] guardar_audio`, el audio ni se lee. Una llamada a un
         # tercero nunca lo guarda.
@@ -269,13 +271,16 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         doc = await asyncio.to_thread(store.get, llamada_live.COLECCION, llamada)
         if doc is not None and llamada_live.es_tercero(doc["data"]):
             raise ErrorHttp(
-                409, {"error": "tercero", "detalle": "Una llamada a un tercero no guarda audio"}
+                409,
+                {"error": "tercero", "detalle": i18n.t("Una llamada a un tercero no guarda audio")},
             )
         cuerpo = bytearray()
         async for trozo in request.stream():
             cuerpo += trozo
             if len(cuerpo) > llamada_live.AUDIO_MAX_BYTES:
-                raise ErrorHttp(413, {"error": "audio_grande", "detalle": "El audio pasa de 50 MB"})
+                raise ErrorHttp(
+                    413, {"error": "audio_grande", "detalle": i18n.t("El audio pasa de 50 MB")}
+                )
         try:
             return JSONResponse(
                 await asyncio.to_thread(
@@ -297,7 +302,9 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             llamada_live.audio_de_llamada, store, data, request.path_params["id"]
         )
         if datos is None:
-            raise ErrorHttp(404, {"error": "no existe", "detalle": "Esa llamada no tiene audio"})
+            raise ErrorHttp(
+                404, {"error": "no existe", "detalle": i18n.t("Esa llamada no tiene audio")}
+            )
         return Response(datos, media_type=llamada_live.AUDIO_MIME)
 
     @protegido(True)
@@ -326,7 +333,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         return JSONResponse(await asyncio.to_thread(llamada_live.listar, store))
 
     def _no_hay() -> ErrorHttp:
-        return ErrorHttp(404, {"error": "no existe", "detalle": "Esa llamada no existe"})
+        return ErrorHttp(404, {"error": "no existe", "detalle": i18n.t("Esa llamada no existe")})
 
     @protegido(False)
     async def ver_llamada(request: Request) -> Response:
@@ -495,7 +502,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         body = await leer_json(request)
         sesion = body.get("sesion")
         if not isinstance(sesion, str) or not sesion:
-            raise ValueError("falta la conversación")
+            raise ValueError(i18n.t("falta la conversación"))
         return JSONResponse(
             await asyncio.to_thread(
                 llamada_encargo.anotar_en_sesion,
@@ -515,7 +522,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         try:
             desde = int(bruto) if bruto not in (None, "") else None
         except ValueError:
-            raise ValueError("desde debe ser un número") from None
+            raise ValueError(i18n.t("desde debe ser un número")) from None
         suyo = aporte()
 
         def avisos(momento: datetime) -> Sequence[Mapping[str, Any]]:

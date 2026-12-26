@@ -1,0 +1,63 @@
+// El Feed del paquete cuando le falta una pieza y cuando su «⋯» no tiene nada: node feed_a_medias_navegador.js
+// <playwright> <url> <carpeta de capturas>. Imprime en la última línea un JSON. Datos ficticios.
+const [, , PW, URL, OUT] = process.argv;
+const { chromium } = require(PW);
+const res = {};
+
+async function entrar(b, w, h, roto) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 500, isMobile: w < 500 });
+  await ctx.addInitScript(() => { window.__sbDeshacerMs = 500; }); // lo pospuesto sale sin esperar
+  if (roto) await ctx.route(`**/${roto}*`, (r) => r.abort());
+  const p = await ctx.newPage();
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(e.message));
+  await p.goto(URL);
+  await p.fill("input[name=usuario]", "ana");
+  await p.fill("input[name=password]", "una-contraseña-larga");
+  await p.click("button[type=submit]");
+  return { ctx, p, errores };
+}
+
+(async () => {
+  const b = await chromium.launch();
+  // 1) sin nada apartado ni llamada, el «⋯» de la barra no se ve; al dejar una carta para luego, sí
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const { ctx, p, errores } = await entrar(b, w, h);
+    await p.waitForSelector(".cj-post");
+    await p.waitForTimeout(500);
+    const r = (res[`menu_${w}`] = { errores, vacio: await p.locator(".cj-menu-cab").isVisible() });
+    if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
+      await p.locator(".cj-post .cj-post-pie > .cj-bar-b", { hasText: "Más tarde" }).first().click();
+      await p.locator(".cj-hoja .cj-horas button").first().click();
+      await p.locator(".cj-menu-cab").waitFor();
+      r.conPospuesta = true;
+    }
+    await ctx.close();
+  }
+  // 2) si una lógica del Feed no llega, «Bandeja» vuelve y ahí se puede contestar
+  for (const pieza of ["mazo-puro.js", "cartas-puro.js"]) {
+    const { ctx, p, errores } = await entrar(b, 390, 844, pieza);
+    await p.locator('.bbar [data-act="mas"]').click();
+    await p.locator('.mas-fila[data-view="bandeja"]').click();
+    await p.waitForSelector("[data-pregunta], .dcard");
+    await p.screenshot({ path: `${OUT}/sin-${pieza}.png` });
+    res[pieza] = { errores, vista: await p.evaluate(() => window.SBT.vista()), preguntas: await p.locator(".dcard").count() };
+    // el aviso con la app cerrada entra por `?abrir=mazo:…` (una carta, o "" si eran varias)
+    const vista = () => p.evaluate(() => window.SBT.vista());
+    res[pieza].avisos = [];
+    for (const clave of ["", "t:PRJ-1:x"]) {
+      await p.goto(`${URL}?abrir=mazo:${encodeURIComponent(clave)}`);
+      await p.waitForSelector(".dcard");
+      res[pieza].avisos.push(await vista());
+    }
+    // con la app abierta en otra vista, el aviso agrupado llega como mensaje del service worker
+    await p.evaluate(() => window.SBT.setView("chat"));
+    await p.waitForTimeout(800);
+    await p.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { tipo: "abrir", mazo: "" } })));
+    await p.waitForTimeout(500);
+    res[pieza].avisos.push(await vista());
+    await ctx.close();
+  }
+  await b.close();
+  console.log(JSON.stringify(res));
+})().catch((e) => { console.error(e); process.exit(1); });

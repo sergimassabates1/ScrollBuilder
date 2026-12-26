@@ -373,8 +373,14 @@ config_file() { printf '%s' "${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}
 unit_file() { printf '%s' "$HOME/.config/systemd/user/bandeja.service"; }
 plist_file() { printf '%s' "$HOME/Library/LaunchAgents/com.bandeja.serve.plist"; }
 
+# The port written at the top level of a config file, or nothing if it cannot be read.
+read_port() {
+  sed -n '/^[[:space:]]*\[/q; s/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\)[[:space:]]*\(#.*\)\{0,1\}$/\1/p' \
+    "$1" 2> /dev/null | head -n 1
+}
+
 port() {
-  p="$(sed -n 's/^port *= *\([0-9][0-9]*\).*/\1/p' "$(config_file)" 2> /dev/null | head -n 1)"
+  p="$(read_port "$(config_file)")"
   printf '%s' "${p:-8790}"
 }
 
@@ -487,13 +493,18 @@ setup() {
   fi
 }
 
-# The configuration folder the service uses, and where Scroll Builder keeps its remote access state.
-access_dir() {
-  cfg="$(config_file)"
+# The configuration file the service really uses (`init --config` may point elsewhere).
+service_config() {
+  used=""
   if [ -f "$(unit_file)" ]; then
     used="$(sed -n 's/^ExecStart=.* --config "\{0,1\}\(.*[^"]\)"\{0,1\} serve$/\1/p' "$(unit_file)")"
-    [ -z "$used" ] || cfg="$used"
   fi
+  printf '%s' "${used:-$(config_file)}"
+}
+
+# The configuration folder the service uses, and where Scroll Builder keeps its remote access state.
+access_dir() {
+  cfg="$(service_config)"
   auth="$(sed -n 's/^auth_path *= *"\(.*\)".*/\1/p' "$cfg" 2> /dev/null | head -n 1)"
   case "$auth" in
     \~/*) auth="$HOME/${auth#??}" ;;
@@ -501,20 +512,83 @@ access_dir() {
   dirname "${auth:-$cfg}"
 }
 
+# publications <tailscale serve status> <port>: one line per published address that proxies to that
+# port, "<https|http> <its port> <ours|mixed>" (mixed: it also serves something else).
+publications() {
+  printf '%s\n\n' "$1" | {
+    pub="" mine=0 other=0
+    while IFS= read -r line; do
+      case "$line" in
+        "|--"*)
+          if printf '%s\n' "$line" | grep -Eq "proxy [a-z+]*:?/*(127\.0\.0\.1|localhost):$2([^0-9]|\$)"; then
+            mine=1
+          else
+            other=1
+          fi
+          ;;
+        http://* | https://* | "")
+          if [ -n "$pub" ] && [ "$mine" = 1 ]; then
+            if [ "$other" = 0 ]; then printf '%s ours\n' "$pub"; else printf '%s mixed\n' "$pub"; fi
+          fi
+          pub="" mine=0 other=0
+          [ -n "$line" ] || continue
+          url="${line%% *}"
+          scheme="${url%%:*}"
+          rest="${url#*://}"
+          rest="${rest%/}"
+          case "$rest" in
+            *:*) n="${rest##*:}" ;;
+            *) if [ "$scheme" = https ]; then n=443; else n=80; fi ;;
+          esac
+          pub="$scheme $n"
+          ;;
+      esac
+    done
+  }
+}
+
+# Turns off only what proxies to the port in our configuration; without that port, nothing.
+stop_tailscale() {
+  stuck="Scroll Builder may still be published with Tailscale and I could not turn it off. Nothing was removed"
+  p="$(read_port "$(service_config)")"
+  if [ -z "$p" ]; then
+    say "note: I cannot read the port in $(service_config), so I did not turn off anything in Tailscale."
+    say "  Check it with: tailscale serve status   then turn yours off with: tailscale serve --https=<port> off"
+    say "ES: No leo el puerto en la configuración: no apago nada en Tailscale. Míralo y apaga lo tuyo."
+    return 0
+  fi
+  served="$(tailscale serve status 2>&1)" ||
+    die "$stuck" "Run: tailscale serve status   then run --uninstall again" "No he podido mirar Tailscale."
+  found="$(publications "$served" "$p")"
+  if [ -z "$found" ]; then
+    # Our port shows up but not as expected: do not guess, and do not leave it published.
+    printf '%s\n' "$served" | grep -Eq "(127\.0\.0\.1|localhost):$p([^0-9]|\$)" || return 0
+    die "$stuck" "Run: tailscale serve status   turn off what points to port $p, then run --uninstall again" \
+      "No entiendo lo que publica Tailscale; apaga tú lo del puerto $p."
+  fi
+  # Fed by a here-document, not by a pipe: `die` has to stop the whole script.
+  while read -r scheme n kind; do
+    if [ "$kind" != ours ]; then
+      say "note: Tailscale port $n serves port $p and also something else: left as it is."
+      say "ES: El puerto $n de Tailscale sirve también otra cosa: no lo toco."
+      continue
+    fi
+    say "$(both "Turning off the Tailscale address on port $n" "Apagando la dirección de Tailscale")"
+    run tailscale serve "--$scheme=$n" off ||
+      die "$stuck" "Run: sudo tailscale serve --$scheme=$n off   then run --uninstall again" \
+        "No he podido apagar Tailscale."
+  done << EOF
+$found
+EOF
+}
+
 # Whatever publishes Scroll Builder outside this computer goes first: if it cannot be turned off,
 # stop before removing anything.
 stop_remote_access() {
   dir="$(access_dir)"
   if [ -f "$dir/acceso.json" ] && grep -q '"modo": *"tailscale"' "$dir/acceso.json"; then
-    stuck="Scroll Builder may still be published with Tailscale and I could not turn it off. Nothing was removed"
-    how="Run: sudo tailscale serve --https=443 off   then run --uninstall again"
     if has tailscale; then
-      served="$(tailscale serve status 2>&1)" || die "$stuck" "$how" "No he podido apagar Tailscale."
-      p="$(port)"
-      if printf '%s\n' "$served" | grep -Eq "(127\.0\.0\.1|localhost):$p([^0-9]|\$)"; then
-        say "$(both "Turning off the Tailscale address" "Apagando la dirección de Tailscale")"
-        run tailscale serve --https=443 off || die "$stuck" "$how" "No he podido apagar Tailscale."
-      fi
+      stop_tailscale
     else
       say "note: Tailscale access was on, but there is no tailscale command here. Check the Tailscale app."
     fi

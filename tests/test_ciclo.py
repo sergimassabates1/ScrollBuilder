@@ -205,6 +205,17 @@ def test_sesion_abierta_a_mano_que_se_corta(
     assert ("deliverable" in tarea) is vuelve
 
 
+def test_no_se_devuelve_si_otra_conversacion_de_su_lane_sigue(store: Store) -> None:
+    """Si falla, se le borra el `lane` a quien está trabajando y se lanza otra encima."""
+    lane = {"bandejaSession": "s-1", "session": "s-2", "beatAt": VIEJA}
+    _arrancada(store, {"status": "failed", "endedAt": VIEJA}, sola=False, lane=lane)
+    store.set("sessions", "s-2", {}, None)
+    store.set("runs", "r-2", {"session": "s-2", "status": "running"}, None)
+    assert ciclo.devolver_huerfanas(store, AHORA, AHORA - timedelta(days=30)) == []
+    store.update("runs", "r-2", {"status": "done"}, 1)
+    assert ciclo.devolver_huerfanas(store, AHORA, AHORA - timedelta(days=30))
+
+
 def test_la_gracia_cuenta_desde_el_arranque(store: Store) -> None:
     """Si falla, tras reiniciar se dan por perdidas las sesiones antes de que la app las
     reanude."""

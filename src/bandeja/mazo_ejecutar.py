@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import bandeja, sesiones
+from bandeja import bandeja, i18n, sesiones
 from bandeja import mazo_plantillas as plantillas
 from bandeja.mazo_voz import HEADER_MAX, Carta, posicion_original
 from bandeja.store import Store
@@ -54,7 +54,7 @@ def hecho_descartada(carta: Carta) -> Hecho:
     """El `Hecho` de descartar una carta sin vuelta atrás: el que devuelven las acciones
     registradas que descartan de verdad (no se deshace)."""
     t = carta.tarjeta
-    return Hecho(f"Descartada: {plantillas.para_voz(t.titulo, 80)}", t.key, None)
+    return Hecho(i18n.t("Descartada: {0}").format(plantillas.para_voz(t.titulo, 80)), t.key, None)
 
 
 # --- lo que las extensiones añaden al Ejecutor -----------------------------------------------
@@ -152,7 +152,11 @@ class Ejecutor:
             await self._responder_chat(carta, sid, opcion)
         if sid:  # contestar es intervenir: la conversación pasa a ser del usuario
             sesiones.del_usuario(self.store, sid, self.ahora())
-        return Hecho(f"Respondida «{elegida}»: {plantillas.para_voz(t.titulo, 80)}", t.key, None)
+        return Hecho(
+            i18n.t("Respondida «{0}»: {1}").format(elegida, plantillas.para_voz(t.titulo, 80)),
+            t.key,
+            None,
+        )
 
     async def tu_decides(self, carta: Carta) -> Hecho:
         """«Tú decides»: lo mismo que el botón del Mazo (`/api/tareas/{id}/tu-decides`).
@@ -173,7 +177,11 @@ class Ejecutor:
         sid = str(run["data"].get("session") or "") if run else ""
         if sid:  # contestar es intervenir: la conversación pasa a ser del usuario
             sesiones.del_usuario(self.store, sid, self.ahora())
-        return Hecho(f"Lo decide el equipo: {plantillas.para_voz(t.titulo, 80)}", t.key, None)
+        return Hecho(
+            i18n.t("Lo decide el equipo: {0}").format(plantillas.para_voz(t.titulo, 80)),
+            t.key,
+            None,
+        )
 
     async def _responder_chat(self, carta: Carta, sid: str, opcion: int) -> None:
         """Lo mismo que la ruta `mensaje` de la bandeja con `respondeA`: una sola respuesta."""
@@ -225,7 +233,10 @@ class Ejecutor:
             )
         if sid:
             sesiones.del_usuario(self.store, sid, self.ahora())
-        return Hecho(f"Respondida con tus palabras: {plantillas.para_voz(t.titulo, 80)}", t.key)
+        return Hecho(
+            i18n.t("Respondida con tus palabras: {0}").format(plantillas.para_voz(t.titulo, 80)),
+            t.key,
+        )
 
     async def devolver_chat(self, carta: Carta) -> Hecho:
         """Descartar la pregunta de una conversación: como el Mazo, se le contesta que ya no aplica
@@ -236,7 +247,9 @@ class Ejecutor:
         self._no_respondida_ya(sid, tool)
         texto = str(carta.crudo.get("descarte") or bandeja.texto_descarte(t.titulo))
         await self.runner.start(sid, texto, responde_a=tool, respuestas=[])
-        return Hecho(f"Descartada: {plantillas.para_voz(t.titulo, 80)}", t.key, None)
+        return Hecho(
+            i18n.t("Descartada: {0}").format(plantillas.para_voz(t.titulo, 80)), t.key, None
+        )
 
     def _no_respondida_ya(self, sid: str, tool: str) -> None:
         # Un grupo de preguntas cierra varias con un mensaje (`tambienRespondeA`)
@@ -255,8 +268,12 @@ class Ejecutor:
         ese instante. `para` es cómo lo dice la voz («el lunes 14 de diciembre»)."""
         t, ahora = carta.tarjeta, self.ahora()
         fin = hasta or ahora + timedelta(hours=POSPUESTA_H)
-        cuando = f" para {para}" if para else ""
-        texto = f"Pospuesta{cuando}: {plantillas.para_voz(t.titulo, 80)}"
+        titulo = plantillas.para_voz(t.titulo, 80)
+        texto = (
+            i18n.t("Pospuesta para {0}: {1}").format(para, titulo)
+            if para
+            else i18n.t("Pospuesta: {0}").format(titulo)
+        )
         if carta.tipo == "pregunta":
             doc = bandeja.posponer(
                 self.store,
@@ -278,7 +295,7 @@ class Ejecutor:
 
     async def descartar(self, carta: Carta) -> Hecho:
         t, ahora = carta.tarjeta, self.ahora()
-        texto = f"Descartada: {plantillas.para_voz(t.titulo, 80)}"
+        texto = i18n.t("Descartada: {0}").format(plantillas.para_voz(t.titulo, 80))
         if carta.tipo == "pregunta":
             # La pregunta pasa a quien coordina el equipo, sin contar como decisión del usuario:
             # no se deshace.

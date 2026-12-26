@@ -31,7 +31,7 @@
     motores: "Con Codex no se sube ni se fusiona nada: corre sin red. Con OpenCode solo se compara el texto de la orden: un script, un alias o la configuración de OpenCode del propio proyecto pueden saltarse estos permisos. Con OpenCode V2 no está comprobado que se apliquen.",
   };
 
-  const nodo = h("section", { class: "pp", "aria-label": "Ajustes por proyecto" });
+  const nodo = h("section", { class: "pp", "aria-label": "Ajustes por proyecto", "data-sin-repintar": "" });
   const cab = h("header", { class: "pp-cab" }, h("h2", {}, "Por proyecto"),
     h("p", { class: "pp-sub" }, "Lo que no cambies aquí sigue igual que el global."));
   const tabs = h("div", { class: "pp-tabs", role: "tablist", "aria-label": "Proyecto" });
@@ -125,8 +125,8 @@
       guardado = true;
     } catch (e) {
       if (e.status === 409) {
-        S.avisos[id] = { texto: dudoso ? "Ya había un cambio guardado, puede que el tuyo. Lo recargo; revisa lo que ves." : "Otro cambio se guardó antes. Lo recargo; vuelve a elegir.", tono: "mal" };
-        S.bor[id] = {};
+        S.avisos[id] = { texto: dudoso ? "Ya había un cambio guardado, puede que el tuyo. Lo recargo; revisa lo que ves." : "Otro cambio se guardó antes. Lo tuyo sigue aquí; revísalo y guarda otra vez.", tono: "mal" };
+        // El borrador se queda: el siguiente «Guardar» parte de lo recién leído y solo manda lo suyo
         await cargarDetalle();
       } else if (e.limitado) {
         S.avisos[id] = { texto: "El PC no contesta: no sé si se guardó.", tono: "mal", reintentar: true };
@@ -166,7 +166,7 @@
     const cuenta = h("span", { class: "pp-cuenta" }, `${texto.length} / ${ide.maxTexto}`);
     area.addEventListener("input", () => {
       if (area.value === ide.texto) delete b.texto; else b.texto = area.value;
-      S.avisos.ide = null; cuenta.textContent = `${area.value.length} / ${ide.maxTexto}`; actualizarBotones();
+      quitarAviso(); cuenta.textContent = `${area.value.length} / ${ide.maxTexto}`; actualizarBotones();
       if (traer) traer.hidden = area.value === ide.delRepo;
     });
 
@@ -197,7 +197,7 @@
       : null;
     if (traer) traer.hidden = texto === ide.delRepo;
     const botones = h("div", { class: "pp-botones" },
-      h("button", { class: "btn sm", type: "button", disabled: lleno || S.subiendo ? "" : null, onclick: () => entrada.click() }, S.subiendo ? "Subiendo…" : "Añadir imágenes"),
+      h("button", { class: "btn sm pp-subir", type: "button", disabled: lleno || S.subiendo ? "" : null, onclick: () => entrada.click() }, S.subiendo ? "Subiendo…" : "Añadir imágenes"),
       traer,
       entrada,
       h("span", { class: "pp-nota" }, `${imgs.length} de ${ide.maxImagenes} · png, jpeg, gif o webp · hasta 20 MB cada una${ide.delRepoRecortado ? " · el DESIGN.md del repo es más largo que el límite y se recorta" : ""}`));
@@ -210,6 +210,26 @@
       { guardar: () => guardarBloque("ide", "/identidad", { if_version: d.versiones.scope, cambios: { ...b } }, textos.identidadGuardada) });
   }
 
+  // Un fallo al subir no se borra al seguir escribiendo: llega solo y quizá ni se ha visto
+  function quitarAviso() {
+    if (!(S.avisos.ide && S.avisos.ide.subida)) S.avisos.ide = null;
+  }
+
+  // Una subida empieza y acaba sola: con el cursor en un campo la sección no se rehace, así que lo suyo (el
+  // botón de subir, «Guardar» y el aviso) se pone al día en su sitio.
+  function pintarSubida() {
+    pintarDeFuera();
+    const acts = cuerpo.querySelector('[data-acts="ide"]');
+    if (!acts) return;
+    const btn = acts.closest("[data-bloque]").querySelector(".pp-subir");
+    btn.disabled = !!S.subiendo || imagenesActuales().length >= S.det.identidad.maxImagenes;
+    btn.textContent = S.subiendo ? "Subiendo…" : "Añadir imágenes";
+    const msg = acts.querySelector(".aj-aviso"), aviso = S.avisos.ide;
+    msg.className = `aj-aviso${aviso ? ` ${aviso.tono}` : ""}`;
+    if (aviso) msg.textContent = aviso.texto;
+    actualizarBotones();
+  }
+
   // La lista de imágenes del borrador, leída cada vez: lo que se escribió o quitó mientras sube otra no se pisa.
   function imagenesActuales() {
     const b = bor("ide"), guardadas = S.det.identidad.imagenes.map((i) => ({ id: i.id, pie: i.pie }));
@@ -219,20 +239,21 @@
   function fijarImagenes(lista, repintar = true) {
     const b = bor("ide"), guardadas = S.det.identidad.imagenes.map((i) => ({ id: i.id, pie: i.pie }));
     if (JSON.stringify(lista) === JSON.stringify(guardadas)) delete b.imagenes; else b.imagenes = lista;
-    S.avisos.ide = null;
+    quitarAviso();
     if (repintar) pintarCuerpo();
   }
 
   // Cada imagen entra al borrador en cuanto sube (una victoria pequeña tras otra); si mientras tanto se cambió de proyecto, se descarta.
   async function subirImagenes(ficheros) {
     const sid = S.id, max = S.det.identidad.maxImagenes;
-    let rechazo = null; // se pinta al final: una subida posterior borra el aviso
+    let rechazo = null; // se pinta al final
+    S.avisos.ide = null; // el fallo de la tanda anterior ya no cuenta
     for (const f of ficheros) {
       if (S.id !== sid || !S.det) return;
       if (!TIPOS_IMG.test(f.type)) { rechazo = { texto: `${f.name || "Ese archivo"} no es una imagen (png, jpeg, gif o webp).`, tono: "mal" }; continue; }
       if (imagenesActuales().length >= max) { rechazo = { texto: `Como mucho ${max} imágenes.`, tono: "mal" }; break; }
       if (f.size > 20 * 1024 * 1024) { rechazo = { texto: /*tr*/`${f.name} supera 20 MB.`, tono: "mal" }; continue; }
-      S.subiendo++; pintarCuerpo();
+      S.subiendo++; pintarSubida();
       try {
         const m = await api(`/api/adjuntos?nombre=${encodeURIComponent(f.name || "imagen.png")}`, { metodo: "POST", bruto: f });
         if (S.id === sid && S.det) { S.nombres[m.id] = m.nombre; fijarImagenes([...imagenesActuales(), { id: m.id, pie: "" }], false); }
@@ -240,9 +261,9 @@
         rechazo = { texto: e.status === 413 ? `${f.name} es demasiado grande.` : e.status === 507 ? "No queda espacio para imágenes en el PC." : e.status === 0 ? "Sin conexión con el PC: no se subió." : "No se pudo subir la imagen.", tono: "mal" };
       }
       S.subiendo--;
-      if (S.id === sid) pintarCuerpo();
+      if (S.id === sid) pintarSubida();
     }
-    if (rechazo && S.id === sid) { S.avisos.ide = rechazo; pintarCuerpo(); }
+    if (rechazo && S.id === sid) { S.avisos.ide = { ...rechazo, subida: true }; pintarSubida(); }
   }
 
   // --- 3. GitHub (heredado del estándar de todos los proyectos) --------------------------------------
@@ -364,6 +385,13 @@
     bloquear(cuerpo);
   }
 
+  // Lo que llega solo (datos nuevos, un bloque de una extensión) no rehace la sección con el cursor en un campo
+  // (se perdería el foco): espera a que se salga. Lo que hace la persona se pinta al momento.
+  function pintarDeFuera() {
+    if (window.SBN && window.SBN.aplazar && window.SBN.aplazar(nodo, pintarDeFuera)) return;
+    pintarCuerpo();
+  }
+
   // --- los bloques -----------------------------------------------------------------------------------
 
   // Lo que recibe un bloque de extensión: el detalle del proyecto y las piezas comunes.
@@ -374,7 +402,7 @@
   function anadirBloque(def) {
     if (!def || typeof def.id !== "string" || typeof def.pintar !== "function" || bloques.has(def.id)) return;
     bloques.set(def.id, { orden: 100, ...def });
-    if (S.det) pintarCuerpo();
+    if (S.det) pintarDeFuera();
   }
   bloques.set("ide", { id: "ide", orden: 20, pintar: () => bloqueIdentidad() });
   bloques.set("git", { id: "git", orden: 40, pintar: () => bloqueGit() });
@@ -459,7 +487,7 @@
     cambios(lista) {
       if (!S.id || S.guardando || algunoSucio()) return;
       if (lista.some(([c, id]) => (c === "scopes" && id === S.id) || (c === "config" && (id === "git" || id === "main" || id === "modelos")) || c === "roles")) {
-        refrescarLista(); cargarDetalle().then((vale) => { if (vale) pintarCuerpo(); });
+        refrescarLista(); cargarDetalle().then((vale) => { if (vale) pintarDeFuera(); });
       }
     },
   });

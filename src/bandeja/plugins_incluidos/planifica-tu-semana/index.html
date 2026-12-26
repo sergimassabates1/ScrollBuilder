@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planifica tu semana</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px 18px 40px;background:var(--panel);color:var(--text);font:14px/1.45 var(--font)}
+main{max-width:640px;margin:0 auto}
+h1{font-size:14px;font-weight:600;margin:0 0 12px}
+h2{font-size:15px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 10px}
+ul{list-style:none;margin:0;padding:0}
+li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+button{font:inherit;min-height:32px;padding:5px 12px;cursor:pointer;background:var(--accent);border:1px solid var(--accent);border-radius:6px;color:var(--on-accent);font-weight:500}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nota,.aviso{color:var(--muted);font-size:12px}
+.aviso{margin:8px 0 0;color:var(--text)}
+.aviso:empty{margin:0}
+@media (max-width:640px){body{padding:12px 12px 30px}button{width:100%;min-height:40px}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titulo">Planifica tu semana</h1>
+  <p id="intro"></p>
+  <ul id="acciones"></ul>
+  <p class="nota" id="pie"></p>
+</main>
+<script id="motor">
+"use strict";
+const TEXTOS = {
+  es: {
+    titulo: "Planifica tu semana",
+    intro: "Elige qué quieres hacer. Se prepara un mensaje; lo envías tú.",
+    pie: "También puedes pedirlo hablando en cualquier chat.",
+    boton: "Preparar con Claude",
+    listo: "Mensaje listo arriba, en «Ver mensaje». Léelo y envíalo: Claude te contesta en el chat.",
+    fallo: "No se pudo preparar: ",
+    acciones: [
+      { id: "objetivos", titulo: "Objetivos al día", texto: "Repasa lo logrado, lo que sobra y lo que toca. Nada cambia sin tu sí.",
+        pide: "Quiero poner al día los objetivos de mis proyectos. Usa la skill «poner-objetivos-al-dia» de «Planifica tu semana» si la tienes y no cambies nada sin mi sí." },
+      { id: "semana", titulo: "Repartir la semana", texto: "Cuánto dedicar a cada proyecto, con las cifras que ya hay.",
+        pide: "Aconséjame cómo repartir esta semana entre mis proyectos. Usa la skill «repartir-semana» de «Planifica tu semana» si la tienes." },
+      { id: "explorar", titulo: "Buscar oportunidades", texto: "Ideas poco obvias, cada una con una prueba barata y legal.",
+        pide: "Busca oportunidades para uno de mis proyectos (pregúntame cuál si tengo varios). Usa la skill «explorar-oportunidades» de «Planifica tu semana» si la tienes." },
+    ],
+  },
+  en: {
+    titulo: "Plan your week",
+    intro: "Pick what you want to do. A message is prepared; you send it.",
+    pie: "You can also just ask in any chat.",
+    boton: "Prepare with Claude",
+    listo: "Message ready above, under “See message”. Read it and send it: Claude answers in the chat.",
+    fallo: "Couldn’t prepare it: ",
+    acciones: [
+      { id: "objetivos", titulo: "Bring goals up to date", texto: "Go over what’s done, what no longer matters and what’s next. Nothing changes without your yes.",
+        pide: "I want to bring my projects’ goals up to date. Use the “poner-objetivos-al-dia” skill from “Plan your week” if you have it, and change nothing without my yes." },
+      { id: "semana", titulo: "Split the week", texto: "How much to give each project, using the figures already there.",
+        pide: "Advise me on how to split this week between my projects. Use the “repartir-semana” skill from “Plan your week” if you have it." },
+      { id: "explorar", titulo: "Find opportunities", texto: "Non-obvious ideas, each with a cheap, legal test.",
+        pide: "Find opportunities for one of my projects (ask me which if I have several). Use the “explorar-oportunidades” skill from “Plan your week” if you have it." },
+    ],
+  },
+};
+// El idioma de la app; en versiones que no lo dan, el del navegador.
+const textos = (idioma) => TEXTOS[String(idioma || "").toLowerCase().startsWith("es") ? "es" : "en"];
+</script>
+<script>
+"use strict";
+const T = textos((window.bandeja && bandeja.idioma) || navigator.language);
+document.documentElement.lang = T === TEXTOS.es ? "es" : "en";
+document.title = document.getElementById("titulo").textContent = T.titulo;
+document.getElementById("intro").textContent = T.intro;
+document.getElementById("pie").textContent = T.pie;
+const avisos = [];
+for (const a of T.acciones) {
+  const li = document.createElement("li"), h2 = document.createElement("h2"), p = document.createElement("p");
+  const boton = document.createElement("button"), aviso = document.createElement("p");
+  h2.textContent = a.titulo; p.textContent = a.texto; boton.type = "button"; boton.textContent = T.boton;
+  aviso.className = "aviso"; aviso.setAttribute("role", "status"); avisos.push(aviso);
+  boton.addEventListener("click", () => {
+    for (const x of avisos) x.textContent = "";
+    bandeja.proponer(a.pide)
+      .then(() => { aviso.textContent = T.listo; })
+      .catch((e) => { aviso.textContent = T.fallo + e.message; });
+  });
+  li.append(h2, p, boton, aviso);
+  document.getElementById("acciones").append(li);
+}
+</script>
+</body>
+</html>

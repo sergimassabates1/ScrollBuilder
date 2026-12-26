@@ -28,7 +28,15 @@ const [base] = process.argv.slice(3);
     }
     return { enlaces: [...enlaces].sort(), fuera };
   };
-  const out = { adelante: await recorrer("Tab"), atras: await recorrer("Shift+Tab"), errores };
+  // Un dato nuevo repinta la hoja: el foco sigue en el mismo enlace.
+  const repintado = await p.evaluate(() => {
+    const antes = [...document.querySelectorAll("#mas-host a[href]")].pop();
+    antes.focus();
+    SBT.render();
+    const a = document.activeElement;
+    return { otroNodo: a !== antes, dentro: !!a.closest("#mas-host"), texto: a.textContent };
+  });
+  const out = { adelante: await recorrer("Tab"), atras: await recorrer("Shift+Tab"), repintado, errores };
   console.log(JSON.stringify(out));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

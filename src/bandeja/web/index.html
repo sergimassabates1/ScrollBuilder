@@ -17,11 +17,14 @@
 <link rel="stylesheet" href="/static/ajustes-proyecto.css">
 <link rel="stylesheet" href="/static/ajustes-ci.css">
 <link rel="stylesheet" href="/static/cancelar.css">
+<link rel="stylesheet" href="/static/limpieza.css">
 <link rel="stylesheet" href="/static/directo-humano.css">
 <link rel="stylesheet" href="/static/directo-bloqueos.css">
 <link rel="stylesheet" href="/static/directo-pausas.css">
 <link rel="stylesheet" href="/static/anillos.css">
 <link rel="stylesheet" href="/static/directo-concurrencia.css">
+<link rel="stylesheet" href="/static/asesor.css">
+<link rel="stylesheet" href="/static/bienvenida.css">
 </head>
 <body>
 <div id="aviso" class="aviso" role="status" hidden></div>
@@ -29,7 +32,7 @@
 <div id="pend-envio" class="pend-envio" role="region" aria-label="Pendiente de enviar" hidden></div>
 
 <main id="login" class="login" hidden>
-  <form id="form-login" class="login-caja">
+  <form id="form-login" class="login-caja" method="post">
     <div class="ws"><div class="ws-logo"><img src="/static/icon.svg" alt="" width="22" height="22"></div><div><h1>Scroll Builder <span class="beta">Beta</span></h1><div class="ws-sub">Decisiones, tareas y chat del equipo</div></div></div>
     <div id="login-cuenta" class="login-cuenta" hidden>
       <button type="button" class="btn pri">Entrar con mi cuenta</button>
@@ -38,12 +41,19 @@
     <label>Usuario <input name="usuario" autocomplete="username" autocapitalize="none" required></label>
     <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
     <p id="login-error" class="error" role="alert"></p>
-    <button type="submit" class="btn pri">Entrar</button>
+    <!-- Lo activa app.js: antes, un Intro mandaría el formulario sin él. -->
+    <button type="submit" class="btn pri" disabled>Entrar</button>
+    <p id="login-espera" class="login-espera">La app aún no ha cargado. Si «Entrar» no se activa, recarga la página.</p>
+    <noscript><p class="error">Scroll Builder necesita JavaScript.</p></noscript>
   </form>
 </main>
 
 <div id="root"><div class="loading">Cargando…</div></div>
 <div id="sheet-host"></div>
+<div id="entrada-fallo" class="entrada-fallo" role="alert" hidden>
+  <p>No se puede conectar con Scroll Builder. Se reintenta solo.</p>
+  <button type="button" class="btn">Reintentar</button>
+</div>
 <script src="/static/errores.js" defer></script>
 <script src="/static/areas.js" defer></script>
 <script src="/static/dictado-puro.js" defer></script>
@@ -65,6 +75,7 @@
 <script src="/static/visuales.js" defer></script>
 <script src="/static/pareto.js" defer></script>
 <script src="/static/cancelar.js" defer></script>
+<script src="/static/limpieza.js" defer></script>
 <script src="/static/directo-humano.js" defer></script>
 <script src="/static/directo-runs.js" defer></script>
 <script src="/static/directo-bloqueos.js" defer></script>
@@ -78,11 +89,13 @@
 <script src="/static/ajustes-permisos.js" defer></script>
 <script src="/static/ajustes-brevedad.js" defer></script>
 <script src="/static/ajustes-automaticas.js" defer></script>
+<script src="/static/asesor.js" defer></script>
 <script src="/static/ajustes-proyecto.js" defer></script>
 <script src="/static/ajustes-ci.js" defer></script>
 <script src="/static/cuenta.js" defer></script>
 <script src="/static/telemetria.js" defer></script>
 <script src="/static/primer-herramientas.js" defer></script>
+<script src="/static/bienvenida.js" defer></script>
 <script src="/static/enlaces.js" defer></script>
 <script src="/static/espacios.js" defer></script>
 <script src="/static/nav-movil.js" defer></script>

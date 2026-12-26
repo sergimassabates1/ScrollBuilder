@@ -119,7 +119,14 @@ El archivo se genera con `uv build` en la carpeta del repositorio (deja el `.whl
 `scrollbuilder init` comprueba Python, `uv` y la sesión de `claude`, crea la config y el usuario,
 instala el arranque automático (systemd de usuario en Linux y WSL, launchd en Mac) y abre
 http://127.0.0.1:8790. No toca tus credenciales de Claude. Si algo falla, lo dice y cómo arreglarlo;
-`scrollbuilder doctor` repite las comprobaciones cuando quieras. Si en tu puerto (8790) contesta el servidor
+`scrollbuilder doctor` repite las comprobaciones cuando quieras. Si al instalar por primera vez otro programa usa
+el 8790, `init` elige el siguiente puerto libre, lo escribe en `port` de tu `config.toml` y lo dice: usa esa
+dirección en lugar de la del 8790. En ese caso escribe además un `cookie` propio, para que entrar aquí no cierre
+la sesión de otra app en `127.0.0.1`. Una config que ya existe no se cambia. Si la otra app está parada justo al
+instalar, `init` se queda con el 8790 y ella no podrá arrancar: instala con la otra en marcha. Con dos apps en
+el equipo, ojo con el acceso desde fuera: activar Tailscale publica en el 443 sin mirar si ya había algo, y
+desactivarlo lo apaga. Al desinstalar solo se apaga en Tailscale lo que apunta al puerto escrito en tu
+`config.toml`; si no se puede leer, no se apaga nada y lo dice. Si en tu puerto contesta el servidor
 de otra persona o de otra instalación, no da verde: dice «hay otro servidor en el puerto» y enseña
 quién escucha. `scrollbuilder doctor --informe` saca lo mismo sin rutas personales, usuarios, correos,
 tokens ni nombre del equipo, para pegarlo en una incidencia.

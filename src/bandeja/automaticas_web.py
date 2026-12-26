@@ -1,7 +1,8 @@
 """Rutas de Ajustes: «Tareas automáticas». La vista es `web/ajustes-automaticas.js`.
 
 - `GET /api/automaticas`: `automaticas.resumen`; con otro lanzador, solo `{disponible: false}`.
-- `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?}`; devuelve lo mismo
+- `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?, porHora?, cortar?,
+  topeTarea?}`; devuelve lo mismo
   que el GET.
 - `PUT /api/automaticas/reparto` `{pct?, cartaSemanal?}` (`automaticas.guardar_reparto`);
   devuelve lo mismo que el GET.
@@ -100,6 +101,9 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             a_la_vez=body.get("aLaVez"),
             limite=body.get("limite"),
             repartir=body.get("repartir"),
+            por_hora=body.get("porHora"),
+            cortar=body.get("cortar"),
+            tope_tarea=body.get("topeTarea"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
         )

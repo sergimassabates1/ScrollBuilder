@@ -19,7 +19,7 @@
       pintar(d, u) {
         const hay = d.conversacion.length > 0, n = d.sesiones.length;
         // «1 encargo» y su botón dirían lo mismo dos veces.
-        const hechos = d.hechos.filter((x) => !(n && /^\d+ encargos?$/.test(x) && parseInt(x, 10) <= n));
+        const hechos = d.hechos.filter((x) => !(n && /^\d+ (encargos?|requests?)$/.test(x) && parseInt(x, 10) <= n));
         return [
           u.cabecera(d.titulo, [u.cuando(d.inicio), u.durTxt(d.segundos)],
             hay ? u.botonCopiar("Copiar todo", () => texto(d, u)) : null,

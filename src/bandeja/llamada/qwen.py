@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bandeja import i18n
 from bandeja.llamada.motor import Puente, coste_con
 from bandeja.llamada.puente import TIMEOUT_CONEXION_S, abrir, tender
 from bandeja.llamada.tickets import Tickets
@@ -324,7 +325,7 @@ class _Puenteado(Traductor):
         if isinstance(ev, dict) and ev.get("type") == "error":
             if not self.listo:  # antes de `session.updated` el setup se rechazó: no hay llamada
                 e = ev.get("error") or {}
-                raise RuntimeError(str(e.get("message") or "error de Qwen")[:200])
+                raise RuntimeError(str(e.get("message") or i18n.t("error de Qwen"))[:200])
             # Ya en llamada, un error (p. ej. un aviso de texto que Qwen no acepta o un
             # `response.create` con una respuesta en marcha) no tira la llamada entera.
             return [], []
@@ -365,11 +366,13 @@ def probar(clave: str) -> str:
         ) as ws:
             primero = json.loads(ws.recv(timeout=TIMEOUT_CONEXION_S))
     except Exception as exc:  # clave rechazada (401), red, tiempo…
-        raise ValueError(str(exc).replace(clave, "…")[:300] or "no se pudo conectar") from exc
+        raise ValueError(
+            str(exc).replace(clave, "…")[:300] or i18n.t("no se pudo conectar")
+        ) from exc
     if primero.get("type") == "error":
-        mensaje = (primero.get("error") or {}).get("message") or "error de Qwen"
+        mensaje = (primero.get("error") or {}).get("message") or i18n.t("error de Qwen")
         raise ValueError(str(mensaje).replace(clave, "…")[:300])
-    return "Conectado. La voz está lista."
+    return i18n.t("Conectado. La voz está lista.")
 
 
 class MotorQwen:

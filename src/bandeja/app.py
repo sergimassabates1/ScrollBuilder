@@ -43,6 +43,7 @@ from starlette.websockets import WebSocket
 from bandeja import (
     acceso_web,
     ajustes_proyecto_web,
+    asesor_web,
     automaticas_web,
     bandeja,
     bienvenida_web,
@@ -56,10 +57,12 @@ from bandeja import (
     directo_mandos,
     directo_web,
     equipo,
+    fichas,
     git_tareas,
     github_estado,
     hilo,
     i18n,
+    limpieza_web,
     llevar,
     modelos,
     modelos_web,
@@ -129,6 +132,12 @@ def _cookie_secure(request: Request) -> bool:
 
 
 log = logging.getLogger("bandeja.app")
+
+
+def nombre_cookie(cfg: Config, base: str) -> str:
+    """Las otras cookies (dispositivo, intento de cuenta) también se comparten entre puertos: con un
+    nombre de sesión propio llevan también el suyo. Con el de serie no cambian."""
+    return base if cfg.cookie == COOKIE else f"{base}_{cfg.cookie}"
 
 
 def token_de(request: HTTPConnection, cfg: Config) -> str | None:
@@ -447,6 +456,21 @@ def crear_app(
     i18n.fijar(cfg.idioma)
     registro_ = registro or Registro()
     bandeja.registro_defecto(registro_)  # el push y la voz llaman a `items` sin registro
+
+    def poner_fichas() -> None:
+        # Con una extensión sin cargar no se sabe si los proyectos son solo los del tablero.
+        if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
+            return
+        try:
+            fichas.sincronizar(store, cfg)
+        except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
+            log.exception("no se pudieron poner las fichas de los proyectos")
+
+    def al_anadir() -> None:
+        poner_fichas()
+        getattr(runner, "config_cambiada", lambda: None)()
+
+    poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una
     # página abierta qué cambió desde la suya. Se guardan en disco: cada despliegue reinicia el
     # núcleo y la página abierta sigue con la huella vieja.
@@ -644,7 +668,7 @@ def crear_app(
         )
         if confiar and cuentas_.activas:
             resp.set_cookie(
-                COOKIE_CONFIANZA,
+                nombre_cookie(cfg, COOKIE_CONFIANZA),
                 auth.emitir_confianza(),
                 max_age=CONFIANZA_S,
                 path="/cuenta",
@@ -662,7 +686,9 @@ def crear_app(
                 nombre, httponly=True, secure=_cookie_secure(request), samesite="strict"
             )
         # Cerrar sesión en un equipo prestado lo olvida: la próxima vez pide la contraseña.
-        resp.delete_cookie(COOKIE_CONFIANZA, path="/cuenta", httponly=True, samesite="strict")
+        resp.delete_cookie(
+            nombre_cookie(cfg, COOKIE_CONFIANZA), path="/cuenta", httponly=True, samesite="strict"
+        )
         return resp
 
     def _modelos_chat() -> list[str]:
@@ -1968,6 +1994,8 @@ def crear_app(
             uso.agota_at(float(semanal.get("utilization") or 0), ritmo, ahora) if semanal else None
         )
         dato["sondeando"] = bool(sondeo_uso and uso.viejo(dato, _ahora()) and sondeo_uso())
+        dato["lecturaApagada"] = uso.lectura_apagada(store)
+        dato["conClave"] = uso.con_clave()
         return JSONResponse(dato)
 
     @protegido(escribe=False)
@@ -2009,14 +2037,18 @@ def crear_app(
     async def index(request: Request) -> Response:
         web_actual()  # recuerda esta versión: la página podrá preguntar qué cambió después
         html = _index_versionado(static_dir, registro_.estaticos())
-        if token_de(request, cfg) is None:
-            # Sin sesión no hay bandeja que enseñar: el «Cargando…» de la raíz no parpadea antes
-            # del acceso.
+        dentro = auth.cookie_valida(token_de(request, cfg))
+        if not dentro and request.headers.get("sec-fetch-site") != "cross-site":
+            # Sin sesión sale ya el acceso, sin esperar a `/api/yo`, y la raíz no parpadea antes.
+            # Desde otra web no se sabe (la cookie, `SameSite=Strict`, no viaja): «Cargando…».
             html = html.replace('<div id="root">', '<div id="root" hidden>', 1)
-        elif cfg.aviso_fijo:
+            html = html.replace('class="login" hidden>', 'class="login">', 1)
+        elif dentro and cfg.aviso_fijo:
             aviso = f'<p class="aviso-fijo" role="note">{escape(i18n.t(cfg.aviso_fijo))}</p>'
             html = html.replace('<div id="root">', aviso + '<div id="root">', 1)
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(
+            html, headers={"Cache-Control": "no-cache", "Vary": "Cookie, Sec-Fetch-Site"}
+        )
 
     claves_opencode = opencode.Claves(cfg.opencode_claves)
     catalogo_opencode = opencode.Catalogo()
@@ -2097,8 +2129,11 @@ def crear_app(
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
+        # La limpieza del tablero: propone qué sobra; la persona acepta o descarta.
+        *limpieza_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
+        *asesor_web.rutas(nucleo),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,
@@ -2122,7 +2157,7 @@ def crear_app(
             config_ruta,
             protegido=protegido,
             leer_json=_json,
-            al_anadir=getattr(runner, "config_cambiada", lambda: None),
+            al_anadir=al_anadir,
         ),
         # Detrás: `/api/proyectos/{id}` no tapa a `/api/proyectos/candidatos`.
         *ajustes_proyecto_web.rutas(nucleo),
@@ -2160,12 +2195,15 @@ def crear_app(
             direccion=lambda: cuentas_web.direccion_publica(acceso_.host_movil(), base_hosts),
             segura=_cookie_secure,
             con_sesion=lambda r: auth.cookie_valida(token_de(r, cfg)),
-            de_confianza=lambda r: auth.confianza_valida(r.cookies.get(COOKIE_CONFIANZA)),
+            de_confianza=lambda r: auth.confianza_valida(
+                r.cookies.get(nombre_cookie(cfg, COOKIE_CONFIANZA))
+            ),
             abrir_sesion=abrir_sesion,
             comprobar_password=comprobar_password,
             protegido=protegido,
             leer_json=_json,
             acceso=acceso_,
+            cookie_intento=nombre_cookie(cfg, cuentas_web.COOKIE_INTENTO),
         ),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *_rutas_de_extensiones(registro_, nucleo),

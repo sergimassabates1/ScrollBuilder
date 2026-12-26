@@ -29,6 +29,7 @@ extensiones = ["mi_paquete.bandeja_ext:extension"]  # las de `bandeja init` y la
 voz = "local"                        # opcional: proveedor de voz de serie (local, groq…)
 claves_path = "~/.config/bandeja/secretos/claves.json"
 terminal = true                      # pestaña «Terminal» (por defecto sí); false la quita
+leer_cuota = true                    # llamada mínima a Haiku que lee la cuota; false: sin dato reciente no arranca nada solo
 gpu_no_congelar = ["mi-demo"]        # opcional: servicios que el dictado nunca congela (ver abajo)
 
 [proyectos.web]
@@ -40,7 +41,10 @@ Scroll Builder no toca cómo entra Claude Code: usa tu sesión o tu clave de API
 El servicio de fondo (systemd o launchd) no hereda las variables de tu terminal: si entras con clave,
 ponla en el bloque `env` de `~/.claude/settings.json` (o usa `apiKeyHelper`), que Claude Code lee él
 mismo, o arranca `scrollbuilder serve` desde esa terminal. Con una clave de API **pagas por token**;
-si tienes una definida pero quieres gastar solo de tu suscripción, pon `quitar_claves_api = true`.
+si tienes una definida pero quieres gastar solo de tu suscripción, pon `quitar_claves_api = true` en
+`config.toml`, encima de la primera línea que empiece por `[` (al final del fichero caería dentro del último
+proyecto y la app no arrancaría). Solo quita las variables de entorno: una clave puesta en
+`~/.claude/settings.json` (o dada por `apiKeyHelper`) no la quita; bórrala de ese fichero.
 
 `sesion_base` (por defecto `false`) hace que, cuando se repiten lanzamientos iguales en menos de una
 hora, Scroll Builder prepare una sesión base y las siguientes nazcan copiándola
@@ -152,6 +156,10 @@ recordatorios no se dan.
   proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota, sin
   quitarles lo que las hace esperar («Algún día», otras tareas, su fecha de inicio, la pregunta
   para ti o las tareas de un plan), ni volver a arrancar lo que paraste.
+- `bandeja tablero` sabe que la orden sale de una tarea automática por la variable `BANDEJA_SESSION`
+  y, en Linux con systemd, también por el scope en el que corre, así que quitar la variable no
+  basta. En macOS y sin systemd solo cuenta la variable. No es un aislamiento: quien ejecuta código
+  en tu equipo puede saltárselo.
 - Un veto («No tocar») o un objetivo parado («Dejar parado») puesto mientras Claude trabaja la tarea
   la corta: queda en pausa a medias y la ficha dice por qué. Quita la orden y pulsa **Reanudar** para
   que siga en la misma conversación. No se corta lo ya entregado ni una tarea en la que tienes un

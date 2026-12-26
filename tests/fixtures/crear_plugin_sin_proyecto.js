@@ -9,6 +9,8 @@ const [base, carpeta] = process.argv.slice(3);
   p.setDefaultTimeout(15000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
+  // La bienvenida va antes que la guía: aquí ya se saltó (se prueba en `bienvenida_navegador.js`).
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");

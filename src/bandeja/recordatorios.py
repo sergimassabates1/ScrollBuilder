@@ -10,7 +10,7 @@ Se engancha a la extensión del Mazo con `@recordatorios.enganchar`; Claude los 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING, Any
@@ -36,8 +36,11 @@ FRASE_VOZ = "Hay un recordatorio."
 REGLA = (
     "Si la persona te pide que le recuerdes algo, créalo con `bandeja tablero recordar "
     '--titulo "…" --cuando AAAA-MM-DD[THH:MM]` (hora del equipo; `--detalle` es opcional). '
-    "No es para tu propio trabajo."
+    "Si al recordarlo tendrá que decidir algo, añade `--pregunta`, de 2 a 4 `--opcion` y, si "
+    "tienes una, `--recomendada` (el texto de esa opción). No es para tu propio trabajo."
 )
+OPCIONES = (2, 4)
+ELECCION_MAX = 300
 
 
 def _iso(d: datetime) -> str:
@@ -68,6 +71,28 @@ def llegado(t: dict[str, Any], ahora: datetime) -> bool:
     return d is None or d <= ahora
 
 
+def pregunta_de(valor: Any) -> dict[str, Any] | None:
+    """La pregunta que se decide, si está bien escrita; si no, el recordatorio va sin ella (una
+    mal formada, o de otro formato, no puede dejar el Feed sin pintar)."""
+    if not isinstance(valor, dict):
+        return None
+    texto, opciones = valor.get("text"), valor.get("options")
+    if not isinstance(texto, str) or not texto.strip() or not isinstance(opciones, list):
+        return None
+    if not OPCIONES[0] <= len(opciones) <= OPCIONES[1]:
+        return None
+    if not all(isinstance(o, str) and o.strip() for o in opciones) or len(set(opciones)) < len(
+        opciones
+    ):
+        return None
+    recomendada = valor.get("recommended") or valor.get("recommendation")
+    return {
+        "text": texto,
+        "options": opciones,
+        **({"recommended": recomendada} if recomendada in opciones else {}),
+    }
+
+
 def tarjetas(store: Store, scope: str | None, ahora: datetime) -> list[dict[str, Any]]:
     """Los recordatorios que tocan ahora, el que más lleva esperando primero."""
     out = []
@@ -87,8 +112,10 @@ def tarjetas(store: Store, scope: str | None, ahora: datetime) -> list[dict[str,
             continue
         desde = max((d for d in (_cuando(t), pospuesto) if d), default=None)
         since = _iso(desde) if desde else str(t.get("createdAt") or "")
+        pregunta = pregunta_de(t["recordatorio"].get("pregunta")) if _cuando(t) else None
         out.append(
             {
+                **({"pregunta": pregunta} if pregunta else {}),
                 "key": f"r:{doc['id']}@{since}"[:200],
                 "id": doc["id"],
                 "scope": str(t.get("scope") or ""),
@@ -108,6 +135,9 @@ def nuevo(
     cuando: str,
     detalle: str = "",
     scope: str = "",
+    pregunta: str = "",
+    opciones: Sequence[str] = (),
+    recomendada: str = "",
     ahora: datetime | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """El id libre y el documento de un recordatorio, sin escribirlo."""
@@ -116,6 +146,7 @@ def nuevo(
         raise ValueError(i18n.t("falta el título del recordatorio"))
     if instante(cuando) is None:
         raise ValueError(i18n.t("la fecha va como AAAA-MM-DD o AAAA-MM-DDTHH:MM"))
+    decidir = _decision(pregunta, opciones, recomendada)
     at = _iso(ahora or datetime.now(UTC))
     # aquí dentro: `llamada.encargo` importa `bandeja.bandeja`, que importa este módulo
     from bandeja.llamada.encargo import siguiente_id
@@ -128,13 +159,57 @@ def nuevo(
         "priority": 2,
         "title": titulo,
         "desc": detalle.strip(),
-        "recordatorio": {"recordarEl": cuando.strip()},
+        "recordatorio": {"recordarEl": cuando.strip(), **decidir},
         "blockedBy": [],
         "createdAt": at,
         "updatedAt": at,
         "lastAction": {"at": at, "by": "yo", "summary": i18n.t("Recordatorio creado")},
         "timeline": [entrada(at, "frontier", "yo")],
     }
+
+
+def _decision(pregunta: str, opciones: Sequence[str], recomendada: str) -> dict[str, Any]:
+    """El bloque `pregunta` de un recordatorio que se decide en su carta; vacío si no lleva."""
+    pregunta, recomendada = " ".join(pregunta.split()), " ".join(recomendada.split())
+    limpias = [x for x in (" ".join(o.split()) for o in opciones) if x]
+    if not limpias and not pregunta and not recomendada:
+        return {}
+    minimo, maximo = OPCIONES
+    if not minimo <= len(set(limpias)) <= maximo or len(set(limpias)) != len(limpias):
+        raise ValueError(i18n.t("un recordatorio que se decide lleva de 2 a 4 opciones distintas"))
+    if not pregunta:
+        raise ValueError(i18n.t("falta la pregunta que se decide"))
+    if recomendada and recomendada not in limpias:
+        raise ValueError(i18n.t("la recomendada tiene que ser una de las opciones"))
+    datos = {"text": pregunta, "options": limpias}
+    return {"pregunta": {**datos, **({"recommended": recomendada} if recomendada else {})}}
+
+
+def decidir(store: Store, tid: str, eleccion: str, *, if_version: int, ahora: datetime) -> Doc:
+    """Cierra el recordatorio y guarda en la tarea lo que la persona decidió."""
+    eleccion = " ".join(str(eleccion or "").split())[:ELECCION_MAX]
+    if not eleccion:
+        raise ValueError(i18n.t("falta la decisión"))
+    doc = store.get("tasks", tid)
+    if doc is None:
+        raise KeyError(tid)
+    previo = doc["data"].get("recordatorio")
+    if not isinstance(previo, dict) or pregunta_de(previo.get("pregunta")) is None:
+        raise ValueError(i18n.t("{0} no tiene nada que decidir").format(tid))
+    cerrada = cerrar(store, tid, if_version=if_version, hecho=True, ahora=ahora)
+    return store.update(
+        "tasks",
+        tid,
+        {
+            "recordatorio": {**previo, "respuesta": {"eleccion": eleccion, "at": _iso(ahora)}},
+            "lastAction": {
+                "at": _iso(ahora),
+                "by": "yo",
+                "summary": i18n.t("Decidido: {0}").format(eleccion)[:400],
+            },
+        },
+        cerrada["version"],
+    )
 
 
 def cerrar(store: Store, tid: str, *, if_version: int, hecho: bool, ahora: datetime) -> Doc:
@@ -177,7 +252,22 @@ def rutas(n: Nucleo) -> list[Route]:
         protegida = n.protegido(True)(responder)  # type: ignore[misc]
         return Route(f"/api/recordatorios/{{id}}/{accion}", protegida, methods=["POST"])
 
-    return [ruta("hecho", True), ruta("descartar", False)]
+    async def elegir(request: Request) -> JSONResponse:
+        body = await leer(request)
+        tid = request.path_params["id"]
+        texto = str(body.get("eleccion") or "")
+        doc = decidir(n.store, tid, texto, if_version=version(body), ahora=ahora())
+        return JSONResponse(doc)
+
+    return [
+        ruta("hecho", True),
+        ruta("descartar", False),
+        Route(
+            "/api/recordatorios/{id}/decidir",
+            n.protegido(True)(elegir),
+            methods=["POST"],
+        ),
+    ]
 
 
 def editar(store: Store, items: dict[str, Any], ahora: datetime) -> dict[str, Any]:

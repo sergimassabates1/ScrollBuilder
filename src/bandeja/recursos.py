@@ -114,6 +114,10 @@ class SinLectura(Exception):
     """Hay `nvidia-smi` pero no contesta: no se sabe cuánta memoria queda."""
 
 
+class SinCifras(SinLectura):
+    """`nvidia-smi` contesta pero no da la memoria (`[N/A]`, como en un DGX Spark): no la dará."""
+
+
 def _nvidia() -> list[Gpu]:
     """Las tarjetas NVIDIA según `nvidia-smi` (su driver no las da en sysfs). `SinLectura` si está
     y falla o tarda más de 5 s."""
@@ -138,17 +142,25 @@ def _nvidia() -> list[Gpu]:
         except ValueError:
             continue
         out.append(Gpu(usada, total))
+    if not out and r.stdout.strip():  # «[N/A]»: hay tarjeta, pero no se sabe cuánto le queda
+        raise SinCifras
     return out
 
 
 def _sin_nvidia(drm: Path) -> bool:
-    """El sistema enseña sus tarjetas y ninguna es NVIDIA: un `nvidia-smi` que falle sobra."""
-    fabricantes = []
-    for f in drm.glob("card[0-9]*/device/vendor"):
-        try:
-            fabricantes.append(f.read_text().strip())
-        except OSError:
-            return False
+    """El sistema enseña sus tarjetas o sus dispositivos PCI y ninguno es NVIDIA: un
+    `nvidia-smi` que falle sobra. Se miran los dos: sin `nvidia-drm`, la NVIDIA solo está en PCI."""
+    raiz = drm.parents[2]
+    if (raiz / "dev/dxg").exists():  # WSL: la tarjeta no sale en /sys
+        return False
+    try:
+        rutas = [
+            *drm.glob("card[0-9]*/device/vendor"),
+            *(raiz / "sys/bus/pci/devices").glob("*/vendor"),
+        ]
+        fabricantes = {f.read_text().strip() for f in rutas}
+    except OSError:
+        return False
     return bool(fabricantes) and "0x10de" not in fabricantes
 
 

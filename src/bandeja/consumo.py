@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -273,6 +273,52 @@ def filas(
     return out
 
 
+NOMBRES_DE_GASTO = {
+    "consulta": "Consultas sueltas",
+    "limpieza": "Limpieza",
+    "oportunidades": "Oportunidades",
+}
+
+
+def gasto_suelto(g: Mapping[str, Any]) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """De un documento de `gastos` (una llamada sin transcripción): (modelo, (input, output,
+    cacheRead, cacheWrite)) por cada modelo que usó."""
+    claves = ("input", "output", "cacheRead", "cacheWrite")
+    tokens = g.get("tokens")
+    out: list[tuple[str, tuple[int, int, int, int]]] = []
+    for modelo, t in tokens.items() if isinstance(tokens, dict) else ():
+        a, b, c, d = (int(t.get(k) or 0) for k in claves)
+        out.append((str(modelo), (a, b, c, d)))
+    return out
+
+
+def filas_de_gastos(gastos: Iterable[Mapping[str, Any]], t0: float, t1: float) -> list[Fila]:
+    out: list[Fila] = []
+    for g in gastos:
+        try:
+            ts = datetime.fromisoformat(str(g.get("createdAt")).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if not t0 <= ts < t1:
+            continue
+        tipo = str(g.get("tipo") or "consulta")
+        for modelo, tokens in gasto_suelto(g):
+            out.append(
+                Fila(
+                    sesion=f"gasto:{tipo}",
+                    ts=ts,
+                    modelo=pesos.familia(modelo),
+                    sub=False,
+                    comp=componentes(modelo, tokens),
+                    tokens=sum(tokens),
+                    tipo=tipo,
+                    actividad=NOMBRES_DE_GASTO.get(tipo, tipo),
+                    proyecto=str(g.get("scope") or "") or SIN_PROYECTO,
+                )
+            )
+    return out
+
+
 # --- agregados --------------------------------------------------------------------------------
 
 
@@ -471,10 +517,12 @@ def calcular_periodo(
     cierre: Cierre,
     nombre_proyecto: Callable[[str], str] | None = None,
     cuota_u: float | None = None,
+    gastos: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Todas las cifras de la ventana `[t0, t1)`. `cuota_u` (0-1): el % de la cuota semanal usado
     en esa ventana, si se conoce (solo vale para una semana entera)."""
     fs = filas(mensajes, runs, sesiones, tareas, proyecto_carpeta, t0, t1)
+    fs += filas_de_gastos(gastos, t0, t1)
     t = total(fs)
     ent = entregas(tareas, t0, t1, cierre)
     en_ventana = [r for r in runs if t0 <= r.ini < t1]

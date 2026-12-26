@@ -64,7 +64,7 @@
       const hecha = m.estado === "hecha";
       return h("div", { class: `llv-mejora${hecha ? " hecha" : ""}` },
         h("span", { class: "llv-mejora-t" }, m.texto || ""),
-        h("span", { class: "llv-mejora-m" }, `${fm(m.at)}${m.llamada ? ` · ${m.llamada}` : ""}${hecha ? " · hecha" : ""}`),
+        h("span", { class: "llv-mejora-m" }, `${fm(m.at)}${m.llamada ? ` · ${m.llamada}` : ""}${hecha ? /*tr*/" · hecha" : ""}`),
         h("button", {
           class: "btn sm", type: "button",
           onclick: () => marcarMejora(m),
@@ -88,7 +88,7 @@
     const bien = (v && v.bien) || 0;
     const mal = (v && v.mal) || 0;
     if (!bien && !mal) return h("span", { class: "llv-sinvotos" }, "sin valorar");
-    return h("span", {}, h("span", { class: "llv-bien" }, `${bien} bien`), " · ", h("span", { class: "llv-mal" }, `${mal} mal`));
+    return h("span", {}, h("span", { class: "llv-bien" }, /*tr*/`${bien} bien`), " · ", h("span", { class: "llv-mal" }, /*tr*/`${mal} mal`));
   }
 
   function contarVotos(vals) {
@@ -109,8 +109,8 @@
     h("span", { class: "llv-item-f" }, fm(x.inicio)),
     h("span", { class: "llv-item-d" }, `${dur(x.segundos)} · ${x.motor || ""}`),
     h("span", { class: "llv-item-n" },
-      `${num(x.turnos)} turnos · ${num(x.encargos)} encargos · ${num(x.errores)} errores · ${num(x.mejoras)} mejoras`),
-    h("span", { class: "llv-item-l" }, (x.coste_eur ? `coste ${eur(x.coste_eur)} · ` : "") + (x.latencia_mediana ? `latencia ${x.latencia_mediana} ms` : (x.nueva ? "sin latencia" : "llamada antigua"))),
+      /*tr*/`${num(x.turnos)} turnos · ${num(x.encargos)} encargos · ${num(x.errores)} errores · ${num(x.mejoras)} mejoras`),
+    h("span", { class: "llv-item-l" }, (x.coste_eur ? /*tr*/`coste ${eur(x.coste_eur)} · ` : "") + (x.latencia_mediana ? /*tr*/`latencia ${x.latencia_mediana} ms` : (x.nueva ? "sin latencia" : /*tr*/"llamada antigua"))),
     h("span", { class: "llv-item-v" }, resumenVotos(x.valoradas), x.tercero ? h("span", { class: "llv-chip" }, "tercero") : null))));
   }
 
@@ -126,7 +126,7 @@
     if (ev.tipo === "error") return ev.mensaje || ev.texto || "";
     if (ev.tipo === "mejora") return ev.texto || "";
     if (ev.tipo === "evento_store") return ev.texto || "";
-    if (ev.tipo === "uso" && ev.uso) return `entrada ${num(ev.uso.entrada_audio)} audio + ${num(ev.uso.entrada_texto)} texto · salida ${num(ev.uso.salida_audio)} audio + ${num(ev.uso.salida_texto)} texto`;
+    if (ev.tipo === "uso" && ev.uso) return /*tr*/`entrada ${num(ev.uso.entrada_audio)} audio + ${num(ev.uso.entrada_texto)} texto · salida ${num(ev.uso.salida_audio)} audio + ${num(ev.uso.salida_texto)} texto`;
     if (ev.tipo === "inicio") return `${ev.modelo || ""} · ${ev.voz || ""} · ${ev.idioma || ""} · prompt ${ev.instrucciones_hash || ""}`;
     if (ev.tipo === "audio_modo") return ev.texto || "";
     if (ev.tipo === "hablar") return `${yo().nombre} pulsa «Hablar»: corta a la IA y abre el micro`;
@@ -160,9 +160,9 @@
 
   function chipsDecision(f) {
     const out = [chip(`acción: ${f.accion || "—"}`)];
-    if (f.motor) out.push(chip(`motor: ${f.motor}`));
-    if (f.confianza !== null && f.confianza !== undefined) out.push(chip(`confianza ${num1(f.confianza)}`));
-    if (f.ruta) out.push(chip(`ruta: ${f.ruta}`, f.ruta === "auto" ? "ok" : "aviso"));
+    if (f.motor) out.push(chip(/*tr*/`motor: ${f.motor}`));
+    if (f.confianza !== null && f.confianza !== undefined) out.push(chip(/*tr*/`confianza ${num1(f.confianza)}`));
+    if (f.ruta) out.push(chip(/*tr*/`ruta: ${f.ruta}`, f.ruta === "auto" ? "ok" : "aviso"));
     if (f.ms !== null && f.ms !== undefined) out.push(chip(`${num(f.ms)} ms`, "mono"));
     out.push(chip(f.ejecutado ? "ejecutado" : "sin ejecutar", f.ejecutado ? "ok" : ""));
     return out;
@@ -243,7 +243,7 @@
     caja.replaceChildren(...[
       h("div", { class: "llv-det-cab" },
         h("h3", {}, d.id),
-        h("span", { class: "llv-det-m" }, `${fm(d.inicio)} · ${dur(d.segundos)} · ${d.motor || ""}${d.coste_eur ? ` · coste ${eur(d.coste_eur)}` : ""}${eventos.length ? ` · ${eventos.length} eventos` : turnos.length ? ` · ${turnos.length} turnos` : ""}`),
+        h("span", { class: "llv-det-m" }, `${fm(d.inicio)} · ${dur(d.segundos)} · ${d.motor || ""}${d.coste_eur ? /*tr*/` · coste ${eur(d.coste_eur)}` : ""}${eventos.length ? /*tr*/` · ${eventos.length} eventos` : turnos.length ? /*tr*/` · ${turnos.length} turnos` : ""}`),
         h("span", { class: "spacer" }),
         h("a", { class: "btn sm", href: `/api/llamadas/exportar.jsonl?llamada=${encodeURIComponent(d.id)}&todas=1`, download: "" }, "JSONL de esta llamada"),
         h("button", { class: "btn sm", type: "button", onclick: exportarMd }, "Exportar para el juez"),
@@ -287,12 +287,12 @@
     await asegurarPuro();
     const p = puro();
     const md = p && p.markdownJuez ? p.markdownJuez(S.detalle) : JSON.stringify(S.detalle, null, 2);
-    descargar(`llamada-${S.detalle.id}.md`, md, "text/markdown");
+    descargar(`${/*tr*/"llamada"}-${S.detalle.id}.md`, md, "text/markdown");
   }
 
   function exportarJson() {
     if (!S.detalle) return;
-    descargar(`llamada-${S.detalle.id}.json`, JSON.stringify(S.detalle, null, 2), "application/json");
+    descargar(`${/*tr*/"llamada"}-${S.detalle.id}.json`, JSON.stringify(S.detalle, null, 2), "application/json");
   }
 
   // --- cargar -------------------------------------------------------------------------------------

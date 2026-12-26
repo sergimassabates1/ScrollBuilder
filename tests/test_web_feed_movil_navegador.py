@@ -1,0 +1,41 @@
+"""El Feed cuando no puede con todo, en un navegador real y sin más extensiones: si le falta una pieza,
+«Bandeja» vuelve para poder contestar; y su «⋯» solo se ve si tiene algo dentro.
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+
+from bandeja.extensiones import Registro
+from bandeja.mazo_ext import extension
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+
+@pytest.fixture(scope="module")
+def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    tmp = tmp_path_factory.mktemp("feed_movil")
+    store = Store(tmp / "t.db")
+    at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+    for tid, titulo in (("PRJ-1", "Activar el cobro"), ("PRJ-2", "Publicar la guía")):
+        pregunta = {"to": "yo", "text": f"¿{titulo}?", "options": ["Sí", "No"], "at": at}
+        tarea = {"scope": "demo", "status": "blocked-question", "title": titulo}
+        store.set("tasks", tid, {**tarea, "question": pregunta}, None)
+    registro = Registro([extension(config(tmp))])
+    with servidor(tmp, store, RunnerFalso(store), registro=registro) as url:
+        return guion("feed_a_medias_navegador.js", url, carpeta_capturas(tmp))
+
+
+@pytest.mark.parametrize("pieza", ["mazo-puro.js", "cartas-puro.js"])
+def test_con_el_feed_a_medias_se_contesta_en_la_bandeja(res: dict[str, Any], pieza: str) -> None:
+    assert res[pieza]["vista"] == "bandeja"
+    assert res[pieza]["preguntas"] > 0
+    assert res[pieza]["avisos"] == ["bandeja"] * 3  # enlace de aviso (dos) y aviso agrupado
+
+
+def test_el_menu_del_feed_solo_se_ve_con_algo_dentro(res: dict[str, Any]) -> None:
+    assert res["menu_390"] == {"errores": [], "vacio": False, "conPospuesta": True}
+    assert res["menu_1280"]["errores"] == []

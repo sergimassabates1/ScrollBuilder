@@ -49,7 +49,7 @@ from bandeja.store import Store, VersionConflict
 
 # La versión del setup, que se anota en cada llamada para compararlas. Súbela al cambiar el prompt o
 # las herramientas; una instalación con su propia serie la pone con `registrar_version_setup`.
-SETUP_VERSION = "1"
+SETUP_VERSION = "2"
 # Fin de turno: quien usa la bandeja prefiere estar seguro de que ha acabado antes de que
 # la voz hable. Antes 700 ms; 1200 ms es el bajo de la horquilla que pidió (1,2-1,5 s) para no
 # alargar la respuesta: con la mediana de 0,78 s de Gemini, contesta hacia los 2 s.
@@ -153,8 +153,8 @@ INSTRUCCIONES = (
     "contestes de memoria ni le mandes a mirar la pantalla. Para «cuánto me queda de "
     "suscripción» usa `consultar` con `suscripcion`; para «qué tengo pendiente», `pendiente`; "
     "para «cómo va» una tarea, `tarea` con su id o palabras de su título.\n"
-    "«El Feed» (o «el mazo», su nombre anterior) es solo la pestaña «Feed» de la app: las cartas, en montones por proyecto. La Bandeja es "
-    "otra pestaña y no es «el Feed»: no la llames así ni la muevas. Cada carta es «la N de M» de su "
+    "«El Feed» (o «el mazo», su nombre anterior) es solo la pestaña «Feed» de la app: las cartas, en montones por proyecto. Si pide "
+    "«la Bandeja» y no está entre las pantallas que puedes abrir, es el Feed. Cada carta es «la N de M» de su "
     "montón (la que pone la pantalla: «FEED · 3 DE 11»); a los montones los nombras por su proyecto, "
     "nunca por un número; «siguiente» es la siguiente de ese montón, y un número suelto, con una carta "
     "abierta, es una opción (la dos es la B). Dices exactamente el «N de M», el nombre y la letra que "
@@ -271,6 +271,22 @@ INSTRUCCIONES_ENCARGO = (
 )
 
 
+# Con la app en inglés el resto del setup sigue en español (el modelo lo entiende) y esto manda.
+IDIOMA_INGLES = (
+    "\n\nLANGUAGE (this overrides any language rule above): the user uses the app in English. "
+    "Always speak English. Quoted phrases in these instructions are examples: say them in "
+    "English («sí» is “yes”, «deshaz» is “undo”, «cancela» is “cancel”, «tú decides» is “you "
+    "decide”). Tool results may arrive in Spanish: tell them in English. Write task requests and "
+    "comments in the user's own words. Date arguments such as `cuando` must be written in "
+    "Spanish («mañana», «el lunes», «en 2 horas»)."
+)
+_VOZ_EN = ("Hablas español de España", "Hablas inglés")
+
+
+def _idioma_voz() -> str:
+    return "en-US" if i18n.idioma() == "en" else "es-ES"
+
+
 class SesionNoExiste(KeyError):
     """La conversación desde la que se llama ya no existe."""
 
@@ -306,6 +322,8 @@ def vistas_de(registro: Any = None) -> list[dict[str, str]]:
             antes = colgadas.get(v["despues"], 0)
             out.insert(previa + 1 + antes, nueva)
             colgadas[v["despues"]] = antes + 1
+    if any(x["id"] == "cartas" for x in out):  # con Feed, la web no tiene vista «Bandeja»
+        out = [x for x in out if x["id"] != "bandeja"]
     return out
 
 
@@ -367,6 +385,8 @@ def _instrucciones(
         )
         if conversacion.get("tarea"):
             texto += INSTRUCCIONES_ENCARGO.format(tarea=conversacion["tarea"], **nombre)
+    if i18n.idioma() == "en":
+        texto = texto.replace(*_VOZ_EN) + IDIOMA_INGLES
     return texto + preferencias  # lo que la persona ya dijo de cómo hablarle
 
 
@@ -778,7 +798,7 @@ def setup(
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
-                "languageCode": "es-ES",
+                "languageCode": _idioma_voz(),
                 "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOZ}},
             },
         },
@@ -834,7 +854,7 @@ def _evento_inicio(cfg: dict[str, Any], motor: str = MODELO, voz: str = VOZ) -> 
         "tipo": "inicio",
         "modelo": motor,
         "voz": voz,
-        "idioma": "es-ES",
+        "idioma": _idioma_voz(),
         "instrucciones_hash": huella,
         "setup_version": SETUP_VERSION,
     }

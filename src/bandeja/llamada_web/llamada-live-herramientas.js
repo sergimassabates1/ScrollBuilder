@@ -49,7 +49,7 @@
     // Lo último que el modelo transcribió de la persona: el servidor lo usa para pedir confirmación si el audio es dudoso.
     if (typeof dicho === "string" && dicho) c.dicho = dicho;
     // `cuando`: «mañana», «el lunes»; `proyecto`, `tipo` y `tema` filtran al navegar; `estado` es de `volver`.
-    for (const k of ["ref", "posicion", "opcion", "texto", "cuando", /*id*/"proyecto", "tipo", "estado", "tema", "carta", ...((extra && extra.campos) || [])]) {
+    for (const k of ["ref", "posicion", "opcion", "texto", /*id*/"cuando", /*id*/"proyecto", "tipo", "estado", "tema", "carta", ...((extra && extra.campos) || [])]) {
       const v = args ? args[k] : undefined;
       if (v !== undefined && v !== null && v !== "") c[k] = v;
     }
@@ -215,9 +215,16 @@
     // El «sí» tiene que ser de la persona: una frase suya nueva (distinta de la que dudó) y afirmativa. Así la voz no se confirma
     // sola ni con el eco de su propio «Dime sí».
     const AFIRMA = /(^|[^a-záéíóúñ])(sí|si|vale|ok|okay|hazlo|házlo|dale|venga|adelante|claro|correcto|confirmo|confirmado|exacto)([^a-záéíóúñ]|$)/i;
-    const esSi = (t) => typeof t === "string" && AFIRMA.test(t);
     const DESCARTA = /desc[aá]rt|qu[ií]t|borr/i;
     const NO_DESCARTA = /(^|[^a-záéíóúñ])no\s+(?:[a-záéíóúñ]+\s+){0,2}(?:desc[aá]rt|qu[ií]t|borr)/i; // «sí, pero no la descartes»
+    // Con la app en inglés (`<html lang="en">`) el «sí» es más estricto: TODA la frase tiene que ser afirmativa («ok, forget it» no lo es).
+    // Una palabra de fuera de la lista, en cualquier alfabeto, o una pregunta y no se confirma: se vuelve a pedir.
+    const SOLO_SI = /^[^\p{L}\p{N}?？؟]*(?:(?:uh|um|oh|well|and|then|please|thanks|thank you|yes|yeah|yep|yup|sure|okay|ok|correct|exactly|perfect|great|absolutely|definitely|of course|i confirm|confirmed|confirm|go ahead|go for it|do it|do that|send it|i['’]m sure|that['’]s (?:right|correct|it)|(?:dismiss|discard|delete|remove)(?: (?:it|that|this card|the card))?)(?![\p{L}\p{N}'’])[^\p{L}\p{N}?？؟]*)+$/iu;
+    const YES = /(?<![\p{L}\p{N}])(yes|yeah|yep|yup|sure|okay|ok|correct|confirm|confirmed|go ahead|go for it|do it|do that|send it|absolutely|definitely|of course|that['’]s (?:right|correct|it)|exactly|perfect)(?![\p{L}\p{N}])/iu;
+    const DISMISS = /dismiss|discard|remove|delete/i;
+    const ingles = () => (d.ingles !== undefined ? d.ingles : typeof document !== "undefined" && document.documentElement.lang === "en");
+    const esSi = (t) => typeof t === "string" && (ingles() ? SOLO_SI.test(t) && YES.test(t) : AFIRMA.test(t));
+    const esDescarte = (t) => (ingles() ? DISMISS.test(t) : DESCARTA.test(t) && !NO_DESCARTA.test(t));
 
     // La pregunta «¿lo hago?» queda abierta: solo un «sí» nuevo de la persona la contesta (`confirmar`); caduca sola.
     function abrirDuda(r, ruta, extra) {
@@ -233,7 +240,7 @@
       const repetida = marca != null && x.marca != null ? marca === x.marca : ahora_ === x.dicho;
       if (!esSi(ahora_) || repetida) return "Aún no te he oído decir sí: dime «sí» si quieres que lo haga.";
       // descartar una carta con pregunta pide «sí, descártala»; un «sí» o «no» suelto es la respuesta a la pregunta.
-      if (x.exige === "descartar" && (!DESCARTA.test(ahora_) || NO_DESCARTA.test(ahora_))) return "Para descartarla di «sí, descártala»; un «sí» o un «no» solo contesta la pregunta.";
+      if (x.exige === "descartar" && !esDescarte(ahora_)) return "Para descartarla di «sí, descártala»; un «sí» o un «no» solo contesta la pregunta.";
       soltarDuda();
       if (x.deshacer) return hacerDeshacer(x.deshacer); // deshacer algo que pedía un «sí»
       if (x.correr) { // conversaciones e integraciones: lo que pedía un «sí» se ejecuta ahora
@@ -383,7 +390,7 @@
       soltarDuda();
       await confirmarPendiente();
       const cuerpo = {};
-      for (const k of ["accion", "id", "ref", "sentido", "nivel", "cuando"]) {
+      for (const k of ["accion", "id", "ref", "sentido", "nivel", /*id*/"cuando"]) {
         const v = args ? args[k] : undefined;
         if (v !== undefined && v !== null && v !== "") cuerpo[k] = v;
       }

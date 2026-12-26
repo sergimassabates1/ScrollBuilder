@@ -158,3 +158,47 @@ def test_sin_gh_vale_lo_guardado(
     version = store.get("tasks", "T-1")["version"]  # type: ignore[index]
     store.update("tasks", "T-1", {"git": {"__delete__": True}}, version)
     assert _cerrar(capsys)[0] == 0
+
+
+def _subida_hace_tiempo(repo: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """La rama de T-1, con un commit viejo y ya en `origin`."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+    _git(repo, "commit", "-q", "--amend", "--allow-empty", "--no-edit")
+    sha = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/feat/t-1-cambio", sha)
+    return sha
+
+
+@pytest.mark.parametrize("pasa", ["se borra la rama", "el proyecto se queda sin GitHub"])
+def test_el_aviso_no_sobrevive_a_lo_que_avisaba(
+    instalacion: tuple[Path, str, Store], gh: GitHub, monkeypatch: pytest.MonkeyPatch, pasa: str
+) -> None:
+    conf, _, store = instalacion
+    repo = conf.parent / "demo"
+    _subida_hace_tiempo(repo, monkeypatch)
+    git_tareas.actualizar(cargar_config(conf), store, AHORA)
+    assert store.get("tasks", "T-1")["data"]["git"]["atascada"] is True  # type: ignore[index]
+    if pasa == "se borra la rama":
+        _git(repo, "switch", "-q", "main")
+        _git(repo, "branch", "-q", "-D", "feat/t-1-cambio")
+        _git(repo, "update-ref", "-d", "refs/remotes/origin/feat/t-1-cambio")
+        # Con `gh` caído no se sabe nada nuevo: se conserva
+        gh.caido = True
+        assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == []
+        gh.caido = False
+    else:
+        _git(repo, "remote", "remove", "origin")
+    assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == ["T-1"]
+    git = store.get("tasks", "T-1")["data"].get("git")  # type: ignore[index]
+    assert not (git or {}).get("atascada")
+    assert git_tareas.actualizar(cargar_config(conf), store, AHORA) == []
+
+
+def test_un_ci_cancelado_no_es_verde(
+    instalacion: tuple[Path, str, Store], gh: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conf, _, store = instalacion
+    gh.pr(_subida_hace_tiempo(conf.parent / "demo", monkeypatch))
+    gh.prs[0]["statusCheckRollup"] = [{"status": "COMPLETED", "conclusion": "CANCELLED"}]
+    git_tareas.actualizar(cargar_config(conf), store, AHORA)
+    assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "pr-abierto"  # type: ignore[index]

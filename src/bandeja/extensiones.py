@@ -349,6 +349,8 @@ class Extension:
     # «Yo lanzo las tareas»: la instalación ya tiene su propio lanzador. El de serie
     # (`bandeja.automaticas`) no corre, su ruta no deja escribir y Ajustes no enseña el bloque.
     lanza_tareas: bool = False
+    # «Yo limpio el tablero»: la limpieza de serie (`bandeja.limpieza`) ni se enseña ni corre.
+    limpia_tareas: bool = False
     # «Yo leo GitHub»: la instalación ya rellena `git` en las tareas y decide cuándo se cierran.
     # Ni la lectura de serie (`bandeja.git_tareas`) corre ni su regla de cierre.
     sigue_git: bool = False
@@ -661,6 +663,10 @@ class Registro:
     def sirve_ci(self) -> bool:
         """¿Alguna extensión cargada sirve su propia `/api/ci`?"""
         return any(e.sirve_ci for e in self.extensiones)
+
+    def limpia_tareas(self) -> bool:
+        """¿Alguna extensión cargada limpia el tablero a su manera?"""
+        return any(e.limpia_tareas for e in self.extensiones)
 
     def directo(self) -> Directo:
         """Lo de «En directo» de la primera extensión que lo dé; sin ninguna, lo del paquete."""

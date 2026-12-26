@@ -6,8 +6,9 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, directo_web
+from bandeja import automaticas, concurrencia, directo_web, recursos
 from bandeja.extensiones import Extension
+from bandeja.recursos import Lectura
 
 
 @pytest.fixture
@@ -107,3 +108,91 @@ def test_en_directo_cuenta_las_listas_igual_que_el_motivo(m: Mundo) -> None:
     }
     m.encender("web", "blog")
     assert directo_web._por_que(m.nucleo, m.ahora)["listas"] == {"web": 0, "blog": 1}
+
+
+def test_la_revision_parada_a_mano_lo_dice(m: Mundo) -> None:
+    m.tarea("A-1")
+    m.encender("web")
+    m.pasada()
+    m.entregar("A-1")
+    m.pasada()
+    assert m.sesiones("review") == ["A-1"]
+    m.acabar("stopped")
+    assert _sin_revisar(m) == "Paraste su revisión: en unos minutos te la devuelvo."
+
+
+def test_bajar_cuantas_a_la_vez_por_la_api_baja_el_minimo_y_la_media(m: Mundo) -> None:
+    m.encender("web", a_la_vez=3)
+    automaticas.ajustar(m.store, {"min": 2, "media": 3}, m.ahora)
+    m.encender("web", a_la_vez=1)
+    assert concurrencia.objetivos(m.store) == (1, 1)
+    automaticas.ajustar(m.store, {"techo": 0.8}, m.ahora)  # y lo demás se puede seguir cambiando
+
+
+def test_con_el_tope_de_revisiones_no_promete_devolverla(m: Mundo) -> None:
+    m.tarea("A-1")
+    m.encender("web")
+    m.pasada()
+    m.entregar("A-1")
+    for _ in range(automaticas.MAX_INTENTOS):
+        m.pasada(11)
+        m.acabar("stopped" if len(m.sesiones("review")) == automaticas.MAX_INTENTOS else "done")
+    assert _sin_revisar(m) == "Ha llegado al tope de revisiones."
+
+
+def _ficha(m: Mundo, tid: str) -> dict[str, Any]:
+    return automaticas.ficha(m.store, m.nucleo.cfg, tid, m.ahora, m.nucleo.registro)
+
+
+def _espera(m: Mundo, tid: str = "A-2") -> str | None:
+    return _ficha(m, tid).get("espera")
+
+
+def test_con_el_cupo_lleno_la_ficha_de_una_lista_dice_que_espera_sitio(m: Mundo) -> None:
+    m.tarea("A-1", priority=1)
+    m.tarea("A-2")
+    m.encender("web", a_la_vez=1)
+    assert _espera(m) is None  # hay sitio: no espera a nada
+    m.pasada()
+    assert m.sesiones("task") == ["A-1"]
+    assert _espera(m) == "Espera sitio: van 1 de 1 a la vez"
+    m.cambiar("A-2", later=True)  # lo suyo va primero
+    ficha = _ficha(m, "A-2")
+    assert ficha["motivo"] and "espera" not in ficha
+
+
+def test_con_mas_en_marcha_que_el_tope_nuevo_la_ficha_lo_dice_claro(m: Mundo) -> None:
+    m.tarea("A-1", priority=1)
+    m.tarea("A-3", priority=1)
+    m.tarea("A-2")
+    m.encender("web", a_la_vez=2)
+    m.pasada()
+    m.encender("web", a_la_vez=1)
+    assert _espera(m) == "Espera sitio: hay 2 en marcha y tu máximo es 1"
+
+
+@pytest.mark.parametrize(
+    ("semana", "empieza"),
+    [(0.9, "Has llegado al 70 %"), (None, "Sin dato de uso")],
+)
+def test_la_ficha_de_una_lista_dice_el_freno_de_todas_igual_que_en_directo(
+    tmp_path: Any, semana: float | None, empieza: str
+) -> None:
+    m = _mundo(tmp_path)
+    m.semana = semana
+    m.uso()
+    m.tarea("A-2")
+    m.encender("web")
+    assert str(_espera(m)).startswith(empieza)
+    assert _espera(m) == _frase(m)
+    assert "motivo" not in _ficha(m, "A-2")
+
+
+def test_sin_sitio_en_el_equipo_la_ficha_lo_dice(m: Mundo, monkeypatch: pytest.MonkeyPatch) -> None:
+    lectura = Lectura(mem_disponible_gb=3, swap_libre_gb=0, load1=0, ncpu=8, mem_total_gb=16)
+    monkeypatch.setattr(recursos, "leer", lambda *_a: lectura)
+    m.tarea("A-2")
+    m.encender("web")
+    automaticas.ajustar(m.store, {"max": 7}, m.ahora)
+    assert _espera(m) == "Sin memoria libre en el equipo: arranco cuando quede sitio."
+    assert _espera(m) == _frase(m)

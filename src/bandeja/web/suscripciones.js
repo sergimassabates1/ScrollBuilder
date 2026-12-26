@@ -13,6 +13,8 @@
     five_hour: ["Uso (5 h)", "Uso 5 h"], seven_day: ["Uso semanal", "Uso sem."], seven_day_opus: ["Uso semanal Opus", "Uso Opus"],
     seven_day_sonnet: ["Uso semanal Sonnet", "Uso Sonnet"], seven_day_oauth_apps: ["Uso semanal apps", "Uso apps"],
   };
+  const COMO_SE_LEE = /*tr*/"Para saber cuánta semana queda, con la web a la vista o las tareas automáticas encendidas, si el dato tiene más de 15 minutos se pide a Claude Haiku que conteste «ok», como mucho una vez cada 15 minutos. Sale de tu suscripción.";
+  const LECTURA_APAGADA = /*tr*/"La lectura de cuota está apagada («leer_cuota = false»): el dato solo llega cuando Claude trabaja. Sin uno reciente, tus límites no se pueden comprobar y las tareas automáticas no arrancan.";
   const SVG = "http://www.w3.org/2000/svg";
   const nivel = (frac) => (frac >= 0.95 ? "alto" : frac >= 0.8 ? "medio" : "bajo");
   const pct = (frac) => `${Math.round((+frac || 0) * 100)} %`;
@@ -142,7 +144,8 @@
         U.error ? h("p", { class: "uso-sub", role: "alert" }, U.error) : null,
         varias ? h("p", { class: "uso-nota" }, "La principal es la que se ve primero y en el gráfico. Qué motor hace cada tarea se elige en ",
           h("button", { class: "tlink", type: "button", "data-foco": "modelos", onclick: () => { abrir(false); irAAjustes(); } }, "Ajustes → Modelos"), ".") : null,
-        pie ? h("div", { class: "uso-pie" }, pie) : null);
+        pie ? h("div", { class: "uso-pie" }, pie) : null,
+        subs.some((s) => s.id === "claude") && !(c && c.conClave) ? h("p", { class: "uso-nota" }, c && c.lecturaApagada ? LECTURA_APAGADA : COMO_SE_LEE) : null);
       if (foco) (panel.querySelector(`[data-foco="${foco}"]`) || panel).focus();
       // El botón no siempre está pegado al borde derecho: en un móvil el panel no puede salirse por la izquierda.
       panel.style.right = "0px";

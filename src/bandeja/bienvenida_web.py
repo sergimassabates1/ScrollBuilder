@@ -1,6 +1,7 @@
 """Las rutas de la bienvenida (`/api/bienvenida`), con el login y el CSRF del núcleo.
 
 - `GET  /api/bienvenida[?scope=]`: agentes del equipo y el análisis (el de `scope` o el último).
+  Con `comprobar=1` vuelve a preguntar a los agentes en vez de usar lo guardado.
 - `POST /api/bienvenida/proyectos`: los proyectos del equipo (`bienvenida_proyectos.py`). Es POST
   porque lee el historial de Claude Code y Codex: solo cuando la persona lo pide.
 - `POST /api/bienvenida/analizar` `{scope}`: arranca el análisis.
@@ -55,7 +56,8 @@ def rutas(
     @protegido(False)
     async def ver(request: Request) -> Response:
         claude = getattr(runner, "claude_bin", "claude")
-        lista = await asyncio.to_thread(agentes.detectar, claude)
+        comprobar = request.query_params.get("comprobar") == "1"
+        lista = await asyncio.to_thread(agentes.detectar, claude, comprobar)
         analisis = motor.leer(request.query_params.get("scope") or None)
         return JSONResponse({"agentes": lista, "analisis": analisis})
 

@@ -133,6 +133,18 @@
     return { almacen: almacenMemoria(), persistente: false };
   }
 
+  // La salida: lo que se manda mientras la página se cierra. IndexedDB es asíncrono y una página que se descarga no llega
+  // a escribir en él; esto (localStorage) es síncrono. Se apunta antes de enviar y se quita con el 2xx: la página siguiente
+  // lo pasa a la cola y lo reenvía con su mismo `id`.
+  function salidaDe(storage, prefijo = "sb-salida.") {
+    const probar = (fn, si) => { try { return fn(); } catch (_) { return si; } }; // sin almacenamiento o lleno
+    return {
+      poner: (it) => probar(() => storage.setItem(prefijo + it.id, JSON.stringify(it))),
+      quitar: (id) => probar(() => storage.removeItem(prefijo + id)),
+      todos: () => probar(() => Object.keys(storage).filter((k) => k.startsWith(prefijo)).map((k) => probar(() => JSON.parse(storage.getItem(k)), null)).filter(Boolean), []),
+    };
+  }
+
   // --- la cola ---------------------------------------------------------------------------------
   // Cada item es un JSON con `id` (único: el `cid` del mensaje o el id de la grabación), `tipo`, lo que haga falta
   // para enviarlo, `estado` ("pendiente" o "fallido") e `intentos`. `enviar(item)` lo manda y devuelve la
@@ -143,7 +155,8 @@
   // y en el orden en que se pidieron, para que en el PC quede lo último que se quiso.
   // `sondear()` (opcional) dice si el PC contesta, con una petición mínima: antes de volver a mandar un envío tras un corte se
   // espera a que sea cierto, para no subir megas de audio cada 15 s con el PC caído. `azar()` da el 0-1 del jitter.
-  function crearCola({ almacen, enviar, esperar, alCambiar, alConfirmar, sondear, azar, reenviarSolo }) {
+  // `salida` (opcional, `salidaDe`): para los items con `seguir`, que no pueden esperar al almacén.
+  function crearCola({ almacen, enviar, esperar, alCambiar, alConfirmar, sondear, azar, reenviarSolo, salida }) {
     const jitter = (ms) => Math.round(ms * (1 + 0.3 * (azar || Math.random)()));
     const dormir = esperar || ((ms) => new Promise((res) => setTimeout(res, ms)));
     const items = new Map(), activos = new Map(); // id → item; id → {despertar}
@@ -157,8 +170,15 @@
     // `reenviarSolo(item)` (opcional) marca lo que se reenvía sin preguntar: lo que el servidor reconoce por su `cid` (si
     // ya lo aplicó contesta lo mismo y no lo repite), p. ej. la respuesta que salió al cerrar la página y quedó sin confirmar.
     async function recuperar(excluir) {
-      const solos = [];
-      for (const it of (await almacen.todos()).sort((a, b) => (a.creado || 0) - (b.creado || 0))) {
+      const solos = [], guardados = await almacen.todos();
+      for (const it of salida ? salida.todos() : []) {
+        if (items.has(it.id)) continue;
+        it.fuera = true; // al confirmarse, la pantalla se pone al día: pudo cargar antes de que el PC lo tuviera
+        const i = guardados.findIndex((g) => g.id === it.id);
+        if (i >= 0) guardados[i].fuera = true;
+        else { guardados.push(it); await almacen.poner(it).catch(() => null); }
+      }
+      for (const it of guardados.sort((a, b) => (a.creado || 0) - (b.creado || 0))) {
         if (items.has(it.id) || (excluir && excluir(it))) continue;
         items.set(it.id, it);
         if (reenviarSolo && it.estado !== "fallido" && reenviarSolo(it)) solos.push(it);
@@ -172,6 +192,14 @@
     // se rechaza si el servidor lo rechaza para siempre (4xx): el item queda guardado como «fallido».
     async function anadir(item) {
       const it = { intentos: 0, estado: "pendiente", ...item };
+      if (it.seguir && salida) { // la página puede estar cerrándose: sale ya, sin esperar al almacén
+        salida.poner(it);
+        items.set(it.id, it);
+        const hecho = lanzar(it);
+        almacen.poner(it).catch(() => null);
+        avisar();
+        return { item: it, hecho };
+      }
       if (it.serie) await adelantar(it.serie);
       await almacen.poner(it);
       items.set(it.id, it);
@@ -213,6 +241,7 @@
               if (!reintentable(status, it) || (it.lentos || 0) >= MAX_LENTOS || (it.e500 || 0) >= MAX_500) {
                 it.estado = "fallido";
                 it.error = lento(e) ? "el PC tardó demasiado en contestar" : (e && e.message) || `error ${status}`;
+                if (salida) salida.quitar(it.id);
                 await almacen.poner(it);
                 avisar();
                 throw e;
@@ -229,6 +258,7 @@
             }
             // Confirmado por el servidor (2xx): ahora sí se borra del móvil.
             items.delete(it.id);
+            if (salida) salida.quitar(it.id);
             await almacen.borrar(it.id);
             // Lo anterior de la misma serie que falló ya no se ofrece: reenviarlo pisaría esto.
             for (const v of it.serie ? lista() : []) {
@@ -249,7 +279,7 @@
       recuperar, anadir, lista,
       // Reenvía un item guardado (recuperado o fallido), quizá con otro destino.
       reenviar(id) { const it = items.get(id); if (!it) return null; it.estado = "pendiente"; it.intentos = 0; it.lentos = 0; it.e500 = 0; delete it.error; avisar(); return lanzar(it); },
-      async descartar(id) { items.delete(id); await almacen.borrar(id); avisar(); const a = activos.get(id); if (a) a.despertar(); },
+      async descartar(id) { items.delete(id); if (salida) salida.quitar(id); await almacen.borrar(id); avisar(); const a = activos.get(id); if (a) a.despertar(); },
       despertar() { for (const a of activos.values()) a.despertar(); },
       cerrarPagina() { cerrada = true; for (const a of activos.values()) a.despertar(); }, // no borra nada del almacén
       enCurso: (id) => activos.has(id),
@@ -276,7 +306,7 @@
     finally { clearTimeout(plazo); }
   }
 
-  const API = { enviarConVentana, MAX_500, MAX_LENTOS, ESPERAS_S, REINICIO_S, MICROCORTE_MS, reintentable, sinPc, espera, tipoCorte, textoCorte, esDirecto, crearCorte, almacenMemoria, almacenIDB, almacenDe, crearCola };
+  const API = { enviarConVentana, MAX_500, MAX_LENTOS, ESPERAS_S, REINICIO_S, MICROCORTE_MS, reintentable, sinPc, espera, tipoCorte, textoCorte, esDirecto, crearCorte, almacenMemoria, almacenIDB, almacenDe, salidaDe, crearCola };
   root.SBN_COLA = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

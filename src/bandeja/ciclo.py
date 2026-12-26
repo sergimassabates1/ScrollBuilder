@@ -107,6 +107,11 @@ def fecha(valor: Any) -> datetime | None:
 # --- qué está en marcha --------------------------------------------------------------------------
 
 
+def la_paro(run: Mapping[str, Any]) -> bool:
+    """Si ese run lo paró la persona: no cuenta lo que detuvo una pausa que ya se levantó."""
+    return run.get("status") == "stopped" and not run.get("porPausa")
+
+
 def ultimos_runs(store: Store, sesiones: list[str]) -> dict[str, dict[str, Any]]:
     """El run más reciente de cada sesión (las que no tienen run no salen)."""
     ultimo: dict[str, dict[str, Any]] = {}
@@ -332,6 +337,8 @@ def devolver_sin_entrega(
     `frontier`. Solo la última sesión automática de cada tarea, y solo si el `lane` sigue siendo
     de ese run. Si esa sesión espera la respuesta del usuario, no: se queda como está hasta que
     conteste, para no rehacer el trabajo."""
+    from bandeja import atascos  # tardío: atascos importa este módulo
+
     r = reglas or Reglas()
     t = r.textos
     sesiones = sesiones_de_trabajo(store)
@@ -342,6 +349,7 @@ def devolver_sin_entrega(
         ultima[str(sesion["task"])] = sid
     runs = ultimos_runs(store, list(ultima.values()))
     esperando = esperando_del_store(store)
+    presencia: atascos.Presencia | None = None
     out: list[Devolucion] = []
     for tid, sid in sorted(ultima.items()):
         if not terminado(runs.get(sid), ahora):
@@ -362,6 +370,9 @@ def devolver_sin_entrega(
             not lane.get("session") and lane.get("note") == t.nota
         )
         if lane.get("entregada") or not propio:
+            continue
+        presencia = presencia or atascos.Presencia(store)
+        if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
             continue
         scope = str(previo.get("scope"))
         at = iso(ahora)
@@ -490,7 +501,10 @@ def devolver_huerfanas(
 
     No toca: las sesiones automáticas (`devolver_sin_entrega`), lo que ya entregó, una sesión con
     un run en cola o en marcha, una que espera la respuesta del usuario ni lo que él paró."""
+    from bandeja import atascos  # tardío: atascos importa este módulo
+
     r = reglas or Reglas()
+    presencia: atascos.Presencia | None = None
     out: list[Devolucion] = []
     de_trabajo = sesiones_de_trabajo(store)
     for doc in store.query("tasks", [("status", "==", "running")]):
@@ -517,6 +531,9 @@ def devolver_huerfanas(
             ):
                 continue
         if run is None or not sesion_cortada(run, ahora, arranque):
+            continue
+        presencia = presencia or atascos.Presencia(store)
+        if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
             continue
         evidencia = [
             f"último run de la sesión {sid}: {run.get('status')}, fin {run.get('endedAt')}"

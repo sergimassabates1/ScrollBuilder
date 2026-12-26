@@ -68,7 +68,7 @@ const res = { errores: [], anchos: {}, altos: {} };
   // y en la carta abierta, en claro
   await p.setViewportSize({ width: 390, height: 844 });
   await p.emulateMedia({ colorScheme: "light" });
-  await p.evaluate(() => localStorage.setItem("sb-mazo-modo", "montones"));
+  await p.addInitScript(() => { window.__sbMazoMontones = true; }); // la carta abierta se mira desde un montón
   await p.goto(URL);
   await p.click(".cj-bloque");
   await p.waitForSelector('.cj-carta[data-tipo="accion"] .pasos-pc code');

@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 from bandeja import analisis, i18n, objetivos, plugins
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
+from bandeja.proyectos import _raro
 from bandeja.store import DELETE, Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.bienvenida")
@@ -118,13 +119,39 @@ def sistema(con_marca: bool) -> str:
     )
 
 
+# Lo que no pinta nada en pantalla y `_raro` no marca: uniones, selectores de variante y rellenos.
+_INVISIBLES = frozenset(
+    {0x034F, 0x115F, 0x1160, 0x200C, 0x200D, 0x2800, 0x3164, 0xFFA0, *range(0xFE00, 0xFE10)}
+)
+
+
+def _visible(c: str) -> bool:
+    """Ni controles ni formato invisible, tampoco las «etiquetas» y selectores que `_raro` deja
+    pasar por los emojis: sirven para esconder una frase entera."""
+    punto = ord(c)
+    escondido = 0xE0000 <= punto <= 0xE007F or 0xE0100 <= punto <= 0xE01EF
+    return not (escondido or punto in _INVISIBLES or _raro(c))
+
+
+def _limpiar(valor: Any) -> Any:
+    """Los textos del modelo, solo con lo que se ve: lo que se acepta es lo que se leyó."""
+    if isinstance(valor, str):
+        plano = (" " if c in "\n\r\t" else c for c in valor)
+        return "".join(filter(_visible, plano)).strip()
+    if isinstance(valor, list):
+        return [_limpiar(v) for v in valor]
+    if isinstance(valor, dict):
+        return {k: _limpiar(v) for k, v in valor.items()}
+    return valor
+
+
 def leer_propuesta(bruto: str | None, *, pide_marca: bool) -> Propuesta:
     """La respuesta del modelo, validada. `ValueError` si no sirve."""
     if not bruto or "{" not in bruto:
         raise ValueError("sin respuesta")
     try:
         datos = json.loads(bruto[bruto.index("{") : bruto.rindex("}") + 1])
-        propuesta = Propuesta.model_validate(datos)
+        propuesta = Propuesta.model_validate(_limpiar(datos))
     except (ValueError, ValidationError, RecursionError) as e:
         raise ValueError(str(e)) from None
     if pide_marca and propuesta.marca is None:
@@ -205,7 +232,7 @@ class Bienvenida:
 
     def _publico(self, doc: Doc) -> dict[str, Any]:
         d = doc["data"]
-        claves = ("scope", "estado", "pasos", "piezas", "error")
+        claves = ("scope", "estado", "pasos", "piezas", "error", "tenia")
         return {k: d[k] for k in claves if k in d}
 
     def _vivo(self, doc: Doc) -> Doc:
@@ -237,6 +264,10 @@ class Bienvenida:
         if scope not in self._tareas:
 
             def empezar(d: dict[str, Any]) -> None:
+                # Los objetivos que ya tenía antes de su primer análisis: la pantalla lo compara.
+                tenia = d.get("tenia")
+                if tenia is None:
+                    tenia = len(objetivos.arbol(self.store, scope)["objetivos"])
                 # Lo aceptado es de la persona: se queda. Lo demás se vuelve a proponer.
                 piezas = [p for p in d.get("piezas", []) if p["estado"] == "aceptada"]
                 descartados = d.get("descartados", []) + [
@@ -252,6 +283,7 @@ class Bienvenida:
                     pasos=[{"id": i, "estado": "pendiente", "texto": ""} for i in PASOS],
                     piezas=piezas,
                     descartados=descartados[-DESCARTADOS_MAX:],
+                    tenia=tenia,
                 )
                 _paso(d, "marca", "en_curso", i18n.t("Mirando tus colores, letras y logo…"))
                 _paso(d, "que_es", "en_curso", i18n.t("Leyendo tu proyecto…"))

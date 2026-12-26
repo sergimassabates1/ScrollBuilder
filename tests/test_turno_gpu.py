@@ -146,7 +146,8 @@ def test_si_nvidia_no_contesta_no_arranca_sin_turno_ni_da_la_memoria_por_buena(
     )  # fmt: skip
     assert salida == 75 and not marca.exists()
     assert _gpu(store)["holder"] == (ajeno if ocupada else None)
-    assert ocupada or "nvidia-smi" in capsys.readouterr().err
+    dicho = capsys.readouterr().err
+    assert ocupada or ("nvidia-smi" in dicho and "Ctrl+C" in dicho)
 
 
 def test_una_nvidia_que_falla_no_es_un_equipo_sin_grafica(
@@ -212,3 +213,73 @@ def test_la_memoria_de_amd_de_nvidia_y_la_compartida(tmp_path: Path) -> None:
     assert integrada == recursos.Gpu(0, 32, compartida=True)
     dedicada = recursos.tarjeta(tmp_path / "apu", nvidia=lambda: [recursos.Gpu(1, 48)])
     assert dedicada == recursos.Gpu(1, 48)  # manda la de más memoria
+
+
+@pytest.mark.parametrize(("fabricante", "wsl", "espera"), [
+    ("0x8086", False, False), ("0x10de", False, True), ("0x1414", True, True),
+    ("0x8086 0x10de", False, True),  # la placa sale en DRM y la NVIDIA solo en PCI
+])  # fmt: skip
+def test_sin_tarjeta_un_nvidia_smi_que_falla_no_hace_esperar(
+    tmp_path: Path, fabricante: str, wsl: bool, espera: bool
+) -> None:
+    for i, uno in enumerate(fabricante.split()):
+        pci = tmp_path / f"sys/bus/pci/devices/0000:0{i}:00.0"
+        pci.mkdir(parents=True)
+        (pci / "vendor").write_text(f"{uno}\n")
+    if " " in fabricante:
+        placa = tmp_path / "sys/class/drm/card0/device"
+        placa.mkdir(parents=True)
+        (placa / "vendor").write_text(f"{fabricante.split()[0]}\n")
+    if wsl:
+        (tmp_path / "dev").mkdir()
+        (tmp_path / "dev/dxg").touch()
+
+    def falla() -> list[recursos.Gpu]:
+        raise recursos.SinLectura
+
+    drm = tmp_path / "sys/class/drm"
+    if espera:
+        with pytest.raises(recursos.SinLectura):
+            recursos.tarjeta(drm, nvidia=falla, estricta=True)
+    else:
+        assert recursos.tarjeta(drm, nvidia=falla, estricta=True) is None
+
+
+@pytest.mark.parametrize("salida", ["[N/A], [N/A]", ""])
+def test_una_nvidia_sin_cifras_de_memoria_no_es_un_equipo_sin_grafica(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, salida: str
+) -> None:
+    smi = tmp_path / "bin/nvidia-smi"
+    smi.parent.mkdir()
+    smi.write_text(f"#!/bin/sh\necho '{salida}'\n")
+    smi.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{smi.parent}:{os.environ['PATH']}")
+    drm = tmp_path / "sys/class/drm"
+    if salida:
+        with pytest.raises(recursos.SinCifras):
+            recursos.tarjeta(drm, estricta=True)
+        assert recursos.leer_gpu(drm) is None  # ni cifra inventada ni tope que frene
+        hay = turno_gpu.estado(Store(tmp_path / "t.db"), drm)
+        assert hay is not None and "de uno en uno" in hay["aviso"] and "totalGb" not in hay
+    else:
+        assert recursos.tarjeta(drm, estricta=True) is None
+
+
+@pytest.mark.parametrize("ocupada", [False, True])
+def test_sin_cifras_de_memoria_corre_con_turno_y_respeta_el_de_otro(
+    store: Store, tmp_path: Path, ocupada: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ajeno = {"task": "B", "by": "yo", "since": "2026-01-01T00:00:00Z"}
+    store.set("gpu", "main", {"holder": ajeno if ocupada else None, "queue": []}, None)
+
+    def leer() -> tuple[float, float, float]:
+        raise recursos.SinCifras
+
+    marca = tmp_path / "ha-corrido"
+    salida = turno_gpu.usar(
+        store, ["touch", str(marca)], task="A", by="yo", pide_gb=500, leer=leer,
+        cada_s=0.01, espera_max_s=0.1,
+    )  # fmt: skip
+    assert (salida, marca.exists()) == ((75, False) if ocupada else (0, True))
+    assert "sin comprobar la memoria ni --gb" in capsys.readouterr().err
+    assert _gpu(store)["holder"] == (ajeno if ocupada else None)

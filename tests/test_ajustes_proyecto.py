@@ -57,7 +57,7 @@ def test_de_fabrica_todo_apagado_y_lo_guardado_se_lee(tmp_path: Path) -> None:
     # lo que una instalación ya tenía guardado, en los mismos sitios de siempre
     store.set("config", "git", {"proyectos": {"demo": {"push": True}}}, None)
     store.set("config", "modelos", {"proyectos": {"demo": {"codigo": "opus"}}}, None)
-    store.set("scopes", "demo", {"name": "Demo", "identidad": {"texto": "Sobrio"}}, None)
+    store.update("scopes", "demo", {"identidad": {"texto": "Sobrio"}}, 1)
     d = c.get("/api/proyectos/demo").json()
     assert d["git"]["override"] == {"push": True} and d["git"]["push"] is True
     assert "modelos" not in d  # sin pantalla, no son del paquete ni cuentan
@@ -75,6 +75,7 @@ def test_de_fabrica_todo_apagado_y_lo_guardado_se_lee(tmp_path: Path) -> None:
 def test_la_identidad_crea_la_ficha_del_proyecto_que_no_la_tenia(tmp_path: Path) -> None:
     c, store = _app(tmp_path)
     cab = _entrar(c)
+    store.delete("scopes", "demo", 1)  # sin la que se pone al arrancar
     r = c.put(
         "/api/proyectos/demo/identidad",
         json={"if_version": 0, "cambios": {"texto": "Verde"}},

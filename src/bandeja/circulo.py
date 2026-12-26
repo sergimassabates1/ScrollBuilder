@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import threading
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -49,21 +49,28 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def colores(propios: Iterable[str], fichas: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """El color de cada proyecto, el mismo en todas las pantallas: el de su ficha y, sin él, uno de
+    la paleta por orden (los de la config primero). Los quitados de la config no cuentan para el
+    orden; los que tienen color lo conservan (lo que gastaron sigue en «Consumo»)."""
+    ids = dict.fromkeys([*propios, *(p for p, f in fichas.items() if not f.get("fuera"))])
+    quitados = {p: str(f["color"]) for p, f in fichas.items() if f.get("fuera") and f.get("color")}
+    return quitados | {
+        pid: str(fichas.get(pid, {}).get("color") or COLORES[i % len(COLORES)])
+        for i, pid in enumerate(ids)
+    }
+
+
 def proyectos(cfg: Config, store: Store) -> list[dict[str, str]]:
     """Los proyectos de la config y los que solo salen en el tablero, con su color: el de su
     `scopes/<id>` si lo tiene y, si no, uno de la paleta por orden de aparición."""
     fichas = {d["id"]: d["data"] for d in store.list("scopes")}
     nombres = {pid: sc.name for pid, sc in cfg.scopes.items()}
     for pid, ficha in fichas.items():
-        nombres.setdefault(pid, str(ficha.get("name") or pid))
-    return [
-        {
-            "id": pid,
-            "name": nombre,
-            "color": str(fichas.get(pid, {}).get("color") or COLORES[i % len(COLORES)]),
-        }
-        for i, (pid, nombre) in enumerate(nombres.items())
-    ]
+        if not ficha.get("fuera"):  # quitado de la config (`bandeja.fichas`)
+            nombres.setdefault(pid, str(ficha.get("name") or pid))
+    color = colores(cfg.scopes, fichas)
+    return [{"id": pid, "name": nombre, "color": color[pid]} for pid, nombre in nombres.items()]
 
 
 # --- las tareas ---------------------------------------------------------------------------------
@@ -236,8 +243,9 @@ def consumo(store: Store, ahora: datetime) -> dict[str, float]:
     for doc in store.list(GASTOS_SUELTOS):  # pocos: uno por resumen de reporte
         g = doc["data"]
         creado = _fecha(g.get("createdAt"))
-        if creado and creado >= desde:
-            out[g["scope"]] = out.get(g["scope"], 0.0) + millones(g["tokens"])
+        suyo = g.get("scope")  # sin proyecto (la limpieza): no cuenta para ningún límite
+        if suyo and creado and creado >= desde:
+            out[suyo] = out.get(suyo, 0.0) + millones(g["tokens"])
     return out
 
 

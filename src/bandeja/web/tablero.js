@@ -26,8 +26,8 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
 const slug=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"x";
 function toast(msg,ms){const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),ms||2200);}
 
-const ST={pending:"pending",frontier:"frontier",running:"running","blocked-question":"blocked-question",done:"done",failed:"failed",cancelled:"cancelled"};
-const STD={pending:"Bloqueada por otras capas: aún no puede arrancar",frontier:"Desbloqueada y sin dueño: lista para arrancar ya",running:"Un lane la está construyendo ahora mismo","blocked-question":"Esperando la respuesta a una pregunta qN (primero la intenta el Chief of Staff)",done:"Cerrada y verificada",failed:"El lane falló: necesita intervención, no reintento",cancelled:"Cancelada: sale de las listas, no cuenta como hecha y no desbloquea a las que la esperan"};
+const ST={pending:/*tr*/"Bloqueada",frontier:/*tr*/"Por hacer",running:/*tr*/"En marcha","blocked-question":/*tr*/"Con pregunta",done:/*tr*/"Hecha",failed:/*tr*/"Ha fallado",cancelled:/*tr*/"Cancelada"};
+const STD={pending:/*tr*/"Espera a otra tarea: aún no puede empezar",frontier:/*tr*/"Lista para empezar",running:/*tr*/"Se está haciendo ahora mismo","blocked-question":/*tr*/"Esperando la respuesta a una pregunta",done:/*tr*/"Cerrada y comprobada",failed:/*tr*/"Falló: alguien tiene que mirarla",cancelled:/*tr*/"Cancelada: sale de las listas, no cuenta como hecha y no desbloquea a las que la esperan"};
 const SORDER=["blocked-question","failed","running","frontier","pending","done","cancelled"];
 const SRANK={"blocked-question":0,failed:1,running:2,frontier:3,pending:4,done:5,cancelled:6};
 const OLDST={backlog:"pending",todo:"frontier",progress:"running"};
@@ -50,7 +50,7 @@ const VIEWS_BASE=[["bandeja","Bandeja"],["chat","Chat"],["ajustes","Ajustes"],["
 const MAS_BASE=["empresas","roles","todas"];
 /* Estas vistas siguen existiendo (y sus ids quedan reservados), pero no salen en el menú. */
 const VIEWS_OCULTAS=new Set(["silla","empresas","roles"]);
-let VIEWS=VIEWS_BASE.slice(), INTERNAS=new Set(), EXT_IDS=new Set(), EXT_ICON=Object.create(null), EXT_IMG=Object.create(null), EXT_FIJAS=[];
+let VIEWS=VIEWS_BASE.slice(), INTERNAS=new Set(), EXT_IDS=new Set(), EXT_ICON=Object.create(null), EXT_IMG=Object.create(null), EXT_FIJAS=[], FEED_ROTO=false;
 /* Un icono de extensión es el SVG interior de 14 por 14: solo formas básicas con atributos de dibujo, nada de
    scripts, estilos ni enlaces. Si no cumple, se usa el icono genérico (el contenido lo escribe quien instala la extensión). */
 const SVG_ATTRS="d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|fill-rule|clip-rule|opacity|fill-opacity|stroke-opacity|cx|cy|r|rx|ry|x|y|x1|x2|y1|y2|width|height|points|transform";
@@ -84,6 +84,7 @@ function syncViews(){
   const mas=ext.filter(v=>v.grupo==="mas");
   VIEWS=ppal.concat(VIEWS_BASE.filter(v=>MAS_BASE.includes(v[0])),mas.map(par));
   EXT_FIJAS=ext.filter(v=>v.fijada).map(v=>v.id); INTERNAS=new Set(ext.filter(v=>v.interna).map(v=>v.id)); /* sin menú: solo con /#id */
+  FEED_ROTO=ext.some(v=>v.id==="cartas"&&v.rota);
   EXT_IDS=new Set(ext.map(v=>v.id)); EXT_ICON=Object.create(null); EXT_IMG=Object.create(null);
   /* El icono de un plugin es de un desconocido: solo como imagen y solo desde su ruta del núcleo. */
   ext.forEach(v=>{EXT_ICON[v.id]=iconoSeguro(v.icono); if(ICONO_IMG.test(v.imagen||"")) EXT_IMG[v.id]=v.imagen;});
@@ -125,7 +126,7 @@ const focusScopes=()=>focusIds().map(id=>D.scopes[id]).filter(Boolean);
 const focusScope=()=>focusScopes()[0]||null;
 const focusNames=()=>focusScopes().map(s=>s.name).join(" y ");
 const scope=id=>{const s=D.scopes[id]||{id:id,name:id||"Sin ámbito",type:"personal"};return Object.assign({},s,{color:col(s.color)});};
-const scopesArr=()=>Object.values(D.scopes).sort((a,b)=>rankScope(a)-rankScope(b));
+const scopesArr=()=>Object.values(D.scopes).filter(s=>!s.fuera).sort((a,b)=>rankScope(a)-rankScope(b));
 function rankScope(s){ if(isFocus(s.id)) return -100+focusIds().indexOf(s.id); if(s.type==="personal") return -50+(s.order||0); return s.order||0; }
 const rolesArr=()=>Object.values(D.roles).sort((a,b)=>rankScope(scope(a.scope))-rankScope(scope(b.scope))||(a.order||99)-(b.order||99)||a.name.localeCompare(b.name));
 const tasksArr=()=>Object.values(D.tasks);
@@ -347,10 +348,11 @@ function setSync(){const el=$("#sync");if(el)el.outerHTML=syncHtml();}
 
 /* ---------- Render principal ---------- */
 /* ---------- La barra lateral, «Más» y el panel ---------- */
-const hayMazo=()=>EXT_IDS.has("cartas");
-/* En el escritorio, con Mazo, la vista Bandeja no existe: quien la pide (un enlace, un aviso, «atrás») va al Mazo. */
-const sinBandeja=()=>hayMazo()&&!esMovil()&&!window.__sbBandejaEnEscritorio; /* la marca es de las pruebas: el escritorio de quien no tiene Feed */
-const vistaReal=v=>v==="bandeja"&&sinBandeja()?"cartas":v;
+const hayMazo=()=>EXT_IDS.has("cartas")&&!FEED_ROTO; /* un Feed que no arrancó no cuenta: ahí no se podría contestar */
+/* Con Feed, la vista Bandeja no existe (ni en el móvil): quien la pide (un enlace, un aviso, «atrás») va al Feed. Solo queda
+   para quien quita la extensión del Feed: sin ella no habría dónde contestar. */
+const sinBandeja=()=>hayMazo()&&!window.__sbBandejaEnEscritorio; /* la marca es de las pruebas: la lista de quien no tiene Feed */
+const vistaReal=v=>v==="bandeja"&&sinBandeja()?"cartas":v==="cartas"&&FEED_ROTO?"bandeja":v; /* y con el Feed roto, al revés */
 const ocultas=()=>new Set([...VIEWS_OCULTAS,...INTERNAS,...(sinBandeja()?["bandeja"]:[])]);
 const ESP=window.SBESP||{activo:null,nombre:()=>null,inicio:()=>null}; /* el espacio de un plugin, si la persona lo activó (espacios.js) */
 const sitiosVistas=()=>SBNAV.distribuir(VIEWS,ocultas(),ESP.activo);
@@ -429,7 +431,7 @@ function render(){
       ${lateralHtml(sitiosVistas(),insigniaLat)}
     </aside>
     <main class="main"${flota?` tabindex="-1" role="dialog" aria-label="${esc(title)}"`:""}>
-      ${flota?cabPanel(title):`<div class="top">${isEmp?`<button class="btn sm" data-view="bandeja" type="button" aria-label="Volver a la bandeja">‹</button><span class="dot" style="background:${col(scope(curScope).color)}"></span>`:""}<h1>${esc(title)}</h1><span class="date">${fmtLong(T)}</span><span class="spacer"></span><span id="uso-host"></span>${syncHtml()}<button class="top-aj${view==="ajustes"?" on":""}" data-view="ajustes" type="button" title="Ajustes" aria-label="Ajustes"${view==="ajustes"?' aria-current="page"':""}>${navIcon("ajustes")}</button></div>`}
+      ${flota?cabPanel(title):`<div class="top">${isEmp?`<button class="btn sm" data-view="bandeja" type="button" aria-label="Volver">‹</button><span class="dot" style="background:${col(scope(curScope).color)}"></span>`:""}<h1>${esc(title)}</h1><span class="date">${fmtLong(T)}</span><span class="spacer"></span><span id="uso-host"></span>${syncHtml()}<button class="top-aj${view==="ajustes"?" on":""}" data-view="ajustes" type="button" title="Ajustes" aria-label="Ajustes"${view==="ajustes"?' aria-current="page"':""}>${navIcon("ajustes")}</button></div>`}
       ${view==="todas"?filtersHtml():""}${isEmp?empHeader():""}
       <div class="${tlw?"tl-wrap":"scroll"}${montado?" montado-"+esc(view):""}" id="content">${body}</div>
       ${barraMovil(nb,nch,nvivo,vivoTxt)}
@@ -487,12 +489,16 @@ function datosMas(){
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
   return {esc,q:masQ,grupos};
 }
+/* Qué botón o enlace de «Más» es, para encontrarlo tras repintar. */
+const claveMas=n=>[n.dataset.act,n.dataset.view,n.dataset.id,n.getAttribute("href")].join("|");
 function pintarMas(){
   let host=$("#mas-host");
   if(!masAbierta){ if(host) host.innerHTML=""; return; }
   if(!host){host=document.createElement("div");host.id="mas-host";document.body.appendChild(host);}
   const cu=$(".mas-cuerpo",host);
-  if(cu){const keep=cu.scrollTop;cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=keep;}
+  if(cu){const keep=cu.scrollTop,f=document.activeElement,foco=f&&cu.contains(f)?claveMas(f):"";
+    cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=keep;
+    if(foco){const n=[...cu.querySelectorAll("button,a[href]")].find(x=>claveMas(x)===foco)||$("#mas-q",host);if(n)n.focus({preventScroll:true});}} /* repintar no saca el teclado de la hoja */
   else {host.innerHTML=SBNAV.masHtml(datosMas());const h=esMovil()?$(".mas-hoja",host):$("#mas-q",host);if(h)h.focus({preventScroll:true});} /* en el móvil no: abriría el teclado */
   marcarMas(false);
 }
@@ -811,7 +817,7 @@ function viewDirecto(){
   html+=gpuCard();
   if(m.idle.length) html+=`<details class="dx-f" data-dxfold="idle"${dxOpen("idle")} aria-label="Sin nadie ahora"><summary><span class="dx-chev" aria-hidden="true"></span><h3>Sin nadie ahora</h3><span class="sub">${m.idle.length} ${grupos(m.idle.length)}</span></summary><div class="dx-idle">${m.idle.map(c=>{const s=scope(c.id);return `<button class="chip" ${D.scopes[c.id]?`data-act="goscope" data-id="${esc(c.id)}"`:""} type="button"><span class="dot" style="background:${col(s.color)}"></span>${esc(s.name)}${c.ready?` · ${c.ready} ${pl(c.ready,"lista","listas")}`:""}${c.att?` · ${c.att} ${pl(c.att,"espera","esperan")}`:""}${c.sin.length?` · ${c.sin.length} sin proceso`:""}</button>`;}).join("")}</div></details>`;
   html+=`</div>`;
-  if(!m.companies.length&&!R.tareas) html+=T.ready||!(P&&P.listas&&P.listas())?`<div class="empty">Nadie está trabajando ahora mismo. Hay ${T.ready} ${pl(T.ready,"tarea lista","tareas listas")} para arrancar.</div>`:`<div class="empty">Nadie está trabajando ahora mismo.</div>`; /* con 0 del servidor, el porqué ya lo dice arriba */
+  if(!m.companies.length&&!R.tareas) html+=T.ready||!(P&&P.listas&&P.listas())?`<div class="empty">Nadie está trabajando ahora mismo. Hay ${T.ready} ${pl(T.ready,"tarea lista","tareas listas")} para arrancar.</div>`:`<div class="empty">Nadie está trabajando ahora mismo.${P.porque()?" "+esc(P.porque()):""}</div>`; /* con 0 del servidor, por qué: arriba va plegado */
   return html;
 }
 
@@ -840,7 +846,7 @@ function scopeHead(s,inPage){
   const ts=tasksArr().filter(t=>t.scope===s.id&&!t.later&&rawSt(t)!=="cancelled");
   const dn=ts.filter(t=>isDone(t)).length;
   const kg=goalsOf(s.id).find(g=>g.kpi);
-  const pill=isFocus(s.id)?`<span class="pill focus">Foco</span>`:isPaused(s)?`<span class="pill paused">${esc(pausedLabel())}</span>`:`<span class="pill personal">Personal</span>`;
+  const pill=isFocus(s.id)?`<span class="pill focus">Foco</span>`:isPaused(s)?`<span class="pill paused">${esc(pausedLabel())}</span>`:s.type==="personal"?`<span class="pill personal">Personal</span>`:"";
   const dates=s.from&&s.to?` · ${fmtShort(s.from)} → ${fmtShort(s.to)}`:"";
   return `<div class="shead"><div style="min-width:0;flex:1 1 260px"><h2><span class="dot" style="background:${col(s.color)}"></span>${esc(s.name)} ${inPage?"":pill}</h2><div class="obj">${inPage?"Tareas por objetivo":esc(s.objective||"")+dates}</div>${inPage?"":`<button class="btn sm" style="margin-top:8px" data-act="goscope" data-id="${esc(s.id)}" type="button">Abrir ficha: tareas, cronograma y equipo</button>`}</div>
     <div class="meters">${kg?meter(esc(kg.kpi.unit||"KPI"),kg.kpi.value||0,kg.kpi.target,s.color):""}${meter("Tareas",dn,ts.length,s.color)}</div></div>`;
@@ -922,7 +928,8 @@ function viewCrono(only){
     });
   });
   const tl=(T>=s0&&T<=iso(end))?`<div class="tl-today" style="left:${220+x(T)+DW/2-1}px"></div>`:"";
-  return `<div class="legend"><span>${statusIcon("running")} running</span><span>${statusIcon("frontier")} frontier</span><span>${statusIcon("pending")} pending (rayado)</span><span>${statusIcon("blocked-question")} pregunta</span><span>${statusIcon("failed")} failed</span><span><span class="dot" style="background:var(--accent);transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
+  const leyenda=["running","frontier","pending","blocked-question","failed"].map(k=>`<span>${statusIcon(k)} ${ST[k]}${k==="pending"?/*tr*/" (rayado)":""}</span>`).join("");
+  return `<div class="legend">${leyenda}<span><span class="dot" style="background:var(--accent);transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
   <div class="tl" style="width:${220+W}px"><div class="tl-head"><div class="tl-lab">Tarea</div><div class="tl-days">${days}</div></div>
   <div class="tl-row ms-row"><div class="tl-lab" style="font-weight:600">Hitos</div><div class="tl-track" style="width:${W}px">${msH}</div></div>${rows}${tl}${msL}</div>`;
 }
@@ -930,7 +937,7 @@ function viewCrono(only){
 /* ---------- Página de una empresa: tareas, cronograma y equipo ---------- */
 function empHeader(){
   const s=D.scopes[curScope]; if(!s) return "";
-  const pill=isFocus(s.id)?`<span class="pill focus">Foco</span>`:isPaused(s)?`<span class="pill paused">${esc(pausedLabel())}</span>`:`<span class="pill personal">Personal</span>`;
+  const pill=isFocus(s.id)?`<span class="pill focus">Foco</span>`:isPaused(s)?`<span class="pill paused">${esc(pausedLabel())}</span>`:s.type==="personal"?`<span class="pill personal">Personal</span>`:"";
   const tabs=[[/*id*/"tareas","Tareas"],["crono","Cronograma"],["equipo","Equipo"]].map(([k,n])=>`<button class="chip ${empTab===k?"on":""}" data-act="emptab" data-id="${k}" type="button">${n}</button>`).join("");
   return `<div class="ehead" style="--sc:${col(s.color)}">
     <div class="eline">${pill}</div>
@@ -991,7 +998,7 @@ function issueBlock(t){
   const k=KIND[t.kind]; let o=`# Issue ${t.id}${k?/*tr*/" · tipo "+k.n:""}\n`;
   if(k) o+=k.rule+"\n";
   const bb=(t.blockedBy||[]).filter(id=>D.tasks[id]);
-  if(bb.length) o+=`Bloqueada por: ${bb.map(id=>id+" ("+ST[stOf(D.tasks[id])]+")").join(", ")}. No arranques hasta que estén en done.\n`;
+  if(bb.length) o+=`Bloqueada por: ${bb.map(id=>id+" ("+stOf(D.tasks[id])+")").join(", ")}. No arranques hasta que estén en done.\n`;
   const kids=tasksArr().filter(x=>x.epic===t.id).sort(idcmp);
   if(t.epic&&D.tasks[t.epic]) o+=`Epic: ${t.epic} (${D.tasks[t.epic].title}).\n`;
   if(kids.length) o+=`Issues hijas ya creadas: ${kids.map(x=>x.id).join(", ")}.\n`;
@@ -1031,7 +1038,8 @@ function quienBtn(t){
   if(sal.reanudable) return botonPausa("0","Reanudar"," pri")+botonQuien("yo","La hago yo");
   if(sal.pausable) return botonPausa("1","Pausar");
   if(sal.pausa||sal.suelta) return botonQuien("claude","Que siga Claude"," pri")+botonQuien("yo","La hago yo");
-  if(!conClaude()||!s||s.type==="personal"||t.kind==="recordatorio"||isClosed(t)||rawSt(t)==="running"||(t.question&&t.question.text&&!t.question.answer)) return "";
+  /* un proyecto de la config puede no tener ficha en `scopes` (id que el tablero no admite, ficha que no se pudo poner) */
+  if(!conClaude()||(s?s.type==="personal":!SBN.esProyecto(t.scope))||t.kind==="recordatorio"||isClosed(t)||rawSt(t)==="running"||(t.question&&t.question.text&&!t.question.answer)) return "";
   return botonQuien(isMine(t)?"claude":"yo",isMine(t)?"Que la haga Claude":"La hago yo");
 }
 async function cambiarQuien(id,claude){
@@ -1045,7 +1053,7 @@ const NOMBRE_MODELO={haiku:"Haiku",sonnet:"Sonnet",opus:"Opus",fable:"Fable"};
 function modeloProp(t){
   const m=salidaDe(t).modelo; if(!m) return "";
   const de=k=>`<button type="button" class="${(m.elegido||"")===k?"on":""}" data-act="tmodelo" data-v="${k}" aria-pressed="${(m.elegido||"")===k}">${k?NOMBRE_MODELO[k]:"Automático"}</button>`;
-  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":m.sube?"La próxima vez usa Opus: no quedó cerrada.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+".";
+  const nota=m.elegido==="opus"||m.elegido==="fable"?"Siempre este para esta tarea. Gasta bastante más de tu suscripción.":m.elegido?"Siempre este para esta tarea.":m.sube?"La próxima vez usa Opus: no quedó cerrada.":"Según Ajustes: "+NOMBRE_MODELO[m.serie]+"."+(m.serie==="opus"||m.serie==="fable"?" Gasta bastante más de tu suscripción.":"");
   return prop("Modelo",`<div class="seg" role="group" aria-label="Modelo">${["","haiku","sonnet","opus","fable"].map(de).join("")}</div><div class="kdesc">${esc(nota)}</div>`);
 }
 async function fijarModelo(id,modelo){
@@ -1129,8 +1137,8 @@ function renderSheet(){
   const g=t.goal&&goalOf(t.goal);
   const ed=canEdit(t);
   const sal=salidaDe(t);
-  const salTxt=sal.reanudable?"En pausa a medias":sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
-  const noArranca=sal.motivo?"No arranca: "+sal.motivo:""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
+  const salTxt=sal.reanudable?(sal.pausadaPor||"En pausa a medias"):sal.pausa?"En pausa: la paraste tú":sal.suelta?"Nadie la está trabajando ahora":"";
+  const noArranca=sal.motivo?"No arranca: "+sal.motivo:sal.espera||""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
@@ -1164,7 +1172,7 @@ function renderSheet(){
       ${deliverableSection(t)}
       ${gitSection(t)}
       ${promptBlock}
-      <div class="sh-foot">${stE==="cancelled"?`<span>Cancelada: reábrela para editarla.</span>`:ed?`<span>Es tuya: los cambios se guardan al momento.</span>`:!conClaude()?`<span>Es de un agente: se cambia con bandeja tablero.</span>`:salTxt?`<span>${salTxt}.</span>`:quienBtn(t)?`<span>La tiene Claude. Para editarla, pulsa «La hago yo».</span>`:`<span>La tiene Claude.</span>`}<span class="spacer"></span><span>${t.updatedAt?"Actualizada "+esc(fmtShort(t.updatedAt.slice(0,10))):""}</span></div>
+      <div class="sh-foot">${stE==="cancelled"?`<span>Cancelada: reábrela para editarla.</span>`:ed?`<span>Es tuya: los cambios se guardan al momento.</span>`:!conClaude()?`<span>Es de un agente: se cambia con bandeja tablero.</span>`:salTxt?`<span>${salTxt.replace(/\.$/,"")}.</span>`:quienBtn(t)?`<span>La tiene Claude. Para editarla, pulsa «La hago yo».</span>`:`<span>La tiene Claude.</span>`}<span class="spacer"></span><span>${t.updatedAt?"Actualizada "+esc(fmtShort(t.updatedAt.slice(0,10))):""}</span></div>
     </div></div></div>`;
   if(ed&&host.querySelector) fitTtl(host.querySelector(".ttl-in"));
   mirarSalida(t);
@@ -1249,7 +1257,7 @@ function setView(v,o){
   if(panel){const m=$(".main"),a=document.activeElement;if(m&&m.focus&&(!a||a===document.body)) m.focus({preventScroll:true});} /* el teclado sigue dentro del panel */
   navPush(!!(o&&o.reemplazar));
 }
-/* Abre la pregunta de una tarea donde se contesta: su carta en el Mazo o, sin él (y en el móvil), su tarjeta en la Bandeja. */
+/* Abre la pregunta de una tarea donde se contesta: su carta en el Feed o, sin él, su tarjeta en la Bandeja. */
 function irAPregunta(id){
   SBN.enfocarTarjeta(id); setView("bandeja"); if(view!=="cartas") return;
   const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.abrir(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);

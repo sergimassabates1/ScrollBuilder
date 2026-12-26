@@ -12,6 +12,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   p.on("pageerror", (e) => errores.push(e.message));
   const foto = async (n) => { await p.waitForTimeout(350); await p.screenshot({ path: `${carpeta}/herramientas-${ancho}-${n}.png` }); };
   const ir = async (vista) => { await p.locator(`[data-view="${vista}"]:visible`).first().click(); if (!movil) await p.mouse.move(900, 500); };
+  // La bienvenida va antes que la guía: aquí ya se saltó (se prueba en `bienvenida_navegador.js`).
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");

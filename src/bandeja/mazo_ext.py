@@ -38,9 +38,12 @@ from bandeja import (
     editor,
     mazo_preferencias,
     mazo_rutas,
+    oportunidades_web,
     piezas,
     recordatorios,
     repetidas,
+    resultados,
+    rumbo,
     valoraciones,
     vencimientos,
 )
@@ -85,6 +88,8 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             owner_de=n.cfg.owner_de,
         ),
         Route("/api/mazo/piezas", n.protegido(False)(ver_piezas)),
+        *rumbo.rutas(n),
+        *oportunidades_web.rutas(n),
     ]
 
 
@@ -116,13 +121,16 @@ def extension(cfg: Config) -> Extension:
     if not piezas.propias(cfg):  # otra extensión trae las suyas: el Mazo solo
         return mazo
     fabrica = lambda _cfg: editor.enganchar(mazo)  # noqa: E731
-    # recordatorios, repetidas, valorar de un toque y «Lo que he aprendido de ti»
+    # recordatorios, «Resultado», repetidas, valorar de un toque y «Lo que he aprendido de ti»
     # vencimientos, el último: ordena lo que los demás dejan en el Feed
     for sumar in (
         con_aprendizajes,
         recordatorios.enganchar,
+        resultados.enganchar,
         repetidas.enganchar,
         cuotas_carta.enganchar,
+        rumbo.enganchar,
+        oportunidades_web.enganchar,
         vencimientos.enganchar,
     ):
         fabrica = sumar(fabrica)

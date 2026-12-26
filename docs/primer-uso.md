@@ -13,7 +13,21 @@ sin cifrar: no escribas ahí nada secreto.
 
 ## Primer uso y proyectos
 
-Al entrar por primera vez, **Chat** enseña «Empieza por aquí»: preguntar algo (sin proyecto),
+### La bienvenida
+
+En una instalación sin proyectos ni conversaciones, lo primero que sale es la bienvenida:
+
+1. Los agentes que tienes. Sin Claude Code, o sin su sesión iniciada, no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
+2. **Buscar mis proyectos**: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). También **Otra carpeta…**.
+3. El aviso de lo que se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan y no cambia nada en tu proyecto.
+4. **Antes / Ahora**: la marca, qué es, qué le falta y tres objetivos. Desmarca o cambia los que quieras y acepta.
+5. En el Feed quedan dos cosas: tu marca («Sí, es esta» o «Mejorarla») y un primer paso, que puedes encargar a Claude. Se ven en el dispositivo donde hiciste la bienvenida.
+
+«Empezar sin proyecto» la salta. Para volver a verla, añade `?bienvenida` al final de la dirección. Si recargas a mitad del análisis, sigue donde estaba.
+
+### Empieza por aquí
+
+Después de la bienvenida, **Chat** enseña «Empieza por aquí»: preguntar algo (sin proyecto),
 añadir un proyecto, conectar el móvil, elegir tus herramientas (agente, idioma, voz, imágenes y Gmail; cada una se cambia después en
 Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos](demos.md). Estos tres
 últimos se pueden saltar uno a uno. «Ahora no» la esconde en ese dispositivo.

@@ -15,7 +15,7 @@ description: Método del área Tech (código e infraestructura). Úsala en tarea
 ## Antes de dar algo por hecho
 - [ ] Los criterios de aceptación se han ejecutado, no supuesto, y guardas el comando y su salida.
 - [ ] Cada test nombra un fallo real; pasan los tests, el linter y los tipos del proyecto.
-- [ ] Si hay interfaz, la has mirado en móvil y en escritorio.
+- [ ] Si hay interfaz, ha pasado el repaso con capturas de móvil y escritorio (`bandeja:area-producto`).
 - [ ] No hay secretos en el código ni en los registros; la entrada de fuera se valida.
 - [ ] Está en la rama que toca y sabes cómo se despliega y cómo se deshace.
 

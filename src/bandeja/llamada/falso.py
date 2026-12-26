@@ -28,6 +28,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from bandeja import i18n
 from bandeja.extensiones import Proveedor
 from bandeja.llamada.motor import CAPACIDAD, USO_CAMPOS, coste_con
 from bandeja.llamada.tickets import Tickets
@@ -85,13 +86,13 @@ def _proyecto(setup: Mapping[str, Any]) -> str:
 def guion_por_defecto(setup: Mapping[str, Any]) -> list[Paso]:
     """Saluda, la persona encarga un trabajo, la voz llama a `encargar` y lo confirma."""
     return [
-        {"asistente": "Hola, soy la voz de prueba. ¿Qué necesitas?"},
-        {"usuario": "Encarga revisar la landing."},
+        {"asistente": i18n.t("Hola, soy la voz de prueba. ¿Qué necesitas?")},
+        {"usuario": i18n.t("Encarga revisar la landing.")},
         {
             "herramienta": "encargar",
-            "args": {"proyecto": _proyecto(setup), "encargo": "Revisar la landing"},
+            "args": {"proyecto": _proyecto(setup), "encargo": i18n.t("Revisar la landing")},
         },
-        {"asistente": "Hecho, ya lo he encargado."},
+        {"asistente": i18n.t("Hecho, ya lo he encargado.")},
     ]
 
 
@@ -244,10 +245,10 @@ def proveedor() -> Proveedor:
     """El proveedor `llamada/falso`: sin clave, fuera de la tarjeta de «configurar al usar»."""
     return Proveedor(
         id=ID,
-        nombre="Voz de prueba",
+        nombre=i18n.t("Voz de prueba"),
         capacidad=CAPACIDAD,
         crear=MotorFalso,
         tipo="local",
-        descripcion="Una voz de guion para probar sin clave ni nube.",
+        descripcion=i18n.t("Una voz de guion para probar sin clave ni nube."),
         en_tarjeta=False,
     )

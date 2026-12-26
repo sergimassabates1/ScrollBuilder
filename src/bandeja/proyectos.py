@@ -137,6 +137,14 @@ def _de_la_bandeja(cfg: Config, config_ruta: Path | None) -> tuple[list[Path], l
     return [_resolver(p) for p in carpetas], [_resolver(p) for p in ficheros]
 
 
+class YaAnadida(ValueError):
+    """La carpeta ya es un proyecto: `scope` dice cuál."""
+
+    def __init__(self, mensaje: str, scope: str) -> None:
+        super().__init__(mensaje)
+        self.scope = scope
+
+
 def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Path:
     """La carpeta real (con `~` y enlaces resueltos) que se puede añadir, o `ValueError` con lo
     que tiene que hacer la persona."""
@@ -151,6 +159,8 @@ def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Pa
             raise ValueError(i18n.t("Escribe la ruta completa: que empiece por ~ o por /."))
         real = ruta.resolve(strict=True)
         es_carpeta = real.is_dir()
+        if es_carpeta and not os.access(real, os.R_OK | os.X_OK):
+            raise PermissionError(texto)
     except FileNotFoundError:
         raise ValueError(i18n.t("Esa carpeta no existe. Revisa la ruta o créala antes.")) from None
     except (OSError, RuntimeError):
@@ -194,9 +204,9 @@ def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Pa
         raise ValueError(
             i18n.t("Ahí guarda Scroll Builder sus datos o su configuración. Elige otra carpeta.")
         )
-    for s in cfg.scopes.values():
+    for sid, s in cfg.scopes.items():
         if _partes(_resolver(s.repo)) == _partes(real):
-            raise ValueError(i18n.t("Esa carpeta ya está añadida como «{0}».").format(s.name))
+            raise YaAnadida(i18n.t("Esa carpeta ya está añadida como «{0}».").format(s.name), sid)
     return real
 
 

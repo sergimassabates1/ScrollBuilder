@@ -35,8 +35,8 @@ def _claude(programa: str) -> dict[str, Any]:
     return {"instalado": ruta is not None, "sesion": sesion}
 
 
-def _codex() -> dict[str, Any]:
-    dicho = codex.estado()
+def _codex(refrescar: bool = False) -> dict[str, Any]:
+    dicho = codex.estado(refrescar=refrescar)
     return {"instalado": dicho["instalado"], "sesion": dicho["instalado"] and dicho["sesion"]}
 
 
@@ -46,15 +46,15 @@ def _antigravity() -> bool:
     return bool(shutil.which("agy") or shutil.which("antigravity") or os.access(propio, os.X_OK))
 
 
-def detectar(claude_bin: str = "claude") -> list[dict[str, Any]]:
+def detectar(claude_bin: str = "claude", refrescar: bool = False) -> list[dict[str, Any]]:
     """`[{id, nombre, instalado, sesion}]`, guardado un rato: preguntar lanza programas."""
     visto = _cache.get(claude_bin)
-    if visto and time.monotonic() - visto[0] < TTL_S:
+    if visto and not refrescar and time.monotonic() - visto[0] < TTL_S:
         return visto[1]
     hay_opencode, hay_antigravity = opencode.binario() is not None, _antigravity()
     lista = [
         {"id": "claude", "nombre": "Claude Code", **_claude(claude_bin)},
-        {"id": "codex", "nombre": "Codex", **_codex()},
+        {"id": "codex", "nombre": "Codex", **_codex(refrescar)},
         {
             "id": "opencode",
             "nombre": "OpenCode",

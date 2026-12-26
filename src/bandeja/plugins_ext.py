@@ -417,8 +417,15 @@ def rutas(
 
     async def instalar(request: Request) -> Response:
         c = await leer_json(request)
-        m = await hilo(plugins.instalar, c.get("origen"), c.get("commit"), c.get("permisos"))
-        return JSONResponse({"ok": True, "id": m.id, "vista": f"p-{m.id}"})
+        m = await hilo(
+            plugins.instalar,
+            c.get("origen"),
+            c.get("commit"),
+            c.get("permisos"),
+            c.get("cambiar", False),
+        )
+        apartado = await hilo(plugins.apartado, m.id) if c.get("cambiar") is True else None
+        return JSONResponse({"ok": True, "id": m.id, "vista": f"p-{m.id}", "apartado": apartado})
 
     async def quitar(request: Request) -> Response:
         c = await leer_json(request)

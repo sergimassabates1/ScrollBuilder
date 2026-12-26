@@ -20,8 +20,10 @@ import os
 import platform
 import plistlib
 import re
+import secrets
 import shutil
 import socket
+import string
 import subprocess
 import sys
 import time
@@ -53,6 +55,9 @@ DE_SERIE = ("lanza-tu-marca",)
 Estado = Literal["ok", "aviso", "falla"]
 
 PYTHON_MIN = (3, 13)
+# Cuántos puertos, desde el de siempre, mira `init` al crear la config.
+PUERTOS_A_MIRAR = 20
+COOKIE = "bandeja_sesion"  # la de serie (`Config.cookie`)
 UNIDAD = "bandeja.service"
 ETIQUETA = "com.bandeja.serve"
 ESPERA_WEB_S = 25.0
@@ -76,14 +81,15 @@ AYUDA_FALLO = (
 PLANTILLA_CONFIG = """\
 # Configuración de la bandeja. Todo es opcional; los valores de abajo son los de por defecto.
 # Guía completa: README de la bandeja.
-port = {port}
+port = {port}{cookie}
 # Idioma de la app: "en" o "es". Se cambia también en Ajustes.
 {idioma}
 # hosts = ["127.0.0.1", "localhost"]   # añade aquí el nombre de fuera (Tailscale, un túnel)
 
 # Lo que viene encendido: el Mazo (lo que espera tu respuesta, en cartas), Integraciones (claves y
 # Gmail), imágenes, plugins, reuniones, las demos, los objetivos y los reportes de tus proyectos, el
-# círculo de «En directo» con el límite de cada proyecto y «Consumo» (en qué se va la suscripción).
+# círculo de «En directo» con el límite de cada proyecto, «Consumo» (en qué se va la suscripción) y
+# «Autonomía» (cuánto trabaja Claude sin preguntarte).
 # Sin claves ni límites puestos no hacen nada, y los reportes vienen apagados (cada uno gasta
 # suscripción), como el informe de consumo de cada lunes: `[ext.consumo] informe_semanal = true`.
 # Quita de la lista lo que no quieras.
@@ -98,6 +104,7 @@ extensiones = [
   "bandeja.reportes_ext:extension",
   "bandeja.objetivos_ext:extension",
   "bandeja.consumo_ext:extension",
+  "bandeja.autonomia_ext:extension",
 ]
 
 # GitHub: en una instalación nueva Claude hace commits en tu equipo, pero no sube, ni abre PR ni
@@ -260,15 +267,63 @@ def comprobar_claude(ejec: Ejecutor = ejecutar) -> list[Comprobacion]:
 
 
 def crear_config(
-    ruta: Path, puerto: int = PUERTO_POR_DEFECTO, idioma_elegido: str | None = None
+    ruta: Path,
+    puerto: int = PUERTO_POR_DEFECTO,
+    idioma_elegido: str | None = None,
+    cookie: str = "",
 ) -> bool:
     """Crea la config por defecto si no existe. Devuelve si la creó (nunca pisa la de nadie)."""
     if ruta.exists():
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{idioma_elegido or "en"}"'
-    ruta.write_text(PLANTILLA_CONFIG.format(port=puerto, idioma=idioma), encoding="utf-8")
+    propia = f'\n# Propia: no pisa la sesión de otra app en 127.0.0.1.\ncookie = "{cookie}"'
+    texto = PLANTILLA_CONFIG.format(port=puerto, cookie=propia if cookie else "", idioma=idioma)
+    ruta.write_text(texto, encoding="utf-8")
     return True
+
+
+def puerto_ocupado(puerto: int) -> bool:
+    """¿Escucha ya alguien en ese puerto del loopback, o no se puede abrir?"""
+    with contextlib.suppress(OSError):
+        socket.create_connection(("127.0.0.1", puerto), timeout=1).close()
+        return True
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", puerto))
+        except OSError:
+            return True
+    return False
+
+
+def puerto_para_instalar(config: Path, ejec: Ejecutor = ejecutar) -> tuple[int, bool]:
+    """El puerto de una config que se va a crear y si es el de una instalación ya en marcha. Si
+    esta misma escucha (se borró la config con el servicio vivo), se queda con su puerto; si no, el
+    de siempre o, si lo usa otro programa, el siguiente libre."""
+    base = PUERTO_POR_DEFECTO
+    libre = None
+    for p in range(base, base + PUERTOS_A_MIRAR):
+        if not puerto_ocupado(p):
+            libre = libre or p
+            continue
+        quien = identificar_servidor(Config(port=p), config, ejec)[0]
+        if quien in ("propio", "propio_sin_huella"):
+            return p, True
+    return libre or base, False
+
+
+def cookie_propia() -> str:
+    """Un nombre de cookie para una instalación fuera del puerto de siempre: el navegador comparte
+    las cookies de 127.0.0.1 entre puertos. Solo letras, para que lo lea cualquier versión."""
+    return f"{COOKIE}_{''.join(secrets.choice(string.ascii_lowercase) for _ in range(8))}"
+
+
+def _servicio_vivo(ejec: Ejecutor) -> bool:
+    return (
+        ruta_unidad().is_file()
+        and ejec(["systemctl", "--user", "is-active", UNIDAD]).stdout.strip() == "active"
+    )
 
 
 def preinstalar_plugins(cfg: Config, salida: Callable[[str], None] = print) -> None:
@@ -685,7 +740,7 @@ def comprobar_web(
     )
 
 
-def probar_login(puerto: int, usuario: str, password: str) -> Comprobacion:
+def probar_login(puerto: int, usuario: str, password: str, galleta: str = COOKIE) -> Comprobacion:
     """Login real contra la web: la cookie tiene que quedar guardada, también en Safari.
 
     Por eso en el loopback va sin `Secure` (ver `app._cookie_secure`)."""
@@ -704,7 +759,7 @@ def probar_login(puerto: int, usuario: str, password: str) -> Comprobacion:
             _t("no se pudo entrar: {0}", e),
             _t("Mira el servicio con `bandeja doctor`"),
         )
-    if "bandeja_sesion=" not in cookie:
+    if f"{galleta}=" not in cookie:
         return Comprobacion(
             "login",
             "falla",
@@ -867,7 +922,26 @@ def _init(
     if any(r.estado == "falla" for r in req):
         return 1
     # 2. config y usuario
-    if crear_config(ruta, idioma_elegido=movil.idioma if movil else None):
+    nueva = not ruta.exists()
+    puerto, mio = puerto_para_instalar(ruta, ejec) if nueva else (PUERTO_POR_DEFECTO, False)
+    huerfano = nueva and not mio and sistema != "mac" and _servicio_vivo(ejec)
+    cookie = cookie_propia() if puerto != PUERTO_POR_DEFECTO else ""
+    if crear_config(ruta, puerto, movil.idioma if movil else None, cookie):
+        if puerto != PUERTO_POR_DEFECTO:
+            aviso = (
+                "! El {0} lo usa otro programa: este Scroll Builder va en el {1}"
+                if puerto_ocupado(PUERTO_POR_DEFECTO)
+                else "! Tu Scroll Builder ya corría en el {1}: la config nueva lo mantiene"
+            )
+            salida(_t(aviso, PUERTO_POR_DEFECTO, puerto))
+        if huerfano:
+            salida(
+                _t(
+                    "! Había un Scroll Builder en marcha sin su config: ahora va en el {0}. Si "
+                    "publicabas su puerto (Tailscale o túnel), comprueba que apunta a este",
+                    puerto,
+                )
+            )
         salida(_t("✓ config: creada {0}", ruta))
     c, cfg = comprobar_config(ruta)
     pasos.append(c)
@@ -930,7 +1004,7 @@ def _init(
     if not servicio and web_responde(cfg.port):  # alguien la arrancó a mano
         hecho = [comprobar_web(cfg, ruta, ejec=ejec)]
     if hecho and hecho[0].estado == "ok" and nuevo and usuario and password:
-        hecho.append(probar_login(cfg.port, usuario, password))
+        hecho.append(probar_login(cfg.port, usuario, password, cfg.cookie))
     for r in hecho:
         salida(r.linea())
     pasos.extend(hecho)

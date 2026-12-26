@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import i18n, pesos, uso
+from bandeja.consumo import NOMBRES_DE_GASTO, gasto_suelto
 from bandeja.coste import PROYECTOS_CLAUDE
+from bandeja.extensiones import GASTOS_SUELTOS
 from bandeja.modelos import TIPOS
 from bandeja.store import Store
 from bandeja.transcripts import SEMANA_S, SEMANAS, Indice, Msg, codificar, epoch
@@ -123,6 +125,7 @@ class _Ctx:
     scopes: dict[str, str]  # id → nombre
     proyectos: dict[str, str]  # carpeta codificada → id de proyecto
     sin_proyecto: str = SIN_PROYECTO
+    gastos: list[dict[str, Any]] = field(default_factory=list)  # consultas sueltas (`gastos`)
 
     def tipo(self, sid: str, ts: float) -> str:
         for ini, fin, tipo in self.runs.get(sid, []):
@@ -145,6 +148,8 @@ class _Ctx:
 def nombre_tipo(clave: str) -> str:
     """Nombre del tipo de tarea tal como sale en Ajustes (`modelos.TIPOS`)."""
     t = TIPOS.get(clave)
+    if t is None and clave in NOMBRES_DE_GASTO:
+        return i18n.t(NOMBRES_DE_GASTO[clave])
     return i18n.t(str(t["nombre"]) if t else clave)
 
 
@@ -166,7 +171,8 @@ def _contexto(store: Store, op: Opciones) -> _Ctx:
     for scope, (_, carpeta) in op.proyectos.items():
         proyectos.setdefault(codificar(carpeta), scope)
     nombres = {k: v[0] for k, v in op.proyectos.items()}
-    return _Ctx(sesiones, limpias, nombres, proyectos, op.sin_proyecto)
+    gastos = [d["data"] for d in store.list(GASTOS_SUELTOS)]
+    return _Ctx(sesiones, limpias, nombres, proyectos, op.sin_proyecto, gastos)
 
 
 # --- el cálculo -------------------------------------------------------------------------------
@@ -175,7 +181,7 @@ def _contexto(store: Store, op: Opciones) -> _Ctx:
 @dataclass
 class _Fila:
     sid: str
-    msg: Msg
+    msg: Msg | None  # None: una consulta suelta, sin transcripción
     modelo: str
     tipo: str
     scope: str
@@ -203,6 +209,24 @@ def _filas(indice: Indice, ctx: _Ctx, op: Opciones, desde: float, hasta: float) 
                     origen=origen(sesion, ep, m.sub, op.campos_usuario),
                     ponderados=pesos.ponderado(m.modelo, m.tokens),
                     tokens=sum(m.tokens),
+                )
+            )
+    for g in ctx.gastos:
+        ts = epoch(g.get("createdAt"))
+        if ts is None or not desde <= ts < hasta:
+            continue
+        for modelo, tokens in gasto_suelto(g):
+            clave = str(g.get("tipo") or "consulta")
+            filas.append(
+                _Fila(
+                    sid=f"gasto:{clave}",
+                    msg=None,
+                    modelo=pesos.familia(modelo),
+                    tipo=clave,
+                    scope=str(g.get("scope") or ""),
+                    origen="automatico",
+                    ponderados=pesos.ponderado(modelo, tokens),
+                    tokens=sum(tokens),
                 )
             )
     return filas
@@ -292,9 +316,12 @@ def calcular(
         modelos: dict[str, float] = defaultdict(float)
         for f in fs:
             modelos[f.modelo] += f.ponderados
-        n["nombre"] = (
-            str(s.get("title") or sid[:8]) if s else i18n.t("Chat del PC · {0}").format(sid[:8])
-        )
+        if sid.startswith("gasto:"):
+            n["nombre"] = nombre_tipo(sid[6:])
+        elif s:
+            n["nombre"] = str(s.get("title") or sid[:8])
+        else:
+            n["nombre"] = i18n.t("Chat del PC · {0}").format(sid[:8])
         n["empresa"] = ctx.nombre(fs[0].scope)
         por_origen_s: dict[str, float] = defaultdict(float)
         for f in fs:
@@ -329,7 +356,10 @@ def calcular(
         ],
     }
 
-    colores = {d["id"]: str(d["data"].get("color") or "") for d in store.list("scopes")}
+    from bandeja import circulo  # llega hasta el runner, que importa este módulo
+
+    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
+    colores = circulo.colores(op.proyectos, fichas)
 
     def titulo_tarea(tid: str) -> str:
         doc = store.get("tasks", tid)
@@ -378,6 +408,8 @@ def _cubo(
         if not clave.startswith("s:"):
             return titulos(clave) or clave
         sesion = ctx.sesiones.get(clave[2:])
+        if clave.startswith("s:gasto:"):
+            return nombre_tipo(clave[8:])
         if sesion is None:
             return i18n.t("Chat del PC · {0}").format(clave[2:10])
         return str(sesion.get("title") or clave[2:10])
