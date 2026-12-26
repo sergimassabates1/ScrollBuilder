@@ -1,9 +1,9 @@
-"""«Buscar mis proyectos»: los repos git del equipo y las carpetas donde se ha trabajado con
+"""Los proyectos de la persona: los repos git del equipo y las carpetas donde se ha trabajado con
 Claude Code o Codex.
 
 Del historial de esos programas solo salen dos cosas: la carpeta de trabajo y la fecha. Cada
 fichero se lee hasta dar con la carpeta, lo demás se descarta sin guardarlo ni devolverlo, y nada
-sale del equipo. Solo se llama al pedirlo la persona (`POST /api/bienvenida/proyectos`).
+sale del equipo. Solo se llama desde la bienvenida, al abrirse (`POST /api/bienvenida/proyectos`).
 
 Para saber si un repo es de la persona se mira con git su nombre, su correo, el remoto y si hay
 commits con esa autoría. Se compara aquí dentro: ni se devuelve ni se registra. Los repos pueden ser

@@ -29,7 +29,7 @@ No te lee nada en voz alta: las respuestas se leen en la pantalla.
 ## Primer uso
 
 Una instalación nueva, sin proyectos ni conversaciones, enseña primero la **bienvenida**: busca tus
-proyectos cuando se lo pides, analiza el que elijas (antes te dice qué va a enviar a Claude) y propone tres
+proyectos sola, analiza el que elijas (antes te dice qué va a enviar a Claude) y propone tres
 objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la dirección
 ([detalles](primer-uso.md#la-bienvenida)). Después, **Chat** enseña la guía **Start here** (en español,
 **Empieza por aquí**):
@@ -201,7 +201,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   de tu equipo. Por el túnel de
   Cloudflare se rechaza. Para quitarla: `terminal = false` en la configuración.
 - **Tus credenciales de Claude** no se leen ni se guardan: la web lanza el comando `claude`.
-- **La bienvenida.** «Buscar mis proyectos» mira tus carpetas con git y el historial de Claude Code y Codex. Abre esos ficheros solo para sacar la carpeta de trabajo y la fecha: lo que hablaste no se guarda ni se envía a nadie. Al analizar un proyecto, envía a Anthropic (Claude), con tu cuenta, su nombre, el README, los ficheros de descripción (como `package.json`), los asuntos y fechas de los últimos commits, nombres de ficheros, trozos de algunos ficheros de código y los objetivos que ya aceptaste. No incluye `.env` ni ficheros con pinta de guardar claves y, si usas git, tampoco lo que git ignora; intenta tachar claves y correos, pero puede fallar. Se aplican las condiciones y los ajustes de privacidad de tu cuenta de Claude, y gasta de tu plan.
+- **La bienvenida.** Al abrirse mira, solo en tu ordenador, tus carpetas con git y el historial de Claude Code y Codex. Abre esos ficheros solo para sacar la carpeta de trabajo y la fecha: lo que hablaste no se guarda ni se envía a nadie. Al analizar un proyecto, envía a Anthropic (Claude), con tu cuenta, su nombre, el README, los ficheros de descripción (como `package.json`), los asuntos y fechas de los últimos commits, nombres de ficheros, trozos de algunos ficheros de código y los objetivos que ya aceptaste. No incluye `.env` ni ficheros con pinta de guardar claves y, si usas git, tampoco lo que git ignora; intenta tachar claves y correos, pero puede fallar. Se aplican las condiciones y los ajustes de privacidad de tu cuenta de Claude, y gasta de tu plan.
 - **Recuento de tokens.** `scrollbuilder coste` lee los registros que Claude Code guarda en tu equipo
   (`~/.claude/projects`), que contienen tus conversaciones. Saca solo los datos técnicos que hacen
   falta para contar: recuentos, modelo, hora, ids de mensaje y de conversación, origen y carpeta del

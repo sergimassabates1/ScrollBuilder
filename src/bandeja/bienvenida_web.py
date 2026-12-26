@@ -3,7 +3,7 @@
 - `GET  /api/bienvenida[?scope=]`: agentes del equipo y el análisis (el de `scope` o el último).
   Con `comprobar=1` vuelve a preguntar a los agentes en vez de usar lo guardado.
 - `POST /api/bienvenida/proyectos`: los proyectos del equipo (`bienvenida_proyectos.py`). Es POST
-  porque lee el historial de Claude Code y Codex: solo cuando la persona lo pide.
+  porque lee el historial de Claude Code y Codex: solo lo pide la bienvenida, al abrirse.
 - `POST /api/bienvenida/analizar` `{scope}`: arranca el análisis.
 - `POST /api/bienvenida/piezas/{id}` `{accion, titulo?}`: aceptar, cambiar o descartar.
 - `GET  /api/bienvenida/logo/{scope}`: la copia del logo detectado.
@@ -48,10 +48,11 @@ def rutas(
     config_ruta: Path | None,
     runner: Any,
     *,
+    frena: Callable[[str], str | None] = lambda _: None,
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
 ) -> list[Route]:
-    motor = Bienvenida(store, cfg, runner)
+    motor = Bienvenida(store, cfg, runner, frena=frena)
 
     @protegido(False)
     async def ver(request: Request) -> Response:

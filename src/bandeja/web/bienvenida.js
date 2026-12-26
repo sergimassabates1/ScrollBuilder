@@ -1,12 +1,13 @@
 "use strict";
-// La bienvenida: agentes → «Buscar mis proyectos» → elegir → aviso y «Analizar» → Antes / Ahora → aceptar → Feed,
-// donde quedan dos posts (la marca y el primer paso). El motor es `/api/bienvenida` (bienvenida.py). Todo lo que viene
-// del proyecto o del modelo se pinta con textContent.
+// La bienvenida, una cosa por pantalla: lo encontrado → elegir proyecto → permiso → leyendo → la marca → los objetivos → Feed,
+// donde quedan dos posts (la marca y el primer paso). Busca sola al abrirse; a Claude no se envía nada hasta «Analizar».
+// El motor es `/api/bienvenida` (bienvenida.py). Todo lo que viene del proyecto o del modelo se pinta con textContent.
 (function () {
   const { api, h, poner } = window.SBN;
   const CLAVE = "sb.bienvenida";
   const PLUGIN = "p-lanza-tu-marca";
-  const HUECO_MS = 400; // cada pieza se ve al menos este rato antes de la siguiente
+  const FILA_MS = 400; // entre lo que se encuentra y lo siguiente
+  const LEYENDO_MS = 1200; // lo que se ve «Leyendo» como poco: un parpadeo no se entiende
   const CONSULTA_MS = 1000;
   const POR_PAGINA = 5;
 
@@ -17,10 +18,12 @@
   let pedida = !location.hash && /[?&]bienvenida\b/.test(location.search) && !/[?&]abrir=/.test(location.search);
   let V = null; // lo abierto: null si no está en pantalla
 
+  // `pantalla`: inicio, proyectos, aviso u obra. En la obra, `etapa`: leyendo, marca u objetivos.
   const nuevoEstado = (ctx) => ({
-    ctx, pantalla: "inicio", agentes: null, lista: null, filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", reloj: 0, ritmo: 0, vistas: new Set(),
-    animadas: new Set(), abiertos: new Set(), plegado: true, sinRed: false, firma: "",
+    ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
+    lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
+    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
+    animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
   // --- entrar y salir --------------------------------------------------------------------------
@@ -37,7 +40,7 @@
     }
     // La lista de proyectos con la que se arranca puede ser una copia de antes de añadirlo: el análisis manda.
     const scope = (g && !g.fin && g.scope) || null;
-    // Recargó mientras se añadía el proyecto: vuelve al aviso con la carpeta elegida.
+    // Recargó mientras se añadía el proyecto: vuelve al permiso con la carpeta elegida.
     const aMedias = !scope && !!g && g.paso === /*id*/"anadiendo" && !!g.ruta;
     if (!conEnlace && !scope && !aMedias && !(ctx.enlace && ctx.nueva && !(g && g.fin))) {
       if (g && g.fin === "hecha") prepararFeed(g.scope);
@@ -48,6 +51,7 @@
     pintarMarco();
     if (scope && !conEnlace) {
       V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, scope };
+      if (g.etapa === /*id*/"objetivos") V.etapa = g.etapa;
       retomar(scope);
     } else if (aMedias && !conEnlace) {
       V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo };
@@ -55,6 +59,7 @@
     } else {
       guardar({ paso: "inicio" });
       ir("inicio");
+      buscar();
     }
     mirarAgentes(scope);
   }
@@ -62,6 +67,7 @@
   function cerrar() {
     if (!V) return;
     clearTimeout(V.reloj);
+    clearTimeout(V.paso);
     clearTimeout(V.ritmo);
     V.nodo.remove();
     V = null;
@@ -81,43 +87,49 @@
   // `deNuevo`: «Comprobar otra vez» no se conforma con lo que se miró hace un momento.
   async function mirarAgentes(scope, deNuevo) {
     const mia = V;
-    if (deNuevo) { V.agentes = null; pintar(); }
+    if (deNuevo) { V.agentes = null; V.resueltas = 0; V.sinRespuesta = false; pintar(); }
     try {
       const r = await api("/api/bienvenida" + (deNuevo ? "?comprobar=1" : scope ? `?scope=${encodeURIComponent(scope)}` : ""));
       if (V !== mia) return;
       V.agentes = r.agentes;
+      V.sinRespuesta = false;
     } catch (_) {
       if (V !== mia) return;
       V.agentes = [];
+      V.sinRespuesta = true;
     }
     pintar();
+    // El botón que pulsó ya no está: al título, que dice cómo ha quedado.
+    if (deNuevo && !V.nodo.contains(document.activeElement)) alTitulo();
   }
 
-  async function retomar(scope) {
-    const mia = V;
-    ir("obra");
+  // Mientras contesta, la persona puede haberse ido a la lista o a otro proyecto: entonces no la mueve.
+  async function retomar(scope, otraVez) {
+    const mia = V, e = V.elegido;
+    const sigueAqui = () => V === mia && V.elegido === e && V.pantalla === /*id*/"obra";
+    if (!otraVez) ir("obra");
     try {
       const r = await api(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
-      if (V !== mia) return;
+      if (V !== mia || V.elegido !== e) return;
+      V.sinRed = false;
       V.agentes = r.agentes;
+      if (r.analisis && !sigueAqui()) { V.analisis = r.analisis; pintar(); return; } // en la lista: «Seguir con…»
       if (!r.analisis) { // recargó antes de que arrancara
         // La lista pintada puede ser una copia de antes de añadirlo: se pregunta al PC.
         const hay = (await V.ctx.proyectos()).some((s) => s.id === scope);
-        if (V !== mia) return;
+        if (!sigueAqui()) return;
         if (hay) ir("aviso");
-        else { guardar({ paso: "inicio" }); V.elegido = null; ir("inicio"); }
+        else { guardar({ paso: "inicio" }); V.elegido = null; ir("inicio"); buscar(); }
         return;
       }
       V.analisis = r.analisis;
-      // Lo que ya había al recargar sale de golpe: solo emerge lo nuevo.
-      for (const k of piezasListas()) { V.vistas.add(k); V.animadas.add(k); }
       pintar();
       seguir();
     } catch (_) {
-      if (V !== mia) return;
+      if (!sigueAqui()) return;
       V.sinRed = true;
       pintar();
-      V.reloj = setTimeout(() => { if (V === mia) retomar(scope); }, CONSULTA_MS * 2);
+      V.reloj = setTimeout(() => { if (sigueAqui()) retomar(scope, true); }, CONSULTA_MS * 2);
     }
   }
 
@@ -128,45 +140,40 @@
 
   const piezas = (tipo) => ((V.analisis && V.analisis.piezas) || []).filter((p) => p.tipo === tipo);
   const paso = (id) => ((V.analisis && V.analisis.pasos) || []).find((p) => p.id === id);
+  const acabado = () => !!V.analisis && V.analisis.estado === "listo";
+  const enCurso = () => !!V.analisis && V.analisis.estado === "en_curso";
 
-  // Lo que ya ha llegado, en el orden en que se enseña.
-  function piezasListas() {
-    const out = [];
-    const listo = (id) => { const p = paso(id); return !!p && p.estado === "listo"; };
-    if (piezas("marca").length) out.push("marca");
-    if (listo("que_es")) out.push("que_es");
-    if (listo("falta")) out.push("falta");
-    for (const o of piezas(/*id*/"objetivo")) out.push(o.id);
-    return out;
+  function aEtapa(etapa) {
+    V.etapa = etapa;
+    guardar({ ...leer(), etapa });
+    ir("obra");
   }
-  const porEnsenar = () => piezasListas().filter((k) => !V.vistas.has(k));
-  // El salto: el análisis acabó bien y ya se ha enseñado todo.
-  const acabado = () => !!V.analisis && V.analisis.estado === "listo" && !porEnsenar().length;
 
-  function ensenar() {
-    if (!V || V.ritmo) return;
-    const siguiente = porEnsenar()[0];
-    if (!siguiente) return;
-    V.vistas.add(siguiente);
+  // De «Leyendo» se sale solo: a la marca en cuanto la hay, o a los objetivos si acaba sin marca.
+  function avanzar() {
+    if (V.pantalla !== /*id*/"obra" || V.etapa !== "leyendo" || !V.analisis || V.paso) return;
+    const destino = piezas("marca").length ? /*id*/"marca" : enCurso() ? "" : /*id*/"objetivos";
+    if (!destino) return;
     const mia = V;
-    V.ritmo = setTimeout(() => { if (V !== mia) return; V.ritmo = 0; ensenar(); pintar(); }, HUECO_MS);
+    V.paso = setTimeout(() => {
+      if (V !== mia) return;
+      V.paso = 0;
+      if (V.pantalla === /*id*/"obra" && V.etapa === "leyendo" && V.analisis) aEtapa(piezas("marca").length ? /*id*/"marca" : /*id*/"objetivos");
+    }, Math.max(0, V.desde + LEYENDO_MS - Date.now()));
   }
 
   function seguir() {
     clearTimeout(V.reloj);
-    ensenar();
-    if (!V.analisis || V.analisis.estado !== "en_curso") return;
-    const mia = V;
+    if (V.pantalla !== /*id*/"obra") return; // volvió a la lista: el análisis sigue en el PC
+    avanzar();
+    if (!enCurso()) return;
+    const mia = V, e = V.elegido;
     V.reloj = setTimeout(async () => {
-      try {
-        const r = await api(`/api/bienvenida?scope=${encodeURIComponent(mia.elegido.scope)}`);
-        if (V !== mia) return;
-        if (r.analisis) V.analisis = r.analisis;
-        V.sinRed = false;
-      } catch (_) {
-        if (V !== mia) return;
-        V.sinRed = true;
-      }
+      let r = null;
+      try { r = await api(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (_) { /* sin red */ }
+      if (V !== mia || V.elegido !== e) return;
+      V.sinRed = !r;
+      if (r && r.analisis) V.analisis = r.analisis;
       seguir();
       pintar();
     }, CONSULTA_MS);
@@ -208,8 +215,8 @@
       let a = ya ? (await api(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
       if (!a || a.estado === "fallo") a = await api("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
       if (V !== mia) return;
-      Object.assign(V, { analisis: a, ocupado: false, vistas: new Set(), animadas: new Set(), marcas: new Map() });
-      ir("obra");
+      Object.assign(V, { analisis: a, ocupado: false, marcas: new Map(), animadas: new Set(), desde: Date.now() });
+      aEtapa("leyendo");
       seguir();
     } catch (err) {
       if (V !== mia) return;
@@ -219,10 +226,11 @@
     }
   }
 
+  // Los proyectos del PC. Se piden al abrir la bienvenida y al volver a la lista sin tenerlos.
   async function buscar() {
     const mia = V;
-    Object.assign(V, { lista: null, filtro: "", pagina: 0, error: "" });
-    ir(/*id*/"proyectos");
+    Object.assign(V, { lista: null, buscando: true, filtro: "", pagina: 0, errorLista: "" });
+    pintar();
     try {
       const r = await api("/api/bienvenida/proyectos", { metodo: "POST", cuerpo: {} });
       if (V !== mia) return;
@@ -231,14 +239,36 @@
     } catch (e) {
       if (V !== mia) return;
       V.lista = [];
-      V.error = frase(e);
+      V.errorLista = frase(e);
     }
+    V.buscando = false;
     pintar();
   }
 
-  function elegir(p) {
-    V.elegido = { ...p };
+  // Lo que se estaba escribiendo o esperando en una pantalla no pasa a la siguiente.
+  function soltar() {
+    clearTimeout(V.reloj);
+    clearTimeout(V.paso);
+    Object.assign(V, { paso: 0, cambiando: null, texto: "" });
+  }
+
+  function aLaLista() {
+    soltar();
     V.error = "";
+    ir(/*id*/"proyectos");
+    if (V.lista === null && !V.buscando) buscar(); // al recargar en otra pantalla no se había buscado
+  }
+
+  function continuar() {
+    ir("obra");
+    seguir();
+  }
+
+  function elegir(p) {
+    const e = V.elegido;
+    if (V.analisis && e && (p.ruta === e.ruta || (p.scope && p.scope === e.scope))) { continuar(); return; } // el que ya se está leyendo
+    soltar();
+    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false, marcas: new Map() });
     ir("aviso");
   }
 
@@ -247,6 +277,14 @@
     if (!limpia) return;
     const ya = (V.lista || []).find((p) => p.ruta === limpia || p.corta === limpia);
     elegir(ya || { ruta: limpia, corta: limpia, nombre: limpia.split("/").pop() || limpia });
+  }
+
+  function atras() {
+    V.error = "";
+    V.cambiando = null;
+    if (V.pantalla === /*id*/"proyectos") ir("inicio");
+    else if (V.pantalla === /*id*/"obra" && V.etapa === /*id*/"objetivos" && piezas("marca").length) aEtapa(/*id*/"marca");
+    else aLaLista();
   }
 
   // --- aceptar los objetivos -------------------------------------------------------------------
@@ -271,7 +309,6 @@
         const a = await decidir(id, accion);
         if (V !== mia) return;
         V.analisis = a;
-        for (const k of piezasListas()) V.vistas.add(k);
       }
       await terminar("hecha");
     } catch (e) {
@@ -288,16 +325,16 @@
   async function cambiarTitulo(o) {
     const titulo = V.texto.trim();
     if (!titulo || titulo === o.titulo) { V.cambiando = null; pintar(); return; }
-    const mia = V;
+    const mia = V, e = V.elegido;
     try {
       const a = await decidir(o.id, /*id*/"cambiar", titulo);
-      if (V !== mia) return;
+      if (V !== mia || V.elegido !== e) return;
       V.analisis = a;
       V.cambiando = null;
       V.error = "";
-    } catch (e) {
-      if (V !== mia) return;
-      V.error = frase(e);
+    } catch (err) {
+      if (V !== mia || V.elegido !== e) return;
+      V.error = frase(err);
     }
     pintar();
   }
@@ -306,15 +343,12 @@
 
   function pintarMarco() {
     const cuerpo = h("div", { class: "bv-cuerpo" }), pie = h("div", { class: "bv-pie" });
+    const volver = h("button", { class: "bv-enlace bv-atras", type: "button", "data-f": /*id*/"atras", onclick: atras }, /*tr*/"‹ Atrás");
     const saltar = h("button", { class: "bv-enlace", type: "button", onclick: () => terminar("saltada") }, "Empezar sin proyecto");
     const nodo = h("div", { class: "bv", role: "dialog", "aria-modal": "true", "aria-label": "Te damos la bienvenida" },
-      h("header", { class: "bv-cab" },
-        h("img", { src: "/static/icon.svg", alt: "", width: "24", height: "24" }),
-        h("span", { class: "bv-marca-app" }, "Scroll Builder"),
-        h("span", { class: "bv-hueco" }),
-        saltar),
-      cuerpo, pie);
-    Object.assign(V, { nodo, cuerpo, pie, saltar });
+      h("header", { class: "bv-cab" }, volver, saltar),
+      h("div", { class: "bv-centro" }, cuerpo, pie));
+    Object.assign(V, { nodo, cuerpo, pie, volver, saltar });
     document.body.append(nodo);
     const root = document.getElementById("root");
     if (root) root.inert = true;
@@ -323,71 +357,155 @@
   function ir(pantalla) {
     V.pantalla = pantalla;
     V.firma = "";
-    pintar();
+    pintar(true);
     V.cuerpo.scrollTop = 0;
+    alTitulo();
+  }
+
+  function alTitulo() {
     const t = V.cuerpo.querySelector("h1");
     if (t) t.focus({ preventScroll: true });
   }
 
-  function pintar() {
+  function pintar(entra) {
     if (!V) return;
-    const firma = JSON.stringify([V.pantalla, V.agentes, V.lista, V.incompleto, V.error, V.ocupado, V.elegido, V.analisis,
-      [...V.marcas], V.cambiando, [...V.vistas], [...V.abiertos], V.plegado, V.sinRed]);
+    if (V.pantalla === "inicio") resolver1();
+    const firma = JSON.stringify([V.pantalla, V.etapa, V.resueltas, !!V.ritmo, V.agentes, V.sinRespuesta, V.lista, V.errorLista, V.incompleto, V.error, V.ocupado, V.elegido,
+      V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.atascada]);
     if (firma === V.firma) return; // sin cambios no se rehace: ni foco perdido ni piezas que vuelven a emerger
     V.firma = firma;
-    // Con el proyecto dentro (o el análisis fallido) la salida es la del pie, salvo que guardar haya fallado; a medias, se
-    // salta. En la lista, ya está en el pie.
+    // Con el análisis acabado se sale por el botón principal, salvo que guardar haya fallado.
     const enObra = V.pantalla === "obra";
-    V.saltar.hidden = V.pantalla === /*id*/"proyectos" || (enObra && !V.atascada && !!V.analisis && (acabado() || V.analisis.estado === "fallo"));
-    V.saltar.textContent = enObra ? "Saltar" : "Empezar sin proyecto";
+    V.saltar.hidden = enObra && !V.atascada && !!V.analisis && !enCurso();
+    V.saltar.textContent = enObra || V.analisis ? "Saltar" : "Empezar sin proyecto";
+    V.volver.hidden = V.pantalla === "inicio";
+    V.volver.disabled = V.ocupado;
     const activo = V.nodo.contains(document.activeElement) ? document.activeElement : null;
     const foco = activo && activo.getAttribute("data-f");
+    const enTitulo = !!activo && activo.tagName === "H1";
     const cursor = activo && typeof activo.selectionStart === "number" ? [activo.selectionStart, activo.selectionEnd] : null;
     const [cuerpo, pie] = { inicio: inicio, proyectos: proyectos, aviso: aviso, obra: obra }[V.pantalla]();
-    V.cuerpo.className = `bv-cuerpo bv-${V.pantalla}`;
+    const vista = !enObra ? V.pantalla : V.etapa === /*id*/"objetivos" && !acabado() ? "espera" : V.etapa;
+    V.cuerpo.className = `bv-cuerpo bv-${vista}${entra === true ? " bv-emerge" : ""}`;
     poner(V.cuerpo, ...cuerpo);
     poner(V.pie, ...pie);
     V.pie.hidden = !pie.filter(Boolean).length;
-    const n = foco && V.nodo.querySelector(`[data-f="${foco}"]`);
+    const n = enTitulo ? V.cuerpo.querySelector("h1") : foco && V.nodo.querySelector(`[data-f="${foco}"]`);
     if (n) n.focus({ preventScroll: true });
     if (n && cursor && typeof n.selectionStart === "number") n.setSelectionRange(...cursor);
   }
 
   const titulo = (texto, sub) => [h("h1", { tabindex: "-1" }, texto), sub ? h("p", { class: "bv-sub" }, sub) : null];
   const boton = (texto, alPulsar, { pri, f, apagado } = {}) => h("button", { class: pri ? "bv-boton" : "bv-enlace", type: "button", disabled: apagado, "data-f": f, onclick: alPulsar }, texto);
-  const error = () => (V.error ? h("p", { class: "bv-error", role: "alert" }, V.error) : null);
+  const error = (texto = V.error) => (texto ? h("p", { class: "bv-error", role: "alert" }, texto) : null);
+  const nota = (texto) => h("p", { class: "bv-nota" }, texto);
+  const girando = () => h("span", { class: "bv-giro", "aria-hidden": "true" });
 
-  function estadoAgente(a) {
-    if (!a.instalado) return [/*tr*/"No está", "falta"];
-    if (a.sesion === false) return ["Sin sesión", "falta"];
-    return a.sesion ? ["Listo", /*id*/"bien"] : ["Instalado", ""];
+  // Lo legal y el detalle: a un toque. Abierto se queda abierto al repintar.
+  function plegado(clave, resumen, texto, clase) {
+    const caja = h("details", { class: `bv-plegado ${clase || ""}`, open: V.abiertos.has(clave) }, h("summary", { "data-f": `ver-${clave}` }, resumen), h("p", {}, texto));
+    caja.addEventListener("toggle", () => { if (V) { if (caja.open) V.abiertos.add(clave); else V.abiertos.delete(clave); } });
+    return caja;
   }
 
-  function ayudaClaude() {
+  // Solo la primera vez que sale: un repintado no la hace emerger otra vez.
+  const emerge = (clave) => { const nuevo = !V.animadas.has(clave); V.animadas.add(clave); return nuevo ? " bv-emerge" : ""; };
+
+  // Dibujos propios: los programas de otros van sin su logo.
+  const DIBUJOS = { terminal: /*id*/"M5 7l4 4-4 4M11.5 15.5H17", codigo: /*id*/"M8 6.5L3.5 11 8 15.5M14 6.5l4.5 4.5L14 15.5", carpeta: /*id*/"M3.5 6.5h5l1.8 2h8.2v8.5h-15z" };
+  function dibujo(cual) {
+    const NS = "http://www.w3.org/2000/svg";
+    const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+    s.setAttribute("viewBox", "0 0 22 22");
+    p.setAttribute("d", DIBUJOS[cual]);
+    s.append(p);
+    return h("span", { class: "bv-icono", "aria-hidden": "true" }, s);
+  }
+
+  // --- 1. lo encontrado ------------------------------------------------------------------------
+
+  // `bien`: true pone el ✓, null aún se busca, false no lleva marca.
+  const hallado = (id, icono, nombre, dato, bien) => h("li", { class: `bv-hallado${bien === null ? "" : emerge(id)}`, "data-hallado": id },
+    dibujo(icono), h("span", { class: "bv-h-texto" }, h("b", {}, nombre), dato ? h("small", {}, dato) : null),
+    bien === null ? girando() : bien ? h("span", { class: "bv-bien", role: "img", "aria-label": /*tr*/"Listo" }, "✓") : null);
+
+  const instalados = () => (V.agentes || []).filter((a) => a.instalado);
+  const sinMoverse = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Las filas se resuelven de una en una y en orden, aunque el PC las conteste juntas: se ve cómo lo va encontrando.
+  function resolver1() {
+    if (V.ritmo || V.agentes === null) return;
+    const n = instalados().length;
+    if (V.resueltas > n || (V.resueltas === n && V.lista === null)) return;
+    if (sinMoverse()) { V.resueltas = V.lista === null ? n : n + 1; return; }
+    V.resueltas += 1;
+    const mia = V;
+    V.ritmo = setTimeout(() => { if (V !== mia) return; V.ritmo = 0; pintar(); }, FILA_MS);
+  }
+
+  function filaAgente(a) {
+    const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
+    return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1), !!a.sesion);
+  }
+
+  function filaProyectos(espera) {
+    if (espera) return hallado(/*id*/"proyectos", "carpeta", "Buscando tus proyectos…", "", null);
+    if (V.errorLista) return hallado(/*id*/"proyectos", "carpeta", "No he podido buscar tus proyectos", "", false);
+    const n = V.lista.length;
+    if (!n) return hallado(/*id*/"proyectos", "carpeta", "No veo ningún proyecto", "Dime tú en qué carpeta está", false);
+    const nombres = V.lista.slice(0, 2).map((p) => p.nombre).join(", ");
+    return hallado(/*id*/"proyectos", "carpeta", n === 1 ? "1 proyecto" : /*tr*/`${n} proyectos`, n > 2 ? /*tr*/`${nombres} y ${n - 2} más` : nombres, true);
+  }
+
+  // Siempre a mano donde se haya buscado, haya Claude Code o no.
+  const loMirado = () => plegado("mirado", "Qué he mirado", "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos.");
+
+  function faltaClaude() {
     const c = claude();
-    if (!c || !sinClaude()) return null;
-    return h("div", { class: "bv-falta" },
-      h("p", {}, c.instalado ? "Claude Code no tiene la sesión iniciada. En una terminal, ejecuta:" : "Falta Claude Code, que propone tus objetivos: sin él solo puedo sacar tu marca."),
-      c.instalado ? h("code", {}, "claude auth login")
-        : h("a", { href: "https://code.claude.com/docs/en/overview", target: "_blank", rel: "noopener noreferrer" }, "Cómo instalar Claude Code"),
-      c.instalado ? h("p", {}, "Sin él puedo sacar tu marca, pero no los objetivos.") : null,
-      boton("Comprobar otra vez", () => mirarAgentes(null, true), { f: /*id*/"comprobar" }));
+    const otraVez = () => mirarAgentes(null, true);
+    return [[
+      ...titulo(c.instalado ? "Falta iniciar sesión en Claude Code." : "Falta Claude Code.", "Es quien lee tu proyecto y propone tus objetivos."),
+      c.instalado ? h("div", { class: "bv-falta" }, h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login")) : null,
+    ], [
+      ...(c.instalado ? [boton("Comprobar otra vez", otraVez, { pri: true, f: /*id*/"comprobar" })]
+        : [h("a", { class: "bv-boton", href: "https://code.claude.com/docs/en/overview", target: "_blank", rel: "noopener noreferrer" }, "Instalar Claude Code"),
+          boton("Ya lo tengo, comprobar", otraVez, { f: /*id*/"comprobar" })]),
+      boton("Seguir sin Claude Code", aLaLista, { f: /*id*/"seguir" }),
+      nota("Sin él puedo sacar tu marca, pero no los objetivos."),
+      loMirado(),
+    ]];
   }
 
   function inicio() {
-    const vistos = (V.agentes || []).filter((a) => a.instalado || a.id === "claude");
+    const logo = h("img", { class: "bv-app", src: "/static/icon.svg", alt: "Scroll Builder" });
+    if (V.sinRespuesta) return [[logo, ...titulo("No puedo mirar tu ordenador."), error("Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo.")],
+      [boton("Comprobar otra vez", () => { mirarAgentes(null, true); if (V.errorLista) buscar(); }, { pri: true, f: /*id*/"comprobar" })]];
+    if (V.agentes !== null && sinClaude()) return faltaClaude();
+    const vistos = instalados();
+    const c = claude();
+    // La última también se ve un momento antes de cambiar el título.
+    const buscando = V.agentes === null || V.lista === null || V.resueltas <= vistos.length || !!V.ritmo;
+    const hay = !!V.lista && V.lista.length > 0;
+    let cabeza;
+    if (buscando) cabeza = titulo("Buscando lo que ya tienes…", "Miro en tu ordenador. Son unos segundos.");
+    else {
+      const texto = !c || !c.sesion ? "Esto es lo que he encontrado." : hay && vistos.every((a) => a.sesion) ? "Ya está todo conectado." : "Claude Code ya está conectado.";
+      cabeza = titulo(texto, hay && c && c.sesion ? "He encontrado tu cuenta y tus proyectos en tu ordenador." : hay ? "He encontrado tus proyectos en tu ordenador." : "Ahora dime cuál es tu proyecto.");
+    }
     return [[
-      ...titulo("Primero, tu proyecto.", "Lo leo, te enseño su marca y te propongo por dónde seguir."),
-      V.agentes === null ? h("p", { role: "status", class: "bv-nota" }, "Mirando qué agentes tienes…")
-        : h("ul", { class: "bv-filas", "aria-label": "Agentes en tu ordenador" }, ...vistos.map((a) => {
-          const [texto, clase] = estadoAgente(a);
-          return h("li", { class: "bv-agente", "data-agente": a.id }, h("b", {}, a.nombre),
-            h("span", { class: `bv-estado ${clase}` }, a.plan ? `${texto} · ${a.plan}` : texto));
-        })),
-      ayudaClaude(),
-      h("p", { class: "bv-legal" }, "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos."),
-    ], [boton("Buscar mis proyectos", buscar, { pri: true, f: /*id*/"buscar" })]];
+      logo, ...cabeza,
+      h("div", { class: "bv-hallados" }, h("ul", { class: "bv-filas", "aria-label": "Lo que hay en tu ordenador" },
+        ...(V.resueltas ? vistos.slice(0, V.resueltas).map(filaAgente) : [hallado("agentes", "terminal", "Buscando tu cuenta…", "", null)]),
+        filaProyectos(V.agentes === null || V.lista === null || V.resueltas <= vistos.length))),
+      h("p", { class: "bv-oculto", role: "status" }, buscando ? "" : "Búsqueda terminada."),
+    ], [
+      boton("Elegir un proyecto", aLaLista, { pri: true, f: /*id*/"elegir", apagado: buscando }),
+      nota("Buscar no envía nada de tus proyectos."),
+      loMirado(),
+    ]];
   }
+
+  // --- 2. elegir proyecto ----------------------------------------------------------------------
 
   function hace(iso) {
     const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
@@ -395,7 +513,6 @@
     if (dias < 1) return /*tr*/"hoy";
     return dias === 1 ? "ayer" : `hace ${dias} días`;
   }
-  const FUENTES = { claude: "Claude Code", codex: "Codex", git: "git" };
 
   // Para buscar: sin mayúsculas ni tildes.
   const llano = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -403,7 +520,7 @@
   const fila = (p, n) => h("li", {},
     h("button", { class: "bv-proyecto", type: "button", "data-f": `proyecto-${n}`, onclick: () => elegir(p) },
       h("span", { class: "bv-p-nombre" }, h("b", {}, p.nombre), h("small", {}, p.corta)),
-      h("span", { class: "bv-p-dato" }, h("span", {}, hace(p.ultimo)), h("small", {}, (p.fuentes || []).map((f) => FUENTES[f] || f).join(" · ")))));
+      h("span", { class: "bv-p-dato" }, hace(p.ultimo))));
 
   // Cinco por página. Escribir o pasar de página solo cambia las filas y el recuento: el foco y el cursor se quedan.
   function listaProyectos() {
@@ -447,119 +564,106 @@
   }
 
   function proyectos() {
-    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.texto });
-    caja.addEventListener("input", () => { V.texto = caja.value; });
+    const vacia = !!V.lista && !V.lista.length;
+    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
+    caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const otra = h("details", { class: "bv-otra", open: !!V.lista && !V.lista.length },
-      h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"),
-      h("div", {}, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: !!V.lista && !V.lista.length, f: /*id*/"usar" })));
+    const campo = h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: vacia, f: /*id*/"usar" }));
+    const otra = vacia ? campo : h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"), campo);
+    otra.addEventListener("toggle", () => { if (V) { if (otra.open) V.abiertos.add("otra"); else V.abiertos.delete("otra"); } });
     if (!V.ctx.puedeAnadir) otra.hidden = true;
     let lista;
-    if (V.lista === null) lista = h("p", { role: "status", class: "bv-nota" }, "Buscando en tu ordenador… (unos segundos)");
-    else if (!V.lista.length) lista = h("p", { class: "bv-nota" }, "No veo ningún proyecto. Escribe la ruta de su carpeta o empieza sin proyecto.");
+    if (V.lista === null) lista = h("p", { role: "status", class: "bv-buscando" }, girando(), "Buscando en tu ordenador… (unos segundos)");
+    else if (vacia) lista = null;
     else lista = listaProyectos();
     return [[
-      ...titulo("Selecciona 1 proyecto", V.lista && V.lista.length ? "Primero los tuyos, del más reciente al más antiguo." : null),
-      error(),
+      ...(vacia ? titulo("¿Dónde está tu proyecto?", "Escribe la ruta de su carpeta o empieza sin proyecto.")
+        : titulo("Selecciona 1 proyecto", V.lista ? "Primero los tuyos, del más reciente al más antiguo." : null)),
+      error(V.errorLista),
       lista,
-      V.incompleto ? h("p", { class: "bv-nota" }, "No me ha dado tiempo a mirar todo: si falta, escribe la ruta.") : null,
+      V.incompleto ? nota("No me ha dado tiempo a mirar todo: si falta, escribe la ruta.") : null,
       otra,
-    ], [V.error ? boton("Buscar otra vez", buscar, { f: /*id*/"buscar" }) : null, boton("Empezar sin proyecto", () => terminar("saltada"), { f: /*id*/"sin" })]];
+    ], [
+      V.errorLista ? boton("Buscar otra vez", buscar, { f: /*id*/"buscar" }) : null,
+      V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null,
+    ]];
   }
+
+  // --- 3. el permiso ---------------------------------------------------------------------------
 
   function aviso() {
     const e = V.elegido;
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, "Para analizarlo envío a Claude (Anthropic), con tu cuenta, partes de este proyecto: README, descripción, últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora, e intento tachar claves y correos (puedo fallar). Gasta de tu plan. Si es un proyecto de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
-      sinClaude() ? h("p", { class: "bv-nota" }, "Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
+      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
+      sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),
+    ], [boton(V.ocupado ? "Empezando…" : "Analizar", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
+  }
+
+  // --- 4. leyendo ------------------------------------------------------------------------------
+
+  const TARDA = "Suele tardar menos de un minuto. Si recargas, sigue donde estaba.";
+  const espera = () => h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : TARDA);
+
+  function leyendo() {
+    const marca = paso("marca");
+    return [[
+      girando(),
+      ...titulo(/*tr*/`Leyendo ${V.elegido.nombre}…`, (marca && marca.texto) || "Un momento…"),
+      V.analisis && V.analisis.descripcion ? h("p", { class: "bv-que" }, V.analisis.descripcion) : null,
+    ], [espera()]];
+  }
+
+  // --- 5. la marca -----------------------------------------------------------------------------
+
+  const coloresDe = (m) => (m.colores || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+
+  // Sin logo, la inicial sobre su color, en blanco o en negro según se lea mejor.
+  function logoDe(m) {
+    const logo = /^\/api\/bienvenida\/logo\//.test(m.logo || "") ? m.logo : "";
+    if (logo) return h("img", { class: "bv-logo", src: logo, alt: "" });
+    const n = h("span", { class: "bv-logo bv-inicial", "aria-hidden": "true" }, Array.from(m.nombre || "?")[0].toUpperCase());
+    const c = coloresDe(m)[0];
+    if (c) {
+      const [r, g, b] = [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
+      n.style.background = c;
+      n.style.color = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#000" : "#fff";
+    }
+    return n;
+  }
+
+  function marca() {
+    const m = piezas("marca")[0].marca;
+    const que = paso("que_es");
+    const queEs = que && que.estado === "listo" ? que.texto : V.analisis.descripcion;
+    return [[
+      logoDe(m),
+      m.origen === "propuesta" ? h("small", { class: "bv-rotulo" }, "Marca propuesta por Claude") : null,
+      ...titulo(m.nombre),
+      queEs ? h("p", { class: "bv-que" }, queEs) : null,
+      h("ul", { class: "bv-colores", "aria-label": "Colores" }, ...coloresDe(m).map((c) => {
+        const punto = h("span", { class: "bv-color", role: "img", title: c, "aria-label": c });
+        punto.style.background = c;
+        return h("li", {}, punto);
+      })),
     ], [
-      boton("Elegir otro", () => (V.lista === null ? buscar() : ir(/*id*/"proyectos")), { f: /*id*/"otro" }),
-      boton(V.ocupado ? "Empezando…" : "Analizar", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" }),
+      boton(V.analisis.estado === "fallo" ? "Continuar" : "Ver mis objetivos", () => aEtapa(/*id*/"objetivos"), { pri: true, f: /*id*/"objetivos" }),
+      enCurso() ? h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : "Los estoy preparando.") : null,
     ]];
   }
 
-  // --- Antes / Ahora ---------------------------------------------------------------------------
+  // --- 6. los objetivos ------------------------------------------------------------------------
 
-  const NOMBRE_PASO = { que_es: "Qué es", marca: "Marca", falta: "Le falta", objetivos: "Objetivos" };
   const HORIZONTE = { mes: "Este mes", semana: "Esta semana" };
 
-  // Solo la primera vez que sale: un repintado no la hace emerger otra vez.
-  const emerge = (clave) => { const nuevo = !V.animadas.has(clave); V.animadas.add(clave); return nuevo ? " bv-emerge" : ""; };
-
-  function datosAntes() {
-    const out = [];
-    const e = V.elegido;
-    if (e.ultimo) out.push(["Último cambio", hace(e.ultimo)]);
-    if (acabado()) {
-      const n = V.analisis.tenia;
-      if (Number.isInteger(n)) out.push(["Objetivos", n === 0 ? "Sin objetivos" : n === 1 ? "Ya tenías 1" : `Ya tenías ${n}`]);
-      const m = piezas("marca")[0];
-      if (m) out.push(["Marca", m.marca.origen === "detectada" ? "Ya tenías marca" : "Sin marca definida"]);
-    }
-    return out;
-  }
-
-  function antes() {
-    const e = V.elegido, a = V.analisis;
-    const listo = acabado();
-    // El último que sigue en marcha es el que dice por qué se está esperando.
-    const enCurso = !listo && a && a.estado !== "fallo" ? (a.pasos.filter((p) => p.estado === "en_curso").pop() || {}).texto : "";
-    const linea = h("button", { class: "bv-antes-linea", type: "button", "aria-expanded": String(!V.plegado), "data-f": /*id*/"antes", onclick: () => { V.plegado = !V.plegado; pintar(); } },
-      h("b", {}, !listo && a && a.estado !== "fallo" ? "Leyendo" : "Antes"),
-      h("span", {}, listo && a.tenia === 0 ? `${e.corta} · Sin objetivos` : enCurso || e.corta));
-    const pasos = !listo && a ? h("ol", { class: "bv-pasos", "aria-live": "polite" }, ...a.pasos.map((p) => h("li", { class: `bv-paso ${p.estado}`, "data-paso": p.id },
-      h("span", { class: "bv-punto", "aria-hidden": "true" }, p.estado === "listo" ? "✓" : p.estado === "fallo" ? "✕" : ""),
-      h("span", {}, h("b", {}, NOMBRE_PASO[p.id] || p.id), p.texto && p.id !== "que_es" ? h("small", {}, p.texto) : null)))) : null;
-    return h("section", { class: `bv-antes${V.plegado ? " plegado" : ""}`, "aria-label": "Antes" }, linea,
-      h("div", { class: "bv-antes-cuerpo" },
-        h("h2", {}, "Antes"),
-        h("p", { class: "bv-camino" }, e.corta),
-        datosAntes().length ? h("dl", {}, ...datosAntes().flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : null,
-        pasos));
-  }
-
-  const coloresDe = (m) => (m.colores || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
-  function logoDe(m) {
-    const logo = /^\/api\/bienvenida\/logo\//.test(m.logo || "") ? m.logo : "";
-    return logo ? h("img", { class: "bv-logo", src: logo, alt: "" }) : h("span", { class: "bv-logo bv-inicial", "aria-hidden": "true" }, Array.from(m.nombre || "?")[0].toUpperCase());
-  }
-
-  // En el móvil los textos largos salen cortados: «Ver» los abre enteros.
-  function ver(clave) {
-    const abierto = V.abiertos.has(clave);
-    return h("button", { class: "bv-enlace bv-ver", type: "button", "aria-expanded": String(abierto), "data-f": `ver-${clave}`, onclick: () => {
-      if (abierto) V.abiertos.delete(clave); else V.abiertos.add(clave);
-      pintar();
-    } }, abierto ? "Ver menos" : "Ver");
-  }
-
-  function bloqueMarca() {
-    const p = piezas("marca")[0];
-    if (!p || !V.vistas.has("marca")) return null;
-    const m = p.marca;
-    const colores = coloresDe(m);
-    // Un nombre largo va más pequeño: si no, empuja los objetivos fuera de la pantalla.
-    const largo = String(m.nombre || "").length > 18 ? /*id*/" larga" : "";
-    return h("div", { class: `bv-marca${largo}${emerge("marca")}` },
-      logoDe(m),
-      h("div", { class: "bv-marca-t" },
-        h("small", { class: "bv-rotulo" }, m.origen === "propuesta" ? "Marca propuesta" : "Tu marca"),
-        h("h3", {}, m.nombre),
-        (m.fuentes || []).length ? h("p", { class: "bv-letras" }, /*tr*/`Letra: ${m.fuentes.join(" · ")}`) : null,
-        m.origen === "propuesta" ? h("p", { class: "bv-firma" }, "Propuesto por Claude") : null),
-      h("ul", { class: "bv-colores", "aria-label": "Colores" }, ...colores.map((c) => {
-        const punto = h("span", { class: "bv-color", "aria-hidden": "true" });
-        punto.style.background = c;
-        return h("li", {}, punto, h("small", {}, c));
-      })));
-  }
-
-  function filaObjetivo(o, n) {
+  function filaObjetivo(o, i) {
     const hecho = o.estado === "aceptada";
-    const quitado = o.estado === /*id*/"descartada";
+    const casilla = h("input", { type: "checkbox", "aria-labelledby": `bv-t-${o.id}`, "data-f": `casilla-${o.id}`, disabled: hecho || V.ocupado });
+    casilla.checked = hecho || marcado(o);
+    casilla.addEventListener("change", () => { V.marcas.set(o.id, casilla.checked); pintar(); });
     let medio;
     if (V.cambiando === o.id) {
       const caja = h("input", { class: "bv-ruta", type: "text", maxlength: "120", "aria-label": "Título del objetivo", "data-f": /*id*/"titulo", value: V.texto });
@@ -568,48 +672,30 @@
         if (ev.key === "Enter") cambiarTitulo(o);
         else if (ev.key === "Escape") { V.cambiando = null; pintar(); }
       });
-      medio = h("span", { class: "bv-o-texto" }, caja, h("span", { class: "bv-o-pie" },
+      medio = h("div", { class: "bv-o-texto" }, caja, h("span", { class: "bv-o-pie" },
         boton("Guardar", () => cambiarTitulo(o), { f: /*id*/"guardar" }), boton("Dejarlo como estaba", () => { V.cambiando = null; pintar(); })));
     } else {
-      medio = h("span", { class: "bv-o-texto" }, h("b", { id: `bv-t-${o.id}` }, o.titulo), h("span", { class: "bv-porque" }, o.porque),
+      const abierto = V.abiertos.has(o.id);
+      medio = h("div", { class: "bv-o-texto" }, h("b", { id: `bv-t-${o.id}` }, o.titulo),
+        o.porque ? h("span", { class: "bv-porque" }, o.porque) : null,
         h("span", { class: "bv-o-pie" }, h("small", {}, HORIZONTE[o.horizonte] || ""),
-          acabado() && o.estado === "propuesta" ? h("button", { class: "bv-enlace", type: "button", "aria-label": `Cambiar: ${o.titulo}`, "data-f": `cambiar-${o.id}`, onclick: () => {
+          hecho ? null : h("button", { class: "bv-enlace", type: "button", "aria-label": `Cambiar: ${o.titulo}`, "data-f": `cambiar-${o.id}`, disabled: V.ocupado, onclick: () => {
             V.cambiando = o.id;
             V.texto = o.titulo;
             pintar();
             const caja = V.nodo.querySelector('[data-f="titulo"]');
             if (caja) caja.focus();
-          } }, "Cambiar") : null,
-          o.porque ? ver(o.id) : null));
+          } }, "Cambiar"),
+          // En el móvil el motivo se abre al pedirlo.
+          o.porque ? h("button", { class: "bv-enlace bv-ver", type: "button", "aria-expanded": String(abierto), "data-f": `ver-${o.id}`, onclick: () => {
+            if (abierto) V.abiertos.delete(o.id); else V.abiertos.add(o.id);
+            pintar();
+          } }, abierto ? "Ver menos" : "Ver por qué") : null));
     }
-    const casilla = h("input", { type: "checkbox", "aria-labelledby": `bv-t-${o.id}`, "data-f": `casilla-${o.id}`, disabled: o.estado !== "propuesta" || !acabado() || V.ocupado });
-    casilla.checked = hecho || (!quitado && marcado(o));
-    casilla.addEventListener("change", () => { V.marcas.set(o.id, casilla.checked); pintar(); });
-    return h("li", { class: `bv-objetivo${casilla.checked ? "" : /*id*/" sin"}${V.abiertos.has(o.id) ? /*id*/" abierto" : ""}${emerge(o.id)}` },
-      h("span", { class: "bv-n", "aria-hidden": "true" }, String(n)), medio,
-      h("label", { class: "bv-casilla" }, casilla));
-  }
-
-  function ahora() {
-    const a = V.analisis;
-    const que = paso("que_es"), falta = paso("falta");
-    const objetivos = piezas(/*id*/"objetivo").filter((o) => V.vistas.has(o.id) && o.estado !== /*id*/"descartada");
-    const fallo = a.estado === "fallo";
-    // Los huecos de lo que viene, sin inventar cuánto queda.
-    const huecos = a.estado === "en_curso" || porEnsenar().length ? Math.max(0, 3 - objetivos.length) : 0;
-    const descripcion = que && (que.estado === "listo" ? V.vistas.has("que_es") && que.texto : "");
-    return h("section", { class: "bv-ahora", "aria-label": "Ahora" },
-      h("h2", {}, "Ahora"),
-      bloqueMarca() || (fallo ? null : h("div", { class: "bv-marca bv-espera", "aria-hidden": "true" }, h("span", { class: "bv-logo" }), h("span", { class: "bv-barra" }))),
-      descripcion ? h("p", { class: `bv-que${emerge("que_es")}` }, descripcion) : null,
-      falta && falta.estado === "listo" && V.vistas.has("falta") && falta.texto ? h("div", { class: `bv-le-falta${V.abiertos.has("falta") ? /*id*/" abierto" : ""}${emerge("falta")}` },
-        h("div", { class: "bv-le-falta-cab" }, h("small", { class: "bv-rotulo" }, "Le falta"), ver("falta")), h("p", {}, falta.texto)) : null,
-      objetivos.length || huecos ? h("div", { class: "bv-objetivos" },
-        h("small", { class: "bv-rotulo" }, "Objetivos"),
-        h("ol", {}, ...objetivos.map((o, i) => filaObjetivo(o, i + 1)),
-          ...Array.from({ length: huecos }, (_, i) => h("li", { class: "bv-objetivo bv-espera", "aria-hidden": "true" }, h("span", { class: "bv-n" }, String(objetivos.length + i + 1)), h("span", { class: "bv-barra" })))),
-        objetivos.length ? h("p", { class: "bv-firma" }, "Propuesto por Claude") : null) : null,
-      acabado() && !objetivos.length && paso(/*id*/"objetivos") ? h("p", { class: "bv-nota" }, paso(/*id*/"objetivos").texto) : null);
+    const fila = h("li", { class: `bv-objetivo${casilla.checked ? "" : /*id*/" sin"}${V.abiertos.has(o.id) ? /*id*/" abierto" : ""}${emerge(o.id)}` },
+      h("label", { class: "bv-casilla" }, casilla), medio);
+    fila.style.animationDelay = `${i * 80}ms`;
+    return fila;
   }
 
   function textoBoton() {
@@ -621,29 +707,46 @@
     return `Aceptar ${si} y descartar ${no}`;
   }
 
-  function obra() {
-    const a = V.analisis;
-    if (!a) return [[...titulo("Un momento…"), V.sinRed ? h("p", { class: "bv-error", role: "alert" }, "Sin conexión con tu ordenador. Sigo probando.") : null], []];
-    const listo = acabado(), fallo = a.estado === "fallo";
+  function objetivosFallo() {
     const conMarca = !!piezas("marca").length;
-    let cabeza, pie;
-    if (listo) {
-      cabeza = titulo("Tu proyecto ya está dentro.", "Esto es lo que he entendido:");
-      pie = [h("span", { class: "bv-pie-nota bv-fin" }, "No he cambiado nada en tus archivos."),
-        boton(V.ocupado ? "Guardando…" : textoBoton(), aceptar, { pri: true, apagado: V.ocupado || V.cambiando !== null, f: /*id*/"aceptar" })];
-    } else if (fallo) {
-      cabeza = titulo(conMarca ? "Tengo tu marca. Faltan los objetivos." : "No he podido analizarlo.");
-      const sinInstalar = !!claude() && !claude().instalado;
-      cabeza.push(h("p", { class: "bv-error", role: "alert" }, sinInstalar ? "Falta Claude Code, que propone tus objetivos. Cuando lo tengas, vuelve a analizar." : a.error || ""),
-        sinClaude() && !sinInstalar ? h("p", { class: "bv-nota" }, "Los objetivos los propone Claude Code. Cuando lo tengas con la sesión iniciada, vuelve a analizar.") : null);
-      const otraVez = sinClaude() && conMarca;
-      pie = [boton(otraVez ? "Volver a analizar" : "Abrir mi Feed", otraVez ? analizar : () => terminar("hecha"), { apagado: V.ocupado, f: /*id*/"segundo" }),
-        boton(otraVez ? "Abrir mi Feed" : "Volver a analizar", otraVez ? () => terminar("hecha") : analizar, { pri: true, apagado: V.ocupado, f: /*id*/"primero" })];
-    } else {
-      cabeza = [h("h1", { tabindex: "-1", class: "bv-oculto" }, "Analizando tu proyecto")];
-      pie = [h("span", { class: "bv-pie-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : "Puede tardar un minuto. Si recargas, sigue donde estaba.")];
-    }
-    return [[...cabeza, error(), h("div", { class: "bv-dos" }, antes(), ahora())], pie];
+    const sinInstalar = !!claude() && !claude().instalado;
+    const otraVez = sinClaude() && conMarca;
+    return [[
+      ...titulo(conMarca ? "Tengo tu marca. Faltan los objetivos." : "No he podido analizarlo."),
+      error(sinInstalar ? "Falta Claude Code, que propone tus objetivos. Cuando lo tengas, vuelve a analizar." : V.analisis.error || ""),
+      sinClaude() && !sinInstalar ? nota("Los objetivos los propone Claude Code. Cuando lo tengas con la sesión iniciada, vuelve a analizar.") : null,
+      error(),
+    ], [
+      boton(otraVez ? "Abrir mi Feed" : "Volver a analizar", otraVez ? () => terminar("hecha") : analizar, { pri: true, apagado: V.ocupado, f: /*id*/"primero" }),
+      boton(otraVez ? "Volver a analizar" : "Abrir mi Feed", otraVez ? analizar : () => terminar("hecha"), { apagado: V.ocupado, f: /*id*/"segundo" }),
+    ]];
+  }
+
+  function objetivos() {
+    if (enCurso()) return [[
+      girando(), ...titulo("Pensando tus objetivos…", "Leo tu proyecto y busco por dónde seguir."),
+    ], [espera()]];
+    if (!acabado()) return objetivosFallo();
+    const lista = piezas(/*id*/"objetivo").filter((o) => o.estado !== /*id*/"descartada");
+    const falta = paso("falta"), tenia = V.analisis.tenia;
+    if (!lista.length) return [[...titulo("Sin objetivos nuevos.", (paso(/*id*/"objetivos") || {}).texto), error()],
+      [boton("Abrir mi Feed", aceptar, { pri: true, apagado: V.ocupado, f: /*id*/"aceptar" })]];
+    return [[
+      ...titulo(lista.length === 3 ? "Tres objetivos para empezar." : "Tus objetivos para empezar.",
+        tenia === 1 ? "Los propone Claude y se suman al que ya tenías." : tenia > 1 ? `Los propone Claude y se suman a los ${tenia} que ya tenías.` : "Los propone Claude. Quita o cambia los que no te encajen."),
+      h("ol", { class: "bv-filas bv-objetivos" }, ...lista.map(filaObjetivo)),
+      falta && falta.estado === "listo" && falta.texto ? plegado("falta", "Qué le falta a tu proyecto", falta.texto) : null,
+      error(),
+    ], [
+      boton(V.ocupado ? "Guardando…" : textoBoton(), aceptar, { pri: true, apagado: V.ocupado || V.cambiando !== null, f: /*id*/"aceptar" }),
+      nota("No he cambiado nada en tus archivos."),
+    ]];
+  }
+
+  function obra() {
+    if (!V.analisis) return [[girando(), ...titulo("Un momento…"), V.sinRed ? error("Sin conexión con tu ordenador. Sigo probando.") : null], []];
+    if (V.etapa === /*id*/"marca" && piezas("marca").length) return marca();
+    return V.etapa === "leyendo" ? leyendo() : objetivos();
   }
 
   // --- lo que queda en el Feed -----------------------------------------------------------------

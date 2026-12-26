@@ -17,11 +17,12 @@ sin cifrar: no escribas ahí nada secreto.
 
 En una instalación sin proyectos ni conversaciones, lo primero que sale es la bienvenida:
 
-1. Los agentes que tienes. Sin Claude Code, o sin su sesión iniciada, no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
-2. **Buscar mis proyectos**: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). También **Otra carpeta…**.
-3. El aviso de lo que se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan y no cambia nada en tu proyecto.
-4. **Antes / Ahora**: la marca, qué es, qué le falta y tres objetivos. Desmarca o cambia los que quieras y acepta.
-5. En el Feed quedan dos cosas: tu marca («Sí, es esta» o «Mejorarla») y un primer paso, que puedes encargar a Claude. Se ven en el dispositivo donde hiciste la bienvenida.
+1. **Lo que ya tienes**: al abrirse busca sola tus agentes (Claude Code, Codex…) y tus proyectos: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). La búsqueda se hace en tu ordenador y sus resultados no se envían a nadie más. Sin Claude Code, o sin su sesión iniciada, te dice qué hacer; puedes seguir sin él, pero no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
+2. **Selecciona 1 proyecto** de la lista, o escribe la ruta en **Otra carpeta…**.
+3. **El permiso**: qué se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan, cuenta en el consumo de ese proyecto y no cambia nada en él.
+4. **Tu marca**: logo, nombre, colores y qué es. Si no tiene, Claude te propone una.
+5. **Tres objetivos**. Desmarca o cambia los que quieras y acepta.
+6. En el Feed quedan dos cosas: tu marca («Sí, es esta» o «Mejorarla») y un primer paso, que puedes encargar a Claude. Se ven en el dispositivo donde hiciste la bienvenida.
 
 «Empezar sin proyecto» la salta. Para volver a verla, añade `?bienvenida` al final de la dirección. Si recargas a mitad del análisis, sigue donde estaba.
 

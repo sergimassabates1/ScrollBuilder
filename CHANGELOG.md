@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
+- **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
 - **«Solo lo prioritario», por proyecto** (Ajustes › «Tareas automáticas», apagado de serie): en ese proyecto solo empiezan solas las tareas urgentes y altas, y las que hacen falta para llegar a ellas. Las demás esperan y dicen por qué.
 
 ## 0.10.0 · 2026-12-26 · Al instalar encuentra tus proyectos, y tu Feed llega más lejos

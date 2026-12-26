@@ -15,7 +15,8 @@ import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_web_primer_uso_navegador import instalacion_nueva
 
-from bandeja import agentes, objetivos
+from bandeja import agentes, bienvenida_proyectos, objetivos
+from bandeja.bienvenida import SISTEMA_MARCA
 from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import registro_de
 from bandeja.instalar import preinstalar_plugins
@@ -66,12 +67,17 @@ PROPUESTA = {
 class Modelo(RunnerFalso):
     """Contesta a la bienvenida con lo inventado, tras `espera` segundos."""
 
-    def __init__(self, store: Store, respuestas: list[str | None], espera: float) -> None:
+    def __init__(
+        self, store: Store, respuestas: list[str | None], espera: float, marca: str | None = None
+    ) -> None:
         super().__init__(store)
         self.respuestas = respuestas
         self.espera = espera
+        self.marca = marca
 
-    async def resumir(self, texto: str, sistema: str, **_: Any) -> str | None:
+    async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
+        if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
+            return self.marca
         await asyncio.sleep(self.espera)
         return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
 
@@ -145,18 +151,37 @@ def _correr(
 
 
 @pytest.mark.parametrize("tema", ["light", "dark"])
-@pytest.mark.parametrize("ancho", [390, 375, 1280])
+@pytest.mark.parametrize("ancho", [390, 375, 1280, 1440])
 def test_el_recorrido_entero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch)
-    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=4)
+    buscar = bienvenida_proyectos.buscar
+
+    def despacio(*a: Any) -> Any:  # para ver la pantalla mientras busca
+        time.sleep(1.5)
+        return buscar(*a)
+
+    monkeypatch.setattr(bienvenida_proyectos, "buscar", despacio)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=12)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "recorrido", ancho, tema)
     assert res["guia"] == 0 and res["botonInicio"]  # la guía espera y el botón se ve sin bajar
+    assert res["tituloBusca"] == "Buscando lo que ya tienes…" and res["espera"]
+    assert res["tituloInicio"] == "Ya está todo conectado."
+    assert res["hallados"] == ["claude", "codex", "proyectos"] and not res["atrasInicio"]
+    assert res["altoAntes"] == res["altoDespues"]  # nada salta al encontrar lo siguiente
     assert "lo que hablaste no se guarda" in res["legal1"]
-    assert res["legal2"] and res["botonAviso"]
-    assert res["trasRecargar"] == "obra"  # a mitad del análisis, se retoma
+    # Lo que hay que saber antes de aceptar, a la vista; el detalle, plegado.
+    assert res["legal2"].startswith("Envío partes de este proyecto, también trozos de código")
+    assert "Claude (Anthropic)" in res["legal2"] and "puedo fallar" in res["legal2"]
+    assert "gasta de tu plan" in res["legal2"] and "de otras personas" in res["legal2"]
+    assert res["legalALaVista"] and res["botonAviso"] and ".env" in res["detalle"]
+    assert res["tituloLeyendo"] == "Leyendo mi-tienda…"
+    assert res["marcaAntes"] == "Los estoy preparando."  # la marca sale sin esperar a los objetivos
+    assert res["colores"] >= 3 and res["botonMarca"]
+    assert res["tituloEspera"] == "Pensando tus objetivos…"
+    assert res["trasRecargar"] == "Pensando tus objetivos…"  # a mitad del análisis, se retoma
     assert res["botones"] == [
         "Aceptar los 3 y abrir mi Feed",
         "Aceptar 2 y descartar 1",
@@ -164,12 +189,15 @@ def test_el_recorrido_entero(
     assert res["botonFinal"] and res["inyectado"] == 0
     assert res["salidas"] == 1 and res["tituloAviso"] == "¿Analizo mi-tienda?"
     assert res["salidaConstruye"] == "Saltar" and not res["salidaFinal"]
-    assert res["letra"] == "Letra: Karla"
     assert res["notaConstruye"]  # donde dice que se ha perdido la conexión, también a 375
-    if ancho < 761:
-        assert res["rotuloAntes"].lower() == "leyendo"
-    if ancho == 390:  # cortado, y «Ver» enseña entero el motivo y «Le falta»
-        assert res["ver"] == [True, False, False]
+    assert res["falta"].startswith("Una pasarela de pago conectada")
+    # El estándar de DESIGN.md: seis tamaños de letra, tres radios (y el círculo) y dos letras.
+    vistas = res["medidas"]
+    assert set(vistas["letras"]) <= {"12px", "14px", "16px", "20px", "28px", "48px"}
+    assert set(vistas["radios"]) <= {"8px", "16px", "999px", "50%"}
+    assert set(vistas["familias"]) <= {"Inter", "JetBrains Mono"}
+    if ancho == 390:  # el motivo, al pedirlo
+        assert res["ver"] == [False, True]
     assert res["guardados"] == "2 objetivos guardados" and res["vistaObjetivos"] == "objetivos"
     assert res["sinCartas"] == 0 and res["logoPost"] == 1
     assert res["marcaPost"].startswith("Barro y Casa")
@@ -190,7 +218,7 @@ def test_el_recorrido_entero(
     assert [titulo, porque] == [paso["titulo"], paso["porque"]]
 
 
-@pytest.mark.parametrize("ancho", [390, 1280])
+@pytest.mark.parametrize("ancho", [375, 390, 1280])
 @pytest.mark.parametrize("cuantos", [5, 6, 12])
 def test_elegir_entre_muchos_proyectos(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cuantos: int, ancho: int
@@ -204,9 +232,11 @@ def test_elegir_entre_muchos_proyectos(
     for nombre in nombres:
         (casa / "proyectos" / nombre / ".git").mkdir(parents=True)
     res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "lista", ancho)
-    assert res["plan"] == "Listo · Max"
+    assert res["plan"] == "Plan Max · sesión iniciada"
+    assert res["hallados"].startswith(f"{cuantos} proyectos")
     assert res["titulo"] == "Selecciona 1 proyecto"
     assert res["vistos"] == cuantos and res["filas"] == 5
+    assert res["sobra"] == 0
     if cuantos == 5:
         assert res["controles"] == 0
         return
@@ -232,6 +262,11 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         (casa / "proyectos" / f"web-{n}" / ".git").mkdir(parents=True)
     modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "ingles", 390)
+    assert res["inicio"] == [
+        "Everything is already connected.",
+        "Max plan · signed in",
+        "Choose a project",
+    ]
     assert res["legal1"].startswith("I look at your git folders")
     assert res["legal1"].endswith("without storing or sending them.")
     assert res["lista"] == [
@@ -244,7 +279,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "Next \u203a",
         "Pages",
     ]
-    assert res["legal2"].startswith("To analyse it I send Claude (Anthropic)")
+    assert res["legal2"].startswith("I send parts of this project, including bits of code")
     assert res["boton"] == "Accept all 3 and open my Feed"
     assert res["posts"] == ["marca", "primer_paso"]
 
@@ -260,7 +295,12 @@ def test_sin_proyectos_y_saltarla(
         repo.rmdir()
     _agentes(monkeypatch)
     res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "vacio", ancho)
-    assert res["vacio"] and res["rutaALaVista"] and res["usarEsPrincipal"]
+    assert res["tituloInicio"] == "Claude Code ya está conectado."
+    assert (
+        res["vacio"] == "¿Dónde está tu proyecto?"
+        and res["rutaALaVista"]
+        and res["usarEsPrincipal"]
+    )
     assert res["tituloAviso"] == "¿Analizo notas?"
     assert res["guia"] == 1  # la guía, después
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
@@ -271,10 +311,13 @@ def test_sin_claude_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch, claude=False)
     res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0.2), "sinclaude", ancho)
-    assert res["ayuda"] and res["botonInicio"] and res["faltaDicho"] == 1
-    assert res["legalEntero"]
+    # Dice qué hacer y nada más; seguir sin él está a mano.
+    assert res["inicio"] == "Falta Claude Code." and res["codigo"].startswith("https://code.claude")
+    assert res["nadaMas"] == 0 and res["principal"] == "Instalar Claude Code"
+    assert res["botonInicio"] and res["salidaSinClaude"]
+    assert "lo que hablaste no se guarda" in res["legal1"]  # también ha buscado
     assert res["titulo"] == "Tengo tu marca. Faltan los objetivos."
-    assert res["marca"] == 1 and res["objetivos"] == 0
+    assert res["objetivos"] == 0
     assert res["posts"] == ["marca"]
     assert store.list("goals") == []
 
@@ -285,8 +328,8 @@ def test_analisis_fallido_y_otra_vez(tmp_path: Path, monkeypatch: pytest.MonkeyP
     modelo = Modelo(store, ["esto no es JSON", json.dumps(PROPUESTA)], espera=0.2)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "fallo", 390)
     assert res["titulo"] == "Tengo tu marca. Faltan los objetivos."
-    assert "no puedo usar" in res["error"] and res["marca"] == 1
-    assert res["despues"] == "Tu proyecto ya está dentro." and res["objetivos"] == 3
+    assert "no puedo usar" in res["error"]
+    assert res["despues"] == "Tres objetivos para empezar." and res["objetivos"] == 3
 
 
 def test_un_proyecto_sin_marca_recibe_una_propuesta(
@@ -295,10 +338,10 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch)
     marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
-    modelo = Modelo(store, [json.dumps({**PROPUESTA, "marca": marca})], espera=0.2)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=5, marca=json.dumps(marca))
     res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", 390)
-    assert res["rotulo"] == "Marca propuesta" and res["firma"] == "Propuesto por Claude"
-    assert res["antes"] == "Sin marca definida"
+    assert res["rotulo"] == "Marca propuesta por Claude" and res["inicial"] == "B"
+    assert res["sinEsperar"] == 1
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
 
@@ -315,7 +358,7 @@ def test_quien_ya_la_usa_no_la_ve_y_un_proyecto_con_objetivos(
     res = _correr(tmp_path, cfg, ruta, store, modelo, "yausa", ancho)
     assert res["sola"] == 0  # con un proyecto no sale
     assert res["conEnlace"] == 1
-    assert res["antes"] == "Ya tenías 1"
+    assert res["antes"].endswith("al que ya tenías.")
     assert res["despues"] == 0
     assert len(store.list("goals")) == 4
 
@@ -363,6 +406,24 @@ def test_un_proyecto_ya_anadido_no_la_para(
     assert res["objetivos"] == 3 and len(cfg.scopes) == 1
     if caso != "pestanas":
         assert res["titulo"] == "¿Analizo mi-tienda?"
+
+
+def test_dos_proyectos_seguidos_y_respuestas_tardias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si lo que quedó a medias en un proyecto apaga el botón del siguiente, o una respuesta que
+    llega tarde cambia de proyecto o saca a la persona de donde está escribiendo."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    marca = json.dumps({"colores": ["#112233", "#445566"], "fuentes": ["Lora"]})
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2, marca=marca)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "dos", 1280)
+    assert res["sinRestos"] == "" and res["segundo"]
+    assert res["tarde"].startswith("¿Analizo") and "blog" not in res["tarde"].lower()
+    assert res["seguir"] == 0
+    assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
+    assert res["ruta"] == "~/notas"
+    assert res["repite"] == ["Buscando lo que ya tienes…", True]
 
 
 def test_si_aceptar_falla_siempre_hay_salida(

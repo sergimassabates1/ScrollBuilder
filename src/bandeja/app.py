@@ -2163,7 +2163,13 @@ def crear_app(
         *ajustes_proyecto_web.rutas(nucleo),
         # La bienvenida: agentes, proyectos y análisis con marca y objetivos.
         *bienvenida_web.rutas(
-            store, cfg, config_ruta, runner, protegido=protegido, leer_json=_json
+            store,
+            cfg,
+            config_ruta,
+            runner,
+            frena=lambda scope: registro_.frena_run(store, {"scope": scope}),
+            protegido=protegido,
+            leer_json=_json,
         ),
         # Ajustes: el idioma de la app.
         *i18n_web.rutas(cfg, config_ruta, protegido=protegido, leer_json=_json),
