@@ -6,6 +6,7 @@
   const { api, h, poner } = window.SBN;
   const CLAVE = "sb.bienvenida";
   const PLUGIN = "p-lanza-tu-marca";
+  const FILA_MS = 400; // entre lo que se encuentra y lo siguiente
   const LEYENDO_MS = 1200; // lo que se ve «Leyendo» como poco: un parpadeo no se entiende
   const CONSULTA_MS = 1000;
   const POR_PAGINA = 5;
@@ -21,7 +22,7 @@
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", reloj: 0, paso: 0, desde: 0,
+    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
     animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
@@ -67,6 +68,7 @@
     if (!V) return;
     clearTimeout(V.reloj);
     clearTimeout(V.paso);
+    clearTimeout(V.ritmo);
     V.nodo.remove();
     V = null;
     const root = document.getElementById("root");
@@ -85,7 +87,7 @@
   // `deNuevo`: «Comprobar otra vez» no se conforma con lo que se miró hace un momento.
   async function mirarAgentes(scope, deNuevo) {
     const mia = V;
-    if (deNuevo) { V.agentes = null; pintar(); }
+    if (deNuevo) { V.agentes = null; V.resueltas = 0; V.sinRespuesta = false; pintar(); }
     try {
       const r = await api("/api/bienvenida" + (deNuevo ? "?comprobar=1" : scope ? `?scope=${encodeURIComponent(scope)}` : ""));
       if (V !== mia) return;
@@ -97,20 +99,25 @@
       V.sinRespuesta = true;
     }
     pintar();
+    // El botón que pulsó ya no está: al título, que dice cómo ha quedado.
+    if (deNuevo && !V.nodo.contains(document.activeElement)) alTitulo();
   }
 
-  async function retomar(scope) {
-    const mia = V;
-    ir("obra");
+  // Mientras contesta, la persona puede haberse ido a la lista o a otro proyecto: entonces no la mueve.
+  async function retomar(scope, otraVez) {
+    const mia = V, e = V.elegido;
+    const sigueAqui = () => V === mia && V.elegido === e && V.pantalla === /*id*/"obra";
+    if (!otraVez) ir("obra");
     try {
       const r = await api(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
-      if (V !== mia) return;
+      if (V !== mia || V.elegido !== e) return;
       V.sinRed = false;
       V.agentes = r.agentes;
+      if (r.analisis && !sigueAqui()) { V.analisis = r.analisis; pintar(); return; } // en la lista: «Seguir con…»
       if (!r.analisis) { // recargó antes de que arrancara
         // La lista pintada puede ser una copia de antes de añadirlo: se pregunta al PC.
         const hay = (await V.ctx.proyectos()).some((s) => s.id === scope);
-        if (V !== mia) return;
+        if (!sigueAqui()) return;
         if (hay) ir("aviso");
         else { guardar({ paso: "inicio" }); V.elegido = null; ir("inicio"); buscar(); }
         return;
@@ -119,10 +126,10 @@
       pintar();
       seguir();
     } catch (_) {
-      if (V !== mia) return;
+      if (!sigueAqui()) return;
       V.sinRed = true;
       pintar();
-      V.reloj = setTimeout(() => { if (V === mia) retomar(scope); }, CONSULTA_MS * 2);
+      V.reloj = setTimeout(() => { if (sigueAqui()) retomar(scope, true); }, CONSULTA_MS * 2);
     }
   }
 
@@ -238,8 +245,15 @@
     pintar();
   }
 
-  function aLaLista() {
+  // Lo que se estaba escribiendo o esperando en una pantalla no pasa a la siguiente.
+  function soltar() {
     clearTimeout(V.reloj);
+    clearTimeout(V.paso);
+    Object.assign(V, { paso: 0, cambiando: null, texto: "" });
+  }
+
+  function aLaLista() {
+    soltar();
     V.error = "";
     ir(/*id*/"proyectos");
     if (V.lista === null && !V.buscando) buscar(); // al recargar en otra pantalla no se había buscado
@@ -253,7 +267,8 @@
   function elegir(p) {
     const e = V.elegido;
     if (V.analisis && e && (p.ruta === e.ruta || (p.scope && p.scope === e.scope))) { continuar(); return; } // el que ya se está leyendo
-    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false });
+    soltar();
+    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false, marcas: new Map() });
     ir("aviso");
   }
 
@@ -266,6 +281,7 @@
 
   function atras() {
     V.error = "";
+    V.cambiando = null;
     if (V.pantalla === /*id*/"proyectos") ir("inicio");
     else if (V.pantalla === /*id*/"obra" && V.etapa === /*id*/"objetivos" && piezas("marca").length) aEtapa(/*id*/"marca");
     else aLaLista();
@@ -309,16 +325,16 @@
   async function cambiarTitulo(o) {
     const titulo = V.texto.trim();
     if (!titulo || titulo === o.titulo) { V.cambiando = null; pintar(); return; }
-    const mia = V;
+    const mia = V, e = V.elegido;
     try {
       const a = await decidir(o.id, /*id*/"cambiar", titulo);
-      if (V !== mia) return;
+      if (V !== mia || V.elegido !== e) return;
       V.analisis = a;
       V.cambiando = null;
       V.error = "";
-    } catch (e) {
-      if (V !== mia) return;
-      V.error = frase(e);
+    } catch (err) {
+      if (V !== mia || V.elegido !== e) return;
+      V.error = frase(err);
     }
     pintar();
   }
@@ -343,13 +359,18 @@
     V.firma = "";
     pintar(true);
     V.cuerpo.scrollTop = 0;
+    alTitulo();
+  }
+
+  function alTitulo() {
     const t = V.cuerpo.querySelector("h1");
     if (t) t.focus({ preventScroll: true });
   }
 
   function pintar(entra) {
     if (!V) return;
-    const firma = JSON.stringify([V.pantalla, V.etapa, V.agentes, V.sinRespuesta, V.lista, V.errorLista, V.incompleto, V.error, V.ocupado, V.elegido,
+    if (V.pantalla === "inicio") resolver1();
+    const firma = JSON.stringify([V.pantalla, V.etapa, V.resueltas, !!V.ritmo, V.agentes, V.sinRespuesta, V.lista, V.errorLista, V.incompleto, V.error, V.ocupado, V.elegido,
       V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.atascada]);
     if (firma === V.firma) return; // sin cambios no se rehace: ni foco perdido ni piezas que vuelven a emerger
     V.firma = firma;
@@ -364,7 +385,8 @@
     const enTitulo = !!activo && activo.tagName === "H1";
     const cursor = activo && typeof activo.selectionStart === "number" ? [activo.selectionStart, activo.selectionEnd] : null;
     const [cuerpo, pie] = { inicio: inicio, proyectos: proyectos, aviso: aviso, obra: obra }[V.pantalla]();
-    V.cuerpo.className = `bv-cuerpo bv-${enObra ? V.etapa : V.pantalla}${entra === true ? " bv-emerge" : ""}`;
+    const vista = !enObra ? V.pantalla : V.etapa === /*id*/"objetivos" && !acabado() ? "espera" : V.etapa;
+    V.cuerpo.className = `bv-cuerpo bv-${vista}${entra === true ? " bv-emerge" : ""}`;
     poner(V.cuerpo, ...cuerpo);
     poner(V.pie, ...pie);
     V.pie.hidden = !pie.filter(Boolean).length;
@@ -390,7 +412,7 @@
   const emerge = (clave) => { const nuevo = !V.animadas.has(clave); V.animadas.add(clave); return nuevo ? " bv-emerge" : ""; };
 
   // Dibujos propios: los programas de otros van sin su logo.
-  const DIBUJOS = { terminal: /*id*/"M5 7l4 4-4 4M11.5 15.5H17", carpeta: /*id*/"M3.5 6.5h5l1.8 2h8.2v8.5h-15z" };
+  const DIBUJOS = { terminal: /*id*/"M5 7l4 4-4 4M11.5 15.5H17", codigo: /*id*/"M8 6.5L3.5 11 8 15.5M14 6.5l4.5 4.5L14 15.5", carpeta: /*id*/"M3.5 6.5h5l1.8 2h8.2v8.5h-15z" };
   function dibujo(cual) {
     const NS = "http://www.w3.org/2000/svg";
     const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
@@ -407,13 +429,27 @@
     dibujo(icono), h("span", { class: "bv-h-texto" }, h("b", {}, nombre), dato ? h("small", {}, dato) : null),
     bien === null ? girando() : bien ? h("span", { class: "bv-bien", role: "img", "aria-label": /*tr*/"Listo" }, "✓") : null);
 
-  function filaAgente(a) {
-    const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
-    return hallado(a.id, "terminal", a.nombre, a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1), !!a.sesion);
+  const instalados = () => (V.agentes || []).filter((a) => a.instalado);
+  const sinMoverse = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Las filas se resuelven de una en una y en orden, aunque el PC las conteste juntas: se ve cómo lo va encontrando.
+  function resolver1() {
+    if (V.ritmo || V.agentes === null) return;
+    const n = instalados().length;
+    if (V.resueltas > n || (V.resueltas === n && V.lista === null)) return;
+    if (sinMoverse()) { V.resueltas = V.lista === null ? n : n + 1; return; }
+    V.resueltas += 1;
+    const mia = V;
+    V.ritmo = setTimeout(() => { if (V !== mia) return; V.ritmo = 0; pintar(); }, FILA_MS);
   }
 
-  function filaProyectos() {
-    if (V.lista === null) return hallado(/*id*/"proyectos", "carpeta", "Buscando tus proyectos…", "", null);
+  function filaAgente(a) {
+    const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
+    return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1), !!a.sesion);
+  }
+
+  function filaProyectos(espera) {
+    if (espera) return hallado(/*id*/"proyectos", "carpeta", "Buscando tus proyectos…", "", null);
     if (V.errorLista) return hallado(/*id*/"proyectos", "carpeta", "No he podido buscar tus proyectos", "", false);
     const n = V.lista.length;
     if (!n) return hallado(/*id*/"proyectos", "carpeta", "No veo ningún proyecto", "Dime tú en qué carpeta está", false);
@@ -421,18 +457,22 @@
     return hallado(/*id*/"proyectos", "carpeta", n === 1 ? "1 proyecto" : /*tr*/`${n} proyectos`, n > 2 ? /*tr*/`${nombres} y ${n - 2} más` : nombres, true);
   }
 
+  // Siempre a mano donde se haya buscado, haya Claude Code o no.
+  const loMirado = () => plegado("mirado", "Qué he mirado", "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos.");
+
   function faltaClaude() {
     const c = claude();
+    const otraVez = () => mirarAgentes(null, true);
     return [[
       ...titulo(c.instalado ? "Falta iniciar sesión en Claude Code." : "Falta Claude Code.", "Es quien lee tu proyecto y propone tus objetivos."),
-      h("div", { class: "bv-falta" }, ...(c.instalado
-        ? [h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login")]
-        : [h("p", {}, "Instálalo, inicia sesión y vuelve aquí."),
-          h("a", { href: "https://code.claude.com/docs/en/overview", target: "_blank", rel: "noopener noreferrer" }, "Cómo instalar Claude Code")])),
+      c.instalado ? h("div", { class: "bv-falta" }, h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login")) : null,
     ], [
-      boton("Comprobar otra vez", () => mirarAgentes(null, true), { pri: true, f: /*id*/"comprobar" }),
+      ...(c.instalado ? [boton("Comprobar otra vez", otraVez, { pri: true, f: /*id*/"comprobar" })]
+        : [h("a", { class: "bv-boton", href: "https://code.claude.com/docs/en/overview", target: "_blank", rel: "noopener noreferrer" }, "Instalar Claude Code"),
+          boton("Ya lo tengo, comprobar", otraVez, { f: /*id*/"comprobar" })]),
       boton("Seguir sin Claude Code", aLaLista, { f: /*id*/"seguir" }),
       nota("Sin él puedo sacar tu marca, pero no los objetivos."),
+      loMirado(),
     ]];
   }
 
@@ -441,24 +481,27 @@
     if (V.sinRespuesta) return [[logo, ...titulo("No puedo mirar tu ordenador."), error("Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo.")],
       [boton("Comprobar otra vez", () => { mirarAgentes(null, true); if (V.errorLista) buscar(); }, { pri: true, f: /*id*/"comprobar" })]];
     if (V.agentes !== null && sinClaude()) return faltaClaude();
-    const vistos = (V.agentes || []).filter((a) => a.instalado);
+    const vistos = instalados();
     const c = claude();
-    const buscando = V.agentes === null || V.lista === null;
+    // La última también se ve un momento antes de cambiar el título.
+    const buscando = V.agentes === null || V.resueltas <= vistos.length || !!V.ritmo;
     const hay = !!V.lista && V.lista.length > 0;
     let cabeza;
-    if (buscando) cabeza = titulo("Buscando lo que ya tienes…", "Miro en este ordenador. Son unos segundos.");
+    if (buscando) cabeza = titulo("Buscando lo que ya tienes…", "Miro en tu ordenador. Son unos segundos.");
     else {
       const texto = !c || !c.sesion ? "Esto es lo que he encontrado." : hay && vistos.every((a) => a.sesion) ? "Ya está todo conectado." : "Claude Code ya está conectado.";
-      cabeza = titulo(texto, hay && c && c.sesion ? "He encontrado tu cuenta y tus proyectos en este ordenador." : hay ? "He encontrado tus proyectos en este ordenador." : "Ahora dime cuál es tu proyecto.");
+      cabeza = titulo(texto, hay && c && c.sesion ? "He encontrado tu cuenta y tus proyectos en tu ordenador." : hay ? "He encontrado tus proyectos en tu ordenador." : "Ahora dime cuál es tu proyecto.");
     }
     return [[
       logo, ...cabeza,
-      h("ul", { class: "bv-filas", "aria-label": "Lo que hay en tu ordenador" },
-        ...(V.agentes === null ? [hallado("agentes", "terminal", "Buscando tu cuenta…", "", null)] : vistos.map(filaAgente)), filaProyectos()),
+      h("div", { class: "bv-hallados" }, h("ul", { class: "bv-filas", "aria-label": "Lo que hay en tu ordenador" },
+        ...(V.resueltas ? vistos.slice(0, V.resueltas).map(filaAgente) : [hallado("agentes", "terminal", "Buscando tu cuenta…", "", null)]),
+        filaProyectos(V.agentes === null || V.resueltas <= vistos.length))),
       h("p", { class: "bv-oculto", role: "status" }, buscando ? "" : "Búsqueda terminada."),
     ], [
       boton("Elegir un proyecto", aLaLista, { pri: true, f: /*id*/"elegir", apagado: buscando }),
-      plegado("mirado", "Qué he mirado", "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos."),
+      nota("Buscar no envía nada de tus proyectos."),
+      loMirado(),
     ]];
   }
 
@@ -470,7 +513,6 @@
     if (dias < 1) return /*tr*/"hoy";
     return dias === 1 ? "ayer" : `hace ${dias} días`;
   }
-  const FUENTES = { claude: "Claude Code", codex: "Codex", git: "git" };
 
   // Para buscar: sin mayúsculas ni tildes.
   const llano = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -478,7 +520,7 @@
   const fila = (p, n) => h("li", {},
     h("button", { class: "bv-proyecto", type: "button", "data-f": `proyecto-${n}`, onclick: () => elegir(p) },
       h("span", { class: "bv-p-nombre" }, h("b", {}, p.nombre), h("small", {}, p.corta)),
-      h("span", { class: "bv-p-dato" }, h("span", {}, hace(p.ultimo)), h("small", {}, (p.fuentes || []).map((f) => FUENTES[f] || f).join(" · ")))));
+      h("span", { class: "bv-p-dato" }, hace(p.ultimo))));
 
   // Cinco por página. Escribir o pasar de página solo cambia las filas y el recuento: el foco y el cursor se quedan.
   function listaProyectos() {
@@ -526,16 +568,17 @@
     const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.texto });
     caja.addEventListener("input", () => { V.texto = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const otra = h("details", { class: "bv-otra", open: vacia },
-      h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"),
-      h("div", {}, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: vacia, f: /*id*/"usar" })));
+    const campo = h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: vacia, f: /*id*/"usar" }));
+    const otra = vacia ? campo : h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"), campo);
+    otra.addEventListener("toggle", () => { if (V) { if (otra.open) V.abiertos.add("otra"); else V.abiertos.delete("otra"); } });
     if (!V.ctx.puedeAnadir) otra.hidden = true;
     let lista;
     if (V.lista === null) lista = h("p", { role: "status", class: "bv-buscando" }, girando(), "Buscando en tu ordenador… (unos segundos)");
-    else if (vacia) lista = nota("No veo ningún proyecto. Escribe la ruta de su carpeta o empieza sin proyecto.");
+    else if (vacia) lista = null;
     else lista = listaProyectos();
     return [[
-      ...titulo("Selecciona 1 proyecto", V.lista && V.lista.length ? "Primero los tuyos, del más reciente al más antiguo." : null),
+      ...(vacia ? titulo("¿Dónde está tu proyecto?", "Escribe la ruta de su carpeta o empieza sin proyecto.")
+        : titulo("Selecciona 1 proyecto", V.lista ? "Primero los tuyos, del más reciente al más antiguo." : null)),
       error(V.errorLista),
       lista,
       V.incompleto ? nota("No me ha dado tiempo a mirar todo: si falta, escribe la ruta.") : null,
@@ -553,8 +596,8 @@
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, "Envío partes de este proyecto a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
-      plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora, e intento tachar claves y correos (puedo fallar)."),
+      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),
     ], [boton(V.ocupado ? "Empezando…" : "Analizar", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
@@ -598,7 +641,7 @@
     const queEs = que && que.estado === "listo" ? que.texto : V.analisis.descripcion;
     return [[
       logoDe(m),
-      h("small", { class: "bv-rotulo" }, m.origen === "propuesta" ? "Marca propuesta por Claude" : "Tu marca"),
+      m.origen === "propuesta" ? h("small", { class: "bv-rotulo" }, "Marca propuesta por Claude") : null,
       ...titulo(m.nombre),
       queEs ? h("p", { class: "bv-que" }, queEs) : null,
       h("ul", { class: "bv-colores", "aria-label": "Colores" }, ...coloresDe(m).map((c) => {
@@ -606,9 +649,8 @@
         punto.style.background = c;
         return h("li", {}, punto);
       })),
-      (m.fuentes || []).length ? h("p", { class: "bv-nota bv-letras" }, /*tr*/`Letra: ${m.fuentes.join(" · ")}`) : null,
     ], [
-      boton("Ver mis objetivos", () => aEtapa(/*id*/"objetivos"), { pri: true, f: /*id*/"objetivos" }),
+      boton(V.analisis.estado === "fallo" ? "Continuar" : "Ver mis objetivos", () => aEtapa(/*id*/"objetivos"), { pri: true, f: /*id*/"objetivos" }),
       enCurso() ? h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : "Los estoy preparando.") : null,
     ]];
   }
@@ -644,11 +686,11 @@
             const caja = V.nodo.querySelector('[data-f="titulo"]');
             if (caja) caja.focus();
           } }, "Cambiar"),
-          // En el móvil el motivo sale cortado: «Ver» lo abre entero.
+          // En el móvil el motivo se abre al pedirlo.
           o.porque ? h("button", { class: "bv-enlace bv-ver", type: "button", "aria-expanded": String(abierto), "data-f": `ver-${o.id}`, onclick: () => {
             if (abierto) V.abiertos.delete(o.id); else V.abiertos.add(o.id);
             pintar();
-          } }, abierto ? "Ver menos" : "Ver") : null));
+          } }, abierto ? "Ver menos" : "Ver por qué") : null));
     }
     const fila = h("li", { class: `bv-objetivo${casilla.checked ? "" : /*id*/" sin"}${V.abiertos.has(o.id) ? /*id*/" abierto" : ""}${emerge(o.id)}` },
       h("label", { class: "bv-casilla" }, casilla), medio);

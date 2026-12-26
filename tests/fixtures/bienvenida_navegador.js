@@ -102,6 +102,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator(".bv").waitFor();
     if (caso === "recorrido") { // busca sola: sin pulsar nada
       await p.locator('[data-hallado="proyectos"] .bv-giro').waitFor();
+      await p.locator('[data-hallado="codex"]').waitFor();
+      out.altoAntes = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
       out.tituloBusca = await titulo();
       out.espera = await p.locator(principal).isDisabled();
       await foto("0-buscando");
@@ -109,7 +111,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="elegir"]:enabled, [data-f="comprobar"]').waitFor();
     out.guia = await p.locator(".pu").count();
     out.botonInicio = await aLaVista(principal);
-    if (caso !== "sinclaude") out.legal1 = await p.locator(".bv-plegado p").evaluate((n) => n.textContent);
+    out.legal1 = await p.locator(".bv-plegado p").evaluate((n) => n.textContent);
   }
 
   if (caso === "lista") {
@@ -176,6 +178,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     const vistas = {};
     out.tituloInicio = await titulo();
     out.hallados = await p.locator("[data-hallado]").evaluateAll((l) => l.map((n) => n.dataset.hallado));
+    out.altoDespues = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
     out.atrasInicio = await p.locator(".bv-atras").isVisible();
     await foto("1-encontrado");
     juntar(vistas, await medidas());
@@ -205,7 +208,6 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     // La marca detectada no espera a los objetivos.
     await p.locator(".bv-marca .bv-logo").waitFor();
     out.marcaAntes = await p.locator(".bv-pie .bv-nota").innerText();
-    out.letra = await p.locator(".bv-letras").innerText();
     out.colores = await p.locator(".bv-color").count();
     out.botonMarca = await aLaVista(principal);
     await foto("5-marca");
@@ -221,7 +223,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("6-pensando");
     await p.reload();
     await listo();
-    out.trasRecargar = await p.locator(".bv-cuerpo.bv-objetivos").count() ? "objetivos" : "otra";
+    out.trasRecargar = await titulo();
     await p.locator('[data-f="aceptar"]').waitFor();
     await p.locator(".bv-objetivo input").nth(2).waitFor();
     out.botonFinal = await aLaVista(principal);
@@ -232,10 +234,11 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     juntar(vistas, await medidas());
     out.medidas = vistas;
     if (ancho === "390") {
-      const cortado = () => p.locator(".bv-porque").first().evaluate((n) => n.scrollHeight > n.clientHeight + 1);
-      const antes = await cortado();
+      const visto = () => p.locator(".bv-porque").first().isVisible();
+      const antes = await visto();
       await p.locator('.bv-objetivo [data-f^="ver-"]').first().click();
-      out.ver = [antes, await cortado()];
+      out.ver = [antes, await visto()];
+      await foto("7b-por-que");
       await p.locator('.bv-objetivo [data-f^="ver-"]').first().click();
     }
     out.falta = await p.locator(".bv-plegado p").evaluate((n) => n.textContent);
@@ -329,7 +332,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("sin-proyectos-1");
     await p.locator('[data-f="elegir"]').click();
     await p.locator(".bv-ruta").waitFor();
-    out.vacio = (await p.locator(".bv-nota").first().innerText()).startsWith("No veo ningún proyecto");
+    out.vacio = await titulo();
     out.rutaALaVista = await aLaVista(".bv-ruta");
     out.usarEsPrincipal = await p.locator('[data-f="usar"]').evaluate((n) => n.classList.contains("bv-boton"));
     await foto("sin-proyectos");
@@ -351,11 +354,13 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   if (caso === "sinclaude" || caso === "fallo") {
     if (caso === "sinclaude") {
       out.inicio = await titulo();
-      out.codigo = await p.locator(".bv-falta code, .bv-falta a").innerText();
+      out.codigo = await p.locator(".bv-pie a").getAttribute("href");
       out.nadaMas = await p.locator("[data-hallado]").count();
       out.principal = await boton();
       out.salidaSinClaude = await aLaVista('[data-f="seguir"]');
       await foto("sin-claude-1");
+      await p.locator('[data-f="comprobar"]').click();
+      await p.waitForFunction(() => document.activeElement.tagName === "H1");
     }
     await abrirTienda();
     await p.locator('[data-f="analizar"]').click();
@@ -427,6 +432,43 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.reload();
     await listo();
     out.otraVez = await p.locator(".bv").count();
+  }
+
+  if (caso === "dos") { // dos proyectos seguidos, y respuestas que llegan cuando ya está en otra cosa
+    await abrirTienda();
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    await p.locator('.bv-o-pie button[aria-label^="Cambiar"]').first().click();
+    await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="atras"]').click();
+    out.sinRestos = await p.locator('[data-f="ruta"]').inputValue();
+    await p.locator(".bv-proyecto", { hasText: "blog" }).click();
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    out.segundo = await p.locator(principal).isEnabled();
+    // Recarga con la respuesta lenta, vuelve a la lista y elige el otro.
+    let soltar;
+    const espera = new Promise((ok) => { soltar = ok; });
+    await p.route("**/api/bienvenida?scope=*", async (r) => { const x = await r.fetch(); await espera; await r.fulfill({ response: x }); });
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="atras"]').click();
+    await p.locator(".bv-proyecto", { hasText: "Barro" }).or(p.locator(".bv-proyecto", { hasText: "mi-tienda" })).first().click();
+    soltar();
+    await p.waitForTimeout(500);
+    out.tarde = await titulo();
+    await p.locator('[data-f="atras"]').click();
+    out.seguir = await p.locator('[data-f="continuar"]').count();
+    await p.unroute("**/api/bienvenida?scope=*");
+    // Sin red: escribir en la lista no se interrumpe.
+    await p.route("**/api/bienvenida?scope=*", (r) => r.abort());
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="otra"]').click();
+    await p.locator('[data-f="ruta"]').fill("~/notas");
+    await p.waitForTimeout(2600);
+    out.escribiendo = [await titulo(), await p.locator('[data-f="ruta"]').inputValue(), await p.evaluate(() => document.activeElement.dataset.f)];
   }
 
   if (caso === "pestanas") {
