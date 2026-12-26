@@ -349,7 +349,7 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     assert res["rotulo"] == "Marca propuesta por Claude" and res["inicial"] == "B"
     assert res["sinEsperar"] == 1
     # El logo dibujado llega solo, se dice de quién es y se puede pedir otro.
-    assert res["dibujo"].startswith("Logo dibujado por Claude") and res["otroLogo"]
+    assert res["dibujo"].startswith("Marca propuesta por Claude") and res["otroLogo"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
 

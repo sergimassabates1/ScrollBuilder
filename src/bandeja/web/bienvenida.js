@@ -622,7 +622,7 @@
   function delLogo(m) {
     if (!m.logo) return dibujando() ? h("p", { class: "bv-nota bv-dibujo", role: "status" }, "Dibujando un logo…") : null;
     if (!m.dibujado) return null;
-    return h("p", { class: "bv-nota bv-dibujo" }, "Logo dibujado por Claude",
+    return h("p", { class: "bv-nota bv-dibujo" }, m.origen === "propuesta" ? "Marca propuesta por Claude" : "Logo dibujado por Claude",
       boton(dibujando() ? "Dibujando otro…" : "Otro logo", () => otroLogo(m), { f: /*id*/"otro-logo", apagado: dibujando() }));
   }
 
@@ -633,7 +633,7 @@
     return [[
       logoDe(m),
       delLogo(m),
-      h("small", { class: "bv-rotulo" }, m.origen === "propuesta" ? "Marca propuesta por Claude" : "Tu marca"),
+      m.dibujado && m.origen === "propuesta" ? null : h("small", { class: "bv-rotulo" }, m.origen === "propuesta" ? "Marca propuesta por Claude" : "Tu marca"),
       ...titulo(m.nombre),
       queEs ? h("p", { class: "bv-que" }, queEs) : null,
       h("ul", { class: "bv-colores", "aria-label": "Colores" }, ...coloresDe(m).map((c) => {
