@@ -80,8 +80,10 @@ def test_foco_y_veto_deciden_que_arranca(m: Mundo) -> None:
 
 def test_solo_lo_prioritario_deja_esperando_a_lo_demas(m: Mundo) -> None:
     """Si no se mira, se gasta en lo secundario; si no mira la cadena, lo urgente no llega nunca."""
-    m.tarea("URGENTE", priority=1, blockedBy=["PASO"])
+    m.tarea("URGENTE", priority=1, blockedBy=["MEDIO"])
+    m.tarea("MEDIO", priority=4, blockedBy=["PASO"])
     m.tarea("PASO", priority=4)
+    m.tarea("YA", priority=1, status="done", blockedBy=["NORMAL"])  # cerrada: no tira de nada
     m.tarea("ALTA", priority=2)
     m.tarea("NORMAL", priority=3)
     m.tarea("SIN", goal=None)
@@ -89,7 +91,12 @@ def test_solo_lo_prioritario_deja_esperando_a_lo_demas(m: Mundo) -> None:
     assert "NORMAL" not in _motivos(m)  # el de otro proyecto no cuenta
     bloqueos.fijar_prioritarias(m.store, "web", True, m.ahora, "yo")
     motivo = "este proyecto va solo con lo prioritario"
-    assert _motivos(m) == {"URGENTE": "espera a PASO «Tarea PASO»", "NORMAL": motivo, "SIN": motivo}
+    assert _motivos(m) == {
+        "URGENTE": "espera a MEDIO «Tarea MEDIO»",
+        "MEDIO": "espera a PASO «Tarea PASO»",
+        "NORMAL": motivo,
+        "SIN": motivo,
+    }
     m.pasada()
     assert sorted(m.sesiones("task")) == ["ALTA", "PASO"]
     bloqueos.fijar_prioritarias(m.store, "web", False, m.ahora, "yo")
@@ -670,6 +677,30 @@ def test_una_tarea_automatica_no_levanta_foco_veto_ni_pausa(
     """Si un campo cualquiera le quita el freno a una tarea, arranca lo que la persona paró."""
     with pytest.raises(ValueError, match="lo decide la persona"):
         cli_tablero._comprobar_manos(frenado.store, lote)
+
+
+@pytest.mark.parametrize(
+    "lote",
+    [
+        [_escribir("tasks", "BAJA", priority=1)],
+        [
+            _escribir(
+                "tasks", "N", "set", scope="web", priority=1, status="pending", blockedBy=["BAJA"]
+            )
+        ],
+        [_escribir("config", "niveles", "set", niveles={})],
+    ],
+)
+def test_una_tarea_automatica_no_se_salta_solo_lo_prioritario(
+    frenado: Mundo, lote: list[dict[str, Any]]
+) -> None:
+    """Si puede, sube la prioridad de lo que la persona dejó esperando y se gasta en ello."""
+    frenado.tarea("BAJA", priority=3)
+    bloqueos.fijar_prioritarias(frenado.store, "web", True, frenado.ahora, "yo")
+    assert main(["tablero", "batch", "--data", json.dumps(lote)]) == 2
+    assert bloqueos.solo_prioritarias(frenado.store) == {"web"}
+    baja = frenado.store.get("tasks", "BAJA")
+    assert baja and baja["data"]["priority"] == 3
 
 
 @pytest.mark.parametrize(

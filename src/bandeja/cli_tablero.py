@@ -53,7 +53,14 @@ from bandeja import (
 )
 from bandeja.mcp_bandeja import ENV_SESION
 from bandeja.store import Doc, Store, VersionConflict, _mezclar
-from bandeja.tareas import bloquea_a_otras, es_ia, espera_al_usuario, estado
+from bandeja.tareas import (
+    bloquea_a_otras,
+    desbloquean_prioritaria,
+    es_ia,
+    es_prioritaria,
+    espera_al_usuario,
+    estado,
+)
 from bandeja.volcado import huella, importar, volcar
 
 CONFLICTO = 3
@@ -344,10 +351,11 @@ def _comprobar_espera(
 
 
 def _comprobar_frenos(store: Store, writes: list[Any], propias: set[Any]) -> None:
-    """Una tarea automática no levanta el foco, un veto ni una pausa, toque el campo que toque
-    (área, objetivo, texto, `blockedBy`, el padre de un objetivo…): se comparan antes y después de
-    sus escrituras las tareas que luego pueda arrancar Claude (ni de la persona ni cerradas). Las
-    suyas cuentan también cerradas, porque las puede reabrir."""
+    """Una tarea automática no levanta el foco, un veto, una pausa ni «solo lo prioritario»,
+    toque el campo que toque (área, objetivo, texto, prioridad, `blockedBy`, el padre de un
+    objetivo…): se comparan antes y después de sus escrituras las tareas que luego pueda arrancar
+    Claude (ni de la persona ni cerradas). Las suyas cuentan también cerradas, porque las puede
+    reabrir."""
     if not any(isinstance(w, dict) and w.get("collection") in ("tasks", "goals") for w in writes):
         return
     antes = {c: {d["id"]: d["data"] for d in store.list(c)} for c in ("tasks", "goals")}
@@ -364,13 +372,23 @@ def _comprobar_frenos(store: Store, writes: list[Any], propias: set[Any]) -> Non
     _comprobar_espera(antes["tasks"], despues["tasks"], propias)
     vigentes, _ = directivas.leer_con_ilegibles(store)
     pausa = bloqueos.leer(store)
-    if not vigentes and not pausa.scopes:
+    solo_prio = bloqueos.solo_prioritarias(store)
+    if not vigentes and not pausa.scopes and not solo_prio:
         return
 
     def mirar(tablas: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
         tasks = {i: {**d, "id": i} for i, d in tablas["tasks"].items()}
         vista = directivas.vista(vigentes, tablas["goals"], tasks)
-        return {i: _frenos(vista, pausa, t) for i, t in tasks.items()}
+        libres = desbloquean_prioritaria(tasks) if solo_prio else set()
+        return {
+            i: _frenos(vista, pausa, t)
+            | (
+                {"solo lo prioritario"}
+                if t.get("scope") in solo_prio and not es_prioritaria(t) and i not in libres
+                else set()
+            )
+            for i, t in tasks.items()
+        }
 
     queda = mirar(despues)
     for tid, frenos in mirar(antes).items():
@@ -379,8 +397,9 @@ def _comprobar_frenos(store: Store, writes: list[Any], propias: set[Any]) -> Non
             continue
         if frenos - queda[tid]:
             raise ValueError(
-                f"tasks/{tid}: con este cambio dejaría de estar frenada por el foco, un veto o "
-                "una pausa, y eso lo decide la persona; anótalo y que lo decida"
+                f"tasks/{tid}: con este cambio dejaría de estar frenada por el foco, un veto, "
+                "una pausa o «solo lo prioritario», y eso lo decide la persona; anótalo y que lo "
+                "decida"
             )
 
 

@@ -573,7 +573,7 @@ class _Foto:
 
     @cached_property
     def desbloqueadoras(self) -> set[str]:
-        return desbloquean_prioritaria(self.tablero.tasks)
+        return tareas.desbloquean_prioritaria(self.tablero.tasks)
 
     @cached_property
     def tope_tarea(self) -> int:
@@ -693,29 +693,6 @@ class _Foto:
         return instante_o_none(run.get("endedAt")) if run.get("status") == "failed" else None
 
 
-PRIORITARIA = 2  # 1 (urgente) o 2 (alta); 3, 4 o sin prioridad es secundaria
-_ABIERTAS = ("pending", "frontier", "blocked-question", "running")
-
-
-def es_prioritaria(task: Mapping[str, Any]) -> bool:
-    p = task.get("priority")
-    return type(p) is int and p <= PRIORITARIA
-
-
-def desbloquean_prioritaria(tasks: Mapping[str, Mapping[str, Any]]) -> set[str]:
-    """Las que alguna prioritaria abierta espera (directa o en cadena): con «solo lo prioritario»
-    también arrancan, o la prioritaria no empezaría nunca."""
-    frontera = [i for i, t in tasks.items() if es_prioritaria(t) and estado(t) in _ABIERTAS]
-    vistas: set[str] = set()
-    while frontera:
-        espera = tasks.get(frontera.pop(), {}).get("blockedBy")
-        for b in espera if isinstance(espera, list) else []:
-            if isinstance(b, str) and b not in vistas and b in tasks:
-                vistas.add(b)
-                frontera.append(b)
-    return vistas
-
-
 def _foto(store: Store, ahora: datetime) -> _Foto:
     sesiones = {d["id"]: d["data"] for d in store.list("sessions")}
     de_tarea: dict[str, list[str]] = {}
@@ -823,7 +800,7 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
         return i18n.t("este proyecto está centrado en {0}").format(nombres), tareas.APARCADA
     if (
         task.get("scope") in foto.solo_prio
-        and not es_prioritaria(task)
+        and not tareas.es_prioritaria(task)
         and task["id"] not in foto.desbloqueadoras
     ):
         return i18n.t("este proyecto va solo con lo prioritario"), tareas.APARCADA
