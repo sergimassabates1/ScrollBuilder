@@ -771,6 +771,7 @@ def test_un_logo_corriente_se_reescribe() -> None:
     )
     limpio = logo_dibujado.limpiar(f"Aquí va:\n```svg\n{_MARCO.format(dentro)}\n```").decode()
     assert limpio.startswith("<svg") and limpio.endswith("</svg>")
+    assert "dasharray" not in limpio  # con guiones diminutos el navegador se cuelga
     assert 'd="M20 60 q15-20 30 0t30 0"' in limpio and "rotate(-8 50 50)" in limpio
 
 
@@ -791,6 +792,8 @@ def test_un_logo_corriente_se_reescribe() -> None:
         '<foreignObject><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>',
         '<rect xmlns="http://example.com/otro" width="9" height="9"/>',
         '<g transform="translate(1) url(x)"><rect width="9" height="9"/></g>',
+        '<circle cx="50" cy="50" r="5000"/>',
+        '<path d="M0 0 L99999 5"/>',
         "<g>" * 9 + _FONDO + "</g>" * 9,
         _FONDO * 60,
         f"{_FONDO}hola",
@@ -801,6 +804,16 @@ def test_un_logo_corriente_se_reescribe() -> None:
 def test_un_svg_con_otra_cosa_se_rechaza_entero(dentro: str) -> None:
     with pytest.raises(ValueError):
         logo_dibujado.limpiar(_MARCO.format(dentro))
+
+
+def test_un_giro_que_no_encaja_se_rechaza_al_momento() -> None:
+    """Con un patrón ambiguo, 165 caracteres paraban la app medio minuto."""
+    n = "9" * 900
+    malo = f"translate({n} {n} {n})" * 4 + "x"
+    antes = time.perf_counter()
+    with pytest.raises(ValueError):
+        logo_dibujado.limpiar(_MARCO.format(f'<g transform="{malo}">{_FONDO}</g>'))
+    assert time.perf_counter() - antes < 1
 
 
 def test_un_svg_con_entidades_u_otro_marco_se_rechaza() -> None:
@@ -835,7 +848,9 @@ def test_sin_logo_se_dibuja_uno_y_se_puede_pedir_otro(tmp_path: Path) -> None:
 
     class Dibuja:
         def __init__(self) -> None:
-            self.logos = ["<svg>malo</svg>", _MARCO.format(_FONDO), "malo", "malo", otro]
+            uno = _MARCO.format(_FONDO)
+            # Repetir el mismo dibujo cuenta como fallo.
+            self.logos = ["<svg>malo</svg>", uno, "malo", uno, uno, otro]
             self.pedidos: list[str] = []
             self.sigue = asyncio.Event()
 
@@ -873,6 +888,18 @@ def test_sin_logo_se_dibuja_uno_y_se_puede_pedir_otro(tmp_path: Path) -> None:
         await motor.esperar_logo("web")
         assert marca()["logo"] != primero["logo"]
         assert "quiere otro" in modelo.pedidos[-1] and "<rect" in modelo.pedidos[-1]
+        # Repetir el análisis no tira el dibujo ni paga otro.
+        dibujado = marca()["logo"]
+        motor.analizar("web")
+        await motor.esperar("web")
+        assert marca()["logo"] == dibujado and motor.logo("web") is not None
+        assert not modelo.logos and len(modelo.pedidos) == 6
+        # Si entre tanto aparece uno propio, manda ese.
+        (repo / "logo.png").write_bytes(PNG)
+        a = await motor.otro_logo("web")
+        propio = a["piezas"][0]["marca"]
+        assert not a["dibujando"] and not propio["dibujado"] and propio["logo"] != dibujado
+        (repo / "logo.png").unlink()
         # El suyo no se toca.
         motor.analizar("con")
         await motor.esperar("con")

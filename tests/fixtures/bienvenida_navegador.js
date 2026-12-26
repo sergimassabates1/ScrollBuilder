@@ -309,16 +309,35 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="analizar"]').click();
     await p.locator('[data-f="objetivos"]').waitFor();
     out.sinEsperar = await p.locator(".bv-pie .bv-nota").count(); // aún se preparan los objetivos
-    out.rotulo = await p.locator(".bv-marca .bv-rotulo").innerText();
+    out.rotulo = await p.locator(".bv-marca .bv-dibujo span").innerText();
     out.inicial = await p.locator(".bv-marca .bv-inicial").innerText();
+    // Que llegue el logo no mueve nada: ni el logo, ni el nombre, ni el botón.
+    const sitios = () => p.evaluate(() => [".bv-logo", "h1", ".bv-pie .bv-boton"].map((s) => Math.round(document.querySelector(`.bv ${s}`).getBoundingClientRect().top)));
+    await p.waitForTimeout(300); // la pantalla acaba de emerger
+    out.antes = await sitios();
     await foto("sin-marca");
     await p.locator(".bv-marca img.bv-logo").waitFor();
     out.dibujo = await p.locator(".bv-dibujo").innerText();
+    out.despues = await sitios();
     await foto("logo-dibujado");
     const viejo = await p.locator(".bv-marca img.bv-logo").getAttribute("src");
+    // Una consulta de antes de pedir otro contesta mientras se pide: no es que haya fallado.
+    await p.route("**/api/bienvenida?scope=*", async (r) => { const x = await r.fetch(); await new Promise((ok) => setTimeout(ok, 600)); await r.fulfill({ response: x }); });
+    await p.route("**/api/bienvenida/logo/*", async (r) => { if (r.request().method() === "POST") await new Promise((ok) => setTimeout(ok, 1200)); await r.continue(); });
+    await p.waitForRequest("**/api/bienvenida?scope=*");
     await p.locator('[data-f="otro-logo"]').click();
     await p.waitForFunction((v) => { const n = document.querySelector(".bv-marca img.bv-logo"); return n && n.getAttribute("src") !== v; }, viejo);
     out.otroLogo = await p.locator(".bv-marca img.bv-logo").evaluate((n) => n.complete || n.decode().then(() => true));
+    out.linea = await p.locator(".bv-dibujo").innerText();
+    await p.unroute("**/api/bienvenida?scope=*");
+    await p.unroute("**/api/bienvenida/logo/*");
+    await p.locator(principal).waitFor();
+    await p.waitForFunction(() => !document.querySelector(".bv-pie .bv-nota"));
+    const quieto = await sitios();
+    await p.locator('[data-f="otro-logo"]').click(); // al modelo ya no le queda ninguno
+    await p.locator(".bv-dibujo", { hasText: "No me ha salido." }).waitFor();
+    out.trasFallar = JSON.stringify(await sitios()) === JSON.stringify(quieto);
+    await foto("logo-fallido");
     await aObjetivos();
     await p.locator(principal).click();
     await p.locator(".bv-post").first().waitFor();
@@ -498,6 +517,21 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="atras"]').click();
     out.repite = [await titulo(), await p.locator('[data-f="elegir"]').isDisabled()];
     acaba();
+    await p.locator('[data-f="elegir"]:enabled').waitFor();
+    // Lo mismo desde el principio, con la primera pantalla ya vista.
+    await p.unroute("**/api/bienvenida/proyectos");
+    await p.route("**/api/bienvenida/proyectos", (r) => r.abort());
+    await p.goto(`${base}?bienvenida`);
+    await p.locator('[data-f="elegir"]:enabled').click();
+    await p.locator('[data-f="buscar"]').waitFor();
+    await p.unroute("**/api/bienvenida/proyectos");
+    let fin;
+    const otra = new Promise((ok) => { fin = ok; });
+    await p.route("**/api/bienvenida/proyectos", async (r) => { const x = await r.fetch(); await otra; await r.fulfill({ response: x }); });
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator('[data-f="atras"]').click();
+    out.desdeElPrincipio = [await titulo(), await p.locator('[data-f="elegir"]').isDisabled()];
+    fin();
     await p.locator('[data-f="elegir"]:enabled').waitFor();
   }
 

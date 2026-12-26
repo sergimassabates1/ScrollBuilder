@@ -345,18 +345,21 @@ def test_analisis_fallido_y_otra_vez(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert res["despues"] == "Tres objetivos para empezar." and res["objetivos"] == 3
 
 
+@pytest.mark.parametrize("ancho", [375, 1280])
 def test_un_proyecto_sin_marca_recibe_una_propuesta(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch)
     marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
-    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=5, marca=json.dumps(marca))
-    res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", 390)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=9, marca=json.dumps(marca))
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", ancho)
     assert res["rotulo"] == "Marca propuesta por Claude" and res["inicial"] == "B"
     assert res["sinEsperar"] == 1
     # El logo dibujado llega solo, se dice de quién es y se puede pedir otro.
     assert res["dibujo"].startswith("Marca propuesta por Claude") and res["otroLogo"]
+    assert "No me ha salido" not in res["linea"]
+    assert res["antes"] == res["despues"] and res["trasFallar"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
 
@@ -438,7 +441,7 @@ def test_dos_proyectos_seguidos_y_respuestas_tardias(
     assert res["seguir"] == 0
     assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
     assert res["ruta"] == "~/notas"
-    assert res["repite"] == ["Buscando lo que ya tienes…", True]
+    assert res["repite"] == ["Buscando lo que ya tienes…", True] == res["desdeElPrincipio"]
 
 
 def test_si_aceptar_falla_siempre_hay_salida(

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from xml.etree import ElementTree as ET
 
 SVG_MAX = 12_000
+NUMERO_MAX = 1000  # el marco es de 100: nada útil queda más lejos
 FORMAS_MAX = 40
 HONDO_MAX = 4
 _NS = "{http://www.w3.org/2000/svg}"
@@ -25,16 +26,18 @@ Responde SOLO con un SVG, sin texto antes ni después y sin bloque de código. R
   que lo llene con el color principal. Sin esquinas redondeadas: se recortan después.
 - Encima, UN símbolo que diga qué hace el proyecto: un objeto o una idea propia, no una letra ni un
   engranaje, una bombilla o un cohete. Centrado, entre 20 y 80, y que se entienda a 24 píxeles.
-- Plano y geométrico, como el icono de una buena app: de 1 a 6 formas grandes, trazos de 6 o más,
-  dos o tres colores planos con mucho contraste con el fondo.
+- Plano y geométrico, como el icono de una buena app: de 1 a 4 formas grandes, trazos de 6 o más,
+  dos o tres colores planos con mucho contraste con el fondo. Cada forma significa algo: nada de
+  puntos ni adornos sueltos.
 - Solo estas formas: g, path, circle, ellipse, rect, line, polygon y polyline. Colores en #rrggbb.
   Nada de texto, degradados, filtros, estilos, clases, enlaces ni imágenes."""
 
-_NUM = r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d{1,2})?"
+# Una sola forma de leer cada número: con dos, un texto largo que no encaja tarda minutos en fallar.
+_NUM = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
 _NUMERO = re.compile(_NUM)
 _COLOR = re.compile(r"none|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}")
-_TRAZADO = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9\s,.+\-eE]{1,4000}")
-_PUNTOS = re.compile(r"[0-9\s,.+\-eE]{1,2000}")
+_TRAZADO = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9\s,.+\-]{1,4000}")
+_PUNTOS = re.compile(r"[0-9\s,.+\-]{1,2000}")
 _GIRO = re.compile(
     rf"(?:\s*(?:translate|rotate|scale)\(\s*{_NUM}(?:[\s,]+{_NUM}){{0,2}}\s*\)){{1,4}}\s*"
 )
@@ -42,8 +45,6 @@ _COMUNES = {
     "fill": _COLOR,
     "stroke": _COLOR,
     "stroke-width": _NUMERO,
-    "stroke-dasharray": _PUNTOS,
-    "stroke-dashoffset": _NUMERO,
     "stroke-miterlimit": _NUMERO,
     "stroke-linecap": re.compile("butt|round|square"),
     "stroke-linejoin": re.compile("miter|round|bevel"),
@@ -53,6 +54,8 @@ _COMUNES = {
     "stroke-opacity": _NUMERO,
     "transform": _GIRO,
 }
+# Inofensivos, pero no se copian: con guiones diminutos, el navegador tarda minutos en pintar.
+_SIN_COPIAR = {"stroke-dasharray", "stroke-dashoffset"}
 _FORMAS: dict[str, dict[str, re.Pattern[str]]] = {
     "g": {},
     "path": {"d": _TRAZADO},
@@ -96,6 +99,8 @@ def limpiar(bruto: str | None) -> bytes:
 def _comprobar(nombre: str, valor: str, patron: re.Pattern[str]) -> str:
     if not patron.fullmatch(valor):
         raise ValueError(f"valor no admitido en {nombre}")
+    if patron is not _COLOR and any(abs(float(n)) > NUMERO_MAX for n in _NUMERO.findall(valor)):
+        raise ValueError(f"número fuera de rango en {nombre}")
     return valor
 
 
@@ -112,6 +117,8 @@ def _forma(nodo: ET.Element, hondo: int, cuenta: list[int]) -> str:
             raise ValueError("demasiadas formas")
     atributos = ""
     for clave, valor in nodo.attrib.items():
+        if clave in _SIN_COPIAR:
+            continue
         patron = propios.get(clave) or _COMUNES.get(clave)
         if patron is None:
             raise ValueError(f"atributo no admitido: {clave[:40]!r}")
