@@ -1,8 +1,8 @@
 name: Browser tests
 
-# Only by hand for now (Actions › Run workflow), until we know how long it takes and how flaky it is.
 # `ci.yml` skips these tests: they need Playwright for Node.
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:

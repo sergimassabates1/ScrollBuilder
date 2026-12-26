@@ -26,15 +26,18 @@ uv run mypy
   your own package, outside this repository. See [docs/extensiones.md](docs/extensiones.md).
 - **Core** (`src/bandeja/`): bug fixes (with a test) and improvements useful to everybody.
 
-For a large change, open an issue first. If a change is visible, attach before/after screenshots. The UI and docs are in Spanish; code identifiers mix Spanish
-(domain) and English. Follow [DESIGN.md](DESIGN.md) for anything visible. Never commit secrets or
-personal data.
+For a large change, open an issue first. If a change is visible, attach before/after screenshots
+**made with invented data**. Follow [DESIGN.md](DESIGN.md) for anything visible.
 
-## This repository is a mirror
+## Pull requests
 
-Development happens in a source repository and is exported here. A pull request is therefore not
-merged with the button: accepted changes are applied to the source, **keeping your authorship**, and
-arrive here with the next export. The pull request is then closed with a note.
+- One topic per pull request, from your fork. CI must be green.
+- Workflows from outside contributors wait for a maintainer to approve them before they run.
+- A maintainer reviews every pull request; a new push needs a new review.
+- Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
+
+Never commit secrets or personal data: everything you push, including commit messages, branch names
+and pull request text, is public at once and may be cached.
 
 Contributions are accepted under the [MIT license](LICENSE).
 
@@ -42,8 +45,8 @@ Contributions are accepted under the [MIT license](LICENSE).
 
 ## En español
 
-`uv sync` y las cuatro comprobaciones de arriba (no hace falta cuenta de Claude). Una vista nueva
-va como **plugin**, publicada en tu cuenta (`scrollbuilder plugin nuevo`); al núcleo van los arreglos (con test) y lo útil para cualquiera. Si el cambio
-se ve, adjunta capturas de antes y después. Este repositorio es un
-espejo: lo aceptado se incorpora en la fuente conservando tu autoría y llega con la siguiente
-exportación. Las aportaciones se publican con licencia MIT.
+`uv sync` y las cuatro comprobaciones de arriba (no hace falta cuenta de Claude). Una vista nueva va
+como **plugin**; al núcleo van los arreglos (con test) y lo útil para cualquiera. Un PR por tema, desde
+tu copia del repo, con el CI en verde; alguien lo revisa y cada push nuevo se vuelve a revisar. Las
+capturas, con datos inventados. Todo lo que subes (también mensajes y nombres de rama) es público al
+momento. Las aportaciones se publican con licencia MIT.
