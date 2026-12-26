@@ -11,11 +11,12 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import agentes, analisis, bienvenida_proyectos, codex
+from bandeja import agentes, analisis, bienvenida_proyectos, codex, logo_dibujado
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.bienvenida import SISTEMA_MARCA, Bienvenida, leer_propuesta
 from bandeja.config import Config
+from bandeja.extensiones import ErrorHttp
 from bandeja.plugins import Plugins
 from bandeja.store import Store
 
@@ -709,6 +710,8 @@ def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_p
             assert texto.count("</proyecto>") == 1
             if sistema == SISTEMA_MARCA:
                 return self.marca
+            if sistema == logo_dibujado.SISTEMA_LOGO:
+                return "no sé dibujar"
             await self.sigue.wait()
             return json.dumps(PROPUESTA)
 
@@ -732,7 +735,7 @@ def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_p
     assert antes["estado"] == "en_curso" and antes["descripcion"] == "Rutas a pie."
     (pieza,) = antes["piezas"]
     assert pieza["marca"]["origen"] == "propuesta" and pieza["marca"]["colores"][0] == "#2f6b4f"
-    assert despues["estado"] == "listo" and modelo.scopes == ["web", "web"]
+    assert despues["estado"] == "listo" and set(modelo.scopes) == {"web"}
     _, sin, _ = asyncio.run(con("no sé", "b"))
     assert sin["estado"] == "listo" and not any(p["tipo"] == "marca" for p in sin["piezas"])
 
@@ -755,3 +758,128 @@ def test_con_el_limite_del_proyecto_alcanzado_no_se_llama_a_claude(tmp_path: Pat
     a = asyncio.run(una_vez())
     assert a is not None and a["estado"] == "fallo" and a["error"] == "web: sin tokens"
     assert [p["tipo"] for p in a["piezas"]] == ["marca"] and modelo.entrada == ""
+
+
+_MARCO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{0}</svg>'
+_FONDO = '<rect width="100" height="100" fill="#2f6b4f"/>'
+
+
+def test_un_logo_corriente_se_reescribe() -> None:
+    dentro = (
+        f'{_FONDO}<g transform="rotate(-8 50 50) translate(1,2)" stroke="#fff" stroke-width="6">'
+        '<path d="M20 60 q15-20 30 0t30 0" fill="none" stroke-dasharray="4 8"/></g>'
+    )
+    limpio = logo_dibujado.limpiar(f"Aquí va:\n```svg\n{_MARCO.format(dentro)}\n```").decode()
+    assert limpio.startswith("<svg") and limpio.endswith("</svg>")
+    assert 'd="M20 60 q15-20 30 0t30 0"' in limpio and "rotate(-8 50 50)" in limpio
+
+
+@pytest.mark.parametrize(
+    "dentro",
+    [
+        "<script>alert(1)</script>",
+        '<rect width="9" height="9" onload="alert(1)"/>',
+        '<a href="https://example.com"><rect width="9" height="9"/></a>',
+        '<image href="https://example.com/x.png"/>',
+        '<use href="#x"/>',
+        "<text>Hola</text>",
+        "<style>*{fill:red}</style>",
+        '<rect width="9" height="9" style="fill:red"/>',
+        '<rect width="9" height="9" fill="url(https://example.com/x)"/>',
+        '<rect width="9" height="9" fill="red;x"/>',
+        '<path d="M0 0&quot; onload=&quot;x"/>',
+        '<foreignObject><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>',
+        '<rect xmlns="http://example.com/otro" width="9" height="9"/>',
+        '<g transform="translate(1) url(x)"><rect width="9" height="9"/></g>',
+        "<g>" * 9 + _FONDO + "</g>" * 9,
+        _FONDO * 60,
+        f"{_FONDO}hola",
+        "<g></g>",
+        "",
+    ],
+)
+def test_un_svg_con_otra_cosa_se_rechaza_entero(dentro: str) -> None:
+    with pytest.raises(ValueError):
+        logo_dibujado.limpiar(_MARCO.format(dentro))
+
+
+def test_un_svg_con_entidades_u_otro_marco_se_rechaza() -> None:
+    bueno = _MARCO.format(_FONDO)
+    for malo in (
+        None,
+        "no",
+        bueno.replace("<rect", "<!-- x --><rect"),
+        bueno.replace("0 0 100 100", "0 0 5000 5000"),
+        bueno.replace("<svg", '<svg onload="alert(1)"'),
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><!ENTITY a "b"></svg>',
+    ):
+        with pytest.raises(ValueError):
+            logo_dibujado.limpiar(malo)
+
+
+def test_sin_logo_se_dibuja_uno_y_se_puede_pedir_otro(tmp_path: Path) -> None:
+    """Si el logo retrasa los objetivos, un dibujo malo se publica o borra el anterior, o se
+    sustituye el logo que ya tenía el proyecto."""
+    repo = _repo(tmp_path / "web", {"styles.css": ":root{--color-primary:#2f6b4f}\n"})
+    con = _repo(tmp_path / "con", {"logo.png": PNG})
+    cfg = Config.model_validate(
+        {
+            "data_dir": str(tmp_path / "d"),
+            "proyectos": {
+                "web": {"repo": str(repo), "name": "W"},
+                "con": {"repo": str(con), "name": "C"},
+            },
+        }
+    )
+    otro = _MARCO.format(_FONDO + '<circle cx="50" cy="50" r="20" fill="#ffffff"/>')
+
+    class Dibuja:
+        def __init__(self) -> None:
+            self.logos = ["<svg>malo</svg>", _MARCO.format(_FONDO), "malo", "malo", otro]
+            self.pedidos: list[str] = []
+            self.sigue = asyncio.Event()
+
+        async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str:
+            if sistema != logo_dibujado.SISTEMA_LOGO:
+                return json.dumps(PROPUESTA)
+            await self.sigue.wait()
+            self.pedidos.append(texto)
+            return self.logos.pop(0)
+
+    async def recorrido() -> None:
+        modelo = Dibuja()
+        motor = Bienvenida(Store(tmp_path / "t.db"), cfg, modelo)
+
+        def marca() -> dict[str, Any]:
+            a = motor.leer("web")
+            assert a is not None
+            return dict(a["piezas"][0]["marca"])
+
+        motor.analizar("web")
+        await motor.esperar("web")
+        a = motor.leer("web")
+        assert a is not None and a["estado"] == "listo" and a["dibujando"]
+        assert "logo" not in marca()
+        modelo.sigue.set()
+        await motor.esperar_logo("web")  # el primero no vale: se pide otra vez
+        primero = marca()
+        ruta = motor.logo("web")
+        assert primero["dibujado"] and ruta is not None and ruta.suffix == ".svg"
+        assert "#2f6b4f" in modelo.pedidos[0] and "quiere otro" not in modelo.pedidos[0]
+        await motor.otro_logo("web")
+        await motor.esperar_logo("web")
+        assert marca() == primero  # ninguno valía: se queda el que había
+        await motor.otro_logo("web")
+        await motor.esperar_logo("web")
+        assert marca()["logo"] != primero["logo"]
+        assert "quiere otro" in modelo.pedidos[-1] and "<rect" in modelo.pedidos[-1]
+        # El suyo no se toca.
+        motor.analizar("con")
+        await motor.esperar("con")
+        a = motor.leer("con")
+        assert a is not None and not a["dibujando"]
+        with pytest.raises(ErrorHttp):
+            await motor.otro_logo("con")
+
+    asyncio.run(recorrido())
+    assert _estado(repo) == ""

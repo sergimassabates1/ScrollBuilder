@@ -6,7 +6,8 @@
   porque lee el historial de Claude Code y Codex: solo lo pide la bienvenida, al abrirse.
 - `POST /api/bienvenida/analizar` `{scope}`: arranca el análisis.
 - `POST /api/bienvenida/piezas/{id}` `{accion, titulo?}`: aceptar, cambiar o descartar.
-- `GET  /api/bienvenida/logo/{scope}`: la copia del logo detectado.
+- `GET  /api/bienvenida/logo/{scope}`: la copia del logo detectado, o el que dibujó Claude.
+- `POST /api/bienvenida/logo/{scope}`: que dibuje otro.
 """
 
 from __future__ import annotations
@@ -87,10 +88,15 @@ def rutas(
             return JSONResponse({"error": "no_existe"}, status_code=404)
         return FileResponse(ruta, media_type=_TIPOS.get(ruta.suffix), headers=_AISLADO)
 
+    @protegido(True)
+    async def otro_logo(request: Request) -> Response:
+        return JSONResponse(await motor.otro_logo(request.path_params["scope"]))
+
     return [
         Route("/api/bienvenida", ver),
         Route("/api/bienvenida/proyectos", proyectos, methods=["POST"]),
         Route("/api/bienvenida/analizar", analizar, methods=["POST"]),
         Route("/api/bienvenida/piezas/{id}", pieza, methods=["POST"]),
         Route("/api/bienvenida/logo/{scope}", logo),
+        Route("/api/bienvenida/logo/{scope}", otro_logo, methods=["POST"]),
     ]

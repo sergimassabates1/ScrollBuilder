@@ -20,6 +20,7 @@ from bandeja.bienvenida import SISTEMA_MARCA
 from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import registro_de
 from bandeja.instalar import preinstalar_plugins
+from bandeja.logo_dibujado import SISTEMA_LOGO
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -64,6 +65,14 @@ PROPUESTA = {
 }
 
 
+def _logo(radio: int) -> str:
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+        '<rect width="100" height="100" fill="#112233"/>'
+        f'<circle cx="50" cy="50" r="{radio}" fill="#f4f1e8"/></svg>'
+    )
+
+
 class Modelo(RunnerFalso):
     """Contesta a la bienvenida con lo inventado, tras `espera` segundos."""
 
@@ -74,10 +83,14 @@ class Modelo(RunnerFalso):
         self.respuestas = respuestas
         self.espera = espera
         self.marca = marca
+        self.logos = [_logo(r) for r in (20, 30)]
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
             return self.marca
+        if sistema == SISTEMA_LOGO:
+            await asyncio.sleep(1.5)
+            return self.logos.pop(0) if self.logos else None
         await asyncio.sleep(self.espera)
         return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
 
@@ -335,6 +348,8 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", 390)
     assert res["rotulo"] == "Marca propuesta por Claude" and res["inicial"] == "B"
     assert res["sinEsperar"] == 1
+    # El logo dibujado llega solo, se dice de quién es y se puede pedir otro.
+    assert res["dibujo"].startswith("Logo dibujado por Claude") and res["otroLogo"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
 

@@ -124,6 +124,7 @@ MODULOS = (
     "llamada",
     "llamada_ext",
     "llevar",
+    "logo_dibujado",
     "mazo_ejecutar",
     "mazo_ext",
     "mazo_plantillas",

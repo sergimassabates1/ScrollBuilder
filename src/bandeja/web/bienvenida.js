@@ -21,7 +21,7 @@
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", reloj: 0, paso: 0, desde: 0,
+    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", reloj: 0, paso: 0, desde: 0,
     animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
@@ -134,6 +134,7 @@
   const piezas = (tipo) => ((V.analisis && V.analisis.piezas) || []).filter((p) => p.tipo === tipo);
   const paso = (id) => ((V.analisis && V.analisis.pasos) || []).find((p) => p.id === id);
   const acabado = () => !!V.analisis && V.analisis.estado === "listo";
+  const dibujando = () => !!V.analisis && !!V.analisis.dibujando;
   const enCurso = () => !!V.analisis && V.analisis.estado === "en_curso";
 
   function aEtapa(etapa) {
@@ -159,7 +160,7 @@
     clearTimeout(V.reloj);
     if (V.pantalla !== /*id*/"obra") return; // volvió a la lista: el análisis sigue en el PC
     avanzar();
-    if (!enCurso()) return;
+    if (!enCurso() && !dibujando()) return;
     const mia = V, e = V.elegido;
     V.reloj = setTimeout(async () => {
       let r = null;
@@ -167,6 +168,11 @@
       if (V !== mia || V.elegido !== e) return;
       V.sinRed = !r;
       if (r && r.analisis) V.analisis = r.analisis;
+      if (V.logoViejo && !dibujando()) { // el que pidió ya está, o no ha salido
+        const m = piezas("marca")[0];
+        if (m && m.marca.logo === V.logoViejo) V.error = "No me ha salido otro logo. Vuelve a probar.";
+        V.logoViejo = "";
+      }
       seguir();
       pintar();
     }, CONSULTA_MS);
@@ -592,12 +598,41 @@
     return n;
   }
 
+  async function otroLogo(m) {
+    const mia = V, e = V.elegido;
+    V.error = "";
+    V.logoViejo = m.logo;
+    V.analisis = { ...V.analisis, dibujando: true };
+    pintar();
+    try {
+      const a = await api(`/api/bienvenida/logo/${encodeURIComponent(e.scope)}`, { metodo: "POST", cuerpo: {} });
+      if (V !== mia || V.elegido !== e) return;
+      V.analisis = a;
+    } catch (err) {
+      if (V !== mia || V.elegido !== e) return;
+      V.analisis = { ...V.analisis, dibujando: false };
+      V.logoViejo = "";
+      V.error = frase(err);
+    }
+    pintar();
+    seguir();
+  }
+
+  // Mientras lo dibuja, la inicial.
+  function delLogo(m) {
+    if (!m.logo) return dibujando() ? h("p", { class: "bv-nota bv-dibujo", role: "status" }, "Dibujando un logo…") : null;
+    if (!m.dibujado) return null;
+    return h("p", { class: "bv-nota bv-dibujo" }, "Logo dibujado por Claude",
+      boton(dibujando() ? "Dibujando otro…" : "Otro logo", () => otroLogo(m), { f: /*id*/"otro-logo", apagado: dibujando() }));
+  }
+
   function marca() {
     const m = piezas("marca")[0].marca;
     const que = paso("que_es");
     const queEs = que && que.estado === "listo" ? que.texto : V.analisis.descripcion;
     return [[
       logoDe(m),
+      delLogo(m),
       h("small", { class: "bv-rotulo" }, m.origen === "propuesta" ? "Marca propuesta por Claude" : "Tu marca"),
       ...titulo(m.nombre),
       queEs ? h("p", { class: "bv-que" }, queEs) : null,
@@ -607,6 +642,7 @@
         return h("li", {}, punto);
       })),
       (m.fuentes || []).length ? h("p", { class: "bv-nota bv-letras" }, /*tr*/`Letra: ${m.fuentes.join(" · ")}`) : null,
+      error(),
     ], [
       boton("Ver mis objetivos", () => aEtapa(/*id*/"objetivos"), { pri: true, f: /*id*/"objetivos" }),
       enCurso() ? h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : "Los estoy preparando.") : null,
