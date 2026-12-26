@@ -1,10 +1,9 @@
 """Las preferencias de comunicación del usuario con la llamada y con el Mazo.
 
-Un solo documento versionado, `decisor_preferencias/main` (el que ya leen `GET|PUT
-/api/decisor/preferencias`): `mira_pantalla`, `detalle`, `no_preguntar` (tipos de tarjeta que dejan
-de salir en el Mazo) y `presupuesto_tarjetas`. Cada cambio hecho por voz apunta en `historial`
-lo que
-había antes, para poder deshacerlo («vuelve a preguntármelo» o «deshaz»).
+Un solo documento versionado, `decisor_preferencias/main` (lo leen y escriben `GET|PUT
+/api/mazo/preferencias`, en `mazo_rutas`): `mira_pantalla`, `detalle`, `no_preguntar` (tipos de
+tarjeta que dejan de salir en el Mazo) y `presupuesto_tarjetas`. Cada cambio hecho por voz apunta
+en `historial` lo que había antes, para poder deshacerlo («vuelve a preguntármelo» o «deshaz»).
 
 «Esto no me lo preguntes» sobre un tipo de tarjeta baja a 0 el presupuesto de ese tipo: sale de
 `mazo_voz.cartas` (lo que lee la voz) y de la Bandeja en mazo (`mazo_prefs` en `/api/bandeja`).
@@ -20,6 +19,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from bandeja import aprendizajes
 from bandeja.store import Doc, Store, VersionConflict
 
 if TYPE_CHECKING:
@@ -152,19 +152,111 @@ def cambiar(store: Store, cambios: dict[str, Any], *, ahora: datetime, que: str)
     raise VersionConflict(COLECCION, ID, None)
 
 
-def deshacer(store: Store, *, ahora: datetime) -> tuple[dict[str, Any], str] | None:
-    """Vuelve atrás el último cambio por voz. `None` si no hay ninguno."""
+def anotar_regla(store: Store, regla: Doc, antes: str | None, *, ahora: datetime, que: str) -> None:
+    """Apunta en el historial un aprendizaje dictado por voz, para que `deshacer` lo quite (o lo
+    vuelva a pausar, si ya estaba)."""
+    # los ids se reutilizan al borrar: el texto y la fecha de alta dicen cuál era
+    suya = {"id": regla["id"], "antes": antes, **_señas(regla)}
+    for _ in range(3):
+        d = _doc(store)
+        datos = dict(d["data"]) if d else {}
+        paso = {"at": ahora.isoformat(timespec="seconds"), "que": que, "antes": {}, "regla": suya}
+        historial = [*(datos.get("historial") or []), paso][-HISTORIAL_MAX:]
+        try:
+            nuevo = {**datos, "historial": historial, "at": ahora.isoformat()}
+            store.set(COLECCION, ID, nuevo, d["version"] if d else None)
+            return
+        except VersionConflict:
+            continue
+    raise VersionConflict(COLECCION, ID, None)
+
+
+def _señas(regla: Doc) -> dict[str, Any]:
+    return {k: regla["data"].get(k) for k in ("texto", "createdAt")}
+
+
+def _deshacer_regla(store: Store, regla: dict[str, Any]) -> bool:
+    """¿Quitado? `False` si con ese id ya no está lo que se apuntó: entonces no se toca nada."""
+    for _ in range(3):
+        doc = store.get(aprendizajes.COLECCION, regla["id"])
+        if doc is None or _señas(doc) != {k: regla.get(k) for k in ("texto", "createdAt")}:
+            return False
+        try:
+            if regla["antes"] is None:
+                store.delete(aprendizajes.COLECCION, doc["id"], doc["version"])
+            else:
+                cambio = {"estado": regla["antes"]}
+                store.update(aprendizajes.COLECCION, doc["id"], cambio, doc["version"])
+            return True
+        except VersionConflict:
+            continue
+    raise VersionConflict(aprendizajes.COLECCION, regla["id"], None)
+
+
+def _validas(body: dict[str, Any]) -> dict[str, Any]:
+    """De lo que manda la web, lo que es una preferencia, ya comprobado."""
+    out: dict[str, Any] = {}
+    if "mira_pantalla" in body:
+        if not isinstance(body["mira_pantalla"], bool):
+            raise ValueError("mira_pantalla debe ser verdadero o falso")
+        out["mira_pantalla"] = body["mira_pantalla"]
+    if "detalle" in body:
+        if body["detalle"] not in DETALLES:
+            raise ValueError(f"detalle debe ser uno de {', '.join(DETALLES)}")
+        out["detalle"] = body["detalle"]
+    if "no_preguntar" in body:
+        lista = body["no_preguntar"]
+        if (
+            not isinstance(lista, list)
+            or len(lista) > 40
+            or not all(isinstance(x, str) and 0 < len(x) <= 60 for x in lista)
+        ):
+            raise ValueError("no_preguntar debe ser una lista de tipos (texto)")
+        out["no_preguntar"] = sorted(set(lista))
+    if "presupuesto_tarjetas" in body:
+        p = body["presupuesto_tarjetas"]
+        if p is not None and (not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= 50):
+            raise ValueError("presupuesto_tarjetas debe ser un número de 1 a 50 o null")
+        out["presupuesto_tarjetas"] = p
+    return out
+
+
+def guardar(store: Store, body: dict[str, Any], *, ahora: datetime) -> dict[str, Any]:
+    """Lo cambiado desde la web: validado y sin apuntar en el historial (ese es el de la voz)."""
+    cambios = _validas(body)
+    if not cambios:
+        raise ValueError("no hay ninguna preferencia que cambiar")
+    for _ in range(3):
+        d = _doc(store)
+        datos = {**(d["data"] if d else {}), **cambios, "at": ahora.isoformat()}
+        try:
+            store.set(COLECCION, ID, datos, d["version"] if d else None)
+            return leer(store)
+        except VersionConflict:
+            continue
+    raise VersionConflict(COLECCION, ID, None)
+
+
+def deshacer(store: Store, *, ahora: datetime) -> tuple[dict[str, Any], str, bool] | None:
+    """Vuelve atrás el último cambio por voz: `(preferencias, qué era, si se ha podido)`. `None`
+    si no hay ninguno."""
+    d = _doc(store)
+    if d is None or not d["data"].get("historial"):
+        return None
+    ultimo = d["data"]["historial"][-1]
+    # la regla, antes de tocar el historial: si no se puede escribir, todo queda como estaba
+    hecho = _deshacer_regla(store, ultimo["regla"]) if ultimo.get("regla") else True
     for _ in range(3):
         d = _doc(store)
         datos = dict(d["data"]) if d else {}
         historial = list(datos.get("historial") or [])
-        if not historial or d is None:
-            return None
-        ultimo = historial.pop()
+        if d is None or ultimo not in historial:
+            return leer(store), str(ultimo.get("que") or ""), hecho
+        historial.remove(ultimo)  # ese y no «el último»: el anterior no se toca
         nuevo = {**datos, **ultimo["antes"], "historial": historial, "at": ahora.isoformat()}
         try:
             store.set(COLECCION, ID, nuevo, d["version"])
-            return leer(store), str(ultimo.get("que") or "")
+            return leer(store), str(ultimo.get("que") or ""), hecho
         except VersionConflict:
             continue
     raise VersionConflict(COLECCION, ID, None)

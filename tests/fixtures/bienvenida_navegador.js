@@ -1,0 +1,328 @@
+// La bienvenida: el recorrido entero y sus estados.
+// Uso: node bienvenida_navegador.js <ruta de playwright> <url> <carpeta de capturas> <caso> <ancho> <tema>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base, carpeta, caso, ancho, tema, marca] = process.argv.slice(3);
+const fs = require("fs");
+const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800 };
+
+(async () => {
+  const b = await chromium.launch();
+  const movil = Number(ancho) < 761;
+  const cx = await b.newContext({ viewport: { width: Number(ancho), height: ALTO[ancho] }, colorScheme: tema, hasTouch: movil, isMobile: movil });
+  const out = { errores: [] };
+  const vigilar = (q) => {
+    q.setDefaultTimeout(20000);
+    q.on("pageerror", (e) => out.errores.push(e.message));
+    q.on("dialog", (d) => { out.errores.push(`diálogo: ${d.message()}`); d.dismiss(); });
+    return q;
+  };
+  const p = vigilar(await cx.newPage());
+  const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
+  const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
+  // ¿Está entero en la primera pantalla, sin bajar?
+  const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
+  const principal = ".bv-pie .bv-boton";
+  const boton = () => p.locator(principal).innerText();
+  const titulo = () => p.locator(".bv h1").innerText();
+  // El texto del botón no puede ser del color de su fondo.
+  const seLee = (sel) => p.locator(sel).evaluateAll((l) => l.every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor));
+  const posts = () => p.locator(".bv-post").evaluateAll((l) => l.map((n) => n.dataset.post));
+  const abrirTienda = async (nombre = "mi-tienda", q = p) => {
+    await q.locator('[data-f="buscar"]').click();
+    await q.locator(".bv-proyecto", { hasText: nombre }).click();
+  };
+  const salida = () => p.locator(".bv-cab .bv-enlace");
+
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
+  await listo();
+
+  if (caso === "copia") { // esta copia es de cuando no había nada; desde otro equipo ya hay proyecto y conversación
+    await p.locator(".bv").waitFor();
+    await p.waitForTimeout(800);
+    await p.evaluate(() => localStorage.removeItem("sb.bienvenida"));
+    fs.writeFileSync(marca, "1");
+    await p.waitForTimeout(800);
+    await p.reload();
+    await listo();
+    await p.waitForTimeout(1500);
+    out.bv = await p.locator(".bv").count();
+  } else if (caso === "espacio") { // quien solo usa el espacio de un plugin
+    await p.locator(".bv").waitFor();
+    await p.evaluate(() => { localStorage.removeItem("sb.bienvenida"); localStorage.setItem("sb-espacio", "lanza-tu-marca"); });
+    await p.route("**/api/plugins", async (r) => {
+      const res = await r.fetch(), j = await res.json();
+      for (const q of j.plugins || j) if (q.id === "lanza-tu-marca") q.espacio = { barra: [{ vista: "plugin", nombre: "Marca" }, { vista: "chat", nombre: "Chat" }] };
+      await r.fulfill({ json: j });
+    });
+    await p.reload();
+    await listo();
+    out.bv = await p.locator(".bv").count();
+  } else if (caso === "sinred") { // el PC no contesta a la pregunta de si está vacía
+    await p.locator(".bv").waitFor();
+    await p.evaluate(() => localStorage.removeItem("sb.bienvenida"));
+    let n = 0;
+    await p.route("**/api/scopes", (r) => (++n > 1 ? r.abort() : r.continue()));
+    await p.reload();
+    await listo();
+    out.bv = await p.locator(".bv").count();
+  } else if (caso === "yausa") {
+    out.sola = await p.locator(".bv").count();
+    await p.goto(`${base}?bienvenida`);
+    await listo();
+    out.conEnlace = await p.locator(".bv").count();
+    await abrirTienda("Tienda");
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    if (movil) await p.locator(".bv-antes-linea").click();
+    out.antes = await p.locator(".bv-antes dt", { hasText: "Objetivos" }).locator("+ dd").innerText();
+    await foto("con-objetivos");
+    await p.locator(principal).click();
+    await p.locator(".bv").waitFor({ state: "detached" });
+    out.despues = await p.locator(".bv").count();
+  } else {
+    await p.locator(".bv").waitFor();
+    await p.locator(".bv-agente").first().waitFor();
+    out.guia = await p.locator(".pu").count();
+    out.botonInicio = await aLaVista(principal);
+    out.legal1 = await p.locator(".bv-legal").innerText();
+  }
+
+  if (caso === "recorrido") {
+    await foto("1-agentes");
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator(".bv-proyecto").first().waitFor();
+    out.salidas = await p.locator(".bv button:visible", { hasText: "Empezar sin proyecto" }).count();
+    await foto("2-proyectos");
+    await p.locator(".bv-proyecto", { hasText: "mi-tienda" }).click();
+    out.legal2 = (await p.locator(".bv-legal").innerText()).startsWith("Para analizarlo envío a Claude (Anthropic)");
+    out.botonAviso = await aLaVista(principal);
+    out.tituloAviso = await titulo();
+    await foto("3-aviso");
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-ahora .bv-marca h3").waitFor();
+    await p.locator(".bv-paso.en_curso").first().waitFor({ state: "attached" });
+    out.salidaConstruye = await salida().innerText();
+    if (movil) out.rotuloAntes = await p.locator(".bv-antes-linea b").innerText();
+    out.notaConstruye = await p.locator(".bv-pie-nota").isVisible();
+    await foto("4-construye");
+    await p.reload();
+    await listo();
+    out.trasRecargar = await p.locator(".bv-obra").count() ? "obra" : "otra";
+    await p.locator('[data-f="aceptar"]').waitFor();
+    await p.locator(".bv-objetivo input").nth(2).waitFor();
+    out.botonFinal = await aLaVista(principal);
+    out.botones = [await boton()];
+    out.salidaFinal = await salida().isVisible();
+    // Los tres objetivos se ven sin bajar.
+    out.tresALaVista = await aLaVista(".bv-objetivo:nth-child(3) .bv-casilla input");
+    out.letra = await p.locator(".bv-letras").evaluate((n) => n.textContent);
+    if (ancho === "390") {
+      const cortado = () => p.locator(".bv-porque").first().evaluate((n) => n.scrollHeight > n.clientHeight + 1);
+      const antes = await cortado();
+      await p.locator('.bv-objetivo [data-f^="ver-"]').first().click();
+      await p.locator('[data-f="ver-falta"]').click();
+      out.ver = [antes, await cortado(), await p.locator(".bv-le-falta p").evaluate((n) => n.scrollHeight > n.clientHeight + 1)];
+      await foto("5c-ver");
+      await p.locator('.bv-objetivo [data-f^="ver-"]').first().click();
+      await p.locator('[data-f="ver-falta"]').click();
+    }
+    out.inyectado = await p.locator(".bv img[src=x], .bv b b").count();
+    await foto("5-salto");
+    await p.locator(".bv-cuerpo").evaluate((n) => n.scrollTo(0, n.scrollHeight));
+    await foto("5b-salto-abajo");
+    await p.locator('.bv-o-pie button[aria-label^="Cambiar: Cobrar"]').click();
+    await p.locator('[data-f="titulo"]').fill("Cobrar un pedido corregido");
+    await p.locator('[data-f="titulo"]').press("Enter");
+    await p.locator(".bv-o-texto b", { hasText: "Cobrar un pedido corregido" }).waitFor();
+    await p.locator(".bv-objetivo input").first().uncheck();
+    out.botones.push(await boton());
+    await p.locator(principal).click();
+    await p.locator(".bv").waitFor({ state: "detached" });
+    await p.locator(".bv-post").nth(1).waitFor();
+    out.posts = await posts();
+    out.legibles = await seLee(".bv-post .bv-boton");
+    out.guardados = await p.locator(".bv-guardados span").innerText();
+    out.sinCartas = await p.locator(".cj-sub.cj-sin:visible").count();
+    out.marcaPost = await p.locator(".bv-post-marca b").innerText();
+    out.logoPost = await p.locator(".bv-post-marca .bv-logo").count();
+    out.rotuloPaso = await p.locator('.bv-post[data-post="primer_paso"] .bv-rotulo').evaluate((n) => n.textContent);
+    await foto("6-feed");
+    await p.locator(".bv-guardados button").click();
+    out.vistaObjetivos = await p.evaluate(() => sessionStorage.getItem("sb-vista"));
+    await p.locator('[data-view="cartas"]:visible').first().click();
+    await p.locator(".bv-post button", { hasText: "Sí, es esta" }).click();
+    await p.waitForFunction(() => document.querySelectorAll(".bv-post").length === 1);
+    await p.reload();
+    await listo();
+    out.otraVez = await p.locator(".bv").count();
+    await p.locator('[data-view="cartas"]:visible').first().click();
+    await p.locator(".bv-post").first().waitFor();
+    out.sinMarca = await posts();
+    // La conversación se crea y lo siguiente se corta: repetir no abre otra.
+    let cortes = 0;
+    await p.route("**/api/bienvenida/piezas/**", (r) => (cortes++ ? r.continue() : r.abort()));
+    const encargar = p.locator(".bv-post button", { hasText: "Encargárselo a Claude" });
+    await encargar.click();
+    await p.locator(".bv-posts .bv-error").waitFor();
+    await encargar.click();
+    await p.locator(".turno").first().waitFor();
+    out.conversaciones = await p.evaluate(async () => (await (await fetch("/api/sesiones")).json()).length);
+  }
+
+  if (caso === "ingles") {
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator(".bv-proyecto", { hasText: "mi-tienda" }).click();
+    out.legal2 = await p.locator(".bv-legal").innerText();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    out.boton = await boton();
+    await foto("en-salto");
+    await p.locator(principal).click();
+    await p.locator(".bv-post").nth(1).waitFor();
+    out.posts = await posts();
+  }
+
+  if (caso === "sinmarca") {
+    await abrirTienda("blog");
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    out.rotulo = await p.locator(".bv-marca .bv-rotulo").evaluate((n) => n.textContent);
+    out.firma = await p.locator(".bv-marca .bv-firma").innerText();
+    await p.locator(".bv-antes-linea").click();
+    out.antes = await p.locator(".bv-antes dt", { hasText: "Marca" }).locator("+ dd").innerText();
+    await foto("sin-marca");
+    await p.locator(principal).click();
+    await p.locator(".bv-post").first().waitFor();
+    out.pregunta = await p.locator('.bv-post[data-post="marca"] h3').innerText();
+    await p.locator(".bv-post button", { hasText: "Mejorarla" }).click();
+    await p.waitForFunction(() => sessionStorage.getItem("sb-vista") === "p-lanza-tu-marca");
+    await p.locator('[data-view="cartas"]:visible').first().click();
+    await p.locator(".bv-post").first().waitFor();
+    out.trasMejorar = await posts();
+    await p.locator(".bv-post button", { hasText: "Ahora no" }).click();
+    await p.locator(".bv-post").waitFor({ state: "detached" });
+    await p.reload();
+    await listo();
+    out.trasAhoraNo = await p.locator(".bv-post").count();
+  }
+
+  if (caso === "vacio") {
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator(".bv-ruta").waitFor();
+    out.vacio = (await p.locator(".bv-nota").first().innerText()).startsWith("No veo ningún proyecto");
+    out.rutaALaVista = await aLaVista(".bv-ruta");
+    out.usarEsPrincipal = await p.locator('[data-f="usar"]').evaluate((n) => n.classList.contains("bv-boton"));
+    await foto("sin-proyectos");
+    await p.locator(".bv-ruta").fill("~/notas");
+    await p.locator('[data-f="usar"]').click();
+    out.tituloAviso = await titulo();
+    await p.locator('[data-f="otro"]').click();
+    await p.locator('.bv-pie [data-f="sin"]').click();
+    await p.locator(".pu").waitFor();
+    out.guia = await p.locator(".pu").count();
+    await p.reload();
+    await listo();
+    out.otraVez = await p.locator(".bv").count();
+    await p.goto(`${base}?bienvenida`);
+    await listo();
+    out.conEnlace = await p.locator(".bv").count();
+  }
+
+  if (caso === "sinclaude" || caso === "fallo") {
+    if (caso === "sinclaude") {
+      out.faltaDicho = await p.locator(".bv-falta p").count();
+      out.legalEntero = await p.locator(".bv-legal").evaluate((n) => n.getBoundingClientRect().bottom <= document.querySelector(".bv-cuerpo").getBoundingClientRect().bottom + 1);
+      out.ayuda = await p.locator(".bv-falta").count() === 1;
+      await foto("sin-claude-1");
+    }
+    await abrirTienda();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-error").waitFor();
+    out.titulo = await titulo();
+    out.error = await p.locator(".bv-error").innerText();
+    out.marca = await p.locator(".bv-marca h3").count();
+    out.objetivos = await p.locator(".bv-objetivo input").count();
+    await foto(`${caso}-fallo`);
+    if (caso === "sinclaude") {
+      await p.locator(".bv-pie button", { hasText: "Abrir mi Feed" }).click();
+      await p.locator(".bv-post").first().waitFor();
+      out.posts = await posts();
+    } else {
+      await p.locator(".bv-pie button", { hasText: "Volver a analizar" }).click();
+      await p.locator('[data-f="aceptar"]').waitFor();
+      out.despues = await titulo();
+      out.objetivos = await p.locator(".bv-objetivo input").count();
+    }
+  }
+
+  if (caso === "medias") { // recarga con el proyecto ya añadido en el PC y la respuesta aún sin llegar
+    await abrirTienda();
+    let soltar;
+    const llegado = new Promise((ok) => { soltar = ok; });
+    await p.route("**/api/proyectos", async (r) => { await r.fetch(); soltar(); });
+    await p.locator('[data-f="analizar"]').click();
+    await llegado;
+    await p.reload();
+    await listo();
+    await p.unroute("**/api/proyectos");
+    out.titulo = await titulo();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    out.objetivos = await p.locator(".bv-objetivo input").count();
+  }
+
+  if (caso === "respuesta") { // la respuesta llegó y recargó antes de que arrancara el análisis: la lista pintada aún es la vieja
+    await abrirTienda();
+    await p.route("**/api/bienvenida/analizar", () => null);
+    await p.locator('[data-f="analizar"]').click();
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem("sb.bienvenida")).scope);
+    await p.reload();
+    await listo();
+    await p.unroute("**/api/bienvenida/analizar");
+    await p.locator('[data-f="analizar"]').waitFor(); // la lista del PC llega después de pintar
+    out.titulo = await titulo();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    out.objetivos = await p.locator(".bv-objetivo input").count();
+  }
+
+  if (caso === "atascada") { // el primero se guarda y lo demás falla siempre
+    await abrirTienda();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    let n = 0;
+    await p.route("**/api/bienvenida/piezas/**", (r) => (n++ ? r.fulfill({ status: 500, json: { error: "no va" } }) : r.continue()));
+    await p.locator(principal).click();
+    await p.locator(".bv-error").waitFor();
+    out.salida = await salida().innerText();
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    out.trasRecargar = await salida().innerText();
+    await salida().click();
+    await p.locator(".bv").waitFor({ state: "detached" });
+    out.fuera = await p.locator(".bv").count();
+    await p.reload();
+    await listo();
+    out.otraVez = await p.locator(".bv").count();
+  }
+
+  if (caso === "pestanas") {
+    const q = vigilar(await cx.newPage());
+    await q.goto(base);
+    await listo(q);
+    await abrirTienda();
+    await abrirTienda("mi-tienda", q);
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    await q.locator('[data-f="analizar"]').click();
+    await q.locator('[data-f="aceptar"]').waitFor();
+    out.objetivos = await q.locator(".bv-objetivo input").count();
+  }
+
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });

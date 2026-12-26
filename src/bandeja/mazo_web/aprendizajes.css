@@ -1,6 +1,7 @@
 /* Ajustes › «Lo que he aprendido de ti» (sobre las clases .pm de styles.css). */
 .apr .apr-fila{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .apr .pm-txt{flex:1 1 260px}
+.apr .pm-txt small{overflow-wrap:anywhere}
 .apr-texto{font-size:14px;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
 .apr .pausado .apr-texto{color:var(--muted)}
 .apr-acts{display:flex;gap:6px}

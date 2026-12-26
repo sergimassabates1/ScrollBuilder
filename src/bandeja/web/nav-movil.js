@@ -14,7 +14,7 @@ const DESTINO_SIN_MAZO=["bandeja","Bandeja"];
 /* Grupos de «Más», las más usadas arriba. Lo que ninguna lista nombra (una vista nueva de una extensión) cae en
    «Otras vistas»: ninguna se pierde. */
 const GRUPOS=[
-  ["Lo más usado",["aprendizajes","bandeja","objetivos","autonomia","todas"]], /* Aprendizajes, arriba */
+  ["Lo más usado",["aprendizajes","objetivos","autonomia","todas"]], /* Aprendizajes, arriba */
   ["Equipo y personas",["personas","entregables"]],
   ["Dinero y herramientas",["finanzas","integraciones","demo"]],
   ["Plugins",["plugins","reunion"],"p-"], /* el gestor, los de serie y, detrás, cada plugin instalado */

@@ -419,8 +419,21 @@ def test_lo_cierto_dicho_de_otra_forma_sale_y_lo_falso_en_letra_o_dado_por_cumpl
         "Publicar la web: cumplido.",
         "Objetivo logrado y la web publicada.",
         "Once entregas listas.",
+        "Sus 3 tareas están hechas: objetivo cumplido.",
     ):
         assert not sale(mala), mala
+    # Un título dentro de otro, y uno que aparece dentro de una palabra
+    dos = [
+        {"titulo": "Publicar la web", "logrado": True},
+        {"titulo": "Publicar la web en inglés", "logrado": False},
+        {"titulo": "Tienda", "logrado": False},
+    ]
+    dos = [{**datos["objetivos"][0], **o} for o in dos]
+    otro = reportes.material("Demo", {**datos, "objetivos": dos})
+    for frase, vale in (("Publicar la web en inglés: cumplido.", False),
+                        ("Se han completado los textos de las tiendas.", True)):  # fmt: skip
+        titular = json.dumps({"titular": frase})
+        assert (reportes.leer_frases(titular, otro)[0] == frase) is vale, frase
     i18n.fijar("en")
     try:
         assert sale("Once the logo is approved, the page goes live.")

@@ -40,7 +40,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import bandeja, mazo_vistas, mazo_voz
+from bandeja import aprendizajes_web, bandeja, i18n, mazo_vistas, mazo_voz, piezas
 from bandeja import mazo_plantillas as plantillas
 from bandeja import mazo_preferencias as preferencias
 from bandeja.llamada import eventos as llamada_eventos
@@ -183,6 +183,24 @@ _ORDEN_CLARA = {
 }
 
 
+# Con la app en inglés se suman estas. Una negación o una duda en la frase («not sure», «go back»,
+# «one sec», «second thoughts», «don't delete») la deja sin ninguna clara: se pregunta.
+_ORDEN_CLARA_EN = {
+    "aceptar": {
+        *("yes", "yeah", "accept", "sure", "go", "ahead", "perfect", "right", "recommended"),
+    },
+    "descartar": {"dismiss", "discard", "remove", "delete"},
+    "decide_equipo": {"team"},
+    "elegir": {
+        *("one", "two", "three", "four", "five", "first", "second", "third", "option", "last"),
+    },
+}
+_SI_NO_EN = {"yes", "yeah", "sure"}
+_DUDA_EN = re.compile(
+    r"\b(?:no|not|never|nope|dont|but|wait|hold|stop|cancel|back|sec|thoughts|unsure)\b|n['\u2019]t\b"
+)
+
+
 # Las acciones del paquete cuyo audio dudoso se comprueba (las de una extensión, con `exige_dicho`).
 _ACCIONES_QUE_EXIGEN_DICHO = ("aceptar", "elegir", "responder", "descartar", "decide_equipo")
 
@@ -204,6 +222,8 @@ def audio_dudoso(
         claras: frozenset[str] | set[str] = propia.palabras
     elif accion in _ACCIONES_QUE_EXIGEN_DICHO:
         claras = _ORDEN_CLARA.get(accion, set())
+        if i18n.idioma() == "en":
+            claras = claras | _ORDEN_CLARA_EN.get(accion, set())
     else:
         return None
     if dicho is None:
@@ -211,7 +231,10 @@ def audio_dudoso(
     palabras = [w for w in re.split(r"[^\w]+", texto_plano(str(dicho))) if w]
     if not palabras:
         return "sin_transcripcion"
-    if len(palabras) <= DICHO_BREVE_PALABRAS and not (set(palabras) & claras):
+    largo, duda = len(palabras), None
+    if i18n.idioma() == "en":  # «don't» es una palabra, no dos
+        largo, duda = len(str(dicho).split()), _DUDA_EN.search(texto_plano(str(dicho)))
+    if largo <= DICHO_BREVE_PALABRAS and (duda or not (set(palabras) & claras)):
         return "muy_corto"
     return None
 
@@ -340,7 +363,8 @@ _SI_NO = {"si", "no", "vale", "claro", "ok", "okay", "exacto", "correcto"}
 def _suelto(dicho: Any) -> bool:
     """«Sí.», «No.» o «no, claro»: una respuesta de una o dos palabras, sin ninguna orden."""
     palabras = [w for w in re.split(r"[^\w]+", texto_plano(str(dicho or ""))) if w]
-    return 0 < len(palabras) <= DICHO_BREVE_PALABRAS and set(palabras) <= _SI_NO
+    sueltas = _SI_NO | _SI_NO_EN if i18n.idioma() == "en" else _SI_NO
+    return 0 < len(palabras) <= DICHO_BREVE_PALABRAS and set(palabras) <= sueltas
 
 
 def _con_pregunta(c: Carta) -> bool:
@@ -568,8 +592,8 @@ def declaraciones(
             "description": (
                 f"Guarda cómo quiere {quien} que le hables y qué le preguntas: `menos_detalle`, "
                 "`mas_detalle`, "
-                "`detalle_normal`, `no_preguntar` (un tipo de tarjeta deja de salir en el Feed: "
-                "«esto no me lo preguntes»; sin `tipo`, el de la tarjeta que ve), "
+                "`detalle_normal`, `no_preguntar` («esto no me lo preguntes»: deja de preguntar cosas "
+                "como la que ve; la carta sigue pendiente), "
                 "`volver_a_preguntar` («vuelve a preguntármelo») y `deshacer` (el último cambio)."
             ),
             "parameters": {
@@ -582,8 +606,7 @@ def declaraciones(
                     },
                     "tipo": {
                         "type": "STRING",
-                        "description": "Con `no_preguntar` o `volver_a_preguntar`: el tipo de "
-                        "tarjeta.",
+                        "description": "Con `volver_a_preguntar`: el tipo de tarjeta escondido.",
                         "enum": tipos,
                     },
                 },
@@ -1127,23 +1150,30 @@ class Herramientas:
         if propia is not None:
             en_pantalla = str(plan.get("corto") or titulo)
             entendido = str(plan["texto"])
+            que = entendido[len("Entendido: ") :]
         elif accion in ("aceptar", "elegir"):
             assert opcion is not None
             en_pantalla = plantillas.titulo_opcion(t.opciones[opcion].texto)
-            entendido = f"Entendido: «{en_pantalla}» en «{titulo}»."
+            que = i18n.t("«{0}» en «{1}».").format(en_pantalla, titulo)
         elif accion == "decide_equipo":
-            entendido = f"Entendido: «{titulo}» lo decide el equipo."
+            que = i18n.t("«{0}» lo decide el equipo.").format(titulo)
         elif accion == "responder":
-            entendido = f"Entendido: respondo «{corto(body.get('texto'), 60)}» en «{titulo}»."
+            respuesta = corto(body.get("texto"), 60)
+            que = i18n.t("respondo «{0}» en «{1}».").format(respuesta, titulo)
         elif accion == "descartar":
-            entendido = f"Entendido: descarto «{titulo}»."
+            que = i18n.t("descarto «{0}».").format(titulo)
         elif hasta is not None:
-            entendido = f"Entendido: «{titulo}» para {hasta[1]}."
+            que = i18n.t("«{0}» para {1}.").format(titulo, hasta[1])
         else:
-            entendido = f"Entendido: «{titulo}» para luego."
+            que = i18n.t("«{0}» para luego.").format(titulo)
+        if propia is None:
+            entendido = i18n.t("Entendido: {0}").format(que)
         # «Más tarde» se deshace con la ruta del Mazo (menos un recordatorio): se hace al momento.
         espera = 0 if accion == "mas_tarde" and c.tipo != "recordatorio" else ESPERA_MAZO_S
-        aviso = f" Lo hago en {espera} segundos; di «deshaz» para deshacerlo." if espera else ""
+        aviso = ""
+        if espera:
+            plazo = i18n.t("Lo hago en {0} segundos; di «deshaz» para deshacerlo.")
+            aviso = " " + plazo.format(espera)
         compromiso: dict[str, Any] = {"accion": accion, "key": t.key}
         if opcion is not None:
             compromiso["opcion"] = opcion + 1
@@ -1165,7 +1195,9 @@ class Herramientas:
         if duda:
             # Audio dudoso. No se hace nada hasta oír «sí»; otra frase o 20 s lo cancelan.
             oido = corto(str(body.get("dicho") or ""), 40)
-            quien = f"Te he oído «{oido}»." if oido else "No te he oído bien."
+            quien = (
+                i18n.t("Te he oído «{0}».").format(oido) if oido else i18n.t("No te he oído bien.")
+            )
             return {
                 "ok": True,
                 "plan": True,
@@ -1175,7 +1207,7 @@ class Herramientas:
                 "espera_s": 0,
                 "compromiso": compromiso,
                 "corto": en_pantalla,
-                "texto": f"{quien} {entendido[len('Entendido: ') :]} ¿Lo hago? Dime «sí».",
+                "texto": i18n.t("{0} {1} ¿Lo hago? Dime «sí».").format(quien, que),
             }
         return {
             "ok": True,
@@ -1202,8 +1234,10 @@ class Herramientas:
             "espera_s": 0,
             "compromiso": compromiso,
             "corto": titulo,
-            "texto": f"«{titulo}» tiene una pregunta sin responder. ¿La descarto sin responder? "
-            "Di «sí, descártala».",
+            "texto": i18n.t(
+                "«{0}» tiene una pregunta sin responder. ¿La descarto sin responder? "
+                "Di «sí, descártala»."
+            ).format(titulo),
         }
 
     async def _ejecutar(
@@ -1214,7 +1248,7 @@ class Herramientas:
         montones: list[Monton] | None = None,
     ) -> dict[str, Any]:
         if not body.get("key"):
-            return {"ok": False, "texto": "Falta la tarjeta."}
+            return {"ok": False, "texto": i18n.t("Falta la tarjeta.")}
         v = self._validar(cartas, accion, body)
         if isinstance(v, dict):
             return v
@@ -1247,7 +1281,7 @@ class Herramientas:
                     self.ejecutor.posponer, c, hasta, str(body.get("para") or "") or None
                 )
         except (YaRespondida, VersionConflict):
-            return {"ok": False, "texto": plantillas.YA_CONTESTADA}
+            return {"ok": False, "texto": i18n.t(plantillas.YA_CONTESTADA)}
         except (KeyError, ValueError) as exc:
             return {"ok": False, "texto": plantillas.error(str(exc))}
         # La voz es una vista más; se apunta qué hizo (la pantalla apunta las suyas).
@@ -1268,9 +1302,12 @@ class Herramientas:
             de = self._monton_de(montones, c.tarjeta.key, scope)
             sig = self._monton_de(montones, siguiente) if siguiente else None
             if de is not None and sig is not None and siguiente not in montones[de].claves:
-                cambio = (
-                    f" {montones[de].nombre} terminado, paso a {montones[sig].nombre}, "
-                    f"{plantillas.cartas_n(len(montones[sig].claves))}."
+                quedan_n = len(montones[sig].claves)
+                paso = i18n.t("{0} terminado, paso a {1}, {2}.")
+                cambio = " " + paso.format(
+                    montones[de].nombre,
+                    montones[sig].nombre,
+                    i18n.t("1 carta" if quedan_n == 1 else "{0} cartas").format(quedan_n),
                 )
         descrita = self._describir_siguiente(
             cartas, montones, c.tarjeta.key, siguiente, body.get("monton")
@@ -1288,7 +1325,7 @@ class Herramientas:
             "siguiente": siguiente,
             "quedan": len(resto),
             "texto": f"{hecho.texto} "
-            + (f"Quedan {len(resto)}." if resto else "No queda nada.")
+            + (i18n.t("Quedan {0}.").format(len(resto)) if resto else i18n.t("No queda nada."))
             + cambio
             + (" " + descrita if descrita else ""),
             "siguiente_texto": descrita or None,
@@ -1531,13 +1568,53 @@ class Herramientas:
             raise ValueError(f"cambio debe ser uno de: {', '.join(CAMBIOS)}")
         ahora = self.ahora()
         if cambio == "deshacer":
-            r = preferencias.deshacer(self.store, ahora=ahora)
+            try:
+                r = preferencias.deshacer(self.store, ahora=ahora)
+            except VersionConflict:
+                fallo = "No he podido deshacerlo: prueba otra vez."
+                return {"ok": False, "texto": i18n.t(fallo)}
             if r is None:
                 return {"ok": False, "texto": "No hay ninguna preferencia que deshacer."}
+            if not r[2]:
+                no = "No he borrado nada: esa regla ya no está como la apunté. Míralo en Ajustes."
+                return {"ok": False, "texto": i18n.t(no)}
             return {"ok": True, "texto": f"Deshecho: {r[1]}.", "no_preguntar": r[0]["no_preguntar"]}
         if cambio in ("menos_detalle", "mas_detalle", "detalle_normal"):
             return self._detalle(cambio, ahora)
+        if cambio == "no_preguntar" and piezas.activas(self.store):
+            return self._regla(body, ahora)
+        # sin las piezas del Feed nadie leería la regla: ahí se esconde el tipo de tarjeta
         return self._tipo(cambio, body, ahora)
+
+    def _regla(self, body: dict[str, Any], ahora: datetime) -> dict[str, Any]:
+        """Como «No preguntarme esto» del Feed: un aprendizaje del proyecto, sin esconder nada."""
+        cartas = mazo_voz.cartas(self.store, ahora, con_ocultas=True)
+        c = next((x for x in cartas if x.tarjeta.key == body.get("actual")), None)
+        if c is None:
+            return {"ok": False, "texto": i18n.t("Ponme delante la pregunta y vuelve a decirlo.")}
+        if c.tipo == "chat" and len(c.crudo.get("questions") or []) > 1:
+            varias = "Son varias preguntas: elige cuál en el Feed, con «Esto no me lo preguntes»."
+            return {"ok": False, "texto": i18n.t(varias)}
+        try:
+            r = aprendizajes_web.apuntar_de_carta(self.store, c.tipo, c.crudo)
+        except ValueError:
+            lleno = "Hay demasiados aprendizajes: borra alguno en Ajustes."
+            return {"ok": False, "texto": i18n.t(lleno)}
+        if r is None:
+            no = "Esta la decides tú: no se puede dejar de preguntar."
+            return {"ok": False, "texto": i18n.t(no)}
+        regla, antes = r
+        if antes == "activo":
+            return {"ok": True, "texto": i18n.t("Ya lo tenía apuntado.")}
+        preferencias.anotar_regla(self.store, regla, antes, ahora=ahora, que="la regla apuntada")
+        return {
+            "ok": True,
+            "regla": regla,
+            "texto": i18n.t(
+                "Apuntado: la próxima vez decido yo en cosas como esta. Esta sigue pendiente. "
+                "Di «deshaz» para borrar la regla."
+            ),
+        }
 
     def _detalle(self, cambio: str, ahora: datetime) -> dict[str, Any]:
         escala = preferencias.DETALLES  # menos, normal, mas

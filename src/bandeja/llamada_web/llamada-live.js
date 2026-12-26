@@ -171,8 +171,7 @@
 
   function mensajeError(e, donde) {
     if (e && e.status === 409 && e.body && e.body.detalle) return String(e.body.detalle);
-    const puro = root.SBLL_PURO;
-    if (puro && puro.mensajeError) return puro.mensajeError(e, donde || "turno");
+    if (donde === "mic") return P.errorMicro(e);
     if (e && e.status === 401 || e && e.status === 403) return "La sesión ha caducado. Recarga la página.";
     if (e && e.status === 502) return (e.body && e.body.detalle) || `${nombreModelo()} no contesta. Reintenta.`;
     if (e && e.status) return `El PC ha dado error (${e.status}).`;
@@ -364,7 +363,7 @@
   // para medir cortes buenos y falsos (un `corte_voz` sin frase de la persona detrás es un corte falso).
   function cortarPorVoz(rms) {
     if (S.fase !== "activa") return;
-    anadirEvento("corte_voz", { texto: `nivel ${Math.round(rms * 1000) / 1000}` });
+    anadirEvento("corte_voz", { texto: /*tr*/`nivel ${Math.round(rms * 1000) / 1000}` });
     S.descartar = S.generando;
     pararAudio();
     S.estado = "escuchando";
@@ -459,7 +458,7 @@
       try { S.nodos.modo.focus({ preventScroll: true }); } catch (_) { /* nada */ }
       if (modo === "completa") S.nodos.texto.scrollTop = S.nodos.texto.scrollHeight;
     }
-    anadirEvento("modo", { texto: modo === "completa" ? "pantalla completa" : "flotante" });
+    anadirEvento("modo", { texto: modo === "completa" ? /*tr*/"pantalla completa" : /*tr*/"flotante" });
   }
 
   // La tarjeta que el Mazo tiene delante: `SBCARTAS.tarjetaActiva()` la resume (solo lectura). Con una carta abierta en el Mazo de
@@ -521,7 +520,7 @@
       t.opciones.length && t.tuDecides ? H_("ul", { class: "ll-mas" },
         // «tú decides» también se dice (herramienta `mazo`, `decide_equipo`): si la voz lo ha retenido, la fila se marca.
         H_("li", decide ? { class: "elegida", "aria-current": "true" } : {}, H_("span", { class: "ll-num ll-num-vacia", "aria-hidden": "true" }), H_("span", { class: "ll-op" }, "Que decida el equipo"))) : null,
-      t.opciones.length ? H_("p", { class: "ll-dilo" }, `Dilo en voz alta: «la ${LETRAS[0]}»${t.otra ? `, «${t.otra === "Comentar…" ? "comento" : "otra"}: …»` : ""}${t.tuDecides ? " o «tú decides»" : ""}.`) : null,
+      t.opciones.length ? H_("p", { class: "ll-dilo" }, `Dilo en voz alta: «la ${LETRAS[0]}»${t.otra ? (t.otra === /*tr*/"Comentar…" ? /*tr*/", «comento: …»" : /*tr*/", «otra: …»") : ""}${t.tuDecides ? " o «tú decides»" : ""}.`) : null,
       // El mismo texto que el aviso de la carta («Elijo B · ejemplo.com · en 10 s») y el mismo nombre: «Deshacer».
       pend ? H_("div", { class: "ll-live-pend" }, H_("span", {}, `${textoPend(pend)} · en ${resta} s`), H_("button", { class: "btn sm ll-live-deshacer", type: "button", onclick: () => { HERR.deshacer().catch(() => null); } }, "Deshacer")) : null,
     ] : []), ...tira]);
@@ -667,7 +666,8 @@
     const soltar = () => { for (const t of stream.getTracks()) t.stop(); return false; };
     if (gen !== S.gen || S.cerrando) return soltar();
     try { await S.ctx.audioWorklet.addModule(urlWorklet()); }
-    catch (e) { soltar(); throw e; }
+    // con la red caída el navegador puede dar «AbortError», que no es el micrófono
+    catch (e) { soltar(); throw Object.assign(new Error(String((e && e.message) || e)), { name: "ModuloDeAudio" }); }
     if (gen !== S.gen || S.cerrando) return soltar();
     S.stream = stream;
     for (const t of stream.getAudioTracks()) t.enabled = !S.silenciado; // un micro que se reabre sigue silenciado si lo estaba
@@ -1023,8 +1023,9 @@
   function cambiarVista(args) {
     const pedida = String(args.vista || "");
     if (!pedida) return "Falta la vista.";
-    const vista = P.vistaDestino(pedida);
-    const reales = [...P.VISTAS_FIJAS, ...((root.SBN && root.SBN.vistasExt ? root.SBN.vistasExt() : []).map((v) => v.id))];
+    const extras = (root.SBN && root.SBN.vistasExt ? root.SBN.vistasExt() : []).map((v) => v.id);
+    const vista = P.vistaDestino(pedida, (root.SBN && root.SBN.vistasExt ? root.SBN.vistasExt() : []).some((v) => v.id === "cartas" && !v.rota));
+    const reales = [...P.VISTAS_FIJAS, ...extras];
     if (!reales.includes(vista)) return `No hay una pantalla «${pedida}».`;
     ponerModo("flotante"); // a pantalla completa la llamada tapa la Bandeja: para ver la vista pedida, pestaña pequeña
     try { if (root.BandejaExt && root.BandejaExt.irA) root.BandejaExt.irA(vista); }
@@ -1036,7 +1037,7 @@
   // «ve a la vista en directo» además cuenta lo que se ve (qué corre, RAM, GPU, tareas a la vez).
   async function cambiarVistaConResumen(args) {
     const r = cambiarVista(args);
-    if (P.vistaDestino(String(args.vista || "")) !== "directo" || !/^Vista cambiada/.test(r)) return r;
+    if (P.vistaDestino(String(args.vista || "")) !== "directo" || !/^(Vista cambiada|View changed)/.test(r)) return r;
     try {
       const resumen = await consultar({ que: "en_marcha" });
       return resumen ? `${r} ${resumen}` : r;

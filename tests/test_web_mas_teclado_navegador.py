@@ -21,4 +21,9 @@ def test_el_tabulador_llega_a_los_enlaces_del_pie(tmp_path: Path) -> None:
     enlaces = ["Contar un fallo", "Dar una estrella en GitHub"]
     assert res["adelante"] == {"enlaces": enlaces, "fuera": 0}
     assert res["atras"] == {"enlaces": enlaces, "fuera": 0}
+    assert res["repintado"] == {
+        "otroNodo": True,
+        "dentro": True,
+        "texto": "Dar una estrella en GitHub",
+    }
     assert res["errores"] == []

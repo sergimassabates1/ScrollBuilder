@@ -1,6 +1,6 @@
 ---
 name: area-producto
-description: Método del área Producto (qué construir y cómo se ve). Úsala en tareas del área Producto.
+description: Método del área Producto (qué construir y cómo se ve). Úsala en tareas del área Producto y antes de construir o cerrar algo que verá una persona.
 ---
 # Producto
 
@@ -10,14 +10,28 @@ description: Método del área Producto (qué construir y cómo se ve). Úsala e
 - Primero el problema: quién lo tiene, qué hace hoy y cómo se sabrá que ha mejorado.
 - Gradúa la prueba: una opinión o un texto de IA no valen; pesa la conducta, y más el pago.
 - Fija métrica, umbral y plazo antes de medir.
-- Lo mínimo que permita aprender. En diseño, sigue el estilo del proyecto y no inventes otro.
+- Lo mínimo que permita aprender.
 - En entrevistas, pregunta por hechos pasados, no por si les gustaría.
+
+## Antes de construir algo que se vea
+- Di en cuatro líneas para quién es, la acción principal, qué se tiene que entender en 5 segundos y cómo sabrás que funciona.
+- Pantalla o pieza nueva, o cambio de estilo: **imagen antes que código** (generada, o un boceto hecho con código). Si hay dudas de dirección, tres que se diferencien en algo que importa, no tres variaciones. Elige la persona solo si pidió decidirlo; si no, eliges tú y lo dices.
+- Si el proyecto ya tiene estilo (su guía o sus pantallas), se hereda: no inventes otro.
+
+## Antes de cerrarlo: repaso con capturas
+Capturas reales en móvil (390 px) y escritorio (1280 px), antes y después de la acción principal. Míralas y enséñalas. Sin capturas no hay repaso.
+- [ ] Alguien que no sabe nada diría en 5 segundos qué es y qué hacer (si puedes, pásale solo la captura a un subagente nuevo).
+- [ ] La acción principal manda, hay una sola y en móvil se ve sin desplazar.
+- [ ] Se ve de la misma app que las pantallas hermanas y se parece a la imagen elegida.
+- [ ] Nada cortado, solapado ni con barra horizontal; vacío, error y espera resueltos.
+- [ ] Contraste suficiente, foco con teclado y respeto a «menos movimiento».
+- [ ] Ningún número, logo ni testimonio inventado.
+
+Acaba con «pasa» o con una lista cerrada de cambios, cada uno con su captura. No apruebes tu propio diseño si hay quien lo revise.
 
 ## Antes de dar algo por hecho
 - [ ] La propuesta dice qué entra, qué queda fuera y por qué.
-- [ ] Has visto la pantalla real (móvil y escritorio), no solo el código o el boceto.
-- [ ] Estados vacío, de error y de espera resueltos.
-- [ ] La acción principal se ve sin desplazar y hay una sola por pantalla.
+- [ ] Si se ve, ha pasado el repaso con capturas.
 
 ## Errores típicos
 - Construir antes de comprobar que alguien lo quiere.

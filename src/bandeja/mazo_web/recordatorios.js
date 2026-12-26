@@ -47,14 +47,42 @@
       return true;
     }
 
+    // Con opciones se decide aquí mismo: una fila por opción y «Hecho» suelto. Deslizar no decide: no tiene vuelta.
+    function opciones(ctx, J, c, v) {
+      const { h } = ctx;
+      const p = c.dato.pregunta;
+      const filas = p.options.map((o, k) => {
+        const rec = o === p.recommended;
+        const b = h("button", { class: `cj-op${rec ? " rec" : ""}`, type: "button", "data-resp": "o" + k },
+          h("span", { class: "cj-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)),
+          h("span", { class: "cj-op-t" }, h("b", {}, o), rec ? h("span", { class: "cj-rec" }, "Recomendada") : null));
+        b.addEventListener("click", () => ctx.responder(J, c, { id: "decidir", eleccion: o }, b));
+        return b;
+      });
+      const hecho = h("button", { class: "cj-link cj-hecho", type: "button", "data-resp": "hecho" }, "Hecho");
+      hecho.addEventListener("click", () => ctx.responder(J, c, { id: "hecho" }, hecho));
+      return [h("p", { class: "cj-pregunta-rec" }, p.text), ...filas, hecho];
+    }
+    const decidir = (ctx, c, eleccion) => ({ texto: `Decidido: ${eleccion.slice(0, 60)}`, commit: (s) => ctx.apiSeguro(ruta(c.dato.id, "decidir"), { cuerpo: { eleccion, if_version: c.dato.version }, etiqueta: "Respuesta", texto: eleccion, seguir: s }) });
+
     api.tipo({
       id: "recordatorio", nombre: "Recordatorio", sello: "#d97706", detalle: "Algo que pediste que te recordaran", respuestas: ["Hecho"], acepta: true,
       fuentes: [{ clave: "recordatorios", fuente: "recordatorio" }],
       carta: (it) => ({ titulo: it.title, texto: it.texto || "", detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: it.id }),
-      respuestasDe: () => [{ id: "hecho", label: "Hecho", primaria: true }],
+      respuestasDe: (c) => (c.dato.pregunta ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]),
       ui: {
-        sinComentar: true,
-        accion: (ctx, J, c) => cerrar(ctx, c, "hecho", "Hecho"),
+        // sin nada que decidir no hay qué comentar; con opciones, el micro es la decisión libre
+        sinComentar: (c) => !c.dato.pregunta,
+        libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto.slice(0, 300)); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
+        dom: (ctx, J, c, st, v, rs) => (c.dato.pregunta ? opciones(ctx, J, c, v) : rs.map((r) => {
+          const b = ctx.h("button", { class: "cj-r pri", type: "button", "data-resp": r.id }, r.label);
+          b.addEventListener("click", () => ctx.responder(J, c, r, b));
+          return b;
+        })),
+        accion: (ctx, J, c, r, _nota, st) => {
+          if (r.id === "decidir") return decidir(ctx, c, r.eleccion);
+          return cerrar(ctx, c, "hecho", "Hecho");
+        },
         descartar: (ctx, J, c) => cerrar(ctx, c, "descartar", "Descartada"),
         masTarde,
         // en «Pospuestas»: traerlo ya o descartarlo

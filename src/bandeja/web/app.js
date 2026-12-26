@@ -121,7 +121,7 @@
   }
   // Las pestañas: las registradas y las que se cargan al abrirse (su pestaña sale desde el principio).
   const vistasExt = () => EXT.anunciadas.filter((v) => EXT.registro.has(v.id) || pendienteDeVista(v.id))
-    .map((v) => ({ id: v.id, nombre: String(v.nombre || v.id), grupo: v.grupo === "mas" ? "mas" : "principal", icono: typeof v.icono === "string" ? v.icono : "", fijada: v.fijada === true, interna: v.interna === true, despues: typeof v.despues === "string" ? v.despues : "", ...(v.dinamica && v.imagen ? { imagen: v.imagen } : null) }));
+    .map((v) => ({ id: v.id, nombre: String(v.nombre || v.id), grupo: v.grupo === "mas" ? "mas" : "principal", icono: typeof v.icono === "string" ? v.icono : "", fijada: v.fijada === true, interna: v.interna === true, despues: typeof v.despues === "string" ? v.despues : "", ...(EXT.registro.get(v.id)?.rota?.() ? { rota: true } : null), ...(v.dinamica && v.imagen ? { imagen: v.imagen } : null) }));
   function montarExt(id, donde) {
     try { EXT.registro.get(id).montar(donde); }
     catch (e) { console.error("bandeja: falló la vista", id, e); if (donde) donde.textContent = "Esta vista no se pudo cargar."; }
@@ -385,7 +385,7 @@
       opts.body = form || bruto || JSON.stringify(cuerpo || {});
     }
     let r, corta = 0, porTiempo = false;
-    const salio = Date.now();
+    const salio = Date.now(), turno = turnoSesion;
     try {
       if (limiteMs) { const ctl = new AbortController(); opts.signal = ctl.signal; corta = setTimeout(() => { porTiempo = true; ctl.abort(); }, limiteMs); }
       r = await fetch(path, opts);
@@ -408,7 +408,7 @@
     if (alEvento && r.ok && r.body && (r.headers.get("content-type") || "").includes("text/event-stream")) return leerEventos(r, alEvento);
     let body = null;
     try { body = await r.json(); } catch (_) { /* sin cuerpo */ }
-    if (r.status === 401 && !path.startsWith("/login")) mostrarLogin();
+    if (r.status === 401 && !path.startsWith("/login") && turno === turnoSesion) mostrarLogin();
     if (!r.ok) throw new ErrorApi(r.status, body);
     return body;
   }
@@ -442,6 +442,8 @@
   let lector = null, copias = new Map();
   const copiaReal = { pendientes: 0, desde: 0 }; // copias servidas cuya real aún no ha llegado (y desde cuándo se espera)
   const AVISO_ACTUALIZANDO_MS = 1000;
+  // Sube con cada entrada: el 401 de una petición anterior que llega tarde no cierra lo recién abierto.
+  let turnoSesion = 0;
   async function api(path, o = {}) {
     if (lector && (o.metodo || "GET") === "GET" && !o.bruto && !o.form && window.SBN_CACHE.guardable(path)) return lector.leer(path, copias.get(path));
     return apiPlano(path, o);
@@ -517,9 +519,22 @@
     copias = new Map();
     pintarPend();
     $("#root").hidden = true;
+    if (window.SBBV) SBBV.cerrar();
     $("#login").hidden = false;
+    $("#login").dataset.sinSesion = "1"; // confirmado por el servidor, no solo pintado (`cuenta.js`)
     cerrarFuente();
   }
+
+  // Entrar mientras el primer `/api/yo` sigue en camino: se le espera, o su 401 cerraría lo recién abierto.
+  let entrada = null, reintento = 0;
+  const fallaEntrada = (texto) => {
+    $("#entrada-fallo").hidden = !texto;
+    if (texto) $("#entrada-fallo p").textContent = texto;
+  };
+  $("#entrada-fallo button").addEventListener("click", () => {
+    if (entrada) location.reload(); // la petición anterior no contesta: se empieza de cero
+    else arrancar();
+  });
 
   $("#form-login").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -529,8 +544,12 @@
     const btn = ev.target.querySelector("button[type=submit]");
     btn.disabled = true;
     try {
+      if (entrada) await Promise.race([entrada.catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
       const r = await api("/login", { metodo: "POST", cuerpo: { usuario: f.get("usuario"), password: f.get("password") } });
       S.csrf = r.csrf;
+      turnoSesion++;
+      delete $("#login").dataset.sinSesion;
+      if (entrada) lector = null; // la primera sigue en camino: sus lecturas son de antes de entrar
       ev.target.reset();
       await arrancar();
       for (const fn of EXT.alEntrar) { try { fn(); } catch (e2) { console.error("bandeja: alEntrar", e2); } }
@@ -540,12 +559,21 @@
       else if (e.status !== 0) err.textContent = e.message;
     } finally { btn.disabled = false; }
   });
+  $("#form-login button[type=submit]").disabled = false;
+  const espera = $("#login-espera");
+  if (espera) espera.remove();
 
   async function arrancar(boot) {
     if (boot) S.boot = boot;
     const copiasListas = iniciarLectura(); // las lecturas de arranque ya viajan mientras llega /api/yo
+    clearTimeout(reintento);
+    const turno = turnoSesion;
+    const tarda = setTimeout(() => { if (turno === turnoSesion) fallaEntrada("Scroll Builder está tardando en responder."); }, 8000);
     try {
-      const yo = await api("/api/yo");
+      entrada = api("/api/yo");
+      const yo = await entrada;
+      if (turno !== turnoSesion) return; // ya se entró con otra
+      fallaEntrada("");
       S.csrf = yo.csrf;
       comprobarVersion(yo, true);
       S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
@@ -558,9 +586,14 @@
       EXT.anunciadas = vistasValidas(yo.vistas);
       S.logo = typeof yo.logo === "string" && /^\/ext\/[\w-]+\/[\w.-]+\.(svg|png)$/.test(yo.logo) ? yo.logo : "";
     } catch (e) {
+      if (turno !== turnoSesion) return;
+      fallaEntrada(e.status === 401 ? "" : "No se puede conectar con Scroll Builder. Se reintenta solo.");
       if (e.status === 401) mostrarLogin();
-      else setTimeout(() => arrancar(), 10000); // PC apagado: se reintenta solo
+      else reintento = setTimeout(() => arrancar(), 10000); // PC apagado: se reintenta solo
       return;
+    } finally {
+      clearTimeout(tarda);
+      if (turno === turnoSesion) entrada = null;
     }
     $("#login").hidden = true;
     $("#root").hidden = false;
@@ -569,10 +602,21 @@
     marcarSesion(true);
     let sinVista = false; // ¿entra sin haber elegido vista ni venir de un enlace?
     try { sinVista = !sessionStorage.getItem("sb-vista") && !location.hash && !location.search; } catch (_) { /* nada */ }
+    const sinEnlace = !location.hash && !/[?&]abrir=/.test(location.search); // un enlace a algo concreto manda
     if (guiaPedida) S.chat.sesion = null; // con una conversación abierta, el móvil la taparía
     await Promise.all([cargarExtensiones(), copiasListas]); // antes del tablero: su menú ya cuenta con las vistas registradas
     await Promise.all([cargarScopes(), cargarBandeja(), cargarSesiones()]).catch(() => null);
     revisarFiltro();
+    // La bienvenida va antes que la guía «Empieza por aquí» (mientras está abierta, la guía no sale). Sola, solo para quien
+    // de verdad empieza: sin un espacio de plugin puesto y con el PC diciendo ahora mismo que no hay nada (lo pintado puede
+    // ser una copia de hace días).
+    const sinEspacio = !(window.SBESP && (SBESP.activo || SBESP.elegido()));
+    const nueva = !!window.SBBV && sinEspacio && !S.scopes.length && !S.chat.sesiones.length && S.puedeAnadir && await sigueVacia();
+    if (window.SBBV && S.scopesCargados && S.chat.cargadas) SBBV.entrar({
+      nueva,
+      enlace: sinEnlace && !guiaPedida,
+      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: () => apiPlano("/api/scopes"),
+    });
     if (S.boot) await S.boot();
     S.listo = true;
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
@@ -589,6 +633,23 @@
     cargarUso();
     cargarCatalogo().catch(() => null); // el selector de modelo abre ya con todos los proveedores
     if (!S.pushIniciado) { S.pushIniciado = true; iniciarPush(); }
+  }
+
+  // Pregunta al PC sin copia. Si falla, tarda o trae algo, no está vacía.
+  async function sigueVacia() {
+    try {
+      const listas = await Promise.all(["/api/scopes", "/api/sesiones"].map((r) => apiPlano(r, { limiteMs: 4000 })));
+      return listas.every((l) => Array.isArray(l) && !l.length);
+    } catch (_) { return false; }
+  }
+
+  // Al cerrar la bienvenida: lo que creó (proyecto, objetivos) a la vista, y al Feed; sin proyecto, al Chat.
+  async function salirDeBienvenida(como) {
+    await Promise.all([cargarScopes(), cargarBandeja(), cargarSesiones()]).catch(() => null);
+    revisarFiltro();
+    if (window.SBT) SBT.setView(como === "hecha" && EXT.registro.has("cartas") ? "cartas" : "chat", { reemplazar: true });
+    repintarTablero();
+    pintarListaSesiones();
   }
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
@@ -869,8 +930,8 @@
     });
     return h("div", { class: "b-avisos-caja" }, b);
   }
-  // También en Ajustes: en el escritorio, con Mazo, la vista Bandeja no sale y este botón solo estaba en ella.
-  if (typeof Notification === "function") registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
+  // En Ajustes: con Feed, la vista Bandeja no existe. En un iPhone sin instalar no hay `Notification`: ahí sale cómo instalarla.
+  if (NOTIF || (ES_IOS && !INSTALADA)) registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
     const pintar = () => { const b = botonAvisos(); poner(donde, b ? h("section", { class: "aj-bloque", "aria-label": "Avisos" }, h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")), b) : null); };
     pintar();
     window.addEventListener("sb-avisos", () => { if (donde.isConnected) pintar(); });
@@ -1286,8 +1347,9 @@
 
   // Una pregunta con botones que Claude dejó en una conversación: las mismas opciones que
   // en el chat, aquí donde el usuario decide, con el enlace a la conversación.
+  const chatDe = (it) => ({ sesion: it.session, pregunta: (it.questions || []).map((q) => q.question).filter(Boolean).join(" / ") || it.title });
   function tarjetaChat(it) {
-    const chat = { sesion: it.session, pregunta: (it.questions || []).map((q) => q.question).filter(Boolean).join(" / ") || it.title };
+    const chat = chatDe(it);
     const npq = (S.npqs[it.id] ||= controlPregunta({ id: it.id, chat }));
     npq.it.chat = chat; // el control vive entre repintados; su pregunta y respuesta, las de esta tarjeta
     // En el móvil, una pregunta con contexto es una fila corta; la tarjeta entera vive en la hoja.
@@ -1709,7 +1771,7 @@
   // Un enlace a una tarea o a un aviso (`#…`, `?abrir=`) manda sobre ella.
   let guiaPedida = !location.hash && /[?&]guia\b/.test(location.search) && !/[?&]abrir=/.test(location.search);
   // En el espacio de un plugin no: quien lo usa ha venido a su herramienta, no a configurar la app.
-  const conPrimeros = () => !!(!(window.SBESP && SBESP.activo) && S.chat.cargadas && S.scopesCargados && (guiaPedida || (!primerosOculto()
+  const conPrimeros = () => !!(!(window.SBESP && SBESP.activo) && !(window.SBBV && SBBV.activa()) && S.chat.cargadas && S.scopesCargados && (guiaPedida || (!primerosOculto()
     && (faltaBasico() || (leerLocal(CLAVE_VISTA) && pasosVisibles().some((d) => !d.hecho()))))));
   const EN_LETRA = { 2: "Dos", 3: "Tres", 4: "Cuatro", 5: "Cinco", 6: "Seis" };
   const esteEquipo = () => ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
@@ -3274,11 +3336,27 @@
     return Promise.all(lista.map((id) => new Promise((res) => { esperasEnvio.set(id, [...(esperasEnvio.get(id) || []), res]); })))
       .then((rs) => (rs.every((r) => r.ok) ? { ok: true, resp: rs[rs.length - 1].resp } : { ok: false, error: (rs.find((r) => !r.ok) || {}).error }));
   }
+  // Antes de cerrar la sesión: sale ya lo que espera su «Deshacer» y se aguarda a lo que se esté enviando. Devuelve los `id` de lo que
+  // no ha salido. `olvidarPendiente(ids)` los borra, ya sin sesión: es texto de la persona en un dispositivo que deja.
+  const sinConfirmar = () => (cola ? cola.lista().filter((i) => i.tipo !== "audio").map((i) => i.id) : []);
+  async function enviarPendiente(maxMs = 10000) {
+    await listoCola;
+    window.dispatchEvent(new Event("sb-salir"));
+    const hasta = Date.now() + maxMs;
+    for (let quietas = 0; quietas < 2 && Date.now() < hasta;) { // dos miradas quietas: hay cartas que envían dos cosas seguidas
+      await new Promise((res) => setTimeout(res, 200));
+      quietas = sinConfirmar().some((id) => cola.enCurso(id)) ? 0 : quietas + 1;
+    }
+    return sinConfirmar();
+  }
+  const olvidarPendiente = (ids) => Promise.all(ids.map((id) => cola.descartar(id)));
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
 
+  // El navegador rechaza con `keepalive` un cuerpo de más de 64 KB: solo va en el primer intento, el que puede pillar la página cerrándose.
+  const keepalive = (it) => !!it.seguir && !it.intentos;
   async function enviarItem(it) {
-    if (it.tipo === "mensaje") return api(it.ruta, { metodo: "POST", cuerpo: it.cuerpo, cid: it.propia ? it.cuerpo.cid : undefined, seguir: it.seguir, limiteMs: LIMITE_ENVIO_MS });
-    if (it.tipo === "accion") return api(it.ruta, { metodo: it.metodo || "POST", cuerpo: it.cuerpo, cid: it.id, seguir: it.seguir, limiteMs: LIMITE_ENVIO_MS });
+    if (it.tipo === "mensaje") return api(it.ruta, { metodo: "POST", cuerpo: it.cuerpo, cid: it.propia ? it.cuerpo.cid : undefined, seguir: keepalive(it), limiteMs: LIMITE_ENVIO_MS });
+    if (it.tipo === "accion") return api(it.ruta, { metodo: it.metodo || "POST", cuerpo: it.cuerpo, cid: it.id, seguir: keepalive(it), limiteMs: LIMITE_ENVIO_MS });
     const trozos = await almacenEnvios.trozos(it.id);
     if (!trozos.length) { const e = new ErrorApi(410, null); e.message = "El audio ya no está en este móvil."; throw e; }
     return api(`/api/voz/transcribir?id=${encodeURIComponent(it.id)}&desde=${it.desde || 0}`, { metodo: "POST", bruto: new Blob(trozos, { type: it.mime || "audio/webm" }), limiteMs: LIMITE_COMPLETAR_MS });
@@ -3310,13 +3388,16 @@
   async function pcContesta() {
     try { return (await fetch("/api/salud", { cache: "no-store", credentials: "same-origin" })).ok; } catch (_) { return false; }
   }
+  const CID_VIVO_MS = 2 * 86400e3; // el PC olvida un `cid` a los 3 días: lo más viejo se ofrece en la tira, no se reenvía solo
   async function iniciarCola() {
     const { almacen } = await COLA.almacenDe(window.indexedDB);
     almacenEnvios = almacen;
     // Lo que el PC reconoce por su `cid` (acciones y envíos que salieron al cerrar la página) se reenvía solo al volver: si ya lo
     // aplicó, contesta lo mismo y sale de la cola sin que nadie vea una fila de «sin enviar».
-    cola = COLA.crearCola({ almacen, enviar: enviarItem, alCambiar: () => pintarPend(), alConfirmar: tras, sondear: pcContesta,
-      reenviarSolo: (it) => it.tipo === "accion" || (it.tipo === "mensaje" && it.seguir) });
+    let salida = null;
+    try { salida = COLA.salidaDe(window.localStorage); } catch (_) { /* sin almacenamiento */ }
+    cola = COLA.crearCola({ almacen, salida, enviar: enviarItem, alCambiar: () => pintarPend(), alConfirmar: tras, sondear: pcContesta,
+      reenviarSolo: (it) => Date.now() - (it.creado || 0) < CID_VIVO_MS && (it.tipo === "accion" || (it.tipo === "mensaje" && it.seguir)) });
     return cola;
   }
   const listoCola = iniciarCola().catch((e) => { console.error("bandeja: cola de envíos", e); return null; });
@@ -3337,10 +3418,12 @@
   // `propia`: la ruta es de una extensión, que no mira el `cid` del cuerpo: va también como X-Cid y un reenvío no se repite.
   async function enviarSeguro({ ruta, cuerpo, texto, sesion, seguir, propia }) {
     await listoCola;
-    const cid = idUnico(), cab = propia ? cid : undefined;
+    // Al irse la página, el reenvío de la siguiente puede cruzarse con este: con X-Cid el PC los pone en fila.
+    const conCid = !!(propia || seguir);
+    const cid = idUnico(), cab = conCid ? cid : undefined;
     if (!cola) return api(ruta, { metodo: "POST", cuerpo: propia ? { ...cuerpo, cid } : cuerpo, cid: cab, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, propia: !!propia, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "mensaje", ruta, propia: conCid, cuerpo: { ...cuerpo, cid }, texto, sesion: sesion || null, seguir: !!seguir, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo: "POST", cuerpo: { ...cuerpo, cid }, cid: cab, seguir }); // el móvil no deja guardar: se envía igual
       throw e; // el PC lo rechazó: el texto sigue en el cuadro, no hay nada que guardar
@@ -3399,6 +3482,7 @@
 
   function pintarPend() {
     revisarEsperas();
+    if (window.dispatchEvent) window.dispatchEvent(new Event("sb-cola")); // cambió lo que espera a salir
     const el = $("#pend-envio");
     if (!el) return;
     const filas = [];
@@ -4791,7 +4875,10 @@
         cerrarP(); cerrarL();
         const codigo = [];
         for (k++; k < lineas.length && !/^```/.test(lineas[k]); k++) codigo.push(lineas[k]);
-        frag.append(bloqueCodigo(codigo.join("\n")));
+        // Una propuesta del asesor (asesor.js) es una tarjeta que se acepta; en cualquier otro chat, código.
+        const propia = l.slice(3).trim() === "propuesta" && window.SBAS ? window.SBAS.tarjeta(codigo.join("\n")) : null;
+        if (propia) frag.append(propia);
+        else frag.append(bloqueCodigo(codigo.join("\n")));
         continue;
       }
       if (!l.trim()) { cerrarP(); cerrarL(); continue; }
@@ -4968,6 +5055,9 @@
       S.npqs = {}; S.sucioB = true; // una tarjeta pintada antes guardó el hueco vacío
       if (S.listo) repintarTablero();
     },
+    // Lo mismo para el Feed (cartas.js): `fuente` es "tarea" o "chat" y `it`, su pregunta de `/api/bandeja`.
+    hayControlPregunta: () => !!EXT.control,
+    controlDeCarta: (fuente, it) => (EXT.control ? controlPregunta(fuente === "chat" ? { id: it.id, chat: chatDe(it) } : { id: it.id }) : null),
     // `fn({que, titulo, clase, autor, pide, etiqueta})` -> {sello, lineas, tira, destruir()} | null: la puntuación
     // de lo que Claude responde o enseña (chat y visuales). `escribiendo()` dice si hay una opinión a medias
     // (como un borrador: no se repinta encima). Sin valorador no se pinta nada.
@@ -5017,6 +5107,8 @@
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
+    // (id): lleva a una conversación recién creada, con la lista ya al día.
+    abrirConversacion: async (id) => { await cargarSesiones().catch(() => null); abrirSesion(id); },
     pulso: pulsoBandeja, // (tarjeta, boton) -> {fin: Promise, quitar()}: la onda de la firma al contestar en una tarjeta
     persona: () => S.persona || "", // cómo llamar a la persona, si una extensión lo dice
     enMarcha, // () -> {n, objetivo}: tareas en marcha ahora (`en_marcha_n` y `objetivo` de /api/bandeja, si la extensión los da)
@@ -5029,11 +5121,13 @@
   window.SBN = {
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
-    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
+    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
+    esProyecto: (id) => S.scopes.some((s) => s.id === id),
+    nombreScope, hayVista: (id) => EXT.registro.has(id), // bienvenida.js: sus posts del Feed
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable
     // La vista que recoge a una antigua (o la misma si no hay alias) y si hubo cambio.
     vistaAlias: (v) => (EXT.alias.has(v) ? EXT.alias.get(v) : v),

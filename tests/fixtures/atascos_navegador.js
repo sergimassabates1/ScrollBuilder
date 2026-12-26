@@ -26,6 +26,8 @@ const [base, carpeta, ancho, idioma] = process.argv.slice(3);
   out.titulo = await p.textContent(".dxr-h3");
   out.cifra = (await p.locator(".dx-flag.stale", { hasNotText: "24" }).first().innerText()).replace(/\s+/g, " ").trim();
   out.porques = await p.locator(".dxr-porque").allTextContents();
+  const todas = p.locator('[data-dxr="todas"]'); // en el móvil solo salen las primeras
+  if (await todas.count()) await todas.click();
   out.botones = await p.locator('[data-dxr="desatascar"]').allTextContents();
   await p.locator(".dxr-sinh").scrollIntoViewIfNeeded();
   await p.waitForTimeout(400);
@@ -43,6 +45,14 @@ const [base, carpeta, ancho, idioma] = process.argv.slice(3);
   await p.locator('[data-dxr="desatascar"][data-id="D-2"]:not([disabled])').click();
   await p.waitForFunction(() => !document.querySelector('[data-dxr="desatascar"][data-id="D-2"]'));
   out.quedan = await p.locator('[data-dxr="desatascar"]').count();
+  // «Cerrar» quita la fila y deja un aviso con «Deshacer», que la devuelve
+  const cerrar = '[data-dxr="desatascar"][data-id="D-8"]';
+  await p.locator(cerrar).click();
+  await p.waitForSelector(cerrar, { state: "detached" });
+  out.aviso = (await p.locator(".toast.undo span").innerText()).trim();
+  await p.screenshot({ path: `${carpeta}/atascos-cerrar-${ancho}-${idioma}.png` });
+  await p.locator(".toast.undo button").click();
+  await p.waitForSelector(cerrar);
   out.errores = errores;
   console.log(JSON.stringify(out));
   await b.close();

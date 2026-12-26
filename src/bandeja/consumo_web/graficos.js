@@ -335,7 +335,7 @@ window.BandejaConsumo = window.BandejaConsumo || (function () {
     if (!listo || vacio) {
       const cuenta = d && d.calculando && d.total ? ` (${nf(d.hechos)} de ${nf(d.total)})` : "";
       poner(resumen, h("div", { class: vacio || S.error ? "cs-nota" : "loading local", role: "status" },
-        vacio ? "Esa semana no hay uso de Claude Code en este PC." : S.error || `Leyendo las conversaciones de la semana${cuenta}…`));
+        vacio ? (S.semana === 0 ? "Esta semana todavía no hay uso de Claude Code en este PC." : "Esa semana no hay uso de Claude Code en este PC.") : S.error || `Leyendo las conversaciones de la semana${cuenta}…`));
       return;
     }
     pintarResumen();

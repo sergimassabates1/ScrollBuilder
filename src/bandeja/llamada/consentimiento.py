@@ -75,7 +75,7 @@ def consentimiento(proveedor: str, *, previo: bool = False) -> Consentimiento:
     """El `Consentimiento` de la `Integracion` de un proveedor de voz. `previo`: quien ya lo había
     dado antes de que existiera la casilla (la bandeja de su dueño) no vuelve a darlo."""
     return Consentimiento(
-        texto=i18n.t(_QUE_SE_ENVIA).format(destino=DESTINOS[proveedor]),
+        texto=i18n.t(_QUE_SE_ENVIA).format(destino=i18n.t(DESTINOS[proveedor])),
         region=i18n.t(REGIONES[proveedor]),
         version=VERSION,
         previo=previo,
@@ -85,4 +85,6 @@ def consentimiento(proveedor: str, *, previo: bool = False) -> Consentimiento:
 def exigir(proveedor: str, consentido: bool) -> None:
     """No sigue sin el sí: `SinConsentimiento` con un texto que la web enseña tal cual."""
     if consentido is not True:
-        raise SinConsentimiento(i18n.t(_FALTA_EL_SI).format(DESTINOS.get(proveedor, proveedor)))
+        raise SinConsentimiento(
+            i18n.t(_FALTA_EL_SI).format(i18n.t(DESTINOS.get(proveedor, proveedor)))
+        )

@@ -287,7 +287,7 @@ class Vista:
         for d in self.de(scope, "veto"):
             if roles & d.roles or area in d.areas or (not en_foco and d.casa(task)):
                 textos = self.reglas.textos
-                nombres = ", ".join(areas.AREAS.get(a, a) for a in d.areas)
+                nombres = ", ".join(i18n.t(areas.AREAS.get(a, a)) for a in d.areas)
                 plantilla = textos.vetada if nombres else textos.vetada_sin_area
                 return i18n.t(plantilla).format(d.etiqueta(), nombres)
         return None

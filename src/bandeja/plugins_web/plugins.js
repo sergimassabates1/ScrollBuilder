@@ -89,7 +89,7 @@
   // --- los instalados y sus vistas ----------------------------------------------------------------
   const sana = (p) => p && typeof p === "object" && typeof p.id === "string" && ID.test(p.id);
   const abrible = (p) => !p.bloqueado && !p.error;
-  const firma = (p) => JSON.stringify([p.nombre, p.version, p.autor, p.permisos, p.origen && p.origen.commit]);
+  const firma = (p) => JSON.stringify([p.nombre, p.version, p.autor, p.permisos, p.origen && p.origen.commit, p.origen && p.origen.tipo]);
   const vistas = new Map(); // id -> firma de la vista puesta
 
   function ponerVistas() {
@@ -177,9 +177,10 @@
   function filaRecomendado(p) {
     const clave = `r:${p.id}`, ver = () => abrirFila(clave, p.origen);
     const suyo = porId(p.id), inst = !!suyo && (suyo.origen || {}).tipo === "incluido"; // otro plugin con su id no es este
+    const otro = !!suyo && !inst;
     return h("li", { class: "pl-item", "data-recomendado": p.id },
-      h("div", { class: "pl-fila" }, icono(inst ? suyo : null, p.icono ? `/api/plugins/incluidos/${p.id}/icono` : ""), cabezaFila(clave, p, ver, [txt(p.porque, 140), instalaciones(p.id)].filter(Boolean).join(" · ")),
-        inst ? h("span", { class: "pl-hecho" }, "Instalado") : S.abierta === clave ? null : boton("Instalar", ver, { foco: `ins-${clave}`, etiqueta: `Instalar ${txt(p.nombre, 60)}` }),
+      h("div", { class: "pl-fila" }, icono(inst ? suyo : null, p.icono ? `/api/plugins/incluidos/${p.id}/icono` : ""), cabezaFila(clave, p, ver, [otro ? "Ya tienes otro con este identificador" : txt(p.porque, 140), instalaciones(p.id)].filter(Boolean).join(" · ")),
+        inst ? h("span", { class: "pl-hecho" }, "Instalado") : S.abierta === clave ? null : boton(otro ? "Cambiar por este" : "Instalar", ver, { foco: `ins-${clave}`, etiqueta: otro ? `Cambiar a ${txt(p.nombre, 60)}` : `Instalar ${txt(p.nombre, 60)}` }),
         botonFavorito(p.id, p.nombre), galon(clave)),
       S.abierta === clave ? detalle(clave) : null);
   }
@@ -268,7 +269,7 @@
       return { id, texto: corto.charAt(0).toLowerCase() + corto.slice(1), largo, nuevo: nuevos.has(id), detalle: (x && x.detalle) || [] };
     }).filter((x) => typeof x.id === "string");
     return { id: m.id, nombre: txt(m.nombre, 40), descripcion: txt(m.descripcion, 140), autor: txt(m.autor, 60), version: txt(m.version, 20), skills: Array.isArray(r.skills) ? r.skills : [],
-      licencia: txt(m.licencia, 20), commit: r.commit, instalado: !!r.instalado, ocupado: !!r.id_ocupado, permisos };
+      licencia: txt(m.licencia, 20), commit: r.commit, instalado: !!r.instalado, ocupado: !!r.id_ocupado, ocupadoPor: r.ocupado_por || null, permisos };
   }
   function mirar(clave, origen) {
     S.detalle.set(clave, { cargando: true, origen });
@@ -296,16 +297,29 @@
     if (S.abierta && origen && (!d || d.error)) mirar(clave, origen);
     else { pintar(); verPie(); }
   }
+  // Solo el que viene con Scroll Builder puede ponerse en lugar de otro con su identificador, sin perder lo guardado.
+  const cambiable = (d) => d.mirado.ocupado && String(d.origen).startsWith("incluido:");
+  // Qué plugin se sustituye y cómo se vuelve a él. `a` es su nombre y su origen.
+  function sustituido(a) {
+    const o = (a && a.origen) || {}, n = txt(a && a.nombre, 40);
+    if (o.tipo === "github") return [`Sustituye a «${n}», de GitHub (${txt(o.repo, 140)}).`, `Para volver: quita este, pega ${txt(o.repo, 140)} en el buscador de Plugins e instálalo.`];
+    if (o.tipo === "carpeta") return [`Sustituye a «${n}», de tu carpeta ${txt(o.ruta, 300)}.`, `Para volver: quita este y pide en el chat «instala el plugin de la carpeta ${txt(o.ruta, 300)}».`];
+    return [];
+  }
+  const notas = (lineas_) => lineas_.filter(Boolean).map((x) => h("p", { class: "pl-nota" }, x));
+  const hecho = (c) => notas([...sustituido(c.anterior), "Lo que guardaba el anterior sigue ahí.", c.apartado ? `Lo que este tenía de otra vez no se ha borrado: está en ${txt(c.apartado, 300)}, en los nombres con «.antes».` : ""]);
   function instalar(clave) {
     const d = S.detalle.get(clave);
     if (!d || !d.mirado || S.ocupado.has(clave)) return;
+    const cambiar = cambiable(d);
     S.ocupado.add(clave); S.errores.delete(clave);
     pintar();
-    pedir("/api/plugins/instalar", { origen: d.origen, commit: d.mirado.commit, permisos: d.mirado.permisos.map((p) => p.id) })
-      .then(async () => {
+    pedir("/api/plugins/instalar", { origen: d.origen, commit: d.mirado.commit, permisos: d.mirado.permisos.map((p) => p.id), cambiar })
+      .then(async (r) => {
         S.nuevas.delete(d.mirado.id); S.mirados.delete(d.mirado.id);
         await recargarLista();
-        d.mirado.instalado = true;
+        if (cambiar) d.cambio = { anterior: d.mirado.ocupadoPor, apartado: r && r.apartado };
+        d.mirado.instalado = true; d.mirado.ocupado = false;
         const f = clave.startsWith("c:") && S.fichas[clave.slice(2)];
         if (f && Number.isInteger(f.descargas)) f.descargas++;
         BandejaExt.avisoBreve(`«${d.mirado.nombre}» instalado. Está en «Más».`, true);
@@ -532,17 +546,20 @@
     if (d.error) return h("div", { class: "pl-det" }, fallo(d.error, () => mirar(clave, d.origen)));
     const m = d.mirado, ocupado = S.ocupado.has(clave);
     const ya = !m.ocupado && (m.instalado || !!porId(m.id));
+    const cambiar = cambiable(d);
     return h("div", { class: "pl-det" },
       lineas(m.permisos, clave), skills(m.skills, m.id),
       h("p", { class: "pl-meta" }, [`Versión ${m.version}`, m.licencia ? `Licencia ${m.licencia}` : "", m.autor ? `por ${m.autor}` : ""].filter(Boolean).join(" · "),
         extra ? [" · ", extra] : null),
       piePara(d.origen,
-      m.ocupado ? h("p", { class: "pl-mal", role: "alert" }, LLANO.id_ocupado) : null,
+      cambiar ? [...notas(sustituido(m.ocupadoPor)), h("p", { class: "pl-ocupado" }, "Lo que guardaste se conserva: se copia a este, y el anterior se queda con lo suyo.")]
+        : d.cambio ? hecho(d.cambio)
+        : m.ocupado ? h("p", { class: "pl-mal", role: "alert" }, LLANO.id_ocupado) : null,
       error ? h("p", { class: "pl-mal", role: "alert" }, error) : null,
       ocupado ? esperando("Instalando… puede tardar unos segundos.") : null,
       h("div", { class: "pl-acciones" }, ya
         ? [h("span", { class: "pl-hecho", role: "status" }, "Instalado"), porId(m.id) && abrible(porId(m.id)) ? boton("Abrir", () => abrir(m.id), { pri: !conEspacio(porId(m.id)), foco: `abrir-${clave}` }) : null, botonEspacio(porId(m.id), true)]
-        : boton("Instalar", () => instalar(clave), { pri: true, foco: `ok-${clave}`, no: ocupado || m.ocupado }))));
+        : boton(cambiar ? "Cambiar por este" : "Instalar", () => instalar(clave), { pri: true, foco: `ok-${clave}`, no: ocupado || (m.ocupado && !cambiar) }))));
   }
   // El autor lo escribe quien publica, así que va en su propia línea: no puede hacerse pasar por la cuenta ni por las cifras.
   const cabezaFila = (clave, p, alPulsar, pie, firma_) => h("button", { class: "pl-txt", type: "button", "aria-expanded": String(S.abierta === clave), "data-foco": clave, onclick: alPulsar },
@@ -595,6 +612,8 @@
       abajo = h("div", { class: "pl-det", role: "group", "aria-label": `Quitar ${nombre}` },
         h("p", {}, `¿Quitar «${nombre}»?`),
         h("label", { class: "pl-check" }, h("input", { type: "checkbox", "data-foco": "borrar", checked: S.borrarDatos, onchange: (ev) => { S.borrarDatos = ev.target.checked; } }), "Borrar también lo que ha guardado"),
+        p.datos_de_otros ? h("p", { class: "pl-nota" }, "Si lo marcas, se borra también lo que guardaron otros plugins con este identificador y las copias apartadas.") : null,
+        notas(sustituido(p.sustituye)),
         S.errores.has(clave) ? h("p", { class: "pl-mal", role: "alert" }, S.errores.get(clave)) : null,
         h("div", { class: "pl-acciones" }, boton("Sí, quitar", () => quitar(p), { pri: true, foco: `si-${p.id}`, no: ocupado }), boton("No", () => { S.quitando = ""; pintar(); }, { foco: `no-${p.id}` })));
     } else if (abierta) {

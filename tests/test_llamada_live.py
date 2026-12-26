@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import integraciones_ext, llamada_ext, mazo_ext, mazo_preferencias
+from bandeja import i18n, integraciones_ext, llamada_ext, mazo_ext, mazo_preferencias
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro, Vista
 from bandeja.imagen.generador import USD_A_EUR
@@ -306,7 +306,8 @@ def test_las_vistas_son_las_del_nucleo_y_las_de_las_extensiones() -> None:
     cfg = Config()
     registro = Registro([mazo_ext.extension(cfg), integraciones_ext.extension(cfg)])
     ids = [v["id"] for v in llamada_live.vistas_de(registro)]
-    assert ids[:2] == ["bandeja", "cartas"] and "integraciones" in ids
+    assert ids[0] == "cartas" and "integraciones" in ids  # con Feed no hay «Bandeja»
+    assert "bandeja" not in ids
     assert "mazo" not in ids and "llamada" not in ids
 
 
@@ -590,3 +591,21 @@ def test_los_audios_caducan_aunque_no_se_guarde_otro(tmp_path: Path, store: Stor
     assert asyncio.run(trabajo.fn(Nucleo(store=store, cfg=cfg), AHORA)) is True
     assert not viejo.exists()
     assert nuevo.exists() and otro.exists() and fuera.exists()
+
+
+def test_con_la_app_en_ingles_se_le_pide_ingles_a_la_voz() -> None:
+    en_espanol = llamada_live.setup({})
+    i18n.fijar("en")
+    try:
+        en_ingles = llamada_live.setup({})
+    finally:
+        i18n.fijar("es")
+
+    def habla(cfg: dict[str, Any]) -> tuple[str, str]:
+        texto = cfg["systemInstruction"]["parts"][0]["text"]
+        return cfg["generationConfig"]["speechConfig"]["languageCode"], texto
+
+    idioma, texto = habla(en_espanol)
+    assert idioma == "es-ES" and "Hablas español de España" in texto and "LANGUAGE" not in texto
+    idioma, texto = habla(en_ingles)
+    assert idioma == "en-US" and "Hablas español" not in texto and "Always speak English" in texto

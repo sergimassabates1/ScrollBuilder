@@ -1,5 +1,8 @@
 """Rutas del mazo de la bandeja: apartar tarjetas sin tocar el modelo del tablero.
 
+- `GET|PUT /api/mazo/preferencias`: lo que la persona dijo de cómo hablarle y qué tipos de carta no
+  quiere ver en el Feed (`mazo_preferencias`). Responde también en `/api/decisor/preferencias`, la
+  ruta de antes, para las pestañas abiertas con la web anterior.
 - `POST /api/mazo/descartar` `{key}`: la tarjeta ya no aplica y no vuelve al mazo.
 - `POST /api/mazo/restaurar` `{key}`: deshacer (descartada o pospuesta); idempotente.
 - `POST /api/mazo/posponer` `{key, hasta}`: «más tarde» de una pregunta de conversación o una
@@ -30,7 +33,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import bandeja, mazo_vistas, sesiones
+from bandeja import bandeja, mazo_preferencias, mazo_vistas, sesiones
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -50,6 +53,15 @@ def rutas(
     ahora: Callable[[], datetime],
     owner_de: Callable[[str], str],
 ) -> list[Route]:
+    @protegido(False)
+    async def ver_preferencias(_request: Request) -> Response:
+        return JSONResponse(mazo_preferencias.leer(store))
+
+    @protegido(True)
+    async def cambiar_preferencias(request: Request) -> Response:
+        body = await leer_json(request)
+        return JSONResponse(mazo_preferencias.guardar(store, body, ahora=ahora()))
+
     @protegido(True)
     async def descartar(request: Request) -> Response:
         body = await leer_json(request)
@@ -123,7 +135,13 @@ def rutas(
         )
         return JSONResponse(doc)
 
+    preferencias = [
+        r
+        for ruta in ("/api/mazo/preferencias", "/api/decisor/preferencias")
+        for r in (Route(ruta, ver_preferencias), Route(ruta, cambiar_preferencias, methods=["PUT"]))
+    ]
     return [
+        *preferencias,
         Route("/api/tareas/{id}/descartar", descartar_tarea, methods=["POST"]),
         Route("/api/mazo/descartar", descartar, methods=["POST"]),
         Route("/api/mazo/restaurar", restaurar, methods=["POST"]),

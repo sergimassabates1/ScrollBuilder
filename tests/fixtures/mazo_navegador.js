@@ -24,7 +24,7 @@ const ir = async (p, tipo) => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   // la ventana de Deshacer real es de 50 s; aquí 4 s para no esperar
-  await ctx.addInitScript(() => { window.__sbDeshacerMs = 4000; try { localStorage.setItem("sb-mazo-modo", "montones"); } catch (_) { /* sin almacenamiento */ } });
+  await ctx.addInitScript(() => { window.__sbDeshacerMs = 4000; window.__sbMazoMontones = true; });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => res.errores.push(e.message));
   p.on("response", (r) => { if (r.status() >= 400 && !/\/api\/yo$/.test(r.url())) res.errores.push(`${r.status()} ${r.url()}`); });
@@ -81,6 +81,17 @@ const ir = async (p, tipo) => {
     const orden = V.orden();
     return { funciones: ["estado", "abrir", "orden", "retener", "soltar", "deshacer", "cerrar"].filter((f) => typeof V[f] === "function"), orden: Array.isArray(orden) ? orden.length : null };
   });
+  // 6) lo que no quieres que te pregunten: la portada dice cuántas quedan fuera y «Mostrar» las trae
+  await p.evaluate(() => window.SBN.api("/api/mazo/preferencias", { metodo: "PUT", cuerpo: { no_preguntar: ["opciones"] } }));
+  await p.reload();
+  await p.waitForSelector(".cj .cj-bloque", { timeout: 20000 });
+  await p.waitForSelector(".cj-fuera:not([hidden])", { timeout: 20000 });
+  const montones = () => p.evaluate(() => [...document.querySelectorAll(".cj-bloque")].map((x) => x.dataset.scope).sort());
+  res.fuera = { texto: ((await p.textContent(".cj-fuera")) || "").trim(), antes: await montones() };
+  await p.click(".cj-fuera");
+  await p.waitForSelector('.cj-bloque[data-scope="demo"]', { timeout: 20000 });
+  res.fuera.tras = await montones();
+  res.fuera.guardadas = await p.evaluate(() => window.SBN.api("/api/mazo/preferencias").then((d) => d.no_preguntar || (d.preferencias || {}).no_preguntar));
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.error(e); process.exit(1); });

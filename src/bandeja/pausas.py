@@ -16,13 +16,13 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from bandeja import ciclo, i18n
+from bandeja import atascos, ciclo, i18n
 from bandeja.linea import anadir, entrada, iso
-from bandeja.store import DELETE, Store, VersionConflict
-from bandeja.tareas import estado
+from bandeja.store import DELETE, Doc, Store, VersionConflict
+from bandeja.tareas import estado, instante_o_none
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,10 @@ class Reglas:
     soltar: Callable[[Store, str, dict[str, Any], int, str], None] = _escribir
     # `origen` del run de reanudación (quién cuenta que lo lanzó); None, ninguno
     origen: str | None = None
+    # Quién firma la pausa y la vuelta: la persona, o el código si lo hace solo
+    por: str = POR
+    # La pausa se escribe antes de parar los runs: si el proceso muere entretanto, queda apuntada
+    antes_de_parar: bool = False
 
 
 REGLAS = Reglas()
@@ -129,6 +133,27 @@ def sesion_a_reanudar(store: Store, sesiones: list[str]) -> str | None:
     return (trabajo or ordenadas)[-1]
 
 
+def _runs_vivos(store: Store, sid: str) -> list[Doc]:
+    runs = store.query("runs", [("session", "==", sid)], sin=("steps",))
+    return [d for d in runs if d["data"].get("status") in ciclo.VIVOS]
+
+
+def sumar(store: Store, tid: str, sesiones: list[str], detenidos: list[str]) -> None:
+    """Añade a la pausa de `tid` lo que otro paró: sus conversaciones y sus runs. Sin pausa (ya se
+    quitó mientras se paraba, o la tarea está cerrada) los marca, como al quitarla."""
+    if (doc := store.get(COLECCION, tid)) is None:
+        for rid in detenidos:
+            if (run := store.get("runs", rid)) is not None:
+                store.update("runs", rid, {"porPausa": True}, run["version"])
+        return
+    datos = doc["data"]
+    suma = {"sessions": list(dict.fromkeys([*(datos.get("sessions") or []), *sesiones]))}
+    if "runs" in datos:  # una pausa antigua se deduce por las horas: sin la lista
+        suma["runs"] = list(dict.fromkeys([*(datos["runs"] or []), *detenidos]))
+    if any(suma[k] != (datos.get(k) or []) for k in suma):
+        store.update(COLECCION, tid, suma, doc["version"])
+
+
 async def parar_runs(
     store: Store,
     runner: Any,
@@ -137,10 +162,11 @@ async def parar_runs(
     *,
     vivas: list[str] | None = None,
     sin_parar: list[str] | None = None,
+    detenidos: list[str] | None = None,
 ) -> int:
     """Para el run de cada sesión viva de la tarea (y su scope de systemd). Devuelve cuántos
     runs paró. Lo usan pausar y cancelar. En `sin_parar` apunta los runs cuyo scope no se pudo
-    parar."""
+    parar, y en `detenidos`, los que estaban vivos justo antes de parar su sesión."""
     if vivas is None:
         sesiones = _sesiones_de(store, tid)
         ultimos = ciclo.ultimos_runs(store, list(sesiones))
@@ -152,9 +178,10 @@ async def parar_runs(
     for sid in vivas:
         # Los runs vivos se anotan antes de parar: `stop` los deja en `stopped`.
         scopes: list[str] = []
-        for d in store.query("runs", [("session", "==", sid)], sin=("steps",)):
-            if d["data"].get("status") in ciclo.VIVOS:
-                scopes += [x for x in _scopes_de(d["data"], d["id"]) if x not in scopes]
+        for d in _runs_vivos(store, sid):
+            if detenidos is not None:
+                detenidos.append(d["id"])
+            scopes += [x for x in _scopes_de(d["data"], d["id"]) if x not in scopes]
         parados += int(await runner.stop(sid))
         if parar_scope is not None:
             for rid in scopes:
@@ -179,15 +206,22 @@ async def pausar(
     parar_scope: PararScope | None = None,
     reglas: Reglas = REGLAS,
     resumen: str | None = None,
+    manda: bool = True,
 ) -> dict[str, Any]:
-    """Pausa la tarea `tid`. Idempotente: pausar lo ya pausado no cambia nada. `KeyError` si no
-    existe; `ValueError` si ya entregó (está en revisión, no se pausa). `resumen` es lo que queda
-    como última acción; sin él, dónde se reanuda."""
+    """Pausa la tarea `tid`. Idempotente: pausar lo ya pausado no cambia nada, salvo que la pausa
+    la pusiera el código y esta sea de la persona (`manda`), que pasa a ser suya: la del código
+    sigue sola. «Apagar todo» no manda, o al encender la reanudaría por encima del límite.
+    `KeyError` si no existe; `ValueError` si ya entregó (está en revisión, no se pausa).
+    `resumen` es lo que queda como última acción; sin él, dónde se reanuda."""
     doc = store.get("tasks", tid)
     if doc is None:
         raise KeyError(tid)
     previa = store.get(COLECCION, tid)
+    suya = manda and reglas.por == POR
     if previa is not None:
+        if suya and previa["data"].get("by", POR) != POR:
+            de_ella = {"by": POR, "motivo": reglas.motivo if motivo is None else motivo}
+            store.update(COLECCION, tid, de_ella, previa["version"])
         return {
             "pausada": True,
             "parados": 0,
@@ -208,36 +242,51 @@ async def pausar(
     # Antes de parar nada: parar los runs puede tardar (hasta ~20 s por scope) y en ese rato lo
     # que se apunta puede cambiar.
     apuntado = reglas.apuntar(store, tid)
-    parados = await parar_runs(store, runner, tid, parar_scope, vivas=vivas)
+    detenidos: list[str] = []
+    if reglas.antes_de_parar:
+        detenidos = [d["id"] for sid in vivas for d in _runs_vivos(store, sid)]
+    else:
+        parados = await parar_runs(
+            store, runner, tid, parar_scope, vivas=vivas, detenidos=detenidos
+        )
     at = iso(ahora)
-    store.set(
-        COLECCION,
-        tid,
-        {
-            "task": tid,
-            "scope": doc["data"].get("scope"),
-            "sessions": guardadas,
-            "at": at,
-            "by": POR,
-            "motivo": reglas.motivo if motivo is None else motivo,
-            **apuntado,
-        },
-        None,
-    )
+    datos = {
+        "task": tid,
+        "scope": doc["data"].get("scope"),
+        "sessions": guardadas,
+        "runs": detenidos,  # los que detuvo esta pausa: `quitar` no marca ningún otro
+        "at": at,
+        "by": reglas.por,
+        "motivo": reglas.motivo if motivo is None else motivo,
+        **apuntado,
+    }
+    # Otra pausa pudo apuntarse mientras esta paraba: se suma a ella sin perder lo suyo
+    if (cruzada := store.get(COLECCION, tid)) is None:
+        store.set(COLECCION, tid, datos, None)
+    else:
+        if suya and cruzada["data"].get("by") != POR:
+            # La del código sigue sola: si la persona también pausó, manda ella
+            suyo = {"at": at, "by": POR, "motivo": datos["motivo"], **apuntado}
+            store.update(COLECCION, tid, suyo, cruzada["version"])
+        sumar(store, tid, guardadas, detenidos)
+    if reglas.antes_de_parar:
+        nuevos: list[str] = []
+        parados = await parar_runs(store, runner, tid, parar_scope, vivas=vivas, detenidos=nuevos)
+        sumar(store, tid, guardadas, nuevos)  # lo que entró entre apuntarla y parar
     if resumen is None:
         resumen = _resumen(sesion_a_reanudar(store, guardadas), reglas)
-    _frontier(store, tid, at, resumen, reglas)
+    a_la_cola(store, tid, at, resumen, reglas)
     return {"pausada": True, "parados": parados, "sesiones": guardadas}
 
 
-def _frontier(store: Store, tid: str, at: str, resumen: str, reglas: Reglas) -> None:
+def a_la_cola(store: Store, tid: str, at: str, resumen: str, reglas: Reglas) -> None:
     """De `running` a `frontier` sin lane; otro estado se deja como está."""
     for _ in range(3):
         doc = store.get("tasks", tid)
         if doc is None or estado(doc["data"]) != "running":
             return
         try:
-            timeline = anadir(doc["data"].get("timeline"), entrada(at, "frontier", POR))
+            timeline = anadir(doc["data"].get("timeline"), entrada(at, "frontier", reglas.por))
         except (KeyError, TypeError, ValueError):
             log.exception("%s: timeline ilegible", tid)
             timeline = None
@@ -245,7 +294,7 @@ def _frontier(store: Store, tid: str, at: str, resumen: str, reglas: Reglas) -> 
             "status": "frontier",
             "lane": {DELETE: True},
             "updatedAt": at,
-            "lastAction": {"at": at, "by": POR, "summary": resumen},
+            "lastAction": {"at": at, "by": reglas.por, "summary": resumen},
         }
         if timeline is not None:
             cambios["timeline"] = timeline
@@ -257,23 +306,54 @@ def _frontier(store: Store, tid: str, at: str, resumen: str, reglas: Reglas) -> 
     raise VersionConflict("tasks", tid, None)
 
 
+def quitar(store: Store, tid: str, pausa: Doc) -> None:
+    """El único sitio por el que se quita una pausa que se levanta, se reanude o no. Antes marca
+    lo que ella detuvo (`porPausa`): no es que la persona parase la tarea. Sin la marca, quitada la
+    pausa, nadie la volvería a coger nunca (`ciclo.la_paro`)."""
+    detenidos = pausa["data"].get("runs")
+    antes = instante_o_none(pausa["data"].get("at"))
+    sesiones = list(pausa["data"].get("sessions") or [])
+    for d in store.list_in("runs", "session", sesiones, sin=("steps",)) if sesiones else []:
+        if d["data"].get("status") != "stopped":
+            continue
+        if detenidos is not None:
+            suyo = d["id"] in detenidos
+        else:  # una pausa de una versión anterior: se deduce por las horas
+            creado = instante_o_none(d["data"].get("createdAt"))
+            acabado = instante_o_none(d["data"].get("endedAt"))
+            # Ni lo parado antes de la pausa ni lo mandado con ella ya puesta
+            suyo = not antes or not (
+                (acabado and acabado < antes) or (creado and creado >= antes + timedelta(seconds=1))
+            )
+        if suyo:
+            store.update("runs", d["id"], {"porPausa": True}, d["version"])
+    store.delete(COLECCION, tid, pausa["version"])
+
+
 async def reanudar(
     store: Store, runner: Any, tid: str, ahora: datetime, *, reglas: Reglas = REGLAS
 ) -> dict[str, Any]:
     """Reanuda la tarea `tid`. Sin pausa, no hace nada. Sin sesión guardada (o si la tarea ya no
-    está en `frontier`), solo borra la pausa: la recogerá el lanzador."""
+    está en `frontier`, o ya corre en ella otra conversación), solo borra la pausa: la recogerá el
+    lanzador."""
     pausa = store.get(COLECCION, tid)
     if pausa is None:
         return {"reanudada": False, "sesion": None}
     doc = store.get("tasks", tid)
     sid = sesion_a_reanudar(store, list(pausa["data"].get("sessions") or []))
-    if doc is None or sid is None or estado(doc["data"]) != "frontier":
-        store.delete(COLECCION, tid, pausa["version"])
+    if (
+        doc is None
+        or sid is None
+        or estado(doc["data"]) != "frontier"
+        # La que se va a reanudar no cuenta: escribirle no pone a nadie más en la tarea
+        or atascos.Presencia(store).corriendo({**doc["data"], "id": tid}, salvo=sid)
+    ):
+        quitar(store, tid, pausa)
         return {"reanudada": False, "sesion": None}
     previo = doc["data"]
     at = iso(ahora)
     try:
-        timeline = anadir(previo.get("timeline"), entrada(at, "running", POR))
+        timeline = anadir(previo.get("timeline"), entrada(at, "running", reglas.por))
     except (KeyError, TypeError, ValueError):
         log.exception("%s: timeline ilegible", tid)
         timeline = None
@@ -289,7 +369,7 @@ async def reanudar(
         "updatedAt": at,
         "lastAction": {
             "at": at,
-            "by": POR,
+            "by": reglas.por,
             "summary": i18n.t(reglas.textos.reanudada).format(sid),
         },
     }
@@ -307,7 +387,7 @@ async def reanudar(
         )
     except Exception:
         log.exception("%s: no se pudo reanudar la sesión %s", tid, sid)
-        _frontier(store, tid, at, i18n.t(reglas.textos.fallo), reglas)
+        a_la_cola(store, tid, at, i18n.t(reglas.textos.fallo), reglas)
         raise
-    store.delete(COLECCION, tid, pausa["version"])
+    quitar(store, tid, pausa)
     return {"reanudada": True, "sesion": sid}

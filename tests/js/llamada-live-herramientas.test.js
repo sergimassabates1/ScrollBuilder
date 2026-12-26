@@ -725,3 +725,32 @@ test("una extensión suma una herramienta con la misma cola, el mismo «deshaz»
   await m.h.atender("mazo", { accion: "anotar", nota: 3 });
   assert.equal(m.log.api.at(-1).cuerpo.nota, 3);
 });
+
+// El «sí» en inglés. Ante la duda no se confirma; en español, lo de siempre.
+async function contesta(dicho, { ingles = true, exige = null } = {}) {
+  let frase = "Delete it.";
+  const plan = { ok: true, plan: true, confirmar: true, exige, key: "c:uno", espera_s: 0, compromiso: { accion: "descartar", key: "c:uno" }, texto: "Sure?" };
+  const m = montar({ [MAZO]: (c) => (c.ejecutar ? { ok: true, hecho: true, key: "c:uno", texto: "HECHO" } : plan) }, { ingles, dicho: () => frase });
+  await m.h.atender("mazo", { accion: "descartar" });
+  frase = dicho;
+  return (await m.h.atender("mazo", { accion: "confirmar" })) === "HECHO";
+}
+
+for (const [dicho, vale] of [
+  ["Yes.", true], ["Yeah, go ahead.", true], ["Okay.", true], ["Sure.", true], ["Do it.", true], ["I confirm.", true], ["Confirmed.", true],
+  ["Are you sure?", false], ["I can't confirm that", false], ["I can’t confirm that", false], ["I haven't said yes", false], ["Can you confirm what it says?", false],
+  ["no, sure", false], ["yes, but wait", false], ["yes, hold on", false], ["ok what does it say", false], ["I'm not sure", false],
+  ["confirm", true], ["no, el botón sure", false], ["Sounds good", false], ["Yesterday I saw it", false], ["Okay, let me think", false], ["ok, hang on", false],
+  ["ok, forget it", false], ["okay, skip it", false], ["ok, undo", false], ["ok, go back", false], ["yes, keep it", false], ["ok 不要", false], ["sure?", false], ["yes？", false], ["ok؟", false],
+  ["ok so the thing is this card is about price", false], ["Yes, please, go ahead. Thank you!", true], ["That's right", true], ["please", false],
+]) {
+  test(`en inglés, «${dicho}» ${vale ? "confirma" : "no confirma"}`, async () => assert.equal(await contesta(dicho), vale));
+}
+
+for (const [dicho, vale] of [["Yes, dismiss it.", true], ["yes, I wouldn't dismiss it", false], ["yes, don't delete it", false], ["yes, keep it, I removed the other", false], ["Yes, dismiss the card.", true], ["Yes.", false], ["dismiss it", false]]) {
+  test(`en inglés, para descartar «${dicho}» ${vale ? "vale" : "no vale"}`, async () => assert.equal(await contesta(dicho, { exige: "descartar" }), vale));
+}
+
+for (const [dicho, vale] of [["Sí, hazlo.", true], ["confirm", false], ["no, el botón sure", false], ["yes", false]]) {
+  test(`en español, «${dicho}» ${vale ? "confirma" : "no confirma"} (como antes)`, async () => assert.equal(await contesta(dicho, { ingles: false }), vale));
+}

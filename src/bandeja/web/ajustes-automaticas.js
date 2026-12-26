@@ -5,7 +5,7 @@
 // de «Respuestas más cortas» y no sale si la instalación ya tiene su propio lanzador. textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), mas: false, borrador: {}, frenos: 0, sinRuta: false, pendiente: null, abiertas: new Set() };
+  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), mas: false, borrador: {}, enviando: {}, frenos: 0, freno: null, sinRuta: false, pendiente: null, abiertas: new Set() };
   // Con otro lanzador, /api/yo no lo dice: ni se pide ni sale, falle o no la red
   const toca = () => !S.sinRuta && window.SBN.tareasDeClaude();
   const nodo = h("section", { class: "pm au", "aria-label": "Tareas automáticas", "data-sin-repintar": "", hidden: true });
@@ -18,7 +18,7 @@
     return "Ninguna lista";
   }
 
-  const hora = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const hora = (iso) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 
   function estado(d) {
     const encendido = d.proyectos.some((p) => p.activo);
@@ -59,15 +59,62 @@
       }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
   }
 
-  function filaRepartir(d) {
+  function filaInterruptor(rotulo, explica, puesto, alPulsar) {
     return h("div", { class: "au-opcion" },
-      h("span", { class: "au-txt" }, h("b", {}, "Repartir el límite en la semana"),
-        h("small", {}, "Para que no se gaste todo de golpe: cada día puede gastar su parte.")),
+      h("span", { class: "au-txt" }, h("b", {}, rotulo), h("small", {}, explica)),
       h("button", {
-        type: "button", role: "switch", class: "au-sw" + (d.repartir ? " on" : ""), "aria-checked": String(d.repartir),
-        "aria-label": "Repartir el límite en la semana", "aria-disabled": String(S.guardando),
-        onclick: () => guardar({ repartir: !d.repartir }),
+        type: "button", role: "switch", class: "au-sw" + (puesto ? " on" : ""), "aria-checked": String(puesto),
+        "aria-label": rotulo, "aria-disabled": String(S.guardando), onclick: alPulsar,
       }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
+  }
+
+  function filaRepartir(d) {
+    return filaInterruptor("Repartir el límite en la semana", "Para que no se gaste todo de golpe: cada día puede gastar su parte.",
+      d.repartir, () => guardar({ repartir: !d.repartir }));
+  }
+
+  // Apagados de serie: el reparto por horas y lo que para algo que ya está en marcha.
+  function filasDeGasto(d) {
+    return [
+      d.repartir ? filaInterruptor("Repartir por horas, no por días", "Mira lo deprisa que vas y no arranca más si así no llegas a la renovación.",
+        d.porHora, () => guardar({ porHora: !d.porHora })) : null,
+      filaInterruptor("Parar lo que está en marcha al llegar al límite", "Para 2 puntos antes de tu límite, también las revisiones. La tarea queda en pausa sin perder lo hecho y sigue sola cuando vuelve a haber semana.",
+        d.cortar, () => guardar({ cortar: !d.cortar })),
+      filaTope(d),
+    ];
+  }
+
+  // Como los topes de abajo: lo escrito queda «sin guardar», aguanta los repintados y se manda con su botón o Intro.
+  function filaTope(d) {
+    const guardado = d.topeTarea ? String(d.topeTarea) : "";
+    const rotulo = "Tope por tarea (millones de tokens)";
+    const campo = h("input", { class: "au-num", type: "number", inputmode: "decimal", "aria-label": rotulo, min: 0, max: 500, step: 1, placeholder: /*tr*/"sin tope" });
+    campo.value = S.tope === undefined ? guardado : S.tope || "";
+    const sinGuardar = h("span", { class: "au-suma au-mal", role: "status" });
+    const boton = h("button", { type: "button", class: "btn sm au-guardar-tope", onclick: () => guardarTope() }, "Guardar tope");
+    const refrescar = () => {
+      sinGuardar.textContent = S.tope === undefined || S.tope === guardado ? "" : "Sin guardar";
+      boton.disabled = S.tope === undefined || S.tope === null || S.tope === guardado;
+    };
+    const guardarTope = () => {
+      if (boton.disabled) return;
+      const texto = S.tope;
+      // Vacío o 0 es «sin tope»: lo que pide un freno de menos de medio millón se sube a 1, no lo quita
+      const n = Number(texto);
+      guardar({ topeTarea: n > 0 ? Math.max(1, Math.round(n)) : Math.floor(n) }, undefined, undefined,
+        () => { if (S.tope === texto) S.tope = undefined; }); // lo tecleado mientras viajaba sigue sin guardar
+    };
+    // Con algo que no es un número el campo da "": sería quitar el tope, así que no se deja guardar
+    campo.addEventListener("input", () => {
+      S.tope = campo.validity.badInput ? null : campo.value === guardado ? undefined : campo.value;
+      refrescar();
+    });
+    campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { guardarTope(); soltarConIntro(e); } });
+    refrescar();
+    return h("div", { class: "au-tope-tarea" },
+      h("label", { class: "au-campo" }, h("span", {}, rotulo), campo),
+      h("div", { class: "au-cab" }, sinGuardar, boton),
+      h("p", { class: "au-nota" }, "Los tokens son lo que gasta Claude al leer y escribir. Una tarea normal usa unos 0,6 millones: con 2 solo se paran las que se disparan. Opus cuenta el doble. La que lo pase queda en pausa hasta que la reanudes; entonces tiene otro tope entero. Las revisiones se paran al llegar a tu límite, pero no por este tope."));
   }
 
   // Apagado de serie: una tarea que no quedó cerrada se reintenta con Opus, con un máximo a la semana
@@ -161,12 +208,20 @@
     const c = d.concurrencia;
     const puestos = c.ramMaxGb !== null || c.gpuMaxGb !== null || c.techo !== null || (c.max !== null && c.max > 3);
     if (!S.mas && !puestos && !Object.keys(S.borrador).length) return null;
-    const guardado = (k) => (c[k] === null ? "" : String(c[k]));
+    // Lo que habrá cuando llegue lo que viaja; y si no, lo guardado ahora (la pantalla puede ser de antes)
+    const guardado = (k) => {
+      if (k in S.enviando) return S.enviando[k];
+      const v = S.datos.concurrencia[k];
+      return v === null ? "" : String(v);
+    };
+    const marcas = {}; // «Sin guardar» junto a cada campo: se ve también con el teclado abierto
     const cambiados = () => Object.keys(S.borrador).filter((k) => S.borrador[k] !== guardado(k));
     const sinGuardar = h("span", { class: "au-suma au-mal", role: "status" });
     const boton = h("button", { type: "button", class: "btn sm au-guardar-topes", onclick: () => guardarTopes() }, "Guardar topes");
     const refrescar = () => {
-      sinGuardar.textContent = cambiados().length ? "Sin guardar" : "";
+      const sin = cambiados();
+      sinGuardar.textContent = sin.length ? "Sin guardar" : "";
+      for (const [k, marca] of Object.entries(marcas)) marca.textContent = sin.includes(k) ? "Sin guardar" : "";
       boton.disabled = !cambiados().length || cambiados().some((k) => S.borrador[k] === null);
     };
     const guardarTopes = () => {
@@ -176,10 +231,16 @@
         const v = texto.trim() ? Number(texto) : null;
         return [k, k === "techo" && v !== null ? v / 100 : v];
       }));
+      Object.assign(S.enviando, envio);
       mandar("/api/automaticas/concurrencia", "PUT", cuerpo, {
         clave: "topes",
         // Lo tecleado mientras viajaba sigue sin guardar
-        despues: () => { for (const [k, texto] of Object.entries(envio)) if (S.borrador[k] === texto) delete S.borrador[k]; },
+        despues: (bien) => {
+          for (const [k, texto] of Object.entries(envio)) {
+            if (S.enviando[k] === texto) delete S.enviando[k];
+            if (bien && S.borrador[k] === texto) delete S.borrador[k];
+          }
+        },
       });
     };
     const numero = (k, rotulo, atributos) => {
@@ -193,7 +254,8 @@
         refrescar();
       });
       campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { guardarTopes(); soltarConIntro(e); } });
-      return h("label", { class: "au-campo" }, h("span", {}, rotulo), campo);
+      marcas[k] = h("small", { class: "au-suma au-mal" });
+      return h("label", { class: "au-campo" }, h("span", {}, rotulo, " ", marcas[k]), campo);
     };
     const campos = [
       numero("max", "Como mucho a la vez", { min: 0, max: c.tope, step: 1, placeholder: String(d.aLaVez) }),
@@ -228,7 +290,7 @@
       const tipo = s.value.slice(0, corte), id = s.value.slice(corte + 1);
       s.blur(); // ya se ha elegido: que se vea el resultado
       mandar("/api/automaticas/directivas", "POST", { scope: p.id, tipo, [tipo === "veto" ? "areas" : "objetivos"]: [id] },
-        { clave: `orden:${p.id}:${tipo}:${id}` });
+        { clave: `orden:${p.id}:${tipo}:${id}`, nombre: p.nombre });
     });
     return s;
   }
@@ -241,7 +303,7 @@
     const pausar = () => mandar("/api/automaticas/pausa", "PUT", (ultimo) => {
       const otros = ultimo.pausa.scopes.filter((x) => x !== p.id);
       return { scopes: parado ? otros : [...otros, p.id] };
-    }, { clave: `pausa:${p.id}` });
+    }, { clave: `pausa:${p.id}`, nombre: p.nombre });
     return h("li", { class: "au-mando" },
       h("div", { class: "au-cab" },
         h("span", { class: "au-punto", style: p.color ? `background:${p.color}` : "" }),
@@ -307,7 +369,7 @@
     const cabeza = [h("h2", {}, "Tareas automáticas"),
       h("p", { class: "pm-sub" }, "Claude trabaja solo las tareas que estén listas y otra conversación revisa cada entrega. Gasta tu suscripción.")];
     const d = S.datos;
-    const enGuardar = nodo.contains(document.activeElement) && [".au-guardar", ".au-guardar-topes"].find((c) => document.activeElement.matches(c));
+    const enGuardar = nodo.contains(document.activeElement) && [".au-guardar", ".au-guardar-topes", ".au-guardar-tope"].find((c) => document.activeElement.matches(c));
     if (!d) {
       poner(nodo, ...cabeza, h("div", { class: "aj-error" }, h("p", {}, S.error),
         h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; cargar(); } }, "Reintentar")));
@@ -328,8 +390,10 @@
       h("div", { class: "au-opcion" }, h("span", {}, "Parar al llegar a"),
         segmentoLimite(d),
         h("small", {}, techoPuesto(d) === null ? "de tu límite semanal" : `de tu límite semanal · ahora manda tu tope del ${techoPuesto(d)} %`)),
+      d.conClave ? null : h("p", { class: "au-nota" }, d.lecturaApagada ? "La lectura de cuota está apagada («leer_cuota = false»): el dato solo llega cuando Claude trabaja. Sin uno reciente, tus límites no se pueden comprobar y las tareas automáticas no arrancan." : "Para saber cuánta semana queda, con la web a la vista o las tareas automáticas encendidas, si el dato tiene más de 15 minutos se pide a Claude Haiku que conteste «ok», como mucho una vez cada 15 minutos. Sale de tu suscripción."),
       filaRepartir(d),
       filaSubir(d),
+      ...filasDeGasto(d),
       h("p", { class: "au-estado", role: "status" }, ...estado(d).map((t) => h("span", {}, t))),
       avisoNodo,
       mandos(d));
@@ -340,7 +404,7 @@
     const p = S.datos && S.datos.proyectos.find((x) => x.id === id);
     if (!p) return;
     const activo = !p.activo;
-    guardar((d) => ({ proyectos: d.proyectos.filter((x) => (x.id === id ? activo : x.activo)).map((x) => x.id) }), `proyecto:${id}`);
+    guardar((d) => ({ proyectos: d.proyectos.filter((x) => (x.id === id ? activo : x.activo)).map((x) => x.id) }), `proyecto:${id}`, p.nombre);
   }
 
   function avisar(clave, texto) {
@@ -351,20 +415,25 @@
 
   const LIMITE_MS = 20000; // una petición que no contesta no deja la cola parada para siempre
 
-  // Lo que se dice cuando no se ha podido; con la petición cortada por tiempo no se sabe si llegó: se vuelve a leer
-  async function fallo(e) {
-    if (e.limitado) { await cargarUna(); return e.message; }
-    if (e.status === 0 || e.status >= 502) return "Sin conexión con el PC: no se ha guardado";
+  // Lo que se dice cuando no se ha podido; `nombre`, el proyecto del que era. Con la petición cortada por tiempo no se
+  // sabe si llegó: se avisa y después se vuelve a leer.
+  async function fallo(e, clave, nombre) {
+    if (e.limitado) {
+      avisar(clave, e.message); pintar();
+      await cargarUna();
+      return e.message;
+    }
+    if (e.status === 0 || e.status >= 502) return nombre ? `Sin conexión con el PC: no se ha guardado lo de ${nombre}` : "Sin conexión con el PC: no se ha guardado";
     return e.message || "No se pudo guardar.";
   }
 
   // Los guardados van uno detrás de otro: ninguno se descarta. `enviar` devuelve el aviso, si lo hay; el aviso de uno
   // solo lo quita otro guardado de lo mismo que salga bien.
-  function encolar(clave, enviar) {
+  function encolar(clave, enviar, nombre) {
     S.pendientes += 1; S.guardando = true;
     S.cola = S.cola.then(async () => {
       let mal = "";
-      try { mal = await enviar(); } catch (e) { mal = await fallo(e); }
+      try { mal = await enviar(); } catch (e) { mal = await fallo(e, clave, nombre); }
       avisar(clave, mal);
       S.pendientes -= 1;
       S.guardando = S.pendientes > 0;
@@ -374,7 +443,7 @@
   }
 
   // `cambio`: lo que cambia o, si depende de lo que haya cuando le toque, una función de ello
-  function guardar(cambio, clave) {
+  function guardar(cambio, clave, nombre, despues) {
     if (!S.datos) return;
     encolar(clave || Object.keys(cambio).join(), async () => {
       const d = S.datos;
@@ -386,13 +455,14 @@
           ...(typeof cambio === "function" ? cambio(d) : cambio),
         } });
         if (S.frenos === frenos) S.datos = r; else await cargarUna();
+        if (despues) despues();
       } catch (e) {
         if (e.status !== 409) throw e;
         await cargarUna();
         return "Otra pestaña lo había cambiado: mira cómo queda y vuelve a elegir.";
       }
       return "";
-    });
+    }, nombre);
   }
 
   function sinHacer(hecho) {
@@ -401,37 +471,47 @@
     return "";
   }
 
-  // `cuerpo`: lo que se manda o, si depende de lo que haya cuando le toque, una función de ello. `siSinFreno`: si
-  // mientras esperaba su turno se ha pulsado un freno, no se manda (lo desharía).
-  function mandar(ruta, metodo, cuerpo, { clave, despues, siSinFreno } = {}) {
+  // `cuerpo`: lo que se manda o, si depende de lo que haya cuando le toque, una función de ello. `siSinFreno`: deshace
+  // un freno: si se pulsa uno mientras espera su turno no se manda, y si se pulsa mientras viaja se reenvía el freno
+  // (la red puede entregarlos al revés). `despues` corre haya ido bien o no.
+  function mandar(ruta, metodo, cuerpo, { clave, nombre, despues, siSinFreno } = {}) {
     const alTocar = S.frenos;
     encolar(clave || `${ruta} ${Object.keys(cuerpo || {}).join()}`, async () => {
       if (siSinFreno && S.frenos !== alTocar) return "";
       const c = typeof cuerpo === "function" ? cuerpo(S.datos) : cuerpo;
       const frenos = S.frenos;
-      const d = await api(ruta, { metodo, limiteMs: LIMITE_MS, ...(c ? { cuerpo: c } : {}) });
+      let d, bien = false;
+      try {
+        d = await api(ruta, { metodo, limiteMs: LIMITE_MS, ...(c ? { cuerpo: c } : {}) });
+        bien = true;
+      } finally {
+        if (siSinFreno && S.frenos !== alTocar) await frenar(...S.freno, true);
+        if (!bien && despues) despues(false);
+      }
       // Con un freno por medio, esta respuesta puede ser de antes: se lee lo que hay
       if (S.frenos === frenos) S.datos = d; else await cargarUna();
-      if (despues) despues();
+      if (despues) despues(true);
       return sinHacer(d.hecho || {});
-    });
+    }, nombre);
   }
 
   // El freno de emergencia («Pausar todo», «Parar también eso») no espera en la cola
-  async function frenar(ruta, cuerpo) {
-    S.frenos += 1;
+  // `reenvio`: el mismo freno otra vez; no adelanta a lo que se haya tocado después de él
+  async function frenar(ruta, cuerpo, reenvio = false) {
+    if (!reenvio) S.frenos += 1;
+    S.freno = [ruta, cuerpo];
     let mal = "";
     try {
       S.datos = await api(ruta, { metodo: "PUT", limiteMs: LIMITE_MS, cuerpo });
       mal = sinHacer(S.datos.hecho || {});
-    } catch (e) { mal = await fallo(e); }
+    } catch (e) { mal = await fallo(e, /*id*/"todo"); }
     avisar(/*id*/"todo", mal);
     pintar();
   }
 
   async function cargarUna() {
     try {
-      const d = await api("/api/automaticas");
+      const d = await api("/api/automaticas", { limiteMs: LIMITE_MS });
       S.sinRuta = !d.disponible;
       S.datos = d.disponible ? d : null;
       S.error = "";

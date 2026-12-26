@@ -1,11 +1,14 @@
 """Tareas paradas: qué enseña «En directo», qué hace su botón y cuándo se retoman solas."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from test_automaticas import VIEJA, Mundo, _mundo
 
 from bandeja import atascos, directo
+from bandeja.linea import iso
+from bandeja.store import VersionConflict
 
 
 @pytest.fixture
@@ -159,7 +162,7 @@ def test_un_grupo_con_hijas_en_marcha_no_esta_parado(m: Mundo) -> None:
     m.tarea("A-2", epic="A-1", status="running", lane={"beatAt": "2026-12-23T11:59:00Z"})
     assert "A-1" not in _lista(m)
     m.cambiar("A-2", status="done")
-    assert _lista(m)["A-1"] == {**_lista(m)["A-1"], "accion": None}
+    assert _lista(m)["A-1"]["accion"] == "cerrar"
     assert _lista(m)["A-1"]["porque"] == "Sus tareas ya están cerradas: falta cerrarla."
 
 
@@ -173,3 +176,68 @@ def test_lo_pausado_sin_boton_y_la_respondida_vuelve_a_esperar_a_otra(m: Mundo) 
     assert lista["A-3"]["porque"] == "Su pregunta ya está respondida y sigue parada."
     atascos.desatascar(m.store, "A-3", "seguir", lista["A-3"]["version"], m.ahora)
     assert m.datos("A-3")["status"] == "pending"
+
+
+def test_la_epic_con_todo_cerrado_se_cierra_y_se_deshace(m: Mundo) -> None:
+    pr = {"prs": [{"n": 7, "state": "open"}]}
+    for epic, hija, extra in (
+        ("E-1", "done", {}),
+        ("E-2", "cancelled", {}),
+        ("E-3", "done", {"git": pr}),  # su propio cambio sin fusionar: no se cierra desde aquí
+    ):
+        m.tarea(epic, status="frontier", kind="plan-epic", **extra)
+        m.tarea(f"{epic}-h", status=hija, epic=epic)
+    lista = _lista(m)
+    assert {i: x["accion"] for i, x in lista.items()} == {
+        "E-1": "cerrar",
+        "E-2": "cerrar",
+        "E-3": None,
+    }
+    for tid, cerrada in (("E-1", "done"), ("E-2", "cancelled")):
+        hecho = atascos.desatascar(m.store, tid, "cerrar", lista[tid]["version"], m.ahora)
+        assert hecho and m.datos(tid)["status"] == cerrada and tid not in _lista(m)
+        atascos.deshacer_cierre(m.store, tid, hecho["antes"], hecho["version"], m.ahora)
+        assert m.datos(tid)["status"] == "frontier" and "doneAt" not in m.datos(tid)
+        assert _lista(m)[tid]["accion"] == "cerrar"
+    # Si alguien la tocó después de cerrarla, deshacer no la pisa
+    hecho = atascos.desatascar(m.store, "E-1", "cerrar", _lista(m)["E-1"]["version"], m.ahora)
+    assert hecho
+    m.cambiar("E-1", title="Otra cosa")
+    with pytest.raises(VersionConflict):
+        atascos.deshacer_cierre(m.store, "E-1", hecho["antes"], hecho["version"], m.ahora)
+
+
+def test_la_entrega_atascada_dice_en_que_paso_y_sin_boton(m: Mundo) -> None:
+    for tid, fase, atascada in (
+        ("A-1", "sin-pr", True),
+        ("A-2", "ci-roto", True),
+        ("A-3", "listo-para-fusionar", True),
+        ("A-4", "ci-roto", False),  # aún dentro de su plazo
+        ("A-5", "ci-en-curso", True),
+    ):
+        m.tarea(tid, status="frontier", git={"fase": fase, "atascada": atascada})
+    m.tarea("A-6", status="done", git={"fase": "sin-pr", "atascada": True})  # cerrada: rama vieja
+    lista = _lista(m)
+    assert {i: x["accion"] for i, x in lista.items()} == {"A-1": None, "A-2": None, "A-3": None}
+    assert lista["A-2"]["porque"] == "El CI de su PR falla y nadie lo ha arreglado."
+
+
+def test_la_entrega_de_una_tarea_que_espera_a_proposito_no_sale(m: Mundo) -> None:
+    atascada = {"fase": "sin-pr", "atascada": True}
+    m.tarea("B", status="running", lane={"heartbeatAt": iso(m.ahora)})
+    m.tarea("A-1", status="frontier", git=atascada, blockedBy=["B"])
+    m.tarea("A-2", status="frontier", git=atascada, start="2999-01-01")
+    m.tarea("A-3", status="frontier", git=atascada, snoozeUntil="2999-01-01T09:00:00Z")
+    m.tarea("A-4", status="frontier", git=atascada, snoozeUntil="2020-01-01T09:00:00Z")
+    assert [i for i in _lista(m) if i.startswith("A-")] == ["A-4"]
+
+
+def test_un_pr_en_verde_tiene_un_dia_para_revisarse(m: Mundo) -> None:
+    for tid, horas in (("A-1", 23), ("A-2", 25)):
+        git = {
+            "fase": "listo-para-fusionar",
+            "atascada": True,
+            "faseDesde": iso(m.ahora - timedelta(hours=horas)),
+        }
+        m.tarea(tid, status="frontier", git=git)
+    assert list(_lista(m)) == ["A-2"]

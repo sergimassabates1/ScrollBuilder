@@ -109,7 +109,9 @@ def probar(clave: str) -> str:
     try:
         lista = de_conversacion(pedir_modelos(clave))
     except (OSError, ValueError) as exc:  # 401, 403, red…
-        raise ValueError(str(exc).replace(clave, "…")[:300] or "no se pudo conectar") from exc
+        raise ValueError(
+            str(exc).replace(clave, "…")[:300] or i18n.t("no se pudo conectar")
+        ) from exc
     if not lista:
         raise ValueError(i18n.t("Esta clave no tiene ningún modelo de voz en directo."))
     return i18n.t("{0} modelos de voz disponibles.").format(len(lista))
@@ -287,7 +289,7 @@ class Traductor:
         if rechazado and self.reintentos < REINTENTOS_SETUP and _sin_campo(self.update, param):
             self.reintentos += 1
             return [copy.deepcopy(self.update)], []
-        raise RuntimeError(str(e.get("message") or codigo or "error de OpenRouter")[:200])
+        raise RuntimeError(str(e.get("message") or codigo or i18n.t("error de OpenRouter"))[:200])
 
     # OpenRouter → navegador (formato Gemini)
     def de_nube(self, ev: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

@@ -228,6 +228,11 @@ def test_con_clave_del_usuario_no_se_sondea(store: Store, monkeypatch: pytest.Mo
     assert not Sondeo(store, FAKE).lanzar()
 
 
+def test_una_clave_vacia_no_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    assert not uso.con_clave()
+
+
 def test_sondeo_fallido_no_se_repite_en_bucle(store: Store, tmp_path: Path) -> None:
     async def correr() -> bool:
         s = Sondeo(store, "/no/existe/claude")

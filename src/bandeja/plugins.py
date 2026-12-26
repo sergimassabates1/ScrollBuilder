@@ -1296,6 +1296,11 @@ def bloqueado(id_: str, origen: Mapping[str, Any]) -> bool:
     return id_ in IDS_BLOQUEADOS or repo_bloqueado(str(origen.get("repo") or ""))
 
 
+def _quien(entrada: Mapping[str, Any]) -> dict[str, Any]:
+    """Nombre y origen de un apuntado: lo que hace falta para nombrarlo y volver a él."""
+    return {"nombre": entrada["manifiesto"]["nombre"], "origen": dict(entrada["origen"])}
+
+
 def _clave_origen(origen: Mapping[str, Any]) -> str:
     if origen["tipo"] == "github":
         return f"github:{str(origen['repo']).lower()}"
@@ -1338,6 +1343,16 @@ def _escribir(destino: Path, crudo: bytes) -> None:
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)
+
+
+def _contenido(ruta: Path) -> object:
+    """Lo que hay en un fichero o una carpeta, para comparar sin mirar fechas."""
+    if ruta.is_symlink():
+        return ("enlace", os.readlink(ruta))
+    if ruta.is_dir():
+        return {h.name: _contenido(h) for h in ruta.iterdir()}
+    with ruta.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").digest()
 
 
 def carpeta_propia() -> Path:
@@ -1466,6 +1481,8 @@ class Plugins:
                 error = exc.detalle
                 datos = dict(entrada["manifiesto"])
             datos.pop("formato", None)
+            datos["sustituye"] = entrada.get("sustituye")
+            datos["datos_de_otros"] = self._hay_de_otros(id_, entrada)
             if datos.get("escucha"):
                 datos["detalle_escucha"] = _detalle_escucha(datos["escucha"])
             paquete = paquetes.get(f"p-{id_}")
@@ -1563,6 +1580,7 @@ class Plugins:
             "permisos_nuevos": [p for p in m.permisos if p not in antes] if mismo else [],
             # Otro plugin instalado con el mismo id: hay que quitarlo antes.
             "id_ocupado": previo is not None and not mismo,
+            "ocupado_por": _quien(previo) if previo is not None and not mismo else None,
         }
 
     def mirar_incluido(self, origen: str) -> dict[str, Any]:
@@ -1626,15 +1644,18 @@ class Plugins:
             )
         return previo
 
-    def instalar(self, origen: object, commit: object, permisos: object) -> Manifiesto:
+    def instalar(
+        self, origen: object, commit: object, permisos: object, cambiar: object = False
+    ) -> Manifiesto:
         """Desde GitHub: solo el commit que sigue siendo el último y con los permisos mirados.
-        Uno incluido no tiene commit: viene con la Bandeja."""
+        Uno incluido no tiene commit: viene con la Bandeja, y es el único que puede `cambiar` a
+        otro con su id y quedarse con lo que ese había guardado."""
         if _es_incluido(origen):
             visto = self.mirar_incluido(str(origen))
             m = leer_manifiesto(json.dumps(visto["manifiesto"]).encode())
             if not isinstance(permisos, list) or sorted(map(str, permisos)) != sorted(m.permisos):
                 raise ErrorPlugin(409, "permisos", i18n.t("los permisos no son los que aceptaste"))
-            self._apuntar(m, visto)
+            self._apuntar(m, visto, cambiar is True)
             return m
         dueno, repo = leer_origen(origen)
         nombre = f"{dueno}/{repo}"
@@ -1683,18 +1704,68 @@ class Plugins:
         self._apuntar(m, visto)
         return m
 
-    def _apuntar(self, m: Manifiesto, visto: Mapping[str, Any]) -> None:
+    def _apuntar(self, m: Manifiesto, visto: Mapping[str, Any], cambiar: bool = False) -> None:
         """Apunta un plugin que no se copia (de carpeta o incluido), salvo sus skills."""
         origen = visto["origen"]
         skills = tuple(Skill(**s) for s in visto["skills"])
         with self._cerrojo():
             plugins = self.registro()
-            self._libre(plugins, m.id, origen)
+            previo = plugins.get(m.id)
+            otro = previo is not None and _clave_origen(previo["origen"]) != _clave_origen(origen)
+            if cambiar and previo is not None and otro:
+                self._heredar(m.id, previo, {"origen": origen})
+            else:
+                self._libre(plugins, m.id, origen)
             paquete = self._empaquetar(m, skills)
-            plugins[m.id] = self._ficha(origen, m, None, skills, plugins.get(m.id))
+            plugins[m.id] = self._ficha(origen, m, None, skills, previo)
+            if previo is not None and otro:
+                plugins[m.id]["sustituye"] = _quien(previo)
             self._guardar_registro(plugins)
             if (self.raiz / m.id).is_dir():
                 self._limpiar(self.raiz / m.id, paquete)
+
+    def _heredar(self, id_: str, previo: Mapping[str, Any], nuevo: Mapping[str, Any]) -> None:
+        """Lo guardado va atado al origen: al cambiar de uno a otro se copia. El de antes se queda
+        donde estaba. Lo que el nuevo tuviera distinto, de otra vez, se aparta con «.antes-fecha»
+        y no se borra nunca."""
+        casa = self.raiz / id_
+        for clase in ("datos", "entregas", "recogidas", "medios"):
+            de, a = (self._fichero_datos(id_, e, clase) for e in (previo, nuevo))
+            if clase == "medios":
+                de, a = de.with_suffix(""), a.with_suffix("")
+            if de == a or not de.exists() or (a.exists() and _contenido(a) == _contenido(de)):
+                continue
+            # Primero la copia entera: si se llena el disco, aquí no se ha movido nada.
+            tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=casa))
+            try:
+                copia = tmp / a.name
+                if de.is_dir():
+                    shutil.copytree(de, copia, symlinks=True)  # con sus fechas: son su versión
+                else:
+                    _escribir(copia, de.read_bytes())
+                if a.exists():
+                    marca = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{tmp.name.removeprefix('.tmp-')}"
+                    os.replace(a, a.with_name(f"{a.name}.antes-{marca}"))
+                os.replace(copia, a)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+
+    def apartado(self, id_: object) -> str | None:
+        """La carpeta donde hay copias apartadas del plugin puesto, o None."""
+        id_, entrada = self._entrada(id_)
+        marca = self._fichero_datos(id_, entrada).stem.removeprefix("datos-")
+        casa = self.raiz / id_
+        return str(casa) if any(casa.glob(f"*-{marca}*.antes-*")) else None
+
+    def _hay_de_otros(self, id_: str, entrada: Mapping[str, Any]) -> bool:
+        """Si en su carpeta queda algo que guardó otro origen o una copia apartada."""
+        marca = self._fichero_datos(id_, entrada).stem.removeprefix("datos-")
+        clases = ("datos-", "entregas-", "recogidas-", "medios-")
+        casa = self.raiz / id_
+        return casa.is_dir() and any(
+            h.name.startswith(clases) and (marca not in h.name or ".antes" in h.name)
+            for h in casa.iterdir()
+        )
 
     def _empaquetar(self, m: Manifiesto, skills: tuple[Skill, ...]) -> str | None:
         """Escribe el plugin de Claude Code con las skills y devuelve su carpeta. Lleva el
@@ -1781,6 +1852,9 @@ class Plugins:
             "manifiesto": m.dict(),
             "instalado": datetime.now(UTC).isoformat(timespec="seconds"),
         }
+        antiguo = (previo or {}).get("sustituye")
+        if previo and antiguo and _clave_origen(previo["origen"]) == _clave_origen(origen):
+            ficha["sustituye"] = antiguo
         if carpeta:
             ficha["dir"] = carpeta
         if skills:

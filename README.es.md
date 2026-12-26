@@ -24,7 +24,8 @@ con la sesión iniciada con tu cuenta. Lee antes [Seguridad y privacidad](#segur
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-Te pide usuario y contraseña y abre la app. ¿Prefieres leer antes el script, o instalarla a mano?
+Te pide usuario y contraseña y abre la app, que se ofrece a encontrar tus proyectos y, con Claude, a
+proponerte objetivos para uno. ¿Prefieres leer antes el script, o instalarla a mano?
 [Aquí está cómo](docs/guia.md#instalar). Para usarla desde el móvil, tu ordenador se queda encendido
 en casa y [activas el acceso remoto](docs/guia.md#lejos-de-la-mesa).
 

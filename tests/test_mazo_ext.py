@@ -264,3 +264,29 @@ def test_con_otra_extension_que_trae_su_feed_no_se_duplica(monkeypatch: pytest.M
     assert [v.id for v in suya.vistas] == ["cartas"]
     assert not suya.editar_bandeja and not suya.herramientas_mcp and not suya.reglas
     assert "aprendizajes" in [v.id for v in mazo_ext.extension(Config()).vistas]
+
+
+@pytest.mark.parametrize("ruta", ["/api/mazo/preferencias", "/api/decisor/preferencias"])
+def test_preferencias_se_leen_se_validan_y_se_guardan(cliente: TestClient, ruta: str) -> None:
+    """La segunda ruta es la de antes: la piden las pestañas abiertas con la web anterior."""
+    assert cliente.get(ruta).json() == {
+        "mira_pantalla": False,
+        "detalle": "normal",
+        "no_preguntar": [],
+        "presupuesto_tarjetas": None,
+    }
+    cambio = {"mira_pantalla": True, "detalle": "menos", "presupuesto_tarjetas": 8}
+    assert cliente.put(ruta, json={**cambio, "no_preguntar": ["b", "a", "a"]}).status_code == 200
+    despues = cliente.get(ruta).json()
+    assert despues.pop("at")  # cuándo se cambió
+    assert despues == {**cambio, "no_preguntar": ["a", "b"]}
+    for malo in ({"detalle": "mucho"}, {"mira_pantalla": "si"}, {"presupuesto_tarjetas": 0}, {}):
+        assert cliente.put(ruta, json=malo).status_code == 400
+
+
+def test_preferencias_piden_sesion_y_csrf(cliente: TestClient) -> None:
+    ruta = "/api/mazo/preferencias"
+    del cliente.headers["x-csrf"]
+    assert cliente.put(ruta, json={"no_preguntar": []}).status_code == 403
+    cliente.cookies.clear()
+    assert cliente.get(ruta).status_code == 401

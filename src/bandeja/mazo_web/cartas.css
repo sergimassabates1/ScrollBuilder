@@ -190,6 +190,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-hnd dt{margin:0;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
 .cj-hnd dd{margin:0;overflow-wrap:anywhere}
 .cj-hnd .vacio{color:var(--muted)}
+.cj-post[data-tipo="rumbo"] .cj-hnd dd,.cj-carta[data-tipo="rumbo"] .cj-hnd dd{white-space:pre-line} /* el plan: una tarea por línea */
 .cj-extra{flex:none;margin:0;font-size:12.5px;line-height:1.4;color:var(--muted)}
 
 /* el medio: imagen (con zoom), vídeo o HTML, a todo el ancho */
@@ -235,7 +236,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:12.5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .cj-seguir{margin:0}
 /* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
-.cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto,.cj-resp.t-cuotas{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
+.cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto,.cj-resp.t-cuotas,.cj-resp.t-rumbo{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
 @media (hover:hover){.cj-r:hover{background:var(--hover)}}
 .cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -423,7 +424,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
    fondo de la app, byline (sello, proyecto y hace cuánto a la izquierda; urgencia y tipo a la derecha), texto recortado con «Ver más», el
    medio grande con el título encima y las respuestas debajo. Los colores y la tipografía son los del Mazo (DESIGN.md §5). ---- */
 .cj-top[hidden],.cj-bloques[hidden],.cj-feed[hidden]{display:none}
-.cj-modo-b{white-space:nowrap}
 .cj.modo-feed{padding-top:0}
 .cj.modo-feed .cj-cab{position:sticky;top:0;z-index:8;flex-wrap:nowrap;align-items:center;gap:0 8px;height:48px;margin-bottom:0;background:var(--bg)}
 .cj.modo-feed .cj-t{flex:none;font-size:24px}
@@ -483,6 +483,8 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post:not(.abierto) .cj-post-detalle{display:none}
 .cj-post:not(.abierto) .cj-post-cuerpo:not(:has(.cj-post-texto)){display:none}
 .cj-post-detalle{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.cj-post-vista{flex-shrink:0;margin:0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.cj-post.abierto .cj-post-vista{display:none}
 .cj-post-ficha{font-size:12px;color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
@@ -663,3 +665,10 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 @media (prefers-reduced-motion:reduce){.cj-grupo .carr-pista{scroll-behavior:auto}}
 /* Vence sola (vencimientos.py): se lee sin desplegar; lo que no cabe es el final, el nombre de la opción. */
 .cj .cj-vence{flex:none;min-width:0;margin:0;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* carta «Resultado» y recordatorio con opciones */
+.cj-pulgares { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cj-pulgares .cj-r { min-height: 44px; min-width: 0; }
+.cj-pregunta-rec { margin: 0; font-size: 14.5px; font-weight: 600; }
+.cj-hecho { align-self: flex-start; min-height: 44px; }
+.cj-hoja-nota { margin: 0; font-size: 13px; color: var(--muted); }

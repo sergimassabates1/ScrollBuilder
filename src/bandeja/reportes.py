@@ -364,7 +364,7 @@ _NEGADO = re.compile(
 )
 # Lo que se dice de las tareas no se dice del objetivo («las 3 tareas están completadas»).
 _DE_TAREAS = re.compile(
-    rf"\b(?:tareas?|tasks?)\b[^.;,]{{0,40}}?{_LOGRO}|"
+    rf"\b(?:tareas?|tasks?)\b[^.;,:]{{0,40}}?{_LOGRO}|"
     rf"{_LOGRO}\s+(?:(?!con\b|with\b)\w+\s+){{0,2}}(?:tareas?|tasks?)\b"
 )
 _CLAUSULAS = re.compile(
@@ -397,10 +397,16 @@ def _da_por_cumplido(frase: str, datos: Mapping[str, Any]) -> bool:
     objetivos_ = [o for o in _lista(datos.get("objetivos")) if isinstance(o, dict)]
     hay_cumplidos = any(o.get("estado") == "cumplido" for o in objetivos_)
     # Los títulos, por una marca: pueden llevar «y» o «tareas». Primero los cumplidos.
-    for estado, marca in (("cumplido", "§cumplido§"), ("abierto", "§abierto§")):
-        for o in objetivos_:
-            if o.get("estado") == estado and (titulo := str(o.get("titulo") or "").lower()):
-                frase = frase.replace(titulo, marca)
+    # El más largo primero (uno puede llevar otro dentro) y como palabras enteras.
+    titulos_ = [
+        (str(o.get("titulo") or "").lower(), estado)
+        for estado in ("cumplido", "abierto")
+        for o in objetivos_
+        if o.get("estado") == estado
+    ]
+    for titulo, estado in sorted(titulos_, key=lambda x: -len(x[0])):
+        if titulo:
+            frase = re.sub(rf"(?<!\w){re.escape(titulo)}(?!\w)", f"§{estado}§", frase)
     for parte in _CLAUSULAS.split(frase):
         parte = _DE_TAREAS.sub(" ", _NEGADO.sub(" ", parte))
         if not re.search(_LOGRO, parte):

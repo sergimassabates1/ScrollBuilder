@@ -321,6 +321,8 @@ def test_ruta_protegida_con_login_y_csrf_y_disponible_al_momento(casa: Path) -> 
     r = c.post("/api/proyectos", json={"ruta": "~/web"}, headers=cab)
     assert r.json() == {"id": "web", "name": "web"}
     assert [s["id"] for s in c.get("/api/scopes").json()] == ["web"]
+    repe = c.post("/api/proyectos", json={"ruta": "~/web"}, headers=cab)
+    assert repe.status_code == 400 and repe.json()["scope"] == "web"
     nueva = c.post("/api/sesiones", json={"texto": "hola", "scope": "web"}, headers=cab)
     assert nueva.json()["session"]["data"]["scope"] == "web"
 
@@ -349,3 +351,15 @@ def test_con_proyectos_no_se_anade_la_carpeta_de_plugins(casa: Path) -> None:
     assert proyectos.anadir_plugins(cfg, ruta) is None
     assert proyectos.anadir_plugins(Config(), None) is None
     assert not (casa / "scrollbuilder-plugins").exists()
+
+
+def test_una_carpeta_sin_permiso_de_lectura_no_se_anade(casa: Path) -> None:
+    cfg, ruta = _config(casa)
+    cerrada = _carpeta(casa, "cerrada")
+    cerrada.chmod(0o000)
+    try:
+        with pytest.raises(ValueError, match="permisos"):
+            proyectos.anadir(cfg, ruta, str(cerrada))
+    finally:
+        cerrada.chmod(0o700)
+    assert cfg.scopes == {}

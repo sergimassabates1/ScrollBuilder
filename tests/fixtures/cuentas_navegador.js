@@ -90,6 +90,15 @@ const CLAVE = "una-contraseña-larga";
   await dentro(movil);
   r.sinTeclear = true;
   await ajustes(movil);
+  // con algo sin enviar se avisa, y el aviso se va en cuanto sale
+  await movil.route("**/api/prueba-pendiente", (ruta) => ruta.abort());
+  await movil.evaluate(() => { window.SBN.apiSeguro("/api/prueba-pendiente", { cuerpo: {}, etiqueta: "Prueba" }); });
+  await movil.click('button:has-text("Cerrar sesión aquí")');
+  await movil.waitForSelector("text=Queda algo sin enviar", { timeout: 20000 });
+  await movil.unroute("**/api/prueba-pendiente");
+  await movil.route("**/api/prueba-pendiente", (ruta) => ruta.fulfill({ json: {} }));
+  await movil.evaluate(() => window.dispatchEvent(new Event("online")));
+  await movil.waitForSelector("text=Queda algo sin enviar", { state: "detached", timeout: 20000 });
   await movil.click('button:has-text("Cerrar sesión aquí")');
   await movil.waitForURL(`${servicio}/salir`);
   await foto(movil, "11-salir");

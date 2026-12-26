@@ -25,6 +25,8 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   };
   const elegidos = () => p.locator('.c-empresas .chip[aria-pressed="true"]').allTextContents();
 
+  // La bienvenida va antes que la guía: aquí ya se saltó (se prueba en `bienvenida_navegador.js`).
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");

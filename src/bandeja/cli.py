@@ -321,7 +321,7 @@ def servir(
     store = Store(cfg.store_path)
     systemd = systemd_disponible()
     runner = Runner(store, cfg, systemd=systemd, registro=registro)
-    sondeo = Sondeo(store, runner.claude_bin)
+    sondeo = Sondeo(store, runner.claude_bin, cfg.leer_cuota)
     titulador = Titulador(store, runner.claude_bin)
     auth = Auth(cfg.auth_path)
     nucleo = Nucleo(store=store, cfg=cfg, runner=runner, registro=registro)

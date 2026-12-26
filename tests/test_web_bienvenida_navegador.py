@@ -1,0 +1,330 @@
+"""La bienvenida en el navegador: el recorrido entero y sus estados, con el motor de verdad y lo que
+contestan Claude y los agentes inventado.
+
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+import asyncio
+import json
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
+from test_web_primer_uso_navegador import instalacion_nueva
+
+from bandeja import agentes, objetivos
+from bandeja.config import Config, ScopeCfg
+from bandeja.extensiones import registro_de
+from bandeja.instalar import preinstalar_plugins
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+LOGO = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+    b'<circle cx="5" cy="5" r="4" fill="#a85a3a"/></svg>'
+)
+# Textos del largo que se ve de verdad: con «a» y «b» no se sabe si algo cabe.
+PROPUESTA = {
+    "que_es": "Una tienda online de cerámica hecha a mano en un taller de Girona, para quien busca "
+    "piezas únicas para su casa.",
+    "falta": [
+        "Una pasarela de pago conectada",
+        "Fotos de las piezas en la página de producto",
+        "Página de envíos y devoluciones",
+    ],
+    "objetivos": [
+        {
+            "titulo": "Conseguir las 10 primeras ventas en enero",
+            "porque": "El README dice que quieres abrir en enero y la página de inicio ya está "
+            "publicada, pero todavía no hay ninguna forma de comprar.",
+            "horizonte": "mes",
+        },
+        {
+            "titulo": "Cobrar un pedido de prueba con tarjeta",
+            "porque": "index.html tiene el botón de pagar, pero no llama a ningún servicio de cobro "
+            "y quien pulse se queda sin saber qué pasa.",
+            "horizonte": "semana",
+        },
+        {
+            "titulo": "<img src=x onerror=alert(1)>",
+            "porque": "<b>commits</b> El último deja a medias las fotos: en styles.css no hay "
+            "reglas para pantallas pequeñas.",
+            "horizonte": "semana",
+        },
+    ],
+    "primer_paso": {
+        "titulo": "Escribe el precio de las 3 piezas de la portada",
+        "porque": "index.html enseña tres jarrones sin precio.",
+    },
+}
+
+
+class Modelo(RunnerFalso):
+    """Contesta a la bienvenida con lo inventado, tras `espera` segundos."""
+
+    def __init__(self, store: Store, respuestas: list[str | None], espera: float) -> None:
+        super().__init__(store)
+        self.respuestas = respuestas
+        self.espera = espera
+
+    async def resumir(self, texto: str, sistema: str, **_: Any) -> str | None:
+        await asyncio.sleep(self.espera)
+        return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
+
+
+def _agentes(monkeypatch: pytest.MonkeyPatch, claude: bool = True) -> None:
+    lista = [
+        {
+            "id": "claude",
+            "nombre": "Claude Code",
+            "instalado": claude,
+            "sesion": claude,
+        },
+        {"id": "codex", "nombre": "Codex", "instalado": True, "sesion": True},
+    ]
+    monkeypatch.setattr(agentes, "detectar", lambda *_: lista)
+
+
+def _tienda(casa: Path) -> None:
+    """Las carpetas inventadas de `instalacion_nueva`, con commits y, en la tienda, una marca."""
+    for rel, ficheros in {
+        "proyectos/mi-tienda": {
+            "README.md": "# Barro y Casa, cerámica del Empordà\n\nTienda de cerámica.\n".encode(),
+            "styles.css": b":root{--color-primary:#a85a3a;--color-secondary:#46634a;"
+            b"--color-accent:#b89a6a;--color-bg:#f3e9d6;--color-text:#1b1712}\nbody{font-family:'Karla',sans-serif}\n",
+            "logo.svg": LOGO,
+        },
+        "proyectos/blog": {"README.md": b"# Blog\n\nNotas.\n"},
+    }.items():
+        repo = casa / rel
+        for nombre, contenido in ficheros.items():
+            (repo / nombre).write_bytes(contenido)
+        quien = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+        for orden in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "Portada"]):
+            subprocess.run(["git", "-C", str(repo), *quien, *orden], check=True)
+
+
+def _preparar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idioma: str = "es"
+) -> tuple[Config, Path, Store, Path]:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    cfg.idioma = idioma
+    _tienda(casa)
+    preinstalar_plugins(cfg, lambda _: None)
+    return cfg, ruta, store, casa
+
+
+def _correr(
+    tmp_path: Path,
+    cfg: Config,
+    ruta: Path,
+    store: Store,
+    modelo: Modelo,
+    caso: str,
+    ancho: int,
+    tema: str = "light",
+    marca: Path | None = None,
+) -> dict[str, Any]:
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "bienvenida_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[caso, str(ancho), tema, str(marca or "")],
+        )
+    assert res["errores"] == []
+    return res
+
+
+@pytest.mark.parametrize("tema", ["light", "dark"])
+@pytest.mark.parametrize("ancho", [390, 375, 1280])
+def test_el_recorrido_entero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=4)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "recorrido", ancho, tema)
+    assert res["guia"] == 0 and res["botonInicio"]  # la guía espera y el botón se ve sin bajar
+    assert "lo que hablaste no se guarda" in res["legal1"]
+    assert res["legal2"] and res["botonAviso"]
+    assert res["trasRecargar"] == "obra"  # a mitad del análisis, se retoma
+    assert res["botones"] == [
+        "Aceptar los 3 y abrir mi Feed",
+        "Aceptar 2 y descartar 1",
+    ]
+    assert res["botonFinal"] and res["inyectado"] == 0
+    assert res["salidas"] == 1 and res["tituloAviso"] == "¿Analizo mi-tienda?"
+    assert res["salidaConstruye"] == "Saltar" and not res["salidaFinal"]
+    assert res["letra"] == "Letra: Karla"
+    assert res["notaConstruye"]  # donde dice que se ha perdido la conexión, también a 375
+    if ancho < 761:
+        assert res["rotuloAntes"].lower() == "leyendo"
+    if ancho == 390:  # cortado, y «Ver» enseña entero el motivo y «Le falta»
+        assert res["ver"] == [True, False, False]
+    assert res["guardados"] == "2 objetivos guardados" and res["vistaObjetivos"] == "objetivos"
+    assert res["sinCartas"] == 0 and res["logoPost"] == 1
+    assert res["marcaPost"].startswith("Barro y Casa")
+    assert res["rotuloPaso"].endswith(" · Primer paso")
+    assert res["conversaciones"] == 1
+    assert res["tresALaVista"] and res["legibles"]
+    assert res["posts"] == ["marca", "primer_paso"]
+    assert res["sinMarca"] == ["primer_paso"]
+    assert res["otraVez"] == 0  # recargar no la vuelve a sacar
+    metas = sorted(d["data"]["title"] for d in store.list("goals"))
+    assert metas == ["<img src=x onerror=alert(1)>", "Cobrar un pedido corregido"]
+    paso = PROPUESTA["primer_paso"]
+    assert len(modelo.prompts) == 1
+    de_donde, titulo, porque = modelo.prompts[0].split("\n\n")
+    assert de_donde.startswith("Este primer paso lo propuso un análisis de mi proyecto.")
+    assert "enviar algo fuera, pregúntame y espera mi respuesta, aunque otra regla" in de_donde
+    assert de_donde.endswith("Si te falta un dato que solo sé yo, pregúntamelo.")
+    assert [titulo, porque] == [paso["titulo"], paso["porque"]]
+
+
+def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma="en")
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "ingles", 390)
+    assert res["legal1"].startswith("I look at your git folders")
+    assert res["legal2"].startswith("To analyse it I send Claude (Anthropic)")
+    assert res["boton"] == "Accept all 3 and open my Feed"
+    assert res["posts"] == ["marca", "primer_paso"]
+
+
+@pytest.mark.parametrize("ancho", [375, 1280])
+def test_sin_proyectos_y_saltarla(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    for repo in casa.rglob(".git"):
+        repo.rmdir()
+    _agentes(monkeypatch)
+    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "vacio", ancho)
+    assert res["vacio"] and res["rutaALaVista"] and res["usarEsPrincipal"]
+    assert res["tituloAviso"] == "¿Analizo notas?"
+    assert res["guia"] == 1  # la guía, después
+    assert res["otraVez"] == 0 and res["conEnlace"] == 1
+
+
+@pytest.mark.parametrize("ancho", [320, 375, 1280])
+def test_sin_claude_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch, claude=False)
+    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0.2), "sinclaude", ancho)
+    assert res["ayuda"] and res["botonInicio"] and res["faltaDicho"] == 1
+    assert res["legalEntero"]
+    assert res["titulo"] == "Tengo tu marca. Faltan los objetivos."
+    assert res["marca"] == 1 and res["objetivos"] == 0
+    assert res["posts"] == ["marca"]
+    assert store.list("goals") == []
+
+
+def test_analisis_fallido_y_otra_vez(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, ["esto no es JSON", json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "fallo", 390)
+    assert res["titulo"] == "Tengo tu marca. Faltan los objetivos."
+    assert "no puedo usar" in res["error"] and res["marca"] == 1
+    assert res["despues"] == "Tu proyecto ya está dentro." and res["objetivos"] == 3
+
+
+def test_un_proyecto_sin_marca_recibe_una_propuesta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
+    modelo = Modelo(store, [json.dumps({**PROPUESTA, "marca": marca})], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", 390)
+    assert res["rotulo"] == "Marca propuesta" and res["firma"] == "Propuesto por Claude"
+    assert res["antes"] == "Sin marca definida"
+    assert res["pregunta"] == "¿Te quedas con esta marca?"
+    assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_quien_ya_la_usa_no_la_ve_y_un_proyecto_con_objetivos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    cfg.scopes["tienda"] = ScopeCfg(name="Tienda", repo=casa / "proyectos/mi-tienda")
+    objetivos.crear(store, "tienda", "Abrir la tienda", "mes")
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "yausa", ancho)
+    assert res["sola"] == 0  # con un proyecto no sale
+    assert res["conEnlace"] == 1
+    assert res["antes"] == "Ya tenías 1"
+    assert res["despues"] == 0
+    assert len(store.list("goals")) == 4
+
+
+def test_con_una_copia_vieja_de_la_app_vacia_no_sale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, casa = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [None], 0)
+    ya = tmp_path / "ya"
+
+    def desde_otro_equipo() -> None:
+        for _ in range(600):
+            if ya.exists():
+                cfg.scopes["tienda"] = ScopeCfg(name="Tienda", repo=casa / "proyectos/mi-tienda")
+                modelo.new_session("tienda", "Hola", None, "")
+                return
+            time.sleep(0.05)
+
+    hilo = threading.Thread(target=desde_otro_equipo, daemon=True)
+    hilo.start()
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "copia", 390, marca=ya)
+    assert res["bv"] == 0
+
+
+@pytest.mark.parametrize("caso", ["espacio", "sinred"])
+def test_no_sale_sola_con_un_espacio_ni_sin_saber_si_esta_vacia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caso: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), caso, 1280)
+    assert res["bv"] == 0
+
+
+@pytest.mark.parametrize("caso", ["medias", "respuesta", "pestanas"])
+def test_un_proyecto_ya_anadido_no_la_para(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caso: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, caso, 1280)
+    assert res["objetivos"] == 3 and len(cfg.scopes) == 1
+    if caso != "pestanas":
+        assert res["titulo"] == "¿Analizo mi-tienda?"
+
+
+def test_si_aceptar_falla_siempre_hay_salida(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "atascada", 390)
+    assert res["salida"] == "Saltar" and res["trasRecargar"] == "Saltar"
+    assert res["fuera"] == 0 and res["otraVez"] == 0
+    assert [d["data"]["title"] for d in store.list("goals")] == [
+        PROPUESTA["objetivos"][0]["titulo"]
+    ]

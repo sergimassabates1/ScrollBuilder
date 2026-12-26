@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +11,7 @@ import pytest
 from test_automaticas import Mundo, _mundo
 from test_automaticas_web import _cliente
 
-from bandeja import automaticas, bloqueos, cli_tablero, directivas
+from bandeja import atascos, automaticas, bloqueos, cli_tablero, directivas, directo, pausas
 from bandeja.cli import main
 from bandeja.extensiones import Extension
 from bandeja.store import Store
@@ -123,6 +125,344 @@ def test_pausar_una_tarea_la_para_y_reanudar_sigue_en_la_misma(m: Mundo) -> None
     assert "procesos en segundo plano" in m.runner.lanzados[-1][1]
     m.entregar("T-1")
     assert m.pasada() and m.sesiones("review") == ["T-1"]
+
+
+def test_reanudar_no_arranca_encima_de_un_chat_que_ya_esta_en_ella(m: Mundo) -> None:
+    """Al volver de «apagado total» quedaban dos trabajando en la misma tarea."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    m.store.set("sessions", "chat", {"task": "T-1"}, None)
+    m.store.set("runs", "rc", {"session": "chat", "status": "running"}, None)
+    antes = len(m.runner.lanzados)
+    hecho = asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    assert hecho["reanudadas"] == [] and len(m.runner.lanzados) == antes
+    assert m.store.get("pausas", "T-1") is None  # la recoge el lanzador cuando el chat acabe
+
+
+@pytest.mark.parametrize("camino", ["reanudar", "apagado"])
+@pytest.mark.parametrize("freno", [None, "la_para", "veto", "sin_cuota"])
+def test_lo_que_no_se_reanuda_por_otro_chat_lo_recoge_el_lanzador(
+    m: Mundo, camino: str, freno: str | None
+) -> None:
+    """La pausa se quitaba y el lanzador la daba por parada por la persona: no arrancaba nunca."""
+    m.tarea("T-1", area="legal")
+    m.encender("web")
+    m.pasada()
+
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    if camino == "apagado":
+        asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    else:
+        asyncio.run(automaticas.pausar(m.nucleo, "T-1", m.ahora))
+    m.runner.reloj += timedelta(minutes=1)
+    ahora = m.ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    m.store.set("sessions", "chat", {"task": "T-1", "createdAt": ahora}, None)
+    m.store.set("runs", "rc", {"session": "chat", "status": "running", "createdAt": ahora}, None)
+    if camino == "apagado":
+        asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    else:
+        asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    assert m.store.get("pausas", "T-1") is None
+    antes = len(m.runner.lanzados)
+    m.pasada(5)
+    assert len(m.runner.lanzados) == antes  # con el chat corriendo, nada encima
+    m.acabar("stopped" if freno == "la_para" else "done", solo=["chat"])
+    if freno == "veto":
+        _poner(m, tipo="veto", areas=["legal"])
+    if freno == "sin_cuota":
+        m.semana = 95
+        m.renueva = "2027-01-01T00:00:00Z"
+    m.pasada(25 * 60)  # las 24 h que se le dejan a quien estaba en el chat
+    assert len(m.runner.lanzados) == antes + (freno is None)
+    if freno is None:
+        assert m.datos("T-1")["status"] == "running"
+
+
+def test_el_apagado_no_revive_la_que_la_persona_paro_a_mano(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    m.acabar("stopped")  # la paró en su chat
+    asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    antes = len(m.runner.lanzados)
+    m.pasada(25 * 60)
+    assert len(m.runner.lanzados) == antes and "dadaAt" not in m.datos("T-1")
+
+
+def _cortar(m: Mundo, camino: str) -> None:
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    if camino == "apagado":
+        asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    else:
+        asyncio.run(automaticas.pausar(m.nucleo, "T-1", m.ahora))
+    m.runner.reloj += timedelta(minutes=1)
+
+
+def _volver(m: Mundo, camino: str) -> None:
+    if camino == "apagado":
+        asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    else:
+        asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+
+
+def _otro_chat(m: Mundo) -> str:
+    ahora = m.ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    m.store.set("sessions", "chat", {"task": "T-1", "createdAt": ahora}, None)
+    m.store.set("runs", "rc", {"session": "chat", "status": "running", "createdAt": ahora}, None)
+    return ahora
+
+
+def _en_que_acaba(m: Mundo, antes: int) -> str:
+    """Arranca (trabajo o revisión), cerrada o en espera con el motivo que se ve."""
+    if m.sesiones("review"):
+        return "revisa"
+    if len(m.runner.lanzados) > antes:
+        return "arranca"
+    t = m.datos("T-1")
+    if t["status"] in ("done", "cancelled"):
+        return "cerrada"
+    if motivo := _motivos(m).get("T-1"):
+        return motivo
+    if t["status"] == "blocked-question":
+        return "espera tu respuesta"
+    lista = atascos.lista(m.store, m.ahora, directo.sin_proceso(m.store, m.ahora))
+    filas = [*lista["sinProceso"], *lista["atascadas"]]
+    return next((f["porque"] for f in filas if f["id"] == "T-1"), "EN TIERRA DE NADIE")
+
+
+PARADA = "la paraste tú"
+RESPUESTA = "espera tu respuesta"
+# estado en que queda la tarea → con el otro chat: ninguno, vivo que acaba, vivo que se para
+TABLA = {
+    "frontier": ("arranca", "arranca", PARADA),
+    "reclamada": ("arranca", "arranca", PARADA),
+    "entregada": ("revisa", "revisa", "revisa"),  # lo entregado se revisa
+    "preguntando": (RESPUESTA, RESPUESTA, RESPUESTA),
+    "hecha": ("cerrada", "cerrada", "cerrada"),
+    "cancelada": ("cerrada", "cerrada", "cerrada"),
+}
+
+
+@pytest.mark.parametrize("camino", ["reanudar", "apagado"])
+@pytest.mark.parametrize("chat", ["ninguno", "acaba", "lo_para"])
+@pytest.mark.parametrize("estado", list(TABLA))
+def test_quitada_la_pausa_nada_queda_en_tierra_de_nadie(
+    m: Mundo, estado: str, chat: str, camino: str
+) -> None:
+    """Se quitaba la pausa y el lanzador daba la tarea por parada por la persona para siempre."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    _cortar(m, camino)
+    if chat != "ninguno":
+        _otro_chat(m)
+    ahora = m.ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    lane: dict[str, Any] = {"by": "web", "beatAt": ahora}
+    lane |= {"where": "terminal"} if chat == "ninguno" else {"bandejaSession": "chat"}
+    pregunta = {"id": "q1", "to": "yo", "text": "¿Cuál?", "options": ["A", "B"]}
+    cambios: dict[str, Any] = {
+        "frontier": {},
+        "reclamada": {"status": "running", "lane": lane},
+        "entregada": {"status": "running", "lane": {**lane, "entregada": ahora}},
+        "preguntando": {"status": "blocked-question", "question": pregunta},
+        "hecha": {"status": "done"},
+        "cancelada": {"status": "cancelled"},
+    }[estado]
+    if cambios:
+        m.cambiar("T-1", **cambios)
+    antes = len(m.runner.lanzados)
+    _volver(m, camino)
+    assert m.store.get("pausas", "T-1") is None
+    if chat != "ninguno":
+        m.acabar("done" if chat == "acaba" else "stopped", solo=["chat"])
+    for _ in range(3):  # las 24 h de la persona, y lo que tarda en volver sola a la cola
+        m.pasada(25 * 60)
+    assert _en_que_acaba(m, antes) == TABLA[estado][["ninguno", "acaba", "lo_para"].index(chat)]
+
+
+@pytest.mark.parametrize("camino", ["reanudar", "apagado"])
+def test_lo_reanudado_que_la_persona_para_no_revive(m: Mundo, camino: str) -> None:
+    """Se caía entre quitar la marca y la pausa, o `dadaAt` era posterior a la conversación."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    _cortar(m, camino)
+    m.cambiar("T-1", dadaAt=m.ahora.strftime("%Y-%m-%dT%H:%M:%S.000Z"))
+    m.runner.reloj += timedelta(minutes=1)
+    _volver(m, camino)
+    m.acabar("stopped")
+    antes = len(m.runner.lanzados)
+    m.pasada(25 * 60)
+    assert len(m.runner.lanzados) == antes and _en_que_acaba(m, antes) != "EN TIERRA DE NADIE"
+
+
+def test_con_otro_chat_el_apagado_no_revive_la_parada_a_mano(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    m.acabar("stopped")  # la paró en su conversación, y luego abre otra sobre la tarea
+    m.runner.reloj += timedelta(minutes=1)
+    _otro_chat(m)
+
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    m.acabar()
+    antes = len(m.runner.lanzados)
+    for _ in range(3):
+        m.pasada(25 * 60)
+    assert len(m.runner.lanzados) == antes
+
+
+@pytest.mark.parametrize("pausa", ["con_su_lista", "de_antes"])
+@pytest.mark.parametrize("mensaje", ["corriendo", "acabado"])
+@pytest.mark.parametrize("camino", ["reanudar", "apagado"])
+def test_la_parada_a_mano_anterior_a_la_pausa_sigue_contando(
+    m: Mundo, camino: str, mensaje: str, pausa: str
+) -> None:
+    """La pausa marcaba como suya la parada a mano, y el lanzador abría otra conversación."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    sid = m.vivos()[0]
+    m.acabar("stopped")  # la paró la persona, y luego le escribe en la misma conversación
+    m.runner.reloj += timedelta(minutes=1)
+    asyncio.run(m.runner.start(sid, "sigue tú"))
+    if mensaje == "acabado":
+        m.acabar()
+        if camino == "apagado":  # solo para lo que corre
+            m.runner.reloj += timedelta(minutes=1)
+            asyncio.run(m.runner.start(sid, "otra cosa"))
+    m.runner.reloj += timedelta(minutes=1)
+    _cortar(m, camino)
+    if pausa == "de_antes":
+        doc = m.store.get("pausas", "T-1")
+        assert doc is not None
+        m.store.update("pausas", "T-1", {"runs": {"__delete__": True}}, doc["version"])
+    _volver(m, camino)
+    m.acabar()  # sin entregar
+    antes = len(m.runner.lanzados)
+    for _ in range(3):
+        m.pasada(25 * 60)
+    assert len(m.runner.lanzados) == antes
+
+
+def test_lo_que_lanzo_la_pasada_en_curso_tambien_lo_marca_el_apagado(m: Mundo) -> None:
+    """El apagado toma la hora antes de esperar a la pasada, y lo lanzado luego no se marcaba."""
+    m.tarea("T-1")
+    m.encender("web")
+    hora = m.ahora
+    m.runner.reloj += timedelta(seconds=5)
+    m.pasada()
+
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    asyncio.run(automaticas.apagar(m.nucleo, "total", hora))
+    m.runner.reloj += timedelta(minutes=1)
+    _otro_chat(m)
+    _volver(m, "apagado")
+    m.acabar(solo=["chat"])
+    antes = len(m.runner.lanzados)
+    m.pasada(25 * 60)
+    assert len(m.runner.lanzados) == antes + 1
+
+
+def test_dos_pausas_cruzadas_no_pierden_lo_que_detuvo_la_primera(m: Mundo) -> None:
+    """La segunda empieza con un run ya parado por la primera y escribe después que ella."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    m.runner.reloj += timedelta(seconds=1)
+    _otro_chat(m)
+    detenidos = sorted(d["id"] for d in m.store.list("runs"))
+    esperas = iter([0.01, 0.05])
+
+    async def parar(s: str) -> int:
+        m.acabar("stopped", solo=[s])
+        await asyncio.sleep(next(esperas, 0))
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+
+    async def a_la_vez() -> None:
+        await asyncio.gather(
+            automaticas.pausar(m.nucleo, "T-1", m.ahora),
+            automaticas.pausar(m.nucleo, "T-1", m.ahora),
+        )
+
+    asyncio.run(a_la_vez())
+    pausa = m.store.get("pausas", "T-1")
+    assert pausa is not None and sorted(pausa["data"]["runs"]) == detenidos
+
+
+@pytest.mark.parametrize("persona_primero", [True, False])
+def test_si_la_persona_pausa_mientras_el_codigo_corta_manda_ella(
+    m: Mundo, persona_primero: bool
+) -> None:
+    """La del límite semanal sigue sola; la de la persona, no: cruzadas, no vuelve sin ella."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    detenidos = [d["id"] for d in m.store.list("runs")]
+
+    async def parar(s: str) -> int:
+        await asyncio.sleep(0.01)
+        m.acabar("stopped", solo=[s])
+        return 1
+
+    m.runner.stop = parar  # type: ignore[attr-defined]
+    sola = replace(automaticas._SOLA, antes_de_parar=True)
+
+    async def a_la_vez() -> None:
+        suya = automaticas.pausar(m.nucleo, "T-1", m.ahora)
+        corte = pausas.pausar(
+            m.store, m.runner, "T-1", m.ahora, motivo=automaticas.CORTE_LIMITE, reglas=sola
+        )
+        await asyncio.gather(*([suya, corte] if persona_primero else [corte, suya]))
+
+    asyncio.run(a_la_vez())
+    pausa = m.store.get("pausas", "T-1")
+    assert pausa is not None and pausa["data"]["runs"] == detenidos
+    if persona_primero:
+        assert pausa["data"]["motivo"] == automaticas.PAUSA.motivo and pausa["data"]["by"] == "yo"
+
+
+@pytest.mark.parametrize("antes", [True, False])
+def test_lo_que_corto_el_codigo_no_cuenta_como_parado_por_la_persona(m: Mundo, antes: bool) -> None:
+    """También si el servidor muere entre apuntar la pausa y parar."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    sola = replace(automaticas._SOLA, antes_de_parar=antes)
+    asyncio.run(pausas.pausar(m.store, m.runner, "T-1", m.ahora, reglas=sola))
+    pausa = m.store.get("pausas", "T-1")
+    assert pausa is not None
+    pausas.quitar(m.store, "T-1", pausa)
+    assert [d["data"].get("porPausa") for d in m.store.list("runs")] == [True]
 
 
 def test_quedarse_una_pausada_quita_la_pausa(m: Mundo) -> None:

@@ -50,7 +50,7 @@ os.environ["BANDEJA_CODEX_BIN"] = "/nonexistent/codex"
 # Ni baja o carga el modelo de voz de verdad (0,5 GB); los tests que lo prueban lo encienden.
 os.environ["BANDEJA_PARAKEET"] = "off"
 
-from bandeja import coste, estrellas, github_estado, reunion, suscripciones  # noqa: E402
+from bandeja import coste, estrellas, github_estado, instalar, reunion, suscripciones  # noqa: E402
 
 
 def _sin_red(*_: object, **__: object) -> None:
@@ -195,3 +195,10 @@ def pytest_runtest_makereport(
     if exigido and report.skipped and "playwright" in str(report.longrepr).lower():
         report.outcome = "failed"
     return report
+
+
+@pytest.fixture(autouse=True)
+def _ningun_puerto_de_verdad(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`init` mira si el puerto está ocupado: en los tests, sin asomarse a los del equipo. El que
+    lo prueba pone de vuelta la función de verdad con un puerto suyo."""
+    monkeypatch.setattr(instalar, "puerto_ocupado", lambda puerto: False)

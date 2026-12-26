@@ -11,6 +11,7 @@ import unicodedata
 from functools import lru_cache
 from typing import Any
 
+from bandeja import i18n
 from bandeja.mazo_tipos import Tarjeta, limpia_opcion
 
 CONTEXTO_MAX = 140
@@ -481,7 +482,7 @@ def abre_pantalla(nombre: str) -> str:
 
 
 def error(motivo: str) -> str:
-    return f"No he podido hacerlo: {para_voz(motivo, 120)}."
+    return i18n.t("No he podido hacerlo: {0}.").format(para_voz(motivo, 120))
 
 
 ENCARGO_MAX = 110  # la frase del usuario, recortada, que la voz repite al pedir confirmación

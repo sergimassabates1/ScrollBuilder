@@ -260,10 +260,12 @@ def conversacion(datos: dict[str, Any]) -> list[dict[str, Any]]:
         for x in datos.get("transcripcion") or []:
             if isinstance(x, dict):
                 # La web guarda el nombre con mayúscula («El usuario»); las de antes, sin ella.
-                yo = x.get("quien") in {
+                nombres = (
                     mazo_preferencias.nombre_usuario(),
                     mazo_preferencias.nombre_usuario(inicio=True),
-                }
+                )
+                # Con la app en inglés la web guarda el nombre traducido («The user»).
+                yo = x.get("quien") in {*nombres, *(i18n.t(n) for n in nombres)}
                 dicho.append((yo, None, str(x.get("texto") or "")))
     out: list[dict[str, Any]] = []
     for yo, seg, texto in dicho:

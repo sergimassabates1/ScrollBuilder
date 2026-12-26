@@ -103,3 +103,12 @@ def test_la_voz_encuentra_en_la_pagina_lo_que_usa_del_mazo(res: dict[str, Any]) 
         "deshacer",
         "cerrar",
     }
+
+
+def test_mostrar_trae_las_cartas_que_quedaron_fuera_por_las_preferencias(
+    res: dict[str, Any],
+) -> None:
+    assert res["fuera"]["texto"].startswith("1 fuera por tus preferencias")
+    assert res["fuera"]["antes"] == ["otro"]
+    assert res["fuera"]["tras"] == ["demo", "otro"]
+    assert res["fuera"]["guardadas"] == []

@@ -94,6 +94,7 @@ from bandeja.permisos import (
 )
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.preguntas import SERVIDOR as SERVIDOR_MCP
+from bandeja.reparto import Reparto
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.uso import registrar as registrar_uso
 from bandeja.visuales import NOMBRE_COMPLETO as MOSTRAR
@@ -1378,6 +1379,7 @@ class Runner:
         self.systemd = systemd  # cada run en su scope de systemd (lo decide `bandeja serve`)
         self.registro = registro or Registro()
         self.bases = Bases() if cfg.sesion_base else None
+        self._consumo_asesor: Reparto | None = None
         self.runs_dir = cfg.runs.expanduser().resolve()
         repos = [*(sc.repo for sc in cfg.scopes.values())]
         repos += [r for r in (cfg.plugin_dir, cfg.respaldo_repo) if r is not None]
@@ -2061,10 +2063,17 @@ class Runner:
             with contextlib.suppress(Exception):
                 self._actualizar("sessions", session_id, {brevedad.CAMPO_SESION: variante})
         sin_local = ""  # un modelo local que no puede correr: el run se cierra, no va a la nube
+        # El asesor va siempre con Claude: el estado actual viaja en su prompt de sistema.
+        from bandeja import asesor  # aquí dentro: `automaticas`, que él usa, importa este módulo
+
+        es_asesor = scope is None and asesor.es_suya(s) and asesor.disponible(self.registro)
+        es_asesor = es_asesor and asesor.leer(self.store)["encendido"]
         try:
-            cadena = self._cadena_opencode(session_id, rid, s)
+            cadena = [] if es_asesor else self._cadena_opencode(session_id, rid, s)
         except _SinModeloLocal as exc:
             cadena, sin_local = [], str(exc)
+        if es_asesor and codex.es_externo(modelo):
+            modelo = asesor.leer(self.store)["modelo"]
         # Elegido uno de otro motor y contesta Claude: la web tiene que nombrar a quien contesta.
         suyo = codex.es_externo(s.get("model")) and not s.get("modelAuto")
         contesta = modelo if suyo and not cadena and not sin_local else None
@@ -2091,6 +2100,29 @@ class Runner:
                 esfuerzo={r: str(n) for r, n in (niveles or {}).items() if n and r in cadena},
                 scope=scope,
             )  # fmt: skip
+        elif es_asesor:
+            if self._consumo_asesor is None:
+                self._consumo_asesor = asesor.consumo_de(self.store, self.cfg)
+            estado_actual = await asyncio.to_thread(
+                asesor.foto,
+                self.store,
+                self.cfg,
+                self.registro,
+                datetime.now(UTC),
+                self._consumo_asesor,
+            )
+            argv = argv_ligera(
+                session_id=session_id,
+                resume=bool(s.get("started")),
+                model=modelo,
+                cfg=self.cfg,
+                herramientas=("Read",),  # los adjuntos: ni web ni nada que cambie algo
+                sistema=asesor.SISTEMA,
+                regla_brevedad=regla_brevedad,
+                reglas_sesion=[*reglas_sesion, estado_actual],
+                esfuerzo=esfuerzo,
+            )
+            argv[0] = self.claude_bin
         elif scope is None:
             argv = argv_ligera(
                 session_id=session_id,

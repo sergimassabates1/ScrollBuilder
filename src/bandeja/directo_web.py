@@ -4,6 +4,7 @@
   demás atascadas (`atascadas`, `bandeja.atascos`) y, en `lanzador.motivo`, por qué no arranca
   nada.
 - `POST /api/directo/atascos/{id}` `{accion, if_version}`: el botón de una fila atascada.
+- `POST /api/directo/atascos/{id}/deshacer` `{antes, if_version}`: deshace «Cerrar».
 - `GET /api/directo/humanas`: lo que espera a la persona, con lo que frena y desde cuándo.
 
 La web son `web/directo-runs.js` y `web/directo-humano.js`. Una extensión pone lo suyo con
@@ -83,11 +84,27 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         body = await leer_json(request)
         tid = request.path_params["id"]
         try:
-            await asyncio.to_thread(
+            hecho = await asyncio.to_thread(
                 atascos.desatascar,
                 nucleo.store,
                 tid,
                 str(body.get("accion")),
+                version(body),
+                ahora(),
+            )
+        except atascos.NoSePuede as exc:
+            raise ErrorHttp(409, {"error": "no se puede", "detalle": str(exc)}) from None
+        return JSONResponse({"ok": True, **(hecho or {})})
+
+    @protegido(True)
+    async def deshacer(request: Request) -> Response:
+        body = await leer_json(request)
+        try:
+            await asyncio.to_thread(
+                atascos.deshacer_cierre,
+                nucleo.store,
+                request.path_params["id"],
+                str(body.get("antes")),
                 version(body),
                 ahora(),
             )
@@ -109,4 +126,5 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         Route("/api/directo/runs", runs),
         Route("/api/directo/humanas", humanas),
         Route("/api/directo/atascos/{id}", desatascar, methods=["POST"]),
+        Route("/api/directo/atascos/{id}/deshacer", deshacer, methods=["POST"]),
     ]

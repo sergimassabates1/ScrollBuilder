@@ -22,6 +22,8 @@ const github = (toca) => ({ listo: false, pasos: REQUISITOS.map(([id, titulo, or
       await p.route("**/api/github", (r) => r.fulfill({ json: github(toca) }));
       // El peor «Añade un proyecto»: tres carpetas y la búsqueda cortada antes de mirar todo.
       await p.route("**/api/proyectos/candidatos", async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), incompleto: true } }));
+      // La bienvenida va antes que la guía: aquí ya se saltó (se prueba en `bienvenida_navegador.js`).
+      await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
       await p.goto(base);
       await p.fill('input[name="usuario"]', "ana");
       await p.fill('input[name="password"]', "una-contraseña-larga");

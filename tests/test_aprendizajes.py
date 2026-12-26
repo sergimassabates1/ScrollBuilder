@@ -134,7 +134,13 @@ def test_ajustes_ver_editar_pausar_y_borrar(cfg: Config, tmp_path: Path) -> None
     c.headers["x-csrf"] = r.json()["csrf"]
     assert c.get("/api/aprendizajes").json() == {"items": []}
     assert c.get("/ext/mazo/aprendizajes.js").status_code == 200
-    aprendizajes.apuntar(store, "Responde corto", "web")
+    regla = {"texto": "Responde corto", "proyecto": "web"}
+    assert c.post("/api/aprendizajes", json=regla).status_code == 400  # sin su pregunta, no
+    for tid, texto in (("W-1", "¿Revocamos el acceso?"), ("W-2", "¿El menú arriba?")):
+        pregunta = {"to": "yo", "text": texto, "options": ["Sí", "No"]}
+        store.set("tasks", tid, {"scope": "web", "title": "X", "question": pregunta}, None)
+    assert c.post("/api/aprendizajes", json={**regla, "de": {"tarea": "W-1"}}).status_code == 400
+    assert c.post("/api/aprendizajes", json={**regla, "de": {"tarea": "W-2"}}).status_code == 200
 
     ruta = "/api/aprendizajes/APR-1"
     cambio = {"if_version": 1, "texto": "Responde muy corto", "estado": "pausado"}
@@ -148,6 +154,31 @@ def test_ajustes_ver_editar_pausar_y_borrar(cfg: Config, tmp_path: Path) -> None
     borrar = c.request("DELETE", ruta, json={"if_version": item["version"]})
     assert borrar.json() == {"items": []}
 
+    # Con ámbito de otra app, Ajustes no lo llama «General»
+    for i, scopes in ((2, ["web", "otra"]), (3, "web")):
+        datos = {"texto": "De fuera", "estado": "activo", "scopes": scopes, "roles": ["*"]}
+        store.set("aprendizajes", f"APR-{i}", datos, None)
+    nombres = [x["proyecto_nombre"] for x in c.get("/api/aprendizajes").json()["items"]]
+    assert nombres == ["No se usa aquí", "web, otra"]
+    # «Esto no me lo preguntes» guarda la regla en su proyecto aunque otra app tenga la misma frase
+    # para más
+    nueva = {"texto": "De fuera", "proyecto": "web", "de": {"tarea": "W-2"}}
+    assert c.post("/api/aprendizajes", json=nueva).status_code == 200
+    doc = store.get("aprendizajes", "APR-4")
+    assert doc and doc["data"]["proyecto"] == "web" and aprendizajes.ambito(doc["data"]) == ("web",)
+    assert "APR-4" in str(aprendizajes.bloque(store, {"scope": "web"}))
+    assert "APR-4" not in str(aprendizajes.bloque(store, {"scope": "otra"}))
+    # De un proyecto que ya no está en la config: con su nombre, nunca como general
+    ida = {"texto": "De una ida", "proyecto": "vieja", "de": {"tarea": "W-2"}}
+    assert c.post("/api/aprendizajes", json=ida).status_code == 200
+    doc = store.get("aprendizajes", "APR-5")
+    assert doc and doc["data"]["proyecto"] == "vieja"
+    assert "APR-5" not in str(aprendizajes.bloque(store, {"scope": "web"}))
+    assert "APR-5" not in str(aprendizajes.bloque(store, {"scope": None}))
+    for malo in ("   ", "p" * 101, 7):
+        assert c.post("/api/aprendizajes", json={**ida, "proyecto": malo}).status_code == 400
+    assert len(store.list("aprendizajes")) == 4
+
 
 def test_un_mensaje_que_empieza_dictando_lleva_la_nota() -> None:
     for dicho in (
@@ -158,3 +189,113 @@ def test_un_mensaje_que_empieza_dictando_lleva_la_nota() -> None:
         assert aprendizajes.pista(dicho) == aprendizajes.PISTA
     for otro in ("Arregla el test que nunca pasa", "¿Siempre tarda tanto?", "Neverland"):
         assert not aprendizajes.pista(otro)
+
+
+def test_lo_de_otro_proyecto_o_con_un_ambito_que_no_entiende_no_sale_como_general(
+    cfg: Config, tmp_path: Path
+) -> None:
+    """Otra app puede guardar en la misma colección con `scopes` y `roles` en vez de `proyecto`."""
+    store = Store(tmp_path / "t.db")
+    ambitos: list[dict[str, Any]] = [
+        {"scopes": ["*"], "roles": ["*"]},
+        {"scopes": ["web", "tercera"], "roles": ["*"]},
+        {"scopes": ["otra"], "roles": ["*"]},
+        {"scopes": ["*"], "roles": ["cto"]},
+        {"scopes": "otra"},
+        {"proyecto": "web", "scopes": ["otra"]},
+    ]
+    # Para otra app, sin roles es para todos
+    assert all(
+        aprendizajes.ambito({"scopes": ["*"], "roles": r}) is None for r in ([], None, ["*", "x"])
+    )
+    for i, ambito in enumerate(ambitos, start=1):
+        datos = {"texto": f"Regla {i}", "estado": "activo", **ambito}
+        store.set("aprendizajes", f"APR-{i}", datos, None)
+
+    def salen(scope: str | None) -> list[str]:
+        texto = aprendizajes.bloque(store, {"scope": scope}) or ""
+        return [d["id"] for d in aprendizajes.listar(store) if f"- {d['id']}" in texto]
+
+    assert salen("web") == ["APR-1", "APR-2"]
+    assert salen("otra") == ["APR-1", "APR-3"]
+    assert salen(None) == ["APR-1"]
+    # Lo mismo dicho como general no se da por apuntado con el que solo vale para otro
+    assert aprendizajes.apuntar(store, "Regla 3", None)["id"] == "APR-7"
+    assert "- APR-7: Regla 3" in str(aprendizajes.bloque(store, {"scope": "web"}))
+    # Corregirla diciendo dónde vale la deja valiendo ahí
+    aprendizajes.apuntar(store, "Regla 3, mejor", "web", "APR-3")
+    assert salen("web") == ["APR-1", "APR-2", "APR-3", "APR-7"]
+    assert salen("otra") == ["APR-1", "APR-7"]
+
+
+def test_corregir_uno_de_otra_app_no_lo_ensancha_ni_lo_deja_sin_usar(
+    cfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "t.db")
+    registro = Registro([mazo_ext.extension(cfg)])
+    monkeypatch.setattr(mcp_bandeja, "_nucleo_cache", [Nucleo(store, cfg, registro=registro)])
+    store.set("sessions", "s1", {"scope": "web"}, None)
+    monkeypatch.setenv("BANDEJA_SESION", "s1")
+    for i, scopes, roles in ((1, ["web", "otra"], ["*"]), (2, ["*"], ["cto"])):
+        datos = {"texto": f"Regla {i}", "estado": "activo", "scopes": scopes, "roles": roles}
+        store.set("aprendizajes", f"APR-{i}", datos, None)
+
+    def corregir(apr: str, **mas: Any) -> str:
+        args = {"texto": f"{apr} mejor", "sustituye": apr, **mas}
+        res = aprendizajes.HERRAMIENTA_MCP.llamar(aprendizajes.HERRAMIENTA, args)
+        assert res and not res.get("isError")
+        return str(res["content"][0]["text"])
+
+    def visto(scope: str | None) -> str:
+        return aprendizajes.bloque(store, {"scope": scope}) or ""
+
+    assert "- APR-1 (solo en: web, otra): Regla 1" in visto("web")
+    assert "de los proyectos web, otra" in corregir("APR-1")
+    assert "APR-1" in visto("otra") and "APR-1" not in visto(None)
+
+    assert "(APR-2, general)" in corregir("APR-2")
+    assert "- APR-2: APR-2 mejor" in visto(None)
+
+    assert "Ya no se usa en: otra." in corregir("APR-1", proyecto="web")
+    assert "APR-1" in visto("web") and "APR-1" not in visto("otra")
+
+
+def test_corregir_uno_de_un_proyecto_sin_decirlo_no_lo_hace_general(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    aprendizajes.apuntar(store, "IVA aparte", "web")
+    doc = aprendizajes.apuntar(store, "IVA incluido", None, "APR-1")
+    assert doc["data"]["proyecto"] == "web"
+    assert aprendizajes.bloque(store, {"scope": "otra"}) is None
+
+
+@pytest.mark.parametrize(("ajeno", "general"), [(None, "todos"), ("todos", "*")])
+def test_pidiendolo_un_aprendizaje_de_un_proyecto_pasa_a_general(
+    cfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ajeno: str | None, general: str
+) -> None:
+    if ajeno:  # un proyecto que se llama como el valor: manda el proyecto
+        cfg.scopes[ajeno] = cfg.scopes["web"]
+    store = Store(tmp_path / "t.db")
+    registro = Registro([mazo_ext.extension(cfg)])
+    monkeypatch.setattr(mcp_bandeja, "_nucleo_cache", [Nucleo(store, cfg, registro=registro)])
+    store.set("sessions", "s1", {"scope": "web"}, None)
+    monkeypatch.setenv("BANDEJA_SESION", "s1")
+    aprendizajes.apuntar(store, "IVA aparte", "web")
+    de_otra_app = {"texto": "Regla", "estado": "activo", "scopes": ["web"], "roles": ["cto"]}
+    store.set("aprendizajes", "APR-2", de_otra_app, None)
+
+    herramienta = aprendizajes.HERRAMIENTA_MCP
+    esquema = herramienta.definiciones[0]["inputSchema"]
+    assert (
+        f"con «{general}», que lo hace general" in esquema["properties"]["proyecto"]["description"]
+    )
+    for apr in ("APR-1", "APR-2"):
+        args = {"texto": f"{apr} siempre", "sustituye": apr, "proyecto": general}
+        res = herramienta.llamar(aprendizajes.HERRAMIENTA, args)
+        assert res and f"({apr}, general)" in res["content"][0]["text"]
+    assert "- APR-2: APR-2 siempre" in (aprendizajes.bloque(store, {"scope": "otra"}) or "")
+    assert "- APR-1: APR-1 siempre" in (aprendizajes.bloque(store, {"scope": None}) or "")
+
+    if ajeno:
+        args = {"texto": "Solo ahí", "proyecto": ajeno}
+        res = herramienta.llamar(aprendizajes.HERRAMIENTA, args)
+        assert res and f"del proyecto {ajeno}" in res["content"][0]["text"]

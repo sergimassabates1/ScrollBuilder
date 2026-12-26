@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from bandeja import i18n
 from bandeja.llamada.ganchos import FUENTE_VOZ_POR_DEFECTO
 from bandeja.store import Store
 
@@ -336,7 +337,7 @@ def eventos_conversaciones(
         actividad = runner.actividad(sesion) if runner is not None else None
         if actividad is not None:
             s.trabajando = True
-            frase = ACTIVIDADES.get(str(actividad.get("herramienta") or ""))
+            frase = i18n.t(ACTIVIDADES.get(str(actividad.get("herramienta") or ""), ""))
             if frase and frase != s.paso and reloj() - s.avisado_a >= ACTIVIDAD_MIN_S:
                 s.paso, s.avisado_a = frase, reloj()
                 eventos.append(

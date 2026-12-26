@@ -19,6 +19,7 @@ from starlette.routing import Route
 
 from bandeja import proyectos
 from bandeja.config import Config
+from bandeja.extensiones import ErrorHttp
 
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -42,7 +43,11 @@ def rutas(
         ruta, nombre = body.get("ruta"), body.get("nombre")
         if not isinstance(ruta, str) or not isinstance(nombre, str | None):
             raise ValueError("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
-        sid, nombre = await asyncio.to_thread(proyectos.anadir, cfg, config_ruta, ruta, nombre)
+        try:
+            sid, nombre = await asyncio.to_thread(proyectos.anadir, cfg, config_ruta, ruta, nombre)
+        except proyectos.YaAnadida as e:
+            cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
+            raise ErrorHttp(400, cuerpo) from None
         al_anadir()
         return JSONResponse({"id": sid, "name": nombre})
 

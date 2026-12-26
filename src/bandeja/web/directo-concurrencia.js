@@ -119,7 +119,7 @@
     const p = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round((v / max) * 100))) : 0);
     const out = [{ id: "tareas", nombre: "A la vez", valor: String(x.enMarcha), de: String(x.media || x.max), unidad: "", pct: p(x.enMarcha, x.media || x.max) }];
     if (x.usada !== null && x.total !== null) out.push({ id: "ram", nombre: "RAM", valor: String(Math.round(x.usada)), de: String(Math.round(x.total)), unidad: " GB", pct: p(x.usada, x.total) });
-    if (x.uso !== null && x.techo !== null) out.push({ id: "semana", nombre: "Semana", valor: String(x.uso), de: String(x.techo), unidad: " %", pct: p(x.uso, x.techo) });
+    if (x.uso !== null && x.techo !== null) out.push({ id: "semana", nombre: "Semana", valor: String(x.uso), de: String(x.techo), unidad: /*tr*/" %", pct: p(x.uso, x.techo) });
     return out;
   }
 
@@ -220,7 +220,9 @@
     e.t.relleno.style.width = `${Math.max(0, ((x.media - x.min) / Math.max(1, x.max)) * 100)}%`;
     e.t.marca.style.left = pct(Math.min(x.enMarcha, x.max), x.max);
     e.t.marca.title = `${x.enMarcha} en marcha ahora`;
-    e.nTareas.replaceChildren(`mín `, h("b", {}, String(x.min)), /*tr*/` · media `, h("b", {}, String(x.media)), ` · ahora `, h("b", {}, String(x.enMarcha)));
+    // Sin mínimo ni media puestos, dos ceros junto a lo que hay en marcha no se entienden: no salen.
+    const puestos = x.media > 0 ? [`mín `, h("b", {}, String(x.min)), /*tr*/` · media `, h("b", {}, String(x.media)), ` · `] : [];
+    e.nTareas.replaceChildren(...puestos, /*tr*/`ahora `, h("b", {}, String(x.enMarcha)), /*tr*/` · tope `, h("b", {}, String(x.max)));
     // Memoria del equipo: RAM y memoria de la GPU (el PC nuevo reparte sus 128 GB a medias) en una sola barra.
     pintarMemoria(e.mem, x);
     // RAM
@@ -260,7 +262,7 @@
         e.marcaTxt.classList.toggle("izq", pos < 18);
         e.marcaTxt.classList.toggle("der", pos > 82);
       }
-      e.nTecho.replaceChildren(h("b", {}, `${x.techo} %`), x.uso === null ? "" : /*tr*/` · uso ${x.uso} %`);
+      e.nTecho.replaceChildren(h("b", {}, /*tr*/`${x.techo} %`), x.uso === null ? "" : /*tr*/` · uso ${x.uso} %`);
       e.prev.textContent = x.prevision ? x.prevision.texto : "";
       e.prev.hidden = !x.prevision;
       e.prev.classList.toggle("rojo", !!x.prevision && x.prevision.tipo === "techo");

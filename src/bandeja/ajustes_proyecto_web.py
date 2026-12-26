@@ -105,7 +105,7 @@ def scope_de(nucleo: Nucleo, sid: str) -> Doc:
 
 
 def _docs(nucleo: Nucleo) -> list[Doc]:
-    docs = {d["id"]: d for d in nucleo.store.list("scopes")}
+    docs = {d["id"]: d for d in nucleo.store.list("scopes") if not d["data"].get("fuera")}
     if not _propio(nucleo).solo_tablero:
         for sid, sc in nucleo.cfg.scopes.items():
             docs.setdefault(sid, {"id": sid, "data": {"name": sc.name}, "version": 0})

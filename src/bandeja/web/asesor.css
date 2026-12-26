@@ -1,0 +1,14 @@
+/* El asesor: su bloque de Ajustes y las tarjetas de propuesta de su conversación. */
+.as-aj h3 { margin: 14px 0 6px; font-size: .95em; }
+.as-aj .as-abrir { margin-top: 8px; }
+.as-prop { border: 1px solid var(--line, rgba(127, 127, 127, .35)); border-radius: 12px; padding: 12px 14px; margin: 8px 0; max-width: 100%; overflow-wrap: anywhere; }
+.as-prop p { margin: 0; }
+.as-prop .as-titulo { font-weight: 600; white-space: pre-line; }
+.as-prop .as-porque { opacity: .75; margin-top: 4px; }
+.as-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.as-botones .btn { min-height: 36px; }
+.as-estado { margin-top: 8px !important; font-size: .92em; }
+.as-prop.aceptada .as-estado::before { content: "✓ "; }
+.as-crudo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.as-aj .as-gasto { margin-top: 10px; }
+.as-prop .pm-aviso { margin-top: 10px; }

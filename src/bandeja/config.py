@@ -253,6 +253,9 @@ class Config(BaseModel):
     )
     # Pestaña «Terminal»: una shell real en este equipo, detrás del mismo login. `false` la quita.
     terminal: bool = True
+    # La llamada mínima a Haiku que lee cuánta cuota queda (`uso.Sondeo`). Con `false` el dato
+    # solo llega cuando Claude trabaja y, sin uno reciente, las tareas automáticas no arrancan.
+    leer_cuota: bool = True
     # Extensiones: `paquete.modulo:objeto` (una `Extension` o una función `(cfg) -> Extension`).
     extensiones: list[str] = []
     # Ajustes de cada extensión (`[ext.<nombre>]`): el núcleo no los lee.

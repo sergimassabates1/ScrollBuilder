@@ -77,7 +77,7 @@
     if (!sc) return [];
     const out = [];
     if (sc.inputTranscription && typeof sc.inputTranscription.text === "string" && sc.inputTranscription.text) out.push({ quien: QUIEN.nombre, texto: sc.inputTranscription.text });
-    if (sc.outputTranscription && typeof sc.outputTranscription.text === "string" && sc.outputTranscription.text) out.push({ quien: "Bandeja", texto: sc.outputTranscription.text });
+    if (sc.outputTranscription && typeof sc.outputTranscription.text === "string" && sc.outputTranscription.text) out.push({ quien: /*id*/"Bandeja", texto: sc.outputTranscription.text });
     return out;
   }
 
@@ -114,8 +114,8 @@
     let t = String(texto == null ? "" : texto);
     t = t.replace(new RegExp(`^\\s*${COD}\\s*[·:|\\-\\u2013\\u2014]*\\s*`), "");
     t = t.replace(new RegExp(`\\s*[(\\[]\\s*${COD}(?:\\s*(?:,|y|/)\\s*${COD})*\\s*[)\\]]`, "g"), "");
-    t = t.replace(new RegExp(COD, "g"), "otra tarea").replace(/\s+/g, " ").trim();
-    return !t || t === "otra tarea" ? "una tarea" : t;
+    t = t.replace(new RegExp(COD, "g"), /*tr*/"otra tarea").replace(/\s+/g, " ").trim();
+    return !t || t === /*tr*/"otra tarea" ? /*tr*/"una tarea" : t;
   }
 
   // --- gasto: tokens que informa Gemini Live en cada mensaje --------------------------
@@ -250,15 +250,15 @@
     const out = [];
     out.push(`# Llamada ${x.id || ""}`.trim());
     out.push("");
-    out.push(`- Fecha: ${x.inicio || ""}`);
+    out.push(/*tr*/`- Fecha: ${x.inicio || ""}`);
     out.push(`- Duración: ${x.segundos == null ? "" : `${x.segundos} s`}`);
-    out.push(`- Motor: ${x.motor || ""}`);
+    out.push(/*tr*/`- Motor: ${x.motor || ""}`);
     const costeEur = Number(x.coste_eur);
     if (Number.isFinite(costeEur) && costeEur > 0) {
       const costeUsd = Number(x.coste_usd);
-      out.push(`- Coste estimado: ${costeEur.toFixed(4)} €${Number.isFinite(costeUsd) ? ` (${costeUsd.toFixed(4)} $)` : ""}`);
+      out.push(/*tr*/`- Coste estimado: ${costeEur.toFixed(4)} €${Number.isFinite(costeUsd) ? ` (${costeUsd.toFixed(4)} $)` : ""}`);
     }
-    if (setup.hash) out.push(`- Prompt: ${setup.hash} (${setup.version || ""})`);
+    if (setup.hash) out.push(/*tr*/`- Prompt: ${setup.hash} (${setup.version || ""})`);
     if (setup.instrucciones) {
       out.push("", "## Instrucciones", "", String(setup.instrucciones));
     }
@@ -271,23 +271,23 @@
       eventos.forEach((ev, i) => {
         const t = mmss(ev.t);
         const v = valoraciones[String(i)];
-        const voto = v ? ` · ${v.valor === "bien" ? "BIEN" : "MAL"}${v.comentario ? `: ${v.comentario}` : ""}` : "";
+        const voto = v ? ` · ${v.valor === "bien" ? /*tr*/"BIEN" : /*tr*/"MAL"}${v.comentario ? `: ${v.comentario}` : ""}` : "";
         if (ev.tipo === suyo.tipo || ev.tipo === "usuario" || ev.tipo === "ia") {
           out.push(`- ${t} ${ev.tipo === "ia" ? "Scroll Builder" : suyo.nombre}: ${ev.texto || ""}${voto}`);
         } else if (ev.tipo === "herramienta") {
-          out.push(`- ${t} herramienta ${ev.nombre || ""} ${ev.args ? `args=${ev.args}` : ""} → ${ev.resultado || ""} (${ev.ms || 0} ms${ev.enviada === false ? ", sin contestar" : ""})${voto}`);
+          out.push(/*tr*/`- ${t} herramienta ${ev.nombre || ""} ${ev.args ? /*tr*/`args=${ev.args}` : ""} → ${ev.resultado || ""} (${ev.ms || 0} ms${ev.enviada === false ? ", sin contestar" : ""})${voto}`);
         } else if (ev.tipo === "error") {
-          out.push(`- ${t} ERROR: ${ev.mensaje || ev.texto || ""}${voto}`);
+          out.push(/*tr*/`- ${t} ERROR: ${ev.mensaje || ev.texto || ""}${voto}`);
         } else if (ev.tipo === "mejora") {
-          out.push(`- ${t} MEJORA: ${ev.texto || ""}${voto}`);
+          out.push(/*tr*/`- ${t} MEJORA: ${ev.texto || ""}${voto}`);
         } else if (ev.tipo === "interrupcion") out.push(`- ${t} interrupción${voto}`);
         else if (ev.tipo === "reconexion") out.push(`- ${t} reconexión${voto}`);
-        else if (ev.tipo === "goaway") out.push(`- ${t} goAway${voto}`);
+        else if (ev.tipo === "goaway") out.push(/*tr*/`- ${t} goAway${voto}`);
         else if (ev.tipo === "turno_fin") out.push(`- ${t} fin del turno de ${suyo.nombre}${voto}`);
         else if (ev.tipo === "primer_audio") out.push(`- ${t} primer audio de la IA${voto}`);
         else if (ev.tipo === "fin") out.push(`- ${t} fin de la llamada${voto}`);
-        else if (ev.tipo === "modo") out.push(`- ${t} pantalla: ${ev.texto || ""}${voto}`);
-        else if (ev.tipo === "audio_modo") out.push(`- ${t} audio: ${ev.texto || ""}${voto}`);
+        else if (ev.tipo === "modo") out.push(/*tr*/`- ${t} pantalla: ${ev.texto || ""}${voto}`);
+        else if (ev.tipo === "audio_modo") out.push(/*tr*/`- ${t} audio: ${ev.texto || ""}${voto}`);
         else if (ev.tipo === "hablar") out.push(`- ${t} ${suyo.nombre} pulsa «Hablar» y corta a la IA${voto}`);
         else if (ev.tipo === "corte_voz") out.push(`- ${t} ${suyo.nombre} corta a la IA hablando (${ev.texto || ""})${voto}`);
       });
@@ -324,7 +324,8 @@
   const VISTAS_FIJAS = ["bandeja", "chat", "ajustes", "directo", "todas"];
   // Lo que la persona dice y no es el id de la pestaña: «mazo» es la pestaña `cartas`.
   const ALIAS_VISTA = { mazo: "cartas" };
-  function vistaDestino(v) { const x = String(v || ""); return ALIAS_VISTA[x] || x; }
+  // Con Feed no hay vista «Bandeja»: quien la pide va al Feed.
+  function vistaDestino(v, hayFeed) { const x = String(v || ""); return hayFeed && x === "bandeja" ? "cartas" : ALIAS_VISTA[x] || x; }
 
   // Palabras que solo dicen «hazlo una tarea» y no qué hay que hacer (la voz encargó «Crear una tarea.»).
   const RELLENO_ENCARGO = new Set(("crea crear creame creala crealo hazlo hazla hazmelo encarga encargar encargalo encargala " +
@@ -489,10 +490,20 @@
   function nombreTranscripcion(fecha) {
     const d = fecha instanceof Date ? fecha : new Date();
     const dos = (n) => String(n).padStart(2, "0");
-    return `llamada-${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}.txt`;
+    return `${/*tr*/"llamada"}-${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}.txt`;
   }
 
-const API = { quienEs, usuario, dichoReciente, otroModo, limitarPosicion, alVolver, bytesDeB64, b64DeBytes, pcm16LE, pcmAFloat32, mensajeDe, transcripcionesDe, audioDe, toolResponse, tituloDeSesion, sinCodigos, rmsPcm16, compuerta, ECO, ECO_CASCOS, configEco, MEDIO, modoAudio, puertaMedioDuplex, abrirMicroMedioDuplex, descartarAudio, textoModoAudio, VISTAS_FIJAS, vistaDestino, textoDeEncargo, encargoVacio, usoDeMetadata, sumaUso, totalUso, acumularUso, maxUso, agruparTranscripcion, cerrarTranscripcion, latencias, markdownJuez, mmss, hace, textoTranscripcion, nombreTranscripcion };
+  /** Por qué no se ha abierto el micrófono: no es la red, así que no dice «Sin conexión». */
+  function errorMicro(e) {
+    const nombre = (e && e.name) || "";
+    if (nombre === "NotAllowedError" || nombre === "SecurityError") return "No tengo permiso para usar el micrófono. Actívalo en los ajustes del navegador para esta web y reintenta.";
+    if (nombre === "NotFoundError" || nombre === "OverconstrainedError") return "No encuentro ningún micrófono.";
+    if (nombre === "NotReadableError" || nombre === "AbortError") return "El micrófono está en uso por otra app. Ciérrala y reintenta.";
+    if (nombre === "ModuloDeAudio") return "No he podido cargar el audio de la llamada. Comprueba la conexión y reintenta.";
+    return "No he podido abrir el micrófono.";
+  }
+
+const API = { errorMicro, quienEs, usuario, dichoReciente, otroModo, limitarPosicion, alVolver, bytesDeB64, b64DeBytes, pcm16LE, pcmAFloat32, mensajeDe, transcripcionesDe, audioDe, toolResponse, tituloDeSesion, sinCodigos, rmsPcm16, compuerta, ECO, ECO_CASCOS, configEco, MEDIO, modoAudio, puertaMedioDuplex, abrirMicroMedioDuplex, descartarAudio, textoModoAudio, VISTAS_FIJAS, vistaDestino, textoDeEncargo, encargoVacio, usoDeMetadata, sumaUso, totalUso, acumularUso, maxUso, agruparTranscripcion, cerrarTranscripcion, latencias, markdownJuez, mmss, hace, textoTranscripcion, nombreTranscripcion };
   root.SBLLLIVE_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

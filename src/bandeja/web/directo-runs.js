@@ -61,7 +61,7 @@
   // Las paradas: primero las que están sin proceso y luego las demás
   const atascadas = (v) => [...((v && v.sinProceso) || []), ...((v && v.atascadas) || [])];
   // El botón de cada fila, según lo que la desatasca
-  const BOTONES = { retomar: "Devolver a la cola", reintentar: "Reintentar", desbloquear: "Quitar el bloqueo", seguir: "Que siga" };
+  const BOTONES = { retomar: "Devolver a la cola", reintentar: "Reintentar", desbloquear: "Quitar el bloqueo", seguir: "Que siga", cerrar: "Cerrar" };
   // La línea del bloque plegado: «3 runs vivos · 1 atascada»; sin dato aún, nada.
   function textoResumen(v) {
     if (!v) return "";
@@ -201,11 +201,20 @@
   async function desatascar(b) {
     b.disabled = true;
     const { id, accion, v } = b.dataset;
-    let fallo = "";
-    try { await api(`/api/directo/atascos/${encodeURIComponent(id)}`, { metodo: "POST", cuerpo: { accion, if_version: Number(v) } }); }
+    const url = `/api/directo/atascos/${encodeURIComponent(id)}`;
+    const r = await guardar(url, { accion, if_version: Number(v) });
+    // Cerrar no deja fila a la que volver: el aviso trae «Deshacer»
+    if (accion === "cerrar" && r) root.SBN_CANCELAR.toastDeshacer(/*tr*/`${id} cerrada`, () => guardar(`${url}/deshacer`, { antes: r.antes, if_version: r.version }));
+  }
+
+  // Manda el cambio, repinta y dice si falló; devuelve la respuesta, o null.
+  async function guardar(url, cuerpo) {
+    let r = null, fallo = "";
+    try { r = await api(url, { metodo: "POST", cuerpo }); }
     catch (e) { fallo = e && e.status === 0 ? "Sin conexión: no se ha guardado." : (e && e.message) || "No se ha guardado."; }
     await refrescar(true);
     if (fallo) { S.error = fallo; pintar(); }
+    return r;
   }
 
   // Lo llama la sección de «En directo» (`BandejaExt.seccion`) tras cada repintado de la vista: el nodo persiste; los datos se piden como mucho cada 10 s.
@@ -232,6 +241,7 @@
   root.BandejaExt.procesos({
     mapa: () => mapa(S.datos),
     listas: () => listasDe(S.datos),
+    porque: () => (S.datos && S.datos.lanzador && S.datos.lanzador.motivo) || "",
     totales: () => totales(S.datos),
     atascadas: () => Object.fromEntries(atascadas(S.datos).map((x) => [x.id, true])),
     // La cifra «sin proceso» sale de las mismas filas que la lista

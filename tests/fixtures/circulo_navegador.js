@@ -14,10 +14,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   p.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
   const foto = async (n) => { await p.waitForTimeout(400); await p.screenshot({ path: `${carpeta}/circulo-${ancho}-${n}.png` }); };
 
+  const rechazo = p.waitForEvent("console", (m) => /401/.test(m.text())); // el de antes de entrar: con el equipo cargado llega tarde
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
-  errores.length = 0; // el 401 de antes de entrar no cuenta
+  await rechazo;
+  errores.length = 0; // ese 401 no cuenta
   await p.click("#form-login button[type=submit]");
   await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
   await p.evaluate(() => BandejaExt.irA("directo"));

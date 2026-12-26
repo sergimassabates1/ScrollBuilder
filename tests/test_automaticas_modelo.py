@@ -262,7 +262,7 @@ def test_una_fecha_que_no_se_entiende_va_detras(m: Mundo, fecha: object) -> None
     ],
 )
 def test_una_tarea_automatica_no_se_sube_de_modelo(
-    m: Mundo, monkeypatch: pytest.MonkeyPatch, orden: list[str]
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], orden: list[str]
 ) -> None:
     m.tarea("T-1")
     m.encender("web")
@@ -276,3 +276,27 @@ def test_una_tarea_automatica_no_se_sube_de_modelo(
     assert main(["tablero", *orden, *version]) != 0
     despues = m.store.get(orden[2], orden[4])
     assert (despues["data"] if despues else None) == antes
+    assert orden[0] != "update" or "proyecto" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "como", ["cierra la otra", "quita la dependencia", "reabre la cerrada", "reabre la cancelada"]
+)
+def test_la_que_quedo_esperando_a_otra_o_cerrada_no_sube_al_volver(m: Mundo, como: str) -> None:
+    modelo_tarea.fijar_veces(m.store, 5)
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada(11)
+    m.tarea("T-9", owner="yo")
+    queda = {"status": "frontier", "blockedBy": ["T-9"]}
+    if como.startswith("reabre"):
+        queda = {"status": "done" if como.endswith("cerrada") else "cancelled"}
+    m.cambiar("T-1", **queda, lane={"__delete__": True})
+    m.acabar()
+    m.pasada(11)
+    if como == "cierra la otra":
+        m.cambiar("T-9", status="done", updatedAt=_iso(m.ahora))
+    else:
+        m.cambiar("T-1", status="frontier", blockedBy=[])
+    m.pasada(61)
+    assert [x for x in _lanzados(m) if x[0] == "T-1"] == [("T-1", "sonnet")] * 2

@@ -38,6 +38,13 @@ def test_en_directo_dice_por_que_y_desatasca(tmp_path: Path, ancho: int, idioma:
             "status": "blocked-question",
             "question": {"to": "demo-cos", "text": "¿Cuál?"},
         },
+        "D-8": {"title": "Sacar la web", "status": "frontier", "kind": "plan-epic"},
+        "D-81": {"title": "Escribir la portada", "status": "done", "epic": "D-8"},
+        "D-9": {
+            "title": "Arreglar el pago",
+            "status": "frontier",
+            "git": {"fase": "ci-roto", "atascada": True},
+        },
     }.items():
         base = {"scope": "demo", "owner": "demo-cto", "createdAt": VIEJA, "updatedAt": VIEJA}
         store.set("tasks", tid, {**base, **t}, None)
@@ -70,13 +77,16 @@ def test_en_directo_dice_por_que_y_desatasca(tmp_path: Path, ancho: int, idioma:
     assert res["fallida"] == "dx-sec-runs"
     sin_red = "Sin conexión: no se ha guardado." if es else "No connection: not saved."
     assert sin_red in res["sinRed"]
-    assert res["titulo"] == ("Atascadas · 3" if es else "Stuck · 3")
+    assert res["titulo"] == ("Atascadas · 5" if es else "Stuck · 5")
     assert res["botones"] == (
-        ["Devolver a la cola", "Reintentar", "Quitar el bloqueo"]
+        ["Devolver a la cola", "Reintentar", "Quitar el bloqueo", "Cerrar"]
         if es
-        else ["Back to the queue", "Retry", "Remove the block"]
+        else ["Back to the queue", "Retry", "Remove the block", "Close"]
     )
     assert ("Proveedor antiguo" in res["porques"][2]) and res["cabe"]
-    assert res["quedan"] == 2 and res["errores"] == [] and res["repetidas"] == 1
+    assert res["quedan"] == 3 and res["errores"] == [] and res["repetidas"] == 1
+    assert res["aviso"] == ("D-8 cerrada" if es else "D-8 closed")
+    epic = store.get("tasks", "D-8")
+    assert epic and epic["data"]["status"] == "frontier"
     doc = store.get("tasks", "D-2")
     assert doc and doc["data"]["status"] == "frontier"

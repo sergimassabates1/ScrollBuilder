@@ -262,6 +262,7 @@ def test_avisa_cuando_cae_a_main(equipo: Equipo) -> None:
 
 def _con_acceso_remoto(equipo: Equipo) -> tuple[Path, Path]:
     config = equipo.home / ".config/bandeja"
+    _escribir(config / "config.toml", "port = 8790\n")
     _escribir(config / "acceso.json", '{\n "modo": "tailscale"\n}')
     token = _escribir(config / "secretos/cloudflare.token", "x")
     orden = f"cloudflared tunnel run --token-file {token}\n"
@@ -272,7 +273,8 @@ def _con_acceso_remoto(equipo: Equipo) -> tuple[Path, Path]:
     equipo.falso(
         "tailscale",
         'echo "tailscale $*" >> "$HOME/llamadas"\n'
-        '[ "$2" != status ] || echo "|-- / proxy http://127.0.0.1:8790"\n',
+        '[ "$2" != status ] || '
+        'printf "https://equipo.example (tailnet only)\\n|-- / proxy http://127.0.0.1:8790\\n"\n',
     )
     return (plist if os.uname().sysname == "Darwin" else unidad), token
 
@@ -290,13 +292,75 @@ def test_desinstalar_apaga_primero_el_acceso_remoto(equipo: Equipo) -> None:
     assert not tunel.exists() and not token.exists() and not servicio.exists()
 
 
+def _publicada(puerto: int, donde: str = "", ruta: str = "/") -> str:
+    return f"https://equipo.example{donde} (tailnet only)\n|-- {ruta} proxy http://127.0.0.1:{puerto}\n"
+
+
+AJENA = _publicada(8790)
+
+
+@pytest.mark.parametrize(
+    ("config", "publicado", "apagados"),
+    [
+        ("port = 8791\n", _publicada(8791), ["443"]),
+        ("  port = 8791  # el mío\n", _publicada(8791), ["443"]),
+        ("port = 8791\n", AJENA, []),
+        ("port = 8791\n", AJENA + "\n" + _publicada(8791, ":8443"), ["8443"]),
+        ("port = 8791\n", AJENA + "|-- /mio proxy http://127.0.0.1:8791\n", []),
+        (None, AJENA, []),
+        ("port = = 8790\n", AJENA, []),
+        ("[ext.x]\nport = 8790\n", AJENA, []),
+    ],
+    ids=["mia", "espacios", "ajena", "mia-8443", "compartida", "borrada", "rota", "en-tabla"],
+)
+def test_desinstalar_solo_apaga_en_tailscale_lo_que_apunta_a_su_puerto(
+    equipo: Equipo, config: str | None, publicado: str, apagados: list[str]
+) -> None:
+    """Otra app puede estar publicada en el 443, en el 8790 de siempre: esa no se toca."""
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    _servicio(equipo)
+    _con_acceso_remoto(equipo)
+    otra = equipo.home / "otra/config.toml"
+    _escribir(otra.parent / "acceso.json", '{\n "modo": "tailscale"\n}')
+    if config is not None:
+        _escribir(otra, config)
+    _escribir(equipo.home / ".config/systemd/user/bandeja.service", UNIDAD.format(otra))
+    estado = _escribir(equipo.home / "serve.txt", publicado)
+    equipo.falso(
+        "tailscale",
+        f'echo "tailscale $*" >> "$HOME/llamadas"\n[ "$2" != status ] || cat "{estado}"\n',
+    )
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 0, r.stderr
+    llamadas = equipo.llamadas().splitlines()
+    assert [x for x in llamadas if x.startswith("tailscale") and x.endswith(" off")] == [
+        f"tailscale serve --https={n} off" for n in apagados
+    ]
+    sin_puerto = config is None or "8790" in config
+    assert ("did not turn off anything" in r.stdout) is sin_puerto
+
+
+def test_si_no_entiende_lo_que_publica_su_puerto_no_quita_nada(equipo: Equipo) -> None:
+    _ya_instalada(equipo, '{ name = "bandeja" }')
+    servicio = _servicio(equipo)
+    _con_acceso_remoto(equipo)
+    equipo.falso("tailscale", '[ "$2" != status ] || echo "otro formato 127.0.0.1:8790"\n')
+    r = equipo.instalar("--uninstall")
+    assert r.returncode == 1 and "Nothing was removed" in r.stderr
+    assert servicio.exists()
+
+
 @pytest.mark.parametrize("cual", ["tailscale", "tunel"])
 def test_si_no_puede_apagar_el_acceso_no_quita_nada(equipo: Equipo, cual: str) -> None:
     _ya_instalada(equipo, '{ name = "bandeja" }')
     servicio = _servicio(equipo)
     tunel, token = _con_acceso_remoto(equipo)
     if cual == "tailscale":
-        equipo.falso("tailscale", '[ "$2" = status ] && echo "proxy http://127.0.0.1:8790"\n')
+        equipo.falso(
+            "tailscale",
+            '[ "$2" = status ] && printf "https://equipo.example (tailnet only)\\n'
+            '|-- / proxy http://127.0.0.1:8790\\n"\n',
+        )
     else:
         # systemctl falla; en macOS, bootout falla y el servicio sigue cargado.
         equipo.falso("systemctl", "exit 1\n")

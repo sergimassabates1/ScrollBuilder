@@ -1,6 +1,6 @@
 ---
 name: revisar-tarea
-description: Revisión independiente de una tarea entregada en el tablero de Scroll Builder. Úsala con `/bandeja:revisar-tarea <ID>` o al revisar el trabajo de otro.
+description: Revisión independiente de una tarea entregada en el tablero de Scroll Builder, o de un resultado contra lo que se escribió antes de medir. Úsala con `/bandeja:revisar-tarea <ID>` o al revisar el trabajo de otro.
 ---
 # Revisar una tarea entregada
 
@@ -24,6 +24,16 @@ diciendo qué. Si el proyecto o tu encargo traen su propia forma de revisar, sig
 | Falta un acceso o el entorno está roto | `failed`, con el motivo |
 
 Una evidencia que no se abre o una comprobación que no puedes repetir no dan `done`.
+
+## Comprobar contra lo escrito antes
+Vale para el `oracle` de una tarea y para un experimento, una meta o un pronóstico, con o sin tarea.
+1. Recupera lo que se escribió **antes** de ver el resultado: qué se mide, qué cifra, con quién y hasta cuándo (`oracle`, historial, ficheros con fecha).
+2. Júzgalo solo con eso y con el dato observado: la explicación de quien lo hizo es contexto, no prueba. Si puedes, pásale a un subagente nuevo esas dos cosas y nada más.
+3. Si la métrica o la cifra cambiaron después de empezar, vale la de antes; si no la puedes recuperar, no lo des por cumplido.
+4. Sin redondear a favor y sin contar lo que llegó fuera de plazo. Un experimento sin cifra fijada antes no «cumple».
+5. Si había un pronóstico con probabilidad `p`, puntúalo con `(p − o)²` (`o` = 1 si ocurrió): 0 es perfecto y 0,25 es como decir siempre 50 %.
+
+Sin tarea en el tablero, contesta en el chat (cumple o no, el dato frente a la cifra y qué cambió) y no escribas nada.
 
 ## Escribir
 Una sola escritura, con `bandeja tablero update --coll tasks --id <ID> --if-version <version>

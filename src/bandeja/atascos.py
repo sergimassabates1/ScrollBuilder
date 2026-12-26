@@ -10,12 +10,15 @@ import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cached_property
 from typing import Any
 
-from bandeja import ciclo, i18n
-from bandeja.esperas import esperando_del_store, pregunta_viva
+from bandeja import cancelar, ciclo, i18n
+from bandeja.editar_tarea import MADRID
+from bandeja.esperas import esperando_del_store, pregunta_viva, run_de_bandeja
+from bandeja.git_tareas import sin_desplegar
 from bandeja.linea import anadir, entrada, iso
-from bandeja.store import DELETE, Store, VersionConflict
+from bandeja.store import DELETE, Doc, Store, VersionConflict
 from bandeja.tareas import (
     Tablero,
     _actividad_viva,
@@ -31,6 +34,7 @@ from bandeja.tareas import (
 CERRADAS = ("done", "cancelled")
 GRACIA_RESPUESTA = timedelta(minutes=30)  # lo que tarda quien responde en mover la tarea
 RECIENTE = timedelta(hours=2)  # con su conversación a la vista y ya parada
+REVISION = timedelta(hours=24)  # un PR en verde sin fusionar
 A_CIEGAS = timedelta(hours=24)  # una sesión de fuera: no se ve si sigue
 
 
@@ -142,7 +146,7 @@ def margen(store: Store, lane: Mapping[str, Any]) -> timedelta | None:
     vista = False
     for sid in ids:
         run, doc = runs.get(sid), store.get("sessions", sid)
-        if sid in vivas or (run or {}).get("status") == "stopped":
+        if sid in vivas or ciclo.la_paro(run or {}):
             return None
         if doc is None:
             continue
@@ -162,42 +166,74 @@ PARADO = "parado"  # la persona paró su conversación
 NADIE = "nadie"
 
 
+def _del_lane(task: Mapping[str, Any]) -> list[str]:
+    lane = task.get("lane")
+    lane = lane if isinstance(lane, dict) else {}
+    return [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
+
+
 class Presencia:
     """La única respuesta a «¿hay alguien detrás de esta tarea?»: la usan la lista, su botón y la
     retomada automática. Mira sus conversaciones (las apunte o no el `lane`) y, ante la duda, dice
     que hay alguien."""
 
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, sesiones: list[Doc] | None = None) -> None:
+        """`sesiones`: las de `store`, si quien llama ya las ha leído."""
         self.store = store
         self.sesiones: dict[str, dict[str, Any]] = {}
         self.de_tarea: dict[str, list[str]] = {}
-        for d in store.list("sessions"):
+        self._preguntas: dict[str, bool] = {}
+        for d in store.list("sessions") if sesiones is None else sesiones:
             self.sesiones[d["id"]] = d["data"]
             for campo in ("task", "review"):
                 if isinstance(tid := d["data"].get(campo), str):
                     self.de_tarea.setdefault(tid, []).append(d["id"])
 
+    def ids(self, task: Mapping[str, Any]) -> list[str]:
+        """Las conversaciones de la tarea: las que la apuntan y las de su `lane`."""
+        propias = self.de_tarea.get(str(task.get("id")), [])
+        return list(dict.fromkeys([*propias, *_del_lane(task)]))
+
+    @cached_property
+    def en_marcha(self) -> set[str]:
+        """Las sesiones con un run en cola o en marcha: una lectura, no una por tarea."""
+        runs = self.store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",))
+        return {str(r["data"].get("session")) for r in runs}
+
+    def pregunta(self, sid: str) -> bool:
+        """Espera la respuesta a una pregunta con botones. Una escrita en texto no cuenta: va al
+        mazo y no congela la tarea."""
+        if sid not in self._preguntas:
+            doc = self.sesiones.get(sid) or {}
+            pend = doc.get("preguntaPendiente")
+            viva = False
+            if isinstance(pend, dict) and not pend.get("enTexto"):
+                viva = pregunta_viva(doc, run_de_bandeja(self.store, str(pend.get("run") or "")))
+            self._preguntas[sid] = viva
+        return self._preguntas[sid]
+
+    def corriendo(self, task: Mapping[str, Any], salvo: str | None = None) -> bool:
+        """Alguna conversación suya (que no sea `salvo`) tiene un run en cola o en marcha."""
+        return any(x in self.en_marcha for x in self.ids(task) if x != salvo)
+
+    def con_chat(self, task: Mapping[str, Any]) -> bool:
+        """Alguna conversación suya corre, está en cola o espera una respuesta."""
+        return self.corriendo(task) or any(self.pregunta(x) for x in self.ids(task))
+
+    def ocupada(self, task: Mapping[str, Any]) -> bool:
+        """No se puede devolver a la cola: algo suyo corre o su `lane` apunta a quien pregunta."""
+        return self.corriendo(task) or any(self.pregunta(x) for x in _del_lane(task))
+
     def de(self, task: Mapping[str, Any], t: Tablero, ahora: datetime) -> str:
         """`VIVO`, `PARADO`, `RECIENTE_AUN` o `NADIE`."""
         tid = str(task.get("id"))
-        if tid in t.esperando or epica_en_curso(task, t):
+        if tid in t.esperando or epica_en_curso(task, t) or self.con_chat(task):
             return VIVO
-        lane = task.get("lane")
-        lane = lane if isinstance(lane, dict) else {}
-        del_lane = [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
-        ids = list(dict.fromkeys([*self.de_tarea.get(tid, []), *del_lane]))
+        del_lane = _del_lane(task)
+        ids = self.ids(task)
         runs = [d["data"] for d in self.store.list_in("runs", "session", ids, sin=("steps",))]
-        if any(r.get("status") in ciclo.VIVOS for r in runs):
-            return VIVO
-        for sid in ids:
-            doc = self.sesiones.get(sid) or {}
-            pend = doc.get("preguntaPendiente")
-            if isinstance(pend, dict):
-                run = self.store.get("runs", str(pend.get("run") or ""))
-                if pregunta_viva(doc, run["data"] if run else None):
-                    return VIVO
         ultimos = ciclo.ultimos_runs(self.store, ids)
-        if any(r.get("status") == "stopped" for r in ultimos.values()):
+        if any(ciclo.la_paro(r) for r in ultimos.values()):
             return PARADO
         # Con la conversación de quien la tiene a la vista se sabe que no sigue: bastan 2 h; a
         # ciegas, 24. Un chat anterior de la tarea no dice nada de quien la tiene ahora.
@@ -300,7 +336,9 @@ def _de_sin_proceso(
     lane = task.get("lane")
     accion = None
     if cerrada := epica_cerrada(task, foto):
-        porque = _frase_de_epica(cerrada[1])
+        porque, accion = _de_epica(task, cerrada[1])
+        if hay == RECIENTE_AUN or _quieta_a_proposito(task, foto):
+            accion = None
     elif isinstance(lane, dict) and lane.get("entregada"):
         porque = i18n.t("Entregada y sin revisar.")
     elif espera_al_usuario(task) or str(task.get("id")) in foto.esperando:
@@ -333,10 +371,56 @@ def _de_sin_proceso(
     return {"porque": porque, "accion": accion, "version": foto.versiones.get(str(task.get("id")))}
 
 
-def _frase_de_epica(hechas: int) -> str:
+def _de_epica(task: Mapping[str, Any], hechas: int) -> tuple[str, str | None]:
+    """La frase y el botón de una epic con todas sus hijas cerradas. Con su propio cambio aún sin
+    fusionar o sin desplegar no se cierra desde aquí."""
+    if sin_desplegar(task.get("git")):
+        return i18n.t(
+            "Sus tareas ya están cerradas, pero le falta fusionar o desplegar su cambio."
+        ), None
     if hechas:
-        return i18n.t("Sus tareas ya están cerradas: falta cerrarla.")
-    return i18n.t("Todas sus tareas están canceladas.")
+        return i18n.t("Sus tareas ya están cerradas: falta cerrarla."), "cerrar"
+    return i18n.t("Todas sus tareas están canceladas."), "cerrar"
+
+
+def _espera_su_momento(
+    task: Mapping[str, Any], tasks: Mapping[str, dict[str, Any]], ahora: datetime
+) -> bool:
+    """Espera a otra tarea, o tiene una fecha de inicio o un «más tarde» por llegar."""
+    if any(
+        estado(tasks.get(b, {})) != "done" and bloquea_a_otras(tasks.get(b))
+        for b in task.get("blockedBy") or []
+    ):
+        return True
+    hasta = instante_o_none(task.get("snoozeUntil"))
+    inicio = str(task.get("start") or "")[:10]
+    return (hasta is not None and hasta > ahora) or inicio > ahora.astimezone(MADRID).strftime(
+        "%Y-%m-%d"
+    )
+
+
+def entrega_atascada(
+    task: Mapping[str, Any], tasks: Mapping[str, dict[str, Any]], ahora: datetime
+) -> str | None:
+    """En qué paso se ha quedado su cambio, según lo último leído de git y GitHub (`git`, que pone
+    al día `bandeja.git_tareas`: aquí no se pregunta nada). None si avanza o no se sabe."""
+    git = task.get("git")
+    if not isinstance(git, dict) or not git.get("atascada"):
+        return None
+    if _espera_su_momento(task, tasks, ahora):
+        return None
+    fase = git.get("fase")
+    if fase == "sin-pr":
+        return i18n.t("Su rama está subida y sigue sin PR.")
+    if fase == "ci-roto":
+        return i18n.t("El CI de su PR falla y nadie lo ha arreglado.")
+    if fase == "listo-para-fusionar":
+        # Puede estar en manos de quien lo revisa: aquí se le da más que al triaje
+        desde = instante_o_none(git.get("faseDesde"))
+        if desde is not None and ahora - desde < REVISION:
+            return None
+        return i18n.t("Su PR tiene el CI en verde y sigue sin fusionar.")
+    return None
 
 
 def _atasco(task: dict[str, Any], foto: _Foto, ahora: datetime) -> tuple[str, str | None] | None:
@@ -345,7 +429,7 @@ def _atasco(task: dict[str, Any], foto: _Foto, ahora: datetime) -> tuple[str, st
     if st in CERRADAS or _quieta_a_proposito(task, foto):
         return None
     if cerrada := epica_cerrada(task, foto):
-        return _frase_de_epica(cerrada[1]), None
+        return _de_epica(task, cerrada[1])
     if st == "running":
         return None  # sin nadie detrás ya va en «sin proceso»
     if st == "failed":
@@ -360,6 +444,8 @@ def _atasco(task: dict[str, Any], foto: _Foto, ahora: datetime) -> tuple[str, st
         if (task.get("question") or {}).get("to") == "yo":
             return i18n.t("Ya respondiste a su pregunta y sigue parada."), "seguir"
         return i18n.t("Su pregunta ya está respondida y sigue parada."), "seguir"
+    if frase := entrega_atascada(task, foto.tasks, ahora):
+        return frase, None
     return None
 
 
@@ -414,9 +500,12 @@ class NoSePuede(Exception):
     """El botón ya no vale: la tarea cambió o hay alguien con ella."""
 
 
-def desatascar(store: Store, id_: str, accion: str, if_version: int, ahora: datetime) -> None:
+def desatascar(
+    store: Store, id_: str, accion: str, if_version: int, ahora: datetime
+) -> dict[str, Any] | None:
     """Hace lo que dice el botón de la fila, si la tarea sigue parada por eso: se vuelve a mirar
-    al pulsar. KeyError si no existe, NoSePuede y VersionConflict."""
+    al pulsar. KeyError si no existe, NoSePuede y VersionConflict. Al cerrar devuelve lo que
+    necesita `deshacer_cierre`."""
     foto = _foto(store)
     task = foto.tasks.get(id_)
     if task is None:
@@ -440,6 +529,12 @@ def desatascar(store: Store, id_: str, accion: str, if_version: int, ahora: date
         estado(foto.tasks.get(b, {})) != "done" and bloquea_a_otras(foto.tasks.get(b))
         for b in task.get("blockedBy") or []
     )
+    if accion == "cerrar":
+        cerrada = epica_cerrada(task, foto)
+        assert cerrada
+        antes = estado(task)
+        doc = store.update("tasks", id_, _cierre(task, cerrada[1], at, ahora), if_version)
+        return {"antes": antes, "version": doc["version"]}
     if accion == "desbloquear":
         rotos, recordatorios = bloqueos_rotos(task, foto)
         fuera = {*rotos, *recordatorios}
@@ -454,4 +549,53 @@ def desatascar(store: Store, id_: str, accion: str, if_version: int, ahora: date
             cambios["timeline"] = anadir(task.get("timeline"), entrada(at, "frontier", "yo"))
     else:  # con bloqueos aún abiertos vuelve a esperarlos, no a la cola
         cambios = de_vuelta(task, at, "yo", resumen, "pending" if bloqueada else "frontier")
+    store.update("tasks", id_, cambios, if_version)
+    return None
+
+
+def _cierre(task: dict[str, Any], hechas: int, at: str, ahora: datetime) -> dict[str, Any]:
+    """Cerrar la epic: hecha si alguna de sus tareas se hizo; si todas se cancelaron, cancelada."""
+    if not hechas:
+        sin_dependientes = {"accion": "mantener", "ids": [], "liberadas": []}
+        return cancelar.marcar_cancelada(
+            task, at, "", i18n.t("Cancelada"), {"dependientes": sin_dependientes}
+        )
+    return {
+        "status": "done",
+        "doneAt": at,
+        "doneOn": ahora.astimezone(MADRID).date().isoformat(),
+        "timeline": anadir(task.get("timeline"), entrada(at, "done", "yo")),
+        "updatedAt": at,
+        "lastAction": {"at": at, "by": "yo", "summary": i18n.t("Cerrada")},
+    }
+
+
+# A dónde puede volver una epic al deshacer su cierre
+_REABRIBLES = ("pending", "frontier", "running", "blocked-question", "failed")
+
+
+def deshacer_cierre(store: Store, id_: str, antes: str, if_version: int, ahora: datetime) -> None:
+    """Deshace «Cerrar»: la epic vuelve a como estaba, si nadie la ha tocado desde entonces.
+    KeyError si no existe, NoSePuede y VersionConflict."""
+    foto = _foto(store)
+    task = foto.tasks.get(id_)
+    if task is None:
+        raise KeyError(id_)
+    if foto.versiones[id_] != if_version:
+        raise VersionConflict("tasks", id_, foto.versiones[id_])
+    st = estado(task)
+    if st not in CERRADAS or antes not in _REABRIBLES or epica_cerrada(task, foto) is None:
+        raise NoSePuede(i18n.t("No se puede deshacer."))
+    if st == "cancelled":
+        cancelar.reabrir(store, id_, ahora)
+        return
+    at = iso(ahora)
+    cambios = {
+        "status": antes,
+        "doneAt": {DELETE: True},
+        "doneOn": {DELETE: True},
+        "timeline": anadir(task.get("timeline"), entrada(at, antes, "yo")),
+        "updatedAt": at,
+        "lastAction": {"at": at, "by": "yo", "summary": i18n.t("Cierre deshecho")},
+    }
     store.update("tasks", id_, cambios, if_version)

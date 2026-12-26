@@ -1,6 +1,7 @@
 """El reparto entre proyectos en un navegador real: Ajustes y su carta del Feed, a 390 px.
 Playwright para Node; sin él, se salta."""
 
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -87,6 +88,7 @@ def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> N
 
 
 def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # «Por proyecto» editable
     store, cfg = _montar(tmp_path, "es")
     registro = Registro([extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
@@ -96,5 +98,16 @@ def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
         res["casos"]
-    ) == 19
-    assert res["aviso"] == "Sin conexión con el PC: no se ha guardado"
+    ) == 25
+    assert res["aviso"] == "Sin conexión con el PC: no se ha guardado lo de Tienda online"
+
+
+def test_un_tope_por_tarea_de_menos_de_un_millon_no_quita_el_freno(tmp_path: Path) -> None:
+    """Redondeado a 0 es «sin tope»: quien pide un freno más estricto se quedaba sin ninguno."""
+    store, cfg = _montar(tmp_path, "es")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg) as url:
+        res: dict[str, Any] = guion(
+            "tope_tarea_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
+        )
+    assert res["errores"] == [] and res["campo"] == "1" and res["alto"] >= 44
+    assert automaticas.leer(store).tope_tarea == 1

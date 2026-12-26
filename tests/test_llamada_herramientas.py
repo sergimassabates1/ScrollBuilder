@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import mazo_preferencias, mazo_voz
+from bandeja import aprendizajes, i18n, mazo_preferencias, mazo_voz, piezas
 from bandeja.llamada import herramientas
 from bandeja.llamada.ganchos import (
     AccionMazoVoz,
@@ -26,7 +26,7 @@ from bandeja.llamada.ganchos import (
 )
 from bandeja.llamada.herramientas import Herramientas, audio_dudoso
 from bandeja.mazo_voz import Carta
-from bandeja.store import Store
+from bandeja.store import Store, VersionConflict
 
 AHORA = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 AVISO_CLARO = "Vale, hazlo con esa opción de la tarjeta"
@@ -439,6 +439,102 @@ def test_la_preferencia_de_detalle_se_guarda_y_se_deshace(store: Store) -> None:
         h.preferencia({"cambio": "bailar"})
 
 
+def _delante(store: Store, pregunta: str) -> str:
+    """Una conversación que pregunta `pregunta` y la clave de su carta."""
+    _chat(store, "sc", "tool-c", "Pantalla de inicio")
+    run = store.get("runs", "run-sc")
+    assert run is not None
+    paso = {"id": "tool-c", "pregunta": [{**PREGUNTA[0], "header": "Color", "question": pregunta}]}
+    paso["pregunta"][0]["options"] = [{"label": "Verde"}, {"label": "Azul"}]
+    store.update("runs", "run-sc", {"steps": [paso]}, run["version"])
+    cartas = mazo_voz.cartas(store, AHORA)
+    return next(c.tarjeta.key for c in cartas if c.crudo.get("session") == "sc")
+
+
+def test_no_me_lo_preguntes_apunta_la_regla_del_feed_y_no_esconde_nada(store: Store) -> None:
+    piezas.marcar(store, True)
+    clave = _delante(store, "¿De qué color pinto el botón?")
+    antes = len(mazo_voz.cartas(store, AHORA))
+    h = _herr(store)
+    r = h.preferencia({"cambio": "no_preguntar", "actual": clave})
+    assert r["ok"], r
+    [doc] = aprendizajes.listar(store)
+    assert doc["data"]["proyecto"] == "proy-a"
+    assert "“¿De qué color pinto el botón?”" in doc["data"]["texto"]
+    assert mazo_preferencias.leer(store)["no_preguntar"] == []
+    assert len(mazo_voz.cartas(store, AHORA)) == antes
+    assert h.preferencia({"cambio": "no_preguntar", "actual": clave})["ok"]
+    assert len(aprendizajes.listar(store)) == 1
+    assert h.preferencia({"cambio": "deshacer"})["ok"]
+    assert aprendizajes.listar(store) == []
+
+
+@pytest.mark.parametrize("pregunta", ["¿Subimos la cuota a 20 al mes?", "Send it to customers?"])
+def test_por_voz_tampoco_se_calla_lo_que_decide_la_persona(store: Store, pregunta: str) -> None:
+    piezas.marcar(store, True)
+    clave = _delante(store, pregunta)
+    r = _herr(store).preferencia({"cambio": "no_preguntar", "actual": clave})
+    assert not r["ok"] and "la decides tú" in r["texto"]
+    assert aprendizajes.listar(store) == []
+
+
+def test_deshaz_no_borra_otra_regla_con_el_mismo_id(store: Store) -> None:
+    piezas.marcar(store, True)
+    h = _herr(store)
+    clave = _delante(store, "¿De qué color pinto el botón?")
+    assert h.preferencia({"cambio": "no_preguntar", "actual": clave})["ok"]
+    [doc] = aprendizajes.listar(store)
+    store.delete(aprendizajes.COLECCION, doc["id"], doc["version"])
+    assert aprendizajes.apuntar(store, "Siempre en castellano", None)["id"] == doc["id"]
+    r = h.preferencia({"cambio": "deshacer"})
+    assert not r["ok"] and "No he borrado nada" in r["texto"]
+    assert [d["data"]["texto"] for d in aprendizajes.listar(store)] == ["Siempre en castellano"]
+
+
+def test_si_no_puede_borrar_la_regla_no_deshace_el_cambio_anterior(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    piezas.marcar(store, True)
+    h = _herr(store)
+    clave = _delante(store, "¿De qué color pinto el botón?")
+    assert h.preferencia({"cambio": "menos_detalle"})["ok"]
+    assert h.preferencia({"cambio": "no_preguntar", "actual": clave})["ok"]
+
+    def choca(coleccion: str, doc: str, version: int) -> None:
+        raise VersionConflict(coleccion, doc, None)
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "delete", choca)
+        r = h.preferencia({"cambio": "deshacer"})
+    assert not r["ok"] and "prueba otra vez" in r["texto"]
+    assert mazo_preferencias.leer(store)["detalle"] == "menos"
+    assert h.preferencia({"cambio": "deshacer"})["ok"]
+    assert aprendizajes.listar(store) == []
+    assert mazo_preferencias.leer(store)["detalle"] == "menos"
+
+
+def test_con_varias_preguntas_la_voz_manda_al_feed(store: Store) -> None:
+    piezas.marcar(store, True)
+    clave = _delante(store, "¿De qué color pinto el botón?")
+    run = store.get("runs", "run-sc")
+    assert run is not None
+    paso = run["data"]["steps"][0]
+    paso["pregunta"] = [*paso["pregunta"], *paso["pregunta"]]
+    store.update("runs", "run-sc", {"steps": [paso]}, run["version"])
+    r = _herr(store).preferencia({"cambio": "no_preguntar", "actual": clave})
+    assert not r["ok"] and "en el Feed" in r["texto"]
+    assert aprendizajes.listar(store) == []
+
+
+def test_un_tipo_ya_escondido_se_sigue_pudiendo_traer(store: Store) -> None:
+    piezas.marcar(store, True)
+    mazo_preferencias.guardar(store, {"no_preguntar": ["opciones"]}, ahora=AHORA)
+    h = _herr(store)
+    r = h.preferencia({"cambio": "no_preguntar", "tipo": "sino"})
+    assert not r["ok"] and mazo_preferencias.leer(store)["no_preguntar"] == ["opciones"]
+    assert h.preferencia({"cambio": "volver_a_preguntar"})["no_preguntar"] == []
+
+
 # --- el paquete no importa nada de quien lo empezó ------------------------------------------------
 
 
@@ -460,3 +556,28 @@ async def test_resolver_acepta_una_corrutina_o_un_valor() -> None:
 
     assert await resolver(a()) == {"ok": True}
     assert await resolver({"ok": False}) == {"ok": False}
+
+
+@pytest.mark.parametrize(
+    ("accion", "dicho", "ingles", "castellano"),
+    [
+        ("aceptar", "yes", None, "muy_corto"),
+        ("aceptar", "go ahead", None, "muy_corto"),
+        ("aceptar", "not sure", "muy_corto", "muy_corto"),
+        ("aceptar", "go back", "muy_corto", "muy_corto"),
+        ("elegir", "one sec", "muy_corto", "muy_corto"),
+        ("elegir", "second thoughts", "muy_corto", "muy_corto"),
+        ("descartar", "don't delete", "muy_corto", None),
+        ("descartar", "dismiss it", None, "muy_corto"),
+    ],
+)
+def test_las_palabras_inglesas_solo_valen_con_la_app_en_ingles(
+    accion: str, dicho: str, ingles: str | None, castellano: str | None
+) -> None:
+    """Si una duda corta («one sec») pasara por orden, se haría sin preguntar."""
+    assert audio_dudoso(accion, dicho) == castellano
+    i18n.fijar("en")
+    try:
+        assert audio_dudoso(accion, dicho) == ingles
+    finally:
+        i18n.fijar("es")

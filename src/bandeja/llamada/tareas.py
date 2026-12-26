@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from bandeja import bandeja, mazo_voz, uso
+from bandeja import bandeja, i18n, mazo_voz, uso
 from bandeja import mazo_plantillas as plantillas
 from bandeja.store import Store, VersionConflict
 
@@ -214,6 +214,8 @@ def cuando_dicho(instante: datetime, ahora: datetime, *, con_hora: bool = False)
     local = instante.astimezone(ZONA)
     hoy = ahora.astimezone(ZONA).date()
     d = local.date()
+    if i18n.idioma() == "en":
+        return _cuando_en(local, (d - hoy).days, con_hora)
     if d == hoy:
         base = "hoy"
     elif d == hoy + timedelta(days=1):
@@ -224,6 +226,15 @@ def cuando_dicho(instante: datetime, ahora: datetime, *, con_hora: bool = False)
         base = f"el {_NOMBRE_DIA[DIAS[d.weekday()]]} {d.day} de {MESES[d.month - 1]}"
     if con_hora or local.hour != HORA_DEFECTO or local.minute:
         base += f" a las {local.hour}" + (f":{local.minute:02d}" if local.minute else "")
+    return base
+
+
+def _cuando_en(local: datetime, dias: int, con_hora: bool) -> str:
+    """Lo mismo que `cuando_dicho` con la app en inglés: «tomorrow», «on Monday 14 December»."""
+    cerca = {0: "today", 1: "tomorrow", 2: "the day after tomorrow"}
+    base = cerca.get(dias) or f"on {local:%A} {local.day} {local:%B}"
+    if con_hora or local.hour != HORA_DEFECTO or local.minute:
+        base += f" at {local.hour}:{local.minute:02d}"
     return base
 
 
@@ -550,7 +561,7 @@ def cambiar_prioridad(store: Store, body: dict[str, Any], ahora: datetime) -> di
             version = actual["version"]
     else:
         return {"ok": False, "texto": "La tarea se estaba cambiando a la vez: dímelo otra vez."}
-    dicho = f"prioridad {nuevo}" if nuevo else "sin prioridad"
+    dicho = i18n.t("prioridad {0}").format(nuevo) if nuevo else i18n.t("sin prioridad")
     return {
         "ok": True,
         "hecho": True,
@@ -561,9 +572,8 @@ def cambiar_prioridad(store: Store, body: dict[str, Any], ahora: datetime) -> di
             "url": "/api/llamada/live/tarea",
             "body": {"accion": "prioridad", "id": tid, "nivel": previa or 0},
         },
-        "texto": (
-            f"Hecho: «{titulo_voz(t.get('title'), 60)}», ahora con {dicho}. "
-            "Di «deshaz» y vuelve a como estaba."
+        "texto": i18n.t("Hecho: «{0}», ahora con {1}. Di «deshaz» y vuelve a como estaba.").format(
+            titulo_voz(t.get("title"), 60), dicho
         ),
     }
 
@@ -579,12 +589,12 @@ def posponer_tarea(store: Store, body: dict[str, Any], ahora: datetime) -> dict[
         hasta = _instante(body["hasta"])
         if hasta is None or hasta - ahora > timedelta(days=366):
             return {"ok": False, "texto": "Esa fecha no vale."}
-        dicho = "para cuando estaba"
+        dicho = i18n.t("para cuando estaba")
     else:
         f = fecha_hablada(body.get("cuando"), ahora)
         if isinstance(f, str):
             return {"ok": False, "texto": f}
-        hasta, dicho = f[0], f"para {f[1]}"
+        hasta, dicho = f[0], i18n.t("para {0}").format(f[1])
     previa = _instante(t.get("snoozeUntil"))
     previa_iso = _iso(previa) if previa and previa > ahora else _iso(ahora)
     for _ in range(2):
@@ -608,8 +618,8 @@ def posponer_tarea(store: Store, body: dict[str, Any], ahora: datetime) -> dict[
             "url": "/api/llamada/live/tarea",
             "body": {"accion": "posponer", "id": tid, "hasta": previa_iso},
         },
-        "texto": (
-            f"Hecho: «{titulo_voz(t.get('title'), 60)}», pospuesta {dicho}. Di «deshaz» y vuelve."
+        "texto": i18n.t("Hecho: «{0}», pospuesta {1}. Di «deshaz» y vuelve.").format(
+            titulo_voz(t.get("title"), 60), dicho
         ),
     }
 
@@ -711,17 +721,20 @@ def volver(store: Store, body: dict[str, Any], ahora: datetime) -> dict[str, Any
     except (KeyError, VersionConflict):
         return {"ok": False, "texto": "Esa tarjeta ya cambió: dime otra vez cuál recuperas."}
     quedan = len(todas) - 1
-    otras = f" Hay {quedan} apartada{'s' if quedan != 1 else ''} más." if quedan and not ref else ""
-    verbo = "dejada para luego" if elegida["estado"] == "pospuesta" else "descartada"
+    otras = ""
+    if quedan and not ref:
+        mas = "Hay {0} apartada más." if quedan == 1 else "Hay {0} apartadas más."
+        otras = " " + i18n.t(mas).format(quedan)
+    verbo = i18n.t("dejada para luego" if elegida["estado"] == "pospuesta" else "descartada")
     return {
         "ok": True,
         "hecho": True,
         "key": key,
         "deshacer": deshacer,
-        "texto": (
-            f"Recuperada «{corto(elegida['titulo'], 70)}», la tenías {verbo}. "
-            f"Ya está en el Feed; di «deshaz» y vuelve a apartarse.{otras}"
-        ),
+        "texto": i18n.t(
+            "Recuperada «{0}», la tenías {1}. Ya está en el Feed; di «deshaz» y vuelve a apartarse."
+        ).format(corto(elegida["titulo"], 70), verbo)
+        + otras,
     }
 
 

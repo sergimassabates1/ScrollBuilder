@@ -5,14 +5,24 @@ import json
 import subprocess
 import sys
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from bandeja import automaticas, bandeja, ciclo, cli_tablero, i18n, planificador, runner, uso
+from bandeja import (
+    automaticas,
+    bandeja,
+    ciclo,
+    cli_tablero,
+    i18n,
+    pausas,
+    planificador,
+    runner,
+    uso,
+)
 from bandeja.cli import main
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro
@@ -55,6 +65,16 @@ class Runner:
         self.store.set("runs", rid, run, None)
         return rid
 
+    async def stop(self, session_id: str) -> int:
+        vivos = [
+            d
+            for d in self.store.list("runs")
+            if d["data"]["session"] == session_id and d["data"]["status"] == "running"
+        ]
+        for d in vivos:
+            self.store.update("runs", d["id"], {"status": "stopped"}, d["version"])
+        return len(vivos)
+
 
 def _iso(d: datetime) -> str:
     return d.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -82,6 +102,7 @@ class Mundo:
         ventanas = {
             "seven_day": {"utilization": self.semana, "resetsAt": self.renueva},
             "five_hour": {"utilization": self.cinco, "resetsAt": "2027-01-01T00:00:00Z"},
+            **self.ventanas,
         }
         at = _iso(self.ahora - timedelta(minutes=self.edad))
         doc = self.store.get("uso", "claude")
@@ -92,6 +113,7 @@ class Mundo:
     renueva: str | None = "2027-01-01T00:00:00Z"
     cinco: float = 0.1
     edad: int = 0
+    ventanas: dict[str, Any] = field(default_factory=dict)  # las de cada modelo
 
     def encender(
         self, *proyectos: str, a_la_vez: int = 1, limite: int = 70, repartir: bool = False
@@ -160,6 +182,9 @@ class Mundo:
         lane = {**self.datos(tid)["lane"], "entregada": _iso(self.ahora)}
         self.cambiar(tid, lane=lane, deliverable={"verdict": "cumple"})
         self.acabar()
+
+    def sesiones_de(self, tid: str) -> list[str]:
+        return [d["id"] for d in self.store.list("sessions") if d["data"].get("task") == tid]
 
     def sesiones(self, campo: str) -> list[str]:
         """Las tareas de las sesiones de trabajo (`task`) o de revisión (`review`), en orden."""
@@ -583,6 +608,29 @@ def test_un_chat_vivo_sobre_una_tarea_ocupa_hueco(m: Mundo) -> None:
     assert not m.pasada() and m.runner.lanzados == []
 
 
+def test_no_arranca_encima_de_un_chat_que_solo_apunta_el_lane(m: Mundo) -> None:
+    m.tarea("T-1", lane={"session": "chat", "beatAt": VIEJA})
+    m.store.set("sessions", "chat", {}, None)
+    m.store.set("runs", "rc", {"session": "chat", "status": "running"}, None)
+    m.encender("web")
+    m.pasada()
+    assert m.runner.lanzados == []
+    foto = automaticas._foto(m.store, m.ahora)
+    assert automaticas.motivo(foto, foto.tablero.tasks["T-1"], m.ahora)  # y la pantalla lo dice
+
+
+def test_un_chat_que_acabo_preguntando_en_texto_no_frena(m: Mundo) -> None:
+    m.tarea("T-1")
+    pend = {"run": "rc", "tool": "texto-rc", "enTexto": True}
+    m.store.set("sessions", "chat", {"task": "T-1", "preguntaPendiente": pend}, None)
+    paso = {"id": "texto-rc", "pregunta": [{"question": "¿Sigo?"}]}
+    run = {"session": "chat", "status": "done", "endedAt": VIEJA, "steps": [paso]}
+    m.store.set("runs", "rc", run, None)
+    m.encender("web")
+    m.pasada()
+    assert len(m.runner.lanzados) == 1
+
+
 def test_por_prioridad_y_antiguedad_repartiendo_entre_proyectos(m: Mundo) -> None:
     m.tarea("W-nueva", createdAt="2026-12-10T00:00:00Z")
     m.tarea("W-vieja", createdAt="2026-12-01T00:00:00Z")
@@ -925,3 +973,519 @@ def test_en_ingles_los_fallos_de_la_instalacion_se_reconocen(
     }
     for error, esperado in casos.items():
         assert runner.fallo_de_instalacion({"status": "failed", "error": error}) == esperado
+
+
+def test_una_pregunta_con_botones_solo_en_el_lane_dice_que_te_espera(m: Mundo) -> None:
+    m.encender("web")
+    m.tarea("T-1", lane={"bandejaSession": "chat", "beatAt": VIEJA})
+    pend = {"preguntaPendiente": {"run": "rc", "tool": "t", "at": _iso(m.ahora)}}
+    m.store.set("sessions", "chat", pend, None)
+    m.store.set("runs", "rc", {"session": "chat", "status": "done"}, None)
+    frenadas = automaticas.resumen(m.nucleo, m.ahora)["frenadas"]
+    assert [f["motivo"] for f in frenadas] == ["espera tu respuesta"]
+
+
+def _frenos(m: Mundo, **frenos: Any) -> None:
+    a = automaticas.leer(m.store)
+    automaticas.guardar(
+        m.store,
+        proyectos=list(a.proyectos),
+        a_la_vez=a.a_la_vez,
+        limite=a.limite,
+        if_version=a.version,
+        conocidos=m.nucleo.cfg.scopes,
+        **frenos,
+    )
+
+
+def test_al_llegar_al_limite_para_lo_que_corre_y_luego_sigue_solo(m: Mundo) -> None:
+    """Apagado de serie. Encendido, la tarea queda en pausa con el motivo y, al volver a haber
+    semana, sigue en la misma conversación: nada de lo hecho se pierde."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    m.semana = 0.69
+    m.pasada()
+    assert len(m.vivos()) == 1  # sin encenderlo, lo que corre acaba
+    _frenos(m, cortar=True)
+    sesion = m.vivos()[0]
+    m.pasada()
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert not m.vivos() and pausa and pausa["data"]["motivo"] == automaticas.CORTE_LIMITE
+    assert m.datos("T-1")["lastAction"]["summary"] == "En pausa: se llegó al límite semanal"
+    assert not m.pasada()
+    m.semana = 0.1
+    m.pasada()
+    assert m.vivos() == [sesion] and m.datos("T-1")["status"] == "running"
+    assert m.store.get(pausas.COLECCION, "T-1") is None
+
+
+def test_la_tarea_que_pasa_del_tope_queda_en_pausa(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, tope_tarea=1)
+    gasto = {"opus": {"output": 10}}
+    m.runner.tokens_en_vivo = lambda _sid: gasto  # type: ignore[attr-defined]
+    m.pasada()
+    m.pasada()
+    assert len(m.vivos()) == 1
+    gasto["opus"]["output"] = 50_000_000
+    m.pasada()
+    assert not m.vivos()
+    assert m.store.get(pausas.COLECCION, "T-1")["data"]["motivo"] == automaticas.CORTE_TAREA  # type: ignore[index]
+    assert not m.pasada()  # no sigue sola: se volvería a pasar
+
+
+@pytest.mark.parametrize(("por_hora_real", "arranca"), [(0.05, False), (0.0001, True)])
+def test_repartido_por_horas_mira_lo_deprisa_que_se_va(
+    m: Mundo, por_hora_real: float, arranca: bool
+) -> None:
+    m.tarea("T-1")
+    m.encender("web", repartir=True)
+    _frenos(m, por_hora=True)
+    m.renueva, m.semana = MITAD, 0.36
+    puntos = [
+        {"at": _iso(m.ahora - timedelta(hours=2)), "u": 0.36 - 2 * por_hora_real},
+        {"at": _iso(m.ahora), "u": 0.36},
+    ]
+    m.store.set("uso", "historial", {"puntos": puntos}, None)
+    assert m.pasada() is arranca
+    if not arranca:
+        d = automaticas.resumen(m.nucleo, m.ahora)
+        assert d["parado"] == automaticas.RITMO and "deprisa" in d["paradoFrase"]
+
+
+def _cortada(m: Mundo, *tids: str, a_la_vez: int = 1) -> None:
+    """Las tareas en marcha, paradas por el límite semanal, y la semana ya renovada."""
+    for tid in tids:
+        m.tarea(tid)
+    m.encender("web", a_la_vez=a_la_vez)
+    _frenos(m, cortar=True)
+    m.pasada()
+    m.semana = 0.69
+    m.pasada()
+    assert not m.vivos() and len(m.store.list(pausas.COLECCION)) == len(tids)
+    m.semana = 0.1
+
+
+def _suyo(m: Mundo, sid: str, estado: str) -> None:
+    """Un mensaje de la persona en la conversación `sid`."""
+    run = {"session": sid, "status": estado, "createdAt": _iso(m.ahora)}
+    m.store.set("runs", f"r-mio-{sid}", run, None)
+
+
+@pytest.mark.parametrize(
+    "caso",
+    [
+        "otro chat",
+        "escribiendo",
+        "la paró",
+        "later",
+        "bloqueada",
+        "start",
+        "pregunta",
+        "owner",
+        "0",
+    ],
+)
+def test_lo_cortado_no_sigue_si_no_arrancaria_de_nuevas(m: Mundo, caso: str) -> None:
+    _cortada(m, "T-1", a_la_vez=3)
+    cortada = m.sesiones_de("T-1")[0]
+    if caso == "otro chat":
+        m.store.set("sessions", "mio", {"scope": "web", "task": "T-1"}, None)
+        _suyo(m, "mio", "running")
+    elif caso == "escribiendo":
+        _suyo(m, cortada, "running")
+    elif caso == "la paró":
+        _suyo(m, cortada, "stopped")
+    elif caso == "later":
+        m.cambiar("T-1", later=True)
+    elif caso == "bloqueada":
+        m.tarea("T-9", owner="yo")
+        m.cambiar("T-1", blockedBy=["T-9"])
+    elif caso == "start":
+        m.cambiar("T-1", start="2027-06-01")
+    elif caso == "pregunta":
+        m.cambiar("T-1", question={"id": "q", "to": "yo", "text": "¿?", "at": VIEJA})
+    elif caso == "owner":
+        m.cambiar("T-1", owner="yo")
+    else:
+        m.encender("web", "blog", a_la_vez=3)
+        _frenos(m, cortar=True)
+        pct = {"pct": {"web": 0, "blog": 100}}
+        automaticas.guardar_reparto(m.store, m.nucleo.cfg, pct, m.ahora)
+    antes = len(m.runner.lanzados)
+    m.pasada()
+    m.pasada()
+    assert len(m.runner.lanzados) == antes and m.store.get(pausas.COLECCION, "T-1")
+
+
+def test_sigue_solo_con_la_cuota_del_modelo_de_su_conversacion(m: Mundo) -> None:
+    _cortada(m, "T-1")
+    sid = m.sesiones_de("T-1")[0]
+    doc = m.store.get("sessions", sid)
+    assert doc is not None
+    m.store.update("sessions", sid, {"model": "opus"}, doc["version"])
+    m.ventanas["seven_day_opus"] = {"utilization": 1.0, "resetsAt": "2027-01-01T00:00:00Z"}
+    m.pasada()
+    assert not m.vivos()
+
+
+def test_reanudada_a_mano_en_el_limite_no_se_corta_hasta_la_renovacion(m: Mundo) -> None:
+    _cortada(m, "T-1")
+    m.semana = 0.69
+    asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    m.pasada()
+    m.pasada()
+    assert len(m.vivos()) == 1
+    m.renueva = "2027-01-08T00:00:00Z"  # otra semana: el límite vuelve a valer
+    m.pasada()
+    assert not m.vivos()
+
+
+def test_una_lectura_que_baja_un_punto_no_hace_bucle(m: Mundo) -> None:
+    _cortada(m, "T-1")
+    antes = len(m.runner.lanzados)
+    for i in range(10):
+        m.semana = 0.67 if i % 2 == 0 else 0.68
+        m.pasada()
+    assert len(m.runner.lanzados) == antes
+    automaticas.guardar(
+        m.store,
+        limite=90,
+        if_version=automaticas.leer(m.store).version,
+        conocidos=m.nucleo.cfg.scopes,
+        proyectos=["web"],
+        a_la_vez=1,
+    )
+    m.pasada()
+    assert len(m.vivos()) == 1  # la persona subió el límite
+
+
+def test_al_seguir_cuenta_la_memoria_de_lo_que_ya_solto(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _cortada(m, "T-1", "T-2", "T-3", a_la_vez=3)
+    monkeypatch.setattr(automaticas, "sitio_en_el_equipo", lambda _store: (1, "ram"))
+    m.pasada()
+    assert len(m.vivos()) == 1
+
+
+def test_una_que_no_arranca_espera_cada_vez_mas_y_no_frena_a_las_demas(m: Mundo) -> None:
+    _cortada(m, "T-1", "T-2", a_la_vez=3)
+    m.runner.falla.add("T-1")
+    m.pasada()
+    assert len(m.vivos()) == 1 and m.datos("T-2")["status"] == "running"
+    lineas = len(m.datos("T-1")["timeline"])
+    m.pasada()
+    assert len(m.datos("T-1")["timeline"]) == lineas  # espera antes de volver
+    m.pasada(60)
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa and pausa["data"]["veces"] == 2
+    m.runner.falla.clear()
+    m.pasada(60)
+    assert len(m.vivos()) == 2
+
+
+@pytest.mark.parametrize("pausada_encima", [False, True])
+def test_el_tope_suma_todos_los_tramos_y_al_reanudar_a_mano_da_otro(
+    m: Mundo, pausada_encima: bool
+) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, tope_tarea=1, cortar=True)
+    vivo = {"opus": {"output": 0}}
+    m.runner.tokens_en_vivo = lambda _sid: vivo  # type: ignore[attr-defined]
+    m.pasada()
+    vivo["opus"]["output"] = 100_000  # 0,2 millones ponderados; luego cada tramo acaba
+    m.semana = 0.69
+    m.pasada()
+    for d in m.store.list("runs"):  # lo que el runner apunta al parar: 0,6 millones
+        m.store.update("runs", d["id"], {"tokens": {"opus": {"output": 300_000}}}, d["version"])
+    m.semana = 0.1
+    m.pasada()
+    assert len(m.vivos()) == 1
+    vivo["opus"]["output"] = 250_000  # 0,6 + 0,5: pasa del tope, y a la vez del límite
+    m.semana = 0.69
+    m.pasada()
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa and pausa["data"]["motivo"] == automaticas.CORTE_TAREA
+    f = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
+    assert "otro tope entero" in f["pausadaPor"]
+    m.semana = 0.1
+    for d in m.store.list("runs"):  # y lo del tramo que acaba de parar
+        m.store.update("runs", d["id"], {"tokens": {"opus": {"output": 300_000}}}, d["version"])
+    if pausada_encima:  # se pulsó «Pausar» justo cuando el tope la paraba
+        asyncio.run(automaticas.pausar(m.nucleo, "T-1", m.ahora))
+    asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora + timedelta(seconds=1)))
+    m.pasada()
+    m.pasada()
+    assert len(m.vivos()) == 1 and not m.store.get(pausas.COLECCION, "T-1")
+
+
+def test_el_limite_tambien_para_las_revisiones_y_no_las_relanza_sin_margen(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, cortar=True)
+    m.pasada()
+    m.entregar("T-1")
+    m.pasada()
+    assert len(m.vivos()) == 1 and m.sesiones("review") == ["T-1"]
+    m.semana = 0.69
+    m.pasada()
+    assert not m.vivos() and m.datos("T-1")["status"] == "running"
+    m.semana = 0.67
+    m.pasada()
+    assert not m.vivos() and m.datos("T-1")["owner"] == "web"
+    m.semana = 0.1
+    m.pasada()
+    assert len(m.vivos()) == 1 and m.sesiones("review") == ["T-1", "T-1"]
+
+
+def test_lo_que_hace_solo_lo_firma_el_codigo_y_dice_el_porcentaje_real(m: Mundo) -> None:
+    _cortada(m, "T-1")
+    m.semana = 0.69
+    m.uso()
+    d = automaticas.resumen(m.nucleo, m.ahora)
+    assert "69 %" in d["paradoFrase"] and "2 puntos antes" in d["paradoFrase"]
+    assert m.datos("T-1")["lastAction"]["by"] == "planificador"
+    f = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
+    assert f["pausadaPor"] == "En pausa: se llegó al límite semanal"
+    m.semana = 0.1
+    m.pasada()
+    assert m.datos("T-1")["lastAction"]["by"] == "planificador"
+    assert "La persona" not in m.runner.lanzados[-1][1]
+
+
+def test_si_el_servidor_muere_antes_de_arrancar_vuelve_a_la_cola_y_sigue(m: Mundo) -> None:
+    _cortada(m, "T-1")
+    m.pasada()
+    for d in m.store.list("runs"):  # como si el run de la vuelta no hubiera llegado a crearse
+        if d["data"]["status"] == "running":
+            m.store.delete("runs", d["id"], d["version"])
+    pausa = {"task": "T-1", "sessions": m.sesiones_de("T-1"), "motivo": automaticas.CORTE_LIMITE}
+    m.store.set(pausas.COLECCION, "T-1", pausa, None)
+    m.pasada(30)
+    m.pasada()
+    assert len(m.vivos()) == 1 and m.store.get(pausas.COLECCION, "T-1") is None
+
+
+def test_una_tarea_lanzada_sola_no_escribe_su_permiso_de_gasto(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    monkeypatch.setenv("BANDEJA_DB", str(m.store.path))
+    monkeypatch.setenv("BANDEJA_SESSION", m.runner.lanzados[0][0])
+    datos = json.dumps({"sinCortar": {"renueva": m.renueva, "limite": 70}})
+    assert main(["tablero", "set", "--coll", "gasto_tarea", "--id", "T-1", "--data", datos]) != 0
+    assert m.store.get("gasto_tarea", "T-1") is None
+
+
+def _pasada_de_tope(m: Mundo) -> None:
+    """T-1, parada por pasar del tope de gasto, con 2 millones en su run."""
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, tope_tarea=1)
+    m.pasada()
+    for d in m.store.list("runs"):
+        gasto = {"tokens": {"opus": {"output": 1_000_000}}}
+        m.store.update("runs", d["id"], gasto, d["version"])
+    m.pasada()
+    assert not m.vivos()
+
+
+def test_darsela_otra_vez_a_claude_tras_el_tope_da_un_tope_entero(m: Mundo) -> None:
+    _pasada_de_tope(m)
+    for claude in (False, True):
+        m.runner.reloj += timedelta(minutes=1)
+        version = m.store.get("tasks", "T-1")["version"]  # type: ignore[index]
+        automaticas.cambiar_de_manos(
+            m.store, m.nucleo.cfg, "T-1", claude=claude, if_version=version, ahora=m.ahora
+        )
+    m.pasada()
+    m.pasada()
+    assert len(m.vivos()) == 1
+
+
+def test_la_que_vuelve_a_la_cola_ya_pasada_del_tope_no_se_lanza(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, tope_tarea=1)
+    m.pasada()
+    m.acabar("failed", error="error_max_turns")  # falla habiendo gastado de más
+    for d in m.store.list("runs"):
+        gasto = {"tokens": {"opus": {"output": 1_000_000}}}
+        m.store.update("runs", d["id"], gasto, d["version"])
+    antes = len(m.runner.lanzados)
+    m.pasada(61)
+    m.pasada()
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert len(m.runner.lanzados) == antes
+    assert pausa and pausa["data"]["motivo"] == automaticas.CORTE_TAREA
+    # Al reanudarla no se le cuenta que se paró por gasto: no se paró nada suyo
+    asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    mensaje = m.runner.lanzados[-1][1]
+    assert "vuelve a leer la tarea" in mensaje and "gasto" not in mensaje
+
+
+@pytest.mark.parametrize(("usado", "sigue"), [(0.63, True), (0.64, False)])
+def test_con_limite_70_al_63_justo_sigue(m: Mundo, usado: float, sigue: bool) -> None:
+    _cortada(m, "T-1")
+    m.semana = usado
+    m.pasada()
+    assert bool(m.vivos()) is sigue
+
+
+def test_si_muere_antes_de_parar_y_vuelve_a_haber_semana_no_queda_en_pausa(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, cortar=True)
+    m.pasada()
+
+    async def muere(sid: str) -> int:
+        raise RuntimeError("se apaga")
+
+    monkeypatch.setattr(m.runner, "stop", muere)
+    m.semana = 0.69
+    m.pasada()
+    assert m.store.get(pausas.COLECCION, "T-1") and len(m.vivos()) == 1
+    m.semana = 0.1
+    m.pasada()
+    assert m.store.get(pausas.COLECCION, "T-1") is None and len(m.vivos()) == 1
+    assert m.datos("T-1")["status"] == "running"
+
+
+def test_si_el_servidor_muere_al_cortar_la_pausa_ya_esta_y_luego_sigue(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, cortar=True)
+    m.pasada()
+    parar = m.runner.stop
+
+    async def muere(sid: str) -> int:
+        await parar(sid)
+        raise RuntimeError("se apaga")
+
+    monkeypatch.setattr(m.runner, "stop", muere)
+    m.semana = 0.69
+    m.pasada()
+    assert m.store.get(pausas.COLECCION, "T-1") and m.datos("T-1")["status"] == "frontier"
+    m.semana = 0.1
+    m.pasada()
+    assert len(m.vivos()) == 1
+
+
+def _runs(m: Mundo) -> list[dict[str, Any]]:
+    return [d["data"] for d in m.store.list("runs")]
+
+
+def test_reanudar_mientras_se_corta_no_la_deja_en_pausa(m: Mundo) -> None:
+    """La pausa ya se ve antes de parar: quitada entonces, lo que paraba después no se marcaba."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    parar = m.runner.stop
+
+    async def pulsa(sid: str) -> int:
+        await automaticas.reanudar(m.nucleo, "T-1", m.ahora)
+        return await parar(sid)
+
+    m.runner.stop = pulsa  # type: ignore[method-assign]
+    sola = replace(automaticas._SOLA, antes_de_parar=True)
+    asyncio.run(pausas.pausar(m.store, m.runner, "T-1", m.ahora, reglas=sola))
+    assert m.store.get(pausas.COLECCION, "T-1") is None
+    assert [r.get("porPausa") for r in _runs(m)] == [True]
+    m.pasada()
+    assert len(m.vivos()) == 1
+
+
+def test_lo_cortado_en_una_cerrada_que_se_reabre_vuelve_a_arrancar(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, cortar=True)
+    m.pasada()
+    m.cambiar("T-1", status="done")
+    m.semana = 0.69
+    m.pasada()
+    assert not m.vivos()
+    m.cambiar("T-1", status="frontier", lane={"__delete__": True})
+    m.semana = 0.1
+    m.pasada(61)
+    assert len(m.vivos()) == 1
+
+
+def test_lo_que_corta_sobre_una_ya_pausada_se_suma_a_su_pausa(m: Mundo) -> None:
+    """Si no se apunta, al quitarla parece que ese run lo paró la persona."""
+    m.tarea("T-1")
+    m.encender("web")
+    _frenos(m, cortar=True)
+    m.pasada()
+    m.store.set(pausas.COLECCION, "T-1", {"task": "T-1", "sessions": [], "runs": []}, None)
+    m.semana = 0.69
+    m.pasada()
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa and not m.vivos() and len(pausa["data"]["runs"]) == 1
+
+
+def test_lo_que_entra_entre_apuntar_la_pausa_y_parar_tambien_se_apunta(m: Mundo) -> None:
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    m.store.set("sessions", "otra", {"task": "T-1", "createdAt": _iso(m.ahora)}, None)
+    run = {"session": "otra", "status": "running", "createdAt": _iso(m.ahora)}
+    m.store.set("runs", "r-a", run, None)
+    parar = m.runner.stop
+
+    async def entra(sid: str) -> int:
+        if m.store.get("runs", "r-tarde") is None:  # en la que aún no se ha mirado
+            otra = next(x for x in [d["id"] for d in m.store.list("sessions")] if x != sid)
+            m.store.set("runs", "r-tarde", {**run, "session": otra}, None)
+        return await parar(sid)
+
+    m.runner.stop = entra  # type: ignore[method-assign]
+    sola = replace(automaticas._SOLA, antes_de_parar=True)
+    asyncio.run(pausas.pausar(m.store, m.runner, "T-1", m.ahora, reglas=sola))
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa and "r-tarde" in pausa["data"]["runs"]
+
+
+@pytest.mark.parametrize("quien", ["persona", "apagado"])
+def test_pausar_la_que_corto_el_limite_la_deja_en_manos_de_la_persona(m: Mundo, quien: str) -> None:
+    """Decía que sí y seguía sola con semana nueva. «Apagar todo» no la toca: al encender
+    arrancaría por encima del límite."""
+    _cortada(m, "T-1")
+    if quien == "persona":
+        asyncio.run(automaticas.pausar(m.nucleo, "T-1", m.ahora))
+    else:
+        m.semana = 0.69
+        m.store.set("sessions", "chat", {"task": "T-1"}, None)
+        m.store.set("runs", "rc", {"session": "chat", "status": "running"}, None)
+        sesiones = m.store.get(pausas.COLECCION, "T-1")["data"]["sessions"]  # type: ignore[index]
+        doc = m.store.get("sessions", "chat")
+        assert doc and sesiones
+        m.store.update("sessions", "chat", {"launcher": True}, doc["version"])
+        asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+        asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa
+    if quien == "persona":
+        assert (pausa["data"]["by"], pausa["data"]["motivo"]) == ("yo", automaticas.PAUSA.motivo)
+        m.pasada()
+        assert not m.vivos()
+    else:
+        assert pausa["data"]["motivo"] == automaticas.CORTE_LIMITE and not m.vivos()[1:]
+
+
+def test_la_recien_tocada_dice_desde_cuando_podra_empezar(m: Mundo) -> None:
+    toque = m.ahora - timedelta(hours=2)
+    m.tarea("T-1", lastAction={"by": "otra-sesion", "at": _iso(toque)})
+    foto = automaticas._foto(m.store, m.ahora)
+    motivo = automaticas.motivo(foto, foto.tablero.tasks["T-1"], m.ahora)
+    libre = (toque + timedelta(hours=24)).astimezone()
+    assert motivo and f"desde las {libre:%H:%M}" in motivo

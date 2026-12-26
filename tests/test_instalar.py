@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import ClassVar
@@ -14,11 +14,12 @@ import pytest
 from bandeja import instalar
 from bandeja.auth import Auth
 from bandeja.cli import main
-from bandeja.config import Config, cargar_config, huella_instalacion
+from bandeja.config import Config, cargar_config, dir_datos, huella_instalacion
 from bandeja.permisos import reglas_git
 from bandeja.plugins import Plugins
 
 PASS = "una-contraseña-larga"
+PUERTO_OCUPADO = instalar.puerto_ocupado  # la de verdad: `conftest` la sustituye en cada test
 
 
 class Sistema:
@@ -396,6 +397,155 @@ class Puerto:
         if argv[0] == "ps":
             return subprocess.CompletedProcess(argv, 0, self.args + "\n", "")
         return subprocess.CompletedProcess(argv, 127, "", "")
+
+
+@pytest.fixture
+def ocupado(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Web]]:
+    """Un servidor de mentira hace de puerto de siempre, y `init` mira los puertos de verdad."""
+    servidores: list[Web] = []
+
+    def poner(rutas: dict[str, tuple[int, object]] | None = None) -> Web:
+        servidores.append(Web(rutas or {}))
+        monkeypatch.setattr(instalar, "puerto_ocupado", PUERTO_OCUPADO)
+        monkeypatch.setattr(instalar, "PUERTO_POR_DEFECTO", servidores[-1].puerto)
+        return servidores[-1]
+
+    yield poner
+    for s in servidores:
+        s.cerrar()
+
+
+def test_puerto_ocupado_ve_quien_escucha() -> None:
+    web = Web({})
+    try:
+        assert PUERTO_OCUPADO(web.puerto)
+    finally:
+        web.cerrar()
+    assert not PUERTO_OCUPADO(web.puerto)
+
+
+def test_init_con_el_puerto_ocupado_elige_otro_y_lo_dice(
+    equipo_sin_web: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    ajeno, salida = ocupado(), []
+    ejec = Sistema()
+    assert _init(ejec, salida, servicio=False) == 0, salida
+    puerto = cargar_config(instalar.ruta_config()).port
+    assert puerto > ajeno.puerto
+    aviso = f"El {ajeno.puerto} lo usa otro programa: este Scroll Builder va en el {puerto}"
+    assert any(aviso in x for x in salida), salida
+    cookie = cargar_config(instalar.ruta_config()).cookie
+    assert re.fullmatch(r"bandeja_sesion_[a-z]{8}", cookie), cookie
+    assert any(f"http://127.0.0.1:{puerto}" in x for x in salida), salida
+
+
+def test_el_servicio_y_el_navegador_usan_el_puerto_elegido(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    monkeypatch.setattr(instalar, "hay_escritorio", lambda s: True)
+    abiertas: list[str] = []
+    monkeypatch.setattr(instalar, "abrir_navegador", lambda s, url: abiertas.append(url))
+    ajeno = ocupado()
+    # `equipo` contesta la web y la huella; la del puerto de siempre es de otro.
+    mia = instalar.salud_de
+    monkeypatch.setattr(instalar, "salud_de", lambda p: None if p == ajeno.puerto else mia(p))
+    assert _init(Sistema(), [], abrir=True) == 0
+    puerto = cargar_config(instalar.ruta_config()).port
+    assert puerto != ajeno.puerto
+    assert abiertas == [f"http://127.0.0.1:{puerto}"]
+
+
+def test_el_puerto_de_esta_misma_instalacion_no_se_cambia(
+    equipo_sin_web: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    """Se borró la config con su servicio en marcha: al reinstalar sigue en su puerto."""
+    huella = huella_instalacion(dir_datos())
+    mia = ocupado(
+        {
+            "/api/yo": (401, {}),
+            "/api/salud": (200, {"bandeja": True, "instalacion": huella}),
+        }
+    )
+    ruta = equipo_sin_web / "config.toml"
+    assert instalar.puerto_para_instalar(ruta, Puerto(None, "")) == (mia.puerto, True)
+
+
+def test_una_config_que_ya_existe_no_cambia_de_puerto(
+    equipo_sin_web: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    ajeno = ocupado()
+    ruta = instalar.ruta_config()
+    ruta.parent.mkdir(parents=True)
+    texto = f"port = {ajeno.puerto}\n"
+    ruta.write_text(texto, encoding="utf-8")
+    salida: list[str] = []
+    _init(Sistema(), salida, servicio=False)
+    assert ruta.read_text(encoding="utf-8") == texto
+    assert not any("lo usa otro programa" in x for x in salida), salida
+
+
+def test_la_cookie_propia_se_queda_y_el_login_la_busca(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    buscadas: list[str] = []
+
+    def login(puerto: int, usuario: str, password: str, galleta: str) -> instalar.Comprobacion:
+        buscadas.append(galleta)
+        return instalar.Comprobacion("login", "ok", "ok")
+
+    monkeypatch.setattr(instalar, "probar_login", login)
+    ajeno = ocupado()
+    mia = instalar.salud_de
+    monkeypatch.setattr(instalar, "salud_de", lambda p: None if p == ajeno.puerto else mia(p))
+    assert _init(Sistema(), []) == 0
+    antes = instalar.ruta_config().read_text(encoding="utf-8")
+    assert buscadas == [cargar_config(instalar.ruta_config()).cookie] != ["bandeja_sesion"]
+    assert _init(Sistema(), []) == 0
+    assert instalar.ruta_config().read_text(encoding="utf-8") == antes
+
+
+def test_en_el_puerto_de_siempre_la_cookie_no_cambia(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    salida: list[str] = []
+    assert _init(Sistema(), salida) == 0
+    assert cargar_config(instalar.ruta_config()).cookie == "bandeja_sesion"
+    assert "cookie =" not in instalar.ruta_config().read_text(encoding="utf-8")
+    assert not any("sin su config" in x for x in salida), salida
+
+
+def test_sin_config_pero_con_la_suya_en_marcha_en_otro_puerto_lo_mantiene(
+    equipo_sin_web: Path, monkeypatch: pytest.MonkeyPatch, ocupado: Callable[..., Web]
+) -> None:
+    huella = huella_instalacion(dir_datos())
+    mia = ocupado(
+        {
+            "/api/yo": (401, {}),
+            "/api/salud": (200, {"bandeja": True, "instalacion": huella}),
+        }
+    )
+    # El de siempre está libre; la suya escucha uno más arriba.
+    monkeypatch.setattr(instalar, "PUERTO_POR_DEFECTO", mia.puerto - 1)
+    monkeypatch.setattr(instalar, "puerto_ocupado", lambda p: p == mia.puerto)
+    ruta = equipo_sin_web / "config.toml"
+    assert instalar.puerto_para_instalar(ruta, Puerto(None, "")) == (mia.puerto, True)
+
+
+def test_si_habia_un_servicio_en_marcha_sin_config_lo_dice(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    unidad = instalar.ruta_unidad()
+    unidad.parent.mkdir(parents=True)
+    unidad.write_text("ExecStart=/x -m bandeja serve\n", encoding="utf-8")
+    salida: list[str] = []
+    assert _init(Sistema(), salida) == 0
+    assert any("sin su config: ahora va en el 8790" in x for x in salida), salida
 
 
 @pytest.fixture

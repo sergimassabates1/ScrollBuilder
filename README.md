@@ -25,7 +25,8 @@ signed in with your own account. Read [Security and privacy](#security-and-priva
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-It asks for a username and a password and opens the app. Prefer to read the script first, or install
+It asks for a username and a password and opens the app, which offers to find your projects and, with
+Claude, propose goals for one of them. Prefer to read the script first, or install
 by hand? [Here is how](docs/guide.md#install). To use it from your phone, your computer stays on at
 home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 

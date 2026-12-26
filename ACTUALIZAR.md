@@ -48,8 +48,27 @@ datos no cambian.
 6. **No reinicies el servicio tú.** Esta misma tarea corre dentro de Scroll Builder: reiniciarlo corta tu
    propia sesión. Termina con el aviso «Listo; reinicia Scroll Builder (Linux: `systemctl --user restart bandeja`; Mac:
    `launchctl kickstart -k gui/$(id -u)/com.bandeja.serve`) y recarga la página», y la persona lo hace cuando quiera.
-7. **Vuelta atrás** (si algo sale mal): antes, apaga en Reportes los **diarios** (una versión anterior a la 0.9.0 no los conoce; si la nueva no arranca y los tenías encendidos, vuelve a poner la carpeta de datos de la copia del paso 2) y, si tienes tareas automáticas encendidas, apágalas o revisa sus topes: la anterior tampoco conoce el máximo, el techo de la semana ni el reparto propios, y podría gastar más; después, `git switch -c vuelta antes-de-<versión nueva>`, reinstalar
-   (`uv tool install --editable --force .`, o `'.[voz]'` si usas el dictado local), reiniciar. Los datos de la copia del paso 2 siguen ahí.
+7. **Vuelta atrás** (si algo sale mal). **Antes de cambiar de versión**, con la nueva todavía en marcha:
+   - quita de `extensiones`, en tu `config.toml`, lo que la versión anterior no tenga, o no arranca:
+     `"bandeja.autonomia_ext:extension"` si vuelves a una anterior a la 0.10.0, y además
+     `"bandeja.consumo_ext:extension"` si es anterior a la 0.9.0;
+   - si añadiste `leer_cuota` a tu `config.toml` y vuelves a una anterior a la 0.10.0, quita esa línea, o no arranca;
+   - apaga en Reportes los **diarios** (una versión anterior a la 0.9.0 no los conoce; si la nueva no arranca y los
+     tenías encendidos, vuelve a poner la carpeta de datos de la copia del paso 2);
+   - si tienes tareas automáticas encendidas, apágalas o revisa sus topes: una anterior a la 0.9.0 tampoco conoce el
+     máximo, el techo de la semana ni el reparto propios, y podría gastar más;
+   - si vuelves a una anterior a la 0.10.0, tampoco tienes los tres frenos nuevos (repartir por horas, parar al llegar
+     al límite y tope por tarea): apaga antes las tareas automáticas o baja sus topes.
+
+   Después, `git switch -c vuelta antes-de-<versión nueva>`, reinstala (`uv tool install --editable --force .`, o
+   `'.[voz]'` si usas el dictado local) y reinicia. Por último, **reanuda a mano** (en la ficha de la tarea) lo que un
+   freno de gasto dejó en pausa: la versión anterior no lo sigue sola. Los datos de la copia del paso 2 siguen ahí.
+
+   **Si lo instalaste con la orden del README** (no tienes clon ni etiqueta): haz primero lo de la lista de arriba y
+   después, en una terminal, pide la versión a la que vuelves (por ejemplo `v0.9.0`):
+   `curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | BANDEJA_VERSION=v0.9.0 sh`.
+   Cambia el programa y reinicia; tu configuración y tus datos se quedan como estén. Si eres el Claude que corre
+   dentro de Scroll Builder, no la ejecutes: dale la orden a la persona.
 
 ## Informe final (corto)
 Versión de antes y de ahora · 3 novedades que le interesan a esta persona · conflictos resueltos (y
