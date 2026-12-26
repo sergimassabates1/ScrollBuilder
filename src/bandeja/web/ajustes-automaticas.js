@@ -49,10 +49,21 @@
       }, `${v} %`)));
   }
 
+  // Solo en los encendidos: en uno apagado no arranca nada, ni prioritario ni no
+  function segmentoPrioritario(p) {
+    return h("div", { class: "seg", role: "radiogroup", "aria-label": `Qué tareas empiezan solas en ${p.nombre}` },
+      ...[[false, "Todas"], [true, "Solo lo prioritario"]].map(([v, rotulo]) => h("button", {
+        type: "button", role: "radio", class: v === p.soloPrioritario ? "on" : "", "aria-checked": String(v === p.soloPrioritario),
+        "aria-disabled": String(S.guardando), onclick: () => {
+          if (v !== p.soloPrioritario) mandar("/api/automaticas/prioritario", "PUT", { scope: p.id, activo: v }, { clave: `prioritario:${p.id}`, nombre: p.nombre });
+        },
+      }, rotulo)));
+  }
+
   function fila(p) {
     return h("li", { class: "au-fila" },
       h("span", { class: "au-punto", style: p.color ? `background:${p.color}` : "" }),
-      h("span", { class: "au-txt" }, h("b", {}, p.nombre), h("small", {}, listas(p))),
+      h("span", { class: "au-txt" }, h("b", {}, p.nombre), h("small", {}, listas(p)), p.activo ? segmentoPrioritario(p) : null),
       h("button", {
         type: "button", role: "switch", class: "au-sw" + (p.activo ? " on" : ""), "aria-checked": String(p.activo),
         "aria-label": `Tareas automáticas en ${p.nombre}`, "aria-disabled": String(S.guardando), onclick: () => alternar(p.id),
@@ -383,6 +394,7 @@
       h("ul", { class: "au-lista" }, ...d.proyectos.map(fila)),
       h("p", { class: "au-nota" }, "Solo hace las tareas cuyo responsable es Claude: abre una y pulsa «Que la haga Claude»."),
       h("p", { class: "au-nota" }, "En cada proyecto van primero las de más prioridad; a igualdad, la de fecha límite más cercana y luego la más antigua."),
+      d.proyectos.some((p) => p.activo && p.soloPrioritario) ? h("p", { class: "au-nota" }, "«Solo lo prioritario»: empiezan solas las urgentes y las altas, y las que hacen falta para llegar a ellas.") : null,
       reparto(d),
       h("div", { class: "au-opcion" }, h("span", {}, "A la vez"),
         selectorALaVez(d)),
@@ -533,7 +545,7 @@
     };
     SBAJ.cambios = (lista) => {
       cambiosAj.call(SBAJ, lista);
-      const suyo = lista.some(([c, id]) => (c === "config" && /^(automaticas|bloqueos|relleno|concurrencia|apagado)/.test(String(id))) || c === "directivas" || c === "goals" || c === "tasks" || c === "runs" || c === "uso");
+      const suyo = lista.some(([c, id]) => (c === "config" && /^(automaticas|bloqueos|niveles|relleno|concurrencia|apagado)/.test(String(id))) || c === "directivas" || c === "goals" || c === "tasks" || c === "runs" || c === "uso");
       if (!suyo || !toca() || S.guardando || S.pendiente || !nodo.isConnected) return;
       S.pendiente = setTimeout(() => { S.pendiente = null; cargar(); }, 2000); // un run escribe a cada paso
     };

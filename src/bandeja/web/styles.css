@@ -2366,6 +2366,10 @@ a.vis-medio{cursor:pointer}
 .au-punto{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
 .au-txt{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13.5px;overflow-wrap:anywhere}
 .au-txt b{font-weight:500}
+.au-txt .seg{width:fit-content;margin:4px 0 8px}
+.au-txt .seg button{min-height:44px;font-size:13px}
+.au-fila:has(.au-txt .seg){align-items:flex-start;padding-top:6px}
+.au-fila:has(.au-txt .seg) .au-punto{margin-top:6px}
 .au-txt small,.au-opcion small{font-size:12px;color:var(--muted)}
 .au-sw{display:inline-flex;align-items:center;justify-content:flex-end;width:44px;height:44px;flex:none;padding:0;border:0;background:transparent;cursor:pointer}
 .au-pista{display:block;width:34px;height:20px;border:1px solid var(--faint);border-radius:999px;background:var(--bg);padding:2px;transition:background-color .15s}

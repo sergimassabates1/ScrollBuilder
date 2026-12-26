@@ -237,6 +237,29 @@ def _actor_ajeno(
     return por not in neutrales(task.get("scope"))
 
 
+PRIORITARIA = 2  # 1 (urgente) o 2 (alta); 3, 4 o sin prioridad es secundaria
+_ABIERTAS = ("pending", "frontier", "blocked-question", "running")
+
+
+def es_prioritaria(task: Mapping[str, Any]) -> bool:
+    p = task.get("priority")
+    return type(p) is int and p <= PRIORITARIA
+
+
+def desbloquean_prioritaria(tasks: Mapping[str, Mapping[str, Any]]) -> set[str]:
+    """Las que alguna prioritaria abierta espera (directa o en cadena): con «solo lo prioritario»
+    también arrancan, o la prioritaria no empezaría nunca."""
+    frontera = [i for i, t in tasks.items() if es_prioritaria(t) and estado(t) in _ABIERTAS]
+    vistas: set[str] = set()
+    while frontera:
+        espera = tasks.get(frontera.pop(), {}).get("blockedBy")
+        for b in espera if isinstance(espera, list) else []:
+            if isinstance(b, str) and b not in vistas and b in tasks:
+                vistas.add(b)
+                frontera.append(b)
+    return vistas
+
+
 # En qué grupo cae una tarea que no está lista, para contarlas en una línea
 ESPERA_OTRA = "espera_otra"
 MAS_TARDE = "mas_tarde"
