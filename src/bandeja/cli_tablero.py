@@ -384,7 +384,9 @@ def _comprobar_frenos(store: Store, writes: list[Any], propias: set[Any]) -> Non
             i: _frenos(vista, pausa, t)
             | (
                 {"solo lo prioritario"}
-                if t.get("scope") in solo_prio and not es_prioritaria(t) and i not in libres
+                if str(t.get("scope") or "") in solo_prio
+                and not es_prioritaria(t)
+                and i not in libres
                 else set()
             )
             for i, t in tasks.items()
