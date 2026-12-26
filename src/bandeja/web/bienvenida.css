@@ -148,6 +148,7 @@ img.bv-logo{border:1px solid var(--line)}
   .bv-hallados{min-height:184px;margin-top:var(--e2)}
   .bv-hallado{min-height:60px}
   .bv-logo,.bv-cuerpo>.bv-logo{width:96px;height:96px}
+  .bv-proyectos>.bv-sub+*{margin-top:var(--e1)}
   .bv-pie{padding-top:var(--e2);gap:0}
 }
 

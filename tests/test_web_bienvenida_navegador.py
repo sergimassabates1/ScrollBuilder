@@ -231,7 +231,7 @@ def test_el_recorrido_entero(
     assert [titulo, porque] == [paso["titulo"], paso["porque"]]
 
 
-@pytest.mark.parametrize("ancho", [390, 1280])
+@pytest.mark.parametrize("ancho", [375, 390, 1280])
 @pytest.mark.parametrize("cuantos", [5, 6, 12])
 def test_elegir_entre_muchos_proyectos(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cuantos: int, ancho: int
@@ -249,6 +249,7 @@ def test_elegir_entre_muchos_proyectos(
     assert res["hallados"].startswith(f"{cuantos} proyectos")
     assert res["titulo"] == "Selecciona 1 proyecto"
     assert res["vistos"] == cuantos and res["filas"] == 5
+    assert res["sobra"] == 0
     if cuantos == 5:
         assert res["controles"] == 0
         return
@@ -436,6 +437,8 @@ def test_dos_proyectos_seguidos_y_respuestas_tardias(
     assert res["tarde"].startswith("¿Analizo") and "blog" not in res["tarde"].lower()
     assert res["seguir"] == 0
     assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
+    assert res["ruta"] == "~/notas"
+    assert res["repite"] == ["Buscando lo que ya tienes…", True]
 
 
 def test_si_aceptar_falla_siempre_hay_salida(

@@ -8,6 +8,7 @@
   devuelve lo mismo que el GET.
 - `PUT /api/automaticas/subir` `{veces}` (0, 1, 3 o 5 por semana) y `PUT /api/tareas/{id}/modelo`
   `{modelo|null}` (`bandeja.modelo_tarea`): el primero devuelve lo del GET; el segundo, la ficha.
+- `PUT /api/automaticas/prioritario` `{scope, activo}`: solo lo prioritario en ese proyecto.
 - `POST /api/tareas/{id}/quien`: `{if_version, claude}`, «Que la haga Claude» o «La hago yo» en la
   ficha; devuelve la tarea.
 - `GET /api/tareas/{id}/quien`: `automaticas.ficha`, para la ficha.
@@ -165,6 +166,16 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return JSONResponse(await asyncio.to_thread(la_ficha, tid))
 
     @protegido(True)
+    async def prioritario(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        body = await leer_json(request)
+        if not isinstance(activo := body.get("activo"), bool):
+            raise ValueError("activo: sí o no")
+        scope = proyecto(body.get("scope"))
+        bloqueos.fijar_prioritarias(nucleo.store, scope, activo, ahora(), "yo")
+        return JSONResponse(await vista())
+
+    @protegido(True)
     async def relleno(request: Request) -> Response:
         solo_sin_otro_lanzador()
         directivas.guardar_relleno(nucleo.store, await leer_json(request), ahora(), "yo")
@@ -214,6 +225,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         Route("/api/automaticas", ver),
         Route("/api/automaticas/pausa", pausa, methods=["PUT"]),
         Route("/api/automaticas/reparto", repartir, methods=["PUT"]),
+        Route("/api/automaticas/prioritario", prioritario, methods=["PUT"]),
         Route("/api/automaticas/relleno", relleno, methods=["PUT"]),
         Route("/api/automaticas/apagado", apagar, methods=["PUT"]),
         Route("/api/automaticas/concurrencia", ajustar, methods=["PUT"]),

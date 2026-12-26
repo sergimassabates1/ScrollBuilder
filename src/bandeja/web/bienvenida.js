@@ -22,7 +22,7 @@
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
+    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
     animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
@@ -490,7 +490,7 @@
     const vistos = instalados();
     const c = claude();
     // La última también se ve un momento antes de cambiar el título.
-    const buscando = V.agentes === null || V.resueltas <= vistos.length || !!V.ritmo;
+    const buscando = V.agentes === null || V.lista === null || V.resueltas <= vistos.length || !!V.ritmo;
     const hay = !!V.lista && V.lista.length > 0;
     let cabeza;
     if (buscando) cabeza = titulo("Buscando lo que ya tienes…", "Miro en tu ordenador. Son unos segundos.");
@@ -502,7 +502,7 @@
       logo, ...cabeza,
       h("div", { class: "bv-hallados" }, h("ul", { class: "bv-filas", "aria-label": "Lo que hay en tu ordenador" },
         ...(V.resueltas ? vistos.slice(0, V.resueltas).map(filaAgente) : [hallado("agentes", "terminal", "Buscando tu cuenta…", "", null)]),
-        filaProyectos(V.agentes === null || V.resueltas <= vistos.length))),
+        filaProyectos(V.agentes === null || V.lista === null || V.resueltas <= vistos.length))),
       h("p", { class: "bv-oculto", role: "status" }, buscando ? "" : "Búsqueda terminada."),
     ], [
       boton("Elegir un proyecto", aLaLista, { pri: true, f: /*id*/"elegir", apagado: buscando }),
@@ -571,8 +571,8 @@
 
   function proyectos() {
     const vacia = !!V.lista && !V.lista.length;
-    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.texto });
-    caja.addEventListener("input", () => { V.texto = caja.value; });
+    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
+    caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
     const campo = h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: vacia, f: /*id*/"usar" }));
     const otra = vacia ? campo : h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"), campo);

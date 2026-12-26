@@ -562,6 +562,7 @@ class _Foto:
     relleno: bool
     en_pausa: set[str]  # las que tienen un documento `pausas/<tarea>`
     ilegibles: list[Doc]  # directivas guardadas que no se entienden
+    solo_prio: frozenset[str] = frozenset()  # proyectos con «solo lo prioritario»
     sin_parte: frozenset[str] = frozenset()  # encendidos a 0 % en el reparto (`_sin_parte`)
     gasto: dict[datetime, list[tuple[str, str | None, float]]] = field(default_factory=dict)
 
@@ -569,6 +570,10 @@ class _Foto:
     def presencia(self) -> atascos.Presencia:
         """Quién hay detrás de cada tarea, leído una vez por foto."""
         return atascos.Presencia(self.store)
+
+    @cached_property
+    def desbloqueadoras(self) -> set[str]:
+        return tareas.desbloquean_prioritaria(self.tablero.tasks)
 
     @cached_property
     def tope_tarea(self) -> int:
@@ -715,6 +720,7 @@ def _foto(store: Store, ahora: datetime) -> _Foto:
         directivas.relleno(store, ahora)["activo"],
         en_pausa,
         ilegibles,
+        bloqueos.solo_prioritarias(store),
     )
 
     # Lo que paró no se relanza solo. Ni se abre otra sesión sobre una conversación viva.
@@ -792,6 +798,12 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
         metas = sorted(foto.vista.foco(str(task.get("scope"))))
         nombres = ", ".join(f"«{foto.vista.titulo(g)}»" for g in metas)
         return i18n.t("este proyecto está centrado en {0}").format(nombres), tareas.APARCADA
+    if (
+        task.get("scope") in foto.solo_prio
+        and not tareas.es_prioritaria(task)
+        and task["id"] not in foto.desbloqueadoras
+    ):
+        return i18n.t("este proyecto va solo con lo prioritario"), tareas.APARCADA
     if foto.presencia.corriendo(task):  # un chat que solo consta en su `lane`
         return i18n.t("alguien la está trabajando"), tareas.OTRA_CAUSA
     if foto.presencia.con_chat(task):  # sin nada corriendo: falta la respuesta de la persona
@@ -2819,6 +2831,7 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
                 "activo": sid in activos,
                 "listas": listas.get(sid, 0),
                 "tuyas": tuyas.get(sid, 0),
+                "soloPrioritario": sid in foto.solo_prio,
             }
             for sid, s in cfg.scopes.items()
         ],

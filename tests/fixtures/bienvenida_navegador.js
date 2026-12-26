@@ -127,6 +127,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     const foco = () => p.evaluate(() => document.activeElement.getAttribute("data-f"));
     const vistos = new Set(await nombres());
     await foto("lista-1");
+    out.sobra = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
     if (out.controles) {
       // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
       const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
@@ -476,6 +477,28 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="ruta"]').fill("~/notas");
     await p.waitForTimeout(2600);
     out.escribiendo = [await titulo(), await p.locator('[data-f="ruta"]').inputValue(), await p.evaluate(() => document.activeElement.dataset.f)];
+    // Una carpeta mal escrita se puede corregir al volver.
+    await p.locator('[data-f="usar"]').click();
+    await p.locator('[data-f="analizar"]').waitFor();
+    await p.locator('[data-f="atras"]').click();
+    out.ruta = await p.locator('[data-f="ruta"]').inputValue();
+    // La búsqueda falla, se repite y vuelve atrás antes de que acabe.
+    await p.route("**/api/bienvenida/proyectos", (r) => r.abort());
+    await p.unroute("**/api/bienvenida?scope=*");
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="atras"]').click(); // de los objetivos a la marca, y de ahí a la lista
+    await p.locator('[data-f="buscar"]').waitFor();
+    await p.unroute("**/api/bienvenida/proyectos");
+    let acaba;
+    const lenta = new Promise((ok) => { acaba = ok; });
+    await p.route("**/api/bienvenida/proyectos", async (r) => { const x = await r.fetch(); await lenta; await r.fulfill({ response: x }); });
+    await p.locator('[data-f="buscar"]').click();
+    await p.locator('[data-f="atras"]').click();
+    out.repite = [await titulo(), await p.locator('[data-f="elegir"]').isDisabled()];
+    acaba();
+    await p.locator('[data-f="elegir"]:enabled').waitFor();
   }
 
   if (caso === "pestanas") {
