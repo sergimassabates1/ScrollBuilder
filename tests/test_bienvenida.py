@@ -883,3 +883,35 @@ def test_sin_logo_se_dibuja_uno_y_se_puede_pedir_otro(tmp_path: Path) -> None:
 
     asyncio.run(recorrido())
     assert _estado(repo) == ""
+
+
+def test_si_la_marca_se_atasca_o_revienta_los_objetivos_salen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path / "web", {"README.md": "# Rutas\n\nRutas a pie.\n"})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    monkeypatch.setattr("bandeja.bienvenida.ESPERA_MARCA_S", 0.05)
+
+    class Mal:
+        def __init__(self, revienta: bool) -> None:
+            self.revienta = revienta
+
+        async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str:
+            if sistema != SISTEMA_MARCA:
+                return json.dumps(PROPUESTA)
+            if self.revienta:
+                raise RuntimeError("no va")
+            await asyncio.sleep(30)
+            return ""
+
+    async def con(revienta: bool) -> str:
+        motor = Bienvenida(Store(tmp_path / f"{revienta}.db"), cfg, Mal(revienta))
+        motor.analizar("web")
+        await asyncio.wait_for(motor.esperar("web"), 5)
+        a = motor.leer("web")
+        assert a is not None
+        return str(a["estado"])
+
+    assert asyncio.run(con(True)) == "listo" and asyncio.run(con(False)) == "listo"

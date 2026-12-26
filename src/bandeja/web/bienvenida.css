@@ -7,7 +7,7 @@
 .bv h1{font-size:var(--letra-6);font-weight:600;line-height:1.08;letter-spacing:-.03em;text-wrap:balance;overflow-wrap:anywhere}
 .bv h1:focus{outline:none}
 .bv :focus-visible{border-radius:var(--radio-control)} /* el foco de la app lo cambia a 4 px */
-.bv-casilla input:focus-visible{border-radius:var(--e1)}
+.bv-casilla input:focus-visible{border-radius:50%}
 .bv-cab{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--e3);min-height:var(--e6);padding:env(safe-area-inset-top,0px) var(--e4) 0}
 .bv-cab .bv-enlace:last-child{margin-left:auto}
 /* El cuerpo ocupa lo suyo y el botón va detrás; si no cabe, se desplaza el cuerpo y el botón sigue a la vista. El hueco de
@@ -26,6 +26,7 @@
 .bv-error{color:var(--peligro-texto);font-weight:600}
 .bv-oculto{position:absolute;width:1px !important;height:1px;overflow:hidden;clip-path:inset(50%)}
 .bv-boton,.bv-enlace{font:inherit;cursor:pointer;min-height:44px}
+a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-boton{min-width:240px;min-height:48px;padding:var(--e2) var(--e4);border:0;border-radius:var(--radio-control);font-size:var(--letra-3);font-weight:600}
 .bv .bv-boton,.bv-posts .bv-boton{background:var(--accent);color:var(--on-accent)} /* el Feed pinta sus botones por su cuenta */
 .bv-boton:hover:not(:disabled){filter:brightness(1.07)}
@@ -48,7 +49,8 @@
 
 /* 1. Lo encontrado. */
 .bv-app{width:80px !important;height:80px;margin-bottom:var(--e2);border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line)}
-.bv-inicio .bv-filas{max-width:480px;margin-top:var(--e3)}
+/* Alto para tres filas desde el principio: nada salta al encontrar la siguiente. */
+.bv-hallados{min-height:220px;margin-top:var(--e3)}
 .bv-hallado{display:flex;align-items:center;gap:var(--e3);min-height:72px;padding:var(--e2) var(--e3)}
 .bv-h-texto{flex:1;min-width:0;display:flex;flex-direction:column}
 .bv-h-texto b{font-size:var(--letra-3);font-weight:500}
@@ -61,7 +63,7 @@
 
 /* 2. Elegir proyecto. */
 .bv-proyectos>h1,.bv-objetivos>h1{font-size:var(--letra-5);letter-spacing:-.02em}
-.bv-proyectos>.bv-sub+*,.bv-objetivos>.bv-sub+*{margin-top:var(--e2)}
+.bv-proyectos>.bv-sub+*,.bv-objetivos>.bv-sub+*{margin-top:var(--e3)}
 .bv-buscando{display:flex;align-items:center;justify-content:center;gap:var(--e2);min-height:120px;color:var(--muted)}
 .bv-proyecto{display:flex;width:100%;gap:var(--e3);align-items:center;justify-content:space-between;min-height:60px;padding:var(--e2) var(--e3);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .bv-proyecto:hover,.bv-proyecto:focus-visible{background:var(--hover)}
@@ -70,7 +72,8 @@
 .bv-p-nombre b{font-size:var(--letra-3);font-weight:500}
 .bv-p-nombre b,.bv-p-nombre small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bv-proyecto small,.bv-proyecto .bv-p-dato{font-size:var(--letra-1);color:var(--muted)}
-.bv-proyecto .bv-p-dato{flex:none;align-items:flex-end}
+.bv-proyecto small{font-family:var(--mono)}
+.bv-proyecto .bv-p-dato{flex:none}
 /* La lista paginada no cambia de alto: filas fijas y hueco para cinco, haya las que haya. */
 .bv-lista{display:flex;flex-direction:column;gap:var(--e2)}
 .bv-lista .bv-proyecto{height:60px}
@@ -78,7 +81,7 @@
 .bv-cuantos{font-size:var(--letra-1)}
 .bv-paginas{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);color:var(--muted);font-variant-numeric:tabular-nums}
 .bv-paginas [aria-disabled="true"]{opacity:.4;cursor:default}
-.bv-otra>div{display:flex;flex-direction:column;align-items:center;gap:var(--e2)}
+.bv-carpeta{display:flex;flex-direction:column;align-items:center;gap:var(--e2)}
 .bv-ruta{width:100%;min-width:0;min-height:44px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);color:inherit;font:inherit;font-size:var(--letra-3)}
 
 /* 5. La marca: manda la del proyecto. */
@@ -90,20 +93,23 @@ img.bv-logo{border:1px solid var(--line)}
 .bv-dibujo .bv-enlace{color:var(--accent)}
 .bv-rotulo{font-size:var(--letra-2);font-weight:500;color:var(--muted)}
 .bv-colores{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--e2)}
-.bv-color{display:block;width:var(--e5);height:var(--e5);border-radius:50%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35)}
+.bv-color{display:block;width:var(--e5);height:var(--e5);border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 28%,transparent)}
+.bv-marca .bv-colores{margin-top:var(--e2)}
 
 /* 6. Los objetivos. La lista lleva las dos clases; el cuerpo, solo la segunda. */
 .bv-cuerpo.bv-objetivos>*{max-width:640px}
-.bv-objetivo{display:flex;gap:var(--e2);align-items:flex-start;padding:var(--e3) var(--e3) var(--e2) var(--e2)}
+.bv-objetivo{display:flex;gap:var(--e2);align-items:flex-start;padding:var(--e3) var(--e3) 0 var(--e2)}
 .bv-casilla{flex:none;width:44px;height:44px;margin-top:-11px;display:grid;place-items:center;cursor:pointer}
-.bv-casilla input{width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.bv-casilla input{appearance:none;width:20px;height:20px;margin:0;display:grid;place-items:center;border:1px solid var(--muted);border-radius:50%;background:none;cursor:pointer}
+.bv-casilla input:checked{border-color:var(--accent);background:var(--accent)}
+.bv-casilla input:checked::after{content:"";width:5px;height:9px;margin-top:-2px;border:solid var(--on-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .bv-o-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--e1);overflow-wrap:anywhere}
 .bv-o-texto b{font-size:var(--letra-3);font-weight:600;line-height:1.35}
 .bv-objetivo.sin .bv-o-texto b{color:var(--muted);text-decoration:line-through}
 .bv-porque{color:var(--muted)}
 .bv-o-pie{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--e2);color:var(--muted)}
 .bv-o-pie small{font-size:var(--letra-1)}
-.bv-o-pie .bv-enlace{min-height:32px;font-size:var(--letra-1);color:var(--accent)}
+.bv-o-pie .bv-enlace{color:var(--accent)}
 .bv .bv-ver{display:none}
 
 .bv-emerge{animation:bv-emerge .24s ease-out both}
@@ -129,7 +135,8 @@ img.bv-logo{border:1px solid var(--line)}
   .bv-pie .bv-boton{width:100%;max-width:480px}
   .bv-objetivo{padding:var(--e2) var(--e2) 0 0}
   .bv-casilla{margin-top:-11px}
-  .bv-porque{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .bv-o-texto{gap:0}
+  .bv-porque{display:none}
   .bv .abierto .bv-porque{display:block}
   .bv .bv-ver{display:inline-block}
 }
@@ -138,7 +145,7 @@ img.bv-logo{border:1px solid var(--line)}
 @media (max-width: 760px) and (max-height: 720px){
   .bv-cuerpo{gap:var(--e2)}
   .bv-app{width:56px !important;height:56px;margin-bottom:0}
-  .bv-inicio .bv-filas{margin-top:var(--e2)}
+  .bv-hallados{min-height:184px;margin-top:var(--e2)}
   .bv-hallado{min-height:60px}
   .bv-logo,.bv-cuerpo>.bv-logo{width:96px;height:96px}
   .bv-pie{padding-top:var(--e2);gap:0}

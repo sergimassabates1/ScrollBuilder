@@ -17,7 +17,7 @@ sin cifrar: no escribas ahí nada secreto.
 
 En una instalación sin proyectos ni conversaciones, lo primero que sale es la bienvenida:
 
-1. **Lo que ya tienes**: al abrirse busca sola tus agentes (Claude Code, Codex…) y tus proyectos: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). Nada de esto sale de tu ordenador. Sin Claude Code, o sin su sesión iniciada, te dice qué hacer; puedes seguir sin él, pero no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
+1. **Lo que ya tienes**: al abrirse busca sola tus agentes (Claude Code, Codex…) y tus proyectos: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). La búsqueda se hace en tu ordenador y sus resultados no se envían a nadie más. Sin Claude Code, o sin su sesión iniciada, te dice qué hacer; puedes seguir sin él, pero no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
 2. **Selecciona 1 proyecto** de la lista, o escribe la ruta en **Otra carpeta…**.
 3. **El permiso**: qué se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan, cuenta en el consumo de ese proyecto y no cambia nada en él.
 4. **Tu marca**: logo, nombre, colores y qué es. Si no tiene, Claude te propone una.

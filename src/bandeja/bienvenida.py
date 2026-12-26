@@ -65,8 +65,8 @@ Reglas:
 - Exactamente un objetivo de mes y dos de semana. Los de semana acercan al de mes.
 - Cada objetivo es concreto y comprobable: quien lo lea sabe decir si se ha cumplido (un número, o
   algo que se ve o se prueba). Máximo 90 caracteres.
-- Cada «porque» nombra algo que has visto en el material (un fichero, una frase, un commit) y dice
-  qué gana la persona. Máximo 200 caracteres. No inventes clientes, cifras ni funciones.
+- Cada «porque» es una sola frase llana: algo que has visto en el material y qué gana la persona.
+  Sin nombres de fichero. Máximo 140 caracteres. No inventes clientes, cifras ni funciones.
 - El primer paso se puede hacer hoy en menos de una hora y empieza por un verbo.
 - Palabras llanas: nada de «CI», «refactorizar» ni «MVP» sin explicar.
 - Escribe en __IDIOMA__."""
@@ -446,9 +446,12 @@ class Bienvenida:
             espera_s=ESPERA_MODELO_S,
         )
         medida["modelo"] = {"nombre": self.modelo, **uso}
-        # Antes de dar el análisis por acabado: después ya nadie mira si llega la marca.
+        # Antes de dar el análisis por acabado: después ya nadie mira si llega la marca. Con tope,
+        # y sin que un fallo suyo se lleve los objetivos.
         if aparte is not None:
-            await aparte
+            await asyncio.wait({aparte}, timeout=ESPERA_MARCA_S)
+            if aparte.done() and not aparte.cancelled() and aparte.exception() is not None:
+                log.error("la marca de %s falló", scope, exc_info=aparte.exception())
         medida["bruto"] = bruto
         medida["total_s"] = round(asyncio.get_running_loop().time() - inicio, 3)
         try:
