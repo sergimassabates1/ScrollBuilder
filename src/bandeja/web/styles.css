@@ -12,6 +12,10 @@
   --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --shadow:0 10px 40px rgba(20,20,40,.14); --scrim:rgba(10,10,20,.35);
+  /* El estándar (DESIGN.md, «El estándar»): seis tamaños de letra, tres radios y seis espacios. Lo nuevo usa solo estos. */
+  --letra-1:12px; --letra-2:14px; --letra-3:16px; --letra-4:20px; --letra-5:28px; --letra-6:48px;
+  --radio-control:8px; --radio-tarjeta:16px; --radio-pildora:999px;
+  --e1:4px; --e2:8px; --e3:16px; --e4:24px; --e5:40px; --e6:64px;
 }
 @media (prefers-color-scheme:dark){
 :root:not([data-theme="light"]){

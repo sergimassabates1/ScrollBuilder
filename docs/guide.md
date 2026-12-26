@@ -30,8 +30,8 @@ Nothing is read aloud: you read the replies on the screen.
 
 ## First use
 
-A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects when
-you ask, analyses the one you pick (it tells you first what it will send to Claude) and proposes three
+A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects
+by itself, analyses the one you pick (it tells you first what it will send to Claude) and proposes three
 goals. You can skip it; add `?bienvenida` to the address to see it again ([details, in Spanish](primer-uso.md#la-bienvenida)).
 After it, **Chat** shows a short guide, **Start here**:
 
@@ -200,7 +200,7 @@ Read this before installing: **this app lets Claude run commands on your compute
 - **Web terminal.** After login, **More → Terminal** is a real shell on your computer. It is
   refused through the Cloudflare tunnel. To remove it, set `terminal = false` in the configuration.
 - **Your Claude credentials** are not read or stored by the app: it launches the `claude` command.
-- **The welcome screen.** “Find my projects” looks at your git folders and at your Claude Code and Codex history. It opens those files only to get the working folder and the date: what you talked about is not stored or sent to anyone. When it analyses a project, it sends Anthropic (Claude), with your account, its name, the README, description files (such as `package.json`), the subjects and dates of recent commits, file names, parts of some code files and the goals you have already accepted. It leaves out `.env` and files that look like they hold keys and, if you use git, anything git ignores; it tries to blank out keys and emails, but it can miss some. Your Claude account's terms and privacy settings apply, and it uses your plan.
+- **The welcome screen.** When it opens it looks, only on your computer, at your git folders and at your Claude Code and Codex history. It opens those files only to get the working folder and the date: what you talked about is not stored or sent to anyone. When it analyses a project, it sends Anthropic (Claude), with your account, its name, the README, description files (such as `package.json`), the subjects and dates of recent commits, file names, parts of some code files and the goals you have already accepted. It leaves out `.env` and files that look like they hold keys and, if you use git, anything git ignores; it tries to blank out keys and emails, but it can miss some. Your Claude account's terms and privacy settings apply, and it uses your plan.
 - **Token counting.** `scrollbuilder coste` reads the logs Claude Code keeps on your computer
   (`~/.claude/projects`), which contain your conversations. It takes only the technical data needed
   to count: token counts, model, time, message and conversation ids, origin and project folder. What

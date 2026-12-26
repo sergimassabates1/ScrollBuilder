@@ -14,7 +14,7 @@ from starlette.testclient import TestClient
 from bandeja import agentes, analisis, bienvenida_proyectos, codex
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
-from bandeja.bienvenida import Bienvenida, leer_propuesta
+from bandeja.bienvenida import SISTEMA_MARCA, Bienvenida, leer_propuesta
 from bandeja.config import Config
 from bandeja.plugins import Plugins
 from bandeja.store import Store
@@ -37,7 +37,7 @@ class Modelo:
         self.respuesta = respuesta
         self.entrada = ""
 
-    async def resumir(self, texto: str, sistema: str, **_: Any) -> str | None:
+    async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         self.entrada = texto
         return self.respuesta
 
@@ -341,7 +341,6 @@ def test_al_reanalizar_se_respeta_lo_decidido(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     propuesta = {
         **PROPUESTA,
-        "marca": {"colores": ["#000000", "#ffffff"], "fuentes": ["Inter"]},
         "objetivos": [
             {"titulo": "Cobrar el primer pedido", "porque": "README", "horizonte": "mes"},
             {"titulo": "Añadir fotos de los jabones", "porque": "x y z", "horizonte": "semana"},
@@ -406,7 +405,7 @@ def test_del_modelo_solo_queda_lo_que_se_ve() -> None:
     sucia["objetivos"][0]["titulo"] = f"Semana{raro} A"
     sucia["objetivos"][0]["porque"] = f"index{raro}.html"
     sucia["primer_paso"] = {"titulo": f"/loop revisa{raro}", "porque": f"Dos\nlíneas{raro}"}
-    limpia = leer_propuesta(json.dumps(sucia), pide_marca=False)
+    limpia = leer_propuesta(json.dumps(sucia))
     assert limpia.que_es == PROPUESTA["que_es"] and limpia.falta == ["Poder pagar"]
     assert limpia.objetivos[0].titulo == "Semana A"
     assert limpia.objetivos[0].porque == "index.html"
@@ -421,12 +420,12 @@ def test_los_rellenos_invisibles_se_van_y_lo_corriente_se_queda() -> None:
         "titulo": f"  Añade el menú 🍕{huecos}  ",
         "porque": "Canción, pingüino",
     }
-    limpia = leer_propuesta(json.dumps(sucia), pide_marca=False)
+    limpia = leer_propuesta(json.dumps(sucia))
     assert limpia.primer_paso.titulo == "Añade el menú 🍕"
     assert limpia.primer_paso.porque == "Canción, pingüino"
     sucia["objetivos"][0]["titulo"] = "     "
     with pytest.raises(ValueError, match="titulo"):
-        leer_propuesta(json.dumps(sucia), pide_marca=False)
+        leer_propuesta(json.dumps(sucia))
 
 
 def test_comprobar_otra_vez_vuelve_a_preguntar(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -686,3 +685,73 @@ def test_el_agente_claude_dice_su_plan_solo_si_se_sabe(
         lambda argv, **_: subprocess.CompletedProcess(argv, 0, json.dumps(dicho), ""),
     )
     assert agentes._claude("claude").get("plan") == plan
+
+
+def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_path: Path) -> None:
+    """Si la marca propuesta espera a los objetivos, el gasto no se apunta al proyecto, o un
+    fallo al proponerla tumba el análisis entero."""
+    repo = _repo(tmp_path / "web", {"README.md": "# Rutas\n\nRutas a pie.\n"})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    marca = json.dumps({"colores": ["#2F6B4F", "#101810", "#f4f1e8"], "fuentes": ["Lora"]})
+
+    class Dos:
+        def __init__(self, marca: str) -> None:
+            self.marca = marca
+            self.scopes: list[str | None] = []
+            self.sigue = asyncio.Event()
+
+        async def resumir(
+            self, texto: str, sistema: str, scope: str | None = None, **_: Any
+        ) -> str:
+            self.scopes.append(scope)
+            assert texto.count("</proyecto>") == 1
+            if sistema == SISTEMA_MARCA:
+                return self.marca
+            await self.sigue.wait()
+            return json.dumps(PROPUESTA)
+
+    async def con(respuesta: str, base: str) -> tuple[dict[str, Any], dict[str, Any], Dos]:
+        modelo = Dos(respuesta)
+        motor = Bienvenida(Store(tmp_path / f"{base}.db"), cfg, modelo)
+        motor.analizar("web")
+        for _ in range(500):
+            antes = motor.leer("web")
+            assert antes is not None
+            if antes["pasos"][1]["estado"] == "listo":
+                break
+            await asyncio.sleep(0.01)
+        modelo.sigue.set()
+        await motor.esperar("web")
+        despues = motor.leer("web")
+        assert despues is not None
+        return antes, despues, modelo
+
+    antes, despues, modelo = asyncio.run(con(marca, "a"))
+    assert antes["estado"] == "en_curso" and antes["descripcion"] == "Rutas a pie."
+    (pieza,) = antes["piezas"]
+    assert pieza["marca"]["origen"] == "propuesta" and pieza["marca"]["colores"][0] == "#2f6b4f"
+    assert despues["estado"] == "listo" and modelo.scopes == ["web", "web"]
+    _, sin, _ = asyncio.run(con("no sé", "b"))
+    assert sin["estado"] == "listo" and not any(p["tipo"] == "marca" for p in sin["piezas"])
+
+
+def test_con_el_limite_del_proyecto_alcanzado_no_se_llama_a_claude(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "web", {"styles.css": "a{color:#c8794a}\n"})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    modelo = Modelo(json.dumps(PROPUESTA))
+
+    async def una_vez() -> dict[str, Any] | None:
+        motor = Bienvenida(
+            Store(tmp_path / "t.db"), cfg, modelo, frena=lambda s: f"{s}: sin tokens"
+        )
+        motor.analizar("web")
+        await motor.esperar("web")
+        return motor.leer("web")
+
+    a = asyncio.run(una_vez())
+    assert a is not None and a["estado"] == "fallo" and a["error"] == "web: sin tokens"
+    assert [p["tipo"] for p in a["piezas"]] == ["marca"] and modelo.entrada == ""
