@@ -6,7 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
 - **«Solo lo prioritario», por proyecto** (Ajustes › «Tareas automáticas», apagado de serie): en ese proyecto solo empiezan solas las tareas urgentes y altas, y las que hacen falta para llegar a ellas. Las demás esperan y dicen por qué.
-- **La bienvenida enseña primero tus proyectos.** Son los que usas con Claude Code o Codex y los que tienen commits con tu nombre o correo de git, que se miran en tu equipo sin guardarlos ni enviarlos. Salen de cinco en cinco, con buscador si hay más, y sin las carpetas de trabajo del CI ni las que Codex crea por fecha.
+- **La bienvenida enseña primero tus proyectos** (solo sale al instalar; para volver a verla, añade `?bienvenida` a la dirección). Son los que usas con Claude Code o Codex y los que tienen commits con tu nombre o correo de git, que se miran en tu equipo sin guardarlos ni enviarlos. Salen de cinco en cinco, con buscador si hay más, y sin las carpetas de trabajo del CI ni las que Codex crea por fecha.
 - **La bienvenida dice qué plan de Claude tienes**, si Claude Code lo cuenta.
 
 ## 0.10.0 · 2026-12-26 · Al instalar encuentra tus proyectos, y tu Feed llega más lejos
