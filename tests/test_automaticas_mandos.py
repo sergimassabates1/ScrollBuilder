@@ -78,6 +78,37 @@ def test_foco_y_veto_deciden_que_arranca(m: Mundo) -> None:
     assert "FUERA" not in _motivos(m)
 
 
+def test_solo_lo_prioritario_deja_esperando_a_lo_demas(m: Mundo) -> None:
+    """Si no se mira, se gasta en lo secundario; si no mira la cadena, lo urgente no llega nunca."""
+    m.tarea("URGENTE", priority=1, blockedBy=["PASO"])
+    m.tarea("PASO", priority=4)
+    m.tarea("ALTA", priority=2)
+    m.tarea("NORMAL", priority=3)
+    m.tarea("SIN", goal=None)
+    bloqueos.fijar_prioritarias(m.store, "otro", True, m.ahora, "yo")
+    assert "NORMAL" not in _motivos(m)  # el de otro proyecto no cuenta
+    bloqueos.fijar_prioritarias(m.store, "web", True, m.ahora, "yo")
+    motivo = "este proyecto va solo con lo prioritario"
+    assert _motivos(m) == {"URGENTE": "espera a PASO «Tarea PASO»", "NORMAL": motivo, "SIN": motivo}
+    m.pasada()
+    assert sorted(m.sesiones("task")) == ["ALTA", "PASO"]
+    bloqueos.fijar_prioritarias(m.store, "web", False, m.ahora, "yo")
+    assert "NORMAL" not in _motivos(m)
+    assert bloqueos.solo_prioritarias(m.store) == {"otro"}
+
+
+def test_solo_lo_prioritario_por_la_web(tmp_path: Path) -> None:
+    c, csrf = _cliente(tmp_path)
+    ruta = "/api/automaticas/prioritario"
+    si = {"scope": "web", "activo": True}
+    assert c.put(ruta, json=si).status_code == 403  # sin CSRF
+    assert c.put(ruta, json=si, headers=csrf).json()["proyectos"][0]["soloPrioritario"] is True
+    no = {"scope": "web", "activo": False}
+    assert c.put(ruta, json=no, headers=csrf).json()["proyectos"][0]["soloPrioritario"] is False
+    for malo in ({"scope": "nada", "activo": True}, {"scope": "web", "activo": "sí"}):
+        assert c.put(ruta, json=malo, headers=csrf).status_code == 400
+
+
 def test_un_objetivo_en_pausa_para_sus_tareas(m: Mundo) -> None:
     """Si la pausa de un objetivo no baja a sus hijos, sus tareas arrancan igual."""
     m.store.set("goals", "mes", {"scope": "web", "type": "goal"}, None)

@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Solo lo prioritario», por proyecto** (Ajustes › «Tareas automáticas», apagado de serie): en ese proyecto solo empiezan solas las tareas urgentes y altas, y las que hacen falta para llegar a ellas. Las demás esperan y dicen por qué.
+
 ## 0.10.0 · 2026-12-26 · Al instalar encuentra tus proyectos, y tu Feed llega más lejos
 
 ### La bienvenida, al instalar

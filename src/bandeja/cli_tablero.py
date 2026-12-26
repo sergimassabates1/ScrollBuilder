@@ -76,6 +76,7 @@ DOCS_DEL_NUCLEO = frozenset(
         ("config", "concurrencia"),
         ("config", "apagado"),
         ("config", "asesor"),
+        ("config", "niveles"),  # en qué proyectos arranca solo lo prioritario
         ("config", "reparto"),  # qué parte del gasto toca a cada proyecto
         ("config", "modelo-tarea"),  # una tarea no se sube de modelo
         ("config", "modelos"),  # ni se lo sube a todas
@@ -94,7 +95,7 @@ ANOTABLE_DIRECTIVA = frozenset({"discusion", "lastAction"})
 
 # La pausa, el foco, el veto y el modo relleno los pone la persona: una tarea automática no
 FRENOS = frozenset({"directivas", "pausas"})
-DOCS_FRENOS = frozenset({("config", "bloqueos"), ("config", "relleno")})
+DOCS_FRENOS = frozenset({("config", "bloqueos"), ("config", "relleno"), ("config", "niveles")})
 
 
 def db_path() -> Path:
