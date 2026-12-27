@@ -38,13 +38,13 @@ const res = { errores: [] };
   let r = envio("/api/resultados/");
   await post("Informe de ventas").locator('button[data-resp="aceptar"]').click();
   res.aceptar = (await r).status();
-  // Rehacer: el primer toque abre el campo; el segundo lo manda
+  // Rehacer: abre el cuadro y enviarlo la manda
   const guia = post("Guía de inicio");
   await guia.locator('button[data-resp="rehacer"]').click();
-  await guia.locator("textarea.cj-rehacer").fill("Más corta");
+  await guia.locator(".cj-hoja .c-form textarea").fill("Más corta");
   await foto("Guía de inicio", "rehacer-390");
   r = envio("/api/resultados/");
-  await post("Guía de inicio").locator('button[data-resp="rehacer"]').click();
+  await guia.locator(".cj-hoja .c-enviar").click();
   res.rehacer = (await r).status();
   // decidir el recordatorio desde la carta
   r = envio("/decidir");

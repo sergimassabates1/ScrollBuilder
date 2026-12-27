@@ -1,6 +1,6 @@
 "use strict";
-// Valorar de un toque: me gusta o no me gusta. El comentario solo se ofrece tras «no me gusta» y es opcional; tocar el
-// pulgar ya marcado quita la valoración. Da el valorador de la web (visuales con `pedir_nota`) y la valoración de lo que
+// Valorar de un toque: me gusta o no me gusta. El comentario es opcional: en la web se ofrece tras «no me gusta»; en el
+// Feed, al tocar el bocadillo, y va con cualquiera de los dos. Tocar el pulgar ya marcado quita la valoración. Da el valorador de la web (visuales con `pedir_nota`) y la valoración de lo que
 // se da por visto en el Feed. Servidor: `src/bandeja/valoraciones.py`. Si las rutas son de otra extensión, no registra nada.
 (function () {
   const { h, api } = BandejaExt;
@@ -108,7 +108,9 @@
   const queDe = (c) => (c.fuente === "visual" ? { tipo: "visual", id: c.dato.id } : { tipo: "carta", id: c.key });
   const feed = {
     opcional: true, // «Visto» sin valorar también cierra la carta
-    escrito: (st) => st.nota === 1 && !!String(st.comentario || "").trim(), // lo que se perdería al apartar la carta
+    max: 600, // lo que cabe en el comentario (el mismo tope que en el servidor)
+    escrito: (st) => !!String((st.nota ? st.comentario : st.ajuste) || "").trim(), // lo que se perdería al apartar la carta
+    falta: (st) => (st.nota ? "" : "Pon 👍 o 👎 para guardar tu comentario, o bórralo."),
     // `st.nota`: 5 me gusta, 1 no me gusta, 0 sin valorar.
     dom(ctx, J, c, st, v, rs) {
       if (st.nota === undefined || st.nota === null) {
@@ -123,30 +125,28 @@
       no.setAttribute("aria-pressed", String(st.nota === 1));
       si.addEventListener("click", () => { // un toque: me gusta y queda visto
         if (st.nota === 5) { st.nota = 0; v.repintarResp(); return; }
+        if (ctx.faltaDictado(J, c)) return;
         st.nota = 5;
         ctx.responder(J, c, visto, si);
       });
       no.addEventListener("click", () => { st.nota = st.nota === 1 ? 0 : 1; v.repintarResp(); });
       const out = [h("div", { class: "val-fila", role: "group", "aria-label": "Valorar" }, si, no)];
-      if (st.nota === 1) {
-        const campo = campoComentario();
-        campo.value = st.comentario || "";
-        campo.addEventListener("input", () => { st.comentario = campo.value; });
-        out.push(campo);
-      }
       for (const r of rs) {
-        // Con «No me gusta» puesto, «Visto» es el que envía el comentario: lo dice.
-        const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}`, type: "button", "data-resp": r.id }, r.id === "visto" && st.nota === 1 ? "Enviar y cerrar" : r.label);
+        // Con algo escrito, «Visto» es el que envía el comentario: lo dice.
+        const envia = r.id === "visto" && !!(st.nota ? st.comentario : st.ajuste);
+        const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}`, type: "button", "data-resp": r.id }, envia ? "Enviar y cerrar" : r.label);
+        if (envia) b.dataset.envia = "1";
         b.addEventListener("click", () => ctx.responder(J, c, r, b));
         out.push(b);
       }
       return out;
     },
+    comentario(st, texto) { st.comentario = texto.slice(0, 600); }, // lo que se escribe al tocar el bocadillo
     guardar(ctx, c, st, seguir) {
       if (!st.nota && !st.habia) return Promise.resolve();
       const que = queDe(c);
       const voto = st.nota === 5 ? "like" : st.nota === 1 ? /*id*/"dislike" : null;
-      const comentario = voto === /*id*/"dislike" ? String(st.comentario || "").trim() : "";
+      const comentario = voto ? String(st.comentario || "").trim() : "";
       return enviar({ que, voto, comentario, titulo: titulo(c.titulo), clase: c.fuente === "visual" ? "imagen" : "aviso", proyecto: c.scope }, seguir)
         .then(() => apuntar(que, voto, comentario));
     },
