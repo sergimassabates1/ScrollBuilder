@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **En el móvil, desliza a la derecha para volver a tus conversaciones.** Dentro de un chat, la pantalla sigue al dedo y debajo aparece la lista. Hace lo mismo que la «‹».
 - **«En directo» empieza por tu semana.** Una línea fina por proyecto con el % de la suscripción que lleva gastado. Arrastra el punto para ponerle un límite, o llévalo al final para quitarlo; toca el número para ver el detalle o pausar el proyecto. El Automode se abre desde su punto verde, arriba a la derecha. Para repartir el uso se cuentan, en tu equipo, los tokens de tus conversaciones de Claude Code, como ya hacía «Consumo». Sin dato de uso todavía, la vista sigue como antes.
 - **Elige cuánta calidad necesitas, no qué modelo.** El selector del chat es ahora una curva con tres niveles (Rápido, Equilibrado y Máximo). En cada uno, tus suscripciones (Claude, Codex, OpenCode Go) ofrecen su modelo equivalente y la conversación nueva empieza por la que más cuota tiene para lo que le queda de plazo. Tu último nivel se recuerda. El esfuerzo y la lista completa están en «Elegir un modelo concreto».
 - **Aviso de consumo del acceso por la web de cuentas** (solo para quien lo tenga encendido): si se acerca al tope gratuito del día, te llega una notificación. El icono de la app se sigue viendo al añadirla a la pantalla de inicio desde esa dirección.
