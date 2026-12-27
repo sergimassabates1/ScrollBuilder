@@ -41,6 +41,9 @@ en casa y [activas el acceso remoto](docs/guia.md#lejos-de-la-mesa).
 - **Solo se abre en tu ordenador** hasta que actives el acceso remoto, que pide tu contraseña.
 - **Subir código y abrir PR vienen apagados** en una instalación nueva, y la telemetría también salvo
   que digas que sí (incluye cuántas veces falla cada parte y el tipo de error, nunca el mensaje).
+- **Con «Abrir PRs» encendido, Claude no sube código directo a la rama principal:** lo sube a una rama
+  y abre un PR. Si un proyecto no usa PRs, apágalo en **Ajustes → Por proyecto**. Es una guarda contra
+  despistes en las sesiones de Claude (Codex y OpenCode van sin ella).
 
 Lee [las notas completas](docs/guia.md#seguridad-y-privacidad) antes de instalar.
 

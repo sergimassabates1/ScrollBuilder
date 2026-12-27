@@ -110,6 +110,7 @@ MODULOS = (
     "git_proyectos",
     "git_tareas",
     "github_estado",
+    "guardas",
     "hilo",
     "i18n",
     "imagen",

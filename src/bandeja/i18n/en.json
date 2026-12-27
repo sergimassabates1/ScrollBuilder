@@ -2305,7 +2305,7 @@
  "Navegación del móvil": "Mobile navigation",
  "Necesito": "Need",
  "Necesito: {0}": "Need: {0}",
- "Ni push forzado ni borrar ramas remotas: eso no se configura. Con «Subir ramas» también puede subir a main: protégela en GitHub.": "No force push and no deleting remote branches: that can't be turned on. With “Push branches” it can also push to main: protect it on GitHub.",
+ "Ni push forzado ni borrar ramas remotas: eso no se configura. Con «Abrir PRs», Claude no sube código directo a la rama principal; sin él, sí.": "No force push and no deleting remote branches: that can't be turned on. With “Open PRs”, Claude does not push code straight to the main branch; without it, it does.",
  "Ninguna acción bloqueada en este periodo.": "No blocked actions in this period.",
  "Ninguna conversación con esas palabras.": "No conversation with those words.",
  "Ninguna lista": "None ready",

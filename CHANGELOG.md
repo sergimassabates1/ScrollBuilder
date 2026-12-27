@@ -5,6 +5,13 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+### Revisa al actualizar
+
+- **Con «Abrir PRs» encendido (viene así si tu `config.toml` no dice nada), Claude ya no sube código directo a la rama principal** (`main`, `master` o la que marque el remoto). La documentación sí pasa. **Salida:** si un proyecto no usa PRs, apaga «Abrir PRs» en Ajustes → Por proyecto (o pon `pr = false`) y subirá como antes.
+- **Dos guardas de git en cada sesión de Claude, sin instalar nada.** Paran formas disfrazadas de forzar un push, borrar ramas remotas o quitar copias de trabajo y ramas a la fuerza. Las reglas que ya denegaban siguen igual. Si una guarda falla, no sale ningún push (o no se borra nada a la fuerza) hasta que se arregle, y el mensaje lo dice. Son contra despistes: no cubren `rm -rf`, `git clean` ni git dentro de un script. Codex y OpenCode van sin ellas.
+
+### Además
+
 - **Aviso de consumo del acceso por la web de cuentas** (solo para quien lo tenga encendido): si se acerca al tope gratuito del día, te llega una notificación. El icono de la app se sigue viendo al añadirla a la pantalla de inicio desde esa dirección.
 - **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
 - **El boceto, antes del código.** Claude tiene ahora la instrucción de enseñarte un boceto antes de escribir una pantalla nueva y seguir sin esperar tu respuesta, salvo que pidieras decidirlo tú. También la de parar tras tres intentos sin información nueva y la de decir si cada cifra está medida, calculada o supuesta. Son instrucciones, no frenos del programa; la del boceto la hemos probado una sola vez.
