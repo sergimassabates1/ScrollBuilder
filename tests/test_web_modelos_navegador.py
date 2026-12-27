@@ -135,6 +135,7 @@ def test_la_hoja_del_modelo_deja_un_solo_paso_atras(
         "recargar": [["a1", False], lista],
         "cambiar": [["a2", False], ["a2", False], ["a1", False], lista],
         "volver": [lista, 1],
+        "vista": [["a1", False], lista],
         "enviar": [False, lista],
         "raton": [0, False],
     }

@@ -1247,6 +1247,7 @@ function setView(v,o){
   if(SBN.soltarPulsacion) SBN.soltarPulsacion();
   if(ptrTouch&&sideOpen){sideOpen=sideWant=false;}
   v=vistaReal(v); masAbierta=false;
+  if(v!=="chat"&&SBN.cerrarHoja) SBN.cerrarHoja(); /* el menú del modelo no se queda abierto detrás */
   const panel=!!(o&&o.flota)&&!esMovil()&&!sitiosVistas().barra.some(b=>b[0]===v), vuelve=!panel&&flota&&flotaDe&&flotaDe.v===v?flotaDe.alto:0;
   if(panel&&!flota){const c=$("#content");flotaDe=Object.assign({alto:c?c.scrollTop:0},o.de||{v:view,clave:claveVista(),s:curScope,e:empTab});ponerFondo();}
   if(!panel){quitarFondo();flotaDe=null;}

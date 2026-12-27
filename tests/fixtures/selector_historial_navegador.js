@@ -54,6 +54,14 @@ const base = process.argv[3];
       await p.waitForFunction(() => !SBN.conversacion());
       return [await estado(p), await p.evaluate(() => history.state.d)];
     },
+    vista: async () => { // salir a otra vista con la hoja abierta: al volver está cerrada
+      const p = await entrar(390);
+      await p.locator(".c-ses", { hasText: "Charla uno" }).click();
+      await abrirHoja(p);
+      await p.evaluate(() => window.SBT.setView("bandeja"));
+      await p.waitForTimeout(150);
+      return [await atras(p), await atras(p)];
+    },
     enviar: async () => {
       const p = await entrar(390);
       await p.getByRole("button", { name: /Nueva/ }).first().click();
