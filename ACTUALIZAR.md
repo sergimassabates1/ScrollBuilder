@@ -58,7 +58,9 @@ datos no cambian.
    - si tienes tareas automáticas encendidas, apágalas o revisa sus topes: una anterior a la 0.9.0 tampoco conoce el
      máximo, el techo de la semana ni el reparto propios, y podría gastar más;
    - si vuelves a una anterior a la 0.10.0, tampoco tienes los tres frenos nuevos (repartir por horas, parar al llegar
-     al límite y tope por tarea): apaga antes las tareas automáticas o baja sus topes.
+     al límite y tope por tarea): apaga antes las tareas automáticas o baja sus topes;
+   - si vuelves a una anterior a la 0.11.0, tampoco tienes «Solo lo prioritario»: apaga antes las tareas automáticas de
+     los proyectos que lo tengan puesto, o empezarán solas también las demás.
 
    Después, `git switch -c vuelta antes-de-<versión nueva>`, reinstala (`uv tool install --editable --force .`, o
    `'.[voz]'` si usas el dictado local) y reinicia. Por último, **reanuda a mano** (en la ficha de la tarea) lo que un
