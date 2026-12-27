@@ -2615,3 +2615,45 @@ def test_la_pendiente_antigua_sigue_en_el_feed_cuando_el_run_siguiente_pregunta_
     assert [(c["id"], c["run"]) for c in preguntas_chat(store, None)] == [
         ("toolu_q2", cartas[0]["run"])
     ]
+
+
+@pytest.mark.parametrize("despues", ["otra_respuesta", "sigue_sola", "doble", "mensaje"])
+def test_la_pregunta_nueva_no_se_pierde_si_despues_solo_se_contesta_otra(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    despues: str,
+) -> None:
+    """Se contesta una pendiente y, mientras corre, otra: lo que pregunte el primer turno sigue
+    esperando. Solo un mensaje suelto del usuario lo cierra, como en el chat."""
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA", "2")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "elige un color"))
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA", "1")
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA_ID", "toolu_nueva")  # solo pregunta quien dice «elige»
+    monkeypatch.setenv("FAKE_CLAUDE_SLEEP", "0.5")
+
+    async def contestar() -> None:
+        primero = await runner.start(sid, "elige", responde_a="toolu_q1", respuestas=[])
+        if despues == "sigue_sola":
+            segundo = await runner.start(sid, "sigue", origen="reanudar-auto")
+        elif despues == "mensaje":
+            segundo = await runner.start(sid, "olvídalo")
+        else:  # «doble»: la misma, desde otro dispositivo, cuando ya no esperaba
+            otra = "toolu_q2" if despues == "otra_respuesta" else "toolu_q1"
+            segundo = await runner.start(sid, "b", responde_a=otra, respuestas=[])
+        await runner.wait(primero)
+        await runner.wait(segundo)
+
+    asyncio.run(contestar())
+    quedan = {c["id"] for c in preguntas_chat(store, None)}
+    esperado = {
+        "otra_respuesta": {"toolu_nueva1"},  # la que hizo el primer turno
+        "sigue_sola": {"toolu_q2", "toolu_nueva1"},
+        "doble": {"toolu_q2", "toolu_nueva1"},
+        "mensaje": set(),
+    }
+    assert quedan == esperado[despues]

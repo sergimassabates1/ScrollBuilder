@@ -1546,7 +1546,10 @@ class Runner:
             doc = self.store.get("sessions", session_id)
             if doc is None or "preguntaPendiente" not in doc["data"]:
                 return
-            nueva = pendiente_sin(doc["data"]["preguntaPendiente"], contestadas or ())
+            pend = doc["data"]["preguntaPendiente"]
+            if contestadas and not set(contestadas) & set(ids_pendientes(pend)):
+                return  # contesta a una que ya no esperaba: las demás siguen
+            nueva = pendiente_sin(pend, contestadas or ())
             if nueva is not None:
                 self._actualizar("sessions", session_id, {"preguntaPendiente": nueva})
             else:
@@ -1567,8 +1570,9 @@ class Runner:
 
     def _pregunta_pendiente(self, session_id: str, doc: Doc, pasos: Pasos) -> None:
         """Si el run acabó con una pregunta con botones, la sesión la señala para que la
-        Bandeja la muestre sin leer los pasos de todos los runs. Solo si sigue siendo lo último:
-        un mensaje posterior del usuario (encolado o ya en marcha) la deja sin responder."""
+        Bandeja la muestre sin leer los pasos de todos los runs. Un mensaje posterior del usuario
+        (encolado o ya en marcha) la deja sin responder, salvo que conteste a otra pregunta o sea
+        la sesión que sigue sola: lo mismo que `cierraPreguntas` en el chat."""
         tool = pasos.ultima_pregunta()
         if tool is None:
             return
@@ -1576,16 +1580,25 @@ class Runner:
         creado = str(doc["data"].get("createdAt") or "")
         try:  # es un aviso: si falla, el run y la cola siguen
             posteriores = [
-                d
+                d["data"]
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
                 if str(d["data"].get("createdAt") or "") > creado
+                and d["data"].get("origen") not in ORIGENES_SOLA
             ]
             sesion = self.store.get("sessions", session_id)
-            if posteriores or sesion is None:
+            if sesion is None or any(not d.get("respondeA") for d in posteriores):
                 return
+            # Las de este run que ya se contestaron mientras acababa no vuelven a esperar
+            contestadas = {
+                str(i)
+                for d in posteriores
+                for i in (d["respondeA"], *(d.get("tambienRespondeA") or ()))
+            }
             # Las que seguían sin contestar de runs anteriores (se contestó otra) se quedan delante
             previa = sesion["data"].get("preguntaPendiente")
-            nuevas = [*anteriores, tool]
+            nuevas = [i for i in (*anteriores, tool) if i not in contestadas]
+            if not nuevas:
+                return
             origenes = {i: origen_de(previa, i) for i in ids_pendientes(previa) if i not in nuevas}
             hora = str(doc["data"].get("endedAt") or ahora_iso())
             ids = [*origenes, *nuevas]

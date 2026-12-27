@@ -62,8 +62,8 @@ const f = new Function(...Object.keys(deps),
     document.activeElement = a;
     return f.escribiendo();
   });
-  // Campos de escribir sin marca propia (la «Nota opcional», el título de una conversación), y los
-  // que se repintan solos o no tienen cursor.
+  // Campos de escribir sin marca propia (la «Nota opcional», el título de una conversación, el
+  // buscador del tablero, una fecha) y lo que no tiene cursor.
   r.campos = [["text", ""], ["search", ""], ["text", "q"], ["checkbox", ""], ["date", ""]]
     .map(([type, id]) => {
       const a = el("INPUT", type);
@@ -146,9 +146,9 @@ def test_el_cursor_en_que_cambiarias_frena_el_repintado(res: dict[str, Any]) -> 
 
 
 def test_el_cursor_en_cualquier_campo_de_escribir_frena_el_repintado(res: dict[str, Any]) -> None:
-    """La «Nota opcional» de una pregunta no tenía marca: el sondeo le quitaba el cursor. El
-    buscador del tablero se repinta él al teclear; una casilla o una fecha no tienen qué perder."""
-    assert res["campos"] == [True, True, False, False, False]
+    """La «Nota opcional» de una pregunta no tenía marca: el sondeo le quitaba el cursor. Igual
+    el buscador del tablero y una fecha a medias; una casilla no tiene qué perder."""
+    assert res["campos"] == [True, True, True, False, True]
 
 
 def test_registrar_el_push_no_repinta_por_las_buenas(res: dict[str, Any]) -> None:

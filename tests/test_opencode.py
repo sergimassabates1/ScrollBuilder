@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import stat
 import sys
 import urllib.error
@@ -716,10 +717,12 @@ def test_prompt_enorme_va_en_un_fichero_privado(tmp_path: Path) -> None:
     assert corto is None
     largo = "x" * (opencode_adapter.PROMPT_MAX + 1)
     fichero = opencode_adapter.adjuntar_si_largo(largo, tmp_path)
-    assert fichero is not None and fichero.read_text() == largo
+    assert fichero is not None and fichero.read_text().replace("⤶\n", "") == largo
     assert stat.S_IMODE(fichero.stat().st_mode) == 0o600
     argv = opencode_adapter.argv_opencode("oc", "opencode/x", "/d", None, largo, fichero)
-    assert argv[-1] == opencode_adapter.LEER_FICHERO.format(ruta=fichero) and "--file" in argv
+    assert (
+        argv[-1].startswith(opencode_adapter.LEER_FICHERO.format(ruta=fichero)) and "--file" in argv
+    )
     assert largo not in argv
 
 
@@ -732,7 +735,8 @@ def test_adaptador_con_un_prompt_enorme_funciona(tmp_path: Path) -> None:
     assert not res["is_error"] and not list((tmp_path / "est" / "prompts").iterdir())
 
 
-# Como OpenCode: del fichero adjunto entran 50 KB; el resto solo se lee si su carpeta está abierta.
+# Como OpenCode: del fichero adjunto entran 50 KB y `read` corta cada línea en 2.000 caracteres
+# (UTF-16, como JavaScript); el resto solo se lee si su carpeta está abierta.
 TRUNCA = """#!{python}
 import json, os, pathlib, sys
 ruta = pathlib.Path(sys.argv[sys.argv.index("--file") + 1])
@@ -740,24 +744,39 @@ reglas = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["permission"]["extern
 abiertas = [r for r, v in reglas.items() if v == "allow"]
 texto = ruta.read_bytes()
 llega = texto if f"{{ruta.parent}}/*" in abiertas else texto[:50_000]
-pathlib.Path({visto!r}).write_text(json.dumps([len(llega), str(ruta.parent), abiertas]))
+lineas = llega.decode("utf-8", "ignore").split("\\n")
+lineas = [x.encode("utf-16-le")[:4000].decode("utf-16-le", "ignore") for x in lineas]
+pedido = sys.argv[-1]
+pathlib.Path({visto!r}).write_text(json.dumps([lineas, pedido, str(ruta.parent), abiertas]))
 print(json.dumps({{"type": "text", "sessionID": "o1", "part": {{"text": "hecho"}}}}))
 """
 
 
-def test_un_mensaje_largo_llega_entero_y_solo_se_abre_su_carpeta(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "gordo",
+    [
+        "y" * 60_010,  # una sola línea
+        "".join(f"[marca {i:03}] " + "dato " * 20 for i in range(700)) + "\n\nfin ⤶",
+        "😀" * 3_000 + "\ncorta\r\n" + "z" * 60_000 + "\n",
+    ],
+)
+def test_un_mensaje_largo_llega_entero_y_solo_se_abre_su_carpeta(
+    tmp_path: Path, gordo: str
+) -> None:
     visto = tmp_path / "visto.json"
     binario = tmp_path / "opencode"
     binario.write_text(TRUNCA.format(python=sys.executable, visto=str(visto)))
     binario.chmod(0o700)
     estado = tmp_path / "est"
-    gordo = "y" * (opencode_adapter.PROMPT_MAX + 10)
     res = opencode_adapter.correr(
         gordo, session_id="s8", cadena=["opencode/big-pickle"], estado=estado,
         cwd=str(tmp_path), claves={}, binario=str(binario),
     )  # fmt: skip
-    llegan, carpeta, abiertas = json.loads(visto.read_text())
-    assert not res["is_error"] and llegan == len(gordo)
+    lineas, pedido, carpeta, abiertas = json.loads(visto.read_text("utf-8"))
+    llega = "\n".join(lineas)
+    if marca := re.search(r"acaba en «(⤶+)»", pedido):  # se le dice cómo unirlas
+        llega = llega.replace(f"{marca[1]}\n", "")
+    assert not res["is_error"] and llega == gordo
     assert Path(carpeta).parent == estado / "prompts"  # la de este mensaje, no la de todos
     assert not any(r in abiertas for r in (f"{estado}/*", f"{estado}/prompts/*"))
     assert not Path(carpeta).exists()  # y al acabar se borra

@@ -687,21 +687,21 @@
   // suelta al cambiar de vista): una sola lista para los dos.
   function campoEnUso() {
     const a = document.activeElement;
-    if (!a) return null;
+    if (!a || a === S.olvidado) return null;
     // El buscador del chat también: repintar le quitaría el foco y cerraría el teclado.
     // Un cuadro de texto largo con el cursor dentro, esté en la vista que esté (el Mazo, una hoja de comentario, la ficha de
     // una tarea…): el sondeo de cada 10 s repintaba el tablero entero, sacaba el cuadro del DOM y el móvil cerraba el teclado.
     // (No el del terminal: tiene el cursor siempre y congelaría el menú.)
     if (a.tagName === "TEXTAREA" && a.isConnected && !a.readOnly && !a.disabled && !a.classList.contains("xterm-helper-textarea")) return a;
     // Y cualquier campo de escribir dentro de lo que se repinta (la «Nota opcional» de una pregunta, «Qué cambiarías»,
-    // el título de una conversación…). Los buscadores que filtran al teclear (`#q`, `#mas-q`) se repintan ellos.
-    const escribe = a.tagName === "INPUT" && !SIN_CURSOR.includes(a.type) && a.id !== "q" && a.id !== "mas-q";
+    // el título de una conversación, una fecha a medias…).
+    const escribe = a.tagName === "INPUT" && !SIN_CURSOR.includes(a.type);
     if (escribe && a.isConnected && !a.disabled && !a.readOnly && (nodoB.contains(a) || nodoC.contains(a) || a.closest("#root, #sheet-host"))) return a;
     // Los desplegables se quedan con el foco después de elegir: solo frenan donde perderían algo a medias.
     if (a.tagName === "SELECT" && a.isConnected && !a.disabled && (a.closest("[data-control-pregunta]") || a.closest("[data-sin-repintar]"))) return a;
     return null;
   }
-  const SIN_CURSOR = ["date", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "hidden"];
+  const SIN_CURSOR = ["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "hidden"];
   function soltarPendientes() {
     if (!S.alSoltar.size || escribiendo()) return;
     const fns = [...S.alSoltar]; S.alSoltar.clear(); for (const fn of fns) fn();
@@ -739,15 +739,43 @@
   document.addEventListener("contextmenu", soltarPulsacion, true);
   document.addEventListener("visibilitychange", soltarPulsacion);
   window.addEventListener("blur", soltarPulsacion);
-  // Un campo de esas secciones olvidado con el cursor dentro las dejaría viejas sin límite: tras un rato sin teclear se
-  // suelta, como al tocar fuera.
+  // Un campo olvidado con el cursor dentro dejaría la vista vieja sin límite. Tras un rato sin teclear, el de una sección
+  // `data-sin-repintar` se suelta, como al tocar fuera; en los demás se repinta lo que esperaba y se vuelve al mismo
+  // campo, con su texto y su cursor.
   const OLVIDO_MS = 30000;
   let olvido = null;
   const vigilarOlvido = () => {
     clearTimeout(olvido);
     const a = campoEnUso();
-    if (a && a.closest("[data-sin-repintar]")) olvido = setTimeout(() => { if (document.activeElement === a) a.blur(); }, OLVIDO_MS);
+    if (a) olvido = setTimeout(() => alOlvidar(a), OLVIDO_MS);
   };
+  function alOlvidar(a) {
+    if (document.activeElement !== a) return;
+    if (a.closest("[data-sin-repintar]")) { a.blur(); return; }
+    if (S.alSoltar.size) {
+      S.olvidado = a;
+      try { conservando(a, soltarPendientes); } finally { S.olvidado = null; }
+    }
+    vigilarOlvido();
+  }
+  // El repintado puede rehacer el campo: se busca el mismo (por su marco y sus atributos) y se le devuelve lo escrito.
+  function conservando(a, repintar) {
+    const attr = (n, k) => (n.getAttribute(k) === null ? "" : `[${k}="${CSS.escape(n.getAttribute(k))}"]`);
+    const marco = a.parentElement && a.parentElement.closest("[data-pregunta], [data-visual], [data-id], [id]");
+    const donde = marco ? ["data-pregunta", "data-visual", "data-id", "id"].map((k) => attr(marco, k)).join("") + " " : "";
+    const sel = donde + a.tagName.toLowerCase() + ["id", "type", "name", "class", "aria-label", "placeholder", "data-tf"].map((k) => attr(a, k)).join("");
+    const n = [...document.querySelectorAll(sel)].indexOf(a);
+    const valor = a.value, tocado = a.value !== a.defaultValue;
+    let ini = null, fin = null;
+    try { ini = a.selectionStart; fin = a.selectionEnd; } catch (_) { /* sin cursor */ }
+    repintar();
+    const b = a.isConnected ? a : document.querySelectorAll(sel)[n];
+    if (!b || document.activeElement === b) return;
+    b.hidden = false;
+    if (tocado && b.value !== valor) { b.value = valor; b.dispatchEvent(new Event("input", { bubbles: true })); }
+    b.focus({ preventScroll: true });
+    if (ini !== null) try { b.setSelectionRange(ini, fin); } catch (_) { /* sin cursor */ }
+  }
   for (const tipo of ["focusin", "input", "keydown"]) document.addEventListener(tipo, vigilarOlvido);
   // Con retraso: un toque en «Enviar» quita el foco antes del click; repintar en medio lo perdería.
   document.addEventListener("focusout", () => { setTimeout(soltarPendientes, 400); });
@@ -1514,6 +1542,7 @@
     const fecha = h("input", { type: "date", class: "dc-fecha", "aria-label": "Posponer hasta", hidden: true, onclick: (ev) => ev.stopPropagation() });
     const hecho = async (promesa) => {
       try { await promesa; } catch (e) { aviso(e.status === 409 ? "La tarea cambió; recargo." : e.message); setTimeout(() => aviso(""), 4000); }
+      if (document.activeElement === fecha) fecha.blur(); // ya está dicha: que no frene el repintado
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
@@ -1521,7 +1550,7 @@
     fecha.addEventListener("change", () => { if (fecha.value) posponer(new Date(`${fecha.value}T09:00:00`)); });
     return h("span", { class: "dc-aplazar" },
       h("button", { class: "btn sm", type: "button", onclick: parar(() => posponer(mananaA9())) }, corto ? "Mañana" : "Posponer a mañana"),
-      h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),
+      h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; fecha.focus(); if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),
       fecha,
       h("button", { class: "btn sm", type: "button", onclick: parar(() => hecho(enviarAccion({ ruta: `/api/tareas/${encodeURIComponent(it.id)}/algun-dia`, cuerpo: { if_version: it.version }, etiqueta: "Algún día" }))) }, "Algún día"));
   }

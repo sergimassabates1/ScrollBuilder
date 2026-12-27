@@ -242,8 +242,17 @@ def test_una_accion_de_extension_planea_con_su_compromiso_y_su_espera(store: Sto
     assert "di «deshaz»" in plan["texto"]
 
 
-@pytest.mark.parametrize("accion", ["elegir", "descartar"])
-def test_un_grupo_de_preguntas_no_se_cierra_a_medias_por_voz(tmp_path: Path, accion: str) -> None:
+@pytest.mark.parametrize(
+    ("accion", "idioma", "dicho"),
+    [
+        ("elegir", "es", herramientas.GRUPO_EN_PANTALLA),
+        ("descartar", "es", herramientas.GRUPO_EN_PANTALLA),
+        ("elegir", "en", "These are several questions together: answer them on screen."),
+    ],
+)
+def test_un_grupo_de_preguntas_no_se_cierra_a_medias_por_voz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, accion: str, idioma: str, dicho: str
+) -> None:
     """La pantalla junta las dos en una carta; la voz manda contestarlas en pantalla."""
     s = Store(tmp_path / "grupo.db")
     _chat(s, "s1", "q1")
@@ -254,11 +263,12 @@ def test_un_grupo_de_preguntas_no_se_cierra_a_medias_por_voz(tmp_path: Path, acc
     s.update("runs", "run-s1", {"steps": pasos}, run["version"])
     pend = {**doc["data"]["preguntaPendiente"], "tool": "q2", "tambien": ["q1"]}
     s.update("sessions", "s1", {"preguntaPendiente": pend}, doc["version"])
+    monkeypatch.setattr(i18n, "_idioma", idioma)
     h = _herr(s)
     clave = mazo_voz.cartas(s, AHORA)[0].tarjeta.key
     r = _mazo(h, accion=accion, key=clave, actual=clave, opcion=1, ejecutar=True, confirmado=True)
     assert not r["ok"] and r["motivo"] == "no_contestable"
-    assert herramientas.GRUPO_EN_PANTALLA in r["texto"]
+    assert dicho in r["texto"]
     assert s.get("sessions", "s1")["data"]["preguntaPendiente"] == pend
 
 

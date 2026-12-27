@@ -189,6 +189,29 @@ LEER_FICHERO = (
     "Las instrucciones de la tarea están en el fichero adjunto, {ruta}: léelas y hazlas. Si solo "
     "te llega una parte, lee el resto de ese fichero hasta el final antes de empezar."
 )
+# `read` de OpenCode corta cada línea a partir de 2.000 caracteres (1.19.6): las largas se parten
+# al escribir el fichero y se le dice al modelo cómo volver a unirlas.
+LINEA_MAX = 900  # en puntos de código: un emoji cuenta como dos para OpenCode
+LINEAS_PARTIDAS = (
+    " Las líneas largas van partidas: si una acaba en «{marca}», sigue en la siguiente; únelas y "
+    "quita esa marca, que no es parte del texto."
+)
+
+
+def _partir(mensaje: str) -> tuple[str, str]:
+    """El mensaje con las líneas largas partidas, y la marca de los cortes («» si no hizo falta).
+    La marca no está en el mensaje: unir por ella lo devuelve tal cual."""
+    lineas = mensaje.split("\n")
+    if all(len(x) <= LINEA_MAX for x in lineas):
+        return mensaje, ""
+    marca = "⤶"
+    while marca in mensaje:
+        marca += "⤶"
+    partidas = (
+        f"{marca}\n".join(x[i : i + LINEA_MAX] for i in range(0, max(len(x), 1), LINEA_MAX))
+        for x in lineas
+    )
+    return "\n".join(partidas), marca
 
 
 def argv_opencode(
@@ -202,6 +225,11 @@ def argv_opencode(
 ) -> list[str]:
     """`opencode run` en JSON, en `cwd`, sin `--auto`: fuera de ella solo valen las
     carpetas de `config_permisos`; lo demás se rechaza."""
+    if adjunto:
+        marca = _partir(mensaje)[1]
+        mensaje = LEER_FICHERO.format(ruta=adjunto)
+        if marca:
+            mensaje += LINEAS_PARTIDAS.format(marca=marca)
     return [
         binario,
         "run",
@@ -215,7 +243,7 @@ def argv_opencode(
         *(["--session", sesion] if sesion else []),
         *(["--file", str(adjunto)] if adjunto else []),
         "--",
-        mensaje if not adjunto else LEER_FICHERO.format(ruta=adjunto),
+        mensaje,
     ]
 
 
@@ -231,7 +259,7 @@ def adjuntar_si_largo(mensaje: str, estado: Path) -> Path | None:
     ruta = carpeta / "mensaje.md"
     fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(mensaje)
+        f.write(_partir(mensaje)[0])
     return ruta
 
 

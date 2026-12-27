@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en cualquier campo (la «Nota opcional» de una pregunta, «Qué cambiarías», etc.) la pantalla espera, y lo que dejaste a medias en «Qué cambiarías» sigue ahí.
+- **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en un campo (la «Nota opcional» de una pregunta, el buscador del tablero, «Otra fecha», etc.) la pantalla espera. Si pasas 30 segundos sin teclear, se pone al día y sigues en el mismo campo, con tu texto (en «Ajustes», el campo se suelta sin guardar). Lo que dejaste a medias en «Qué cambiarías» de una imagen sigue ahí.
 - **Varias preguntas sin contestar ya no desaparecen:** si contestas solo algunas, las que faltan siguen en el Feed aunque Claude pregunte otra cosa después, y en el chat siguen abiertas. Por voz, una carta con varias preguntas ya no se cierra a medias: te manda a contestarla en la pantalla.
 - **Con OpenCode, un mensaje muy largo llega entero** (antes solo el principio).
 - **Si una conversación sin proyecto dice que no hay sesión** y entras con una clave de API puesta en la configuración de Claude Code, ahora te explica qué hacer.

@@ -252,11 +252,9 @@ def preguntas_chat(
         ids = ids_pendientes(pend)
         for orden, tool in enumerate(ids):
             suyo, at = origen_de(pend, tool)  # puede venir de un run anterior
-            tarjeta: dict[str, Any] | None = paso
-            if tool != pend.get("tool"):
-                del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
-                tarjeta = paso_de_pregunta(s, del_run, tool)
-            if tarjeta is None:
+            del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
+            tarjeta = paso if tool == pend.get("tool") else paso_de_pregunta(s, del_run, tool)
+            if del_run is None or tarjeta is None:
                 continue
             preguntas = copy.deepcopy(tarjeta["pregunta"])  # el run se comparte: no se toca
             _poner_conteo_real(preguntas, len(todas))
@@ -272,8 +270,8 @@ def preguntas_chat(
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "conImagen": _con_imagen(preguntas),
                     "bloqueoPc": es_bloqueo(preguntas),
-                    "visuales": _visuales_del_turno(rid, datos, preguntas, ficha_de),
-                    "diasEsperando": _dias(str(pend.get("at") or ""), ahora),
+                    "visuales": _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
+                    "diasEsperando": _dias(at, ahora),
                     "colgadas": todas[:COLGADAS_MAX],
                     "colgadasTotal": len(todas),
                     "key": f"c:{tool}"[:200],
