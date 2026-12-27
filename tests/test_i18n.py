@@ -26,6 +26,7 @@ WEB = Path(i18n.__file__).resolve().parents[1]
 # Las pantallas ya traducidas. Lo único que les puede faltar es lo que la app manda a Claude.
 TRADUCIDAS = {
     "web/index.html": 0,
+    "integraciones_web/redes.js": 0,
     "web/app.js": 0,
     "web/areas.js": 0,
     "web/ajustes-automaticas.js": 0,
