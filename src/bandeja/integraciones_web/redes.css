@@ -19,6 +19,8 @@
 .rd-copia{display:flex;gap:8px;align-items:center;padding:6px 6px 6px 10px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg)}
 .rd-copia code{flex:1;min-width:0;font:var(--letra-1) var(--mono);overflow-wrap:anywhere;user-select:all}
 .rd-copia .btn{flex:none;min-height:36px}
+.rd-vuelta{display:grid;gap:4px;margin-top:14px}
+.rd-vuelta p{margin:0}
 .rd-campos{display:grid;gap:10px}
 .rd-campo{display:grid;gap:4px;font-size:var(--letra-1);color:var(--muted)}
 .rd-campo input{height:44px;padding:0 10px;font:var(--letra-2) var(--mono);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);width:100%;min-width:0}
