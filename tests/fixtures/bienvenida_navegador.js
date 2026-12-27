@@ -418,8 +418,10 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await llegado;
     await p.reload();
     await listo();
-    await p.unroute("**/api/proyectos");
     out.titulo = await titulo();
+    // Se quita con la pantalla ya asentada: `unroute` con una petición en vuelo (la de los proyectos) a veces
+    // la deja sin contestar nunca, y la bienvenida se queda en «Un momento…».
+    await p.unroute("**/api/proyectos");
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
     out.objetivos = await p.locator(".bv-objetivo input").count();
@@ -432,8 +434,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.waitForFunction(() => JSON.parse(localStorage.getItem("sb.bienvenida")).scope);
     await p.reload();
     await listo();
-    await p.unroute("**/api/bienvenida/analizar");
     await p.locator('[data-f="analizar"]').waitFor(); // la lista del PC llega después de pintar
+    await p.unroute("**/api/bienvenida/analizar"); // ya sin peticiones en vuelo, como arriba
     out.titulo = await titulo();
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();

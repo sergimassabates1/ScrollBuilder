@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
+- **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
 - **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
 - **Conectar LinkedIn o X:** la dirección de vuelta se sigue viendo (y se copia) después de guardar las claves.
 - **Lanza tu Marca, «Cifras»:** la frase del tema que más visitas trae ya no contradice las barras cuando un tema tiene menos de 3 publicaciones.
