@@ -9,6 +9,7 @@ from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_pla
 
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
+from bandeja.pedir_estrella import TRAS_RESPUESTAS, apuntar
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -42,7 +43,9 @@ def test_sale_a_la_quinta_en_el_feed_y_no_tapa_nada(tmp_path: Path, ancho: int) 
 
     assert res["errores"] == []
     assert res["cuarta"] == 0  # ni «Visto» ni «No me importa» cuentan
-    assert res["fuera"] == 0  # la quinta se envía con la persona en el chat: espera
+    assert res["mirando"] == 0  # la quinta, con el Feed delante: no aparece ni mueve las cartas
+    assert res["movido"] <= 2, res["movido"]
+    assert res["fuera"] == 0
     assert res["sale"] == {
         "enElFeed": True,
         "flota": False,
@@ -51,5 +54,33 @@ def test_sale_a_la_quinta_en_el_feed_y_no_tapa_nada(tmp_path: Path, ancho: int) 
         "tabs": res["sale"]["tabs"],
     }
     assert res["sale"]["tabs"] <= 12
+    assert res["otro"] == 0  # el otro aparato, que también la tenía pendiente, no la enseña
     assert res["cerrada"] == {"tarjetas": 0, "foco": True}
     assert res["despues"] == 0
+
+
+@pytest.mark.parametrize("modo", ["a_la_vez", "falla"])
+def test_dos_aparatos_a_la_vez_y_sin_poder_apuntar(tmp_path: Path, modo: str) -> None:
+    store = Store(tmp_path / "t.db")
+    for _ in range(TRAS_RESPUESTAS):
+        apuntar(store)
+    pregunta = {"to": "yo", "text": "¿Color?", "options": ["Azul", "Verde"], "at": "2026-01-01"}
+    tarea = {"scope": "demo", "status": "blocked-question", "title": "Color", "question": pregunta}
+    store.set("tasks", "PRJ-1", tarea, None)
+    registro = Registro([extension(config(tmp_path))])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res = guion(
+            "pedir_estrella_dos_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=150,
+            extra=[modo],
+        )
+
+    assert res["errores"] == []
+    if modo == "a_la_vez":
+        assert sorted(res["tarjetas"]) == [0, 1]
+    else:
+        assert res["tarjetas"] == [0, 0]
+        assert res["intentos"] <= 3  # en 10 s, con espera creciente
+        assert res["consultas"] <= 3

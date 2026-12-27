@@ -3,7 +3,8 @@
 - `POST /api/pedir-estrella`: la web lo llama tras cada carta contestada. Cuenta las respuestas y
   devuelve `{"toca": true}` desde la `TRAS_RESPUESTAS`, mientras no se haya enseñado.
 - `GET /api/pedir-estrella`: lo mismo sin contar (la web recién abierta).
-- `POST /api/pedir-estrella/mostrada`: la tarjeta se ha visto. Queda apuntado y no vuelve.
+- `POST /api/pedir-estrella/mostrada`: la web lo llama antes de pintar. Apunta «pedida» de
+  forma atómica y devuelve `{"pedir": true}` solo a quien la apuntó: con dos aparatos, sale en uno.
 
 No llama a GitHub ni sabe si se da la estrella: nada se da a cambio. Se guarda en el store (no en el
 navegador): una sola petición aunque se use el móvil y el PC.
@@ -55,8 +56,18 @@ def apuntar(store: Store) -> bool:
     return _toca(_cambiar(store, lambda d: {**d, "respuestas": int(d.get("respuestas", 0)) + 1}))
 
 
-def mostrada(store: Store) -> None:
-    _cambiar(store, lambda d: {**d, "pedida": True})
+def reservar(store: Store) -> bool:
+    """Apunta «pedida». `True` solo para quien lo apunta: ese es el único que la enseña."""
+    for _ in range(3):
+        doc = store.get(*_DOC)
+        if not doc or not _toca(doc["data"]):
+            return False
+        try:
+            store.set(*_DOC, {**doc["data"], "pedida": True}, doc["version"])
+        except VersionConflict:
+            continue
+        return True
+    return False
 
 
 def rutas(
@@ -72,8 +83,7 @@ def rutas(
 
     @protegido(True)
     async def vista(request: Request) -> Response:
-        mostrada(store)
-        return JSONResponse({"ok": True})
+        return JSONResponse({"pedir": reservar(store)})
 
     return [
         Route("/api/pedir-estrella", estado, methods=["GET"]),

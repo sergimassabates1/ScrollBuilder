@@ -29,10 +29,26 @@ const res = { errores: [] };
   await enviada();
   for (const n of [1, 2, 3, 4]) { await contestar(n); await enviada(); }
   res.cuarta = await tarjetas();
-  // la quinta, y antes de que salga se va al chat
+  // otro aparato con la misma cuenta, abierto en el Feed
+  const ctx2 = await b.newContext({ viewport: { width: Number(ANCHO), height: 800 }, serviceWorkers: "block" });
+  const q = await ctx2.newPage();
+  q.on("pageerror", (e) => res.errores.push(e.message));
+  // la quinta, con el Feed delante: no aparece y las cartas que quedan no bajan
   await contestar(5);
-  await p.evaluate(() => window.SBT.setView("chat"));
+  await p.waitForTimeout(400);
+  const arriba = () => p.evaluate(() => Math.round([...document.querySelectorAll(".cj-post:not(.sale)")][0].getBoundingClientRect().top));
+  const antes = await arriba();
   await p.waitForTimeout(2600);
+  res.mirando = await tarjetas();
+  res.movido = Math.abs(antes - await arriba()); // sin tarjeta que las empuje (1 px es redondeo)
+  await q.goto(URL);
+  await q.fill("input[name=usuario]", "ana");
+  await q.fill("input[name=password]", "una-contraseña-larga");
+  await q.click("button[type=submit]");
+  await q.locator(".cj-post").first().waitFor();
+  await q.waitForTimeout(800);
+  await p.evaluate(() => window.SBT.setView("chat"));
+  await p.waitForTimeout(1200);
   res.fuera = await tarjetas();
   await p.screenshot({ path: `${CAPTURAS}/estrella-chat-${ANCHO}.png` });
   await p.evaluate(() => window.SBT.setView("cartas"));
@@ -51,6 +67,11 @@ const res = { errores: [] };
     };
   });
   await p.screenshot({ path: `${CAPTURAS}/estrella-feed-${ANCHO}.png` });
+  await q.evaluate(() => window.SBT.setView("chat"));
+  await q.waitForTimeout(800);
+  await q.evaluate(() => window.SBT.setView("cartas"));
+  await q.waitForTimeout(800);
+  res.otro = await q.locator(".sb-pide:visible").count();
   await p.locator(".sb-pide button").focus();
   await p.keyboard.press("Escape");
   await p.waitForTimeout(300);
