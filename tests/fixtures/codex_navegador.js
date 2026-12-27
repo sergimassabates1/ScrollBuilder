@@ -56,6 +56,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.getByRole("button", { name: /Nueva/ }).first().click();
   out.cajaAntes = await caja.getAttribute("placeholder");
   await p.locator(".c-opciones summary").first().click();
+  await p.locator(".c-concreto > summary").click();
   const grupo = p.locator(".c-prov", { has: p.locator("summary b", { hasText: /^Codex$/ }) });
   await grupo.waitFor({ timeout: 15000 });
   await grupo.locator("summary").click();
