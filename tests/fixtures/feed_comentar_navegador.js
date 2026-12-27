@@ -101,6 +101,21 @@ const res = { errores: [] };
   if (await p.locator(".cj-hoja").count()) await p.click(".cj-hoja-x");
   res.entrega = await leer(p, "Informe de ventas");
 
+  // imagen y dictado en el Feed, y la carta se sigue a pantalla completa: salen el texto entero y la imagen
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await escribir(p, "¿Qué tamaño?", "Con foto");
+  await p.locator(".cj-hoja input[type=file]").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: png });
+  await p.waitForTimeout(500);
+  await p.click(".cj-hoja .voz-btn");
+  await p.click(".cj-hoja-x");
+  await p.evaluate((k) => window.SBCARTAS.abrir(k), await post(p, "¿Qué tamaño?").getAttribute("data-key"));
+  await p.locator(".cj-juego .cj-comentar").click();
+  await p.waitForTimeout(900);
+  const respuesta = envio(p, "/responder");
+  await p.click(".cj-hoja .c-enviar");
+  const mandado = (await respuesta).postDataJSON();
+  res.foto = [mandado.texto, (mandado.adjuntos || []).length];
+
   // enviar dictando sin el texto aún: no sale a medias y el cuadro lo dice
   p = await abrir(false);
   await escribir(p, "¿Qué color?", "A medias");
