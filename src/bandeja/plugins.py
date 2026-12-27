@@ -1309,6 +1309,21 @@ def _clave_origen(origen: Mapping[str, Any]) -> str:
     return f"carpeta:{origen['ruta']}"
 
 
+def _huella_origen(origen: Mapping[str, Any]) -> str:
+    """Nombra los ficheros de lo guardado: solo depende del origen, así sobrevive a actualizar y a
+    quitar y volver a poner."""
+    return hashlib.sha256(_clave_origen(origen).encode()).hexdigest()[:16]
+
+
+def sello(entrada: Mapping[str, Any]) -> str:
+    """Cambia con cada instalación. La pantalla abierta lo manda en cada llamada: si en ese id hay
+    ahora otra cosa, aunque venga del mismo sitio, lo que pide la de antes no se hace con los
+    permisos nuevos. Uno apuntado antes de que hubiera `marca` se sella con lo que ya tenía."""
+    partes: list[object] = [_clave_origen(entrada["origen"])]
+    partes += [entrada.get(k) for k in ("marca", "instalado", "manifiesto")]
+    return hashlib.sha256(json.dumps(partes, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def _carpeta_incluida(id_: object) -> Path:
     ruta = INCLUIDOS / valida_id(id_)
     if not ruta.is_dir():
@@ -1405,10 +1420,15 @@ class Plugins:
             )
         return id_, entrada
 
-    def _utilizable(self, id_: object) -> tuple[str, dict[str, Any]]:
+    def _utilizable(self, id_: object, pantalla: str | None = None) -> tuple[str, dict[str, Any]]:
+        """`pantalla` es el sello de quien lo pide desde la web; vacío no vale. Solo la terminal y
+        Claude, que no tienen una pantalla abierta, lo dejan en `None`."""
         id_, entrada = self._entrada(id_)
         if bloqueado(id_, entrada["origen"]):
             raise ErrorPlugin(403, "bloqueado", i18n.t("este plugin está bloqueado y no se abre"))
+        if pantalla is not None and pantalla != sello(entrada):
+            detalle = i18n.t("este plugin ha cambiado: vuelve a abrirlo")
+            raise ErrorPlugin(409, "sustituido", detalle)
         return id_, entrada
 
     def _ficheros(
@@ -1508,6 +1528,7 @@ class Plugins:
                     **datos,
                     "id": id_,
                     "origen": origen,
+                    "sello": sello(entrada),
                     "vista": f"p-{id_}",
                     "icono": icono,
                     "bloqueado": bloqueado(id_, origen),
@@ -1851,6 +1872,7 @@ class Plugins:
             "origen": dict(origen),
             "manifiesto": m.dict(),
             "instalado": datetime.now(UTC).isoformat(timespec="seconds"),
+            "marca": secrets.token_hex(8),  # la de esta instalación: ver `sello`
         }
         antiguo = (previo or {}).get("sustituye")
         if previo and antiguo and _clave_origen(previo["origen"]) == _clave_origen(origen):
@@ -1891,8 +1913,8 @@ class Plugins:
 
     # --- lo que el plugin usa ------------------------------------------------------------------
 
-    def indice(self, id_: object) -> str:
-        id_, entrada = self._utilizable(id_)
+    def indice(self, id_: object, pantalla: str | None = None) -> str:
+        id_, entrada = self._utilizable(id_, pantalla)
         self.manifiesto(id_, entrada)
         crudo = self._ficheros(id_, entrada, (INDICE,)).get(INDICE)
         if crudo is None:
@@ -1987,11 +2009,12 @@ class Plugins:
         tareas: Any,
         gastos: Any = None,
         redes: Any = None,
+        pantalla: str | None = None,
     ) -> Any:
         """Lo que pide el plugin por el puente. El permiso se comprueba aquí, en cada llamada.
         `tareas()` da los documentos de tareas que la web puede enseñar; `gastos()`, lo que se paga
         por la IA; `redes(id, declaradas)`, las cuentas conectadas, sin claves."""
-        id_, entrada = self._utilizable(id_)
+        id_, entrada = self._utilizable(id_, pantalla)
         permisos = self.manifiesto(id_, entrada).permisos
         datos = args if isinstance(args, dict) else {}
         if metodo in PERMISOS and metodo not in permisos:
@@ -2262,8 +2285,7 @@ class Plugins:
         return {"antes": antes, "ahora": ahora}
 
     def _fichero_datos(self, id_: str, entrada: Mapping[str, Any], clase: str = "datos") -> Path:
-        huella = hashlib.sha256(_clave_origen(entrada["origen"]).encode()).hexdigest()[:16]
-        return self.raiz / id_ / f"{clase}-{huella}.json"
+        return self.raiz / id_ / f"{clase}-{_huella_origen(entrada['origen'])}.json"
 
     def _fichero_entregas(self, id_: str, entrada: Mapping[str, Any]) -> Path:
         return self._fichero_datos(id_, entrada, "entregas")
@@ -2315,7 +2337,9 @@ class Plugins:
         self._guardar_medio(id_, nombre, crudo)
         return nombre
 
-    def subir_medio(self, id_: object, nombre: object, crudo: bytes) -> dict[str, Any]:
+    def subir_medio(
+        self, id_: object, nombre: object, crudo: bytes, pantalla: str | None = None
+    ) -> dict[str, Any]:
         """Lo que la persona ha elegido en la pantalla del plugin. Nunca sustituye a otro: un plugin
         no puede cambiar por su cuenta un fichero que ya se había visto."""
         nombre = self._nombre_medio(nombre)
@@ -2323,23 +2347,23 @@ class Plugins:
             raise ErrorPlugin(
                 422, "no_es_lo_que_dice", i18n.t("ese fichero no es del tipo que dice su nombre")
             )
-        self._guardar_medio(id_, nombre, crudo, permiso="medios.subir")
+        self._guardar_medio(id_, nombre, crudo, permiso="medios.subir", pantalla=pantalla)
         return {"nombre": nombre, "tipo": MEDIOS[Path(nombre).suffix], "bytes": len(crudo)}
 
     def redes(self) -> set[str]:
         """Las redes que pide algún plugin instalado."""
         return {r for m in self._sanos() for r in m.redes}
 
-    def puede_publicar(self, id_: object, red: object) -> str:
-        id_, entrada = self._utilizable(id_)
+    def puede_publicar(self, id_: object, red: object, pantalla: str | None = None) -> str:
+        id_, entrada = self._utilizable(id_, pantalla)
         self._con_permiso(id_, entrada, "redes.publicar")
         if red not in self.manifiesto(id_, entrada).redes:
             raise ErrorPlugin(403, "sin_permiso", i18n.t("este plugin no publica en esa red"))
         return id_
 
-    def puede_subir(self, id_: object) -> None:
+    def puede_subir(self, id_: object, pantalla: str | None = None) -> None:
         """Antes de recibir el fichero: sin permiso no se lee ni un byte."""
-        id_, entrada = self._utilizable(id_)
+        id_, entrada = self._utilizable(id_, pantalla)
         self._con_permiso(id_, entrada, "medios.subir")
 
     def _con_permiso(self, id_: str, entrada: Mapping[str, Any], permiso: str) -> None:
@@ -2349,12 +2373,17 @@ class Plugins:
             )
 
     def _guardar_medio(
-        self, id_: object, nombre: str, crudo: bytes, permiso: str | None = None
+        self,
+        id_: object,
+        nombre: str,
+        crudo: bytes,
+        permiso: str | None = None,
+        pantalla: str | None = None,
     ) -> None:
         if len(crudo) > MEDIO_MAX:
             raise ErrorPlugin(413, "demasiado", i18n.t("un fichero es como mucho de 40 MB"))
         with self._cerrojo():
-            id_, entrada = self._utilizable(id_)
+            id_, entrada = self._utilizable(id_, pantalla)
             if permiso:
                 self._con_permiso(id_, entrada, permiso)
             carpeta = self._carpeta_medios(id_, entrada)
@@ -2382,9 +2411,9 @@ class Plugins:
                     404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre)
                 ) from None
 
-    def medio(self, id_: object, nombre: object) -> tuple[str, Path]:
+    def medio(self, id_: object, nombre: object, pantalla: str | None = None) -> tuple[str, Path]:
         nombre = self._nombre_medio(nombre)
-        id_, entrada = self._utilizable(id_)
+        id_, entrada = self._utilizable(id_, pantalla)
         ruta = self._carpeta_medios(id_, entrada) / nombre
         if ruta.is_symlink() or not ruta.is_file():
             raise ErrorPlugin(404, "no_existe", i18n.t("no hay ningún «{0}»").format(nombre))
