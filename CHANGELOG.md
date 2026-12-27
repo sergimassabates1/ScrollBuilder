@@ -18,6 +18,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
 - **El boceto, antes del código.** Claude tiene ahora la instrucción de enseñarte un boceto antes de escribir una pantalla nueva y seguir sin esperar tu respuesta, salvo que pidieras decidirlo tú. También la de parar tras tres intentos sin información nueva y la de decir si cada cifra está medida, calculada o supuesta. Son instrucciones, no frenos del programa; la del boceto la hemos probado una sola vez.
 - **Conectar LinkedIn o X:** la dirección de vuelta se sigue viendo (y se copia) después de guardar las claves.
+- **En el móvil, desliza a la derecha para volver a tus conversaciones.** Dentro de un chat, la pantalla sigue al dedo y debajo aparece la lista. Hace lo mismo que la «‹».
 - **Lanza tu Marca, «Cifras»:** la frase del tema que más visitas trae ya no contradice las barras cuando un tema tiene menos de 3 publicaciones.
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
@@ -25,6 +26,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **El Feed, con el estilo del resto de la app.** Fondo liso, títulos más pequeños y mucho más aire. Las opciones son una encuesta, el detalle va en una lámina y lo sencillo se contesta con un símbolo (✓ hecho, ✕ ahora no, 👍 aceptar, ↻ rehacer). Ir a la conversación, dejarlo para más tarde o descartarlo está en el «⋯» de arriba a la derecha de cada carta. Las preguntas dentro del Chat se ven igual que en el Feed.
 - **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
+- **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
+- **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
