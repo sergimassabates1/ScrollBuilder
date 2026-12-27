@@ -3760,6 +3760,7 @@
  "Rutas de tu equipo, claves, tu usuario ni el nombre de tu equipo. Tu IP no se guarda con los datos": "Paths on your computer, keys, your username or your computer's name. Your IP address is not stored with the data",
  "Rápido": "Fast",
  "SCROLL BUILDER · {0} · {1}": "SCROLL BUILDER · {0} · {1}",
+ "SELECT 1 FROM docs LIMIT 1": null,
  "SELECT DISTINCT coll FROM docs ORDER BY coll": null,
  "SELECT clave, status, cuerpo FROM acciones WHERE cid = ?": null,
  "SELECT id, (SELECT COUNT(*) FROM json_each(docs.data, '$.steps') AS p WHERE json_extract(docs.data, p.fullkey || '.type') = ? AND json_extract(docs.data, p.fullkey || '.name') IN (": null,

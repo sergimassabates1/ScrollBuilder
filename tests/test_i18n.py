@@ -300,3 +300,26 @@ def test_unir_no_pierde_textos_ni_elige_por_nadie() -> None:
     fin, chocan = ordenar.unir(base, mia, suya)
     assert fin == {"a": "1", "cambiado": "w", "mio": "m", "suyo": None}
     assert chocan == ["choca"]
+
+
+def test_lo_bilingue_de_las_guardas_exige_las_dos_versiones() -> None:
+    """Las guardas llevan los dos idiomas en el código: se reconocen solo si están los dos."""
+    completo = """
+X = {"es": "ningún push aquí", "en": "no push here"}
+tr("no pude leer la rama", "could not read the branch")
+tr(f"la rama «{r}» no se borra", f"branch «{r}» stays")
+"""
+    assert textos_py(completo, bilingue=True) == []
+    a_medias = """
+X = {"es": "ningún push aquí"}
+Y = {"es": "sin inglés todavía", "en": ""}
+tr("la ruta llega aquí", "la ruta llega aquí")
+raise NoPude("no pude leer la rama")
+"""
+    assert sorted(textos_py(a_medias, bilingue=True)) == [
+        "la ruta llega aquí",
+        "la ruta llega aquí",
+        "ningún push aquí",
+        "no pude leer la rama",
+        "sin inglés todavía",
+    ]

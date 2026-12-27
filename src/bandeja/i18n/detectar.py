@@ -129,9 +129,36 @@ def textos_html(src: str) -> list[str]:
     return marcado + [x for script in _HTML_SCRIPT.findall(src) for x in textos_js(script)]
 
 
-def textos_py(src: str) -> list[str]:
-    """Cadenas de un módulo de Python que parecen español, sin las docstrings."""
+def _bilingues(arbol: ast.AST) -> set[int]:
+    """Las cadenas que ya van en los dos idiomas: `tr(es, en)` y `{"es": …, "en": …}`. Solo si
+    están las dos versiones, con texto y distintas; si no, se siguen pidiendo."""
+    out: set[int] = set()
+    for n in ast.walk(arbol):
+        par: list[ast.expr] = []
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "tr":
+            par = n.args
+        elif isinstance(n, ast.Dict):
+            claves = [k.value if isinstance(k, ast.Constant) else None for k in n.keys]
+            if sorted(map(str, claves)) == ["en", "es"]:
+                par = n.values
+        if (
+            len(par) == 2
+            and all(
+                isinstance(x, ast.JoinedStr)
+                or (isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value.strip())
+                for x in par
+            )
+            and ast.dump(par[0]) != ast.dump(par[1])
+        ):
+            out.update(id(c) for x in par for c in ast.walk(x))
+    return out
+
+
+def textos_py(src: str, *, bilingue: bool = False) -> list[str]:
+    """Cadenas de un módulo de Python que parecen español, sin las docstrings. Con `bilingue`
+    (lo que corre fuera de la app y no puede usar `i18n.t()`), tampoco las que ya llevan las dos."""
     arbol = ast.parse(src)
+    hechas = _bilingues(arbol) if bilingue else set()
     docs = {
         id(n.body[0].value)
         for n in ast.walk(arbol)
@@ -147,6 +174,7 @@ def textos_py(src: str) -> list[str]:
         if isinstance(n, ast.Constant)
         and isinstance(n.value, str)
         and id(n) not in docs
+        and id(n) not in hechas
         and (" " in n.value.strip() or _ESPANOL.search(n.value))
         and parece_texto(n.value)
     ]
@@ -155,7 +183,8 @@ def textos_py(src: str) -> list[str]:
 def textos(fichero: Path) -> list[str]:
     src = fichero.read_text(encoding="utf-8")
     if fichero.suffix == ".py":
-        return textos_py(src)
+        # Las guardas de git corren aparte, con solo la biblioteca estándar.
+        return textos_py(src, bilingue=fichero.parent.name == "guardas")
     if fichero.suffix == ".html":
         return textos_html(src)
     return textos_js(src)
