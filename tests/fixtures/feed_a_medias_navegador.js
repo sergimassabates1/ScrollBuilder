@@ -25,7 +25,10 @@ const verMas = async () => {
     l.scrollIntoView({ block: "center" });
     await new Promise((ok) => setTimeout(ok, 50));
     const b = l.querySelector(".cj-post-mas");
-    if (!b) { o.push(false); continue; }
+    if (!b) { // la lámina está entera: el enlace va bajo el texto recortado
+      o.push(!l.classList.contains("corta") && !!l.closest(".cj-post").querySelector(".cj-post-enlaces > .cj-post-mas:not([hidden])"));
+      continue;
+    }
     if (b.hidden) continue; // cabe todo
     const m = b.getBoundingClientRect(), c = l.getBoundingClientRect();
     const e = document.elementFromPoint((m.left + m.right) / 2, (m.top + m.bottom) / 2);

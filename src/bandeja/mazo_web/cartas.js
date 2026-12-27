@@ -763,12 +763,19 @@
     // Un post que no cabe en su alto aprieta por pasos (textos más cortos; después, sin los efectos de las opciones). Nada se corta sin
     // avisar: lo que se esconde sale con «Ver más», y si aun así no cabe, el post crece lo que necesite.
     const PASOS = ["", "apretado", "muy-apretado", "suelto"];
+    // «Ver más» va en lo que despliega: la lámina o, si está entera, la línea bajo el texto.
+    function ponerMas(v, donde) {
+      if (v.btnMas.parentNode === donde) return;
+      const foco = document.activeElement === v.btnMas;
+      if (donde.classList.contains("cj-lamina")) donde.append(v.btnMas); else donde.prepend(v.btnMas);
+      if (foco) v.btnMas.focus({ preventScroll: true });
+    }
     function ajustarPosts(vistas, alMedir) {
       const visibles = vistas.filter((v) => !v.grupo && v.el.isConnected && v.el.offsetParent !== null); // un grupo va siempre desplegado
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) l.classList.remove("corta"); quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) { l.classList.remove("corta"); ponerMas(v, l); } quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
@@ -784,7 +791,12 @@
         return l.scrollHeight - deMas > l.clientHeight + 1;
       });
       const falta = visibles.map((v, k) => cortas[k] || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
-      visibles.forEach((v, k) => { const l = v.el.querySelector(".cj-lamina"); if (l) l.classList.toggle("corta", cortas[k]); });
+      visibles.forEach((v, k) => {
+        const l = v.el.querySelector(".cj-lamina");
+        if (!l) return;
+        l.classList.toggle("corta", cortas[k]);
+        if (falta[k] && !cortas[k] && !v.el.classList.contains("muy-apretado")) ponerMas(v, v.el.querySelector(".cj-post-enlaces")); // la lámina está entera: lo que se despliega es el texto
+      });
       visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();
