@@ -10,6 +10,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
 - **El Feed, con el estilo del resto de la app.** Fondo liso, títulos más pequeños y mucho más aire. Las opciones son una encuesta, el detalle va en una lámina y lo sencillo se contesta con un símbolo (✓ hecho, ✕ ahora no, 👍 aceptar, ↻ rehacer). Ir a la conversación, dejarlo para más tarde o descartarlo está en el «⋯» de arriba a la derecha de cada carta. Las preguntas dentro del Chat se ven igual que en el Feed.
+- **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
