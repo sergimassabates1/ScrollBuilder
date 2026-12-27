@@ -27,7 +27,8 @@ async function entrar(b, w, h, roto) {
     await p.waitForTimeout(500);
     const r = (res[`menu_${w}`] = { errores, vacio: await p.locator(".cj-menu-cab").isVisible() });
     if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
-      await p.locator(".cj-post .cj-post-pie > .cj-bar-b", { hasText: "Más tarde" }).first().click();
+      await p.locator(".cj-post .cj-menu-b").first().click();
+      await p.locator(".cj-post .cj-menu-l > .cj-bar-b:visible", { hasText: "Más tarde" }).first().click();
       await p.locator(".cj-hoja .cj-horas button").first().click();
       await p.locator(".cj-menu-cab").waitFor();
       r.conPospuesta = true;

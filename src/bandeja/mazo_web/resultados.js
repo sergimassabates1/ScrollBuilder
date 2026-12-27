@@ -42,7 +42,7 @@
     }
 
     api.tipo({
-      id: "resultado", nombre: "Resultado", sello: "#c2417a", detalle: "Lo que pediste, ya hecho: lo aceptas o lo mandas rehacer", respuestas: ["Aceptar", "Rehacer"], portada: true,
+      id: "resultado", nombre: "Resultado", sello: "#c2417a", detalle: "Lo que pediste, ya hecho: lo aceptas o lo mandas rehacer", respuestas: ["Aceptar", "Rehacer"],
       fuentes: [{ clave: "resultados", fuente: "resultado" }],
       carta: (it) => ({
         titulo: it.title, texto: it.resumen || "", detalle: juntar(...(it.hecho || [])), medios: (it.visuales || []).map(medioDe).filter(Boolean), pasos: [],

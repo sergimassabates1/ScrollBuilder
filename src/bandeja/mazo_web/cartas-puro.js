@@ -232,7 +232,6 @@
   const TIPO_DE_FUENTE = {};
   const RESPUESTAS = {}; // id del tipo -> (carta, paso) => respuestas
   const ACEPTA = new Set(); // tipos que se aceptan o se rechazan con un gesto (una regla, un objetivo…): deslizar elige la principal
-  const PORTADA = new Set(); // tipos que, sin medio, llevan una portada de relleno en el feed
 
   // Lo que se pinta de cada tarjeta y a qué proyecto va. Una regla de todos los proyectos (o de varios) va en «Para todos».
   function cartaDe(fuente, it) {
@@ -449,7 +448,6 @@
   // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
   // así ni pide una imagen que no tiene.
   const esAviso = (c) => !!c && c.tipo === "demostracion" && (c.fuente === "aviso" || ((c.pasos || []).length === 1 && !!c.pasos[0].informativo));
-  const quierePortada = (c) => !!c && !esAviso(c) && (c.tipo === "demostracion" || PORTADA.has(c.tipo));
   // Un título más largo que esto (una pregunta que aún no ha redactado el editor) va en un cuerpo menor.
   const TITULO_LARGO = 48;
   // La pregunta que se enseña junto a las opciones: la de una carta redactada de un solo paso, si no repite el título ni el texto. Sin
@@ -498,7 +496,6 @@
     }
     if (def.respuestasDe) RESPUESTAS[def.id] = def.respuestasDe;
     if (def.acepta) ACEPTA.add(def.id); else ACEPTA.delete(def.id);
-    if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
   // --- el grupo de preguntas (DESIGN.md «Grupo de preguntas») ------------------
@@ -576,7 +573,7 @@
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

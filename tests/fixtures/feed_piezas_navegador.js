@@ -33,6 +33,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   await p.locator('.cj-post button[data-voto="dislike"]').first().click();
   res.envia = await p.locator('.cj-post button[data-resp="visto"]').first().textContent();
   // «Más tarde»: el nombre y la hora van en la misma línea
+  await recordatorio.first().locator(".cj-menu-b").click();
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await espera(".cj-hoja .cj-horas small");
   res.desnivel = await p.$$eval(".cj-hoja .cj-horas .cj-r", (bs) => Math.max(...bs.map((x) => {
@@ -42,6 +43,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   await p.locator(".cj-hoja .cj-r.sec").click();
   // en escritorio la hoja queda centrada con su post, no corrida hacia un lado
   await p.setViewportSize({ width: 1280, height: 800 });
+  await recordatorio.first().locator(".cj-menu-b").click();
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await espera(".cj-hoja .cj-horas small");
   await p.screenshot({ path: `${OUT}/feed-tarde-1280.png` });

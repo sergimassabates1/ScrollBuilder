@@ -1891,7 +1891,7 @@ a.vis-medio{cursor:pointer}
 .pq-post-tipo.pc{display:inline-flex;align-items:center;gap:var(--e1)}
 .pq-post[data-estado="pendiente"] .pq-estado{display:none}
 .pq-post .pq-q{display:flex;flex-direction:column;gap:8px;margin:0}
-.pq-post .pq-t{margin:0;font-weight:600;font-size:20px;line-height:1.25;letter-spacing:-.01em}
+.pq-post .pq-t{margin:0;font-weight:600;font-size:var(--letra-3);line-height:1.35}
 .pq-post-texto{margin:0;font-size:14px;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
 .pq-post-mas{position:relative;align-self:flex-start;min-height:24px;padding:0;border:0;background:none;font:500 14px var(--font);color:var(--accent);cursor:pointer}
 .pq-post-mas::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */

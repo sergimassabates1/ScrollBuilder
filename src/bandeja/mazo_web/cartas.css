@@ -419,9 +419,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere}
 .cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.cj-post:not(.abierto) .cj-post-detalle{display:none}
-.cj-post:not(.abierto) .cj-post-cuerpo:not(:has(.cj-post-texto)){display:none}
-.cj-post-detalle{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
 .cj-post.abierto .cj-post-vista{display:none}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}
@@ -499,10 +496,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-origen{position:absolute;top:10px;left:10px;pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
-.cj-post>.cj-portadas:has(>.vacia){flex-basis:132px}
-.cj-portada.vacia{box-sizing:border-box;display:flex;flex-direction:column;padding:var(--e3);background:var(--hover)}
-.cj-portada.vacia .cj-portada-pie{margin-top:auto}
-.cj-portada-nota{position:absolute;top:var(--e3);right:var(--e3);font-size:var(--letra-1);color:var(--muted)}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
@@ -604,3 +597,52 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-pregunta-rec { margin: 0; font-size: var(--letra-2); font-weight: 600; }
 .cj-hecho { align-self: flex-start; min-height: 44px; }
 .cj-hoja-nota { margin: 0; font-size: var(--letra-2); color: var(--muted); }
+
+/* ==== el post, como en una red social (DESIGN.md §5, «El Feed»): título de tuit, encuesta, lámina y símbolos ==== */
+.cj-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cj-post{padding:var(--e3) 0 var(--e1)}
+.cj-post-quien{gap:var(--e2)}
+.cj-post-quien small::before{content:"· "}
+.cj-post-cab>.cj-menu{margin:calc(-1*var(--e2)) 0;padding-right:var(--e1);color:var(--muted)}
+.cj-menu-post .cj-menu-l{top:calc(100% + var(--e1));bottom:auto}
+.cj-post:has(.cj-menu-l:not([hidden])){content-visibility:visible;z-index:6;overflow:visible} /* el menú de un post corto sale por debajo de él */
+.cj-post-titulo{font-size:var(--letra-3);line-height:1.35;letter-spacing:0}
+.cj-post-texto{color:var(--muted)}
+.cj-post-enlaces{margin-top:0}
+/* la encuesta: cada opción es su caja; la recomendada, con una estrella */
+.cj-post .cj-resp{border:0;gap:var(--e2)}
+.cj-post .cj-op,.cj-post .cj-resp.dos .cj-op{min-height:44px;padding:var(--e1) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control)}
+.cj-post .cj-op:last-child{border-bottom:1px solid var(--line)}
+.cj-post .cj-op.on{border-color:var(--accent)}
+.cj-post .cj-letra{display:none}
+body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
+.cj-post .cj-op-t b{font-weight:500}
+.cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
+.cj-post .cj-resp.dos .cj-op.rec{background:none;border-color:var(--line);color:var(--text)}
+.cj-post .cj-resp.dos .cj-op.rec small{color:var(--muted)}
+.cj-post .cj-op .cj-rec,.cj-post .cj-resp.dos .cj-rec{position:absolute;top:50%;right:var(--e3);transform:translateY(-50%);padding:0;background:none;font-size:0;line-height:1}
+.cj-post .cj-op .cj-rec::before,.cj-post .cj-resp.dos .cj-rec::before{content:"★";font-size:var(--letra-3);color:var(--accent)}
+.cj-post .cj-r:not(.sim){min-height:40px;font-weight:500}
+/* la lámina: el detalle, como la página de un documento */
+.cj-post .cj-lamina{position:relative;display:flex;flex-direction:column;gap:var(--e2);flex:0 1 auto;min-height:64px;max-height:200px;margin:0;padding:var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--bg);overflow:hidden}
+.cj-lamina>*{flex:none}
+.cj-lamina .cj-hnd{display:flex;flex-direction:column;gap:0;font-size:var(--letra-2)}
+.cj-lamina .cj-hnd dt{padding:0;font-size:var(--letra-1)}
+.cj-lamina .cj-hnd dd+dt{margin-top:var(--e2)}
+.cj-post:not(.abierto):has(.cj-post-mas:not([hidden])) .cj-lamina{cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
+.cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
+/* los símbolos, en una sola fila */
+.cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
+.cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
+.simbolos .cj-pulgares{display:flex;gap:var(--e1)}
+.cj-post-pie:empty{display:none}
+.cj-post .cj-resp.simbolos{flex:none;flex-flow:row nowrap;gap:var(--e1);margin:0}
+.cj-resp.simbolos .val-fila{flex:none;gap:var(--e1)}
+.cj-post .cj-r.sim,.cj-post .simbolos .val-feed,.cj-post .cj-post-pie>.cj-comentar,.cj-post .cj-post-pie>.cj-vivo{flex:none;display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text)}
+.cj-post .cj-r.sim.pri{color:var(--accent)}
+.cj-post .simbolos .val-feed[aria-pressed="true"]{background:none;color:var(--accent)}
+.cj-post .cj-post-pie>.cj-comentar>span,.cj-post .cj-post-pie>.cj-comentar>small{display:none}
+.cj-post .cj-post-pie>.cj-vivo{margin-left:auto}
+.cj-post .cj-post-pie>.cj-vivo::after{content:none}
+@media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
+@media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}

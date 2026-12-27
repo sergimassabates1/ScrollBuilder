@@ -105,6 +105,7 @@ const POST = ".cj-post:not(.sale)";
   antes = await top(p, 1);
   const otro = await abrir({}, 200);
   const primera = await otro.locator(POST).first().getAttribute("data-key");
+  await otro.locator(POST).first().locator(".cj-menu-b").click();
   await otro.locator(POST).first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await otro.locator(".cj-hoja .cj-horas button").first().click();
   for (let n = 0; n < 40 && (await p.locator(`.cj-post[data-key="${primera}"]`).count()); n++) { // sin esperar al sondeo
