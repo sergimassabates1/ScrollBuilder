@@ -74,7 +74,14 @@ from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
 from bandeja.config import Config, carpetas_reales, guardar_efectiva, modelo_para
 from bandeja.contexto import Contexto
 from bandeja.entorno import quitar_claves_api, scrubbed_env
-from bandeja.esperas import PENDIENTES_MAX, pendiente_sin
+from bandeja.esperas import (
+    ORIGENES_SOLA,
+    PENDIENTES_MAX,
+    ids_pendientes,
+    origen_de,
+    pendiente_de,
+    pendiente_sin,
+)
 from bandeja.extensiones import (
     GASTOS_SUELTOS,
     LIMITE_PROYECTO,
@@ -273,6 +280,13 @@ def regla_idioma() -> str:
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
+# Sin proyecto, la configuración de Claude Code no se carga (`--setting-sources ""`):
+# una clave de API puesta allí no les llega. No se lee: se dice qué hacer.
+AYUDA_SIN_PROYECTO = (
+    "Si entras con una clave de API puesta en la configuración de Claude Code, las conversaciones "
+    "sin proyecto no la cargan: define ANTHROPIC_API_KEY en el entorno de Scroll Builder y "
+    "reinícialo, o usa una conversación con proyecto."
+)
 log = logging.getLogger("bandeja.runner")
 SKILLS_PLUGIN = Path(__file__).resolve().parent / "skills_plugin"
 
@@ -852,6 +866,8 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
     }
     if run.get("skillsPlugins"):
         ev["skillsPlugins"] = run["skillsPlugins"]
+    if run.get("origen") in ORIGENES_SOLA:  # no cierra las tarjetas sin contestar
+        ev["sola"] = True
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
         if run.get("tambienRespondeA"):  # un grupo de preguntas
@@ -1564,21 +1580,18 @@ class Runner:
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
                 if str(d["data"].get("createdAt") or "") > creado
             ]
-            if posteriores or self.store.get("sessions", session_id) is None:
+            sesion = self.store.get("sessions", session_id)
+            if posteriores or sesion is None:
                 return
+            # Las que seguían sin contestar de runs anteriores (se contestó otra) se quedan delante
+            previa = sesion["data"].get("preguntaPendiente")
+            nuevas = [*anteriores, tool]
+            origenes = {i: origen_de(previa, i) for i in ids_pendientes(previa) if i not in nuevas}
+            hora = str(doc["data"].get("endedAt") or ahora_iso())
+            ids = [*origenes, *nuevas]
+            origenes.update({i: (doc["id"], hora) for i in nuevas})
             self._actualizar(
-                "sessions",
-                session_id,
-                {
-                    "preguntaPendiente": {
-                        "run": doc["id"],
-                        "tool": tool,
-                        # Las demás preguntas sin contestar del mismo run (cartas sueltas)
-                        **({"tambien": anteriores} if anteriores else {}),
-                        "at": str(doc["data"].get("endedAt") or ahora_iso()),
-                        **({"enTexto": True} if tool.startswith("texto-") else {}),
-                    }
-                },
+                "sessions", session_id, {"preguntaPendiente": pendiente_de(ids, origenes)}
             )
         except Exception:
             log.exception("no se pudo guardar la pregunta pendiente de la sesión %s", session_id)
@@ -1685,7 +1698,7 @@ class Runner:
         self._ultimo_mensaje(session_id, creado)
         if responde_a:
             self._pregunta_contestada(session_id, {responde_a, *(tambien_responde_a or [])})
-        elif origen not in ("reanudar-auto", "reinicio"):  # seguir sola no contesta a nada
+        elif origen not in ORIGENES_SOLA:  # seguir sola no contesta a nada
             self._pregunta_contestada(session_id)
         if vivo is not None and vivo.proc.escribir(
             mensaje_stdin(rid, entrada, ya=vivo.admite_ya and not vivo.compactando)
@@ -3019,6 +3032,9 @@ class Runner:
                 error, ofrecer = self._ofrecer_codex(session_id, rid)
                 if ofrecer:
                     cambios["seguir"] = ofrecer
+                sin_sesion = "not logged in" in str(cambios.get("errorOriginal", "")).lower()
+                if sin_sesion and not con_proyecto and self._motor_del_run(rid) == "claude":
+                    error = f"{error.rstrip('.')}. {i18n.t(AYUDA_SIN_PROYECTO)}"
             cambios["error"] = error
             if (
                 cambios["status"] == "failed"
@@ -3208,7 +3224,7 @@ class Runner:
             return True
         ultimo = self.store.get("runs", rid)
         datos = ultimo["data"] if ultimo else {}
-        return not (datos.get("respondeA") or datos.get("origen") in ("reanudar-auto", "reinicio"))
+        return not (datos.get("respondeA") or datos.get("origen") in ORIGENES_SOLA)
 
     def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
         """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero

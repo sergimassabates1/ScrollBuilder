@@ -22,6 +22,7 @@ from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.esperas import (
     esperando_del_store,
     ids_pendientes,
+    origen_de,
     paso_de_pregunta,
     pregunta_viva,
     run_de_bandeja,
@@ -250,7 +251,11 @@ def preguntas_chat(
         # `preguntar` en el mismo run): cada una es una carta suelta, en el orden de hacerse.
         ids = ids_pendientes(pend)
         for orden, tool in enumerate(ids):
-            tarjeta = paso if tool == pend.get("tool") else paso_de_pregunta(s, datos, tool)
+            suyo, at = origen_de(pend, tool)  # puede venir de un run anterior
+            tarjeta: dict[str, Any] | None = paso
+            if tool != pend.get("tool"):
+                del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
+                tarjeta = paso_de_pregunta(s, del_run, tool)
             if tarjeta is None:
                 continue
             preguntas = copy.deepcopy(tarjeta["pregunta"])  # el run se comparte: no se toca
@@ -259,10 +264,10 @@ def preguntas_chat(
                 {
                     "id": tool,
                     "session": doc["id"],
-                    "run": rid,
+                    "run": suyo,
                     "scope": str(s.get("scope") or ""),
                     "title": str(s.get("title") or doc["id"]),
-                    "since": _hora_en_orden(str(pend.get("at") or ""), orden, len(ids) > 1),
+                    "since": _hora_en_orden(at, orden, len(ids) > 1),
                     "questions": preguntas,
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "conImagen": _con_imagen(preguntas),
@@ -450,7 +455,7 @@ def registrar(
         pend = doc["data"].get("preguntaPendiente")
         if clave[2:] not in ids_pendientes(pend):
             raise ValueError(i18n.t("ese aviso ya no es la pregunta que espera la conversación"))
-        run_id = str((pend or {}).get("run") or "")
+        run_id = origen_de(pend, clave[2:])[0]
         run = store.get("runs", run_id)
         paso = paso_de_pregunta(doc["data"], run["data"] if run else None, clave[2:])
         preguntas = paso["pregunta"] if paso else []

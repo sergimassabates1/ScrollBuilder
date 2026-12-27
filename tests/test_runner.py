@@ -14,13 +14,16 @@ from bandeja.bases import VIDA_S, Bases
 from bandeja.config import Config
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
 from bandeja.runner import (
+    NO_INSTALADO,
     REGLA_INGLES,
+    SIN_SESION,
     SKILLS_PLUGIN,
     Runner,
     Uso,
     agente_para,
     argv_claude,
     argv_ligera,
+    fallo_de_instalacion,
 )
 from bandeja.store import Doc, Store
 
@@ -701,6 +704,25 @@ def test_sin_login_mensaje_legible(
     sid = runner.new_session("web", "x", None, "web-cto")
     run = asyncio.run(_correr(runner, sid))
     assert run["error"] == "Claude Code no está instalado o no tiene sesión iniciada en el PC"
+
+
+def test_sin_proyecto_y_sin_sesion_dice_que_hacer_sin_dar_mas_permisos(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Una clave de API en la configuración de Claude Code no llega a un chat sin proyecto."""
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    monkeypatch.setenv("FAKE_CLAUDE_NOLOGIN", "1")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("", "x", None, "web-cto")
+    run = asyncio.run(_correr(runner, sid))
+    assert run["error"].startswith(NO_INSTALADO) and "ANTHROPIC_API_KEY" in run["error"]
+    assert fallo_de_instalacion(run) == SIN_SESION
+    argv = json.loads(argv_log.read_text().splitlines()[-1])["argv"]
+    assert argv[argv.index("--setting-sources") + 1] == ""
 
 
 def test_display_se_guarda(cfg: Config, store: Store, tmp_path: Path, argv_log: Path) -> None:
@@ -2565,3 +2587,31 @@ def test_un_run_con_dos_preguntas_las_deja_pendientes_y_contestar_una_deja_la_ot
     asyncio.run(_correr(runner, sid, "otra cosa"))  # un mensaje sin respondeA las cierra todas
     sesion = store.get("sessions", sid)
     assert sesion is not None and "preguntaPendiente" not in sesion["data"]
+
+
+def test_la_pendiente_antigua_sigue_en_el_feed_cuando_el_run_siguiente_pregunta_otra_cosa(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Se contesta una de dos, el run de la respuesta hace otra pregunta y la que
+    quedaba no se pierde; cada una se lee de su run."""
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA", "2")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "elige un color"))
+    monkeypatch.setenv("FAKE_CLAUDE_PREGUNTA", "1")
+
+    async def contestar() -> None:  # contesta la 1.ª; la respuesta vuelve a preguntar (toolu_q1)
+        await runner.wait(await runner.start(sid, "elige", responde_a="toolu_q1", respuestas=[]))
+
+    asyncio.run(contestar())
+    cartas = preguntas_chat(store, None)
+    assert [c["id"] for c in cartas] == ["toolu_q2", "toolu_q1"]
+    assert cartas[0]["run"] != cartas[1]["run"]
+    runner._pregunta_contestada(sid, {"toolu_q1"})  # al contestar la nueva, la antigua sigue
+    assert [(c["id"], c["run"]) for c in preguntas_chat(store, None)] == [
+        ("toolu_q2", cartas[0]["run"])
+    ]

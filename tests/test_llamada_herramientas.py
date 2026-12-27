@@ -242,6 +242,26 @@ def test_una_accion_de_extension_planea_con_su_compromiso_y_su_espera(store: Sto
     assert "di «deshaz»" in plan["texto"]
 
 
+@pytest.mark.parametrize("accion", ["elegir", "descartar"])
+def test_un_grupo_de_preguntas_no_se_cierra_a_medias_por_voz(tmp_path: Path, accion: str) -> None:
+    """La pantalla junta las dos en una carta; la voz manda contestarlas en pantalla."""
+    s = Store(tmp_path / "grupo.db")
+    _chat(s, "s1", "q1")
+    run = s.get("runs", "run-s1")
+    doc = s.get("sessions", "s1")
+    assert run is not None and doc is not None
+    pasos = [*run["data"]["steps"], {"id": "q2", "pregunta": PREGUNTA}]
+    s.update("runs", "run-s1", {"steps": pasos}, run["version"])
+    pend = {**doc["data"]["preguntaPendiente"], "tool": "q2", "tambien": ["q1"]}
+    s.update("sessions", "s1", {"preguntaPendiente": pend}, doc["version"])
+    h = _herr(s)
+    clave = mazo_voz.cartas(s, AHORA)[0].tarjeta.key
+    r = _mazo(h, accion=accion, key=clave, actual=clave, opcion=1, ejecutar=True, confirmado=True)
+    assert not r["ok"] and r["motivo"] == "no_contestable"
+    assert herramientas.GRUPO_EN_PANTALLA in r["texto"]
+    assert s.get("sessions", "s1")["data"]["preguntaPendiente"] == pend
+
+
 def _con_carta_legal(tmp_path: Path) -> tuple[Store, str]:
     """Un store con una sola pregunta que el agente marcó como legal (no se resuelve por voz)."""
     s = Store(tmp_path / "legal.db")

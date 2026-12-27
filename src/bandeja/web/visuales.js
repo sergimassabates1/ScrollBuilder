@@ -35,6 +35,7 @@
   // cambiar) y «Descartar». `juzgar(v, tipo, comentario)` lo da quien pinta la tarjeta y devuelve una
   // promesa; `ya` es el veredicto que ya se dio (al recargar). Un solo veredicto por imagen.
   const VEREDICTO = { esta: "Esta", ajustar: "Ajustar", descartar: "Descartar" };
+  const AJUSTES = new Map(); // «Qué cambiarías» a medias de cada imagen: la tarjeta se rehace al repintar
   function juicio(v, o) {
     if (!o || !o.juzgar || (v.clase !== "imagen" && !o.cualquiera) || !ID.test(String(v.id || ""))) return null;
     const caja = h("div", { class: "vis-juicio" });
@@ -47,7 +48,7 @@
     const enviar = async (tipo, comentario, botones) => {
       error.hidden = true;
       botones.forEach((b) => { b.disabled = true; });
-      try { await o.juzgar(v, tipo, comentario); hecho(tipo, comentario); }
+      try { await o.juzgar(v, tipo, comentario); AJUSTES.delete(v.id); hecho(tipo, comentario); }
       catch (e) {
         botones.forEach((b) => { b.disabled = false; });
         if (e && e.status === 409) { hecho("ya", ""); return; }
@@ -62,11 +63,13 @@
     const todos = [esta, ajustar, descartar, mandar, campo];
     esta.addEventListener("click", () => enviar("esta", "", todos));
     descartar.addEventListener("click", () => enviar("descartar", "", todos));
-    ajustar.addEventListener("click", () => {
+    const abrirAjuste = () => {
       campo.hidden = mandar.hidden = false;
       ajustar.setAttribute("aria-expanded", "true");
-      campo.focus();
-    });
+    };
+    ajustar.addEventListener("click", () => { abrirAjuste(); campo.focus(); });
+    campo.addEventListener("input", () => { if (campo.value) AJUSTES.set(v.id, campo.value); else AJUSTES.delete(v.id); });
+    if (AJUSTES.has(v.id)) { campo.value = AJUSTES.get(v.id); abrirAjuste(); }
     const aEnviar = () => { const t = campo.value.trim(); if (!t) { campo.focus(); return; } enviar("ajustar", t, todos); };
     mandar.addEventListener("click", aEnviar);
     campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); aEnviar(); } });

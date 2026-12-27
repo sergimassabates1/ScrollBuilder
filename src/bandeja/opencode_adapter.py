@@ -24,6 +24,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -184,7 +185,10 @@ def eventos(salida: IO[str]) -> Iterator[dict[str, Any]]:
 PROPIAS = ("opencode", "bandeja")
 PROMPT_VIEJO_S = 24 * 3600  # un run no dura tanto: lo más viejo es de un adaptador muerto
 PROMPT_MAX = 60_000  # más largo no cabe cómodo en argv (E2BIG): va en un fichero adjunto
-LEER_FICHERO = "Las instrucciones de la tarea están en el fichero adjunto: léelas y hazlas."
+LEER_FICHERO = (
+    "Las instrucciones de la tarea están en el fichero adjunto, {ruta}: léelas y hazlas. Si solo "
+    "te llega una parte, lee el resto de ese fichero hasta el final antes de empezar."
+)
 
 
 def argv_opencode(
@@ -211,17 +215,20 @@ def argv_opencode(
         *(["--session", sesion] if sesion else []),
         *(["--file", str(adjunto)] if adjunto else []),
         "--",
-        mensaje if not adjunto else LEER_FICHERO,
+        mensaje if not adjunto else LEER_FICHERO.format(ruta=adjunto),
     ]
 
 
 def adjuntar_si_largo(mensaje: str, estado: Path) -> Path | None:
-    """Un prompt enorme se escribe en un fichero privado (0600) para no reventar argv."""
+    """Un prompt enorme se escribe en un fichero privado (0600) para no reventar argv.
+
+    Cada uno en su carpeta: OpenCode adjunta solo el principio y el modelo lee el resto, así que
+    el run abre esa carpeta y ninguna otra."""
     if len(mensaje.encode()) <= PROMPT_MAX:
         return None
-    carpeta = estado / "prompts"
-    carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
-    ruta = carpeta / f"{uuid.uuid4().hex}.md"
+    carpeta = estado / "prompts" / uuid.uuid4().hex
+    carpeta.mkdir(parents=True, mode=0o700)
+    ruta = carpeta / "mensaje.md"
     fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(mensaje)
@@ -602,10 +609,13 @@ def correr(
             )
             if motivo_antes:
                 sin_respuesta = ("otro" if solo_oc else "codex", motivo_antes)
-    for viejo in (estado / "prompts").glob("*.md"):  # de un run muerto con SIGKILL
+    for viejo in (estado / "prompts").glob("*"):  # de un run muerto con SIGKILL
         with contextlib.suppress(OSError):  # solo los viejos: otro run en marcha usa los suyos
             if time.time() - viejo.stat().st_mtime > PROMPT_VIEJO_S:
-                viejo.unlink()
+                if viejo.is_dir():
+                    shutil.rmtree(viejo)
+                else:  # de una versión anterior
+                    viejo.unlink()
     env: dict[str, str] = {}
     probados: set[str] = set()  # motores que en este run ya tienen el mensaje en su historial
     motivo = ""
@@ -664,13 +674,17 @@ def correr(
                 assert binario is not None
                 env = env or entorno(claves, estado, ocultar, cadena, carpetas, negadas)
                 adjunto = adjuntar_si_largo(prompt, estado)
+                env_intento = env
+                if adjunto:  # la carpeta de este mensaje, solo para este intento
+                    permisos = config_permisos([*carpetas, str(adjunto.parent)], estado, negadas)
+                    env_intento = {**env, "OPENCODE_CONFIG_CONTENT": json.dumps(permisos)}
                 try:
                     argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto,
                                          (esfuerzo or {}).get(ref, ""))  # fmt: skip
-                    error, nueva = intento(argv, env, ref, cuenta, texto, apuntar)
+                    error, nueva = intento(argv, env_intento, ref, cuenta, texto, apuntar)
                 finally:
                     if adjunto:
-                        adjunto.unlink(missing_ok=True)
+                        shutil.rmtree(adjunto.parent, ignore_errors=True)
                 fallido = _fallo_opencode(error, ref, cadena, claves) if error is not None else None
             probados.add(motor)
             if nueva:

@@ -693,19 +693,15 @@
     // una tarea…): el sondeo de cada 10 s repintaba el tablero entero, sacaba el cuadro del DOM y el móvil cerraba el teclado.
     // (No el del terminal: tiene el cursor siempre y congelaría el menú.)
     if (a.tagName === "TEXTAREA" && a.isConnected && !a.readOnly && !a.disabled && !a.classList.contains("xterm-helper-textarea")) return a;
-    // Igual con el control bajo cada pregunta («esto no me lo preguntes»): su desplegable y su línea van dentro de la
-    // tarjeta, que se rehace al repintar.
-    if ((a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type === "text")) && a.isConnected && a.closest("[data-control-pregunta]")) return a;
-    // Y «Qué cambiarías» de una imagen por juzgar: su tarjeta también se rehace.
-    if (a.classList.contains("vis-juicio-campo") && a.isConnected && !a.disabled) return a;
-    const numero = a.tagName === "INPUT" && a.type === "number";
-    // Un número a medio escribir en «En directo» (un límite): repintar le quitaría el foco y guardaría lo que llevara.
-    if (numero && a.closest("#dx-ext, #dx-ext-top")) return a;
-    // Y en cualquier sección que se rehace sola y lo pide con `data-sin-repintar`: sus campos y desplegables.
-    const campo = a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio");
-    if (campo && a.isConnected && !a.disabled && a.closest("[data-sin-repintar]")) return a;
-    return (a === buscadorEl || numero) && (nodoB.contains(a) || nodoC.contains(a)) ? a : null;
+    // Y cualquier campo de escribir dentro de lo que se repinta (la «Nota opcional» de una pregunta, «Qué cambiarías»,
+    // el título de una conversación…). Los buscadores que filtran al teclear (`#q`, `#mas-q`) se repintan ellos.
+    const escribe = a.tagName === "INPUT" && !SIN_CURSOR.includes(a.type) && a.id !== "q" && a.id !== "mas-q";
+    if (escribe && a.isConnected && !a.disabled && !a.readOnly && (nodoB.contains(a) || nodoC.contains(a) || a.closest("#root, #sheet-host"))) return a;
+    // Los desplegables se quedan con el foco después de elegir: solo frenan donde perderían algo a medias.
+    if (a.tagName === "SELECT" && a.isConnected && !a.disabled && (a.closest("[data-control-pregunta]") || a.closest("[data-sin-repintar]"))) return a;
+    return null;
   }
+  const SIN_CURSOR = ["date", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "hidden"];
   function soltarPendientes() {
     if (!S.alSoltar.size || escribiendo()) return;
     const fns = [...S.alSoltar]; S.alSoltar.clear(); for (const fn of fns) fn();
@@ -2727,9 +2723,13 @@
     for (const m of pagina.mensajes) for (const t of [m.respondeA, ...(m.tambienRespondeA || [])]) if (t) S.chat.respuestas.set(t, { texto: m.texto, respuestas: m.respuestas });
     const tarjetas = new Set(S.chat.tarjetas.keys());
     const nuevos = pagina.mensajes.map((m) => [m.run, new Turno(m)]);
-    // Sus preguntas ya tienen turnos detrás: caducan. La que siga abierta al final del hilo, no.
-    for (const [k, c] of S.chat.tarjetas) if (!tarjetas.has(k)) c.caducar();
     const todos = [...nuevos, ...S.chat.turnos];
+    // Caducan las que tengan detrás un mensaje que las cerró; las demás siguen vivas.
+    for (const [k, c] of S.chat.tarjetas) {
+      if (tarjetas.has(k)) continue;
+      const suyo = todos.findIndex(([, t]) => t.el.contains(c.el));
+      if (todos.slice(suyo + 1).some(([, t]) => cierraPreguntas(t.m))) c.caducar();
+    }
     S.chat.turnos.clear();
     for (const [k, t] of todos) S.chat.turnos.set(k, t); // en orden: el primero es el cursor de la página siguiente
     const trozo = document.createDocumentFragment();
@@ -4278,11 +4278,15 @@
 
   // --- turnos del hilo, al estilo de Claude Code ---------------------------------------
 
+  // Como el servidor: contestar unas preguntas deja las demás pendientes y seguir sola no contesta
+  // a nada; cualquier otro mensaje las cierra todas.
+  const cierraPreguntas = (m) => !m.respondeA && !m.sola;
+
   function anadirTurno(m) {
     const vacio = turnosC.querySelector(":scope > .empty");
     if (vacio) vacio.remove();
     // Si el mensaje contesta a una pregunta (desde la Bandeja o desde otro dispositivo), esa tarjeta
-    // sale respondida; las demás que seguían abiertas quedan sin responder.
+    // sale respondida y las demás siguen abiertas (`cierraPreguntas`).
     if (m.respondeA) {
       S.chat.respuestas.set(m.respondeA, { texto: m.texto, respuestas: m.respuestas });
       const c = S.chat.tarjetas.get(m.respondeA);
@@ -4293,7 +4297,7 @@
       const c = S.chat.tarjetas.get(t);
       if (c && c.estado() !== "respondida") c.marcar(m.respuestas, m.texto);
     }
-    for (const c of S.chat.tarjetas.values()) c.caducar();
+    if (cierraPreguntas(m)) for (const c of S.chat.tarjetas.values()) c.caducar();
     const t = new Turno(m);
     S.chat.turnos.set(m.run, t);
     turnosC.append(t.el);
@@ -4765,7 +4769,7 @@
       if (ev.type === "start") {
         let t = S.chat.turnos.get(ev.run);
         // Suele llegar antes que la respuesta del POST: el turno sale ya con el mensaje del usuario.
-        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, tambienRespondeA: ev.tambienRespondeA || [], respuestas: ev.respuestas, createdAt: ev.createdAt });
+        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, tambienRespondeA: ev.tambienRespondeA || [], sola: ev.sola, respuestas: ev.respuestas, createdAt: ev.createdAt });
         // Mientras se repite, el turno guarda su alto: vaciarlo encogía el hilo y subía a quien leía.
         const alto = t.el.offsetHeight;
         if (alto) { t.el.style.minHeight = `${alto}px`; clearTimeout(t.sueltaAlto); t.sueltaAlto = setTimeout(() => { t.el.style.minHeight = ""; }, 1500); }

@@ -5,6 +5,10 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en cualquier campo (la «Nota opcional» de una pregunta, «Qué cambiarías», etc.) la pantalla espera, y lo que dejaste a medias en «Qué cambiarías» sigue ahí.
+- **Varias preguntas sin contestar ya no desaparecen:** si contestas solo algunas, las que faltan siguen en el Feed aunque Claude pregunte otra cosa después, y en el chat siguen abiertas. Por voz, una carta con varias preguntas ya no se cierra a medias: te manda a contestarla en la pantalla.
+- **Con OpenCode, un mensaje muy largo llega entero** (antes solo el principio).
+- **Si una conversación sin proyecto dice que no hay sesión** y entras con una clave de API puesta en la configuración de Claude Code, ahora te explica qué hacer.
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.

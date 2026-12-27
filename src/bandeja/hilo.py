@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
+from bandeja.esperas import ORIGENES_SOLA
 from bandeja.extensiones import SIN_PERSONA
 from bandeja.store import Doc
 
@@ -743,6 +744,8 @@ def mensajes(
                 # las demás preguntas de un grupo que este mensaje también contesta.
                 "tambienRespondeA": r.get("tambienRespondeA") or [],
                 "respuestas": r.get("respuestas"),
+                # Sigue sola tras un corte: no cierra las preguntas sin contestar.
+                "sola": r.get("origen") in ORIGENES_SOLA,
                 # Automática que cargó skills de estos plugins.
                 "skillsPlugins": r.get("skillsPlugins") or [],
                 # Ya está dentro del `claude` en marcha; lo lee enseguida.
