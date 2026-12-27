@@ -40,7 +40,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
     return Math.abs(n.top + n.height / 2 - h.top - h.height / 2);
   })));
   await p.locator(".cj-hoja .cj-r.sec").click();
-  // en escritorio la hoja queda centrada con su post, no corrida por el lomo de la carta abierta
+  // en escritorio la hoja queda centrada con su post, no corrida hacia un lado
   await p.setViewportSize({ width: 1280, height: 800 });
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await espera(".cj-hoja .cj-horas small");

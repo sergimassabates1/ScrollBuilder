@@ -157,7 +157,7 @@ img.bv-logo{border:1px solid var(--line)}
 
 /* Los dos posts que quedan en el Feed: forma de post, sin tarjeta. Toman los colores del Feed. */
 .bv-posts{max-width:640px;margin:0 auto;color:var(--text)}
-.bv-post{display:flex;flex-direction:column;gap:var(--e2);padding:var(--e3);border-bottom:1px solid var(--line)}
+.bv-post{display:flex;flex-direction:column;gap:var(--e2);padding:var(--e4) 0;border-bottom:1px solid var(--line)}
 .bv-post h3{font-size:var(--letra-4);font-weight:600;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
 .bv-post p{font-size:var(--letra-2);overflow-wrap:anywhere}
 .bv-post .bv-colores{justify-content:flex-start}
@@ -169,7 +169,7 @@ img.bv-logo{border:1px solid var(--line)}
 .bv-post-marca b{font-size:var(--letra-3);overflow-wrap:anywhere}
 .bv-post p.bv-firma{font-size:var(--letra-1);color:var(--muted)}
 .bv-post .bv-boton{min-width:0;min-height:44px;font-size:var(--letra-2)}
-.bv-guardados{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--e2);padding:var(--e1) var(--e3);border-bottom:1px solid var(--line);font-weight:600}
+.bv-guardados{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--e2);padding:var(--e1) 0;border-bottom:1px solid var(--line);font-weight:600}
 .bv-acciones{display:flex;flex-wrap:wrap;gap:var(--e2) var(--e3);align-items:center}
-.bv-posts .bv-error{padding:var(--e2) var(--e3)}
+.bv-posts .bv-error{padding:var(--e2) 0}
 .cj-feed:has(.bv-post) .cj-feed-vacio,.cj:has(.bv-post) .cj-sub.cj-sin{display:none}

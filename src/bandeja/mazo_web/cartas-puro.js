@@ -6,7 +6,7 @@
 (function (root) {
   const PASOS = root.SBPASOS || require("../web/pasos.js"); // en la web lo carga index.html
   // --- los tipos del núcleo (una extensión añade los suyos con `registrarTipo`): sello (color), nombre y respuestas fijas ----------------------------------------------------
-  // `sello` es el color del lacre; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
+  // `sello` es el color de su punto; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
   const TIPOS = {
     pregunta: { id: "pregunta", nombre: "Pregunta", sello: "#2a63e8", detalle: "Eliges una de 2 a 4 opciones", respuestas: ["A-D", "Otra…"] },
     sino: { id: "sino", nombre: "Sí / No", sello: "#c42b22", detalle: "Una decisión cerrada", respuestas: ["Sí", "No", "No importa"] },
@@ -15,8 +15,8 @@
   };
   const ORDEN = ["pregunta", "sino", "accion", "demostracion"];
 
-  // --- el color de cada proyecto (canto del montón y lomo de la carta). Sin morado. --------------------------------
-  // Tres paradas por proyecto (el lomo es un degradado). Los que no tienen color propio toman uno por su nombre.
+  // --- el color de cada proyecto (su inicial y su punto). Sin morado. --------------------------------
+  // Tres tonos por proyecto. Los que no tienen color propio toman uno por su nombre.
   const COLORES = {
     "*": { a: "#cfc9bd", b: "#e9e6df", c: "#fbfaf6" }, // «Para todos»: perla neutra, de ningún proyecto
   };
@@ -39,7 +39,7 @@
     const s = String(scope || "");
     return COLORES[s] || RESERVA[hash(s) % RESERVA.length];
   }
-  // Contraste WCAG entre dos colores #rrggbb: el texto del lomo tiene que leerse sobre todo su degradado.
+  // Contraste WCAG entre dos colores #rrggbb: la inicial tiene que leerse sobre su color.
   function luminancia(hex) {
     const n = parseInt(String(hex).replace("#", ""), 16);
     const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });

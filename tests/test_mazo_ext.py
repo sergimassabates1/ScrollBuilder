@@ -98,15 +98,6 @@ def test_los_estaticos_del_mazo_se_sirven_en_ext_mazo(cliente: TestClient) -> No
         assert r.status_code == 200 and len(r.content) > 500, nombre
 
 
-def test_la_fuente_del_mazo_va_en_su_carpeta_y_no_en_la_de_otra_extension(
-    cliente: TestClient,
-) -> None:
-    css = cliente.get("/ext/mazo/cartas.css").text
-    assert "/ext/mazo/fonts/archivo-latin.woff2" in css
-    assert "/ext/" not in css.replace("/ext/mazo/", "")  # ni una ruta de otra extensión
-    assert cliente.get("/ext/mazo/fonts/archivo-latin.woff2").status_code == 200
-
-
 def test_la_bandeja_trae_los_tipos_que_el_usuario_no_quiere_ver(
     cliente: TestClient, store: Store
 ) -> None:

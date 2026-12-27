@@ -2,7 +2,7 @@
 .apr .apr-fila{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .apr .pm-txt{flex:1 1 260px}
 .apr .pm-txt small{overflow-wrap:anywhere}
-.apr-texto{font-size:14px;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
+.apr-texto{font-size:var(--letra-2);line-height:1.45;color:var(--text);overflow-wrap:anywhere}
 .apr .pausado .apr-texto{color:var(--muted)}
 .apr-acts{display:flex;gap:6px}
-.apr-caja{flex:1 1 100%;box-sizing:border-box;width:100%;padding:8px 10px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;resize:vertical}
+.apr-caja{flex:1 1 100%;box-sizing:border-box;width:100%;padding:8px 10px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--radio-control);resize:vertical}

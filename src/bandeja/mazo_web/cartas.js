@@ -6,8 +6,7 @@
 // el dinero solo tocando), deslizar a la izquierda descarta, y el micro «Comentar» y «Abrir en vivo» están siempre a la vista.
 // Contestar llama a los mismos endpoints que la Bandeja: la carta desaparece de los dos sitios. La Bandeja en mazo (mazo.js)
 // está retirada: la voz de la llamada opera sobre estas cartas con `window.SBCARTAS` y no toca ninguna otra pantalla.
-// Su estilo está en DESIGN.md §5 («Estilo del Mazo» y «Montón del Mazo»): negro con grano o papel
-// cálido, lomo del proyecto, sello del tipo y tipografía condensada. Todo texto del tablero o de Claude se pinta
+// Su estilo está en DESIGN.md §5 («El Feed» y «Montón del Mazo»), con el estándar de la app. Todo texto del tablero o de Claude se pinta
 // con textContent (h() nunca mete HTML). Con `prefers-reduced-motion` no se mueve nada.
 (function () {
   function arrancar() {
@@ -65,31 +64,11 @@
       for (const x of hijos) if (x) el.append(x);
       return el;
     };
-    // Las tres paradas del color del proyecto (cantos de su montón y lomo de su carta) y la tinta que se lee sobre la del medio.
+    // Los colores del proyecto (su inicial y su punto) y la tinta que se lee encima.
     const estiloProyecto = (scope) => { const k = P.colorProyecto(scope); return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`; };
-    // --- el sello de lacre: el color de cada tipo de carta ---------------
-    const mezcla = (hex, con, t) => {
-      const a = parseInt(hex.slice(1), 16), b = parseInt(con.slice(1), 16);
-      const m = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
-      return `#${[16, 8, 0].map((sh) => m(sh).toString(16).padStart(2, "0")).join("")}`;
-    };
-    const festón = (() => { // 14 lóbulos: el borde de un lacre
-      const pts = [];
-      for (let i = 0; i < 168; i++) { const a = (i / 168) * Math.PI * 2, r = 20.6 + 1.1 * Math.cos(a * 14); pts.push(`${(24 + r * Math.cos(a)).toFixed(2)},${(24 + r * Math.sin(a)).toFixed(2)}`); }
-      return `M${pts.join("L")}Z`;
-    })();
-    let nSello = 0;
-    function sello(tipo, px) {
-      const color = P.TIPOS[tipo].sello, id = `cj-g${++nSello}`;
-      const g = svg("radialGradient", { id, cx: "34%", cy: "28%", r: "80%" },
-        svg("stop", { offset: "0", "stop-color": mezcla(color, "#ffffff", 0.38) }),
-        svg("stop", { offset: "0.55", "stop-color": color }),
-        svg("stop", { offset: "1", "stop-color": mezcla(color, "#000000", 0.28) }));
-      return svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
-        svg("defs", {}, g),
-        svg("path", { d: festón, fill: `url(#${id})` }),
-        svg("circle", { cx: "24", cy: "24", r: "16.4", fill: "none", stroke: mezcla(color, "#ffffff", 0.45), "stroke-opacity": "0.55", "stroke-width": "0.8" }));
-    }
+    // Cada tipo de carta, en «Qué incluye»: un punto liso de su color.
+    const sello = (tipo, px) => svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
+      svg("circle", { cx: "24", cy: "24", r: "20", fill: P.TIPOS[tipo].sello }));
     // De qué empresa es una carta: su logo o, si no tiene, su inicial. «Para todos» lleva la marca de la app.
     function marca(scope, px) {
       const ruta = scope === "*" ? "/static/icon.svg" : P.logoProyecto(scope);
@@ -99,10 +78,6 @@
       if (ruta) el.firstElementChild.addEventListener("error", () => { el.classList.add("inicial"); poner(el, inicial()); });
       return el;
     }
-    // El texto vertical del lomo: «BANDEJA · 3 DIC · TAR-146».
-    const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-    const fechaLomo = (iso) => { const d = new Date(iso); return isFinite(d) ? `${d.getDate()} ${MESES[d.getMonth()]}` : ""; };
-    const idLomo = (c) => String(c.tarea || (c.fuente === "visual" ? "VISUAL" : c.fuente === "chat" ? "CHAT" : c.id || "FEED")).toUpperCase().slice(0, 12);
     const iconoMic = () => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
       svg("rect", { x: "9", y: "3", width: "6", height: "11", rx: "3" }), svg("path", { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" }));
     const nombreTipo = (tipo) => P.TIPOS[tipo].nombre;
@@ -215,7 +190,7 @@
       const cantos = P.cantos(cartas.length);
       const prio = arriba.prioridad < 3 ? h("span", { class: `cj-prio p${arriba.prioridad}`, title: (arriba.motivos || []).join(" · ") }, `P${arriba.prioridad}`) : null;
       const cara = h("span", { class: "cj-cara-m" },
-        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill", style: `background:${P.TIPOS[arriba.tipo].sello};color:${P.tintaSobre(P.TIPOS[arriba.tipo].sello)}` }, arriba.grupo ? `${nombreDe(arriba)} · ${arriba.grupo.n}` : nombreDe(arriba)), prio),
+        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill" }, arriba.grupo ? `${nombreDe(arriba)} · ${arriba.grupo.n}` : nombreDe(arriba)), prio),
         h("span", { class: "cj-cara-t" }, arriba.titulo),
         arriba.grupo ? h("span", { class: "cj-cara-x" }, `${arriba.grupo.n} preguntas de una conversación`) : arriba.texto ? h("span", { class: "cj-cara-x" }, arriba.texto) : null,
         conProyecto ? h("span", { class: "cj-etiq", style: estiloProyecto(arriba.scope) }, h("i", { class: "cj-punto" }), arriba.scope === "*" ? "Para todos" : E.c.nombreScope(arriba.scope)) : null);
@@ -245,7 +220,7 @@
       const top = P.top(cartas);
       if (!top.length) return null;
       return monton({
-        scope: "top", nombre: "Top 5 de hoy", subtitulo: "Lo de más impacto, de todos los proyectos", cartas: top, clase: "cj-top5", jugarClase: "cj-jugar-top", estilo: estiloProyecto("*"), // perla neutra: el Top 5 no es de ningún proyecto
+        scope: "top", nombre: "Top 5 de hoy", subtitulo: "Lo de más impacto, de todos los proyectos", cartas: top, clase: "cj-top5", jugarClase: "cj-jugar-top", estilo: estiloProyecto("*"), // neutro: el Top 5 no es de ningún proyecto
         aria: `Jugar ${plural(top.length, "carta", "cartas")} del Top 5 de hoy`, nuevo, conProyecto: true,
         incluye: P.proyectosDe(top).map(({ scope, n }) => [h("i", { class: "cj-punto", style: estiloProyecto(scope) }), scope === "*" ? "Para todos" : E.c.nombreScope(scope), n]),
       });
@@ -256,7 +231,7 @@
       const n = grupo.cartas.length;
       if (grupo.scope === "*") {
         const f = h("button", { class: `cj-bloque cj-para-todos${nuevo && !quieto() ? " emerge" : ""}`, type: "button", "data-scope": "*", "data-n": String(n), "aria-label": `Jugar ${plural(n, "carta", "cartas")} para todos los proyectos` },
-          h("span", { class: "cj-sellos" }, ...grupo.tipos.map((x) => sello(x.tipo, 34))),
+          h("span", { class: "cj-sellos" }, ...grupo.tipos.map((x) => sello(x.tipo, 12))),
           h("span", { class: "cj-fila-t" }, "Para todos", h("small", {}, grupo.tipos.map((x) => `${nombreTipo(x.tipo)} ${x.n}`).join(" · "))),
           h("span", { class: "cj-ir cj-jugar" }, `Jugar ${n} ›`));
         f.addEventListener("click", () => abrirJuego("*", 0, f));
@@ -265,7 +240,7 @@
       return monton({
         scope: grupo.scope, nombre: grupo.nombre, cartas: grupo.cartas, clase: "cj-bloque", estilo: estiloProyecto(grupo.scope), nuevo,
         aria: `Jugar ${plural(n, "carta", "cartas")} de ${grupo.nombre}`,
-        incluye: grupo.tipos.map((x) => [sello(x.tipo, 28), nombreTipo(x.tipo), x.n]),
+        incluye: grupo.tipos.map((x) => [sello(x.tipo, 12), nombreTipo(x.tipo), x.n]),
       });
     }
 
@@ -434,8 +409,8 @@
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Sin medio en un Visto o un Resultado, una portada del color
-    // del proyecto con su sello y el título. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Sin medio en un Visto o un Resultado, una portada
+    // gris con el logo del proyecto y el título. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
     function portadasDom(c, medios, titulo) {
       const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(Math.max(1, medios.length)) });
@@ -475,8 +450,8 @@
       return caja;
     }
 
-    // «Acción en tu PC»: se distingue de una pregunta por su pastilla de color con el ordenador y por sus pasos (pasos.js).
-    const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc", style: `background:${tipo.sello};color:${P.tintaSobre(tipo.sello)}` }, window.SBPASOS.iconoPc(13), tipo.nombre);
+    // «Acción en tu PC»: se distingue de una pregunta por el icono del ordenador y por sus pasos (pasos.js).
+    const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc" }, window.SBPASOS.iconoPc(13), tipo.nombre);
     const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones se tocan
     const manualDom = (c) => (c.tipo === "accion" ? window.SBPASOS.dom(c.manual || []) : null);
 
@@ -550,15 +525,13 @@
       mas.lista.append(...[decide, btnMal, btnDescartar, btnRegla].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, btnMas, comentar, btnTarde, conv, !decide && !btnRegla && btnMal.hidden && btnDescartar.hidden ? null : mas.caja);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
-      // la banda de la derecha: solo el color del proyecto (su nombre ya está arriba)
-      const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
       const enlaces = h("div", { class: "cj-post-enlaces" }, manual && manual.querySelector(".pasos-pc-todo"), vivo);
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas)]
         : [encima ? null : titulo, manual, cuerpo, vista, enlaces, portadas];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
-        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, resp, pie, banda);
+        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, resp, pie);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
@@ -609,7 +582,7 @@
       V.porMedir = false;
       ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
       if (foto) recolocarFeed(V, foto, salen, vuelven, efecto);
-      if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // la condensada ocupa menos que la de reserva
+      if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // Inter no mide lo mismo que la de reserva
     }
     // --- salir del feed: la carta implosiona y lo de abajo sube a su sitio (DESIGN.md, «El Feed») ----------------------
     // Dónde está cada post antes de quitar nada: `ve` es lo que se ve (con un deslizamiento a medias) y `top`/`bottom`, su sitio real.
@@ -1012,10 +985,8 @@
       const pie = h("footer", { class: "cj-pie" }, comentar || vivo ? h("div", { class: "cj-pie-fila" }, comentar, vivo) : null, pista, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
       v.gDer = h("span", { class: `cj-gesto ${der.r ? "der" : "no"}`, "aria-hidden": "true" }, der.r ? `Elegir ${letraDe(c, der.r)} · ${der.r.label}` : "Solo tocando");
       v.gIzq = h("span", { class: "cj-gesto izq", "aria-hidden": "true" }, etiquetaDe(c, "gestoIzq", "Descartar"));
-      // el lomo: el color del proyecto y, en vertical, de dónde viene la carta
-      const lomo = h("div", { class: "cj-lomo", "aria-hidden": "true" }, h("span", {}, `SCROLL BUILDER · ${fechaLomo(c.since) || "HOY"} · ${idLomo(c)}`));
       v.el = h("article", { class: `cj-carta${c.medios.length ? " con-medio" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${c.titulo}` },
-        h("div", { class: "cj-interior" }, cara, pie), lomo, v.gDer, v.gIzq);
+        h("div", { class: "cj-interior" }, cara, pie), v.gDer, v.gIzq);
       v.medio = medio;
       gestos(J, v);
       return v;
@@ -1217,9 +1188,8 @@
       const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
       // en un grupo no hay gestos de deslizar para contestar o descartar (el dedo es para pasar de pregunta) ni pista de gestos
       const pie = h("footer", { class: "cj-pie" }, h("div", { class: "cj-pie-fila" }, g.coment, vivo), g.boton, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
-      const lomo = h("div", { class: "cj-lomo", "aria-hidden": "true" }, h("span", {}, `SCROLL BUILDER · ${fechaLomo(c.since) || "HOY"} · ${idLomo(c)}`));
       v.el = h("article", { class: "cj-carta cj-grupo", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, g.carr.el), pie), lomo);
+        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, g.carr.el), pie));
       return v;
     }
     function grupoPostDom(F, c) {
@@ -1248,9 +1218,8 @@
       const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
       mas.lista.append(...[btnMal, btnDescartar, btnReglaDe(F, v, c)].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, g.coment, btnTarde, conv, mas.caja);
-      const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
       v.el = h("article", { class: "cj-post cj-grupo abierto", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        cab, g.carr.el, vivo ? h("div", { class: "cj-post-enlaces" }, vivo) : null, g.boton, pie, banda);
+        cab, g.carr.el, vivo ? h("div", { class: "cj-post-enlaces" }, vivo) : null, g.boton, pie);
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
     }

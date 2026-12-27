@@ -8,6 +8,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
+- **El Feed, con el estilo del resto de la app.** Fondo liso, la misma letra que en el Chat, un solo color para lo que se pulsa y más aire entre cartas. Se contesta igual que antes. Las preguntas dentro del Chat se ven igual que en el Feed.
 - **«Solo lo prioritario», por proyecto** (Ajustes › «Tareas automáticas», apagado de serie): en ese proyecto solo empiezan solas las tareas urgentes y altas, y las que hacen falta para llegar a ellas. Las demás esperan y dicen por qué.
 
 ## 0.10.0 · 2026-12-26 · Al instalar encuentra tus proyectos, y tu Feed llega más lejos

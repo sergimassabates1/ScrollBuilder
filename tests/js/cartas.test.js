@@ -63,13 +63,13 @@ test("agrupar: a igual número de cartas, por nombre", () => {
 });
 
 
-test("ningún color del mazo es morado, y el lomo se lee sobre todo su degradado", () => {
+test("ningún color del mazo es morado, y la inicial se lee sobre su color", () => {
   const todos = [...Object.keys(C.COLORES), "uno-nuevo", "otro-mas", "marca", "x"].map((s) => C.colorProyecto(s));
   for (const c of todos) {
     for (const hex of [c.a, c.b, c.c]) {
       const h = C.matiz(hex);
       assert.ok(!(h >= 235 && h <= 320), `${hex} cae en el morado (${h}°)`);
-      assert.ok(C.contraste(hex, "#050607") >= 4.5, `el texto del lomo no se lee sobre ${hex}`);
+      assert.ok(C.contraste(hex, "#050607") >= 4.5, `la inicial no se lee sobre ${hex}`);
     }
   }
   for (const [tipo, def] of Object.entries(C.TIPOS)) {
@@ -157,7 +157,7 @@ test("la carta de una tarea usa su enunciado de título, o el título de la tare
 
 
 
-test("la cara de la carta no lleva el id (va solo en el lomo)", () => {
+test("la cara de la carta no lleva el id ", () => {
   const c = C.cartaDe("chat", chat("zz9", "x", [pregunta()]));
   assert.ok(!c.titulo.includes(c.id) && !c.texto.includes(c.id));
   assert.equal(c.id, "zz9");
@@ -194,7 +194,7 @@ test("la fila de cifras se rellena desde la tarea: VENCE, DESBLOQUEA y OBJETIVO"
   assert.deepEqual(sin.cifras, []);
 });
 
-test("una imagen por juzgar lleva la tarea de su conversación (el lomo dice su id)", () => {
+test("una imagen por juzgar lleva la tarea de su conversación", () => {
   const c = C.cartaDe("visual", { key: "v:1", id: id32("a"), scope: "x", titulo: "T", task: "PRB-301" });
   assert.equal(c.tarea, "PRB-301");
 });
