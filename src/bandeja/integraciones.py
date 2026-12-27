@@ -167,7 +167,7 @@ class Consentimiento:
     `texto`: qué se envía y a quién; `region`: dónde se procesa. `version` sube cuando cambia el
     texto o el destino (se vuelve a preguntar). `previo`: el dueño de la instalación ya lo dio
     antes de que existiera la casilla (sus llamadas hechas con su clave): cuenta como dado y no se
-    le pide otro."""
+    le pide otro, salvo que lo retire: la retirada se guarda y manda sobre `previo`."""
 
     texto: str
     region: str
@@ -176,9 +176,11 @@ class Consentimiento:
 
     def vigente(self, conf: Mapping[str, Any]) -> bool:
         """¿Hay un sí de esta versión del texto en lo guardado del proveedor (`conf`)?"""
+        dado = conf.get("consentimiento")
+        if isinstance(dado, Mapping) and dado.get("retirado"):
+            return False
         if self.previo:
             return True
-        dado = conf.get("consentimiento")
         return isinstance(dado, Mapping) and dado.get("version") == self.version
 
 
@@ -509,8 +511,9 @@ class Integraciones:
                 raise ValueError(i18n.t("consentimiento debe ser true o false"))
             if cambios["consentimiento"] and d.consentimiento is not None:
                 conf["consentimiento"] = {"version": d.consentimiento.version, "at": _iso(ahora)}
-            else:
-                conf.pop("consentimiento", None)  # retirar el sí es siempre posible
+            elif d.consentimiento is not None:
+                # Se apunta la retirada (no basta con borrar el sí): manda sobre `previo`.
+                conf["consentimiento"] = {"retirado": _iso(ahora)}
         conf["actualizadoAt"] = _iso(ahora)
         datos["proveedores"][nombre] = conf
         self._escribir(datos)
@@ -568,8 +571,14 @@ class Integraciones:
         self.conocido(nombre)
         with _CERROJO:
             datos = self._leer(estricto=True)
-            if datos["proveedores"].pop(nombre, None) is not None:
-                self._escribir(datos)
+            conf = datos["proveedores"].pop(nombre, None)
+            if conf is None:
+                return
+            # Desconectar no olvida que la persona retiró su sí: volver a poner la clave no lo da.
+            si = conf.get("consentimiento") if isinstance(conf, dict) else None
+            if isinstance(si, dict) and si.get("retirado"):
+                datos["proveedores"][nombre] = {"consentimiento": si}
+            self._escribir(datos)
 
     # --- lo que ve la web ----------------------------------------------------------------------
 
