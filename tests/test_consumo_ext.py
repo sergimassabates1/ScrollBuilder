@@ -12,7 +12,16 @@ import pytest
 from starlette.testclient import TestClient
 
 from bandeja import app as app_
-from bandeja import cli, consumo, consumo_ext, consumo_html, consumo_informe, consumo_semanal, i18n
+from bandeja import (
+    cli,
+    consumo,
+    consumo_ext,
+    consumo_html,
+    consumo_informe,
+    consumo_semanal,
+    i18n,
+    reparto,
+)
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -48,7 +57,7 @@ def test_la_vista_reparte_lo_gastado_y_sirve_sus_graficos(
 ) -> None:
     raiz = tmp_path / "claude"
     _transcript(raiz, "s1", datetime.now(UTC) - timedelta(minutes=1), 100)
-    monkeypatch.setattr(consumo_ext, "Reparto", lambda s, o: Reparto(s, o, raiz))
+    monkeypatch.setattr(reparto, "Reparto", lambda s, o: Reparto(s, o, raiz))
     store = Store(tmp_path / "t.db")
     store.set("sessions", "s1", {"scope": "demo", "title": "Portada"}, None)
     cfg = _cfg(tmp_path)

@@ -1,0 +1,63 @@
+/* «El hilo» de «En directo» (DESIGN.md §5): líneas finas, números ligeros y nada más. */
+.hilo{margin:var(--e3) 18px 0}
+.hilo[hidden]{display:none}
+.hilo p{margin:0}
+.hilo-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--e3);margin-bottom:var(--e3)}
+.hilo-u{font-size:var(--letra-5);font-weight:300;line-height:1.1;letter-spacing:-.02em}
+.hilo-pre{font-size:var(--letra-1);color:var(--muted)}
+.hilo-pre.mal{color:var(--peligro-texto)}
+.hilo-der{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:0 var(--e3)}
+.hilo-sus{display:flex;gap:var(--e3)}
+.hilo-tab{min-height:32px;color:var(--muted)}
+.hilo-tab[aria-pressed="true"]{color:var(--text);font-weight:500}
+.hilo-ls{list-style:none;margin:0;padding:0}
+.hilo-f{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;column-gap:var(--e3);transition:opacity .18s ease}
+.hilo-n{min-height:72px;text-align:left;font-size:var(--letra-6);font-weight:200;line-height:1;letter-spacing:-.04em;color:var(--text);white-space:nowrap}
+span.hilo-n{display:flex;align-items:center}
+.hilo-f.resto .hilo-n{color:var(--muted)}
+.hilo-c{position:relative;padding-right:var(--e2)}
+/* El nombre: al pasar, con el foco o abierto; fijo si el color no basta. */
+.hilo-nom{position:absolute;left:0;top:2px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--letra-1);line-height:16px;color:var(--muted);opacity:0;transition:opacity .15s ease;pointer-events:none}
+.hilo-nom.fijo,.hilo-f:hover .hilo-nom,.hilo-f:focus-within .hilo-nom{opacity:1}
+.hilo-f.abierta .hilo-nom{opacity:0}
+.hilo-l{position:relative;height:48px}
+.hilo-l::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line)}
+.hilo-gasto{position:absolute;left:0;top:50%;height:3px;margin-top:-1px;border-radius:var(--radio-pildora);background:var(--c);transition:width .24s ease}
+.hilo-punto{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--text);cursor:grab;touch-action:pan-y;transition:box-shadow .15s ease}
+.hilo-punto::before{content:"";position:absolute;inset:-14px}
+.hilo-punto.fijo{cursor:default}
+.hilo-punto.libre{background:var(--panel);box-shadow:inset 0 0 0 1px var(--muted)}
+.hilo-punto.mano,.hilo-punto:focus-visible{box-shadow:0 0 0 5px var(--panel),0 0 0 6px var(--muted);outline:none;border-radius:50%}
+.hilo-punto.mano{cursor:grabbing}
+.hilo-punto small{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font-size:var(--letra-1);line-height:14px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none}
+.hilo-f.tope .hilo-punto small{color:var(--peligro-texto);font-weight:600}
+.hilo-ls.con-abierta .hilo-f:not(.abierta):not(:hover):not(:focus-within){opacity:.35}
+.hilo-d{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--e1) var(--e3);padding-bottom:var(--e3);font-size:var(--letra-1);color:var(--muted)}
+.hilo-d b{font-size:var(--letra-3);font-weight:500;color:var(--text)}
+.hilo-acc{display:flex;gap:var(--e2);margin-left:auto}
+.hilo-mas{min-height:44px;font-size:var(--letra-1)}
+/* El Automode, plegado en la esquina: su punto de estado y su nombre. */
+.hilo-modo{display:none;align-items:center;gap:var(--e2);min-height:32px;color:var(--muted)}
+.hilo-modo i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.hilo-modo.m-suave i{background:var(--s-prog)}
+.hilo-modo.m-total i{background:var(--urgent)}
+.con-hilo .hilo-modo{display:inline-flex}
+.con-hilo .dx-bloqueos.plegado{display:none}
+/* La franja del equipo, con el mismo trazo; la semana ya está arriba. */
+.con-hilo .dxc{border-bottom:0}
+.con-hilo .dxc-med[data-m="semana"]{display:none}
+.con-hilo .dxc-med{flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:var(--e2)}
+.con-hilo .dxc-med-b{order:-1;flex:0 1 72px;height:3px}
+.con-hilo .dxc-med-b i{background:var(--muted)}
+.con-hilo .dxc-med-v{order:0;font-family:var(--font)}
+@media (pointer:coarse){.hilo-tab,.hilo-modo{min-height:44px}}
+@media (max-width:760px){
+.hilo{margin:var(--e2) 12px 0}
+.hilo-cab{margin-bottom:var(--e2)}
+.hilo-f{grid-template-columns:62px minmax(0,1fr);column-gap:var(--e2)}
+.hilo-n{min-height:56px}
+.hilo-acc{margin-left:0;width:100%}
+.con-hilo .dxc-med{flex-direction:column;align-items:stretch;gap:2px}
+.con-hilo .dxc-med-b{order:0;flex:none}
+}
+@media (prefers-reduced-motion:reduce){.hilo-f,.hilo-gasto,.hilo-nom,.hilo-punto{transition:none}}

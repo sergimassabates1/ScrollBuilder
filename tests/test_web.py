@@ -233,6 +233,8 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "anillos.css",
         "anillos.js",
         "directo-concurrencia.js",
+        "directo-hilo.css",
+        "directo-hilo.js",
         "directo-concurrencia.css",
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",

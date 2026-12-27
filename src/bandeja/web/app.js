@@ -679,6 +679,7 @@
     if (S.dictando > 0) return true;
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
+    if (seccionesOcupadas("directo")) return true; // un asa o un punto en la mano: repintar se lo quitaría
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
     return !!campoEnUso();

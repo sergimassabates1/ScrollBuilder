@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«En directo» empieza por tu semana.** Una línea fina por proyecto con el % de la suscripción que lleva gastado. Arrastra el punto para ponerle un límite, o llévalo al final para quitarlo; toca el número para ver el detalle o pausar el proyecto. El Automode se abre desde su punto verde, arriba a la derecha. Para repartir el uso se cuentan, en tu equipo, los tokens de tus conversaciones de Claude Code, como ya hacía «Consumo». Sin dato de uso todavía, la vista sigue como antes.
 - **Aviso de consumo del acceso por la web de cuentas** (solo para quien lo tenga encendido): si se acerca al tope gratuito del día, te llega una notificación. El icono de la app se sigue viendo al añadirla a la pantalla de inicio desde esa dirección.
 - **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
 - **Conectar LinkedIn o X:** la dirección de vuelta se sigue viendo (y se copia) después de guardar las claves.
