@@ -75,6 +75,7 @@
     curva.addEventListener("pointerdown", (ev) => { if (ev.isPrimary && ev.button === 0) x0 = ev.clientX; });
     curva.addEventListener("pointermove", (ev) => {
       if (x0 === null || !ev.isPrimary) return;
+      if (!ev.buttons) { acabar(false); return; } // se soltó fuera de la curva
       if (!tirador) {
         if (Math.abs(ev.clientX - x0) < 6) return;
         curva.setPointerCapture(ev.pointerId);
@@ -93,7 +94,7 @@
       ensenar(niveles[i], paradas[i]);
     });
     curva.addEventListener("pointerup", () => { if (x0 !== null) acabar(true); });
-    curva.addEventListener("pointercancel", () => { if (x0 !== null) acabar(false); });
+    for (const e of ["pointercancel", "lostpointercapture"]) curva.addEventListener(e, () => { if (x0 !== null) acabar(false); });
   }
 
   function pintar(sitio, opciones) {

@@ -2203,7 +2203,11 @@
     S.chat.sesion = null; S.chat.nueva = null; recordarSesion(null); cerrarFuente(); pintarListaSesiones(); pintarNueva();
   }
   // «‹» del móvil: como el botón atrás si la conversación dejó su entrada en el historial.
-  const volverALista = () => (window.SBT ? SBT.atras("c", cerrarConversacion) : cerrarConversacion());
+  const volverALista = () => {
+    if (!window.SBT) cerrarConversacion();
+    else if (hojaChat()) soltarHoja().then(() => SBT.atras("c", cerrarConversacion));
+    else SBT.atras("c", cerrarConversacion);
+  };
   // Pulsar «Chat» (la pestaña o «ve a chat» por voz) lleva siempre a la lista de conversaciones, nunca a la
   // última abierta (si no, no había forma de llegar al historial). Estando ya en Chat con una abierta, «atrás» como la «‹»;
   // llegando desde otra vista, la conversación no dejó entrada en el historial: se cierra sin más. Recargar la página
@@ -2386,6 +2390,7 @@
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
+      if (S.chat.nueva === n) await soltarHoja();
       // Enviar espera al dictado: si mientras tanto se abrió otra conversación, la nueva se crea y sale en
       // la lista, pero la pantalla no salta a ella.
       if (S.chat.nueva !== n) { pintarListaSesiones(); return; }
@@ -2679,9 +2684,12 @@
     finally { b.disabled = false; }
   }
 
-  // Esc para parar, salvo con una ficha del tablero abierta (ahí Esc la cierra).
+  // Esc para parar, salvo con una ficha del tablero o el menú del modelo abiertos (ahí Esc los cierra).
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || !nodoC.isConnected || !S.chat.sesion) return;
+    if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || !nodoC.isConnected) return;
+    const menu = nodoC.querySelector(".c-opciones[open]");
+    if (menu) { menu.open = false; return; }
+    if (!S.chat.sesion) return;
     const ficha = document.getElementById("sheet-host");
     if (ficha && ficha.childElementCount) return;
     if (document.querySelector("dialog[open]")) return; // ahí Esc cierra el diálogo (el mapa)
@@ -3114,30 +3122,33 @@
   }
 
   // El menú del modelo, abierto en qué conversación ("" si no). En el móvil es una hoja: deja su entrada en el
-  // historial y «atrás» la cierra sin salir del chat.
-  let opcionesEn = "", hojaEnHistorial = false, volviendo = false;
+  // historial (campo `h` de tablero.js) y «atrás» la cierra sin salir del chat.
+  let opcionesEn = "";
+  const dondeOpciones = () => S.chat.sesion || "nueva";
+  const hojaChat = () => opcionesEn === dondeOpciones() && window.matchMedia("(max-width:760px)").matches;
   function alternarOpciones(d, donde) {
-    if (!d.isConnected) return;
-    if (d.open) {
-      opcionesEn = donde;
-      if (!hojaEnHistorial && window.matchMedia("(max-width:760px)").matches) {
-        try { history.pushState({ ...(history.state || {}), sbOpc: 1 }, ""); hojaEnHistorial = true; } catch (_) { /* sin historial */ }
-      }
-    } else if (opcionesEn === donde) {
-      opcionesEn = "";
-      if (hojaEnHistorial) { hojaEnHistorial = false; if (history.state && history.state.sbOpc) { volviendo = true; history.back(); } }
-    }
+    if (!d.isConnected || donde !== dondeOpciones() || d.open === (opcionesEn === donde)) return;
+    opcionesEn = d.open ? donde : "";
+    if (!window.SBT) return;
+    if (d.open) SBT.nav(); else SBT.atras("h", () => {});
   }
-  window.addEventListener("popstate", (ev) => { // en captura: la vista de debajo no se entera
-    if (volviendo) { volviendo = false; ev.stopImmediatePropagation(); return; }
-    if (!hojaEnHistorial) return;
-    hojaEnHistorial = false;
+  // Cierra el menú sin tocar el historial (ya lo ha hecho «atrás»).
+  function cerrarHoja() {
     opcionesEn = "";
-    const abiertas = nodoC.isConnected ? nodoC.querySelectorAll(".c-opciones[open]") : [];
-    if (!abiertas.length) return; // ya no está a la vista: «atrás» es de la página
-    ev.stopImmediatePropagation();
-    for (const d of abiertas) d.open = false;
-  }, true);
+    for (const d of nodoC.querySelectorAll(".c-opciones[open]")) d.open = false;
+  }
+  // Lo cierra y espera a que su entrada salga del historial: para quien va a cambiar la de detrás.
+  function soltarHoja() {
+    const apilada = !!(history.state && history.state.h);
+    cerrarHoja();
+    if (!apilada) return Promise.resolve();
+    return new Promise((listo) => {
+      const fin = () => { clearTimeout(tope); window.removeEventListener("popstate", fin); listo(); };
+      const tope = setTimeout(fin, 500);
+      window.addEventListener("popstate", fin);
+      SBT.atras("h", () => {});
+    });
+  }
   function opcionesChat() {
     const sw = h("input", { type: "checkbox", role: "switch", "aria-label": "Detalle" });
     sw.checked = S.detalle;
@@ -3148,7 +3159,8 @@
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
     const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
-    const donde = S.chat.sesion || "nueva";
+    const donde = dondeOpciones();
+    if (opcionesEn !== donde) opcionesEn = "";
     // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.
     return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
       h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), etiqueta),
@@ -5268,7 +5280,7 @@
     recargarBandeja: () => cargarBandeja().then((cambio) => (cambio ? repintarTablero() : null)).catch(() => null),
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
-    montarUso, conversacion, irAConversacion, alPulsarChat,
+    montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
     controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },

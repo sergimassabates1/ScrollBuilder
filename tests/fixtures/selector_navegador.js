@@ -86,10 +86,11 @@ const [base, carpeta] = process.argv.slice(3);
     o.equis = await estado();
     await p.click(".c-opciones > summary");
     await p.waitForSelector(".nv-parada");
-    if (movil) { await p.waitForFunction(() => history.state && history.state.sbOpc); await p.goBack(); await p.waitForTimeout(200); o.atras = await estado(); await p.click(".c-opciones > summary"); }
+    if (movil) { await p.waitForFunction(() => history.state && history.state.h); await p.goBack(); await p.waitForTimeout(200); o.atras = await estado(); await p.click(".c-opciones > summary"); }
     await p.click('[data-nivel="maximo"]');
     await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
     // Escape quita el globo y nada más; un esfuerzo guardado a mano no deshace el nivel.
+    await p.waitForFunction(() => document.querySelector(".nv-globo").matches(":popover-open"));
     await p.keyboard.press("Escape");
     o.escape = await p.evaluate(() => ({ globo: document.querySelector(".nv-globo").matches(":popover-open"), menu: document.querySelector(".c-opciones").open }));
     await p.evaluate(() => localStorage.setItem("sb.esfuerzo", JSON.stringify({ opus: "max" })));

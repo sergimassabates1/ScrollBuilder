@@ -114,3 +114,27 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
             "model": "opencode-go/glm-5.4",
             "effort": {"opencode-go/glm-5.4": "high"},
         }
+
+
+def test_la_hoja_del_modelo_deja_un_solo_paso_atras(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si su entrada del historial se queda huérfana, «atrás» no hace nada o lleva a otra charla."""
+    fichas = [modelos_web._ficha(m, m, "", opencode.ESFUERZOS_CLAUDE) for m in modelos.MODELOS]
+    claude = modelos_web._grupo("claude", "suscripcion", fichas, nombre="Claude")
+    monkeypatch.setattr(modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": [claude]})
+    store = Store(tmp_path / "t.db")
+    for i, titulo in (("a1", "Charla uno"), ("a2", "Charla dos")):
+        ficha = {"scope": "demo", "title": titulo, "owner": "ana", "model": "opus", "started": True}
+        store.set("sessions", i, ficha, None)
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        v = guion("selector_historial_navegador.js", url, carpeta_capturas(tmp_path))
+    lista = [None, False]
+    assert v == {
+        "errores": [],
+        "recargar": [["a1", False], lista],
+        "cambiar": [["a2", False], ["a2", False], ["a1", False], lista],
+        "volver": [lista, 1],
+        "enviar": [False, lista],
+        "raton": [0, False],
+    }
