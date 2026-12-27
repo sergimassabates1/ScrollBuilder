@@ -33,10 +33,13 @@ const res = { errores: [] };
   await p.route("**/api/resultados/**", (r) => { nueva = true; return r.fulfill({ status: 409, json: { error: "entrega", detalle: "Hay una entrega más nueva" } }); });
   const informe = post("Informe de ventas");
   await informe.locator('[data-resp="rehacer"]').click();
-  await informe.locator("textarea.cj-rehacer").fill("Falta el gráfico");
-  await post("Informe de ventas").locator('[data-resp="rehacer"]').click();
-  await p.waitForFunction(() => [...document.querySelectorAll("textarea.cj-rehacer")].some((t) => t.value === "Falta el gráfico" && !t.closest(".sale")), null, { timeout: 20000 }).catch(() => null);
-  res.borrador = await p.locator(".cj-post:not(.sale) textarea.cj-rehacer").evaluateAll((ts) => ts.map((t) => t.value));
+  await informe.locator(".cj-hoja .c-form textarea").fill("Falta el gráfico");
+  await informe.locator(".cj-hoja .c-enviar").click();
+  const otra = p.locator(".cj-post:not(.sale)", { hasText: "Informe de ventas", has: p.locator(".cj-comentar.con") });
+  await otra.first().waitFor({ timeout: 20000 });
+  await otra.first().locator(".cj-comentar").click();
+  res.borrador = await p.locator(".cj-hoja .c-form textarea").evaluateAll((ts) => ts.map((t) => t.value));
+  await p.locator(".cj-hoja-x").click();
 
   // irse con la regla a medias: la regla y la respuesta salen a la vez, sin esperar la una a la otra
   const salen = [];
