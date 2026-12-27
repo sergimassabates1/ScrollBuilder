@@ -19,9 +19,9 @@ PANTALLA = """<!doctype html><title>x</title><button id="con">Conectar</button><
 <p id="r"></p><script>
 var di=function(x){document.getElementById("r").textContent=JSON.stringify(x);},mal=function(e){di({error:e.message});};
 document.getElementById("con").onclick=function(){bandeja.conectarRed("x").then(di,mal);};
-document.getElementById("pub").onclick=function(){bandeja.redes().then(function(v){var c=v.redes[0].cuentas[0];
+document.getElementById("pub").onclick=function(){bandeja.redes().then(function(v){var c=v.redes.filter(function(r){return r.id==="x";})[0].cuentas[0];
 return bandeja.publicar({red:"x",cuenta:c&&c.id,texto:"Hola <img src=x onerror=alert(1)>",medio:"foto.png",ref:"a/1"});}).then(di,mal);};
-window.otra=function(){return bandeja.publicar({red:"linkedin",ref:"a"}).then(di,mal);};
+window.otra=function(){return bandeja.publicar({red:"linkedin-pagina",ref:"a"}).then(di,mal);};
 window.seguidas=function(){bandeja.conectarRed("x").then(di,mal);};
 </script>"""
 
@@ -33,7 +33,7 @@ def test_conectar_y_publicar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         update={"opencode_claves": tmp_path / "secretos" / "claves.json"}
     )
     p = Plugins(cfg.data_dir)
-    src = carpeta(tmp_path / "src", "pub", permisos=["redes.publicar"], redes=["x"])
+    src = carpeta(tmp_path / "src", "pub", permisos=["redes.publicar"], redes=["x", "linkedin"])
     (src / "index.html").write_text(PANTALLA)
     p.instalar_carpeta(src)
     foto = tmp_path / "foto.png"
@@ -43,8 +43,11 @@ def test_conectar_y_publicar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     registro = Registro([plugins_ext.extension(cfg), integraciones_ext.extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
         r = guion("redes_navegador.js", url, carpeta_capturas(tmp_path))
-    assert r["errores"] == [] and r["desborda"] == [False] * 5, r
+    assert r["errores"] == [] and r["desborda"] == [False] * 6, r
     assert r["vuelta"].endswith("/api/redes/vuelta")
+    # La que se copia es la que se manda a la red, en el alta y con las claves ya guardadas.
+    assert r["vuelta"] == r["guardada"] == r["enviadaX"]
+    assert r["guardadaLinkedIn"] == r["enviadaLinkedIn"] and r["enviadaLinkedIn"]
     assert r["conectada"] == '{"cuentas":1}'
     assert r["sinDeclarar"] == '{"error":"red_no_declarada"}'
     assert r["texto"] == "Hola <img src=x onerror=alert(1)>"
