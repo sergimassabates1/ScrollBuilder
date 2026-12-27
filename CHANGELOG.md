@@ -3,11 +3,14 @@
 Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al actualizar**. Quien actualiza
 (`ACTUALIZAR.md`) lee de aquí las novedades entre su versión y la nueva.
 
-## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
+## Sin publicar
 
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
+
+## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
+
 - **«Solo lo prioritario», por proyecto** (Ajustes › «Tareas automáticas», apagado de serie): en ese proyecto solo empiezan solas las tareas urgentes y altas, y las que hacen falta para llegar a ellas. Las demás esperan y dicen por qué.
 - **La bienvenida enseña primero tus proyectos** (solo sale al instalar; para volver a verla, añade `?bienvenida` a la dirección). Son los que usas con Claude Code o Codex y los que tienen commits con tu nombre o correo de git, que se miran en tu equipo sin guardarlos ni enviarlos. Salen de cinco en cinco, con buscador si hay más, y sin las carpetas de trabajo del CI ni las que Codex crea por fecha.
 - **La bienvenida dice qué plan de Claude tienes**, si Claude Code lo cuenta.
