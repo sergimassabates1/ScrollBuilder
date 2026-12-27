@@ -490,7 +490,7 @@ button.dx-at:focus-visible::after{outline:2px solid var(--accent);outline-offset
 .dx-lista details>summary::-webkit-details-marker{display:none}
 .dx-lista details:is(.dx-f,.dx-co,.dx-attn,.gpu)>summary:hover{background:var(--hover)}
 .dx-lista summary h3{min-width:0;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:var(--letra-2);font-weight:600;white-space:nowrap}
-.dx-lista summary .sub{flex:0 1000 auto;min-width:0;font-size:var(--letra-1);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dx-lista summary .sub{flex:0 99999 auto;min-width:0;font-size:var(--letra-1);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dx-lista summary .avs{display:flex;gap:14px;flex:none;padding-right:6px}
 .dx-lista summary .av{--sz:22px}
 /* En el móvil no caben todas las siglas: las dos primeras y cuántas más hay. */

@@ -25,6 +25,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
       sale: Math.max(...[...fila.querySelectorAll(".avs *")].filter((e) => e.offsetWidth).map((e) => caja(e).right)) - caja(fila).right,
       pisa: nombre.right - caja(siglas[0]).left,
       nombre: nombre.width,
+      texto: (() => { const t = document.createRange(); t.selectNodeContents(fila.querySelector("h3")); return t.getBoundingClientRect().width; })(), // sin redondear: unas centésimas ya ponen «…»
     };
   }));
   await p.locator(".dx-co").last().scrollIntoViewIfNeeded();

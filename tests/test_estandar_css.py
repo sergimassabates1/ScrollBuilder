@@ -15,6 +15,7 @@ RADIOS = {"control": "8px", "tarjeta": "16px", "pildora": "999px"}
 LETRA = re.compile(r"(?<![-\w])(?:font-size|font):\s*([^;}]+)")
 RADIO = re.compile(r"(?<![-\w])border(?:-\w+)*-radius:\s*([^;}]+)")
 RELATIVO = re.compile(r"(?<![-\w])(?:(?:xx?-|xxx-)?(?:small|large)|medium|smaller|larger)(?![-\w])")
+CUENTA = re.compile(r"calc\(.*--letra-")  # un tamaño nuevo sacado de otro
 MEDIDA = re.compile(r"(?<![-\w.])(?!0(?![.\d]))[\d.]+(?:%|[a-z]+)")
 
 
@@ -33,7 +34,11 @@ def _sueltos(css: str) -> list[str]:
         tamano = m[1].split("/")[0]
         # en el atajo `font` también va la familia
         propias = "letra-|px" + (r"|font\)|mono\)" if m[0].startswith("font:") else "")
-        if re.search(rf"var\((?!--(?:{propias}))", tamano) or RELATIVO.search(tamano):
+        if (
+            re.search(rf"var\((?!--(?:{propias}))", tamano)
+            or RELATIVO.search(tamano)
+            or CUENTA.search(tamano)
+        ):
             malos.append(m[0])
     # las variables son las del estándar: ni una más, ni con otro valor
     for clase, valores in (("letra", LETRAS), ("radio", RADIOS)):
@@ -66,6 +71,7 @@ def test_ni_un_tamano_ni_un_radio_suelto(hoja: Path) -> None:
         "a{font:600 var(--otro)/1 x}",
         "a{border-radius:var(--otro)}",
         "a{font-size:larger}",
+        "a{font-size:calc(var(--letra-1)*1.2)}",
         "a{font-size:x-small}",
     ],
 )
