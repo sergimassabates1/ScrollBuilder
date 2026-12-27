@@ -66,6 +66,11 @@ OCIOSO_S = 15 * 60  # tras esto sin uso se soltaría el modelo, si se pide solta
 SIEMPRE = ("", "nunca", "never", "off", "no", "none")
 
 
+def preferido() -> str:
+    """El idioma que gana cuando la detección duda: el de la app."""
+    return "en" if i18n.idioma() == "en" else "es"
+
+
 def ocioso_por_defecto(variable: str = "BANDEJA_VOZ_OCIOSO_S") -> float | None:
     """Cuánto sin uso antes de soltar un modelo de voz; `None` = nunca, siempre en memoria.
 
@@ -412,11 +417,11 @@ class Transcriptor:
             if self.dispositivo == "cpu":
                 raise
             # CUDA que no carga (faltan cuBLAS/cuDNN, poca memoria…): al procesador.
-            log.warning("Whisper no carga en %s: se usa el procesador", self.dispositivo)
+            log.warning(i18n.t("Whisper no carga en %s: se usa el procesador"), self.dispositivo)
             self.dispositivo, self.compute_type = "cpu", "int8"
             opciones.update(device="cpu", compute_type="int8")
             m = self._abrir(modelo, opciones)
-        log.info("Whisper %s cargado en %.1f s", modelo, time.monotonic() - t)
+        log.info(i18n.t("Whisper %s cargado en %.1f s"), modelo, time.monotonic() - t)
         return m
 
     def _abrir(self, modelo: str, opciones: dict[str, Any]) -> Any:
@@ -474,7 +479,7 @@ class Transcriptor:
                 and time.monotonic() - self._ultimo >= self.ocioso_s
             ):
                 self._m = self._m_repaso = None
-                log.info("Whisper soltado por inactividad")
+                log.info(i18n.t("Whisper soltado por inactividad"))
 
     def preparar(self) -> None:
         """Carga el modelo mientras el usuario habla: al parar, solo queda transcribir."""
@@ -494,7 +499,7 @@ class Transcriptor:
                         self._cargar_repaso()
                         self._usado()
                 except Exception:
-                    log.warning("pasada final: large-v3 no carga", exc_info=True)
+                    log.warning(i18n.t("pasada final: large-v3 no carga"), exc_info=True)
             return
         with self._candado:
             self._cargar()
@@ -528,7 +533,7 @@ class Transcriptor:
             t = time.monotonic()
             texto = self.ligero.texto(pcm)
             log.info(
-                "pasada final: %.1f s de audio en %.1f s (%s, %s)",
+                i18n.t("pasada final: %.1f s de audio en %.1f s (%s, %s)"),
                 len(pcm) / MUESTREO,
                 time.monotonic() - t,
                 idioma,
@@ -570,7 +575,12 @@ class Transcriptor:
         texto = " ".join(textos)
         if FANTASMAS.search(texto) and len(texto.split()) <= 12:
             texto = ""
-        log.info("pasada final: %.1f s de audio en %.1f s (%s)", len(pcm) / MUESTREO, tarda, idioma)
+        log.info(
+            i18n.t("pasada final: %.1f s de audio en %.1f s (%s)"),
+            len(pcm) / MUESTREO,
+            tarda,
+            idioma,
+        )
         return texto
 
     def pasada_vista(
@@ -593,7 +603,7 @@ class Transcriptor:
             elif res is not None:
                 self.final.seguir(id_, audio, idioma or res.get("idioma"), res)
         except Exception:
-            log.warning("pasada final: no se pudo seguir el dictado", exc_info=True)
+            log.warning(i18n.t("pasada final: no se pudo seguir el dictado"), exc_info=True)
 
     def _idioma(self, m: Any, pcm: Any) -> str:
         _, _, probs = m.detect_language(pcm)
@@ -601,10 +611,11 @@ class Transcriptor:
         if not validos:
             return self.idiomas[0]
         mejor = max(validos)
-        # Sesgo al español: ca o en solo ganan si lo superan con claridad.
-        es = next((p for p, lang in validos if lang == "es"), 0.0)
-        if mejor[1] != "es" and "es" in self.idiomas and es * SESGO_ES >= mejor[0]:
-            return "es"
+        # Sesgo al idioma de la app: los otros solo ganan si lo superan con claridad.
+        propio = preferido()
+        suyo = next((p for p, lang in validos if lang == propio), 0.0)
+        if mejor[1] != propio and propio in self.idiomas and suyo * SESGO_ES >= mejor[0]:
+            return propio
         idioma: str = mejor[1]
         return idioma
 
@@ -623,7 +634,7 @@ class Transcriptor:
         if self.ligero is not None:
             return {
                 "texto": voz_vocabulario.corregir(self.ligero.texto(pcm), self.vocabulario),
-                "idioma": self.idioma or "es",  # entiende los dos y no dice cuál oyó
+                "idioma": self.idioma or preferido(),  # entiende los dos y no dice cuál oyó
                 "segundos": round(segundos, 1),
                 "modelo": self.ligero.modelo,
             }
@@ -635,7 +646,7 @@ class Transcriptor:
             texto = " ".join(s.text.strip() for s in segs).strip()
             tarda = time.monotonic() - t
             self._usado()
-        log.info("dictado: %.1f s de audio en %.1f s (%s)", segundos, tarda, idioma)
+        log.info(i18n.t("dictado: %.1f s de audio en %.1f s (%s)"), segundos, tarda, idioma)
         return {
             "texto": voz_vocabulario.corregir(texto, self.vocabulario),
             "idioma": idioma,
@@ -716,7 +727,7 @@ class Transcriptor:
                     raise  # con Ultra: aún se está bajando, y el audio espera en la web
                 # El oído de la GPU falló (proceso caído, sin GPU…): este pase va por Whisper, como
                 # antes; el siguiente intenta arrancar el oído otra vez.
-                log.warning("el oído de la GPU falla (%s): este pase va por Whisper", exc)
+                log.warning(i18n.t("el oído de la GPU falla (%s): este pase va por Whisper"), exc)
         pcm = decodificar(audio)
         segundos = len(pcm) / MUESTREO
         desde = min(max(0.0, desde), segundos)

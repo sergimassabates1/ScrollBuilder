@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from bandeja import cli_tablero, objetivos, objetivos_cambiar, objetivos_modelo
+from bandeja import cli_tablero, i18n, objetivos, objetivos_cambiar, objetivos_modelo
 from bandeja.objetivos_arbol import Arbol
 from bandeja.store import Store, VersionConflict
 
@@ -31,17 +31,21 @@ def registrar(
     scope: str = "Árbol de objetivos de un proyecto, con rango y bloqueos",
 ) -> Any:
     """Las órdenes comunes; devuelve el grupo por si quien lo usa añade las suyas."""
-    ob = sub.add_parser("objetivos", help=ayuda)
+    ob = sub.add_parser("objetivos", help=i18n.t(ayuda))
     acc = ob.add_subparsers(dest="action", required=True)
-    ar = acc.add_parser("arbol", help=scope)
+    ar = acc.add_parser("arbol", help=i18n.t(scope))
     ar.add_argument("--scope", required=True)
-    ar.add_argument("--todos", action="store_true", help="También logrados y abandonados")
-    ar.add_argument("--json", action="store_true", help="Salida en JSON para la vista")
-    acc.add_parser("validar", help="Comprueba padres, dependencias y ciclos de todos")
-    ca = acc.add_parser("cambiar", help="Crea o cambia un objetivo y deja su entrada en log")
+    ar.add_argument("--todos", action="store_true", help=i18n.t("También logrados y abandonados"))
+    ar.add_argument("--json", action="store_true", help=i18n.t("Salida en JSON para la vista"))
+    acc.add_parser("validar", help=i18n.t("Comprueba padres, dependencias y ciclos de todos"))
+    ca = acc.add_parser(
+        "cambiar", help=i18n.t("Crea o cambia un objetivo y deja su entrada en log")
+    )
     ca.add_argument("--id", required=True)
-    ca.add_argument("--data", required=True, help="JSON con los campos que cambian (@fichero, -)")
-    ca.add_argument("--by", required=True, help=ayuda_by)
+    ca.add_argument(
+        "--data", required=True, help=i18n.t("JSON con los campos que cambian (@fichero, -)")
+    )
+    ca.add_argument("--by", required=True, help=i18n.t(ayuda_by))
     ca.add_argument("--motivo", required=True)
     ca.add_argument("--origen", required=True, help=", ".join(origenes))
     ca.add_argument("--if-version", type=int)

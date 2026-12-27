@@ -70,8 +70,8 @@ túnel y el escritorio): lo tuyo lo declaras tú.
 git = { push = false, pr = false, merge = false }  # `remote = "origin"` es el remoto al que se sube
 ```
 
-Para encender algo, cambia a `true` **en esa línea** y reinicia: `push` es `git push` (también a
-`main`), `pr` es crear y comentar PR y `merge` es `gh pr merge` (necesita `pr`). No añadas además una
+Para encender algo, cambia a `true` **en esa línea** y reinicia: `push` es `git push` (a `main` con
+código solo si `pr` está apagado), `pr` es crear y comentar PR y `merge` es `gh pr merge` (necesita `pr`). No añadas además una
 tabla `[git]`: la clave quedaría repetida y la config no cargaría. Para un solo proyecto (lo que no
 diga, lo hereda), al final del fichero:
 
@@ -83,6 +83,17 @@ push = true
 **Instalaciones anteriores:** sin esa línea ni una tabla `[git]` (o sin fichero), las tres están
 **encendidas**. Para apagarlas, añade la línea encima de la primera que empiece por `[` (debajo se
 tomaría como parte de esa tabla). Si ya tienes una tabla `[git]`, cambia sus valores ahí.
+
+**Guardas de git.** Cada sesión de Claude lleva dos, además de las reglas. Paran las formas
+disfrazadas de forzar o borrar en el remoto y de quitar worktrees o ramas a la fuerza y, **con
+`pr = true`, el código subido directo a la rama principal** (`main`, `master` o la que marque el
+remoto). Directo solo suben documentación, imágenes, audio, vídeo, PDF, `.csv`, `.tsv` y
+`.jsonl`: lo que la guarda no reconoce cuenta como código, y `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`
+y `SKILL.md` también, porque dan órdenes a los agentes. Si tu web se genera a partir de `.md`, esos
+cambios pasan y pueden publicarse sin PR. El primer push de una rama que no existe en el remoto pasa
+entero, y también si falta tu copia local de la rama remota (hasta hacer `git fetch`). Si un proyecto no usa PRs, apaga «Abrir PRs». Son contra despistes: no ven `rm -rf`, `curl`, `gh api …/pulls/N/merge`, PowerShell,
+`git clean` ni git dentro de un script. Si la guarda de push falla, no sale ningún push hasta que se
+arregle; si falla la de limpieza, no se quita nada a la fuerza. **Codex y OpenCode van sin ellas.**
 
 **Desde la web:** en **Ajustes → Por proyecto** eliges, proyecto a proyecto, subir ramas, abrir PRs,
 fusionarlos y el remoto. Vale desde el siguiente run, sin reiniciar, y manda sobre el fichero (la web

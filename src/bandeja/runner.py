@@ -57,6 +57,7 @@ from bandeja import (
     entrada_viva,
     errores,
     git_proyectos,
+    guardas,
     i18n,
     modelos,
     opencode,
@@ -382,6 +383,11 @@ def argv_claude(
 ) -> list[str]:
     """argv de `claude -p`. El prompt NO va aquí: entra por stdin, porque un mensaje que empiece
     por «-» sería una opción de `claude` (p. ej. un flag que desactive los permisos)."""
+    ajustes = ajustes_claude(
+        cfg.claude_settings,
+        reglas_nucleo(cfg, data, repo, scope, store, *permisos_extra, sesion=session_id),
+    )
+    ajustes["hooks"] = guardas.hooks(git_proyectos.efectivo(cfg, store, scope), i18n.idioma())
     argv = [
         "claude",
         "-p",
@@ -449,13 +455,7 @@ def argv_claude(
         # Las reglas van en JSON: `--allowedTools` parte cada elemento por espacios y rompía las
         # rutas con espacios.
         "--settings",
-        json.dumps(
-            ajustes_claude(
-                cfg.claude_settings,
-                reglas_nucleo(cfg, data, repo, scope, store, *permisos_extra, sesion=session_id),
-            ),
-            ensure_ascii=False,
-        ),
+        json.dumps(ajustes, ensure_ascii=False),
     ]
     return argv
 
@@ -792,7 +792,9 @@ def _reanudable(error: str) -> bool:
     """Si tiene sentido ofrecer «Reanudar» tras este fallo: no si falta Claude Code o su sesión, ni
     si el fallo es del propio núcleo (ahí no hay sesión que retomar)."""
     return not error.startswith(
-        (i18n.t(NO_INSTALADO), i18n.t("error del núcleo"), i18n.t(LIMITE_PROYECTO))
+        tuple(
+            p for x in (NO_INSTALADO, "error del núcleo", LIMITE_PROYECTO) for p in i18n.prefijos(x)
+        )
     )
 
 
@@ -2820,11 +2822,11 @@ class Runner:
                 return (fallo[0], fallo[1]) if fallo else None
             if str(resultado.get("subtype")) in ("error_max_turns", "error_max_budget_usd"):
                 return None
-        elif error == i18n.t("tiempo agotado") or error.startswith(
-            i18n.t(SIN_ACTIVIDAD).partition("{")[0]
+        elif error in i18n.variantes("tiempo agotado") or error.startswith(
+            i18n.prefijos(SIN_ACTIVIDAD)
         ):
             return motor, "sin_respuesta"
-        elif error.startswith(i18n.t("error del núcleo: {0}").partition("{")[0]):
+        elif error.startswith(i18n.prefijos("error del núcleo: {0}")):
             return None
         dicho = error or str((resultado or {}).get("result") or (resultado or {}).get("subtype"))
         sin_salida = resultado is None and not (log.is_file() and log.stat().st_size)
@@ -3029,8 +3031,8 @@ class Runner:
                 # o la vigilancia; no el «claude terminó sin resultado» (sesión inexistente...).
                 and (
                     resultado is not None
-                    or error == i18n.t("tiempo agotado")
-                    or error.startswith(i18n.t("Sin actividad"))
+                    or error in i18n.variantes("tiempo agotado")
+                    or error.startswith(i18n.variantes("Sin actividad"))
                 )
             ):
                 # Un fallo de la sesión (error de la API, sin resultado, sin actividad, tiempo): con

@@ -34,6 +34,25 @@ home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 
 <sub>The real app, with sample data and a stand-in for Claude; waits are shortened.</sub>
 
+## Voice calls (optional)
+
+You can talk to the app to hand out work and answer what it asks. It ships switched off and uses
+**your own** Gemini, Qwen or OpenRouter (alpha) key, billed by that provider. With Gemini, in the European
+Economic Area, Switzerland and the UK the key's project needs billing turned on.
+
+1. Add `"bandeja.llamada_ext:extension"` to `extensiones` in `~/.config/bandeja/config.toml` and restart.
+2. In **Integrations**, paste the key, tick the consent box and save.
+3. In the **Feed**, pick the provider in the selector next to **Call** (Gemini by default) and press it.
+
+**What leaves your computer:** during a call, the provider you pick receives your voice and whatever
+the microphone picks up, plus the context of the call (project names, recent messages of the
+conversation, and the tasks and cards the voice looks up). That can include other people's data.
+Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
+If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
+with Qwen or OpenRouter, and in 1 or 2 s with Gemini (7 s at most if the page cannot reach your computer).
+[Step by step](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
+[Details, per provider](docs/privacidad.md#llamada-de-voz) (both in Spanish).
+
 ## Security and privacy
 
 - **Claude can run commands on your computer without asking each time**, and can read files outside
@@ -42,6 +61,9 @@ home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 - **It is only open on your computer** until you turn on remote access, which asks for your password.
 - **Pushing code and pull requests are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
   what type of error, never the message).
+- **With “Open PRs” on, Claude does not push code straight to the main branch:** it pushes a branch and
+  opens a pull request. If a project does not use PRs, turn it off in **Settings → By project**. It is a
+  guard against slips in Claude sessions (Codex and OpenCode run without it).
 
 Read [the full notes](docs/guide.md#security-and-privacy) before installing.
 
@@ -56,7 +78,11 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
   ([claude-code#97074](https://github.com/anthropics/claude-code/issues/97074), open; not confirmed by
   Anthropic, and results on the weekly limit disagree). We have not measured it ourselves.
 - **One person, one install.** It only shows the chats you start from Scroll Builder.
-- **Some of it is still in Spanish:** terminal commands, the ready-made plugins and most guides.
+- **In English:** the app's screens, the ready-made plugins and the terminal help for installing and
+  running it. **Still in Spanish:** most guides, command and option names, the ids of plugin skills,
+  and some error and log messages. Instructions the app sends Claude behind the scenes are partly in
+  Spanish too; Claude is told to answer you in English. Plugins other people publish come in their
+  author's language.
 - **Not affiliated with, endorsed by or supported by Anthropic.**
 
 [Tell us in one minute whether it worked](https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml) ·

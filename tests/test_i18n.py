@@ -5,7 +5,6 @@ import json
 import re
 import shutil
 import subprocess
-import warnings
 from pathlib import Path
 
 import pytest
@@ -26,6 +25,7 @@ WEB = Path(i18n.__file__).resolve().parents[1]
 # Las pantallas ya traducidas. Lo único que les puede faltar es lo que la app manda a Claude.
 TRADUCIDAS = {
     "web/index.html": 0,
+    "integraciones_web/redes.js": 0,
     "web/app.js": 0,
     "web/areas.js": 0,
     "web/ajustes-automaticas.js": 0,
@@ -77,40 +77,30 @@ TRADUCIDAS = {
 }
 
 
-def revisar(
-    faltan: dict[str, list[str]], pendiente: dict[str, list[str]]
-) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Los textos sin inglés ni huella: (los de pantallas traducidas, que fallan; el resto)."""
-    fallan: dict[str, list[str]] = {}
-    avisan: dict[str, list[str]] = {}
-    for f, textos in faltan.items():
-        if nuevos := [x for x in textos if pendientes.huella(x) not in pendiente.get(f, [])]:
-            (fallan if f in TRADUCIDAS else avisan)[f] = nuevos
-    return fallan, avisan
+def revisar(faltan: dict[str, list[str]], pendiente: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Los textos sin inglés que no estaban ya apuntados en `pendientes.json`."""
+    nuevos = {
+        f: [x for x in textos if pendientes.huella(x) not in pendiente.get(f, [])]
+        for f, textos in faltan.items()
+    }
+    return {f: x for f, x in nuevos.items() if x}
 
 
 def test_ningun_texto_nuevo_sin_traducir() -> None:
-    fallan, avisan = revisar(pendientes.sin_traducir(), pendientes.leer())
-    if avisan:
-        warnings.warn(
-            f"Textos sin inglés en pantallas aún sin traducir: {sum(map(len, avisan.values()))} "
-            f"en {', '.join(avisan)}. No bloquea; tradúcelos en en.json cuando toque la pantalla.",
-            stacklevel=1,
-        )
+    fallan = revisar(pendientes.sin_traducir(), pendientes.leer())
     assert not fallan, (
-        "Textos nuevos sin inglés en pantallas ya traducidas. Añade cada uno como clave a "
-        "src/bandeja/i18n/en.json con su inglés (null si no se traduce; si es un "
-        "identificador que parece texto, márcalo `/*id*/` en el código) y ordena con "
-        "`uv run python -m bandeja.i18n.ordenar`. En Python, además, el "
-        "texto tiene que pasar por `i18n.t()`:\n" + json.dumps(fallan, ensure_ascii=False, indent=1)
+        "Textos nuevos sin inglés. Añade cada uno como clave a src/bandeja/i18n/en.json con su "
+        "inglés (null si no se traduce; si es un identificador que parece texto, márcalo "
+        "`/*id*/` en el código) y ordena con `uv run python -m bandeja.i18n.ordenar`. En Python, "
+        "además, el texto tiene que pasar por `i18n.t()`:\n"
+        + json.dumps(fallan, ensure_ascii=False, indent=1)
     )
 
 
-def test_solo_falla_el_texto_nuevo_de_una_pantalla_traducida() -> None:
-    faltan = {"web/app.js": ["Nuevo botón", "Ya apuntado"], "web/otra.js": ["Otra cosa nueva"]}
-    fallan, avisan = revisar(faltan, {"web/app.js": [pendientes.huella("Ya apuntado")]})
-    assert fallan == {"web/app.js": ["Nuevo botón"]}
-    assert avisan == {"web/otra.js": ["Otra cosa nueva"]}
+def test_falla_el_texto_nuevo_de_cualquier_fichero() -> None:
+    faltan = {"web/app.js": ["Nuevo botón", "Ya apuntado"], "nuevo.py": ["Otra cosa nueva"]}
+    fallan = revisar(faltan, {"web/app.js": [pendientes.huella("Ya apuntado")]})
+    assert fallan == {"web/app.js": ["Nuevo botón"], "nuevo.py": ["Otra cosa nueva"]}
 
 
 def test_las_pantallas_traducidas_siguen_traducidas() -> None:
@@ -310,3 +300,26 @@ def test_unir_no_pierde_textos_ni_elige_por_nadie() -> None:
     fin, chocan = ordenar.unir(base, mia, suya)
     assert fin == {"a": "1", "cambiado": "w", "mio": "m", "suyo": None}
     assert chocan == ["choca"]
+
+
+def test_lo_bilingue_de_las_guardas_exige_las_dos_versiones() -> None:
+    """Las guardas llevan los dos idiomas en el código: se reconocen solo si están los dos."""
+    completo = """
+X = {"es": "ningún push aquí", "en": "no push here"}
+tr("no pude leer la rama", "could not read the branch")
+tr(f"la rama «{r}» no se borra", f"branch «{r}» stays")
+"""
+    assert textos_py(completo, bilingue=True) == []
+    a_medias = """
+X = {"es": "ningún push aquí"}
+Y = {"es": "sin inglés todavía", "en": ""}
+tr("la ruta llega aquí", "la ruta llega aquí")
+raise NoPude("no pude leer la rama")
+"""
+    assert sorted(textos_py(a_medias, bilingue=True)) == [
+        "la ruta llega aquí",
+        "la ruta llega aquí",
+        "ningún push aquí",
+        "no pude leer la rama",
+        "sin inglés todavía",
+    ]

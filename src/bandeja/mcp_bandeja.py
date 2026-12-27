@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from bandeja import bloqueo_pc, imaginar, pedir_permiso, preguntas, visuales
+from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
 from bandeja.extensiones import Nucleo, Proveedor, Registro
 
 VERSIONES = ("2025-06-18", "2025-03-26", "2024-11-05")  # de más a menos reciente
@@ -104,7 +104,7 @@ def _nucleo() -> Nucleo | None:
                 registro=registro_de(cfg),
             )
         except Exception as exc:  # una extensión rota no deja a Claude sin preguntar ni mostrar
-            print(f"bandeja mcp: sin extensiones ({exc})", file=sys.stderr)
+            print(i18n.t("bandeja mcp: sin extensiones ({0})").format(exc), file=sys.stderr)
     _nucleo_cache.append(nucleo)
     return nucleo
 
@@ -131,8 +131,25 @@ def _permitida(nombre: object) -> bool:
     return solo is None or nombre in solo.split(",")
 
 
+def _traducida(valor: Any) -> Any:
+    """La definición de una herramienta con sus `description` en el idioma de la app. Se hace al
+    listarlas, así vale para las propias y las de las extensiones."""
+    if isinstance(valor, dict):
+        return {
+            k: i18n.t(v) if k == "description" and isinstance(v, str) else _traducida(v)
+            for k, v in valor.items()
+        }
+    if isinstance(valor, list):
+        return [_traducida(v) for v in valor]
+    return valor
+
+
 def _herramientas() -> list[dict[str, Any]]:
-    imaginar_ = [HERRAMIENTA_IMAGINAR] if _proveedor_imagen() else []
+    imaginar_ = (
+        [{**HERRAMIENTA_IMAGINAR, "description": imaginar.descripcion()}]
+        if _proveedor_imagen()
+        else []
+    )
     propias = [
         *HERRAMIENTAS,
         *imaginar_,
@@ -147,8 +164,9 @@ def _herramientas() -> list[dict[str, Any]]:
                     nombres.add(definicion["name"])
                     propias.append(definicion)
         except Exception as exc:  # una extensión rota no deja a Claude sin preguntar ni mostrar
-            print(f"bandeja mcp: herramientas de extensión rotas ({exc})", file=sys.stderr)
-    return [h for h in propias if _permitida(h["name"])]
+            aviso = i18n.t("bandeja mcp: herramientas de extensión rotas ({0})")
+            print(aviso.format(exc), file=sys.stderr)
+    return [_traducida(h) for h in propias if _permitida(h["name"])]
 
 
 def _error(id_: Any, codigo: int, mensaje: str) -> dict[str, Any]:
@@ -172,7 +190,7 @@ def _pedir_nota(vis: visuales.Visuales, validado: dict[str, str]) -> tuple[str |
         return None, None
     nucleo = _nucleo()
     if nucleo is None or nucleo.registro is None:
-        return None, "esta bandeja no recoge valoraciones"
+        return None, i18n.t("esta bandeja no recoge valoraciones")
     sesion = os.environ.get(ENV_SESION) or None
     clase = visuales.ficha(validado)["clase"]
     motivo_no = nucleo.registro.puede_pedir_nota(nucleo, sesion, clase, vis.peticiones())
@@ -195,10 +213,12 @@ def _mostrar(argumentos: Any) -> dict[str, Any]:
                 vis.anotar_peticion(os.environ.get(ENV_SESION) or "", pedida)
     except visuales.VisualInvalido as exc:
         return _texto(
-            f"No se pudo mostrar: {exc}. Corrígelo y vuelve a llamar a `mostrar`.", error=True
+            i18n.t("No se pudo mostrar: {0}. Corrígelo y vuelve a llamar a `mostrar`.").format(exc),
+            error=True,
         )
     except OSError as exc:  # disco lleno, permisos…: que el modelo lo cuente, no que se cuelgue
-        return _texto(f"No se pudo mostrar: error al copiar ({exc.strerror or exc}).", error=True)
+        motivo = i18n.t("No se pudo mostrar: error al copiar ({0}).").format(exc.strerror or exc)
+        return _texto(motivo, error=True)
     return _texto(visuales.respuesta(meta, pedida, rechazo))
 
 
@@ -206,7 +226,7 @@ def _imaginar(argumentos: Any) -> dict[str, Any]:
     proveedor = _proveedor_imagen()
     if proveedor is None:
         return _texto(
-            "No se pudo imaginar: no hay ningún proveedor de imágenes activo.", error=True
+            i18n.t("No se pudo imaginar: no hay ningún proveedor de imágenes activo."), error=True
         )
     nucleo = _nucleo()
     conf = {"cfg": nucleo.cfg if nucleo else None, "ext": nucleo.cfg.ext if nucleo else {}}
@@ -214,11 +234,13 @@ def _imaginar(argumentos: Any) -> dict[str, Any]:
         generador = proveedor.crear(conf)
         return _texto(generador.ejecutar(argumentos, visuales.desde_entorno()))
     except (imaginar.ImaginarInvalido, visuales.VisualInvalido) as exc:
-        return _texto(f"No se pudo imaginar: {exc}. Corrígelo y vuelve a llamarla.", error=True)
+        motivo = i18n.t("No se pudo imaginar: {0}. Corrígelo y vuelve a llamarla.").format(exc)
+        return _texto(motivo, error=True)
     except OSError as exc:
-        return _texto(f"No se pudo imaginar: error de disco ({exc.strerror or exc}).", error=True)
+        motivo = i18n.t("No se pudo imaginar: error de disco ({0}).").format(exc.strerror or exc)
+        return _texto(motivo, error=True)
     except Exception as exc:  # el proveedor falla con sus propios errores (tope, red, sin clave…)
-        return _texto(f"No se pudo imaginar: {exc}", error=True)
+        return _texto(i18n.t("No se pudo imaginar: {0}").format(exc), error=True)
 
 
 def _repetida(argumentos: Any, validadas: list[dict[str, Any]]) -> str | None:
@@ -238,14 +260,23 @@ def _repetida(argumentos: Any, validadas: list[dict[str, Any]]) -> str | None:
         return None
 
 
+def _invalida(motivo: str) -> dict[str, Any]:
+    return _texto(i18n.t("Pregunta inválida: {0}").format(motivo), error=True)
+
+
+def _invalida_en(donde: str, exc: Exception) -> dict[str, Any]:
+    return _invalida(
+        i18n.t("{0}: {1}. Corrígela y vuelve a llamar a `preguntar`.").format(donde, exc)
+    )
+
+
 def _preguntar(argumentos: Any) -> dict[str, Any]:
     acortados: list[str] = []  # Lo que se pasa por poco se acorta y se avisa
     try:
         validadas = preguntas.validar(argumentos, exigir_contexto=True, avisos=acortados)
     except preguntas.PreguntaInvalida as exc:
-        return _texto(
-            f"Pregunta inválida: {exc}. Corrígela y vuelve a llamar a `preguntar`.", error=True
-        )
+        motivo = i18n.t("Pregunta inválida: {0}. Corrígela y vuelve a llamar a `preguntar`.")
+        return _texto(motivo.format(exc), error=True)
     repetida = _repetida(argumentos, validadas)  # Una pregunta, un canal
     if repetida:
         return _texto(repetida, error=True)  # error: `hilo.py` no deja la tarjeta (preguntaFallida)
@@ -264,7 +295,9 @@ def _preguntar(argumentos: Any) -> dict[str, Any]:
                 if real.suffix.lower().lstrip(".") not in preguntas.VISUAL_EXT:
                     permitidas = ", ".join(preguntas.VISUAL_EXT)
                     raise visuales.VisualInvalido(
-                        f"el fichero real no es una imagen ni un HTML ({permitidas})"
+                        i18n.t("el fichero real no es una imagen ni un HTML ({0})").format(
+                            permitidas
+                        )
                     )
                 meta = vis.guardar_fichero(
                     real,
@@ -275,10 +308,9 @@ def _preguntar(argumentos: Any) -> dict[str, Any]:
                     campo_origen="visual_origen",
                 )
             except visuales.VisualInvalido as exc:
-                motivo = f"Pregunta inválida: {donde}: {exc}."
-                return _texto(f"{motivo} Corrígela y vuelve a llamar a `preguntar`.", error=True)
+                return _invalida_en(donde, exc)
             except OSError as exc:
-                return _texto(f"Pregunta inválida: {donde}: {exc.strerror or exc}.", error=True)
+                return _invalida(f"{donde}: {exc.strerror or exc}.")
             adjuntos.append((qi, meta["id"]))
             origenes.append(visuales.linea_origen(meta))
         for oi, o in enumerate(q["options"]):
@@ -290,8 +322,9 @@ def _preguntar(argumentos: Any) -> dict[str, Any]:
                 real = vis.fichero(o["image"])
                 # La extensión del texto no basta: un `x.png` puede enlazar a un html.
                 if real.suffix.lower().lstrip(".") not in preguntas.IMAGEN_EXT:
+                    extensiones = ", ".join(preguntas.IMAGEN_EXT)
                     raise visuales.VisualInvalido(
-                        f"el fichero real no es una imagen ({', '.join(preguntas.IMAGEN_EXT)})"
+                        i18n.t("el fichero real no es una imagen ({0})").format(extensiones)
                     )
                 meta = vis.guardar_fichero(
                     real,
@@ -302,10 +335,9 @@ def _preguntar(argumentos: Any) -> dict[str, Any]:
                     campo_origen="image_origen",
                 )
             except visuales.VisualInvalido as exc:
-                motivo = f"Pregunta inválida: {donde}: {exc}."
-                return _texto(f"{motivo} Corrígela y vuelve a llamar a `preguntar`.", error=True)
+                return _invalida_en(donde, exc)
             except OSError as exc:
-                return _texto(f"Pregunta inválida: {donde}: {exc.strerror or exc}.", error=True)
+                return _invalida(f"{donde}: {exc.strerror or exc}.")
             ids.append((qi, oi, meta["id"]))
             origenes.append(visuales.linea_origen(meta))
     return _texto(preguntas.respuesta_con_imagenes(ids, adjuntos, origenes, acortados))
@@ -339,27 +371,32 @@ def _pedir_permiso(argumentos: Any) -> dict[str, Any]:
     try:
         validado = pedir_permiso.validar(argumentos)
     except pedir_permiso.PermisoInvalido as exc:
-        return _texto(
-            f"Petición inválida: {exc}. Corrígela o busca otra vía; no insistas con la regla.",
-            error=True,
+        motivo = i18n.t(
+            "Petición inválida: {0}. Corrígela o busca otra vía; no insistas con la regla."
         )
+        return _texto(motivo.format(exc), error=True)
     try:
         reglas = _reglas_del_run()
     except Exception as exc:  # sin reglas no se puede comprobar la deny: no se pide a ciegas
-        print(f"bandeja mcp: sin reglas de permisos ({exc})", file=sys.stderr)
+        print(i18n.t("bandeja mcp: sin reglas de permisos ({0})").format(exc), file=sys.stderr)
         return _texto(
-            "No se pudo comprobar la regla contra las denegaciones: busca otra vía.", error=True
+            i18n.t("No se pudo comprobar la regla contra las denegaciones: busca otra vía."),
+            error=True,
         )
     cubierta = pedir_permiso.cubierta_por_deny(validado["regla"], reglas["deny"])
     if cubierta is not None:
         return _texto(
-            "Esa regla la cubre una denegación explícita de la configuración y no se puede "
-            "pedir: busca otra vía o cuéntale al usuario que lo necesitas.",
+            i18n.t(
+                "Esa regla la cubre una denegación explícita de la configuración y no se puede "
+                "pedir: busca otra vía o cuéntale al usuario que lo necesitas."
+            ),
             error=True,
         )
     if validado["regla"] in reglas["allow"]:
         return _texto(
-            f"La regla {validado['regla']} ya está permitida: vuelve a intentar la acción.",
+            i18n.t("La regla {0} ya está permitida: vuelve a intentar la acción.").format(
+                validado["regla"]
+            ),
             error=True,  # error: `hilo.py` no deja la tarjeta (preguntaFallida)
         )
     ancha = pedir_permiso.cubierta_por_allow(validado["regla"], reglas["allow"])
@@ -373,9 +410,8 @@ def _bloqueo_pc(argumentos: Any) -> dict[str, Any]:
     try:
         bloqueo_pc.validar(argumentos)
     except bloqueo_pc.BloqueoInvalido as exc:
-        return _texto(
-            f"Bloqueo inválido: {exc}. Corrígelo y vuelve a llamar a `bloqueo_pc`.", error=True
-        )
+        motivo = i18n.t("Bloqueo inválido: {0}. Corrígelo y vuelve a llamar a `bloqueo_pc`.")
+        return _texto(motivo.format(exc), error=True)
     return _texto(bloqueo_pc.RESPUESTA_AL_MODELO)
 
 
@@ -383,10 +419,10 @@ def _llamar(params: Any) -> dict[str, Any]:
     """`tools/call`: una entrada mal formada es un error de la herramienta (`isError`), que el
     modelo lee y corrige, no un error del protocolo."""
     if not isinstance(params, dict):
-        raise ValueError("params debe ser un objeto")
+        raise ValueError(i18n.t("params debe ser un objeto"))
     nombre = params.get("name")
     if not _permitida(nombre):
-        raise ValueError(f"herramienta desconocida: {nombre!r}")
+        raise ValueError(i18n.t("herramienta desconocida: {0}").format(repr(nombre)))
     if nombre == visuales.HERRAMIENTA:
         return _mostrar(params.get("arguments"))
     if nombre == imaginar.HERRAMIENTA:
@@ -400,10 +436,11 @@ def _llamar(params: Any) -> dict[str, Any]:
             try:
                 resultado = objeto.llamar(nombre, params.get("arguments"))
             except Exception as exc:  # que el modelo lo cuente, no que se cuelgue
-                return _texto(f"{nombre}: error inesperado ({exc})", error=True)
+                motivo = i18n.t("{0}: error inesperado ({1})").format(nombre, exc)
+                return _texto(motivo, error=True)
             if resultado is not None:
                 return resultado  # type: ignore[no-any-return]
-        raise ValueError(f"herramienta desconocida: {nombre!r}")
+        raise ValueError(i18n.t("herramienta desconocida: {0}").format(repr(nombre)))
     return _preguntar(params.get("arguments"))
 
 
@@ -411,7 +448,9 @@ def responder(msg: Any) -> dict[str, Any] | None:
     """La respuesta a un mensaje JSON-RPC, o `None` si era una notificación (no se contesta)."""
     if not isinstance(msg, dict) or not isinstance(msg.get("method"), str):
         return _error(
-            msg.get("id") if isinstance(msg, dict) else None, INVALID_REQUEST, "no es una petición"
+            msg.get("id") if isinstance(msg, dict) else None,
+            INVALID_REQUEST,
+            i18n.t("no es una petición"),
         )
     metodo, id_ = msg["method"], msg.get("id")
     if "id" not in msg:
@@ -439,7 +478,7 @@ def responder(msg: Any) -> dict[str, Any] | None:
             return _resultado(id_, _llamar(msg.get("params")))
         except ValueError as exc:
             return _error(id_, INVALID_PARAMS, str(exc))
-    return _error(id_, METHOD_NOT_FOUND, f"método desconocido: {metodo}")
+    return _error(id_, METHOD_NOT_FOUND, i18n.t("método desconocido: {0}").format(metodo))
 
 
 def servir(entrada: TextIO, salida: TextIO) -> None:
@@ -450,7 +489,7 @@ def servir(entrada: TextIO, salida: TextIO) -> None:
         try:
             msg = json.loads(linea)
         except json.JSONDecodeError:
-            respuesta: dict[str, Any] | None = _error(None, PARSE_ERROR, "JSON inválido")
+            respuesta: dict[str, Any] | None = _error(None, PARSE_ERROR, i18n.t("JSON inválido"))
         else:
             respuesta = responder(msg)
         if respuesta is not None:

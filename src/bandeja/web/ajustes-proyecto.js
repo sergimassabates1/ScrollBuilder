@@ -27,7 +27,7 @@
     identidadHueco: "Cómo se ve y se siente este proyecto: colores, tipografías, formas, tono, referencias y qué no se hace.",
     identidadGuardada: "Guardado.",
     fusion: "Fusionar pull requests",
-    limites: "Ni push forzado ni borrar ramas remotas: eso no se configura. Con «Subir ramas» también puede subir a main: protégela en GitHub.",
+    limites: "Ni push forzado ni borrar ramas remotas: eso no se configura. Con «Abrir PRs», Claude no sube código directo a la rama principal; sin él, sí.",
     motores: "Con Codex no se sube ni se fusiona nada: corre sin red. Con OpenCode solo se compara el texto de la orden: un script, un alias o la configuración de OpenCode del propio proyecto pueden saltarse estos permisos. Con OpenCode V2 no está comprobado que se apliquen.",
   };
 

@@ -185,7 +185,7 @@ class Cuentas:
         estado, datos = self._pedir(metodo, self.servicio + ruta, cuerpo, llave)
         if 200 <= estado < 300:
             return datos
-        log.warning("el servicio de cuentas responde %s en %s", estado, ruta)
+        log.warning(i18n.t("el servicio de cuentas responde %s en %s"), estado, ruta)
         if estado == 401:
             raise ErrorCuenta(
                 409,
@@ -337,6 +337,47 @@ class Cuentas:
             )
         return str(r["host"]), str(r["token"])
 
+    def consumo(self) -> dict[str, Any] | None:
+        """Las peticiones de hoy del acceso por la web del servicio, o None si no es para esta
+        cuenta (responde 404: a casi todas)."""
+        d = self._leer()
+        if not d:
+            return None
+        estado, r = self._pedir("GET", f"{self.servicio}/v1/consumo", None, d["llave"])
+        if estado == 404:
+            return None
+        if estado != 200:
+            raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
+        return r
+
+    def avisar_consumo(self, avisar: Callable[[dict[str, Any]], dict[str, int]]) -> bool:
+        """Un aviso al día si el acceso por la web del servicio se acerca a su tope gratuito.
+        Devuelve False si el servicio no lleva esa cuenta a este equipo. El día avisado se apunta
+        aparte: reescribir `cuenta.json` tras la red podría deshacer una desvinculación."""
+        r = self.consumo()
+        if r is None:
+            return not self.vinculada
+        dia = str(r.get("dia") or "")
+        marca = self.ruta.with_name("aviso-consumo")
+        try:
+            avisado = marca.read_text(encoding="utf-8")
+        except OSError:
+            avisado = ""
+        if self._leer() and r.get("aviso") is True and avisado != dia:
+            llegado = avisar(
+                {
+                    "title": i18n.t("Cerca del tope diario"),
+                    "body": i18n.t(
+                        "El acceso por app.scrollbuilder.dev lleva {hoy} de {tope} peticiones hoy. "
+                        "Si se agotan, sigue abriendo por la dirección de tu equipo."
+                    ).format(hoy=int(r.get("hoy") or 0), tope=int(r.get("tope") or 0)),
+                    "tag": "sb-consumo",
+                }
+            )
+            if llegado.get("enviados"):  # sin móvil suscrito o con el push caído, a la siguiente
+                marca.write_text(dia, encoding="utf-8")
+        return True
+
     def ajustar(self, pedir_password: bool) -> None:
         d = self._leer()
         if not d:
@@ -466,7 +507,7 @@ def rutas(
         except ErrorCuenta as exc:
             return _no(exc)
         if intento["tipo"] == "vincular":
-            log.info("bandeja vinculada a una cuenta")
+            log.info(i18n.t("bandeja vinculada a una cuenta"))
             await _fuera(acceso.anular_solo)  # una apertura a medias era del equipo anterior
             await _abrir_fuera()
             resp = abrir_sesion(request, True)
@@ -474,7 +515,7 @@ def rutas(
             cuentas.esperar_password(navegador)
             return JSONResponse({"falta": "password"}, headers=SIN_RASTRO)
         else:
-            log.info("entrada con la cuenta")
+            log.info(i18n.t("entrada con la cuenta"))
             resp = abrir_sesion(request, False)
         return _cerrar(resp)
 
@@ -497,7 +538,7 @@ def rutas(
         except ErrorCuenta as exc:
             return _no(exc)
         cuentas.confirmado(navegador)
-        log.info("dispositivo nuevo confirmado con la contraseña")
+        log.info(i18n.t("dispositivo nuevo confirmado con la contraseña"))
         return _cerrar(abrir_sesion(request, True))
 
     @protegido(False)

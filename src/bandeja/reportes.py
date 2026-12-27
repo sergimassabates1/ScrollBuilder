@@ -52,7 +52,7 @@ def periodo(tipo: str, ahora: datetime, *, cerrado: bool) -> tuple[date, date]:
     de los automáticos (el diario, ayer). Si no, hasta hoy: hoy, los últimos 7 días o lo que va de
     mes."""
     if tipo not in TIPOS:
-        raise ValueError("el tipo es «diario», «semanal» o «mensual»")
+        raise ValueError(i18n.t("el tipo es «diario», «semanal» o «mensual»"))
     if not cerrado:
         hoy = ahora.date()
         if tipo == "diario":
@@ -83,7 +83,7 @@ def ajustes(store: Store) -> dict[str, dict[str, bool]]:
 def encender(store: Store, scope: str, tipo: str, activo: bool) -> None:
     if tipo not in TIPOS or not isinstance(activo, bool):
         raise ValueError(
-            "hace falta `tipo` (diario, semanal o mensual) y `activo` (verdadero o falso)"
+            i18n.t("hace falta `tipo` (diario, semanal o mensual) y `activo` (verdadero o falso)")
         )
     for _ in range(5):
         doc = store.get(*AJUSTES)
@@ -204,9 +204,13 @@ def _ver(
         for url in _lista(evidencia) or [evidencia]:
             enlace(url, titulo)
     sesiones = [d["id"] for d in store.list("sessions") if d["data"].get("scope") == scope]
-    for run in store.list_in("runs", "session", sesiones):
-        dia = _dia(run["data"].get("createdAt"))
+    # La fecha se mira sin los pasos; después se lee entero solo lo del periodo, de uno en uno.
+    for cabecera in store.list_in("runs", "session", sesiones, sin=("steps",)):
+        dia = _dia(cabecera["data"].get("createdAt"))
         if dia is None or not desde <= dia <= hasta:
+            continue
+        run = store.get("runs", cabecera["id"])
+        if run is None:
             continue
         for f in bandeja.fichas_de_run(run["id"], run["data"]):
             if f["clase"] == "url":

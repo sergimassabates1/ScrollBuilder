@@ -12,6 +12,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from bandeja import i18n
+
 COMPACTAR = "/compact"
 _CAMPOS = (
     "input_tokens",
@@ -84,8 +86,12 @@ class Contexto:
         self._por_id.clear()  # lo de antes de compactar ya no está en el contexto
         self.compactado = {"at": _ahora(), "antes": antes, "despues": despues, "auto": auto}
         self.cambiado = True
-        quien = "Claude compactó la conversación" if auto else "Conversación compactada"
-        nota = f"\n\n**{quien}**: de {_miles(antes)} a {_miles(despues)} tokens de contexto.\n\n"
+        quien = (
+            i18n.t("Claude compactó la conversación") if auto else i18n.t("Conversación compactada")
+        )
+        nota = i18n.t("\n\n**{0}**: de {1} a {2} tokens de contexto.\n\n").format(
+            quien, _miles(antes), _miles(despues)
+        )
         return self.evento(), nota
 
     def resultado(self, ev: dict[str, Any]) -> dict[str, Any] | None:

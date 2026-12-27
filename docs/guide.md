@@ -129,7 +129,7 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. Settings › “Automated checks
 (CI)” shows, view only, each project's GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
@@ -187,8 +187,20 @@ Read this before installing: **this app lets Claude run commands on your compute
   To allow something, change it to `true` **on that line** and restart the app: `push` is `git push`,
   `pr` is creating and commenting on pull requests, `merge` is `gh pr merge` (needs `pr`). Do not add
   a `[git]` table as well: the configuration would not load. A project can have its own values under
-  `[proyectos.<id>.git]`. With `push = true` Claude can push **to `main` too**, without asking: the app
-  does not tell branches apart, so protect that branch on the remote. Force pushes are always denied.
+  `[proyectos.<id>.git]`. Force pushes are always denied. With `pr = true`, Claude sessions also do not
+  push **code straight to the main branch** (`main`, `master` or the one the remote marks); docs still
+  go through. If a project does not use PRs, set `pr = false` (or turn off “Open PRs” in Settings → By
+  project) and it pushes to `main` as before. It guards against slips, it is not a vault: protect the
+  branch on the remote too. If the guard fails, Claude pushes nothing until it is fixed. **Codex and
+  OpenCode run without this guard.**
+  Only docs, images, audio, video, PDF, `.csv`, `.tsv` and `.jsonl` go straight there: anything the
+  guard does not recognise counts as code, and so do `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and
+  `SKILL.md`, which give agents their instructions. If your website is generated from `.md` files,
+  those changes go through and may be published without a pull request. The first push of a branch
+  that does not exist on the remote goes through whole, and so does a push when your local copy of
+  the remote branch is missing (until you `git fetch`).
+  **Not covered:** `rm -rf`, `git clean`, git inside a script or `make`, `curl` against the API,
+  `gh api …/pulls/N/merge` and the PowerShell tool.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex

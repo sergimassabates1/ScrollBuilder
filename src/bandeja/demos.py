@@ -759,7 +759,9 @@ class Demos:
                     self.apagar(pid, i18n.t("Se ha cerrado sola."))
                     hubo = True
             except (ErrorDemo, OSError) as exc:
-                log.warning("demo %s: el apagado automático falló; se reintenta: %s", pid, exc)
+                log.warning(
+                    i18n.t("demo %s: el apagado automático falló; se reintenta: %s"), pid, exc
+                )
         return hubo
 
     # --- lectura ---
@@ -854,7 +856,7 @@ class Demos:
         try:
             return self.estado(pid)
         except Exception:
-            log.exception("demo %s: no se pudo leer su estado", pid)
+            log.exception(i18n.t("demo %s: no se pudo leer su estado"), pid)
             return {
                 "id": pid,
                 "nombre": self._proyecto(pid),

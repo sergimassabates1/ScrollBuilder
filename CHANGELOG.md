@@ -5,13 +5,39 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-## 0.12.0 · 2026-12-27 · La bienvenida, nueva, y un logo si no tienes
+## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
+
+### La bienvenida, al instalar
 
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
+
+### Revisa al actualizar
+
+- **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
+- **Con «Abrir PRs» encendido (viene así si tu `config.toml` no dice nada), Claude ya no sube código directo a la rama principal** (`main`, `master` o la que marque el remoto). La documentación sí pasa (texto, imágenes, PDF y CSV; lo que la guarda no reconoce cuenta como código). **Salida:** si un proyecto no usa PRs, apaga «Abrir PRs» en Ajustes → Por proyecto (o pon `pr = false`) y subirá como antes.
+- **Dos guardas de git en cada sesión de Claude, sin instalar nada.** Paran formas disfrazadas de forzar un push, borrar ramas remotas o quitar copias de trabajo y ramas a la fuerza. Las reglas que ya denegaban siguen igual. Si una guarda falla, no sale ningún push (o no se borra nada a la fuerza) hasta que se arregle, y el mensaje lo dice. Son contra despistes: no cubren `rm -rf`, `git clean` ni git dentro de un script. Codex y OpenCode van sin ellas.
+
+### Además
+
+- **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+- **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: la siguiente vez que entras en el Feed, una tarjeta pequeña que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
+- **Llamada de voz: quitar tu sí o borrar la clave ahora corta la llamada que esté en marcha.** Con Qwen y OpenRouter no sale nada más (tu equipo cierra en menos de 1 s). Con Gemini, que va directo desde la página, la página pregunta cada segundo y cuelga en 1 o 2 s; si no puede preguntar a tu equipo, deja de enviar a los 4 s y cuelga en 7 como mucho. Un permiso ya emitido tampoco conecta. Vale también si tenías `consentimiento_previo`. **Al actualizar:** recarga la página y vuelve a marcar la casilla en Integraciones (cambió su texto). El README explica cómo poner la clave y qué sale de tu equipo.
+- **«En directo» empieza por tu semana.** Una línea fina por proyecto con el % de la suscripción que lleva gastado. Arrastra el punto para ponerle un límite, o llévalo al final para quitarlo; toca el número para ver el detalle o pausar el proyecto. El Automode se abre desde su punto verde, arriba a la derecha. Para repartir el uso se cuentan, en tu equipo, los tokens de tus conversaciones de Claude Code, como ya hacía «Consumo». Sin dato de uso todavía, la vista sigue como antes.
+- **Elige cuánta calidad necesitas, no qué modelo.** El selector del chat es ahora una curva con cinco niveles, de Mínimo a Máximo, que se toca o se arrastra; al tocar uno, un globo dice qué modelos entran. En cada uno, tus suscripciones (Claude, Codex, OpenCode Go) ofrecen su modelo equivalente y la conversación nueva empieza por la que más cuota tiene para lo que le queda de plazo. Tu último nivel se recuerda. El esfuerzo y la lista completa están en «Elegir un modelo concreto». Se cierra con la ✕, tocando fuera o con «atrás», que ya no te saca del chat.
+- **Aviso de consumo del acceso por la web de cuentas** (solo para quien lo tenga encendido): si se acerca al tope gratuito del día, te llega una notificación. El icono de la app se sigue viendo al añadirla a la pantalla de inicio desde esa dirección.
+- **En inglés, ya no sale español a medias.** Las pantallas, los plugins que vienen incluidos, el aviso de que no hay proveedor de imágenes y las ayudas de las órdenes de terminal salen en tu idioma. También las pantallas de los plugins incluidos; lo que guardan es igual en los dos idiomas. **Nombres que un plugin ya no puede usar:** `integrations`, `live`, `meeting`, `more` y `settings` (son los de la app en inglés), y sus botones de menú no pueden llamarse `Back`, `Exit`, `More`, `Close` ni `Back to Scroll Builder`.
+- **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
+- **El boceto, antes del código.** Claude tiene ahora la instrucción de enseñarte un boceto antes de escribir una pantalla nueva y seguir sin esperar tu respuesta, salvo que pidieras decidirlo tú. También la de parar tras tres intentos sin información nueva y la de decir si cada cifra está medida, calculada o supuesta. Son instrucciones, no frenos del programa; la del boceto la hemos probado una sola vez.
+- **Conectar LinkedIn o X:** la dirección de vuelta se sigue viendo (y se copia) después de guardar las claves.
+- **En el móvil, desliza a la derecha para volver a tus conversaciones.** Dentro de un chat, la pantalla sigue al dedo y debajo aparece la lista. Hace lo mismo que la «‹».
+- **Lanza tu Marca, «Cifras»:** la frase del tema que más visitas trae ya no contradice las barras cuando un tema tiene menos de 3 publicaciones.
 - **El Feed, con el estilo del resto de la app.** Fondo liso, títulos más pequeños y mucho más aire. Las opciones son una encuesta, el detalle va en una lámina y lo sencillo se contesta con un símbolo (✓ hecho, ✕ ahora no, 👍 aceptar, ↻ rehacer). Ir a la conversación, dejarlo para más tarde o descartarlo está en el «⋯» de arriba a la derecha de cada carta. Las preguntas dentro del Chat se ven igual que en el Feed.
+- **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
+- **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
+- **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
@@ -32,7 +58,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 Si vienes de la 0.8.0 o anterior, mira también «Revisa al actualizar» de la 0.9.0, más abajo.
 
-- **La vista «Bandeja» ya no está en el móvil si usas el Feed** (en el ordenador ya no estaba): era la misma lista dos veces. Todo lo que espera tu respuesta llega al Feed. Lo pospuesto está en el «⋯» del Feed; lo que está en marcha, en «En directo»; lo que solo puedes hacer tú, en «En directo» › «Te esperan a ti»; y «Avisarme en este dispositivo», en Ajustes. Los avisos del móvil abren su carta en el Feed, y si le pides «la Bandeja» a la llamada de voz, abre el Feed. Sin el Feed (no instalado, apagado o si no carga), «Bandeja» sigue como antes.
+- **La vista «Bandeja» ya no está en el móvil si usas el Feed** (en el ordenador ya no estaba): era la misma lista dos veces. Todo lo que espera tu respuesta llega al Feed. Lo pospuesto está en el «⋯» del Feed; lo que está en marcha, en «En directo»; lo que solo puedes hacer tú, en «En directo» › «Te esperan a ti»; y «Avisarme en este dispositivo», en Ajustes. Al tocar un aviso se abre su carta en el Feed, y si le pides «la Bandeja» a la llamada de voz, abre el Feed. Sin el Feed (no instalado, apagado o si no carga), «Bandeja» sigue como antes.
 - **El Feed ya no tiene «Ver montones» en su «⋯».** Se ve siempre como una lista que se desliza, aunque antes hubieras elegido los montones.
 - **La vista «Autonomía» no sale sola** en una instalación que ya tienes: añade `"bandeja.autonomia_ext:extension"` a `extensiones` en tu `config.toml` y reinicia.
 - **Una pregunta que Claude deja escrita, sin botones, ya no frena su tarea automática** (tareas automáticas, apagadas de serie): la tarea puede arrancar aunque no la hayas contestado. Si quieres que espere, pausa la tarea o el proyecto.
@@ -184,7 +210,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Paquete `.deb`** (se genera con `deb/build.sh`; aún no está en ninguna versión publicada): icono en el menú de aplicaciones que la primera vez instala para tu usuario y después abre la app.
 - **Revisa al actualizar:** hay un ajuste nuevo, `cookie` (nombre de la cookie de sesión). No hace falta tocarlo.
 - **Tus plugins quedan en un sitio fijo:** se crean en la carpeta `scrollbuilder-plugins` de tu carpeta personal, chatees en el proyecto que chatees, y al acabar Claude te dice solo qué hace y dónde abrirlo.
-- **Un plugin ya puede avisarte:** «avísame cuando toque descansar» funciona aunque estés en el chat. Sale una banda encima (de una en una, con las que quedan) y, si activaste los avisos en el móvil, también una notificación. Pide el permiso al instalarlo; el ordenador tiene que estar encendido.
+- **Un plugin ya puede avisarte:** «avísame cuando toque descansar» funciona aunque estés en el chat. Sale una banda encima (de una en una, con las que quedan). Pide el permiso al instalarlo; el ordenador tiene que estar encendido.
 - **Un «nunca…» suelto se apunta:** si tu mensaje solo dicta una preferencia («nunca…», «siempre…», «a partir de ahora…») y no encarga nada, Claude la apunta igual.
 - **Los avisos se llaman «Aviso»:** en el Feed ya no salen como «Demostración · Sin imagen adjunta».
 - **Mismas cifras, otra pregunta:** si las opciones reparten los mismos números de otra forma, la pregunta ya no se frena como repetida.
@@ -202,10 +228,9 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Acceso desde fuera al vincular.** Si tu servicio de cuentas abre túneles, vincular el equipo lo deja accesible desde el móvil sin Tailscale ni un túnel a mano. Si ya tienes un acceso puesto, no lo toca.
 - **Cartas mejor redactadas, si tú quieres:** en Ajustes, «Redactar mejor las cartas» hace que Claude reescriba cada pregunta antes de enseñártela en el Feed (título claro, el porqué y opciones que se entienden), sin cambiar las opciones ni lo que se contesta. La original queda en «Ver más». Con «Mal planteada» la redacta otra vez. **Revisa al actualizar:** viene apagado, porque usa tu suscripción.
 - **Valorar de un toque:** cuando Claude pide tu valoración de algo que enseña, o al dar por visto algo en el Feed, tocas me gusta o no me gusta. Si no te gusta puedes decir qué cambiarías (opcional). El pulgar elegido sale relleno y, con «No me gusta» puesto, el botón dice «Enviar y cerrar». Se puede cambiar o quitar, y se queda en tu equipo: sin gasto.
-- **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar», con su aviso en el móvil. No bloquea ninguna tarea.
+- **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar». No bloquea ninguna tarea.
 - **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras (una o dos llamadas cortas a un modelo ligero por pregunta).
-- **Con las cartas redactadas, la voz y el aviso del móvil dicen lo mismo que ves:** la llamada lee la pregunta y las opciones redactadas y la notificación usa ese título y esa pregunta. Lo que se contesta sigue siendo la opción original. Y una pregunta que repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra.
-- **Con las cartas redactadas, el aviso del móvil dice lo mismo que ves:** la notificación usa ese título y esa pregunta. Lo que se contesta sigue siendo la opción original. Y una pregunta que repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra.
+- **Con las cartas redactadas, la misma pregunta no cuenta dos veces:** si repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra. Lo que se contesta sigue siendo la opción original.
 - **Aprende de lo que le dices:** si dictas «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta (para todo o para un proyecto), te lo confirma y lo sigue en las siguientes conversaciones y tareas automáticas. En **Ajustes → Lo que he aprendido de ti** lo ves, editas, pausas o borras. Empieza vacío. Si no te lo confirma, no lo ha apuntado (a veces pasa cuando el mensaje es solo eso): díselo otra vez. No usa ningún modelo aparte: solo suma unas líneas a cada conversación.
 
 ## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma
@@ -295,7 +320,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Modelos, en una sola pantalla corta:** por cada tarea eliges con qué corre y a qué pasa si se agota, o lo cambias para todas a la vez. Se guarda solo, con «Deshacer». Si Claude llega a su límite, las conversaciones nuevas empiezan con la secundaria (OpenCode o un modelo de tu equipo); las que ya estaban en Claude lo esperan. De serie no hay secundaria. **Revisa al actualizar:** ya no se eligen modelos por proyecto; si tenías, siguen valiendo hasta que pulses «Usar estos en todos». Si un tipo tenía una lista de más de dos modelos de OpenCode, se conserva entera hasta que lo cambies.
 - **Plugins:** dos nuevos, «Legal España» y «Abogado del diablo»; «Caza Competidores» compara y dice si hay hueco, y «Cuentas Claras» hace cuentas en el chat. Las skills nuevas de estos dos hay que aceptarlas; «Cuentas Claras», si lo instalaste desde una carpeta, vuelve a instalarlo para tenerlas. Tus datos no cambian.
 - **Claude ya no puede saltarse tus límites desde `bandeja tablero`:** las conversaciones y su gasto (`runs`, `sessions`) son de solo lectura, y los permisos concedidos y los ajustes de GitHub (`config/permisos`, `config/git`) solo se cambian en Ajustes. **Revisa al actualizar:** si un script tuyo escribía ahí, ahora se rechaza; `bandeja tablero importar` solo restaura esos datos en una instalación sin conversaciones.
-- **El respaldo ya no se atasca** si su repositorio cambió en GitHub: une los cambios solo y, si chocan, no toca nada. Mientras falle, el aviso al móvil se repite cada día en vez de salir una sola vez.
+- **El respaldo ya no se atasca** si su repositorio cambió en GitHub: une los cambios solo y, si chocan, no toca nada. Mientras falle, el aviso se repite cada día en vez de salir una sola vez.
 - **Integraciones:** la comparativa de calidad y precio (imágenes y código) se ve directamente en la página, con pestañas.
 **Qué cambia para ti, en corto**
 - **Codex:** con tu suscripción de ChatGPT, como principal o secundaria en Conversación y Resúmenes, o eligiéndolo en el chat.

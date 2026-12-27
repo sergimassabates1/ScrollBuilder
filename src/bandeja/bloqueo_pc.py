@@ -16,6 +16,7 @@ import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
+from bandeja import i18n
 from bandeja.preguntas import URGENCIA
 
 SERVIDOR = "bandeja"
@@ -35,29 +36,31 @@ PASO_TEXTO_MAX = 160
 COMANDO_MAX = 600
 CONTEXTO_MAX = 120  # `por_que`, `desbloquea` y `si_no`: los de `preguntas` (caben en el móvil)
 
-RESPUESTA_AL_MODELO = (
-    "Bloqueo apuntado en la bandeja como «Acción en tu PC». Termina tu turno si lo que queda "
-    "depende de él; si no, sigue con lo demás y cuéntalo. Cuando el usuario diga «Hecho», se te "
-    "reanuda: comprueba que de verdad está hecho y sigue con lo que quedó parado. Si eres un "
-    "subagente, el usuario no lo ve: pon el bloqueo en tu informe a quien te lanzó."
+RESPUESTA_AL_MODELO = i18n.t(
+    "Bloqueo apuntado en la bandeja como «Acción en tu PC». Termina tu turno si "
+    "lo que queda depende de él; si no, sigue con lo demás y cuéntalo. Cuando el "
+    "usuario diga «Hecho», se te reanuda: comprueba que de verdad está hecho y "
+    "sigue con lo que quedó parado. Si eres un subagente, el usuario no lo ve: "
+    "pon el bloqueo en tu informe a quien te lanzó."
 )
 
-DESCRIPCION = (
-    f"Avisa al usuario, como «{NOMBRE}» en la bandeja, de algo que solo puede hacer él en su PC y "
-    "que te frena (un PR que no se despliega, una tarea a medias): un `sudo`, iniciar sesión en "
-    "una web o una CLI, una clave que solo está en su máquina, enchufar o reiniciar algo. Úsala "
-    "solo si de verdad no hay otra vía (si es un permiso de Claude Code, es `pedir_permiso`) y una "
-    "vez por bloqueo. `accion` es el título de la tarjeta: qué tiene que hacer, en lenguaje "
-    "llano, empezando por el verbo y mejor en 60 caracteres («Publica el plugin en GitHub»; máximo "
-    f"{ACCION_MAX}), sin los pasos; `pasos`: la lista, en orden y con una sola acción en cada "
-    "uno. Lo que se pega en la terminal va en `comando` y lo que se pega en un campo de una web, "
-    "en `valor`, exactos y sin nada más: salen en su bloque con un botón «Copiar»; "
-    "lo que se hace a mano (abrir, pulsar, enchufar) va en "
-    f"`texto` (máximo {PASOS_N_MAX} pasos). "
-    "`por_que`: por qué no lo puedes hacer tú; `desbloquea`: qué queda parado (el PR, la tarea o "
-    f"el despliegue); `si_no`: qué pasa si no lo hace (un hecho; máximo {CONTEXTO_MAX} cada uno). "
-    "Antes, deja hecho todo lo que no dependa de ello."
-)
+DESCRIPCION = i18n.t(
+    "Avisa al usuario, como «{0}» en la bandeja, de algo que solo puede hacer él "
+    "en su PC y que te frena (un PR que no se despliega, una tarea a medias): un "
+    "`sudo`, iniciar sesión en una web o una CLI, una clave que solo está en su "
+    "máquina, enchufar o reiniciar algo. Úsala solo si de verdad no hay otra vía "
+    "(si es un permiso de Claude Code, es `pedir_permiso`) y una vez por "
+    "bloqueo. `accion` es el título de la tarjeta: qué tiene que hacer, en "
+    "lenguaje llano, empezando por el verbo y mejor en 60 caracteres («Publica "
+    "el plugin en GitHub»; máximo {1}), sin los pasos; `pasos`: la lista, en "
+    "orden y con una sola acción en cada uno. Lo que se pega en la terminal va "
+    "en `comando` y lo que se pega en un campo de una web, en `valor`, exactos y "
+    "sin nada más: salen en su bloque con un botón «Copiar»; lo que se hace a "
+    "mano (abrir, pulsar, enchufar) va en `texto` (máximo {2} pasos). `por_que`: "
+    "por qué no lo puedes hacer tú; `desbloquea`: qué queda parado (el PR, la "
+    "tarea o el despliegue); `si_no`: qué pasa si no lo hace (un hecho; máximo "
+    "{3} cada uno). Antes, deja hecho todo lo que no dependa de ello."
+).format(i18n.t(NOMBRE), ACCION_MAX, PASOS_N_MAX, CONTEXTO_MAX)
 
 ESQUEMA: dict[str, Any] = {
     "type": "object",
@@ -66,31 +69,37 @@ ESQUEMA: dict[str, Any] = {
             "type": "string",
             "maxLength": ACCION_MAX,
             "description": (
-                "Título de la tarjeta: qué tiene que hacer el usuario en su PC, con verbo y mejor "
-                "en 60 caracteres. Los pasos van en `pasos`."
+                i18n.t(
+                    "Título de la tarjeta: qué tiene que hacer el usuario en su PC, con verbo y "
+                    "mejor en 60 caracteres. Los pasos van en `pasos`."
+                )
             ),
         },
         "pasos": {
             "type": "array",
             "maxItems": PASOS_N_MAX,
-            "description": "Opcional: los pasos en orden, sin numerar, una acción en cada uno.",
+            "description": i18n.t(
+                "Opcional: los pasos en orden, sin numerar, una acción en cada uno."
+            ),
             "items": {
                 "type": "object",
                 "properties": {
                     "texto": {
                         "type": "string",
                         "maxLength": PASO_TEXTO_MAX,
-                        "description": "Qué hacer, en una frase. Opcional si `comando` basta.",
+                        "description": i18n.t(
+                            "Qué hacer, en una frase. Opcional si `comando` basta."
+                        ),
                     },
                     "comando": {
                         "type": "string",
                         "maxLength": COMANDO_MAX,
-                        "description": "El comando de terminal, tal cual y en una línea.",
+                        "description": i18n.t("El comando de terminal, tal cual y en una línea."),
                     },
                     "valor": {
                         "type": "string",
                         "maxLength": COMANDO_MAX,
-                        "description": "Lo que se pega en un campo (no es un comando).",
+                        "description": i18n.t("Lo que se pega en un campo (no es un comando)."),
                     },
                 },
             },
@@ -98,17 +107,19 @@ ESQUEMA: dict[str, Any] = {
         "por_que": {
             "type": "string",
             "maxLength": CONTEXTO_MAX,
-            "description": "Por qué no lo puede hacer la sesión.",
+            "description": i18n.t("Por qué no lo puede hacer la sesión."),
         },
         "desbloquea": {
             "type": "string",
             "maxLength": CONTEXTO_MAX,
-            "description": "Qué queda parado hasta que lo haga: el PR, la tarea o el despliegue.",
+            "description": i18n.t(
+                "Qué queda parado hasta que lo haga: el PR, la tarea o el despliegue."
+            ),
         },
         "si_no": {
             "type": "string",
             "maxLength": CONTEXTO_MAX,
-            "description": "Qué pasa si no lo hace: un hecho, no una amenaza.",
+            "description": i18n.t("Qué pasa si no lo hace: un hecho, no una amenaza."),
         },
     },
     "required": ["accion", "por_que", "desbloquea", "si_no"],
@@ -121,14 +132,18 @@ class BloqueoInvalido(ValueError):
 
 def _texto(valor: Any, donde: str, maximo: int) -> str:
     if not isinstance(valor, str):
-        raise BloqueoInvalido(f"{donde} debe ser un texto")
+        raise BloqueoInvalido(i18n.t("{0} debe ser un texto").format(donde))
     limpio = valor.strip()
     if not limpio:
-        raise BloqueoInvalido(f"{donde} no puede estar vacío")
+        raise BloqueoInvalido(i18n.t("{0} no puede estar vacío").format(donde))
     if len(limpio) > maximo:
-        raise BloqueoInvalido(f"{donde} supera {maximo} caracteres ({len(limpio)})")
+        raise BloqueoInvalido(
+            i18n.t("{0} supera {1} caracteres ({2})").format(donde, maximo, len(limpio))
+        )
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in limpio):
-        raise BloqueoInvalido(f"{donde} no puede llevar saltos de línea ni caracteres de control")
+        raise BloqueoInvalido(
+            i18n.t("{0} no puede llevar saltos de línea ni caracteres de control").format(donde)
+        )
     return limpio
 
 
@@ -136,17 +151,17 @@ def _pasos(valor: Any) -> str | list[dict[str, str]]:
     if isinstance(valor, str):
         return _texto(valor, "pasos", PASOS_MAX)
     if not isinstance(valor, list):
-        raise BloqueoInvalido("pasos debe ser una lista de {texto, comando, valor}")
+        raise BloqueoInvalido(i18n.t("pasos debe ser una lista de {texto, comando, valor}"))
     if len(valor) > PASOS_N_MAX:
-        raise BloqueoInvalido(f"pasos supera {PASOS_N_MAX} ({len(valor)})")
+        raise BloqueoInvalido(i18n.t("pasos supera {0} ({1})").format(PASOS_N_MAX, len(valor)))
     out = []
     for i, p in enumerate(valor, 1):
         if not isinstance(p, dict):
             raise BloqueoInvalido(
-                f"el paso {i} debe ser un objeto con `texto`, `comando` o `valor`"
+                i18n.t("el paso {0} debe ser un objeto con `texto`, `comando` o `valor`").format(i)
             )
         paso = {
-            k: _texto(p[k], f"{k} del paso {i}", maximo)
+            k: _texto(p[k], i18n.t("{0} del paso {1}").format(k, i), maximo)
             for k, maximo in (
                 ("texto", PASO_TEXTO_MAX),
                 ("comando", COMANDO_MAX),
@@ -155,9 +170,13 @@ def _pasos(valor: Any) -> str | list[dict[str, str]]:
             if p.get(k) not in (None, "")
         }
         if "comando" in paso and "valor" in paso:
-            raise BloqueoInvalido(f"el paso {i} lleva `comando` y `valor`: pártelo en dos")
+            raise BloqueoInvalido(
+                i18n.t("el paso {0} lleva `comando` y `valor`: pártelo en dos").format(i)
+            )
         if not paso:
-            raise BloqueoInvalido(f"el paso {i} no lleva `texto`, `comando` ni `valor`")
+            raise BloqueoInvalido(
+                i18n.t("el paso {0} no lleva `texto`, `comando` ni `valor`").format(i)
+            )
         out.append(paso)
     return out
 
@@ -174,10 +193,12 @@ def validar(entrada: Any) -> dict[str, Any]:
     """El bloqueo normalizado (`accion`, `por_que`, `desbloquea`, `si_no` y, si viene, `pasos`) o
     `BloqueoInvalido`."""
     if not isinstance(entrada, dict):
-        raise BloqueoInvalido("los argumentos deben ser un objeto")
+        raise BloqueoInvalido(i18n.t("los argumentos deben ser un objeto"))
     si_no = _texto(entrada.get("si_no"), "si_no", CONTEXTO_MAX)
     if URGENCIA.search(si_no):
-        raise BloqueoInvalido("si_no debe ser un hecho, sin urgencia ni plazos que no existan")
+        raise BloqueoInvalido(
+            i18n.t("si_no debe ser un hecho, sin urgencia ni plazos que no existan")
+        )
     out: dict[str, Any] = {
         "accion": _texto(entrada.get("accion"), "accion", ACCION_MAX),
         "por_que": _texto(entrada.get("por_que"), "por_que", CONTEXTO_MAX),
@@ -194,15 +215,22 @@ def pregunta(validado: dict[str, Any]) -> dict[str, Any]:
     marca `bloqueoPc`. Ninguna opción va recomendada: hacerlo o no es cosa del usuario."""
     pasos = validado.get("pasos")
     return {
-        "question": validado["accion"] + (f" · Cómo: {_en_prosa(pasos)}" if pasos else ""),
-        "header": HEADER,
+        "question": validado["accion"]
+        + (i18n.t(" · Cómo: {0}").format(_en_prosa(pasos)) if pasos else ""),
+        "header": i18n.t(HEADER),
         "multiSelect": False,
         "por_que": {"tipo": TIPO, "texto": validado["por_que"]},
         "desbloquea": validado["desbloquea"],
         "si_no": validado["si_no"],
         "options": [
-            {"label": HECHO, "description": "Ya está hecho: la sesión lo comprueba y sigue."},
-            {"label": AHORA_NO, "description": "Queda parado; la sesión sigue con lo demás."},
+            {
+                "label": i18n.t(HECHO),
+                "description": i18n.t("Ya está hecho: la sesión lo comprueba y sigue."),
+            },
+            {
+                "label": i18n.t(AHORA_NO),
+                "description": i18n.t("Queda parado; la sesión sigue con lo demás."),
+            },
         ],
         "bloqueoPc": True,
         **({"pasos": pasos} if isinstance(pasos, list) else {}),

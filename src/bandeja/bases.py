@@ -23,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from bandeja import i18n
+
 log = logging.getLogger("bandeja.bases")
 
 VIDA_S = 55 * 60  # la caché de la conversación principal dura 1 h: se renueva un poco antes
@@ -110,7 +112,7 @@ class Bases:
             "uuid": str(uuid.uuid4()),
             "session_id": "",
             "parent_tool_use_id": None,
-            "message": {"role": "user", "content": ENCARGO},
+            "message": {"role": "user", "content": i18n.t(ENCARGO)},
         }
         creada = self._reloj()
         try:
@@ -132,7 +134,7 @@ class Bases:
                     with contextlib.suppress(ProcessLookupError):
                         proc.kill()
         except (OSError, TimeoutError) as exc:
-            log.warning("no se pudo crear la sesión base: %s", exc or type(exc).__name__)
+            log.warning(i18n.t("no se pudo crear la sesión base: %s"), exc or type(exc).__name__)
             return
         for texto in reversed(salida.decode(errors="replace").splitlines()):
             try:
@@ -142,7 +144,7 @@ class Bases:
             if isinstance(ev, dict) and ev.get("type") == "result" and ev.get("modelUsage"):
                 if not ev.get("is_error"):
                     self._listas[clave] = Base(nueva, creada, ev["modelUsage"])
-                    log.info("sesión base %s lista: %s", nueva, ev["modelUsage"])
+                    log.info(i18n.t("sesión base %s lista: %s"), nueva, ev["modelUsage"])
                     return
                 break
-        log.warning("la sesión base %s no acabó bien: no se usa", nueva)
+        log.warning(i18n.t("la sesión base %s no acabó bien: no se usa"), nueva)

@@ -31,7 +31,7 @@
   /** Lo que la voz diría de un evento, sin el principio ni el final. */
   function fraseDe(ev) {
     const t = limpio(ev && ev.titulo);
-    const con = t ? ` «${t}»` : "";
+    const con = t ? /*tr*/` «${t}»` : "";
     if (!ev) return "";
     if (ev.tipo === "encargo_terminado") return `ha terminado el encargo${con}${ev.resultado ? ", con su resultado para valorar en el Feed" : ""}`;
     if (ev.tipo === "encargo_fallado") return `ha fallado el encargo${con}`;

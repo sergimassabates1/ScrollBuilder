@@ -54,10 +54,10 @@ def test_like_dislike_cambiar_y_quitar_por_la_api(tmp_path: Path) -> None:
         (v,) = valoraciones.recientes(store, "proy-a")
         assert (v["voto"], v["comentario"], v["clase"]) == ("dislike", "más grande", "imagen")
         assert valoraciones.recientes(store, "otro") == []
-        # cambiarla la sustituye (sin comentario en un like) y no pierde el proyecto
-        assert votar("like", comentario="sobra") == 200
+        # cambiarla la sustituye (con su comentario, también en un like) y no pierde el proyecto
+        assert votar("like", comentario="así, perfecto") == 200
         (v,) = c.get("/api/valoraciones").json()["valoraciones"]
-        assert (v["voto"], v["comentario"], v["proyecto"]) == ("like", "", "proy-a")
+        assert (v["voto"], v["comentario"], v["proyecto"]) == ("like", "así, perfecto", "proy-a")
         assert votar(None) == 200
         assert valoraciones.recientes(store) == []
         assert votar("5") == 400

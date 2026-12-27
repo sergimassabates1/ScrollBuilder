@@ -127,7 +127,7 @@ siguen funcionando.
 ## Qué hace y qué no
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
-con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
+con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; dictado por voz (opcional, en tu
 equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones (CI)» ves, sin poder
 tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
@@ -187,8 +187,12 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   Para permitir algo, cámbialo a `true` **en esa línea** y reinicia la web: `push` es `git push`,
   `pr` es crear y comentar PR y `merge` es `gh pr merge` (necesita `pr`). No añadas además una tabla
   `[git]`: la configuración no cargaría. Un proyecto puede tener sus propios valores en
-  `[proyectos.<id>.git]`. Con `push = true` Claude puede subir **también a `main`**, sin preguntar: la
-  web no distingue ramas, así que protege esa rama en el remoto. El push forzado se deniega siempre.
+  `[proyectos.<id>.git]`. El push forzado se deniega siempre. Con `pr = true`, además, las sesiones de
+  Claude no suben **código directo a la rama principal** (`main`, `master` o la que marque el remoto);
+  la documentación sí pasa. Si un proyecto no usa PRs, ponle `pr = false` (o apaga «Abrir PRs» en
+  Ajustes → Por proyecto) y subirá a `main` como antes. Es una guarda contra despistes, no una caja
+  fuerte: protege también la rama en el remoto. Si la guarda falla, Claude no sube nada hasta que se
+  arregle. **Codex y OpenCode van sin esta guarda.**
   **¿Instalaste antes de este cambio?** Si tu `config.toml` no tiene esa línea ni una tabla `[git]`,
   las tres están **encendidas**: añade la línea encima de la primera que empiece por `[`.
   También puedes cambiarlo por proyecto, sin reiniciar, en **Ajustes → Por proyecto**. Con Codex no
