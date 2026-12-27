@@ -29,7 +29,7 @@
     document.addEventListener("pointerdown", (ev) => { if (vivo && !ev.composedPath().some((n) => n.dataset && n.dataset.nivel)) vivo.ocultar(); }, true);
     document.addEventListener("scroll", (ev) => { const de = ev.composedPath()[0]; if (vivo && de.contains && de.contains(vivo.el)) vivo.ocultar(); }, true);
     // En captura y consumido: el mismo Escape para la respuesta en marcha.
-    document.addEventListener("keydown", (ev) => { if (vivo && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); vivo.ocultar(); } }, true);
+    document.addEventListener("keydown", (ev) => { if (vivo && vivo.el.isConnected && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); vivo.ocultar(); } }, true);
   }
   function globoDe(sitio, h) {
     if (sitio.nvGlobo) return sitio.nvGlobo;
