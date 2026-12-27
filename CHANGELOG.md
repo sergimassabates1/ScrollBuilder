@@ -10,6 +10,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 ### Revisa al actualizar
 
+- **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
 - **Con «Abrir PRs» encendido (viene así si tu `config.toml` no dice nada), Claude ya no sube código directo a la rama principal** (`main`, `master` o la que marque el remoto). La documentación sí pasa (texto, imágenes, PDF y CSV; lo que la guarda no reconoce cuenta como código). **Salida:** si un proyecto no usa PRs, apaga «Abrir PRs» en Ajustes → Por proyecto (o pon `pr = false`) y subirá como antes.
 - **Dos guardas de git en cada sesión de Claude, sin instalar nada.** Paran formas disfrazadas de forzar un push, borrar ramas remotas o quitar copias de trabajo y ramas a la fuerza. Las reglas que ya denegaban siguen igual. Si una guarda falla, no sale ningún push (o no se borra nada a la fuerza) hasta que se arregle, y el mensaje lo dice. Son contra despistes: no cubren `rm -rf`, `git clean` ni git dentro de un script. Codex y OpenCode van sin ellas.
 

@@ -193,6 +193,14 @@ Read this before installing: **this app lets Claude run commands on your compute
   project) and it pushes to `main` as before. It guards against slips, it is not a vault: protect the
   branch on the remote too. If the guard fails, Claude pushes nothing until it is fixed. **Codex and
   OpenCode run without this guard.**
+  Only docs, images, audio, video, PDF, `.csv`, `.tsv` and `.jsonl` go straight there: anything the
+  guard does not recognise counts as code, and so do `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and
+  `SKILL.md`, which give agents their instructions. If your website is generated from `.md` files,
+  those changes go through and may be published without a pull request. The first push of a branch
+  that does not exist on the remote goes through whole, and so does a push when your local copy of
+  the remote branch is missing (until you `git fetch`).
+  **Not covered:** `rm -rf`, `git clean`, git inside a script or `make`, `curl` against the API,
+  `gh api …/pulls/N/merge` and the PowerShell tool.
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex
