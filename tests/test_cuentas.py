@@ -369,3 +369,36 @@ def test_cambiar_la_contrasena_olvida_los_dispositivos(tmp_path: Path) -> None:
     assert not Auth(ruta).confianza_valida(Auth(ruta).emitir_cookie())
     crear_usuario(ruta, "ana", PASS + "2")
     assert not Auth(ruta).confianza_valida(marca)
+
+
+def test_avisa_una_vez_al_dia_si_el_acceso_por_la_web_se_acerca_al_tope(tmp_path: Path) -> None:
+    respuesta: tuple[int, dict[str, Any]] = (200, {"dia": "2030-01-01", "hoy": 10, "aviso": False})
+    pedidas: list[tuple[str, str, str | None]] = []
+
+    def servicio(
+        metodo: str, url: str, cuerpo: dict[str, Any] | None, llave: str | None
+    ) -> tuple[int, dict[str, Any]]:
+        pedidas.append((metodo, url, llave))
+        return respuesta
+
+    cuentas = Cuentas(tmp_path, SERVICIO, pedir=servicio)
+    avisos: list[dict[str, Any]] = []
+    assert cuentas.avisar_consumo(avisos.append) is True
+    assert pedidas == []  # sin vincular no se pregunta
+    cuentas._guardar({"servicio": SERVICIO, "llave": "llave-1", "cuenta": "c"})
+    assert cuentas.avisar_consumo(avisos.append) is True
+    assert pedidas == [("GET", f"{SERVICIO}/v1/consumo", "llave-1")]
+    assert avisos == []
+    respuesta = (200, {"dia": "2030-01-01", "hoy": 70100, "tope": 100000, "aviso": True})
+    cuentas.avisar_consumo(avisos.append)
+    cuentas.avisar_consumo(avisos.append)
+    assert len(avisos) == 1
+    assert "70100" in avisos[0]["body"] and "100000" in avisos[0]["body"]
+    respuesta = (200, {"dia": "2030-01-02", "hoy": 80000, "tope": 100000, "aviso": True})
+    cuentas.avisar_consumo(avisos.append)
+    assert len(avisos) == 2
+    respuesta = (404, {})  # no es la cuenta del acceso por la web: no se pregunta más
+    assert cuentas.avisar_consumo(avisos.append) is False
+    respuesta = (500, {})
+    with pytest.raises(ErrorCuenta):
+        cuentas.avisar_consumo(avisos.append)

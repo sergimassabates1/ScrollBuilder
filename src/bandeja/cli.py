@@ -247,6 +247,7 @@ async def _llamar(fn: Any, *args: Any) -> None:
 
 
 TELEMETRIA_CADA_S = 900
+CONSUMO_CADA_S = 3600
 
 
 def _telemetria_arranque(tel: Any) -> None:
@@ -260,6 +261,16 @@ async def _bucle_telemetria(tel: Any) -> None:
         with contextlib.suppress(Exception):
             await asyncio.to_thread(tel.enviar)
         await asyncio.sleep(TELEMETRIA_CADA_S)
+
+
+async def _bucle_consumo(cuentas: Any, push: Any) -> None:
+    """Cada hora, con la cuenta vinculada: avisa al móvil si el acceso por la web del servicio se
+    acerca a su tope diario. Deja de preguntar si el servicio dice que no es para esta cuenta."""
+    while True:
+        await asyncio.sleep(CONSUMO_CADA_S)
+        with contextlib.suppress(Exception):  # sin red o sin servicio: a la hora siguiente
+            if not await asyncio.to_thread(cuentas.avisar_consumo, push.avisar):
+                return
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -300,6 +311,7 @@ def servir(
     from bandeja.acceso import Acceso, SistemaReal
     from bandeja.app import crear_app, push_defecto
     from bandeja.auth import Auth
+    from bandeja.cuentas import Cuentas
     from bandeja.extensiones import Nucleo, registro_de
     from bandeja.planificador import bucle
     from bandeja.runner import Runner
@@ -325,6 +337,7 @@ def servir(
     titulador = Titulador(store, runner.claude_bin)
     auth = Auth(cfg.auth_path)
     nucleo = Nucleo(store=store, cfg=cfg, runner=runner, registro=registro)
+    cuentas = Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     tel = Telemetria(cfg.data_dir)  # Apagada hasta que la persona la activa
     nucleo.extra["sondeo_uso"] = (
         sondeo.lanzar
@@ -363,6 +376,7 @@ def servir(
         avisos = asyncio.create_task(bucle_push(push, store))  # Con el móvil bloqueado
         await asyncio.to_thread(_telemetria_arranque, tel)
         envios = asyncio.create_task(_bucle_telemetria(tel))
+        consumo = asyncio.create_task(_bucle_consumo(cuentas, push))
         # Los errores que nadie cuenta: solo dónde y de qué tipo, y solo con el sí (`errores.py`).
         errores.marcar_extensiones(registro.extensiones)
         quitar_errores = errores.instalar(tel.error)
@@ -373,6 +387,7 @@ def servir(
             tarea.cancel()
             avisos.cancel()
             envios.cancel()
+            consumo.cancel()
             for e in registro.extensiones:
                 with contextlib.suppress(Exception):
                     await _llamar(e.al_parar, nucleo)
@@ -384,6 +399,7 @@ def servir(
         auth,
         cfg,
         static_dir=WEB,
+        cuentas=cuentas,
         usuario=str(datos["usuario"]),
         lifespan=lifespan,
         sondeo_uso=sondeo.lanzar,

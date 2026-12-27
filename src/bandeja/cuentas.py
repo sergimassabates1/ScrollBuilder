@@ -337,6 +337,41 @@ class Cuentas:
             )
         return str(r["host"]), str(r["token"])
 
+    def consumo(self) -> dict[str, Any] | None:
+        """Las peticiones de hoy del acceso por la web del servicio, o None si no es para esta
+        cuenta (responde 404: a casi todas)."""
+        d = self._leer()
+        if not d:
+            return None
+        estado, r = self._pedir("GET", f"{self.servicio}/v1/consumo", None, d["llave"])
+        if estado == 404:
+            return None
+        if estado != 200:
+            raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
+        return r
+
+    def avisar_consumo(self, avisar: Callable[[dict[str, Any]], Any]) -> bool:
+        """Un aviso al día si el acceso por la web del servicio se acerca a su tope gratuito.
+        Devuelve False si el servicio no lleva esa cuenta a este equipo: no se pregunta más."""
+        r = self.consumo()
+        if r is None:
+            return not self.vinculada
+        d = self._leer()
+        dia = str(r.get("dia") or "")
+        if d and r.get("aviso") is True and d.get("avisoConsumo") != dia:
+            avisar(
+                {
+                    "title": i18n.t("Cerca del tope diario"),
+                    "body": i18n.t(
+                        "El acceso por app.scrollbuilder.dev lleva {hoy} de {tope} peticiones hoy. "
+                        "Si se agotan, sigue abriendo por la dirección de tu equipo."
+                    ).format(hoy=int(r.get("hoy") or 0), tope=int(r.get("tope") or 0)),
+                    "tag": "sb-consumo",
+                }
+            )
+            self._guardar({**d, "avisoConsumo": dia})
+        return True
+
     def ajustar(self, pedir_password: bool) -> None:
         d = self._leer()
         if not d:
