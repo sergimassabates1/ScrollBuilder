@@ -139,3 +139,15 @@ def test_volcar_carpeta_con_ficheros_sin_ninguna_marca_se_niega(tmp_path: Path) 
     with pytest.raises(ValueError, match="volcado"):
         volcar(Store(tmp_path / "t.db"), ajena)
     assert (ajena / "notas.md").read_text() == "mío"
+
+
+def test_quitar_lo_privado_en_sqlite_no_cambia_el_resto(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    resto = {"t": "ñ \u2028 \x00 \U0001f600", "n": [1.0, 0.1 + 0.2, 1e-07, 2**70, -0.0, None, True]}
+    store.set("runs", "r1", {**resto, "steps": [{"x": "secreto"}], "adjuntos": [1]}, None)
+    store.set("runs", "r2", dict(resto), None)
+    volcar(store, tmp_path / "d")
+    esperado = json.dumps(resto, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    for rid in ("r1", "r2"):
+        assert (tmp_path / "d" / "runs" / f"{rid}.json").read_text(encoding="utf-8") == esperado
+    assert huella(store) == huella(tmp_path / "d")
