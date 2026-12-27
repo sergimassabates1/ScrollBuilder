@@ -1,4 +1,5 @@
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ import pytest
 
 from bandeja import adjuntos as mod
 from bandeja.adjuntos import Adjuntos, Demasiado, bloque
+from bandeja.store import Store
 
 
 async def _trozos(*partes: bytes) -> AsyncIterator[bytes]:
@@ -103,3 +105,16 @@ def test_cuota_de_la_carpeta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     _guardar(a, "a.txt", "text/plain", b"x" * 20)
     with pytest.raises(mod.Lleno):
         _guardar(a, "b.txt", "text/plain", b"y")
+
+
+def test_limpiar_respeta_el_citado_solo_en_los_pasos(tmp_path: Path) -> None:
+    a = Adjuntos(tmp_path / "adj")
+    citado, suelto = (_guardar(a, n, "text/plain", b"x")["id"] for n in ("a.txt", "b.txt"))
+    store = Store(tmp_path / "t.db")
+    store.set("runs", "r0", {"steps": []}, None)
+    paso = {"type": "tool", "input": {"file_path": f"/x/{citado}.txt"}}
+    store.set("runs", "r1", {"steps": [{"type": "text"}, paso]}, None)
+    assert a.limpiar(store, ahora=time.time() + mod.SIN_USAR_S + 60) == 1
+    assert Path(a.meta(citado)["ruta"]).is_file()
+    with pytest.raises(KeyError):
+        a.meta(suelto)

@@ -89,7 +89,7 @@
   // --- los instalados y sus vistas ----------------------------------------------------------------
   const sana = (p) => p && typeof p === "object" && typeof p.id === "string" && ID.test(p.id);
   const abrible = (p) => !p.bloqueado && !p.error;
-  const firma = (p) => JSON.stringify([p.nombre, p.version, p.autor, p.permisos, p.origen && p.origen.commit, p.origen && p.origen.tipo]);
+  const firma = (p) => JSON.stringify([p.sello, p.nombre, p.version, p.autor, p.permisos, p.origen && p.origen.commit, p.origen && p.origen.tipo]);
   const vistas = new Map(); // id -> firma de la vista puesta
 
   function ponerVistas() {
@@ -109,7 +109,8 @@
     }
     if (vivo) { // se actualizó con él abierto: se vuelve a cargar
       const p = porId(vivo.id);
-      if (p && firma(p) !== vivo.firma) rehacerMarco();
+      // Si has escrito dentro, no se borra solo: el marco viejo ya no puede pedir nada (409) y recargas tú.
+      if (p && firma(p) !== vivo.firma) { if (vivo.escrito) vivo.avisar(); else rehacerMarco(); }
     }
   }
   // --- espacios -------------------------------------------------------------------------------------
@@ -748,10 +749,16 @@
     window.removeEventListener("message", vivo.oir);
     vivo = null;
   }
+  // Cada petición de una pantalla abierta lleva el sello del origen que se abrió, puesto aquí y no por el plugin. Si en
+  // su id hay ahora otro, el núcleo contesta 409 «sustituido» y la lista nueva vuelve a cargar la pantalla.
+  const rutaDe = (p, resto) => `/api/plugins/${p.id}/${resto}${resto.includes("?") ? "&" : "?"}sello=${encodeURIComponent(txt(p.sello, 32))}`;
+  const siSustituido = (codigo) => { if (codigo === "sustituido") recargarLista(); };
+
   // Un vídeo o una imagen del plugin: lo pide la web (el marco no tiene red) y se lo pasa entero.
-  async function traerMedio(id, nombre) {
+  async function traerMedio(p, nombre) {
     if (typeof nombre !== "string" || !MEDIO.test(nombre)) throw new Error("nombre_no_valido");
-    const r = await fetch(`/api/plugins/${id}/medios/${nombre}`, { credentials: "same-origin" });
+    const r = await fetch(rutaDe(p, `medios/${nombre}`), { credentials: "same-origin" });
+    if (r.status === 409) { siSustituido("sustituido"); throw new Error("sustituido"); }
     if (!r.ok) throw new Error(r.status === 404 ? "no_existe" : "error");
     return r.blob();
   }
@@ -763,14 +770,14 @@
     if (typeof nombre !== "string" || !MEDIO.test(nombre)) throw new Error("nombre_no_valido");
     if (!(fichero instanceof Blob) || !fichero.size) throw new Error("fichero_no_valido");
     if (fichero.size > SUBIDA_MAX) throw new Error("demasiado_grande");
-    try { return await api(`/api/plugins/${p.id}/medios/${nombre}`, { metodo: "POST", bruto: fichero, errorPropio: true }); } catch (e) { throw new Error((e.body && e.body.error) || (e.status ? "error" : "sin_conexion")); }
+    try { return await api(rutaDe(p, `medios/${nombre}`), { metodo: "POST", bruto: fichero, errorPropio: true }); } catch (e) { siSustituido(e.body && e.body.error); throw new Error((e.body && e.body.error) || (e.status ? "error" : "sin_conexion")); }
   }
 
   // Leer cifras no saca nada: no hay hoja, va directo al núcleo, que comprueba el permiso y la red.
   async function leerCifras(p, args) {
     if (!permitido(p, "redes.publicar")) throw new Error("sin_permiso");
     const cuerpo = { red: args.red, cuenta: args.cuenta, ids: args.ids };
-    try { return await api(`/api/plugins/${p.id}/redes/cifras`, { metodo: "POST", cuerpo, errorPropio: true }); } catch (e) { throw new Error((e.body && e.body.detalle) || (e.status ? "error" : "sin_conexion")); }
+    try { return await api(rutaDe(p, "redes/cifras"), { metodo: "POST", cuerpo, errorPropio: true }); } catch (e) { siSustituido(e.body && e.body.error); throw new Error((e.body && e.body.detalle) || (e.status ? "error" : "sin_conexion")); }
   }
 
   // Conectar una red y publicar los enseña la Bandeja por encima del plugin (redes.js), que solo recibe cómo acabó.
@@ -794,7 +801,8 @@
     if (!vivo || vivo.id !== p.id) throw new Error(/*id*/"cerrado");
     try {
       if (metodo === "redes.conectar") return { cuentas: await R.conectar(args.red) };
-      const e = await R.publicar(p.id, args);
+      const e = await R.publicar(p.id, args, p.sello);
+      siSustituido(e.error);
       return { estado: e.estado, url: e.url || null, cuando: e.cuando || null };
     } finally { redesHasta = Date.now() + 1000; }
   }
@@ -992,7 +1000,7 @@
     if (!p || !abrible(p)) { caja.append(h("p", { class: "pl-vacio" }, "Este plugin ya no está disponible.")); return caja; }
     const tema = temaActual();
     const marco = h("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", title: txt(p.nombre, 40),
-      src: `/api/plugins/${id}/marco?tema=${tema}` });
+      src: rutaDe(p, `marco?tema=${tema}`) });
     let cargas = 0, enVuelo = 0, propuesto = "";
     const avisarCambio = () => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage({ bandeja: 1, aviso: "cambio" }, "*"); };
     let acoplado = null;
@@ -1019,6 +1027,7 @@
       if (!marco.isConnected) { cerrarMarco(); return; }
       if (ev.source !== marco.contentWindow) return;
       const d = ev.data;
+      if (d && d.bandeja === 1 && d.escrito === true) { vivo.escrito = true; return; }
       if (!d || d.bandeja !== 1 || !Number.isInteger(d.n)) return;
       const contestar = (x) => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage(Object.assign({ bandeja: 1, n: d.n }, x), "*"); };
       if (!METODOS.has(d.metodo) && !DE_LA_WEB.has(d.metodo)) { contestar({ error: "metodo_desconocido" }); return; }
@@ -1042,13 +1051,14 @@
       }
       if (d.metodo === "datos.descargar") {
         if (typeof args.nombre !== "string" || !MEDIO.test(args.nombre)) { contestar({ error: "nombre_no_valido" }); return; }
-        ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: `/api/plugins/${id}/medios/${args.nombre}`, download: args.nombre }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
+        // Si el plugin ya es otro, la descarga falla (409) y al pulsar se vuelve a mirar la lista.
+        ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: rutaDe(p, `medios/${args.nombre}`), download: args.nombre, onclick: () => { recargarLista(); } }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
         contestar({ resultado: true });
         return;
       }
       enVuelo++;
       if (d.metodo === "datos.medio") {
-        traerMedio(id, args.nombre).then((b) => contestar({ resultado: b })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
+        traerMedio(p, args.nombre).then((b) => contestar({ resultado: b })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
         return;
       }
       if (d.metodo === "medios.subir") {
@@ -1063,7 +1073,7 @@
         enRedes(p, d.metodo, args).then((r) => contestar({ resultado: r })).catch((e) => contestar({ error: e.message })).finally(() => { enVuelo--; });
         return;
       }
-      pedir(`/api/plugins/${id}/llamar`, { metodo: d.metodo, args }).then((r) => {
+      pedir(rutaDe(p, "llamar"), { metodo: d.metodo, args }).then((r) => {
         const res = r ? r.resultado : null;
         if (d.metodo !== "chat.proponer") { contestar({ resultado: res }); return; }
         if (!vivo || vivo.oir !== oir || !marco.isConnected) return; // ya se salió del plugin
@@ -1075,11 +1085,12 @@
         if (propuesto === texto && verMensaje.isConnected && !verMensaje.hidden) return; // el mismo: no vuelve a esperar
         propuesto = texto;
         verMensaje.hidden = false; ofrecer(verMensaje);
-      }).catch((e) => contestar({ error: (e.body && e.body.error) || "error" })).finally(() => { enVuelo--; });
+      }).catch((e) => { contestar({ error: (e.body && e.body.error) || "error" }); siSustituido(e.body && e.body.error); }).finally(() => { enVuelo--; });
     };
     // Un marco que cambia de página ya no es el plugin que se abrió: se corta.
     marco.addEventListener("load", () => {
-      if (++cargas < 2) { avisarTema(); return; } // el tema pudo cambiar mientras cargaba
+      // El tema pudo cambiar mientras cargaba; y la lista, ser vieja: el marco no sabe decir que le han contestado 409.
+      if (++cargas < 2) { avisarTema(); recargarLista(); return; }
       cerrarMarco();
       poner(caja, fallo("Este plugin ha intentado cambiar de página y se ha cerrado.", rehacer));
     });
@@ -1094,7 +1105,13 @@
       h("button", { class: "btn sm", type: "button", onclick: rehacer }, "Recargar"),
       suyo ? h("button", { class: "btn sm", type: "button", "data-act": "espaciosalir" }, "Volver a Scroll Builder")
         : h("button", { class: "btn sm", type: "button", onclick: () => { S.tab = "instalados"; S.publicar = null; if (window.SBT) SBT.setView("plugins", { origen: "interno", flota: !!document.querySelector(".app.flota") }); } }, "Gestionar")), marco, acoplado ? acoplado.nodo : "");
-    vivo = { id, firma: firma(p), nodo: caja, oir, marco };
+    let avisado = false;
+    const avisar = () => {
+      if (avisado) return;
+      avisado = true;
+      ofrecer(h("span", { class: "pl-cambiado" }, "Ha cambiado: copia lo que tengas a medias y pulsa «Recargar»."));
+    };
+    vivo = { id, firma: firma(p), nodo: caja, oir, marco, avisar };
     return caja;
   }
   function rehacerMarco() {

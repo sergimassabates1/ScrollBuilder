@@ -1,7 +1,7 @@
 "use strict";
 // Conectar una red social y publicar en ella. Es de la Bandeja, no del plugin: un plugin (o «Integraciones») solo pide
 // que se abra esta hoja. Lo que se ve aquí lo da el servidor, y nada sale sin el toque de la persona.
-// `SBRedes.conectar(red)` → cuando se cierra. `SBRedes.publicar(plugin, propuesta)` → {estado, url…} o {estado: "cancelado"}.
+// `SBRedes.conectar(red)` → cuando se cierra. `SBRedes.publicar(plugin, propuesta, sello)` → {estado, url…} o {estado: "cancelado"}.
 (function () {
   if (window.SBRedes) return;
   const { h, poner, api } = BandejaExt;
@@ -132,8 +132,10 @@
         const titulo = h("p", { class: "rd-lead" }, f.descripcion);
         if (!f.cliente || cambiar) { poner(s.cuerpo, titulo, ...formulario(), res); return; }
         const b = boton(f.cuentas.length ? "Conectar otra cuenta" : "Conectar una cuenta", () => dar(b), f.cuentas.length ? "" : "pri");
+        // La dirección de vuelta sigue a la vista con la app guardada: si no es idéntica, la red no deja volver.
         poner(s.cuerpo, titulo,
           f.cuentas.length ? h("ul", { class: "rd-cuentas" }, ...f.cuentas.map(cuenta)) : h("p", {}, `Falta dar permiso a una cuenta en ${f.nombre}.`),
+          h("div", { class: "rd-vuelta" }, h("p", { class: "rd-sutil" }, "Dirección de vuelta: tiene que estar en tu app, idéntica. Cambia según la dirección con la que abras Scroll Builder."), copiable(vuelta(f))),
           f.publicadasMes ? h("p", { class: "rd-sutil" }, `Este mes: ${f.publicadasMes} ${f.publicadasMes === 1 ? /*tr*/"publicación" : /*tr*/"publicaciones"}${f.usdMes ? `, unos ${dolares(f.usdMes)}` : ""}.`) : null,
           h("p", { class: "rd-sutil" }, "Nada sale solo: cada publicación la confirmas tú."),
           f.cuentas.length && /^https:\/\//.test(f.revocar || "") ? h("p", { class: "rd-sutil" }, "Desconectar borra la cuenta de este ordenador. El permiso se quita aparte: ", h("a", { href: f.revocar, target: "_blank", rel: "noopener noreferrer" }, "quitarlo en LinkedIn ↗")) : null,
@@ -157,12 +159,14 @@
 
   // --- publicar ----------------------------------------------------------------------------------------
   const FASE = { subiendo: "Subiendo… Puedes cerrar: sigue solo.", enviando: "Publicando…" };
-  function publicar(plugin, propuesta) {
+  function publicar(plugin, propuesta, sello) {
     return new Promise((fin) => {
       let final = { estado: "cancelado" };
       const s = hoja("Publicar", () => fin(final));
       const cuerpo = { red: propuesta.red, cuenta: propuesta.cuenta, texto: propuesta.texto, medio: propuesta.medio || null, ref: propuesta.ref };
       const pie = h("div", { class: "rd-pie" }), res = h("p", { class: "rd-res", role: "status" });
+      // El sello de la pantalla que lo pidió: si en ese id hay ya otro plugin, no sale nada.
+      const delPlugin = (resto) => `/api/plugins/${plugin}/${resto}?sello=${encodeURIComponent(sello || "")}`;
       const di = (t, mal) => { res.textContent = t || ""; res.classList.toggle("mal", !!mal); };
 
       function acaba(e) {
@@ -195,7 +199,7 @@
       async function enviar(p, otra) {
         poner(pie);
         di("Enviando…");
-        try { await seguir(await pedir(`/api/plugins/${plugin}/redes/publicar`, { ...cuerpo, huella: p.huella, otra_vez: otra })); } catch (e) {
+        try { await seguir(await pedir(delPlugin("redes/publicar"), { ...cuerpo, huella: p.huella, otra_vez: otra })); } catch (e) {
           const b = (e && e.body) || {};
           if (b.previo) { await seguir(b.previo); return; }
           // Sin respuesta no se sabe si el ordenador lo recibió: se mira antes de ofrecer repetir.
@@ -212,7 +216,7 @@
         poner(pie);
         poner(s.cuerpo, h("p", { class: "rd-sutil", role: "status" }, "Preparando…"));
         let p;
-        try { p = await pedir(`/api/plugins/${plugin}/redes/preparar`, cuerpo); } catch (e) {
+        try { p = await pedir(delPlugin("redes/preparar"), cuerpo); } catch (e) {
           final = { estado: "error", error: (e.body && e.body.error) || "error" };
           if (!s.abierta()) return;
           const reconecta = e.body && ["reconectar", "sin_cuenta"].includes(e.body.error);
@@ -224,7 +228,7 @@
         s.cuerpo.parentElement.querySelector("h2").textContent = `Publicar en ${p.nombre}`;
         const visto = h("div", { class: "rd-post" }, h("b", {}, p.usuario), p.texto ? h("p", { class: "rd-texto" }, p.texto) : null);
         if (p.medio) {
-          const src = `/api/plugins/${plugin}/medios/${p.medio.nombre}`, hueco = h("div", { class: "rd-medio" });
+          const src = delPlugin(`medios/${p.medio.nombre}`), hueco = h("div", { class: "rd-medio" });
           const v = p.medio.tipo.startsWith("video/");
           const m = v ? h("video", { src, controls: true, playsinline: true, preload: "metadata", "aria-label": "El vídeo que se publica" }) : h("img", { src, alt: "La imagen que se publica" });
           m.addEventListener("error", () => poner(hueco, h("span", { class: "rd-sutil" }, `Este navegador no puede enseñar ${p.medio.nombre}. Se publicará igual.`)));
