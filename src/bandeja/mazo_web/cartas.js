@@ -81,6 +81,7 @@
     const trazo = (d, px = 22) => svg("svg", { viewBox: "0 0 24 24", width: String(px), height: String(px), "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d }));
     const PULGAR = /*id*/"M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4-8a2 2 0 0 1 3 2l-1 4h5.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7";
     const BOCADILLO = /*id*/"M20.5 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.6A8 8 0 1 1 20.5 11.5z", FUERA = /*id*/"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5";
+    const MAS = /*id*/"M12 5v14M5 12h14", ENVIAR = /*id*/"M12 19V5M6 11l6-6 6 6";
     // Las respuestas que se entienden con un símbolo. Lo que no está aquí (opciones, «Hacer la prueba»…) se queda en texto.
     const SIMBOLOS = {
       hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", visto: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5",
@@ -456,7 +457,7 @@
           abrir.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); });
           fig.append(abrir);
         } else if (m.clase === "video") {
-          fig.append(h("video", { src: ruta, controls: true, playsinline: true, preload: "none", "aria-label": m.titulo || "Vídeo" }));
+          fig.append(h("video", { src: `${ruta}#t=0.1`, controls: true, playsinline: true, preload: "metadata", "aria-label": m.titulo || "Vídeo" }));
         } else if (m.clase === "pdf" || m.clase === "url") {
           const p = window.SBV && window.SBV.portada(m, medios.length > 1 ? medios : undefined);
           if (p) fig.append(p);
@@ -540,6 +541,7 @@
       });
       v.btnMas = btnMas;
       const lamina = laminaDom(v, detalle);
+      if (lamina) lamina.append(btnMas); // dentro de lo que despliega
       const portadas = medios.length ? portadasDom(c, medios) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
@@ -553,10 +555,10 @@
         const k = botones.findIndex((b) => b.dataset && b.dataset.resp === apartar);
         if (k >= 0) { botones.splice(k, 1); noImporta.hidden = false; }
         // o todas las respuestas son un símbolo o ninguna: mezcladas, el texto parecería la única respuesta. Con un comentario a
-        // medias el botón dice qué hace («Enviar y cerrar», «Mandar a rehacer»), así que también se queda en texto.
+        // medias el botón dice qué hace («Enviar y cerrar»), así que también se queda en texto.
         const dibujos = c.tipo === "pregunta" ? [] : botones.flatMap((x) => (x.matches("button") ? [x] : [...x.querySelectorAll("button[data-resp]")])).map((b) => {
           const r = P.respuestasDe(c, st.paso).find((x) => x.id === b.dataset.resp);
-          const aMedias = r && ((r.id === "visto" && st.nota === 1) || (r.id === "rehacer" && st.rehacer));
+          const aMedias = r && r.id === "visto" && b.dataset.envia;
           return [b, r && !aMedias && (SIMBOLOS[r.id] || SIMBOLOS[r.label])];
         });
         if (dibujos.every(([, d]) => d)) for (const [b, d] of dibujos) aSimbolo(b, d);
@@ -586,7 +588,7 @@
       menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
       const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, comentar, vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
-      const enlaces = h("div", { class: "cj-post-enlaces" }, btnMas, manual && manual.querySelector(".pasos-pc-todo"));
+      const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, lamina]
@@ -761,12 +763,19 @@
     // Un post que no cabe en su alto aprieta por pasos (textos más cortos; después, sin los efectos de las opciones). Nada se corta sin
     // avisar: lo que se esconde sale con «Ver más», y si aun así no cabe, el post crece lo que necesite.
     const PASOS = ["", "apretado", "muy-apretado", "suelto"];
+    // «Ver más» va en lo que despliega: la lámina o, si está entera, la línea bajo el texto.
+    function ponerMas(v, donde) {
+      if (v.btnMas.parentNode === donde) return;
+      const foco = document.activeElement === v.btnMas;
+      if (donde.classList.contains("cj-lamina")) donde.append(v.btnMas); else donde.prepend(v.btnMas);
+      if (foco) v.btnMas.focus({ preventScroll: true });
+    }
     function ajustarPosts(vistas, alMedir) {
       const visibles = vistas.filter((v) => !v.grupo && v.el.isConnected && v.el.offsetParent !== null); // un grupo va siempre desplegado
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) { l.classList.remove("corta"); ponerMas(v, l); } quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
@@ -774,10 +783,20 @@
         for (const v of quedan) { quita(v); v.el.classList.add(...PASOS.slice(1, PASOS.indexOf(paso) + 1)); }
       }
       const recortado = (x) => x.clientHeight === 0 || x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1;
-      const falta = visibles.map((v) => [...v.el.querySelectorAll(".cj-lamina,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
-      // la lámina solo se funde si de verdad le falta algo
-      const cortas = visibles.map((v) => { const l = v.el.querySelector(".cj-lamina"); return !!l && l.scrollHeight > l.clientHeight + 1; });
-      visibles.forEach((v, k) => { const l = v.el.querySelector(".cj-lamina"); if (l) l.classList.toggle("corta", cortas[k]); });
+      // La lámina solo se funde si le falta algo sin contar su «Ver más»; en la muy apretada solo queda el enlace.
+      const cortas = visibles.map((v) => {
+        const l = v.el.querySelector(".cj-lamina");
+        if (!l || l.firstElementChild.offsetParent === null) return false;
+        const deMas = l.contains(v.btnMas) ? v.btnMas.offsetHeight + parseFloat(getComputedStyle(l).rowGap || 0) : 0;
+        return l.scrollHeight - deMas > l.clientHeight + 1;
+      });
+      const falta = visibles.map((v, k) => cortas[k] || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      visibles.forEach((v, k) => {
+        const l = v.el.querySelector(".cj-lamina");
+        if (!l) return;
+        l.classList.toggle("corta", cortas[k]);
+        if (falta[k] && !cortas[k] && !v.el.classList.contains("muy-apretado")) ponerMas(v, v.el.querySelector(".cj-post-enlaces")); // la lámina está entera: lo que se despliega es el texto
+      });
       visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();
@@ -1209,7 +1228,7 @@
       v.repintarResp = () => { dia.forEach((d) => d.pintar()); pintarBoton(); indicar(); };
       ant.addEventListener("click", () => carr.ir(carr.actual() - 1, true));
       sig.addEventListener("click", () => carr.ir(carr.actual() + 1, true));
-      coment.addEventListener("click", () => { if (J.hoja || J.ocupada) return; st.paso = carr.actual(); abrirOtra(J, c, st, v, true, v.repintarResp, true); });
+      coment.addEventListener("click", () => { if (J.hoja || J.ocupada) return; st.paso = carr.actual(); abrirOtra(J, c, st, v, true, v.repintarResp); });
       boton.addEventListener("click", () => {
         const r = resumenGrupo(c, st);
         if (r.tocan.length) { carr.ir(r.tocan[0], true); return; } // lo legal se contesta tocando: lleva a esa pregunta
@@ -1334,91 +1353,148 @@
 
     // --- el micro «Comentar»: siempre visible; cada carta lo recibe a su manera ----------------------------------------------------
     // Una pregunta: tu respuesta con tus palabras (voz o texto). Un aviso o una imagen: tu comentario o tu ajuste. Una regla o un
-    // objetivo: el comentario viaja con lo que contestes. Un recordatorio: tu propia decisión. Un resultado: su opinión. El aviso del
-    // editor y el reparto no se comentan.
+    // objetivo: el comentario viaja con lo que contestes. Un recordatorio: tu propia decisión. Un resultado: su opinión. Un aviso
+    // del editor: va con la valoración. El reparto no se comenta.
     const CON_OTRA = new Set(["pregunta", "sino", "accion"]); // se contestan también con tus palabras
     function comentarDom(J, c, st, v, multiPaso) {
       const ui = uiDe(c);
-      if (c.fuente === "aviso" || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar))) return null;
+      if ((c.fuente === "aviso" && !(c.tipo === "demostracion" && VALORACION && VALORACION.comentario)) || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar))) return null;
       const nota = ui && ui.notaViaja ? st.nota : CON_OTRA.has(c.tipo) ? st.otra[st.paso] : "";
       const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
       b.addEventListener("click", () => {
         if (J.hoja || J.ocupada) return;
-        if (CON_OTRA.has(c.tipo)) abrirOtra(J, c, st, v, multiPaso, v.repintarResp, true);
+        if (CON_OTRA.has(c.tipo)) abrirOtra(J, c, st, v, multiPaso, v.repintarResp);
         else if (ui && ui.comentar) ui.comentar(ctx, J, c, st, v);
         else abrirComentario(J, c, st, v);
       });
+      b.classList.toggle("con", !!(nota || st.ajuste || st.comentario || (CON_OTRA.has(c.tipo) && (st.adj[st.paso] || []).length))); // hay algo escrito
+      v.btnComentar = b;
       return b;
     }
-    // «Voz o texto» en una hoja con dictado: dos botones arriba. Con la voz el micro escucha y el teclado no sale; con el texto
-    // el micro se para y el cursor queda en el cuadro. La última elección se recuerda para la próxima hoja. Sin micro en este
-    // navegador no hay selector: solo el cuadro.
-    const CLAVE_ENTRADA = "sb.mazo.entrada";
-    function entradaPreferida() { try { return localStorage.getItem(CLAVE_ENTRADA) === "texto" ? "texto" : "voz"; } catch (_) { return "voz"; } }
-    function selectorEntrada(ta, voz, conVoz) {
-      if (!voz || !voz.empezar || !voz.caja.classList.contains("con-voz")) { ta.focus(); return null; }
-      const bVoz = h("button", { type: "button", class: "cj-modo", role: "radio" }, iconoMic(), h("span", {}, "Voz"));
-      const bTxt = h("button", { type: "button", class: "cj-modo", role: "radio" }, h("span", {}, "Texto"));
-      const caja = h("div", { class: "cj-modos", role: "radiogroup", "aria-label": "Cómo quieres comentar" }, bVoz, bTxt);
-      let modo = "", cola = Promise.resolve();
-      // Los cambios van uno detrás de otro: el micro tarda en abrirse (permiso) y en cerrarse (transcribe); mientras, lo último que se
-      // tocó manda. El cursor sale en el mismo toque (iOS no abre el teclado tras una espera).
-      const poner = (m, recordar) => {
-        if (m === modo) return;
-        modo = m;
-        bVoz.setAttribute("aria-checked", String(m === "voz")); bVoz.classList.toggle("on", m === "voz");
-        bTxt.setAttribute("aria-checked", String(m === "texto")); bTxt.classList.toggle("on", m === "texto");
-        if (recordar) { try { localStorage.setItem(CLAVE_ENTRADA, m); } catch (_) { /* sin almacenamiento */ } }
-        if (m === "voz") ta.blur(); // el teclado se baja: se habla
-        else ta.focus();
-        cola = cola.then(async () => {
-          try {
-            if (modo === "voz") { await voz.empezar(); if (modo !== "voz" && voz.activo()) await voz.acabar(); }
-            else if (voz.activo()) await voz.acabar(); // lo dictado ya está en el cuadro: se sigue escribiendo
-          } catch (_) { /* el propio dictado avisa */ }
-        });
+    // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
+    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?,
+    // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
+    // Un dictado sin acabar al cerrar guarda su cuadro en `dictando`: al reabrir vuelve ese mismo, con su texto, y no una copia.
+    const dictando = new Map(); // clave → la `hojaDe` del cuadro cerrado
+    const sigueDictando = (de) => !!(de && de.voz && de.voz.vivo && de.voz.vivo());
+    const mismaCarta = (a, b) => a.key === b.key || !!(a.fuente === b.fuente && a.dato && b.dato && a.dato.id && a.dato.id === b.dato.id);
+    // ¿Falta por escribirse algo dictado en esta carta? Lo dice, y quien pregunta no contesta: saldría a medias.
+    function faltaDictado(J, c) {
+      if (![J.hojaDe, ...dictando.values()].some((d) => sigueDictando(d) && mismaCarta(d.c, c))) return false;
+      avisoBreve(J, "Tu dictado aún se está escribiendo. Contesta en cuanto acabe.");
+      return true;
+    }
+    function abrirCuadro(J, v, o) {
+      cerrarHoja();
+      const previo = dictando.get(o.clave || v.c.key);
+      if (previo) { previo.reabrir(J, v, o); return; }
+      const ta = h("textarea", { class: "cj-ta", rows: "1", maxlength: String(o.max || 600), placeholder: o.ayuda, "aria-label": o.etiqueta });
+      ta.value = o.leer() || "";
+      const clave = o.clave || v.c.key;
+      let veces = 0; // las que se ha abierto: un envío a medias no sigue si se cerró entretanto
+      const voz = E.c.dictado ? E.c.dictado(ta, o.sesion) : null;
+      if (voz) voz.caja.classList.add("en-pildora");
+      const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
+      const chips = h("div", { class: "c-adj cj-adj" });
+      const enviar = h("button", { class: "c-redondo c-enviar", type: "submit", "aria-label": o.enviar, title: o.enviar }, trazo(ENVIAR, 20));
+      let ctl = null;
+      const crecer = () => {
+        if (!ta.isConnected) return;
+        const conAdj = !!(o.adj && o.adj.length);
+        if (!ta.value && !conAdj) form.classList.remove("multi");
+        ta.style.height = "auto";
+        if (ta.scrollHeight > (parseFloat(getComputedStyle(ta).lineHeight) || 20) * 1.6 + 12 || conAdj) form.classList.add("multi");
+        ta.style.height = `${ta.scrollHeight + 2}px`;
+        const vacio = !o.opcional && !ta.value.trim() && !(ctl && ctl.listos().length);
+        form.classList.toggle("vacio", vacio);
       };
-      bVoz.addEventListener("click", () => poner("voz", true));
-      bTxt.addEventListener("click", () => poner("texto", true));
-      poner(conVoz ? entradaPreferida() : "texto", false);
-      return caja;
+      const pintarAdj = () => { poner(chips, ctl.chips()); chips.hidden = !o.adj.length; if (!ctl.esperando()) aviso.textContent = ""; crecer(); };
+      if (o.adj && E.c.controlAdjuntos) ctl = E.c.controlAdjuntos({ adj: o.adj, pintar: pintarAdj, soloImagenes: true });
+      const mas = ctl ? h("button", { class: "c-redondo c-mas", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", title: "Adjuntar imágenes a tu respuesta", onclick: ctl.abrir }, trazo(MAS, 20)) : null;
+      let enviando = false;
+      const form = h("form", { class: "c-form", onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (enviando) return;
+        enviando = true; enviar.disabled = true;
+        const vez = veces;
+        let completo = true;
+        try { if (voz && voz.activo()) completo = await voz.acabar(); } finally { enviando = false; enviar.disabled = false; }
+        if (J.hoja !== hoja || vez !== veces) return; // se cerró mientras acababa el dictado
+        if (completo === false || sigueDictando({ voz })) { aviso.textContent = "Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces."; return; } // no se envía a medias
+        if (ctl && ctl.esperando()) { aviso.textContent = "Espera a que acabe de subirse la imagen."; return; }
+        const falta = o.alEnviar(ta.value.trim(), ctl ? ctl.listos() : []);
+        if (falta) { aviso.textContent = falta; ta.focus(); }
+      } }, ctl ? chips : null, mas, ctl ? ctl.entrada : null, voz ? voz.caja : h("div", { class: "voz-texto" }, ta), enviar);
+      ta.addEventListener("input", () => { aviso.textContent = ""; crecer(); });
+      ta.addEventListener("keydown", (ev) => { // como en el chat: Enter envía en el ordenador y cambia de línea en el móvil
+        if (ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229 || ev.shiftKey || ev.altKey) return;
+        if (window.matchMedia("(pointer: coarse)").matches && !ev.ctrlKey && !ev.metaKey) return;
+        ev.preventDefault();
+        if (!ev.repeat) form.requestSubmit();
+      });
+      ta.addEventListener("paste", (ev) => {
+        const fs = [...((ev.clipboardData && ev.clipboardData.files) || [])];
+        if (ctl && fs.length) { ev.preventDefault(); ctl.anadir(fs); }
+      });
+      const equis = h("button", { class: "cj-hoja-x", type: "button", "aria-label": "Cerrar", title: "Cerrar" }, trazo(SIMBOLOS["Ahora no"], 20));
+      const marcar = (texto) => { if (v.btnComentar) v.btnComentar.classList.toggle("con", !!texto.trim() || !!(o.adj && o.adj.length)); };
+      const guardar = () => { o.guardar(ta.value); marcar(ta.value); };
+      // Cerrar no tira el final de un dictado: llega después, a este mismo cuadro, y se guarda.
+      ta.addEventListener("sb-dictado-fin", () => {
+        if (hoja.isConnected) return;
+        if (!sigueDictando({ voz })) dictando.delete(clave);
+        guardar();
+        if (o.alCerrar) o.alCerrar();
+      });
+      equis.addEventListener("click", () => { cerrarHoja(); if (o.alCerrar) o.alCerrar(); if (v.btnComentar && v.btnComentar.isConnected) v.btnComentar.focus({ preventScroll: true }); });
+      const hoja = h("div", { class: "cj-hoja cj-hoja-cuadro", role: "group", "aria-label": o.titulo }, h("div", { class: "cj-hoja-cab" }, h("p", { class: "cj-hoja-t" }, o.titulo), equis), form, aviso);
+      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => { J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir(); } };
+      const abrir = () => {
+        veces++;
+        v.el.append(hoja);
+        J.hoja = hoja; J.hojaDe = de;
+        if (ctl) pintarAdj(); else crecer();
+        ta.focus({ preventScroll: true });
+        if (!sigueDictando(de)) ta.setSelectionRange(ta.value.length, ta.value.length);
+      };
+      abrir();
+    }
+    // Un comentario a la conversación: el ajuste de una imagen o la respuesta a un aviso.
+    function envioDeComentario(c, texto) {
+      const x = E.c, it = c.dato;
+      if (c.fuente === "visual") return { texto: "Ajuste enviado", commit: (s) => x.veredicto(it, "ajustar", texto, s) };
+      const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
+      return { texto: "Comentario enviado", commit: (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, []) };
     }
     // El comentario de una regla, un objetivo, un aviso de una conversación o una imagen: una hoja con voz y texto.
     function abrirComentario(J, c, st, v) {
-      cerrarHoja();
       const imagen = c.fuente === "visual";
       const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
-      const campo = c.tipo === "demostracion" ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
-      const viaja = !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
+      const demo = c.tipo === "demostracion";
+      const campo = demo ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
+      const viaja = c.fuente === "aviso" || !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
       const libre = uiDe(c) && uiDe(c).libre; // lo escrito ES la respuesta (la decisión de un recordatorio)
-      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "600", placeholder: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo", "aria-label": "Tu comentario" });
-      ta.value = st[campo] || "";
-      const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
-      const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
-      const enviar = h("button", { class: "cj-r pri", type: "button" }, libre ? "Decidir" : viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar");
-      const atras = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
-      atras.addEventListener("click", () => { st[campo] = ta.value; cerrarHoja(); });
-      enviar.addEventListener("click", async () => {
-        enviar.disabled = true;
-        try { if (voz && voz.activo()) await voz.acabar(); } finally { enviar.disabled = false; }
-        const texto = ta.value.trim();
-        if (!texto) { aviso.textContent = "Escribe o dicta tu comentario."; ta.focus(); return; }
-        st[campo] = texto;
-        cerrarHoja();
-        if (viaja) { v.repintarResp(); avisoBreve(J, "Comentario guardado: viaja con tu respuesta"); return; }
-        if (libre) { J.vista = v; libre(ctx, J, c, texto); return; }
-        const x = E.c, it = c.dato;
-        if (imagen) { decidir(J, c, "Ajuste enviado", (s) => x.veredicto(it, "ajustar", texto, s)); return; }
-        // un aviso de una conversación: tu comentario es la respuesta
-        const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
-        decidir(J, c, "Comentario enviado", (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, []));
+      const valora = demo && VALORACION ? VALORACION : null;
+      const guardar = (texto) => { st[campo] = texto; if (valora && valora.comentario) valora.comentario(st, texto.trim()); };
+      abrirCuadro(J, v, {
+        titulo: libre ? "Tu decisión" : "Tu comentario",
+        ayuda: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo",
+        etiqueta: "Tu comentario",
+        enviar: libre ? "Decidir" : viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar",
+        leer: () => st[campo] || (demo && st.comentario) || "", max: (valora && valora.max) || 600, sesion: c.sesion, guardar,
+        alCerrar: () => { if (demo) v.repintarResp(); },
+        alEnviar: (texto) => {
+          if (!texto) return "Escribe o dicta tu comentario.";
+          cerrarHoja(); // guarda lo escrito
+          st[campo] = texto;
+          if (viaja) { v.repintarResp(); avisoBreve(J, "Comentario guardado: viaja con tu respuesta"); return ""; }
+          if (libre) { J.vista = v; libre(ctx, J, c, texto); return ""; }
+          const a = envioDeComentario(c, texto);
+          // si ya la había valorado, la nota va con el comentario
+          decidir(J, c, a.texto, valora && st.nota ? (s) => trasGuardar(valora.guardar(ctx, c, st, s), a.commit, s) : a.commit);
+          return "";
+        },
       });
-      const modos = h("div", { class: "cj-modos-hueco" });
-      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Comentar" }, h("p", { class: "cj-hoja-t" }, libre ? "Tu decisión" : imagen ? `Qué cambiarías ${deEsto}` : "Tu comentario"), modos, ta, voz ? voz.caja : null, aviso, h("div", { class: "cj-hoja-acts" }, atras, enviar));
-      v.el.append(hoja);
-      J.hoja = hoja; J.hojaDe = { voz, guardar: () => { st[campo] = ta.value; } };
-      const sel = selectorEntrada(ta, voz, true); // por defecto, la última elección (voz o texto)
-      if (sel) modos.append(sel); else modos.remove();
     }
 
     // --- las respuestas de un tipo ---------------------------------------------------------------------------------
@@ -1479,6 +1555,7 @@
       vozCancelar(J, "Vale, la has contestado tú.");
       const paso = st.paso;
       if (r.id === "otra") { abrirOtra(J, c, st, v, multiPaso, repintar); return; }
+      if (faltaDictado(J, c)) return;
       const sel = st.elegidas[paso];
       if (!multiPaso) { responder(J, c, r, boton); return; }
       const p = c.pasos[paso];
@@ -1488,6 +1565,7 @@
       repintar();
     }
     function seguir(J, c, st, v, repintar) {
+      if (faltaDictado(J, c)) return;
       const paso = st.paso, p = c.pasos[paso];
       if (!st.elegidas[paso].size && !st.otra[paso] && !(st.adj[paso] || []).length) { avisoBreve(J, p && p.multi ? "Elige al menos una opción." : "Elige una opción."); return; }
       if (paso < c.pasos.length - 1) { st.paso++; repintar(); return; }
@@ -1542,53 +1620,34 @@
     const hayDeshacer = (J) => !!(J.voz || J.vozHecha || (J.pend && !J.pend.hecho));
 
     // «Otra…»: una hoja dentro de la carta con el texto, el dictado y las imágenes (el mismo control que el chat).
-    function abrirOtra(J, c, st, v, multiPaso, repintar, conVoz) {
-      cerrarHoja();
+    function abrirOtra(J, c, st, v, multiPaso, repintar) {
       const paso = st.paso;
       const informativo = !!(c.pasos && c.pasos[paso] && c.pasos[paso].informativo);
-      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "2000", placeholder: informativo ? "Dilo o escríbelo" : "Dilo o escríbelo: tu respuesta con tus palabras", "aria-label": `Tu respuesta: ${c.titulo}` });
-      ta.value = st.otra[paso] || "";
-      const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
-      const adj = (st.adj[paso] ||= []);
-      const chips = h("div", { class: "c-adj cj-adj" });
-      let ctl = null;
-      if (E.c.controlAdjuntos) ctl = E.c.controlAdjuntos({ adj, pintar: () => { poner(chips, ctl.chips()); chips.hidden = !adj.length; if (!ctl.esperando()) { const a = document.querySelector(".cj-hoja .cj-ta-aviso"); if (a && /^Espera a que acabe/.test(a.textContent)) a.textContent = ""; } }, soloImagenes: true });
-      const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
-      const enviar = h("button", { class: "cj-r pri", type: "button" }, multiPaso ? "Guardar" : "Enviar");
-      const subir = ctl ? h("button", { class: "cj-r sec", type: "button", "aria-label": "Adjuntar imágenes a tu respuesta", onclick: ctl.abrir }, /*tr*/"＋ Imagen") : null;
-      const cerrar = h("button", { class: "cj-r sec", type: "button" }, "Atrás");
-      cerrar.addEventListener("click", () => { st.otra[paso] = ta.value; cerrarHoja(); v.repintarResp(); });
-      enviar.addEventListener("click", async () => {
-        enviar.disabled = true;
-        try { if (voz && voz.activo()) await voz.acabar(); } finally { enviar.disabled = false; }
-        if (ctl && ctl.esperando()) { aviso.textContent = "Espera a que acabe de subirse la imagen."; return; }
-        const texto = ta.value.trim();
-        if (!texto && !(ctl && ctl.listos().length)) { aviso.textContent = "Escribe tu respuesta o adjunta una imagen."; ta.focus(); return; }
-        st.otra[paso] = texto || "(solo imagen)";
-        if (st.deleg) st.deleg[paso] = false; // tu respuesta en una pregunta de un grupo quita el «Que decida el equipo»
-        if (!(c.pasos[paso] && c.pasos[paso].multi)) st.elegidas[paso].clear(); // «Otra…» es una opción más si se pueden marcar varias
-        cerrarHoja();
-        if (multiPaso) { repintar(); return; } // «Guardar» solo guarda: se manda con «Siguiente» o «Confirmar»
-        responder(J, c, { id: "otra" }, null);
+      abrirCuadro(J, v, {
+        titulo: informativo ? "Tu comentario" : "Tu respuesta",
+        ayuda: informativo ? "Dilo o escríbelo" : "Tu respuesta con tus palabras",
+        etiqueta: `Tu respuesta: ${c.titulo}`,
+        enviar: multiPaso ? "Guardar" : "Enviar",
+        leer: () => st.otra[paso], clave: `${c.key}#${paso}`, max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
+        guardar: (texto) => { st.otra[paso] = texto; },
+        alCerrar: () => v.repintarResp(),
+        alEnviar: (texto, listos) => {
+          if (!texto && !listos.length) return "Escribe tu respuesta o adjunta una imagen.";
+          cerrarHoja(); // guarda lo escrito
+          st.otra[paso] = texto || "(solo imagen)";
+          if (st.deleg) st.deleg[paso] = false; // tu respuesta en una pregunta de un grupo quita el «Que decida el equipo»
+          if (!(c.pasos[paso] && c.pasos[paso].multi)) st.elegidas[paso].clear(); // «Otra…» es una opción más si se pueden marcar varias
+          if (multiPaso) { repintar(); return ""; } // «Guardar» solo guarda: se manda con «Siguiente» o «Confirmar»
+          responder(J, c, { id: "otra" }, null);
+          return "";
+        },
       });
-      ta.addEventListener("paste", (ev) => {
-        const fs = [...((ev.clipboardData && ev.clipboardData.files) || [])];
-        if (ctl && fs.length) { ev.preventDefault(); ctl.anadir(fs); }
-      });
-      const modos = h("div", { class: "cj-modos-hueco" });
-      const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "Tu respuesta" }, h("p", { class: "cj-hoja-t" }, informativo ? "Tu comentario" : "Tu respuesta"), modos, ta, voz ? voz.caja : null, chips, aviso,
-        h("div", { class: "cj-hoja-acts" }, cerrar, subir, ctl ? ctl.entrada : null, enviar));
-      v.el.append(hoja);
-      J.hoja = hoja; J.hojaDe = { voz, ctl, adj, guardar: () => { if (ta.value.trim()) st.otra[paso] = ta.value; } }; // lo escrito no se pierde si la carta se repinta
-      if (ctl) { poner(chips, ctl.chips()); chips.hidden = !adj.length; }
-      const sel = selectorEntrada(ta, voz, !!conVoz); // «Comentar» abre con la última elección; «Otra…» abre escribiendo
-      if (sel) modos.append(sel); else modos.remove();
     }
     // `J0`: de quién es la hoja (el juego o el feed); sin él, la del juego abierto o, si no hay, la del feed.
     function cerrarHoja(J0) {
       const J = J0 || E.juego || E.feed;
       if (!J || !J.hoja) return;
-      try { if (J.hojaDe && J.hojaDe.guardar) J.hojaDe.guardar(); if (J.hojaDe && J.hojaDe.voz && J.hojaDe.voz.activo()) J.hojaDe.voz.acabar(); } catch (_) { /* sin micro */ }
+      try { if (J.hojaDe && J.hojaDe.guardar) J.hojaDe.guardar(); if (J.hojaDe && J.hojaDe.clave && sigueDictando(J.hojaDe)) dictando.set(J.hojaDe.clave, J.hojaDe); if (J.hojaDe && J.hojaDe.voz && J.hojaDe.voz.activo()) J.hojaDe.voz.acabar(); } catch (_) { /* sin micro */ }
       J.hoja.remove(); J.hoja = null; J.hojaDe = null;
       // en el feed, lo que llegó mientras la hoja estaba abierta (el post no se rehizo) se pinta al cerrarla
       if (J === E.feed) setTimeout(() => pintarVista(true), 0);
@@ -1601,7 +1660,7 @@
       resolver(J, c, r, boton, "");
     }
     async function resolver(J, c, r, boton, nota) {
-      if (J.ocupada) return;
+      if (J.ocupada || (r.id !== "posponer" && faltaDictado(J, c))) return;
       const accion = accionDe(J, c, r, nota);
       if (!accion) return;
       if (J.cerrada) return;
@@ -1630,6 +1689,10 @@
         const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
         const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
+        // Con un comentario escrito y sin valorar, «Visto» lo envía. El aviso del editor no tiene conversación: hace falta el pulgar.
+        const dicho = visto && VALORACION && VALORACION.opcional && !st.nota ? String(st.ajuste || "").trim() : "";
+        if (dicho && c.fuente === "aviso") { avisoBreve(J, VALORACION.falta(st)); return null; }
+        if (dicho) { const a = envioDeComentario(c, dicho); return { texto: a.texto, commit: valorada(a.commit) }; }
         const apartada = (commit) => (visto ? null : conLoEscrito(J, c, { texto: "Apartada", commit }));
         if (c.fuente === "visual") {
           if (visto) return { texto: `Visto${pulgar}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
@@ -1756,6 +1819,7 @@
     function decidir(J, c, texto, commit, accion, inverso) {
       const claves = clavesDe(c); // un grupo oculta todas sus preguntas a la vez (y las devuelve a la vez al deshacer)
       if (claves.some((k) => E.ocultas.has(k))) return; // la misma carta no sale dos veces
+      if (accion !== "mas-tarde" && faltaDictado(J, c)) return;
       vozCancelar(J, ""); // contesta el usuario: lo que la voz tenía retenido se cancela y solo se envía lo suyo
       if (J.vozHecha) { clearTimeout(J.vozHecha.t); J.vozHecha = null; } // y su «Deshacer» pasa a ser el único a la vista
       J.ocupada = true; // y un segundo toque seguido no contesta la carta que entra
@@ -2308,7 +2372,7 @@
     // Lo que las extensiones usan de aquí: el estado, los ayudantes de pantalla y los pasos de contestar. Se arma antes del primer pintado
     // (la sección y la pestaña se registran justo debajo): así los tipos y la valoración de una extensión ya valen al dibujar las primeras cartas.
     const ctx = {
-      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
+      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, faltaDictado, abrirCuadro, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
       vivas: (lista) => (lista || []).filter((x) => !E.ocultas.has(x.key)).length,
       enEmpresa: (lista, id) => (lista || []).filter((x) => !E.ocultas.has(x.key) && Z.deEmpresa(x, id)).length,
       empresasDe: (lista) => [...new Set((lista || []).flatMap((x) => [x.scope, ...(x.scopes || [])]).filter((s) => s && s !== "*"))],
@@ -2317,7 +2381,7 @@
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
-    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, opcional?, escrito?, falta? }`
+    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`, `noPreguntar`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {
