@@ -95,7 +95,11 @@ const res = { errores: [] };
   await escribir(p, "Informe de ventas", "Falta el gráfico");
   const antes = await post(p, "Informe de ventas").getAttribute("data-key");
   nueva = true;
-  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  // el sondeo ve un cambio en las tareas y la app vuelve a pedir las cartas
+  await p.route("**/api/cambios*", async (r) => {
+    const real = await r.fetch(), j = await real.json();
+    await r.fulfill({ response: real, json: { ...j, cambios: [...(j.cambios || []), ["tasks", "PRJ-1"]] } });
+  });
   await p.waitForFunction((k) => ![...document.querySelectorAll(".cj-post:not(.sale)")].some((x) => x.dataset.key === k), antes, { timeout: 30000 }).catch(() => null);
   res.cambio = antes !== await post(p, "Informe de ventas").getAttribute("data-key");
   if (await p.locator(".cj-hoja").count()) await p.click(".cj-hoja-x");
@@ -111,6 +115,10 @@ const res = { errores: [] };
   await p.evaluate((k) => window.SBCARTAS.abrir(k), await post(p, "¿Qué tamaño?").getAttribute("data-key"));
   await p.locator(".cj-juego .cj-comentar").click();
   await p.waitForTimeout(900);
+  await p.click(".cj-hoja-x"); // y de vuelta en el Feed, igual
+  await p.keyboard.press("Escape");
+  await p.locator(".cj-juego").waitFor({ state: "detached" });
+  await post(p, "¿Qué tamaño?").locator(".cj-comentar").click();
   const respuesta = envio(p, "/responder");
   await p.click(".cj-hoja .c-enviar");
   const mandado = (await respuesta).postDataJSON();
