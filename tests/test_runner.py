@@ -550,8 +550,9 @@ def test_los_ajustes_de_claude_de_la_config_van_en_cada_run(cfg: Config, tmp_pat
     antes = _settings(_argv(cfg, tmp_path, resume=False))
     con = cfg.model_copy(update={"claude_settings": fichero})
     ahora = _settings(_argv(con, tmp_path, resume=False))
-    assert set(antes) == {"permissions"}
-    assert set(ahora) == {"permissions", "disableClaudeAiConnectors", "skillOverrides"}
+    assert set(antes) == {"permissions", "hooks"}  # `hooks`: las guardas de git propias
+    assert set(ahora) == {*antes, "disableClaudeAiConnectors", "skillOverrides"}
+    assert ahora["hooks"] == antes["hooks"]  # los del fichero no entran
     assert ahora["disableClaudeAiConnectors"] is True
     assert ahora["skillOverrides"] == {"docx": "name-only"}
     assert ahora["permissions"]["allow"] == antes["permissions"]["allow"]
