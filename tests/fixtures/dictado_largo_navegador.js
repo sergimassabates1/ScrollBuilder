@@ -57,6 +57,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     await p.setViewportSize({ width: 1280, height: 900 });
     await p.click(`${MOD} > summary`);
+    await p.locator(`${MOD} .c-concreto > summary`).click();
     const otro = p.locator(`${MOD} .c-modelos [data-modelo]:not(.on):not([disabled])`).last();
     out.tocado = (await otro.evaluate((e) => e.firstChild.textContent)).trim();
     await otro.click();
