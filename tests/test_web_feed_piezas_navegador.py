@@ -40,6 +40,8 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert res["recordatorio"] == 1
     assert res["pulgares"] == 2
+    assert res["campos"] == 0 and res["cerrada"] == 0
+    assert res["cuadro"]["enviar"] and res["cuadro"]["cabe"] and res["cuadro"]["equis"] >= 44
     assert res["envia"] == "Enviar y cerrar"
     assert res["desnivel"] <= 2
     assert res["hoja"] <= 1

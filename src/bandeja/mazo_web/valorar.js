@@ -128,20 +128,15 @@
       });
       no.addEventListener("click", () => { st.nota = st.nota === 1 ? 0 : 1; v.repintarResp(); });
       const out = [h("div", { class: "val-fila", role: "group", "aria-label": "Valorar" }, si, no)];
-      if (st.nota === 1) {
-        const campo = campoComentario();
-        campo.value = st.comentario || "";
-        campo.addEventListener("input", () => { st.comentario = campo.value; });
-        out.push(campo);
-      }
       for (const r of rs) {
-        // Con «No me gusta» puesto, «Visto» es el que envía el comentario: lo dice.
-        const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}`, type: "button", "data-resp": r.id }, r.id === "visto" && st.nota === 1 ? "Enviar y cerrar" : r.label);
+        // Con «No me gusta» y algo escrito, «Visto» es el que envía el comentario: lo dice.
+        const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}`, type: "button", "data-resp": r.id }, r.id === "visto" && st.nota === 1 && st.comentario ? "Enviar y cerrar" : r.label);
         b.addEventListener("click", () => ctx.responder(J, c, r, b));
         out.push(b);
       }
       return out;
     },
+    comentario(st, texto) { st.comentario = texto.slice(0, 280); }, // lo que se escribe al tocar el bocadillo
     guardar(ctx, c, st, seguir) {
       if (!st.nota && !st.habia) return Promise.resolve();
       const que = queDe(c);

@@ -18,6 +18,22 @@ async function entrar(b, w, h, roto) {
   return { ctx, p, errores };
 }
 
+// «Ver más» va dentro de la lámina que despliega: ¿está en ella, entero y sin nada encima?
+const verMas = async () => {
+  const o = [];
+  for (const l of document.querySelectorAll(".cj-post:not(.abierto) .cj-lamina")) {
+    l.scrollIntoView({ block: "center" });
+    await new Promise((ok) => setTimeout(ok, 50));
+    const b = l.querySelector(".cj-post-mas");
+    if (!b) { o.push(false); continue; }
+    if (b.hidden) continue; // cabe todo
+    const m = b.getBoundingClientRect(), c = l.getBoundingClientRect();
+    const e = document.elementFromPoint((m.left + m.right) / 2, (m.top + m.bottom) / 2);
+    o.push((m.top >= c.top && m.bottom <= c.bottom && e === b) || JSON.stringify([l.closest(".cj-post").className, m, c, e && e.className]));
+  }
+  return o;
+};
+
 (async () => {
   const b = await chromium.launch();
   // 1) sin nada apartado ni llamada, el «⋯» de la barra no se ve; al dejar una carta para luego, sí
@@ -49,7 +65,7 @@ async function entrar(b, w, h, roto) {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
     // en una pantalla baja, un post plegado no se sale de su alto: el siguiente taparía «Comentar»
-    r.seSalen = [];
+    r.seSalen = []; r.verMas = [];
     for (const [an, al] of w < 500 ? [[390, 568], [375, 568]] : [[844, 390], [1280, 390]]) {
       await p.setViewportSize({ width: an, height: al });
       await p.waitForTimeout(500);
@@ -62,9 +78,13 @@ async function entrar(b, w, h, roto) {
         }
         return o;
       }, `${an}x${al}`));
+      r.verMas.push(...await p.evaluate(verMas));
+      await p.screenshot({ path: `${OUT}/ver-mas-${an}x${al}.png` });
     }
     await p.setViewportSize({ width: w, height: h });
-    await p.waitForTimeout(300);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: `${OUT}/ver-mas-${w}.png` });
+    r.verMas.push(...await p.evaluate(verMas));
     if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
       await p.locator(".cj-post .cj-menu-b").first().click();
       await p.locator(".cj-post .cj-menu-l > .cj-bar-b:visible", { hasText: "Más tarde" }).first().click();

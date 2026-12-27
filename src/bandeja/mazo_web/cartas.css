@@ -267,6 +267,15 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-hoja-t.cj-mal{color:var(--peligro-texto)}
 .cj-cuota{display:grid;grid-template-columns:minmax(0,1fr) 86px 14px;gap:8px;align-items:center;font-size:var(--letra-2)}
 .cj-pct{box-sizing:border-box;width:86px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);color:var(--text);font:var(--letra-2)/1.2 var(--font);text-align:right}
+/* el cuadro de comentar: el del chat, con su ✕ */
+.cj-hoja-cab{display:flex;align-items:center;justify-content:space-between;gap:var(--e2);margin:calc(-1*var(--e2)) calc(-1*var(--e2)) 0 0}
+.cj-hoja-x{flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--muted)}
+.cj-hoja .c-form{width:100%;box-sizing:border-box;margin:0}
+.cj-hoja .c-form.multi .voz-ctl,.cj-hoja .c-form.multi .voz-texto+.c-enviar{margin-left:auto}
+.cj-hoja .c-enviar{color:var(--on-accent)}
+.cj-hoja .c-form.vacio .c-enviar{color:var(--faint)}
+.cj-hoja .c-form .cj-adj[hidden]{display:none}
+.cj-post .cj-post-pie>.cj-comentar.con{color:var(--accent)}
 .cj-hoja-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cj-hoja-acts .cj-r{flex:1 1 auto;min-height:44px}
 .cj-horas{display:flex;flex-direction:column;gap:8px}
@@ -491,7 +500,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
 .cj-portada-abrir img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
 .cj-portada.alta .cj-portada-abrir img{object-fit:contain;object-position:50% 50%}
-.cj-portada-origen{position:absolute;top:10px;left:10px;pointer-events:none}
+.cj-portada-origen{position:absolute;bottom:var(--e2);right:var(--e2);pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
 
@@ -523,10 +532,6 @@ body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-b
   .cj-post-pie{justify-content:flex-start;gap:var(--e4)}
 }
 
-/* Voz o texto en la hoja de comentario */
-.cj-modos{display:inline-flex;gap:0;align-self:flex-start;border:1px solid var(--line);border-radius:var(--radio-pildora);overflow:hidden}
-.cj-modo{min-height:40px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;font-size:var(--letra-2);font-weight:500;color:var(--muted)}
-.cj-modo.on{background:var(--accent);color:var(--on-accent)}
 /* Un PDF (se abre en el visor) o un enlace (en otra pestaña) en el Mazo: su portada entera. */
 button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-portada .vis-portada,.cj-medio-c .vis-portada{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;min-height:120px;padding:16px;text-align:center;text-decoration:none;color:var(--text);overflow-wrap:anywhere}
@@ -623,9 +628,14 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-lamina .cj-hnd{display:flex;flex-direction:column;gap:0;font-size:var(--letra-2)}
 .cj-lamina .cj-hnd dt{padding:0;font-size:var(--letra-1)}
 .cj-lamina .cj-hnd dd+dt{margin-top:var(--e2)}
-.cj-post:not(.abierto) .cj-lamina.corta{cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
+/* «Ver más», dentro de la lámina: sobre el fundido si está recortada; si no, al final */
+.cj-post .cj-lamina>.cj-post-mas{align-self:flex-start}
+.cj-post:not(.abierto) .cj-lamina.corta{cursor:pointer}
+.cj-post:not(.abierto) .cj-lamina.corta>.cj-post-mas{position:absolute;inset:auto 0 0;padding:var(--e4) var(--e3) var(--e2);text-align:left;background:linear-gradient(transparent,var(--bg) 50%)}
 .cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
-.cj-post.muy-apretado:not(.abierto) .cj-lamina{display:none} /* sin sitio ni para eso: sale con «Ver más» */
+/* sin sitio ni para eso: queda solo el enlace */
+.cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
+.cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}

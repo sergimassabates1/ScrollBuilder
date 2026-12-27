@@ -1,5 +1,5 @@
 // La carta «Resultado» del Feed: lo que pediste y Claude ya entregó, con «Aceptar» y «Rehacer».
-// El primer «Rehacer» abre el campo del comentario; el segundo lo manda. Lo carga `cartas.js`; sus datos
+// «Rehacer» abre el cuadro del comentario; enviarlo la manda a rehacer. Lo carga `cartas.js`; sus datos
 // son `resultados` de `/api/bandeja`. textContent siempre.
 "use strict";
 
@@ -17,28 +17,24 @@
       return { texto, commit: (s) => ctx.apiSeguro(ruta(c.dato.id), { cuerpo: { accion, entrega: c.dato.entrega, ...(comentario ? { comentario } : {}) }, etiqueta: "Respuesta", texto: comentario, seguir: s }).then((r) => { borradores.delete(c.dato.id); return r; }) };
     }
 
-    function abrirCampo(J, c, st, v) {
-      st.rehacer = true;
-      v.repintarResp();
-      const caja = v.el.querySelector(".cj-rehacer");
-      if (caja) { caja.focus(); caja.scrollIntoView({ block: "nearest" }); }
+    // «Rehacer» y el bocadillo abren el mismo cuadro: lo escrito es opcional y enviarlo la manda a rehacer.
+    function abrirCampo(ctx, J, c, st, v) {
+      ctx.abrirCuadro(J, v, {
+        titulo: "Rehacer", ayuda: "Qué cambiarías (opcional)", etiqueta: "Qué cambiarías (opcional)", enviar: "Mandar a rehacer",
+        valor: st.comentario, max: 280, opcional: true,
+        guardar: (texto) => { st.comentario = texto; },
+        alEnviar: () => { ctx.cerrarHoja(); ctx.responder(J, c, { id: "rehacer" }, null); return ""; },
+      });
     }
 
     function botones(ctx, J, c, st, v) {
       const { h } = ctx;
-      if (st.comentario === undefined && borradores.has(c.dato.id)) { st.comentario = borradores.get(c.dato.id); st.rehacer = true; }
+      if (st.comentario === undefined && borradores.has(c.dato.id)) st.comentario = borradores.get(c.dato.id);
       const si = h("button", { class: "cj-r pri", type: "button", "data-resp": "aceptar" }, "Aceptar");
       si.addEventListener("click", () => ctx.responder(J, c, { id: "aceptar" }, si));
-      const no = h("button", { class: "cj-r", type: "button", "data-resp": "rehacer" }, st.rehacer ? "Mandar a rehacer" : "Rehacer");
-      no.addEventListener("click", () => { if (st.rehacer) ctx.responder(J, c, { id: "rehacer" }, no); else abrirCampo(J, c, st, v); });
-      const out = [h("div", { class: "cj-pulgares" }, si, no)];
-      if (st.rehacer) {
-        const ta = h("textarea", { class: "cj-ta cj-rehacer", rows: "2", maxlength: "280", placeholder: "Qué cambiarías (opcional)", "aria-label": "Qué cambiarías (opcional)" });
-        ta.value = st.comentario || "";
-        ta.addEventListener("input", () => { st.comentario = ta.value; });
-        out.push(ta);
-      }
-      return out;
+      const no = h("button", { class: "cj-r", type: "button", "data-resp": "rehacer" }, "Rehacer");
+      no.addEventListener("click", () => { if (!J.hoja && !J.ocupada) abrirCampo(ctx, J, c, st, v); });
+      return [h("div", { class: "cj-pulgares" }, si, no)];
     }
 
     api.tipo({
@@ -56,7 +52,7 @@
         izquierda: "Abandonar un encargo se hace con su botón.",
         vivo: (c) => (c.dato && c.dato.enlace) || "",
         dom: (ctx, J, c, st, v) => botones(ctx, J, c, st, v),
-        comentar: (_ctx, J, c, st, v) => abrirCampo(J, c, st, v),
+        comentar: (ctx, J, c, st, v) => abrirCampo(ctx, J, c, st, v),
         accion: (ctx, J, c, r, _nota, st) => {
           if (r.id === "aceptar") return enviar(ctx, c, "aceptar", st, "Aceptado");
           return enviar(ctx, c, "rehacer", st, c.dato.retoma ? "A rehacer · Claude la retoma" : "A rehacer · queda pendiente: Claude no la retoma sola");
