@@ -5,12 +5,14 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: una tarjeta pequeña que se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
-
+- **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: una tarjeta pequeña dentro del Feed, que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
+- **Conectar LinkedIn o X:** la dirección de vuelta se sigue viendo (y se copia) después de guardar las claves.
+- **Lanza tu Marca, «Cifras»:** la frase del tema que más visitas trae ya no contradice las barras cuando un tema tiene menos de 3 publicaciones.
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
 - **El Feed, con el estilo del resto de la app.** Fondo liso, títulos más pequeños y mucho más aire. Las opciones son una encuesta, el detalle va en una lámina y lo sencillo se contesta con un símbolo (✓ hecho, ✕ ahora no, 👍 aceptar, ↻ rehacer). Ir a la conversación, dejarlo para más tarde o descartarlo está en el «⋯» de arriba a la derecha de cada carta. Las preguntas dentro del Chat se ven igual que en el Feed.
+- **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
@@ -32,7 +34,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 Si vienes de la 0.8.0 o anterior, mira también «Revisa al actualizar» de la 0.9.0, más abajo.
 
-- **La vista «Bandeja» ya no está en el móvil si usas el Feed** (en el ordenador ya no estaba): era la misma lista dos veces. Todo lo que espera tu respuesta llega al Feed. Lo pospuesto está en el «⋯» del Feed; lo que está en marcha, en «En directo»; lo que solo puedes hacer tú, en «En directo» › «Te esperan a ti»; y «Avisarme en este dispositivo», en Ajustes. Los avisos del móvil abren su carta en el Feed, y si le pides «la Bandeja» a la llamada de voz, abre el Feed. Sin el Feed (no instalado, apagado o si no carga), «Bandeja» sigue como antes.
+- **La vista «Bandeja» ya no está en el móvil si usas el Feed** (en el ordenador ya no estaba): era la misma lista dos veces. Todo lo que espera tu respuesta llega al Feed. Lo pospuesto está en el «⋯» del Feed; lo que está en marcha, en «En directo»; lo que solo puedes hacer tú, en «En directo» › «Te esperan a ti»; y «Avisarme en este dispositivo», en Ajustes. Al tocar un aviso se abre su carta en el Feed, y si le pides «la Bandeja» a la llamada de voz, abre el Feed. Sin el Feed (no instalado, apagado o si no carga), «Bandeja» sigue como antes.
 - **El Feed ya no tiene «Ver montones» en su «⋯».** Se ve siempre como una lista que se desliza, aunque antes hubieras elegido los montones.
 - **La vista «Autonomía» no sale sola** en una instalación que ya tienes: añade `"bandeja.autonomia_ext:extension"` a `extensiones` en tu `config.toml` y reinicia.
 - **Una pregunta que Claude deja escrita, sin botones, ya no frena su tarea automática** (tareas automáticas, apagadas de serie): la tarea puede arrancar aunque no la hayas contestado. Si quieres que espere, pausa la tarea o el proyecto.
@@ -294,7 +296,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Modelos, en una sola pantalla corta:** por cada tarea eliges con qué corre y a qué pasa si se agota, o lo cambias para todas a la vez. Se guarda solo, con «Deshacer». Si Claude llega a su límite, las conversaciones nuevas empiezan con la secundaria (OpenCode o un modelo de tu equipo); las que ya estaban en Claude lo esperan. De serie no hay secundaria. **Revisa al actualizar:** ya no se eligen modelos por proyecto; si tenías, siguen valiendo hasta que pulses «Usar estos en todos». Si un tipo tenía una lista de más de dos modelos de OpenCode, se conserva entera hasta que lo cambies.
 - **Plugins:** dos nuevos, «Legal España» y «Abogado del diablo»; «Caza Competidores» compara y dice si hay hueco, y «Cuentas Claras» hace cuentas en el chat. Las skills nuevas de estos dos hay que aceptarlas; «Cuentas Claras», si lo instalaste desde una carpeta, vuelve a instalarlo para tenerlas. Tus datos no cambian.
 - **Claude ya no puede saltarse tus límites desde `bandeja tablero`:** las conversaciones y su gasto (`runs`, `sessions`) son de solo lectura, y los permisos concedidos y los ajustes de GitHub (`config/permisos`, `config/git`) solo se cambian en Ajustes. **Revisa al actualizar:** si un script tuyo escribía ahí, ahora se rechaza; `bandeja tablero importar` solo restaura esos datos en una instalación sin conversaciones.
-- **El respaldo ya no se atasca** si su repositorio cambió en GitHub: une los cambios solo y, si chocan, no toca nada. Mientras falle, el aviso al móvil se repite cada día en vez de salir una sola vez.
+- **El respaldo ya no se atasca** si su repositorio cambió en GitHub: une los cambios solo y, si chocan, no toca nada. Mientras falle, el aviso se repite cada día en vez de salir una sola vez.
 - **Integraciones:** la comparativa de calidad y precio (imágenes y código) se ve directamente en la página, con pestañas.
 **Qué cambia para ti, en corto**
 - **Codex:** con tu suscripción de ChatGPT, como principal o secundaria en Conversación y Resúmenes, o eligiéndolo en el chat.
