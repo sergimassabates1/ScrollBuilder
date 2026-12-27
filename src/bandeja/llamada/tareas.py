@@ -587,10 +587,12 @@ def posponer_tarea(store: Store, body: dict[str, Any], ahora: datetime) -> dict[
     tid, t, version = r
     if "hasta" in body:  # el «deshaz»: la fecha exacta de antes, o ninguna
         hasta = _instante(body["hasta"])
-        if body["hasta"] is not None and (hasta is None or hasta - ahora > timedelta(days=366)):
+        if body["hasta"] is not None and hasta is None:
             return {"ok": False, "texto": "Esa fecha no vale."}
         if hasta is not None and hasta <= ahora:
             hasta = None  # aquella fecha ya pasó
+        elif hasta is not None:  # apartada de antes del tope de un año: vuelve a lo más lejos
+            hasta = min(hasta, ahora + bandeja.POSPUESTA_MAX)
         dicho = i18n.t("para cuando estaba")
     else:
         f = fecha_hablada(body.get("cuando"), ahora)
@@ -752,7 +754,10 @@ def _recuperar(store: Store, f: dict[str, Any], ahora: datetime) -> tuple[dict[s
         )
         orden = {
             "url": f"/api/tareas/{doc['id']}/posponer",
-            "body": {"if_version": nuevo["version"], "hasta": _iso(f["hasta"] or ahora)},
+            "body": {
+                "if_version": nuevo["version"],
+                "hasta": _iso(f["hasta"]) if f["hasta"] else None,
+            },
         }
         return orden, str(bandeja._item(nuevo)["key"])
     if not bandeja.restaurar(store, f["key"]):

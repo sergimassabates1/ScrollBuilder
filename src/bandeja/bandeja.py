@@ -1206,7 +1206,9 @@ def posponer(
             "lastAction": {
                 "at": at,
                 "by": "yo",
-                "summary": i18n.t("Pospuesta hasta {0}").format(_iso(hasta or ahora)),
+                "summary": i18n.t("Ya no está pospuesta")
+                if hasta is None
+                else i18n.t("Pospuesta hasta {0}").format(_iso(hasta)),
             },
         },
         if_version,

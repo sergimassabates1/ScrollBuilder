@@ -1210,7 +1210,7 @@ function renderRoleSheet(host){
 const hayFicha=()=>!!(openTask||openRole);
 function openTaskSheet(id){const r=hayFicha();openRole=null;openTask=id;renderSheet();navPush(r);}
 function openRoleSheet(id){const r=hayFicha();openTask=null;openRole=id;renderSheet();navPush(r);}
-function closeSheet(){descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
+function closeSheet(){const ae=document.activeElement; if(esFecha(ae)) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
 /* Cerrar con el botón, el fondo o Escape: si la ficha dejó su entrada en el historial, es lo mismo que atrás. */
 function cerrarFicha(){navAtras("o",closeSheet);}
 function copyText(txt){
@@ -1329,7 +1329,6 @@ document.addEventListener("change",e=>{
   const v=e.target.value;
   if(f==="title"){ const v1=v.replace(/\s+/g," ").trim(); if(!v1){e.target.value=t.title;toast("El título no puede quedar vacío");return;} if(v1!==t.title) editTask(t.id,{title:v1}); return; }
   if(f==="labels"){ const l=v.split(",").map(x=>x.trim()).filter(Boolean); if(l.join(",")!==(t.labels||[]).join(",")) editTask(t.id,{labels:l}); return; }
-  if((f==="start"||f==="due")&&document.activeElement!==e.target) guardarFecha(e.target);
 });
 /* Una fecha se guarda al salir del campo o con Intro: al teclear el año ya «vale» con la primera cifra (0002). */
 function guardarFecha(campo){

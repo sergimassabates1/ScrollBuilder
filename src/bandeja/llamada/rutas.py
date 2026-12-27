@@ -129,6 +129,26 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             [{"id": p.id, "nombre": p.nombre} for p in lista if p.en_tarjeta and p.disponible()]
         )
 
+    def permitido(proveedor: str) -> bool:
+        """¿Siguen la clave y el sí? Se lee del disco cada vez: se retira desde cualquier sitio."""
+        integ = integraciones()
+        return bool(integ.proveedor(proveedor).get("clave")) and bool(integ.consentido(proveedor))
+
+    @protegido(False)
+    async def live_permiso(request: Request) -> Response:
+        """Lo que la página pregunta durante una llamada directa (Gemini) y justo antes de
+        conectar."""
+        modelo = request.query_params.get("modelo") or "gemini"
+        proveedor = {
+            "gemini": "gemini",
+            "qwen": "qwen",
+            "openrouter": llamada_openrouter.INTEGRACION,
+        }.get(modelo)
+        if proveedor is None:
+            raise ValueError("modelo debe ser gemini, qwen u openrouter")
+        vigente = await asyncio.to_thread(permitido, proveedor)
+        return JSONResponse({"vigente": vigente}, headers={"Cache-Control": "no-store"})
+
     @protegido(True)
     async def live_token(request: Request) -> Response:
         body = await _cuerpo_opcional(request)
@@ -211,6 +231,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
                 llamada=llamada,
                 sesion=sesion or None,
                 consentido=consentido,
+                sigue=lambda: permitido("gemini"),
                 **entorno,
             )
         except SinConsentimiento as exc:
@@ -227,18 +248,21 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         """El puente con Qwen Omni Realtime. El ticket de un solo uso lo emitió `live_token` con
         el login; la clave de DashScope no sale del núcleo."""
         cfg_setup = llamada_qwen.canjear_ticket(ws.query_params.get("ticket") or "")
-        clave = integraciones().proveedor("qwen").get("clave")
-        if cfg_setup is None or not clave:
+        integ = integraciones()
+        clave = integ.proveedor("qwen").get("clave")
+        # El sí se puede retirar entre el ticket y la conexión, o durante la llamada.
+        if cfg_setup is None or not clave or not integ.consentido("qwen"):
             await ws.close(code=4401)
             return
         await ws.accept()
-        await llamada_qwen.puente(ws, cfg_setup, str(clave))
+        await llamada_qwen.puente(ws, cfg_setup, str(clave), vigente=lambda: permitido("qwen"))
 
     async def live_openrouter_ws(ws: WebSocket) -> None:
         """El puente con OpenRouter en directo, con el ticket de un solo uso de `live_token`."""
         dado = llamada_openrouter.canjear_ticket(ws.query_params.get("ticket") or "")
-        clave = integraciones().proveedor(llamada_openrouter.INTEGRACION).get("clave")
-        if dado is None or not clave:
+        integ = integraciones()
+        clave = integ.proveedor(llamada_openrouter.INTEGRACION).get("clave")
+        if dado is None or not clave or not integ.consentido(llamada_openrouter.INTEGRACION):
             await ws.close(code=4401)
             return
         await ws.accept()
@@ -248,7 +272,12 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             else None
         )
         await llamada_openrouter.puente(
-            ws, dado["setup"], str(clave), modelo=dado["modelo"], al_coste=al_coste
+            ws,
+            dado["setup"],
+            str(clave),
+            modelo=dado["modelo"],
+            al_coste=al_coste,
+            vigente=lambda: permitido(llamada_openrouter.INTEGRACION),
         )
 
     @protegido(True)
@@ -555,6 +584,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
     return [
         Route("/api/llamada/motores", motores),
         Route("/api/llamada/live/token", live_token, methods=["POST"]),
+        Route("/api/llamada/live/permiso", live_permiso),
         WebSocketRoute("/api/llamada/live/qwen", live_qwen_ws),
         WebSocketRoute(llamada_openrouter.RUTA_WS, live_openrouter_ws),
         Route("/api/llamada/live/eventos", live_eventos, methods=["POST"]),

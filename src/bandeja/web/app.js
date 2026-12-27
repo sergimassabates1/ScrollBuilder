@@ -680,6 +680,7 @@
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
     if (S.componiendo) return true; // un acento o un teclado asiático a medias: rehacer el campo lo estropea
+    if (seccionesOcupadas("directo")) return true; // un asa o un punto en la mano: repintar se lo quitaría
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
     return !!campoEnUso();
@@ -1175,7 +1176,7 @@
         return post(`/api/tareas/${encodeURIComponent(it.id)}/responder`, cuerpo, seguir);
       },
       tuDecides: (it, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/tu-decides`, conVersion(it, {}), seguir),
-      posponerTarea: (it, hasta, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/posponer`, conVersion(it, { hasta: hasta.toISOString() }), seguir),
+      posponerTarea: (it, hasta, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/posponer`, conVersion(it, { hasta: hasta ? hasta.toISOString() : null }), seguir), // null: que vuelva ya
       responderChat: async (it, texto, respuestas, seguir, adjuntos) => { await responderPregunta(it.session, it.id, texto, respuestas, seguir, adjuntos); },
       // un grupo de preguntas seguidas de una conversación se contesta con UN mensaje que cierra todas (`respondeA` con la lista de ids).
       responderGrupo: async (its, texto, respuestas, seguir, adjuntos) => { await responderPregunta(its[0].session, its.map((i) => i.id), texto, respuestas, seguir, adjuntos); },

@@ -377,7 +377,8 @@ class Ejecutor:
                 self.store,
                 doc["id"],
                 if_version=doc["version"],
-                hasta=_instante(body.get("hasta")),
+                # Una hora que ya pasó es «que vuelva ya»
+                hasta=h if (h := _instante(body.get("hasta"))) and h > ahora else None,
                 ahora=ahora,
             )
             return True

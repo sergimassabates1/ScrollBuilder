@@ -1,8 +1,8 @@
 // Una fecha tecleada entera, en «Otra fecha» de la Bandeja y en la ficha de una tarea: se envía una
 // sola vez, al salir o con Intro, y la que no vale se dice en pantalla.
-// Uso: node fechas_navegador.js <ruta de playwright> <url> <carpeta> <fecha AAAA-MM-DD>. Última línea: JSON.
+// Uso: node fechas_navegador.js <ruta de playwright> <url> <carpeta> <fecha AAAA-MM-DD> <fin nuevo de la ficha>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, manana] = [process.argv[3], process.argv[5]];
+const [base, manana, nuevoFin] = [process.argv[3], process.argv[5], process.argv[6]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -40,11 +40,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(600);
   enviado.splice(0);
 
-  // La ficha de la tarea: cada cifra del año no guarda; al salir, una vez.
+  // La ficha de la tarea, con un fin ya puesto: ningún paso intermedio se guarda; al salir, una vez.
   await p.locator('.row[data-open="T-1"]').click({ position: { x: 5, y: 5 } });
   const fin = p.locator('input[data-tf="due"]');
   await fin.click({ position: { x: 8, y: 8 } });
-  await p.keyboard.type(`${mes}${dia}${anio}`);
+  const [a2, m2, d2] = nuevoFin.split("-");
+  await p.keyboard.type(`${m2}${d2}${a2}`);
   await dormir(600);
   out.fichaTecleando = enviado.splice(0);
   await p.keyboard.press("Enter");

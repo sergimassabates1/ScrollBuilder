@@ -187,6 +187,14 @@ def test_posponer_tarea_fija_snooze_y_el_deshacer_devuelve_la_fecha_anterior(sto
     )
 
 
+def test_deshacer_de_una_pospuesta_de_mas_de_un_ano_vuelve_a_lo_mas_lejos(store: Store) -> None:
+    _tarea(store, "ABC-8", snoozeUntil="2030-01-01T09:00:00Z")
+    r = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "el lunes"}, AHORA)
+    assert tareas.posponer_tarea(store, r["deshacer"]["body"], AHORA)["ok"]
+    hasta = store.get("tasks", "ABC-8")["data"]["snoozeUntil"]  # type: ignore[index]
+    assert hasta == (AHORA + timedelta(days=366)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def test_apartadas_y_volver_recuperan_lo_que_se_dejo_para_luego(store: Store) -> None:
     """Una pregunta de tarea dejada para luego sale de «apartadas» y `volver` la recupera."""
     _tarea(

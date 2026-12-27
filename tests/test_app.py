@@ -344,6 +344,12 @@ def test_posponer_no_admite_una_fecha_que_no_sea_futura_y_una_mala_no_tumba_la_b
     assert "T-1" in [i["id"] for i in r.json()["preguntas"]]
     # y el «deshaz» (`null`) la quita
     assert c.post(ruta, json={"if_version": 2, "hasta": None}, headers=h).status_code == 200
+    tarea = store.get("tasks", "T-1")["data"]
+    assert "snoozeUntil" not in tarea and tarea["lastAction"]["summary"] == "Ya no está pospuesta"
+    # Una pestaña con la web de antes manda «ahora» para traerla ya: también la quita.
+    store.update("tasks", "T-1", {"snoozeUntil": "2999-01-01T09:00:00Z"}, 3)
+    ahora = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
+    assert c.post(ruta, json={"if_version": 4, "hasta": ahora}, headers=h).status_code == 200
     assert "snoozeUntil" not in store.get("tasks", "T-1")["data"]
 
 

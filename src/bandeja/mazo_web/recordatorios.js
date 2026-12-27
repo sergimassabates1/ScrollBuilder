@@ -86,7 +86,7 @@
         descartar: (ctx, J, c) => cerrar(ctx, c, "descartar", "Descartada"),
         masTarde,
         // en «Pospuestas»: traerlo ya o descartarlo
-        traer: (ctx, x) => ctx.E.c.posponerTarea(x, new Date()),
+        traer: (ctx, x) => ctx.E.c.posponerTarea(x, null),
         descartarPospuesta: (ctx, x, post) => post(ruta(x.id, "descartar"), { if_version: x.version }),
       },
     });

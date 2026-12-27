@@ -17,7 +17,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from concurrent.futures import CancelledError, ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Any, Protocol
@@ -55,6 +55,7 @@ from bandeja import (
     directo,
     directo_concurrencia,
     directo_mandos,
+    directo_semana,
     directo_web,
     equipo,
     fichas,
@@ -890,8 +891,11 @@ def crear_app(
         body = await _json(request)
         valor = body.get("hasta", "")  # null: que vuelva ya
         hasta = None if valor is None else _instante(str(valor))
+        ahora = _ahora()
+        if hasta is not None and timedelta() <= ahora - hasta <= timedelta(minutes=5):
+            hasta = None  # una pestaña con la web de antes manda «ahora» para traerla ya
         doc = bandeja.posponer(
-            store, request.path_params["id"], if_version=_version(body), hasta=hasta, ahora=_ahora()
+            store, request.path_params["id"], if_version=_version(body), hasta=hasta, ahora=ahora
         )
         return JSONResponse(doc)
 
@@ -2129,6 +2133,7 @@ def crear_app(
         *directo_web.rutas(nucleo),
         *directo_mandos.rutas(nucleo),
         *directo_concurrencia.rutas(nucleo),
+        *directo_semana.rutas(nucleo),
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
