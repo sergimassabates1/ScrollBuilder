@@ -396,3 +396,21 @@ def test_la_guarda_no_carga_pydantic() -> None:
         [sys.executable, "-I", "-c", codigo], capture_output=True, text=True, check=True
     )
     assert r.stdout.strip() == "False"
+
+
+@pytest.mark.parametrize(
+    "fichero", ["CLAUDE.md", "AGENTS.md", "docs/GEMINI.md", "a/b/SKILL.md", "claude.md"]
+)
+def test_lo_que_da_ordenes_a_los_agentes_va_por_pr(repo: Path, fichero: str) -> None:
+    assert _sube(repo, fichero)
+
+
+@pytest.mark.parametrize("orden", ["git push", "git push origin HEAD", "git push -u origin @"])
+def test_si_git_no_dice_la_rama_no_se_sube(repo: Path, orden: str) -> None:
+    (repo / ".git" / "refs" / "heads" / "main").write_text("basura\n")  # git contesta 128
+    motivo = git_push.evaluar(orden, str(repo))
+    assert motivo and "git ha fallado" in motivo
+
+
+def test_fuera_de_un_repo_git_falla_solo(tmp_path: Path) -> None:
+    assert git_push.evaluar("git push", str(tmp_path)) is None
