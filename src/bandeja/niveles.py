@@ -1,4 +1,4 @@
-"""Elegir por nivel (Máximo, Equilibrado, Rápido) y no por modelo.
+"""Elegir por nivel (de Mínimo a Máximo) y no por modelo.
 
 En cada nivel entra, como mucho, un modelo de cada suscripción: los que hacen un trabajo parecido
 son intercambiables, y gana la suscripción con más cuota libre para lo que le queda de plazo. Todo
@@ -19,12 +19,23 @@ from typing import Any
 
 from bandeja import i18n, uso
 
-# (id, nombre, para qué, nota mínima, nota tope, gasto máximo frente a Sonnet). Se afina aquí.
-NIVELES: tuple[tuple[str, str, str, float, float, float], ...] = (
-    ("rapido", "Rápido", "Para lo sencillo: resumir, buscar, cambios pequeños", 1500, 1750, 0.4),
-    ("medio", "Equilibrado", "Para el día a día", 1700, 1800, 2.0),
-    ("maximo", "Máximo", "Para lo difícil: arquitectura, fallos raros", 1800, 1e9, 1e9),
+# (id, nombre, para qué, nota mínima, nota tope, gasto máximo frente a Sonnet, esfuerzo).
+# Esfuerzo "tope": el mismo modelo que en Alto, pensando todo lo que admite.
+NIVELES: tuple[tuple[str, str, str, float, float, float, str], ...] = (
+    ("minimo", "Mínimo", "Para lo mecánico: resumir, ordenar, buscar", 1500, 1650, 0.4, ""),
+    ("rapido", "Rápido", "Para cambios pequeños y dudas rápidas", 1650, 1720, 0.6, ""),
+    ("medio", "Medio", "Para el día a día", 1720, 1800, 2.0, ""),
+    ("alto", "Alto", "Para lo difícil: arquitectura, fallos raros", 1800, 1e9, 1e9, ""),
+    ("maximo", "Máximo", "Lo mejor que hay, pensando a fondo. Gasta mucho", 1800, 1e9, 1e9, "tope"),
 )
+# De quién es cada modelo, por cómo empieza su nombre: el logo que lleva en la web.
+MARCAS = {
+    "opus": "claude", "sonnet": "claude", "haiku": "claude", "fable": "claude", "claude": "claude",
+    "gpt": "openai", "kimi": "kimi", "deepseek": "deepseek", "minimax": "minimax", "mimo": "xiaomi",
+    "qwen": "qwen", "gemini": "gemini", "glm": "zai", "hy": "tencent", "muse": "meta",
+    "mistral": "mistral",
+}  # fmt: skip
+EN_EL_GLOBO = 5
 _HORAS = {"five_hour": 5, "rolling": 5, "weekly": 168, "thirty_day": 720, "monthly": 720}
 # https://opencode.ai/docs/zen (2026-12-27): «zero-retention policy and does not use your data for
 # model training». Uno nuevo entra aquí solo tras leerlo ahí.
@@ -74,15 +85,56 @@ def cuota(ventanas: Sequence[Mapping[str, Any]], ref: str, ahora: datetime) -> d
     }
 
 
-def _mejor(fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]) -> Mapping[str, Any] | None:
-    _, _, _, desde, hasta, tope = nivel
+def marca(ref: str) -> str:
+    nombre = ref.rpartition("/")[2]
+    return next((v for k, v in MARCAS.items() if nombre.startswith(k)), "")
+
+
+def _caben(fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]) -> list[Mapping[str, Any]]:
+    """Los que entran en el nivel, del mejor al peor."""
+    _, _, _, desde, hasta, tope, _ = nivel
     caben = [
         m
         for m in fichas
         if m.get("calidad") and m.get("gasto") and desde <= m["calidad"] < hasta
         if m["gasto"] <= tope
     ]
-    return max(caben, key=lambda m: (m["calidad"], -m["gasto"]), default=None)
+    return sorted(caben, key=lambda m: (-m["calidad"], m["gasto"]))
+
+
+def _elegido(
+    fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]
+) -> tuple[Mapping[str, Any], str] | None:
+    """El modelo de una suscripción en un nivel y con qué esfuerzo ("" es el de siempre)."""
+    if caben := _caben(fichas, nivel):
+        niveles = caben[0].get("esfuerzos") or []
+        return caben[0], niveles[-1] if nivel[6] and niveles else ""
+    if nivel[0] == "rapido":  # quien no tiene uno intermedio: el de Medio, pensando poco
+        medio = _caben(fichas, next(n for n in NIVELES if n[0] == "medio"))
+        if medio and "low" in (medio[0].get("esfuerzos") or []):
+            return medio[0], "low"
+    return None
+
+
+def _en_el_nivel(
+    grupos: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...], opciones: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Lo que enseña el globo: los que se pueden usar en ese nivel, sin repetir, y cuántos más."""
+    vistos = {
+        o["ref"].rpartition("/")[2]: {k: o[k] for k in ("ref", "nombre", "marca", "esfuerzo")}
+        for o in opciones
+    }
+    fichas = [
+        m for g in grupos if g["acceso"] == "suscripcion" for m in _caben(g["modelos"], nivel)
+    ]
+    for m in sorted(fichas, key=lambda m: -m["calidad"]):
+        ref = str(m["ref"])
+        vistos.setdefault(
+            ref.rpartition("/")[2],
+            {"ref": ref, "nombre": m["nombre"], "marca": marca(ref), "esfuerzo": ""},
+        )
+    lista = list(vistos.values())
+    return {"modelos": lista[:EN_EL_GLOBO], "mas": max(0, len(lista) - EN_EL_GLOBO)}
 
 
 def _gratis(grupos: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]) -> dict[str, Any] | None:
@@ -93,7 +145,7 @@ def _gratis(grupos: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]) -> dict
         for m in g["modelos"]
         if m.get("calidad")
     }
-    _, _, _, desde, hasta, _ = nivel
+    desde, hasta = nivel[3], nivel[4]
     out: list[tuple[float, dict[str, Any]]] = []
     for g in grupos:
         if g["id"] != "opencode":
@@ -119,14 +171,17 @@ def calcular(
         for g in grupos:
             if g["acceso"] != "suscripcion":
                 continue
-            m = _mejor(g["modelos"], nivel)
-            if m is None:
+            elegido = _elegido(g["modelos"], nivel)
+            if elegido is None:
                 continue
+            m, esfuerzo = elegido
             ventanas = (fichas.get(str(g["id"])) or {}).get("ventanas") or []
             opciones.append(
                 {
                     "ref": m["ref"],
                     "nombre": m["nombre"],
+                    "marca": marca(str(m["ref"])),
+                    "esfuerzo": esfuerzo,
                     "grupo": g["id"],
                     "suscripcion": g["nombre"],
                     "calidad": m["calidad"],
@@ -148,7 +203,8 @@ def calcular(
                 "nombre": i18n.t(nivel[1]),
                 "para": i18n.t(nivel[2]),
                 "opciones": opciones,
-                "gratis": _gratis(grupos, nivel),
+                "gratis": None if nivel[6] else _gratis(grupos, nivel),
+                **_en_el_nivel(grupos, nivel, opciones),
             }
         )
     return salida
