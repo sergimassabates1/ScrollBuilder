@@ -28,6 +28,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **El Feed, con el estilo del resto de la app.** Fondo liso, títulos más pequeños y mucho más aire. Las opciones son una encuesta, el detalle va en una lámina y lo sencillo se contesta con un símbolo (✓ hecho, ✕ ahora no, 👍 aceptar, ↻ rehacer). Ir a la conversación, dejarlo para más tarde o descartarlo está en el «⋯» de arriba a la derecha de cada carta. Las preguntas dentro del Chat se ven igual que en el Feed.
 - **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
+- **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
+- **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
