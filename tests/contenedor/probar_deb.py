@@ -37,6 +37,53 @@ RUN mkdir -p .local/bin && cp /src/claude .local/bin/claude
 LANZADOR = "/usr/lib/scrollbuilder/launch"
 
 
+# Como el `claude` de npm: un script de node. Sin sesión hasta que se ejecuta `auth login`.
+CLAUDE_NODE = "#!/usr/bin/env node\n"
+NODE = """#!/bin/sh
+shift
+case "$*" in
+  "auth login") touch "$HOME/.sesion" ;;
+  "auth status") if [ -f "$HOME/.sesion" ]; then echo '{"loggedIn": true}'; fi ;;
+esac
+"""
+
+
+def pasos_finales(cont: str, uv: str, donde: str) -> None:
+    """Con uv ya puesto y Claude sin sesión: las órdenes que enseña, tal cual en otra terminal."""
+    print(f"== Claude Code en {donde}", flush=True)
+    docker("rm", "-f", cont)
+    docker("run", "-d", "--init", "--name", cont, "bandeja-deb", "sleep", "1800")
+    docker("cp", uv, f"{cont}:/usr/local/bin/uv")
+
+    def sh(orden: str) -> tuple[int, str]:
+        return docker("exec", cont, "sh", "-c", orden)
+
+    sh(
+        f"rm .local/bin/claude; mkdir -p {donde} && cp /src/claude-node {donde}/claude && "
+        f"cp /src/node {donde}/node && chmod 755 {donde}/*"
+    )
+    if ".nvm" in donde:  # solo lo pone .bashrc, y ejecutarlo deja rastro
+        sh(f"echo 'touch ~/perfil; PATH=\"$HOME/{donde}:$PATH\"' > .bashrc")
+    else:  # node, del sistema
+        docker("exec", "-u", "root", cont, "sh", "-c", f"mv {donde}/node /usr/local/bin/node")
+    t = Terminal(cont, f"BANDEJA_REPO=file:///src/repo {LANZADOR} --setup")
+    if t.leer(re.compile("on-device dictation"), 120):
+        os.write(t.fd, b"n\r")
+    t.leer(re.compile("Press Enter to close"), 300)
+    texto = t.texto()
+    ok("encuentra Claude Code", "not installed" not in texto and "not found" not in texto, texto)
+    _, s = sh("ls perfil")
+    ok("sin ejecutar el perfil", "No such file" in s, s)
+    pasos = re.findall(r"^  \d\. (.+?)\r?$", texto, re.M)
+    ok("enseña dos pasos: entrar y configurar", len(pasos) == 2, texto)
+    if len(pasos) != 2:
+        return
+    rc, s = docker("exec", "-t", cont, "bash", "-ic", pasos[0])
+    ok(f"en una terminal nueva: {pasos[0]}", rc == 0, s)
+    t = Terminal(cont, f"bash -ic '{pasos[1]}'")
+    ok(f"en una terminal nueva: {pasos[1]}", t.leer(re.compile("Web username"), 60), t.texto())
+
+
 def main() -> int:
     carpeta = Path(tempfile.mkdtemp(prefix="bandeja-deb-"))
     contexto, repo = carpeta / "ctx", carpeta / "ctx" / "repo"
@@ -62,7 +109,13 @@ def main() -> int:
             check=True,
         ).stdout.strip()
         shutil.copy2(deb, contexto / "scrollbuilder.deb")
-        for nombre, texto in (("terminal", TERMINAL), ("abrir", ABRIR), ("claude", CLAUDE)):
+        for nombre, texto in (
+            ("terminal", TERMINAL),
+            ("abrir", ABRIR),
+            ("claude", CLAUDE),
+            ("claude-node", CLAUDE_NODE),
+            ("node", NODE),
+        ):
             (contexto / nombre).write_text(texto, encoding="utf-8")
         (contexto / "Dockerfile").write_text(DOCKERFILE, encoding="utf-8")
         rc, s = docker("build", "-q", "-t", cont, str(contexto))
@@ -119,6 +172,11 @@ def main() -> int:
         sh(LANZADOR)
         _, s = sh("cat /tmp/terminal.log")
         ok("instalada y parada, sin systemd: la arranca en una terminal", "--serve" in s, s)
+
+        uv = shutil.which("uv")
+        assert uv
+        pasos_finales(cont, uv, ".nvm/versions/node/v22.1.0/bin")
+        pasos_finales(cont, uv, ".local/bin")
     finally:
         docker("rm", "-f", cont)
         docker("rmi", "-f", cont)

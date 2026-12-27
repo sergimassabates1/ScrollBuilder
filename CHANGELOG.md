@@ -12,7 +12,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **En el Feed, comentar es tocar el bocadillo.** Se abre el mismo cuadro del chat, con micro, y se cierra con la ✕ sin perder lo escrito; ya no hay campos de texto a la vista. «Ver más» está dentro de la tarjeta que despliega y los vídeos enseñan su primer fotograma.
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 - **El aviso de la prueba se ve desde el principio.** Con `scrollbuilder try`, la bienvenida tapaba la línea que dice qué se borra al cerrar.
-- **Paquete `.deb` para Ubuntu y Debian**, con enlace de descarga en `docs/instalacion.md`: pone Scroll Builder en el menú de aplicaciones y la primera vez instala el resto.
+- **Paquete `.deb` para Ubuntu y Debian**, con enlace de descarga en `docs/instalacion.md`: pone Scroll Builder en el menú de aplicaciones y la primera vez instala el resto. Encuentra Claude Code aunque lo tengas con nvm.
+- **Las órdenes que quedan al terminar de instalar valen tal cual** en una terminal nueva, aunque `~/.local/bin` no esté en tu PATH.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
