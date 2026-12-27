@@ -1674,7 +1674,8 @@
       const ui = uiDe(c);
       if (ui && ui.enviar) { await ui.enviar(ctx, J, c, accion); return; } // lo que no se deshace ni se retiene (un reparto)
       const valora = !!(ui && ui.valora);
-      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta", accion.inverso);
+      const leida = r.id === "visto" || r.id === "nomeimporta"; // apartar un aviso no es contestar una carta
+      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta", accion.inverso, leida);
     }
     // Un aviso de conversación que el usuario contesta sin decidir nada («Visto» o apartada): se registra y la carta sale del mazo,
     // sin mensaje a la conversación (cuesta un turno y no activa nada pendiente).
@@ -1823,7 +1824,7 @@
       } catch (_) { /* medir no puede estropear nada */ }
     };
     // `inverso(p)`: cómo se deshace ya enviado; sin él, tras salir no se puede deshacer y el ↶ lo dice.
-    function decidir(J, c, texto, commit, accion, inverso) {
+    function decidir(J, c, texto, commit, accion, inverso, leida) {
       const claves = clavesDe(c); // un grupo oculta todas sus preguntas a la vez (y las devuelve a la vez al deshacer)
       if (claves.some((k) => E.ocultas.has(k))) return; // la misma carta no sale dos veces
       if (accion !== "mas-tarde" && faltaDictado(J, c)) return;
@@ -1831,7 +1832,7 @@
       if (J.vozHecha) { clearTimeout(J.vozHecha.t); J.vozHecha = null; } // y su «Deshacer» pasa a ser el único a la vista
       J.ocupada = true; // y un segundo toque seguido no contesta la carta que entra
       setTimeout(() => { J.ocupada = false; }, 380);
-      const p = { key: c.key, keys: claves, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", gesto: E.gesto || "toque" };
+      const p = { key: c.key, keys: claves, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", leida: !!leida, gesto: E.gesto || "toque" };
       E.gesto = null;
       for (const k of claves) E.ocultas.add(k);
       if (J === E.feed) { J.sale.add(c.key); J.idas.add(c.key); }
@@ -1906,6 +1907,8 @@
     async function cerrar(p, alIrse) {
       E.pend = E.pend.filter((x) => x !== p);
       if (!alIrse) apuntarVista(p.accion, p);
+      // Una respuesta ya enviada: la app ha servido (`estrella.js` decide si es la vez de pedir la estrella).
+      if (!alIrse && p.accion === "respuesta" && !p.leida) window.dispatchEvent(new CustomEvent("sb:respondida"));
       liberar(p);
       refrescarUndo();
       await E.c.recargar();
