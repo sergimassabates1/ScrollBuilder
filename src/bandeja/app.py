@@ -71,6 +71,7 @@ from bandeja import (
     opencode,
     opencode_web,
     pareto,
+    pedir_estrella,
     pedir_permiso,
     permisos_web,
     pesos,
@@ -2138,6 +2139,7 @@ def crear_app(
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
+        *pedir_estrella.rutas(store, protegido=protegido),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,
