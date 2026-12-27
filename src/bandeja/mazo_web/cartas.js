@@ -558,7 +558,7 @@
         // medias el botón dice qué hace («Enviar y cerrar»), así que también se queda en texto.
         const dibujos = c.tipo === "pregunta" ? [] : botones.flatMap((x) => (x.matches("button") ? [x] : [...x.querySelectorAll("button[data-resp]")])).map((b) => {
           const r = P.respuestasDe(c, st.paso).find((x) => x.id === b.dataset.resp);
-          const aMedias = r && r.id === "visto" && st.nota === 1 && st.comentario;
+          const aMedias = r && r.id === "visto" && b.dataset.envia;
           return [b, r && !aMedias && (SIMBOLOS[r.id] || SIMBOLOS[r.label])];
         });
         if (dibujos.every(([, d]) => d)) for (const [b, d] of dibujos) aSimbolo(b, d);
@@ -1367,17 +1367,19 @@
         else if (ui && ui.comentar) ui.comentar(ctx, J, c, st, v);
         else abrirComentario(J, c, st, v);
       });
-      b.classList.toggle("con", !!(nota || st.ajuste || st.comentario)); // hay algo escrito
+      b.classList.toggle("con", !!(nota || st.ajuste || st.comentario || (CON_OTRA.has(c.tipo) && (st.adj[st.paso] || []).length))); // hay algo escrito
       v.btnComentar = b;
       return b;
     }
     // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
-    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), valor, max, opcional?, sesion, adj?,
+    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?,
     // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
     function abrirCuadro(J, v, o) {
       cerrarHoja();
       const ta = h("textarea", { class: "cj-ta", rows: "1", maxlength: String(o.max || 600), placeholder: o.ayuda, "aria-label": o.etiqueta });
-      ta.value = o.valor || "";
+      ta.value = o.leer() || "";
+      const clave = o.clave || v.c.key;
+      let enviado = false, alCerrarse = "";
       const voz = E.c.dictado ? E.c.dictado(ta, o.sesion) : null;
       if (voz) voz.caja.classList.add("en-pildora");
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
@@ -1402,10 +1404,14 @@
         ev.preventDefault();
         if (enviando) return;
         enviando = true; enviar.disabled = true;
-        try { if (voz && voz.activo()) await voz.acabar(); } finally { enviando = false; enviar.disabled = false; }
+        let completo = true;
+        try { if (voz && voz.activo()) completo = await voz.acabar(); } finally { enviando = false; enviar.disabled = false; }
         if (J.hoja !== hoja) return; // se cerró mientras acababa el dictado
+        if (completo === false) { aviso.textContent = "Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces."; return; } // no se envía a medias
         if (ctl && ctl.esperando()) { aviso.textContent = "Espera a que acabe de subirse la imagen."; return; }
+        enviado = true;
         const falta = o.alEnviar(ta.value.trim(), ctl ? ctl.listos() : []);
+        enviado = !falta;
         if (falta) { aviso.textContent = falta; ta.focus(); }
       } }, ctl ? chips : null, mas, ctl ? ctl.entrada : null, voz ? voz.caja : h("div", { class: "voz-texto" }, ta), enviar);
       ta.addEventListener("input", () => { aviso.textContent = ""; crecer(); });
@@ -1420,14 +1426,34 @@
         if (ctl && fs.length) { ev.preventDefault(); ctl.anadir(fs); }
       });
       const equis = h("button", { class: "cj-hoja-x", type: "button", "aria-label": "Cerrar", title: "Cerrar" }, trazo(SIMBOLOS["Ahora no"], 20));
-      const guardar = () => { o.guardar(ta.value); if (v.btnComentar) v.btnComentar.classList.toggle("con", !!ta.value.trim()); };
+      const marcar = (texto) => { if (v.btnComentar) v.btnComentar.classList.toggle("con", !!texto.trim() || !!(o.adj && o.adj.length)); };
+      const guardar = () => { alCerrarse = ta.value; o.guardar(ta.value); marcar(ta.value); };
+      // Cerrar no tira el final de un dictado: llega después y va a donde esté ahora ese texto (el cuadro reabierto o lo guardado).
+      ta.addEventListener("sb-dictado-fin", (ev) => {
+        if (hoja.isConnected || !ev.detail) return;
+        if (enviado) { avisoBreve(J, `Esto llegó tarde y no se envió: «${ev.detail}»`, 8000); return; }
+        const juntar = (a) => [a.trim(), ev.detail].filter(Boolean).join(" ");
+        const otro = J.hojaDe && J.hojaDe.clave === clave ? J.hojaDe.ta : null;
+        if (otro) { otro.value = juntar(otro.value); otro.dispatchEvent(new Event("input", { bubbles: true })); return; }
+        const ahora = String(o.leer() || "");
+        const texto = ahora === alCerrarse ? ta.value : juntar(ahora);
+        o.guardar(texto); marcar(texto);
+        if (o.alCerrar) o.alCerrar();
+      });
       equis.addEventListener("click", () => { cerrarHoja(); if (o.alCerrar) o.alCerrar(); if (v.btnComentar && v.btnComentar.isConnected) v.btnComentar.focus({ preventScroll: true }); });
       const hoja = h("div", { class: "cj-hoja cj-hoja-cuadro", role: "group", "aria-label": o.titulo }, h("div", { class: "cj-hoja-cab" }, h("p", { class: "cj-hoja-t" }, o.titulo), equis), form, aviso);
       v.el.append(hoja);
-      J.hoja = hoja; J.hojaDe = { voz, ctl, adj: o.adj, guardar };
+      J.hoja = hoja; J.hojaDe = { voz, ctl, adj: o.adj, guardar, clave, ta };
       if (ctl) pintarAdj(); else crecer();
       ta.focus({ preventScroll: true });
       ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+    // Un comentario a la conversación: el ajuste de una imagen o la respuesta a un aviso.
+    function envioDeComentario(c, texto) {
+      const x = E.c, it = c.dato;
+      if (c.fuente === "visual") return { texto: "Ajuste enviado", commit: (s) => x.veredicto(it, "ajustar", texto, s) };
+      const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
+      return { texto: "Comentario enviado", commit: (s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, []) };
     }
     // El comentario de una regla, un objetivo, un aviso de una conversación o una imagen: una hoja con voz y texto.
     function abrirComentario(J, c, st, v) {
@@ -1444,7 +1470,7 @@
         ayuda: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo",
         etiqueta: "Tu comentario",
         enviar: libre ? "Decidir" : viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar",
-        valor: st[campo] || (demo && st.comentario) || "", sesion: c.sesion, guardar,
+        leer: () => st[campo] || (demo && st.comentario) || "", max: (valora && valora.max) || 600, sesion: c.sesion, guardar,
         alCerrar: () => { if (demo) v.repintarResp(); },
         alEnviar: (texto) => {
           if (!texto) return "Escribe o dicta tu comentario.";
@@ -1452,13 +1478,9 @@
           st[campo] = texto;
           if (viaja) { v.repintarResp(); avisoBreve(J, "Comentario guardado: viaja con tu respuesta"); return ""; }
           if (libre) { J.vista = v; libre(ctx, J, c, texto); return ""; }
-          const x = E.c, it = c.dato;
+          const a = envioDeComentario(c, texto);
           // si ya la había valorado, la nota va con el comentario
-          const conNota = (cierre) => (valora && st.nota ? (s) => trasGuardar(valora.guardar(ctx, c, st, s), cierre, s) : cierre);
-          if (imagen) { decidir(J, c, "Ajuste enviado", conNota((s) => x.veredicto(it, "ajustar", texto, s))); return ""; }
-          // un aviso de una conversación: tu comentario es la respuesta
-          const datos = (c.pasos || []).map((p) => ({ header: p.header, elegidas: [], otra: texto, nota: "" }));
-          decidir(J, c, "Comentario enviado", conNota((s) => x.responderChat(it, x.textoRespuestas(datos), datos, s, [])));
+          decidir(J, c, a.texto, valora && st.nota ? (s) => trasGuardar(valora.guardar(ctx, c, st, s), a.commit, s) : a.commit);
           return "";
         },
       });
@@ -1593,7 +1615,7 @@
         ayuda: informativo ? "Dilo o escríbelo" : "Tu respuesta con tus palabras",
         etiqueta: `Tu respuesta: ${c.titulo}`,
         enviar: multiPaso ? "Guardar" : "Enviar",
-        valor: st.otra[paso], max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
+        leer: () => st.otra[paso], clave: `${c.key}#${paso}`, max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
         guardar: (texto) => { st.otra[paso] = texto; },
         alCerrar: () => v.repintarResp(),
         alEnviar: (texto, listos) => {
@@ -1654,6 +1676,10 @@
         const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
         const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
+        // Con un comentario escrito y sin valorar, «Visto» lo envía. El aviso del editor no tiene conversación: hace falta el pulgar.
+        const dicho = visto && VALORACION && VALORACION.opcional && !st.nota ? String(st.ajuste || "").trim() : "";
+        if (dicho && c.fuente === "aviso") { avisoBreve(J, VALORACION.falta(st)); return null; }
+        if (dicho) { const a = envioDeComentario(c, dicho); return { texto: a.texto, commit: valorada(a.commit) }; }
         const apartada = (commit) => (visto ? null : conLoEscrito(J, c, { texto: "Apartada", commit }));
         if (c.fuente === "visual") {
           if (visto) return { texto: `Visto${pulgar}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
@@ -2341,7 +2367,7 @@
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
-    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, opcional?, escrito?, falta? }`
+    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`, `noPreguntar`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {

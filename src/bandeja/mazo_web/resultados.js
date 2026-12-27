@@ -11,9 +11,10 @@
 
     const borradores = new Map(); // tarea → lo escrito que aún no llegó: una entrega más nueva no lo tira
 
+    const leer = (c, st) => (borradores.has(c.dato.id) ? borradores.get(c.dato.id) : st.comentario) || "";
+
     function enviar(ctx, c, accion, st, texto) {
-      const comentario = accion === "aceptar" ? "" : String(st.comentario || "").trim();
-      if (comentario) borradores.set(c.dato.id, comentario);
+      const comentario = accion === "aceptar" ? "" : String(leer(c, st)).trim();
       return { texto, commit: (s) => ctx.apiSeguro(ruta(c.dato.id), { cuerpo: { accion, entrega: c.dato.entrega, ...(comentario ? { comentario } : {}) }, etiqueta: "Respuesta", texto: comentario, seguir: s }).then((r) => { borradores.delete(c.dato.id); return r; }) };
     }
 
@@ -21,15 +22,15 @@
     function abrirCampo(ctx, J, c, st, v) {
       ctx.abrirCuadro(J, v, {
         titulo: "Rehacer", ayuda: "Qué cambiarías (opcional)", etiqueta: "Qué cambiarías (opcional)", enviar: "Mandar a rehacer",
-        valor: st.comentario, max: 280, opcional: true,
-        guardar: (texto) => { st.comentario = texto; },
+        leer: () => leer(c, st), clave: `resultado:${c.dato.id}`, max: 280, opcional: true,
+        guardar: (texto) => { st.comentario = texto; borradores.set(c.dato.id, texto); },
         alEnviar: () => { ctx.cerrarHoja(); ctx.responder(J, c, { id: "rehacer" }, null); return ""; },
       });
     }
 
     function botones(ctx, J, c, st, v) {
       const { h } = ctx;
-      if (st.comentario === undefined && borradores.has(c.dato.id)) st.comentario = borradores.get(c.dato.id);
+      st.comentario = leer(c, st);
       const si = h("button", { class: "cj-r pri", type: "button", "data-resp": "aceptar" }, "Aceptar");
       si.addEventListener("click", () => ctx.responder(J, c, { id: "aceptar" }, si));
       const no = h("button", { class: "cj-r", type: "button", "data-resp": "rehacer" }, "Rehacer");
