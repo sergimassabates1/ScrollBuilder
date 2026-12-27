@@ -5,6 +5,14 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+### Revisa al actualizar
+
+- **Con «Abrir PRs» encendido (viene así si tu `config.toml` no dice nada), Claude ya no sube código directo a la rama principal** (`main`, `master` o la que marque el remoto). La documentación sí pasa (texto, imágenes, PDF y CSV; lo que la guarda no reconoce cuenta como código). **Salida:** si un proyecto no usa PRs, apaga «Abrir PRs» en Ajustes → Por proyecto (o pon `pr = false`) y subirá como antes.
+- **Dos guardas de git en cada sesión de Claude, sin instalar nada.** Paran formas disfrazadas de forzar un push, borrar ramas remotas o quitar copias de trabajo y ramas a la fuerza. Las reglas que ya denegaban siguen igual. Si una guarda falla, no sale ningún push (o no se borra nada a la fuerza) hasta que se arregle, y el mensaje lo dice. Son contra despistes: no cubren `rm -rf`, `git clean` ni git dentro de un script. Codex y OpenCode van sin ellas.
+
+### Además
+
 - **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: la siguiente vez que entras en el Feed, una tarjeta pequeña que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
 - **Llamada de voz: quitar tu sí o borrar la clave ahora corta la llamada que esté en marcha.** Con Qwen y OpenRouter no sale nada más (tu equipo cierra en menos de 1 s). Con Gemini, que va directo desde la página, la página pregunta cada segundo y cuelga en 1 o 2 s; si no puede preguntar a tu equipo, deja de enviar a los 4 s y cuelga en 7 como mucho. Un permiso ya emitido tampoco conecta. Vale también si tenías `consentimiento_previo`. **Al actualizar:** recarga la página y vuelve a marcar la casilla en Integraciones (cambió su texto). El README explica cómo poner la clave y qué sale de tu equipo.
 - **«En directo» empieza por tu semana.** Una línea fina por proyecto con el % de la suscripción que lleva gastado. Arrastra el punto para ponerle un límite, o llévalo al final para quitarlo; toca el número para ver el detalle o pausar el proyecto. El Automode se abre desde su punto verde, arriba a la derecha. Para repartir el uso se cuentan, en tu equipo, los tokens de tus conversaciones de Claude Code, como ya hacía «Consumo». Sin dato de uso todavía, la vista sigue como antes.

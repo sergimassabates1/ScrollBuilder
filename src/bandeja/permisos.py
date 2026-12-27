@@ -21,7 +21,7 @@ Cómo casa Claude Code (https://code.claude.com/docs/en/permissions.md):
 - una regla de texto no distingue limpiar de perder trabajo: si el `plugin_dir` trae la guarda
   `hooks/guard_limpieza.py`, `git worktree remove --force` y `git branch -D` los decide
   ella, que comprueba el repo, y aquí solo están en `allow`; sin ella (sin `plugin_dir` o con otro
-  plugin) se deniegan por regla, porque nadie comprobaría que no se pierde trabajo;
+  plugin) se deniegan por regla. La de `bandeja.guardas` se suma a esas reglas, no las levanta;
 - hay formas que ninguna regla allow desbloquea (medido con `--permission-mode dontAsk`): bucles
   `for`, `$(…)`, `$?` y `cd … && git …`. El método de autonomía pide evitarlas;
 - rutas: `//abs/**` absoluta, `~/x` desde el home. Las rutas con espacios van bien en `--settings`.
@@ -259,9 +259,8 @@ def reglas_git(git: GitPermisos) -> tuple[list[str], list[str]]:
 
     Lo que el proyecto permite pasa sin preguntar; lo que desactiva se deniega (no «se pregunta»:
     una sesión sin nadie delante no puede responder). El push forzado y borrar ramas remotas se
-    deniegan siempre (`reglas_deny`). Con `push` activado, subir directo a `main` también pasa: la
-    bandeja no distingue ramas. Quien quiera impedirlo pone `push = false` o protege la rama en el
-    remoto (o añade su propio hook en `plugin_dir`)."""
+    deniegan siempre (`reglas_deny`). Las reglas no distinguen ramas: el código directo a `main` en
+    un proyecto con PRs lo para la guarda `bandeja.guardas.git_push`."""
     allow: list[str] = []
     deny: list[str] = []
     if git.push:
