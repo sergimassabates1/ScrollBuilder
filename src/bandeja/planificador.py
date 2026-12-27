@@ -38,8 +38,8 @@ ADJUNTOS_CADA_MIN = 6 * 60
 REINTENTO_RESPALDO_MIN = 15
 FALLOS_AVISO = 2
 REPETIR_AVISO_H = 24
-# Residente a partir de la cual merece una línea en el registro lo que se devuelve.
-AVISAR_MB = 600
+# Lo devuelto a partir de lo cual merece una línea en el registro.
+AVISAR_MB = 50
 
 Respaldar = Callable[[Store, Path], Any]
 
@@ -224,14 +224,14 @@ def devolver_memoria() -> tuple[int, int] | None:
     leer muchos docs grandes, el proceso sigue ocupando gigas que no usa. Dice (MB antes, MB
     después), o None si aquí no se puede.
 
-    Con mucha memoria residente lo deja en el registro: es la medida de cuánta estaba retenida."""
+    Si devuelve mucha lo deja en el registro: es la medida de cuánta estaba retenida."""
     trim = _trim()
     antes = residente_mb()
     if trim is None or antes is None:
         return None
     trim(0)
     despues = residente_mb() or antes
-    if antes >= AVISAR_MB:
+    if antes - despues >= AVISAR_MB:
         log.info("memoria: %d MB residentes, %d MB tras devolver la libre", antes, despues)
     return antes, despues
 
@@ -251,7 +251,10 @@ async def bucle(
         except Exception:
             log.exception("planificador: ronda fallida")
         # Lo leído en la ronda y por la web desde la anterior ya está suelto: que vuelva al sistema.
-        await asyncio.to_thread(devolver_memoria)
+        try:
+            await asyncio.to_thread(devolver_memoria)
+        except Exception:
+            log.exception("planificador: no se pudo devolver la memoria")
         await sleep(TICK_S)
         n += 1
 
