@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from navegador import carpeta_capturas, config, guion, requiere_playwright, servidor
 
-from bandeja import consumo_ext, i18n
+from bandeja import consumo_ext, i18n, reparto
 from bandeja.extensiones import Registro
 from bandeja.reparto import Reparto
 from bandeja.store import Store
@@ -31,7 +31,7 @@ def test_consumo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, id
         fila = {"type": "assistant", "timestamp": cuando, "message": mensaje}
         (raiz / "-p" / f"s{i}.jsonl").write_text(json.dumps(fila) + "\n")
     store.set("scopes", "demo", {"name": "Demo", "color": "#0ea5e9", "type": "company"}, None)
-    monkeypatch.setattr(consumo_ext, "Reparto", lambda s, o: Reparto(s, o, raiz))
+    monkeypatch.setattr(reparto, "Reparto", lambda s, o: Reparto(s, o, raiz))
     cfg = config(tmp_path)
     cfg.idioma = idioma
     i18n.fijar(idioma)
