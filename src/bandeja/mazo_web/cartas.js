@@ -1374,12 +1374,24 @@
     // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
     // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?,
     // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
+    // Un dictado sin acabar al cerrar guarda su cuadro en `dictando`: al reabrir vuelve ese mismo, con su texto, y no una copia.
+    const dictando = new Map(); // clave → la `hojaDe` del cuadro cerrado
+    const sigueDictando = (de) => !!(de && de.voz && de.voz.vivo && de.voz.vivo());
+    const mismaCarta = (a, b) => a.key === b.key || !!(a.fuente === b.fuente && a.dato && b.dato && a.dato.id && a.dato.id === b.dato.id);
+    // ¿Falta por escribirse algo dictado en esta carta? Lo dice, y quien pregunta no contesta: saldría a medias.
+    function faltaDictado(J, c) {
+      if (![J.hojaDe, ...dictando.values()].some((d) => sigueDictando(d) && mismaCarta(d.c, c))) return false;
+      avisoBreve(J, "Tu dictado aún se está escribiendo. Contesta en cuanto acabe.");
+      return true;
+    }
     function abrirCuadro(J, v, o) {
       cerrarHoja();
+      const previo = dictando.get(o.clave || v.c.key);
+      if (previo) { previo.reabrir(J, v, o); return; }
       const ta = h("textarea", { class: "cj-ta", rows: "1", maxlength: String(o.max || 600), placeholder: o.ayuda, "aria-label": o.etiqueta });
       ta.value = o.leer() || "";
       const clave = o.clave || v.c.key;
-      let enviado = false, alCerrarse = "";
+      let veces = 0; // las que se ha abierto: un envío a medias no sigue si se cerró entretanto
       const voz = E.c.dictado ? E.c.dictado(ta, o.sesion) : null;
       if (voz) voz.caja.classList.add("en-pildora");
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
@@ -1404,14 +1416,13 @@
         ev.preventDefault();
         if (enviando) return;
         enviando = true; enviar.disabled = true;
+        const vez = veces;
         let completo = true;
         try { if (voz && voz.activo()) completo = await voz.acabar(); } finally { enviando = false; enviar.disabled = false; }
-        if (J.hoja !== hoja) return; // se cerró mientras acababa el dictado
-        if (completo === false) { aviso.textContent = "Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces."; return; } // no se envía a medias
+        if (J.hoja !== hoja || vez !== veces) return; // se cerró mientras acababa el dictado
+        if (completo === false || sigueDictando({ voz })) { aviso.textContent = "Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces."; return; } // no se envía a medias
         if (ctl && ctl.esperando()) { aviso.textContent = "Espera a que acabe de subirse la imagen."; return; }
-        enviado = true;
         const falta = o.alEnviar(ta.value.trim(), ctl ? ctl.listos() : []);
-        enviado = !falta;
         if (falta) { aviso.textContent = falta; ta.focus(); }
       } }, ctl ? chips : null, mas, ctl ? ctl.entrada : null, voz ? voz.caja : h("div", { class: "voz-texto" }, ta), enviar);
       ta.addEventListener("input", () => { aviso.textContent = ""; crecer(); });
@@ -1427,26 +1438,26 @@
       });
       const equis = h("button", { class: "cj-hoja-x", type: "button", "aria-label": "Cerrar", title: "Cerrar" }, trazo(SIMBOLOS["Ahora no"], 20));
       const marcar = (texto) => { if (v.btnComentar) v.btnComentar.classList.toggle("con", !!texto.trim() || !!(o.adj && o.adj.length)); };
-      const guardar = () => { alCerrarse = ta.value; o.guardar(ta.value); marcar(ta.value); };
-      // Cerrar no tira el final de un dictado: llega después y va a donde esté ahora ese texto (el cuadro reabierto o lo guardado).
-      ta.addEventListener("sb-dictado-fin", (ev) => {
-        if (hoja.isConnected || !ev.detail) return;
-        if (enviado) { avisoBreve(J, `Esto llegó tarde y no se envió: «${ev.detail}»`, 8000); return; }
-        const juntar = (a) => [a.trim(), ev.detail].filter(Boolean).join(" ");
-        const otro = J.hojaDe && J.hojaDe.clave === clave ? J.hojaDe.ta : null;
-        if (otro) { otro.value = juntar(otro.value); otro.dispatchEvent(new Event("input", { bubbles: true })); return; }
-        const ahora = String(o.leer() || "");
-        const texto = ahora === alCerrarse ? ta.value : juntar(ahora);
-        o.guardar(texto); marcar(texto);
+      const guardar = () => { o.guardar(ta.value); marcar(ta.value); };
+      // Cerrar no tira el final de un dictado: llega después, a este mismo cuadro, y se guarda.
+      ta.addEventListener("sb-dictado-fin", () => {
+        if (hoja.isConnected) return;
+        if (!sigueDictando({ voz })) dictando.delete(clave);
+        guardar();
         if (o.alCerrar) o.alCerrar();
       });
       equis.addEventListener("click", () => { cerrarHoja(); if (o.alCerrar) o.alCerrar(); if (v.btnComentar && v.btnComentar.isConnected) v.btnComentar.focus({ preventScroll: true }); });
       const hoja = h("div", { class: "cj-hoja cj-hoja-cuadro", role: "group", "aria-label": o.titulo }, h("div", { class: "cj-hoja-cab" }, h("p", { class: "cj-hoja-t" }, o.titulo), equis), form, aviso);
-      v.el.append(hoja);
-      J.hoja = hoja; J.hojaDe = { voz, ctl, adj: o.adj, guardar, clave, ta };
-      if (ctl) pintarAdj(); else crecer();
-      ta.focus({ preventScroll: true });
-      ta.setSelectionRange(ta.value.length, ta.value.length);
+      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => { J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir(); } };
+      const abrir = () => {
+        veces++;
+        v.el.append(hoja);
+        J.hoja = hoja; J.hojaDe = de;
+        if (ctl) pintarAdj(); else crecer();
+        ta.focus({ preventScroll: true });
+        if (!sigueDictando(de)) ta.setSelectionRange(ta.value.length, ta.value.length);
+      };
+      abrir();
     }
     // Un comentario a la conversación: el ajuste de una imagen o la respuesta a un aviso.
     function envioDeComentario(c, texto) {
@@ -1544,6 +1555,7 @@
       vozCancelar(J, "Vale, la has contestado tú.");
       const paso = st.paso;
       if (r.id === "otra") { abrirOtra(J, c, st, v, multiPaso, repintar); return; }
+      if (faltaDictado(J, c)) return;
       const sel = st.elegidas[paso];
       if (!multiPaso) { responder(J, c, r, boton); return; }
       const p = c.pasos[paso];
@@ -1553,6 +1565,7 @@
       repintar();
     }
     function seguir(J, c, st, v, repintar) {
+      if (faltaDictado(J, c)) return;
       const paso = st.paso, p = c.pasos[paso];
       if (!st.elegidas[paso].size && !st.otra[paso] && !(st.adj[paso] || []).length) { avisoBreve(J, p && p.multi ? "Elige al menos una opción." : "Elige una opción."); return; }
       if (paso < c.pasos.length - 1) { st.paso++; repintar(); return; }
@@ -1634,7 +1647,7 @@
     function cerrarHoja(J0) {
       const J = J0 || E.juego || E.feed;
       if (!J || !J.hoja) return;
-      try { if (J.hojaDe && J.hojaDe.guardar) J.hojaDe.guardar(); if (J.hojaDe && J.hojaDe.voz && J.hojaDe.voz.activo()) J.hojaDe.voz.acabar(); } catch (_) { /* sin micro */ }
+      try { if (J.hojaDe && J.hojaDe.guardar) J.hojaDe.guardar(); if (J.hojaDe && J.hojaDe.clave && sigueDictando(J.hojaDe)) dictando.set(J.hojaDe.clave, J.hojaDe); if (J.hojaDe && J.hojaDe.voz && J.hojaDe.voz.activo()) J.hojaDe.voz.acabar(); } catch (_) { /* sin micro */ }
       J.hoja.remove(); J.hoja = null; J.hojaDe = null;
       // en el feed, lo que llegó mientras la hoja estaba abierta (el post no se rehizo) se pinta al cerrarla
       if (J === E.feed) setTimeout(() => pintarVista(true), 0);
@@ -1647,7 +1660,7 @@
       resolver(J, c, r, boton, "");
     }
     async function resolver(J, c, r, boton, nota) {
-      if (J.ocupada) return;
+      if (J.ocupada || (r.id !== "posponer" && faltaDictado(J, c))) return;
       const accion = accionDe(J, c, r, nota);
       if (!accion) return;
       if (J.cerrada) return;
@@ -1806,6 +1819,7 @@
     function decidir(J, c, texto, commit, accion, inverso) {
       const claves = clavesDe(c); // un grupo oculta todas sus preguntas a la vez (y las devuelve a la vez al deshacer)
       if (claves.some((k) => E.ocultas.has(k))) return; // la misma carta no sale dos veces
+      if (accion !== "mas-tarde" && faltaDictado(J, c)) return;
       vozCancelar(J, ""); // contesta el usuario: lo que la voz tenía retenido se cancela y solo se envía lo suyo
       if (J.vozHecha) { clearTimeout(J.vozHecha.t); J.vozHecha = null; } // y su «Deshacer» pasa a ser el único a la vista
       J.ocupada = true; // y un segundo toque seguido no contesta la carta que entra
@@ -2358,7 +2372,7 @@
     // Lo que las extensiones usan de aquí: el estado, los ayudantes de pantalla y los pasos de contestar. Se arma antes del primer pintado
     // (la sección y la pestaña se registran justo debajo): así los tipos y la valoración de una extensión ya valen al dibujar las primeras cartas.
     const ctx = {
-      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, abrirCuadro, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
+      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, faltaDictado, abrirCuadro, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
       vivas: (lista) => (lista || []).filter((x) => !E.ocultas.has(x.key)).length,
       enEmpresa: (lista, id) => (lista || []).filter((x) => !E.ocultas.has(x.key) && Z.deEmpresa(x, id)).length,
       empresasDe: (lista) => [...new Set((lista || []).flatMap((x) => [x.scope, ...(x.scopes || [])]).filter((s) => s && s !== "*"))],

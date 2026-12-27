@@ -22,10 +22,13 @@ const res = { errores: [] };
     await p.addInitScript((acaba) => {
       window.__sbDeshacerMs = 900;
       window.__dictado = ({ h }, ta) => {
-        let activo = false;
-        const fin = () => { const ini = ta.value.length; ta.value += " dictado"; ta.dispatchEvent(new Event("input", { bubbles: true })); ta.dispatchEvent(new CustomEvent("sb-dictado-fin", { detail: ta.value.slice(ini).trim() })); };
-        const caja = h("div", { class: "voz-caja con-voz", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), h("button", { class: "voz-btn", type: "button", onclick: () => { activo = true; } }, "mic"));
-        return { caja, activo: () => activo, vivo: () => activo, acabar: () => new Promise((ok) => { activo = false; setTimeout(() => { if (acaba) fin(); ok(acaba); }, 400); }) };
+        // como el de verdad: al hablar escribe un trozo provisional y al acabar lo cambia por el texto entero
+        let activo = false, falta = false;
+        const pon = (t) => { ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); };
+        const empieza = () => { activo = falta = true; pon(`${ta.value} dic`); };
+        const fin = () => { pon(ta.value.replace(/ dic(?!tado)/, " dictado")); falta = false; ta.dispatchEvent(new CustomEvent("sb-dictado-fin", { detail: "dictado" })); };
+        const caja = h("div", { class: "voz-caja con-voz", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), h("button", { class: "voz-btn", type: "button", onclick: empieza }, "mic"));
+        return { caja, activo: () => activo, vivo: () => falta, acabar: () => new Promise((ok) => { activo = false; setTimeout(() => { if (acaba) fin(); ok(acaba); }, 400); }) };
       };
     }, completo);
     await p.goto(URL);
@@ -52,6 +55,7 @@ const res = { errores: [] };
   await p.click(".cj-hoja .voz-btn");
   await p.click(".cj-hoja-x");
   await post(p, "¿Qué color?").locator(".cj-comentar").click();
+  await p.locator(TA).pressSequentially(" y más"); // se puede seguir escribiendo mientras acaba
   await p.waitForTimeout(900);
   res.reabierto = await p.inputValue(TA);
   await p.click(".cj-hoja-x");
@@ -69,6 +73,18 @@ const res = { errores: [] };
   await post(p, "Aviso dos").locator('[data-voto="like"]').click();
   const cuerpo = (await like).postDataJSON();
   res.like = [cuerpo.voto, cuerpo.comentario];
+  // con el dictado a medias, «Visto» y 👍 no contestan: lo dicen, y en cuanto acaba sale entero
+  await escribir(p, "Aviso tres", "Comentario tres");
+  await p.click(".cj-hoja .voz-btn");
+  await p.click(".cj-hoja-x");
+  p.envios = [];
+  await post(p, "Aviso tres").locator('[data-resp="visto"]').click();
+  await post(p, "Aviso tres").locator('[data-voto="like"]').click();
+  res.pronto = { aviso: await p.getByText("Tu dictado aún se está escribiendo").count(), sigue: await post(p, "Aviso tres").count(), pulgar: await post(p, "Aviso tres").locator('[data-voto="like"]').getAttribute("aria-pressed") };
+  await p.waitForTimeout(700);
+  await post(p, "Aviso tres").locator('[data-resp="visto"]').click();
+  await p.waitForTimeout(2000);
+  res.pronto.envios = p.envios.filter(([, c]) => c.includes("Comentario tres")).map(([, c]) => c.includes("Comentario tres dictado"));
   // llega otra entrega con el cuadro abierto: lo escrito sigue
   let nueva = false;
   await p.route("**/api/bandeja*", async (r) => {
@@ -92,6 +108,10 @@ const res = { errores: [] };
   p.envios = [];
   await p.click(".cj-hoja .c-enviar");
   await p.waitForTimeout(2200);
+  await p.click(".cj-hoja-x"); // ni al reabrirlo
+  await post(p, "¿Qué color?").locator(".cj-comentar").click();
+  await p.click(".cj-hoja .c-enviar");
+  await p.waitForTimeout(1500);
   res.aMedias = { envios: p.envios.length, aviso: await p.locator(".cj-hoja .cj-ta-aviso").textContent() };
   await b.close();
   console.log(JSON.stringify(res));

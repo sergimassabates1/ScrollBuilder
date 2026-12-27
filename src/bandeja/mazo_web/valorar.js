@@ -1,6 +1,6 @@
 "use strict";
-// Valorar de un toque: me gusta o no me gusta. El comentario solo se ofrece tras «no me gusta» y es opcional; tocar el
-// pulgar ya marcado quita la valoración. Da el valorador de la web (visuales con `pedir_nota`) y la valoración de lo que
+// Valorar de un toque: me gusta o no me gusta. El comentario es opcional: en la web se ofrece tras «no me gusta»; en el
+// Feed, al tocar el bocadillo, y va con cualquiera de los dos. Tocar el pulgar ya marcado quita la valoración. Da el valorador de la web (visuales con `pedir_nota`) y la valoración de lo que
 // se da por visto en el Feed. Servidor: `src/bandeja/valoraciones.py`. Si las rutas son de otra extensión, no registra nada.
 (function () {
   const { h, api } = BandejaExt;
@@ -125,6 +125,7 @@
       no.setAttribute("aria-pressed", String(st.nota === 1));
       si.addEventListener("click", () => { // un toque: me gusta y queda visto
         if (st.nota === 5) { st.nota = 0; v.repintarResp(); return; }
+        if (ctx.faltaDictado(J, c)) return;
         st.nota = 5;
         ctx.responder(J, c, visto, si);
       });
