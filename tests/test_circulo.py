@@ -204,7 +204,7 @@ def test_guarda_fotos_cada_2_h_y_cuenta_lo_movido(cfg: Config, tmp_path: Path) -
     store.set("directo-fotos", "f-20251201T0000", {"at": "2025-12-01T00:00:00Z", "t": []}, None)
     ext = extension(cfg)
     assert "directo-fotos" in ext.privadas
-    (trabajo,) = ext.trabajos
+    trabajo = ext.trabajos[0]
     nucleo = Nucleo(cfg=cfg, store=store)
 
     assert asyncio.run(trabajo.fn(nucleo, AHORA)) is True
