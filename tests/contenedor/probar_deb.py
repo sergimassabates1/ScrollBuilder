@@ -24,12 +24,11 @@ TERMINAL = '#!/bin/sh\necho "$@" >> /tmp/terminal.log\n'
 ABRIR = '#!/bin/sh\necho "$1" >> /tmp/abierto.log\n'
 CLAUDE = '#!/bin/sh\n[ "$1" = auth ] && echo \'{"loggedIn": true}\'\n'
 DOCKERFILE = """FROM ubuntu:24.04
-RUN apt-get update -qq
 RUN useradd -m tester
 COPY . /src
 RUN chown -R tester /src && chmod 755 /src/claude /src/terminal /src/abrir
-RUN apt-get install -y -qq --no-install-recommends /src/scrollbuilder.deb desktop-file-utils \
-    > /tmp/apt.log
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    /src/scrollbuilder.deb desktop-file-utils > /tmp/apt.log
 RUN cp /src/terminal /usr/local/bin/x-terminal-emulator && cp /src/abrir /usr/local/bin/xdg-open
 USER tester
 WORKDIR /home/tester

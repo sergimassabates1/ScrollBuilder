@@ -37,7 +37,11 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
   ejemplo `ssh -D`), lo que entre por él cuenta como tuyo. No lo compartas mientras pruebas.
 - Un enlace pinchado desde otra web no entra: pégalo en la barra del navegador.
 
-## Paquete `.deb` (Ubuntu y Debian; todavía sin publicar)
+## Paquete `.deb` (Ubuntu y Debian)
+
+[Descargar el `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.11.0/scrollbuilder_0.11.0_all.deb).
+Si el sistema no lo abre: `sudo apt install ./scrollbuilder_0.11.0_all.deb`, en la carpeta donde esté. No
+hay que bajar otro con cada versión: la primera vez instala la última.
 
 `deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` (reproducible: mismo commit,
 mismos bytes). Añade «Scroll Builder» al menú de aplicaciones. No lleva el programa: la primera vez
