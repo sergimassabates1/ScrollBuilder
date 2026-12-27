@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: una tarjeta pequeña que se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
+
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
@@ -182,7 +184,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Paquete `.deb`** (se genera con `deb/build.sh`; aún no está en ninguna versión publicada): icono en el menú de aplicaciones que la primera vez instala para tu usuario y después abre la app.
 - **Revisa al actualizar:** hay un ajuste nuevo, `cookie` (nombre de la cookie de sesión). No hace falta tocarlo.
 - **Tus plugins quedan en un sitio fijo:** se crean en la carpeta `scrollbuilder-plugins` de tu carpeta personal, chatees en el proyecto que chatees, y al acabar Claude te dice solo qué hace y dónde abrirlo.
-- **Un plugin ya puede avisarte:** «avísame cuando toque descansar» funciona aunque estés en el chat. Sale una banda encima (de una en una, con las que quedan) y, si activaste los avisos en el móvil, también una notificación. Pide el permiso al instalarlo; el ordenador tiene que estar encendido.
+- **Un plugin ya puede avisarte:** «avísame cuando toque descansar» funciona aunque estés en el chat. Sale una banda encima (de una en una, con las que quedan). Pide el permiso al instalarlo; el ordenador tiene que estar encendido.
 - **Un «nunca…» suelto se apunta:** si tu mensaje solo dicta una preferencia («nunca…», «siempre…», «a partir de ahora…») y no encarga nada, Claude la apunta igual.
 - **Los avisos se llaman «Aviso»:** en el Feed ya no salen como «Demostración · Sin imagen adjunta».
 - **Mismas cifras, otra pregunta:** si las opciones reparten los mismos números de otra forma, la pregunta ya no se frena como repetida.
@@ -200,10 +202,9 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Acceso desde fuera al vincular.** Si tu servicio de cuentas abre túneles, vincular el equipo lo deja accesible desde el móvil sin Tailscale ni un túnel a mano. Si ya tienes un acceso puesto, no lo toca.
 - **Cartas mejor redactadas, si tú quieres:** en Ajustes, «Redactar mejor las cartas» hace que Claude reescriba cada pregunta antes de enseñártela en el Feed (título claro, el porqué y opciones que se entienden), sin cambiar las opciones ni lo que se contesta. La original queda en «Ver más». Con «Mal planteada» la redacta otra vez. **Revisa al actualizar:** viene apagado, porque usa tu suscripción.
 - **Valorar de un toque:** cuando Claude pide tu valoración de algo que enseña, o al dar por visto algo en el Feed, tocas me gusta o no me gusta. Si no te gusta puedes decir qué cambiarías (opcional). El pulgar elegido sale relleno y, con «No me gusta» puesto, el botón dice «Enviar y cerrar». Se puede cambiar o quitar, y se queda en tu equipo: sin gasto.
-- **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar», con su aviso en el móvil. No bloquea ninguna tarea.
+- **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar». No bloquea ninguna tarea.
 - **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras (una o dos llamadas cortas a un modelo ligero por pregunta).
-- **Con las cartas redactadas, la voz y el aviso del móvil dicen lo mismo que ves:** la llamada lee la pregunta y las opciones redactadas y la notificación usa ese título y esa pregunta. Lo que se contesta sigue siendo la opción original. Y una pregunta que repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra.
-- **Con las cartas redactadas, el aviso del móvil dice lo mismo que ves:** la notificación usa ese título y esa pregunta. Lo que se contesta sigue siendo la opción original. Y una pregunta que repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra.
+- **Con las cartas redactadas, la misma pregunta no cuenta dos veces:** si repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra. Lo que se contesta sigue siendo la opción original.
 - **Aprende de lo que le dices:** si dictas «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta (para todo o para un proyecto), te lo confirma y lo sigue en las siguientes conversaciones y tareas automáticas. En **Ajustes → Lo que he aprendido de ti** lo ves, editas, pausas o borras. Empieza vacío. Si no te lo confirma, no lo ha apuntado (a veces pasa cuando el mensaje es solo eso): díselo otra vez. No usa ningún modelo aparte: solo suma unas líneas a cada conversación.
 
 ## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma

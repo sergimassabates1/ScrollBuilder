@@ -1835,6 +1835,8 @@
     async function cerrar(p, alIrse) {
       E.pend = E.pend.filter((x) => x !== p);
       if (!alIrse) apuntarVista(p.accion, p);
+      // Una respuesta ya enviada: la app ha servido (`estrella.js` decide si es la vez de pedir la estrella).
+      if (!alIrse && p.accion === "respuesta") window.dispatchEvent(new CustomEvent("sb:respondida"));
       liberar(p);
       refrescarUndo();
       await E.c.recargar();

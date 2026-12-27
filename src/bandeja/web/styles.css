@@ -606,6 +606,11 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 .sb-pie>span{flex:1 0 auto}
 .aj-columna>.sb-pie{margin:24px 18px 16px;padding-left:0;padding-right:0}
 @media(max-width:760px){.sb-pie>span{flex-basis:100%;padding-top:8px}.sb-pie a{min-height:44px}}
+.sb-pide{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:40;width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-tarjeta);box-shadow:var(--shadow);font-size:var(--letra-2)}
+.sb-pide p{margin:0}
+.sb-pide-b{display:flex;flex-wrap:wrap;gap:8px}
+.sb-pide-b a.btn{text-decoration:none}
+@media(max-width:760px){.sb-pide{left:16px;right:16px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px))}.sb-pide .btn{min-height:44px;display:inline-flex;align-items:center}}
 .login-caja label{font-size:var(--letra-1);color:var(--muted);display:flex;flex-direction:column;gap:4px}
 .login-caja input{font:inherit;font-size:var(--letra-3);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--radio-control);padding:9px 10px}
 .login-caja .btn{justify-content:center;padding:9px 12px;font-size:var(--letra-2)}
