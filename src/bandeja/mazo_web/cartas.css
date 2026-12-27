@@ -275,7 +275,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-hoja .c-enviar{color:var(--on-accent)}
 .cj-hoja .c-form.vacio .c-enviar{color:var(--faint)}
 .cj-hoja .c-form .cj-adj[hidden]{display:none}
-.cj-post .cj-post-pie>.cj-comentar.con{color:var(--accent)}
+.cj-comentar.con,.cj-post .cj-post-pie>.cj-comentar.con{color:var(--accent)}
 .cj-hoja-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cj-hoja-acts .cj-r{flex:1 1 auto;min-height:44px}
 .cj-horas{display:flex;flex-direction:column;gap:8px}
