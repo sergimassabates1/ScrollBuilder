@@ -22,7 +22,7 @@
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
+    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", pedido: 0, ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
     animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
@@ -141,10 +141,12 @@
   const piezas = (tipo) => ((V.analisis && V.analisis.piezas) || []).filter((p) => p.tipo === tipo);
   const paso = (id) => ((V.analisis && V.analisis.pasos) || []).find((p) => p.id === id);
   const acabado = () => !!V.analisis && V.analisis.estado === "listo";
+  const dibujando = () => !!V.analisis && !!V.analisis.dibujando;
   const enCurso = () => !!V.analisis && V.analisis.estado === "en_curso";
 
   function aEtapa(etapa) {
     V.etapa = etapa;
+    V.error = ""; // lo que falló en una pantalla no se lee en la siguiente
     guardar({ ...leer(), etapa });
     ir("obra");
   }
@@ -166,14 +168,19 @@
     clearTimeout(V.reloj);
     if (V.pantalla !== /*id*/"obra") return; // volvió a la lista: el análisis sigue en el PC
     avanzar();
-    if (!enCurso()) return;
-    const mia = V, e = V.elegido;
+    if (!enCurso() && !dibujando()) return;
+    const mia = V, e = V.elegido, pedido = V.pedido;
     V.reloj = setTimeout(async () => {
       let r = null;
       try { r = await api(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (_) { /* sin red */ }
-      if (V !== mia || V.elegido !== e) return;
+      if (V !== mia || V.elegido !== e || V.pedido !== pedido) return; // lo que contesta es de antes de pedir otro logo
       V.sinRed = !r;
       if (r && r.analisis) V.analisis = r.analisis;
+      if (V.logoViejo && !dibujando()) { // el que pidió ya está, o no ha salido
+        const m = piezas("marca")[0];
+        if (m && V.etapa === "marca" && (m.marca.logo || SIN_LOGO) === V.logoViejo) V.error = "No me ha salido.";
+        V.logoViejo = "";
+      }
       seguir();
       pintar();
     }, CONSULTA_MS);
@@ -249,7 +256,7 @@
   function soltar() {
     clearTimeout(V.reloj);
     clearTimeout(V.paso);
-    Object.assign(V, { paso: 0, cambiando: null, texto: "" });
+    Object.assign(V, { paso: 0, cambiando: null, texto: "", logoViejo: "" });
   }
 
   function aLaLista() {
@@ -621,10 +628,12 @@
 
   const coloresDe = (m) => (m.colores || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
 
+  const SIN_LOGO = /*id*/"ninguno";
+
   // Sin logo, la inicial sobre su color, en blanco o en negro según se lea mejor.
   function logoDe(m) {
     const logo = /^\/api\/bienvenida\/logo\//.test(m.logo || "") ? m.logo : "";
-    if (logo) return h("img", { class: "bv-logo", src: logo, alt: "" });
+    if (logo) return h("img", { class: `bv-logo${V && emerge(logo) ? " bv-aparece" : ""}`, src: logo, alt: "" });
     const n = h("span", { class: "bv-logo bv-inicial", "aria-hidden": "true" }, Array.from(m.nombre || "?")[0].toUpperCase());
     const c = coloresDe(m)[0];
     if (c) {
@@ -635,13 +644,45 @@
     return n;
   }
 
+  async function otroLogo(m) {
+    const mia = V, e = V.elegido;
+    clearTimeout(V.reloj);
+    V.pedido += 1;
+    V.error = "";
+    V.logoViejo = m.logo || SIN_LOGO;
+    V.analisis = { ...V.analisis, dibujando: true };
+    pintar();
+    try {
+      const a = await api(`/api/bienvenida/logo/${encodeURIComponent(e.scope)}`, { metodo: "POST", cuerpo: {} });
+      if (V !== mia || V.elegido !== e) return;
+      V.analisis = a;
+    } catch (err) {
+      if (V !== mia || V.elegido !== e) return;
+      V.analisis = { ...V.analisis, dibujando: false };
+      V.logoViejo = "";
+      V.error = err && err.status === 0 ? "Sin conexión con tu ordenador." : frase(err); // corta: va en la línea del logo
+    }
+    pintar();
+    seguir();
+  }
+
+  // Una sola línea, siempre la misma, si el logo no es el del proyecto: al llegar el dibujo no se mueve nada.
+  function delLogo(m) {
+    if (m.logo && !m.dibujado) return m.origen === "propuesta" ? h("p", { class: "bv-nota bv-dibujo" }, "Marca propuesta por Claude") : null;
+    const deQuien = m.origen === "propuesta" ? "Marca propuesta por Claude" : m.logo ? "Logo dibujado por Claude" : null;
+    const pedir = dibujando() ? (m.logo ? "Dibujando otro…" : "Dibujando un logo…") : m.logo ? "Otro logo" : "Dibujar un logo";
+    return h("div", { class: "bv-nota bv-dibujo" },
+      h("span", { role: "status" }, V.error || deQuien),
+      sinClaude() ? null : boton(pedir, () => otroLogo(m), { f: /*id*/"otro-logo", apagado: dibujando() }));
+  }
+
   function marca() {
     const m = piezas("marca")[0].marca;
     const que = paso("que_es");
     const queEs = que && que.estado === "listo" ? que.texto : V.analisis.descripcion;
     return [[
       logoDe(m),
-      m.origen === "propuesta" ? h("small", { class: "bv-rotulo" }, "Marca propuesta por Claude") : null,
+      delLogo(m),
       ...titulo(m.nombre),
       queEs ? h("p", { class: "bv-que" }, queEs) : null,
       h("ul", { class: "bv-colores", "aria-label": "Colores" }, ...coloresDe(m).map((c) => {

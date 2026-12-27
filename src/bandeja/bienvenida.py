@@ -4,7 +4,8 @@ El análisis de cada proyecto es un documento de la colección `bienvenida` (su 
 proyecto), así que sobrevive a recargar la página y a reiniciar. Primero se guarda lo que sale sin
 modelo (la marca) y después lo que propone Claude, **sin herramientas**: el material del proyecto es
 dato, no órdenes. Si el proyecto no tiene marca, se pide aparte y a la vez que los objetivos, con
-poco material y un modelo rápido: llega en segundos. Todo cuenta en el consumo del proyecto. Nada
+poco material y un modelo rápido: llega en segundos. Si no tiene logo, Claude dibuja uno
+(`logo_dibujado.py`), también aparte. Todo cuenta en el consumo del proyecto. Nada
 se da por bueno solo: un objetivo existe cuando la persona lo acepta (`decidir`).
 """
 
@@ -25,7 +26,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from bandeja import analisis, i18n, objetivos, plugins
+from bandeja import analisis, i18n, logo_dibujado, objetivos, plugins
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.proyectos import _raro
@@ -41,6 +42,8 @@ ESPERA_MODELO_S = 100.0
 MODELO_MARCA = "haiku"
 ESPERA_MARCA_S = 30.0
 MATERIAL_MARCA_MAX = 1500
+ESPERA_LOGO_S = 60.0
+INTENTOS_LOGO = 2
 PASOS = ("que_es", "marca", "falta", "objetivos")
 ACCIONES = ("aceptar", "cambiar", "descartar")
 DESCARTADOS_MAX = 50
@@ -227,6 +230,7 @@ class Bienvenida:
         self.frena = frena
         self.medidas: dict[str, dict[str, Any]] = {}  # tokens y tiempos del último análisis
         self._tareas: dict[str, asyncio.Task[None]] = {}
+        self._logos: dict[str, asyncio.Task[None]] = {}  # los que se están dibujando
 
     # --- leer -----------------------------------------------------------------------------------
 
@@ -245,7 +249,7 @@ class Bienvenida:
     def _publico(self, doc: Doc) -> dict[str, Any]:
         d = doc["data"]
         claves = ("scope", "estado", "pasos", "piezas", "error", "tenia", "descripcion")
-        return {k: d[k] for k in claves if k in d}
+        return {k: d[k] for k in claves if k in d} | {"dibujando": doc["id"] in self._logos}
 
     def _vivo(self, doc: Doc) -> Doc:
         """Un análisis «en curso» que nadie está haciendo se cortó con un reinicio: se dice."""
@@ -280,6 +284,8 @@ class Bienvenida:
                 tenia = d.get("tenia")
                 if tenia is None:
                     tenia = len(objetivos.arbol(self.store, scope)["objetivos"])
+                # El logo que ya le dibujó Claude sirve para la marca que salga ahora.
+                dibujado = _dibujado(d)
                 # Lo aceptado es de la persona: se queda. Lo demás se vuelve a proponer.
                 piezas = [p for p in d.get("piezas", []) if p["estado"] == "aceptada"]
                 descartados = d.get("descartados", []) + [
@@ -296,6 +302,7 @@ class Bienvenida:
                     piezas=piezas,
                     descartados=descartados[-DESCARTADOS_MAX:],
                     tenia=tenia,
+                    dibujado=dibujado,
                 )
                 _paso(d, "marca", "en_curso", i18n.t("Mirando tus colores, letras y logo…"))
                 _paso(d, "que_es", "en_curso", i18n.t("Leyendo tu proyecto…"))
@@ -352,7 +359,9 @@ class Bienvenida:
         self.medidas[scope] = medida
         # El logo de una marca aceptada se queda aunque ya no esté en el proyecto.
         if not self._marca_aceptada(scope):
-            await asyncio.to_thread(self._guardar_logo, scope, proyecto.marca.logo)
+            doc = self.store.get(COLECCION, scope)
+            if proyecto.marca.logo or not (doc and doc["data"].get("dibujado")):
+                await asyncio.to_thread(self._guardar_logo, scope, proyecto.marca.logo)
         self._publicar_marca(scope, proyecto)
         medida["marca_s"] = round(reloj() - inicio, 3)
 
@@ -360,6 +369,7 @@ class Bienvenida:
         if motivo := self.frena(scope):
             self._fallar(scope, motivo)
             return
+        self._dibujar(scope, proyecto)
         aparte = None
         if not proyecto.marca.detectada and not self._marca_aceptada(scope):
             aparte = asyncio.create_task(self._proponer_marca(scope, proyecto, medida, inicio))
@@ -387,8 +397,7 @@ class Bienvenida:
         self, scope: str, proyecto: analisis.Proyecto, medida: dict[str, Any], inicio: float
     ) -> None:
         """Colores y letra para un proyecto sin marca. Si no salen, se sigue sin ella."""
-        texto = proyecto.material.removesuffix("\n</proyecto>")[:MATERIAL_MARCA_MAX]
-        entrada = f"{texto}\n</proyecto>"
+        entrada = _material_corto(proyecto)
         uso: dict[str, Any] = {}
         bruto = await self._preguntar(
             scope, entrada, SISTEMA_MARCA, uso, modelo=MODELO_MARCA, espera_s=ESPERA_MARCA_S
@@ -400,7 +409,7 @@ class Bienvenida:
             log.warning("la marca propuesta para %s no sirve: %s", scope, e)
             self._mutar(scope, lambda d: _paso(d, "marca", "listo", i18n.t("Sin marca por ahora.")))
             return
-        ficha = {
+        ficha: dict[str, Any] = {
             "nombre": proyecto.nombre,
             "colores": marca.colores,
             "fuentes": marca.fuentes,
@@ -410,10 +419,13 @@ class Bienvenida:
 
         def publicar(d: dict[str, Any]) -> None:
             if not any(p["tipo"] == "marca" for p in d["piezas"]):
+                if d.get("dibujado"):
+                    ficha.update(logo=d["dibujado"], dibujado=True)
                 d["piezas"].insert(0, _pieza("marca", proyecto.nombre, porque, marca=ficha))
             _paso(d, "marca", "listo", i18n.t("Te propongo una marca."))
 
         self._mutar(scope, publicar)
+        self._dibujar(scope, proyecto)
         medida["marca_propuesta_s"] = round(asyncio.get_running_loop().time() - inicio, 3)
 
     async def _proponer(
@@ -488,6 +500,8 @@ class Bienvenida:
                 }
                 if su.logo:
                     ficha["logo"] = self._url_logo(scope, su.logo)
+                elif d.get("dibujado"):
+                    ficha.update(logo=d["dibujado"], dibujado=True)
                 porque = i18n.t("Sacada de {0}.").format(", ".join(su.vistos[:3]))
                 d["piezas"].insert(0, _pieza("marca", su.nombre, porque, marca=ficha))
             if su.detectada or tiene:
@@ -536,14 +550,104 @@ class Bienvenida:
     def _guardar_logo(self, scope: str, logo: analisis.Logo | None) -> None:
         """Una copia en los datos de la bandeja: en el proyecto no se escribe nada."""
         base = self._fichero_logo(scope)
-        for viejo in base.parent.glob(f"{base.name}.*"):
-            viejo.unlink(missing_ok=True)
-        if logo:
+        nuevo = base.with_suffix(logo.extension) if logo else None
+        if logo and nuevo:  # primero el nuevo: si no se puede escribir, el que había sigue ahí
             base.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            base.with_suffix(logo.extension).write_bytes(logo.crudo)
+            aparte = base.with_name(f".{base.name}.tmp")
+            aparte.write_bytes(logo.crudo)
+            aparte.replace(nuevo)
+        for viejo in base.parent.glob(f"{base.name}.*"):
+            if viejo != nuevo:
+                viejo.unlink(missing_ok=True)
 
     def _url_logo(self, scope: str, logo: analisis.Logo) -> str:
         return f"/api/bienvenida/logo/{scope}?v={hashlib.sha256(logo.crudo).hexdigest()[:8]}"
+
+    def _marca(self, scope: str) -> dict[str, Any] | None:
+        doc = self.store.get(COLECCION, scope)
+        piezas = doc["data"].get("piezas", []) if doc else []
+        return next((p["marca"] for p in piezas if p["tipo"] == "marca"), None)
+
+    def _dibujar(self, scope: str, proyecto: analisis.Proyecto, otro: bool = False) -> None:
+        """Pide un logo, aparte y sin que nada lo espere, si la marca no tiene (u `otro`)."""
+        marca = self._marca(scope)
+        if marca is None or scope in self._logos or (marca.get("logo") and not otro):
+            return
+        tarea = asyncio.create_task(self._pedir_logo(scope, proyecto, marca))
+        self._logos[scope] = tarea
+        tarea.add_done_callback(lambda t: self._logo_acabado(scope, t))
+
+    def _logo_acabado(self, scope: str, tarea: asyncio.Task[None]) -> None:
+        self._logos.pop(scope, None)
+        if not tarea.cancelled() and tarea.exception() is not None:
+            log.error("el logo de %s falló", scope, exc_info=tarea.exception())
+
+    async def _pedir_logo(
+        self, scope: str, proyecto: analisis.Proyecto, marca: dict[str, Any]
+    ) -> None:
+        fichero = self.logo(scope) if marca.get("dibujado") else None
+        anterior = fichero.read_text(encoding="utf-8") if fichero else None
+        entrada = logo_dibujado.pedido(
+            _material_corto(proyecto),
+            marca["colores"],
+            anterior,
+        )
+        for _ in range(INTENTOS_LOGO):
+            if self.frena(scope):  # el límite puede llegar entre una pregunta y otra
+                return
+            bruto = await self._preguntar(
+                scope,
+                entrada,
+                logo_dibujado.SISTEMA_LOGO,
+                {},
+                modelo=self.modelo,
+                esfuerzo=self.esfuerzo,
+                espera_s=ESPERA_LOGO_S,
+            )
+            if bruto is None:  # sin Claude: no hay a quién volver a pedírselo
+                return
+            try:
+                logo = analisis.Logo(logo_dibujado.limpiar(bruto), ".svg", "")
+                if anterior is not None and logo.crudo == anterior.encode():
+                    raise ValueError("es el mismo de antes")
+                break
+            except ValueError as e:
+                log.warning("el logo de %s no sirve: %s", scope, e)
+        else:
+            return
+        ahora = self._marca(scope)
+        if ahora is None or (ahora.get("logo") and not ahora.get("dibujado")):
+            return  # entre tanto apareció el suyo
+        await asyncio.to_thread(self._guardar_logo, scope, logo)
+        self._mutar(scope, lambda d: _poner_logo(d, self._url_logo(scope, logo), True))
+
+    async def otro_logo(self, scope: str) -> dict[str, Any]:
+        """«Otro logo»: solo si el que hay lo dibujó Claude o no hay ninguno."""
+        marca = self._marca(scope) if scope in self.cfg.scopes else None
+        if marca is None or (marca.get("logo") and not marca.get("dibujado")):
+            detalle = i18n.t("Esa propuesta ya no está. Recarga la página.")
+            raise ErrorHttp(404, {"error": "no_existe", "detalle": detalle})
+        if motivo := self.frena(scope):
+            raise ErrorHttp(409, {"error": "limite", "detalle": motivo})
+        repo = Path(self.cfg.scopes[scope].repo).expanduser()
+        try:
+            proyecto = await asyncio.to_thread(analisis.mirar, repo)
+        except (OSError, RuntimeError):
+            detalle = i18n.t("No puedo leer la carpeta del proyecto.")
+            raise ErrorHttp(409, {"error": "carpeta", "detalle": detalle}) from None
+        if suyo := proyecto.marca.logo:  # ya tiene uno propio: manda ese
+            await asyncio.to_thread(self._guardar_logo, scope, suyo)
+            self._mutar(scope, lambda d: _poner_logo(d, self._url_logo(scope, suyo), False))
+        else:
+            self._dibujar(scope, proyecto, otro=True)
+        doc = self.store.get(COLECCION, scope)
+        assert doc is not None
+        return self._publico(doc)
+
+    async def esperar_logo(self, scope: str) -> None:
+        if tarea := self._logos.get(scope):
+            await asyncio.wait([tarea])
+            await asyncio.sleep(0)
 
     def logo(self, scope: str) -> Path | None:
         base = self._fichero_logo(scope)
@@ -589,8 +693,13 @@ class Bienvenida:
             pieza["tipo"] == "marca" and accion == "aceptar" and pieza["estado"] != "aceptada"
         )
         if nueva_marca and await asyncio.to_thread(self._entregar_marca, scope, nueva["marca"]):
-            nueva["entregada"] = PLUGIN_MARCA
-            self._mutar(scope, guardar)
+
+            def entregada(d: dict[str, Any]) -> None:  # el logo pudo llegar mientras se entregaba
+                for p in d["piezas"]:
+                    if p["id"] == pid:
+                        p["entregada"] = PLUGIN_MARCA
+
+            self._mutar(scope, entregada)
         doc = self.store.get(COLECCION, scope)
         assert doc is not None
         return self._publico(doc)
@@ -675,6 +784,26 @@ class Bienvenida:
             log.warning("la marca no llegó a %s", PLUGIN_MARCA, exc_info=True)
             return False
         return True
+
+
+def _material_corto(proyecto: analisis.Proyecto) -> str:
+    """El nombre y de qué va: lo justo para la marca y el logo."""
+    texto = proyecto.material.removesuffix("\n</proyecto>")[:MATERIAL_MARCA_MAX]
+    return f"{texto}\n</proyecto>"
+
+
+def _dibujado(doc: dict[str, Any]) -> str | None:
+    """La dirección del logo que dibujó Claude, si la marca lleva uno."""
+    marcas = [p["marca"] for p in doc.get("piezas", []) if p["tipo"] == "marca"]
+    if marcas:
+        return marcas[0].get("logo") if marcas[0].get("dibujado") else None
+    return doc.get("dibujado")  # se repitió el análisis antes de que saliera la marca
+
+
+def _poner_logo(doc: dict[str, Any], url: str, dibujado: bool) -> None:
+    for p in doc.get("piezas", []):
+        if p["tipo"] == "marca":
+            p["marca"].update(logo=url, dibujado=dibujado)
 
 
 def _paso(doc: dict[str, Any], pid: str, estado: str, texto: str) -> None:

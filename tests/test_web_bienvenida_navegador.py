@@ -20,6 +20,7 @@ from bandeja.bienvenida import SISTEMA_MARCA
 from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import registro_de
 from bandeja.instalar import preinstalar_plugins
+from bandeja.logo_dibujado import SISTEMA_LOGO
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -64,6 +65,14 @@ PROPUESTA = {
 }
 
 
+def _logo(radio: int) -> str:
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+        '<rect width="100" height="100" fill="#112233"/>'
+        f'<circle cx="50" cy="50" r="{radio}" fill="#f4f1e8"/></svg>'
+    )
+
+
 class Modelo(RunnerFalso):
     """Contesta a la bienvenida con lo inventado, tras `espera` segundos."""
 
@@ -74,10 +83,14 @@ class Modelo(RunnerFalso):
         self.respuestas = respuestas
         self.espera = espera
         self.marca = marca
+        self.logos = [_logo(r) for r in (20, 30)]
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
             return self.marca
+        if sistema == SISTEMA_LOGO:
+            await asyncio.sleep(1.5)
+            return self.logos.pop(0) if self.logos else None
         await asyncio.sleep(self.espera)
         return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
 
@@ -332,16 +345,21 @@ def test_analisis_fallido_y_otra_vez(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert res["despues"] == "Tres objetivos para empezar." and res["objetivos"] == 3
 
 
+@pytest.mark.parametrize("ancho", [375, 1280])
 def test_un_proyecto_sin_marca_recibe_una_propuesta(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
     _agentes(monkeypatch)
     marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
-    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=5, marca=json.dumps(marca))
-    res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", 390)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=9, marca=json.dumps(marca))
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "sinmarca", ancho)
     assert res["rotulo"] == "Marca propuesta por Claude" and res["inicial"] == "B"
     assert res["sinEsperar"] == 1
+    # El logo dibujado llega solo, se dice de quién es y se puede pedir otro.
+    assert res["dibujo"].startswith("Marca propuesta por Claude") and res["otroLogo"]
+    assert "No me ha salido" not in res["linea"]
+    assert res["antes"] == res["despues"] and res["trasFallar"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
 
@@ -423,7 +441,7 @@ def test_dos_proyectos_seguidos_y_respuestas_tardias(
     assert res["seguir"] == 0
     assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
     assert res["ruta"] == "~/notas"
-    assert res["repite"] == ["Buscando lo que ya tienes…", True]
+    assert res["repite"] == ["Buscando lo que ya tienes…", True] == res["desdeElPrincipio"]
 
 
 def test_si_aceptar_falla_siempre_hay_salida(
