@@ -15,22 +15,27 @@ from __future__ import annotations
 
 import shlex
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from bandeja.config import GitPermisos
+if TYPE_CHECKING:  # cada orden arranca la guarda: sin cargar la config ni pydantic
+    from bandeja.config import GitPermisos
 
 # guarda -> segundos de plazo
 GUARDAS = {"git_push": 30, "limpieza": 45}
 
 
-# Si la guarda no puede decidir: lo que casa (con `grep -E` sobre la llamada entera) se deniega. De
-# push, todos: sin guarda no se sabe si lleva código a la principal o si fuerza.
+# Si la guarda no puede decidir: lo que casa (con `grep -E`) en la orden se deniega. De push, todos:
+# sin guarda no se sabe si lleva código a la principal o si fuerza.
 _SEP = r"""[[:space:]"'\\]"""  # lo que puede ir delante de una opción dentro del JSON
 PELIGRO = {
-    "git_push": r"git.*push|gh.*api.*git/refs",
+    "git_push": r"git.*push|gh.*api.*(git/refs|/merges|(-X|--method).*/contents|"
+    r"/contents.*(-X|--method))",
     "limpieza": rf"git.*(worktree.*remove.*{_SEP}(--forc|-[a-zA-Z]*f)|"
     rf"branch.*{_SEP}(-[a-zA-Z]*[Df]|--forc))",
 }
+# Solo se mira `tool_input.command`: la carpeta o la descripción no cuentan. Si no se encuentra, la
+# llamada entera.
+_ORDEN = r'"command"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"'
 _PARADO = {
     "git_push": {"es": "ningún push", "en": "any push"},
     "limpieza": {
@@ -61,7 +66,9 @@ def comando(guarda: str, args: list[str]) -> str:
     aviso = _SIN_GUARDA[idioma].format(_PARADO[guarda][idioma])
     return (
         f'llamada=$(cat); printf %s "$llamada" | {python} && exit 0; '
-        f"if printf %s \"$llamada\" | tr '\\n' ' ' | grep -Eq {shlex.quote(PELIGRO[guarda])}; "
+        f"junta=$(printf %s \"$llamada\" | tr '\\n' ' '); "
+        f'orden=$(printf %s "$junta" | grep -oE {shlex.quote(_ORDEN)}) || orden=$junta; '
+        f'if printf %s "$orden" | grep -Eq {shlex.quote(PELIGRO[guarda])}; '
         f"then echo {shlex.quote(aviso)} >&2; exit 2; fi; exit 0"
     )
 
@@ -82,4 +89,4 @@ def hooks(git: GitPermisos, idioma: str) -> dict[str, Any]:
                 "onFailure": "block",
             }
         )
-    return {"PreToolUse": [{"matcher": "Bash", "hooks": ordenes}]}
+    return {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": ordenes}]}

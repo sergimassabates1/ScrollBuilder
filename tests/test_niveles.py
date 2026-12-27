@@ -1,23 +1,26 @@
 """El reparto por nivel: qué suscripción se gasta. Si falla, se agota una mientras otra sobra."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from bandeja import modelos, modelos_web, niveles
 
+LOGOS = Path(modelos_web.__file__).with_name("integraciones_web") / "logos"
+LOGO = {"claude": "claude-c"}  # como en `web/niveles.js`
 AHORA = datetime(2026, 12, 27, 12, tzinfo=UTC)
 
 
 def _grupos() -> list[dict[str, Any]]:
-    def fichas(*refs: str) -> list[dict[str, Any]]:
-        return [modelos_web._ficha(r, r) for r in refs]
+    def fichas(*refs: str, tope: str = "max") -> list[dict[str, Any]]:
+        return [modelos_web._ficha(r, r, "", ("low", "high", tope)) for r in refs]
 
-    go = ("kimi-k3.2-flash", "deepseek-v4.1-flash", "gemini-4-argon", "qwen4-max")
+    go = ("kimi-k3.2-flash", "deepseek-v4.1-flash", "gemini-4-argon", "minimax-m4")
     gratis = ("opencode/deepseek-v4.1-flash-free", "opencode/muse-ember-1.1-free")
     codex = ("codex/gpt-6.3-astra", "codex/gpt-6.2-astra", "codex/gpt-6.2-sol", "codex/gpt-6-luna")
     return [
         modelos_web._grupo("claude", "suscripcion", fichas(*modelos.MODELOS), nombre="Claude"),
-        modelos_web._grupo("codex", "suscripcion", fichas(*codex), nombre="Codex"),
+        modelos_web._grupo("codex", "suscripcion", fichas(*codex, tope="xhigh"), nombre="Codex"),
         modelos_web._grupo("opencode-go", "suscripcion", fichas(*(f"opencode-go/{m}" for m in go))),
         modelos_web._grupo("opencode", "api", fichas(*gratis)),
     ]
@@ -41,14 +44,31 @@ def _refs(nivel: dict[str, Any]) -> list[str]:
 
 def test_cada_nivel_lleva_el_modelo_equivalente_de_cada_suscripcion() -> None:
     n = _niveles()
-    assert set(_refs(n["maximo"])) == {"opus", "codex/gpt-6.3-astra"}  # Go no llega
+    assert list(n) == ["minimo", "rapido", "medio", "alto", "maximo"]
+    assert set(_refs(n["minimo"])) == {"haiku", "codex/gpt-6-luna"}
+    # Claude y Codex no tienen uno intermedio: Sonnet y Sol, pensando poco.
+    assert {(o["ref"], o["esfuerzo"]) for o in n["rapido"]["opciones"]} == {
+        ("sonnet", "low"),
+        ("codex/gpt-6.2-sol", "low"),
+        ("opencode-go/deepseek-v4.1-flash", ""),
+    }
     # Astra 6.2 tiene la nota de Sol, pero gasta cuatro veces más: no es equivalente.
     medio = {"sonnet", "codex/gpt-6.2-sol", "opencode-go/kimi-k3.2-flash"}
     assert set(_refs(n["medio"])) == medio
-    rapido = {"haiku", "codex/gpt-6-luna", "opencode-go/deepseek-v4.1-flash"}
-    assert set(_refs(n["rapido"])) == rapido
+    assert set(_refs(n["alto"])) == {"opus", "codex/gpt-6.3-astra"}  # Go no llega
+    assert {o["esfuerzo"] for o in n["maximo"]["opciones"]} == {"max", "xhigh"}
+    assert n["rapido"]["gratis"]["ref"] == "opencode/deepseek-v4.1-flash-free"
     assert n["maximo"]["gratis"] is None
-    assert n["medio"]["gratis"]["ref"] == "opencode/deepseek-v4.1-flash-free"
+
+
+def test_el_globo_dice_todos_los_que_entran_con_su_marca_y_sin_repetir() -> None:
+    n = _niveles()
+    marcas = {m["ref"]: m["marca"] for m in n["alto"]["modelos"]}
+    assert marcas == {"opus": "claude", "fable": "claude", "codex/gpt-6.3-astra": "openai"}
+    medio = [m["ref"] for m in n["medio"]["modelos"]]
+    assert len(medio) == len(set(medio)) and "opencode-go/minimax-m4" in medio
+    for ref in (m for g in _grupos() for m in (f["ref"] for f in g["modelos"])):
+        assert (LOGOS / f"{LOGO.get(niveles.marca(ref), niveles.marca(ref))}.svg").is_file(), ref
 
 
 def test_gana_la_que_mas_cuota_tiene_para_el_plazo_que_le_queda() -> None:

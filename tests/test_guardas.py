@@ -278,3 +278,121 @@ def test_sin_origin_mira_el_remoto_al_que_va_de_verdad(repo: Path, orden: str) -
     _git(repo, "config", "branch.develop.merge", "refs/heads/develop")
     motivo = git_push.evaluar(orden, str(repo))
     assert motivo and "develop" in motivo
+
+
+@pytest.mark.parametrize(
+    "fichero",
+    [
+        "a.php", "a.rb", "a.cs", "a.swift", "a.vue", "a.svelte", "a.dart", "a.lua", "a.ps1",
+        "a.scala", "a.ex", "a.ipynb", "main.tf", "Dockerfile", "Makefile", "package.json",
+        "Gemfile", "requirements.txt", "CMakeLists.txt", "logo.svg", "a.mdx", "sin_extension",
+        "src/LEEME.md", "app/.claude/x.md", "docs/conf.py",
+    ],
+)  # fmt: skip
+def test_lo_que_no_es_documentacion_reconocida_es_codigo(repo: Path, fichero: str) -> None:
+    assert _sube(repo, fichero)
+
+
+@pytest.mark.parametrize(
+    "fichero",
+    ["README", "LICENSE", "LICENSE.txt", "CHANGELOG.md", "docs/a.rst", "img/a.png", "a.pdf"],
+)
+def test_la_documentacion_reconocida_pasa(repo: Path, fichero: str) -> None:
+    assert _sube(repo, fichero) is None
+
+
+def test_renombrar_codigo_a_texto_tambien_cuenta(repo: Path) -> None:
+    git_push.AJUSTES.update(directo=False)
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "mv", "src/app.py", "app.md")
+    _git(repo, "commit", "-qm", "renombra")
+    motivo = git_push.evaluar("git push origin main", str(repo))
+    assert motivo and "src/app.py" in motivo
+
+
+@pytest.mark.parametrize("averia", ["tarda", "no-arranca", "error"])
+def test_si_git_falla_al_comparar_no_se_sube(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, averia: str
+) -> None:
+    real = subprocess.run
+
+    def roto(args: list[str], **kw: object) -> object:
+        if "diff" not in args:
+            return real(args, **kw)  # type: ignore[call-overload]
+        if averia == "tarda":
+            raise subprocess.TimeoutExpired(args, 10)
+        if averia == "no-arranca":
+            raise OSError("sin git")
+        return subprocess.CompletedProcess(args, 128, "", "fatal: bad object")
+
+    monkeypatch.setattr(git_push.subprocess, "run", roto)
+    motivo = git_push.evaluar("git push origin main", str(repo))
+    assert motivo and "git ha fallado" in motivo and "rama nueva" in motivo
+
+
+def test_sin_rama_remota_es_el_primer_push(repo: Path) -> None:
+    _git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    assert git_push.evaluar("git push -u origin main", str(repo)) is None
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "git push --m origin",
+        "git push --mi origin",
+        "git push --de origin rama",
+        "gh api -X PUT repos/a/b/contents/x.py -f message=m -f content=eA==",
+        "gh api --method=DELETE repos/a/b/contents/x.py -f message=m -f sha=1",
+        "gh api -X PUT repos/a/b/contents/x.py -f branch=main -f message=m",
+        "gh api repos/a/b/merges -f base=main -f head=feat",
+        "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { x } }'",
+    ],
+)
+def test_abreviaturas_y_gh_api_que_mueven_la_principal(repo: Path, orden: str) -> None:
+    assert git_push.evaluar(orden, str(repo))
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh api repos/a/b/contents/README.md",
+        "gh api -X PUT repos/a/b/contents/x.py -f branch=feat/x -f message=m",
+        "gh api repos/a/b/merges -f base=feat/x -f head=main",
+        "gh api repos/a/b/pulls/3/comments -f body=merges",
+    ],
+)
+def test_gh_api_que_no_toca_la_principal_pasa(repo: Path, orden: str) -> None:
+    assert git_push.evaluar(orden, str(repo)) is None
+
+
+def test_rota_solo_mira_la_orden_no_la_carpeta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    casa = tmp_path / "github" / "pushups-app"
+    casa.mkdir(parents=True)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "no-hay-python"))
+    for orden in ("ls", 'echo "hola"', "npm test"):
+        assert _hook("git_push", orden, casa) == 0, orden
+    for orden in ("git push", 'echo "a" && git push', "git add -A\ngit push"):
+        assert _hook("git_push", orden, casa) == 2, orden
+
+
+def test_monitor_tambien_pasa_por_la_guarda(repo: Path) -> None:
+    assert guardas.hooks(GitPermisos(), "es")["PreToolUse"][0]["matcher"] == "Bash|Monitor"
+    entrada = {"tool_name": "Monitor", "tool_input": {"command": "git push -f"}, "cwd": str(repo)}
+    r = subprocess.run(
+        [sys.executable, "-I", "-m", "bandeja.guardas.git_push"],
+        input=json.dumps(entrada),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert '"deny"' in r.stdout
+
+
+def test_la_guarda_no_carga_pydantic() -> None:
+    codigo = "import bandeja.guardas.limpieza, sys; print('pydantic' in sys.modules)"
+    r = subprocess.run(
+        [sys.executable, "-I", "-c", codigo], capture_output=True, text=True, check=True
+    )
+    assert r.stdout.strip() == "False"

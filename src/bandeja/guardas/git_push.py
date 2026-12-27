@@ -6,9 +6,9 @@ también las compuestas (`&&`, `;`, `|`, `sh -c`, `eval`, `$(…)`), y deniega:
 
 - forzar o borrar en el remoto, vaya a la rama que vaya (`-f`, `+rama`, `:rama`, `--mirror`,
   `--delete`, `--prune`), y un push con variables, que no se puede leer antes de que corra;
-- subir código directo a `main`/`master` (la documentación sí pasa), salvo en un proyecto sin PRs;
+- subir a la principal algo que no sea documentación, salvo en un proyecto sin PRs;
 - cualquier push en un proyecto que no permite subir;
-- mover `main`/`master` con `gh api`.
+- mover `main`/`master` con `gh api` (referencias, `contents`, `merges`).
 
 Los permisos del proyecto llegan por argumentos (`--no-push`, `--directo`, `--lang en`). Solo
 deniega o calla: nunca concede un permiso.
@@ -78,13 +78,18 @@ INOCUAS = {
 ALIAS_NO = {"switch", "checkout", "push", "config"}  # órdenes de git que no son alias
 # Palabras de shell que preceden a un comando (`then git push`, `{ git push; }`, `! git push`)
 PALABRAS_SHELL = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"}
-# Qué es «código» (no puede ir directo a main): por carpeta de primer nivel o por extensión. Las
-# carpetas ocultas también: guardan configuración que se ejecuta o que manda sobre los agentes.
+# Qué puede ir directo a main: solo documentación y datos que no se ejecutan ni configuran nada.
+# FALLA CERRADO: lo que no esté aquí es código (`.php`, `Makefile`, `package.json`, `.svg`…), y
+# todo lo que cuelgue de una carpeta de código o de una oculta.
 CODIGO_CARPETAS = {"src", "tests", "test", "hooks", "scripts", "ops", "bin"}
-CODIGO_EXT = {
-    ".py", ".pyi", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".scss", ".html", ".htm",
-    ".sh", ".bash", ".toml", ".rs", ".go", ".java", ".kt", ".c", ".h", ".cc", ".cpp", ".hpp",
-    ".sql", ".yml", ".yaml",
+DOC_EXT = {
+    ".md", ".markdown", ".rst", ".adoc", ".asciidoc", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    ".avif", ".bmp", ".ico", ".pdf", ".mp3", ".mp4", ".wav", ".webm", ".csv", ".tsv", ".jsonl",
+}  # fmt: skip
+# Sin extensión o en `.txt` solo pasan estos: `requirements.txt` o `CMakeLists.txt` mandan.
+DOC_NOMBRES = {
+    "readme", "license", "licence", "copying", "notice", "authors", "contributors", "changelog",
+    ".gitignore", ".mailmap",
 }  # fmt: skip
 # Un directorio que el hook no puede saber (`$PWD`, `cd -`, una ruta que aún no existe…)
 INCIERTO = "\0?"
@@ -382,15 +387,30 @@ def _es_ref(cwd: str, ref: str, tipo: str) -> bool:
     return _rama(cwd, "rev-parse", "--verify", "-q", f"{ref}^{{{tipo}}}") is not None
 
 
+class GitFallo(Exception):
+    """git no arrancó, tardó o dio un error donde hacía falta su respuesta."""
+
+
+def _git_o_fallo(cwd: str, *args: str, timeout: int = 5) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", cwd, *args],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},  # el aviso «not a git repository», sin traducir
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        raise GitFallo(f"git {args[0]}: {type(e).__name__}") from e
+
+
 def _rama(cwd: str, *args: str) -> str | None:
+    """Lo que contesta git, o None si no hay dato. Si no llega a contestar, `GitFallo`."""
     if cwd == INCIERTO:
         return None
-    try:
-        r = subprocess.run(
-            ["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5, check=False
-        )
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+    r = _git_o_fallo(cwd, *args)
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
 
 
@@ -482,32 +502,31 @@ def _limpia(ref: str) -> str:
 
 
 def _es_codigo(fichero: str) -> bool:
-    partes = fichero.split("/")
-    carpeta = partes[0] if len(partes) > 1 else ""
-    if carpeta.startswith(".") or carpeta in CODIGO_CARPETAS:
+    *carpetas, nombre = fichero.split("/")
+    if any(c.startswith(".") for c in carpetas) or (carpetas and carpetas[0] in CODIGO_CARPETAS):
         return True
-    return os.path.splitext(fichero)[1].lower() in CODIGO_EXT
+    base, ext = os.path.splitext(nombre.lower())
+    return not (ext in DOC_EXT or (ext in ("", ".txt") and base in DOC_NOMBRES))
 
 
 def _codigo_hacia(cwd: str, remoto: str, destino: str, origen: str) -> list[str] | None:
-    """Ficheros de código que `origen` añade respecto a `<remoto>/<destino>`. None si no se puede
-    comparar (sin repo o sin esa rama remota)."""
-    ref = f"{remoto}/{destino}"
-    if _rama(cwd, "rev-parse", "--verify", "-q", ref) is None:
-        return None
-    try:
-        r = subprocess.run(
-            ["git", "-C", cwd, "diff", "--name-only", f"{ref}...{origen}"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+    """Ficheros de código que `origen` cambia respecto a `<remoto>/<destino>`.
+
+    None si no hay con qué comparar: no es un repo (git fallará solo) o la rama remota no existe en
+    local (primer push). Si git falla o tarda, `GitFallo`: eso no es «no hay código»."""
+    ref = f"refs/remotes/{remoto}/{destino}"
+    r = _git_o_fallo(cwd, "rev-parse", "--verify", "-q", ref)
+    if r.returncode == 1 or "not a git repository" in r.stderr:
         return None
     if r.returncode != 0:
-        return None
-    return [f for f in r.stdout.splitlines() if f and _es_codigo(f)]
+        raise GitFallo("git rev-parse")
+    # `--no-renames`: renombrar `a.py` a `a.md` también quita código. `-z`: nombres sin comillas.
+    r = _git_o_fallo(
+        cwd, "diff", "--name-only", "--no-renames", "-z", f"{ref}...{origen}", "--", timeout=10
+    )
+    if r.returncode != 0:
+        raise GitFallo("git diff")
+    return [f for f in r.stdout.split("\0") if f and _es_codigo(f)]
 
 
 def _prepara(
@@ -804,7 +823,7 @@ def _analiza_push(args: list[str], cwd: str, commits_antes: bool = False) -> str
                 mirror = True
             elif _abrevia(nombre, "--delete") or _abrevia(nombre, "--prune"):
                 borra = True
-            elif nombre in ("--al", "--all", "--branches"):
+            elif _abrevia(nombre, "--all") or _abrevia(nombre, "--branches"):
                 todas = True
             elif nombre in PUSH_CON_VALOR and "=" not in a:
                 i += 1
@@ -957,11 +976,11 @@ def _vigila_main(
         if codigo:
             lista = ", ".join(codigo[:3]) + (" …" if len(codigo) > 3 else "")
             return tr(
-                f"el push a {destino} lleva código ({lista}). Súbelo a una rama "
+                f"el push a {destino} lleva código o configuración ({lista}). Súbelo a una rama "
                 "(`git switch -c <rama>`, `git push -u <remoto> <rama>`) y abre un PR. "
                 "Con «Abrir PRs» encendido el código no sube directo; si este proyecto no usa PRs, "
                 "la persona puede apagarlo en Ajustes → Por proyecto",
-                f"the push to {destino} carries code ({lista}). Push it to a branch "
+                f"the push to {destino} carries code or config ({lista}). Push it to a branch "
                 "(`git switch -c <branch>`, `git push -u <remote> <branch>`) and open a PR. "
                 "With “Open PRs” on, code does not go straight there; if this project has no PRs, "
                 "the person can turn it off in Settings → By project",
@@ -975,10 +994,43 @@ _GH_ESCRIBE = re.compile(
 _GH_CAMPOS = {"-f", "-F", "--field", "--raw-field", "--input"}
 # La ruta o el campo `ref` que apunta a main/master (no `heads/feat/main`)
 _GH_REF_MAIN = re.compile(r"(?:^|[/=\s'\"])(?:refs/)?heads/(?:main|master)(?![\w./-])", re.I)
-_GH_GRAPHQL_REF = re.compile(r"\b(updateRef|deleteRef|createRef)\b")
+_GH_GRAPHQL_REF = re.compile(
+    r"\b(updateRef|deleteRef|createRef|createCommitOnBranch|mergeBranch)\b"
+)
+_GH_CONTENIDO = re.compile(r"(?:^|/)repos/[^/]+/[^/]+/(contents/|merges(?=$|[?/]))")
 
 
-def _gh_api_refs(seg: list[str]) -> str | None:
+def _gh_api_contenido(args: list[str], cwd: str) -> str | None:
+    """`PUT|DELETE …/contents/<fichero>` y `POST …/merges` escriben en una rama sin pasar por git.
+    Solo pasan si nombran una rama que no es la principal."""
+    hallado = next((m for a in args if (m := _GH_CONTENIDO.search(unquote(a)))), None)
+    if AJUSTES["directo"] or not hallado:
+        return None
+    metodo = ""
+    for k, t in enumerate(args):
+        if t in ("-X", "--method") and k + 1 < len(args):
+            metodo = args[k + 1].upper()
+        elif m := re.match(r"(?:-X=?|--method=)(\w+)$", t):
+            metodo = m.group(1).upper()
+    contenidos = hallado.group(1) == "contents/"
+    campos = any(t.split("=")[0] in _GH_CAMPOS or re.match(r"-[fF]\S", t) for t in args)
+    escribe = metodo in ("PUT", "DELETE") if contenidos else (metodo or "POST") == "POST" and campos
+    if not escribe:
+        return None
+    nombre = "branch" if contenidos else "base"
+    ramas = [m.group(1) for a in args if (m := re.search(rf"(?:^|-[fF]|=){nombre}=(.*)$", a))]
+    legibles = ramas and not any("$" in r or "`" in r for r in ramas)
+    if legibles and not {_limpia(r) for r in ramas} & _principales(cwd, "origin"):
+        return None
+    return tr(
+        "`gh api` escribe en la rama principal sin pasar por un PR: nombra otra rama "
+        f"(`-f {nombre}=<rama>`) y abre un PR",
+        "`gh api` writes to the main branch without a PR: name another branch "
+        f"(`-f {nombre}=<branch>`) and open a PR",
+    )
+
+
+def _gh_api_refs(seg: list[str], cwd: str) -> str | None:
     """`gh api` que escribe en las referencias de main/master (`PATCH …/git/refs/heads/main`,
     con `force=true` o sin él, o una mutación `updateRef` de GraphQL): salta el hook de
     `git push`, así que se deniega igual."""
@@ -986,6 +1038,8 @@ def _gh_api_refs(seg: list[str]) -> str | None:
     if len(seg) < 3 or os.path.basename(seg[0]) != "gh" or "api" not in seg[1:3]:
         return None
     args = seg[1:]
+    if motivo := _gh_api_contenido(args, cwd):
+        return motivo
     texto = unquote(" ".join(args))
     graphql = "graphql" in args and bool(_GH_GRAPHQL_REF.search(texto))
     en_main = bool(re.search(r"git/refs", texto, re.I) and _GH_REF_MAIN.search(texto))
@@ -1066,8 +1120,9 @@ def _mueve_rama(comando: str) -> bool:
 
 
 def _abrevia(escrita: str, opcion: str) -> bool:
-    """git admite una opción larga a medias (`--mirr`)."""
-    return len(escrita) >= 5 and opcion.startswith(escrita)
+    """git admite una opción larga a medias si no es ambigua (`--mi`, `--de`). Las ambiguas las
+    rechaza él, así que denegarlas tampoco quita nada."""
+    return len(escrita) >= 3 and opcion.startswith(escrita)
 
 
 def _principales(cwd: str, remoto: str) -> set[str]:
@@ -1239,7 +1294,7 @@ def _recorre(
         motivo = _git_push(seg, cwd, con_xargs, commits_antes, exportado)
         if motivo:
             return motivo
-        motivo = _gh_api_refs(seg)
+        motivo = _gh_api_refs(seg, cwd_seg)
         if motivo:
             return motivo
         # lo que heredan los comandos de dentro (`GIT_DIR=x eval …`, `GIT_DIR=x sh -c …`)
@@ -1362,7 +1417,17 @@ def evaluar(comando: str, cwd: str) -> str | None:
             "una shell recibe por la entrada un push que fuerza o borra",
             "a shell reads from its input a push that forces or deletes",
         )
-    return dos_lecturas(una)
+    try:
+        return dos_lecturas(una)
+    except GitFallo as e:
+        return tr(
+            f"git ha fallado o ha tardado al comprobar esta orden ({e}) y no se puede saber qué "
+            "sube. Repítela; si sigue igual, mira `git status` y `git fetch`, o sube a una rama "
+            "nueva nombrando el remoto y la rama y abre un PR",
+            f"git failed or timed out while checking this command ({e}), so it is unknown what "
+            "it sends. Run it again; if it persists, check `git status` and `git fetch`, or push "
+            "a new branch naming the remote and the branch and open a PR",
+        )
 
 
 _A_UNA_SHELL = re.compile(r"\b(?:ba|z|da|k)?sh\s+<<<|\|\s*(?:ba|z|da|k)?sh\s*(?:$|[;&\n])")
@@ -1392,7 +1457,7 @@ def denegar(motivo: str) -> None:
 def entrada() -> tuple[str, str] | None:
     """(orden, carpeta) de la llamada a Bash que llega por stdin; None si no es una."""
     datos = json.loads(sys.stdin.read() or "{}")
-    if not isinstance(datos, dict) or datos.get("tool_name") != "Bash":
+    if not isinstance(datos, dict) or datos.get("tool_name") not in ("Bash", "Monitor"):
         return None
     comando = str((datos.get("tool_input") or {}).get("command") or "")
     return comando, str(datos.get("cwd") or Path.cwd())

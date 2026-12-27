@@ -444,8 +444,8 @@
     const local = esLocal(f);
     const conTope = (!esIA(f) && !local) || esVoz(f);
     // El sí explícito a enviar la voz y el contexto a la nube de este proveedor (regla 3): una casilla
-    // propia que se guarda con la clave. Si quien instala ya lo había dado (`previo`), no sale.
-    const cons = f.consentimiento && !f.consentimiento.previo ? f.consentimiento : null;
+    // propia que se guarda con la clave. Si quien instala ya lo había dado (`previo`), sale marcada: se puede quitar.
+    const cons = f.consentimiento || null;
     const b = S.borradores[f.id] || (S.borradores[f.id] = {
       clave: "", url: f.urlBase || "", modelo: f.modelo, tope: conTope ? String(f.topeEur) : "",
       activo: f.estado !== "sin-clave" ? f.activo : !otraActiva, // la primera clave, sin otra en uso, ya se usa

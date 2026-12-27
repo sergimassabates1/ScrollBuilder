@@ -157,6 +157,7 @@ MODULOS = (
     "oportunidades_web",
     "pareto",
     "pausas",
+    "pedir_estrella",
     "pedir_permiso",
     "permisos",
     "permisos_web",
