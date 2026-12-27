@@ -1,4 +1,4 @@
-// La carta «Resultado» del Feed: lo que pediste y Claude ya entregó, con «👍 Aceptar» y «👎 Rehacer».
+// La carta «Resultado» del Feed: lo que pediste y Claude ya entregó, con «Aceptar» y «Rehacer».
 // El primer «Rehacer» abre el campo del comentario; el segundo lo manda. Lo carga `cartas.js`; sus datos
 // son `resultados` de `/api/bandeja`. textContent siempre.
 "use strict";
@@ -27,9 +27,9 @@
     function botones(ctx, J, c, st, v) {
       const { h } = ctx;
       if (st.comentario === undefined && borradores.has(c.dato.id)) { st.comentario = borradores.get(c.dato.id); st.rehacer = true; }
-      const si = h("button", { class: "cj-r pri", type: "button", "data-resp": "aceptar" }, "👍 ", "Aceptar");
+      const si = h("button", { class: "cj-r pri", type: "button", "data-resp": "aceptar" }, "Aceptar");
       si.addEventListener("click", () => ctx.responder(J, c, { id: "aceptar" }, si));
-      const no = h("button", { class: "cj-r", type: "button", "data-resp": "rehacer" }, "👎 ", st.rehacer ? "Mandar a rehacer" : "Rehacer");
+      const no = h("button", { class: "cj-r", type: "button", "data-resp": "rehacer" }, st.rehacer ? "Mandar a rehacer" : "Rehacer");
       no.addEventListener("click", () => { if (st.rehacer) ctx.responder(J, c, { id: "rehacer" }, no); else abrirCampo(J, c, st, v); });
       const out = [h("div", { class: "cj-pulgares" }, si, no)];
       if (st.rehacer) {
@@ -42,7 +42,7 @@
     }
 
     api.tipo({
-      id: "resultado", nombre: "Resultado", sello: "#c2417a", detalle: "Lo que pediste, ya hecho: lo aceptas o lo mandas rehacer", respuestas: ["Aceptar", "Rehacer"], portada: true,
+      id: "resultado", nombre: "Resultado", sello: "#c2417a", detalle: "Lo que pediste, ya hecho: lo aceptas o lo mandas rehacer", respuestas: ["Aceptar", "Rehacer"],
       fuentes: [{ clave: "resultados", fuente: "resultado" }],
       carta: (it) => ({
         titulo: it.title, texto: it.resumen || "", detalle: juntar(...(it.hecho || [])), medios: (it.visuales || []).map(medioDe).filter(Boolean), pasos: [],

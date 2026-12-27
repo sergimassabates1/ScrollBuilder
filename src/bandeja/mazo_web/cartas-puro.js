@@ -6,7 +6,7 @@
 (function (root) {
   const PASOS = root.SBPASOS || require("../web/pasos.js"); // en la web lo carga index.html
   // --- los tipos del núcleo (una extensión añade los suyos con `registrarTipo`): sello (color), nombre y respuestas fijas ----------------------------------------------------
-  // `sello` es el color del lacre; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
+  // `sello` es el color de su punto; `respuestas` lo que se puede contestar (la Pregunta trae A-D y «Otra…» de su dato).
   const TIPOS = {
     pregunta: { id: "pregunta", nombre: "Pregunta", sello: "#2a63e8", detalle: "Eliges una de 2 a 4 opciones", respuestas: ["A-D", "Otra…"] },
     sino: { id: "sino", nombre: "Sí / No", sello: "#c42b22", detalle: "Una decisión cerrada", respuestas: ["Sí", "No", "No importa"] },
@@ -15,8 +15,8 @@
   };
   const ORDEN = ["pregunta", "sino", "accion", "demostracion"];
 
-  // --- el color de cada proyecto (canto del montón y lomo de la carta). Sin morado. --------------------------------
-  // Tres paradas por proyecto (el lomo es un degradado). Los que no tienen color propio toman uno por su nombre.
+  // --- el color de cada proyecto (su inicial y su punto). Sin morado. --------------------------------
+  // Tres tonos por proyecto. Los que no tienen color propio toman uno por su nombre.
   const COLORES = {
     "*": { a: "#cfc9bd", b: "#e9e6df", c: "#fbfaf6" }, // «Para todos»: perla neutra, de ningún proyecto
   };
@@ -39,7 +39,7 @@
     const s = String(scope || "");
     return COLORES[s] || RESERVA[hash(s) % RESERVA.length];
   }
-  // Contraste WCAG entre dos colores #rrggbb: el texto del lomo tiene que leerse sobre todo su degradado.
+  // Contraste WCAG entre dos colores #rrggbb: la inicial tiene que leerse sobre su color.
   function luminancia(hex) {
     const n = parseInt(String(hex).replace("#", ""), 16);
     const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
@@ -232,7 +232,6 @@
   const TIPO_DE_FUENTE = {};
   const RESPUESTAS = {}; // id del tipo -> (carta, paso) => respuestas
   const ACEPTA = new Set(); // tipos que se aceptan o se rechazan con un gesto (una regla, un objetivo…): deslizar elige la principal
-  const PORTADA = new Set(); // tipos que, sin medio, llevan una portada de relleno en el feed
 
   // Lo que se pinta de cada tarjeta y a qué proyecto va. Una regla de todos los proyectos (o de varios) va en «Para todos».
   function cartaDe(fuente, it) {
@@ -444,12 +443,9 @@
     }
     return [];
   }
-  // Un «Visto» o un «Resultado» se enseña casi siempre con su medio: si no lo trae, el post lleva una portada de relleno (el color
-  // del proyecto y el sello) en vez de quedarse en texto.
   // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
   // así ni pide una imagen que no tiene.
   const esAviso = (c) => !!c && c.tipo === "demostracion" && (c.fuente === "aviso" || ((c.pasos || []).length === 1 && !!c.pasos[0].informativo));
-  const quierePortada = (c) => !!c && !esAviso(c) && (c.tipo === "demostracion" || PORTADA.has(c.tipo));
   // Un título más largo que esto (una pregunta que aún no ha redactado el editor) va en un cuerpo menor.
   const TITULO_LARGO = 48;
   // La pregunta que se enseña junto a las opciones: la de una carta redactada de un solo paso, si no repite el título ni el texto. Sin
@@ -484,7 +480,7 @@
   // --- los tipos de una extensión ----------------------------------------------------------------------------------------
   // `def`: `{ id, nombre, sello, detalle, respuestas: [nombres], despues?: id del tipo tras el que va en «Qué incluye»,
   //   fuentes: [{ clave, fuente, elementos?(b) }], carta(it) → la carta, respuestasDe(carta, paso) → [respuesta],
-  //   acepta?: true (se acepta o se rechaza con un gesto), portada?: true }`. Registrar dos veces el mismo id lo reemplaza.
+  //   acepta?: true (se acepta o se rechaza con un gesto) }`. Registrar dos veces el mismo id lo reemplaza.
   function registrarTipo(def) {
     TIPOS[def.id] = { id: def.id, nombre: def.nombre, sello: def.sello, detalle: def.detalle || "", respuestas: def.respuestas || [] };
     if (!ORDEN.includes(def.id)) {
@@ -498,7 +494,6 @@
     }
     if (def.respuestasDe) RESPUESTAS[def.id] = def.respuestasDe;
     if (def.acepta) ACEPTA.add(def.id); else ACEPTA.delete(def.id);
-    if (def.portada) PORTADA.add(def.id); else PORTADA.delete(def.id);
   }
 
   // --- el grupo de preguntas (DESIGN.md «Grupo de preguntas») ------------------
@@ -576,7 +571,7 @@
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, quierePortada, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
+  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, agruparPreguntas, GRUPO_MAX, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

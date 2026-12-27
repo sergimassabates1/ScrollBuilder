@@ -113,7 +113,7 @@ def test_lo_que_se_tuerce_no_pierde_nada(tmp_path: Path) -> None:
 
     assert res["errores"] == []
     assert res["malEscrito"] == 1
-    assert res["menu"] == ["Abandonar encargo"]
+    assert res["menu"] == ["Ir a la conversación", "No lo vi", "Abandonar encargo"]
     assert res["borrador"] == ["Falta el gráfico"]
     assert res["antes"] == []
     assert sorted(res["alIrse"]) == ["/api/aprendizajes", "/api/tareas/PRJ-3/tu-decides"]

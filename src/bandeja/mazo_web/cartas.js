@@ -6,8 +6,7 @@
 // el dinero solo tocando), deslizar a la izquierda descarta, y el micro «Comentar» y «Abrir en vivo» están siempre a la vista.
 // Contestar llama a los mismos endpoints que la Bandeja: la carta desaparece de los dos sitios. La Bandeja en mazo (mazo.js)
 // está retirada: la voz de la llamada opera sobre estas cartas con `window.SBCARTAS` y no toca ninguna otra pantalla.
-// Su estilo está en DESIGN.md §5 («Estilo del Mazo» y «Montón del Mazo»): negro con grano o papel
-// cálido, lomo del proyecto, sello del tipo y tipografía condensada. Todo texto del tablero o de Claude se pinta
+// Su estilo está en DESIGN.md §5 («El Feed» y «Montón del Mazo»), con el estándar de la app. Todo texto del tablero o de Claude se pinta
 // con textContent (h() nunca mete HTML). Con `prefers-reduced-motion` no se mueve nada.
 (function () {
   function arrancar() {
@@ -65,31 +64,11 @@
       for (const x of hijos) if (x) el.append(x);
       return el;
     };
-    // Las tres paradas del color del proyecto (cantos de su montón y lomo de su carta) y la tinta que se lee sobre la del medio.
+    // Los colores del proyecto (su inicial y su punto) y la tinta que se lee encima.
     const estiloProyecto = (scope) => { const k = P.colorProyecto(scope); return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`; };
-    // --- el sello de lacre: el color de cada tipo de carta ---------------
-    const mezcla = (hex, con, t) => {
-      const a = parseInt(hex.slice(1), 16), b = parseInt(con.slice(1), 16);
-      const m = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
-      return `#${[16, 8, 0].map((sh) => m(sh).toString(16).padStart(2, "0")).join("")}`;
-    };
-    const festón = (() => { // 14 lóbulos: el borde de un lacre
-      const pts = [];
-      for (let i = 0; i < 168; i++) { const a = (i / 168) * Math.PI * 2, r = 20.6 + 1.1 * Math.cos(a * 14); pts.push(`${(24 + r * Math.cos(a)).toFixed(2)},${(24 + r * Math.sin(a)).toFixed(2)}`); }
-      return `M${pts.join("L")}Z`;
-    })();
-    let nSello = 0;
-    function sello(tipo, px) {
-      const color = P.TIPOS[tipo].sello, id = `cj-g${++nSello}`;
-      const g = svg("radialGradient", { id, cx: "34%", cy: "28%", r: "80%" },
-        svg("stop", { offset: "0", "stop-color": mezcla(color, "#ffffff", 0.38) }),
-        svg("stop", { offset: "0.55", "stop-color": color }),
-        svg("stop", { offset: "1", "stop-color": mezcla(color, "#000000", 0.28) }));
-      return svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
-        svg("defs", {}, g),
-        svg("path", { d: festón, fill: `url(#${id})` }),
-        svg("circle", { cx: "24", cy: "24", r: "16.4", fill: "none", stroke: mezcla(color, "#ffffff", 0.45), "stroke-opacity": "0.55", "stroke-width": "0.8" }));
-    }
+    // Cada tipo de carta, en «Qué incluye»: un punto liso de su color.
+    const sello = (tipo, px) => svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
+      svg("circle", { cx: "24", cy: "24", r: "20", fill: P.TIPOS[tipo].sello }));
     // De qué empresa es una carta: su logo o, si no tiene, su inicial. «Para todos» lleva la marca de la app.
     function marca(scope, px) {
       const ruta = scope === "*" ? "/static/icon.svg" : P.logoProyecto(scope);
@@ -99,10 +78,22 @@
       if (ruta) el.firstElementChild.addEventListener("error", () => { el.classList.add("inicial"); poner(el, inicial()); });
       return el;
     }
-    // El texto vertical del lomo: «BANDEJA · 3 DIC · TAR-146».
-    const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-    const fechaLomo = (iso) => { const d = new Date(iso); return isFinite(d) ? `${d.getDate()} ${MESES[d.getMonth()]}` : ""; };
-    const idLomo = (c) => String(c.tarea || (c.fuente === "visual" ? "VISUAL" : c.fuente === "chat" ? "CHAT" : c.id || "FEED")).toUpperCase().slice(0, 12);
+    const trazo = (d, px = 22) => svg("svg", { viewBox: "0 0 24 24", width: String(px), height: String(px), "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d }));
+    const PULGAR = /*id*/"M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4-8a2 2 0 0 1 3 2l-1 4h5.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7";
+    const BOCADILLO = /*id*/"M20.5 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.6A8 8 0 1 1 20.5 11.5z", FUERA = /*id*/"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5";
+    // Las respuestas que se entienden con un símbolo. Lo que no está aquí (opciones, «Hacer la prueba»…) se queda en texto.
+    const SIMBOLOS = {
+      hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", visto: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5",
+      "Ahora no": /*id*/"M6 6l12 12M18 6 6 18", Hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", nomeimporta: /*id*/"M6 6l12 12M18 6 6 18", aceptar: PULGAR, rehacer: /*id*/"M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
+    };
+    // Un botón de texto pasa a símbolo sin perder su nombre: lo dicen el lector de pantalla y el cartelito al pasar el ratón.
+    function aSimbolo(b, d) {
+      const nombre = b.textContent.replace(/^[^\p{L}]+/u, "").trim();
+      b.classList.add("sim");
+      b.title = nombre;
+      poner(b, trazo(d), h("span", { class: "cj-oculto" }, nombre));
+      return b;
+    }
     const iconoMic = () => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
       svg("rect", { x: "9", y: "3", width: "6", height: "11", rx: "3" }), svg("path", { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" }));
     const nombreTipo = (tipo) => P.TIPOS[tipo].nombre;
@@ -170,9 +161,22 @@
       const lista = h("div", { class: "cj-menu-l", hidden: true });
       const boton = h("button", { class: "cj-menu-b", type: "button", "aria-label": nombre, "aria-expanded": "false" }, h("span", { "aria-hidden": "true" }, "⋯"));
       const caja = h("div", { class: `cj-menu ${clase || ""}` }, boton, lista);
-      boton.addEventListener("click", () => { const abrir = lista.hidden; cerrarMenus(); lista.hidden = !abrir; boton.setAttribute("aria-expanded", String(abrir)); });
+      boton.addEventListener("click", () => { const abrir = lista.hidden; cerrarMenus(); lista.hidden = !abrir; boton.setAttribute("aria-expanded", String(abrir)); if (abrir) colocarMenu(caja, boton, lista); });
       lista.addEventListener("click", (ev) => { if (ev.target.closest("button")) cerrarMenus(); });
       return { caja, boton, lista };
+    }
+    // El menú de un post se abre hacia abajo; si ahí no cabe, hacia arriba, y si tampoco, se baja la vista hasta verlo entero.
+    function colocarMenu(caja, boton, lista) {
+      caja.classList.remove("arriba");
+      const vista = caja.closest("#content");
+      if (!vista || !caja.classList.contains("cj-menu-post")) return;
+      const cab = caja.closest(".cj").querySelector(".cj-cab");
+      const v = vista.getBoundingClientRect(), b = boton.getBoundingClientRect(), alto = lista.offsetHeight + 8;
+      const suelo = Math.min(v.bottom, window.innerHeight) - (document.body.classList.contains("ll-con-pastilla") ? 72 : 0); // la llamada flota abajo
+      const techo = Math.max(v.top, cab ? cab.getBoundingClientRect().bottom : 0);
+      if (b.bottom + alto <= suelo) return;
+      if (b.top - alto >= techo) caja.classList.add("arriba");
+      else vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
     }
     function cerrarMenus() {
       let habia = null;
@@ -215,7 +219,7 @@
       const cantos = P.cantos(cartas.length);
       const prio = arriba.prioridad < 3 ? h("span", { class: `cj-prio p${arriba.prioridad}`, title: (arriba.motivos || []).join(" · ") }, `P${arriba.prioridad}`) : null;
       const cara = h("span", { class: "cj-cara-m" },
-        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill", style: `background:${P.TIPOS[arriba.tipo].sello};color:${P.tintaSobre(P.TIPOS[arriba.tipo].sello)}` }, arriba.grupo ? `${nombreDe(arriba)} · ${arriba.grupo.n}` : nombreDe(arriba)), prio),
+        h("span", { class: "cj-cara-cab" }, h("span", { class: "cj-pill" }, arriba.grupo ? `${nombreDe(arriba)} · ${arriba.grupo.n}` : nombreDe(arriba)), prio),
         h("span", { class: "cj-cara-t" }, arriba.titulo),
         arriba.grupo ? h("span", { class: "cj-cara-x" }, `${arriba.grupo.n} preguntas de una conversación`) : arriba.texto ? h("span", { class: "cj-cara-x" }, arriba.texto) : null,
         conProyecto ? h("span", { class: "cj-etiq", style: estiloProyecto(arriba.scope) }, h("i", { class: "cj-punto" }), arriba.scope === "*" ? "Para todos" : E.c.nombreScope(arriba.scope)) : null);
@@ -245,7 +249,7 @@
       const top = P.top(cartas);
       if (!top.length) return null;
       return monton({
-        scope: "top", nombre: "Top 5 de hoy", subtitulo: "Lo de más impacto, de todos los proyectos", cartas: top, clase: "cj-top5", jugarClase: "cj-jugar-top", estilo: estiloProyecto("*"), // perla neutra: el Top 5 no es de ningún proyecto
+        scope: "top", nombre: "Top 5 de hoy", subtitulo: "Lo de más impacto, de todos los proyectos", cartas: top, clase: "cj-top5", jugarClase: "cj-jugar-top", estilo: estiloProyecto("*"), // neutro: el Top 5 no es de ningún proyecto
         aria: `Jugar ${plural(top.length, "carta", "cartas")} del Top 5 de hoy`, nuevo, conProyecto: true,
         incluye: P.proyectosDe(top).map(({ scope, n }) => [h("i", { class: "cj-punto", style: estiloProyecto(scope) }), scope === "*" ? "Para todos" : E.c.nombreScope(scope), n]),
       });
@@ -256,7 +260,7 @@
       const n = grupo.cartas.length;
       if (grupo.scope === "*") {
         const f = h("button", { class: `cj-bloque cj-para-todos${nuevo && !quieto() ? " emerge" : ""}`, type: "button", "data-scope": "*", "data-n": String(n), "aria-label": `Jugar ${plural(n, "carta", "cartas")} para todos los proyectos` },
-          h("span", { class: "cj-sellos" }, ...grupo.tipos.map((x) => sello(x.tipo, 34))),
+          h("span", { class: "cj-sellos" }, ...grupo.tipos.map((x) => sello(x.tipo, 12))),
           h("span", { class: "cj-fila-t" }, "Para todos", h("small", {}, grupo.tipos.map((x) => `${nombreTipo(x.tipo)} ${x.n}`).join(" · "))),
           h("span", { class: "cj-ir cj-jugar" }, `Jugar ${n} ›`));
         f.addEventListener("click", () => abrirJuego("*", 0, f));
@@ -265,7 +269,7 @@
       return monton({
         scope: grupo.scope, nombre: grupo.nombre, cartas: grupo.cartas, clase: "cj-bloque", estilo: estiloProyecto(grupo.scope), nuevo,
         aria: `Jugar ${plural(n, "carta", "cartas")} de ${grupo.nombre}`,
-        incluye: grupo.tipos.map((x) => [sello(x.tipo, 28), nombreTipo(x.tipo), x.n]),
+        incluye: grupo.tipos.map((x) => [sello(x.tipo, 12), nombreTipo(x.tipo), x.n]),
       });
     }
 
@@ -434,17 +438,11 @@
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Sin medio en un Visto o un Resultado, una portada del color
-    // del proyecto con su sello y el título. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
-    function portadasDom(c, medios, titulo) {
-      const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(Math.max(1, medios.length)) });
-      const pie = () => h("figcaption", { class: "cj-portada-pie" }, titulo);
-      if (!medios.length) {
-        caja.append(h("figure", { class: "cj-portada vacia", "data-clase": "vacia" }, h("span", { class: "cj-portada-sello" }, marca(c.scope, 40)), h("span", { class: "cj-portada-nota" }, "Sin imagen adjunta"), titulo ? pie() : null));
-        return caja;
-      }
-      medios.forEach((m, k) => {
+    function portadasDom(c, medios) {
+      const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(medios.length) });
+      medios.forEach((m) => {
         const ruta = `/api/visuales/${m.id}`;
         const fig = h("figure", { class: "cj-portada", "data-clase": m.clase });
         if (m.clase === "imagen") {
@@ -469,16 +467,42 @@
         }
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
-        if (k === 0 && titulo) fig.append(pie());
         caja.append(fig);
       });
       return caja;
     }
 
-    // «Acción en tu PC»: se distingue de una pregunta por su pastilla de color con el ordenador y por sus pasos (pasos.js).
-    const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc", style: `background:${tipo.sello};color:${P.tintaSobre(tipo.sello)}` }, window.SBPASOS.iconoPc(13), tipo.nombre);
+    // «Acción en tu PC»: se distingue de una pregunta por el icono del ordenador y por sus pasos (pasos.js).
+    const pastillaPc = (tipo) => h("span", { class: "cj-pill cj-pill-pc" }, window.SBPASOS.iconoPc(13), tipo.nombre);
     const ENL = (t) => window.SBPASOS.enlazar(t); // las direcciones se tocan
     const manualDom = (c) => (c.tipo === "accion" ? window.SBPASOS.dom(c.manual || []) : null);
+
+    // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
+    // urgencia solo si es P1; lo demás lo oye el lector de pantalla.
+    function cabPost(c, tipo, proyecto, hace, nav) {
+      return h("header", { class: "cj-post-cab" },
+        h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 32)),
+        h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
+        h("span", { class: "cj-post-der" }, nav,
+          c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
+          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre)));
+    }
+    // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
+    // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
+    function laminaDom(v, partes) {
+      if (!partes.length) return null;
+      const el = h("div", { class: "cj-lamina cj-post-detalle" }, ...partes);
+      el.addEventListener("click", (ev) => { if (!ev.target.closest("a, button") && !v.btnMas.hidden && !v.el.classList.contains("abierto") && !String(window.getSelection())) v.btnMas.click(); });
+      return el;
+    }
+    // Lo secundario, en el «⋯» de arriba a la derecha: ir a la conversación, saltarla, delegarla o quitarla.
+    function menuPost(cab, ...botones) {
+      const suyos = botones.filter((b) => b && !b.hidden);
+      if (!suyos.length) return;
+      const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
+      mas.lista.append(...suyos);
+      cab.append(mas.caja);
+    }
 
     function postDom(F, c) {
       if (c.grupo) return grupoPostDom(F, c);
@@ -488,29 +512,23 @@
       const pasos = c.pasos || [];
       const multiPaso = pasos.length > 1 || pasos.some((p) => p.multi);
       const medios = P.mediosDePost(c);
-      const conPortada = medios.length > 0 || P.quierePortada(c);
-      const encima = conPortada && !medios.length; // solo la portada de relleno lleva el título dentro
       const proyecto = c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope);
       // el título es la decisión; el nombre de la cosa («Envío de prueba») baja a la línea de arriba, para reconocerla
       const { titulo: decision, nombre } = P.tituloDePost(c);
       const hace = (nombre ? [nombre, c.since ? E.c.hace(c.since) : ""] : [c.since ? E.c.hace(c.since) : "", c.tema]).filter(Boolean).join(" · ");
-      // quién: el logo de la empresa hace de avatar, el proyecto de autor; a la derecha, la urgencia y el tipo
-      const cab = h("header", { class: "cj-post-cab" },
-        h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 24)),
-        h("span", { class: "cj-post-quien" }, h("b", {}, h("i", { class: "cj-punto" }), proyecto), h("small", {}, hace)),
-        h("span", { class: "cj-post-der" },
-          c.prioridad < 3 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
-          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo" }, tipo.nombre)));
+      // quién: el logo de la empresa hace de avatar, el proyecto de autor; a la derecha, el «⋯»
+      const cab = cabPost(c, tipo, proyecto, hace, null);
       // un permiso se lee entero antes de contestar: su título nunca se recorta
       const titulo = h("h2", { class: `cj-post-titulo${String(decision).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, decision);
       // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
-      const { filas, sueltas } = P.partirDetalle(c);
+      const { filas: todas, sueltas } = P.partirDetalle(c);
+      const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
       const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, ENL(f.v))])) : null;
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
       const detalle = [hnd, extra, ficha].filter(Boolean);
-      const cuerpo = c.texto || detalle.length ? h("div", { class: "cj-post-cuerpo" }, c.texto ? h("p", { class: "cj-post-texto" }, ENL(c.texto)) : null, detalle.length ? h("div", { class: "cj-post-detalle" }, ...detalle) : null) : null;
-      // lo que una carta no deja plegar: se lee antes de contestar (desplegada ya sale en el detalle)
+      const cuerpo = c.texto ? h("div", { class: "cj-post-cuerpo" }, h("p", { class: "cj-post-texto" }, ENL(c.texto))) : null;
+      // lo que una carta no deja plegar: se lee antes de contestar
       const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
       // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
       const btnMas = h("button", { class: "cj-post-mas", type: "button", "aria-expanded": "false" }, "Ver más");
@@ -520,23 +538,43 @@
         btnMas.textContent = abierto ? "Ver menos" : "Ver más";
         if (!abierto && v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ block: "start" }); // al plegar no se pierde el sitio
       });
-      v.btnMas = btnMas; v.conDetalle = detalle.length > 0;
-      const portadas = conPortada ? portadasDom(c, medios, encima ? titulo : null) : null;
+      v.btnMas = btnMas;
+      const lamina = laminaDom(v, detalle);
+      const portadas = medios.length ? portadasDom(c, medios) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
       const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
-      const pintarResp = () => { poner(resp, ...respuestasDom(F, c, st, v, multiPaso, pintarResp)); if (v.el && v.el.isConnected) ajustarPosts([v]); };
+      const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
+      const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
+      noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
+      const pintarResp = () => {
+        const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp);
+        const k = botones.findIndex((b) => b.dataset && b.dataset.resp === apartar);
+        if (k >= 0) { botones.splice(k, 1); noImporta.hidden = false; }
+        // o todas las respuestas son un símbolo o ninguna: mezcladas, el texto parecería la única respuesta. Con un comentario a
+        // medias el botón dice qué hace («Enviar y cerrar», «Mandar a rehacer»), así que también se queda en texto.
+        const dibujos = c.tipo === "pregunta" ? [] : botones.flatMap((x) => (x.matches("button") ? [x] : [...x.querySelectorAll("button[data-resp]")])).map((b) => {
+          const r = P.respuestasDe(c, st.paso).find((x) => x.id === b.dataset.resp);
+          const aMedias = r && ((r.id === "visto" && st.nota === 1) || (r.id === "rehacer" && st.rehacer));
+          return [b, r && !aMedias && (SIMBOLOS[r.id] || SIMBOLOS[r.label])];
+        });
+        if (dibujos.every(([, d]) => d)) for (const [b, d] of dibujos) aSimbolo(b, d);
+        poner(resp, ...botones);
+        resp.classList.toggle("simbolos", botones.length > 0 && botones.every((b) => b.matches(".sim, .val-fila, .cj-pulgares")));
+        if (v.el && v.el.isConnected) ajustarPosts([v]);
+      };
       v.repintarResp = pintarResp;
       pintarResp();
       const decide = (c.tipo === "pregunta" && !pasos.some((p) => p.informativo || p.permiso)) && !multiPaso
         ? h("button", { class: "cj-bar-b", type: "button", "data-resp": "noimporta" }, "Que decida el equipo") : null;
       if (decide) decide.addEventListener("click", () => { F.vista = v; responder(F, c, { id: "noimporta" }, decide); });
-      // las acciones del post, en una fila: el micro «Comentar», «Abrir en vivo» y «Más tarde · Mal planteada · Descartar»
+      // abajo, una fila de símbolos: responder (si se entiende con uno), comentar y, a la derecha, abrir en vivo
       const comentar = comentarDom(F, c, st, v, multiPaso);
+      if (comentar) comentar.firstElementChild.replaceWith(trazo(BOCADILLO));
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
-      const conv = c.sesion || c.tarea ? h("button", { class: "cj-conv", type: "button", "aria-label": "Abrir la conversación" }, "Conversación ", h("span", { "aria-hidden": "true" }, "›")) : null;
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")) : null;
+      const conv = c.sesion || c.tarea ? h("button", { class: "cj-bar-b cj-ir-conv", type: "button" }, "Ir a la conversación") : null;
       if (conv) conv.addEventListener("click", () => irAConversacion(c));
       const enPost = (fn) => () => { F.vista = v; fn(); };
       const btnTarde = h("button", { class: "cj-bar-b", type: "button", hidden: sinAcciones(c) || c.fuente === "aviso" }, etiquetaDe(c, "tarde", "Más tarde"));
@@ -545,20 +583,16 @@
       btnTarde.addEventListener("click", enPost(() => masTarde(F, c)));
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
-      const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
-      const btnRegla = btnReglaDe(F, v, c);
-      mas.lista.append(...[decide, btnMal, btnDescartar, btnRegla].filter(Boolean));
-      const pie = h("footer", { class: "cj-post-pie" }, btnMas, comentar, btnTarde, conv, !decide && !btnRegla && btnMal.hidden && btnDescartar.hidden ? null : mas.caja);
+      menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
+      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, comentar, vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
-      // la banda de la derecha: solo el color del proyecto (su nombre ya está arriba)
-      const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
-      const enlaces = h("div", { class: "cj-post-enlaces" }, manual && manual.querySelector(".pasos-pc-todo"), vivo);
+      const enlaces = h("div", { class: "cj-post-enlaces" }, btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
-        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas)]
-        : [encima ? null : titulo, manual, cuerpo, vista, enlaces, portadas];
+        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, lamina]
+        : [titulo, manual, cuerpo, vista, enlaces, portadas, lamina];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
-        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, resp, pie, banda);
+        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
@@ -609,7 +643,7 @@
       V.porMedir = false;
       ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
       if (foto) recolocarFeed(V, foto, salen, vuelven, efecto);
-      if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // la condensada ocupa menos que la de reserva
+      if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // Inter no mide lo mismo que la de reserva
     }
     // --- salir del feed: la carta implosiona y lo de abajo sube a su sitio (DESIGN.md, «El Feed») ----------------------
     // Dónde está cada post antes de quitar nada: `ve` es lo que se ve (con un deslizamiento a medias) y `top`/`bottom`, su sitio real.
@@ -732,7 +766,7 @@
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); quita(v); }
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
@@ -740,7 +774,10 @@
         for (const v of quedan) { quita(v); v.el.classList.add(...PASOS.slice(1, PASOS.indexOf(paso) + 1)); }
       }
       const recortado = (x) => x.clientHeight === 0 || x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1;
-      const falta = visibles.map((v) => v.conDetalle || [...v.el.querySelectorAll(".cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      const falta = visibles.map((v) => [...v.el.querySelectorAll(".cj-lamina,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      // la lámina solo se funde si de verdad le falta algo
+      const cortas = visibles.map((v) => { const l = v.el.querySelector(".cj-lamina"); return !!l && l.scrollHeight > l.clientHeight + 1; });
+      visibles.forEach((v, k) => { const l = v.el.querySelector(".cj-lamina"); if (l) l.classList.toggle("corta", cortas[k]); });
       visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();
@@ -1012,10 +1049,8 @@
       const pie = h("footer", { class: "cj-pie" }, comentar || vivo ? h("div", { class: "cj-pie-fila" }, comentar, vivo) : null, pista, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
       v.gDer = h("span", { class: `cj-gesto ${der.r ? "der" : "no"}`, "aria-hidden": "true" }, der.r ? `Elegir ${letraDe(c, der.r)} · ${der.r.label}` : "Solo tocando");
       v.gIzq = h("span", { class: "cj-gesto izq", "aria-hidden": "true" }, etiquetaDe(c, "gestoIzq", "Descartar"));
-      // el lomo: el color del proyecto y, en vertical, de dónde viene la carta
-      const lomo = h("div", { class: "cj-lomo", "aria-hidden": "true" }, h("span", {}, `SCROLL BUILDER · ${fechaLomo(c.since) || "HOY"} · ${idLomo(c)}`));
       v.el = h("article", { class: `cj-carta${c.medios.length ? " con-medio" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${c.titulo}` },
-        h("div", { class: "cj-interior" }, cara, pie), lomo, v.gDer, v.gIzq);
+        h("div", { class: "cj-interior" }, cara, pie), v.gDer, v.gIzq);
       v.medio = medio;
       gestos(J, v);
       return v;
@@ -1217,9 +1252,8 @@
       const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
       // en un grupo no hay gestos de deslizar para contestar o descartar (el dedo es para pasar de pregunta) ni pista de gestos
       const pie = h("footer", { class: "cj-pie" }, h("div", { class: "cj-pie-fila" }, g.coment, vivo), g.boton, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
-      const lomo = h("div", { class: "cj-lomo", "aria-hidden": "true" }, h("span", {}, `SCROLL BUILDER · ${fechaLomo(c.since) || "HOY"} · ${idLomo(c)}`));
       v.el = h("article", { class: "cj-carta cj-grupo", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, g.carr.el), pie), lomo);
+        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, g.carr.el), pie));
       return v;
     }
     function grupoPostDom(F, c) {
@@ -1229,13 +1263,10 @@
       const g = grupoDom(F, c, st, v, true);
       const proyecto = c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope);
       const hace = [c.since ? E.c.hace(c.since) : "", c.tema].filter(Boolean).join(" · ");
-      const cab = h("header", { class: "cj-post-cab" },
-        h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 24)),
-        h("span", { class: "cj-post-quien" }, h("b", {}, h("i", { class: "cj-punto" }), proyecto), h("small", {}, hace)),
-        h("span", { class: "cj-post-der" }, g.nav, c.prioridad < 3 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null, h("span", { class: "cj-post-tipo" }, tipo.nombre)));
+      const cab = cabPost(c, tipo, proyecto, hace, g.nav);
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
-      const conv = c.sesion || c.tarea ? h("button", { class: "cj-conv", type: "button", "aria-label": "Abrir la conversación" }, "Conversación ", h("span", { "aria-hidden": "true" }, "›")) : null;
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")) : null;
+      const conv = c.sesion || c.tarea ? h("button", { class: "cj-bar-b cj-ir-conv", type: "button" }, "Ir a la conversación") : null;
       if (conv) conv.addEventListener("click", () => irAConversacion(c));
       const enPost = (fn) => () => { F.vista = v; fn(); };
       const btnTarde = h("button", { class: "cj-bar-b", type: "button" }, "Más tarde");
@@ -1245,12 +1276,11 @@
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       // el mismo pie que cualquier post: comentar, «Más tarde», «Conversación ›» y el «⋯»
-      const mas = menuDom("Más acciones de esta carta", "cj-menu-post");
-      mas.lista.append(...[btnMal, btnDescartar, btnReglaDe(F, v, c)].filter(Boolean));
-      const pie = h("footer", { class: "cj-post-pie" }, g.coment, btnTarde, conv, mas.caja);
-      const banda = h("div", { class: "cj-lomo cj-post-lomo", "aria-hidden": "true" });
+      menuPost(cab, conv, btnTarde, btnReglaDe(F, v, c), btnMal, btnDescartar);
+      if (g.coment) g.coment.firstElementChild.replaceWith(trazo(BOCADILLO));
+      const pie = h("footer", { class: "cj-post-pie" }, g.coment, vivo);
       v.el = h("article", { class: "cj-post cj-grupo abierto", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        cab, g.carr.el, vivo ? h("div", { class: "cj-post-enlaces" }, vivo) : null, g.boton, pie, banda);
+        cab, g.carr.el, g.boton, pie);
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
     }

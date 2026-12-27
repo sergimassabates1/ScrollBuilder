@@ -24,6 +24,30 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         pregunta = {"to": "yo", "text": f"¿{titulo}?", "options": ["Sí", "No"], "at": at}
         tarea = {"scope": "demo", "status": "blocked-question", "title": titulo}
         store.set("tasks", tid, {**tarea, "question": pregunta}, None)
+    detalle = {
+        "por_que": {
+            "tipo": "estrategia",
+            "texto": "Cambia lo que paga cada cliente y no se puede deshacer sin avisarles.",
+        },
+        "desbloquea": "La página de precios",
+        "si_no": "Se queda como está.",
+    }
+    tres = [
+        {"label": "Subirlo ahora (Recomendada)", "description": "Más margen desde enero."},
+        {"label": "Esperar a marzo", "description": "Sin quejas."},
+        {"label": "Solo a clientes nuevos", "description": "Nadie de hoy paga más."},
+    ]
+    si_no = [{"label": "Sí (Recomendada)"}, {"label": "No"}]
+    for sid, texto, opciones in (
+        ("tres", "¿Qué hacemos con el precio?", tres),
+        ("sino", "¿Publicamos la guía?", si_no),
+    ):
+        pregunta = {"question": texto, "header": "Precio", "options": opciones, **detalle}
+        paso = {"id": f"t-{sid}", "pregunta": [pregunta]}
+        store.set("sessions", sid, {"scope": "demo", "title": "Charla", "createdAt": at}, None)
+        store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
+        pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
+        store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
     registro = Registro([extension(config(tmp))])
     with servidor(tmp, store, RunnerFalso(store), registro=registro) as url:
         return guion("feed_a_medias_navegador.js", url, carpeta_capturas(tmp))
@@ -37,5 +61,18 @@ def test_con_el_feed_a_medias_se_contesta_en_la_bandeja(res: dict[str, Any], pie
 
 
 def test_el_menu_del_feed_solo_se_ve_con_algo_dentro(res: dict[str, Any]) -> None:
-    assert res["menu_390"] == {"errores": [], "vacio": False, "conPospuesta": True}
+    movil = {k: v for k, v in res["menu_390"].items() if k not in ("cabe", "seSalen")}
+    assert movil == {"errores": [], "vacio": False, "conPospuesta": True}
     assert res["menu_1280"]["errores"] == []
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_el_menu_de_un_post_junto_al_borde_de_abajo_se_ve_entero(
+    res: dict[str, Any], ancho: int
+) -> None:
+    assert res[f"menu_{ancho}"]["cabe"] == [{"pegado": True, "dentro": True}] * 2
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_en_una_pantalla_baja_ningun_post_plegado_se_sale(res: dict[str, Any], ancho: int) -> None:
+    assert res[f"menu_{ancho}"]["seSalen"] == []

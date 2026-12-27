@@ -33,6 +33,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   await p.locator('.cj-post button[data-voto="dislike"]').first().click();
   res.envia = await p.locator('.cj-post button[data-resp="visto"]').first().textContent();
   // «Más tarde»: el nombre y la hora van en la misma línea
+  await recordatorio.first().locator(".cj-menu-b").click();
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await espera(".cj-hoja .cj-horas small");
   res.desnivel = await p.$$eval(".cj-hoja .cj-horas .cj-r", (bs) => Math.max(...bs.map((x) => {
@@ -40,8 +41,9 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
     return Math.abs(n.top + n.height / 2 - h.top - h.height / 2);
   })));
   await p.locator(".cj-hoja .cj-r.sec").click();
-  // en escritorio la hoja queda centrada con su post, no corrida por el lomo de la carta abierta
+  // en escritorio la hoja queda centrada con su post, no corrida hacia un lado
   await p.setViewportSize({ width: 1280, height: 800 });
+  await recordatorio.first().locator(".cj-menu-b").click();
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
   await espera(".cj-hoja .cj-horas small");
   await p.screenshot({ path: `${OUT}/feed-tarde-1280.png` });
@@ -53,7 +55,9 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   // «No me importa» con un comentario escrito: lo guarda y lo dice (se envía al pasar los segundos de «Deshacer»)
   await p.locator(".cj-post textarea.val-campo").fill("Falta el menú");
   const envio = p.waitForRequest((r) => r.url().endsWith("/api/valoraciones") && r.method() === "POST", { timeout: 20000 }).catch(() => null);
-  await p.locator('.cj-post button[data-resp="nomeimporta"]').first().click();
+  const aviso = p.locator(".cj-post", { has: p.locator("textarea.val-campo") });
+  await aviso.locator(".cj-menu-b").click();
+  await aviso.locator('.cj-menu-l button[data-resp="nomeimporta"]').click();
   res.aparta = await p.locator(".cj-feed-aviso .cj-aviso-t").first().textContent();
   await p.screenshot({ path: `${OUT}/feed-apartada.png` });
   const r = await envio;

@@ -22,7 +22,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.evaluate(() => document.fonts.ready);
   // El tipo de cada una, sin depender de si está pendiente.
   Object.assign(out, await p.evaluate(() => ({
-    posts: [...document.querySelectorAll(".turno .pq")].map((x) => x.classList.contains("pq-post") && !!x.querySelector(".pq-post-lomo")),
+    posts: [...document.querySelectorAll(".turno .pq")].map((x) => x.classList.contains("pq-post") && !!x.querySelector(".pq-post-cab")),
     antiguo: document.querySelectorAll(".turno :is(.pq-ctx, .pq-barra)").length,
     tipos: [...document.querySelectorAll(".turno .pq-post-tipo")].map((x) => x.textContent),
   })));

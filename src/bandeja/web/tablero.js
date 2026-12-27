@@ -447,7 +447,7 @@ function render(){
   if(view==="directo"&&SBN.secciones){ /* secciones de extensión: un fallo no corta el resto. Los controles van encima del resumen; el resto, plegado debajo */
     const arriba=d=>Number.isFinite(d.orden)&&d.orden<DX_ARRIBA&&!d.titulo;
     try{ const cx=ctxDirecto(); SBN.secciones("directo",$("#dx-ext-top"),cx,false,arriba); SBN.secciones("directo",$("#dx-ext"),cx,false,d=>!arriba(d)); }catch(e){ console.error("directo",e); } }
-  const nc=$("#content"); if(nc&&view!=="chat"){nc.scrollTop=keep; if(tlw){ if(keepL) nc.scrollLeft=keepL; else {const t=$(".tl-today"); if(t) nc.scrollLeft=Math.max(0,t.offsetLeft-260);} }}
+  const nc=$("#content"); if(nc&&view!=="chat"){if(!quieta) nc.scrollTop=keep; /* una vista quieta conserva su scroll, y el Feed lo mueve al contestar */ if(tlw){ if(keepL) nc.scrollLeft=keepL; else {const t=$(".tl-today"); if(t) nc.scrollLeft=Math.max(0,t.offsetLeft-260);} }}
   const fs=$("#q"); if(fs&&document.activeElement!==fs&&fs.dataset.focus){fs.focus();}
   renderSheet();
 }

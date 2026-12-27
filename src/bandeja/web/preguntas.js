@@ -188,8 +188,8 @@
   }
 
   // --- la pregunta como post del Feed (en el hilo del chat) ---------------------------------------------------------
-  // El mismo post que en el Feed (DESIGN.md §5): quién, título condensado, por qué, «Ver más», respuestas y «Comentar», con la
-  // banda del proyecto a la derecha. Colores, logo y nombre del tipo salen de cartas-puro.js; sin el Feed instalado, neutros.
+  // El mismo post que en el Feed (DESIGN.md §5): quién, título, por qué, «Ver más», respuestas y «Comentar», con el
+  // logo del proyecto. Colores, logo y nombre del tipo salen de cartas-puro.js; sin el Feed instalado, neutros.
   const TITULO_LARGO = 48;
   const PURO = () => window.SBC_PURO || null;
   const esPermiso = (q) => !!q.permiso;
@@ -374,8 +374,7 @@
     if (anterior) acts.prepend(anterior);
     const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}${post ? " pq-post" : ""}`, style: post ? estiloPost(post) : null, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
       post ? cabeceraPost(post, preguntas || [], insignia) : h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),
-      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie),
-      post ? h("div", { class: "pq-post-lomo", "aria-hidden": "true" }, h("span", {}, [post.nombre, bloques.length === 1 ? bloques[0].q.header : ""].filter(Boolean).join(" · ").toUpperCase())) : null);
+      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
     if (ultimaDer) ultimaDer.append(...pie);
     let estado = "pendiente";
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
