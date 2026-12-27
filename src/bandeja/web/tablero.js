@@ -1071,12 +1071,12 @@ let descEdit=null, descDraft="", sheetStale=false;
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
 /* Se ve al momento y se manda en cola, una tras otra. Si una falla, las que esperaban se descartan
    y la tarea vuelve a lo que tiene el servidor: nunca queda a la vista un cambio que no se guardó. */
-function editTask(id,cambios){
+function editTask(id,cambios,seguir){
   const t=D.tasks[id]; if(!canEdit(t)&&!(t&&Object.keys(cambios).join()==="area")) return Promise.resolve(false);
   Object.assign(t,cambios); scheduleRender();
   const g=genEd[id]||0; pendEd[id]=(pendEd[id]||0)+1;
   const run=()=>{ if((genEd[id]||0)!==g) return Promise.reject({descartada:true});
-    return SBN.api(`/api/tareas/${encodeURIComponent(id)}`,{metodo:"PATCH",cuerpo:{if_version:VER[id],cambios:cambios}}); };
+    return SBN.api(`/api/tareas/${encodeURIComponent(id)}`,{metodo:"PATCH",cuerpo:{if_version:VER[id],cambios:cambios},seguir:seguir}); };
   const p=(colaEd[id]||Promise.resolve()).then(run).finally(()=>{pendEd[id]--;}).then(d=>{VER[id]=d.version;SRV[id]=d.data;if(!pendEd[id])D.tasks[id]=Object.assign({},d.data,{id:d.id}); /* con otras en cola, sigue lo optimista */ scheduleRender();return true;},async e=>{
     if(e&&e.descartada) return false;
     genEd[id]=g+1;
@@ -1331,18 +1331,17 @@ document.addEventListener("change",e=>{
   if(f==="title"){ const v1=v.replace(/\s+/g," ").trim(); if(!v1){e.target.value=t.title;toast("El título no puede quedar vacío");return;} if(v1!==t.title) editTask(t.id,{title:v1}); return; }
   if(f==="labels"){ const l=v.split(",").map(x=>x.trim()).filter(Boolean); if(l.join(",")!==(t.labels||[]).join(",")) editTask(t.id,{labels:l}); return; }
 });
-/* Una fecha se guarda al salir del campo o con Intro: al teclear el año ya «vale» con la primera cifra (0002). */
-function guardarFecha(campo){
+/* Inicio y fin se guardan como «Otra fecha» de la Bandeja (`campoFecha`, app.js). */
+function guardarFecha(campo,alIrse){
   const f=campo.dataset.tf, t=openTask&&D.tasks[openTask]; if(!t) return;
   const v=campo.value, o=f==="start"?t.due:t.start, d=v||null;
   if(!v&&campo.validity.badInput) return; /* a medias: no borra la que había */
   if(d&&d<"2000"){toast("Revisa el año de la fecha");return;}
   if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=t[f]||"";return;}
-  if(d!==(t[f]||null)) editTask(t.id,{[f]:d});
+  if(d!==(t[f]||null)) editTask(t.id,{[f]:d},alIrse);
 }
 const esFecha=n=>!!(n&&n.dataset&&(n.dataset.tf==="start"||n.dataset.tf==="due"));
-document.addEventListener("focusout",e=>{ if(esFecha(e.target)) guardarFecha(e.target); });
-document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&esFecha(e.target)){e.preventDefault();guardarFecha(e.target);} });
+document.addEventListener("focusin",e=>{ const c=e.target; if(esFecha(c)) SBN.campoFecha(c,alIrse=>guardarFecha(c,alIrse)); });
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset&&(e.target.dataset.tf==="title"||e.target.dataset.tf==="labels")){e.preventDefault();e.target.blur();} });
 /* El ratón y las flechas marcan la misma fila. */
 document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) return; const l=e.target.closest("#mas-host .mas-fl"), f=l&&l.querySelector(".mas-fila"); if(f&&!f.classList.contains("sel")){masSel=[...document.querySelectorAll("#mas-host .mas-fila")].indexOf(f);marcarMas(false);} });

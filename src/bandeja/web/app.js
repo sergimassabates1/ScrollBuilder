@@ -1546,27 +1546,53 @@
     return d;
   }
 
+  // Los campos de fecha, los tres igual. Lo tecleado espera a salir o a Intro (el año ya «vale» con la primera cifra,
+  // 0002); lo elegido en el calendario se guarda al elegirlo; y lo que quede pendiente sale al ocultarse o cerrarse la
+  // página. `guardar(alIrse, salida)` comprueba la fecha y no repite la que ya envió.
+  const TECLA_DE_FECHA = /^(\d|Backspace|Delete|Arrow(Up|Down)|Page(Up|Down)|Home|End|Unidentified)$/;
+  function campoFecha(campo, guardar) {
+    if (campo.guardarAlIrse) return;
+    let tecleando = false;
+    campo.guardarAlIrse = () => guardar(true);
+    const delRaton = () => { tecleando = false; };
+    campo.addEventListener("focus", delRaton);
+    campo.addEventListener("pointerdown", delRaton);
+    campo.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { tecleando = false; guardar(false); } // sin preventDefault: Intro abre el calendario desde su icono
+      else if (TECLA_DE_FECHA.test(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey) tecleando = true;
+      else if (ev.key === " " || ev.key === "F4" || ev.altKey) tecleando = false; // abren el calendario
+    });
+    campo.addEventListener("change", () => { if (!tecleando) guardar(false); });
+    campo.addEventListener("blur", (ev) => guardar(false, ev));
+  }
+  const fechaAlIrse = () => { const a = document.activeElement; if (a && a.guardarAlIrse) a.guardarAlIrse(); };
+  window.addEventListener("pagehide", fechaAlIrse);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") fechaAlIrse(); });
+
   function botonesAplazar(it, corto) {
     const fecha = h("input", { type: "date", class: "dc-fecha", "aria-label": "Posponer hasta", hidden: true, onclick: (ev) => ev.stopPropagation() });
     const hecho = async (promesa) => {
-      try { await promesa; } catch (e) { aviso(e.status === 409 ? "La tarea cambió; recargo." : e.message); setTimeout(() => aviso(""), 4000); }
+      try { await promesa; } catch (e) { enviada = ""; aviso(e.status === 409 ? "La tarea cambió; recargo." : e.message); setTimeout(() => aviso(""), 4000); }
       if (document.activeElement === fecha) fecha.blur(); // ya está dicha: que no frene el repintado
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
-    const posponer = (cuando) => hecho(enviarAccion({ ruta: `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo: { if_version: it.version, hasta: cuando.toISOString() }, etiqueta: "Posponer" }));
-    // Al teclear el año, el campo ya «vale» con la primera cifra (0002): se envía solo al salir o con Intro.
+    // `alIrse`: la página se oculta o se cierra, así que sale ya y sobrevive (sin pasar por la cola del dispositivo).
+    const posponer = (cuando, alIrse) => {
+      const ruta = `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo = { if_version: it.version, hasta: cuando.toISOString() };
+      return hecho(alIrse ? api(ruta, { metodo: "POST", cuerpo, cid: idUnico(), seguir: true }) : enviarAccion({ ruta, cuerpo, etiqueta: "Posponer" }));
+    };
     let enviada = "";
-    const enviarFecha = () => {
+    fecha.addEventListener("keydown", (ev) => ev.stopPropagation()); // que las teclas no muevan la lista
+    campoFecha(fecha, (alIrse, salida) => {
+      // Si se sale hacia «Mañana» o «Algún día», manda ese botón.
+      if (salida && salida.relatedTarget && salida.relatedTarget.parentElement === fecha.parentElement) return;
       if (fecha.hidden || (!fecha.value && !fecha.validity.badInput) || (fecha.value && fecha.value === enviada)) return;
       const cuando = new Date(`${fecha.value}T09:00:00`), dias = (cuando - Date.now()) / 86400000;
-      if (!(dias > 0 && dias <= 366)) { avisoBreve("Esa fecha no vale: tiene que ser futura y dentro de un año."); return; }
+      if (!(dias > 0 && dias <= 366)) { if (!alIrse) avisoBreve("Esa fecha no vale: tiene que ser futura y dentro de un año."); return; }
       enviada = fecha.value;
-      posponer(cuando);
-    };
-    fecha.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); enviarFecha(); } });
-    // Si se sale hacia «Mañana» o «Algún día», manda ese botón.
-    fecha.addEventListener("blur", (ev) => { if (!(ev.relatedTarget && ev.relatedTarget.parentElement === fecha.parentElement)) enviarFecha(); });
+      posponer(cuando, alIrse);
+    });
     return h("span", { class: "dc-aplazar" },
       h("button", { class: "btn sm", type: "button", onclick: parar(() => posponer(mananaA9())) }, corto ? "Mañana" : "Posponer a mañana"),
       h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; fecha.focus(); if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),
@@ -5341,6 +5367,7 @@
   };
 
   window.SBN = {
+    campoFecha,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
