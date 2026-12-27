@@ -126,7 +126,11 @@ Código: `src/bandeja/telemetria.py` (la lista cerrada es `EVENTOS`); pruebas:
 
 Nada de esto es telemetría: **no lo recibimos**. La llamada solo existe si pones **tu clave** de un proveedor
 (Gemini Live, Qwen Omni u OpenRouter) en **Integraciones** y marcas, para cada uno, la casilla de sí que hay junto a la
-clave. Sin ese sí no se conecta. Si lo quitas, no hay más llamadas.
+clave. Sin ese sí no se conecta. Puedes quitarlo, o borrar la clave, en cualquier momento y desde cualquier
+pestaña o aparato: no hay más llamadas y la que esté en marcha se corta. Con Qwen y OpenRouter, que pasan por tu
+equipo, no sale nada más y se cierra en menos de 1 s. Con Gemini la página habla directo con Google: pregunta a tu
+equipo cada segundo y cuelga en 1 o 2 s; si no puede preguntarle, deja de enviar a los 4 s y cuelga en 7 como mucho.
+Lo que ya se haya enviado lo trata el proveedor según sus condiciones (tabla de abajo).
 
 **Qué se envía al proveedor al llamar**, desde tu equipo y con tu clave: tu voz y todo lo que capte el
 micrófono (también la de quien hable cerca: avísale antes), lo que dices y lo que te contesta, y el contexto
