@@ -6,7 +6,7 @@
 /* La vista suelta «Consumo»: su título. */
 .cs-vista{padding:4px 0 40px}
 .cs-titulo{max-width:1040px;margin:12px 18px}
-.cs-titulo h2{margin:0;font-size:18px}
+.cs-titulo h2{margin:0;font-size:var(--letra-4)}
 /* En el móvil el nombre ya está en la cabecera de la app. */
 @media (max-width:760px){.cs-titulo{display:none}.cs-vista{padding-top:8px}}
 .cs{overflow-anchor:none;--cs-otros:color-mix(in srgb,var(--muted) 45%,var(--panel));max-width:1040px;margin:0 18px;display:flex;flex-direction:column;gap:12px}
@@ -16,16 +16,16 @@
 .cs-barra:has(.cs-cab:empty){display:none}
 .cs-cab{flex:none}
 .cs-semanas button{min-height:32px;padding:4px 12px;font-weight:500}
-.cs-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px 18px;min-width:0}
-.cs-card h3{font-size:13.5px;font-weight:600}
-.cs-card h3 small{font-size:12.5px;font-weight:400;color:var(--muted)}
-.cs-nota{font-size:12.5px;line-height:1.45;color:var(--muted)}
+.cs-card{border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);padding:16px 18px;min-width:0}
+.cs-card h3{font-size:var(--letra-2);font-weight:600}
+.cs-card h3 small{font-size:var(--letra-1);font-weight:400;color:var(--muted)}
+.cs-nota{font-size:var(--letra-1);line-height:1.45;color:var(--muted)}
 
 .cs-resumen{display:flex;align-items:center;gap:28px;min-height:176px}
 .cs-resumen .loading{flex:1}
 .cs-res-t{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
-.cs-titular{font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
-.cs-idea{font-size:13px;line-height:1.45}
+.cs-titular{font-size:var(--letra-4);line-height:1.3;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.cs-idea{font-size:var(--letra-2);line-height:1.45}
 .cs-chips{flex:1;min-width:0;display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none}
 .cs-chips>*{flex:none}
 .cs-chip{display:inline-flex;align-items:center;gap:7px;max-width:190px}
@@ -35,9 +35,9 @@
 .cs-resumen .cs-dona{width:144px}
 .cs-dona svg{display:block;width:100%;height:100%}
 .cs-centro{position:absolute;inset:22%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
-.cs-centro b{font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.cs-resumen .cs-centro b{font-size:30px}
-.cs-centro span{max-width:100%;margin-top:2px;font-size:11.5px;line-height:1.25;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.cs-centro b{font-size:var(--letra-5);line-height:1.1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cs-resumen .cs-centro b{font-size:var(--letra-5)}
+.cs-centro span{max-width:100%;margin-top:2px;font-size:var(--letra-1);line-height:1.25;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .cs-pista,.cs-usado,.cs-parte{fill:none;stroke-width:14}
 .cs-pista{stroke:var(--hover)}.cs-usado{stroke:var(--accent-soft)}.cs-parte{stroke:var(--accent)}
 .cs-trozo{stroke:var(--panel);stroke-width:2.5;transition:opacity .15s}
@@ -54,20 +54,20 @@
 .cs-lista{flex:1;min-width:0}
 .cs-lista ul{list-style:none}
 .cs-lista li+li{border-top:1px solid var(--line)}
-.cs-fila{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 6px;border-radius:6px;text-align:left;font-size:13px}
-.cs-fila i{flex:none;width:10px;height:10px;border-radius:999px}
-.cs-fila b{flex:none;font:500 12.5px var(--mono)}
+.cs-fila{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 6px;border-radius:var(--radio-control);text-align:left;font-size:var(--letra-2)}
+.cs-fila i{flex:none;width:10px;height:10px;border-radius:var(--radio-pildora)}
+.cs-fila b{flex:none;font:500 var(--letra-1) var(--mono)}
 .cs-n{flex:1;min-width:0}
 .cs-n>span,.cs-n small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cs-n small{font-size:11.5px;color:var(--muted)}
+.cs-n small{font-size:var(--letra-1);color:var(--muted)}
 .cs-fila.on,button.cs-fila:hover{background:var(--hover)}
 .cs-fila:focus-visible,.cs-mas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.cs-mas{min-height:32px;padding:0 6px;font-size:12.5px;font-weight:500;color:var(--accent)}
+.cs-mas{min-height:32px;padding:0 6px;font-size:var(--letra-1);font-weight:500;color:var(--accent)}
 
 .cs-curva{display:block;width:100%;height:96px}
 .cs-curva line{stroke:var(--line)}.cs-curva polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
 .cs-curva *{vector-effect:non-scaling-stroke}
-.cs-pie{font-size:12.5px;line-height:1.5;color:var(--muted)}
+.cs-pie{font-size:var(--letra-1);line-height:1.5;color:var(--muted)}
 .cs-pie summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none}
 .cs-pie summary::-webkit-details-marker{display:none}
 .cs-pie summary::before{content:"";width:6px;height:6px;border:solid var(--muted);border-width:1.4px 1.4px 0 0;transform:rotate(45deg)}
@@ -88,12 +88,12 @@
   .cs-resumen .cs-dona{grid-row:1/span 3;align-self:center}
   .cs-res-t{display:contents}.cs-res-t>*{grid-column:2}
   .cs-res-t>.cs-idea,.cs-res-t>.cs-idea~*,.cs-res-t>.cs-curva,.cs-resumen .loading,.cs-resumen>.cs-nota{grid-column:1/-1}
-  .cs-resumen .cs-dona{width:112px}.cs-resumen .cs-centro b{font-size:23px}
-  .cs-titular{font-size:16px}
+  .cs-resumen .cs-dona{width:112px}.cs-resumen .cs-centro b{font-size:var(--letra-4)}
+  .cs-titular{font-size:var(--letra-3)}
   .cs-dos{gap:14px}
   .cs-dona,.cs-graf.tarea .cs-dona{width:124px}
   .cs-graf.tarea .cs-dos{gap:14px}
-  .cs-centro b{font-size:18px}.cs-centro span{font-size:10.5px}
+  .cs-centro b{font-size:var(--letra-4)}.cs-centro span{font-size:var(--letra-1)}
   .cs-fila,.cs-mas{min-height:44px}
   .cs-graf:not(.tarea) .cs-n>span{white-space:normal}
 }

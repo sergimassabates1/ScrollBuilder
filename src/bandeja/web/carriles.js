@@ -6,6 +6,7 @@
 (function (root) {
   const VIVOS = new Set(["running", "async_launched", "pending"]);
   const PARADOS = new Set(["stopped", "killed"]);
+  const sinConfirmar = (st) => !VIVOS.has(st) && !PARADOS.has(st) && st !== "completed" && st !== "failed"; // no se sabe cómo acabó
   const PASOS_EJE = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 43200, 86400];
   const GENERICOS = new Set(["", "general-purpose", "claude", "fork", "subagente"]);
   const fecha = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? t / 1000 : null; };
@@ -46,7 +47,7 @@
     baja(null, 0);
     for (const x of con) if (!vistos.has(x.id)) filas.push({ ...x, padre: null, nivel: 0 }); // las de aparte (o un ciclo), al final
     const agentes = filas.filter((x) => !x.aparte), hay = (agentes.length ? agentes : filas).filter((x) => x.a !== null);
-    const fuera = { filas, total: 0, vivos: agentes.filter((x) => x.vivo).length, agentes: agentes.length, fallos: agentes.filter((x) => x.agente.status === "failed").length, parados: agentes.filter((x) => PARADOS.has(x.agente.status)).length, claude: [], eje: [], min: 0, max: 1 };
+    const fuera = { filas, total: 0, vivos: agentes.filter((x) => x.vivo).length, agentes: agentes.length, fallos: agentes.filter((x) => x.agente.status === "failed").length, parados: agentes.filter((x) => PARADOS.has(x.agente.status)).length, dudas: agentes.filter((x) => sinConfirmar(x.agente.status)).length, claude: [], eje: [], min: 0, max: 1 };
     if (!hay.length) return fuera;
     const cero = Math.min(...hay.map((x) => x.a)), total = Math.max(...hay.map((x) => x.b)) - cero;
     // Un poco de sitio delante para lo que hizo Claude antes de repartir: entre el 3 % y la octava parte.

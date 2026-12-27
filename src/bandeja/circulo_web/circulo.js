@@ -141,7 +141,7 @@
     const leyenda = h("ul", { class: "dxa-ley", "aria-label": "Cómo leer el círculo" },
       ...claves.map(([id, nombre, forma]) => h("li", {}, leySvg(id, 22, 14), h("span", {}, h("b", {}, nombre), ` · ${forma}`))),
       h("li", {}, leySvg("esp", 22, 14), h("span", {}, h("b", {}, "Espera algo"), /*tr*/" · borde rojo")),
-      h("li", {}, leySvg("star", 22, 14), h("span", {}, h("b", {}, "Estrella"), /*tr*/" · prioridad 1")));
+      h("li", {}, leySvg("star", 22, 14), h("span", {}, h("b", {}, "Estrella"), /*tr*/" · prioridad 1 (×5: cinco juntas)")));
     const todas = v.tareas.filter((t) => t.x && (!filtro || t.s === filtro));
     const lst = todas.length
       ? h("div", { class: "dxa-estrellas" }, h("h3", {}, todas.length > 8 ? `Estrellas 8 de ${todas.length}` : `Estrellas ${todas.length}`),

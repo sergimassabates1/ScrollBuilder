@@ -9,7 +9,7 @@
   function pintar() {
     if (!S.datos) return;
     poner(nodo, h("h2", {}, "Que las cartas no esperen para siempre"),
-      h("p", { class: "pm-sub" }, "Si no contestas una pregunta reversible, sale la recomendada (gusto: 1 día; estrategia: 7). Permisos, legal, dinero, borrar, publicar y enviar esperan. Claude puede equivocarse al marcarlas."),
+      h("p", { class: "pm-sub" }, "Si no contestas una pregunta reversible, sale la recomendada (gusto: 1 día; estrategia: 7), y un aviso se da por visto a los 3 días. Permisos, legal, dinero, borrar, publicar y enviar esperan. Claude puede equivocarse al marcarlas."),
       h("div", { class: "seg", role: "radiogroup", "aria-label": "Que las cartas no esperen para siempre" },
         ...[[false, "Apagado"], [true, "Encendido"]].map(([valor, nombre]) => h("button", {
           type: "button", role: "radio", class: valor === S.datos.activo ? "on" : "", "aria-checked": String(valor === S.datos.activo),
@@ -36,6 +36,7 @@
 
   window.BandejaExt.seccion("ajustes", {
     id: /*id*/"vencimientos",
+    orden: 1002, // siempre justo debajo de «Redactar mejor las cartas»
     montar(donde) { donde.append(nodo); pintar(); cargar(); },
     cambios(lista) { if (lista.some(([c, id]) => c === "config" && id === "vencimientos") && !S.guardando) cargar(); },
     refrescar() { if (!S.guardando) cargar(); },

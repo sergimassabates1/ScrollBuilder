@@ -739,7 +739,7 @@ function gpuCard(){
   return html+`</details>`;
 }
 const DIR_TXT={activo:/*tr*/"trabajando",quieto:/*tr*/"quieto",sin:/*tr*/"sin señal"};
-const dirAv=(s,c)=>`<span class="av f-${s.fresh}${s.sigla.length>4?" larga":""}" style="--sc:${col(c)}" title="${esc(s.name+" · "+DIR_TXT[s.fresh])}">${esc(s.sigla)}</span>`;
+const dirAv=(s,c)=>`<span class="av f-${s.fresh}${s.sigla.length>2?" larga":""}" style="--sc:${col(c)}" title="${esc(s.name+" · "+DIR_TXT[s.fresh])}">${esc(s.sigla)}</span>`;
 function dirJob(x){
   const t=x.t, ln=t.lane||{}, nota=typeof ln.note==="string"?ln.note:"";
   return `<div class="dx-job f-${x.fresh}" data-open="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.id+" "+(t.title||""))}">
@@ -809,7 +809,7 @@ function viewDirecto(){
     const tag=isFocus(c.id)?`<span class="tag">foco</span>`:""; /* «en pausa» no: aquí importa quién trabaja, no la prioridad */
     const n=c.seats.length;
     const k="co:"+c.id;
-    html+=`<details class="dx-co" id="dxco-${i}" data-dxfold="${esc(k)}"${dxOpen(k)} style="--sc:${col(s.color)}" aria-label="${esc(s.name)}"><summary class="dx-coh"><span class="dx-chev" aria-hidden="true"></span><span class="dot" style="background:${col(s.color)}"></span><h3>${esc(s.name)}</h3>${tag}<span class="sub">${n} ${pl(n,"persona","personas")} · ${c.ready} ${pl(c.ready,"lista","listas")} para arrancar${c.att?/*tr*/` · ${c.att} ${pl(c.att,"espera","esperan")} algo`:""}</span><span class="spacer"></span><span class="avs">${c.seats.map(x=>`<span class="dx-mav">${dirAv(x,s.color)}${x.tasks.length>1?`<i>${x.tasks.length}</i>`:""}</span>`).join("")}</span></summary>`
+    html+=`<details class="dx-co" id="dxco-${i}" data-dxfold="${esc(k)}"${dxOpen(k)} style="--sc:${col(s.color)}" aria-label="${esc(s.name)}"><summary class="dx-coh"><span class="dx-chev" aria-hidden="true"></span><span class="dot" style="background:${col(s.color)}"></span><h3>${esc(s.name)}</h3>${tag}<span class="sub">${n} ${pl(n,"persona","personas")} · ${c.ready} ${pl(c.ready,"lista","listas")} para arrancar${c.att?/*tr*/` · ${c.att} ${pl(c.att,"espera","esperan")} algo`:""}</span><span class="spacer"></span><span class="avs">${c.seats.map((x,j)=>`<span class="dx-mav${n>3&&j>1?" resto":""}">${dirAv(x,s.color)}${x.tasks.length>1?`<i>${x.tasks.length}</i>`:""}</span>`).join("")+(n>3?`<span class="av larga mas" title="${esc(c.seats.slice(2).map(x=>x.name).join(", "))}">+${n-2}</span>`:"")}</span></summary>`
       +(c.epics.length||sc?`<div class="dx-epics">${c.epics.length?`<span>Epics abiertas</span>${c.epics.map(t=>`<button class="chip" data-open="${esc(t.id)}" type="button"><span class="id">${esc(t.id)}</span> ${esc(String(t.title||"").replace(/^Epic\s*·\s*/,""))}</button>`).join("")}`:""}${sc?`<button class="btn sm" data-act="goscope" data-id="${esc(c.id)}" type="button">Abrir el proyecto</button>`:""}</div>`:"")
       +`<div class="dx-seats">${c.seats.map(x=>dirSeat(x,s.color)).join("")}</div></details>`;
   });
@@ -929,7 +929,7 @@ function viewCrono(only){
   });
   const tl=(T>=s0&&T<=iso(end))?`<div class="tl-today" style="left:${220+x(T)+DW/2-1}px"></div>`:"";
   const leyenda=["running","frontier","pending","blocked-question","failed"].map(k=>`<span>${statusIcon(k)} ${ST[k]}${k==="pending"?/*tr*/" (rayado)":""}</span>`).join("");
-  return `<div class="legend">${leyenda}<span><span class="dot" style="background:var(--accent);transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
+  return `<div class="legend">${leyenda}<span><span class="dot" style="background:var(--accent);border-radius:0;transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
   <div class="tl" style="width:${220+W}px"><div class="tl-head"><div class="tl-lab">Tarea</div><div class="tl-days">${days}</div></div>
   <div class="tl-row ms-row"><div class="tl-lab" style="font-weight:600">Hitos</div><div class="tl-track" style="width:${W}px">${msH}</div></div>${rows}${tl}${msL}</div>`;
 }
@@ -1201,7 +1201,7 @@ function renderRoleSheet(host){
       <p class="note" style="margin:-6px 0 14px">Subagente al que delegas. Su contexto se copia en cada super prompt junto al de ${esc(s.name)}.</p>
       <div class="note" style="margin-bottom:6px">Contexto del rol</div>
       <pre class="ctxedit">${esc(r.context||"")}</pre>
-      <h4 style="font-size:13px;margin:22px 0 8px">Tareas (${ts.length})</h4>
+      <h4 style="font-size:var(--letra-2);margin:22px 0 8px">Tareas (${ts.length})</h4>
     </div>
     <div style="border-top:1px solid var(--line);max-height:45%;overflow:auto">${ts.length?ts.map(t=>rowHtml(t,{noScope:true})).join(""):`<div class="empty">Sin tareas.</div>`}</div>
   </div></div>`;

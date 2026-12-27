@@ -55,3 +55,38 @@ def test_todas_ficha_y_en_directo_por_areas(tmp_path: Path, ancho: int) -> None:
     doc = store.get("tasks", "D-1")
     assert doc and doc["data"]["area"] == "legal"
     assert res["errores"] == []
+
+
+@pytest.mark.parametrize("ancho", [375, 390, 1280])
+def test_en_directo_con_muchas_personas_cabe_en_la_fila(tmp_path: Path, ancho: int) -> None:
+    store = Store(tmp_path / "t.db")
+    ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    nombres = ["COS", "CTO", "CPO", "CMO", "CFO", "CLO"]
+    for n in (3, 4, 6):
+        sid = f"p{n}"
+        nombre = "Panadería" if n == 6 else "Tienda de muebles por internet"
+        store.set("scopes", sid, {"name": nombre, "type": "company"}, None)
+        for rol in nombres[:n]:
+            quien = f"{sid}-{rol.lower()}"
+            store.set("roles", quien, {"name": rol, "scope": sid}, None)
+            for j in range(2):
+                tarea = {
+                    "scope": sid,
+                    "title": "Tarea",
+                    "status": "running",
+                    "owner": quien,
+                    "lane": {"by": quien, "beatAt": ahora},
+                }
+                store.set("tasks", f"{sid.upper()}{rol}-{j}", tarea, None)
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        filas = guion(
+            "directo_personas.js", url, carpeta_capturas(tmp_path), timeout=90, extra=[str(ancho)]
+        )
+    movil = ancho < 761
+    vistas = {f["personas"]: f["siglas"] for f in filas}
+    assert {n: len(s) for n, s in vistas.items()} == (
+        {3: 3, 4: 3, 6: 3} if movil else {3: 3, 4: 4, 6: 6}
+    )
+    assert not movil or (vistas[4][-1], vistas[6][-1]) == ("+2", "+4")
+    for f in filas:
+        assert f["sale"] <= 0 and f["pisa"] <= 0 and f["nombre"] >= min(100, f["texto"]), f

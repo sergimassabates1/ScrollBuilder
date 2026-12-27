@@ -57,6 +57,7 @@
 
   window.BandejaExt.seccion("ajustes", {
     id: /*id*/"editor",
+    orden: 1001,
     montar(donde) { donde.append(nodo); pintar(); cargar(); },
     cambios(lista) { if (lista.some(([c, id]) => c === "config" && id === "editor") && !S.guardando) cargar(); },
     refrescar() { if (!S.guardando) cargar(); },

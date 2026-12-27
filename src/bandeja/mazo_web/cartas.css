@@ -625,6 +625,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-lamina .cj-hnd dd+dt{margin-top:var(--e2)}
 .cj-post:not(.abierto) .cj-lamina.corta{cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
 .cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
+.cj-post.muy-apretado:not(.abierto) .cj-lamina{display:none} /* sin sitio ni para eso: sale con «Ver más» */
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
