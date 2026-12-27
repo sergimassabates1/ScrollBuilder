@@ -922,16 +922,16 @@
   }
   function botonAvisos() {
     if (ES_IOS && !INSTALADA) {
-      return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos con el móvil bloqueado: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
+      return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
     if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Una notificación en este dispositivo cuando llegue una pregunta, aunque tengas la pantalla bloqueada" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
     b.addEventListener("click", async () => {
       b.disabled = true;
       try { await Notification.requestPermission(); } catch (_) { /* nada */ }
       if (PUSH && permiso() === "granted") {
-        try { await suscribirPush(true); } catch (_) { aviso("No se pudo activar el aviso con la pantalla bloqueada"); }
+        try { await suscribirPush(true); } catch (_) { aviso("No se pudieron activar los avisos en este dispositivo"); }
       }
       pintarBandeja();
       window.dispatchEvent(new Event("sb-avisos"));
@@ -1584,13 +1584,94 @@
     refrescarBajar();
   }) : null;
   if (miraHilo) miraHilo.observe(turnosC);
+  const hiloC = h("section", { class: "c-hilo", "aria-label": "Conversación" }, cabHilo, huecoTarjeta, turnosC, h("div", { class: "c-bajar-caja" }, btnBajar), zonaComponer);
   nodoC.append(
     h("aside", { class: "c-lista", "aria-label": "Conversaciones" },
       h("div", { class: "c-lista-cab" }, h("b", {}, "Conversaciones"), h("span", { class: "spacer" }),
         h("button", { class: "btn pri sm", type: "button", onclick: () => nuevaConversacion(null) }, "Nueva")),
       h("div", { class: "c-buscar-caja" }, buscadorEl),
       listaSes),
-    h("section", { class: "c-hilo", "aria-label": "Conversación" }, cabHilo, huecoTarjeta, turnosC, h("div", { class: "c-bajar-caja" }, btnBajar), zonaComponer));
+    hiloC);
+
+  // Con la conversación a toda la pantalla (móvil), deslizar a la derecha vuelve a la lista: el hilo sigue al dedo con la
+  // lista debajo, y al soltar se va (como la «‹») o regresa. Lo vertical, lo que se desliza por dentro (código, tablas),
+  // el cuadro de escribir y el borde de la pantalla (ahí «atrás» es del sistema) no se tocan.
+  const BORDE_SISTEMA = 24, FUERA_DE_GESTO = ".c-componer, input, textarea, select, [contenteditable], [role=slider]";
+  let gesto = null; // {x, y, t, dx, ancho, fijo}; `fijo`: ya se sabe que es horizontal
+  let cierraGesto = 0;
+  function limpiarGesto() {
+    cierraGesto++;
+    nodoC.classList.remove("deslizando");
+    hiloC.style.transform = hiloC.style.transition = "";
+  }
+  function deslizadoPorDentro(el) {
+    for (; el && el !== nodoC; el = el.parentElement) {
+      if (el.scrollLeft > 0) return true;
+      if (el.scrollWidth > el.clientWidth && /^x/.test(getComputedStyle(el).scrollSnapType)) return true; // un carrusel, también en su primera imagen
+    }
+    return false;
+  }
+  function soltarGesto(volver) {
+    const g = gesto;
+    gesto = null;
+    if (!g || !g.fijo) return;
+    const turno = ++cierraGesto;
+    const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
+    hiloC.style.transition = ms ? `transform ${ms}ms ease-out` : "";
+    hiloC.style.transform = `translateX(${volver ? g.ancho : 0}px)`;
+    setTimeout(() => {
+      if (turno !== cierraGesto) return;
+      if (!volver || !conversacion()) { limpiarGesto(); return; }
+      volverALista();
+      // «Atrás» del historial llega un instante después: hasta entonces el hilo sigue fuera, sin parpadeo.
+      const hasta = performance.now() + 600;
+      (function espera() {
+        if (turno !== cierraGesto) return;
+        if (!nodoC.classList.contains("con-hilo") || performance.now() > hasta) limpiarGesto();
+        else requestAnimationFrame(espera);
+      })();
+    }, ms);
+  }
+  hiloC.addEventListener("touchstart", (ev) => {
+    if (ev.touches.length > 1) { soltarGesto(false); return; } // un segundo dedo: es un pellizco
+    gesto = null;
+    const t = ev.touches[0], sel = window.getSelection && getSelection();
+    if (ANCHO.matches || !conversacion() || nodoC.classList.contains("deslizando")) return;
+    if (t.clientX < BORDE_SISTEMA || (window.visualViewport && visualViewport.scale > 1.01) || (sel && !sel.isCollapsed)) return;
+    if (ev.target.closest(FUERA_DE_GESTO) || deslizadoPorDentro(ev.target)) return;
+    gesto = { x: t.clientX, y: t.clientY, t: ev.timeStamp, dx: 0, ancho: hiloC.clientWidth, fijo: false };
+    // Los toques van siempre al nodo donde empezaron. Si Claude está escribiendo, ese nodo se repinta y sale del
+    // documento: sus eventos ya no llegan al hilo, así que se escuchan en él.
+    const en = ev.target;
+    const fin = (e) => {
+      en.removeEventListener("touchmove", moverGesto);
+      en.removeEventListener("touchend", fin);
+      en.removeEventListener("touchcancel", fin);
+      if (e.type === "touchend") acabarGesto(e); else soltarGesto(false);
+    };
+    en.addEventListener("touchmove", moverGesto, { passive: false });
+    en.addEventListener("touchend", fin);
+    en.addEventListener("touchcancel", fin);
+  }, { passive: true });
+  function moverGesto(ev) {
+    if (!gesto) return;
+    const t = ev.touches[0], dx = t.clientX - gesto.x, dy = t.clientY - gesto.y;
+    if (!gesto.fijo) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (dx < Math.abs(dy) * 1.5 || !ev.cancelable) { gesto = null; return; }
+      gesto.fijo = true;
+      nodoC.classList.add("deslizando");
+    }
+    if (ev.cancelable) ev.preventDefault(); // ni scroll ni toque en lo que haya debajo
+    gesto.dx = Math.max(0, dx);
+    hiloC.style.transform = `translateX(${gesto.dx}px)`;
+  }
+  function acabarGesto(ev) {
+    if (!gesto) return;
+    const { dx, ancho, t } = gesto;
+    // Un tercio de la pantalla, o un gesto rápido.
+    soltarGesto(dx > ancho / 3 || (dx > 50 && dx / Math.max(1, ev.timeStamp - t) > 0.5));
+  }
 
   async function cargarSesiones() {
     S.chat.sesiones = await api("/api/sesiones");
@@ -2203,7 +2284,11 @@
     S.chat.sesion = null; S.chat.nueva = null; recordarSesion(null); cerrarFuente(); pintarListaSesiones(); pintarNueva();
   }
   // «‹» del móvil: como el botón atrás si la conversación dejó su entrada en el historial.
-  const volverALista = () => (window.SBT ? SBT.atras("c", cerrarConversacion) : cerrarConversacion());
+  const volverALista = () => {
+    if (!window.SBT) cerrarConversacion();
+    else if (hojaChat()) soltarHoja().then(() => SBT.atras("c", cerrarConversacion));
+    else SBT.atras("c", cerrarConversacion);
+  };
   // Pulsar «Chat» (la pestaña o «ve a chat» por voz) lleva siempre a la lista de conversaciones, nunca a la
   // última abierta (si no, no había forma de llegar al historial). Estando ya en Chat con una abierta, «atrás» como la «‹»;
   // llegando desde otra vista, la conversación no dejó entrada en el historial: se cierra sin más. Recargar la página
@@ -2386,6 +2471,7 @@
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
+      if (S.chat.nueva === n) await soltarHoja();
       // Enviar espera al dictado: si mientras tanto se abrió otra conversación, la nueva se crea y sale en
       // la lista, pero la pantalla no salta a ella.
       if (S.chat.nueva !== n) { pintarListaSesiones(); return; }
@@ -2679,9 +2765,12 @@
     finally { b.disabled = false; }
   }
 
-  // Esc para parar, salvo con una ficha del tablero abierta (ahí Esc la cierra).
+  // Esc para parar, salvo con una ficha del tablero o el menú del modelo abiertos (ahí Esc los cierra).
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || !nodoC.isConnected || !S.chat.sesion) return;
+    if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || !nodoC.isConnected) return;
+    const menu = nodoC.querySelector(".c-opciones[open]");
+    if (menu) { menu.open = false; return; }
+    if (!S.chat.sesion) return;
     const ficha = document.getElementById("sheet-host");
     if (ficha && ficha.childElementCount) return;
     if (document.querySelector("dialog[open]")) return; // ahí Esc cierra el diálogo (el mapa)
@@ -3113,6 +3202,34 @@
     nodoC.classList.toggle("sin-detalle", !si);
   }
 
+  // El menú del modelo, abierto en qué conversación ("" si no). En el móvil es una hoja: deja su entrada en el
+  // historial (campo `h` de tablero.js) y «atrás» la cierra sin salir del chat.
+  let opcionesEn = "";
+  const dondeOpciones = () => S.chat.sesion || "nueva";
+  const hojaChat = () => opcionesEn === dondeOpciones() && window.matchMedia("(max-width:760px)").matches;
+  function alternarOpciones(d, donde) {
+    if (!d.isConnected || donde !== dondeOpciones() || d.open === (opcionesEn === donde)) return;
+    opcionesEn = d.open ? donde : "";
+    if (!window.SBT) return;
+    if (d.open) SBT.nav(); else SBT.atras("h", () => {});
+  }
+  // Cierra el menú sin tocar el historial (ya lo ha hecho «atrás»).
+  function cerrarHoja() {
+    opcionesEn = "";
+    for (const d of nodoC.querySelectorAll(".c-opciones[open]")) d.open = false;
+  }
+  // Lo cierra y espera a que su entrada salga del historial: para quien va a cambiar la de detrás.
+  function soltarHoja() {
+    const apilada = !!(history.state && history.state.h);
+    cerrarHoja();
+    if (!apilada) return Promise.resolve();
+    return new Promise((listo) => {
+      const fin = () => { clearTimeout(tope); window.removeEventListener("popstate", fin); listo(); };
+      const tope = setTimeout(fin, 500);
+      window.addEventListener("popstate", fin);
+      SBT.atras("h", () => {});
+    });
+  }
   function opcionesChat() {
     const sw = h("input", { type: "checkbox", role: "switch", "aria-label": "Detalle" });
     sw.checked = S.detalle;
@@ -3123,9 +3240,13 @@
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
     const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
-    return h("details", { class: "c-opciones", ontoggle: (ev) => { if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
+    const donde = dondeOpciones();
+    if (opcionesEn !== donde) opcionesEn = "";
+    // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.
+    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
       h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), etiqueta),
       h("div", { class: "c-opciones-menu" },
+        h("button", { type: "button", class: "c-opc-x", "aria-label": "Cerrar", onclick: (ev) => { ev.currentTarget.closest(".c-opciones").open = false; } }, "✕"),
         modelo ? modelo.el : null,
         llevar,
         h("label", { class: "c-switch" }, sw,
@@ -3162,10 +3283,13 @@
   // Solo si ese modelo lo admite hoy: un nivel que ya no existe haría fallar el mensaje.
   const esfuerzoInicial = (ref) => { const e = esfuerzosGuardados()[ref], f = fichaDe(ref); return e && f && (f.esfuerzos || []).includes(e) ? e : ""; };
   // El último nivel elegido en la curva: una conversación nueva empieza por la suscripción que toque hoy.
-  const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel") || ""; } catch (_) { return ""; } };
-  function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel", id); else localStorage.removeItem("sb.nivel"); } catch (_) { /* sin almacenamiento */ } }
+  const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel5") || ""; } catch (_) { return ""; } };
+  function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel5", id); else localStorage.removeItem("sb.nivel5"); } catch (_) { /* sin almacenamiento */ } }
   // Sin proyecto no va OpenCode (la misma regla que `porQueNo`).
-  const deNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || "";
+  const opcionDeNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || null;
+  const deNivel = (n) => (opcionDeNivel(n) || {}).ref || "";
+  // Con un nivel, el esfuerzo es el suyo ("" es Auto); sin él, el último que se eligió para ese modelo.
+  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.model === ref && typeof n.esfuerzo === "string" ? n.esfuerzo : o && o.ref === ref ? o.esfuerzo : esfuerzoInicial(ref); };
   // Lo que dice quién va a contestar cambia si al llegar las cuotas toca otra suscripción.
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
@@ -3178,7 +3302,7 @@
   const cuotasAlDia = (n) => (n.model || n.tarea || n.ext || !nivelGuardado() || (niveles.length && Date.now() - catalogoEn < CUOTAS_MS)
     ? Promise.resolve() : cargarCatalogo().catch(() => null));
   const modeloDeNueva = (n) => n.model || deNivel(n) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
-  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoInicial(m); return e ? { effort: { [m]: e } } : {}; };
+  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoNueva(n, m); return e ? { effort: { [m]: e } } : {}; };
 
   // El que de verdad contesta: si la conversación va por una lista de Ajustes, su primero.
   const modeloEfectivo = (d) => (["codex", "opencode"].includes(d.motor) && d.modelAuto && (d.cadena || [])[0])
@@ -3188,7 +3312,7 @@
     if (!S.modelos.length || (!sid && (!n || n.tarea))) return null;
     const datos = () => (sid ? (sesion(sid) || {}).data || {} : {});
     const actual = () => (sid ? modeloEfectivo(datos()) : modeloDeNueva(n));
-    const nivelDe = (ref) => (sid ? (datos().esfuerzo || {})[ref] || "" : esfuerzoInicial(ref));
+    const nivelDe = (ref) => (sid ? (datos().esfuerzo || {})[ref] || "" : esfuerzoNueva(n, ref));
     // Una conversación que ya empezó no cambia de motor (sus historiales no se leen entre sí);
     // sin proyecto no va OpenCode y Codex solo vale donde no hay que entregar. Lo que no cabe se
     // ve apagado, con su porqué.
@@ -3231,16 +3355,20 @@
       if (nivel === nivelDe(ref)) return;
       if (sid && !(await cambiarSesion(sid, { effort: { [ref]: nivel || null } }))) return;
       guardarEsfuerzo(ref, nivel);
+      if (!sid) { n.model = ref; n.esfuerzo = null; guardarNivel(""); } // a mano: ya no manda el nivel
       pintar();
     }
-    const elegir = async (m, nivel = "") => {
+    const elegir = async (m, nivel = "", esfuerzo = null) => {
+      const antes = nivelDe(m);
       if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
-      if (m === actual() && (sid || n.model)) { pintarCurva(); return; } // en una nueva, tocar el de serie lo fija
+      const quiere = esfuerzo === null ? esfuerzoInicial(m) : esfuerzo, cambiaEsfuerzo = esfuerzo !== null && quiere !== antes;
+      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
-        const e = nivelDe(m) ? "" : esfuerzoInicial(m);
-        await cambiarSesion(sid, { model: m, ...(e ? { effort: { [m]: e } } : {}) });
+        const e = antes && !cambiaEsfuerzo ? "" : quiere;
+        await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) });
       } else {
         n.model = m;
+        n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
         if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
         pintarAyuda();
@@ -3253,7 +3381,7 @@
     let concreto = false;
     function pintarCurva() {
       if (!window.SBNiveles) return;
-      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (o.grupo === "claude" ? nombreModelo(o.ref) : o.nombre), elegir, h });
+      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (!o.ref.includes("/") ? nombreModelo(o.ref) : o.nombre), elegir, esfuerzo: nivelDe(actual()), esfuerzos: ESFUERZOS, h });
     }
     // Calidad frente a gasto de lo que va en una suscripción. Lo de pago por uso y lo local no gastan cuota: solo en la lista.
     const puntos = (grupos) => {
@@ -5233,7 +5361,7 @@
     recargarBandeja: () => cargarBandeja().then((cambio) => (cambio ? repintarTablero() : null)).catch(() => null),
     esperando: esperandoDe, abrirSesion, // La pastilla «Esperando tu respuesta» del tablero
     terminadas: () => (S.chat.enMenu = terminadas()), // lo que pinta el menú, para saber si repintarlo
-    montarUso, conversacion, irAConversacion, alPulsarChat,
+    montarUso, conversacion, irAConversacion, alPulsarChat, hojaChat, cerrarHoja,
     controlAdjuntos, liberarPrevias, // El control de adjuntos del chat, también en «Otra…» de las tarjetas
     scopeChat: () => { const s = sesion(S.chat.sesion); return s && s.data ? s.data.scope || null : null; }, // El repo de un `#123`
     alSoltar: (fn) => { S.alSoltar.add(fn); },

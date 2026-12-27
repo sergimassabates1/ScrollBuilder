@@ -18,6 +18,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   };
   const p = vigilar(await cx.newPage());
   const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
+  // Quitar la última ruta apaga la interceptación, y una petición que la página esté saliendo a hacer en ese
+  // momento se queda sin contestar y sin llegar al servidor. Por eso se deja antes otra, que no casa con nada.
+  const quitar = async (ruta) => { await p.route("**/nunca-se-pide", (r) => r.continue()); await p.unroute(ruta); };
   const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
   // ¿Está entero en la primera pantalla, sin bajar?
   const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
@@ -329,8 +332,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.waitForFunction((v) => { const n = document.querySelector(".bv-marca img.bv-logo"); return n && n.getAttribute("src") !== v; }, viejo);
     out.otroLogo = await p.locator(".bv-marca img.bv-logo").evaluate((n) => n.complete || n.decode().then(() => true));
     out.linea = await p.locator(".bv-dibujo").innerText();
-    await p.unroute("**/api/bienvenida?scope=*");
-    await p.unroute("**/api/bienvenida/logo/*");
+    await quitar("**/api/bienvenida?scope=*");
+    await quitar("**/api/bienvenida/logo/*");
     await p.locator(principal).waitFor();
     await p.waitForFunction(() => !document.querySelector(".bv-pie .bv-nota"));
     const quieto = await sitios();
@@ -418,10 +421,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await llegado;
     await p.reload();
     await listo();
+    await quitar("**/api/proyectos");
     out.titulo = await titulo();
-    // Se quita con la pantalla ya asentada: `unroute` con una petición en vuelo (la de los proyectos) a veces
-    // la deja sin contestar nunca, y la bienvenida se queda en «Un momento…».
-    await p.unroute("**/api/proyectos");
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
     out.objetivos = await p.locator(".bv-objetivo input").count();
@@ -434,8 +435,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.waitForFunction(() => JSON.parse(localStorage.getItem("sb.bienvenida")).scope);
     await p.reload();
     await listo();
+    await quitar("**/api/bienvenida/analizar");
     await p.locator('[data-f="analizar"]').waitFor(); // la lista del PC llega después de pintar
-    await p.unroute("**/api/bienvenida/analizar"); // ya sin peticiones en vuelo, como arriba
     out.titulo = await titulo();
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
@@ -488,7 +489,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.tarde = await titulo();
     await p.locator('[data-f="atras"]').click();
     out.seguir = await p.locator('[data-f="continuar"]').count();
-    await p.unroute("**/api/bienvenida?scope=*");
+    await quitar("**/api/bienvenida?scope=*");
     // Sin red: escribir en la lista no se interrumpe.
     await p.route("**/api/bienvenida?scope=*", (r) => r.abort());
     await p.reload();
@@ -505,13 +506,13 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.ruta = await p.locator('[data-f="ruta"]').inputValue();
     // La búsqueda falla, se repite y vuelve atrás antes de que acabe.
     await p.route("**/api/bienvenida/proyectos", (r) => r.abort());
-    await p.unroute("**/api/bienvenida?scope=*");
+    await quitar("**/api/bienvenida?scope=*");
     await p.reload();
     await listo();
     await p.locator('[data-f="atras"]').click();
     await p.locator('[data-f="atras"]').click(); // de los objetivos a la marca, y de ahí a la lista
     await p.locator('[data-f="buscar"]').waitFor();
-    await p.unroute("**/api/bienvenida/proyectos");
+    await quitar("**/api/bienvenida/proyectos");
     let acaba;
     const lenta = new Promise((ok) => { acaba = ok; });
     await p.route("**/api/bienvenida/proyectos", async (r) => { const x = await r.fetch(); await lenta; await r.fulfill({ response: x }); });
@@ -521,12 +522,12 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     acaba();
     await p.locator('[data-f="elegir"]:enabled').waitFor();
     // Lo mismo desde el principio, con la primera pantalla ya vista.
-    await p.unroute("**/api/bienvenida/proyectos");
+    await quitar("**/api/bienvenida/proyectos");
     await p.route("**/api/bienvenida/proyectos", (r) => r.abort());
     await p.goto(`${base}?bienvenida`);
     await p.locator('[data-f="elegir"]:enabled').click();
     await p.locator('[data-f="buscar"]').waitFor();
-    await p.unroute("**/api/bienvenida/proyectos");
+    await quitar("**/api/bienvenida/proyectos");
     let fin;
     const otra = new Promise((ok) => { fin = ok; });
     await p.route("**/api/bienvenida/proyectos", async (r) => { const x = await r.fetch(); await otra; await r.fulfill({ response: x }); });
