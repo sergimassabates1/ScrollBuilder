@@ -1,0 +1,18 @@
+{
+  "formato": 1,
+  "id": "planifica-tu-semana",
+  "nombre": "Plan your week",
+  "descripcion": "Bring your goals up to date, split the week and find opportunities.",
+  "version": "1.0.0",
+  "autor": "Scroll Builder",
+  "licencia": "MIT",
+  "permisos": [
+    "chat.proponer",
+    "chat.skills"
+  ],
+  "skills": [
+    "poner-objetivos-al-dia",
+    "repartir-semana",
+    "explorar-oportunidades"
+  ]
+}

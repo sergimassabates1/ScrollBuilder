@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja.store import Store, VersionConflict
 
 Tokens = dict[str, dict[str, int]]
@@ -127,6 +128,6 @@ def migrar(store: Store, carpeta: Path) -> int:
             store.update("runs", rid, nuevo, docs[rid]["version"])
             hechos += 1
         except VersionConflict:  # alguien lo acaba de tocar: se queda como estaba
-            logging.getLogger("bandeja").warning("tokens sin recalcular en el run %s", rid)
+            logging.getLogger("bandeja").warning(i18n.t("tokens sin recalcular en el run %s"), rid)
     (carpeta / HECHO).write_text(f"{hechos}\n", encoding="utf-8")
     return hechos

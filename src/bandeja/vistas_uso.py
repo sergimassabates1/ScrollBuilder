@@ -32,6 +32,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bandeja import i18n
 from bandeja.store import Store
 
 COLECCION = "vistas_uso"
@@ -72,11 +73,11 @@ def apuntar(
 ) -> dict[str, Any]:
     """Guarda una visita. `ValueError` si el id de vista o el origen no son válidos."""
     if not isinstance(vista, str) or not ID_VISTA.match(vista):
-        raise ValueError("vista debe ser el id de una vista (minúsculas, números, - y _)")
+        raise ValueError(i18n.t("vista debe ser el id de una vista (minúsculas, números, - y _)"))
     if origen not in ORIGENES:
-        raise ValueError(f"origen debe ser uno de: {', '.join(ORIGENES)}")
+        raise ValueError(i18n.t("origen debe ser uno de: {0}").format(", ".join(ORIGENES)))
     if isinstance(dur_s, bool) or not isinstance(dur_s, int | float) or dur_s != dur_s or dur_s < 0:
-        raise ValueError("dur_s debe ser un número de segundos, 0 o más")
+        raise ValueError(i18n.t("dur_s debe ser un número de segundos, 0 o más"))
     ahora = (ahora or datetime.now(UTC)).astimezone(UTC)
     momento = _momento(at, ahora)
     datos: dict[str, Any] = {
@@ -94,9 +95,9 @@ def apuntar(
 def apuntar_lote(store: Store, eventos: Any, *, ahora: datetime | None = None) -> dict[str, int]:
     """Guarda las visitas válidas de un lote (la web manda varias al ocultarse); cuenta el resto."""
     if not isinstance(eventos, list):
-        raise ValueError("eventos debe ser una lista")
+        raise ValueError(i18n.t("eventos debe ser una lista"))
     if len(eventos) > LOTE_MAX:
-        raise ValueError(f"como máximo {LOTE_MAX} eventos por petición")
+        raise ValueError(i18n.t("como máximo {0} eventos por petición").format(LOTE_MAX))
     guardados = descartados = 0
     for e in eventos:
         try:

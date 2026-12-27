@@ -74,7 +74,7 @@ def servicio(n: Nucleo) -> Integraciones:
 
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
-    assert n.protegido and n.leer_json and n.ahora, "Nucleo sin ayudas de rutas"
+    assert n.protegido and n.leer_json and n.ahora, i18n.t("Nucleo sin ayudas de rutas")
     protegido, _json, _ahora = n.protegido, n.leer_json, n.ahora
     store = n.store
     integ = servicio(n)

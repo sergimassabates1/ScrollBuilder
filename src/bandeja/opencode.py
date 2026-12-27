@@ -102,7 +102,9 @@ def partir(ref: str) -> tuple[str, str]:
     patron = _ID_LOCAL if proveedor in LOCALES else _ID_NUBE
     conocido = proveedor in PROVEEDORES or proveedor in LOCALES
     if not conocido or not patron.fullmatch(modelo):
-        raise ValueError(f"modelo de OpenCode no válido: {ref!r} (proveedor/modelo)")
+        raise ValueError(
+            i18n.t("modelo de OpenCode no válido: {0} (proveedor/modelo)").format(repr(ref))
+        )
     return proveedor, modelo
 
 

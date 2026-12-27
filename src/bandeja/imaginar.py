@@ -11,6 +11,7 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING, Any
 
+from bandeja import i18n
 from bandeja.preguntas import SERVIDOR
 
 if TYPE_CHECKING:
@@ -26,21 +27,27 @@ PROMPT_MAX = 4000
 REFERENCIAS_MAX = 8
 _EMPRESA = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
-DESCRIPCION = (
+_DESCRIPCION = (
     "Genera imágenes concepto (cómo debería verse una pantalla, una demo, una figura…) con el "
     "proveedor de imagen que el usuario activó en Integraciones, y se las enseña en la bandeja "
     "como tarjetas. Úsala para validar visualmente una dirección antes de construirla: el prompt "
     "lleva la marca del proyecto y evita los tics de diseño genéricos (degradados morados, "
     "cristal, tarjetas flotantes). Para 3 direcciones, una sola llamada con `prompts` (una "
-    "lista de 1 a "
-    f"{N_MAX} prompts distintos): se generan a la vez y tardan lo que la más lenta. `prompt` con "
-    f"`n` (1 a {N_MAX}) da variantes del mismo prompt. La calidad por defecto es el borrador "
-    "rápido; «alta» solo para la versión casi final. Para corregir una imagen, vuelve a llamarla "
-    "con su ruta en `referencias` y pide solo el cambio: es una edición, no empieza de cero. Para "
-    "que el usuario elija entre varias, pásalas como `image` de cada opción de `preguntar` en "
-    "cuanto lleguen, y no sigas con el brief ni el código hasta que conteste. Cuesta dinero: hay "
-    "un tope mensual y, si se alcanza, falla sin gastar."
+    "lista de 1 a {0} prompts distintos): se generan a la vez y tardan lo que la más lenta. "
+    "`prompt` con `n` (1 a {0}) da variantes del mismo prompt. La calidad por defecto es el "
+    "borrador rápido; «alta» solo para la versión casi final. Para corregir una imagen, vuelve a "
+    "llamarla con su ruta en `referencias` y pide solo el cambio: es una edición, no empieza de "
+    "cero. Para que el usuario elija entre varias, pásalas como `image` de cada opción de "
+    "`preguntar` en cuanto lleguen, y no sigas con el brief ni el código hasta que conteste. "
+    "Cuesta dinero: hay un tope mensual y, si se alcanza, falla sin gastar."
 )
+DESCRIPCION = i18n.t(_DESCRIPCION).format(N_MAX)
+
+
+def descripcion() -> str:
+    """`DESCRIPCION` en el idioma de la app."""
+    return i18n.t(_DESCRIPCION).format(N_MAX)
+
 
 ESQUEMA: dict[str, Any] = {
     "type": "object",
@@ -48,50 +55,61 @@ ESQUEMA: dict[str, Any] = {
         "prompt": {
             "type": "string",
             "maxLength": PROMPT_MAX,
-            "description": "Qué imagen generar (o qué cambiar en la referencia), concreto. "
-            "Usa `prompt` o `prompts`, no los dos.",
+            "description": i18n.t(
+                "Qué imagen generar (o qué cambiar en la referencia), concreto. "
+                "Usa `prompt` o `prompts`, no los dos."
+            ),
         },
         "prompts": {
             "type": "array",
             "minItems": 1,
             "maxItems": N_MAX,
             "items": {"type": "string", "maxLength": PROMPT_MAX},
-            "description": "Varias direcciones distintas a la vez, una imagen por prompt y en su "
-            "orden (p. ej. 3 para que el usuario elija). Más rápido que una llamada por dirección.",
+            "description": i18n.t(
+                "Varias direcciones distintas a la vez, una imagen por prompt y en su "
+                "orden (p. ej. 3 para que el usuario elija). "
+                "Más rápido que una llamada por dirección."
+            ),
         },
         "referencias": {
             "type": "array",
             "maxItems": REFERENCIAS_MAX,
             "items": {"type": "string"},
-            "description": "Opcional: rutas de imágenes (png, jpg, webp) que editar o seguir.",
+            "description": i18n.t(
+                "Opcional: rutas de imágenes (png, jpg, webp) que editar o seguir."
+            ),
         },
         "n": {
             "type": "integer",
             "minimum": 1,
             "maximum": N_MAX,
             "default": 1,
-            "description": "Variantes de `prompt` (con `prompts`, una por prompt).",
+            "description": i18n.t("Variantes de `prompt` (con `prompts`, una por prompt)."),
         },
         "calidad": {
             "type": "string",
             "enum": ["media", "alta"],
             "default": "media",
-            "description": "«media», el borrador rápido (por defecto). «alta» tarda y cuesta más: "
-            "solo para la versión casi final, si se pide.",
+            "description": i18n.t(
+                "«media», el borrador rápido (por defecto). «alta» tarda y cuesta más: "
+                "solo para la versión casi final, si se pide."
+            ),
         },
         "tamano": {
             "type": "string",
             "default": "1024x1024",
-            "description": "ANCHOxALTO en múltiplos de 16 (p. ej. 1536x1024 para una pantalla).",
+            "description": i18n.t(
+                "ANCHOxALTO en múltiplos de 16 (p. ej. 1536x1024 para una pantalla)."
+            ),
         },
         "titulo": {
             "type": "string",
             "maxLength": TITULO_MAX,
-            "description": "Título corto de la tarjeta, una línea.",
+            "description": i18n.t("Título corto de la tarjeta, una línea."),
         },
         "empresa": {
             "type": "string",
-            "description": "Opcional: id del proyecto (scope), para el gasto.",
+            "description": i18n.t("Opcional: id del proyecto (scope), para el gasto."),
         },
     },
     "required": ["titulo"],  # y `prompt` o `prompts`: lo comprueba `validar`
@@ -104,22 +122,23 @@ class ImaginarInvalido(ValueError):
 
 def _una_linea(valor: Any, donde: str, maximo: int) -> str:
     if not isinstance(valor, str) or not valor.strip():
-        raise ImaginarInvalido(f"`{donde}` debe ser un texto no vacío")
+        raise ImaginarInvalido(i18n.t("`{0}` debe ser un texto no vacío").format(donde))
     limpio = valor.strip()
     if len(limpio) > maximo:
-        raise ImaginarInvalido(f"`{donde}` supera {maximo} caracteres ({len(limpio)})")
+        demasiado = i18n.t("`{0}` supera {1} caracteres ({2})")
+        raise ImaginarInvalido(demasiado.format(donde, maximo, len(limpio)))
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in limpio):
         raise ImaginarInvalido(
-            f"`{donde}` no puede llevar saltos de línea ni caracteres de control"
+            i18n.t("`{0}` no puede llevar saltos de línea ni caracteres de control").format(donde)
         )
     return limpio
 
 
 def _prompt(valor: Any, donde: str) -> str:
     if not isinstance(valor, str) or not valor.strip():
-        raise ImaginarInvalido(f"`{donde}` debe ser un texto no vacío")
+        raise ImaginarInvalido(i18n.t("`{0}` debe ser un texto no vacío").format(donde))
     if len(valor) > PROMPT_MAX:
-        raise ImaginarInvalido(f"`{donde}` supera {PROMPT_MAX} caracteres")
+        raise ImaginarInvalido(i18n.t("`{0}` supera {1} caracteres").format(donde, PROMPT_MAX))
     return valor.strip()
 
 
@@ -128,13 +147,15 @@ def validar(entrada: Any) -> dict[str, Any]:
     `prompt`, de uno) y `n` son las imágenes de cada prompt. Lo que no mira aquí (tamaño, que
     existan las referencias) lo valida el proveedor al generar."""
     if not isinstance(entrada, dict):
-        raise ImaginarInvalido("los argumentos deben ser un objeto con `prompt` y `titulo`")
+        raise ImaginarInvalido(i18n.t("los argumentos deben ser un objeto con `prompt` y `titulo`"))
     varios = entrada.get("prompts")
     if varios is not None and entrada.get("prompt") is not None:
-        raise ImaginarInvalido("usa `prompt` o `prompts`, no los dos")
+        raise ImaginarInvalido(i18n.t("usa `prompt` o `prompts`, no los dos"))
     if varios is not None:
         if not isinstance(varios, list) or not 1 <= len(varios) <= N_MAX:
-            raise ImaginarInvalido(f"`prompts` debe ser una lista de 1 a {N_MAX} textos")
+            raise ImaginarInvalido(
+                i18n.t("`prompts` debe ser una lista de 1 a {0} textos").format(N_MAX)
+            )
         prompts = [_prompt(x, f"prompts[{i}]") for i, x in enumerate(varios)]
     else:
         prompts = [_prompt(entrada.get("prompt"), "prompt")]
@@ -142,23 +163,25 @@ def validar(entrada: Any) -> dict[str, Any]:
     if refs is None:
         refs = []
     if not isinstance(refs, list) or not all(isinstance(r, str) and r.strip() for r in refs):
-        raise ImaginarInvalido("`referencias` debe ser una lista de rutas")
+        raise ImaginarInvalido(i18n.t("`referencias` debe ser una lista de rutas"))
     if len(refs) > REFERENCIAS_MAX:
-        raise ImaginarInvalido(f"`referencias`: como mucho {REFERENCIAS_MAX}")
+        raise ImaginarInvalido(i18n.t("`referencias`: como mucho {0}").format(REFERENCIAS_MAX))
     n = entrada.get("n", 1)
     if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= N_MAX:
-        raise ImaginarInvalido(f"`n` debe ser un entero de 1 a {N_MAX}")
+        raise ImaginarInvalido(i18n.t("`n` debe ser un entero de 1 a {0}").format(N_MAX))
     if varios is not None and n != 1:
-        raise ImaginarInvalido("con `prompts`, `n` es 1: una imagen por prompt")
+        raise ImaginarInvalido(i18n.t("con `prompts`, `n` es 1: una imagen por prompt"))
     calidad = entrada.get("calidad", "media")
     if calidad not in ("media", "alta"):
-        raise ImaginarInvalido("`calidad` debe ser media o alta")
+        raise ImaginarInvalido(i18n.t("`calidad` debe ser media o alta"))
     tamano = entrada.get("tamano", "1024x1024")
     if not isinstance(tamano, str):
-        raise ImaginarInvalido("`tamano` debe ser ANCHOxALTO")
+        raise ImaginarInvalido(i18n.t("`tamano` debe ser ANCHOxALTO"))
     empresa = entrada.get("empresa")
     if empresa is not None and (not isinstance(empresa, str) or not _EMPRESA.match(empresa)):
-        raise ImaginarInvalido("`empresa` debe ser el id de un scope (minúsculas y guiones)")
+        raise ImaginarInvalido(
+            i18n.t("`empresa` debe ser el id de un scope (minúsculas y guiones)")
+        )
     return {
         "prompts": prompts,
         "referencias": [r.strip() for r in refs],
@@ -189,4 +212,4 @@ def fichas(validado: dict[str, Any]) -> list[dict[str, str]]:
 
 def nota(segundos: float) -> str:
     """Lo que dice cada tarjeta: cuánto tardó su imagen («En 12 s»)."""
-    return f"En {segundos:.0f} s"
+    return i18n.t("En {0} s").format(f"{segundos:.0f}")

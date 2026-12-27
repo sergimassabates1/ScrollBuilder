@@ -16,7 +16,7 @@ import json
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,7 +34,9 @@ IMAGENES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _EXT = re.compile(r"^[a-z0-9]{1,10}$")
 _FICHERO = re.compile(r"^([0-9a-f]{32})\.")  # lo que ha escrito `guardar`: lo demás no se toca
-_IDS = re.compile(r"[0-9a-f]{32}")
+# Un tramo entero de hexadecimal: dentro puede haber un id con letras o cifras pegadas (`%20<id>`,
+# o el `\u00e9<id>` que escribe `json.dumps` tras una tilde), así que se miran todas sus ventanas.
+_TRAMOS = re.compile(r"[0-9a-f]{32,}")
 # Subidas en curso por carpeta: hay varios `Adjuntos` sobre la misma (app y extensiones).
 _EN_CURSO: dict[Path, int] = {}
 
@@ -71,6 +73,14 @@ def _tamano(n: int) -> str:
     if n < 1024 * 1024:
         return f"{n / 1024:.0f} KB"
     return f"{n / (1024 * 1024):.1f} MB"
+
+
+def _ids_en(texto: str) -> Iterator[str]:
+    """Todo lo que en `texto` podría ser un id, también solapado. De más solo hace que un adjunto
+    se conserve. De uno en uno: un tramo largo no llena la memoria."""
+    for m in _TRAMOS.finditer(texto):
+        for i in range(m.start(), m.end() - 31):
+            yield texto[i : i + 32]
 
 
 def _ocupado(carpeta: Path) -> int:
@@ -200,7 +210,7 @@ class Adjuntos:
         viejos = {a for a in grupos if a not in recientes and not self._usado(a)}
         for coll in store.collections() if viejos else ():
             for doc in store.recorrer(coll):  # los runs enteros no caben a la vez
-                viejos.difference_update(_IDS.findall(json.dumps(doc["data"])))
+                viejos.difference_update(_ids_en(json.dumps(doc["data"])))
         borrados = 0
         for aid in viejos:
             if self._usado(aid):  # enviado mientras se miraba
@@ -227,7 +237,7 @@ def bloque(adjuntos: Sequence[dict[str, Any]]) -> str:
     lineas = [
         f"- {a['nombre']} ({a['tipo']}, {_tamano(int(a['tamano']))}): {a['ruta']}" for a in adjuntos
     ]
-    return (
+    return i18n.t(
         "\n\nArchivos adjuntos (el usuario los ha subido desde la bandeja; léelos con Read, que "
-        "también abre imágenes y PDF):\n" + "\n".join(lineas)
-    )
+        "también abre imágenes y PDF):\n"
+    ) + "\n".join(lineas)

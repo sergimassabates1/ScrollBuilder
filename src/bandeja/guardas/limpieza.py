@@ -84,7 +84,7 @@ def _git(repo: str, *args: str, optional_locks: bool = True) -> subprocess.Compl
         entorno["GIT_OPTIONAL_LOCKS"] = "0"  # `status` no toca el índice de nadie
     restante = _PLAZO[0] - time.monotonic()
     if restante <= 0:
-        raise NoPude("se agotó el plazo total de la comprobación")
+        raise NoPude(tr("se agotó el plazo total de la comprobación", "the check ran out of time"))
     try:
         return subprocess.run(
             ["git", "-C", repo, *args],
@@ -106,7 +106,7 @@ def _resuelve_worktree(repo: str, arg: str) -> str:
     if r.returncode == 128 and "not a git repository" in r.stderr:
         raise SinRepo  # git fallará solo: no hay worktree que quitar
     if r.returncode != 0:
-        raise NoPude("`git worktree list` falló")
+        raise NoPude(tr("`git worktree list` falló", "`git worktree list` failed"))
     rutas = [ln[len("worktree ") :] for ln in r.stdout.splitlines() if ln.startswith("worktree ")]
     coinciden = [p for p in rutas if arg and (p == arg or p.endswith("/" + arg))]
     if len(coinciden) == 1:
@@ -143,14 +143,24 @@ def _quita_worktree(args: list[str], trabajo: str, con_xargs: bool) -> str | Non
     if not fuerza:
         return None  # sin --force git ya protege un worktree con cambios
     if con_xargs:
-        raise NoPude("la ruta llega por `xargs`")
+        raise NoPude(tr("la ruta llega por `xargs`", "the path comes through `xargs`"))
     if len(pos) != 1:
         return None  # sin ruta o con varias, git falla solo
     arg = pos[0]
     if any(c in arg for c in SIN_VARIABLES):
-        raise NoPude(f"la ruta «{arg}» lleva variables o comodines")
+        raise NoPude(
+            tr(
+                f"la ruta «{arg}» lleva variables o comodines",
+                f"the path «{arg}» has variables or wildcards",
+            )
+        )
     if trabajo == INCIERTO:
-        raise NoPude("el directorio donde corre es incierto (`cd -`, `$VAR`, subshell…)")
+        raise NoPude(
+            tr(
+                "el directorio donde corre es incierto (`cd -`, `$VAR`, subshell…)",
+                "the folder it runs in is uncertain (`cd -`, `$VAR`, subshell…)",
+            )
+        )
     try:
         destino = _resuelve_worktree(trabajo, arg)
     except SinRepo:
@@ -167,17 +177,27 @@ def _quita_worktree(args: list[str], trabajo: str, con_xargs: bool) -> str | Non
         )
     suelta = _git(destino, "symbolic-ref", "-q", "HEAD")
     if suelta.returncode not in (0, 1):
-        raise NoPude(f"no pude leer HEAD de {destino}")
+        raise NoPude(tr(f"no pude leer HEAD de {destino}", f"could not read HEAD of {destino}"))
     if suelta.returncode == 1:  # HEAD suelta: sus commits solo viven en este worktree
         sha = _git(destino, "rev-parse", "HEAD")
         if sha.returncode != 0 or not sha.stdout.strip():
-            raise NoPude(f"no pude leer el commit de {destino}")
+            raise NoPude(
+                tr(
+                    f"no pude leer el commit de {destino}",
+                    f"could not read the commit of {destino}",
+                )
+            )
         c = _git(
             destino, "for-each-ref", "--count=1", "--format=%(refname)",
             "--contains", sha.stdout.strip(), "refs/heads", "refs/remotes",
         )  # fmt: skip
         if c.returncode != 0:
-            raise NoPude(f"no pude ver qué ramas contienen {sha.stdout.strip()[:10]}")
+            raise NoPude(
+                tr(
+                    f"no pude ver qué ramas contienen {sha.stdout.strip()[:10]}",
+                    f"could not see which branches contain {sha.stdout.strip()[:10]}",
+                )
+            )
         if not c.stdout.strip():
             return tr(
                 f"«{destino}» está en HEAD suelta y su commit no está en ninguna rama. Guárdalo "
@@ -226,14 +246,24 @@ def _borra_ramas(args: list[str], trabajo: str, con_xargs: bool) -> str | None:
     if not (borra and fuerza) or remotas:
         return None  # `-d` sin force: git ya protege; `-r` borra referencias remotas locales
     if con_xargs:
-        raise NoPude("las ramas llegan por `xargs`")
+        raise NoPude(tr("las ramas llegan por `xargs`", "the branches come through `xargs`"))
     if not pos:
         return None  # sin ramas, git falla solo
     if trabajo == INCIERTO:
-        raise NoPude("el repo donde corre es incierto (`cd -`, `$VAR`, `GIT_DIR`, subshell…)")
+        raise NoPude(
+            tr(
+                "el repo donde corre es incierto (`cd -`, `$VAR`, `GIT_DIR`, subshell…)",
+                "the repo it runs in is uncertain (`cd -`, `$VAR`, `GIT_DIR`, subshell…)",
+            )
+        )
     for rama in pos:
         if any(c in rama for c in SIN_VARIABLES):
-            raise NoPude(f"la rama «{rama}» lleva variables o comodines")
+            raise NoPude(
+                tr(
+                    f"la rama «{rama}» lleva variables o comodines",
+                    f"the branch «{rama}» has variables or wildcards",
+                )
+            )
         if rama in PROTEGIDAS:
             return tr(f"`{rama}` es la rama principal: no se borra", f"`{rama}` is the main branch")
         r = _git(trabajo, "rev-parse", "--verify", "-q", f"refs/heads/{rama}^{{commit}}")
@@ -242,7 +272,7 @@ def _borra_ramas(args: list[str], trabajo: str, con_xargs: bool) -> str | None:
         if r.returncode == 1:
             continue  # la rama no existe: git dará el error
         if r.returncode != 0 or not r.stdout.strip():
-            raise NoPude(f"no pude leer la rama {rama}")
+            raise NoPude(tr(f"no pude leer la rama {rama}", f"could not read the branch {rama}"))
         sha = r.stdout.strip()
         # En el remoto o en la principal: sitios que esta misma orden no puede borrar
         c = _git(

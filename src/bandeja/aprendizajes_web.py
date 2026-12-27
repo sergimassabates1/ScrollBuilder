@@ -210,7 +210,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
                 raise ValueError("estado desconocido")
             cambios["estado"] = body["estado"]
         if not cambios:
-            raise ValueError("no hay cambios")
+            raise ValueError(i18n.t("no hay cambios"))
         if n.store.get(aprendizajes.COLECCION, apr) is None:
             raise KeyError(apr)
         n.store.update(aprendizajes.COLECCION, apr, cambios, version(body))
@@ -259,7 +259,7 @@ def con_aprendizajes(fabrica: Callable[[Config], Extension]) -> Callable[[Config
                 *e.vistas,
                 Vista(
                     "aprendizajes",
-                    "Lo que he aprendido de ti",
+                    i18n.t("Lo que he aprendido de ti"),
                     "aprendizajes.js",
                     css=("aprendizajes.css",),
                     demanda="ajustes",

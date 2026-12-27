@@ -88,7 +88,7 @@ async def _respaldo_fallido(
         return
     push = nucleo.extra.get("push")
     if push is None:
-        log.error("respaldo: %d fallos seguidos y sin push al que avisar", fallos)
+        log.error(i18n.t("respaldo: %d fallos seguidos y sin push al que avisar"), fallos)
         return
     ultimo = estado["ultimo"].get(RESPALDO)
     desde = i18n.t(" Último bueno: {0}.").format(ultimo[:10]) if ultimo else ""
@@ -102,7 +102,7 @@ async def _respaldo_fallido(
     try:
         cuenta = await asyncio.to_thread(push.avisar, aviso)
     except Exception:
-        log.exception("respaldo: no pude avisar del fallo")
+        log.exception(i18n.t("respaldo: no pude avisar del fallo"))
         return
     if cuenta.get("enviados"):
         estado["respaldo_avisado"] = _iso(ahora)
@@ -197,7 +197,9 @@ async def ronda(
         try:
             store.set("config", DOC, estado, version)
         except VersionConflict:
-            log.warning("planificador: estado cambiado a la vez; se recalcula en la próxima ronda")
+            log.warning(
+                i18n.t("planificador: estado cambiado a la vez; se recalcula en la próxima ronda")
+            )
     return hechos
 
 

@@ -10,7 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import catalogo
+from . import catalogo, catalogo_de
 from .detectar import textos
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -33,11 +33,10 @@ def ficheros() -> list[Path]:
 
 
 def sin_traducir() -> dict[str, list[str]]:
-    cat = catalogo()
-    todo = {
-        f.relative_to(RAIZ).as_posix(): sorted({x for x in textos(f) if x not in cat})
-        for f in ficheros()
-    }
+    todo = {}
+    for f in ficheros():
+        cat = catalogo_de(f.parent) if f.suffix == ".html" else catalogo()
+        todo[f.relative_to(RAIZ).as_posix()] = sorted({x for x in textos(f) if x not in cat})
     return {f: faltan for f, faltan in todo.items() if faltan}
 
 

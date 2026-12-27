@@ -376,7 +376,10 @@ def rutas(nucleo: Nucleo, terminales: Terminales) -> list[BaseRoute]:
             async def envuelto(request: Request) -> Response:
                 if por_tunel(request):
                     return JSONResponse(
-                        {"error": "tunel", "detalle": f"{SOLO_TAILSCALE}. Ábrela por Tailscale."},
+                        {
+                            "error": "tunel",
+                            "detalle": i18n.t(f"{SOLO_TAILSCALE}. Ábrela por Tailscale."),
+                        },
                         status_code=403,
                     )
                 respuesta: Response = await dentro(request)
