@@ -18,17 +18,18 @@ from __future__ import annotations
 from bandeja import i18n
 from bandeja.integraciones import Consentimiento
 
-VERSION = 1
+VERSION = 2
 
 _QUE_SE_ENVIA = (
     "Al llamar se envía a {destino}: tu voz y todo lo que capte el micrófono (también la de quien"
-    " hable cerca: avísale antes), lo que le dices y lo que te contesta, y el contexto de la"
-    " llamada: los nombres de tus proyectos y vistas, tus preferencias de trato, los últimos"
-    " mensajes de la conversación desde la que llamas y lo que la voz consulte durante la llamada"
-    " (tareas, cartas del Feed, conversaciones y estado de la app). Puede incluir datos de otras"
-    " personas, como nombres o correos. Va con tu clave, desde tu equipo; nosotros no lo"
-    " recibimos. La transcripción se guarda en tu equipo; el audio, solo si lo activas (viene"
-    " apagado), y se borra a los 30 días. Si quitas el sí, no hay más llamadas."
+    " hable cerca: avísale antes), lo que le dices y lo que te contesta, y el contexto de la "
+    "llamada: los nombres de tus proyectos y vistas, tus preferencias de trato, los últimos "
+    "mensajes de la conversación desde la que llamas y lo que la voz consulte durante la llamada "
+    "(tareas, cartas del Feed, conversaciones y estado de la app). Puede incluir datos de otras "
+    "personas, como nombres o correos. Va con tu clave, desde tu equipo; nosotros no lo "
+    "recibimos. La transcripción se guarda en tu equipo; el audio, solo si lo activas (viene "
+    "apagado), y se borra a los 30 días. Si quitas el sí o borras la clave, no hay más llamadas y"
+    " la que esté en marcha deja de enviar y se corta en unos segundos."
 )
 
 REGIONES = {

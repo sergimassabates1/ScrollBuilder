@@ -339,6 +339,7 @@ async def puente(
     *,
     conectar: Any = None,
     nombre: str | None = None,
+    vigente: Callable[[], bool] | None = None,
 ) -> None:
     """Pasa mensajes entre el WebSocket del navegador (Starlette) y DashScope hasta que uno cierre.
 
@@ -351,6 +352,7 @@ async def puente(
         _Puenteado(cfg),
         clave=clave,
         sesion_max_s=SESION_MAX_S,
+        vigente=vigente,
     )
 
 
