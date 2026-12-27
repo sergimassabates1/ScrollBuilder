@@ -55,6 +55,7 @@ from bandeja import (
     directo,
     directo_concurrencia,
     directo_mandos,
+    directo_semana,
     directo_web,
     equipo,
     fichas,
@@ -2053,6 +2054,7 @@ def crear_app(
 
     claves_opencode = opencode.Claves(cfg.opencode_claves)
     catalogo_opencode = opencode.Catalogo()
+    subs = suscripciones.Suscripciones(store, claves_opencode)
     rutas = [
         Route("/", index),
         Route("/login", login, methods=["POST"]),
@@ -2099,7 +2101,7 @@ def crear_app(
         Route("/api/uso", ver_uso),
         # Las suscripciones (Claude, OpenCode Go, Codex) y cuál es la principal.
         *suscripciones.rutas(
-            suscripciones.Suscripciones(store, claves_opencode),
+            subs,
             protegido=protegido,
             leer_json=_json,
             version=_version,
@@ -2117,6 +2119,7 @@ def crear_app(
             claude=cfg.chat_models,
             claves=claves_opencode,
             catalogo=catalogo_opencode,
+            cuotas=subs.estado,
             protegido=protegido,
             leer_json=_json,
             version=_version,
@@ -2127,6 +2130,7 @@ def crear_app(
         *directo_web.rutas(nucleo),
         *directo_mandos.rutas(nucleo),
         *directo_concurrencia.rutas(nucleo),
+        *directo_semana.rutas(nucleo),
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
@@ -2239,6 +2243,7 @@ def crear_app(
 
     def precargar_modelos() -> None:  # así el selector abre con todos los proveedores a la vez
         with contextlib.suppress(Exception):
+            subs.estado()  # las cuotas se piden aparte: que ya estén al abrirlo
             modelos_web.catalogo_de_chat(cfg.chat_models, claves_opencode, catalogo_opencode)
 
     app.state.precargar_modelos = precargar_modelos

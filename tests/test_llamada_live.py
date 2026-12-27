@@ -609,3 +609,22 @@ def test_con_la_app_en_ingles_se_le_pide_ingles_a_la_voz() -> None:
     assert idioma == "es-ES" and "Hablas español de España" in texto and "LANGUAGE" not in texto
     idioma, texto = habla(en_ingles)
     assert idioma == "en-US" and "Hablas español" not in texto and "Always speak English" in texto
+
+
+def test_el_si_previo_se_puede_retirar(tmp_path: Path) -> None:
+    """Una retirada explícita manda sobre `consentimiento_previo`, también tras desconectar; quien
+    no lo ha retirado lo sigue teniendo."""
+    integ = Integraciones(
+        tmp_path / "claves.json", catalogo=llamada_ext.integraciones_voz(previo=True)
+    )
+    ahora = datetime.now(UTC)
+    integ.guardar("gemini", {"clave": "clave-de-prueba-4321"}, ahora)
+    integ.guardar("qwen", {"clave": "clave-de-prueba-4321"}, ahora)
+    assert integ.consentido("gemini") and integ.consentido("qwen")
+    integ.guardar("gemini", {"consentimiento": False}, ahora)
+    assert not integ.consentido("gemini") and integ.consentido("qwen")
+    integ.borrar("gemini")
+    integ.guardar("gemini", {"clave": "clave-de-prueba-4321"}, ahora)
+    assert not integ.consentido("gemini")
+    integ.guardar("gemini", {"consentimiento": True}, ahora)
+    assert integ.consentido("gemini")

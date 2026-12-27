@@ -30,6 +30,32 @@ const [base, carpeta] = process.argv.slice(3);
     await p.waitForSelector(".c-modelos .loading, .c-modelos [data-modelo]");
     o.antes = await p.evaluate(() => ({ cargador: !!document.querySelector(".c-modelos .loading"), modelos: document.querySelectorAll(".c-modelos [data-modelo]").length }));
     soltar();
+    // Lo primero es la curva: tocar un nivel elige la suscripción con más cuota libre.
+    await p.waitForSelector(".nv-parada");
+    await p.waitForTimeout(200);
+    o.paradas = await p.$$eval(".nv-parada", (x) => x.map((b) => b.textContent));
+    await p.click('[data-nivel="medio"]');
+    await p.waitForTimeout(250);
+    o.curva = await p.evaluate(() => {
+      const m = document.querySelector(".c-opciones-menu"), r = m.getBoundingClientRect();
+      return { on: document.querySelector(".nv-parada.on").dataset.nivel, tarjetas: [...document.querySelectorAll(".nv-tarjeta")].map((x) => x.dataset.ref),
+        puesta: document.querySelector(".nv-tarjeta.on").dataset.ref, cabe: m.scrollHeight <= m.clientHeight + 1, dentro: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
+    });
+    await p.screenshot({ path: `${carpeta}/selector-curva-${ancho}.png` });
+    await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
+    await p.waitForTimeout(100);
+    o.baja = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });
+    await p.screenshot({ path: `${carpeta}/selector-curva-baja-${ancho}.png` });
+    await p.setViewportSize({ width: ancho, height: 844 });
+    // Recordado: otra conversación nueva, sin abrir el menú, dice quién contesta.
+    await p.waitForFunction(() => /Kimi|kimi/.test(document.querySelector(".chat .empty").textContent));
+    o.gratis = await p.locator(".nv-gratis").count();
+    o.nota = await p.locator(".nv-nota").first().innerText();
+    await p.locator(".nv-parada.on").focus();
+    await p.keyboard.press("ArrowRight");
+    await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
+    o.unica = await p.locator(".nv-nota").first().innerText();
+    await p.click(".c-concreto > summary");
     await p.waitForSelector(".c-pareto .pa-etiqueta");
     await p.waitForTimeout(200);
     Object.assign(o, await p.evaluate(() => {
@@ -58,7 +84,9 @@ const [base, carpeta] = process.argv.slice(3);
     await p.locator('.c-pareto .pa-punto[data-id="opencode-go/minimax-m4"]').click();
     o.otro = await p.$eval("[data-esfuerzo].on", (x) => x.dataset.esfuerzo);
     await p.locator('.c-pareto .pa-punto[data-id="opencode-go/glm-5.4"]').click();
-    await p.click(".c-opciones > summary");
+    if (movil) await p.touchscreen.tap(20, 20); // el fondo de la hoja la cierra
+    else await p.click(".c-opciones > summary");
+    await p.waitForSelector(".c-opciones:not([open])");
     await p.fill(".c-form textarea", "Hola");
     const [req] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/sesiones") && r.method() === "POST"), p.click(".c-enviar")]);
     const { model, effort } = req.postDataJSON();
