@@ -95,6 +95,8 @@ if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
 if(d.error!==undefined&&d.error!==null)p[1](new Error(d.error));else p[0](d.resultado);
 });
+addEventListener("input",function(){parent.postMessage({bandeja:1,escrito:true},"*");},
+{capture:true,once:true});
 function pedir(metodo,args){return new Promise(function(ok,ko){
 var i=++n;espera[i]=[ok,ko];
 parent.postMessage({bandeja:1,n:i,metodo:metodo,args:args},"*");

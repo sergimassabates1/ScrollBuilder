@@ -109,7 +109,8 @@
     }
     if (vivo) { // se actualizó con él abierto: se vuelve a cargar
       const p = porId(vivo.id);
-      if (p && firma(p) !== vivo.firma) rehacerMarco();
+      // Si has escrito dentro, no se borra solo: el marco viejo ya no puede pedir nada (409) y recargas tú.
+      if (p && firma(p) !== vivo.firma) { if (vivo.escrito) vivo.avisar(); else rehacerMarco(); }
     }
   }
   // --- espacios -------------------------------------------------------------------------------------
@@ -1026,6 +1027,7 @@
       if (!marco.isConnected) { cerrarMarco(); return; }
       if (ev.source !== marco.contentWindow) return;
       const d = ev.data;
+      if (d && d.bandeja === 1 && d.escrito === true) { vivo.escrito = true; return; }
       if (!d || d.bandeja !== 1 || !Number.isInteger(d.n)) return;
       const contestar = (x) => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage(Object.assign({ bandeja: 1, n: d.n }, x), "*"); };
       if (!METODOS.has(d.metodo) && !DE_LA_WEB.has(d.metodo)) { contestar({ error: "metodo_desconocido" }); return; }
@@ -1103,7 +1105,13 @@
       h("button", { class: "btn sm", type: "button", onclick: rehacer }, "Recargar"),
       suyo ? h("button", { class: "btn sm", type: "button", "data-act": "espaciosalir" }, "Volver a Scroll Builder")
         : h("button", { class: "btn sm", type: "button", onclick: () => { S.tab = "instalados"; S.publicar = null; if (window.SBT) SBT.setView("plugins", { origen: "interno", flota: !!document.querySelector(".app.flota") }); } }, "Gestionar")), marco, acoplado ? acoplado.nodo : "");
-    vivo = { id, firma: firma(p), nodo: caja, oir, marco };
+    let avisado = false;
+    const avisar = () => {
+      if (avisado) return;
+      avisado = true;
+      ofrecer(h("span", { class: "pl-cambiado" }, "Ha cambiado: copia lo que tengas a medias y pulsa «Recargar»."));
+    };
+    vivo = { id, firma: firma(p), nodo: caja, oir, marco, avisar };
     return caja;
   }
   function rehacerMarco() {

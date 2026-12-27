@@ -1,10 +1,11 @@
 """Sustituido A por B con el mismo id, nada de lo que pide la pantalla de A se hace como B."""
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
 import pytest
-from plugins_falsos import SHA, GhFalso, GitHubFalso, carpeta, ficheros, png, sellada
+from plugins_falsos import OTRO_SHA, SHA, GhFalso, GitHubFalso, carpeta, ficheros, png, sellada
 from starlette.testclient import TestClient
 from test_plugins_ext import _cliente, _ext
 
@@ -85,3 +86,70 @@ def test_cambiar_mientras_sube_un_fichero(cambiado: tuple[TestClient, str], tmp_
     with pytest.raises(ErrorPlugin) as e:
         propios.subir_medio("notas", "tarde.png", png(), viejo)
     assert e.value.error == "sustituido"
+
+
+def _sello(c: TestClient) -> str:
+    return str(c.get("/api/plugins").json()["plugins"][0]["sello"])
+
+
+def _pide_tareas(c: TestClient, sello: str) -> int:
+    ruta = f"/api/plugins/notas/llamar?sello={sello}"
+    return c.post(ruta, json={"metodo": "tareas.leer"}).status_code
+
+
+def _datos(tmp_path: Path, origen: str) -> Path:
+    """Donde están los datos desde antes de que hubiera sello: su nombre sale solo del origen."""
+    huella = hashlib.sha256(origen.encode()).hexdigest()[:16]
+    return tmp_path / "datos" / "plugins" / "notas" / f"datos-{huella}.json"
+
+
+def test_otro_en_la_misma_carpeta_no_hereda_la_pantalla(tmp_path: Path) -> None:
+    c = _cliente(tmp_path, _ext(tmp_path, GitHubFalso(), GhFalso()))
+    propios = Plugins(tmp_path / "datos")
+    donde = carpeta(tmp_path / "a", "notas")
+    propios.instalar_carpeta(donde)
+    viejo = _sello(c)
+    propios.llamar("notas", "datos.guardar", {"datos": {"de": "antes"}}, list)
+    propios.quitar("notas")
+    carpeta(donde, "notas", permisos=["tareas.leer"])
+    propios.instalar_carpeta(donde)
+    assert _pide_tareas(c, viejo) == 409
+    assert _pide_tareas(c, _sello(c)) == 200
+    # Lo guardado no se mueve ni se pierde.
+    assert propios.datos("notas")["guardado"] == {"de": "antes"}
+    assert _datos(tmp_path, f"carpeta:{donde}").is_file()
+
+
+def test_una_version_con_mas_permisos_no_los_da_a_la_pantalla_vieja(tmp_path: Path) -> None:
+    github = GitHubFalso()
+    github.repos["ana/notas"] = (SHA, ficheros())
+    c = _cliente(tmp_path, _ext(tmp_path, github, GhFalso()))
+    propios = Plugins(tmp_path / "datos", github)
+    propios.instalar("ana/notas", SHA, [])
+    viejo = _sello(c)
+    propios.llamar("notas", "datos.guardar", {"datos": {"de": "v1"}}, list)
+    github.repos["ana/notas"] = (OTRO_SHA, ficheros(permisos=["tareas.leer"]))
+    propios.instalar("ana/notas", OTRO_SHA, ["tareas.leer"])
+    nuevo = _sello(c)
+    assert _pide_tareas(c, viejo) == 409
+    assert _pide_tareas(c, nuevo) == 200
+    assert _sello(c) == nuevo  # solo cambia al instalar: la web recarga una vez, no en bucle
+    assert propios.datos("notas")["guardado"] == {"de": "v1"}
+    assert _datos(tmp_path, "github:ana/notas").is_file()
+
+
+def test_uno_instalado_sin_marca_sigue_igual_hasta_que_se_reinstala(tmp_path: Path) -> None:
+    c = _cliente(tmp_path, _ext(tmp_path, GitHubFalso(), GhFalso()))
+    propios = Plugins(tmp_path / "datos")
+    donde = carpeta(tmp_path / "a", "notas", permisos=["tareas.leer"])
+    propios.instalar_carpeta(donde)
+    propios.llamar("notas", "datos.guardar", {"datos": {"de": "siempre"}}, list)
+    registro = propios.registro()
+    del registro["notas"]["marca"]
+    propios._guardar_registro(registro)
+    viejo = _sello(c)
+    assert _pide_tareas(c, viejo) == 200 and _sello(c) == viejo
+    assert propios.datos("notas")["guardado"] == {"de": "siempre"}
+    propios.instalar_carpeta(donde)
+    assert _pide_tareas(c, viejo) == 409
+    assert propios.datos("notas")["guardado"] == {"de": "siempre"}

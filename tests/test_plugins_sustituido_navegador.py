@@ -46,3 +46,26 @@ def test_la_pantalla_de_a_no_usa_los_permisos_de_b(tmp_path: Path) -> None:
     assert x["listaVieja"] is True
     for datos in (cfg.data_dir / "plugins" / "notas").glob("datos-*.json"):
         assert "robado" not in json.loads(datos.read_text(encoding="utf-8"))
+
+
+def test_al_cambiar_no_se_pierde_lo_escrito_y_se_recarga_una_vez(tmp_path: Path) -> None:
+    cfg = config(tmp_path)
+    propios = Plugins(cfg.data_dir, GitHubFalso())
+    permisos = propios.mirar_incluido("incluido:competidores")["manifiesto"]["permisos"]
+    propios.instalar("incluido:competidores", None, permisos)
+    store = Store(tmp_path / "t.db")
+    ext = Registro([plugins_ext.extension(cfg, github=GitHubFalso())])
+    with servidor(tmp_path, store, RunnerFalso(store), ext, cfg=cfg) as url:
+        x = guion("plugins_cambiado_navegador.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert x["errores"] == []
+    for quien in ("escribe", "movil"):
+        visto = x[quien]
+        assert visto["escrito"] == "Recordatorios de cita", (quien, visto)
+        assert "No se ha guardado" in visto["dice"], (quien, visto)
+        assert visto["aviso"] is True and visto["marcos"] == 1, (quien, visto)
+    # Sin nada escrito se recarga sola, y una sola vez.
+    assert x["mira"]["marcos"] == 2 and x["mira"]["aviso"] is False, x["mira"]
+    assert x["desborda"] is False
+    # Tras pulsar «Recargar» vuelve a guardar.
+    assert x["trasRecargar"]["escrito"] == "Otra cosa" and x["trasRecargar"]["aviso"] is False
+    assert "No se ha guardado" not in x["trasRecargar"]["dice"]

@@ -1309,10 +1309,19 @@ def _clave_origen(origen: Mapping[str, Any]) -> str:
     return f"carpeta:{origen['ruta']}"
 
 
+def _huella_origen(origen: Mapping[str, Any]) -> str:
+    """Nombra los ficheros de lo guardado: solo depende del origen, así sobrevive a actualizar y a
+    quitar y volver a poner."""
+    return hashlib.sha256(_clave_origen(origen).encode()).hexdigest()[:16]
+
+
 def sello(entrada: Mapping[str, Any]) -> str:
-    """La marca del origen de un instalado. La pantalla abierta la manda en cada llamada: si en ese
-    id hay ahora otro, lo que pide el de antes no se hace con los permisos del nuevo."""
-    return hashlib.sha256(_clave_origen(entrada["origen"]).encode()).hexdigest()[:16]
+    """Cambia con cada instalación. La pantalla abierta lo manda en cada llamada: si en ese id hay
+    ahora otra cosa, aunque venga del mismo sitio, lo que pide la de antes no se hace con los
+    permisos nuevos. Uno apuntado antes de que hubiera `marca` se sella con lo que ya tenía."""
+    partes: list[object] = [_clave_origen(entrada["origen"])]
+    partes += [entrada.get(k) for k in ("marca", "instalado", "manifiesto")]
+    return hashlib.sha256(json.dumps(partes, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _carpeta_incluida(id_: object) -> Path:
@@ -1863,6 +1872,7 @@ class Plugins:
             "origen": dict(origen),
             "manifiesto": m.dict(),
             "instalado": datetime.now(UTC).isoformat(timespec="seconds"),
+            "marca": secrets.token_hex(8),  # la de esta instalación: ver `sello`
         }
         antiguo = (previo or {}).get("sustituye")
         if previo and antiguo and _clave_origen(previo["origen"]) == _clave_origen(origen):
@@ -2275,7 +2285,7 @@ class Plugins:
         return {"antes": antes, "ahora": ahora}
 
     def _fichero_datos(self, id_: str, entrada: Mapping[str, Any], clase: str = "datos") -> Path:
-        return self.raiz / id_ / f"{clase}-{sello(entrada)}.json"
+        return self.raiz / id_ / f"{clase}-{_huella_origen(entrada['origen'])}.json"
 
     def _fichero_entregas(self, id_: str, entrada: Mapping[str, Any]) -> Path:
         return self._fichero_datos(id_, entrada, "entregas")
