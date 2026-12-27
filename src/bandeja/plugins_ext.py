@@ -95,6 +95,8 @@ if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
 if(d.error!==undefined&&d.error!==null)p[1](new Error(d.error));else p[0](d.resultado);
 });
+addEventListener("input",function(){parent.postMessage({bandeja:1,escrito:true},"*");},
+{capture:true,once:true});
 function pedir(metodo,args){return new Promise(function(ok,ko){
 var i=++n;espera[i]=[ok,ko];
 parent.postMessage({bandeja:1,n:i,metodo:metodo,args:args},"*");
@@ -442,7 +444,7 @@ def rutas(
 
     async def marco(request: Request) -> Response:
         id_ = request.path_params["id"]
-        html = await hilo(plugins.indice, id_)
+        html = await hilo(plugins.indice, id_, _sello(request))
         colores = await hilo(plugins.colores, id_)
         return HTMLResponse(
             con_puente(html, colores),
@@ -469,7 +471,10 @@ def rutas(
     async def medio(request: Request) -> Response:
         """Un fichero del plugin. Lo pide la web y se lo pasa al marco, que no tiene red."""
         tipo, ruta = await hilo(
-            plugins.medio, request.path_params["id"], request.path_params["nombre"]
+            plugins.medio,
+            request.path_params["id"],
+            request.path_params["nombre"],
+            _sello(request),
         )
         return FileResponse(
             ruta,
@@ -484,7 +489,8 @@ def rutas(
     async def subir_medio(request: Request) -> Response:
         """Un fichero por petición, con el cuerpo en crudo, como los adjuntos del chat."""
         id_ = request.path_params["id"]
-        await hilo(plugins.puede_subir, id_)
+        sello = _sello(request)
+        await hilo(plugins.puede_subir, id_, sello)
         crudo = bytearray()
         async for trozo in request.stream():
             crudo += trozo
@@ -492,7 +498,7 @@ def rutas(
                 detalle = i18n.t("un fichero es como mucho de 40 MB")
                 raise ErrorHttp(413, {"error": "demasiado", "detalle": detalle})
         nombre = request.path_params["nombre"]
-        return JSONResponse(await hilo(plugins.subir_medio, id_, nombre, bytes(crudo)))
+        return JSONResponse(await hilo(plugins.subir_medio, id_, nombre, bytes(crudo), sello))
 
     async def icono(request: Request) -> Response:
         return _imagen(await hilo(plugins.icono, request.path_params["id"]))
@@ -544,15 +550,16 @@ def rutas(
             tareas,
             gastos,
             redes.para_plugin,
+            _sello(request),
         )
         return JSONResponse({"resultado": resultado})
 
-    def _lo_propuesto(id_: str, c: dict[str, Any]) -> dict[str, Any]:
+    def _lo_propuesto(id_: str, c: dict[str, Any], sello: str) -> dict[str, Any]:
         """Lo que un plugin pide publicar, con el fichero leído aquí: de él solo llega su nombre."""
-        id_ = plugins.puede_publicar(id_, c.get("red"))
+        id_ = plugins.puede_publicar(id_, c.get("red"), sello)
         medio = None
         if nombre := c.get("medio"):
-            tipo, ruta = plugins.medio(id_, nombre)
+            tipo, ruta = plugins.medio(id_, nombre, sello)
             medio = Medio(str(nombre), tipo, ruta.read_bytes())
         suyo = {k: c.get(k) for k in ("red", "cuenta", "texto", "ref")}
         return {"plugin": id_, "medio": medio, **suyo}
@@ -560,17 +567,18 @@ def rutas(
     async def redes_preparar(request: Request) -> Response:
         """Lo que se enseña a la persona antes de publicar. No publica nada."""
         c = await leer_json(request)
-        id_ = request.path_params["id"]
-        return JSONResponse(await hilo(lambda: redes.preparar(**_lo_propuesto(id_, c))))
+        id_, sello = request.path_params["id"], _sello(request)
+        return JSONResponse(await hilo(lambda: redes.preparar(**_lo_propuesto(id_, c, sello))))
 
     async def redes_publicar(request: Request) -> Response:
         """El «Publicar» de la persona: única vía por la que sale algo (sesión, CSRF y huella)."""
         c = await leer_json(request)
         id_, otra = request.path_params["id"], c.get("otra_vez") is True
+        sello = _sello(request)
         return JSONResponse(
             await hilo(
                 lambda: redes.publicar(
-                    **_lo_propuesto(id_, c), huella=c.get("huella"), otra_vez=otra
+                    **_lo_propuesto(id_, c, sello), huella=c.get("huella"), otra_vez=otra
                 )
             )
         )
@@ -578,7 +586,8 @@ def rutas(
     async def redes_cifras(request: Request) -> Response:
         """Leer las cifras de lo publicado. No escribe nada en la red."""
         c = await leer_json(request)
-        await hilo(plugins.puede_publicar, request.path_params["id"], c.get("red"))
+        id_ = request.path_params["id"]
+        await hilo(plugins.puede_publicar, id_, c.get("red"), _sello(request))
         return JSONResponse(await hilo(redes.cifras, c.get("red"), c.get("cuenta"), c.get("ids")))
 
     def _preparar(id_: str, privado: bool) -> plugins_publicar.Preparado:
@@ -637,6 +646,12 @@ def rutas(
         post("/api/plugins/{id}/publicar/preparar", preparar),
         post("/api/plugins/{id}/publicar", publicar),
     ]
+
+
+def _sello(request: Request) -> str:
+    """El de la pantalla que lo pide. Lo pone la web en la dirección, fuera del alcance del marco;
+    sin él se contesta 409, igual que si es de otro."""
+    return request.query_params.get("sello", "")
 
 
 def _privado(cuerpo: dict[str, Any]) -> bool:
