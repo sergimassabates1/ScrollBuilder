@@ -66,6 +66,15 @@ const [base, carpeta] = process.argv.slice(3);
     o.maximo = await p.$eval(".c-opciones-t", (x) => x.textContent);
     await p.screenshot({ path: `${carpeta}/selector-maximo-${ancho}.png` });
     o.unica = await p.locator(".nv-nota").first().innerText();
+    // Escape quita el globo y nada más; un esfuerzo guardado a mano no deshace el nivel.
+    await p.keyboard.press("Escape");
+    o.escape = await p.evaluate(() => ({ globo: document.querySelector(".nv-globo").matches(":popover-open"), menu: document.querySelector(".c-opciones").open }));
+    await p.evaluate(() => localStorage.setItem("sb.esfuerzo", JSON.stringify({ opus: "max" })));
+    await p.click('[data-nivel="alto"]');
+    await p.waitForSelector('.nv-parada.on[data-nivel="alto"]');
+    o.alto = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    await p.click(".nv-para");
+    await p.evaluate(() => localStorage.removeItem("sb.esfuerzo"));
     await p.click(".c-concreto > summary");
     await p.waitForSelector(".c-pareto .pa-etiqueta");
     await p.waitForTimeout(200);

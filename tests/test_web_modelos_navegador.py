@@ -94,6 +94,8 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         assert o["globo"]["filas"] == ["Kimi K3.2", "GPT-6.2 Sol", "Sonnet", "MiniMax M4"]
         assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
         assert o["maximo"].endswith("· Máximo")
+        assert o["escape"] == {"globo": False, "menu": True}
+        assert o["alto"] == "Opus · Claude"
         assert o["gratis"] == 1 and o["nota"].startswith("Va por la que más cuota")
         assert o["unica"] == "Solo una de tus suscripciones llega a este nivel."
         assert ancho == "1280" or o["baja"], o

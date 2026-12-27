@@ -3161,13 +3161,13 @@
   // Solo si ese modelo lo admite hoy: un nivel que ya no existe haría fallar el mensaje.
   const esfuerzoInicial = (ref) => { const e = esfuerzosGuardados()[ref], f = fichaDe(ref); return e && f && (f.esfuerzos || []).includes(e) ? e : ""; };
   // El último nivel elegido en la curva: una conversación nueva empieza por la suscripción que toque hoy.
-  const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel") || ""; } catch (_) { return ""; } };
-  function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel", id); else localStorage.removeItem("sb.nivel"); } catch (_) { /* sin almacenamiento */ } }
+  const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel5") || ""; } catch (_) { return ""; } };
+  function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel5", id); else localStorage.removeItem("sb.nivel5"); } catch (_) { /* sin almacenamiento */ } }
   // Sin proyecto no va OpenCode (la misma regla que `porQueNo`).
   const opcionDeNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || null;
   const deNivel = (n) => (opcionDeNivel(n) || {}).ref || "";
-  // El esfuerzo lo pone el nivel (Máximo piensa a fondo) o, si no dice nada, el último de ese modelo.
-  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.esfuerzo && n.model === ref ? n.esfuerzo : (o && o.ref === ref && o.esfuerzo) || esfuerzoInicial(ref); };
+  // Con un nivel, el esfuerzo es el suyo ("" es Auto); sin él, el último que se eligió para ese modelo.
+  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.model === ref && typeof n.esfuerzo === "string" ? n.esfuerzo : o && o.ref === ref ? o.esfuerzo : esfuerzoInicial(ref); };
   // Lo que dice quién va a contestar cambia si al llegar las cuotas toca otra suscripción.
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
@@ -3233,14 +3233,14 @@
       if (nivel === nivelDe(ref)) return;
       if (sid && !(await cambiarSesion(sid, { effort: { [ref]: nivel || null } }))) return;
       guardarEsfuerzo(ref, nivel);
-      if (!sid) { n.model = ref; n.esfuerzo = ""; guardarNivel(""); } // a mano: ya no manda el nivel
+      if (!sid) { n.model = ref; n.esfuerzo = null; guardarNivel(""); } // a mano: ya no manda el nivel
       pintar();
     }
-    const elegir = async (m, nivel = "", esfuerzo = "") => {
+    const elegir = async (m, nivel = "", esfuerzo = null) => {
       const antes = nivelDe(m);
       if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
-      const quiere = esfuerzo || esfuerzoInicial(m), cambiaEsfuerzo = (nivel || esfuerzo) && quiere !== antes;
-      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintarCurva(); return; } // en una nueva, tocar el de serie lo fija
+      const quiere = esfuerzo === null ? esfuerzoInicial(m) : esfuerzo, cambiaEsfuerzo = esfuerzo !== null && quiere !== antes;
+      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
         const e = antes && !cambiaEsfuerzo ? "" : quiere;
         await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) });

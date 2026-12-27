@@ -22,19 +22,27 @@
   const pct = (x) => `${Math.round(x * 100)} %`;
 
   // El globo de una parada: qué modelos entran en ese nivel. Va en la capa de arriba para que la hoja no lo corte.
+  let vivo = null; // el globo que se ve: unos solos oyentes para todos
+  function escuchar() {
+    if (escuchar.ya) return;
+    escuchar.ya = true;
+    document.addEventListener("pointerdown", (ev) => { if (vivo && !ev.composedPath().some((n) => n.dataset && n.dataset.nivel)) vivo.ocultar(); }, true);
+    document.addEventListener("scroll", (ev) => { const de = ev.composedPath()[0]; if (vivo && de.contains && de.contains(vivo.el)) vivo.ocultar(); }, true);
+    // En captura y consumido: el mismo Escape para la respuesta en marcha.
+    document.addEventListener("keydown", (ev) => { if (vivo && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); vivo.ocultar(); } }, true);
+  }
   function globoDe(sitio, h) {
     if (sitio.nvGlobo) return sitio.nvGlobo;
     const el = h("div", { class: "nv-globo", role: "tooltip", id: "nv-globo", popover: "manual" });
-    const g = { el, id: "", ocultar() { g.id = ""; if (el.isConnected && el.matches(":popover-open")) el.hidePopover(); } };
-    document.addEventListener("pointerdown", (ev) => { if (g.id && !ev.composedPath().some((n) => n.dataset && n.dataset.nivel)) g.ocultar(); }, true);
-    document.addEventListener("scroll", () => g.ocultar(), true);
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") g.ocultar(); });
+    const g = { el, id: "", callado: false, ocultar() { g.id = ""; if (vivo === g) vivo = null; if (el.isConnected && el.matches(":popover-open")) el.hidePopover(); } };
+    escuchar();
     sitio.nvGlobo = g;
     return g;
   }
   function mostrarGlobo(g, boton, x, nombre, esfuerzos, h) {
     if (!boton || !x.modelos.length || !g.el.showPopover) return g.ocultar();
     g.id = x.id;
+    vivo = g;
     g.el.replaceChildren(...x.modelos.map((m) => h("span", { class: "nv-fila" }, logo(h, m.marca), h("span", {}, nombre(m), m.esfuerzo ? h("small", {}, ` · ${esfuerzos[m.esfuerzo]}`) : null))),
       ...(x.mas ? [h("small", {}, /*tr*/`y ${x.mas} más`)] : []));
     if (!g.el.matches(":popover-open")) g.el.showPopover();
@@ -63,7 +71,7 @@
       const [cx, cy] = PUNTOS[x.id], si = !!nv && nv.id === x.id, puede = !!mejor(niveles, x.id, vale);
       return h("button", { type: "button", role: "radio", class: `nv-parada${si ? " on" : ""}`, "data-nivel": x.id, "data-foco": x.id, "aria-checked": String(si), disabled: puede ? null : "", title: motivoDe(x) || null, "aria-describedby": "nv-globo",
         onpointerenter: (ev) => { if (ev.pointerType === "mouse") ensenar(x, ev.currentTarget); }, onpointerleave: (ev) => { if (ev.pointerType === "mouse") globo.ocultar(); },
-        onfocus: (ev) => ensenar(x, ev.currentTarget), onblur: (ev) => { if (ev.currentTarget.isConnected) globo.ocultar(); },
+        onfocus: (ev) => { if (!globo.callado) ensenar(x, ev.currentTarget); }, onblur: (ev) => { if (ev.currentTarget.isConnected) globo.ocultar(); },
         style: `left:${(cx / 340) * 100}%;top:${(cy / 150) * 100}%`, onclick: () => tocar(x) }, h("i", {}), h("span", {}, x.nombre));
     });
     const flechas = (ev) => {
@@ -98,7 +106,7 @@
       ...[nota, ...apagados].filter(Boolean).map((t) => h("p", { class: "nv-nota" }, t)),
       ...(g ? [h("button", { type: "button", class: `nv-gratis${g.ref === actual ? " on" : ""}`, "data-ref": g.ref, "data-foco": g.ref, "aria-pressed": String(g.ref === actual), onclick: () => elegir(g.ref) },
         h("b", {}, /*tr*/`Gratis: ${g.nombre}`), h("small", {}, "No gasta cuota ni guarda lo que envías."))] : []));
-    if (foco) { const b = [...sitio.querySelectorAll("[data-foco]")].find((x) => x.dataset.foco === foco); if (b) b.focus(); }
+    if (foco) { const b = [...sitio.querySelectorAll("[data-foco]")].find((x) => x.dataset.foco === foco); if (b) { globo.callado = true; b.focus(); globo.callado = false; } }
     const x = globo.id && niveles.find((k) => k.id === globo.id);
     if (x) ensenar(x, paradas[niveles.indexOf(x)]); // repintar quita el globo de la capa de arriba
   }
