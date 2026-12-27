@@ -679,6 +679,7 @@
     if (S.dictando > 0) return true;
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
+    if (seccionesOcupadas("directo")) return true; // un asa o un punto en la mano: repintar se lo quitaría
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
     return !!campoEnUso();
@@ -921,16 +922,16 @@
   }
   function botonAvisos() {
     if (ES_IOS && !INSTALADA) {
-      return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos con el móvil bloqueado: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
+      return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
     if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Una notificación en este dispositivo cuando llegue una pregunta, aunque tengas la pantalla bloqueada" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
     b.addEventListener("click", async () => {
       b.disabled = true;
       try { await Notification.requestPermission(); } catch (_) { /* nada */ }
       if (PUSH && permiso() === "granted") {
-        try { await suscribirPush(true); } catch (_) { aviso("No se pudo activar el aviso con la pantalla bloqueada"); }
+        try { await suscribirPush(true); } catch (_) { aviso("No se pudieron activar los avisos en este dispositivo"); }
       }
       pintarBandeja();
       window.dispatchEvent(new Event("sb-avisos"));

@@ -55,6 +55,7 @@ from bandeja import (
     directo,
     directo_concurrencia,
     directo_mandos,
+    directo_semana,
     directo_web,
     equipo,
     fichas,
@@ -70,6 +71,7 @@ from bandeja import (
     opencode,
     opencode_web,
     pareto,
+    pedir_estrella,
     pedir_permiso,
     permisos_web,
     pesos,
@@ -2128,6 +2130,7 @@ def crear_app(
         *directo_web.rutas(nucleo),
         *directo_mandos.rutas(nucleo),
         *directo_concurrencia.rutas(nucleo),
+        *directo_semana.rutas(nucleo),
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
@@ -2136,6 +2139,7 @@ def crear_app(
         # Ajustes: regla de brevedad de las conversaciones.
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
+        *pedir_estrella.rutas(store, protegido=protegido),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,

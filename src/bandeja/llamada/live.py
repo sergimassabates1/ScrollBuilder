@@ -1480,6 +1480,7 @@ def emitir_token(
     vistas: Sequence[Mapping[str, str]] | None = None,
     aporte: AporteLlamada | None = None,
     integraciones: Sequence[str] | None = None,
+    sigue: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Pide a Google un token efímero con el setup bloqueado y lo devuelve a la web.
 
@@ -1500,6 +1501,9 @@ def emitir_token(
         scopes, conversacion, prefs, vistas=vistas, aporte=aporte, integraciones=integraciones
     )
     datos = MotorGemini(postear).emitir(clave, cfg, momento)
+    # La persona puede haber retirado el sí mientras Google contestaba: el token no se entrega.
+    if sigue is not None:
+        consentimiento.exigir("gemini", sigue())
     id = _llamada_para(store, llamada, cfg, momento, sesion)
     return {**datos, "llamada": id}
 
