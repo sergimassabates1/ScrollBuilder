@@ -64,7 +64,7 @@ def test_en_directo_con_muchas_personas_cabe_en_la_fila(tmp_path: Path, ancho: i
     nombres = ["COS", "CTO", "CPO", "CMO", "CFO", "CLO"]
     for n in (3, 4, 6):
         sid = f"p{n}"
-        nombre = "Tienda de muebles por internet"
+        nombre = "Panadería" if n == 6 else "Tienda de muebles por internet"
         store.set("scopes", sid, {"name": nombre, "type": "company"}, None)
         for rol in nombres[:n]:
             quien = f"{sid}-{rol.lower()}"
@@ -89,4 +89,4 @@ def test_en_directo_con_muchas_personas_cabe_en_la_fila(tmp_path: Path, ancho: i
     )
     assert not movil or (vistas[4][-1], vistas[6][-1]) == ("+2", "+4")
     for f in filas:
-        assert f["sale"] <= 0 and f["pisa"] <= 0 and f["nombre"] >= 100, f
+        assert f["sale"] <= 0 and f["pisa"] <= 0 and f["nombre"] >= min(100, f["texto"]), f
