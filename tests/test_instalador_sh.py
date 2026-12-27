@@ -578,3 +578,21 @@ def test_desde_el_menu_las_ordenes_valen_en_una_terminal_nueva(equipo: Equipo) -
     assert f"1. {local}/claude auth login" in r.stdout
     assert f"2. {local}/bandeja init" in r.stdout
     assert f"Run: {local}/uv tool update-shell" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("config", "bilingue"),
+    [
+        (None, False),  # instalación nueva: solo inglés
+        ("[web]\nport = 8790\n", True),  # config de antes del idioma: líneas en los dos
+        ('idioma = "en"\n[web]\nport = 8790\n', False),  # ya elegido en inglés
+    ],
+)
+def test_idioma_del_instalador(equipo: Equipo, config: str | None, bilingue: bool) -> None:
+    if config is not None:
+        _escribir(equipo.home / ".config/bandeja/config.toml", config)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    salida = r.stdout + r.stderr
+    assert ("ES:" in salida) is bilingue, salida
+    assert (" / " in salida) is bilingue, salida

@@ -1157,6 +1157,7 @@
     // Tocar una opción la marca y NO envía; tocar la marcada la desmarca. La primera vez que se marca una pregunta, el carrusel pasa solo
     // a la siguiente sin marcar (200 ms; con `prefers-reduced-motion`, sin animar). Corregir una ya marcada no mueve nada.
     function marcarGrupo(J, c, st, v, k, r) {
+      if (faltaDictado(J, c)) return;
       vozCancelar(J, "Vale, la has contestado tú.");
       const p = c.pasos[k], sel = st.elegidas[k], antes = marcada(st, k);
       if (r.id === "noimporta") {
@@ -1372,7 +1373,7 @@
       return b;
     }
     // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
-    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?,
+    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?, ponerAdj?(lista),
     // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
     // Un dictado sin acabar al cerrar guarda su cuadro en `dictando`: al reabrir vuelve ese mismo, con su texto, y no una copia.
     const dictando = new Map(); // clave → la `hojaDe` del cuadro cerrado
@@ -1448,7 +1449,12 @@
       });
       equis.addEventListener("click", () => { cerrarHoja(); if (o.alCerrar) o.alCerrar(); if (v.btnComentar && v.btnComentar.isConnected) v.btnComentar.focus({ preventScroll: true }); });
       const hoja = h("div", { class: "cj-hoja cj-hoja-cuadro", role: "group", "aria-label": o.titulo }, h("div", { class: "cj-hoja-cab" }, h("p", { class: "cj-hoja-t" }, o.titulo), equis), form, aviso);
-      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => { J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir(); } };
+      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => {
+        // en otra vista (del Feed a pantalla completa) la lista de imágenes es otra: pasa a ser la de este cuadro, que es la que se ve
+        if (o.adj && o2.adj && o2.adj !== o.adj) { o.adj.push(...o2.adj.filter((a) => !o.adj.includes(a))); o2.ponerAdj(o.adj); }
+        const { guardar: enOrigen } = o; // y el texto se guarda en las dos: al volver a la primera está entero
+        J = J2; v = v2; o = { ...o2, adj: o.adj, guardar: (texto) => { enOrigen(texto); o2.guardar(texto); } }; de.c = v.c; dictando.delete(clave); abrir();
+      } };
       const abrir = () => {
         veces++;
         v.el.append(hoja);
@@ -1629,6 +1635,7 @@
         etiqueta: `Tu respuesta: ${c.titulo}`,
         enviar: multiPaso ? "Guardar" : "Enviar",
         leer: () => st.otra[paso], clave: `${c.key}#${paso}`, max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
+        ponerAdj: (lista) => { st.adj[paso] = lista; },
         guardar: (texto) => { st.otra[paso] = texto; },
         alCerrar: () => v.repintarResp(),
         alEnviar: (texto, listos) => {
@@ -1667,7 +1674,8 @@
       const ui = uiDe(c);
       if (ui && ui.enviar) { await ui.enviar(ctx, J, c, accion); return; } // lo que no se deshace ni se retiene (un reparto)
       const valora = !!(ui && ui.valora);
-      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta", accion.inverso);
+      const leida = r.id === "visto" || r.id === "nomeimporta"; // apartar un aviso no es contestar una carta
+      decidir(J, c, accion.texto, accion.commit, r.id === "descartar" ? "descartar" : r.id === "posponer" ? "mas-tarde" : valora ? "valoracion" : "respuesta", accion.inverso, leida);
     }
     // Un aviso de conversación que el usuario contesta sin decidir nada («Visto» o apartada): se registra y la carta sale del mazo,
     // sin mensaje a la conversación (cuesta un turno y no activa nada pendiente).
@@ -1816,7 +1824,7 @@
       } catch (_) { /* medir no puede estropear nada */ }
     };
     // `inverso(p)`: cómo se deshace ya enviado; sin él, tras salir no se puede deshacer y el ↶ lo dice.
-    function decidir(J, c, texto, commit, accion, inverso) {
+    function decidir(J, c, texto, commit, accion, inverso, leida) {
       const claves = clavesDe(c); // un grupo oculta todas sus preguntas a la vez (y las devuelve a la vez al deshacer)
       if (claves.some((k) => E.ocultas.has(k))) return; // la misma carta no sale dos veces
       if (accion !== "mas-tarde" && faltaDictado(J, c)) return;
@@ -1824,7 +1832,7 @@
       if (J.vozHecha) { clearTimeout(J.vozHecha.t); J.vozHecha = null; } // y su «Deshacer» pasa a ser el único a la vista
       J.ocupada = true; // y un segundo toque seguido no contesta la carta que entra
       setTimeout(() => { J.ocupada = false; }, 380);
-      const p = { key: c.key, keys: claves, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", gesto: E.gesto || "toque" };
+      const p = { key: c.key, keys: claves, texto, commit, hecho: false, enviada: false, resultado: null, inverso: inverso || null, timer: null, t0: Date.now(), c, st: J.sel.get(c.key), accion: accion || "respuesta", leida: !!leida, gesto: E.gesto || "toque" };
       E.gesto = null;
       for (const k of claves) E.ocultas.add(k);
       if (J === E.feed) { J.sale.add(c.key); J.idas.add(c.key); }
@@ -1899,6 +1907,8 @@
     async function cerrar(p, alIrse) {
       E.pend = E.pend.filter((x) => x !== p);
       if (!alIrse) apuntarVista(p.accion, p);
+      // Una respuesta ya enviada: la app ha servido (`estrella.js` decide si es la vez de pedir la estrella).
+      if (!alIrse && p.accion === "respuesta" && !p.leida) window.dispatchEvent(new CustomEvent("sb:respondida"));
       liberar(p);
       refrescarUndo();
       await E.c.recargar();

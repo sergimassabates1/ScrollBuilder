@@ -100,7 +100,7 @@ def leer(n: Nucleo, ahora: datetime) -> list[dict[str, Any]]:
             try:
                 eur = float((d.gasto(momento) or {}).get("eur") or 0.0)
             except Exception:  # un proveedor que falla no esconde a los demás
-                log.exception("gasto de %s", d.id)
+                log.exception(i18n.t("gasto de %s"), d.id)
                 break
             if eur >= 0.005:
                 mes = f"{momento:%Y-%m}"

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import modelos, modelos_web, opencode
+from bandeja import modelos, modelos_web, opencode, suscripciones
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -51,17 +51,31 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         ("glm-5.4", "GLM 5.4"),
         ("minimax-m4", "MiniMax M4"),
         ("kimi-k3.2-flash", "Kimi K3.2"),
+        ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
     ]
     go = [modelos_web._ficha(f"opencode-go/{i}", n, "", ("low", "high", "max")) for i, n in fichas]
-    zen = [modelos_web._ficha("opencode/x", "GPT X", "2 / 10 $ por M")]
+    zen = [
+        modelos_web._ficha("opencode/x", "GPT X", "2 / 10 $ por M"),
+        modelos_web._ficha("opencode/deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash Free"),
+    ]
+    sol = [modelos_web._ficha("codex/gpt-6.2-sol", "GPT-6.2 Sol")]
     claude = [modelos_web._ficha(m, m, "", niveles) for m in modelos.MODELOS]
     grupos = [
         modelos_web._grupo("claude", "suscripcion", claude, nombre="Claude"),
+        modelos_web._grupo("codex", "suscripcion", sol, nombre="Codex"),
         modelos_web._grupo("opencode-go", "suscripcion", go),
         modelos_web._grupo("opencode", "api", zen, "Créditos aparte."),
     ]
 
     monkeypatch.setattr(modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": grupos})
+    cuotas = {"claude": 0.78, "codex": 0.5, "opencode-go": 0.31}
+    subs = [
+        {"id": s, "ventanas": [{"id": "seven_day", "nombre": "Semana", "utilization": u}]}
+        for s, u in cuotas.items()
+    ]
+    monkeypatch.setattr(
+        suscripciones.Suscripciones, "estado", lambda *a, **k: {"suscripciones": subs}
+    )
     store = Store(tmp_path / "t.db")
     with servidor(tmp_path, store, RunnerFalso(store)) as url:
         v = guion("selector_navegador.js", url, carpeta_capturas(tmp_path))
@@ -69,9 +83,29 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
     for ancho in ("390", "1280"):
         o = v[ancho]
         assert o["antes"] == {"cargador": True, "modelos": 0}, o  # nada a medias
-        assert o["grupos"] == ["Claude", "OpenCode Go", "OpenCode Zen"]
+        assert o["paradas"] == ["Mínimo", "Rápido", "Medio", "Alto", "Máximo"]
+        assert o["curva"] == {
+            "on": "medio",
+            "tarjetas": ["opencode-go/kimi-k3.2-flash", "codex/gpt-6.2-sol", "sonnet"],
+            "puesta": "opencode-go/kimi-k3.2-flash",  # Claude va por el 78 %
+            "cabe": True,
+            "dentro": True,
+        }
+        assert o["globo"]["filas"] == ["Kimi K3.2", "GPT-6.2 Sol", "Sonnet", "MiniMax M4"]
+        assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
+        assert o["maximo"].endswith("· Máximo")
+        assert o["tirador"] == 1
+        assert o["arrastre"] == {"abierta": True, "tirador": 0, "encoge": False}
+        cerrada = {"abierta": False, "chat": True}
+        assert o["equis"] == cerrada and o.get("atras", cerrada) == cerrada
+        assert o["escape"] == {"globo": False, "menu": True}
+        assert o["alto"] == "Opus · Claude"
+        assert o["gratis"] == 1 and o["nota"].startswith("Va por la que más cuota")
+        assert o["unica"] == "Solo una de tus suscripciones llega a este nivel."
+        assert ancho == "1280" or o["baja"], o
+        assert o["grupos"] == ["Claude", "Codex", "OpenCode Go", "OpenCode Zen"]
         assert o["accesos"][0] == "Incluido en tu suscripción" and len(o["accesos"]) == 2
-        assert o["puntos"] == 7 and "$" not in o["grafico"]  # Zen no gasta suscripción
+        assert o["puntos"] == 9 and "$" not in o["grafico"]  # Zen no gasta suscripción
         assert o["dentro"] and o["lista"] and not o["desborda"] and o["pisadas"] == 0, o
         assert o["elegido"] == "opencode-go/glm-5.4" and o["abierto"]
         assert o["niveles"] == ["auto", "low", "high", "max"]
@@ -80,3 +114,28 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
             "model": "opencode-go/glm-5.4",
             "effort": {"opencode-go/glm-5.4": "high"},
         }
+
+
+def test_la_hoja_del_modelo_deja_un_solo_paso_atras(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si su entrada del historial se queda huérfana, «atrás» no hace nada o lleva a otra charla."""
+    fichas = [modelos_web._ficha(m, m, "", opencode.ESFUERZOS_CLAUDE) for m in modelos.MODELOS]
+    claude = modelos_web._grupo("claude", "suscripcion", fichas, nombre="Claude")
+    monkeypatch.setattr(modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": [claude]})
+    store = Store(tmp_path / "t.db")
+    for i, titulo in (("a1", "Charla uno"), ("a2", "Charla dos")):
+        ficha = {"scope": "demo", "title": titulo, "owner": "ana", "model": "opus", "started": True}
+        store.set("sessions", i, ficha, None)
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        v = guion("selector_historial_navegador.js", url, carpeta_capturas(tmp_path))
+    lista = [None, False]
+    assert v == {
+        "errores": [],
+        "recargar": [["a1", False], lista],
+        "cambiar": [["a2", False], ["a2", False], ["a1", False], lista],
+        "volver": [lista, 1],
+        "vista": [["a1", False], lista],
+        "enviar": [False, lista],
+        "raton": [0, False],
+    }

@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from bandeja import aprendizajes
+from bandeja import aprendizajes, i18n
 from bandeja.store import Doc, Store, VersionConflict
 
 if TYPE_CHECKING:
@@ -93,7 +93,9 @@ def tipo_de_carta(carta: Carta) -> str:
     opciones = q.get("options") or []
     if re.fullmatch(r"(?i)\s*rumbo\s*", str(q.get("header") or "")):
         return "rumbo"
-    if q.get("permiso") or re.fullmatch(r"(?i)\s*permiso\s*", str(q.get("header") or "")):
+    if q.get("permiso") or re.fullmatch(
+        r"(?i)\s*(?:permiso|permission)\s*", str(q.get("header") or "")
+    ):
         return "permiso"
     if q.get("informativo") is True:
         return "informativo"
@@ -271,7 +273,7 @@ def filtrar(cartas: list[Carta], silenciadas: frozenset[str]) -> list[Carta]:
 
 
 def nombre_tipo(tipo: str) -> str:
-    return TIPOS.get(tipo, tipo)
+    return i18n.t(TIPOS.get(tipo, tipo))
 
 
 _USUARIO: list[str] = []  # el nombre de quien usa la bandeja, si la instalación lo da
@@ -287,34 +289,40 @@ def nombre_usuario(*, inicio: bool = False) -> str:
     usuario» si va al principio de una frase, con `inicio`)."""
     if _USUARIO:
         return _USUARIO[0]
-    return "El usuario" if inicio else "el usuario"
+    return i18n.t("El usuario") if inicio else i18n.t("el usuario")
 
 
 def instrucciones(store: Store, *, nombre_de: Callable[[str], str] = nombre_tipo) -> str:
     """Lo que la voz recuerda de lo que el usuario ya le dijo (va al final de las instrucciones
     de la llamada). Vacío si no ha dicho nada."""
-    quien = _USUARIO[0] if _USUARIO else "El usuario"
-    de_quien = f"de {_USUARIO[0]}" if _USUARIO else "del usuario"
+    quien = _USUARIO[0] if _USUARIO else i18n.t("El usuario")
+    de_quien = i18n.t("de {0}").format(_USUARIO[0]) if _USUARIO else i18n.t("del usuario")
     p = explicitas(store)
     lineas: list[str] = []
     # `mira_pantalla` ya no entra aquí: la voz da por hecho siempre que el usuario no mira.
     if p.get("detalle") == "menos":
         lineas.append(
-            f"{quien} quiere menos detalle: unas ocho palabras, solo lo esencial, sin listar "
-            "las opciones salvo que las pida."
+            i18n.t(
+                "{0} quiere menos detalle: unas ocho palabras, solo lo esencial, sin listar "
+                "las opciones salvo que las pida."
+            ).format(quien)
         )
     elif p.get("detalle") == "mas":
-        lineas.append(f"{quien} quiere más detalle: hasta tres frases, con el porqué.")
+        lineas.append(
+            i18n.t("{0} quiere más detalle: hasta tres frases, con el porqué.").format(quien)
+        )
     tipos = sorted(t for t in p.get("no_preguntar") or [] if t in TIPOS)
     if tipos:
         lineas.append(
-            f"{quien} pidió «esto no me lo preguntes» de: "
+            i18n.t("{0} pidió «esto no me lo preguntes» de: ").format(quien)
             + ", ".join(nombre_de(t) for t in tipos)
-            + ". No salen en el Feed ni las menciones; si pide verlas, usa `preferencia` "
-            "con `volver_a_preguntar`."
+            + i18n.t(
+                ". No salen en el Feed ni las menciones; si pide verlas, usa `preferencia` "
+                "con `volver_a_preguntar`."
+            )
         )
     if not lineas:
         return ""
-    return f"\n\nPreferencias {de_quien} (ya te las dijo; síguelas):\n" + "\n".join(
-        f"- {x}" for x in lineas
-    )
+    return i18n.t("\n\nPreferencias {0} (ya te las dijo; síguelas):\n").format(
+        de_quien
+    ) + "\n".join(f"- {x}" for x in lineas)

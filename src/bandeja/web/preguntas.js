@@ -497,7 +497,7 @@
           return;
         }
       }
-      for (const d of datos) if (d.usaOtra && !d.otra && d.adjuntos.length) d.otra = "(solo imagen)";
+      for (const d of datos) if (d.usaOtra && !d.otra && d.adjuntos.length) d.otra = /*tr*/"(solo imagen)";
       const respuestas = datos.map(({ header, elegidas, otra, nota: n }) => ({ header, elegidas, otra, nota: n }));
       const adjuntos = datos.flatMap((d) => d.adjuntos); // las imágenes de «Otra…» viajan con el mensaje
       estado = "enviando"; // caducar() no la toca mientras el mensaje va

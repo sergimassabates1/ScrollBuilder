@@ -67,19 +67,20 @@ def sin_codigos(texto: str, prefijos: frozenset[str] = frozenset()) -> str:
     principio, parentesis, suelto = _regex_codigos(frozenset(prefijos))
     t = principio.sub("", str(texto))
     t = parentesis.sub("", t)
-    t = suelto.sub("otra tarea", t)
+    otra = i18n.t("otra tarea")
+    t = suelto.sub(otra, t)
     t = re.sub(r"\s+", " ", t).strip()
-    if t == "otra tarea" or not t:
-        return "una tarea"
+    if t == otra or not t:
+        return i18n.t("una tarea")
     return t
 
 
 def para_voz(texto: str, maximo: int | None = None) -> str:
     """Quita lo que la voz leería mal (marcas de markdown, enlaces, «ABC-316») y recorta sin partir
     palabras."""
-    t = _URL.sub("un enlace", str(texto))
+    t = _URL.sub(i18n.t("un enlace"), str(texto))
     t = _ID.sub(r"\1 \2", t)
-    t = _MARCAS.sub("", t).replace("→", " a ").replace("&", " y ")
+    t = _MARCAS.sub("", t).replace("→", i18n.t(" a ")).replace("&", i18n.t(" y "))
     t = re.sub(r"\s+", " ", t).strip()
     if maximo and len(t) > maximo:
         t = t[:maximo].rsplit(" ", 1)[0].rstrip(" ,;:.") + "..."
@@ -98,9 +99,12 @@ def aviso_medios(medios: tuple[str, ...] | list[str]) -> str:
     if not hay:
         return ""
     if len(hay) == 1:
-        return f"Tiene {_MEDIO[hay[0]]}: desbloquea el móvil y {_MIRALO[hay[0]]} un segundo."
-    cola = f"{', '.join(_MEDIO[m] for m in hay[:-1])} y {_MEDIO[hay[-1]]}"
-    return f"Tiene {cola}: desbloquea el móvil y échales un ojo un segundo."
+        return i18n.t("Tiene {0}: desbloquea el móvil y {1} un segundo.").format(
+            i18n.t(_MEDIO[hay[0]]), i18n.t(_MIRALO[hay[0]])
+        )
+    primeros = ", ".join(i18n.t(_MEDIO[m]) for m in hay[:-1])
+    cola = i18n.t("{0} y {1}").format(primeros, i18n.t(_MEDIO[hay[-1]]))
+    return i18n.t("Tiene {0}: desbloquea el móvil y échales un ojo un segundo.").format(cola)
 
 
 def _plural(n: int, uno: str, varios: str) -> str:
@@ -136,8 +140,8 @@ def opciones(t: Tarjeta, letras: bool = False) -> str:
     ]
     resto = len(t.opciones) - OPCIONES_MAX
     if resto > 0:
-        partes.append(f"y {_plural(resto, 'más', 'más')}")
-    return "Opciones: " + ". ".join(partes) + "."
+        partes.append(i18n.t("y {0}").format(_plural(resto, i18n.t("más"), i18n.t("más"))))
+    return i18n.t("Opciones: ") + ". ".join(partes) + "."
 
 
 ELIGE = "¿Cuál eliges?"
@@ -154,48 +158,50 @@ def tarjeta(t: Tarjeta, intro: str, letras: bool = False) -> str:
     if not ops:
         return cuerpo
     # «¿Cuál eliges?» solo en la voz de respaldo (Piper); Gemini Live (`letras`) pregunta a su modo.
-    return f"{cuerpo} {ops}" if letras else f"{cuerpo} {ops} {ELIGE}"
+    return f"{cuerpo} {ops}" if letras else f"{cuerpo} {ops} {i18n.t(ELIGE)}"
 
 
 def _quedan(n: int) -> str:
-    return f"Queda {n}" if n == 1 else f"Quedan {n}"
+    return i18n.t("Queda {0}").format(n) if n == 1 else i18n.t("Quedan {0}").format(n)
 
 
 def inicio(n: int, primera: Tarjeta | None, fuera: int = 0) -> str:
     """`fuera`: tarjetas del Mazo que la voz no lee (si alguna nueva no se ha añadido): se dice
     que están en la pantalla para que «nada pendiente» no sea falso."""
-    mas = f" {_quedan(fuera)} más en la pantalla." if fuera else ""
+    mas = i18n.t(" {0} más en la pantalla.").format(_quedan(fuera)) if fuera else ""
     if primera is None:
         if fuera:
-            return f"No tengo tarjetas que leerte por voz. {_quedan(fuera)} en la pantalla."
-        return "No tienes nada pendiente."
-    cuantas = "una tarjeta" if n == 1 else f"{n} tarjetas"
+            return i18n.t("No tengo tarjetas que leerte por voz. {0} en la pantalla.").format(
+                _quedan(fuera)
+            )
+        return i18n.t("No tienes nada pendiente.")
+    cuantas = i18n.t("una tarjeta") if n == 1 else i18n.t("{0} tarjetas").format(n)
     # Frases cortas y que van al grano: cuántas hay y por cuál empiezo.
-    que_puedo = " que puedo leerte" if fuera else ""
-    return (
-        f"Tienes {cuantas}{que_puedo}.{mas} "
-        f"{tarjeta(primera, 'Empiezo por la primera' if n > 1 else 'Es esta')}"
-    )
+    que_puedo = i18n.t(" que puedo leerte") if fuera else ""
+    intro = i18n.t("Empiezo por la primera") if n > 1 else i18n.t("Es esta")
+    return i18n.t("Tienes {0}{1}.{2} {3}").format(cuantas, que_puedo, mas, tarjeta(primera, intro))
 
 
 def siguiente(t: Tarjeta | None) -> str:
-    return tarjeta(t, "Siguiente") if t is not None else "No te quedan más tarjetas que leerte."
+    if t is None:
+        return i18n.t("No te quedan más tarjetas que leerte.")
+    return tarjeta(t, i18n.t("Siguiente"))
 
 
 def apuntado(opcion: str) -> str:
-    return f"Apuntado: {titulo_opcion(opcion)}."
+    return i18n.t("Apuntado: {0}.").format(titulo_opcion(opcion))
 
 
 def confirmar_opcion(opcion: str) -> str:
-    return f"¿Entiendo que eliges «{titulo_opcion(opcion)}»?"
+    return i18n.t("¿Entiendo que eliges «{0}»?").format(titulo_opcion(opcion))
 
 
 def confirmar_descartar(t: Tarjeta) -> str:
-    return f"¿La descarto? Es «{para_voz(t.titulo, CONTEXTO_MAX)}»."
+    return i18n.t("¿La descarto? Es «{0}».").format(para_voz(t.titulo, CONTEXTO_MAX))
 
 
 def confirmar_posponer(para: str | None = None) -> str:
-    return f"¿La dejo para {para}?" if para else "¿La dejo para luego?"
+    return i18n.t("¿La dejo para {0}?").format(para) if para else i18n.t("¿La dejo para luego?")
 
 
 NO_ENTENDIDO = "No te he entendido."
@@ -219,10 +225,18 @@ _SALUDOS = (
     "saludos",
     "como estas",
     "cómo estás",
+    "hello",
+    "hi",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "how are you",
+    "what's up",
 )
 _PREGUNTA = re.compile(
     r"^(que|qué|cual|cuál|como|cómo|cuando|cuándo|donde|dónde|quien|quién|cuanto|cuánto|"
-    r"por que|por qué|puedes|podrias|podrías|sabes|tienes|hay|vas|estas|estás)\b"
+    r"por que|por qué|puedes|podrias|podrías|sabes|tienes|hay|vas|estas|estás|"
+    r"what|which|how|when|where|who|why|can you|could you|do you|are you|is there)\b"
 )
 
 
@@ -239,16 +253,18 @@ def parece_charla(frase: str) -> bool:
 def no_entendido(t: Tarjeta | None) -> str:
     """Lo que la voz dice cuando la frase no es una orden útil: qué hay y qué se puede decir."""
     if t is None:
-        return SIN_TARJETA_AHORA
+        return i18n.t(SIN_TARJETA_AHORA)
     ops = opciones(t)
     if not ops:
-        return f"{NO_ENTENDIDO} {SOLO_GESTOS}"
-    return f"{NO_ENTENDIDO} Las opciones son: {ops.removeprefix('Opciones: ')}"
+        return f"{i18n.t(NO_ENTENDIDO)} {i18n.t(SOLO_GESTOS)}"
+    return i18n.t("{0} Las opciones son: {1}").format(
+        i18n.t(NO_ENTENDIDO), ops.removeprefix(i18n.t("Opciones: "))
+    )
 
 
 def nada(t: Tarjeta | None, frase: str = "") -> str:
     ayuda = no_entendido(t)
-    return f"{CHARLA} {ayuda}" if parece_charla(frase) else ayuda
+    return f"{i18n.t(CHARLA)} {ayuda}" if parece_charla(frase) else ayuda
 
 
 ESTADO_MAX = 700  # caracteres del bloque «ESTADO DEL SISTEMA» que lee Haiku
@@ -257,18 +273,27 @@ ESTADO_POR_DEFECTO_MAX = 300  # sin palabra clave solo se mira lo que está en m
 # Qué consulta del sistema pide cada frase (palabras sin tildes, como las del oído).
 _CONSULTAS_DE_LA_FRASE: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
-        re.compile(r"\b(en marcha|trabajando|haciendo|ejecutando|corriendo|tareas)\b"),
+        re.compile(
+            r"\b(en marcha|trabajando|haciendo|ejecutando|corriendo|tareas|"
+            r"running|working|doing|in progress|tasks)\b"
+        ),
         ("en_marcha",),
     ),
     (
-        re.compile(r"\b(mazo|feed|fid|tarjetas|pendientes?|esperando|por contestar)\b"),
+        re.compile(
+            r"\b(mazo|feed|fid|tarjetas|pendientes?|esperando|por contestar|"
+            r"deck|cards|pending|waiting|to answer)\b"
+        ),
         ("mazo", "pendiente"),
     ),
     (
-        re.compile(r"\b(suscripcion|cuota|cuanto (me )?queda|limite|consumo|uso)\b"),
+        re.compile(
+            r"\b(suscripcion|cuota|cuanto (me )?queda|limite|consumo|uso|"
+            r"subscription|quota|how much.{0,12} left|limit|usage)\b"
+        ),
         ("suscripcion",),
     ),
-    (re.compile(r"\b(conversacion(es)?|chats?)\b"), ("conversaciones",)),
+    (re.compile(r"\b(conversacion(es)?|conversations?|chats?)\b"), ("conversaciones",)),
 )
 _ID_CHAT = re.compile(r",? id [0-9A-Za-z-]{4,}")
 
@@ -327,19 +352,21 @@ def contexto_redactor(
     """El bloque CONTEXTO que lee Haiku para redactar una frase libre: solo lectura, con
     lo que ya hay en la pila de la llamada. Si algo no está aquí, Haiku no lo sabe."""
     if t is None:
-        lineas = ["No hay ninguna tarjeta en curso."]
+        lineas = [i18n.t("No hay ninguna tarjeta en curso.")]
     else:
-        lineas = [f"Tarjeta en curso: {para_voz(t.titulo, CONTEXTO_MAX)}"]
+        lineas = [i18n.t("Tarjeta en curso: {0}").format(para_voz(t.titulo, CONTEXTO_MAX))]
         if t.proyecto:
-            lineas.append(f"Proyecto: {para_voz(t.proyecto, 60)}")
-        lineas.append(f"Contexto de la tarjeta: {contexto_corto(t)}")
+            lineas.append(i18n.t("Proyecto: {0}").format(para_voz(t.proyecto, 60)))
+        lineas.append(i18n.t("Contexto de la tarjeta: {0}").format(contexto_corto(t)))
         if t.pregunta:
-            lineas.append(f"Pregunta de la tarjeta: {para_voz(t.pregunta, PREGUNTA_MAX)}")
+            lineas.append(
+                i18n.t("Pregunta de la tarjeta: {0}").format(para_voz(t.pregunta, PREGUNTA_MAX))
+            )
         if ops := opciones(t):
             lineas.append(ops)
-    lineas.append(f"Tarjetas que quedan por leer en esta llamada: {quedan}")
+    lineas.append(i18n.t("Tarjetas que quedan por leer en esta llamada: {0}").format(quedan))
     hechas = [
-        f"{n} {nombre}"
+        f"{n} {i18n.t(nombre)}"
         for clave, nombre in (
             ("resueltas", "resueltas"),
             ("pospuestas", "pospuestas"),
@@ -348,14 +375,22 @@ def contexto_redactor(
         )
         if (n := resumen.get(clave, 0))
     ]
-    lineas.append("En esta llamada: " + (", ".join(hechas) if hechas else "aún nada contestado"))
+    contado = ", ".join(hechas) if hechas else i18n.t("aún nada contestado")
+    lineas.append(i18n.t("En esta llamada: ") + contado)
     if ultimo_decir.strip():
-        lineas.append(f"Lo último que dijiste en voz alta: {para_voz(ultimo_decir, 300)}")
+        lineas.append(
+            i18n.t("Lo último que dijiste en voz alta: {0}").format(para_voz(ultimo_decir, 300))
+        )
     if estado.strip():
         lineas.append(
-            "ESTADO DEL SISTEMA (solo lectura; es todo lo que sabes de lo que hay en marcha, el "
-            "Feed, la suscripción y las conversaciones; si lo que preguntan no está aquí, di que "
-            "no lo tienes):\n" + estado
+            i18n.t(
+                "ESTADO DEL SISTEMA (solo lectura; es todo lo que sabes de lo que hay en marcha, "
+                "el "
+                "Feed, la suscripción y las conversaciones; si lo que preguntan no está aquí, di "
+                "que "
+                "no lo tienes):\n"
+            )
+            + estado
         )
     return "\n".join(lineas)
 
@@ -372,25 +407,29 @@ SIN_TARJETA = "No hay ninguna tarjeta en curso."
 
 
 def carta_pedida(t: Tarjeta) -> str:
-    return tarjeta(t, "Aquí la tienes")
+    return tarjeta(t, i18n.t("Aquí la tienes"))
 
 
 def carta_no_encontrada(ref: str) -> str:
-    quien = f" sobre «{para_voz(ref, 60)}»" if ref else ""
-    return f"No encuentro ninguna carta{quien} en el Feed."
+    quien = i18n.t(" sobre «{0}»").format(para_voz(ref, 60)) if ref else ""
+    return i18n.t("No encuentro ninguna carta{0} en el Feed.").format(quien)
 
 
 def cartas_n(n: int) -> str:
-    return _plural(n, "carta", "cartas")
+    return _plural(n, i18n.t("carta"), i18n.t("cartas"))
 
 
 def carta_sin_ordinal(n: int) -> str:
-    return f"El Feed solo tiene {_plural(n, 'carta', 'cartas')}." if n else SIN_TARJETA
+    if not n:
+        return i18n.t(SIN_TARJETA)
+    return i18n.t("El Feed solo tiene {0}.").format(cartas_n(n))
 
 
 def cartas_parecidas(titulos: list[str]) -> str:
     cuales = "; ".join(para_voz(t, 50) for t in titulos[:3])
-    return f"Hay varias que encajan: {cuales}. Dime cuál, con otra palabra o por su número."
+    return i18n.t(
+        "Hay varias que encajan: {0}. Dime cuál, con otra palabra o por su número."
+    ).format(cuales)
 
 
 # --- lo que Gemini hace y la llamada local no tenía ----------------------------------
@@ -402,34 +441,35 @@ SIN_CONVERSACION = "No encuentro esa conversación."
 
 
 def confirmar_mejora(texto: str) -> str:
-    return f"¿Lo apunto como mejora? «{para_voz(texto, 90).rstrip(' .,;:')}». Dime sí."
-
-
-def confirmar_respuesta(titulo: str, texto: str) -> str:
-    return (
-        f"Voy a responder «{para_voz(texto, 110).rstrip(' .,;:')}» a «{para_voz(titulo, 60)}». "
-        "No se puede deshacer. ¿La envío? Dime sí."
+    return i18n.t("¿Lo apunto como mejora? «{0}». Dime sí.").format(
+        para_voz(texto, 90).rstrip(" .,;:")
     )
 
 
+def confirmar_respuesta(titulo: str, texto: str) -> str:
+    return i18n.t(
+        "Voy a responder «{0}» a «{1}». No se puede deshacer. ¿La envío? Dime sí."
+    ).format(para_voz(texto, 110).rstrip(" .,;:"), para_voz(titulo, 60))
+
+
 def respondida(titulo: str) -> str:
-    return f"Respondida con tus palabras: {para_voz(titulo, 80)}."
+    return i18n.t("Respondida con tus palabras: {0}.").format(para_voz(titulo, 80))
 
 
 def posponer_para(para: str) -> str:
-    return f"La dejo para {para}."
+    return i18n.t("La dejo para {0}.").format(para)
 
 
 def sin_pendiente_de(de: str) -> str:
-    return f"No tienes nada pendiente{de}."
+    return i18n.t("No tienes nada pendiente{0}.").format(de)
 
 
 def conversacion_abierta(titulo: str, proyecto: str, ultimo: str = "") -> str:
     """Lo que dice la voz al abrir una conversación si Haiku no la cuenta: título y proyecto, y lo
     último que se dijo en ella."""
-    quien = f" de {para_voz(proyecto, 40)}" if proyecto else ""
-    cola = f" Lo último: {para_voz(ultimo, 140)}" if ultimo else ""
-    return f"Abierta «{para_voz(titulo, 80)}»{quien}.{cola}"
+    quien = i18n.t(" de {0}").format(para_voz(proyecto, 40)) if proyecto else ""
+    cola = i18n.t(" Lo último: {0}").format(para_voz(ultimo, 140)) if ultimo else ""
+    return i18n.t("Abierta «{0}»{1}.{2}").format(para_voz(titulo, 80), quien, cola)
 
 
 # --- preferencias, lista de conversaciones y doble sí --------------------------------
@@ -444,41 +484,45 @@ def lista_conversaciones(filas: list[dict[str, Any]], total: int, de: str = "") 
     """«Tienes 12 conversaciones. La 1: …, de Proyecto A, trabajando. …» Sin ids ni códigos: la voz
     dice el título y el proyecto; para abrir una, «abre la conversación 2»."""
     if not filas:
-        return SIN_CONVERSACIONES if not de else f"No tienes conversaciones recientes{de}."
-    cuantas = _plural(total, "conversación reciente", "conversaciones recientes")
+        if not de:
+            return i18n.t(SIN_CONVERSACIONES)
+        return i18n.t("No tienes conversaciones recientes{0}.").format(de)
+    cuantas = _plural(total, i18n.t("conversación reciente"), i18n.t("conversaciones recientes"))
     dichas = filas[:LISTA_VOZ_MAX]
     partes = []
     for f in dichas:
-        proy = f" de {para_voz(f['proyecto'], 30)}" if f.get("proyecto") else ""
-        trabaja = ", trabajando" if f.get("trabajando") else ""
-        partes.append(f"La {f['n']}: {sin_codigos(para_voz(f['titulo'], 60))}{proy}{trabaja}.")
+        proy = i18n.t(" de {0}").format(para_voz(f["proyecto"], 30)) if f.get("proyecto") else ""
+        trabaja = i18n.t(", trabajando") if f.get("trabajando") else ""
+        dicho = sin_codigos(para_voz(f["titulo"], 60))
+        partes.append(i18n.t("La {0}: {1}{2}{3}.").format(f["n"], dicho, proy, trabaja))
     resto = total - len(dichas)
-    mas = f" Y {resto} más." if resto > 0 else ""
-    return f"Tienes {cuantas}{de}. {' '.join(partes)}{mas} Di «abre la conversación 2» y la abro."
+    mas = i18n.t(" Y {0} más.").format(resto) if resto > 0 else ""
+    return i18n.t("Tienes {0}{1}. {2}{3} Di «abre la conversación 2» y la abro.").format(
+        cuantas, de, " ".join(partes), mas
+    )
 
 
 def confirmar_sensible(titulo: str, opcion: str) -> str:
     """Primer paso del doble sí: la voz repite la opción con su nombre, no «la primera»."""
-    return (
-        f"Esta tarjeta es delicada: «{para_voz(titulo, 70)}». "
-        f"¿Entiendo que eliges «{titulo_opcion(opcion)}»? Dime sí."
+    return i18n.t("Esta tarjeta es delicada: «{0}». ¿Entiendo que eliges «{1}»? Dime sí.").format(
+        para_voz(titulo, 70), titulo_opcion(opcion)
     )
 
 
 def efectos_sensible(efectos: str) -> str:
     """Segundo paso: qué efecto tiene, y el «sí» que hace falta después de oírlo."""
-    return (
-        f"Ojo: {efectos}. No tiene vuelta atrás. "
+    return i18n.t(
+        "Ojo: {0}. No tiene vuelta atrás. "
         "Si de verdad quieres hacerlo, dime «sí, hazlo»; cualquier otra cosa lo cancela."
-    )
+    ).format(efectos)
 
 
 def hecho_sensible(opcion: str) -> str:
-    return f"Hecho: «{titulo_opcion(opcion)}», sin vuelta atrás."
+    return i18n.t("Hecho: «{0}», sin vuelta atrás.").format(titulo_opcion(opcion))
 
 
 def abre_pantalla(nombre: str) -> str:
-    return f"Abro {nombre}."
+    return i18n.t("Abro {0}.").format(nombre)
 
 
 def error(motivo: str) -> str:
@@ -504,26 +548,32 @@ def confirmar_encargo(proyecto: str, frase: str, grande: bool = False) -> str:
     """«Voy a encargar a Proyecto A: <frase>. ¿Lo hago? Dime sí.» La frase es la del usuario."""
     que = para_voz(frase, ENCARGO_MAX).rstrip(" .,;:!?")  # el oído da la frase con su punto
     if grande:
-        return f"Voy a encargar a {proyecto} un primer plan de esto: {que}. ¿Lo hago? Dime sí."
-    return f"Voy a encargar a {proyecto}: {que}. ¿Lo hago? Dime sí."
+        return i18n.t(
+            "Voy a encargar a {0} un primer plan de esto: {1}. ¿Lo hago? Dime sí."
+        ).format(proyecto, que)
+    return i18n.t("Voy a encargar a {0}: {1}. ¿Lo hago? Dime sí.").format(proyecto, que)
 
 
 def encargado(titulo: str, tid: str) -> str:
-    return f"Encargado: {para_voz(titulo, 80)} ({id_dicho(tid)})."
+    return i18n.t("Encargado: {0} ({1}).").format(para_voz(titulo, 80), id_dicho(tid))
 
 
 def resumen_hablado(resueltas: int, pospuestas: int, encargos: int, descartadas: int) -> str:
     """«Hasta luego. Has resuelto 2 tarjetas, pospuesto 1 y descartado 1.»"""
     partes = []
     if resueltas:
-        partes.append(f"resuelto {_plural(resueltas, 'tarjeta', 'tarjetas')}")
+        cuantas = _plural(resueltas, i18n.t("tarjeta"), i18n.t("tarjetas"))
+        partes.append(i18n.t("resuelto {0}").format(cuantas))
     if pospuestas:
-        partes.append(f"pospuesto {pospuestas}")
+        partes.append(i18n.t("pospuesto {0}").format(pospuestas))
     if encargos:
-        partes.append(f"encargado {_plural(encargos, 'tarea', 'tareas')}")
+        hechos = _plural(encargos, i18n.t("tarea"), i18n.t("tareas"))
+        partes.append(i18n.t("encargado {0}").format(hechos))
     if descartadas:
-        partes.append(f"descartado {descartadas}")
+        partes.append(i18n.t("descartado {0}").format(descartadas))
     if not partes:
-        return "Hasta luego. No has cambiado nada."
-    unidas = partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + " y " + partes[-1]
-    return f"Hasta luego. Has {unidas}."
+        return i18n.t("Hasta luego. No has cambiado nada.")
+    unidas = partes[0]
+    if len(partes) > 1:
+        unidas = i18n.t("{0} y {1}").format(", ".join(partes[:-1]), partes[-1])
+    return i18n.t("Hasta luego. Has {0}.").format(unidas)

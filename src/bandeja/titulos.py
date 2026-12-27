@@ -99,7 +99,7 @@ class Titulador:
     def _acabada(self, tarea: asyncio.Task[None]) -> None:
         self._tareas.discard(tarea)
         if not tarea.cancelled() and tarea.exception() is not None:
-            log.error("el título automático falló", exc_info=tarea.exception())
+            log.error(i18n.t("el título automático falló"), exc_info=tarea.exception())
 
     async def titular(self, sid: str, texto: str, provisional: str) -> None:
         async with self._a_la_vez:
@@ -118,7 +118,7 @@ class Titulador:
                 return
             except VersionConflict:
                 continue
-        log.warning("no se pudo poner el título automático a %s", sid)
+        log.warning(i18n.t("no se pudo poner el título automático a %s"), sid)
 
     async def _pedir(self, texto: str) -> str | None:
         return await consultar(self.claude_bin, f"<mensaje>\n{texto}\n</mensaje>")
@@ -166,7 +166,7 @@ async def preguntar(
             proc.stdin.close()
             return await asyncio.wait_for(_leer(proc, medida, al_acabar), timeout_s or TIMEOUT_S)
         except (TimeoutError, OSError, ValueError):  # ValueError: línea más larga que el límite
-            log.warning("sin respuesta de Haiku")
+            log.warning(i18n.t("sin respuesta de Haiku"))
             return None
         finally:
             if proc.returncode is None:

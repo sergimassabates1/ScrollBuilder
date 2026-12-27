@@ -13,6 +13,7 @@ const [base, carpeta] = process.argv.slice(3);
   // X: la persona acepta y vuelve con un código.
   await ctx.route("https://x.com/i/oauth2/authorize**", (r) => {
     const q = new URL(r.request().url()).searchParams;
+    out.enviadaX = q.get("redirect_uri");
     r.fulfill({ status: 302, headers: { location: `${q.get("redirect_uri")}?state=${q.get("state")}&code=abc` } });
   });
   await p.goto(base);
@@ -45,6 +46,7 @@ const [base, carpeta] = process.argv.slice(3);
   await nueva.close();
   await p.evaluate(() => window.dispatchEvent(new Event("focus")));
   await p.locator(".rd-cuentas").waitFor();
+  out.guardada = await p.locator(".rd-vuelta code").textContent();
   await foto("redes-conectada");
   await p.keyboard.press("Escape");
   out.conectada = await dicho();
@@ -66,7 +68,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.waitForTimeout(1100);
   await f.locator("#pub").click();
   // La orden llega, pero la respuesta se pierde en el túnel: no se dice que no salió.
-  await p.route("**/redes/publicar", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); }, { times: 1 });
+  await p.route("**/redes/publicar?*", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); }, { times: 1 });
   await p.locator(".rd-pie .btn.pri:enabled").dblclick();
   await p.getByText("Volver a mirar").waitFor();
   out.corte = await p.locator(".rd-res").textContent();
@@ -87,6 +89,22 @@ const [base, carpeta] = process.argv.slice(3);
   await p.locator('.in-card[data-id="x"]').click();
   await p.locator(".rd-cuentas").waitFor();
   await foto("redes-integraciones");
+  await p.keyboard.press("Escape");
+  // LinkedIn: las claves se guardan y la red no devuelve a la persona (como el primer intento real).
+  await ctx.route("https://www.linkedin.com/oauth/v2/authorization**", (r) => {
+    out.enviadaLinkedIn = new URL(r.request().url()).searchParams.get("redirect_uri");
+    r.fulfill({ status: 200, contentType: "text/html", body: "<p>sin vuelta</p>" });
+  });
+  await p.evaluate(() => { window.SBRedes.conectar("linkedin"); });
+  await p.locator(".rd-pasos").waitFor();
+  await p.getByLabel("Client ID").fill("cliente-li");
+  await p.getByLabel("Client Secret").fill("secreto-de-la-app-5678");
+  const [sinVuelta] = await Promise.all([ctx.waitForEvent("page"), p.locator(".rd-acts .btn.pri").click()]);
+  await sinVuelta.getByText("sin vuelta").waitFor();
+  await sinVuelta.close();
+  await p.getByText("Falta dar permiso").waitFor();
+  out.guardadaLinkedIn = await p.locator(".rd-vuelta code").textContent();
+  await foto("redes-sin-cuenta");
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

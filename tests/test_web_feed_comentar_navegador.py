@@ -31,6 +31,8 @@ def test_nada_de_lo_escrito_se_pierde(tmp_path: Path) -> None:
     pregunta = {"to": "yo", "text": "¿Qué color?", "options": ["Azul", "Verde"], "at": iso(ahora)}
     tarea = {"scope": "demo", "status": "blocked-question", "title": "Color", "question": pregunta}
     store.set("tasks", "PRJ-2", tarea, None)
+    otra = {**tarea, "title": "Tamaño", "question": {**pregunta, "text": "¿Qué tamaño?"}}
+    store.set("tasks", "PRJ-3", otra, None)
     for n in ("uno", "dos", "tres"):
         aviso = {"question": f"Aviso {n}.", "header": "Aviso", "informativo": True}
         store.set("sessions", n, {"scope": "demo", "title": n, "createdAt": iso(ahora)}, None)
@@ -51,4 +53,5 @@ def test_nada_de_lo_escrito_se_pierde(tmp_path: Path) -> None:
     assert res["like"] == ["like", "Comentario dos"]
     assert res["pronto"] == {"aviso": 1, "sigue": 1, "pulgar": "false", "envios": [True]}
     assert res["cambio"] and res["entrega"] == "Falta el gráfico"
+    assert res["foto"] == ["Con foto dictado", 1]
     assert res["aMedias"]["envios"] == 0 and "guardado" in res["aMedias"]["aviso"]

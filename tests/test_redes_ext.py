@@ -5,7 +5,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from plugins_falsos import carpeta, png
+from plugins_falsos import carpeta, png, sellada
 from redes_falsas import RedesFalsas
 from starlette.testclient import TestClient
 from test_plugins_ext import _cliente
@@ -68,7 +68,9 @@ def test_conectar_y_publicar_de_principio_a_fin(c: TestClient, falsa: RedesFalsa
     assert r.status_code == 200 and "@marca" in r.text
     assert "script" not in r.headers["content-security-policy"]
     assert otro.get("/api/redes/vuelta", params={"state": estado, "code": "abc"}).status_code == 400
-    visto = c.post("/api/plugins/pub/llamar", json={"metodo": "redes.ver"}).json()["resultado"]
+    visto = c.post(sellada(c, "/api/plugins/pub/llamar"), json={"metodo": "redes.ver"}).json()[
+        "resultado"
+    ]
     (red,) = visto["redes"]
     pide: dict[str, Any] = {
         "red": "x",
@@ -77,22 +79,24 @@ def test_conectar_y_publicar_de_principio_a_fin(c: TestClient, falsa: RedesFalsa
         "medio": "foto.png",
         "ref": "m/1",
     }
-    p = c.post("/api/plugins/pub/redes/preparar", json=pide).json()
+    p = c.post(sellada(c, "/api/plugins/pub/redes/preparar"), json=pide).json()
     assert p["usuario"] == "@marca" and p["usd"] == 0.015 and falsa.publicados == []
-    r = c.post("/api/plugins/pub/redes/publicar", json=pide)
+    publicar = sellada(c, "/api/plugins/pub/redes/publicar")
+    r = c.post(publicar, json=pide)
     assert (r.status_code, r.json()["error"]) == (409, "cambiado")
-    e = c.post("/api/plugins/pub/redes/publicar", json={**pide, "huella": p["huella"]}).json()
+    e = c.post(publicar, json={**pide, "huella": p["huella"]}).json()
     while e["estado"] in ("subiendo", "enviando"):
         e = c.get(f"/api/redes/envios/{e['id']}").json()
     assert e["estado"] == "publicado" and len(falsa.publicados) == 1
 
 
 def test_un_plugin_sin_permiso_o_en_otra_red_no_puede(c: TestClient) -> None:
-    r = c.post("/api/plugins/mudo/llamar", json={"metodo": "redes.ver"})
+    r = c.post(sellada(c, "/api/plugins/mudo/llamar"), json={"metodo": "redes.ver"})
     assert (r.status_code, r.json()["error"]) == (403, "sin_permiso")
     for id_, red in (("mudo", "x"), ("pub", "linkedin")):
         for que in ("preparar", "publicar", "cifras"):
-            r = c.post(f"/api/plugins/{id_}/redes/{que}", json={"red": red, "ref": "a"})
+            ruta = sellada(c, f"/api/plugins/{id_}/redes/{que}")
+            r = c.post(ruta, json={"red": red, "ref": "a"})
             assert (r.status_code, r.json()["error"]) == (403, "sin_permiso")
 
 

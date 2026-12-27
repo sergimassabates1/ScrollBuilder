@@ -44,66 +44,79 @@ WEB = Path(__file__).resolve().parent / "web"
 
 def _parser() -> argparse.ArgumentParser:
     orden = "scrollbuilder" if Path(sys.argv[0]).stem == "scrollbuilder" else "bandeja"
+    en = i18n.idioma() == "en"
     ap = argparse.ArgumentParser(
-        prog=orden, description="Scroll Builder: chats con Claude Code y tablero"
+        prog=orden, description=_t("Scroll Builder: chats con Claude Code y tablero")
     )
-    ap.add_argument("--config", type=Path, help="Por defecto, ~/.config/bandeja/config.toml")
+    ap.add_argument("--config", type=Path, help=_t("Por defecto, ~/.config/bandeja/config.toml"))
     ap.add_argument("--version", action="version", version=f"bandeja {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    se = sub.add_parser("serve", help="Arranca la API, la web y el planificador")
-    se.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
-    us = sub.add_parser("usuario", help="Crea o cambia el usuario y la contraseña de la web")
-    us.add_argument("nombre")
+    se = sub.add_parser("serve", help=_t("Arranca la API, la web y el planificador"))
+    se.add_argument("--port", type=int, help=_t("Por defecto, el de la config (8790)"))
+    us = sub.add_parser("usuario", help=_t("Crea o cambia el usuario y la contraseña de la web"))
+    us.add_argument("nombre", metavar="name" if en else None)
     us.add_argument(
         "--password-stdin",
         action="store_true",
-        help="Lee la contraseña (una línea) de la entrada estándar, para scripts y agentes",
+        help=_t("Lee la contraseña (una línea) de la entrada estándar, para scripts y agentes"),
     )
     ini = sub.add_parser(
         "init",
-        help="Instala Scroll Builder: comprueba claude, crea config y usuario, arranque automático",
+        help=_t(
+            "Instala Scroll Builder: comprueba claude, crea config y usuario, arranque automático"
+        ),
     )
     ini.add_argument(
         "--usuario",
-        help="Usuario de la web (por defecto, el del sistema; con --no-interactivo, obligatorio)",
+        help=_t(
+            "Usuario de la web (por defecto, el del sistema; con --no-interactivo, obligatorio)"
+        ),
+        metavar="NAME" if en else None,
     )
     ini.add_argument(
-        "--password-stdin", action="store_true", help="Lee la contraseña de la entrada estándar"
+        "--password-stdin", action="store_true", help=_t("Lee la contraseña de la entrada estándar")
     )
     ini.add_argument(
-        "--no-interactivo", action="store_true", help="No pregunta nada: lo que falte, error"
+        "--no-interactivo", action="store_true", help=_t("No pregunta nada: lo que falte, error")
     )
-    ini.add_argument("--no-servicio", action="store_true", help="No instala el arranque automático")
-    ini.add_argument("--no-abrir", action="store_true", help="No abre el navegador")
+    ayuda = _t("No instala el arranque automático")
+    ini.add_argument("--no-servicio", action="store_true", help=ayuda)
+    ini.add_argument("--no-abrir", action="store_true", help=_t("No abre el navegador"))
     ini.add_argument(
         "--desde-movil",
-        metavar="CODIGO",
-        help="Lo que preparaste en el móvil (usuario, idioma y proyectos; nunca contraseñas)",
+        metavar="CODE" if en else "CODIGO",
+        help=_t("Lo que preparaste en el móvil (usuario, idioma y proyectos; nunca contraseñas)"),
     )
-    doc = sub.add_parser("doctor", help="Dice qué falla y cómo arreglarlo")
+    doc = sub.add_parser("doctor", help=_t("Dice qué falla y cómo arreglarlo"))
     doc.add_argument(
         "--servicio",
         action="store_true",
-        help="Falla (en vez de avisar) si no hay arranque automático",
+        help=_t("Falla (en vez de avisar) si no hay arranque automático"),
     )
     doc.add_argument(
         "--informe",
         action="store_true",
-        help="Salida para pegar en una incidencia: sin rutas personales, usuarios, correos, "
-        "tokens ni nombre del equipo",
+        help=_t(
+            "Salida para pegar en una incidencia: sin rutas personales, usuarios, correos, "
+            "tokens ni nombre del equipo"
+        ),
     )
     pr = sub.add_parser(
         "try",
-        help="Pruébalo una vez sin instalar nada: todo va a una carpeta temporal que se borra",
+        help=i18n.t(
+            "Pruébalo una vez sin instalar nada: todo va a una carpeta temporal que se borra"
+        ),
     )
-    pr.add_argument("--port", type=int, help="Por defecto, uno libre")
-    pr.add_argument("--no-abrir", action="store_true", help="No abre el navegador")
+    pr.add_argument("--port", type=int, help=i18n.t("Por defecto, uno libre"))
+    pr.add_argument("--no-abrir", action="store_true", help=i18n.t("No abre el navegador"))
     pr.add_argument("--servir", action="store_true", help=argparse.SUPPRESS)
-    mo = sub.add_parser("movil", help="Enseña un QR para conectar un móvil (pide tu contraseña)")
-    mo.add_argument("--port", type=int, help="Por defecto, el de la config (8790)")
+    mo = sub.add_parser(
+        "movil", help=i18n.t("Enseña un QR para conectar un móvil (pide tu contraseña)")
+    )
+    mo.add_argument("--port", type=int, help=i18n.t("Por defecto, el de la config (8790)"))
     cli_tablero.registrar(sub)
     objetivos_cli.registrar(sub)
-    sub.add_parser("proyectos", help="El id y el nombre de tus proyectos, en JSON")
+    sub.add_parser("proyectos", help=i18n.t("El id y el nombre de tus proyectos, en JSON"))
     coste.registrar(sub)
     consumo_cli.registrar(sub)
     plugins_cli.registrar(sub)
@@ -112,8 +125,6 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _t(texto: str, *huecos: object) -> str:
-    from bandeja import i18n
-
     return i18n.t(texto).format(*huecos)
 
 
@@ -248,6 +259,8 @@ async def _llamar(fn: Any, *args: Any) -> None:
 
 
 TELEMETRIA_CADA_S = 900
+CONSUMO_CADA_S = 3600
+CONSUMO_SIN_ACCESO_S = 24 * 3600
 
 
 def _telemetria_arranque(tel: Any) -> None:
@@ -261,6 +274,19 @@ async def _bucle_telemetria(tel: Any) -> None:
         with contextlib.suppress(Exception):
             await asyncio.to_thread(tel.enviar)
         await asyncio.sleep(TELEMETRIA_CADA_S)
+
+
+async def _bucle_consumo(cuentas: Any, push: Any) -> None:
+    """Cada hora, con la cuenta vinculada: avisa al móvil si el acceso por la web del servicio se
+    acerca a su tope diario. Si el servicio dice que no es para esta cuenta, vuelve a preguntar al
+    día siguiente: puede encenderse (o vincularse otra cuenta) sin reiniciar."""
+    espera = CONSUMO_CADA_S
+    while True:
+        await asyncio.sleep(espera)
+        espera = CONSUMO_CADA_S
+        with contextlib.suppress(Exception):  # sin red o sin servicio: a la hora siguiente
+            if not await asyncio.to_thread(cuentas.avisar_consumo, push.avisar):
+                espera = CONSUMO_SIN_ACCESO_S
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -300,6 +326,7 @@ def servir(
     from bandeja.acceso import Acceso, SistemaReal
     from bandeja.app import crear_app, push_defecto
     from bandeja.auth import Auth
+    from bandeja.cuentas import Cuentas
     from bandeja.extensiones import Nucleo, registro_de
     from bandeja.planificador import bucle
     from bandeja.runner import Runner
@@ -311,7 +338,9 @@ def servir(
 
     logging.basicConfig(level=nivel_log.upper(), format="%(asctime)s %(name)s %(message)s")
     if not cfg.auth_path.is_file():
-        return _error(f"no hay usuario ({cfg.auth_path}); créalo con `bandeja usuario <nombre>`")
+        nombre = "<name>" if cfg.idioma == "en" else "<nombre>"
+        falta = "no hay usuario ({0}); créalo con `bandeja usuario {1}`"
+        return _error(_t(falta, cfg.auth_path, nombre))
     if cfg.terminal:
         from bandeja.terminal import extension as terminal
 
@@ -325,6 +354,7 @@ def servir(
     titulador = Titulador(store, runner.claude_bin)
     auth = Auth(cfg.auth_path)
     nucleo = Nucleo(store=store, cfg=cfg, runner=runner, registro=registro)
+    cuentas = Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     tel = Telemetria(cfg.data_dir)  # Apagada hasta que la persona la activa
     nucleo.extra["sondeo_uso"] = (
         sondeo.lanzar
@@ -353,16 +383,17 @@ def servir(
         log.info("runs tras el reinicio: %s", await runner.recover())
         rellenadas = runner.rellenar_actividad()  # Una vez, las de antes
         if rellenadas:
-            log.info("último mensaje rellenado en %d conversaciones", rellenadas)
+            log.info(_t("último mensaje rellenado en %d conversaciones"), rellenadas)
         migradas = sesiones.migrar(store, datetime.now(UTC))  # Una vez, las de antes
         if migradas:
-            log.info("automáticas y vistas migradas en %d conversaciones", migradas)
+            log.info(_t("automáticas y vistas migradas en %d conversaciones"), migradas)
         for e in registro.extensiones:
             await _llamar(e.al_arrancar, nucleo)
         tarea = asyncio.create_task(bucle(nucleo))
         avisos = asyncio.create_task(bucle_push(push, store))  # Con el móvil bloqueado
         await asyncio.to_thread(_telemetria_arranque, tel)
         envios = asyncio.create_task(_bucle_telemetria(tel))
+        consumo = asyncio.create_task(_bucle_consumo(cuentas, push))
         # Los errores que nadie cuenta: solo dónde y de qué tipo, y solo con el sí (`errores.py`).
         errores.marcar_extensiones(registro.extensiones)
         quitar_errores = errores.instalar(tel.error)
@@ -373,6 +404,7 @@ def servir(
             tarea.cancel()
             avisos.cancel()
             envios.cancel()
+            consumo.cancel()
             for e in registro.extensiones:
                 with contextlib.suppress(Exception):
                     await _llamar(e.al_parar, nucleo)
@@ -384,6 +416,7 @@ def servir(
         auth,
         cfg,
         static_dir=WEB,
+        cuentas=cuentas,
         usuario=str(datos["usuario"]),
         lifespan=lifespan,
         sondeo_uso=sondeo.lanzar,
@@ -406,7 +439,23 @@ def servir(
     return 0
 
 
+def _fijar_idioma(argv: Sequence[str]) -> None:
+    """Antes de montar el `argparse`: la ayuda y los mensajes salen en el idioma de la
+    instalación. Sin config solo se decide para la ayuda (`init` y `doctor` lo hacen ellos)."""
+    from bandeja.config import ruta_config
+
+    previo = argparse.ArgumentParser(add_help=False)
+    previo.add_argument("--config", type=Path)
+    ruta = (previo.parse_known_args(argv)[0].config or ruta_config()).expanduser().resolve()
+    if ruta.exists() or not argv or {"-h", "--help"} & set(argv):
+        from bandeja import instalar
+
+        instalar.fijar_idioma(ruta)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    _fijar_idioma(argv)
     args = _parser().parse_args(argv)
     if args.config:  # `bandeja tablero` y los runs leen la misma config
         os.environ["BANDEJA_CONFIG"] = str(args.config.expanduser().resolve())

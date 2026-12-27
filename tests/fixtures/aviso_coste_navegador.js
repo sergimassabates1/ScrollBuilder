@@ -34,11 +34,13 @@ const [base, carpeta] = process.argv.slice(3);
       await foto({ corto: "fable", sonnet: "sonnet", largo: "opus" }[id]);
     }
     await p.click(".c-opciones > summary");
+    await p.click(".c-concreto > summary");
     await p.waitForSelector(".c-mult");
     o.chips = await p.$$eval('.c-modelos [data-modelo]', (bs) => Object.fromEntries(bs.filter((x) => !x.dataset.modelo.includes("/")).map((x) => [x.dataset.modelo, x.textContent])));
     o.menuDentro = await p.$eval(".c-opciones-menu", (m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; });
     await foto("selector");
-    await p.click(".c-opciones > summary");
+    if (movil) await p.mouse.click(20, 20); // el fondo de la hoja la cierra
+    else await p.click(".c-opciones > summary");
     await p.fill(".c-form textarea", "Sigue");
     await p.click(".c-enviar");
     await p.waitForFunction(() => document.querySelector(".c-form textarea").value === "");

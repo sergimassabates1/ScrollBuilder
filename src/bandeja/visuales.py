@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from bandeja import i18n
 from bandeja.config import dir_datos
 from bandeja.preguntas import ORIGEN_EN_RESPUESTA, SERVIDOR
 
@@ -106,80 +107,91 @@ _ID = re.compile(r"^[0-9a-f]{32}$")
 ID_EN_RESPUESTA = re.compile(r"\(visual ([0-9a-f]{32})\)")
 _PERMITIDAS = ", ".join(sorted(TIPOS))
 # La línea de la respuesta de `mostrar` cuando la petición de nota cumple la regla.
-PIDE_NOTA_EN_RESPUESTA = re.compile(r"^Nota pedida al usuario: (.{1,90})$", re.MULTILINE)
-
-RESPUESTA_URL = (
-    "Enlace enviado al usuario en la bandeja: lo ve como una tarjeta en el chat. No hace falta "
-    "repetir la URL en tu respuesta."
+PIDE_NOTA_EN_RESPUESTA = re.compile(
+    r"^(?:Nota pedida al usuario|Rating requested from the user): (.{1,90})$", re.MULTILINE
 )
 
-DESCRIPCION = (
-    "Enseña al usuario en la bandeja (su chat del móvil y del ordenador) algo que debe ver: una "
-    "imagen o captura (png, jpg, gif, webp, svg), un vídeo (mp4, webm), un PDF o un HTML "
-    "autocontenido, o una URL (http/https). Le sale como una tarjeta en el chat, que puede abrir a "
-    "pantalla completa. Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
-    "una demo, "
-    "haz una captura y enséñala; un HTML autocontenido se enseña tal cual (se abre aislado y no "
-    "carga nada de internet). Pasa `ruta` (un fichero de tus carpetas de "
-    f"trabajo, hasta {TAMANO_MAX // (1024 * 1024)} MB) o `url`, nunca las dos, y `para`: «mirar» "
-    "solo si el usuario tiene que verlo para juzgar o decidir algo (le sale en el Feed); «prueba» "
-    "si es la evidencia de que algo funciona (antes y después, otro tamaño, un test): se queda en "
-    "esta conversación y no le interrumpe. El `titulo` nombra lo que se ve en palabras de "
-    f"persona (hasta {TITULO_CORTO_MAX} caracteres), sin códigos de tarea ni medidas, y la `nota`, "
-    f"si ayuda, es una frase (hasta {NOTA_CORTA_MAX}) con qué mirar y qué esperas del usuario, no "
-    "cómo lo hiciste. Una imagen lleva siempre su `origen`: "
-    "`captura` (captura de pantalla de un programa o de una web) o `dibujo` (boceto, diagrama o "
-    "render hecho con código); las que generó `imaginar` salen solas como «generada». El usuario "
-    "lo ve en una etiqueta y juzga distinto una captura (lo que hay) que un concepto (lo que "
-    "podría haber). Se guarda una copia: si cambias el fichero, vuelve a llamarla. También vale "
-    "desde un subagente."
+RESPUESTA_URL = i18n.t(
+    "Enlace enviado al usuario en la bandeja: lo ve como una tarjeta en el chat. "
+    "No hace falta repetir la URL en tu respuesta."
 )
+
+DESCRIPCION = i18n.t(
+    "Enseña al usuario en la bandeja (su chat del móvil y del ordenador) algo "
+    "que debe ver: una imagen o captura (png, jpg, gif, webp, svg), un vídeo "
+    "(mp4, webm), un PDF o un HTML autocontenido, o una URL (http/https). Le "
+    "sale como una tarjeta en el chat, que puede abrir a pantalla completa. "
+    "Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
+    "una demo, haz una captura y enséñala; un HTML autocontenido se enseña tal "
+    "cual (se abre aislado y no carga nada de internet). Pasa `ruta` (un fichero "
+    "de tus carpetas de trabajo, hasta {0} MB) o `url`, nunca las dos, y `para`: "
+    "«mirar» solo si el usuario tiene que verlo para juzgar o decidir algo (le "
+    "sale en el Feed); «prueba» si es la evidencia de que algo funciona (antes y "
+    "después, otro tamaño, un test): se queda en esta conversación y no le "
+    "interrumpe. El `titulo` nombra lo que se ve en palabras de persona (hasta "
+    "{1} caracteres), sin códigos de tarea ni medidas, y la `nota`, si ayuda, es "
+    "una frase (hasta {2}) con qué mirar y qué esperas del usuario, no cómo lo "
+    "hiciste. Una imagen lleva siempre su `origen`: `captura` (captura de "
+    "pantalla de un programa o de una web) o `dibujo` (boceto, diagrama o render "
+    "hecho con código); las que generó `imaginar` salen solas como «generada». "
+    "El usuario lo ve en una etiqueta y juzga distinto una captura (lo que hay) "
+    "que un concepto (lo que podría haber). Se guarda una copia: si cambias el "
+    "fichero, vuelve a llamarla. También vale desde un subagente."
+).format(TAMANO_MAX // (1024 * 1024), TITULO_CORTO_MAX, NOTA_CORTA_MAX)
 
 ESQUEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "ruta": {
             "type": "string",
-            "description": f"Fichero, absoluto o desde el cwd. Extensiones: {_PERMITIDAS}.",
+            "description": i18n.t("Fichero, absoluto o desde el cwd. Extensiones: {0}.").format(
+                _PERMITIDAS
+            ),
         },
-        "url": {"type": "string", "description": "URL http o https (en vez de `ruta`)."},
+        "url": {"type": "string", "description": i18n.t("URL http o https (en vez de `ruta`).")},
         "titulo": {
             "type": "string",
             "maxLength": TITULO_CORTO_MAX,
-            "description": "Qué se ve, en una línea, sin códigos de tarea ni medidas.",
+            "description": i18n.t("Qué se ve, en una línea, sin códigos de tarea ni medidas."),
         },
         "para": {
             "type": "string",
             "enum": list(PARA),
             "description": (
-                "«mirar»: el usuario tiene que juzgarlo (sale en su Feed). «prueba»: evidencia "
-                "de que funciona (solo en esta conversación)."
+                i18n.t(
+                    "«mirar»: el usuario tiene que juzgarlo (sale en su Feed). «prueba»: "
+                    "evidencia de que funciona (solo en esta conversación)."
+                )
             ),
         },
         "origen": {
             "type": "string",
             "enum": list(ORIGENES_DECLARABLES),
             "description": (
-                "Obligatorio en una imagen que no generó `imaginar`: «captura» (captura de "
-                "pantalla de un programa o web real) o «dibujo» (boceto, diagrama o render hecho "
-                "con código). No hace falta en vídeo, PDF, HTML ni URL."
+                i18n.t(
+                    "Obligatorio en una imagen que no generó `imaginar`: «captura» (captura de "
+                    "pantalla de un programa o web real) o «dibujo» (boceto, diagrama o render "
+                    "hecho con código). No hace falta en vídeo, PDF, HTML ni URL."
+                )
             ),
         },
         "nota": {
             "type": "string",
             "maxLength": NOTA_CORTA_MAX,
-            "description": "Opcional: una línea con qué debe mirar el usuario.",
+            "description": i18n.t("Opcional: una línea con qué debe mirar el usuario."),
         },
         "pedir_nota": {
             "type": "string",
             "maxLength": MOTIVO_NOTA_MAX,
             "description": (
-                "Opcional: pide al usuario que valore (👍 o 👎) esto, y por qué te sirve su "
-                f"nota para decidir algo concreto (máximo {MOTIVO_NOTA_MAX} caracteres). Solo "
-                "si es la primera vez que usas este formato o enfoque, o una elección de gusto "
-                "que cambiaría tu siguiente entrega. Sin motivo no se pide. Hay un tope de "
-                "peticiones y ninguna si el usuario ya valoró algo parecido hace poco: si no se "
-                "cumple, se enseña igual sin pedir la nota."
+                i18n.t(
+                    "Opcional: pide al usuario que valore (👍 o 👎) esto, y por qué te sirve su "
+                    "nota para decidir algo concreto (máximo {0} caracteres). Solo si es la "
+                    "primera vez que usas este formato o enfoque, o una elección de gusto que "
+                    "cambiaría tu siguiente entrega. Sin motivo no se pide. Hay un tope de "
+                    "peticiones y ninguna si el usuario ya valoró algo parecido hace poco: si no "
+                    "se cumple, se enseña igual sin pedir la nota."
+                ).format(MOTIVO_NOTA_MAX)
             ),
         },
     },
@@ -203,14 +215,18 @@ def _una_linea(valor: Any, donde: str, maximo: int, *, obligatorio: bool) -> str
     if valor is None and not obligatorio:
         return ""
     if not isinstance(valor, str):
-        raise VisualInvalido(f"`{donde}` debe ser un texto")
+        raise VisualInvalido(i18n.t("`{0}` debe ser un texto").format(donde))
     limpio = valor.strip()
     if obligatorio and not limpio:
-        raise VisualInvalido(f"`{donde}` no puede estar vacío")
+        raise VisualInvalido(i18n.t("`{0}` no puede estar vacío").format(donde))
     if len(limpio) > maximo:
-        raise VisualInvalido(f"`{donde}` supera {maximo} caracteres ({len(limpio)})")
+        raise VisualInvalido(
+            i18n.t("`{0}` supera {1} caracteres ({2})").format(donde, maximo, len(limpio))
+        )
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in limpio):
-        raise VisualInvalido(f"`{donde}` no puede llevar saltos de línea ni caracteres de control")
+        raise VisualInvalido(
+            i18n.t("`{0}` no puede llevar saltos de línea ni caracteres de control").format(donde)
+        )
     return limpio
 
 
@@ -221,26 +237,28 @@ def _ext(nombre: str) -> str:
 
 def _url(valor: Any) -> str:
     if not isinstance(valor, str) or not valor.strip():
-        raise VisualInvalido("`url` debe ser un texto no vacío")
+        raise VisualInvalido(i18n.t("`url` debe ser un texto no vacío"))
     url = valor.strip()
     if len(url) > URL_MAX:
-        raise VisualInvalido(f"`url` supera {URL_MAX} caracteres")
+        raise VisualInvalido(i18n.t("`url` supera {0} caracteres").format(URL_MAX))
     if any(c.isspace() or unicodedata.category(c) in ("Cc", "Cf") for c in url):
-        raise VisualInvalido("`url` no puede llevar espacios ni caracteres de control")
+        raise VisualInvalido(i18n.t("`url` no puede llevar espacios ni caracteres de control"))
     partes = urlsplit(url)
     if partes.scheme.lower() not in ("http", "https") or not partes.hostname:
-        raise VisualInvalido("`url` debe empezar por http:// o https:// y llevar un dominio")
+        raise VisualInvalido(
+            i18n.t("`url` debe empezar por http:// o https:// y llevar un dominio")
+        )
     return url
 
 
 def _ruta(valor: Any) -> str:
     if not isinstance(valor, str) or not valor.strip():
-        raise VisualInvalido("`ruta` debe ser un texto no vacío")
+        raise VisualInvalido(i18n.t("`ruta` debe ser un texto no vacío"))
     ruta = valor.strip()
     if len(ruta) > RUTA_MAX or "\x00" in ruta:
-        raise VisualInvalido("`ruta` inválida")
+        raise VisualInvalido(i18n.t("`ruta` inválida"))
     if _ext(ruta.rsplit("/", 1)[-1]) not in TIPOS:
-        raise VisualInvalido(f"extensión no permitida; vale: {_PERMITIDAS}")
+        raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
     return ruta
 
 
@@ -249,16 +267,18 @@ def validar(entrada: Any) -> dict[str, str]:
     Aquí `para` es opcional y valen los topes largos: también relee lo enseñado antes de ellos.
     Lo que se exige a una llamada nueva está en `exigir_demo`."""
     if not isinstance(entrada, dict):
-        raise VisualInvalido("los argumentos deben ser un objeto con `ruta` o `url` y `titulo`")
+        raise VisualInvalido(
+            i18n.t("los argumentos deben ser un objeto con `ruta` o `url` y `titulo`")
+        )
     tiene_ruta, tiene_url = entrada.get("ruta") is not None, entrada.get("url") is not None
     if tiene_ruta == tiene_url:
-        raise VisualInvalido("pasa ruta o url (una de las dos)")
+        raise VisualInvalido(i18n.t("pasa ruta o url (una de las dos)"))
     fuente = {"ruta": _ruta(entrada["ruta"])} if tiene_ruta else {"url": _url(entrada["url"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
     origen = origen_declarado(entrada.get("origen"), "origen")
     para = entrada.get("para")
     if para is not None and para not in PARA:
-        raise VisualInvalido(f"`para` debe ser una de: {', '.join(PARA)}")
+        raise VisualInvalido(i18n.t("`para` debe ser una de: {0}").format(", ".join(PARA)))
     return {
         **fuente,
         "titulo": _una_linea(entrada.get("titulo"), "titulo", TITULO_MAX, obligatorio=True),
@@ -274,20 +294,28 @@ def exigir_demo(validado: dict[str, str]) -> None:
     un título y una nota que se entiendan sin conocer el trabajo."""
     if "para" not in validado:
         raise VisualInvalido(
-            "falta `para`: «mirar» (el usuario tiene que juzgarlo y sale en su Feed) o «prueba» "
-            "(evidencia de que funciona, solo en esta conversación)"
+            i18n.t(
+                "falta `para`: «mirar» (el usuario tiene que juzgarlo y sale en su Feed) o "
+                "«prueba» (evidencia de que funciona, solo en esta conversación)"
+            )
         )
     if validado.get("pedir_nota") and validado["para"] != "mirar":
-        raise VisualInvalido("`pedir_nota` solo va con `para`: «mirar»")
+        raise VisualInvalido(i18n.t("`pedir_nota` solo va con `para`: «mirar»"))
     titulo, nota = validado["titulo"], validado["nota"]
     if len(titulo) > TITULO_CORTO_MAX:
-        raise VisualInvalido(f"`titulo` supera {TITULO_CORTO_MAX} caracteres ({len(titulo)})")
+        raise VisualInvalido(
+            i18n.t("`titulo` supera {0} caracteres ({1})").format(TITULO_CORTO_MAX, len(titulo))
+        )
     if len(nota) > NOTA_CORTA_MAX:
-        raise VisualInvalido(f"`nota` supera {NOTA_CORTA_MAX} caracteres ({len(nota)})")
+        raise VisualInvalido(
+            i18n.t("`nota` supera {0} caracteres ({1})").format(NOTA_CORTA_MAX, len(nota))
+        )
     if hallado := _CODIGO.search(titulo) or _MEDIDA.search(titulo):
         raise VisualInvalido(
-            f"`titulo` lleva un código o una medida («{hallado.group(0)}»): nombra lo que se ve "
-            "en palabras de persona; si el dato importa, va en `nota`"
+            i18n.t(
+                "`titulo` lleva un código o una medida («{0}»): nombra lo que se ve en "
+                "palabras de persona; si el dato importa, va en `nota`"
+            ).format(hallado.group(0))
         )
 
 
@@ -298,8 +326,9 @@ def origen_declarado(valor: Any, donde: str) -> str | None:
         return None
     if valor not in ORIGENES_DECLARABLES:
         raise VisualInvalido(
-            f"`{donde}` debe ser una de: {', '.join(ORIGENES_DECLARABLES)} "
-            "(«generada» la pone `imaginar` sola)"
+            i18n.t("`{0}` debe ser una de: {1} («generada» la pone `imaginar` sola)").format(
+                donde, ", ".join(ORIGENES_DECLARABLES)
+            )
         )
     return str(valor)
 
@@ -410,19 +439,19 @@ def respuesta(meta: dict[str, Any], pedida: str | None = None, rechazo: str | No
     if meta["clase"] == "url":
         texto = RESPUESTA_URL
     else:
-        texto = (
-            f"Mostrado al usuario en la bandeja (visual {meta['id']}): lo ve como una tarjeta en "
-            "el chat. No hace falta repetir la ruta en tu respuesta. Si cambias el fichero, "
-            "vuelve a mostrarlo. Si va con la pregunta de una tarea, pon este id en "
-            "`question.visuales` (lista de ids): el usuario contesta en la Bandeja y solo ahí lo "
-            "verá junto a la pregunta."
-        )
+        texto = i18n.t(
+            "Mostrado al usuario en la bandeja (visual {0}): lo ve como una tarjeta en "
+            "el chat. No hace falta repetir la ruta en tu respuesta. Si cambias el "
+            "fichero, vuelve a mostrarlo. Si va con la pregunta de una tarea, pon este "
+            "id en `question.visuales` (lista de ids): el usuario contesta en la Bandeja "
+            "y solo ahí lo verá junto a la pregunta."
+        ).format(meta["id"])
     if linea := linea_origen(meta):
         texto += f"\n{linea}"
     if pedida:
-        texto += f"\nNota pedida al usuario: {pedida}"
+        texto += i18n.t("\nNota pedida al usuario: {0}").format(pedida)
     elif rechazo:
-        texto += f"\nNo se pidió la nota: {rechazo}. Se ha enseñado igual."
+        texto += i18n.t("\nNo se pidió la nota: {0}. Se ha enseñado igual.").format(rechazo)
     return texto
 
 
@@ -440,22 +469,27 @@ def _abrir(real: Path, raices: Sequence[Path] | None = None) -> int:
     try:
         fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
-        raise VisualInvalido(f"no se puede abrir como fichero: {real.name}") from None
+        raise VisualInvalido(
+            i18n.t("no se puede abrir como fichero: {0}").format(real.name)
+        ) from None
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise VisualInvalido(f"no es un fichero: {real.name}")
+            raise VisualInvalido(i18n.t("no es un fichero: {0}").format(real.name))
         if info.st_nlink != 1:
-            raise VisualInvalido(f"el fichero tiene enlaces duros, no se enseña: {real.name}")
+            raise VisualInvalido(
+                i18n.t("el fichero tiene enlaces duros, no se enseña: {0}").format(real.name)
+            )
         if raices is not None:
             try:
                 abierto = Path(os.readlink(f"/proc/self/fd/{fd}"))
             except OSError:  # sin /proc no se puede comprobar: se rechaza
-                raise VisualInvalido("no se puede comprobar el fichero abierto") from None
+                raise VisualInvalido(i18n.t("no se puede comprobar el fichero abierto")) from None
             if not any(abierto == r or abierto.is_relative_to(r) for r in raices):
                 raise VisualInvalido(
-                    f"fuera de las carpetas permitidas (repos, worktrees, datos y /tmp): "
-                    f"{real.name}"
+                    i18n.t(
+                        "fuera de las carpetas permitidas (repos, worktrees, datos y /tmp): {0}"
+                    ).format(real.name)
                 )
         return fd
     except BaseException:
@@ -496,27 +530,31 @@ class Visuales:
         try:
             real = ruta.resolve()  # sigue los enlaces: se juzga el destino real
         except (OSError, RuntimeError):
-            raise VisualInvalido(f"no existe: {texto}") from None
+            raise VisualInvalido(i18n.t("no existe: {0}").format(texto)) from None
         # Antes que mirar si existe: de lo que está fuera de las carpetas, ni eso se cuenta.
         if not self._permitida(real):
             raise VisualInvalido(
-                f"fuera de las carpetas permitidas (repos, worktrees, datos y /tmp): {texto}"
+                i18n.t(
+                    "fuera de las carpetas permitidas (repos, worktrees, datos y /tmp): {0}"
+                ).format(texto)
             )
         if not real.exists():
-            raise VisualInvalido(f"no existe: {texto}")
+            raise VisualInvalido(i18n.t("no existe: {0}").format(texto))
         if _ext(real.name) not in TIPOS:
-            raise VisualInvalido(f"extensión no permitida; vale: {_PERMITIDAS}")
+            raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
         if not real.is_file():
-            raise VisualInvalido(f"no es un fichero: {texto}")
+            raise VisualInvalido(i18n.t("no es un fichero: {0}").format(texto))
         fd = _abrir(real, self.raices)  # enlace duro, intercambio o tubería: antes de copiar nada
         try:
             tamano = os.fstat(fd).st_size
         finally:
             os.close(fd)
         if tamano > TAMANO_MAX:
-            raise VisualInvalido(f"el fichero supera {TAMANO_MAX // (1024 * 1024)} MB")
+            raise VisualInvalido(
+                i18n.t("el fichero supera {0} MB").format(TAMANO_MAX // (1024 * 1024))
+            )
         if tamano == 0:
-            raise VisualInvalido("fichero vacío")
+            raise VisualInvalido(i18n.t("fichero vacío"))
         return real
 
     def guardar_fichero(
@@ -536,20 +574,24 @@ class Visuales:
         que sigue dentro de las carpetas permitidas."""
         ext = _ext(real.name)
         if ext not in TIPOS:
-            raise VisualInvalido(f"extensión no permitida; vale: {_PERMITIDAS}")
+            raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
         modelo = _origen_generada(real) if TIPOS[ext][1] == "imagen" else None
         if modelo is not None:  # la hizo `imaginar`: manda eso, no lo que declare quien la enseña
             origen = ORIGEN_GENERADA
         elif exigir_origen and TIPOS[ext][1] == "imagen" and origen is None:
             raise VisualInvalido(
-                f"falta `{campo_origen}`: «captura» (de un programa o web real) o «dibujo» "
-                "(boceto o render hecho con código)"
+                i18n.t(
+                    "falta `{0}`: «captura» (de un programa o web real) o «dibujo» (boceto o "
+                    "render hecho con código)"
+                ).format(campo_origen)
             )
         fd = _abrir(real, None if de_confianza else self.raices)
         try:
             tamano = os.fstat(fd).st_size
             if tamano > TAMANO_MAX:
-                raise VisualInvalido(f"el fichero supera {TAMANO_MAX // (1024 * 1024)} MB")
+                raise VisualInvalido(
+                    i18n.t("el fichero supera {0} MB").format(TAMANO_MAX // (1024 * 1024))
+                )
             self.carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._hacer_sitio(tamano)
             vid = uuid.uuid4().hex
@@ -610,7 +652,7 @@ class Visuales:
                 ocupado -= tam
             if ocupado + necesario <= CUOTA_MAX:
                 return
-        raise VisualInvalido("el almacén de visuales está lleno: avisa al usuario")
+        raise VisualInvalido(i18n.t("el almacén de visuales está lleno: avisa al usuario"))
 
     def _copiar(self, origen: int, destino: Path) -> None:
         """Copia desde el descriptor ya comprobado (`_abrir`), con tope: si el fichero crece
@@ -623,7 +665,9 @@ class Visuales:
                 while trozo := os.read(origen, 1024 * 1024):
                     total += len(trozo)
                     if total > TAMANO_MAX:
-                        raise VisualInvalido(f"el fichero supera {TAMANO_MAX // (1024 * 1024)} MB")
+                        raise VisualInvalido(
+                            i18n.t("el fichero supera {0} MB").format(TAMANO_MAX // (1024 * 1024))
+                        )
                     g.write(trozo)
             parcial.rename(destino)
         finally:
@@ -660,11 +704,11 @@ class Visuales:
     def meta(self, vid: str) -> dict[str, Any]:
         """Los datos de un visual con su `ruta` absoluta; KeyError si no existe."""
         if not isinstance(vid, str) or not _ID.match(vid):
-            raise KeyError(f"visual desconocido: {vid}")
+            raise KeyError(i18n.t("visual desconocido: {0}").format(vid))
         try:
             meta = json.loads(self._ruta_meta(vid).read_text("utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
-            raise KeyError(f"visual desconocido: {vid}") from None
+            raise KeyError(i18n.t("visual desconocido: {0}").format(vid)) from None
         ruta = self.carpeta / str(meta.get("fichero") or "")
         ext = _ext(ruta.name)
         if (
@@ -673,14 +717,14 @@ class Visuales:
             or not ruta.name.startswith(vid)
             or not ruta.is_file()
         ):
-            raise KeyError(f"visual desconocido: {vid}")
+            raise KeyError(i18n.t("visual desconocido: {0}").format(vid))
         tipo, clase = TIPOS[ext]  # el tipo con que se sirve sale de la extensión, no del meta
         return {**self.publico(meta), "tipo": tipo, "clase": clase, "ruta": str(ruta)}
 
     def vista(self, vid: str) -> Path:
         """La vista previa (PNG) de un PDF; KeyError si no la hay."""
         if self.meta(vid)["clase"] != "pdf" or not self._ruta_vista(vid).is_file():
-            raise KeyError(f"sin vista previa: {vid}")
+            raise KeyError(i18n.t("sin vista previa: {0}").format(vid))
         return self._ruta_vista(vid)
 
     def paginas(self, vid: str) -> dict[str, Any]:
@@ -689,7 +733,7 @@ class Visuales:
         meta = self.meta(vid)
         pdfinfo = shutil.which("pdfinfo")
         if meta["clase"] != "pdf" or pdfinfo is None:
-            raise KeyError(f"sin páginas: {vid}")
+            raise KeyError(i18n.t("sin páginas: {0}").format(vid))
         try:
             salida = subprocess.run(
                 [pdfinfo, "-f", "1", "-l", str(PAGINAS_MAX), meta["ruta"]],
@@ -699,7 +743,7 @@ class Visuales:
                 check=True,
             ).stdout.decode("utf-8", "replace")
         except (OSError, subprocess.SubprocessError):
-            raise KeyError(f"sin páginas: {vid}") from None
+            raise KeyError(i18n.t("sin páginas: {0}").format(vid)) from None
         total = re.search(r"^Pages:\s+(\d+)", salida, re.MULTILINE)
         tamanos: dict[int, list[float]] = {}
         for n, dato, a, b in _TAMANO_PAGINA.findall(salida):
@@ -709,7 +753,7 @@ class Visuales:
                 tamanos[int(n)].reverse()
         lista = [t for _, t in sorted(tamanos.items()) if min(t) > 0]
         if total is None or not lista or len(lista) != len(tamanos):
-            raise KeyError(f"sin páginas: {vid}")
+            raise KeyError(i18n.t("sin páginas: {0}").format(vid))
         return {"total": int(total[1]), "paginas": lista}
 
     def pagina(self, vid: str, n: int) -> Path:
@@ -717,13 +761,13 @@ class Visuales:
         guarda junto al visual (se borra con él); KeyError si no existe."""
         meta = self.meta(vid)
         if meta["clase"] != "pdf" or not 1 <= n <= PAGINAS_MAX:
-            raise KeyError(f"sin página {n}: {vid}")
+            raise KeyError(i18n.t("sin página {0}: {1}").format(n, vid))
         destino = self.carpeta / f"{vid}.p{n}.jpg"
         pdftoppm = shutil.which("pdftoppm")
         if destino.is_file():
             return destino
         if pdftoppm is None:
-            raise KeyError(f"sin página {n}: {vid}")
+            raise KeyError(i18n.t("sin página {0}: {1}").format(n, vid))
         # Nombre propio por petición: dos a la vez no se pisan y nadie lee una a medias.
         base = self.carpeta / f"{vid}.p{n}-{uuid.uuid4().hex}"
         parcial = base.with_name(base.name + ".jpg")
@@ -744,7 +788,7 @@ class Visuales:
             parcial.chmod(0o600)
             parcial.rename(destino)
         except (OSError, subprocess.SubprocessError):
-            raise KeyError(f"sin página {n}: {vid}") from None
+            raise KeyError(i18n.t("sin página {0}: {1}").format(n, vid)) from None
         finally:
             parcial.unlink(missing_ok=True)
         return destino

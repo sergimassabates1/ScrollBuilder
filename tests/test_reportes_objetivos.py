@@ -483,3 +483,31 @@ def test_solo_se_descarta_lo_que_da_por_cumplido_un_objetivo_abierto(
     datos = {"hechoTotal": 3, "hecho": [], "espera": [], "objetivos": [web] + [tienda] * cumplidos}
     material = reportes.material("Demo", datos)
     assert (reportes.leer_frases(json.dumps({"titular": frase}), material)[0] == frase) is sale
+
+
+def test_lo_que_se_abre_solo_lee_enteros_los_runs_del_periodo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "t.db")
+    store.set("sessions", "s1", {"scope": "demo"}, None)
+    for rid, dia in (("r3", "2026-06-10"), ("r1", "2026-06-10"), ("r2", "2026-05-01")):
+        url = {"clase": "url", "url": f"https://ejemplo.com/{rid}", "titulo": rid}
+        store.set(
+            "runs",
+            rid,
+            {"session": "s1", "createdAt": f"{dia}T10:00:00Z", "steps": [{"visual": url}]},
+            None,
+        )
+    leidos: list[str] = []
+    get = store.get
+
+    def apunta(coll: str, doc_id: str) -> Any:
+        if coll == "runs":
+            leidos.append(doc_id)
+        return get(coll, doc_id)
+
+    monkeypatch.setattr(store, "get", apunta)
+    dia = date(2026, 6, 10)
+    datos = reportes.recoger(store, "demo", dia, dia, AHORA, lambda _: None)
+    assert [v["titulo"] for v in datos["ver"]] == ["r1", "r3"]
+    assert leidos == ["r1", "r3"]

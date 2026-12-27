@@ -29,7 +29,9 @@ ABIERTAS = ("frontier", "pending", "running", "blocked-question")
 def _titulo(valor: Any) -> str:
     titulo = " ".join(str(valor or "").split())
     if not titulo or len(titulo) > TITULO_MAX:
-        raise ValueError(f"el objetivo necesita un título de hasta {TITULO_MAX} caracteres")
+        raise ValueError(
+            i18n.t("el objetivo necesita un título de hasta {0} caracteres").format(TITULO_MAX)
+        )
     return titulo
 
 
@@ -119,13 +121,13 @@ def arbol(store: Store, scope: str) -> dict[str, Any]:
 def _del_proyecto(store: Store, gid: Any, scope: str) -> Doc:
     doc = store.get(COLECCION, gid) if isinstance(gid, str) and gid else None
     if doc is None or doc["data"].get("scope") != scope or not modelo.es_objetivo(doc["data"]):
-        raise ValueError("ese objetivo no es de este proyecto")
+        raise ValueError(i18n.t("ese objetivo no es de este proyecto"))
     return doc
 
 
 def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = None) -> str:
     if horizonte not in HORIZONTES:
-        raise ValueError("el horizonte es «destino», «mes», «semana» o «dia»")
+        raise ValueError(i18n.t("el horizonte es «destino», «mes», «semana» o «dia»"))
     data: dict[str, Any] = {
         "scope": scope,
         "title": _titulo(titulo),
@@ -137,7 +139,7 @@ def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = No
     if padre:
         p = _del_proyecto(store, padre, scope)
         if not _mas_largo(p["data"], horizonte):
-            raise ValueError("un objetivo solo cuelga de otro más largo")
+            raise ValueError(i18n.t("un objetivo solo cuelga de otro más largo"))
         data["parent"] = padre
     gid = f"obj-{secrets.token_hex(4)}"
     _escribir(store, gid, data, None)
@@ -154,12 +156,12 @@ def cambiar(store: Store, gid: str, cambios: Mapping[str, Any], version: int) ->
         patch["title"] = _titulo(cambios["title"])
     if "status" in cambios:
         if cambios["status"] not in ESTADOS:
-            raise ValueError(f"el estado es uno de: {', '.join(ESTADOS)}")
+            raise ValueError(i18n.t("el estado es uno de: {0}").format(", ".join(ESTADOS)))
         patch["status"] = cambios["status"]
         # La vista de cada proyecto no mira `status`: `oculto` es lo que la hace dejar de salir.
         patch["oculto"] = True if cambios["status"] == "abandonado" else None
     if not patch:
-        raise ValueError("no hay nada que cambiar")
+        raise ValueError(i18n.t("no hay nada que cambiar"))
     _escribir(store, gid, patch, version)
 
 
@@ -175,7 +177,11 @@ def colgar(store: Store, tid: str, gid: Any) -> None:
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         patch = {
             "goal": gid if gid is not None else {DELETE: True},
-            "lastAction": {"at": at, "by": "yo", "summary": "Objetivo cambiado desde la bandeja"},
+            "lastAction": {
+                "at": at,
+                "by": "yo",
+                "summary": i18n.t("Objetivo cambiado desde la bandeja"),
+            },
         }
         try:
             store.update("tasks", tid, patch, doc["version"])

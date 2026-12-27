@@ -161,7 +161,7 @@ def _pleno(pregunta: dict[str, Any]) -> str:
         for o in pregunta.get("options") or []
     ]
     enunciado = str(pregunta.get("question") or pregunta.get("text") or "")
-    return enunciado + " · Opciones: " + " / ".join(opciones)
+    return enunciado + i18n.t(" · Opciones: ") + " / ".join(opciones)
 
 
 def _fecha(valor: Any) -> datetime | None:
@@ -282,15 +282,21 @@ def _la_misma(store: Store, claude_bin: str, nueva: str, abiertas: list[str]) ->
 
     lista = "\n".join(f"{i}. {texto}" for i, texto in enumerate(abiertas, 1))
     try:
-        n = int(juzga(GUIA, f"<nueva>\n{nueva}\n</nueva>\n<esperan>\n{lista}\n</esperan>")["misma"])
+        n = int(
+            juzga(i18n.t(GUIA), f"<nueva>\n{nueva}\n</nueva>\n<esperan>\n{lista}\n</esperan>")[
+                "misma"
+            ]
+        )
         if not 0 < n <= len(abiertas):
             return 0
         # Callar una pregunta legítima es lo peor: se frena solo si, a solas y buscando la
         # diferencia, tampoco la encuentra.
         par = f"<a>\n{abiertas[n - 1]}\n</a>\n<b>\n{nueva}\n</b>"
-        return n if juzga(CONFIRMA, par)["misma"] is True else 0
+        return n if juzga(i18n.t(CONFIRMA), par)["misma"] is True else 0
     except Exception:
-        log.warning("repetidas: el modelo no contestó bien; la pregunta sale", exc_info=True)
+        log.warning(
+            i18n.t("repetidas: el modelo no contestó bien; la pregunta sale"), exc_info=True
+        )
         return 0
 
 
@@ -379,7 +385,7 @@ def comprobar_escritura(store: Store, writes: list[Any]) -> None:
         try:
             aviso = _por_los_ganchos(store, tid, despues, q)
         except Exception:
-            log.exception("repetidas: no se pudo comprobar %s", tid)
+            log.exception(i18n.t("repetidas: no se pudo comprobar %s"), tid)
             continue
         if aviso:
             raise ValueError(aviso)
