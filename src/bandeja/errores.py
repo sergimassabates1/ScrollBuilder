@@ -95,6 +95,7 @@ MODULOS = (
     "directo",
     "directo_concurrencia",
     "directo_mandos",
+    "directo_semana",
     "directo_web",
     "editar_tarea",
     "editor",
