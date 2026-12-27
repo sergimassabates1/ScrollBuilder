@@ -80,7 +80,7 @@ def volcar(store: Store, out_dir: Path) -> dict[str, int]:
             continue
         carpeta = out_dir / coll
         carpeta.mkdir(parents=True, exist_ok=True)
-        for doc in store.list(coll):
+        for doc in store.list(coll, sin=PRIVADO.get(coll, ())):
             ruta = carpeta / f"{doc['id']}.json"
             datos = _publico(coll, doc["data"])
             texto = json.dumps(datos, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
@@ -111,7 +111,7 @@ def huella(origen: Path | Store) -> str:
             (c, d["id"], _publico(c, d["data"]))
             for c in origen.collections()
             if c not in LOCAL
-            for d in origen.list(c)
+            for d in origen.list(c, sin=PRIVADO.get(c, ()))
         ]
     else:
         docs = [(c, i, json.loads(r.read_text(encoding="utf-8"))) for c, i, r in _ficheros(origen)]

@@ -204,9 +204,13 @@ def _ver(
         for url in _lista(evidencia) or [evidencia]:
             enlace(url, titulo)
     sesiones = [d["id"] for d in store.list("sessions") if d["data"].get("scope") == scope]
-    for run in store.list_in("runs", "session", sesiones):
-        dia = _dia(run["data"].get("createdAt"))
+    # La fecha se mira sin los pasos; después se lee entero solo lo del periodo, de uno en uno.
+    for cabecera in store.list_in("runs", "session", sesiones, sin=("steps",)):
+        dia = _dia(cabecera["data"].get("createdAt"))
         if dia is None or not desde <= dia <= hasta:
+            continue
+        run = store.get("runs", cabecera["id"])
+        if run is None:
             continue
         for f in bandeja.fichas_de_run(run["id"], run["data"]):
             if f["clase"] == "url":

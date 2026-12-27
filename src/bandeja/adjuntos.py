@@ -199,7 +199,7 @@ class Adjuntos:
                 grupos.setdefault(m[1], []).append(f)
         viejos = {a for a in grupos if a not in recientes and not self._usado(a)}
         for coll in store.collections() if viejos else ():
-            for doc in store.list(coll):
+            for doc in store.recorrer(coll):  # los runs enteros no caben a la vez
                 viejos.difference_update(_IDS.findall(json.dumps(doc["data"])))
         borrados = 0
         for aid in viejos:

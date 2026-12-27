@@ -144,14 +144,20 @@ function proponer(semilla) {
     .then(() => { $("estado").textContent = "Mensaje listo arriba, en «Ver mensaje». Léelo y envíalo: la búsqueda puede tardar de unos minutos a un cuarto de hora y los resultados aparecen aquí."; })
     .catch((e) => { $("estado").textContent = "No se pudo preparar: " + e.message; });
 }
-let guardando;
+let guardando, sinGuardar = "";
+// Si no se guarda, se dice: lo escrito sigue en la pantalla.
+function guardarFicha() {
+  return bandeja.guardar({ form: S.form })
+    .then(() => { if ($("estado").textContent === sinGuardar) $("estado").textContent = ""; })
+    .catch(() => { sinGuardar = "No se ha guardado. Copia lo escrito antes de recargar."; $("estado").textContent = sinGuardar; });
+}
 function campo(clave, etiqueta, pista, largo) {
   const n = h(largo ? "textarea" : "input", { maxlength: { que: 600, cliente: 200, donde: 80, conozco: 300 }[clave], placeholder: pista, id: "f-" + clave, disabled: !S.cargado });
   n.value = S.form[clave];
   n.addEventListener("input", () => {
     S.form[clave] = n.value;
     clearTimeout(guardando);
-    guardando = setTimeout(() => bandeja.guardar({ form: S.form }).catch(() => null), 500);
+    guardando = setTimeout(guardarFicha, 500);
   });
   return h("label", {}, etiqueta, n);
 }
@@ -169,7 +175,7 @@ function hondura() {
   const n = h("select", { id: "f-hondo", disabled: !S.cargado },
     h("option", { value: /*id*/"si", selected: S.form.hondo !== "no" }, "A fondo (~15 min, gasta más)"),
     h("option", { value: "no", selected: S.form.hondo === "no" }, "Normal (pocos minutos)"));
-  n.addEventListener("change", () => { S.form.hondo = n.value; bandeja.guardar({ form: S.form }).catch(() => null); });
+  n.addEventListener("change", () => { S.form.hondo = n.value; guardarFicha(); });
   return h("label", {}, "Cuánto buscar", n);
 }
 const sinDatos = () => [h("p", { class: "nota" }, "Aún no hay resultados. Rellena «Buscar», envía el mensaje y aparecerán aquí solos cuando Claude termine."),
