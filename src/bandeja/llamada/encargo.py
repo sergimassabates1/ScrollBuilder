@@ -213,59 +213,60 @@ async def crear_encargo(
     texto = str(body.get("texto") or encargo).strip()[:TEXTO_MAX]
     if not encargo or not texto:
         raise ValueError("falta el encargo")
-    llamada = _llamada(body.get("llamada"))
-    persona = str(body.get("persona") or "").lower()
-    owner = f"{scope}-{persona}" if persona in PERSONAS else owner_de(scope)
-    area = str(body.get("area") or "").lower()
-    if area not in areas.AREAS:  # sin área válida, la de la persona (si la nombró)
-        area = areas.AREA_DE_ROL[persona] if persona in PERSONAS else ""
-    at = iso(ahora)
-    prefijo = prefijo_de(store, scope)
-    tid = ""
-    for _ in range(5):
-        tid = siguiente_id(store, prefijo)
-        datos = {
-            "scope": scope,
-            "title": _titulo(encargo, body.get("titulo")),
-            "desc": (
-                f"{encargo}\n\nCuando lo tengas hecho, ciérrala en `done` con su entregable: "
-                f"dice qué es y dónde verlo.{cierre}"
-            ),
-            "oracle": (
-                "Lo pedido en la llamada (la descripción) está hecho, y el entregable "
-                "dice qué es y dónde verlo, con su evidencia"
-            ),
-            "owner": owner,
-            **({"area": area} if area else {}),
-            "kind": "task",
-            "priority": 2,
-            "labels": ["Voz", *([f"llamada:{llamada}"] if llamada else [])],
-            "source": fuente,
-            "createdAt": at,
-            "updatedAt": at,
-            "status": "running",
-            "blockedBy": [],
-            "startedAt": at,
-            "timeline": [entrada(at, "running", "voz")],
-            "lastAction": {
-                "at": at,
-                "by": "voz",
-                "summary": "Encargo por voz" + (f" (llamada {llamada})" if llamada else ""),
-            },
-        }
+    with store.seguidas():  # la voz espera la respuesta: que cueste poco disco
+        llamada = _llamada(body.get("llamada"))
+        persona = str(body.get("persona") or "").lower()
+        owner = f"{scope}-{persona}" if persona in PERSONAS else owner_de(scope)
+        area = str(body.get("area") or "").lower()
+        if area not in areas.AREAS:  # sin área válida, la de la persona (si la nombró)
+            area = areas.AREA_DE_ROL[persona] if persona in PERSONAS else ""
+        at = iso(ahora)
+        prefijo = prefijo_de(store, scope)
+        tid = ""
+        for _ in range(5):
+            tid = siguiente_id(store, prefijo)
+            datos = {
+                "scope": scope,
+                "title": _titulo(encargo, body.get("titulo")),
+                "desc": (
+                    f"{encargo}\n\nCuando lo tengas hecho, ciérrala en `done` con su entregable: "
+                    f"dice qué es y dónde verlo.{cierre}"
+                ),
+                "oracle": (
+                    "Lo pedido en la llamada (la descripción) está hecho, y el entregable "
+                    "dice qué es y dónde verlo, con su evidencia"
+                ),
+                "owner": owner,
+                **({"area": area} if area else {}),
+                "kind": "task",
+                "priority": 2,
+                "labels": ["Voz", *([f"llamada:{llamada}"] if llamada else [])],
+                "source": fuente,
+                "createdAt": at,
+                "updatedAt": at,
+                "status": "running",
+                "blockedBy": [],
+                "startedAt": at,
+                "timeline": [entrada(at, "running", "voz")],
+                "lastAction": {
+                    "at": at,
+                    "by": "voz",
+                    "summary": "Encargo por voz" + (f" (llamada {llamada})" if llamada else ""),
+                },
+            }
+            try:
+                store.set("tasks", tid, datos, None)
+                break
+            except VersionConflict:
+                tid = ""
+        if not tid:
+            raise RuntimeError("no pude crear la tarea del encargo")
+        anotar_tramo(store, tid, llamada, _segundos(body.get("brief_s")), ahora, brief=True)
         try:
-            store.set("tasks", tid, datos, None)
-            break
-        except VersionConflict:
-            tid = ""
-    if not tid:
-        raise RuntimeError("no pude crear la tarea del encargo")
-    anotar_tramo(store, tid, llamada, _segundos(body.get("brief_s")), ahora, brief=True)
-    try:
-        sid, rid = await bandeja.hablar(store, runner, tid, texto, owner_de=owner_de, nota=nota)
-    except Exception:
-        _cancelar(store, tid, ahora)  # no se pudo lanzar al agente: la tarea no queda huérfana
-        raise
-    sesiones.del_usuario(store, sid, ahora)
-    run = store.get("runs", rid)
+            sid, rid = await bandeja.hablar(store, runner, tid, texto, owner_de=owner_de, nota=nota)
+        except Exception:
+            _cancelar(store, tid, ahora)  # no se pudo lanzar al agente: la tarea no queda huérfana
+            raise
+        sesiones.del_usuario(store, sid, ahora)
+        run = store.get("runs", rid)
     return {"tarea": tid, "session": store.get("sessions", sid), "run": dict(run) if run else None}
