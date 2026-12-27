@@ -187,8 +187,12 @@ Read this before installing: **this app lets Claude run commands on your compute
   To allow something, change it to `true` **on that line** and restart the app: `push` is `git push`,
   `pr` is creating and commenting on pull requests, `merge` is `gh pr merge` (needs `pr`). Do not add
   a `[git]` table as well: the configuration would not load. A project can have its own values under
-  `[proyectos.<id>.git]`. With `push = true` Claude can push **to `main` too**, without asking: the app
-  does not tell branches apart, so protect that branch on the remote. Force pushes are always denied.
+  `[proyectos.<id>.git]`. Force pushes are always denied. With `pr = true`, Claude sessions also do not
+  push **code straight to the main branch** (`main`, `master` or the one the remote marks); docs still
+  go through. If a project does not use PRs, set `pr = false` (or turn off “Open PRs” in Settings → By
+  project) and it pushes to `main` as before. It guards against slips, it is not a vault: protect the
+  branch on the remote too. If the guard fails, Claude pushes nothing until it is fixed. **Codex and
+  OpenCode run without this guard.**
   **Installed before this change?** If your `config.toml` has neither that line nor a `[git]` table,
   all three are **on**: add the line above the first line starting with `[`.
   You can also change it per project, without restarting, in **Settings → By project**. With Codex
