@@ -3,8 +3,10 @@
 suma por `Extension.llamada` (una herramienta con su ruta, consultas y qué hacer al colgar). El
 motor de Qwen es de mentira: nada sale del equipo."""
 
+import asyncio
+import json
 import tomllib
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,7 +20,7 @@ from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro
 from bandeja.integraciones_ext import extension as integraciones_ext
-from bandeja.llamada import live, qwen
+from bandeja.llamada import gemini, live, openrouter, qwen
 from bandeja.llamada.ganchos import AporteLlamada, ConsultaVoz, HerramientaVoz
 from bandeja.llamada_ext import extension as llamada_ext
 from bandeja.store import Store
@@ -30,6 +32,7 @@ CLAVE = "clave-de-prueba-4321"
 class Mundo:
     def __init__(self, tmp_path: Path, *extensiones: Extension) -> None:
         self.store = Store(tmp_path / "t.db")
+        self.claves = tmp_path / "cfg" / "integraciones.json"
         crear_usuario(tmp_path / "auth.json", "ana", PASS)
         cfg = Config.model_validate(
             {
@@ -60,6 +63,15 @@ class Mundo:
 
     def clave(self, proveedor: str, **mas: Any) -> None:
         r = self.c.post(f"/api/integraciones/{proveedor}", json={"clave": CLAVE, **mas})
+        assert r.status_code == 200, r.text
+
+    def retirar(self, proveedor: str, como: str) -> None:
+        ruta = f"/api/integraciones/{proveedor}"
+        r = (
+            self.c.post(ruta, json={"consentimiento": False})
+            if como == "si"
+            else self.c.delete(ruta)
+        )
         assert r.status_code == 200, r.text
 
     def token(self, modelo: str = "qwen") -> Any:
@@ -157,6 +169,99 @@ def test_el_ticket_de_qwen_abre_el_puente_una_sola_vez(
     with pytest.raises(WebSocketDisconnect) as exc, mundo.c.websocket_connect(url):
         pass
     assert exc.value.code == 4401
+
+
+PUENTES = [("qwen", "qwen", qwen), ("openrouter", "openrouter-voz", openrouter)]
+
+
+@pytest.mark.parametrize("como", ["si", "clave"])
+@pytest.mark.parametrize(("modelo", "integracion", "motor"), PUENTES)
+def test_retirar_el_si_anula_el_ticket_ya_emitido(
+    mundo: Mundo,
+    monkeypatch: pytest.MonkeyPatch,
+    modelo: str,
+    integracion: str,
+    motor: Any,
+    como: str,
+) -> None:
+    conectadas: list[str] = []
+
+    async def puente_falso(ws: Any, setup: Mapping[str, Any], clave: str, **_: Any) -> None:
+        conectadas.append(clave)
+
+    monkeypatch.setattr(motor, "puente", puente_falso)
+    mundo.clave(integracion, consentimiento=True)
+    datos = mundo.token(modelo).json()
+    mundo.retirar(integracion, como)
+    url = f"{datos['ws']}?ticket={datos['token']}"
+    with pytest.raises(WebSocketDisconnect) as exc, mundo.c.websocket_connect(url):
+        pass
+    assert exc.value.code == 4401 and conectadas == []
+
+
+class Nube:
+    def __init__(self) -> None:
+        self.enviados: list[str] = []
+
+    def abrir(self, *_: Any) -> "Nube":
+        return self
+
+    async def __aenter__(self) -> "Nube":
+        return self
+
+    async def __aexit__(self, *_: Any) -> None:
+        return None
+
+    async def send(self, crudo: str) -> None:
+        self.enviados.append(crudo)
+
+    async def __aiter__(self) -> AsyncIterator[str]:
+        yield '{"type": "session.updated"}'
+        await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize("como", ["si", "clave"])
+@pytest.mark.parametrize(("modelo", "integracion", "motor"), PUENTES)
+def test_retirar_el_si_corta_la_llamada_en_marcha(
+    mundo: Mundo,
+    monkeypatch: pytest.MonkeyPatch,
+    modelo: str,
+    integracion: str,
+    motor: Any,
+    como: str,
+) -> None:
+    nube = Nube()
+    monkeypatch.setattr(motor, "abrir", nube.abrir)
+    monkeypatch.setattr(openrouter, "modelos", lambda _: {})
+    mundo.clave(integracion, consentimiento=True)
+    datos = mundo.token(modelo).json()
+    audio = {"realtimeInput": {"audio": {"data": "AAAA" * 800}}}
+    with mundo.c.websocket_connect(f"{datos['ws']}?ticket={datos['token']}") as ws:
+        assert ws.receive_json() == {"setupComplete": {}}
+        mundo.retirar(integracion, como)
+        antes = len(nube.enviados)
+        ws.send_json(audio)
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4403
+    assert len(nube.enviados) == antes
+
+
+@pytest.mark.parametrize("como", ["si", "clave"])
+def test_retirado_mientras_google_contesta_no_entrega_el_token(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch, como: str
+) -> None:
+    def google(*_: Any) -> dict[str, Any]:
+        datos = json.loads(mundo.claves.read_text())
+        datos["proveedores"]["gemini"].pop("clave" if como == "clave" else "consentimiento")
+        mundo.claves.write_text(json.dumps(datos))
+        return {"name": "token-de-prueba"}
+
+    mundo.clave("gemini", consentimiento=True)
+    monkeypatch.setattr(gemini, "postear_real", google)
+    r = mundo.token("gemini")
+    assert (r.status_code, r.json()["error"]) == (409, "sin_consentimiento")
+    assert mundo.store.list(live.COLECCION) == []
 
 
 def test_una_extension_suma_su_herramienta_sus_consultas_y_el_colgar(tmp_path: Path) -> None:
