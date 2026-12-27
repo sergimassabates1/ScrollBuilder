@@ -2,15 +2,18 @@
 adjuntos sin usar, los trabajos que
 registran las extensiones (`Extension.trabajos`) y las tareas automáticas (`bandeja.automaticas`).
 
-Da una vuelta cada `TICK_S`. Un trabajo con `cada_minutos` se lanza cuando toca y su hora queda en
-`config/bandeja-planificador`, así que un reinicio no lo repite. Uno sin `cada_minutos` se llama
-en cada vuelta y decide él. Un trabajo que falla no para a los demás.
+Da una vuelta cada `TICK_S` y al acabarla devuelve al sistema la memoria libre (glibc la retiene).
+Un trabajo con `cada_minutos` se lanza cuando toca y su hora queda en `config/bandeja-planificador`,
+así que un reinicio no lo repite. Uno sin `cada_minutos` se llama en cada vuelta y decide él. Un
+trabajo que falla no para a los demás.
 """
 
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,6 +38,8 @@ ADJUNTOS_CADA_MIN = 6 * 60
 REINTENTO_RESPALDO_MIN = 15
 FALLOS_AVISO = 2
 REPETIR_AVISO_H = 24
+# Residente a partir de la cual merece una línea en el registro lo que se devuelve.
+AVISAR_MB = 600
 
 Respaldar = Callable[[Store, Path], Any]
 
@@ -196,6 +201,41 @@ async def ronda(
     return hechos
 
 
+def _trim() -> Callable[[int], int] | None:
+    """`malloc_trim` de glibc, o None donde no existe (macOS, Windows, musl)."""
+    try:
+        return getattr(ctypes.CDLL(None), "malloc_trim", None)
+    except (OSError, TypeError):
+        return None
+
+
+def residente_mb() -> int | None:
+    """Memoria residente de este proceso en MB, o None si no hay `/proc`."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as f:
+            paginas = int(f.read().split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return paginas * os.sysconf("SC_PAGE_SIZE") // (1024 * 1024)
+
+
+def devolver_memoria() -> tuple[int, int] | None:
+    """Devuelve al sistema la memoria ya liberada que glibc se queda en sus zonas de reserva: tras
+    leer muchos docs grandes, el proceso sigue ocupando gigas que no usa. Dice (MB antes, MB
+    después), o None si aquí no se puede.
+
+    Con mucha memoria residente lo deja en el registro: es la medida de cuánta estaba retenida."""
+    trim = _trim()
+    antes = residente_mb()
+    if trim is None or antes is None:
+        return None
+    trim(0)
+    despues = residente_mb() or antes
+    if antes >= AVISAR_MB:
+        log.info("memoria: %d MB residentes, %d MB tras devolver la libre", antes, despues)
+    return antes, despues
+
+
 async def bucle(
     nucleo: Nucleo,
     *,
@@ -210,6 +250,8 @@ async def bucle(
             await ronda(nucleo, ahora=clock(), respaldar=respaldar)
         except Exception:
             log.exception("planificador: ronda fallida")
+        # Lo leído en la ronda y por la web desde la anterior ya está suelto: que vuelva al sistema.
+        await asyncio.to_thread(devolver_memoria)
         await sleep(TICK_S)
         n += 1
 
