@@ -11,7 +11,7 @@ De una frase a un plugin instalado que se puede abrir. La persona no tiene que s
    **Antes de construir, di lo que no se podrá.** Si la frase pide algo que un plugin no hace (ver «Lo que
    un plugin NO puede» en la guía), dilo en una línea con lo que sí harás. Si pide avisos («avísame cuando…»),
    van con `bandeja.avisar`, nunca solo con un temporizador en la pantalla; di de entrada que el ordenador tiene que
-   estar encendido y que con Scroll Builder cerrado hacen falta los avisos activados en ese dispositivo.
+   estar encendido y que no se promete que llegue con Scroll Builder cerrado, aunque active los avisos en ese dispositivo.
 2. **Nombre y descripción** (antes de programar, y díselos):
    - nombre ≤ 24 letras, con gancho y autoexplicativo («Caza Ayudas», «Cuentas Claras»);
    - descripción de una frase ≤ 70 letras con lo que consigue la persona;
