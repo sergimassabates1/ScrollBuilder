@@ -14,7 +14,8 @@ que se guarda también el % que se pidió y `poner_al_dia` rehace los millones c
 renovarse la semana. Sin una semana con uso suficiente para saber cuántos tokens son un 1 %, no se
 puede traducir: `limitable` es falso y `conLimite` dice qué proyectos tienen uno igualmente.
 
-Una instalación con su propio reparto lo da en `Directo(semana=...)`.
+Una instalación con su propio reparto lo da en `Directo(semana=...)`. Con `partes: true` el punto es
+lo que le toca a cada proyecto (no frena y mover uno reajusta a los demás), y así se dice.
 """
 
 from __future__ import annotations

@@ -81,7 +81,12 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
     assert res["nombreAntes"] == "0" and res["detalle"].startswith("Blog")
     assert res["sinScrollLateral"] and res["automodePlegado"] and res["automodeAbierto"]
     assert res["foco"] == "tienda"  # un repintado no se lo quita a quien va con teclado
-    assert res["extremos"] == {"nombres": 7, "tope": 1, "mas": "2 proyectos más"}
+    vistos = 4 if ancho < 761 else 6
+    mas = f"{8 - vistos} proyectos más"
+    assert res["extremos"] == {"nombres": vistos + 1, "tope": 1, "mas": mas}
+    assert res["partes"]["detalle"].startswith("TiendaSu parte: 20 %")
+    assert (res["partes"]["tope"], res["partes"]["punto"]) == (0, "fuera del reparto")
     assert res["codex"] == ["24", "12"]
     # arrastrar, teclado y llevarlo al final, que lo quita
-    assert puesto == [["app", 54], ["blog", 45], ["tienda", 39], ["blog", None]]
+    assert puesto[:4] == [["app", 54], ["blog", 45], ["tienda", 39], ["blog", None]]
+    assert puesto[4:] == [["tienda", 38], ["tienda", 39]] and res["ultimo"] == "39"

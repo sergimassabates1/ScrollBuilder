@@ -69,6 +69,20 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.evaluate(() => window.SBT.render());
   out.foco = await p.evaluate(() => document.activeElement.dataset.punto || "");
   await llevar("blog", 1);
+  // Con un guardado en camino, volver a lo de antes también se envía, y después: manda lo último.
+  let envios = 0;
+  await p.route("**/api/directo/semana/tienda", async (r) => { if (!envios++) await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  const sale = p.waitForRequest((r) => r.method() === "PUT");
+  await p.locator('[data-punto="tienda"]').focus();
+  await p.keyboard.press("ArrowLeft");
+  await sale;
+  const l1 = await p.locator('[data-linea="tienda"]').boundingBox(), k1 = await p.locator('[data-punto="tienda"]').boundingBox(), y1 = k1.y + k1.height / 2;
+  const los2 = guardado().then(() => guardado());
+  await p.mouse.move(k1.x + k1.width / 2, y1); await p.mouse.down();
+  await p.mouse.move(l1.x + l1.width * 0.6, y1, { steps: 3 }); await p.mouse.move(l1.x + (l1.width * 39) / 90, y1, { steps: 3 }); await p.mouse.up();
+  await los2;
+  await p.waitForTimeout(300);
+  out.ultimo = await p.locator('[data-punto="tienda"]').getAttribute("aria-valuenow");
   out.sinScrollLateral = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   await p.emulateMedia({ colorScheme: "dark" });
   await p.mouse.move(Number(ancho) - 20, 700);
@@ -87,6 +101,15 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.locator('[data-sus="codex"]').click();
   out.codex = await p.locator(".hilo-n").allTextContents();
   await foto("5-codex");
+  // Un reparto propio: el punto es la parte de cada uno, y pasarse no es un aviso.
+  await p.route("**/api/directo/semana", (r) => r.fulfill({ json: { u: 40, techo: 90, at: new Date().toISOString(), resetsAt: null, porHora: null, resto: 0, limitable: true, quitable: false, partes: true,
+    proyectos: [hilo("Tienda", "#2a78d6", 30, 20), hilo("Blog", "#eb6834", 10, 70), hilo("App", "#1baf7a", 0, 0)] } }));
+  await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
+  await p.locator('[data-sus="claude"]').click();
+  await p.waitForSelector(".hilo-punto.libre");
+  await p.locator('[data-ver="Tienda"]').click();
+  out.partes = { detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="App"]').getAttribute("aria-valuetext") };
+  await foto("6-partes");
   out.sinScrollLateral = out.sinScrollLateral && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   out.errores = errores;
   console.log(JSON.stringify(out));

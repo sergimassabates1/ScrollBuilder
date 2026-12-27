@@ -8,7 +8,8 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  const VISIBLES = 6; // las demás, tras «N más»
+  // Las demás, tras «N más»; en el móvil menos, para que el círculo asome en la primera pantalla.
+  const visibles = () => (root.matchMedia && root.matchMedia("(max-width:760px)").matches ? 4 : 6);
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
   const escala = (d) => Math.max(1, Math.ceil(Math.max(num(d.techo) || 100, num(d.u) || 0)));
@@ -36,9 +37,13 @@
 
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h, avisoBreve } = root.BandejaExt;
-  const S = { nodo: null, d: null, sus: [], ver: "claude", abierto: null, todos: false, local: {}, mano: null, pide: null, reloj: null, espera: {}, vez: 0, foco: null };
+  const S = { nodo: null, d: null, sus: [], ver: "claude", abierto: null, todos: false, local: {}, mano: null, sucios: new Set(), enviando: null, pide: null, reloj: null, espera: {}, vez: 0, foco: null };
   const color = (c) => (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(c || "")) ? c : "var(--muted)");
   const hay = () => !!(S.d && num(S.d.u) !== null && Array.isArray(S.d.proyectos));
+  // `partes`: el punto es lo que le toca del reparto, que no frena; los demás se reajustan al moverlo.
+  const partes = () => !!(S.d && S.d.partes);
+  const libre = (v) => v === null || (partes() && v === 0);
+  const dicho = (v) => (v === null ? "sin límite" : !partes() ? /*tr*/`hasta ${cifra(v)} %` : v === 0 ? "fuera del reparto" : /*tr*/`su parte, ${cifra(v)} %`);
   const limite = (p) => (p.id in S.local ? S.local[p.id] : num(p.limite));
 
   function previsto() {
@@ -64,22 +69,22 @@
     const lim = limite(p), abierta = S.abierto === p.id, fin = lim === null ? max : Math.min(lim, max);
     const mueve = S.d.limitable && !p.fijo, dentro = `hilo-d-${p.id}`;
     const oculto = lim === null && p.conLimite && !(p.id in S.local);
-    const texto = oculto ? "con límite, aún sin %" : lim === null ? "sin límite" : `hasta ${cifra(lim)} %`;
+    const texto = oculto ? "con límite, aún sin %" : dicho(lim);
     const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`,
       onclick: () => { S.abierto = abierta ? null : p.id; pintar(); foco(`[data-ver="${CSS.escape(p.id)}"]`); } }, cifra(p.pct));
     const punto = !mueve && lim === null ? null : h("span", {
-      class: `hilo-punto${lim === null ? " libre" : ""}${mueve ? "" : " fijo"}`, style: `left:${ancho(fin, max)}%`,
-      ...(mueve ? { role: "slider", tabindex: "0", "data-punto": p.id, "aria-label": `Límite de ${p.name}`, "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(Math.round(fin)), "aria-valuetext": texto } : {}),
-    }, h("small", { "aria-hidden": "true" }, lim === null ? "" : cifra(lim)));
+      class: `hilo-punto${libre(lim) ? " libre" : ""}${mueve ? "" : " fijo"}`, style: `left:${ancho(fin, max)}%`,
+      ...(mueve ? { role: "slider", tabindex: "0", "data-punto": p.id, "aria-label": partes() ? /*tr*/`Parte de ${p.name}` : `Límite de ${p.name}`, "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(Math.round(fin)), "aria-valuetext": texto } : {}),
+    }, h("small", { "aria-hidden": "true" }, libre(lim) ? "" : cifra(lim)));
     const linea = h("div", { class: `hilo-l${mueve ? " mueve" : ""}`, "data-linea": p.id },
       h("i", { class: "hilo-gasto", style: `width:${ancho(p.pct, max)}%` }), punto);
-    return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
+    return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${!partes() && alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
       n, h("div", { class: "hilo-c" }, h("span", { class: `hilo-nom${conNombre ? " fijo" : ""}`, "aria-hidden": "true" }, p.name), linea), abierta ? detalle(p, lim, dentro) : null);
   }
 
   function detalle(p, lim, id) {
     const mandos = root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
-    const datos = [lim === null && p.conLimite && !(p.id in S.local) ? "Con límite, aún sin %" : lim === null ? "Sin límite" : alTope({ ...p, limite: lim }) ? /*tr*/`Al tope de su ${cifra(lim)} %` : /*tr*/`Hasta ${cifra(lim)} %`,
+    const datos = [lim === null && p.conLimite && !(p.id in S.local) ? "Con límite, aún sin %" : partes() ? (lim ? /*tr*/`Su parte: ${cifra(lim)} %` : "Fuera del reparto") : lim === null ? "Sin límite" : alTope({ ...p, limite: lim }) ? /*tr*/`Al tope de su ${cifra(lim)} %` : /*tr*/`Hasta ${cifra(lim)} %`,
       p.enMarcha === 1 ? "1 tarea ahora" : /*tr*/`${p.enMarcha || 0} tareas ahora`,
       ...(num(p.dia) === null ? [] : [/*tr*/`${cifra(p.dia)} % en 24 h`])];
     return h("div", { class: "hilo-d", id },
@@ -98,13 +103,13 @@
           h("div", { class: "hilo-c" }, h("span", { class: "hilo-nom fijo" }, w.nombre), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(v, 100)}%` }))));
       }));
     }
-    const max = escala(S.d), ps = S.d.proyectos, corta = !S.todos && ps.length > VISIBLES + 1;
-    const vistos = corta ? ps.slice(0, VISIBLES) : ps, repite = coloresRepetidos(vistos);
+    const max = escala(S.d), ps = S.d.proyectos, tope = visibles(), corta = !S.todos && ps.length > tope + 1;
+    const vistos = corta ? ps.slice(0, tope) : ps, repite = coloresRepetidos(vistos);
     return h("ul", { class: `hilo-ls${S.abierto && vistos.some((p) => p.id === S.abierto) ? " con-abierta" : ""}` },
       ...vistos.map((p) => fila(p, max, repite)),
       num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, cifra(S.d.resto)),
         h("div", { class: "hilo-c" }, h("span", { class: "hilo-nom fijo" }, "Fuera de tus proyectos"), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(S.d.resto, max)}%` })))) : null,
-      corta ? h("li", {}, h("button", { class: "tlink hilo-mas", type: "button", onclick: () => { S.todos = true; pintar(); } }, `${ps.length - VISIBLES} proyectos más`)) : null);
+      corta ? h("li", {}, h("button", { class: "hilo-mas", type: "button", onclick: () => { S.todos = true; pintar(); } }, `${ps.length - tope} proyectos más`)) : null);
   }
 
   const foco = (sel) => { const el = S.nodo.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
@@ -126,10 +131,10 @@
     const max = escala(S.d), punto = S.nodo.querySelector(`[data-punto="${CSS.escape(id)}"]`);
     if (!punto) return;
     punto.style.left = `${ancho(v === null ? max : v, max)}%`;
-    punto.classList.toggle("libre", v === null);
+    punto.classList.toggle("libre", libre(v));
     punto.setAttribute("aria-valuenow", String(v === null ? max : v));
-    punto.setAttribute("aria-valuetext", v === null ? "sin límite" : `hasta ${v} %`);
-    punto.querySelector("small").textContent = v === null ? "" : String(v);
+    punto.setAttribute("aria-valuetext", dicho(v));
+    punto.querySelector("small").textContent = libre(v) ? "" : String(v);
   }
   function alBajar(ev) {
     const linea = ev.target.closest && ev.target.closest(".hilo-l.mueve");
@@ -137,7 +142,8 @@
     if (!linea || !ev.target.closest(".hilo-punto") || ev.button) return;
     ev.preventDefault();
     const id = linea.dataset.linea, punto = linea.querySelector(".hilo-punto"), caja = linea.getBoundingClientRect();
-    const antes = num((S.d.proyectos.find((p) => p.id === id) || {}).limite), max = escala(S.d);
+    const guardado = () => num((S.d.proyectos.find((p) => p.id === id) || {}).limite);
+    const antes = guardado(), max = escala(S.d);
     // Se coge por donde esté el dedo, sin saltos; un toque sin mover no cambia nada.
     const x0 = ev.clientX, centro = caja.left + (ancho(S.local[id] !== undefined ? S.local[id] ?? max : antes ?? max, max) / 100) * caja.width;
     let movido = false;
@@ -153,7 +159,7 @@
       for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) punto.removeEventListener(t, suelta);
       S.mano = null;
       // Solo soltar guarda: si el navegador se lleva el gesto (desplazar) o se repinta debajo, queda como estaba.
-      if (e.type !== "pointerup" || S.local[id] === undefined || S.local[id] === antes) { delete S.local[id]; pintar(); } else guardar(id);
+      if (e.type !== "pointerup" || S.local[id] === undefined || (S.enviando !== id && S.local[id] === guardado())) { delete S.local[id]; pintar(); } else guardar(id);
     };
     punto.setPointerCapture(ev.pointerId);
     punto.addEventListener("pointermove", sigue);
@@ -171,18 +177,26 @@
     clearTimeout(S.espera[id]);
     S.espera[id] = setTimeout(() => guardar(id), 450);
   }
+  // Un solo envío a la vez: dos seguidos podrían acabar en otro orden y dejar guardado el primero.
   async function guardar(id) {
-    const v = S.local[id];
-    if (v === undefined) return;
-    S.vez++;
-    try {
-      const d = await api(`/api/directo/semana/${encodeURIComponent(id)}`, { metodo: "PUT", cuerpo: { limite: v } });
-      if (num(d.u) !== null) S.d = d;
-      if (root.SBN && root.SBN.refrescarSecciones) root.SBN.refrescarSecciones("directo");
-    } catch (e) { avisoBreve(`No se pudo guardar: ${e && e.message ? e.message : "sin conexión"}`); }
-    S.vez++;
-    if (S.local[id] === v) delete S.local[id]; // si entretanto se movió otra vez, manda lo nuevo
-    pintar();
+    S.sucios.add(id);
+    if (S.enviando !== null) return;
+    while (S.sucios.size) {
+      const [k] = S.sucios, v = S.local[k];
+      S.sucios.delete(k);
+      if (v === undefined) continue;
+      S.enviando = k;
+      S.vez++;
+      try {
+        const d = await api(`/api/directo/semana/${encodeURIComponent(k)}`, { metodo: "PUT", cuerpo: { limite: v } });
+        if (num(d.u) !== null) S.d = d;
+      } catch (e) { avisoBreve(`No se pudo guardar: ${e && e.message ? e.message : "sin conexión"}`); }
+      S.vez++;
+      S.enviando = null;
+      if (S.local[k] === v && !S.sucios.has(k) && S.mano !== k) delete S.local[k]; // si se movió otra vez, manda lo nuevo
+      pintar();
+    }
+    if (root.SBN && root.SBN.refrescarSecciones) root.SBN.refrescarSecciones("directo");
   }
 
   async function recargar() {

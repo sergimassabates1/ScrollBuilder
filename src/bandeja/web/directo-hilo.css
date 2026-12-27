@@ -35,7 +35,8 @@ span.hilo-n{display:flex;align-items:center}
 .hilo-d{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--e1) var(--e3);padding-bottom:var(--e3);font-size:var(--letra-1);color:var(--muted)}
 .hilo-d b{font-size:var(--letra-3);font-weight:500;color:var(--text)}
 .hilo-acc{display:flex;gap:var(--e2);margin-left:auto}
-.hilo-mas{min-height:44px;font-size:var(--letra-1)}
+.hilo-mas{min-height:44px;font-size:var(--letra-1);color:var(--muted)}
+.hilo-mas:hover{color:var(--text)}
 /* El Automode, plegado en la esquina: su punto de estado y su nombre. */
 .hilo-modo{display:none;align-items:center;gap:var(--e2);min-height:32px;color:var(--muted)}
 .hilo-modo i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
