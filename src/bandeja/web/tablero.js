@@ -739,7 +739,7 @@ function gpuCard(){
   return html+`</details>`;
 }
 const DIR_TXT={activo:/*tr*/"trabajando",quieto:/*tr*/"quieto",sin:/*tr*/"sin señal"};
-const dirAv=(s,c)=>`<span class="av f-${s.fresh}${s.sigla.length>4?" larga":""}" style="--sc:${col(c)}" title="${esc(s.name+" · "+DIR_TXT[s.fresh])}">${esc(s.sigla)}</span>`;
+const dirAv=(s,c)=>`<span class="av f-${s.fresh}${s.sigla.length>2?" larga":""}" style="--sc:${col(c)}" title="${esc(s.name+" · "+DIR_TXT[s.fresh])}">${esc(s.sigla)}</span>`;
 function dirJob(x){
   const t=x.t, ln=t.lane||{}, nota=typeof ln.note==="string"?ln.note:"";
   return `<div class="dx-job f-${x.fresh}" data-open="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.id+" "+(t.title||""))}">
@@ -929,7 +929,7 @@ function viewCrono(only){
   });
   const tl=(T>=s0&&T<=iso(end))?`<div class="tl-today" style="left:${220+x(T)+DW/2-1}px"></div>`:"";
   const leyenda=["running","frontier","pending","blocked-question","failed"].map(k=>`<span>${statusIcon(k)} ${ST[k]}${k==="pending"?/*tr*/" (rayado)":""}</span>`).join("");
-  return `<div class="legend">${leyenda}<span><span class="dot" style="background:var(--accent);transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
+  return `<div class="legend">${leyenda}<span><span class="dot" style="background:var(--accent);border-radius:0;transform:rotate(45deg)"></span> Hito</span><span><span style="width:2px;height:12px;background:var(--accent);display:inline-block"></span> Hoy</span><span><span class="dot" style="background:repeating-linear-gradient(135deg,var(--urgent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--urgent)"></span> fuera de fecha (se alarga hasta hoy)</span>${canWrite?`<span>Arrastra una barra para cambiarla de día (en el móvil, mantén pulsado) · tira de un borde para cambiar inicio o fin</span>`:""}</div>
   <div class="tl" style="width:${220+W}px"><div class="tl-head"><div class="tl-lab">Tarea</div><div class="tl-days">${days}</div></div>
   <div class="tl-row ms-row"><div class="tl-lab" style="font-weight:600">Hitos</div><div class="tl-track" style="width:${W}px">${msH}</div></div>${rows}${tl}${msL}</div>`;
 }

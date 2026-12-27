@@ -30,7 +30,7 @@
 .in-logo.letra{border-radius:var(--radio-control);color:var(--panel);font-weight:600;font-size:var(--letra-3)}
 /* Estado: píldora con su punto. */
 .in-estado{display:inline-flex;align-items:center;gap:5px;font-size:var(--letra-1);font-weight:500;color:var(--muted);white-space:nowrap;padding:1px 6px 1px 5px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel)}
-.in-punto{width:7px;height:7px;border-radius:var(--radio-control);background:currentColor}
+.in-punto{width:7px;height:7px;border-radius:0;background:currentColor}
 .in-estado.ok,.in-estado.uso{color:var(--ok-texto)}
 .in-estado.uso{border-color:currentColor}
 .in-estado.mal{color:var(--urgent);border-color:currentColor}
@@ -95,7 +95,7 @@ details.in-alta .in-pasos{margin-top:10px}
 .in-res:focus{outline:none} /* recibe el foco tras repintar la hoja, para que no salte fuera */
 .in-res.ok{color:var(--ok-texto);font-weight:500}
 .in-res.alto{color:var(--text)}
-.in-res.alto::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:var(--radio-control);background:var(--s-prog);vertical-align:1px}
+.in-res.alto::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:0;background:var(--s-prog);vertical-align:1px}
 .in-res.mal{color:var(--urgent)}
 /* El pulso: una onda de 1 px que corre por el suelo desde «Guardar» y se apaga (va en la hoja). */
 .in-ondas{position:absolute;inset:0;overflow:hidden;pointer-events:none}

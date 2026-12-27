@@ -83,7 +83,7 @@ a{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.vivo.on::before{animation:none}}
 .nav-i small{color:var(--faint);font-weight:400;margin-left:auto;font-size:var(--letra-1);white-space:nowrap;flex:none}
 .nav-mas{color:var(--faint);font-weight:400}
-.dot{width:9px;height:9px;border-radius:var(--radio-control);flex:none;display:inline-block}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
 .main{display:flex;flex-direction:column;min-width:0;height:100%;overflow:hidden;background:var(--panel)}
 .top{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line);min-height:48px;flex-wrap:wrap}
 .top h1{font-size:var(--letra-2);font-weight:600;margin:0}
@@ -352,7 +352,7 @@ details.dlog>summary{cursor:pointer;padding:8px 0;font-size:var(--letra-1);color
 .tl-ms{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--faint);z-index:1;pointer-events:none}
 .ms-row .tl-track{height:44px}
 .ms{position:absolute;top:6px;transform:translateX(-7px);display:flex;align-items:flex-start;gap:5px;font-size:var(--letra-1);white-space:nowrap;color:var(--text)}
-.ms i{width:10px;height:10px;transform:rotate(45deg);background:var(--accent);margin-top:3px;flex:none;border-radius:var(--radio-control)}
+.ms i{width:10px;height:10px;transform:rotate(45deg);background:var(--accent);margin-top:3px;flex:none;border-radius:0}
 .ms.done i{background:var(--ok)}
 .ms small{display:block;color:var(--muted);font-size:var(--letra-1)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line);font-size:var(--letra-1);color:var(--muted)}
@@ -454,7 +454,7 @@ button.dx-flag:hover{filter:brightness(.96);text-decoration:underline}
 .dx-flag.stale{color:var(--s-prog)}
 .dx-flag.ok{color:var(--ok)}
 .av{--sz:28px;width:var(--sz);height:var(--sz);border-radius:50%;flex:none;display:inline-grid;place-items:center;background:var(--sc);color:#fff;font:700 var(--letra-1)/1 var(--font);letter-spacing:-.02em;box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ring,transparent)}
-.av.larga{font-size:var(--letra-1)}
+.av.larga{width:auto;min-width:var(--sz);padding:0 6px;border-radius:var(--radio-pildora)} /* más de dos letras: una píldora, y se leen enteras */
 .av.f-activo{--ring:var(--ok)}
 .av.f-quieto{--ring:var(--s-prog)}
 .av.f-sin{--ring:var(--line);filter:grayscale(1);opacity:.5}
@@ -1007,7 +1007,7 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 @media (hover:hover){.sk-fila:hover{background:var(--hover)}}
 .sk-grupo{display:flex;gap:6px;padding:10px 10px 4px;font-size:var(--letra-1);font-weight:600;color:var(--muted)}
 .sk-grupo span{font:var(--letra-1)/1.5 var(--mono)}
-.sk-logo{flex:none;width:18px;height:18px;border-radius:var(--radio-control);object-fit:contain}
+.sk-logo{flex:none;width:18px;height:18px;border-radius:0;object-fit:contain}
 .sk-inicial{display:grid;place-items:center;background:var(--hover);color:var(--muted);font-size:var(--letra-1);font-weight:600}
 .sk-fila.on .sk-inicial{background:var(--line);color:var(--hora)}
 .sk-claude{background:currentColor;border-radius:0;-webkit-mask:url(logos/claude-c.svg) center/15px no-repeat;mask:url(logos/claude-c.svg) center/15px no-repeat}
@@ -1038,7 +1038,7 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 .t-adj{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .t-adj-img img{display:block;max-width:220px;max-height:160px;border-radius:var(--radio-control);border:1px solid var(--line);object-fit:cover}
 .c-parar[hidden]{display:none}
-.c-cuadro{width:9px;height:9px;border-radius:var(--radio-control);background:currentColor}
+.c-cuadro{width:9px;height:9px;border-radius:0;background:currentColor}
 .c-empresas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .turno{padding:14px 0;border-bottom:1px solid var(--line);max-width:860px}
 .turno:last-child{border-bottom:0}
@@ -1995,7 +1995,8 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .pq-hoja .pq-ctx{margin:4px 0 6px}
 .pq-hoja .pq-fila{padding:4px 0;gap:0}
 .pq-hoja .pq-fila dd{gap:3px;line-height:1.35}
-.pq-hoja .pq-fila dt,.pq-hoja .pq-sello,.pq-hoja .pq-h{line-height:1.45}
+.pq-hoja .pq-fila dt,.pq-hoja .pq-h{line-height:1.45}
+.pq-hoja .pq-fila dt{letter-spacing:.02em}
 .pq-hoja .pq-bloque,.pq-hoja .pq-mas{min-height:44px;padding:6px 8px}
 .pq-hoja .pq-op{min-height:44px;padding:6px 10px}
 .pq-hoja .pq-ops{gap:5px}
@@ -2006,8 +2007,8 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 /* El sello y el contador van SIEMPRE en el mismo sitio: la línea de su etiqueta, a la derecha. Así no
    cambian de lugar según lo que ceda la hoja, y no ocupan una línea propia. */
 .pq-hoja .pq-fila{position:relative}
-.pq-hoja .pq-tuya .pq-sello{position:absolute;left:auto;right:0;top:3px;width:max-content}
-.pq-hoja .pq-desb .pq-cuenta{position:absolute;right:0;top:4px;max-width:calc(100% - 98px);font-size:var(--letra-1);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pq-hoja .pq-tuya .pq-sello{position:absolute;left:auto;right:0;top:2px;padding:0 6px;line-height:1.25;width:max-content}
+.pq-hoja .pq-desb .pq-cuenta{position:absolute;right:0;top:4px;max-width:calc(100% - 92px);font-size:var(--letra-1);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pq-hoja .pq-fila:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* 1 · el adjunto pasa de miniatura a un botón arriba */
 .pq-hoja.c1 .pq-adj-mini{display:none}

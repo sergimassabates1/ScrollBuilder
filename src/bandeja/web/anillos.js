@@ -422,7 +422,7 @@
     const llegadas = { desplegada: 0, terminada: 0 };
     const marcar = () => {
       contador("prod", { total: totales.desplegada, llegadas: llegadas.desplegada }, "en producción");
-      contador("resto", { total: totales.terminada, llegadas: llegadas.terminada }, totales.terminada === 1 ? "terminada sin publicar" : "terminadas sin publicar");
+      contador("resto", { total: totales.terminada, llegadas: llegadas.terminada }, totales.terminada === 1 ? "otra terminada" : "otras terminadas");
     };
     marcar();
     const vuelo = { raf: 0, t0: null, piezas };

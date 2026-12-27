@@ -7,7 +7,7 @@
 .dxa-chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 11px;border:1px solid var(--line);border-radius:var(--radio-control);font-size:var(--letra-2);background:transparent;color:var(--text)}
 .dxa-chip:hover{background:var(--hover)}
 .dxa-chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
-.dxa-chip .dot{width:9px;height:9px;border-radius:0;flex:none;outline:1px solid color-mix(in srgb,var(--text) 35%,transparent)}
+.dxa-chip .dot{width:9px;height:9px;flex:none;outline:1px solid color-mix(in srgb,var(--text) 35%,transparent)}
 .dxa-chip .dxa-cc{font:500 var(--letra-1) var(--mono);font-variant-numeric:tabular-nums;opacity:.75}
 @media (pointer:coarse){.dxa-chip{min-height:44px}}
 .dxa-cuerpo{display:grid;grid-template-columns:minmax(0,640px) minmax(240px,1fr);gap:18px 28px;align-items:start}
