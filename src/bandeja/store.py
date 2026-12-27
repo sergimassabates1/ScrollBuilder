@@ -225,6 +225,14 @@ class Store:
         (por ejemplo `("steps",)` en los runs): para quien solo necesita las cabeceras."""
         return self._leer(coll, [], [], sin)
 
+    def recorrer(self, coll: str) -> Iterator[Doc]:
+        """Como `list`, pero de uno en uno y sin orden: en Python solo hay un doc a la vez. Es una
+        sola lectura (una foto de la colección) que sigue abierta mientras se recorre."""
+        with self._conn() as con:
+            filas = con.execute("SELECT id, version, data FROM docs WHERE coll = ?", (coll,))
+            for i, v, d in filas:
+                yield {"id": i, "version": int(v), "data": json.loads(d)}
+
     def _leer(
         self, coll: str, filtros: _List[str], params: _List[Any], sin: tuple[str, ...]
     ) -> _List[Doc]:
