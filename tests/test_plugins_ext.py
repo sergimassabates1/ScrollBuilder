@@ -7,7 +7,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from plugins_falsos import SHA, GhFalso, GitHubFalso, ServidorEstrellas, carpeta, ficheros, png
+from plugins_falsos import (
+    SHA,
+    GhFalso,
+    GitHubFalso,
+    ServidorEstrellas,
+    carpeta,
+    ficheros,
+    png,
+    sellada,
+)
 from starlette.testclient import TestClient
 
 from bandeja import app as nucleo
@@ -109,12 +118,11 @@ def test_instalar_listar_llamar_y_quitar(cliente: TestClient) -> None:
     _instala(cliente)
     (p,) = cliente.get("/api/plugins").json()["plugins"]
     assert p["vista"] == "p-notas" and p["permisos"] == ["tareas.leer"]
-    r = cliente.post("/api/plugins/notas/llamar", json={"metodo": "tareas.leer", "args": {}})
+    llamar = sellada(cliente, "/api/plugins/notas/llamar")
+    r = cliente.post(llamar, json={"metodo": "tareas.leer", "args": {}})
     (tarea,) = r.json()["resultado"]
     assert tarea["title"] == "Una" and "cuerpo" not in tarea
-    r = cliente.post(
-        "/api/plugins/notas/llamar", json={"metodo": "chat.proponer", "args": {"texto": "x"}}
-    )
+    r = cliente.post(llamar, json={"metodo": "chat.proponer", "args": {"texto": "x"}})
     assert (r.status_code, r.json()["error"]) == (403, "sin_permiso")
     assert cliente.post("/api/plugins/quitar", json={"id": "notas"}).status_code == 200
     assert cliente.get("/api/plugins/notas/marco").status_code == 404
@@ -125,7 +133,7 @@ def test_las_tareas_de_una_coleccion_privada_no_salen(
 ) -> None:
     c = _cliente(tmp_path, _ext(tmp_path, github, gh), Extension("otra", privadas=("tasks",)))
     _instala(c)
-    r = c.post("/api/plugins/notas/llamar", json={"metodo": "tareas.leer"})
+    r = c.post(sellada(c, "/api/plugins/notas/llamar"), json={"metodo": "tareas.leer"})
     assert r.json() == {"resultado": []}
 
 
@@ -150,7 +158,7 @@ def test_sin_sesion_y_sin_csrf(cliente: TestClient) -> None:
 
 def test_cabeceras_del_marco(cliente: TestClient) -> None:
     _instala(cliente)
-    r = cliente.get("/api/plugins/notas/marco?tema=oscuro")
+    r = cliente.get(sellada(cliente, "/api/plugins/notas/marco?tema=oscuro"))
     assert r.status_code == 200
     assert r.headers.get_list("content-security-policy") == [nucleo.CSP_HTML]
     assert r.headers["cache-control"] == "no-store"
@@ -194,8 +202,8 @@ def test_icono(cliente: TestClient, tmp_path: Path) -> None:
 
 
 def test_subir_un_fichero_a_un_plugin(cliente: TestClient, tmp_path: Path) -> None:
-    ruta = "/api/plugins/mio/medios/foto.png"
     _carpeta(tmp_path, permisos=["medios.subir"])
+    ruta = sellada(cliente, "/api/plugins/mio/medios/foto.png")
     assert cliente.post(ruta, content=png()).json()["bytes"] == len(png())
     assert cliente.get(ruta).content == png()
     assert cliente.post(ruta, content=png()).json()["error"] == "ya_existe"
@@ -481,7 +489,7 @@ def test_recomendados_instalar_y_entregar(cliente: TestClient, tmp_path: Path) -
     cuerpo = {"origen": p["origen"], "permisos": p["permisos"]}
     assert cliente.post("/api/plugins/instalar", json=cuerpo).status_code == 200
     Plugins(tmp_path / "datos").entregar(p["id"], b'{"producto": "x"}')
-    ruta = f"/api/plugins/{p['id']}/llamar"
+    ruta = sellada(cliente, f"/api/plugins/{p['id']}/llamar")
     (e,) = cliente.post(ruta, json={"metodo": "datos.entregas", "args": {}}).json()["resultado"]
     assert e["datos"] == {"producto": "x"}
 
@@ -532,7 +540,7 @@ def test_un_plugin_programa_un_aviso_que_llega_a_su_hora(
 
     def pide(**args: object) -> int:
         cuerpo = {"metodo": "avisos.programar", "args": args}
-        return c.post("/api/plugins/mio/llamar", json=cuerpo).status_code
+        return c.post(sellada(c, "/api/plugins/mio/llamar"), json=cuerpo).status_code
 
     assert pide(id="descanso", en=60, texto="Toca descansar") == 200
     assert pide(id="ya", en=5, texto="x") == 422, "menos de un minuto"
