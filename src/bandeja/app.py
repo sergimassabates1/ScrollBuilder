@@ -55,6 +55,7 @@ from bandeja import (
     directo,
     directo_concurrencia,
     directo_mandos,
+    directo_semana,
     directo_web,
     equipo,
     fichas,
@@ -2128,6 +2129,7 @@ def crear_app(
         *directo_web.rutas(nucleo),
         *directo_mandos.rutas(nucleo),
         *directo_concurrencia.rutas(nucleo),
+        *directo_semana.rutas(nucleo),
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),

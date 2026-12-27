@@ -20,12 +20,13 @@ De dónde sale cada dato (nada se inventa):
 from __future__ import annotations
 
 import threading
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bandeja import i18n, pesos, uso
 from bandeja.consumo import NOMBRES_DE_GASTO, gasto_suelto
@@ -34,6 +35,9 @@ from bandeja.extensiones import GASTOS_SUELTOS
 from bandeja.modelos import TIPOS
 from bandeja.store import Store
 from bandeja.transcripts import SEMANA_S, SEMANAS, Indice, Msg, codificar, epoch
+
+if TYPE_CHECKING:
+    from bandeja.config import Config
 
 MAX_HIJOS = 5  # por nodo; el resto se pliega en «Otras»
 SIN_CLASIFICAR = "Sin clasificar"
@@ -455,6 +459,17 @@ def consumo_de(
 # --- el servicio de la web -------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class PorProyecto:
+    """Tokens ponderados de una semana por proyecto («» es lo de fuera de ellos), los de las últimas
+    24 h y el uso (0-1) que da Claude Code, si se conoce."""
+
+    u: float | None
+    total: float
+    semana: Mapping[str, float]
+    dia: Mapping[str, float]
+
+
 class Reparto:
     """Lo que usa la web: el índice de transcripts se lee en segundo plano (varios GB la primera
     vez) y la web ve «calculando» hasta que está."""
@@ -475,15 +490,40 @@ class Reparto:
         self._listo_desde: datetime | None = None
         self._lock = threading.Lock()
         self._ultimo: float = 0.0
+        # Las cuentas por proyecto y con qué lectura y qué semana se hicieron.
+        self._proyectos: tuple[tuple[float, str], list[PorProyecto]] | None = None
 
     def _trabajar(self, desde: datetime) -> None:
         try:
             self.indice.refrescar(desde)
             with self._lock:
-                self._listo_desde = desde
+                # Lo de antes ya leído sigue leído: una semana vieja de «Consumo» no se repite.
+                self._listo_desde = min(desde, self._listo_desde or desde)
                 self._ultimo = datetime.now(UTC).timestamp()
         except OSError:
             pass
+
+    def _al_dia(
+        self, desde: datetime, ahora: datetime, espera: float = 0.0, fresco_ya: bool = False
+    ) -> bool:
+        """¿El índice cubre desde `desde`? Si no, o si tiene más de un minuto, lo pone a leer.
+        `fresco_ya`: espera también a esa relectura, y solo vale si acaba a tiempo."""
+        with self._lock:
+            cubre = self._listo_desde is not None and self._listo_desde <= desde
+            fresco = cubre and ahora.timestamp() - self._ultimo < 60
+            if not fresco and (self._hilo is None or not self._hilo.is_alive()):
+                self._hilo = threading.Thread(
+                    target=self._trabajar, args=(desde,), daemon=True, name="uso-reparto"
+                )
+                self._hilo.start()
+            hilo = self._hilo
+        falta = not fresco if fresco_ya else not cubre
+        if falta and espera and hilo is not None:
+            hilo.join(espera)
+            with self._lock:
+                cubre = self._listo_desde is not None and self._listo_desde <= desde
+                fresco = cubre and not hilo.is_alive()
+        return fresco if fresco_ya else cubre
 
     def pedir(
         self, semana: int, ahora: datetime | None = None, espera: float = 0.0
@@ -495,20 +535,7 @@ class Reparto:
         semana = min(max(semana, 0), len(todas) - 1)
         # Para la tendencia hace falta también la semana anterior.
         desde = uso.fecha(todas[min(semana + 1, len(todas) - 1)]["inicio"]) or ahora
-        with self._lock:
-            cubre = self._listo_desde is not None and self._listo_desde <= desde
-            fresco = cubre and ahora.timestamp() - self._ultimo < 60
-            if not fresco and (self._hilo is None or not self._hilo.is_alive()):
-                self._hilo = threading.Thread(
-                    target=self._trabajar, args=(desde,), daemon=True, name="uso-reparto"
-                )
-                self._hilo.start()
-            hilo = self._hilo
-        if not cubre and espera and hilo is not None:
-            hilo.join(espera)
-            with self._lock:
-                cubre = self._listo_desde is not None and self._listo_desde <= desde
-        if not cubre:
+        if not self._al_dia(desde, ahora, espera):
             return {
                 "calculando": True,
                 "hechos": self.indice.hechos,
@@ -517,3 +544,52 @@ class Reparto:
                 "semana": semana,
             }
         return calcular(self.store, self.opciones(), self.indice, semana, ahora)
+
+    def por_proyecto(
+        self, ahora: datetime, espera: float = 0.0, exigir: bool = False
+    ) -> list[PorProyecto] | None:
+        """Lo gastado por proyecto en la semana actual y en la anterior; None mientras se leen las
+        conversaciones por primera vez o, con `exigir`, si en `espera` segundos no están al día. Las
+        cuentas se rehacen con cada lectura nueva; el uso, que es barato, siempre es el de ahora."""
+        todas = semanas(self.store, ahora)[:2]
+        desde = uso.fecha(todas[-1]["inicio"]) or ahora
+        fresco = self._al_dia(desde, ahora, espera, fresco_ya=True)
+        if not fresco and (exigir or not self._al_dia(desde, ahora)):
+            return None
+        with self._lock:
+            clave, hecho = (self._ultimo, str(todas[0]["inicio"])), self._proyectos
+        if hecho is None or hecho[0] != clave:
+            op = self.opciones()
+            ctx = _contexto(self.store, op)
+            cuentas = []
+            for s in todas:
+                ini, fin = uso.fecha(s["inicio"]), uso.fecha(s["fin"])
+                assert ini is not None and fin is not None
+                semana: dict[str, float] = defaultdict(float)
+                dia: dict[str, float] = defaultdict(float)
+                for f in _filas(self.indice, ctx, op, ini.timestamp(), fin.timestamp()):
+                    semana[f.scope] += f.ponderados
+                    if f.msg is not None and f.msg.ts >= ahora.timestamp() - 86400:
+                        dia[f.scope] += f.ponderados
+                cuentas.append(PorProyecto(None, sum(semana.values()), dict(semana), dict(dia)))
+            hecho = (clave, cuentas)
+            with self._lock:
+                self._proyectos = hecho
+        return [
+            PorProyecto(s["u"], c.total, c.semana, c.dia)
+            for s, c in zip(todas, hecho[1], strict=False)
+        ]
+
+
+_CREAR = threading.Lock()
+_COMPARTIDOS: weakref.WeakKeyDictionary[Store, Reparto] = weakref.WeakKeyDictionary()
+
+
+def compartido(store: Store, cfg: Config) -> Reparto:
+    """El de «Consumo» y «En directo»: las conversaciones se leen y se guardan una sola vez."""
+    from bandeja import consumo_informe  # importa este módulo
+
+    with _CREAR:
+        if store not in _COMPARTIDOS:
+            _COMPARTIDOS[store] = Reparto(store, lambda: consumo_informe.opciones_de(cfg))
+        return _COMPARTIDOS[store]
