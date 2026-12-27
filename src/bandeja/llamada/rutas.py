@@ -227,8 +227,10 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         """El puente con Qwen Omni Realtime. El ticket de un solo uso lo emitió `live_token` con
         el login; la clave de DashScope no sale del núcleo."""
         cfg_setup = llamada_qwen.canjear_ticket(ws.query_params.get("ticket") or "")
-        clave = integraciones().proveedor("qwen").get("clave")
-        if cfg_setup is None or not clave:
+        integ = integraciones()
+        clave = integ.proveedor("qwen").get("clave")
+        # El sí se puede retirar entre el ticket y la conexión: sin él no sale nada.
+        if cfg_setup is None or not clave or not integ.consentido("qwen"):
             await ws.close(code=4401)
             return
         await ws.accept()
@@ -237,8 +239,9 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
     async def live_openrouter_ws(ws: WebSocket) -> None:
         """El puente con OpenRouter en directo, con el ticket de un solo uso de `live_token`."""
         dado = llamada_openrouter.canjear_ticket(ws.query_params.get("ticket") or "")
-        clave = integraciones().proveedor(llamada_openrouter.INTEGRACION).get("clave")
-        if dado is None or not clave:
+        integ = integraciones()
+        clave = integ.proveedor(llamada_openrouter.INTEGRACION).get("clave")
+        if dado is None or not clave or not integ.consentido(llamada_openrouter.INTEGRACION):
             await ws.close(code=4401)
             return
         await ws.accept()

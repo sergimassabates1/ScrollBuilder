@@ -34,6 +34,21 @@ home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 
 <sub>The real app, with sample data and a stand-in for Claude; waits are shortened.</sub>
 
+## Voice calls (optional)
+
+You can talk to the app to hand out work and answer what it asks. It ships switched off and uses
+**your own** Gemini or Qwen key, billed by that provider:
+
+1. Add `"bandeja.llamada_ext:extension"` to `extensiones` in `~/.config/bandeja/config.toml` and restart.
+2. In **Integrations**, paste the key, tick the consent box and save.
+3. In the **Feed**, press **Call**.
+
+**What leaves your computer:** during a call, the provider you pick receives your voice and whatever
+the microphone picks up, plus the context of the call (project names, recent messages of the
+conversation, and the tasks and cards the voice looks up). That can include other people's data.
+Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
+[Details, per provider](docs/privacidad.md#llamada-de-voz) (in Spanish).
+
 ## Security and privacy
 
 - **Claude can run commands on your computer without asking each time**, and can read files outside

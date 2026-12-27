@@ -159,6 +159,25 @@ def test_el_ticket_de_qwen_abre_el_puente_una_sola_vez(
     assert exc.value.code == 4401
 
 
+def test_retirar_el_si_anula_el_ticket_ya_emitido(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conectadas: list[str] = []
+
+    async def puente_falso(ws: Any, setup: Mapping[str, Any], clave: str, **_: Any) -> None:
+        conectadas.append(clave)
+
+    monkeypatch.setattr(qwen, "puente", puente_falso)
+    mundo.clave("qwen", consentimiento=True)
+    ticket = mundo.token().json()["token"]
+    r = mundo.c.post("/api/integraciones/qwen", json={"consentimiento": False})
+    assert r.status_code == 200, r.text
+    url = f"/api/llamada/live/qwen?ticket={ticket}"
+    with pytest.raises(WebSocketDisconnect) as exc, mundo.c.websocket_connect(url):
+        pass
+    assert exc.value.code == 4401 and conectadas == []
+
+
 def test_una_extension_suma_su_herramienta_sus_consultas_y_el_colgar(tmp_path: Path) -> None:
     colgadas: list[Mapping[str, Any]] = []
 
