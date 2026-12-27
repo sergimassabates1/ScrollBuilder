@@ -57,6 +57,7 @@ from bandeja import (
     entrada_viva,
     errores,
     git_proyectos,
+    guardas,
     i18n,
     modelos,
     opencode,
@@ -382,6 +383,11 @@ def argv_claude(
 ) -> list[str]:
     """argv de `claude -p`. El prompt NO va aquí: entra por stdin, porque un mensaje que empiece
     por «-» sería una opción de `claude` (p. ej. un flag que desactive los permisos)."""
+    ajustes = ajustes_claude(
+        cfg.claude_settings,
+        reglas_nucleo(cfg, data, repo, scope, store, *permisos_extra, sesion=session_id),
+    )
+    ajustes["hooks"] = guardas.hooks(git_proyectos.efectivo(cfg, store, scope), i18n.idioma())
     argv = [
         "claude",
         "-p",
@@ -449,13 +455,7 @@ def argv_claude(
         # Las reglas van en JSON: `--allowedTools` parte cada elemento por espacios y rompía las
         # rutas con espacios.
         "--settings",
-        json.dumps(
-            ajustes_claude(
-                cfg.claude_settings,
-                reglas_nucleo(cfg, data, repo, scope, store, *permisos_extra, sesion=session_id),
-            ),
-            ensure_ascii=False,
-        ),
+        json.dumps(ajustes, ensure_ascii=False),
     ]
     return argv
 

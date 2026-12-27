@@ -61,6 +61,9 @@ with Qwen or OpenRouter, and in 1 or 2 s with Gemini (7 s at most if the page ca
 - **It is only open on your computer** until you turn on remote access, which asks for your password.
 - **Pushing code and pull requests are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
   what type of error, never the message).
+- **With “Open PRs” on, Claude does not push code straight to the main branch:** it pushes a branch and
+  opens a pull request. If a project does not use PRs, turn it off in **Settings → By project**. It is a
+  guard against slips in Claude sessions (Codex and OpenCode run without it).
 
 Read [the full notes](docs/guide.md#security-and-privacy) before installing.
 

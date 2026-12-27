@@ -174,6 +174,15 @@ class Store:
         finally:
             con.close()
 
+    @contextmanager
+    def seguidas(self) -> Iterator[None]:
+        """Para varias escrituras seguidas que alguien espera. Cada una abre y cierra su conexión, y
+        cerrar la última vuelca el WAL al fichero (varios fsync por escritura, caros con el disco
+        ocupado). Con esta abierta se vuelca una sola vez, al salir."""
+        with self._conn() as con:
+            con.execute("SELECT 1 FROM docs LIMIT 1").fetchall()  # sin leer, no cuenta como abierta
+            yield
+
     # --- lectura ---------------------------------------------------------------
 
     def foto(self) -> Foto:
