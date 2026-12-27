@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
+- **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
 - **Aviso de consumo del acceso por la web de cuentas** (solo para quien lo tenga encendido): si se acerca al tope gratuito del día, te llega una notificación. El icono de la app se sigue viendo al añadirla a la pantalla de inicio desde esa dirección.
 - **La pantalla abierta de un plugin no usa los permisos de lo que instales después.** Si lo actualizas, lo vuelves a instalar o pones otro con el mismo identificador, la pantalla que siga abierta (en este u otro aparato) ya no puede leer ni guardar nada: se vuelve a cargar o, si habías escrito en ella, te pide que pulses «Recargar». El espacio activado y el historial de publicaciones siguen yendo por identificador. **Al actualizar, recarga las pestañas abiertas.**
 - **El boceto, antes del código.** Claude tiene ahora la instrucción de enseñarte un boceto antes de escribir una pantalla nueva y seguir sin esperar tu respuesta, salvo que pidieras decidirlo tú. También la de parar tras tres intentos sin información nueva y la de decir si cada cifra está medida, calculada o supuesta. Son instrucciones, no frenos del programa; la del boceto la hemos probado una sola vez.

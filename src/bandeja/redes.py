@@ -608,6 +608,12 @@ def _dato(valor: Any, que: str) -> str:
     return limpio
 
 
+def _suyo(e: Mapping[str, Any], plugin: str, de: tuple[str, ...]) -> bool:
+    """Lo publicado es de un id y de un origen (`de`: el puesto y los que le dejaron lo suyo). Lo
+    apuntado antes de guardar el origen sigue yendo por el id."""
+    return e["plugin"] == plugin and (not de or e.get("de") in (None, *de))
+
+
 class Redes:
     """Las apps, las cuentas y los envíos. Uno por servidor: los cerrojos son de este proceso."""
 
@@ -766,7 +772,9 @@ class Redes:
             )
         return out
 
-    def para_plugin(self, plugin: str, declaradas: tuple[str, ...]) -> dict[str, Any]:
+    def para_plugin(
+        self, plugin: str, declaradas: tuple[str, ...], de: tuple[str, ...] = ()
+    ) -> dict[str, Any]:
         """Lo que un plugin ve: sus redes, el nombre de las cuentas y lo suyo ya publicado."""
         todo = self._leer(self.ruta)
         return {
@@ -786,7 +794,7 @@ class Redes:
             "publicadas": [
                 {k: e.get(k) for k in ("ref", "red", "estado", "url", "cuando")}
                 for e in self._envios()
-                if e["plugin"] == plugin
+                if _suyo(e, plugin, de)
             ],
         }
 
@@ -1000,7 +1008,14 @@ class Redes:
             self._escribir(self.ruta_envios, {"envios": es})
 
     def preparar(
-        self, plugin: str, red: object, cuenta: object, texto: object, medio: Medio | None, ref: Any
+        self,
+        plugin: str,
+        red: object,
+        cuenta: object,
+        texto: object,
+        medio: Medio | None,
+        ref: Any,
+        de: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Lo que la persona va a ver antes de confirmar, con su `huella`."""
         r = self.red(red)
@@ -1030,7 +1045,7 @@ class Redes:
             avisos.append(
                 i18n.t("Pasa de {0} letras: X solo lo admite con Premium.").format(r.letras)
             )
-        previo = self._previo(plugin, r.id, cuenta, ref)
+        previo = self._previo(plugin, r.id, cuenta, ref, de)
         visto = [plugin, r.id, cuenta, ref, texto, medio.nombre if medio else ""]
         sello = hashlib.sha256(_json(visto) + (medio.crudo if medio else b"")).hexdigest()
         return {
@@ -1046,11 +1061,14 @@ class Redes:
             "huella": sello,
         }
 
-    def _previo(self, plugin: str, red: str, cuenta: str, ref: str) -> dict[str, Any] | None:
-        clave = [plugin, red, cuenta, ref]
-        campos = ("plugin", "red", "cuenta", "ref")
+    def _previo(
+        self, plugin: str, red: str, cuenta: str, ref: str, de: tuple[str, ...]
+    ) -> dict[str, Any] | None:
+        clave = [red, cuenta, ref]
+        campos = ("red", "cuenta", "ref")
         for e in self._envios()[::-1]:
-            if e["estado"] != "fallido" and [e[c] for c in campos] == clave:
+            igual = [e[c] for c in campos] == clave and _suyo(e, plugin, de)
+            if e["estado"] != "fallido" and igual:
                 return e
         return None
 
@@ -1069,10 +1087,11 @@ class Redes:
         ref: Any,
         huella: object,
         otra_vez: bool = False,
+        de: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """El «Publicar» de la persona. Apunta el envío y lo hace en segundo plano."""
         with self._cerrojo:
-            p = self.preparar(plugin, red, cuenta, texto, medio, ref)
+            p = self.preparar(plugin, red, cuenta, texto, medio, ref, de)
             if not isinstance(huella, str) or not secrets.compare_digest(
                 huella.encode(), p["huella"].encode()
             ):
@@ -1087,6 +1106,7 @@ class Redes:
             envio = {
                 "id": uuid.uuid4().hex[:16],
                 "plugin": plugin,
+                **({"de": de[0]} if de else {}),
                 "ref": ref,
                 "red": p["red"],
                 "cuenta": p["cuenta"],

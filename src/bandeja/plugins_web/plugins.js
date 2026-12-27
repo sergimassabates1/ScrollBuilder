@@ -109,7 +109,7 @@
     }
     if (vivo) { // se actualizó con él abierto: se vuelve a cargar
       const p = porId(vivo.id);
-      // Si has escrito dentro, no se borra solo: el marco viejo ya no puede pedir nada (409) y recargas tú.
+      // Si has escrito o pulsado algo dentro, no se borra solo: el marco viejo ya no puede pedir nada (409) y recargas tú.
       if (p && firma(p) !== vivo.firma) { if (vivo.escrito) vivo.avisar(); else rehacerMarco(); }
     }
   }
@@ -127,9 +127,9 @@
   const botonEspacio = (p, pri) => (!conEspacio(p) ? null : enEspacio(p)
     ? boton("Salir de su espacio", salirEspacio, { foco: `esp-${p.id}` })
     : boton("Usar su espacio", () => entrarEspacio(p), { pri, foco: `esp-${p.id}`, etiqueta: `Usar el espacio de ${txt(p.nombre, 40)}` }));
-  BandejaExt.etiquetaEspacio((id, alQuitar) => {
+  BandejaExt.etiquetaEspacio((id, alQuitar, origen) => {
     const p = porId(id);
-    if (!p || !p.espacio || !p.espacio.instrucciones) return null; // sin el plugin, el chat ya no lleva nada suyo
+    if (!p || (origen && origen !== p.de) || !p.espacio || !p.espacio.instrucciones) return null; // sin el plugin, el chat ya no lleva nada suyo
     return h("details", { class: "pl-esp" }, h("summary", { title: "Este chat lleva instrucciones de un plugin" }, txt(p.nombre, 40)),
       h("div", {}, h("p", {}, `Claude sigue aquí las instrucciones de «${txt(p.nombre, 40)}», de ${txt(p.autor, 60)}:`), h("pre", { tabindex: "0" }, txt(p.espacio.instrucciones, 2000)),
         h("button", { class: "btn sm", type: "button", onclick: alQuitar }, "Quitarlas de este chat")));
@@ -910,7 +910,7 @@
       try {
         if (mm.sesion) await pedir(`/api/sesiones/${encodeURIComponent(mm.sesion)}/mensajes`, { texto });
         else {
-          const r = await pedir("/api/sesiones", { texto, scope, ...(ESP && ESP.activo && ESP.activo.id === p.id ? { espacio: p.id } : {}) });
+          const r = await pedir("/api/sesiones", { texto, scope, ...(ESP && ESP.activo && ESP.activo.id === p.id ? { espacio: p.id, espacio_origen: p.de } : {}) });
           mm.sesion = r.session.id; mm.scope = scope; memoria.guardar(suya, mm);
         }
         borradores.delete(suya); enviadoA = Date.now();
@@ -1013,8 +1013,9 @@
       onclick: () => { if (!propuesto) return; cerrarMarco(); BandejaExt.borrador(propuesto); } }, "Ver mensaje");
     const hueco = h("span", { class: "pl-aviso", role: "status" }, verMensaje);
     // Una sola cosa a la vez: la última que ha pedido el plugin. Recién puesta no responde, para que no cambie bajo el dedo.
-    let ofrecidoA = 0;
-    const ofrecer = (nodoO) => { ofrecidoA = Date.now(); poner(hueco, nodoO); };
+    let ofrecidoA = 0, avisado = false;
+    // Con «Ha cambiado» puesto ya no se ofrece nada más: lo taparía y no volvería.
+    const ofrecer = (nodoO) => { if (avisado) return; ofrecidoA = Date.now(); poner(hueco, nodoO); };
     // Un enlace o un fichero propuesto se va al usarlo o al minuto: si no, se quedaría junto a otra cosa.
     const ofrecerUnRato = (nodoO) => {
       ofrecer(nodoO);
@@ -1105,11 +1106,10 @@
       h("button", { class: "btn sm", type: "button", onclick: rehacer }, "Recargar"),
       suyo ? h("button", { class: "btn sm", type: "button", "data-act": "espaciosalir" }, "Volver a Scroll Builder")
         : h("button", { class: "btn sm", type: "button", onclick: () => { S.tab = "instalados"; S.publicar = null; if (window.SBT) SBT.setView("plugins", { origen: "interno", flota: !!document.querySelector(".app.flota") }); } }, "Gestionar")), marco, acoplado ? acoplado.nodo : "");
-    let avisado = false;
     const avisar = () => {
       if (avisado) return;
-      avisado = true;
       ofrecer(h("span", { class: "pl-cambiado" }, "Ha cambiado: copia lo que tengas a medias y pulsa «Recargar»."));
+      avisado = true;
     };
     vivo = { id, firma: firma(p), nodo: caja, oir, marco, avisar };
     return caja;
