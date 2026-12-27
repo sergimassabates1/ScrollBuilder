@@ -132,8 +132,10 @@
         const titulo = h("p", { class: "rd-lead" }, f.descripcion);
         if (!f.cliente || cambiar) { poner(s.cuerpo, titulo, ...formulario(), res); return; }
         const b = boton(f.cuentas.length ? "Conectar otra cuenta" : "Conectar una cuenta", () => dar(b), f.cuentas.length ? "" : "pri");
+        // La dirección de vuelta sigue a la vista con la app guardada: si no es idéntica, la red no deja volver.
         poner(s.cuerpo, titulo,
           f.cuentas.length ? h("ul", { class: "rd-cuentas" }, ...f.cuentas.map(cuenta)) : h("p", {}, `Falta dar permiso a una cuenta en ${f.nombre}.`),
+          h("div", { class: "rd-vuelta" }, h("p", { class: "rd-sutil" }, "Dirección de vuelta: tiene que estar en tu app, idéntica. Cambia según la dirección con la que abras Scroll Builder."), copiable(vuelta(f))),
           f.publicadasMes ? h("p", { class: "rd-sutil" }, `Este mes: ${f.publicadasMes} ${f.publicadasMes === 1 ? /*tr*/"publicación" : /*tr*/"publicaciones"}${f.usdMes ? `, unos ${dolares(f.usdMes)}` : ""}.`) : null,
           h("p", { class: "rd-sutil" }, "Nada sale solo: cada publicación la confirmas tú."),
           f.cuentas.length && /^https:\/\//.test(f.revocar || "") ? h("p", { class: "rd-sutil" }, "Desconectar borra la cuenta de este ordenador. El permiso se quita aparte: ", h("a", { href: f.revocar, target: "_blank", rel: "noopener noreferrer" }, "quitarlo en LinkedIn ↗")) : null,
