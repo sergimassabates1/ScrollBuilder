@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja.plugins import INCLUIDOS, _escribir
 from bandeja.telemetria import PLUGINS, TIMEOUT_S, _SinRedireccion
 
@@ -35,7 +36,7 @@ Pedir = Callable[[str, str, bytes | None], bytes]
 
 def pedir_https(metodo: str, url: str, cuerpo: bytes | None) -> bytes:
     if not url.startswith("https://"):
-        raise OSError("solo https")
+        raise OSError(i18n.t("solo https"))
     req = urllib.request.Request(
         url,
         data=cuerpo,
@@ -79,10 +80,10 @@ class Estrellas:
         try:
             datos = json.loads((self._pedir or pedir_https)(metodo, self.url, crudo))
         except urllib.error.HTTPError as e:
-            log.info("estrellas: el servidor contestó %s", e.code)
+            log.info(i18n.t("estrellas: el servidor contestó %s"), e.code)
             return {"rechazada": True} if e.code == 400 else None
         except (OSError, ValueError) as e:
-            log.info("estrellas: sin respuesta (%s)", type(e).__name__)
+            log.info(i18n.t("estrellas: sin respuesta (%s)"), type(e).__name__)
             return None
         return datos if isinstance(datos, dict) else None
 

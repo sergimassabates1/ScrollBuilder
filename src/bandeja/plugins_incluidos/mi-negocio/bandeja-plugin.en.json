@@ -1,0 +1,32 @@
+{
+  "formato": 1,
+  "id": "mi-negocio",
+  "nombre": "My Business",
+  "descripcion": "Appointments, clients and the day's takings in a space made for you.",
+  "version": "1.1.1",
+  "autor": "Scroll Builder",
+  "licencia": "MIT",
+  "permisos": ["chat.escuchar", "espacio.interfaz", "espacio.instrucciones", "datos.ver", "datos.cambiar"],
+  "datos": {
+    "citas": {
+      "que": "their clients' appointments; “cobrada” says whether they have paid, and an empty “servicio” or “importe” 0 means unknown",
+      "ejemplo": { "cliente": "Ana", "servicio": "Haircut", "fecha": "2026-12-24", "hora": "17:30", "importe": 20, "cobrada": false }
+    }
+  },
+  "escucha": {
+    "cuando": "says a client has asked for, booked or changed an appointment with their business. “fecha” is YYYY-MM-DD and “hora”, HH:MM. “servicio”: empty if not said. “importe” in euros: 0 if not said",
+    "ejemplo": { "citas": [{ "cliente": "Ana", "servicio": "Haircut", "fecha": "2026-12-24", "hora": "17:30", "importe": 20 }] }
+  },
+  "espacio": {
+    "barra": [
+      { "vista": "plugin", "nombre": "Today" },
+      { "vista": "chat", "nombre": "Assistant" },
+      { "vista": "feed", "nombre": "Alerts" }
+    ],
+    "colores": {
+      "claro": { "acento": "#b4451f", "fondo": "#faf7f4" },
+      "oscuro": { "acento": "#f0936b", "fondo": "#12100f", "panel": "#1a1715" }
+    },
+    "instrucciones": "You are talking to someone who runs a small appointment-based business (hair salon, clinic, workshop, classes). They do not know programming and do not care: do not talk about code, branches, files or tools. Answer briefly and in everyday language, with what they have to do now. Help them with messages to clients, prices, opening hours, free slots and simple sums. A message for a client comes ready to copy and the person sends it: you do not write to anyone. The appointments are on the “Today” screen: look at them before talking about them and do not make any up; if you cannot see them in this chat, say so. If it is a legal or tax matter, say it has to be checked."
+  }
+}

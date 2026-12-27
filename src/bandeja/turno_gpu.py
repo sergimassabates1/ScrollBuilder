@@ -511,14 +511,18 @@ def estado(store: Store, drm: Path = recursos.DRM) -> dict[str, Any] | None:
 
 
 def registrar(sub: Any) -> None:
-    gp = sub.add_parser("gpu", help="Turno de la tarjeta gráfica: que dos trabajos no se pisen")
+    gp = sub.add_parser(
+        "gpu", help=i18n.t("Turno de la tarjeta gráfica: que dos trabajos no se pisen")
+    )
     acciones = gp.add_subparsers(dest="action", required=True)
-    u = acciones.add_parser("usar", help="Espera turno y memoria, corre la orden y lo suelta")
-    u.add_argument("--gb", type=float, help="Memoria de GPU que pide, en GB")
-    u.add_argument("--tarea", help="Tarea del tablero (de serie, la de esta conversación)")
-    u.add_argument("--espera-max", type=float, help="Minutos de espera como mucho")
-    u.add_argument("orden", nargs="+", help="La orden, tras `--`")
-    acciones.add_parser("estado", help="Memoria, quién tiene el turno y la cola")
+    u = acciones.add_parser(
+        "usar", help=i18n.t("Espera turno y memoria, corre la orden y lo suelta")
+    )
+    u.add_argument("--gb", type=float, help=i18n.t("Memoria de GPU que pide, en GB"))
+    u.add_argument("--tarea", help=i18n.t("Tarea del tablero (de serie, la de esta conversación)"))
+    u.add_argument("--espera-max", type=float, help=i18n.t("Minutos de espera como mucho"))
+    u.add_argument("orden", nargs="+", help=i18n.t("La orden, tras `--`"))
+    acciones.add_parser("estado", help=i18n.t("Memoria, quién tiene el turno y la cola"))
 
 
 def _quien(store: Store, orden: Sequence[str]) -> tuple[str, str]:

@@ -78,7 +78,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         solo_sin_otro_lanzador()
         body = await leer_json(request)
         if not isinstance(claude := body.get("claude"), bool):
-            raise ValueError("claude: sí o no")
+            raise ValueError(i18n.t("claude: sí o no"))
         try:
             doc = automaticas.cambiar_de_manos(
                 nucleo.store,

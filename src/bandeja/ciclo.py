@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from bandeja import modelos, uso
+from bandeja import i18n, modelos, uso
 from bandeja.esperas import esperando_del_store, pregunta_viva
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Store, VersionConflict, Write
@@ -168,8 +168,8 @@ def prompt_de(task: Mapping[str, Any], extra: str = "", reglas: Reglas | None = 
     entregarla."""
     r = reglas or Reglas()
     partes = [str(x) for x in (task.get("desc"), task.get("prompt"), extra) if x]
-    cabecera = f"Contexto de la tarea {task.get('id')} ({task.get('title')}):"
-    return "\n".join([cabecera, *partes]) + "\n\n" + r.textos.cierre
+    cabecera = i18n.t("Contexto de la tarea {0} ({1}):").format(task.get("id"), task.get("title"))
+    return "\n".join([cabecera, *partes]) + "\n\n" + i18n.t(r.textos.cierre)
 
 
 def reclamar(
@@ -194,10 +194,10 @@ def reclamar(
         return "timeline ilegible"
     cambios: dict[str, Any] = {
         "status": "running",
-        "lane": {"by": owner, "where": t.donde, "note": t.nota, "beatAt": at},
+        "lane": {"by": owner, "where": i18n.t(t.donde), "note": t.nota, "beatAt": at},
         "timeline": timeline,
         "updatedAt": at,
-        "lastAction": {"at": at, "by": t.por, "summary": t.lanzada},
+        "lastAction": {"at": at, "by": t.por, "summary": i18n.t(t.lanzada)},
         **(mas or {}),
     }
     if not previo.get("startedAt"):
@@ -205,7 +205,7 @@ def reclamar(
     try:
         store.update("tasks", tid, cambios, doc["version"])
     except VersionConflict:
-        return "conflicto de versión al reclamar"
+        return i18n.t("conflicto de versión al reclamar")
     return None
 
 
@@ -228,7 +228,7 @@ def abrir_sesion(
     sid = runner.new_session(scope, titulo, tid, owner, model=modelo)
     sesion = store.get("sessions", sid)
     if sesion is None:
-        raise KeyError(f"sesión {sid} sin documento")
+        raise KeyError(i18n.t("sesión {0} sin documento").format(sid))
     marcas = {"launcher": True, "auto": True, **(mas or {})}
     store.update("sessions", sid, marcas, sesion["version"])
     modelos.marcar_sesion(store, sid, tipo, auto=auto)
@@ -238,7 +238,7 @@ def abrir_sesion(
             lane = {**(doc["data"].get("lane") or {}), "session": sid}
             store.update("tasks", tid, {"lane": lane}, doc["version"])
     except Exception:
-        log.exception("%s: no se pudo apuntar la sesión en el lane", tid)
+        log.exception(i18n.t("%s: no se pudo apuntar la sesión en el lane"), tid)
     return sid
 
 
@@ -268,7 +268,7 @@ def deshacer_reclamo(
             pass
         store.update("tasks", tid, cambios, doc["version"])
     except Exception:
-        log.exception("%s: no se pudo devolver la tarea a su estado", tid)
+        log.exception(i18n.t("%s: no se pudo devolver la tarea a su estado"), tid)
 
 
 # --- el run acabó: devolver la tarea -------------------------------------------------------------
@@ -387,12 +387,12 @@ def devolver_sin_entrega(
             "lane": {DELETE: True},
             "timeline": timeline,
             "updatedAt": at,
-            "lastAction": {"at": at, "by": t.por, "summary": t.sin_entrega},
+            "lastAction": {"at": at, "by": t.por, "summary": i18n.t(t.sin_entrega)},
         }
         try:
             escribir(store, tid, cambios, doc["version"], at, reglas=r)
         except VersionConflict:
-            out.append(Devolucion(scope, tid, "conflicto de versión al devolver"))
+            out.append(Devolucion(scope, tid, i18n.t("conflicto de versión al devolver")))
             continue
         out.append(Devolucion(scope, tid))
     return out
@@ -429,13 +429,13 @@ def _entrega_parcial(
         "at": at,
         "by": t.por,
         "verdict": "parcial",
-        "done": [t.parcial_hecho.format(motivo=motivo, sid=sid)],
-        "notDone": [t.parcial_falta.format(motivo=motivo, sid=sid)],
+        "done": [i18n.t(t.parcial_hecho).format(motivo=motivo, sid=sid)],
+        "notDone": [i18n.t(t.parcial_falta).format(motivo=motivo, sid=sid)],
         "check": {
             "oracle": str(previo.get("oracle") or ""),
             "result": "no-pasa",
             "ownOracle": False,
-            "how": t.parcial_como,
+            "how": i18n.t(t.parcial_como),
             "evidence": evidencia,
         },
     }
@@ -477,7 +477,7 @@ def soltar_con_parcial(
         "timeline": timeline,
         "deliverable": _entrega_parcial(previo, sid, motivo, at, evidencia, t),
         "updatedAt": at,
-        "lastAction": {"at": at, "by": t.por, "summary": t.cortado.format(motivo=motivo)},
+        "lastAction": {"at": at, "by": t.por, "summary": i18n.t(t.cortado).format(motivo=motivo)},
         **(mas or {}),
     }
     if isinstance(previo.get("deliverable"), dict):  # el anterior no se pierde
@@ -536,9 +536,11 @@ def devolver_huerfanas(
         if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
             continue
         evidencia = [
-            f"último run de la sesión {sid}: {run.get('status')}, fin {run.get('endedAt')}"
+            i18n.t("último run de la sesión {0}: {1}, fin {2}").format(
+                sid, run.get("status"), run.get("endedAt")
+            )
         ]
-        motivo = r.textos.huerfana
+        motivo = i18n.t(r.textos.huerfana)
         if soltar_con_parcial(store, tid, sid, ahora, motivo, evidencia, reglas=r):
             out.append(Devolucion(str(previo.get("scope")), tid))
     return out

@@ -416,10 +416,10 @@ class Voces:
                         destino.write_bytes(f.read())
                     destino.replace(self.segmentacion)
             self.error = None
-            log.info("modelos de voces listos en %s", self.carpeta)
+            log.info(i18n.t("modelos de voces listos en %s"), self.carpeta)
         except Exception as exc:  # sin red, disco lleno… la reunión sigue sin separar voces
             self.error = str(exc)
-            log.warning("no se pudieron bajar los modelos de voces: %s", exc)
+            log.warning(i18n.t("no se pudieron bajar los modelos de voces: %s"), exc)
 
     @staticmethod
     def _descargar(url: str, destino: Path) -> None:
@@ -645,7 +645,7 @@ async def redactar(claude_bin: str, d: dict[str, Any]) -> dict[str, Any] | None:
     bruto = await titulos.consultar(
         claude_bin,
         f"<transcripcion>\n{texto}\n</transcripcion>",
-        SISTEMA_RESUMEN,
+        i18n.t(SISTEMA_RESUMEN),
         TIMEOUT_RESUMEN_S,
     )
     return leer_resumen(bruto)
@@ -954,7 +954,7 @@ class Reuniones:
             c.captura.parar()
             self._terminar(c.id, c.captura, c.avance, c)
         except Exception as exc:
-            log.exception("la reunión %s falló", c.id)
+            log.exception(i18n.t("la reunión %s falló"), c.id)
             with contextlib.suppress(Exception):
                 c.captura.parar()  # sin esto los `pw-record` seguirían grabando
             self._fallo(c.id, str(exc))
@@ -1087,7 +1087,7 @@ class Reuniones:
             pcm = captura.leer(pista, 0, captura.muestras(pista))
             return asignar_voces(frases, self.voces.turnos(pcm))
         except Exception:
-            log.exception("no se pudieron separar las voces")
+            log.exception(i18n.t("no se pudieron separar las voces"))
             return [{**f, "quien": sin_voces} for f in frases]
 
     def _cerrar(
@@ -1187,7 +1187,7 @@ class Reuniones:
             avance = Avance(captura, t, x.get("idioma"), x.get("cursores") or {})
             self._terminar(id, captura, avance, None)
         except Exception as exc:
-            log.exception("no se pudo recuperar la reunión %s", id)
+            log.exception(i18n.t("no se pudo recuperar la reunión %s"), id)
             self._fallo(id, str(exc))
 
 

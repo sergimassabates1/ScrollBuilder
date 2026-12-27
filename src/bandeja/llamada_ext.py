@@ -28,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from bandeja import i18n
 from bandeja import integraciones as base
 from bandeja.extensiones import Extension, Nucleo, Proveedor, Trabajo, Vista
 from bandeja.imagen.proveedores import ErrorProveedor
@@ -160,7 +161,7 @@ def integraciones_voz(
     return [
         Integracion(
             id=nombre,
-            nombre=datos["nombre"],
+            nombre=i18n.t(datos["nombre"]),
             tipo="modelos",
             ficha=CATALOGO[nombre],
             logos=logos,
@@ -198,8 +199,9 @@ def motores() -> list[Proveedor]:
             capacidad=CAPACIDAD,
             crear=lambda conf: gemini.MotorGemini(),
             tipo="nube",
-            descripcion="La voz de Google: el navegador habla directo con ella con un token "
-            "efímero.",
+            descripcion=i18n.t(
+                "La voz de Google: el navegador habla directo con ella con un token efímero."
+            ),
             necesita_clave=True,
             enlace_clave=CATALOGO["gemini"]["alta"][0]["enlace"],
             modelo=gemini.MODELO,
@@ -210,8 +212,10 @@ def motores() -> list[Proveedor]:
             capacidad=CAPACIDAD,
             crear=llamada_qwen.MotorQwen,
             tipo="nube",
-            descripcion="La voz de Alibaba Cloud: el núcleo hace de puente y la clave no sale de "
-            "este equipo.",
+            descripcion=i18n.t(
+                "La voz de Alibaba Cloud: el núcleo hace de puente y la clave no sale de "
+                "este equipo."
+            ),
             necesita_clave=True,
             enlace_clave=CATALOGO["qwen"]["alta"][0]["enlace"],
             modelo=llamada_qwen.MODELO,
@@ -222,8 +226,10 @@ def motores() -> list[Proveedor]:
             capacidad=CAPACIDAD,
             crear=llamada_openrouter.MotorOpenRouter,
             tipo="nube",
-            descripcion="El modelo de voz que elijas en OpenRouter: el núcleo hace de puente y la "
-            "clave no sale de este equipo.",
+            descripcion=i18n.t(
+                "El modelo de voz que elijas en OpenRouter: el núcleo hace de puente y la "
+                "clave no sale de este equipo."
+            ),
             necesita_clave=True,
             enlace_clave=CATALOGO[llamada_openrouter.INTEGRACION]["alta"][0]["enlace"],
             modelo=llamada_openrouter.MODELO,

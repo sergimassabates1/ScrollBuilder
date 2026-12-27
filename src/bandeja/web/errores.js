@@ -22,7 +22,7 @@
   function pantalla() {
     const v = window.SBT && window.SBT.vista ? String(window.SBT.vista()) : "";
     if (PANTALLAS.includes(v)) return "web:" + v;
-    return v ? "extension" : "otro"; // una vista que no es nuestra (un plugin o una extensión)
+    return v ? "extension" : /*id*/"otro"; // una vista que no es nuestra (un plugin o una extensión)
   }
   // Sin red, un 4xx/5xx de la API (lo cuenta el servidor) o algo cancelado: no es un fallo de la web.
   function esperado(r, mensaje) {
@@ -38,7 +38,7 @@
     const pila = esError && typeof error.stack === "string" ? error.stack.match(/(?:[a-z-]+):\/\/[^\s)]+/gi) : null;
     const de = url || (pila && pila[0].replace(/(:\d+)+$/, ""));
     const donde = (de && ajeno(de)) || (!rechazo && !url) ? "extension" : pantalla();
-    let tipo = "otro";
+    let tipo = /*id*/"otro";
     if (esError && TIPOS.includes(error.name)) tipo = error.name;
     else if (rechazo && !esError) tipo = "PromesaRechazada";
     enviar({ donde, tipo });

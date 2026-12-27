@@ -21,6 +21,7 @@ from typing import Any
 
 import segno
 
+from bandeja import i18n
 from bandeja.config import Config, huella_instalacion
 
 TABLAS_TCP = (Path("/proc/net/tcp"), Path("/proc/net/tcp6"))
@@ -73,34 +74,40 @@ def _pedir(
             datos = {}
         raise _Fallo(datos.get("detalle") or datos.get("error") or f"error {exc.code}") from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise _Fallo(f"Scroll Builder no está en marcha en {base} (arráncalo primero)") from exc
+        parado = i18n.t("Scroll Builder no está en marcha en {0} (arráncalo primero)")
+        raise _Fallo(parado.format(base)) from exc
 
 
 def main(cfg: Config, puerto: int | None = None) -> int:
     base = f"http://127.0.0.1:{puerto or cfg.port}"
     if not sys.stdin.isatty():
-        print("error: `bandeja movil` pide tu contraseña: úsalo en una terminal", file=sys.stderr)
+        aviso = i18n.t("error: `bandeja movil` pide tu contraseña: úsalo en una terminal")
+        print(aviso, file=sys.stderr)
         return 2
     try:
         usuario = str(json.loads(cfg.auth_path.read_text(encoding="utf-8"))["usuario"])
     except (OSError, ValueError, KeyError):
-        print("error: no hay usuario; créalo con `bandeja usuario <nombre>`", file=sys.stderr)
+        aviso = i18n.t("error: no hay usuario; créalo con `bandeja usuario {0}`")
+        print(aviso.format("<name>" if i18n.idioma() == "en" else "<nombre>"), file=sys.stderr)
         return 2
     try:
         # Antes de pedir la contraseña: que conteste esta bandeja (no otra del mismo usuario) y que
         # el proceso sea de este usuario (la huella es pública y cualquiera puede repetirla).
         salud, _ = _pedir(base, "/api/salud")
         if salud.get("instalacion") != huella_instalacion(cfg.data_dir):
-            raise _Fallo(
-                f"lo que responde en {base} no es este Scroll Builder (mira --port y --config)"
+            otro = i18n.t(
+                "lo que responde en {0} no es este Scroll Builder (mira --port y --config)"
             )
+            raise _Fallo(otro.format(base))
         ajeno = _Fallo(
-            f"no puedo comprobar que lo que escucha en {base} es tuyo, así que no uso tu "
-            "contraseña: usa Ajustes → Acceso → «Conectar un móvil» en la web"
+            i18n.t(
+                "no puedo comprobar que lo que escucha en {0} es tuyo, así que no uso tu "
+                "contraseña: usa Ajustes → Acceso → «Conectar un móvil» en la web"
+            ).format(base)
         )
         if not _escucha_mio(puerto or cfg.port):
             raise ajeno
-        password = getpass.getpass(f"Contraseña de {usuario}: ")
+        password = getpass.getpass(i18n.t("Contraseña de {0}: ").format(usuario))
         # Otra vez antes de enviarla: mientras se tecleaba, el puerto pudo cambiar de manos.
         if not _escucha_mio(puerto or cfg.port):
             raise ajeno
@@ -110,6 +117,6 @@ def main(cfg: Config, puerto: int | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     segno.make(res["url"], micro=False).terminal(compact=True, border=2)
-    print(f"Escanéalo con la cámara del móvil. Abre {res['host']}.")
-    print(f"Vale una sola vez y caduca en {res['quedan'] // 60} minutos.")
+    print(i18n.t("Escanéalo con la cámara del móvil. Abre {0}.").format(res["host"]))
+    print(i18n.t("Vale una sola vez y caduca en {0} minutos.").format(res["quedan"] // 60))
     return 0

@@ -311,8 +311,10 @@ class Local:
         )
         if r.estado == 404 and pet.referencias:
             raise ErrorProveedor(
-                "Tu servidor de imágenes no admite imágenes de referencia (no tiene "
-                "/v1/images/edits).",
+                i18n.t(
+                    "Tu servidor de imágenes no admite imágenes de referencia (no tiene "
+                    "/v1/images/edits)."
+                ),
                 estado=404,
             )
         if r.estado >= 300:
@@ -320,7 +322,7 @@ class Local:
         try:
             datos = json.loads(r.cuerpo)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise ErrorProveedor("El servidor de imágenes no devolvió JSON") from None
+            raise ErrorProveedor(i18n.t("El servidor de imágenes no devolvió JSON")) from None
         return _b64_pngs(datos, i18n.t("tu servidor de imágenes"))
 
     def probar(self) -> Credito | None:

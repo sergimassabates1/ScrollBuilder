@@ -197,7 +197,7 @@ class TranscriptorNube:
                 }
             audio = _wav(pcm)
         texto = self._enviar(audio)
-        log.info("dictado en %s (%s)", self.nombre, self.modelo)
+        log.info(i18n.t("dictado en %s (%s)"), self.nombre, self.modelo)
         return {
             "texto": voz_vocabulario.corregir(texto, self.vocabulario),
             "idioma": self.idioma,

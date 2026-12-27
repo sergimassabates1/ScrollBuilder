@@ -159,7 +159,7 @@ def integraciones_imagen(
             tipo="imagen",
             ficha=CATALOGO[nombre],
             logos=base.LOGOS,
-            modelos={m: f.nombre for m, f in modelos.items()},
+            modelos={m: i18n.t(f.nombre) for m, f in modelos.items()},
             modelo_defecto=modelo_por_defecto(nombre),
             tope_defecto_eur=TOPE_DEFECTO_EUR,
             activable=True,

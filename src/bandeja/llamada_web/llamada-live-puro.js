@@ -248,7 +248,7 @@
     const eventos = Array.isArray(x.eventos) ? x.eventos : [];
     const setup = x.setup || {};
     const out = [];
-    out.push(`# Llamada ${x.id || ""}`.trim());
+    out.push(/*tr*/`# Llamada ${x.id || ""}`.trim());
     out.push("");
     out.push(/*tr*/`- Fecha: ${x.inicio || ""}`);
     out.push(`- Duración: ${x.segundos == null ? "" : `${x.segundos} s`}`);
@@ -260,12 +260,12 @@
     }
     if (setup.hash) out.push(/*tr*/`- Prompt: ${setup.hash} (${setup.version || ""})`);
     if (setup.instrucciones) {
-      out.push("", "## Instrucciones", "", String(setup.instrucciones));
+      out.push("", /*tr*/"## Instrucciones", "", String(setup.instrucciones));
     }
     if (setup.herramientas) {
-      out.push("", "## Herramientas", "", "```json", JSON.stringify(setup.herramientas, null, 2), "```");
+      out.push("", /*tr*/"## Herramientas", "", "```json", JSON.stringify(setup.herramientas, null, 2), "```");
     }
-    out.push("", "## Línea de tiempo", "");
+    out.push("", /*tr*/"## Línea de tiempo", "");
     const valoraciones = x.valoraciones || {};
     if (eventos.length) {
       eventos.forEach((ev, i) => {
@@ -299,22 +299,22 @@
       out.push("- (sin eventos)");
     }
     const lat = x.latencias || latencias(eventos);
-    out.push("", "## Latencias", "");
+    out.push("", /*tr*/"## Latencias", "");
     if (lat.turnos && lat.turnos.length) {
       out.push(`| Turno | Fin de ${suyo.nombre} | Primer audio | Latencia |`, "|---|---|---|---|");
       lat.turnos.forEach((t, i) => out.push(`| ${i + 1} | ${mmss(t.turno_fin)} | ${mmss(t.primer_audio)} | ${t.ms} ms |`));
       out.push("", `Mediana: ${lat.mediana} ms`);
     } else out.push("Sin latencias medidas.");
-    out.push("", "## Valoraciones", "");
+    out.push("", /*tr*/"## Valoraciones", "");
     const votos = Object.keys(valoraciones).sort((a, b) => Number(a) - Number(b));
     if (votos.length) for (const k of votos) {
       const v = valoraciones[k];
       out.push(`- ${mmss((eventos[Number(k)] || {}).t)} ${v.valor}${v.comentario ? `: ${v.comentario}` : ""}`);
     } else out.push("Sin valoraciones.");
-    out.push("", "## Nota general", "", x.nota || "Sin nota.");
-    out.push("", "## Mejoras", "");
+    out.push("", /*tr*/"## Nota general", "", x.nota || "Sin nota.");
+    out.push("", /*tr*/"## Mejoras", "");
     if (Array.isArray(x.mejoras) && x.mejoras.length) for (const m of x.mejoras) {
-      out.push(`- [${m.estado || "nueva"}] ${mmss(m.t)} ${m.texto || ""}`);
+      out.push(`- [${m.estado || /*tr*/"nueva"}] ${mmss(m.t)} ${m.texto || ""}`);
     } else out.push("Sin mejoras.");
     return `${out.join("\n")}\n`;
   }
@@ -331,10 +331,14 @@
   const RELLENO_ENCARGO = new Set(("crea crear creame creala crealo hazlo hazla hazmelo encarga encargar encargalo encargala " +
     "encargaselo encargamelo apunta apuntalo apuntamelo nueva nuevo otra otro una un unos unas la el lo los las tarea tareas " +
     "encargo encargos ticket issue eso esto esa ese esta este de del en a y que para por favor porfa porfavor ya vale venga ok " +
-    "tambien ahora mismo me se al con").split(" "));
+    "tambien ahora mismo me se al con " +
+    // en inglés
+    /*id*/"create make turn into delegate note down new another one an the it this that task tasks ticket issue job " +
+    /*id*/"of for and please ok okay yes go on now also about with").split(" "));
   // Verbos y enlaces que son relleno solo al pedir una tarea («Haz una tarea sobre eso»); sin «tarea», «Haz la factura» es un encargo.
-  const RELLENO_CON_TAREA = new Set("haz hacer hazme abre abrir anade anadir pon poner ponme mete genera mas sobre como".split(" "));
-  const NOMBRE_TAREA = new Set("tarea tareas encargo encargos ticket issue".split(" "));
+  const RELLENO_CON_TAREA = new Set(("haz hacer hazme abre abrir anade anadir pon poner ponme mete genera mas sobre como " +
+    /*id*/"do open add put file raise more like").split(" "));
+  const NOMBRE_TAREA = new Set(("tarea tareas encargo encargos ticket issue " + /*id*/"task tasks").split(" "));
   /** Verdadero si el encargo no dice qué hay que hacer: tras quitar el relleno no queda ninguna palabra propia. */
   function encargoVacio(encargo) {
     const palabras = String(encargo == null ? "" : encargo).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")

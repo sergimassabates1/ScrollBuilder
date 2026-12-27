@@ -37,7 +37,7 @@ SEMANA = re.compile(r"\d{4}-W\d{2}")
 def actividad_de(display: str, prompt: str, tipo: str) -> str:
     """Quién pidió una ejecución, con lo que deja la web de serie."""
     d = display.strip()
-    if d.startswith("Revisión") or tipo == "supervision":
+    if d.startswith(("Revisión", *i18n.prefijos("Revisión · {tid}"))) or tipo == "supervision":
         return i18n.t("Revisiones")
     if tipo == "conversacion" or not d:
         return i18n.t("Conversación y seguimiento")

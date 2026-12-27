@@ -235,7 +235,7 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
     for it in b["visuales_por_juzgar"]:
         out[f"v:{it['id']}"] = {
             "title": i18n.t("{0} por juzgar: {1}").format(
-                _QUE.get(it["clase"], "Imagen"), it["titulo"] or it["title"]
+                i18n.t(_QUE.get(it["clase"], "Imagen")), it["titulo"] or it["title"]
             ),
             "body": str(it.get("nota") or i18n.t("En «{0}»").format(it["title"])),
             "tag": TAG,
@@ -269,7 +269,9 @@ class Push:
         for p in prohibidas:
             base = Path(p).expanduser().resolve()
             if real == base or real.is_relative_to(base):
-                raise ValueError(f"las claves del push deben ir fuera de repos y datos: {ruta}")
+                raise ValueError(
+                    i18n.t("las claves del push deben ir fuera de repos y datos: {0}").format(ruta)
+                )
         self.ruta = ruta.expanduser()
         self.sub = sub
         self._enviar = enviar or _enviar_http
@@ -286,7 +288,7 @@ class Push:
         except FileNotFoundError:
             return {}
         if not isinstance(datos, dict):
-            raise ValueError(f"{self.ruta} no es un objeto JSON")
+            raise ValueError(i18n.t("{0} no es un objeto JSON").format(self.ruta))
         return datos
 
     def _escribir(self, datos: dict[str, Any]) -> None:
@@ -400,7 +402,7 @@ class Push:
                 muertos.add(s["endpoint"])
             else:
                 cuenta["fallos"] += 1
-                log.warning("push a %s: código %s", _aud(s["endpoint"]), codigo)
+                log.warning(i18n.t("push a %s: código %s"), _aud(s["endpoint"]), codigo)
         if muertos:
             with self._candado:
                 datos = self._leer()
@@ -598,5 +600,5 @@ async def bucle(push: Push, store: Store, *, cada: float = INTERVALO_S) -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception("sondeo de avisos push")
+            log.exception(i18n.t("sondeo de avisos push"))
         await asyncio.sleep(cada)

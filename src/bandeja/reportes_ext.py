@@ -120,7 +120,7 @@ class Fabrica:
     def _acabado(self, rid: str, tarea: asyncio.Task[None]) -> None:
         self.en_curso.pop(rid, None)
         if not tarea.cancelled() and tarea.exception() is not None:
-            log.error("el reporte %s falló", rid, exc_info=tarea.exception())
+            log.error(i18n.t("el reporte %s falló"), rid, exc_info=tarea.exception())
 
     async def _escribir(self, rid: str, datos: dict[str, Any], novedades: bool) -> None:
         def guardar(titular: str, resumen: list[str], **extra: Any) -> None:
@@ -155,7 +155,7 @@ class Fabrica:
                 ESPERA_CLAUDE_S,
             )
         except Exception:  # sin frases se queda: no se reintenta ni se gasta dos veces
-            log.warning("reporte %s: sin resumen de Claude", rid, exc_info=True)
+            log.warning(i18n.t("reporte %s: sin resumen de Claude"), rid, exc_info=True)
             return
         uso = medida.get("usage") or {}
         campos = ("input_tokens", "output_tokens", "cache_creation_input_tokens")
@@ -173,7 +173,7 @@ def _fabrica(n: Nucleo) -> Fabrica:
 
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
-    assert n.protegido and n.leer_json and n.ahora, "Nucleo sin ayudas de rutas"
+    assert n.protegido and n.leer_json and n.ahora, i18n.t("Nucleo sin ayudas de rutas")
     protegido, leer_json, ahora = n.protegido, n.leer_json, n.ahora
     f = _fabrica(n)
     almacen = Adjuntos(n.cfg.adjuntos)
@@ -317,7 +317,7 @@ def extension(cfg: Config) -> Extension:
         ),
         estaticos=WEB,
         trabajos=[Trabajo("automaticos", _vuelta)],
-        reglas=(REGLA,),
+        reglas=(i18n.t(REGLA),),
         # Encender uno gasta suscripción: solo el usuario, desde la web.
         privadas=(reportes.AJUSTES[0],),
     )

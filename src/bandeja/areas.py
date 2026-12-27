@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from bandeja import i18n
+
 AREAS: dict[str, str] = {
     "tech": "Tech",
     "producto": "Producto",
@@ -65,12 +67,12 @@ def nombre_visible(texto: str) -> str:
     """«CTO» o «Chief of Staff» → el nombre de su área; un nombre propio, tal cual."""
     clave = texto.strip().casefold()
     area = AREA_DE_ROL.get(clave) or _OTROS_NOMBRES.get(clave)
-    return AREAS[area] if area else texto
+    return i18n.t(AREAS[area]) if area else texto
 
 
 def pista_skill(area: str) -> str:
     """Lo que se le dice a la sesión de una tarea con área y sin agente de rol."""
-    return (
-        f"La tarea de esta conversación es del área «{AREAS[area]}»: antes de trabajarla, usa la "
-        f"skill `bandeja:area-{area}`."
-    )
+    return i18n.t(
+        "La tarea de esta conversación es del área «{0}»: antes de trabajarla, usa la "
+        "skill `bandeja:area-{1}`."
+    ).format(i18n.t(AREAS[area]), area)
