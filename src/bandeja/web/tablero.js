@@ -962,7 +962,7 @@ function viewEmpresa(){
 function filtersHtml(){
   const sc=[["all","Todos"]].concat(scopesArr().map(s=>[s.id,s.name])).map(([k,n])=>`<button class="chip ${fScope===k?"on":""}" data-act="fscope" data-id="${esc(k)}" type="button">${k!=="all"?`<span class="dot" style="background:${col(scope(k).color)}"></span>`:""}${esc(n)}</button>`).join("");
   const ow=[["all","Cualquiera"],["yo","Mías"]].concat(rolesArr().map(r=>[r.id,ownerName(r.id)])).map(([k,n])=>`<button class="chip ${fOwner===k?"on":""}" data-act="fowner" data-id="${esc(k)}" type="button">${esc(n)}</button>`).join("");
-  return `<div class="filters" aria-label="Filtros"><input id="q" type="search" placeholder="Buscar" value="${esc(q)}" aria-label="Buscar tareas"><span class="fl">Responsable</span>${ow}<span class="sep"></span><span class="fl">Empresa</span>${sc}</div>`;
+  return `<div class="filters" aria-label="Filtros"><input id="q" data-borrador type="search" placeholder="Buscar" value="${esc(q)}" aria-label="Buscar tareas"><span class="fl">Responsable</span>${ow}<span class="sep"></span><span class="fl">Empresa</span>${sc}</div>`;
 }
 /* Cuántas abiertas hay por área (con los demás filtros puestos) y los chips para quedarse con una. */
 function areasHtml(list){
@@ -1339,7 +1339,10 @@ document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) re
 /* Tab da la vuelta dentro del buscador. */
 document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button,#mas-host a[href]")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
 document.addEventListener("focusout",()=>{ if(sheetStale) scheduleRender(); });
-document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;const pos=e.target.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}} });
+document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
+/* A media composición (un acento) no se repinta: rehacer el campo dejaría «caf´é». */
+document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target.value;filtrar(e.target);} });
+function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
 /* Una vista guardada o un enlace de antes (`BandejaExt.alias`) abre la vista que hoy la recoge. */
 function viejaVista(){const nv=SBN.vistaAlias?SBN.vistaAlias(view):view; if(nv!==view){ if(SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",view); view=nv; ssSet("sb-vista",nv);} }

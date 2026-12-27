@@ -35,8 +35,10 @@ def test_el_repintado_respeta_el_campo_y_un_campo_olvidado_no_congela_la_vista(
         )
     assert res["fecha"] == [True, True], res
     assert res["trasSalir"] == "1", res  # al salir del campo se pone al día
-    assert (res["antes"], res["despues"]) == ("1", "2"), res
+    assert int(res["despues"]) == int(res["antes"]) + 1, res
     assert res["nota"] == ["pq-nota", "hola", 2], res
+    assert res["fechaMedia"] == [True, True, True], res
+    assert (res["acentoNota"], res["acentoBuscador"]) == ("café", "café"), res
     assert res["buscador"] == [True, True], res
     assert res["filtra"] == ["q", "zzzz", False], res
     assert res["errores"] == []

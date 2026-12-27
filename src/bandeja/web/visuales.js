@@ -55,7 +55,7 @@
         error.textContent = (e && e.message) || "No se pudo enviar."; error.hidden = false;
       }
     };
-    const campo = h("input", { type: "text", class: "vis-juicio-campo", maxlength: "1000", placeholder: "Qué cambiarías", "aria-label": "Qué cambiarías de esta imagen", hidden: true });
+    const campo = h("input", { type: "text", class: "vis-juicio-campo", "data-borrador": "", maxlength: "1000", placeholder: "Qué cambiarías", "aria-label": "Qué cambiarías de esta imagen", hidden: true });
     const mandar = h("button", { class: "btn sm pri", type: "button", hidden: true }, "Enviar ajuste");
     const esta = h("button", { class: "btn sm pri", type: "button" }, "Esta");
     const ajustar = h("button", { class: "btn sm", type: "button", "aria-expanded": "false" }, "Ajustar…");

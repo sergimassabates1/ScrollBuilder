@@ -679,6 +679,7 @@
     if (S.dictando > 0) return true;
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
+    if (S.componiendo) return true; // un acento o un teclado asiático a medias: rehacer el campo lo estropea
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
     return !!campoEnUso();
@@ -740,8 +741,9 @@
   document.addEventListener("visibilitychange", soltarPulsacion);
   window.addEventListener("blur", soltarPulsacion);
   // Un campo olvidado con el cursor dentro dejaría la vista vieja sin límite. Tras un rato sin teclear, el de una sección
-  // `data-sin-repintar` se suelta, como al tocar fuera; en los demás se repinta lo que esperaba y se vuelve al mismo
-  // campo, con su texto y su cursor.
+  // `data-sin-repintar` se suelta, como al tocar fuera. En los demás solo se repinta si el campo se marcó como borrador
+  // (`data-borrador`): sacar de la página uno que guarda en `change` o `blur` (un límite, un título, una fecha) lo
+  // guardaría a medias, así que esos, y los que no se conocen, esperan a que se salga.
   const OLVIDO_MS = 30000;
   let olvido = null;
   const vigilarOlvido = () => {
@@ -751,7 +753,9 @@
   };
   function alOlvidar(a) {
     if (document.activeElement !== a) return;
+    if (S.componiendo) { vigilarOlvido(); return; }
     if (a.closest("[data-sin-repintar]")) { a.blur(); return; }
+    if (!a.hasAttribute("data-borrador")) return;
     if (S.alSoltar.size) {
       S.olvidado = a;
       try { conservando(a, soltarPendientes); } finally { S.olvidado = null; }
@@ -763,7 +767,7 @@
     const attr = (n, k) => (n.getAttribute(k) === null ? "" : `[${k}="${CSS.escape(n.getAttribute(k))}"]`);
     const marco = a.parentElement && a.parentElement.closest("[data-pregunta], [data-visual], [data-id], [id]");
     const donde = marco ? ["data-pregunta", "data-visual", "data-id", "id"].map((k) => attr(marco, k)).join("") + " " : "";
-    const sel = donde + a.tagName.toLowerCase() + ["id", "type", "name", "class", "aria-label", "placeholder", "data-tf"].map((k) => attr(a, k)).join("");
+    const sel = donde + a.tagName.toLowerCase() + ["id", "type", "name", "class", "aria-label", "placeholder"].map((k) => attr(a, k)).join("");
     const n = [...document.querySelectorAll(sel)].indexOf(a);
     const valor = a.value, tocado = a.value !== a.defaultValue;
     let ini = null, fin = null;
@@ -776,6 +780,9 @@
     b.focus({ preventScroll: true });
     if (ini !== null) try { b.setSelectionRange(ini, fin); } catch (_) { /* sin cursor */ }
   }
+  document.addEventListener("compositionstart", () => { S.componiendo = true; }, true);
+  // Sin su final (el campo se va a media composición) no puede quedarse puesto.
+  for (const tipo of ["compositionend", "focusout"]) document.addEventListener(tipo, () => { S.componiendo = false; }, true);
   for (const tipo of ["focusin", "input", "keydown"]) document.addEventListener(tipo, vigilarOlvido);
   // Con retraso: un toque en «Enviar» quita el foco antes del click; repintar en medio lo perdería.
   document.addEventListener("focusout", () => { setTimeout(soltarPendientes, 400); });
@@ -1210,7 +1217,7 @@
     const clave = claveBorrador(it);
     const nombre = `op-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
-    const otra = h("textarea", { class: "dc-otra", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
+    const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
     voz.caja.hidden = true;
     const borrador = S.borradores[clave] || {};
@@ -1569,7 +1576,7 @@
   const nodoC = h("div", { class: `chat${S.detalle ? "" : " sin-detalle"}` });
   const listaSes = h("div", { class: "c-sesiones" });
   // Buscador: título, empresa y tarea al momento; lo que se dijo, en el servidor.
-  const buscadorEl = h("input", { class: "c-buscar", type: "search", placeholder: "Buscar en las conversaciones", "aria-label": "Buscar en las conversaciones", enterkeyhint: "search", autocomplete: "off" });
+  const buscadorEl = h("input", { class: "c-buscar", "data-borrador": "", type: "search", placeholder: "Buscar en las conversaciones", "aria-label": "Buscar en las conversaciones", enterkeyhint: "search", autocomplete: "off" });
   buscadorEl.addEventListener("input", alEscribirBusqueda);
   buscadorEl.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && buscadorEl.value) { ev.preventDefault(); ev.stopPropagation(); buscadorEl.value = ""; alEscribirBusqueda(); } });
   const cabHilo = h("div", { class: "c-cab" });
@@ -2870,7 +2877,7 @@
     const data = (sesion(clave) || {}).data;
     const dejado = window.SBLLEVAR && S.chat.borradores[clave] === undefined ? window.SBLLEVAR.texto(clave, data) : null;
     if (dejado !== null) S.chat.borradores[clave] = dejado;
-    const ta = h("textarea", { placeholder: ayudaDeCaja(), "aria-label": "Mensaje", rows: "1" });
+    const ta = h("textarea", { "data-borrador": "", placeholder: ayudaDeCaja(), "aria-label": "Mensaje", rows: "1" });
     ta.value = S.chat.borradores[clave] || "";
     const btn = h("button", { class: "c-redondo c-enviar", type: "submit", "aria-label": "Enviar", title: TACTIL ? "Enviar" : "Enviar (Enter)" }, iconoVoz("enviar"));
     const chips = h("div", { class: "c-adj" });

@@ -99,3 +99,25 @@ def test_sin_tareas_se_puede_subir_un_limite_gastado(tmp_path: Path) -> None:
         res = guion("circulo_vacio_navegador.js", url, carpeta, extra=["390"])
     assert res == {"resumen": "1 con límite · 1 al tope", "errores": []}
     assert circulo.limites(store) == {"tienda": 9}
+
+
+def test_un_limite_olvidado_a_medias_no_se_guarda_solo(tmp_path: Path) -> None:
+    proyectos = {}
+    for pid, nombre in PROYECTOS:
+        (tmp_path / pid).mkdir()
+        proyectos[pid] = {"repo": str(tmp_path / pid), "name": nombre}
+    cfg = Config.model_validate(
+        {
+            "data_dir": tmp_path / "datos",
+            "auth_path": tmp_path / "auth.json",
+            "proyectos": proyectos,
+        }
+    )
+    store = Store(tmp_path / "t.db")
+    sembrar(store)
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
+        res = guion("circulo_olvido_navegador.js", url, carpeta_capturas(tmp_path), timeout=90)
+    assert res["guardados"] == [] and circulo.limites(store) == {}, res
+    assert res["campo"] == [True, True, "12"]
+    assert res["errores"] == []
