@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 ### Revisa al actualizar
 
