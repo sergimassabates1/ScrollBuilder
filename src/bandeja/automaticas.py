@@ -743,6 +743,13 @@ _VISIBLES = {
 }
 
 
+def _para_leer(crudo: str) -> str:
+    """`motivo_no_lista` da el valor interno, en español, y con él se decide; se traduce aquí."""
+    if crudo.startswith("estado "):
+        return i18n.t("estado {0}").format(crudo.removeprefix("estado "))
+    return i18n.t(_VISIBLES.get(crudo, crudo))
+
+
 def motivo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> str | None:
     """Por qué no se arranca esta tarea de un proyecto encendido; None si está lista. Es la única
     condición: la usan el lanzador y lo que enseñan las pantallas."""
@@ -787,7 +794,7 @@ def _motivo_y_grupo(foto: _Foto, task: dict[str, Any], ahora: datetime) -> tuple
     if crudo is not None:
         vetada = crudo == foto.vista.bloqueo(task)
         grupo = tareas.APARCADA if vetada else _GRUPO_DE.get(crudo, tareas.OTRA_CAUSA)
-        return i18n.t(_VISIBLES.get(crudo, crudo)), grupo
+        return _para_leer(crudo), grupo
     if foto.bloqueos.todo:
         return i18n.t("todo en pausa"), tareas.APARCADA
     if foto.bloqueos.bloquea(str(task.get("scope"))):
@@ -2397,9 +2404,7 @@ class _Pasada:
         if fallo is None:
             self.hecho = True
         # `revision` puede darlo en el idioma de la app
-        elif fallo.startswith(
-            ("no se pudo lanzar", i18n.t("no se pudo lanzar: {0}").partition("{0}")[0])
-        ):
+        elif fallo.startswith(i18n.prefijos("no se pudo lanzar: {0}")):
             self._esperar(INSTALACION, self.at, self.at)
         return True
 

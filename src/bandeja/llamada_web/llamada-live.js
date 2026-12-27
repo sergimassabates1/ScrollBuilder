@@ -469,11 +469,6 @@
   // Lo retenido lo redacta quien registró la herramienta: `verbo` («Elijo», en primera persona), `retenido` (la frase
   // entera, la misma que el aviso de la carta; una sola redacción) y `suelto` (no es de ninguna tarjeta).
   const textoPend = (pend) => pend.retenido || pend.verbo || "Hago";
-  // La fila «escribe otra cosa» de la carta, dicha: el Mazo la llama «Comentar…» u «Otra…».
-  function otraDicha(otra) {
-    const comentar = "Comentar…";
-    return otra === comentar ? ", «comento: …»" : ", «otra: …»";
-  }
 
   function pintarTarjetaActiva() {
     if (!S.nodos) return;

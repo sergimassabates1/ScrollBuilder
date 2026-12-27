@@ -125,15 +125,17 @@ git = {{ push = false, pr = false, merge = false }}
 PLANTILLA_CONFIG_EN = """\
 # Scroll Builder settings. Everything is optional; the values below are the defaults.
 # Full guide: the Scroll Builder README.
-port = {port}
+port = {port}{cookie}
 # App language: "en" or "es". You can also change it in Settings.
 {idioma}
 # hosts = ["127.0.0.1", "localhost"]   # add your outside name here (Tailscale, a tunnel)
 
 # What comes switched on: the Feed (what is waiting for your answer, as cards), Integrations (keys
-# and Gmail), images, plugins, meetings, demos, your projects' goals and reports, and the "Live"
-# circle with each project's limit. With no keys or limits set they do nothing, and reports come
-# switched off (each one uses your subscription).
+# and Gmail), images, plugins, meetings, demos, your projects' goals and reports, the "Live" circle
+# with each project's limit, "Usage" (where your subscription goes) and "Autonomy" (how much
+# Claude works without asking you).
+# With no keys or limits set they do nothing, and reports come switched off (each one uses your
+# subscription), as does the Monday usage report: `[ext.consumo] informe_semanal = true`.
 # Remove whatever you don't want from the list.
 extensiones = [
   "bandeja.mazo_ext:extension",
@@ -145,6 +147,8 @@ extensiones = [
   "bandeja.circulo_ext:extension",
   "bandeja.reportes_ext:extension",
   "bandeja.objetivos_ext:extension",
+  "bandeja.consumo_ext:extension",
+  "bandeja.autonomia_ext:extension",
 ]
 
 # GitHub: on a new install Claude commits on your computer, but does not push, open PRs or merge.
@@ -317,8 +321,15 @@ def crear_config(
         return False
     ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     idioma = '# idioma = "es"' if _ya_usada(ruta) else f'idioma = "{idioma_elegido or "en"}"'
-    propia = f'\n# Propia: no pisa la sesión de otra app en 127.0.0.1.\ncookie = "{cookie}"'
-    texto = PLANTILLA_CONFIG.format(port=puerto, cookie=propia if cookie else "", idioma=idioma)
+    ingles = idioma == 'idioma = "en"'
+    plantilla = PLANTILLA_CONFIG_EN if ingles else PLANTILLA_CONFIG
+    nota = (
+        "Its own: does not clash with another app's session on 127.0.0.1."
+        if ingles
+        else "Propia: no pisa la sesión de otra app en 127.0.0.1."
+    )
+    propia = f'\n# {nota}\ncookie = "{cookie}"'
+    texto = plantilla.format(port=puerto, cookie=propia if cookie else "", idioma=idioma)
     ruta.write_text(texto, encoding="utf-8")
     return True
 

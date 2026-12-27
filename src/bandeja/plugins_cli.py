@@ -94,7 +94,7 @@ def nuevo(plugins: Plugins, id_: str, carpeta: Path | None) -> Path:
             continue
         texto = fichero_en_idioma(origen).read_text(encoding="utf-8")
         if origen.name == INDICE:
-            texto = pagina_en_idioma(texto)
+            texto = pagina_en_idioma(texto, origen.parent)
         for marca, valor in cambios.items():
             texto = texto.replace(marca, valor)
         with open(destino / origen.name, "x", encoding="utf-8") as f:

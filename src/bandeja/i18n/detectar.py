@@ -118,12 +118,15 @@ def textos_js(src: str) -> list[str]:
 _HTML_ATRIBUTO = re.compile(r'\b(?:aria-label|title|alt|placeholder|content)="([^"<>]+)"')
 _HTML_TEXTO = re.compile(r">([^<>]+)<")
 _HTML_FUERA = re.compile(r"<!--.*?-->|<style\b.*?</style>|<script\b[^>]*>.*?</script>", re.DOTALL)
+_HTML_SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 
 
 def textos_html(src: str) -> list[str]:
-    src = _HTML_FUERA.sub("", src)
-    crudos = [*_HTML_ATRIBUTO.findall(src), *_HTML_TEXTO.findall(src)]
-    return [t for t in (c.strip() for c in crudos) if parece_texto(t)]
+    """Los del marcado y los de sus `<script>` incrustados (los plugins incluidos)."""
+    fuera = _HTML_FUERA.sub("", src)
+    crudos = [*_HTML_ATRIBUTO.findall(fuera), *_HTML_TEXTO.findall(fuera)]
+    marcado = [t for t in (c.strip() for c in crudos) if parece_texto(t)]
+    return marcado + [x for script in _HTML_SCRIPT.findall(src) for x in textos_js(script)]
 
 
 def textos_py(src: str) -> list[str]:

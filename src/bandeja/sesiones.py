@@ -21,7 +21,12 @@ from bandeja.store import Doc, Store, VersionConflict
 log = logging.getLogger(__name__)
 
 # Lo que muestra el chat como primer mensaje de las automáticas de antes.
-DISPLAYS_AUTO = ("Ronda de triaje", "Reportes del día", "Revisión · ", "Lanzada por el orquestador")
+DISPLAYS_AUTO = (
+    "Ronda de triaje",
+    "Reportes del día",
+    "Revisión · {tid}",
+    "Lanzada por el orquestador",
+)
 # Al migrar, lo que terminó hace más de esto se da por visto: lo reciente lo deciden los
 # dispositivos al subir lo que cada uno tenía visto.
 VISTO_SI_MAS_DE = timedelta(days=1)
@@ -131,7 +136,7 @@ def _era_auto(d: dict[str, Any], primero: dict[str, Any] | None) -> bool:
     if d.get("launcher") or d.get("review"):
         return True
     display = str((primero or {}).get("display") or "")
-    return display.startswith(DISPLAYS_AUTO)
+    return display.startswith(tuple(p for d in DISPLAYS_AUTO for p in i18n.prefijos(d)))
 
 
 def migrar(store: Store, ahora: datetime) -> int:

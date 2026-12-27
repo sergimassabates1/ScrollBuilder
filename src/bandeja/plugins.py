@@ -1352,18 +1352,22 @@ def fichero_en_idioma(ruta: Path) -> Path:
 _SCRIPT = re.compile(r"(<script>)(.*?)(</script>)", re.DOTALL)
 
 
-def pagina_en_idioma(html: str) -> str:
+def pagina_en_idioma(html: str, carpeta: Path) -> str:
     """La página de un plugin de los que trae Scroll Builder, en el idioma de la app: el marcado
-    y también los textos de su script (ADR-045)."""
+    y, del script, solo lo marcado `/*tr*/` (ADR-045). Lo que la página guarda o compara queda
+    igual en los dos idiomas aunque nadie lo haya marcado. `carpeta`, la de sus textos."""
     if i18n.idioma() == "es":
         return html
+    cat = i18n.catalogo_de(carpeta)
     trozos = _SCRIPT.split(html)
     out = []
     for i, trozo in enumerate(trozos):  # fuera, apertura, script, cierre, fuera…
         if i % 4 == 0:
-            out.append(i18n.traducir_html(trozo))
+            out.append(i18n.traducir_html(trozo, cat))
+        elif i % 4 == 2:
+            out.append(i18n.traducir_js(trozo, cat, solo_marcado=True))
         else:
-            out.append(i18n.traducir_js(trozo) if i % 4 == 2 else trozo)
+            out.append(trozo)
     return "".join(out)
 
 
@@ -1375,7 +1379,7 @@ def _leer_incluido(id_: object, nombres: tuple[str, ...]) -> dict[str, bytes]:
         return ficheros
     for nombre, crudo in ficheros.items():
         if nombre == INDICE:
-            ficheros[nombre] = pagina_en_idioma(crudo.decode("utf-8-sig")).encode()
+            ficheros[nombre] = pagina_en_idioma(crudo.decode("utf-8-sig"), carpeta).encode()
         elif (otro := fichero_en_idioma(carpeta / nombre)) != carpeta / nombre:
             ficheros[nombre] = otro.read_bytes()
     return ficheros
