@@ -29,11 +29,14 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.evaluate(() => window.SBLLLIVE.cerrar());
   await p.keyboard.press("Escape");
   await p.evaluate(() => window.SBT.setView("integraciones"));
+  await p.setViewportSize({ width: 390, height: 1100 }); // que la casilla quepa en la captura
   await p.click('.in-card[data-id="gemini"]');
   const casilla = p.locator(".in-consiente input");
   const marcadaDeSerie = await casilla.isChecked();
   const texto = await p.locator(".in-consiente").innerText();
-  await casilla.scrollIntoViewIfNeeded();
+  // La casilla y el principio de su texto, a la vista.
+  await p.locator(".in-consiente").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(600); // la hoja termina de entrar
   await p.screenshot({ path: `${carpeta}/consentimiento-casilla.png` });
   await casilla.check();
   await p.click(".in-guardar");

@@ -53,6 +53,7 @@ RUTAS_LLAMADA = frozenset(
         "token",
         "eventos",
         "eventos-store",
+        "permiso",
         "audio",
         "mejora",
         "fin",

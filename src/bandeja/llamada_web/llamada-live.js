@@ -674,6 +674,8 @@
     S.worklet = new AudioWorkletNode(S.ctx, "pcm16k");
     S.worklet.port.onmessage = (ev) => {
       if (!S.listo || !S.ws || S.ws.readyState !== 1) return;
+      // El audio marca el ritmo aunque el navegador frene los temporizadores de una pestaña oculta.
+      if (S.directo && Date.now() - S.permisoAt > PERMISO_CADA_MS) revisarPermiso(S.gen).catch((e) => console.error("llamada live: permiso", e));
       const rms = P.rmsPcm16(ev.data);
       if (EV && !S.silenciado) EV.notaMicro(rms);
       let r;
@@ -777,7 +779,80 @@
 
   // --- WebSocket y mensajes -------------------------------------------------------------------------
 
+  // --- el sí, durante la llamada --------------------------------------------------------------
+  // Qwen y OpenRouter pasan por el PC, que corta él. Gemini va directo de esta página a Google: la
+  // página pregunta cada segundo si el sí y la clave siguen, y sin una respuesta reciente no envía.
+  const PERMISO_CADA_MS = 1000;
+  const PERMISO_ESPERA_MS = 2000;
+  const PERMISO_CADUCA_MS = 4000;
+  const RETIRADO = "Has quitado tu sí o borrado la clave: la llamada se ha cortado.";
+  const SIN_SABER = "No puedo comprobar con el PC que tu sí sigue en pie: la llamada se ha cortado.";
+  const caducado = () => S.directo && Date.now() - S.permisoAt > PERMISO_CADUCA_MS;
+
+  // true o false según el PC; null si no contesta a tiempo.
+  async function preguntarPermiso() {
+    const pedido = Date.now();
+    let t = 0;
+    const tope = new Promise((ok) => { t = setTimeout(() => ok(null), PERMISO_ESPERA_MS); });
+    const r = await Promise.race([api()(`/api/llamada/live/permiso?modelo=${encodeURIComponent(S.modelo)}`).catch(() => null), tope]);
+    clearTimeout(t);
+    if (!r || typeof r.vigente !== "boolean") return null;
+    if (r.vigente) S.permisoAt = Math.max(S.permisoAt, pedido);
+    return r.vigente;
+  }
+
+  async function revisarPermiso(gen) {
+    if (gen !== S.gen || S.permisoPidiendo === gen) return;
+    S.permisoPidiendo = gen;
+    const vigente = await preguntarPermiso();
+    if (S.permisoPidiendo === gen) S.permisoPidiendo = 0;
+    if (gen !== S.gen || !activa()) return;
+    if (vigente === false) await cortar(RETIRADO);
+    else if (vigente === null && caducado()) await cortar(SIN_SABER);
+  }
+
+  function vigilarPermiso(gen) {
+    clearInterval(S.tmPermiso);
+    if (!S.directo) return;
+    S.tmPermiso = setInterval(() => {
+      if (gen !== S.gen || !activa()) { clearInterval(S.tmPermiso); return; }
+      revisarPermiso(gen).catch((e) => console.error("llamada live: permiso", e));
+    }, PERMISO_CADA_MS);
+  }
+
+  // Cuelga (queda en el registro) y dice por qué.
+  async function cortar(texto) {
+    if (!activa() || S.cerrando) return;
+    clearInterval(S.tmPermiso);
+    const hecho = colgar();
+    const gen = S.gen;
+    await hecho;
+    if (gen !== S.gen) return;
+    S.fase = "error";
+    S.error = texto;
+    pintar();
+    emitir();
+  }
+
+  // Justo antes de conectar una llamada directa: el token pudo pedirse antes de retirar el sí (el
+  // micro puede tardar lo que la persona quiera). Sin un «sí» claro del PC no se conecta.
+  async function conectarConPermiso(tok, gen) {
+    S.directo = !tok.ws;
+    if (S.directo) {
+      const vigente = await preguntarPermiso();
+      if (gen !== S.gen || S.cerrando) return false;
+      if (vigente !== true) {
+        fallo(vigente === false ? "Has quitado tu sí o borrado la clave: no se conecta." : "No puedo comprobar con el PC que tu sí sigue en pie: no se conecta.");
+        return false;
+      }
+    }
+    conectar(tok, gen);
+    vigilarPermiso(gen);
+    return true;
+  }
+
   function mandar(obj) {
+    if (caducado()) return false;
     if (S.ws && S.ws.readyState === 1) { try { S.ws.send(JSON.stringify(obj)); return true; } catch (_) { /* se cayó */ } }
     return false;
   }
@@ -816,6 +891,7 @@
       S.cierre = `${ev.code}${ev.reason ? `: ${ev.reason}` : ""}`;
       console.error(`llamada live: ${nombre} cerró la conexión`, S.cierre);
       if (S.cerrando || gen !== S.gen) return;
+      if (ev.code === 4403) { cortar(RETIRADO).catch((e) => console.error("llamada live: corte", e)); return; }
       // Si cierra antes de aceptar la sesión, reconectar repetiría el mismo rechazo: se enseña el motivo.
       if (!abierta) { fallo(`${nombre} no aceptó la llamada (${S.cierre}).`); return; }
       reconectarSeguro(gen);
@@ -848,7 +924,7 @@
     try { tok = await api()("/api/llamada/live/token", { metodo: "POST", cuerpo: { llamada: S.llamada, sesion: S.sesion || undefined, modelo: S.modelo } }); }
     catch (e) { if (gen === S.gen) fallo(mensajeError(e, "iniciar")); return; }
     if (gen !== S.gen || S.cerrando) return;
-    conectar(tok, gen);
+    await conectarConPermiso(tok, gen);
   }
   const reconectarSeguro = (gen) => { reconectar(gen).catch((e) => { if (gen === S.gen) fallo(mensajeError(e, "iniciar")); }); };
 
@@ -1090,6 +1166,7 @@
     clearInterval(S.tmEventos); S.tmEventos = 0; pararEventosStore();
     Object.assign(S, {
       fase: "conectando", estado: "escuchando", error: null, transcripcion: [], turnoN: 0, encargado: 0, encargos: [], inicio: 0,
+      directo: false, permisoAt: 0, permisoPidiendo: 0,
       reintentado: false, avisarReconexion: false, nota: null, cerrando: false, llamada: null, eventos: [],
       enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null,
       modoRegistrado: false, descartar: false, generando: false, medio: null, eco: null,
@@ -1126,7 +1203,7 @@
       return true;
     }
     if (!abierto || gen !== S.gen || S.cerrando) return true;
-    conectar(tok, gen);
+    if (!await conectarConPermiso(tok, gen)) return true;
     mantenerPantalla();
     ponerControlesBloqueo();
     return true;

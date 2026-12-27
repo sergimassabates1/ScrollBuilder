@@ -37,17 +37,21 @@ home and you [turn on remote access](docs/guide.md#away-from-your-desk).
 ## Voice calls (optional)
 
 You can talk to the app to hand out work and answer what it asks. It ships switched off and uses
-**your own** Gemini or Qwen key, billed by that provider:
+**your own** Gemini, Qwen or OpenRouter (alpha) key, billed by that provider. With Gemini, in the European
+Economic Area, Switzerland and the UK the key's project needs billing turned on.
 
 1. Add `"bandeja.llamada_ext:extension"` to `extensiones` in `~/.config/bandeja/config.toml` and restart.
 2. In **Integrations**, paste the key, tick the consent box and save.
-3. In the **Feed**, press **Call**.
+3. In the **Feed**, pick the provider in the selector next to **Call** (Gemini by default) and press it.
 
 **What leaves your computer:** during a call, the provider you pick receives your voice and whatever
 the microphone picks up, plus the context of the call (project names, recent messages of the
 conversation, and the tasks and cards the voice looks up). That can include other people's data.
 Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
-[Details, per provider](docs/privacidad.md#llamada-de-voz) (in Spanish).
+If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
+with Qwen or OpenRouter, and in 1 or 2 s with Gemini (7 s at most if the page cannot reach your computer).
+[Step by step](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
+[Details, per provider](docs/privacidad.md#llamada-de-voz) (both in Spanish).
 
 ## Security and privacy
 

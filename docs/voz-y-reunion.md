@@ -43,12 +43,16 @@ No viene encendida y necesita tu clave de un proveedor de voz, que cobra él.
 1. Añade `"bandeja.llamada_ext:extension"` a `extensiones` en `~/.config/bandeja/config.toml` y
    reinicia (`systemctl --user restart bandeja` en Linux).
 2. **Integraciones** → **Gemini** (clave de [Google AI Studio](https://aistudio.google.com/apikey); en
-   la UE, Suiza y Reino Unido el proyecto necesita la facturación activada) o **Qwen Omni** (clave de
-   [Alibaba Cloud Model Studio](https://modelstudio.console.alibabacloud.com/), región Singapur).
+   el Espacio Económico Europeo, Suiza y Reino Unido el proyecto necesita la facturación activada),
+   **Qwen Omni** (clave de [Alibaba Cloud Model Studio](https://modelstudio.console.alibabacloud.com/),
+   región Singapur) u **OpenRouter (voz)** (en alfa; clave de [OpenRouter](https://openrouter.ai/settings/keys)
+   con saldo, y eliges el modelo).
 3. Pega la clave, marca la casilla **«Sí, envío mi voz y el contexto…»** y guarda. Pon el tope al mes.
-4. **Feed** → **Llamar** (o el botón de una conversación). Con el móvil hace falta HTTPS.
+4. En el **Feed**, elige el proveedor en el selector junto a **«Llamar»** (sale Gemini de serie) y pulsa
+   **«Llamar»** (o hazlo desde una conversación). Con el móvil hace falta HTTPS.
 
-Sin la casilla no se envía nada. Qué sale de tu equipo y qué hace con ello cada proveedor:
+Sin la casilla no se envía nada. Si la quitas o borras la clave, la llamada en marcha se corta en unos
+segundos. Qué sale de tu equipo y qué hace con ello cada proveedor:
 [privacidad](privacidad.md#llamada-de-voz). Por voz puedes encargar trabajo y contestar o descartar
 preguntas del Feed; los permisos, las imágenes, las reglas, los objetivos y lo legal o irreversible
 los decides en pantalla.

@@ -51,3 +51,22 @@ def test_sin_el_si_no_se_envia_nada(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert "tu voz y todo lo que capte el micrófono" in res["texto"]
     assert en_el_aviso and set(en_el_aviso) == {0}  # al negarse, Google no había recibido nada
     assert len(a_google) == 1  # solo la prueba de la clave, ya con el sí
+
+
+def test_con_el_si_previo_la_casilla_sale_marcada_y_se_puede_quitar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gemini, "postear_real", lambda *_: {"name": "token-de-prueba"})
+    cfg = config(tmp_path).model_copy(
+        update={
+            "opencode_claves": tmp_path / "cfg" / "claves.json",
+            "ext": {"llamada": {"consentimiento_previo": True}},
+        }
+    )
+    registro = Registro(
+        [mazo_ext.extension(cfg), integraciones_ext.extension(cfg), llamada_ext.extension(cfg)]
+    )
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion("llamada_previo_navegador.js", url, carpeta_capturas(tmp_path))
+    assert res == {"de_serie": True, "tras_quitarla": False, "token": "sin_consentimiento"}

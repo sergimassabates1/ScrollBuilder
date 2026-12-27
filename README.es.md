@@ -36,16 +36,19 @@ en casa y [activas el acceso remoto](docs/guia.md#lejos-de-la-mesa).
 ## Llamada de voz (opcional)
 
 Puedes hablar con la app para encargar trabajo y contestar lo que te pregunta. Viene apagada y usa
-**tu clave** de Gemini o Qwen, que te cobra el proveedor:
+**tu clave** de Gemini, Qwen u OpenRouter (este en alfa), que te cobra el proveedor. Con Gemini, en el
+Espacio Económico Europeo, Suiza y Reino Unido hace falta la facturación activada en el proyecto de la clave.
 
 1. Añade `"bandeja.llamada_ext:extension"` a `extensiones` en `~/.config/bandeja/config.toml` y reinicia.
 2. En **Integraciones**, pega la clave, marca la casilla de sí y guarda.
-3. En el **Feed**, pulsa **Llamar**.
+3. En el **Feed**, elige el proveedor en el selector junto a **Llamar** (sale Gemini de serie) y púlsalo.
 
 **Qué sale de tu equipo:** al llamar, al proveedor que elijas van tu voz y todo lo que capte el
 micrófono, y el contexto de la llamada (nombres de proyectos, mensajes recientes de la conversación,
 tareas y cartas que consulte la voz). Puede incluir datos de otras personas. Sin tu sí no se envía
-nada, y Scroll Builder no guarda el audio salvo que lo actives. [Pasos](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
+nada, y Scroll Builder no guarda el audio salvo que lo actives. Si quitas el sí o borras la clave, la
+llamada en marcha deja de enviar y se corta: en menos de 1 s con Qwen u OpenRouter, y en 1 o 2 s con
+Gemini (7 s como mucho si la página no puede hablar con tu equipo). [Pasos](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
 [qué hace cada proveedor con ello](docs/privacidad.md#llamada-de-voz)
 
 ## Seguridad y privacidad
