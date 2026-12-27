@@ -151,6 +151,45 @@ def _cancelar(store: Store, tarea: str, ahora: datetime) -> None:
         )
 
 
+def soltar_sin_agente(store: Store, ahora: datetime) -> list[str]:
+    """Al arrancar: un apagón entre crear la tarea de un encargo y guardar su run la deja en
+    `running` sin nadie que la haga. La que sigue tal cual nació y no tiene ningún run queda libre
+    (`frontier`), la misma tarea: otro la toma y no se crea otra. Devuelve sus ids."""
+    at = iso(ahora)
+    sueltas = []
+    for doc in store.query("tasks", [("status", "==", "running")]):
+        t = doc["data"]
+        historial = t.get("timeline") or []
+        intacta = (
+            "Voz" in (t.get("labels") or [])
+            and len(historial) == 1
+            and historial[0].get("by") == "voz"
+            and (t.get("lastAction") or {}).get("by") == "voz"
+            and not t.get("lane")
+            and not t.get("deliverable")
+        )
+        if not intacta or store.query("runs", [("tarea", "==", doc["id"])], sin=("steps",)):
+            continue
+        with contextlib.suppress(VersionConflict):
+            store.update(
+                "tasks",
+                doc["id"],
+                {
+                    "status": "frontier",
+                    "updatedAt": at,
+                    "timeline": [*historial, entrada(at, "frontier", "reinicio")],
+                    "lastAction": {
+                        "at": at,
+                        "by": "reinicio",
+                        "summary": "El encargo se cortó antes de llegar a un agente: queda libre",
+                    },
+                },
+                doc["version"],
+            )
+            sueltas.append(doc["id"])
+    return sueltas
+
+
 async def crear_encargo(
     store: Store,
     runner: Any,
