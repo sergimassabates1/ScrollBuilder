@@ -160,7 +160,7 @@ def validar(bruto: str, entrada: dict[str, Any]) -> dict[str, Any] | None:
             if not etiqueta:
                 return None
             if antes["recomendada"]:
-                etiqueta += " (Recomendada)"
+                etiqueta += i18n.t(" (Recomendada)")
             opciones.append({"label": etiqueta, "efecto": o.efecto.strip()})
         if len({_REC.sub("", o["label"]).lower() for o in opciones}) != len(opciones):
             return None
@@ -369,12 +369,12 @@ class Editor:
                     if doc:
                         store.delete(COLECCION, rid, doc["version"])
                     return
-                argv = titulos.argv_titulo(self.claude_bin, GUIA)
+                argv = titulos.argv_titulo(self.claude_bin, i18n.t(GUIA))
                 argv[argv.index("--model") + 1] = modelos.modelo_de_tipo(store, "resumen")
                 idioma = {"es": "español", "en": "inglés (English)"}[i18n.idioma()]
-                mensaje = (
-                    f"Escribe en {idioma}.\n<pregunta>\n"
-                    f"{json.dumps(entrada, ensure_ascii=False)}\n</pregunta>"
+                idioma = i18n.t(idioma)
+                mensaje = i18n.t("Escribe en {0}.\n<pregunta>\n{1}\n</pregunta>").format(
+                    idioma, json.dumps(entrada, ensure_ascii=False)
                 )
                 bruto = await titulos.preguntar(argv, mensaje.encode(), scrubbed_env({}), TIMEOUT_S)
             redaccion = validar(bruto or "", entrada)
@@ -382,7 +382,7 @@ class Editor:
             if redaccion and doc:
                 store.update(COLECCION, rid, {"redaccion": redaccion}, doc["version"])
             elif not redaccion:
-                log.warning("redacción fallida o no válida: la carta sale como llegó")
+                log.warning(i18n.t("redacción fallida o no válida: la carta sale como llegó"))
         finally:
             self._vivas.pop(rid, None)
             self._avisar()

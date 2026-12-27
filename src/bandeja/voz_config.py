@@ -369,7 +369,7 @@ class GestorVoz:
         try:
             return voz_vocabulario.validar(guardado or [])
         except ValueError:  # escrito a mano y mal: el dictado sigue sin él
-            log.warning("el vocabulario guardado no vale: no se usa", exc_info=True)
+            log.warning(i18n.t("el vocabulario guardado no vale: no se usa"), exc_info=True)
             return []
 
     def elegir_vocabulario(self, vocabulario: Any) -> None:
@@ -472,7 +472,9 @@ class GestorVoz:
             elif self._guardado()[0] is not None:
                 ligero.descarga.lanzar()
         except Exception:
-            log.warning("no se pudo precargar la voz: se cargará al primer uso", exc_info=True)
+            log.warning(
+                i18n.t("no se pudo precargar la voz: se cargará al primer uso"), exc_info=True
+            )
             return False
         return True
 
@@ -685,7 +687,7 @@ class GestorVoz:
             return {"ok": False, "mensaje": str(exc)}
         except Exception as exc:  # el modelo no carga, falta ffmpeg…
             return {"ok": False, "mensaje": i18n.t("No arranca: {0}").format(exc)}
-        return {"ok": True, "mensaje": "Funciona.", "modelo": r.get("modelo")}
+        return {"ok": True, "mensaje": i18n.t("Funciona."), "modelo": r.get("modelo")}
 
 
 # --- rutas --------------------------------------------------------------------------------------

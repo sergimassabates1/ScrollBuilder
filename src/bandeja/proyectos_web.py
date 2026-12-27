@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import proyectos
+from bandeja import i18n, proyectos
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 
@@ -42,7 +42,9 @@ def rutas(
         body = await leer_json(request)
         ruta, nombre = body.get("ruta"), body.get("nombre")
         if not isinstance(ruta, str) or not isinstance(nombre, str | None):
-            raise ValueError("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
+            raise ValueError(
+                i18n.t("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
+            )
         try:
             sid, nombre = await asyncio.to_thread(proyectos.anadir, cfg, config_ruta, ruta, nombre)
         except proyectos.YaAnadida as e:

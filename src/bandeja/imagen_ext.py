@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bandeja import integraciones
+from bandeja import i18n, integraciones
 from bandeja.extensiones import Extension, Nucleo, Proveedor
 from bandeja.imagen import (
     SALIDA_POR_DEFECTO,
@@ -121,20 +121,22 @@ def respuesta(
     lineas = [f"{i}. (visual {vid}) {r.ruta} · {r.segundos:.0f} s" for i, r, vid in pares]
     total = segundos if segundos is not None else max(r.segundos for r in resultados)
     k = len(resultados)
-    cuantas = f"{k} {'imagen' if k == 1 else 'imágenes'}"
+    cuantas = i18n.t("{0} imagen" if k == 1 else "{0} imágenes").format(k)
     if pedidas is not None and k < pedidas:
-        cuantas += f" ({k} de {pedidas} pedidas)"
-    cabeza = (
-        f"{cuantas} en {total:.0f} s con {r0.proveedor} ({r0.modelo}), calidad {r0.calidad}, "
-        f"unos {coste:.2f} USD. El usuario las ve como tarjetas en la bandeja; no repitas las "
-        "rutas."
-    )
-    fallidas = [f"No salió: {f}" for f in fallos or []]
+        cuantas += i18n.t(" ({0} de {1} pedidas)").format(k, pedidas)
+    cabeza = i18n.t(
+        "{0} en {1} s con {2} ({3}), calidad {4}, unos {5} USD. El usuario las ve como tarjetas "
+        "en la bandeja; no repitas las rutas."
+    ).format(cuantas, f"{total:.0f}", r0.proveedor, r0.modelo, r0.calidad, f"{coste:.2f}")
+    fallidas = [i18n.t("No salió: {0}").format(f) for f in fallos or []]
     return (
         "\n".join([cabeza, *lineas, *(origenes or []), *fallidas])
-        + "\nPara corregir una, vuelve a llamar a `imaginar` con su ruta en `referencias`; para "
-        "que elija entre varias, ponlas como `image` en las opciones de `preguntar` y espera su "
-        "respuesta antes de seguir con el brief o el código."
+        + "\n"
+        + i18n.t(
+            "Para corregir una, vuelve a llamar a `imaginar` con su ruta en `referencias`; para "
+            "que elija entre varias, ponlas como `image` en las opciones de `preguntar` y espera "
+            "su respuesta antes de seguir con el brief o el código."
+        )
     )
 
 
@@ -182,7 +184,9 @@ def ejecutar(entrada: Any, vis: Visuales, cfg: Config | None = None) -> str:
         )
     ids = [m["id"] for m in metas]
     fallos = [
-        f"la dirección {i} ({exc})" for i, exc in enumerate(tanda.errores, 1) if exc is not None
+        i18n.t("la dirección {0} ({1})").format(i, exc)
+        for i, exc in enumerate(tanda.errores, 1)
+        if exc is not None
     ]
     origenes = [linea_origen(m) for m in metas]
     return respuesta(resultados, ids, pedidas(v), tanda.segundos, fallos, numeros, origenes)
@@ -216,7 +220,7 @@ def extension(cfg: Config, *, probar_imagen: ProbarImagen | None = None) -> Exte
         proveedores=[
             Proveedor(
                 id="bandeja-imagen",
-                nombre="OpenRouter, fal, OpenAI o tu equipo",
+                nombre=i18n.t("OpenRouter, fal, OpenAI o tu equipo"),
                 capacidad="imagen",
                 crear=GeneradorImagen,
                 recomendado=True,

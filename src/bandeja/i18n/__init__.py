@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -20,12 +21,15 @@ IDIOMAS = ("es", "en")
 CATALOGO = Path(__file__).with_name("en.json")
 _LOCALES = frozenset({"es-ES"})  # no son texto, pero cambian con el idioma
 _HUECO = re.compile(r"\{(\d+)\}")
-_idioma = "es"
+# Los procesos que lanza la app (servidores MCP, el adaptador de OpenCode) lo heredan del entorno.
+_ENTORNO = "BANDEJA_IDIOMA"
+_idioma = "en" if os.environ.get(_ENTORNO) == "en" else "es"
 
 
 def fijar(idioma: str) -> None:
     global _idioma
     _idioma = idioma if idioma in IDIOMAS else "es"
+    os.environ[_ENTORNO] = _idioma
 
 
 def idioma() -> str:
@@ -63,10 +67,37 @@ def _plantilla(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
 
 
-def traducir_js(src: str) -> str:
+def variantes(texto: str) -> tuple[str, ...]:
+    """El texto en todos los idiomas: para reconocer lo que se guardó con la app en otro."""
+    en = catalogo().get(texto)
+    return (texto, en) if en and en != texto else (texto,)
+
+
+def prefijos(plantilla: str) -> tuple[str, ...]:
+    """Lo que va antes del primer `{…}` de una plantilla, en todos los idiomas."""
+    return tuple(v.partition("{")[0] for v in variantes(plantilla))
+
+
+# El catálogo propio de un plugin, junto a su página: sus textos no cambian los de la app.
+CATALOGO_PLUGIN = "textos.en.json"
+
+
+def catalogo_de(carpeta: Path) -> dict[str, str | None]:
+    """El de la app más el del plugin de `carpeta`, que manda en sus textos."""
+    propio = carpeta / CATALOGO_PLUGIN
+    if not propio.is_file():
+        return catalogo()
+    datos: dict[str, str | None] = json.loads(propio.read_text(encoding="utf-8"))
+    return {**catalogo(), **datos}
+
+
+def traducir_js(
+    src: str, cat: dict[str, str | None] | None = None, *, solo_marcado: bool = False
+) -> str:
     """`src` con cada literal del catálogo en inglés. Los `${…}` se conservan (y se pueden
-    reordenar); lo que se usa como identificador se deja como está."""
-    cat = catalogo()
+    reordenar); lo que se usa como identificador se deja como está. Con `solo_marcado`, solo
+    cambia lo marcado `/*tr*/`: lo demás queda como está aunque parezca texto."""
+    cat = catalogo() if cat is None else cat
     lits = literales(src)
 
     def trozo(inicio: int, fin: int, desde: int) -> str:
@@ -83,7 +114,11 @@ def traducir_js(src: str) -> str:
 
     def uno(lit: Literal, k: int) -> str:
         en = cat.get(lit.texto)
-        if en == lit.texto or not (lit.texto in _LOCALES or es_texto(lit)):
+        if solo_marcado:
+            vale = lit.antes.endswith("/*tr*/")
+        else:
+            vale = lit.texto in _LOCALES or es_texto(lit)
+        if en == lit.texto or not vale:
             en = None
         if not lit.plantilla:
             return src[lit.inicio : lit.fin] if en is None else json.dumps(en, ensure_ascii=False)
@@ -111,8 +146,8 @@ _ATRIBUTO = re.compile(r'\b(aria-label|title|alt|placeholder|content)="([^"<>]+)
 _NODO = re.compile(r">(\s*)([^<>]+?)(\s*)<")
 
 
-def traducir_html(src: str) -> str:
-    cat = catalogo()
+def traducir_html(src: str, cat: dict[str, str | None] | None = None) -> str:
+    cat = catalogo() if cat is None else cat
 
     def valor(x: str) -> str:
         return cat.get(x) or x

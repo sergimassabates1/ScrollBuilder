@@ -43,6 +43,7 @@ from bandeja import (
     bloqueos,
     directivas,
     git_tareas,
+    i18n,
     modelo_tarea,
     modelos,
     objetivos_cambiar,
@@ -136,7 +137,8 @@ def _cerradas() -> tuple[set[str], set[tuple[str, str]], bool]:
     except FileNotFoundError as exc:
         # `BANDEJA_CONFIG` señala un fichero que no está: sin saber qué cierran las extensiones no
         # se toca nada (falla cerrado). Sin la variable, la config de serie no tiene extensiones.
-        raise ValueError(f"no se puede comprobar qué está cerrado: {exc}") from exc
+        cerrado = i18n.t("no se puede comprobar qué está cerrado: {0}")
+        raise ValueError(cerrado.format(exc)) from exc
     privadas, protegidos = registro.privadas(), registro.protegidos()
     lanza = registro.lanza_tareas()
     cache = _ruta_cerradas()
@@ -155,7 +157,8 @@ def _cerradas() -> tuple[set[str], set[tuple[str, str]], bool]:
             )
         return privadas, protegidos, lanza
     for ref, motivo in registro.omitidas:
-        print(f"aviso: la extensión {ref} no carga y se salta ({motivo})", file=sys.stderr)
+        aviso = i18n.t("aviso: la extensión {0} no carga y se salta ({1})")
+        print(aviso.format(ref, motivo), file=sys.stderr)
     try:
         previo = json.loads(cache.read_text(encoding="utf-8"))
         privadas |= {str(c) for c in previo.get("privadas", [])}
@@ -163,7 +166,7 @@ def _cerradas() -> tuple[set[str], set[tuple[str, str]], bool]:
         lanza = lanza or previo.get("lanzaTareas") is True
     except (OSError, ValueError, TypeError):
         print(
-            "aviso: sin lista guardada de lo que cerraban; solo vale lo de las que cargan",
+            i18n.t("aviso: sin lista guardada de lo que cerraban; solo vale lo de las que cargan"),
             file=sys.stderr,
         )
     return privadas, protegidos, lanza
@@ -188,16 +191,22 @@ def _comprobar(destinos: list[tuple[Any, Any]], escribe: bool) -> None:
     privadas, protegidos, _ = _cerradas()
     for coll, doc_id in destinos:
         if coll in privadas:
-            raise ValueError(f"la colección {coll} no se toca con bandeja tablero: solo la web")
+            mal = i18n.t("la colección {0} no se toca con bandeja tablero: solo la web")
+            raise ValueError(mal.format(coll))
         if escribe and coll in SOLO_LECTURA:
-            raise ValueError(
-                f"la colección {coll} es de solo lectura en bandeja tablero: guarda las "
+            mal = i18n.t(
+                "la colección {0} es de solo lectura en bandeja tablero: guarda las "
                 "conversaciones y su gasto, y la escribe el servidor"
             )
+            raise ValueError(mal.format(coll))
         if escribe and (
             coll in COLECCIONES_DEL_NUCLEO or (coll, doc_id) in protegidos | DOCS_DEL_NUCLEO
         ):
-            raise ValueError(f"{coll}/{doc_id} no se escribe con bandeja tablero: va por su ruta")
+            raise ValueError(
+                i18n.t("{0}/{1} no se escribe con bandeja tablero: va por su ruta").format(
+                    coll, doc_id
+                )
+            )
 
 
 def _comprobar_directivas(writes: list[Any]) -> None:
@@ -223,10 +232,11 @@ def _comprobar_importar(store: Store, dump_dir: Path) -> None:
         coll, doc_id = ruta.parent.name, ruta.stem
         enteras = SOLO_LECTURA | COLECCIONES_DEL_NUCLEO | {directivas.COLECCION}
         if coll in enteras or (coll, doc_id) in cerrados:
-            raise ValueError(
-                f"{coll}/{doc_id} solo se importa en un store sin conversaciones (restaurar un "
-                "respaldo en una instalación nueva)"
+            mal = i18n.t(
+                "{0}/{1} solo se importa en un store sin conversaciones (restaurar un respaldo "
+                "en una instalación nueva)"
             )
+            raise ValueError(mal.format(coll, doc_id))
 
 
 CGROUP = Path("/proc/self/cgroup")  # solo existe en Linux
@@ -478,7 +488,8 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
         ajena = antes is not None and tid not in propias
         if op == "delete":
             if ajena:  # borrar y volver a crear sería moverla
-                raise ValueError(f"tasks/{tid}: una tarea automática no borra tareas de otros")
+                mal = i18n.t("tasks/{0}: una tarea automática no borra tareas de otros")
+                raise ValueError(mal.format(tid))
             borradas.add(tid)
             continue
         if not isinstance(datos, dict):
@@ -500,20 +511,22 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
             (op == "set" or k in datos) and datos.get(k) != antes["data"].get(k)
             for k in ("status", "scope")
         ):
-            raise ValueError(
-                f"tasks/{tid}: una tarea automática solo cambia `status` o `scope` de su tarea y "
+            mal = i18n.t(
+                "tasks/{0}: una tarea automática solo cambia `status` o `scope` de su tarea y "
                 "de las que ha creado; en esta, anótalo y que la persona decida"
             )
+            raise ValueError(mal.format(tid))
         if op != "set" and "owner" not in datos:
             continue
         owner = datos.get("owner")
         if owner in (None, "yo", {"__delete__": True}):
             continue
         if antes is None or tid in borradas or antes["data"].get("owner") != owner:
-            raise ValueError(
-                f'tasks/{tid}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
+            mal = i18n.t(
+                'tasks/{0}: una tarea automática no da tareas a Claude; pon "owner": "yo" '
                 "(o no lo cambies) y la persona decide"
             )
+            raise ValueError(mal.format(tid))
     objetivos = _comprobar_objetivos(store, writes, propias)
     _comprobar_frenos(store, writes, propias | nuevas)
     nuevas |= objetivos
@@ -571,8 +584,11 @@ def _comprobar_timeline(coll: Any, data: Any) -> None:
         return
     if not isinstance(tl, list) or not all(isinstance(e, dict) for e in tl):
         raise ValueError(
-            'timeline debe ser una lista de objetos; si pegaste un objeto con la clave "timeline", '
-            'desenvuélvela: usa el valor de la clave "timeline", no el objeto entero'
+            i18n.t(
+                "timeline debe ser una lista de objetos; si pegaste un objeto con la clave "
+                '"timeline", desenvuélvela: usa el valor de la clave "timeline", no el objeto '
+                "entero"
+            )
         )
 
 
@@ -622,7 +638,10 @@ def _github(store: Store) -> Any:
 
 
 def registrar(sub: Any) -> None:
-    tb = sub.add_parser("tablero", help="Tareas del store local (lee y escribe como ArtifactData)")
+    en = i18n.idioma() == "en"
+    tb = sub.add_parser(
+        "tablero", help=i18n.t("Tareas del store local (lee y escribe como ArtifactData)")
+    )
     acc = tb.add_subparsers(dest="action", required=True)
     for nombre in ("get", "list", "query", "set", "update", "delete"):
         p = acc.add_parser(nombre)
@@ -630,31 +649,39 @@ def registrar(sub: Any) -> None:
         if nombre not in ("list", "query"):
             p.add_argument("--id", required=True)
         if nombre in ("set", "update"):
-            p.add_argument("--data", required=True, help="JSON, @fichero o - (stdin)")
+            p.add_argument("--data", required=True, help=i18n.t("JSON, @fichero o - (stdin)"))
         if nombre in ("set", "update", "delete"):
             p.add_argument("--if-version", type=int)
         if nombre == "query":
             p.add_argument(
-                "--where", nargs=3, action="append", default=[], metavar=("CAMPO", "OP", "VALOR")
+                "--where",
+                nargs=3,
+                action="append",
+                default=[],
+                metavar=("FIELD", "OP", "VALUE") if en else ("CAMPO", "OP", "VALOR"),
             )
         if nombre in ("list", "query"):
             p.add_argument("--out-dir", type=Path)
     b = acc.add_parser("batch")
-    b.add_argument("--data", required=True, help="Lista de writes: JSON, @fichero o -")
-    rec = acc.add_parser("recordar", help="Crea un recordatorio para la persona")
+    b.add_argument("--data", required=True, help=i18n.t("Lista de writes: JSON, @fichero o -"))
+    rec = acc.add_parser("recordar", help=i18n.t("Crea un recordatorio para la persona"))
     rec.add_argument("--titulo", required=True)
-    rec.add_argument("--cuando", required=True, help="AAAA-MM-DD o AAAA-MM-DDTHH:MM")
+    rec.add_argument("--cuando", required=True, help=i18n.t("AAAA-MM-DD o AAAA-MM-DDTHH:MM"))
     rec.add_argument("--detalle", default="")
-    rec.add_argument("--pregunta", default="", help="Lo que se decide desde la carta")
-    rec.add_argument("--opcion", action="append", default=[], help="Una opción (de 2 a 4)")
-    rec.add_argument("--recomendada", default="", help="El texto de la opción recomendada")
-    rec.add_argument("--proyecto", help="id del proyecto (por defecto, el de la conversación)")
-    imp = acc.add_parser("importar", help="Importa un volcado de ArtifactData (out_dir)")
+    rec.add_argument("--pregunta", default="", help=i18n.t("Lo que se decide desde la carta"))
+    rec.add_argument("--opcion", action="append", default=[], help=i18n.t("Una opción (de 2 a 4)"))
+    rec.add_argument("--recomendada", default="", help=i18n.t("El texto de la opción recomendada"))
+    rec.add_argument(
+        "--proyecto", help=i18n.t("id del proyecto (por defecto, el de la conversación)")
+    )
+    imp = acc.add_parser("importar", help=i18n.t("Importa un volcado de ArtifactData (out_dir)"))
     imp.add_argument("dir", type=Path)
-    vol = acc.add_parser("volcar", help="Vuelca todo el store con el formato de out_dir")
+    vol = acc.add_parser("volcar", help=i18n.t("Vuelca todo el store con el formato de out_dir"))
     vol.add_argument("--out-dir", type=Path, required=True)
-    acc.add_parser("huella", help="sha256 del contenido del store")
-    acc.add_parser("github", help="Lee ya la rama, el PR y la fase de las tareas (con `gh`)")
+    acc.add_parser("huella", help=i18n.t("sha256 del contenido del store"))
+    acc.add_parser(
+        "github", help=i18n.t("Lee ya la rama, el PR y la fase de las tareas (con `gh`)")
+    )
 
 
 def _imprimir(obj: Any) -> None:
@@ -757,7 +784,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
             _imprimir(doc)
         elif a == "importar":
             if _automatica(store):
-                raise ValueError("importar no vale desde una tarea automática")
+                raise ValueError(i18n.t("importar no vale desde una tarea automática"))
             _comprobar_importar(store, args.dir)
             _imprimir({"importados": importar(store, args.dir), "huella": huella(store)})
         elif a == "volcar":

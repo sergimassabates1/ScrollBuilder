@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from bandeja import modelos
+from bandeja import i18n, modelos
 from bandeja.ciclo import VIVOS, Runner, ultimos_runs
 from bandeja.linea import iso
 from bandeja.store import DELETE, Store, VersionConflict
@@ -41,10 +41,10 @@ class Textos:
     """Lo que la revisión deja escrito. `titulo` y `display` admiten `{tid}`."""
 
     por: str = "planificador"  # firma de `lastAction`; uno de los neutrales
-    nota: str = "en revisión"
-    lanzada: str = "Revisión lanzada sola"
-    titulo: str = "Revisión {tid}"
-    display: str = "Revisión · {tid}"
+    nota: str = field(default_factory=lambda: i18n.t("en revisión"))
+    lanzada: str = field(default_factory=lambda: i18n.t("Revisión lanzada sola"))
+    titulo: str = field(default_factory=lambda: i18n.t("Revisión {tid}"))
+    display: str = field(default_factory=lambda: i18n.t("Revisión · {tid}"))
 
 
 def revisor(scope: str, task: Mapping[str, Any]) -> str:
@@ -154,7 +154,7 @@ async def lanzar(
     t = r.textos
     doc = store.get("tasks", tid)
     if doc is None:
-        return "ya no está en revisión"
+        return i18n.t("ya no está en revisión")
     previo = doc["data"]
     lane = previo.get("lane")
     if (
@@ -162,7 +162,7 @@ async def lanzar(
         or entregada_en(previo) != entregada
         or not isinstance(lane, dict)
     ):
-        return "ya no está en revisión"
+        return i18n.t("ya no está en revisión")
     at = iso(ahora)
     owner = r.revisor(scope, previo)
     cambios = {
@@ -173,7 +173,7 @@ async def lanzar(
     try:
         store.update("tasks", tid, cambios, doc["version"])
     except VersionConflict:
-        return "conflicto de versión al reclamar"
+        return i18n.t("conflicto de versión al reclamar")
     try:
         sid = runner.new_session(
             scope,
@@ -184,7 +184,7 @@ async def lanzar(
         )
         sesion = store.get("sessions", sid)
         if sesion is None:
-            raise KeyError(f"sesión {sid} sin documento")
+            raise KeyError(i18n.t("sesión {0} sin documento").format(sid))
         marcas = {
             "review": tid,
             "auto": True,
@@ -197,9 +197,9 @@ async def lanzar(
         modelos.marcar_sesion(store, sid, TIPO, auto=not r.modelo_fijo)
         await runner.start(sid, r.prompt(tid), display=t.display.format(tid=tid))
     except Exception as exc:
-        log.exception("%s: no se pudo lanzar la revisión", tid)
+        log.exception(i18n.t("%s: no se pudo lanzar la revisión"), tid)
         devolver(store, tid, previo)
-        return f"no se pudo lanzar: {exc}"
+        return i18n.t("no se pudo lanzar: {0}").format(exc)
     return None
 
 
@@ -213,7 +213,7 @@ def devolver(store: Store, tid: str, previo: Mapping[str, Any]) -> None:
             cambios: dict[str, Any] = {k: previo.get(k, {DELETE: True}) for k in campos}
             store.update("tasks", tid, cambios, doc["version"])
     except Exception:
-        log.exception("%s: no se pudo devolver el lane a su estado", tid)
+        log.exception(i18n.t("%s: no se pudo devolver el lane a su estado"), tid)
 
 
 @dataclass(frozen=True)
@@ -239,7 +239,7 @@ async def revisar(
     out: list[Resultado] = []
     for e in pendientes(store).entregas:
         if e.scope not in scopes:
-            out.append(Resultado(e.scope, e.task, "saltada", "sin repo"))
+            out.append(Resultado(e.scope, e.task, "saltada", i18n.t("sin repo")))
         elif e.intentos >= MAX_REVISIONES:
             r.al_tope(store, e, ahora)
             out.append(Resultado(e.scope, e.task, "agotada"))

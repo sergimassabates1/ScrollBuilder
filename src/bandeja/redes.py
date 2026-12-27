@@ -1124,7 +1124,7 @@ class Redes:
                     self._romper(red.id, cuenta, token)
                 return
             if not isinstance(exc, Incierto | OSError):
-                log.error("publicar en %s: %s", red.id, type(exc).__name__)
+                log.error(i18n.t("publicar en %s: %s"), red.id, type(exc).__name__)
             if enviando:  # desde que se manda, un fallo no dice si salió
                 self._apuntar(id_, estado="incierto")
                 return

@@ -300,7 +300,7 @@ def validar(evento: str, campos: Mapping[str, Any]) -> dict[str, Any]:
         raise EventoInvalido(f"{evento}: campos {sorted(campos)} (esperaba {sorted(reglas)})")
     for nombre, ok in reglas.items():
         if not ok(campos[nombre]):
-            raise EventoInvalido(f"{evento}.{nombre}: valor no permitido")
+            raise EventoInvalido(i18n.t("{0}.{1}: valor no permitido").format(evento, nombre))
     return dict(campos)
 
 
@@ -363,10 +363,10 @@ class TransporteHttps:
 
     def _pedir(self, req: urllib.request.Request) -> None:
         if not req.full_url.startswith("https://"):
-            raise OSError("solo https")
+            raise OSError(i18n.t("solo https"))
         with self._abrir(req, timeout=TIMEOUT_S) as r:
             if not 200 <= r.status < 300:
-                raise OSError(f"el servidor contestó {r.status}")
+                raise OSError(i18n.t("el servidor contestó {0}").format(r.status))
 
     def enviar(self, url: str, cuerpo: bytes) -> None:
         self._pedir(
@@ -381,7 +381,7 @@ class TransporteHttps:
     def leer(self, url: str) -> bytes:
         """Las cifras de plugins: un GET sin identificador ni nada que diga quién pregunta."""
         if not url.startswith("https://"):
-            raise OSError("solo https")
+            raise OSError(i18n.t("solo https"))
         req = urllib.request.Request(
             url.rstrip("/") + "/v1/plugins", headers={"User-Agent": "bandeja-telemetria/1"}
         )
@@ -734,7 +734,7 @@ class Telemetria:
                 if p in datos
             }
         except (*_FALLOS_RED, KeyError, TypeError) as e:
-            log.info("telemetria: sin cifras de plugins (%s)", type(e).__name__)
+            log.info(i18n.t("telemetria: sin cifras de plugins (%s)"), type(e).__name__)
             return {}
 
     def init_paso(self, nombre: str, resultado: str) -> None:
@@ -830,7 +830,7 @@ class Telemetria:
                     self.transporte.borrar(self.responsable.endpoint, id_)
                 except _FALLOS_RED as e:
                     log.info(
-                        "telemetria: no se pudo pedir el borrado (%s); se reintenta",
+                        i18n.t("telemetria: no se pudo pedir el borrado (%s); se reintenta"),
                         type(e).__name__,
                     )
                     confirmados = False
@@ -929,12 +929,12 @@ class Telemetria:
             return 0
         datos = json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(datos) > CUERPO_MAX:  # no debería pasar con la lista cerrada; si pasa, no sale
-            log.warning("telemetria: el envío pesa %d bytes; no se manda", len(datos))
+            log.warning(i18n.t("telemetria: el envío pesa %d bytes; no se manda"), len(datos))
             return 0
         try:
             self.transporte.enviar(self.responsable.endpoint, datos)
         except _FALLOS_RED as e:
-            log.info("telemetria: no se pudo enviar (%s); se reintenta", type(e).__name__)
+            log.info(i18n.t("telemetria: no se pudo enviar (%s); se reintenta"), type(e).__name__)
             return 0
         enviados = cuerpo["eventos"]
         with self._abierto() as d2:
@@ -1124,4 +1124,4 @@ def apuntar(data_dir: Path, accion: str, *args: Any) -> None:
     try:
         getattr(Telemetria(data_dir), accion)(*args)
     except Exception as e:
-        log.debug("telemetria: %s falló (%s)", accion, type(e).__name__)
+        log.debug(i18n.t("telemetria: %s falló (%s)"), accion, type(e).__name__)
