@@ -1157,6 +1157,7 @@
     // Tocar una opción la marca y NO envía; tocar la marcada la desmarca. La primera vez que se marca una pregunta, el carrusel pasa solo
     // a la siguiente sin marcar (200 ms; con `prefers-reduced-motion`, sin animar). Corregir una ya marcada no mueve nada.
     function marcarGrupo(J, c, st, v, k, r) {
+      if (faltaDictado(J, c)) return;
       vozCancelar(J, "Vale, la has contestado tú.");
       const p = c.pasos[k], sel = st.elegidas[k], antes = marcada(st, k);
       if (r.id === "noimporta") {
@@ -1372,7 +1373,7 @@
       return b;
     }
     // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
-    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?,
+    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?, ponerAdj?(lista),
     // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
     // Un dictado sin acabar al cerrar guarda su cuadro en `dictando`: al reabrir vuelve ese mismo, con su texto, y no una copia.
     const dictando = new Map(); // clave → la `hojaDe` del cuadro cerrado
@@ -1448,7 +1449,11 @@
       });
       equis.addEventListener("click", () => { cerrarHoja(); if (o.alCerrar) o.alCerrar(); if (v.btnComentar && v.btnComentar.isConnected) v.btnComentar.focus({ preventScroll: true }); });
       const hoja = h("div", { class: "cj-hoja cj-hoja-cuadro", role: "group", "aria-label": o.titulo }, h("div", { class: "cj-hoja-cab" }, h("p", { class: "cj-hoja-t" }, o.titulo), equis), form, aviso);
-      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => { J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir(); } };
+      const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => {
+        // en otra vista (del Feed a pantalla completa) la lista de imágenes es otra: pasa a ser la de este cuadro, que es la que se ve
+        if (o.adj && o2.adj && o2.adj !== o.adj) { o.adj.push(...o2.adj.filter((a) => !o.adj.includes(a))); o2.ponerAdj(o.adj); }
+        J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir();
+      } };
       const abrir = () => {
         veces++;
         v.el.append(hoja);
@@ -1629,6 +1634,7 @@
         etiqueta: `Tu respuesta: ${c.titulo}`,
         enviar: multiPaso ? "Guardar" : "Enviar",
         leer: () => st.otra[paso], clave: `${c.key}#${paso}`, max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
+        ponerAdj: (lista) => { st.adj[paso] = lista; },
         guardar: (texto) => { st.otra[paso] = texto; },
         alCerrar: () => v.repintarResp(),
         alEnviar: (texto, listos) => {
