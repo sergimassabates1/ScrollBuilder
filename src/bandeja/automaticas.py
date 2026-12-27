@@ -247,13 +247,13 @@ def guardar(
     `repartir`, `por_hora`, `cortar` y `tope_tarea` (una pantalla abierta antes de actualizar) se
     queda como estaba."""
     if not isinstance(proyectos, list) or not all(isinstance(x, str) for x in proyectos):
-        raise ValueError("proyectos debe ser una lista")
+        raise ValueError(i18n.t("proyectos debe ser una lista"))
     if desconocidos := [x for x in proyectos if x not in conocidos]:
-        raise ValueError(f"proyecto desconocido: {desconocidos[0]}")
+        raise ValueError(i18n.t("proyecto desconocido: {0}").format(desconocidos[0]))
     if _entero(a_la_vez, A_LA_VEZ) is None:
-        raise ValueError("aLaVez debe ser 1, 2 o 3")
+        raise ValueError(i18n.t("aLaVez debe ser 1, 2 o 3"))
     if _entero(limite, LIMITES) is None:
-        raise ValueError("limite debe ser 50, 70 o 90")
+        raise ValueError(i18n.t("limite debe ser 50, 70 o 90"))
     if repartir is not None and not isinstance(repartir, bool):
         raise ValueError("repartir: sí o no")
     if por_hora is not None and not isinstance(por_hora, bool):
@@ -918,7 +918,7 @@ def _listas(foto: _Foto, scopes: set[str], ahora: datetime) -> list[dict[str, An
             if motivo(foto, task, ahora) is None:
                 out.append(task)
         except Exception:  # una tarea mal escrita no para a las demás
-            log.exception("%s: no se pudo mirar si está lista", task.get("id"))
+            log.exception(i18n.t("%s: no se pudo mirar si está lista"), task.get("id"))
     return out
 
 
@@ -1865,7 +1865,7 @@ class _Pasada:
         self.visto = str(datos.get("visto") or "")  # el último run ya mirado, por su final
         self.guardado = self._datos()
         self.reglas = ciclo.Reglas(
-            textos=ciclo.Textos(cierre=_CIERRE),
+            textos=ciclo.Textos(cierre=i18n.t(_CIERRE)),
             es_servicio=lambda t: t.get("scope") not in self._activos(),
         )
         self.hecho = False
@@ -1888,7 +1888,7 @@ class _Pasada:
         try:
             doc = self.store.set(COLECCION, DOC_ESTADO, datos, self.version)
         except VersionConflict:
-            log.warning("automáticas: el estado cambió a la vez")
+            log.warning(i18n.t("automáticas: el estado cambió a la vez"))
             return
         self.version, self.guardado = doc["version"], datos
 
@@ -1948,7 +1948,7 @@ class _Pasada:
         try:
             await paso()
         except Exception:
-            log.exception("automáticas: falló %s", getattr(paso, "__name__", paso))
+            log.exception(i18n.t("automáticas: falló %s"), getattr(paso, "__name__", paso))
 
     async def _mirar(self) -> _Foto:
         foto = await asyncio.to_thread(_foto, self.store, self.ahora)  # sin parar el servidor
@@ -2217,7 +2217,7 @@ class _Pasada:
             try:
                 self._soltar_si_nadie(tid, task, foto, arranque)
             except Exception:  # una tarea mal escrita no para a las demás
-                log.exception("%s: no se pudo devolver", tid)
+                log.exception(i18n.t("%s: no se pudo devolver"), tid)
 
     def _soltar_si_nadie(
         self, tid: str, task: Mapping[str, Any], foto: _Foto, arranque: datetime
@@ -2365,7 +2365,7 @@ class _Pasada:
                 if await self._revisar_una(e, foto):
                     foto = await self._mirar()
             except Exception:
-                log.exception("%s: no se pudo revisar", e.task)
+                log.exception(i18n.t("%s: no se pudo revisar"), e.task)
 
     async def _revisar_una(self, e: revision.Entrega, foto: _Foto) -> bool:
         """True si lanzó (o intentó lanzar) su revisión."""
@@ -2396,7 +2396,10 @@ class _Pasada:
         )
         if fallo is None:
             self.hecho = True
-        elif fallo.startswith("no se pudo lanzar"):
+        # `revision` puede darlo en el idioma de la app
+        elif fallo.startswith(
+            ("no se pudo lanzar", i18n.t("no se pudo lanzar: {0}").partition("{0}")[0])
+        ):
             self._esperar(INSTALACION, self.at, self.at)
         return True
 
@@ -2505,7 +2508,7 @@ class _Pasada:
                 self._ocupar()
                 await self._lanzar(tid, scope, tipo, modelo, subida)
             except Exception:  # una tarea mal escrita no para a las demás
-                log.exception("%s: no se pudo arrancar", tid)
+                log.exception(i18n.t("%s: no se pudo arrancar"), tid)
 
     async def _lanzar(self, tid: str, scope: str, tipo: str, modelo: str, subida: bool) -> None:
         doc = self.store.get("tasks", tid)
@@ -2535,7 +2538,7 @@ class _Pasada:
             prompt = ciclo.prompt_de({**previo, "id": tid}, reglas=self.reglas)
             await self.runner.start(sid, prompt, display=f"{tid} · {titulo}")
         except Exception:
-            log.exception("%s: no se pudo arrancar", tid)
+            log.exception(i18n.t("%s: no se pudo arrancar"), tid)
             ciclo.deshacer_reclamo(self.store, tid, previo, self.at, reglas=self.reglas)
             self._esperar(INSTALACION, self.at, self.at)
             return

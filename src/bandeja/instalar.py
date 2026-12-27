@@ -122,6 +122,46 @@ git = {{ push = false, pr = false, merge = false }}
 # gpu_no_congelar = ["mi-demo"]
 """
 
+PLANTILLA_CONFIG_EN = """\
+# Scroll Builder settings. Everything is optional; the values below are the defaults.
+# Full guide: the Scroll Builder README.
+port = {port}
+# App language: "en" or "es". You can also change it in Settings.
+{idioma}
+# hosts = ["127.0.0.1", "localhost"]   # add your outside name here (Tailscale, a tunnel)
+
+# What comes switched on: the Feed (what is waiting for your answer, as cards), Integrations (keys
+# and Gmail), images, plugins, meetings, demos, your projects' goals and reports, and the "Live"
+# circle with each project's limit. With no keys or limits set they do nothing, and reports come
+# switched off (each one uses your subscription).
+# Remove whatever you don't want from the list.
+extensiones = [
+  "bandeja.mazo_ext:extension",
+  "bandeja.plugins_ext:extension",
+  "bandeja.integraciones_ext:extension",
+  "bandeja.imagen_ext:extension",
+  "bandeja.reunion_ext:extension",
+  "bandeja.demos_ext:extension",
+  "bandeja.circulo_ext:extension",
+  "bandeja.reportes_ext:extension",
+  "bandeja.objetivos_ext:extension",
+]
+
+# GitHub: on a new install Claude commits on your computer, but does not push, open PRs or merge.
+# To switch it on, set to `true` on this line whatever you want and restart the web app:
+# `push` is `git push` (to `main` too), `pr` is creating and commenting PRs and `merge` is merging
+# them (needs `pr`). Do not also add a `[git]` table: the config would not load.
+git = {{ push = false, pr = false, merge = false }}
+
+# A project is a folder where conversations work. Add them from the web app or here:
+# [proyectos.my-project]
+# repo = "~/path/to/project"
+# name = "My project"
+
+# Services that dictation never freezes when it takes the GPU (patterns on the unit or process):
+# gpu_no_congelar = ["my-demo"]
+"""
+
 Ejecutor = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 # Recibe el usuario y la contraseña que ya se tengan y devuelve los dos.
 Pedir = Callable[[str | None, str | None], tuple[str, str]]
@@ -418,7 +458,7 @@ def _sd(arg: str) -> str:
 def texto_unidad(config: Path, path: str) -> str:
     return (
         "[Unit]\n"
-        "Description=Scroll Builder (chats con Claude Code y tablero)\n"
+        f"Description={_t('Scroll Builder (chats con Claude Code y tablero)')}\n"
         "After=network.target\n\n"
         "[Service]\n"
         f"ExecStart={' '.join(_sd(a) for a in _argv_servicio(config))}\n"
@@ -568,7 +608,7 @@ def comprobar_servicio(
             f"{UNIDAD}: {activa or '?'}, {habilitada or '?'}",
             _t("Mira `journalctl --user -u {0}` y ejecuta `bandeja init`", UNIDAD),
         )
-    return Comprobacion("arranque automático", "ok", "systemd de usuario")
+    return Comprobacion("arranque automático", "ok", _t("systemd de usuario"))
 
 
 # --- la web ------------------------------------------------------------------------------------

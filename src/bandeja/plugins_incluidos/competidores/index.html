@@ -59,8 +59,8 @@ ul{list-style:none;margin:0;padding:0}
 </main>
 <script>
 "use strict";
-const TABS = [["buscar", "Buscar"], ["lista", "Competidores"], ["aprender", "Aprendizajes"], ["mirado", "Qué se miró"]];
-const S = { tab: "buscar", form: { que: "", cliente: "", donde: "", conozco: "", hondo: "si" }, informes: [], pendientes: null, elegido: 0, filtro: "todos", abierto: "", cargado: false };
+const TABS = [["buscar", "Buscar"], [/*id*/"lista", "Competidores"], ["aprender", "Aprendizajes"], ["mirado", "Qué se miró"]];
+const S = { tab: "buscar", form: { que: "", cliente: "", donde: "", conozco: "", hondo: /*id*/"si" }, informes: [], pendientes: null, elegido: 0, filtro: /*id*/"todos", abierto: "", cargado: false };
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...hijos) {
   const n = document.createElement(tag);
@@ -79,8 +79,8 @@ const punto = (v) => Math.max(0, Math.min(2, Math.round(Number(v)) || 0));
 // Va entero en el mensaje: quien lo envía lo lee antes, y no depende de nada más.
 function mensaje(f, semilla, previo) {
   let ficha = [
-    "PRODUCTO: " + txt(f.que, 600),
-    f.cliente ? "CLIENTE: " + txt(f.cliente, 200) : "",
+    /*tr*/"PRODUCTO: " + txt(f.que, 600),
+    f.cliente ? /*tr*/"CLIENTE: " + txt(f.cliente, 200) : "",
     f.donde ? "DÓNDE: " + txt(f.donde, 80) : "",
     f.conozco ? "YA CONOZCO (no cuentan como hallazgo): " + txt(f.conozco, 300) : "",
   ].filter(Boolean).join("\n");
@@ -158,7 +158,7 @@ function campo(clave, etiqueta, pista, largo) {
 function vistaBuscar() {
   return [
     h("p", { class: "nota" }, "Cuanto más concreto, mejores competidores. «Una app para dentistas» trae cualquier cosa; «recordatorios de cita por WhatsApp para clínicas dentales pequeñas» trae a los tuyos."),
-    campo("que", "Qué haces y qué problema quitas", "Una o dos frases", true),
+    campo(/*id*/"que", "Qué haces y qué problema quitas", "Una o dos frases", true),
     h("div", { class: "dos" }, campo("cliente", "Para quién", "Clínicas de 1 a 3 sillones"), campo("donde", "Dónde vendes", "España")),
     campo("conozco", "Competidores que ya conoces (opcional)", "Para no contarlos como hallazgo"),
     hondura(),
@@ -167,7 +167,7 @@ function vistaBuscar() {
 }
 function hondura() {
   const n = h("select", { id: "f-hondo", disabled: !S.cargado },
-    h("option", { value: "si", selected: S.form.hondo !== "no" }, "A fondo (~15 min, gasta más)"),
+    h("option", { value: /*id*/"si", selected: S.form.hondo !== "no" }, "A fondo (~15 min, gasta más)"),
     h("option", { value: "no", selected: S.form.hondo === "no" }, "Normal (pocos minutos)"));
   n.addEventListener("change", () => { S.form.hondo = n.value; bandeja.guardar({ form: S.form }).catch(() => null); });
   return h("label", {}, "Cuánto buscar", n);
@@ -177,7 +177,7 @@ const sinDatos = () => [h("p", { class: "nota" }, "Aún no hay resultados. Relle
 
 function ficha(c) {
   const bloque = (t, v) => (v ? [h("h2", {}, t), h("p", {}, txt(v))] : null);
-  const p = c.puntos || {}, si = (v) => ["no", "en parte", "igual"][punto(v)];
+  const p = c.puntos || {}, si = (v) => ["no", "en parte", /*tr*/"igual"][punto(v)];
   return h("div", { class: "ficha" },
     bloque("Qué hace", c.que_hace),
     bloque("Cuánto se parece", `Problema: ${si(p.problema)} · Forma: ${si(p.forma)} · Cliente: ${si(p.cliente)} · Mercado: ${si(p.mercado)}`),
@@ -190,7 +190,8 @@ function vistaLista() {
   if (!d) return sinDatos();
   const todos = competidores(d);
   const ocultos = todos.filter((c) => c.obvio === false);
-  const filtros = [["todos", "Todos"], ["directo", "Directos"], ["indirecto", "Indirectos"], ["sustituto", "Sustitutos"], ["ocultos", "Fuera de la búsqueda obvia"]];
+  const clases = { indirecto: /*tr*/"indirecto", sustituto: /*tr*/"sustituto" };
+  const filtros = [[/*id*/"todos", "Todos"], ["directo", "Directos"], ["indirecto", "Indirectos"], ["sustituto", "Sustitutos"], ["ocultos", "Fuera de la búsqueda obvia"]];
   const ver = todos.filter((c) => S.filtro === "todos" || (S.filtro === "ocultos" ? c.obvio === false : c.clase === S.filtro));
   return [
     d.resumen ? h("p", {}, txt(d.resumen)) : null,
@@ -202,9 +203,9 @@ function vistaLista() {
       return h("li", { class: "item" },
         h("button", { class: "fila", type: "button", "data-k": k, "aria-expanded": String(abierto), onclick: () => { S.abierto = abierto ? "" : k; pintar(); document.querySelector(`[data-k="${k}"]`).focus(); } },
           h("span", { class: "pts" }, String(c.pts)),
-          h("span", {}, h("b", {}, txt(c.nombre, 80) || "Sin nombre"), c.clase === "directo" ? null : h("span", { class: "tag" }, c.clase),
-            c.visibilidad === "baja" ? h("span", { class: "tag joya" }, "poco conocido") : null,
-            c.estado === "parado" ? h("span", { class: "tag" }, "parado") : null,
+          h("span", {}, h("b", {}, txt(c.nombre, 80) || "Sin nombre"), c.clase === "directo" ? null : h("span", { class: "tag" }, clases[c.clase]),
+            c.visibilidad === "baja" ? h("span", { class: "tag joya" }, /*tr*/"poco conocido") : null,
+            c.estado === "parado" ? h("span", { class: "tag" }, /*tr*/"parado") : null,
             h("small", {}, txt(c.que_hace, 140))),
           h("span", { "aria-hidden": "true" }, abierto ? "⌃" : "⌄")),
         abierto ? ficha(c) : null);
@@ -228,7 +229,7 @@ function vistaMirado() {
   if (!d) return sinDatos();
   const huecos = (Array.isArray(d.huecos) ? d.huecos : []).filter((x) => typeof x === "string");
   return [
-    h("ul", {}, lista(d.cobertura).map((v) => h("li", { class: "via" }, h("span", {}, txt(v.via, 80), h("small", {}, txt(v.nota, 200))), h("span", {}, (Number(v.consultas) || 0) + " consultas")))),
+    h("ul", {}, lista(d.cobertura).map((v) => h("li", { class: "via" }, h("span", {}, txt(v.via, 80), h("small", {}, txt(v.nota, 200))), h("span", {}, (Number(v.consultas) || 0) + /*tr*/" consultas")))),
     huecos.length ? [h("h2", {}, "Sin mirar"), huecos.map((x) => h("p", { class: "nota" }, txt(x, 300)))] : h("p", { class: "nota" }, "No se declaró ningún hueco. Ninguna búsqueda encuentra el 100 %."),
   ];
 }
@@ -245,7 +246,7 @@ function ver() {
   if (!S.pendientes) return;
   S.informes = S.pendientes; S.pendientes = null; S.elegido = 0; S.abierto = "";
   pintarAviso();
-  if (S.cargado) { S.tab = "lista"; pintar(); }
+  if (S.cargado) { S.tab = /*id*/"lista"; pintar(); }
 }
 function pintarAviso() {
   $("aviso").replaceChildren(...(S.pendientes ? ["Han llegado resultados. ", h("button", { type: "button", onclick: ver }, "Ver resultados")] : []));
@@ -270,7 +271,7 @@ pintar();
 Promise.all([bandeja.leer().catch(() => null), mirar()]).then(([d]) => {
   if (d && d.form) Object.assign(S.form, d.form);
   S.cargado = true;
-  if (S.informes.length) S.tab = "lista";
+  if (S.informes.length) S.tab = /*id*/"lista";
   pintar();
 });
 setInterval(() => { if (!document.hidden) mirar(); }, 8000);

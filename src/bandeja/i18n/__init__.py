@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -20,12 +21,15 @@ IDIOMAS = ("es", "en")
 CATALOGO = Path(__file__).with_name("en.json")
 _LOCALES = frozenset({"es-ES"})  # no son texto, pero cambian con el idioma
 _HUECO = re.compile(r"\{(\d+)\}")
-_idioma = "es"
+# Los procesos que lanza la app (servidores MCP, el adaptador de OpenCode) lo heredan del entorno.
+_ENTORNO = "BANDEJA_IDIOMA"
+_idioma = "en" if os.environ.get(_ENTORNO) == "en" else "es"
 
 
 def fijar(idioma: str) -> None:
     global _idioma
     _idioma = idioma if idioma in IDIOMAS else "es"
+    os.environ[_ENTORNO] = _idioma
 
 
 def idioma() -> str:

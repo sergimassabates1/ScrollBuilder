@@ -439,7 +439,7 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
             if previa is not None:
                 intacta = intacta and _sin_proyectos(revisada) == _sin_proyectos(previa)
             if not intacta:
-                raise ValueError("el resultado no coincide")
+                raise ValueError(i18n.t("el resultado no coincide"))
         except (ValueError, KeyError):
             raise ValueError(
                 i18n.t(

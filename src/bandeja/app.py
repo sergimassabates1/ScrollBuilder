@@ -1464,7 +1464,9 @@ def crear_app(
                 or len(set(ids)) != len(ids)
                 or not all(isinstance(i, str) and i and len(i) <= 100 for i in ids)
             ):
-                raise ValueError(f"respondeA debe ser un id o una lista de 2 a {GRUPO_MAX} ids")
+                raise ValueError(
+                    i18n.t("respondeA debe ser un id o una lista de 2 a {0} ids").format(GRUPO_MAX)
+                )
             # Todas tienen que ser preguntas de ESTA conversación
             propias = {
                 str(p.get("id"))
@@ -1473,7 +1475,9 @@ def crear_app(
                 if isinstance(p, dict) and p.get("pregunta") and p.get("id")
             }
             if not set(ids) <= propias:
-                raise ValueError("respondeA lleva una pregunta que no es de esta conversación")
+                raise ValueError(
+                    i18n.t("respondeA lleva una pregunta que no es de esta conversación")
+                )
             responde_a, tambien = ids[0], ids[1:]
         elif responde_a is not None and (
             not isinstance(responde_a, str) or not responde_a or len(responde_a) > 100
@@ -1727,7 +1731,7 @@ def crear_app(
         h = (d or {"data": {}})["data"].get("holder")
         if not isinstance(h, dict):
             return None
-        return f"{h.get('task')} ({h.get('by')}, desde {h.get('since')})"
+        return i18n.t("{0} ({1}, desde {2})").format(h.get("task"), h.get("by"), h.get("since"))
 
     voz_gpu.TITULAR_GPU = _titular_gpu
     voz_gpu.NO_CONGELAR_CONFIG = list(cfg.gpu_no_congelar)
@@ -1764,7 +1768,9 @@ def crear_app(
             # Ya: el texto en vivo pidió su transcriptor antes que esto y no lo vuelve a pedir.
             voz.actual()
         except Exception:
-            log.warning("no se pudieron sacar los nombres de la conversación", exc_info=True)
+            log.warning(
+                i18n.t("no se pudieron sacar los nombres de la conversación"), exc_info=True
+            )
         transcriptor.preparar()
 
     @protegido(escribe=True)

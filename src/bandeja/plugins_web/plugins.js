@@ -134,7 +134,7 @@
         h("button", { class: "btn sm", type: "button", onclick: alQuitar }, "Quitarlas de este chat")));
   });
   const textoPermiso = (x, p) => (x === "chat.escuchar" && p.escucha ? `: «${p.escucha.cuando}»`
-    : x === "espacio.interfaz" && p.espacio ? `. En el menú: ${p.espacio.barra.map((b) => b.nombre).join(", ")}`
+    : x === "espacio.interfaz" && p.espacio ? /*tr*/`. En el menú: ${p.espacio.barra.map((b) => b.nombre).join(", ")}`
       : x === "datos.ver" && p.datos ? `: ${Object.entries(p.datos).map(([k, d]) => `${k} (${d.que}; por ejemplo, ${Object.entries(d.ejemplo).map(([c, v]) => `${c}: ${v === true ? /*tr*/"sí" : v === false ? "no" : v}`).join(", ")})`).join("; ")}` : "");
   const porId = (id) => (S.lista || []).find((p) => p.id === id);
 
@@ -222,7 +222,7 @@
   // La cifra es el total de Scroll Builder: quien la da no necesita cuenta de GitHub. Sin red no hay cifra.
   const ESTRELLA = "M7 1.6l1.65 3.4 3.75.5-2.75 2.6.7 3.7L7 10l-3.35 1.8.7-3.7L1.6 5.5l3.75-.5z";
   const claveDe = (p) => (p.origen && p.origen.repo) || p.id;
-  const PRIVACIDAD = "https://github.com/sergimassabates1/scrollbuilder/blob/main/docs/privacidad.md#estrellas-de-los-plugins";
+  const PRIVACIDAD = /*tr*/"https://github.com/sergimassabates1/scrollbuilder/blob/main/docs/privacidad.md#estrellas-de-los-plugins";
   // Se lee antes de dar una estrella (RGPD, art. 13): por eso va encima de la lista y no en el aviso de después.
   const avisoEstrellas = () => (S.responsable ? h("p", { class: "pl-aviso-fav" },
     `Al dar una estrella aceptas que se envíe a ${S.responsable} (Scroll Builder) qué plugin es y una marca al azar, para sumarla al total público. Puedes quitarla cuando quieras. Si tienes menos de 14 años, no la des. `,

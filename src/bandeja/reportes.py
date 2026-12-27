@@ -52,7 +52,7 @@ def periodo(tipo: str, ahora: datetime, *, cerrado: bool) -> tuple[date, date]:
     de los automáticos (el diario, ayer). Si no, hasta hoy: hoy, los últimos 7 días o lo que va de
     mes."""
     if tipo not in TIPOS:
-        raise ValueError("el tipo es «diario», «semanal» o «mensual»")
+        raise ValueError(i18n.t("el tipo es «diario», «semanal» o «mensual»"))
     if not cerrado:
         hoy = ahora.date()
         if tipo == "diario":
@@ -83,7 +83,7 @@ def ajustes(store: Store) -> dict[str, dict[str, bool]]:
 def encender(store: Store, scope: str, tipo: str, activo: bool) -> None:
     if tipo not in TIPOS or not isinstance(activo, bool):
         raise ValueError(
-            "hace falta `tipo` (diario, semanal o mensual) y `activo` (verdadero o falso)"
+            i18n.t("hace falta `tipo` (diario, semanal o mensual) y `activo` (verdadero o falso)")
         )
     for _ in range(5):
         doc = store.get(*AJUSTES)

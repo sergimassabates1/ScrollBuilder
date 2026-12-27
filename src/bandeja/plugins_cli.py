@@ -14,16 +14,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import plugins_publicar
+from bandeja import i18n, plugins_publicar
 from bandeja.plugins import (
     DATOS_MAX,
+    INDICE,
     MANIFIESTO,
     PUBLICABLES,
     ErrorPlugin,
     Plugins,
     carpeta_propia,
     consejos,
+    fichero_en_idioma,
     leer_plugin,
+    pagina_en_idioma,
     valida_id,
     validar,
 )
@@ -32,48 +35,66 @@ PLANTILLA = Path(__file__).resolve().parent / "plantilla_plugin"
 
 
 def registrar(sub: Any) -> None:
-    ap = sub.add_parser("plugin", help="Crea, instala y publica plugins de la web")
+    t = i18n.t
+    en_ = i18n.idioma() == "en"
+    # Los nombres de los argumentos salen en la ayuda: en inglés llevan el suyo.
+    ap = sub.add_parser("plugin", help=t("Crea, instala y publica plugins de la web"))
     cmds = ap.add_subparsers(dest="plugin_cmd", required=True)
-    nu = cmds.add_parser("nuevo", help="Crea un plugin que ya funciona y lo instala")
-    nu.add_argument("id", help="Minúsculas, cifras y «-»")
+
+    def arg(p: argparse.ArgumentParser, nombre: str, ingles: str, **kw: Any) -> None:
+        if en_:
+            kw["metavar"] = ingles
+        p.add_argument(nombre, **kw)
+
+    nu = cmds.add_parser("nuevo", help=t("Crea un plugin que ya funciona y lo instala"))
+    nu.add_argument("id", help=t("Minúsculas, cifras y «-»"))
     nu.add_argument(
-        "--carpeta", type=Path, help="Dónde crearlo (por defecto, ~/scrollbuilder-plugins/<id>)"
+        "--carpeta",
+        type=Path,
+        help=t("Dónde crearlo (por defecto, ~/scrollbuilder-plugins/<id>)"),
+        metavar="FOLDER" if en_ else None,
     )
-    co = cmds.add_parser("comprobar", help="Dice si una carpeta es un plugin válido")
-    co.add_argument("carpeta", type=Path, nargs="?", default=Path(), help="Carpeta o id")
-    ins = cmds.add_parser("instalar", help="Desde GitHub (persona/repo) o desde una carpeta")
-    ins.add_argument("origen")
-    cmds.add_parser("lista", help="Los instalados")
-    qu = cmds.add_parser("quitar", help="Desinstala un plugin (no toca tu carpeta)")
+    co = cmds.add_parser("comprobar", help=t("Dice si una carpeta es un plugin válido"))
+    arg(co, "carpeta", "folder", type=Path, nargs="?", default=Path(), help=t("Carpeta o id"))
+    ins = cmds.add_parser("instalar", help=t("Desde GitHub (persona/repo) o desde una carpeta"))
+    arg(ins, "origen", "source")
+    cmds.add_parser("lista", help=t("Los instalados"))
+    qu = cmds.add_parser("quitar", help=t("Desinstala un plugin (no toca tu carpeta)"))
     qu.add_argument("id")
-    qu.add_argument("--borrar-datos", action="store_true", help="Borra también lo que guardó")
-    en = cmds.add_parser("entregar", help="Deja un resultado (JSON) para un plugin instalado")
+    qu.add_argument("--borrar-datos", action="store_true", help=t("Borra también lo que guardó"))
+    en = cmds.add_parser("entregar", help=t("Deja un resultado (JSON) para un plugin instalado"))
     en.add_argument("id")
-    en.add_argument("fichero", type=Path)
-    me = cmds.add_parser("medio", help="Deja vídeos o imágenes para un plugin instalado")
+    arg(en, "fichero", "file", type=Path)
+    me = cmds.add_parser("medio", help=t("Deja vídeos o imágenes para un plugin instalado"))
     me.add_argument("id")
-    me.add_argument("ficheros", nargs="+", help="Rutas (con --quitar, nombres)")
-    me.add_argument("--quitar", action="store_true", help="Los borra del plugin")
-    da = cmds.add_parser("datos", help="Enseña (JSON) lo guardado y lo entregado")
+    arg(me, "ficheros", "files", nargs="+", help=t("Rutas (con --quitar, nombres)"))
+    me.add_argument("--quitar", action="store_true", help=t("Los borra del plugin"))
+    da = cmds.add_parser("datos", help=t("Enseña (JSON) lo guardado y lo entregado"))
     da.add_argument("id")
-    pu = cmds.add_parser("publicar", help="Lo sube a tu cuenta de GitHub (público por defecto)")
-    pu.add_argument("carpeta", type=Path, nargs="?", default=Path(), help="Carpeta o id")
-    pu.add_argument("--privado", action="store_true", help="Repo privado, fuera del catálogo")
+    pu = cmds.add_parser("publicar", help=t("Lo sube a tu cuenta de GitHub (público por defecto)"))
+    arg(pu, "carpeta", "folder", type=Path, nargs="?", default=Path(), help=t("Carpeta o id"))
+    pu.add_argument("--privado", action="store_true", help=t("Repo privado, fuera del catálogo"))
 
 
 def nuevo(plugins: Plugins, id_: str, carpeta: Path | None) -> Path:
     valida_id(id_)
     destino = (carpeta or carpeta_propia() / id_).expanduser().resolve()
     if destino.exists() and (not destino.is_dir() or any(destino.iterdir())):
-        raise ErrorPlugin(409, "existe", f"{destino} ya existe y no está vacía")
+        llena = i18n.t("{0} ya existe y no está vacía").format(destino)
+        raise ErrorPlugin(409, "existe", llena)
     previo = plugins.registro().get(id_)
     if previo is not None and previo["origen"].get("ruta") != str(destino):
-        raise ErrorPlugin(409, "id_ocupado", f"ya tienes un plugin «{id_}» instalado: usa otro id")
+        ocupado = i18n.t("ya tienes un plugin «{0}» instalado: usa otro id").format(id_)
+        raise ErrorPlugin(409, "id_ocupado", ocupado)
     destino.mkdir(parents=True, exist_ok=True)
     nombre = id_.replace("-", " ").strip().capitalize() or id_
     cambios = {"__ID__": id_, "__NOMBRE__": nombre, "__ANIO__": str(datetime.now(UTC).year)}
     for origen in sorted(PLANTILLA.iterdir()):
-        texto = origen.read_text(encoding="utf-8")
+        if origen.stem.endswith(".en"):  # el inglés de otro fichero: va con su nombre
+            continue
+        texto = fichero_en_idioma(origen).read_text(encoding="utf-8")
+        if origen.name == INDICE:
+            texto = pagina_en_idioma(texto)
         for marca, valor in cambios.items():
             texto = texto.replace(marca, valor)
         with open(destino / origen.name, "x", encoding="utf-8") as f:
@@ -84,11 +105,12 @@ def nuevo(plugins: Plugins, id_: str, carpeta: Path | None) -> Path:
 
 def _permisos(visto: dict[str, Any]) -> None:
     if not visto["permisos"]:
-        print("No pide ningún permiso.")
+        print(i18n.t("No pide ningún permiso."))
         return
-    print("Podrá:")
+    print(i18n.t("Podrá:"))
     for p in visto["permisos"]:
-        print(f"  - {p['texto']}" + (" (nuevo)" if p["id"] in visto["permisos_nuevos"] else ""))
+        nuevo_ = " " + i18n.t("(nuevo)") if p["id"] in visto["permisos_nuevos"] else ""
+        print(f"  - {p['texto']}{nuevo_}")
         for linea in p.get("detalle", []):
             print(f"      {linea}")
     for s in visto["skills"]:
@@ -102,7 +124,8 @@ def _confirma_skills() -> bool:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return False
     try:
-        return input("Escribe «sí» si las has leído y te fías: ").strip().lower() in ("sí", "si")
+        dicho = input(i18n.t("Escribe «sí» si las has leído y te fías: "))
+        return dicho.strip().lower() in ("sí", "si", "yes")
     except (EOFError, KeyboardInterrupt):
         return False
 
@@ -116,7 +139,11 @@ def _instalar(plugins: Plugins, origen: str) -> None:
     else:
         visto = plugins.mirar(origen)
         repo = visto["origen"].get("repo")
-        procede = f"{repo} · nadie lo revisa" if repo else "viene con Scroll Builder"
+        procede = (
+            i18n.t("{0} · nadie lo revisa").format(repo)
+            if repo
+            else i18n.t("viene con Scroll Builder")
+        )
         print(f"{visto['manifiesto']['nombre']} · {procede}")
         _permisos(visto)
         ordena = visto["skills"] or any(
@@ -126,13 +153,16 @@ def _instalar(plugins: Plugins, origen: str) -> None:
             raise ErrorPlugin(
                 422,
                 "sin_confirmar",
-                "no se ha instalado: trae instrucciones para Claude y las acepta una "
-                "persona, en una terminal o en la web («Plugins»)",
+                i18n.t(
+                    "no se ha instalado: trae instrucciones para Claude y las acepta una "
+                    "persona, en una terminal o en la web («Plugins»)"
+                ),
             )
         m = plugins.instalar(repo or origen, visto["commit"], [p["id"] for p in visto["permisos"]])
-    print(f"Instalado «{m.id}» {m.version}. Ábrelo en la web: «Más» → «Plugins».")
+    hecho = i18n.t("Instalado «{0}» {1}. Ábrelo en la web: «Más» → «Plugins».")
+    print(hecho.format(m.id, m.version))
     if plugins.registro()[m.id].get("automaticas_apagada"):
-        print("Han cambiado sus instrucciones: ya no se usan en las tareas automáticas.")
+        print(i18n.t("Han cambiado sus instrucciones: ya no se usan en las tareas automáticas."))
 
 
 def _carpeta(plugins: Plugins, dicho: Path) -> Path:
@@ -149,31 +179,36 @@ def _publicar(carpeta: Path, privado: bool, gh: plugins_publicar.Gh) -> int:
     # Sin terminal no hay persona que confirme: ni se mira la cuenta.
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print(
-            "error: publicar lo confirma una persona en una terminal (o desde la web, «Plugins» "
-            "→ «Publicar»)",
+            i18n.t(
+                "error: publicar lo confirma una persona en una terminal (o desde la web, "
+                "«Plugins» → «Publicar»)"
+            ),
             file=sys.stderr,
         )
         return 2
     p = plugins_publicar.preparar(carpeta, privado, gh)
-    visibilidad = "PRIVADO" if p.privado else "PÚBLICO"
-    print(f"Cuenta: {p.cuenta}\nRepo:   {p.repo} ({visibilidad})\nFicheros:")
+    visibilidad = i18n.t("PRIVADO" if p.privado else "PÚBLICO")
+    ficha = i18n.t("Cuenta: {0}\nRepo:   {1} ({2})\nFicheros:")
+    print(ficha.format(p.cuenta, p.repo, visibilidad))
     for nombre, crudo in p.ficheros.items():
         print(f"  - {nombre} ({len(crudo)} bytes)")
     if p.problemas:
-        print("No se publica:", *(f"  - {x}" for x in p.problemas), sep="\n", file=sys.stderr)
+        no = i18n.t("No se publica:")
+        print(no, *(f"  - {x}" for x in p.problemas), sep="\n", file=sys.stderr)
         return 1
     if not p.privado:
-        print("Lo verá cualquiera y puede copiarse: no se podrá retirar del todo.")
+        print(i18n.t("Lo verá cualquiera y puede copiarse: no se podrá retirar del todo."))
     try:
-        escrito = input(f"Escribe «{p.repo}» para publicar: ").strip()
+        escrito = input(i18n.t("Escribe «{0}» para publicar: ").format(p.repo)).strip()
     except (EOFError, KeyboardInterrupt):
         escrito = ""
     if escrito != p.repo:
-        print("Cancelado: no se ha publicado nada.", file=sys.stderr)
+        print(i18n.t("Cancelado: no se ha publicado nada."), file=sys.stderr)
         return 1
     # Se vuelve a leer: se sube lo que sigue siendo igual a lo enseñado.
     ahora = plugins_publicar.preparar(carpeta, privado, gh)
-    print(f"Publicado: {plugins_publicar.publicar(ahora, p.huella, gh)}")
+    url = plugins_publicar.publicar(ahora, p.huella, gh)
+    print(i18n.t("Publicado: {0}").format(url))
     return 0
 
 
@@ -188,40 +223,43 @@ def main(
     try:
         if args.plugin_cmd == "nuevo":
             destino = nuevo(plugins, args.id, args.carpeta)
-            print(f"Creado e instalado en {destino}\nLee {destino / 'GUIA.md'} para hacerlo tuyo.")
+            creado = i18n.t("Creado e instalado en {0}\nLee {1} para hacerlo tuyo.")
+            print(creado.format(destino, destino / "GUIA.md"))
         elif args.plugin_cmd == "comprobar":
             carpeta = _carpeta(plugins, args.carpeta).resolve()
             m = validar(leer_plugin(carpeta))
-            print(f"Válido: {m.nombre} {m.version} ({m.id}).")
+            print(i18n.t("Válido: {0} {1} ({2}).").format(m.nombre, m.version, m.id))
             for x in plugins_publicar.revisar(leer_plugin(carpeta, PUBLICABLES)):
-                print(f"aviso, así no se podrá publicar: {x}")
+                print(i18n.t("aviso, así no se podrá publicar: {0}").format(x))
             for sk in sorted((carpeta / "skills").glob("*/SKILL.md")):
                 if sk.parent.name not in m.skills:
-                    print(f"aviso: skills/{sk.parent.name} no está en «skills» del manifiesto")
+                    falta = i18n.t("aviso: skills/{0} no está en «skills» del manifiesto")
+                    print(falta.format(sk.parent.name))
             for x in consejos(m, leer_plugin(carpeta)):
-                print(f"consejo: {x}")
+                print(i18n.t("consejo: {0}").format(x))
         elif args.plugin_cmd == "instalar":
             _instalar(plugins, args.origen)
         elif args.plugin_cmd == "lista":
             for p in plugins.lista():
-                origen = p["origen"].get("repo") or p["origen"].get("ruta") or "incluido"
-                nota = " · BLOQUEADO" if p["bloqueado"] else ""
+                origen = p["origen"].get("repo") or p["origen"].get("ruta") or i18n.t("incluido")
+                nota = i18n.t(" · BLOQUEADO") if p["bloqueado"] else ""
                 nota += f" · error: {p['error']}" if p["error"] else ""
                 print(f"{p['id']}  {p['version']}  {origen}{nota}")
         elif args.plugin_cmd == "quitar":
             plugins.quitar(args.id, args.borrar_datos)
-            print(f"Quitado «{args.id}».")
+            print(i18n.t("Quitado «{0}».").format(args.id))
         elif args.plugin_cmd == "entregar":
             with open(args.fichero, "rb") as f:
                 plugins.entregar(args.id, f.read(DATOS_MAX + 1))
-            print(f"Entregado a «{args.id}».")
+            print(i18n.t("Entregado a «{0}».").format(args.id))
         elif args.plugin_cmd == "medio":
             for x in args.ficheros:
                 if args.quitar:
                     plugins.quitar_medio(args.id, x)
                 else:
                     plugins.poner_medio(args.id, Path(x))
-            print(f"{'Quitados' if args.quitar else 'Dejados'} {len(args.ficheros)} ficheros.")
+            hechos = i18n.t("Quitados {0} ficheros." if args.quitar else "Dejados {0} ficheros.")
+            print(hechos.format(len(args.ficheros)))
         elif args.plugin_cmd == "datos":
             print(json.dumps(plugins.datos(args.id), ensure_ascii=False, indent=1))
         else:

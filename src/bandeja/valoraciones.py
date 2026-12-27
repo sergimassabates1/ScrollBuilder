@@ -128,18 +128,17 @@ def motivo_para_no_pedir(
     for v in valoraciones:
         instante = _instante(v.get("at"))
         if instante and instante >= desde and v.get("clase") == clase:
-            return (
-                f"el usuario ya valoró algo del mismo tipo ({clase}) en los últimos "
-                f"{DIAS_SIN_PEDIR} días"
-            )
+            return i18n.t(
+                "el usuario ya valoró algo del mismo tipo ({0}) en los últimos {1} días"
+            ).format(clase, DIAS_SIN_PEDIR)
     if sesion and sum(p.get("sesion") == sesion for p in peticiones) >= PETICIONES_POR_CONVERSACION:
-        return "ya pediste nota en esta conversación (máximo 1)"
+        return i18n.t("ya pediste nota en esta conversación (máximo 1)")
     hoy = ahora.astimezone().date()
     del_dia = [
         p for p in peticiones if (i := _instante(p.get("at"))) and i.astimezone().date() == hoy
     ]
     if len(del_dia) >= PETICIONES_POR_DIA:
-        return f"ya se pidieron {PETICIONES_POR_DIA} notas hoy (máximo)"
+        return i18n.t("ya se pidieron {0} notas hoy (máximo)").format(PETICIONES_POR_DIA)
     return None
 
 

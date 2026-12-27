@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict
 
+from bandeja import i18n
+
 DELETE = "__delete__"
 # Mismo alfabeto que ArtifactData; sin "." ni "..": un id nunca sale de su carpeta al volcar.
 _SEGMENTO = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_\-.~:@+]{0,199}$")  # nunca empieza por "."
@@ -42,7 +44,7 @@ _List = list
 
 class VersionConflict(Exception):
     def __init__(self, coll: str, doc_id: str, current: int | None) -> None:
-        super().__init__(f"{coll}/{doc_id}: versión actual {current}")
+        super().__init__(i18n.t("{0}/{1}: versión actual {2}").format(coll, doc_id, current))
         self.coll = coll
         self.doc_id = doc_id
         self.current = current
@@ -96,9 +98,9 @@ def _mezclar(base: dict[str, Any], cambios: dict[str, Any]) -> dict[str, Any]:
 def _validar(coll: str, doc_id: str, if_version: Any) -> None:
     for nombre, valor in (("colección", coll), ("id", doc_id)):
         if not isinstance(valor, str) or not _SEGMENTO.match(valor):
-            raise ValueError(f"{nombre} inválido: {valor!r}")
+            raise ValueError(i18n.t("{0} inválido: {1}").format(i18n.t(nombre), repr(valor)))
     if if_version is not None and (isinstance(if_version, bool) or not isinstance(if_version, int)):
-        raise ValueError(f"if_version inválido: {if_version!r}")
+        raise ValueError(i18n.t("if_version inválido: {0}").format(repr(if_version)))
 
 
 def _cumple(data: dict[str, Any], campo: str, op: str, valor: Any) -> bool:
@@ -109,16 +111,16 @@ def _cumple(data: dict[str, Any], campo: str, op: str, valor: Any) -> bool:
         return bool(actual != valor)
     if op in ("in", "not-in"):
         if not isinstance(valor, (list, tuple)):
-            raise ValueError(f"{op} necesita una lista, no {valor!r}")
+            raise ValueError(i18n.t("{0} necesita una lista, no {1}").format(op, repr(valor)))
         return (actual in valor) == (op == "in")
-    raise ValueError(f"operador no soportado: {op}")
+    raise ValueError(i18n.t("operador no soportado: {0}").format(op))
 
 
 def _campo(campo: str) -> str:
     """Nombre de un campo de primer nivel apto para ir dentro de una sentencia: siempre un nombre
     fijo del código, nunca un dato de fuera."""
     if not isinstance(campo, str) or not campo.isidentifier():
-        raise ValueError(f"campo no válido: {campo!r}")
+        raise ValueError(i18n.t("campo no válido: {0}").format(repr(campo)))
     return campo
 
 
@@ -288,7 +290,9 @@ class Store:
             sql = _a_sql(*w)
             if sql is None:
                 if w[0] in sin:
-                    raise ValueError(f"no se puede filtrar por {w[0]!r}: está en `sin`")
+                    raise ValueError(
+                        i18n.t("no se puede filtrar por {0}: está en `sin`").format(repr(w[0]))
+                    )
                 resto.append(w)
             else:
                 filtros.append(sql[0])
@@ -401,7 +405,7 @@ class Store:
             )
             return None
         else:
-            raise ValueError(f"operación desconocida: {op}")
+            raise ValueError(i18n.t("operación desconocida: {0}").format(op))
         nueva = (version_actual or 0) + 1
         ahora = _ahora()
         con.execute(

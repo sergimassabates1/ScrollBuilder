@@ -14,6 +14,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bandeja import i18n
 from bandeja.esperas import ids_pendientes, pendiente_sin
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -55,7 +56,7 @@ def marcar_auto(store: Store, sid: str) -> None:
     try:
         _actualizar(store, sid, {"auto": True})
     except Exception:
-        log.exception("no se pudo marcar como automática la sesión %s", sid)
+        log.exception(i18n.t("no se pudo marcar como automática la sesión %s"), sid)
 
 
 def cerrar_pregunta(store: Store, sid: str, tool: str) -> None:
@@ -75,7 +76,7 @@ def cerrar_pregunta(store: Store, sid: str, tool: str) -> None:
         else:
             _actualizar(store, sid, {"preguntaPendiente": {"__delete__": True}})
     except VersionConflict:
-        log.warning("no se pudo cerrar la pregunta pendiente de la sesión %s", sid)
+        log.warning(i18n.t("no se pudo cerrar la pregunta pendiente de la sesión %s"), sid)
 
 
 def del_usuario(store: Store, sid: str, ahora: datetime) -> None:
@@ -90,7 +91,7 @@ def del_usuario(store: Store, sid: str, ahora: datetime) -> None:
     try:
         _actualizar(store, sid, cambios)
     except VersionConflict:
-        log.warning("no se pudo apuntar el mensaje del usuario en la sesión %s", sid)
+        log.warning(i18n.t("no se pudo apuntar el mensaje del usuario en la sesión %s"), sid)
 
 
 def marcar_vistas(store: Store, vistas: dict[str, Any], ahora: datetime) -> int:
@@ -102,7 +103,7 @@ def marcar_vistas(store: Store, vistas: dict[str, Any], ahora: datetime) -> int:
     for sid, valor in vistas.items():
         cuando = _instante(valor) if isinstance(valor, str) else None
         if cuando is None:
-            raise ValueError(f"fecha no válida para {sid}: {valor!r}")
+            raise ValueError(i18n.t("fecha no válida para {0}: {1}").format(sid, repr(valor)))
         lote.append((sid, valor, cuando))
     n = 0
     for sid, valor, cuando in lote:

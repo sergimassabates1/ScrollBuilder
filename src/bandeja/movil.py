@@ -176,9 +176,9 @@ def rutas(
         aparato = aparato_de(request.headers.get("user-agent", ""))
         res = movil.canjear(codigo if isinstance(codigo, str) else "", ip, aparato)
         if res != "ok":
-            log.warning("canje de un código de móvil rechazado (%s)", res)
+            log.warning(i18n.t("canje de un código de móvil rechazado (%s)"), res)
             return _no(429, i18n.t(DEMASIADOS)) if res == "bloqueado" else _no(401, i18n.t(NO_VALE))
-        log.info("móvil conectado con un código")
+        log.info(i18n.t("móvil conectado con un código"))
         resp = abrir_sesion(request)
         resp.headers.update(SIN_RASTRO)
         conectado = movil.estado()["conectado"]

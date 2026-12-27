@@ -27,6 +27,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bandeja import i18n
 from bandeja.store import Store
 
 COLECCION = "mazo_uso"
@@ -53,11 +54,11 @@ def apuntar(
 ) -> dict[str, Any]:
     """Guarda una línea. `ValueError` si la vista, la acción o el gesto no son de la lista."""
     if vista not in VISTAS:
-        raise ValueError(f"vista debe ser una de: {', '.join(VISTAS)}")
+        raise ValueError(i18n.t("vista debe ser una de: {0}").format(", ".join(VISTAS)))
     if accion not in ACCIONES:
-        raise ValueError(f"accion debe ser una de: {', '.join(ACCIONES)}")
+        raise ValueError(i18n.t("accion debe ser una de: {0}").format(", ".join(ACCIONES)))
     if gesto not in (None, *GESTOS):
-        raise ValueError(f"gesto debe ser uno de: {', '.join(GESTOS)}")
+        raise ValueError(i18n.t("gesto debe ser uno de: {0}").format(", ".join(GESTOS)))
     at = (ahora or datetime.now(UTC)).astimezone(UTC)
     datos: dict[str, Any] = {
         "at": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -81,7 +82,7 @@ def apuntar_sin_romper(store: Store, **campos: Any) -> None:
     try:
         apuntar(store, **campos)
     except Exception:
-        _log.warning("mazo_uso: no se pudo apuntar %s", campos.get("vista"), exc_info=True)
+        _log.warning(i18n.t("mazo_uso: no se pudo apuntar %s"), campos.get("vista"), exc_info=True)
 
 
 def _fecha(valor: str | None, nombre: str) -> date | None:
@@ -90,7 +91,7 @@ def _fecha(valor: str | None, nombre: str) -> date | None:
     try:
         return date.fromisoformat(valor)
     except ValueError as exc:
-        raise ValueError(f"{nombre} debe ser AAAA-MM-DD") from exc
+        raise ValueError(i18n.t("{0} debe ser AAAA-MM-DD").format(nombre)) from exc
 
 
 def contar(store: Store, desde: str | None = None, hasta: str | None = None) -> dict[str, Any]:
@@ -101,7 +102,7 @@ def contar(store: Store, desde: str | None = None, hasta: str | None = None) -> 
     """
     d0, d1 = _fecha(desde, "desde"), _fecha(hasta, "hasta")
     if d0 and d1 and d0 > d1:
-        raise ValueError("desde no puede ser posterior a hasta")
+        raise ValueError(i18n.t("desde no puede ser posterior a hasta"))
     resueltas: Counter[str] = Counter()
     deshechas: Counter[str] = Counter()
     gestos: dict[str, Counter[str]] = {v: Counter() for v in VISTAS}
@@ -145,8 +146,8 @@ def contar(store: Store, desde: str | None = None, hasta: str | None = None) -> 
 
 def tabla(res: dict[str, Any]) -> str:
     """El recuento como texto para la terminal: una fila por vista y otra por día."""
-    rango = f"{res['desde'] or 'el principio'} → {res['hasta'] or 'hoy'}"
-    lineas = [f"Cartas resueltas por vista ({rango}): {res['total']}", ""]
+    rango = f"{res['desde'] or i18n.t('el principio')} → {res['hasta'] or i18n.t('hoy')}"
+    lineas = [i18n.t("Cartas resueltas por vista ({0}): {1}").format(rango, res["total"]), ""]
     lineas.append(
         f"{'vista':<14}{'cartas':>8}{'%':>8}{'arrastre':>10}{'toque':>8}{'deshechas':>11}"
     )
@@ -156,7 +157,7 @@ def tabla(res: dict[str, Any]) -> str:
             f"{v:<14}{f['resueltas']:>8}{pct:>8}{f['arrastre']:>10}{f['toque']:>8}{f['deshechas']:>11}"
         )
     if res["por_dia"]:
-        lineas += ["", f"{'día':<12}" + "".join(f"{v:>14}" for v in VISTAS)]
+        lineas += ["", f"{i18n.t('día'):<12}" + "".join(f"{v:>14}" for v in VISTAS)]
         for dia, f in res["por_dia"].items():
             lineas.append(f"{dia:<12}" + "".join(f"{f[v]:>14}" for v in VISTAS))
     return "\n".join(lineas)

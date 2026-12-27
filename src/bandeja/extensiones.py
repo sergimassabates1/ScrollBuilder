@@ -67,7 +67,11 @@ SIN_PERSONA = "Claude"  # sin dato, nunca se inventa una persona
 
 def _valida_id(valor: str, que: str) -> str:
     if not valor or any(c not in _ID for c in valor):
-        raise ValueError(f"{que}: id inválido {valor!r} (minúsculas, cifras, «-» y «_»)")
+        raise ValueError(
+            i18n.t("{0}: id inválido {1} (minúsculas, cifras, «-» y «_»)").format(
+                i18n.t(que), repr(valor)
+            )
+        )
     return valor
 
 
@@ -119,9 +123,11 @@ class Vista:
         if self.despues is not None:
             _valida_id(self.despues, "vista (despues)")
         if self.grupo not in ("principal", "mas"):
-            raise ValueError(f"vista {self.id}: grupo inválido {self.grupo!r}")
+            raise ValueError(
+                i18n.t("vista {0}: grupo inválido {1}").format(self.id, repr(self.grupo))
+            )
         if self.privado and not self.plugin:
-            raise ValueError(f"vista {self.id}: solo un plugin puede ser privado")
+            raise ValueError(i18n.t("vista {0}: solo un plugin puede ser privado").format(self.id))
 
 
 @dataclass(frozen=True)
@@ -363,9 +369,13 @@ class Extension:
         if self.logo is not None and (
             self.estaticos is None or not re.fullmatch(r"[A-Za-z0-9_.-]+\.(svg|png)", self.logo)
         ):
-            raise ValueError(f"extensión {self.nombre}: `logo` es un .svg o .png de `estaticos`")
+            raise ValueError(
+                i18n.t("extensión {0}: `logo` es un .svg o .png de `estaticos`").format(self.nombre)
+            )
         if self.vistas and self.estaticos is None:
-            raise ValueError(f"extensión {self.nombre}: tiene vistas pero no `estaticos`")
+            raise ValueError(
+                i18n.t("extensión {0}: tiene vistas pero no `estaticos`").format(self.nombre)
+            )
 
 
 @dataclass
@@ -407,7 +417,7 @@ class Registro:
 
     def anadir(self, e: Extension) -> None:
         if any(x.nombre == e.nombre for x in self.extensiones):
-            raise ValueError(f"extensión repetida: {e.nombre}")
+            raise ValueError(i18n.t("extensión repetida: {0}").format(e.nombre))
         for v in e.vistas:
             if v.id in self._vistas or v.id in VISTAS_NUCLEO:
                 raise ValueError(f"vista repetida: {v.id}")
@@ -435,7 +445,7 @@ class Registro:
                     modulo, _, atributo = ruta.partition(":")
                     objetos.append(getattr(importlib.import_module(modulo), atributo))
                 except Exception as exc:  # una extensión rota no tumba el servidor MCP
-                    log.warning("herramienta MCP %s no carga: %s", ruta, exc)
+                    log.warning(i18n.t("herramienta MCP %s no carga: %s"), ruta, exc)
         return objetos
 
     def logo(self) -> str | None:
@@ -561,7 +571,7 @@ class Registro:
                 if (oye := escucha()) is not None:
                     out.append(oye)
             except Exception:
-                log.exception("extensión %s: escucha", e.nombre)
+                log.exception(i18n.t("extensión %s: escucha"), e.nombre)
         return out
 
     def reglas_sesion(self, sesion: Mapping[str, Any]) -> list[str]:
@@ -574,7 +584,7 @@ class Registro:
                 if regla := e.regla_sesion(sesion):
                     out.append(regla)
             except Exception:
-                log.exception("extensión %s: regla_sesion", e.nombre)
+                log.exception(i18n.t("extensión %s: regla_sesion"), e.nombre)
         return out
 
     def reglas_siempre(self, store: Store, sesion: Mapping[str, Any]) -> list[str]:
@@ -587,7 +597,7 @@ class Registro:
                 if regla := e.regla_siempre(store, sesion):
                     out.append(regla)
             except Exception:
-                log.exception("extensión %s: regla_siempre", e.nombre)
+                log.exception(i18n.t("extensión %s: regla_siempre"), e.nombre)
         return out
 
     def frena_run(self, store: Store, sesion: Mapping[str, Any]) -> str | None:
@@ -600,9 +610,9 @@ class Registro:
                 if isinstance(motivo, str) and motivo:
                     return motivo
                 if motivo:
-                    log.error("extensión %s: frena_run no devolvió un texto", e.nombre)
+                    log.error(i18n.t("extensión %s: frena_run no devolvió un texto"), e.nombre)
             except Exception:
-                log.exception("extensión %s: frena_run", e.nombre)
+                log.exception(i18n.t("extensión %s: frena_run"), e.nombre)
         return None
 
     def skills(self) -> list[PaqueteClaude]:
@@ -614,7 +624,7 @@ class Registro:
             try:
                 out += e.skills()
             except Exception:
-                log.exception("extensión %s: skills", e.nombre)
+                log.exception(i18n.t("extensión %s: skills"), e.nombre)
         return out
 
     def entorno_run(self, sesion: Mapping[str, Any]) -> dict[str, str]:
@@ -645,12 +655,12 @@ class Registro:
             try:
                 editados = e.editar_bandeja(store, dict(items), ahora)
             except Exception:
-                log.exception("extensión %s: editar bandeja", e.nombre)
+                log.exception(i18n.t("extensión %s: editar bandeja"), e.nombre)
                 continue
             if isinstance(editados, dict):
                 items = editados
             else:
-                log.error("extensión %s: editar bandeja no devolvió un dict", e.nombre)
+                log.error(i18n.t("extensión %s: editar bandeja no devolvió un dict"), e.nombre)
         return items
 
     def prompt_tarea(self) -> str:
@@ -748,7 +758,7 @@ class Registro:
             try:
                 topes.append(int(e.tope_runs(store, base)))
             except Exception:
-                log.exception("extensión %s: tope de runs", e.nombre)
+                log.exception(i18n.t("extensión %s: tope de runs"), e.nombre)
         return max(1, max(topes))
 
     def avisos_push(
@@ -762,7 +772,7 @@ class Registro:
             try:
                 out.extend(e.avisos_push(nucleo, store, ahora))
             except Exception:
-                log.exception("extensión %s: avisos push", e.nombre)
+                log.exception(i18n.t("extensión %s: avisos push"), e.nombre)
         return out
 
     def llamada(self, nucleo: Nucleo) -> AporteLlamada:
@@ -806,12 +816,14 @@ def cargar(ref: str, cfg: Config) -> Extension:
     """Importa `paquete.modulo:objeto` y devuelve la `Extension` (si es una fábrica, la llama)."""
     modulo, _, attr = ref.partition(":")
     if not modulo or not attr:
-        raise ValueError(f"extensión {ref!r}: se espera «paquete.modulo:objeto»")
+        raise ValueError(
+            i18n.t("extensión {0}: se espera «paquete.modulo:objeto»").format(repr(ref))
+        )
     obj = getattr(importlib.import_module(modulo), attr)
     if not isinstance(obj, Extension) and callable(obj):
         obj = obj(cfg)
     if not isinstance(obj, Extension):
-        raise TypeError(f"extensión {ref!r}: no es una Extension")
+        raise TypeError(i18n.t("extensión {0}: no es una Extension").format(repr(ref)))
     return obj
 
 
@@ -832,7 +844,9 @@ def registro_de(
         except Exception as exc:
             if not tolerante:
                 raise
-            log.warning("extensión %s no carga y se salta: %s: %s", ref, type(exc).__name__, exc)
+            log.warning(
+                i18n.t("extensión %s no carga y se salta: %s: %s"), ref, type(exc).__name__, exc
+            )
             omitidas.append((ref, f"{type(exc).__name__}: {exc}"))
     registro = Registro([*cargadas, *extra])
     registro.omitidas = omitidas

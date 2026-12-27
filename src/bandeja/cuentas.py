@@ -185,7 +185,7 @@ class Cuentas:
         estado, datos = self._pedir(metodo, self.servicio + ruta, cuerpo, llave)
         if 200 <= estado < 300:
             return datos
-        log.warning("el servicio de cuentas responde %s en %s", estado, ruta)
+        log.warning(i18n.t("el servicio de cuentas responde %s en %s"), estado, ruta)
         if estado == 401:
             raise ErrorCuenta(
                 409,
@@ -466,7 +466,7 @@ def rutas(
         except ErrorCuenta as exc:
             return _no(exc)
         if intento["tipo"] == "vincular":
-            log.info("bandeja vinculada a una cuenta")
+            log.info(i18n.t("bandeja vinculada a una cuenta"))
             await _fuera(acceso.anular_solo)  # una apertura a medias era del equipo anterior
             await _abrir_fuera()
             resp = abrir_sesion(request, True)
@@ -474,7 +474,7 @@ def rutas(
             cuentas.esperar_password(navegador)
             return JSONResponse({"falta": "password"}, headers=SIN_RASTRO)
         else:
-            log.info("entrada con la cuenta")
+            log.info(i18n.t("entrada con la cuenta"))
             resp = abrir_sesion(request, False)
         return _cerrar(resp)
 
@@ -497,7 +497,7 @@ def rutas(
         except ErrorCuenta as exc:
             return _no(exc)
         cuentas.confirmado(navegador)
-        log.info("dispositivo nuevo confirmado con la contraseña")
+        log.info(i18n.t("dispositivo nuevo confirmado con la contraseña"))
         return _cerrar(abrir_sesion(request, True))
 
     @protegido(False)

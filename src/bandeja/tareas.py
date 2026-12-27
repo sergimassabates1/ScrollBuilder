@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
+from bandeja import i18n
 from bandeja.linea import instante
 
 LANE_VIVO_MAX = timedelta(hours=24)
@@ -291,27 +292,27 @@ def motivo_no_lista[T: Tablero](
     El orden de las comprobaciones importa: el texto es el primer motivo que se cumple."""
     r: Reglas[T] = reglas if reglas is not None else Reglas()
     if task.get("id") in t.esperando:  # espera la respuesta del usuario: no se relanza
-        return r.textos.espera
+        return i18n.t(r.textos.espera)
     if task.get("id") in t.pausadas:  # pausada a medias: se reanuda a mano
-        return r.textos.pausada
+        return i18n.t(r.textos.pausada)
     if espera_al_usuario(task):  # su pregunta a `yo` sigue abierta en el tablero
-        return r.textos.espera
+        return i18n.t(r.textos.espera)
     vence = t.visuales_abiertos.get(str(task.get("id")))
     if vence and instante(vence) > ahora:  # espera visual: como mucho 3 h, sin relanzar
         return "espera visual"
     st = estado(task)
     if st == "pending":
         if not (task.get("blockedBy") or []):
-            return "pending sin bloqueo"
+            return i18n.t("pending sin bloqueo")
     elif st != "frontier":
-        return f"estado {st}"
+        return i18n.t("estado {0}").format(st)
     if any(
         estado(t.tasks.get(b, {})) != "done" and bloquea_a_otras(t.tasks.get(b))
         for b in task.get("blockedBy") or []
     ):  # un recordatorio nunca bloquea a la IA
-        return "bloqueada por otra tarea"
+        return i18n.t("bloqueada por otra tarea")
     if not es_ia(task):
-        return r.textos.tuya
+        return i18n.t(r.textos.tuya)
     # Va antes que `later`: una tarea que aparcó un veto dice el veto, no un «aparcada» sin más.
     veto = r.veto_antes(task, t)
     if veto is not None:
@@ -322,7 +323,7 @@ def motivo_no_lista[T: Tablero](
     if veto is not None:
         return veto
     if lane_vivo(task, ahora):
-        return "lane vivo"
+        return i18n.t("lane vivo")
     if task.get("kind") == "plan-epic" and _hijas(task, t):
         return "plan-epic con hijas"
     if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, _ventana(task, ahora)):
@@ -334,8 +335,8 @@ def motivo_no_lista[T: Tablero](
         and _actividad_viva(padre, ahora)
         and _actor_ajeno(padre, r.neutrales)
     ):
-        return "epic en marcha"
+        return i18n.t("epic en marcha")
     start = _dia(task.get("start"))
     if start is not None and start > dia:
-        return "empieza más tarde"
+        return i18n.t("empieza más tarde")
     return None

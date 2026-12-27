@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from bandeja import fichas
+from bandeja import fichas, i18n
 from bandeja.store import Store
 
 MARCA = ".bandeja-volcado"  # sin ella, volcar se niega a tocar la carpeta (podría ser un repo)
@@ -44,7 +44,7 @@ def importar(store: Store, dump_dir: Path) -> dict[str, int]:
     """Crea cada documento del volcado (versión 1); falla si alguno ya existe en el store (salvo
     una ficha de proyecto puesta desde la config, que se sustituye)."""
     if not dump_dir.is_dir() or not _ficheros(dump_dir):
-        raise ValueError(f"volcado vacío o inexistente: {dump_dir}")
+        raise ValueError(i18n.t("volcado vacío o inexistente: {0}").format(dump_dir))
     writes: list[Any] = []
     cuenta: dict[str, int] = {}
     intactas = fichas.intactas(store)
@@ -63,11 +63,15 @@ def volcar(store: Store, out_dir: Path) -> dict[str, int]:
     """Escribe todo el store en `out_dir` y borra los ficheros de documentos que ya no existen."""
     existente = next((m for m in MARCAS if (out_dir / m).is_file()), None)
     if out_dir.is_dir() and any(out_dir.iterdir()) and existente is None:
-        raise ValueError(f"{out_dir} no es una carpeta de volcado (falta {MARCA}); no la toco")
+        raise ValueError(
+            i18n.t("{0} no es una carpeta de volcado (falta {1}); no la toco").format(
+                out_dir, MARCA
+            )
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
     if existente is None:  # si ya tiene una marca, se respeta: no se añade la otra
         (out_dir / MARCA).write_text(
-            "Volcado del store (bandeja tablero volcar). No editar a mano.\n"
+            i18n.t("Volcado del store (bandeja tablero volcar). No editar a mano.\n")
         )
     cuenta: dict[str, int] = {}
     vivos: set[Path] = set()

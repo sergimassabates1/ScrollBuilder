@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja.plugins import (
     CONTADOR,
     ICONO_PNG,
@@ -60,7 +61,7 @@ def ejecutar_gh(
     except FileNotFoundError:
         return subprocess.CompletedProcess(argv, 127, b"", b"")
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(argv, 124, b"", b"tard\xc3\xb3 demasiado")
+        return subprocess.CompletedProcess(argv, 124, b"", i18n.t("tardó demasiado").encode())
 
 
 # --- lo que no puede salir del equipo ----------------------------------------------------------
@@ -105,7 +106,7 @@ def revisar(ficheros: dict[str, bytes]) -> list[str]:
     """Lo que impide publicar. No repite lo hallado: dice qué es y dónde está."""
     problemas = []
     if "LICENSE" not in ficheros:
-        problemas.append("falta el fichero LICENSE")
+        problemas.append(i18n.t("falta el fichero LICENSE"))
     for nombre, crudo in ficheros.items():
         if nombre == ICONO_PNG:  # binario: se publica sin metadatos (`preparar`)
             continue
@@ -114,13 +115,14 @@ def revisar(ficheros: dict[str, bytes]) -> list[str]:
         except UnicodeDecodeError:
             texto = "\0"
         if "\0" in texto:  # en otra codificación no se podría buscar dentro
-            problemas.append(f"{nombre}: guárdalo como texto UTF-8")
+            problemas.append(i18n.t("{0}: guárdalo como texto UTF-8").format(nombre))
             continue
         for que, patron in _HALLAZGOS:
             lineas = sorted({texto.count("\n", 0, m.start()) + 1 for m in patron.finditer(texto)})
             if lineas:
                 donde = ", ".join(map(str, lineas[:5]))
-                problemas.append(f"{nombre}: parece que hay {que} (línea {donde})")
+                hallado = i18n.t("{0}: parece que hay {1} (línea {2})")
+                problemas.append(hallado.format(nombre, i18n.t(que), donde))
     return problemas
 
 
@@ -165,18 +167,27 @@ def _fallo(r: subprocess.CompletedProcess[bytes], que: str) -> ErrorPlugin:
         return ErrorPlugin(
             503,
             "sin_gh",
-            "para publicar hace falta GitHub CLI (`gh`): https://cli.github.com. Instálalo e "
-            "inicia sesión tú en una terminal",
+            i18n.t(
+                "para publicar hace falta GitHub CLI (`gh`): https://cli.github.com. Instálalo e "
+                "inicia sesión tú en una terminal"
+            ),
         )
     stderr = r.stderr.decode("utf-8", "replace").strip()
-    motivo = stderr.splitlines()[0][:300] if stderr else f"código {r.returncode}"
+    codigo = i18n.t("código {0}").format(r.returncode)
+    motivo = stderr.splitlines()[0][:300] if stderr else codigo
     if r.returncode == 4:
-        return ErrorPlugin(
-            503, "sin_gh", f"`gh` no tiene una sesión de GitHub válida: iníciala tú ({motivo})"
-        )
+        sin = i18n.t("`gh` no tiene una sesión de GitHub válida: iníciala tú ({0})")
+        return ErrorPlugin(503, "sin_gh", sin.format(motivo))
     if _sin_permiso(r):
-        motivo += " · tu token de GitHub necesita permiso para escribir en ese repo («Contents»)"
-    return ErrorPlugin(502, "gh", f"no se pudo {que}: {motivo}")
+        motivo += i18n.t(
+            " · tu token de GitHub necesita permiso para escribir en ese repo («Contents»)"
+        )
+    return ErrorPlugin(502, "gh", _no_se_pudo(que, motivo))
+
+
+def _no_se_pudo(que: str, motivo: str) -> str:
+    """`que` llega en español desde cada llamada: se traduce aquí."""
+    return i18n.t("no se pudo {0}: {1}").format(i18n.t(que), motivo)
 
 
 def _api(
@@ -195,7 +206,8 @@ def _api(
     try:
         return json.loads(r.stdout or b"null")
     except ValueError:
-        raise ErrorPlugin(502, "gh", f"no se pudo {que}: `gh` contestó algo raro") from None
+        raro = _no_se_pudo(que, i18n.t("`gh` contestó algo raro"))
+        raise ErrorPlugin(502, "gh", raro) from None
 
 
 def preparar(carpeta: Path, privado: bool, gh: Gh = ejecutar_gh) -> Preparado:
@@ -205,25 +217,27 @@ def preparar(carpeta: Path, privado: bool, gh: Gh = ejecutar_gh) -> Preparado:
     if ICONO_PNG in ficheros:
         ficheros[ICONO_PNG] = limpiar_png(ficheros[ICONO_PNG])
     if m.id in IDS_BLOQUEADOS:
-        raise ErrorPlugin(403, "bloqueado", "este plugin está bloqueado y no se publica")
+        raise ErrorPlugin(403, "bloqueado", i18n.t("este plugin está bloqueado y no se publica"))
     yo = _api(gh, ["user"], "saber tu cuenta de GitHub")
     cuenta = str((yo or {}).get("login") or "")
     cuenta_id = (yo or {}).get("id")
     if not _CUENTA.fullmatch(cuenta) or not isinstance(cuenta_id, int):
-        raise ErrorPlugin(502, "gh", "`gh` no dice qué cuenta de GitHub es la tuya")
+        raise ErrorPlugin(502, "gh", i18n.t("`gh` no dice qué cuenta de GitHub es la tuya"))
     repo = PREFIJO + m.id
     problemas = revisar(ficheros)
     info = _api(gh, [f"repos/{cuenta}/{repo}"], "mirar el repo")
     if info is not None:
         dueno = str((info.get("owner") or {}).get("login") or "")
         if dueno.lower() != cuenta.lower() or str(info.get("name") or "").lower() != repo:
-            problemas.append(f"{cuenta}/{repo} lleva a un repo que no es tuyo o cambió de nombre")
+            ajeno = i18n.t("{0}/{1} lleva a un repo que no es tuyo o cambió de nombre")
+            problemas.append(ajeno.format(cuenta, repo))
         if bool(info.get("private")) != privado:
-            actual = "privado" if info.get("private") else "público"
-            problemas.append(
-                f"{cuenta}/{repo} ya existe y es {actual}: no cambio su visibilidad. Publica "
-                f"como {actual} o cámbiala tú en GitHub"
+            actual = i18n.t("privado" if info.get("private") else "público")
+            existe = i18n.t(
+                "{0}/{1} ya existe y es {2}: no cambio su visibilidad. Publica como {2} o "
+                "cámbiala tú en GitHub"
             )
+            problemas.append(existe.format(cuenta, repo, actual))
     return Preparado(
         cuenta, cuenta_id, repo, privado, m, ficheros, problemas, existe=info is not None
     )
@@ -244,7 +258,8 @@ def _sha(gh: Gh, args: Sequence[str], que: str, cuerpo: Any = None) -> str:
     try:
         return str(doc["sha"])
     except (KeyError, TypeError):
-        raise ErrorPlugin(502, "gh", f"no se pudo {que}: `gh` contestó algo raro") from None
+        raro = _no_se_pudo(que, i18n.t("`gh` contestó algo raro"))
+        raise ErrorPlugin(502, "gh", raro) from None
 
 
 def _cabeza(gh: Gh, ruta: str, rama: str) -> str | None:
@@ -263,9 +278,8 @@ def _arbol(gh: Gh, ruta: str, commit: str) -> tuple[str, dict[str, tuple[str, st
 
 
 def _ajeno() -> ErrorPlugin:
-    return ErrorPlugin(
-        409, "repo_ajeno", "ese repo ya existe y no es de este plugin: no escribo encima"
-    )
+    motivo = i18n.t("ese repo ya existe y no es de este plugin: no escribo encima")
+    return ErrorPlugin(409, "repo_ajeno", motivo)
 
 
 def _comprobar_suyo(gh: Gh, ruta: str, hay: dict[str, tuple[str, str]], id_: str) -> None:
@@ -294,7 +308,10 @@ def _version(gh: Gh, nombre: str, version: str, commit: str) -> None:
     with tempfile.TemporaryDirectory(prefix="bandeja-plugin-") as d:
         contador = Path(d) / CONTADOR
         contador.write_text(
-            "Scroll Builder baja este fichero al instalar: así GitHub cuenta las instalaciones.\n",
+            i18n.t(
+                "Scroll Builder baja este fichero al instalar: así GitHub cuenta las "
+                "instalaciones.\n"
+            ),
             encoding="utf-8",
         )
         orden = [etiqueta, str(contador), "--repo", nombre]
@@ -320,7 +337,9 @@ def _crealo_tu(p: Preparado) -> ErrorPlugin:
     return ErrorPlugin(
         403,
         "crear_repo",
-        f"tu sesión de `gh` no puede crear repos: créalo tú, vacío, en {url} y publica otra vez",
+        i18n.t(
+            "tu sesión de `gh` no puede crear repos: créalo tú, vacío, en {0} y publica otra vez"
+        ).format(url),
         url=url,
     )
 
@@ -334,7 +353,9 @@ def publicar(p: Preparado, huella: object, gh: Gh = ejecutar_gh, crear: bool = T
     """Sube lo preparado si es lo que la persona vio. Devuelve la URL del repo. Con `crear` en
     falso (la web, al volver de GitHub) nunca crea el repo: solo sigue si ya está."""
     if huella != p.huella:
-        raise ErrorPlugin(409, "cambio", "lo que se iba a publicar ha cambiado: revísalo otra vez")
+        raise ErrorPlugin(
+            409, "cambio", i18n.t("lo que se iba a publicar ha cambiado: revísalo otra vez")
+        )
     if p.problemas:
         raise ErrorPlugin(422, "problemas", "; ".join(p.problemas), problemas=p.problemas)
     nombre = f"{p.cuenta}/{p.repo}"
@@ -358,7 +379,7 @@ def publicar(p: Preparado, huella: object, gh: Gh = ejecutar_gh, crear: bool = T
     info = _api(gh, [ruta], "mirar el repo", nada=())
     rama = str(info.get("default_branch") or "")
     if not _RAMA.fullmatch(rama) or ".." in rama:
-        raise ErrorPlugin(502, "gh", "no entiendo cuál es la rama del repo")
+        raise ErrorPlugin(502, "gh", i18n.t("no entiendo cuál es la rama del repo"))
     autor = {"name": p.cuenta, "email": f"{p.cuenta_id}+{p.cuenta}@users.noreply.github.com"}
     mensaje = f"{p.manifiesto.nombre} {p.manifiesto.version}"
     firma = {"message": mensaje, "author": autor, "committer": autor}
@@ -372,7 +393,7 @@ def publicar(p: Preparado, huella: object, gh: Gh = ejecutar_gh, crear: bool = T
         _api(gh, ["--method", "PUT", url], "empezar el repo", cuerpo, nada=())
         cabeza = _cabeza(gh, ruta, rama)
         if cabeza is None:
-            raise ErrorPlugin(502, "gh", "no se pudo empezar el repo: sigue vacío")
+            raise ErrorPlugin(502, "gh", i18n.t("no se pudo empezar el repo: sigue vacío"))
     base, hay = _arbol(gh, ruta, cabeza)
     _comprobar_suyo(gh, ruta, hay, p.manifiesto.id)
 
@@ -382,7 +403,8 @@ def publicar(p: Preparado, huella: object, gh: Gh = ejecutar_gh, crear: bool = T
         if hay.get(fichero) == ("blob", _sha_git(crudo)):
             continue
         cuerpo = {"content": base64.b64encode(crudo).decode(), "encoding": "base64"}
-        sha = _sha(gh, [f"{ruta}/git/blobs"], f"subir {fichero}", cuerpo)
+        subiendo = i18n.t("subir {0}").format(fichero)
+        sha = _sha(gh, [f"{ruta}/git/blobs"], subiendo, cuerpo)
         cambios.append({**entrada, "path": fichero, "sha": sha})
     for fichero in (
         *PUBLICABLES,
@@ -409,7 +431,10 @@ def publicar(p: Preparado, huella: object, gh: Gh = ejecutar_gh, crear: bool = T
                 raise ErrorPlugin(
                     409,
                     "cambio_remoto",
-                    "el repo ha cambiado mientras se publicaba y no se ha tocado: publica otra vez",
+                    i18n.t(
+                        "el repo ha cambiado mientras se publicaba y no se ha tocado: publica "
+                        "otra vez"
+                    ),
                 )
             raise _fallo(r, "publicar la versión")
         cabeza = commit

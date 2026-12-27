@@ -56,7 +56,11 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
   ([claude-code#97074](https://github.com/anthropics/claude-code/issues/97074), open; not confirmed by
   Anthropic, and results on the weekly limit disagree). We have not measured it ourselves.
 - **One person, one install.** It only shows the chats you start from Scroll Builder.
-- **Some of it is still in Spanish:** terminal commands, the ready-made plugins and most guides.
+- **In English:** the app's screens, the ready-made plugins and the terminal help for installing and
+  running it. **Still in Spanish:** most guides, command and option names, the ids of plugin skills,
+  and some error and log messages. Instructions the app sends Claude behind the scenes are partly in
+  Spanish too; Claude is told to answer you in English. Plugins other people publish come in their
+  author's language.
 - **Not affiliated with, endorsed by or supported by Anthropic.**
 
 [Tell us in one minute whether it worked](https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml) ·

@@ -122,12 +122,12 @@ def rutas(
         if resumir is None:
             return None
         try:
-            r = await asyncio.wait_for(resumir(entrada, SISTEMA), ESPERA_S)
+            r = await asyncio.wait_for(resumir(entrada, i18n.t(SISTEMA)), ESPERA_S)
         except TimeoutError:
-            log.warning("el resumen tardó demasiado")
+            log.warning(i18n.t("el resumen tardó demasiado"))
             return None
         except Exception:
-            log.exception("no se pudo resumir")
+            log.exception(i18n.t("no se pudo resumir"))
             return None
         return str(r).strip()[:RESUMEN_MAX] or None if r else None
 

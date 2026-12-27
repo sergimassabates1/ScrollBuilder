@@ -111,7 +111,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   const texto = (v) => String(v == null ? "" : v).trim().slice(0, 80);
   const llano = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const TOPE = 230000; // el sitio de un plugin es de 256 KB
-  let D = { citas: [], oidas: {} }, dia = iso(new Date()), editando = null, original = null, abierta = "", cual = "hoy", cargado = false, reloj = 0;
+  let D = { citas: [], oidas: {} }, dia = iso(new Date()), editando = null, original = null, abierta = "", cual = /*id*/"hoy", cargado = false, reloj = 0;
 
   function el(tag, clase, contenido) {
     const n = document.createElement(tag);
@@ -249,7 +249,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   }
   // Del formulario solo cuenta lo que se cambió en él: lo demás pudo cambiarlo Claude mientras estaba abierto.
   function editar(x, antes, c) {
-    for (const k of [...OIDOS, "fecha", "hora"]) if (c[k] !== antes[k]) x[k] = c[k];
+    for (const k of [...OIDOS, "fecha", /*id*/"hora"]) if (c[k] !== antes[k]) x[k] = c[k];
     x.mano = true;
   }
   const orden = (a, b) => (a.fecha + a.hora < b.fecha + b.hora ? -1 : 1);
@@ -263,9 +263,9 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     $("c-caja").textContent = suma(true);
     $("c-falta").textContent = suma(false);
     $("c-prox").textContent = prox ? prox.hora : "–";
-    $("nada").hidden = !cargado || cs.length > 0;
-    $("lista").hidden = !cs.length;
-    $("lista").replaceChildren(...cs.map((c) => {
+    $(/*id*/"nada").hidden = !cargado || cs.length > 0;
+    $(/*id*/"lista").hidden = !cs.length;
+    $(/*id*/"lista").replaceChildren(...cs.map((c) => {
       const li = el("li", (c.cobrada ? "ok" : "") + (c === prox ? " ya" : "")), q = el("button", "quien");
       const boton = (nombre, hacer, clase) => {
         const n = el("button", clase || "", nombre);
@@ -286,7 +286,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
         acc.append(boton("Cambiar", () => abrir(c)), boton("Quitar", () => {
           cambiar(() => {
             D.citas = D.citas.filter((x) => x.id !== c.id);
-            avisar("Cita de " + c.cliente + " quitada.", () => cambiar(() => { if (!de(c.id)) D.citas.push(c); }));
+            avisar("Cita de " + c.cliente + /*tr*/" quitada.", () => cambiar(() => { if (!de(c.id)) D.citas.push(c); }));
           });
         }));
         li.append(acc);
@@ -324,7 +324,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     campo("cliente").value = c ? c.cliente : "";
     campo("servicio").value = c ? c.servicio : "";
     campo("fecha").value = c ? c.fecha : dia;
-    campo("hora").value = c ? c.hora : "";
+    campo(/*id*/"hora").value = c ? c.hora : "";
     campo("importe").value = c && c.importe ? c.importe : "";
     $("falta").textContent = "";
     $("f-titulo").textContent = c ? "Cambiar cita" : "Nueva cita";
@@ -332,12 +332,12 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     campo("cliente").focus();
   }
   function apuntar() {
-    if ($("guardar").disabled) return;
-    const c = cita({ cliente: campo("cliente").value, servicio: campo("servicio").value, fecha: campo("fecha").value, hora: campo("hora").value, importe: campo("importe").value });
+    if ($(/*id*/"guardar").disabled) return;
+    const c = cita({ cliente: campo("cliente").value, servicio: campo("servicio").value, fecha: campo("fecha").value, hora: campo(/*id*/"hora").value, importe: campo("importe").value });
     if (!c) { $("falta").textContent = "Faltan el cliente, el día o la hora."; return; }
     if (!editando && JSON.stringify(D).length > TOPE) { $("falta").textContent = "No caben más citas: quita las antiguas."; return; }
     const id = editando, antes = original;
-    $("guardar").disabled = true;
+    $(/*id*/"guardar").disabled = true;
     $("falta").textContent = "";
     // Se cierra cuando está guardada: si falla, lo escrito sigue ahí.
     cambiar(() => {
@@ -345,9 +345,9 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       if (x) editar(x, antes, c);
       else D.citas.push(c);
     }).then((bien) => {
-      $("guardar").disabled = false;
+      $(/*id*/"guardar").disabled = false;
       if (!bien) { $("falta").textContent = "No se ha guardado. Vuelve a intentarlo."; return; }
-      dia = c.fecha; editando = null; abierta = ""; cual = "hoy";
+      dia = c.fecha; editando = null; abierta = ""; cual = /*id*/"hoy";
       formulario(false); pintar();
     });
   }
@@ -355,17 +355,17 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   function formulario(si) { $("f").hidden = !si; $("cab").hidden = si; pestana(cual); }
   function pestana(k) {
     cual = k;
-    for (const x of ["hoy", "cli"]) { $(x).hidden = x !== k || !$("f").hidden; $("t-" + x).setAttribute("aria-selected", String(x === k)); }
+    for (const x of [/*id*/"hoy", "cli"]) { $(x).hidden = x !== k || !$("f").hidden; $("t-" + x).setAttribute("aria-selected", String(x === k)); }
   }
-  $("t-hoy").onclick = () => pestana("hoy");
+  $("t-hoy").onclick = () => pestana(/*id*/"hoy");
   $("t-cli").onclick = () => pestana("cli");
-  $("nueva").onclick = () => abrir();
+  $(/*id*/"nueva").onclick = () => abrir();
   $("cerrar").onclick = () => { editando = null; formulario(false); };
-  $("guardar").onclick = apuntar;
+  $(/*id*/"guardar").onclick = apuntar;
   $("f").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); apuntar(); } });
   $("antes").onclick = () => { dia = mover(dia, -1); pintar(); };
   $("luego").onclick = () => { dia = mover(dia, 1); pintar(); };
-  $("ahora").onclick = () => { dia = iso(new Date()); pintar(); };
+  $(/*id*/"ahora").onclick = () => { dia = iso(new Date()); pintar(); };
   $("q").oninput = () => pintarClientes(iso(new Date()));
 
   pintar();
@@ -376,7 +376,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     pintar();
     escuchar();
     setInterval(escuchar, 20000);
-  }).catch(() => { $("nueva").disabled = true; avisar("No se han podido leer tus citas. Pulsa «Recargar»."); });
+  }).catch(() => { $(/*id*/"nueva").disabled = true; avisar("No se han podido leer tus citas. Pulsa «Recargar»."); });
 })();
 </script>
 </body>

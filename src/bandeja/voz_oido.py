@@ -43,7 +43,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-from bandeja import voz_gpu
+from bandeja import i18n, voz_gpu
 from bandeja.voz import (
     COMPRESION_MAX,
     FANTASMAS,
@@ -53,6 +53,7 @@ from bandeja.voz import (
     decodificar,
     ocioso_por_defecto,
     pausas,
+    preferido,
 )
 
 log = logging.getLogger("bandeja.voz")
@@ -136,7 +137,7 @@ def crear_oido_whisper() -> OidoWhisper | None:
     # texto.
     corta = os.environ.get("BANDEJA_OIDO_CORTA_BUCLES", "").lower() in ("1", "on", "si", "sí")
     if corta:
-        log.warning("BANDEJA_OIDO_CORTA_BUCLES=1: opción descartada, pierde texto; quítala")
+        log.warning(i18n.t("BANDEJA_OIDO_CORTA_BUCLES=1: opción descartada, pierde texto; quítala"))
     return OidoWhisper(
         [
             str(servidor),
@@ -251,10 +252,10 @@ class _Proceso:
                 plazo_s -= sospecha_s
         listo, _, _ = select.select([p.stdout], [], [], plazo_s)
         if not listo:
-            raise TimeoutError("el oído no contesta")
+            raise TimeoutError(i18n.t("el oído no contesta"))
         linea = p.stdout.readline()
         if not linea:
-            raise RuntimeError("el oído se cerró")
+            raise RuntimeError(i18n.t("el oído se cerró"))
         out: dict[str, Any] = json.loads(linea)
         return out
 
@@ -279,7 +280,9 @@ class _Proceso:
         if t - self._fallo < self.reintento_s:
             # Un oído que no arranca (driver roto…) no frena cada pasada 2-90 s: Whisper hasta
             # que pase el plazo.
-            raise RuntimeError("el oído de la GPU no arrancó hace poco: se espera para reintentar")
+            raise RuntimeError(
+                i18n.t("el oído de la GPU no arrancó hace poco: se espera para reintentar")
+            )
         env = {**os.environ, **self.entorno}
         try:
             self._p = subprocess.Popen(
@@ -293,13 +296,15 @@ class _Proceso:
         except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
             self._matar()
             self._fallo = time.monotonic()
-            raise RuntimeError(f"no arranca el oído de la GPU: {exc}") from exc
+            raise RuntimeError(i18n.t("no arranca el oído de la GPU: {0}").format(exc)) from exc
         if not hola.get("listo"):
             self._matar()
             self._fallo = time.monotonic()
-            raise RuntimeError(f"no arranca el oído de la GPU: {hola.get('error', hola)}")
+            raise RuntimeError(
+                i18n.t("no arranca el oído de la GPU: {0}").format(hola.get("error", hola))
+            )
         self._firma_arranque = self._firma()
-        log.info("Oído %s cargado en %.1f s", self.modelo, time.monotonic() - t)
+        log.info(i18n.t("Oído %s cargado en %.1f s"), self.modelo, time.monotonic() - t)
 
     def _usado(self) -> None:
         self._ultimo = time.monotonic()
@@ -320,7 +325,7 @@ class _Proceso:
                 and time.monotonic() - self._ultimo >= self.ocioso_s
             ):
                 self._matar()
-                log.info("Oído %s soltado por inactividad", self.modelo)
+                log.info(i18n.t("Oído %s soltado por inactividad"), self.modelo)
 
     def _firma(self) -> tuple[int, ...]:
         """Fecha del binario y del modelo: si cambia (se reinstaló el oído), hay que relanzarlo."""
@@ -357,7 +362,7 @@ class _Proceso:
                     espera = VIGILAR_S
                     continue
                 if viva:
-                    log.info("Oído %s reinstalado: se relanza", self.modelo)
+                    log.info(i18n.t("Oído %s reinstalado: se relanza"), self.modelo)
                     self._matar()
                     self._fallo = -1e9
                 try:
@@ -365,7 +370,9 @@ class _Proceso:
                 except RuntimeError as exc:
                     fallos += 1
                     if fallos == 1:
-                        log.warning("el vigilante no levanta el oído %s: %s", self.modelo, exc)
+                        log.warning(
+                            i18n.t("el vigilante no levanta el oído %s: %s"), self.modelo, exc
+                        )
                     espera = min(max(espera * 2, self.reintento_s), VIGILAR_MAX_S)
                 else:
                     fallos, espera = 0, VIGILAR_S
@@ -400,14 +407,14 @@ class _Proceso:
                 r = self._linea(self.respuesta_s, voz_gpu.SOSPECHA_S)
             except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
                 self._matar()  # el siguiente intento arranca otro
-                raise RuntimeError(f"falló el oído de la GPU: {exc}") from exc
+                raise RuntimeError(i18n.t("falló el oído de la GPU: {0}").format(exc)) from exc
             self._usado()
         ms = (time.monotonic() - t_pedido) * 1000
         if ms >= voz_gpu.LENTA_MS:  # La línea que dice quién frenó la pasada
             with contextlib.suppress(Exception):  # el log nunca rompe una pasada
                 log.warning(voz_gpu.diagnostico(self.modelo, ms))
         if "error" in r:
-            raise RuntimeError(f"falló el oído de la GPU: {r['error']}")
+            raise RuntimeError(i18n.t("falló el oído de la GPU: {0}").format(r["error"]))
         return r
 
 
@@ -526,7 +533,9 @@ class _OidoGPU(_Proceso):
             "segmentos": segmentos,
             "palabras": palabras,
             "pausas": silencios,
-            "idioma": (idioma_oido if idioma_oido in IDIOMAS else "es") if palabras else None,
+            "idioma": (idioma_oido if idioma_oido in IDIOMAS else preferido())
+            if palabras
+            else None,
             # Con la web ya sabiendo el idioma (o con un oído que no lo detecta) no hay
             # que esperar 8 s para fijarlo: se fija con la primera respuesta.
             "idioma_fijo": bool(firme),
@@ -603,13 +612,14 @@ class OidoWhisper(_OidoGPU):
         if pedido != "auto" or not isinstance(probs, dict):
             return palabras, pedido if pedido != "auto" else None, True, {}
         mejor = r.get("idioma")
-        if mejor != "es" and float(probs.get(mejor, 0.0)) < DETECCION_CONFIANZA:
-            mejor = "es"  # sin seguridad de que sea ca o en, es español
-        if mejor == "es":
+        propio = preferido()
+        if mejor != propio and float(probs.get(mejor, 0.0)) < DETECCION_CONFIANZA:
+            mejor = propio  # sin seguridad de que sea otro, es el idioma de la app
+        if mejor == propio:
             # Una sola pasada basta (la web esperaba a ver «es» dos veces o 8 s de audio).
-            es_firme = float(probs.get("es", 0.0)) >= DETECCION_CONFIANZA_ES
+            es_firme = float(probs.get(propio, 0.0)) >= DETECCION_CONFIANZA_ES
             self._detectado = None
-            return palabras, "es", es_firme, {"probs": probs}
+            return palabras, propio, es_firme, {"probs": probs}
         seguro = float(probs.get(mejor, 0.0)) >= DETECCION_CONFIANZA
         ahora = time.monotonic()
         previo, self._detectado = self._detectado, ((mejor, ahora) if seguro else None)
@@ -662,13 +672,13 @@ class OidoDoble:
             try:
                 return self.parakeet.parcial(audio, desde, idioma, final)
             except RuntimeError as exc:
-                log.warning("Parakeet falla (%s): este pase va por Whisper en la GPU", exc)
+                log.warning(i18n.t("Parakeet falla (%s): este pase va por Whisper en la GPU"), exc)
                 return self.whisper.parcial(audio, desde, idioma, final)
         # Sin idioma (el principio del dictado): Whisper lo detecta entre es, ca y en.
         try:
             return self.whisper.parcial(audio, desde, None, final)
         except RuntimeError as exc:
-            log.warning("Whisper en la GPU falla (%s): este pase va por Parakeet", exc)
+            log.warning(i18n.t("Whisper en la GPU falla (%s): este pase va por Parakeet"), exc)
             return self.parakeet.parcial(audio, desde, None, final)
 
     def transcribir(self, audio: bytes, desde: float = 0.0) -> dict[str, Any]:

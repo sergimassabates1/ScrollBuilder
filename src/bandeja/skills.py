@@ -30,6 +30,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from bandeja import i18n
 from bandeja.config import Config
 from bandeja.entorno import scrubbed_env
 from bandeja.extensiones import PaqueteClaude
@@ -162,7 +163,7 @@ class Skills:
         try:
             comandos = await self._preguntar(carpeta)
         except Exception as exc:  # sin el texto: la respuesta trae datos de la cuenta
-            log.warning("no se pudieron leer las skills (%s)", type(exc).__name__)
+            log.warning(i18n.t("no se pudieron leer las skills (%s)"), type(exc).__name__)
             comandos = None
         finally:
             self._tareas.pop(carpeta, None)

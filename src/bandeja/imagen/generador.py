@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from bandeja import i18n
 from bandeja.imagen import local, proveedores, registro
 from bandeja.imagen.proveedores import (
     CALIDADES,
@@ -94,38 +95,42 @@ def eur(usd: float) -> float:
 
 
 def euros(valor: float) -> str:
-    """«2,00 €»: como lo lee el usuario."""
-    return f"{valor:.2f} €".replace(".", ",")
+    """«2,00 €» («€2.00» en inglés): como lo lee el usuario."""
+    return f"€{valor:.2f}" if i18n.idioma() == "en" else f"{valor:.2f} €".replace(".", ",")
 
 
 def _tamano(tamano: str) -> tuple[int, int]:
     m = _TAMANO.match(str(tamano).strip())
     if not m:
-        raise PeticionInvalida(f"tamano debe ser ANCHOxALTO, p. ej. 1024x1024 (no {tamano!r})")
+        mal = i18n.t("tamano debe ser ANCHOxALTO, p. ej. 1024x1024 (no {0})")
+        raise PeticionInvalida(mal.format(repr(tamano)))
     ancho, alto = int(m.group(1)), int(m.group(2))
     for lado in (ancho, alto):
         if lado % 16:
-            raise PeticionInvalida("tamano: ancho y alto deben ser múltiplos de 16")
+            raise PeticionInvalida(i18n.t("tamano: ancho y alto deben ser múltiplos de 16"))
         if not LADO_MIN <= lado <= LADO_MAX:
-            raise PeticionInvalida(f"tamano: cada lado entre {LADO_MIN} y {LADO_MAX} px")
+            lados = i18n.t("tamano: cada lado entre {0} y {1} px")
+            raise PeticionInvalida(lados.format(LADO_MIN, LADO_MAX))
     if max(ancho, alto) > 3 * min(ancho, alto):
-        raise PeticionInvalida("tamano: la proporción no puede pasar de 3:1")
+        raise PeticionInvalida(i18n.t("tamano: la proporción no puede pasar de 3:1"))
     return ancho, alto
 
 
 def _referencias(referencias: Sequence[Path | str]) -> tuple[Path, ...]:
     if len(referencias) > REFERENCIAS_MAX:
-        raise PeticionInvalida(f"como mucho {REFERENCIAS_MAX} referencias")
+        raise PeticionInvalida(i18n.t("como mucho {0} referencias").format(REFERENCIAS_MAX))
     out = []
     for r in referencias:
         ruta = Path(r).expanduser()
         if ruta.suffix.lower().lstrip(".") not in TIPOS_REFERENCIA:
-            raise PeticionInvalida(f"la referencia debe ser una imagen png, jpg o webp: {ruta}")
+            mal = i18n.t("la referencia debe ser una imagen png, jpg o webp: {0}")
+            raise PeticionInvalida(mal.format(ruta))
         if not ruta.is_file():
-            raise PeticionInvalida(f"la referencia no existe: {ruta}")
+            raise PeticionInvalida(i18n.t("la referencia no existe: {0}").format(ruta))
         tamano = ruta.stat().st_size
         if not 0 < tamano <= REFERENCIA_MAX_BYTES:
-            raise PeticionInvalida(f"la referencia está vacía o supera 25 MB: {ruta}")
+            mal = i18n.t("la referencia está vacía o supera 25 MB: {0}")
+            raise PeticionInvalida(mal.format(ruta))
         out.append(ruta.resolve())
     return tuple(out)
 
@@ -138,13 +143,14 @@ def peticion(
     tamano: str,
 ) -> Peticion:
     if not isinstance(prompt, str) or not prompt.strip():
-        raise PeticionInvalida("prompt no puede estar vacío")
+        raise PeticionInvalida(i18n.t("prompt no puede estar vacío"))
     if len(prompt) > PROMPT_MAX:
-        raise PeticionInvalida(f"prompt supera {PROMPT_MAX} caracteres")
+        raise PeticionInvalida(i18n.t("prompt supera {0} caracteres").format(PROMPT_MAX))
     if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= N_MAX:
-        raise PeticionInvalida(f"n debe ser un entero de 1 a {N_MAX}")
+        raise PeticionInvalida(i18n.t("n debe ser un entero de 1 a {0}").format(N_MAX))
     if calidad not in CALIDADES:
-        raise PeticionInvalida(f"calidad debe ser {' o '.join(CALIDADES)}")
+        o = i18n.t(" o ")
+        raise PeticionInvalida(i18n.t("calidad debe ser {0}").format(o.join(CALIDADES)))
     ancho, alto = _tamano(tamano)
     return Peticion(
         prompt=prompt.strip(),
@@ -171,8 +177,10 @@ def _proveedor(
     nombre = proveedor if isinstance(proveedor, str) else integ.imagen_activa()
     if nombre is None:
         raise SinProveedor(
-            "No hay proveedor de imagen activo: dalo de alta y actívalo en Integraciones de la "
-            "bandeja."
+            i18n.t(
+                "No hay proveedor de imagen activo: dalo de alta y actívalo en Integraciones de "
+                "la bandeja."
+            )
         )
     conf = integ.proveedor(nombre)
     if nombre == local.NOMBRE:  # tu servidor: sin clave obligatoria y sin coste
@@ -181,7 +189,8 @@ def _proveedor(
         except ValueError as exc:
             raise SinProveedor(str(exc)) from None
     if not conf.get("clave"):
-        raise SinProveedor(f"{nombre} no tiene clave: pégala en Integraciones de Scroll Builder.")
+        sin = i18n.t("{0} no tiene clave: pégala en Integraciones de Scroll Builder.")
+        raise SinProveedor(sin.format(nombre))
     try:
         p = proveedores.crear(nombre, str(conf["clave"]), conf.get("modelo"))
     except (KeyError, ValueError) as exc:
@@ -308,12 +317,13 @@ def generar_tanda(
     ninguna. Si alguna falla, las demás salen igual y su error va en `errores`; si fallan todas,
     se lanza el primer error."""
     if not isinstance(prompts, (list, tuple)) or not 1 <= len(prompts) <= N_MAX:
-        raise PeticionInvalida(f"prompts debe ser una lista de 1 a {N_MAX} textos")
+        raise PeticionInvalida(i18n.t("prompts debe ser una lista de 1 a {0} textos").format(N_MAX))
     pets = [peticion(p, referencias, n, calidad, tamano) for p in prompts]
     if len(pets) * n > N_MAX:
-        raise PeticionInvalida(f"como mucho {N_MAX} imágenes por llamada (prompts por n)")
+        mal = i18n.t("como mucho {0} imágenes por llamada (prompts por n)")
+        raise PeticionInvalida(mal.format(N_MAX))
     if empresa is not None and not _EMPRESA.match(str(empresa)):
-        raise PeticionInvalida("empresa debe ser el id de un scope (minúsculas y guiones)")
+        raise PeticionInvalida(i18n.t("empresa debe ser el id de un scope (minúsculas y guiones)"))
     prov, tope = _proveedor(proveedor, integraciones)
     carpeta_registro = _registro(registro_dir)
     ahora = ahora or datetime.now(UTC)
@@ -321,10 +331,12 @@ def generar_tanda(
     estimado = sum(estimados)
     gastado = eur(registro.gasto_mes(carpeta_registro, ahora).get(prov.nombre, {}).get("usd", 0.0))
     if estimado > 0 and gastado + eur(estimado) > tope + 1e-9:
+        tope_alcanzado = i18n.t(
+            "Tope mensual de {0} alcanzado: {1}. Llevas {2} este mes y esta petición costaría "
+            "unos {3}. Si hace falta, súbelo en Integraciones de Scroll Builder."
+        )
         raise TopeAlcanzado(
-            f"Tope mensual de {prov.nombre} alcanzado: {euros(tope)}. Llevas {euros(gastado)} este "
-            f"mes y esta petición costaría unos {euros(eur(estimado))}. Si hace falta, súbelo en "
-            "Integraciones de Scroll Builder."
+            tope_alcanzado.format(prov.nombre, euros(tope), euros(gastado), euros(eur(estimado)))
         )
     carpeta = salida or SALIDA_POR_DEFECTO / f"{ahora.astimezone(UTC):%Y-%m-%d}"
 
@@ -419,7 +431,7 @@ def _llamar(
         try:  # ya está pagada: que no se pueda anotar el origen no la tira
             marcar_generada(res.ruta, modelo, png)
         except OSError:
-            log.warning("no se pudo anotar el origen de %s", res.ruta, exc_info=True)
+            log.warning(i18n.t("no se pudo anotar el origen de %s"), res.ruta, exc_info=True)
         meta = {**res.a_dict(), "creadoAt": linea.get("at") or ahora.isoformat(timespec="seconds")}
         _escribir(
             res.ruta.with_suffix(".json"), json.dumps(meta, ensure_ascii=False, indent=2).encode()
