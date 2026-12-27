@@ -766,7 +766,7 @@
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); quita(v); }
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);

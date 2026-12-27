@@ -48,6 +48,23 @@ async function entrar(b, w, h, roto) {
     }
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
+    // en una pantalla baja, un post plegado no se sale de su alto: el siguiente taparía «Comentar»
+    r.seSalen = [];
+    for (const [an, al] of w < 500 ? [[390, 568], [375, 568]] : [[844, 390], [1280, 390]]) {
+      await p.setViewportSize({ width: an, height: al });
+      await p.waitForTimeout(500);
+      r.seSalen.push(...await p.evaluate(async (t) => {
+        const o = [];
+        for (const x of document.querySelectorAll(".cj-post:not(.abierto)")) {
+          x.scrollIntoView(); // fuera de la vista no se maqueta
+          await new Promise((ok) => setTimeout(ok, 50));
+          if (x.scrollHeight > x.clientHeight + 1) o.push(`${t} ${x.dataset.key}: ${x.scrollHeight - x.clientHeight}`);
+        }
+        return o;
+      }, `${an}x${al}`));
+    }
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
     if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
       await p.locator(".cj-post .cj-menu-b").first().click();
       await p.locator(".cj-post .cj-menu-l > .cj-bar-b:visible", { hasText: "Más tarde" }).first().click();
