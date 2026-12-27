@@ -20,6 +20,7 @@ import math
 import threading
 import weakref
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -254,8 +255,33 @@ def limites(store: Store) -> dict[str, float]:
     return dict(doc["data"].get("millones") or {}) if doc else {}
 
 
-def fijar(cfg: Config, store: Store, pid: str, limite: Any) -> None:
-    """Pone (número, en millones a la semana; 0 = no lanzar nada) o quita (`None`) un límite."""
+def en_pct(store: Store) -> dict[str, dict[str, float]]:
+    """Los límites puestos en % de la semana (`bandeja.directo_semana`): `{pct, punto}`, con los
+    millones que eran un 1 % entonces. Sus millones se recalculan al avanzar la semana."""
+    doc = store.get(COLECCION, DOC)
+    return dict(doc["data"].get("pct") or {}) if doc else {}
+
+
+def recalcular(store: Store, nuevos: Mapping[str, tuple[float, float]]) -> None:
+    """Pone al día los millones de los límites en %: `{proyecto: (%, millones)}`. El que la persona
+    haya cambiado entretanto no se toca."""
+    doc = store.get(COLECCION, DOC)
+    if doc is None:
+        return
+    millones_, pct = dict(doc["data"].get("millones") or {}), doc["data"].get("pct") or {}
+    for pid, (puesto, m) in nuevos.items():
+        if (pct.get(pid) or {}).get("pct") == puesto and pid in millones_:
+            millones_[pid] = m
+    if millones_ != doc["data"].get("millones"):
+        with suppress(VersionConflict):  # la persona acaba de cambiar uno: a la siguiente
+            store.set(COLECCION, DOC, {**doc["data"], "millones": millones_}, doc["version"])
+
+
+def fijar(
+    cfg: Config, store: Store, pid: str, limite: Any, pct: dict[str, float] | None = None
+) -> None:
+    """Pone (número, en millones a la semana; 0 = no lanzar nada) o quita (`None`) un límite.
+    `pct`: el que se puso en % (ver `en_pct`)."""
     cfg.scope(pid)  # KeyError: el proyecto no existe
     if limite is not None and (
         isinstance(limite, bool)
@@ -271,8 +297,12 @@ def fijar(cfg: Config, store: Store, pid: str, limite: Any) -> None:
             actual.pop(pid, None)
         else:
             actual[pid] = float(limite)
+        en = {k: v for k, v in en_pct(store).items() if k != pid}
+        if pct is not None and limite is not None:
+            en[pid] = pct
+        datos = {"millones": actual, **({"pct": en} if en else {})}
         try:
-            store.set(COLECCION, DOC, {"millones": actual}, doc["version"] if doc else None)
+            store.set(COLECCION, DOC, datos, doc["version"] if doc else None)
             return
         except VersionConflict:
             continue
