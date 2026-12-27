@@ -421,8 +421,8 @@
     const totales = plan.total;
     const llegadas = { desplegada: 0, terminada: 0 };
     const marcar = () => {
-      contador("prod", { total: totales.desplegada, llegadas: llegadas.desplegada }, totales.desplegada === 1 ? "desplegada" : "desplegadas");
-      contador("resto", { total: totales.terminada, llegadas: llegadas.terminada }, totales.terminada === 1 ? "solo terminada" : "solo terminadas");
+      contador("prod", { total: totales.desplegada, llegadas: llegadas.desplegada }, "en producción");
+      contador("resto", { total: totales.terminada, llegadas: llegadas.terminada }, totales.terminada === 1 ? "terminada sin publicar" : "terminadas sin publicar");
     };
     marcar();
     const vuelo = { raf: 0, t0: null, piezas };

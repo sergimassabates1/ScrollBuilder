@@ -30,4 +30,4 @@ def test_carriles_en_directo_al_reconectar_y_al_volver(tmp_path: Path) -> None:
     assert r["vuelta"]["duraciones"][1:] != r["despues"]["duraciones"][1:]
     assert r["vuelta"]["duraciones"][0] == r["despues"]["duraciones"][0]
     assert "0:00" not in r["parado"]["duraciones"]
-    assert r["parado"]["cuenta"] == "2 parados · 1 terminado"
+    assert r["parado"]["cuenta"] == "2\xa0parados · 1\xa0terminado"

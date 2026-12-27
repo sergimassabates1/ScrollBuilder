@@ -326,13 +326,13 @@ def test_con_otra_elegida_la_hoja_admite_texto_e_imagenes_sin_perder_enviar(
 
 @pytest.mark.parametrize("vista", VISTAS)
 @pytest.mark.parametrize("caso", CASOS)
-def test_que_decida_el_equipo_esta_a_la_vista_y_desde_la_cesion_4_comparte_fila_con_otra(
+def test_que_decida_el_equipo_esta_a_la_vista_y_desde_la_cesion_6_comparte_fila_con_otra(
     res: dict[str, Any], vista: str, caso: str
 ) -> None:
     x = res[vista][caso]
     assert x["tuVisible"] is True, x  # Siempre a la vista, con 2, 3 y 4 opciones
-    if x["ceder"] >= 4:
-        assert x["tuConOtra"] is True, x  # cesión 4: «Otra…» y «Que decida el equipo»
+    if x["ceder"] >= 6:
+        assert x["tuConOtra"] is True, x  # cesión 6 (`.c6`): «Otra…» y «Que decida el equipo»
 
 
 def test_que_decida_el_equipo_manda_la_delegacion_y_cierra_la_hoja(res: dict[str, Any]) -> None:
@@ -380,7 +380,7 @@ def test_que_decida_el_equipo_cabe_en_una_linea_y_la_fila_mide_46_o_menos(
 ) -> None:
     # Columnas `max-content minmax(0,1fr)`.
     x = res[vista][caso]
-    if x["ceder"] >= 4:
+    if x["ceder"] >= 6:
         assert x["tuLineas"] == 1 and x["filaAlto"] <= 46, x
 
 

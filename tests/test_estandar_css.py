@@ -1,6 +1,6 @@
 """El estándar de diseño (DESIGN.md §1.1): seis tamaños de letra y tres radios, siempre por su variable.
 
-Lo cumplen estas hojas; una vista que se pasa al estándar entra en la lista y ya no puede salirse."""
+Vale para todas las hojas de la app: una nueva entra sola."""
 
 import re
 from pathlib import Path
@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 PAQUETE = Path(__file__).resolve().parents[1] / "src" / "bandeja"
-HOJAS = [PAQUETE / "web" / "bienvenida.css", *sorted((PAQUETE / "mazo_web").glob("*.css"))]
+AJENA = "xterm.css"  # la trae la terminal
+HOJAS = sorted(p for p in PAQUETE.rglob("*.css") if p.name != AJENA)
 LETRA = re.compile(r"(?<![-\w])(?:font-size|font):\s*([^;}]+)")
 RADIO = re.compile(r"(?<![-\w])border(?:-\w+)*-radius:\s*([^;}]+)")
 

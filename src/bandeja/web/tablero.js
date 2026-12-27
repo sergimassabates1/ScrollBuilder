@@ -1201,7 +1201,7 @@ function renderRoleSheet(host){
       <p class="note" style="margin:-6px 0 14px">Subagente al que delegas. Su contexto se copia en cada super prompt junto al de ${esc(s.name)}.</p>
       <div class="note" style="margin-bottom:6px">Contexto del rol</div>
       <pre class="ctxedit">${esc(r.context||"")}</pre>
-      <h4 style="font-size:13px;margin:22px 0 8px">Tareas (${ts.length})</h4>
+      <h4 style="font-size:var(--letra-2);margin:22px 0 8px">Tareas (${ts.length})</h4>
     </div>
     <div style="border-top:1px solid var(--line);max-height:45%;overflow:auto">${ts.length?ts.map(t=>rowHtml(t,{noScope:true})).join(""):`<div class="empty">Sin tareas.</div>`}</div>
   </div></div>`;

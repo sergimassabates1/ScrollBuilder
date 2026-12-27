@@ -191,7 +191,14 @@
     // Por `orden` (menor, antes; sin él, al final) y, a igual `orden`, por registro: cada script llega cuando llega.
     const orden = (d) => (Number.isFinite(d.orden) ? d.orden : 1000);
     for (const def of [...EXT.secciones[lugar].values()].sort((x, y) => orden(x) - orden(y))) poner1(def);
-    if (persistente) alSeccion[lugar].push(poner1);
+    // La que llega más tarde también va en su sitio, no al final: si no, el orden dependería de qué script llegó antes.
+    if (persistente) alSeccion[lugar].push((def) => {
+      const antes = host.lastElementChild;
+      poner1(def);
+      const suya = host.lastElementChild, ordenEn = (n) => { const d = EXT.secciones[lugar].get(n.dataset.seccion); return d ? orden(d) : -Infinity; };
+      const sigue = suya !== antes && [...host.children].find((n) => n !== suya && ordenEn(n) > orden(def));
+      if (sigue) host.insertBefore(suya, sigue);
+    });
   }
   function resumenDe(def) {
     if (typeof def.resumen !== "function") return "";
@@ -2523,11 +2530,12 @@
     claude: "Reparte y decide", agente: "Subagente", 
     agentes: (n) => `${n} ${n === 1 ? "subagente" : "subagentes"}`,
     // «2 trabajando · 1 falló · 2 terminados»
-    cuenta: ({ agentes, vivos, fallos, parados }) => {
-      const hechos = agentes - vivos - fallos - parados;
+    cuenta: ({ agentes, vivos, fallos, parados, dudas }) => {
+      const hechos = agentes - vivos - fallos - parados - dudas;
       return [vivos ? /*tr*/`${vivos} trabajando` : "", fallos ? `${fallos} ${fallos === 1 ? /*tr*/"falló" : /*tr*/"fallaron"}` : "",
         parados ? `${parados} ${parados === 1 ? /*tr*/"parado" : /*tr*/"parados"}` : "",
-        hechos ? `${hechos} ${hechos === 1 ? /*tr*/"terminado" : /*tr*/"terminados"}` : ""].filter(Boolean).join(" · ");
+        hechos ? `${hechos} ${hechos === 1 ? /*tr*/"terminado" : /*tr*/"terminados"}` : "",
+        dudas ? /*tr*/`${dudas} sin confirmar` : ""].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(" · "); // «3 terminados» no se parte
     },
     aparte: (n) => `${n} ${n === 1 ? "tarea" : "tareas"} en segundo plano`,
   };
@@ -4681,7 +4689,7 @@
     const n = e.enMarcha || e.tope;
     return `En cola: hay ${n} ${n === 1 ? "run" : "runs"} en marcha (tope ${e.tope}); empieza cuando acabe uno.`;
   }
-  const ESTADO_AGENTE = { running: "Trabajando", async_launched: "En segundo plano", pending: "En cola", completed: "Hecho", failed: "Falló", killed: "Parado", stopped: "Parado", unknown: "Terminado" };
+  const ESTADO_AGENTE = { running: "Trabajando", async_launched: "En segundo plano", pending: "En cola", completed: "Hecho", failed: "Falló", killed: "Parado", stopped: "Parado", unknown: "Sin confirmar" };
 
   function pintarAgente(t) {
     const a = t.agente;

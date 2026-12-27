@@ -59,3 +59,9 @@ test("la persona manda; con un tipo genérico, el encargo; y el reloj", () => {
   assert.deepEqual(C.nombres({ type: "general-purpose", description: "Revisar el PR" }), { nombre: "Revisar el PR", detalle: "" });
   assert.deepEqual([C.reloj(47), C.reloj(725), C.reloj(3729)], ["0:47", "12:05", "1:02:09"]);
 });
+
+test("lo que acabó sin noticia no cuenta como terminado", () => {
+  const con = (id, status) => ag(id, 0, 5, { agente: { status } });
+  const c = C.calcular([con("a", "completed"), con("b", "unknown"), con("c", undefined), con("d", "failed"), con("e", "killed")], T0 + 9, null);
+  assert.deepEqual([c.agentes, c.dudas, c.fallos, c.parados], [5, 2, 1, 1]);
+});
