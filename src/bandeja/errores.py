@@ -139,6 +139,7 @@ MODULOS = (
     "modelos_web",
     "movil",
     "movil_cli",
+    "niveles",
     "objetivos",
     "objetivos_arbol",
     "objetivos_cambiar",
