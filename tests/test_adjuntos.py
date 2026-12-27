@@ -118,3 +118,19 @@ def test_limpiar_respeta_el_citado_solo_en_los_pasos(tmp_path: Path) -> None:
     assert Path(a.meta(citado)["ruta"]).is_file()
     with pytest.raises(KeyError):
         a.meta(suelto)
+
+
+@pytest.mark.parametrize(
+    "antes",
+    ["é", "\N{GRINNING FACE}", "%20", "f", "7", "0" * 40],
+    ids=["tilde", "emoji", "porcentaje", "letra-hex", "cifra", "tramo-largo"],
+)
+def test_limpiar_respeta_un_id_pegado_a_otra_cosa(tmp_path: Path, antes: str) -> None:
+    a = Adjuntos(tmp_path / "adj")
+    citado, suelto = (_guardar(a, n, "text/plain", b"x")["id"] for n in ("a.txt", "b.txt"))
+    store = Store(tmp_path / "t.db")
+    store.set("runs", "r1", {"prompt": f"mira {antes}{citado}a9", "steps": []}, None)
+    assert a.limpiar(store, ahora=time.time() + mod.SIN_USAR_S + 60) == 1
+    assert Path(a.meta(citado)["ruta"]).is_file()
+    with pytest.raises(KeyError):
+        a.meta(suelto)
