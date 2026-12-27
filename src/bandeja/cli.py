@@ -248,6 +248,7 @@ async def _llamar(fn: Any, *args: Any) -> None:
 
 TELEMETRIA_CADA_S = 900
 CONSUMO_CADA_S = 3600
+CONSUMO_SIN_ACCESO_S = 24 * 3600
 
 
 def _telemetria_arranque(tel: Any) -> None:
@@ -265,12 +266,15 @@ async def _bucle_telemetria(tel: Any) -> None:
 
 async def _bucle_consumo(cuentas: Any, push: Any) -> None:
     """Cada hora, con la cuenta vinculada: avisa al móvil si el acceso por la web del servicio se
-    acerca a su tope diario. Deja de preguntar si el servicio dice que no es para esta cuenta."""
+    acerca a su tope diario. Si el servicio dice que no es para esta cuenta, vuelve a preguntar al
+    día siguiente: puede encenderse (o vincularse otra cuenta) sin reiniciar."""
+    espera = CONSUMO_CADA_S
     while True:
-        await asyncio.sleep(CONSUMO_CADA_S)
+        await asyncio.sleep(espera)
+        espera = CONSUMO_CADA_S
         with contextlib.suppress(Exception):  # sin red o sin servicio: a la hora siguiente
             if not await asyncio.to_thread(cuentas.avisar_consumo, push.avisar):
-                return
+                espera = CONSUMO_SIN_ACCESO_S
 
 
 def _serve(args: argparse.Namespace) -> int:

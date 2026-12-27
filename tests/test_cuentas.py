@@ -1,6 +1,7 @@
 """Entrar con una cuenta: solo la cuenta que vinculó esta bandeja abre, solo desde el navegador que
 empezó, y en un dispositivo nuevo hace falta además la contraseña."""
 
+import asyncio
 import json
 import stat
 import threading
@@ -13,6 +14,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_acceso import PASS, SistemaFalso, _login, _post
 
+from bandeja import cli
 from bandeja.acceso import Acceso
 from bandeja.app import COOKIE, crear_app
 from bandeja.auth import Auth, crear_usuario
@@ -383,22 +385,72 @@ def test_avisa_una_vez_al_dia_si_el_acceso_por_la_web_se_acerca_al_tope(tmp_path
 
     cuentas = Cuentas(tmp_path, SERVICIO, pedir=servicio)
     avisos: list[dict[str, Any]] = []
-    assert cuentas.avisar_consumo(avisos.append) is True
+    llegan = 0
+
+    def avisar(aviso: dict[str, Any]) -> dict[str, int]:
+        if llegan:
+            avisos.append(aviso)
+        return {"enviados": llegan}
+
+    assert cuentas.avisar_consumo(avisar) is True
     assert pedidas == []  # sin vincular no se pregunta
     cuentas._guardar({"servicio": SERVICIO, "llave": "llave-1", "cuenta": "c"})
-    assert cuentas.avisar_consumo(avisos.append) is True
+    assert cuentas.avisar_consumo(avisar) is True
     assert pedidas == [("GET", f"{SERVICIO}/v1/consumo", "llave-1")]
-    assert avisos == []
     respuesta = (200, {"dia": "2030-01-01", "hoy": 70100, "tope": 100000, "aviso": True})
-    cuentas.avisar_consumo(avisos.append)
-    cuentas.avisar_consumo(avisos.append)
+    cuentas.avisar_consumo(avisar)  # el push no llega: el día no queda por avisado
+    llegan = 1
+    cuentas.avisar_consumo(avisar)
+    cuentas.avisar_consumo(avisar)
     assert len(avisos) == 1
     assert "70100" in avisos[0]["body"] and "100000" in avisos[0]["body"]
     respuesta = (200, {"dia": "2030-01-02", "hoy": 80000, "tope": 100000, "aviso": True})
-    cuentas.avisar_consumo(avisos.append)
+    cuentas.avisar_consumo(avisar)
     assert len(avisos) == 2
-    respuesta = (404, {})  # no es la cuenta del acceso por la web: no se pregunta más
-    assert cuentas.avisar_consumo(avisos.append) is False
+    respuesta = (404, {})  # no es la cuenta del acceso por la web
+    assert cuentas.avisar_consumo(avisar) is False
     respuesta = (500, {})
     with pytest.raises(ErrorCuenta):
-        cuentas.avisar_consumo(avisos.append)
+        cuentas.avisar_consumo(avisar)
+
+
+@pytest.mark.parametrize("cambio", ["desvincular", "sin_password"])
+def test_el_aviso_de_consumo_no_deshace_lo_hecho_mientras_se_enviaba(
+    tmp_path: Path, cambio: str
+) -> None:
+    def servicio(
+        metodo: str, url: str, cuerpo: dict[str, Any] | None, llave: str | None
+    ) -> tuple[int, dict[str, Any]]:
+        return (204, {}) if metodo == "DELETE" else (200, {"dia": "d", "aviso": True})
+
+    cuentas = Cuentas(tmp_path, SERVICIO, pedir=servicio)
+    cuentas._guardar({"servicio": SERVICIO, "llave": "llave-1", "cuenta": "c"})
+
+    def avisar(aviso: dict[str, Any]) -> dict[str, int]:
+        if cambio == "desvincular":
+            cuentas.desvincular()
+        else:
+            cuentas.ajustar(False)
+        return {"enviados": 1}
+
+    cuentas.avisar_consumo(avisar)
+    assert cuentas.vinculada is (cambio != "desvincular")
+    assert cuentas.pide_password is (cambio == "desvincular")
+
+
+def test_el_bucle_de_consumo_sigue_vivo_tras_un_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    esperas: list[float] = []
+
+    async def dormir(s: float) -> None:
+        esperas.append(s)
+        if len(esperas) == 3:
+            raise asyncio.CancelledError
+
+    class SinAcceso:
+        def avisar_consumo(self, avisar: Any) -> bool:
+            return False
+
+    monkeypatch.setattr(cli.asyncio, "sleep", dormir)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(cli._bucle_consumo(SinAcceso(), type("P", (), {"avisar": None})))
+    assert esperas == [3600, 86400, 86400]

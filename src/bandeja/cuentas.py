@@ -350,16 +350,21 @@ class Cuentas:
             raise ErrorCuenta(502, i18n.t(SIN_SERVICIO))
         return r
 
-    def avisar_consumo(self, avisar: Callable[[dict[str, Any]], Any]) -> bool:
+    def avisar_consumo(self, avisar: Callable[[dict[str, Any]], dict[str, int]]) -> bool:
         """Un aviso al día si el acceso por la web del servicio se acerca a su tope gratuito.
-        Devuelve False si el servicio no lleva esa cuenta a este equipo: no se pregunta más."""
+        Devuelve False si el servicio no lleva esa cuenta a este equipo. El día avisado se apunta
+        aparte: reescribir `cuenta.json` tras la red podría deshacer una desvinculación."""
         r = self.consumo()
         if r is None:
             return not self.vinculada
-        d = self._leer()
         dia = str(r.get("dia") or "")
-        if d and r.get("aviso") is True and d.get("avisoConsumo") != dia:
-            avisar(
+        marca = self.ruta.with_name("aviso-consumo")
+        try:
+            avisado = marca.read_text(encoding="utf-8")
+        except OSError:
+            avisado = ""
+        if self._leer() and r.get("aviso") is True and avisado != dia:
+            llegado = avisar(
                 {
                     "title": i18n.t("Cerca del tope diario"),
                     "body": i18n.t(
@@ -369,7 +374,8 @@ class Cuentas:
                     "tag": "sb-consumo",
                 }
             )
-            self._guardar({**d, "avisoConsumo": dia})
+            if llegado.get("enviados"):  # sin móvil suscrito o con el push caído, a la siguiente
+                marca.write_text(dia, encoding="utf-8")
         return True
 
     def ajustar(self, pedir_password: bool) -> None:
