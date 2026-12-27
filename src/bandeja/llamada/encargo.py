@@ -19,6 +19,7 @@ dentro de la tarea: el modelo de datos del tablero no cambia. Quien mida minutos
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 from datetime import datetime
 from typing import Any
@@ -26,7 +27,9 @@ from typing import Any
 from bandeja import areas, bandeja, sesiones
 from bandeja.linea import entrada, iso
 from bandeja.llamada.ganchos import FUENTE_VOZ_POR_DEFECTO
-from bandeja.store import Store, VersionConflict
+from bandeja.store import Doc, Store, VersionConflict
+
+log = logging.getLogger(__name__)
 
 COLECCION_VOZ = "voz_encargos"  # segundos de llamada por encargo (no es el modelo de `tasks`)
 TOPE_VOZ_S = 900  # un tramo de llamada cuenta como mucho 15 min
@@ -151,33 +154,63 @@ def _cancelar(store: Store, tarea: str, ahora: datetime) -> None:
         )
 
 
+def _como_nacio(doc: Doc) -> bool:
+    """La tarea de un encargo por voz que nadie ha vuelto a escribir. Los datos pueden venir de
+    cualquier mano (`bandeja tablero update`): se mira el tipo antes de usarlos."""
+    t = doc["data"]
+    etiquetas, historial, ultima = t.get("labels"), t.get("timeline"), t.get("lastAction")
+    return (
+        doc["version"] == 1
+        and isinstance(etiquetas, list)
+        and "Voz" in etiquetas
+        and isinstance(historial, list)
+        and len(historial) == 1
+        and isinstance(historial[0], dict)
+        and historial[0].get("by") == "voz"
+        and isinstance(ultima, dict)
+        and ultima.get("by") == "voz"
+        and not t.get("lane")
+        and not t.get("deliverable")
+    )
+
+
 def soltar_sin_agente(store: Store, ahora: datetime) -> list[str]:
     """Al arrancar: un apagón entre crear la tarea de un encargo y guardar su run la deja en
-    `running` sin nadie que la haga. La que sigue tal cual nació y no tiene ningún run queda libre
-    (`frontier`), la misma tarea: otro la toma y no se crea otra. Devuelve sus ids."""
+    `running` sin nadie que la haga. La que sigue tal cual nació, sin conversación empezada ni
+    ningún run, queda libre (`frontier`), la misma tarea: otro la toma y no se crea otra.
+    Devuelve sus ids. Una tarea que falla se apunta en el registro y no para a las demás."""
+    cortadas: dict[str, Doc] = {}
+    for doc in store.query("tasks", [("status", "==", "running")]):
+        try:
+            if _como_nacio(doc):
+                cortadas[doc["id"]] = doc
+        except Exception:
+            log.exception("%s: no se pudo mirar si su encargo se cortó", doc["id"])
+    if not cortadas:
+        return []
+    # De una vez para todas: los runs son miles y no se recorren una vez por encargo.
+    con_agente: set[str] = set()
+    suyas: dict[str, str] = {}  # conversación → tarea
+    for s in store.query("sessions", [("task", "in", list(cortadas))]):
+        suyas[s["id"]] = str(s["data"]["task"])
+        if s["data"].get("started"):  # empezó aunque su run ya no esté
+            con_agente.add(suyas[s["id"]])
+    for r in store.query("runs", [], sin=("steps",)):
+        con_agente.add(str(r["data"].get("tarea")))
+        con_agente.add(suyas.get(str(r["data"].get("session")), ""))
     at = iso(ahora)
     sueltas = []
-    for doc in store.query("tasks", [("status", "==", "running")]):
-        t = doc["data"]
-        historial = t.get("timeline") or []
-        intacta = (
-            "Voz" in (t.get("labels") or [])
-            and len(historial) == 1
-            and historial[0].get("by") == "voz"
-            and (t.get("lastAction") or {}).get("by") == "voz"
-            and not t.get("lane")
-            and not t.get("deliverable")
-        )
-        if not intacta or store.query("runs", [("tarea", "==", doc["id"])], sin=("steps",)):
+    for tid, doc in cortadas.items():
+        if tid in con_agente:
             continue
-        with contextlib.suppress(VersionConflict):
+        try:
             store.update(
                 "tasks",
-                doc["id"],
+                tid,
                 {
                     "status": "frontier",
                     "updatedAt": at,
-                    "timeline": [*historial, entrada(at, "frontier", "reinicio")],
+                    "timeline": [*doc["data"]["timeline"], entrada(at, "frontier", "reinicio")],
                     "lastAction": {
                         "at": at,
                         "by": "reinicio",
@@ -186,7 +219,11 @@ def soltar_sin_agente(store: Store, ahora: datetime) -> list[str]:
                 },
                 doc["version"],
             )
-            sueltas.append(doc["id"])
+            sueltas.append(tid)
+        except VersionConflict:
+            pass  # alguien la ha escrito mientras tanto: ya no está como nació
+        except Exception:
+            log.exception("%s: no se pudo dejar libre su encargo cortado", tid)
     return sueltas
 
 

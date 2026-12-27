@@ -3647,8 +3647,11 @@ class Runner:
         # Aquí y no arriba: `encargo` lleva a `bandeja` y `automaticas`, que importan este módulo.
         from bandeja.llamada.encargo import soltar_sin_agente
 
-        if sueltas := soltar_sin_agente(self.store, datetime.now(UTC)):
-            log.warning("encargos por voz cortados antes de lanzarse, ya libres: %s", sueltas)
+        try:
+            if sueltas := soltar_sin_agente(self.store, datetime.now(UTC)):
+                log.warning("encargos por voz cortados antes de lanzarse, ya libres: %s", sueltas)
+        except Exception:  # recoger encargos cortados nunca vale más que arrancar
+            log.exception("no se pudieron recoger los encargos cortados")
         return n
 
     def _reanudar_cortes_recientes(self) -> int:
