@@ -2399,6 +2399,8 @@
     ? `Codex trabajará en el repo de ${nombreScope(scope)}. ${LIMITES_CODEX}`
     : !scope && (motorDe(modelo) === "codex" || (!modelo && S.codexPorDefecto))
     ? "Codex contestará sin cargar ningún proyecto: solo lee lo que adjuntes; no cambia ficheros ni usa internet."
+    : scope && motorDe(modelo) === "opencode"
+    ? /*tr*/`${modeloYProveedor(modelo)} trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
     : scope
     ? `Claude trabajará en el repo de ${nombreScope(scope)}, con su contexto y sus reglas.`
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
@@ -2418,10 +2420,11 @@
       tarea ? h("button", { class: "tlink", type: "button", "data-open": tarea.id }, "Ver tarea") : null);
     turnosC.append(h("div", { class: "empty" }, ext ? ext.ext.vacio : tarea
       ? `Lo que escribas lo recibe quien lleva ${tarea.id} (${tarea.titulo || ""}), con el contexto de la tarea.`
-      : textoNueva(n.scope, n.model)));
+      : textoNueva(n.scope, n.model || deNivel(n))));
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
       const ids = adjuntos.map((a) => a.id);
-      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model ? { model: n.model } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
+      if (!ext && !tarea) await Promise.race([cuotasAlDia(n), dormir(2500)]); // sin red, sale con lo último sabido
+      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
@@ -2450,7 +2453,7 @@
     const actual = zonaComponer.querySelector(".c-empresas");
     if (actual) actual.replaceWith(selectorEmpresa(n));
     const vacio = turnosC.querySelector(".empty");
-    if (vacio) vacio.textContent = textoNueva(id, n.model);
+    if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
     pintarAyuda();
     const op = zonaComponer.querySelector(".c-opciones");
     if (op) op.replaceWith(opcionesChat());
@@ -2467,7 +2470,7 @@
         }
           const vacio = turnosC.querySelector(".empty");
           if (!n.scope && motorDe(n.model) === "opencode") n.model = null;
-          if (vacio) vacio.textContent = textoNueva(n.scope, n.model);
+          if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
           pintarAyuda();
           const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
           if (op) op.replaceWith(opcionesChat());
@@ -2844,7 +2847,7 @@
   function modeloDeCaja() {
     const sid = S.chat.sesion, n = S.chat.nueva;
     return sid ? modeloEfectivo((sesion(sid) || {}).data || {})
-      : (n && n.model) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n && n.scope));
+      : (n && (n.model || deNivel(n))) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n && n.scope));
   }
   // La caja nombra a quien va a contestar; fuera de Claude y Codex, a nadie.
   function ayudaDeCaja() {
@@ -3180,7 +3183,7 @@
   // La lista es la misma que la de Ajustes: agrupada por proveedor y por cómo se paga.
   const ACCESOS = { suscripcion: "Incluido en tu suscripción", api: "API · pago por uso", local: "En tu equipo" };
   const ESFUERZOS = { none: "Sin pensar", minimal: "Mínimo", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto", max: "Máximo" };
-  let catalogo = null, notas = {}, catalogoEn = 0, catalogoPide = null;
+  let catalogo = null, notas = {}, niveles = [], catalogoEn = 0, catalogoPide = null;
   let rotularModelo = null; // el botón cerrado también dice el esfuerzo, que necesita el catálogo
   const NIVELES_CLAUDE = ["low", "medium", "high", "xhigh", "max"]; // los de siempre, sin catálogo
   const fichaDe = (ref) => (catalogo || []).flatMap((g) => g.modelos).find((m) => m.ref === ref)
@@ -3188,7 +3191,7 @@
   function cargarCatalogo() {
     if (catalogo && Date.now() - catalogoEn < 15000) return Promise.resolve(catalogo);
     catalogoPide = catalogoPide || api("/api/modelos/catalogo")
-      .then((r) => { catalogo = r.grupos; notas = r.notas || {}; catalogoEn = Date.now(); if (rotularModelo) rotularModelo(); return catalogo; })
+      .then((r) => { catalogo = r.grupos; notas = r.notas || {}; niveles = r.niveles || []; catalogoEn = Date.now(); if (rotularModelo) rotularModelo(); repintarNueva(); return catalogo; })
       // Sin catálogo (sin red con el PC o un núcleo anterior), los de Claude de siempre.
       .catch(() => catalogo || [{ id: "claude", nombre: "Claude", acceso: "suscripcion", nota: "No se pudieron leer los demás proveedores.", modelos: S.modelos.filter((m) => !proveedorDe(m)).map((m) => ({ ref: m, nombre: nombreModelo(m), detalle: "", esfuerzos: NIVELES_CLAUDE })) }])
       .finally(() => { catalogoPide = null; });
@@ -3204,7 +3207,23 @@
   }
   // Solo si ese modelo lo admite hoy: un nivel que ya no existe haría fallar el mensaje.
   const esfuerzoInicial = (ref) => { const e = esfuerzosGuardados()[ref], f = fichaDe(ref); return e && f && (f.esfuerzos || []).includes(e) ? e : ""; };
-  const modeloDeNueva = (n) => n.model || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
+  // El último nivel elegido en la curva: una conversación nueva empieza por la suscripción que toque hoy.
+  const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel") || ""; } catch (_) { return ""; } };
+  function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel", id); else localStorage.removeItem("sb.nivel"); } catch (_) { /* sin almacenamiento */ } }
+  // Sin proyecto no va OpenCode (la misma regla que `porQueNo`).
+  const deNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || "";
+  // Lo que dice quién va a contestar cambia si al llegar las cuotas toca otra suscripción.
+  function repintarNueva() {
+    const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
+    if (!n || S.chat.sesion || n.tarea || n.ext || !nivelGuardado()) return;
+    if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    pintarAyuda();
+  }
+  // Con un nivel recordado, las cuotas no pueden ser de hace horas ni faltar al enviar.
+  const CUOTAS_MS = 5 * 60e3;
+  const cuotasAlDia = (n) => (n.model || n.tarea || n.ext || !nivelGuardado() || (niveles.length && Date.now() - catalogoEn < CUOTAS_MS)
+    ? Promise.resolve() : cargarCatalogo().catch(() => null));
+  const modeloDeNueva = (n) => n.model || deNivel(n) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
   const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoInicial(m); return e ? { effort: { [m]: e } } : {}; };
 
   // El que de verdad contesta: si la conversación va por una lista de Ajustes, su primero.
@@ -3227,6 +3246,7 @@
       if ((ses.started || motor) && suyo !== motor) return "Esta conversación ya empezó con otro motor: abre una nueva.";
       return "";
     };
+    if (!sid) cuotasAlDia(n);
     let botones = [], grafico = null, pintado = "";
     const caja = h("div", { class: "c-modelos" });
     const zonaEsfuerzo = h("div", { class: "c-esfuerzo" });
@@ -3240,6 +3260,7 @@
         b.querySelector(".c-niv").textContent = e ? ESFUERZOS[e] : "";
       }
       pintarEsfuerzo(a);
+      pintarCurva();
       const t = caja.closest(".c-opciones");
       if (t) t.querySelector(".c-opciones-t").textContent = nombre();
     };
@@ -3258,20 +3279,28 @@
       guardarEsfuerzo(ref, nivel);
       pintar();
     }
-    const elegir = async (m) => {
-      if (m === actual() && (sid || n.model)) return; // en una nueva, tocar el de serie lo fija
+    const elegir = async (m, nivel = "") => {
+      if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
+      if (m === actual() && (sid || n.model)) { pintarCurva(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
         const e = nivelDe(m) ? "" : esfuerzoInicial(m);
         await cambiarSesion(sid, { model: m, ...(e ? { effort: { [m]: e } } : {}) });
       } else {
         n.model = m;
         const vacio = turnosC.querySelector(".empty");
-        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model);
+        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
         pintarAyuda();
       }
       pintar();
       if (grafico) grafico.elegir({ proveedor: "chat", modelo: actual() });
     };
+    // La curva de tres niveles: lo primero que se ve. Lo demás queda en «Elegir un modelo concreto».
+    const zonaCurva = h("div", { class: "c-niveles" });
+    let concreto = false;
+    function pintarCurva() {
+      if (!window.SBNiveles) return;
+      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (o.grupo === "claude" ? nombreModelo(o.ref) : o.nombre), elegir, h });
+    }
     // Calidad frente a gasto de lo que va en una suscripción. Lo de pago por uso y lo local no gastan cuota: solo en la lista.
     const puntos = (grupos) => {
       const vistos = new Set(), a = actual(), out = [];
@@ -3292,7 +3321,7 @@
       return out.map((m) => ({ ...m, enFrontera: f.has(m.id) }));
     };
     const llenar = (grupos) => {
-      const firma = JSON.stringify([grupos, sid ? [datos().started, datos().motor, datos().scope] : n.scope]);
+      const firma = JSON.stringify([grupos, niveles, sid ? [datos().started, datos().motor, datos().scope] : n.scope]);
       if (firma === pintado) { pintar(); return; } // nada nuevo: no se mueve lo que se está mirando
       pintado = firma;
       if (grafico) { grafico.destruir(); grafico = null; }
@@ -3319,8 +3348,13 @@
       }
       poner(lista, ...hijos);
       const ms = window.SBPareto ? puntos(grupos) : [], sitio = h("div", { class: "c-pareto" });
-      poner(caja, ms.length > 1 ? sitio : null, zonaEsfuerzo, lista);
-      if (ms.length > 1) grafico = window.SBPareto.montar(sitio, { grafico: "chat", proveedor: "chat", datos: { mejor: "alto", modelos: ms, ...notas }, elegido: { proveedor: "chat", modelo: a }, alElegir: (id) => elegir(id) });
+      const hayCurva = window.SBNiveles && niveles.some((x) => x.opciones.length);
+      const detalle = [ms.length > 1 ? sitio : null, zonaEsfuerzo, lista];
+      const montarGrafico = () => { if (ms.length > 1 && !grafico) grafico = window.SBPareto.montar(sitio, { grafico: "chat", proveedor: "chat", datos: { mejor: "alto", modelos: ms, ...notas }, elegido: { proveedor: "chat", modelo: actual() }, alElegir: (id) => elegir(id) }); };
+      if (hayCurva) {
+        poner(caja, zonaCurva, h("details", { class: "c-concreto", open: concreto ? "" : null, ontoggle: (ev) => { concreto = ev.currentTarget.open; if (concreto) montarGrafico(); } },
+          h("summary", {}, "Elegir un modelo concreto"), ...detalle.filter(Boolean)));
+      } else { poner(caja, ...detalle); montarGrafico(); }
       pintar();
     };
     rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) t.querySelector(".c-opciones-t").textContent = nombre(); };
@@ -3334,7 +3368,7 @@
       pintar: refrescar,
       nombre,
       el: h("div", { class: "c-opc" },
-        h("span", { class: "c-opc-t" }, h("b", {}, "Modelo"), h("small", {}, sid ? "Vale desde el siguiente mensaje. × = cuota frente a Sonnet" : "Con el que empieza la conversación. × = cuota frente a Sonnet")),
+        h("span", { class: "c-opc-t" }, h("b", {}, "Calidad y gasto"), sid ? h("small", {}, "Vale desde el siguiente mensaje.") : null),
         caja),
     };
   }
