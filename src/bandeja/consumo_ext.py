@@ -29,7 +29,7 @@ from bandeja import consumo_informe as ci
 from bandeja import consumo_semanal as semanal
 from bandeja.extensiones import Extension, Nucleo, Trabajo, Vista
 from bandeja.i18n import web as i18n_web
-from bandeja.reparto import Reparto
+from bandeja.reparto import Reparto, compartido
 
 if TYPE_CHECKING:
     from bandeja.config import Config
@@ -103,8 +103,7 @@ def rutas_de(
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     assert n.protegido, "Nucleo sin ayudas de rutas"
-    reparto = Reparto(n.store, lambda: ci.opciones_de(n.cfg))
-    return rutas_de(n.protegido, reparto, lambda: n.cfg.data_dir / ci.CARPETA)
+    return rutas_de(n.protegido, compartido(n.store, n.cfg), lambda: n.cfg.data_dir / ci.CARPETA)
 
 
 _DE_FONDO: set[asyncio.Task[None]] = set()

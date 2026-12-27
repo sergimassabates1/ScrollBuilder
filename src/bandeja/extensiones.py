@@ -253,6 +253,16 @@ class Concurrencia:
 
 
 @dataclass(frozen=True)
+class Semana:
+    """La semana de la suscripción por proyecto (`bandeja.directo_semana`)."""
+
+    # Lo que devuelve `GET /api/directo/semana`; `{}`, no sale
+    ver: Callable[[Nucleo, datetime], dict[str, Any]]
+    # `(nucleo, proyecto, % o None, ahora)`; ValueError si no vale
+    guardar: Callable[[Nucleo, str, float | None, datetime], object]
+
+
+@dataclass(frozen=True)
 class Directo:
     """Lo propio de una instalación en «En directo» (`bandeja.directo`); lo que no dé queda como en
     el paquete."""
@@ -268,6 +278,8 @@ class Directo:
     mandos: Mandos | None = None
     # Las tareas a la vez; None, las de las tareas automáticas del paquete.
     concurrencia: Concurrencia | None = None
+    # El gasto y el límite de cada proyecto, en % de la semana; None, los del paquete.
+    semana: Semana | None = None
 
 
 @dataclass

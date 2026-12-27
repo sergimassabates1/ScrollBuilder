@@ -30,6 +30,7 @@ const [base, carpeta, caso] = process.argv.slice(3);
   const etiqueta = () => p.locator(`${C} .c-opciones-t`).innerText();
   const eligeOtro = async () => {
     await p.click(`${C} .c-opciones summary`);
+    await p.click(`${C} .c-concreto:not([open]) > summary`, { timeout: 5000 }).catch(() => null);
     const m = p.locator(`${C} .c-modelos [data-modelo]:not(.on):not([disabled])`).first();
     await m.waitFor();
     const ref = await m.getAttribute("data-modelo");

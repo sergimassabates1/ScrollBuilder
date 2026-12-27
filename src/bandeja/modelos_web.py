@@ -6,7 +6,8 @@ Van aparte de `app.py`, como las de Aprendizajes; la vista es `web/ajustes-model
   (`porDefecto`), la propuesta inicial y la versión.
   `proyectos` lo escribe `proyectos_web.py`.
 - `GET /api/modelos/catalogo`: los modelos que se pueden elegir en una conversación, agrupados por
-  proveedor y con su acceso (`suscripcion`, `api` o `local`). `?refrescar=1` salta la caché.
+  proveedor y con su acceso (`suscripcion`, `api` o `local`), y los `niveles` con la suscripción
+  que conviene gastar en cada uno (`niveles.py`). `?refrescar=1` salta la caché.
 - `PUT /api/modelos`: `{if_version, …}` con `orden: {tipo: [principal, secundaria]}` (la vista),
   `cambios: {tipo: modelo}` (solo el de Claude) o `quitarProyectos: true`; devuelve lo que el GET.
 """
@@ -22,7 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import codex, i18n, modelos, opencode, pareto
+from bandeja import codex, i18n, modelos, niveles, opencode, pareto
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -218,6 +219,7 @@ def rutas(
     claude: Sequence[str],
     claves: opencode.Claves,
     catalogo: opencode.Catalogo,
+    cuotas: Callable[[], dict[str, Any]],
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
     version: Callable[[dict[str, Any]], int],
@@ -243,9 +245,11 @@ def rutas(
     @protegido(False)
     async def elegibles(request: Request) -> Response:
         refrescar = request.query_params.get("refrescar") == "1"
-        return JSONResponse(
-            await asyncio.to_thread(catalogo_de_chat, claude, claves, catalogo, refrescar=refrescar)
+        cat = await asyncio.to_thread(
+            catalogo_de_chat, claude, claves, catalogo, refrescar=refrescar
         )
+        subs = await asyncio.to_thread(cuotas)
+        return JSONResponse({**cat, "niveles": niveles.calcular(cat["grupos"], subs)})
 
     return [
         Route("/api/modelos/catalogo", elegibles),

@@ -7,7 +7,7 @@
 (function () {
   const { api, h, avisoBreve } = BandejaExt;
   const dentro = () => !window.SBN || typeof window.SBN.dentro !== "function" || window.SBN.dentro();
-  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, proy: null, pide: null, guardando: false };
+  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, proy: null, pide: null, guardando: false, abierto: false, boton: null };
 
   const MODOS = [
     { id: "encendido", texto: "Encendido", ayuda: "Las tareas listas empiezan solas.", ayudaCrea: "Se crean y empiezan tareas solas." },
@@ -76,6 +76,7 @@
   function pintar() {
     if (!S.nodo) return;
     if (!S.proyectos.length) { S.nodo.replaceChildren(); S.nodo.hidden = true; return; }
+    plegar();
     S.nodo.hidden = false;
     const actual = MODOS.find((m) => m.id === S.modo) || MODOS[0];
     const seg = h("div", { class: `dx-ap-seg m-${S.modo}`, role: "radiogroup", "aria-label": "Automode" },
@@ -103,13 +104,35 @@
     S.nodo.replaceChildren(h("div", { class: `dx-ap m-${S.modo}`, "aria-label": "Automode: tareas automáticas" },
       h("span", { class: "dx-ap-t" }, "Automode"), h("p", { class: "dx-ap-n", role: "status" }, (S.crea && actual.ayudaCrea) || actual.ayuda), seg, window.SBN_CONC ? null : S.proy)); // sin franja que los acoja, los proyectos van aquí
     colocar();
+    if (window.SBN_HILO) window.SBN_HILO.pintar();
+  }
+  // Con «El hilo» a la vista (directo-hilo.js), el mando va plegado en su esquina: un punto de estado que lo abre.
+  // Apagado se queda abierto: nadie tiene que buscar por qué no arranca nada.
+  function plegar() {
+    if (!window.SBN_HILO) return;
+    if (!S.boton) {
+      S.boton = h("button", { type: "button" }, h("i", { "aria-hidden": "true" }), "Automode");
+      S.boton.addEventListener("click", () => {
+        S.abierto = !S.abierto; plegar();
+        if (S.modo !== "encendido") { const b = S.nodo.querySelector(".dx-ap-b.on"); if (b) b.focus(); } // ya está a la vista: lleva a él
+      });
+      window.SBN_HILO.ponerModo(S.boton);
+    }
+    const actual = MODOS.find((m) => m.id === S.modo) || MODOS[0], ver = S.abierto || S.modo !== "encendido";
+    S.boton.className = `hilo-modo m-${S.modo}`;
+    S.boton.title = `Automode: ${actual.texto}`;
+    S.boton.setAttribute("aria-label", S.boton.title);
+    S.boton.setAttribute("aria-expanded", String(ver));
+    S.nodo.classList.toggle("plegado", !ver);
   }
   // Los proyectos, en el pliegue de los límites; lo llama también la franja al montarse (los dos scripts llegan en cualquier orden).
   function colocar() {
     const hueco = window.SBN_CONC && window.SBN_CONC.huecoProyectos && window.SBN_CONC.huecoProyectos();
     if (hueco && S.proy && S.proy.parentNode !== hueco) hueco.replaceChildren(S.proy);
   }
-  window.SBN_BLOQUEOS = { colocar };
+  // `bloqueado(id)`: null si ese proyecto no se puede parar desde aquí (o lo para el Automode).
+  const bloqueado = (id) => (S.modo !== "encendido" || !S.proyectos.some((p) => p.id === id) ? null : S.scopes.has(id));
+  window.SBN_BLOQUEOS = { colocar, bloqueado, alternar: alternarProyecto };
 
   BandejaExt.seccion("directo", {
     id: "bloqueos",

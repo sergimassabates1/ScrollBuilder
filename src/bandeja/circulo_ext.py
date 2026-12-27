@@ -101,9 +101,14 @@ def extension(cfg: Config) -> Extension:
             circulo_historia.guardar_foto, n.store, ahora, circulo.calcular
         )
 
+    async def al_dia(n: Nucleo, ahora: datetime) -> bool:
+        from bandeja import directo_semana  # llega hasta el lanzador, que importa las extensiones
+
+        return await asyncio.to_thread(directo_semana.poner_al_dia, n, ahora)
+
     return Extension(
         nombre=NOMBRE,
-        trabajos=(Trabajo("foto", fotografiar),),
+        trabajos=(Trabajo("foto", fotografiar), Trabajo("limites", al_dia)),
         rutas=rutas,
         vistas=(Vista("circulo", i18n.t("Círculo y límites"), "circulo.js", css=("circulo.css",)),),
         estaticos=WEB,
