@@ -166,8 +166,8 @@ def _pedir(
         resultado = msg.get("result")
         if isinstance(resultado, dict):
             return resultado
-        raise _RechazoCodex(f"codex rechazó {metodo}")
-    raise TimeoutError(f"codex no contestó a {metodo}")
+        raise _RechazoCodex(i18n.t("codex rechazó {0}").format(metodo))
+    raise TimeoutError(i18n.t("codex no contestó a {0}").format(metodo))
 
 
 def _ventanas_codex(limites: Any) -> list[dict[str, Any]]:
@@ -354,11 +354,11 @@ class Suscripciones:
         try:
             r = leer()
         except (OSError, ValueError) as exc:
-            log.warning("no se pudo leer el uso de %s: %s", sid, exc)
+            log.warning(i18n.t("no se pudo leer el uso de %s: %s"), sid, exc)
             c.error = str(exc) if sid == "opencode-go" else i18n.t("no se pudo leer el uso")
             return
         except Exception:
-            log.exception("fallo al leer el uso de %s", sid)
+            log.exception(i18n.t("fallo al leer el uso de %s"), sid)
             c.error = i18n.t("no se pudo leer el uso")
             return
         if r is None:
@@ -378,7 +378,7 @@ class Suscripciones:
             if self._cache.get(sid) is c:  # con la clave cambiada, esta lectura ya es vieja
                 self._apuntar(sid, ahora, r["ventanas"], c.cuenta)
         except Exception:
-            log.warning("no se pudo guardar el histórico de %s", sid, exc_info=True)
+            log.warning(i18n.t("no se pudo guardar el histórico de %s"), sid, exc_info=True)
 
     def _apuntar(
         self, sid: str, at: str, ventanas: list[dict[str, Any]], cuenta: str | None

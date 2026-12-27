@@ -107,11 +107,11 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   const dos = (n) => String(n).padStart(2, "0");
   const iso = (d) => d.getFullYear() + "-" + dos(d.getMonth() + 1) + "-" + dos(d.getDate());
   const mover = (f, n) => { const d = new Date(f + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
-  const euros = (n) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " €";
+  const euros = (n) => n.toLocaleString(/*tr*/"es-ES", { maximumFractionDigits: 2 }) + " €";
   const texto = (v) => String(v == null ? "" : v).trim().slice(0, 80);
   const llano = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const TOPE = 230000; // el sitio de un plugin es de 256 KB
-  let D = { citas: [], oidas: {} }, dia = iso(new Date()), editando = null, original = null, abierta = "", cual = "hoy", cargado = false, reloj = 0;
+  let D = { citas: [], oidas: {} }, dia = iso(new Date()), editando = null, original = null, abierta = "", cual = /*id*/"hoy", cargado = false, reloj = 0;
 
   function el(tag, clase, contenido) {
     const n = document.createElement(tag);
@@ -147,7 +147,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       if (JSON.stringify(D) !== antes) pintar();
       return true;
     }).catch(async () => {
-      avisar("No se ha podido guardar. Vuelve a intentarlo.");
+      avisar(/*tr*/"No se ha podido guardar. Vuelve a intentarlo.");
       try { D = sano(await window.bandeja.leer()); pintar(); } catch (_) { /* sin conexión: se ve lo último leído */ }
       return false;
     });
@@ -181,11 +181,11 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   // De quién son las citas dudosas: hasta tres nombres, y cuántas quedan sin nombrar.
   function avisoDudas(dudas) {
     const unos = new Map(dudas.filter(Boolean).map((n) => [llano(n), n])), nombres = [...unos.values()].slice(0, 3);
-    if (!nombres.length) return dudas.length === 1 ? "Una cita del chat no ha quedado clara: revísala." : `${dudas.length} citas del chat no han quedado claras: revísalas.`;
-    if (dudas.length === 1) return `La cita de ${nombres[0]} no ha quedado clara: revísala.`;
+    if (!nombres.length) return dudas.length === 1 ? /*tr*/"Una cita del chat no ha quedado clara: revísala." : /*tr*/`${dudas.length} citas del chat no han quedado claras: revísalas.`;
+    if (dudas.length === 1) return /*tr*/`La cita de ${nombres[0]} no ha quedado clara: revísala.`;
     const nombradas = new Set(nombres.map(llano)), resto = dudas.filter((n) => !nombradas.has(llano(n))).length;
-    const quien = nombres.join(", ") + (resto ? ` y ${resto} más` : "");
-    return `Revisa las citas de ${quien}: no han quedado claras.`;
+    const quien = nombres.join(", ") + (resto ? /*tr*/` y ${resto} más` : "");
+    return /*tr*/`Revisa las citas de ${quien}: no han quedado claras.`;
   }
   function oir(entregas) {
     let nuevas = 0, cambia = false;
@@ -239,8 +239,8 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       D.oidas[e.id] = [e.cuando, ...llegan.map(clave)]; cambia = true;
     }
     if (dudas.length) avisar(avisoDudas(dudas));
-    else if (quitadas.length) avisar("Ya se había quitado y no se ha vuelto a apuntar: " + quitadas.join(", ") + ".");
-    else if (nuevas) avisar(nuevas === 1 ? "Una cita apuntada desde el chat." : nuevas + " citas apuntadas desde el chat.");
+    else if (quitadas.length) avisar(/*tr*/"Ya se había quitado y no se ha vuelto a apuntar: " + quitadas.join(", ") + ".");
+    else if (nuevas) avisar(nuevas === 1 ? /*tr*/"Una cita apuntada desde el chat." : nuevas + /*tr*/" citas apuntadas desde el chat.");
     if (!cambia) return false;
     // Solo se recuerdan las que aún pueden volver.
     const vivas = new Set(entregas.map((e) => e.id));
@@ -249,24 +249,24 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   }
   // Del formulario solo cuenta lo que se cambió en él: lo demás pudo cambiarlo Claude mientras estaba abierto.
   function editar(x, antes, c) {
-    for (const k of [...OIDOS, "fecha", "hora"]) if (c[k] !== antes[k]) x[k] = c[k];
+    for (const k of [...OIDOS, "fecha", /*id*/"hora"]) if (c[k] !== antes[k]) x[k] = c[k];
     x.mano = true;
   }
   const orden = (a, b) => (a.fecha + a.hora < b.fecha + b.hora ? -1 : 1);
 
   function pintar() {
     const hoy = iso(new Date()), ya = dos(new Date().getHours()) + ":" + dos(new Date().getMinutes());
-    $("titulo").textContent = new Date(dia + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+    $("titulo").textContent = new Date(dia + "T12:00:00").toLocaleDateString(/*tr*/"es-ES", { weekday: "long", day: "numeric", month: "long" });
     const cs = D.citas.filter((c) => c.fecha === dia).sort(orden);
     const suma = (cobrada) => euros(cs.filter((c) => c.cobrada === cobrada).reduce((n, c) => n + c.importe, 0));
     const prox = D.citas.filter((c) => !c.cobrada && c.fecha === hoy && c.hora >= ya).sort(orden)[0];
     $("c-caja").textContent = suma(true);
     $("c-falta").textContent = suma(false);
     $("c-prox").textContent = prox ? prox.hora : "–";
-    $("nada").hidden = !cargado || cs.length > 0;
-    $("lista").hidden = !cs.length;
-    $("lista").replaceChildren(...cs.map((c) => {
-      const li = el("li", (c.cobrada ? "ok" : "") + (c === prox ? " ya" : "")), q = el("button", "quien");
+    $(/*id*/"nada").hidden = !cargado || cs.length > 0;
+    $(/*id*/"lista").hidden = !cs.length;
+    $(/*id*/"lista").replaceChildren(...cs.map((c) => {
+      const li = el("li", (c.cobrada ? "ok" : "") + (c === prox ? /*id*/" ya" : "")), q = el("button", "quien");
       const boton = (nombre, hacer, clase) => {
         const n = el("button", clase || "", nombre);
         n.setAttribute("aria-label", nombre + ": " + c.cliente + ", " + c.hora);
@@ -275,18 +275,18 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       };
       const cobrar = (si) => () => { abierta = ""; cambiar(() => { const x = de(c.id); if (!x) return false; x.cobrada = si; return true; }); };
       const nombre = el("span");
-      nombre.append(el("b", "", c.cliente), el("small", "", c.servicio || "Sin servicio"));
+      nombre.append(el("b", "", c.cliente), el("small", "", c.servicio || /*tr*/"Sin servicio"));
       q.append(el("span", "h", c.hora), nombre);
       q.setAttribute("aria-expanded", String(abierta === c.id));
       q.onclick = () => { abierta = abierta === c.id ? "" : c.id; pintar(); };
-      li.append(q, el("span", "e", euros(c.importe)), c.cobrada ? el("span", "cobrada", "Cobrada") : boton("Cobrar", cobrar(true), "cobrar"));
+      li.append(q, el("span", "e", euros(c.importe)), c.cobrada ? el("span", "cobrada", /*tr*/"Cobrada") : boton(/*tr*/"Cobrar", cobrar(true), "cobrar"));
       if (abierta === c.id) {
         const acc = el("div", "acc");
-        if (c.cobrada) acc.append(boton("Deshacer cobro", cobrar(false)));
-        acc.append(boton("Cambiar", () => abrir(c)), boton("Quitar", () => {
+        if (c.cobrada) acc.append(boton(/*tr*/"Deshacer cobro", cobrar(false)));
+        acc.append(boton(/*tr*/"Cambiar", () => abrir(c)), boton(/*tr*/"Quitar", () => {
           cambiar(() => {
             D.citas = D.citas.filter((x) => x.id !== c.id);
-            avisar("Cita de " + c.cliente + " quitada.", () => cambiar(() => { if (!de(c.id)) D.citas.push(c); }));
+            avisar(/*tr*/"Cita de " + c.cliente + /*tr*/" quitada.", () => cambiar(() => { if (!de(c.id)) D.citas.push(c); }));
           });
         }));
         li.append(acc);
@@ -305,12 +305,12 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       if (c.fecha > hoy && (!x.sig || c.fecha < x.sig)) x.sig = c.fecha;
       m.set(k, x);
     }
-    const todos = [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")), q = llano($("q").value.trim());
-    const corta = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    const todos = [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, /*id*/"es")), q = llano($("q").value.trim());
+    const corta = (f) => new Date(f + "T12:00:00").toLocaleDateString(/*tr*/"es-ES", { day: "numeric", month: "short" });
     $("conocidos").replaceChildren(...todos.slice(0, 300).map((x) => { const o = el("option"); o.value = x.nombre; return o; }));
     $("clientes").replaceChildren(...todos.filter((x) => llano(x.nombre).includes(q)).map((x) => {
       const li = el("li"), d = el("div");
-      d.append(el("b", "", x.nombre), el("small", "", [x.sig ? "Próxima: " + corta(x.sig) : "", x.ultima ? "Última: " + corta(x.ultima) : ""].filter(Boolean).join(" · ")));
+      d.append(el("b", "", x.nombre), el("small", "", [x.sig ? /*tr*/"Próxima: " + corta(x.sig) : "", x.ultima ? /*tr*/"Última: " + corta(x.ultima) : ""].filter(Boolean).join(" · ")));
       li.append(el("span", "h", x.veces + "×"), d, el("span", "e", euros(x.total)));
       return li;
     }));
@@ -324,20 +324,20 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     campo("cliente").value = c ? c.cliente : "";
     campo("servicio").value = c ? c.servicio : "";
     campo("fecha").value = c ? c.fecha : dia;
-    campo("hora").value = c ? c.hora : "";
+    campo(/*id*/"hora").value = c ? c.hora : "";
     campo("importe").value = c && c.importe ? c.importe : "";
     $("falta").textContent = "";
-    $("f-titulo").textContent = c ? "Cambiar cita" : "Nueva cita";
+    $("f-titulo").textContent = c ? /*tr*/"Cambiar cita" : /*tr*/"Nueva cita";
     formulario(true);
     campo("cliente").focus();
   }
   function apuntar() {
-    if ($("guardar").disabled) return;
-    const c = cita({ cliente: campo("cliente").value, servicio: campo("servicio").value, fecha: campo("fecha").value, hora: campo("hora").value, importe: campo("importe").value });
-    if (!c) { $("falta").textContent = "Faltan el cliente, el día o la hora."; return; }
-    if (!editando && JSON.stringify(D).length > TOPE) { $("falta").textContent = "No caben más citas: quita las antiguas."; return; }
+    if ($(/*id*/"guardar").disabled) return;
+    const c = cita({ cliente: campo("cliente").value, servicio: campo("servicio").value, fecha: campo("fecha").value, hora: campo(/*id*/"hora").value, importe: campo("importe").value });
+    if (!c) { $("falta").textContent = /*tr*/"Faltan el cliente, el día o la hora."; return; }
+    if (!editando && JSON.stringify(D).length > TOPE) { $("falta").textContent = /*tr*/"No caben más citas: quita las antiguas."; return; }
     const id = editando, antes = original;
-    $("guardar").disabled = true;
+    $(/*id*/"guardar").disabled = true;
     $("falta").textContent = "";
     // Se cierra cuando está guardada: si falla, lo escrito sigue ahí.
     cambiar(() => {
@@ -345,9 +345,9 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
       if (x) editar(x, antes, c);
       else D.citas.push(c);
     }).then((bien) => {
-      $("guardar").disabled = false;
-      if (!bien) { $("falta").textContent = "No se ha guardado. Vuelve a intentarlo."; return; }
-      dia = c.fecha; editando = null; abierta = ""; cual = "hoy";
+      $(/*id*/"guardar").disabled = false;
+      if (!bien) { $("falta").textContent = /*tr*/"No se ha guardado. Vuelve a intentarlo."; return; }
+      dia = c.fecha; editando = null; abierta = ""; cual = /*id*/"hoy";
       formulario(false); pintar();
     });
   }
@@ -355,17 +355,17 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
   function formulario(si) { $("f").hidden = !si; $("cab").hidden = si; pestana(cual); }
   function pestana(k) {
     cual = k;
-    for (const x of ["hoy", "cli"]) { $(x).hidden = x !== k || !$("f").hidden; $("t-" + x).setAttribute("aria-selected", String(x === k)); }
+    for (const x of [/*id*/"hoy", "cli"]) { $(x).hidden = x !== k || !$("f").hidden; $("t-" + x).setAttribute("aria-selected", String(x === k)); }
   }
-  $("t-hoy").onclick = () => pestana("hoy");
+  $("t-hoy").onclick = () => pestana(/*id*/"hoy");
   $("t-cli").onclick = () => pestana("cli");
-  $("nueva").onclick = () => abrir();
-  $("cerrar").onclick = () => { editando = null; formulario(false); };
-  $("guardar").onclick = apuntar;
+  $(/*id*/"nueva").onclick = () => abrir();
+  $(/*id*/"cerrar").onclick = () => { editando = null; formulario(false); };
+  $(/*id*/"guardar").onclick = apuntar;
   $("f").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); apuntar(); } });
   $("antes").onclick = () => { dia = mover(dia, -1); pintar(); };
   $("luego").onclick = () => { dia = mover(dia, 1); pintar(); };
-  $("ahora").onclick = () => { dia = iso(new Date()); pintar(); };
+  $(/*id*/"ahora").onclick = () => { dia = iso(new Date()); pintar(); };
   $("q").oninput = () => pintarClientes(iso(new Date()));
 
   pintar();
@@ -376,7 +376,7 @@ li .quien{grid-template-columns:48px minmax(0,auto) 14px;gap:0 8px}
     pintar();
     escuchar();
     setInterval(escuchar, 20000);
-  }).catch(() => { $("nueva").disabled = true; avisar("No se han podido leer tus citas. Pulsa «Recargar»."); });
+  }).catch(() => { $(/*id*/"nueva").disabled = true; avisar(/*tr*/"No se han podido leer tus citas. Pulsa «Recargar»."); });
 })();
 </script>
 </body>

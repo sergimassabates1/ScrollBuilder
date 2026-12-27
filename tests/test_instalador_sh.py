@@ -525,3 +525,21 @@ def test_con_terminal_init_recibe_el_codigo(equipo: Equipo) -> None:
     equipo.falso("uv", UV.replace("/llamadas\"\\n'", f"/llamadas\"\\n{ayuda}\\n'"))
     _en_terminal(equipo, "n\n", "--setup=eyJ2IjoxfQ")
     assert "bandeja init --desde-movil eyJ2IjoxfQ" in equipo.llamadas()
+
+
+@pytest.mark.parametrize(
+    ("config", "bilingue"),
+    [
+        (None, False),  # instalación nueva: solo inglés
+        ("[web]\nport = 8790\n", True),  # config de antes del idioma: líneas en los dos
+        ('idioma = "en"\n[web]\nport = 8790\n', False),  # ya elegido en inglés
+    ],
+)
+def test_idioma_del_instalador(equipo: Equipo, config: str | None, bilingue: bool) -> None:
+    if config is not None:
+        _escribir(equipo.home / ".config/bandeja/config.toml", config)
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    salida = r.stdout + r.stderr
+    assert ("ES:" in salida) is bilingue, salida
+    assert (" / " in salida) is bilingue, salida

@@ -33,7 +33,7 @@ NOMBRE = "circulo"
 
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
-    assert n.protegido and n.leer_json and n.ahora, "Nucleo sin ayudas de rutas"
+    assert n.protegido and n.leer_json and n.ahora, i18n.t("Nucleo sin ayudas de rutas")
     protegido, leer_json, ahora = n.protegido, n.leer_json, n.ahora
 
     @protegido(False)
@@ -110,7 +110,7 @@ def extension(cfg: Config) -> Extension:
         nombre=NOMBRE,
         trabajos=(Trabajo("foto", fotografiar), Trabajo("limites", al_dia)),
         rutas=rutas,
-        vistas=(Vista("circulo", "Círculo y límites", "circulo.js", css=("circulo.css",)),),
+        vistas=(Vista("circulo", i18n.t("Círculo y límites"), "circulo.js", css=("circulo.css",)),),
         estaticos=WEB,
         frena_run=frena,
         al_arrancar=calentar,

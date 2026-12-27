@@ -7,6 +7,8 @@ Funciones puras: ninguna muta su entrada ni toca el tablero. Cada entrada es
 from datetime import UTC, datetime
 from typing import Any
 
+from bandeja import i18n
+
 
 def instante(valor: str) -> datetime:
     dt = datetime.fromisoformat(valor)
@@ -40,7 +42,9 @@ def _con_zona(valor: str, campo: str) -> datetime:
     try:
         dt = datetime.fromisoformat(valor)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"`{campo}` no es una fecha ISO 8601 válida: {valor!r}") from exc
+        raise ValueError(
+            i18n.t("`{0}` no es una fecha ISO 8601 válida: {1}").format(campo, repr(valor))
+        ) from exc
     if dt.tzinfo is None:
         raise ValueError(f"`{campo}` necesita zona horaria (p. ej. Z): {valor!r}")
     return dt
@@ -64,14 +68,14 @@ def entrada(
         raise ValueError(f"fuente desconocida: {fuente!r}")
     momento = _con_zona(at, "at")
     if fuente == "inferido" and desde is None:
-        raise ValueError("una entrada inferida necesita `desde`")
+        raise ValueError(i18n.t("una entrada inferida necesita `desde`"))
     if fuente != "inferido" and desde is not None:
-        raise ValueError("`desde` solo se admite en entradas inferidas")
+        raise ValueError(i18n.t("`desde` solo se admite en entradas inferidas"))
     resultado: dict[str, Any] = {"at": iso(momento), "status": status, "by": by, "fuente": fuente}
     if desde is not None:
         antes = _con_zona(desde, "desde")
         if antes > momento:
-            raise ValueError("`desde` no puede ser posterior a `at`")
+            raise ValueError(i18n.t("`desde` no puede ser posterior a `at`"))
         resultado["desde"] = iso(antes)
     for clave, valor in (("saltos", saltos), ("to", to), ("precision", precision)):
         if valor is not None:

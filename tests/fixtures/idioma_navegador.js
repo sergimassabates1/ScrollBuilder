@@ -38,17 +38,53 @@ const [base, carpeta, ancho, idioma, datos] = process.argv.slice(3);
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector("[data-view]", { state: "attached" });
   await p.waitForTimeout(1200);
-  for (const v of ["cartas", "chat", "directo", "objetivos", "reportes", "ajustes"]) {
+  // La bienvenida de una instalación nueva: se lee y se cierra.
+  if (await p.locator(".bv").count()) {
+    await leer("bienvenida");
+    await p.evaluate(() => document.querySelectorAll(".bv").forEach((e) => e.remove()));
+  }
+  // Las de siempre y todas las que añadan las extensiones de serie (plugins, demos, reuniones…).
+  const otras = await p.evaluate(() => [...document.querySelectorAll("[data-view]")].map((e) => e.dataset.view));
+  // Las de las extensiones no llevan `data-view` hasta que se abren: se nombran.
+  const extension = ["plugins", "integraciones", "consumo", "autonomia", "reunion", "demo", "llamadas-afinar"];
+  const todas = [...new Set(["cartas", "chat", "directo", "objetivos", "reportes", "ajustes", ...extension, ...otras])];
+  for (const v of todas) {
     await p.evaluate((id) => window.SBT.setView(id), v);
     await leer(v);
+    // Lo plegado también se lee.
+    if (await p.evaluate(() => [...document.querySelectorAll("details:not([open])")].map((d) => (d.open = true)).length)) await leer(`${v}-abierto`);
     // Una conversación abierta: la cabecera y la caja de escribir.
     const fila = p.locator(".c-ses-abrir, .c-ses button").first();
     if (v === "chat" && datos === "datos" && (await fila.count())) { await fila.click(); await leer("conversacion"); }
   }
+  // Plugins: lo que se ofrece, cada ficha abierta, instalar los incluidos y «Crear uno».
+  const plugins = async () => {
+    await p.evaluate(() => { document.querySelectorAll(".bv").forEach((e) => e.remove()); window.SBT.setView("plugins"); });
+    await p.waitForTimeout(800);
+  };
+  for (const tab of ["descubrir", "instalados"]) {
+    await plugins();
+    const boton = p.locator(`[data-foco="tab-${tab}"]`);
+    if (!(await boton.count())) continue;
+    await boton.evaluate((e) => e.click());
+    if (tab === "descubrir") await p.waitForSelector(".pl-recom");
+    await leer(`plugins-${tab}`);
+    const fichas = await p.locator(".pl-txt").count();
+    for (let i = 0; i < fichas; i++) {
+      await plugins();
+      await p.locator(`[data-foco="tab-${tab}"]`).evaluate((e) => e.click());
+      await p.locator(".pl-txt").nth(i).evaluate((e) => e.click());
+      await p.evaluate(() => document.querySelectorAll(".pl details:not([open])").forEach((d) => (d.open = true)));
+      await leer(`plugins-${tab}-ficha-${i}`);
+    }
+  }
+  await plugins();
+  const crear = p.locator(".pl-crear");
+  if (await crear.count()) { await crear.first().evaluate((e) => e.click()); await leer("crear-plugin"); }
   await p.evaluate(() => window.SBT.setView("cartas"));
   await p.evaluate(() => window.SBT.abrirMas());
   await leer("mas");
   const lang = await p.evaluate(() => document.documentElement.lang);
-  console.log(JSON.stringify({ vistas, errores, lang }));
+  console.log(JSON.stringify({ vistas, errores, lang, recorridas: todas }));
   await b.close();
 })().catch((e) => { console.error(e.stack); process.exit(1); });

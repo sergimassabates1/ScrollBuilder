@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from typing import Any, ClassVar
 
-from bandeja import demos
+from bandeja import demos, i18n
 from bandeja.extensiones import Nucleo
 
 HERRAMIENTA = "demo_proyecto"
@@ -35,7 +35,7 @@ ESQUEMA: dict[str, Any] = {
         "accion": {"type": "string", "enum": list(ACCIONES)},
         "proyecto": {
             "type": "string",
-            "description": "Id del proyecto. Sin él, el de esta conversación.",
+            "description": i18n.t("Id del proyecto. Sin él, el de esta conversación."),
         },
         "comando": {"type": "string", "maxLength": demos.COMANDO_MAX},
         "puerto": {"type": "integer", "minimum": 1024, "maximum": 65535},
@@ -59,34 +59,41 @@ def _proyecto(n: Nucleo, args: dict[str, Any]) -> str:
     sesion = n.store.get("sessions", os.environ.get("BANDEJA_SESION") or "")
     pid = str(sesion["data"].get("scope") or "") if sesion else ""
     if not pid:
-        raise ValueError(f"di qué `proyecto`: {', '.join(n.cfg.scopes)}")
+        raise ValueError(i18n.t("di qué `proyecto`: {0}").format(", ".join(n.cfg.scopes)))
     return pid
 
 
 def _resumen(f: dict[str, Any]) -> str:
-    lineas = [f"Demo de {f['nombre']} ({f['id']}): {f['estado']}. Corre en: {f['sitio']}."]
+    lineas = [
+        i18n.t("Demo de {0} ({1}): {2}. Corre en: {3}.").format(
+            f["nombre"], f["id"], f["estado"], f["sitio"]
+        )
+    ]
     if f.get("url"):
-        lineas.append(f"Dirección: {f['url']}")
+        lineas.append(i18n.t("Dirección: {0}").format(f["url"]))
     if f.get("until"):
-        lineas.append(f"Se apaga sola: {f['until']}")
+        lineas.append(i18n.t("Se apaga sola: {0}").format(f["until"]))
     if f.get("receta"):
-        lineas.append(f"Receta: {f['receta']}")
+        lineas.append(i18n.t("Receta: {0}").format(f["receta"]))
         if f["sitio"] != "externo" and not f.get("aprobada"):
             lineas.append(
-                "Falta que el usuario la vea y pulse «Activar» en Demos (solo esta primera vez)."
+                i18n.t(
+                    "Falta que el usuario la vea y pulse «Activar» en Demos (solo esta primera "
+                    "vez)."
+                )
             )
     if f.get("nota"):
         lineas.append(str(f["nota"]))
     if f.get("fallo"):
-        lineas.append(f"Problema: {f['fallo']}")
+        lineas.append(i18n.t("Problema: {0}").format(f["fallo"]))
     if f.get("log"):
-        lineas.append(f"Últimas líneas de su salida:\n{f['log']}")
+        lineas.append(i18n.t("Últimas líneas de su salida:\n{0}").format(f["log"]))
     return "\n".join(lineas)
 
 
 class Herramienta:
     definiciones: ClassVar[list[dict[str, Any]]] = [
-        {"name": HERRAMIENTA, "description": DESCRIPCION, "inputSchema": ESQUEMA}
+        {"name": HERRAMIENTA, "description": i18n.t(DESCRIPCION), "inputSchema": ESQUEMA}
     ]
 
     def llamar(self, nombre: str, argumentos: Any) -> dict[str, Any] | None:
@@ -102,10 +109,10 @@ class Herramienta:
     def _hacer(args: dict[str, Any]) -> str:
         n = _nucleo()
         if n is None:
-            raise ValueError("la bandeja no está disponible desde aquí")
+            raise ValueError(i18n.t("la bandeja no está disponible desde aquí"))
         accion = args.get("accion")
         if accion not in ACCIONES:
-            raise ValueError(f"`accion` es una de: {', '.join(ACCIONES)}")
+            raise ValueError(i18n.t("`accion` es una de: {0}").format(", ".join(ACCIONES)))
         d = demos.de(n)
         pid = _proyecto(n, args)
         fila = d.estado(pid)
@@ -113,12 +120,16 @@ class Herramienta:
             return _resumen(fila)
         if fila.get("propia"):
             raise ValueError(
-                "esta demo tiene su propia puerta e invitaciones: usa la herramienta `demo`"
+                i18n.t("esta demo tiene su propia puerta e invitaciones: usa la herramienta `demo`")
             )
         if accion == "preparar":
             campos = ("comando", "puerto", "carpeta", "url")
-            return "Guardada.\n" + _resumen(
-                d.guardar_receta(pid, {k: args[k] for k in campos if args.get(k) is not None})
+            return (
+                i18n.t("Guardada.")
+                + "\n"
+                + _resumen(
+                    d.guardar_receta(pid, {k: args[k] for k in campos if args.get(k) is not None})
+                )
             )
         if accion == "apagar":
             return _resumen(d.apagar(pid))

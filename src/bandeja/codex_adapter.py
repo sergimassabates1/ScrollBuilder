@@ -23,7 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from bandeja import codex
+from bandeja import codex, i18n
 
 SALIDA_MAX = 20_000
 PERFIL = "bandeja"
@@ -229,7 +229,7 @@ def intento(
                     fichero = carpeta / f"{Path(hilo or 'sin-hilo').name}.uso"
                     sumar(ref, tokens(del_turno(ev.get("usage") or {}, fichero)))
                 elif tipo == "turn.failed":
-                    fallo = str((ev.get("error") or {}).get("message") or "el turno falló")
+                    fallo = str((ev.get("error") or {}).get("message") or i18n.t("el turno falló"))
                 elif tipo == "error":
                     aviso = str(ev.get("message") or "")
                 for salida in turno.traducir(ev, bool(texto)):
@@ -245,5 +245,5 @@ def intento(
         if fallo is None and proc.returncode != 0:
             errores.seek(0)
             cola = (errores.read().strip().splitlines() or [""])[-1][-300:]
-            fallo = aviso or cola or f"codex salió con {proc.returncode}"
+            fallo = aviso or cola or i18n.t("codex salió con {0}").format(proc.returncode)
     return fallo, hilo

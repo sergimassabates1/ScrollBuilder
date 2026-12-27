@@ -104,9 +104,10 @@ def _detalle(m: dict[str, Any]) -> str:
     if m["proveedor"] in opencode.LOCALES:
         return ""
     if m["gratis"]:
-        return "gratis"
+        return i18n.t("gratis")
     if m["proveedor"] == "opencode" and m["entradaUsd"] is not None:
-        return f"{m['entradaUsd']:g} / {m['salidaUsd'] or 0:g} $ por M"
+        entrada, salida = f"{m['entradaUsd']:g}", f"{m['salidaUsd'] or 0:g}"
+        return i18n.t("{0} / {1} $ por M").format(entrada, salida)
     return ""
 
 

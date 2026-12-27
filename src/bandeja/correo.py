@@ -139,14 +139,14 @@ def buscar(email: str, clave: str, consulta: str, maximo: int = 10) -> list[dict
     """Los últimos `maximo` correos que casan con la consulta de Gmail (`from:`, `newer_than:`…)."""
     consulta = (consulta or "").strip()
     if not consulta or len(consulta) > 500:
-        raise ErrorCorreo("la consulta debe tener de 1 a 500 caracteres")
+        raise ErrorCorreo(i18n.t("la consulta debe tener de 1 a 500 caracteres"))
     maximo = max(1, min(int(maximo), BUSCAR_MAX))
     with _imap(email, clave) as m:
         _abrir_lectura(m)
         m.literal = consulta.encode("utf-8")  # va como literal: sin comillas que escapar
         typ, datos = m.uid("SEARCH", "CHARSET", "UTF-8", "X-GM-RAW")
         if typ != "OK":
-            raise ErrorCorreo("Gmail no entendió la consulta")
+            raise ErrorCorreo(i18n.t("Gmail no entendió la consulta"))
         uids = (datos[0] or b"").split()[-maximo:]
         if not uids:
             return []
@@ -193,13 +193,13 @@ def _a_texto(msg: EmailMessage) -> str:
 def leer(email: str, clave: str, uid: str) -> dict[str, Any]:
     """Un correo entero (texto, hasta `TEXTO_MAX` caracteres) sin marcarlo como leído."""
     if not re.fullmatch(r"\d{1,12}", str(uid)):
-        raise ErrorCorreo("el id de un correo son solo dígitos (el que da `correo_buscar`)")
+        raise ErrorCorreo(i18n.t("el id de un correo son solo dígitos (el que da `correo_buscar`)"))
     with _imap(email, clave) as m:
         _abrir_lectura(m)
         typ, datos = m.uid("FETCH", str(uid), "(BODY.PEEK[])")
     crudo = next((p[1] for p in datos if isinstance(p, tuple)), None) if typ == "OK" else None
     if not crudo:
-        raise ErrorCorreo(f"no existe el correo {uid}")
+        raise ErrorCorreo(i18n.t("no existe el correo {0}").format(uid))
     msg = message_from_bytes(crudo, policy=policy.default)
     texto = _a_texto(msg)
     adjuntos = [a.get_filename() or i18n.t("sin nombre") for a in msg.iter_attachments()]
@@ -225,9 +225,9 @@ def _direcciones(valor: Any, campo: str, obligatorio: bool) -> list[str]:
     if isinstance(valor, str):
         valor = [valor]
     if not isinstance(valor, list) or any(not isinstance(v, str) for v in valor):
-        raise ErrorCorreo(f"`{campo}` debe ser una lista de direcciones")
+        raise ErrorCorreo(i18n.t("`{0}` debe ser una lista de direcciones").format(campo))
     if obligatorio and not valor:
-        raise ErrorCorreo(f"`{campo}` necesita al menos una dirección")
+        raise ErrorCorreo(i18n.t("`{0}` necesita al menos una dirección").format(campo))
     limpias = []
     for v in valor:
         _, direccion = parseaddr(v)
@@ -235,25 +235,28 @@ def _direcciones(valor: Any, campo: str, obligatorio: bool) -> list[str]:
             not re.fullmatch(r"[^\s@<>,;\"']+@[^\s@<>,;\"']+\.[^\s@<>,;\"']+", direccion)
             or len(direccion) > 254
         ):
-            raise ErrorCorreo(f"`{campo}`: «{v[:60]}» no es una dirección de correo")
+            mal = i18n.t("`{0}`: «{1}» no es una dirección de correo")
+            raise ErrorCorreo(mal.format(campo, v[:60]))
         limpias.append(direccion)
     return limpias
 
 
 def validar_borrador(args: Any) -> dict[str, Any]:
     if not isinstance(args, dict):
-        raise ErrorCorreo("los argumentos deben ser un objeto")
+        raise ErrorCorreo(i18n.t("los argumentos deben ser un objeto"))
     para = _direcciones(args.get("para"), "para", True)
     cc = _direcciones(args.get("cc"), "cc", False)
     if len(para) + len(cc) > DESTINATARIOS_MAX:
-        raise ErrorCorreo(f"máximo {DESTINATARIOS_MAX} destinatarios")
+        raise ErrorCorreo(i18n.t("máximo {0} destinatarios").format(DESTINATARIOS_MAX))
     asunto, texto = args.get("asunto"), args.get("texto")
     if not isinstance(asunto, str) or not asunto.strip() or len(asunto) > ASUNTO_MAX:
-        raise ErrorCorreo(f"`asunto` debe tener de 1 a {ASUNTO_MAX} caracteres")
+        raise ErrorCorreo(i18n.t("`asunto` debe tener de 1 a {0} caracteres").format(ASUNTO_MAX))
     if any(c in asunto for c in "\r\n"):
-        raise ErrorCorreo("`asunto` no puede llevar saltos de línea")
+        raise ErrorCorreo(i18n.t("`asunto` no puede llevar saltos de línea"))
     if not isinstance(texto, str) or not texto.strip() or len(texto) > CUERPO_ENVIO_MAX:
-        raise ErrorCorreo(f"`texto` debe tener de 1 a {CUERPO_ENVIO_MAX} caracteres")
+        raise ErrorCorreo(
+            i18n.t("`texto` debe tener de 1 a {0} caracteres").format(CUERPO_ENVIO_MAX)
+        )
     return {"para": para, "cc": cc, "asunto": asunto.strip(), "texto": texto}
 
 
@@ -332,8 +335,10 @@ class Pendientes:
         borrador = validar_borrador(args)
         if len(self.listar(ahora)) >= PENDIENTES_MAX:
             raise ErrorCorreo(
-                "ya hay demasiados correos esperando la confirmación del usuario: "
-                "que envíe o descarte los pendientes antes de preparar otro"
+                i18n.t(
+                    "ya hay demasiados correos esperando la confirmación del usuario: "
+                    "que envíe o descarte los pendientes antes de preparar otro"
+                )
             )
         d = {
             "id": uuid.uuid4().hex[:12],

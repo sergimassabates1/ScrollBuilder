@@ -19,6 +19,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bandeja import i18n
 from bandeja.entorno import scrubbed_env
 from bandeja.store import Store, VersionConflict
 
@@ -109,7 +110,7 @@ def registrar(store: Store, info: Any, fuente: str) -> bool:
             try:
                 anadir_punto(store, ahora, semanal)
             except Exception:  # el historial es accesorio: nunca debe perder el dato de uso
-                log.warning("no se pudo añadir el punto al historial de uso", exc_info=True)
+                log.warning(i18n.t("no se pudo añadir el punto al historial de uso"), exc_info=True)
         return True
     return False
 
@@ -146,7 +147,7 @@ def _cerrar_semana(store: Store, puntos: list[dict[str, Any]]) -> None:
         ultimo = max(puntos, key=lambda p: str(p.get("at")))
         guardar_semana(store, str(ultimo["resetsAt"]), float(ultimo["u"]))
     except Exception:
-        log.warning("no se pudo guardar el % final de la semana", exc_info=True)
+        log.warning(i18n.t("no se pudo guardar el % final de la semana"), exc_info=True)
 
 
 def anadir_punto(store: Store, at: str, semanal: dict[str, Any], doc_id: str = HISTORIAL) -> None:
@@ -184,7 +185,7 @@ def anadir_punto(store: Store, at: str, semanal: dict[str, Any], doc_id: str = H
             return
         except VersionConflict:
             continue
-    log.warning("conflicto al añadir el punto al historial de uso")
+    log.warning(i18n.t("conflicto al añadir el punto al historial de uso"))
 
 
 def pendiente(store: Store, ahora: datetime, ventana: timedelta, minimo: timedelta) -> float | None:
@@ -345,7 +346,7 @@ class Sondeo:
                 proc.stdin.close()
                 await asyncio.wait_for(self._leer(proc), SONDEO_TIMEOUT_S)
             except (TimeoutError, OSError, ValueError):  # ValueError: línea más larga que el límite
-                log.warning("el sondeo de uso no trajo dato")
+                log.warning(i18n.t("el sondeo de uso no trajo dato"))
             finally:
                 if proc.returncode is None:
                     with contextlib.suppress(ProcessLookupError):
@@ -368,4 +369,4 @@ class Sondeo:
 
 def _avisar_si_falla(tarea: asyncio.Task[None]) -> None:
     if not tarea.cancelled() and tarea.exception() is not None:
-        log.error("el sondeo de uso falló", exc_info=tarea.exception())
+        log.error(i18n.t("el sondeo de uso falló"), exc_info=tarea.exception())

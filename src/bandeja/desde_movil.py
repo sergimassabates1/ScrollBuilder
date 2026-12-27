@@ -52,14 +52,14 @@ def _limpio(valor: Any, tope: int) -> str:
 def leer(codigo: str) -> Preparado:
     """Lo que trae el código. `ValueError` si no es uno; un campo que no vale se ignora."""
     if len(codigo) > CODIGO_MAX or not _CODIGO.fullmatch(codigo):
-        raise ValueError(NO_VALE)
+        raise ValueError(i18n.t(NO_VALE))
     try:
         crudo = base64.urlsafe_b64decode(codigo + "=" * (-len(codigo) % 4))
         datos = json.loads(crudo)
     except (binascii.Error, ValueError, RecursionError):
-        raise ValueError(NO_VALE) from None
+        raise ValueError(i18n.t(NO_VALE)) from None
     if not isinstance(datos, dict) or datos.get("v") != 1:
-        raise ValueError(NO_VALE)
+        raise ValueError(i18n.t(NO_VALE))
     usuario = datos.get("u")
     lista = datos.get("p")
     nombres = [_limpio(p, NOMBRE_MAX) for p in lista] if isinstance(lista, list) else []

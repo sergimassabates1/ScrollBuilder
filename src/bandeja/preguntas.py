@@ -20,6 +20,8 @@ import re
 import unicodedata
 from typing import Any
 
+from bandeja import i18n
+
 SERVIDOR = "bandeja"  # nombre del servidor en `--mcp-config`: fija el de la herramienta
 HERRAMIENTA = "preguntar"
 NOMBRE_COMPLETO = f"mcp__{SERVIDOR}__{HERRAMIENTA}"  # como la ve Claude Code y el stream-json
@@ -42,7 +44,9 @@ PRUEBA_MAX = 2048
 PRUEBA_URL = re.compile(r"^https?://\S+$")
 # Un hecho, no una amenaza: sin urgencia que no exista.
 URGENCIA = re.compile(
-    r"urgen|cuanto antes|lo antes posible|inmediat|ya mismo|última oportunidad", re.I
+    r"urgen|cuanto antes|lo antes posible|inmediat|ya mismo|última oportunidad|"
+    r"\basap\b|as soon as possible|immediately|right away|right now|last chance",
+    re.I,
 )
 # El adjunto: lo que `mostrar` sabe enseñar y cabe en una tarjeta (imagen o HTML autocontenido).
 VISUAL_EXT = ("png", "jpg", "jpeg", "webp", "svg", "html", "htm")
@@ -62,51 +66,56 @@ ORIGEN_EN_RESPUESTA = re.compile(
 )
 ADJUNTO_EN_RESPUESTA = re.compile(r"\[(\d)\.adjunto\] \(visual ([0-9a-f]{32})\)")
 
-RESPUESTA_AL_MODELO = (
-    "Pregunta enviada al usuario en la bandeja; su respuesta llegará como el siguiente mensaje. Si "
-    "lo que te queda depende de ella, termina tu turno ahora, sin más herramientas; si no, sigue "
-    "con lo demás y cuéntalo. Si eres un subagente, el usuario no la ve: pon la pregunta en tu "
-    "informe a quien te lanzó."
+RESPUESTA_AL_MODELO = i18n.t(
+    "Pregunta enviada al usuario en la bandeja; su respuesta llegará como el "
+    "siguiente mensaje. Si lo que te queda depende de ella, termina tu turno "
+    "ahora, sin más herramientas; si no, sigue con lo demás y cuéntalo. Si eres "
+    "un subagente, el usuario no la ve: pon la pregunta en tu informe a quien te "
+    "lanzó."
 )
 
-DESCRIPCION = (
-    "Pregunta al usuario con opciones (botones en la bandeja), como AskUserQuestion en Claude "
-    "Code. Solo para lo que es suyo: legal, irreversible, estrategia o un gusto que le toca "
-    "decidir. Una "
-    "sola vez; antes, haz todo lo reversible que no dependa de la respuesta. No la uses para pedir "
-    "aprobación de planes o diseños. De 1 a 4 preguntas, cada una con una etiqueta corta "
-    f"(`header`, máximo {HEADER_MAX} caracteres, sin saltos de línea) y de 2 a 4 opciones con "
-    "`label` breve y `description`. Pon la recomendada la primera y termina su label con "
-    "« (Recomendada)». «Otra…» con texto libre se añade sola: no la incluyas. Solo la usa el hilo "
-    "principal: un subagente no tiene botones y debe poner la pregunta en su informe. Después de "
-    "llamarla, termina el turno solo si lo que queda depende de la respuesta. Los límites de "
-    "longitud no se rechazan por poco: si te pasas hasta la mitad del límite, la herramienta "
-    "acorta el texto y te lo dice; si te pasas más, la rechaza. En preguntas de "
-    "gusto o de diseño, pon una imagen en cada opción (`image`): la ruta de un png, jpg o webp de "
-    "tus carpetas de trabajo (genérala antes con `imaginar`); el usuario elige mirando, no "
-    "leyendo. Cada pregunta con opciones lleva su contexto de decisión (obligatorio salvo en "
-    "las `informativo`), en lenguaje llano y sin jerga ni códigos sin "
-    "explicar: `question` es la decisión en una frase "
-    f"(máximo {TITULO_MAX} caracteres; mejor en 90), con lo que cambia la decisión dentro "
-    "(cuánto cuesta, si no se puede deshacer): se lee en el móvil como un post corto, y "
-    "el `label` de cada opción, en una línea (unos 30 caracteres); `por_que` dice por qué es del "
-    "usuario y no del equipo "
-    f"(`tipo`: {', '.join(TIPOS_POR_QUE)}; si no encaja en ninguno, no es una pregunta para el "
-    f"usuario: decídelo tú; `texto`, máximo {CONTEXTO_MAX} caracteres); `desbloquea` es lo "
-    "concreto que arranca o se acaba con su respuesta (las tareas que cuelgan las cuenta el "
-    "código: no pongas cifras de tareas); `si_no` es qué pasa si no contesta, un hecho y no "
-    "una amenaza («Nada se rompe: …» si no pasa nada; sin «urgente» ni plazos que no existan). "
-    f"`desbloquea` y `si_no`, máximo {CONTEXTO_MAX} caracteres. La `description` de la opción "
-    f"recomendada empieza por el porqué (máximo {CONTEXTO_MAX}). Si una imagen, un boceto o un "
-    "HTML autocontenido ayuda a decidir, pon su ruta en `visual` (png, jpg, webp, svg o html); "
-    "nunca decorativo. Una decisión se pregunta una vez y por un solo canal: si la tarea ya "
-    "espera su respuesta (en el tablero o en otra tarjeta) y no hay nada nuevo, la herramienta "
-    "no la envía; con un dato nuevo, explícalo en `novedad`. `informativo: true` es para avisar de "
-    "algo que solo hay que leer: se acepta («Entendido») o se comenta; no lleva `options` ni "
-    "`multiSelect`, y `question` es el aviso en una frase. No sirve para pedir una decisión. "
-    "Si pides valorar o continuar algo hecho, di qué se hizo en `hicimos` y dónde probarlo en "
-    "`prueba` (una URL en vivo; una PR no vale)."
-)
+DESCRIPCION = i18n.t(
+    "Pregunta al usuario con opciones (botones en la bandeja), como "
+    "AskUserQuestion en Claude Code. Solo para lo que es suyo: legal, "
+    "irreversible, estrategia o un gusto que le toca decidir. Una sola vez; "
+    "antes, haz todo lo reversible que no dependa de la respuesta. No la uses "
+    "para pedir aprobación de planes o diseños. De 1 a 4 preguntas, cada una con "
+    "una etiqueta corta (`header`, máximo {0} caracteres, sin saltos de línea) y "
+    "de 2 a 4 opciones con `label` breve y `description`. Pon la recomendada la "
+    "primera y termina su label con « (Recomendada)». «Otra…» con texto libre se "
+    "añade sola: no la incluyas. Solo la usa el hilo principal: un subagente no "
+    "tiene botones y debe poner la pregunta en su informe. Después de llamarla, "
+    "termina el turno solo si lo que queda depende de la respuesta. Los límites "
+    "de longitud no se rechazan por poco: si te pasas hasta la mitad del límite, "
+    "la herramienta acorta el texto y te lo dice; si te pasas más, la rechaza. "
+    "En preguntas de gusto o de diseño, pon una imagen en cada opción (`image`): "
+    "la ruta de un png, jpg o webp de tus carpetas de trabajo (genérala antes "
+    "con `imaginar`); el usuario elige mirando, no leyendo. Cada pregunta con "
+    "opciones lleva su contexto de decisión (obligatorio salvo en las "
+    "`informativo`), en lenguaje llano y sin jerga ni códigos sin explicar: "
+    "`question` es la decisión en una frase (máximo {1} caracteres; mejor en "
+    "90), con lo que cambia la decisión dentro (cuánto cuesta, si no se puede "
+    "deshacer): se lee en el móvil como un post corto, y el `label` de cada "
+    "opción, en una línea (unos 30 caracteres); `por_que` dice por qué es del "
+    "usuario y no del equipo (`tipo`: {2}; si no encaja en ninguno, no es una "
+    "pregunta para el usuario: decídelo tú; `texto`, máximo {3} caracteres); "
+    "`desbloquea` es lo concreto que arranca o se acaba con su respuesta (las "
+    "tareas que cuelgan las cuenta el código: no pongas cifras de tareas); "
+    "`si_no` es qué pasa si no contesta, un hecho y no una amenaza («Nada se "
+    "rompe: …» si no pasa nada; sin «urgente» ni plazos que no existan). "
+    "`desbloquea` y `si_no`, máximo {4} caracteres. La `description` de la "
+    "opción recomendada empieza por el porqué (máximo {5}). Si una imagen, un "
+    "boceto o un HTML autocontenido ayuda a decidir, pon su ruta en `visual` "
+    "(png, jpg, webp, svg o html); nunca decorativo. Una decisión se pregunta "
+    "una vez y por un solo canal: si la tarea ya espera su respuesta (en el "
+    "tablero o en otra tarjeta) y no hay nada nuevo, la herramienta no la envía; "
+    "con un dato nuevo, explícalo en `novedad`. `informativo: true` es para "
+    "avisar de algo que solo hay que leer: se acepta («Entendido») o se comenta; "
+    "no lleva `options` ni `multiSelect`, y `question` es el aviso en una frase. "
+    "No sirve para pedir una decisión. Si pides valorar o continuar algo hecho, "
+    "di qué se hizo en `hicimos` y dónde probarlo en `prueba` (una URL en vivo; "
+    "una PR no vale)."
+).format(HEADER_MAX, TITULO_MAX, ", ".join(TIPOS_POR_QUE), CONTEXTO_MAX, CONTEXTO_MAX, CONTEXTO_MAX)
 
 ESQUEMA: dict[str, Any] = {
     "type": "object",
@@ -115,21 +124,25 @@ ESQUEMA: dict[str, Any] = {
             "type": "array",
             "minItems": PREGUNTAS_MIN,
             "maxItems": PREGUNTAS_MAX,
-            "description": "Las preguntas, de 1 a 4.",
+            "description": i18n.t("Las preguntas, de 1 a 4."),
             "items": {
                 "type": "object",
                 "properties": {
-                    "question": {"type": "string", "description": "La pregunta completa."},
+                    "question": {"type": "string", "description": i18n.t("La pregunta completa.")},
                     "header": {
                         "type": "string",
                         "maxLength": HEADER_MAX,
-                        "description": f"Etiqueta muy corta (máximo {HEADER_MAX} caracteres).",
+                        "description": i18n.t("Etiqueta muy corta (máximo {0} caracteres).").format(
+                            HEADER_MAX
+                        ),
                     },
                     "por_que": {
                         "type": "object",
                         "description": (
-                            "Obligatorio salvo si `informativo`. "
-                            "Por qué es del usuario y no del equipo."
+                            i18n.t(
+                                "Obligatorio salvo si `informativo`. Por qué es del usuario y no "
+                                "del equipo."
+                            )
                         ),
                         "properties": {
                             "tipo": {"type": "string", "enum": list(TIPOS_POR_QUE)},
@@ -141,49 +154,66 @@ ESQUEMA: dict[str, Any] = {
                         "type": "string",
                         "maxLength": CONTEXTO_MAX,
                         "description": (
-                            "Obligatorio salvo si `informativo`. "
-                            "Lo concreto que arranca o se acaba con su respuesta."
+                            i18n.t(
+                                "Obligatorio salvo si `informativo`. Lo concreto que arranca o "
+                                "se acaba con "
+                                "su respuesta."
+                            )
                         ),
                     },
                     "si_no": {
                         "type": "string",
                         "maxLength": CONTEXTO_MAX,
                         "description": (
-                            "Obligatorio salvo si `informativo`. "
-                            "Qué pasa si no contesta: un hecho, no una amenaza."
+                            i18n.t(
+                                "Obligatorio salvo si `informativo`. Qué pasa si no contesta: un "
+                                "hecho, no "
+                                "una amenaza."
+                            )
                         ),
                     },
                     "visual": {
                         "type": "string",
                         "description": (
-                            "Opcional: ruta de una imagen, boceto (png, jpg, webp, svg) o HTML "
-                            "autocontenido que ayuda a decidir."
+                            i18n.t(
+                                "Opcional: ruta de una imagen, boceto (png, jpg, webp, svg) o HTML "
+                                "autocontenido que ayuda a decidir."
+                            )
                         ),
                     },
                     "visual_origen": {
                         "type": "string",
                         "enum": ["captura", "dibujo"],
                         "description": (
-                            "Obligatorio si `visual` es una imagen que no generó `imaginar`: "
-                            "«captura» (de un programa o web real) o «dibujo» (boceto o render "
-                            "hecho con código)."
+                            i18n.t(
+                                "Obligatorio si `visual` es una imagen que no generó `imaginar`: "
+                                "«captura» "
+                                "(de un programa o web real) o «dibujo» (boceto o render hecho "
+                                "con código)."
+                            )
                         ),
                     },
                     "hicimos": {
                         "type": "string",
                         "maxLength": HICIMOS_MAX,
                         "description": (
-                            "Opcional: qué se hizo que esta respuesta valida o continúa, en una "
-                            f"frase (máximo {HICIMOS_MAX})."
+                            i18n.t(
+                                "Opcional: qué se hizo que esta respuesta valida o continúa, en "
+                                "una frase "
+                                "(máximo {0})."
+                            ).format(HICIMOS_MAX)
                         ),
                     },
                     "prueba": {
                         "type": "string",
                         "maxLength": PRUEBA_MAX,
                         "description": (
-                            "Opcional: la URL en vivo donde el usuario puede abrir y probar lo "
-                            "hecho. Una PR, un commit o una rama no son una prueba. Una captura "
-                            "va en `visual`."
+                            i18n.t(
+                                "Opcional: la URL en vivo donde el usuario puede abrir y probar "
+                                "lo hecho. "
+                                "Una PR, un commit o una rama no son una prueba. Una captura va "
+                                "en `visual`."
+                            )
                         ),
                     },
                     "reversible": {
@@ -198,43 +228,55 @@ ESQUEMA: dict[str, Any] = {
                     "multiSelect": {
                         "type": "boolean",
                         "default": False,
-                        "description": "true si se pueden elegir varias opciones.",
+                        "description": i18n.t("true si se pueden elegir varias opciones."),
                     },
                     "informativo": {
                         "type": "boolean",
                         "default": False,
                         "description": (
-                            "true si es un aviso para leer: se acepta o se comenta. Sin `options`."
+                            i18n.t(
+                                "true si es un aviso para leer: se acepta o se comenta. Sin "
+                                "`options`."
+                            )
                         ),
                     },
                     "options": {
                         "type": "array",
                         "minItems": OPCIONES_MIN,
                         "maxItems": OPCIONES_MAX,
-                        "description": "De 2 a 4; se omiten solo si `informativo` es true.",
+                        "description": i18n.t("De 2 a 4; se omiten solo si `informativo` es true."),
                         "items": {
                             "type": "object",
                             "properties": {
-                                "label": {"type": "string", "description": "Texto del botón."},
+                                "label": {
+                                    "type": "string",
+                                    "description": i18n.t("Texto del botón."),
+                                },
                                 "description": {
                                     "type": "string",
-                                    "description": "Qué implica elegirla.",
+                                    "description": i18n.t("Qué implica elegirla."),
                                 },
                                 "image": {
                                     "type": "string",
                                     "description": (
-                                        "Opcional: ruta de una imagen (png, jpg, webp) que "
-                                        "enseña la opción; sale como miniatura encima del botón."
+                                        i18n.t(
+                                            "Opcional: ruta de una imagen (png, jpg, webp) que "
+                                            "enseña la opción; sale "
+                                            "como miniatura encima del botón."
+                                        )
                                     ),
                                 },
                                 "image_origen": {
                                     "type": "string",
                                     "enum": ["captura", "dibujo"],
                                     "description": (
-                                        "Obligatorio si la imagen no la generó `imaginar`: "
-                                        "«captura» (de un programa o web real) o «dibujo» "
-                                        "(boceto o render hecho con código). Las generadas "
-                                        "salen solas como «generada»."
+                                        i18n.t(
+                                            "Obligatorio si la imagen no la generó `imaginar`: "
+                                            "«captura» (de un programa "
+                                            "o web real) o «dibujo» (boceto o render hecho con "
+                                            "código). Las generadas "
+                                            "salen solas como «generada»."
+                                        )
                                     ),
                                 },
                             },
@@ -251,8 +293,10 @@ ESQUEMA: dict[str, Any] = {
             "type": "string",
             "maxLength": NOVEDAD_MAX,
             "description": (
-                "Opcional: solo si la tarea ya espera la respuesta del usuario sobre esto; qué "
-                "información nueva trae esta pregunta (una frase)."
+                i18n.t(
+                    "Opcional: solo si la tarea ya espera la respuesta del usuario sobre esto; "
+                    "qué información nueva trae esta pregunta (una frase)."
+                )
             ),
         },
     },
@@ -299,15 +343,21 @@ def _texto(
     if valor is None and not obligatorio:
         return ""
     if not isinstance(valor, str):
-        raise PreguntaInvalida(f"{donde} debe ser un texto")
+        raise PreguntaInvalida(i18n.t("{0} debe ser un texto").format(donde))
     limpio: str = valor.strip()
     if obligatorio and not limpio:
-        raise PreguntaInvalida(f"{donde} no puede estar vacío")
+        raise PreguntaInvalida(i18n.t("{0} no puede estar vacío").format(donde))
     if len(limpio) > maximo:
         if avisos is None or len(limpio) - maximo > maximo * HOLGURA_ACORTAR:
-            raise PreguntaInvalida(f"{donde} supera {maximo} caracteres ({len(limpio)})")
+            raise PreguntaInvalida(
+                i18n.t("{0} supera {1} caracteres ({2})").format(donde, maximo, len(limpio))
+            )
         corto = acortar_texto(limpio, maximo, puntos=puntos)
-        avisos.append(f"{donde} tenía {len(limpio)} caracteres (máximo {maximo}): «{corto}»")
+        avisos.append(
+            i18n.t("{0} tenía {1} caracteres (máximo {2}): «{3}»").format(
+                donde, len(limpio), maximo, corto
+            )
+        )
         return corto
     return limpio
 
@@ -316,7 +366,9 @@ def _una_linea(valor: str, donde: str) -> str:
     """`label` y `header` acaban en el mensaje «del usuario» y en botones: sin saltos de línea ni
     caracteres de control o invisibles (Unicode Cc/Cf: bidi, ancho cero…) que pueden colar texto."""
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valor):
-        raise PreguntaInvalida(f"{donde} no puede llevar saltos de línea ni caracteres de control")
+        raise PreguntaInvalida(
+            i18n.t("{0} no puede llevar saltos de línea ni caracteres de control").format(donde)
+        )
     return valor
 
 
@@ -324,26 +376,30 @@ def _imagen(valor: Any, donde: str) -> str:
     """Solo se mira la forma: que exista y esté en una carpeta permitida lo decide el servidor
     MCP al copiarla (`visuales.Visuales.fichero`), como en `mostrar`."""
     if not isinstance(valor, str) or not valor.strip():
-        raise PreguntaInvalida(f"{donde} debe ser la ruta de una imagen")
+        raise PreguntaInvalida(i18n.t("{0} debe ser la ruta de una imagen").format(donde))
     ruta = valor.strip()
     if len(ruta) > IMAGEN_RUTA_MAX or "\x00" in ruta:
-        raise PreguntaInvalida(f"{donde} no es una ruta válida")
+        raise PreguntaInvalida(i18n.t("{0} no es una ruta válida").format(donde))
     _, punto, ext = ruta.rsplit("/", 1)[-1].rpartition(".")
     if not punto or ext.lower() not in IMAGEN_EXT:
-        raise PreguntaInvalida(f"{donde} debe ser una imagen ({', '.join(IMAGEN_EXT)})")
+        raise PreguntaInvalida(
+            i18n.t("{0} debe ser una imagen ({1})").format(donde, ", ".join(IMAGEN_EXT))
+        )
     return ruta
 
 
 def _visual(valor: Any, donde: str) -> str:
     """El adjunto de la pregunta: solo la forma (el servidor MCP comprueba el destino real)."""
     if not isinstance(valor, str) or not valor.strip():
-        raise PreguntaInvalida(f"{donde} debe ser la ruta de una imagen o un HTML")
+        raise PreguntaInvalida(i18n.t("{0} debe ser la ruta de una imagen o un HTML").format(donde))
     ruta = valor.strip()
     if len(ruta) > IMAGEN_RUTA_MAX or "\x00" in ruta:
-        raise PreguntaInvalida(f"{donde} no es una ruta válida")
+        raise PreguntaInvalida(i18n.t("{0} no es una ruta válida").format(donde))
     _, punto, ext = ruta.rsplit("/", 1)[-1].rpartition(".")
     if not punto or ext.lower() not in VISUAL_EXT:
-        raise PreguntaInvalida(f"{donde} debe ser una imagen o un HTML ({', '.join(VISUAL_EXT)})")
+        raise PreguntaInvalida(
+            i18n.t("{0} debe ser una imagen o un HTML ({1})").format(donde, ", ".join(VISUAL_EXT))
+        )
     return ruta
 
 
@@ -354,9 +410,11 @@ def _prueba(valor: Any, donde: str) -> str:
     _una_linea(url, donde)
     if not PRUEBA_URL.match(url) or len(url) > PRUEBA_MAX:
         raise PreguntaInvalida(
-            f"{donde} debe ser una URL http(s) en vivo (hasta {PRUEBA_MAX} caracteres), sin "
-            "espacios: una ruta, una PR, un commit o una rama no son una prueba (una captura va "
-            "en `visual`)"
+            i18n.t(
+                "{0} debe ser una URL http(s) en vivo (hasta {1} caracteres), sin espacios: "
+                "una ruta, una PR, un commit o una rama no son una prueba (una captura va en "
+                "`visual`)"
+            ).format(donde, PRUEBA_MAX)
         )
     return url
 
@@ -368,12 +426,14 @@ def clase_visual(ruta: str) -> str:
 
 def _por_que(valor: Any, donde: str, avisos: list[str] | None = None) -> dict[str, str]:
     if not isinstance(valor, dict):
-        raise PreguntaInvalida(f"{donde} debe ser un objeto con tipo y texto")
+        raise PreguntaInvalida(i18n.t("{0} debe ser un objeto con tipo y texto").format(donde))
     tipo = valor.get("tipo")
     if tipo not in TIPOS_POR_QUE:
         raise PreguntaInvalida(
-            f"{donde}.tipo debe ser uno de {', '.join(TIPOS_POR_QUE)}: si no encaja en ninguno, "
-            "no es una pregunta para el usuario y la decides tú"
+            i18n.t(
+                "{0}.tipo debe ser uno de {1}: si no encaja en ninguno, no es una pregunta "
+                "para el usuario y la decides tú"
+            ).format(donde, ", ".join(TIPOS_POR_QUE))
         )
     texto = _texto(valor.get("texto"), f"{donde}.texto", CONTEXTO_MAX, avisos=avisos)
     return {"tipo": tipo, "texto": texto}
@@ -384,8 +444,10 @@ def _contexto(p: dict[str, Any], donde: str, avisos: list[str] | None = None) ->
     for campo in ("por_que", "desbloquea", "si_no"):
         if p.get(campo) is None:  # el esquema no los pide (por las informativas): se avisa aquí
             raise PreguntaInvalida(
-                f"{donde}.{campo} es obligatorio en una pregunta con opciones (solo las "
-                "`informativo: true` pueden omitirlo)"
+                i18n.t(
+                    "{0}.{1} es obligatorio en una pregunta con opciones (solo las `informativo: "
+                    "true` pueden omitirlo)"
+                ).format(donde, campo)
             )
     out: dict[str, Any] = {
         "por_que": _por_que(p.get("por_que"), f"{donde}.por_que", avisos),
@@ -399,21 +461,27 @@ def _contexto(p: dict[str, Any], donde: str, avisos: list[str] | None = None) ->
     _una_linea(out["por_que"]["texto"], f"{donde}.por_que.texto")
     if URGENCIA.search(out["si_no"]):
         raise PreguntaInvalida(
-            f"{donde}.si_no debe ser un hecho, sin urgencia ni plazos que no existan: di qué "
-            "pasa («Nada se rompe: …» si no pasa nada)"
+            i18n.t(
+                "{0}.si_no debe ser un hecho, sin urgencia ni plazos que no existan: di qué "
+                "pasa («Nada se rompe: …» si no pasa nada)"
+            ).format(donde)
         )
     if p.get("visual") is not None:
         out["visual"] = _visual(p["visual"], f"{donde}.visual")
         if p.get("visual_origen") is not None:
             if p["visual_origen"] not in ("captura", "dibujo"):
-                raise PreguntaInvalida(f"{donde}.visual_origen debe ser «captura» o «dibujo»")
+                raise PreguntaInvalida(
+                    i18n.t("{0}.visual_origen debe ser «captura» o «dibujo»").format(donde)
+                )
             out["visual_origen"] = p["visual_origen"]
     return out
 
 
 def _opcion(op: Any, donde: str) -> dict[str, str]:
     if not isinstance(op, dict):
-        raise PreguntaInvalida(f"{donde} debe ser un objeto con label y description")
+        raise PreguntaInvalida(
+            i18n.t("{0} debe ser un objeto con label y description").format(donde)
+        )
     opcion = {
         "label": _una_linea(_texto(op.get("label"), f"{donde}.label", LABEL_MAX), f"{donde}.label"),
         "description": _texto(
@@ -424,7 +492,9 @@ def _opcion(op: Any, donde: str) -> dict[str, str]:
         opcion["image"] = _imagen(op["image"], f"{donde}.image")
         if op.get("image_origen") is not None:
             if op["image_origen"] not in ("captura", "dibujo"):
-                raise PreguntaInvalida(f"{donde}.image_origen debe ser «captura» o «dibujo»")
+                raise PreguntaInvalida(
+                    i18n.t("{0}.image_origen debe ser «captura» o «dibujo»").format(donde)
+                )
             opcion["image_origen"] = op["image_origen"]
     return opcion
 
@@ -433,37 +503,43 @@ def _opciones_informativa(p: dict[str, Any], donde: str, multi: bool) -> list[di
     """Una pregunta informativa no lleva opciones: se acepta («Entendido») o se comenta. Para que
     quien la pinta no necesite un caso aparte, sale con esa única opción ya puesta."""
     if multi:
-        raise PreguntaInvalida(f"{donde}: una pregunta informativa no puede ser multiSelect")
+        raise PreguntaInvalida(
+            i18n.t("{0}: una pregunta informativa no puede ser multiSelect").format(donde)
+        )
     if p.get("options"):
         raise PreguntaInvalida(
-            f"{donde}.options debe ir vacío en una pregunta informativa: se acepta o se comenta"
+            i18n.t(
+                "{0}.options debe ir vacío en una pregunta informativa: se acepta o se comenta"
+            ).format(donde)
         )
-    return [dict(OPCION_INFORMATIVA)]
+    return [{**OPCION_INFORMATIVA, "label": i18n.t(OPCION_INFORMATIVA["label"])}]
 
 
 def _pregunta(
     p: Any, donde: str, exigir_contexto: bool = False, avisos: list[str] | None = None
 ) -> dict[str, Any]:
     if not isinstance(p, dict):
-        raise PreguntaInvalida(f"{donde} debe ser un objeto")
+        raise PreguntaInvalida(i18n.t("{0} debe ser un objeto").format(donde))
     multi = p.get("multiSelect", False)
     if not isinstance(multi, bool):
-        raise PreguntaInvalida(f"{donde}.multiSelect debe ser true o false")
+        raise PreguntaInvalida(i18n.t("{0}.multiSelect debe ser true o false").format(donde))
     informativo = p.get("informativo", False)
     if not isinstance(informativo, bool):
-        raise PreguntaInvalida(f"{donde}.informativo debe ser true o false")
+        raise PreguntaInvalida(i18n.t("{0}.informativo debe ser true o false").format(donde))
     brutas = p.get("options")
     if informativo:
         opciones = _opciones_informativa(p, donde, multi)
     else:
         if not isinstance(brutas, list) or not OPCIONES_MIN <= len(brutas) <= OPCIONES_MAX:
             raise PreguntaInvalida(
-                f"{donde}.options debe ser una lista de {OPCIONES_MIN} a {OPCIONES_MAX} opciones"
+                i18n.t("{0}.options debe ser una lista de {1} a {2} opciones").format(
+                    donde, OPCIONES_MIN, OPCIONES_MAX
+                )
             )
         opciones = [_opcion(o, f"{donde}.options[{i}]") for i, o in enumerate(brutas)]
         etiquetas = [o["label"].casefold() for o in opciones]
         if len(set(etiquetas)) != len(etiquetas):
-            raise PreguntaInvalida(f"{donde}.options tiene labels repetidos")
+            raise PreguntaInvalida(i18n.t("{0}.options tiene labels repetidos").format(donde))
     out: dict[str, Any] = {
         "question": _texto(
             p.get("question"),
@@ -498,13 +574,19 @@ def _pregunta(
             if largo > CONTEXTO_MAX and esta_recomendada(o["label"]):
                 if avisos is None or largo - CONTEXTO_MAX > CONTEXTO_MAX * HOLGURA_ACORTAR:
                     raise PreguntaInvalida(
-                        f"{donde}.options[{i}].description de la recomendada supera "
-                        f"{CONTEXTO_MAX} caracteres ({largo}): empieza por el porqué y acorta"
+                        i18n.t(
+                            "{0}.options[{1}].description de la recomendada supera {2} "
+                            "caracteres ({3}): "
+                            "empieza por el porqué y acorta"
+                        ).format(donde, i, CONTEXTO_MAX, largo)
                     )
                 o["description"] = acortar_texto(o["description"], CONTEXTO_MAX)
                 avisos.append(
-                    f"{donde}.options[{i}].description de la recomendada tenía {largo} "
-                    f"caracteres (máximo {CONTEXTO_MAX}): «{o['description']}»"
+                    i18n.t(
+                        "{0}.options[{1}].description de la recomendada tenía {2} caracteres "
+                        "(máximo "
+                        "{3}): «{4}»"
+                    ).format(donde, i, largo, CONTEXTO_MAX, o["description"])
                 )
     elif any(p.get(c) is not None for c in ("por_que", "desbloquea", "si_no", "visual")):
         # Una pregunta antigua no los trae (ni una informativa, que no pide decidir); si los trae,
@@ -523,11 +605,13 @@ def validar(
     `avisos`: una lista vacía hace que lo que se pasa de un límite por poco se acorte en
     vez de rechazarse; cada acortado se añade a la lista, para decírselo al modelo."""
     if not isinstance(entrada, dict):
-        raise PreguntaInvalida("los argumentos deben ser un objeto con `questions`")
+        raise PreguntaInvalida(i18n.t("los argumentos deben ser un objeto con `questions`"))
     brutas = entrada.get("questions")
     if not isinstance(brutas, list) or not PREGUNTAS_MIN <= len(brutas) <= PREGUNTAS_MAX:
         raise PreguntaInvalida(
-            f"`questions` debe ser una lista de {PREGUNTAS_MIN} a {PREGUNTAS_MAX} preguntas"
+            i18n.t("`questions` debe ser una lista de {0} a {1} preguntas").format(
+                PREGUNTAS_MIN, PREGUNTAS_MAX
+            )
         )
     return [_pregunta(p, f"questions[{i}]", exigir_contexto, avisos) for i, p in enumerate(brutas)]
 
@@ -557,7 +641,7 @@ def respuesta_con_imagenes(
     los lee) y, si la herramienta acortó algo, qué y cómo quedó."""
     if avisos:
         extra = (
-            "\nAviso: se envió con textos acortados automáticamente (no vuelvas a llamar): "
+            i18n.t("\nAviso: se envió con textos acortados automáticamente (no vuelvas a llamar): ")
             + "; ".join(avisos)
             + "."
         )
@@ -566,7 +650,9 @@ def respuesta_con_imagenes(
         return RESPUESTA_AL_MODELO
     lista = [f"[{q + 1}.{o + 1}] (visual {vid})" for q, o, vid in ids]
     lista += [f"[{q + 1}.adjunto] (visual {vid})" for q, vid in adjuntos or []]
-    texto = f"{RESPUESTA_AL_MODELO} Imágenes ya en la bandeja: {'; '.join(lista)}."
+    texto = i18n.t("{0} Imágenes ya en la bandeja: {1}.").format(
+        RESPUESTA_AL_MODELO, "; ".join(lista)
+    )
     return "\n".join([texto, *(o for o in origenes or [] if o)])
 
 

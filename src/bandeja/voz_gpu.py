@@ -52,6 +52,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
+
 log = logging.getLogger("bandeja.voz")
 
 SOSPECHA_S = 0.8  # una pasada normal tarda 0,2-0,5 s: con esto sin contestar, algo la frena
@@ -270,11 +272,11 @@ class Cesion:
 
     def sospecha(self, propios: set[int], motivo: str = "pasada lenta") -> list[int]:
         """Una pasada lleva `SOSPECHA_S` sin contestar: si es la GPU, se congela a quien la usa."""
-        return self._ceder(propios, motivo, comprobar=True)
+        return self._ceder(propios, i18n.t(motivo), comprobar=True)
 
     def al_preparar(self, propios: set[int]) -> list[int]:
         """Empieza un dictado: si la GPU ya está ocupada, se cede antes de la primera pasada."""
-        return self._ceder(propios, "empieza un dictado con la GPU ocupada", comprobar=True)
+        return self._ceder(propios, i18n.t("empieza un dictado con la GPU ocupada"), comprobar=True)
 
     def _ceder(self, propios: set[int], motivo: str, *, comprobar: bool) -> list[int]:
         if not activada():
@@ -287,7 +289,7 @@ class Cesion:
             ocupada, pct = gpu_ocupada()
             if not ocupada:
                 return []
-            motivo = f"{motivo}, GPU al {pct} %"
+            motivo = f"{motivo}{i18n.t(', GPU al ')}{pct} %"
         try:
             nuevos = [u for u in congelables(propios) if u["pid"] not in self._congelados]
         except OSError:
@@ -311,7 +313,7 @@ class Cesion:
                 self._rearmar_helper()
         if parados:
             log.warning(
-                "GPU cedida al dictado (%s): congelados %s",
+                i18n.t("GPU cedida al dictado (%s): congelados %s"),
                 motivo,
                 ", ".join(f"{p}:{self._congelados[p]['comm']}" for p in parados),
             )
@@ -341,7 +343,11 @@ class Cesion:
             if vencido or tope:
                 if tope and not vencido:  # antes de soltar: sin hueco para volver a congelar
                     self._no_antes = time.monotonic() + ENFRIAR_S
-                self.descongelar("fin del dictado" if vencido else f"tope de {MAXIMO_S:.0f} s")
+                self.descongelar(
+                    i18n.t("fin del dictado")
+                    if vencido
+                    else i18n.t("tope de ") + f"{MAXIMO_S:.0f} s"
+                )
 
     def descongelar(self, por_que: str = "") -> None:
         with self._candado:
@@ -357,7 +363,7 @@ class Cesion:
             self._borrar()
         seg = round(time.monotonic() - desde, 1)
         log.warning(
-            "GPU devuelta tras %s s (%s): descongelados %s",
+            i18n.t("GPU devuelta tras %s s (%s): descongelados %s"),
             seg,
             por_que,
             ", ".join(f"{p}:{u['comm']}" for p, u in cong.items()),
@@ -453,12 +459,14 @@ class Cesion:
         with contextlib.suppress(OSError):
             f.unlink()
         if n:
-            log.warning("GPU cedida: %d procesos que se quedaron congelados, descongelados", n)
+            log.warning(
+                i18n.t("GPU cedida: %d procesos que se quedaron congelados, descongelados"), n
+            )
         return n
 
 
 CESION = Cesion()
-atexit.register(CESION.descongelar, "el núcleo se para")
+atexit.register(lambda: CESION.descongelar(i18n.t("el núcleo se para")))
 CESION.recuperar()
 
 
@@ -489,9 +497,16 @@ def diagnostico(nombre: str, ms: float) -> str:
     with contextlib.suppress(OSError, AttributeError):
         m = re.search(r"total=(\d+)", Path("/proc/pressure/memory").read_text())
         psi = f"{int(m.group(1)) / 1e6:.1f}" if m else ""
-    return (
-        f"pasada lenta del oído {nombre}: {ms:.0f} ms | carga {carga:.1f} | GPU al {pct} % | "
-        f"con la GPU abierta: {', '.join(usuarios) or '-'} | turno de GPU del tablero: "
-        f"{titular or '-'} | congelados: {', '.join(map(str, list(CESION._congelados))) or '-'} | "
-        f"espera de memoria acumulada {psi or '-'} s"
+    return i18n.t(
+        "pasada lenta del oído {0}: {1} ms | carga {2} | GPU al {3} % | con la GPU abierta: {4} | "
+        "turno de GPU del tablero: {5} | congelados: {6} | espera de memoria acumulada {7} s"
+    ).format(
+        nombre,
+        f"{ms:.0f}",
+        f"{carga:.1f}",
+        pct,
+        ", ".join(usuarios) or "-",
+        titular or "-",
+        ", ".join(map(str, list(CESION._congelados))) or "-",
+        psi or "-",
     )

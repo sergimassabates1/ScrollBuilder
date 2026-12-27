@@ -20,22 +20,26 @@ if TYPE_CHECKING:
 
 
 def registrar(sub: Any) -> None:
-    c = sub.add_parser("consumo", help="Informe semanal de consumo de la suscripción")
+    c = sub.add_parser("consumo", help=i18n.t("Informe semanal de consumo de la suscripción"))
     acc = c.add_subparsers(dest="action", required=True)
-    inf = acc.add_parser("informe", help="Genera el CSV y la página HTML de una semana")
-    inf.add_argument("--semana", help="AAAA-Wnn (por defecto, la semana en curso)")
+    inf = acc.add_parser("informe", help=i18n.t("Genera el CSV y la página HTML de una semana"))
+    inf.add_argument("--semana", help=i18n.t("AAAA-Wnn (por defecto, la semana en curso)"))
     inf.add_argument(
-        "--semanas", type=int, default=4, help="Semanas de la tendencia (con la pedida)"
+        "--semanas", type=int, default=4, help=i18n.t("Semanas de la tendencia (con la pedida)")
     )
-    inf.add_argument("--out", type=Path, help="Carpeta de salida (por defecto, <datos>/consumo)")
-    inf.add_argument("--proyectos", type=Path, help="Transcripts de Claude Code")
     inf.add_argument(
-        "--verificar", action="store_true", help="Cuadra con `bandeja coste` sesión a sesión"
+        "--out", type=Path, help=i18n.t("Carpeta de salida (por defecto, <datos>/consumo)")
     )
-    inf.add_argument("--base", type=Path, help="CSV de una línea base para comparar")
-    lb = acc.add_parser("linea-base", help="Congela la línea base de un periodo")
+    inf.add_argument("--proyectos", type=Path, help=i18n.t("Transcripts de Claude Code"))
+    inf.add_argument(
+        "--verificar",
+        action="store_true",
+        help=i18n.t("Cuadra con `bandeja coste` sesión a sesión"),
+    )
+    inf.add_argument("--base", type=Path, help=i18n.t("CSV de una línea base para comparar"))
+    lb = acc.add_parser("linea-base", help=i18n.t("Congela la línea base de un periodo"))
     lb.add_argument("--desde", required=True)
-    lb.add_argument("--hasta", required=True, help="Exclusiva (AAAA-MM-DD, 00:00 UTC)")
+    lb.add_argument("--hasta", required=True, help=i18n.t("Exclusiva (AAAA-MM-DD, 00:00 UTC)"))
     lb.add_argument("--out", type=Path, required=True)
     lb.add_argument("--proyectos", type=Path)
 

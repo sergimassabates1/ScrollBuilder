@@ -121,10 +121,10 @@ class Descarga:
                 for nombre in FICHEROS:
                     (sale / nombre).replace(self.carpeta / nombre)
             self.hecho = 1.0
-            log.info("modelo de voz %s listo en %s", MODELO, self.carpeta)
+            log.info(i18n.t("modelo de voz %s listo en %s"), MODELO, self.carpeta)
         except Exception as exc:  # sin red, disco lleno, fichero cambiado…
             self.error, self._fallo = str(exc), time.monotonic()
-            log.warning("no se pudo bajar el modelo de voz %s: %s", MODELO, exc)
+            log.warning(i18n.t("no se pudo bajar el modelo de voz %s: %s"), MODELO, exc)
 
     def _limpiar_restos(self) -> None:
         """Lo que dejó una descarga cortada a medias por un apagado (hasta 1 GB)."""
@@ -148,9 +148,9 @@ class Descarga:
                         huella.update(bloque)
                         g.write(bloque)
                 if huella.hexdigest() != FICHEROS[nombre]:
-                    raise ValueError(f"{nombre} no es el esperado")
+                    raise ValueError(i18n.t("{0} no es el esperado").format(nombre))
         if faltan := [n for n in FICHEROS if not (sale / n).is_file()]:
-            raise ValueError(f"faltan ficheros del modelo: {', '.join(faltan)}")
+            raise ValueError(i18n.t("faltan ficheros del modelo: ") + ", ".join(faltan))
 
 
 def _reconocedor(carpeta: Path, hilos: int) -> Any:
@@ -243,7 +243,7 @@ class OidoLigero(_OidoGPU):
                         i18n.t("no carga el modelo de voz: {0}").format(exc)
                     ) from exc
                 self._pistas = voz_vocabulario.pistas(self._terminos, self._piezas)
-                log.info("Oído %s cargado en %.1f s", self.modelo, time.monotonic() - t)
+                log.info(i18n.t("Oído %s cargado en %.1f s"), self.modelo, time.monotonic() - t)
             self._en_uso()
             return self._r, self._pistas
 
@@ -275,7 +275,7 @@ class OidoLigero(_OidoGPU):
                 return
             if self._r is not None:
                 self._r = None
-                log.info("Oído %s soltado por inactividad", self.modelo)
+                log.info(i18n.t("Oído %s soltado por inactividad"), self.modelo)
 
     def soltar(self) -> None:
         with self._candado:

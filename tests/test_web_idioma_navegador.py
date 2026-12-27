@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
+from bandeja import plugins, telemetria
 from bandeja.config import Config, cargar_config
 from bandeja.extensiones import registro_de
 from bandeja.instalar import crear_config
@@ -28,6 +29,8 @@ INGLES = re.compile(
     r"week|ago|more)\b",
     re.IGNORECASE,
 )
+# No se traducen: el nombre de quien responde de los datos y los identificadores de skill.
+AJENO = re.compile(re.escape(telemetria.cargar_responsable().nombre) + r"|^[a-z]+(-[a-z]+)+$")
 
 
 @pytest.mark.parametrize("idioma", ["en", "es"])
@@ -53,6 +56,9 @@ def test_recorrido(
     if datos:
         proyecto = {"repo": str(tmp_path / "demo"), "name": "Demo"}
         cfg.scopes = Config.model_validate({"proyectos": {"demo": proyecto}}).scopes
+    # Sin red: el catálogo de plugins de fuera lo escribe su autor y no se juzga aquí.
+    monkeypatch.setattr(plugins.GitHub, "_buscar", lambda *a: [])
+    monkeypatch.setattr(plugins.GitHub, "_pedir", lambda *a, **k: None)
     store = Store(tmp_path / "t.db")
     ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     pregunta = {"id": "q1", "text": "A or B?", "to": "yo", "options": ["A", "B"]}
@@ -85,8 +91,10 @@ def test_recorrido(
         )
     assert res["errores"] == [] and res["lang"] == idioma
     otro = ESPANOL if idioma == "en" else INGLES
+    # Las vistas de extensión y el camino de crear un plugin se recorrieron de verdad.
+    assert {"plugins", "integraciones", "consumo", "crear-plugin"} <= set(res["vistas"])
     sobran = {
-        v: sorted(t for t in textos if otro.search(t) and t != "Español")
+        v: sorted(t for t in textos if otro.search(t) and t != "Español" and not AJENO.search(t))
         for v, textos in res["vistas"].items()
     }
     assert {v: t for v, t in sobran.items() if t} == {}

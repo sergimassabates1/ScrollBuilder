@@ -147,17 +147,23 @@ def measure(
 
 def registrar(sub: Any) -> None:
     co = sub.add_parser(
-        "coste", help="Tokens por modelo de una sesión de Claude Code en una ventana"
+        "coste", help=i18n.t("Tokens por modelo de una sesión de Claude Code en una ventana")
     )
-    co.add_argument("sesion", help="Id de la sesión")
-    co.add_argument("--desde", required=True, help="Inicio de la ventana, ISO 8601 (p. ej. ...Z)")
-    co.add_argument("--hasta", help="Fin de la ventana, ISO 8601 (por defecto, ahora en UTC)")
-    co.add_argument("--compartir", type=int, default=1, help="Reparte el coste entre N tareas")
+    co.add_argument("sesion", help=i18n.t("Id de la sesión"))
+    co.add_argument(
+        "--desde", required=True, help=i18n.t("Inicio de la ventana, ISO 8601 (p. ej. ...Z)")
+    )
+    co.add_argument(
+        "--hasta", help=i18n.t("Fin de la ventana, ISO 8601 (por defecto, ahora en UTC)")
+    )
+    co.add_argument(
+        "--compartir", type=int, default=1, help=i18n.t("Reparte el coste entre N tareas")
+    )
     co.add_argument(
         "--projects",
         type=Path,
         default=PROYECTOS_CLAUDE,
-        help="Carpeta de proyectos de Claude Code",
+        help=i18n.t("Carpeta de proyectos de Claude Code"),
     )
 
 

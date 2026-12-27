@@ -90,7 +90,7 @@ def registrar_accion(
     """Cómo aceptar, descartar, posponer y deshacer las cartas de la clase `tipo`. Volver a
     registrar la misma clase sustituye lo anterior; lo que no se da, no se hace de esa forma."""
     if not tipo:
-        raise ValueError("falta el tipo de carta")
+        raise ValueError(i18n.t("falta el tipo de carta"))
     _ACCIONES[tipo] = AccionesTipo(aceptar, descartar, posponer, deshacer)
 
 
@@ -130,7 +130,7 @@ class Ejecutor:
     async def resolver(self, carta: Carta, opcion: int) -> Hecho:
         t = carta.tarjeta
         if not 0 <= opcion < len(t.opciones):
-            raise ValueError(f"opción fuera de rango: {opcion}")
+            raise ValueError(i18n.t("opción fuera de rango: {0}").format(opcion))
         elegida = plantillas.titulo_opcion(t.opciones[opcion].texto)
         opcion = posicion_original(t, opcion)  # el servidor cuenta las opciones como venían
         if carta.tipo == "pregunta":
@@ -162,7 +162,7 @@ class Ejecutor:
         """«Tú decides»: lo mismo que el botón del Mazo (`/api/tareas/{id}/tu-decides`).
         Solo una pregunta de tarea; el equipo ya empieza a trabajar con ello: no se deshace."""
         if carta.tipo != "pregunta":
-            raise ValueError("«Tú decides» solo vale en una pregunta de tarea")
+            raise ValueError(i18n.t("«Tú decides» solo vale en una pregunta de tarea"))
         t = carta.tarjeta
         rid = await bandeja.tu_decides(
             self.store,
@@ -190,7 +190,7 @@ class Ejecutor:
         self._no_respondida_ya(sid, tool)
         label = str(q["options"][opcion].get("label") or "")
         header = str(q.get("header") or "")[:HEADER_MAX]
-        texto = f"Respuestas del usuario:\n- {header}: {label}"
+        texto = i18n.t("Respuestas del usuario:\n- {0}: {1}").format(header, label)
         await self.runner.start(
             sid,
             texto,
@@ -203,7 +203,7 @@ class Ejecutor:
         conversación con botones. Lo mismo que el Mazo con la respuesta escrita."""
         texto = " ".join(str(texto).split())[:TEXTO_RESPUESTA_MAX]
         if not texto:
-            raise ValueError("falta la respuesta")
+            raise ValueError(i18n.t("falta la respuesta"))
         t = carta.tarjeta
         if carta.tipo == "pregunta":
             rid = await bandeja.responder(
@@ -227,7 +227,7 @@ class Ejecutor:
             header = str(q.get("header") or "")[:HEADER_MAX]
             await self.runner.start(
                 sid,
-                f"Respuestas del usuario:\n- {header}: {texto}",
+                i18n.t("Respuestas del usuario:\n- {0}: {1}").format(header, texto),
                 responde_a=tool,
                 respuestas=[{"header": header, "elegidas": [], "otra": texto, "nota": ""}],
             )
@@ -323,7 +323,7 @@ class Ejecutor:
         vid = str(it.get("id") or "")
         sid = str(it.get("session") or "")
         if not vid or not sid:
-            raise ValueError("la imagen no tiene conversación")
+            raise ValueError(i18n.t("la imagen no tiene conversación"))
         if self.store.get("veredictos", vid) is not None:
             raise YaRespondida(vid)
         self.store.set(
@@ -345,7 +345,7 @@ class Ejecutor:
         sí solo (una pregunta se responde, una imagen se juzga): sin acción registrada, no sabe."""
         acciones = _ACCIONES.get(carta.tipo)
         if not acciones or not acciones.aceptar:
-            raise ValueError(f"no sé aceptar una carta de tipo {carta.tipo}")
+            raise ValueError(i18n.t("no sé aceptar una carta de tipo {0}").format(carta.tipo))
         return await _resultado(acciones.aceptar(self, carta))
 
     def aplicar_deshacer(self, orden: dict[str, Any] | None) -> bool:
@@ -380,7 +380,7 @@ class Ejecutor:
         acciones = _ACCIONES.get(str(orden.get("tipo") or ""))
         if acciones and acciones.deshacer:
             return acciones.deshacer(self, dict(orden))
-        raise ValueError(f"no sé deshacer {url}")
+        raise ValueError(i18n.t("no sé deshacer {0}").format(url))
 
     @staticmethod
     def requiere_confirmacion(accion: str, carta: Carta) -> bool:
