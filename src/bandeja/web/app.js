@@ -3113,6 +3113,31 @@
     nodoC.classList.toggle("sin-detalle", !si);
   }
 
+  // El menú del modelo, abierto en qué conversación ("" si no). En el móvil es una hoja: deja su entrada en el
+  // historial y «atrás» la cierra sin salir del chat.
+  let opcionesEn = "", hojaEnHistorial = false, volviendo = false;
+  function alternarOpciones(d, donde) {
+    if (!d.isConnected) return;
+    if (d.open) {
+      opcionesEn = donde;
+      if (!hojaEnHistorial && window.matchMedia("(max-width:760px)").matches) {
+        try { history.pushState({ ...(history.state || {}), sbOpc: 1 }, ""); hojaEnHistorial = true; } catch (_) { /* sin historial */ }
+      }
+    } else if (opcionesEn === donde) {
+      opcionesEn = "";
+      if (hojaEnHistorial) { hojaEnHistorial = false; if (history.state && history.state.sbOpc) { volviendo = true; history.back(); } }
+    }
+  }
+  window.addEventListener("popstate", (ev) => { // en captura: la vista de debajo no se entera
+    if (volviendo) { volviendo = false; ev.stopImmediatePropagation(); return; }
+    if (!hojaEnHistorial) return;
+    hojaEnHistorial = false;
+    opcionesEn = "";
+    const abiertas = nodoC.isConnected ? nodoC.querySelectorAll(".c-opciones[open]") : [];
+    if (!abiertas.length) return; // ya no está a la vista: «atrás» es de la página
+    ev.stopImmediatePropagation();
+    for (const d of abiertas) d.open = false;
+  }, true);
   function opcionesChat() {
     const sw = h("input", { type: "checkbox", role: "switch", "aria-label": "Detalle" });
     sw.checked = S.detalle;
@@ -3123,9 +3148,12 @@
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
     const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
-    return h("details", { class: "c-opciones", ontoggle: (ev) => { if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
+    const donde = S.chat.sesion || "nueva";
+    // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.
+    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
       h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), etiqueta),
       h("div", { class: "c-opciones-menu" },
+        h("button", { type: "button", class: "c-opc-x", "aria-label": "Cerrar", onclick: (ev) => { ev.currentTarget.closest(".c-opciones").open = false; } }, "✕"),
         modelo ? modelo.el : null,
         llevar,
         h("label", { class: "c-switch" }, sw,

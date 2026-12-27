@@ -53,7 +53,52 @@
     g.el.style.setProperty("--pico", `${centro - left}px`);
   }
 
-  function pintar(sitio, { niveles, actual, auto, abierta, fijo, porQueNo, nombre, elegir, esfuerzo, esfuerzos, h }) {
+  // Arrastrar por la curva: el tirador sigue al dedo y al soltar se elige la parada más cercana que se pueda usar.
+  function arrastrable(sitio, curva, linea, paradas, niveles, ensenar, tocar, h) {
+    let x0 = null, cual = -1, tirador = null;
+    const xDe = (i) => PUNTOS[niveles[i].id][0];
+    const alturaEn = (x) => { // el punto del trazo con esa x
+      let a = 0, b = linea.getTotalLength();
+      for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (linea.getPointAtLength(m).x < x) a = m; else b = m; }
+      return linea.getPointAtLength(a).y;
+    };
+    const acabar = (elegir) => {
+      const i = cual, movido = !!tirador;
+      if (tirador) tirador.remove();
+      x0 = null; cual = -1; tirador = null;
+      curva.classList.remove("arrastrando");
+      sitio.nvOcupado = false;
+      if (movido && elegir && i >= 0 && !paradas[i].classList.contains("on")) tocar(niveles[i]);
+      else if (sitio.nvPendiente) sitio.nvPendiente();
+      sitio.nvPendiente = null;
+    };
+    curva.addEventListener("pointerdown", (ev) => { if (ev.isPrimary && ev.button === 0) x0 = ev.clientX; });
+    curva.addEventListener("pointermove", (ev) => {
+      if (x0 === null || !ev.isPrimary) return;
+      if (!tirador) {
+        if (Math.abs(ev.clientX - x0) < 6) return;
+        curva.setPointerCapture(ev.pointerId);
+        curva.classList.add("arrastrando");
+        sitio.nvOcupado = true;
+        curva.append(tirador = h("i", { class: "nv-tirador" }));
+      }
+      const r = curva.getBoundingClientRect(), x = Math.max(xDe(0), Math.min(xDe(niveles.length - 1), ((ev.clientX - r.left) / r.width) * 340));
+      tirador.style.left = `${(x / 340) * 100}%`;
+      tirador.style.top = `${(alturaEn(x) / 150) * 100}%`;
+      const libres = paradas.map((b, i) => i).filter((i) => !paradas[i].disabled);
+      const i = libres.sort((a, b) => Math.abs(xDe(a) - x) - Math.abs(xDe(b) - x))[0];
+      if (i === undefined || i === cual) return;
+      cual = i;
+      paradas.forEach((b, k) => b.classList.toggle("cerca", k === i));
+      ensenar(niveles[i], paradas[i]);
+    });
+    curva.addEventListener("pointerup", () => { if (x0 !== null) acabar(true); });
+    curva.addEventListener("pointercancel", () => { if (x0 !== null) acabar(false); });
+  }
+
+  function pintar(sitio, opciones) {
+    if (sitio.nvOcupado) { sitio.nvPendiente = () => pintar(sitio, opciones); return; } // con el dedo puesto no se repinta
+    const { niveles, actual, auto, abierta, fijo, porQueNo, nombre, elegir, esfuerzo, esfuerzos, h } = opciones;
     const foco = sitio.contains(document.activeElement) ? document.activeElement.dataset.foco : "";
     const nv = nivelDe(niveles, actual, auto, esfuerzo);
     const globo = globoDe(sitio, h);
@@ -97,8 +142,13 @@
     const g = nv && nv.gratis && !porQueNo(nv.gratis.grupo) ? nv.gratis : null;
     // En el móvil no hay `title`: por qué está apagado un nivel se lee aquí.
     const apagados = niveles.map((x) => [x.nombre, motivoDe(x)]).filter(([, m]) => m && m !== nota).map(([n, m]) => `${n}: ${m}`);
+    const curva = h("div", { class: "nv-curva", role: "radiogroup", "aria-label": "Nivel", onkeydown: flechas }, svg, ...paradas);
+    arrastrable(sitio, curva, linea, paradas, niveles, ensenar, tocar, h);
+    // La hoja no encoge al cambiar de nivel: el siguiente toque caería fuera y la cerraría.
+    const alto = sitio.offsetHeight;
+    sitio.style.minHeight = alto ? `${alto}px` : "";
     sitio.replaceChildren(
-      h("div", { class: "nv-curva", role: "radiogroup", "aria-label": "Nivel", onkeydown: flechas }, svg, ...paradas),
+      curva,
       h("div", { class: "nv-ejes" }, h("span", {}, "gasta menos"), h("span", {}, "gasta más")),
       globo.el,
       ...(nv ? [h("p", { class: "nv-para" }, nv.para)] : []),

@@ -66,6 +66,29 @@ const [base, carpeta] = process.argv.slice(3);
     o.maximo = await p.$eval(".c-opciones-t", (x) => x.textContent);
     await p.screenshot({ path: `${carpeta}/selector-maximo-${ancho}.png` });
     o.unica = await p.locator(".nv-nota").first().innerText();
+    // Arrastrar de Máximo a Rápido, con el dedo o el ratón: al soltar elige, y la hoja sigue abierta y no encoge.
+    const altoAntes = await p.$eval(".c-opciones-menu", (m) => m.offsetHeight);
+    const centro = (id) => p.$eval(`[data-nivel="${id}"] i`, (x) => { const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const de = await centro("maximo"), a = await centro("rapido");
+    await p.mouse.move(de.x, de.y);
+    await p.mouse.down();
+    await p.mouse.move((de.x + a.x) / 2, a.y, { steps: 6 });
+    o.tirador = await p.locator(".nv-tirador").count();
+    await p.screenshot({ path: `${carpeta}/selector-arrastrar-${ancho}.png` });
+    await p.mouse.move(a.x + 8, a.y, { steps: 6 });
+    await p.mouse.up();
+    await p.waitForSelector('.nv-parada.on[data-nivel="rapido"]');
+    o.arrastre = await p.evaluate((antes) => ({ abierta: document.querySelector(".c-opciones").open, tirador: document.querySelectorAll(".nv-tirador").length, encoge: document.querySelector(".c-opciones-menu").offsetHeight < antes }), altoAntes);
+    // La ✕ y «atrás» la cierran sin salir de la conversación nueva.
+    const estado = () => p.evaluate(() => ({ abierta: document.querySelector(".c-opciones").open, chat: !!document.querySelector(".c-form") }));
+    await p.click(".c-opc-x");
+    await p.waitForTimeout(150);
+    o.equis = await estado();
+    await p.click(".c-opciones > summary");
+    await p.waitForSelector(".nv-parada");
+    if (movil) { await p.waitForFunction(() => history.state && history.state.sbOpc); await p.goBack(); await p.waitForTimeout(200); o.atras = await estado(); await p.click(".c-opciones > summary"); }
+    await p.click('[data-nivel="maximo"]');
+    await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
     // Escape quita el globo y nada más; un esfuerzo guardado a mano no deshace el nivel.
     await p.keyboard.press("Escape");
     o.escape = await p.evaluate(() => ({ globo: document.querySelector(".nv-globo").matches(":popover-open"), menu: document.querySelector(".c-opciones").open }));
