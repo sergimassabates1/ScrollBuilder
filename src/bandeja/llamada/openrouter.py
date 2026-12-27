@@ -387,6 +387,7 @@ async def puente(
     modelo: str,
     al_coste: Callable[[float], None] | None = None,
     conectar: Any = None,
+    vigente: Callable[[], bool] | None = None,
 ) -> None:
     """Pasa mensajes entre el navegador y OpenRouter hasta que uno cierre."""
     inicial = session_update(setup, modelo)
@@ -398,6 +399,7 @@ async def puente(
         clave=clave,
         sesion_max_s=SESION_MAX_S,
         listo_sin_aviso_s=LISTO_SIN_AVISO_S,
+        vigente=vigente,
     )
 
 
