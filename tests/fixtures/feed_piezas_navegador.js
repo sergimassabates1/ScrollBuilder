@@ -55,7 +55,9 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   // «No me importa» con un comentario escrito: lo guarda y lo dice (se envía al pasar los segundos de «Deshacer»)
   await p.locator(".cj-post textarea.val-campo").fill("Falta el menú");
   const envio = p.waitForRequest((r) => r.url().endsWith("/api/valoraciones") && r.method() === "POST", { timeout: 20000 }).catch(() => null);
-  await p.locator('.cj-post button[data-resp="nomeimporta"]').first().click();
+  const aviso = p.locator(".cj-post", { has: p.locator("textarea.val-campo") });
+  await aviso.locator(".cj-menu-b").click();
+  await aviso.locator('.cj-menu-l button[data-resp="nomeimporta"]').click();
   res.aparta = await p.locator(".cj-feed-aviso .cj-aviso-t").first().textContent();
   await p.screenshot({ path: `${OUT}/feed-apartada.png` });
   const r = await envio;

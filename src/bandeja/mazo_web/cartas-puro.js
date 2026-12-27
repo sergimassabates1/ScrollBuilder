@@ -443,8 +443,6 @@
     }
     return [];
   }
-  // Un «Visto» o un «Resultado» se enseña casi siempre con su medio: si no lo trae, el post lleva una portada de relleno (el color
-  // del proyecto y el sello) en vez de quedarse en texto.
   // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
   // así ni pide una imagen que no tiene.
   const esAviso = (c) => !!c && c.tipo === "demostracion" && (c.fuente === "aviso" || ((c.pasos || []).length === 1 && !!c.pasos[0].informativo));
@@ -482,7 +480,7 @@
   // --- los tipos de una extensión ----------------------------------------------------------------------------------------
   // `def`: `{ id, nombre, sello, detalle, respuestas: [nombres], despues?: id del tipo tras el que va en «Qué incluye»,
   //   fuentes: [{ clave, fuente, elementos?(b) }], carta(it) → la carta, respuestasDe(carta, paso) → [respuesta],
-  //   acepta?: true (se acepta o se rechaza con un gesto), portada?: true }`. Registrar dos veces el mismo id lo reemplaza.
+  //   acepta?: true (se acepta o se rechaza con un gesto) }`. Registrar dos veces el mismo id lo reemplaza.
   function registrarTipo(def) {
     TIPOS[def.id] = { id: def.id, nombre: def.nombre, sello: def.sello, detalle: def.detalle || "", respuestas: def.respuestas || [] };
     if (!ORDEN.includes(def.id)) {

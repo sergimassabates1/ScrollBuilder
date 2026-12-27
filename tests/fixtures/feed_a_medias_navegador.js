@@ -26,6 +26,28 @@ async function entrar(b, w, h, roto) {
     await p.waitForSelector(".cj-post");
     await p.waitForTimeout(500);
     const r = (res[`menu_${w}`] = { errores, vacio: await p.locator(".cj-menu-cab").isVisible() });
+    // el «⋯» de un post pegado al borde de abajo se ve entero; también a media altura en una pantalla baja (móvil tumbado), donde no cabe ni arriba ni abajo
+    r.cabe = [];
+    for (const [alto, hueco] of [[h, 30], [400, 150]]) {
+      await p.setViewportSize({ width: w, height: alto });
+      await p.waitForTimeout(300);
+      r.cabe.push(await p.evaluate(async (hueco) => {
+        const c = document.querySelector("#content"), post = document.querySelector(".cj-post"), boton = post.querySelector(".cj-menu-b");
+        post.style.marginTop = "900px"; // sitio para bajarlo hasta el borde
+        c.scrollTop += boton.getBoundingClientRect().bottom - (c.getBoundingClientRect().bottom - hueco);
+        await new Promise((ok) => setTimeout(ok, 200));
+        const antes = Math.round(c.getBoundingClientRect().bottom - boton.getBoundingClientRect().bottom);
+        boton.click();
+        await new Promise((ok) => setTimeout(ok, 200));
+        const l = post.querySelector(".cj-menu-l").getBoundingClientRect(), v = c.getBoundingClientRect(), techo = document.querySelector(".cj-cab").getBoundingClientRect().bottom;
+        boton.click();
+        post.style.marginTop = "";
+        c.scrollTop = 0;
+        return { pegado: Math.abs(antes - hueco) <= 5, dentro: l.height > 0 && l.top >= techo - 1 && l.bottom <= v.bottom + 1 };
+      }, hueco));
+    }
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
     if (w < 500) { // una sola vez: la carta pospuesta ya lo está para la otra pasada
       await p.locator(".cj-post .cj-menu-b").first().click();
       await p.locator(".cj-post .cj-menu-l > .cj-bar-b:visible", { hasText: "Más tarde" }).first().click();

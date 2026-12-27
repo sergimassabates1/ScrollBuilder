@@ -37,5 +37,13 @@ def test_con_el_feed_a_medias_se_contesta_en_la_bandeja(res: dict[str, Any], pie
 
 
 def test_el_menu_del_feed_solo_se_ve_con_algo_dentro(res: dict[str, Any]) -> None:
-    assert res["menu_390"] == {"errores": [], "vacio": False, "conPospuesta": True}
+    movil = {k: v for k, v in res["menu_390"].items() if k != "cabe"}
+    assert movil == {"errores": [], "vacio": False, "conPospuesta": True}
     assert res["menu_1280"]["errores"] == []
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_el_menu_de_un_post_junto_al_borde_de_abajo_se_ve_entero(
+    res: dict[str, Any], ancho: int
+) -> None:
+    assert res[f"menu_{ancho}"]["cabe"] == [{"pegado": True, "dentro": True}] * 2

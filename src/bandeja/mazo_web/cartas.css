@@ -384,7 +384,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-menu-b.aviso::before{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--urgent)}
 .cj-menu-l{position:absolute;right:0;top:calc(100% + 4px);z-index:9;min-width:210px;display:flex;flex-direction:column;padding:4px 0;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);box-shadow:var(--shadow)}
 .cj-menu-l[hidden]{display:none}
-.cj-menu-post .cj-menu-l{top:auto;bottom:calc(100% + 4px)}
 .cj .cj-menu-l>button{flex:none;min-height:44px;padding:0 14px;border:0;background:none;text-align:left;font-size:var(--letra-2);font-weight:500;color:var(--text)}
 .cj .cj-menu-l>button[hidden]{display:none}
 @media (hover:hover){.cj .cj-menu-l>button:hover{background:var(--hover)}}
@@ -408,7 +407,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-av{flex:none;display:grid}
 .cj-post-quien{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:7px}
 .cj-post-quien small{flex:1 1 0;min-width:0}
-.cj-post-quien b{flex:none;max-width:60%;display:flex;align-items:center;gap:7px;font-size:var(--letra-2);font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-post-quien b{flex:none;max-width:60%;display:block;font-size:var(--letra-2);font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj-post-quien small{font-size:var(--letra-1);line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj-post.abierto .cj-post-quien{flex-wrap:wrap}
 .cj-post.abierto .cj-post-quien small{flex-basis:auto;white-space:normal;overflow-wrap:anywhere}
@@ -420,7 +419,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere}
 .cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
-.cj-post.abierto .cj-post-vista{display:none}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
@@ -461,7 +459,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 
 /* dos opciones cortas, una al lado de la otra; la recomendada, rellena y con ★ (el lector de pantalla sigue leyendo «Recomendada») */
 .cj-post .cj-resp.dos{flex-direction:row;gap:8px;border-top:0;overflow:visible}
-.cj-post .cj-resp.dos .cj-op{flex:1 1 0;min-width:0;align-items:flex-start;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--radio-control)}
+.cj-post .cj-resp.dos .cj-op{flex:1 1 0;min-width:0;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--radio-control)}
 .cj-post .cj-resp.dos .cj-op.rec{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .cj-post .cj-resp.dos .cj-op.rec :is(small,.cj-letra){border-color:currentColor;color:inherit}
 .cj-post .cj-resp.dos .cj-letra{width:20px;height:20px;font-size:var(--letra-1)}
@@ -499,13 +497,10 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
-.cj-post .cj-comentar,.cj-post .cj-conv,.cj-post-pie>.cj-bar-b{flex:0 1 auto;min-width:0;min-height:44px;margin:0;padding:0 2px;border:0;background:none;font-size:var(--letra-2);font-weight:500;color:var(--muted);white-space:nowrap}
+.cj-post .cj-comentar{flex:0 1 auto;min-width:0;min-height:44px;margin:0;padding:0 2px;border:0;background:none;font-size:var(--letra-2);font-weight:500;color:var(--muted);white-space:nowrap}
 .cj-post .cj-comentar{gap:0;min-width:44px;justify-content:center;font-size:0} /* solo el micro: el texto queda para el lector de pantalla */
-.cj-post-pie .cj-post-mas{flex:none;min-height:44px}
-.cj-post-pie .cj-post-mas::after{inset:0 -8px}
 .cj-post .cj-comentar svg{color:inherit}
-@media (hover:hover){.cj-post .cj-comentar:hover,.cj-post .cj-conv:hover,.cj-post-pie>.cj-bar-b:hover{background:none;color:var(--text)}}
-.cj-post-pie .cj-menu-b{color:var(--muted)}
+@media (hover:hover){.cj-post .cj-comentar:hover{background:none;color:var(--text)}}
 .cj-post .cj-resp.t-pregunta{margin-top:2px}
 /* las hojas («Comentar», «Más tarde», «Cambiar»…) se abren pegadas al borde de abajo de la pantalla, no dentro del post */
 .cj-post .cj-hoja{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:80vh;max-height:80dvh;z-index:75;border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0}
@@ -526,7 +521,6 @@ body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-b
   /* con ratón los botones miden lo que dicen; a todo el ancho pesaban más que el título */
   article.cj-post .cj-resp:not(.dos) .cj-r{flex:0 1 auto;min-width:160px}
   .cj-post-pie{justify-content:flex-start;gap:var(--e4)}
-  .cj-post-pie>.cj-menu{margin-left:auto}
 }
 
 /* Voz o texto en la hoja de comentario */
@@ -602,9 +596,9 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cj-post{padding:var(--e3) 0 var(--e1)}
 .cj-post-quien{gap:var(--e2)}
-.cj-post-quien small::before{content:"· "}
+.cj-post-quien small:not(:empty)::before{content:"· "}
 .cj-post-cab>.cj-menu{margin:calc(-1*var(--e2)) 0;padding-right:var(--e1);color:var(--muted)}
-.cj-menu-post .cj-menu-l{top:calc(100% + var(--e1));bottom:auto}
+.cj-menu-post.arriba .cj-menu-l{top:auto;bottom:calc(100% + var(--e1))} /* cerca del borde de abajo */
 .cj-post:has(.cj-menu-l:not([hidden])){content-visibility:visible;z-index:6;overflow:visible} /* el menú de un post corto sale por debajo de él */
 .cj-post-titulo{font-size:var(--letra-3);line-height:1.35;letter-spacing:0}
 .cj-post-texto{color:var(--muted)}
@@ -629,7 +623,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-lamina .cj-hnd{display:flex;flex-direction:column;gap:0;font-size:var(--letra-2)}
 .cj-lamina .cj-hnd dt{padding:0;font-size:var(--letra-1)}
 .cj-lamina .cj-hnd dd+dt{margin-top:var(--e2)}
-.cj-post:not(.abierto):has(.cj-post-mas:not([hidden])) .cj-lamina{cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
+.cj-post:not(.abierto) .cj-lamina.corta{cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
 .cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */

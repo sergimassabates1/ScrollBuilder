@@ -84,7 +84,7 @@
     // Las respuestas que se entienden con un símbolo. Lo que no está aquí (opciones, «Hacer la prueba»…) se queda en texto.
     const SIMBOLOS = {
       hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", visto: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5",
-"Ahora no": /*id*/"M6 6l12 12M18 6 6 18", Hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", nomeimporta: /*id*/"M6 6l12 12M18 6 6 18", aceptar: PULGAR, rehacer: /*id*/"M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
+      "Ahora no": /*id*/"M6 6l12 12M18 6 6 18", Hecho: /*id*/"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16 9.5", nomeimporta: /*id*/"M6 6l12 12M18 6 6 18", aceptar: PULGAR, rehacer: /*id*/"M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
     };
     // Un botón de texto pasa a símbolo sin perder su nombre: lo dicen el lector de pantalla y el cartelito al pasar el ratón.
     function aSimbolo(b, d) {
@@ -161,9 +161,22 @@
       const lista = h("div", { class: "cj-menu-l", hidden: true });
       const boton = h("button", { class: "cj-menu-b", type: "button", "aria-label": nombre, "aria-expanded": "false" }, h("span", { "aria-hidden": "true" }, "⋯"));
       const caja = h("div", { class: `cj-menu ${clase || ""}` }, boton, lista);
-      boton.addEventListener("click", () => { const abrir = lista.hidden; cerrarMenus(); lista.hidden = !abrir; boton.setAttribute("aria-expanded", String(abrir)); });
+      boton.addEventListener("click", () => { const abrir = lista.hidden; cerrarMenus(); lista.hidden = !abrir; boton.setAttribute("aria-expanded", String(abrir)); if (abrir) colocarMenu(caja, boton, lista); });
       lista.addEventListener("click", (ev) => { if (ev.target.closest("button")) cerrarMenus(); });
       return { caja, boton, lista };
+    }
+    // El menú de un post se abre hacia abajo; si ahí no cabe, hacia arriba, y si tampoco, se baja la vista hasta verlo entero.
+    function colocarMenu(caja, boton, lista) {
+      caja.classList.remove("arriba");
+      const vista = caja.closest("#content");
+      if (!vista || !caja.classList.contains("cj-menu-post")) return;
+      const cab = caja.closest(".cj").querySelector(".cj-cab");
+      const v = vista.getBoundingClientRect(), b = boton.getBoundingClientRect(), alto = lista.offsetHeight + 8;
+      const suelo = Math.min(v.bottom, window.innerHeight) - (document.body.classList.contains("ll-con-pastilla") ? 72 : 0); // la llamada flota abajo
+      const techo = Math.max(v.top, cab ? cab.getBoundingClientRect().bottom : 0);
+      if (b.bottom + alto <= suelo) return;
+      if (b.top - alto >= techo) caja.classList.add("arriba");
+      else vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
     }
     function cerrarMenus() {
       let habia = null;
@@ -475,11 +488,11 @@
           c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre)));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
-    // texto. Lo que no cabe se funde, y tocarla despliega el post entero.
+    // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
     function laminaDom(v, partes) {
       if (!partes.length) return null;
       const el = h("div", { class: "cj-lamina cj-post-detalle" }, ...partes);
-      el.addEventListener("click", (ev) => { if (!ev.target.closest("a, button") && !v.btnMas.hidden && !String(window.getSelection())) v.btnMas.click(); });
+      el.addEventListener("click", (ev) => { if (!ev.target.closest("a, button") && !v.btnMas.hidden && !v.el.classList.contains("abierto") && !String(window.getSelection())) v.btnMas.click(); });
       return el;
     }
     // Lo secundario, en el «⋯» de arriba a la derecha: ir a la conversación, saltarla, delegarla o quitarla.
@@ -508,13 +521,14 @@
       // un permiso se lee entero antes de contestar: su título nunca se recorta
       const titulo = h("h2", { class: `cj-post-titulo${String(decision).length > P.TITULO_LARGO ? " largo" : ""}${pasos.some((p) => p.permiso) ? " entero" : ""}` }, decision);
       // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
-      const { filas, sueltas } = P.partirDetalle(c);
+      const { filas: todas, sueltas } = P.partirDetalle(c);
+      const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
       const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, ENL(f.v))])) : null;
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
       const detalle = [hnd, extra, ficha].filter(Boolean);
       const cuerpo = c.texto ? h("div", { class: "cj-post-cuerpo" }, h("p", { class: "cj-post-texto" }, ENL(c.texto))) : null;
-      // lo que una carta no deja plegar: se lee antes de contestar (desplegada ya sale en el detalle)
+      // lo que una carta no deja plegar: se lee antes de contestar
       const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
       // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
       const btnMas = h("button", { class: "cj-post-mas", type: "button", "aria-expanded": "false" }, "Ver más");
@@ -531,18 +545,21 @@
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
       const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
-      const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": "noimporta", hidden: true }, "No importa");
-      noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === "noimporta"); if (r) responder(F, c, r, noImporta); });
+      const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
+      const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
+      noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
       const pintarResp = () => {
         const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp);
-        if (c.tipo !== "pregunta") for (const b of botones.flatMap((x) => (x.matches("button") ? [x] : [...x.querySelectorAll("button[data-resp]")]))) {
-          const r = P.respuestasDe(c, st.paso).find((x) => x.id === b.dataset.resp);
-          const d = r && (SIMBOLOS[r.id] || SIMBOLOS[r.label]);
-          // con un comentario a medias el botón dice qué hace («Enviar y cerrar», «Mandar a rehacer»): se queda en texto
-          if (d && !(r.id === "visto" && st.nota === 1) && !(r.id === "rehacer" && st.rehacer)) aSimbolo(b, d);
-        }
-        const k = c.tipo === "sino" ? botones.findIndex((b) => b.dataset && b.dataset.resp === "noimporta") : -1;
+        const k = botones.findIndex((b) => b.dataset && b.dataset.resp === apartar);
         if (k >= 0) { botones.splice(k, 1); noImporta.hidden = false; }
+        // o todas las respuestas son un símbolo o ninguna: mezcladas, el texto parecería la única respuesta. Con un comentario a
+        // medias el botón dice qué hace («Enviar y cerrar», «Mandar a rehacer»), así que también se queda en texto.
+        const dibujos = c.tipo === "pregunta" ? [] : botones.flatMap((x) => (x.matches("button") ? [x] : [...x.querySelectorAll("button[data-resp]")])).map((b) => {
+          const r = P.respuestasDe(c, st.paso).find((x) => x.id === b.dataset.resp);
+          const aMedias = r && ((r.id === "visto" && st.nota === 1) || (r.id === "rehacer" && st.rehacer));
+          return [b, r && !aMedias && (SIMBOLOS[r.id] || SIMBOLOS[r.label])];
+        });
+        if (dibujos.every(([, d]) => d)) for (const [b, d] of dibujos) aSimbolo(b, d);
         poner(resp, ...botones);
         resp.classList.toggle("simbolos", botones.length > 0 && botones.every((b) => b.matches(".sim, .val-fila, .cj-pulgares")));
         if (v.el && v.el.isConnected) ajustarPosts([v]);
@@ -572,7 +589,7 @@
       const enlaces = h("div", { class: "cj-post-enlaces" }, btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
-        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), lamina]
+        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, lamina]
         : [titulo, manual, cuerpo, vista, enlaces, portadas, lamina];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
@@ -758,6 +775,9 @@
       }
       const recortado = (x) => x.clientHeight === 0 || x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1;
       const falta = visibles.map((v) => [...v.el.querySelectorAll(".cj-lamina,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      // la lámina solo se funde si de verdad le falta algo
+      const cortas = visibles.map((v) => { const l = v.el.querySelector(".cj-lamina"); return !!l && l.scrollHeight > l.clientHeight + 1; });
+      visibles.forEach((v, k) => { const l = v.el.querySelector(".cj-lamina"); if (l) l.classList.toggle("corta", cortas[k]); });
       visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();

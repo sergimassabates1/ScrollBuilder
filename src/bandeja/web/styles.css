@@ -1902,20 +1902,24 @@ a.vis-medio{cursor:pointer}
 .pq-post-tareas{display:flex;flex-wrap:wrap;gap:4px 12px}
 .pq-post .pq-adj-grande{display:flex;width:100%;max-height:230px;border-radius:10px}
 .pq-post .pq-adj-grande.pq-img{display:block}
-/* respuestas: filas con su letra, o píldoras en un Sí / No. El control nativo sigue ahí para el teclado y el lector, sin verse. */
+/* respuestas: la encuesta del Feed (cada opción en su caja), o píldoras en un Sí / No. El control nativo sigue ahí para el teclado y el lector, sin verse. */
 .pq-post .pq-op{position:relative}
 .pq-post .pq-op>input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
 .pq-post .pq-op:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.pq-post .pq-ops{gap:0;border-top:1px solid var(--line)}
-.pq-post .pq-ops .pq-op{min-height:44px;align-items:center;gap:10px;padding:4px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
-.pq-post .pq-ops .pq-op:has(input:checked){background:var(--hover)}
+.pq-post .pq-ops{gap:var(--e2)}
+.pq-post .pq-ops .pq-op{min-height:44px;align-items:center;gap:var(--e2);padding:var(--e1) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:none;box-shadow:none}
+.pq-post .pq-ops .pq-op:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.pq-post .pq-ops:not(.con-carr) .pq-letra{display:none} /* la letra, solo si nombra una imagen o si se elige de viva voz */
+body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .pq-post .pq-letra{width:28px;height:28px;border:1px solid var(--line);border-radius:50%;background:none;font:600 12px/1 var(--font);color:var(--text)}
 .pq-post .pq-op.rec .pq-letra{border-color:var(--accent);color:var(--accent)}
 .pq-post .pq-op.actual:not(:has(input:checked)) .pq-letra{background:none;color:var(--text)} /* la imagen a la vista no es la elegida */
 .pq-post .pq-op:has(input:checked) .pq-letra{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.pq-post .pq-ops .pq-lbl{font-weight:600;font-size:14px;line-height:1.3}
+.pq-post .pq-ops .pq-lbl{font-weight:500;font-size:14px;line-height:1.3}
 .pq-post .pq-desc{font-size:12.5px;line-height:1.3;color:var(--muted)}
 .pq-post .pq-op>.pill.rec,.pq-post .pq-carr-cual .pill.rec{align-self:center;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:color-mix(in srgb,var(--accent) 70%,var(--text));font-size:12px;font-weight:500;line-height:1.6}
+.pq-post .pq-ops:not(.pildoras) .pq-op>.pill.rec{margin-left:auto;padding:0;background:none;font-size:0;line-height:1}
+.pq-post .pq-ops:not(.pildoras) .pq-op>.pill.rec::before{content:"★";font-size:var(--letra-3);color:var(--accent)}
 .pq-post .pq-ops.pildoras{flex-direction:row;flex-wrap:wrap;gap:8px;border:0}
 .pq-post .pildoras .pq-op{flex:1 1 auto;justify-content:center;padding:0 var(--e3);border:1px solid var(--line);border-radius:8px;text-align:center}
 .pq-post .pildoras .dc-txt{flex:none}
