@@ -146,6 +146,7 @@
     const antes = guardado(), max = escala(S.d);
     // Se coge por donde esté el dedo, sin saltos; un toque sin mover no cambia nada.
     const x0 = ev.clientX, centro = caja.left + (ancho(S.local[id] !== undefined ? S.local[id] ?? max : antes ?? max, max) / 100) * caja.width;
+    const previo = S.local[id]; // lo ya soltado que aún espera su envío
     let movido = false;
     clearTimeout(S.espera[id]);
     S.mano = id;
@@ -159,7 +160,7 @@
       for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) punto.removeEventListener(t, suelta);
       S.mano = null;
       // Solo soltar guarda: si el navegador se lleva el gesto (desplazar) o se repinta debajo, queda como estaba.
-      if (e.type !== "pointerup" || S.local[id] === undefined || (S.enviando !== id && S.local[id] === guardado())) { delete S.local[id]; pintar(); } else guardar(id);
+      if (e.type !== "pointerup" && previo !== undefined) { S.local[id] = previo; pintar(); guardar(id); } else if (e.type !== "pointerup" || S.local[id] === undefined || (S.enviando !== id && S.local[id] === guardado())) { delete S.local[id]; pintar(); } else guardar(id);
     };
     punto.setPointerCapture(ev.pointerId);
     punto.addEventListener("pointermove", sigue);
@@ -182,7 +183,9 @@
     S.sucios.add(id);
     if (S.enviando !== null) return;
     while (S.sucios.size) {
-      const [k] = S.sucios, v = S.local[k];
+      const k = [...S.sucios].find((x) => x !== S.mano); // el que está en la mano, al soltarlo
+      if (k === undefined) break;
+      const v = S.local[k];
       S.sucios.delete(k);
       if (v === undefined) continue;
       S.enviando = k;
