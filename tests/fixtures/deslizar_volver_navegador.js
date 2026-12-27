@@ -25,7 +25,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForSelector(".chat.con-hilo .c-componer textarea", { timeout: 10000 });
     await dormir(400);
   };
-  const toque = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const toque = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y }] });
   const deslizar = async ([x0, y0], [x1, y1], { ms = 400, pasos = 10, amedias } = {}) => {
     await toque("touchStart", x0, y0);
     for (let i = 1; i <= pasos; i++) { await toque("touchMove", x0 + ((x1 - x0) * i) / pasos, y0 + ((y1 - y0) * i) / pasos); await dormir(ms / pasos); }
@@ -70,6 +70,39 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.rapidoVuelve = !(await hilo()) && (await limpio());
   await abrir();
   out.reabre = await hilo();
+  // Claude escribiendo: el párrafo bajo el dedo se repinta (sale del documento) a mitad del gesto.
+  const parrafo = () => p.evaluate(() => {
+    let d = document.querySelector("#vivo");
+    if (!d) { d = document.createElement("div"); d.id = "vivo"; document.querySelector(".c-turnos").prepend(d); }
+    const x = document.createElement("p"); x.textContent = "Texto que llega en directo"; d.replaceChildren(x);
+  });
+  await parrafo();
+  const v = await p.locator("#vivo p").boundingBox();
+  const y = v.y + v.height / 2;
+  await toque("touchStart", 60, y); await parrafo(); await toque("touchEnd"); // un toque suelto no deja nada a medias
+  await dormir(400);
+  await toque("touchStart", 60, y);
+  for (const x of [80, 100, 120]) await toque("touchMove", x, y);
+  await parrafo();
+  await toque("touchCancel", 0, 0);
+  await dormir(600);
+  out.canceladoSeQueda = (await hilo()) && (await limpio());
+  await toque("touchStart", 60, y);
+  for (const x of [80, 120, 160]) await toque("touchMove", x, y);
+  await parrafo();
+  for (const x of [220, 280, 330]) await toque("touchMove", x, y);
+  await toque("touchEnd");
+  await dormir(900);
+  out.escribiendoVuelve = !(await hilo()) && (await limpio());
+  await abrir();
+  await p.evaluate(() => {
+    const d = document.createElement("div");
+    d.id = "carrusel"; d.style.cssText = "overflow-x:auto;scroll-snap-type:x mandatory;height:60px"; d.innerHTML = '<div style="width:900px;height:50px"></div>';
+    document.querySelector(".c-turnos").prepend(d);
+  });
+  const k = await p.locator("#carrusel").boundingBox();
+  await deslizar([60, k.y + 25], [330, k.y + 25]);
+  out.carruselSeQueda = (await hilo()) && (await limpio());
   out.errores = errores;
   await b.close();
   console.log(JSON.stringify(out));

@@ -1605,7 +1605,10 @@
     hiloC.style.transform = hiloC.style.transition = "";
   }
   function deslizadoPorDentro(el) {
-    for (; el && el !== nodoC; el = el.parentElement) if (el.scrollLeft > 0) return true;
+    for (; el && el !== nodoC; el = el.parentElement) {
+      if (el.scrollLeft > 0) return true;
+      if (el.scrollWidth > el.clientWidth && /^x/.test(getComputedStyle(el).scrollSnapType)) return true; // un carrusel, también en su primera imagen
+    }
     return false;
   }
   function soltarGesto(volver) {
@@ -1630,14 +1633,27 @@
     }, ms);
   }
   hiloC.addEventListener("touchstart", (ev) => {
-    if (gesto) { soltarGesto(false); return; } // un segundo dedo: es un pellizco
+    if (ev.touches.length > 1) { soltarGesto(false); return; } // un segundo dedo: es un pellizco
+    gesto = null;
     const t = ev.touches[0], sel = window.getSelection && getSelection();
-    if (ev.touches.length !== 1 || ANCHO.matches || !conversacion() || nodoC.classList.contains("deslizando")) return;
+    if (ANCHO.matches || !conversacion() || nodoC.classList.contains("deslizando")) return;
     if (t.clientX < BORDE_SISTEMA || (window.visualViewport && visualViewport.scale > 1.01) || (sel && !sel.isCollapsed)) return;
     if (ev.target.closest(FUERA_DE_GESTO) || deslizadoPorDentro(ev.target)) return;
     gesto = { x: t.clientX, y: t.clientY, t: ev.timeStamp, dx: 0, ancho: hiloC.clientWidth, fijo: false };
+    // Los toques van siempre al nodo donde empezaron. Si Claude está escribiendo, ese nodo se repinta y sale del
+    // documento: sus eventos ya no llegan al hilo, así que se escuchan en él.
+    const en = ev.target;
+    const fin = (e) => {
+      en.removeEventListener("touchmove", moverGesto);
+      en.removeEventListener("touchend", fin);
+      en.removeEventListener("touchcancel", fin);
+      if (e.type === "touchend") acabarGesto(e); else soltarGesto(false);
+    };
+    en.addEventListener("touchmove", moverGesto, { passive: false });
+    en.addEventListener("touchend", fin);
+    en.addEventListener("touchcancel", fin);
   }, { passive: true });
-  hiloC.addEventListener("touchmove", (ev) => {
+  function moverGesto(ev) {
     if (!gesto) return;
     const t = ev.touches[0], dx = t.clientX - gesto.x, dy = t.clientY - gesto.y;
     if (!gesto.fijo) {
@@ -1649,14 +1665,13 @@
     if (ev.cancelable) ev.preventDefault(); // ni scroll ni toque en lo que haya debajo
     gesto.dx = Math.max(0, dx);
     hiloC.style.transform = `translateX(${gesto.dx}px)`;
-  }, { passive: false });
-  hiloC.addEventListener("touchend", (ev) => {
+  }
+  function acabarGesto(ev) {
     if (!gesto) return;
     const { dx, ancho, t } = gesto;
     // Un tercio de la pantalla, o un gesto rápido.
     soltarGesto(dx > ancho / 3 || (dx > 50 && dx / Math.max(1, ev.timeStamp - t) > 0.5));
-  });
-  hiloC.addEventListener("touchcancel", () => soltarGesto(false));
+  }
 
   async function cargarSesiones() {
     S.chat.sesiones = await api("/api/sesiones");
