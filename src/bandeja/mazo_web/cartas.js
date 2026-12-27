@@ -1452,7 +1452,8 @@
       const de = { voz, ctl, adj: o.adj, guardar, clave, c: v.c, reabrir: (J2, v2, o2) => {
         // en otra vista (del Feed a pantalla completa) la lista de imágenes es otra: pasa a ser la de este cuadro, que es la que se ve
         if (o.adj && o2.adj && o2.adj !== o.adj) { o.adj.push(...o2.adj.filter((a) => !o.adj.includes(a))); o2.ponerAdj(o.adj); }
-        J = J2; v = v2; o = { ...o2, adj: o.adj }; de.c = v.c; dictando.delete(clave); abrir();
+        const { guardar: enOrigen } = o; // y el texto se guarda en las dos: al volver a la primera está entero
+        J = J2; v = v2; o = { ...o2, adj: o.adj, guardar: (texto) => { enOrigen(texto); o2.guardar(texto); } }; de.c = v.c; dictando.delete(clave); abrir();
       } };
       const abrir = () => {
         veces++;
