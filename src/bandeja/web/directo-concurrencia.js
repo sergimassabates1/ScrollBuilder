@@ -119,6 +119,7 @@
     const p = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round((v / max) * 100))) : 0);
     const out = [{ id: "tareas", nombre: "A la vez", valor: String(x.enMarcha), de: String(x.media || x.max), unidad: "", pct: p(x.enMarcha, x.media || x.max) }];
     if (x.usada !== null && x.total !== null) out.push({ id: "ram", nombre: "RAM", valor: String(Math.round(x.usada)), de: String(Math.round(x.total)), unidad: " GB", pct: p(x.usada, x.total) });
+    if (x.gpuUsada !== null && x.gpuTotal) out.push({ id: "gpu", nombre: "GPU", valor: String(Math.round(x.gpuUsada)), de: String(Math.round(x.gpuTotal)), unidad: " GB", pct: p(x.gpuUsada, x.gpuTotal) });
     if (x.uso !== null && x.techo !== null) out.push({ id: "semana", nombre: "Semana", valor: String(x.uso), de: String(x.techo), unidad: /*tr*/" %", pct: p(x.uso, x.techo) });
     return out;
   }
