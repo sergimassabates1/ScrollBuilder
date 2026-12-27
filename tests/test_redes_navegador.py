@@ -45,6 +45,7 @@ def test_conectar_y_publicar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         r = guion("redes_navegador.js", url, carpeta_capturas(tmp_path))
     assert r["errores"] == [] and r["desborda"] == [False] * 5, r
     assert r["vuelta"].endswith("/api/redes/vuelta")
+    assert r["guardada"] == r["vuelta"]  # con la app guardada sigue a la vista, idéntica
     assert r["conectada"] == '{"cuentas":1}'
     assert r["sinDeclarar"] == '{"error":"red_no_declarada"}'
     assert r["texto"] == "Hola <img src=x onerror=alert(1)>"

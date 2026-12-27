@@ -45,6 +45,7 @@ const [base, carpeta] = process.argv.slice(3);
   await nueva.close();
   await p.evaluate(() => window.dispatchEvent(new Event("focus")));
   await p.locator(".rd-cuentas").waitFor();
+  out.guardada = await p.locator(".rd-vuelta code").textContent();
   await foto("redes-conectada");
   await p.keyboard.press("Escape");
   out.conectada = await dicho();
