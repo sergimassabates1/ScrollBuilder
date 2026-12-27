@@ -3164,7 +3164,10 @@
   const nivelGuardado = () => { try { return localStorage.getItem("sb.nivel") || ""; } catch (_) { return ""; } };
   function guardarNivel(id) { try { if (id) localStorage.setItem("sb.nivel", id); else localStorage.removeItem("sb.nivel"); } catch (_) { /* sin almacenamiento */ } }
   // Sin proyecto no va OpenCode (la misma regla que `porQueNo`).
-  const deNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || "";
+  const opcionDeNivel = (n) => (window.SBNiveles && !n.tarea && !n.ext && window.SBNiveles.mejor(niveles, nivelGuardado(), (g) => n.scope || !g.startsWith("opencode"))) || null;
+  const deNivel = (n) => (opcionDeNivel(n) || {}).ref || "";
+  // El esfuerzo lo pone el nivel (Máximo piensa a fondo) o, si no dice nada, el último de ese modelo.
+  const esfuerzoNueva = (n, ref) => { const o = opcionDeNivel(n); return n.esfuerzo && n.model === ref ? n.esfuerzo : (o && o.ref === ref && o.esfuerzo) || esfuerzoInicial(ref); };
   // Lo que dice quién va a contestar cambia si al llegar las cuotas toca otra suscripción.
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
@@ -3177,7 +3180,7 @@
   const cuotasAlDia = (n) => (n.model || n.tarea || n.ext || !nivelGuardado() || (niveles.length && Date.now() - catalogoEn < CUOTAS_MS)
     ? Promise.resolve() : cargarCatalogo().catch(() => null));
   const modeloDeNueva = (n) => n.model || deNivel(n) || (S.codexPorDefecto ? "codex/default" : modeloDeEmpresa(n.scope));
-  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoInicial(m); return e ? { effort: { [m]: e } } : {}; };
+  const esfuerzoDeNueva = (n) => { const m = modeloDeNueva(n), e = esfuerzoNueva(n, m); return e ? { effort: { [m]: e } } : {}; };
 
   // El que de verdad contesta: si la conversación va por una lista de Ajustes, su primero.
   const modeloEfectivo = (d) => (["codex", "opencode"].includes(d.motor) && d.modelAuto && (d.cadena || [])[0])
@@ -3187,7 +3190,7 @@
     if (!S.modelos.length || (!sid && (!n || n.tarea))) return null;
     const datos = () => (sid ? (sesion(sid) || {}).data || {} : {});
     const actual = () => (sid ? modeloEfectivo(datos()) : modeloDeNueva(n));
-    const nivelDe = (ref) => (sid ? (datos().esfuerzo || {})[ref] || "" : esfuerzoInicial(ref));
+    const nivelDe = (ref) => (sid ? (datos().esfuerzo || {})[ref] || "" : esfuerzoNueva(n, ref));
     // Una conversación que ya empezó no cambia de motor (sus historiales no se leen entre sí);
     // sin proyecto no va OpenCode y Codex solo vale donde no hay que entregar. Lo que no cabe se
     // ve apagado, con su porqué.
@@ -3230,16 +3233,20 @@
       if (nivel === nivelDe(ref)) return;
       if (sid && !(await cambiarSesion(sid, { effort: { [ref]: nivel || null } }))) return;
       guardarEsfuerzo(ref, nivel);
+      if (!sid) { n.model = ref; n.esfuerzo = ""; guardarNivel(""); } // a mano: ya no manda el nivel
       pintar();
     }
-    const elegir = async (m, nivel = "") => {
+    const elegir = async (m, nivel = "", esfuerzo = "") => {
+      const antes = nivelDe(m);
       if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
-      if (m === actual() && (sid || n.model)) { pintarCurva(); return; } // en una nueva, tocar el de serie lo fija
+      const quiere = esfuerzo || esfuerzoInicial(m), cambiaEsfuerzo = (nivel || esfuerzo) && quiere !== antes;
+      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintarCurva(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
-        const e = nivelDe(m) ? "" : esfuerzoInicial(m);
-        await cambiarSesion(sid, { model: m, ...(e ? { effort: { [m]: e } } : {}) });
+        const e = antes && !cambiaEsfuerzo ? "" : quiere;
+        await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) });
       } else {
         n.model = m;
+        n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
         if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
         pintarAyuda();
@@ -3252,7 +3259,7 @@
     let concreto = false;
     function pintarCurva() {
       if (!window.SBNiveles) return;
-      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (o.grupo === "claude" ? nombreModelo(o.ref) : o.nombre), elegir, h });
+      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (!o.ref.includes("/") ? nombreModelo(o.ref) : o.nombre), elegir, esfuerzo: nivelDe(actual()), esfuerzos: ESFUERZOS, h });
     }
     // Calidad frente a gasto de lo que va en una suscripción. Lo de pago por uso y lo local no gastan cuota: solo en la lista.
     const puntos = (grupos) => {

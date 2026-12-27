@@ -83,7 +83,7 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
     for ancho in ("390", "1280"):
         o = v[ancho]
         assert o["antes"] == {"cargador": True, "modelos": 0}, o  # nada a medias
-        assert o["paradas"] == ["Rápido", "Equilibrado", "Máximo"]
+        assert o["paradas"] == ["Mínimo", "Rápido", "Medio", "Alto", "Máximo"]
         assert o["curva"] == {
             "on": "medio",
             "tarjetas": ["opencode-go/kimi-k3.2-flash", "codex/gpt-6.2-sol", "sonnet"],
@@ -91,6 +91,9 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
             "cabe": True,
             "dentro": True,
         }
+        assert o["globo"]["filas"] == ["Kimi K3.2", "GPT-6.2 Sol", "Sonnet", "MiniMax M4"]
+        assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
+        assert o["maximo"].endswith("· Máximo")
         assert o["gratis"] == 1 and o["nota"].startswith("Va por la que más cuota")
         assert o["unica"] == "Solo una de tus suscripciones llega a este nivel."
         assert ancho == "1280" or o["baja"], o

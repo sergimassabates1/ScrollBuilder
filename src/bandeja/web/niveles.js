@@ -1,28 +1,58 @@
 "use strict";
-// El selector por nivel del chat: una curva con tres paradas y, debajo, los modelos equivalentes de cada
+// El selector por nivel del chat: una curva con cinco paradas y, debajo, los modelos equivalentes de cada
 // suscripción. Los niveles y su orden (quién tiene más cuota libre) los calcula el servidor (`niveles.py`).
 (function (root) {
-  const PUNTOS = { rapido: [54, 104], medio: [170, 64], maximo: [286, 26] }; // sobre un lienzo de 340 × 150
-  const CURVA = /*id*/"M10 109 C28 109 40 108 54 104 C98 92 126 80 170 64 C214 48 240 32 286 26 C304 24 316 24 330 24";
+  const PUNTOS = { minimo: [38, 106], rapido: [104, 90], medio: [170, 64], alto: [236, 40], maximo: [302, 26] }; // sobre un lienzo de 340 × 150
+  const CURVA = /*id*/"M8 109 C20 109 30 108 38 106 C62 101 82 97 104 90 C128 82 146 73 170 64 C194 55 212 47 236 40 C260 33 280 28 302 26 C314 25 322 25 332 25";
 
   // La primera que se puede usar aquí; sin ninguna, "".
   function mejor(niveles, id, vale) {
     const nv = (niveles || []).find((x) => x.id === id);
     const o = nv && nv.opciones.find((x) => vale(x.grupo) && !x.agotada);
-    return o ? o.ref : "";
+    return o || null;
   }
-  const nivelDe = (niveles, ref, auto) => {
-    const con = niveles.filter((x) => x.opciones.some((o) => o.ref === ref) || (x.gratis && x.gratis.ref === ref));
-    return con.find((x) => x.id === auto) || con[0] || null;
+  // Un modelo puede estar en dos niveles con distinto esfuerzo: manda el que lleva puesto.
+  const nivelDe = (niveles, ref, auto, esfuerzo) => {
+    const toca = (o) => o.ref === ref && (!o.esfuerzo || o.esfuerzo === esfuerzo);
+    const con = niveles.filter((x) => x.opciones.some(toca) || (x.gratis && x.gratis.ref === ref));
+    return con.find((x) => x.id === auto) || con.find((x) => x.opciones.some((o) => toca(o) && o.esfuerzo)) || con[0] || null;
   };
+  const LOGOS = { claude: "claude-c" }; // los demás se llaman como su marca
+  const logo = (h, marca) => (marca ? h("i", { class: "nv-logo", "aria-hidden": "true", style: `--logo:url(/static/logos/${LOGOS[marca] || marca}.svg)` }) : null);
   const pct = (x) => `${Math.round(x * 100)} %`;
 
-  function pintar(sitio, { niveles, actual, auto, abierta, fijo, porQueNo, nombre, elegir, h }) {
+  // El globo de una parada: qué modelos entran en ese nivel. Va en la capa de arriba para que la hoja no lo corte.
+  function globoDe(sitio, h) {
+    if (sitio.nvGlobo) return sitio.nvGlobo;
+    const el = h("div", { class: "nv-globo", role: "tooltip", id: "nv-globo", popover: "manual" });
+    const g = { el, id: "", ocultar() { g.id = ""; if (el.isConnected && el.matches(":popover-open")) el.hidePopover(); } };
+    document.addEventListener("pointerdown", (ev) => { if (g.id && !ev.composedPath().some((n) => n.dataset && n.dataset.nivel)) g.ocultar(); }, true);
+    document.addEventListener("scroll", () => g.ocultar(), true);
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") g.ocultar(); });
+    sitio.nvGlobo = g;
+    return g;
+  }
+  function mostrarGlobo(g, boton, x, nombre, esfuerzos, h) {
+    if (!boton || !x.modelos.length || !g.el.showPopover) return g.ocultar();
+    g.id = x.id;
+    g.el.replaceChildren(...x.modelos.map((m) => h("span", { class: "nv-fila" }, logo(h, m.marca), h("span", {}, nombre(m), m.esfuerzo ? h("small", {}, ` · ${esfuerzos[m.esfuerzo]}`) : null))),
+      ...(x.mas ? [h("small", {}, /*tr*/`y ${x.mas} más`)] : []));
+    if (!g.el.matches(":popover-open")) g.el.showPopover();
+    const r = boton.querySelector("i").getBoundingClientRect(), c = g.el.getBoundingClientRect(), centro = r.left + r.width / 2;
+    const left = Math.max(8, Math.min(centro - c.width / 2, innerWidth - c.width - 8));
+    g.el.style.left = `${left}px`;
+    g.el.style.top = `${Math.max(8, r.top - c.height - 12)}px`;
+    g.el.style.setProperty("--pico", `${centro - left}px`);
+  }
+
+  function pintar(sitio, { niveles, actual, auto, abierta, fijo, porQueNo, nombre, elegir, esfuerzo, esfuerzos, h }) {
     const foco = sitio.contains(document.activeElement) ? document.activeElement.dataset.foco : "";
-    const nv = nivelDe(niveles, actual, auto);
+    const nv = nivelDe(niveles, actual, auto, esfuerzo);
+    const globo = globoDe(sitio, h);
+    const ensenar = (x, b) => mostrarGlobo(globo, b, x, nombre, esfuerzos, h);
     const vale = (g) => !porQueNo(g);
     const motivoDe = (x) => (mejor(niveles, x.id, vale) ? "" : x.opciones.some((o) => vale(o.grupo)) ? "Sin cuota ahora" : x.opciones.length ? porQueNo(x.opciones[0].grupo) : "Ninguna de tus suscripciones llega a este nivel.");
-    const tocar = (x) => { const ref = mejor(niveles, x.id, vale); if (ref) elegir(ref, x.id); };
+    const tocar = (x) => { const o = mejor(niveles, x.id, vale); if (o) { globo.id = x.id; elegir(o.ref, x.id, o.esfuerzo); } };
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 340 150");
     svg.setAttribute("aria-hidden", "true");
@@ -31,7 +61,9 @@
     svg.append(linea);
     const paradas = niveles.map((x) => {
       const [cx, cy] = PUNTOS[x.id], si = !!nv && nv.id === x.id, puede = !!mejor(niveles, x.id, vale);
-      return h("button", { type: "button", role: "radio", class: `nv-parada${si ? " on" : ""}`, "data-nivel": x.id, "data-foco": x.id, "aria-checked": String(si), disabled: puede ? null : "", title: motivoDe(x) || null,
+      return h("button", { type: "button", role: "radio", class: `nv-parada${si ? " on" : ""}`, "data-nivel": x.id, "data-foco": x.id, "aria-checked": String(si), disabled: puede ? null : "", title: motivoDe(x) || null, "aria-describedby": "nv-globo",
+        onpointerenter: (ev) => { if (ev.pointerType === "mouse") ensenar(x, ev.currentTarget); }, onpointerleave: (ev) => { if (ev.pointerType === "mouse") globo.ocultar(); },
+        onfocus: (ev) => ensenar(x, ev.currentTarget), onblur: (ev) => { if (ev.currentTarget.isConnected) globo.ocultar(); },
         style: `left:${(cx / 340) * 100}%;top:${(cy / 150) * 100}%`, onclick: () => tocar(x) }, h("i", {}), h("span", {}, x.nombre));
     });
     const flechas = (ev) => {
@@ -41,10 +73,10 @@
       if (b) { b.focus(); b.click(); }
     };
     const tarjetas = !nv ? [] : nv.opciones.map((o) => {
-      const no = porQueNo(o.grupo), si = o.ref === actual;
+      const no = porQueNo(o.grupo), si = o.ref === actual && (!o.esfuerzo || o.esfuerzo === esfuerzo);
       const pie = o.agotada ? "Sin cuota ahora" : o.libre === null ? "Cuota sin dato" : /*tr*/`${pct(o.libre)} libre`;
-      return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref) },
-        h("b", {}, nombre(o)), h("small", {}, o.suscripcion),
+      return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref, "", o.esfuerzo) },
+        h("b", {}, logo(h, o.marca), nombre(o)), h("small", {}, o.esfuerzo ? `${o.suscripcion} · ${esfuerzos[o.esfuerzo]}` : o.suscripcion),
         h("span", { class: "nv-libre" }, pie),
         h("span", { class: "nv-barra" }, h("i", { style: `width:${Math.round((o.libre || 0) * 100)}%` })));
     });
@@ -60,12 +92,15 @@
     sitio.replaceChildren(
       h("div", { class: "nv-curva", role: "radiogroup", "aria-label": "Nivel", onkeydown: flechas }, svg, ...paradas),
       h("div", { class: "nv-ejes" }, h("span", {}, "gasta menos"), h("span", {}, "gasta más")),
+      globo.el,
       ...(nv ? [h("p", { class: "nv-para" }, nv.para)] : []),
       ...(tarjetas.length ? [h("div", { class: "nv-tarjetas" }, ...tarjetas)] : []),
       ...[nota, ...apagados].filter(Boolean).map((t) => h("p", { class: "nv-nota" }, t)),
       ...(g ? [h("button", { type: "button", class: `nv-gratis${g.ref === actual ? " on" : ""}`, "data-ref": g.ref, "data-foco": g.ref, "aria-pressed": String(g.ref === actual), onclick: () => elegir(g.ref) },
         h("b", {}, /*tr*/`Gratis: ${g.nombre}`), h("small", {}, "No gasta cuota ni guarda lo que envías."))] : []));
     if (foco) { const b = [...sitio.querySelectorAll("[data-foco]")].find((x) => x.dataset.foco === foco); if (b) b.focus(); }
+    const x = globo.id && niveles.find((k) => k.id === globo.id);
+    if (x) ensenar(x, paradas[niveles.indexOf(x)]); // repintar quita el globo de la capa de arriba
   }
   root.SBNiveles = { mejor, nivelDe, pintar };
 })(typeof window === "undefined" ? globalThis : window);
