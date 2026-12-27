@@ -1,9 +1,9 @@
 """Valorar de un toque lo que Claude enseña: me gusta o no me gusta.
 
-Se valora un visual enseñado con `pedir_nota` y lo que se da por visto en el Feed. El comentario es
-opcional y solo va con «no me gusta». Una valoración por cosa: cambiarla la sustituye y quitarla la
-borra. Todo queda en el store de la bandeja (colección `valoraciones`); para leerlas desde Python,
-`recientes(store, proyecto=None)`.
+Se valora un visual enseñado con `pedir_nota` y lo que se da por visto en el Feed. El comentario
+es opcional y va con cualquiera de los dos. Una valoración por cosa: cambiarla la sustituye y
+quitarla la borra. Todo queda en el store de la bandeja (colección `valoraciones`); para leerlas
+desde Python, `recientes(store, proyecto=None)`.
 
 - `GET /api/valoraciones`: `{origen, valoraciones}`, las más nuevas primero.
 - `POST /api/valoraciones` `{que: {tipo, id}, voto, comentario?, titulo?, clase?, proyecto?,
@@ -42,7 +42,7 @@ COLECCION = "valoraciones"
 ORIGEN = "bandeja"  # la web solo se registra si el GET es de este módulo
 VOTOS = ("like", "dislike")
 TIPOS = ("visual", "carta")
-COMENTARIO_MAX = 280
+COMENTARIO_MAX = 600
 TITULO_MAX = 80
 CLASE_MAX = 20
 ID_MAX = 200
@@ -88,7 +88,7 @@ def apuntar(store: Store, entrada: dict[str, Any], *, ahora: datetime) -> dict[s
     comentario = str(entrada.get("comentario") or "").strip()[:COMENTARIO_MAX]
     datos = {
         **base,
-        "comentario": comentario if voto == "dislike" else "",
+        "comentario": comentario,
         "titulo": _linea(entrada.get("titulo"), TITULO_MAX) or antes.get("titulo", ""),
         "clase": _linea(entrada.get("clase"), CLASE_MAX) or antes.get("clase", "otro"),
         "proyecto": proyecto or antes.get("proyecto") or None,

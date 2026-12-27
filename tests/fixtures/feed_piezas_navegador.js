@@ -31,7 +31,20 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   res.pulgares = await p.locator(".cj-post button[data-voto]").count();
   // con «No me gusta» puesto, el botón que cierra dice que envía
   await p.locator('.cj-post button[data-voto="dislike"]').first().click();
-  res.envia = await p.locator('.cj-post button[data-resp="visto"]').first().textContent();
+  res.campos = await p.locator(".cj-post textarea").count(); // sin tocar el bocadillo no hay dónde escribir
+  // el bocadillo abre el cuadro del chat; la ✕ lo cierra y lo escrito se queda
+  const aviso = p.locator(".cj-post", { has: p.locator("button[data-voto]") });
+  await aviso.locator(".cj-comentar").click();
+  await p.locator(".cj-hoja .c-form textarea").fill("Falta el menú");
+  await p.waitForTimeout(250);
+  res.cuadro = await p.$eval(".cj-hoja", (el) => ({
+    enviar: !!el.querySelector(".c-enviar"), cabe: el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().bottom <= innerHeight + 1,
+    equis: Math.min(el.querySelector(".cj-hoja-x").offsetWidth, el.querySelector(".cj-hoja-x").offsetHeight),
+  }));
+  await p.screenshot({ path: `${OUT}/feed-comentar.png` });
+  await p.locator(".cj-hoja-x").click();
+  res.cerrada = await p.locator(".cj-hoja").count();
+  res.envia = await aviso.locator('button[data-resp="visto"]').textContent();
   // «Más tarde»: el nombre y la hora van en la misma línea
   await recordatorio.first().locator(".cj-menu-b").click();
   await recordatorio.first().locator(".cj-bar-b", { hasText: "Más tarde" }).click();
@@ -53,9 +66,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   });
   await p.locator(".cj-hoja .cj-r.sec").click();
   // «No me importa» con un comentario escrito: lo guarda y lo dice (se envía al pasar los segundos de «Deshacer»)
-  await p.locator(".cj-post textarea.val-campo").fill("Falta el menú");
   const envio = p.waitForRequest((r) => r.url().endsWith("/api/valoraciones") && r.method() === "POST", { timeout: 20000 }).catch(() => null);
-  const aviso = p.locator(".cj-post", { has: p.locator("textarea.val-campo") });
   await aviso.locator(".cj-menu-b").click();
   await aviso.locator('.cj-menu-l button[data-resp="nomeimporta"]').click();
   res.aparta = await p.locator(".cj-feed-aviso .cj-aviso-t").first().textContent();
