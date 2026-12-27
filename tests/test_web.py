@@ -241,6 +241,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-proyecto.js",
         "areas.js",
         "errores.js",
+        "estrella.js",
         "directo-bloqueos.css",
         "directo-bloqueos.js",
         "directo-pausas.css",

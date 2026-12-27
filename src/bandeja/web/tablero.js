@@ -1247,6 +1247,7 @@ function setView(v,o){
   if(SBN.soltarPulsacion) SBN.soltarPulsacion();
   if(ptrTouch&&sideOpen){sideOpen=sideWant=false;}
   v=vistaReal(v); masAbierta=false;
+  if(v!=="chat"&&SBN.cerrarHoja) SBN.cerrarHoja(); /* el menú del modelo no se queda abierto detrás */
   const panel=!!(o&&o.flota)&&!esMovil()&&!sitiosVistas().barra.some(b=>b[0]===v), vuelve=!panel&&flota&&flotaDe&&flotaDe.v===v?flotaDe.alto:0;
   if(panel&&!flota){const c=$("#content");flotaDe=Object.assign({alto:c?c.scrollTop:0},o.de||{v:view,clave:claveVista(),s:curScope,e:empTab});ponerFondo();}
   if(!panel){quitarFondo();flotaDe=null;}
@@ -1366,10 +1367,10 @@ function fromHash(){const h=(location.hash||"").slice(1).toUpperCase();if(h&&D.t
 let navAplicando=false;
 function navAhora(){
   const o=openTask?"t:"+openTask:openRole?"r:"+openRole:null, emp=view==="empresa";
-  return {sb:1,v:view,s:emp?curScope:null,e:emp?empTab:null,o:o,c:view==="chat"?SBN.conversacion():null,m:masAbierta?1:null,f:flota?1:null};
+  return {sb:1,v:view,s:emp?curScope:null,e:emp?empTab:null,o:o,c:view==="chat"?SBN.conversacion():null,m:masAbierta?1:null,f:flota?1:null,h:view==="chat"&&SBN.hojaChat&&SBN.hojaChat()?1:null};
 }
 const navUrl=st=>st.o&&st.o.startsWith("t:")?"#"+st.o.slice(2).toLowerCase():location.pathname+location.search;
-const NAVK=["v","s","e","o","c","m","f"];
+const NAVK=["v","s","e","o","c","m","f","h"]; /* h: la hoja del modelo del chat, en el móvil */
 const navIgual=(a,b)=>!!a&&!!b&&NAVK.every(k=>(a[k]||null)===(b[k]||null));
 const navFoto=st=>{const f={};NAVK.forEach(k=>{f[k]=st[k]||null;});return f;};
 /* d: cuántas entradas propias hay detrás de esta (0 = la primera: atrás ya sale de la página).
@@ -1382,6 +1383,7 @@ function navPush(reemplazar){
      hubiera apilado sobre el estado de detrás, y un solo atrás vuelve a la Bandeja.*/
   const huerfana=!!(cur&&cur.sbHojaHuerfana);
   if(navIgual(st,cur)) return;
+  if(cur&&cur.h&&!st.h) reemplazar=true; /* de la hoja se sale a otro sitio: su entrada se aprovecha, no queda debajo */
   try{ if(huerfana){st.d=(cur.d||0)+1;st.a=navFoto(cur);history.replaceState(st,"",navUrl(st));} else if(cur&&!reemplazar){st.d=(cur.d||0)+1;st.a=navFoto(cur);history.pushState(st,"",navUrl(st));} else {st.d=cur?cur.d||0:0;st.a=cur?cur.a||null:null;history.replaceState(st,"",navUrl(st));} }catch(e){}
 }
 /* Los «‹» y «Cerrar» de la página: si la entrada de detrás es esto mismo cerrado, vuelven atrás de
@@ -1409,6 +1411,7 @@ function navAplicar(st){
 window.addEventListener("popstate",e=>{
   if(!SBN.dentro()) return;
   if(masAbierta&&e.state&&e.state.sb&&navIgual(Object.assign(navAhora(),{m:null}),e.state)){ocultarMas();return;} /* atrás solo cierra el buscador */
+  if(e.state&&e.state.sb&&SBN.cerrarHoja&&navIgual(Object.assign(navAhora(),{h:null}),e.state)){SBN.cerrarHoja();return;} /* atrás solo cierra la hoja del chat */
   if(e.state&&e.state.sb) navAplicar(e.state);
   else {fromHash();navPush(true);} /* un #id escrito a mano */
 });
@@ -1461,7 +1464,9 @@ async function boot(){
   render();
   if(view==="directo"&&SBN.refrescarSecciones) SBN.refrescarSecciones("directo");
   if(openTask===null&&location.hash) fromHash();
-  navPush(true);
+  const ant=history.state;
+  if(ant&&ant.sb&&ant.h&&ant.d>0&&!location.hash) history.back(); /* recargada con la hoja abierta: su entrada sobra */
+  else navPush(true);
   if(ESP.aviso){toast(ESP.aviso,8000);ESP.aviso="";}
 }
 SBN.cada("sondeo",10000,sondear); /* un solo reloj (reloj.js): parado con la pestaña oculta y, al volver, sondea al momento */

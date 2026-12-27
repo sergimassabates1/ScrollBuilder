@@ -129,7 +129,7 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. Settings › “Automated checks
 (CI)” shows, view only, each project's GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
