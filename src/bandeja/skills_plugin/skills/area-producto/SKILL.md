@@ -15,7 +15,7 @@ description: Método del área Producto (qué construir y cómo se ve). Úsala e
 
 ## Antes de construir algo que se vea
 - Di en cuatro líneas para quién es, la acción principal, qué se tiene que entender en 5 segundos y cómo sabrás que funciona.
-- Pantalla o pieza nueva, o cambio de estilo: **imagen antes que código** (generada, o un boceto hecho con código). Si hay dudas de dirección, tres que se diferencien en algo que importa, no tres variaciones. Elige la persona solo si pidió decidirlo; si no, eliges tú y lo dices.
+- Pantalla o pieza nueva, o cambio de estilo: **imagen antes que código**, también si el encargo es una sola línea. Antes de escribir la primera línea de la pantalla, enséñala con `mostrar` (generada, o un boceto en un HTML corto) y sigue sin esperar respuesta, salvo que pidiera decidirlo ella. Si hay dudas de dirección, tres que se diferencien en algo que importa, no tres variaciones. Elige la persona solo si pidió decidirlo; si no, eliges tú y lo dices.
 - Si el proyecto ya tiene estilo (su guía o sus pantallas), se hereda: no inventes otro.
 
 ## Antes de cerrarlo: repaso con capturas

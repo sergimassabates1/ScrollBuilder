@@ -47,6 +47,8 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
   `status: "done"`, `doneOn` (`AAAA-MM-DD`) y borra `lane`.
 
+Marca cada cifra que des como medida, calculada o supuesta.
+
 ## Qué preguntas y qué decides
 A la persona solo le preguntas lo suyo:
 - **Legal con efectos:** firmar, presentar ante una autoridad, pagar, publicar con su nombre o su cuenta, o tratar datos personales de terceros que antes no se trataban (o para algo nuevo).
@@ -92,6 +94,8 @@ gráfica la orden corre igual.
   abierta.
 
 ## Parar sin terminar
+Tras tres intentos sin información nueva, para: di qué probaste y cambia de método o déjala.
+
 - Te falta una decisión: `status: "blocked-question"` y `question {id, at, text, to: "yo",
   options, recommendation}`, con las opciones ya preparadas. Una pregunta anterior respondida se
   guarda en `qlog`.
