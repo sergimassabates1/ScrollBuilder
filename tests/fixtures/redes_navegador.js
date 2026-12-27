@@ -66,7 +66,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.waitForTimeout(1100);
   await f.locator("#pub").click();
   // La orden llega, pero la respuesta se pierde en el túnel: no se dice que no salió.
-  await p.route("**/redes/publicar", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); }, { times: 1 });
+  await p.route("**/redes/publicar?*", async (r) => { await r.fetch(); await r.fulfill({ status: 502, body: "Bad gateway" }); }, { times: 1 });
   await p.locator(".rd-pie .btn.pri:enabled").dblclick();
   await p.getByText("Volver a mirar").waitFor();
   out.corte = await p.locator(".rd-res").textContent();

@@ -334,3 +334,10 @@ class ServidorEstrellas:
         de = self.marcas.setdefault(c["plugin"], set())
         (de.add if c["puesta"] else de.discard)(c["marca"])
         return json.dumps({"total": len(de)}).encode()
+
+
+def sellada(c: Any, ruta: str) -> str:
+    """La ruta como la pide una pantalla abierta: con el sello de lo que hay ahora en ese id."""
+    id_ = ruta.split("/")[3]
+    sellos = {p["id"]: p["sello"] for p in c.get("/api/plugins").json()["plugins"]}
+    return f"{ruta}{'&' if '?' in ruta else '?'}sello={sellos[id_]}"
