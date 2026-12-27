@@ -27,7 +27,7 @@ Toda la app tiene que verse premium: limpia, con aire y de una sola pieza. Estas
 
 - **Regla de pantalla:** una idea, un botón principal y, como mucho, una frase de apoyo. Lo legal y el detalle van plegados, salvo lo que hay que saber antes de aceptar algo.
 - **Verdad:** la pantalla no dice que algo está hecho, conectado o a salvo si no se ha comprobado.
-- **Cumplido en las hojas de estilo de la app** (2026-12-27): `tests/test_estandar_css.py` recorre todas las hojas de estilo y falla con un tamaño o un radio suelto; una hoja nueva entra sola. También fija las seis letras y los tres radios: añadir otra variable falla. Quedan fuera, por pasar, las páginas de los plugins incluidos y el informe de consumo, que llevan su propio estilo. Una pieza de menos de 18 px va recta (0) o redonda (50 %): con 8 px de radio, un cuadrado se vuelve un círculo. Si una medida de los §4 y §5 no coincide con el estándar, manda el estándar.
+- **Cumplido en las hojas de estilo de la app** (2026-12-27): `tests/test_estandar_css.py` recorre todas las hojas de estilo y falla con un tamaño o un radio suelto; una hoja nueva entra sola. También fija las seis letras y los tres radios: añadir otra variable falla. Quedan fuera, por pasar, las páginas de los plugins incluidos y el informe de consumo, que llevan su propio estilo. Una pieza cuadrada de menos de 18 px va recta (0) o redonda (50 %): con 8 px de radio, un cuadrado se vuelve un círculo. Si una medida de los §4 y §5 no coincide con el estándar, manda el estándar.
 
 ## 2. Referencias visuales (norte; si cambian, se actualizan aquí)
 | Qué | Dónde | Qué se toma |

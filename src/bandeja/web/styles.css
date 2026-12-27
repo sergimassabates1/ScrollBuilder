@@ -489,10 +489,13 @@ button.dx-at:focus-visible::after{outline:2px solid var(--accent);outline-offset
 .dx-lista details:is(.dx-f,.dx-co,.dx-attn,.gpu)>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 14px 4px 10px;list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none}
 .dx-lista details>summary::-webkit-details-marker{display:none}
 .dx-lista details:is(.dx-f,.dx-co,.dx-attn,.gpu)>summary:hover{background:var(--hover)}
-.dx-lista summary h3{margin:0;font-size:var(--letra-2);font-weight:600;white-space:nowrap}
-.dx-lista summary .sub{min-width:0;font-size:var(--letra-1);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dx-lista summary h3{min-width:0;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:var(--letra-2);font-weight:600;white-space:nowrap}
+.dx-lista summary .sub{flex:0 1000 auto;min-width:0;font-size:var(--letra-1);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dx-lista summary .avs{display:flex;gap:14px;flex:none;padding-right:6px}
 .dx-lista summary .av{--sz:22px}
+/* En el móvil no caben todas las siglas: las dos primeras y cuántas más hay. */
+.dx-lista summary .av.mas{display:none;color:var(--muted);background:var(--hover)}
+@media (max-width:760px){.dx-lista summary .dx-mav.resto{display:none}.dx-lista summary .av.mas{display:inline-grid}}
 .dx-lista details[open]>summary{background:var(--hover)}
 /* El título ya está en la línea plegada: el del bloque queda solo para el lector de pantalla y el foco. */
 .dx-f :is(.dxr-h,.dxh-h,.dxa-h){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

@@ -14,6 +14,7 @@ LETRAS = {"1": "12px", "2": "14px", "3": "16px", "4": "20px", "5": "28px", "6": 
 RADIOS = {"control": "8px", "tarjeta": "16px", "pildora": "999px"}
 LETRA = re.compile(r"(?<![-\w])(?:font-size|font):\s*([^;}]+)")
 RADIO = re.compile(r"(?<![-\w])border(?:-\w+)*-radius:\s*([^;}]+)")
+RELATIVO = re.compile(r"(?<![-\w])(?:(?:xx?-|xxx-)?(?:small|large)|medium|smaller|larger)(?![-\w])")
 MEDIDA = re.compile(r"(?<![-\w.])(?!0(?![.\d]))[\d.]+(?:%|[a-z]+)")
 
 
@@ -23,6 +24,16 @@ def _sueltos(css: str) -> list[str]:
     for m in LETRA.finditer(css):
         tamano = m[1].split("/")[0]  # detrás de la barra va el interlineado
         if MEDIDA.search(re.sub(r"var\(--px\)", "", tamano)):
+            malos.append(m[0])
+    # y ninguna otra variable: solo las del estándar (y --px, la del iframe)
+    for m in RADIO.finditer(css):
+        if re.search(r"var\((?!--radio-)", m[1]):
+            malos.append(m[0])
+    for m in LETRA.finditer(css):
+        tamano = m[1].split("/")[0]
+        # en el atajo `font` también va la familia
+        propias = "letra-|px" + (r"|font\)|mono\)" if m[0].startswith("font:") else "")
+        if re.search(rf"var\((?!--(?:{propias}))", tamano) or RELATIVO.search(tamano):
             malos.append(m[0])
     # las variables son las del estándar: ni una más, ni con otro valor
     for clase, valores in (("letra", LETRAS), ("radio", RADIOS)):
@@ -51,6 +62,11 @@ def test_ni_un_tamano_ni_un_radio_suelto(hoja: Path) -> None:
         "a{font-size:var(--letra-7)}",
         "a{border-radius:var(--radio-nuevo)}",
         ":root{--radio-control:6px}",
+        "a{font-size:var(--otro)}",
+        "a{font:600 var(--otro)/1 x}",
+        "a{border-radius:var(--otro)}",
+        "a{font-size:larger}",
+        "a{font-size:x-small}",
     ],
 )
 def test_la_prueba_caza_lo_que_se_sale(css: str) -> None:
