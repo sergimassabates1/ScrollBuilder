@@ -1329,10 +1329,20 @@ document.addEventListener("change",e=>{
   const v=e.target.value;
   if(f==="title"){ const v1=v.replace(/\s+/g," ").trim(); if(!v1){e.target.value=t.title;toast("El título no puede quedar vacío");return;} if(v1!==t.title) editTask(t.id,{title:v1}); return; }
   if(f==="labels"){ const l=v.split(",").map(x=>x.trim()).filter(Boolean); if(l.join(",")!==(t.labels||[]).join(",")) editTask(t.id,{labels:l}); return; }
-  if(f==="start"||f==="due"){ const o=f==="start"?t.due:t.start, d=v||null;
-    if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");e.target.value=t[f]||"";return;}
-    if(d!==(t[f]||null)) editTask(t.id,{[f]:d}); }
+  if((f==="start"||f==="due")&&document.activeElement!==e.target) guardarFecha(e.target);
 });
+/* Una fecha se guarda al salir del campo o con Intro: al teclear el año ya «vale» con la primera cifra (0002). */
+function guardarFecha(campo){
+  const f=campo.dataset.tf, t=openTask&&D.tasks[openTask]; if(!t) return;
+  const v=campo.value, o=f==="start"?t.due:t.start, d=v||null;
+  if(!v&&campo.validity.badInput) return; /* a medias: no borra la que había */
+  if(d&&d<"2000"){toast("Revisa el año de la fecha");return;}
+  if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=t[f]||"";return;}
+  if(d!==(t[f]||null)) editTask(t.id,{[f]:d});
+}
+const esFecha=n=>!!(n&&n.dataset&&(n.dataset.tf==="start"||n.dataset.tf==="due"));
+document.addEventListener("focusout",e=>{ if(esFecha(e.target)) guardarFecha(e.target); });
+document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&esFecha(e.target)){e.preventDefault();guardarFecha(e.target);} });
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset&&(e.target.dataset.tf==="title"||e.target.dataset.tf==="labels")){e.preventDefault();e.target.blur();} });
 /* El ratón y las flechas marcan la misma fila. */
 document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) return; const l=e.target.closest("#mas-host .mas-fl"), f=l&&l.querySelector(".mas-fila"); if(f&&!f.classList.contains("sel")){masSel=[...document.querySelectorAll("#mas-host .mas-fila")].indexOf(f);marcarMas(false);} });

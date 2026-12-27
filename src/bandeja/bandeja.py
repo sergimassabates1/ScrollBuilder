@@ -211,7 +211,10 @@ def visuales_de_pregunta(
 
 def _pospuesta(t: dict[str, Any], ahora: datetime) -> bool:
     hasta = t.get("snoozeUntil")
-    return bool(hasta) and _instante(str(hasta)) > ahora
+    try:
+        return bool(hasta) and _instante(str(hasta)) > ahora
+    except ValueError:  # una fecha mala ya guardada no tumba la Bandeja: no está pospuesta
+        return False
 
 
 def preguntas_chat(
@@ -1188,19 +1191,22 @@ async def hablar(
 
 
 def posponer(
-    store: Store, task_id: str, *, if_version: int, hasta: datetime, ahora: datetime
+    store: Store, task_id: str, *, if_version: int, hasta: datetime | None, ahora: datetime
 ) -> Doc:
+    """`hasta` None: deja de estar pospuesta (el «deshaz»). Una fecha, solo futura."""
+    if hasta is not None and (hasta <= ahora or hasta - ahora > POSPUESTA_MAX):
+        raise ValueError(i18n.t("la hora tiene que ser futura y dentro de un año"))
     at = _iso(ahora)
     return store.update(
         "tasks",
         task_id,
         {
-            "snoozeUntil": _iso(hasta),
+            "snoozeUntil": {"__delete__": True} if hasta is None else _iso(hasta),
             "updatedAt": at,
             "lastAction": {
                 "at": at,
                 "by": "yo",
-                "summary": i18n.t("Pospuesta hasta {0}").format(_iso(hasta)),
+                "summary": i18n.t("Pospuesta hasta {0}").format(_iso(hasta or ahora)),
             },
         },
         if_version,

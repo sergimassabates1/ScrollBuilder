@@ -888,7 +888,8 @@ def crear_app(
     @protegido(escribe=True)
     async def posponer(request: Request) -> Response:
         body = await _json(request)
-        hasta = _instante(str(body.get("hasta") or ""))
+        valor = body.get("hasta", "")  # null: que vuelva ya
+        hasta = None if valor is None else _instante(str(valor))
         doc = bandeja.posponer(
             store, request.path_params["id"], if_version=_version(body), hasta=hasta, ahora=_ahora()
         )

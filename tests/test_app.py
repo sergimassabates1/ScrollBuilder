@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -314,13 +315,36 @@ def test_posponer_y_algun_dia(entorno: Any) -> None:
     h = {"x-csrf": csrf}
     r = c.post(
         "/api/tareas/T-1/posponer",
-        json={"if_version": 1, "hasta": "2099-01-01T09:00:00Z"},
+        json={"if_version": 1, "hasta": (datetime.now(UTC) + timedelta(days=30)).isoformat()},
         headers=h,
     )
     assert r.status_code == 200
     assert [i["id"] for i in c.get("/api/bandeja").json()["pospuestas"]] == ["T-1"]
     assert c.post("/api/tareas/T-2/algun-dia", json={"if_version": 1}, headers=h).status_code == 200
     assert store.get("tasks", "T-2")["data"]["later"] is True
+
+
+def test_posponer_no_admite_una_fecha_que_no_sea_futura_y_una_mala_no_tumba_la_bandeja(
+    entorno: Any,
+) -> None:
+    store, *_ = entorno
+    c = _cliente(entorno)
+    h = {"x-csrf": _login(c)}
+    ruta = "/api/tareas/T-1/posponer"
+    for hasta in ("0002-12-31T08:00:00.000Z", "2020-01-01T09:00:00Z", "2099-01-01T09:00:00Z",
+                  "mañana", ""):  # fmt: skip
+        r = c.post(ruta, json={"if_version": 1, "hasta": hasta}, headers=h)
+        assert r.status_code == 400, hasta
+    assert c.post(ruta, json={"if_version": 1}, headers=h).status_code == 400
+    assert "snoozeUntil" not in store.get("tasks", "T-1")["data"]
+    # La que ya se guardó con el año a medias: se ve como no pospuesta.
+    store.update("tasks", "T-1", {"snoozeUntil": "2-12-31T08:00:00Z"}, 1)
+    r = c.get("/api/bandeja")
+    assert r.status_code == 200 and r.json()["pospuestas"] == []
+    assert "T-1" in [i["id"] for i in r.json()["preguntas"]]
+    # y el «deshaz» (`null`) la quita
+    assert c.post(ruta, json={"if_version": 2, "hasta": None}, headers=h).status_code == 200
+    assert "snoozeUntil" not in store.get("tasks", "T-1")["data"]
 
 
 def test_tu_decides(entorno: Any) -> None:

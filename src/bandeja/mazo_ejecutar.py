@@ -284,7 +284,7 @@ class Ejecutor:
             )
             deshacer = {
                 "url": f"/api/tareas/{carta.crudo['id']}/posponer",
-                "body": {"if_version": doc["version"], "hasta": _iso(ahora)},
+                "body": {"if_version": doc["version"], "hasta": None},
             }
         elif (acciones := _ACCIONES.get(carta.tipo)) and acciones.posponer:
             return acciones.posponer(self, carta, hasta, para)
@@ -374,7 +374,11 @@ class Ejecutor:
                 return False
             # La versión de ahora: la del botón es la de cuando se hizo, y puede haber cambiado.
             bandeja.posponer(
-                self.store, doc["id"], if_version=doc["version"], hasta=hasta, ahora=ahora
+                self.store,
+                doc["id"],
+                if_version=doc["version"],
+                hasta=_instante(body.get("hasta")),
+                ahora=ahora,
             )
             return True
         acciones = _ACCIONES.get(str(orden.get("tipo") or ""))

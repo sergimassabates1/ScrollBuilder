@@ -1554,7 +1554,18 @@
       repintarTablero();
     };
     const posponer = (cuando) => hecho(enviarAccion({ ruta: `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo: { if_version: it.version, hasta: cuando.toISOString() }, etiqueta: "Posponer" }));
-    fecha.addEventListener("change", () => { if (fecha.value) posponer(new Date(`${fecha.value}T09:00:00`)); });
+    // Al teclear el año, el campo ya «vale» con la primera cifra (0002): se envía solo al salir o con Intro.
+    let enviada = "";
+    const enviarFecha = () => {
+      if (fecha.hidden || (!fecha.value && !fecha.validity.badInput) || (fecha.value && fecha.value === enviada)) return;
+      const cuando = new Date(`${fecha.value}T09:00:00`), dias = (cuando - Date.now()) / 86400000;
+      if (!(dias > 0 && dias <= 366)) { avisoBreve("Esa fecha no vale: tiene que ser futura y dentro de un año."); return; }
+      enviada = fecha.value;
+      posponer(cuando);
+    };
+    fecha.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); enviarFecha(); } });
+    // Si se sale hacia «Mañana» o «Algún día», manda ese botón.
+    fecha.addEventListener("blur", (ev) => { if (!(ev.relatedTarget && ev.relatedTarget.parentElement === fecha.parentElement)) enviarFecha(); });
     return h("span", { class: "dc-aplazar" },
       h("button", { class: "btn sm", type: "button", onclick: parar(() => posponer(mananaA9())) }, corto ? "Mañana" : "Posponer a mañana"),
       h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; fecha.focus(); if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),

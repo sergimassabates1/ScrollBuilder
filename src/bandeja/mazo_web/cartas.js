@@ -1786,7 +1786,7 @@
       if (c.fuente === "tarea") return (p) => {
         const v = p.resultado && p.resultado.version;
         if (v === undefined || v === null) throw new Error("falta la versión de la tarea");
-        return api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: new Date().toISOString() } });
+        return api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: null } });
       };
       return () => Promise.all(clavesDe(c).map((key) => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key } })));
     };

@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Posponer a una fecha escrita a mano ya no estropea la Bandeja:** la fecha se envía al salir del campo o con Intro, tiene que ser futura y dentro de un año, y si no vale te lo dice. Si ya quedó guardada una fecha mala, esa tarea vuelve a salir como no pospuesta. En la ficha de una tarea, inicio y fin se guardan una sola vez, con la fecha entera.
 - **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en un campo (la «Nota opcional» de una pregunta, el buscador del tablero, «Otra fecha», etc.) la pantalla espera. Si pasas 30 segundos sin teclear en una nota, una respuesta, un mensaje o un buscador, se pone al día y sigues en el mismo campo, con tu texto. Los campos que guardan solos al salir (un límite, una fecha, un título) esperan a que salgas. Lo que dejaste a medias en «Qué cambiarías» de una imagen sigue ahí.
 - **Varias preguntas sin contestar ya no desaparecen:** si contestas solo algunas, las que faltan siguen en el Feed aunque Claude pregunte otra cosa después, y en el chat siguen abiertas. Por voz, una carta con varias preguntas ya no se cierra a medias: te manda a contestarla en la pantalla.
 - **Con OpenCode, un mensaje muy largo llega entero** (antes solo el principio).

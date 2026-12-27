@@ -175,7 +175,9 @@ def test_posponer_tarea_fija_snooze_y_el_deshacer_devuelve_la_fecha_anterior(sto
     r = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "el lunes"}, AHORA)
     assert r["ok"] and "pospuesta para el lunes 14 de diciembre" in r["texto"]
     assert store.get("tasks", "ABC-8")["data"]["snoozeUntil"] == "2026-12-14T08:00:00Z"  # type: ignore[index]
-    assert r["deshacer"]["body"]["hasta"] == "2026-12-08T10:00:00Z"
+    assert r["deshacer"]["body"]["hasta"] is None  # no lo estaba
+    assert tareas.posponer_tarea(store, r["deshacer"]["body"], AHORA)["ok"]
+    assert "snoozeUntil" not in store.get("tasks", "ABC-8")["data"]  # type: ignore[index]
     mal = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "patata"}, AHORA)
     assert mal["ok"] is False
     _tarea(store, "ABC-9", status="done")
