@@ -641,7 +641,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
 .simbolos .cj-pulgares{display:flex;gap:var(--e1)}
 .cj-post-pie:empty{display:none}
-.cj-post .cj-resp.simbolos{flex:none;flex-flow:row nowrap;gap:var(--e1);margin:0}
+.cj-post .cj-resp.simbolos{flex:none;max-width:100%;flex-flow:row wrap;gap:var(--e1);margin:0}
 .cj-resp.simbolos .val-fila{flex:none;gap:var(--e1)}
 .cj-post .cj-r.sim,.cj-post .simbolos .val-feed,.cj-post .cj-post-pie>.cj-comentar,.cj-post .cj-post-pie>.cj-vivo{flex:none;display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text)}
 .cj-post .cj-r.sim.pri{color:var(--accent)}
