@@ -59,7 +59,6 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.locator(".c-concreto > summary").click();
   const grupo = p.locator(".c-prov", { has: p.locator("summary b", { hasText: /^Codex$/ }) });
   await grupo.waitFor({ timeout: 15000 });
-  await grupo.locator("summary").click();
   await grupo.locator('[data-modelo="codex/default"]').click();
   out.elegido = await p.locator(".c-opciones-t").innerText();
   out.cajaElegido = await caja.getAttribute("placeholder");
