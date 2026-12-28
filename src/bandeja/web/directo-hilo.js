@@ -112,6 +112,7 @@
     const mandos = root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
     // El nombre, lo usado y lo asignado ya están en la fila: aquí, solo lo que no se ve.
     const datos = [...(lim === null && p.conLimite && !(p.id in S.local) ? ["Con límite, aún sin %"] : partes() && !lim ? ["Fuera del reparto"] : !partes() && alTope({ ...p, limite: lim }) ? [/*tr*/`Al tope de su ${cifra(lim)} %`] : []),
+      ...(p.sinCarpeta ? ["Sin carpeta todavía: el límite contará cuando la tenga"] : []),
       p.enMarcha === 1 ? "1 tarea ahora" : /*tr*/`${p.enMarcha || 0} tareas ahora`,
       ...(num(p.dia) === null ? [] : [/*tr*/`${cifra(p.dia)} % en 24 h`])];
     return h("div", { class: "hilo-d", id },
@@ -129,7 +130,7 @@
       ...vistos.map((p, i) => fila(p, max, redondas[i])),
       !corta && num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
         h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" }, h("span", {}, "Fuera de tus proyectos")), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(S.d.resto, max)}%` })))) : null,
-      ps.length > VISIBLES ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? "Ver más" : "Ver menos")) : null);
+      ps.length > VISIBLES ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? /*tr*/`Ver los ${ps.length} proyectos` : "Ver menos")) : null);
   }
 
   const foco = (sel) => { const el = S.nodo.querySelector(sel); if (el) el.focus({ preventScroll: true }); };

@@ -94,6 +94,8 @@
   // `tareas`: [{i, s, w, e, x?, l?}]; `scopes`: [{id, name, color}] en su orden; `quien(w, scope)` →
   // {name, sigla, cos}; `filtro`: id de proyecto o null (todas). `o.sigla`: letras de cada sigla;
   // `o.arrimar`: con pocas tareas, el backlog se arrima a las próximas.
+  // `filtro`: los proyectos que se ven, una lista de ids o uno suelto; vacío, todos.
+  const elegidos = (filtro) => [].concat(filtro || []);
   function disposicion(tareas, scopes, quien, filtro, o) {
     const largoSigla = (o && o.sigla) || 8, arrimar = !o || o.arrimar !== false;
     const porScope = Object.create(null);
@@ -104,7 +106,8 @@
     const orden = (scopes || []).map((s) => s.id);
     Object.keys(porScope).forEach((id) => { if (orden.indexOf(id) < 0) orden.push(id); });
     const info = (id) => (scopes || []).find((s) => s.id === id) || { id, name: id, color: "#8f98a6" };
-    const vivos = orden.filter((id) => porScope[id] && (!filtro || id === filtro));
+    const solo = elegidos(filtro);
+    const vivos = orden.filter((id) => porScope[id] && (!solo.length || solo.includes(id)));
     const cuentas = { r: 0, a: 0, n: 0, b: 0, sp: 0 }; // sp: las «sin proceso», ya contadas en a
     const sectores = vivos.map((id) => {
       const per = Object.create(null), lista = [];
@@ -358,11 +361,11 @@
     if (ahora - v.pedido >= REPASO_MS && !S.vuelo) { v.pedido = ahora; pedirMovimientos(v); }
   }
 
-  // Lo que se cuenta es lo del proyecto elegido, como el círculo.
+  // Lo que se cuenta es lo de los proyectos elegidos, como el círculo.
   function delFiltro(m) {
-    const d = o.disp(), elegido = o.filtro();
-    const filtro = d && elegido && d.sectores.some((x) => x.scope === elegido) && d.sectores.length === 1 ? elegido : "";
-    const va = (x) => !filtro || x.s === filtro;
+    const d = o.disp(), solo = elegidos(o.filtro());
+    const filtrado = !!d && d.sectores.length > 0 && d.sectores.every((x) => solo.includes(x.scope));
+    const va = (x) => !filtrado || solo.includes(x.s);
     return { desde: m.desde, terminadas: m.terminadas.filter(va), empezadas: m.empezadas.filter(va) };
   }
   function desdeTexto(iso) {
