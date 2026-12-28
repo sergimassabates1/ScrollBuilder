@@ -179,7 +179,7 @@ que arranques con `scrollbuilder serve`. El navegador solo se abre si hay escrit
 ## Conectar el móvil (o entrar desde fuera)
 
 De serie Scroll Builder solo se abre en el propio equipo. En **Ajustes → Acceso** hay dos formas de
-llegar desde otro sitio, y en las dos se pide usuario y contraseña:
+llegar desde otro sitio, y en las dos se pide usuario y contraseña (o tu cuenta, si la vinculaste):
 
 - **Tailscale** (la recomendada para uso propio): instala Tailscale en el equipo y en el móvil con la
   misma cuenta y pulsa «Activar Tailscale». La dirección es privada: solo la abren tus equipos.

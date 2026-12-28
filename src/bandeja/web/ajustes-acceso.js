@@ -22,7 +22,7 @@
 
   const nodo = h("section", { class: "aj-ac", id: "aj-acceso", "aria-label": "Acceso" });
   const resumen = h("p", { class: "aj-resumen", role: "status" });
-  const nota = h("p", { class: "aj-ac-nota" }, "Desde fuera de este equipo siempre te pedirá usuario y contraseña.");
+  const nota = h("p", { class: "aj-ac-nota" }, "Desde fuera de este equipo te pedirá usuario y contraseña o, si la vinculaste, tu cuenta.");
   const cabeza = h("header", { class: "aj-cab" }, h("div", { class: "aj-cab-t" }, h("h2", {}, "Acceso"), resumen, nota));
   const lista = h("div", { class: "aj-ac-lista" });
   const vivo = h("p", { class: "aj-ac-vivo", role: "status", "aria-live": "polite" });

@@ -59,7 +59,7 @@ Gemini. Si la página de Gemini no puede hablar con tu equipo, deja de enviar a 
 - **Claude puede ejecutar órdenes en tu ordenador sin preguntarte cada vez**, y leer ficheros de fuera
   de tus proyectos. Hay reglas, pero **no es una caja de arena**: no la instales junto a datos que no
   puedas permitirte que se filtren.
-- **Solo se abre en tu ordenador** hasta que actives el acceso remoto, que pide tu contraseña.
+- **Solo se abre en tu ordenador** hasta que actives el acceso remoto o vincules tu cuenta. Desde fuera pide tu contraseña o, si la vinculaste, tu cuenta.
 - **Subir código y abrir PR vienen apagados** en una instalación nueva, y la telemetría también salvo
   que digas que sí (incluye cuántas veces falla cada parte y el tipo de error, nunca el mensaje).
 - **Con «Abrir PRs» encendido, Claude no sube código directo a la rama principal:** lo sube a una rama

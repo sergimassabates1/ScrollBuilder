@@ -61,7 +61,7 @@ with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot 
 - **Claude can run commands on your computer without asking each time**, and can read files outside
   your projects. There are rules, but it is **not a sandbox**: do not install it next to data you could
   not afford to leak.
-- **It is only open on your computer** until you turn on remote access, which asks for your password.
+- **It is only open on your computer** until you turn on remote access or link your account. From outside it asks for your password or, if you linked it, your account.
 - **Pushing code and pull requests are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
   what type of error, never the message).
 - **With “Open PRs” on, Claude does not push code straight to the main branch:** it pushes a branch and

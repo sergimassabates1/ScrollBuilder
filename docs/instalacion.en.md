@@ -178,7 +178,7 @@ to start with `scrollbuilder serve`. The browser only opens if there is a deskto
 ## Connect your phone (or get in from outside)
 
 By default Scroll Builder only opens on the computer itself. In **Settings → Access** there are two ways to
-reach it from elsewhere, and both ask for username and password:
+reach it from elsewhere, and both ask for username and password (or your account, if you linked it):
 
 - **Tailscale** (recommended for personal use): install Tailscale on the computer and the phone with the
   same account and press “Turn on Tailscale”. The address is private: only your devices can open it.

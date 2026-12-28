@@ -1396,7 +1396,7 @@
  "Descripción de la identidad visual": "Description of the visual identity",
  "Descubrir": "Discover",
  "Desde GitHub (persona/repo) o desde una carpeta": "From GitHub (user/repo) or from a folder",
- "Desde fuera de este equipo siempre te pedirá usuario y contraseña.": "From outside this computer it will always ask for your username and password.",
+ "Desde fuera de este equipo te pedirá usuario y contraseña o, si la vinculaste, tu cuenta.": "From outside this computer it will ask for your username and password or, if you linked it, your account.",
  "Desde fuera: {0}": "From outside: {0}",
  "Desde la app": "From the app",
  "Desde tu última visita ({0}): ": "Since your last visit ({0}): ",
