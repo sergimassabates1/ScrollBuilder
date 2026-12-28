@@ -189,6 +189,12 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.click(".pn-mas");
   await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 3);
   out.botonConTodos = await p.locator(".pn-crear").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  // Las opciones de la pregunta quedan a la vista, enteras.
+  out.opciones = await p.evaluate(() => {
+    const c = document.querySelector(".pn-cuerpo").getBoundingClientRect();
+    const o = [...document.querySelectorAll(".pn-opciones button")].map((n) => n.getBoundingClientRect());
+    return [o.length, o.every((r) => r.top >= c.top - 1 && r.bottom <= c.bottom + 1)];
+  });
   await foto("2b-todos");
   await p.locator(".pn-quitable:has(.pn-p-objetivo) .pn-quitar").nth(2).click(); // los que la persona deja
   await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 2);
@@ -202,6 +208,11 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.selectOption(".pn-unir select", { label: "Tienda" });
   await p.waitForSelector(".pn-unir", { state: "detached" });
   out.unido = await p.locator(".pn-dentro").innerText();
+  out.centrado = await p.locator(".pn-quitable:has(span.pn-p-texto)").evaluate((n) => {
+    const r = document.createRange(); r.selectNodeContents(n.querySelector("span.pn-p-texto"));
+    const t = r.getBoundingClientRect(), x = n.getBoundingClientRect();
+    return Math.abs((t.top + t.bottom) / 2 - (x.top + x.bottom) / 2);
+  });
   out.cabeUnido = await cabe(".pn-crear");
   await foto("2b-unido");
 

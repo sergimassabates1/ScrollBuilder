@@ -35,7 +35,8 @@
 .pn-supuesto{border-style:dashed}
 .pn-quitable{padding-right:0;cursor:default}
 .pn-p-objetivo{display:flex;align-items:center;gap:var(--e1);min-width:0}
-.pn-p-texto{min-width:0;min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+.pn-p-texto{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+button.pn-p-texto{min-height:44px}
 .pn-p-objetivo .pn-p-texto{white-space:normal;text-align:left;line-height:1.25;max-width:min(320px,56vw)}
 .pn-p-objetivo .pn-editar{min-height:44px;width:min(260px,52vw);white-space:normal}
 .pn-quitar{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);cursor:pointer}

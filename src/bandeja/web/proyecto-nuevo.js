@@ -408,7 +408,7 @@
         h("span", { class: "pn-p-objetivo" }, h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("button", { class: "chip pn-pildora pn-mas", type: "button", "aria-expanded": String(V.todos), "data-f": /*id*/"mas",
-        onclick: () => { V.todos = !V.todos; pintar(); } }, V.todos ? "Menos" : /*tr*/`${f.objetivos.length - OBJETIVOS_A_LA_VISTA} más`) : null,
+        onclick: () => { V.todos = !V.todos; pintar(); if (V.todos) aLaVista(); } }, V.todos ? "Menos" : /*tr*/`${f.objetivos.length - OBJETIVOS_A_LA_VISTA} más`) : null,
       f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir());
   }
 
@@ -474,6 +474,12 @@
   function ajustarAlto() {
     V.cuerpo.classList.remove("pn-justo");
     if (V.cuerpo.scrollHeight > V.cuerpo.clientHeight + 1) V.cuerpo.classList.add("pn-justo");
+  }
+
+  // Al abrir el resto de objetivos, las opciones de la pregunta no se quedan bajo la caja.
+  function aLaVista() {
+    const q = V.cuerpo.querySelector(".pn-opciones") || V.cuerpo.querySelector(".pn-siguiente");
+    if (q) q.scrollIntoView({ block: "nearest" });
   }
 
   function pintar() {

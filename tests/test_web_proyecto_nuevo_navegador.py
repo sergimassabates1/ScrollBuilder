@@ -95,7 +95,7 @@ def test_de_la_pregunta_al_proyecto(
     assert res["destinoLinea"]
     assert res["vistos"] == [2, "1 más" if es else "1 more"] and res["botonConTodos"]
     assert ("Unido a Tienda" if es else "Linked to Tienda") in res["unido"]
-    assert res["pequenos"] == []
+    assert res["pequenos"] == [] and res["opciones"] == [2, True] and res["centrado"] < 3
     # Con sitio, el objetivo se lee entero (dos líneas); sin él, una.
     assert ancho != 390 or res["lineas"] == [2, False], res["lineas"]
     for clave in (
