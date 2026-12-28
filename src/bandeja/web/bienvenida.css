@@ -66,7 +66,8 @@ a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-proyectos>.bv-sub+*,.bv-objetivos>.bv-sub+*{margin-top:var(--e3)}
 .bv-buscando{display:flex;align-items:center;justify-content:center;gap:var(--e2);min-height:120px;color:var(--muted)}
 .bv-proyecto{display:flex;width:100%;gap:var(--e3);align-items:center;justify-content:space-between;min-height:60px;padding:var(--e2) var(--e3);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.bv-proyecto:hover,.bv-proyecto:focus-visible{background:var(--hover)}
+/* Sobre --hover, --muted no llega a 4,5:1 en claro. */
+.bv-proyecto:hover,.bv-proyecto:focus-visible{background:var(--hover);--muted:var(--hora)}
 .bv-filas .bv-proyecto:focus-visible{outline-offset:-2px}
 .bv-proyecto span{display:flex;flex-direction:column;min-width:0}
 .bv-p-nombre b{font-size:var(--letra-3);font-weight:500}
@@ -80,9 +81,11 @@ a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-hoja{min-height:306px}
 .bv-cuantos{font-size:var(--letra-1)}
 .bv-paginas{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);color:var(--muted);font-variant-numeric:tabular-nums}
-.bv-paginas [aria-disabled="true"]{opacity:.4;cursor:default}
+/* Apagado por color y no con opacidad, que apagaba también el anillo de foco. */
+.bv-paginas .bv-enlace[aria-disabled="true"]{color:var(--faint);cursor:default}
 .bv-carpeta{display:flex;flex-direction:column;align-items:center;gap:var(--e2)}
 .bv-ruta{width:100%;min-width:0;min-height:44px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);color:inherit;font:inherit;font-size:var(--letra-3)}
+.bv-ruta::placeholder{color:var(--muted);opacity:1}
 
 /* 5. La marca: manda la del proyecto. */
 .bv-logo{flex:none;width:128px;height:128px;border-radius:var(--radio-tarjeta);object-fit:contain;background:#fff;display:grid;place-items:center}

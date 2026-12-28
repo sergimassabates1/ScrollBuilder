@@ -4,6 +4,7 @@
 // que el chat (la subida tarda 1,5 s a propósito), se escribe un texto y se envía. La imagen
 // `captura-de-prueba.png` la deja el test en la carpeta de capturas.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -48,7 +49,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     out[nombre].espera = await card.locator(".dc-estado").textContent();
     await card.locator(".dc-adj .c-adj-item:not(.subiendo) img").waitFor({ timeout: 10000 });
     out[nombre].chip = await card.locator(".dc-adj .c-adj-n").textContent();
-    await p.unroute("**/api/adjuntos?*");
+    await quitar(p, "**/api/adjuntos?*");
     await card.scrollIntoViewIfNeeded();
     await dormir(400);
     await card.screenshot({ path: `${carpeta}/otro-adjuntos-${nombre}.png` });
