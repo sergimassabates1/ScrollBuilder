@@ -46,17 +46,18 @@ if (-not $distro) {
 }
 
 # A new Ubuntu has no user yet: its own first run asks for one.
-$user = (wsl.exe -d $distro -- whoami)
+$user = (wsl.exe -d $distro --exec whoami)
 if ($LASTEXITCODE -ne 0 -or $user -eq 'root') {
     Write-Host 'Ubuntu will ask you to make up a username and a password. Then type: exit'
     wsl.exe -d $distro
 }
 
-$inside = (wsl.exe -d $distro -- wslpath -a ($here -replace '\\', '/'))
+$inside = (wsl.exe -d $distro --exec wslpath -a ($here -replace '\\', '/'))
 $inside = $inside -replace "'", "'\''"   # a Windows user called O'Brien
 # tr: files that travelled through Windows may carry CRLF, which sh does not accept.
+# --exec, not --: with -- a first shell replaces $f before bash sees it.
 Write-Host "Setting up Scroll Builder inside $distro..."
-wsl.exe -d $distro -- bash -lc "mkdir -p ~/.cache/scrollbuilder && for f in setup.sh install.sh; do tr -d '\r' < '$inside/'`$f > ~/.cache/scrollbuilder/`$f; done && sh ~/.cache/scrollbuilder/setup.sh ~/.cache/scrollbuilder"
+wsl.exe -d $distro --exec bash -lc "mkdir -p ~/.cache/scrollbuilder && for f in setup.sh install.sh; do tr -d '\r' < '$inside/'`$f > ~/.cache/scrollbuilder/`$f; done && sh ~/.cache/scrollbuilder/setup.sh ~/.cache/scrollbuilder"
 if ($LASTEXITCODE -ne 0) { Pause-Exit 'The setup did not finish.' }
 
 Start-Process $url

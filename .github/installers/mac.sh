@@ -53,7 +53,7 @@ ok "screenshot of what macOS says on the first double click"
 
 # The person presses "Open Anyway": the mark goes. This click only opens the browser.
 xattr -r -d com.apple.quarantine "$app"
-open "$app"
+"$app/Contents/MacOS/ScrollBuilder"   # `open` keeps the refusal of a moment ago
 sleep 30
 shot 3-second-click
 curl -sf -o /dev/null http://127.0.0.1:8790/
