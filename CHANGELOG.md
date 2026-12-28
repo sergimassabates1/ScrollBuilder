@@ -5,7 +5,6 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-<<<<<<< HEAD
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
 ### La bienvenida, al instalar
@@ -13,13 +12,6 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
-=======
-- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
-- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
-- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
-- **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
-- **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
->>>>>>> origin/main
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 
@@ -33,15 +25,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin. Ahora sale destacado, también cuenta como «a medias» lo dibujado o hecho solo con el teclado, y el plugin ya no dice que tienes arriba un enlace o una descarga que no se ofrece.
-<<<<<<< HEAD
 - **El chat de debajo de un plugin tampoco lo sigue su sustituto:** si cambias un plugin por otro con el mismo identificador, el nuevo empieza con el chat vacío. La conversación anterior sigue en Chat (y vuelve abajo si vuelves al de antes); actualizar un plugin la conserva.
 - **Aviso de privacidad en inglés:** con la app en inglés, «Privacy» en los plugins abre `docs/privacy.md`, con lo mismo que el español.
 
-=======
-- **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.
-- **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
-- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
->>>>>>> origin/main
 ### Revisa al actualizar
 
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
@@ -53,6 +39,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ### Además
 
+- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
+- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
+- **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
 - **Varias preguntas sin contestar ya no desaparecen:** si contestas solo algunas, las que faltan siguen en el Feed aunque Claude pregunte otra cosa después, y en el chat siguen abiertas. Por voz, una carta con varias preguntas ya no se cierra a medias: te manda a contestarla en la pantalla.
 - **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en un campo (la «Nota opcional» de una pregunta, el buscador del tablero, «Otra fecha», etc.) la pantalla espera. Si pasas 30 segundos sin teclear en una nota, una respuesta, un mensaje o un buscador, se pone al día y sigues en el mismo campo, con tu texto. Los campos que guardan solos al salir (un límite, una fecha, un título) esperan a que salgas. Lo que dejaste a medias en «Qué cambiarías» de una imagen sigue ahí.
@@ -63,7 +52,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Si una conversación sin proyecto dice que no hay sesión** y entras con una clave de API puesta en la configuración de Claude Code, ahora te explica qué hacer.
 - **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **«Consumo» ya no pierde el foco del teclado** cuando la app se actualiza sola.
-- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba.
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 - **En «En directo», el reparto por proyecto se entiende de un vistazo:** cada línea lleva su nombre, lo usado y lo asignado van con su rótulo, las cifras son más pequeñas y el resto de proyectos sale con «Ver más». El selector de suscripciones desaparece: en el móvil ya están en la barra de arriba, y en PC lo usado en total va junto a «A la vez».
 - **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: la siguiente vez que entras en el Feed, una tarjeta pequeña que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
