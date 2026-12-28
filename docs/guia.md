@@ -184,10 +184,11 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     git. Lo que no está permitido se deniega, sin preguntar. No se cargan tus ajustes de Claude Code
     ni los del repo, ni ganchos, ni otros conectores (MCP) o plugins. No puede escribir en `.git`.
   - **Qué pierdes:** pasar tests o arrancar la app, subir a GitHub, mover tareas del tablero,
-    subagentes y skills. Las tareas automáticas no corren, y Codex y OpenCode no contestan. Si la
-    carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
-  - **Qué no cierra:** los chats sin proyecto siguen como estaban (web y adjuntos). Claude Code
-    mantiene legibles algunos ficheros suyos (skills, plugins, agentes y notas de tu carpeta de Claude). Claude sigue buscando y abriendo páginas web, y lo que lee de la carpeta viaja
+    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
+    dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
+    Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
+  - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web y adjuntos).
+    Claude Code mantiene legibles algunos ficheros suyos (skills, plugins, agentes y notas de tu carpeta de Claude). Claude sigue buscando y abriendo páginas web, y lo que lee de la carpeta viaja
     a Anthropic como en cualquier chat. Los ficheros que escriba en la carpeta, si luego los ejecutas
     tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
     ya está en marcha acaba como empezó. No es una caja del sistema operativo: son los permisos de

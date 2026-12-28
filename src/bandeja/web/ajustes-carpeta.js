@@ -8,7 +8,7 @@
 
   function pintar() {
     const cabeza = [h("h2", {}, "Solo la carpeta del proyecto"),
-      h("p", { class: "pm-sub" }, "Claude lee y escribe solo en la carpeta del proyecto y en lo que adjuntes, y no usa la terminal. Puede buscar en la web.")];
+      h("p", { class: "pm-sub" }, "Encendido, Claude trabaja solo en la carpeta del proyecto: puede leer lo que adjuntes y buscar en la web, pero no usa la terminal ni corren las tareas automáticas.")];
     if (!S.datos) {
       poner(nodo, ...cabeza, S.error
         ? h("div", { class: "aj-error" }, h("p", {}, S.error), h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; cargar(); } }, "Reintentar"))
@@ -23,7 +23,7 @@
           disabled: S.guardando, onclick: () => elegir(valor),
         }, texto))),
       h("p", { class: "pm-nota" }, activo
-        ? "Vale desde la siguiente respuesta; lo que ya está en marcha acaba como empezó. No ejecuta programas ni git, no mueve tareas del tablero y las tareas automáticas no corren. Los conectores y plugins tampoco."
+        ? "Vale desde la siguiente respuesta; lo que ya está en marcha acaba como empezó. Tampoco usa git, el tablero, conectores ni plugins, y Codex y OpenCode no contestan."
         : "Ahora Claude puede leer archivos de tu equipo y ejecutar programas sin preguntarte cada vez."),
       S.aviso ? h("p", { class: `pm-aviso ${S.aviso.tono}`, role: "status" }, S.aviso.texto) : null);
   }
@@ -34,8 +34,9 @@
     try {
       S.datos = await api("/api/solo-carpeta", { metodo: "PUT", cuerpo: { activo } });
       S.aviso = { texto: "Guardado.", tono: "ok" };
+      window.dispatchEvent(new Event("sbn:solo-carpeta"));
     } catch (e) {
-      S.aviso = { texto: e.message || "No se pudo guardar.", tono: "mal" };
+      S.aviso = { texto: e.status === 0 ? "Sin conexión con el PC." : e.message || "No se pudo guardar.", tono: "mal" };
     }
     S.guardando = false;
     pintar();

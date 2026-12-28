@@ -26,7 +26,7 @@
     // La frase de cada freno la da el servidor (la misma que «En directo»); aquí solo la hora local
     let parado = d.paradoFrase || "";
     if (d.parado === "fallando") parado = `Parado: Claude está fallando, lo reintento a las ${hora(d.reintento)}`;
-    else if (!encendido) parado = "Apagadas: enciende un proyecto.";
+    else if (!encendido && d.parado !== "solo_carpeta") parado = "Apagadas: enciende un proyecto.";
     if (d.pausa.todo) {
       parado = "Todo en pausa: no empiezo tareas nuevas.";
       if (d.apagado === "total") parado = vivo ? "Todo en pausa, pero queda algo en marcha." : "Todo parado: lo que estaba a medias sigue cuando reanudes.";
@@ -533,6 +533,9 @@
     }
   }
   async function cargar() { await cargarUna(); pintar(); }
+
+  // «Solo la carpeta del proyecto» es un fichero, no un documento: nadie avisa de que cambió
+  window.addEventListener("sbn:solo-carpeta", () => { if (toca() && nodo.isConnected) cargar(); });
 
   const SBAJ = window.SBAJ;
   if (SBAJ && SBAJ.nodo) {
