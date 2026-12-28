@@ -3,6 +3,7 @@
 // `marca`: «paquete» (pulgares de `mazo_web`) o «propio» (los de una extensión con nota). Datos ficticios.
 const [, , PW, URL, W, H, USUARIO, MARCA] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas");
 const SEL = MARCA === "paquete"
   ? { si: '.val-voto[data-voto="like"]', no: '.val-voto[data-voto="dislike"]', campo: ".val-campo", enviar: ".val-tira > button.pri" }
   : { si: '.valora-voto[data-n="5"]', no: '.valora-voto[data-n="1"]', campo: ".valora-campo", enviar: ".valora-guardar" };
@@ -35,7 +36,7 @@ const RUTA = "**/api/valoraciones";
   const tocar = (q) => p.click(`#prueba ${q}`);
   const opinar = async (texto) => { await tocar(SEL.no); await p.fill(`#prueba ${SEL.campo}`, texto); await tocar(SEL.enviar); await p.waitForTimeout(150); };
   const cortar = () => p.route(RUTA, (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
-  const volver = () => p.unroute(RUTA);
+  const volver = () => quitar(p, RUTA);
   // Lo vigente en el servidor, cuando ya no queda nada por enviar.
   const vigente = async (id) => {
     const enCola = () => p.evaluate(async () => {

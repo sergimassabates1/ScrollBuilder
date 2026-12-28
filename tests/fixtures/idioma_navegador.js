@@ -57,6 +57,14 @@ const [base, carpeta, ancho, idioma, datos] = process.argv.slice(3);
     const fila = p.locator(".c-ses-abrir, .c-ses button").first();
     if (v === "chat" && datos === "datos" && (await fila.count())) { await fila.click(); await leer("conversacion"); }
   }
+  // La ficha de cada tarea (la que espera respuesta, la pendiente y la que está en marcha).
+  for (const id of datos === "datos" ? ["T-1", "T-2", "T-3"] : []) {
+    await p.evaluate(() => window.SBT.setView("tablero"));
+    await p.evaluate((t) => window.SBT.openTaskSheet(t), id);
+    await leer(`ficha-${id}`);
+    if (await p.evaluate(() => [...document.querySelectorAll("details:not([open])")].map((d) => (d.open = true)).length)) await leer(`ficha-${id}-abierta`);
+    await p.keyboard.press("Escape");
+  }
   // Plugins: lo que se ofrece, cada ficha abierta, instalar los incluidos y «Crear uno».
   const plugins = async () => {
     await p.evaluate(() => { document.querySelectorAll(".bv").forEach((e) => e.remove()); window.SBT.setView("plugins"); });

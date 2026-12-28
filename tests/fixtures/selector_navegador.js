@@ -41,6 +41,7 @@ const [base, carpeta] = process.argv.slice(3);
       return { on: document.querySelector(".nv-parada.on").dataset.nivel, tarjetas: [...document.querySelectorAll(".nv-tarjeta")].map((x) => x.dataset.ref),
         puesta: document.querySelector(".nv-tarjeta.on").dataset.ref, cabe: m.scrollHeight <= m.clientHeight + 1, dentro: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
     });
+    o.indices = await p.$$eval(".nv-tarjeta", (x) => x.map((c) => (c.querySelector(".nv-iq") || {}).textContent || ""));
     await p.screenshot({ path: `${carpeta}/selector-curva-${ancho}.png` });
     // El globo dice qué modelos entran; se ve entero y tocar fuera lo quita.
     o.globo = await p.evaluate(() => { const g = document.querySelector(".nv-globo"), r = g.getBoundingClientRect(); return { filas: [...g.querySelectorAll(".nv-fila")].map((x) => x.textContent), logos: g.querySelectorAll(".nv-logo").length, dentro: g.matches(":popover-open") && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
@@ -57,6 +58,22 @@ const [base, carpeta] = process.argv.slice(3);
     await p.screenshot({ path: `${carpeta}/selector-curva-baja-${ancho}.png` });
     await p.setViewportSize({ width: ancho, height: 844 });
     await p.click('[data-nivel="medio"]');
+    // El botón cerrado: símbolo del proveedor y modelo; por largo que sea, el micro y enviar siguen en su fila.
+    o.cerrado = await p.evaluate(() => {
+      const s = document.querySelector(".c-opciones > summary"), t = s.querySelector(".c-opciones-t"), i = s.querySelector(".nv-logo"), antes = t.textContent;
+      t.textContent += "-de-nombre-larguísimo";
+      const texto = t.textContent, form = document.querySelector(".c-form"), multi = form.classList.contains("multi");
+      form.classList.add("multi");
+      const parar = document.createElement("button"); // el caso más estrecho: Claude trabajando
+      parar.className = "c-redondo c-parar";
+      form.append(parar);
+      const y = [".c-mas", ".c-opciones", ".c-parar", ".voz-btn", ".c-enviar"].map((q) => form.querySelector(q)).filter((x) => x && x.offsetWidth).map((x) => { const r = x.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+      const r = { texto, logo: i.getAttribute("aria-label"), pintado: i.offsetWidth === 16 && /opencode\.svg/.test(getComputedStyle(i).maskImage), fila: y.length >= 3 && Math.max(...y) - Math.min(...y) < 3 };
+      t.textContent = antes;
+      form.classList.toggle("multi", multi);
+      parar.remove();
+      return r;
+    });
     // Recordado: otra conversación nueva, sin abrir el menú, dice quién contesta.
     await p.waitForFunction(() => /Kimi|kimi/.test(document.querySelector(".chat .empty").textContent));
     o.nota = await p.locator(".nv-nota").first().innerText();

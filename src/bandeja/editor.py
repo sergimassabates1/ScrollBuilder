@@ -415,7 +415,7 @@ class Editor:
         async def poner(request: Request) -> Response:
             body = await leer_json(request)
             if not isinstance(body.get("activo"), bool):
-                raise ValueError("falta activo")
+                raise ValueError(i18n.t("falta activo"))
             actual = leer(store)["version"]
             if version(body) != actual:
                 raise VersionConflict(CONFIG, DOC, actual)

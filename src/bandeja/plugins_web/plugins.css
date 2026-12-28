@@ -91,8 +91,9 @@
 .pl-barra{display:flex;align-items:center;gap:6px;padding:4px 12px;border-bottom:1px solid var(--line);font-size:var(--letra-1);color:var(--muted)}
 .pl-barra .pl-aviso{flex:0 1 auto;min-width:0}
 .pl-barra .pl-aviso .btn{max-width:100%;height:auto;min-height:26px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.pl-barra .pl-cambiado{display:block;padding:var(--e1) var(--e2);border-left:3px solid var(--urgent);border-radius:0 var(--radio-control) var(--radio-control) 0;background:var(--urgent-soft);color:var(--text);font-weight:600}
 .pl-barra .pl-mensaje{border-color:var(--accent);color:var(--text)}
-.pl-barra span:not(.pl-aviso){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-barra>span:not(.pl-aviso){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl-abierto .pl-fallo{padding:18px}
 
 /* El icono propio de un plugin en la barra y en «Más». */

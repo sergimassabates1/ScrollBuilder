@@ -2099,12 +2099,17 @@ class _Pasada:
             )
             pausas.sumar(self.store, tid, vivas, parados)  # tampoco la paró la persona
         else:
+            motivo = por_que
+            # Un veto o un objetivo parado: `por_que` ya va traducido; se guarda para rehacerlo
+            if por_que not in (CORTE_LIMITE, CORTE_TAREA) and (causa := foto.vista.causa(task)):
+                motivo = directivas.decir(causa, str)
+                marca = {**marca, "porQue": causa}
             await pausas.pausar(
                 self.store,
                 self.runner,
                 tid,
                 self.ahora,
-                motivo=por_que,
+                motivo=motivo,
                 parar_scope=scope,
                 # apuntada antes de parar: si el servidor muere entretanto, no se pierde
                 reglas=replace(_SOLA, apuntar=lambda *_: marca, antes_de_parar=True),

@@ -17,7 +17,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from concurrent.futures import CancelledError, ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Any, Protocol
@@ -101,6 +101,7 @@ from bandeja.cuentas import Cuentas
 from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
+from bandeja.llamada import sin_arrancar
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -708,6 +709,7 @@ def crear_app(
         web, mapa = web_actual()
         desde = request.query_params.get("desde", "")
         previo = webs_vistas.get(desde)
+        encargos = await asyncio.to_thread(sin_arrancar.para_web, store)
         return JSONResponse(
             {
                 "usuario": usuario,
@@ -733,6 +735,8 @@ def crear_app(
                 "idioma": i18n.idioma(),
                 "vistas": registro_.vistas(),  # las pestañas de las extensiones
                 "logo": registro_.logo(),  # el logo de la barra lateral, si una extensión lo da
+                # Encargos por voz cortados antes de empezar: el aviso con «Lanzarlo».
+                **({"sinArrancar": encargos} if encargos else {}),
             }
         )
 
@@ -843,7 +847,7 @@ def crear_app(
     def _version(body: dict[str, Any]) -> int:
         v = body.get("if_version")
         if not isinstance(v, int) or isinstance(v, bool):
-            raise ValueError("falta if_version")
+            raise ValueError(i18n.t("falta if_version"))
         return v
 
     @protegido(escribe=True)
@@ -873,6 +877,25 @@ def crear_app(
         return JSONResponse({"run": _run(rid)})
 
     @protegido(escribe=True)
+    async def lanzar_encargo(request: Request) -> Response:
+        rid = await sin_arrancar.lanzar(
+            store,
+            runner,
+            request.path_params["id"],
+            owner_de=cfg.owner_de,
+            nota=nota_tarea,
+            ahora=_ahora(),
+        )
+        if rid is not None:
+            _mostrar_run(rid)
+        return JSONResponse({"run": _run(rid) if rid is not None else None})
+
+    @protegido(escribe=True)
+    async def descartar_encargo(request: Request) -> Response:
+        sin_arrancar.descartar(store, request.path_params["id"], _ahora())
+        return JSONResponse({})
+
+    @protegido(escribe=True)
     async def tu_decides(request: Request) -> Response:
         body = await _json(request)
         rid = await bandeja.tu_decides(
@@ -890,9 +913,13 @@ def crear_app(
     @protegido(escribe=True)
     async def posponer(request: Request) -> Response:
         body = await _json(request)
-        hasta = _instante(str(body.get("hasta") or ""))
+        valor = body.get("hasta", "")  # null: que vuelva ya
+        hasta = None if valor is None else _instante(str(valor))
+        ahora = _ahora()
+        if hasta is not None and timedelta() <= ahora - hasta <= timedelta(minutes=5):
+            hasta = None  # una pestaña con la web de antes manda «ahora» para traerla ya
         doc = bandeja.posponer(
-            store, request.path_params["id"], if_version=_version(body), hasta=hasta, ahora=_ahora()
+            store, request.path_params["id"], if_version=_version(body), hasta=hasta, ahora=ahora
         )
         return JSONResponse(doc)
 
@@ -960,7 +987,7 @@ def crear_app(
         body = await _json(request)
         cambios = body.get("cambios")
         if not isinstance(cambios, dict):
-            raise ValueError("falta cambios")
+            raise ValueError(i18n.t("falta cambios"))
         previo = store.get("tasks", request.path_params["id"])
         if previo and cambios.get("status") == "done" and not registro_.sigue_git():
             antes = previo["data"]
@@ -1327,7 +1354,10 @@ def crear_app(
         if not scope:
             _sin_opencode(modelo)
         espacio = body.get("espacio")
+        espacio_origen = body.get("espacio_origen")  # quién ocupaba ese id al abrirlo
         if espacio is not None and not re.fullmatch(r"[a-z0-9-]{2,38}", str(espacio)):
+            raise ValueError(i18n.t("espacio no válido"))
+        if espacio_origen is not None and not re.fullmatch(r"[0-9a-f]{16}", str(espacio_origen)):
             raise ValueError(i18n.t("espacio no válido"))
         esfuerzo = _esfuerzo(body["effort"]) if body.get("effort") is not None else {}
         provisional = _titulo(texto, adjuntos)
@@ -1336,7 +1366,8 @@ def crear_app(
         )
         # El espacio (un plugin) donde se abrió: solo sus conversaciones llevan sus instrucciones.
         if espacio is not None:
-            _cambiar_sesion(sid, {"espacio": espacio})
+            origen = {"espacio_origen": espacio_origen} if espacio_origen else {}
+            _cambiar_sesion(sid, {"espacio": espacio, **origen})
         if esfuerzo:
             _cambiar_sesion(sid, {"esfuerzo": {r: n for r, n in esfuerzo.items() if n}})
         rid = await runner.start(sid, texto, adjuntos=adjuntos)
@@ -1371,7 +1402,7 @@ def crear_app(
         if "espacio" in body:  # solo se quita: entrar en uno no cambia una conversación ya abierta
             if body["espacio"] is not None:
                 raise ValueError(i18n.t("espacio solo admite null"))
-            cambios["espacio"] = borrar
+            cambios["espacio"] = cambios["espacio_origen"] = borrar
         if "title" in body:
             titulo = body["title"].strip() if isinstance(body["title"], str) else ""
             if not titulo:
@@ -2082,6 +2113,8 @@ def crear_app(
         Route("/api/tareas/{id}", editar_tarea, methods=["PATCH"]),
         Route("/api/tareas/{id}/responder", responder, methods=["POST"]),
         Route("/api/tareas/{id}/tu-decides", tu_decides, methods=["POST"]),
+        Route("/api/encargos/{id}/lanzar", lanzar_encargo, methods=["POST"]),
+        Route("/api/encargos/{id}/descartar", descartar_encargo, methods=["POST"]),
         Route("/api/tareas/{id}/posponer", posponer, methods=["POST"]),
         Route("/api/tareas/{id}/algun-dia", algun_dia, methods=["POST"]),
         Route("/api/sesiones", sesiones),

@@ -405,9 +405,9 @@ function cerrarPanel(){
   setView(de.v,{origen:"interno",reemplazar:true});
 }
 function urgentOn(day){return tasksArr().filter(t=>isMine(t)&&!taskPaused(t)&&t.priority===1&&onDay(t,day));}
-function render(){
+function render(alTeclear){
   syncViews();
-  if(SBN.escribiendo()){ SBN.alSoltar(render); return; } /* no se repinta con un borrador en la mano */
+  if(alTeclear!==true&&SBN.escribiendo()){ /* `alTeclear`: el buscador filtra mientras se escribe en él */ SBN.alSoltar(render); return; } /* no se repinta con un borrador en la mano */
   const root=$("#root");
   if(conn==="off"&&!got.tasks){root.innerHTML=offlineHtml();return;}
   const sc=$("#content"); const keep=sc?sc.scrollTop:0, keepL=sc?sc.scrollLeft:0;
@@ -962,7 +962,7 @@ function viewEmpresa(){
 function filtersHtml(){
   const sc=[["all","Todos"]].concat(scopesArr().map(s=>[s.id,s.name])).map(([k,n])=>`<button class="chip ${fScope===k?"on":""}" data-act="fscope" data-id="${esc(k)}" type="button">${k!=="all"?`<span class="dot" style="background:${col(scope(k).color)}"></span>`:""}${esc(n)}</button>`).join("");
   const ow=[["all","Cualquiera"],["yo","Mías"]].concat(rolesArr().map(r=>[r.id,ownerName(r.id)])).map(([k,n])=>`<button class="chip ${fOwner===k?"on":""}" data-act="fowner" data-id="${esc(k)}" type="button">${esc(n)}</button>`).join("");
-  return `<div class="filters" aria-label="Filtros"><input id="q" type="search" placeholder="Buscar" value="${esc(q)}" aria-label="Buscar tareas"><span class="fl">Responsable</span>${ow}<span class="sep"></span><span class="fl">Empresa</span>${sc}</div>`;
+  return `<div class="filters" aria-label="Filtros"><input id="q" data-borrador type="search" placeholder="Buscar" value="${esc(q)}" aria-label="Buscar tareas"><span class="fl">Responsable</span>${ow}<span class="sep"></span><span class="fl">Empresa</span>${sc}</div>`;
 }
 /* Cuántas abiertas hay por área (con los demás filtros puestos) y los chips para quedarse con una. */
 function areasHtml(list){
@@ -1071,12 +1071,12 @@ let descEdit=null, descDraft="", sheetStale=false;
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
 /* Se ve al momento y se manda en cola, una tras otra. Si una falla, las que esperaban se descartan
    y la tarea vuelve a lo que tiene el servidor: nunca queda a la vista un cambio que no se guardó. */
-function editTask(id,cambios){
+function editTask(id,cambios,seguir){
   const t=D.tasks[id]; if(!canEdit(t)&&!(t&&Object.keys(cambios).join()==="area")) return Promise.resolve(false);
   Object.assign(t,cambios); scheduleRender();
   const g=genEd[id]||0; pendEd[id]=(pendEd[id]||0)+1;
   const run=()=>{ if((genEd[id]||0)!==g) return Promise.reject({descartada:true});
-    return SBN.api(`/api/tareas/${encodeURIComponent(id)}`,{metodo:"PATCH",cuerpo:{if_version:VER[id],cambios:cambios}}); };
+    return SBN.api(`/api/tareas/${encodeURIComponent(id)}`,{metodo:"PATCH",cuerpo:{if_version:VER[id],cambios:cambios},seguir:seguir}); };
   const p=(colaEd[id]||Promise.resolve()).then(run).finally(()=>{pendEd[id]--;}).then(d=>{VER[id]=d.version;SRV[id]=d.data;if(!pendEd[id])D.tasks[id]=Object.assign({},d.data,{id:d.id}); /* con otras en cola, sigue lo optimista */ scheduleRender();return true;},async e=>{
     if(e&&e.descartada) return false;
     genEd[id]=g+1;
@@ -1129,7 +1129,7 @@ function renderSheet(){
   const qq=t.question||null;
   let qBlock="";
   if(qq&&qq.answer) qBlock=`<div class="qbox"><b>${esc(qq.id||"q")} · respondida</b><div style="margin-top:4px">${esc(qq.text)}</div><div style="margin-top:6px"><b>Respuesta:</b> ${esc(qq.answer)}</div></div>`;
-  else if(qq&&qq.text) qBlock=`<div class="qbox"><b>${esc(qq.id||"q")} · pregunta ${qq.to==="yo"?"para ti":"para "+esc(ownerName(qq.to,true))}</b><div style="margin-top:4px">${esc(qq.text)}</div></div>`;
+  else if(qq&&qq.text) qBlock=/*tr*/`<div class="qbox"><b>${esc(qq.id||"q")} · pregunta ${qq.to==="yo"?"para ti":"para "+esc(ownerName(qq.to,true))}</b><div style="margin-top:4px">${esc(qq.text)}</div></div>`;
   const role=D.roles[t.owner];
   let promptBlock="";
   if(t.prompt&&t.noctx) promptBlock=`<div class="prompt"><div class="prompt-h">Prompt para pegar<span class="spacer"></span><button class="btn pri" data-act="copy" type="button">Copiar prompt</button></div><pre>${esc(t.prompt)}</pre></div>`;
@@ -1210,7 +1210,7 @@ function renderRoleSheet(host){
 const hayFicha=()=>!!(openTask||openRole);
 function openTaskSheet(id){const r=hayFicha();openRole=null;openTask=id;renderSheet();navPush(r);}
 function openRoleSheet(id){const r=hayFicha();openTask=null;openRole=id;renderSheet();navPush(r);}
-function closeSheet(){descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
+function closeSheet(){const ae=document.activeElement; if(esFecha(ae)) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
 /* Cerrar con el botón, el fondo o Escape: si la ficha dejó su entrada en el historial, es lo mismo que atrás. */
 function cerrarFicha(){navAtras("o",closeSheet);}
 function copyText(txt){
@@ -1330,17 +1330,31 @@ document.addEventListener("change",e=>{
   const v=e.target.value;
   if(f==="title"){ const v1=v.replace(/\s+/g," ").trim(); if(!v1){e.target.value=t.title;toast("El título no puede quedar vacío");return;} if(v1!==t.title) editTask(t.id,{title:v1}); return; }
   if(f==="labels"){ const l=v.split(",").map(x=>x.trim()).filter(Boolean); if(l.join(",")!==(t.labels||[]).join(",")) editTask(t.id,{labels:l}); return; }
-  if(f==="start"||f==="due"){ const o=f==="start"?t.due:t.start, d=v||null;
-    if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");e.target.value=t[f]||"";return;}
-    if(d!==(t[f]||null)) editTask(t.id,{[f]:d}); }
 });
+/* Inicio y fin se guardan como «Otra fecha» de la Bandeja (`campoFecha`, app.js). */
+function guardarFecha(campo,alIrse){
+  const f=campo.dataset.tf, t=openTask&&D.tasks[openTask]; if(!t) return;
+  const v=campo.value, o=f==="start"?t.due:t.start, d=v||null;
+  if(!v&&campo.validity.badInput) return; /* a medias: no borra la que había */
+  /* Sin tocar (o ya enviada) no se guarda: la ficha no se repinta con el cursor dentro y esa fecha pisaría la puesta desde otro sitio. */
+  if(v===campo.defaultValue) return;
+  if(d&&d<"2000"){toast("Revisa el año de la fecha");return;}
+  if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=t[f]||"";return;}
+  campo.defaultValue=v;
+  if(d!==(t[f]||null)) editTask(t.id,{[f]:d},alIrse);
+}
+const esFecha=n=>!!(n&&n.dataset&&(n.dataset.tf==="start"||n.dataset.tf==="due"));
+document.addEventListener("focusin",e=>{ const c=e.target; if(esFecha(c)) SBN.campoFecha(c,alIrse=>guardarFecha(c,alIrse)); });
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.dataset&&(e.target.dataset.tf==="title"||e.target.dataset.tf==="labels")){e.preventDefault();e.target.blur();} });
 /* El ratón y las flechas marcan la misma fila. */
 document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) return; const l=e.target.closest("#mas-host .mas-fl"), f=l&&l.querySelector(".mas-fila"); if(f&&!f.classList.contains("sel")){masSel=[...document.querySelectorAll("#mas-host .mas-fila")].indexOf(f);marcarMas(false);} });
 /* Tab da la vuelta dentro del buscador. */
 document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button,#mas-host a[href]")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
 document.addEventListener("focusout",()=>{ if(sheetStale) scheduleRender(); });
-document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;const pos=e.target.selectionStart;render();const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}} });
+document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
+/* A media composición (un acento) no se repinta: rehacer el campo dejaría «caf´é». */
+document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target.value;filtrar(e.target);} });
+function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.dxfold){ const k=d.dataset.dxfold, was=dxAbre.has(k); d.open?dxAbre.add(k):dxAbre.delete(k); if(was!==dxAbre.has(k)){dxSave();dxSyncAll();} return; } if(d&&d.dataset&&d.dataset.fold){ d.open?openFolds.add(d.dataset.fold):openFolds.delete(d.dataset.fold); lsSet("sl2-folds",[...openFolds].join("|")); } },true);
 /* Una vista guardada o un enlace de antes (`BandejaExt.alias`) abre la vista que hoy la recoge. */
 function viejaVista(){const nv=SBN.vistaAlias?SBN.vistaAlias(view):view; if(nv!==view){ if(SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",view); view=nv; ssSet("sb-vista",nv);} }

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import modelos, modelos_web, opencode, suscripciones
+from bandeja import modelos, modelos_web, opencode, pareto, suscripciones
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -91,11 +91,15 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
             "cabe": True,
             "dentro": True,
         }
+        # El mismo número que el gráfico: la nota de `pareto_datos.json`.
+        assert o["indices"] == [
+            f"Índice {pareto.medida(r)['calidad']}" for r in o["curva"]["tarjetas"]
+        ]
         filas = ["Kimi K3.2 · Bajo", "GPT-6.2 Sol", "Sonnet · Medio", "MiniMax M4"]
         assert o["globo"]["filas"] == filas
         assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
         assert o["maximo"].endswith("· Muy alto")
-        assert o["tarjetaMaximo"] == ["Opus · Muy alto", "Máximo"]
+        assert o["tarjetaMaximo"] == ["Opus · Muy alto", "Índice 1853"]
         assert o["pasos"] == 6 and (ancho == "1280" or o["bajaDeslizador"]), o
         assert o["deslizado"] == {"nivel": "maximo", "tarjeta": "Opus · Bajo", "abierta": True}
         assert o["desplegado"] == {"cerrados": 0, "logos": 4, "comparar": False, "puntos": 0}
@@ -104,7 +108,13 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         cerrada = {"abierta": False, "chat": True}
         assert o["equis"] == cerrada and o.get("atras", cerrada) == cerrada
         assert o["escape"] == {"globo": False, "menu": True}
-        assert o["alto"] == "Opus · Claude · Alto"
+        assert o["alto"] == "Opus · Alto"
+        assert o["cerrado"] == {
+            "texto": "kimi-k3.2-flash · Bajo-de-nombre-larguísimo",
+            "logo": "OpenCode Go",
+            "pintado": True,
+            "fila": True,
+        }
         assert o["gratis"] == 1 and o["nota"].startswith("Va por la que más cuota")
         assert o["unica"] == "Solo una de tus suscripciones llega a este nivel."
         assert ancho == "1280" or o["baja"], o
