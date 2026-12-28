@@ -95,8 +95,10 @@ if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
 if(d.error!==undefined&&d.error!==null)p[1](new Error(d.error));else p[0](d.resultado);
 });
-var tocado=0;["input","click","drop"].forEach(function(t){addEventListener(t,function(e){
-if(tocado||(t!=="input"&&!e.isTrusted))return;tocado=1;
+var tocado=0;["input","click","drop","pointerup","keydown"].forEach(function(t){
+addEventListener(t,function(e){
+if(tocado||(t!=="input"&&!e.isTrusted)||/^(Tab|Shift|Control|Alt|Meta|Escape)$/.test(e.key))return;
+tocado=1;
 parent.postMessage({bandeja:1,escrito:true},"*");},true);});
 function pedir(metodo,args){return new Promise(function(ok,ko){
 var i=++n;espera[i]=[ok,ko];
