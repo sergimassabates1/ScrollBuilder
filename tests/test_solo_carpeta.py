@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
+from test_automaticas import VIEJA, _mundo
 
-from bandeja import solo_carpeta
+from bandeja import automaticas, pausas, solo_carpeta
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -129,3 +130,49 @@ def test_api_pide_sesion_y_csrf(tmp_path: Path) -> None:
     assert not solo_carpeta.activo(cfg)
     r = c.put("/api/solo-carpeta", json={"activo": True}, headers={"x-csrf": csrf})
     assert r.json() == {"activo": True} and solo_carpeta.activo(cfg)
+
+
+def test_el_lanzador_no_arranca_ni_gasta_intentos_y_dice_por_que(tmp_path: Path) -> None:
+    """Antes, cada tarea lista se lanzaba 10 veces, fallaba y acababa en una pregunta."""
+    m = _mundo(tmp_path)
+    m.nucleo.cfg.auth_path = tmp_path / "config" / "auth.json"  # la marca, solo de este test
+    solo_carpeta.poner(m.nucleo.cfg, True)
+    m.encender("web", a_la_vez=3)
+    m.tarea("T-1")
+    m.tarea("T-2", status="running", lane={"by": "web", "beatAt": VIEJA, "entregada": VIEJA})
+    for _ in range(15):
+        m.pasada(11)
+    assert not m.store.list("sessions") and not m.store.list("runs")
+    assert m.datos("T-1")["status"] == "frontier" and "question" not in m.datos("T-1")
+    d = automaticas.resumen(m.nucleo, m.ahora)
+    assert d["parado"] == "solo_carpeta"
+    assert "Solo la carpeta del proyecto" in str(automaticas.frase_de_parada(d))
+    ficha = automaticas.ficha(m.store, m.nucleo.cfg, "T-1", m.ahora)
+    assert "Solo la carpeta del proyecto" in ficha["espera"]
+
+    solo_carpeta.poner(m.nucleo.cfg, False)
+    m.pasada()
+    assert m.sesiones("task") == ["T-1"] and m.sesiones("review") == ["T-2"]
+
+
+def test_no_se_reanuda_una_pausa_mientras_este_encendido(tmp_path: Path) -> None:
+    m = _mundo(tmp_path)
+    m.nucleo.cfg.auth_path = tmp_path / "config" / "auth.json"
+    m.encender("web")
+    m.tarea("T-1")
+    m.pasada()
+    asyncio.run(automaticas.pausar(m.nucleo, "T-1", m.ahora))
+    solo_carpeta.poner(m.nucleo.cfg, True)
+    runs = len(m.store.list("runs"))
+    with pytest.raises(ValueError, match="Solo la carpeta"):
+        asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
+    for _ in range(3):
+        m.pasada(11)
+    assert m.store.get(pausas.COLECCION, "T-1") is not None
+    assert len(m.store.list("runs")) == runs
+
+    # El «encender» tras un apagado total tampoco las reanuda
+    m.runner.cfg = m.nucleo.cfg  # type: ignore[attr-defined]
+    asyncio.run(automaticas.apagar(m.nucleo, "total", m.ahora))
+    hecho = asyncio.run(automaticas.apagar(m.nucleo, "encendido", m.ahora))
+    assert not hecho["reanudadas"] and len(m.store.list("runs")) == runs

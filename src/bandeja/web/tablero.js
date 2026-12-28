@@ -1492,6 +1492,7 @@ function refsChat(){
 /* Recarga las tareas del núcleo y repinta: lo que una extensión llama tras cambiar una tarea por su cuenta (`BandejaExt.recargarTareas`). */
 /* `alDia`: los datos de verdad llegaron tras pintar con la copia de la última visita; su `seq` sustituye al de la copia (si no, el sondeo pide cambios desde una posición vieja). */
 async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia===true&&r&&Number.isFinite(r.seq)&&r.seq>seq) seq=r.seq; }catch(e){} scheduleRender(); }
-window.SBT={fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
+window.SBT={pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

@@ -185,10 +185,11 @@ Read this before installing: **this app lets Claude run commands on your compute
     git. Anything not allowed is denied without asking. Your Claude Code settings and the repo's are
     not loaded, nor hooks, other connectors (MCP) or plugins. It cannot write to `.git`.
   - **What you lose:** running tests or the app, pushing to GitHub, moving board tasks, subagents and
-    skills. Automatic tasks do not run, and Codex and OpenCode do not answer. If the project folder is
+    skills. Automatic tasks do not start, get reviewed or resume (Settings says why). Codex and
+    OpenCode do not answer in any chat, including chats with no project. If the project folder is
     your whole home folder (or contains it), nothing is launched.
-  - **What it does not close:** chats with no project stay as they were (web and attachments). Claude
-    Code keeps some of its own files readable (skills, plugins, agents and notes in your Claude folder). Claude still searches and opens web pages, and what it reads in the
+  - **What it does not close:** chats with no project stay as they were with Claude (web and
+    attachments). Claude Code keeps some of its own files readable (skills, plugins, agents and notes in your Claude folder). Claude still searches and opens web pages, and what it reads in the
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
