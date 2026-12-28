@@ -215,7 +215,7 @@
       e.aTecho.setAttribute("aria-valuemax", String(TECHO_MAX));
       e.aTecho.setAttribute("aria-valuenow", String(x.techo));
       e.aTecho.setAttribute("aria-valuetext", `${x.techo} % de la semana${x.uso === null ? "" : /*tr*/`; uso actual ${x.uso} %`}`);
-      e.k.cifra.replaceChildren(...cifraDe(x.uso === null ? "?" : String(x.uso), " %"));
+      e.k.cifra.replaceChildren(...cifraDe(x.uso === null ? "?" : String(x.uso), /*tr*/" %"));
       e.k.cupo.style.width = posTecho(x.techo);
       // El uso, en la misma escala que el punto.
       e.k.gasto.style.width = x.uso === null ? "0" : posTecho(x.uso);
