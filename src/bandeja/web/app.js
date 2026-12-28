@@ -623,7 +623,7 @@
     if (window.SBBV && S.scopesCargados && S.chat.cargadas) SBBV.entrar({
       nueva,
       enlace: sinEnlace && !guiaPedida,
-      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: () => apiPlano("/api/scopes"),
+      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: (o) => apiPlano("/api/scopes", o),
     });
     if (S.boot) await S.boot();
     S.listo = true;
