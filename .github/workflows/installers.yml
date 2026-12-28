@@ -76,6 +76,7 @@ jobs:
       - name: run the installer and use it
         shell: pwsh
         run: .github/installers/windows.ps1
+        timeout-minutes: 20
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

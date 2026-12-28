@@ -57,6 +57,8 @@ $code = curl.exe -s -o NUL -w '%{http_code}' --max-time 10 http://127.0.0.1:8790
 Check ($code -match '^[23]') "the app answers in Windows (HTTP $code)"
 Copy-Item "$dir\setup.log" proof\setup-second.log -ErrorAction SilentlyContinue
 Check (Select-String -Quiet -Path proof\setup-second.log -Pattern 'already running') 'the second click only opens it'
+# Without this, a brand new Edge shows its welcome pages instead of the app.
+New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Edge | Set-ItemProperty -Name HideFirstRunExperience -Value 1
 Start-Process msedge.exe -ArgumentList '--start-maximized', '--no-first-run', 'http://127.0.0.1:8790/'
 Start-Sleep 15
 Shot '3-browser'
@@ -65,6 +67,11 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object Com
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 (Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -PassThru).WaitForExit()
 Check (-not (Test-Path $lnk)) 'uninstall removes the Start menu entry'
-InUbuntu 'test -x "$HOME/.local/bin/bandeja"'
-Check ($LASTEXITCODE -eq 0) 'uninstall leaves Ubuntu and the data'
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue
+# With a limit: this check once hung until the job ran out of time.
+$left = Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu', '-u', 'ci', '--exec', 'bash', '-c', '"test -x ~/.local/bin/bandeja"' -NoNewWindow -PassThru
+$null = $left.Handle
+Check ($left.WaitForExit(180000) -and $left.ExitCode -eq 0) 'uninstall leaves Ubuntu and the data'
+wsl.exe --shutdown
+exit 0
