@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from bandeja import bloqueos, ciclo, i18n, pausas
+from bandeja import bloqueos, ciclo, i18n, pausas, solo_carpeta
 from bandeja.linea import iso
 from bandeja.store import Store, VersionConflict
 
@@ -133,7 +133,10 @@ async def _reanudar_las_del_apagado(
     store: Store, runner: Any, ahora: datetime, hecho: dict[str, Any], reglas: Reglas
 ) -> None:
     """Reanuda las pausadas por un apagado total (no las pausadas a mano), una a una:
-    si una falla se apunta en `fallidas` y se sigue con las demás."""
+    si una falla se apunta en `fallidas` y se sigue con las demás. Con «Solo la carpeta del
+    proyecto» no se reanuda ninguna (sin terminal fallarían): siguen en pausa."""
+    if (cfg := getattr(runner, "cfg", None)) is not None and solo_carpeta.activo(cfg):
+        return
     for tid, _ in paradas(store):
         try:
             r = await pausas.reanudar(store, runner, tid, ahora, reglas=reglas.pausa)

@@ -1579,10 +1579,11 @@
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
-    // `alIrse`: la página se oculta o se cierra, así que sale ya y sobrevive (sin pasar por la cola del dispositivo).
+    // `alIrse`: la página se oculta o se cierra. Sale ya (`seguir`) y queda apuntada: si el PC la rechaza cuando la
+    // página ya no está, la siguiente la enseña en «sin enviar» con su fecha.
     const posponer = (cuando, alIrse) => {
       const ruta = `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo = { if_version: it.version, hasta: cuando.toISOString() };
-      return hecho(alIrse ? api(ruta, { metodo: "POST", cuerpo, cid: idUnico(), seguir: true }) : enviarAccion({ ruta, cuerpo, etiqueta: "Posponer" }));
+      return hecho(enviarAccion({ ruta, cuerpo, etiqueta: "Posponer", texto: `${it.id} → ${cuando.toLocaleDateString("es-ES")}`, seguir: alIrse }));
     };
     let enviada = "";
     fecha.addEventListener("keydown", (ev) => ev.stopPropagation()); // que las teclas no muevan la lista
@@ -2399,7 +2400,7 @@
   const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
   function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
     if (!LOGO_PROVEEDOR[id]) return null;
-    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+    return h("i", { class: "nv-logo", "data-prov": id, ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
   }
   // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
   const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
@@ -3766,9 +3767,9 @@
       const curso = cola.enCurso(it.id);
       const titulo = it.tipo === "audio" ? `Dictado de ${dur}` : `${it.tipo === "accion" ? it.etiqueta || "Acción" : "Mensaje"}${it.texto ? ` «${recorte(it.texto)}»` : ""}`;
       if (it.estado === "fallido") {
-        const motivo = String(it.error || "error").replace(/\.+$/, "");
+        const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
-          [btn("Reenviar", () => cola.reenviar(it.id)), btn("Descartar", () => cola.descartar(it.id))]));
+          [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
       } else if (curso) {
         filas.push(filaPend(`${titulo}: guardado, se enviará al volver la conexión.`, [btn("Reintentar ya", () => cola.despertar()), btn("Descartar", () => cola.descartar(it.id))]));
       } else {
@@ -3787,6 +3788,19 @@
     poner(el, filas);
     el.hidden = !S.dentro || !filas.length;
     subirPend();
+  }
+  // Posponer solo pone la fecha: si la tarea cambió, «Reenviar» (la persona ya lo ha leído) usa la versión de ahora.
+  // El resto (responder una pregunta que cambió) se reenvía tal cual.
+  async function reenviarFallido(it) {
+    const m = it.codigo === 409 && /^\/api\/tareas\/([^/]+)\/posponer$/.exec(it.ruta || "");
+    if (m) {
+      try {
+        const d = await api(`/api/datos?docs=tasks/${m[1]}`);
+        it.cuerpo = { ...it.cuerpo, if_version: d.tasks[0].version };
+      } catch (_) { /* sin conexión o sin tarea: se reenvía como está y la tira lo dice */ }
+    }
+    it.fuera = true; // al confirmarse, la pantalla se pone al día
+    cola.reenviar(it.id);
   }
   function quitarResultado(id) { resultadosVoz = resultadosVoz.filter((r) => r.id !== id); pintarPend(); }
   // El texto de un dictado recuperado va al cuadro del chat que se vea; sin cuadro, no se hace nada (se puede copiar).
@@ -5301,8 +5315,9 @@
   function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => { comprobarVersion(yo, false); pintarSinArrancar(yo.sinArrancar); }).catch(() => null); }
   // Un encargo por voz que se cortó antes de llegar a un agente: un solo aviso, de uno en uno.
   let avisoEncargo = null;
+  const encargosAtendidos = new Set(); // lanzados o descartados aquí: un `/api/yo` pedido antes aún los trae
   function pintarSinArrancar(lista) {
-    const [primero, ...resto] = Array.isArray(lista) ? lista : [];
+    const [primero, ...resto] = (Array.isArray(lista) ? lista : []).filter((e) => !encargosAtendidos.has(e.id));
     if (!primero) { if (avisoEncargo) avisoEncargo.remove(); avisoEncargo = null; return; }
     if (avisoEncargo && avisoEncargo.dataset.de === `${primero.id} ${resto.length}`) return; // no se repinta bajo el dedo
     if (!avisoEncargo) { avisoEncargo = h("div", { class: "encargo-aviso", role: "status" }); document.body.append(avisoEncargo); }
@@ -5313,6 +5328,7 @@
       fallo.hidden = true;
       try {
         await api(que(encodeURIComponent(primero.id)), { metodo: "POST" });
+        encargosAtendidos.add(primero.id);
         pintarSinArrancar(resto);
       } catch (e) {
         for (const b of botones) b.disabled = false;

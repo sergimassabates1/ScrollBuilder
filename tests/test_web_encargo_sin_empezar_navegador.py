@@ -56,5 +56,6 @@ def test_con_el_aviso_de_version_a_la_vez_no_se_pisan(corrida: dict[str, Any]) -
 
 def test_lanzarlo_arranca_un_agente_y_el_aviso_no_vuelve(corrida: dict[str, Any]) -> None:
     assert corrida["trasLanzar"] == 0 and corrida["trasRecargar"] == 0
+    assert corrida["atrasadaTraia"] == 1 and corrida["trasAtrasada"] == 0
     assert corrida["lanzados"] == 1
     assert corrida["errores"] == []

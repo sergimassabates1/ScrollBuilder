@@ -191,6 +191,8 @@ MODULOS = (
     "runner",
     "sesiones",
     "skills",
+    "solo_carpeta",
+    "solo_carpeta_web",
     "store",
     "suscripciones",
     "tareas",
