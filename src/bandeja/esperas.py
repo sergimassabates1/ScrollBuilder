@@ -22,6 +22,9 @@ class Espera:
 RunDe = Callable[[str], dict[str, Any] | None]  # id de run → sus datos, o None si no existe
 
 
+# Mensajes que no escribe el usuario (seguir sola tras un corte): no contestan ni cierran nada
+ORIGENES_SOLA = ("reanudar-auto", "reinicio")
+
 PENDIENTES_MAX = 20  # tope de preguntas sin contestar por conversación
 
 
@@ -37,6 +40,36 @@ def ids_pendientes(pend: Any) -> list[str]:
     return [*[i for i in ids if i != tool][-PENDIENTES_MAX:], tool]
 
 
+def origen_de(pend: Any, tool: str) -> tuple[str, str]:
+    """El run que hizo la pregunta `tool` y su hora. `run` y `at` de `preguntaPendiente` son los
+    de `tool`; las que vienen de un run anterior los guardan en `deAntes`."""
+    if not isinstance(pend, dict):
+        return "", ""
+    antes = pend.get("deAntes")
+    suyo = antes.get(tool) if isinstance(antes, dict) else None
+    d = suyo if isinstance(suyo, dict) else pend
+    return str(d.get("run") or ""), str(d.get("at") or "")
+
+
+def pendiente_de(ids: list[str], origenes: dict[str, tuple[str, str]]) -> dict[str, Any]:
+    """`preguntaPendiente` de las preguntas `ids` (la última es `tool`), cada una con su run y
+    su hora."""
+    ids = ids[-(PENDIENTES_MAX + 1) :]
+    tool = ids[-1]
+    run, at = origenes[tool]
+    antes = {
+        i: {"run": origenes[i][0], "at": origenes[i][1]} for i in ids[:-1] if origenes[i][0] != run
+    }
+    return {
+        "run": run,
+        "tool": tool,
+        **({"tambien": ids[:-1]} if ids[:-1] else {}),
+        **({"deAntes": antes} if antes else {}),
+        "at": at,
+        **({"enTexto": True} if all(i.startswith("texto-") for i in ids) else {}),
+    }
+
+
 def pendiente_sin(pend: Any, contestadas: Iterable[str]) -> dict[str, Any] | None:
     """`preguntaPendiente` sin las preguntas `contestadas`: lo que sigue esperando la
     conversación, o None si no queda ninguna (o si no contestó ninguna de las que esperaba)."""
@@ -45,8 +78,7 @@ def pendiente_sin(pend: Any, contestadas: Iterable[str]) -> dict[str, Any] | Non
     resto = [i for i in ids if i not in quitar]
     if not resto or len(resto) == len(ids):
         return None
-    base = {k: v for k, v in pend.items() if k not in ("tool", "tambien", "enTexto")}
-    return {**base, "tool": resto[-1], **({"tambien": resto[:-1]} if resto[:-1] else {})}
+    return pendiente_de(resto, {i: origen_de(pend, i) for i in resto})
 
 
 def paso_de_pregunta(

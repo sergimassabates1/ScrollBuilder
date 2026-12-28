@@ -1,6 +1,7 @@
 // Vista Demos: elegir sitio, preparar, activar, abrir y apagar.
 // Uso: node demos_navegador.js <ruta de playwright> <url> <carpeta> <ancho> <fichero que suelta a Claude>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, suelta] = process.argv.slice(3);
 
 (async () => {
@@ -57,7 +58,7 @@ const [base, carpeta, ancho, suelta] = process.argv.slice(3);
   await p.waitForFunction(() => window.SBDEMOS.conf().sitio === "externo");
   await p.waitForFunction(() => window.SBDEMOS.conf().sitio === "local");
   out.trasDejarlo = await sitioGuardado();
-  await p.unroute("**/api/demos-sitio");
+  await quitar(p, "**/api/demos-sitio");
   await foto("3-preparando");
   require("fs").writeFileSync(suelta, ""); // con el sitio ya de vuelta, Claude puede dejar la receta
   await estado("blog", "apagada");

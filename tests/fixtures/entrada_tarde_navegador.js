@@ -2,6 +2,7 @@
 // node entrada_tarde_navegador.js <playwright> <url>
 const [, , PW, URL] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas");
 const res = { errores: [] };
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -33,7 +34,7 @@ const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await listo();
   await p.waitForTimeout(6000);
   res.sigueDentro = await dentro();
-  await ctx.unroute("**/api/yo");
+  await quitar(ctx, "**/api/yo");
 
   // «Abrir» en la lista de equipos: el equipo está vinculado y hay sesión; no se pasa por la cuenta.
   let entradas = 0;
@@ -53,7 +54,7 @@ const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await p.goto(`${URL}/#cuenta`);
   await listo();
   res.pintadoSinCookie = { dentro: await dentro(), porLaCuenta: entradas };
-  await ctx.unroute(`${URL}/`);
+  await quitar(ctx, `${URL}/`);
 
   // Sin sesión de verdad sí entra sola con la cuenta, al confirmarlo el servidor.
   await ctx.clearCookies();

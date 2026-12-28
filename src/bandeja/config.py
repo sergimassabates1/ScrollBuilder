@@ -363,7 +363,7 @@ def cargar_config(path: Path | None = None) -> Config:
     ruta = path or ruta_config()
     if not ruta.is_file():
         if path is not None or os.environ.get("BANDEJA_CONFIG"):
-            raise FileNotFoundError(f"no existe la configuración {ruta}")
+            raise FileNotFoundError(i18n.t("no existe la configuración {0}").format(ruta))
         quitar_claves_api(False)
         return Config()
     texto = ruta.read_text(encoding="utf-8")

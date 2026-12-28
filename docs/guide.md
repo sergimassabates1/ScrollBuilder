@@ -247,10 +247,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   with the app you have installed or starred (the totals are public), and each day Scroll Builder's failures: which of its own modules or screens, the type of error and how many times. Never what you or
   Claude write, project names, paths, keys or usernames, or the message or traceback of a failure. Your IP address is not stored with the data. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
-  the data are shown there and in [docs/privacidad.md](privacidad.md).
+  the data are shown there and in [docs/privacy.md](privacy.md).
 - **Plugin stars.** If you star a public plugin, which plugin it is and a random tag are sent, even with
   telemetry off; opening “Plugins” fetches the totals. See
-  [privacy](privacidad.md#estrellas-de-los-plugins).
+  [privacy](privacy.md#plugin-stars).
 - **Other network traffic.** Claude Code talks to Anthropic. The web page serves its own
   fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
   notifications, git backup) send data to the services involved.

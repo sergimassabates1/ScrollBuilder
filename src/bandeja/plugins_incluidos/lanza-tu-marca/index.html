@@ -206,7 +206,7 @@ if(!que.length){ya();return}
 ficha(/*tr*/`Quitar ${nombre(x)}`,[h("div",{class:"campos"},h("p",{},/*tr*/`Se quita del plugin con ${que.join(/*id*/", ").replace(/, ([^,]*)$/,/*tr*/" y $1")}. Los ficheros de tu proyecto y tus cuentas de redes no se tocan.`),h("button",{class:"b mal",type:"button",onclick:ya},/*tr*/"Quitar la marca"),h("button",{class:"b",type:"button",onclick:salir},/*tr*/"Cancelar"))])}
 function nueva(){limpiar();const c=h("input",{placeholder:/*tr*/"Cómo se llama","aria-label":/*tr*/"Nombre de la marca",maxlength:"40"}),crear=()=>{const t=c.value.trim();if(!t){c.focus();return}let id=slug(t);if(T.marcas.some((x)=>x.id===id)){dicho(/*tr*/"Ya tienes una marca con ese nombre");c.focus();return}T.marcas.push(una({id,marca:{nombre:t}}));V.tab="marca";guardar();ver(id)};
 ficha(/*tr*/"Nueva marca",[h("div",{class:"campos"},h("div",{},h("label",{},/*tr*/"Nombre"),c),h("button",{class:"b pri",type:"button",onclick:crear},/*tr*/"Crear"))]);c.onkeydown=(e)=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();crear()}};c.focus()}
-function abrirEnlace(u){B.enlace(u).then(()=>dicho(/*tr*/"Pulsa «Abrir…» en la barra de arriba"),()=>dicho(/*tr*/"Ese enlace no vale: tiene que empezar por https://"))}
+function abrirEnlace(u){B.enlace(u).then(()=>dicho(/*tr*/"Pulsa «Abrir…» en la barra de arriba"),e=>dicho(e.message==="ha_cambiado"?/*tr*/"Pulsa «Recargar» arriba y vuelve a intentarlo":/*tr*/"Ese enlace no vale: tiene que empezar por https://"))}
 // --- redes: el perfil de cada una ---------------------------------------------------------------------
 // La cuenta la crea la persona, y los cambios los pone ella: aquí se escriben, se ven y se copian.
 // `alta` es cómo debe quedar el perfil; `puesto`, lo que la persona dice que ya está en la red. Medidas en píxeles y letras como mucho.
@@ -311,7 +311,7 @@ dicho(us.length?/*tr*/`Quitado, con ${us.length===1?/*tr*/"su publicación":/*tr
 function quitarImagen(n){const de=E.id,m=E.marca,l=["logos","visuales"].find((k)=>arr(m[k]).some((x)=>x&&x.medio===n));if(!l)return;const antes=m[l],logoAntes=m.logo;m[l]=antes.filter((x)=>!x||x.medio!==n);if(l==="logos"&&m.logo===n)m.logo=tx(obj(m.logos[0]).medio);guardar();cerrar();pintar();
 dicho(/*tr*/"Imagen quitada",/*tr*/"Deshacer",()=>{const y=T.marcas.find((z)=>z.id===de);if(!y)return;const x=antes.find((z)=>z&&z.medio===n);if(!arr(y.marca[l]).some((z)=>z.medio===n))y.marca[l]=[...arr(y.marca[l]),x];y.marca.logo=logoAntes;guardar();pintar()})}
 const tile=(t,fn)=>SUBE?h("button",{class:"pz sube",type:"button",onclick:fn},h("div",{class:"v"},ic(SUBIR)),h("p",{},t)):null;
-function guardarFichero(n){B.descargar(n).then(()=>dicho(/*tr*/"Pulsa «Guardar…» en la barra de arriba"),()=>dicho(/*tr*/"No se ha podido preparar el fichero"))}
+function guardarFichero(n){B.descargar(n).then(()=>dicho(/*tr*/"Pulsa «Guardar…» en la barra de arriba"),e=>dicho(e.message==="ha_cambiado"?/*tr*/"Pulsa «Recargar» arriba y vuelve a intentarlo":/*tr*/"No se ha podido preparar el fichero"))}
 
 // --- cifras -------------------------------------------------------------------------------------------
 // Lo que no se sabe es una raya, nunca un cero. Cada lectura lleva su fecha y de dónde sale.

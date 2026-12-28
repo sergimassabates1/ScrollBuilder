@@ -24,6 +24,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -184,7 +185,33 @@ def eventos(salida: IO[str]) -> Iterator[dict[str, Any]]:
 PROPIAS = ("opencode", "bandeja")
 PROMPT_VIEJO_S = 24 * 3600  # un run no dura tanto: lo más viejo es de un adaptador muerto
 PROMPT_MAX = 60_000  # más largo no cabe cómodo en argv (E2BIG): va en un fichero adjunto
-LEER_FICHERO = "Las instrucciones de la tarea están en el fichero adjunto: léelas y hazlas."
+LEER_FICHERO = (
+    "Las instrucciones de la tarea están en el fichero adjunto, {ruta}: léelas y hazlas. Si solo "
+    "te llega una parte, lee el resto de ese fichero hasta el final antes de empezar."
+)
+# `read` de OpenCode corta cada línea a partir de 2.000 caracteres (1.19.6): las largas se parten
+# al escribir el fichero y se le dice al modelo cómo volver a unirlas.
+LINEA_MAX = 900  # en puntos de código: un emoji cuenta como dos para OpenCode
+LINEAS_PARTIDAS = (
+    " Las líneas largas van partidas: si una acaba en «{marca}», sigue en la siguiente; únelas y "
+    "quita esa marca, que no es parte del texto."
+)
+
+
+def _partir(mensaje: str) -> tuple[str, str]:
+    """El mensaje con las líneas largas partidas, y la marca de los cortes («» si no hizo falta).
+    La marca no está en el mensaje: unir por ella lo devuelve tal cual."""
+    lineas = mensaje.split("\n")
+    if all(len(x) <= LINEA_MAX for x in lineas):
+        return mensaje, ""
+    marca = "⤶"
+    while marca in mensaje:
+        marca += "⤶"
+    partidas = (
+        f"{marca}\n".join(x[i : i + LINEA_MAX] for i in range(0, max(len(x), 1), LINEA_MAX))
+        for x in lineas
+    )
+    return "\n".join(partidas), marca
 
 
 def argv_opencode(
@@ -198,6 +225,11 @@ def argv_opencode(
 ) -> list[str]:
     """`opencode run` en JSON, en `cwd`, sin `--auto`: fuera de ella solo valen las
     carpetas de `config_permisos`; lo demás se rechaza."""
+    if adjunto:
+        marca = _partir(mensaje)[1]
+        mensaje = i18n.t(LEER_FICHERO).format(ruta=adjunto)
+        if marca:
+            mensaje += i18n.t(LINEAS_PARTIDAS).format(marca=marca)
     return [
         binario,
         "run",
@@ -211,20 +243,23 @@ def argv_opencode(
         *(["--session", sesion] if sesion else []),
         *(["--file", str(adjunto)] if adjunto else []),
         "--",
-        mensaje if not adjunto else i18n.t(LEER_FICHERO),
+        mensaje,
     ]
 
 
 def adjuntar_si_largo(mensaje: str, estado: Path) -> Path | None:
-    """Un prompt enorme se escribe en un fichero privado (0600) para no reventar argv."""
+    """Un prompt enorme se escribe en un fichero privado (0600) para no reventar argv.
+
+    Cada uno en su carpeta: OpenCode adjunta solo el principio y el modelo lee el resto, así que
+    el run abre esa carpeta y ninguna otra."""
     if len(mensaje.encode()) <= PROMPT_MAX:
         return None
-    carpeta = estado / "prompts"
-    carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
-    ruta = carpeta / f"{uuid.uuid4().hex}.md"
+    carpeta = estado / "prompts" / uuid.uuid4().hex
+    carpeta.mkdir(parents=True, mode=0o700)
+    ruta = carpeta / "mensaje.md"
     fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(mensaje)
+        f.write(_partir(mensaje)[0])
     return ruta
 
 
@@ -609,10 +644,13 @@ def correr(
             )
             if motivo_antes:
                 sin_respuesta = ("otro" if solo_oc else "codex", motivo_antes)
-    for viejo in (estado / "prompts").glob("*.md"):  # de un run muerto con SIGKILL
+    for viejo in (estado / "prompts").glob("*"):  # de un run muerto con SIGKILL
         with contextlib.suppress(OSError):  # solo los viejos: otro run en marcha usa los suyos
             if time.time() - viejo.stat().st_mtime > PROMPT_VIEJO_S:
-                viejo.unlink()
+                if viejo.is_dir():
+                    shutil.rmtree(viejo)
+                else:  # de una versión anterior
+                    viejo.unlink()
     env: dict[str, str] = {}
     probados: set[str] = set()  # motores que en este run ya tienen el mensaje en su historial
     motivo = ""
@@ -671,13 +709,17 @@ def correr(
                 assert binario is not None
                 env = env or entorno(claves, estado, ocultar, cadena, carpetas, negadas)
                 adjunto = adjuntar_si_largo(prompt, estado)
+                env_intento = env
+                if adjunto:  # la carpeta de este mensaje, solo para este intento
+                    permisos = config_permisos([*carpetas, str(adjunto.parent)], estado, negadas)
+                    env_intento = {**env, "OPENCODE_CONFIG_CONTENT": json.dumps(permisos)}
                 try:
                     argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto,
                                          (esfuerzo or {}).get(ref, ""))  # fmt: skip
-                    error, nueva = intento(argv, env, ref, cuenta, texto, apuntar)
+                    error, nueva = intento(argv, env_intento, ref, cuenta, texto, apuntar)
                 finally:
                     if adjunto:
-                        adjunto.unlink(missing_ok=True)
+                        shutil.rmtree(adjunto.parent, ignore_errors=True)
                 fallido = _fallo_opencode(error, ref, cadena, claves) if error is not None else None
             probados.add(motor)
             if nueva:
@@ -806,9 +848,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--temporal", help="el TMPDIR de los comandos de Codex")
     p.add_argument("--leer", action="append", default=[], help="lo que se lee sin proyecto")
     p.add_argument(
-        "--carpeta", action="append", default=[], help="carpeta de trabajo extra de OpenCode"
+        "--carpeta",
+        action="append",
+        default=[],
+        help=i18n.t("carpeta de trabajo extra de OpenCode"),
     )
-    p.add_argument("--negar-orden", action="append", default=[], help="órdenes que OpenCode niega")
+    p.add_argument(
+        "--negar-orden", action="append", default=[], help=i18n.t("órdenes que OpenCode niega")
+    )
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
     p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
     a = p.parse_args(argv)
