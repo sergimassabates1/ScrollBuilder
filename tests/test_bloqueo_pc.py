@@ -221,3 +221,117 @@ def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is False
     assert webpush.avisos_pendientes(store, AHORA)["c:q1"]["title"] == "Pregunta en «Precio»"
+
+
+# --- un paso suyo escrito solo en el texto ------------------------------------------------------
+
+_EN_TEXTO = """**Falta un paso tuyo: subir los instaladores a GitHub.** Ya están construidos. Pega esto \
+en tu terminal:
+
+```bash
+cd ~/instaladores && gh release create v1.0.0 app.exe
+```
+
+| Qué | Estado |
+|---|---|
+| Subir los ficheros | **Te toca a ti** |"""
+
+
+def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: Store) -> None:
+    """Si un chat acaba en «Pega esto en tu terminal» sin tarjeta, o la tarjeta esconde la imagen
+    que enseñó el mismo turno, el usuario no se entera de una de las dos cosas."""
+    p = Pasos("/tmp")
+    p._pasos.append(
+        {
+            "type": "tool",
+            "id": "m1",
+            "visual": {"clase": "imagen", "id": "a" * 32, "titulo": "Web", "para": "mirar"},
+        }
+    )
+    p.texto(_EN_TEXTO)
+    assert p.accion_en_texto("r1") == "texto-pc-r1"
+    fin = "2026-12-03T11:59:00Z"
+    store.set(
+        "sessions",
+        "s1",
+        {
+            "scope": "web",
+            "title": "Versión",
+            "lastRun": {"id": "r1", "status": "done", "endedAt": fin},
+            "preguntaPendiente": {"run": "r1", "tool": "texto-pc-r1", "at": fin},
+        },
+        None,
+    )
+    run = {"session": "s1", "status": "done", "endedAt": fin, "steps": p.lista()}
+    store.set("runs", "r1", run, None)
+    b = bandeja.items(store, None, AHORA)
+    (carta,) = b["preguntas_chat"]
+    (q,) = carta["questions"]
+    assert carta["bloqueoPc"] is True and carta["visuales"] == []
+    assert q["question"].startswith("Subir los instaladores a GitHub · ")
+    assert q["pasos"] == [{"comando": "cd ~/instaladores && gh release create v1.0.0 app.exe"}]
+    assert [v["id"] for v in b["visuales_por_juzgar"]] == ["a" * 32]
+
+
+@pytest.mark.parametrize(
+    ("texto", "accion", "pasos"),
+    [
+        (
+            "Listo. Ejecuta esto en tu PC:\n\n```\n$ sudo a\n# nota\nb\n```",
+            "Pega un comando en tu terminal",
+            [{"comando": "sudo a"}, {"comando": "b"}],
+        ),
+        (
+            "Your turn: sign in to GitHub.\n\nRun this in your terminal:\n```sh\ngh auth login\n```",
+            "Sign in to GitHub",
+            [{"comando": "gh auth login"}],
+        ),
+        ("Te toca a ti: enchufar el micrófono.", "Enchufar el micrófono", None),
+        # Partir un bucle en líneas sueltas lo rompería
+        (
+            "Pega esto en tu terminal:\n```bash\nfor f in *; do\n  echo $f\ndone\n```",
+            "Pega un comando en tu terminal",
+            None,
+        ),
+        # Varios bloques: no se sabe cuál es el paso
+        (
+            "Pega esto en tu terminal:\n```\na\n```\nSaldrá:\n```\nok\n```",
+            "Pega un comando en tu terminal",
+            None,
+        ),
+    ],
+)
+def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
+    texto: str, accion: str, pasos: list[dict[str, str]] | None
+) -> None:
+    """Si el comando sale partido o mezclado con otra cosa, el usuario pega algo que no es."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and e["accion"] == accion
+    if pasos is None:
+        assert [list(x) for x in e["pasos"]] == [["texto"]]
+    else:
+        assert e["pasos"] == pasos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "El guion se ejecuta en tu PC:\n```bash\nls\n```",
+        "Ejecuté esto en la terminal:\n```bash\npytest\n```\nTodo en verde.",
+        "> Pega esto en tu terminal:\n\nEso decía el correo:\n```\nls\n```",
+        "Puedes pegarlo cuando quieras. Pega el texto en tu ordenador y listo.",
+        "| Subir | Te toca a ti |",
+        "Desplegado.\n```python\nprint(1)\n```",
+    ],
+)
+def test_contar_algo_no_es_pedir_un_paso(texto: str) -> None:
+    """Si cualquier bloque de código se vuelve tarjeta, el Feed se llena de avisos que no lo son."""
+    assert bloqueo_pc.desde_texto(texto) is None
+
+
+def test_si_ya_lo_pidio_con_la_herramienta_no_sale_dos_veces() -> None:
+    p = Pasos("/tmp")
+    p.herramienta({"id": "b1", "name": NOMBRE, "input": _entrada()})
+    p.texto(_EN_TEXTO)
+    assert p.accion_en_texto("r1") is None
+    assert p.preguntas() == ["b1"]

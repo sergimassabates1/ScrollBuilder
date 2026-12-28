@@ -1451,6 +1451,25 @@ def test_run_que_acaba_con_pregunta_en_texto_la_deja_pendiente_para_el_mazo(
     assert "Pregunta: S" in argv_log.read_text(encoding="utf-8")
 
 
+def test_run_que_acaba_pidiendo_un_paso_en_el_pc_lo_deja_en_el_feed(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si el runner no mira el texto final, el comando que espera al usuario se queda en el chat."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL", "Pega esto en tu terminal:\n\n```bash\ngh auth login\n```"
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    (carta,) = preguntas_chat(store, None)
+    assert carta["bloqueoPc"] is True
+    assert carta["questions"][0]["pasos"] == [{"comando": "gh auth login"}]
+
+
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(
     cfg: Config,
     store: Store,

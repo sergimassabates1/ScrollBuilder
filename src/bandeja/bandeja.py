@@ -253,6 +253,7 @@ def preguntas_chat(
         # Una conversación puede dejar varias tarjetas sin contestar (varias llamadas a
         # `preguntar` en el mismo run): cada una es una carta suelta, en el orden de hacerse.
         ids = ids_pendientes(pend)
+        solo_bloqueos = _solo_bloqueos(store, s)
         for orden, tool in enumerate(ids):
             suyo, at = origen_de(pend, tool)  # puede venir de un run anterior
             del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
@@ -273,7 +274,9 @@ def preguntas_chat(
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "conImagen": _con_imagen(preguntas),
                     "bloqueoPc": es_bloqueo(preguntas),
-                    "visuales": _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
+                    "visuales": []
+                    if solo_bloqueos  # cada imagen tiene su propia carta
+                    else _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
                     "diasEsperando": _dias(at, ahora),
                     "colgadas": todas[:COLGADAS_MAX],
                     "colgadasTotal": len(todas),
@@ -284,6 +287,16 @@ def preguntas_chat(
                 }
             )
     return sorted(out, key=lambda p: (not p["conImagen"], p["since"]))
+
+
+def _solo_bloqueos(store: Store, sesion: dict[str, Any]) -> bool:
+    """¿Todo lo que espera la conversación es «Acción en tu PC», sin ninguna pregunta?"""
+    pend = sesion.get("preguntaPendiente")
+    pasos = [
+        paso_de_pregunta(sesion, run_de_bandeja(store, origen_de(pend, i)[0]), i)
+        for i in ids_pendientes(pend)
+    ]
+    return bool(pasos) and all(p is not None and es_bloqueo(p["pregunta"]) for p in pasos)
 
 
 def _visuales_del_turno(
@@ -716,7 +729,8 @@ def visuales_por_juzgar(
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
     conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
     sin ellas (un run nuevo ya las dejó atrás), de los últimos 7 días. Las imágenes de una pregunta
-    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Ni las
+    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Con una
+    «Acción en tu PC» sí: hacer un paso y juzgar una imagen son dos cartas. Ni las
     pruebas (`para`: «prueba»), que se quedan en el hilo de su conversación. Tampoco un
     concepto generado si ya hay captura de lo construido, en el mismo turno o en la entrega de su
     tarea. Las más nuevas, primero."""
@@ -731,7 +745,7 @@ def visuales_por_juzgar(
         if (
             not isinstance(ultimo, dict)
             or s.get("hiddenAt")
-            or s.get("preguntaPendiente")
+            or (s.get("preguntaPendiente") and not _solo_bloqueos(store, s))
             or str(ultimo.get("id") or "") in registrados
             or (s.get("auto") and not s.get("usuarioAt"))  # las automáticas el chat las oculta
             or (scope and s.get("scope") != scope)

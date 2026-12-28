@@ -599,6 +599,38 @@ class Pasos:
         self._bytes, self._lleno = 0, False
         return hecho
 
+    def accion_en_texto(self, run_id: str) -> str | None:
+        """Si el turno acabó pidiendo al usuario un paso en su equipo solo con palabras («Pega esto
+        en tu terminal»), lo añade como «Acción en tu PC» para que salga en el Feed. Devuelve el id
+        del paso, o None si no pide nada o ya lo pidió con su herramienta (o con un permiso)."""
+        if not self._pasos or any(
+            q.get("bloqueoPc") is True or q.get("permiso")
+            for p in self._pasos
+            if not p.get("isError")  # una llamada rechazada no dejó tarjeta que valga
+            for q in p.get("pregunta") or []
+        ):
+            return None
+        ultimo = self._pasos[-1]
+        if ultimo.get("type") != "text" or not isinstance(ultimo.get("text"), str):
+            return None
+        entrada = bloqueo_pc.desde_texto(ultimo["text"])
+        if entrada is None:
+            return None
+        paso_id = f"texto-pc-{run_id}"
+        self._pasos.append(
+            {
+                "type": "tool",
+                "id": paso_id,
+                "name": bloqueo_pc.NOMBRE_COMPLETO,
+                "summary": _corta(entrada["accion"], RESUMEN_MAX),
+                "input": "",
+                "parent": None,
+                "pregunta": [bloqueo_pc.pregunta(entrada)],
+                "enTexto": True,  # la escribió el modelo en texto: no pasó por la herramienta
+            }
+        )
+        return paso_id
+
     def pregunta_en_texto(self, run_id: str) -> str | None:
         """Si el turno acabó con una pregunta al usuario escrita en texto plano (sin la herramienta
         de preguntas), la añade como tarjeta con respuestas (`_opciones_de_texto`) para que llegue

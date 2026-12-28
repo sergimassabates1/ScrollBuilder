@@ -212,7 +212,9 @@ REGLA_BLOQUEO_PC = (
     "Si algo no se puede terminar porque falta lo que solo el usuario puede hacer en su PC (un "
     "`sudo`, iniciar sesión, una clave que solo está ahí, enchufar o reiniciar algo), avísale UNA "
     f"vez con {BLOQUEO_PC} (le sale como «Acción en tu PC») y los pasos exactos, con todo lo "
-    f"demás ya hecho. Un permiso de Claude Code no es esto: va con {PEDIR_PERMISO}."
+    "demás ya hecho. Un comando o un paso suyo escrito solo en tu respuesta no le sale en el Feed: "
+    "si cambia o hay que pedirlo de nuevo, vuelve a usarla. Un permiso de Claude Code no es esto: "
+    f"va con {PEDIR_PERMISO}."
 )
 # El usuario juzga lo visual desde la bandeja (móvil y PC): se le enseña, no se le da la
 # ruta.
@@ -3097,7 +3099,9 @@ class Runner:
         if ok and not parado and continua is None and con_proyecto:
             # Una pregunta escrita en texto plano también va al mazo: el usuario no entra a la
             # conversación a buscarla. Un chat sin proyecto no: es una charla que ya está leyendo.
-            pasos.pregunta_en_texto(rid)
+            # Lo mismo con un paso que tiene que hacer en su equipo («Pega esto en tu terminal»).
+            pasos.accion_en_texto(rid)
+            pasos.pregunta_en_texto(rid)  # si ya hay tarjeta, no añade otra
         cambios: dict[str, Any] = {
             "status": "stopped" if parado else "done" if ok else "failed",
             "endedAt": ahora_iso(),

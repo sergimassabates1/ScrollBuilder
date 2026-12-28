@@ -12,6 +12,8 @@ reanuda la sesión para que lo compruebe y siga con lo que quedó parado.
 
 from __future__ import annotations
 
+import re
+import shlex
 import unicodedata
 from collections.abc import Sequence
 from typing import Any
@@ -247,3 +249,91 @@ def es_bloqueo(preguntas: Sequence[Any] | Any) -> bool:
     return isinstance(preguntas, list) and any(
         isinstance(q, dict) and q.get("bloqueoPc") is True for q in preguntas
     )
+
+
+# --- el paso que Claude dejó escrito en el texto, sin usar la herramienta -------------------------
+
+_VALLA = re.compile(r"^```([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
+_DE_TERMINAL = frozenset(
+    {"", "bash", "sh", "shell", "zsh", "console", "terminal", "powershell", "ps1", "cmd"}
+)
+# «Falta un paso tuyo: subir los instaladores.», «Te toca a ti: …», «One step left for you: …». Al
+# empezar una línea: en mitad de una frase o en una tabla se está contando, no pidiendo.
+_PASO_TUYO = re.compile(
+    r"^[ \t]*(?:#+ )?[*_]*(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
+    r"(?:un|una|el|este|\d+)? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|"
+    r"(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)"
+    r"[*_]*:[*_ \t]*(?P<que>[^\n]+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+# La orden de llevar algo a la terminal, al empezar una frase: «se ejecuta en la terminal» no pide
+# nada.
+_A_LA_TERMINAL = re.compile(
+    r"(?:^|[.:;,!)]\s+|\b(?:y|and|then|luego|después|ahora|solo|sólo|please)\s+)[*_ \t]*"
+    r"(?:pega|pégal[oa]s?|copia|cópial[oa]s?|ejecuta|ejecútal[oa]s?|escribe|teclea|lanza|"
+    r"paste|run|enter|type)\b[^.\n]{0,80}?\b(?:terminal|consola|"
+    r"(?:tu|your|el|the) (?:pc|ordenador|equipo|mac|computer|machine))\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _comandos(bloque: str) -> list[str]:
+    """Los comandos de un bloque, uno por línea, o ninguno si partirlo cambiaría lo que hace (un
+    `if`, un heredoc, unas comillas que siguen en otra línea) o no cabe en la tarjeta."""
+    lineas = [x.strip() for x in re.sub(r"\\\n\s*", " ", bloque).splitlines()]
+    lineas = [x.removeprefix("$ ") for x in lineas if x and not x.startswith("#")]
+    if len(lineas) > PASOS_N_MAX:
+        return []
+    for x in lineas:
+        if (
+            len(x) > COMANDO_MAX
+            or "<<" in x
+            or re.match(
+                r"(?:if|for|while|until|case|function|do|then|else|fi|done|esac|[{}()])\b", x
+            )
+            or re.search(r"(?:\{|\(|\||&&|\bdo|\bthen)$", x)
+        ):
+            return []
+        try:
+            shlex.split(x)
+        except ValueError:
+            return []
+    return lineas
+
+
+def desde_texto(texto: str) -> dict[str, Any] | None:
+    """La entrada de `bloqueo_pc` de un mensaje que le pide al usuario un paso en su equipo solo con
+    palabras, o None. Es una red: la regla es usar la herramienta, que da un título mejor. Cuenta un
+    «Falta un paso tuyo: …» o un «Pega esto en tu terminal» con su bloque de código detrás."""
+    # Sin código ni citas, pero con las mismas posiciones
+    prosa = _VALLA.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), texto)
+    prosa = re.sub(r"^[ \t]*>[^\n]*", lambda m: " " * len(m[0]), prosa, flags=re.MULTILINE)
+    tuyo, terminal = _PASO_TUYO.search(prosa), _A_LA_TERMINAL.search(prosa)
+    if tuyo is None and terminal is None:
+        return None
+    desde = min(m.start() for m in (tuyo, terminal) if m is not None)
+    bloques = [m[2] for m in _VALLA.finditer(texto, desde) if m[1].lower() in _DE_TERMINAL]
+    if tuyo is None and not bloques:
+        return None
+    accion = i18n.t("Pega un comando en tu terminal")
+    if tuyo is not None:
+        frase = re.split(r"(?<=[.!?])[*_]*\s", tuyo["que"])[0]
+        frase = " ".join(re.sub(r"[*_`]", "", frase).split()).rstrip(" .:")
+        if frase:
+            accion = frase[0].upper() + frase[1:]
+            if len(accion) > ACCION_MAX:
+                accion = accion[: ACCION_MAX - 1] + "…"
+    comandos = _comandos(bloques[0]) if len(bloques) == 1 else []
+    entrada = {
+        "accion": accion,
+        # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat
+        "pasos": [{"comando": c} for c in comandos]
+        or [{"texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")}],
+        "por_que": i18n.t("Claude lo dejó escrito en la conversación como un paso tuyo."),
+        "desbloquea": i18n.t("Lo que esta conversación deja a la espera de ese paso."),
+        "si_no": i18n.t("Se queda como está; puedes hacerlo otro día."),
+    }
+    try:
+        return validar(entrada)
+    except BloqueoInvalido:
+        return None

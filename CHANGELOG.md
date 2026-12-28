@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
+- **Lo que te toca hacer en tu ordenador sale siempre en el Feed.** Si Claude lo deja escrito en el chat («Pega esto en tu terminal») sin su tarjeta, sale igual como «Acción en tu PC», con el comando para copiar. Y ya no esconde la imagen que te enseñó en el mismo mensaje: cada una tiene su carta.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
