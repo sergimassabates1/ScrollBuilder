@@ -24,7 +24,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from bandeja import areas, bandeja, sesiones
+from bandeja import areas, bandeja, i18n, sesiones
 from bandeja.linea import entrada, iso
 from bandeja.llamada.ganchos import FUENTE_VOZ_POR_DEFECTO
 from bandeja.store import Doc, Store, VersionConflict
@@ -214,7 +214,9 @@ def soltar_sin_agente(store: Store, ahora: datetime) -> list[str]:
                     "lastAction": {
                         "at": at,
                         "by": "reinicio",
-                        "summary": "El encargo se cortó antes de llegar a un agente: queda libre",
+                        "summary": i18n.t(
+                            "El encargo se cortó antes de llegar a un agente: queda libre"
+                        ),
                     },
                 },
                 doc["version"],
