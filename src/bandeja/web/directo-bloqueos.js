@@ -1,8 +1,7 @@
 "use strict";
 // «Automode» (En directo, arriba del todo): encendido (la IA crea y empieza tareas sola), apagado suave (no
 // empieza ninguna más; lo que corre termina) y apagado total (para cualquier tarea, también las revisiones).
-// El bloqueo por proyecto se toca como mucho una vez por semana: va dentro del pliegue de los límites
-// (si hay una franja que los acoja; si no, debajo del mando). Datos de `GET /api/directo/mandos` (`apagado`, `bloqueos`); escribe con
+// El bloqueo por proyecto va debajo del mando. Datos de `GET /api/directo/mandos` (`apagado`, `bloqueos`); escribe con
 // `POST /api/directo/apagado` `{modo}` y `PUT /api/directo/bloqueos` `{scopes}`. Los nombres se pintan con textContent.
 (function () {
   const { api, h, avisoBreve } = BandejaExt;
@@ -102,8 +101,7 @@
     S.proy.classList.toggle("hay", !!bloqueados && !bloqTodo);
     S.proy.replaceChildren(h("span", { class: "dxc-t" }, "Proyectos"), h("span", { class: "dx-ap-res" }, resumen), h("div", { class: "dx-ap-chips" }, ...chips));
     S.nodo.replaceChildren(h("div", { class: `dx-ap m-${S.modo}`, "aria-label": "Automode: tareas automáticas" },
-      h("span", { class: "dx-ap-t" }, "Automode"), h("p", { class: "dx-ap-n", role: "status" }, (S.crea && actual.ayudaCrea) || actual.ayuda), seg, window.SBN_CONC ? null : S.proy)); // sin franja que los acoja, los proyectos van aquí
-    colocar();
+      h("span", { class: "dx-ap-t" }, "Automode"), h("p", { class: "dx-ap-n", role: "status" }, (S.crea && actual.ayudaCrea) || actual.ayuda), seg, S.proy));
     if (window.SBN_HILO) window.SBN_HILO.pintar();
   }
   // Con «El hilo» a la vista (directo-hilo.js), el mando va plegado en su esquina: un punto de estado que lo abre.
@@ -125,14 +123,9 @@
     S.boton.setAttribute("aria-expanded", String(ver));
     S.nodo.classList.toggle("plegado", !ver);
   }
-  // Los proyectos, en el pliegue de los límites; lo llama también la franja al montarse (los dos scripts llegan en cualquier orden).
-  function colocar() {
-    const hueco = window.SBN_CONC && window.SBN_CONC.huecoProyectos && window.SBN_CONC.huecoProyectos();
-    if (hueco && S.proy && S.proy.parentNode !== hueco) hueco.replaceChildren(S.proy);
-  }
   // `bloqueado(id)`: null si ese proyecto no se puede parar desde aquí (o lo para el Automode).
   const bloqueado = (id) => (S.modo !== "encendido" || !S.proyectos.some((p) => p.id === id) ? null : S.scopes.has(id));
-  window.SBN_BLOQUEOS = { colocar, bloqueado, alternar: alternarProyecto };
+  window.SBN_BLOQUEOS = { bloqueado, alternar: alternarProyecto };
 
   BandejaExt.seccion("directo", {
     id: "bloqueos",
