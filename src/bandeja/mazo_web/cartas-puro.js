@@ -195,7 +195,7 @@
     const qs = it.questions || [];
     const q0 = qs[0] || {};
     const pasos = qs.map((q) => ({
-      header: q.header || "", pregunta: q.question || "", multi: !!q.multiSelect, informativo: q.informativo === true, permiso: esPermiso(q), bloqueo: q.bloqueoPc === true,
+      header: q.header || "", pregunta: q.question || "", multi: !!q.multiSelect, informativo: q.informativo === true, permiso: esPermiso(q), entero: !!(q.permiso && q.permiso.proyecto), bloqueo: q.bloqueoPc === true,
       opciones: (q.options || []).map((o, i) => ({ i, label: limpia(o.label), efecto: o.description || "", rec: esRec(o.label), imagen: ID_VISUAL.test(String(o.imagen || "")) ? o.imagen : null, texto: quitaRec(o.label) })),
     }));
     const medios = [];
@@ -213,7 +213,7 @@
     return conRedaccion({
       titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? "" : String(por || (q0.informativo ? "" : it.title) || ""),
       detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
-      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así quedan los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
+      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así están los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
     }, redaccionDe(it));
   }
   // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.
@@ -323,7 +323,7 @@
         const no = ops.find((o) => esNo(o.label));
         return [
           { id: "si", label: "Sí", efecto: esta ? esta.efecto : "", i: esta ? esta.i : 0 },
-          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : 2 },
+          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : ops.length - 1 },
           ...(siempre ? [{ id: "siempre", label: "Sí, siempre", efecto: siempre.efecto, i: siempre.i }] : []),
         ];
       }
