@@ -477,7 +477,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="analizar"]').click();
     await p.locator(".bv-plegado").waitFor();
     out.yaConAlgo = [await titulo(), await p.locator(".bv-legal").innerText()];
-    await p.unroute("**/api/bienvenida/carpetas/comprobar");
+    await quitar("**/api/bienvenida/carpetas/comprobar");
     await atras();
     await fila("sock shop").waitFor();
     // Escribir la ruta sigue valiendo.
