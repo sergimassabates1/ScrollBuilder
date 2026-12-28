@@ -440,13 +440,14 @@
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, una tira que se desliza hacia un lado. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
     function portadasDom(c, medios) {
       const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(medios.length) });
       medios.forEach((m) => {
         const ruta = `/api/visuales/${m.id}`;
         const fig = h("figure", { class: "cj-portada", "data-clase": m.clase });
+        const enGrande = () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); };
         if (m.clase === "imagen") {
           const img = h("img", { src: ruta, alt: m.titulo || "", loading: "lazy", decoding: "async", draggable: "false" });
           img.addEventListener("error", () => poner(fig, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -455,7 +456,7 @@
             else if (medios.length === 1 && img.naturalHeight) caja.style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(3)); // una apaisada no se recorta por los lados
           });
           const abrir = h("button", { class: "cj-portada-abrir", type: "button", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, img);
-          abrir.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); });
+          abrir.addEventListener("click", enGrande);
           fig.append(abrir);
         } else if (m.clase === "video") {
           fig.append(h("video", { src: `${ruta}#t=0.1`, controls: true, playsinline: true, preload: "metadata", "aria-label": m.titulo || "Vídeo" }));
@@ -469,6 +470,14 @@
         }
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
+        // El icono de ampliar, en todo lo que se abre en el visor. Una imagen o un PDF ya se abren tocándolos enteros: ahí solo lo
+        // señala. Un HTML o un vídeo se quedan los toques: es su botón.
+        if (m.clase === "imagen" || m.clase === "pdf") fig.append(h("span", { class: "cj-ampliar", "aria-hidden": "true" }, svgAmpliar()));
+        else if (m.clase !== "url") {
+          const b = h("button", { class: "cj-ampliar", type: "button", title: "Ver en grande", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, svgAmpliar());
+          b.addEventListener("click", () => { const video = fig.querySelector("video"); if (video) video.pause(); enGrande(); });
+          fig.append(b);
+        }
         caja.append(fig);
       });
       return caja;
@@ -2057,7 +2066,7 @@
         }
         poner(cuerpo, nodo);
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
-        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" ? null : ampliar);
+        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "url" ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
         cuerpo.style.removeProperty("--ar");

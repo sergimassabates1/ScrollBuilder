@@ -485,6 +485,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-origen{position:absolute;bottom:var(--e2);right:var(--e2);pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
+/* el icono de ampliar: arriba a la derecha (abajo van el sello y los controles del vídeo), con 44 px de toque */
+.cj-portada>.cj-ampliar{position:absolute;top:var(--e2);right:var(--e2);z-index:1;padding:0;cursor:pointer}
+.cj-portada>button.cj-ampliar::after{content:"";position:absolute;inset:-5px}
+.cj-portada>span.cj-ampliar{pointer-events:none}
+@media (pointer:fine){.cj-portada[data-clase="html"]>.cj-ampliar{right:24px}} /* deja libre la barra de desplazamiento del HTML */
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar{top:4px;right:4px;width:24px;height:24px}
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar svg{width:14px;height:14px}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
