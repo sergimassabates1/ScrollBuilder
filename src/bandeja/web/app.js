@@ -4126,8 +4126,13 @@
     // --- el texto va al cuadro según llega ---
     // El trozo vivo se escribe con D.volcarEn (cursor incluido); aquí solo lo que es del DOM.
     function volcar(x, fijo, prov) {
+      const w = escribir(x, x.r, fijo, prov);
+      x.r.ini = w.ini; x.r.fin = w.fin;
+      x.letras += fijo.length; x.prov = prov;
+    }
+    function escribir(x, r, fijo, prov) {
       const enFoco = document.activeElement === ta;
-      const w = D.volcarEn(ta, x.r, fijo, prov);
+      const w = D.volcarEn(ta, r, fijo, prov);
       if (w.cambio) {
         // Sin foco el cursor también se coloca; si el navegador se lo da al cuadro por ello, se le quita.
         if (!enFoco && document.activeElement === ta) ta.blur();
@@ -4138,9 +4143,29 @@
       }
       // Otro dictado con su trozo más allá de lo escrito se corre lo que creció o menguó este.
       if (w.d) for (const o of vivas()) if (o !== x && o.r && o.r.ini >= w.finAntes) { o.r.ini += w.d; o.r.fin += w.d; if (o.ini0 >= w.finAntes) o.ini0 += w.d; else o.tocado = true; }
-      x.r.ini = w.ini; x.r.fin = w.fin;
-      x.letras += fijo.length; x.prov = prov;
       previo = ta.value;
+      return w;
+    }
+    // Lo que el PC ya ha vuelto a oír con más contexto sustituye a lo escrito de ese tramo mientras se sigue hablando,
+    // en vez de cambiar todo de golpe al parar. Un trozo espera a que lo suyo esté fijado. Si el usuario ha tocado lo
+    // dictado, o el cuadro no dice lo que se escribió, no se cambia nada.
+    function repasar(x) {
+      const v = x.vivo;
+      // Fijado: el corte de la web ya lo pasa, o lo que queda entre los dos es solo pausa (no siempre cortan en el mismo punto).
+      const suelta = (t) => [...(v.provVisto || []), ...((v.ultima && v.ultima.pal) || [])].some((w) => (w.ini + w.fin) / 2 < t.fin);
+      const fijado = (t) => t.fin <= v.desde + 0.05 || (v.cubierto >= t.fin && !suelta(t));
+      while (x.repasos.length && fijado(x.repasos[0])) {
+        if (x.descartar || x.tocado || x.componiendo) return;
+        const t = x.repasos[0], c = D.repasarFijas(x.fijas, t), escrito = ta.value.slice(x.ini0, x.r.ini);
+        if (!c || escrito.trim() !== x.fijas.map((w) => w.texto).join(" ")) { x.repasos.shift(); continue; }
+        const base = x.ini0 + escrito.length - escrito.trimStart().length, r = { ini: base + c.ini, fin: base + c.fin };
+        // Con el cursor o la selección dentro del tramo, espera: quizá lo va a corregir. Fuera, se queda en su palabra.
+        if (ta.selectionStart < r.fin && ta.selectionEnd > r.ini) return;
+        x.repasos.shift();
+        x.fijas = c.fijas;
+        const w = escribir(x, r, t.texto, "");
+        x.r.ini += w.d; x.r.fin += w.d;
+      }
     }
     // El usuario escribe mientras dicta: si toca lo último que se oyó, eso ya es suyo y el dictado sigue
     // detrás de lo que escribió; si escribe antes, el trozo vivo se desplaza.
@@ -4358,6 +4383,7 @@
     // corta y empieza en silencio.
     function aplicar(x, r, desde, final) {
       const v = x.vivo;
+      x.repasos.push(...(r.repaso || []));
       const antes = ta.value.slice(Math.max(0, x.r.ini - 200), x.r.ini);
       const pl = D.planAplicar({ r, desde, final, antes, letras: x.letras, idioma: v.idioma, hipotesis: v.hipotesis });
       v.oidoHasta = pl.dur;
@@ -4385,6 +4411,8 @@
       // Lo provisional no baila: una corrección de lo que ya se ve espera a que dos pasadas la confirmen.
       const visto = D.estabilizarProv(v, resto, performance.now(), !!c);
       if (pal.length || c) volcar(x, fijas.map((w) => w.texto).join(" "), visto.map((w) => w.texto).join(" "));
+      x.fijas.push(...fijas);
+      repasar(x);
     }
     // Al parar, lo que la última pasada oyó antes de una pausa ya no va a cambiar: se fija sin
     // repasarlo, y la pasada final empieza en esa pausa (si después solo hubo silencio, tarda nada).
@@ -4530,7 +4558,7 @@
       const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
       let listo;
       const x = { rec, flujo, id, trozos: [], t0: Date.now(), tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
-        niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", letras: 0, editado: false, componiendo: false,
+        niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", fijas: [], repasos: [], letras: 0, editado: false, componiendo: false,
         listo: new Promise((res) => { listo = res; }), soltar: () => listo(),
         vivo: { enVuelo: null, roto: false, fallos: 0, hastaOtra: 0, resync: 0, ultimo: 0, enviados: 0, parte: 0, desde: 0, cubierto: 0, gen: 0, idioma: null, hipotesis: [], ultima: null, finalHecha: false, finVisto: -1, metrica: null, ws: null, estEnviado: "", pcm: false, refinar: [], oidoHasta: 0, finVoz: 0 },
         tRec: performance.now(), marcas: [] };
