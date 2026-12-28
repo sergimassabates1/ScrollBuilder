@@ -12,7 +12,7 @@ import pytest
 
 from bandeja import consumo_informe, i18n, instalar, sesiones, tareas
 from bandeja.i18n import pendientes
-from bandeja.i18n.detectar import textos_js
+from bandeja.i18n.detectar import es_texto, textos_js
 from bandeja.i18n.js import literales
 
 RAIZ = Path(i18n.__file__).resolve().parents[1]
@@ -41,22 +41,39 @@ def test_una_instalacion_en_ingles_usa_la_plantilla_en_ingles(tmp_path: Path) ->
     assert tomllib.loads(texto)["cookie"] == "sb"
 
 
-@pytest.mark.parametrize("estado", ["done", "running", "pending", "frontier"])
-def test_el_motivo_no_depende_del_idioma(estado: str) -> None:
+# Cada salida de `motivo_no_lista` por la que se decide: (tarea, lo que cambia del tablero, motivo)
+_MOTIVOS = {
+    "done": ({"status": "done"}, {}, "estado done"),
+    "running": ({"status": "running"}, {}, "estado running"),
+    "pending": ({"status": "pending"}, {}, "pending sin bloqueo"),
+    "lista": ({}, {}, None),
+    "bloqueada": (
+        {"status": "pending", "blockedBy": ["B"]},
+        {"tasks": {"B": {"id": "B", "status": "frontier"}}},
+        "bloqueada por otra tarea",
+    ),
+    "pausada": ({}, {"pausadas": {"T"}}, "pausada"),
+    "esperando": ({}, {"esperando": {"T"}}, "espera tu respuesta"),
+    "visual": ({}, {"visuales_abiertos": {"T": "2999-01-01T00:00:00Z"}}, "espera visual"),
+    "tuya": ({"owner": "yo"}, {}, "es tuya"),
+    "aparcada": ({"later": True}, {}, "later (aparcada)"),
+    "inicio futuro": ({"start": "2999-01-01"}, {}, "empieza más tarde"),
+}
+
+
+@pytest.mark.parametrize("caso", _MOTIVOS)
+def test_el_motivo_no_depende_del_idioma(caso: str) -> None:
     """`automaticas` decide comparando este texto: traducido, la tarea cambia de grupo."""
-
-    def motivo() -> str | None:
-        tarea = {"id": "T", "status": estado, "owner": "claude", "blockedBy": []}
-        vacio: set[str] = set()
-        tablero = SimpleNamespace(
-            tasks={"T": tarea}, esperando=vacio, pausadas=vacio, visuales_abiertos={}
-        )
-        return tareas.motivo_no_lista(tarea, tablero, datetime.now(UTC), date.today())
-
-    i18n.fijar("es")
-    es = motivo()
-    i18n.fijar("en")
-    assert motivo() == es
+    cambios, del_tablero, esperado = _MOTIVOS[caso]
+    tarea = {"id": "T", "status": "frontier", "owner": "claude", "blockedBy": [], **cambios}
+    tablero = SimpleNamespace(
+        **{"esperando": set(), "pausadas": set(), "visuales_abiertos": {}, **del_tablero}
+    )
+    tablero.tasks = {"T": tarea, **del_tablero.get("tasks", {})}
+    for idioma in ("es", "en"):
+        i18n.fijar(idioma)
+        motivo = tareas.motivo_no_lista(tarea, tablero, datetime.now(UTC), date.today())
+        assert motivo == esperado, idioma
 
 
 @pytest.mark.parametrize("idioma", ["es", "en"])
@@ -146,8 +163,8 @@ def _sin_textos(valor: object) -> object:
     return valor
 
 
-# Lo comparado con una frase que tiene inglés, ya mirado: el valor de la otra parte es interno o
-# sale en el mismo momento del mismo `i18n.t()`. Añadir aquí exige comprobarlo.
+# Lo comparado con un texto que tiene inglés, o usado de clave, ya mirado: el valor de la otra parte
+# es interno o sale en el mismo momento del mismo `i18n.t()`. Añadir aquí exige comprobarlo.
 _MIRADO = {
     "automaticas.py: bloqueada por otra tarea",  # `motivo_no_lista` da el valor interno
     "llamada/gestion.py: el usuario",  # `quien`, de la config
@@ -155,20 +172,39 @@ _MIRADO = {
     "editar_tarea.py: i18n.t()",  # la lista `que`, recién hecha con el mismo `t()`
     "llamada/registro.py: i18n.t()",  # acepta el nombre en los dos idiomas
     "runner.py: i18n.t()",  # el error se acaba de escribir en la línea de antes
+    "web/suscripciones.js: sin dato",  # `suscripciones.py` lo manda sin traducir
+    "mazo_web/cartas.js: Ahora no",  # `bloqueo_pc.py` manda la opción sin traducir
+    # Identificadores (tipo, vista, horizonte, estado): la etiqueta que se lee va aparte
+    "integraciones_web/integraciones.js: modelos",
+    "llamada_web/llamada-live.js: flotante",
+    "objetivos_web/cartas-objetivos.js: objetivo",
+    "objetivos_web/objetivos.js: mes",
+    "objetivos_web/objetivos.js: semana",
+    "web/app.js: mensaje",
+    "web/app.js: terminado",
+    "web/tablero.js: empresa",
+    "web/tablero.js: empresas",
+    "web/tablero.js: fusionado",
+    "web/tablero.js: reabierta",
+}
+# Palabras que además de leerse son identificadores en media app (tipos, claves de los datos): que
+# se traduzcan en un sitio no hace sospechoso cada otro uso.
+_IDENTIFICADORES = {
+    "aparcada",
+    "carta",
+    "cartas",
+    "conectando",
+    "gratis",
+    "hoy",
+    "incluido",
+    "sí",
+    "tarea",
+    "tareas",
 }
 
 
-def _comparados(nodo: ast.AST) -> list[str]:
-    """Las frases y los `i18n.t()` que se comparan en `nodo`, sin entrar en otras llamadas."""
-    if isinstance(nodo, ast.Compare):
-        partes: list[ast.AST] = [nodo.left, *nodo.comparators]
-    elif isinstance(nodo, ast.Call) and getattr(nodo.func, "attr", "") in (
-        "startswith",
-        "endswith",
-    ):
-        partes = list(nodo.args)
-    else:
-        return []
+def _cadenas(partes: list[ast.AST]) -> list[str]:
+    """Las frases y los `i18n.t()` de `partes`, sin entrar en otras llamadas."""
     out: list[str] = []
     while partes:
         x = partes.pop()
@@ -185,16 +221,126 @@ def _comparados(nodo: ast.AST) -> list[str]:
     return out
 
 
-def test_ningun_texto_traducible_se_compara_a_pelo() -> None:
-    """Comparar con la frase en un solo idioma falla cuando la otra parte se guardó o se tradujo:
-    usa `i18n.variantes()` o `i18n.prefijos()`, o decide con el valor interno."""
-    cat = i18n.catalogo()
-    malos = {
-        f"{f.relative_to(RAIZ).as_posix()}: {x}"
+def _comparados(nodo: ast.AST) -> list[str]:
+    """Lo que `nodo` compara o usa de clave de un diccionario."""
+    if isinstance(nodo, ast.Compare):
+        return _cadenas([nodo.left, *nodo.comparators])
+    if isinstance(nodo, ast.Call) and getattr(nodo.func, "attr", "") in (
+        "startswith",
+        "endswith",
+    ):
+        return _cadenas(list(nodo.args))
+    if isinstance(nodo, ast.Dict):
+        return _cadenas([k for k in nodo.keys if k is not None])
+    return []
+
+
+def _dichas() -> set[str]:
+    """Lo que algún módulo pasa tal cual a `i18n.t()`: sale en inglés hacia fuera."""
+    return {
+        n.args[0].value
         for f in pendientes.ficheros()
         if f.suffix == ".py"
-        for nodo in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
-        for x in _comparados(nodo)
-        if x == "i18n.t()" or (" " in x.strip() and cat.get(x) not in (None, x))
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Call)
+        and getattr(n.func, "attr", "") == "t"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and isinstance(n.args[0].value, str)
     }
+
+
+def _sospechosos_py(src: str, cat: dict[str, str | None], dichas: set[str]) -> set[str]:
+    out: set[str] = set()
+    for nodo in ast.walk(ast.parse(src)):
+        # Una clave suele ser un valor interno: solo cuenta si además ese texto se traduce.
+        clave = isinstance(nodo, ast.Dict)
+        for x in _comparados(nodo):
+            traducible = cat.get(x) not in (None, x)
+            dicha = x in dichas and x not in _IDENTIFICADORES
+            frase = " " in x.strip() and not clave
+            if x == "i18n.t()" or (traducible and (frase or dicha)):
+                out.add(x)
+    return out
+
+
+_COMPARA_ANTES = re.compile(r"(?:[=!]==?|\bcase|\.(?:startsWith|endsWith|includes|indexOf)\()$")
+
+
+def _sospechosos_js(
+    src: str, cat: dict[str, str | None], dichas: set[str], *, solo_marcado: bool = False
+) -> set[str]:
+    """Lo comparado o usado de clave (y por eso sin traducir) que en otro sitio sí se traduce."""
+    lits = literales(src)
+    traducidos = {
+        x.texto
+        for x in lits
+        if (x.antes.endswith("/*tr*/") if solo_marcado else es_texto(x))
+        and cat.get(x.texto) not in (None, x.texto)
+    }
+    return {
+        x.texto
+        for x in lits
+        if not x.antes.endswith(("/*tr*/", "/*id*/"))
+        and cat.get(x.texto) not in (None, x.texto)
+        and (
+            x.despues.startswith(("===", "!==", "==", "!="))
+            or _COMPARA_ANTES.search(x.antes)
+            or (x.despues.startswith(":") and x.antes.endswith(("{", ",")))
+        )
+        and (
+            " " in x.texto.strip()
+            or (x.texto in traducidos | dichas and x.texto not in _IDENTIFICADORES)
+        )
+    }
+
+
+def test_ningun_texto_traducible_se_compara_a_pelo() -> None:
+    """Comparar con el texto en un solo idioma falla cuando la otra parte se guardó o se tradujo:
+    usa `i18n.variantes()` o `i18n.prefijos()`, márcalo `/*tr*/` en JS, o decide con el valor
+    interno."""
+    dichas, malos = _dichas(), set()
+    for f in pendientes.ficheros():
+        src, rel = f.read_text(encoding="utf-8"), f.relative_to(RAIZ).as_posix()
+        if f.suffix == ".py":
+            hay = _sospechosos_py(src, i18n.catalogo(), dichas)
+        elif f.suffix == ".js":
+            hay = _sospechosos_js(src, i18n.catalogo(), dichas)
+        else:
+            cat = i18n.catalogo_de(f.parent)
+            hay = {
+                x
+                for script in _SCRIPT.findall(src)
+                for x in _sospechosos_js(script, cat, dichas, solo_marcado=True)
+            }
+        malos |= {f"{rel}: {x}" for x in hay}
     assert malos - _MIRADO == set()
+
+
+@pytest.mark.parametrize(
+    ("src", "malo"),
+    [
+        ('x = motivo == "pausada"', "pausada"),
+        ('x = {"pausada": 1}', "pausada"),
+        ('x = {"bloqueada por otra tarea": 1}', "bloqueada por otra tarea"),
+        ('x = motivo == "bloqueada por otra tarea"', "bloqueada por otra tarea"),
+    ],
+)
+def test_la_regla_caza_en_python(src: str, malo: str) -> None:
+    cat = {"pausada": "paused", "bloqueada por otra tarea": "blocked by another task"}
+    assert _sospechosos_py(src, cat, set(cat)) == {malo}
+
+
+@pytest.mark.parametrize(
+    ("src", "malo"),
+    [
+        ('if (m === "bloqueada por otra tarea") x()', "bloqueada por otra tarea"),
+        ('if (m.startsWith("bloqueada por otra tarea")) x()', "bloqueada por otra tarea"),
+        ('const g = { "bloqueada por otra tarea": 1 }', "bloqueada por otra tarea"),
+        ('switch (m) { case "pausada": break }', "pausada"),
+    ],
+)
+def test_la_regla_caza_en_js(src: str, malo: str) -> None:
+    cat = {"pausada": "paused", "bloqueada por otra tarea": "blocked by another task"}
+    assert _sospechosos_js(src, cat, set(cat)) == {malo}
+    assert _sospechosos_js('if (m === /*tr*/"pausada") x()', cat, set(cat)) == set()
