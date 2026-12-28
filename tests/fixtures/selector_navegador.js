@@ -50,6 +50,8 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click(".nv-para");
     o.sinGlobo = await p.$eval(".nv-globo", (g) => !g.matches(":popover-open"));
     await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
+    await p.click('[data-nivel="rapido"]'); // repinta con la altura nueva
+    await p.click(".nv-para");
     await p.waitForTimeout(100);
     o.baja = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });
     await p.screenshot({ path: `${carpeta}/selector-curva-baja-${ancho}.png` });
@@ -64,8 +66,19 @@ const [base, carpeta] = process.argv.slice(3);
     await p.keyboard.press("ArrowRight");
     await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
     o.maximo = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    o.tarjetaMaximo = await p.$eval(".nv-tarjeta.on", (x) => [x.querySelector("b").textContent, x.querySelector(".nv-iq").textContent]);
     await p.screenshot({ path: `${carpeta}/selector-maximo-${ancho}.png` });
     o.unica = await p.locator(".nv-nota").first().innerText();
+    // El deslizador cambia el esfuerzo sin salir del nivel, y otra tarjeta, el proveedor.
+    const mover = (v) => p.$eval(".nv-esfuerzo input", (x, i) => { x.value = i; x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+    o.pasos = await p.$eval(".nv-esfuerzo input", (x) => Number(x.max) + 1);
+    await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
+    await mover("0");
+    await p.waitForTimeout(100);
+    o.deslizado = await p.evaluate(() => ({ nivel: document.querySelector(".nv-parada.on").dataset.nivel, tarjeta: document.querySelector(".nv-tarjeta.on b").textContent, abierta: document.querySelector(".c-opciones").open }));
+    o.bajaDeslizador = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });
+    await p.screenshot({ path: `${carpeta}/selector-deslizador-${ancho}.png` });
+    await p.setViewportSize({ width: ancho, height: 844 });
     // Arrastrar de Máximo a Rápido, con el dedo o el ratón: al soltar elige, y la hoja sigue abierta y no encoge.
     const altoAntes = await p.$eval(".c-opciones-menu", (m) => m.offsetHeight);
     const centro = (id) => p.$eval(`[data-nivel="${id}"] i`, (x) => { const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
@@ -100,6 +113,9 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click(".nv-para");
     await p.evaluate(() => localStorage.removeItem("sb.esfuerzo"));
     await p.click(".c-concreto > summary");
+    o.desplegado = await p.evaluate(() => ({ cerrados: document.querySelectorAll(".c-prov:not([open])").length, logos: document.querySelectorAll(".c-prov b .nv-logo").length,
+      comparar: document.querySelector(".c-comparar").open, puntos: document.querySelectorAll(".pa-punto").length }));
+    await p.click(".c-comparar > summary");
     await p.waitForSelector(".c-pareto .pa-etiqueta");
     await p.waitForTimeout(200);
     Object.assign(o, await p.evaluate(() => {

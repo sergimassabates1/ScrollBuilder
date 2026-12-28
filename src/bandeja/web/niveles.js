@@ -1,9 +1,9 @@
 "use strict";
-// El selector por nivel del chat: una curva con cinco paradas y, debajo, los modelos equivalentes de cada
-// suscripción. Los niveles y su orden (quién tiene más cuota libre) los calcula el servidor (`niveles.py`).
+// El selector por nivel del chat: una curva con seis paradas y, debajo, los modelos equivalentes de cada
+// suscripción y el esfuerzo del elegido. Los niveles y su orden (quién tiene más cuota libre) los calcula el servidor (`niveles.py`).
 (function (root) {
-  const PUNTOS = { minimo: [38, 106], rapido: [104, 90], medio: [170, 64], alto: [236, 40], maximo: [302, 26] }; // sobre un lienzo de 340 × 150
-  const CURVA = /*id*/"M8 109 C20 109 30 108 38 106 C62 101 82 97 104 90 C128 82 146 73 170 64 C194 55 212 47 236 40 C260 33 280 28 302 26 C314 25 322 25 332 25";
+  const PUNTOS = { basico: [30, 108], minimo: [86, 98], rapido: [142, 80], medio: [198, 60], alto: [254, 40], maximo: [310, 26] }; // sobre un lienzo de 340 × 150
+  const CURVA = /*id*/"M8 111 C16 110 23 109 30 108 C49 105 67 103 86 98 C105 93 123 86 142 80 C161 74 179 67 198 60 C217 53 235 45 254 40 C273 35 291 28 310 26 C318 25 325 25 332 25";
 
   // La primera que se puede usar aquí; sin ninguna, "".
   function mejor(niveles, id, vale) {
@@ -11,11 +11,12 @@
     const o = nv && nv.opciones.find((x) => vale(x.grupo) && !x.agotada);
     return o || null;
   }
-  // Un modelo puede estar en dos niveles con distinto esfuerzo: manda el que lleva puesto.
-  const nivelDe = (niveles, ref, auto, esfuerzo) => {
-    const toca = (o) => o.ref === ref && (!o.esfuerzo || o.esfuerzo === esfuerzo);
-    const con = niveles.filter((x) => x.opciones.some(toca) || (x.gratis && x.gratis.ref === ref));
-    return con.find((x) => x.id === auto) || con.find((x) => x.opciones.some((o) => toca(o) && o.esfuerzo)) || con[0] || null;
+  // Un modelo puede estar en varios niveles: manda el que se está mirando; después, el de su esfuerzo; y sin
+  // él, el más alto que no sea Máximo.
+  const nivelDe = (niveles, ref, preferido, esfuerzo) => {
+    const con = niveles.filter((x) => x.opciones.some((o) => o.ref === ref) || (x.gratis && x.gratis.ref === ref));
+    return con.find((x) => x.id === preferido) || con.find((x) => x.opciones.some((o) => o.ref === ref && o.esfuerzo && o.esfuerzo === esfuerzo))
+      || [...con].reverse().find((x) => x.id !== "maximo") || con[0] || null;
   };
   const LOGOS = { claude: "claude-c" }; // los demás se llaman como su marca
   const logo = (h, marca) => (marca ? h("i", { class: "nv-logo", "aria-hidden": "true", style: `--logo:url(/static/logos/${LOGOS[marca] || marca}.svg)` }) : null);
@@ -51,6 +52,20 @@
     g.el.style.left = `${left}px`;
     g.el.style.top = `${Math.max(8, r.top - c.height - 12)}px`;
     g.el.style.setProperty("--pico", `${centro - left}px`);
+  }
+
+  // El esfuerzo del modelo elegido: solo los que admite. Mientras se arrastra no se repinta.
+  function deslizador(sitio, admite, esfuerzo, esfuerzos, ponerEsfuerzo, h) {
+    const rotulo = (v) => (v ? esfuerzos[v] : "Auto");
+    const puesto = admite.includes(esfuerzo) ? admite.indexOf(esfuerzo) : Math.max(0, admite.indexOf("medium"));
+    const dice = h("output", {}, rotulo(admite.includes(esfuerzo) ? esfuerzo : ""));
+    const soltar = () => { sitio.nvOcupado = false; const p = sitio.nvPendiente; sitio.nvPendiente = null; if (p) p(); };
+    const barra = h("input", { type: "range", min: "0", max: String(admite.length - 1), step: "1", "data-foco": "esfuerzo", "aria-label": "Esfuerzo", "aria-valuetext": dice.textContent,
+      onpointerdown: () => { sitio.nvOcupado = true; }, onpointerup: () => setTimeout(soltar), onpointercancel: soltar,
+      oninput: (ev) => { dice.textContent = rotulo(admite[+ev.target.value]); ev.target.setAttribute("aria-valuetext", dice.textContent); },
+      onchange: (ev) => { sitio.nvOcupado = false; sitio.nvPendiente = null; ponerEsfuerzo(admite[+ev.target.value]); } });
+    barra.value = String(puesto);
+    return h("label", { class: "nv-esfuerzo" }, h("span", {}, "Esfuerzo"), barra, dice);
   }
 
   // Arrastrar por la curva: el tirador sigue al dedo y al soltar se elige la parada más cercana que se pueda usar.
@@ -99,9 +114,9 @@
 
   function pintar(sitio, opciones) {
     if (sitio.nvOcupado) { sitio.nvPendiente = () => pintar(sitio, opciones); return; } // con el dedo puesto no se repinta
-    const { niveles, actual, auto, abierta, fijo, porQueNo, nombre, elegir, esfuerzo, esfuerzos, h } = opciones;
+    const { niveles, actual, auto, visto, abierta, fijo, porQueNo, nombre, elegir, esfuerzo, esfuerzos, admite, ponerEsfuerzo, h } = opciones;
     const foco = sitio.contains(document.activeElement) ? document.activeElement.dataset.foco : "";
-    const nv = nivelDe(niveles, actual, auto, esfuerzo);
+    const nv = nivelDe(niveles, actual, visto || auto, esfuerzo);
     const globo = globoDe(sitio, h);
     const ensenar = (x, b) => mostrarGlobo(globo, b, x, nombre, esfuerzos, h);
     const vale = (g) => !porQueNo(g);
@@ -127,10 +142,11 @@
       if (b) { b.focus(); b.click(); }
     };
     const tarjetas = !nv ? [] : nv.opciones.map((o) => {
-      const no = porQueNo(o.grupo), si = o.ref === actual && (!o.esfuerzo || o.esfuerzo === esfuerzo);
+      const no = porQueNo(o.grupo), si = o.ref === actual, e = si ? esfuerzo : o.esfuerzo;
       const pie = o.agotada ? "Sin cuota ahora" : o.libre === null ? "Cuota sin dato" : /*tr*/`${pct(o.libre)} libre`;
-      return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref, "", o.esfuerzo) },
-        h("b", {}, logo(h, o.marca), nombre(o)), h("small", {}, o.esfuerzo ? `${o.suscripcion} · ${esfuerzos[o.esfuerzo]}` : o.suscripcion),
+      return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref, "", si ? esfuerzo : o.esfuerzo, nv.id) },
+        h("b", {}, logo(h, o.marca), e ? `${nombre(o)} · ${esfuerzos[e]}` : nombre(o)), h("small", {}, o.suscripcion),
+        h("span", { class: "nv-iq" }, nv.nombre), // aquí irá el índice de inteligencia
         h("span", { class: "nv-libre" }, pie),
         h("span", { class: "nv-barra" }, h("i", { style: `width:${Math.round((o.libre || 0) * 100)}%` })));
     });
@@ -146,7 +162,8 @@
     const curva = h("div", { class: "nv-curva", role: "radiogroup", "aria-label": "Nivel", onkeydown: flechas }, svg, ...paradas);
     arrastrable(sitio, curva, linea, paradas, niveles, ensenar, tocar, h);
     // La hoja no encoge al cambiar de nivel: el siguiente toque caería fuera y la cerraría.
-    const alto = sitio.offsetHeight;
+    const alto = sitio.nvVentana === innerHeight ? sitio.offsetHeight : 0; // al girar el móvil se mide de nuevo
+    sitio.nvVentana = innerHeight;
     sitio.style.minHeight = alto ? `${alto}px` : "";
     sitio.replaceChildren(
       curva,
@@ -154,6 +171,7 @@
       globo.el,
       ...(nv ? [h("p", { class: "nv-para" }, nv.para)] : []),
       ...(tarjetas.length ? [h("div", { class: "nv-tarjetas" }, ...tarjetas)] : []),
+      ...(nv && admite.length > 1 && nv.opciones.some((o) => o.ref === actual && !porQueNo(o.grupo)) ? [deslizador(sitio, admite, esfuerzo, esfuerzos, (v) => ponerEsfuerzo(actual, v, nv.id), h)] : []),
       ...[nota, ...apagados].filter(Boolean).map((t) => h("p", { class: "nv-nota" }, t)),
       ...(g ? [h("button", { type: "button", class: `nv-gratis${g.ref === actual ? " on" : ""}`, "data-ref": g.ref, "data-foco": g.ref, "aria-pressed": String(g.ref === actual), onclick: () => elegir(g.ref) },
         h("b", {}, /*tr*/`Gratis: ${g.nombre}`), h("small", {}, "No gasta cuota ni guarda lo que envías."))] : []));
@@ -161,5 +179,5 @@
     const x = globo.id && niveles.find((k) => k.id === globo.id);
     if (x) ensenar(x, paradas[niveles.indexOf(x)]); // repintar quita el globo de la capa de arriba
   }
-  root.SBNiveles = { mejor, nivelDe, pintar };
+  root.SBNiveles = { mejor, nivelDe, logo, pintar };
 })(typeof window === "undefined" ? globalThis : window);
