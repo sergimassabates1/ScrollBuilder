@@ -30,7 +30,8 @@ h1{font:400 36px/1.03 Gloock,serif;letter-spacing:-.015em;margin:0;text-wrap:bal
 .b{font:600 17px/1.2 Inter,sans-serif;min-height:52px;border:2px solid var(--ink);border-radius:12px;background:var(--dark);color:#fff;cursor:pointer;width:100%;padding:10px 16px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 0 var(--line)}
 .b:active{transform:translateY(2px);box-shadow:none}.b:focus-visible{outline-color:var(--blue)}.b2{font:600 15px/1.2 Inter;min-height:46px;border:2px solid var(--ink);border-radius:10px;background:var(--white);color:var(--ink);cursor:pointer;padding:9px 13px}
 .t{font:500 14.5px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--mut);cursor:pointer;text-decoration:underline;text-underline-offset:3px}.t:hover{color:var(--ink)}
-.tiene-cuenta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center;font-size:14px;color:var(--mut);text-decoration:none}.tiene-cuenta b{color:var(--ink);font-weight:600;margin-left:4px}
+.b.cla{background:var(--white);color:var(--ink)}.b .g{flex:none;width:28px;height:28px;padding:5px;border-radius:50%;background:#fff}
+.puertas{gap:10px}.puertas .mas{display:flex;justify-content:center;gap:4px 22px;flex-wrap:wrap}.puertas .mas a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--mut);text-underline-offset:3px}
 .proveedores{display:grid;gap:9px}.prov{border:2px solid var(--line);border-radius:16px;background:var(--white);overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s}.prov.sel{border-color:var(--ink);box-shadow:0 4px 0 var(--ink);transform:translateY(-2px)}
 .prov-elegir{width:100%;min-height:70px;padding:10px 12px;display:grid;grid-template-columns:44px 1fr 26px;gap:12px;align-items:center;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
 .prov-icono{width:44px;height:44px;border:2px solid var(--ink);border-radius:11px;display:grid;place-items:center;color:var(--ink)}.prov-icono svg{width:26px;height:26px}
@@ -40,38 +41,37 @@ h1{font:400 36px/1.03 Gloock,serif;letter-spacing:-.015em;margin:0;text-wrap:bal
 .prov-abrir{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--blue);text-decoration:none;white-space:nowrap}.prov-abrir:hover{text-decoration:underline}
 .resumen{border:2.5px solid var(--ink);border-radius:16px;background:var(--white);padding:8px 14px;box-shadow:-4px 4px 0 var(--red),4px 4px 0 var(--blue);margin:2px 4px 6px}
 .resumen ul{list-style:none;margin:0;padding:0}.resumen li{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1.5px solid var(--line)}.resumen li:last-child{border-bottom:0}.resumen li span.marca-paso{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#e7f1df;border:1.5px solid var(--ink);font-size:12px;font-weight:700;flex:none}.resumen li div{display:flex;flex-direction:column}.resumen li small{font-size:12px;color:var(--mut)}.resumen .marca-paso.neutro{background:var(--bg);color:var(--mut)}.resumen li b{font-size:15px;font-weight:600;color:var(--ink)}
-.siguientes{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#f3f0e8;display:grid;gap:8px}.siguientes p{font-size:13px;font-weight:600;color:var(--ink)}.pendientes{display:grid;gap:6px}.pendiente-fila{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)}.pendiente-fila i{font-style:normal;font-size:12px;color:var(--mut);border:1px solid var(--line);background:var(--white);border-radius:99px;padding:2px 7px}
-details.pc-opciones{border-top:1px solid var(--line);padding-top:2px}details.pc-opciones summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mut);font-size:13.5px;font-weight:600;list-style:none}details.pc-opciones summary::-webkit-details-marker{display:none}details.pc-opciones summary:after{content:"›";margin-left:auto;font-size:20px;transition:transform .15s}details.pc-opciones[open] summary:after{transform:rotate(90deg)}
-.pc-opciones-in{display:grid;gap:8px;padding:4px 0 8px}.pc-opciones-in p{font-size:13px}.aviso-compartir{font-size:13px;color:var(--ink);font-weight:500;overflow-wrap:anywhere}.aviso-compartir input{font:13px ui-monospace,monospace;padding:10px}
-@media(max-height:720px){main{padding-top:8px;gap:7px}header{min-height:50px;padding:5px 10px}header .logo{width:32px;height:32px}header .nombre{font-size:20px}.contenido{gap:9px}.hero-marca{padding:14px;margin:2px 4px 4px;gap:9px}h1{font-size:32px}img.lechuga{width:82px;height:88px}.valores{gap:5px}.valores li{padding:4px 7px;font-size:11.5px}.sub{font-size:14.5px}.pie{padding-top:3px}.b{min-height:48px}.prov{ } .prov-elegir{min-height:68px;padding:9px 10px}.prov-pie{padding-left:62px}.prov-icono{width:40px;height:40px}}
+.aviso-compartir{font-size:13px;color:var(--ink);font-weight:500;overflow-wrap:anywhere}.aviso-compartir input{font:13px ui-monospace,monospace;padding:10px}
+@media(max-height:720px){main{padding-top:8px;gap:7px}header{min-height:50px;padding:5px 10px}header .logo{width:32px;height:32px}header .nombre{font-size:20px}.contenido{gap:9px}.hero-marca{padding:14px;margin:2px 4px 4px;gap:9px}h1{font-size:32px}img.lechuga{width:82px;height:88px}.valores{gap:5px}.valores li{padding:4px 7px;font-size:11.5px}.sub{font-size:14.5px}.pie{padding-top:3px}.puertas{gap:8px}.b{min-height:48px}.prov{ } .prov-elegir{min-height:68px;padding:9px 10px}.prov-pie{padding-left:62px}.prov-icono{width:40px;height:40px}}
 @media(max-width:380px){main{padding-left:13px;padding-right:13px}header{padding-left:9px;padding-right:9px;gap:7px}header .nombre{font-size:20px}header .beta{display:none}.prov-pie{padding-left:12px;justify-content:space-between}.hero-fila{align-items:flex-start}img.lechuga{width:82px;height:90px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <header><img class="logo" src="icono.svg" alt=""><span class="nombre">Scroll Builder</span><span class="beta">Beta</span><div class="lang" role="group" aria-label="Language / Idioma"><button type="button" data-l="en" lang="en" aria-pressed="false">EN</button><button type="button" data-l="es" lang="es" aria-pressed="false">ES</button></div></header>
 <div id="v"></div><noscript><p>This page needs JavaScript. To install: https://scrollbuilder.dev</p></noscript>
 </main><script>
-// Antes de pulsar «Crear cuenta y entrar», todo queda en este navegador. Al crear la cuenta se manda únicamente el
+// La primera pantalla son las tres puertas: registrarse con Google, entrar e instalar. Los pasos solo preparan la
+// instalación. Antes de pulsar «Ahora no: crear mi cuenta», lo elegido queda en este navegador; al pulsar se manda solo el
 // código sin secretos; el fragmento `#pc=` de los enlaces a `/download/` nunca se envía en la petición HTTP.
 "use strict";
 const T={en:{
  s1:"All your agents. One place.",s1p:"Create your account in a minute and go straight into your Scroll Builder space. On your phone, with or without a computer.",
- chip1:"From your phone",chip2:"Claude, Gemini or Codex",chip3:"No AI keys here",start:"Start",hasAccount:"Already have an account?",enter:"Sign in",paso2:"Step 2 of 4",paso3:"Step 3 of 4",paso4:"Step 4 of 4",
+ chip1:"From your phone",chip2:"Claude, Gemini or Codex",chip3:"No AI keys here",google:"Sign up with Google",enter:"I have an account: log in",install:"Install on my computer",email:"Sign up with email",priv:"Privacy",paso2:"Step 1 of 3",paso3:"Step 2 of 3",paso4:"Step 3 of 3",
  s2:"What should we call you?",s2p:"This will be your username if you install Scroll Builder on a computer. It is not public.",user:"Username",ph:"ana",userh:"Lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",userbad:"Use lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",
  s3:"Choose your AI provider",s3p:"We only save your preference. Connecting your account happens later, without pasting keys on this page.",
  pCl:"The full experience: code, tasks and questions with buttons.",pGe:"With Google. Not a direct agent connection in this beta.",pCo:"With ChatGPT. Chats and summaries in this beta.",choose:"Choose",chosen:"Selected",go:"Open",canSkip:"You can continue without choosing and decide inside the app.",
- s4:"Ready to go.",s4p:"We will create your account —or sign you into the one you already have— and take you straight into your app.",
- un:"Username",ai:"AI preference",noAi:"No preference yet",pr:"Projects",noPr:"None created",nextWhat:"Inside your account you will see what is left to connect:",pendAi:"Connect your AI provider",pendDoc:"Choose where to keep your documents",
- createEnter:"Create account and enter the app",next:"Next",back:"Back",pcNow:"I have a computer right now",pcWhy:"If you prefer to install on a computer first, send this link there.",send:"Send link to my computer",sent:"Link copied. Open it on your computer.",sub:"Set up Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
+ s4:"Install it on your computer.",s4p:"Send yourself this link and open it on your computer. It carries what you chose here.",
+ un:"Username",ai:"AI preference",noAi:"No preference yet",pr:"Projects",noPr:"None created",
+ createEnter:"Not now: create my account",next:"Next",back:"Back",send:"Send link to my computer",sent:"Link copied. Open it on your computer.",sub:"Set up Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
  noPcTag:"With or without a PC"},
 es:{
  s1:"Tus agentes. Un solo lugar.",s1p:"Crea tu cuenta en un minuto y entra directo en tu espacio de Scroll Builder. Desde el móvil, con PC o sin él.",
- chip1:"Desde tu móvil",chip2:"Claude, Gemini o Codex",chip3:"Sin claves aquí",start:"Empezar",hasAccount:"¿Ya tienes cuenta?",enter:"Entrar",paso2:"Paso 2 de 4",paso3:"Paso 3 de 4",paso4:"Paso 4 de 4",
+ chip1:"Desde tu móvil",chip2:"Claude, Gemini o Codex",chip3:"Sin claves aquí",google:"Registrarse con Google",enter:"Ya tengo cuenta: entrar",install:"Instalar en mi ordenador",email:"Registrarse con correo",priv:"Privacidad",paso2:"Paso 1 de 3",paso3:"Paso 2 de 3",paso4:"Paso 3 de 3",
  s2:"¿Cómo te llamamos?",s2p:"Será tu nombre de usuario si instalas Scroll Builder en un ordenador. No es público.",user:"Nombre de usuario",ph:"ana",userh:"Minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",userbad:"Usa minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",
  s3:"Elige tu proveedor de IA",s3p:"Solo guardamos tu preferencia. La conexión con tu cuenta se hace después, sin pegar claves en esta página.",
  pCl:"La experiencia completa: código, tareas y preguntas con botones.",pGe:"Con Google. En esta beta no es conexión directa del agente.",pCo:"Con ChatGPT. En esta beta: conversar y resumir.",choose:"Elegir",chosen:"Elegida",go:"Ir a",canSkip:"Puedes seguir sin elegir y decidirlo dentro de la app.",
- s4:"Todo listo para entrar.",s4p:"Creamos tu cuenta —o te dejamos entrar si ya existe— y aterrizas directamente en tu app.",
- un:"Usuario",ai:"Preferencia de IA",noAi:"Sin preferencia todavía",pr:"Proyectos",noPr:"Ninguno creado",nextWhat:"Dentro verás tu cuenta y lo que falta para trabajar:",pendAi:"Conectar tu proveedor de IA",pendDoc:"Elegir dónde guardar tus documentos",
- createEnter:"Crear cuenta y entrar en la app",next:"Siguiente",back:"Atrás",pcNow:"Tengo un ordenador ahora mismo",pcWhy:"Si prefieres instalar antes en un ordenador, mándate este enlace.",send:"Enviar enlace a mi ordenador",sent:"Enlace copiado. Ábrelo en tu ordenador.",sub:"Instala Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
+ s4:"Instálalo en tu ordenador.",s4p:"Mándate este enlace y ábrelo en el ordenador. Lleva lo que has elegido aquí.",
+ un:"Usuario",ai:"Preferencia de IA",noAi:"Sin preferencia todavía",pr:"Proyectos",noPr:"Ninguno creado",
+ createEnter:"Ahora no: crear mi cuenta",next:"Siguiente",back:"Atrás",send:"Enviar enlace a mi ordenador",sent:"Enlace copiado. Ábrelo en tu ordenador.",sub:"Instala Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
  noPcTag:"Con o sin ordenador"}};
 
 const PROVS=[
@@ -86,9 +86,9 @@ const WEB=origenOk(meta("sb-web-url"))||"https://scrollbuilder.dev",DESCARGA=WEB
 const K="sb.start.v2",V=document.getElementById("v");
 const idiomaInicial=/^es/i.test(navigator.language)?"es":"en";
 const D={paso:0,l:idiomaInicial,u:"",m:""};
-try{const g=JSON.parse(localStorage.getItem(K));if(g&&typeof g==="object"){if(g.l==="es"||g.l==="en")D.l=g.l;if(typeof g.u==="string")D.u=g.u.slice(0,32);if(PROVS.some(p=>p.id===g.m))D.m=g.m;D.paso=Number.isInteger(g.paso)?g.paso:0}}catch{}
-// En el paso final no se guarda un «medio hecho» bloqueante: si vuelve, aterriza en la bienvenida con «Ya tengo cuenta».
-const guarda=()=>{try{localStorage.setItem(K,JSON.stringify({...D,paso:D.paso===3?0:D.paso}))}catch{}};
+try{const g=JSON.parse(localStorage.getItem(K));if(g&&typeof g==="object"){if(g.l==="es"||g.l==="en")D.l=g.l;if(typeof g.u==="string")D.u=g.u.slice(0,32);if(PROVS.some(p=>p.id===g.m))D.m=g.m;}}catch{}
+// Se recuerda lo elegido, no el paso: quien vuelve ve siempre las tres puertas.
+const guarda=()=>{try{localStorage.setItem(K,JSON.stringify({l:D.l,u:D.u,m:D.m}))}catch{}};
 const usuarioOk=(u)=>/^[a-z0-9][a-z0-9._-]{0,31}$/.test(u);
 const movil=matchMedia("(max-width:700px)").matches||(matchMedia("(pointer:coarse)").matches&&!matchMedia("(any-pointer:fine)").matches)||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
@@ -105,6 +105,10 @@ const cabeza=(t,p,etiqueta)=>[etiqueta?e("span",{class:"paso-etiqueta"},etiqueta
 const ve=(n)=>{D.paso=n;guarda();pinta(true);scrollTo(0,0)};
 const accionFoco=(fn)=>()=>fn();
 
+function logoGoogle(){const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("viewBox","0 0 18 18");s.setAttribute("class","g");s.setAttribute("aria-hidden","true");s.innerHTML='<path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71a5.4 5.4 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/>';return s}
+// Pasa por `/idioma` para que la app siga en el idioma elegido aquí.
+const puerta=(ruta)=>`${CUENTAS}/idioma?l=${D.l}&volver=${encodeURIComponent(ruta)}`;
+
 function botonAtras(t){return D.paso?e("button",{class:"t",type:"button",on:accionFoco(()=>ve(D.paso-1))},`‹ ${t.back}`):null}
 function piePrimario(t,texto,atributos={}){return e("div",{class:"pie"},e("button",{class:"b",type:"submit","data-principal":"1",...atributos},texto),botonAtras(t))}
 function formPantalla(id,contenido,pie,alEnviar,extra={}){const f=e("form",{class:"pantalla","data-paso":id,novalidate:"",...extra},e("div",{class:"contenido"},...contenido),pie);f.onsubmit=(ev)=>{ev.preventDefault();alEnviar()};return f}
@@ -118,16 +122,19 @@ function iconoProv(id){
 }
 
 const P=[
- // 1. Marca primero: quién eres y qué vas a obtener, antes de cualquier formulario.
+ // 1. Marca y las tres puertas. Registrarse no pide nada antes: Google (o el correo) y dentro.
  t=>e("section",{class:"pantalla","data-paso":"bienvenida"},
   e("div",{class:"contenido"},
    e("div",{class:"hero-marca"},
     e("div",{class:"hero-top"},e("span",{class:"cinta"},t.chip1),e("span",{class:"ayuda"},t.noPcTag)),
     e("h1",{tabindex:"-1"},t.s1),
     e("div",{class:"hero-fila"},e("p",{class:"sub"},t.s1p),e("img",{class:"lechuga",src:"lechuga.svg",alt:""})),
-    e("ul",{class:"valores","aria-label":"Scroll Builder"},e("li",{},t.chip2),e("li",{},t.chip3))),
-   e("a",{class:"tiene-cuenta","data-cuentas-link":"1",href:CUENTAS+"/"},`${t.hasAccount} `,e("b",{},t.enter))),
-  e("div",{class:"pie"},e("button",{class:"b",type:"button","data-principal":"1","data-accion":"empezar",on:()=>ve(1)},t.start))),
+    e("ul",{class:"valores","aria-label":"Scroll Builder"},e("li",{},t.chip2),e("li",{},t.chip3)))),
+  e("div",{class:"pie puertas"},
+   e("a",{class:"b","data-principal":"1","data-puerta":"google",href:puerta("/oauth/google")},logoGoogle(),t.google),
+   e("a",{class:"b cla","data-puerta":"entrar",href:puerta("/entrar")},t.enter),
+   e("button",{class:"b cla",type:"button","data-accion":"empezar",on:()=>ve(1)},t.install),
+   e("div",{class:"mas"},e("a",{"data-puerta":"correo",href:puerta("/entrar")},t.email),e("a",{href:puerta("/privacidad")},t.priv)))),
 
  // 2. Un usuario para tu instalación; no es un registro local disfrazado ni pide contraseña.
   t=>{const err=e("p",{class:"err",role:"alert"});const i=e("input",{id:"usuario",name:"usuario",type:"text",autocapitalize:"none",autocorrect:"off",spellcheck:"false",autocomplete:"off",enterkeyhint:"next",maxlength:32,placeholder:t.ph,"aria-describedby":"usuario-ayuda usuario-error"});
@@ -152,30 +159,26 @@ const P=[
   e("p",{class:"ayuda"},t.canSkip),
  ],piePrimario(t,t.next),()=>ve(3)),
 
- // 4. Cuenta y entrada directa a la app. Instalar en un ordenador queda como opción aparte, nunca como salida obligatoria.
+ // 4. Instalar: mandar el enlace al ordenador. Crear la cuenta con lo elegido queda debajo, para quien aún no lo tenga cerca.
  t=>{
   const nombreIa=(PROVS.find(p=>p.id===D.m)||{}).nombre||t.noAi,aviso=e("p",{class:"aviso-compartir",role:"status"});
   const filaResumen=(etiqueta,valor,listo)=>e("li",{},e("span",{class:`marca-paso${listo?"":" neutro"}`,"aria-hidden":"true"},listo?"✓":"•"),e("div",{},e("small",{},etiqueta),e("b",{},valor)));
   const manda=async()=>{const url=DESCARGA+"#pc="+codigo();if(navigator.share)try{await navigator.share({title:t.sub,text:t.body,url});return}catch(x){if(x&&x.name==="AbortError")return}
    if(await copia(url)){aviso.textContent=t.sent;return}const inp=e("input",{readonly:"","aria-label":t.nocopy});inp.value=url;aviso.replaceChildren(`${t.nocopy} `,inp);inp.focus();inp.select()};
   const resumen=e("div",{class:"resumen"},e("ul",{},filaResumen(t.un,D.u,true),filaResumen(t.ai,nombreIa,Boolean(D.m))));
-  const siguientes=e("div",{class:"siguientes"},e("p",{},t.nextWhat),e("div",{class:"pendientes"},
-   e("div",{class:"pendiente-fila"},e("i",{},"1"),e("span",{},t.pendAi)),
-   e("div",{class:"pendiente-fila"},e("i",{},"2"),e("span",{},t.pendDoc))));
-  const detallesPc=e("details",{class:"pc-opciones"},e("summary",{},t.pcNow),e("div",{class:"pc-opciones-in"},e("p",{},t.pcWhy),e("button",{class:"b2",type:"button","data-accion":"enviar-pc",on:manda},t.send),aviso));
   // GET top-level al dominio de la app con el código SOLO en el fragmento: nunca sale en query ni depende de cookies cross-site.
-  const entrarApp=e("a",{class:"b",href:`${CUENTAS}/preparar#codigo=${codigo()}`,"data-principal":"1","data-form-cuenta":"1","data-accion":"entrar-app"},t.createEnter);
-  const pie=e("div",{class:"pie"},entrarApp,botonAtras(t));
+  const entrarApp=e("a",{class:"b cla",href:`${CUENTAS}/preparar#codigo=${codigo()}`,"data-form-cuenta":"1","data-accion":"entrar-app"},t.createEnter);
+  const pie=e("div",{class:"pie puertas"},e("button",{class:"b",type:"button","data-principal":"1","data-accion":"enviar-pc",on:manda},t.send),entrarApp,botonAtras(t));
   return e("section",{class:"pantalla","data-paso":"cuenta"},
-   e("div",{class:"contenido"},...cabeza(t.s4,t.s4p,t.paso4),resumen,siguientes,detallesPc),pie)}
+   e("div",{class:"contenido"},...cabeza(t.s4,t.s4p,t.paso4),resumen,aviso),pie)}
 ];
 
-function barra(){const b=e("div",{class:"bar",role:"progressbar","aria-label":"Scroll Builder","aria-valuemin":"1","aria-valuemax":"4","aria-valuenow":String(D.paso+1),"aria-valuetext":`${D.paso+1} / 4`});for(let k=0;k<4;k++)b.append(e("i",{class:k<=D.paso?"on":null}));return b}
+function barra(){const b=e("div",{class:"bar",role:"progressbar","aria-label":"Scroll Builder","aria-valuemin":"1","aria-valuemax":"3","aria-valuenow":String(D.paso),"aria-valuetext":`${D.paso} / 3`});for(let k=1;k<4;k++)b.append(e("i",{class:k<=D.paso?"on":null}));return b}
 function pinta(foco){
  const t=T[D.l];document.documentElement.lang=D.l;document.title=t.s1+" · Scroll Builder";
  document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.l===D.l)));
  if(D.paso>=2&&!usuarioOk(D.u))D.paso=1;D.paso=Math.min(Math.max(D.paso|0,0),3);
- V.replaceChildren(barra(),P[D.paso](t));
+ V.replaceChildren(...(D.paso?[barra()]:[]),P[D.paso](t));
  const titular=V.querySelector("h1");if(titular)document.title=`${titular.textContent} · Scroll Builder`;else document.title="Scroll Builder";
  if(foco&&titular)titular.focus({preventScroll:true})
 }
