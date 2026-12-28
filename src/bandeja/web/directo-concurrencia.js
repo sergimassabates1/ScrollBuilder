@@ -150,7 +150,7 @@
     const estado = h("p", { class: "dxc-estado", role: "status", "aria-live": "polite" });
     S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, estado };
     const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
-      h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo")), h("p", {}, "Arrastra el punto: cuánto puede usar la IA.")),
+      h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo")), h("p", {}, "Arrastra el punto para cambiar cada límite.")),
       h("ul", { class: "hilo-ls" }, t.li, r.li, g.li, k.li), estado);
     arrastrar(t.linea, /*id*/"tareas");
     arrastrar(r.linea, "ram");
@@ -196,8 +196,7 @@
       e.aRam.setAttribute("aria-valuetext", `${gb(x.liberar)} para ti; el lanzador usa hasta ${gb(ramMaxDe(x.total, x.liberar))}`);
       e.r.cifra.replaceChildren(...cifraDe(x.usada === null ? "?" : String(Math.round(x.usada)), " GB"));
       e.r.cupo.style.width = pct(x.liberar, x.total);
-      e.r.gasto.style.width = pct(x.usada || 0, x.total);
-      e.r.n.textContent = gb(x.liberar);
+      e.r.n.textContent = /*tr*/`${gb(x.liberar)} de ${gb(x.total)}`;
     }
     // memoria de la GPU: solo se mira
     const hayGpu = x.gpuTotal !== null && x.gpuTotal > 0;
@@ -251,29 +250,33 @@
     return "ram";
   }
   function arrastrar(caja, tipo) {
-    let asaViva = null;
+    // Se coge por el punto; un toque sin mover no cambia ni guarda nada.
+    let asaViva = null, x0 = 0, movido = false, juntos = false;
     // Terminar un arrastre, lo suelte la persona o se pierda la captura (si un repintado mueve el nodo,
     // el navegador la quita sin `pointerup`): en los dos casos se guarda lo que lleva.
     const terminar = () => {
       if (asaViva === null) return;
       asaViva = null;
       S.arrastrando.delete(tipo);
-      guardar(tipo);
+      if (movido) guardar(tipo);
     };
     caja.addEventListener("pointerdown", (ev) => {
       // Solo desde el punto: tocar la línea al desplazar la página no puede cambiar nada.
-      if (!ev.target.closest(".hilo-punto") || (ev.button !== undefined && ev.button !== 0)) return;
-      if (!m()) return;
+      const el = ev.target.closest(".hilo-punto");
+      if (!el || (ev.button !== undefined && ev.button !== 0) || !m()) return;
       ev.preventDefault();
       caja.setPointerCapture(ev.pointerId);
-      asaViva = alMover(tipo, ev, caja, null);
+      asaViva = el.dataset.asa; x0 = ev.clientX; movido = false;
+      juntos = tipo === "tareas" && m().min === m().media;
       S.arrastrando.add(tipo);
-      pintar();
-      const el = caja.querySelector(`[data-asa="${asaViva}"]`);
-      if (el) el.focus({ preventScroll: true });
+      el.focus({ preventScroll: true });
     });
     caja.addEventListener("pointermove", (ev) => {
       if (asaViva === null || !caja.hasPointerCapture(ev.pointerId)) return;
+      if (!movido && Math.abs(ev.clientX - x0) < 3) return;
+      // Con los dos puntos en el mismo sitio, decide hacia dónde se tira.
+      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "media";
+      movido = true;
       alMover(tipo, ev, caja, asaViva);
       pintar();
     });

@@ -99,8 +99,8 @@
     const fila = (t) => {
       const alta = t.priority === 1 || t.priority === 2;
       return h("li", {},
-        estrella ? h("button", { class: "hilo-star", type: "button", "aria-pressed": String(alta), "aria-label": /*tr*/`${t.id}: prioritaria`, onclick: () => estrella(t.id, !alta).then(pintar) }, alta ? "★" : "☆") : null,
-        h("button", { class: "hilo-t", type: "button", onclick: () => root.BandejaExt.abrirTarea(t.id) }, h("span", {}, t.title), h("small", {}, t.status === "running" ? "en marcha" : t.id)));
+        estrella ? h("button", { class: "hilo-star", type: "button", "data-estrella": t.id, "aria-pressed": String(alta), "aria-label": /*tr*/`${t.id}: prioritaria`, onclick: () => estrella(t.id, !alta).then(pintar) }, alta ? "★" : "☆") : null,
+        h("button", { class: "hilo-t", type: "button", "data-t": t.id, onclick: () => root.BandejaExt.abrirTarea(t.id) }, h("span", {}, t.title), h("small", {}, t.status === "running" ? "en marcha" : t.id)));
     };
     const grupo = (titulo, g) => (g.length ? [h("h3", {}, `${titulo} · ${g.length}`), h("ul", {}, ...g.map(fila))] : []);
     const alta = (t) => t.priority === 1 || t.priority === 2;
@@ -139,7 +139,7 @@
     document.documentElement.classList.toggle("con-hilo", hay());
     if (!hay() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"tareas"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
+    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
     S.nodo.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
@@ -252,7 +252,7 @@
         S.nodo.addEventListener("pointerdown", alBajar);
         S.nodo.addEventListener("keydown", alTeclado);
         // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.
-        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"tareas"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
+        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
         S.nodo.addEventListener("focusout", () => setTimeout(() => { if (!S.nodo.contains(document.activeElement)) S.foco = null; }, 0));
       }
       const vuelve = S.foco;
