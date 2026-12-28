@@ -5,8 +5,24 @@
 set -eu
 
 SHARE="${SCROLLBUILDER_SHARE:-/usr/share/scrollbuilder}"
+# The PATH a new terminal starts from: install.sh prints commands that work there, not only here.
+SCROLLBUILDER_PATH="${SCROLLBUILDER_PATH:-$PATH}"
 PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}"
-export PATH
+
+# With nvm, only ~/.bashrc adds Claude Code to the PATH, and the menu does not read it. Look for the
+# file instead of running the profile: the newest version that has it, with the node it needs.
+nvm_claude() {
+  for d in "${NVM_DIR:-$HOME/.nvm}" "${XDG_CONFIG_HOME:-$HOME/.config}/nvm"; do
+    for f in "$d"/versions/node/*/bin/claude; do
+      if [ -x "$f" ] && [ -x "${f%/*}/node" ]; then printf '%s\n' "${f%/*}"; fi
+    done
+  done | sort -V | tail -n 1
+}
+if ! command -v claude > /dev/null 2>&1; then
+  nvm_bin="$(nvm_claude)"
+  PATH="$PATH${nvm_bin:+:$nvm_bin}"
+fi
+export PATH SCROLLBUILDER_PATH
 config="${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"
 bin="${UV_TOOL_BIN_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}/bandeja"
 
@@ -73,6 +89,7 @@ in_terminal() {
 serve_here() {
   printf 'Scroll Builder runs while this window is open.\n'
   (wait_up 60 && open_app) &
+  unset SCROLLBUILDER_PATH
   exec "$bin" serve
 }
 
