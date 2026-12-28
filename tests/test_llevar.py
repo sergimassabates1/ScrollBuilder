@@ -13,6 +13,7 @@ from test_runner import FAKE, _llamadas
 from bandeja import llevar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
+from bandeja.extensiones import GASTOS_SUELTOS
 from bandeja.runner import Runner
 from bandeja.store import Store
 
@@ -126,6 +127,23 @@ def test_material_largo_conserva_el_principio_y_el_final() -> None:
     m = llevar.material(hablado)
     assert len(m) < llevar.MATERIAL_MAX + 100
     assert "el objetivo" in m and m.endswith("Persona: fin\n</conversacion>")
+
+
+def test_un_intento_cortado_cuenta_en_el_consumo(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_USO_Y_CUELGA", "1")
+    runs = tmp_path_factory.mktemp("estado") / "runs"
+    cfg = config(tmp_path).model_copy(update={"runs": runs})
+    store = Store(tmp_path / "t.db")
+    runner = Runner(store, cfg, tmp_path, str(FAKE))
+
+    assert asyncio.run(runner.resumir("texto", "sistema", "demo", espera_s=3)) is None
+    (gasto,) = [d["data"] for d in store.list(GASTOS_SUELTOS)]
+    assert gasto["scope"] == "demo"
+    assert gasto["tokens"] == {  # el del falso al empezar más el que se quedó a medias
+        "claude-sonnet-5-5": {"input": 45, "output": 2, "cacheRead": 1000, "cacheWrite": 110}
+    }
 
 
 def test_resumir_va_sin_herramientas_y_espera_su_plaza(

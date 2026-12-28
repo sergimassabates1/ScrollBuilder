@@ -386,6 +386,27 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.trasAhoraNo = await p.locator(".bv-post").count();
   }
 
+  if (caso === "logotarde") { // el logo llega cuando ya está en el Feed
+    await abrirTienda("blog");
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    await p.locator(principal).click();
+    const post = '.bv-post[data-post="marca"]';
+    await p.locator(post).waitFor();
+    out.alEntrar = await p.locator(`${post} img.bv-logo`).count();
+    await foto("feed-sin-logo");
+    const si = p.locator(`${post} button`, { hasText: "Sí, es esta" });
+    await si.focus();
+    await p.locator(`${post} img.bv-logo`).waitFor();
+    out.pintado = await p.locator(`${post} img.bv-logo`).evaluate((n) => n.complete || n.decode().then(() => true));
+    out.foco = await si.evaluate((n) => n === document.activeElement);
+    await foto("feed-con-logo");
+    let consultas = 0; // con el logo puesto, ya no se pregunta más
+    p.on("request", (r) => { if (r.url().includes("/api/bienvenida?scope=")) consultas++; });
+    await p.waitForTimeout(2500);
+    out.consultas = consultas;
+  }
+
   if (caso === "vacio") {
     out.tituloInicio = await titulo();
     await foto("sin-proyectos-1");

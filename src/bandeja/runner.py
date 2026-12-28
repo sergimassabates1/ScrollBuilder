@@ -690,6 +690,44 @@ class Uso:
         return out
 
 
+async def preguntar_contando(
+    argv: list[str],
+    entrada: bytes,
+    env: dict[str, str],
+    espera_s: float | None,
+    apuntar: Callable[[dict[str, dict[str, int]]], None],
+    medida: dict[str, Any] | None = None,
+) -> str | None:
+    """`titulos.preguntar` que apunta los tokens de todo intento, acabe o no.
+
+    Con `result`, los suyos. Si se corta antes (tarda demasiado, se cancela o el proceso muere),
+    los vistos en el directo: la entrada es la buena y la salida se queda corta. Si se corta
+    antes de que el modelo empiece a contestar, no hay nada que apuntar."""
+    uso = Uso()
+    total: dict[str, dict[str, int]] = {}
+
+    def ver(ev: dict[str, Any]) -> None:
+        tipo = ev.get("type")
+        if tipo == "result":
+            total.update(_tokens(ev.get("modelUsage") or {}))
+        elif tipo == "assistant":
+            uso.ver(ev.get("message"))
+        elif tipo == "stream_event":
+            se = ev.get("event") or {}
+            if se.get("type") == "message_start":
+                uso.abre(se.get("message"))
+            elif se.get("type") == "message_delta":
+                uso.delta(se.get("usage"))
+
+    if "--include-partial-messages" not in argv:  # sin esto, un corte no deja ni la entrada
+        argv = [*argv[:2], "--include-partial-messages", *argv[2:]]  # tras `claude -p`
+    try:
+        return await titulos.preguntar(argv, entrada, env, espera_s, medida=medida, al_evento=ver)
+    finally:
+        if tokens := total or uso.tokens():
+            apuntar(tokens)
+
+
 def _tareas_fondo(tareas: Any) -> list[dict[str, str]]:
     """Las tareas de fondo vivas de un `background_tasks_changed`: id, tipo y qué hacen."""
     if not isinstance(tareas, list):
@@ -1928,14 +1966,13 @@ class Runner:
             env.pop("BANDEJA_SCOPE", None)
             self.cfg.adjuntos.mkdir(parents=True, exist_ok=True, mode=0o700)
 
-            def apuntar(resultado: dict[str, Any]) -> None:
-                tokens = _tokens(resultado.get("modelUsage") or {})
-                if scope and tokens:
+            def apuntar(tokens: dict[str, dict[str, int]]) -> None:
+                if scope:
                     gasto = {"scope": scope, "createdAt": ahora_iso(), "tokens": tokens}
                     self.store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
 
             entrada = mensaje_stdin(str(uuid.uuid4()), texto)
-            return await titulos.preguntar(argv, entrada, env, espera_s, medida, al_acabar=apuntar)
+            return await preguntar_contando(argv, entrada, env, espera_s, apuntar, medida)
         finally:
             self._plazas_en_uso -= 1
             self._plazas.release()
