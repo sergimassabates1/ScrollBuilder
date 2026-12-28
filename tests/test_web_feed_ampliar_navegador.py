@@ -21,7 +21,7 @@ from bandeja.store import Store
 from bandeja.visuales import Visuales
 
 pytestmark = requiere_playwright
-CLASES = ["html", "pdf", "video", "imagen", "mini"]
+CLASES = ["html", "pdf", "video", "imagen", "mini", "accion"]
 HTML = "<!doctype html><meta name=viewport content='width=device-width'><h1>Informe</h1>" + (
     "<p>Una línea del informe que hay que leer entera.</p>" * 60
 )
@@ -35,6 +35,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     (fuentes / "html.html").write_text(HTML)
     (fuentes / "pdf.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
     (fuentes / "video.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    (fuentes / "accion.html").write_text(HTML)
     png(fuentes / "imagen.png", 1)
     png(fuentes / "mini.png", 2)
     almacen = Visuales(tmp / "v", [fuentes])
@@ -46,6 +47,12 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         pregunta: dict[str, Any] = {"question": f"Mira {sid}", "header": "Aviso"}
         if sid == "mini":  # la imagen que solo acompaña a una decisión
             pregunta["options"] = [{"label": "Sí (Recomendada)"}, {"label": "No"}]
+        elif sid == "accion":  # «Acción en tu PC»: su adjunto sale con «Ver más»
+            pregunta |= {
+                "bloqueoPc": True,
+                "pasos": [{"texto": "Abre el informe", "comando": ""}],
+                "options": [{"label": "Hecho"}, {"label": "Ahora no"}],
+            }
         else:
             pregunta["informativo"] = True
         pasos = [{"id": f"v-{sid}", "visual": ficha}, {"id": f"t-{sid}", "pregunta": [pregunta]}]
@@ -63,7 +70,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 def test_el_icono_abre_a_pantalla_completa(res: dict[str, Any], ancho: str, clase: str) -> None:
     visto = res[ancho][clase]
     assert visto["dentro"]  # el icono se ve entero dentro de su recuadro
-    assert visto["abre"] == ("imagen" if clase == "mini" else clase)
+    assert visto["abre"] == {"mini": "imagen", "accion": "html"}.get(clase, clase)
     assert visto["llena"]
     assert visto["cierra"]  # atrás lo cierra y se sigue en el Feed
 
