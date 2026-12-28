@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
+- **Al dictar, el texto cambia menos mientras hablas y se corrige antes de parar.** Cada pasada en vivo oye también los 6 segundos anteriores, y lo que el equipo ya ha repasado sustituye a lo escrito en cuanto está, sin esperar al final. Medido con 12 dictados en español: 14 palabras cambiadas a la vista de cada 100 (antes, 23) y el texto sale 0,2 s más tarde. Lo que corriges a mano no se toca.
 - **Tus proyectos caben en una línea, encima de donde escribes:** los tres que has usado hace menos, «Ver más» (el resto, «Sin proyecto» y añadir una carpeta) y «+». También en una conversación empezada: toca otro proyecto y se abre una nueva en él, con lo que estabas escribiendo.
 - **En la bienvenida eliges la carpeta de tu proyecto pulsándola, o creas una poniéndole nombre,** sin escribir la ruta (que sigue estando). Un nombre suelto ya no llega al permiso para fallar después.
 - **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
