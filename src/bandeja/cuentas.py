@@ -8,9 +8,9 @@ Quién hace qué:
 - El **servicio de cuentas** (`Config.cuentas_url`; vacío = apagado) comprueba quién eres.
 - **Esta bandeja** decide si abre: compara la cuenta que vuelve con la que la vinculó. Se vincula
   desde Ajustes → Cuenta, con la sesión abierta.
-- En un **dispositivo nuevo** pide además la contraseña una vez (`pedirPassword`, encendido de
-  serie). Quien entra aquí ejecuta órdenes en el equipo: así, ni un correo robado ni un fallo del
-  servicio bastan para entrar.
+- En un **dispositivo nuevo** puede pedir además la contraseña una vez (`pedirPassword`, apagado de
+  serie). Quien entra aquí ejecuta órdenes en el equipo: encendido, ni un correo robado ni un fallo
+  del servicio bastan para entrar. Quien vinculó cuando venía encendido lo conserva.
 
 Al vincular (ADR-046), si el servicio ofrece túnel, la bandeja queda además accesible desde fuera
 sin montar nada: `pedir_tunel` trae la dirección y `Acceso.abrir_solo` la arranca.
@@ -139,6 +139,17 @@ class Cuentas:
         # Una vinculación con otro servicio no vale en este.
         ok = isinstance(d, dict) and d.get("servicio") == self.servicio and d.get("llave")
         return d if ok else {}
+
+    def _pedia_password(self) -> bool:
+        """Lo elegido en la vinculación que haya, aunque sea con otro servicio: cambiar de servicio
+        no quita una protección. Sin ninguna, apagado."""
+        try:
+            d = json.loads(self.ruta.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError):
+            return True
+        return not isinstance(d, dict) or d.get("pedirPassword", True) is not False
 
     def _guardar(self, d: dict[str, Any]) -> None:
         self.ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -299,7 +310,7 @@ class Cuentas:
                 "equipo": r.get("equipo"),
                 "nombre": nombre,
                 "llave": r["llave"],
-                "pedirPassword": previa.get("pedirPassword", True),
+                "pedirPassword": self._pedia_password(),
             }
         )
         if previa:  # se vinculó otra vez: la entrada vieja sobra en la lista de equipos
