@@ -2011,7 +2011,8 @@ a.vis-medio{cursor:pointer}
 .pq-post[data-estado="pendiente"] .pq-estado{display:none}
 .pq-post .pq-q{display:flex;flex-direction:column;gap:8px;margin:0}
 .pq-post .pq-t{margin:0;font-weight:600;font-size:var(--letra-3);line-height:1.35}
-.pq-post-texto{margin:0;font-size:var(--letra-2);line-height:1.45;color:var(--text);overflow-wrap:anywhere}
+.pq-post-texto{margin:0;font-size:var(--letra-2);line-height:1.45;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
+.pq-creado>.btn{align-self:flex-start;min-height:44px}
 .pq-post-tareas{display:flex;flex-wrap:wrap;gap:4px 12px}
 .pq-post .pq-adj-grande{display:flex;width:100%;max-height:230px;border-radius:var(--radio-control)}
 .pq-post .pq-adj-grande.pq-img{display:block}
