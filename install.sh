@@ -114,7 +114,8 @@ check_git() {
     hint="xcode-select --install"
   elif has apt-get; then
     hint="sudo apt-get install git"
-    install="${root}apt-get -qq update && ${root}apt-get -qq install -y git"
+    # A broken third-party repository makes `update` fail: still try. Wait if apt is busy.
+    install="${root}apt-get -qq update; ${root}apt-get -qq install -y -o DPkg::Lock::Timeout=120 git"
   elif has dnf; then
     hint="sudo dnf install git"
     install="${root}dnf -q install -y git"
@@ -223,7 +224,10 @@ offer_claude() {
   console="$(claude_login) --console"
   say "$(both "Paying per use with the API instead of a plan? Say n, then run: $console" "¿Usas la API (pago por uso) en vez de un plan? Di n y ejecuta: $console")"
   ask "$(both "Open Claude Code's sign-in now?" "¿Abrir ahora el inicio de sesión de Claude Code?")" || return 0
+  # Ctrl+C here leaves the sign-in for later, not the whole setup.
+  trap : INT
   claude auth login < /dev/tty || true
+  trap - INT
 }
 
 check_claude() {
@@ -517,6 +521,7 @@ pending() {
   fi
   if [ "$CLAUDE" != ok ]; then
     say "  $n. $LOGIN"
+    ! has_tty || say "     $(both "(API instead of a plan: add --console)" "(con la API en vez de un plan: añade --console)")"
     n=$((n + 1))
   fi
   say "  $n. $1 init${SETUP:+ --desde-movil $SETUP}"

@@ -556,6 +556,7 @@ def _sin_git_ni_claude(equipo: Equipo) -> None:
     git = "#!/bin/sh\\n" + 'echo "x refs/tags/v0.10.0"'
     equipo.falso(
         "apt-get",
+        f'[ "$2" != update ] || exit 100\n'  # un repositorio ajeno roto
         f"[ \"$2\" != install ] || {{ printf '%b\\n' '{git}' > '{equipo.bin}/git'; "
         f"chmod +x '{equipo.bin}/git'; }}\n",
     )
@@ -579,7 +580,7 @@ def test_lo_que_falta_se_instala_con_permiso_y_llega_a_init(equipo: Equipo) -> N
     _sin_git_ni_claude(equipo)
     salida = _en_terminal(equipo, "\n\n\n\n\n")  # git, dictado, Claude Code, sesión
     llamadas = equipo.llamadas()
-    assert "sudo apt-get -qq install -y git" in llamadas
+    assert "sudo apt-get -qq install -y -o DPkg::Lock::Timeout=120 git" in llamadas
     assert "claude.ai/install.sh" in llamadas
     assert llamadas.index("claude auth login") < llamadas.index("bandeja init")
     assert "To finish the setup" not in salida
@@ -597,6 +598,17 @@ def test_decir_que_no_deja_la_orden_para_copiar(equipo: Equipo, teclas: str, que
     assert "To finish the setup" in salida and queda in salida.split("To finish the setup")[1]
     assert "claude auth login\n" not in equipo.llamadas()
     assert "bandeja init" not in equipo.llamadas()
+
+
+def test_ctrl_c_en_el_inicio_de_sesion_dice_lo_que_queda(equipo: Equipo) -> None:
+    """Si cortar el inicio de sesión mata el instalador y no dice cómo terminar."""
+    _sin_git_ni_claude(equipo)
+    falso = equipo.home / "claude.falso"
+    falso.write_text(
+        falso.read_text().replace(': > "$HOME/sesion"', "{ kill -INT $PPID; exit 130; }")
+    )
+    salida = _en_terminal(equipo, "\n\n\n\n\n")
+    assert "claude auth login" in salida.split("To finish the setup")[1]
 
 
 def test_sin_permiso_o_sin_terminal_no_se_instala_nada(equipo: Equipo) -> None:
