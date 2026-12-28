@@ -63,7 +63,7 @@ def entrada(
 ) -> dict[str, Any]:
     """Valida y normaliza una entrada del historial. `ValueError` si algo no cuadra."""
     if status not in ESTADOS:
-        raise ValueError(f"estado desconocido: {status!r}")
+        raise ValueError(i18n.t("estado desconocido: {0}").format(repr(status)))
     if fuente not in FUENTES:
         raise ValueError(f"fuente desconocida: {fuente!r}")
     momento = _con_zona(at, "at")
