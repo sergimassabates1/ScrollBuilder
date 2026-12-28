@@ -11,10 +11,11 @@ jobs:
   sonda:
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
-        label: [macos-latest, macos-15, macos-15-intel]
-    name: ${{ matrix.label }}
+        label: [macos-latest, macos-26, macos-15, macos-15-intel]
+        rep: [1, 2, 3, 4]
+    name: ${{ matrix.label }} #${{ matrix.rep }}
     runs-on: ${{ matrix.label }}
     steps:
       - run: sw_vers && uname -m
