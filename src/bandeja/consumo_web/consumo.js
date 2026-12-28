@@ -17,9 +17,9 @@
     return pedido;
   }
   BandejaExt.vista("consumo", {
+    montada: () => nodo.isConnected, // un repintado no saca el nodo de la página: el foco se queda donde estaba
     montar(donde) {
-      if (!donde) return;
-      donde.replaceWith(nodo);
+      if (donde) donde.replaceWith(nodo);
       if (pieza) { pieza.montar(); return; }
       graficos().then((c) => {
         if (!c) return;

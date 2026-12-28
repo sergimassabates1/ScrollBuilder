@@ -101,6 +101,7 @@ from bandeja.cuentas import Cuentas
 from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
+from bandeja.llamada import sin_arrancar
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -708,6 +709,7 @@ def crear_app(
         web, mapa = web_actual()
         desde = request.query_params.get("desde", "")
         previo = webs_vistas.get(desde)
+        encargos = await asyncio.to_thread(sin_arrancar.para_web, store)
         return JSONResponse(
             {
                 "usuario": usuario,
@@ -733,6 +735,8 @@ def crear_app(
                 "idioma": i18n.idioma(),
                 "vistas": registro_.vistas(),  # las pestañas de las extensiones
                 "logo": registro_.logo(),  # el logo de la barra lateral, si una extensión lo da
+                # Encargos por voz cortados antes de empezar: el aviso con «Lanzarlo».
+                **({"sinArrancar": encargos} if encargos else {}),
             }
         )
 
@@ -843,7 +847,7 @@ def crear_app(
     def _version(body: dict[str, Any]) -> int:
         v = body.get("if_version")
         if not isinstance(v, int) or isinstance(v, bool):
-            raise ValueError("falta if_version")
+            raise ValueError(i18n.t("falta if_version"))
         return v
 
     @protegido(escribe=True)
@@ -871,6 +875,25 @@ def crear_app(
         )
         _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
         return JSONResponse({"run": _run(rid)})
+
+    @protegido(escribe=True)
+    async def lanzar_encargo(request: Request) -> Response:
+        rid = await sin_arrancar.lanzar(
+            store,
+            runner,
+            request.path_params["id"],
+            owner_de=cfg.owner_de,
+            nota=nota_tarea,
+            ahora=_ahora(),
+        )
+        if rid is not None:
+            _mostrar_run(rid)
+        return JSONResponse({"run": _run(rid) if rid is not None else None})
+
+    @protegido(escribe=True)
+    async def descartar_encargo(request: Request) -> Response:
+        sin_arrancar.descartar(store, request.path_params["id"], _ahora())
+        return JSONResponse({})
 
     @protegido(escribe=True)
     async def tu_decides(request: Request) -> Response:
@@ -964,7 +987,7 @@ def crear_app(
         body = await _json(request)
         cambios = body.get("cambios")
         if not isinstance(cambios, dict):
-            raise ValueError("falta cambios")
+            raise ValueError(i18n.t("falta cambios"))
         previo = store.get("tasks", request.path_params["id"])
         if previo and cambios.get("status") == "done" and not registro_.sigue_git():
             antes = previo["data"]
@@ -2090,6 +2113,8 @@ def crear_app(
         Route("/api/tareas/{id}", editar_tarea, methods=["PATCH"]),
         Route("/api/tareas/{id}/responder", responder, methods=["POST"]),
         Route("/api/tareas/{id}/tu-decides", tu_decides, methods=["POST"]),
+        Route("/api/encargos/{id}/lanzar", lanzar_encargo, methods=["POST"]),
+        Route("/api/encargos/{id}/descartar", descartar_encargo, methods=["POST"]),
         Route("/api/tareas/{id}/posponer", posponer, methods=["POST"]),
         Route("/api/tareas/{id}/algun-dia", algun_dia, methods=["POST"]),
         Route("/api/sesiones", sesiones),

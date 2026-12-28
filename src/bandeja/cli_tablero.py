@@ -631,7 +631,7 @@ def _config_y_registro() -> tuple[Any, Any] | None:
 def _github(store: Store) -> Any:
     leido = _config_y_registro()
     if leido is None:
-        raise ValueError("no se puede leer la configuración")
+        raise ValueError(i18n.t("no se puede leer la configuración"))
     if leido[1].sigue_git():
         raise ValueError("el GitHub de las tareas ya lo lee una extensión")
     return {"actualizadas": git_tareas.actualizar(leido[0], store, datetime.now(UTC))}
