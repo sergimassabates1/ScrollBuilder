@@ -18,8 +18,8 @@ const PROYECTOS=[/*id*/"proyectos",/*id*/"objetivos"];
 const proyectos=ids=>PROYECTOS.find(id=>ids.has(id));
 /* «Más»: arriba lo de cada día (y lo que no esté en la barra); debajo, «Avanzado», con todo lo demás en este orden. Lo que la
    lista no nombra (una vista de extensión o un plugin) va al final de «Avanzado»: ninguna se pierde. */
-const PRINCIPAL="Más", AVANZADO="Avanzado";
-const ORDEN_AVANZADO=["directo","todas","consumo","autonomia","reportes","terminal","integraciones","plugins","aprendizajes","personas","entregables","finanzas"];
+const PRINCIPAL="Más", AVANZADO="Avanzado", PLUGINS="Plugins";
+const ORDEN_AVANZADO=["directo","todas","consumo","autonomia","reportes","terminal","integraciones","aprendizajes","personas","entregables","finanzas"];
 /* La nota fija bajo una entrada: el servidor impone que la terminal solo se abra por Tailscale; aquí solo se dice. */
 const NOTAS={terminal:"La terminal solo se abre por Tailscale"};
 
@@ -43,7 +43,11 @@ function distribuir(vistas,ocultas,espacio,modo){
   const avanzado=resto.filter(v=>!principal.includes(v)).sort((a,b)=>sitio(a)-sitio(b));
   const grupos=[];
   if(principal.length) grupos.push({titulo:PRINCIPAL,vistas:principal.map(etiqueta)});
-  if(avanzado.length) grupos.push({titulo:AVANZADO,vistas:avanzado});
+  /* El gestor y cada plugin instalado, juntos, al final. */
+  const gestor=avanzado.filter(v=>v[0]==="plugins"), suyos=avanzado.filter(v=>v[0].startsWith("p-"));
+  const plugins=[...gestor,...suyos], tecnico=avanzado.filter(v=>!plugins.includes(v));
+  if(tecnico.length) grupos.push({titulo:AVANZADO,vistas:tecnico});
+  if(plugins.length) grupos.push({titulo:PLUGINS,vistas:plugins});
   return {barra,grupos,enMas:new Set(resto.map(v=>v[0]))};
 }
 
