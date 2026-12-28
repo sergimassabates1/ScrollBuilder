@@ -1,5 +1,6 @@
 // El aviso de un encargo por voz que no llegó a empezar. Uso: node encargo_sin_empezar_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,7 +56,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.apiladoEscritorio = await conVersion(p, "avisos-escritorio");
   await p.click(".version-nueva .vn-x");
   // Una consulta pedida antes de pulsar «Lanzarlo» contesta después: trae el encargo aún pendiente.
-  await p.unroute("**/api/yo?*");
+  await quitar(p, "**/api/yo?*");
   let soltar, pedida;
   const retenida = new Promise((r) => { soltar = r; });
   const yaPedida = new Promise((r) => { pedida = r; });
@@ -76,7 +77,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await llega;
   await dormir(500);
   out.trasAtrasada = await p.locator(".encargo-aviso").count();
-  await p.unroute("**/api/yo?*");
+  await quitar(p, "**/api/yo?*");
   await p.reload();
   await p.waitForSelector('[data-view="chat"]', { timeout: 10000 });
   await dormir(1500);
