@@ -3,6 +3,7 @@
 // <url> <carpeta de capturas>. Última línea: JSON. Hay dos conversaciones, «Conversación A» y «Conversación B».
 // El envío se retiene hasta que la B está abierta. El mensaje es de la A: no debe salir en la B.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,7 +41,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(1500);
   const out = { enB: await turnos(), textareaB: await p.inputValue(".c-componer textarea") };
   await p.screenshot({ path: `${carpeta}/envio-cambio-conversacion-b.png` });
-  await p.unroute("**/api/sesiones/*/mensajes");
+  await quitar(p, "**/api/sesiones/*/mensajes");
   await abrir("Conversación A");
   out.enA = await turnos();
   out.errores = errores;

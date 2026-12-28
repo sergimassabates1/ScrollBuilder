@@ -1,6 +1,7 @@
 // La primera vez que se dicta, con el modelo aún bajándose: se espera con el audio y el texto llega solo.
 // Uso: node voz_primera_vez_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = process.argv.slice(3);
 
 (async () => {
@@ -30,7 +31,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.route("**/api/voz/config", (route) => route.abort());
   await p.locator(".pend-fila", { hasText: "al volver la conexión" }).waitFor({ timeout: 8000 });
   out.tiraSinPc = await p.locator(".pend-fila").first().innerText();
-  await p.unroute("**/api/voz/config");
+  await quitar(p, "**/api/voz/config");
   await p.waitForTimeout(700);
   out.libre = await p.evaluate(() => document.querySelector(".c-componer .voz-caja").dataset.voz === "reposo" && !document.querySelector(".c-componer .voz-btn").disabled);
   await p.screenshot({ path: `${carpeta}/voz-primera-vez.png` });
