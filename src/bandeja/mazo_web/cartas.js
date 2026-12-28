@@ -517,7 +517,10 @@
       const v = { c, firma: firmaPost(c) };
       const pasos = c.pasos || [];
       const multiPaso = pasos.length > 1 || pasos.some((p) => p.multi);
-      const medios = P.mediosDePost(c);
+      // Dos opciones en columnas, cada una con su imagen: las dos imágenes, cada una encima de la suya (se abren en grande).
+      const deOpciones = P.enDosColumnas(c) && !(c.medios || []).filter(Boolean).length ? pasos[0].opciones.map((o) => P.medioDe({ clase: "imagen", id: o.imagen, titulo: o.label })) : [];
+      const parejas = deOpciones.length === 2 && deOpciones.every(Boolean);
+      const medios = parejas ? deOpciones : P.mediosDePost(c);
       const proyecto = c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope);
       // el título es la decisión; el nombre de la cosa («Envío de prueba») baja a la línea de arriba, para reconocerla
       const { titulo: decision, nombre } = P.tituloDePost(c);
@@ -546,6 +549,7 @@
       const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
       const metas = metasDom(c);
       const portadas = medios.length ? portadasDom(c, medios) : null;
+      if (parejas) portadas.classList.add("parejas");
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
@@ -589,7 +593,11 @@
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
-      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, comentar, vivo);
+      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Una pregunta no los tiene: los suyos van
+      // arriba, junto al «⋯», y la publicación no gasta una fila más.
+      const arriba = c.tipo === "pregunta";
+      if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
+      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
       const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho

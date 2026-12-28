@@ -471,7 +471,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
-.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 32px) / var(--ar))} /* 32 px: los márgenes */
+.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
@@ -624,3 +624,35 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-op-t>.pz-rec{margin-left:auto}
 .cj-rec-linea .pz-rec{font-size:var(--letra-1)}
 .cj-rec-linea .pz-rec::before{content:"★ ";font-size:inherit}
+
+/* ==== el hilo (DESIGN.md §5, «El Feed»): el logo en su columna y todo lo demás a su derecha, en la misma línea ==== */
+.cj-post{margin:0 -16px;padding:var(--e3) 16px var(--e2) 60px;gap:6px} /* 60 = margen 16 + logo 32 + aire 12; la línea va de lado a lado */
+.cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){padding-top:var(--e2)}
+.cj-post-av{position:absolute;left:16px;top:var(--e3)}
+.cj-feed-lista>.cj-post:nth-child(1 of :not(.sale))>.cj-post-cab>.cj-post-av{top:var(--e2)}
+.cj-post-cab{gap:var(--e2);min-height:20px}
+.cj-post-der{gap:0}
+.cj-post-der>.cj-prio{margin-right:var(--e1)}
+/* comentar y «abrir en vivo» arriba: se ven de 32 px y el dedo alcanza 44, sin alargar la cabecera */
+.cj-post .cj-post-der>.cj-comentar,.cj-post .cj-post-der>.cj-vivo{position:relative;flex:none;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;margin:-12px 0;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font-size:0}
+.cj-post .cj-post-der>.cj-comentar.con{color:var(--accent)}
+.cj-post .cj-post-der>.cj-comentar>span,.cj-post .cj-post-der>.cj-comentar>small{display:none}
+.cj-post .cj-post-der>.cj-vivo::after{content:none}
+@media (hover:hover){.cj-post .cj-post-der>.cj-comentar:hover,.cj-post .cj-post-der>.cj-vivo:hover{background:var(--hover)}}
+.cj-post-cab>.cj-menu{margin:-12px -4px -12px 0;padding-right:0}
+.cj-post-pie{margin-bottom:-4px}
+/* dos opciones en columnas: el efecto en hasta 3 líneas y la ★ sin comerse el ancho */
+.cj-post .cj-resp.dos .cj-op{padding:6px 8px}
+.cj-post .cj-resp.dos .cj-op.rec{padding-right:22px}
+.cj-post .cj-resp.dos .cj-op .pz-rec{right:6px}
+.cj-post:not(.abierto,.apretado,.muy-apretado) .cj-resp.dos .cj-op-t small{-webkit-line-clamp:3}
+/* dos imágenes, una por opción y alineadas con ella */
+.cj-post>.cj-portadas.parejas{flex:0 0 auto;height:96px;min-height:0}
+.cj-post>.cj-portadas.parejas .cj-portada{flex:1 1 0}
+.cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */
+/* en el ordenador, sitio libre a la derecha del Feed para «Tus proyectos» (`--cj-lado` lo ajusta quien lo pinte) */
+@media (min-width:1100px){
+  .cj.cj-vista.modo-feed{--cj-lado:320px;padding-right:calc(24px + var(--cj-lado))}
+  .app .cj .cj-post .cj-hoja{right:var(--cj-lado)}
+  .app .cj .cj-feed-aviso{right:calc(12px + var(--cj-lado))}
+}
