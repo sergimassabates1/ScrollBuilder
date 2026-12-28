@@ -136,6 +136,12 @@ Toda la app tiene que verse premium: limpia, con aire y de una sola pieza. Estas
   - **Colores de estado en texto pequeño:** «en marcha» en `#1f7a4d` (oscuro `#5cc08d`) y aviso (parado, tarde, desvío) en `#a65300` (oscuro `#e9a04e`). Motivo: contraste. El `--ok` de la app en claro (`#3d9f6f`) se queda en 3,3:1 sobre blanco, por debajo del 4,5:1 (AA) que pide el texto de 13 px; `#1f7a4d` da 5,3:1 y `#a65300`, 5,4:1. Son para texto pequeño de un HTML aislado; dentro de la app siguen los tokens de la sección 3.
   - **Letra de un HTML aislado:** no puede pedir `web/fonts/` y **no incrusta Inter**: declara `Inter, system-ui, …`, así que sale Inter si el equipo la tiene instalada y la del sistema si no. Las medidas se comprueban con la del sistema.
 
+- **Proyecto nuevo (`proyecto-nuevo.js`, `.pn`):** pantalla completa sobre `--bg`, una columna de 560 px como mucho (centrada en escritorio). Arriba, ✕, «Proyecto nuevo» en un cuadro de 1 px y, con borrador, «Descartar» (pide un segundo toque). Abajo, siempre la caja de dictado del chat (1 px, radio 16, micro y enviar) y, desde el paso 2, la carpeta en una línea gris (o el botón «Elegir carpeta») y un solo botón principal de 48 px. Componentes:
+  - **Pregunta en pantalla (`.pn-pregunta`):** 28 px, sola, con una línea de apoyo en `--muted`; en el paso 1 alineada a la izquierda y centrada en alto. La siguiente pregunta, igual y centrada, con sus dos opciones debajo si las tiene. Dos como mucho, de una en una.
+  - **Muestras de color (`.pn-muestras`):** tres cuadros de 64 px (48 en pantallas bajas), radio 16; tocar uno abre el selector de color. Los colores de la marca de la persona solo salen aquí.
+  - **Píldoras de datos (`.pn-pildora`):** `.chip` de 44 px; un supuesto lleva borde discontinuo y la palabra «supuesto». Lo que se puede quitar lleva ✕.
+  - La pantalla cabe sin desplazar; si algo no cabe se desplaza el contenido, nunca la caja ni el botón. Con `prefers-reduced-motion`, sin giro ni fundidos.
+  - La **lista de estado de la espera** (paso 3) llega con la creación de la marca.
 ## 6. Movimiento
 Mínimo y funcional: transiciones de 150-240 ms, sin rebote. **Excepción declarada:** la salida de un post del Feed (§5, «El Feed») encadena dos tramos de 200 ms, unos 400 ms en total. Respeta `prefers-reduced-motion`. El pulso y el «emerger» solo viven en las pocas piezas donde ya están (onda al enviar en el chat y el Mazo de cartas: ver «Estilo del Feed» en el §5) y no se extienden a otras vistas sin cambiar este fichero.
 
