@@ -96,6 +96,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   await pc.click(".side .nav-mas");
   await pc.waitForSelector("#mas-host .mas-fila");
+  await dormir(500);
   await foto(pc, "1280-mas");
 
   if (!vistas.some((v) => v.id === "reunion")) { /* sin el plugin en la config: la entrada se queda y explica cómo encenderlo */
