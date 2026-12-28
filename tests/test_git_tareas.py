@@ -10,7 +10,7 @@ import pytest
 
 from bandeja import cli, git_tareas
 from bandeja.cli_tablero import db_path
-from bandeja.config import cargar_config
+from bandeja.config import cargar_config, guardar_efectiva
 from bandeja.store import Store
 
 AHORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -143,6 +143,23 @@ def test_con_copia_desplegada_no_se_cierra_hasta_que_lo_tiene(
     codigo, error = _cerrar(capsys)
     assert codigo == 2 and "no desplegado" in error
     _git(copia, "merge", "-q", "origin/feat/t-1-cambio")
+    assert _cerrar(capsys)[0] == 0
+
+
+def test_una_sesion_ve_lo_mismo_que_el_servidor_sin_copia_desplegada(
+    instalacion: tuple[Path, str, Store],
+    gh: GitHub,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Las sesiones leen la config efectiva (JSON): sin `despliegue`, lo fusionado salía «sin
+    desplegar» y no se podía cerrar."""
+    conf, sha, store = instalacion
+    efectiva = guardar_efectiva(cargar_config(conf), conf.parent / "config-efectiva.json")
+    monkeypatch.setenv("BANDEJA_CONFIG", str(efectiva))
+    gh.pr(sha, "MERGED")
+    git_tareas.actualizar(cargar_config(), store, AHORA)
+    assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "integrado"  # type: ignore[index]
     assert _cerrar(capsys)[0] == 0
 
 
