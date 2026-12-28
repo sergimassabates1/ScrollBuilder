@@ -58,7 +58,7 @@ def _probar(
     otro = {"nombre": "Tienda", "idea": "La tienda", "origen": "cero", "tipo": "empresa"}
     proyecto_nuevo.crear(store, cfg, ruta, otro)  # para que haya a qué unirlo
     primero = leido(nombre=nombre, idea=idea, colores=COLORES)
-    modelo = Modelo(store, [primero, leido(objetivos=metas), None, leido()])
+    modelo = Modelo(store, [primero, leido(objetivos=metas), None, leido(idea=idea)])
     try:
         with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
             res = guion(
@@ -135,8 +135,14 @@ def test_creado_a_medias_se_dice_y_se_puede_abrir(
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
 
-    def roto(*_: Any) -> None:
-        raise OSError("disco lleno")
+    bueno = Borrador._objetivos
+    intentos: list[int] = []
+
+    def roto(*args: Any) -> None:
+        intentos.append(1)
+        if len(intentos) < 3:  # al crear y al primer reintento
+            raise OSError("disco lleno")
+        bueno(*args)
 
     monkeypatch.setattr(Borrador, "_objetivos", roto)
     dicho = leido(nombre="Taller Norte", idea="Bicis", objetivos=["tener web"], colores=COLORES)
@@ -152,6 +158,8 @@ def test_creado_a_medias_se_dice_y_se_puede_abrir(
     assert res["errores"] == [] and res["cabe"]
     assert "ya está creado" in res["dicho"] and "los objetivos" in res["dicho"]
     assert "tener web" in res["dicho"] and res["elegido"] == "Taller Norte"
+    assert "Sigue sin poder guardarse." in res["sigue"] and "tener web" in res["sigue"]
+    assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == ["tener web"]
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])
@@ -203,3 +211,23 @@ def test_nada_sin_leer_o_sin_enviar_se_pierde_al_crear(
     assert res["cabe"] and res["crear"] == 0
     assert res["elegido"] == "Faro" and res["siguiente"] == ""
     assert store.list(objetivos.COLECCION) == []
+
+
+@pytest.mark.parametrize(
+    ("modo", "nombre"), [("vuelo", "Marea"), ("perdida", "Faro"), ("perdida-recarga", "Faro")]
+)
+def test_crear_espera_los_cambios_y_no_se_pierde_la_respuesta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, modo: str, nombre: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    modelo = Modelo(store, [leido(nombre="Faro", idea="Un boletín", colores=COLORES)])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=["390", "light", "es", modo],
+        )
+    assert res["errores"] == [] and res["elegido"] == nombre
+    assert [s.name for s in cfg.scopes.values()] == [nombre]

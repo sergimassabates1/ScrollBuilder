@@ -69,6 +69,35 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     console.log(JSON.stringify(out));
     return;
   }
+  if (modo === "vuelo") { // renombrar y pulsar «Crear» antes de que el cambio llegue
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.route("**/api/proyecto-nuevo/cambiar", async (r) => { await new Promise((ok) => setTimeout(ok, 900)); await r.continue(); });
+    await p.click(".pn-nombre");
+    await p.fill("input.pn-editar", "Marea");
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: /Marea|Faro/ }).waitFor();
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "perdida" || modo === "perdida-recarga") { // «Crear» se hace, pero la respuesta no llega
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn-error");
+    out.dicho = await p.locator(".pn-error").innerText();
+    if (modo === "perdida") await p.click(".pn-crear"); else await p.reload();
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Faro" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "pendiente") { // escrito sin enviar, y Claude que no contesta
     await enviar("Faro, un boletín");
     await p.waitForSelector(".pn-nombre");
@@ -98,7 +127,12 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     out.dicho = await p.locator(".pn-dentro").innerText();
     out.cabe = await cabe(".pn-crear");
     await foto("2f-a-medias");
-    await p.click('[data-f="abrir"]');
+    await p.click('[data-f="completar"]'); // sigue roto: se dice y no se pierde
+    await p.waitForSelector(".pn-nota");
+    out.sigue = await p.locator(".pn-dentro").innerText();
+    await p.reload(); // y sigue ahí al recargar
+    await p.waitForSelector(".pn-sin-guardar");
+    await p.click('[data-f="completar"]');
     await p.waitForSelector(".pn", { state: "detached" });
     await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);
     out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();

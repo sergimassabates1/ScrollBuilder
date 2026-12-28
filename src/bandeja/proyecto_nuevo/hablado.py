@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field, field_validator
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
-from bandeja.store import Store, VersionConflict
+from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
 
@@ -535,12 +535,18 @@ class Borrador:
             detalle = i18n.t("Se está creando el proyecto. Envíalo después.")
             raise ErrorHttp(409, {"error": "creando", "detalle": detalle})
 
-    def crear(self, sin_lo_pendiente: bool = False) -> dict[str, Any]:
+    def crear(self, sin_lo_pendiente: bool = False, borrador: object = None) -> dict[str, Any]:
         """El proyecto, sus objetivos y sus colores. Se puede repetir si algo falla a medias.
 
-        Con algo contado sin leer no se crea, salvo que la persona diga «Crear sin esto»."""
+        Con algo contado sin leer no se crea, salvo que la persona diga «Crear sin esto».
+        `borrador`: el que se ve en pantalla; si ya se creó, se devuelve su proyecto (la
+        respuesta de la primera vez pudo perderse)."""
         with self._candado:
             d = self._doc()
+            if borrador is not None and (d is None or d["id"] != borrador):
+                if ya := self._hecho_de(borrador):
+                    return {**ya["data"]["respuesta"], "creado": False}
+                d = None  # el de la pantalla ya no está: no se crea otro por él
             if d is None:
                 raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
             if d["porLeer"] and not sin_lo_pendiente:
@@ -570,31 +576,70 @@ class Borrador:
             hecho = proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
             sid = hecho["id"]
             # Con el proyecto ya creado, un fallo en lo de después no lo deshace ni se calla.
-            faltan: list[str] = []
-            for que, paso in (
-                ("objetivos", functools.partial(self._objetivos, sid, f["objetivos"])),
-                ("colores", functools.partial(self._identidad, sid, publico["colores"])),
-            ):
-                try:
-                    paso()
-                except Exception:
-                    log.exception("el proyecto %s se creó, pero faltan sus %s", sid, que)
-                    faltan.append(que)
+            faltan, sin_guardar = self._despues(
+                sid, ["objetivos", "colores"], f["objetivos"], publico["colores"]
+            )
             try:
                 self._gastos_de(sid, d["gastos"])
             except Exception:  # solo cambia a qué proyecto se apunta: no hay nada que rehacer
                 log.exception("no se pudo apuntar el consumo a %s", sid)
-            sin_guardar = [t for t in f["objetivos"] if t not in self._titulos_de(sid)]
+            respuesta = {
+                "id": sid,
+                "name": hecho["name"],
+                "creado": hecho["creado"],
+                "faltan": faltan,
+                "sinGuardar": sin_guardar,
+            }
+            # Antes de cerrar el borrador: para repetir «Crear» y para reintentar lo que faltó.
+            self._apuntar_hecho(d["id"], respuesta, f["objetivos"], publico["colores"])
             # SB-623 y SB-627: «Crear logo y marca» entra antes de este paso, con el borrador
             # entero, y lo que dibuje se guarda aquí en el proyecto recién creado.
             self.descartar()
-        return {
-            "id": sid,
-            "name": hecho["name"],
-            "creado": hecho["creado"],
-            "faltan": faltan,
-            "sinGuardar": sin_guardar,
+        return respuesta
+
+    def completar(self, borrador: object) -> dict[str, Any]:
+        """Vuelve a intentar lo que faltó al crear."""
+        with self._candado:
+            doc = self._hecho_de(borrador)
+            if doc is None:
+                raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
+            datos = doc["data"]
+            respuesta = dict(datos["respuesta"])
+            respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
+                respuesta["id"], respuesta["faltan"], datos["objetivos"], datos["colores"]
+            )
+            self._apuntar_hecho(borrador, respuesta, datos["objetivos"], datos["colores"])
+        return {**respuesta, "creado": False}
+
+    def _despues(
+        self, sid: str, partes: list[str], titulos: list[str], colores: list[str]
+    ) -> tuple[list[str], list[str]]:
+        """Los objetivos y los colores del proyecto recién creado. Devuelve qué faltó y qué
+        objetivos siguen sin guardar. Se puede repetir: no duplica."""
+        pasos = {
+            "objetivos": functools.partial(self._objetivos, sid, titulos),
+            "colores": functools.partial(self._identidad, sid, colores),
         }
+        faltan: list[str] = []
+        for que in partes:
+            try:
+                pasos[que]()
+            except Exception:
+                log.exception("el proyecto %s se creó, pero faltan sus %s", sid, que)
+                faltan.append(que)
+        return faltan, [t for t in titulos if t not in self._titulos_de(sid)]
+
+    def _hecho_de(self, borrador: object) -> Doc | None:
+        if not isinstance(borrador, str) or not borrador:
+            return None
+        return self.store.get(COLECCION, f"creado-{borrador}")
+
+    def _apuntar_hecho(
+        self, borrador: object, respuesta: dict[str, Any], titulos: list[str], colores: list[str]
+    ) -> None:
+        doc = self._hecho_de(borrador)
+        datos = {"respuesta": respuesta, "objetivos": titulos, "colores": colores}
+        self.store.set(COLECCION, f"creado-{borrador}", datos, doc["version"] if doc else None)
 
     def _titulos_de(self, sid: str) -> set[str]:
         goals = self.store.list(objetivos.COLECCION)

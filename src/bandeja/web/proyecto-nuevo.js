@@ -6,6 +6,7 @@
   const { api, h, poner } = window.SBN;
   const ABIERTA = "sb.pn.abierta"; // se reabre al recargar
   const ESCRITO = "sb.pn.escrito"; // lo que aún no ha llegado al servidor
+  const CREANDO = "sb.pn.creando"; // el borrador cuyo «Crear» aún no ha dado la cara
   const CONSULTA_MS = 700;
   const ESPERA_MS = 20000;
   let V = null; // lo abierto; null si no está en pantalla
@@ -52,6 +53,7 @@
     document.removeEventListener("keydown", escapar, true);
     const { nodo, antes, reloj, compositor } = V;
     clearTimeout(reloj);
+    if (V.hecho) guardarLocal(CREANDO, ""); // lo que faltó ya se ha visto
     if (compositor.voz.activo()) compositor.voz.acabar();
     V = null;
     guardarLocal(ABIERTA, "");
@@ -72,6 +74,10 @@
       V.proyectos = r.proyectos;
       V.cargado = true;
       V.error = "";
+      const creando = leerLocal(CREANDO);
+      if (creando && r.borrador && r.borrador.id !== creando) guardarLocal(CREANDO, "");
+      // Sin borrador y con un «Crear» sin respuesta (se recargó): se lleva a lo creado.
+      else if (creando && !r.borrador && !V.ocupado && !V.hecho) { await recuperar(creando); return; }
     } catch (e) {
       if (V !== mia) return;
       V.error = motivoDe(e);
@@ -170,12 +176,15 @@
       else pintar();
       return;
     }
+    const borrador = V.b && V.b.id;
+    guardarLocal(CREANDO, borrador);
     let r;
     try {
-      r = await api("/api/proyecto-nuevo/crear", { metodo: "POST", cuerpo: { sinLoPendiente: !!sinLoPendiente }, limiteMs: ESPERA_MS * 3 });
+      r = await pedirCrear({ borrador, sinLoPendiente: !!sinLoPendiente });
     } catch (e) {
       if (V !== mia) return;
       V.ocupado = "";
+      if (e.status) guardarLocal(CREANDO, ""); // contestó que no; sin respuesta, quizá sí se creó
       if (e.status === 409) await cargar(); // otra pestaña cambió algo: se enseña
       if (V !== mia) return;
       V.error = motivoDe(e);
@@ -185,9 +194,51 @@
     if (V !== mia) return;
     V.ocupado = "";
     olvidarEscrito();
-    // Creado, pero algo de lo de después no entró: se dice antes de irse.
-    if (r.faltan.length) { V.hecho = r; V.b = null; pintar(); return; }
+    await creadoYa(r, borrador);
+  }
+
+  const pedirCrear = (cuerpo) => api("/api/proyecto-nuevo/crear", { metodo: "POST", cuerpo, limiteMs: ESPERA_MS * 3 });
+
+  async function recuperar(borrador) {
+    const mia = V;
+    try {
+      const r = await pedirCrear({ borrador });
+      if (V !== mia) return;
+      olvidarEscrito();
+      await creadoYa(r, borrador);
+    } catch (e) {
+      if (V !== mia) return;
+      if (e.status) guardarLocal(CREANDO, ""); // se descartó: no hay nada que recuperar
+      else V.error = motivoDe(e);
+      pintar();
+    }
+  }
+
+  // Creado, pero algo de lo de después no entró: se dice antes de irse.
+  async function creadoYa(r, borrador) {
+    if (r.faltan.length) { V.hecho = { ...r, borrador }; V.b = null; pintar(); return; }
+    guardarLocal(CREANDO, "");
     await irAlProyecto(r);
+  }
+
+  async function completar() {
+    const mia = V, { borrador } = V.hecho;
+    if (V.ocupado) return;
+    V.ocupado = /*id*/"completar";
+    V.error = "";
+    pintar();
+    try {
+      const r = await api("/api/proyecto-nuevo/completar", { metodo: "POST", cuerpo: { borrador }, limiteMs: ESPERA_MS * 3 });
+      if (V !== mia) return;
+      V.ocupado = "";
+      if (r.faltan.length) V.error = "Sigue sin poder guardarse.";
+      await creadoYa(r, borrador);
+    } catch (e) {
+      if (V !== mia) return;
+      V.ocupado = "";
+      V.error = motivoDe(e);
+      pintar();
+    }
   }
 
   async function irAlProyecto(r) {
@@ -208,6 +259,7 @@
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, /*tr*/`«${r.name}» ya está creado`),
       h("p", { class: "pn-error", role: "alert" }, /*tr*/`No se han podido guardar: ${que}.`),
       r.sinGuardar.length ? h("ul", { class: "pn-sin-guardar" }, ...r.sinGuardar.map((t) => h("li", {}, t))) : null,
+      V.error ? h("p", { class: "pn-nota", role: "status" }, V.error) : null,
     ];
   }
 
@@ -391,7 +443,9 @@
   // Debajo de la caja: la carpeta, lo que falte y el botón.
   function pie() {
     const b = V.b;
-    if (V.hecho) return [h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"abrir", onclick: () => irAlProyecto(V.hecho) }, "Abrir el proyecto")];
+    if (V.hecho) return [
+      h("button", { class: "btn pn-crear pn-sin", type: "button", "data-f": /*id*/"abrir", onclick: () => irAlProyecto(V.hecho) }, "Abrir el proyecto"),
+      h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"completar", onclick: completar, disabled: V.ocupado === /*id*/"completar" }, "Reintentar")];
     const error = V.error ? h("p", { class: "pn-error", role: "alert" }, V.error) : null;
     if (!b || !b.leido) return [error, sinLeer() ? reintentar() : null];
     const f = b.ficha;
@@ -418,7 +472,7 @@
   function pintar() {
     if (!V) return;
     const b = V.b;
-    const firma = JSON.stringify([V.cargado, b, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, !!V.hecho]);
+    const firma = JSON.stringify([V.cargado, b, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, V.hecho]);
     if (V.hoja) { pintarHoja(); return; }
     if (firma === V.firma) return;
     V.firma = firma;

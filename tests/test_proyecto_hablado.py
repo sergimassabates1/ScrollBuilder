@@ -18,7 +18,7 @@ from bandeja.store import Store
 
 __all__ = ["casa"]
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
-RUTAS = ("contar", "reintentar", "cambiar", "descartar", "crear")
+RUTAS = ("contar", "reintentar", "cambiar", "descartar", "crear", "completar")
 
 
 def leido(**campos: Any) -> str:
@@ -384,3 +384,42 @@ def test_un_objetivo_solo_sale_si_se_dice(casa: Path) -> None:
     _contar(motor, "Faro, uno y dos")
     assert _contar(motor, "y tres")["ficha"]["objetivos"] == ["uno", "dos", "tres"]
     assert _contar(motor, "el dos ya no")["ficha"]["objetivos"] == ["uno", "tres"]
+
+
+def test_repetir_crear_lleva_al_proyecto_ya_creado(casa: Path) -> None:
+    equipo, motor, _ = _motor(casa, leido(nombre="Faro", idea="Un boletín"))
+    cuerpo = {"borrador": _contar(motor, "Faro")["id"]}
+    crear = "/api/proyecto-nuevo/crear"
+    primera = equipo.web.post(crear, json=cuerpo, headers=equipo.csrf)
+    otra = equipo.web.post(crear, json=cuerpo, headers=equipo.csrf)
+    assert primera.status_code == otra.status_code == 200, otra.text
+    assert otra.json() == {**primera.json(), "creado": False}
+    assert list(equipo.cfg.scopes) == ["tienda", "faro"]
+    # Un borrador que no está ni se creó: no se crea nada por él.
+    r = equipo.web.post(crear, json={"borrador": "no-existe"}, headers=equipo.csrf)
+    assert r.status_code == 409
+
+
+def test_lo_que_falto_se_reintenta_sin_perder_los_objetivos(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, _ = _motor(
+        casa, leido(nombre="Faro", idea="Un boletín", objetivos=["Publicar cada lunes"])
+    )
+    cuerpo = {"borrador": _contar(motor, "Faro")["id"]}
+    bueno = Borrador._objetivos
+
+    def roto(*_: Any) -> None:
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(Borrador, "_objetivos", roto)
+    r = equipo.web.post("/api/proyecto-nuevo/crear", json=cuerpo, headers=equipo.csrf)
+    assert r.json()["faltan"] == ["objetivos"], r.text
+    completar = "/api/proyecto-nuevo/completar"
+    r = equipo.web.post(completar, json=cuerpo, headers=equipo.csrf)
+    assert r.json()["sinGuardar"] == ["Publicar cada lunes"]
+    monkeypatch.setattr(Borrador, "_objetivos", bueno)
+    for _ in range(2):  # repetirlo no duplica
+        r = equipo.web.post(completar, json=cuerpo, headers=equipo.csrf)
+        assert r.json()["faltan"] == [] and r.json()["sinGuardar"] == [], r.text
+    assert [g["data"]["title"] for g in equipo.store.list("goals")] == ["Publicar cada lunes"]

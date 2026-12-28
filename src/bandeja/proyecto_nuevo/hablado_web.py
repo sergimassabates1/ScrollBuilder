@@ -5,7 +5,9 @@
 - `POST /api/proyecto-nuevo/reintentar`: vuelve a leer lo que quedó sin leer.
 - `POST /api/proyecto-nuevo/cambiar` `{cambios}`: lo que la persona corrige tocando.
 - `POST /api/proyecto-nuevo/descartar`: borra el borrador.
-- `POST /api/proyecto-nuevo/crear`: el proyecto, sus objetivos y sus colores; `{id, name, creado}`.
+- `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
+  colores; `{id, name, creado, faltan, sinGuardar}`. Repetirlo devuelve el mismo proyecto.
+- `POST /api/proyecto-nuevo/completar` `{borrador}`: reintenta lo que faltó.
 """
 
 from __future__ import annotations
@@ -64,15 +66,21 @@ def rutas(
 
     @protegido(True)
     async def crear(request: Request) -> Response:
-        sin = (await leer_json(request)).get("sinLoPendiente") is True
+        cuerpo = await leer_json(request)
+        sin = cuerpo.get("sinLoPendiente") is True
         try:
-            hecho = await asyncio.to_thread(motor.crear, sin)
+            hecho = await asyncio.to_thread(motor.crear, sin, cuerpo.get("borrador"))
         except proyectos.YaAnadida as e:
             cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
             raise ErrorHttp(400, cuerpo) from None
         if hecho["creado"]:
             al_anadir()
         return JSONResponse(hecho)
+
+    @protegido(True)
+    async def completar(request: Request) -> Response:
+        borrador = (await leer_json(request)).get("borrador")
+        return JSONResponse(await asyncio.to_thread(motor.completar, borrador))
 
     return [
         Route("/api/proyecto-nuevo", ver),
@@ -81,4 +89,5 @@ def rutas(
         Route("/api/proyecto-nuevo/cambiar", cambiar, methods=["POST"]),
         Route("/api/proyecto-nuevo/descartar", descartar, methods=["POST"]),
         Route("/api/proyecto-nuevo/crear", crear, methods=["POST"]),
+        Route("/api/proyecto-nuevo/completar", completar, methods=["POST"]),
     ]

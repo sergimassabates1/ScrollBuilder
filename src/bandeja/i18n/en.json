@@ -4021,6 +4021,7 @@
  "Sigue desde donde se quedó, sin repetir lo que ya está hecho.": "Picks up where it left off, without repeating what's already done.",
  "Sigue la skill bandeja:trabajar-tarea. Al terminar no la cierres: escribe el entregable y su comprobación y pon `lane.entregada` con la hora.": "Follow the bandeja:trabajar-tarea skill. When you finish, don't close it: write the deliverable and its check, and set `lane.entregada` with the time.",
  "Sigue sin cargar. Tu audio sigue aquí.": "Still not loading. Your audio is still here.",
+ "Sigue sin poder guardarse.": "Still can't be saved.",
  "Sigue sola en la misma conversación": "Carries on by itself in the same conversation",
  "Siguiente": "Next",
  "Siguiente ›": "Next ›",
