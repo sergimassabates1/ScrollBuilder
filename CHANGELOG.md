@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **En la bienvenida eliges la carpeta de tu proyecto pulsándola, o creas una poniéndole nombre,** sin escribir la ruta (que sigue estando). Un nombre suelto ya no llega al permiso para fallar después.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).

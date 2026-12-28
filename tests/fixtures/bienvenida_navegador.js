@@ -420,6 +420,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="crear-suelto"]', { hasText: /sock shop(?!s)/ }).waitFor();
     out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
     out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
+    out.principalSuelto = await boton(); // crearla es el botón principal, no un texto suelto
     // Mirar dentro de una, subir y elegirla pulsando.
     await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
     await fila("blog").waitFor();
@@ -447,8 +448,14 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="crear"]').click();
     await aviso();
     out.tituloNueva = await titulo();
-    out.notaVacia = await p.locator(".bv-cuerpo .bv-nota").innerText();
+    out.permisoVacia = [await p.locator(".bv-legal").innerText(), await boton(), await p.locator('[data-plegado="envio"], .bv-plegado').count()];
     await foto(`${idioma}-permiso-nueva`);
+    // Si mientras tanto le meten algo, se enseña el permiso entero y no se envía nada.
+    await p.route("**/api/bienvenida/carpetas/comprobar", async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), vacia: false } }); });
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.yaConAlgo = [await titulo(), await p.locator(".bv-legal").innerText()];
+    await p.unroute("**/api/bienvenida/carpetas/comprobar");
     await atras();
     await fila("sock shop").waitFor();
     // Escribir la ruta sigue valiendo.

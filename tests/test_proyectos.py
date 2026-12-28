@@ -383,6 +383,10 @@ def test_las_carpetas_que_se_enseñan_respetan_las_protegidas(
     lista = proyectos.listar(cfg, None)
     assert {c["nombre"]: c["elegible"] for c in lista["carpetas"]} == {"docs": False, "web": True}
     assert lista["arriba"] is None and not lista["elegible"]
+    # «Vacía» quita el aviso de lo que se envía: solo si no hay nada dentro, ni oculto.
+    (casa / "web" / ".env").write_text("x")
+    assert not proyectos.ficha(cfg, casa / "web")["vacia"]
+    assert proyectos.ficha(cfg, casa / "Library")["vacia"]
     dentro = proyectos.listar(cfg, str(casa / "docs"))
     assert [c["nombre"] for c in dentro["carpetas"]] == ["notas"]
     for mala in ("secreto", "secreto/dentro", "docs/privado", ".oculta", "datos", "atajo", ".."):

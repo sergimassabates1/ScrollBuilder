@@ -296,7 +296,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["lista"] == [
         "Select 1 project",
         "Yours first, newest to oldest.",
-        "Search by name or path",
+        "Search by name or folder",
         "6 projects",
         "\u2039 Previous",
         "1 of 2",
@@ -352,10 +352,19 @@ def test_sin_proyectos_y_saltarla(
     assert res["dentro"] == "~/proyectos"
     assert res["subir"] == ("\u2039 Subir" if es else "\u2039 Up")
     assert res["una"] == ("1 carpeta" if es else "1 folder")
-    assert res["tituloAviso"] == ("¿Analizo notas?" if es else "Shall I analyse notas?")
+    assert res["principalSuelto"] == res["ofrece"]
+    # Vacía: ni «analizar» ni el aviso de código y claves; solo se dice que sale su nombre.
+    assert res["tituloAviso"] == (
+        "¿Te propongo objetivos para notas?" if es else "Shall I suggest goals for notas?"
+    )
     assert res["repetida"].startswith("Ya hay algo" if es else "Something already")
     assert "sock shop" in res["tituloNueva"] and (casa / "sock shop").is_dir()
-    assert res["notaVacia"].startswith("Está vacía" if es else "It's empty")
+    assert res["permisoVacia"][0].startswith(
+        "La carpeta está vacía" if es else "The folder is empty"
+    )
+    assert res["permisoVacia"][1:] == ["Proponer objetivos" if es else "Suggest goals", 0]
+    assert res["yaConAlgo"][0] == ("¿Analizo sock shop?" if es else "Shall I analyse sock shop?")
+    assert res["yaConAlgo"][1].startswith("Envío partes" if es else "I send parts")
     assert res["escrita"] == res["tituloAviso"]
     assert res["guia"] == 1  # la guía, después
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
