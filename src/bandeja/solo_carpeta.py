@@ -105,7 +105,11 @@ def ajustes(repo: Path, servidor: str, deny: list[str]) -> dict[str, object]:
             ],
             "blockReadsOutsideWorkingDirectories": True,
             "blockWritesOutsideWorkingDirectories": True,
-            "deny": [*deny, f"Edit(/{repo}/.git/**)", f"Edit(/{repo}/**/.git/**)"],
+            "deny": [
+                *deny,
+                f"Edit(/{repo}/.git/**)",
+                f"Edit(/{repo}/**/.git/**)",
+            ],
         },
         "disableAllHooks": True,
         "disableSkillShellExecution": True,
