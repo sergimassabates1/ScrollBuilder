@@ -21,11 +21,10 @@ function nav() {
 const plano = (x) => JSON.parse(JSON.stringify(x));
 const VISTAS = [["cartas", "Mazo"], ["chat", "Chat"], ["finanzas", "Finanzas"], ["p-habitos", "Hábitos"], ["plugins", "Plugins"], ["terminal", "Terminal"], ["p-gastos", "Gastos"]];
 
-test("«Más» agrupa el gestor y cada plugin instalado bajo «Plugins»", () => {
+test("«Más» deja el gestor y cada plugin instalado juntos y seguidos en «Avanzado»", () => {
   const grupos = plano(nav().distribuir(VISTAS).grupos);
-  const g = grupos.find((x) => x.titulo === "Plugins");
-  assert.deepEqual(g.vistas.map((v) => v[0]), ["plugins", "p-habitos", "p-gastos"]);
-  assert.ok(!grupos.some((x) => x.titulo === "Otras vistas"));
+  const ids = grupos.find((x) => x.titulo === "Avanzado").vistas.map((v) => v[0]);
+  assert.deepEqual(ids, ["terminal", "plugins", "finanzas", "p-habitos", "p-gastos"]);
 });
 
 test("un plugin fijado que ya no está no deja hueco y vuelve a su sitio al reaparecer", () => {

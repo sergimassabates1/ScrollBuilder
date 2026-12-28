@@ -1,0 +1,121 @@
+(function(){
+"use strict";
+/* Lo de la barra sencilla que vive fuera del repintado: la publicación que la ofrece a quien ya usaba la de siempre
+   (SB-650) y el micrófono del móvil (SB-617). El botón lo pinta nav-movil.js; aquí, lo que hace. */
+const SBN=window.SBN;
+if(!SBN||!window.SBT) return;
+const h=SBN.h, raiz=document.documentElement;
+const EN_CURSO=new Set(["running","queued"]);
+
+/* ---------- La publicación: una sola, hasta que la persona elige ---------- */
+let oferta=null;
+function crearOferta(){
+  const boton=(texto,simple,clase)=>h("button",{type:"button",class:clase,onclick:()=>window.SBT.ponerBarra(simple)},texto);
+  return h("article",{class:"sb-oferta"},h("h2",{},"Hay una barra más sencilla"),
+    h("p",{},"Proyectos y Reuniones a mano. Chat, Demos y lo técnico pasan a «Más»: no se pierde nada."),
+    h("div",{class:"sb-oferta-barra","aria-hidden":"true"},h("span",{},"Feed"),h("span",{},"Proyectos"),h("i",{}),h("span",{},"Reuniones"),h("span",{},"Más")),
+    h("div",{class:"sb-oferta-b"},boton("Probar",true,"btn pri"),boton("Seguir como ahora",false,"btn")));
+}
+function mirarOferta(){
+  const toca=window.SBT.barra().ofrecer===true;
+  if(!toca){if(oferta){oferta.remove();oferta=null;}return;}
+  const feed=[...document.querySelectorAll(".cj-feed")].find(f=>f.getClientRects().length);
+  if(feed&&!(oferta&&oferta.parentElement===feed)) feed.prepend(oferta||(oferta=crearOferta()));
+}
+new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:true});
+
+/* ---------- El micrófono ---------- */
+let hoja=null, linea=null, campo, voz, quien, chips, fallo, dice, abrirConv;
+let proyecto=null, enviando=false, reloj=0, seguida=null;
+const K="sb-micro";
+const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
+const guardar=x=>{try{localStorage.setItem(K,JSON.stringify(x));}catch(e){}};
+const sesionDe=p=>(leer().sesiones||{})[p]||null;
+const nombreDe=p=>(window.SBT.proyectos().find(s=>s.id===p)||{nombre:"Sin proyecto"}).nombre;
+
+/* El proyecto de lo que se está viendo: el de la pantalla de un proyecto, el de la publicación de arriba del Feed o el
+   último al que se pidió. */
+function loQueSeVe(){
+  const vale=p=>p&&window.SBT.proyectos().some(s=>s.id===p)?p:null;
+  const post=[...document.querySelectorAll(".cj-post")].find(p=>{const r=p.getBoundingClientRect();return r.height&&r.bottom>120;});
+  const marca=post&&post.querySelector(".cj-post-av [data-scope]");
+  return vale(window.SBT.proyectoVisto())||vale(marca&&marca.dataset.scope)||vale(leer().ultimo)||(window.SBT.proyectos()[0]||{id:""}).id;
+}
+function pintarProyectos(){
+  quien.textContent=`Pides a: ${nombreDe(proyecto)}`;
+  const todos=[...window.SBT.proyectos(),{id:"",nombre:"Sin proyecto"}];
+  chips.replaceChildren(...todos.map(s=>h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===proyecto),onclick:()=>{proyecto=s.id;pintarProyectos();}},s.nombre)));
+  const on=chips.querySelector('[aria-checked="true"]'); if(on) chips.scrollLeft=on.offsetLeft-chips.offsetLeft-8;
+}
+function crear(){
+  campo=h("textarea",{rows:"3",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
+  voz=SBN.dictado(campo,()=>sesionDe(proyecto),{suelto:true});
+  quien=h("div",{class:"mic-a",role:"status"});
+  chips=h("div",{class:"mic-proys",role:"radiogroup","aria-label":"A qué proyecto se pide"});
+  fallo=h("p",{class:"mic-fallo",role:"alert",hidden:true});
+  hoja=h("div",{class:"mic-hoja",role:"dialog","aria-label":"Pedir algo a Claude"},
+    h("div",{class:"mic-cab"},quien,h("button",{type:"button",class:"mic-x","aria-label":"Cerrar",onclick:cerrar},"×")),
+    chips,voz.caja,fallo,h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
+  dice=h("div",{class:"mic-dice",role:"status"});
+  abrirConv=h("button",{type:"button",class:"btn sm",onclick:()=>window.BandejaExt.abrirSesion(seguida)},"Conversación ›");
+  linea=h("div",{class:"mic-linea"},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
+  document.body.append(hoja,linea);
+}
+const abierta=()=>raiz.classList.contains("mic-abierto");
+function abrir(){
+  if(!hoja) crear();
+  if(!campo.value.trim()||proyecto===null) proyecto=loQueSeVe(); /* con algo ya dictado, no se cambia de proyecto solo */
+  pintarProyectos(); fallo.hidden=true;
+  raiz.classList.add("mic-abierto");
+  voz.empezar();
+}
+function cerrar(){ raiz.classList.remove("mic-abierto"); if(voz.activo()) voz.acabar(); }
+function decir(texto,e){
+  clearTimeout(texto===null?reloj:0);
+  raiz.classList.toggle("mic-con-linea",!!texto);
+  if(!texto){seguida=null;return;}
+  dice.textContent=texto; linea.dataset.e=e||""; abrirConv.hidden=!seguida;
+  requestAnimationFrame(()=>raiz.style.setProperty("--mic-l",linea.offsetHeight+"px"));
+}
+async function mirar(sesion){
+  clearTimeout(reloj);
+  if(seguida!==sesion) return;
+  let sigue=true;
+  try{
+    const r=await SBN.api(`/api/sesiones/${encodeURIComponent(sesion)}/mensajes?limite=1`);
+    if(seguida!==sesion) return;
+    const t=((r&&r.mensajes)||[]).slice(-1)[0];
+    if(t){
+      const pasos=(t.steps||[]).filter(s=>s&&s.type==="text"&&s.text), texto=pasos.length?pasos[pasos.length-1].text.replace(/[*`#]+/g,"").slice(0,300):"";
+      sigue=EN_CURSO.has(t.status);
+      if(sigue) decir(texto||"Claude está en ello…","va");
+      else if(t.status==="failed"||t.status==="stopped") decir("No ha podido terminar. Abre la conversación.","mal");
+      else decir(texto||"Hecho.","ok");
+    }
+  }catch(e){}
+  if(sigue&&seguida===sesion) reloj=setTimeout(()=>mirar(sesion),3000);
+}
+async function enviar(){
+  if(enviando) return;
+  enviando=true; fallo.hidden=true;
+  const a=proyecto; /* a quién va se decide al pulsar */
+  try{
+    if(voz.activo()&&!await voz.acabar()){fallo.textContent="Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces.";fallo.hidden=false;return;}
+    const texto=campo.value.trim();
+    if(!texto){cerrar();return;}
+    let sesion=sesionDe(a);
+    if(sesion){
+      try{await SBN.api(`/api/sesiones/${encodeURIComponent(sesion)}/mensajes`,{metodo:"POST",cuerpo:{texto}});}
+      catch(e){if(!e||e.status!==404) throw e; sesion=null;} /* la conversación ya no está: se empieza otra */
+    }
+    if(!sesion) sesion=(await SBN.api("/api/sesiones",{metodo:"POST",cuerpo:{texto,scope:a}})).session.id;
+    const m=leer(); guardar({ultimo:a,sesiones:{...m.sesiones,[a]:sesion}});
+    campo.value=""; raiz.classList.remove("mic-abierto");
+    seguida=sesion; decir(`Enviado a ${nombreDe(a)}. Claude está en ello…`,"va");
+    reloj=setTimeout(()=>mirar(sesion),1500);
+  }catch(e){fallo.textContent="No se ha enviado. Tu mensaje sigue aquí.";fallo.hidden=false;}
+  finally{enviando=false;}
+}
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("[data-micro]")){ if(abierta()) enviar(); else abrir(); } });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&abierta()&&!e.defaultPrevented) cerrar(); });
+})();

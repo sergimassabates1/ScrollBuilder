@@ -46,6 +46,7 @@ from bandeja import (
     asesor_web,
     automaticas_web,
     bandeja,
+    barra,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
@@ -475,6 +476,7 @@ def crear_app(
         poner_fichas()
         getattr(runner, "config_cambiada", lambda: None)()
 
+    barra.sembrar(store)  # antes de `poner_fichas`: mira si la instalación ya se usaba
     poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una
     # página abierta qué cambió desde la suya. Se guardan en disco: cada despliegue reinicia el
@@ -2202,6 +2204,7 @@ def crear_app(
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
         *pedir_estrella.rutas(store, protegido=protegido),
+        *barra.rutas(store, registro_, protegido=protegido, leer_json=_json),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,

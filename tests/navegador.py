@@ -126,6 +126,9 @@ def servidor(
     if telemetria is None:
         telemetria = Telemetria(tmp_path)
         telemetria.rechazar()
+    # Los guiones describen la barra de siempre; los de la sencilla la ponen antes de llamar (SB-650).
+    if not store.get("config", "barra"):
+        store.set("config", "barra", {"simple": False, "ofrecer": False}, None)
     app = crear_app(
         store,
         runner,

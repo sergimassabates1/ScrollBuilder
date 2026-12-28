@@ -30,6 +30,7 @@ TRADUCIDAS = {
     "web/areas.js": 0,
     "web/ajustes-automaticas.js": 0,
     "web/nav-movil.js": 0,
+    "web/barra.js": 0,
     "web/suscripciones.js": 0,
     "web/visuales.js": 0,
     "demos_web/demos-sitio.js": 0,
