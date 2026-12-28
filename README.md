@@ -21,7 +21,7 @@ You need Linux, macOS or Windows with WSL2, `curl` and `git`
 ([details](docs/guide.md#requirements)), and [Claude Code](https://code.claude.com/docs/en/overview)
 signed in with your own account. Read [Security and privacy](#security-and-privacy) first.
 
-**Windows or Mac, without a terminal:** [download the installer](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
+**Windows or Mac, with a double click:** [download the installer](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
 ([what to expect](docs/instalacion.en.md#windows-and-mac-downloads)). Or, with one command:
 
 ```bash

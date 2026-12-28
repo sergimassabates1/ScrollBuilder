@@ -8,12 +8,14 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
 - **Descargables para Windows y Mac**, en la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe` y `Scroll-Builder-mac.dmg`. Se abren con doble clic y te guían: Claude Code, iniciar sesión y Scroll Builder (en Windows, antes ponen Ubuntu con WSL2 y puede hacer falta reiniciar).
-- **Van sin firmar y con pocas pruebas:** Windows y macOS avisan al abrirlos ([cómo seguir](docs/instalacion.md#descargables-para-windows-y-mac)). Probados en equipos de GitHub con un Claude simulado; el reinicio de Windows y el inicio de sesión real, no.
+- **Van sin firmar y con pocas pruebas:** Windows y macOS avisan al abrirlos ([cómo seguir](docs/instalacion.md#descargables-para-windows-y-mac)). Probados en equipos de GitHub (Windows y Mac con Intel), con Ubuntu ya puesto y un Claude simulado; en Mac con chip de Apple, sin completar. Sin probar: que instalen Ubuntu, Claude Code o las herramientas de Apple, el reinicio y el inicio de sesión real.
 - **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **Cuatro sitios más donde se perdía algo:** si falla guardar el inicio o el fin de una tarea, al salir del campo se vuelve a intentar; un inicio que pasa del fin ya no acaba pisando un cambio hecho desde otro sitio; las imágenes de «Otra…» siguen en la pregunta aunque se repinte; y si recargas tras escribir «Otra fecha» y la tarea había cambiado, sale en «sin enviar» con su fecha y «Reenviar».
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
+- **«En directo», más simple:** dos proyectos y «Ver más», las tareas pendientes de cada uno con un toque y los límites del equipo plegados en «Tu equipo».
+- **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.**
 - **El símbolo del proveedor del modelo sale en su color** en el chat.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
