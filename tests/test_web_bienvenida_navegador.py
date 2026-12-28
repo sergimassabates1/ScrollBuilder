@@ -456,3 +456,21 @@ def test_si_aceptar_falla_siempre_hay_salida(
     assert [d["data"]["title"] for d in store.list("goals")] == [
         PROPUESTA["objetivos"][0]["titulo"]
     ]
+
+
+@pytest.mark.parametrize("ancho", [390])
+def test_si_el_pc_no_contesta_lo_dice_y_deja_reintentar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    """Si una petición sin respuesta deja la bienvenida esperando para siempre, o su respuesta
+    tardía la mueve, o reintentar repite un objetivo."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "mudo", ancho)
+    assert res["inicio"] == "No puedo mirar tu ordenador."
+    assert res["analizar"] == ["Tu ordenador no contesta.", True]
+    assert res["mudo"] == ["Tu ordenador no contesta.", True]
+    assert res["tarde"] == ["¿Analizo mi-tienda?", "Tres objetivos para empezar."]
+    assert res["aceptar"] == ["Tu ordenador no contesta.", "Saltar"]
+    assert len(store.list("goals")) == 3

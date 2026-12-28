@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** a los 20 segundos lo dice y deja reintentar.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 ### Revisa al actualizar
 

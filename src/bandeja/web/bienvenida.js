@@ -9,6 +9,12 @@
   const FILA_MS = 400; // entre lo que se encuentra y lo siguiente
   const LEYENDO_MS = 1200; // lo que se ve «Leyendo» como poco: un parpadeo no se entiende
   const CONSULTA_MS = 1000;
+  // Sin respuesta en este tiempo, se dice y se deja reintentar. El PC se da unos 10 s para mirar los agentes o los
+  // proyectos, y el resto es al momento: 20 s no corta a uno lento. El análisis no entra: se consulta cómo va.
+  const ESPERA_MS = 20000;
+  const NO_CONTESTA = "Tu ordenador no contesta.";
+  // `__sbEsperaMs`: para las pruebas.
+  const conLimite = (ruta, o) => api(ruta, { ...o, limiteMs: window.__sbEsperaMs || ESPERA_MS });
   const POR_PAGINA = 5;
 
   const leer = () => { try { const x = JSON.parse(localStorage.getItem(CLAVE)); return x && typeof x === "object" ? x : null; } catch (_) { return null; } };
@@ -23,7 +29,7 @@
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
     analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", pedido: 0, ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
-    animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
+    animadas: new Set(), abiertos: new Set(), sinRed: false, mudo: false, firma: "",
   });
 
   // --- entrar y salir --------------------------------------------------------------------------
@@ -89,12 +95,12 @@
     const mia = V;
     if (deNuevo) { V.agentes = null; V.resueltas = 0; V.sinRespuesta = false; pintar(); }
     try {
-      const r = await api("/api/bienvenida" + (deNuevo ? "?comprobar=1" : scope ? `?scope=${encodeURIComponent(scope)}` : ""));
+      const r = await conLimite("/api/bienvenida" + (deNuevo ? "?comprobar=1" : scope ? `?scope=${encodeURIComponent(scope)}` : ""));
       if (V !== mia) return;
       V.agentes = r.agentes;
       V.sinRespuesta = false;
     } catch (_) {
-      if (V !== mia) return;
+      if (V !== mia || V.agentes) return; // otra petición ya lo trajo: este fallo llega tarde
       V.agentes = [];
       V.sinRespuesta = true;
     }
@@ -107,16 +113,18 @@
   async function retomar(scope, otraVez) {
     const mia = V, e = V.elegido;
     const sigueAqui = () => V === mia && V.elegido === e && V.pantalla === /*id*/"obra";
+    V.mudo = false;
     if (!otraVez) ir("obra");
     try {
-      const r = await api(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
+      const r = await conLimite(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
       if (V !== mia || V.elegido !== e) return;
       V.sinRed = false;
+      V.sinRespuesta = false;
       V.agentes = r.agentes;
       if (r.analisis && !sigueAqui()) { V.analisis = r.analisis; pintar(); return; } // en la lista: «Seguir con…»
       if (!r.analisis) { // recargó antes de que arrancara
         // La lista pintada puede ser una copia de antes de añadirlo: se pregunta al PC.
-        const hay = (await V.ctx.proyectos()).some((s) => s.id === scope);
+        const hay = (await V.ctx.proyectos({ limiteMs: window.__sbEsperaMs || ESPERA_MS })).some((s) => s.id === scope);
         if (!sigueAqui()) return;
         if (hay) ir("aviso");
         else { guardar({ paso: "inicio" }); V.elegido = null; ir("inicio"); buscar(); }
@@ -125,8 +133,9 @@
       V.analisis = r.analisis;
       pintar();
       seguir();
-    } catch (_) {
+    } catch (err) {
       if (!sigueAqui()) return;
+      if (err.limitado) { V.mudo = true; pintar(); alTitulo(); return; } // no se repite sola: «Reintentar»
       V.sinRed = true;
       pintar();
       V.reloj = setTimeout(() => { if (sigueAqui()) retomar(scope, true); }, CONSULTA_MS * 2);
@@ -172,7 +181,7 @@
     const mia = V, e = V.elegido, pedido = V.pedido;
     V.reloj = setTimeout(async () => {
       let r = null;
-      try { r = await api(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (_) { /* sin red */ }
+      try { r = await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (_) { /* sin red o sin respuesta */ }
       if (V !== mia || V.elegido !== e || V.pedido !== pedido) return; // lo que contesta es de antes de pedir otro logo
       V.sinRed = !r;
       if (r && r.analisis) V.analisis = r.analisis;
@@ -186,7 +195,7 @@
     }, CONSULTA_MS);
   }
 
-  const frase = (e) => (e && e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo." : (e && e.message) || "Algo ha fallado. Vuelve a probar.");
+  const frase = (e) => (e && e.limitado ? NO_CONTESTA : e && e.status === 0 ? "Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo." : (e && e.message) || "Algo ha fallado. Vuelve a probar.");
 
   function recordar() {
     const e = V.elegido;
@@ -204,7 +213,7 @@
       if (!e.scope) {
         guardar({ paso: /*id*/"anadiendo", ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo });
         try {
-          const r = await api("/api/proyectos", { metodo: "POST", cuerpo: { ruta: e.ruta } });
+          const r = await conLimite("/api/proyectos", { metodo: "POST", cuerpo: { ruta: e.ruta } });
           if (V !== mia) return;
           e.scope = r.id;
           e.nombre = r.name;
@@ -219,8 +228,8 @@
         }
       }
       recordar();
-      let a = ya ? (await api(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
-      if (!a || a.estado === "fallo") a = await api("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
+      let a = ya ? (await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
+      if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
       if (V !== mia) return;
       Object.assign(V, { analisis: a, ocupado: false, marcas: new Map(), animadas: new Set(), desde: Date.now() });
       aEtapa("leyendo");
@@ -239,7 +248,7 @@
     Object.assign(V, { lista: null, buscando: true, filtro: "", pagina: 0, errorLista: "" });
     pintar();
     try {
-      const r = await api("/api/bienvenida/proyectos", { metodo: "POST", cuerpo: {} });
+      const r = await conLimite("/api/bienvenida/proyectos", { metodo: "POST", cuerpo: {} });
       if (V !== mia) return;
       V.lista = r.proyectos;
       V.incompleto = r.incompleto;
@@ -300,7 +309,7 @@
   const marcado = (o) => V.marcas.get(o.id) !== false;
 
   async function decidir(id, accion, titulo) {
-    return api(`/api/bienvenida/piezas/${encodeURIComponent(id)}`, { metodo: "POST", cuerpo: titulo ? { accion, titulo } : { accion } });
+    return conLimite(`/api/bienvenida/piezas/${encodeURIComponent(id)}`, { metodo: "POST", cuerpo: titulo ? { accion, titulo } : { accion } });
   }
 
   async function aceptar() {
@@ -378,7 +387,7 @@
     if (!V) return;
     if (V.pantalla === "inicio") resolver1();
     const firma = JSON.stringify([V.pantalla, V.etapa, V.resueltas, !!V.ritmo, V.agentes, V.sinRespuesta, V.lista, V.errorLista, V.incompleto, V.error, V.ocupado, V.elegido,
-      V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.atascada]);
+      V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.mudo, V.atascada]);
     if (firma === V.firma) return; // sin cambios no se rehace: ni foco perdido ni piezas que vuelven a emerger
     V.firma = firma;
     // Con el análisis acabado se sale por el botón principal, salvo que guardar haya fallado.
@@ -785,6 +794,7 @@
   }
 
   function obra() {
+    if (!V.analisis && V.mudo) return [[...titulo(NO_CONTESTA)], [boton("Reintentar", () => retomar(V.elegido.scope), { pri: true, f: /*id*/"reintentar" })]];
     if (!V.analisis) return [[girando(), ...titulo("Un momento…"), V.sinRed ? error("Sin conexión con tu ordenador. Sigo probando.") : null], []];
     if (V.etapa === /*id*/"marca" && piezas("marca").length) return marca();
     return V.etapa === "leyendo" ? leyendo() : objetivos();
