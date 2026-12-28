@@ -5,11 +5,14 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La cuenta entra por `app.scrollbuilder.dev` de serie.** El servicio de cuentas apunta al dominio de Scroll Builder (se personaliza con `cuentas_url` o se apaga con `""`), y el instalador acepta los códigos nuevos del móvil sin crear proyectos ni carpetas. Cuando la web `/start` y el servicio nuevo están publicados, terminar en el móvil entra en tu app de cuenta aunque todavía no tengas un ordenador vinculado.
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+
 ### Revisa al actualizar
 
+- **Si tu `config.toml` no tiene la línea `cuentas_url`, antes las cuentas estaban apagadas y ahora aparece Ajustes → Cuenta** para que puedas vincular si quieres. No se vincula solo, no contacta con el servicio mientras no la vinculas y no abre túneles por su cuenta. Para dejarlo como estaba, escribe `cuentas_url = ""` **encima de la primera línea que empiece por `[`** en `config.toml` y reinicia Scroll Builder. Si ya tenías `cuentas_url` escrito (incluido `""`), no cambia.
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
 - **Con «Abrir PRs» encendido (viene así si tu `config.toml` no dice nada), Claude ya no sube código directo a la rama principal** (`main`, `master` o la que marque el remoto). La documentación sí pasa (texto, imágenes, PDF y CSV; lo que la guarda no reconoce cuenta como código). **Salida:** si un proyecto no usa PRs, apaga «Abrir PRs» en Ajustes → Por proyecto (o pon `pr = false`) y subirá como antes.
 - **Dos guardas de git en cada sesión de Claude, sin instalar nada.** Paran formas disfrazadas de forzar un push, borrar ramas remotas o quitar copias de trabajo y ramas a la fuerza. Las reglas que ya denegaban siguen igual. Si una guarda falla, no sale ningún push (o no se borra nada a la fuerza) hasta que se arregle, y el mensaje lo dice. Son contra despistes: no cubren `rm -rf`, `git clean` ni git dentro de un script. Codex y OpenCode van sin ellas.
