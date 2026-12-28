@@ -2,6 +2,7 @@
 // elegir proyecto, el resumen escrito sin enviar y el enlace en la original.
 // Uso: node llevar_navegador.js <playwright> <url> <capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = process.argv.slice(3);
 
 (async () => {
@@ -78,7 +79,7 @@ const [base, carpeta] = process.argv.slice(3);
       await p.waitForSelector(".c-componer textarea", { timeout: 15000 });
       await p.waitForTimeout(500);
       out[nombre].sinRedTrasRecargar = { cuadro: await p.locator(".c-componer textarea").inputValue(), nota: await p.locator(".lv-borrador").count() };
-      await p.unroute("**/mensajes");
+      await quitar(p, "**/mensajes");
       // Tras recargar, lo guardado se ofrece reenviar: con la red de vuelta llega una sola vez.
       await p.locator("#pend-envio button", { hasText: /Reenviar|Reintentar ya/ }).first().dispatchEvent("click");
       await p.waitForSelector("#pend-envio", { state: "hidden", timeout: 40000 });

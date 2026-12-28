@@ -1,6 +1,7 @@
 // La bienvenida: el recorrido entero y sus estados.
 // Uso: node bienvenida_navegador.js <ruta de playwright> <url> <carpeta de capturas> <caso> <ancho> <tema>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar: quitarDe } = require("./rutas");
 const [base, carpeta, caso, ancho, tema, marca] = process.argv.slice(3);
 const fs = require("fs");
 const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
@@ -18,9 +19,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   };
   const p = vigilar(await cx.newPage());
   const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
-  // Quitar la última ruta apaga la interceptación, y una petición que la página esté saliendo a hacer en ese
-  // momento se queda sin contestar y sin llegar al servidor. Por eso se deja antes otra, que no casa con nada.
-  const quitar = async (ruta) => { await p.route("**/nunca-se-pide", (r) => r.continue()); await p.unroute(ruta); };
+  const quitar = (ruta) => quitarDe(p, ruta);
   const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
   // ¿Está entero en la primera pantalla, sin bajar?
   const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
@@ -553,6 +552,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.objetivos = await q.locator(".bv-objetivo input").count();
   }
 
+  // Una ruta que aún está pidiendo al servidor cuando se cierra el navegador rompe el guion entero
+  // («Request context disposed»). Ya está todo mirado: se sueltan antes, sin esperarlas.
+  await p.unrouteAll({ behavior: "ignoreErrors" }); await p.context().close();
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
