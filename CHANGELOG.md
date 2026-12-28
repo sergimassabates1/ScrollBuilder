@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
 - **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
@@ -41,9 +42,6 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ### Además
 
-- **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
-- **Posponer a una fecha escrita a mano ya no estropea la Bandeja:** la que eliges en el calendario se guarda al momento, la que tecleas al salir del campo o con Intro (y ninguna se pierde al recargar), tiene que ser futura y dentro de un año, y si no vale te lo dice. Si ya quedó guardada una fecha mala, esa tarea vuelve a salir como no pospuesta. En la ficha de una tarea, inicio y fin van igual.
-- **Lo que escribes ya no se pierde al refrescarse la pantalla:** con el cursor en un campo (la «Nota opcional» de una pregunta, el buscador del tablero, «Otra fecha», etc.) la pantalla espera. Si pasas 30 segundos sin teclear en una nota, una respuesta, un mensaje o un buscador, se pone al día y sigues en el mismo campo, con tu texto. Los campos que guardan solos al salir (un límite, una fecha, un título) esperan a que salgas. Lo que dejaste a medias en «Qué cambiarías» de una imagen sigue ahí.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.

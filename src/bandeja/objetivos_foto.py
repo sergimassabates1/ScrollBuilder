@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from bandeja import i18n
 from bandeja import objetivos_modelo as modelo
 from bandeja.objetivos_arbol import Arbol
 from bandeja.objetivos_vista import DIAS_CAMBIOS, en_foco
@@ -21,7 +22,7 @@ PROYECTOS_MAX = 6
 METAS_MAX = 20
 NIVELES = ("semana", "mes")  # sin objetivos de semana, un proyecto enseña los del mes
 # Lo que deja `objetivos_cambiar._resumen` en el historial
-_CREADO = re.compile(r"^creado \(")
+_CREADO = "creado ({0}, {1})"  # traducido al idioma de la app en ese momento
 _ESTADO = re.compile(r"(?:^|; )status: .*? → '(\w+)'")
 _FECHA = re.compile(r"(?:^|; )due: ")
 
@@ -42,7 +43,7 @@ def _cambio(g: dict[str, Any], desde: str) -> str | None:
         return "logrado" if "logrado" in a else None
     if estado != "activo":
         return "fuera" if a & {"abandonado", "sustituido"} else None
-    if "activo" in a or any(_CREADO.search(t) for t in textos):
+    if "activo" in a or any(t.startswith(i18n.prefijos(_CREADO)) for t in textos):
         return "nuevo"
     return "fecha" if g.get("due") and any(_FECHA.search(t) for t in textos) else None
 

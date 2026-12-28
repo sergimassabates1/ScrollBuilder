@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import objetivos_cambiar, objetivos_foto
+from bandeja import i18n, objetivos_cambiar, objetivos_foto
 from bandeja.store import Store
 
 HOY = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
@@ -86,3 +86,14 @@ def test_un_cambio_largo_a_la_vez_no_tapa_el_logro(tmp_path: Path) -> None:
     foto = objetivos_foto.foto(store, HOY, {})
     assert foto is not None
     assert foto["proyectos"][0]["metas"][0]["cambio"] == "logrado"
+
+
+def test_lo_nuevo_se_reconoce_aunque_se_apuntara_en_ingles(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    i18n.fijar("en")
+    _semana(store, "g", 1)
+    for idioma in ("en", "es"):  # también si después se cambia de idioma
+        i18n.fijar(idioma)
+        foto = objetivos_foto.foto(store, HOY, {})
+        assert foto is not None
+        assert foto["proyectos"][0]["metas"][0]["cambio"] == "nuevo"
