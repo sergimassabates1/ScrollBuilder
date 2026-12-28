@@ -343,7 +343,10 @@ def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
     en = i18n.traducir_js(js)
     assert "docs/privacy.md#plugin-stars" in en and "docs/privacidad.md" not in en
     # Desde el repo de las pruebas, no desde el paquete: instalado, `docs/` no va a su lado.
-    aviso = (Path(__file__).resolve().parents[1] / "docs" / "privacy.md").read_text(
-        encoding="utf-8"
-    )
+    doc = Path(__file__).resolve().parents[1] / "docs" / "privacy.md"
+    if (
+        not doc.is_file()
+    ):  # la copia del núcleo en otro repo (bandeja/) no trae docs/: se comprueba en el público
+        pytest.skip("sin docs/privacy.md junto a las pruebas")
+    aviso = doc.read_text(encoding="utf-8")
     assert "\n## Plugin stars\n" in aviso
