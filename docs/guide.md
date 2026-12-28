@@ -80,8 +80,11 @@ for a username and a password (12+ characters). No sudo. It does not install Cla
 missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**Started on your phone?** `scrollbuilder.dev/start` gives you this same command with `--setup=CODE`: it brings the
-username, language and projects you chose. Never a password.
+**Started on your phone?** At `https://scrollbuilder.dev/start/` (once the new version is published) you choose a
+username, language and AI preference (Claude, Gemini or Codex), with no projects, GitHub or Tailscale. You finish by going straight into your account
+app, with or without a computer. If you would rather install on a computer right away, its computer-link option
+opens `/start/#pc=CODE` with this command and `--setup=CODE`, bringing username and language and creating no
+projects. Never a password. Older links that saved projects only offer them if you confirm.
 
 **Prefer to read it first?** Download it, read it, then run it:
 
@@ -183,9 +186,26 @@ Read this before installing: **this app lets Claude run commands on your compute
   merging pull requests are off in a new install.** These rules are best effort, **not a sandbox**: treat it like leaving
   Claude Code working unattended with your user account. `permission_mode` in the configuration can
   be set to `acceptEdits` or `dontAsk`; `bypassPermissions` is not offered.
-- **A session can read files on your computer**, not only those in your projects. The app denies
+- **Without that setting, a session can read files on your computer**, not only those in your projects. The app denies
   sessions its own login, keys and secrets folder, but that protection is **best effort**: a program
   a session runs could still read them. Do not install it next to data you could not afford to leak.
+- **You can let Claude see only the project folder.** In **Settings → Project folder only → On**
+  (off by default; applies to every project from the next reply).
+  - **What it closes:** Claude reads, creates and edits files only in the project folder, and reads
+    what you attach (attachments from all chats). It has no terminal, so it runs no programs and no
+    git. Anything not allowed is denied without asking. Your Claude Code settings and the repo's are
+    not loaded, nor hooks, other connectors (MCP) or plugins. It cannot write to `.git`.
+  - **What you lose:** running tests or the app, pushing to GitHub, moving board tasks, subagents and
+    skills. Automatic tasks do not start, get reviewed or resume (Settings says why). Codex and
+    OpenCode do not answer in any chat, including chats with no project. If the project folder is
+    your whole home folder (or contains it), nothing is launched.
+  - **What it does not close:** chats with no project stay as they were with Claude (web and
+    attachments). Claude Code keeps some of its own files readable (skills, plugins, agents and notes in your Claude folder). Claude still searches and opens web pages, and what it reads in the
+    folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
+    if you run them later. What is already in a conversation stays in it. A reply already running
+    finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
+  - **Tested** with Claude Code 2.1.358 on Linux (`uv run python tests/real_solo_carpeta.py` repeats
+    it with your account). **Not tested on Mac.**
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml

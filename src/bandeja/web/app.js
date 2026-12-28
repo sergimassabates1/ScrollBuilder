@@ -857,6 +857,7 @@
     const antes = S.bandeja ? firmaTablero() : null;
     S.bandeja = await api("/api/bandeja");
     S.sucioB = true;
+    for (const it of delChat(S.bandeja)) { const c = it.objetivos && S.chat.tarjetas.get(it.id); if (c && c.ponerObjetivos) c.ponerObjetivos(it.objetivos); }
     if (nodoB.isConnected) {
       if (escribiendo()) S.alSoltar.add(pintarBandeja);
       else pintarBandeja();
@@ -1230,7 +1231,7 @@
       h("input", { type: "radio", name: nombre, value: valor }),
       h("span", { class: "dc-txt" }, texto), extra);
     const opciones = it.options.map((texto, i) => opcion(String(i), texto,
-      i === it.recommended ? h("span", { class: "pill rec" }, "Recomendada") : null, i === it.recommended ? "rec" : ""));
+      i === it.recommended ? window.SBPIEZAS.estrella() : null, i === it.recommended ? "rec" : ""));
     // El micro de «Otra…» elige la opción y empieza a grabar: responder hablando es un solo toque.
     const microOtra = vozPosible() ? h("button", {
       type: "button", class: "voz-mini", "aria-label": "Responder dictando", title: "Responder dictando",
@@ -1395,7 +1396,7 @@
     // En el móvil, una pregunta con contexto es una fila corta; la tarjeta entera vive en la hoja.
     if (MOVIL.matches && !it.conImagen && window.SBP.conContexto(it.questions)) return filaCorta(it, npq);
     const c = window.SBP.tarjeta({
-      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando,
+      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
       conAdjuntos: true,
       enviar: enviarChat(it, npq, chat, () => c.el),
     });
@@ -1578,10 +1579,11 @@
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
-    // `alIrse`: la página se oculta o se cierra, así que sale ya y sobrevive (sin pasar por la cola del dispositivo).
+    // `alIrse`: la página se oculta o se cierra. Sale ya (`seguir`) y queda apuntada: si el PC la rechaza cuando la
+    // página ya no está, la siguiente la enseña en «sin enviar» con su fecha.
     const posponer = (cuando, alIrse) => {
       const ruta = `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo = { if_version: it.version, hasta: cuando.toISOString() };
-      return hecho(alIrse ? api(ruta, { metodo: "POST", cuerpo, cid: idUnico(), seguir: true }) : enviarAccion({ ruta, cuerpo, etiqueta: "Posponer" }));
+      return hecho(enviarAccion({ ruta, cuerpo, etiqueta: "Posponer", texto: `${it.id} → ${cuando.toLocaleDateString("es-ES")}`, seguir: alIrse }));
     };
     let enviada = "";
     fecha.addEventListener("keydown", (ev) => ev.stopPropagation()); // que las teclas no muevan la lista
@@ -2398,7 +2400,7 @@
   const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
   function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
     if (!LOGO_PROVEEDOR[id]) return null;
-    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+    return h("i", { class: "nv-logo", "data-prov": id, ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
   }
   // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
   const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
@@ -3765,9 +3767,9 @@
       const curso = cola.enCurso(it.id);
       const titulo = it.tipo === "audio" ? `Dictado de ${dur}` : `${it.tipo === "accion" ? it.etiqueta || "Acción" : "Mensaje"}${it.texto ? ` «${recorte(it.texto)}»` : ""}`;
       if (it.estado === "fallido") {
-        const motivo = String(it.error || "error").replace(/\.+$/, "");
+        const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
-          [btn("Reenviar", () => cola.reenviar(it.id)), btn("Descartar", () => cola.descartar(it.id))]));
+          [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
       } else if (curso) {
         filas.push(filaPend(`${titulo}: guardado, se enviará al volver la conexión.`, [btn("Reintentar ya", () => cola.despertar()), btn("Descartar", () => cola.descartar(it.id))]));
       } else {
@@ -3786,6 +3788,19 @@
     poner(el, filas);
     el.hidden = !S.dentro || !filas.length;
     subirPend();
+  }
+  // Posponer solo pone la fecha: si la tarea cambió, «Reenviar» (la persona ya lo ha leído) usa la versión de ahora.
+  // El resto (responder una pregunta que cambió) se reenvía tal cual.
+  async function reenviarFallido(it) {
+    const m = it.codigo === 409 && /^\/api\/tareas\/([^/]+)\/posponer$/.exec(it.ruta || "");
+    if (m) {
+      try {
+        const d = await api(`/api/datos?docs=tasks/${m[1]}`);
+        it.cuerpo = { ...it.cuerpo, if_version: d.tasks[0].version };
+      } catch (_) { /* sin conexión o sin tarea: se reenvía como está y la tira lo dice */ }
+    }
+    it.fuera = true; // al confirmarse, la pantalla se pone al día
+    cola.reenviar(it.id);
   }
   function quitarResultado(id) { resultadosVoz = resultadosVoz.filter((r) => r.id !== id); pintarPend(); }
   // El texto de un dictado recuperado va al cuadro del chat que se vea; sin cuadro, no se hace nada (se puede copiar).
@@ -4719,7 +4734,7 @@
       const scope = (sesion(sid) || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
-        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando,
+        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
         conAdjuntos: true,
         enviar: (texto, respuestas, adjuntos) => responderPregunta(sid, ev.id, texto, respuestas, undefined, adjuntos),
       });

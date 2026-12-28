@@ -71,8 +71,20 @@ def _esperas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
     return sorted([*d["preguntas"], *d["preguntas_chat"]], key=lambda i: str(i["since"]))
 
 
+def _objetivo(store: Store, o: dict[str, Any], hoy: str) -> dict[str, Any]:
+    doc = store.get(objetivos.COLECCION, o["id"])
+    g = doc["data"] if doc else {}
+    return {
+        "id": o["id"],
+        "titulo": str(g.get("short") or o["title"]),
+        "hechas": o["hechas"],
+        "total": o["total"],
+        "vencido": isinstance(g.get("due"), str) and g["due"][:10] < hoy,
+    }
+
+
 def _proyecto(
-    store: Store, cfg: Config, scope: str, esperas: list[dict[str, Any]]
+    store: Store, cfg: Config, scope: str, esperas: list[dict[str, Any]], hoy: str
 ) -> dict[str, Any]:
     vivos = [o for o in objetivos.arbol(store, scope)["objetivos"] if o["status"] == "activo"]
     vivos.sort(key=lambda o: _CERCA.index(o["horizon"]))
@@ -80,10 +92,7 @@ def _proyecto(
     return {
         "id": scope,
         "nombre": cfg.scopes[scope].name,
-        "objetivos": [
-            {"id": o["id"], "titulo": o["title"], "hechas": o["hechas"], "total": o["total"]}
-            for o in vivos[:MAX_OBJETIVOS]
-        ],
+        "objetivos": [_objetivo(store, o, hoy) for o in vivos[:MAX_OBJETIVOS]],
         "esperan": [i["id"] for i in esperan],
         "espera": str(esperan[0]["title"]) if esperan else "",
     }
@@ -98,7 +107,8 @@ def foto(store: Store, cfg: Config, registro: Registro, ahora: datetime) -> dict
     parado = bloqueos.leer(store)
     scopes = [s for s in cfg.scopes if not parado.bloquea(s)]
     esperas = _esperas(store, ahora)
-    proyectos = [_proyecto(store, cfg, s, esperas) for s in scopes]
+    hoy = ahora.astimezone().date().isoformat()
+    proyectos = [_proyecto(store, cfg, s, esperas, hoy) for s in scopes]
     leido = automaticas.foto_del_tablero(store, ahora)
     primera, otras, encendidas, listas = automaticas.siguientes(store, cfg, registro, ahora, leido)
     if not primera and not any(p["objetivos"] or p["esperan"] for p in proyectos):

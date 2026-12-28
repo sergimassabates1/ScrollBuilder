@@ -8,9 +8,10 @@ Quién hace qué:
 - El **servicio de cuentas** (`Config.cuentas_url`; vacío = apagado) comprueba quién eres.
 - **Esta bandeja** decide si abre: compara la cuenta que vuelve con la que la vinculó. Se vincula
   desde Ajustes → Cuenta, con la sesión abierta.
-- En un **dispositivo nuevo** pide además la contraseña una vez (`pedirPassword`, encendido de
-  serie). Quien entra aquí ejecuta órdenes en el equipo: así, ni un correo robado ni un fallo del
-  servicio bastan para entrar.
+- En un **dispositivo nuevo** puede pedir además la contraseña una vez (`pedirPassword`, apagado de
+  serie). Quien entra aquí ejecuta órdenes en el equipo: encendido, ni un correo robado ni un fallo
+  del servicio bastan para entrar. Quien vinculó cuando venía encendido lo conserva,
+  también si quita el equipo y lo vincula otra vez.
 
 Al vincular (ADR-046), si el servicio ofrece túnel, la bandeja queda además accesible desde fuera
 sin montar nada: `pedir_tunel` trae la dirección y `Acceso.abrir_solo` la arranca.
@@ -163,7 +164,15 @@ class Cuentas:
 
     @property
     def pide_password(self) -> bool:
-        return self._leer().get("pedirPassword", True) is not False
+        """Lo elegido, aunque se vinculara con otro servicio o ya no esté vinculada: vincular otra
+        vez no quita una protección. Si nunca se vinculó, apagado."""
+        try:
+            d = json.loads(self.ruta.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError):
+            return True
+        return not isinstance(d, dict) or d.get("pedirPassword", True) is not False
 
     def estado(self) -> dict[str, Any]:
         """Lo que ve la web con sesión. Nunca la llave."""
@@ -299,7 +308,7 @@ class Cuentas:
                 "equipo": r.get("equipo"),
                 "nombre": nombre,
                 "llave": r["llave"],
-                "pedirPassword": previa.get("pedirPassword", True),
+                "pedirPassword": self.pide_password,
             }
         )
         if previa:  # se vinculó otra vez: la entrada vieja sobra en la lista de equipos
@@ -307,9 +316,11 @@ class Cuentas:
                 self._llamar("DELETE", "/v1/equipo", None, previa["llave"])
 
     def desvincular(self) -> bool:
-        """Olvida la cuenta aquí siempre. Devuelve si el servicio también se enteró."""
+        """Olvida la cuenta aquí siempre; queda solo si se pide la contraseña, para cuando se
+        vincule otra vez. Devuelve si el servicio también se enteró."""
         d = self._leer()
-        self.ruta.unlink(missing_ok=True)
+        if self.ruta.exists():
+            self._guardar({"pedirPassword": self.pide_password})
         if not d:
             return True
         try:

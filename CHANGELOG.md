@@ -6,14 +6,24 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **En la bienvenida eliges la carpeta de tu proyecto pulsándola, o creas una poniéndole nombre,** sin escribir la ruta (que sigue estando). Un nombre suelto ya no llega al permiso para fallar después.
+- **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
+- **La cuenta entra por `app.scrollbuilder.dev` de serie.** El servicio de cuentas apunta al dominio de Scroll Builder (se personaliza con `cuentas_url` o se apaga con `""`), y el instalador acepta los códigos nuevos del móvil sin crear proyectos ni carpetas. Cuando la web `/start` y el servicio nuevo están publicados, terminar en el móvil entra en tu app de cuenta aunque todavía no tengas un ordenador vinculado.
+- **«En directo» ya no repite la lista de proyectos bajo el Automode.** Cada proyecto se pausa o reanuda desplegando su fila, donde arrastras su parte de la suscripción, y la fila dice «en pausa».
+- **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
 - **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
+- **Cuatro sitios más donde se perdía algo:** si falla guardar el inicio o el fin de una tarea, al salir del campo se vuelve a intentar; un inicio que pasa del fin ya no acaba pisando un cambio hecho desde otro sitio; las imágenes de «Otra…» siguen en la pregunta aunque se repinte; y si recargas tras escribir «Otra fecha» y la tarea había cambiado, sale en «sin enviar» con su fecha y «Reenviar».
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
 - **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
+- **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
+
+### Revisa al actualizar
+
+- **Si tu `config.toml` no tiene la línea `cuentas_url`, antes las cuentas estaban apagadas y ahora aparece Ajustes → Cuenta** para que puedas vincular si quieres. No se vincula solo, no contacta con el servicio mientras no la vinculas y no abre túneles por su cuenta. Para dejarlo como estaba, escribe `cuentas_url = ""` **encima de la primera línea que empiece por `[`** en `config.toml` y reinicia Scroll Builder. Si ya tenías `cuentas_url` escrito (incluido `""`), no cambia.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
@@ -60,7 +70,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
 - **Con OpenCode, un mensaje muy largo llega entero** (antes solo el principio).
 - **Si una conversación sin proyecto dice que no hay sesión** y entras con una clave de API puesta en la configuración de Claude Code, ahora te explica qué hacer.
-- **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
+- **En el chat, el modelo va con el símbolo de su proveedor, en su color** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **«Consumo» ya no pierde el foco del teclado** cuando la app se actualiza sola.
 - **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).

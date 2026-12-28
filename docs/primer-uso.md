@@ -4,12 +4,18 @@
 
 ## Empezar en el móvil
 
-En la página `start` de la web eliges usuario, idioma y hasta tres proyectos, y creas las cuentas que te falten (Claude,
-GitHub, Tailscale). Al final lo guardas con tu cuenta (30 días) o, sin cuenta, te mandas un enlace. **Scroll Builder no funciona hasta hacer la otra mitad en el
-ordenador:** entra allí con la misma cuenta o abre el enlace, copia la orden (`… | sh -s -- --setup=CÓDIGO`) y pon la
-contraseña. Si dices que sí, crea una carpeta por proyecto en `~/scrollbuilder` (con `--password-stdin` no pregunta: las crea); una que ya tenga
-ficheros no se toca. Después, [conecta el móvil](#conectar-un-móvil). El código lleva solo esos datos,
-sin cifrar: no escribas ahí nada secreto.
+En `https://scrollbuilder.dev/start/` (cuando esté publicada la versión nueva de `/start`) eliges tu usuario, el
+idioma y tu preferencia de IA (Claude, Gemini o Codex), con la marca de Scroll Builder. **No pide proyectos, GitHub ni Tailscale y nunca pide claves de IA.** Al terminar creas
+tu cuenta (o entras con ella) y vas **directamente a la app de tu cuenta, aunque no tengas ordenador**: allí ves tu
+correo y lo que falta para que trabajen agentes (conectar un proveedor de IA y elegir/conectar un destino para los
+documentos, además de un equipo donde ejecutarse). Puedes dejar guardadas esas preferencias sin que se conecten solas.
+
+Si prefieres instalar en un ordenador desde el principio, el último paso del móvil tiene una opción plegable para
+compartir o copiar un enlace para el ordenador. Abre `scrollbuilder.dev/start/#pc=CÓDIGO`, con la orden
+`… | sh -s -- --setup=CÓDIGO`, que trae tu usuario y tu idioma y **no crea proyectos**. Nunca lleva contraseñas.
+Para usar Claude Code completo, inicia sesión en Claude en ese ordenador; Codex cubre conversación y resumen en
+esta beta y Gemini necesita configuración aparte (la app lo recuerda). Después, desde Ajustes → Cuenta puedes
+[vincular ese equipo](cuentas.md#vincular-tu-equipo). Los enlaces antiguos que guardaban proyectos solo los ofrecen con tu confirmación.
 
 ## Primer uso y proyectos
 
