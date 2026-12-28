@@ -1,6 +1,6 @@
 # El Feed de cartas
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](mazo.en.md)
 
 ## El Feed de cartas
 

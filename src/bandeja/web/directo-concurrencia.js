@@ -148,10 +148,20 @@
     const k = fila("techo", "Techo de la semana", [aTecho]);
     const g = fila("gpu", "Memoria de la GPU", []);
     const estado = h("p", { class: "dxc-estado", role: "status", "aria-live": "polite" });
+    // Plegado de fábrica (en el móvil, lo de debajo tiene que asomar); se recuerda en el dispositivo.
+    const ls = h("ul", { class: "hilo-ls" }, t.li, r.li, g.li, k.li);
+    const mas = h("button", { class: "hilo-mas", type: "button", "aria-label": "Tu equipo: ver o esconder sus límites", "aria-controls": "dxc-filas" });
+    ls.id = "dxc-filas";
+    const ayuda = h("p", {}, "Arrastra el punto para cambiar cada límite.");
+    const plegar = (abierto) => { ls.hidden = ayuda.hidden = !abierto; mas.textContent = abierto ? "Ver menos" : "Ver más"; mas.setAttribute("aria-expanded", String(abierto)); };
+    mas.addEventListener("click", () => { const abrir = ls.hidden; plegar(abrir); try { root.localStorage.setItem("sb-dxc-abierta", abrir ? "1" : "0"); } catch (_) { /* nada */ } });
+    let guardado = null;
+    try { guardado = root.localStorage.getItem("sb-dxc-abierta"); } catch (_) { /* nada */ }
+    plegar(guardado === "1");
     S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, estado };
     const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
-      h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo")), h("p", {}, "Arrastra el punto para cambiar cada límite.")),
-      h("ul", { class: "hilo-ls" }, t.li, r.li, g.li, k.li), estado);
+      h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo"), mas), ayuda),
+      ls, estado);
     arrastrar(t.linea, /*id*/"tareas");
     arrastrar(r.linea, "ram");
     arrastrar(k.linea, "techo");

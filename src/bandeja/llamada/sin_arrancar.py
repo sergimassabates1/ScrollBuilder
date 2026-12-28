@@ -73,13 +73,14 @@ async def lanzar(
     """Arranca el agente del encargo y devuelve su run; None si ya no está pendiente (otro toque,
     otra pestaña), así que nunca se lanzan dos. La tarea se escribe después del run: un corte
     entre medias deja un run guardado, que `recover` vuelve a encolar."""
-    if tid in _lanzando or _pendiente(store, tid) is None:
+    if tid in _lanzando or (suyo := _pendiente(store, tid)) is None:
         return None
+    dictado = suyo["data"].get("dictado")
+    if not isinstance(dictado, str) or not dictado.strip():
+        dictado = i18n.t("Haz este encargo.")  # un encargo de antes de que se guardara
     _lanzando.add(tid)
     try:
-        sid, rid = await bandeja.hablar(
-            store, runner, tid, i18n.t("Haz este encargo."), owner_de=owner_de, nota=nota
-        )
+        sid, rid = await bandeja.hablar(store, runner, tid, dictado, owner_de=owner_de, nota=nota)
     finally:
         _lanzando.discard(tid)
     sesiones.del_usuario(store, sid, ahora)
