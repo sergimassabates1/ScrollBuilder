@@ -155,12 +155,13 @@ Mínimo y funcional: transiciones de 150-240 ms, sin rebote. **Excepción declar
 Solo editando este fichero, con imágenes de antes y después, y por una de estas dos vías: (a) el dueño del producto lo pide o lo aprueba mirando una imagen; (b) quien diseña añade un componente nuevo que falta, sin tocar lo existente. Cada cambio deja una línea en el historial. Una vista que necesite algo que no está aquí lo propone aquí primero.
 
 ## 8b. Piezas de lanzamiento (web, vídeo e imágenes; no vale para vistas de la app)
-Estilo «garabato»: la lechuga de gafas 3D dibujada con código (tinta a mano, color plano), nunca con un modelo de imagen. Titulares en Gloock y texto en Inter. Lema: «Attention is all you have».
+Estilo de la portada de la web: tinta `#111214` sobre papel `#f4f3f0`, y negro `#0b0d10` en las escenas oscuras. Inter 600 con las letras juntas (−0.045em), botones en forma de píldora, fotos y un móvil con decisiones de ejemplo. El color queda para el logo y las fotos. Sin dibujos ni mascota. Lema: «Your attention matters».
 
 ## 9. Deuda: vistas que se alejan de la base (a realinear, no a imitar)
 Las vistas que nacieron antes de esta base pueden usar lenguajes propios (tipografías propias, colores fijos de gráficos, mono y bordes duros). Ninguna es un fallo: se realinean vista a vista, una por PR y con captura antes y después, y no se imitan en una vista nueva. 
 
 ## Historial
+- 2026-12-28 · Piezas de lanzamiento (§8b): fuera el estilo «garabato» y la lechuga; pasan al estilo de la portada nueva (pedido por el dueño, vía a del §8).
 - 2026-12-28 · Componente «Proyecto creado» en el chat (crear un proyecto desde cualquier chat; vía b del §8, sin tocar lo existente).
 - 2026-12-28 · Componente «Barra de proyectos» sobre la caja del chat (concepto de crear un proyecto hablando, vía a del §8).
 - 2026-12-28 · Componente «Piezas de una tarjeta» (lámina, «Ver más», tabla, estrella, anillo y foto de los objetivos), en común para todas las tarjetas (pedido por el dueño; vía b del §8).

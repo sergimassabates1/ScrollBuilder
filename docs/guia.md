@@ -6,10 +6,6 @@ Todo lo que no cabe en el README.
 
 ## Lejos de la mesa
 
-<img src="img/mountain.png" width="480" alt="Ilustración: la lechuga camina por un sendero de montaña leyendo el móvil, junto a una tienda de calcetines, un tomate y una zanahoria; en la cima espera un cohete">
-
-<sub>Una ilustración. La app no te llama ni te lee nada en voz alta.</sub>
-
 Lo que funciona hoy, y lo que se prepara una vez:
 
 1. **Deja el ordenador encendido** y con conexión. Claude trabaja ahí, no en el móvil.
