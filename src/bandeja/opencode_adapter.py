@@ -227,9 +227,9 @@ def argv_opencode(
     carpetas de `config_permisos`; lo demás se rechaza."""
     if adjunto:
         marca = _partir(mensaje)[1]
-        mensaje = LEER_FICHERO.format(ruta=adjunto)
+        mensaje = i18n.t(LEER_FICHERO).format(ruta=adjunto)
         if marca:
-            mensaje += LINEAS_PARTIDAS.format(marca=marca)
+            mensaje += i18n.t(LINEAS_PARTIDAS).format(marca=marca)
     return [
         binario,
         "run",
@@ -431,7 +431,7 @@ def intento(
     if error is None and proc.returncode not in (0, None):
         error = {
             "name": "UnknownError",
-            "data": {"message": f"opencode salió con {proc.returncode}"},
+            "data": {"message": i18n.t("opencode salió con {0}").format(proc.returncode)},
         }
     return error, sesion
 
@@ -622,8 +622,15 @@ def correr(
         else:
             solo_oc = all(opencode.es_opencode(r) for r in cadena)
             error_final = (
-                f"Todos los modelos {'de OpenCode ' if solo_oc else ''}de la cadena están "
-                "agotados o sin clave. Para seguir con Claude, abre una conversación nueva."
+                i18n.t(
+                    "Todos los modelos de OpenCode de la cadena están agotados o sin clave. "
+                    "Para seguir con Claude, abre una conversación nueva."
+                )
+                if solo_oc
+                else i18n.t(
+                    "Todos los modelos de la cadena están agotados o sin clave. "
+                    "Para seguir con Claude, abre una conversación nueva."
+                )
             )
             # Apartados por un fallo anterior: se cuenta por lo que fue, no siempre como límite.
             antes = {
@@ -671,7 +678,7 @@ def correr(
             motor = codex.motor_de(ref)
             if apagado := _local_no_disponible(ref):
                 if pendiente:
-                    emitir_aviso(f"{apagado} Sigo con {pendiente[0]}.")
+                    emitir_aviso(i18n.t("{0} Sigo con {1}.").format(apagado, pendiente[0]))
                 else:
                     error_final = apagado
                 continue
@@ -680,9 +687,9 @@ def correr(
             marca = _sesiones(estado, session_id, "ultimo")
             ultimo = marca.read_text(encoding="utf-8") if marca.is_file() else None
             if motor in probados and sesion:
-                prompt = CONTINUAR.format(motivo=motivo)
+                prompt = i18n.t(CONTINUAR).format(motivo=motivo)
             elif previo and (ultimo != motor or not sesion):  # no ve lo anterior: se le cuenta
-                prompt = PREVIO.format(contexto=previo, mensaje=mensaje)
+                prompt = i18n.t(PREVIO).format(contexto=previo, mensaje=mensaje)
             else:
                 prompt = mensaje
             _guardar(marca, motor)
@@ -738,25 +745,30 @@ def correr(
                     "modelo": otro,
                     "nombre": nombre_de(otro) if pendiente else "Claude",
                 }
-                error_final = PARADO_A_MEDIAS.format(
+                error_final = i18n.t(PARADO_A_MEDIAS).format(
                     motivo=razon.rstrip("."), nombre=seguir["nombre"]
                 )
             elif a_medias or (local and not pendiente):
                 error_final = razon
             elif pendiente:
                 if local:
-                    emitir_aviso(f"{razon}. Sigo con {pendiente[0]}.")
+                    emitir_aviso(i18n.t("{0}. Sigo con {1}.").format(razon, pendiente[0]))
                 else:
-                    emitir_aviso(f"{ref} no pudo seguir ({fallo.tipo}); sigo con {pendiente[0]}.")
+                    emitir_aviso(
+                        i18n.t("{0} no pudo seguir ({1}); sigo con {2}.").format(
+                            ref, fallo.tipo, pendiente[0]
+                        )
+                    )
             elif motor == "codex":
                 error_final = fallo.motivo
             elif fallo.tipo == "clave":
-                error_final = f"La clave de OpenCode no vale: {fallo.motivo} Renuévala en Ajustes."
+                error_final = i18n.t(
+                    "La clave de OpenCode no vale: {0} Renuévala en Ajustes."
+                ).format(fallo.motivo)
             else:
-                error_final = (
-                    f"Se acabaron los modelos de OpenCode de la cadena "
-                    f"(último: {ref}, {fallo.motivo})"
-                )
+                error_final = i18n.t(
+                    "Se acabaron los modelos de OpenCode de la cadena (último: {0}, {1})"
+                ).format(ref, fallo.motivo)
     final = ("\n\n" if motor == "codex" else "").join(texto).strip()
     res = resultado(final, error_final, cuenta, session_id, time.monotonic() - t0)
     if error_final is not None:
@@ -797,9 +809,11 @@ def _local_no_disponible(ref: str) -> str | None:
     try:
         servidos = {m["ref"] for m in opencode.modelos_locales(pid)}
     except OSError as exc:
-        return f"{exc}. Ábrelo y vuelve a enviar."
+        return i18n.t("{0}. Ábrelo y vuelve a enviar.").format(exc)
     if ref not in servidos:
-        return f"{nombre} ya no sirve {opencode.partir(ref)[1]}. Cárgalo o elige otro modelo."
+        return i18n.t("{0} ya no sirve {1}. Cárgalo o elige otro modelo.").format(
+            nombre, opencode.partir(ref)[1]
+        )
     return None
 
 
@@ -826,7 +840,7 @@ def _uso_go(clave: str | None) -> dict[str, Any] | None:
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="opencode_adapter")
     p.add_argument("--session-id", required=True)
-    p.add_argument("--cadena", required=True, help="modelos separados por comas")
+    p.add_argument("--cadena", required=True, help=i18n.t("modelos separados por comas"))
     p.add_argument("--estado", required=True, type=Path)
     p.add_argument("--dir", required=True)
     p.add_argument("--ocultar", default="", help="carpetas de datos y config que no se enlazan")
@@ -848,7 +862,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(mensaje, list):
             mensaje = "\n".join(str(b.get("text", "")) for b in mensaje if isinstance(b, dict))
     except (ValueError, KeyError, TypeError):
-        emitir(resultado("", "mensaje de entrada no válido", Cuenta(), a.session_id, 0))
+        emitir(resultado("", i18n.t("mensaje de entrada no válido"), Cuenta(), a.session_id, 0))
         return 1
     emitir(
         {

@@ -9,6 +9,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+from bandeja import i18n
 from bandeja.store import Store
 from bandeja.volcado import volcar
 
@@ -62,8 +63,10 @@ def _subir(repo: Path) -> None:
     if subido.returncode != 0 and _unir_remoto(repo):
         subido = _git(repo, "push", "-q")
     if subido.returncode != 0:
-        log.warning("respaldo: push fallido (el commit local queda): %s", subido.stderr.strip())
-        raise RuntimeError(f"git push fallido: {subido.stderr.strip()[:200]}")
+        log.warning(
+            i18n.t("respaldo: push fallido (el commit local queda): %s"), subido.stderr.strip()
+        )
+        raise RuntimeError(i18n.t("git push fallido: {0}").format(subido.stderr.strip()[:200]))
 
 
 def _unir_remoto(repo: Path) -> bool:
@@ -81,24 +84,31 @@ def _unir_remoto(repo: Path) -> bool:
     if detras in ("", "0"):
         return False
     if _git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0:
-        raise RuntimeError("hay una unión de git a medias en el repo del respaldo: termínala antes")
+        raise RuntimeError(
+            i18n.t("hay una unión de git a medias en el repo del respaldo: termínala antes")
+        )
     # Unir una historia reescrita volvería a subir lo que alguien quitó de ella (un secreto, p. ej.)
     comun = _git(repo, "merge-base", "--fork-point", "@{u}", local).stdout.strip()
     for visto in {antes, comun} - {""}:
         if _git(repo, "merge-base", "--is-ancestor", visto, remoto).returncode != 0:
-            raise RuntimeError("la historia del remoto se reescribió: no la uno para no deshacerlo")
+            raise RuntimeError(
+                i18n.t("la historia del remoto se reescribió: no la uno para no deshacerlo")
+            )
     arbol = _git(repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", local, remoto)
     if arbol.returncode == 1:
         choques = [f for f in arbol.stdout.split("\n")[1:] if f]
         raise RuntimeError(
-            f"GitHub y este equipo cambiaron lo mismo en {len(choques)} fichero(s): "
-            f"{', '.join(choques[:3])}"
+            i18n.t("GitHub y este equipo cambiaron lo mismo en {0} fichero(s): {1}").format(
+                len(choques), ", ".join(choques[:3])
+            )
         )
     if arbol.returncode != 0:
         raise RuntimeError(
-            f"no puedo unir (hace falta git 2.38 o más): {arbol.stderr.strip()[:120]}"
+            i18n.t("no puedo unir (hace falta git 2.38 o más): {0}").format(
+                arbol.stderr.strip()[:120]
+            )
         )
-    mensaje = "respaldo: une lo que avanzó en el remoto"
+    mensaje = i18n.t("respaldo: une lo que avanzó en el remoto")
     unido = _git(
         repo, "commit-tree", arbol.stdout.strip(), "-p", local, "-p", remoto, "-m", mensaje
     )
@@ -107,6 +117,8 @@ def _unir_remoto(repo: Path) -> bool:
         opciones = ("--ff-only", "--no-autostash", "--no-overwrite-ignore")
         avance = _git(repo, "merge", "-q", *opciones, unido.stdout.strip(), timeout=600)
     if avance.returncode != 0:
-        raise RuntimeError(f"no pude unir el remoto: {avance.stderr.strip()[:200]}")
-    log.info("respaldo: unidos %s commits del remoto", detras)
+        raise RuntimeError(
+            i18n.t("no pude unir el remoto: {0}").format(avance.stderr.strip()[:200])
+        )
+    log.info(i18n.t("respaldo: unidos %s commits del remoto"), detras)
     return True

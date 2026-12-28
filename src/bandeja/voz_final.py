@@ -32,6 +32,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
+from bandeja import i18n
+
 log = logging.getLogger("bandeja.voz")
 
 MINIMO_S = (
@@ -182,10 +184,10 @@ class PasadaFinal:
             for f in (*trozos, cola):
                 textos.append(f.result(timeout=max(0.0, limite - self._reloj())))
         except TimeoutError:
-            log.warning("pasada final: no acabó en %.0f s", plazo_s)
+            log.warning(i18n.t("pasada final: no acabó en %.0f s"), plazo_s)
             return None
         except Exception:
-            log.warning("pasada final: falló", exc_info=True)
+            log.warning(i18n.t("pasada final: falló"), exc_info=True)
             return None
         with self._candado:
             self._d.pop(id_, None)

@@ -56,24 +56,25 @@ _SITIO = {
 
 
 def prompt_preparar(nombre: str, pid: str, sitio: str, servidor: str, nota: str) -> str:
-    return (
-        f"Prepara la demo del proyecto «{nombre}» para que el usuario la encienda con un botón. "
-        f"Tiene que correr {_SITIO[sitio].format(servidor=servidor)}.\n\n"
-        "1. Mira cómo se arranca el proyecto (README, package.json, Makefile, compose…) y elige lo "
-        "que mejor lo enseña a otra persona.\n"
-        "2. Instala las dependencias que falten y comprueba que arranca; para lo que arranques. En "
-        "este equipo, que escuche solo en 127.0.0.1: así no se ve desde la red.\n"
-        f"3. Guarda la receta con la herramienta `{demos_mcp.HERRAMIENTA}` (`accion: preparar`, "
-        f"`proyecto: {pid}`).\n"
+    donde = i18n.t(_SITIO[sitio]).format(servidor=servidor)
+    texto = i18n.t(
+        "Prepara la demo del proyecto «{0}» para que el usuario la encienda con un botón. "
+        "Tiene que correr {1}.\n\n"
+        "1. Mira cómo se arranca el proyecto (README, package.json, Makefile, compose…) y elige "
+        "lo que mejor lo enseña a otra persona.\n"
+        "2. Instala las dependencias que falten y comprueba que arranca; para lo que arranques. "
+        "En este equipo, que escuche solo en 127.0.0.1: así no se ve desde la red.\n"
+        "3. Guarda la receta con la herramienta `{2}` (`accion: preparar`, `proyecto: {3}`).\n"
         "4. Si no hay nada que enseñar todavía, no inventes una demo: dilo y propón la más "
         "pequeña.\n\n"
         "No cambies el código del proyecto salvo que sin eso no arranque. Acaba con una o dos "
-        "frases: qué se verá al encenderla." + (f"\n\nEl usuario añade: «{nota}»" if nota else "")
-    )
+        "frases: qué se verá al encenderla."
+    ).format(nombre, donde, demos_mcp.HERRAMIENTA, pid)
+    return texto + ("\n\n" + i18n.t("El usuario añade: «{0}»").format(nota) if nota else "")
 
 
 def rutas(n: Nucleo) -> Sequence[BaseRoute]:
-    assert n.protegido and n.leer_json and n.ahora, "Nucleo sin ayudas de rutas"
+    assert n.protegido and n.leer_json and n.ahora, i18n.t("Nucleo sin ayudas de rutas")
     protegido, _json, _ahora = n.protegido, n.leer_json, n.ahora
     d = demos.de(n)
     abriendo: dict[str, asyncio.Lock] = {}

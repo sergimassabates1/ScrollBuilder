@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from bandeja import correo
+from bandeja import correo, i18n
 from bandeja.integraciones import desde_entorno
 from bandeja.mcp_bandeja import ENV_SESION
 
@@ -38,12 +38,13 @@ BUSCAR = {
         "required": ["consulta"],
     },
 }
+_DESCRIPCION_LEER = (
+    "Lee un correo del Gmail del usuario por su `id` (el de `correo_buscar`): cabeceras, texto "
+    "(hasta {0} caracteres) y nombres de adjuntos. Solo lectura."
+)
 LEER = {
     "name": "correo_leer",
-    "description": (
-        "Lee un correo del Gmail del usuario por su `id` (el de `correo_buscar`): cabeceras, texto "
-        f"(hasta {correo.TEXTO_MAX} caracteres) y nombres de adjuntos. Solo lectura."
-    ),
+    "description": _DESCRIPCION_LEER.format(correo.TEXTO_MAX),
     "inputSchema": {
         "type": "object",
         "properties": {"id": {"type": "string", "pattern": "^[0-9]{1,12}$"}},
@@ -78,6 +79,11 @@ def _texto(texto: str, *, error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": texto}], "isError": error}
 
 
+def _en_idioma(definicion: dict[str, Any]) -> dict[str, Any]:
+    """La definición de la herramienta con su descripción en el idioma de la app."""
+    return {**definicion, "description": i18n.t(definicion["description"])}
+
+
 def _cuenta() -> tuple[str, str] | None:
     conf = desde_entorno().proveedor("gmail")
     email, clave = conf.get("email"), conf.get("clave")
@@ -87,14 +93,17 @@ def _cuenta() -> tuple[str, str] | None:
 class HerramientasCorreo:
     @property
     def definiciones(self) -> list[dict[str, Any]]:
-        return [BUSCAR, LEER, ENVIAR] if _cuenta() else []
+        if not _cuenta():
+            return []
+        leer = i18n.t(_DESCRIPCION_LEER).format(correo.TEXTO_MAX)
+        return [_en_idioma(BUSCAR), {**LEER, "description": leer}, _en_idioma(ENVIAR)]
 
     def llamar(self, nombre: str, argumentos: Any) -> dict[str, Any] | None:
         if nombre not in NOMBRES:
             return None
         cuenta = _cuenta()
         if cuenta is None:
-            return _texto("Gmail no está conectado en Integraciones.", error=True)
+            return _texto(i18n.t("Gmail no está conectado en Integraciones."), error=True)
         email, clave = cuenta
         args = argumentos if isinstance(argumentos, dict) else {}
         try:
@@ -112,35 +121,40 @@ class HerramientasCorreo:
             email, clave, str(args.get("consulta") or ""), int(args.get("maximo") or 10)
         )
         if not encontrados:
-            return "No hay correos que casen con esa consulta."
+            return i18n.t("No hay correos que casen con esa consulta.")
         lineas = [
-            f"- id {c['id']} · {c['fecha']} · de: {c['de']} · asunto: {c['asunto']}"
+            i18n.t("- id {0} · {1} · de: {2} · asunto: {3}").format(
+                c["id"], c["fecha"], c["de"], c["asunto"]
+            )
             for c in encontrados
         ]
-        return "\n".join([AVISO_NO_FIABLE, "", *lineas])
+        return "\n".join([i18n.t(AVISO_NO_FIABLE), "", *lineas])
 
     @staticmethod
     def _leer(email: str, clave: str, args: dict[str, Any]) -> str:
         c = correo.leer(email, clave, str(args.get("id") or ""))
-        cab = [f"de: {c['de']}", f"para: {c['para']}"]
+        cab = [i18n.t("de: {0}").format(c["de"]), i18n.t("para: {0}").format(c["para"])]
         if c["cc"]:
             cab.append(f"cc: {c['cc']}")
-        cab += [f"fecha: {c['fecha']}", f"asunto: {c['asunto']}"]
+        cab += [
+            i18n.t("fecha: {0}").format(c["fecha"]),
+            i18n.t("asunto: {0}").format(c["asunto"]),
+        ]
         if c["adjuntos"]:
-            cab.append("adjuntos (no se descargan): " + ", ".join(c["adjuntos"]))
-        recorte = "\n[recortado]" if c["recortado"] else ""
-        return "\n".join([AVISO_NO_FIABLE, "", *cab, "", c["texto"] + recorte])
+            adjuntos = ", ".join(c["adjuntos"])
+            cab.append(i18n.t("adjuntos (no se descargan): {0}").format(adjuntos))
+        recorte = "\n" + i18n.t("[recortado]") if c["recortado"] else ""
+        return "\n".join([i18n.t(AVISO_NO_FIABLE), "", *cab, "", c["texto"] + recorte])
 
     @staticmethod
     def _enviar(email: str, args: dict[str, Any]) -> str:
         pendientes = correo.Pendientes.junto_a(desde_entorno().ruta)
         d = pendientes.crear(args, os.environ.get(ENV_SESION) or None)
-        return (
-            f"NO enviado. El correo {d['id']} (para: {', '.join(d['para'])}; asunto: "
-            f"«{d['asunto']}») queda esperando al usuario: debe revisarlo y pulsar «Enviar» en "
-            f"Integraciones > Gmail (desde {email}). Díselo ahora; hasta entonces no ha salido "
-            "nada."
-        )
+        return i18n.t(
+            "NO enviado. El correo {0} (para: {1}; asunto: «{2}») queda esperando al usuario: "
+            "debe revisarlo y pulsar «Enviar» en Integraciones > Gmail (desde {3}). Díselo ahora; "
+            "hasta entonces no ha salido nada."
+        ).format(d["id"], ", ".join(d["para"]), d["asunto"], email)
 
 
 HERRAMIENTAS = HerramientasCorreo()

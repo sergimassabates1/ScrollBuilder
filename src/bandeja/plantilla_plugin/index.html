@@ -27,16 +27,16 @@
   bandeja.leer().then((datos) => {
     nota.value = (datos && datos.nota) || "";
     nota.disabled = false;
-    estado.textContent = "Se guarda sola.";
-  }).catch((e) => { estado.textContent = "No se pudo cargar: " + e.message; });
+    estado.textContent = /*tr*/"Se guarda sola.";
+  }).catch((e) => { estado.textContent = /*tr*/"No se pudo cargar: " + e.message; });
 
   nota.addEventListener("input", () => {
     clearTimeout(espera);
-    estado.textContent = "Guardando…";
+    estado.textContent = /*tr*/"Guardando…";
     espera = setTimeout(() => {
       bandeja.guardar({ nota: nota.value })
-        .then(() => { estado.textContent = "Guardado."; })
-        .catch((e) => { estado.textContent = "No se pudo guardar: " + e.message; });
+        .then(() => { estado.textContent = /*tr*/"Guardado."; })
+        .catch((e) => { estado.textContent = /*tr*/"No se pudo guardar: " + e.message; });
     }, 500);
   });
 </script>

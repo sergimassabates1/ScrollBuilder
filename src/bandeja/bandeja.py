@@ -376,20 +376,20 @@ def calidad_chat(preguntas: Any) -> dict[str, Any]:
             continue
         if q.get("informativo") is True:
             continue  # un aviso para leer: no pide decidir, así que no necesita resumen ni efectos
-        cab = f"Pregunta {i}: " if len(preguntas) > 1 else ""
+        cab = i18n.t("Pregunta {0}: ").format(i) if len(preguntas) > 1 else ""
         por_que = q.get("por_que")
         resumen = str(por_que.get("texto") or "").strip() if isinstance(por_que, dict) else ""
         if not resumen:
-            motivos.append(f"{cab}falta el resumen de por qué decides tú")
+            motivos.append(cab + i18n.t("falta el resumen de por qué decides tú"))
         sin_efecto = []
         for k, op in enumerate(q.get("options") or []):
             label, desc = _texto_opcion(op)
             if len(desc) < EFECTO_MIN or desc.casefold() == label.casefold():
                 sin_efecto.append(chr(65 + k))
         if sin_efecto:
-            motivos.append(f"{cab}opciones sin efecto: {', '.join(sin_efecto)}")
+            motivos.append(cab + i18n.t("opciones sin efecto: {0}").format(", ".join(sin_efecto)))
     if not isinstance(preguntas, list) or not preguntas:
-        motivos.append("no trae preguntas")
+        motivos.append(i18n.t("no trae preguntas"))
     return {"ok": not motivos, "motivos": motivos}
 
 
@@ -399,11 +399,11 @@ def calidad_tarea(item: Item) -> dict[str, Any]:
     al menos tres palabras; una lista de títulos sueltos («A) Publicar») no dice qué cambia."""
     motivos: list[str] = []
     if len(item["text"].strip()) < TEXTO_TAREA_MIN:
-        motivos.append("falta el enunciado: la pregunta no se explica sola")
+        motivos.append(i18n.t("falta el enunciado: la pregunta no se explica sola"))
     if len(item["options"]) >= 2:
         cuerpos = [_PREFIJO_LETRA.sub("", o) for o in item["options"]]
         if not any(_SEPARADOR.search(c) or len(c.split()) >= 3 for c in cuerpos):
-            motivos.append("opciones sin efecto: solo títulos")
+            motivos.append(i18n.t("opciones sin efecto: solo títulos"))
     return {"ok": not motivos, "motivos": motivos}
 
 
@@ -511,28 +511,28 @@ def _apartada(estado: dict[str, Any] | None, ahora: datetime) -> str | None:
 
 def _cabecera(preguntas: Any) -> str:
     primera = preguntas[0] if isinstance(preguntas, list) and preguntas else {}
-    return str(primera.get("header") or primera.get("question") or "la pregunta")[:80]
+    return str(primera.get("header") or primera.get("question") or i18n.t("la pregunta"))[:80]
 
 
 def texto_devolucion(cabecera: str) -> str:
     """El mensaje con el que el usuario devuelve una pregunta de conversación: cierra la tarjeta (va
     con `respondeA`) pero no decide nada."""
-    return (
-        f"El usuario te devuelve la pregunta «{cabecera}» sin decidir: no se entiende sin el "
+    return i18n.t(
+        "El usuario te devuelve la pregunta «{0}» sin decidir: no se entiende sin el "
         "contexto general (o es demasiado profunda para él). No es una decisión ni una respuesta. "
         "Resuélvela tú con tu criterio y apúntalo, o reformúlala con un resumen de una frase y el "
         "efecto de cada opción, y solo entonces vuelve a preguntarle."
-    )
+    ).format(cabecera)
 
 
 def texto_descarte(cabecera: str) -> str:
     """El mensaje con el que El usuario descarta una pregunta de conversación: la cierra (va con
     `respondeA`) para que la conversación deje de estar «esperando», sin decidir nada."""
-    return (
-        f"El usuario descarta la pregunta «{cabecera}»: ya no aplica. No es una decisión ni una "
+    return i18n.t(
+        "El usuario descarta la pregunta «{0}»: ya no aplica. No es una decisión ni una "
         "respuesta, y no hace falta que contestes: apunta que quedó descartada y sigue con lo "
         "demás, o termina."
-    )
+    ).format(cabecera)
 
 
 RESUMEN_DEVUELTA = "Devuelta al equipo desde la bandeja: mal planteada"
@@ -798,32 +798,39 @@ def texto_veredicto(
     """El mensaje que recibe la conversación cuando el usuario juzga un visual: dice cuál
     (con su id, porque los títulos se repiten al iterar), de dónde sale y qué hacer con ella según
     eso, para que Claude siga sin preguntar otra vez."""
-    de = {
-        "generada": "generada por un modelo de imagen",
-        "captura": "una captura de pantalla",
-        "dibujo": "un dibujo hecho con código",
-    }.get(origen or "", "una imagen")
+    de = i18n.t(
+        {
+            "generada": "generada por un modelo de imagen",
+            "captura": "una captura de pantalla",
+            "dibujo": "un dibujo hecho con código",
+        }.get(origen or "", "una imagen")
+    )
     if origen == "generada" and modelo:
         de += f" ({modelo})"
     quien = f" (visual {vid})" if vid else ""
     if clase == "imagen":
-        sobre = f"Veredicto del usuario sobre la imagen «{titulo}»{quien}, {de}:"
+        sobre = i18n.t("Veredicto del usuario sobre la imagen «{0}»{1}, {2}:").format(
+            titulo, quien, de
+        )
     else:
-        que = NOMBRE_CLASE.get(clase, clase)
-        sobre = f"Veredicto del usuario sobre el {que} «{titulo}»{quien}:"
+        que = i18n.t(NOMBRE_CLASE.get(clase, clase))
+        sobre = i18n.t("Veredicto del usuario sobre el {0} «{1}»{2}:").format(que, titulo, quien)
     extra = f" {comentario.rstrip('.')}." if comentario else ""
     if tipo == "esta":
-        return f"{sobre} ESTA. Es la dirección elegida; sigue desde ella.{extra}"
+        return i18n.t("{0} ESTA. Es la dirección elegida; sigue desde ella.{1}").format(
+            sobre, extra
+        )
     if tipo == "ajustar":
         como = {
             "generada": "Corrígela editando sobre ella (en `imaginar`, su ruta en `referencias`)",
             "captura": "Cambia lo que se ve en el producto, captúrala de nuevo (no la retoques)",
             "dibujo": "Cambia el código que la dibuja y renderízala de nuevo",
         }.get(origen or "", "Corrígela")
+        como = i18n.t(como)
         if clase != "imagen":
-            return f"{sobre} AJUSTAR.{extra} Corrígelo y vuelve a enseñármelo."
-        return f"{sobre} AJUSTAR.{extra} {como} y vuelve a enseñármela."
-    return f"{sobre} DESCARTAR. No va por aquí; propón otra dirección.{extra}"
+            return i18n.t("{0} AJUSTAR.{1} Corrígelo y vuelve a enseñármelo.").format(sobre, extra)
+        return i18n.t("{0} AJUSTAR.{1} {2} y vuelve a enseñármela.").format(sobre, extra, como)
+    return i18n.t("{0} DESCARTAR. No va por aquí; propón otra dirección.{1}").format(sobre, extra)
 
 
 def _con_imagen(preguntas: Any) -> bool:
@@ -1049,10 +1056,13 @@ async def _contestar(
     store.update("tasks", task_id, cambios, if_version)  # VersionConflict: no se lanza nada
     if de_tope and (marcada := store.get("sessions", sid)):
         store.update("sessions", sid, {"topeContestado": at}, marcada["version"])
-    prompt = f"El usuario respondió a {q.get('id', 'la pregunta')} de {task_id}: «{answer}». {nota}"
+    prompt = i18n.t("El usuario respondió a {0} de {1}: «{2}». {3}").format(
+        q.get("id", i18n.t("la pregunta")), task_id, answer, i18n.t(nota)
+    )
     if nueva:
         contexto = "\n".join(str(x) for x in (t.get("desc"), t.get("prompt")) if x)
-        prompt = f"Contexto de la tarea {task_id} ({t.get('title')}):\n{contexto}\n\n{prompt}"
+        cabecera = i18n.t("Contexto de la tarea {0} ({1}):").format(task_id, t.get("title"))
+        prompt = f"{cabecera}\n{contexto}\n\n{prompt}"
     visible = i18n.t("Tú decides") if delegated else i18n.t("Respuesta: {0}").format(answer)
     # Un `origen` lo deja fuera del `claude` en marcha: solo los mensajes del usuario entran.
     extra: dict[str, Any] = {} if by == "yo" else {"origen": by}
@@ -1099,7 +1109,7 @@ async def responder(
     if texto and texto.strip():
         partes.append(texto.strip())
     if not partes and adjuntos:
-        partes.append("(solo adjuntos)")
+        partes.append(i18n.t("(solo adjuntos)"))
     if not partes:
         raise ValueError(i18n.t("hace falta una opción o un texto"))
     return await _contestar(
@@ -1134,7 +1144,7 @@ async def tu_decides(
         runner,
         task_id,
         if_version=if_version,
-        answer=DELEGADA,
+        answer=i18n.t(DELEGADA),
         delegated=True,
         ahora=ahora,
         owner_de=owner_de,
@@ -1181,12 +1191,17 @@ async def hablar(
     q = t.get("question") or {}
     partes = [str(x) for x in (t.get("desc"), t.get("prompt")) if x]
     if q.get("text") and not q.get("answer"):
-        partes.append(f"Pregunta abierta {q.get('id', '')} para {q.get('to', '?')}: {q['text']}")
-    mensaje = f"«{texto}»" if texto else "(solo adjuntos)"
-    prompt = (
-        f"Contexto de la tarea {task_id} ({titulo}):\n" + "\n".join(partes) + "\n\n"
-        f"El usuario te escribe desde la bandeja sobre esta tarea: {mensaje}. {nota}"
+        partes.append(
+            i18n.t("Pregunta abierta {0} para {1}: {2}").format(
+                q.get("id", ""), q.get("to", "?"), q["text"]
+            )
+        )
+    mensaje = f"«{texto}»" if texto else i18n.t("(solo adjuntos)")
+    cabecera = i18n.t("Contexto de la tarea {0} ({1}):").format(task_id, titulo)
+    pide = i18n.t("El usuario te escribe desde la bandeja sobre esta tarea: {0}. {1}").format(
+        mensaje, i18n.t(nota)
     )
+    prompt = f"{cabecera}\n" + "\n".join(partes) + f"\n\n{pide}"
     return sid, await runner.start(sid, prompt, display=texto, adjuntos=adjuntos)
 
 

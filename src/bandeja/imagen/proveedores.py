@@ -52,6 +52,8 @@ from http.client import HTTPMessage
 from pathlib import Path
 from typing import IO, Any, Literal, Protocol
 
+from bandeja import i18n
+
 log = logging.getLogger(__name__)
 
 PNG_MAGIA = b"\x89PNG\r\n\x1a\n"
@@ -282,9 +284,8 @@ def enviar_urllib(s: Solicitud) -> Respuesta:
         motivo = getattr(e, "reason", None) or e
         # Un timeout pudo llegar con la imagen ya generada (y cobrada); una conexión rechazada, no.
         cobrado = isinstance(e, TimeoutError) or isinstance(motivo, TimeoutError)
-        raise ErrorProveedor(
-            f"sin conexión con {s.url.split('/')[2]} ({motivo})", cobrado=cobrado
-        ) from None
+        sin_red = i18n.t("sin conexión con {0} ({1})").format(s.url.split("/")[2], motivo)
+        raise ErrorProveedor(sin_red, cobrado=cobrado) from None
 
 
 def _sin_clave(texto: str, clave: str) -> str:
@@ -314,14 +315,15 @@ def _mensaje(cuerpo: bytes) -> str:
 
 def _png(datos: bytes, quien: str) -> bytes:
     if not datos.startswith(PNG_MAGIA):
-        raise ErrorProveedor(f"{quien} devolvió algo que no es un PNG")
+        raise ErrorProveedor(i18n.t("{0} devolvió algo que no es un PNG").format(quien))
     return datos
 
 
 def _referencia(ruta: Path) -> tuple[str, bytes]:
     tipo = TIPOS_REFERENCIA.get(ruta.suffix.lower().lstrip("."))
     if tipo is None:
-        raise ValueError(f"la referencia no es una imagen png, jpg o webp: {ruta.name}")
+        mal = i18n.t("la referencia no es una imagen png, jpg o webp: {0}")
+        raise ValueError(mal.format(ruta.name))
     return tipo, ruta.read_bytes()
 
 
@@ -329,16 +331,17 @@ def _b64_pngs(datos: Any, quien: str) -> list[bytes]:
     """Los PNG de `data[].b64_json` (OpenAI y OpenRouter)."""
     lista = datos.get("data") if isinstance(datos, dict) else None
     if not isinstance(lista, list) or not lista:
-        raise ErrorProveedor(f"{quien} no devolvió ninguna imagen")
+        raise ErrorProveedor(i18n.t("{0} no devolvió ninguna imagen").format(quien))
     out = []
     for d in lista:
         b64 = d.get("b64_json") if isinstance(d, dict) else None
         if not isinstance(b64, str):
-            raise ErrorProveedor(f"{quien} devolvió una imagen sin b64_json")
+            raise ErrorProveedor(i18n.t("{0} devolvió una imagen sin b64_json").format(quien))
         try:
             out.append(_png(base64.b64decode(b64, validate=True), quien))
         except binascii.Error:
-            raise ErrorProveedor(f"{quien} devolvió un base64 roto") from None
+            roto = i18n.t("{0} devolvió un base64 roto")
+            raise ErrorProveedor(roto.format(quien)) from None
     return out
 
 
@@ -350,10 +353,11 @@ class _Http:
 
     def __init__(self, clave: str, modelo: str | None, enviar: Enviar | None) -> None:
         if not clave or not clave.strip():
-            raise ValueError(f"falta la clave de {NOMBRES[self.nombre]}")
+            raise ValueError(i18n.t("falta la clave de {0}").format(NOMBRES[self.nombre]))
         modelo = modelo or modelo_por_defecto(self.nombre)
         if modelo not in MODELOS[self.nombre]:
-            raise ValueError(f"modelo desconocido para {self.nombre}: {modelo}")
+            desconocido = i18n.t("modelo desconocido para {0}: {1}")
+            raise ValueError(desconocido.format(self.nombre, modelo))
         self.clave = clave.strip()
         self.modelo = modelo
         self.ficha = MODELOS[self.nombre][modelo]
@@ -377,16 +381,18 @@ class _Http:
     def _llamar(self, s: Solicitud) -> Any:
         r = self._enviar(s)
         if r.estado >= 400:
+            motivo = i18n.t("{0} respondió {1}: {2}").format(
+                self.nombre, r.estado, _mensaje(r.cuerpo)
+            )
             raise ErrorProveedor(
-                _sin_clave(f"{self.nombre} respondió {r.estado}: {_mensaje(r.cuerpo)}", self.clave),
+                _sin_clave(motivo, self.clave),
                 estado=r.estado,
             )
         try:
             return json.loads(r.cuerpo)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise ErrorProveedor(
-                f"{self.nombre} devolvió una respuesta que no es JSON", cobrado=True
-            ) from None
+            raro = i18n.t("{0} devolvió una respuesta que no es JSON").format(self.nombre)
+            raise ErrorProveedor(raro, cobrado=True) from None
 
 
 # --- fal ---------------------------------------------------------------------------------------
@@ -446,24 +452,25 @@ class Fal(_Http):
         try:  # ya respondió 200: lo que falle desde aquí pudo cobrarse
             imagenes = datos.get("images") if isinstance(datos, dict) else None
             if not isinstance(imagenes, list) or not imagenes:
-                raise ErrorProveedor("fal no devolvió ninguna imagen")
+                raise ErrorProveedor(i18n.t("fal no devolvió ninguna imagen"))
             return [self._bajar(i.get("url") if isinstance(i, dict) else None) for i in imagenes]
         except ErrorProveedor as exc:
             raise _tras_cobrar(exc) from None
 
     def _bajar(self, url: Any) -> bytes:
         if not isinstance(url, str):
-            raise ErrorProveedor("fal devolvió una imagen sin url")
+            raise ErrorProveedor(i18n.t("fal devolvió una imagen sin url"))
         if url.startswith("data:"):
             try:
                 return _png(base64.b64decode(url.split(",", 1)[1], validate=True), "fal")
             except (IndexError, binascii.Error):
-                raise ErrorProveedor("fal devolvió un data URI roto") from None
+                raise ErrorProveedor(i18n.t("fal devolvió un data URI roto")) from None
         if not url.startswith("https://"):
-            raise ErrorProveedor("fal devolvió una url que no es https")
+            raise ErrorProveedor(i18n.t("fal devolvió una url que no es https"))
         r = self._enviar(Solicitud("GET", url))  # su CDN: sin la clave, que es solo para fal.run
         if r.estado >= 400:
-            raise ErrorProveedor(f"no se pudo descargar la imagen de fal ({r.estado})")
+            mal = i18n.t("no se pudo descargar la imagen de fal ({0})")
+            raise ErrorProveedor(mal.format(r.estado))
         return _png(r.cuerpo, "fal")
 
     def probar(self) -> Credito | None:
@@ -606,7 +613,9 @@ class OpenRouter(_Http):
                 if exc2.cobrado:  # el respaldo pudo cobrar: eso se anota, no el primer error
                     raise
                 raise exc from None
-            log.warning("openrouter: %s falló (%s); respaldo %s", self.modelo, exc, otro.modelo)
+            log.warning(
+                i18n.t("openrouter: %s falló (%s); respaldo %s"), self.modelo, exc, otro.modelo
+            )
             self.ultimo_coste_usd = otro.ultimo_coste_usd
             # La cadena de respaldos: el que generó de verdad, y con perfil, su modelo real.
             self.ultimo_modelo = otro.ultimo_modelo or otro.modelo_para(pet)
@@ -733,5 +742,5 @@ def crear(
     """El adaptador de `nombre` con su clave; KeyError si no existe, ValueError si falta la clave
     o el modelo no es suyo."""
     if nombre not in ADAPTADORES:
-        raise KeyError(f"proveedor de imagen desconocido: {nombre}")
+        raise KeyError(i18n.t("proveedor de imagen desconocido: {0}").format(nombre))
     return ADAPTADORES[nombre](clave, modelo, enviar)

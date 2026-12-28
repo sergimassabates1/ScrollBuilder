@@ -291,7 +291,7 @@ def cadena_de_tipo(store: Store, tipo: str) -> list[str]:
     try:
         return list(leer(store)["cadenas"].get(tipo, []))
     except Exception:  # un store ilegible no puede tumbar un lanzamiento: Claude
-        log.exception("config/modelos ilegible: sin cadenas de OpenCode")
+        log.exception(i18n.t("config/modelos ilegible: sin cadenas de OpenCode"))
         return []
 
 
@@ -300,7 +300,7 @@ def modelo_de_tipo(store: Store, tipo: str, scope: str | None = None) -> str:
     try:
         cfg = leer(store)
     except Exception:  # un store ilegible no puede tumbar un lanzamiento: la propuesta
-        log.exception("config/modelos ilegible: se usa la propuesta")
+        log.exception(i18n.t("config/modelos ilegible: se usa la propuesta"))
         return POR_DEFECTO.get(tipo, "sonnet")
     proyectos: dict[str, Any] = cfg["proyectos"]
     sobre = proyectos.get(scope) if scope else None
@@ -424,7 +424,7 @@ def guardar_cadenas(
         for ref in lista:
             if codex.es_codex(ref):
                 if tipo not in TIPOS_CODEX:
-                    raise ValueError(CODEX_NO.format(nombre=TIPOS[tipo]["nombre"]))
+                    raise ValueError(i18n.t(CODEX_NO).format(nombre=i18n.t(TIPOS[tipo]["nombre"])))
             else:
                 opencode.partir(str(ref))  # ValueError si no es de Codex ni de OpenCode
         nuevas[tipo] = list(dict.fromkeys(str(r) for r in lista))
@@ -481,7 +481,7 @@ def guardar_orden(store: Store, nuevo: Mapping[str, Any], if_version: int, by: s
             if not _valido(m) and not codex.es_externo(m):
                 raise ValueError(i18n.t("modelo no permitido para {0}: {1}").format(tipo, repr(m)))
             if codex.es_codex(m) and tipo not in TIPOS_CODEX:
-                raise ValueError(CODEX_NO.format(nombre=TIPOS[tipo]["nombre"]))
+                raise ValueError(i18n.t(CODEX_NO).format(nombre=i18n.t(TIPOS[tipo]["nombre"])))
         if segunda == principal:
             raise ValueError(i18n.t("{0}: la secundaria es la misma que la principal").format(tipo))
         respaldo.pop(tipo, None)
@@ -620,7 +620,7 @@ def marcar_sesion(store: Store, sid: str, tipo: str, auto: bool = True) -> None:
             except VersionConflict:
                 continue
     except Exception:
-        log.exception("no se pudo marcar el tipo de la sesión %s", sid)
+        log.exception(i18n.t("no se pudo marcar el tipo de la sesión %s"), sid)
 
 
 # --- aplicarlo ---------------------------------------------------------------------------------
@@ -632,13 +632,15 @@ def regla_modelos(store: Store, scope: str | None = None) -> str:
     filas = "\n".join(
         f"- {i18n.t(TIPOS[t]['nombre'])} ({t}): `{modelo_de_tipo(store, t, scope)}`" for t in TIPOS
     )
-    return (
+    antes = i18n.t(
         "MODELOS POR TIPO (Ajustes de la bandeja; los fija el usuario). Al lanzar un agente "
         "genérico o un `claude -p`, pasa `model` según el tipo del encargo:\n"
-        f"{filas}\n"
+    )
+    despues = i18n.t(
         "Los agentes de un plugin ya traen el suyo: a esos no les pases `model`. No subas a uno "
         "más caro por tu cuenta: si un encargo exige más, dilo en tu entrega."
     )
+    return f"{antes}{filas}\n{despues}"
 
 
 # `.venv` sí se enlaza: `uv run --project <plugin>` no crea un segundo entorno.
@@ -700,7 +702,7 @@ def podar_plugins(store: Store, base: Path, ahora: float | None = None) -> list[
             shutil.rmtree(d, ignore_errors=True)
             quitados.append(d.name)
     except Exception:
-        log.exception("no se pudieron podar los plugins sin uso")
+        log.exception(i18n.t("no se pudieron podar los plugins sin uso"))
     return quitados
 
 
@@ -753,5 +755,5 @@ def plugin_de_ejecucion(
         os.utime(destino)  # marca de uso (la poda no toca lo reciente)
         return destino
     except Exception:
-        log.exception("no se pudo generar el plugin de ejecución: se usa el del harness")
+        log.exception(i18n.t("no se pudo generar el plugin de ejecución: se usa el del harness"))
         return harness

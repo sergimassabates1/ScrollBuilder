@@ -70,7 +70,7 @@ const textos = (idioma) => TEXTOS[String(idioma || "").toLowerCase().startsWith(
 <script>
 "use strict";
 const T = textos((window.bandeja && bandeja.idioma) || navigator.language);
-document.documentElement.lang = T === TEXTOS.es ? "es" : "en";
+document.documentElement.lang = T === TEXTOS.es ? /*id*/"es" : /*id*/"en";
 document.title = document.getElementById("titulo").textContent = T.titulo;
 document.getElementById("intro").textContent = T.intro;
 document.getElementById("pie").textContent = T.pie;

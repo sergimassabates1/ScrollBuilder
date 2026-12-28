@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from bandeja import i18n
 from bandeja.preguntas import URGENCIA
 from bandeja.store import Store, VersionConflict
 
@@ -214,12 +215,16 @@ def _escribe(palabras: list[str]) -> str | None:
     if exe == "git":
         i = _indice_subcomando(resto)
         if _subcomando_incierto(resto, i):
-            return "git (subcomando sin fijar)"
-        return f"git {resto[i]}" if i is not None and resto[i] in _GIT_ESCRIBE else None
+            return i18n.t("git (subcomando sin fijar)")
+        return (
+            i18n.t("git {0}").format(resto[i])
+            if i is not None and resto[i] in _GIT_ESCRIBE
+            else None
+        )
     if exe == "gio":
         if _subcomando_incierto(resto, 0 if resto else None):
-            return "gio (subcomando sin fijar)"
-        return f"gio {resto[0]}" if resto and resto[0] in _GIO_ESCRIBE else None
+            return i18n.t("gio (subcomando sin fijar)")
+        return i18n.t("gio {0}").format(resto[0]) if resto and resto[0] in _GIO_ESCRIBE else None
     if exe in _ESCRIBEN:
         return exe
     if exe in _LANZADORES:
@@ -269,38 +274,43 @@ _PLUGIN_GENERADO = re.compile(r"/\.local/state/[^/]+/plugin(-[^/]*)?(/|$)")
 # (`~/Documentos/proyectos/<algo>`): ni todos los repos a la vez ni una carpeta de proyectos entera.
 _NIVELES_FUERA, _NIVELES_EN_HOME = 3, 3
 
-RESPUESTA_AL_MODELO = (
-    "Permiso pedido al usuario en la bandeja. Termina tu turno ahora, sin más herramientas: si lo "
-    "concede, se te reanuda con el permiso ya activo; si no, se te dirá para que busques otra vía. "
-    "Si eres un subagente, el usuario no lo ve: pon la petición en tu informe a quien te lanzó."
+RESPUESTA_AL_MODELO = i18n.t(
+    "Permiso pedido al usuario en la bandeja. Termina tu turno ahora, sin más "
+    "herramientas: si lo concede, se te reanuda con el permiso ya activo; si no, "
+    "se te dirá para que busques otra vía. Si eres un subagente, el usuario no "
+    "lo ve: pon la petición en tu informe a quien te lanzó."
 )
 
-DESCRIPCION = (
-    "Pide al usuario, con botones en la bandeja, el permiso para una acción que las reglas de "
-    "permisos te bloquean. Solo si no hay una vía razonable sin ella y solo UNA vez por acción "
-    "(nunca para algo que ya has rodeado, ni para levantar una denegación explícita: esas se "
-    "rechazan). `regla` es la regla de permiso de Claude Code más estrecha posible: `Bash(<comando "
-    "exacto o con prefijo>)`, `Edit(//ruta/absoluta/**)` (también vale para escribir), "
-    "`Read(//ruta/absoluta/**)` o `WebFetch(domain:ejemplo.com)`; nada de `Bash`, `Bash(*)` ni "
-    "`Edit(//**)`, ni shells, `sudo` o `xargs`; en órdenes que escriben o borran (`rm`, `mv`, "
-    "`cp`, `tar`…) sin `*`: una regla por fichero. `accion` es, en lenguaje llano y sin jerga, qué "
-    f"quieres hacer (máximo {ACCION_MAX} caracteres); `por_que` por qué lo necesitas (máximo "
-    f"{POR_QUE_MAX}); `si_no` qué pasa si dice que no (un hecho; máximo {SI_NO_MAX}). Después de "
-    "llamarla, termina el turno, salvo que te devuelva un error: entonces haz lo que diga."
-)
+DESCRIPCION = i18n.t(
+    "Pide al usuario, con botones en la bandeja, el permiso para una acción que "
+    "las reglas de permisos te bloquean. Solo si no hay una vía razonable sin "
+    "ella y solo UNA vez por acción (nunca para algo que ya has rodeado, ni para "
+    "levantar una denegación explícita: esas se rechazan). `regla` es la regla "
+    "de permiso de Claude Code más estrecha posible: `Bash(<comando exacto o con "
+    "prefijo>)`, `Edit(//ruta/absoluta/**)` (también vale para escribir), "
+    "`Read(//ruta/absoluta/**)` o `WebFetch(domain:ejemplo.com)`; nada de "
+    "`Bash`, `Bash(*)` ni `Edit(//**)`, ni shells, `sudo` o `xargs`; en órdenes "
+    "que escriben o borran (`rm`, `mv`, `cp`, `tar`…) sin `*`: una regla por "
+    "fichero. `accion` es, en lenguaje llano y sin jerga, qué quieres hacer "
+    "(máximo {0} caracteres); `por_que` por qué lo necesitas (máximo {1}); "
+    "`si_no` qué pasa si dice que no (un hecho; máximo {2}). Después de "
+    "llamarla, termina el turno, salvo que te devuelva un error: entonces haz lo "
+    "que diga."
+).format(ACCION_MAX, POR_QUE_MAX, SI_NO_MAX)
 
 
 def ya_permitida(ancha: str) -> str:
     """Lo que se le dice a la sesión que pide algo que `ancha` ya permite. Casi siempre se bloqueó
     por ir en un comando compuesto, que el modo auto juzga entero."""
-    return (
-        f"No hace falta pedirlo: ya lo permite la regla `{ancha}`. Si se bloqueó, lo más probable "
-        "es que fuera en la misma llamada que otras órdenes, que se juzgan juntas. Lanza esa orden "
-        "sola, escrita como en la regla, y lo demás en llamadas aparte; para cambiar un fichero, "
-        "usa Edit o Write en vez de Bash. Si ya iba sola, o el motivo del bloqueo era esa orden y "
-        "no las que la acompañaban, no la repitas: vuelve a pedir el permiso con la misma "
-        "regla y le llegará al usuario."
-    )
+    return i18n.t(
+        "No hace falta pedirlo: ya lo permite la regla `{0}`. Si se bloqueó, lo más "
+        "probable es que fuera en la misma llamada que otras órdenes, que se juzgan "
+        "juntas. Lanza esa orden sola, escrita como en la regla, y lo demás en "
+        "llamadas aparte; para cambiar un fichero, usa Edit o Write en vez de Bash. "
+        "Si ya iba sola, o el motivo del bloqueo era esa orden y no las que la "
+        "acompañaban, no la repitas: vuelve a pedir el permiso con la misma regla y "
+        "le llegará al usuario."
+    ).format(ancha)
 
 
 ESQUEMA: dict[str, Any] = {
@@ -309,30 +319,32 @@ ESQUEMA: dict[str, Any] = {
         "herramienta": {
             "type": "string",
             "enum": list(HERRAMIENTAS_PERMITIDAS),
-            "description": "La herramienta de Claude Code que necesita el permiso.",
+            "description": i18n.t("La herramienta de Claude Code que necesita el permiso."),
         },
         "regla": {
             "type": "string",
             "maxLength": REGLA_MAX,
             "description": (
-                "La regla `allow` que pides, p. ej. `Bash(rm /tmp/mi-carpeta/viejo-1.log)` o "
-                "`Edit(//ruta/absoluta/de/mi/carpeta/**)`."
+                i18n.t(
+                    "La regla `allow` que pides, p. ej. `Bash(rm /tmp/mi-carpeta/viejo-1.log)` o "
+                    "`Edit(//ruta/absoluta/de/mi/carpeta/**)`."
+                )
             ),
         },
         "accion": {
             "type": "string",
             "maxLength": ACCION_MAX,
-            "description": "Qué quieres hacer, en lenguaje llano.",
+            "description": i18n.t("Qué quieres hacer, en lenguaje llano."),
         },
         "por_que": {
             "type": "string",
             "maxLength": POR_QUE_MAX,
-            "description": "Por qué lo necesitas.",
+            "description": i18n.t("Por qué lo necesitas."),
         },
         "si_no": {
             "type": "string",
             "maxLength": SI_NO_MAX,
-            "description": "Qué pasa si no lo concede: un hecho, no una amenaza.",
+            "description": i18n.t("Qué pasa si no lo concede: un hecho, no una amenaza."),
         },
     },
     "required": ["herramienta", "regla", "accion", "por_que", "si_no"],
@@ -348,18 +360,22 @@ class PermisoInvalido(ValueError):
 
 def _sin_control(valor: str, donde: str) -> str:
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in valor):
-        raise PermisoInvalido(f"{donde} no puede llevar saltos de línea ni caracteres de control")
+        raise PermisoInvalido(
+            i18n.t("{0} no puede llevar saltos de línea ni caracteres de control").format(donde)
+        )
     return valor
 
 
 def _texto(valor: Any, donde: str, maximo: int) -> str:
     if not isinstance(valor, str):
-        raise PermisoInvalido(f"{donde} debe ser un texto")
+        raise PermisoInvalido(i18n.t("{0} debe ser un texto").format(donde))
     limpio = valor.strip()
     if not limpio:
-        raise PermisoInvalido(f"{donde} no puede estar vacío")
+        raise PermisoInvalido(i18n.t("{0} no puede estar vacío").format(donde))
     if len(limpio) > maximo:
-        raise PermisoInvalido(f"{donde} supera {maximo} caracteres ({len(limpio)})")
+        raise PermisoInvalido(
+            i18n.t("{0} supera {1} caracteres ({2})").format(donde, maximo, len(limpio))
+        )
     return _sin_control(limpio, donde)
 
 
@@ -372,7 +388,7 @@ def partir_regla(regla: str) -> tuple[str, str | None]:
     nombre = regla.strip()
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", nombre):
         return nombre, None
-    raise PermisoInvalido("la regla debe ser `Herramienta` o `Herramienta(especificador)`")
+    raise PermisoInvalido(i18n.t("la regla debe ser `Herramienta` o `Herramienta(especificador)`"))
 
 
 def _ruta_absoluta(spec: str) -> str | None:
@@ -398,14 +414,14 @@ def _ruta_canonica(spec: str) -> str:
     `deny`, que se comparan como texto."""
     ruta = _ruta_absoluta(spec)
     if ruta is None:
-        raise PermisoInvalido("la ruta debe ser absoluta (`//ruta/...` o `~/...`)")
+        raise PermisoInvalido(i18n.t("la ruta debe ser absoluta (`//ruta/...` o `~/...`)"))
     if "//" in ruta:
-        raise PermisoInvalido("la ruta no puede llevar `//` de más")
+        raise PermisoInvalido(i18n.t("la ruta no puede llevar `//` de más"))
     tramos = ruta.split("/")
     if "." in tramos or ".." in tramos:
-        raise PermisoInvalido("la ruta no puede llevar `.` ni `..`")
+        raise PermisoInvalido(i18n.t("la ruta no puede llevar `.` ni `..`"))
     if posixpath.normpath(ruta) != ruta.rstrip("/"):
-        raise PermisoInvalido("la ruta no está en su forma canónica")
+        raise PermisoInvalido(i18n.t("la ruta no está en su forma canónica"))
     return ruta
 
 
@@ -448,21 +464,28 @@ def _ruta_acotada(spec: str, herramienta: str) -> None:
     minimo = _NIVELES_EN_HOME if en_casa else _NIVELES_FUERA
     if debajo < minimo or (partes and partes[0] in _SISTEMA) or Path(base) in casa.parents:
         raise PermisoInvalido(
-            "la regla es demasiado amplia: acótala a la carpeta o el fichero concreto que "
-            "necesitas (al menos tres niveles, y dentro de tu carpeta personal tres por debajo "
-            "de ella; ni sistema, ni el home, ni una carpeta de proyectos entera)"
+            i18n.t(
+                "la regla es demasiado amplia: acótala a la carpeta o el fichero concreto "
+                "que necesitas (al menos tres niveles, y dentro de tu carpeta personal tres "
+                "por debajo de ella; ni sistema, ni el home, ni una carpeta de proyectos "
+                "entera)"
+            )
         )
     for tramo in ruta.split("/"):
         if (nombre := _tramo_protegido(tramo)) is not None:
-            raise PermisoInvalido(f"la regla toca `{nombre}`, que no se concede nunca")
+            raise PermisoInvalido(
+                i18n.t("la regla toca `{0}`, que no se concede nunca").format(nombre)
+            )
     if _PLUGIN_GENERADO.search(f"{base}/"):
-        raise PermisoInvalido("la regla toca el plugin de las sesiones, que no se concede nunca")
+        raise PermisoInvalido(
+            i18n.t("la regla toca el plugin de las sesiones, que no se concede nunca")
+        )
     recursiva = "*" in ruta or "?" in ruta
     for p in _HOME_PROTEGIDO:
         protegido = f"{casa}/{p}"
         dentro = base == protegido or base.startswith(protegido + "/")
         if dentro or (recursiva and protegido.startswith(base + "/")):
-            raise PermisoInvalido(f"la regla toca ~/{p}, que no se concede nunca")
+            raise PermisoInvalido(i18n.t("la regla toca ~/{0}, que no se concede nunca").format(p))
 
 
 def _tramos_de_orden(palabra: str) -> list[str]:
@@ -515,7 +538,10 @@ def _ruta_protegida_en_orden(palabra: str) -> str | None:
         tramos = _tramos_de_orden(cand)
         if ".." in tramos:
             raise PermisoInvalido(
-                "una orden Bash no puede llevar `..` en una ruta: escríbela absoluta y sin subir"
+                i18n.t(
+                    "una orden Bash no puede llevar `..` en una ruta: escríbela absoluta y sin "
+                    "subir"
+                )
             )
         for t in tramos:
             if (nombre := _tramo_protegido(t)) is not None:
@@ -567,12 +593,14 @@ def _ejecutor_anidado(palabras: list[str]) -> str | None:
         i = 0
         while i < len(resto) and resto[i].startswith("-"):
             if _GIT_OPCIONES_PELIGROSAS.match(resto[i]):
-                return "`git -c` y `--exec-path` ejecutan lo que digan: pide el subcomando a secas"
+                return i18n.t(
+                    "`git -c` y `--exec-path` ejecutan lo que digan: pide el subcomando a secas"
+                )
             i += 2 if resto[i] in _GIT_OPCIONES_CON_VALOR else 1
         return None
     if exe == "find":
         if any(w in _FIND_EJECUTA for w in resto):
-            return "`find` con `-exec` ejecuta cualquier cosa: no se concede"
+            return i18n.t("`find` con `-exec` ejecuta cualquier cosa: no se concede")
         return None
     if exe not in _LANZADORES:
         return None
@@ -588,10 +616,10 @@ def _ejecutor_anidado(palabras: list[str]) -> str | None:
             # `npm --call=x exec` ejecuta `x` igual que `npm exec --call=x`: se mira lo de antes
             # del subcomando también.
             if exe in _FAMILIA_NPM and any(_SHELL_EN_LINEA.match(w) for w in resto[:idx]):
-                return (
-                    f"`{exe}` con `-c` o `--call` ejecuta el texto como una orden de shell: "
-                    "no se concede"
-                )
+                return i18n.t(
+                    "`{0}` con `-c` o `--call` ejecuta el texto como una orden de shell: no se "
+                    "concede"
+                ).format(exe)
             sub = resto[idx]
             resto = resto[idx + 1 :]
             if sub == "tool":  # `uv tool run …`
@@ -600,13 +628,15 @@ def _ejecutor_anidado(palabras: list[str]) -> str | None:
                     return None
                 resto = resto[idx + 1 :]
     if exe in _FAMILIA_NPM and any(_SHELL_EN_LINEA.match(w) for w in resto):
-        return (
-            f"`{exe}` con `-c` o `--call` ejecuta el texto como una orden de shell: no se concede"
-        )
+        return i18n.t(
+            "`{0}` con `-c` o `--call` ejecuta el texto como una orden de shell: no se concede"
+        ).format(exe)
     for w in resto:
         nombre = w.rsplit("/", 1)[-1]
         if nombre in _UNIVERSALES or nombre in _ENVOLTORIOS:
-            return f"`{exe}` lanzaría `{nombre}`, que ejecuta cualquier cosa: no se concede"
+            return i18n.t("`{0}` lanzaría `{1}`, que ejecuta cualquier cosa: no se concede").format(
+                exe, nombre
+            )
     # `uv run git -c x=y …`: el filtro de abajo quita las opciones y `git` ya no vería su `-c`.
     for k, w in enumerate(resto):
         if w.rsplit("/", 1)[-1] == "git" and (interno := _ejecutor_anidado(resto[k:])) is not None:
@@ -621,42 +651,58 @@ def _bash_acotado(spec: str) -> str:
         spec = f"{spec[:-2]} *"
     if _PROHIBIDO_BASH.search(spec):
         raise PermisoInvalido(
-            "una regla Bash es un solo comando, sin `;`, `|`, `&`, `$`, `?`, `[`, `{`, "
-            "redirecciones ni comillas invertidas: pide cada comando por separado"
+            i18n.t(
+                "una regla Bash es un solo comando, sin `;`, `|`, `&`, `$`, `?`, `[`, `{`, "
+                "redirecciones ni comillas invertidas: pide cada comando por separado"
+            )
         )
     crudas = spec.split()
     if not crudas or "*" in crudas[0]:
-        raise PermisoInvalido("la regla Bash debe empezar por el nombre de un comando concreto")
+        raise PermisoInvalido(
+            i18n.t("la regla Bash debe empezar por el nombre de un comando concreto")
+        )
     if "'" in crudas[0] or '"' in crudas[0] or _VAR_PREFIJO.match(crudas[0]):
-        raise PermisoInvalido("la regla Bash empieza por el comando: sin comillas ni `VAR=`")
+        raise PermisoInvalido(
+            i18n.t("la regla Bash empieza por el comando: sin comillas ni `VAR=`")
+        )
     # El shell quita las comillas antes de ejecutar (`'bash'` y `b''ash` son `bash`), pero el texto
     # de la regla no: se juzga cada palabra ya sin ellas.
     palabras = [w.replace("'", "").replace('"', "") for w in crudas]
     exe = palabras[0].rsplit("/", 1)[-1]  # `/bin/bash` es `bash`
     if exe in _UNIVERSALES:
-        raise PermisoInvalido(f"`{exe}` ejecuta cualquier cosa: no se concede")
+        raise PermisoInvalido(i18n.t("`{0}` ejecuta cualquier cosa: no se concede").format(exe))
     if exe in _ENVOLTORIOS:
-        raise PermisoInvalido(f"`{exe}` ejecuta otro comando: pide ese comando a secas")
+        raise PermisoInvalido(
+            i18n.t("`{0}` ejecuta otro comando: pide ese comando a secas").format(exe)
+        )
     if (anidado := _ejecutor_anidado(palabras)) is not None:
         raise PermisoInvalido(anidado)
     for w in palabras[1:]:
         if (tocada := _ruta_protegida_en_orden(w)) is not None:
-            raise PermisoInvalido(f"la orden toca `{tocada}`, que no se concede nunca")
+            raise PermisoInvalido(
+                i18n.t("la orden toca `{0}`, que no se concede nunca").format(tocada)
+            )
     if exe == "rm" and any(
         w == "--recursive" or re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", w) for w in palabras[1:]
     ):
-        raise PermisoInvalido("`rm` recursivo no se concede nunca: borra los ficheros uno a uno")
+        raise PermisoInvalido(
+            i18n.t("`rm` recursivo no se concede nunca: borra los ficheros uno a uno")
+        )
     if (escritor := _escribe(palabras)) is not None and "*" in spec:
         raise PermisoInvalido(
-            f"`{escritor}` escribe, y el `*` de una regla Bash casa cualquier texto, espacios "
-            "incluidos: dejaría pasar otros ficheros u opciones tras el primero. Pide cada fichero "
-            "con su orden exacta, sin `*`"
+            i18n.t(
+                "`{0}` escribe, y el `*` de una regla Bash casa cualquier texto, espacios "
+                "incluidos: dejaría pasar otros ficheros u opciones tras el primero. Pide "
+                "cada fichero con su orden exacta, sin `*`"
+            ).format(escritor)
         )
     interpretes = [w for w in palabras if _INTERPRETE.match(w.rsplit("/", 1)[-1])]
     if interpretes and (spec.endswith("*") or any(_CODIGO_EN_LINEA.match(w) for w in palabras[1:])):
         raise PermisoInvalido(
-            "un intérprete con código en línea o con un comodín al final ejecuta cualquier cosa: "
-            "pide el script concreto, sin `*`"
+            i18n.t(
+                "un intérprete con código en línea o con un comodín al final ejecuta "
+                "cualquier cosa: pide el script concreto, sin `*`"
+            )
         )
     if "*" in spec:
         # Un solo comando con comodines (`rm *`, `git *`) es casi una puerta abierta: hace falta
@@ -664,8 +710,10 @@ def _bash_acotado(spec: str) -> str:
         fijas = spec[: spec.index("*")].split()
         if len(fijas) < 2:
             raise PermisoInvalido(
-                "la regla Bash es demasiado amplia: pon el comando más al menos un argumento "
-                "concreto antes del primer `*` (p. ej. `Bash(gh run rerun *)`)"
+                i18n.t(
+                    "la regla Bash es demasiado amplia: pon el comando más al menos un argumento "
+                    "concreto antes del primer `*` (p. ej. `Bash(gh run rerun *)`)"
+                )
             )
     return spec
 
@@ -675,21 +723,27 @@ def validar_regla(regla: Any, herramienta: str | None = None) -> str:
     herramienta permitida, con especificador, sin acotar de más. `herramienta`, si se da, debe
     ser la misma que la de la regla."""
     if not isinstance(regla, str):
-        raise PermisoInvalido("regla debe ser un texto")
+        raise PermisoInvalido(i18n.t("regla debe ser un texto"))
     limpia = _sin_control(regla.strip(), "regla")
     if len(limpia) > REGLA_MAX:
-        raise PermisoInvalido(f"regla supera {REGLA_MAX} caracteres")
+        raise PermisoInvalido(i18n.t("regla supera {0} caracteres").format(REGLA_MAX))
     nombre, spec = partir_regla(limpia)
     if nombre not in HERRAMIENTAS_PERMITIDAS:
         raise PermisoInvalido(
-            f"no se piden permisos de {nombre}: valen {', '.join(HERRAMIENTAS_PERMITIDAS)}"
+            i18n.t("no se piden permisos de {0}: valen {1}").format(
+                nombre, ", ".join(HERRAMIENTAS_PERMITIDAS)
+            )
         )
     normal = _EQUIVALENTE.get(nombre, nombre)
     if herramienta is not None and _EQUIVALENTE.get(herramienta, herramienta) != normal:
-        raise PermisoInvalido(f"`herramienta` ({herramienta}) no es la de la regla ({nombre})")
+        raise PermisoInvalido(
+            i18n.t("`herramienta` ({0}) no es la de la regla ({1})").format(herramienta, nombre)
+        )
     if spec is None or not spec.strip() or not spec.strip("*/~ "):
         raise PermisoInvalido(
-            f"`{nombre}` a secas o con comodín total es una regla sin acotar: pide la más estrecha"
+            i18n.t(
+                "`{0}` a secas o con comodín total es una regla sin acotar: pide la más estrecha"
+            ).format(nombre)
         )
     if normal == "Bash":
         spec = _bash_acotado(spec)
@@ -697,7 +751,7 @@ def validar_regla(regla: Any, herramienta: str | None = None) -> str:
         _ruta_acotada(spec, normal)
     elif not _DOMINIO.match(spec):
         raise PermisoInvalido(
-            "WebFetch se pide por dominio concreto: `WebFetch(domain:ejemplo.com)`"
+            i18n.t("WebFetch se pide por dominio concreto: `WebFetch(domain:ejemplo.com)`")
         )
     return f"{normal}({spec})"
 
@@ -706,14 +760,18 @@ def validar(entrada: Any) -> dict[str, str]:
     """La petición normalizada (`herramienta`, `regla`, `accion`, `por_que`, `si_no`) o
     `PermisoInvalido`."""
     if not isinstance(entrada, dict):
-        raise PermisoInvalido("los argumentos deben ser un objeto")
+        raise PermisoInvalido(i18n.t("los argumentos deben ser un objeto"))
     herr: str = entrada.get("herramienta") or ""
     if herr not in HERRAMIENTAS_PERMITIDAS:
-        raise PermisoInvalido(f"herramienta debe ser una de {', '.join(HERRAMIENTAS_PERMITIDAS)}")
+        raise PermisoInvalido(
+            i18n.t("herramienta debe ser una de {0}").format(", ".join(HERRAMIENTAS_PERMITIDAS))
+        )
     regla = validar_regla(entrada.get("regla"), herr)
     si_no = _texto(entrada.get("si_no"), "si_no", SI_NO_MAX)
     if URGENCIA.search(si_no):
-        raise PermisoInvalido("si_no debe ser un hecho, sin urgencia ni plazos que no existan")
+        raise PermisoInvalido(
+            i18n.t("si_no debe ser un hecho, sin urgencia ni plazos que no existan")
+        )
     return {
         "herramienta": _EQUIVALENTE.get(herr, herr),
         "regla": regla,
@@ -809,19 +867,21 @@ def describir(regla: str) -> str:
     nombre, spec = partir_regla(regla)
     spec = spec or ""
     if nombre in ("Edit", "Read"):
-        verbo = "Crear, cambiar o borrar" if nombre == "Edit" else "Leer"
+        verbo = i18n.t("Crear, cambiar o borrar") if nombre == "Edit" else i18n.t("Leer")
         ruta = _ruta_legible(spec)
         if ruta.endswith("/**") and not any(c in ruta[:-3] for c in "*?"):
-            sustantivo = "archivos" if nombre == "Edit" else "cualquier archivo"
-            return f"{verbo} {sustantivo} dentro de {ruta[:-3]} y sus subcarpetas"
+            sustantivo = i18n.t("archivos") if nombre == "Edit" else i18n.t("cualquier archivo")
+            return i18n.t("{0} {1} dentro de {2} y sus subcarpetas").format(
+                verbo, sustantivo, ruta[:-3]
+            )
         if "*" in ruta or "?" in ruta:
-            return f"{verbo} los archivos que casen con {ruta}"
-        return f"{verbo} el archivo {ruta}"
+            return i18n.t("{0} los archivos que casen con {1}").format(verbo, ruta)
+        return i18n.t("{0} el archivo {1}").format(verbo, ruta)
     if nombre == "WebFetch":
-        return f"Abrir páginas de {spec.removeprefix('domain:')}"
+        return i18n.t("Abrir páginas de {0}").format(spec.removeprefix("domain:"))
     if "*" in spec:
-        return f"Ejecutar la orden `{spec.replace('*', '…').rstrip()}`"
-    return f"Ejecutar exactamente la orden `{spec}`"
+        return i18n.t("Ejecutar la orden `{0}`").format(spec.replace("*", "…").rstrip())
+    return i18n.t("Ejecutar exactamente la orden `{0}`").format(spec)
 
 
 def pregunta(validado: dict[str, str]) -> dict[str, Any]:
@@ -829,22 +889,27 @@ def pregunta(validado: dict[str, str]) -> dict[str, Any]:
     campo `permiso`, que es lo que la respuesta del usuario concede. Ninguna opción va marcada
     como recomendada: lo decide él."""
     return {
-        "question": f"La sesión dice: «{validado['accion']}»",
-        "header": HEADER,
+        "question": i18n.t("La sesión dice: «{0}»").format(validado["accion"]),
+        "header": i18n.t(HEADER),
         "multiSelect": False,
         "por_que": {"tipo": TIPO_POR_QUE, "texto": validado["por_que"]},
         # Lo genera el código desde la regla; la regla exacta va detrás, para quien quiera mirarla.
-        "desbloquea": f"{describir(validado['regla'])}. Regla exacta: {validado['regla']}",
+        "desbloquea": i18n.t("{0}. Regla exacta: {1}").format(
+            describir(validado["regla"]), validado["regla"]
+        ),
         "si_no": validado["si_no"],
         "options": [
-            {"label": ESTA_VEZ, "description": "Vale mientras dure esta conversación."},
             {
-                "label": SIEMPRE,
-                "description": "Vale en todas las conversaciones hasta que lo quites.",
+                "label": i18n.t(ESTA_VEZ),
+                "description": i18n.t("Vale mientras dure esta conversación."),
             },
             {
-                "label": NO,
-                "description": "No se hace; la sesión busca otra vía o lo deja apuntado.",
+                "label": i18n.t(SIEMPRE),
+                "description": i18n.t("Vale en todas las conversaciones hasta que lo quites."),
+            },
+            {
+                "label": i18n.t(NO),
+                "description": i18n.t("No se hace; la sesión busca otra vía o lo deja apuntado."),
             },
         ],
         "permiso": {"herramienta": validado["herramienta"], "regla": validado["regla"]},
@@ -908,7 +973,9 @@ def _escribir(store: Store, coleccion: str, doc_id: str, cambiar: Any) -> None:
             return
         except VersionConflict:
             continue
-    raise RuntimeError(f"{coleccion}/{doc_id}: demasiados conflictos de versión")
+    raise RuntimeError(
+        i18n.t("{0}/{1}: demasiados conflictos de versión").format(coleccion, doc_id)
+    )
 
 
 def conceder(
@@ -926,7 +993,9 @@ def conceder(
     regla = validar_regla(regla)
     cubierta = cubierta_por_deny(regla, deny)
     if cubierta is not None:
-        raise PermisoInvalido(f"la regla la cubre una denegación de la configuración ({cubierta})")
+        raise PermisoInvalido(
+            i18n.t("la regla la cubre una denegación de la configuración ({0})").format(cubierta)
+        )
     at = ahora or _ahora()
     herramienta = partir_regla(regla)[0]
 
@@ -948,7 +1017,11 @@ def conceder(
             }
         )
         datos["siempre"] = lista[-SIEMPRE_MAX:]
-        datos["lastAction"] = {"at": at, "by": "usuario", "summary": f"permiso siempre: {regla}"}
+        datos["lastAction"] = {
+            "at": at,
+            "by": "usuario",
+            "summary": i18n.t("permiso siempre: {0}").format(regla),
+        }
         return datos
 
     if store.get("sessions", sesion) is not None:
@@ -965,7 +1038,11 @@ def quitar(store: Store, regla: str, ahora: str | None = None) -> bool:
 
     def sin_ella(datos: dict[str, Any]) -> dict[str, Any]:
         datos["siempre"] = [x for x in datos.get("siempre") or [] if x.get("regla") != regla]
-        datos["lastAction"] = {"at": at, "by": "usuario", "summary": f"permiso quitado: {regla}"}
+        datos["lastAction"] = {
+            "at": at,
+            "by": "usuario",
+            "summary": i18n.t("permiso quitado: {0}").format(regla),
+        }
         return datos
 
     _escribir(store, COLECCION, DOC_ID, sin_ella)
@@ -989,15 +1066,20 @@ def permiso_de(store: Store, sesion: str, tool_id: str) -> dict[str, str] | None
     return None
 
 
+def _en_los_dos(boton: str) -> set[str]:
+    """El botón en español y en inglés: la tarjeta pudo salir antes de cambiar el idioma."""
+    return {boton.casefold(), (i18n.catalogo().get(boton) or boton).casefold()}
+
+
 def decision(respuestas: Sequence[dict[str, Any]]) -> str:
     """`esta_vez`, `siempre` o `no` según el botón elegido; todo lo demás (una respuesta libre,
     «Que decida el equipo», nada) es `no`."""
     for r in respuestas[:1]:
         elegidas = [str(e).strip().casefold() for e in r.get("elegidas") or []]
         if len(elegidas) == 1 and not str(r.get("otra") or "").strip():
-            if elegidas[0] == ESTA_VEZ.casefold():
+            if elegidas[0] in _en_los_dos(ESTA_VEZ):
                 return "esta_vez"
-            if elegidas[0] == SIEMPRE.casefold():
+            if elegidas[0] in _en_los_dos(SIEMPRE):
                 return "siempre"
     return "no"
 
@@ -1005,8 +1087,14 @@ def decision(respuestas: Sequence[dict[str, Any]]) -> str:
 def mensaje_al_modelo(regla: str, resultado: str, motivo: str = "") -> str:
     """Lo que recibe la sesión al reanudarla."""
     if resultado == "esta_vez":
-        return f"Permiso concedido para {regla} (esta vez): sigue con lo que estabas haciendo."
+        return i18n.t(
+            "Permiso concedido para {0} (esta vez): sigue con lo que estabas haciendo."
+        ).format(regla)
     if resultado == "siempre":
-        return f"Permiso concedido para {regla} (siempre): sigue con lo que estabas haciendo."
+        return i18n.t(
+            "Permiso concedido para {0} (siempre): sigue con lo que estabas haciendo."
+        ).format(regla)
     extra = f" {motivo}" if motivo else ""
-    return f"Permiso denegado para {regla}: busca otra vía o deja la tarea apuntada.{extra}"
+    return i18n.t("Permiso denegado para {0}: busca otra vía o deja la tarea apuntada.{1}").format(
+        regla, extra
+    )

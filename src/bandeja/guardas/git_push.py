@@ -91,6 +91,8 @@ DOC_NOMBRES = {
     "readme", "license", "licence", "copying", "notice", "authors", "contributors", "changelog",
     ".gitignore", ".mailmap",
 }  # fmt: skip
+# Son Markdown, pero dan órdenes a los agentes: se paran por su nombre.
+ORDENES_AGENTE = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md"}
 # Un directorio que el hook no puede saber (`$PWD`, `cd -`, una ruta que aún no existe…)
 INCIERTO = "\0?"
 
@@ -473,10 +475,12 @@ def _candidatas(cwd: str) -> set[str] | None:
         cand = {entrada[1]}
     else:
         cand = set(entrada[2]) if entrada else set()
-        actual = _rama(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-        if actual is None:
-            return None
-        cand.add(actual)
+        r = _git_o_fallo(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+        if "not a git repository" in r.stderr:
+            return None  # git fallará solo
+        if r.returncode != 0:  # un error no es «no hay rama»: sin ella no se sabe qué sube
+            raise GitFallo("git rev-parse HEAD")
+        cand.add(r.stdout.strip())
     return None if "?" in cand else cand
 
 
@@ -504,6 +508,8 @@ def _limpia(ref: str) -> str:
 def _es_codigo(fichero: str) -> bool:
     *carpetas, nombre = fichero.split("/")
     if any(c.startswith(".") for c in carpetas) or (carpetas and carpetas[0] in CODIGO_CARPETAS):
+        return True
+    if nombre.lower() in ORDENES_AGENTE:
         return True
     base, ext = os.path.splitext(nombre.lower())
     return not (ext in DOC_EXT or (ext in ("", ".txt") and base in DOC_NOMBRES))

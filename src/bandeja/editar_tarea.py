@@ -152,10 +152,10 @@ def editar(
         elif t.get("status") == "done":
             patch["doneAt"] = {DELETE: True}
             patch["doneOn"] = {DELETE: True}
-        que.append(f"estado → {nuevo}")
+        que.append(i18n.t("estado → {0}").format(nuevo))
     for k in limpio:
-        if k in _QUE and _QUE[k] not in que:
-            que.append(_QUE[k])
+        if k in _QUE and i18n.t(_QUE[k]) not in que:
+            que.append(i18n.t(_QUE[k]))
     patch["updatedAt"] = at
     patch["lastAction"] = {
         "at": at,

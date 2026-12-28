@@ -233,7 +233,7 @@ class Pasos:
         n = sum(len(t.encode()) for t in textos) + 80  # 80: claves y comillas del JSON
         if self._bytes + n > BYTES_MAX:
             self._lleno = True
-            self._pasos.append({"type": "text", "text": AVISO_RECORTE})
+            self._pasos.append({"type": "text", "text": i18n.t(AVISO_RECORTE)})
             return False
         self._bytes += n
         return True
@@ -324,7 +324,9 @@ class Pasos:
                 extra.append(json.dumps(ev["visuales"], ensure_ascii=False))
         padre = self._herramientas.get(parent or "")
         if nombre == HANDBACK and padre is not None and "agent" in padre:
-            ev["input"] = AVISO_HANDBACK  # el informe se guarda una vez, en la tarjeta del agente
+            ev["input"] = i18n.t(
+                AVISO_HANDBACK
+            )  # el informe se guarda una vez, en la tarjeta del agente
         paso = dict(ev)  # el paso guardado lleva además output e isError al llegar el resultado
         for clave in ("agent", "visual"):  # el directo emite una foto: lo que cambie, en su evento
             if clave in ev:

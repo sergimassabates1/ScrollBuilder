@@ -397,7 +397,8 @@ def rutas(
             antes = _leer_apagadas(ruta_favoritos)
             ahora = antes | {clave} if favorito else antes - {clave}
             if len(ahora) > FAVORITOS_MAX:
-                raise ErrorPlugin(422, "demasiados", "tienes demasiados favoritos: quita alguno")
+                demasiados = i18n.t("tienes demasiados favoritos: quita alguno")
+                raise ErrorPlugin(422, "demasiados", demasiados)
             ruta_favoritos.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             _escribir(ruta_favoritos, json.dumps(sorted(ahora)).encode())
         # Quitarla no mira si es público: si nunca se apuntó para salir, `poner` no hace nada.

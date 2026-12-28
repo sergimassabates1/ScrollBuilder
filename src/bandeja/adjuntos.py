@@ -237,7 +237,7 @@ def bloque(adjuntos: Sequence[dict[str, Any]]) -> str:
     lineas = [
         f"- {a['nombre']} ({a['tipo']}, {_tamano(int(a['tamano']))}): {a['ruta']}" for a in adjuntos
     ]
-    return (
+    return i18n.t(
         "\n\nArchivos adjuntos (el usuario los ha subido desde la bandeja; léelos con Read, que "
-        "también abre imágenes y PDF):\n" + "\n".join(lineas)
-    )
+        "también abre imágenes y PDF):\n"
+    ) + "\n".join(lineas)

@@ -359,7 +359,7 @@ class Acceso:
                 with contextlib.suppress(OSError):
                     self._token_path.unlink()
         except ErrorAcceso as exc:
-            log.warning("no pude apagar el acceso %s: %s", d.get("modo"), exc.detalle)
+            log.warning(i18n.t("no pude apagar el acceso %s: %s"), d.get("modo"), exc.detalle)
 
     def _apagar_anterior(self, d: dict[str, Any]) -> None:
         ant = d.pop("anterior", None)
@@ -632,7 +632,7 @@ class Acceso:
                     self.cloudflare_direccion(host)
                 self._auto = None
         except Exception as exc:
-            log.warning("no pude abrir el acceso automático: %s", exc)
+            log.warning(i18n.t("no pude abrir el acceso automático: %s"), exc)
             detalle = getattr(exc, "detalle", None)
             self._contar(
                 gen, {"error": detalle or i18n.t("No he podido preparar el acceso desde fuera.")}

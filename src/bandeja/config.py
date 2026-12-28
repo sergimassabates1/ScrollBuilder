@@ -33,6 +33,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from bandeja import i18n
 from bandeja.entorno import quitar_claves_api
 
 PUERTO_POR_DEFECTO = 8790
@@ -298,7 +299,7 @@ class Config(BaseModel):
         if self.opencode_claves is None:
             self.opencode_claves = dir_config() / "secretos" / "opencode.json"
         if "{scope}" not in self.owner_chat:
-            raise ValueError("owner_chat debe llevar «{scope}»")
+            raise ValueError(i18n.t("owner_chat debe llevar «{scope}»"))
         return self
 
     # Siempre con valor tras validar (`_derivadas`): para el tipado.
@@ -350,7 +351,7 @@ class Config(BaseModel):
         try:
             return self.scopes[scope_id]
         except KeyError:
-            raise KeyError(f"proyecto desconocido: {scope_id}") from None
+            raise KeyError(i18n.t("proyecto desconocido: {0}").format(scope_id)) from None
 
 
 def cargar_config(path: Path | None = None) -> Config:

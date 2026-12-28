@@ -137,4 +137,4 @@ def para_sesion(store: Store, session_id: str, sesion: Mapping[str, Any]) -> tup
         variante = previa if previa in ("a", "control") else azar(session_id)
     else:
         variante = ajuste
-    return variante, REGLAS.get(variante, "")
+    return variante, i18n.t(REGLAS.get(variante, ""))

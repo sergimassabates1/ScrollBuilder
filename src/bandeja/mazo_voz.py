@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from bandeja import bandeja
+from bandeja import bandeja, i18n
 from bandeja import mazo_plantillas as plantillas
 from bandeja import mazo_preferencias as preferencias
 from bandeja.mazo_tipos import Opcion, Tarjeta, limpia_opcion
@@ -177,7 +177,7 @@ def nivel_cubo(
 
 
 def _ayuda_fuera(clase: str) -> str:
-    return _FUERA.get(clase, _FUERA["sin-opciones"]) + _SOLO_GESTOS
+    return i18n.t(_FUERA.get(clase, _FUERA["sin-opciones"])) + i18n.t(_SOLO_GESTOS)
 
 
 def tarjeta_simple(
@@ -203,7 +203,7 @@ def tarjeta_simple(
 
 
 def prioridad_de(nivel: int) -> str:
-    return "Urgente" if nivel == 0 else "Atención" if nivel == 1 else "Sin prisa"
+    return i18n.t("Urgente" if nivel == 0 else "Atención" if nivel == 1 else "Sin prisa")
 
 
 def _recomendada_primero(
@@ -408,7 +408,7 @@ def _de_imagen(it: dict[str, Any], ahora: datetime) -> tuple[Carta, int]:
     nivel = nivel_cubo(ahora)
     t = tarjeta_simple(
         key=it["key"],
-        titulo=str(it.get("titulo") or it.get("title") or "Imagen"),
+        titulo=str(it.get("titulo") or it.get("title") or i18n.t("Imagen")),
         tipo="imagen",
         clave="imagen",
         proyecto=it.get("scope") or None,
@@ -534,12 +534,17 @@ def _toca(palabra: str, texto: set[str]) -> bool:
     return palabra in texto or _raiz(palabra) in {_raiz(w) for w in texto}
 
 
+# Palabras inglesas que no nombran nada: sin quitarlas, «the landing» no encontraba «Landing».
+_VACIAS_EN = frozenset({"the", "of", "about", "on", "for", "to", "an", "one", "with", "my"})
+
+
 def coincidencias(textos: list[str], ref: str) -> list[int]:
     """Los índices de `textos` que mejor encajan con lo que el usuario nombró: los que contienen
     todas
     sus palabras (o, si ninguno, los que contienen más de la mitad). Varios a la vez = no está
     claro cuál y la voz pregunta."""
     pedidas = _palabras(ref)
+    pedidas = pedidas - _VACIAS_EN or pedidas  # «the landing one»: cuentan las que nombran
     if not pedidas:
         return []
     puntuadas = [(sum(_toca(p, _palabras(t)) for p in pedidas), i) for i, t in enumerate(textos)]

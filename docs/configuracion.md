@@ -87,8 +87,11 @@ tomaría como parte de esa tabla). Si ya tienes una tabla `[git]`, cambia sus va
 **Guardas de git.** Cada sesión de Claude lleva dos, además de las reglas. Paran las formas
 disfrazadas de forzar o borrar en el remoto y de quitar worktrees o ramas a la fuerza y, **con
 `pr = true`, el código subido directo a la rama principal** (`main`, `master` o la que marque el
-remoto). Directo solo suben documentación, imágenes, PDF y CSV: lo que la guarda no reconoce cuenta
-como código. Si un proyecto no usa PRs, apaga «Abrir PRs». Son contra despistes: no ven `rm -rf`, `curl`, `gh api …/pulls/N/merge`, PowerShell,
+remoto). Directo solo suben documentación, imágenes, audio, vídeo, PDF, `.csv`, `.tsv` y
+`.jsonl`: lo que la guarda no reconoce cuenta como código, y `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`
+y `SKILL.md` también, porque dan órdenes a los agentes. Si tu web se genera a partir de `.md`, esos
+cambios pasan y pueden publicarse sin PR. El primer push de una rama que no existe en el remoto pasa
+entero, y también si falta tu copia local de la rama remota (hasta hacer `git fetch`). Si un proyecto no usa PRs, apaga «Abrir PRs». Son contra despistes: no ven `rm -rf`, `curl`, `gh api …/pulls/N/merge`, PowerShell,
 `git clean` ni git dentro de un script. Si la guarda de push falla, no sale ningún push hasta que se
 arregle; si falla la de limpieza, no se quita nada a la fuerza. **Codex y OpenCode van sin ellas.**
 

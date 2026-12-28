@@ -17,6 +17,8 @@ import threading
 import time
 from pathlib import Path
 
+from bandeja import i18n
+
 log = logging.getLogger(__name__)
 
 _MOVIL = ("mobi", "android", "iphone", "ipad", "ipod")
@@ -65,4 +67,4 @@ class RegistroDictado:
         except OSError as exc:
             if not self._avisado:
                 self._avisado = True
-                log.warning("no se pudo guardar el registro del dictado en vivo: %s", exc)
+                log.warning(i18n.t("no se pudo guardar el registro del dictado en vivo: %s"), exc)
