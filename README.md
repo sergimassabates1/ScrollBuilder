@@ -49,7 +49,7 @@ the microphone picks up, plus the context of the call (project names, recent mes
 conversation, and the tasks and cards the voice looks up). That can include other people's data.
 Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
 If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
-with Qwen or OpenRouter, and in 1 or 2 s with Gemini (7 s at most if the page cannot reach your computer).
+with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot reach your computer, it stops sending after 4 s.
 [Step by step](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
 [Details, per provider](docs/privacy.md#voice-calls) (the step by step is in Spanish).
 

@@ -75,7 +75,14 @@ from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
 from bandeja.config import Config, carpetas_reales, guardar_efectiva, modelo_para
 from bandeja.contexto import Contexto
 from bandeja.entorno import quitar_claves_api, scrubbed_env
-from bandeja.esperas import PENDIENTES_MAX, pendiente_sin
+from bandeja.esperas import (
+    ORIGENES_SOLA,
+    PENDIENTES_MAX,
+    ids_pendientes,
+    origen_de,
+    pendiente_de,
+    pendiente_sin,
+)
 from bandeja.extensiones import (
     GASTOS_SUELTOS,
     LIMITE_PROYECTO,
@@ -274,6 +281,13 @@ def regla_idioma() -> str:
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
+# Sin proyecto, la configuración de Claude Code no se carga (`--setting-sources ""`):
+# una clave de API puesta allí no les llega. No se lee: se dice qué hacer.
+AYUDA_SIN_PROYECTO = (
+    "Si entras con una clave de API puesta en la configuración de Claude Code, las conversaciones "
+    "sin proyecto no la cargan: define ANTHROPIC_API_KEY en el entorno de Scroll Builder y "
+    "reinícialo, o usa una conversación con proyecto."
+)
 log = logging.getLogger("bandeja.runner")
 SKILLS_PLUGIN = Path(__file__).resolve().parent / "skills_plugin"
 
@@ -854,6 +868,8 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
     }
     if run.get("skillsPlugins"):
         ev["skillsPlugins"] = run["skillsPlugins"]
+    if run.get("origen") in ORIGENES_SOLA:  # no cierra las tarjetas sin contestar
+        ev["sola"] = True
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
         if run.get("tambienRespondeA"):  # un grupo de preguntas
@@ -1532,7 +1548,10 @@ class Runner:
             doc = self.store.get("sessions", session_id)
             if doc is None or "preguntaPendiente" not in doc["data"]:
                 return
-            nueva = pendiente_sin(doc["data"]["preguntaPendiente"], contestadas or ())
+            pend = doc["data"]["preguntaPendiente"]
+            if contestadas and not set(contestadas) & set(ids_pendientes(pend)):
+                return  # contesta a una que ya no esperaba: las demás siguen
+            nueva = pendiente_sin(pend, contestadas or ())
             if nueva is not None:
                 self._actualizar("sessions", session_id, {"preguntaPendiente": nueva})
             else:
@@ -1553,8 +1572,9 @@ class Runner:
 
     def _pregunta_pendiente(self, session_id: str, doc: Doc, pasos: Pasos) -> None:
         """Si el run acabó con una pregunta con botones, la sesión la señala para que la
-        Bandeja la muestre sin leer los pasos de todos los runs. Solo si sigue siendo lo último:
-        un mensaje posterior del usuario (encolado o ya en marcha) la deja sin responder."""
+        Bandeja la muestre sin leer los pasos de todos los runs. Un mensaje posterior del usuario
+        (encolado o ya en marcha) la deja sin responder, salvo que conteste a otra pregunta o sea
+        la sesión que sigue sola: lo mismo que `cierraPreguntas` en el chat."""
         tool = pasos.ultima_pregunta()
         if tool is None:
             return
@@ -1562,25 +1582,31 @@ class Runner:
         creado = str(doc["data"].get("createdAt") or "")
         try:  # es un aviso: si falla, el run y la cola siguen
             posteriores = [
-                d
+                d["data"]
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
                 if str(d["data"].get("createdAt") or "") > creado
+                and d["data"].get("origen") not in ORIGENES_SOLA
             ]
-            if posteriores or self.store.get("sessions", session_id) is None:
+            sesion = self.store.get("sessions", session_id)
+            if sesion is None or any(not d.get("respondeA") for d in posteriores):
                 return
+            # Las de este run que ya se contestaron mientras acababa no vuelven a esperar
+            contestadas = {
+                str(i)
+                for d in posteriores
+                for i in (d["respondeA"], *(d.get("tambienRespondeA") or ()))
+            }
+            # Las que seguían sin contestar de runs anteriores (se contestó otra) se quedan delante
+            previa = sesion["data"].get("preguntaPendiente")
+            nuevas = [i for i in (*anteriores, tool) if i not in contestadas]
+            if not nuevas:
+                return
+            origenes = {i: origen_de(previa, i) for i in ids_pendientes(previa) if i not in nuevas}
+            hora = str(doc["data"].get("endedAt") or ahora_iso())
+            ids = [*origenes, *nuevas]
+            origenes.update({i: (doc["id"], hora) for i in nuevas})
             self._actualizar(
-                "sessions",
-                session_id,
-                {
-                    "preguntaPendiente": {
-                        "run": doc["id"],
-                        "tool": tool,
-                        # Las demás preguntas sin contestar del mismo run (cartas sueltas)
-                        **({"tambien": anteriores} if anteriores else {}),
-                        "at": str(doc["data"].get("endedAt") or ahora_iso()),
-                        **({"enTexto": True} if tool.startswith("texto-") else {}),
-                    }
-                },
+                "sessions", session_id, {"preguntaPendiente": pendiente_de(ids, origenes)}
             )
         except Exception:
             log.exception("no se pudo guardar la pregunta pendiente de la sesión %s", session_id)
@@ -1687,7 +1713,7 @@ class Runner:
         self._ultimo_mensaje(session_id, creado)
         if responde_a:
             self._pregunta_contestada(session_id, {responde_a, *(tambien_responde_a or [])})
-        elif origen not in ("reanudar-auto", "reinicio"):  # seguir sola no contesta a nada
+        elif origen not in ORIGENES_SOLA:  # seguir sola no contesta a nada
             self._pregunta_contestada(session_id)
         if vivo is not None and vivo.proc.escribir(
             mensaje_stdin(rid, entrada, ya=vivo.admite_ya and not vivo.compactando)
@@ -3021,6 +3047,9 @@ class Runner:
                 error, ofrecer = self._ofrecer_codex(session_id, rid)
                 if ofrecer:
                     cambios["seguir"] = ofrecer
+                sin_sesion = "not logged in" in str(cambios.get("errorOriginal", "")).lower()
+                if sin_sesion and not con_proyecto and self._motor_del_run(rid) == "claude":
+                    error = f"{error.rstrip('.')}. {i18n.t(AYUDA_SIN_PROYECTO)}"
             cambios["error"] = error
             if (
                 cambios["status"] == "failed"
@@ -3210,7 +3239,7 @@ class Runner:
             return True
         ultimo = self.store.get("runs", rid)
         datos = ultimo["data"] if ultimo else {}
-        return not (datos.get("respondeA") or datos.get("origen") in ("reanudar-auto", "reinicio"))
+        return not (datos.get("respondeA") or datos.get("origen") in ORIGENES_SOLA)
 
     def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
         """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero
@@ -3646,6 +3675,14 @@ class Runner:
                 await self.start(sid, CONTINUAR, display=i18n.t(AVISO_CONTINUAR), origen="reinicio")
                 n["continuados"] += 1
         n["reanudados"] = self._reanudar_cortes_recientes()
+        # Aquí y no arriba: `encargo` lleva a `bandeja` y `automaticas`, que importan este módulo.
+        from bandeja.llamada.encargo import soltar_sin_agente
+
+        try:
+            if sueltas := soltar_sin_agente(self.store, datetime.now(UTC)):
+                log.warning("encargos por voz cortados antes de lanzarse, ya libres: %s", sueltas)
+        except Exception:  # recoger encargos cortados nunca vale más que arrancar
+            log.exception("no se pudieron recoger los encargos cortados")
         return n
 
     def _reanudar_cortes_recientes(self) -> int:

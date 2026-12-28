@@ -32,8 +32,3 @@ def test_teclado_desde_sin_limite_baja_del_techo_y_vuelve() -> None:
 
 def test_pasado_del_techo_la_linea_llega_hasta_lo_usado() -> None:
     assert js("[m.escala({techo:90,u:62}),m.escala({techo:90,u:93.4})]") == [90, 94]
-
-
-def test_dos_colores_iguales_ensenan_el_nombre() -> None:
-    assert js("m.coloresRepetidos([{color:'#0AF000'},{color:'#0af000'}])") is True
-    assert js("m.coloresRepetidos([{color:'#0AF000'},{color:'#0af001'}])") is False

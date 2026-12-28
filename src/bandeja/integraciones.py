@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import secrets
 import threading
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -462,6 +463,8 @@ class Integraciones:
                 conf.pop("clave", None)
             else:
                 conf["clave"] = _clave(cambios["clave"])
+            # Marca al azar (no sale de la clave): dice si la clave guardada sigue siendo la misma.
+            conf["claveId"] = secrets.token_hex(8)
         if "urlBase" in cambios:
             validar = d.validar_url or str
             url = validar(cambios["urlBase"])

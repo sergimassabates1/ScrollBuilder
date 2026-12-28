@@ -1,6 +1,7 @@
 // Primer uso: el paso «Elige tus herramientas». Cada fila lleva a donde se cambia y el idioma se elige aquí.
 // Uso: node primer_uso_herramientas.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho] = process.argv.slice(3);
 
 (async () => {
@@ -44,11 +45,11 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await ir("chat");
   await abrir();
   out.alVolver = await voz.locator(".pu-v", { hasText: "Voz de prueba" }).waitFor({ timeout: 3000 }).then(() => true, () => false);
-  await p.unroute("**/api/voz/config");
+  await quitar(p, "**/api/voz/config");
   await p.route("**/api/idioma", (r) => r.fulfill({ status: 500, body: "" }));
   await p.locator('.pu-idiomas button[lang="en"]').click();
   out.fallo = await p.locator('.pu [role="alert"]').innerText();
-  await p.unroute("**/api/idioma");
+  await quitar(p, "**/api/idioma");
   await Promise.all([p.waitForNavigation(), p.locator('.pu-idiomas button[lang="en"]').click()]);
   await p.locator('.pu-eleccion[data-eleccion="gmail"]').waitFor(); // vuelve con el paso abierto
   out.idioma = await p.evaluate(() => document.documentElement.lang);
