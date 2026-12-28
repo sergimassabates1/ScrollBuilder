@@ -20,6 +20,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **«En directo», más simple:** dos proyectos y «Ver más», las tareas pendientes de cada uno con un toque y los límites del equipo plegados en «Tu equipo».
 - **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.**
 - **El símbolo del proveedor del modelo sale en su color** en el chat.
+- **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
+- **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
 
 ### Revisa al actualizar
 
