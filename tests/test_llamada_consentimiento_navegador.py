@@ -70,3 +70,20 @@ def test_con_el_si_previo_la_casilla_sale_marcada_y_se_puede_quitar(
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res = guion("llamada_previo_navegador.js", url, carpeta_capturas(tmp_path))
     assert res == {"de_serie": True, "tras_quitarla": False, "token": "sin_consentimiento"}
+
+
+def test_una_hoja_abierta_antes_no_devuelve_el_si_retirado(tmp_path: Path) -> None:
+    cfg = config(tmp_path).model_copy(update={"opencode_claves": tmp_path / "cfg" / "claves.json"})
+    registro = Registro(
+        [mazo_ext.extension(cfg), integraciones_ext.extension(cfg), llamada_ext.extension(cfg)]
+    )
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion("llamada_hoja_vieja_navegador.js", url, carpeta_capturas(tmp_path))
+    assert res == {
+        "marcada": True,
+        "casillaDespues": False,
+        "trasGuardar": False,
+        "trasMarcar": True,
+        "errores": [],
+    }
