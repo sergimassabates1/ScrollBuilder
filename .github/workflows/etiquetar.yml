@@ -1,5 +1,6 @@
 # Etiqueta `vX.Y.Z` el commit de `main` que acaba de pasar el CI, si la versión de `pyproject.toml`
-# aún no tiene etiqueta. Empuja con la clave de despliegue del entorno `release` (limitado a `main`),
+# aún no tiene etiqueta. No espera al Mac (`macos.yml`), que puede quedarse sin máquina: solo se niega
+# si el último que llegó a ejecutarse en `main` salió mal. Empuja con la clave de despliegue del entorno `release` (limitado a `main`),
 # la única excepción de la regla de etiquetas. No ejecuta código del repo.
 name: Release tag
 
@@ -9,6 +10,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: read # leer cómo salió `macos.yml`
   contents: read
 
 jobs:
@@ -31,6 +33,7 @@ jobs:
       - name: etiquetar la versión nueva
         env:
           HAY_CLAVE: ${{ secrets.RELEASE_KEY != '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$HAY_CLAVE" == true ]] || { echo "sin clave en el entorno: no se etiqueta"; exit 0; }
           version="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' pyproject.toml | head -n 1)"
@@ -43,5 +46,14 @@ jobs:
             || { echo "no es un commit de la línea de main"; exit 1; }
           hay="$(git ls-remote --tags origin "refs/tags/v$version")"
           [[ -z "$hay" ]] || { echo "v$version ya existe"; exit 0; }
+          # De la más nueva a la más vieja. Una sin pasos es un Mac que GitHub no dio: no dice nada.
+          repo="repos/$GITHUB_REPOSITORY/actions"
+          macs="$(gh api "$repo/workflows/macos.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '.workflow_runs[] | select(.event != "pull_request") | "\(.id) \(.conclusion)"')"
+          while read -r run conclusion; do
+            [[ -n "$run" && "$conclusion" != success ]] || break
+            pasos="$(gh api "$repo/runs/$run/jobs" --jq '[.jobs[].steps | length] | add // 0')"
+            [[ "$pasos" == 0 ]] || { echo "el último macOS que se ejecutó salió mal (run $run): no se etiqueta"; exit 1; }
+          done <<< "$macs"
           git tag "v$version"
           git push origin "refs/tags/v$version"
