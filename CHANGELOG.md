@@ -6,6 +6,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Al dictar, el texto cambia menos mientras hablas y se corrige antes de parar.** Cada pasada en vivo oye también los 6 segundos anteriores, y lo que el equipo ya ha repasado sustituye a lo escrito en cuanto está, sin esperar al final. Medido con 12 dictados en español: 14 palabras cambiadas a la vista de cada 100 (antes, 23) y el texto sale 0,2 s más tarde. Lo que corriges a mano no se toca.
+- **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
+- **La cuenta entra por `app.scrollbuilder.dev` de serie.** El servicio de cuentas apunta al dominio de Scroll Builder (se personaliza con `cuentas_url` o se apaga con `""`), y el instalador acepta los códigos nuevos del móvil sin crear proyectos ni carpetas. Cuando la web `/start` y el servicio nuevo están publicados, terminar en el móvil entra en tu app de cuenta aunque todavía no tengas un ordenador vinculado.
 - **«En directo» ya no repite la lista de proyectos bajo el Automode.** Cada proyecto se pausa o reanuda desplegando su fila, donde arrastras su parte de la suscripción, y la fila dice «en pausa».
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
@@ -17,6 +19,10 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
 - **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
+
+### Revisa al actualizar
+
+- **Si tu `config.toml` no tiene la línea `cuentas_url`, antes las cuentas estaban apagadas y ahora aparece Ajustes → Cuenta** para que puedas vincular si quieres. No se vincula solo, no contacta con el servicio mientras no la vinculas y no abre túneles por su cuenta. Para dejarlo como estaba, escribe `cuentas_url = ""` **encima de la primera línea que empiece por `[`** en `config.toml` y reinicia Scroll Builder. Si ya tenías `cuentas_url` escrito (incluido `""`), no cambia.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 

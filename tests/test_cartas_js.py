@@ -1,4 +1,4 @@
-"""La lógica del Mazo de cartas, con `node --test` (tests/js/cartas*.test.js)."""
+"""La lógica del Mazo de cartas y de sus piezas, con `node --test` (tests/js/)."""
 
 import shutil
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 NODE = shutil.which("node")
-FICHEROS = ["cartas.test.js", "cartas-ext.test.js", "pasos.test.js"]
+FICHEROS = ["cartas.test.js", "cartas-ext.test.js", "pasos.test.js", "piezas.test.js"]
 
 
 @pytest.mark.skipif(NODE is None, reason="sin node")

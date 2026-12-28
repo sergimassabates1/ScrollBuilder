@@ -213,7 +213,7 @@
     return conRedaccion({
       titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? "" : String(por || (q0.informativo ? "" : it.title) || ""),
       detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
-      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], cifras, sesion: it.session || null, tarea: it.task || null,
+      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así quedan los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
     }, redaccionDe(it));
   }
   // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.
@@ -531,6 +531,7 @@
       tipo: "pregunta", prioridad: Math.min(...items.map((c) => c.prioridad)), motivos,
       since: items.reduce((a, c) => (msDe(c.since) < msDe(a) ? c.since : a), primera.since),
       pasos, medios: [], detalle: [], cifras: [], titulo: primera.titulo, texto: primera.texto,
+      metas: (items.find((c) => c.metas) || {}).metas || null, // la foto de los objetivos es del grupo: se ve una vez, encima de sus preguntas
       grupo: {
         n: pasos.length, keys: items.map((c) => c.key), items: items.map((c) => ({ key: c.key, id: c.id, dato: c.dato, n: c.pasos.length })),
         // lo que obliga a repintar: las preguntas que lo forman, sus textos y sus opciones
