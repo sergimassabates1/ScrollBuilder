@@ -26,9 +26,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForSelector(".dxa-c");
   await p.mouse.move(Number(ancho) - 20, 700);
   const out = { numeros: await p.locator(".hilo-n").allTextContents() };
-  out.nombreAntes = await p.locator(".hilo-nom").first().evaluate((e) => getComputedStyle(e).opacity);
+  const filas = () => p.locator(".hilo-nom").evaluateAll((es) => es.map((e) => [...e.children].map((x) => x.textContent).join(" · ")));
+  out.filas = await filas();
+  out.cabecera = await p.locator(".hilo-cab h2, .hilo-cols span").allTextContents();
   await foto("1");
   await p.locator(".hilo-modo").waitFor();
+  out.semana = await p.locator('.dxc-med[data-m="semana"]').isVisible();
   out.automodePlegado = !(await p.locator(".dx-ap").isVisible());
   await p.locator(".hilo-modo").click();
   out.automodeAbierto = await p.locator(".dx-ap").isVisible();
@@ -36,7 +39,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.locator('[data-ver="blog"]').click();
   out.detalle = await p.locator(".hilo-d").textContent();
   await foto("2-detalle");
-  await p.locator('[data-ver="blog"]').click();
+  await p.locator(".hilo-nom", { hasText: "Blog" }).click(); // el nombre también lo abre y lo cierra
+  out.cerrado = await p.locator(".hilo-d").count() === 0;
   const guardado = () => p.waitForResponse((r) => r.request().method() === "PUT" && /directo\/semana/.test(r.url()));
   const llevar = async (id, frac) => {
     // Tras guardar la vista se repinta: se espera a que el punto esté puesto.
@@ -87,28 +91,29 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.emulateMedia({ colorScheme: "dark" });
   await p.mouse.move(Number(ancho) - 20, 700);
   await foto("3-oscuro");
-  // Los extremos: dos suscripciones, muchos proyectos, dos del mismo color, uno al tope y lo de fuera.
+  // Los extremos: muchos proyectos, uno con el nombre largo, uno al tope y lo de fuera.
   await p.emulateMedia({ colorScheme: "light" });
   const hilo = (nombre, color, pct, limite) => ({ id: nombre, name: nombre, color, pct, dia: 1, limite, conLimite: limite !== null, enMarcha: 0 });
   await p.route("**/api/directo/semana", (r) => r.fulfill({ json: { u: 80, techo: 90, at: new Date().toISOString(), resetsAt: null, porHora: null, resto: 6, limitable: true, quitable: true,
-    proyectos: [hilo("Tienda", "#2a78d6", 30, 30), hilo("Blog", "#eb6834", 16, 40), hilo("App", "#2a78d6", 12, null), hilo("Web", "#1baf7a", 9, 20), hilo("Docs", "#b88a00", 4, null), hilo("Taller", "#c9557a", 2, null), hilo("Notas", "#00929e", 0.6, null), hilo("Otro", "#8a6f52", 0, null)] } }));
-  const v = (id, nombre, u) => ({ id, nombre, conectada: true, ventanas: [{ id: "semana", nombre: "Semana", utilization: u }, { id: "sesion", nombre: "Sesión (5 h)", utilization: u / 2 }] });
-  await p.route("**/api/suscripciones", (r) => r.fulfill({ json: { principal: "claude", ocultas: [], version: 1, suscripciones: [v("claude", "Claude", 0.8), v("codex", "Codex", 0.24)] } }));
+    proyectos: [hilo("Tienda", "#2a78d6", 30, 30), hilo("Blog de recetas de temporada para toda la familia", "#eb6834", 16, 40), hilo("App", "#2a78d6", 12, null), hilo("Web", "#1baf7a", 9, 20), hilo("Docs", "#b88a00", 4, null), hilo("Taller", "#c9557a", 2, null), hilo("Notas", "#00929e", 0.6, null), hilo("Otro", "#8a6f52", 0, null)] } }));
   await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
-  await p.waitForSelector('[data-sus="codex"]');
-  out.extremos = { nombres: await p.locator(".hilo-nom.fijo").count(), tope: await p.locator(".hilo-f.tope").count(), mas: await p.locator(".hilo-mas").textContent() };
+  await p.waitForSelector(".hilo-mas");
+  out.extremos = { filas: await p.locator(".hilo-punto").count(), tope: await p.locator(".hilo-f.tope").count() };
   await foto("4-extremos");
-  await p.locator('[data-sus="codex"]').click();
-  out.codex = await p.locator(".hilo-n").allTextContents();
-  await foto("5-codex");
+  const mas = p.locator(".hilo-mas");
+  out.extremos.mas = [await mas.textContent()];
+  await mas.click();
+  out.extremos.todas = await p.locator(".hilo-punto").count();
+  out.extremos.mas.push(await mas.textContent());
+  await foto("5-todos");
+  await mas.click();
   // Un reparto propio: el punto es la parte de cada uno, y pasarse no es un aviso.
   await p.route("**/api/directo/semana", (r) => r.fulfill({ json: { u: 40, techo: 90, at: new Date().toISOString(), resetsAt: null, porHora: null, resto: 0, limitable: true, quitable: false, partes: true,
     proyectos: [hilo("Tienda", "#2a78d6", 30, 20), hilo("Blog", "#eb6834", 10, 70), hilo("App", "#1baf7a", 0, 0)] } }));
   await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
-  await p.locator('[data-sus="claude"]').click();
   await p.waitForSelector(".hilo-punto.libre");
   await p.locator('[data-ver="Tienda"]').click();
-  out.partes = { detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="App"]').getAttribute("aria-valuetext") };
+  out.partes = { filas: await filas(), cabecera: await p.locator(".hilo-cab h2, .hilo-cols span").allTextContents(), detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="App"]').getAttribute("aria-valuetext") };
   await foto("6-partes");
   out.sinScrollLateral = out.sinScrollLateral && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   out.errores = errores;

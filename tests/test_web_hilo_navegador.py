@@ -77,16 +77,20 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
     with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
         res = guion("hilo_navegador.js", url, carpeta_capturas(tmp_path), extra=[str(ancho)])
     assert res["errores"] == []
-    assert res["numeros"] == ["31", "19", "12"]
-    assert res["nombreAntes"] == "0" and res["detalle"].startswith("Blog")
+    assert res["numeros"] == ["31 %", "19 %", "12 %"]
+    assert res["filas"] == ["Tienda · 40 %", "Blog · 30 %", "App móvil · sin límite"]
+    assert res["cabecera"] == ["Límite por proyecto", "Usado", "Límite"]
+    assert res["detalle"].startswith("2 tareas ahora") and res["cerrado"]
     assert res["sinScrollLateral"] and res["automodePlegado"] and res["automodeAbierto"]
+    assert res["semana"] is (ancho > 760)  # en el móvil ya está en la barra de arriba
     assert res["foco"] == "tienda"  # un repintado no se lo quita a quien va con teclado
     vistos = 4 if ancho < 761 else 6
-    mas = f"{8 - vistos} proyectos más"
-    assert res["extremos"] == {"nombres": vistos + 1, "tope": 1, "mas": mas}
-    assert res["partes"]["detalle"].startswith("TiendaSu parte: 20 %")
+    mas = ["Ver más", "Ver menos"]
+    assert res["extremos"] == {"filas": vistos, "tope": 1, "mas": mas, "todas": 8}
+    assert res["partes"]["filas"] == ["Tienda · 20 %", "Blog · 70 %", "App · 0 %"]
+    assert res["partes"]["cabecera"] == ["Reparto de la suscripción", "Usado", "Asignado"]
+    assert res["partes"]["detalle"].startswith("0 tareas ahora")
     assert (res["partes"]["tope"], res["partes"]["punto"]) == (0, "fuera del reparto")
-    assert res["codex"] == ["24", "12"]
     # arrastrar, teclado y llevarlo al final, que lo quita
     assert puesto[:4] == [["app", 54], ["blog", 45], ["tienda", 39], ["blog", None]]
     assert puesto[4:] == [["tienda", 38], ["tienda", 39]] and res["ultimo"] == "39"
