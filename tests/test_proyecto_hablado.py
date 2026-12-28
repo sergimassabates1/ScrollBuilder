@@ -30,6 +30,7 @@ def leido(**campos: Any) -> str:
         "tipo": None,
         "unidoA": None,
         "objetivos": [],
+        "quitar": [],
         "colores": [],
     }
     return json.dumps({**base, **campos}, ensure_ascii=False)
@@ -163,9 +164,8 @@ def test_claude_lee_sin_herramientas(casa: Path, monkeypatch: pytest.MonkeyPatch
 
 
 def test_dos_preguntas_como_mucho_y_en_orden(casa: Path) -> None:
-    _, motor, modelo = _motor(
-        casa, leido(nombre="Faro", idea="Un boletín"), leido(), leido(), leido(idea="Otra")
-    )
+    ficha = leido(nombre="Faro", idea="Un boletín")
+    _, motor, modelo = _motor(casa, ficha, ficha, ficha, leido(idea="Otra"))
     assert _contar(motor, "Faro")["pregunta"]["id"] == "objetivos"
     assert _contar(motor, "no sé")["pregunta"]["id"] == "tipo"
     assert "<pregunta>¿Qué quieres conseguir primero?</pregunta>" in modelo.entradas[1]
@@ -178,7 +178,12 @@ def test_dos_preguntas_como_mucho_y_en_orden(casa: Path) -> None:
 def test_no_se_pregunta_lo_dicho_ni_se_pisa_lo_tocado(casa: Path) -> None:
     primero = leido(nombre_propuesto="Faro", idea="Un boletín", objetivos=["1000 suscriptores"])
     # La segunda vez el modelo repite la ficha que recibió y solo cambia el nombre.
-    segundo = leido(nombre="Marea", idea="Un boletín", objetivos=["1000 suscriptores"])
+    segundo = leido(
+        nombre="Marea",
+        idea="Un boletín",
+        objetivos=["1000 suscriptores"],
+        quitar=["500 lectores"],
+    )
     _, motor, _ = _motor(casa, primero, segundo)
     visto = _contar(motor, "un boletín")
     assert visto["pregunta"]["id"] == "tipo" and visto["ficha"]["propuesto"]
@@ -187,7 +192,7 @@ def test_no_se_pregunta_lo_dicho_ni_se_pisa_lo_tocado(casa: Path) -> None:
     final = _contar(motor, "mejor Marea")
     assert final["ficha"]["nombre"] == "Marea" and not final["ficha"]["propuesto"]
     assert final["ficha"]["tipo"] == "personal"
-    # Los objetivos que el modelo devuelve distintos de lo que recibió sí mandan.
+    # Lo que la persona dice que cambia (`quitar`) sí manda sobre lo tocado antes.
     assert final["ficha"]["objetivos"] == ["1000 suscriptores"]
 
 
@@ -325,3 +330,57 @@ def test_mientras_se_crea_no_entra_nada_que_luego_se_pierda(casa: Path) -> None:
         for intento in (lambda: motor.contar("otra cosa"), lambda: motor.cambiar({"idea": "x"})):
             with pytest.raises(ErrorHttp):
                 intento()
+
+
+@pytest.mark.parametrize("vacia", ["{}", leido()])
+def test_una_respuesta_vacia_no_cuenta_como_leida(casa: Path, vacia: str) -> None:
+    dicho = leido(nombre="Faro", idea="Un boletín")
+    _, motor, modelo = _motor(casa, vacia, vacia, dicho)
+    visto = _contar(motor, "Bicis.")
+    assert (visto["estado"], visto["motivo"]) == ("fallo", "sin_datos")
+    assert not visto["leido"] and visto["porLeer"] == "Bicis."
+    visto = _contar(motor, "Faro, un boletín")
+    assert visto["leido"] and visto["porLeer"] == ""
+    assert "Bicis." in modelo.entradas[-1]  # lo de antes se lee junto con lo nuevo
+    # Y con ficha, una vacía no la toca ni se come lo contado.
+    modelo.respuestas = [vacia, vacia]
+    despues = _contar(motor, "eh")
+    assert despues["ficha"] == visto["ficha"] and despues["porLeer"] == "eh"
+
+
+def test_lo_que_la_persona_toca_mientras_se_lee_manda(casa: Path) -> None:
+    base = {"nombre": "Faro", "idea": "Un boletín"}
+    _, motor, modelo = _motor(casa, leido(**base, objetivos=["uno", "dos"]))
+    _contar(motor, "Faro, un boletín")
+
+    async def ir() -> None:
+        sigue = asyncio.Event()
+
+        async def resumir(*_: Any, **__: Any) -> str:
+            await sigue.wait()
+            return leido(nombre="Otro", idea="Un boletín", objetivos=["uno", "dos", "tres"])
+
+        modelo.resumir = resumir  # type: ignore[method-assign]
+        motor.contar("y tres; llámalo Otro")
+        await asyncio.sleep(0)
+        motor.cambiar({"nombre": "Marea", "objetivos": ["uno corregido"]})
+        sigue.set()
+        await motor.esperar()
+
+    asyncio.run(ir())
+    visto = motor.leer()
+    assert visto and visto["ficha"]["nombre"] == "Marea"
+    assert visto["ficha"]["objetivos"] == ["uno corregido", "tres"]
+
+
+def test_un_objetivo_solo_sale_si_se_dice(casa: Path) -> None:
+    base = {"nombre": "Faro", "idea": "Un boletín"}
+    _, motor, _ = _motor(
+        casa,
+        leido(**base, objetivos=["uno", "dos"]),
+        leido(objetivos=["tres"]),  # solo lo nuevo
+        leido(**base, objetivos=["uno", "tres"], quitar=["dos"]),
+    )
+    _contar(motor, "Faro, uno y dos")
+    assert _contar(motor, "y tres")["ficha"]["objetivos"] == ["uno", "dos", "tres"]
+    assert _contar(motor, "el dos ya no")["ficha"]["objetivos"] == ["uno", "tres"]

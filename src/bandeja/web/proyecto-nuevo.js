@@ -21,6 +21,7 @@
     sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador. Ejecuta `claude auth login` y reintenta.",
     no_responde: "Claude no ha contestado. Lo que has contado está guardado.",
     no_valido: "Claude respondió algo que no puedo usar. Lo que has contado está guardado.",
+    sin_datos: "No he sacado nada claro de esto. Cuéntame un poco más; lo que llevas está guardado.",
     interrumpido: "Se interrumpió al reiniciar. Lo que has contado está guardado.",
   };
 
