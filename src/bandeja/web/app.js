@@ -1578,10 +1578,11 @@
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
-    // `alIrse`: la página se oculta o se cierra, así que sale ya y sobrevive (sin pasar por la cola del dispositivo).
+    // `alIrse`: la página se oculta o se cierra. Sale ya (`seguir`) y queda apuntada: si el PC la rechaza cuando la
+    // página ya no está, la siguiente la enseña en «sin enviar» con su fecha.
     const posponer = (cuando, alIrse) => {
       const ruta = `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo = { if_version: it.version, hasta: cuando.toISOString() };
-      return hecho(alIrse ? api(ruta, { metodo: "POST", cuerpo, cid: idUnico(), seguir: true }) : enviarAccion({ ruta, cuerpo, etiqueta: "Posponer" }));
+      return hecho(enviarAccion({ ruta, cuerpo, etiqueta: "Posponer", texto: `${it.id} → ${cuando.toLocaleDateString("es-ES")}`, seguir: alIrse }));
     };
     let enviada = "";
     fecha.addEventListener("keydown", (ev) => ev.stopPropagation()); // que las teclas no muevan la lista
@@ -3752,9 +3753,9 @@
       const curso = cola.enCurso(it.id);
       const titulo = it.tipo === "audio" ? `Dictado de ${dur}` : `${it.tipo === "accion" ? it.etiqueta || "Acción" : "Mensaje"}${it.texto ? ` «${recorte(it.texto)}»` : ""}`;
       if (it.estado === "fallido") {
-        const motivo = String(it.error || "error").replace(/\.+$/, "");
+        const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
-          [btn("Reenviar", () => cola.reenviar(it.id)), btn("Descartar", () => cola.descartar(it.id))]));
+          [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
       } else if (curso) {
         filas.push(filaPend(`${titulo}: guardado, se enviará al volver la conexión.`, [btn("Reintentar ya", () => cola.despertar()), btn("Descartar", () => cola.descartar(it.id))]));
       } else {
@@ -3773,6 +3774,19 @@
     poner(el, filas);
     el.hidden = !S.dentro || !filas.length;
     subirPend();
+  }
+  // Posponer solo pone la fecha: si la tarea cambió, «Reenviar» (la persona ya lo ha leído) usa la versión de ahora.
+  // El resto (responder una pregunta que cambió) se reenvía tal cual.
+  async function reenviarFallido(it) {
+    const m = it.codigo === 409 && /^\/api\/tareas\/([^/]+)\/posponer$/.exec(it.ruta || "");
+    if (m) {
+      try {
+        const d = await api(`/api/datos?docs=tasks/${m[1]}`);
+        it.cuerpo = { ...it.cuerpo, if_version: d.tasks[0].version };
+      } catch (_) { /* sin conexión o sin tarea: se reenvía como está y la tira lo dice */ }
+    }
+    it.fuera = true; // al confirmarse, la pantalla se pone al día
+    cola.reenviar(it.id);
   }
   function quitarResultado(id) { resultadosVoz = resultadosVoz.filter((r) => r.id !== id); pintarPend(); }
   // El texto de un dictado recuperado va al cuadro del chat que se vea; sin cuadro, no se hace nada (se puede copiar).

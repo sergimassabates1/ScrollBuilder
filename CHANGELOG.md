@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cuatro sitios más donde se perdía algo:** si falla guardar el inicio o el fin de una tarea, al salir del campo se vuelve a intentar; un inicio que pasa del fin ya no acaba pisando un cambio hecho desde otro sitio; las imágenes de «Otra…» siguen en la pregunta aunque se repinte; y si recargas tras escribir «Otra fecha» y la tarea había cambiado, sale en «sin enviar» con su fecha y «Reenviar».
 - **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
 - **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
