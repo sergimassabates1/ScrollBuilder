@@ -5196,7 +5196,7 @@
       for (const b of botones) b.disabled = true;
       fallo.hidden = true;
       try {
-        await api(`/api/encargos/${encodeURIComponent(primero.id)}/${que}`, { metodo: "POST" });
+        await api(que(encodeURIComponent(primero.id)), { metodo: "POST" });
         pintarSinArrancar(resto);
       } catch (e) {
         for (const b of botones) b.disabled = false;
@@ -5204,8 +5204,8 @@
       }
     };
     const botones = [
-      h("button", { class: "btn pri sm", type: "button", onclick: () => hacer("lanzar") }, "Lanzarlo"),
-      h("button", { class: "btn sm vn-x", type: "button", "aria-label": "Descartar el aviso", onclick: () => hacer("descartar") }, "×"),
+      h("button", { class: "btn pri sm", type: "button", onclick: () => hacer((id) => `/api/encargos/${id}/lanzar`) }, "Lanzarlo"),
+      h("button", { class: "btn sm vn-x", type: "button", "aria-label": "Descartar el aviso", onclick: () => hacer((id) => `/api/encargos/${id}/descartar`) }, "×"),
     ];
     avisoEncargo.replaceChildren(
       h("span", { class: "vn-t" },
