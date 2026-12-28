@@ -9,7 +9,7 @@ repo="$2"
 if [ "$1" = root ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq git curl dbus-x11 >/dev/null
+  apt-get install -y -qq git curl >/dev/null
   id ci >/dev/null 2>&1 || useradd -m -s /bin/bash ci
   printf '[boot]\nsystemd=true\n[user]\ndefault=ci\n' >/etc/wsl.conf
   printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (falso)"\n' \

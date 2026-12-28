@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
 - **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **«Consumo» ya no pierde el foco del teclado** cuando la app se actualiza sola.

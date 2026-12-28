@@ -371,6 +371,7 @@ install_program() {
 
 config_file() { printf '%s' "${BANDEJA_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/bandeja/config.toml}"; }
 unit_file() { printf '%s' "$HOME/.config/systemd/user/bandeja.service"; }
+wsl_unit_file() { printf '%s' "$HOME/.config/systemd/user/bandeja-wsl.service"; }
 plist_file() { printf '%s' "$HOME/Library/LaunchAgents/com.bandeja.serve.plist"; }
 
 # The port written at the top level of a config file, or nothing if it cannot be read.
@@ -454,6 +455,10 @@ setup() {
   if restart_service; then
     say "Updated and restarted. Your configuration and data are untouched."
     say "ES: Actualizada; no he tocado tu configuración."
+    if [ "$SO" = wsl ] && [ ! -f "$(wsl_unit_file)" ]; then
+      say "note: to keep it running after you close the Ubuntu window, run: $cmd init"
+      say "ES: Para que siga encendida al cerrar la ventana de Ubuntu, ejecuta: $cmd init"
+    fi
     if [ -n "$SETUP" ]; then
       say "note: it was already set up, so what you prepared on your phone was not applied."
       say "ES: Ya estaba configurada: no aplico lo que preparaste en el móvil."
@@ -636,7 +641,7 @@ uninstall() {
   elif [ -f "$(unit_file)" ]; then
     run systemctl --user disable --now bandeja.service ||
       say "note: could not stop the service; if it is running, stop it by hand."
-    run rm -f "$(unit_file)"
+    run rm -f "$(unit_file)" "$(wsl_unit_file)"
     run systemctl --user daemon-reload || true
   fi
   if has uv && uv tool list 2> /dev/null | grep -q '^bandeja '; then

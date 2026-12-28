@@ -1,5 +1,5 @@
 # Abre una "ventana" de Ubuntu, la cierra y mira a los 5 minutos si la app responde desde Windows.
-param([string]$Distro, [string]$Variante, [int]$Segundos = 330)
+param([string]$Distro, [int]$Segundos = 330)
 $ErrorActionPreference = 'Continue'
 $env:WSL_UTF8 = '1'
 $url = 'http://127.0.0.1:8790/'
@@ -12,7 +12,6 @@ $antes = Codigo
 "con la ventana abierta: HTTP $antes"
 if ($antes -notmatch '^[23]') { throw "la app no responde ni con la ventana abierta" }
 
-if ($Variante -eq 'dbus') { wsl.exe -d $Distro --exec dbus-launch true }
 Stop-Process -Id $ventana.Id -Force -ErrorAction SilentlyContinue
 "ventana cerrada"
 
@@ -22,7 +21,6 @@ for ($t = 15; $t -le $Segundos; $t += 15) {
   "t=${t}s distros vivas: [$(Vivas)]"
 }
 $despues = Codigo
-"wsl.exe en Windows:"
-Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | ForEach-Object { "  $($_.CommandLine)" }
-"RESULTADO variante=$Variante abierta=$antes tras_${Segundos}s=$despues vivas=[$(Vivas)]"
-"| $Variante | $antes | $despues |" >> $env:GITHUB_STEP_SUMMARY
+"RESULTADO abierta=$antes tras_${Segundos}s=$despues vivas=[$(Vivas)]"
+"Ventana abierta: HTTP $antes. $Segundos s despues de cerrarla: HTTP $despues." >> $env:GITHUB_STEP_SUMMARY
+if ($despues -notmatch '^[23]') { throw "la app no responde tras cerrar la ventana" }
