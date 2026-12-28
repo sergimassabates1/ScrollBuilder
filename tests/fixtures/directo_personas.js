@@ -28,7 +28,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
       texto: (() => { const t = document.createRange(); t.selectNodeContents(fila.querySelector("h3")); return t.getBoundingClientRect().width; })(), // sin redondear: unas centésimas ya ponen «…»
     };
   }));
-  await p.locator(".dx-co").last().scrollIntoViewIfNeeded();
+  // La vista se repinta sola: se desplaza en la página, de una vez (`scrollIntoViewIfNeeded` puede coger el nodo viejo).
+  await p.evaluate(() => [...document.querySelectorAll(".dx-co")].at(-1).scrollIntoView({ block: "nearest" }));
   await p.screenshot({ path: `${carpeta}/directo-personas-${ancho}.png` });
   console.log(JSON.stringify(filas));
   await b.close();

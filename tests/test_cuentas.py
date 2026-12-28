@@ -1,5 +1,5 @@
 """Entrar con una cuenta: solo la cuenta que vinculó esta bandeja abre, solo desde el navegador que
-empezó, y en un dispositivo nuevo hace falta además la contraseña."""
+empezó, y en un dispositivo nuevo, si se enciende, hace falta además la contraseña."""
 
 import asyncio
 import json
@@ -18,7 +18,7 @@ from bandeja import cli
 from bandeja.acceso import Acceso
 from bandeja.app import COOKIE, crear_app
 from bandeja.auth import Auth, crear_usuario
-from bandeja.config import Config
+from bandeja.config import Config, cargar_config
 from bandeja.cuentas import Cuentas, ErrorCuenta, _reto
 from bandeja.store import Store
 
@@ -72,14 +72,20 @@ def app(tmp_path: Path, servicio: ServicioFalso) -> Any:
     return _app(tmp_path, servicio)
 
 
-def _app(tmp_path: Path, servicio: ServicioFalso, hosts: Sequence[str] = ()) -> Any:
+def _app(
+    tmp_path: Path,
+    servicio: Any,
+    hosts: Sequence[str] = (),
+    cuentas_url: str = SERVICIO,
+    cuentas: Cuentas | None = None,
+) -> Any:
     carpeta = tmp_path / "cfg"
     crear_usuario(carpeta / "auth.json", "ana", PASS)
     cfg = Config.model_validate(
         {
             "hosts": ["testserver", "127.0.0.1", *hosts],
             "auth_path": str(carpeta / "auth.json"),
-            "cuentas_url": SERVICIO,
+            "cuentas_url": cuentas_url,
         }
     )
     static = tmp_path / "web"
@@ -95,7 +101,7 @@ def _app(tmp_path: Path, servicio: ServicioFalso, hosts: Sequence[str] = ()) -> 
         static_dir=static,
         usuario="ana",
         acceso=acceso,
-        cuentas=Cuentas(carpeta, SERVICIO, pedir=servicio),
+        cuentas=cuentas or Cuentas(carpeta, cuentas_url, pedir=servicio),
     )
     app.acceso_de_prueba = acceso
     return app
@@ -120,6 +126,12 @@ def _vincular(app: Any) -> tuple[TestClient, dict[str, str]]:
     return c, {"x-csrf": v.json()["csrf"]}  # al vincular se abre una sesión nueva
 
 
+def _vincular_con_password(app: Any) -> tuple[TestClient, dict[str, str]]:
+    c, h = _vincular(app)
+    assert c.patch("/api/cuenta", json={"pedirPassword": True}, headers=h).status_code == 200
+    return c, h
+
+
 def _entrar(c: TestClient) -> Any:
     r = c.post("/cuenta/entrar", json={})
     assert r.status_code == 200, r.text
@@ -137,7 +149,7 @@ def test_vincular_deja_el_equipo_accesible_desde_fuera(app: Any, servicio: Servi
     # Desde el móvil, por el host nuevo: la bandeja lo admite y pide entrar.
     movil = _nav(app, "https://b-0a1b.ejemplo.com")
     assert movil.get("/api/yo").status_code == 401
-    assert _entrar(movil).json() == {"falta": "password"}
+    assert "csrf" in _entrar(movil).json()
     _post(c, h, "/api/cuenta/desvincular")
     assert acceso.fuera() is None and sistema.servicio is None
     assert movil.get("/api/yo").status_code == 400  # el host ya no vale
@@ -214,7 +226,7 @@ def test_con_un_host_publico_en_la_config_no_se_abre_otro(
 
 
 def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
-    _vincular(app)
+    _vincular_con_password(app)
     movil = _nav(app)
     assert _entrar(movil).json() == {"falta": "password"}
     assert movil.get("/api/yo").status_code == 401
@@ -227,15 +239,54 @@ def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
 
 
 def test_cerrar_sesion_olvida_el_dispositivo(app: Any) -> None:
-    c, h = _vincular(app)
+    c, h = _vincular_con_password(app)
     r = c.post("/logout", headers=h)
     assert r.json()["salirDe"] == f"{SERVICIO}/salir"  # la sesión de la cuenta también se cierra
     assert _entrar(c).json() == {"falta": "password"}
 
 
-def test_sin_pedir_contrasena_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
+@pytest.mark.parametrize(
+    ("previa", "pide"),
+    [
+        (None, False),
+        ({"servicio": SERVICIO}, True),  # de antes de guardar el ajuste
+        ({"servicio": SERVICIO, "pedirPassword": True}, True),
+        ({"servicio": "https://otro.ejemplo.com", "pedirPassword": True}, True),
+        ({"servicio": SERVICIO, "pedirPassword": False}, False),
+    ],
+)
+def test_vincular_otra_vez_conserva_si_se_pide_la_contrasena(
+    app: Any, tmp_path: Path, previa: dict[str, Any] | None, pide: bool
+) -> None:
+    if previa is not None:
+        ruta = tmp_path / "cfg" / "cuenta.json"
+        ruta.write_text(json.dumps({"cuenta": "cuenta-ana", "llave": "vieja", **previa}))
+    c, _ = _vincular(app)
+    assert c.get("/api/cuenta").json()["pedirPassword"] is pide
+
+
+@pytest.mark.parametrize("quitado_desde_el_servicio", [False, True])
+def test_quitar_y_vincular_otra_vez_conserva_la_contrasena(
+    app: Any, tmp_path: Path, servicio: ServicioFalso, quitado_desde_el_servicio: bool
+) -> None:
+    c, h = _vincular_con_password(app)
+    if quitado_desde_el_servicio:
+        servicio.llaves.clear()
+    assert _post(c, h, "/api/cuenta/desvincular").json()["vinculada"] is False
+    guardado = json.loads((tmp_path / "cfg" / "cuenta.json").read_text())
+    assert guardado == {"pedirPassword": True}  # ni la cuenta ni la llave
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
+def test_con_el_fichero_roto_se_pide_la_contrasena(app: Any, tmp_path: Path) -> None:
+    (tmp_path / "cfg" / "cuenta.json").write_text("{a medias")
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
+def test_de_serie_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
     c, h = _vincular(app)
-    assert c.patch("/api/cuenta", json={"pedirPassword": False}, headers=h).status_code == 200
     movil = _nav(app)
     assert "csrf" in _entrar(movil).json()
     c.patch("/api/cuenta", json={"pedirPassword": True}, headers=h)
@@ -271,7 +322,7 @@ def test_vincular_exige_sesion_al_ir_y_al_volver(app: Any) -> None:
 
 
 def test_confirmar_comparte_el_bloqueo_del_login(app: Any) -> None:
-    _vincular(app)
+    _vincular_con_password(app)
     movil = _nav(app)
     _entrar(movil)
     for _ in range(5):
@@ -325,14 +376,59 @@ def test_desvincular_y_volver_a_vincular(app: Any, servicio: ServicioFalso) -> N
     assert (r["vinculada"], r["avisado"]) == (False, False)
 
 
-def test_apagadas_de_serie(tmp_path: Path) -> None:
-    assert Config().cuentas_url == ""
+def test_cuentas_en_el_dominio_de_marca_de_serie_y_personalizables(tmp_path: Path) -> None:
+    assert Config().cuentas_url == "https://app.scrollbuilder.dev"
+    assert Config.model_validate(
+        {"cuentas_url": "https://cuentas.mi-dominio.example"}
+    ).cuentas_url == ("https://cuentas.mi-dominio.example")
+    # También se pueden apagar a mano; así no se abre ninguna conexión externa.
+    assert Config.model_validate({"cuentas_url": ""}).cuentas_url == ""
     cuentas = Cuentas(tmp_path, "")
     assert not cuentas.vinculada
     with pytest.raises(ErrorCuenta):
         cuentas.iniciar("vincular", "https://a.com", "PC", "")
     with pytest.raises(ValueError):
         Config.model_validate({"cuentas_url": "http://malo.com"})
+
+
+def test_cuentas_url_en_toml_real_gana_al_default_incluso_con_tablas_debajo(tmp_path: Path) -> None:
+    repo = tmp_path / "demo"
+    repo.mkdir()
+    for valor, esperado in (
+        ('""', ""),
+        ('"https://cuentas.mi-dominio.example"', "https://cuentas.mi-dominio.example"),
+    ):
+        ruta = tmp_path / "config.toml"
+        ruta.write_text(
+            f'cuentas_url = {valor}\n[proyectos.demo]\nname = "Demo"\nrepo = "{repo}"\n',
+            encoding="utf-8",
+        )
+        assert cargar_config(ruta).cuentas_url == esperado
+    ruta.write_text(f'[proyectos.demo]\nname = "Demo"\nrepo = "{repo}"\n', encoding="utf-8")
+    assert cargar_config(ruta).cuentas_url == "https://app.scrollbuilder.dev"
+
+
+def test_el_default_de_marca_no_llama_fuera_ni_en_login_ni_en_ajustes(tmp_path: Path) -> None:
+    llamadas: list[str] = []
+
+    def espia(metodo: str, url: str, cuerpo: Any, llave: str | None) -> Any:
+        llamadas.append(f"{metodo} {url}")
+        raise AssertionError("llamada saliente sin vincular")
+
+    app = _app(
+        tmp_path,
+        espia,
+        cuentas_url="https://app.scrollbuilder.dev",
+        cuentas=None,
+    )
+    # `_app` pasa `pedir=servicio` (aquí `espia`) al Cuentas real: si alguna ruta contacta fuera, falla.
+    # Y para `cuentas_url` pasamos el default explícito, igual que Config() sin `cuentas_url`.
+    assert Config().cuentas_url == "https://app.scrollbuilder.dev"
+    with _nav(app) as c:
+        assert c.get("/cuenta").status_code == 200
+        _login(c)
+        assert c.get("/api/cuenta").status_code == 200
+    assert llamadas == []
 
 
 def test_los_intentos_caducan_y_nadie_de_fuera_deja_sin_sitio(

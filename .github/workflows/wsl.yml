@@ -1,0 +1,50 @@
+name: WSL sigue viva
+
+on:
+  pull_request:
+    paths: [install.sh, src/bandeja/instalar.py, .github/wsl/**, .github/workflows/wsl.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vivo:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      WSL_UTF8: "1"
+      DISTRO: Ubuntu-24.04
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: WSL2 con Ubuntu
+        run: |
+          wsl.exe --update --web-download
+          wsl.exe --version
+          wsl.exe --install -d $env:DISTRO --no-launch --web-download
+          wsl.exe --list --verbose
+      - name: instalar la app con systemd
+        run: |
+          $repo = (wsl.exe -d $env:DISTRO -u root --exec wslpath -a ($pwd.Path -replace '\\', '/')).Trim()
+          wsl.exe -d $env:DISTRO -u root --exec bash "$repo/.github/wsl/preparar.sh" root $repo
+          if ($LASTEXITCODE) { exit 1 }
+          wsl.exe --terminate $env:DISTRO
+          Start-Sleep 5
+          wsl.exe -d $env:DISTRO -u root --exec loginctl enable-linger ci
+          wsl.exe -d $env:DISTRO -u ci --exec bash -c "sleep 5; XDG_RUNTIME_DIR=/run/user/`$(id -u) bash /opt/repo/.github/wsl/preparar.sh app /opt/repo"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cerrar la ventana y esperar
+        run: .github/wsl/medir.ps1 -Distro $env:DISTRO 
+      - name: parar la app deja que WSL se apague
+        run: |
+          wsl.exe -d $env:DISTRO -u ci --exec bash -c "XDG_RUNTIME_DIR=/run/user/`$(id -u) systemctl --user stop bandeja.service"
+          Start-Sleep 60
+          $vivas = (wsl.exe --list --running --quiet | Out-String).Trim()
+          "distros vivas: [$vivas]"
+          if ($vivas -match $env:DISTRO) { exit 1 }
+      - name: diario del servicio
+        if: always()
+        run: wsl.exe -d $env:DISTRO -u root --exec journalctl --no-pager -n 40

@@ -75,7 +75,8 @@ const [base, carpeta] = process.argv.slice(3);
     // Conversación nueva sin proyecto: el aviso no tapa los proyectos y, al elegir uno, salen sus skills.
     await p.getByRole("button", { name: "Nueva", exact: true }).click();
     const chip = (t) => p.locator(".c-empresas .chip", { hasText: t }).first();
-    await chip("Sin proyecto").click();
+    await p.locator(".c-proy-mas").click();
+    await p.locator(".c-proy-menu button", { hasText: "Sin proyecto" }).click();
     await ta.click();
     await ta.pressSequentially("/");
     await p.waitForFunction(() => /Elige/.test((document.querySelector(".sk-nota") || {}).textContent || ""));

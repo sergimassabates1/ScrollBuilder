@@ -527,6 +527,59 @@ def test_con_terminal_init_recibe_el_codigo(equipo: Equipo) -> None:
     assert "bandeja init --desde-movil eyJ2IjoxfQ" in equipo.llamadas()
 
 
+def _desde_el_menu(equipo: Equipo) -> "subprocess.CompletedProcess[str]":
+    """El lanzador del `.deb` con el PATH del menú y una terminal que hereda su entorno."""
+    equipo.falso("xdg-terminal-exec", 'exec "$@"\n')
+    return subprocess.run(
+        [str(SCRIPT.parent / "deb" / "launch")],
+        env={
+            "HOME": str(equipo.home),
+            "PATH": str(equipo.bin),
+            "SCROLLBUILDER_SHARE": str(SCRIPT.parent),
+        },
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,  # sin /dev/tty: no hay a quién preguntar
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_desde_el_menu_encuentra_claude_de_nvm_sin_ejecutar_el_perfil(equipo: Equipo) -> None:
+    (equipo.bin / "claude").unlink()
+    for version, sesion in (("v9.11.0", "false"), ("v22.1.0", "true")):
+        carpeta = equipo.home / ".nvm" / "versions" / "node" / version / "bin"
+        carpeta.mkdir(parents=True)
+        (carpeta / "claude").write_text("#!/usr/bin/env node\n", encoding="utf-8")
+        (carpeta / "node").write_text(
+            f"#!/bin/sh\necho '{{\"loggedIn\": {sesion}}}'\n", encoding="utf-8"
+        )
+        (carpeta / "claude").chmod(0o755)
+        (carpeta / "node").chmod(0o755)
+    for perfil in (".bashrc", ".profile"):
+        (equipo.home / perfil).write_text('echo perfil >> "$HOME/llamadas"\n', encoding="utf-8")
+    r = _desde_el_menu(equipo)
+    assert r.returncode == 0, r.stderr
+    assert "To finish the setup" in r.stdout
+    assert "Claude Code" not in r.stdout  # ni «not installed» ni «no session»: usa la v22
+    assert "perfil" not in equipo.llamadas()
+
+
+def test_desde_el_menu_las_ordenes_valen_en_una_terminal_nueva(equipo: Equipo) -> None:
+    """El lanzador añade ~/.local/bin a su PATH; la terminal que abra después la persona, no."""
+    local = equipo.home / ".local" / "bin"
+    local.mkdir(parents=True)
+    (equipo.bin / "uv").rename(local / "uv")
+    (equipo.bin / "claude").rename(local / "claude")
+    (local / "claude").write_text("#!/bin/sh\necho '{\"loggedIn\": false}'\n", encoding="utf-8")
+    r = _desde_el_menu(equipo)
+    assert r.returncode == 0, r.stderr
+    assert f"1. {local}/claude auth login" in r.stdout
+    assert f"2. {local}/bandeja init" in r.stdout
+    assert f"Run: {local}/uv tool update-shell" in r.stdout
+
+
 @pytest.mark.parametrize(
     ("config", "bilingue"),
     [

@@ -34,11 +34,12 @@ def _resumen(antes: dict[str, Any] | None, despues: dict[str, Any]) -> str:
         horizonte, situacion = modelo.horizonte(despues), modelo.estado(despues)
         return i18n.t("creado ({0}, {1})").format(horizonte, situacion)
     partes = []
-    for k in sorted(set(antes) | set(despues)):
+    # El estado y la fecha, primero: el recorte no puede llevárselos (los lee `objetivos_foto`)
+    for k in sorted(set(antes) | set(despues), key=lambda k: (k not in ("status", "due"), k)):
         if k in ("log",) or antes.get(k) == despues.get(k):
             continue
         partes.append(f"{k}: {antes.get(k)!r} → {despues.get(k)!r}")
-    return "; ".join(partes)[:400] or "sin cambios"
+    return "; ".join(partes)[:400] or i18n.t("sin cambios")
 
 
 def _solo_progreso(antes: dict[str, Any], despues: dict[str, Any], que: str, quien: str) -> None:

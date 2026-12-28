@@ -4,8 +4,10 @@ La página `/start` de la web pública guarda las respuestas en el propio teléf
 un código (JSON en base64url) que viaja en la orden de instalar: `init --desde-movil <código>`.
 La orden de instalar lleva el código; si la persona lo guarda con su cuenta, el servicio de
 cuentas lo conserva 30 días. El código nunca lleva contraseñas ni claves. Cualquiera puede
-fabricar uno: aquí se valida todo y solo puede traer un nombre de usuario, el idioma, hasta tres
-nombres de proyecto y una frase sobre el primero.
+fabricar uno: aquí se valida todo y al instalar solo se aplica un nombre de usuario, el idioma y,
+si un enlace antiguo los trae, hasta tres nombres de proyecto y una frase sobre el primero. El
+campo `m` (preferencia de IA) viaja para la cuenta y aquí se ignora; el `/start` nuevo
+no manda proyectos.
 """
 
 from __future__ import annotations

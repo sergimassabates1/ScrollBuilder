@@ -46,6 +46,7 @@ def test_vincular_y_entrar_desde_un_movil_nuevo(tmp_path: Path) -> None:
     assert r == {
         "botonAntes": False,
         "vueltaLimpia": True,
+        "pideDeSerie": False,
         "movilDentro": True,
         "sinTeclear": True,
         "salidaCompleta": True,

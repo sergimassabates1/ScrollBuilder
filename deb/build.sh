@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds scrollbuilder_<version>_all.deb: a menu entry that runs the per-user installer the first
-# time and then opens the app. It does not carry the program: install.sh downloads it.
+# time and then opens the app, and its SHA256SUMS. It does not carry the program: install.sh downloads it.
 # Reproducible: same commit, same bytes (SOURCE_DATE_EPOCH = date of that commit).
 #
 #   deb/build.sh [output folder]     (default: dist)
@@ -55,4 +55,6 @@ chmod 644 "$pkg/DEBIAN/control"
 
 mkdir -p "$out"
 dpkg-deb --root-owner-group -Zxz --build "$pkg" "$out/scrollbuilder_${version}_all.deb" > /dev/null
+# Attach it to the release next to the package: `sha256sum -c SHA256SUMS`.
+(cd "$out" && sha256sum "scrollbuilder_${version}_all.deb" > SHA256SUMS)
 echo "$out/scrollbuilder_${version}_all.deb"

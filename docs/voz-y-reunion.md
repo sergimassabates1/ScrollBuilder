@@ -1,6 +1,6 @@
 # Voz y reuniones
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](voz-y-reunion.en.md)
 
 ## Voz: sin configurar
 
@@ -65,7 +65,7 @@ añade, otros registros (`docs/extensiones.md`).
 
 | Con qué grabas | Qué recoge | Dónde |
 |---|---|---|
-| **Este móvil / Este micrófono** | El micrófono del dispositivo en el que estás | Cualquier navegador con HTTPS |
+| **Este móvil / Este dispositivo** | El micrófono del dispositivo en el que estás («Este móvil» en pantalla táctil, «Este dispositivo» en el resto) | Cualquier navegador con HTTPS |
 | **Videollamada en el PC** | Lo que suena en el PC y tu micrófono, por separado | PC con Linux y PipeWire (`pw-record`) |
 | **Micrófono del PC** | El micrófono del PC | Ídem |
 

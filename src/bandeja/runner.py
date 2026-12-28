@@ -62,7 +62,9 @@ from bandeja import (
     modelos,
     opencode,
     opencode_adapter,
+    proyecto_nuevo,
     proyectos,
+    solo_carpeta,
     telemetria,
     titulos,
 )
@@ -98,6 +100,7 @@ from bandeja.permisos import (
     carpetas_escribibles,
     ordenes_git_denegadas,
     reglas_nucleo,
+    secretos_deny,
     secretos_rutas,
 )
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
@@ -105,6 +108,7 @@ from bandeja.preguntas import SERVIDOR as SERVIDOR_MCP
 from bandeja.reparto import Reparto
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.uso import registrar as registrar_uso
+from bandeja.visuales import ENV_RAICES as ENV_RAICES_VISUALES
 from bandeja.visuales import NOMBRE_COMPLETO as MOSTRAR
 from bandeja.visuales import entorno as entorno_visuales
 
@@ -548,6 +552,49 @@ def argv_ligera(
             if x
         ),
     ]
+
+
+def argv_solo_carpeta(
+    *,
+    session_id: str,
+    resume: bool,
+    model: str,
+    cfg: Config,
+    repo: Path,
+    store: Store | None = None,
+    config_efectiva: Path | None = None,
+    deny: Sequence[str] = (),
+    regla_unido: str = "",
+    regla_brevedad: str = "",
+    esfuerzo: str = "",
+) -> list[str]:
+    """argv de un run con «Solo la carpeta del proyecto» (`solo_carpeta`)."""
+    entorno = {
+        **entorno_visuales(cfg, repo, repo),
+        **_entorno_mcp(store, session_id, config_efectiva),
+        ENV_RAICES_VISUALES: json.dumps(solo_carpeta.raices_visuales(cfg, repo)),
+        ENV_SOLO: ",".join(solo_carpeta.HERRAMIENTAS_BANDEJA),
+    }
+    sistema = (
+        solo_carpeta.REGLA,
+        REGLA_PREGUNTAS,
+        regla_unido,
+        regla_brevedad,
+        regla_idioma(),
+    )
+    return solo_carpeta.argv(
+        cfg=cfg,
+        repo=repo,
+        session_id=session_id,
+        resume=resume,
+        model=model,
+        mcp=mcp_config(entorno),
+        servidor=SERVIDOR_MCP,
+        # La carpeta del proyecto podría ser la que contiene lo secreto: las mismas `deny`
+        deny=[*deny, *secretos_deny(cfg), f"Read(/{cfg.claves_path})"],
+        sistema="\n\n".join(x for x in sistema if x),
+        esfuerzo=esfuerzo,
+    )
 
 
 def _entorno_mcp(store: Store | None, session_id: str, config: Path | None) -> dict[str, str]:
@@ -2122,6 +2169,18 @@ class Runner:
         reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cerrado = scope is not None and solo_carpeta.activo(self.cfg)
+        motivo = ""
+        if cerrado and sin_usuario:
+            motivo = solo_carpeta.SIN_AUTOMATICAS
+        elif cerrado and solo_carpeta.carpeta_amplia(self.cfg, Path(s["cwd"])):
+            motivo = solo_carpeta.CARPETA_AMPLIA
+        if solo_carpeta.activo(self.cfg) and cadena:
+            motivo = solo_carpeta.SOLO_CLAUDE
+        if motivo:
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(motivo), pasos, 0.0)
+            return
         if cadena:  # El tipo corre con Codex u OpenCode; el adaptador habla como `claude`
             limpiar = self._preparar_limpieza(rid, s["cwd"])
             argv = self._argv_opencode(
@@ -2168,6 +2227,21 @@ class Runner:
                 esfuerzo=esfuerzo,
             )
             argv[0] = self.claude_bin
+        elif cerrado:
+            argv = argv_solo_carpeta(
+                session_id=session_id,
+                resume=bool(s.get("started")),
+                model=modelo,
+                cfg=self.cfg,
+                repo=Path(s["cwd"]),
+                store=self.store,
+                config_efectiva=self._config_efectiva(),
+                deny=self.registro.permisos()[1],
+                regla_unido=proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
+                regla_brevedad=regla_brevedad,
+                esfuerzo=esfuerzo,
+            )
+            argv[0] = self.claude_bin
         else:
             argv = argv_claude(
                 session_id=session_id,
@@ -2186,6 +2260,7 @@ class Runner:
                     *self.registro.reglas(),
                     *(e.regla for e in escuchas),
                     *self._pista_area(s),
+                    proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
                     *reglas_sesion,
                 ],
                 store=self.store,
@@ -2215,6 +2290,8 @@ class Runner:
             # `--setting-sources ""` no apaga la memoria automática (la de la raíz git del cwd).
             env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         env.update(self.registro.entorno_run(s))  # lo que pidan las extensiones (`entorno_run`)
+        if cerrado:
+            env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"  # vive fuera de la carpeta
         # `--add-dir` la necesita: sin la carpeta, `claude` no arranca.
         self.cfg.adjuntos.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Una conversación nueva de `claude` con proyecto puede nacer copiando una ya preparada, y
@@ -2224,7 +2301,7 @@ class Runner:
         con_claude = not cadena and not sin_local
         if s.get("started") and con_claude:
             previo = self._acumulado(session_id)
-        elif self.bases is not None and scope is not None and con_claude:
+        elif self.bases is not None and scope is not None and con_claude and not cerrado:
             argv, env, base = self.bases.preparar(argv, session_id, s["cwd"], env)
             previo = _tokens(base.tokens) if base else None
         run = self._actualizar(

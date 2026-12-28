@@ -240,6 +240,7 @@
               if (status === 500) it.e500 = (it.e500 || 0) + 1; else if (status !== 0) it.e500 = 0;
               if (!reintentable(status, it) || (it.lentos || 0) >= MAX_LENTOS || (it.e500 || 0) >= MAX_500) {
                 it.estado = "fallido";
+                it.codigo = status;
                 it.error = lento(e) ? "el PC tardó demasiado en contestar" : (e && e.message) || `error ${status}`;
                 if (salida) salida.quitar(it.id);
                 await almacen.poner(it);

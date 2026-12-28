@@ -78,6 +78,7 @@ from bandeja import (
     proyectos,
     proyectos_web,
     skills,
+    solo_carpeta_web,
     suscripciones,
     telemetria_web,
     uso,
@@ -2196,8 +2197,11 @@ def crear_app(
         ),
         # Los permisos «siempre» que concede el usuario a las sesiones.
         *permisos_web.rutas(store, protegido=protegido, leer_json=_json),
+        # Ajustes: «Solo la carpeta del proyecto».
+        *solo_carpeta_web.rutas(cfg, protegido=protegido, leer_json=_json),
         # Añadir proyectos desde la web (primer uso).
         *proyectos_web.rutas(
+            store,
             cfg,
             config_ruta,
             protegido=protegido,
