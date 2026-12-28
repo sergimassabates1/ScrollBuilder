@@ -1,6 +1,6 @@
 # Reportes y objetivos
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](reportes-y-objetivos.en.md)
 
 Vienen en las instalaciones nuevas. Si la tenías de antes, añade a `extensiones` de
 `~/.config/bandeja/config.toml` y reinicia:
