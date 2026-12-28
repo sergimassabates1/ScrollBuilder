@@ -1,5 +1,6 @@
 """Cuándo etiqueta `etiquetar.yml` según cómo salió `macos.yml`: se ejecuta su paso con `gh` falso."""
 
+import json
 import os
 import subprocess
 import textwrap
@@ -16,18 +17,27 @@ def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(orden, cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
+def _intento(conclusion: str | None, pasos: int) -> dict[str, object]:
+    estado = "completed" if conclusion else "queued"
+    return {"status": estado, "conclusion": conclusion, "steps": [{}] * pasos}
+
+
 @pytest.mark.parametrize(
-    ("macs", "pasos", "etiqueta"),
+    ("ejecuciones", "etiqueta"),
     [
-        ("", "0", True),  # aún no hay ninguna
-        ("3 success", "0", True),
-        ("3 cancelled", "0", True),  # sin máquina: no dice nada
-        ("3 failure", "8", False),
-        ("3 cancelled", "5", False),  # cortado a medias
+        ([], True),  # aún no hay ninguna
+        ([[_intento("success", 8)]], True),
+        ([[_intento("cancelled", 0)]], True),  # sin máquina: no dice nada
+        ([[_intento("failure", 8)]], False),
+        ([[_intento("cancelled", 5)]], False),  # cortado a medias
+        ([[_intento("cancelled", 0)], [_intento("failure", 8)]], False),
+        ([[_intento("failure", 8), _intento("success", 8)]], True),  # relanzado y arreglado
+        ([[_intento("failure", 8), _intento("cancelled", 0)]], False),  # relanzado sin máquina
+        ([[_intento("failure", 8), _intento(None, 0)], [_intento("success", 8)]], False),  # en cola
     ],
 )
 def test_solo_un_mac_que_fallo_de_verdad_impide_etiquetar(
-    tmp_path: Path, macs: str, pasos: str, etiqueta: bool
+    tmp_path: Path, ejecuciones: list[list[dict[str, object]]], etiqueta: bool
 ) -> None:
     paso = textwrap.dedent(_FLUJO.read_text().split("        run: |\n")[-1])
     origen, copia = tmp_path / "origen.git", tmp_path / "copia"
@@ -38,9 +48,25 @@ def test_solo_un_mac_que_fallo_de_verdad_impide_etiquetar(
     _git(copia, "commit", "-m", "uno")
     _git(copia, "push", "origin", "HEAD:main")
 
+    api = tmp_path / "api"
+    api.mkdir()
+    runs = []
+    for run, intentos in enumerate(ejecuciones):
+        runs.append({"id": run, "event": "push", "conclusion": intentos[-1]["conclusion"]})
+        (api / f"{run}.json").write_text(json.dumps({"jobs": intentos}))
+        (api / f"{run}-ultimo.json").write_text(json.dumps({"jobs": intentos[-1:]}))
+    (api / "runs.json").write_text(json.dumps({"workflow_runs": runs}))
     gh = tmp_path / "bin/gh"
     gh.parent.mkdir()
-    gh.write_text(f'#!/bin/sh\ncase "$2" in */jobs) echo {pasos};; *) echo "{macs}";; esac\n')
+    # Como la API: sin `filter=all` solo da el último intento. El `--jq` de verdad lo aplica `jq`.
+    gh.write_text(f"""#!/bin/sh
+case "$2" in
+  */jobs*) run="${{2%/jobs*}}"; run="${{run##*/}}"
+    case "$2" in *filter=all*) f="$run";; *) f="$run-ultimo";; esac;;
+  *) f=runs;;
+esac
+exec jq -r "$4" "{api}/$f.json"
+""")
     gh.chmod(0o755)
     entorno = os.environ | {
         "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",

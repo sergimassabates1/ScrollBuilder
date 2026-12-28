@@ -46,13 +46,15 @@ jobs:
             || { echo "no es un commit de la línea de main"; exit 1; }
           hay="$(git ls-remote --tags origin "refs/tags/v$version")"
           [[ -z "$hay" ]] || { echo "v$version ya existe"; exit 0; }
-          # De la más nueva a la más vieja. Una sin pasos es un Mac que GitHub no dio: no dice nada.
+          # De la más nueva a la más vieja, contando todos sus intentos: relanzar un fallo no lo borra
+          # hasta que salga bien. Sin pasos es un Mac que GitHub no dio: no dice nada.
           repo="repos/$GITHUB_REPOSITORY/actions"
-          macs="$(gh api "$repo/workflows/macos.yml/runs?branch=main&status=completed&per_page=50" \
+          macs="$(gh api "$repo/workflows/macos.yml/runs?branch=main&per_page=50" \
             --jq '.workflow_runs[] | select(.event != "pull_request") | "\(.id) \(.conclusion)"')"
           while read -r run conclusion; do
             [[ -n "$run" && "$conclusion" != success ]] || break
-            pasos="$(gh api "$repo/runs/$run/jobs" --jq '[.jobs[].steps | length] | add // 0')"
+            pasos="$(gh api "$repo/runs/$run/jobs?filter=all&per_page=100" \
+              --jq '[.jobs[] | select(.status == "completed" and .conclusion != "success") | .steps | length] | add // 0')"
             [[ "$pasos" == 0 ]] || { echo "el último macOS que se ejecutó salió mal (run $run): no se etiqueta"; exit 1; }
           done <<< "$macs"
           git tag "v$version"
