@@ -85,6 +85,7 @@ class Modelo(RunnerFalso):
         self.espera = espera
         self.marca = marca
         self.logos = [_logo(r) for r in (20, 30)]
+        self.analisis = 0  # cuántas veces se le piden los objetivos: cada una gasta plan
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
@@ -92,6 +93,7 @@ class Modelo(RunnerFalso):
         if sistema == SISTEMA_LOGO:
             await asyncio.sleep(1.5)
             return self.logos.pop(0) if self.logos else None
+        self.analisis += 1
         await asyncio.sleep(self.espera)
         return self.respuestas.pop(0) if len(self.respuestas) > 1 else self.respuestas[0]
 
@@ -477,3 +479,51 @@ def test_el_aviso_de_la_prueba_se_ve_tambien_en_la_bienvenida(
         )
     bien = {"visible": True, "debajo": True, "cabe": True}
     assert res == {"errores": [], "bienvenida": bien, "app": bien}
+
+
+@pytest.mark.parametrize("ancho", [390])
+def test_si_el_pc_no_contesta_lo_dice_y_deja_reintentar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    """Si una petición sin respuesta deja la bienvenida esperando para siempre, o su respuesta
+    tardía la mueve, o reintentar repite un objetivo."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "mudo", ancho)
+    assert res["inicio"] == ["No puedo mirar tu ordenador.", "Tu ordenador no contesta."]
+    assert res["analizar"] == ["Tu ordenador no contesta.", True]
+    assert res["mudo"] == ["Tu ordenador no contesta.", True]
+    assert res["tarde"] == ["¿Analizo mi-tienda?", "Tres objetivos para empezar."]
+    assert res["aceptar"] == ["Tu ordenador no contesta.", "Saltar"]
+    assert len(store.list("goals")) == 3
+
+
+def test_un_pc_lento_en_contestar_no_se_da_por_perdido(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si los programas tardan más que el límite de las demás peticiones, la bienvenida corta una y
+    otra vez y no pasa de la primera pantalla."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+
+    def despacio(_: str) -> dict[str, Any]:
+        time.sleep(25)
+        return {"instalado": True, "sesion": True}
+
+    monkeypatch.setattr(agentes, "_claude", despacio)
+    monkeypatch.setattr(agentes, "_codex", lambda *_: {"instalado": True, "sesion": True})
+    monkeypatch.setattr(agentes, "_cache", {})
+    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "lento", 390)
+    assert res["titulo"] == "Ya está todo conectado."
+
+
+def test_reintentar_analizar_no_gasta_plan_dos_veces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el análisis acabó pero su respuesta se perdió, reintentar lanza otro."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0.2)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "perdida", 390)
+    assert res["objetivos"] == 3
+    assert modelo.analisis == 1
