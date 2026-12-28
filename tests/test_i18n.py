@@ -323,3 +323,13 @@ raise NoPude("no pude leer la rama")
         "no pude leer la rama",
         "sin inglés todavía",
     ]
+
+
+def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
+    """Si el enlace «Privacy» no cambia con el idioma (o el ancla no existe), quien usa la app en
+    inglés acaba en el aviso en español."""
+    js = (WEB / "plugins_web" / "plugins.js").read_text(encoding="utf-8")
+    en = i18n.traducir_js(js)
+    assert "docs/privacy.md#plugin-stars" in en and "docs/privacidad.md" not in en
+    aviso = (WEB.parents[1] / "docs" / "privacy.md").read_text(encoding="utf-8")
+    assert "\n## Plugin stars\n" in aviso
