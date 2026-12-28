@@ -1339,9 +1339,15 @@ function guardarFecha(campo,alIrse){
   /* Sin tocar (o ya enviada) no se guarda: la ficha no se repinta con el cursor dentro y esa fecha pisaría la puesta desde otro sitio. */
   if(v===campo.defaultValue) return;
   if(d&&d<"2000"){toast("Revisa el año de la fecha");return;}
-  if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=t[f]||"";return;}
+  if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=campo.defaultValue=t[f]||"";return;} /* lo que se enseña cuenta como sin tocar */
+  const antes=campo.defaultValue;
   campo.defaultValue=v;
-  if(d!==(t[f]||null)) editTask(t.id,{[f]:d},alIrse);
+  if(d!==(t[f]||null)) editTask(t.id,{[f]:d},alIrse).then(ok=>{
+    if(ok||campo.value!==v||campo.defaultValue!==v) return; /* guardada, o ya hay otra escrita */
+    const hay=(D.tasks[t.id]||{})[f]||"";
+    campo.defaultValue=antes; /* sin guardar: salir del campo lo reintenta */
+    if(hay!==antes) campo.value=campo.defaultValue=hay; /* la cambiaron desde otro sitio: se enseña esa */
+  });
 }
 const esFecha=n=>!!(n&&n.dataset&&(n.dataset.tf==="start"||n.dataset.tf==="due"));
 document.addEventListener("focusin",e=>{ const c=e.target; if(esFecha(c)) SBN.campoFecha(c,alIrse=>guardarFecha(c,alIrse)); });
