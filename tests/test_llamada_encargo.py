@@ -79,6 +79,21 @@ def test_el_encargo_crea_la_tarea_neutra_su_conversacion_y_el_brief(store: Store
     assert (tramo["s"], tramo["llamada"], tramo["brief"]) == (42, "ll-1", True)
 
 
+def test_el_encargo_escribe_con_una_conexion_abierta(store: Store, tmp_path: Path) -> None:
+    """Sin `store.seguidas()`, cada escritura vuelca el WAL al cerrar y el encargo tarda el triple
+    con el disco ocupado: al lanzar al agente, lo escrito antes tiene que seguir en el WAL."""
+    wal = tmp_path / "t.db-wal"
+    habia: list[bool] = []
+
+    class Mirando(Runner):
+        async def start(self, *a: Any, **k: Any) -> str:
+            habia.append(wal.exists())
+            return await super().start(*a, **k)
+
+    _crear(store, Mirando(store))
+    assert habia == [True]
+
+
 def test_una_extension_pone_su_fuente_y_su_texto_de_cierre(store: Store) -> None:
     r = _crear(store, Runner(store), fuente="ana:voz", cierre=" Avisa cuando acabes.")
     t = store.get("tasks", r["tarea"])["data"]  # type: ignore[index]
