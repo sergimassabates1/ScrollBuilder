@@ -1,49 +1,43 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Download Scroll Builder</title><meta name="description" content="Install Scroll Builder on Linux, macOS or Windows with WSL2, or try it once without installing.">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#faf9f5"><link rel="icon" href="icono.svg">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#f4f3f0"><link rel="icon" href="icono.svg">
 <style>
-@font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
-:root{--ink:#17140f;--bg:#faf9f5;--red:#c9302a;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9}
+@font-face{font-family:"JetBrains Mono";src:url(mono.woff2) format("woff2");font-weight:500;font-display:swap}
+/* Los tokens y botones de la portada (`fuente/web.html`): papel, tinta, Inter y píldoras. */
+:root{--ink:#111214;--papel:#f4f3f0;--mut:#5c5e64;--lin:#dcdad4;--suave:#efede8}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
-main{max-width:820px;margin:auto;padding:14px 20px 48px}
-header{display:flex;align-items:center;gap:10px;min-height:44px}header img{width:30px;height:30px}
-header b{font:400 20px/1 Gloock,serif}
-h1{font:400 38px/1.04 Gloock,serif;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
-p{margin:0;color:var(--mut)}a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.cab{display:flex;align-items:flex-end;gap:16px;margin-top:16px}.cab div{flex:1;min-width:0}.cab p{padding-bottom:18px}
-/* De pie en el borde de la primera caja. */
-.cab>img{width:112px;height:112px;object-fit:contain;flex:none;margin:0 22px -4px 0;position:relative;z-index:1}
-.cab+.paso{margin-top:0}
-section{margin-top:30px}
-h2{font:400 26px/1.1 Gloock,serif;margin:0}
-.paso:not(.try) h2{font-size:21px;line-height:1.15}
-.paso{border:3px solid var(--ink);border-radius:14px;background:#fff;padding:12px 14px;margin-top:18px}
-.try{box-shadow:-5px 5px 0 #e8483d,5px 5px 0 var(--blue)}
-.fila{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.fila+p{font-size:14px;margin-top:4px}
-button,.baja{font:600 15px/1 Inter,sans-serif;min-height:44px;min-width:92px;flex:none;border:2px solid var(--ink);border-radius:99px;background:#fff;color:var(--ink);cursor:pointer}
-.baja{display:inline-flex;align-items:center;padding:0 16px;text-decoration:none}.baja:hover{text-decoration:underline}
-.deb{border-width:2px}
-.try button{background:var(--red);color:#fff;min-width:110px}
-code{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace}
-pre{margin:8px 0 0;background:var(--ink);color:#fff;border-radius:10px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:break-word}
-pre+p{font-size:14px;margin-top:8px}
+body{margin:0;background:radial-gradient(90% 700px at 60% 160px,#fff 0,#f4f3f0 60%,#eeece7 100%) var(--papel);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:860px;margin:auto;padding:0 28px 56px}
+header{min-height:64px;display:flex;align-items:center}header a{display:flex;align-items:center;gap:10px;min-height:44px;text-decoration:none}header img{width:32px;height:32px}
+header b{font-weight:600;font-size:20px;letter-spacing:-.035em}
+h1,h2{font-weight:600;letter-spacing:-.045em;line-height:1.04;margin:0;text-wrap:balance}h1{font-size:clamp(40px,7vw,64px)}
+p{margin:0;color:var(--mut)}a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:3px solid #2f6bff;outline-offset:3px}
+.cab{margin:44px 0 40px}.cab p{font-size:21px;font-weight:500;letter-spacing:-.018em;line-height:1.35;margin-top:16px;max-width:32em;text-wrap:balance}
+section{margin-top:64px}section>h2{font-size:34px}
+.paso{border-radius:24px;background:#fff;box-shadow:0 0 0 1px var(--lin) inset;padding:20px 24px;margin-top:14px}
+.paso h2{font-size:23px;letter-spacing:-.03em;line-height:1.2}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:12px 16px}
+.fila+p{font-size:16px;margin-top:6px}
+button,.baja{font:600 16px/1 Inter,sans-serif;letter-spacing:-.015em;min-height:44px;min-width:96px;flex:none;border:0;border-radius:99px;background:var(--suave);color:var(--ink);cursor:pointer}button:hover{background:#e3e0da}
+.baja{display:inline-flex;align-items:center;justify-content:center;padding:0 20px;text-decoration:none;background:var(--ink);color:#fff}.baja:hover{background:#33353a}
+code{font:500 14px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}dd code,.note code{background:var(--suave);border-radius:6px;padding:2px 6px;color:var(--ink);overflow-wrap:anywhere}
+pre{margin:14px 0 0;background:var(--ink);color:#fff;border-radius:16px;padding:14px 18px;white-space:pre-wrap;overflow-wrap:break-word}
+pre+p{font-size:16px;margin-top:8px}
 .n{white-space:nowrap}
-.note{font-size:14px;margin-top:14px}
-dl{margin:12px 0 0;border-top:2px solid var(--ink)}
-dl>div{display:grid;grid-template-columns:110px 1fr;gap:4px 14px;padding:12px 0;border-bottom:2px solid var(--line)}
-dt{font-weight:600}dd{margin:0;color:var(--mut)}
-details{margin-top:12px;font-size:14px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.note{font-size:15.5px;margin-top:20px}
+dl{margin:20px 0 0;border-top:1px solid #bdbbb5}
+dl>div{display:grid;grid-template-columns:130px 1fr;gap:4px 16px;padding:18px 0;border-bottom:1px solid #bdbbb5}
+dt{font-weight:600;letter-spacing:-.02em}dd{margin:0;color:var(--mut);font-size:16px}
+details{margin-top:14px;font-size:15.5px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-footer{margin-top:30px;border-top:2px solid var(--line);padding-top:14px;font-size:14px}
-@media(max-width:620px){h1{font-size:32px}.cab{gap:4px}.cab>img{width:84px;height:84px;margin-right:4px}dl>div{grid-template-columns:1fr}}
+footer{margin-top:64px;border-top:1px solid var(--lin);padding-top:20px;font-size:15px}
+@media(max-width:620px){main{padding:0 20px 48px}.cab{margin:24px 0 28px}.cab p{font-size:18px}.paso{padding:18px;border-radius:22px}.paso h2{font-size:21px}dl>div{grid-template-columns:1fr}}
 </style></head><body><main>
-<header><img src="icono.svg" alt=""><b>Scroll Builder</b></header>
-<div class="cab"><div><h1>Download Scroll Builder</h1>
-<p>Run several projects at once: Claude Code does the work, and one feed brings you only the decisions that matter.</p></div><img src="lechuga.svg" alt=""></div>
+<header><a href="../"><img src="icono.svg" alt=""><b>Scroll Builder</b></a></header>
+<div class="cab"><h1>Download Scroll Builder</h1>
+<p>Claude does the work. The decisions come to you, in one feed.</p></div>
 
 <div class="paso try" id="try">
 <div class="fila"><h2>Try it first</h2><button type="button" data-copy="c-try" aria-label="Copy the command to try it">Copy</button></div>
