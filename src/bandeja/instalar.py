@@ -59,6 +59,7 @@ PYTHON_MIN = (3, 13)
 PUERTOS_A_MIRAR = 20
 COOKIE = "bandeja_sesion"  # la de serie (`Config.cookie`)
 UNIDAD = "bandeja.service"
+UNIDAD_WSL = "bandeja-wsl.service"  # solo en WSL
 ETIQUETA = "com.bandeja.serve"
 ESPERA_WEB_S = 25.0
 RUTAS_BASE = ["/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin"]
@@ -203,7 +204,8 @@ def fijar_idioma(ruta: Path, movil: Preparado | None = None) -> None:
 
 
 def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
-    """Lanza un comando sin shell. Si no existe o tarda demasiado, devuelve rc 127 o 124."""
+    """Lanza un comando sin shell. Si no existe, tarda demasiado o no se puede ejecutar,
+    devuelve rc 127, 124 o 126."""
     try:
         return subprocess.run(
             list(argv), capture_output=True, text=True, timeout=timeout, check=False
@@ -212,6 +214,8 @@ def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.Completed
         return subprocess.CompletedProcess(list(argv), 127, "", _t("no existe {0}", argv[0]))
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(list(argv), 124, "", _t("tardó demasiado"))
+    except OSError as e:  # p. ej. `wsl.exe` en un WSL sin interop: «Exec format error»
+        return subprocess.CompletedProcess(list(argv), 126, "", str(e))
 
 
 @dataclass(frozen=True)
@@ -466,11 +470,12 @@ def _sd(arg: str) -> str:
     return f'"{arg}"' if any(c in arg for c in " \t") else arg
 
 
-def texto_unidad(config: Path, path: str) -> str:
+def texto_unidad(config: Path, path: str, sujetar: bool = False) -> str:
     return (
         "[Unit]\n"
         f"Description={_t('Scroll Builder (chats con Claude Code y tablero)')}\n"
-        "After=network.target\n\n"
+        + (f"Wants={UNIDAD_WSL}\n" if sujetar else "")
+        + "After=network.target\n\n"
         "[Service]\n"
         f"ExecStart={' '.join(_sd(a) for a in _argv_servicio(config))}\n"
         f"Environment={_sd('PATH=' + path)}\n"
@@ -479,6 +484,44 @@ def texto_unidad(config: Path, path: str) -> str:
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
+
+def texto_unidad_wsl(wsl_exe: str, distro: str) -> str:
+    """WSL apaga la distro a los pocos segundos de cerrar su última ventana, y los servicios de
+    systemd no cuentan. Un `wsl.exe` abierto desde dentro sí: la sujeta mientras Scroll Builder
+    esté en marcha (`PartOf`: parar o reiniciar la app hace lo mismo con él)."""
+    orden = (wsl_exe, "-d", distro, "--exec", "sleep", "infinity")
+    return (
+        "[Unit]\n"
+        f"Description={_t('Mantiene WSL encendido mientras Scroll Builder está en marcha')}\n"
+        f"PartOf={UNIDAD}\n\n"
+        "[Service]\n"
+        f"ExecStart={' '.join(_sd(a) for a in orden)}\n"
+        "Restart=always\n"
+        "RestartSec=30\n"
+    )
+
+
+def _wsl_para_sujetar(ejec: Ejecutor) -> tuple[str, str] | None:
+    """(`wsl.exe`, distro) si desde aquí se puede abrir otra sesión de esta distro."""
+    distro = os.environ.get("WSL_DISTRO_NAME", "")
+    exe = shutil.which("wsl.exe") or "/mnt/c/Windows/System32/wsl.exe"
+    if not distro or ejec([exe, "-d", distro, "--exec", "true"]).returncode != 0:
+        return None
+    return exe, distro
+
+
+def _aviso_wsl() -> Comprobacion:
+    return Comprobacion(
+        "arranque automático",
+        "aviso",
+        _t("al cerrar la ventana de Ubuntu, WSL apaga Scroll Builder"),
+        _t(ARREGLO_WSL_VENTANA),
+    )
+
+
+def ruta_unidad_wsl() -> Path:
+    return ruta_unidad().with_name(UNIDAD_WSL)
 
 
 def texto_plist(config: Path, path: str, log: Path) -> bytes:
@@ -520,6 +563,13 @@ ARREGLO_WSL = (
 )
 
 
+ARREGLO_WSL_VENTANA = (
+    "Deja esa ventana abierta (se puede minimizar), o añade a %UserProfile%\\.wslconfig, en "
+    "Windows, `[general]` con `instanceIdleTimeout=-1` y `[wsl2]` con `vmIdleTimeout=-1`, y "
+    "ejecuta `wsl --shutdown`"
+)
+
+
 def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar) -> Comprobacion:
     """Escribe el servicio, lo activa y lo arranca. Reemplaza el anterior si lo hay."""
     path = _path_servicio()
@@ -551,7 +601,12 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
         )
     fichero = ruta_unidad()
     fichero.parent.mkdir(parents=True, exist_ok=True)
-    fichero.write_text(texto_unidad(config, path), encoding="utf-8")
+    sujeta = _wsl_para_sujetar(ejec) if sistema == "wsl" else None
+    fichero.write_text(texto_unidad(config, path, sujeta is not None), encoding="utf-8")
+    if sujeta:
+        ruta_unidad_wsl().write_text(texto_unidad_wsl(*sujeta), encoding="utf-8")
+    else:
+        ruta_unidad_wsl().unlink(missing_ok=True)
     ejec(["systemctl", "--user", "daemon-reload"])
     r = ejec(["systemctl", "--user", "enable", UNIDAD])
     if r.returncode == 0:
@@ -565,7 +620,10 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
         )
     # Sin «linger», el servicio de usuario no arranca al encender hasta que inicias sesión.
     usuario = os.environ.get("USER", "")
-    if ejec(["loginctl", "enable-linger", usuario]).returncode != 0:
+    linger = ejec(["loginctl", "enable-linger", usuario]).returncode == 0
+    if sistema == "wsl" and sujeta is None:  # pesa más que el linger
+        return _aviso_wsl()
+    if not linger:
         return Comprobacion(
             "arranque automático",
             "aviso",
@@ -619,6 +677,10 @@ def comprobar_servicio(
             f"{UNIDAD}: {activa or '?'}, {habilitada or '?'}",
             _t("Mira `journalctl --user -u {0}` y ejecuta `bandeja init`", UNIDAD),
         )
+    if sistema == "wsl":
+        sujeta_activa = ejec(["systemctl", "--user", "is-active", UNIDAD_WSL]).stdout.strip()
+        if not ruta_unidad_wsl().is_file() or sujeta_activa != "active":
+            return _aviso_wsl()
     return Comprobacion("arranque automático", "ok", _t("systemd de usuario"))
 
 
