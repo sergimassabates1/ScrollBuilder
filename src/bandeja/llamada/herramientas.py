@@ -85,6 +85,7 @@ def registrar_ejemplos(*, id_tarea: str | None = None, proyecto: str | None = No
 # nunca se le manda a «verla»: se le cuenta de palabra y se le dice que la responda desde el móvil.
 NO_POR_VOZ = "Esa no se contesta por voz: respóndela tú desde el móvil."
 SIN_LEER = "no la leo por voz; respóndela tú desde el móvil."
+GRUPO_EN_PANTALLA = "Son varias preguntas juntas: contéstalas en la pantalla."
 NO_POR_VOZ_SENSIBLE = "Por sus efectos no la contesto por voz: respóndela tú desde el móvil."
 ESPERA_S = 10  # lo que se retiene lo que no se deshace: «deshaz» lo deshace (un solo nombre, como el botón «Deshacer»)
 # Lo que la persona contesta, descarta o aparta en el Mazo espera 50 s, con la voz igual que con el
@@ -272,7 +273,7 @@ def texto_plano(texto: str) -> str:
 def motivo_no_por_voz(carta: Carta) -> str | None:
     """Por qué esta tarjeta no se resuelve por voz (`None` si sí): `no_contestable` (la voz no sabe
     contestarla) o `sensible` (puede tener efectos legales o ser irreversible)."""
-    if not carta.resoluble:
+    if not carta.resoluble or carta.agrupada:
         return "no_contestable"
     t = carta.tarjeta
     crudo = carta.crudo
@@ -891,7 +892,9 @@ class Herramientas:
         if puesto:  # con el orden de la pantalla: el «N de M» de su montón
             intro = puesto
         motivo = motivo_no_por_voz(c)
-        if motivo is None:
+        if c.agrupada:  # la pantalla las junta: por voz solo se cerraría la primera
+            texto = f"{intro}, {corto(t.titulo)}. {i18n.t(GRUPO_EN_PANTALLA)}"
+        elif motivo is None:
             texto = plantillas.tarjeta(t, intro, letras=True)
         elif c.tipo == "resultado":
             # Un resultado se cuenta (qué se entregó); las estrellas se dictan (`valorar`). Con el

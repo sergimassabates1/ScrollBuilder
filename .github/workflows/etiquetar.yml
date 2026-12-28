@@ -1,0 +1,47 @@
+# Etiqueta `vX.Y.Z` el commit de `main` que acaba de pasar el CI, si la versión de `pyproject.toml`
+# aún no tiene etiqueta. Empuja con la clave de despliegue del entorno `release` (limitado a `main`),
+# la única excepción de la regla de etiquetas. No ejecuta código del repo.
+name: Release tag
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    # Un fork con una rama `main` también dispara este suceso, y en el `push` de una etiqueta
+    # `head_branch` es el nombre de la etiqueta: esto solo filtra, el commit se comprueba abajo.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          ssh-key: ${{ secrets.RELEASE_KEY }}
+          fetch-depth: 0
+      - name: etiquetar la versión nueva
+        env:
+          HAY_CLAVE: ${{ secrets.RELEASE_KEY != '' }}
+        run: |
+          [[ "$HAY_CLAVE" == true ]] || { echo "sin clave en el entorno: no se etiqueta"; exit 0; }
+          version="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' pyproject.toml | head -n 1)"
+          [[ -n "$version" ]] || { echo "no encuentro la versión en pyproject.toml"; exit 1; }
+          # Se comprueba el commit, no el nombre: una etiqueta llamada `main` pasa las condiciones de arriba.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo "no es un commit de main"; exit 1; }
+          # Ni un commit intermedio de un PR fusionado: ese no es el que probó el CI de `main`.
+          git rev-list --first-parent refs/remotes/origin/main | grep -x "$(git rev-parse HEAD)" >/dev/null \
+            || { echo "no es un commit de la línea de main"; exit 1; }
+          hay="$(git ls-remote --tags origin "refs/tags/v$version")"
+          [[ -z "$hay" ]] || { echo "v$version ya existe"; exit 0; }
+          git tag "v$version"
+          git push origin "refs/tags/v$version"

@@ -33,7 +33,10 @@ For a large change, open an issue first. If a change is visible, attach before/a
 
 - One topic per pull request, from your fork. CI must be green.
 - Workflows from outside contributors wait for a maintainer to approve them before they run.
-- A maintainer reviews every pull request; a new push needs a new review.
+- A maintainer reviews every pull request; a new push needs a new review. The `revision` check stays pending
+  until they comment `APROBADO <commit sha>`.
+- Maintainers publish a version by raising `version` in `pyproject.toml` and closing "Sin publicar" in the
+  changelog; a workflow tags it after CI passes on `main`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names
