@@ -74,7 +74,6 @@ from bandeja.acumulado import sumar as _sumar
 from bandeja.adjuntos import Adjuntos, bloque
 from bandeja.bases import Bases
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
-from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.config import Config, carpetas_reales, guardar_efectiva, modelo_para
 from bandeja.contexto import Contexto
 from bandeja.entorno import quitar_claves_api, scrubbed_env
@@ -84,10 +83,8 @@ from bandeja.esperas import (
     ids_pendientes,
     no_cierra,
     origen_de,
-    paso_de_pregunta,
     pendiente_de,
     pendiente_sin,
-    run_de_bandeja,
 )
 from bandeja.extensiones import (
     GASTOS_SUELTOS,
@@ -1769,8 +1766,9 @@ class Runner:
         rid = str(uuid.uuid4())
         entrada = prompt + self._pistas(sesion_doc["data"], prompt) + bloque(adjuntos or [])
         vivo = self._en_vivo(session_id, prompt, origen)
-        # Hacer un paso en el PC no deja atrás lo que enseñó su turno: la Bandeja lo sigue mirando
-        tras = self._run_del_bloqueo(sesion_doc["data"], responde_a)
+        # Contestar una carta no deja atrás lo que enseñó el turno anterior: sigue por juzgar
+        sigue = responde_a or deja_pendientes or origen in ORIGENES_SOLA
+        tras = str((sesion_doc["data"].get("lastRun") or {}).get("id") or "") if sigue else ""
         self.store.set(
             "runs",
             rid,
@@ -1789,7 +1787,7 @@ class Runner:
                 **({"respuestas": respuestas} if responde_a and respuestas else {}),
                 **({"origen": origen} if origen else {}),
                 **({"dejaPendientes": True} if deja_pendientes else {}),
-                **({"trasBloqueo": tras} if tras else {}),
+                **({"tras": tras} if tras else {}),
                 "tipo": tipo,
                 **({"tarea": str(tarea)} if tarea else {}),
                 **({"tamano": tamano} if tarea and tamano in ("S", "M", "L") else {}),
@@ -1836,15 +1834,6 @@ class Runner:
         self._actualizar(
             "runs", rid, {"inyectado": {"__delete__": True}, "proceso": {"__delete__": True}}
         )
-
-    def _run_del_bloqueo(self, sesion: dict[str, Any], tool: str | None) -> str | None:
-        """El run que dejó la «Acción en tu PC» `tool`, o None si `tool` no es una pendiente."""
-        pend = sesion.get("preguntaPendiente")
-        if not tool or tool not in ids_pendientes(pend):
-            return None
-        rid = origen_de(pend, tool)[0]
-        paso = paso_de_pregunta(sesion, run_de_bandeja(self.store, rid), tool)
-        return rid if paso is not None and es_bloqueo(paso["pregunta"]) else None
 
     def _en_vivo(self, session_id: str, prompt: str, origen: str | None) -> _Vivo | None:
         """El `claude` en marcha de la sesión, si este mensaje puede entrar en él. Solo

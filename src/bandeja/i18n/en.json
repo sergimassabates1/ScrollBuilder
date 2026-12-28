@@ -4723,7 +4723,7 @@
  "^(?:Nota pedida al usuario|Rating requested from the user): (.{1,90})$": null,
  "^(que|qué|cual|cuál|como|cómo|cuando|cuándo|donde|dónde|quien|quién|cuanto|cuánto|por que|por qué|puedes|podrias|podrías|sabes|tienes|hay|vas|estas|estás|what|which|how|when|where|who|why|can you|could you|do you|are you|is there)\\b": null,
  "^(s[ií]|yes)(?!\\w)": null,
- "^[ \\t]{0,4}(?:#{1,6} )?[*_]{0,3}(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?(?:un|una|el|este|\\d{1,2})? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)[*_]{0,3}:[*_ \\t]{0,8}(?:\\n{1,2}[ \\t]{0,4}(?:[-*] |\\d{1,2}[.)] )?)?(?P<que>[^\\n\\0]{0,400})": null,
+ "^[ \\t]{0,4}(?:#{1,6} |[-*] )?[*_]{0,3}(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?(?:un|una|el|este|\\d{1,2})? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)[*_]{0,3}:[*_ \\t]{0,8}(?:\\n{1,2}[ \\t]{0,4}(?:[-*] |\\d{1,2}[.)] )?)?(?P<que>[^\\n\\0]{0,400})": null,
  "^¿?\\s*(?:(?:y|a|con|de|en|para|por|entonces)\\s+){0,2}(?:qué|cuál(?:es)?|cómo|cuándo|a?dónde|quién(?:es)?|cuánt[oa]s?|what|which|how|when|where|who|why)\\b": null,
  "```.*?```|«[^»]{0,300}»|\\\"[^\\\"\\n]{0,300}\\\"|“[^”]{0,300}”": null,
  "`accion` es crear, cambiar o quitar": "`accion` is crear, cambiar or quitar",

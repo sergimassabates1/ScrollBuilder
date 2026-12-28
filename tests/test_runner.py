@@ -1530,6 +1530,50 @@ def test_resolver_la_imagen_o_el_paso_no_quita_la_otra_carta(
     assert cartas() == ((0, 1) if primero == "hecho" else (1, 0))
 
 
+def test_la_imagen_sigue_en_el_feed_hasta_que_se_juzga(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si «Hecho» o una pregunta posterior se llevan la imagen, el usuario no la ve nunca."""
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    def turno(final: str, imagen: str = "", **como: Any) -> None:
+        monkeypatch.setenv("FAKE_CLAUDE_FINAL", final)
+
+        async def enviar() -> str:
+            rid = await runner.start(sid, "x", **como)
+            await runner.wait(rid)
+            return rid
+
+        d = store.get("runs", asyncio.run(enviar()))
+        assert d is not None
+        if imagen:
+            ficha = {"clase": "imagen", "id": imagen * 32, "titulo": "Web", "para": "mirar"}
+            pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
+            store.update("runs", d["id"], {"steps": pasos}, d["version"])
+
+    def imagenes() -> list[str]:
+        b = items(store, None, datetime.now(UTC))
+        return sorted(v["id"][0] for v in b["visuales_por_juzgar"])
+
+    def carta() -> str:
+        return preguntas_chat(store, None)[-1]["id"]
+
+    turno("Pega esto en tu terminal:\n\n```bash\ngh auth login\n```", "a")
+    turno("Corregida.", "b", deja_pendientes=True)  # ajusta otra: el paso sigue
+    assert imagenes() == ["a", "b"]
+    turno("Comprobado. ¿Publico ya la versión nueva?", responde_a=carta())
+    assert imagenes() == ["a", "b"]
+    turno("Vale.", responde_a=carta())
+    assert imagenes() == ["a", "b"]
+    turno("Vale.")  # un mensaje suyo sí las deja atrás
+    assert imagenes() == []
+
+
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(
     cfg: Config,
     store: Store,

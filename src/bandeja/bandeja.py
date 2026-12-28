@@ -288,14 +288,9 @@ def preguntas_chat(
     return sorted(out, key=lambda p: (not p["conImagen"], p["since"]))
 
 
-def solo_bloqueos(store: Store, sesion: dict[str, Any]) -> bool:
-    """¿Todo lo que espera la conversación es «Acción en tu PC», sin ninguna pregunta?"""
-    pend = sesion.get("preguntaPendiente")
-    pasos = [
-        paso_de_pregunta(sesion, run_de_bandeja(store, origen_de(pend, i)[0]), i)
-        for i in ids_pendientes(pend)
-    ]
-    return bool(pasos) and all(p is not None and es_bloqueo(p["pregunta"]) for p in pasos)
+def _pregunta_algo(run: dict[str, Any]) -> bool:
+    """¿El run dejó una pregunta de verdad, y no solo una «Acción en tu PC»?"""
+    return any(p.get("pregunta") and not es_bloqueo(p["pregunta"]) for p in run.get("steps") or [])
 
 
 def _visuales_del_turno(
@@ -323,7 +318,7 @@ def _visuales_del_turno(
 
 CERRADAS = ("done", "failed", "cancelled")
 COLGADAS_MAX = 20
-CADENA_MAX = 5  # turnos seguidos que solo contestan a una «Acción en tu PC»
+CADENA_MAX = 10  # turnos seguidos que solo contestan a una carta
 _CONTEO_TAREAS = re.compile(r"\b(\d+)\s+tareas?\b", re.I)
 
 
@@ -728,9 +723,9 @@ def visuales_por_juzgar(
 ) -> list[VisualPorJuzgar]:
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
     conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
-    sin ellas (un run nuevo ya las dejó atrás), de los últimos 7 días. Las imágenes de una pregunta
-    con botones no salen aquí: esa pregunta ya está en la bandeja (`preguntas_chat`). Con una
-    «Acción en tu PC» sí: hacer un paso y juzgar una imagen son dos cartas. Ni las
+    sin ellas (un mensaje suyo ya las dejó atrás; contestar otra carta, no), de los últimos 7 días.
+    Las imágenes de una pregunta con botones no salen aquí: esa pregunta ya está en la bandeja
+    (`preguntas_chat`). Con una «Acción en tu PC» sí: son dos cartas. Ni las
     pruebas (`para`: «prueba»), que se quedan en el hilo de su conversación. Tampoco un
     concepto generado si ya hay captura de lo construido, en el mismo turno o en la entrega de su
     tarea. Las más nuevas, primero."""
@@ -745,7 +740,6 @@ def visuales_por_juzgar(
         if (
             not isinstance(ultimo, dict)
             or s.get("hiddenAt")
-            or (s.get("preguntaPendiente") and not solo_bloqueos(store, s))
             or str(ultimo.get("id") or "") in registrados
             or (s.get("auto") and not s.get("usuarioAt"))  # las automáticas el chat las oculta
             or (scope and s.get("scope") != scope)
@@ -763,15 +757,21 @@ def visuales_por_juzgar(
                 continue
         except ValueError:  # una fecha mal formada no tumba la bandeja entera
             continue
-        # De qué run es cada una: el último y, si solo contestó a una «Acción en tu PC», el de antes
+        # El último turno y los de antes, mientras cada uno solo contestara a una carta. Lo que
+        # enseñó uno que pregunta va dentro de su pregunta, no aparte.
         cadena = [(rid, run)]
-        while (previo := str(cadena[0][1].get("trasBloqueo") or "")) and len(cadena) < CADENA_MAX:
+        while (previo := str(cadena[0][1].get("tras") or "")) and len(cadena) < CADENA_MAX:
             anterior = run_de_bandeja(store, previo)
             if anterior is None or previo in registrados:
                 break
             cadena.insert(0, (previo, anterior))
-        de_run = {f["id"]: r for r, d in cadena for f in fichas_de_run(r, d)}
-        todas = {f["id"]: f for r, d in cadena for f in fichas_de_run(r, d)}
+        sueltos = [
+            (r, d)
+            for r, d in cadena
+            if not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
+        ]
+        de_run = {f["id"]: r for r, d in sueltos for f in fichas_de_run(r, d)}
+        todas = {f["id"]: f for r, d in sueltos for f in fichas_de_run(r, d)}
         fichas = sin_conceptos_superados(list(todas.values()))
         if isinstance(s.get("task"), str) and any(f.get("origen") == "generada" for f in fichas):
             tarea = store.get("tasks", s["task"])
@@ -807,6 +807,18 @@ def visuales_por_juzgar(
             )
     out.sort(key=lambda v: v["since"], reverse=True)
     return out[:POR_JUZGAR_MAX]
+
+
+def imagen_suelta(store: Store, sesion: dict[str, Any], vid: str) -> bool:
+    """¿La conversación espera algo y la imagen `vid` no es de una de sus preguntas?"""
+    pend = sesion.get("preguntaPendiente")
+    ids = ids_pendientes(pend)
+    for i in ids:
+        rid = origen_de(pend, i)[0]
+        run = run_de_bandeja(store, rid) or {}
+        if _pregunta_algo(run) and any(f["id"] == vid for f in fichas_de_run(rid, run)):
+            return False
+    return bool(ids)
 
 
 def texto_veredicto(

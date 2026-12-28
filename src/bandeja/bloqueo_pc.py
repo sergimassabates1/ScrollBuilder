@@ -263,7 +263,8 @@ _CERCA = 200  # el bloque va justo detrás de la frase que lo pide
 # «Falta un paso tuyo: subir los instaladores.», «Te toca a ti: …», «One step left for you: …». Al
 # empezar una línea: en mitad de una frase o en una tabla se está contando, no pidiendo.
 _PASO_TUYO = re.compile(
-    r"^[ \t]{0,4}(?:#{1,6} )?[*_]{0,3}(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
+    r"^[ \t]{0,4}(?:#{1,6} |[-*] )?[*_]{0,3}"
+    r"(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
     r"(?:un|una|el|este|\d{1,2})? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|"
     r"(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)"
     r"[*_]{0,3}:[*_ \t]{0,8}(?:\n{1,2}[ \t]{0,4}(?:[-*] |\d{1,2}[.)] )?)?(?P<que>[^\n\0]{0,400})",
@@ -296,6 +297,15 @@ _EN_LINEA = re.compile(
 )
 
 
+# «Si algo va mal, ejecuta…» no es un paso pendiente
+_CONDICION = re.compile(r"\b(?:si|if)\b[^.\n\0]{0,100}$", re.IGNORECASE)
+
+
+def _antes(m: re.Match[str]) -> tuple[int, int]:
+    """Lo escrito justo antes de una frase, para `search(texto, desde, hasta)`."""
+    return max(0, m.start() - 120), m.start()
+
+
 def _partes(texto: str) -> tuple[str, list[tuple[int, str, str]]]:
     """El texto con el código y las citas tapados (mismas posiciones) y sus bloques de código:
     `(posición, lenguaje, contenido)`. Uno sin cerrar llega hasta el final."""
@@ -304,6 +314,8 @@ def _partes(texto: str) -> tuple[str, list[tuple[int, str, str]]]:
     valla, lenguaje, dentro, desde, pos = "", "", [""], 0, 0
     for linea in texto.splitlines(keepends=True):
         m = _VALLA.match(linea)
+        if m and m[1][0] == "`" and "`" in linea[m.end(1) :]:
+            m = None  # ```código``` en una sola línea: no abre un bloque
         largo = len(linea.rstrip("\r\n"))
         tapada = _TAPADO * largo + "\n" * (len(linea) - largo)
         if valla:
@@ -323,38 +335,28 @@ def _partes(texto: str) -> tuple[str, list[tuple[int, str, str]]]:
     return "".join(prosa), bloques
 
 
-def _comandos(bloque: str) -> list[str]:
-    """Los comandos de un bloque, uno por línea, o ninguno si no es seguro que cada línea sea un
-    comando entero: la tarjeta manda entonces a la conversación, que lo enseña tal cual."""
+def _comando(bloque: str) -> str | None:
+    """El comando de un bloque, si es uno solo y se puede pegar tal cual. Con varias líneas no se
+    sabe si van sueltas (lo de detrás de un `ssh` es para el servidor): se leen en el chat."""
     lineas = [x.strip() for x in bloque.splitlines() if x.strip()]
-    # Una línea que sigue en la siguiente (`\`, el acento grave de PowerShell, `^` de cmd), también
-    # si es un comentario
-    if any(x.endswith(("\\", "`", "^")) for x in lineas):
-        return []
-    lineas = [x for x in lineas if not x.startswith("#")]
-    con_prompt = sum(x.startswith("$ ") for x in lineas)
-    if con_prompt and con_prompt != len(lineas):
-        return []  # lo que no lleva `$` es la salida, no un comando
-    lineas = [x.removeprefix("$ ") for x in lineas]
-    if len(lineas) > PASOS_N_MAX:
-        return []
-    for x in lineas:
-        if (
-            len(x) > COMANDO_MAX
-            or "<<" in x
-            or re.search(r"\s#", x)
-            or re.match(r"(?:PS|[A-Z]:\\)[^>]{0,200}>|[\w.-]{1,60}@[^\s]{1,200}[$#%] ", x)
-            or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in x)
-            or re.match(r"(?:if|for|while|until|case|function|do|then|else|fi|done|esac)\b", x)
-            or x.startswith(("{", "}", "(", ")", "|", "&"))
-            or x.endswith(("{", "(", "|", "&&", " do", " then"))
-        ):
-            return []
-        try:
-            shlex.split(x)
-        except ValueError:
-            return []
-    return lineas
+    lineas = [x for x in lineas if not x.startswith("#") or x.endswith("\\")]
+    if len(lineas) != 1:
+        return None
+    x = lineas[0].removeprefix("$ ")
+    if (
+        len(x) > COMANDO_MAX
+        or "<<" in x
+        or x.startswith(("#", "> "))
+        or x.endswith(("\\", "`", "^", "|", "&&"))
+        or re.match(r"(?:PS|[A-Z]:\\)[^>]{0,200}>|[\w.-]{1,60}@[^\s]{1,200}[$#%] ", x)
+        or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in x)
+    ):
+        return None
+    try:
+        shlex.split(x)
+    except ValueError:
+        return None
+    return x
 
 
 def _titulo(que: str) -> str:
@@ -362,9 +364,8 @@ def _titulo(que: str) -> str:
     frase = re.split(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])", que, maxsplit=1)[0]
     frase = "".join(c for c in frase if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
     frase = " ".join(frase.replace("**", "").replace("`", "").split()).rstrip(" .:")
-    if len(frase) > ACCION_MAX:
-        frase = frase[: ACCION_MAX - 1] + "…"
-    return frase[:1].upper() + frase[1:]
+    frase = frase[:1].upper() + frase[1:]
+    return frase if len(frase) <= ACCION_MAX else frase[: ACCION_MAX - 1] + "…"
 
 
 def desde_texto(texto: str) -> dict[str, Any] | None:
@@ -375,31 +376,36 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
     tuyo = _PASO_TUYO.search(prosa)
     if tuyo is not None and (_NADA.match(tuyo["que"]) or "?" in tuyo["que"]):
         tuyo = None  # no queda nada, o es una pregunta: esa tiene su propia tarjeta
-    de_terminal: list[str] = []
+    de_terminal = ""
     pedido = None
     for m in _A_LA_TERMINAL.finditer(prosa):
         cerca = [b for b in bloques if m.end() <= b[0] <= m.end() + _CERCA]
-        if cerca and cerca[0][1] in _DE_TERMINAL:
+        if cerca and cerca[0][1] in _DE_TERMINAL and not _CONDICION.search(prosa, *_antes(m)):
             pedido = m
             break
     if tuyo is None and pedido is None:
         en_linea = _EN_LINEA.search(prosa)
-        if en_linea is None:
+        if en_linea is None or _CONDICION.search(prosa, *_antes(en_linea)):
             return None
-        de_terminal = [en_linea[1]]
+        de_terminal = en_linea[1]
     else:
         desde = min(m.start() for m in (tuyo, pedido) if m is not None)
         detras = [b for b in bloques if b[0] >= desde]
         if len(detras) == 1 and detras[0][1] in _DE_TERMINAL:
-            de_terminal = [detras[0][2]]
+            de_terminal = detras[0][2]
     generico = i18n.t("Pega un comando en tu terminal")
     # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat
-    comandos = _comandos(de_terminal[0]) if de_terminal else []
+    comando = _comando(de_terminal) if de_terminal else None
     return validar(
         {
             "accion": (_titulo(tuyo["que"]) if tuyo is not None else "") or generico,
-            "pasos": [{"comando": c} for c in comandos]
-            or [{"texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")}],
+            "pasos": [
+                {"comando": comando}
+                if comando
+                else {
+                    "texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")
+                }
+            ],
             "por_que": i18n.t("Claude lo dejó escrito en la conversación como un paso tuyo."),
             "desbloquea": i18n.t("Lo que esta conversación deja a la espera de ese paso."),
             "si_no": i18n.t("Se queda como está; puedes hacerlo otro día."),

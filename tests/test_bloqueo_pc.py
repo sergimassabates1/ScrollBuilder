@@ -278,9 +278,9 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
     ("texto", "accion", "pasos"),
     [
         (
-            "Listo. Ejecuta esto en tu PC:\n\n```\nsudo a\n# nota\nb\n```",
+            "Listo. Ejecuta esto en tu PC:\n\n```\n# nota\n$ sudo a\n```",
             "Pega un comando en tu terminal",
-            [{"comando": "sudo a"}, {"comando": "b"}],
+            [{"comando": "sudo a"}],
         ),
         (
             "Ejecuta `gh auth login` en tu terminal.",
@@ -315,6 +315,7 @@ def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
 @pytest.mark.parametrize(
     "bloque",
     [
+        "```bash\nssh servidor\nsudo reboot\n```",  # la segunda es para el servidor
         "```bash\nfor f in *; do\n  echo $f\ndone\n```",  # partir un bucle lo rompería
         "```\na\n```\nSaldrá:\n```json\n{}\n```",  # varios bloques: no se sabe cuál es el paso
         "```bash\ncurl https://example.com/a\\\nb\n```",
@@ -353,6 +354,7 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
 @pytest.mark.parametrize(
     "texto",
     [
+        "Si algo va mal, ejecuta `git revert HEAD` en tu terminal.",
         "Te toca a ti: nada, está todo hecho.",
         "Te toca a ti: ¿publico la web ahora o espero?",  # es una pregunta: tiene su tarjeta
         "El guion se ejecuta en tu PC:\n```bash\nls\n```",

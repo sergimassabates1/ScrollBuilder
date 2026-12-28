@@ -1164,8 +1164,8 @@ def crear_app(
                 str(meta.get("clase") or "imagen"),
             )
             sesion = store.get("sessions", sid)
-            # Lo que falta por hacer en el PC sigue faltando
-            deja = sesion is not None and bandeja.solo_bloqueos(store, sesion["data"])
+            # Ajustar una imagen con su propia carta no contesta a lo demás que espera
+            deja = sesion is not None and bandeja.imagen_suelta(store, sesion["data"], vid)
             enviar = (
                 runner.start(sid, texto, deja_pendientes=True) if deja else runner.start(sid, texto)
             )
