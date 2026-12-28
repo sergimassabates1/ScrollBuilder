@@ -1,6 +1,7 @@
 // El cuadro del chat que se reutiliza mientras un dictado espera al PC no arrastra lo de antes.
 // Uso: node … <ruta de playwright> <url> <carpeta de capturas> <caso>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, caso] = process.argv.slice(3);
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
@@ -26,7 +27,7 @@ const [base, carpeta, caso] = process.argv.slice(3);
     await p.click(`${C} .voz-btn`);
     await p.locator(".pend-fila", { hasText: "guardado" }).first().waitFor();
   };
-  const volver = async () => { caido = false; await p.unroute("**/api/voz/**"); };
+  const volver = async () => { caido = false; await quitar(p, "**/api/voz/**"); };
   const etiqueta = () => p.locator(`${C} .c-opciones-t`).innerText();
   const eligeOtro = async () => {
     await p.click(`${C} .c-opciones summary`);
