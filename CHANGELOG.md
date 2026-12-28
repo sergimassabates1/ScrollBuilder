@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«En directo» ya no repite la lista de proyectos bajo el Automode.** Cada proyecto se pausa o reanuda desplegando su fila, donde arrastras su parte de la suscripción, y la fila dice «en pausa».
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
