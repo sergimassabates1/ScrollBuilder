@@ -28,6 +28,28 @@ def test_pellizco_y_doble_toque_amplian(res: dict[str, Any]) -> None:
     assert res["dobleAmplia"]["zoom"] == 2.5
 
 
+def test_la_imagen_ocupa_toda_la_pantalla_y_los_botones_flotan(res: dict[str, Any]) -> None:
+    entera = [0, 0, 390, 844]  # una captura de 390x844 (a doble densidad), sin barra que la encoja
+    assert res["alAbrir"] == {"imagen": entera, "limpio": False, "opacidad": 1, "detalles": False}
+    assert res["solos"] == {"imagen": entera, "limpio": True, "opacidad": 0, "detalles": False}
+    assert res["alTocar"] == res["alAbrir"]
+    assert res["detalles"]["detalles"] is True
+    for texto in ("Pantalla del móvil", "Fíjate en la cabecera", "Abrir aparte"):
+        assert texto in res["detalles"]["texto"]
+    assert res["detallesFuera"] == res["alAbrir"]
+    assert res["cerradoConX"] is True
+
+
+def test_en_el_ordenador_clic_fuera_cierra(res: dict[str, Any]) -> None:
+    assert res["pcDobleClic"] is True  # el segundo clic del doble clic que la abrió no la cierra
+    assert res["pcFotoSola"] is True  # sin nada que contar, solo la X
+    assert res["pcZoom"] is True
+    assert (res["pcQuieto"], res["pcMueve"]) == (True, False)
+    assert res["pcFuera"] is False and res["pcHistorial"] is None
+    assert res["pcTeclado"] is False  # con el teclado no se esconden
+    assert res["pcEscapeDetalles"] == [True, True] and res["pcEscape"] is False
+
+
 def test_un_toque_deja_solo_la_imagen_y_deslizar_pasa(res: dict[str, Any]) -> None:
     assert res["unToque"]["limpio"] is True
     assert res["pasa"]["cuenta"] == "2 de 2"

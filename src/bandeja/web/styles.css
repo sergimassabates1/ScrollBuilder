@@ -646,20 +646,18 @@ body:has(>.aviso-fijo)>.bv{position:relative;inset:auto} /* la bienvenida, debaj
 .dc-visuales .vis:only-child{flex-basis:100%;max-width:none}
 .dc-visuales .vis:only-child .vis-marco{aspect-ratio:16/10;max-height:200px}
 .dc-visuales .vis:only-child .vis-marco img{object-fit:contain}
-/* El visor desde una tira: paso entre visuales, tamaño real y valoración */
-.vis-full-mar{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}
+/* El visor: la imagen ocupa toda la pantalla y lo demás flota encima (abajo, `.vis-full`) */
+.vis-full-mar{position:absolute;inset:0;display:flex;align-items:stretch}
 .vis-full-mar>.vis-full-cuerpo{flex:1;min-width:0}
-.vis-paso{position:absolute;top:50%;transform:translateY(-50%);z-index:1;min-width:44px;min-height:44px;padding:0;justify-content:center;font-size:var(--letra-5);line-height:1;background:color-mix(in srgb,var(--panel) 88%,transparent)}
-.vis-paso.ant{left:6px}
-.vis-paso.sig{right:6px}
-.vis-cuenta{font:var(--letra-1)/1.3 var(--mono);color:var(--muted)}
+.vis-paso{position:absolute;top:50%;margin-top:-22px;z-index:1}
+.vis-paso.ant{left:12px}
+.vis-paso.sig{right:12px}
 .vis-full-t small[hidden]{display:none}
-.vis-full-val{background:var(--panel)}
 .vis-full-val:empty{display:none}
-.vis-full-val-fila{display:flex;align-items:center;gap:8px;padding:0 12px;position:relative}
+.vis-full-val-fila{display:flex;align-items:center;gap:8px;position:relative}
 .vis-full-val-fila>.sello{position:static}
+.vis-full-val .val-tira{padding:8px 0 0;background:none}
 .vis-real[hidden]{display:none}
-@media (max-width:760px){.vis-full.de-tira .vis-full-cab a.btn{display:inline-flex}}
 .dc-ops{border:0;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0}
 .dc-op{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radio-control);padding:9px 11px;cursor:pointer;font-size:var(--letra-2)}
 .dc-op:hover{background:var(--hover)}
@@ -1591,25 +1589,40 @@ a.vis-medio{cursor:pointer}
 .vis-nota[hidden]{display:none}
 .vis-acts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 12px}
 .vis-acts:empty{display:none}
-.vis-acts a.btn,.vis-full-cab a.btn{text-decoration:none;color:inherit}
+.vis-acts a.btn,.vis-full-info a.btn{text-decoration:none;color:inherit}
 .vis-acts a.btn.pri{color:var(--on-accent)}
 .vis-acts>.btn{min-height:32px}
-.vis-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;overscroll-behavior:contain}
-.vis-full-fondo{position:absolute;inset:0;background:var(--bg)}
-.vis-full.limpio .vis-full-fondo{background:#000}
-.vis-full-cab,.vis-full-val,.vis-full-mar{position:relative}
-.vis-full-cab,.vis-full-val,.vis-paso{transition:opacity .18s}
-.vis-full.limpio :is(.vis-full-cab,.vis-full-val,.vis-paso),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-val,.vis-paso){opacity:0;pointer-events:none}
-/* El asa de arriba: arrastrar la barra (o la imagen) cierra y deja ver lo de debajo. */
-.vis-full-cab{touch-action:none}
-@media (pointer:coarse){.vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:var(--line)}.vis-full-cab .vis-real{display:none}.vis-full .vis-full-cab{padding-top:max(14px,env(safe-area-inset-top))}.vis-full .vis-paso{opacity:0;pointer-events:none}}
-.vis-full-cab{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line)}
-.vis-full-t{display:flex;flex-direction:column;flex:1;min-width:0}
-.vis-full-t b{font-size:var(--letra-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vis-full-t small{font-size:var(--letra-1);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vis-cerrar{font-size:var(--letra-4);line-height:1;min-width:36px;min-height:36px;justify-content:center}
-.vis-full-cuerpo{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;margin-bottom:env(safe-area-inset-bottom)}
+.vis-full{--flota:rgba(16,17,20,.62);position:fixed;inset:0;z-index:80;overscroll-behavior:contain}
+.vis-full-fondo{position:absolute;inset:0;background:rgba(8,9,11,.92)}
+/* Lo que flota: círculos de 44 px en negro translúcido, legibles sobre una imagen clara u oscura */
+.vis-flota{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--flota);color:#fff;cursor:pointer;pointer-events:auto}
+.vis-flota:hover{background:rgba(16,17,20,.85)}
+.vis-flota:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.vis-flota.con-texto{width:auto;padding:0 16px;border-radius:var(--radio-pildora);font:600 var(--letra-2)/1 var(--font)}
+.vis-full-cab{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;justify-content:flex-end;gap:8px;padding:12px;padding-top:max(12px,env(safe-area-inset-top));pointer-events:none;touch-action:none}
+.vis-cuenta{position:absolute;left:50%;transform:translateX(-50%);margin-top:9px;padding:4px 12px;border-radius:var(--radio-pildora);background:var(--flota);color:#fff;font:500 var(--letra-1)/18px var(--mono);white-space:nowrap}
+.vis-full-info{position:absolute;z-index:3;top:calc(max(12px,env(safe-area-inset-top)) + 52px);right:12px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 88px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:color-mix(in srgb,var(--panel) 94%,transparent);color:var(--text);box-shadow:var(--shadow)}
+.vis-full-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vis-full-t b{font-size:var(--letra-2);overflow-wrap:anywhere}
+.vis-full-t small{font-size:var(--letra-2);color:var(--muted);overflow-wrap:anywhere}
+.vis-full-acts{display:flex;flex-wrap:wrap;gap:8px}
+.vis-full-acts>span:empty{display:none}
+.vis-full-acts .btn{min-height:32px}
+.vis-full-cab,.vis-paso,.vis-pagina{transition:opacity .18s}
+.vis-full.limpio :is(.vis-full-cab,.vis-paso),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-info,.vis-paso,.vis-pagina){opacity:0;pointer-events:none}
+.vis-full:is(.limpio,.arrastrando) .vis-flota{pointer-events:none}
+/* Un HTML se usa: nada le flota encima. Tiene su franja arriba, que en el móvil se arrastra para cerrar (el asa). */
+.vis-full[data-clase="html"] .vis-full-mar{top:calc(max(12px,env(safe-area-inset-top)) + 52px)}
+.vis-full[data-clase="html"] .vis-full-cab{pointer-events:auto}
+@media (pointer:coarse){
+.vis-full[data-clase="html"] .vis-full-cab::before{content:"";position:absolute;left:50%;top:max(3px,env(safe-area-inset-top));width:36px;height:4px;margin-left:-18px;border-radius:var(--radio-pildora);background:rgba(255,255,255,.4)}
+.vis-full .vis-paso,.vis-full .vis-real{display:none}
+.vis-full-acts .btn{min-height:44px}
+}
+.vis-full-cuerpo{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vis-full-cuerpo[data-clase="html"]{touch-action:auto}
+.vis-full-cuerpo:is([data-clase="html"],[data-clase="video"]){margin-bottom:env(safe-area-inset-bottom)}
+.vis-full-cuerpo :is(.vis-doc,.vis-doc b,.vis-espera,.vis-error){color:#fff} /* sobre el fondo oscuro, en los dos temas */
 .vis-pista{position:absolute;inset:0}
 .vis-diapo{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .vis-diapo[data-p="1"]{left:100%;right:-100%}
@@ -1622,15 +1635,12 @@ a.vis-medio{cursor:pointer}
 .vis-hojas:not([data-listo]){align-items:center}
 .vis-hoja{display:grid;place-items:center;width:100%;background:#fff}
 .vis-diapo .vis-hoja img{display:block;width:100%;height:100%;max-height:none}
-.vis-pagina{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:4px 10px;border:1px solid var(--line);border-radius:var(--radio-pildora);background:var(--panel);color:var(--text);font:500 var(--letra-1)/1.4 var(--mono);pointer-events:none;transition:opacity .18s}
+.vis-pagina{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:4px 12px;border-radius:var(--radio-pildora);background:var(--flota);color:#fff;font:500 var(--letra-1)/18px var(--mono);pointer-events:none}
 .vis-pagina[hidden]{display:none}
-.vis-full.arrastrando .vis-pagina{opacity:0}
 .vis-diapo iframe{width:100%;height:100%;border:0;background:#fff}
 @media (max-width:760px){
 .vis{max-width:none}
 .vis-acts>.btn{min-height:40px;padding:6px 14px}
-.vis-full-cab a.btn{display:none}
-/* en el móvil, «Abrir aparte» ya está en la tarjeta */
 }
 @media (prefers-reduced-motion:reduce){
 .vis.entra,.vis-full.entra{animation:none}
@@ -1853,12 +1863,10 @@ a.vis-medio{cursor:pointer}
 .vis-sellos{display:flex;min-width:0}
 .vis-sellos:empty{display:none}
 .vis-sello{--o:var(--muted);display:inline-flex;align-items:baseline;gap:4px;align-self:flex-start;max-width:100%;padding:2px 7px;border:1px solid var(--o);border-radius:var(--radio-control);background:color-mix(in srgb,var(--o) 12%,var(--panel));color:var(--text);font:500 var(--letra-1)/1.4 var(--mono);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vis-sello.corto .vis-det{display:none}
 .vis-sello b{font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--o)}
 .vis-sello[data-origen="generada"]{--o:var(--s-prog)}
 .vis-sello[data-origen="captura"]{--o:var(--ok-texto)}
 .vis-sello[data-origen="dibujo"]{--o:var(--muted)}
-.vis-full-t .vis-sello{margin-bottom:3px}
 .pq-img{position:relative}
 .pq-sello{position:absolute;left:6px;top:6px;max-width:calc(100% - 12px);background:color-mix(in srgb,var(--o) 18%,var(--panel))}
 .vis-juicio{padding:0 12px 12px}
