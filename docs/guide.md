@@ -32,7 +32,7 @@ Nothing is read aloud: you read the replies on the screen.
 
 A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects
 by itself, analyses the one you pick (it tells you first what it will send to Claude) and proposes three
-goals. You can skip it; add `?bienvenida` to the address to see it again ([details, in Spanish](primer-uso.md#la-bienvenida)).
+goals. You can skip it; add `?bienvenida` to the address to see it again ([details](primer-uso.en.md#the-welcome)).
 After it, **Chat** shows a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach.
@@ -65,7 +65,7 @@ After it, **Chat** shows a short guide, **Start here**:
 - **Anthropic can change its terms and limit or suspend your account without notice.**
 - **API keys work too.** Scroll Builder does not change how Claude Code signs in. With `ANTHROPIC_API_KEY`
   set, Claude Code uses it and **you pay per token**, including titles and automatic work. The background
-  service does not inherit your terminal's variables: see [configuration](configuracion.md) (in Spanish).
+  service does not inherit your terminal's variables: see [configuration](configuracion.en.md).
 - It can **use up your plan limits faster than the terminal does** (extra instructions, automatic
   titles, several conversations at once, automatic resume).
 
@@ -124,6 +124,14 @@ uv tool install "bandeja[voz] @ git+https://github.com/sergimassabates1/scrollbu
 WSL2 needs systemd for autostart: add `[boot]` and `systemd=true` to `/etc/wsl.conf`, then run
 `wsl --shutdown` from Windows. Without it (or in a container), Scroll Builder is installed all the same:
 start it by hand with `scrollbuilder serve`.
+
+WSL2 shuts a distro down seconds after its last window closes, even with systemd services running.
+`scrollbuilder init` keeps it on by leaving a `wsl.exe` process open while Scroll Builder runs
+(`bandeja-wsl.service`), so you can close the Ubuntu window. If you installed it before this, run
+`scrollbuilder init` again. After restarting Windows (or `wsl --shutdown`), open Ubuntu once: nothing
+starts it for you. A PC that sleeps does not answer either. To let WSL shut down, stop the app:
+`systemctl --user stop bandeja`. If `scrollbuilder doctor` says it cannot keep it on, leave the
+window open (minimized is fine).
 
 **About the name:** the app is Scroll Builder, formerly Bandeja. `scrollbuilder` and `bandeja` are the same
 command. The package, service and folders are still called `bandeja`, so existing installs keep

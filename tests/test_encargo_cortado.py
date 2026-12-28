@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from navegador import RunnerFalso
 
 from bandeja.config import Config
-from bandeja.llamada import encargo
+from bandeja.llamada import encargo, sin_arrancar
 from bandeja.runner import Runner
 from bandeja.store import Store
 
@@ -31,6 +32,7 @@ from bandeja.runner import Runner
 from bandeja.store import Store
 
 carpeta, corte = Path(sys.argv[1]), sys.argv[2]
+DICTADO = sys.argv[5]
 cfg = Config.model_validate(json.loads(sys.argv[3]))
 matar = lambda *a, **k: os.kill(os.getpid(), signal.SIGKILL)
 donde = {
@@ -43,10 +45,13 @@ setattr(*donde, matar)
 store = Store(carpeta / "t.db")
 asyncio.run(encargo.crear_encargo(
     store, Runner(store, cfg, carpeta, claude_bin=sys.argv[4]),
-    {"proyecto": "web", "encargo": "Prepara el informe de precios"},
+    {"proyecto": "web", "encargo": "Prepara el informe de precios", "texto": DICTADO},
     scopes=cfg.scopes, owner_de=lambda s: s, nota="", ahora=datetime.now(UTC),
 ))
 """
+
+
+DICTADO = "Oye, prepárame el informe de precios\ny compáralo con el de marzo"
 
 
 def _config(tmp_path: Path) -> dict[str, object]:
@@ -61,7 +66,7 @@ def _config(tmp_path: Path) -> dict[str, object]:
 
 def _cortar(tmp_path: Path, corte: str, datos: dict[str, object]) -> None:
     r = subprocess.run(
-        [sys.executable, "-c", HIJO, str(tmp_path), corte, json.dumps(datos), FAKE],
+        [sys.executable, "-c", HIJO, str(tmp_path), corte, json.dumps(datos), FAKE, DICTADO],
         capture_output=True,
         text=True,
         timeout=60,
@@ -86,6 +91,16 @@ def test_cortado_antes_de_guardar_el_run_la_tarea_queda_libre(tmp_path: Path, co
     assert tarea["id"] == tid and tarea["data"]["status"] == "frontier"
     assert [x["status"] for x in tarea["data"]["timeline"]] == ["running", "frontier"]
     assert store.list("runs") == []
+
+    # Lanzarlo desde el aviso: el agente recibe lo dictado, no solo la descripción.
+    agente = RunnerFalso(store)
+    asyncio.run(
+        sin_arrancar.lanzar(
+            store, agente, tid, owner_de=lambda s: s, nota="", ahora=datetime.now(UTC)
+        )
+    )
+    (prompt,) = agente.prompts
+    assert f"«{DICTADO}»" in prompt
 
 
 def test_cortado_con_el_run_guardado_vuelve_a_la_cola_una_sola_vez(tmp_path: Path) -> None:

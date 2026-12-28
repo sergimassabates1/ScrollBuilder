@@ -15,6 +15,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   const foto = async (n) => { await p.waitForTimeout(400); await p.screenshot({ path: `${carpeta}/circulo-${ancho}-${n}.png` }); };
 
   const rechazo = p.waitForEvent("console", (m) => /401/.test(m.text())); // el de antes de entrar: con el equipo cargado llega tarde
+  await ctx.addInitScript(() => { window.EV = []; for (const n of ["focusout", "change"]) document.addEventListener(n, (e) => { const t = e.target; if (t.classList && t.classList.contains("cir-lim")) window.EV.push(`${Math.round(performance.now())} ${n} ${t.dataset.lim}=${t.value} conectado=${t.isConnected} ${(new Error().stack || "").split("\n").slice(1, 8).join(" | ")}`); }, true); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -60,9 +61,10 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.foco = await p.evaluate(() => [document.activeElement.dataset.lim, document.activeElement.value]);
   out.fila = await p.locator('.cir-fila[data-pid="tienda"] .cir-dato').textContent();
   out.resumen = await p.locator('[data-resumen="circulo-limites"]').textContent();
-  await p.locator(".cir-limites").scrollIntoViewIfNeeded();
+  await p.locator(".cir-limites").evaluate((e) => e.scrollIntoView({ block: "nearest" })); // la vista se repinta sola
   await foto("2-limites");
   out.sinScrollLateral = out.sinScrollLateral && (await cabe());
+  out.ev = await p.evaluate(() => window.EV);
   out.errores = errores;
   console.log(JSON.stringify(out));
   await b.close();

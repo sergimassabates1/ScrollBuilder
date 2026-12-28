@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
+from bandeja.areas import rol_de
 from bandeja.linea import instante
 
 LANE_VIVO_MAX = timedelta(hours=24)
@@ -24,6 +25,8 @@ TRASPASO_HOLGURA = timedelta(
 )  # lo que tarda una persona en escribir el estado y la acción
 KIND_RECORDATORIO = "recordatorio"
 NEUTRALES = ("yo", "orquestador", "planificador")
+# Sufijos de rol que, en el proyecto de la tarea (`<scope>-<rol>`), la coordinan o la revisan
+ROLES_NEUTRALES = (rol_de("coordinacion"), "revisor", "revisor-2", "evaluador")
 
 
 class Tablero(Protocol):
@@ -58,8 +61,9 @@ class Textos:
 
 
 def neutrales_de_serie(scope: str | None) -> Collection[str]:
-    """Quien escribe en una tarea sin estar trabajándola: el usuario y el propio código."""
-    return NEUTRALES
+    """Quien escribe en una tarea sin estar trabajándola: el usuario, el propio código y quien la
+    coordina o la revisa en su proyecto."""
+    return (*NEUTRALES, *(f"{scope}-{rol}" for rol in ROLES_NEUTRALES))
 
 
 def _sin_veto(task: dict[str, Any], t: object) -> str | None:

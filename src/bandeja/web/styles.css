@@ -570,8 +570,9 @@ details:not([open])>summary .dx-chev{transform:rotate(-90deg)}
 /* ===== Lo propio de la web del núcleo (login, bandeja y chat) con los tokens del tablero =====*/
 #root{height:100%;padding-top:env(safe-area-inset-top,0px)}
 /* Aviso fijo de `scrollbuilder try`: una línea discreta sobre la app (punto `--s-prog`, como `.c-coste`) */
-body:has(>.aviso-fijo){display:flex;flex-direction:column}
-body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
+body:has(>.aviso-fijo){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+body:has(>.aviso-fijo)>:is(#root,.bv){grid-area:2/1;min-height:0;padding-top:0}
+body:has(>.aviso-fijo)>.bv{position:relative;inset:auto} /* la bienvenida, debajo del aviso y no encima */
 .aviso-fijo{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:calc(4px + env(safe-area-inset-top,0px)) 12px 4px;border-bottom:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:var(--letra-1);line-height:16px}
 .aviso-fijo::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--s-prog);flex:none}
 [hidden]{display:none!important}
@@ -905,6 +906,14 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .c-acceso{margin:6px 0 0;font-size:var(--letra-1);color:var(--faint)}
 .c-prov>summary,.c-prov-off{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;min-height:28px;line-height:28px;font-size:var(--letra-2)}
 .c-prov>summary{cursor:pointer;border-radius:var(--radio-control)}
+/* El símbolo del proveedor, en su color (tonos medios: valen en claro y en oscuro); el nombre sigue en gris. */
+.nv-logo[data-prov="claude"]{color:#c96442}
+.nv-logo[data-prov="codex"]{color:#10926f}
+.nv-logo[data-prov="opencode-go"]{color:#3b82d6}
+.nv-logo[data-prov="opencode"]{color:#b07d1a}
+.nv-logo[data-prov="ollama"]{color:#8474d6}
+.nv-logo[data-prov="atomic"]{color:#c9518a}
+.c-prov-off .nv-logo[data-prov]{color:var(--muted)}
 .c-prov b>.nv-logo{display:inline-block;margin-right:8px;vertical-align:-2px}
 .c-prov>summary:hover{background:var(--hover)}
 .c-prov small,.c-prov-off small{color:var(--muted);font-size:var(--letra-1)}

@@ -37,6 +37,9 @@ For a large change, open an issue first. If a change is visible, attach before/a
   until they comment `APROBADO <full commit sha>` (all 40 characters) on the first line.
 - Maintainers publish a version by raising `version` in `pyproject.toml` and closing "Sin publicar" in the
   changelog; a workflow tags it after CI passes on `main`.
+- The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
+  Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
+  To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names

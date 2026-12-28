@@ -1,4 +1,4 @@
-"""El paso de `revision.yml` que marca el commit, ejecutado tal cual con un `gh` falso."""
+"""`revision.yml`: cuándo arranca y el paso que marca el commit, con un `gh` falso."""
 
 import os
 import shutil
@@ -10,6 +10,16 @@ import pytest
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "revision.yml"
 SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_la_marca_pendiente_cuelga_del_ci() -> None:
+    """Si el CI cambia de nombre o vuelve `pull_request_target` (bloqueado), no nace la marca."""
+    texto = WORKFLOW.read_text(encoding="utf-8")
+    ci = WORKFLOW.with_name("ci.yml").read_text(encoding="utf-8")
+    nombre = next(x for x in ci.splitlines() if x.startswith("name: ")).removeprefix("name: ")
+    assert f"  workflow_run:\n    workflows: [{nombre}]\n" in texto
+    assert "\n  pull_request_target:" not in texto
+    assert "\n  pull_request:\n" in ci
 
 
 @pytest.mark.parametrize(

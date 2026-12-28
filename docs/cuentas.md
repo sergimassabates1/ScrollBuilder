@@ -1,6 +1,6 @@
 # Entrar con tu cuenta
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](cuentas.en.md)
 
 Una bandeja es de una persona y vive en su equipo. La cuenta sirve para **entrar en la tuya desde cualquier
 dispositivo** (con Google, GitHub o código por correo, solo de los métodos que tenga activos el servicio) y para ver

@@ -123,6 +123,14 @@ En WSL2 el arranque automático necesita systemd: añade `[boot]` y `systemd=tru
 ejecuta `wsl --shutdown` desde Windows. Sin él (o en un contenedor) queda instalado igual: arráncalo a
 mano con `scrollbuilder serve`.
 
+WSL2 apaga la distro segundos después de cerrar su última ventana, aunque haya servicios de systemd.
+`scrollbuilder init` la mantiene encendida dejando abierto un proceso `wsl.exe` mientras Scroll Builder
+está en marcha (`bandeja-wsl.service`), así que puedes cerrar la ventana de Ubuntu. Si lo instalaste
+antes de esto, ejecuta `scrollbuilder init` otra vez. Después de reiniciar Windows (o de
+`wsl --shutdown`), abre Ubuntu una vez: nada lo arranca por ti. Un PC en reposo tampoco contesta. Para
+que WSL se apague, para la app: `systemctl --user stop bandeja`. Si `scrollbuilder doctor` dice que no
+puede mantenerla encendida, deja la ventana abierta (se puede minimizar).
+
 **Sobre el nombre:** la app es Scroll Builder, antes Bandeja. `scrollbuilder` y `bandeja` son la misma orden. El
 paquete, el servicio y las carpetas siguen llamándose `bandeja`, así que las instalaciones que ya existen
 siguen funcionando.
@@ -131,7 +139,7 @@ siguen funcionando.
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
 con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; dictado por voz (opcional, en tu
-equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones (CI)» ves, sin poder
+equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones automáticas (CI)» ves, sin poder
 tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
