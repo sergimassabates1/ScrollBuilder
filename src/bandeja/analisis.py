@@ -524,6 +524,14 @@ def _bonito(nombre: str) -> str:
     return plano[:1].upper() + plano[1:]
 
 
+def solo_nombre(repo: Path) -> Proyecto:
+    """Lo único que se envía con el permiso de carpeta vacía. No abre la carpeta ni pregunta a
+    git: aunque ya tenga algo, o su historial, de aquí no sale."""
+    nombre = re.sub(r"[*_`\[\]]", "", _bonito(repo.name)).strip() or repo.name
+    material = f"<proyecto>\n### nombre\n{tachar(nombre)}\n</proyecto>"
+    return Proyecto(nombre=nombre[:40], descripcion="", marca=Marca(nombre[:40]), material=material)
+
+
 def mirar(repo: Path) -> Proyecto:
     """Todo lo determinista, en una pasada."""
     repo = repo.resolve(strict=True)

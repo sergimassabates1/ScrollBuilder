@@ -20,6 +20,9 @@ tu criterio y tu creatividad.
 Necesitas Linux, macOS o Windows con WSL2, `curl` y `git` ([detalles](docs/guia.md#qué-necesitas)), y [Claude Code](https://code.claude.com/docs/en/overview)
 con la sesión iniciada con tu cuenta. Lee antes [Seguridad y privacidad](#seguridad-y-privacidad).
 
+**En Windows o Mac, con doble clic:** [baja el instalador](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
+([qué esperar](docs/instalacion.md#descargables-para-windows-y-mac)). O con un comando:
+
 ```bash
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
@@ -56,7 +59,7 @@ Gemini. Si la página de Gemini no puede hablar con tu equipo, deja de enviar a 
 - **Claude puede ejecutar órdenes en tu ordenador sin preguntarte cada vez**, y leer ficheros de fuera
   de tus proyectos. Hay reglas, pero **no es una caja de arena**: no la instales junto a datos que no
   puedas permitirte que se filtren.
-- **Solo se abre en tu ordenador** hasta que actives el acceso remoto, que pide tu contraseña.
+- **Solo se abre en tu ordenador** hasta que actives el acceso remoto o vincules tu cuenta. Desde fuera pide tu contraseña o, si la vinculaste, tu cuenta.
 - **Subir código y abrir PR vienen apagados** en una instalación nueva, y la telemetría también salvo
   que digas que sí (incluye cuántas veces falla cada parte y el tipo de error, nunca el mensaje).
 - **Con «Abrir PRs» encendido, Claude no sube código directo a la rama principal:** lo sube a una rama
@@ -67,7 +70,7 @@ Lee [las notas completas](docs/guia.md#seguridad-y-privacidad) antes de instalar
 
 ## Antes de empezar
 
-- **Es una beta:** habrá cosas que se rompan. Probada en Linux. En macOS el paquete se instala y arranca en una prueba automática, pero nadie la ha usado aún en el día a día; WSL2, sin confirmar.
+- **Es una beta:** habrá cosas que se rompan. Probada en Linux. En macOS el paquete se instala y arranca en una prueba automática, pero nadie la ha usado aún en el día a día; Windows, solo en equipos de GitHub.
 - **Gasta tu plan de Claude**, y puede agotar su límite más deprisa que la terminal.
   [Revisa sus condiciones](docs/guia.md#tu-cuenta-y-tu-plan-de-claude), sobre todo para trabajo.
 - En planes con **ventana de 5 horas**, otros usuarios miden en pruebas controladas que el modo sin

@@ -173,7 +173,8 @@ suscripción, atender a varias personas ni trabajar con tu equipo apagado o susp
 Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equipo.**
 
 - **Local de serie.** El servidor escucha solo en `127.0.0.1`. Desde fuera se llega solo si activas
-  el acceso remoto, que siempre pide contraseña. Una dirección de Cloudflare está en internet: usa una
+  el acceso remoto o vinculas tu cuenta, y entonces pide tu contraseña o, si la vinculaste, tu cuenta: protege
+  esa cuenta con la verificación en dos pasos. Una dirección de Cloudflare está en internet: usa una
   contraseña fuerte. Tras varios fallos, el login se bloquea 15 minutos.
 - **Claude Code corre con el modo de permisos `auto`:** no se pide permiso para cada acción. Hay
   reglas que permiten y deniegan, y el clasificador de Claude Code decide el resto. De serie, una

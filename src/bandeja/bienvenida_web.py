@@ -7,7 +7,8 @@
 - `POST /api/bienvenida/carpetas` `{ruta?}`: una carpeta y las de dentro, para elegir pulsando.
 - `POST /api/bienvenida/carpetas/nueva` `{madre?, nombre}`: crea una vacía.
 - `POST /api/bienvenida/carpetas/comprobar` `{ruta}`: si la ruta escrita vale, antes del permiso.
-- `POST /api/bienvenida/analizar` `{scope}`: arranca el análisis.
+- `POST /api/bienvenida/analizar` `{scope, vacia?}`: arranca el análisis; con `vacia`, solo
+  sale el nombre de la carpeta.
 - `POST /api/bienvenida/piezas/{id}` `{accion, titulo?}`: aceptar, cambiar o descartar.
 - `GET  /api/bienvenida/logo/{id}`: la copia del logo detectado, o el que dibujó Claude.
 - `POST /api/bienvenida/logo/{id}`: que dibuje otro.
@@ -109,10 +110,11 @@ def rutas(
 
     @protegido(True)
     async def analizar(request: Request) -> Response:
-        scope = (await leer_json(request)).get("scope")
+        body = await leer_json(request)
+        scope = body.get("scope")
         if not isinstance(scope, str):
             raise ValueError(i18n.t("falta `scope`"))
-        return JSONResponse(motor.analizar(scope))
+        return JSONResponse(motor.analizar(scope, bool(body.get("vacia"))))
 
     @protegido(True)
     async def pieza(request: Request) -> Response:

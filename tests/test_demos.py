@@ -394,13 +394,17 @@ def test_api_preparar_abre_una_sola_conversacion(web: Any) -> None:
     assert r.status_code == 409 and r.json()["error"] == "sitio"
     assert c.put("/api/demos-sitio", json={"sitio": "local"}).status_code == 403  # sin CSRF
     c.put("/api/demos-sitio", json={"sitio": "local"}, headers=csrf)
+    largo = "cambio " * 1000
     hilos = [
-        threading.Thread(target=lambda: c.post("/api/demos/web/preparar", headers=csrf))
+        threading.Thread(
+            target=lambda: c.post("/api/demos/web/preparar", json={"nota": largo}, headers=csrf)
+        )
         for _ in range(2)
     ]
     [h.start() for h in hilos]
     [h.join() for h in hilos]
     assert len(runner.prompts) == 1 and "demo_proyecto" in runner.prompts[0]
+    assert largo.strip() in runner.prompts[0]
     assert c.get("/api/demos").json()["demos"][0]["estado"] == "preparando"
 
 

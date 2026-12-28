@@ -275,8 +275,9 @@ class Bienvenida:
 
     # --- analizar -------------------------------------------------------------------------------
 
-    def analizar(self, scope: str) -> dict[str, Any]:
-        """Arranca el análisis (si ya corre, no hace nada) y devuelve cómo está."""
+    def analizar(self, scope: str, vacia: bool = False) -> dict[str, Any]:
+        """Arranca el análisis (si ya corre, no hace nada) y devuelve cómo está. Con `vacia`, el
+        permiso fue el de carpeta vacía: a Claude solo va su nombre."""
         if scope not in self.cfg.scopes:
             raise ErrorHttp(404, {"error": "no_existe", "detalle": i18n.t("Ese proyecto no está.")})
         if scope not in self._tareas:
@@ -307,6 +308,7 @@ class Bienvenida:
                     descartados=descartados[-DESCARTADOS_MAX:],
                     tenia=tenia,
                     dibujado=dibujado,
+                    vacia=vacia,
                 )
                 if propia:
                     d.update(descripcion=propia, descripcionPropia=True)
@@ -341,12 +343,18 @@ class Bienvenida:
 
         self._mutar(scope, fallo)
 
-    async def _analizar(self, scope: str) -> None:
+    async def _mirar(self, scope: str) -> analisis.Proyecto:
+        """El proyecto, hasta donde llega el permiso que dio la persona."""
         repo = Path(self.cfg.scopes[scope].repo).expanduser()
+        doc = self.store.get(COLECCION, scope)
+        mirar = analisis.solo_nombre if doc and doc["data"].get("vacia") else analisis.mirar
+        return await asyncio.to_thread(mirar, repo)
+
+    async def _analizar(self, scope: str) -> None:
         reloj = asyncio.get_running_loop().time
         inicio = reloj()
         try:
-            proyecto = await asyncio.to_thread(analisis.mirar, repo)
+            proyecto = await self._mirar(scope)
         except analisis.ErrorGit:
             log.warning("git falló en %s", scope)
             self._fallar(
@@ -443,7 +451,8 @@ class Bienvenida:
         aparte: asyncio.Task[None] | None,
     ) -> None:
         entrada = proyecto.material
-        aceptados = self._aceptados(scope)
+        doc = self.store.get(COLECCION, scope)
+        aceptados = [] if doc and doc["data"].get("vacia") else self._aceptados(scope)
         if aceptados:
             entrada += "\nObjetivos que ya ha aceptado (no los repitas):\n- " + "\n- ".join(
                 aceptados
@@ -636,9 +645,8 @@ class Bienvenida:
             raise ErrorHttp(404, {"error": "no_existe", "detalle": detalle})
         if motivo := self.frena(scope):
             raise ErrorHttp(409, {"error": "limite", "detalle": motivo})
-        repo = Path(self.cfg.scopes[scope].repo).expanduser()
         try:
-            proyecto = await asyncio.to_thread(analisis.mirar, repo)
+            proyecto = await self._mirar(scope)
         except (OSError, RuntimeError):
             detalle = i18n.t("No puedo leer la carpeta del proyecto.")
             raise ErrorHttp(409, {"error": "carpeta", "detalle": detalle}) from None

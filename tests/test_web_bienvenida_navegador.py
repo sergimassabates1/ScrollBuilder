@@ -86,13 +86,14 @@ class Modelo(RunnerFalso):
         self.espera = espera
         self.marca = marca
         self.logos = [_logo(r) for r in (20, 30)]
+        self.tarda_logo = 1.5
         self.analisis = 0  # cuántas veces se le piden los objetivos: cada una gasta plan
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
             return self.marca
         if sistema == SISTEMA_LOGO:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(self.tarda_logo)
             return self.logos.pop(0) if self.logos else None
         self.analisis += 1
         await asyncio.sleep(self.espera)
@@ -297,7 +298,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["lista"] == [
         "Select 1 project",
         "Yours first, newest to oldest.",
-        "Search by name or path",
+        "Search by name or folder",
         "6 projects",
         "\u2039 Previous",
         "1 of 2",
@@ -353,13 +354,44 @@ def test_sin_proyectos_y_saltarla(
     assert res["dentro"] == "~/proyectos"
     assert res["subir"] == ("\u2039 Subir" if es else "\u2039 Up")
     assert res["una"] == ("1 carpeta" if es else "1 folder")
-    assert res["tituloAviso"] == ("¿Analizo notas?" if es else "Shall I analyse notas?")
+    assert res["principalSuelto"] == res["ofrece"]
+    # Vacía: ni «analizar» ni el aviso de código y claves; solo se dice que sale su nombre.
+    assert res["tituloAviso"] == (
+        "¿Te propongo objetivos para notas?" if es else "Shall I suggest goals for notas?"
+    )
     assert res["repetida"].startswith("Ya hay algo" if es else "Something already")
     assert "sock shop" in res["tituloNueva"] and (casa / "sock shop").is_dir()
-    assert res["notaVacia"].startswith("Está vacía" if es else "It's empty")
+    assert res["permisoVacia"][0].startswith(
+        "La carpeta está vacía" if es else "The folder is empty"
+    )
+    assert res["permisoVacia"][1:] == ["Proponer objetivos" if es else "Suggest goals", 0]
+    assert res["yaConAlgo"][0] == ("¿Analizo sock shop?" if es else "Shall I analyse sock shop?")
+    assert res["yaConAlgo"][1].startswith("Envío partes" if es else "I send parts")
     assert res["escrita"] == res["tituloAviso"]
     assert res["guia"] == 1  # la guía, después
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
+
+
+@pytest.mark.parametrize("recarga", ["sigue", "recarga"])
+def test_volver_a_analizar_una_carpeta_que_ya_no_esta_vacia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recarga: str
+) -> None:
+    """Se aceptó con la carpeta vacía y falló: si ya tiene algo, «Volver a analizar» enseña el
+    permiso entero y no envía nada."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    for repo in casa.rglob(".git"):
+        repo.rmdir()
+    _agentes(monkeypatch)
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    caso = Path(f"{recarga}|{casa / 'notas'}")
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "llena", 390, marca=caso)
+    assert res["despues"][0] == "¿Analizo notas?"
+    assert res["despues"][1].startswith("Envío partes")
+    assert res["trasAtras"] == "¿Analizo notas?"
+    assert modelo.analisis == 1
 
 
 @pytest.mark.parametrize("ancho", [320, 375, 1280])
@@ -405,6 +437,21 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     assert res["antes"] == res["despues"] and res["trasFallar"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_el_logo_que_llega_tarde_sale_en_el_feed_sin_recargar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0, marca=json.dumps(marca))
+    modelo.tarda_logo = 12
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "logotarde", ancho)
+    assert res["alEntrar"] == 0  # llegó al Feed antes que el logo
+    assert res["pintado"] and res["foco"]  # sale solo y no quita el foco de donde estaba
+    assert res["consultas"] == 0
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])

@@ -274,7 +274,16 @@ def ficha(cfg: Config, real: Path, config_ruta: Path | None = None) -> dict[str,
         "corta": corta(real, casa),
         "elegible": elegible,
         "scope": scope,
+        "vacia": _vacia(real),
     }
+
+
+def _vacia(real: Path) -> bool:
+    """Sin nada dentro: al analizarla solo sale su nombre. Ante la duda, no."""
+    try:
+        return next(real.iterdir(), None) is None
+    except OSError:
+        return False
 
 
 def listar(cfg: Config, texto: str | None, config_ruta: Path | None = None) -> dict[str, Any]:
