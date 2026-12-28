@@ -235,12 +235,16 @@ class Arbol:
         pr = self.progreso(i)
         partes = [
             f"[{modelo.estado(g)}] {modelo.horizonte(g)} · {g.get('title')} ({i})",
-            f"rango {rango_texto(self.efectivo(i))}" if self.activo(i) else "",
+            i18n.t("rango {0}").format(rango_texto(self.efectivo(i))) if self.activo(i) else "",
             f"{pr.kpi.get('value', 0)}/{pr.kpi.get('target')} {pr.kpi.get('unit') or ''}".strip()
             if pr.kpi and pr.kpi.get("target") is not None
-            else (f"{pr.hechas}/{pr.total} tareas" if pr.total else "sin tareas"),
-            f"vence {g['due']}" if g.get("due") else "",
-            self.DE_LA_PERSONA if modelo.de_la_persona(g) else self.DE_CLAUDE,
+            else (
+                i18n.t("{0}/{1} tareas").format(pr.hechas, pr.total)
+                if pr.total
+                else i18n.t("sin tareas")
+            ),
+            i18n.t("vence {0}").format(g["due"]) if g.get("due") else "",
+            i18n.t(self.DE_LA_PERSONA if modelo.de_la_persona(g) else self.DE_CLAUDE),
         ]
         bloqueos = self.bloqueado_por(i) if modelo.estado(g) in modelo.VIVOS else []
         if bloqueos:
