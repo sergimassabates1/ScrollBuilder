@@ -504,13 +504,9 @@ function reunionesQuitada(){
   if(quitada===null&&SBN.dentro&&SBN.dentro()){quitada=false;SBN.api("/api/barra").then(r=>{if(r&&r.reunionesQuitada){quitada=true;scheduleRender();}}).catch(()=>{quitada=null;});}
   return quitada===true;
 }
-/* «Reuniones» sin el plugin encendido: qué es y cómo se enciende. No se enciende solo: graba las voces de otras personas. */
+/* «Reuniones» sin el plugin en la config: qué es y cómo se enciende. No se enciende solo: graba las voces de otras personas. */
 function viewReunionApagada(){
-  return `<div class="empty"><b>Reuniones no está encendido.</b><br>Graba una reunión y te da quién dijo qué y el resumen. Graba las voces de quien esté delante: avísales antes.<p><button class="btn pri" data-act="reunionon" type="button">Encender Reuniones</button></p></div>`;
-}
-async function encenderReunion(){
-  try{ await SBN.api("/api/plugins/de-serie",{metodo:"POST",cuerpo:{id:"reunion",activo:true}}); location.reload(); }
-  catch(e){ toast("Reuniones no viene en esta instalación. Se añade en config.toml, en «extensiones»."); }
+  return `<div class="empty"><b>Reuniones no está encendido.</b><br>Graba una reunión y te da quién dijo qué y el resumen. Graba las voces de quien esté delante: avísales antes.<p>Para encenderlo, añade <code>bandeja.reunion_ext:extension</code> a «extensiones» en config.toml y reinicia Scroll Builder.</p></div>`;
 }
 async function ponerBarra(simple){
   try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
@@ -1300,7 +1296,6 @@ document.addEventListener("click",e=>{
     if(act==="espaciosalir"){ESP.salir();setView("cartas",{origen:"interno"});return;}
     if(act==="mas"){if(masAbierta)cerrarMas();else abrirMas();return;}
     if(act==="masno"){cerrarMas();return;}
-    if(act==="reunionon"){encenderReunion();return;}
     if(act==="barradirecto"){ponerBarra(a.getAttribute("aria-checked")==="true");return;}
     if(act==="fijar"){SBNAV.fijas.cambiar(id,a.getAttribute("aria-pressed")!=="true");render();const b=[...document.querySelectorAll('[data-act="fijar"]')].find(x=>x.dataset.id===id&&(!masAbierta||x.closest("#mas-host")));if(b)b.focus({preventScroll:true});return;}
     if(act==="flotano"){cerrarPanel();return;}

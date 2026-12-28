@@ -98,6 +98,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await pc.waitForSelector("#mas-host .mas-fila");
   await foto(pc, "1280-mas");
 
+  if (!vistas.some((v) => v.id === "reunion")) { /* sin el plugin en la config: la entrada se queda y explica cómo encenderlo */
+    await p.click('.bbar [data-view="reunion"]');
+    out.apagada = await p.locator("#content .empty").textContent();
+    await b.close();
+    return console.log(JSON.stringify(out));
+  }
   await p.evaluate(async () => { await window.SBN.api("/api/plugins/de-serie", { metodo: "POST", cuerpo: { id: "reunion", activo: false } }); });
   await p.reload();
   await p.waitForSelector('.bbar [data-view="demo"]', { timeout: 10000 });

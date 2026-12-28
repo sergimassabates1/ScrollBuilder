@@ -49,6 +49,7 @@ MODULOS = (
     "automaticas_web",
     "autonomia_ext",
     "bandeja",
+    "barra",
     "bases",
     "bienvenida",
     "bienvenida_proyectos",

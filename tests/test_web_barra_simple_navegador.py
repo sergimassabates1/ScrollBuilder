@@ -23,7 +23,9 @@ def _correr(tmp: Path, idioma: str) -> dict[str, Any]:
     tarea = {"scope": "taller", "status": "blocked-question", "title": "Precio"}
     store.set("tasks", "PRJ-1", {**tarea, "question": pregunta}, None)
     cfg = config(tmp).model_copy(update={"idioma": idioma})
-    modulos = (mazo_ext, objetivos_ext, reunion_ext, demos_ext, circulo_ext, plugins_ext)
+    modulos = [mazo_ext, objetivos_ext, demos_ext, circulo_ext, plugins_ext]
+    if idioma == "es":
+        modulos.append(reunion_ext)
     registro = Registro([m.extension(cfg) for m in modulos])
     runner = RunnerFalso(store)
     with servidor(tmp, store, runner, registro=registro, cfg=cfg) as url:
@@ -66,8 +68,8 @@ def test_el_microfono_no_tapa_nada_y_se_pide_al_proyecto_elegido(es: dict[str, A
     assert [s["scope"] for s in es["sesiones"]] == ["demo"]
 
 
-def test_reuniones_se_queda_salvo_que_la_persona_la_quite(es: dict[str, Any]) -> None:
-    """Si sin el plugin encendido queda un hueco o un error, o quitado a propósito sigue ahí."""
+def test_reuniones_apagada_por_la_persona_deja_su_sitio_a_demos(es: dict[str, Any]) -> None:
+    """Si al quitar Reuniones a propósito sigue en la barra o queda un hueco."""
     assert es["quitada"] == ["Feed", "Proyectos", "Demos", "Más"]
 
 
@@ -86,8 +88,9 @@ def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any])
     assert es["errores"] == []
 
 
-def test_en_ingles_no_queda_castellano(tmp_path: Path) -> None:
-    """Si la barra, «Más», el post o el micrófono salen en español a quien usa la app en inglés."""
+def test_en_ingles_y_sin_el_plugin_reuniones_lleva_a_encenderlo(tmp_path: Path) -> None:
+    """Si sin el plugin la entrada desaparece o da error, o la app en inglés habla en español."""
     r = _correr(tmp_path, "en")
     assert r["probada"]["barra"] == ["Feed", "Projects", "Meetings", "More"]
     assert r["pides"][0].startswith("Asking:") and r["errores"] == []
+    assert "reunion_ext" in r["apagada"] and "not switched on" in r["apagada"]
