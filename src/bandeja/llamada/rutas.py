@@ -263,7 +263,9 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             await ws.close(code=4401)
             return
         await ws.accept()
-        await llamada_qwen.puente(ws, cfg_setup, str(clave), vigente=lambda: permitido("qwen", huella))
+        await llamada_qwen.puente(
+            ws, cfg_setup, str(clave), vigente=lambda: permitido("qwen", huella)
+        )
 
     async def live_openrouter_ws(ws: WebSocket) -> None:
         """El puente con OpenRouter en directo, con el ticket de un solo uso de `live_token`."""
