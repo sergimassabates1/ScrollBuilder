@@ -1,0 +1,20 @@
+name: Sonda macOS (temporal)
+
+on:
+  push:
+    branches: [fix/sb58-ci-macos]
+
+permissions:
+  contents: read
+
+jobs:
+  sonda:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        label: [macos-latest, macos-15, macos-15-intel]
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.label }}
+    steps:
+      - run: sw_vers && uname -m
