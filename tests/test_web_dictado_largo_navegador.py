@@ -38,6 +38,11 @@ class OidoNumerado:
     def soltar(self) -> None:
         pass
 
+    def transcribir(self, audio: bytes, desde: float = 0.0) -> dict[str, Any]:
+        """De una vez, lo que falta desde `desde`: es lo que pide la web si el en vivo no sigue."""
+        r = self.parcial(audio, desde, None)
+        return {"texto": " ".join(p["texto"] for p in r["palabras"]), "idioma": "es"}
+
     def parcial(
         self, audio: Any, desde: float, idioma: str | None, final: bool = False
     ) -> dict[str, Any]:
@@ -136,9 +141,12 @@ def test_si_deja_de_hablar_para_solo_suena_y_lo_dice(corrida: dict[str, Any]) ->
     assert corrida["calla"]["texto"].strip() == "hola equipo"
 
 
+@pytest.mark.parametrize("modo", ["cae", "cae-sin-vivo"])
 def test_si_cae_la_conexion_sigue_grabando_y_no_falta_ni_se_repite_nada(
-    tmp_path: Path,
+    tmp_path: Path, modo: str
 ) -> None:
+    """Si tras un corte se pierde o se repite lo dictado, tanto si el texto en vivo vuelve como
+    si no y al parar se transcribe de una vez."""
     store = Store(tmp_path / "t.db")
     store.set("sessions", "sa", SESION, None)
     with servidor(tmp_path, store, RunnerFalso(store), transcriptor=OidoNumerado()) as url:
@@ -147,13 +155,15 @@ def test_si_cae_la_conexion_sigue_grabando_y_no_falta_ni_se_repite_nada(
             url,
             carpeta_capturas(tmp_path),
             timeout=120,
-            extra=["cae"],
+            extra=[modo],
         )
     assert r["estadoCaido"] == "grabando"
     palabras = r["texto"].split()
-    assert len(palabras) >= 20  # lo de antes, lo de durante el corte y lo de después
-    assert palabras == [f"n{k}" for k in range(len(palabras))]
+    assert len(palabras) >= 20, r  # lo de antes, lo de durante el corte y lo de después
+    assert palabras == [f"n{k}" for k in range(len(palabras))], r
     assert r["errores"] == []
+    if modo == "cae-sin-vivo":
+        assert "200 transcribir" in r["voz"], r
 
 
 def test_sin_errores_de_javascript(corrida: dict[str, Any]) -> None:

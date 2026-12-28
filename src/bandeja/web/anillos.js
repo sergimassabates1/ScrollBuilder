@@ -84,6 +84,10 @@
     return { celdas, ocultas: n - visibles };
   }
 
+  // Desde cuándo cuenta la línea del movimiento: la última visita, salvo la primera vez (24 h) o si hace
+  // más de lo que el servidor mira (7 días), que entonces no es «tu última visita».
+  const periodo = (ultima, desde) => (!ultima ? "dia" : Date.parse(desde) - Date.parse(ultima) > 60000 ? "tope" : "visita");
+
   const idNum = (a, b) => String(a.i).localeCompare(String(b.i), undefined, { numeric: true });
   const porEstrella = (a, b) => (b.x ? 1 : 0) - (a.x ? 1 : 0) || idNum(a, b);
 
@@ -200,7 +204,7 @@
     return `M${p.join("L")}Z`;
   }
 
-  const API = { C, RING, ESTADOS, colorCss, tinta, punto, arco, rejilla, disposicion, estrella, nombreCorto };
+  const API = { C, RING, ESTADOS, colorCss, tinta, punto, arco, rejilla, disposicion, estrella, nombreCorto, periodo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.SBN_CIRCULO = API;
   if (typeof window === "undefined" || !root.BandejaExt) return;
@@ -342,7 +346,8 @@
     }
     if (S.visita && ahora - S.visita.visto > SEGUIDA_MS) S.visita = null;
     if (!S.visita) {
-      S.visita = { desde: lsGet(o.clave) || "", datos: null, vistos: new Set(), abierta: 0, visto: ahora, pedido: ahora };
+      const ultima = lsGet(o.clave) || "";
+      S.visita = { ultima, desde: ultima, datos: null, vistos: new Set(), abierta: 0, visto: ahora, pedido: ahora };
       pintarLinea();
       pedirMovimientos(S.visita);
     }
@@ -363,7 +368,7 @@
   function desdeTexto(iso) {
     const d = new Date(iso), hoy = new Date(), ayer = new Date(Date.now() - 86400000);
     const hora = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-    if (d.toDateString() === hoy.toDateString()) return `las ${hora}`;
+    if (d.toDateString() === hoy.toDateString()) return hora;
     if (d.toDateString() === ayer.toDateString()) return `ayer ${hora}`;
     return `el ${d.getDate()}-${d.getMonth() + 1} ${hora}`;
   }
@@ -375,16 +380,21 @@
     if (!m) { poner(caja); delete caja.dataset.clave; rep.hidden = true; hueco.hidden = !o.siempre; return; }
     const t = m.terminadas.length, p = m.terminadas.filter((x) => x.p).length, e = m.empezadas.length;
     rep.hidden = !(t + e) || reducido();
-    const clave = `${m.desde}|${t}|${p}|${e}|${desdeTexto(m.desde)}`;
+    const cual = periodo(S.visita.ultima, m.desde), cuando = desdeTexto(m.desde);
+    const clave = `${m.desde}|${t}|${p}|${e}|${cuando}|${cual}`;
     if (caja.dataset.clave === clave) return; // no se reescribe (ni se vuelve a leer) lo que no cambia
     caja.dataset.clave = clave;
     hueco.hidden = !o.siempre && !(t + e);
-    if (!(t + e)) { poner(caja, /*tr*/`Sin cambios desde ${desdeTexto(m.desde)}`); return; }
+    if (!(t + e)) {
+      poner(caja, cual === "dia" ? /*tr*/"Sin cambios en las últimas 24 h" : cual === "tope" ? /*tr*/"Sin cambios en los últimos 7 días" : /*tr*/`Sin cambios desde tu última visita (${cuando})`);
+      return;
+    }
     // Sin `siempre`, lo que está a cero no se dice.
     const acabadas = t || o.siempre
       ? [h("b", {}, `${t} ${t === 1 ? /*tr*/"terminada" : /*tr*/"terminadas"}`), t && (p || o.siempre) ? /*tr*/` (${p} en producción)` : ""] : [];
     const nuevas = e || o.siempre ? `${e} ${e === 1 ? /*tr*/"ha empezado" : /*tr*/"han empezado"}` : "";
-    poner(caja, `Desde ${desdeTexto(m.desde)}: `, ...acabadas, acabadas.length && nuevas ? " · " : "", nuevas);
+    const desde = cual === "dia" ? /*tr*/"En las últimas 24 h: " : cual === "tope" ? /*tr*/"En los últimos 7 días: " : /*tr*/`Desde tu última visita (${cuando}): `;
+    poner(caja, desde, ...acabadas, acabadas.length && nuevas ? " · " : "", nuevas);
   }
 
   function contador(clase, n, txt) {
