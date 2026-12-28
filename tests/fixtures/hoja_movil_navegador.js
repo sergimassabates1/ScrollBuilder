@@ -180,14 +180,15 @@ const CASOS = ["sin", "img", "html"].flatMap((a) => [2, 3, 4].map((n) => `o${n}-
     out.fila = {};
     for (const caso of ["o3-img", "antigua"]) {
       const sel = `[data-pregunta="t-${caso}"]`;
-      await (await p.$(sel)).scrollIntoViewIfNeeded();
+      await p.locator(sel).evaluate((e) => e.scrollIntoView({ block: "center" }));
       out.fila[caso] = await p.evaluate((s) => {
         const c = document.querySelector(s);
         const t = (q) => (c.querySelector(q) || {}).textContent || null;
         return { meta: t(".pq-cm"), titulo: t(".pq-ct"), desbloquea: t(".pq-cd"), recomendada: t(".pq-cr"), alto: Math.round(c.querySelector(".pq-abrir") ? c.querySelector(".pq-abrir").getBoundingClientRect().height : 0), hayTarjeta: !!c.querySelector(".pq .pq-op") };
       }, sel);
     }
-    await (await p.$('[data-pregunta="t-o3-img"]')).screenshot({ path: `${carpeta}/lista-fila-corta.png` });
+    await p.locator('[data-pregunta="t-o3-img"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await p.screenshot({ path: `${carpeta}/lista-fila-corta.png` });
     await p.screenshot({ path: `${carpeta}/lista-390x844.png` });
     // Varias preguntas: «1 de 3», deslizar, Siguiente → Enviar, y el error salta a la que falta.
     await abrir(p, "multi");

@@ -48,7 +48,7 @@ micrófono, y el contexto de la llamada (nombres de proyectos, mensajes reciente
 tareas y cartas que consulte la voz). Puede incluir datos de otras personas. Sin tu sí no se envía
 nada, y Scroll Builder no guarda el audio salvo que lo actives. Si quitas el sí o borras la clave, la
 llamada en marcha deja de enviar y se corta: en menos de 1 s con Qwen u OpenRouter, y en 1 o 2 s con
-Gemini (7 s como mucho si la página no puede hablar con tu equipo). [Pasos](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
+Gemini. Si la página de Gemini no puede hablar con tu equipo, deja de enviar a los 4 s. [Pasos](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
 [qué hace cada proveedor con ello](docs/privacidad.md#llamada-de-voz)
 
 ## Seguridad y privacidad

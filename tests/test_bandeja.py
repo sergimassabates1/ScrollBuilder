@@ -526,3 +526,24 @@ def test_ids_perdidos_repetidos_o_raros_se_saltan_y_hay_tope(store: Store) -> No
 
 def test_visuales_que_no_es_una_lista_no_rompe_la_bandeja(store: Store) -> None:
     assert _pregunta_con(store, visuales="a" * 32)["visuales"] == []
+
+
+def test_la_pregunta_de_un_turno_anterior_sale_con_sus_imagenes_y_sus_dias(store: Store) -> None:
+    def turno(rid: str, tool: str, vid: str) -> None:
+        ficha = {"id": vid, "clase": "imagen", "titulo": vid[0]}
+        pasos = [{"visual": ficha}, {"id": tool, "pregunta": TARJETA}]
+        store.set("runs", rid, {"session": "s1", "status": "done", "steps": pasos}, None)
+
+    turno("r-antes", "q1", "a" * 32)
+    turno("r-ahora", "q2", "b" * 32)
+    pend = {
+        "run": "r-ahora",
+        "tool": "q2",
+        "tambien": ["q1"],
+        "deAntes": {"q1": {"run": "r-antes", "at": "2026-11-15T09:00:00Z"}},
+        "at": "2026-11-19T09:00:00Z",
+    }
+    store.set("sessions", "s1", {"scope": "web", "title": "x", "preguntaPendiente": pend}, None)
+    cartas = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    visto = {c["id"]: ([v["id"][0] for v in c["visuales"]], c["diasEsperando"]) for c in cartas}
+    assert visto == {"q1": (["a"], 4), "q2": (["b"], 0)}

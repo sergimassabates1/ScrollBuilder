@@ -259,6 +259,7 @@ def test_elegir_entre_muchos_proyectos(
     assert res["controles"] == 2
     assert res["paginas"] == [f"{n} de {paginas}" for n in range(1, paginas + 1)]
     assert res["recuento"] == f"{cuantos} proyectos"
+    assert res["apagado"] == [True, "1"]
     assert res["focoAlPaginar"] == "siguiente" and res["atras"] == f"{paginas - 1} de {paginas}"
     # La página se dice al pasarla, y no al escribir.
     assert res["dichas"] == ["", f"{paginas - 1} de {paginas}", ""]

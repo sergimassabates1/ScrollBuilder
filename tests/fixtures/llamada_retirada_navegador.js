@@ -1,7 +1,8 @@
 // Retirar el sí (o borrar la clave) desde otra pestaña: en plena llamada, o con el micro aún sin dar.
 // Uso: node llamada_retirada_navegador.js <playwright> <url> <carpeta> <modelo> <cuándo> <cómo>.
 // cuándo: en-llamada | micro-pendiente | sin-respuesta. cómo: si | clave | sin-respuesta (el PC no
-// contesta). Última línea: JSON.
+// contesta) | pausa (la página se para y la primera pregunta al volver no llega; no se retira nada).
+// Última línea: JSON.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, modelo, cuando, como] = process.argv.slice(3);
 const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
@@ -26,6 +27,8 @@ const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
   const p = await contexto.newPage();
   const errores = [];
   p.on("pageerror", (e) => errores.push(String(e)));
+  // Un salto del reloj de la página hace de pausa: el sí sale caducado al volver.
+  if (como === "pausa") await contexto.addInitScript(() => { const real = Date.now.bind(Date); window.salto = 0; Date.now = () => real() + window.salto; });
   const entrar = async (pagina) => {
     await pagina.goto(base);
     await pagina.waitForSelector("#login:not([hidden]), html[data-sb-listo]");
@@ -52,6 +55,31 @@ const integracion = modelo === "openrouter" ? "openrouter-voz" : modelo;
     await p.waitForSelector('.ll-panel.ll-live[data-estado="escuchando"]');
     await p.waitForTimeout(2500); // la llamada dura más que la caducidad: sigue si el sí sigue
   } else await p.waitForFunction(() => window.micPedido);
+  if (como === "pausa") {
+    let preguntas = 0, alPreguntar = 0, alContestar = 0, contestada;
+    const reintento = new Promise((ok) => { contestada = ok; });
+    await contexto.route("**/api/llamada/live/permiso*", async (r) => {
+      preguntas++;
+      if (preguntas === 1) return r.abort();
+      if (preguntas === 2) {
+        alPreguntar = google.mensajes.length;
+        await new Promise((ok) => setTimeout(ok, 1500));
+        alContestar = google.mensajes.length;
+        await r.continue();
+        return contestada();
+      }
+      return r.continue();
+    });
+    await p.evaluate(() => { window.salto = 10000; });
+    await Promise.race([reintento, p.waitForSelector(".ll-aviso-t", { state: "visible", timeout: 20000 })]);
+    await p.waitForTimeout(2000);
+    const aviso = await p.locator(".ll-aviso-t").isVisible() ? await p.locator(".ll-aviso-t").innerText() : "";
+    const despues = google.mensajes.length - alContestar;
+    await p.screenshot({ path: `${carpeta}/corte-${modelo}-pausa.png` });
+    await b.close();
+    console.log(JSON.stringify({ aviso, errores, preguntas, sinEnviar: alContestar - alPreguntar, despues }));
+    return;
+  }
   const antes = google.mensajes.length;
   if (cuando === "sin-respuesta" || como === "sin-respuesta") await contexto.route("**/api/llamada/live/permiso*", (r) => r.abort());
   else if (como === "si") await integrar(otra, "POST", { consentimiento: false });

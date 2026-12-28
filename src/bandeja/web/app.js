@@ -583,6 +583,7 @@
       fallaEntrada("");
       S.csrf = yo.csrf;
       comprobarVersion(yo, true);
+      pintarSinArrancar(yo.sinArrancar);
       S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
       S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
       S.codexPorDefecto = !!yo.codexPorDefecto;
@@ -679,6 +680,7 @@
     if (S.dictando > 0) return true;
     if (S.pulsada) return true; // un botón a medio pulsar: repintar entre bajar y soltar se come el toque
     if (document.querySelector(".dcard.pulsando")) return true; // una tarjeta saca su onda: repintarla la cortaría
+    if (S.componiendo) return true; // un acento o un teclado asiático a medias: rehacer el campo lo estropea
     if (seccionesOcupadas("directo")) return true; // un asa o un punto en la mano: repintar se lo quitaría
     if (EXT.escribiendo && EXT.escribiendo()) return true; // p. ej. la opinión de una valoración a medias
     if (EXT.bandeja && EXT.bandeja.ocupado && EXT.bandeja.ocupado()) return true; // arrastrando una tarjeta, con una hoja abierta…
@@ -688,25 +690,21 @@
   // suelta al cambiar de vista): una sola lista para los dos.
   function campoEnUso() {
     const a = document.activeElement;
-    if (!a) return null;
+    if (!a || a === S.olvidado) return null;
     // El buscador del chat también: repintar le quitaría el foco y cerraría el teclado.
     // Un cuadro de texto largo con el cursor dentro, esté en la vista que esté (el Mazo, una hoja de comentario, la ficha de
     // una tarea…): el sondeo de cada 10 s repintaba el tablero entero, sacaba el cuadro del DOM y el móvil cerraba el teclado.
     // (No el del terminal: tiene el cursor siempre y congelaría el menú.)
     if (a.tagName === "TEXTAREA" && a.isConnected && !a.readOnly && !a.disabled && !a.classList.contains("xterm-helper-textarea")) return a;
-    // Igual con el control bajo cada pregunta («esto no me lo preguntes»): su desplegable y su línea van dentro de la
-    // tarjeta, que se rehace al repintar.
-    if ((a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type === "text")) && a.isConnected && a.closest("[data-control-pregunta]")) return a;
-    // Y «Qué cambiarías» de una imagen por juzgar: su tarjeta también se rehace.
-    if (a.classList.contains("vis-juicio-campo") && a.isConnected && !a.disabled) return a;
-    const numero = a.tagName === "INPUT" && a.type === "number";
-    // Un número a medio escribir en «En directo» (un límite): repintar le quitaría el foco y guardaría lo que llevara.
-    if (numero && a.closest("#dx-ext, #dx-ext-top")) return a;
-    // Y en cualquier sección que se rehace sola y lo pide con `data-sin-repintar`: sus campos y desplegables.
-    const campo = a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio");
-    if (campo && a.isConnected && !a.disabled && a.closest("[data-sin-repintar]")) return a;
-    return (a === buscadorEl || numero) && (nodoB.contains(a) || nodoC.contains(a)) ? a : null;
+    // Y cualquier campo de escribir dentro de lo que se repinta (la «Nota opcional» de una pregunta, «Qué cambiarías»,
+    // el título de una conversación, una fecha a medias…).
+    const escribe = a.tagName === "INPUT" && !SIN_CURSOR.includes(a.type);
+    if (escribe && a.isConnected && !a.disabled && !a.readOnly && (nodoB.contains(a) || nodoC.contains(a) || a.closest("#root, #sheet-host"))) return a;
+    // Los desplegables se quedan con el foco después de elegir: solo frenan donde perderían algo a medias.
+    if (a.tagName === "SELECT" && a.isConnected && !a.disabled && (a.closest("[data-control-pregunta]") || a.closest("[data-sin-repintar]"))) return a;
+    return null;
   }
+  const SIN_CURSOR = ["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "hidden"];
   function soltarPendientes() {
     if (!S.alSoltar.size || escribiendo()) return;
     const fns = [...S.alSoltar]; S.alSoltar.clear(); for (const fn of fns) fn();
@@ -744,15 +742,49 @@
   document.addEventListener("contextmenu", soltarPulsacion, true);
   document.addEventListener("visibilitychange", soltarPulsacion);
   window.addEventListener("blur", soltarPulsacion);
-  // Un campo de esas secciones olvidado con el cursor dentro las dejaría viejas sin límite: tras un rato sin teclear se
-  // suelta, como al tocar fuera.
+  // Un campo olvidado con el cursor dentro dejaría la vista vieja sin límite. Tras un rato sin teclear, el de una sección
+  // `data-sin-repintar` se suelta, como al tocar fuera. En los demás solo se repinta si el campo se marcó como borrador
+  // (`data-borrador`): sacar de la página uno que guarda en `change` o `blur` (un límite, un título, una fecha) lo
+  // guardaría a medias, así que esos, y los que no se conocen, esperan a que se salga.
   const OLVIDO_MS = 30000;
   let olvido = null;
   const vigilarOlvido = () => {
     clearTimeout(olvido);
     const a = campoEnUso();
-    if (a && a.closest("[data-sin-repintar]")) olvido = setTimeout(() => { if (document.activeElement === a) a.blur(); }, OLVIDO_MS);
+    if (a) olvido = setTimeout(() => alOlvidar(a), OLVIDO_MS);
   };
+  function alOlvidar(a) {
+    if (document.activeElement !== a) return;
+    if (S.componiendo) { vigilarOlvido(); return; }
+    if (a.closest("[data-sin-repintar]")) { a.blur(); return; }
+    if (!a.hasAttribute("data-borrador")) return;
+    if (S.alSoltar.size) {
+      S.olvidado = a;
+      try { conservando(a, soltarPendientes); } finally { S.olvidado = null; }
+    }
+    vigilarOlvido();
+  }
+  // El repintado puede rehacer el campo: se busca el mismo (por su marco y sus atributos) y se le devuelve lo escrito.
+  function conservando(a, repintar) {
+    const attr = (n, k) => (n.getAttribute(k) === null ? "" : `[${k}="${CSS.escape(n.getAttribute(k))}"]`);
+    const marco = a.parentElement && a.parentElement.closest("[data-pregunta], [data-visual], [data-id], [id]");
+    const donde = marco ? ["data-pregunta", "data-visual", "data-id", "id"].map((k) => attr(marco, k)).join("") + " " : "";
+    const sel = donde + a.tagName.toLowerCase() + ["id", "type", "name", "class", "aria-label", "placeholder"].map((k) => attr(a, k)).join("");
+    const n = [...document.querySelectorAll(sel)].indexOf(a);
+    const valor = a.value, tocado = a.value !== a.defaultValue;
+    let ini = null, fin = null;
+    try { ini = a.selectionStart; fin = a.selectionEnd; } catch (_) { /* sin cursor */ }
+    repintar();
+    const b = a.isConnected ? a : document.querySelectorAll(sel)[n];
+    if (!b || document.activeElement === b) return;
+    b.hidden = false;
+    if (tocado && b.value !== valor) { b.value = valor; b.dispatchEvent(new Event("input", { bubbles: true })); }
+    b.focus({ preventScroll: true });
+    if (ini !== null) try { b.setSelectionRange(ini, fin); } catch (_) { /* sin cursor */ }
+  }
+  document.addEventListener("compositionstart", () => { S.componiendo = true; }, true);
+  // Sin su final (el campo se va a media composición) no puede quedarse puesto.
+  for (const tipo of ["compositionend", "focusout"]) document.addEventListener(tipo, () => { S.componiendo = false; }, true);
   for (const tipo of ["focusin", "input", "keydown"]) document.addEventListener(tipo, vigilarOlvido);
   // Con retraso: un toque en «Enviar» quita el foco antes del click; repintar en medio lo perdería.
   document.addEventListener("focusout", () => { setTimeout(soltarPendientes, 400); });
@@ -1145,7 +1177,7 @@
         return post(`/api/tareas/${encodeURIComponent(it.id)}/responder`, cuerpo, seguir);
       },
       tuDecides: (it, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/tu-decides`, conVersion(it, {}), seguir),
-      posponerTarea: (it, hasta, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/posponer`, conVersion(it, { hasta: hasta.toISOString() }), seguir),
+      posponerTarea: (it, hasta, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/posponer`, conVersion(it, { hasta: hasta ? hasta.toISOString() : null }), seguir), // null: que vuelva ya
       responderChat: async (it, texto, respuestas, seguir, adjuntos) => { await responderPregunta(it.session, it.id, texto, respuestas, seguir, adjuntos); },
       // un grupo de preguntas seguidas de una conversación se contesta con UN mensaje que cierra todas (`respondeA` con la lista de ids).
       responderGrupo: async (its, texto, respuestas, seguir, adjuntos) => { await responderPregunta(its[0].session, its.map((i) => i.id), texto, respuestas, seguir, adjuntos); },
@@ -1187,7 +1219,7 @@
     const clave = claveBorrador(it);
     const nombre = `op-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
-    const otra = h("textarea", { class: "dc-otra", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
+    const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
     voz.caja.hidden = true;
     const borrador = S.borradores[clave] || {};
@@ -1515,18 +1547,56 @@
     return d;
   }
 
+  // Los campos de fecha, los tres igual. Lo tecleado espera a salir o a Intro (el año ya «vale» con la primera cifra,
+  // 0002); lo elegido en el calendario se guarda al elegirlo; y lo que quede pendiente sale al ocultarse o cerrarse la
+  // página. `guardar(alIrse, salida)` comprueba la fecha y no repite la que ya envió.
+  const TECLA_DE_FECHA = /^(\d|Backspace|Delete|Arrow(Up|Down)|Page(Up|Down)|Home|End|Unidentified)$/;
+  function campoFecha(campo, guardar) {
+    if (campo.guardarAlIrse) return;
+    let tecleando = false;
+    campo.guardarAlIrse = () => guardar(true);
+    const delRaton = () => { tecleando = false; };
+    campo.addEventListener("focus", delRaton);
+    campo.addEventListener("pointerdown", delRaton);
+    campo.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { tecleando = false; guardar(false); } // sin preventDefault: Intro abre el calendario desde su icono
+      else if (TECLA_DE_FECHA.test(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey) tecleando = true;
+      else if (ev.key === " " || ev.key === "F4" || ev.altKey) tecleando = false; // abren el calendario
+    });
+    campo.addEventListener("change", () => { if (!tecleando) guardar(false); });
+    campo.addEventListener("blur", (ev) => guardar(false, ev));
+  }
+  const fechaAlIrse = () => { const a = document.activeElement; if (a && a.guardarAlIrse) a.guardarAlIrse(); };
+  window.addEventListener("pagehide", fechaAlIrse);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") fechaAlIrse(); });
+
   function botonesAplazar(it, corto) {
     const fecha = h("input", { type: "date", class: "dc-fecha", "aria-label": "Posponer hasta", hidden: true, onclick: (ev) => ev.stopPropagation() });
     const hecho = async (promesa) => {
-      try { await promesa; } catch (e) { aviso(e.status === 409 ? "La tarea cambió; recargo." : e.message); setTimeout(() => aviso(""), 4000); }
+      try { await promesa; } catch (e) { enviada = ""; aviso(e.status === 409 ? "La tarea cambió; recargo." : e.message); setTimeout(() => aviso(""), 4000); }
+      if (document.activeElement === fecha) fecha.blur(); // ya está dicha: que no frene el repintado
       await cargarBandeja().catch(() => null);
       repintarTablero();
     };
-    const posponer = (cuando) => hecho(enviarAccion({ ruta: `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo: { if_version: it.version, hasta: cuando.toISOString() }, etiqueta: "Posponer" }));
-    fecha.addEventListener("change", () => { if (fecha.value) posponer(new Date(`${fecha.value}T09:00:00`)); });
+    // `alIrse`: la página se oculta o se cierra, así que sale ya y sobrevive (sin pasar por la cola del dispositivo).
+    const posponer = (cuando, alIrse) => {
+      const ruta = `/api/tareas/${encodeURIComponent(it.id)}/posponer`, cuerpo = { if_version: it.version, hasta: cuando.toISOString() };
+      return hecho(alIrse ? api(ruta, { metodo: "POST", cuerpo, cid: idUnico(), seguir: true }) : enviarAccion({ ruta, cuerpo, etiqueta: "Posponer" }));
+    };
+    let enviada = "";
+    fecha.addEventListener("keydown", (ev) => ev.stopPropagation()); // que las teclas no muevan la lista
+    campoFecha(fecha, (alIrse, salida) => {
+      // Si se sale hacia «Mañana» o «Algún día», manda ese botón.
+      if (salida && salida.relatedTarget && salida.relatedTarget.parentElement === fecha.parentElement) return;
+      if (fecha.hidden || (!fecha.value && !fecha.validity.badInput) || (fecha.value && fecha.value === enviada)) return;
+      const cuando = new Date(`${fecha.value}T09:00:00`), dias = (cuando - Date.now()) / 86400000;
+      if (!(dias > 0 && dias <= 366)) { if (!alIrse) avisoBreve("Esa fecha no vale: tiene que ser futura y dentro de un año."); return; }
+      enviada = fecha.value;
+      posponer(cuando, alIrse);
+    });
     return h("span", { class: "dc-aplazar" },
       h("button", { class: "btn sm", type: "button", onclick: parar(() => posponer(mananaA9())) }, corto ? "Mañana" : "Posponer a mañana"),
-      h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),
+      h("button", { class: "btn sm", type: "button", onclick: parar(() => { fecha.hidden = false; fecha.focus(); if (fecha.showPicker) { try { fecha.showPicker(); } catch (_) { /* nada */ } } }) }, "Otra fecha"),
       fecha,
       h("button", { class: "btn sm", type: "button", onclick: parar(() => hecho(enviarAccion({ ruta: `/api/tareas/${encodeURIComponent(it.id)}/algun-dia`, cuerpo: { if_version: it.version }, etiqueta: "Algún día" }))) }, "Algún día"));
   }
@@ -1545,7 +1615,7 @@
   const nodoC = h("div", { class: `chat${S.detalle ? "" : " sin-detalle"}` });
   const listaSes = h("div", { class: "c-sesiones" });
   // Buscador: título, empresa y tarea al momento; lo que se dijo, en el servidor.
-  const buscadorEl = h("input", { class: "c-buscar", type: "search", placeholder: "Buscar en las conversaciones", "aria-label": "Buscar en las conversaciones", enterkeyhint: "search", autocomplete: "off" });
+  const buscadorEl = h("input", { class: "c-buscar", "data-borrador": "", type: "search", placeholder: "Buscar en las conversaciones", "aria-label": "Buscar en las conversaciones", enterkeyhint: "search", autocomplete: "off" });
   buscadorEl.addEventListener("input", alEscribirBusqueda);
   buscadorEl.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && buscadorEl.value) { ev.preventDefault(); ev.stopPropagation(); buscadorEl.value = ""; alEscribirBusqueda(); } });
   const cabHilo = h("div", { class: "c-cab" });
@@ -2324,7 +2394,15 @@
   }
   // El motor que corre un modelo: "codex", "opencode" o "" (Claude).
   const motorDe = (m) => (/^codex\//.test(m || "") ? "codex" : proveedorDe(m) ? "opencode" : "");
-  // El botón del chat dice el modelo y de dónde viene: «Sonnet · Claude», «qwen3:8b · Ollama».
+  // El símbolo de quien sirve el modelo, a una tinta. Go y Zen comparten el de OpenCode: el nombre entero va en su etiqueta.
+  const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
+  function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
+    if (!LOGO_PROVEEDOR[id]) return null;
+    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+  }
+  // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
+  const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
+  // Con palabras, el modelo y de dónde viene: «Sonnet · Claude», «qwen3:8b · Ollama».
   function modeloYProveedor(m) {
     const de = proveedorDe(m), t = String(m || "");
     if (!t) return "";
@@ -2535,7 +2613,7 @@
     const d = (s && s.data) || {};
     const compactar = h("button", { class: "btn sm c-compactar", type: "button", title: "Resume la conversación para liberar contexto (/compact)", onclick: () => compactarSesion(id, compactar) }, "Compactar");
     cabecera(d.title || "Conversación", [
-      d.model ? h("span", { class: "c-modelo-tag", title: "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, nombreModelo(modeloEfectivo(d))) : null,
+      d.model ? h("span", { class: "c-modelo-tag", title: modeloYProveedor(modeloEfectivo(d)) + "\n" + "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), h("span", {}, modeloSolo(modeloEfectivo(d)))) : null,
       botonAg, ctxCaja, compactar,
       d.task ? h("button", { class: "tlink", type: "button", "data-open": d.task }, `Ver ${d.task}`) : null,
       d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id), d.espacio_origen) : null,
@@ -2820,9 +2898,13 @@
     for (const m of pagina.mensajes) for (const t of [m.respondeA, ...(m.tambienRespondeA || [])]) if (t) S.chat.respuestas.set(t, { texto: m.texto, respuestas: m.respuestas });
     const tarjetas = new Set(S.chat.tarjetas.keys());
     const nuevos = pagina.mensajes.map((m) => [m.run, new Turno(m)]);
-    // Sus preguntas ya tienen turnos detrás: caducan. La que siga abierta al final del hilo, no.
-    for (const [k, c] of S.chat.tarjetas) if (!tarjetas.has(k)) c.caducar();
     const todos = [...nuevos, ...S.chat.turnos];
+    // Caducan las que tengan detrás un mensaje que las cerró; las demás siguen vivas.
+    for (const [k, c] of S.chat.tarjetas) {
+      if (tarjetas.has(k)) continue;
+      const suyo = todos.findIndex(([, t]) => t.el.contains(c.el));
+      if (todos.slice(suyo + 1).some(([, t]) => cierraPreguntas(t.m))) c.caducar();
+    }
     S.chat.turnos.clear();
     for (const [k, t] of todos) S.chat.turnos.set(k, t); // en orden: el primero es el cursor de la página siguiente
     const trozo = document.createDocumentFragment();
@@ -2934,7 +3016,7 @@
     const data = (sesion(clave) || {}).data;
     const dejado = window.SBLLEVAR && S.chat.borradores[clave] === undefined ? window.SBLLEVAR.texto(clave, data) : null;
     if (dejado !== null) S.chat.borradores[clave] = dejado;
-    const ta = h("textarea", { placeholder: ayudaDeCaja(), "aria-label": "Mensaje", rows: "1" });
+    const ta = h("textarea", { "data-borrador": "", placeholder: ayudaDeCaja(), "aria-label": "Mensaje", rows: "1" });
     ta.value = S.chat.borradores[clave] || "";
     const btn = h("button", { class: "c-redondo c-enviar", type: "submit", "aria-label": "Enviar", title: TACTIL ? "Enviar" : "Enviar (Enter)" }, iconoVoz("enviar"));
     const chips = h("div", { class: "c-adj" });
@@ -3236,15 +3318,16 @@
     sw.addEventListener("change", () => ponerDetalle(sw.checked));
     const modelo = selectorModelo();
     // Como «Pensar» en ChatGPT: el modelo a la vista, y al tocarlo, las opciones.
-    const etiqueta = h("span", { class: "c-opciones-t" }, modelo ? modelo.nombre() : "");
+    const resumen = h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), h("span", { class: "c-opciones-t" }));
+    if (modelo) modelo.rotular(resumen);
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
     const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
     const donde = dondeOpciones();
     if (opcionesEn !== donde) opcionesEn = "";
     // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.
-    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
-      h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), etiqueta),
+    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); if (modelo) modelo.rotular(resumen); } },
+      resumen,
       h("div", { class: "c-opciones-menu" },
         h("button", { type: "button", class: "c-opc-x", "aria-label": "Cerrar", onclick: (ev) => { ev.currentTarget.closest(".c-opciones").open = false; } }, "✕"),
         modelo ? modelo.el : null,
@@ -3328,7 +3411,14 @@
     let botones = [], grafico = null, pintado = "";
     const caja = h("div", { class: "c-modelos" });
     const zonaEsfuerzo = h("div", { class: "c-esfuerzo" });
-    const nombre = () => { const m = actual(), e = nivelDe(m); return e ? `${modeloYProveedor(m)} · ${ESFUERZOS[e]}` : modeloYProveedor(m); };
+    // El botón cerrado: símbolo del proveedor, modelo y esfuerzo. El proveedor, con palabras, al pasar por encima.
+    const rotular = (resumen) => {
+      const m = actual(), e = nivelDe(m), con = (t) => (e ? `${t} · ${ESFUERZOS[e]}` : t);
+      if (!m) return;
+      resumen.firstElementChild.replaceWith(logoProveedor(proveedorDe(m) || "claude"));
+      resumen.querySelector(".c-opciones-t").textContent = con(modeloSolo(m));
+      resumen.title = con(modeloYProveedor(m));
+    };
     const pintar = () => {
       const a = actual();
       for (const b of botones) {
@@ -3339,8 +3429,7 @@
       }
       pintarEsfuerzo(a);
       pintarCurva();
-      const t = caja.closest(".c-opciones");
-      if (t) t.querySelector(".c-opciones-t").textContent = nombre();
+      rotularModelo();
     };
     function pintarEsfuerzo(ref) {
       const niveles = (fichaDe(ref) || {}).esfuerzos || [], e = nivelDe(ref);
@@ -3424,7 +3513,7 @@
         const nota = (suyos.length && no) || g.nota;
         if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
         hijos.push(h("details", { class: "c-prov", open: g.id === de ? "" : null },
-          h("summary", {}, h("b", {}, g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
+          h("summary", {}, h("b", {}, logoProveedor(g.id, true), g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
           nota ? h("small", { class: "c-prov-nota" }, nota) : null,
           h("div", { class: "c-prov-chips" }, suyos)));
       }
@@ -3439,7 +3528,7 @@
       } else { poner(caja, ...detalle); montarGrafico(); }
       pintar();
     };
-    rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) t.querySelector(".c-opciones-t").textContent = nombre(); };
+    rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) rotular(t.querySelector("summary")); };
     // Todos los proveedores salen a la vez: hasta que contestan, el cargador; después, lo último visto al momento.
     const refrescar = () => {
       if (catalogo) llenar(catalogo);
@@ -3448,7 +3537,7 @@
     };
     return {
       pintar: refrescar,
-      nombre,
+      rotular,
       el: h("div", { class: "c-opc" },
         h("span", { class: "c-opc-t" }, h("b", {}, "Calidad y gasto"), sid ? h("small", {}, "Vale desde el siguiente mensaje.") : null),
         caja),
@@ -4441,11 +4530,15 @@
 
   // --- turnos del hilo, al estilo de Claude Code ---------------------------------------
 
+  // Como el servidor: contestar unas preguntas deja las demás pendientes y seguir sola no contesta
+  // a nada; cualquier otro mensaje las cierra todas.
+  const cierraPreguntas = (m) => !m.respondeA && !m.sola;
+
   function anadirTurno(m) {
     const vacio = turnosC.querySelector(":scope > .empty");
     if (vacio) vacio.remove();
     // Si el mensaje contesta a una pregunta (desde la Bandeja o desde otro dispositivo), esa tarjeta
-    // sale respondida; las demás que seguían abiertas quedan sin responder.
+    // sale respondida y las demás siguen abiertas (`cierraPreguntas`).
     if (m.respondeA) {
       S.chat.respuestas.set(m.respondeA, { texto: m.texto, respuestas: m.respuestas });
       const c = S.chat.tarjetas.get(m.respondeA);
@@ -4456,7 +4549,7 @@
       const c = S.chat.tarjetas.get(t);
       if (c && c.estado() !== "respondida") c.marcar(m.respuestas, m.texto);
     }
-    for (const c of S.chat.tarjetas.values()) c.caducar();
+    if (cierraPreguntas(m)) for (const c of S.chat.tarjetas.values()) c.caducar();
     const t = new Turno(m);
     S.chat.turnos.set(m.run, t);
     turnosC.append(t.el);
@@ -4928,7 +5021,7 @@
       if (ev.type === "start") {
         let t = S.chat.turnos.get(ev.run);
         // Suele llegar antes que la respuesta del POST: el turno sale ya con el mensaje del usuario.
-        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, tambienRespondeA: ev.tambienRespondeA || [], respuestas: ev.respuestas, createdAt: ev.createdAt });
+        if (!t) t = anadirTurno({ run: ev.run, status: "running", texto: ev.texto || "", adjuntos: ev.adjuntos || [], steps: [], respondeA: ev.respondeA, tambienRespondeA: ev.tambienRespondeA || [], sola: ev.sola, respuestas: ev.respuestas, createdAt: ev.createdAt });
         // Mientras se repite, el turno guarda su alto: vaciarlo encogía el hilo y subía a quien leía.
         const alto = t.el.offsetHeight;
         if (alto) { t.el.style.minHeight = `${alto}px`; clearTimeout(t.sueltaAlto); t.sueltaAlto = setTimeout(() => { t.el.style.minHeight = ""; }, 1500); }
@@ -5178,10 +5271,45 @@
       avisoVersion = h("div", { class: "version-nueva", role: "status" });
       arrastrable(avisoVersion);
       document.body.append(avisoVersion);
+      // Su alto cambia con el texto y el ancho: el aviso de encargo se apila debajo según lo que mida.
+      const el = avisoVersion;
+      new ResizeObserver(() => { if (el.isConnected) document.body.style.setProperty("--alto-version", `${el.offsetHeight}px`); }).observe(el, { box: "border-box" });
     }
     pintarAvisoVersion(yo);
   }
-  function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => comprobarVersion(yo, false)).catch(() => null); }
+  function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => { comprobarVersion(yo, false); pintarSinArrancar(yo.sinArrancar); }).catch(() => null); }
+  // Un encargo por voz que se cortó antes de llegar a un agente: un solo aviso, de uno en uno.
+  let avisoEncargo = null;
+  function pintarSinArrancar(lista) {
+    const [primero, ...resto] = Array.isArray(lista) ? lista : [];
+    if (!primero) { if (avisoEncargo) avisoEncargo.remove(); avisoEncargo = null; return; }
+    if (avisoEncargo && avisoEncargo.dataset.de === `${primero.id} ${resto.length}`) return; // no se repinta bajo el dedo
+    if (!avisoEncargo) { avisoEncargo = h("div", { class: "encargo-aviso", role: "status" }); document.body.append(avisoEncargo); }
+    avisoEncargo.dataset.de = `${primero.id} ${resto.length}`;
+    const fallo = h("small", { hidden: true }, "No se pudo. Inténtalo otra vez.");
+    const hacer = async (que) => {
+      for (const b of botones) b.disabled = true;
+      fallo.hidden = true;
+      try {
+        await api(que(encodeURIComponent(primero.id)), { metodo: "POST" });
+        pintarSinArrancar(resto);
+      } catch (e) {
+        for (const b of botones) b.disabled = false;
+        fallo.hidden = false;
+      }
+    };
+    const botones = [
+      h("button", { class: "btn pri sm", type: "button", onclick: () => hacer((id) => `/api/encargos/${id}/lanzar`) }, "Lanzarlo"),
+      h("button", { class: "btn sm vn-x", type: "button", "aria-label": "Descartar el aviso", onclick: () => hacer((id) => `/api/encargos/${id}/descartar`) }, "×"),
+    ];
+    avisoEncargo.replaceChildren(
+      h("span", { class: "vn-t" },
+        h("b", {}, "Tu encargo no llegó a empezar"),
+        h("small", {}, primero.titulo),
+        resto.length ? h("small", {}, /*tr*/`Y ${resto.length} más`) : null,
+        fallo),
+      ...botones);
+  }
   RELOJ.cada("version", 60 * 1000, revisarVersion);
   window.addEventListener("focus", revisarVersion);
 
@@ -5290,6 +5418,7 @@
   };
 
   window.SBN = {
+    campoFecha,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

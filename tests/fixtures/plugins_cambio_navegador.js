@@ -65,6 +65,12 @@ const [base, carpeta, idioma] = process.argv.slice(3);
         return getComputedStyle(e).whiteSpace !== "nowrap" && r.right <= innerWidth + 1 && r.right <= caja.right + 1;
       })),
       texto: sale ? await aviso.textContent() : null,
+      // No un texto gris más: caja, borde de aviso y letra fuerte.
+      destacado: sale && (await aviso.evaluate((e) => {
+        const s = getComputedStyle(e);
+        return s.borderLeftStyle === "solid" && s.backgroundColor !== "rgba(0, 0, 0, 0)" && Number(s.fontWeight) >= 600;
+      })),
+      dice: await f.locator("#dice").textContent({ timeout: 3000 }).catch(() => ""),
       desborda: await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
     };
   }

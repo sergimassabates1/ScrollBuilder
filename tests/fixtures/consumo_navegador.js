@@ -18,6 +18,10 @@ const [base, carpeta, ancho, idioma] = process.argv.slice(3);
   await p.waitForSelector(".cs-graf.tarea .cs-fila");
   await p.waitForFunction(() => getComputedStyle(document.querySelector(".cs-rejilla")).display === "grid");
   const r = { errores, graficos: await p.locator(".cs-graf h3").allTextContents() };
+  // La app se repinta sola (datos nuevos): el foco sigue en el pie, que no se saca de la página.
+  await p.focus(".cs-pie summary");
+  await p.evaluate(() => window.SBT.render());
+  r.focoPie = await p.evaluate(() => document.activeElement.tagName);
   r.desborda = await p.evaluate(() => [...document.querySelectorAll(".cs *")].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
   await p.setViewportSize({ width: w, height: movil ? 2100 : 1300 });
   await p.screenshot({ path: `${carpeta}/consumo-suelta-${w}-${idioma}.png` });

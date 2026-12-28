@@ -1,6 +1,7 @@
 // Plugins en un navegador real: descubrir, instalar, fijar, quitar, publicar, abrir y un plugin hostil.
 // Uso: node plugins_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, versionNueva] = process.argv.slice(3);
 
 async function entrar(b, ancho, alto, tema, errores) {
@@ -315,7 +316,7 @@ const volverALaPestana = (p) => p.evaluate(() => window.dispatchEvent(new Event(
   await v.locator(".pl-fallo").waitFor();
   out.sinRed = await v.locator(".pl-fallo p").textContent();
   out.avisoCorte = (await v.locator("#aviso:visible, #cargador:visible").count()) > 0;
-  await v.unroute("**/api/plugins/catalogo");
+  await quitar(v, "**/api/plugins/catalogo");
   await v.route("**/api/plugins/catalogo", (r) => r.fulfill({ contentType: "application/json", body: '{"plugins":[],"at":""}' }));
   await v.click('.pl-fallo button:has-text("Reintentar")');
   await v.locator(".pl-vacio").waitFor();
