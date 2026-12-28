@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **En la bienvenida eliges la carpeta de tu proyecto pulsándola, o creas una poniéndole nombre,** sin escribir la ruta (que sigue estando). Un nombre suelto ya no llega al permiso para fallar después.
+- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.

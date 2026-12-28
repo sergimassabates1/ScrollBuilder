@@ -38,7 +38,7 @@ def _resumen(antes: dict[str, Any] | None, despues: dict[str, Any]) -> str:
         if k in ("log",) or antes.get(k) == despues.get(k):
             continue
         partes.append(f"{k}: {antes.get(k)!r} → {despues.get(k)!r}")
-    return "; ".join(partes)[:400] or "sin cambios"
+    return "; ".join(partes)[:400] or i18n.t("sin cambios")
 
 
 def _solo_progreso(antes: dict[str, Any], despues: dict[str, Any], que: str, quien: str) -> None:
