@@ -786,7 +786,7 @@
   const PERMISO_CADA_MS = 1000;
   const PERMISO_ESPERA_MS = 2000;
   const PERMISO_CADUCA_MS = 4000;
-  const RETIRADO = "Has quitado tu sí o borrado la clave: la llamada se ha cortado.";
+  const RETIRADO = "Has quitado tu sí, o borrado o cambiado la clave: la llamada se ha cortado.";
   const SIN_SABER = "No puedo comprobar con el PC que tu sí sigue en pie: la llamada se ha cortado.";
   const caducado = () => S.directo && Date.now() - S.permisoAt > PERMISO_CADUCA_MS;
 
@@ -795,7 +795,7 @@
     const pedido = Date.now();
     let t = 0;
     const tope = new Promise((ok) => { t = setTimeout(() => ok(null), PERMISO_ESPERA_MS); });
-    const r = await Promise.race([api()(`/api/llamada/live/permiso?modelo=${encodeURIComponent(S.modelo)}`).catch(() => null), tope]);
+    const r = await Promise.race([api()(`/api/llamada/live/permiso?modelo=${encodeURIComponent(S.modelo)}&huella=${encodeURIComponent(S.huella)}`).catch(() => null), tope]);
     clearTimeout(t);
     if (!r || typeof r.vigente !== "boolean") return null;
     if (r.vigente) S.permisoAt = Math.max(S.permisoAt, pedido);
@@ -805,7 +805,10 @@
   async function revisarPermiso(gen) {
     if (gen !== S.gen || S.permisoPidiendo === gen) return;
     S.permisoPidiendo = gen;
-    const vigente = await preguntarPermiso();
+    let vigente = await preguntarPermiso();
+    // Al volver de una pausa de la página el sí sale caducado sin que nadie lo haya quitado, y la primera
+    // pregunta puede no llegar: se pregunta otra vez antes de colgar. Mientras, `mandar` no envía.
+    if (vigente === null && gen === S.gen && activa() && caducado()) vigente = await preguntarPermiso();
     if (S.permisoPidiendo === gen) S.permisoPidiendo = 0;
     if (gen !== S.gen || !activa()) return;
     if (vigente === false) await cortar(RETIRADO);
@@ -839,11 +842,12 @@
   // micro puede tardar lo que la persona quiera). Sin un «sí» claro del PC no se conecta.
   async function conectarConPermiso(tok, gen) {
     S.directo = !tok.ws;
+    S.huella = tok.huella || ""; // con qué clave guardada se emitió: si cambia, la llamada no sigue
     if (S.directo) {
       const vigente = await preguntarPermiso();
       if (gen !== S.gen || S.cerrando) return false;
       if (vigente !== true) {
-        fallo(vigente === false ? "Has quitado tu sí o borrado la clave: no se conecta." : "No puedo comprobar con el PC que tu sí sigue en pie: no se conecta.");
+        fallo(vigente === false ? "Has quitado tu sí, o borrado o cambiado la clave: no se conecta." : "No puedo comprobar con el PC que tu sí sigue en pie: no se conecta.");
         return false;
       }
     }
@@ -1167,7 +1171,7 @@
     clearInterval(S.tmEventos); S.tmEventos = 0; pararEventosStore();
     Object.assign(S, {
       fase: "conectando", estado: "escuchando", error: null, transcripcion: [], turnoN: 0, encargado: 0, encargos: [], inicio: 0,
-      directo: false, permisoAt: 0, permisoPidiendo: 0,
+      directo: false, huella: "", permisoAt: 0, permisoPidiendo: 0,
       reintentado: false, avisarReconexion: false, nota: null, cerrando: false, llamada: null, eventos: [],
       enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null,
       modoRegistrado: false, descartar: false, generando: false, medio: null, eco: null,

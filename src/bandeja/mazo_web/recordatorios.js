@@ -24,7 +24,7 @@
       ctx.decidir(J, c, `Pospuesta hasta ${detalle}`, (s) => x.posponerTarea(c.dato, hasta, s), "mas-tarde", (p) => {
         const v = p.resultado && p.resultado.version;
         if (v === undefined || v === null) throw new Error("falta la versión de la tarea");
-        return ctx.api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: new Date().toISOString() } });
+        return ctx.api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: null } });
       });
     }
 
@@ -86,7 +86,7 @@
         descartar: (ctx, J, c) => cerrar(ctx, c, "descartar", "Descartada"),
         masTarde,
         // en «Pospuestas»: traerlo ya o descartarlo
-        traer: (ctx, x) => ctx.E.c.posponerTarea(x, new Date()),
+        traer: (ctx, x) => ctx.E.c.posponerTarea(x, null),
         descartarPospuesta: (ctx, x, post) => post(ruta(x.id, "descartar"), { if_version: x.version }),
       },
     });

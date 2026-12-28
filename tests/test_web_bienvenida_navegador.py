@@ -21,6 +21,7 @@ from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import registro_de
 from bandeja.instalar import preinstalar_plugins
 from bandeja.logo_dibujado import SISTEMA_LOGO
+from bandeja.prueba import AVISO
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -257,6 +258,7 @@ def test_elegir_entre_muchos_proyectos(
     assert res["controles"] == 2
     assert res["paginas"] == [f"{n} de {paginas}" for n in range(1, paginas + 1)]
     assert res["recuento"] == f"{cuantos} proyectos"
+    assert res["apagado"] == [True, "1"]
     assert res["focoAlPaginar"] == "siguiente" and res["atras"] == f"{paginas - 1} de {paginas}"
     # La página se dice al pasarla, y no al escribir.
     assert res["dichas"] == ["", f"{paginas - 1} de {paginas}", ""]
@@ -456,3 +458,22 @@ def test_si_aceptar_falla_siempre_hay_salida(
     assert [d["data"]["title"] for d in store.list("goals")] == [
         PROPUESTA["objetivos"][0]["titulo"]
     ]
+
+
+@pytest.mark.parametrize(("ancho", "alto"), [(1280, 800), (390, 844), (375, 667)])
+def test_el_aviso_de_la_prueba_se_ve_tambien_en_la_bienvenida(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, alto: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    cfg.aviso_fijo = AVISO
+    modelo = Modelo(store, [None], 0.2)
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "aviso_fijo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[str(ancho), str(alto)],
+        )
+    bien = {"visible": True, "debajo": True, "cabe": True}
+    assert res == {"errores": [], "bienvenida": bien, "app": bien}

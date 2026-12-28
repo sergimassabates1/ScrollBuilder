@@ -218,7 +218,7 @@ async def test_posponer_una_pregunta_de_tarea_y_deshacerlo(ej: Ejecutor, store: 
     assert hecho.deshacer is not None and hecho.deshacer["url"] == f"/api/tareas/{tarea}/posponer"
     assert ej.aplicar_deshacer(hecho.deshacer) is True
     doc = store.get("tasks", tarea)
-    assert doc is not None and doc["data"]["snoozeUntil"] == "2026-11-30T12:00:00Z"
+    assert doc is not None and "snoozeUntil" not in doc["data"]
 
 
 def test_posponer_con_fecha_dice_para_cuando(ej: Ejecutor, store: Store) -> None:

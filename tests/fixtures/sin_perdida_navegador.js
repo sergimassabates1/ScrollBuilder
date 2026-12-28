@@ -3,6 +3,7 @@
 // (route.abort = el fetch falla, como cuando el túnel no ve al PC) y se mira qué queda en la pantalla y en el móvil
 // (IndexedDB). Micro de mentira de Chromium; el servidor tiene un oído de mentira.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,7 +68,7 @@ let caido = false;
   out.avisoTrasVolver = await aviso(p);
   out.abortadosA = abortados;
   out.guardadosA = await guardados(p);
-  await p.unroute("**/api/sesiones/*/mensajes");
+  await quitar(p, "**/api/sesiones/*/mensajes");
 
   // --- B. el PC no contesta y se cierra la página: al reabrir se recupera y se reenvía ---
   await p.route("**/api/sesiones/*/mensajes", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
@@ -103,7 +104,7 @@ let caido = false;
   out.parcialesAbortadosC = parciales;
   await esperar(async () => (await guardados(p)).items === 0, 5000);
   out.guardadosC = await guardados(p);
-  caido = false; await p.unroute("**/api/voz/parcial*");
+  caido = false; await quitar(p, "**/api/voz/parcial*");
   await p.fill(".c-componer textarea", "");
 
   // --- D. el PC deja de contestar al parar: pasados 10 s el micro queda libre y el dictado, guardado ---
@@ -118,7 +119,7 @@ let caido = false;
   out.guardadosD = await guardados(p);
   out.cuadroD = await p.inputValue(".c-componer textarea");
   await p.screenshot({ path: `${carpeta}/sin-perdida-dictado-guardado.png` });
-  caido = false; await p.unroute("**/api/voz/**"); // vuelve el PC
+  caido = false; await quitar(p, "**/api/voz/**"); // vuelve el PC
   await esperar(async () => (await p.inputValue(".c-componer textarea")).includes("hola equipo"), 40000);
   out.textoD = await p.inputValue(".c-componer textarea");
   await esperar(async () => (await p.locator(".pend-fila").count()) === 0, 5000);
@@ -168,7 +169,7 @@ let caido = false;
   await esperar(async () => (await p.locator(".pend-fila").count()) > 0 && (await p.locator(".pend-fila").first().innerText()).includes("no se pudo"), 20000);
   out.filaF = (await p.locator(".pend-fila").count()) ? await p.locator(".pend-fila").first().innerText() : "";
   out.guardadosF = await guardados(p);
-  caido = false; await p.unroute("**/api/voz/**"); // el oído vuelve
+  caido = false; await quitar(p, "**/api/voz/**"); // el oído vuelve
   await p.locator(".pend-fila button", { hasText: "Reenviar" }).first().click();
   await esperar(async () => (await p.locator(".pend-fila").count()) > 0 && (await p.locator(".pend-fila").first().innerText()).includes("Dictado recuperado"), 20000);
   out.filaFTrasReenviar = (await p.locator(".pend-fila").count()) ? await p.locator(".pend-fila").first().innerText() : "";

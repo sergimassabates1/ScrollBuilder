@@ -2,6 +2,7 @@
 // node entrada_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <alto>
 const [, , PW, URL, OUT, W, H] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas");
 const res = { errores: [] };
 
 (async () => {
@@ -42,13 +43,13 @@ const res = { errores: [] };
   res.parpadeo = await p.evaluate(() => !!window.__acceso);
 
   // `/api/yo` con error: mensaje y «Reintentar» que entra cuando vuelve.
-  await ctx.unroute("**/api/yo");
+  await quitar(ctx, "**/api/yo");
   await ctx.route("**/api/yo", (r) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
   await p.reload();
   await p.waitForSelector("#entrada-fallo", { state: "visible", timeout: 5000 }).catch(() => null);
   res.error = await ve("#entrada-fallo");
   await foto("error");
-  await ctx.unroute("**/api/yo");
+  await quitar(ctx, "**/api/yo");
   if (res.error) await p.click("#entrada-fallo button");
   res.reintenta = !!(await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1", null, { timeout: 5000 }).catch(() => null));
   res.quitaElAviso = !(await ve("#entrada-fallo"));
@@ -68,7 +69,7 @@ const res = { errores: [] };
   await p.reload();
   await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1", null, { timeout: 10000 });
   res.conTrabajador = await p.evaluate(() => !!navigator.serviceWorker.controller);
-  await ctx.unroute("**/api/yo");
+  await quitar(ctx, "**/api/yo");
   await ctx.clearCookies();
   await tarda(3000);
   await p.reload({ waitUntil: "commit" });

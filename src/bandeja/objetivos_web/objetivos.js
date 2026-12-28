@@ -67,7 +67,7 @@ function objProg(o){
   if(o&&num(o.total)) return num(o.hechas)+"/"+num(o.total)+" tareas";
   return "sin medir";
 }
-const objMedido=o=>objProg(o)!=="sin medir";
+const objMedido=o=>objProg(o)!==/*tr*/"sin medir";
 const objBarra=o=>objMedido(o)?`<span class="obj-bar" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,num(o.pct)))}%"></i></span>`:"";
 const objYo=o=>o&&o.deLaPersona?`<span class="obj-yo" title="${esc(txt("suyoAyuda"))}" aria-label="${esc(txt("suyoAyuda"))}">${esc(txt("suyo"))}</span>`:"";
 function cargarObjetivos(){

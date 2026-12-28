@@ -2,6 +2,7 @@
 // Última línea: JSON. Se corta la red a mano (route.abort) y se deja que la petición llegue al PC pero se pierda su respuesta
 // (route.fetch + abort): lo que pasa en un reinicio del núcleo de ~6 s.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta] = [process.argv[3], process.argv[4]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,7 +57,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.perdidasA = perdidas;
   await esperar(async () => (await guardados(p)) === 0, 8000);
   out.guardadosA = await guardados(p);
-  await p.unroute("**/api/sesiones/*/mensajes");
+  await quitar(p, "**/api/sesiones/*/mensajes");
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

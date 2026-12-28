@@ -1,6 +1,7 @@
 // Vincular esta bandeja a una cuenta y entrar desde un dispositivo nuevo, con el servicio de cuentas real en local.
 // Uso: node cuentas_navegador.js <playwright> <url bandeja> <carpeta de capturas> <url servicio> <log del servicio>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const fs = require("node:fs");
 const [base, carpeta, servicio, registro] = process.argv.slice(3);
 const CLAVE = "una-contraseña-larga";
@@ -95,7 +96,7 @@ const CLAVE = "una-contraseña-larga";
   await movil.evaluate(() => { window.SBN.apiSeguro("/api/prueba-pendiente", { cuerpo: {}, etiqueta: "Prueba" }); });
   await movil.click('button:has-text("Cerrar sesión aquí")');
   await movil.waitForSelector("text=Queda algo sin enviar", { timeout: 20000 });
-  await movil.unroute("**/api/prueba-pendiente");
+  await quitar(movil, "**/api/prueba-pendiente");
   await movil.route("**/api/prueba-pendiente", (ruta) => ruta.fulfill({ json: {} }));
   await movil.evaluate(() => window.dispatchEvent(new Event("online")));
   await movil.waitForSelector("text=Queda algo sin enviar", { state: "detached", timeout: 20000 });
