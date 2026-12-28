@@ -45,7 +45,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
     await p.waitForTimeout(700);
     const tarj = '[data-pregunta="t-preg"] .carr';
     r.bandeja = await medir(tarj)(p);
-    await (await p.$('[data-pregunta="t-preg"]')).scrollIntoViewIfNeeded();
+    await p.locator('[data-pregunta="t-preg"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
     await p.screenshot({ path: `${carpeta}/${nombre}-bandeja-1.png` });
     // Flecha «siguiente»: pasa a la B sin marcar nada.
     await p.click(`${tarj} .carr-flecha.sig`);
@@ -80,7 +80,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
     await p.waitForSelector("#card-PRJ-200 .carr-pista img", { state: "attached", timeout: 15000 }).catch(async (e) => { console.error(await p.evaluate(() => JSON.stringify([...document.querySelectorAll(".dcard")].map((c) => [c.id, c.className, c.querySelector(".dc-vis") ? c.querySelector(".dc-vis").innerHTML.slice(0, 300) : null])))); throw e; });
     await p.waitForTimeout(500);
     r.tarea = await medir("#card-PRJ-200 .carr")(p);
-    await (await p.$("#card-PRJ-200")).scrollIntoViewIfNeeded();
+    await p.locator("#card-PRJ-200").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await p.screenshot({ path: `${carpeta}/${nombre}-bandeja-tarea.png` });
 
     // --- Chat: la misma pregunta y las imágenes de imaginar ---
@@ -127,7 +127,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
         r.visor_cerrado_con_atras = await p.evaluate(() => !document.querySelector(".vis-full"));
         r.visor_chat_sigue = await p.evaluate(() => !!document.querySelector(".c-turnos .vis-grupo"));
       }
-      await (await p.$(sel)).scrollIntoViewIfNeeded();
+      await p.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
       await p.screenshot({ path: `${carpeta}/${nombre}-${clave}.png` });
     }
     await ctx.close();
