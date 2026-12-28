@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
 - **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
