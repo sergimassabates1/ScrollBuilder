@@ -2201,6 +2201,7 @@ def crear_app(
         *solo_carpeta_web.rutas(cfg, protegido=protegido, leer_json=_json),
         # Añadir proyectos desde la web (primer uso).
         *proyectos_web.rutas(
+            store,
             cfg,
             config_ruta,
             protegido=protegido,

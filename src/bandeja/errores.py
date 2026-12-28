@@ -171,6 +171,7 @@ MODULOS = (
     "plugins_mcp",
     "plugins_publicar",
     "preguntas",
+    "proyecto_nuevo",
     "proyectos",
     "proyectos_web",
     "prueba",

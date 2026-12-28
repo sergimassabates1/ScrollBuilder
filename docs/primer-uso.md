@@ -24,7 +24,7 @@ esta beta y Gemini necesita configuración aparte (la app lo recuerda). Después
 En una instalación sin proyectos ni conversaciones, lo primero que sale es la bienvenida:
 
 1. **Lo que ya tienes**: al abrirse busca sola tus agentes (Claude Code, Codex…) y tus proyectos: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). La búsqueda se hace en tu ordenador y sus resultados no se envían a nadie más. Sin Claude Code, o sin su sesión iniciada, te dice qué hacer; puedes seguir sin él, pero no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
-2. **Selecciona 1 proyecto** de la lista, o escribe la ruta en **Otra carpeta…**.
+2. **Selecciona 1 proyecto** de la lista. Con **Otra carpeta o una nueva…** (o directamente, si no se encuentra ninguno) ves las carpetas de tu carpeta personal y eliges una pulsando, creas una con **Crear una carpeta nueva** o escribes la ruta.
 3. **El permiso**: qué se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan, cuenta en el consumo de ese proyecto y no cambia nada en él.
 4. **Tu marca**: logo, nombre, colores y qué es. Si no tiene, Claude te propone una.
 5. **Tres objetivos**. Desmarca o cambia los que quieras y acepta.
@@ -41,7 +41,7 @@ Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos]
 Para volver a verla, añade `?guia` al final de la dirección de Scroll Builder.
 
 Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
-añade desde esa guía o desde **Nueva conversación → Añadir proyecto…**: Scroll Builder propone los
+añade desde esa guía o desde **Nueva conversación → + (Nuevo proyecto)**, sobre la caja de texto: Scroll Builder propone los
 repos git de tu carpeta personal (hasta 4 niveles) y con **Otra carpeta…** escribes la ruta de
 cualquier otra (no hace falta git). Queda disponible al momento y se guarda como una tabla
 `[proyectos.<id>]` al final de tu `config.toml`, sin tocar lo demás. No se puede añadir la raíz, tu

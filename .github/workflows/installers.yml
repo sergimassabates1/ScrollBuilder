@@ -1,0 +1,132 @@
+name: Desktop installers
+
+# Builds the Windows .exe and the Mac .dmg/.zip and tries them on GitHub's Windows and Mac runners
+# (with a fake `claude`: nobody signs in). What a runner cannot try: the restart, the Windows
+# permission dialog and the warnings for unsigned downloads.
+on:
+  pull_request:
+    paths: [install.sh, "installers/**", ".github/installers/**", ".github/workflows/installers.yml"]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck installers/setup.sh installers/mac/build.sh installers/mac/open.command
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis imagemagick > /dev/null
+      - name: the icon, from the app logo, and the .exe
+        run: |
+          mkdir -p dist
+          convert src/bandeja/web/icon-512.png -define icon:auto-resize=256,128,64,48,32,24,16 dist/scrollbuilder.ico
+          makensis -V2 -DROOT="$PWD" -DOUT="$PWD/dist" installers/windows/scrollbuilder.nsi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/ScrollBuilder-Setup.exe
+
+  build-mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh installers/mac/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: dist/Scroll-Builder-mac.*
+
+  try-windows:
+    needs: build-windows
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      WSL_UTF8: "1"
+      COMMIT: ${{ github.ref_type != 'tag' && (github.event.pull_request.head.sha || github.sha) || '' }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: dist
+      - name: WSL2 with a fresh Ubuntu
+        shell: pwsh
+        run: |
+          wsl.exe --update --web-download
+          # Microsoft's list of distributions answers 503 now and then.
+          foreach ($i in 1..6) {
+            wsl.exe --install -d Ubuntu --no-launch --web-download
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 60
+          }
+          $repo = (wsl.exe -d Ubuntu -u root --exec wslpath -a ($pwd.Path -replace '\\', '/')).Trim()
+          wsl.exe -d Ubuntu -u root --exec bash "$repo/.github/installers/wsl-prepare.sh" "$env:COMMIT"
+          if ($LASTEXITCODE) { exit 1 }
+          wsl.exe --terminate Ubuntu
+      - name: run the installer and use it
+        shell: pwsh
+        run: .github/installers/windows.ps1
+        timeout-minutes: 20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-windows
+          path: proof
+
+  try-mac:
+    needs: build-mac
+    # Apple chip and Intel: GitHub is sometimes short of one of the two.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: dist
+      - name: open the .dmg, install and use it
+        run: bash .github/installers/mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-mac-${{ matrix.os }}
+          path: proof
+
+  # Attaches the installers to the tag's release. Off until someone has tried them on a real Windows
+  # and a real Mac and sets the repository variable PUBLISH_INSTALLERS to `true`.
+  publish:
+    needs: [try-windows, try-mac]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_INSTALLERS == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: "{windows,mac}"
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

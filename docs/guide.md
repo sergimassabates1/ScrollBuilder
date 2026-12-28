@@ -36,7 +36,7 @@ goals. You can skip it; add `?bienvenida` to the address to see it again ([detai
 After it, **Chat** shows a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach.
-2. **Add a folder from the web** (**Add project…**). It suggests your git repositories and accepts
+2. **Add a folder from the web** (from the guide, or with **+** and **See more → Add a folder** above the chat box). It suggests your git repositories and accepts
    other folders. Claude can read and change what is inside. No restart needed.
 3. **Connect your phone with a QR code.** In **Settings → Access**, turn on
    Tailscale (private to your devices) or a Cloudflare tunnel, press **Connect a phone** and scan the code. It works once and expires after 10 minutes. `scrollbuilder movil` shows it in the terminal (Linux).
