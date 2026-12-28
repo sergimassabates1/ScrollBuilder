@@ -17,6 +17,9 @@ Reglas que no se ven a simple vista:
   tareas sí arrancan y las que cuelgan directamente del padre, no.
 - Dentro del foco (y en lo que lo desbloquea), un veto solo mira el rol y el área de la tarea, no
   las palabras. Fuera del foco miran también las palabras.
+- Un objetivo `abandonado` o `sustituido` para sus tareas y las de sus hijos sin que haga falta
+  directiva, también si un foco viejo lo sigue nombrando. Uno `propuesto` no para nada de serie:
+  las sesiones de Claude los crean así y hay tareas que ya cuelgan de ellos.
 
 El modo relleno (`config/relleno`, `{activo, hasta?, at, by}`) deja arrancar, tras el foco, tareas
 fuera de él (nunca las vetadas ni las de un objetivo en pausa).
@@ -46,6 +49,12 @@ RELLENO_DOC = "relleno"
 # Lo que puede fallar al compilar un patrón escrito por una persona
 ILEGIBLE = (re.error, OverflowError, RecursionError)
 ABIERTAS = ("pending", "frontier", "blocked-question")
+# De serie, los estados de objetivo que paran sus tareas: {0} es su id y {1}, su título
+GOALS_PARADOS = {
+    "abandonado": "el objetivo «{1}» está abandonado",
+    "sustituido": "el objetivo «{1}» se sustituyó por otro",
+}
+CERRADOS_SIN_LOGRAR = ("abandonado", "sustituido")  # si paran, ni el foco los levanta
 PROFUNDIDAD_DESBLOQUEO = (
     4  # cuántos saltos de `blockedBy` hacia atrás cuentan como «desbloquea el foco»
 )
@@ -83,7 +92,8 @@ class Reglas:
     solo_titulo: re.Pattern[str] | None = None  # tareas de las que solo cuenta el título
     es_ia: Callable[[Mapping[str, Any]], bool] = es_ia
     # estado del objetivo → motivo: sus tareas no arrancan aunque no haya directiva
-    goals_parados: Mapping[str, str] = field(default_factory=dict)
+    # El motivo puede usar {0} y {1}; sin ellos se le añade «: <id del objetivo>»
+    goals_parados: Mapping[str, str] = field(default_factory=lambda: dict(GOALS_PARADOS))
     textos: Textos = field(default_factory=Textos)
 
 
@@ -281,16 +291,19 @@ class Vista:
         foco = self.foco(scope)
         pausados = {g: d for d in self.de(scope, "pausa") for g in d.objetivos}
         for g in cadena:  # gana el más cercano
-            if g in foco:
+            estado = (self.goals.get(g) or {}).get("status")
+            motivo = self.reglas.goals_parados.get(estado) if isinstance(estado, str) else None
+            if g in foco and not (motivo and estado in CERRADOS_SIN_LOGRAR):
                 break
             if g in pausados:
                 return {
                     "plantilla": self.reglas.textos.objetivo_pausa,
                     "args": [g, pausados[g].id, self.titulo(g)],
                 }
-            estado = (self.goals.get(g) or {}).get("status")
-            if isinstance(estado, str) and estado in self.reglas.goals_parados:
-                return {"plantilla": "{0}: {1}", "args": [[self.reglas.goals_parados[estado]], g]}
+            if motivo:
+                if "{" in motivo:
+                    return {"plantilla": motivo, "args": [g, self.titulo(g)]}
+                return {"plantilla": "{0}: {1}", "args": [[motivo], g]}
         # Lo que desbloquea el foco también es foco (`en_foco`): las palabras no lo vetan, o una
         # «entrega» o un «precio» en la tarea que espera el foco lo dejaría parado para siempre.
         en_foco = any(g in foco for g in cadena) or (

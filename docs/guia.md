@@ -184,10 +184,28 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   fusionar PR viene apagado en una instalación nueva.** Las reglas hacen lo que pueden, **no son
   una caja de arena**: es como dejar a Claude Code trabajando solo con tu usuario. En la configuración,
   `permission_mode` admite `acceptEdits` o `dontAsk`; no hay `bypassPermissions`.
-- **Una sesión puede leer ficheros de tu equipo**, no solo los de tus proyectos. La web deniega a las
+- **Sin ese ajuste, una sesión puede leer ficheros de tu equipo**, no solo los de tus proyectos. La web deniega a las
   sesiones su propio login, sus claves y su carpeta de secretos, pero esa protección es **de mejor
   esfuerzo**: un programa que la sesión ejecute podría leerlos igual. No la instales junto a datos que
   no puedas permitirte que se filtren.
+- **Puedes dejar a Claude ver solo la carpeta del proyecto.** En **Ajustes → Solo la carpeta del
+  proyecto → Encendido** (apagado de serie, vale para todos los proyectos y desde la siguiente respuesta).
+  - **Qué cierra:** Claude lee, crea y edita ficheros solo en la carpeta del proyecto y lee lo que
+    adjuntes (los adjuntos de todos los chats). No tiene terminal, así que no ejecuta programas ni
+    git. Lo que no está permitido se deniega, sin preguntar. No se cargan tus ajustes de Claude Code
+    ni los del repo, ni ganchos, ni otros conectores (MCP) o plugins. No puede escribir en `.git`.
+  - **Qué pierdes:** pasar tests o arrancar la app, subir a GitHub, mover tareas del tablero,
+    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
+    dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
+    Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
+  - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web y adjuntos).
+    Claude Code mantiene legibles algunos ficheros suyos (skills, plugins, agentes y notas de tu carpeta de Claude). Claude sigue buscando y abriendo páginas web, y lo que lee de la carpeta viaja
+    a Anthropic como en cualquier chat. Los ficheros que escriba en la carpeta, si luego los ejecutas
+    tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
+    ya está en marcha acaba como empezó. No es una caja del sistema operativo: son los permisos de
+    Claude Code.
+  - **Probado** con Claude Code 2.1.358 en Linux (`uv run python tests/real_solo_carpeta.py` lo
+    repite con tu cuenta). **En Mac no está probado.**
 - **GitHub está apagado hasta que lo enciendas.** `scrollbuilder init` escribe esta línea en
   `config.toml`:
 
