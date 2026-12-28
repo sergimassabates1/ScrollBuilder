@@ -54,7 +54,7 @@ Options:
   --dry-run         Show what it would do; change nothing
   --voice           Install on-device dictation (about 400 MB more, plus a 500 MB model on first use)
   --no-voice        Without it. An update keeps what you have unless you pass one of these two
-  --setup=CODE      What you prepared on your phone at scrollbuilder.dev/start (never passwords)
+  --setup=CODE      Code from an older phone link: username and language (never passwords)
   --uninstall       Turn off remote access, remove the service and the program; data stays
   --no-interactive  Ask nothing (for scripts)
   -h, --help        This help

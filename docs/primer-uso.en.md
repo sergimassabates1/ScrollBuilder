@@ -4,18 +4,12 @@
 
 ## Start on your phone
 
-At `https://scrollbuilder.dev/start/` you choose your username, language and AI preference (Claude, Gemini or Codex). It
-**does not ask for projects, GitHub or Tailscale and never asks for AI keys.** At the end you create your account (or
-sign in) and go **straight to your account's app, even without a computer**: there you see your email and what is missing
-for agents to work (connecting an AI provider and choosing/connecting a place for documents, plus a computer to run on).
-You can save those preferences without anything connecting on its own.
+At [scrollbuilder.dev](https://scrollbuilder.dev) press “Sign up with Google” and you go into `app.scrollbuilder.dev`:
+it is Scroll Builder, still empty, with **“Connect your computer to start”**. From there you send yourself the link for
+the computer. Scroll Builder is installed and works on the computer; nothing is installed on the phone.
 
-If you would rather install on a computer from the start, the last step on the phone has a collapsed option to share or
-copy a link for the computer. It opens `scrollbuilder.dev/start/#pc=CODE`, with the command
-`… | sh -s -- --setup=CODE`, which carries your username and language and **creates no projects**. It never carries
-passwords. To use all of Claude Code, sign in to Claude on that computer; Codex covers conversation and summaries in
-this beta and Gemini needs separate setup (the app reminds you). Then, from Settings → Account you can
-[link that computer](cuentas.en.md#link-your-computer). Old links that saved projects only offer them after you confirm.
+On the computer: install it, open **Settings → Account → [Link this computer](cuentas.en.md#link-your-computer)** and
+sign in with the same account. The phone screen notices by itself and shows you that computer.
 
 ## First use and projects
 
