@@ -1580,6 +1580,7 @@ class Plugins:
                     **datos,
                     "id": id_,
                     "origen": origen,
+                    "de": _huella_origen(origen),  # quién es, sin contar la versión
                     "sello": sello(entrada),
                     "vista": f"p-{id_}",
                     "icono": icono,
@@ -1797,11 +1798,29 @@ class Plugins:
             if (self.raiz / m.id).is_dir():
                 self._limpiar(self.raiz / m.id, paquete)
 
+    def procedencia(self, id_: object) -> tuple[str, ...]:
+        """De quién es lo publicado con este id: primero el origen puesto y después los que le
+        dejaron lo suyo al `cambiar`. Otro plugin que ocupe el id no lo ve."""
+        id_, entrada = self._entrada(id_)
+        propia = _huella_origen(entrada["origen"])
+        return (propia, *self._heredados(id_, propia))
+
+    def _heredados(self, id_: str, huella: str) -> list[str]:
+        try:
+            datos = json.loads((self.raiz / id_ / f"hereda-{huella}.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [h for h in datos if isinstance(h, str)] if isinstance(datos, list) else []
+
     def _heredar(self, id_: str, previo: Mapping[str, Any], nuevo: Mapping[str, Any]) -> None:
         """Lo guardado va atado al origen: al cambiar de uno a otro se copia. El de antes se queda
         donde estaba. Lo que el nuevo tuviera distinto, de otra vez, se aparta con «.antes-fecha»
         y no se borra nunca."""
         casa = self.raiz / id_
+        de_huella, a_huella = (_huella_origen(e["origen"]) for e in (previo, nuevo))
+        heredados = {*self._heredados(id_, a_huella), de_huella, *self._heredados(id_, de_huella)}
+        lista = json.dumps(sorted(heredados - {a_huella})).encode()
+        _escribir(casa / f"hereda-{a_huella}.json", lista)
         for clase in ("datos", "entregas", "recogidas", "medios"):
             de, a = (self._fichero_datos(id_, e, clase) for e in (previo, nuevo))
             if clase == "medios":
@@ -2083,7 +2102,7 @@ class Plugins:
                     "sin_permiso",
                     i18n.t("este plugin no tiene el permiso {0}").format("redes.publicar"),
                 )
-            return redes(id_, m.redes)
+            return redes(id_, m.redes, self.procedencia(id_))
         if metodo == "gastos.leer":
             return gastos() if gastos is not None else []
         if metodo == "avisos.programar":
@@ -2521,13 +2540,16 @@ class Plugins:
         id_, entrada = self._utilizable(id_)
         return dict((self.manifiesto(id_, entrada).espacio or {}).get("colores") or {})
 
-    def instrucciones_espacio(self, id_: object) -> str | None:
+    def instrucciones_espacio(self, id_: object, huella: object = None) -> str | None:
         """Lo que se suma al prompt de un chat abierto en su espacio. Sin el plugin (quitado,
-        bloqueado o roto) no hay nada: el chat sigue como uno normal."""
+        bloqueado o roto) no hay nada: el chat sigue como uno normal. `huella` es la del que había
+        al abrir el chat: si en ese id hay ahora otro, tampoco."""
         try:
             id_, entrada = self._utilizable(id_)
             m = self.manifiesto(id_, entrada)
         except ErrorPlugin:
+            return None
+        if huella and huella != _huella_origen(entrada["origen"]):
             return None
         texto = (m.espacio or {}).get("instrucciones")
         if not texto:
