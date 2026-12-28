@@ -40,4 +40,8 @@ if ! claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'; 
 fi
 
 step "3 of 3. Installing Scroll Builder. It will ask you for a username and a password."
-sh "$share/install.sh" || stop "Scroll Builder did not install."
+# A first install asks nothing about extras: no on-device dictation (900 MB; `--voice` adds it later).
+# An update passes nothing, so it keeps what is there.
+voice=--no-voice
+if command -v bandeja > /dev/null 2>&1; then voice=; fi
+sh "$share/install.sh" $voice || stop "Scroll Builder did not install."
