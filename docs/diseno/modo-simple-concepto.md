@@ -17,7 +17,7 @@ pedir algo nuevo.
 - Al entrar se ve qué decidir. Nada más.
 - El Feed es solo publicaciones, una detrás de otra. Cómo va cada proyecto está en «Proyectos», a un toque; en el
   ordenador, además, a la derecha.
-- Nada técnico desaparece: está en «Más», bajo «Avanzado», con su nombre de siempre.
+- Nada técnico desaparece: está en «Más», bajo «Avanzado», con su nombre de siempre (salvo «Todas», que pasa a «Tareas»).
 - Lo técnico aparece sin buscarlo solo si pide algo a la persona, y entonces es un post del Feed.
 
 ## Qué va dónde
@@ -59,12 +59,15 @@ Publicar, ramas y comandos: `publicar-sin-github.md` (propuesta en revisión, PR
 siempre visible (88 px en vez de 56) y, abajo, el «Chat acoplado» para pedir algo, en el Feed y en Proyectos.
 
 **Dos cuidados con Reuniones en la barra:** hoy su icono es un micrófono y quedaría al lado del botón de micrófono, así que
-en la barra lleva una onda de voz; y es un plugin de serie que se puede quitar: sin él, su sitio lo ocupa Demos.
+en la barra lleva una onda de voz; y es un plugin de serie que puede no estar
+encendido: su entrada se queda y lleva a encenderlo. Demos ocupa su sitio solo si la persona lo quitó a propósito.
 
 ## Reglas
-- **Estado:** «Parado» si no hay nada en marcha y espera una respuesta, o si no se ha terminado nada de su objetivo en 7
-  días. «Avanza» si no. Si lo para una pregunta, el post lo dice («espera tu respuesta para seguir») y va la
-  primera. En el móvil, esa publicación es lo único del Feed que avisa de que algo está parado.
+- **Estado:** con algo en marcha, siempre «Avanza». Sin nada en marcha, «Parado» si espera una respuesta o si no se ha
+  terminado nada de su objetivo en 7 días, contados desde lo último terminado o, si no hay nada, desde que se puso el
+  objetivo; si no, «Avanza». Sin objetivo no hay estado. Si lo para una pregunta, el post lo dice («espera tu respuesta
+  para seguir») y va el primero.
+- **Aviso de parado:** «Proyectos» lleva el punto de aviso de siempre si hay algún proyecto parado, con pregunta o sin ella.
 - **Pasos, no porcentaje:** los tramos cuentan tareas del objetivo, no el objetivo. Si el objetivo tiene una cifra medida,
   se dice la cifra («4 de 10 guarderías»); si no, solo los pasos.
 - **Al cambiar un objetivo:** «Claude revisa los pasos» solo sale si de verdad se le encarga. Si no, «Objetivo guardado».
@@ -72,7 +75,7 @@ en la barra lleva una onda de voz; y es un plugin de serie que se puede quitar: 
   dato para calcularlo, no se dice nada.
 - **Permisos, avisos y fallos que piden algo a la persona no se esconden nunca:** van al Feed. A «Avanzado» solo va la
   lista de permisos ya dados.
-- **Quién lo ve:** de serie en las instalaciones nuevas. En las que ya existen, la barra no cambia: un post,
+- **Quién lo ve:** de serie en las instalaciones nuevas. El Feed como hilo y la vista «Proyectos» llegan a todas. En las que ya existen, la barra no cambia sin un sí: un post,
   una sola vez, enseña la imagen y ofrece «Probar» o «Seguir como ahora». Se guarda en la instalación, igual en el móvil y en el ordenador.
 - **Vacíos:** sin decisiones, «Nada que decidir. Claude sigue» (solo si hay algo en marcha); sin proyectos, la bienvenida;
   sin objetivo, «Ponle un objetivo» en «Proyectos».
@@ -105,26 +108,25 @@ para toda la semana») está sin probar. «Feed» y la ★ no se entienden solos
 está viendo y 4 de 4 jueces de móvil avisaron de que así se pide al negocio equivocado: lo decide su propio brief.
 
 ## Primer corte (días) y su prueba
-Las tres pueden ir a la vez, sin dejar huecos (la 2 y la 3 comparten la lectura de estado; la hace la 3): hasta que esté la 3, «Proyectos» abre la vista Objetivos de hoy. En el móvil,
+Las tres pueden ir a la vez, sin dejar huecos (la lectura de estado la hace la 3; la usan la 2 y el punto de aviso de la 1): hasta que esté la 3, «Proyectos» abre la vista Objetivos de hoy. En el móvil,
 Chat no sale de la barra antes de que esté el micrófono; en el ordenador, sigue en la barra lateral hasta que se pueda pedir
 desde el Feed.
 
 1. **La barra y «Más».** Destinos (Feed, Proyectos, Reuniones, Más), «Avanzado» y el interruptor (`nav-movil.js`, `tablero.js`). «Modelos» y «Permisos»
    abren Ajustes en su sitio. *Prueba (navegador, 375 y 1280):* cada vista de hoy se abre en 2 toques o menos con el
-   interruptor en los dos lados; una instalación que ya existe no cambia sin un sí; una vista de extensión
-   desconocida y las fijadas siguen saliendo; sin el plugin de Reuniones, sale Demos.
+   interruptor en los dos lados; la barra de una instalación que ya existe no cambia sin un sí; una vista de extensión
+   desconocida y las fijadas siguen saliendo; con Reuniones sin encender, su entrada sigue y lleva a
+   encenderlo; quitado a propósito, sale Demos; con un proyecto parado sale el punto en «Proyectos» y sin ninguno, no.
 2. **El Feed como un hilo.** La publicación con el logo en su columna, en los dos tamaños, y «Tus proyectos» solo en el
    ordenador, con la misma lectura de estado, objetivo y pasos que la 3. *Prueba:* a 375 no sale el resumen; todo el
    contenido de una publicación empieza en la misma línea; las respuestas de la primera caben sin moverse a 375×667; los casos
-   avanza, parado, sin objetivo y sin proyectos; una tarea terminada ayer y una pregunta que bloquea dan «Parado»; de 8
+   avanza, parado, sin objetivo y sin proyectos; sin nada en marcha, una tarea terminada ayer y una pregunta que bloquea dan «Parado»; un objetivo puesto hoy no
+   sale «Parado»; con trabajo en marcha y nada terminado en 8 días, «Avanza»; de 8
    proyectos salen 3, con los parados delante, y «Ver los 8».
 3. **La vista «Proyectos».** Objetivo en grande, cambiarlo en el sitio (`PATCH /api/arbol/{id}`) y el detalle. *Prueba:*
    cambiar texto y fecha, que siga tras recargar y que un cambio hecho a la vez en otro sitio no se pise.
 
 **Después:** la caja de pedir en el ordenador (con el micrófono ya hecho), el aviso del plan y separar Ajustes en dos.
 
-**Hueco que deja quitar el resumen del móvil:** un proyecto parado sin ninguna pregunta (nada terminado en 7 días) no avisa
-en el Feed. Propuesta, sin decidir: el punto de aviso de siempre en «Proyectos».
-
-**Oráculo de lo construido:** los mismos 5 encargos sobre la app real, con jueces nuevos y el mismo umbral; y, en cuanto se
+**Oráculo de lo construido:** los mismos 5 encargos sobre la app real, con jueces nuevos y el mismo umbral, antes de que sea lo que ven de serie las instalaciones nuevas; y, en cuanto se
 pueda, 3 personas que no programen. Esa es la prueba que cuenta.
