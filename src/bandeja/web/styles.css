@@ -871,9 +871,10 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 .version-nueva .vn-t small,.encargo-aviso .vn-t small{color:var(--muted);font-size:var(--letra-1);overflow-wrap:anywhere}
 /* en el móvil, justo bajo la cabecera: abajo tapaba los botones de dictado y envío */
 @media (max-width:760px){.version-nueva,.encargo-aviso{bottom:auto;top:calc(56px + env(safe-area-inset-top,0px))}}
-/* con el aviso de versión puesto, este se aparta para no taparlo */
-body:has(>.version-nueva)>.encargo-aviso{translate:0 -96px}
-@media (max-width:760px){body:has(>.version-nueva)>.encargo-aviso{translate:0 96px}}
+@media (max-width:760px){.version-nueva .btn,.encargo-aviso .btn{min-height:44px;justify-content:center}.version-nueva .vn-x,.encargo-aviso .vn-x{min-width:44px;min-height:44px}} /* para el dedo */
+/* con el aviso de versión puesto, este se aparta lo que aquel mide de verdad (`--alto-version`) */
+body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-version,96px) - 8px)}
+@media (max-width:760px){body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(var(--alto-version,96px) + 8px)}}
 @media (max-width:760px){
 .c-buscar{font-size:var(--letra-3)}
 }

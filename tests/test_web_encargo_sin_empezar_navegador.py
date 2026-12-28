@@ -43,6 +43,17 @@ def test_un_solo_aviso_con_el_nombre_en_escritorio_y_movil(corrida: dict[str, An
         assert corrida[ancho]["dentro"] is True
 
 
+def test_en_el_movil_los_botones_miden_44_px(corrida: dict[str, Any]) -> None:
+    assert len(corrida["toques"]) == 2
+    assert all(ancho >= 44 and alto >= 44 for ancho, alto in corrida["toques"])
+
+
+def test_con_el_aviso_de_version_a_la_vez_no_se_pisan(corrida: dict[str, Any]) -> None:
+    for caso in ("apilado390", "apilado375", "apiladoEscritorio"):
+        assert corrida[caso]["hueco"] >= 4, caso
+        assert corrida[caso]["dentro"] is True, caso
+
+
 def test_lanzarlo_arranca_un_agente_y_el_aviso_no_vuelve(corrida: dict[str, Any]) -> None:
     assert corrida["trasLanzar"] == 0 and corrida["trasRecargar"] == 0
     assert corrida["lanzados"] == 1

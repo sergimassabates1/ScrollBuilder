@@ -5271,6 +5271,9 @@
       avisoVersion = h("div", { class: "version-nueva", role: "status" });
       arrastrable(avisoVersion);
       document.body.append(avisoVersion);
+      // Su alto cambia con el texto y el ancho: el aviso de encargo se apila debajo según lo que mida.
+      const el = avisoVersion;
+      new ResizeObserver(() => { if (el.isConnected) document.body.style.setProperty("--alto-version", `${el.offsetHeight}px`); }).observe(el, { box: "border-box" });
     }
     pintarAvisoVersion(yo);
   }
