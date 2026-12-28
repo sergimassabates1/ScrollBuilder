@@ -411,7 +411,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post[data-tipo="accion"] .cj-resp .cj-r.pri,.cj-carta[data-tipo="accion"] .cj-resp .cj-r.pri{flex:2 1 auto}
 .cj-post-titulo{margin:0;font-weight:600;font-size:var(--letra-4);line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
 .cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere}
+.cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
 .cj-post:not(.abierto) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}

@@ -323,7 +323,7 @@
         const no = ops.find((o) => esNo(o.label));
         return [
           { id: "si", label: "Sí", efecto: esta ? esta.efecto : "", i: esta ? esta.i : 0 },
-          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : 2 },
+          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : ops.length - 1 },
           ...(siempre ? [{ id: "siempre", label: "Sí, siempre", efecto: siempre.efecto, i: siempre.i }] : []),
         ];
       }

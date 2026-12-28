@@ -15,6 +15,7 @@ from bandeja.auth import Auth, crear_usuario
 from bandeja.circulo_ext import extension
 from bandeja.config import Config
 from bandeja.extensiones import Directo, Extension, Nucleo, Registro, Semana
+from bandeja.proyecto_nuevo import atender
 from bandeja.store import Store
 
 AHORA = datetime.now(UTC)
@@ -93,6 +94,21 @@ def test_reparte_el_uso_y_dice_lo_de_fuera(montar: Any) -> None:
         ("blog", 15.0, 15.0),
     ]
     assert (d["u"], d["resto"], d["limitable"]) == (50.0, 10.0, True)
+
+
+def test_un_proyecto_creado_desde_el_chat_nace_con_su_limite(montar: Any, tmp_path: Path) -> None:
+    """Si se rompe, el «10 % de la semana» que pediste no sale en «En directo» ni frena nada."""
+    c, store, cfg = montar()
+    nucleo = Nucleo(store=store, cfg=cfg, registro=Registro([extension(cfg)]))
+    creador = atender.Creador(nucleo, None, al_anadir=lambda: None, abrir=None)  # type: ignore[arg-type]
+    usar(store, 0.05)
+    assert not creador._se_puede_limitar()  # poco uso para calcularlo
+    usar(store, 0.5)
+    assert creador._se_puede_limitar()
+    cfg.scopes["club"] = cfg.scopes["blog"].model_copy(update={"name": "Club"})
+    creador._limitar("club", 10.0)
+    d = c.get("/api/directo/semana").json()
+    assert [p["limite"] for p in d["proyectos"] if p["id"] == "club"] == [10.0]
 
 
 def test_el_limite_en_pct_frena_al_llegar_a_ese_pct(montar: Any) -> None:
