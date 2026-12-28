@@ -231,7 +231,8 @@ ESQUEMA: dict[str, Any] = {
                         "description": i18n.t(
                             "true si la pregunta (o el aviso) es sobre los objetivos de los "
                             "proyectos, como una revisión semanal: la tarjeta enseña sola la "
-                            "foto de cómo quedan y qué cambió. No la repitas en el texto."
+                            "foto de cómo están ahora y qué cambió, sin lo que propongas. "
+                            "No la repitas."
                         ),
                     },
                     "multiSelect": {
