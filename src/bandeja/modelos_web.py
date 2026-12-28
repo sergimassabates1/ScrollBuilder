@@ -96,6 +96,7 @@ def _ficha(
         "esfuerzos": list(esfuerzos),
         "calidad": m["calidad"],
         "notaDe": m["notaDe"],
+        "medidoCon": m["medidoCon"],
         "gasto": round(gasto, 4) if gasto else None,
     }
 
