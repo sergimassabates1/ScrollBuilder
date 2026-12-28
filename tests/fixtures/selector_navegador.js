@@ -73,7 +73,7 @@ const [base, carpeta] = process.argv.slice(3);
     const mover = (v) => p.$eval(".nv-esfuerzo input", (x, i) => { x.value = i; x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new Event("change", { bubbles: true })); }, v);
     o.pasos = await p.$eval(".nv-esfuerzo input", (x) => Number(x.max) + 1);
     await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
-    await mover("0");
+    await mover("1"); // el 0 es Auto
     await p.waitForTimeout(100);
     o.deslizado = await p.evaluate(() => ({ nivel: document.querySelector(".nv-parada.on").dataset.nivel, tarjeta: document.querySelector(".nv-tarjeta.on b").textContent, abierta: document.querySelector(".c-opciones").open }));
     o.bajaDeslizador = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });

@@ -54,16 +54,17 @@
     g.el.style.setProperty("--pico", `${centro - left}px`);
   }
 
-  // El esfuerzo del modelo elegido: solo los que admite. Mientras se arrastra no se repinta.
+  // El esfuerzo del modelo elegido: «Auto» y los que admite. Mientras se arrastra no se repinta.
   function deslizador(sitio, admite, esfuerzo, esfuerzos, ponerEsfuerzo, h) {
     const rotulo = (v) => (v ? esfuerzos[v] : "Auto");
-    const puesto = admite.includes(esfuerzo) ? admite.indexOf(esfuerzo) : Math.max(0, admite.indexOf("medium"));
-    const dice = h("output", {}, rotulo(admite.includes(esfuerzo) ? esfuerzo : ""));
+    const pasos = ["", ...admite]; // Auto es un paso más: si no, el valor que ya marca el tirador no se podría elegir
+    const puesto = Math.max(0, pasos.indexOf(esfuerzo));
+    const dice = h("output", {}, rotulo(pasos[puesto]));
     const soltar = () => { sitio.nvOcupado = false; const p = sitio.nvPendiente; sitio.nvPendiente = null; if (p) p(); };
-    const barra = h("input", { type: "range", min: "0", max: String(admite.length - 1), step: "1", "data-foco": "esfuerzo", "aria-label": "Esfuerzo", "aria-valuetext": dice.textContent,
+    const barra = h("input", { type: "range", min: "0", max: String(pasos.length - 1), step: "1", "data-foco": "esfuerzo", "aria-label": "Esfuerzo", "aria-valuetext": dice.textContent,
       onpointerdown: () => { sitio.nvOcupado = true; }, onpointerup: () => setTimeout(soltar), onpointercancel: soltar,
-      oninput: (ev) => { dice.textContent = rotulo(admite[+ev.target.value]); ev.target.setAttribute("aria-valuetext", dice.textContent); },
-      onchange: (ev) => { sitio.nvOcupado = false; sitio.nvPendiente = null; ponerEsfuerzo(admite[+ev.target.value]); } });
+      oninput: (ev) => { dice.textContent = rotulo(pasos[+ev.target.value]); ev.target.setAttribute("aria-valuetext", dice.textContent); },
+      onchange: (ev) => { sitio.nvOcupado = false; sitio.nvPendiente = null; ponerEsfuerzo(pasos[+ev.target.value]); } });
     barra.value = String(puesto);
     return h("label", { class: "nv-esfuerzo" }, h("span", {}, "Esfuerzo"), barra, dice);
   }
@@ -145,7 +146,7 @@
       const no = porQueNo(o.grupo), si = o.ref === actual, e = si ? esfuerzo : o.esfuerzo;
       const pie = o.agotada ? "Sin cuota ahora" : o.libre === null ? "Cuota sin dato" : /*tr*/`${pct(o.libre)} libre`;
       return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref, "", si ? esfuerzo : o.esfuerzo, nv.id) },
-        h("b", {}, logo(h, o.marca), e ? `${nombre(o)} · ${esfuerzos[e]}` : nombre(o)), h("small", {}, o.suscripcion),
+        h("b", {}, logo(h, o.marca), e || (si && admite.length) ? `${nombre(o)} · ${e ? esfuerzos[e] : "Auto"}` : nombre(o)), h("small", {}, o.suscripcion),
         h("span", { class: "nv-iq" }, nv.nombre), // aquí irá el índice de inteligencia
         h("span", { class: "nv-libre" }, pie),
         h("span", { class: "nv-barra" }, h("i", { style: `width:${Math.round((o.libre || 0) * 100)}%` })));
@@ -154,7 +155,7 @@
     const nota = !nv ? "Has elegido un modelo concreto. Toca un nivel para repartir entre tus suscripciones."
       : bloqueada && usables < 2 ? porQueNo(bloqueada.grupo)
         : nv.opciones.length < 2 ? "Solo una de tus suscripciones llega a este nivel."
-          : auto === nv.id ? "Va por la que más cuota tiene para lo que le queda de plazo."
+          : auto === nv.id && (mejor(niveles, nv.id, vale) || {}).ref === actual ? "Va por la que más cuota tiene para lo que le queda de plazo."
             : abierta ? "" : fijo ? "Fijado por ti. Toca el nivel para repartir por cuota." : "Es el modelo de serie. Toca el nivel para repartir por cuota.";
     const g = nv && nv.gratis && !porQueNo(nv.gratis.grupo) ? nv.gratis : null;
     // En el móvil no hay `title`: por qué está apagado un nivel se lee aquí.
@@ -164,14 +165,14 @@
     // La hoja no encoge al cambiar de nivel: el siguiente toque caería fuera y la cerraría.
     const alto = sitio.nvVentana === innerHeight ? sitio.offsetHeight : 0; // al girar el móvil se mide de nuevo
     sitio.nvVentana = innerHeight;
-    sitio.style.minHeight = alto ? `${alto}px` : "";
+    sitio.style.minHeight = alto && nv ? `${alto}px` : ""; // sin nivel no se reserva el hueco de las tarjetas
     sitio.replaceChildren(
       curva,
       h("div", { class: "nv-ejes" }, h("span", {}, "gasta menos"), h("span", {}, "gasta más")),
       globo.el,
       ...(nv ? [h("p", { class: "nv-para" }, nv.para)] : []),
       ...(tarjetas.length ? [h("div", { class: "nv-tarjetas" }, ...tarjetas)] : []),
-      ...(nv && admite.length > 1 && nv.opciones.some((o) => o.ref === actual && !porQueNo(o.grupo)) ? [deslizador(sitio, admite, esfuerzo, esfuerzos, (v) => ponerEsfuerzo(actual, v, nv.id), h)] : []),
+      ...(nv && admite.length && nv.opciones.some((o) => o.ref === actual && !porQueNo(o.grupo)) ? [deslizador(sitio, admite, esfuerzo, esfuerzos, (v) => ponerEsfuerzo(actual, v, nv.id), h)] : []),
       ...[nota, ...apagados].filter(Boolean).map((t) => h("p", { class: "nv-nota" }, t)),
       ...(g ? [h("button", { type: "button", class: `nv-gratis${g.ref === actual ? " on" : ""}`, "data-ref": g.ref, "data-foco": g.ref, "aria-pressed": String(g.ref === actual), onclick: () => elegir(g.ref) },
         h("b", {}, /*tr*/`Gratis: ${g.nombre}`), h("small", {}, "No gasta cuota ni guarda lo que envías."))] : []));

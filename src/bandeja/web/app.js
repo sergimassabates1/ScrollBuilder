@@ -3362,21 +3362,23 @@
     let visto = "";
     // El deslizador del nivel: cambia el esfuerzo sin dejar de ir por nivel.
     async function esfuerzoDelNivel(ref, nivel, enNivel) {
-      visto = enNivel;
-      if (nivel === nivelDe(ref)) return;
-      if (sid) { if (!(await cambiarSesion(sid, { effort: { [ref]: nivel } }))) return; } else { n.model = ref; n.esfuerzo = nivel; }
-      pintar();
+      if (nivel !== nivelDe(ref)) {
+        if (!sid) { n.model = ref; n.esfuerzo = nivel; visto = enNivel; }
+        else if (await cambiarSesion(sid, { effort: { [ref]: nivel || null } })) visto = enNivel;
+      }
+      pintar(); // también si no se guardó: el deslizador vuelve a lo que hay
     }
     const elegir = async (m, nivel = "", esfuerzo = null, enNivel = nivel) => {
-      visto = enNivel;
       const antes = nivelDe(m);
-      if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
+      // Un modelo concreto apaga el reparto; otra tarjeta del nivel no, y una conversación ya abierta no cambia las siguientes.
+      if (!sid && (nivel || !enNivel)) guardarNivel(nivel);
       const quiere = esfuerzo === null ? esfuerzoInicial(m) : esfuerzo, cambiaEsfuerzo = esfuerzo !== null && quiere !== antes;
-      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
+      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { visto = enNivel; if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
         const e = antes && !cambiaEsfuerzo ? "" : quiere;
-        await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) });
+        if (await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) })) visto = enNivel;
       } else {
+        visto = enNivel;
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
