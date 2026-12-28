@@ -145,6 +145,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
         for (const n of await nombres()) vistos.add(n);
       }
       out.focoAlPaginar = await foco();
+      // La ayuda del buscador, con el gris de la app; lo apagado, sin opacidad (se llevaba el anillo de foco).
+      out.apagado = [await p.locator('[data-f="filtro"]').evaluate((n) => getComputedStyle(n, "::placeholder").color === getComputedStyle(document.querySelector(".bv-sub")).color), await siguiente.evaluate((n) => getComputedStyle(n).opacity)];
       await foto("lista-ultima");
       const dicha = () => p.locator('.bv-dicha[aria-live="polite"]').evaluate((n) => n.textContent);
       await p.locator('[data-f="filtro"]').fill("a");
