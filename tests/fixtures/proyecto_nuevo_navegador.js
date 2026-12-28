@@ -78,6 +78,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await p.waitForSelector(".pn-no-caben");
     out.dicho = await p.locator(".pn-no-caben").innerText();
     await p.locator(".pn-no-caben").scrollIntoViewIfNeeded();
+    // Con un nombre corto, dónde se guarda cabe en una línea.
+    out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => new Set([...n.children].map((c) => Math.round(c.getBoundingClientRect().top))).size === 1 && n.getBoundingClientRect().height <= 46);
     await foto("2h-no-caben");
     await b.close();
     console.log(JSON.stringify(out));

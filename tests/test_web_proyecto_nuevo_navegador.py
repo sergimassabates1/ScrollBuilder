@@ -255,3 +255,4 @@ def test_los_objetivos_que_no_caben_se_dicen(
         )
     assert res["errores"] == []
     assert res["dicho"] == "Caben 20 objetivos. No he apuntado: abrir los sábados"
+    assert res["destinoLinea"]
