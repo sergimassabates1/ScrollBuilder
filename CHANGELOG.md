@@ -6,9 +6,11 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
+- **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba.
 ### Revisa al actualizar
 
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
@@ -37,6 +39,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 - **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
 - **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
+- **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
