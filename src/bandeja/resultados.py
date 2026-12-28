@@ -8,7 +8,8 @@ automáticas encendidas en el proyecto, sale cuando ya está revisada (`done`); 
 entregarla.
 
 - `POST /api/resultados/{id}/cerrar` `{accion, entrega, comentario?}`: `aceptar` (👍; la que
-  seguía sin revisar queda `done`), `rehacer` (👎, la tarea vuelve a `frontier` con el
+  seguía sin revisar queda `done`; con su cambio sin publicar, se acepta igual y se cierra sola
+  al publicarse), `rehacer` (👎, la tarea vuelve a `frontier` con el
   comentario) o `abandonar` (la que seguía abierta se cancela). 409 si la entrega ya no es la
   que espera respuesta. El pulgar se guarda como cualquier otra valoración.
 
@@ -95,11 +96,13 @@ def pendiente(t: dict[str, Any], desde: datetime, revisada: bool) -> dict[str, A
     veredicto = t.get("veredicto")
     if at is None or at < desde:
         return None
-    # aceptar y abandonar son definitivos; rehacer, hasta que haya otra entrega
-    if isinstance(veredicto, dict) and (
-        veredicto.get("accion") != "rehacer" or veredicto.get("entrega") == d["at"]
-    ):
-        return None
+    # aceptar y abandonar son definitivos; rehacer, hasta que haya otra entrega, y también lo
+    # aceptado que no llegó a cerrarse (esperaba publicarse y la revisión lo devolvió)
+    if isinstance(veredicto, dict):
+        accion = veredicto.get("accion")
+        reabrible = accion == "rehacer" or (accion == "aceptar" and t.get("status") != "done")
+        if not reabrible or veredicto.get("entrega") == d["at"]:
+            return None
     return d
 
 
@@ -204,9 +207,12 @@ def cerrar(
     ahora: datetime,
     retoma: Callable[[str], bool] = lambda _tid: False,
     cancelada: bool = False,
+    publicando: bool = False,
 ) -> dict[str, Any]:
     """Guarda la respuesta a una entrega. Aceptar cierra la que seguía sin revisar: la revisión es
-    la de la persona. `cancelada`: el abandono ya la canceló y falta apuntar el veredicto."""
+    la de la persona. `cancelada`: el abandono ya la canceló y falta apuntar el veredicto.
+    `publicando`: su cambio aún no está publicado; lo aceptado queda apuntado y la cierra
+    `git_tareas.cerrar_aceptadas` cuando lo esté."""
     accion = cuerpo.get("accion")
     if accion not in ACCIONES:
         raise ValueError(f"accion: {', '.join(ACCIONES)}")
@@ -237,7 +243,9 @@ def cerrar(
             cambios["veredicto"]["comentario"] = comentario  # entero: `ciclo.prompt_de` lo lee
             resumen = f"{resumen}: «{comentario}»"
         cambios["lastAction"] = {"at": at, "by": "yo", "summary": resumen[:400]}
-        if accion == "aceptar" and t.get("status") != "done":
+        if accion == "aceptar" and publicando and t.get("status") != "done":
+            cambios["lastAction"]["summary"] = i18n.t("Entrega aceptada: se cierra al publicarse")
+        elif accion == "aceptar" and t.get("status") != "done":
             cambios |= {
                 "status": "done",
                 "doneOn": ahora.astimezone().date().isoformat(),
@@ -283,18 +291,17 @@ def _quien_retoma(n: Nucleo, ahora: datetime) -> Callable[[str], bool]:
     return automaticas.quien_retoma(n.store, n.cfg, n.registro or Registro(), ahora)
 
 
-async def _se_puede_cerrar(n: Nucleo, tid: str, entrega: Any) -> None:
-    """Aceptar la que seguía sin revisar la deja `done`: con su PR sin fusionar no se puede, igual
-    que desde la ficha."""
+async def _falta_publicar(n: Nucleo, tid: str, entrega: Any) -> bool:
+    """Aceptar la que seguía sin revisar la dejaría `done`: con su cambio sin publicar todavía no
+    puede, así que se acepta igual y se cierra después."""
     from bandeja.extensiones import Registro
 
     antes = por_contestar(n.store, tid, entrega)["data"]
     if antes.get("status") == "done" or (n.registro or Registro()).sigue_git():
-        return
+        return False
     despues = {**antes, "status": "done"}
     motivo = await asyncio.to_thread(git_tareas.motivo_no_cerrar, n.cfg, tid, antes, despues)
-    if motivo:
-        raise ValueError(motivo)
+    return motivo is not None
 
 
 async def _abandonar(n: Nucleo, tid: str, entrega: Any, ahora: datetime) -> bool:
@@ -327,14 +334,23 @@ def rutas(n: Nucleo) -> list[Route]:
         cuerpo = await leer(request)
         tid, cuando = request.path_params["id"], ahora()
         try:
-            if cuerpo.get("accion") == "aceptar":
-                await _se_puede_cerrar(n, tid, cuerpo.get("entrega"))
+            publicando = cuerpo.get("accion") == "aceptar" and await _falta_publicar(
+                n, tid, cuerpo.get("entrega")
+            )
             cancelada = cuerpo.get("accion") == "abandonar" and await _abandonar(
                 n, tid, cuerpo.get("entrega"), cuando
             )
             coge = _quien_retoma(n, cuando)
             return JSONResponse(
-                cerrar(n.store, tid, cuerpo, ahora=cuando, retoma=coge, cancelada=cancelada)
+                cerrar(
+                    n.store,
+                    tid,
+                    cuerpo,
+                    ahora=cuando,
+                    retoma=coge,
+                    cancelada=cancelada,
+                    publicando=publicando,
+                )
             )
         except EntregaCambiada as exc:
             return JSONResponse({"error": "entrega", "detalle": str(exc)}, status_code=409)

@@ -1730,6 +1730,7 @@
  "Encargado: {0} ({1}).": "Assigned: {0} ({1}).",
  "Encargo": "Brief",
  "Encargo abandonado": "Request dropped",
+ "Entrega aceptada: se cierra al publicarse": "Delivery accepted: it closes once it is published",
  "Encargo por voz (llamada): {0}": "Voice request (call): {0}",
  "Encargárselo a Claude": "Hand it to Claude",
  "Encender": "Turn on",

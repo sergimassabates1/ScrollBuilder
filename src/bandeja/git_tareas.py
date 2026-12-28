@@ -31,6 +31,7 @@ from typing import Any
 from bandeja import i18n
 from bandeja.config import Config
 from bandeja.github_estado import ejecutar
+from bandeja.linea import anadir, entrada
 from bandeja.store import DELETE, Store, VersionConflict
 
 log = logging.getLogger("bandeja.git_tareas")
@@ -482,13 +483,17 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
     for scope, tareas in por_proyecto.items():
         proyecto = cfg.scopes.get(scope)
         nuevas: dict[str, dict[str, Any]] = {}
-        if proyecto is None or not (proyecto.repo / ".git").exists() or not slug_de(proyecto.repo):
+        data = None
+        sin_github = (
+            proyecto is None or not (proyecto.repo / ".git").exists() or not slug_de(proyecto.repo)
+        )
+        if sin_github:
             # Sin GitHub no hay entrega que avisar
             for tid, t in tareas.items():
                 previo = t.get("git")
                 if isinstance(previo, dict) and previo.get("atascada"):
                     nuevas[tid] = {**previo, "atascada": False}
-        elif (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
+        elif proyecto and (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
             copia, slug = proyecto.despliegue, str(slug_de(proyecto.repo))
             desplegado = desplegado_en({slug: copia} if copia else {})
             reconoce = ids_de(list(tareas))
@@ -506,7 +511,40 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
         sello = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
         nuevas = {i: g if DELETE in g else {**g, "syncedAt": sello} for i, g in nuevas.items()}
         cambiadas += sincronizar(store, nuevas)["escritas"]
+        if sin_github or data is not None:  # con la lectura fallida no se da nada por publicado
+            cambiadas += cerrar_aceptadas(store, list(tareas), ahora)
     return cambiadas
+
+
+def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[str]:
+    """Deja `done` lo que la persona ya aceptó en el Feed y esperaba a publicarse
+    (`resultados.cerrar` con `publicando`). Si hay una entrega posterior, no: la tiene que ver."""
+    at = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cerradas: list[str] = []
+    for tid in ids:
+        doc = store.get("tasks", tid)
+        if doc is None:
+            continue
+        t = doc["data"]
+        v, d = t.get("veredicto"), t.get("deliverable")
+        if t.get("status") != "running" or not isinstance(v, dict) or not isinstance(d, dict):
+            continue
+        aceptada = v.get("accion") == "aceptar" and v.get("entrega") == d.get("at")
+        if not aceptada or sin_desplegar(t.get("git")) is not None:
+            continue
+        cambios = {
+            "status": "done",
+            "doneOn": ahora.astimezone().date().isoformat(),
+            "lane": {DELETE: True},
+            "timeline": anadir(t.get("timeline"), entrada(at, "done", "yo")),
+            "updatedAt": at,
+        }
+        try:
+            store.update("tasks", tid, cambios, doc["version"])
+        except VersionConflict:
+            continue  # la siguiente ronda la recoge
+        cerradas.append(tid)
+    return cerradas
 
 
 def motivo_no_cerrar(
