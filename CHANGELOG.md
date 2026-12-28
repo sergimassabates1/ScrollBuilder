@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Vista «Proyectos» (en «Más»):** cada proyecto con su objetivo en grande, sus pasos, si avanza o está parado y en qué se está ahora. Al tocar uno, lo que espera de ti y lo hecho esta semana. El objetivo y su fecha se cambian ahí mismo. En el ordenador, a la derecha del Feed salen tres proyectos, los parados delante; en el móvil el Feed sigue siendo solo publicaciones.
 - **Pídele un proyecto a Claude desde cualquier chat,** también sin proyecto: «crea un proyecto para…», con su nombre, lo que quieres que haga y, si quieres, un repo de GitHub que ya tengas y un límite en % de la semana. Crea la carpeta (o clona el repo), pone el límite, empieza la primera conversación con tu encargo y te deja el enlace. Si ese chat sin proyecto ha leído webs, archivos o tareas, antes te enseña el encargo entero y espera a que pulses «Crear proyecto». Con Claude; Codex y OpenCode, todavía no.
 - **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.

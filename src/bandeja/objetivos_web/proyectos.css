@@ -2,6 +2,8 @@
 .pr{width:100%;max-width:640px;margin:0 auto;padding:var(--e3) var(--e3) var(--e5);box-sizing:border-box}
 .pr-cab{display:flex;align-items:center;gap:var(--e2);min-height:44px}
 .pr-cab h2{margin:0;font-weight:600;font-size:var(--letra-4);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* En el móvil la barra de arriba ya dice «Proyectos». */
+@media (max-width:760px){.pr-cab.lista{display:none}}
 .pr-volver{width:44px;height:44px;margin-left:calc(-1 * var(--e2));padding:0;border:0;background:none;font-size:var(--letra-5);color:var(--text)}
 .pr-bloque{padding:var(--e3) 0;border-bottom:1px solid var(--line);cursor:pointer}
 .pr-bloque:last-child{border-bottom:0}

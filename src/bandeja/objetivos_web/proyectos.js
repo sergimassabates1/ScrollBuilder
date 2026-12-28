@@ -99,13 +99,13 @@ async function guardar(p) {
 }
 function bloque(p, solo) {
   const o = p.objetivo, editando = !!(P.editando && P.editando.id === p.id), puede = P.datos.editable;
-  const quien = solo ? h("span", { class: "pr-rotulo" }, "Objetivo") : [sello(p), boton("pr-nombre", p.nombre, () => abrir(p.id))];
+  const quien = solo ? (editando ? null : h("span", { class: "pr-rotulo" }, "Objetivo")) : [sello(p), boton("pr-nombre", p.nombre, () => abrir(p.id))];
   const cabeza = h("div", { class: "pr-quien" }, quien, h("span", { class: "spacer" }), estadoDe(p));
   let cuerpo;
   if (editando) cuerpo = editor(p);
   else if (o) cuerpo = [h("h3", { class: "pr-obj" }, o.titulo), tramos(o), h("div", { class: "pr-med" }, h("span", {}, medida(o)), puede ? boton("pr-link", "Cambiar", () => editar(p), { "aria-label": `Cambiar el objetivo de ${p.nombre}` }) : null)];
   else cuerpo = [h("p", { class: "pr-sin" }, puede ? boton("pr-link", "Ponle un objetivo", () => editar(p)) : "Sin objetivo")];
-  const enMarcha = p.ahora ? h("p", { class: "pr-ahora" }, h("span", {}, "Ahora:"), " ", p.ahora)
+  const enMarcha = editando ? null : p.ahora ? h("p", { class: "pr-ahora" }, h("span", {}, "Ahora:"), " ", p.ahora)
     : p.esperan.length ? h("p", { class: "pr-ahora parado" }, p.estado === "parado" ? "Parado hasta que contestes" : "Espera tu respuesta")
     : o ? h("p", { class: "pr-ahora parado" }, "Ahora: nada en marcha") : null;
   const tocar = solo ? {} : { onclick: (ev) => { if (!ev.target.closest("button, form, a")) abrir(p.id); } };
@@ -146,7 +146,7 @@ function pintar(forzar) {
   if (!raiz.isConnected) return;
   // Con el editor abierto no se repinta por lo que llegue de fuera: se perdería lo que se está escribiendo.
   if (!forzar && P.editando && raiz.querySelector(".pr-editar")) return;
-  const titulo = h("header", { class: "pr-cab" }, h("h2", {}, "Proyectos"));
+  const titulo = h("header", { class: /*id*/"pr-cab lista" }, h("h2", {}, "Proyectos"));
   if (!P.datos) {
     poner(raiz, titulo, P.error ? h("p", { class: "pr-vacio" }, "No se han podido leer tus proyectos. ", boton("pr-link", "Reintentar", cargar)) : h("div", { class: "loading tarde" }, "Cargando…"));
     return;
