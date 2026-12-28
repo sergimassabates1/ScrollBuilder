@@ -63,7 +63,12 @@ jobs:
         shell: pwsh
         run: |
           wsl.exe --update --web-download
-          wsl.exe --install -d Ubuntu --no-launch --web-download
+          # Microsoft's list of distributions answers 503 now and then.
+          foreach ($i in 1..6) {
+            wsl.exe --install -d Ubuntu --no-launch --web-download
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 60
+          }
           $repo = (wsl.exe -d Ubuntu -u root --exec wslpath -a ($pwd.Path -replace '\\', '/')).Trim()
           wsl.exe -d Ubuntu -u root --exec bash "$repo/.github/installers/wsl-prepare.sh"
           if ($LASTEXITCODE) { exit 1 }
