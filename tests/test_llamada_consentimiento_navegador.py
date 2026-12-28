@@ -82,9 +82,8 @@ def test_una_hoja_abierta_antes_no_devuelve_el_si_retirado(tmp_path: Path) -> No
         res = guion("llamada_hoja_vieja_navegador.js", url, carpeta_capturas(tmp_path))
     assert res == {
         "marcada": True,
-        "trasGuardar": False,
-        "trasOtroGuardar": False,
         "casillaDespues": False,
+        "trasGuardar": False,
         "trasMarcar": True,
         "errores": [],
     }

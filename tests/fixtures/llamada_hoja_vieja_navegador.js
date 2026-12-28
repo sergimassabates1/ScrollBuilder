@@ -32,22 +32,21 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   const marcada = await casilla.isChecked();
   const otra = await entrar();
   await integrar(otra, { consentimiento: false });
-  // Primer guardar: la hoja aún cree que el sí está dado. Segundo: ya releyó que no.
+  // La hoja vieja relee lo guardado (con «Probar») sin soltar lo que tenía a medias; luego guarda otra cosa.
+  await vieja.click('.in-hoja .in-acts button:text-is("Probar")');
+  await vieja.waitForFunction(() => /tienes que dar tu sí|No conecta/.test((document.querySelector(".in-res") || {}).textContent || ""));
+  const casillaDespues = await casilla.isChecked();
+  await vieja.fill(".in-tope", "17");
   await vieja.click(".in-guardar");
   await guardado(vieja);
   const trasGuardar = await dado(otra);
-  await vieja.fill(".in-tope", "17");
-  await vieja.click(".in-guardar");
-  await vieja.waitForFunction(() => /Guardado/.test((document.querySelector(".in-res") || {}).textContent || ""));
-  const trasOtroGuardar = await dado(otra);
-  const casillaDespues = await casilla.isChecked();
   await vieja.locator(".in-consiente").evaluate((e) => e.scrollIntoView({ block: "center" }));
   await vieja.screenshot({ path: `${carpeta}/consentimiento-hoja-vieja.png` });
   // Marcarla a propósito sí vale.
   await casilla.check();
   await vieja.click(".in-guardar");
-  await vieja.waitForFunction(() => /Guardado/.test((document.querySelector(".in-res") || {}).textContent || ""));
+  await guardado(vieja);
   const trasMarcar = await dado(otra);
   await b.close();
-  console.log(JSON.stringify({ marcada, trasGuardar, trasOtroGuardar, casillaDespues, trasMarcar, errores }));
+  console.log(JSON.stringify({ marcada, casillaDespues, trasGuardar, trasMarcar, errores }));
 })().catch((e) => { console.error(e); process.exit(1); });
