@@ -219,6 +219,11 @@ FUERZA = "git push -f origin feat"
         "echo 'git push -f origin feat' | sh",
         "git config alias.p 'push -f' && git p",
         "git push ../remoto.git feat/x:main",
+        "bash <<EOF\ngit push origin feat \\\n --force\nEOF",
+        "bash <<'EOF'\ngit push origin feat \\\n --force\nEOF",
+        "bash <<EOF\ngit pu\\\nsh -f origin feat\nEOF",
+        "bash <<-EOF\n\tgit pu\\\n\tsh -f origin feat\n\tEOF",
+        f"cat <<EOF > s.sh\n{QUITA} \\\n ../tarea\nEOF\nsh s.sh",
     ],
 )
 def test_ni_comentarios_ni_lineas_partidas_ni_atajos(repo: Path, orden: str) -> None:
