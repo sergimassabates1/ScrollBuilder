@@ -176,7 +176,8 @@ subscription, serve several users, or work while your computer is off or asleep.
 Read this before installing: **this app lets Claude run commands on your computer.**
 
 - **Local by default.** The server listens only on `127.0.0.1`. It is reachable from elsewhere only
-  if you turn on remote access, which always requires your password. A Cloudflare address is on the
+  if you turn on remote access or link your account, and then it asks for your password or, if you linked it,
+  your account: protect that account with two-step verification. A Cloudflare address is on the
   public internet, so use a strong password. Login is blocked for 15 minutes after repeated failures.
 - **Claude Code runs in `auto` permission mode:** nobody is asked for each action. Allow and deny
   rules apply and Claude Code's classifier decides the rest. By default a session in a project can

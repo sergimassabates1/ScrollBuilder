@@ -71,7 +71,7 @@
       ui: {
         // sin nada que decidir no hay qué comentar; con opciones, el micro es la decisión libre
         sinComentar: (c) => !c.dato.pregunta,
-        libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto.slice(0, 300)); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
+        libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
         dom: (ctx, J, c, st, v, rs) => (c.dato.pregunta ? opciones(ctx, J, c, v) : rs.map((r) => {
           const b = ctx.h("button", { class: "cj-r pri", type: "button", "data-resp": r.id }, r.label);
           b.addEventListener("click", () => ctx.responder(J, c, r, b));

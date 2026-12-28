@@ -56,6 +56,24 @@ opens a terminal and runs the usual `install.sh` (for your user, without sudo); 
 what is installed and opens the app. Removing the package (`sudo apt remove scrollbuilder`) removes only the icon;
 the program is removed with `install.sh --uninstall`.
 
+## Windows and Mac downloads
+
+In the [latest release](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe`
+(Windows) and `Scroll-Builder-mac.dmg` (Intel or Apple chip Macs). When you open them, a window installs whatever is
+missing: Claude Code, which asks you to sign in from your browser, uv and Scroll Builder, which asks for a username and a password.
+
+- **They are not signed, so the system warns you.** Windows: “More info” → “Run anyway”. Mac: close the warning, open
+  System Settings → Privacy & Security and click “Open Anyway”.
+- **Windows:** if you do not have Ubuntu (WSL2), Windows installs it, asks for permission and may ask you to restart; it
+  continues by itself when you come back. Ubuntu asks you to make up a username and a password: then type `exit`.
+- **Mac:** drag Scroll Builder to Applications and open it. If Apple's developer tools are missing, it opens their
+  installer and waits for you to finish.
+- Afterwards, the same icon opens the app. Uninstalling the `.exe`, or moving the Mac app to the Trash, removes
+  only the shortcut: the program is removed with `install.sh --uninstall` (on Windows, inside Ubuntu).
+- **Tested** on GitHub's machines (Windows and an Intel Mac), with Ubuntu already there and a simulated Claude. **Not
+  tested:** the installer putting Ubuntu, Claude Code or Apple's tools, the Windows restart, the real sign in and daily
+  use. On an Apple chip Mac it installed, but the test did not finish. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
+
 ## Installing it
 Requirements: Linux, macOS or Windows with WSL2; [uv](https://docs.astral.sh/uv/) (it downloads Python 3.13 or
 newer if you do not have it), git and [Claude Code](https://code.claude.com/docs/en/overview) signed in
@@ -160,7 +178,7 @@ to start with `scrollbuilder serve`. The browser only opens if there is a deskto
 ## Connect your phone (or get in from outside)
 
 By default Scroll Builder only opens on the computer itself. In **Settings → Access** there are two ways to
-reach it from elsewhere, and both ask for username and password:
+reach it from elsewhere, and both ask for username and password (or your account, if you linked it):
 
 - **Tailscale** (recommended for personal use): install Tailscale on the computer and the phone with the
   same account and press “Turn on Tailscale”. The address is private: only your devices can open it.

@@ -178,7 +178,7 @@ def _claude_falso(monkeypatch: pytest.MonkeyPatch, respuesta: str | None) -> lis
         pedidos.append(entrada.decode())
         kw["medida"].update(total_cost_usd=0.004, usage={"input_tokens": 900, "output_tokens": 100})
         uso_ = {"claude-haiku": {"inputTokens": 900, "outputTokens": 100}}
-        kw["al_acabar"]({"modelUsage": uso_})
+        kw["al_evento"]({"type": "result", "modelUsage": uso_})
         return respuesta
 
     monkeypatch.setattr(titulos, "preguntar", preguntar)

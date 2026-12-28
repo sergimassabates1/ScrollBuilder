@@ -32,7 +32,6 @@ from bandeja import mazo_plantillas as plantillas
 from bandeja.mazo_voz import HEADER_MAX, Carta, posicion_original
 from bandeja.store import Store
 
-TEXTO_RESPUESTA_MAX = 500  # lo más que se manda de una respuesta dicha con palabras
 POSPUESTA_H = 3  # «déjala para luego»: vuelve sola a las 3 horas
 
 
@@ -201,7 +200,7 @@ class Ejecutor:
     async def responder_texto(self, carta: Carta, texto: str) -> Hecho:
         """Contesta con palabras del usuario («Otra…» del Mazo): una pregunta de tarea o una de
         conversación con botones. Lo mismo que el Mazo con la respuesta escrita."""
-        texto = " ".join(str(texto).split())[:TEXTO_RESPUESTA_MAX]
+        texto = " ".join(str(texto).split())
         if not texto:
             raise ValueError(i18n.t("falta la respuesta"))
         t = carta.tarjeta

@@ -122,7 +122,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     @protegido(True)
     async def preparar(request: Request) -> Response:
         pid = request.path_params["id"]
-        nota = str((await _cuerpo(request)).get("nota") or "").strip()[: demos.NOTA_MAX]
+        nota = str((await _cuerpo(request)).get("nota") or "").strip()
         async with abriendo.setdefault(pid, asyncio.Lock()):  # un doble toque, una conversación
             fila = await _hacer(d.estado, pid)
             if fila["estado"] == "preparando":
