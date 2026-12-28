@@ -497,6 +497,41 @@ def test_un_run_limpio_pone_a_cero_los_intentos(cfg: Config, store: Store, tmp_p
     assert store.get("sessions", sid)["data"]["autoReanudaciones"] == 0  # type: ignore[index]
 
 
+LIMITES = (
+    "usage limit reached",
+    "You've hit your limit · resets 3:45pm",
+    "You've hit your session limit · resets 3:45pm",
+    "You've hit your weekly limit · resets Mon 12:00am",
+    "You've hit your Opus limit · resets 3:45pm",
+    "You've hit your Sonnet limit · resets 3:45pm",
+    "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
+)
+
+
+@pytest.mark.parametrize("texto", LIMITES)
+def test_con_un_limite_de_uso_no_se_reintenta_sola(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
+) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_API_ERROR", texto)
+    _auto(cfg)
+    runner, sid = _runner(cfg, store, tmp_path)
+    (run,) = asyncio.run(_con_auto(runner, sid, 1))  # un solo envío
+    assert run["status"] == "failed"
+    assert run["reanudar"]  # el botón sigue ahí para cuando se renueve
+    assert mod.fallo_de_instalacion(run) == mod.INSTALACION
+
+
+def test_un_corte_de_red_se_sigue_reintentando(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_API_ERROR", "API Error: Connection error (ECONNRESET)")
+    _auto(cfg)
+    runner, sid = _runner(cfg, store, tmp_path)
+    runs = asyncio.run(_con_auto(runner, sid, 15))
+    assert len(runs) == 3  # el envío y los dos reintentos del tope
+    assert mod.fallo_de_instalacion(runs[-1]) is None
+
+
 def test_auto_reanudar_max_cero_la_apaga(
     cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
