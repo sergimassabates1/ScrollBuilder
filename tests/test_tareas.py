@@ -117,6 +117,27 @@ def test_quien_no_cuenta_como_trabajando_la_tarea() -> None:
     assert _motivo(_tarea(owner="yo"), reglas=textos) == "es de Ana"
 
 
+@pytest.mark.parametrize(
+    ("quien", "motivo"),
+    [
+        ("web-cos", None),
+        ("web-revisor", None),
+        ("web-revisor-2", None),
+        ("web-evaluador", None),
+        ("web-cto", "actividad ajena reciente"),
+        ("otra-cos", "actividad ajena reciente"),
+        ("cos", "actividad ajena reciente"),
+    ],
+)
+def test_la_nota_de_quien_coordina_o_revisa(quien: str, motivo: str | None) -> None:
+    """Si falla, una nota del coordinador o del revisor retrasa la tarea un día, o la de otro rol
+    deja arrancar encima de quien la trabaja."""
+    nota = _accion(quien, hours=2)
+    assert _motivo(_tarea(**nota)) == motivo
+    epic = _tarea(id="e", status="running", **nota)
+    assert _motivo(_tarea(epic="e"), epic) == (motivo and "epic en marcha")
+
+
 @pytest.mark.parametrize(("minutos", "motivo"), [(29, "actividad ajena reciente"), (31, None)])
 def test_tarea_recien_creada_desde_el_chat(minutos: int, motivo: str | None) -> None:
     """Si falla, lo que se crea en un chat se arranca antes de que acabe de escribirse o espera
