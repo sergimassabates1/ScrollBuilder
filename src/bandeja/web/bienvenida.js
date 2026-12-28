@@ -18,11 +18,11 @@
   let pedida = !location.hash && /[?&]bienvenida\b/.test(location.search) && !/[?&]abrir=/.test(location.search);
   let V = null; // lo abierto: null si no está en pantalla
 
-  // `pantalla`: inicio, proyectos, aviso u obra. En la obra, `etapa`: leyendo, marca u objetivos.
+  // `pantalla`: inicio, proyectos, carpetas, nueva, aviso u obra. En la obra, `etapa`: leyendo, marca u objetivos.
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
     lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
-    analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", pedido: 0, ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
+    analisis: null, atascada: false, carpeta: null, mirando: false, errorCarpeta: "", nombreNuevo: "", errorRuta: "", desdeCarpetas: "", volverA: "", marcas: new Map(), cambiando: null, texto: "", logoViejo: "", pedido: 0, ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
     animadas: new Set(), abiertos: new Set(), sinRed: false, firma: "",
   });
 
@@ -249,11 +249,63 @@
       V.errorLista = frase(e);
     }
     V.buscando = false;
+    if (!V.lista.length && V.ctx.puedeAnadir) abrirCarpeta(null); // sin proyectos, las carpetas a la vista
     pintar();
+  }
+
+  // --- las carpetas ----------------------------------------------------------------------------
+
+  // Sin `ruta`, la carpeta personal.
+  async function abrirCarpeta(ruta) {
+    if (V.mirando) return;
+    const mia = V;
+    Object.assign(V, { mirando: true, errorCarpeta: "" });
+    pintar();
+    try {
+      const r = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {} });
+      if (V !== mia) return;
+      if (V.carpeta && V.carpeta.ruta !== r.ruta) Object.assign(V, { ruta: "", errorRuta: "" }); // lo escrito era de la anterior
+      Object.assign(V, { carpeta: r, filtro: "", pagina: 0 });
+    } catch (e) {
+      if (V !== mia) return;
+      V.errorCarpeta = frase(e);
+    }
+    V.mirando = false;
+    pintar();
+  }
+
+  function aCarpetas() {
+    Object.assign(V, { error: "", errorCarpeta: "", errorRuta: "", filtro: "", pagina: 0 });
+    ir(/*id*/"carpetas");
+    if (V.carpeta === null) abrirCarpeta(null);
+  }
+
+  function aNombrar(nombre) {
+    Object.assign(V, { error: "", nombreNuevo: nombre || "", desdeCarpetas: V.pantalla });
+    ir(/*id*/"nueva");
+  }
+
+  async function crear() {
+    if (V.ocupado || !V.nombreNuevo.trim()) return;
+    const mia = V, madre = V.carpeta && V.carpeta.ruta;
+    Object.assign(V, { ocupado: true, error: "" });
+    pintar();
+    try {
+      const c = await api("/api/bienvenida/carpetas/nueva", { metodo: "POST", cuerpo: { madre, nombre: V.nombreNuevo } });
+      if (V !== mia) return;
+      V.ocupado = false;
+      if (V.pantalla === /*id*/"nueva") elegir({ ...c, vacia: true });
+      abrirCarpeta(madre); // la lista, ya con la nueva
+    } catch (e) {
+      if (V !== mia) return;
+      Object.assign(V, { ocupado: false, error: frase(e) });
+      pintar();
+    }
   }
 
   // Lo que se estaba escribiendo o esperando en una pantalla no pasa a la siguiente.
   function soltar() {
+    V.errorRuta = "";
     clearTimeout(V.reloj);
     clearTimeout(V.paso);
     Object.assign(V, { paso: 0, cambiando: null, texto: "", logoViejo: "" });
@@ -274,22 +326,41 @@
   function elegir(p) {
     const e = V.elegido;
     if (V.analisis && e && (p.ruta === e.ruta || (p.scope && p.scope === e.scope))) { continuar(); return; } // el que ya se está leyendo
+    const volverA = V.pantalla === /*id*/"nueva" ? V.desdeCarpetas : V.pantalla;
     soltar();
-    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false, marcas: new Map() });
+    Object.assign(V, { volverA, elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false, marcas: new Map() });
     ir("aviso");
   }
 
-  function otraCarpeta(ruta) {
-    const limpia = ruta.trim().replace(/\/+$/, "");
-    if (!limpia) return;
+  // La ruta escrita se comprueba antes de pedir el permiso: un nombre suelto no llega a él.
+  async function otraCarpeta(ruta) {
+    const limpia = ruta.trim().replace(/(?<=.)\/+$/, "");
+    if (!limpia || V.ocupado) return;
     const ya = (V.lista || []).find((p) => p.ruta === limpia || p.corta === limpia);
-    elegir(ya || { ruta: limpia, corta: limpia, nombre: limpia.split("/").pop() || limpia });
+    if (ya) { elegir(ya); return; }
+    const mia = V, desde = V.pantalla;
+    Object.assign(V, { ocupado: true, errorRuta: "" });
+    pintar();
+    try {
+      const c = await api("/api/bienvenida/carpetas/comprobar", { metodo: "POST", cuerpo: { ruta: limpia } });
+      if (V !== mia) return;
+      V.ocupado = false;
+      if (V.pantalla === desde) elegir(c); else pintar();
+    } catch (e) {
+      if (V !== mia) return;
+      Object.assign(V, { ocupado: false, errorRuta: frase(e) });
+      pintar();
+    }
   }
 
   function atras() {
     V.error = "";
     V.cambiando = null;
+    V.errorRuta = "";
     if (V.pantalla === /*id*/"proyectos") ir("inicio");
+    else if (V.pantalla === /*id*/"carpetas") ir(/*id*/"proyectos");
+    else if (V.pantalla === /*id*/"nueva") ir(V.desdeCarpetas);
+    else if (V.pantalla === /*id*/"aviso" && V.volverA === /*id*/"carpetas") ir(/*id*/"carpetas");
     else if (V.pantalla === /*id*/"obra" && V.etapa === /*id*/"objetivos" && piezas("marca").length) aEtapa(/*id*/"marca");
     else aLaLista();
   }
@@ -378,7 +449,7 @@
     if (!V) return;
     if (V.pantalla === "inicio") resolver1();
     const firma = JSON.stringify([V.pantalla, V.etapa, V.resueltas, !!V.ritmo, V.agentes, V.sinRespuesta, V.lista, V.errorLista, V.incompleto, V.error, V.ocupado, V.elegido,
-      V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.atascada]);
+      V.analisis, [...V.marcas], V.cambiando, [...V.abiertos], V.sinRed, V.atascada, V.carpeta, V.mirando, V.errorCarpeta, V.errorRuta]);
     if (firma === V.firma) return; // sin cambios no se rehace: ni foco perdido ni piezas que vuelven a emerger
     V.firma = firma;
     // Con el análisis acabado se sale por el botón principal, salvo que guardar haya fallado.
@@ -391,8 +462,8 @@
     const foco = activo && activo.getAttribute("data-f");
     const enTitulo = !!activo && activo.tagName === "H1";
     const cursor = activo && typeof activo.selectionStart === "number" ? [activo.selectionStart, activo.selectionEnd] : null;
-    const [cuerpo, pie] = { inicio: inicio, proyectos: proyectos, aviso: aviso, obra: obra }[V.pantalla]();
-    const vista = !enObra ? V.pantalla : V.etapa === /*id*/"objetivos" && !acabado() ? "espera" : V.etapa;
+    const [cuerpo, pie] = { inicio: inicio, proyectos: proyectos, carpetas: carpetas, nueva: nueva, aviso: aviso, obra: obra }[V.pantalla]();
+    const vista = !enObra ? (V.pantalla === /*id*/"carpetas" || V.pantalla === /*id*/"nueva" ? /*id*/"proyectos" : V.pantalla) : V.etapa === /*id*/"objetivos" && !acabado() ? "espera" : V.etapa;
     V.cuerpo.className = `bv-cuerpo bv-${vista}${entra === true ? " bv-emerge" : ""}`;
     poner(V.cuerpo, ...cuerpo);
     poner(V.pie, ...pie);
@@ -530,9 +601,9 @@
       h("span", { class: "bv-p-dato" }, hace(p.ultimo))));
 
   // Cinco por página. Escribir o pasar de página solo cambia las filas y el recuento: el foco y el cursor se quedan.
-  function listaProyectos() {
-    const muchos = V.lista.length > POR_PAGINA;
-    const filas = h("ul", { class: "bv-filas", "aria-label": "Tus proyectos" });
+  function listaPaginada(todas, pintaFila, { nombre, buscar: rotulo, uno, varios, ninguno }) {
+    const muchos = todas.length > POR_PAGINA;
+    const filas = h("ul", { class: "bv-filas", "aria-label": nombre });
     const cuantos = h("p", { class: muchos ? "bv-nota bv-cuantos" : "bv-oculto", role: "status", "aria-live": "polite" });
     const numero = h("span", { class: "bv-pagina" });
     // La página se dice solo al pasarla: al escribir ya se oye el recuento.
@@ -550,13 +621,13 @@
 
     function refrescar() {
       const busco = llano(V.filtro.trim());
-      const hay = busco ? V.lista.filter((p) => llano(p.nombre).includes(busco) || llano(p.corta).includes(busco)) : V.lista;
+      const hay = busco ? todas.filter((p) => llano(p.nombre).includes(busco) || llano(p.corta).includes(busco)) : todas;
       const total = Math.ceil(hay.length / POR_PAGINA);
       V.pagina = Math.max(0, Math.min(V.pagina, total - 1));
       const desde = V.pagina * POR_PAGINA;
-      poner(filas, ...hay.slice(desde, desde + POR_PAGINA).map((p, i) => fila(p, i)));
+      poner(filas, ...hay.slice(desde, desde + POR_PAGINA).map((p, i) => pintaFila(p, i)));
       filas.hidden = !hay.length;
-      const texto = !hay.length ? "Ningún proyecto coincide con lo que buscas." : hay.length === 1 ? "1 proyecto" : /*tr*/`${hay.length} proyectos`;
+      const texto = !hay.length ? ninguno : hay.length === 1 ? uno : varios(hay.length);
       if (cuantos.textContent !== texto) cuantos.textContent = texto;
       numero.textContent = /*tr*/`${V.pagina + 1} de ${total}`;
       paginas.style.visibility = total ? "" : /*id*/"hidden";
@@ -565,35 +636,100 @@
     }
     refrescar();
     if (!muchos) return h("div", {}, cuantos, filas);
-    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": "Buscar por nombre o ruta", placeholder: "Buscar por nombre o ruta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
+    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
     buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
     return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas, dicha);
   }
 
-  function proyectos() {
-    const vacia = !!V.lista && !V.lista.length;
+  const listaProyectos = () => listaPaginada(V.lista, fila, {
+    nombre: "Tus proyectos", buscar: "Buscar por nombre o ruta", uno: "1 proyecto",
+    varios: (n) => /*tr*/`${n} proyectos`, ninguno: "Ningún proyecto coincide con lo que buscas.",
+  });
+
+  // Pulsar una carpeta la elige. La que no se puede elegir (guarda algo protegido) solo se abre.
+  const filaCarpeta = (c, n) => {
+    const tal = () => (c.elegible ? elegir(c) : abrirCarpeta(c.ruta));
+    return h("li", { class: "bv-dos" },
+      h("button", { class: "bv-proyecto bv-fila-carpeta", type: "button", "data-f": `carpeta-${n}`, onclick: tal },
+        dibujo(/*id*/"carpeta"),
+        h("span", { class: "bv-p-nombre" }, h("b", {}, c.nombre), c.scope ? h("small", {}, "Ya es un proyecto") : null)),
+      c.dentro ? h("button", { class: "bv-enlace bv-dentro", type: "button", "data-f": `dentro-${n}`, "aria-label": /*tr*/`Ver dentro de ${c.nombre}`, onclick: () => abrirCarpeta(c.ruta) }, "Ver dentro ›") : null);
+  };
+
+  // Para quien prefiere escribirla. Un nombre suelto no es una ruta: se ofrece crear la carpeta.
+  function escribirRuta() {
     const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
     caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const campo = h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { pri: vacia, f: /*id*/"usar" }));
-    const otra = vacia ? campo : h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Otra carpeta…"), campo);
-    otra.addEventListener("toggle", () => { if (V) { if (otra.open) V.abiertos.add("otra"); else V.abiertos.delete("otra"); } });
-    if (!V.ctx.puedeAnadir) otra.hidden = true;
+    const suelto = V.ruta.trim() && !/[\/\\~]/.test(V.ruta);
+    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir la ruta"),
+      h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
+        error(V.errorRuta && suelto ? /*tr*/`«${V.ruta.trim()}» no es una ruta. Elige tu carpeta en la lista o créala.` : V.errorRuta),
+        V.errorRuta && suelto ? boton(/*tr*/`Crear la carpeta «${V.ruta.trim()}»`, () => aNombrar(V.ruta.trim()), { f: /*id*/"crear-suelto" }) : null));
+    d.addEventListener("toggle", () => { if (V) { if (d.open) V.abiertos.add("otra"); else V.abiertos.delete("otra"); } });
+    return d;
+  }
+
+  function explorador() {
+    const c = V.carpeta;
+    if (!c) {
+      return [V.errorCarpeta ? error(V.errorCarpeta) : h("p", { role: "status", class: "bv-buscando" }, girando(), "Mirando tus carpetas…"),
+        V.errorCarpeta ? boton("Volver a probar", () => abrirCarpeta(null), { f: /*id*/"mirar" }) : null, escribirRuta()];
+    }
+    const lugar = c.arriba === null ? null : h("div", { class: "bv-lugar" },
+      boton("‹ Subir", () => abrirCarpeta(c.arriba), { f: /*id*/"subir" }),
+      h("span", { class: "bv-camino" }, c.corta),
+      c.elegible ? boton("Usar esta", () => elegir(c), { f: /*id*/"usar-esta" }) : null);
+    return [
+      error(V.errorCarpeta),
+      lugar,
+      c.carpetas.length ? listaPaginada(c.carpetas, filaCarpeta, {
+        nombre: "Tus carpetas", buscar: "Buscar una carpeta", uno: "1 carpeta",
+        varios: (n) => /*tr*/`${n} carpetas`, ninguno: "Ninguna carpeta coincide con lo que buscas.",
+      }) : nota("Aquí no hay más carpetas."),
+      c.hay_mas ? nota("Hay más carpetas de las que enseño: si falta la tuya, escribe la ruta.") : null,
+      escribirRuta(),
+    ];
+  }
+
+  const botonCrear = () => (V.ctx.puedeAnadir ? boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" }) : null);
+  const seguirCon = () => (V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null);
+  const dondeEsta = () => titulo("¿Dónde está tu proyecto?", "Elige su carpeta o crea una nueva.");
+
+  function proyectos() {
+    const vacia = !!V.lista && !V.lista.length;
     let lista;
     if (V.lista === null) lista = h("p", { role: "status", class: "bv-buscando" }, girando(), "Buscando en tu ordenador… (unos segundos)");
     else if (vacia) lista = null;
     else lista = listaProyectos();
     return [[
-      ...(vacia ? titulo("¿Dónde está tu proyecto?", "Escribe la ruta de su carpeta o empieza sin proyecto.")
-        : titulo("Selecciona 1 proyecto", V.lista ? "Primero los tuyos, del más reciente al más antiguo." : null)),
+      ...(vacia ? dondeEsta() : titulo("Selecciona 1 proyecto", V.lista ? "Primero los tuyos, del más reciente al más antiguo." : null)),
       error(V.errorLista),
       lista,
-      V.incompleto ? nota("No me ha dado tiempo a mirar todo: si falta, escribe la ruta.") : null,
-      otra,
+      V.incompleto ? nota("No me ha dado tiempo a mirar todo: si falta, búscalo en tus carpetas.") : null,
+      ...(vacia && V.ctx.puedeAnadir ? explorador() : []),
+      !vacia && V.ctx.puedeAnadir ? boton("Otra carpeta o una nueva…", aCarpetas, { f: /*id*/"carpetas" }) : null,
     ], [
+      vacia ? botonCrear() : null,
       V.errorLista ? boton("Buscar otra vez", buscar, { f: /*id*/"buscar" }) : null,
-      V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null,
+      seguirCon(),
     ]];
+  }
+
+  function carpetas() {
+    return [[...dondeEsta(), ...explorador()], [botonCrear(), seguirCon()]];
+  }
+
+  function nueva() {
+    const caja = h("input", { class: "bv-ruta", type: "text", maxlength: "60", "aria-label": "Nombre de la carpeta", placeholder: "Nombre de tu proyecto", autocomplete: "off", "data-f": /*id*/"nombre", value: V.nombreNuevo });
+    caja.addEventListener("input", () => { V.nombreNuevo = caja.value; });
+    caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") crear(); });
+    const donde = V.carpeta && V.carpeta.arriba !== null ? V.carpeta.corta : null;
+    return [[
+      ...titulo("Ponle un nombre", donde ? /*tr*/`Creo una carpeta vacía en ${donde}.` : "Creo una carpeta vacía en tu carpeta personal."),
+      caja,
+      error(),
+    ], [boton(V.ocupado ? "Creando…" : "Crear carpeta", crear, { pri: true, apagado: V.ocupado, f: /*id*/"crear" })]];
   }
 
   // --- 3. el permiso ---------------------------------------------------------------------------
@@ -603,6 +739,7 @@
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
+      e.vacia ? nota("Está vacía: Claude solo tendrá su nombre para proponerte objetivos.") : null,
       h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
       plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,

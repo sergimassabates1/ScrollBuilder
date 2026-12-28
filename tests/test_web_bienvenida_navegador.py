@@ -5,6 +5,7 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 import asyncio
 import json
+import os
 import subprocess
 import threading
 import time
@@ -128,6 +129,12 @@ def _tienda(casa: Path) -> None:
             subprocess.run(["git", "-C", str(repo), *quien, *orden], check=True)
 
 
+def _casa(monkeypatch: pytest.MonkeyPatch, casa: Path) -> None:
+    """La `~` de las rutas escritas, a la carpeta inventada (sin tocar `HOME`, como `Path.home`)."""
+    expandir = os.path.expanduser
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(casa) if p == "~" else expandir(p))
+
+
 def _preparar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idioma: str = "es"
 ) -> tuple[Config, Path, Store, Path]:
@@ -135,6 +142,7 @@ def _preparar(
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     cfg.idioma = idioma
+    _casa(monkeypatch, casa)
     _tienda(casa)
     preinstalar_plugins(cfg, lambda _: None)
     return cfg, ruta, store, casa
@@ -298,24 +306,44 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["posts"] == ["marca", "primer_paso"]
 
 
+@pytest.mark.parametrize("idioma", ["es", "en"])
 @pytest.mark.parametrize("ancho", [375, 1280])
 def test_sin_proyectos_y_saltarla(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, idioma: str
 ) -> None:
+    """Sin proyectos con git se elige una carpeta y se crea otra pulsando, sin escribir una ruta; un
+    nombre suelto no llega al permiso."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     for repo in casa.rglob(".git"):
         repo.rmdir()
+    cfg.idioma = idioma
     _agentes(monkeypatch)
-    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "vacio", ancho)
-    assert res["tituloInicio"] == "Claude Code ya está conectado."
-    assert (
-        res["vacio"] == "¿Dónde está tu proyecto?"
-        and res["rutaALaVista"]
-        and res["usarEsPrincipal"]
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "vacio", ancho, marca=Path(idioma))
+    es = idioma == "es"
+    assert res["tituloInicio"] == (
+        "Claude Code ya está conectado." if es else "Claude Code is already connected."
     )
-    assert res["tituloAviso"] == "¿Analizo notas?"
+    assert res["vacio"] == ("¿Dónde está tu proyecto?" if es else "Where is your project?")
+    assert res["carpetas"] == ["notas", "proyectos"] and not res["sinEscribir"]
+    assert res["botonCrear"] and res["principal"] == (
+        "Crear una carpeta nueva" if es else "Create a new folder"
+    )
+    assert set(res["medidas"]["letras"]) <= {"12px", "14px", "16px", "20px", "28px", "48px"}
+    assert set(res["medidas"]["radios"]) <= {"8px", "16px", "999px", "50%"}
+    # «sock shop» escrito a mano: se queda en la pantalla y ofrece crearla.
+    assert res["suelto"][0] == res["vacio"] and res["suelto"][2] == 0
+    assert "sock shop" in res["suelto"][1] and "~" not in res["suelto"][1]
+    assert "sock shop" in res["ofrece"]
+    assert res["dentro"] == "~/proyectos"
+    assert res["tituloAviso"] == ("¿Analizo notas?" if es else "Shall I analyse notas?")
+    assert res["repetida"].startswith("Ya hay algo" if es else "Something already")
+    assert "sock shop" in res["tituloNueva"] and (casa / "sock shop").is_dir()
+    assert res["notaVacia"].startswith("Está vacía" if es else "It's empty")
+    assert res["escrita"] == res["tituloAviso"]
     assert res["guia"] == 1  # la guía, después
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
 
@@ -440,7 +468,7 @@ def test_dos_proyectos_seguidos_y_respuestas_tardias(
     assert res["sinRestos"] == "" and res["segundo"]
     assert res["tarde"].startswith("¿Analizo") and "blog" not in res["tarde"].lower()
     assert res["seguir"] == 0
-    assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
+    assert res["escribiendo"] == ["¿Dónde está tu proyecto?", "~/notas", "ruta"]
     assert res["ruta"] == "~/notas"
     assert res["repite"] == ["Buscando lo que ya tienes…", True] == res["desdeElPrincipio"]
 

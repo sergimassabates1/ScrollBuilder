@@ -132,7 +132,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.sobra = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
     if (out.controles) {
       // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
-      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
+      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector('[data-f="carpetas"]').getBoundingClientRect().top + n.scrollTop));
       out.recuento = await p.locator('.bv-cuantos[aria-live="polite"]').innerText();
       out.paginas = [await pagina()];
       out.altos = [await alto()];
@@ -359,18 +359,61 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   }
 
   if (caso === "vacio") {
+    const idioma = marca; // el sexto argumento: en qué idioma corre
+    const fila = (nombre) => p.locator(".bv-fila-carpeta", { hasText: nombre });
+    const atras = () => p.locator('[data-f="atras"]').click();
+    const aviso = () => p.locator('[data-f="analizar"]').waitFor();
     out.tituloInicio = await titulo();
-    await foto("sin-proyectos-1");
+    await foto(`${idioma}-sin-proyectos-1`);
     await p.locator('[data-f="elegir"]').click();
-    await p.locator(".bv-ruta").waitFor();
+    await fila("notas").waitFor();
     out.vacio = await titulo();
-    out.rutaALaVista = await aLaVista(".bv-ruta");
-    out.usarEsPrincipal = await p.locator('[data-f="usar"]').evaluate((n) => n.classList.contains("bv-boton"));
-    await foto("sin-proyectos");
-    await p.locator(".bv-ruta").fill("~/notas");
+    out.carpetas = await p.locator(".bv-fila-carpeta b").allInnerTexts();
+    out.botonCrear = await aLaVista('[data-f="nueva"]');
+    out.principal = await boton();
+    out.sinEscribir = await p.locator('[data-f="ruta"]').isVisible();
+    out.medidas = await medidas();
+    await foto(`${idioma}-carpetas`);
+    // Un nombre suelto no llega al permiso: se dice y se ofrece crear la carpeta.
+    await p.locator('[data-f="otra"]').click();
+    await p.locator('[data-f="ruta"]').fill("sock shop");
     await p.locator('[data-f="usar"]').click();
+    await p.locator(".bv-error").waitFor();
+    out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
+    out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
+    await p.locator('[data-f="crear-suelto"]').scrollIntoViewIfNeeded();
+    await foto(`${idioma}-nombre-suelto`);
+    // Mirar dentro de una, subir y elegirla pulsando.
+    await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
+    await fila("blog").waitFor();
+    out.dentro = await p.locator(".bv-lugar .bv-camino").innerText();
+    await foto(`${idioma}-dentro`);
+    await p.locator('[data-f="subir"]').click();
+    await fila("notas").click();
+    await aviso();
     out.tituloAviso = await titulo();
-    await p.locator('[data-f="atras"]').click();
+    await atras();
+    // Crear una nueva poniéndole nombre.
+    await p.locator('[data-f="nueva"]').click();
+    await p.locator('[data-f="nombre"]').fill("notas");
+    await p.locator('[data-f="crear"]').click();
+    await p.locator(".bv-error").waitFor();
+    out.repetida = await p.locator(".bv-error").innerText();
+    await p.locator('[data-f="nombre"]').fill("sock shop");
+    await foto(`${idioma}-nombrar`);
+    await p.locator('[data-f="crear"]').click();
+    await aviso();
+    out.tituloNueva = await titulo();
+    out.notaVacia = await p.locator(".bv-cuerpo .bv-nota").innerText();
+    await foto(`${idioma}-permiso-nueva`);
+    await atras();
+    await fila("sock shop").waitFor();
+    // Escribir la ruta sigue valiendo.
+    await p.locator('[data-f="ruta"]').fill("~/notas");
+    await p.locator('[data-f="usar"]').click();
+    await aviso();
+    out.escrita = await titulo();
+    await atras();
     await salida().click();
     await p.locator(".pu").waitFor();
     out.guia = await p.locator(".pu").count();
@@ -472,7 +515,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('.bv-o-pie button[aria-label^="Cambiar"]').first().click();
     await p.locator('[data-f="atras"]').click();
     await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="carpetas"]').click();
     out.sinRestos = await p.locator('[data-f="ruta"]').inputValue();
+    await p.locator('[data-f="atras"]').click();
     await p.locator(".bv-proyecto", { hasText: "blog" }).click();
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
@@ -496,6 +541,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.reload();
     await listo();
     await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="carpetas"]').click();
     await p.locator('[data-f="otra"]').click();
     await p.locator('[data-f="ruta"]').fill("~/notas");
     await p.waitForTimeout(2600);
