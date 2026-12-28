@@ -37,6 +37,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 - **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
 - **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
+- **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
