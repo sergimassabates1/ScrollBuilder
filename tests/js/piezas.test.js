@@ -16,10 +16,11 @@ test("lo que cambió va primero sin perder el orden del servidor", () => {
   assert.deepEqual(ordenMetas(l).map((x) => x.t), [2, 4, 1, 3]);
 });
 
-test("un proyecto resume los suyos: la media de los que tienen dato, y vencido si alguno lo está", () => {
+test("un proyecto resume los suyos: lo que no tiene dato cuenta como 0, y vencido si alguno lo está", () => {
   const m = (hechas, total, extra) => ({ estado: "activo", hechas, total, ...extra });
   const c = conjunto([m(1, 2), m(0, 0), { estado: "logrado", hechas: 0, total: 0 }, { estado: "propuesto", hechas: 0, total: 5 }]);
-  assert.deepEqual([pctDe(c), c.vencido], [75, false]);
+  assert.deepEqual([pctDe(c), c.vencido], [50, false]);
+  assert.equal(pctDe(conjunto([{ estado: "logrado" }, m(0, 0), m(0, 0), m(0, 0)])), 25); // un 100 es que está todo
   assert.equal(conjunto([m(0, 0)]).total, 0); // sin dato no es un 0 %
   assert.equal(nivel(conjunto([m(1, 2, { vencido: true })])), "fuera");
 });

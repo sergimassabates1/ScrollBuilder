@@ -540,7 +540,7 @@
       const btnMas = PZ.verMas((abierto) => {
         abrirPost(v, abierto);
         if (!abierto && v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ block: "start" }); // al plegar no se pierde el sitio
-      });
+      }, "post");
       btnMas.classList.add("cj-post-mas");
       v.btnMas = btnMas;
       const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
@@ -1127,7 +1127,7 @@
       const { filas, sueltas } = P.partirDetalle(pseudo);
       const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
-      const mas = PZ.lamina([hnd, extra], { compacta: !feed || !!c.metas }); // con la foto de los objetivos encima, plegada del todo
+      const mas = PZ.lamina([hnd, extra], { compacta: !feed || !!c.metas, clave: `detalle-${p.id || k}` }); // con la foto de los objetivos encima, plegada del todo
       const medio = (p.medios || []).length ? medioDom({ medios: p.medios }, null).el : null;
       const toca = p.toca ? h("p", { class: "cj-gd-toca" }, `Solo la decides tú · ${p.toca}`) : null;
       const resp = h("div", { class: "cj-resp t-pregunta", role: "group", "aria-label": `Respuestas de la pregunta ${k + 1}` });

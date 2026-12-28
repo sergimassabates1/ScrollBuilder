@@ -112,6 +112,8 @@ def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> No
     for p in range(4):
         for k in range(4):
             datos = {"scope": f"p{p}", "horizon": "semana", "title": f"Objetivo {k} del {p}"}
+            if (p, k) == (3, 1):
+                datos["due"] = "2026-01-02"
             _objetivo(store, f"g{p}{k}", 30 if k else 1, order=k, **datos)
             tarea = {"title": "T", "scope": f"p{p}", "status": "frontier", "goal": f"g{p}{k}"}
             store.set("tasks", f"T-{p}{k}", tarea, None)
@@ -141,5 +143,6 @@ def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> No
     assert res["alto_foto"] <= 340
     assert res["opciones_a_la_vista"], res  # se puede contestar sin bajar
     # cerrar una tarea cambia el anillo y no pliega lo que se está leyendo ni quita el foco
-    assert res["tras_cambio"] == {"abierta": True, "foco": True}
-    assert res["chat"] == 1
+    assert res["tras_cambio"] == {"abierta": True, "post": False, "foco": True}
+    assert res["chat"] == 1 and res["chat_recargado"] == 1
+    assert res["vencidos"] == 1  # lo vencido se dice con palabras, no solo con el color

@@ -825,6 +825,7 @@
     const antes = S.bandeja ? firmaTablero() : null;
     S.bandeja = await api("/api/bandeja");
     S.sucioB = true;
+    for (const it of delChat(S.bandeja)) { const c = it.objetivos && S.chat.tarjetas.get(it.id); if (c && c.ponerObjetivos) c.ponerObjetivos(it.objetivos); }
     if (nodoB.isConnected) {
       if (escribiendo()) S.alSoltar.add(pintarBandeja);
       else pintarBandeja();

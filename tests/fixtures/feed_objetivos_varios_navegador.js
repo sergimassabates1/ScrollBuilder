@@ -33,12 +33,16 @@ const fs = require("fs");
   fs.writeFileSync(`${OUT}/varios-abierta.marca`, "1");
   await p.waitForFunction((t) => document.querySelector(".pz-metas").textContent !== t, antes, { timeout: 60000 });
   await p.waitForTimeout(300);
-  res.tras_cambio = await p.evaluate(() => ({ abierta: document.querySelector(".pz-metas").classList.contains("abierta"), foco: document.activeElement === document.querySelector(".pz-metas .pz-mas") }));
+  res.tras_cambio = await p.evaluate(() => ({ abierta: document.querySelector(".pz-metas").classList.contains("abierta"), post: document.querySelector(".cj-post").classList.contains("abierto"), foco: document.activeElement === document.querySelector(".pz-metas .pz-mas") }));
   await p.evaluate(() => window.BandejaExt.abrirSesion("s1"));
   await p.waitForSelector(".turno .pq-post");
   await p.waitForTimeout(400);
   res.chat = await p.locator(".turno .pq-post .pz-metas").count();
   await p.screenshot({ path: `${OUT}/varios-chat.png` });
+  await p.reload(); // la tarjeta se pinta antes de que lleguen los datos de la Bandeja
+  await p.waitForSelector(".turno .pq-post .pz-metas", { timeout: 15000 });
+  res.chat_recargado = await p.locator(".turno .pq-post .pz-metas").count();
+  res.vencidos = await p.$$eval(".turno .pz-linea small", (l) => l.filter((x) => x.textContent.startsWith("Vencido")).length);
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.error(e); process.exit(1); });

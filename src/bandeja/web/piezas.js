@@ -11,20 +11,25 @@
 
   // --- lo que no toca el DOM ---------------------------------------------------------------------------------------------
   const pctDe = (m) => (m.estado === "logrado" ? 100 : m.total > 0 ? Math.max(0, Math.min(100, Math.round((m.hechas / m.total) * 100))) : 0);
+  const vencida = (m) => m.estado === "activo" && !!m.vencido && pctDe(m) < 100;
   // El color dice el estado, como en «En directo»: bien, a medias, vencido o sin empezar.
   function nivel(m) {
     if (m.estado === "logrado") return "ok";
     if (m.estado === "fuera" || m.estado === "propuesto") return "";
     const v = pctDe(m);
-    if (m.vencido && v < 100) return "fuera";
+    if (vencida(m)) return "fuera";
     return v >= 80 ? "ok" : v > 0 ? "casi" : "";
   }
-  // Lo que cambió va primero; dentro de cada parte se respeta el orden del servidor (lo más importante, antes).
-  const ordenMetas = (metas) => [...metas.filter((m) => m.cambio), ...metas.filter((m) => !m.cambio)];
+  // Lo vencido va primero, después lo que cambió; dentro de cada parte se respeta el orden del servidor (lo más importante, antes).
+  const ordenMetas = (metas) => {
+    const parte = (m) => (vencida(m) ? 0 : m.cambio ? 1 : 2);
+    return [0, 1, 2].flatMap((n) => metas.filter((m) => parte(m) === n));
+  };
 
   // --- la lámina y su «Ver más» ------------------------------------------------------------------------------------------
-  function verMas(alAlternar) {
-    const b = h("button", { class: "pz-mas", type: "button", "aria-expanded": "false" }, "Ver más");
+  // `clave` dice qué despliega (única en su tarjeta): por ella lo encuentra `recordar`, aunque cambie de sitio.
+  function verMas(alAlternar, clave) {
+    const b = h("button", { class: "pz-mas", "data-mas": clave, type: "button", "aria-expanded": "false" }, "Ver más");
     b.poner = (abierto) => { b.setAttribute("aria-expanded", String(abierto)); b.textContent = abierto ? "Ver menos" : "Ver más"; };
     b.addEventListener("click", () => { const abierto = b.getAttribute("aria-expanded") !== "true"; b.poner(abierto); alAlternar(abierto); });
     return b;
@@ -40,11 +45,11 @@
   }
   // Una lámina que se mide sola: enseña el principio, se funde si le falta algo y se despliega en el sitio. `compacta`: plegada,
   // solo el enlace (donde no sobra alto). `fija`: siempre entera, sin «Ver más» (lo que hay que leer para decidir). Quien ajusta su propio alto (el post suelto del Feed) usa `marco` y `verMas`.
-  function lamina(partes, { compacta, fija, clase } = {}) {
+  function lamina(partes, { compacta, fija, clase, clave = "detalle" } = {}) {
     const dentro = partes.filter(Boolean);
     if (!dentro.length) return null;
     if (fija) return h("div", { class: `pz-lamina abierta${clase ? ` ${clase}` : ""}` }, ...dentro);
-    const btn = verMas((abierta) => { el.classList.toggle("abierta", abierta); if (!abierta) medir(); });
+    const btn = verMas((abierta) => { el.classList.toggle("abierta", abierta); if (!abierta) medir(); }, clave);
     const el = marco(dentro, btn, `propia${compacta ? " compacta" : ""}${clase ? ` ${clase}` : ""}`);
     function medir() {
       if (compacta || el.classList.contains("abierta") || !el.clientWidth) return;
@@ -65,14 +70,14 @@
   // Al rehacer una tarjeta porque cambió un dato, lo desplegado y el foco siguen donde estaban: `const poner = recordar(viejo)`
   // antes de quitarla y `poner(nuevo)` con la nueva ya en su sitio.
   function recordar(viejo) {
-    const SEL = "button.pz-mas";
-    const abiertos = [...viejo.querySelectorAll(SEL)].flatMap((b, i) => (b.getAttribute("aria-expanded") === "true" ? [i] : []));
+    const deClave = (raiz, clave) => raiz.querySelector(`button.pz-mas[data-mas="${CSS.escape(clave)}"]`);
+    const abiertos = [...viejo.querySelectorAll('button.pz-mas[aria-expanded="true"]')].map((b) => b.dataset.mas);
     const foco = viejo.contains(document.activeElement) ? document.activeElement : null;
-    const marca = foco && (foco.matches(SEL) ? SEL : foco.dataset.resp ? `[data-resp="${CSS.escape(foco.dataset.resp)}"]` : null);
+    const dato = foco && ["mas", "resp"].find((d) => foco.dataset[d]);
+    const marca = dato ? `[data-${dato}="${CSS.escape(foco.dataset[dato])}"]` : "";
     const lugar = marca ? [...viejo.querySelectorAll(marca)].indexOf(foco) : -1;
     return (nuevo) => {
-      const botones = nuevo.querySelectorAll(SEL);
-      for (const i of abiertos) if (botones[i] && botones[i].getAttribute("aria-expanded") !== "true") botones[i].click();
+      for (const clave of abiertos) { const b = deClave(nuevo, clave); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); }
       const e = lugar >= 0 ? nuevo.querySelectorAll(marca)[lugar] : null;
       if (e) e.focus({ preventScroll: true });
     };
@@ -106,6 +111,7 @@
   }
 
   function cambioDe(m, fecha) {
+    if (vencida(m)) return "Vencido";
     switch (m.cambio) {
       case "nuevo": return "Nuevo";
       case "propuesto": return "Por decidir";
@@ -125,11 +131,12 @@
       fuera ? /*tr*/`${fuera} fuera` : "",
     ].filter(Boolean).join(" · ");
   }
-  // Un proyecto entero como si fuera un objetivo: la media de los suyos que tienen dato.
+  // Un proyecto entero como si fuera un objetivo: la media de los suyos. Uno sin dato cuenta como 0 si otro lo tiene: un 100 es que está todo.
   function conjunto(metas) {
-    const con = metas.filter((m) => m.estado === "logrado" || (m.estado === "activo" && m.total > 0));
-    const media = con.length ? Math.round(con.reduce((a, m) => a + pctDe(m), 0) / con.length) : 0;
-    return { estado: "activo", hechas: media, total: con.length ? 100 : 0, vencido: metas.some((m) => m.vencido) };
+    const con = metas.filter((m) => m.estado === "logrado" || m.estado === "activo");
+    const hay = con.some((m) => m.estado === "logrado" || m.total > 0);
+    const media = hay ? Math.round(con.reduce((a, m) => a + pctDe(m), 0) / con.length) : 0;
+    return { estado: "activo", hechas: media, total: hay ? 100 : 0, vencido: metas.some(vencida) };
   }
   // Con un proyecto se ven sus primeros objetivos. Con varios, plegada, una línea por proyecto (su anillo y sus cambios en titulares)
   // para que la decisión quede a la vista; los objetivos salen con «Ver más».
@@ -148,7 +155,7 @@
       return h("li", { class: `pz-meta${!varios && k >= METAS_VISTA ? " pz-extra" : ""}`, "data-estado": m.estado },
         anilloDe(m),
         h("span", { class: "pz-meta-t" }, m.titulo),
-        cambio ? h("span", { class: `pz-cambio ${m.cambio}` }, cambio) : null);
+        cambio ? h("span", { class: `pz-cambio ${vencida(m) ? "vencido" : m.cambio}` }, cambio) : null);
     };
     const titulares = (ms) => {
       const con = ordenMetas(ms).filter((m) => cambioDe(m, fecha));
@@ -159,7 +166,7 @@
       varios ? linea(p) : null,
       h("header", { class: varios ? "pz-extra" : "" }, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))),
       h("ul", { class: varios ? "pz-extra" : "" }, ...ordenMetas(p.metas).map(fila)));
-    return lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas" });
+    return lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas", clave: "metas" });
   }
 
   const API = { pctDe, nivel, ordenMetas, conjunto, verMas, marco, lamina, recordar, tabla, estrella, opcion, anillo, metas };

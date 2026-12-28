@@ -352,7 +352,8 @@
   function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
     // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
-    const foto = objetivos && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así quedan los objetivos", ...objetivos }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null;
+    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así quedan los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null);
+    let foto = fotoDe(objetivos);
     const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1));
     const pasos = !hoja && bloques.length > 1;
     const deslizable = !!hoja || pasos;
@@ -530,7 +531,9 @@
     const imagenes = (lista) => bloques.forEach((b, i) => b.imagenes((lista || [])[i]));
     const sinImagenes = () => bloques.forEach((b) => b.sinImagenes());
 
-    return { el, marcar, caducar, imagenes, sinImagenes, estado: () => estado, slides, irA, indice: () => idx, bloques };
+    // Si la tarjeta se pintó antes de que llegaran los datos de la Bandeja (al recargar), la foto se añade sin rehacer lo marcado.
+    const ponerObjetivos = (o) => { if (foto || estado !== "pendiente" || !(foto = fotoDe(o))) return; (indicador || slides).before(foto); };
+    return { el, marcar, caducar, ponerObjetivos, imagenes, sinImagenes, estado: () => estado, slides, irA, indice: () => idx, bloques };
   }
 
   // ¿Alguna pregunta trae contexto para decidir? Solo esas tienen fila corta y hoja en el móvil.

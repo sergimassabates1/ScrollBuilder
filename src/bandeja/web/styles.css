@@ -2558,7 +2558,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .pz-lamina.corta:not(.abierta)>.pz-mas{position:absolute;inset:auto 0 0;padding:var(--e4) var(--e3) var(--e2);text-align:left;background:linear-gradient(transparent,var(--bg) 50%)}
 .pz-lamina.compacta:not(.abierta){padding:var(--e2) var(--e3)}
 .pz-lamina.compacta:not(.abierta)>:not(.pz-mas),.pz-lamina:not(.abierta) .pz-extra{display:none}
-button.pz-mas,.cj button.pz-mas{position:relative;align-self:flex-start;min-height:24px;padding:0;border:0;background:none;font:500 var(--letra-2) var(--font);color:color-mix(in srgb,var(--accent) 85%,var(--text));cursor:pointer}
+button.pz-mas,.cj button.pz-mas,.cj-juego button.pz-mas{position:relative;align-self:flex-start;min-height:24px;padding:0;border:0;background:none;font:500 var(--letra-2) var(--font);color:color-mix(in srgb,var(--accent) 85%,var(--text));cursor:pointer}
 button.pz-mas::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
 button.pz-mas[hidden]{display:none}
 @media (hover:hover){button.pz-mas:hover{text-decoration:underline;text-underline-offset:3px}}
@@ -2600,8 +2600,10 @@ button.pz-mas[hidden]{display:none}
 .pz-anillo .arco{stroke:var(--faint);stroke-linecap:round}
 .pz-anillo.ok .arco{stroke:var(--ok)}
 .pz-anillo.casi .arco{stroke:var(--s-prog)}
-.pz-anillo.fuera .arco{stroke:var(--urgent)}
+.pz-anillo.fuera :is(.riel,.arco){stroke:var(--urgent)}
+.pz-anillo.fuera .riel{opacity:.4}
 .pz-anillo b{position:absolute;inset:0;display:grid;place-items:center;font:600 var(--letra-1)/1 var(--font);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--text)}
 .pz-cambio{flex:none;padding:2px var(--e2);border:1px solid var(--line);border-radius:var(--radio-pildora);font-size:var(--letra-1);line-height:1.4;color:var(--muted);white-space:nowrap}
 .pz-cambio.nuevo,.pz-cambio.propuesto{color:var(--text)}
 .pz-cambio.logrado{color:var(--ok-texto)}
+.pz-cambio.vencido{color:var(--peligro-texto)}
