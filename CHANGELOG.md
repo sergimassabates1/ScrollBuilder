@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+<<<<<<< HEAD
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
 ### La bienvenida, al instalar
@@ -12,6 +13,13 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **La bienvenida, nueva.** Una cosa por pantalla y con el estilo del resto de la app. **Ahora busca sola al abrirse** tus agentes y tus proyectos, sin salir de tu ordenador; a Claude no se envía nada hasta que pulsas «Analizar». La marca de tu proyecto sale enseguida, mientras Claude prepara los objetivos, y siempre puedes volver atrás.
 - **Si tu proyecto no tiene logo, Claude te dibuja uno** con sus colores, y puedes pedir otro. Gasta un poco más de tu plan.
 - **Lo que gasta el análisis cuenta en el consumo de ese proyecto** y respeta su límite semanal.
+=======
+- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
+- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
+- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
+- **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
+- **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
+>>>>>>> origin/main
 - **La lista para elegir proyecto se lee y se ve mejor:** el texto del buscador y la ruta de la fila señalada tienen más contraste, y «Siguiente ›» conserva el anillo de foco en la última página.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 
@@ -25,9 +33,15 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin. Ahora sale destacado, también cuenta como «a medias» lo dibujado o hecho solo con el teclado, y el plugin ya no dice que tienes arriba un enlace o una descarga que no se ofrece.
+<<<<<<< HEAD
 - **El chat de debajo de un plugin tampoco lo sigue su sustituto:** si cambias un plugin por otro con el mismo identificador, el nuevo empieza con el chat vacío. La conversación anterior sigue en Chat (y vuelve abajo si vuelves al de antes); actualizar un plugin la conserva.
 - **Aviso de privacidad en inglés:** con la app en inglés, «Privacy» en los plugins abre `docs/privacy.md`, con lo mismo que el español.
 
+=======
+- **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.
+- **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
+>>>>>>> origin/main
 ### Revisa al actualizar
 
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
