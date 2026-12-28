@@ -362,7 +362,7 @@ def test_tools_list_ofrece_mostrar() -> None:
     r = mcp_bandeja.responder({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r is not None
     nombres = [t["name"] for t in r["result"]["tools"]]
-    assert nombres == ["preguntar", "mostrar", "pedir_permiso", "bloqueo_pc"]
+    assert nombres == ["preguntar", "mostrar", "pedir_permiso", "bloqueo_pc", "crear_proyecto"]
     tool = r["result"]["tools"][1]
     assert set(tool["inputSchema"]["properties"]) == {
         "ruta",

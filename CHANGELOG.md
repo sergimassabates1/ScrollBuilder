@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Pídele un proyecto a Claude desde cualquier chat,** también sin proyecto: «crea un proyecto para…», con su nombre, lo que quieres que haga y, si quieres, un repo de GitHub que ya tengas y un límite en % de la semana. Crea la carpeta (o clona el repo), pone el límite, empieza la primera conversación con tu encargo y te deja el enlace. Si ese chat sin proyecto ha leído webs, archivos o tareas, antes te enseña el encargo entero y espera a que pulses «Crear proyecto». Con Claude; Codex y OpenCode, todavía no.
 - **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo que te toca hacer en tu ordenador llega al Feed aunque Claude solo lo escriba en el chat.** Si en un proyecto acaba con «Pega esto en tu terminal» o «Falta un paso tuyo» sin su tarjeta, sale como «Acción en tu PC», con el comando para copiar si es uno solo o, si son varios, un aviso para abrir la conversación. Reconoce las frases más corrientes, no todas. Y la imagen que te enseñó en el mismo mensaje tiene su propia carta: resolver una no quita la otra.
