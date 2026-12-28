@@ -22,6 +22,8 @@ Enséñale en pocas líneas lo que hay y señala lo raro: fechas pasadas, algo s
 ## 3. Propón los cambios
 Una lista corta: **sigue**, **logrado**, **lo dejamos** y **nuevo**. Cada objetivo nuevo dice cómo se sabrá que está hecho (un número o un hecho que se pueda ver) y para cuándo. Pocos: mejor uno o dos por semana que diez. «Trabajar en la web» no es un objetivo; «que 3 personas la prueben antes del día 20» sí.
 
+Si tienes la herramienta `preguntar`, pide ahí el sí a la lista y pon `objetivos: true` en la primera pregunta: la tarjeta enseña la foto de cómo están los objetivos y lo que ha cambiado esta semana. No repitas esos datos en el texto.
+
 ## 4. Aplica solo lo que acepte
 Pide un sí claro a la lista. Sin él no cambies nada. En una tarea automática, o si no está la persona, deja la propuesta escrita y para ahí.
 
