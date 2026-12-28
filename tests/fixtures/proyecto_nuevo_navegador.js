@@ -69,6 +69,27 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     console.log(JSON.stringify(out));
     return;
   }
+  if (modo === "pendiente") { // escrito sin enviar, y Claude que no contesta
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.fill(".pn-texto", "y mil suscriptores");
+    await p.click(".pn-crear"); // primero se envía
+    await p.waitForSelector(".pn-fallo");
+    out.antes = { creado: !(await p.locator(".pn").count()), dicho: await p.locator(".pn-dicho").innerText(), caja: await p.inputValue(".pn-texto") };
+    out.cabe = await cabe('[data-f="reintentar"]');
+    out.crear = await p.locator('[data-f="crear"]').count();
+    await foto("2g-sin-leer");
+    await p.click('[data-f="sin"]');
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Faro" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await p.click(".c-proy-nuevo");
+    await p.waitForSelector(".pn-texto");
+    out.siguiente = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "medias") { // se crea el proyecto y falla algo de lo de después
     await enviar("Taller Norte, bicis");
     await p.waitForSelector(".pn-nombre");
@@ -169,7 +190,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   // Un fallo de Claude se dice y se reintenta.
   await enviar(es ? "y que se pueda reservar" : "and people can book");
   await p.waitForSelector(".pn-fallo");
-  out.fallo = await p.locator(".pn-fallo p").innerText();
+  out.fallo = await p.locator(".pn-fallo p:not(.pn-dicho)").innerText();
   out.cabeFallo = await cabe(".pn-crear");
   await foto("2c-fallo");
   await p.click('[data-f="reintentar"]');

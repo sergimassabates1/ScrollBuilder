@@ -181,3 +181,25 @@ def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anc
     assert res["conTexto"]["micro"] != res["acento"] and res["conTexto"]["enviar"]
     assert res["dictado"] == "Hola, equipo. seguimos"
     assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]
+
+
+def test_nada_sin_leer_o_sin_enviar_se_pierde_al_crear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    ficha = leido(nombre="Faro", idea="Un boletín", colores=COLORES)
+    # El primero se lee; lo segundo (escrito sin enviar) falla por dos veces.
+    modelo = Modelo(store, [ficha, None, None])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=["375", "light", "es", "pendiente"],
+        )
+    assert res["errores"] == []
+    assert res["antes"] == {"creado": False, "dicho": "y mil suscriptores", "caja": ""}
+    assert res["cabe"] and res["crear"] == 0
+    assert res["elegido"] == "Faro" and res["siguiente"] == ""
+    assert store.list(objetivos.COLECCION) == []

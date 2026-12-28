@@ -10,6 +10,7 @@ from starlette.testclient import TestClient
 from test_proyecto_nuevo import Equipo, casa
 
 from bandeja.config import cargar_config
+from bandeja.extensiones import ErrorHttp
 from bandeja.proyecto_nuevo import hablado
 from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.runner import Runner
@@ -301,3 +302,26 @@ def test_lo_personal_lleva_un_solo_color(casa: Path) -> None:
     assert r.status_code == 200, r.text
     identidad = equipo.store.get("scopes", "huerto")
     assert identidad and identidad["data"]["identidad"]["colores"] == ["#223344"]
+
+
+def test_con_algo_sin_leer_no_se_crea_sin_decirlo(casa: Path) -> None:
+    equipo, motor, _ = _motor(casa, leido(nombre="Faro", idea="Un boletín"), None)
+    _contar(motor, "Faro, un boletín")
+    visto = _contar(motor, "y quiero mil suscriptores en junio")
+    assert visto["estado"] == "fallo" and "mil suscriptores" in visto["porLeer"]
+    crear = "/api/proyecto-nuevo/crear"
+    r = equipo.web.post(crear, json={}, headers=equipo.csrf)
+    assert r.status_code == 409 and r.json()["error"] == "pendiente", r.text
+    assert motor.leer() == visto and not (casa / "Faro").exists()
+    r = equipo.web.post(crear, json={"sinLoPendiente": True}, headers=equipo.csrf)
+    assert r.status_code == 200, r.text
+    assert (casa / "Faro").is_dir() and motor.leer() is None
+
+
+def test_mientras_se_crea_no_entra_nada_que_luego_se_pierda(casa: Path) -> None:
+    _, motor, _ = _motor(casa, leido(nombre="Faro", idea="Un boletín"))
+    _contar(motor, "Faro")
+    with motor._candado:
+        for intento in (lambda: motor.contar("otra cosa"), lambda: motor.cambiar({"idea": "x"})):
+            with pytest.raises(ErrorHttp):
+                intento()

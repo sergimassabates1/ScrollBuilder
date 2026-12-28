@@ -253,6 +253,7 @@ class Borrador:
         )
         pregunta = d["pregunta"]
         return {
+            "id": d["id"],
             "estado": d["estado"],
             "motivo": d["motivo"],
             "leido": d["leido"],
@@ -278,6 +279,8 @@ class Borrador:
         limpio = _una_linea(texto, TEXTO_MAX)
         if not limpio:
             raise ValueError(i18n.t("Cuenta algo primero."))
+
+        self._libre()
 
         def apuntar(d: dict[str, Any]) -> None:
             d["porLeer"].append({"texto": limpio, "pregunta": d["pregunta"]})
@@ -442,6 +445,7 @@ class Borrador:
         """Lo que la persona corrige tocando."""
         if not isinstance(cambios, dict) or self._doc() is None:
             raise ValueError(i18n.t("no hay nada que cambiar"))
+        self._libre()
         ficha: dict[str, Any] = {}
         otros: dict[str, Any] = {}
         for campo, valor in cambios.items():
@@ -495,12 +499,23 @@ class Borrador:
 
     # --- crear: lo único que la persona pide con su botón ---------------------------------------
 
-    def crear(self) -> dict[str, Any]:
-        """El proyecto, sus objetivos y sus colores. Se puede repetir si algo falla a medias."""
+    def _libre(self) -> None:
+        """Mientras se crea no entra nada más: se perdería al cerrar el borrador."""
+        if self._candado.locked():
+            detalle = i18n.t("Se está creando el proyecto. Envíalo después.")
+            raise ErrorHttp(409, {"error": "creando", "detalle": detalle})
+
+    def crear(self, sin_lo_pendiente: bool = False) -> dict[str, Any]:
+        """El proyecto, sus objetivos y sus colores. Se puede repetir si algo falla a medias.
+
+        Con algo contado sin leer no se crea, salvo que la persona diga «Crear sin esto»."""
         with self._candado:
             d = self._doc()
             if d is None:
                 raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
+            if d["porLeer"] and not sin_lo_pendiente:
+                detalle = i18n.t("Queda algo de lo que has contado sin leer.")
+                raise ErrorHttp(409, {"error": "pendiente", "detalle": detalle})
             publico = self._publico(d)
             f = d["ficha"]
             if publico["falta"]:

@@ -64,8 +64,9 @@ def rutas(
 
     @protegido(True)
     async def crear(request: Request) -> Response:
+        sin = (await leer_json(request)).get("sinLoPendiente") is True
         try:
-            hecho = await asyncio.to_thread(motor.crear)
+            hecho = await asyncio.to_thread(motor.crear, sin)
         except proyectos.YaAnadida as e:
             cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
             raise ErrorHttp(400, cuerpo) from None

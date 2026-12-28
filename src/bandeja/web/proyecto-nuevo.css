@@ -45,7 +45,6 @@
 .pn-giro{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%}
 .pn-dicho{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;color:var(--muted);overflow-wrap:anywhere}
 .pn-fallo{display:flex;flex-direction:column;align-items:inherit;gap:var(--e2)}
-.pn-fallo .btn{min-height:44px;justify-content:center;font-size:var(--letra-2)}
 .pn-error{color:var(--peligro-texto);font-weight:600;text-align:center;overflow-wrap:anywhere}
 
 /* Abajo: la caja de dictado, la carpeta y el botón. */
@@ -70,6 +69,7 @@
 .pn-elegir{min-height:44px;justify-content:center;font-size:var(--letra-2)}
 .pn-crear{width:100%;min-height:48px;justify-content:center;font-size:var(--letra-3);font-weight:600}
 .pn-bajo .pn-crear{margin-top:var(--e1)}
+.pn-bajo .pn-sin{font-size:var(--letra-2);font-weight:500}
 
 /* La hoja de la carpeta. */
 .pn-hoja{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--e2);width:100%;max-width:560px;margin:0 auto;padding:0 var(--e4) max(var(--e3),env(safe-area-inset-bottom,0px))}

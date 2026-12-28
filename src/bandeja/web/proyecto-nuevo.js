@@ -9,6 +9,7 @@
   const CONSULTA_MS = 700;
   const ESPERA_MS = 20000;
   let V = null; // lo abierto; null si no está en pantalla
+  let tanda = 0; // cambia al crear o descartar
 
   const leerLocal = (k) => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
   const guardarLocal = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) { /* sin almacenamiento */ } };
@@ -28,7 +29,7 @@
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, confirmar: false, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -117,6 +118,15 @@
     vigilar();
   }
 
+  // Lo escrito sin enviar es de este proyecto: creado o descartado, no vuelve en el siguiente.
+  function olvidarEscrito() {
+    tanda += 1; // un dictado que llegue tarde a la caja de antes ya no se guarda
+    V.compositor.tanda = tanda;
+    V.compositor.ta.value = "";
+    guardarLocal(ESCRITO, "");
+    V.compositor.ajustar();
+  }
+
   async function accion(ruta, cuerpo) {
     const mia = V;
     try {
@@ -126,6 +136,7 @@
       V.error = "";
     } catch (e) {
       if (V !== mia) return false;
+      V.fallos += 1;
       V.error = motivoDe(e);
       pintar();
       return false;
@@ -134,26 +145,45 @@
     vigilar();
     return true;
   }
-  const cambiar = (cambios) => accion("/api/proyecto-nuevo/cambiar", { cambios });
-
-  async function crear() {
+  // Los cambios salen de uno en uno: «Crear» espera al último.
+  const cambiar = (cambios) => {
     const mia = V;
+    V.cambios = V.cambios.then(() => (V === mia ? accion("/api/proyecto-nuevo/cambiar", { cambios }) : null));
+    return V.cambios;
+  };
+
+  async function crear(sinLoPendiente) {
+    const mia = V, { ta, voz } = V.compositor;
     if (V.ocupado) return;
+    if (V.editando && document.activeElement) document.activeElement.blur(); // lo que se está corrigiendo cuenta
     V.ocupado = /*id*/"crear";
     V.error = "";
     pintar();
+    const fallos = V.fallos;
+    await V.cambios;
+    if (V !== mia) return;
+    // Si un cambio no entró, no se crea con lo de antes. Lo escrito sin enviar se envía, y se ve antes de crear.
+    if (V.fallos !== fallos || voz.activo() || ta.value.trim()) {
+      V.ocupado = "";
+      if (V.fallos === fallos) await enviar();
+      else pintar();
+      return;
+    }
     let r;
     try {
-      r = await api("/api/proyecto-nuevo/crear", { metodo: "POST", cuerpo: {}, limiteMs: ESPERA_MS * 3 });
+      r = await api("/api/proyecto-nuevo/crear", { metodo: "POST", cuerpo: { sinLoPendiente: !!sinLoPendiente }, limiteMs: ESPERA_MS * 3 });
     } catch (e) {
       if (V !== mia) return;
       V.ocupado = "";
+      if (e.status === 409) await cargar(); // otra pestaña cambió algo: se enseña
+      if (V !== mia) return;
       V.error = motivoDe(e);
       pintar();
       return;
     }
     if (V !== mia) return;
     V.ocupado = "";
+    olvidarEscrito();
     // Creado, pero algo de lo de después no entró: se dice antes de irse.
     if (r.faltan.length) { V.hecho = r; V.b = null; pintar(); return; }
     await irAlProyecto(r);
@@ -184,9 +214,8 @@
     if (!V.confirmar) { V.confirmar = true; pintar(); return; }
     V.confirmar = false;
     V.editando = null;
-    V.compositor.ta.value = "";
-    guardarLocal(ESCRITO, "");
-    V.compositor.ajustar();
+    if (V.compositor.voz.activo()) await V.compositor.voz.acabar();
+    olvidarEscrito();
     if (await accion("/api/proyecto-nuevo/descartar", {})) V.compositor.ta.focus();
   }
 
@@ -222,7 +251,8 @@
       ta.style.height = "auto";
       ta.style.height = `${ta.scrollHeight}px`;
     };
-    ta.addEventListener("input", () => { guardarLocal(ESCRITO, ta.value); ajustar(); });
+    const mio = { tanda };
+    ta.addEventListener("input", () => { if (mio.tanda === tanda) guardarLocal(ESCRITO, ta.value); ajustar(); });
     // Como en el chat: Enter envía; en el móvil es salto de línea y se envía con el botón.
     ta.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229 || ev.shiftKey || ev.altKey) return;
@@ -231,12 +261,14 @@
       if (!ev.repeat) form.requestSubmit();
     });
     requestAnimationFrame(ajustar);
-    return { form, ta, voz, ajustar };
+    return Object.assign(mio, { form, ta, voz, ajustar });
   }
 
   // --- pintar ----------------------------------------------------------------------------------
 
   const giro = (texto) => h("p", { class: "pn-estado", role: "status" }, h("span", { class: "pn-giro", "aria-hidden": "true" }), texto);
+
+  const sinLeer = () => !!(V.b && V.b.estado === "fallo" && V.b.porLeer);
 
   // Qué está pasando con lo contado: leyéndose o con un fallo que se puede reintentar.
   function estado() {
@@ -245,8 +277,7 @@
     if (b.estado === "pensando") return [giro("Entendiendo lo que has contado…"), b.porLeer && !b.leido ? h("p", { class: "pn-dicho" }, b.porLeer) : null];
     if (b.estado !== "fallo") return [];
     return [h("div", { class: "pn-fallo", role: "alert" }, h("p", {}, FALLOS[b.motivo] || FALLOS.no_responde),
-      h("button", { class: "btn", type: "button", "data-f": /*id*/"reintentar", onclick: () => accion("/api/proyecto-nuevo/reintentar", {}) }, "Reintentar")),
-    b.porLeer && !b.leido ? h("p", { class: "pn-dicho" }, b.porLeer) : null];
+      b.porLeer ? h("p", { class: "pn-dicho" }, b.porLeer) : null)];
   }
 
   const pregunta = () => [
@@ -354,13 +385,20 @@
     return [h("span", { class: "pn-c-frase" }, frase), ...(nombre ? [h("span", { class: "pn-c-nombre" }, nombre), h("span", {}, "”")] : [])];
   }
 
+  const reintentar = () => h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar", onclick: () => accion("/api/proyecto-nuevo/reintentar", {}) }, "Reintentar");
+
   // Debajo de la caja: la carpeta, lo que falte y el botón.
   function pie() {
     const b = V.b;
     if (V.hecho) return [h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"abrir", onclick: () => irAlProyecto(V.hecho) }, "Abrir el proyecto")];
     const error = V.error ? h("p", { class: "pn-error", role: "alert" }, V.error) : null;
-    if (!b || !b.leido) return [error];
+    if (!b || !b.leido) return [error, sinLeer() ? reintentar() : null];
     const f = b.ficha;
+    if (sinLeer()) {
+      return [error,
+        b.falta ? null : h("button", { class: "btn pn-crear pn-sin", type: "button", "data-f": /*id*/"sin", onclick: () => crear(true), disabled: V.ocupado === /*id*/"crear" }, "Crear sin esto"),
+        reintentar()];
+    }
     let carpeta;
     if (f.origen === /*id*/"cero") {
       carpeta = h("button", { class: "pn-enlace pn-carpeta", type: "button", "data-f": /*id*/"carpeta", onclick: () => abrirHoja(/*id*/"madre") }, ...destino(b.madreCorta, f.nombre));
@@ -371,8 +409,8 @@
     }
     const falta = { nombre: "Falta el nombre.", idea: "Falta contar de qué va.", carpeta: "Falta elegir su carpeta." }[b.falta];
     // SB-623 y SB-627: aquí el botón principal pasa a ser «Crear logo y marca» y «Crear proyecto» va al final.
-    const crearlo = h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"crear", onclick: crear,
-      disabled: !!b.falta || V.ocupado === /*id*/"crear" || b.estado === "pensando" }, V.ocupado === /*id*/"crear" ? "Creando…" : "Crear proyecto");
+    const crearlo = h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"crear", onclick: () => crear(),
+      disabled: !!b.falta || V.ocupado === /*id*/"crear" || !!b.porLeer || b.estado === "pensando" }, V.ocupado === /*id*/"crear" ? "Creando…" : "Crear proyecto");
     return [carpeta, error, falta ? h("p", { class: "pn-nota", role: "status" }, falta) : null, crearlo];
   }
 
