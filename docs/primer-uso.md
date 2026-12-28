@@ -1,6 +1,6 @@
 # Primer uso, proyectos y móvil
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](primer-uso.en.md)
 
 ## Empezar en el móvil
 
