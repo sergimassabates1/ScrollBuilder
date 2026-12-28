@@ -6,7 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
-- **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
+- **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin. Ahora sale destacado, también cuenta como «a medias» lo dibujado o hecho solo con el teclado, y el plugin ya no dice que tienes arriba un enlace o una descarga que no se ofrece.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 ### Revisa al actualizar
 
