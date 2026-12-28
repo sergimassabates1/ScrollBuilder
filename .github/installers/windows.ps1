@@ -2,7 +2,8 @@
 $ErrorActionPreference = 'Continue'
 $env:WSL_UTF8 = '1'
 New-Item -ItemType Directory -Force proof | Out-Null
-$dir = "$env:LOCALAPPDATA\ScrollBuilder"
+# As the folder of a Windows user with an accent, a space and an apostrophe in the name.
+$dir = "$env:LOCALAPPDATA\José O'Brien\ScrollBuilder"
 $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scroll Builder.lnk"
 function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; "ok: $what" | Tee-Object -Append proof\steps.txt }
 function Shot($name) {
@@ -21,7 +22,8 @@ $seen = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfil
 "32-bit PowerShell finds wsl.exe: $seen" | Tee-Object -Append proof\steps.txt
 
 # Not `-Wait`: it would also wait for the window the installer opens.
-(Start-Process dist\ScrollBuilder-Setup.exe -ArgumentList '/S' -PassThru).WaitForExit()
+# `/D=` goes last and without quotes, even with spaces: that is how NSIS reads it.
+(Start-Process dist\ScrollBuilder-Setup.exe -ArgumentList "/S /D=$dir" -PassThru).WaitForExit()
 Check (Test-Path "$dir\setup.ps1") 'files copied'
 Check (Test-Path $lnk) 'Start menu entry'
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
@@ -44,7 +46,7 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object Com
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 wsl.exe --terminate Ubuntu
 Start-Sleep 5
-InUbuntu "sleep 5; export XDG_RUNTIME_DIR=/run/user/`$(id -u) PATH=`$HOME/.local/bin:`$PATH; printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir"
+InUbuntu "sleep 5; export PATH=`$HOME/.local/bin:`$PATH; printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir"
 Check ($LASTEXITCODE -eq 0) 'account created'
 
 # Nobody has an Ubuntu window open now: WSL would switch the app off in seconds if it did not keep

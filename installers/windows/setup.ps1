@@ -2,6 +2,8 @@
 # is missing, then runs the guided setup inside it. Running it again continues where it left off.
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'   # without it, `wsl -l` answers in UTF-16 and nothing matches
+# What Ubuntu answers is UTF-8. Without this, a Windows user name with accents arrives broken.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $url = 'http://127.0.0.1:8790'
 # What this script says, to read it back if something fails. What is typed inside Ubuntu (user,
