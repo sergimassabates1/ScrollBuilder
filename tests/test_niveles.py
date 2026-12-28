@@ -12,16 +12,25 @@ AHORA = datetime(2026, 12, 27, 12, tzinfo=UTC)
 
 
 def _grupos() -> list[dict[str, Any]]:
-    def fichas(*refs: str, tope: str = "max") -> list[dict[str, Any]]:
-        return [modelos_web._ficha(r, r, "", ("low", "high", tope)) for r in refs]
+    def fichas(
+        *refs: str, tope: str = "max", medio: tuple[str, ...] = ("medium",)
+    ) -> list[dict[str, Any]]:
+        return [modelos_web._ficha(r, r, "", ("low", *medio, "high", tope)) for r in refs]
 
     go = ("kimi-k3.2-flash", "deepseek-v4.1-flash", "gemini-4-argon", "minimax-m4")
     gratis = ("opencode/deepseek-v4.1-flash-free", "opencode/muse-ember-1.1-free")
     codex = ("codex/gpt-6.3-astra", "codex/gpt-6.2-astra", "codex/gpt-6.2-sol", "codex/gpt-6-luna")
     return [
-        modelos_web._grupo("claude", "suscripcion", fichas(*modelos.MODELOS), nombre="Claude"),
+        modelos_web._grupo(
+            "claude",
+            "suscripcion",
+            fichas(*modelos.MODELOS, medio=("medium", "xhigh")),
+            nombre="Claude",
+        ),
         modelos_web._grupo("codex", "suscripcion", fichas(*codex, tope="xhigh"), nombre="Codex"),
-        modelos_web._grupo("opencode-go", "suscripcion", fichas(*(f"opencode-go/{m}" for m in go))),
+        modelos_web._grupo(
+            "opencode-go", "suscripcion", fichas(*(f"opencode-go/{m}" for m in go), medio=())
+        ),
         modelos_web._grupo("opencode", "api", fichas(*gratis)),
     ]
 
@@ -44,19 +53,30 @@ def _refs(nivel: dict[str, Any]) -> list[str]:
 
 def test_cada_nivel_lleva_el_modelo_equivalente_de_cada_suscripcion() -> None:
     n = _niveles()
-    assert list(n) == ["minimo", "rapido", "medio", "alto", "maximo"]
-    assert set(_refs(n["minimo"])) == {"haiku", "codex/gpt-6-luna"}
+    assert list(n) == ["basico", "minimo", "rapido", "medio", "alto", "maximo"]
+    baratos = {"haiku", "codex/gpt-6-luna"}
+    assert {(o["ref"], o["esfuerzo"]) for o in n["basico"]["opciones"]} == {
+        (r, "low") for r in baratos
+    }
+    # Sin uno por encima de Haiku y Luna, Mínimo es el mismo modelo pensando más.
+    assert {(o["ref"], o["esfuerzo"]) for o in n["minimo"]["opciones"]} == {
+        (r, "medium") for r in baratos
+    }
     # Claude y Codex no tienen uno intermedio: Sonnet y Sol, pensando poco.
     assert {(o["ref"], o["esfuerzo"]) for o in n["rapido"]["opciones"]} == {
         ("sonnet", "low"),
         ("codex/gpt-6.2-sol", "low"),
-        ("opencode-go/deepseek-v4.1-flash", ""),
+        ("opencode-go/deepseek-v4.1-flash", "low"),
     }
     # Astra 6.2 tiene la nota de Sol, pero gasta cuatro veces más: no es equivalente.
     medio = {"sonnet", "codex/gpt-6.2-sol", "opencode-go/kimi-k3.2-flash"}
     assert set(_refs(n["medio"])) == medio
     assert set(_refs(n["alto"])) == {"opus", "codex/gpt-6.3-astra"}  # Go no llega
-    assert {o["esfuerzo"] for o in n["maximo"]["opciones"]} == {"max", "xhigh"}
+    assert {o["esfuerzo"] for o in n["maximo"]["opciones"]} == {"xhigh"}
+    # El que no admite «medium» se queda en el mayor por debajo, sin pasarse.
+    assert {o["ref"]: o["esfuerzo"] for o in n["medio"]["opciones"]}[
+        "opencode-go/kimi-k3.2-flash"
+    ] == "low"
     assert n["rapido"]["gratis"]["ref"] == "opencode/deepseek-v4.1-flash-free"
     assert n["maximo"]["gratis"] is None
 

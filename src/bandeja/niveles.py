@@ -1,4 +1,4 @@
-"""Elegir por nivel (de Mínimo a Máximo) y no por modelo.
+"""Elegir por nivel (de Básico a Máximo) y no por modelo.
 
 En cada nivel entra, como mucho, un modelo de cada suscripción: los que hacen un trabajo parecido
 son intercambiables, y gana la suscripción con más cuota libre para lo que le queda de plazo. Todo
@@ -17,17 +17,28 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from bandeja import i18n, uso
+from bandeja import i18n, opencode, uso
 
 # (id, nombre, para qué, nota mínima, nota tope, gasto máximo frente a Sonnet, esfuerzo).
-# Esfuerzo "tope": el mismo modelo que en Alto, pensando todo lo que admite.
+# El esfuerzo es el que se pide: si el modelo no lo admite, el mayor que no lo pase.
 NIVELES: tuple[tuple[str, str, str, float, float, float, str], ...] = (
-    ("minimo", "Mínimo", "Para lo mecánico: resumir, ordenar, buscar", 1500, 1650, 0.4, ""),
-    ("rapido", "Rápido", "Para cambios pequeños y dudas rápidas", 1650, 1720, 0.6, ""),
-    ("medio", "Medio", "Para el día a día", 1720, 1800, 2.0, ""),
-    ("alto", "Alto", "Para lo difícil: arquitectura, fallos raros", 1800, 1e9, 1e9, ""),
-    ("maximo", "Máximo", "Lo mejor que hay, pensando a fondo. Gasta mucho", 1800, 1e9, 1e9, "tope"),
+    ("basico", "Básico", "Para tareas muy simples: lo más barato", 1500, 1600, 0.4, "low"),
+    ("minimo", "Mínimo", "Para lo mecánico: resumir, ordenar, buscar", 1600, 1650, 0.4, "medium"),
+    ("rapido", "Rápido", "Para cambios pequeños y dudas rápidas", 1650, 1720, 0.6, "low"),
+    ("medio", "Medio", "Para el día a día", 1720, 1800, 2.0, "medium"),
+    ("alto", "Alto", "Para lo difícil: arquitectura, fallos raros", 1800, 1e9, 1e9, "high"),
+    (
+        "maximo",
+        "Máximo",
+        "Lo mejor que hay, pensando a fondo. Gasta mucho",
+        1800,
+        1e9,
+        1e9,
+        "xhigh",
+    ),
 )
+# Quien no tiene un modelo en el nivel usa el de este otro, con el esfuerzo del nivel.
+PRESTADO = {"minimo": "basico", "rapido": "medio"}
 # De quién es cada modelo, por cómo empieza su nombre: el logo que lleva en la web.
 MARCAS = {
     "opus": "claude", "sonnet": "claude", "haiku": "claude", "fable": "claude", "claude": "claude",
@@ -102,17 +113,23 @@ def _caben(fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]) -> list[
     return sorted(caben, key=lambda m: (-m["calidad"], m["gasto"]))
 
 
+def _esfuerzo(m: Mapping[str, Any], pedido: str) -> str:
+    """El mayor que admite sin pasar del pedido; si todos lo pasan, el menor ("" si no deja)."""
+    admite = [e for e in opencode.ESFUERZOS if e in (m.get("esfuerzos") or [])]
+    hasta = opencode.ESFUERZOS[: opencode.ESFUERZOS.index(pedido) + 1]
+    return next((e for e in reversed(admite) if e in hasta), admite[0] if admite else "")
+
+
 def _elegido(
     fichas: Sequence[Mapping[str, Any]], nivel: tuple[Any, ...]
 ) -> tuple[Mapping[str, Any], str] | None:
     """El modelo de una suscripción en un nivel y con qué esfuerzo ("" es el de siempre)."""
     if caben := _caben(fichas, nivel):
-        niveles = caben[0].get("esfuerzos") or []
-        return caben[0], niveles[-1] if nivel[6] and niveles else ""
-    if nivel[0] == "rapido":  # quien no tiene uno intermedio: el de Medio, pensando poco
-        medio = _caben(fichas, next(n for n in NIVELES if n[0] == "medio"))
-        if medio and "low" in (medio[0].get("esfuerzos") or []):
-            return medio[0], "low"
+        return caben[0], _esfuerzo(caben[0], nivel[6])
+    if nivel[0] in PRESTADO:  # p. ej. Rápido sin intermedio: el de Medio, pensando poco
+        otro = _caben(fichas, next(n for n in NIVELES if n[0] == PRESTADO[nivel[0]]))
+        if otro and nivel[6] in (otro[0].get("esfuerzos") or []):
+            return otro[0], nivel[6]
     return None
 
 
@@ -203,7 +220,7 @@ def calcular(
                 "nombre": i18n.t(nivel[1]),
                 "para": i18n.t(nivel[2]),
                 "opciones": opciones,
-                "gratis": None if nivel[6] else _gratis(grupos, nivel),
+                "gratis": None if nivel[0] == "maximo" else _gratis(grupos, nivel),
                 **_en_el_nivel(grupos, nivel, opciones),
             }
         )
