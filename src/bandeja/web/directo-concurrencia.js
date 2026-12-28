@@ -114,17 +114,7 @@
     };
   }
 
-  // Los tres medidores de la línea plegada: {id, nombre, valor, de, unidad, pct}; sin dato, el medidor no sale.
-  function medidores(x) {
-    const p = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round((v / max) * 100))) : 0);
-    const out = [{ id: "tareas", nombre: "A la vez", valor: String(x.enMarcha), de: String(x.media || x.max), unidad: "", pct: p(x.enMarcha, x.media || x.max) }];
-    if (x.usada !== null && x.total !== null) out.push({ id: "ram", nombre: "RAM", valor: String(Math.round(x.usada)), de: String(Math.round(x.total)), unidad: " GB", pct: p(x.usada, x.total) });
-    if (x.gpuUsada !== null && x.gpuTotal) out.push({ id: "gpu", nombre: "GPU", valor: String(Math.round(x.gpuUsada)), de: String(Math.round(x.gpuTotal)), unidad: " GB", pct: p(x.gpuUsada, x.gpuTotal) });
-    if (x.uso !== null && x.techo !== null) out.push({ id: "semana", nombre: "Semana", valor: String(x.uso), de: String(x.techo), unidad: /*tr*/" %", pct: p(x.uso, x.techo) });
-    return out;
-  }
-
-  const API = { medidores, r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, textoEstado, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
+  const API = { r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, textoEstado, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) { if (typeof window !== "undefined") root.SBN_CONC_PURO = API; return; }
 
@@ -132,52 +122,39 @@
   const { api, h } = root.BandejaExt;
   const S = { nodo: null, d: null, local: null, tarea: null, error: "", timers: {}, guardando: 0, pide: null, el: {}, arrastrando: new Set() };
 
-  const ABIERTA_KEY = "sb-dxc-abierta";
-  const lsGet = (k) => { try { return root.localStorage.getItem(k); } catch (_) { return null; } };
-  const lsSet = (k, v) => { try { root.localStorage.setItem(k, v); } catch (_) { /* nada */ } };
-
   const pct = (v, max) => `${max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0}%`;
 
-  function pista(clase, asas) {
-    const marca = h("span", { class: "dxc-marca", "aria-hidden": "true" });
-    const relleno = h("span", { class: "dxc-relleno", "aria-hidden": "true" });
-    const caja = h("div", { class: `dxc-pista ${clase}` }, h("span", { class: "dxc-riel", "aria-hidden": "true" }), relleno, marca, ...asas);
-    return { caja, marca, relleno };
+  // Cada control es una fila de «El hilo» (directo-hilo.css): la cifra a la izquierda y, encima de la
+  // línea, qué es y cuánto se le pone; el punto se arrastra igual que en el reparto de arriba.
+  function punto(nombre, etiqueta, hueco) {
+    return h("span", { class: `hilo-punto${hueco ? " libre" : ""}`, role: "slider", tabindex: "0", "data-asa": nombre, "aria-label": etiqueta, "aria-valuemin": "0", "aria-valuemax": "0", "aria-valuenow": "0" });
   }
-  function asa(nombre, etiqueta) {
-    return h("div", { class: "dxc-asa", role: "slider", tabindex: "0", "data-asa": nombre, "aria-label": etiqueta, "aria-valuemin": "0", "aria-valuemax": "0", "aria-valuenow": "0" });
+  function fila(clave, titulo, puntos) {
+    const cifra = h("span", { class: "hilo-n" }), n = h("b", { class: "dxc-n" });
+    const cupo = h("i", { class: "hilo-cupo" }), gasto = h("i", { class: "hilo-gasto" });
+    const linea = h("div", { class: `hilo-l${puntos.length ? " mueve" : ""}` }, cupo, gasto, ...puntos);
+    const extra = h("p", { class: "dxc-prev", role: "status", "aria-live": "polite", hidden: true });
+    const li = h("li", { class: "hilo-f", "data-c": clave, style: "--c:var(--accent)" }, cifra,
+      h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" }, h("span", {}, titulo), n), linea, extra));
+    return { li, cifra, n, cupo, gasto, linea, extra };
   }
 
   function armar() {
-    const aMin = asa("min", "Tareas a la vez: mínimo"), aMedia = asa("media", "Tareas a la vez: media");
-    const aRam = asa("ram", "RAM que quiero liberar, en GB");
-    const aTecho = asa("techo", "Techo de la semana, en % del uso semanal");
-    const t = pista("dxc-p-tareas", [aMin, aMedia]);
-    const r = pista("dxc-p-ram", [aRam]);
-    const k = pista("dxc-p-techo", [aTecho]);
-    const marcaTxt = h("span", { class: "dxc-marca-txt", "aria-hidden": "true" });
-    k.caja.append(marcaTxt);
-    const nTareas = h("span", { class: "dxc-n" }), nRam = h("span", { class: "dxc-n" }), nTecho = h("span", { class: "dxc-n" });
-    const prev = h("p", { class: "dxc-prev", role: "status", "aria-live": "polite" });
+    const aMin = punto("min", "Tareas a la vez: mínimo", true), aMedia = punto("media", "Tareas a la vez: media");
+    const aRam = punto("ram", "RAM que quiero liberar, en GB");
+    const aTecho = punto("techo", "Techo de la semana, en % del uso semanal");
+    const t = fila(/*id*/"tareas", "Tareas a la vez", [aMin, aMedia]);
+    const r = fila("ram", "RAM que quiero liberar", [aRam]);
+    const k = fila("techo", "Techo de la semana", [aTecho]);
+    const g = fila("gpu", "Memoria de la GPU", []);
     const estado = h("p", { class: "dxc-estado", role: "status", "aria-live": "polite" });
-    const mem = h("div", { class: "dxc-mem", hidden: true });
-    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, marcaTxt, nTareas, nRam, nTecho, prev, estado, mem, meds: h("span", { class: "dxc-meds" }), proy: h("div", { class: "dxc-proy" }) };
-    const fold = h("details", { class: "dxc-fold" },
-      h("summary", { "aria-label": "Tareas a la vez, RAM y techo de la semana: ver y cambiar" }, S.el.meds,
-        h("span", { class: "dx-conf" }, h("span", { class: "dx-conf-no" }, "Configurar"), h("span", { class: "dx-conf-si" }, "Cerrar"))),
-      h("div", { class: "dxc-cuerpo" },
-        mem,
-        h("div", { class: "dxc-fila" },
-          h("div", { class: "dxc-c" }, h("div", { class: "dxc-r" }, h("span", { class: "dxc-t" }, "Tareas a la vez"), nTareas), t.caja),
-          h("div", { class: "dxc-c", "data-c": "ram" }, h("div", { class: "dxc-r" }, h("span", { class: "dxc-t" }, "RAM que quiero liberar"), nRam), r.caja),
-          h("div", { class: "dxc-c", "data-c": "techo" }, h("div", { class: "dxc-r" }, h("span", { class: "dxc-t" }, "Techo de la semana"), nTecho), k.caja, prev)),
-        S.el.proy));
-    fold.open = lsGet(ABIERTA_KEY) === "1";
-    fold.addEventListener("toggle", () => lsSet(ABIERTA_KEY, fold.open ? "1" : "0"));
-    const nodo = h("div", { class: "dxc", role: "group", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true }, fold, estado);
-    arrastrar(t.caja, /*id*/"tareas");
-    arrastrar(r.caja, "ram");
-    arrastrar(k.caja, "techo");
+    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, estado };
+    const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
+      h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo")), h("p", {}, "Arrastra el punto para cambiar cada límite.")),
+      h("ul", { class: "hilo-ls" }, t.li, r.li, g.li, k.li), estado);
+    arrastrar(t.linea, /*id*/"tareas");
+    arrastrar(r.linea, "ram");
+    arrastrar(k.linea, "techo");
     nodo.addEventListener("keydown", alTeclado);
     return nodo;
   }
@@ -186,18 +163,7 @@
   function m() { return modelo(S.d, S.local); }
   const actual = () => ({ min: m().min, media: m().media });
 
-  function pintarMemoria(caja, x) {
-    const partes = [["RAM", x.usada, x.total, "m-ram"], ["GPU", x.gpuUsada, x.gpuTotal, "m-gpu"]].filter((p) => p[2] !== null && p[2] > 0);
-    caja.hidden = !partes.length;
-    if (!partes.length) return;
-    const total = partes.reduce((n, p) => n + p[2], 0);
-    const usado = partes.reduce((n, p) => n + (p[1] || 0), 0);
-    caja.replaceChildren(
-      h("div", { class: "dxc-r" }, h("span", { class: "dxc-t" }, "Memoria del equipo"), h("span", { class: "dxc-n" }, h("b", {}, gb(usado)), ` usados de ${gb(total)}`)),
-      h("div", { class: "dxc-mb", role: "img", "aria-label": partes.map((p) => `${p[0]} ${p[1] === null ? "?" : gb(p[1])} de ${gb(p[2])}`).join("; ") },
-        ...partes.map((p) => h("span", { class: `dxc-ms ${p[3]}`, style: `flex:${p[2]}` }, h("i", { style: `width:${pct(p[1] || 0, p[2])}` })))),
-      h("div", { class: "dxc-ml" }, ...partes.map((p) => h("span", { class: p[3] }, h("b", {}, p[0]), ` ${p[1] === null ? "?" : gb(p[1])} / ${gb(p[2])}`))));
-  }
+  const cifraDe = (valor, unidad) => (unidad ? [valor, h("small", {}, unidad)] : [valor]);
 
   function pintar() {
     const x = m();
@@ -205,9 +171,6 @@
     if (!x) { nodo.hidden = true; return; }
     nodo.hidden = false;
     const e = S.el;
-    e.meds.replaceChildren(...medidores(x).map((d) => h("span", { class: "dxc-med", "data-m": d.id },
-      h("span", { class: "dxc-med-n" }, d.nombre), h("span", { class: "dxc-med-v" }, h("b", {}, d.valor), `/${d.de}${d.unidad}`),
-      h("span", { class: "dxc-med-b", "aria-hidden": "true" }, h("i", { style: `width:${d.pct}%` })))));
     // tareas a la vez
     for (const [el, v, texto] of [[e.aMin, x.min, `mínimo ${x.min} tareas a la vez`], [e.aMedia, x.media, `media ${x.media} tareas a la vez`]]) {
       el.style.left = pct(v, x.max);
@@ -217,56 +180,49 @@
     }
     e.aMin.setAttribute("aria-valuemax", String(x.media));
     e.aMedia.setAttribute("aria-valuemin", String(x.min));
-    e.t.relleno.style.left = pct(x.min, x.max);
-    e.t.relleno.style.width = `${Math.max(0, ((x.media - x.min) / Math.max(1, x.max)) * 100)}%`;
-    e.t.marca.style.left = pct(Math.min(x.enMarcha, x.max), x.max);
-    e.t.marca.title = `${x.enMarcha} en marcha ahora`;
-    // Sin mínimo ni media puestos, dos ceros junto a lo que hay en marcha no se entienden: no salen.
-    const puestos = x.media > 0 ? [`mín `, h("b", {}, String(x.min)), /*tr*/` · media `, h("b", {}, String(x.media)), ` · `] : [];
-    e.nTareas.replaceChildren(...puestos, /*tr*/`ahora `, h("b", {}, String(x.enMarcha)), /*tr*/` · tope `, h("b", {}, String(x.max)));
-    // Memoria del equipo: RAM y memoria de la GPU (el PC nuevo reparte sus 128 GB a medias) en una sola barra.
-    pintarMemoria(e.mem, x);
+    e.t.cifra.replaceChildren(...cifraDe(String(x.enMarcha)));
+    e.t.cupo.style.width = pct(x.media, x.max);
+    e.t.gasto.style.width = pct(Math.min(x.enMarcha, x.max), x.max);
+    // Sin mínimo ni media puestos, dos ceros no se entienden: no salen.
+    e.t.n.textContent = x.media > 0 ? /*tr*/`mín ${x.min} · media ${x.media}` : /*tr*/`tope ${x.max}`;
     // RAM
     const hayRam = x.total !== null && x.liberar !== null;
-    e.r.caja.parentNode.hidden = !hayRam;
+    e.r.li.hidden = !hayRam;
     if (hayRam) {
       e.aRam.style.left = pct(x.liberar, x.total);
       e.aRam.setAttribute("aria-valuemin", "0");
       e.aRam.setAttribute("aria-valuemax", String(x.tope));
       e.aRam.setAttribute("aria-valuenow", String(x.liberar));
       e.aRam.setAttribute("aria-valuetext", `${gb(x.liberar)} para ti; el lanzador usa hasta ${gb(ramMaxDe(x.total, x.liberar))}`);
-      e.r.relleno.style.left = "0";
-      e.r.relleno.style.width = pct(x.liberar, x.total);
-      if (x.usada !== null) { e.r.marca.style.left = pct(x.total - x.usada, x.total); e.r.marca.title = `${gb(x.usada)} usados de ${gb(x.total)}`; e.r.marca.hidden = false; } else e.r.marca.hidden = true;
-      e.nRam.replaceChildren(h("b", {}, gb(x.liberar)), ` · usada ${x.usada === null ? "?" : gb(x.usada)} de ${gb(x.total)}`);
+      e.r.cifra.replaceChildren(...cifraDe(x.usada === null ? "?" : String(Math.round(x.usada)), " GB"));
+      e.r.cupo.style.width = pct(x.liberar, x.total);
+      e.r.n.textContent = /*tr*/`${gb(x.liberar)} de ${gb(x.total)}`;
+    }
+    // memoria de la GPU: solo se mira
+    const hayGpu = x.gpuTotal !== null && x.gpuTotal > 0;
+    e.g.li.hidden = !hayGpu;
+    if (hayGpu) {
+      e.g.cifra.replaceChildren(...cifraDe(x.gpuUsada === null ? "?" : String(Math.round(x.gpuUsada)), " GB"));
+      e.g.gasto.style.width = pct(x.gpuUsada || 0, x.gpuTotal);
+      e.g.n.textContent = /*tr*/`de ${gb(x.gpuTotal)}`;
     }
     // techo de la semana
     const hayTecho = x.techo !== null;
-    e.k.caja.parentNode.hidden = !hayTecho;
+    e.k.li.hidden = !hayTecho;
     if (hayTecho) {
       e.aTecho.style.left = posTecho(x.techo);
       e.aTecho.setAttribute("aria-valuemin", String(TECHO_MIN));
       e.aTecho.setAttribute("aria-valuemax", String(TECHO_MAX));
       e.aTecho.setAttribute("aria-valuenow", String(x.techo));
       e.aTecho.setAttribute("aria-valuetext", `${x.techo} % de la semana${x.uso === null ? "" : /*tr*/`; uso actual ${x.uso} %`}`);
-      e.k.relleno.style.left = "0";
-      e.k.relleno.style.width = posTecho(x.techo);
-      const hayUso = x.uso !== null;
-      e.k.marca.hidden = !hayUso;
-      e.marcaTxt.hidden = !hayUso;
-      if (hayUso) {
-        e.k.marca.style.left = e.marcaTxt.style.left = posTecho(Math.max(TECHO_MIN, Math.min(TECHO_MAX, x.uso)));
-        e.k.marca.title = /*tr*/`uso actual ${x.uso} %`;
-        e.marcaTxt.textContent = /*tr*/`uso actual ${x.uso} %`;
-        // La etiqueta no se sale de la pista: pegada a la izquierda cerca del 30 %, a la derecha cerca del 100 %.
-        const pos = ((Math.max(TECHO_MIN, Math.min(TECHO_MAX, x.uso)) - TECHO_MIN) / (TECHO_MAX - TECHO_MIN)) * 100;
-        e.marcaTxt.classList.toggle("izq", pos < 18);
-        e.marcaTxt.classList.toggle("der", pos > 82);
-      }
-      e.nTecho.replaceChildren(h("b", {}, /*tr*/`${x.techo} %`), x.uso === null ? "" : /*tr*/` · uso ${x.uso} %`);
-      e.prev.textContent = x.prevision ? x.prevision.texto : "";
-      e.prev.hidden = !x.prevision;
-      e.prev.classList.toggle("rojo", !!x.prevision && x.prevision.tipo === "techo");
+      e.k.cifra.replaceChildren(...cifraDe(x.uso === null ? "?" : String(x.uso), /*tr*/" %"));
+      e.k.cupo.style.width = posTecho(x.techo);
+      // El uso, en la misma escala que el punto.
+      e.k.gasto.style.width = x.uso === null ? "0" : posTecho(x.uso);
+      e.k.n.textContent = /*tr*/`${x.techo} %`;
+      e.k.extra.textContent = x.prevision ? x.prevision.texto : "";
+      e.k.extra.hidden = !x.prevision;
+      e.k.extra.classList.toggle("rojo", !!x.prevision && x.prevision.tipo === "techo");
     }
     // Lo que se ve sin confirmar el servidor se marca: solo es «guardado» cuando contesta.
     nodo.classList.toggle("pendiente", hayPendiente(S.local) || S.guardando > 0);
@@ -294,28 +250,33 @@
     return "ram";
   }
   function arrastrar(caja, tipo) {
-    let asaViva = null;
+    // Se coge por el punto; un toque sin mover no cambia ni guarda nada.
+    let asaViva = null, x0 = 0, movido = false, juntos = false;
     // Terminar un arrastre, lo suelte la persona o se pierda la captura (si un repintado mueve el nodo,
     // el navegador la quita sin `pointerup`): en los dos casos se guarda lo que lleva.
     const terminar = () => {
       if (asaViva === null) return;
       asaViva = null;
       S.arrastrando.delete(tipo);
-      guardar(tipo);
+      if (movido) guardar(tipo);
     };
     caja.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== undefined && ev.button !== 0) return;
-      if (!m()) return;
+      // Solo desde el punto: tocar la línea al desplazar la página no puede cambiar nada.
+      const el = ev.target.closest(".hilo-punto");
+      if (!el || (ev.button !== undefined && ev.button !== 0) || !m()) return;
       ev.preventDefault();
       caja.setPointerCapture(ev.pointerId);
-      asaViva = alMover(tipo, ev, caja, null);
+      asaViva = el.dataset.asa; x0 = ev.clientX; movido = false;
+      juntos = tipo === "tareas" && m().min === m().media;
       S.arrastrando.add(tipo);
-      pintar();
-      const el = caja.querySelector(`[data-asa="${asaViva}"]`);
-      if (el) el.focus({ preventScroll: true });
+      el.focus({ preventScroll: true });
     });
     caja.addEventListener("pointermove", (ev) => {
       if (asaViva === null || !caja.hasPointerCapture(ev.pointerId)) return;
+      if (!movido && Math.abs(ev.clientX - x0) < 3) return;
+      // Con los dos puntos en el mismo sitio, decide hacia dónde se tira.
+      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "media";
+      movido = true;
       alMover(tipo, ev, caja, asaViva);
       pintar();
     });
@@ -394,13 +355,12 @@
     if (!S.nodo) S.nodo = armar();
     if (S.nodo.parentNode !== hueco) hueco.replaceChildren(S.nodo);
     pintar();
-    if (root.SBN_BLOQUEOS) root.SBN_BLOQUEOS.colocar();
     if (!S.d) recargar();
     if (!S.timer) S.timer = setInterval(() => { if (S.nodo && S.nodo.isConnected) recargar(); }, 30000);
   }
 
   // `arrastrando`: la vista no repinta «En directo» mientras la persona mueve un asa.
-  root.SBN_CONC = { montar, recargar, huecoProyectos: () => S.el.proy || null, arrastrando: () => S.arrastrando.size > 0, _puro: API };
+  root.SBN_CONC = { montar, recargar, arrastrando: () => S.arrastrando.size > 0, _puro: API };
   root.BandejaExt.seccion("directo", {
     id: "concurrencia",
     orden: 10, // bajo el Automode
