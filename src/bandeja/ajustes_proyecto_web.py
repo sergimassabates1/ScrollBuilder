@@ -4,7 +4,7 @@
 - identidad visual: el texto que describe el estilo del proyecto y sus imágenes de referencia, en
   `scopes/<id>.identidad` (`{texto, imagenes: [{id, pie}]}`; las imágenes son adjuntos). Si el repo
   tiene un `DESIGN.md`, se ofrece como punto de partida.
-- origen, tipo y «unido a» (`proyecto_nuevo.py`): `scopes/<id>.{origen, tipo, unidoA}`;
+- origen, tipo y «unido a» (`proyecto_nuevo`): `scopes/<id>.{origen, tipo, unidoA}`;
   la idea, en la `descripcion` de la bienvenida.
 - permisos de git y gh: override en `config/git` del store (`git_proyectos`), encima de la config;
   vale desde el siguiente run. La web nunca escribe el fichero de configuración.

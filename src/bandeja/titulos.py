@@ -194,6 +194,8 @@ async def _leer(
             if al_acabar is not None:
                 al_acabar(ev)
             if ev.get("is_error"):
+                if medida is not None:  # quien pregunta dice por qué no hay respuesta (sin cupo)
+                    medida["error"] = str(ev.get("result") or "")[:500]
                 return None
             return str(ev.get("result") or "")
     return None

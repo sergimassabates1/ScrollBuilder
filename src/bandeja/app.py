@@ -103,6 +103,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
+from bandeja.proyecto_nuevo import hablado_web
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -2204,6 +2205,16 @@ def crear_app(
             store,
             cfg,
             config_ruta,
+            protegido=protegido,
+            leer_json=_json,
+            al_anadir=al_anadir,
+        ),
+        # Crear un proyecto hablando: su borrador y «Crear proyecto».
+        *hablado_web.rutas(
+            store,
+            cfg,
+            config_ruta,
+            runner,
             protegido=protegido,
             leer_json=_json,
             al_anadir=al_anadir,
