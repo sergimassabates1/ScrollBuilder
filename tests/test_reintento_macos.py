@@ -31,7 +31,8 @@ class ApiFalsa:
         if "/jobs" in ruta:
             return {"jobs": self.trabajos}
         if "/workflows/" in ruta:
-            return {"workflow_runs": [{"id": self.ultima}]}
+            fork = {"id": 50, "event": "pull_request"}
+            return {"workflow_runs": [fork, {"id": self.ultima, "event": "push"}]}
         return {
             "id": 1,
             "workflow_id": 2,

@@ -50,9 +50,11 @@ def vigilar(api: Api, repo: str, run: str, dormir: Callable[[float], None] = tim
             return "rojo de verdad: no es un macOS sin máquina"
         if e["run_attempt"] >= INTENTOS:
             return f"sin máquina en {e['run_attempt']} intentos: se deja en rojo"
-        # Con un commit más nuevo en `main` no se relanza este: le quitaría el turno.
-        ultima = api(f"{base}/workflows/{e['workflow_id']}/runs?branch=main&per_page=1")
-        if ultima["workflow_runs"][0]["id"] != e["id"]:
+        # Con un commit más nuevo en `main` no se relanza este: le quitaría el turno. `branch=main`
+        # trae también los PR de un fork cuya rama se llama `main`: esos no cuentan.
+        lista = api(f"{base}/workflows/{e['workflow_id']}/runs?branch=main&per_page=30")
+        propias = [r["id"] for r in lista["workflow_runs"] if r["event"] != "pull_request"]
+        if propias and propias[0] != e["id"]:
             return "hay una ejecución más nueva en main: no se relanza"
         api("-X", "POST", f"{base}/jobs/{job}/rerun")
         pedido = e["run_attempt"]
