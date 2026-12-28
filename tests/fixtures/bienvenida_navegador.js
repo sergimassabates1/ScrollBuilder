@@ -21,13 +21,18 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
   const quitar = (ruta) => quitarDe(p, ruta);
   const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
+  // La pantalla se rehace mientras carga (replaceChildren): buscar el nodo y medirlo van en el mismo paso dentro de la
+  // página. Con locator().evaluate() son dos, y entre ambos el nodo puede quedar fuera del documento y medir cero.
   // ¿Está entero en la primera pantalla, sin bajar?
-  const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
+  const aLaVista = (sel) => p.evaluate((s) => { const n = document.querySelector(s); if (!n) return false; const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); }, sel);
+  const altoHallados = () => p.evaluate(() => document.querySelector(".bv-hallados").offsetHeight);
   const principal = ".bv-pie .bv-boton";
   const boton = () => p.locator(principal).innerText();
   const titulo = () => p.locator(".bv h1").innerText();
+  // Tras recargar, «Un momento…» sale mientras el PC contesta cómo iba: no es aún la pantalla a la que se vuelve.
+  const tituloRetomado = async () => { await p.waitForFunction(() => { const t = document.querySelector(".bv h1"); return t && t.textContent !== "Un momento…"; }); return titulo(); };
   // El texto del botón no puede ser del color de su fondo.
-  const seLee = (sel) => p.locator(sel).evaluateAll((l) => l.every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor));
+  const seLee = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor), sel);
   const posts = () => p.locator(".bv-post").evaluateAll((l) => l.map((n) => n.dataset.post));
   const abrirTienda = async (nombre = "mi-tienda", q = p) => {
     await q.locator('[data-f="elegir"], [data-f="seguir"]').click();
@@ -127,7 +132,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     if (caso === "recorrido") { // busca sola: sin pulsar nada
       await p.locator('[data-hallado="proyectos"] .bv-giro').waitFor();
       await p.locator('[data-hallado="codex"]').waitFor();
-      out.altoAntes = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
+      out.altoAntes = await altoHallados();
       out.tituloBusca = await titulo();
       out.espera = await p.locator(principal).isDisabled();
       await foto("0-buscando");
@@ -154,7 +159,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.sobra = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
     if (out.controles) {
       // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
-      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
+      // Por maquetación (`offsetTop`), no por lo pintado: la pantalla entra deslizándose 8 px y a media entrada saldría otro alto.
+      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => { let y = 0; for (let e = n.querySelector(".bv-otra"); e && e !== n && e !== n.offsetParent; e = e.offsetParent) y += e.offsetTop; return n.querySelector(".bv-otra").offsetParent === n ? y : y - n.offsetTop; });
       out.recuento = await p.locator('.bv-cuantos[aria-live="polite"]').innerText();
       out.paginas = [await pagina()];
       out.altos = [await alto()];
@@ -205,7 +211,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     const vistas = {};
     out.tituloInicio = await titulo();
     out.hallados = await p.locator("[data-hallado]").evaluateAll((l) => l.map((n) => n.dataset.hallado));
-    out.altoDespues = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
+    out.altoDespues = await altoHallados();
     out.atrasInicio = await p.locator(".bv-atras").isVisible();
     await foto("1-encontrado");
     juntar(vistas, await medidas());
@@ -250,7 +256,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("6-pensando");
     await p.reload();
     await listo();
-    out.trasRecargar = await titulo();
+    out.trasRecargar = await tituloRetomado();
     await p.locator('[data-f="aceptar"]').waitFor();
     await p.locator(".bv-objetivo input").nth(2).waitFor();
     out.botonFinal = await aLaVista(principal);

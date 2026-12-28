@@ -61,7 +61,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.foco = await p.evaluate(() => [document.activeElement.dataset.lim, document.activeElement.value]);
   out.fila = await p.locator('.cir-fila[data-pid="tienda"] .cir-dato').textContent();
   out.resumen = await p.locator('[data-resumen="circulo-limites"]').textContent();
-  await p.locator(".cir-limites").scrollIntoViewIfNeeded();
+  await p.locator(".cir-limites").evaluate((e) => e.scrollIntoView({ block: "nearest" })); // la vista se repinta sola
   await foto("2-limites");
   out.sinScrollLateral = out.sinScrollLateral && (await cabe());
   out.ev = await p.evaluate(() => window.EV);

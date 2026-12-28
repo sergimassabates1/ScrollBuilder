@@ -29,7 +29,7 @@ const [base, carpeta, ancho, idioma] = process.argv.slice(3);
   const todas = p.locator('[data-dxr="todas"]'); // en el móvil solo salen las primeras
   if (await todas.count()) await todas.click();
   out.botones = await p.locator('[data-dxr="desatascar"]').allTextContents();
-  await p.locator(".dxr-sinh").scrollIntoViewIfNeeded();
+  await p.locator(".dxr-sinh").evaluate((e) => e.scrollIntoView({ block: "nearest" })); // la vista se repinta sola
   await p.waitForTimeout(400);
   await p.screenshot({ path: `${carpeta}/atascos-${ancho}-${idioma}.png` });
   out.repetidas = await p.locator("#dx-attn .dx-fila").count(); // la fallida no sale dos veces
