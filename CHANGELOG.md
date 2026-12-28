@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Lo que pides vuelve al Feed con algo que abrir.** Claude ya no puede entregar un encargo tuyo sin una captura, un vídeo, un dibujo con cifras o un enlace en vivo. La carta «Resultado» enseña lo que pediste, la imagen y «Probar»; qué se hizo, tras «Ver más». Y cuenta como tuyo aunque salga de otra tarea. Al actualizar, lo que ya habías pedido y aún no había salido entra también (lo apunta una sola vez).
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
 

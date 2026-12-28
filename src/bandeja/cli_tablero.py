@@ -48,9 +48,11 @@ from bandeja import (
     modelos,
     objetivos_cambiar,
     objetivos_modelo,
+    pedidos,
     piezas,
     recordatorios,
     repetidas,
+    resultados,
 )
 from bandeja.mcp_bandeja import ENV_SESION
 from bandeja.store import Doc, Store, VersionConflict, _mezclar
@@ -62,6 +64,7 @@ from bandeja.tareas import (
     espera_al_usuario,
     estado,
 )
+from bandeja.visuales import Visuales
 from bandeja.volcado import huella, importar, volcar
 
 CONFLICTO = 3
@@ -534,8 +537,8 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
 
 
 def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
-    """Las tareas que Claude crea en una conversación de la persona (no en una automática) son
-    cosas que ella pidió: su entrega vuelve al Feed como carta «Resultado»."""
+    """Los encargos que Claude apunta en una conversación de la persona (no en una automática):
+    su entrega vuelve al Feed como carta «Resultado». Cuáles son, en `pedidos.encargo`."""
     sid = os.environ.get("BANDEJA_SESSION") or os.environ.get(ENV_SESION)
     sesion = store.get("sessions", sid) if sid else None
     if sesion is None or sesion["data"].get("auto") or _automatica(store) is not None:
@@ -547,13 +550,42 @@ def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
         if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") == "delete":
             continue
         datos = w.get("data")
-        if not isinstance(datos, dict) or datos.get("owner") == "yo":
-            continue
-        # lo que Claude parte por su cuenta (subtareas, hijas) y los planes no se pidieron así
-        if datos.get("from") or datos.get("epic") or datos.get("kind") in ("epic", "plan-epic"):
+        if not isinstance(datos, dict) or not pedidos.encargo(datos):
             continue
         if store.get("tasks", str(w.get("doc_id"))) is None:
             datos["pedida"] = at
+
+
+def _comprobar_prueba(store: Store, writes: list[Any]) -> None:
+    """Desde una conversación, un encargo no se entrega sin captura, demo o enlace en vivo."""
+    sid = os.environ.get("BANDEJA_SESSION") or os.environ.get(ENV_SESION)
+    if not sid or store.get("sessions", sid) is None or not piezas.activas(store):
+        return  # fuera de la bandeja no hay `mostrar` con que cumplirlo
+    leido = _config_y_registro()
+    if leido is None:
+        return
+    visuales = Visuales(leido[0].visuales, ())
+
+    def meta(vid: str) -> dict[str, Any] | None:
+        try:
+            return visuales.meta(vid) or None
+        except (OSError, ValueError, KeyError):
+            return None
+
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") == "delete":
+            continue
+        datos = w.get("data")
+        if not isinstance(datos, dict):
+            continue
+        tid = str(w.get("doc_id"))
+        previo = store.get("tasks", tid)
+        antes = previo["data"] if previo else {}
+        despues = datos if w.get("op") == "set" else _mezclar(antes, datos)
+        if not resultados.pedida(despues):
+            continue
+        if motivo := pedidos.motivo_sin_prueba(tid, antes, despues, meta):
+            raise ValueError(motivo)
 
 
 def _apuntar_creadas(store: Store, manos: tuple[str, set[str]] | None) -> None:
@@ -728,9 +760,9 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 _comprobar_cierre(
                     store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
                 )
-            _marcar_pedidas(
-                store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
-            )
+            escritura = [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            _marcar_pedidas(store, escritura)
+            _comprobar_prueba(store, escritura)
             escribir = store.set if a == "set" else store.update
             doc = escribir(args.coll, args.id, datos, args.if_version)
             _apuntar_creadas(store, manos)
@@ -757,6 +789,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 if github:
                     _comprobar_cierre(store, writes)
                 _marcar_pedidas(store, writes)
+                _comprobar_prueba(store, writes)
             docs = store.batch(writes)
             _apuntar_creadas(store, manos)
             _imprimir(docs)

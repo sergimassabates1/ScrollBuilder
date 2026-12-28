@@ -18,7 +18,6 @@ Se engancha a la extensión del Mazo con `@resultados.enganchar`. Todo local, si
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -27,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from bandeja import automaticas, cancelar, git_tareas, i18n, valoraciones
+from bandeja import automaticas, cancelar, git_tareas, i18n, pedidos, piezas, valoraciones
 from bandeja.linea import anadir, entrada
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.tareas import es_recordatorio
@@ -42,7 +41,6 @@ if TYPE_CHECKING:
 CONFIG, DOC = "config", "feed_resultados"  # desde cuándo salen
 ACCIONES = ("aceptar", "rehacer", "abandonar")
 LOG_ENTREGAS = 5
-_URL = re.compile(r"https?://[^\s)\]>\"']+")
 _QUIEN = "usuario"  # el `source` de un encargo por voz empieza así
 
 
@@ -66,6 +64,32 @@ def marcar_desde(store: Store, ahora: datetime) -> None:
     """La primera vez que arranca con esta carta: lo entregado antes no sale."""
     if store.get(CONFIG, DOC) is None:
         store.set(CONFIG, DOC, {"desde": _iso(ahora)}, None)
+
+
+def recuperar(store: Store, ahora: datetime) -> list[str]:
+    """Una sola vez: marca como pedido lo que la persona ya había pedido, sigue sin salir y no
+    llevaba la marca. Sin `source` no se sabe de quién salió, así que se deja."""
+    marca = store.get(CONFIG, DOC)
+    if marca is None or marca["data"].get("recuperado") or not piezas.activas(store):
+        return []
+    desde = _instante(marca["data"].get("desde"))
+    marcadas = []
+    for doc in store.list("tasks"):
+        t = doc["data"]
+        d = t.get("deliverable")
+        at = _instante(d.get("at")) if isinstance(d, dict) else None
+        ya_entregada = t.get("status") == "done" and not (at and desde and at >= desde)
+        if pedida(t) or ya_entregada or t.get("status") == "cancelled":
+            continue
+        if not t.get("source") or not pedidos.encargo(t):
+            continue
+        try:
+            store.update("tasks", doc["id"], {"pedida": _iso(ahora)}, doc["version"])
+        except VersionConflict:
+            continue
+        marcadas.append(doc["id"])
+    store.update(CONFIG, DOC, {"recuperado": _iso(ahora)}, marca["version"])
+    return marcadas
 
 
 def pedida(t: dict[str, Any]) -> bool:
@@ -106,15 +130,6 @@ def pendiente(t: dict[str, Any], desde: datetime, revisada: bool) -> dict[str, A
 def _textos(valor: Any, maximo: int = 3) -> list[str]:
     valores = valor if isinstance(valor, list) else [valor]
     return [str(x)[:200] for x in valores if isinstance(x, str) and x.strip()][:maximo]
-
-
-def _enlace(d: dict[str, Any]) -> str | None:
-    check = d.get("check")
-    evidencia = check.get("evidence") if isinstance(check, dict) else None
-    for texto in _textos(evidencia, 10):
-        if m := _URL.search(texto):
-            return m.group(0).rstrip(".,;")
-    return None
 
 
 def tarjetas(
@@ -164,9 +179,11 @@ def tarjetas(
                 "id": doc["id"],
                 "scope": str(t.get("scope") or ""),
                 "title": str(t.get("title") or doc["id"]),
+                "pedido": str(t.get("pedido") or "")[:600],
                 "resumen": hecho[0] if hecho else "",
                 "hecho": hecho[1:],
-                "enlace": _enlace(d),
+                "enlace": pedidos.enlace(d)
+                or next((m["url"] for m in medios if pedidos.en_vivo(m.get("url") or "")), None),
                 "visuales": medios[:3],
                 "cifras": [m for m in (metricas or []) if isinstance(m, dict)][:3],
                 "ronda": (len(previas) if isinstance(previas, list) else 0) + 1,
@@ -375,8 +392,11 @@ def enganchar(fabrica: Callable[[Config], Extension]) -> Callable[[Config], Exte
             return {**previos, "resultados": tarjetas(store, scope, ahora, ficha_de, retoma)}
 
         def al_arrancar(n: Nucleo) -> Any:
-            marcar_desde(n.store, n.ahora() if n.ahora else datetime.now(UTC))
-            return arrancar_e(n) if arrancar_e else None
+            cuando = n.ahora() if n.ahora else datetime.now(UTC)
+            marcar_desde(n.store, cuando)
+            resto = arrancar_e(n) if arrancar_e else None  # deja marcadas las piezas del Feed
+            recuperar(n.store, cuando)
+            return resto
 
         return replace(e, rutas=rutas_todas, bandeja=items, al_arrancar=al_arrancar)
 

@@ -1,6 +1,7 @@
 """La carta «Resultado», el recordatorio que se decide y lo que hace falta para «no me lo preguntes»."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,16 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, bloqueos, ciclo, piezas, recordatorios, resultados, valoraciones
+from bandeja import (
+    automaticas,
+    bloqueos,
+    ciclo,
+    pedidos,
+    piezas,
+    recordatorios,
+    resultados,
+    valoraciones,
+)
 from bandeja.cli import main
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -105,13 +115,23 @@ def test_lo_que_claude_crea_en_una_conversacion_queda_como_pedido(
     store.set("sessions", "s1", {"scope": "demo"}, None)
     piezas.marcar(store, con_piezas)
     base = '{"scope": "demo", "title": "Informe", "status": "frontier"'
-    sueltas = {"D-1": "}", "D-2": ', "from": "D-1"}', "D-3": ', "epic": "D-4"}'}
-    sueltas["D-4"] = ', "kind": "plan-epic"}'
+    sueltas = {
+        "SUELTA": "}",
+        "PARTIDA": ', "from": "SUELTA"}',  # Claude parte la suya
+        "HIJA": ', "epic": "PLAN"}',
+        "PLAN": ', "kind": "plan-epic"}',
+        "IDEA": ', "source": "ia:cto"}',  # se le ocurrió a Claude, sin `from`
+        "CON-FROM": ', "source": "usuario", "from": "SUELTA"}',  # la pidió la persona
+        "CON-EPIC": ', "source": "yo", "epic": "PLAN"}',
+        "CON-NOMBRE": ', "source": "ana:conversacion"}',
+        "MIA": ', "source": "usuario", "owner": "yo"}',
+    }
     for tid, resto in sueltas.items():
         orden = ["tablero", "set", "--coll", "tasks", "--id", tid, "--data", base + resto]
         assert main(orden) == 0
     marcadas = [d["id"] for d in store.list("tasks") if "pedida" in d["data"]]
-    assert marcadas == (["D-1"] if con_piezas else [])
+    pedidas = ["CON-EPIC", "CON-FROM", "CON-NOMBRE", "SUELTA"]
+    assert sorted(marcadas) == (pedidas if con_piezas else [])
 
 
 def test_no_promete_que_claude_la_retoma_si_algo_la_para(tmp_path: Path) -> None:
@@ -187,3 +207,78 @@ def test_la_que_paraste_la_retoma_al_mandarla_rehacer(tmp_path: Path) -> None:
     m.runner.reloj += timedelta(minutes=1)
     m.uso()
     assert automaticas.quien_retoma(m.store, m.nucleo.cfg, Registro(), m.ahora)("A-1")
+
+
+VISUALES = {
+    "captura": {"clase": "imagen", "origen": "captura"},
+    "dibujo": {"clase": "html"},
+    "concepto": {"clase": "imagen", "origen": "generada"},
+    "pr": {"clase": "url", "url": "https://github.com/a/b/pull/1"},
+}
+
+
+@pytest.mark.parametrize(
+    ("entrega", "vale"),
+    [
+        ({"visuales": ["captura"]}, True),
+        ({"visuales": ["dibujo"]}, True),  # lo interno: un antes → después dibujado
+        ({"check": {"evidence": ["pytest: 3 passed", "https://ejemplo.invalid/a"]}}, True),
+        ({}, False),
+        ({"visuales": ["concepto"]}, False),  # es lo que podría haber
+        ({"visuales": ["no-existe"]}, False),
+        ({"visuales": ["pr"]}, False),
+        ({"check": {"evidence": ["http://localhost:8000", "https://github.com/a/b"]}}, False),
+    ],
+)
+def test_que_cuenta_como_prueba(entrega: dict[str, Any], vale: bool) -> None:
+    assert pedidos.hay_prueba(entrega, VISUALES.get) is vale
+
+
+def test_un_encargo_no_se_entrega_sin_prueba(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "cli.db"
+    monkeypatch.setenv("BANDEJA_DB", str(db))
+    monkeypatch.delenv("BANDEJA_CONFIG", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("BANDEJA_SESSION", "s1")
+    store = Store(db)
+    store.set("sessions", "s1", {"scope": "demo"}, None)
+    piezas.marcar(store, True)
+    base = {"scope": "demo", "title": "X", "status": "running"}
+    pedida = {**base, "pedida": "2026-12-25T08:00:00Z"}
+    store.set("tasks", "PEDIDA", pedida, None)
+    store.set("tasks", "SOLA", base, None)
+    store.set("tasks", "MEDIAS", pedida, None)
+
+    def cambiar(tid: str, cambios: dict[str, Any]) -> int:
+        orden = ["tablero", "update", "--coll", "tasks", "--id", tid, "--if-version", "1"]
+        return main([*orden, "--data", json.dumps(cambios)])
+
+    entrega = {"at": "2026-12-25T09:00:00Z", "done": ["x"]}
+    hecha = {"status": "done", "deliverable": entrega}
+    assert cambiar("SOLA", hecha) == 0
+    assert cambiar("PEDIDA", hecha) == 2
+    assert "mcp__bandeja__mostrar" in capsys.readouterr().err
+    # sin revisar (`lane.entregada`) también es entregar, y por lotes no se cuela
+    datos = {"lane": {"entregada": "x"}, "deliverable": entrega}
+    lote = {"op": "update", "collection": "tasks", "doc_id": "PEDIDA", "if_version": 1}
+    assert main(["tablero", "batch", "--data", json.dumps([{**lote, "data": datos}])]) == 2
+    enlace = {**entrega, "check": {"evidence": ["https://ejemplo.invalid/informe"]}}
+    assert cambiar("PEDIDA", {"status": "done", "deliverable": enlace}) == 0
+    # dejarla a medias no pide nada
+    assert cambiar("MEDIAS", {"status": "frontier", "deliverable": entrega}) == 0
+
+
+def test_recupera_una_vez_lo_ya_pedido(store: Store) -> None:
+    piezas.marcar(store, True)
+    sin = {"pedida": None, "source": "yo", "epic": "P"}
+    _entregada(store, "ABIERTA", **sin, status="frontier", deliverable=None)
+    _entregada(store, "HECHA-HOY", **sin)
+    _entregada(store, "VIEJA", **sin, deliverable={"at": "2026-12-01T09:00:00Z"})
+    _entregada(store, "IA", pedida=None, source="ia:cto", status="frontier")
+    _entregada(store, "SIN-SOURCE", pedida=None, status="frontier")
+    assert sorted(resultados.recuperar(store, AHORA)) == ["ABIERTA", "HECHA-HOY"]
+    assert _cartas(store) == ["HECHA-HOY"]
+    _entregada(store, "DESPUES", **sin, status="frontier")
+    assert resultados.recuperar(store, AHORA) == []

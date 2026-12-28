@@ -604,6 +604,10 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* sin sitio ni para eso: queda solo el enlace */
 .cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
 .cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
+/* un resultado enseña lo que pediste, la imagen y sus botones: lo demás, solo tras «Ver más» */
+.cj-post.tras-boton:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:0;border:0;background:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina::after{content:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
@@ -617,6 +621,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post .cj-post-pie>.cj-comentar>span,.cj-post .cj-post-pie>.cj-comentar>small{display:none}
 .cj-post .cj-post-pie>.cj-vivo{margin-left:auto}
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
+.cj-post .cj-post-pie>.cj-vivo.con-nombre{display:flex;align-items:center;gap:var(--e1);width:auto;padding:0 var(--e2);border-radius:var(--radio-pildora);color:var(--accent)}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
 @media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
 .cj-op-t>.pz-rec{margin-left:auto}
