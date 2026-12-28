@@ -1,0 +1,146 @@
+// Crear un proyecto hablando: la pregunta, lo que sale de lo contado, corregir, recargar, fallos y «Crear proyecto».
+// Uso: node proyecto_nuevo_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base, carpeta, ancho, tema, idioma] = process.argv.slice(3);
+
+(async () => {
+  const b = await chromium.launch();
+  const movil = Number(ancho) < 761;
+  const alto = { 390: 844, 375: 667 }[ancho] || 800;
+  const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema });
+  const p = await contexto.newPage();
+  p.setDefaultTimeout(15000);
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(e.message));
+  const out = { errores };
+  const es = idioma === "es";
+  const foto = async (n) => { await p.waitForTimeout(350); await p.screenshot({ path: `${carpeta}/proyecto-nuevo-${ancho}-${tema}-${idioma}-${n}.png` }); };
+  // Cabe sin desplazarse y lo que se pulsa está dentro de la ventana.
+  const cabe = (sel) => p.evaluate((s) => {
+    const c = document.querySelector(".pn-cuerpo"), x = document.querySelector(s).getBoundingClientRect();
+    return c.scrollHeight <= c.clientHeight + 1 && x.top >= 0 && x.left >= 0 && x.bottom <= innerHeight && x.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+  }, sel);
+  const enviar = async (texto) => { await p.fill(".pn-texto", texto); await p.click(".pn-enviar"); };
+  const boton = (sel, t) => p.locator(sel, { hasText: t });
+
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
+  await p.waitForSelector("html[data-sb-listo]");
+  await p.evaluate(() => document.fonts.ready);
+
+  // Se entra desde una conversación nueva.
+  await p.locator('[data-view="chat"]:visible').first().click();
+  if (!movil) await p.mouse.move(900, 500);
+  await p.locator("button:visible", { hasText: es ? /^Nueva( conversación)?$/ : /^New( conversation)?$/ }).first().click();
+  await p.click(".c-nuevo");
+  await p.waitForSelector(".pn-pregunta");
+  await p.waitForSelector(".pn-texto");
+  out.paso1 = await p.locator(".pn-dentro").innerText();
+  out.botones1 = await p.locator(".pn-cuerpo button").count();
+  out.cabe1 = await cabe(".pn-caja");
+  await foto("1-pregunta");
+
+  // Sin conexión, lo escrito sigue ahí.
+  await contexto.setOffline(true);
+  await enviar("Taller Norte");
+  await p.waitForSelector(".pn-error");
+  out.sinRed = [await p.locator(".pn-error").innerText(), await p.inputValue(".pn-texto")];
+  await contexto.setOffline(false);
+
+  await enviar(es ? "Quiero montar Taller Norte, bicis hechas a mano en el barrio" : "I want to start North Workshop, handmade bikes for the neighbourhood");
+  await p.waitForSelector(".pn-estado");
+  out.esperando = await p.locator(".pn-estado").innerText();
+  await foto("1b-esperando");
+  await p.waitForSelector(".pn-nombre");
+  await p.waitForSelector(".pn-siguiente");
+  out.nombre = await p.locator(".pn-nombre").innerText();
+  out.muestras = await p.locator(".pn-muestra").count();
+  out.pildoras = await p.locator(".pn-dentro>.pn-pildoras").first().innerText();
+  out.pregunta1 = await p.locator(".pn-siguiente").innerText();
+  out.movimiento = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
+  out.cabe2 = await cabe(".pn-crear");
+  await foto("2-marca");
+
+  // Con «menos movimiento», nada se anima.
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  out.quieto = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
+
+  await enviar(es ? "vender veinte bicis al mes y tener web" : "sell twenty bikes a month and have a website");
+  await p.waitForSelector(".pn-quitable");
+  await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
+  out.pregunta2 = await p.locator(".pn-siguiente").innerText();
+  out.cabe2b = await cabe(".pn-crear");
+  await foto("2b-objetivos");
+  await p.locator(".pn-quitar").nth(1).click(); // los que la persona deja
+  await p.waitForFunction(() => document.querySelectorAll(".pn-quitable").length === 1);
+  await boton(".pn-opciones button", es ? "Empresa" : "Company").click();
+  await p.waitForSelector(".pn-siguiente", { state: "detached" }).catch(() => null);
+  out.tipo = await p.locator('[data-f="tipo"]').innerText();
+
+  // Con el teclado: el nombre se cambia sin ratón y Escape deja de editar sin cerrar.
+  await p.focus('[data-f="nombre-0"]');
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar:focus");
+  await p.keyboard.press("Escape");
+  out.sigueAbierta = await p.locator(".pn").count();
+  await p.focus('[data-f="nombre-0"]');
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar:focus");
+  await p.keyboard.type(es ? "Taller Sur" : "South Workshop");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar", { state: "detached" });
+  await p.waitForFunction(() => /Sur|South/.test(document.querySelector(".pn-nombre").textContent));
+  await p.focus('[data-f="origen"]');
+  await p.keyboard.press("Tab");
+  out.foco = await p.evaluate(() => !!document.activeElement.closest(".pn"));
+
+  // Recargar no pierde nada y vuelve a la misma pantalla.
+  await p.reload();
+  await p.waitForSelector(".pn-nombre");
+  out.recargado = [await p.locator(".pn-nombre").innerText(), await p.locator('[data-f="tipo"]').innerText(), await p.locator(".pn-quitable").count()];
+
+  // Un fallo de Claude se dice y se reintenta.
+  await enviar(es ? "y que se pueda reservar" : "and people can book");
+  await p.waitForSelector(".pn-fallo");
+  out.fallo = await p.locator(".pn-fallo p").innerText();
+  out.cabeFallo = await cabe(".pn-crear");
+  await foto("2c-fallo");
+  await p.click('[data-f="reintentar"]');
+  await p.waitForSelector(".pn-fallo", { state: "detached" });
+  await p.waitForSelector(".pn-estado", { state: "detached" });
+
+  // Ya empezado: hay que elegir su carpeta antes de crear.
+  await p.click('[data-f="origen"]');
+  await p.waitForSelector(".pn-elegir");
+  out.sinCarpeta = await p.locator(".pn-crear").isDisabled();
+  out.cabeElegir = await cabe(".pn-crear");
+  await p.click(".pn-elegir");
+  await p.waitForSelector(".pn-carpetas");
+  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  await foto("2d-carpetas");
+  await p.click(`.pn-carpetas button[aria-label="${es ? "Ver dentro de" : "Look inside"} proyectos"]`);
+  await boton(".pn-carpetas .bv-proyecto", "mi-tienda").click();
+  await p.waitForSelector(".pn-hoja", { state: "detached" });
+  out.carpeta = await p.locator(".pn-carpeta").innerText();
+  out.cabe2e = await cabe(".pn-crear");
+  await foto("2e-empezado");
+
+  await p.click(".pn-crear");
+  await p.waitForSelector(".pn", { state: "detached" });
+  await p.waitForSelector(".c-empresas .chip");
+  out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+  out.inerte = await p.evaluate(() => document.getElementById("root").inert);
+  await foto("3-conversacion");
+
+  // Otro, y descartarlo pide confirmación.
+  await p.click(".c-nuevo");
+  await p.waitForSelector(".pn-pregunta");
+  out.limpio = await p.locator(".pn-descartar").isHidden();
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(".pn", { state: "detached" });
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });

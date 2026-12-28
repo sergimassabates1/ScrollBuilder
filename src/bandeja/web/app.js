@@ -627,6 +627,7 @@
     });
     if (S.boot) await S.boot();
     S.listo = true;
+    if (window.SBPN) SBPN.reanudar(); // crear un proyecto a medias (proyecto-nuevo.js)
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
     // aún no refrescaba el título: sin esto quedaba con la cuenta vieja hasta el siguiente repintado. `data-sb-listo` marca que la
     // Bandeja terminó de cargar (los tests de navegador esperan a esta señal, no a que pase un rato).
@@ -2600,6 +2601,7 @@
           if (op) op.replaceWith(opcionesChat());
         },
       }, s.id ? punto(colorScope(s.id)) : null, s.name)),
+      S.puedeAnadir ? h("button", { class: "tlink c-nuevo", type: "button", onclick: () => window.SBPN.abrir() }, "Proyecto nuevo…") : null,
       S.puedeAnadir ? h("button", { class: "tlink c-anadir", type: "button", onclick: () => dialogoProyecto({ alConversar: (id) => elegirEnNueva(n, id) }) }, "Añadir proyecto…") : null);
   }
 
@@ -5454,8 +5456,17 @@
     irA: (vista) => { if (!window.SBT) return; if (vista === "chat") alPulsarChat(); SBT.setView(vista); },
   };
 
+  // El que se crea hablando (proyecto-nuevo.js): aparece en la app y se abre una conversación en él.
+  async function proyectoCreado(id, name) {
+    await cargarScopes().catch(() => null);
+    if (!S.scopes.some((s) => s.id === id)) S.scopes = [...S.scopes, { id, name, pendientes: 0, modelo: "" }];
+    pintarListaSesiones();
+    repintarTablero();
+    conversarEn(id);
+  }
+
   window.SBN = {
-    campoFecha,
+    campoFecha, proyectoCreado, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
