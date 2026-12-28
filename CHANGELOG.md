@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
+
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
 - **Descargables para Windows y Mac**, en la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe` y `Scroll-Builder-mac.dmg`. Se abren con doble clic y te guían: Claude Code, iniciar sesión y Scroll Builder (en Windows, antes ponen Ubuntu con WSL2 y puede hacer falta reiniciar).

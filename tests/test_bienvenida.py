@@ -134,6 +134,67 @@ def test_analizar_y_aceptar_por_la_api(tmp_path: Path) -> None:
     assert entrega["datos"]["marca"]["logo"] == "jabones-logo.png"
 
 
+def test_con_permiso_de_carpeta_vacia_a_claude_solo_le_llega_el_nombre(tmp_path: Path) -> None:
+    """Si entre el permiso y la lectura la carpeta se llena, o git guarda los nombres y asuntos de
+    lo borrado, algo de eso sale sin que la persona haya visto el permiso entero."""
+    repo = _repo(tmp_path / "repo", {"README.md": "x"})
+    carpeta = repo / "notas"
+    carpeta.mkdir()
+    (carpeta / "cliente-ejemplo.txt").write_text("x")
+    quien = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+    for orden in (["add", "-A"], ["commit", "-qm", "Presupuesto de Ejemplo SA"]):
+        subprocess.run(["git", "-C", str(repo), *quien, *orden], check=True)
+    (carpeta / "cliente-ejemplo.txt").unlink()
+    # Lo que apareció después de dar el permiso.
+    (carpeta / "README.md").write_text("# Ejemplo SA\n")
+    (carpeta / "styles.css").write_text(":root{--color-primary:#5B7B4A}\n")
+    cfg = Config.model_validate(
+        {
+            "hosts": ["testserver"],
+            "data_dir": str(tmp_path / "datos"),
+            "proyectos": {"web": {"repo": str(carpeta), "name": "Notas"}},
+        }
+    )
+    crear_usuario(tmp_path / "auth.json", "ana", "una-contraseña-larga")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!doctype html>")
+    store = Store(tmp_path / "t.db")
+    enviado: list[str] = []
+
+    class Claude:
+        async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
+            enviado.append(texto)
+            if sistema == SISTEMA_MARCA:
+                return json.dumps({"colores": ["#112233", "#445566"], "fuentes": ["Lora"]})
+            if sistema == logo_dibujado.SISTEMA_LOGO:
+                return None
+            return json.dumps(PROPUESTA)
+
+    app = crear_app(store, Claude(), Auth(tmp_path / "auth.json"), cfg, static_dir=tmp_path / "web")  # type: ignore[arg-type]
+    with TestClient(app, base_url="https://testserver") as c:
+        login = c.post("/login", json={"usuario": "ana", "password": "una-contraseña-larga"})
+        h = {"x-csrf": login.json()["csrf"]}
+        permiso = {"scope": "web", "vacia": True}
+        assert c.post("/api/bienvenida/analizar", json=permiso, headers=h).is_success
+        for _ in range(200):
+            a = c.get("/api/bienvenida").json()["analisis"]
+            if a["estado"] != "en_curso" and not a["dibujando"]:
+                break
+            time.sleep(0.02)
+        assert a["estado"] == "listo"
+        assert c.post("/api/bienvenida/logo/web", json={}, headers=h).is_success  # «Otro logo»
+        for _ in range(200):
+            if not c.get("/api/bienvenida").json()["analisis"]["dibujando"]:
+                break
+            time.sleep(0.02)
+
+    solo = "<proyecto>\n### nombre\nNotas\n</proyecto>"
+    assert len(enviado) == 4  # marca, objetivos, logo y otro logo
+    assert enviado.count(solo) == 2 and all(solo in t for t in enviado)
+    junto = "\n".join(enviado).lower()
+    assert "ejemplo" not in junto and "5b7b4a" not in junto
+
+
 def test_si_el_modelo_falla_o_se_reinicia_no_se_pierde_la_marca(tmp_path: Path) -> None:
     """Si una respuesta que no cumple el formato se publica, borra la marca ya sacada, o un
     reinicio a medias deja la pantalla «analizando» para siempre."""

@@ -62,11 +62,11 @@
     V.atascada = !!(scope && g.atascada);
     pintarMarco();
     if (scope && !conEnlace) {
-      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, scope };
+      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, vacia: g.vacia, scope };
       if (g.etapa === /*id*/"objetivos") V.etapa = g.etapa;
       retomar(scope);
     } else if (aMedias && !conEnlace) {
-      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo };
+      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, vacia: g.vacia };
       ir("aviso");
     } else {
       guardar({ paso: "inicio" });
@@ -205,7 +205,7 @@
 
   function recordar() {
     const e = V.elegido;
-    guardar({ paso: "analisis", scope: e.scope, ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo });
+    guardar({ paso: "analisis", scope: e.scope, ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo, vacia: e.vacia });
   }
 
   async function analizar() {
@@ -215,9 +215,14 @@
     V.error = "";
     pintar();
     try {
+      if (e.vacia) { // si ya le han metido algo, antes se enseña el permiso entero
+        const c = await conLimite("/api/bienvenida/carpetas/comprobar", { metodo: "POST", cuerpo: { ruta: e.ruta } });
+        if (V !== mia) return;
+        if (!c.vacia) { e.llena = true; V.ocupado = false; ir("aviso"); return; } // también desde «Volver a analizar»
+      }
       let ya = false; // lo añadió otra pestaña, o esta antes de recargar: se sigue con lo que haya
       if (!e.scope) {
-        guardar({ paso: /*id*/"anadiendo", ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo });
+        guardar({ paso: /*id*/"anadiendo", ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo, vacia: e.vacia });
         try {
           const r = await conLimite("/api/proyectos", { metodo: "POST", cuerpo: { ruta: e.ruta } });
           if (V !== mia) return;
@@ -237,7 +242,7 @@
       // Si un intento anterior se perdió, el PC puede tenerlo ya hecho: se recoge en vez de gastar plan otra vez.
       ya = ya || V.perdidos.has(e.scope);
       let a = ya ? (await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
-      if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
+      if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope, vacia: !!e.vacia } });
       if (V !== mia) return;
       V.perdidos.delete(e.scope);
       Object.assign(V, { analisis: a, ocupado: false, marcas: new Map(), animadas: new Set(), desde: Date.now() });
@@ -316,7 +321,7 @@
       const c = await conLimite("/api/bienvenida/carpetas/nueva", { metodo: "POST", cuerpo: { madre, nombre: V.nombreNuevo } });
       if (V !== mia) return;
       V.ocupado = false;
-      if (V.pantalla === /*id*/"nueva") elegir({ ...c, vacia: true });
+      if (V.pantalla === /*id*/"nueva") elegir(c);
       abrirCarpeta(madre); // la lista, ya con la nueva
     } catch (e) {
       if (V !== mia) return;
@@ -350,7 +355,7 @@
     if (V.analisis && e && (p.ruta === e.ruta || (p.scope && p.scope === e.scope))) { continuar(); return; } // el que ya se está leyendo
     const volverA = V.pantalla === /*id*/"nueva" ? V.desdeCarpetas : V.pantalla;
     soltar();
-    Object.assign(V, { volverA, elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: "", atascada: false, marcas: new Map() });
+    Object.assign(V, { volverA, elegido: { ...p, vacia: !!p.vacia && !p.scope }, analisis: null, etapa: "leyendo", error: "", sinRed: "", atascada: false, marcas: new Map() });
     ir("aviso");
   }
 
@@ -551,7 +556,9 @@
 
   function filaAgente(a) {
     const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
-    return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1), !!a.sesion);
+    const dato = a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1);
+    // Fuera de quien programa, «Codex» solo no dice qué es.
+    return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.id === "codex" ? /*tr*/`De OpenAI · ${estado}` : dato, !!a.sesion);
   }
 
   function filaProyectos(espera) {
@@ -564,7 +571,7 @@
   }
 
   // Siempre a mano donde se haya buscado, haya Claude Code o no.
-  const loMirado = () => plegado("mirado", "Qué he mirado", "Miro tus carpetas con git y las que has usado con Claude Code o Codex. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos.");
+  const loMirado = () => plegado("mirado", "Qué he mirado", "Miro tus carpetas con git y las que has usado con Claude Code o con Codex, el asistente de OpenAI. De ese historial solo saco la carpeta y la fecha: lo que hablaste no se guarda ni se envía. Para saber cuáles son tuyos miro tu nombre y correo de git, sin guardarlos ni enviarlos.");
 
   function faltaClaude() {
     const c = claude();
@@ -670,7 +677,7 @@
   }
 
   const listaProyectos = () => listaPaginada(V.lista, fila, {
-    nombre: "Tus proyectos", buscar: "Buscar por nombre o ruta", uno: "1 proyecto",
+    nombre: "Tus proyectos", buscar: "Buscar por nombre o carpeta", uno: "1 proyecto",
     varios: (n) => /*tr*/`${n} proyectos`, ninguno: "Ningún proyecto coincide con lo que buscas.",
   });
 
@@ -684,16 +691,18 @@
       c.dentro ? h("button", { class: "bv-enlace bv-dentro", type: "button", "data-f": `dentro-${n}`, "aria-label": /*tr*/`Ver dentro de ${c.nombre}`, onclick: () => abrirCarpeta(c.ruta) }, "Ver dentro ›") : null);
   };
 
+  // El nombre escrito sin decir dónde está, tras pedirlo: el botón principal pasa a crearlo.
+  const nombreSuelto = () => (V.errorRuta && V.ruta.trim() && !/[\/\\~]/.test(V.ruta) ? V.ruta.trim() : "");
+
   // Para quien prefiere escribirla. Un nombre suelto no es una ruta: se ofrece crear la carpeta.
   function escribirRuta() {
-    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
+    const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
     caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const suelto = V.ruta.trim() && !/[\/\\~]/.test(V.ruta);
-    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir la ruta"),
+    const suelto = nombreSuelto();
+    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
       h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
-        error(V.errorRuta && suelto ? /*tr*/`«${V.ruta.trim()}» no es una ruta. Elige tu carpeta en la lista o créala.` : V.errorRuta),
-        V.errorRuta && suelto ? boton(/*tr*/`Crear la carpeta «${V.ruta.trim()}»`, () => aNombrar(V.ruta.trim()), { f: /*id*/"crear-suelto" }) : null));
+        error(suelto ? /*tr*/`«${suelto}» es solo un nombre. Elige tu carpeta en la lista o créala.` : V.errorRuta)));
     d.addEventListener("toggle", () => {
       if (!V) return;
       if (!d.open) { V.abiertos.delete("otra"); return; }
@@ -720,12 +729,17 @@
         nombre: "Tus carpetas", buscar: "Buscar una carpeta", uno: /*tr*/"1 carpeta",
         varios: (n) => /*tr*/`${n} carpetas`, ninguno: "Ninguna carpeta coincide con lo que buscas.",
       }) : nota("Aquí no hay más carpetas."),
-      c.hay_mas ? nota("Hay más carpetas de las que enseño: si falta la tuya, escribe la ruta.") : null,
+      c.hay_mas ? nota("Hay más carpetas de las que enseño: si falta la tuya, escribe dónde está.") : null,
       escribirRuta(),
     ];
   }
 
-  const botonCrear = () => (V.ctx.puedeAnadir ? boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" }) : null);
+  function botonCrear() {
+    if (!V.ctx.puedeAnadir) return null;
+    const n = nombreSuelto();
+    return n ? boton(/*tr*/`Crear la carpeta «${n}»`, () => aNombrar(n), { pri: true, f: /*id*/"crear-suelto" })
+      : boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" });
+  }
   const seguirCon = () => (V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null);
   // Dentro de una carpeta, su línea («‹ Subir · ruta») ocupa el sitio de la frase.
   const dondeEsta = () => titulo("¿Dónde está tu proyecto?", V.carpeta && V.carpeta.arriba !== null ? "" : "Elige su carpeta o crea una nueva.");
@@ -771,17 +785,30 @@
 
   // --- 3. el permiso ---------------------------------------------------------------------------
 
+  // Vacía no hay nada que leer: se dice lo único que sale, sin el aviso de código y claves.
+  function avisoVacia() {
+    const e = V.elegido;
+    return [[
+      ...titulo(/*tr*/`¿Te propongo objetivos para ${e.nombre}?`),
+      h("p", { class: "bv-camino" }, e.corta),
+      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta, y gastará un poco de tu plan." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
+      error(),
+    ], [boton(V.ocupado ? "Empezando…" : sinClaude() ? "Continuar" : "Proponer objetivos", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
+  }
+
   function aviso() {
     const e = V.elegido;
+    if (e.vacia && !e.llena) return avisoVacia();
+    // Solo pulsar aquí da el permiso entero: con «Atrás», «Volver a analizar» trae otra vez a esta pantalla.
+    const aceptar = () => { e.vacia = false; analizar(); };
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      e.vacia ? nota("Está vacía: Claude solo tendrá su nombre para proponerte objetivos.") : null,
       h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
       plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),
-    ], [boton(V.ocupado ? "Empezando…" : "Analizar", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
+    ], [boton(V.ocupado ? "Empezando…" : "Analizar", aceptar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }
 
   // --- 4. leyendo ------------------------------------------------------------------------------
