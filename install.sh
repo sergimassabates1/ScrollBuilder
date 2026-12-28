@@ -447,7 +447,9 @@ setup() {
     *":${bin%/*}:"*) ;;
     *)
       cmd="$bin"
-      say "note: ${bin%/*} is not in your PATH. Run: uv tool update-shell (then open a new terminal)"
+      uv="$(command -v uv)"
+      case ":$ORIGINAL_PATH:" in *":${uv%/*}:"*) uv=uv ;; esac
+      say "note: ${bin%/*} is not in your PATH. Run: $uv tool update-shell (then open a new terminal)"
       ;;
   esac
 
@@ -764,7 +766,8 @@ main() {
   [ -n "${HOME:-}" ] || die "HOME is not set" "Run it from your own user" "Falta HOME."
   check_system
   # uv and Claude Code usually live in ~/.local/bin, which is not always in the PATH.
-  ORIGINAL_PATH="$PATH"
+  # The menu launcher (.deb) has already added folders: it passes the PATH it started with.
+  ORIGINAL_PATH="${SCROLLBUILDER_PATH:-$PATH}"
   PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin"
   export PATH
   if [ "$REMOVE" = 1 ]; then
