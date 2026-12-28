@@ -73,6 +73,16 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     console.log(JSON.stringify(out));
     return;
   }
+  if (modo === "tope") { // más objetivos de los que caben: se dice
+    await enviar("Faro, un boletín con muchas metas");
+    await p.waitForSelector(".pn-no-caben");
+    out.dicho = await p.locator(".pn-no-caben").innerText();
+    await p.locator(".pn-no-caben").scrollIntoViewIfNeeded();
+    await foto("2h-no-caben");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "vuelo") { // renombrar y pulsar «Crear» antes de que el cambio llegue
     await enviar("Faro, un boletín");
     await p.waitForSelector(".pn-nombre");

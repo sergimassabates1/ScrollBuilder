@@ -236,3 +236,22 @@ def test_crear_espera_los_cambios_y_no_se_pierde_la_respuesta(
         )
     assert res["errores"] == [] and res["elegido"] == nombre
     assert [s.name for s in cfg.scopes.values()] == [nombre]
+
+
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_los_objetivos_que_no_caben_se_dicen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    metas = [*(f"meta {n}" for n in range(20)), "abrir los sábados"]
+    modelo = Modelo(store, [leido(nombre="Faro", idea="Un boletín", objetivos=metas)])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "tope"],
+        )
+    assert res["errores"] == []
+    assert res["dicho"] == "Caben 20 objetivos. No he apuntado: abrir los sábados"
