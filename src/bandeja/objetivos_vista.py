@@ -132,7 +132,7 @@ def empresa(a: Arbol, scope: dict[str, Any], foco: bool, desde: datetime) -> dic
     }
 
 
-def _en_foco(config: dict[str, Any]) -> list[str]:
+def en_foco(config: dict[str, Any]) -> list[str]:
     foco = config.get("focus")
     if isinstance(foco, list):
         return [s for s in foco if isinstance(s, str) and s]
@@ -151,7 +151,7 @@ def vista(
     goals = {d["id"]: d["data"] for d in store.list("goals")}
     tasks = {d["id"]: {"id": d["id"], **d["data"]} for d in store.list("tasks")}
     config = store.get("config", "main")
-    foco = _en_foco(config["data"] if config else {})
+    foco = en_foco(config["data"] if config else {})
     scopes = {d["id"]: d["data"] for d in store.list("scopes")}
     for sid, nombre in (nombres or {}).items():
         scopes[sid] = {"name": nombre, **scopes.get(sid, {})}

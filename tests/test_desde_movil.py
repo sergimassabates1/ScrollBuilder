@@ -84,6 +84,39 @@ def test_cancelar_en_los_proyectos_no_deja_nada_a_medias(
     assert (equipo / "scrollbuilder/blog").is_dir()
 
 
+def test_el_codigo_nuevo_sin_proyectos_no_crea_carpetas_aunque_traiga_ia(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "linux")
+    prep = desde_movil.leer(_codigo(u="lola", l="es", p=[], m="codex"))
+    assert prep.proyectos == ()
+    preguntas: list[str] = []
+    confirmar = lambda: preguntas.append("proyectos") or True  # noqa: E731
+    assert _init(Sistema(), [], usuario=None, movil=prep, confirmar=confirmar) == 0
+    assert preguntas == []
+    cfg = cargar_config(equipo / ".config/bandeja/config.toml")
+    assert cfg.idioma == "es"
+    assert not cfg.scopes
+    assert json.loads(cfg.auth_path.read_text(encoding="utf-8"))["usuario"] == "lola"
+    assert not (equipo / "scrollbuilder").exists()
+
+    # La CLI `--desde-movil` tampoco pasa confirmación de proyectos cuando `p` viene vacío.
+    from bandeja import cli
+
+    capturado: dict[str, Any] = {}
+
+    def init_falso(*_a: Any, **kw: Any) -> int:
+        capturado.update(kw)
+        return 0
+
+    monkeypatch.setattr(instalar, "init", init_falso)
+    monkeypatch.setattr(instalar, "fijar_idioma", lambda *_a: None)
+    codigo = _codigo(u="lola", l="es", p=[], m="codex")
+    assert cli.main(["init", "--no-interactivo", "--desde-movil", codigo]) == 0
+    assert capturado["usuario"] == "lola" and capturado["movil"].proyectos == ()
+    assert capturado["confirmar"] is None
+
+
 def test_nombres_que_dan_la_misma_carpeta_no_se_pisan(
     equipo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

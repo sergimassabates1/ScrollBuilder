@@ -80,8 +80,11 @@ for a username and a password (12+ characters). No sudo. It does not install Cla
 missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**Started on your phone?** `scrollbuilder.dev/start` gives you this same command with `--setup=CODE`: it brings the
-username, language and projects you chose. Never a password.
+**Started on your phone?** At `https://scrollbuilder.dev/start/` (once the new version is published) you choose a
+username, language and AI preference (Claude, Gemini or Codex), with no projects, GitHub or Tailscale. You finish by going straight into your account
+app, with or without a computer. If you would rather install on a computer right away, its computer-link option
+opens `/start/#pc=CODE` with this command and `--setup=CODE`, bringing username and language and creating no
+projects. Never a password. Older links that saved projects only offer them if you confirm.
 
 **Prefer to read it first?** Download it, read it, then run it:
 

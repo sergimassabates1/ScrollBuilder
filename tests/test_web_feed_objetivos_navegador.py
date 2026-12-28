@@ -1,0 +1,148 @@
+"""Una pregunta sobre los objetivos enseña cómo quedan, y «Ver más» es la misma lámina en todas las tarjetas.
+
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+
+from bandeja import mazo_ext, objetivos_cambiar, objetivos_ext
+from bandeja.extensiones import Registro
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+LARGO = "Medimos la instalación en tres equipos y tarda más de lo que queríamos. "
+
+
+def _objetivo(store: Store, gid: str, dias: int, **datos: Any) -> None:
+    doc = store.get("goals", gid)
+    objetivos_cambiar.cambiar(
+        store,
+        gid,
+        datos,
+        by="yo",
+        motivo="prueba",
+        origen="persona",
+        ahora=datetime.now(UTC) - timedelta(days=dias),
+        if_version=doc["version"] if doc else None,
+    )
+
+
+def _pregunta(texto: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "question": texto,
+        "header": "Objetivos",
+        "multiSelect": False,
+        "por_que": {"tipo": "estrategia", "texto": "Es una meta tuya."},
+        "desbloquea": LARGO * 3,
+        "si_no": "Nada se rompe: sigue como está.",
+        "options": [
+            {"label": "Cerrarlo (Recomendada)", "description": "El trabajo pasa al otro."},
+            {"label": "Seguir dos semanas", "description": "Se vuelve a medir."},
+        ],
+        **extra,
+    }
+
+
+def _pendiente(store: Store, sid: str, preguntas: list[dict[str, Any]], at: datetime) -> None:
+    cuando = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.set("sessions", sid, {"scope": "demo", "title": sid, "createdAt": cuando}, None)
+    paso = {
+        "type": "tool",
+        "id": f"t-{sid}",
+        "name": "mcp__bandeja__preguntar",
+        "input": {},
+        "output": "ok",
+        "pregunta": preguntas,
+    }
+    run = {"session": sid, "status": "done", "prompt": "x", "createdAt": cuando}
+    store.set("runs", f"r-{sid}", {**run, "steps": [paso]}, None)
+    pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": cuando}
+    store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+
+
+def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    dentro = (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%d")
+    base = {"scope": "demo", "horizon": "semana"}
+    for k, titulo in enumerate(("Publicar la web", "Que se vea premium", "Primeros usuarios")):
+        _objetivo(store, f"g{k}", 30, title=titulo, order=k, **base)
+    _objetivo(store, "g3", 1, title="Medir las visitas", order=4, **base)
+    _objetivo(store, "g4", 30, title="Elegir el nombre", order=5, **base)
+    _objetivo(store, "g4", 1, status="logrado")
+    _objetivo(store, "g2", 1, due=dentro)
+    for n in range(10):
+        tarea = {"title": f"Tarea {n}", "scope": "demo", "status": "done" if n < 8 else "frontier"}
+        store.set("tasks", f"T-{n}", {**tarea, "owner": "claude", "goal": f"g{n % 2}"}, None)
+    casos = {
+        "s1": [_pregunta("¿Cerramos la meta?", objetivos=True), _pregunta("¿Juntamos las dos?")],
+        "s2": [_pregunta("¿Qué color?"), _pregunta("¿Qué tamaño?")],
+        "s3": [_pregunta("¿Qué precio ponemos?")],
+    }
+    at = datetime.now(UTC)
+    for n, (sid, preguntas) in enumerate(casos.items()):
+        _pendiente(store, sid, preguntas, at - timedelta(minutes=9 - n))
+
+    cfg = config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res: dict[str, Any] = guion(
+            "feed_objetivos_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
+        )
+
+    assert res["errores"] == []
+    assert res["fotos"] == 1  # solo la lleva la pregunta que la pide, y una vez por grupo
+    assert res["plegada"] == ["Primeros usuarios", "Medir las visitas", "Elegir el nombre"]
+    assert res["cambios"][1:] == ["Nuevo", "Logrado"] and res["cambios"][0].startswith("Hasta el")
+    assert res["abierta"] == 5 and res["texto_boton"] == "Ver menos"
+    # la lámina suelta, la del grupo y la del chat son la misma pieza: mismo fondo, borde y enlace
+    assert len(res["estilos"]) == 1, res["estilos"]
+    assert res["sueltos"] == 0  # ningún detalle fuera de su lámina
+    assert res["estrellas"] == 5
+    assert res["desborda"] is False
+
+
+def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for p in range(4):
+        for k in range(4):
+            datos = {"scope": f"p{p}", "horizon": "semana", "title": f"Objetivo {k} del {p}"}
+            if (p, k) == (3, 1):
+                datos["due"] = "2026-01-02"
+            _objetivo(store, f"g{p}{k}", 30 if k else 1, order=k, **datos)
+            tarea = {"title": "T", "scope": f"p{p}", "status": "frontier", "goal": f"g{p}{k}"}
+            store.set("tasks", f"T-{p}{k}", tarea, None)
+    preguntas = [_pregunta("¿Cerramos la meta?", objetivos=True)]
+    _pendiente(store, "s1", preguntas, datetime.now(UTC) - timedelta(minutes=9))
+    out = carpeta_capturas(tmp_path)
+    marca = out / "varios-abierta.marca"
+    marca.unlink(missing_ok=True)
+
+    def cerrar_una() -> None:
+        for _ in range(300):
+            if marca.exists():
+                doc = store.get("tasks", "T-00")
+                assert doc is not None
+                store.set("tasks", "T-00", {**doc["data"], "status": "done"}, doc["version"])
+                return
+            time.sleep(0.1)
+
+    cfg = config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    hilo = threading.Thread(target=cerrar_una, daemon=True)
+    hilo.start()
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res: dict[str, Any] = guion("feed_objetivos_varios_navegador.js", url, out, timeout=120)
+    assert res["errores"] == []
+    assert res["lineas"] == 4 and res["metas_plegada"] == 0
+    assert res["alto_foto"] <= 340
+    assert res["opciones_a_la_vista"], res  # se puede contestar sin bajar
+    # cerrar una tarea cambia el anillo y no pliega lo que se está leyendo ni quita el foco
+    assert res["tras_cambio"] == {"abierta": True, "post": False, "foco": True}
+    assert res["chat"] == 1 and res["chat_recargado"] == 1
+    assert res["vencidos"] == 1  # lo vencido se dice con palabras, no solo con el color
