@@ -4,7 +4,7 @@ Se guarda en `config/barra` (`{"simple": bool, "ofrecer": bool}`), en la instala
 móvil y en el ordenador. Una instalación nueva la trae sencilla. Una que ya se usaba no cambia sin
 un sí: se queda como estaba y el Feed ofrece una vez «Probar» o «Seguir como ahora».
 
-- `POST /api/barra` `{"simple": bool}`: la elección de la persona (el post o el interruptor de «Más»).
+- `POST /api/barra` `{"simple": bool}`: la elección de la persona (el post o el interruptor de Más).
   Cualquiera de las dos cierra la oferta.
 - `GET /api/barra` `{"reunionesQuitada": bool}`: la persona apagó el plugin de Reuniones (su sitio
   en la barra lo ocupa Demos). Sin el plugin en la config, la entrada se queda.
