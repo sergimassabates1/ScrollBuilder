@@ -24,7 +24,7 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
     await boton("opus").click();
     await marcado("opus").waitFor();
     r.opus = await boton("opus").locator("xpath=../..").innerText();
-    await boton("opus").scrollIntoViewIfNeeded();
+    await boton("opus").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await p.screenshot({ path: `${carpeta}/modelo-ficha-${idioma}-${ancho}.png` });
     r.desbordaFicha = await desborda();
     await boton("").click();
@@ -38,7 +38,7 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
     await fila.locator('[role="radio"]').nth(2).click(); // 3 por semana
     await fila.locator('[role="radio"][aria-checked="true"]').nth(0).waitFor();
     await p.waitForFunction(() => document.querySelectorAll('.au-subir [role="radio"]')[2].getAttribute("aria-checked") === "true");
-    await fila.scrollIntoViewIfNeeded();
+    await fila.evaluate((e) => e.scrollIntoView({ block: "center" }));
     r.ajustes = await p.locator(".au").innerText();
     await p.screenshot({ path: `${carpeta}/modelo-ajustes-${idioma}-${ancho}.png` });
     r.desbordaAjustes = await desborda();

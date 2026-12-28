@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
-from bandeja import github_estado
+from bandeja import github_estado, i18n
 
 Correr = Callable[[list[str]], str]
 
@@ -41,9 +41,9 @@ def gh(args: list[str]) -> str:
     if codigo == 0:
         return salida
     if codigo == 127:
-        raise ErrorGh("sin_gh", "no se pudo ejecutar gh")
+        raise ErrorGh("sin_gh", i18n.t("no se pudo ejecutar gh"))
     if codigo == 124:
-        raise ErrorGh("lento", f"GitHub no contestó en {PLAZO_S} s")
+        raise ErrorGh("lento", i18n.t("GitHub no contestó en {0} s").format(PLAZO_S))
     if codigo == 4 or "HTTP 401" in salida:
         motivo = "sin_sesion"
     elif "rate limit" in salida.lower():
@@ -52,7 +52,7 @@ def gh(args: list[str]) -> str:
         motivo = "sin_permiso"
     else:
         motivo = "otro"
-    raise ErrorGh(motivo, salida[:300] or f"gh salió con {codigo}")
+    raise ErrorGh(motivo, salida[:300] or i18n.t("gh salió con {0}").format(codigo))
 
 
 def repo_de(raiz: Path, remoto: str = "origin") -> str | None:
@@ -231,5 +231,5 @@ def leer(
     try:
         datos["ahora"] = resumen_ahora(correr, repo, max_runs)
     except Exception as exc:
-        datos["ahora_error"] = f"No se pudo leer lo que corre ahora: {exc}"[:300]
+        datos["ahora_error"] = i18n.t("No se pudo leer lo que corre ahora: {0}").format(exc)[:300]
     return datos, fallos

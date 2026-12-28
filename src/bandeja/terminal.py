@@ -406,7 +406,7 @@ def rutas(nucleo: Nucleo, terminales: Terminales) -> list[BaseRoute]:
         carpetas = _carpetas(nucleo)
         donde = str(cuerpo.get("carpeta") or "casa")
         if donde not in carpetas:
-            raise ValueError("carpeta desconocida")
+            raise ValueError(i18n.t("carpeta desconocida"))
         nombre, cwd = carpetas[donde]
         t = terminales.abrir(
             f"{nombre} · {len(terminales.lista()) + 1}",
