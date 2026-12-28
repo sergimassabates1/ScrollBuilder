@@ -26,8 +26,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Abre el campo como una persona: con su botón o su icono, y sale el calendario.
   const abrir = async (campo, tarea) => {
+    await p.goto("about:blank"); // sin la ficha del caso anterior abierta
     await p.goto(base);
-    await p.reload();
     await p.getByText("Acciones tuyas").first().waitFor();
     if (campo !== "otra") await p.evaluate((h) => { location.hash = h; }, tarea);
     await dormir(1200); // la real llega tras la copia y repinta
