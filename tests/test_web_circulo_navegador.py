@@ -80,7 +80,7 @@ def test_circulo_y_limites(tmp_path: Path, ancho: int) -> None:
     assert res["foco"] == ["blog", "2"]  # guardar no quita el foco ni lo escrito en el siguiente
     assert res["filtrado"] == "blog"
     assert "3 proyectos" in res["resumenDirecto"]
-    assert circulo.limites(store) == {"tienda": 0.5}
+    assert circulo.limites(store) == {"tienda": 0.5}, res["ev"]
 
 
 def test_sin_tareas_se_puede_subir_un_limite_gastado(tmp_path: Path) -> None:
