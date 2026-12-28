@@ -248,7 +248,7 @@ class Config(BaseModel):
     # Proveedor de voz de serie (`local`, `groq`…): sin él, el primer audio pregunta.
     voz: str | None = None
     # Servicio de cuentas (`cuentas.py`): por defecto, el oficial en el dominio de marca; se
-    # personalizable o apagable con "". Sin vincular no contacta; vinculada consulta consumo.
+    # puede personalizar o apagar con "". Sin vincular no contacta; vinculada consulta consumo.
     cuentas_url: str = Field(
         default="https://app.scrollbuilder.dev",
         pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$",
