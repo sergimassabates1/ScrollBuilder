@@ -211,6 +211,8 @@ name = "Mi proyecto"
 despliegue = "/ruta/de/la/copia/en/produccion"
 ```
 
+If that folder does not exist or is a clone of another repo, it is ignored (the log says so) and merging is the end. If the project is Scroll Builder itself installed from GitHub, you do not need it: the installed version is checked.
+
 Without `gh`, without a session or without network, the last thing read is used; if nothing was ever read, nothing is blocked.
 
 ## Board from the terminal
