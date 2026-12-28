@@ -7,6 +7,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 - **Pídele un proyecto a Claude desde cualquier chat,** también sin proyecto: «crea un proyecto para…», con su nombre, lo que quieres que haga y, si quieres, un repo de GitHub que ya tengas y un límite en % de la semana. Crea la carpeta (o clona el repo), pone el límite, empieza la primera conversación con tu encargo y te deja el enlace. Si ese chat sin proyecto ha leído webs, archivos o tareas, antes te enseña el encargo entero y espera a que pulses «Crear proyecto». Con Claude; Codex y OpenCode, todavía no.
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
+- **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
