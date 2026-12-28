@@ -5492,6 +5492,7 @@
  "https://platform.openai.com/settings/organization/billing/overview": null,
  "id de grabación inválido": "invalid recording id",
  "id del proyecto (por defecto, el de la conversación)": "project id (defaults to the conversation's)",
+ "idea: un texto de hasta {0} caracteres": "idea: a text of up to {0} characters",
  "idioma = \"en\"": null,
  "if_version inválido: {0}": "invalid if_version: {0}",
  "igual": "same",

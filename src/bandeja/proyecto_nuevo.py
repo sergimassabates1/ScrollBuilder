@@ -1,9 +1,11 @@
 """Un proyecto nuevo entero, desde datos ya decididos: carpeta, config y ficha (`scopes/<id>`).
 
 La ficha guarda `origen` (`cero` o `empezado`), `tipo` (`empresa` o `personal`) y `unidoA` (el id
-de otro proyecto). `tipo` no es el `type` del tablero, que decide cosas (foco, tareas solo de la
-persona): aquí solo se apunta lo que es. «Unido a» da contexto a Claude y nada más: ni permisos
-sobre la carpeta del otro ni sus objetivos. Los proyectos sin estos campos siguen igual.
+de otro proyecto). La `idea` que cuenta la persona va en la `descripcion` de la bienvenida, marcada
+`descripcionPropia` para que un análisis no la pise, y es el propósito que recibe un proyecto unido.
+`tipo` no es el `type` del tablero, que decide cosas (foco, tareas solo de la persona): aquí solo se
+apunta lo que es. «Unido a» da contexto a Claude y nada más: ni permisos sobre la carpeta del otro
+ni sus objetivos. Los proyectos sin estos campos siguen igual.
 """
 
 from __future__ import annotations
@@ -20,11 +22,12 @@ from typing import Any
 
 from bandeja import i18n, proyectos
 from bandeja.config import Config
-from bandeja.store import Store
+from bandeja.store import DELETE, Doc, Store, Write
 
 ORIGENES = ("cero", "empezado")
 TIPOS = ("empresa", "personal")
 CAMPOS = ("origen", "tipo", "unidoA")
+IDEA_MAX = 600
 _ID = re.compile(r"^[A-Za-z0-9_][\w.-]{0,99}$")
 
 REGLA_UNIDO = (
@@ -66,10 +69,68 @@ def validar(store: Store, cfg: Config, datos: Mapping[str, Any], *, sid: str | N
         raise ValueError(i18n.t("No existe el proyecto al que quieres unirlo."))
 
 
-def leer(store: Store, cfg: Config, sid: str, datos: Mapping[str, Any]) -> dict[str, str | None]:
-    """Los tres campos de la ficha; None lo que no esté o ya no valga (el unido, quitado)."""
-    origen, tipo, otro = (datos.get(c) for c in CAMPOS)
+def limpiar_idea(valor: object) -> str | None:
+    """La idea como se guarda: en una línea, sin caracteres raros ni secretos. None si va vacía."""
+    from bandeja.analisis import tachar
+
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or len(valor) > IDEA_MAX:
+        raise ValueError(i18n.t("idea: un texto de hasta {0} caracteres").format(IDEA_MAX))
+    return tachar(proyectos.limpiar_texto(valor))[:IDEA_MAX] or None
+
+
+def _analisis(store: Store, sid: str) -> Doc | None:
+    from bandeja import bienvenida
+
+    return store.get(bienvenida.COLECCION, sid)
+
+
+def _escribir_idea(store: Store, sid: str, idea: str | None) -> Write:
+    """La escritura que deja `idea` en la `descripcion` de la bienvenida (None la quita)."""
+    from bandeja import bienvenida
+
+    doc = _analisis(store, sid)
+    datos: dict[str, Any] = dict(doc["data"]) if doc else {"scope": sid}
+    datos.pop("descripcion", None)
+    datos.pop("descripcionPropia", None)
+    if idea:
+        datos.update(descripcion=idea, descripcionPropia=True)
+    version = doc["version"] if doc else None
     return {
+        "op": "set",
+        "collection": bienvenida.COLECCION,
+        "doc_id": sid,
+        "data": datos,
+        "if_version": version,
+    }
+
+
+def corregir(
+    store: Store, doc: Doc, cambios: Mapping[str, Any], extra: Mapping[str, Any], version: int
+) -> None:
+    """Guarda los cambios ya validados en la ficha (y la idea), todo a la vez. `doc`: la ficha de
+    ahora, con versión 0 si aún no está en el tablero; `extra`: lo que se anota con el cambio."""
+    sid = doc["id"]
+    datos = {**{k: v for k, v in cambios.items() if k in CAMPOS}, **extra}
+    ficha: Write
+    if doc["version"] == 0 and version == 0:  # aún sin ficha en el tablero: se crea
+        nuevos = {k: v for k, v in {**doc["data"], **datos}.items() if v is not None}
+        ficha = {"op": "set", "collection": "scopes", "doc_id": sid, "data": nuevos}
+    else:
+        datos = {k: {DELETE: True} if v is None else v for k, v in datos.items()}
+        ficha = {"op": "update", "collection": "scopes", "doc_id": sid, "data": datos}
+        ficha["if_version"] = version
+    idea = [_escribir_idea(store, sid, limpiar_idea(cambios["idea"]))] if "idea" in cambios else []
+    store.batch([ficha, *idea])
+
+
+def leer(store: Store, cfg: Config, sid: str, datos: Mapping[str, Any]) -> dict[str, str | None]:
+    """Los campos de la ficha y la idea; None lo que no esté o ya no valga (el unido, quitado)."""
+    origen, tipo, otro = (datos.get(c) for c in CAMPOS)
+    analisis = _analisis(store, sid)
+    return {
+        "idea": str(analisis["data"].get("descripcion") or "") or None if analisis else None,
         "origen": origen if origen in ORIGENES else None,
         "tipo": tipo if tipo in TIPOS else None,
         "unidoA": str(otro) if otro != sid and nombre_de(store, cfg, otro) is not None else None,
@@ -83,12 +144,10 @@ def regla_unido(store: Store, cfg: Config, sid: str | None) -> str:
     nombre = nombre_de(store, cfg, otro) if otro != sid else None
     if nombre is None:
         return ""
-    from bandeja import bienvenida
-
     datos = {"nombre": nombre}
-    analisis = store.get(bienvenida.COLECCION, str(otro))
+    analisis = _analisis(store, str(otro))
     if analisis and (que_es := analisis["data"].get("descripcion")):
-        datos["proposito"] = str(que_es)[:240]
+        datos["proposito"] = str(que_es)[:IDEA_MAX]
     return i18n.t(REGLA_UNIDO).format(json.dumps(datos, ensure_ascii=False))
 
 
@@ -110,7 +169,12 @@ def _ocupados(store: Store) -> set[str]:
 
 
 def _ya_creado(
-    store: Store, cfg: Config, carpeta: str, nombre: str, datos: Mapping[str, Any]
+    store: Store,
+    cfg: Config,
+    carpeta: str,
+    nombre: str,
+    datos: Mapping[str, Any],
+    idea: str | None,
 ) -> str | None:
     """El id del proyecto que ya se creó con estos mismos datos (una petición repetida)."""
     try:
@@ -123,20 +187,37 @@ def _ya_creado(
     doc = store.get("scopes", sid) if sid else None
     if doc is None or doc["data"].get("name") != nombre:
         return None
+    analisis = _analisis(store, doc["id"])
+    suya = analisis["data"] if analisis else {}
+    if (suya.get("descripcion") if suya.get("descripcionPropia") else None) != idea:
+        return None
     return sid if all(doc["data"].get(c) == datos.get(c) for c in CAMPOS) else None
 
 
-def _ficha(store: Store, sid: str, datos: dict[str, Any]) -> Callable[[], object]:
-    """Guarda la ficha y devuelve cómo borrarla."""
-    version = store.set("scopes", sid, datos, None)["version"]
-    return lambda: store.delete("scopes", sid, version)
+def _guardar(
+    store: Store, sid: str, datos: dict[str, Any], idea: str | None
+) -> Callable[[], object]:
+    """Guarda la ficha y la idea, y devuelve cómo borrarlas."""
+    ficha: Write = {"op": "set", "collection": "scopes", "doc_id": sid, "data": datos}
+    escritas = [ficha, *([_escribir_idea(store, sid, idea)] if idea else [])]
+    hechas = store.batch(escritas)
+    borrar: list[Write] = [
+        {
+            "op": "delete",
+            "collection": w["collection"],
+            "doc_id": sid,
+            "if_version": doc["version"],
+        }
+        for w, doc in zip(escritas, hechas, strict=True)
+    ]
+    return lambda: store.batch(borrar)
 
 
 def crear(
     store: Store, cfg: Config, config_ruta: Path | None, body: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Crea el proyecto entero o no deja nada. `body`: `{nombre, origen, tipo, unidoA?}` y
-    `madre?` (de cero) o `carpeta` (empezado)."""
+    """Crea el proyecto entero o no deja nada. `body`: `{nombre, origen, tipo, unidoA?, idea?}`
+    y `madre?` (de cero) o `carpeta` (empezado)."""
     from bandeja.circulo import COLORES
     from bandeja.fichas import MARCA
 
@@ -145,6 +226,7 @@ def crear(
     if not nombre:
         raise ValueError(i18n.t("Ponle un nombre al proyecto."))
     origen, tipo = body.get("origen"), body.get("tipo")
+    idea = limpiar_idea(body.get("idea"))
     datos: dict[str, Any] = {"origen": origen, "tipo": tipo}
     if body.get("unidoA") is not None:
         datos["unidoA"] = body["unidoA"]
@@ -158,8 +240,8 @@ def crear(
             raise ValueError(i18n.t("Un proyecto empezado lleva su `carpeta` y no lleva `madre`."))
         else:
             destino = carpeta
-        if sid := _ya_creado(store, cfg, destino, nombre, datos):
-            return _hecho(cfg, sid, nombre, datos, creado=False)
+        if sid := _ya_creado(store, cfg, destino, nombre, datos, idea):
+            return _hecho(cfg, sid, nombre, datos, idea, creado=False)
 
         nueva: Path | None = None
         if origen == "cero":
@@ -178,7 +260,7 @@ def crear(
                 destino,
                 nombre,
                 ocupados=_ocupados(store),
-                antes=lambda i: _ficha(store, i, ficha),
+                antes=lambda i: _guardar(store, i, ficha, idea),
             )
         except BaseException as e:
             if nueva is not None:  # solo la recién creada, y solo si sigue vacía
@@ -190,16 +272,23 @@ def crear(
                 )
                 raise ValueError(i18n.t("No pude guardar el proyecto. Vuelve a probar.")) from None
             raise
-    return _hecho(cfg, sid, nombre, datos, creado=True)
+    return _hecho(cfg, sid, nombre, datos, idea, creado=True)
 
 
 def _hecho(
-    cfg: Config, sid: str, nombre: str, datos: Mapping[str, Any], *, creado: bool
+    cfg: Config,
+    sid: str,
+    nombre: str,
+    datos: Mapping[str, Any],
+    idea: str | None,
+    *,
+    creado: bool,
 ) -> dict[str, Any]:
     return {
         "id": sid,
         "name": nombre,
         "carpeta": str(cfg.scopes[sid].repo),
         **{c: datos.get(c) for c in CAMPOS},
+        "idea": idea,
         "creado": creado,
     }

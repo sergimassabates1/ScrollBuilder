@@ -468,8 +468,12 @@ def _sin_proyectos(cfg: Config) -> dict[str, Any]:
 
 def limpiar_nombre(nombre: str) -> str:
     """El nombre tal como se guarda: sin caracteres raros, espacios de sobra ni pasarse de largo."""
-    limpio = "".join(" " if _raro(c) else c for c in nombre)
-    return " ".join(limpio.split())[:NOMBRE_MAX].strip()
+    return limpiar_texto(nombre)[:NOMBRE_MAX].strip()
+
+
+def limpiar_texto(texto: str) -> str:
+    """En una línea, sin caracteres raros ni espacios de sobra."""
+    return " ".join("".join(" " if _raro(c) else c for c in texto).split())
 
 
 # Recibe el id que va a tener el proyecto, justo antes de escribir la config, y devuelve cómo
