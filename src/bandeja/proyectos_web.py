@@ -63,11 +63,13 @@ def rutas(
             )
 
         def poner() -> tuple[str, str]:
-            previo = proyectos_quitar.quitado_en(store, cfg, config_ruta, ruta)
+            real = proyectos.validar_ruta(cfg, ruta, config_ruta)
+            previo = proyectos.quitado_en(config_ruta, real)
             if previo is None:
                 return proyectos.anadir(cfg, config_ruta, ruta, nombre)
             # Se quitó antes: vuelve con sus conversaciones y sus tareas.
-            return previo, proyectos_quitar.recuperar(store, cfg, config_ruta, previo, _at())
+            sid = previo[0]
+            return sid, proyectos_quitar.recuperar(store, cfg, config_ruta, sid, _at())
 
         try:
             sid, nombre = await asyncio.to_thread(poner)
@@ -110,7 +112,7 @@ def rutas(
 
     @protegido(False)
     async def quitados(request: Request) -> Response:
-        return JSONResponse(await asyncio.to_thread(proyectos_quitar.quitados, store))
+        return JSONResponse(await asyncio.to_thread(proyectos_quitar.quitados, cfg, config_ruta))
 
     @protegido(True)
     async def recuperar(request: Request) -> Response:

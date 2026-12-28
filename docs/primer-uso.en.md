@@ -46,7 +46,7 @@ git repos in your home folder (up to 4 levels) and with **Other folder…** you 
 any other one (git is not needed). It is available right away and is saved as a
 `[proyectos.<id>]` table at the end of your `config.toml`, without touching the rest. You cannot add the root, your
 whole home folder, hidden or system folders, the `rutas_protegidas`, the `plugin_dir` or Scroll
-Builder's own. If it cannot add (JSON config or no file), the web does not offer it. To remove one, Settings › “By project” › “Remove project”: it stops showing, but its folder, conversations and tasks are not deleted, and you can restore it from the same place. What the config said about it is kept in `proyectos-quitados.json`, next to it. To rename one, edit `config.toml` and restart. With a JSON
+Builder's own. If it cannot add (JSON config or no file), the web does not offer it. To remove one, Settings › “By project” › “Remove project”: it stops showing, but its folder, conversations and tasks are not deleted, and you can restore it from the same place. Meanwhile, its conversations can be read but not continued. What the config said about it is kept in `proyectos-quitados.json`, next to it. To rename one, edit `config.toml` and restart. With a JSON
 config, or if you embed Scroll Builder without passing `config_ruta` to `servir`, projects are added by hand.
 The usage data card appears after your first answer is received, not over the guide.
 

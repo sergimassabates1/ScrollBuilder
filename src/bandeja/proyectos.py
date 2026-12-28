@@ -11,6 +11,7 @@ fichero nuevo se valida con `cargar_config` antes de reemplazar al de siempre.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -62,6 +63,7 @@ _DE_EMOJI = frozenset({0x200C, 0x200D, *range(0xE0020, 0xE0080)})
 
 # Al lado de la config, lo que ella decía de los proyectos quitados (`proyectos_quitar`).
 QUITADOS = "proyectos-quitados.json"
+QUITADO = "Este proyecto está quitado. Para seguir, recupéralo en Ajustes, en «Por proyecto»."
 
 _candado = threading.Lock()
 
@@ -478,19 +480,31 @@ def _sin_proyectos(cfg: Config) -> dict[str, Any]:
     return cfg.model_dump(mode="json", exclude={"scopes"})
 
 
-def quitados_de(config_ruta: Path | None) -> dict[str, Any]:
-    """Id → lo que decía la config de cada proyecto quitado."""
+def quitados_de(config_ruta: Path | None) -> dict[str, dict[str, Any]]:
+    """Id → `{name, at, config?}` de cada proyecto quitado (`config`: lo que ella decía de él)."""
     if config_ruta is None:
         return {}
     try:
         datos = json.loads((config_ruta.resolve().parent / QUITADOS).read_text(encoding="utf-8"))
+        return {
+            str(sid): {**a, "name": str(a.get("name") or sid), "at": str(a.get("at") or "")}
+            for sid, a in datos.items()
+        }
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError, TypeError):
         raise ValueError(
             i18n.t("No pude leer {0}. Revísalo y vuelve a probar.").format(QUITADOS)
         ) from None
-    return datos if isinstance(datos, dict) else {}
+
+
+def quitado_en(config_ruta: Path | None, real: Path) -> tuple[str, str] | None:
+    """`(id, nombre)` del proyecto quitado que tenía esa carpeta, si lo hay."""
+    for sid, apunte in quitados_de(config_ruta).items():
+        repo = (apunte.get("config") or {}).get("repo")
+        if isinstance(repo, str) and _partes(_resolver(Path(repo))) == _partes(real):
+            return sid, apunte["name"]
+    return None
 
 
 def tabla_de(datos: Mapping[str, Any]) -> str:
@@ -526,10 +540,15 @@ def con_tabla(texto: str, tabla: str, sid: str, ficha: Mapping[str, Any]) -> str
 def sin_en_linea(texto: str, datos: Mapping[str, Any], tabla: str) -> str:
     """Con los proyectos en una sola línea (`proyectos = { … }`), el TOML no admite otra tabla
     detrás: esa línea pasa a una tabla por proyecto, al final. Si no está así, el mismo texto."""
-    m = re.search(rf"^[ \t]*{tabla}[ \t]*=[ \t]*\{{.*\}}[ \t]*(?:#.*)?(?:\r?\n|\Z)", texto, re.M)
-    if m is None:
+    linea = rf"^[ \t]*{tabla}[ \t]*=[ \t]*\{{.*\}}[ \t]*(#.*?)?(\r?\n|\Z)"
+    for m in re.finditer(linea, texto, re.M):
+        with contextlib.suppress(ValueError):  # la de otra tabla (`[ext.algo]`) no es esta
+            if datos.get(tabla) == tomllib.loads(m[0]).get(tabla):
+                break
+    else:
         return texto
-    texto = texto[: m.start()] + texto[m.end() :]
+    comentario = f"{m[1]}{m[2]}" if m[1] else ""
+    texto = texto[: m.start()] + comentario + texto[m.end() :]
     for sid, ficha in datos[tabla].items():
         texto = con_tabla(texto, tabla, sid, ficha)
     return texto
@@ -620,6 +639,13 @@ def anadir(
         )
     with _candado:
         real = validar_ruta(cfg, ruta, config_ruta)
+        if (previo := quitado_en(config_ruta, real)) is not None:
+            raise ValueError(
+                i18n.t(
+                    "Esa carpeta es la de «{0}», un proyecto que quitaste. Recupéralo en "
+                    "Ajustes, en «Por proyecto»."
+                ).format(previo[1])
+            )
         limpio = limpiar_nombre(nombre or real.name) or "Proyecto"
         try:
             str(real).encode()

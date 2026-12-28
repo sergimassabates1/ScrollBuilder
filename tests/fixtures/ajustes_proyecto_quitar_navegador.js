@@ -35,6 +35,8 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
   await p.waitForSelector(".pp .pp-hecho");
   await p.waitForSelector('.pp [data-quitado="otro"]');
   res.trasQuitar = await pestanas();
+  await p.waitForTimeout(900);
+  res.focoTrasQuitar = await p.evaluate(() => { const x = document.activeElement; return x.closest(".pp-hecho") ? "aviso" : `${x.tagName}.${x.className}`; });
   res.enLaApp = await p.evaluate(() => window.SBN.esProyecto("otro"));
   await p.locator(".pp .pp-hecho").scrollIntoViewIfNeeded();
   await foto("hecho");

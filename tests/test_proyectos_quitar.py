@@ -1,5 +1,6 @@
 """Quitar un proyecto desde la app y recuperarlo (`bandeja.proyectos_quitar`)."""
 
+import asyncio
 import json
 import tomllib
 from pathlib import Path
@@ -22,6 +23,7 @@ from bandeja import circulo, fichas, proyectos, proyectos_quitar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, cargar_config
+from bandeja.runner import Runner
 from bandeja.store import Store
 
 AT = "2026-01-02T03:04:05+00:00"
@@ -73,9 +75,9 @@ def _montar(casa: Path, texto: str) -> tuple[Store, Config, Path]:
     return store, cfg, ruta
 
 
-def _trabajando(store: Store, scope: str, sesion: str = "s1") -> None:
+def _trabajando(store: Store, scope: str, sesion: str = "s1", estado: str = "running") -> None:
     store.set("sessions", sesion, {"scope": scope, "title": "x"}, None)
-    store.set("runs", f"r-{sesion}", {"session": sesion, "status": "running"}, None)
+    store.set("runs", f"r-{sesion}", {"session": sesion, "status": estado}, None)
 
 
 def _visibles(cfg: Config, store: Store) -> list[str]:
@@ -96,30 +98,36 @@ def test_quitar_y_recuperar_dejan_lo_demas_igual(casa: Path, texto: str) -> None
     guardado = ruta.parent / proyectos.QUITADOS
     assert guardado.stat().st_mode & 0o777 == 0o600
     assert _visibles(cfg, store) == ["dos"]
-    assert proyectos_quitar.quitados(store) == [{"id": "uno", "name": "Uno"}]
+    assert proyectos_quitar.quitados(cfg, ruta) == [{"id": "uno", "name": "Uno"}]
     assert (casa / "uno").is_dir()
 
     assert proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT) == "Uno"
     fichas.sincronizar(store, cfg)
     assert cargar_config(ruta).scopes == antes.scopes == cfg.scopes  # también su override de git
     assert sorted(_visibles(cfg, store)) == ["dos", "uno"]
-    assert proyectos_quitar.quitados(store) == [] and json.loads(guardado.read_text()) == {}
+    assert proyectos_quitar.quitados(cfg, ruta) == [] and json.loads(guardado.read_text()) == {}
 
 
-def test_el_comentario_del_siguiente_se_queda(casa: Path) -> None:
-    store, cfg, ruta = _montar(casa, TABLAS)
+def test_los_comentarios_que_siguen_se_quedan(casa: Path) -> None:
+    texto = TABLAS.replace("# este es el dos", "# suelto\n\n# este es el dos")
+    texto = texto.replace("[ext.algo]\nx = 1\n", "# al final\n\n# gpu_no_congelar = []\n")
+    store, cfg, ruta = _montar(casa, texto)
     proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
-    assert "# este es el dos\n[proyectos.dos]" in ruta.read_text()
+    assert "# suelto\n\n# este es el dos\n[proyectos.dos]" in ruta.read_text()
+    proyectos_quitar.quitar(store, cfg, ruta, "dos", AT)
+    assert "# al final" in ruta.read_text() and "# gpu_no_congelar = []" in ruta.read_text()
 
 
-def test_con_una_conversacion_en_marcha_no_se_quita(casa: Path) -> None:
+@pytest.mark.parametrize("estado", ["running", "queued"])
+def test_con_una_conversacion_en_marcha_o_en_cola_no_se_quita(casa: Path, estado: str) -> None:
     store, cfg, ruta = _montar(casa, TABLAS)
-    _trabajando(store, "dos")
+    _trabajando(store, "dos", estado=estado)
     proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)  # la de otro no cuenta
     original = ruta.read_text()
     with pytest.raises(proyectos_quitar.Trabajando, match="trabajando en «Dos»"):
         proyectos_quitar.quitar(store, cfg, ruta, "dos", AT)
     assert ruta.read_text() == original and _visibles(cfg, store) == ["dos"]
+    assert not cfg.quitado("dos")  # y sigue aceptando mensajes
 
 
 def test_si_la_config_no_se_puede_cambiar_no_cambia_nada(
@@ -151,10 +159,67 @@ def test_uno_que_solo_esta_en_el_tablero(casa: Path) -> None:
 def test_lo_que_diga_el_tablero_no_da_acceso_a_una_carpeta(casa: Path) -> None:
     """Una sesión puede escribir en el tablero: recuperar solo usa lo guardado junto a la config."""
     store, cfg, ruta = _montar(casa, TABLAS)
-    ficha = {"name": "X", "fuera": True, "quitado": AT, "repo": str(casa), "config": {"repo": "/"}}
+    ficha = {"name": "X", "fuera": True, "quitado": AT, "config": {"repo": "/"}}
     store.set("scopes", "x", ficha, None)
-    proyectos_quitar.recuperar(store, cfg, ruta, "x", AT)
+    assert proyectos_quitar.quitados(cfg, ruta) == []
+    with pytest.raises(KeyError):
+        proyectos_quitar.recuperar(store, cfg, ruta, "x", AT)
     assert "x" not in cfg.scopes and "x" not in cargar_config(ruta).scopes
+
+
+@pytest.mark.parametrize("texto", [TABLAS, EN_LINEA], ids=["tablas", "en-linea"])
+def test_sin_poder_marcar_la_ficha_se_quita_y_se_recupera(
+    casa: Path, monkeypatch: pytest.MonkeyPatch, texto: str
+) -> None:
+    store, cfg, ruta = _montar(casa, texto)
+    with monkeypatch.context() as m:
+        m.setattr(proyectos_quitar, "_marcar", lambda *_: 1 / 0)
+        proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    fichas.sincronizar(store, cfg)
+    assert _visibles(cfg, store) == ["dos"]
+    store.delete("scopes", "uno", store.get("scopes", "uno")["version"])  # ni sin ficha
+    assert proyectos_quitar.quitados(cfg, ruta) == [{"id": "uno", "name": "Uno"}]
+    proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
+    fichas.sincronizar(store, cfg)
+    assert sorted(_visibles(cfg, store)) == ["dos", "uno"]
+
+
+def test_un_corte_al_recuperar_se_puede_repetir(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    antes = cargar_config(ruta).scopes
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    with monkeypatch.context() as m, pytest.raises(ZeroDivisionError):
+        m.setattr(proyectos_quitar, "_marcar", lambda *_: 1 / 0)
+        proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
+    proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
+    assert cargar_config(ruta).scopes == antes == cfg.scopes
+
+
+def test_sus_conversaciones_no_siguen_con_los_permisos_de_todos(casa: Path) -> None:
+    """Su `[proyectos.uno.git]` prohibía fusionar: quitado, un mensaje no puede ir sin él."""
+    store, cfg, ruta = _montar(casa, TABLAS)
+    store.set("sessions", "s1", {"scope": "uno", "title": "x"}, None)
+    runner = Runner(store, cfg, casa / "runs")
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    with pytest.raises(ValueError, match="está quitado"):
+        asyncio.run(runner.start("s1", "sigue"))
+    assert store.list("runs") == []
+
+
+def test_la_carpeta_de_uno_quitado_no_da_otro_proyecto(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    with pytest.raises(ValueError, match="la de «Uno», un proyecto que quitaste"):
+        proyectos.anadir(cfg, ruta, str(casa / "uno"))
+
+
+def test_una_tabla_ajena_con_el_mismo_nombre_no_estorba(casa: Path) -> None:
+    _, cfg, ruta = _montar(casa, "[ext.algo]\nproyectos = {{ a = 1 }}\n")
+    sid, _ = proyectos.anadir(cfg, ruta, str(casa / "tres"))
+    leida = cargar_config(ruta)
+    assert list(leida.scopes) == [sid] and leida.ext == {"algo": {"proyectos": {"a": 1}}}
 
 
 def test_un_proyecto_nuevo_no_hereda_el_id_de_uno_quitado(casa: Path) -> None:
@@ -192,6 +257,13 @@ def test_por_la_web(casa: Path) -> None:
         assert [p["id"] for p in c.get(lista).json()] == ["dos"]  # sin reiniciar
     assert c.get("/api/proyectos/quitados").json() == [{"id": "uno", "name": "Uno"}]
     assert c.delete("/api/proyectos/uno", headers=cab).status_code == 404
+    r = c.post("/api/sesiones/s1/mensajes", json={"texto": "sigue"}, headers=cab)
+    assert r.status_code == 409 and "recupéralo" in r.json()["detalle"]
+    otra = cargar_config(ruta)  # tras reiniciar sigue igual
+    crear_app(
+        store, RunnerFalso(store), Auth(cfg.auth_path), otra, static_dir=WEB, config_ruta=ruta
+    )
+    assert otra.quitado("uno") and not otra.quitado("dos")
     # Añadir otra vez su carpeta es recuperarlo, con su id.
     r = c.post("/api/proyectos", json={"ruta": "~/uno"}, headers=cab)
     assert r.json() == {"id": "uno", "name": "Uno"}
@@ -229,5 +301,26 @@ def test_en_ajustes_se_quita_y_se_deshace(tmp_path: Path, ancho: int) -> None:
     assert r["pregunta"] == "¿Quitar «Otro»?" and r["focoEnNo"]
     assert r["trasNo"] == r["trasDeshacer"] == ["demo", "otro"]
     assert r["trasQuitar"] == ["demo"] and r["enLaApp"] is False
+    assert r["focoTrasQuitar"] == "aviso"  # también después de que la pantalla se ponga al día sola
     assert "trabajando en «Demo»" in r["trabajando"]
     assert sorted(cargar_config(ruta).scopes) == ["demo", "otro"]
+
+
+@requiere_playwright
+def test_al_quitar_el_ultimo_se_puede_deshacer_aunque_falle_una_vez(tmp_path: Path) -> None:
+    cfg = config(tmp_path)
+    ruta = tmp_path / "config.toml"
+    ruta.write_text(f'[proyectos.demo]\nrepo = "{cfg.scopes["demo"].repo}"\nname = "Demo"\n')
+    cfg.scopes = cargar_config(ruta).scopes
+    store = Store(tmp_path / "t.db")
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg, config_ruta=ruta) as url:
+        r = guion(
+            "ajustes_proyecto_quitar_ultimo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO],
+        )
+    assert r["errores"] == []
+    assert "Todavía no hay proyectos" in r["vacio"]
+    assert "Todavía no hay proyectos" in r["trasFallar"] and "no va" in r["trasFallar"]
+    assert r["pestanas"] == ["demo"]

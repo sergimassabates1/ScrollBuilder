@@ -335,7 +335,7 @@
 
   // Lo que pasa al quitar o recuperar se dice en la sección, no en el proyecto: el suyo ya no está.
   async function cambiarProyecto(ruta, metodo, alFallar, hecho) {
-    S.guardando = "quitar"; S.error = ""; pintarTabs(); pintarCuerpo();
+    S.guardando = "quitar"; pintarTabs(); pintarCuerpo();
     let r = null, fallo = "";
     try {
       r = await api(ruta, { metodo, limiteMs: LIMITE_GUARDAR_MS });
@@ -344,12 +344,25 @@
       fallo = e.limitado ? "El PC no contesta: no sé si se hizo. Recarga para comprobarlo." : e.status === 0 ? "Sin conexión con el PC: no se hizo nada." : (d || "No se pudo. Vuelve a probar.");
     }
     S.guardando = null; S.quitando = false;
+    if (!fallo) S.error = ""; // si no quedaba ninguno, sigue diciéndolo
     if (fallo) { alFallar(fallo); pintarTabs(); pintarCuerpo(); return; }
     S.pet++; S.id = hecho(r); S.det = null; S.bor = {}; S.avisos = {}; S.lista = null;
     if (window.SBN && window.SBN.proyectosCambiados) window.SBN.proyectosCambiados();
     await cargar();
-    const st = cuerpo.querySelector(".pp-hecho") || tabs.querySelector(".pp-tab.on");
-    if (st) st.focus({ preventScroll: true });
+    sostenerFoco();
+  }
+
+  // Tras quitar o recuperar, Ajustes entero se rehace al llegar la lista nueva y el foco cae a la página: durante un
+  // momento vuelve al aviso, salvo que la persona ya lo haya puesto en otro sitio.
+  function sostenerFoco() {
+    const hasta = Date.now() + 2500;
+    const paso = () => {
+      const x = document.activeElement, st = cuerpo.querySelector(".pp-hecho") || tabs.querySelector(".pp-tab.on");
+      if (x && x !== document.body && x !== st) return;
+      if (st && x !== st) st.focus({ preventScroll: true });
+      if (Date.now() < hasta) setTimeout(paso, 100);
+    };
+    paso();
   }
 
   function bloqueQuitar() {
@@ -375,8 +388,11 @@
       h("p", { class: `aj-aviso${aviso ? ` ${aviso.tono}` : ""}`, role: "status", "aria-live": "polite" }, aviso ? aviso.texto : ""));
   }
 
-  const recuperar = (id) => cambiarProyecto(`/api/proyectos/quitados/${encodeURIComponent(id)}`, "POST",
-    (texto) => { S.avisoQuitados = texto; }, (r) => { S.hecho = null; return r.id; });
+  const recuperar = (id) => {
+    if (algunoSucio() && !confirm("Hay cambios sin guardar en este proyecto. ¿Descartarlos?")) return;
+    cambiarProyecto(`/api/proyectos/quitados/${encodeURIComponent(id)}`, "POST",
+      (texto) => { S.avisoQuitados = texto; }, (r) => { S.hecho = null; return r.id; });
+  };
 
   function hecho() {
     if (!S.hecho) return null;

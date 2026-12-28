@@ -1753,6 +1753,9 @@ class Runner:
         sesion_doc = self.store.get("sessions", session_id)
         if sesion_doc is None:
             raise KeyError(i18n.t("sesión desconocida: {0}").format(session_id))
+        if self.cfg.quitado(sesion_doc["data"].get("scope")):
+            # Sin su config iría con los permisos de git de todos, y puede que los suyos sean menos.
+            raise ValueError(i18n.t(proyectos.QUITADO))
         tipo = modelos.tipo_de_run(sesion_doc["data"], prompt)  # Se mide por tipo
         # El enlace ejecución → tarea es un dato, no algo que haya que deducir del texto
         tarea = sesion_doc["data"].get("task") or sesion_doc["data"].get("review")
