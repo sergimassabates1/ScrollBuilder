@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo que te toca hacer en tu ordenador llega al Feed aunque Claude solo lo escriba en el chat.** Si en un proyecto acaba con «Pega esto en tu terminal» o «Falta un paso tuyo» sin su tarjeta, sale como «Acción en tu PC», con el comando para copiar o, si no es seguro separarlo, un aviso para abrir la conversación. Reconoce las frases más corrientes, no todas. Y la imagen que te enseñó en el mismo mensaje tiene su propia carta: resolver una no quita la otra.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
