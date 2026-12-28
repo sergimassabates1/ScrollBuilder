@@ -11,8 +11,9 @@ import pytest
 from test_automaticas import Mundo, _mundo
 from test_automaticas_web import _cliente
 
-from bandeja import atascos, automaticas, bloqueos, cli_tablero, directivas, directo, pausas
+from bandeja import atascos, automaticas, bloqueos, cli_tablero, directivas, directo, i18n, pausas
 from bandeja.cli import main
+from bandeja.directo_mandos import pausadas
 from bandeja.extensiones import Extension
 from bandeja.store import Store
 
@@ -862,6 +863,38 @@ def test_un_veto_a_mitad_corta_la_tarea_dice_por_que_y_se_reanuda_al_quitarlo(
     assert automaticas.ficha(store, cfg, "T-1", m.ahora)["reanudable"]
     assert asyncio.run(automaticas.reanudar(m.nucleo, "T-1", m.ahora))
     assert m.vivos() == [sid] and m.datos("T-1")["status"] == "running"
+
+
+@pytest.mark.parametrize(
+    ("orden", "es", "en"),
+    [
+        (
+            {"tipo": "veto", "areas": ["datos"]},
+            "no se toca el área Datos",
+            "the Data area is off-limits",
+        ),
+        ({"tipo": "pausa", "objetivos": ["g"]}, "«Lanzar» está parado", "“Lanzar” is on hold"),
+    ],
+)
+def test_el_motivo_de_lo_cortado_cambia_de_idioma_con_la_app(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, orden: dict[str, Any], es: str, en: str
+) -> None:
+    """Si se guarda ya traducido, la lista de pausadas se queda en el idioma del corte."""
+    m.store.set("goals", "g", {"scope": "web", "type": "goal", "title": "Lanzar"}, None)
+    m.tarea("T-1", goal="g", area="datos")
+    m.pasada()
+    _con_parada(m)
+    monkeypatch.setattr(i18n, "_idioma", "en")
+    puesta = _poner(m, **orden)
+    assert m.pasada()
+    directivas.retirar(m.store, puesta, "ya", m.ahora, "yo")  # el motivo es el de la pausa
+    for idioma, frase in (("en", en), ("es", es)):
+        monkeypatch.setattr(i18n, "_idioma", idioma)
+        assert frase in pausadas(m.store)[0]["motivo"]
+    pausa = m.store.get(pausas.COLECCION, "T-1")
+    assert pausa  # la persona pausa encima: manda su motivo, no el del veto
+    m.store.update(pausas.COLECCION, "T-1", {"motivo": "pausada por la persona"}, pausa["version"])
+    assert pausadas(m.store)[0]["motivo"] == "pausada por la persona"
 
 
 def test_un_veto_no_corta_lo_que_la_persona_esta_haciendo_ni_lo_ya_entregado(m: Mundo) -> None:
