@@ -101,6 +101,28 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator(principal).click();
     await p.locator(".bv").waitFor({ state: "detached" });
     out.despues = await p.locator(".bv").count();
+  } else if (caso === "lento") { // Claude Code tarda en contestar: se espera, con los límites de verdad
+    await p.locator(".bv").waitFor();
+    await p.locator('[data-f="elegir"]:enabled, [data-f="comprobar"]').waitFor({ timeout: 60000 });
+    out.titulo = await titulo();
+  } else if (caso === "perdida") { // el análisis arranca y acaba, pero la respuesta llega tarde
+    await p.addInitScript(() => { window.__sbEsperaMs = 3000; });
+    await p.reload();
+    await listo();
+    await abrirTienda();
+    let n = 0;
+    await p.route("**/api/bienvenida/analizar", async (r) => {
+      if (n++) return r.continue();
+      const x = await r.fetch();
+      await new Promise((ok) => setTimeout(ok, 5000));
+      await r.fulfill({ response: x }).catch(() => null);
+    });
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-error").waitFor();
+    await p.waitForTimeout(2500);
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    out.objetivos = await p.locator(".bv-objetivo input").count();
   } else {
     await p.locator(".bv").waitFor();
     if (caso === "recorrido") { // busca sola: sin pulsar nada
@@ -556,7 +578,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.reload();
     await listo();
     await p.locator('[data-f="comprobar"]').waitFor();
-    out.inicio = await titulo();
+    out.inicio = [await titulo(), await p.locator(".bv-error").innerText()];
     await p.locator('[data-f="comprobar"]').click();
     await abrirTienda();
     await callar("**/api/bienvenida/analizar");
@@ -579,6 +601,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.tarde = [await titulo()];
     await callar("**/api/bienvenida?scope=*"); // la primera consulta de cómo va
     await p.locator('[data-f="analizar"]').click();
+    await p.getByText("Tu ordenador no contesta. Sigo probando.").waitFor(); // lento no es «sin conexión»
     await aObjetivos();
     // Recarga en los objetivos: «Reintentar» sigue por ahí.
     const retomada = await callar("**/api/bienvenida?scope=*");

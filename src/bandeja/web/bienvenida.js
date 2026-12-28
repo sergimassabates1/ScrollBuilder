@@ -9,12 +9,18 @@
   const FILA_MS = 400; // entre lo que se encuentra y lo siguiente
   const LEYENDO_MS = 1200; // lo que se ve «Leyendo» como poco: un parpadeo no se entiende
   const CONSULTA_MS = 1000;
-  // Sin respuesta en este tiempo, se dice y se deja reintentar. El PC se da unos 10 s para mirar los agentes o los
-  // proyectos, y el resto es al momento: 20 s no corta a uno lento. El análisis no entra: se consulta cómo va.
+  // Sin respuesta en este tiempo, se dice y se deja reintentar. Buscar proyectos tiene unos 10 s de tope en el PC y
+  // casi todo lo demás es al momento. `GET /api/bienvenida` además pregunta a los programas, uno tras otro: 10 s a
+  // Claude Code y dos veces 15 s a Codex (`agentes.detectar`). Su límite va por encima de eso, o a un PC lento se le
+  // cortaría en cada reintento. El análisis no entra: se consulta cómo va.
   const ESPERA_MS = 20000;
+  const ESPERA_AGENTES_MS = 45000;
   const NO_CONTESTA = "Tu ordenador no contesta.";
   // `__sbEsperaMs`: para las pruebas.
-  const conLimite = (ruta, o) => api(ruta, { ...o, limiteMs: window.__sbEsperaMs || ESPERA_MS });
+  const limite = (ms) => window.__sbEsperaMs || ms;
+  const conLimite = (ruta, o) => api(ruta, { ...o, limiteMs: limite(/^\/api\/bienvenida(\?|$)/.test(ruta) ? ESPERA_AGENTES_MS : ESPERA_MS) });
+  // La consulta se repite sola: dice por qué está esperando. Lento no es lo mismo que sin conexión.
+  const sigoProbando = (e) => (e && e.limitado ? "Tu ordenador no contesta. Sigo probando." : "Sin conexión con tu ordenador. Sigo probando.");
   const POR_PAGINA = 5;
 
   const leer = () => { try { const x = JSON.parse(localStorage.getItem(CLAVE)); return x && typeof x === "object" ? x : null; } catch (_) { return null; } };
@@ -27,9 +33,9 @@
   // `pantalla`: inicio, proyectos, aviso u obra. En la obra, `etapa`: leyendo, marca u objetivos.
   const nuevoEstado = (ctx) => ({
     ctx, pantalla: "inicio", etapa: "leyendo", agentes: null, sinRespuesta: false, sinClaudeVale: false,
-    lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, elegido: null,
+    lista: null, buscando: false, errorLista: "", filtro: "", pagina: 0, incompleto: false, error: "", ocupado: false, perdidos: new Set(), elegido: null,
     analisis: null, atascada: false, marcas: new Map(), cambiando: null, texto: "", logoViejo: "", pedido: 0, ruta: "", resueltas: 0, ritmo: 0, reloj: 0, paso: 0, desde: 0,
-    animadas: new Set(), abiertos: new Set(), sinRed: false, mudo: false, firma: "",
+    animadas: new Set(), abiertos: new Set(), sinRed: "", mudo: false, firma: "",
   });
 
   // --- entrar y salir --------------------------------------------------------------------------
@@ -99,10 +105,10 @@
       if (V !== mia) return;
       V.agentes = r.agentes;
       V.sinRespuesta = false;
-    } catch (_) {
+    } catch (err) {
       if (V !== mia || V.agentes) return; // otra petición ya lo trajo: este fallo llega tarde
       V.agentes = [];
-      V.sinRespuesta = true;
+      V.sinRespuesta = frase(err);
     }
     pintar();
     // El botón que pulsó ya no está: al título, que dice cómo ha quedado.
@@ -118,13 +124,13 @@
     try {
       const r = await conLimite(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
       if (V !== mia || V.elegido !== e) return;
-      V.sinRed = false;
+      V.sinRed = "";
       V.sinRespuesta = false;
       V.agentes = r.agentes;
       if (r.analisis && !sigueAqui()) { V.analisis = r.analisis; pintar(); return; } // en la lista: «Seguir con…»
       if (!r.analisis) { // recargó antes de que arrancara
         // La lista pintada puede ser una copia de antes de añadirlo: se pregunta al PC.
-        const hay = (await V.ctx.proyectos({ limiteMs: window.__sbEsperaMs || ESPERA_MS })).some((s) => s.id === scope);
+        const hay = (await V.ctx.proyectos({ limiteMs: limite(ESPERA_MS) })).some((s) => s.id === scope);
         if (!sigueAqui()) return;
         if (hay) ir("aviso");
         else { guardar({ paso: "inicio" }); V.elegido = null; ir("inicio"); buscar(); }
@@ -136,7 +142,7 @@
     } catch (err) {
       if (!sigueAqui()) return;
       if (err.limitado) { V.mudo = true; pintar(); alTitulo(); return; } // no se repite sola: «Reintentar»
-      V.sinRed = true;
+      V.sinRed = sigoProbando(err);
       pintar();
       V.reloj = setTimeout(() => { if (sigueAqui()) retomar(scope, true); }, CONSULTA_MS * 2);
     }
@@ -180,10 +186,10 @@
     if (!enCurso() && !dibujando()) return;
     const mia = V, e = V.elegido, pedido = V.pedido;
     V.reloj = setTimeout(async () => {
-      let r = null;
-      try { r = await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (_) { /* sin red o sin respuesta */ }
+      let r = null, fallo = null;
+      try { r = await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`); } catch (err) { fallo = err; }
       if (V !== mia || V.elegido !== e || V.pedido !== pedido) return; // lo que contesta es de antes de pedir otro logo
-      V.sinRed = !r;
+      V.sinRed = r ? "" : sigoProbando(fallo);
       if (r && r.analisis) V.analisis = r.analisis;
       if (V.logoViejo && !dibujando()) { // el que pidió ya está, o no ha salido
         const m = piezas("marca")[0];
@@ -228,14 +234,18 @@
         }
       }
       recordar();
+      // Si un intento anterior se perdió, el PC puede tenerlo ya hecho: se recoge en vez de gastar plan otra vez.
+      ya = ya || V.perdidos.has(e.scope);
       let a = ya ? (await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
       if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
       if (V !== mia) return;
+      V.perdidos.delete(e.scope);
       Object.assign(V, { analisis: a, ocupado: false, marcas: new Map(), animadas: new Set(), desde: Date.now() });
       aEtapa("leyendo");
       seguir();
     } catch (err) {
       if (V !== mia) return;
+      if (e.scope && !(err.status && err.status < 500)) V.perdidos.add(e.scope); // no se sabe si llegó
       V.ocupado = false;
       V.error = frase(err);
       if (V.pantalla === "aviso") pintar(); else ir("aviso");
@@ -284,7 +294,7 @@
     const e = V.elegido;
     if (V.analisis && e && (p.ruta === e.ruta || (p.scope && p.scope === e.scope))) { continuar(); return; } // el que ya se está leyendo
     soltar();
-    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: false, atascada: false, marcas: new Map() });
+    Object.assign(V, { elegido: { ...p }, analisis: null, etapa: "leyendo", error: "", sinRed: "", atascada: false, marcas: new Map() });
     ir("aviso");
   }
 
@@ -494,7 +504,7 @@
 
   function inicio() {
     const logo = h("img", { class: "bv-app", src: "/static/icon.svg", alt: "Scroll Builder" });
-    if (V.sinRespuesta) return [[logo, ...titulo("No puedo mirar tu ordenador."), error("Sin conexión con tu ordenador. Comprueba que Scroll Builder sigue encendido y vuelve a intentarlo.")],
+    if (V.sinRespuesta) return [[logo, ...titulo("No puedo mirar tu ordenador."), error(V.sinRespuesta)],
       [boton("Comprobar otra vez", () => { mirarAgentes(null, true); if (V.errorLista) buscar(); }, { pri: true, f: /*id*/"comprobar" })]];
     if (V.agentes !== null && sinClaude()) return faltaClaude();
     const vistos = instalados();
@@ -622,7 +632,7 @@
   // --- 4. leyendo ------------------------------------------------------------------------------
 
   const TARDA = "Suele tardar menos de un minuto. Si recargas, sigue donde estaba.";
-  const espera = () => h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : TARDA);
+  const espera = () => h("p", { class: "bv-nota", role: "status" }, V.sinRed || TARDA);
 
   function leyendo() {
     const marca = paso("marca");
@@ -701,7 +711,7 @@
       })),
     ], [
       boton(V.analisis.estado === "fallo" ? "Continuar" : "Ver mis objetivos", () => aEtapa(/*id*/"objetivos"), { pri: true, f: /*id*/"objetivos" }),
-      enCurso() ? h("p", { class: "bv-nota", role: "status" }, V.sinRed ? "Sin conexión con tu ordenador. Sigo probando." : "Los estoy preparando.") : null,
+      enCurso() ? h("p", { class: "bv-nota", role: "status" }, V.sinRed || "Los estoy preparando.") : null,
     ]];
   }
 
@@ -795,7 +805,7 @@
 
   function obra() {
     if (!V.analisis && V.mudo) return [[...titulo(NO_CONTESTA)], [boton("Reintentar", () => retomar(V.elegido.scope), { pri: true, f: /*id*/"reintentar" })]];
-    if (!V.analisis) return [[girando(), ...titulo("Un momento…"), V.sinRed ? error("Sin conexión con tu ordenador. Sigo probando.") : null], []];
+    if (!V.analisis) return [[girando(), ...titulo("Un momento…"), error(V.sinRed)], []];
     if (V.etapa === /*id*/"marca" && piezas("marca").length) return marca();
     return V.etapa === "leyendo" ? leyendo() : objetivos();
   }
