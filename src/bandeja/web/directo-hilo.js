@@ -73,8 +73,9 @@
     const mueve = S.d.limitable && !p.fijo, dentro = `hilo-d-${p.id}`;
     const oculto = lim === null && p.conLimite && !(p.id in S.local);
     const texto = oculto ? "con límite, aún sin %" : dicho(dice);
+    const enPausa = !!(root.SBN_BLOQUEOS && root.SBN_BLOQUEOS.bloqueado(p.id));
     const abrir = () => { S.abierto = abierta ? null : p.id; pintar(); foco(`[data-ver="${CSS.escape(p.id)}"]`); };
-    const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, onclick: abrir }, ...usado(p.pct));
+    const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, "aria-description": enPausa ? "en pausa" : null, onclick: abrir }, ...usado(p.pct));
     const punto = !mueve && lim === null ? null : h("span", {
       class: `hilo-punto${libre(lim) ? " libre" : ""}${mueve ? "" : " fijo"}`, style: `left:${ancho(fin, max)}%`,
       ...(mueve ? { role: "slider", tabindex: "0", "data-punto": p.id, "aria-label": partes() ? /*tr*/`Parte de ${p.name}` : `Límite de ${p.name}`, "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(Math.round(fin)), "aria-valuetext": texto } : {}),
@@ -84,7 +85,7 @@
       h("i", { class: "hilo-gasto", style: `width:${ancho(p.pct, max)}%` }), punto);
     // El nombre abre lo mismo que el número: con teclado y lector ya está el número.
     return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${!partes() && alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
-      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", onclick: abrir }, h("span", { "aria-hidden": "true" }, p.name), botonTareas(p), conAsignado() ? h("b", { "aria-hidden": "true" }, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null, S.tareas === p.id ? lista(p) : null);
+      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", onclick: abrir }, h("span", { "aria-hidden": "true" }, p.name, enPausa ? h("small", {}, " · ", h("span", {}, "en pausa")) : null), botonTareas(p), conAsignado() ? h("b", { "aria-hidden": "true" }, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null, S.tareas === p.id ? lista(p) : null);
   }
 
   // Lo que le queda por hacer a un proyecto, en lista: primero lo prioritario (urgente o alta).
