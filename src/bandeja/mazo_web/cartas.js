@@ -598,7 +598,8 @@
       const alto = P.conMiniatura(c, medios)
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
         : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
-      v.el = h("article", { class: `cj-post${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
@@ -1043,7 +1044,7 @@
         c.tema ? h("span", { class: "cj-tema" }, c.tema) : null) : null;
       // título (2-4 palabras si lo redactó el editor) y subtítulo (la decisión)
       const titulo = h("h2", { class: "cj-titulo" }, c.titulo);
-      const sub = c.texto ? h("p", { class: "cj-sub-carta" }, ENL(c.texto)) : null;
+      const sub = c.texto ? h("p", { class: `cj-sub-carta${pasos.some((p) => p.entero) ? " entero" : ""}` }, ENL(c.texto)) : null;
       const { filas, sueltas } = P.partirDetalle(c);
       const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;

@@ -97,7 +97,8 @@ DOCS_DEL_NUCLEO = frozenset(
 )
 # Borrar la pausa de una tarea la suelta: la quita la persona desde su ficha.
 # Tampoco `gasto_tarea`: desde cuándo cuenta el tope y qué tarea no se corta por el límite.
-COLECCIONES_DEL_NUCLEO = frozenset({"pausas", "gasto_tarea"})
+# Ni `acciones`: ahí está el «sí» de la persona a crear un proyecto (`proyecto_nuevo`).
+COLECCIONES_DEL_NUCLEO = frozenset({"pausas", "gasto_tarea", "acciones"})
 # De una directiva por aquí solo se anota lo que se habla de ella; crearla, cambiarla o retirarla
 # lo cambia todo (un veto menos) y va por su ruta.
 ANOTABLE_DIRECTIVA = frozenset({"discusion", "lastAction"})
