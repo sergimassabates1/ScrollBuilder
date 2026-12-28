@@ -5300,8 +5300,9 @@
   function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => { comprobarVersion(yo, false); pintarSinArrancar(yo.sinArrancar); }).catch(() => null); }
   // Un encargo por voz que se cortó antes de llegar a un agente: un solo aviso, de uno en uno.
   let avisoEncargo = null;
+  const encargosAtendidos = new Set(); // lanzados o descartados aquí: un `/api/yo` pedido antes aún los trae
   function pintarSinArrancar(lista) {
-    const [primero, ...resto] = Array.isArray(lista) ? lista : [];
+    const [primero, ...resto] = (Array.isArray(lista) ? lista : []).filter((e) => !encargosAtendidos.has(e.id));
     if (!primero) { if (avisoEncargo) avisoEncargo.remove(); avisoEncargo = null; return; }
     if (avisoEncargo && avisoEncargo.dataset.de === `${primero.id} ${resto.length}`) return; // no se repinta bajo el dedo
     if (!avisoEncargo) { avisoEncargo = h("div", { class: "encargo-aviso", role: "status" }); document.body.append(avisoEncargo); }
@@ -5312,6 +5313,7 @@
       fallo.hidden = true;
       try {
         await api(que(encodeURIComponent(primero.id)), { metodo: "POST" });
+        encargosAtendidos.add(primero.id);
         pintarSinArrancar(resto);
       } catch (e) {
         for (const b of botones) b.disabled = false;
