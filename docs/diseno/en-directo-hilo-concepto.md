@@ -6,9 +6,10 @@ Imagen aprobada por quien mantiene el proyecto; no se guarda aquí (el repo no l
 1. Cuatro direcciones (cinta, semana que sube, dial, mesa de mezclas): gustó **la mesa de mezclas**.
 2. Cuatro mesas arriesgadas (cartas, consola, skyline, hilo): **el hilo**, «porque los números sí que son importantes. El nombre solamente cuando quieres ver el detalle […] la parte muy fino me gusta».
 3. Tres hilos sin nombres (tumbado, de pie, uno solo): **tumbado**.
+4. Ya en el móvil: los nombres ocultos no se entendían («no se entiende qué es lo consumido y qué es lo configurado»). Nombre encima de la línea, «Usado» y «Asignado» con su rótulo, cifras más pequeñas y fuera el selector de suscripciones.
 
 ## Intención
-- Mandan los números; el color dice el proyecto y el nombre es detalle.
+- Se entiende sin tocar nada: de quién es cada línea, cuánto ha usado y cuánto tiene asignado.
 - Finura: líneas de 1 y 3 px, cifras ligeras, ni una caja.
 - El único objeto con peso es el punto negro, porque es lo que se toca.
 - El círculo se sigue viendo debajo en la primera pantalla.
