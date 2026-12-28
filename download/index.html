@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Download Scroll Builder</title><meta name="description" content="Install Scroll Builder on Linux, macOS or Windows with WSL2, or try it once without installing.">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#faf9f5"><link rel="icon" href="icono.svg">
+<style>
+@font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--ink:#17140f;--bg:#faf9f5;--red:#c9302a;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:14px 20px 48px}
+header{display:flex;align-items:center;gap:10px;min-height:44px}header img{width:30px;height:30px}
+header b{font:400 20px/1 Gloock,serif}
+h1{font:400 38px/1.04 Gloock,serif;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+p{margin:0;color:var(--mut)}a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.cab{display:flex;align-items:flex-end;gap:16px;margin-top:16px}.cab div{flex:1;min-width:0}.cab p{padding-bottom:18px}
+/* De pie en el borde de la primera caja. */
+.cab>img{width:112px;height:112px;object-fit:contain;flex:none;margin:0 22px -4px 0;position:relative;z-index:1}
+.cab+.paso{margin-top:0}
+section{margin-top:30px}
+h2{font:400 26px/1.1 Gloock,serif;margin:0}
+.paso:not(.try) h2{font-size:21px;line-height:1.15}
+.paso{border:3px solid var(--ink);border-radius:14px;background:#fff;padding:12px 14px;margin-top:18px}
+.try{box-shadow:-5px 5px 0 #e8483d,5px 5px 0 var(--blue)}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fila+p{font-size:14px;margin-top:4px}
+button,.baja{font:600 15px/1 Inter,sans-serif;min-height:44px;min-width:92px;flex:none;border:2px solid var(--ink);border-radius:99px;background:#fff;color:var(--ink);cursor:pointer}
+.baja{display:inline-flex;align-items:center;padding:0 16px;text-decoration:none}.baja:hover{text-decoration:underline}
+.deb{border-width:2px}
+.try button{background:var(--red);color:#fff;min-width:110px}
+code{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace}
+pre{margin:8px 0 0;background:var(--ink);color:#fff;border-radius:10px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:break-word}
+pre+p{font-size:14px;margin-top:8px}
+.n{white-space:nowrap}
+.note{font-size:14px;margin-top:14px}
+dl{margin:12px 0 0;border-top:2px solid var(--ink)}
+dl>div{display:grid;grid-template-columns:110px 1fr;gap:4px 14px;padding:12px 0;border-bottom:2px solid var(--line)}
+dt{font-weight:600}dd{margin:0;color:var(--mut)}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+footer{margin-top:30px;border-top:2px solid var(--line);padding-top:14px;font-size:14px}
+@media(max-width:620px){h1{font-size:32px}.cab{gap:4px}.cab>img{width:84px;height:84px;margin-right:4px}dl>div{grid-template-columns:1fr}}
+</style></head><body><main>
+<header><img src="icono.svg" alt=""><b>Scroll Builder</b></header>
+<div class="cab"><div><h1>Download Scroll Builder</h1>
+<p>Run several projects at once: Claude Code does the work, and one feed brings you only the decisions that matter.</p></div><img src="lechuga.svg" alt=""></div>
+
+<div class="paso try" id="try">
+<div class="fila"><h2>Try it first</h2><button type="button" data-copy="c-try" aria-label="Copy the command to try it">Copy</button></div>
+<p>Paste it in a terminal on your computer. Nothing gets installed: close it and the trial is deleted.</p>
+<pre><code id="c-try">curl <span class="n">-LsSf</span> https://<wbr>raw.githubusercontent.com/<wbr>sergimassabates1/<wbr>scrollbuilder/<wbr>main/<wbr>install.sh | <span class="n">sh -s -- --try</span></code></pre>
+</div>
+
+<div class="paso" id="terminal">
+<div class="fila"><h2>Install it</h2><button type="button" data-copy="c-install" aria-label="Copy the command to install it">Copy</button></div>
+<pre><code id="c-install">curl <span class="n">-LsSf</span> https://<wbr>raw.githubusercontent.com/<wbr>sergimassabates1/<wbr>scrollbuilder/<wbr>main/<wbr>install.sh | <span class="n">sh</span></code></pre>
+</div>
+
+<div class="paso deb" id="deb">
+<div class="fila"><h2>Ubuntu or Debian</h2><a class="baja" href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb">Download .deb</a></div>
+<p>Puts Scroll Builder in your apps menu. The first time you open it, a terminal installs the rest.</p>
+</div>
+
+<p class="note">All three need <a href="https://code.claude.com/docs/en/setup">Claude Code</a> signed in with your own account: it is the Claude that runs on your computer, not the chat in your browser, and it needs a paid Claude plan. The two commands also need <code>git</code> and <code>curl</code>.</p>
+<p class="note">The trial opens in your browser (on WSL2, the terminal gives you a link), uses your Claude plan and closes with Ctrl+C. Closing it deletes its chats, tasks and goals, and anything created in a chat without a project. Files in your projects stay, Claude Code keeps its own history of the conversations and, if you already have uv, its download cache stays too.</p>
+<details><summary>Already use uv? Try it with this instead</summary>
+<div class="fila"><span>Same trial, with <a href="https://docs.astral.sh/uv/">uv</a>.</span><button type="button" data-copy="c-uv" aria-label="Copy the uv command to try it">Copy</button></div>
+<pre><code id="c-uv">uvx <span class="n">--from</span> git+https://<wbr>github.com/<wbr>sergimassabates1/<wbr>scrollbuilder scrollbuilder try</code></pre></details>
+
+<section aria-labelledby="sys"><h2 id="sys">Your computer</h2>
+<dl>
+<div id="linux"><dt>Linux</dt><dd>Use the commands above, or the .deb on Ubuntu and Debian. This is where it is tested. If your system does not open the file, run <code>sudo apt install ./scrollbuilder_0.12.0_all.deb</code> in the folder where you saved it. To check the download, save <a href="https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS">SHA256SUMS</a> next to it and run <code>sha256sum -c SHA256SUMS</code>.</dd></div>
+<div id="macos"><dt>macOS</dt><dd>Use the commands above in Terminal. There is no .dmg. Installing passes an automated test on a Mac; the trial is untested there, and nobody has used it day to day yet.</dd></div>
+<div id="windows"><dt>Windows</dt><dd>Not easy yet: only inside WSL2 (Linux inside Windows), and there is no .exe. Run <code class="n">wsl --install</code> in PowerShell as administrator, restart, open Ubuntu, install Claude Code there (the Windows app will not do) and use the commands above. We have not tested it. <a href="https://scrollbuilder.dev/#install">Step by step</a> (choose Windows).</dd></div>
+</dl></section>
+
+<section id="mobile"><h2>Your phone</h2>
+<p style="margin-top:12px">Scan a QR code: there is no app in the App Store or Google Play. Your phone's browser connects to the Scroll Builder on your computer, which has to be on. Install it first, then open Settings, Access, turn on access from outside (Tailscale is the easiest) and choose “Connect a phone”.</p></section>
+
+<footer><p>Free and open source, in public beta. Agents run commands on your computer: <a href="https://github.com/sergimassabates1/scrollbuilder#security-and-privacy">read the security notes first</a>. <a href="https://github.com/sergimassabates1/scrollbuilder">Source on GitHub</a>.</p></footer>
+<p class="sr" role="status" id="estado"></p>
+</main><script>
+"use strict";
+const estado = document.getElementById("estado");
+for (const b of document.querySelectorAll("button[data-copy]")) b.onclick = async () => {
+  const code = document.getElementById(b.dataset.copy);
+  estado.textContent = "";
+  try { await navigator.clipboard.writeText(code.textContent); b.textContent = "Copied"; estado.textContent = "Command copied."; }
+  catch { getSelection().selectAllChildren(code); b.textContent = "Ctrl + C"; estado.textContent = "Command selected. Press Control C to copy it."; }
+  setTimeout(() => { b.textContent = "Copy"; }, 2500);
+};
+</script></body></html>
