@@ -235,6 +235,16 @@ def test_init_wsl_sujeta_la_distro_o_avisa(
     assert ("WSL apaga Scroll Builder" in "\n".join(salida)) is not interop
     if interop:
         assert "-d Ubuntu-24.04 --exec sleep infinity" in sujeta.read_text()
+    assert any(c[:2] == ["loginctl", "enable-linger"] for c in sistema.llamadas)
+
+
+def test_ejecutar_un_binario_que_no_arranca_no_revienta(tmp_path: Path) -> None:
+    """En WSL sin interop `wsl.exe` existe, pero Linux no lo puede ejecutar."""
+    exe = tmp_path / "wsl.exe"
+    exe.write_bytes(b"\x00\x01\x02\x03")
+    exe.chmod(0o755)
+    r = instalar.ejecutar([str(exe)])
+    assert r.returncode == 126 and r.stderr
 
 
 def test_init_sin_servicio(equipo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

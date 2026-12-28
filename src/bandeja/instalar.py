@@ -204,7 +204,8 @@ def fijar_idioma(ruta: Path, movil: Preparado | None = None) -> None:
 
 
 def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
-    """Lanza un comando sin shell. Si no existe o tarda demasiado, devuelve rc 127 o 124."""
+    """Lanza un comando sin shell. Si no existe, tarda demasiado o no se puede ejecutar,
+    devuelve rc 127, 124 o 126."""
     try:
         return subprocess.run(
             list(argv), capture_output=True, text=True, timeout=timeout, check=False
@@ -213,6 +214,8 @@ def ejecutar(argv: Sequence[str], timeout: float = 30.0) -> subprocess.Completed
         return subprocess.CompletedProcess(list(argv), 127, "", _t("no existe {0}", argv[0]))
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(list(argv), 124, "", _t("tardó demasiado"))
+    except OSError as e:  # p. ej. `wsl.exe` en un WSL sin interop: «Exec format error»
+        return subprocess.CompletedProcess(list(argv), 126, "", str(e))
 
 
 @dataclass(frozen=True)
@@ -615,11 +618,12 @@ def instalar_servicio(sistema: Sistema, config: Path, ejec: Ejecutor = ejecutar)
             f"systemctl: {r.stderr.strip() or r.returncode}",
             _t("Mira `journalctl --user -u {0}`", UNIDAD),
         )
-    if sistema == "wsl" and sujeta is None:
-        return _aviso_wsl()
     # Sin «linger», el servicio de usuario no arranca al encender hasta que inicias sesión.
     usuario = os.environ.get("USER", "")
-    if ejec(["loginctl", "enable-linger", usuario]).returncode != 0:
+    linger = ejec(["loginctl", "enable-linger", usuario]).returncode == 0
+    if sistema == "wsl" and sujeta is None:  # pesa más que el linger
+        return _aviso_wsl()
+    if not linger:
         return Comprobacion(
             "arranque automático",
             "aviso",
