@@ -90,6 +90,14 @@ class Reglas:
 REGLAS = Reglas()
 
 
+def decir(causa: Mapping[str, Any], t: Callable[[str], str] = i18n.t) -> str:
+    """El motivo de una `causa` (lo que da `Vista.causa`) en el idioma de la app; con `t=str`, tal
+    como se escribió en el código. Un argumento que es una lista son nombres que también se
+    traducen; uno suelto (un id, el título de un objetivo) va como está."""
+    args = [", ".join(map(t, a)) if isinstance(a, list) else a for a in causa["args"]]
+    return t(causa["plantilla"]).format(*args)
+
+
 def _ahora() -> datetime:
     return datetime.now(UTC)
 
@@ -261,6 +269,11 @@ class Vista:
         return bool(foco & set(_cadena(task.get("goal"), self.goals)))
 
     def bloqueo(self, task: Mapping[str, Any]) -> str | None:
+        """`causa` dicha en el idioma de la app."""
+        causa = self.causa(task)
+        return None if causa is None else decir(causa)
+
+    def causa(self, task: Mapping[str, Any]) -> dict[str, Any] | None:
         """Por qué una directiva (o el estado de su objetivo) no deja arrancar la tarea nunca, ni
         con modo relleno; None si ninguna lo impide. Es lo duro: pausa, veto y objetivos parados."""
         scope = str(task.get("scope") or "")
@@ -271,12 +284,13 @@ class Vista:
             if g in foco:
                 break
             if g in pausados:
-                return i18n.t(self.reglas.textos.objetivo_pausa).format(
-                    g, pausados[g].id, self.titulo(g)
-                )
+                return {
+                    "plantilla": self.reglas.textos.objetivo_pausa,
+                    "args": [g, pausados[g].id, self.titulo(g)],
+                }
             estado = (self.goals.get(g) or {}).get("status")
             if isinstance(estado, str) and estado in self.reglas.goals_parados:
-                return f"{self.reglas.goals_parados[estado]}: {g}"
+                return {"plantilla": "{0}: {1}", "args": [[self.reglas.goals_parados[estado]], g]}
         # Lo que desbloquea el foco también es foco (`en_foco`): las palabras no lo vetan, o una
         # «entrega» o un «precio» en la tarea que espera el foco lo dejaría parado para siempre.
         en_foco = any(g in foco for g in cadena) or (
@@ -287,9 +301,9 @@ class Vista:
         for d in self.de(scope, "veto"):
             if roles & d.roles or area in d.areas or (not en_foco and d.casa(task)):
                 textos = self.reglas.textos
-                nombres = ", ".join(i18n.t(areas.AREAS.get(a, a)) for a in d.areas)
+                nombres = [areas.AREAS.get(a, a) for a in d.areas]
                 plantilla = textos.vetada if nombres else textos.vetada_sin_area
-                return i18n.t(plantilla).format(d.etiqueta(), nombres)
+                return {"plantilla": plantilla, "args": [d.etiqueta(), nombres]}
         return None
 
     def _calcular_desbloqueo(self, scope: str) -> set[str]:
