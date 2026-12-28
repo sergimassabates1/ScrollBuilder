@@ -18,6 +18,7 @@ span.hilo-n{line-height:56px}
 .hilo-nom{display:flex;justify-content:space-between;gap:var(--e2);padding-top:var(--e1);font-size:var(--letra-1);line-height:16px;color:var(--text);cursor:pointer}
 .hilo-f.resto .hilo-nom{color:var(--muted);cursor:default}
 .hilo-nom span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hilo-nom small{color:var(--muted)}
 .hilo-nom b{flex:none;font-weight:500;font-variant-numeric:tabular-nums}
 .hilo-l{position:relative;height:36px}
 .hilo-l::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line)}
