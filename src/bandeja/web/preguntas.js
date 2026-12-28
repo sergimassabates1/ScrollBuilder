@@ -153,7 +153,7 @@
   function carruselOpciones(q, opciones, ops) {
     const letra = window.SBC.letra;
     const nombre = h("b", { class: "pq-carr-nombre" });
-    const rec = h("span", { class: "pill rec" }, "Recomendada");
+    const rec = window.SBPIEZAS.estrella();
     const elegir = h("button", { class: "btn sm pq-elegir", type: "button", "aria-pressed": "false" });
     const pie = h("div", { class: "pq-carr-pie" }, h("span", { class: "pq-carr-cual" }, nombre, rec), elegir);
     const c = window.SBC.carrusel({
@@ -259,7 +259,7 @@
         (post && !pildoras) || (conImagen && window.SBC) ? h("b", { class: "pq-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)) : null,
         h("span", { class: "dc-txt" }, window.SBC ? null : mini ? mini.el : null, h("b", { class: "pq-lbl" }, limpia(o.label)),
           o.description && !pildoras ? h("small", { class: "pq-desc" }, o.description) : null),
-        rec ? h("span", { class: "pill rec" }, "Recomendada") : null);
+        rec ? window.SBPIEZAS.estrella() : null);
       return { input, label, texto: limpia(o.label), mini, rec };
     });
     // Un aviso informativo: «Entendido» ya viene marcada, y «Otra…» es «Comentar…».
@@ -341,7 +341,7 @@
     };
   }
 
-  // opts: { id, preguntas, enviar(texto, respuestas) → promesa, colgadas?, total?, dias? }. Devuelve { el, marcar, caducar, estado }.
+  // opts: { id, preguntas, enviar(texto, respuestas) → promesa, colgadas?, total?, dias?, objetivos? }. Devuelve { el, marcar, caducar, estado }.
   // `hoja`: la tarjeta dentro de la hoja móvil a pantalla completa. Cada pregunta es una
   // diapositiva (deslizar en horizontal) y «Enviar» solo sale en la última; antes, «Siguiente».
   // `hoja.alSlide(i, n)` avisa de en cuál está.
@@ -349,8 +349,10 @@
   // carrusel de pasos, una pregunta a la vista, un contador «1/3» con sus puntos y una sola respuesta («Siguiente»
   // hasta la última; «Enviar» envía todas juntas). Con una sola pregunta, la tarjeta es la de siempre.
   // `post`: { scope, nombre, hace } la pinta como un post del Feed (el hilo del chat).
-  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, hoja, conAdjuntos, post }) {
+  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
+    // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
+    const foto = objetivos && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así quedan los objetivos", ...objetivos }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null;
     const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1));
     const pasos = !hoja && bloques.length > 1;
     const deslizable = !!hoja || pasos;
@@ -372,7 +374,7 @@
     if (anterior) acts.prepend(anterior);
     const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}${post ? " pq-post" : ""}`, style: post ? estiloPost(post) : null, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
       post ? cabeceraPost(post, preguntas || [], insignia) : h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),
-      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
+      ...(foto ? [foto] : []), ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
     if (ultimaDer) ultimaDer.append(...pie);
     let estado = "pendiente";
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);

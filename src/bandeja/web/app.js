@@ -1198,7 +1198,7 @@
       h("input", { type: "radio", name: nombre, value: valor }),
       h("span", { class: "dc-txt" }, texto), extra);
     const opciones = it.options.map((texto, i) => opcion(String(i), texto,
-      i === it.recommended ? h("span", { class: "pill rec" }, "Recomendada") : null, i === it.recommended ? "rec" : ""));
+      i === it.recommended ? window.SBPIEZAS.estrella() : null, i === it.recommended ? "rec" : ""));
     // El micro de «Otra…» elige la opción y empieza a grabar: responder hablando es un solo toque.
     const microOtra = vozPosible() ? h("button", {
       type: "button", class: "voz-mini", "aria-label": "Responder dictando", title: "Responder dictando",
@@ -1363,7 +1363,7 @@
     // En el móvil, una pregunta con contexto es una fila corta; la tarjeta entera vive en la hoja.
     if (MOVIL.matches && !it.conImagen && window.SBP.conContexto(it.questions)) return filaCorta(it, npq);
     const c = window.SBP.tarjeta({
-      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando,
+      id: it.id, preguntas: it.questions, colgadas: it.colgadas, total: it.colgadasTotal, dias: it.diasEsperando, objetivos: it.objetivos,
       conAdjuntos: true,
       enviar: enviarChat(it, npq, chat, () => c.el),
     });
@@ -4607,7 +4607,7 @@
       const scope = (sesion(sid) || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
-        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando,
+        id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,
         conAdjuntos: true,
         enviar: (texto, respuestas, adjuntos) => responderPregunta(sid, ev.id, texto, respuestas, undefined, adjuntos),
       });

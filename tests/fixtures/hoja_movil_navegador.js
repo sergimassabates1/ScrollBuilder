@@ -38,7 +38,7 @@ const CASOS = ["sin", "img", "html"].flatMap((a) => [2, 3, 4].map((n) => `o${n}-
       enviarVisible: dentro(hoja.querySelector(".pq-acts .btn.pri")),
       tituloVisible: enSlide(slide.querySelector(".pq-t")) && slide.querySelector(".pq-t").getBoundingClientRect().height > 0,
       etiquetasVisibles: [...slide.querySelectorAll(".pq-lbl")].every(enSlide) && slide.querySelectorAll(".pq-lbl").length >= 3,
-      recomendadaVisible: enSlide(slide.querySelector(".pill.rec")),
+      recomendadaVisible: enSlide(slide.querySelector(".pz-rec")),
       // «Que decida el equipo» siempre a la vista y, desde la cesión 4, en la misma fila que «Otra…».
       tuVisible: !!hoja.querySelector(".pq-tu") && enSlide(hoja.querySelector(".pq-tu")) && dentro(hoja.querySelector(".pq-tu")),
       tuConOtra: Math.abs(hoja.querySelector(".pq-tu").getBoundingClientRect().top - hoja.querySelector(".pq-otra-op").getBoundingClientRect().top) < 2,

@@ -39,10 +39,11 @@
     return el;
   }
   // Una lámina que se mide sola: enseña el principio, se funde si le falta algo y se despliega en el sitio. `compacta`: plegada,
-  // solo el enlace (donde no sobra alto). Quien ajusta su propio alto (el post suelto del Feed) usa `marco` y `verMas`.
-  function lamina(partes, { compacta, clase } = {}) {
+  // solo el enlace (donde no sobra alto). `fija`: siempre entera, sin «Ver más» (lo que hay que leer para decidir). Quien ajusta su propio alto (el post suelto del Feed) usa `marco` y `verMas`.
+  function lamina(partes, { compacta, fija, clase } = {}) {
     const dentro = partes.filter(Boolean);
     if (!dentro.length) return null;
+    if (fija) return h("div", { class: `pz-lamina abierta${clase ? ` ${clase}` : ""}` }, ...dentro);
     const btn = verMas((abierta) => { el.classList.toggle("abierta", abierta); if (!abierta) medir(); });
     const el = marco(dentro, btn, `propia${compacta ? " compacta" : ""}${clase ? ` ${clase}` : ""}`);
     function medir() {
@@ -59,6 +60,22 @@
       new ResizeObserver(() => { if (el.clientWidth !== ancho) { ancho = el.clientWidth; requestAnimationFrame(medir); } }).observe(el);
     }
     return el;
+  }
+
+  // Al rehacer una tarjeta porque cambió un dato, lo desplegado y el foco siguen donde estaban: `const poner = recordar(viejo)`
+  // antes de quitarla y `poner(nuevo)` con la nueva ya en su sitio.
+  function recordar(viejo) {
+    const SEL = "button.pz-mas";
+    const abiertos = [...viejo.querySelectorAll(SEL)].flatMap((b, i) => (b.getAttribute("aria-expanded") === "true" ? [i] : []));
+    const foco = viejo.contains(document.activeElement) ? document.activeElement : null;
+    const marca = foco && (foco.matches(SEL) ? SEL : foco.dataset.resp ? `[data-resp="${CSS.escape(foco.dataset.resp)}"]` : null);
+    const lugar = marca ? [...viejo.querySelectorAll(marca)].indexOf(foco) : -1;
+    return (nuevo) => {
+      const botones = nuevo.querySelectorAll(SEL);
+      for (const i of abiertos) if (botones[i] && botones[i].getAttribute("aria-expanded") !== "true") botones[i].click();
+      const e = lugar >= 0 ? nuevo.querySelectorAll(marca)[lugar] : null;
+      if (e) e.focus({ preventScroll: true });
+    };
   }
 
   // El detalle: etiqueta en gris y su texto debajo. `filas`: `[{ k, v, vacio? }]`, con `v` texto o nodos.
@@ -108,25 +125,44 @@
       fuera ? /*tr*/`${fuera} fuera` : "",
     ].filter(Boolean).join(" · ");
   }
+  // Un proyecto entero como si fuera un objetivo: la media de los suyos que tienen dato.
+  function conjunto(metas) {
+    const con = metas.filter((m) => m.estado === "logrado" || (m.estado === "activo" && m.total > 0));
+    const media = con.length ? Math.round(con.reduce((a, m) => a + pctDe(m), 0) / con.length) : 0;
+    return { estado: "activo", hechas: media, total: con.length ? 100 : 0, vencido: metas.some((m) => m.vencido) };
+  }
+  // Con un proyecto se ven sus primeros objetivos. Con varios, plegada, una línea por proyecto (su anillo y sus cambios en titulares)
+  // para que la decisión quede a la vista; los objetivos salen con «Ver más».
   // `foto`: `{ titulo?, proyectos: [{ id, nombre, color, metas: [{ titulo, estado, hechas, total, due, vencido, cambio }] }] }`.
   // `fecha(iso)` la escribe corta y `color(id)` da el del proyecto que no trae uno.
   function metas(foto, { fecha = String, color = () => "" } = {}) {
     const proyectos = ((foto && foto.proyectos) || []).filter((p) => p && (p.metas || []).length);
     if (!proyectos.length) return null;
+    const varios = proyectos.length > 1;
+    const anilloDe = (m) => {
+      const pct = pctDe(m), sinDato = m.estado !== "logrado" && !(m.total > 0);
+      return anillo(pct, nivel(m), m.estado === "logrado" ? "✓" : sinDato ? "–" : pct === 100 ? "100" : `${pct}%`);
+    };
     const fila = (m, k) => {
-      const pct = pctDe(m), cambio = cambioDe(m, fecha), sinDato = m.estado !== "logrado" && !(m.total > 0);
-      return h("li", { class: `pz-meta${k >= METAS_VISTA ? " pz-extra" : ""}`, "data-estado": m.estado },
-        anillo(pct, nivel(m), m.estado === "logrado" ? "✓" : sinDato ? "–" : pct === 100 ? "100" : `${pct}%`),
+      const cambio = cambioDe(m, fecha);
+      return h("li", { class: `pz-meta${!varios && k >= METAS_VISTA ? " pz-extra" : ""}`, "data-estado": m.estado },
+        anilloDe(m),
         h("span", { class: "pz-meta-t" }, m.titulo),
         cambio ? h("span", { class: `pz-cambio ${m.cambio}` }, cambio) : null);
     };
+    const titulares = (ms) => {
+      const con = ordenMetas(ms).filter((m) => cambioDe(m, fecha));
+      return con.length ? con.flatMap((m, i) => [i ? " · " : null, h("b", {}, cambioDe(m, fecha)), ` ${m.titulo}`]).filter(Boolean) : [resumen(ms)];
+    };
+    const linea = (p) => h("div", { class: "pz-linea" }, anilloDe(conjunto(p.metas)), h("span", {}, h("b", {}, p.nombre), h("small", {}, ...titulares(p.metas))));
     const bloque = (p) => h("section", { class: "pz-proy", style: /^#[0-9a-f]{3,8}$/i.test(p.color || color(p.id) || "") ? `--pz-c:${p.color || color(p.id)}` : "" },
-      h("header", {}, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))),
-      h("ul", {}, ...ordenMetas(p.metas).map(fila)));
+      varios ? linea(p) : null,
+      h("header", { class: varios ? "pz-extra" : "" }, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))),
+      h("ul", { class: varios ? "pz-extra" : "" }, ...ordenMetas(p.metas).map(fila)));
     return lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas" });
   }
 
-  const API = { pctDe, nivel, ordenMetas, verMas, marco, lamina, tabla, estrella, opcion, anillo, metas };
+  const API = { pctDe, nivel, ordenMetas, conjunto, verMas, marco, lamina, recordar, tabla, estrella, opcion, anillo, metas };
   root.SBPIEZAS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -633,7 +633,7 @@
         if (!p || (p.v.firma !== firma && !abierta)) {
           let v;
           try { v = postDom(F, c); } catch (e) { console.warn("cartas: una carta mal formada no sale", c.key, e); continue; }
-          if (p) p.v.el.replaceWith(v.el);
+          if (p) { const poner = PZ.recordar(p.v.el); p.v.el.replaceWith(v.el); poner(v.el); }
           p = { v, nuevo: true };
           posts.set(c.key, p);
         }
@@ -1010,7 +1010,9 @@
       const art = v.el;
       if (emerge && !quieto()) art.classList.add("emerge");
       J.escena.querySelectorAll(".cj-carta").forEach((x) => x.setAttribute("data-viejo", ""));
+      const recordado = emerge ? null : PZ.recordar(J.escena);
       poner(J.escena, art);
+      if (recordado) recordado(J.escena);
       if (emerge) enfocarPrincipal();
     }
 
@@ -1059,8 +1061,8 @@
       // Solo en las cartas que redactó el editor: las demás (Rumbo, resultados…) traen su detalle («Si no contestas», «Desbloquea») para decidir y se ven.
       const plegar = c.editor === "publicada";
       const masDentro = [hnd, extra, ficha].filter(Boolean);
-      const mas = plegar ? PZ.lamina(masDentro, { compacta: true }) : null;
-      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), metasDom(c), mas, plegar ? null : hnd, plegar ? null : extra, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras, plegar ? null : ficha);
+      const mas = PZ.lamina(masDentro, plegar ? { compacta: true } : { fija: true });
+      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), metasDom(c), mas, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras);
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);

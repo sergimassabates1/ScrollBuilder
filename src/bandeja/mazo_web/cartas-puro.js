@@ -213,7 +213,7 @@
     return conRedaccion({
       titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? "" : String(por || (q0.informativo ? "" : it.title) || ""),
       detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
-      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así queda la semana", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
+      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así quedan los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
     }, redaccionDe(it));
   }
   // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.

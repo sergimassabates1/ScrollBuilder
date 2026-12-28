@@ -2,6 +2,8 @@
 
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -47,6 +49,23 @@ def _pregunta(texto: str, **extra: Any) -> dict[str, Any]:
     }
 
 
+def _pendiente(store: Store, sid: str, preguntas: list[dict[str, Any]], at: datetime) -> None:
+    cuando = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.set("sessions", sid, {"scope": "demo", "title": sid, "createdAt": cuando}, None)
+    paso = {
+        "type": "tool",
+        "id": f"t-{sid}",
+        "name": "mcp__bandeja__preguntar",
+        "input": {},
+        "output": "ok",
+        "pregunta": preguntas,
+    }
+    run = {"session": sid, "status": "done", "prompt": "x", "createdAt": cuando}
+    store.set("runs", f"r-{sid}", {**run, "steps": [paso]}, None)
+    pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": cuando}
+    store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+
+
 def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     dentro = (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%d")
@@ -67,20 +86,7 @@ def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> Non
     }
     at = datetime.now(UTC)
     for n, (sid, preguntas) in enumerate(casos.items()):
-        cuando = (at - timedelta(minutes=9 - n)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        store.set("sessions", sid, {"scope": "demo", "title": sid, "createdAt": cuando}, None)
-        paso = {
-            "type": "tool",
-            "id": f"t{n}",
-            "name": "mcp__bandeja__preguntar",
-            "input": {},
-            "output": "ok",
-            "pregunta": preguntas,
-        }
-        run = {"session": sid, "status": "done", "prompt": "x", "createdAt": cuando}
-        store.set("runs", f"r{n}", {**run, "steps": [paso]}, None)
-        pendiente = {"run": f"r{n}", "tool": f"t{n}", "at": cuando}
-        store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+        _pendiente(store, sid, preguntas, at - timedelta(minutes=9 - n))
 
     cfg = config(tmp_path)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
@@ -99,3 +105,41 @@ def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> Non
     assert res["sueltos"] == 0  # ningún detalle fuera de su lámina
     assert res["estrellas"] == 5
     assert res["desborda"] is False
+
+
+def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for p in range(4):
+        for k in range(4):
+            datos = {"scope": f"p{p}", "horizon": "semana", "title": f"Objetivo {k} del {p}"}
+            _objetivo(store, f"g{p}{k}", 30 if k else 1, order=k, **datos)
+            tarea = {"title": "T", "scope": f"p{p}", "status": "frontier", "goal": f"g{p}{k}"}
+            store.set("tasks", f"T-{p}{k}", tarea, None)
+    preguntas = [_pregunta("¿Cerramos la meta?", objetivos=True)]
+    _pendiente(store, "s1", preguntas, datetime.now(UTC) - timedelta(minutes=9))
+    out = carpeta_capturas(tmp_path)
+    marca = out / "varios-abierta.marca"
+    marca.unlink(missing_ok=True)
+
+    def cerrar_una() -> None:
+        for _ in range(300):
+            if marca.exists():
+                doc = store.get("tasks", "T-00")
+                assert doc is not None
+                store.set("tasks", "T-00", {**doc["data"], "status": "done"}, doc["version"])
+                return
+            time.sleep(0.1)
+
+    cfg = config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    hilo = threading.Thread(target=cerrar_una, daemon=True)
+    hilo.start()
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res: dict[str, Any] = guion("feed_objetivos_varios_navegador.js", url, out, timeout=120)
+    assert res["errores"] == []
+    assert res["lineas"] == 4 and res["metas_plegada"] == 0
+    assert res["alto_foto"] <= 340
+    assert res["opciones_a_la_vista"], res  # se puede contestar sin bajar
+    # cerrar una tarea cambia el anillo y no pliega lo que se está leyendo ni quita el foco
+    assert res["tras_cambio"] == {"abierta": True, "foco": True}
+    assert res["chat"] == 1

@@ -32,7 +32,8 @@ def _resumen(antes: dict[str, Any] | None, despues: dict[str, Any]) -> str:
     if antes is None:
         return f"creado ({modelo.horizonte(despues)}, {modelo.estado(despues)})"
     partes = []
-    for k in sorted(set(antes) | set(despues)):
+    # El estado y la fecha, primero: el recorte no puede llevárselos (los lee `objetivos_foto`)
+    for k in sorted(set(antes) | set(despues), key=lambda k: (k not in ("status", "due"), k)):
         if k in ("log",) or antes.get(k) == despues.get(k):
             continue
         partes.append(f"{k}: {antes.get(k)!r} → {despues.get(k)!r}")

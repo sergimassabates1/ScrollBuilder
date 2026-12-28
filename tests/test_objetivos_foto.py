@@ -77,3 +77,12 @@ def test_solo_la_lleva_la_pregunta_que_la_pide(tmp_path: Path) -> None:
     r = objetivos_foto.poner(store, {"preguntas_chat": [pide, otra]}, HOY, {})["preguntas_chat"]
     assert r[0]["objetivos"]["proyectos"][0]["metas"][0]["titulo"] == "g"
     assert r[1] == otra
+
+
+def test_un_cambio_largo_a_la_vez_no_tapa_el_logro(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    _semana(store, "g", 30, detail="a" * 300)
+    _cambiar(store, "g", 1, status="logrado", detail="b" * 300)
+    foto = objetivos_foto.foto(store, HOY, {})
+    assert foto is not None
+    assert foto["proyectos"][0]["metas"][0]["cambio"] == "logrado"
