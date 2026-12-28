@@ -128,6 +128,17 @@
     return { ini: ini + f.length, fin: ini + f.length + p.length, cambio, d, finAntes: fin };
   }
 
+  // --- el repaso de un trozo, mientras se sigue hablando ------------------------------------------------
+  // `fijas`: lo escrito que ya no cambia, [{ini, fin, texto}]; `t`: un trozo que el PC ha vuelto a oír entero, con más
+  // contexto. Devuelve lo escrito con ese tramo sustituido, o null si no hay nada que cambiar o no es de fiar.
+  function repasarFijas(fijas, t) {
+    const mid = (w) => (w.ini + w.fin) / 2;
+    const antes = fijas.filter((w) => mid(w) < t.ini), dentro = fijas.filter((w) => mid(w) >= t.ini && mid(w) < t.fin);
+    const viejo = dentro.map((w) => w.texto).join(" ");
+    if (viejo === t.texto || !refinadoValido(viejo, t.texto)) return null;
+    return [...antes, { ini: t.ini, fin: t.fin, texto: t.texto }, ...fijas.filter((w) => mid(w) >= t.fin)];
+  }
+
   // --- una edición del usuario mientras dicta ------------------------------------------------------
   // `a` era el texto, `b` es ahora, `r` el trozo vivo. «desplazar»: la edición cae antes del trozo
   // y este se corre `d`. «ignorar»: cae después. «adoptar»: toca el trozo (o justo su borde): eso ya
@@ -349,7 +360,7 @@
     return "apagar";
   }
 
-  const API = { VIVO, normal, volcarEn, diffInput, editaDentro, refinadoValido, finVoz, corteEn, corteEstable, corteForzado, sinRepetir, planAplicar, esperarSin, transcribirFalta, falloParcial, retrasoNuevo, paramNav, redDe, recortarDesde, guardarHipotesis, completarCon, estabilizarProv };
+  const API = { VIVO, normal, repasarFijas, volcarEn, diffInput, editaDentro, refinadoValido, finVoz, corteEn, corteEstable, corteForzado, sinRepetir, planAplicar, esperarSin, transcribirFalta, falloParcial, retrasoNuevo, paramNav, redDe, recortarDesde, guardarHipotesis, completarCon, estabilizarProv };
   root.SBN_DICTADO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

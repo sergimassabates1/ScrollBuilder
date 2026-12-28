@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Al dictar, el texto cambia menos mientras hablas y se corrige antes de parar.** Cada pasada en vivo oye también los 6 segundos anteriores, y lo que el equipo ya ha repasado sustituye a lo escrito en cuanto está, sin esperar al final. Medido con 12 dictados en español: 14 palabras cambiadas a la vista de cada 100 (antes, 23) y el texto sale 0,2 s más tarde. Lo que corriges a mano no se toca.
 - **«En directo» ya no repite la lista de proyectos bajo el Automode.** Cada proyecto se pausa o reanuda desplegando su fila, donde arrastras su parte de la suscripción, y la fila dice «en pausa».
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.

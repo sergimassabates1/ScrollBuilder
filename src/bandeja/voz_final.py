@@ -14,6 +14,8 @@ grabación):
 - `seguir(id, audio, idioma, res)`: tras cada pasada en vivo. Apunta las pausas que vio el VAD y,
   si no hay ya un trozo en marcha y hay un corte entre `minimo_s` y `maximo_s` desde el último,
   lanza el trozo `[hasta, corte)`.
+- `nuevos(id)`: los trozos ya repasados que la web aún no tiene. Viajan con la pasada en vivo y
+  sustituyen a lo que se veía de ese tramo sin esperar a parar.
 - `cerrar(id, audio, idioma)`: al llegar la pasada final. Lanza la cola `[hasta, fin)`.
 - `esperar(id, plazo_s)`: la web lo pide cuando ya tiene el texto en vivo; devuelve el texto de
   los trozos y la cola juntos, o `None` si no hay nada fiable (la web se queda con lo que ya veía).
@@ -55,6 +57,10 @@ class _Dictado:
     hasta: float = 0.0  # lo transcrito (o ya en marcha) llega hasta este segundo del audio
     huecos: dict[float, float] = field(default_factory=dict)  # centro de la pausa → su duración
     trozos: list[Future[str]] = field(default_factory=list)
+    tramos: list[tuple[float, float]] = field(
+        default_factory=list
+    )  # de qué segundo a cuál va cada uno
+    dichos: int = 0  # cuántos se han mandado ya a la web
     cola: Future[str] | None = None
     cerrado: bool = False
     idioma: str | None = None
@@ -114,7 +120,7 @@ class PasadaFinal:
         if d.idioma not in (None, idioma):
             for f in d.trozos:
                 f.cancel()
-            d.trozos, d.hasta = [], 0.0
+            d.trozos, d.tramos, d.dichos, d.hasta = [], [], 0, 0.0
         d.idioma = idioma
 
     @staticmethod
@@ -154,8 +160,22 @@ class PasadaFinal:
             else:
                 return False
             d.trozos.append(self._hilo.submit(self._hacer, audio, d.hasta, corte, idioma))
+            d.tramos.append((d.hasta, corte))
             d.hasta = corte
             return True
+
+    def nuevos(self, id_: str) -> list[dict[str, Any]]:
+        """Los trozos `{ini, fin, texto}` que ya están repasados y no se han mandado. Cada uno sale
+        una vez: si se pierde por el camino, su texto llega igual al parar."""
+        out: list[dict[str, Any]] = []
+        with self._candado:
+            d = self._d.get(id_)
+            while d is not None and d.dichos < len(d.trozos) and d.trozos[d.dichos].done():
+                f, (ini, fin) = d.trozos[d.dichos], d.tramos[d.dichos]
+                d.dichos += 1
+                if not f.cancelled() and f.exception() is None and (texto := f.result()):
+                    out.append({"ini": ini, "fin": fin, "texto": texto})
+        return out
 
     def cerrar(self, id_: str, audio: Any, idioma: str | None) -> bool:
         """Llegó la pasada final: lanza lo que falta desde el último corte. Idempotente."""

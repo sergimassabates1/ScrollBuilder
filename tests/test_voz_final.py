@@ -101,6 +101,20 @@ def test_la_pausa_que_sigue_abierta_vale_si_ya_dura_y_corta_cerca_de_su_principi
     assert not g.seguir("g2", _audio(7.4), "ca", _res_pasada(7.4, (7.0, 7.4)))
 
 
+def test_cada_trozo_repasado_viaja_una_vez_con_la_pasada_en_vivo() -> None:
+    """Si no viajara, los fallos del texto en vivo seguirían a la vista hasta parar; si se repitiera,
+    pisaría lo que ya se cambió."""
+    t = voz.Transcriptor("large-v3", ocioso_s=60, vivo=Vivo())  # type: ignore[arg-type]
+    t._m = ModeloTrozo([SegmentoT("hola", 3.0)])
+    vistos = []
+    for _ in range(100):
+        res = _res_pasada(12, (6.0, 7.0))
+        t.pasada_vista("g1", _audio(12), "ca", False, res)
+        vistos += res.get("repaso", [])
+        time.sleep(0.01)
+    assert vistos == [{"ini": 0.0, "fin": 6.5, "texto": "hola"}]
+
+
 def test_no_lanza_otro_trozo_mientras_corre_uno_y_luego_se_pone_al_dia() -> None:
     suelta = threading.Event()
     vistos: list[int] = []

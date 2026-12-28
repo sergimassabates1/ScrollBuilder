@@ -30,8 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import i18n, voz_vocabulario
-from bandeja.voz import MUESTREO, cortes, ocioso_por_defecto, pausas
-from bandeja.voz_oido import _OidoGPU
+from bandeja.voz import MUESTREO, cortes, decodificar, ocioso_por_defecto, pausas
+from bandeja.voz_oido import SEGUNDOS_MIN, _OidoGPU
 
 log = logging.getLogger("bandeja.voz")
 
@@ -55,6 +55,12 @@ RESTOS_S = 6 * 3600.0  # más joven, puede ser de otra bandeja que está descarg
 # Cuánto empujan las pistas del vocabulario. Con 5 ya cambia palabras corrientes («la raya» por un
 # nombre parecido); con 3 deja escapar nombres que con 4 salen.
 FUERZA_PISTAS = 4.0
+# El texto en vivo se oye con estos segundos de lo anterior delante: sin ellos, cada pasada empieza
+# a ciegas y cambia el doble de palabras ya escritas. En un equipo donde una pasada así pasaría de
+# `PASADA_MAX_S`, se oye sin ellos.
+CONTEXTO_S = 6.0
+CONTEXTO_VENTANA_S = 15.0  # con más que esto por oír (vuelve la conexión), no hace falta
+PASADA_MAX_S = 1.0
 CADA_S = 0.4  # entre pasadas del texto en vivo: seguidas tendrían el procesador siempre ocupado
 
 
@@ -212,6 +218,7 @@ class OidoLigero(_OidoGPU):
         self._piezas: dict[str, int] = {}
         self._pistas = ""
         self._terminos: list[str] = []
+        self._ritmo = 0.0  # segundos que tarda por cada segundo de audio, en la última pasada
         self._turno = threading.Lock()  # el vivo y la pasada final comparten el modelo
 
     # --- cargar y soltar ---
@@ -296,10 +303,38 @@ class OidoLigero(_OidoGPU):
     def _oir(self, pcm: Any) -> Any:
         r, pistas = self._cargado()
         with self._turno:
+            t = time.monotonic()
             s = r.create_stream(pistas) if pistas else r.create_stream()
             s.accept_waveform(MUESTREO, pcm)
             r.decode_stream(s)
+            if len(pcm) >= MUESTREO:
+                self._ritmo = (time.monotonic() - t) * MUESTREO / len(pcm)
             return s.result
+
+    def _con_contexto(self, pcm: Any, desde: float) -> float:
+        """Desde qué segundo se oye para dar el texto de `desde` en adelante."""
+        nuevo = len(pcm) / MUESTREO - desde
+        if desde <= 0 or not SEGUNDOS_MIN <= nuevo <= CONTEXTO_VENTANA_S:
+            return desde
+        if self._ritmo * (nuevo + CONTEXTO_S) > PASADA_MAX_S:
+            return desde
+        huecos = pausas(pcm[int(desde * MUESTREO) :], 0.0)
+        if len(huecos) == 1 and huecos[0]["ini"] <= 0.01 and huecos[0]["fin"] >= nuevo - 0.01:
+            return desde  # nada nuevo que oír: con lo anterior delante, repetiría su final
+        return max(0.0, desde - CONTEXTO_S)
+
+    def parcial(
+        self, audio: Any, desde: float, idioma: str | None, final: bool = False
+    ) -> dict[str, Any]:
+        pcm = decodificar(audio)
+        ini = self._con_contexto(pcm, desde)
+        r = super().parcial(pcm, ini, idioma, final)
+        if ini < desde:
+            # Lo de antes de `desde` ya está escrito (cuenta el centro de la palabra).
+            r["palabras"] = [w for w in r["palabras"] if (w["ini"] + w["fin"]) / 2 >= desde]
+            r["segmentos"] = [g for g in r["segmentos"] if g["fin"] > desde]
+            r["pausas"] = [p for p in r["pausas"] if p["fin"] > desde]
+        return r
 
     def probar(self) -> None:
         """Carga el modelo y lo usa: RuntimeError, con un texto para el usuario, si no va."""
