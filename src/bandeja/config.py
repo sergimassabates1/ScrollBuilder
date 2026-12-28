@@ -132,7 +132,14 @@ class ScopeCfg(BaseModel):
     # cambio fusionado esté ahí. Sin ella, fusionar es el final (`bandeja.git_tareas`).
     despliegue: Path | None = None
 
-    _abs = field_validator("repo", "despliegue", mode="before")(_ruta)
+    _abs = field_validator("repo", mode="before")(_ruta)
+
+    @field_validator("despliegue", mode="before")
+    @classmethod
+    def _despliegue_abs(cls, valor: Any) -> str | None:
+        # La config efectiva (JSON) trae `null`: con `_ruta` sería la carpeta «None» del directorio
+        # actual, y ahí nunca está ninguna fusión.
+        return None if valor is None else _ruta(valor)
 
 
 class Config(BaseModel):
