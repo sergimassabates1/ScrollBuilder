@@ -43,10 +43,19 @@ printf '%s\n' 'contraseña-de-prueba-1' | "$HOME/.local/bin/bandeja" init --no-i
 waitfor curl -sf -o /dev/null http://127.0.0.1:8790/ || { echo "the app does not answer"; exit 1; }
 ok "account created and the app answers"
 
-# Second click: it only opens the browser.
-open "$app" || "$app/Contents/MacOS/ScrollBuilder"
+# A double click on the downloaded app: macOS shows its warning (`open` waits for the person).
+open "$app" &
+sleep 20
+shot 2-macos-warning
+pkill -f CoreServicesUIAgent || true
+kill %1 2> /dev/null || true
+ok "screenshot of what macOS says on the first double click"
+
+# The person presses "Open Anyway": the mark goes. This click only opens the browser.
+xattr -r -d com.apple.quarantine "$app"
+open "$app"
 sleep 30
-shot 2-second-click
+shot 3-second-click
 curl -sf -o /dev/null http://127.0.0.1:8790/
 ok "after the second click the app still answers"
 launchctl bootout "gui/$(id -u)/com.bandeja.serve" || true
