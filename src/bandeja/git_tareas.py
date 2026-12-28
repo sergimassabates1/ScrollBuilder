@@ -33,6 +33,7 @@ from bandeja.config import Config
 from bandeja.github_estado import ejecutar
 from bandeja.linea import anadir, entrada
 from bandeja.store import DELETE, Store, VersionConflict
+from bandeja.tareas import aceptada, estado
 
 log = logging.getLogger("bandeja.git_tareas")
 
@@ -518,7 +519,8 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
 
 def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[str]:
     """Deja `done` lo que la persona ya aceptó en el Feed y esperaba a publicarse
-    (`resultados.cerrar` con `publicando`). Si hay una entrega posterior, no: la tiene que ver."""
+    (`resultados.cerrar` con `publicando`): solo con algo fusionado y nada por desplegar. Si ya no
+    queda PR abierto ni fusionado, el cambio se descartó: se quita la respuesta y vuelve al Feed."""
     at = ahora.strftime("%Y-%m-%dT%H:%M:%SZ")
     cerradas: list[str] = []
     for tid in ids:
@@ -526,24 +528,25 @@ def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[
         if doc is None:
             continue
         t = doc["data"]
-        v, d = t.get("veredicto"), t.get("deliverable")
-        if t.get("status") != "running" or not isinstance(v, dict) or not isinstance(d, dict):
+        if estado(t) != "running" or not aceptada(t) or sin_desplegar(t.get("git")) is not None:
             continue
-        aceptada = v.get("accion") == "aceptar" and v.get("entrega") == d.get("at")
-        if not aceptada or sin_desplegar(t.get("git")) is not None:
-            continue
-        cambios = {
-            "status": "done",
-            "doneOn": ahora.astimezone().date().isoformat(),
-            "lane": {DELETE: True},
-            "timeline": anadir(t.get("timeline"), entrada(at, "done", "yo")),
-            "updatedAt": at,
-        }
+        prs = (t.get("git") or {}).get("prs") or []
+        publicada = any(p and p.get("state") == "merged" for p in prs)
+        cambios: dict[str, Any] = {"veredicto": {DELETE: True}, "updatedAt": at}
+        if publicada:
+            cambios = {
+                "status": "done",
+                "doneOn": ahora.astimezone().date().isoformat(),
+                "lane": {DELETE: True},
+                "timeline": anadir(t.get("timeline"), entrada(at, "done", "yo")),
+                "updatedAt": at,
+            }
         try:
             store.update("tasks", tid, cambios, doc["version"])
         except VersionConflict:
             continue  # la siguiente ronda la recoge
-        cerradas.append(tid)
+        if publicada:
+            cerradas.append(tid)
     return cerradas
 
 

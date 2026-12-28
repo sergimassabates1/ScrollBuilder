@@ -16,6 +16,7 @@ from bandeja import (
     piezas,
     recordatorios,
     resultados,
+    revision,
     valoraciones,
 )
 from bandeja.cli import main
@@ -185,11 +186,27 @@ def test_aceptar_con_el_cambio_sin_publicar_no_falla_y_se_cierra_al_publicarse(
     assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
     doc = m.store.get("tasks", "A-1")
     assert doc and doc["data"]["status"] == "running"
+    assert not revision.pendientes(m.store).entregas  # ya la aceptó: no se gasta en revisarla
     fusionado = {"prs": [{"n": 120, "state": "merged"}], "fase": "desplegado"}
     m.store.update("tasks", "A-1", {"git": fusionado}, doc["version"])
     assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == ["A-1"]
     doc = m.store.get("tasks", "A-1")
     assert doc and doc["data"]["status"] == "done" and "lane" not in doc["data"]
+
+
+def test_si_el_cambio_aceptado_se_descarta_no_se_cierra_y_vuelve_al_feed(tmp_path: Path) -> None:
+    m: Mundo = _mundo(tmp_path)
+    resultados.marcar_desde(m.store, m.ahora - timedelta(days=30))
+    entrega = {"at": "2026-12-23T11:00:00Z", "done": ["x"]}
+    lane = {"entregada": entrega["at"]}
+    m.tarea("A-1", status="running", pedida=entrega["at"], deliverable=entrega, lane=lane)
+    cuerpo = {"accion": "aceptar", "entrega": entrega["at"]}
+    resultados.cerrar(m.store, "A-1", cuerpo, ahora=m.ahora, publicando=True)
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    m.store.update("tasks", "A-1", {"git": {"prs": [{"state": "closed"}]}}, doc["version"])
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
+    assert resultados.por_contestar(m.store, "A-1", entrega["at"])["data"]["status"] == "running"
 
 
 def test_una_pregunta_mal_escrita_deja_el_recordatorio_sin_ella(store: Store) -> None:
