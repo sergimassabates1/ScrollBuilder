@@ -367,6 +367,7 @@ def test_tools_list_ofrece_mostrar() -> None:
     assert set(tool["inputSchema"]["properties"]) == {
         "ruta",
         "url",
+        "recorrido",
         "titulo",
         "origen",
         "nota",
