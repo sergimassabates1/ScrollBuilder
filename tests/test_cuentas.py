@@ -259,6 +259,26 @@ def test_vincular_otra_vez_conserva_si_se_pide_la_contrasena(
     assert c.get("/api/cuenta").json()["pedirPassword"] is pide
 
 
+@pytest.mark.parametrize("quitado_desde_el_servicio", [False, True])
+def test_quitar_y_vincular_otra_vez_conserva_la_contrasena(
+    app: Any, tmp_path: Path, servicio: ServicioFalso, quitado_desde_el_servicio: bool
+) -> None:
+    c, h = _vincular_con_password(app)
+    if quitado_desde_el_servicio:
+        servicio.llaves.clear()
+    assert _post(c, h, "/api/cuenta/desvincular").json()["vinculada"] is False
+    guardado = json.loads((tmp_path / "cfg" / "cuenta.json").read_text())
+    assert guardado == {"pedirPassword": True}  # ni la cuenta ni la llave
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
+def test_con_el_fichero_roto_se_pide_la_contrasena(app: Any, tmp_path: Path) -> None:
+    (tmp_path / "cfg" / "cuenta.json").write_text("{a medias")
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
 def test_de_serie_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
     c, h = _vincular(app)
     movil = _nav(app)
