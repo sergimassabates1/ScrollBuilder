@@ -51,7 +51,7 @@ Nothing is sent without your consent. Scroll Builder does not keep the audio unl
 If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
 with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot reach your computer, it stops sending after 4 s.
 [Step by step](docs/voz-y-reunion.en.md#call-talk-to-scroll-builder) ·
-[Details, per provider](docs/privacidad.en.md#voice-call).
+[Details, per provider](docs/privacy.md#voice-calls).
 
 ## Security and privacy
 
@@ -111,5 +111,5 @@ Nobody reviews other people's plugins: check what they ask for before installing
 <sub>More guides: [first use](docs/primer-uso.en.md) · [installation](docs/instalacion.en.md) ·
 [configuration](docs/configuracion.en.md) · [Feed](docs/mazo.en.md) · [demos](docs/demos.en.md) ·
 [reports and goals](docs/reportes-y-objetivos.en.md) · [voice and meetings](docs/voz-y-reunion.en.md) ·
-[integrations](docs/integraciones.en.md) · [accounts](docs/cuentas.en.md) · [telemetry](docs/privacidad.en.md) ·
+[integrations](docs/integraciones.en.md) · [accounts](docs/cuentas.en.md) · [telemetry](docs/privacy.md) ·
 [local images](docs/imagenes-locales.en.md)</sub>

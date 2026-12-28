@@ -53,7 +53,7 @@ It is not on by default and needs your key for a voice provider, which charges f
 
 Without the box, nothing is sent. If you remove it, or delete or change the key, the call in progress stops
 sending within a few seconds and is cut off. What leaves your computer and what each provider does with it:
-[privacy](privacidad.en.md#voice-call). By voice you can hand over work and answer or dismiss Feed questions;
+[privacy](privacy.md#voice-calls). By voice you can hand over work and answer or dismiss Feed questions;
 permissions, images, rules, goals and anything legal or irreversible you decide on screen.
 
 ## Meetings: record and read what was said

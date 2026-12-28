@@ -48,7 +48,7 @@ Or on the web: “More” → “Plugins” → “Create one”, and you ask Cl
   add one. Nothing of yours is sent; the publisher only sees the total. It is indicative: anyone can download it by hand.
 - **Stars:** they add up in Scroll Builder and no GitHub account is needed. The ones with yours appear first. When you press it,
   which plugin it is and a random tag are sent, without your name; when you remove it, the star is deleted. Offline, it is saved and sent later. The
-  star on a plugin of yours that is not published does not leave your computer. The total is indicative. More in [privacy](privacidad.en.md#plugin-stars).
+  star on a plugin of yours that is not published does not leave your computer. The total is indicative. More in [privacy](privacy.md#plugin-stars).
 
 ### Install someone else's
 
