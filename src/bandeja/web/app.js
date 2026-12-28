@@ -2467,7 +2467,7 @@
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
       const ids = adjuntos.map((a) => a.id);
       if (!ext && !tarea) await Promise.race([cuotasAlDia(n), dormir(2500)]); // sin red, sale con lo último sabido
-      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
+      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id, espacio_origen: SBESP.activo.de } : {}) };
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
@@ -2538,7 +2538,7 @@
       d.model ? h("span", { class: "c-modelo-tag", title: "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, nombreModelo(modeloEfectivo(d))) : null,
       botonAg, ctxCaja, compactar,
       d.task ? h("button", { class: "tlink", type: "button", "data-open": d.task }, `Ver ${d.task}`) : null,
-      d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id)) : null,
+      d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id), d.espacio_origen) : null,
       s ? accionesSesion(s) : null,
     ].flat());
     pintarContexto();
@@ -5201,7 +5201,7 @@
     // Un paso más en «Empieza por aquí»: `{id, titulo, listo(), hecho(), cuerpo() -> nodos}`. Se puede saltar.
     primerPaso(def) { const i = pasosExt.findIndex((d) => d.id === def.antesDe); pasosExt.splice(i < 0 ? pasosExt.length : i, 0, def); },
     abrirPrimero: (id, hecho) => { pasoAbierto = id; abiertoHecho = !!hecho; }, seguirPrimeros, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
-    // `fn(id, quitar)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
+    // `fn(id, quitar, origen)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
     etiquetaEspacio(fn) { EXT.etiquetaEspacio = typeof fn === "function" ? fn : null; },
     borrador: proponerBorrador, // (texto): abre un chat nuevo con ese borrador, sin enviarlo
     borradorPlugin, // (texto): como `borrador`, para crear un plugin: sin proyectos, añade antes el de los plugins
