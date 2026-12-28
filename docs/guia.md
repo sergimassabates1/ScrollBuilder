@@ -80,8 +80,11 @@ pide usuario y contraseña (12 caracteres o más). Sin sudo. No instala Claude C
 sesión, dice qué ejecutar. Repetirlo actualiza Scroll Builder sin tocar tu configuración. Las opciones van
 detrás de `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**¿Empezaste en el móvil?** `scrollbuilder.dev/start` te da esta misma orden con `--setup=CÓDIGO`: trae el usuario,
-el idioma y los proyectos que elegiste. Nunca una contraseña.
+**¿Empezaste en el móvil?** En `https://scrollbuilder.dev/start/` (con la versión nueva publicada) eliges usuario,
+idioma y preferencia de IA (Claude, Gemini o Codex), sin proyectos, GitHub ni Tailscale. Al terminar entras directo en la app de tu cuenta,
+con ordenador o sin él. Si prefieres instalar ya en un ordenador, usa su opción de enlace para el ordenador: abre
+`/start/#pc=CÓDIGO` con esta orden con `--setup=CÓDIGO`, que trae el usuario y el idioma y no crea proyectos.
+Nunca lleva una contraseña. Los enlaces antiguos que guardaban proyectos los ofrecen solo si los confirmas.
 
 **¿Prefieres leerlo antes?** Descárgalo, léelo y ejecútalo:
 

@@ -4,12 +4,18 @@
 
 ## Start on your phone
 
-On the website's `start` page you choose username, language and up to three projects, and create the accounts you are missing (Claude,
-GitHub, Tailscale). At the end you save it with your account (30 days) or, without an account, send yourself a link. **Scroll Builder does not work until you do the other half on the
-computer:** sign in there with the same account or open the link, copy the command (`… | sh -s -- --setup=CODE`) and set the
-password. If you say yes, it creates a folder per project in `~/scrollbuilder` (with `--password-stdin` it does not ask: it creates them); one that already has
-files is not touched. Then [connect your phone](#connect-a-phone). The code carries only that data,
-unencrypted: do not write anything secret there.
+At `https://scrollbuilder.dev/start/` you choose your username, language and AI preference (Claude, Gemini or Codex). It
+**does not ask for projects, GitHub or Tailscale and never asks for AI keys.** At the end you create your account (or
+sign in) and go **straight to your account's app, even without a computer**: there you see your email and what is missing
+for agents to work (connecting an AI provider and choosing/connecting a place for documents, plus a computer to run on).
+You can save those preferences without anything connecting on its own.
+
+If you would rather install on a computer from the start, the last step on the phone has a collapsed option to share or
+copy a link for the computer. It opens `scrollbuilder.dev/start/#pc=CODE`, with the command
+`… | sh -s -- --setup=CODE`, which carries your username and language and **creates no projects**. It never carries
+passwords. To use all of Claude Code, sign in to Claude on that computer; Codex covers conversation and summaries in
+this beta and Gemini needs separate setup (the app reminds you). Then, from Settings → Account you can
+[link that computer](cuentas.en.md#link-your-computer). Old links that saved projects only offer them after you confirm.
 
 ## First use and projects
 
