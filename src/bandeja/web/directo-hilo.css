@@ -11,7 +11,7 @@
 .hilo-f{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;column-gap:var(--e3);transition:opacity .18s ease}
 .hilo-n{min-height:56px;text-align:left;font-size:var(--letra-5);font-weight:300;line-height:1;letter-spacing:-.02em;color:var(--text);white-space:nowrap}
 .hilo-n small{font-size:var(--letra-2);font-weight:400;letter-spacing:0;color:var(--muted)}
-span.hilo-n{display:flex;align-items:center;white-space:pre}
+span.hilo-n{line-height:56px}
 .hilo-f.resto .hilo-n{color:var(--muted)}
 .hilo-c{position:relative;padding-right:var(--e2)}
 /* Encima de la línea: de quién es y cuánto se le asigna. */

@@ -8,7 +8,7 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  // Las demás, tras «N más»; en el móvil menos, para que el círculo asome en la primera pantalla.
+  // Las demás, tras «Ver más»; en el móvil menos, para que el círculo asome en la primera pantalla.
   const visibles = () => (root.matchMedia && root.matchMedia("(max-width:760px)").matches ? 4 : 6);
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
@@ -122,6 +122,8 @@
     punto.setAttribute("aria-valuenow", String(v === null ? max : v));
     punto.setAttribute("aria-valuetext", dicho(v));
     const f = punto.closest(".hilo-f");
+    const p = S.d.proyectos.find((x) => x.id === id);
+    f.classList.toggle("tope", !partes() && !!p && alTope({ ...p, limite: v }));
     f.querySelector(".hilo-nom b").textContent = asignado(v);
     f.querySelector(".hilo-cupo").style.width = `${v === null ? 0 : ancho(v, max)}%`;
   }
