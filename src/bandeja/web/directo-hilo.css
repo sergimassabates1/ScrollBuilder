@@ -33,6 +33,15 @@ span.hilo-n{line-height:56px}
 .hilo-ls.con-abierta .hilo-f:not(.abierta):not(:hover):not(:focus-within){opacity:.35}
 .hilo-d{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--e1) var(--e3);padding-bottom:var(--e3);font-size:var(--letra-1);color:var(--muted)}
 .hilo-acc{display:flex;gap:var(--e2);margin-left:auto}
+.hilo-ver{margin-right:auto;font-size:var(--letra-1);font-weight:500;color:var(--accent)}
+.hilo-tareas{grid-column:2;padding-bottom:var(--e3)}
+.hilo-tareas h3{margin:var(--e2) 0 0;font-size:var(--letra-1);font-weight:500;color:var(--muted)}
+.hilo-tareas ul{list-style:none;margin:0;padding:0}
+.hilo-tareas li{display:flex;align-items:center;gap:var(--e2);border-bottom:1px solid var(--line)}
+.hilo-star{flex:none;min-width:24px;min-height:36px;color:var(--text)}
+.hilo-t{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:var(--e3);min-height:36px;text-align:left;font-size:var(--letra-2)}
+.hilo-t span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hilo-t small{flex:none;font-size:var(--letra-1);color:var(--muted)}
 .hilo-mas{min-height:44px;font-size:var(--letra-1);font-weight:500;color:var(--accent)}
 /* El Automode, plegado junto al título: su punto de estado y su nombre. */
 .hilo-modo{display:none;align-items:center;gap:var(--e2);min-height:32px;color:var(--muted)}
@@ -41,20 +50,11 @@ span.hilo-n{line-height:56px}
 .hilo-modo.m-total i{background:var(--urgent)}
 .con-hilo .hilo-modo{display:inline-flex}
 .con-hilo .dx-bloqueos.plegado{display:none}
-/* La franja del equipo, con el mismo trazo. En el móvil, lo usado en total ya está en la barra de arriba. */
-.con-hilo .dxc{border-bottom:0}
-.con-hilo .dxc-med{flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:var(--e2)}
-.con-hilo .dxc-med-b{order:-1;flex:0 1 72px;height:3px}
-.con-hilo .dxc-med-b i{background:var(--muted)}
-.con-hilo .dxc-med-v{order:0;font-family:var(--font)}
 @media (pointer:coarse){.hilo-modo{min-height:44px}}
 @media (max-width:760px){
 .hilo{margin:var(--e2) 12px 0}
 .hilo-cols{margin-top:var(--e2)}
 .hilo-f{grid-template-columns:68px minmax(0,1fr);column-gap:var(--e2)}
 .hilo-acc{margin-left:0;width:100%}
-.con-hilo .dxc-med[data-m="semana"]{display:none}
-.con-hilo .dxc-med{flex-direction:column;align-items:stretch;gap:2px}
-.con-hilo .dxc-med-b{order:0;flex:none}
 }
 @media (prefers-reduced-motion:reduce){.hilo-f,.hilo-gasto,.hilo-punto{transition:none}}
