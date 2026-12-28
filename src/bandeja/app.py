@@ -1331,7 +1331,10 @@ def crear_app(
         if not scope:
             _sin_opencode(modelo)
         espacio = body.get("espacio")
+        espacio_origen = body.get("espacio_origen")  # quién ocupaba ese id al abrirlo
         if espacio is not None and not re.fullmatch(r"[a-z0-9-]{2,38}", str(espacio)):
+            raise ValueError(i18n.t("espacio no válido"))
+        if espacio_origen is not None and not re.fullmatch(r"[0-9a-f]{16}", str(espacio_origen)):
             raise ValueError(i18n.t("espacio no válido"))
         esfuerzo = _esfuerzo(body["effort"]) if body.get("effort") is not None else {}
         provisional = _titulo(texto, adjuntos)
@@ -1340,7 +1343,8 @@ def crear_app(
         )
         # El espacio (un plugin) donde se abrió: solo sus conversaciones llevan sus instrucciones.
         if espacio is not None:
-            _cambiar_sesion(sid, {"espacio": espacio})
+            origen = {"espacio_origen": espacio_origen} if espacio_origen else {}
+            _cambiar_sesion(sid, {"espacio": espacio, **origen})
         if esfuerzo:
             _cambiar_sesion(sid, {"esfuerzo": {r: n for r, n in esfuerzo.items() if n}})
         rid = await runner.start(sid, texto, adjuntos=adjuntos)
@@ -1375,7 +1379,7 @@ def crear_app(
         if "espacio" in body:  # solo se quita: entrar en uno no cambia una conversación ya abierta
             if body["espacio"] is not None:
                 raise ValueError(i18n.t("espacio solo admite null"))
-            cambios["espacio"] = borrar
+            cambios["espacio"] = cambios["espacio_origen"] = borrar
         if "title" in body:
             titulo = body["title"].strip() if isinstance(body["title"], str) else ""
             if not titulo:
