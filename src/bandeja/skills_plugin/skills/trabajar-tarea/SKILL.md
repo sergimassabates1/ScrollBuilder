@@ -98,7 +98,8 @@ Tras tres intentos sin información nueva, para: di qué probaste y cambia de m�
 
 - Te falta una decisión: `status: "blocked-question"` y `question {id, at, text, to: "yo",
   options, recommendation}`, con las opciones ya preparadas. Una pregunta anterior respondida se
-  guarda en `qlog`.
+  guarda en `qlog`. **Esa escritura ya es la pregunta** y le llega a la persona como carta: no la
+  mandes además con `preguntar` (la segunda se rechaza y la tarea se queda en marcha).
 - La dejas: `status: "frontier"`, borra `lane` y escribe un `deliverable` parcial.
 - No se puede seguir ni hay nada que preguntar: `status: "failed"` y por qué.
 
