@@ -21,6 +21,9 @@ You need Linux, macOS or Windows with WSL2, `curl` and `git`
 ([details](docs/guide.md#requirements)), and [Claude Code](https://code.claude.com/docs/en/overview)
 signed in with your own account. Read [Security and privacy](#security-and-privacy) first.
 
+**Windows or Mac, without a terminal:** [download the installer](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
+([what to expect](docs/instalacion.en.md#windows-and-mac-downloads)). Or, with one command:
+
 ```bash
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
@@ -69,7 +72,7 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
 
 ## Before you start
 
-- **It is a beta:** things will break. Tested on Linux. On macOS the package installs and starts in an automated test, but nobody has used it day to day yet; WSL2 is not proven.
+- **It is a beta:** things will break. Tested on Linux. On macOS the package installs and starts in an automated test, but nobody has used it day to day yet; Windows is only tested on GitHub's machines.
 - **It uses your Claude plan**, and can use up its limits faster than the terminal does.
   [Check your plan's terms](docs/guide.md#your-claude-account-and-plan), especially for work.
 - On plans with a **5-hour window**, other users measure in controlled tests that headless mode

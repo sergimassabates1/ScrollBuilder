@@ -20,6 +20,9 @@ tu criterio y tu creatividad.
 Necesitas Linux, macOS o Windows con WSL2, `curl` y `git` ([detalles](docs/guia.md#qué-necesitas)), y [Claude Code](https://code.claude.com/docs/en/overview)
 con la sesión iniciada con tu cuenta. Lee antes [Seguridad y privacidad](#seguridad-y-privacidad).
 
+**En Windows o Mac, sin terminal:** [baja el instalador](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
+([qué esperar](docs/instalacion.md#descargables-para-windows-y-mac)). O con un comando:
+
 ```bash
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
@@ -67,7 +70,7 @@ Lee [las notas completas](docs/guia.md#seguridad-y-privacidad) antes de instalar
 
 ## Antes de empezar
 
-- **Es una beta:** habrá cosas que se rompan. Probada en Linux. En macOS el paquete se instala y arranca en una prueba automática, pero nadie la ha usado aún en el día a día; WSL2, sin confirmar.
+- **Es una beta:** habrá cosas que se rompan. Probada en Linux. En macOS el paquete se instala y arranca en una prueba automática, pero nadie la ha usado aún en el día a día; Windows, solo en equipos de GitHub.
 - **Gasta tu plan de Claude**, y puede agotar su límite más deprisa que la terminal.
   [Revisa sus condiciones](docs/guia.md#tu-cuenta-y-tu-plan-de-claude), sobre todo para trabajo.
 - En planes con **ventana de 5 horas**, otros usuarios miden en pruebas controladas que el modo sin

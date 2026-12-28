@@ -57,6 +57,22 @@ abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sud
 lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;
 el programa se quita con `install.sh --uninstall`.
 
+## Descargables para Windows y Mac
+
+En la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe`
+(Windows) y `Scroll-Builder-mac.dmg` (Mac con Intel o chip de Apple). Al abrirlos, una ventana instala lo que
+falte: Claude Code, que pide iniciar sesión en tu navegador, y Scroll Builder, que pide usuario y contraseña.
+
+- **Van sin firmar, así que el sistema avisa.** Windows: «Más información» → «Ejecutar de todas formas». Mac:
+  cierra el aviso, abre Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
+- **Windows:** si no tienes Ubuntu (WSL2), lo instala Windows, que pide permiso y puede pedir reiniciar; al volver
+  sigue solo. Ubuntu pide inventar un usuario y una contraseña: al acabar, escribe `exit`.
+- **Mac:** arrastra Scroll Builder a Aplicaciones y ábrelo. Si faltan las herramientas de desarrollo de Apple,
+  abre su instalador y espera a que termines.
+- Después, el mismo icono abre la app. Desinstalar el `.exe` quita solo el acceso: Ubuntu y tus datos se quedan.
+- **Probado** en equipos de GitHub (Windows y Mac con Intel) con un Claude simulado. **Sin probar:** el reinicio de
+  Windows, el inicio de sesión real y el uso diario. [Dinos qué falla](https://github.com/sergimassabates1/scrollbuilder/issues).
+
 ## Instalarla
 Requisitos: Linux, macOS o Windows con WSL2; [uv](https://docs.astral.sh/uv/) (baja Python 3.13 o
 posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/overview) con tu sesión iniciada

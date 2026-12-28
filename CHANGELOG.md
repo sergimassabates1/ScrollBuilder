@@ -5,16 +5,16 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
+
+- **Descargables para Windows y Mac**, en la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe` y `Scroll-Builder-mac.dmg`. Se abren con doble clic y te guían: Claude Code, iniciar sesión y Scroll Builder (en Windows, antes ponen Ubuntu con WSL2 y puede hacer falta reiniciar).
+- **Van sin firmar y con pocas pruebas:** Windows y macOS avisan al abrirlos ([cómo seguir](docs/instalacion.md#descargables-para-windows-y-mac)). Probados en equipos de GitHub con un Claude simulado; el reinicio de Windows y el inicio de sesión real, no.
+- **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
-- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
-- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
-- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
-- **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
-- **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
 - **Cuatro sitios más donde se perdía algo:** si falla guardar el inicio o el fin de una tarea, al salir del campo se vuelve a intentar; un inicio que pasa del fin ya no acaba pisando un cambio hecho desde otro sitio; las imágenes de «Otra…» siguen en la pregunta aunque se repinte; y si recargas tras escribir «Otra fecha» y la tarea había cambiado, sale en «sin enviar» con su fecha y «Reenviar».
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
-- **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
+- **El símbolo del proveedor del modelo sale en su color** en el chat.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
@@ -61,7 +61,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
 - **Con OpenCode, un mensaje muy largo llega entero** (antes solo el principio).
 - **Si una conversación sin proyecto dice que no hay sesión** y entras con una clave de API puesta en la configuración de Claude Code, ahora te explica qué hacer.
-- **En el chat, el modelo va con el símbolo de su proveedor, en su color** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
+- **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **«Consumo» ya no pierde el foco del teclado** cuando la app se actualiza sola.
 - **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
