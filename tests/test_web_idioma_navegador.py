@@ -21,7 +21,7 @@ pytestmark = requiere_playwright
 ESPANOL = re.compile(
     r"[áéíóúñ¿¡]|\b(de|del|el|la|los|las|que|para|con|sin|por|tarea|tareas|proyecto|proyectos|hoy|"
     r"nada|ver|cerrar|guardar|ajustes|semana|hace|objetivos|reportes|reuniones|empresa|color|rayas|"
-    r"borde|prioridad|lleno|hueca|enviada|espera)\b",
+    r"borde|prioridad|lleno|hueca|enviada|espera|pregunta|preguntas|respuesta|antes|falta)\b",
     re.IGNORECASE,
 )
 INGLES = re.compile(
@@ -92,7 +92,10 @@ def test_recorrido(
     assert res["errores"] == [] and res["lang"] == idioma
     otro = ESPANOL if idioma == "en" else INGLES
     # Las vistas de extensión y el camino de crear un plugin se recorrieron de verdad.
-    assert {"plugins", "integraciones", "consumo", "crear-plugin"} <= set(res["vistas"])
+    vistas = {"plugins", "integraciones", "consumo", "crear-plugin"}
+    assert vistas | ({"ficha-T-1", "ficha-T-2", "ficha-T-3"} if datos else set()) <= set(
+        res["vistas"]
+    )
     sobran = {
         v: sorted(t for t in textos if otro.search(t) and t != "Español" and not AJENO.search(t))
         for v, textos in res["vistas"].items()

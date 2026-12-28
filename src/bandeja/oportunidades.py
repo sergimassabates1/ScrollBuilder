@@ -140,7 +140,7 @@ def elegir(store: Store, cfg: Config, cambios: Mapping[str, Any]) -> None:
     nuevo: dict[str, Any] = {}
     if "frecuencia" in cambios:
         if cambios["frecuencia"] not in FRECUENCIAS:
-            raise ValueError("frecuencia: nunca, diaria o semanal")
+            raise ValueError(i18n.t("frecuencia: nunca, diaria o semanal"))
         nuevo["frecuencia"] = cambios["frecuencia"]
     if "modelo" in cambios:
         if cambios["modelo"] not in MODELOS:

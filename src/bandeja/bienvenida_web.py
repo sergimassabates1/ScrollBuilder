@@ -21,7 +21,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import agentes, bienvenida_proyectos
+from bandeja import agentes, bienvenida_proyectos, i18n
 from bandeja.bienvenida import Bienvenida
 from bandeja.config import Config
 from bandeja.store import Store
@@ -72,7 +72,7 @@ def rutas(
     async def analizar(request: Request) -> Response:
         scope = (await leer_json(request)).get("scope")
         if not isinstance(scope, str):
-            raise ValueError("falta `scope`")
+            raise ValueError(i18n.t("falta `scope`"))
         return JSONResponse(motor.analizar(scope))
 
     @protegido(True)

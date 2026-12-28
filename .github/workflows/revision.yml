@@ -2,6 +2,7 @@
 # dueño del repo comenta el veredicto con el commit revisado, en una de estas dos formas:
 #   APROBADO (revisión independiente, commit <sha>)
 #   APROBADO <sha>
+# Con punto final o sin él. <sha> es el completo (40 caracteres); menos de 9 no vale.
 # Un `CAMBIOS SOLICITADOS` posterior devuelve el commit a «pendiente».
 # No baja ni ejecuta código del PR. Los dos sucesos usan este fichero tal como está en `main`.
 name: Review
@@ -54,7 +55,7 @@ jobs:
               -f state=pending -f context=revision -f description="Cambios solicitados" >/dev/null
             exit 0
           fi
-          forma='^APROBADO( \([^()]*commit ([0-9a-f]{9,40})\)| ([0-9a-f]{9,40}))[[:space:]]*$'
+          forma='^APROBADO( \([^()]*commit ([0-9a-f]{9,40})\)| ([0-9a-f]{9,40}))\.?[[:space:]]*$'
           [[ "$linea" =~ $forma ]] || { echo "falta el sha (9 caracteres o más)"; exit 1; }
           sha="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
           [[ "$head" == "$sha"* ]] || { echo "el PR está en $head, no en $sha"; exit 1; }

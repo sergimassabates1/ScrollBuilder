@@ -137,10 +137,11 @@ def _se_admite(store: Store, de: Any) -> bool:
 def _regla(pregunta: str) -> str:
     """La misma frase que escribe `mazo_web/regla.js`."""
     corta = pregunta if len(pregunta) <= 90 else f"{pregunta[:89]}…"
-    return (
-        f"No me preguntes cosas como “{corta}”: decide tú, salvo dinero, legal, lo que no se "
-        "pueda deshacer, publicar o enviar fuera y datos de otras personas."
+    base = i18n.t(
+        "No me preguntes cosas como “{0}”: decide tú, salvo dinero, legal, lo que no se pueda "
+        "deshacer, publicar o enviar fuera y datos de otras personas."
     )
+    return base.format(corta)
 
 
 def apuntar_de_carta(store: Store, tipo: str, it: dict[str, Any]) -> tuple[Doc, str | None] | None:
@@ -225,7 +226,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         if proyecto is not None and not (
             isinstance(proyecto, str) and proyecto.strip() and len(proyecto) <= PROYECTO_MAX
         ):
-            raise ValueError("proyecto: un id o nada")
+            raise ValueError(i18n.t("proyecto: un id o nada"))
         if not _se_admite(n.store, body.get("de")):
             raise ValueError(i18n.t("Esta la decides tú: no se puede dejar de preguntar."))
         aprendizajes.apuntar(n.store, body.get("texto"), proyecto)

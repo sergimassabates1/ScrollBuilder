@@ -138,7 +138,9 @@ def measure(
         ],
     }
     if not by_model:
-        cost["reason"] = "sin mensajes en la ventana" if files else "sin registro de la sesión"
+        cost["reason"] = (
+            i18n.t("sin mensajes en la ventana") if files else i18n.t("sin registro de la sesión")
+        )
     return cost
 
 
