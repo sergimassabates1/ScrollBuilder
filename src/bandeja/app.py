@@ -1146,8 +1146,6 @@ def crear_app(
             raise ValueError(
                 i18n.t("tipo debe ser uno de: {0}").format(", ".join(bandeja.VEREDICTOS))
             )
-        if len(comentario) > 1000:
-            raise ValueError(i18n.t("el comentario supera 1000 caracteres"))
         if tipo == "ajustar" and not comentario:
             raise ValueError(i18n.t("di qué cambiarías: el comentario no puede estar vacío"))
         if store.get("veredictos", vid) is not None:
@@ -1469,8 +1467,8 @@ def crear_app(
                 {
                     "header": r["header"][:40],
                     "elegidas": [e[:500] for e in elegidas],
-                    "otra": (r.get("otra") or "")[:2000],
-                    "nota": (r.get("nota") or "")[:2000],
+                    "otra": r.get("otra") or "",
+                    "nota": r.get("nota") or "",
                 }
             )
         return out

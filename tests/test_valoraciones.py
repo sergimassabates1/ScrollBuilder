@@ -63,6 +63,18 @@ def test_like_dislike_cambiar_y_quitar_por_la_api(tmp_path: Path) -> None:
         assert votar("5") == 400
 
 
+def test_el_comentario_no_tiene_tope(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    largo = "x" * 5000
+    valoraciones.apuntar(
+        store,
+        {"que": {"tipo": "carta", "id": "c1"}, "voto": "like", "comentario": largo},
+        ahora=AHORA,
+    )
+    (v,) = valoraciones.recientes(store)
+    assert v["comentario"] == largo
+
+
 def test_cuando_puede_claude_pedir_nota() -> None:
     def motivo(valoradas: list[dict], peticiones: list[dict], sesion: str = "s1") -> str | None:
         return valoraciones.motivo_para_no_pedir(

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, bloqueos, piezas, recordatorios, resultados
+from bandeja import automaticas, bloqueos, piezas, recordatorios, resultados, valoraciones
 from bandeja.cli import main
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -55,6 +55,19 @@ def test_rehacer_devuelve_la_tarea_y_una_entrega_vieja_no_se_contesta(store: Sto
     assert _cartas(store) == []
     with pytest.raises(resultados.EntregaCambiada):
         resultados.cerrar(store, "A", cuerpo, ahora=AHORA)
+
+
+def test_el_comentario_de_rehacer_no_se_recorta(store: Store) -> None:
+    _entregada(store, "A")
+    largo = "cambio " * 1000
+    resultados.cerrar(
+        store,
+        "A",
+        {"accion": "rehacer", "entrega": "2026-12-25T09:00:00Z", "comentario": largo},
+        ahora=AHORA,
+    )
+    (v,) = valoraciones.recientes(store)
+    assert v["comentario"] == " ".join(largo.split())
 
 
 def test_un_recordatorio_con_opciones_se_decide_una_vez(store: Store) -> None:

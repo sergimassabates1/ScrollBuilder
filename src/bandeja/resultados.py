@@ -210,7 +210,7 @@ def cerrar(
     accion = cuerpo.get("accion")
     if accion not in ACCIONES:
         raise ValueError(f"accion: {', '.join(ACCIONES)}")
-    comentario = " ".join(str(cuerpo.get("comentario") or "").split())[:280]
+    comentario = " ".join(str(cuerpo.get("comentario") or "").split())
     entrega = cuerpo.get("entrega")
     cogera = accion == "rehacer" and retoma(tid)
     for _ in range(3):
