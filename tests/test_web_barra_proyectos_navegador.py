@@ -85,6 +85,9 @@ def test_barra_de_proyectos(tmp_path: Path, ancho: int, cuantos: int) -> None:
     assert res["verMas"] == ver and res["menu"] == [*resto, anadir]
     assert res["escape"] == {"cerrado": True, "foco": ver}
     assert all(res["unaLinea"]), res["unaLinea"]
+    assert res["teclado"]
+    # Solo con nombres largos y sin sitio se desplaza: con los cortos, como si no hubiera tira.
+    assert res["desborda"] == (ancho == 375 and cuantos == 12)
     if cuantos:
         # Con el teclado, «Sin proyecto»: ocupa el tercer sitio, y lo escrito sigue.
         assert res["sinProyecto"] == {

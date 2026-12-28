@@ -34,13 +34,33 @@ const [base, carpeta, ancho, cuantos, idioma] = process.argv.slice(3);
   const elegido = () => p.locator('.c-empresas .chip[aria-pressed="true"]').allTextContents();
   const texto = () => p.locator(".c-componer textarea").inputValue();
   const foco = () => p.evaluate(() => document.activeElement.textContent);
-  // Una sola línea: todo a la misma altura, dentro de la pantalla y encima de la caja; el elegido, entero o recortado, se ve.
-  const unaLinea = () => p.evaluate(() => {
-    const c = document.querySelector(".c-empresas"), r = c.getBoundingClientRect(), f = document.querySelector(".c-form").getBoundingClientRect();
-    const hijos = [...c.querySelectorAll(":scope>button")].map((x) => x.getBoundingClientRect());
-    const on = c.querySelector('[aria-pressed="true"]').getBoundingClientRect();
-    return hijos.every((h) => Math.abs(h.top - hijos[0].top) < 1 && h.right <= innerWidth && h.left >= 0) && r.height <= 37 && c.scrollWidth <= c.clientWidth && r.bottom <= f.top && on.width >= 40;
+  // Una sola línea sobre la caja: «Ver más» y «+» dentro de la pantalla, la página sin desplazamiento horizontal, cada
+  // nombre entero o con «…» a partir de 140 px, y el elegido entero en la tira.
+  const unaLinea = () => p.evaluate(async () => {
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const c = document.querySelector(".c-empresas"), t = c.querySelector(".c-proy-tira"), r = c.getBoundingClientRect();
+    const botones = [...c.querySelectorAll(".c-proy-tira>button, :scope>button")].map((x) => x.getBoundingClientRect());
+    const fijos = [...c.querySelectorAll(":scope>button")].map((x) => x.getBoundingClientRect());
+    const on = t.querySelector('[aria-pressed="true"]').getBoundingClientRect(), v = t.getBoundingClientRect();
+    return botones.every((h) => Math.abs(h.top - botones[0].top) < 1) && fijos.every((h) => h.left >= 0 && h.right <= r.right + 0.5)
+      && [...t.querySelectorAll(".c-proy-n")].every((x) => x.scrollWidth <= x.clientWidth || x.clientWidth >= 139)
+      && on.left >= v.left && on.right <= v.right && getComputedStyle(t).scrollbarWidth === "none"
+      && document.documentElement.scrollWidth <= innerWidth && r.height <= 37 && r.bottom <= document.querySelector(".c-form").getBoundingClientRect().top;
   });
+  // Con el teclado, cada chip que toma el foco queda entero a la vista.
+  const conTeclado = async () => {
+    const chips = p.locator(".c-proy-tira>button"), vistos = [];
+    await chips.first().focus();
+    for (let i = 0; i < await chips.count(); i++) {
+      if (i) await p.keyboard.press("Tab");
+      vistos.push(await p.evaluate(() => {
+        const x = document.activeElement.getBoundingClientRect(), v = document.querySelector(".c-proy-tira").getBoundingClientRect();
+        return x.left >= v.left && x.right <= v.right;
+      }));
+    }
+    return vistos.every(Boolean);
+  };
+  const desborda = () => p.locator(".c-proy-tira").evaluate((t) => t.scrollWidth > t.clientWidth);
   const foto = async (nombre) => {
     if (idioma !== "es" || ![0, 3, 12].includes(n)) return;
     for (const tema of ["light", "dark"]) {
@@ -54,6 +74,8 @@ const [base, carpeta, ancho, cuantos, idioma] = process.argv.slice(3);
   const out = { barra: await barra(), elegido: await elegido(), unaLinea: [await unaLinea()] };
   out.nuevo = await p.locator(".c-proy-nuevo").getAttribute("aria-label");
   await foto("nueva");
+  out.desborda = await desborda();
+  out.teclado = await conTeclado();
   await p.fill(".c-componer textarea", "no me borres");
   const mas = p.locator(".c-proy-mas");
   out.verMas = await mas.textContent();

@@ -2602,6 +2602,14 @@
     else if (actual.dataset.firma !== barra.dataset.firma) actual.replaceWith(barra); // igual: no se toca (foco, menú)
   }
 
+  // Desplaza solo la tira (`scrollIntoView` movería también la página). El margen deja ver el aro del foco.
+  function traerALaVista(tira, chip) {
+    if (!chip || !tira.clientWidth) return;
+    const margen = 4, desde = chip.offsetLeft - margen, hasta = chip.offsetLeft + chip.offsetWidth + margen;
+    if (desde < tira.scrollLeft) tira.scrollLeft = desde;
+    else if (hasta > tira.scrollLeft + tira.clientWidth) tira.scrollLeft = hasta - tira.clientWidth;
+  }
+
   function barraProyectos(elegido) {
     const orden = proyectosPorUso();
     const aLaVista = orden.slice(0, RECIENTES);
@@ -2643,7 +2651,12 @@
         S.puedeAnadir ? fila(anadirCarpeta, ["Añadir una carpeta"]) : null);
       caja.addEventListener("focusout", (ev) => { if (ev.relatedTarget && !caja.contains(ev.relatedTarget)) cerrar(); });
     }
-    poner(caja, chips, mas, menu,
+    // Los chips se desplazan en su línea; «Ver más» y «+» no se mueven.
+    const tira = h("div", { class: "c-proy-tira" }, ...chips);
+    tira.addEventListener("focusin", (ev) => traerALaVista(tira, ev.target));
+    // Al ponerse en pantalla o cambiar de ancho, el elegido queda a la vista.
+    if (window.ResizeObserver) new ResizeObserver(() => traerALaVista(tira, tira.querySelector('[aria-pressed="true"]'))).observe(tira);
+    poner(caja, tira, mas, menu,
       S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
     return caja;
   }
