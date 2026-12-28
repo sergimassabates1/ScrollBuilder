@@ -50,6 +50,7 @@ jobs:
     timeout-minutes: 40
     env:
       WSL_UTF8: "1"
+      COMMIT: ${{ github.ref_type != 'tag' && (github.event.pull_request.head.sha || github.sha) || '' }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +71,7 @@ jobs:
             Start-Sleep 60
           }
           $repo = (wsl.exe -d Ubuntu -u root --exec wslpath -a ($pwd.Path -replace '\\', '/')).Trim()
-          wsl.exe -d Ubuntu -u root --exec bash "$repo/.github/installers/wsl-prepare.sh"
+          wsl.exe -d Ubuntu -u root --exec bash "$repo/.github/installers/wsl-prepare.sh" "$env:COMMIT"
           if ($LASTEXITCODE) { exit 1 }
           wsl.exe --terminate Ubuntu
       - name: run the installer and use it

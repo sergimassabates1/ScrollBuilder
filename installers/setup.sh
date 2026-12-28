@@ -7,7 +7,7 @@
 set -eu
 
 share="${1:?usage: setup.sh <folder with install.sh>}"
-PATH="$PATH:$HOME/.local/bin"
+PATH="$HOME/.local/bin:$PATH"
 export PATH
 
 step() { printf '\n==> %s\n' "$1"; }
@@ -19,6 +19,14 @@ stop() {
   exit 1
 }
 
+# WSL adds the Windows PATH to Ubuntu's: a `claude` that lives there (/mnt/c/...) does not work inside
+# Ubuntu and has another sign in.
+have_claude() {
+  case "$(command -v claude 2> /dev/null)" in
+    "" | */mnt/?/*) return 1 ;;
+  esac
+}
+
 # macOS has no git until Apple's command line tools are there.
 if [ "$(uname -s)" = Darwin ] && ! xcode-select -p > /dev/null 2>&1; then
   step "Your Mac needs Apple's developer tools. A window from Apple is opening: click Install."
@@ -28,10 +36,10 @@ if [ "$(uname -s)" = Darwin ] && ! xcode-select -p > /dev/null 2>&1; then
   xcode-select -p > /dev/null 2>&1 || stop "Apple's tools are not installed yet."
 fi
 
-if ! command -v claude > /dev/null 2>&1; then
+if ! have_claude; then
   step "1 of 3. Installing Claude Code (from claude.ai). It shows no progress: wait."
   curl -fsSL https://claude.ai/install.sh | bash || stop "Claude Code did not install."
-  command -v claude > /dev/null 2>&1 || stop "Claude Code installed, but I cannot find it."
+  have_claude || stop "Claude Code installed, but I cannot find it."
 fi
 
 if ! claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'; then

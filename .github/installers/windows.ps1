@@ -44,10 +44,14 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object Com
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 wsl.exe --terminate Ubuntu
 Start-Sleep 5
-wsl.exe -d Ubuntu -u root --exec loginctl enable-linger ci
-$window = Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu' -PassThru   # keeps Ubuntu awake
 InUbuntu "sleep 5; export XDG_RUNTIME_DIR=/run/user/`$(id -u) PATH=`$HOME/.local/bin:`$PATH; printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir"
 Check ($LASTEXITCODE -eq 0) 'account created'
+
+# Nobody has an Ubuntu window open now: WSL would switch the app off in seconds if it did not keep
+# itself on. Nothing here touches Ubuntu while it waits (that alone would wake it up).
+Start-Sleep 120
+$code = curl.exe -s -o NUL -w '%{http_code}' --max-time 10 http://127.0.0.1:8790/
+Check ($code -match '^[23]') "the app is still on 2 minutes after closing every window (HTTP $code)"
 
 # Second click, from the Start menu: it opens the app.
 Start-Process $lnk
@@ -68,7 +72,6 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object Com
 (Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -PassThru).WaitForExit()
 Check (-not (Test-Path $lnk)) 'uninstall removes the Start menu entry'
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue
 # With a limit: this check once hung until the job ran out of time.
 $left = Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu', '-u', 'ci', '--exec', 'bash', '-c', '"test -x ~/.local/bin/bandeja"' -NoNewWindow -PassThru
 $null = $left.Handle
