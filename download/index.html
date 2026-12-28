@@ -82,6 +82,9 @@ footer{margin-top:30px;border-top:2px solid var(--line);padding-top:14px;font-si
 </main><script>
 "use strict";
 const estado = document.getElementById("estado");
+// `#pc=`: lo elegido en el móvil (usuario e idioma, sin secretos). La orden de instalar lo lleva; `install.sh` lo valida.
+const deMovil = /^#pc=([A-Za-z0-9_-]{1,2000})$/.exec(location.hash);
+if (deMovil) document.getElementById("c-install").append(` -s -- --setup=${deMovil[1]}`);
 for (const b of document.querySelectorAll("button[data-copy]")) b.onclick = async () => {
   const code = document.getElementById(b.dataset.copy);
   estado.textContent = "";
