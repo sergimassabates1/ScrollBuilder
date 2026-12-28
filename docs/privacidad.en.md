@@ -133,7 +133,7 @@ and then hangs up. What has already been sent is handled by the provider under i
 
 **What is sent to the provider when you call**, from your computer and with your key: your voice and everything
 the microphone picks up (also that of anyone speaking nearby: tell them beforehand), what you say and what it
-answers you, and the call context: the names of your projects and screens, your treatment preferences, the
+answers you, and the call context: the names of your projects and screens, your preferences on how to be addressed, the
 latest messages of the conversation you call from, and what the voice looks up (tasks, Feed cards, conversations
 and app state). It may include other people's data, such as names or emails.
 
