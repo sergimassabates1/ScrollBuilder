@@ -22,12 +22,9 @@ PROYECTOS = (("tienda", "Tienda"), ("blog", "Blog"), ("app", "App móvil"))
 
 def sembrar(store: Store) -> None:
     ahora = datetime.now(UTC)
-    # Nunca antes del inicio de la semana: recién empezada, «hace 1 h» sería la semana pasada.
-    inicio = circulo.semana(store, ahora)[0]
-
-    def iso(horas: int) -> str:
-        return max(ahora - timedelta(hours=horas), inicio).strftime("%Y-%m-%dT%H:%M:%SZ")
-
+    iso = lambda h: (ahora - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    # Dentro de esta semana también en su primera hora (los lunes, «hace una hora» es la anterior).
+    gastado = max(iso(1), circulo.semana(store, ahora)[0].strftime("%Y-%m-%dT%H:%M:%SZ"))
     estados = ["running", "frontier", "frontier", "pending", "pending", "blocked-question"]
     for n, (pid, nombre) in enumerate(PROYECTOS):
         for k in range(14 - 3 * n):
@@ -47,7 +44,7 @@ def sembrar(store: Store) -> None:
         )
         store.set("sessions", f"ses-{pid}", {"scope": pid, "title": nombre}, None)
         usados = {"input": 900_000 - 250_000 * n, "output": 300_000}
-        run = {"session": f"ses-{pid}", "status": "done", "createdAt": iso(1)}
+        run = {"session": f"ses-{pid}", "status": "done", "createdAt": gastado}
         store.set("runs", f"run-{pid}", {**run, "tokens": {"claude-sonnet-5-5": usados}}, None)
 
 
