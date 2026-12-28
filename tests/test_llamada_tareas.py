@@ -175,7 +175,9 @@ def test_posponer_tarea_fija_snooze_y_el_deshacer_devuelve_la_fecha_anterior(sto
     r = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "el lunes"}, AHORA)
     assert r["ok"] and "pospuesta para el lunes 14 de diciembre" in r["texto"]
     assert store.get("tasks", "ABC-8")["data"]["snoozeUntil"] == "2026-12-14T08:00:00Z"  # type: ignore[index]
-    assert r["deshacer"]["body"]["hasta"] == "2026-12-08T10:00:00Z"
+    assert r["deshacer"]["body"]["hasta"] is None  # no lo estaba
+    assert tareas.posponer_tarea(store, r["deshacer"]["body"], AHORA)["ok"]
+    assert "snoozeUntil" not in store.get("tasks", "ABC-8")["data"]  # type: ignore[index]
     mal = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "patata"}, AHORA)
     assert mal["ok"] is False
     _tarea(store, "ABC-9", status="done")
@@ -183,6 +185,14 @@ def test_posponer_tarea_fija_snooze_y_el_deshacer_devuelve_la_fecha_anterior(sto
         "ya está terminada"
         in tareas.posponer_tarea(store, {"id": "ABC-9", "cuando": "mañana"}, AHORA)["texto"]
     )
+
+
+def test_deshacer_de_una_pospuesta_de_mas_de_un_ano_vuelve_a_lo_mas_lejos(store: Store) -> None:
+    _tarea(store, "ABC-8", snoozeUntil="2030-01-01T09:00:00Z")
+    r = tareas.posponer_tarea(store, {"id": "ABC-8", "cuando": "el lunes"}, AHORA)
+    assert tareas.posponer_tarea(store, r["deshacer"]["body"], AHORA)["ok"]
+    hasta = store.get("tasks", "ABC-8")["data"]["snoozeUntil"]  # type: ignore[index]
+    assert hasta == (AHORA + timedelta(days=366)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def test_apartadas_y_volver_recuperan_lo_que_se_dejo_para_luego(store: Store) -> None:

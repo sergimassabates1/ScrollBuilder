@@ -58,6 +58,8 @@ class Carta:
     crudo: dict[str, Any] = field(compare=False)
     # Solo las preguntas de tarea y las conversaciones de una sola pregunta se contestan por voz.
     resoluble: bool = True
+    # En pantalla va en una sola carta con otras preguntas de su conversación (`_en_grupo`).
+    agrupada: bool = False
 
     # Lo que el editor del mazo deja en la carta: sin editor, vacío.
     @property
@@ -310,6 +312,24 @@ def _es_permiso(q: dict[str, Any]) -> bool:
     )
 
 
+def _en_grupo(items: list[dict[str, Any]]) -> set[str]:
+    """Las preguntas que el Mazo junta en UNA carta con otras de su conversación (`entraEnGrupo`
+    de `cartas-puro.js`). La voz no contesta grupos: cerraría solo la primera."""
+    grupos: dict[tuple[str, str], list[str]] = {}
+    for it in items:
+        qs = [q for q in it.get("questions") or [] if isinstance(q, dict)]
+        if not qs or it.get("bloqueoPc"):
+            continue
+        if any(q.get("informativo") is True or _es_permiso(q) for q in qs):
+            continue
+        grupos.setdefault((str(it.get("session")), str(it.get("scope"))), []).append(it["id"])
+    return {i for ids in grupos.values() if len(ids) > 1 for i in ids}
+
+
+def _marcada(x: tuple[Carta, int], agrupada: bool) -> tuple[Carta, int]:
+    return (replace(x[0], agrupada=True), x[1]) if agrupada else x
+
+
 def _de_chat(it: dict[str, Any], ahora: datetime) -> tuple[Carta, int]:
     qs = it.get("questions") or []
     q = qs[0] if len(qs) == 1 and isinstance(qs[0], dict) else {}
@@ -470,9 +490,10 @@ def cartas(
     ahora = ahora or datetime.now(UTC)
     b = bandeja.items(store, None, ahora)
     ext = _extension(store, ahora)
+    agrupadas = _en_grupo(b["preguntas_chat"])
     con_cubo: list[tuple[Carta, int]] = [
         *(_de_tarea(it, ahora) for it in b["preguntas"]),
-        *(_de_chat(it, ahora) for it in b["preguntas_chat"]),
+        *(_marcada(_de_chat(it, ahora), it["id"] in agrupadas) for it in b["preguntas_chat"]),
         *(_de_imagen(it, ahora) for it in b["visuales_por_juzgar"]),
         *(
             convertir(it, ahora)

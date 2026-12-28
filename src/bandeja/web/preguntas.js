@@ -271,8 +271,8 @@
     const tuIn = h("input", { type: tipo, name: nombre, value: "tu" });
     const tuLabel = h("label", { class: "dc-op pq-op pq-tu" }, tuIn, h("span", { class: "dc-txt" }, h("b", { class: "pq-lbl" }, TU_DECIDES)));
     otraLabel.classList.add("pq-otra-op");
-    const otra = h("textarea", { class: "dc-otra pq-otra", rows: "2", placeholder: "Escribe tu respuesta", "aria-label": `Otra respuesta: ${q.header}`, hidden: true });
-    const nota = h("input", { class: "pq-nota", type: "text", maxlength: "500", placeholder: "Nota opcional", "aria-label": `Nota para ${q.header}`, autocomplete: "off" });
+    const otra = h("textarea", { class: "dc-otra pq-otra", "data-borrador": "", rows: "2", placeholder: "Escribe tu respuesta", "aria-label": `Otra respuesta: ${q.header}`, hidden: true });
+    const nota = h("input", { class: "pq-nota", "data-borrador": "", type: "text", maxlength: "500", placeholder: "Nota opcional", "aria-label": `Nota para ${q.header}`, autocomplete: "off" });
     // Las imágenes de «Otra…», con el mismo control que el chat (galería o cámara en el móvil).
     const adj = [];
     let chipsAdj = null, cajaAdj = null, ctl = null;

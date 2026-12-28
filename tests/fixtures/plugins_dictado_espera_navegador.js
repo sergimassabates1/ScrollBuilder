@@ -1,6 +1,7 @@
 // Un dictado esperando al PC en el chat de un plugin y en el normal.
 // Uso: node … <ruta de playwright> <url> <carpeta de capturas> <caso>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, caso] = process.argv.slice(3);
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
@@ -12,7 +13,7 @@ const [base, carpeta, caso] = process.argv.slice(3);
   const abiertas = []; // sin el PC también se cae el WebSocket de voz que ya estaba abierto, no solo los nuevos
   await p.routeWebSocket(/api\/voz\/ws/, (ws) => { if (caido) return ws.close(); abiertas.push(ws); ws.connectToServer(); });
   const cortar = async () => { caido = true; await p.route("**/api/voz/**", (r) => r.abort()); await Promise.all(abiertas.splice(0).map((ws) => ws.close())); };
-  const volver = async () => { caido = false; await p.unroute("**/api/voz/**"); };
+  const volver = async () => { caido = false; await quitar(p, "**/api/voz/**"); };
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
