@@ -50,15 +50,17 @@ After it, **Chat** shows a short guide, **Start here**:
 ## Requirements
 
 - Linux, macOS, or Windows with WSL2 (native Windows is not supported).
-- curl, git and [uv](https://docs.astral.sh/uv/) (the installer offers to install uv). A fresh Ubuntu
-  desktop has neither curl nor git: `sudo apt install curl git`.
+- curl. A fresh Ubuntu desktop does not have it: `sudo apt install curl`.
+- git, [uv](https://docs.astral.sh/uv/) and [Claude Code](https://code.claude.com/docs/en/overview). If they are
+  missing, the installer offers to install them (it needs a terminal).
 - uv downloads Python (3.13 or newer) if you do not have it.
-- [Claude Code](https://code.claude.com/docs/en/overview), signed in with your own account.
+- Your own Claude account: a paid plan, or an API account.
 
 ## Your Claude account and plan
 
-- Scroll Builder does not include or modify Claude Code: it runs **the one you installed**, with your own
-  sign-in, and does not read or store your credentials. **One install per person**; do not share an account.
+- Scroll Builder does not include or modify Claude Code. It runs the one installed on your computer (by you,
+  or by Anthropic's official installer if you say yes during setup), with your own sign-in, and does not read
+  or store your credentials. **One install per person**; do not share an account.
 - **Check your plan's terms, especially for work use**
   ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
   [consumer terms](https://www.anthropic.com/legal/consumer-terms)). This is not legal advice.
@@ -76,8 +78,9 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 ```
 
 It checks your system, asks before installing uv, installs Scroll Builder and runs `scrollbuilder init`, which asks
-for a username and a password (12+ characters). No sudo. It does not install Claude Code: if it is
-missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
+for a username and a password (12+ characters). If git or Claude Code are missing, it offers to install them and asks first (sudo only for git;
+Claude Code with Anthropic's official installer, unmodified); you sign in yourself on Anthropic's page.
+Without a terminal or with --no-interactive it installs neither and tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
 **Started on your phone?** `scrollbuilder.dev/start` gives you this same command with `--setup=CODE`: it brings the
@@ -244,10 +247,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   with the app you have installed or starred (the totals are public), and each day Scroll Builder's failures: which of its own modules or screens, the type of error and how many times. Never what you or
   Claude write, project names, paths, keys or usernames, or the message or traceback of a failure. Your IP address is not stored with the data. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
-  the data are shown there and in [docs/privacidad.md](privacidad.md).
+  the data are shown there and in [docs/privacy.md](privacy.md).
 - **Plugin stars.** If you star a public plugin, which plugin it is and a random tag are sent, even with
   telemetry off; opening “Plugins” fetches the totals. See
-  [privacy](privacidad.md#estrellas-de-los-plugins).
+  [privacy](privacy.md#plugin-stars).
 - **Other network traffic.** Claude Code talks to Anthropic. The web page serves its own
   fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
   notifications, git backup) send data to the services involved.

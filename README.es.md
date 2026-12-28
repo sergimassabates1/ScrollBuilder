@@ -17,7 +17,7 @@ tu criterio y tu creatividad.
 
 ## Instalar
 
-Necesitas Linux, macOS o Windows con WSL2, `curl` y tu cuenta de Claude con plan de pago ([detalles](docs/guia.md#qué-necesitas)).
+Necesitas Linux, macOS o Windows con WSL2, `curl` y tu propia cuenta de Claude (plan de pago o API) ([detalles](docs/guia.md#qué-necesitas)).
 Si faltan `git` o [Claude Code](https://code.claude.com/docs/en/overview), el instalador se ofrece a ponerlos y espera a que inicies sesión. Lee antes [Seguridad y privacidad](#seguridad-y-privacidad).
 
 ```bash

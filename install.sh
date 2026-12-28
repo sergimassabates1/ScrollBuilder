@@ -185,6 +185,16 @@ claude_session() {
   claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'
 }
 
+# The sign-in command to type. Just installed, `claude` may not be in this terminal's PATH yet:
+# then give the full path.
+claude_login() {
+  found="$(command -v claude || true)"
+  case ":$ORIGINAL_PATH:" in
+    *":${found%/*}:"*) found="" ;;
+  esac
+  printf '%s auth login' "${found:-claude}"
+}
+
 # With a terminal only: offers what is missing to use Claude Code, then waits for you to sign in.
 # Claude Code stays yours: Anthropic's own installer, unmodified, and your own account.
 offer_claude() {
@@ -192,7 +202,8 @@ offer_claude() {
   if ! has claude; then
     has curl && has bash || return 0
     say ""
-    say "$(both "Scroll Builder works with Claude Code, Anthropic's assistant program, and your own Claude account (a paid plan: Pro or higher). It is not on this computer yet." "Falta Claude Code, el programa de Anthropic con el que trabaja; necesita tu cuenta de Claude de pago.")"
+    say "$(both "Scroll Builder works with Claude Code, Anthropic's program, and your own Claude account (a paid plan, or a Console account for API use). It is not on this computer yet." "Falta Claude Code, el programa de Anthropic con el que trabaja Scroll Builder, con tu propia cuenta (plan de pago, o cuenta de Console para API).")"
+    say "$(both "Claude Code is Anthropic's software and its terms apply to you: https://code.claude.com/docs/en/legal-and-compliance" "Claude Code es software de Anthropic y se rige por sus condiciones: https://code.claude.com/docs/en/legal-and-compliance")"
     say "will run Anthropic's official installer: $CLAUDE_INSTALL"
     ask "$(both "Install Claude Code now?" "¿Instalar Claude Code?")" || return 0
     say "$(both "Downloading Claude Code: a few minutes, and it may show nothing meanwhile." "Descargando: tarda unos minutos y puede no enseñar nada.")"
@@ -206,22 +217,18 @@ offer_claude() {
   claude_session && return 0
   say ""
   say "$(both "Claude Code is installed. No need to run anything else it suggests: this continues here." "Claude Code está instalado; sigo yo desde aquí.")"
-  say "$(both "Last step before your username: sign in to Claude. Your browser opens on Anthropic's page (or copy the address shown below). Scroll Builder never sees your password." "Inicia sesión en Claude en tu navegador; Scroll Builder no ve tu contraseña.")"
+  say "$(both "Claude Code now needs you to sign in. This is Anthropic's sign-in for Claude Code, not a Scroll Builder account: your browser opens on Anthropic's page (or copy the address shown below). Scroll Builder never sees your password or your token." "Ahora Claude Code necesita que inicies sesión. Es el inicio de sesión de Anthropic para Claude Code, no una cuenta de Scroll Builder: se abre su página (o copia la dirección de abajo). Scroll Builder no ve tu contraseña ni tu token.")"
   say "$(both "When you finish there, come back to this window: it continues by itself." "Al terminar, vuelve aquí: sigo solo.")"
   say "$(both "If this window asks for a code, only paste one if Anthropic's page gives you one; otherwise type nothing." "Si pide un código, pégalo solo si la página de Anthropic te da uno.")"
-  ask "$(both "Sign in now?" "¿Iniciar sesión ahora?")" || return 0
+  console="$(claude_login) --console"
+  say "$(both "Paying per use with the API instead of a plan? Say n, then run: $console" "¿Usas la API (pago por uso) en vez de un plan? Di n y ejecuta: $console")"
+  ask "$(both "Open Claude Code's sign-in now?" "¿Abrir ahora el inicio de sesión de Claude Code?")" || return 0
   claude auth login < /dev/tty || true
 }
 
 check_claude() {
   CLAUDE=ok
-  # Just installed, `claude` may not be in this terminal's PATH yet: then give the full path.
-  LOGIN="claude auth login"
-  found="$(command -v claude || true)"
-  case ":$ORIGINAL_PATH:" in
-    *":${found%/*}:"*) ;;
-    *) [ -z "$found" ] || LOGIN="$found auth login" ;;
-  esac
+  LOGIN="$(claude_login)"
   if ! has claude; then
     CLAUDE=missing
     say "note: Claude Code is not installed: https://code.claude.com/docs/en/setup"
@@ -868,7 +875,7 @@ main() {
   fi
   if ! has claude && has_tty; then
     say ""
-    say "$(both "Before you start: Scroll Builder needs a Claude account with a paid plan (Pro or higher, claude.com/pricing). A ChatGPT account does not work. Without it, press Ctrl+C now: nothing has been installed." "Antes de empezar: necesitas una cuenta de Claude de pago (Pro o superior, claude.com/pricing).")"
+    say "$(both "Before you start: Scroll Builder needs Claude Code with your own Claude account: a paid plan (Pro or higher, claude.com/pricing) or an Anthropic Console account (API, paid per use). A ChatGPT account does not work here. Without one, press Ctrl+C now: nothing has been installed." "Antes de empezar: necesitas Claude Code con tu propia cuenta de Claude: un plan de pago (Pro o superior, claude.com/pricing) o una cuenta de Anthropic Console (API, pago por uso). Una cuenta de ChatGPT no sirve aquí. Si no la tienes, pulsa Ctrl+C ahora: no se ha instalado nada.")"
   fi
   step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git

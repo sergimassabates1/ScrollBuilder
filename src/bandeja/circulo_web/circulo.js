@@ -98,7 +98,7 @@
     fig.append(s("svg", { viewBox: "0 0 1000 1000", class: "dxa-svg", role: "img", "aria-label": "El trabajo por proyecto" }), ...base.capaVuelos());
     n.append(
       h("div", { class: "dxa-top" }, h("div", { class: "dxa-chips", role: "group", "aria-label": "Proyecto" })),
-      h("div", { class: "dxa-cuerpo" }, h("div", { class: "dxa-izq" }, fig, base.lineaMovimiento()), h("aside", { class: "dxa-lado" })),
+      h("div", { class: "dxa-cuerpo" }, h("div", { class: "dxa-izq" }, base.lineaMovimiento(), fig), h("aside", { class: "dxa-lado" })),
       h("div", { class: "dxa-suelo", "aria-hidden": "true" }));
     n.querySelector(".dxa-mov").hidden = true; // hasta que haya algo que contar
     n.addEventListener("click", alClic);
