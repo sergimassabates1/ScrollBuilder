@@ -2326,9 +2326,9 @@
   const motorDe = (m) => (/^codex\//.test(m || "") ? "codex" : proveedorDe(m) ? "opencode" : "");
   // El símbolo de quien sirve el modelo, a una tinta. Go y Zen comparten el de OpenCode: el nombre entero va en su etiqueta.
   const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
-  function logoProveedor(id) {
+  function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
     if (!LOGO_PROVEEDOR[id]) return null;
-    return h("i", { class: "nv-logo", role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0], style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
   }
   // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
   const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
@@ -2543,7 +2543,7 @@
     const d = (s && s.data) || {};
     const compactar = h("button", { class: "btn sm c-compactar", type: "button", title: "Resume la conversación para liberar contexto (/compact)", onclick: () => compactarSesion(id, compactar) }, "Compactar");
     cabecera(d.title || "Conversación", [
-      d.model ? h("span", { class: "c-modelo-tag", title: "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), modeloSolo(modeloEfectivo(d))) : null,
+      d.model ? h("span", { class: "c-modelo-tag", title: modeloYProveedor(modeloEfectivo(d)) + "\n" + "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), h("span", {}, modeloSolo(modeloEfectivo(d)))) : null,
       botonAg, ctxCaja, compactar,
       d.task ? h("button", { class: "tlink", type: "button", "data-open": d.task }, `Ver ${d.task}`) : null,
       d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id), d.espacio_origen) : null,
@@ -3439,7 +3439,7 @@
         const nota = (suyos.length && no) || g.nota;
         if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
         hijos.push(h("details", { class: "c-prov", open: g.id === de ? "" : null },
-          h("summary", {}, h("b", {}, logoProveedor(g.id), g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
+          h("summary", {}, h("b", {}, logoProveedor(g.id, true), g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
           nota ? h("small", { class: "c-prov-nota" }, nota) : null,
           h("div", { class: "c-prov-chips" }, suyos)));
       }
