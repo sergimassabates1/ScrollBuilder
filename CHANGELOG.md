@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La revisión de objetivos se ve de un vistazo.** En el Feed, una foto de cómo quedan: cada proyecto en marcha con su avance en un anillo y lo que cambió en titulares (Nuevo, Logrado, Fuera); «Ver más» abre sus objetivos uno a uno. Y «Ver más», las estrellas y el detalle se ven igual en todas las tarjetas y en el chat.
 - **La cuenta entra por `app.scrollbuilder.dev` de serie.** El servicio de cuentas apunta al dominio de Scroll Builder (se personaliza con `cuentas_url` o se apaga con `""`), y el instalador acepta los códigos nuevos del móvil sin crear proyectos ni carpetas. Cuando la web `/start` y el servicio nuevo están publicados, terminar en el móvil entra en tu app de cuenta aunque todavía no tengas un ordenador vinculado.
 - **«En directo» ya no repite la lista de proyectos bajo el Automode.** Cada proyecto se pausa o reanuda desplegando su fila, donde arrastras su parte de la suscripción, y la fila dice «en pausa».
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.

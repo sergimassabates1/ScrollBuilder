@@ -31,7 +31,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n, objetivos, objetivos_momento, objetivos_vista
+from bandeja import i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
 from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
 from bandeja.store import Store
@@ -161,6 +161,12 @@ def extension(cfg: Config) -> Extension:
     conf = opciones(cfg)
     propia = not conf.get("solo_vista")
     apartar = aun_no_activo(cfg)
+    nombres = {sid: s.name for sid, s in cfg.scopes.items()}
+
+    def editar(store: Store, items: dict[str, Any], ahora: datetime) -> dict[str, Any]:
+        items = objetivos_foto.poner(store, items, ahora, nombres)
+        return objetivos_momento.apartar(store, items, ahora) if apartar else items
+
     return Extension(
         nombre=NOMBRE,
         rutas=rutas,
@@ -179,7 +185,7 @@ def extension(cfg: Config) -> Extension:
         ),
         estaticos=WEB,
         bandeja=cartas if propia else None,
-        editar_bandeja=objetivos_momento.apartar if apartar else None,
+        editar_bandeja=editar,
         privadas=(objetivos_momento.COLECCION,) if propia else (),
         reglas=(REGLA,) if propia else (),
     )
