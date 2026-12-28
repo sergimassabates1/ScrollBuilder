@@ -137,6 +137,23 @@ def test_lo_dicho_durante_un_corte_de_red_se_oye_entero(ligero: Any) -> None:
     assert inicios == sorted(inicios) and inicios[0] < 11 and inicios[-1] > 125
 
 
+def test_el_vivo_oye_lo_anterior_sin_volver_a_escribirlo(ligero: Any) -> None:
+    """Si oyera solo lo nuevo, cambiaría el doble de palabras a la vista; si devolviera lo de antes,
+    saldría dos veces. El modelo de mentira dice «hola» en 0,1-0,4 s y «minecraft.» en 0,6-1 s."""
+    r = ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 7.5 * M  # 6 s de contexto y 1,5 s nuevos
+    assert r["palabras"] == []
+    r = ligero.parcial(_audio(2), 0.5, "es")
+    assert [w["texto"] for w in r["palabras"]] == ["minecraft."]
+
+
+def test_en_un_equipo_lento_el_vivo_no_carga_con_el_contexto(ligero: Any) -> None:
+    """Si lo hiciera, el texto llegaría segundos tarde."""
+    ligero._ritmo = 0.5
+    ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 1.5 * M
+
+
 def test_con_ultra_nada_del_dictado_usa_la_gpu_ni_whisper(
     ligero: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

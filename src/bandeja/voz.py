@@ -593,7 +593,8 @@ class Transcriptor:
     ) -> None:
         """El núcleo avisa de cada pasada en vivo del dictado `id_`: antes de la final
         (`res` vacío) y después de cada una. Mientras se habla, lanza en segundo plano los trozos
-        cerrados por una pausa; al parar, lo que falta. Nunca falla: es un extra del en vivo."""
+        cerrados por una pausa y suma a `res` los que ya estén (`repaso`); al parar, lo que falta.
+        Nunca falla: es un extra del en vivo."""
         try:
             idioma = self.idioma or idioma
             if final:
@@ -602,6 +603,8 @@ class Transcriptor:
                 self.final.cerrar(id_, audio, idioma or (res or {}).get("idioma"))
             elif res is not None:
                 self.final.seguir(id_, audio, idioma or res.get("idioma"), res)
+                if repaso := self.final.nuevos(id_):
+                    res["repaso"] = repaso
         except Exception:
             log.warning(i18n.t("pasada final: no se pudo seguir el dictado"), exc_info=True)
 
