@@ -6,7 +6,7 @@
    - nada se quita: lo que un espacio no pone en su barra sigue en «Más»;
    - siempre se puede volver: el botón es de la app, `/#normal` lo quita al abrir, un plugin quitado o roto lo apaga, y si la
      página se colgó con el espacio puesto, la siguiente carga arranca en la vista habitual. */
-const ELEGIDO="sb-espacio", LATIDO="sb-espacio-latido", CADA=2000, MUERTO=7000;
+const ELEGIDO="sb-espacio", ORIGEN="sb-espacio-origen", LATIDO="sb-espacio-latido", CADA=2000, MUERTO=7000;
 const VISTA={chat:"chat",feed:"cartas",directo:"directo",tareas:"todas"};
 const COLOR=/^#[0-9a-f]{6}$/i, ID=/^[a-z0-9-]{2,38}$/;
 const TOKEN={acento:"--accent",fondo:"--bg",panel:"--panel"};
@@ -19,7 +19,7 @@ function de(p){
   const e=p&&p.espacio;
   if(!e||!ID.test(p.id)||p.bloqueado||p.error||!Array.isArray(e.barra)) return null;
   const barra=e.barra.map(b=>[b.vista==="plugin"?"p-"+p.id:VISTA[b.vista],String(b.nombre||"").slice(0,14)]).filter(b=>b[0]&&b[1]);
-  return barra.length?{id:p.id,nombre:String(p.nombre||p.id).slice(0,40),barra,colores:e.colores||null}:null;
+  return barra.length?{id:p.id,de:p.de,nombre:String(p.nombre||p.id).slice(0,40),barra,colores:e.colores||null}:null;
 }
 /* Los colores como variables de la app, por tema. El doble `:root` gana a los de `styles.css`. */
 function css(colores){
@@ -51,11 +51,14 @@ const E={
   },
   /* La lista de instalados manda. Se llama solo cuando el núcleo la ha dado: un corte de red no cambia nada. */
   aplicar(plugins){
-    const id=this.elegido(), nuevo=id?de(plugins.find(p=>p.id===id)):null;
-    if(id&&!nuevo) poner(L,ELEGIDO,null); /* se quitó, se bloqueó o ya no trae espacio */
+    const id=this.elegido(), era=leer(L,ORIGEN);
+    let nuevo=id?de(plugins.find(p=>p.id===id)):null;
+    if(nuevo&&era&&nuevo.de&&era!==nuevo.de) nuevo=null; /* el mismo id, pero es otro plugin: no hereda el sí */
+    if(id&&!nuevo) poner(L,ELEGIDO,null); /* se quitó, se bloqueó, se cambió o ya no trae espacio */
+    else if(nuevo&&nuevo.de) poner(L,ORIGEN,nuevo.de); /* el elegido antes de apuntar el origen lo toma ahora */
     return this.cambiar(nuevo);
   },
-  entrar(p){ const n=de(p); if(!n) return false; poner(L,ELEGIDO,n.id); this.cambiar(n); return true; },
+  entrar(p){ const n=de(p); if(!n) return false; poner(L,ELEGIDO,n.id); poner(L,ORIGEN,n.de||null); this.cambiar(n); return true; },
   salir(){ poner(L,ELEGIDO,null); return this.cambiar(null); },
   cambiar(n){
     if(JSON.stringify(n)===JSON.stringify(this.activo)) return false;
