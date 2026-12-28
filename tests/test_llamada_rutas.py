@@ -5,6 +5,8 @@ motor de Qwen es de mentira: nada sale del equipo."""
 
 import asyncio
 import json
+import queue
+import threading
 import tomllib
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime
@@ -220,6 +222,59 @@ class Nube:
         await asyncio.Event().wait()
 
 
+def recibir(ws: Any, limite_s: float = 10) -> Any:
+    """`receive_json` con tope: si el puente no corta, el test falla en vez de quedarse esperando."""
+    caja: queue.Queue[Any] = queue.Queue()
+
+    def leer() -> None:
+        try:
+            caja.put(ws.receive_json())
+        except BaseException as exc:  # el cierre del WebSocket llega así
+            caja.put(exc)
+
+    threading.Thread(target=leer, daemon=True).start()
+    try:
+        dado = caja.get(timeout=limite_s)
+    except queue.Empty:
+        pytest.fail(f"el puente no ha contestado ni cerrado en {limite_s} s")
+    if isinstance(dado, BaseException):
+        raise dado
+    return dado
+
+
+@pytest.mark.parametrize(("modelo", "integracion", "motor"), PUENTES)
+def test_cambiar_de_clave_corta_la_llamada_aunque_no_se_vea_el_hueco(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch, modelo: str, integracion: str, motor: Any
+) -> None:
+    nube = Nube()
+    monkeypatch.setattr(motor, "abrir", nube.abrir)
+    monkeypatch.setattr(openrouter, "modelos", lambda _: {})
+    mundo.clave(integracion, consentimiento=True)
+    datos = mundo.token(modelo).json()
+    with mundo.c.websocket_connect(f"{datos['ws']}?ticket={datos['token']}") as ws:
+        assert recibir(ws) == {"setupComplete": {}}
+        mundo.clave(integracion)  # otra clave sin pasar por «sin clave»
+        with pytest.raises(WebSocketDisconnect) as exc:
+            recibir(ws)
+    assert exc.value.code == 4403
+
+
+def test_el_permiso_de_gemini_vale_solo_para_la_clave_con_la_que_se_emitio(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gemini, "postear_real", lambda *_: {"name": "token-de-prueba"})
+    mundo.clave("gemini", consentimiento=True)
+    huella = mundo.token("gemini").json()["huella"]
+
+    def vigente() -> bool:
+        ruta = f"/api/llamada/live/permiso?modelo=gemini&huella={huella}"
+        return bool(mundo.c.get(ruta).json()["vigente"])
+
+    assert huella and vigente()
+    mundo.clave("gemini")
+    assert not vigente()
+
+
 @pytest.mark.parametrize("como", ["si", "clave"])
 @pytest.mark.parametrize(("modelo", "integracion", "motor"), PUENTES)
 def test_retirar_el_si_corta_la_llamada_en_marcha(
@@ -237,12 +292,12 @@ def test_retirar_el_si_corta_la_llamada_en_marcha(
     datos = mundo.token(modelo).json()
     audio = {"realtimeInput": {"audio": {"data": "AAAA" * 800}}}
     with mundo.c.websocket_connect(f"{datos['ws']}?ticket={datos['token']}") as ws:
-        assert ws.receive_json() == {"setupComplete": {}}
+        assert recibir(ws) == {"setupComplete": {}}
         mundo.retirar(integracion, como)
         antes = len(nube.enviados)
         ws.send_json(audio)
         with pytest.raises(WebSocketDisconnect) as exc:
-            ws.receive_json()
+            recibir(ws)
     assert exc.value.code == 4403
     assert len(nube.enviados) == antes
 

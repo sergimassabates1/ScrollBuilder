@@ -1,6 +1,7 @@
 // El cargador en cada espera. Uso: node cargador_navegador.js <ruta de playwright> <url> <capturas> <ancho>.
 // Última línea: JSON. Cada espera se retiene desde el navegador (route) hasta haberla mirado: con tiempos fijos, en un PC cargado la respuesta llegaba antes.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho] = [process.argv[3], process.argv[4], +process.argv[5]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,7 +44,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await foto("arranque");
   soltar();
   await p.waitForSelector('[data-view="chat"]:visible');
-  await p.unroute("**/api/yo*");
+  await quitar(p, "**/api/yo*");
 
   // Con la copia pintada y los datos de verdad en camino.
   soltar = await retener("**/api/bandeja");
@@ -57,7 +58,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   soltar();
   await p.waitForSelector("#cargador", { state: "hidden", timeout: 10000 });
   out.trasDatos = (await mirar()).visibles;
-  await p.unroute("**/api/bandeja");
+  await quitar(p, "**/api/bandeja");
 
   // Una conversación que tarda en llegar.
   soltar = await retener("**/api/sesiones/*/mensajes*");
@@ -86,7 +87,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.evaluate(() => { document.querySelector("#content").insertAdjacentHTML("beforeend", '<div class="loading" id="falso">Cargando…</div>'); return BandejaExt.api("/api/scopes").catch(() => null); });
   out.reinicio = await p.locator("#cargador:visible").allInnerTexts();
   await foto("reinicio");
-  await p.unroute("**/api/**");
+  await quitar(p, "**/api/**");
   await p.evaluate(() => { document.querySelector("#falso")?.remove(); return BandejaExt.api("/api/scopes"); });
 
   // Versión nueva: «Recargar» tapa la página vieja y la nueva sigue con el mismo texto.
@@ -96,7 +97,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await p.locator(".version-nueva .btn.pri").waitFor({ timeout: 10000 });
-  await p.unroute("**/api/yo*");
+  await quitar(p, "**/api/yo*");
   soltar = await retener("**/api/yo*");
   // Con algo a medias el navegador pregunta; quien se queda recupera la página.
   await p.evaluate(() => { window.freno = (ev) => ev.preventDefault(); addEventListener("beforeunload", window.freno); });
