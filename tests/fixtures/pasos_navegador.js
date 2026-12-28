@@ -22,6 +22,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('#form-login button[type=submit]');
     await p.waitForSelector('[data-pregunta="t-tres"]', { timeout: 10000 });
     const x = (out[nombre] = {});
+    // La Bandeja rehace sus tarjetas cuando llegan datos: capturar la tarjeta falla («not attached») si cambia a
+    // mitad. Se lleva a la vista la que haya y se captura la página.
+    const foto = async (n) => {
+      await p.locator('[data-pregunta="t-tres"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await p.screenshot({ path: `${carpeta}/pasos-${nombre}-${n}.png` });
+    };
 
     // Una sola pregunta: la tarjeta de siempre, sin carrusel ni contador.
     x.unaSinPasos = (await p.locator('[data-pregunta="t-una"] .pq-pasos').count()) === 0;
@@ -38,8 +44,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     x.visibles = [await visible()];
     x.botones = [await card.locator(".pq-acts .btn.pri").textContent()];
     x.anteriorOculto = await card.locator(".pq-acts .btn:not(.pri)").isHidden();
-    await card.scrollIntoViewIfNeeded();
-    await card.screenshot({ path: `${carpeta}/pasos-${nombre}-1.png` });
+    await foto(1);
 
     // Un repintado de la Bandeja (aquí, cruzar el ancho de 760 px) no devuelve la tarjeta a la 1/3.
     await card.locator(".pq-acts .btn.pri").click(); // Siguiente → 2
@@ -80,7 +85,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     x.anteriorVisible = await card.locator(".pq-acts .btn:not(.pri)").isVisible();
     await card.locator(".pq-punto").nth(2).click();
     await dormir(600);
-    await card.screenshot({ path: `${carpeta}/pasos-${nombre}-3.png` });
+    await foto(3);
     const envio = p.waitForRequest((r) => r.url().includes("/mensajes") && r.method() === "POST");
     await card.locator(".pq-acts .btn.pri").click();
     const cuerpo = JSON.parse((await envio).postData());
