@@ -347,3 +347,13 @@ def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
         encoding="utf-8"
     )
     assert "\n## Plugin stars\n" in aviso
+
+
+def test_la_linea_de_un_objetivo_no_mezcla_idiomas() -> None:
+    from bandeja.objetivos_arbol import Arbol
+
+    meta = {"title": "Ship it", "scope": "demo", "horizon": "destino", "due": "2030-01-31"}
+    i18n.fijar("en")
+    linea = Arbol({"g": meta}, {}, "demo").linea("g")
+    assert "no tasks" in linea and "due 2030-01-31" in linea and "rank " in linea
+    assert not any(p in linea for p in ("tareas", "vence", "rango", "de la persona", "de Claude"))

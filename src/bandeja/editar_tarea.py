@@ -77,7 +77,7 @@ def _validar(cambios: dict[str, Any], t: dict[str, Any]) -> dict[str, Any]:
             out[k] = v[:DESC_MAX]
         elif k == "status":
             if v not in ESTADOS:
-                raise ValueError(f"estado desconocido: {v!r}")
+                raise ValueError(i18n.t("estado desconocido: {0}").format(repr(v)))
             if v == "cancelled":
                 raise ValueError(i18n.t("cancelar tiene su propio botón"))
             out[k] = v
