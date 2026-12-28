@@ -95,8 +95,9 @@ if(!espera[d.n])return;
 var p=espera[d.n];delete espera[d.n];
 if(d.error!==undefined&&d.error!==null)p[1](new Error(d.error));else p[0](d.resultado);
 });
-addEventListener("input",function(){parent.postMessage({bandeja:1,escrito:true},"*");},
-{capture:true,once:true});
+var tocado=0;["input","click","drop"].forEach(function(t){addEventListener(t,function(e){
+if(tocado||(t!=="input"&&!e.isTrusted))return;tocado=1;
+parent.postMessage({bandeja:1,escrito:true},"*");},true);});
 function pedir(metodo,args){return new Promise(function(ok,ko){
 var i=++n;espera[i]=[ok,ko];
 parent.postMessage({bandeja:1,n:i,metodo:metodo,args:args},"*");
@@ -563,7 +564,7 @@ def rutas(
             tipo, ruta = plugins.medio(id_, nombre, sello)
             medio = Medio(str(nombre), tipo, ruta.read_bytes())
         suyo = {k: c.get(k) for k in ("red", "cuenta", "texto", "ref")}
-        return {"plugin": id_, "medio": medio, **suyo}
+        return {"plugin": id_, "medio": medio, "de": plugins.procedencia(id_), **suyo}
 
     async def redes_preparar(request: Request) -> Response:
         """Lo que se enseña a la persona antes de publicar. No publica nada."""
@@ -725,7 +726,9 @@ def extension(
         ),
         skills=lambda: _para_chats(Plugins(cfg.data_dir, github)),
         regla_sesion=lambda s: (
-            Plugins(cfg.data_dir, github).instrucciones_espacio(s["espacio"])
+            Plugins(cfg.data_dir, github).instrucciones_espacio(
+                s["espacio"], s.get("espacio_origen")
+            )
             if s.get("espacio")
             else None
         ),
