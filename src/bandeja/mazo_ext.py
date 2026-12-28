@@ -49,7 +49,7 @@ from bandeja import (
     vencimientos,
 )
 from bandeja.aprendizajes_web import con_aprendizajes
-from bandeja.extensiones import Extension, Nucleo, Vista
+from bandeja.extensiones import Extension, Nucleo, Trabajo, Vista
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -123,6 +123,7 @@ def extension(cfg: Config) -> Extension:
         estaticos=WEB,
         bandeja=items,
         privadas=(parciales.COLECCION,),
+        trabajos=(Trabajo("parciales", parciales.limpiar, cada_minutos=60),),
         al_arrancar=lambda n: piezas.marcar(n.store, piezas.propias(n.cfg)),
     )
     if not piezas.propias(cfg):  # otra extensión trae las suyas: el Mazo solo

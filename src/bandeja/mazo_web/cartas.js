@@ -1259,7 +1259,7 @@
           if (libre) { J.vista = v; libre(ctx, J, c, texto); return ""; }
           const a = envioDeComentario(c, texto);
           // si ya la había valorado, la nota va con el comentario
-          decidir(J, c, a.texto, valora && st.nota ? (s) => trasGuardar(valora.guardar(ctx, c, st, s), a.commit, s) : a.commit);
+          decidir(J, c, a.texto, valora && st.nota ? (s) => trasGuardar(valora.guardar(ctx, c, st, s), a.commit, s) : a.commit, "respuesta", a.inverso);
           return "";
         },
       });
@@ -1445,7 +1445,7 @@
       const adjuntosDe = () => st.adj.flatMap((l) => (l || []).filter((a) => a.id).map((a) => a.id));
       const ui = uiDe(c);
       if (ui && ui.accion) return ui.accion(ctx, J, c, r, nota, st);
-      if (c.parte) return deParte(c, r.id === "visto" || r.id === "nomeimporta" ? { header: c.pasos[0].header, elegidas: ["Visto"], otra: String(st.comentario || st.ajuste || "").trim(), nota: "" } : respuestaDe(c, st, r), adjuntosDe(), r.id === "noimporta" ? "Decide el equipo" : "");
+      if (c.parte && c.tipo !== "demostracion") return deParte(c, respuestaDe(c, st, r), adjuntosDe(), r.id === "noimporta" ? "Decide el equipo" : "");
       if (c.tipo === "demostracion") {
         // «Visto» cierra con su valoración, si la hay (la misma que un resultado): primero se guarda la nota y luego se cierra la carta.
         // «No me importa» aparta sin nota, salvo que haya un comentario escrito: ese se guarda antes (`conLoEscrito`).
@@ -1457,7 +1457,11 @@
         // Con un comentario escrito y sin valorar, «Visto» lo envía. El aviso del editor no tiene conversación: hace falta el pulgar.
         const dicho = visto && VALORACION && VALORACION.opcional && !st.nota ? String(st.ajuste || "").trim() : "";
         if (dicho && c.fuente === "aviso") { avisoBreve(J, VALORACION.falta(st)); return null; }
-        if (dicho) { const a = envioDeComentario(c, dicho); return { texto: a.texto, commit: valorada(a.commit) }; }
+        if (dicho) { const a = envioDeComentario(c, dicho); return { ...a, commit: valorada(a.commit) }; }
+        if (c.parte) { // un aviso entre preguntas: cuenta como contestado, y la nota se guarda igual
+          const a = deParte(c, vistoDe(c), [], visto ? (pulgar ? `Visto${pulgar}` : "") : "Apartada");
+          return visto ? { ...a, commit: valorada(a.commit) } : conLoEscrito(J, c, a);
+        }
         const apartada = (commit) => (visto ? null : conLoEscrito(J, c, { texto: "Apartada", commit }));
         if (c.fuente === "visual") {
           if (visto) return { texto: `Visto${pulgar}`, commit: valorada((s) => x.veredicto(it, "esta", "", s)) };
@@ -1484,6 +1488,8 @@
       }
       return chat(c, st, r, r.id === "noimporta" ? "Decide el equipo" : "Respuesta enviada", adjuntosDe);
     }
+    // Un aviso leído, como respuesta de su parte de la consulta.
+    const vistoDe = (c) => ({ header: c.pasos[0].header, elegidas: ["Visto"], otra: "", nota: "" });
     // Lo elegido en una carta de una sola pregunta, en el formato de la Bandeja.
     function respuestaDe(c, st, r) {
       const p = c.pasos[0], marcadas = st.elegidas[0] || new Set();
@@ -1498,7 +1504,8 @@
       return { texto, commit: (s) => x.responderChat(c.dato, x.textoRespuestas(datos), datos, s, adjuntosDe()) };
     }
     // Una pregunta de una consulta con varias: se guarda en el PC y, con la última, sale todo en un solo mensaje. `PARTES` tiene lo que
-    // acaba de salir de aquí y el PC aún no ha devuelto (al irse la página salen varias a la vez).
+    // acaba de salir de aquí y el PC aún no ha devuelto (al irse la página salen varias a la vez). Cuál es la última lo sabe el PC: las
+    // demás pueden haberse contestado en otro dispositivo sin que esta página lo haya visto.
     const PARTES = new Map(); // id de la consulta → Map(k → respuesta)
     const hechasDe = (it) => {
       const guardadas = ((E.c.b && E.c.b.parciales) || {})[it.id] || {};
@@ -1509,19 +1516,23 @@
       const esperando = E.pend.filter((p) => p.c && p.c.parte && p.c.parte.madre.key === madre.key && p.c.key !== c.key).map((p) => p.c.parte.k);
       const quedan = n - new Set([...hechasDe(it).keys(), ...esperando, k]).size;
       const aviso = !quedan ? "Respuestas enviadas" : quedan === 1 ? "Guardada · falta 1 para enviarlas" : `Guardada · faltan ${quedan} para enviarlas`;
-      const parcial = (r, s) => apiSeguro("/api/mazo/parcial", { cuerpo: { sesion: it.session, tool: it.id, k, respuesta: r, adjuntos: r ? adjuntos : [] }, etiqueta: "Respuesta", texto: r ? r.otra : "", seguir: s, serie: `parcial:${it.id}` });
+      const parcial = (r, s) => apiSeguro("/api/mazo/parcial", { cuerpo: { sesion: it.session, tool: it.id, k, respuesta: r, adjuntos: r ? adjuntos : [] }, etiqueta: "Respuesta", texto: r ? r.otra : "", seguir: s, ...(s ? {} : { serie: `parcial:${it.id}` }) }); // al irse, sin esperar turno
       const olvidar = () => { const m = PARTES.get(it.id); if (m) { m.delete(k); if (!m.size) PARTES.delete(it.id); } };
       return {
         texto: texto ? `${texto} · ${aviso}` : aviso,
         commit: async (s) => {
           if (!PARTES.has(it.id)) PARTES.set(it.id, new Map());
           PARTES.get(it.id).set(k, { ...respuesta, adjuntos });
-          const todas = hechasDe(it);
+          let todas = hechasDe(it);
           try {
             if (todas.size < n) {
               const r = await parcial(respuesta, s);
-              if (r && E.c.b) { E.c.b.parciales = { ...E.c.b.parciales, [it.id]: r.respuestas }; olvidar(); } // ya lo tiene el PC (sin `r`, espera en la cola del móvil)
-              return r;
+              const guardadas = Object.entries((r && r.respuestas) || {});
+              if (guardadas.length < n) {
+                if (r && E.c.b) { E.c.b.parciales = { ...E.c.b.parciales, [it.id]: r.respuestas }; olvidar(); } // ya lo tiene el PC (sin `r`, espera en la cola del móvil)
+                return r;
+              }
+              todas = new Map(guardadas.map(([i, v]) => [Number(i), v])); // era la última: el resto se contestó en otro dispositivo
             }
             const orden = [...todas.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
             const datos = orden.map(({ header, elegidas, otra, nota }) => ({ header, elegidas, otra, nota }));
@@ -1564,6 +1575,7 @@
       else if (c.fuente === "visual") a = { texto: "Descartada", commit: (s) => x.veredicto(it, "descartar", "", s) };
       else if (c.fuente === "tarea") a = { texto: "Descartada", commit: (s) => post(`/api/tareas/${encodeURIComponent(it.id)}/descartar`, { if_version: it.version }, s) };
       else if (c.fuente === "aviso") a = { texto: "Apartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
+      else if (c.parte && c.tipo === "demostracion") a = deParte(c, vistoDe(c), [], "Apartada");
       else if (c.tipo === "demostracion") a = { texto: "Apartada", commit: (s) => registrarAviso(c, "apartada", s) };
       // una de varias: las demás siguen esperando, y a la conversación le llega como descartada
       else if (c.parte) a = deParte(c, { header: c.pasos[0].header, elegidas: [], otra: `${USUARIO} descarta esta pregunta: ya no aplica. No es una decisión.`, nota: "" }, [], "Descartada");

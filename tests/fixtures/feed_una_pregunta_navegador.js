@@ -29,7 +29,7 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
 
   const p = await entrar({ viewport: { width: 1280, height: 900 } });
   res.titulos = await titulos(p);
-  const post = p.locator('.cj-post[data-key="c:t1#0"]');
+  const post = p.locator('.cj-post[data-key="c:t1~0"]');
   await post.locator(".carr-diapo img").first().waitFor();
   await p.waitForTimeout(400);
   await p.screenshot({ path: `${OUT}/una-pregunta-pc.png` });
@@ -77,7 +77,7 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   res.enMovil = await titulos(m);
   await m.screenshot({ path: `${OUT}/una-pregunta-movil.png` });
   // «Esto no me lo preguntes»: Escape y «Atrás» devuelven el foco al «⋯»; al aceptarla, cuenta como contestada
-  const color = m.locator('.cj-post[data-key="c:t1#1"]');
+  const color = m.locator('.cj-post[data-key="c:t1~1"]');
   const abrir = async () => { await color.locator(".cj-menu-post .cj-menu-b").click(); await color.locator('[data-accion="regla"]').click(); await m.locator(".cj-hoja").waitFor(); };
   const foco = () => m.evaluate(() => !!document.activeElement && document.activeElement.classList.contains("cj-menu-b"));
   await abrir(); await m.keyboard.press("Escape"); await m.waitForTimeout(300);
@@ -92,7 +92,7 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   await guardada; await m.waitForTimeout(400);
   // la última lo envía todo junto
   const envio = m.waitForResponse((r) => r.url().endsWith("/mensajes"));
-  await m.locator('.cj-post[data-key="c:t1#2"] [data-resp="op0"]').click();
+  await m.locator('.cj-post[data-key="c:t1~2"] [data-resp="op0"]').click();
   res.envio = (await envio).status();
   await m.waitForTimeout(600);
   res.quedan = await titulos(m);

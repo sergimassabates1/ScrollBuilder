@@ -509,7 +509,7 @@ const separadas = (it, ocultas, parciales) => C.separarPreguntas(C.repartir({ pr
 
 test("una consulta con tres preguntas son tres cartas, cada una con lo suyo", () => {
   const cs = separadas(consulta({ objetivos: { proyectos: [] } }));
-  assert.deepEqual(cs.map((c) => [c.key, c.titulo, c.tipo, c.pasos.length]), [["c:t1#0", "¿Qué precio?", "pregunta", 1], ["c:t1#1", "¿Lo publicamos?", "sino", 1], ["c:t1#2", "¿Qué color?", "pregunta", 1]]);
+  assert.deepEqual(cs.map((c) => [c.key, c.titulo, c.tipo, c.pasos.length]), [["c:t1~0", "¿Qué precio?", "pregunta", 1], ["c:t1~1", "¿Lo publicamos?", "sino", 1], ["c:t1~2", "¿Qué color?", "pregunta", 1]]);
   assert.equal(cs[1].texto, "Sale con tu nombre.");
   assert.equal(C.pideTocar(cs[1]), "es legal");
   assert.notEqual(C.pideTocar(cs[2]), "es legal"); // lo legal de una no frena a las demás
@@ -520,8 +520,11 @@ test("una consulta con tres preguntas son tres cartas, cada una con lo suyo", ()
 
 test("lo ya contestado de una consulta no sale, y una pregunta sola sigue igual", () => {
   const hecha = consulta(), guardado = { t1: { 0: { header: "Precio", elegidas: ["9 €"], otra: "", nota: "" } } };
-  assert.deepEqual(separadas(hecha, null, guardado).map((c) => c.key), ["c:t1#1", "c:t1#2"]);
-  assert.deepEqual(separadas(hecha, new Set(["c:t1#1"]), guardado).map((c) => c.key), ["c:t1#2"]);
+  assert.deepEqual(separadas(hecha, null, guardado).map((c) => c.key), ["c:t1~1", "c:t1~2"]);
+  assert.deepEqual(separadas(hecha, new Set(["c:t1~1"]), guardado).map((c) => c.key), ["c:t1~2"]);
+  // todas guardadas y sigue esperando (el mensaje no salió): vuelven, no se quedan escondidas
+  const todas = { t1: Object.fromEntries([0, 1, 2].map((k) => [k, guardado.t1[0]])) };
+  assert.equal(separadas(hecha, null, todas).length, 3);
   const sola = separadas(chat("t2", "x", [pregunta()]));
   assert.deepEqual([sola[0].key, sola[0].parte], ["c:t2", undefined]);
 });

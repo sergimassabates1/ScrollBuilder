@@ -54,7 +54,7 @@
         const decide = api.accionDe(J, c, { id: "noimporta" });
         if (!decide) return;
         // al irse la página (`s`) las dos salen a la vez: la que esperase a la otra ya no saldría
-        ctx.decidir(J, c, "No lo preguntaré más", (s) => (s ? Promise.all([apuntar(s), decide.commit(s)]) : apuntar(s).then(() => decide.commit(s))), "respuesta", decide.inverso);
+        ctx.decidir(J, c, "No lo preguntaré más", (s) => (s ? Promise.all([apuntar(s), decide.commit(s)]) : apuntar(s).then(() => decide.commit(s))), "respuesta");
       });
       const hoja = h("div", { class: "cj-hoja", role: "group", "aria-label": "No preguntarme esto", "data-vuelve": "menu" },
         h("p", { class: "cj-hoja-t" }, "No preguntarme esto"),

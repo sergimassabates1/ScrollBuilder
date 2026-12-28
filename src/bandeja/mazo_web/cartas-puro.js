@@ -503,10 +503,12 @@
     const out = [];
     for (const c of cartas || []) {
       if (!c || c.fuente !== "chat" || (c.pasos || []).length < 2) { out.push(c); continue; }
-      const it = c.dato, hechas = c.hechas || {}, n = c.pasos.length;
+      const it = c.dato, n = c.pasos.length;
+      // Todas guardadas y sigue esperando: el mensaje no llegó a salir. Vuelven, y con contestar una sale entero.
+      const hechas = Object.keys(c.hechas || {}).length < n ? c.hechas || {} : {};
       let primera = true;
       c.pasos.forEach((p, k) => {
-        const key = `${c.key}#${k}`;
+        const key = `${c.key}~${k}`;
         if (hechas[k] || fuera.has(key)) return;
         const q = (it.questions || [])[k] || {};
         // lo de la carta entera (su título, su «para qué», lo que se enseñó en ese turno) es de su primera pregunta; las demás, lo suyo

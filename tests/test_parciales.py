@@ -53,7 +53,7 @@ def test_una_consulta_cerrada_no_admite_respuestas_y_se_olvida(store: Store) -> 
     assert doc
     store.update("sessions", "s1", {"preguntaPendiente": {"__delete__": True}}, doc["version"])
     assert parciales.guardar(store, "s1", "t1", 1, VERDE) is None
-    parciales.limpiar(store)
+    asyncio.run(parciales.limpiar(Nucleo(store=store, cfg=Config.model_validate({})), AHORA))
     assert store.list(parciales.COLECCION) == []
 
 
@@ -66,7 +66,8 @@ def test_lo_mal_formado_se_rechaza(store: Store, k: Any, respuesta: Any) -> None
         parciales.guardar(store, "s1", "t1", k, respuesta)
 
 
-def test_al_vencer_manda_lo_que_la_persona_si_contesto(store: Store) -> None:
+def _vencer(store: Store) -> list[dict[str, Any]]:
+    """Lo que se manda a la conversación cuando pasa el plazo más largo."""
     enviados: list[dict[str, Any]] = []
 
     class Runner:
@@ -74,10 +75,28 @@ def test_al_vencer_manda_lo_que_la_persona_si_contesto(store: Store) -> None:
             enviados.append(kw)
             return "run"
 
-    parciales.guardar(store, "s1", "t1", 0, VERDE)
     store.set("config", "vencimientos", {"activo": True}, None)
     nucleo = Nucleo(store=store, cfg=Config.model_validate({}), runner=Runner())
-    for cuando in (AHORA, AHORA + timedelta(days=2)):
+    for cuando in (AHORA, AHORA + timedelta(days=30)):
         asyncio.run(vencimientos.vencer(nucleo, cuando))
-    (envio,) = enviados
+    return enviados
+
+
+def test_al_vencer_manda_lo_que_la_persona_si_contesto(store: Store) -> None:
+    parciales.guardar(store, "s1", "t1", 0, VERDE)
+    (envio,) = _vencer(store)
     assert [r["elegidas"] for r in envio["respuestas"]] == [["Verde"], ["Azul (Recomendada)"]]
+
+
+@pytest.mark.parametrize("comentario", ["", "Falta el precio"])
+def test_al_vencer_solo_avisos_el_comentario_no_se_pierde(store: Store, comentario: str) -> None:
+    avisos = [{"question": q, "header": q, "informativo": True} for q in ("Hecho", "Listo")]
+    store.update("runs", "r1", {"steps": [{"id": "t1", "pregunta": avisos}]}, 1)
+    leido = {"header": "Hecho", "elegidas": ["Visto"], "otra": comentario, "nota": ""}
+    parciales.guardar(store, "s1", "t1", 0, leido)
+    enviados = _vencer(store)
+    if not comentario:  # nada que decir: se cierra sin gastar un turno
+        assert enviados == []
+        return
+    (envio,) = enviados
+    assert envio["respuestas"] == [leido, {**leido, "header": "Listo", "otra": ""}]

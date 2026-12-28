@@ -12,6 +12,7 @@ pregunta `k` (`respuesta: null` la quita: es el «Deshacer»). `/api/bandeja` lo
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from typing import Any
 
 from starlette.requests import Request
@@ -100,11 +101,14 @@ def guardar(
     return respuestas
 
 
-def limpiar(store: Store) -> None:
-    """Olvida lo guardado de las consultas que ya no esperan respuesta."""
+async def limpiar(n: Nucleo, _ahora: datetime) -> bool:
+    """Trabajo de cada hora: olvida lo guardado de las consultas que ya no esperan respuesta."""
+    store, borradas = n.store, 0
     for d in store.list(COLECCION):
         if not _viva(store, str(d["data"].get("sesion")), str(d["data"].get("tool"))):
             store.delete(COLECCION, d["id"], d["version"])
+            borradas += 1
+    return borradas > 0
 
 
 def todas(store: Store) -> dict[str, Any]:
@@ -119,7 +123,6 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
     @n.protegido(True)
     async def parcial(request: Request) -> Response:
         b = await leer_json(request)
-        limpiar(store)
         hechas = guardar(
             store,
             b.get("sesion"),

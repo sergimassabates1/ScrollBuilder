@@ -97,6 +97,7 @@
     });
     pista.addEventListener("pointermove", (ev) => {
       if (!tira || ev.pointerId !== tira.id) return;
+      if (!ev.buttons) { soltar(ev); return; } // se soltó fuera de la ventana: sin esto la pista seguiría pegada al puntero
       const dx = ev.clientX - tira.x;
       if (!tira.vivo) {
         if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(ev.clientY - tira.y)) return;

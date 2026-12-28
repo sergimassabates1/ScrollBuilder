@@ -7,7 +7,7 @@ from pathlib import Path
 
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
 
-from bandeja import aprendizajes, parciales
+from bandeja import aprendizajes, parciales, valoraciones
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
 from bandeja.store import Store
@@ -62,3 +62,39 @@ def test_tres_preguntas_son_tres_publicaciones_y_un_envio(tmp_path: Path) -> Non
     assert elegidas == [["Azul"], ["Que decida el equipo"], ["Uno"]]
     assert res["envio"] == 200
     assert parciales.leer(store, "t2") == {}
+
+
+def test_contestar_desde_dos_dispositivos_y_los_avisos_entre_preguntas(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    dos = [{"label": "Uno"}, {"label": "Dos"}]
+    colores = [
+        {"question": "¿Qué color?", "header": "Color", "options": dos},
+        {"question": "¿Qué letra?", "header": "Letra", "options": dos},
+    ]
+    aviso = {"question": "La copia ya está hecha", "header": "Copia", "informativo": True}
+    otro = {"question": "El aviso legal ya está puesto", "header": "Legal", "informativo": True}
+    mezcla = [aviso, otro, {"question": "¿Seguimos?", "header": "Seguir", "options": dos}]
+    for s, preguntas in (("s1", colores), ("s2", mezcla)):
+        tool = f"t{s[1]}"
+        store.set("sessions", s, {"scope": "demo", "title": "Página", "createdAt": at}, None)
+        paso = {"id": tool, "pregunta": preguntas}
+        store.set("runs", f"p{s}", {"session": s, "status": "done", "steps": [paso]}, None)
+        pendiente = {"run": f"p{s}", "tool": tool, "at": at}
+        store.update("sessions", s, {"preguntaPendiente": pendiente}, 1)
+
+    registro = Registro([extension(config(tmp_path))])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        res = guion("feed_dos_dispositivos_navegador.js", url, tmp_path)
+
+    assert res["errores"] == []
+    # el ordenador no sabía que la otra ya estaba contestada en el móvil: aun así sale el mensaje
+    assert [ruta for ruta, _, _ in res["dos"]] == ["parcial", "parcial", "mensajes"]
+    assert [r["elegidas"] for r in res["dos"][-1][2]["respuestas"]] == [["Uno"], ["Dos"]]
+    # un aviso con 👍 guarda la nota; apartado desde el menú, cuenta como leído
+    assert [e[1] for e in (*res["dos"], *res["avisos"])] == [200] * (3 + len(res["avisos"]))
+    assert res["avisos"][-1][0] == "mensajes"
+    respuestas = res["avisos"][-1][2]["respuestas"]
+    assert [r["elegidas"] for r in respuestas] == [["Visto"], ["Visto"], ["Uno"]]
+    (nota,) = valoraciones.recientes(store)
+    assert (nota["que"]["id"], nota["voto"]) == ("c:t2~0", "like")
