@@ -28,7 +28,8 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ScrollBuilder" "DisplayName" "Scroll Builder (setup)"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ScrollBuilder" "DisplayIcon" "$INSTDIR\scrollbuilder.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ScrollBuilder" "UninstallString" '"$INSTDIR\uninstall.exe"'
-  ; This installer is 32-bit: its own "powershell.exe" would be the 32-bit one, which has no wsl.exe.
+  ; This installer is 32-bit: its own "powershell.exe" would be the 32-bit one, where System32 (and
+  ; with it the wsl.exe that comes with Windows) is swapped for another folder.
   StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
   ${If} ${RunningX64}
     StrCpy $0 "$WINDIR\sysnative\WindowsPowerShell\v1.0\powershell.exe"

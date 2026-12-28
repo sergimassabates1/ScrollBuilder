@@ -16,11 +16,12 @@ function Shot($name) {
 }
 function InUbuntu($cmd) { wsl.exe -d Ubuntu -u ci --exec bash -c $cmd }
 
-# Why the installer asks for the 64-bit PowerShell: the 32-bit one does not see wsl.exe.
+# For the record: whether a 32-bit PowerShell sees wsl.exe on this machine.
 $seen = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "[bool](Get-Command wsl.exe -ErrorAction SilentlyContinue)"
 "32-bit PowerShell finds wsl.exe: $seen" | Tee-Object -Append proof\steps.txt
 
-Start-Process dist\ScrollBuilder-Setup.exe -ArgumentList '/S' -Wait
+# Not `-Wait`: it would also wait for the window the installer opens.
+(Start-Process dist\ScrollBuilder-Setup.exe -ArgumentList '/S' -PassThru).WaitForExit()
 Check (Test-Path "$dir\setup.ps1") 'files copied'
 Check (Test-Path $lnk) 'Start menu entry'
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
@@ -62,7 +63,7 @@ Shot '3-browser'
 
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*setup.ps1*' |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+(Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -PassThru).WaitForExit()
 Check (-not (Test-Path $lnk)) 'uninstall removes the Start menu entry'
 InUbuntu 'test -x "$HOME/.local/bin/bandeja"'
 Check ($LASTEXITCODE -eq 0) 'uninstall leaves Ubuntu and the data'
