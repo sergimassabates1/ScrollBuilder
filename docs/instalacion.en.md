@@ -36,9 +36,21 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
   example `ssh -D`), whatever comes in through it counts as yours. Do not share it while you try.
 - A link clicked from another website does not get in: paste it in the browser's address bar.
 
-## `.deb` package (Ubuntu and Debian; not published yet)
+## `.deb` package (Ubuntu and Debian)
 
-`deb/build.sh` generates `dist/scrollbuilder_<version>_all.deb` (reproducible: same commit,
+[Download the `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb).
+If your system does not open it: `sudo apt install ./scrollbuilder_0.12.0_all.deb`, in the folder where it is. You do not
+have to download another one with each version: the first time it installs the latest.
+
+To check that it downloaded in full, also download
+[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS) to the
+same folder and run `sha256sum -c SHA256SUMS` in it: it must say `OK`. It detects a broken download; it is not
+a signature. If you do not want to trust the release, build it yourself from its tag and compare the checksum.
+
+Opened from the menu, it finds Claude Code on the PATH, in `~/.local/bin` and in nvm (the newest node version
+that has it), without running your `.bashrc`.
+
+`deb/build.sh` generates `dist/scrollbuilder_<version>_all.deb` and `dist/SHA256SUMS` (reproducible: same commit,
 same bytes). It adds “Scroll Builder” to the applications menu. It does not carry the program: the first time it
 opens a terminal and runs the usual `install.sh` (for your user, without sudo); after that it starts
 what is installed and opens the app. Removing the package (`sudo apt remove scrollbuilder`) removes only the icon;
