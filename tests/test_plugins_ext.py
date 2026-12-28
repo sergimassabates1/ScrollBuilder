@@ -3,8 +3,10 @@
 import dataclasses
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from plugins_falsos import (
@@ -47,7 +49,10 @@ def gh() -> GhFalso:
 
 
 def _cliente(
-    tmp_path: Path, *exts: Extension, ajustes: dict[str, object] | None = None
+    tmp_path: Path,
+    *exts: Extension,
+    ajustes: dict[str, object] | None = None,
+    runner: Callable[[Store], Any] | None = None,
 ) -> TestClient:
     crear_usuario(tmp_path / "auth.json", "ana", PASS)
     cfg = Config.model_validate(
@@ -60,7 +65,7 @@ def _cliente(
     store.set("tasks", "T-1", {"title": "Una", "status": "frontier", "cuerpo": "no"}, None)
     app = crear_app(
         store,
-        None,  # type: ignore[arg-type]
+        runner(store) if runner else None,  # type: ignore[arg-type]
         Auth(tmp_path / "auth.json"),
         cfg,
         static_dir=static,

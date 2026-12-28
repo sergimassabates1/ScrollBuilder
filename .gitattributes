@@ -1,0 +1,2 @@
+# El registro de cambios crece por arriba: al unir ramas se conservan las líneas de las dos.
+CHANGELOG.md merge=union

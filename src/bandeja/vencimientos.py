@@ -365,7 +365,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
     async def poner(request: Request) -> Response:
         body = await leer_json(request)
         if not isinstance(body.get("activo"), bool):
-            raise ValueError("falta activo")
+            raise ValueError(i18n.t("falta activo"))
         doc = store.get(CONFIG, DOC)
         actual = doc["version"] if doc else 0
         if version(body) != actual:

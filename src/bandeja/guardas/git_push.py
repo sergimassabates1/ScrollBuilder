@@ -149,9 +149,13 @@ def msg_sin_repo() -> str:
 # línea, así que `ls # x` + salto + orden quedaba en una sola orden; y `\` + salto dejaba un salto
 # suelto como argumento. Cada orden se lee como antes y otra vez limpia; basta con que una deniegue,
 # así que la segunda lectura solo puede volver la guarda más estricta.
+# Tercera, solo si un heredoc sin comillas trae `\\`: bash lo entrega como `\` y la shell que lo
+# lee une esa línea con la siguiente.
 _LIMPIA = [False]
+_EXPANDE = [False]  # ¿es la tercera lectura?
+_HAY_DOBLE = [False]  # la segunda ha visto un `\\` en un heredoc sin comillas
 _ANTES_DE_COMENTARIO = set(" \t\n;&|()<>")
-_HEREDOC = re.compile(r"<<-?[ \t]*(\\?)(['\"]?)([A-Za-z_][\w.-]*)\2")
+_HEREDOC = re.compile(r"<<(-?)[ \t]*(\\?)(['\"]?)([A-Za-z_][\w.-]*)\3")
 
 
 def _linea_de_heredoc(linea: str) -> str:
@@ -171,7 +175,7 @@ def _sin_comentarios(texto: str) -> str:
     out: list[str] = []
     comilla = ""  # "", "'", '"' o "$'"
     previo = "\n"  # el carácter que decide si un `#` empieza palabra
-    finales: list[str] = []  # heredocs abiertos en esta línea
+    finales: list[tuple[str, bool, bool]] = []  # abiertos en esta línea: (cierre, `<<-`, literal)
     i, n = 0, len(texto)
     while i < n:
         c = texto[i]
@@ -196,33 +200,68 @@ def _sin_comentarios(texto: str) -> str:
         elif texto.startswith("<<", i) and previo != "<":
             abre = _HEREDOC.match(texto, i)
             if abre:
-                finales.append(abre.group(3))
+                literal = bool(abre.group(2) or abre.group(3))
+                finales.append((abre.group(4), bool(abre.group(1)), literal))
         out.append(c)
         previo, i = c, i + 1
         if c == "\n" and finales:
-            for final in finales:
+            for final, sin_tabs, literal in finales:
+                partida = ""  # lo que llevamos de una línea partida con `\`
+                interna = ""  # lo mismo, tal como lo lee la shell que recibe el heredoc
                 while i < n:
                     fin = texto.find("\n", i)
                     linea = texto[i:] if fin < 0 else texto[i:fin]
                     i = n if fin < 0 else fin + 1
-                    cierra = linea.strip() == final
-                    out.append((linea if cierra else _linea_de_heredoc(linea)) + "\n")
+                    if (partida or interna) and sin_tabs:
+                        linea = linea.lstrip("\t")
+                    # Con `<<EOF` bash une antes de buscar el cierre; con `<<'EOF'`, el cierre manda
+                    entera = linea if literal else partida + linea
+                    cierra = entera.strip() == final
                     if cierra:
+                        if partida and literal:
+                            out.append(_linea_de_heredoc(partida) + "\n")
+                        if interna:
+                            out.append(_linea_de_heredoc(interna) + "\n")
+                        out.append(entera + "\n")
+                        partida = ""
                         break
+                    partida += linea
+                    if _sigue_en_la_otra(partida) and i < n:
+                        partida = partida[:-1]
+                        continue
+                    if not literal and "\\\\" in partida:
+                        _HAY_DOBLE[0] = True
+                    expande = _EXPANDE[0] and not literal
+                    interna += partida.replace("\\\\", "\\") if expande else partida
+                    if expande and _sigue_en_la_otra(interna) and i < n:
+                        interna, partida = interna[:-1], ""
+                        continue
+                    out.append(_linea_de_heredoc(interna) + "\n")
+                    partida = interna = ""
             finales = []
     return "".join(out)
 
 
+def _sigue_en_la_otra(linea: str) -> bool:
+    """La línea acaba en un `\\` que la une con la siguiente. Uno escapado (`\\\\`) o dentro de
+    un comentario, no."""
+    limpia = _sin_comentarios(linea)
+    return (len(limpia) - len(limpia.rstrip("\\"))) % 2 == 1
+
+
 def dos_lecturas(evaluar_una: Callable[[], str | None]) -> str | None:
+    _HAY_DOBLE[0] = False
     try:
-        for limpia in (False, True):
-            _LIMPIA[0] = limpia
+        for limpia, expande in ((False, False), (True, False), (True, True)):
+            if expande and not _HAY_DOBLE[0]:
+                break
+            _LIMPIA[0], _EXPANDE[0] = limpia, expande
             motivo = evaluar_una()
             if motivo:
                 return motivo
         return None
     finally:
-        _LIMPIA[0] = False
+        _LIMPIA[0] = _EXPANDE[0] = False
 
 
 def _tokens(texto: str) -> list[str]:
@@ -1418,7 +1457,9 @@ def evaluar(comando: str, cwd: str) -> str | None:
         _CAMBIOS.update(config=False, upstream=False, alias=False)
         return _evalua(comando, cwd or os.getcwd(), 0)
 
-    if _A_UNA_SHELL.search(comando) and _FUERZA.search(comando):
+    # también con las líneas partidas unidas: entre comillas dobles, `\\` llega como `\`
+    unido = _PARTIDA.sub("", comando)
+    if any(_A_UNA_SHELL.search(t) and _FUERZA.search(t) for t in (comando, unido)):
         return tr(
             "una shell recibe por la entrada un push que fuerza o borra",
             "a shell reads from its input a push that forces or deletes",
@@ -1437,6 +1478,7 @@ def evaluar(comando: str, cwd: str) -> str | None:
 
 
 _A_UNA_SHELL = re.compile(r"\b(?:ba|z|da|k)?sh\s+<<<|\|\s*(?:ba|z|da|k)?sh\s*(?:$|[;&\n])")
+_PARTIDA = re.compile(r"\\{1,2}\r?\n")
 _FUERZA = re.compile(
     r"git\b.*\bpush\b.*[\s'\"](?:--(?:force|mirror|delete|prune)|-[a-zA-Z]*[fd]\b|[+:]\w)"
 )

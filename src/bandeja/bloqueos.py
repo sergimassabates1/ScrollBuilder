@@ -68,13 +68,13 @@ def _validar(cambios: dict[str, Any], conocidos: set[str]) -> tuple[bool | None,
 
 def _resumen(antes: Bloqueos, ahora: Bloqueos) -> str:
     if ahora.todo != antes.todo:
-        return "bloqueado todo" if ahora.todo else "levantado el bloqueo de todo"
+        return i18n.t("bloqueado todo") if ahora.todo else i18n.t("levantado el bloqueo de todo")
     nuevos = sorted(ahora.scopes - antes.scopes)
     quitados = sorted(antes.scopes - ahora.scopes)
-    partes = ([f"bloqueados {', '.join(nuevos)}"] if nuevos else []) + (
-        [f"levantado {', '.join(quitados)}"] if quitados else []
+    partes = ([i18n.t("bloqueados {0}").format(", ".join(nuevos))] if nuevos else []) + (
+        [i18n.t("levantado {0}").format(", ".join(quitados))] if quitados else []
     )
-    return "; ".join(partes) or "sin cambios"
+    return "; ".join(partes) or i18n.t("sin cambios")
 
 
 def guardar(

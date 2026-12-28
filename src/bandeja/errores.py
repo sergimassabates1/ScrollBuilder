@@ -147,6 +147,7 @@ MODULOS = (
     "objetivos_cambiar",
     "objetivos_cli",
     "objetivos_ext",
+    "objetivos_foto",
     "objetivos_modelo",
     "objetivos_momento",
     "objetivos_vista",

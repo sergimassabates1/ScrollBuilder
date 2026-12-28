@@ -521,7 +521,11 @@ def test_lista_por_dia_carga_al_bajar_buscador_y_version() -> None:
 
 def test_buscador_no_pierde_el_foco_y_descarta_respuestas_viejas() -> None:
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "a === buscadorEl" in js  # el buscador del chat sigue protegido del repintado
+    # El buscador del chat entra en la regla de los campos de escribir (test_repintar_al_escribir_js).
+    assert (
+        "const SIN_CURSOR" in js
+        and '"search"' not in js.split("const SIN_CURSOR")[1].split("\n")[0]
+    )
     # Y cualquier cuadro largo con el cursor, estés donde estés (el Mazo): repintar lo sacaría del DOM y cerraría el teclado.
     assert 'a.tagName === "TEXTAREA" && a.isConnected' in js
     # El turno de la búsqueda sube al teclear, no al dispararse el temporizador.

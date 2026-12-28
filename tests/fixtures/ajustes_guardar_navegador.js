@@ -2,6 +2,7 @@
 // cambio se aplica sobre lo último guardado, el freno no espera su turno y un fallo se ve.
 // Uso: node ajustes_guardar_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const base = process.argv[3];
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -85,7 +86,7 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await dormir(200);
     await pausar("Blog de recetas").click({ force: true }); // se ve apagado, pero se puede tocar
     caso("dos pausas", await hasta(p, (x) => x.scopes.join() === "blog,web"));
-    await p.unroute("**/api/automaticas/pausa");
+    await quitar(p, "**/api/automaticas/pausa");
     let soltarRuta;
     const atascada = new Promise((ok) => { soltarRuta = ok; });
     await p.route("**/api/automaticas/concurrencia", async (r) => { await atascada; await r.continue(); });
@@ -155,7 +156,7 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await pausar("Tienda online").tap();
     const aviso = au.locator(".au-aviso .pm-aviso");
     await aviso.waitFor();
-    await p.unroute("**/api/automaticas/pausa");
+    await quitar(p, "**/api/automaticas/pausa");
     await pausar("Blog de recetas").tap();
     await hasta(p, (x) => x.scopes.join() === "blog");
     await dormir(400);

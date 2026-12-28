@@ -26,6 +26,10 @@ def sembrar(store: Store) -> None:
     # Dentro de esta semana también en su primera hora (los lunes, «hace una hora» es la anterior).
     gastado = max(iso(1), circulo.semana(store, ahora)[0].strftime("%Y-%m-%dT%H:%M:%SZ"))
     estados = ["running", "frontier", "frontier", "pending", "pending", "blocked-question"]
+    # La semana abierta alrededor de ahora: sin ella empieza el lunes a las 00:00 UTC y, en la primera
+    # hora, el gasto de «hace 1 h» cae en la anterior y ningún proyecto llega a su tope.
+    fin = (ahora + timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.set("uso", "claude", {"windows": {"seven_day": {"resetsAt": fin}}}, None)
     for n, (pid, nombre) in enumerate(PROYECTOS):
         for k in range(14 - 3 * n):
             estado = estados[k % len(estados)]
@@ -76,7 +80,7 @@ def test_circulo_y_limites(tmp_path: Path, ancho: int) -> None:
     assert res["foco"] == ["blog", "2"]  # guardar no quita el foco ni lo escrito en el siguiente
     assert res["filtrado"] == "blog"
     assert "3 proyectos" in res["resumenDirecto"]
-    assert circulo.limites(store) == {"tienda": 0.5}
+    assert circulo.limites(store) == {"tienda": 0.5}, res["ev"]
 
 
 def test_sin_tareas_se_puede_subir_un_limite_gastado(tmp_path: Path) -> None:
@@ -101,3 +105,25 @@ def test_sin_tareas_se_puede_subir_un_limite_gastado(tmp_path: Path) -> None:
         res = guion("circulo_vacio_navegador.js", url, carpeta, extra=["390"])
     assert res == {"resumen": "1 con límite · 1 al tope", "errores": []}
     assert circulo.limites(store) == {"tienda": 9}
+
+
+def test_un_limite_olvidado_a_medias_no_se_guarda_solo(tmp_path: Path) -> None:
+    proyectos = {}
+    for pid, nombre in PROYECTOS:
+        (tmp_path / pid).mkdir()
+        proyectos[pid] = {"repo": str(tmp_path / pid), "name": nombre}
+    cfg = Config.model_validate(
+        {
+            "data_dir": tmp_path / "datos",
+            "auth_path": tmp_path / "auth.json",
+            "proyectos": proyectos,
+        }
+    )
+    store = Store(tmp_path / "t.db")
+    sembrar(store)
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
+        res = guion("circulo_olvido_navegador.js", url, carpeta_capturas(tmp_path), timeout=90)
+    assert res["guardados"] == [] and circulo.limites(store) == {}, res
+    assert res["campo"] == [True, True, "12"]
+    assert res["errores"] == []

@@ -1,6 +1,7 @@
 // La bienvenida: el recorrido entero y sus estados.
 // Uso: node bienvenida_navegador.js <ruta de playwright> <url> <carpeta de capturas> <caso> <ancho> <tema>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar: quitarDe } = require("./rutas");
 const [base, carpeta, caso, ancho, tema, marca] = process.argv.slice(3);
 const fs = require("fs");
 const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
@@ -18,9 +19,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   };
   const p = vigilar(await cx.newPage());
   const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
-  // Quitar la última ruta apaga la interceptación, y una petición que la página esté saliendo a hacer en ese
-  // momento se queda sin contestar y sin llegar al servidor. Por eso se deja antes otra, que no casa con nada.
-  const quitar = async (ruta) => { await p.route("**/nunca-se-pide", (r) => r.continue()); await p.unroute(ruta); };
+  const quitar = (ruta) => quitarDe(p, ruta);
   const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
   // ¿Está entero en la primera pantalla, sin bajar?
   const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
@@ -101,6 +100,28 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator(principal).click();
     await p.locator(".bv").waitFor({ state: "detached" });
     out.despues = await p.locator(".bv").count();
+  } else if (caso === "lento") { // Claude Code tarda en contestar: se espera, con los límites de verdad
+    await p.locator(".bv").waitFor();
+    await p.locator('[data-f="elegir"]:enabled, [data-f="comprobar"]').waitFor({ timeout: 60000 });
+    out.titulo = await titulo();
+  } else if (caso === "perdida") { // el análisis arranca y acaba, pero la respuesta llega tarde
+    await p.addInitScript(() => { window.__sbEsperaMs = 3000; });
+    await p.reload();
+    await listo();
+    await abrirTienda();
+    let n = 0;
+    await p.route("**/api/bienvenida/analizar", async (r) => {
+      if (n++) return r.continue();
+      const x = await r.fetch();
+      await new Promise((ok) => setTimeout(ok, 5000));
+      await r.fulfill({ response: x }).catch(() => null);
+    });
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-error").waitFor();
+    await p.waitForTimeout(2500);
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    out.objetivos = await p.locator(".bv-objetivo input").count();
   } else {
     await p.locator(".bv").waitFor();
     if (caso === "recorrido") { // busca sola: sin pulsar nada
@@ -146,6 +167,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
         for (const n of await nombres()) vistos.add(n);
       }
       out.focoAlPaginar = await foco();
+      // La ayuda del buscador, con el gris de la app; lo apagado, sin opacidad (se llevaba el anillo de foco).
+      out.apagado = [await p.locator('[data-f="filtro"]').evaluate((n) => getComputedStyle(n, "::placeholder").color === getComputedStyle(document.querySelector(".bv-sub")).color), await siguiente.evaluate((n) => getComputedStyle(n).opacity)];
       await foto("lista-ultima");
       const dicha = () => p.locator('.bv-dicha[aria-live="polite"]').evaluate((n) => n.textContent);
       await p.locator('[data-f="filtro"]').fill("a");
@@ -538,6 +561,68 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="elegir"]:enabled').waitFor();
   }
 
+  if (caso === "mudo") { // una petición que no contesta nunca, en cada sitio donde se espera
+    await p.addInitScript(() => { window.__sbEsperaMs = 3000; });
+    // Deja sin contestar la primera petición a `patron` que cumpla `si`; lo que devuelve la contesta tarde. Con
+    // `hecha`, el PC sí la cumple y lo que se pierde es la respuesta.
+    const callar = async (patron, si = () => true, hecha = false) => {
+      let muda = null;
+      await p.route(patron, async (r) => {
+        if (muda || !si()) return r.continue();
+        if (hecha) await r.fetch();
+        muda = r;
+      });
+      return (json) => muda.fulfill({ json }).catch(() => null); // ya cortada por la página: no hay a quién
+    };
+    await callar("**/api/bienvenida/proyectos");
+    await callar("**/api/bienvenida");
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="comprobar"]').waitFor();
+    out.inicio = [await titulo(), await p.locator(".bv-error").innerText()];
+    await p.locator('[data-f="comprobar"]').click();
+    await abrirTienda();
+    await callar("**/api/bienvenida/analizar");
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-error").waitFor();
+    out.analizar = [await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').isEnabled()];
+    // Recarga antes de que arrancara: pregunta por los proyectos. Las de antes a `/api/scopes` son de la app.
+    let preguntado = false;
+    p.on("request", (q) => { if (q.url().includes("/api/bienvenida?scope=")) preguntado = true; });
+    const proyectos = await callar("**/api/scopes", () => preguntado);
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="reintentar"]').waitFor();
+    out.mudo = [await titulo(), await aLaVista('[data-f="reintentar"]')];
+    await foto("mudo");
+    await p.locator('[data-f="reintentar"]').click();
+    await p.locator('[data-f="analizar"]').waitFor();
+    await proyectos([]); // tarde y diciendo que no está: no la devuelve al principio
+    await p.waitForTimeout(500);
+    out.tarde = [await titulo()];
+    await callar("**/api/bienvenida?scope=*"); // la primera consulta de cómo va
+    await p.locator('[data-f="analizar"]').click();
+    await p.getByText("Tu ordenador no contesta. Sigo probando.").waitFor(); // lento no es «sin conexión»
+    await aObjetivos();
+    // Recarga en los objetivos: «Reintentar» sigue por ahí.
+    const retomada = await callar("**/api/bienvenida?scope=*");
+    await p.reload();
+    await listo();
+    await p.locator('[data-f="reintentar"]').click();
+    await p.locator('[data-f="aceptar"]').waitFor();
+    await retomada({ agentes: [], analisis: null });
+    await p.waitForTimeout(500);
+    out.tarde.push(await titulo());
+    let piezas = 0;
+    await callar("**/api/bienvenida/piezas/**", () => piezas++ === 1, true);
+    await p.locator(principal).click();
+    await p.locator(".bv-error").waitFor();
+    out.aceptar = [await p.locator(".bv-error").innerText(), await salida().innerText()];
+    await foto("mudo-aceptar");
+    await p.locator(principal).click();
+    await p.locator(".bv").waitFor({ state: "detached" });
+  }
+
   if (caso === "pestanas") {
     const q = vigilar(await cx.newPage());
     await q.goto(base);
@@ -551,6 +636,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.objetivos = await q.locator(".bv-objetivo input").count();
   }
 
+  // Una ruta que aún está pidiendo al servidor cuando se cierra el navegador rompe el guion entero
+  // («Request context disposed»). Ya está todo mirado: se sueltan antes, sin esperarlas.
+  await p.unrouteAll({ behavior: "ignoreErrors" }); await p.context().close();
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

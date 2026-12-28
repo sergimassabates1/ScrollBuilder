@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from typing import Any
 
+from bandeja import i18n
 from bandeja import objetivos_modelo as modelo
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -30,7 +31,8 @@ def _iso(ahora: datetime) -> str:
 
 def _resumen(antes: dict[str, Any] | None, despues: dict[str, Any]) -> str:
     if antes is None:
-        return f"creado ({modelo.horizonte(despues)}, {modelo.estado(despues)})"
+        horizonte, situacion = modelo.horizonte(despues), modelo.estado(despues)
+        return i18n.t("creado ({0}, {1})").format(horizonte, situacion)
     partes = []
     # El estado y la fecha, primero: el recorte no puede llevárselos (los lee `objetivos_foto`)
     for k in sorted(set(antes) | set(despues), key=lambda k: (k not in ("status", "due"), k)):

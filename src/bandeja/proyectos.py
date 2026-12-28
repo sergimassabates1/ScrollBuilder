@@ -473,7 +473,10 @@ def orden() -> int:
     try:
         lista = proyectos(cargar_config(), Store(cli_tablero.db_path()))
     except (OSError, ValueError):  # el detalle podría enseñar rutas o valores de la config
-        print("error: no se puede leer la configuración; mira `bandeja doctor`", file=sys.stderr)
+        print(
+            i18n.t("error: no se puede leer la configuración; mira `bandeja doctor`"),
+            file=sys.stderr,
+        )
         return 1
     salida = [{"id": p["id"], "nombre": p["name"]} for p in lista]
     print(json.dumps(salida, ensure_ascii=False, indent=2))

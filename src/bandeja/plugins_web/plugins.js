@@ -93,6 +93,7 @@
   const vistas = new Map(); // id -> firma de la vista puesta
 
   function ponerVistas() {
+    atarChats(S.lista);
     if (ESP && ESP.aplicar(S.lista) && window.SBT && document.documentElement.dataset.sbListo) SBT.render();
     const siguen = new Set();
     for (const p of S.lista) {
@@ -824,13 +825,27 @@
     leer(id) { try { return JSON.parse(localStorage.getItem(`sb-acoplado-${id}`)) || {}; } catch (_) { return {}; } },
     guardar(id, x) { try { localStorage.setItem(`sb-acoplado-${id}`, JSON.stringify(x)); } catch (_) { /* sin sitio: solo se olvida */ } },
   };
-  const borradores = new Map(); // id -> lo que estaba a medias
+  // Lo del chat va atado al id y a quién lo ocupa (`p.de`): otro plugin con ese id empieza de cero, y volver al de antes lo recupera.
+  const suChat = (p) => `${p.id}@${p.de}`;
+  // Lo apuntado antes solo por id pasa al que hay ahora en él; sin nadie en el id se olvida (la conversación sigue en Chat).
+  function atarChats(lista) {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        const m = /^sb-acoplado-([^@/]+)(\/[^@]*)?$/.exec(k);
+        if (!m) continue;
+        const p = lista.find((x) => x.id === m[1]), suya = p && `sb-acoplado-${suChat(p)}${m[2] || ""}`;
+        if (suya && localStorage.getItem(suya) === null) localStorage.setItem(suya, localStorage.getItem(k));
+        localStorage.removeItem(k);
+      }
+    } catch (_) { /* sin almacén no hay nada que atar */ }
+  }
+  const borradores = new Map(); // clave del chat -> lo que estaba a medias
   // Con un dictado aún vivo, el chat de ese plugin es el mismo al recargarlo o al volver a él: su texto se escribirá ahí.
-  const acoplados = new Map(); // id -> el último que se montó
+  const acoplados = new Map(); // suChat(p) -> el último que se montó
   const PISTA = "Pide un cambio…", EN_CURSO = new Set(["queued", "running"]);
   function crearAcoplado(p, avisar, marco) {
     // Un plugin con varios asuntos (p. ej. marcas) pone un `hilo` por cada uno: conversación, proyecto y borrador propios.
-    let clave = p.id, m = memoria.leer(clave), hay = null, pide = "", pendiente = null;
+    let clave = suChat(p), m = memoria.leer(clave), hay = null, pide = "", pendiente = null;
     const fallidos = new Set(); // hilos cuyo envío falló mientras se miraba otro
     let sobre = "", enviando = false, reloj = 0, visto = "", fallos = 0, pasos = 0;
     // Lo que pone el plugin (la etiqueta o un borrador) hay que poder leerlo antes de enviarlo: «Enviar» espera un momento.
@@ -971,7 +986,7 @@
       },
       contexto(c) {
         if (c.hilo !== undefined && !(typeof c.hilo === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(c.hilo))) return null;
-        const nueva = c.hilo ? `${p.id}/${c.hilo}` : p.id;
+        const nueva = c.hilo ? `${suChat(p)}/${c.hilo}` : suChat(p);
         pendiente = null;
         if (nueva !== clave) {
           if (ocupado()) { pendiente = { ...c, borrador: "" }; retomar(); return { borrador: false }; }
@@ -1005,9 +1020,9 @@
     const avisarCambio = () => { if (marco.isConnected && marco.contentWindow) marco.contentWindow.postMessage({ bandeja: 1, aviso: "cambio" }, "*"); };
     let acoplado = null;
     if (conChat(p)) {
-      acoplado = acoplados.get(id);
+      acoplado = acoplados.get(suChat(p));
       if (acoplado && acoplado.vivo()) acoplado.atar(p, avisarCambio, marco);
-      else acoplados.set(id, (acoplado = crearAcoplado(p, avisarCambio, marco)));
+      else acoplados.set(suChat(p), (acoplado = crearAcoplado(p, avisarCambio, marco)));
     }
     const verMensaje = h("button", { class: "btn sm pl-mensaje", type: "button", hidden: true, title: "Lo lees en el chat y lo envías tú",
       onclick: () => { if (!propuesto) return; cerrarMarco(); BandejaExt.borrador(propuesto); } }, "Ver mensaje");
@@ -1042,7 +1057,10 @@
         contestar(!acoplado ? { error: "sin_permiso" } : r ? { resultado: r } : { error: "hilo_no_valido" });
         return;
       }
+      // Con «Ha cambiado» puesto no se ofrece nada: se le dice, para que no cuente que está arriba.
+      const noCabe = () => avisado && (contestar({ error: "ha_cambiado" }), true);
       if (d.metodo === "enlaces.proponer") {
+        if (noCabe()) return;
         const u = permitido(p, "enlaces.proponer") ? urlSegura(args.url) : null;
         if (!u) { contestar({ error: "enlace_no_valido" }); return; }
         const resto = `${u.pathname === "/" ? "" : u.pathname}${u.search}${u.hash}`; // el dominio, siempre entero
@@ -1051,6 +1069,7 @@
         return;
       }
       if (d.metodo === "datos.descargar") {
+        if (noCabe()) return;
         if (typeof args.nombre !== "string" || !MEDIO.test(args.nombre)) { contestar({ error: "nombre_no_valido" }); return; }
         // Si el plugin ya es otro, la descarga falla (409) y al pulsar se vuelve a mirar la lista.
         ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: rutaDe(p, `medios/${args.nombre}`), download: args.nombre, onclick: () => { recargarLista(); } }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
@@ -1080,6 +1099,7 @@
         if (!vivo || vivo.oir !== oir || !marco.isConnected) return; // ya se salió del plugin
         const texto = res && typeof res.texto === "string" ? res.texto : args.texto;
         if (typeof texto !== "string" || !texto.trim() || texto.length > 4000) { contestar({ error: "texto_no_valido" }); return; }
+        if (noCabe()) return;
         contestar({ resultado: res });
         // El plugin no abre el chat: si lo hiciera, «Enviar» saldría bajo el cursor de quien está pulsando dentro. El
         // mensaje espera en la barra de la Bandeja, donde el plugin no llega, y lo abre la persona.

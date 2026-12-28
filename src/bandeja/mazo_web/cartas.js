@@ -339,7 +339,7 @@
       const motivo = (x) => {
         const m = x.momento || {};
         const antes = (m.espera || []).map((e) => e.titulo).join(" · ");
-        if (m.origen !== "arbol" && m.nota) return `Dijiste: «${m.nota}»${antes ? ` · Antes: ${antes}` : ""}`;
+        if (m.origen !== "arbol" && m.nota) return `Dijiste: «${m.nota}»${antes ? /*tr*/` · Antes: ${antes}` : ""}`;
         return antes ? `Antes: ${antes}` : "Aún no toca";
       };
       const filas = lista.map((x) => {
@@ -363,7 +363,7 @@
       const post = (ruta, cuerpo) => apiSeguro(ruta, { cuerpo, etiqueta: "Feed" });
       const marcadas = E.selPosp;
       for (const k of [...marcadas]) if (!lista.some((x) => x.key === k)) marcadas.delete(k); // lo que ya no está pospuesto sale de la selección
-      const traer = (x) => (UI[x.tipo] && UI[x.tipo].traer ? UI[x.tipo].traer(ctx, x) : x.tipo ? post("/api/mazo/restaurar", { key: x.key }) : c.posponerTarea(x, new Date()));
+      const traer = (x) => (UI[x.tipo] && UI[x.tipo].traer ? UI[x.tipo].traer(ctx, x) : x.tipo ? post("/api/mazo/restaurar", { key: x.key }) : c.posponerTarea(x, null));
       const descartarX = (x) => {
         // Descartar cierra de verdad (como en la carta): la tarea al equipo, la conversación avisada, la imagen con su veredicto.
         if (x.tipo === "chat" && x.session) return c.devolverChat(x, x.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`);
@@ -1783,7 +1783,7 @@
       if (c.fuente === "tarea") return (p) => {
         const v = p.resultado && p.resultado.version;
         if (v === undefined || v === null) throw new Error("falta la versión de la tarea");
-        return api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: new Date().toISOString() } });
+        return api(`/api/tareas/${encodeURIComponent(c.dato.id)}/posponer`, { metodo: "POST", cuerpo: { if_version: v, hasta: null } });
       };
       return () => Promise.all(clavesDe(c).map((key) => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key } })));
     };
