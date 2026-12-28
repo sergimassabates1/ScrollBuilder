@@ -160,11 +160,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-texto p{margin:0 0 .45em}
 .cj-texto p:last-child{margin-bottom:0}
 /* Hicimos / Necesito / Desbloquea: tres filas con su etiqueta, para leer la carta sin contexto */
-.cj-hnd{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:var(--letra-2);line-height:1.4}
-.cj-hnd dt{margin:0;padding-top:2px;font-size:var(--letra-1);font-weight:500;color:var(--muted);white-space:nowrap}
-.cj-hnd dd{margin:0;overflow-wrap:anywhere}
-.cj-hnd .vacio{color:var(--muted)}
-.cj-post[data-tipo="rumbo"] .cj-hnd dd,.cj-carta[data-tipo="rumbo"] .cj-hnd dd{white-space:pre-line} /* el plan: una tarea por línea */
+.cj-post[data-tipo="rumbo"] .pz-tabla dd,.cj-carta[data-tipo="rumbo"] .pz-tabla dd{white-space:pre-line} /* el plan: una tarea por línea */
 .cj-extra{flex:none;margin:0;font-size:var(--letra-1);line-height:1.4;color:var(--muted)}
 
 /* el medio: imagen (con zoom), vídeo o HTML, a todo el ancho */
@@ -201,7 +197,6 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-op-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:1px 8px;line-height:1.3}
 .cj-op-t b{font-weight:500;font-size:var(--letra-2);overflow-wrap:anywhere}
 .cj-op-t small{flex-basis:100%;font-size:var(--letra-1);color:var(--muted)}
-.cj-rec{display:inline-block;padding:0 8px;border-radius:var(--radio-pildora);background:var(--accent-soft);color:color-mix(in srgb,var(--accent) 70%,var(--text));font-size:var(--letra-1);font-weight:500;line-height:1.6}
 /* Elección retenida: la opción que la voz va a elegir, marcada mientras cuenta atrás (el aviso lo da la llamada)*/
 .cj-op.voz-elegida{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);transition:box-shadow .15s ease-out,background .15s ease-out} /* Elección retenida; 150 ms sin rebote*/
 @media (prefers-reduced-motion:reduce){.cj-op.voz-elegida{transition:none}}
@@ -232,12 +227,6 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-ficha summary::after{content:"›";margin-left:6px;transition:transform .15s}
 .cj-ficha[open] summary::after{transform:rotate(90deg)}
 .cj-ficha ul{margin:0 0 4px;padding-left:18px}
-.cj-mas{flex:none;margin:-4px 0 0;font-size:var(--letra-2);color:var(--muted)}
-.cj-mas>summary{min-height:32px;display:flex;align-items:center;cursor:pointer;list-style:none}
-.cj-mas>summary::-webkit-details-marker{display:none}
-.cj-mas>summary::after{content:"›";margin-left:6px;transition:transform .15s}
-.cj-mas[open]>summary::after{transform:rotate(90deg)}
-.cj-mas[open]{display:flex;flex-direction:column;gap:10px}
 .cj-abrir{flex-basis:100%;display:block;margin:0 0 2px;font-size:var(--letra-2);font-weight:500}
 
 /* el pie de la carta: Comentar (siempre), Abrir en vivo, la pista del gesto y la barra de acciones */
@@ -336,9 +325,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-etiquetas{flex:none;display:flex;align-items:center;gap:var(--e2);margin:0}
 .cj-titulo{font-size:var(--letra-5);line-height:1.15;letter-spacing:-.02em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cj-sub-carta{margin:0;color:var(--text)}
-.cj-mas{margin:0}
-.cj-mas>summary{color:var(--accent);font-weight:500}
-.cj-mas>summary::after{content:none}
 .cj-resp{border:0;border-top:1px solid var(--line);border-radius:0;overflow:visible}
 .cj-paso-t{padding:var(--e2) 0 0;border:0;background:none}
 .cj-op{gap:var(--e2);padding:var(--e1) 2px;background:none;border-bottom:1px solid var(--line)}
@@ -433,11 +419,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */
 .cj-post-enlaces{display:flex;align-items:center;gap:18px;margin-top:-6px}
 .cj-post-enlaces:not(:has(>:not([hidden]))){display:none}
-.cj-post-mas,.cj-post .cj-vivo{position:relative;min-height:24px;padding:0;border:0;background:none;font-size:var(--letra-2);font-weight:500;color:var(--accent);text-decoration:none}
-.cj .cj-post-mas{color:var(--accent)}
-.cj-post-mas::after,.cj-post .cj-vivo::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
-.cj-post-mas[hidden]{display:none}
-@media (hover:hover){.cj-post-mas:hover,.cj-post .cj-vivo:hover{background:none;text-decoration:underline;text-underline-offset:3px}}
+.cj-post .cj-vivo{position:relative;min-height:24px;padding:0;border:0;background:none;font-size:var(--letra-2);font-weight:500;color:var(--accent);text-decoration:none}
+.cj-post .cj-vivo::after{content:"";position:absolute;inset:-10px -8px} /* 44 px para el dedo */
+@media (hover:hover){.cj-post .cj-vivo:hover{background:none;text-decoration:underline;text-underline-offset:3px}}
 /* las opciones, en filas bajas; plegado, el efecto ocupa dos líneas como mucho */
 .cj-post .cj-op{min-height:44px;padding:4px 2px;gap:10px}
 .cj-post:not(.abierto) .cj-op-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -469,11 +453,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* dos opciones cortas, una al lado de la otra; la recomendada, rellena y con ★ (el lector de pantalla sigue leyendo «Recomendada») */
 .cj-post .cj-resp.dos{flex-direction:row;gap:8px;border-top:0;overflow:visible}
 .cj-post .cj-resp.dos .cj-op{flex:1 1 0;min-width:0;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--radio-control)}
-.cj-post .cj-resp.dos .cj-op.rec{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.cj-post .cj-resp.dos .cj-op.rec :is(small,.cj-letra){border-color:currentColor;color:inherit}
 .cj-post .cj-resp.dos .cj-letra{width:20px;height:20px;font-size:var(--letra-1)}
-.cj-post .cj-resp.dos .cj-rec{position:absolute;top:3px;right:6px;padding:0;background:none;color:inherit;font-size:0;line-height:1}
-.cj-post .cj-resp.dos .cj-rec::before{content:"★";font-size:var(--letra-1)}
 .cj-post .cj-resp.dos .cj-op.rec .cj-op-t b{padding-right:8px}
 /* la imagen que acompaña a una decisión: en pequeño junto al título; con «Ver más», a lo ancho */
 .cj-post-fila{display:flex;gap:12px;align-items:flex-start}
@@ -575,7 +555,6 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
   .cj-grupo .cj-pie{gap:6px;padding-top:6px}
   .cj-grupo .cj-gd-meta:not(:has(.cj-tema,.cj-prio)){display:none} /* «hace 5 h» solo cuando sobra sitio */
   .cj-grupo .cj-op-t small{font-size:var(--letra-1);line-height:1.25}
-  .cj-grupo .cj-mas summary{min-height:28px}
   .cj-grupo .cj-gd .cj-decide{min-height:26px}
   .cj-grupo .cj-cab2{gap:5px}
   .cj-grupo .cj-op{min-height:38px}
@@ -617,21 +596,10 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
 .cj-post .cj-op-t b{font-weight:500}
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
-.cj-post .cj-resp.dos .cj-op.rec{background:none;border-color:var(--line);color:var(--text)}
-.cj-post .cj-resp.dos .cj-op.rec small{color:var(--muted)}
-.cj-post .cj-op .cj-rec,.cj-post .cj-resp.dos .cj-rec{position:absolute;top:50%;right:var(--e3);transform:translateY(-50%);padding:0;background:none;font-size:0;line-height:1}
-.cj-post .cj-op .cj-rec::before,.cj-post .cj-resp.dos .cj-rec::before{content:"★";font-size:var(--letra-3);color:var(--accent)}
+.cj-post .cj-op .pz-rec{position:absolute;top:50%;right:var(--e3);transform:translateY(-50%)}
 .cj-post .cj-r:not(.sim){min-height:40px;font-weight:500}
-/* la lámina: el detalle, como la página de un documento */
-.cj-post .cj-lamina{position:relative;display:flex;flex-direction:column;gap:var(--e2);flex:0 1 auto;min-height:64px;max-height:200px;margin:0;padding:var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--bg);overflow:hidden}
-.cj-lamina>*{flex:none}
-.cj-lamina .cj-hnd{display:flex;flex-direction:column;gap:0;font-size:var(--letra-2)}
-.cj-lamina .cj-hnd dt{padding:0;font-size:var(--letra-1)}
-.cj-lamina .cj-hnd dd+dt{margin-top:var(--e2)}
-/* «Ver más», dentro de la lámina: sobre el fundido si está recortada; si no, al final */
-.cj-post .cj-lamina>.cj-post-mas{align-self:flex-start}
-.cj-post:not(.abierto) .cj-lamina.corta{cursor:pointer}
-.cj-post:not(.abierto) .cj-lamina.corta>.cj-post-mas{position:absolute;inset:auto 0 0;padding:var(--e4) var(--e3) var(--e2);text-align:left;background:linear-gradient(transparent,var(--bg) 50%)}
+/* la lámina es la de todas las tarjetas (`.pz-lamina`, styles.css); aquí, solo lo que cede de alto en un post que no cabe */
+.cj-post .cj-lamina{flex:0 1 auto;min-height:64px;max-height:200px}
 .cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
 /* sin sitio ni para eso: queda solo el enlace */
 .cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
@@ -651,3 +619,6 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
 @media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
+.cj-op-t>.pz-rec{margin-left:auto}
+.cj-rec-linea .pz-rec{font-size:var(--letra-1)}
+.cj-rec-linea .pz-rec::before{content:"★ ";font-size:inherit}

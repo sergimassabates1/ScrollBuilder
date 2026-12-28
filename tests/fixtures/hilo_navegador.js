@@ -48,6 +48,12 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.automodeAbierto = await p.locator(".dx-ap").isVisible();
   await p.locator(".hilo-modo").click();
   await p.locator('[data-ver="blog"]').click();
+  await p.locator('[data-pausar="blog"]').click();
+  await p.locator(".hilo-nom small").waitFor();
+  out.enPausa = (await filas()).filter((t) => t.includes("en pausa"));
+  await foto("9-pausa");
+  await p.locator('[data-pausar="blog"]').click();
+  await p.locator(".hilo-nom small").waitFor({ state: "detached" });
   out.detalle = await p.locator(".hilo-d").textContent();
   await foto("2-detalle");
   await p.locator(".hilo-nom", { hasText: "Blog" }).click(); // el nombre también lo abre y lo cierra

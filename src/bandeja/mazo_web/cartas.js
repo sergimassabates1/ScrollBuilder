@@ -15,6 +15,7 @@
     // Devuelve null si quedó guardado esperando la conexión; mismo comportamiento visible que antes.
     const apiSeguro = BandejaExt.apiSeguro || ((ruta, o) => api(ruta, { metodo: o.metodo || "POST", cuerpo: o.cuerpo, seguir: o.seguir }));
     const P = window.SBC_PURO;
+    const PZ = window.SBPIEZAS; // la lámina, «Ver más», la opción y los objetivos: iguales en todas las tarjetas (web/piezas.js)
     const Z = window.SBM_PURO; // el zoom y las horas de «Más tarde» (mazo-puro.js)
     const NS = "http://www.w3.org/2000/svg";
     // Lo contestado espera 50 s antes de salir y, aunque salga, el ↶ fijo sigue deshaciendo
@@ -490,11 +491,15 @@
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
-    function laminaDom(v, partes) {
-      if (!partes.length) return null;
-      const el = h("div", { class: "cj-lamina cj-post-detalle" }, ...partes);
-      el.addEventListener("click", (ev) => { if (!ev.target.closest("a, button") && !v.btnMas.hidden && !v.el.classList.contains("abierto") && !String(window.getSelection())) v.btnMas.click(); });
-      return el;
+    const laminaDom = (v, partes) => (partes.length ? PZ.marco(partes, v.btnMas, "cj-lamina cj-post-detalle") : null);
+    const tablaDom = (filas) => PZ.tabla(filas.map((f) => ({ ...f, v: ENL(f.v) })));
+    // La foto de los objetivos (`c.metas`): la misma pieza en cualquier tarjeta que la traiga.
+    const metasDom = (c) => (c.metas ? PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => P.colorProyecto(id).a }) : null);
+    // Desplegar un post entero: el post y su lámina van a la vez.
+    function abrirPost(v, abierto) {
+      v.el.classList.toggle("abierto", abierto);
+      const l = v.el.querySelector(".cj-lamina");
+      if (l) l.classList.toggle("abierta", abierto);
     }
     // Lo secundario, en el «⋯» de arriba a la derecha: ir a la conversación, saltarla, delegarla o quitarla.
     function menuPost(cab, ...botones) {
@@ -524,7 +529,7 @@
       // el texto: recortado a 2 líneas con «Ver más», que despliega el post entero (título, texto, efectos y el detalle: Hicimos / Necesito…)
       const { filas: todas, sueltas } = P.partirDetalle(c);
       const filas = todas.filter((f) => !c.aLaVista || f.k !== c.aLaVista.k); // lo que ya está a la vista no se repite en la lámina
-      const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, ENL(f.v))])) : null;
+      const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
       const ficha = (c.ficha || []).length ? h("div", { class: "cj-post-ficha" }, h("small", {}, "Ficha técnica"), h("ul", {}, ...c.ficha.map((f) => h("li", {}, f)))) : null;
       const detalle = [hnd, extra, ficha].filter(Boolean);
@@ -532,16 +537,14 @@
       // lo que una carta no deja plegar: se lee antes de contestar
       const vista = c.aLaVista ? h("p", { class: "cj-post-vista" }, h("b", {}, c.aLaVista.k), " ", ENL(c.aLaVista.v)) : null;
       // «Ver más», el único del post. `ajustarPosts` lo quita si no hay nada recortado ni detalle.
-      const btnMas = h("button", { class: "cj-post-mas", type: "button", "aria-expanded": "false" }, "Ver más");
-      btnMas.addEventListener("click", () => {
-        const abierto = v.el.classList.toggle("abierto");
-        btnMas.setAttribute("aria-expanded", String(abierto));
-        btnMas.textContent = abierto ? "Ver menos" : "Ver más";
+      const btnMas = PZ.verMas((abierto) => {
+        abrirPost(v, abierto);
         if (!abierto && v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ block: "start" }); // al plegar no se pierde el sitio
-      });
+      }, "post");
+      btnMas.classList.add("cj-post-mas");
       v.btnMas = btnMas;
-      const lamina = laminaDom(v, detalle);
-      if (lamina) lamina.append(btnMas); // dentro de lo que despliega
+      const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
+      const metas = metasDom(c);
       const portadas = medios.length ? portadasDom(c, medios) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
@@ -591,8 +594,8 @@
       const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
       const alto = P.conMiniatura(c, medios)
-        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, lamina]
-        : [titulo, manual, cuerpo, vista, enlaces, portadas, lamina];
+        ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
+        : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
       v.el = h("article", { class: "cj-post", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
@@ -630,7 +633,7 @@
         if (!p || (p.v.firma !== firma && !abierta)) {
           let v;
           try { v = postDom(F, c); } catch (e) { console.warn("cartas: una carta mal formada no sale", c.key, e); continue; }
-          if (p) p.v.el.replaceWith(v.el);
+          if (p) { const poner = PZ.recordar(p.v.el); p.v.el.replaceWith(v.el); poner(v.el); }
           p = { v, nuevo: true };
           posts.set(c.key, p);
         }
@@ -775,7 +778,7 @@
       if (!visibles.length) return;
       const scroll = visibles[0].el.closest("#content"), y = scroll ? scroll.scrollTop : 0; // medir pliega un momento: el sitio no se pierde
       const quita = (v) => v.el.classList.remove(...PASOS.slice(1));
-      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); v.el.classList.remove("abierto"); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) { l.classList.remove("corta"); ponerMas(v, l); } quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
+      for (const v of visibles) { v.abierto = v.el.classList.contains("abierto"); abrirPost(v, false); v.el.classList.add("midiendo"); v.btnMas.hidden = false; const l = v.el.querySelector(".cj-lamina"); if (l) { l.classList.remove("corta"); ponerMas(v, l); } quita(v); } // se mide con «Ver más» puesto: si sale después, tiene que caber
       let quedan = visibles;
       for (const paso of PASOS.slice(1)) {
         quedan = quedan.filter((v) => v.el.scrollHeight > v.el.clientHeight + 1);
@@ -797,7 +800,7 @@
         l.classList.toggle("corta", cortas[k]);
         if (falta[k] && !cortas[k] && !v.el.classList.contains("muy-apretado")) ponerMas(v, v.el.querySelector(".cj-post-enlaces")); // la lámina está entera: lo que se despliega es el texto
       });
-      visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; v.el.classList.toggle("abierto", v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
+      visibles.forEach((v, k) => { v.btnMas.hidden = !falta[k]; abrirPost(v, v.abierto && falta[k]); v.el.classList.remove("midiendo"); });
       if (scroll && scroll.scrollTop !== y) scroll.scrollTop = y;
       if (alMedir) alMedir();
     }
@@ -948,7 +951,7 @@
     // La línea de «vence sola» de cada pregunta; en un grupo cada una trae el `vence` de su carta.
     const venceDe = (c, p) => P.lineaVence((p && p.vence) || (c.dato || {}).vence, p);
     const lineaDom = (c, p) => (venceDe(c, p) ? h("p", { class: "cj-vence" }, venceDe(c, p)) : null);
-    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.grupo ? c.grupo.firma : null, (c.pasos || []).map((p) => venceDe(c, p))]);
+    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.grupo ? c.grupo.firma : null, c.metas || null, (c.pasos || []).map((p) => venceDe(c, p))]);
     function posicion() {
       const J = E.juego;
       J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
@@ -1007,7 +1010,9 @@
       const art = v.el;
       if (emerge && !quieto()) art.classList.add("emerge");
       J.escena.querySelectorAll(".cj-carta").forEach((x) => x.setAttribute("data-viejo", ""));
+      const recordado = emerge ? null : PZ.recordar(J.escena);
       poner(J.escena, art);
+      if (recordado) recordado(J.escena);
       if (emerge) enfocarPrincipal();
     }
 
@@ -1038,7 +1043,7 @@
       const titulo = h("h2", { class: "cj-titulo" }, c.titulo);
       const sub = c.texto ? h("p", { class: "cj-sub-carta" }, ENL(c.texto)) : null;
       const { filas, sueltas } = P.partirDetalle(c);
-      const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, ENL(f.v))])) : null;
+      const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
       const medio = c.medios.length ? medioDom(c, null) : null;
       // respuestas
@@ -1056,8 +1061,8 @@
       // Solo en las cartas que redactó el editor: las demás (Rumbo, resultados…) traen su detalle («Si no contestas», «Desbloquea») para decidir y se ven.
       const plegar = c.editor === "publicada";
       const masDentro = [hnd, extra, ficha].filter(Boolean);
-      const mas = plegar && masDentro.length ? h("details", { class: "cj-mas" }, h("summary", {}, "Ver más"), ...masDentro) : null;
-      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), mas, plegar ? null : hnd, plegar ? null : extra, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras, plegar ? null : ficha);
+      const mas = PZ.lamina(masDentro, plegar ? { compacta: true } : { fija: true });
+      const cara = h("div", { class: "cj-cara" }, cab, etiquetas, titulo, sub, manualDom(c), metasDom(c), mas, medio ? medio.el : null, lineaDom(c, c.pasos.find((p) => !p.informativo) || c.pasos[0]), resp, decide, cifras);
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
@@ -1120,9 +1125,9 @@
       const titulo = h("h2", { class: feed ? "cj-post-titulo cj-gd-t" : "cj-titulo cj-gd-t" }, p.titulo);
       const sub = p.texto ? h("p", { class: feed ? "cj-post-texto cj-gd-x" : "cj-sub-carta cj-gd-x" }, ENL(p.texto)) : null;
       const { filas, sueltas } = P.partirDetalle(pseudo);
-      const hnd = filas.length ? h("dl", { class: "cj-hnd" }, ...filas.flatMap((f) => [h("dt", {}, f.k), h("dd", { class: f.vacio ? "vacio" : "" }, ENL(f.v))])) : null;
+      const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
-      const mas = hnd || extra ? h("details", { class: "cj-mas" }, h("summary", {}, "Ver más"), hnd, extra) : null;
+      const mas = PZ.lamina([hnd, extra], { compacta: !feed || !!c.metas, clave: `detalle-${p.id || k}` }); // con la foto de los objetivos encima, plegada del todo
       const medio = (p.medios || []).length ? medioDom({ medios: p.medios }, null).el : null;
       const toca = p.toca ? h("p", { class: "cj-gd-toca" }, `Solo la decides tú · ${p.toca}`) : null;
       const resp = h("div", { class: "cj-resp t-pregunta", role: "group", "aria-label": `Respuestas de la pregunta ${k + 1}` });
@@ -1133,16 +1138,12 @@
         const opciones = P.respuestasDe(c, k).filter((r) => r.id !== "otra");
         opciones.forEach((r, i) => {
           const on = st.elegidas[k].has(r.i);
-          const b = h("button", { class: `cj-op${r.rec ? " rec" : ""}${on ? " on" : ""}`, type: "button", "data-resp": r.id, "data-n": String(i + 1), "aria-pressed": String(on) },
-            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(i)),
-            h("span", { class: "cj-op-t" }, h("b", {}, r.label), r.rec ? h("span", { class: "cj-rec" }, "Recomendada") : null, r.efecto ? h("small", {}, r.efecto) : null));
+          const b = PZ.opcion({ letra: letra(i), label: r.label, efecto: r.efecto, rec: r.rec, marcada: on, attrs: { "data-resp": r.id, "data-n": String(i + 1), "aria-pressed": String(on) } });
           b.addEventListener("click", () => marcarGrupo(J, c, st, v, k, r));
           out.push(b);
         });
         if (st.otra[k]) {
-          const b = h("button", { class: "cj-op on", type: "button", "data-resp": "otra", "aria-pressed": "true" },
-            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(opciones.length)),
-            h("span", { class: "cj-op-t" }, h("b", {}, "Tu respuesta"), h("small", {}, `«${corto(st.otra[k], 80)}»`)));
+          const b = PZ.opcion({ letra: letra(opciones.length), label: "Tu respuesta", efecto: `«${corto(st.otra[k], 80)}»`, marcada: true, attrs: { "data-resp": "otra", "aria-pressed": "true" } });
           b.addEventListener("click", () => { st.paso = k; abrirOtra(J, c, st, v, true, v.repintarResp, false); });
           out.push(b);
         }
@@ -1273,7 +1274,7 @@
       // en un grupo no hay gestos de deslizar para contestar o descartar (el dedo es para pasar de pregunta) ni pista de gestos
       const pie = h("footer", { class: "cj-pie" }, h("div", { class: "cj-pie-fila" }, g.coment, vivo), g.boton, h("div", { class: "cj-acciones" }, J.btnTarde, J.btnMal, J.btnDescartar));
       v.el = h("article", { class: "cj-carta cj-grupo", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, g.carr.el), pie));
+        h("div", { class: "cj-interior" }, h("div", { class: "cj-cara" }, cab, etiquetas, metasDom(c), g.carr.el), pie));
       return v;
     }
     function grupoPostDom(F, c) {
@@ -1300,7 +1301,7 @@
       if (g.coment) g.coment.firstElementChild.replaceWith(trazo(BOCADILLO));
       const pie = h("footer", { class: "cj-post-pie" }, g.coment, vivo);
       v.el = h("article", { class: "cj-post cj-grupo abierto", style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "data-n": String(c.pasos.length), "aria-label": `${tipo.nombre}, ${c.pasos.length} preguntas: ${c.titulo}` },
-        cab, g.carr.el, g.boton, pie);
+        cab, metasDom(c), g.carr.el, g.boton, pie);
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
     }
@@ -1518,17 +1519,12 @@
         const opciones = rs.filter((r) => r.id !== "otra");
         opciones.forEach((r, k) => {
           const marcada = sel.has(r.i);
-          const b = h("button", { class: `cj-op${r.rec ? " rec" : ""}${marcada ? " on" : ""}${marcaVoz(J, c, k + 1) ? " voz-elegida" : ""}`, type: "button", "data-resp": r.id, "data-n": String(k + 1), "aria-pressed": multiPaso ? String(marcada) : null },
-            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(k)),
-            h("span", { class: "cj-op-t" }, h("b", {}, r.label), r.rec ? h("span", { class: "cj-rec" }, "Recomendada") : null,
-              r.efecto ? h("small", {}, r.efecto) : null));
+          const b = PZ.opcion({ letra: letra(k), label: r.label, efecto: r.efecto, rec: r.rec, marcada, clase: marcaVoz(J, c, k + 1) ? "voz-elegida" : "", attrs: { "data-resp": r.id, "data-n": String(k + 1), "aria-pressed": multiPaso ? String(marcada) : null } });
           b.addEventListener("click", () => elegir(J, c, st, v, r, b, multiPaso, repintar));
           out.push(b);
         });
         if (multiPaso && st.otra[paso]) {
-          const b = h("button", { class: "cj-op on", type: "button", "data-resp": "otra" },
-            h("span", { class: "cj-letra", "aria-hidden": "true" }, letra(opciones.length)),
-            h("span", { class: "cj-op-t" }, h("b", {}, "Tu respuesta"), h("small", {}, `«${corto(st.otra[paso], 80)}»`)));
+          const b = PZ.opcion({ letra: letra(opciones.length), label: "Tu respuesta", efecto: `«${corto(st.otra[paso], 80)}»`, marcada: true, attrs: { "data-resp": "otra", "aria-pressed": "true" } });
           b.addEventListener("click", () => abrirOtra(J, c, st, v, multiPaso, repintar, false));
           out.push(b);
         }
@@ -1551,7 +1547,7 @@
         b.addEventListener("click", () => responder(J, c, r, b));
         out.push(b);
       });
-      if (c.tipo === "sino" && rs.some((r) => r.rec)) out.unshift(h("p", { class: "cj-rec-linea" }, h("span", { class: "cj-rec" }, "Recomendada"), ` ${rs.find((r) => r.rec).label}`));
+      if (c.tipo === "sino" && rs.some((r) => r.rec)) out.unshift(h("p", { class: "cj-rec-linea" }, PZ.estrella(), ` ${rs.find((r) => r.rec).label}`));
       return out;
     }
 
