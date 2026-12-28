@@ -48,5 +48,6 @@ def test_consumo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, id
     finally:
         i18n.fijar("es")
     assert res["errores"] == [] and not res["desborda"]
+    assert res["focoPie"] == "SUMMARY"
     primero = {"es": "Por modelo", "en": "By model"}[idioma]
     assert len(res["graficos"]) == 5 and res["graficos"][0] == primero
