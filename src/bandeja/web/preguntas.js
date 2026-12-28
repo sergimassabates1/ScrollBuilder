@@ -353,7 +353,7 @@
   function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
     // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
-    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así quedan los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null);
+    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así están los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null);
     let foto = fotoDe(objetivos);
     const adjs = (id && ADJUNTOS.get(id)) || [];
     if (id) ADJUNTOS.set(id, adjs);
