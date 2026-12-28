@@ -40,7 +40,6 @@ REGLA = (
     "tienes una, `--recomendada` (el texto de esa opción). No es para tu propio trabajo."
 )
 OPCIONES = (2, 4)
-ELECCION_MAX = 300
 
 
 def _iso(d: datetime) -> str:
@@ -187,7 +186,7 @@ def _decision(pregunta: str, opciones: Sequence[str], recomendada: str) -> dict[
 
 def decidir(store: Store, tid: str, eleccion: str, *, if_version: int, ahora: datetime) -> Doc:
     """Cierra el recordatorio y guarda en la tarea lo que la persona decidió."""
-    eleccion = " ".join(str(eleccion or "").split())[:ELECCION_MAX]
+    eleccion = " ".join(str(eleccion or "").split())
     if not eleccion:
         raise ValueError(i18n.t("falta la decisión"))
     doc = store.get("tasks", tid)

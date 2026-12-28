@@ -234,6 +234,7 @@ def cerrar(
             "rehacer": i18n.t("A rehacer"),
         }[accion]
         if comentario:
+            cambios["veredicto"]["comentario"] = comentario  # entero: `ciclo.prompt_de` lo lee
             resumen = f"{resumen}: «{comentario}»"
         cambios["lastAction"] = {"at": at, "by": "yo", "summary": resumen[:400]}
         if accion == "aceptar" and t.get("status") != "done":

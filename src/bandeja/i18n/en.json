@@ -1592,6 +1592,7 @@
  "El usuario aún no ha elegido dónde corren sus demos.": "The user hasn't chosen where their demos run yet.",
  "El usuario descarta la pregunta «{0}»: ya no aplica. No es una decisión ni una respuesta, y no hace falta que contestes: apunta que quedó descartada y sigue con lo demás, o termina.": "The user discards the question “{0}”: it no longer applies. It's neither a decision nor an answer, and you don't need to reply: note that it was discarded and carry on with the rest, or finish.",
  "El usuario dice: «{0}».": "The user says: “{0}”.",
+ "El usuario la mandó rehacer y dijo: «{0}»": "The user sent it back to be redone and said: “{0}”",
  "El usuario lo descarta": "The user discards it",
  "El usuario respondió a {0} de {1}: «{2}». {3}": "The user answered {0} of {1}: “{2}”. {3}",
  "El usuario te devuelve la pregunta «{0}» sin decidir: no se entiende sin el contexto general (o es demasiado profunda para él). No es una decisión ni una respuesta. Resuélvela tú con tu criterio y apúntalo, o reformúlala con un resumen de una frase y el efecto de cada opción, y solo entonces vuelve a preguntarle.": "The user sends the question “{0}” back without deciding: it can't be understood without the wider context (or it's too deep for them). It's neither a decision nor an answer. Settle it with your own judgment and note it down, or rephrase it with a one-sentence summary and the effect of each option, and only then ask again.",

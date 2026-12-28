@@ -8,7 +8,7 @@ from typing import Any
 import casa
 import pytest
 
-from bandeja import mcp_bandeja, pedir_permiso
+from bandeja import mcp_bandeja, pedir_permiso, permisos_web
 from bandeja.config import Config
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.hilo import Pasos
@@ -1041,6 +1041,14 @@ def test_mensajes_para_el_modelo() -> None:
     assert pedir_permiso.mensaje_al_modelo(REGLA, "no") == (
         f"Permiso denegado para {REGLA}: busca otra vía o deja la tarea apuntada."
     )
+
+
+def test_responder_con_palabras_a_un_permiso_llega_entero(store: Store) -> None:
+    largo = "x" * 5000
+    permiso = {"herramienta": "Bash", "regla": REGLA}
+    nada: Any = None  # sin conceder no se miran ni la configuración ni las extensiones
+    texto = permisos_web.contestar(store, nada, nada, "s1", permiso, _resp(otra=largo), Path())
+    assert largo in texto
 
 
 def test_permiso_de_lee_los_pasos_guardados(store: Store) -> None:
