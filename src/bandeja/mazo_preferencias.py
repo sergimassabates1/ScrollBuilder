@@ -200,11 +200,11 @@ def _validas(body: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if "mira_pantalla" in body:
         if not isinstance(body["mira_pantalla"], bool):
-            raise ValueError("mira_pantalla debe ser verdadero o falso")
+            raise ValueError(i18n.t("mira_pantalla debe ser verdadero o falso"))
         out["mira_pantalla"] = body["mira_pantalla"]
     if "detalle" in body:
         if body["detalle"] not in DETALLES:
-            raise ValueError(f"detalle debe ser uno de {', '.join(DETALLES)}")
+            raise ValueError(i18n.t("detalle debe ser uno de {0}").format(", ".join(DETALLES)))
         out["detalle"] = body["detalle"]
     if "no_preguntar" in body:
         lista = body["no_preguntar"]
@@ -213,12 +213,12 @@ def _validas(body: dict[str, Any]) -> dict[str, Any]:
             or len(lista) > 40
             or not all(isinstance(x, str) and 0 < len(x) <= 60 for x in lista)
         ):
-            raise ValueError("no_preguntar debe ser una lista de tipos (texto)")
+            raise ValueError(i18n.t("no_preguntar debe ser una lista de tipos (texto)"))
         out["no_preguntar"] = sorted(set(lista))
     if "presupuesto_tarjetas" in body:
         p = body["presupuesto_tarjetas"]
         if p is not None and (not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= 50):
-            raise ValueError("presupuesto_tarjetas debe ser un número de 1 a 50 o null")
+            raise ValueError(i18n.t("presupuesto_tarjetas debe ser un número de 1 a 50 o null"))
         out["presupuesto_tarjetas"] = p
     return out
 
@@ -227,7 +227,7 @@ def guardar(store: Store, body: dict[str, Any], *, ahora: datetime) -> dict[str,
     """Lo cambiado desde la web: validado y sin apuntar en el historial (ese es el de la voz)."""
     cambios = _validas(body)
     if not cambios:
-        raise ValueError("no hay ninguna preferencia que cambiar")
+        raise ValueError(i18n.t("no hay ninguna preferencia que cambiar"))
     for _ in range(3):
         d = _doc(store)
         datos = {**(d["data"] if d else {}), **cambios, "at": ahora.isoformat()}
