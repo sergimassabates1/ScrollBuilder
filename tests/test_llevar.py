@@ -10,11 +10,11 @@ from navegador import CLAVE, USUARIO, RunnerFalso, config
 from starlette.testclient import TestClient
 from test_runner import FAKE, _llamadas
 
-from bandeja import llevar
+from bandeja import llevar, titulos
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.extensiones import GASTOS_SUELTOS
-from bandeja.runner import Runner
+from bandeja.runner import Runner, preguntar_contando
 from bandeja.store import Store
 
 
@@ -144,6 +144,18 @@ def test_un_intento_cortado_cuenta_en_el_consumo(
     assert gasto["tokens"] == {  # el del falso al empezar más el que se quedó a medias
         "claude-sonnet-5-5": {"input": 45, "output": 2, "cacheRead": 1000, "cacheWrite": 110}
     }
+
+
+def test_un_error_de_claude_sin_tokens_no_es_un_gasto(monkeypatch: pytest.MonkeyPatch) -> None:
+    mensaje = {"id": "m", "model": "<synthetic>", "usage": {"input_tokens": 0, "output_tokens": 0}}
+
+    async def falla(*_: Any, al_evento: Any, **__: Any) -> None:
+        al_evento({"type": "assistant", "message": mensaje})
+
+    monkeypatch.setattr(titulos, "preguntar", falla)
+    apuntado: list[Any] = []
+    asyncio.run(preguntar_contando(["claude", "-p"], b"", {}, 1, apuntado.append))
+    assert apuntado == []
 
 
 def test_resumir_va_sin_herramientas_y_espera_su_plaza(

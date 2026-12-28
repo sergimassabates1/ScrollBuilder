@@ -771,7 +771,8 @@ async def preguntar_contando(
     try:
         return await titulos.preguntar(argv, entrada, env, espera_s, medida=medida, al_evento=ver)
     finally:
-        if tokens := total or uso.tokens():
+        # Un error propio de Claude (el límite) trae un modelo `<synthetic>` a cero: no es un gasto.
+        if tokens := {m: t for m, t in (total or uso.tokens()).items() if any(t.values())}:
             apuntar(tokens)
 
 
