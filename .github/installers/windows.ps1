@@ -1,0 +1,69 @@
+# CI only: runs ScrollBuilder-Setup.exe on a Windows runner that already has Ubuntu and checks each step.
+$ErrorActionPreference = 'Continue'
+$env:WSL_UTF8 = '1'
+New-Item -ItemType Directory -Force proof | Out-Null
+$dir = "$env:LOCALAPPDATA\ScrollBuilder"
+$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scroll Builder.lnk"
+function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; "ok: $what" | Tee-Object -Append proof\steps.txt }
+function Shot($name) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+        [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+        $img.Save("$pwd\proof\$name.png")
+    } catch { "no screenshot: $_" }
+}
+function InUbuntu($cmd) { wsl.exe -d Ubuntu -u ci --exec bash -c $cmd }
+
+# Why the installer asks for the 64-bit PowerShell: the 32-bit one does not see wsl.exe.
+$seen = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "[bool](Get-Command wsl.exe -ErrorAction SilentlyContinue)"
+"32-bit PowerShell finds wsl.exe: $seen" | Tee-Object -Append proof\steps.txt
+
+Start-Process dist\ScrollBuilder-Setup.exe -ArgumentList '/S' -Wait
+Check (Test-Path "$dir\setup.ps1") 'files copied'
+Check (Test-Path $lnk) 'Start menu entry'
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+"shortcut: $($link.TargetPath)" | Tee-Object -Append proof\steps.txt
+Check (Test-Path $link.TargetPath) 'the shortcut points to a PowerShell that exists'
+
+$done = $false
+foreach ($i in 1..60) {
+    Start-Sleep 10
+    InUbuntu 'test -x "$HOME/.local/bin/bandeja"'
+    if ($LASTEXITCODE -eq 0) { $done = $true; break }
+}
+Start-Sleep 15
+Shot '1-installer'
+Copy-Item "$dir\setup.log" proof\setup-first.log -ErrorAction SilentlyContinue
+Check $done 'the .exe alone installed Scroll Builder inside Ubuntu'
+
+# The username and password are typed by the person in that window; here they are given by hand.
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*setup.ps1*' |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+wsl.exe --terminate Ubuntu
+Start-Sleep 5
+wsl.exe -d Ubuntu -u root --exec loginctl enable-linger ci
+$window = Start-Process wsl.exe -ArgumentList '-d', 'Ubuntu' -PassThru   # keeps Ubuntu awake
+InUbuntu "sleep 5; export XDG_RUNTIME_DIR=/run/user/`$(id -u) PATH=`$HOME/.local/bin:`$PATH; printf '%s\n' 'contraseña-de-prueba-1' | bandeja init --no-interactivo --usuario ci --password-stdin --no-abrir"
+Check ($LASTEXITCODE -eq 0) 'account created'
+
+# Second click, from the Start menu: it opens the app.
+Start-Process $lnk
+Start-Sleep 30
+Shot '2-second-click'
+$code = curl.exe -s -o NUL -w '%{http_code}' --max-time 10 http://127.0.0.1:8790/
+Check ($code -match '^[23]') "the app answers in Windows (HTTP $code)"
+Copy-Item "$dir\setup.log" proof\setup-second.log -ErrorAction SilentlyContinue
+Check (Select-String -Quiet -Path proof\setup-second.log -Pattern 'already running') 'the second click only opens it'
+Start-Process msedge.exe -ArgumentList '--start-maximized', '--no-first-run', 'http://127.0.0.1:8790/'
+Start-Sleep 15
+Shot '3-browser'
+
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*setup.ps1*' |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+Check (-not (Test-Path $lnk)) 'uninstall removes the Start menu entry'
+InUbuntu 'test -x "$HOME/.local/bin/bandeja"'
+Check ($LASTEXITCODE -eq 0) 'uninstall leaves Ubuntu and the data'
+Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue

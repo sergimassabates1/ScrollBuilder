@@ -3,19 +3,42 @@
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'   # without it, `wsl -l` answers in UTF-16 and nothing matches
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$url = 'http://127.0.0.1:8790'
+# What this script says, to read it back if something fails. What is typed inside Ubuntu (user,
+# password, sign in) goes straight to the window and is not written here.
+try { Start-Transcript -Path (Join-Path $here 'setup.log') -Force | Out-Null } catch { }
 
 function Pause-Exit($text) {
     Write-Host "`n$text"
     Read-Host 'Press Enter to close this window' | Out-Null
     exit
 }
+# Never let the window vanish with the error in it.
+trap { Pause-Exit "Something went wrong: $_`nNothing is broken: open Scroll Builder again to continue." }
 
-$distros = @()
-try { $distros = @(wsl.exe -l -q) } catch { }
+# The name of the installed Ubuntu ("Ubuntu", "Ubuntu-24.04"...), or nothing.
+function Get-Ubuntu {
+    try { $all = @(wsl.exe -l -q) } catch { return }
+    if ($LASTEXITCODE -ne 0) { return }
+    $all | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^Ubuntu' } | Sort-Object | Select-Object -First 1
+}
 
-if (-not ($distros -match '^Ubuntu')) {
+$code = ''
+try { $code = "$(curl.exe -s -o NUL -w '%{http_code}' --max-time 3 $url)" } catch { }
+if ($code -match '^[23]') {
+    Write-Host 'Scroll Builder is already running: opening it.'
+    Start-Process $url
+    exit
+}
+
+$distro = Get-Ubuntu
+if (-not $distro) {
     Write-Host 'Windows needs Ubuntu (Linux inside Windows). Say Yes when Windows asks for permission.'
+    Write-Host 'If Ubuntu asks for a username and a password, make them up and then type: exit'
     Start-Process wsl.exe -ArgumentList '--install', '-d', 'Ubuntu' -Verb RunAs -Wait
+    $distro = Get-Ubuntu
+}
+if (-not $distro) {
     # Continue by itself after the restart.
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' 'ScrollBuilderSetup' `
         "powershell.exe -ExecutionPolicy Bypass -File `"$here\setup.ps1`""
@@ -23,16 +46,18 @@ if (-not ($distros -match '^Ubuntu')) {
 }
 
 # A new Ubuntu has no user yet: its own first run asks for one.
-$user = (wsl.exe -d Ubuntu -- whoami)
+$user = (wsl.exe -d $distro -- whoami)
 if ($LASTEXITCODE -ne 0 -or $user -eq 'root') {
     Write-Host 'Ubuntu will ask you to make up a username and a password. Then type: exit'
-    wsl.exe -d Ubuntu
+    wsl.exe -d $distro
 }
 
-$inside = (wsl.exe -d Ubuntu -- wslpath -a ($here -replace '\\', '/'))
+$inside = (wsl.exe -d $distro -- wslpath -a ($here -replace '\\', '/'))
+$inside = $inside -replace "'", "'\''"   # a Windows user called O'Brien
 # tr: files that travelled through Windows may carry CRLF, which sh does not accept.
-wsl.exe -d Ubuntu -- bash -lc "mkdir -p ~/.cache/scrollbuilder && for f in setup.sh install.sh; do tr -d '\r' < '$inside/'`$f > ~/.cache/scrollbuilder/`$f; done && sh ~/.cache/scrollbuilder/setup.sh ~/.cache/scrollbuilder"
+Write-Host "Setting up Scroll Builder inside $distro..."
+wsl.exe -d $distro -- bash -lc "mkdir -p ~/.cache/scrollbuilder && for f in setup.sh install.sh; do tr -d '\r' < '$inside/'`$f > ~/.cache/scrollbuilder/`$f; done && sh ~/.cache/scrollbuilder/setup.sh ~/.cache/scrollbuilder"
 if ($LASTEXITCODE -ne 0) { Pause-Exit 'The setup did not finish.' }
 
-Start-Process 'http://127.0.0.1:8790'
+Start-Process $url
 Pause-Exit 'Scroll Builder is ready in your browser.'
