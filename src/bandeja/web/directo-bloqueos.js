@@ -1,12 +1,12 @@
 "use strict";
 // «Automode» (En directo, arriba del todo): encendido (la IA crea y empieza tareas sola), apagado suave (no
 // empieza ninguna más; lo que corre termina) y apagado total (para cualquier tarea, también las revisiones).
-// El bloqueo por proyecto va debajo del mando. Datos de `GET /api/directo/mandos` (`apagado`, `bloqueos`); escribe con
+// Pausar un proyecto se hace desde «El hilo» (directo-hilo.js) con `SBN_BLOQUEOS`. Datos de `GET /api/directo/mandos` (`apagado`, `bloqueos`); escribe con
 // `POST /api/directo/apagado` `{modo}` y `PUT /api/directo/bloqueos` `{scopes}`. Los nombres se pintan con textContent.
 (function () {
   const { api, h, avisoBreve } = BandejaExt;
   const dentro = () => !window.SBN || typeof window.SBN.dentro !== "function" || window.SBN.dentro();
-  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, proy: null, pide: null, guardando: false, abierto: false, boton: null };
+  const S = { crea: false, modo: "encendido", scopes: new Set(), proyectos: [], nodo: null, pide: null, guardando: false, abierto: false, boton: null };
 
   const MODOS = [
     { id: "encendido", texto: "Encendido", ayuda: "Las tareas listas empiezan solas.", ayudaCrea: "Se crean y empiezan tareas solas." },
@@ -85,23 +85,8 @@
         b.addEventListener("click", () => ponerModo(m.id));
         return b;
       }));
-    const bloqueados = S.proyectos.filter((p) => S.scopes.has(p.id)).length; // lo bloqueado que no se pinta no resta
-    const activos = S.proyectos.length - bloqueados;
-    const bloqTodo = S.modo !== "encendido";
-    const chips = S.proyectos.map((p) => {
-      const off = bloqTodo || S.scopes.has(p.id);
-      const b = h("button", { class: `dx-ap-p${off ? " off" : ""}`, type: "button", "aria-pressed": String(!off), disabled: bloqTodo || null,
-        title: bloqTodo ? "Bloqueado porque las tareas están apagadas" : off ? `Activar ${p.nombre || p.id}` : `Bloquear ${p.nombre || p.id}` },
-        h("i", { "aria-hidden": "true" }), p.nombre || p.id);
-      b.addEventListener("click", () => alternarProyecto(p.id));
-      return b;
-    });
-    const resumen = bloqTodo ? "pausados por el Automode" : bloqueados ? `${activos} de ${S.proyectos.length} activos` : "todos activos";
-    if (!S.proy) S.proy = h("div", { class: "dx-ap-proy" });
-    S.proy.classList.toggle("hay", !!bloqueados && !bloqTodo);
-    S.proy.replaceChildren(h("span", { class: "dxc-t" }, "Proyectos"), h("span", { class: "dx-ap-res" }, resumen), h("div", { class: "dx-ap-chips" }, ...chips));
     S.nodo.replaceChildren(h("div", { class: `dx-ap m-${S.modo}`, "aria-label": "Automode: tareas automáticas" },
-      h("span", { class: "dx-ap-t" }, "Automode"), h("p", { class: "dx-ap-n", role: "status" }, (S.crea && actual.ayudaCrea) || actual.ayuda), seg, S.proy));
+      h("span", { class: "dx-ap-t" }, "Automode"), h("p", { class: "dx-ap-n", role: "status" }, (S.crea && actual.ayudaCrea) || actual.ayuda), seg));
     if (window.SBN_HILO) window.SBN_HILO.pintar();
   }
   // Con «El hilo» a la vista (directo-hilo.js), el mando va plegado en su esquina: un punto de estado que lo abre.

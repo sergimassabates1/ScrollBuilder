@@ -1,4 +1,4 @@
-"""El relanzado del `macos` del CI que se queda sin máquina (`.github/scripts/reintentar_macos.py`)."""
+"""El relanzado del `macos` que se queda sin máquina (`.github/scripts/reintentar_macos.py`)."""
 
 import importlib.util
 from pathlib import Path
@@ -50,6 +50,12 @@ def test_relanza_hasta_que_sale() -> None:
     api = ApiFalsa(["failure", "failure", "success"], [_trabajo()])
     assert _vigilar(api) == "nada que relanzar: success"
     assert api.relanzados == 2
+
+
+def test_relanza_tambien_si_la_ejecucion_sale_cancelada() -> None:
+    api = ApiFalsa(["cancelled", "success"], [_trabajo()])
+    assert _vigilar(api) == "nada que relanzar: success"
+    assert api.relanzados == 1
 
 
 def test_se_rinde_a_los_cuatro_intentos() -> None:

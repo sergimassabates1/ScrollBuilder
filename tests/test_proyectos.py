@@ -363,3 +363,40 @@ def test_una_carpeta_sin_permiso_de_lectura_no_se_anade(casa: Path) -> None:
     finally:
         cerrada.chmod(0o700)
     assert cfg.scopes == {}
+
+
+def test_las_carpetas_que_se_enseñan_respetan_las_protegidas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si al elegir pulsando se ve, se abre, se elige o se crea dentro de una carpeta protegida,
+    oculta, de fuera de la personal o de la bandeja, las guardas de las sesiones no valen."""
+    casa = tmp_path / "casa"
+    for rel in ("web", "docs/privado", "docs/notas", "secreto/dentro", ".oculta", "Library"):
+        (casa / rel).mkdir(parents=True)
+    (tmp_path / "fuera").mkdir()
+    (casa / "atajo").symlink_to(tmp_path / "fuera")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: casa))
+    cfg = Config(rutas_protegidas=[f"/{casa}/secreto/**", f"/{casa}/docs/privado/**"])
+    cfg.data_dir = casa / "datos"
+    cfg.data_dir.mkdir()
+
+    lista = proyectos.listar(cfg, None)
+    assert {c["nombre"]: c["elegible"] for c in lista["carpetas"]} == {"docs": False, "web": True}
+    assert lista["arriba"] is None and not lista["elegible"]
+    dentro = proyectos.listar(cfg, str(casa / "docs"))
+    assert [c["nombre"] for c in dentro["carpetas"]] == ["notas"]
+    for mala in ("secreto", "secreto/dentro", "docs/privado", ".oculta", "datos", "atajo", ".."):
+        with pytest.raises(ValueError):
+            proyectos.listar(cfg, str(casa / mala))
+        with pytest.raises(ValueError):
+            proyectos.crear_carpeta(cfg, str(casa / mala), "nueva")
+    for nombre in ("secreto2/../x", "../x", ".x", "a*", "", "x" * 61, "web"):
+        with pytest.raises(ValueError):
+            proyectos.crear_carpeta(cfg, None, nombre)
+    nueva = proyectos.crear_carpeta(cfg, str(casa / "docs"), "  sock   shop ")
+    assert nueva == casa / "docs" / "sock shop" and nueva.is_dir()
+    assert not (casa / "docs" / "privado" / "nueva").exists()
+    cfg.rutas_protegidas.append(f"/{casa}/reservada/**")
+    with pytest.raises(ValueError):
+        proyectos.crear_carpeta(cfg, None, "reservada")
+    assert not (casa / "reservada").exists()

@@ -19,7 +19,7 @@ from bandeja.store import DELETE, Store, VersionConflict
 MARCA = "deConfig"
 # Lo que pone esta copia, y lo que ponía antes de ella guardar la identidad desde Ajustes.
 _PUESTO = {"name", "color", MARCA, "fuera"}
-_DE_AJUSTES = {"name", "identidad", "lastAction"}
+_DE_AJUSTES = {"name", "identidad", "origen", "tipo", "unidoA", "lastAction"}
 
 
 def _intacta(datos: dict[str, object]) -> bool:

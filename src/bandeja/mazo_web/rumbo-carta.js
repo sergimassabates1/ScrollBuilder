@@ -32,11 +32,12 @@
     }
 
     function fila(p) {
-      const metas = p.objetivos.map((o) => (o.total ? `${o.titulo} (${o.hechas} de ${o.total})` : o.titulo));
       const esperan = p.esperan.length;
       const espera = esperan === 0 ? "" : esperan === 1 ? `Espera tu respuesta: ${p.espera}` : `${esperan} esperan tu respuesta; la primera: ${p.espera}`;
-      return { k: p.nombre, v: [metas.length ? metas.join(" · ") : "Sin objetivos", espera].filter(Boolean).join(". ") };
+      return { k: p.nombre, v: [p.objetivos.length ? "" : "Sin objetivos", espera].filter(Boolean).join(". ") };
     }
+    // Los objetivos van en la foto común a todas las tarjetas (`metas`), no en frases
+    const metas = (it) => ({ proyectos: it.proyectos.map((p) => ({ id: p.id, nombre: p.nombre, metas: p.objetivos.map((o) => ({ ...o, estado: "activo" })) })) });
 
     const lista = (tareas, desde) => tareas.map((t, i) => `${desde + i}. ${corto(t.titulo, 60)} (${t.proyecto})`).join("\n"); // una por línea
 
@@ -67,7 +68,8 @@
         titulo: "Cómo van tus proyectos",
         // Plegada se ven dos líneas: lo que espera respuesta, después la cola y el dato de uso al final
         texto: [esperando(it), frase(it), it.otras.length ? "Si pones otra antes, las demás urgentes de ese proyecto bajan a alta." : "", suscripcion(it)].filter(Boolean).join(" "),
-        filas: [...plan(it.plan), ...it.proyectos.map(fila)],
+        filas: [...plan(it.plan), ...it.proyectos.map(fila).filter((f) => f.v)],
+        metas: metas(it),
         detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null,
       }),
       respuestasDe: (c) => [{ id: "visto", label: "Visto", primaria: true }, ...c.dato.otras.map((t) => ({ id: `primero:${t.id}`, label: `Poner antes «${corto(t.titulo, 24)}»` }))],

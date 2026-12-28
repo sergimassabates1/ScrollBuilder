@@ -1,15 +1,21 @@
 # Primer uso, proyectos y móvil
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](primer-uso.en.md)
 
 ## Empezar en el móvil
 
-En la página `start` de la web eliges usuario, idioma y hasta tres proyectos, y creas las cuentas que te falten (Claude,
-GitHub, Tailscale). Al final lo guardas con tu cuenta (30 días) o, sin cuenta, te mandas un enlace. **Scroll Builder no funciona hasta hacer la otra mitad en el
-ordenador:** entra allí con la misma cuenta o abre el enlace, copia la orden (`… | sh -s -- --setup=CÓDIGO`) y pon la
-contraseña. Si dices que sí, crea una carpeta por proyecto en `~/scrollbuilder` (con `--password-stdin` no pregunta: las crea); una que ya tenga
-ficheros no se toca. Después, [conecta el móvil](#conectar-un-móvil). El código lleva solo esos datos,
-sin cifrar: no escribas ahí nada secreto.
+En `https://scrollbuilder.dev/start/` (cuando esté publicada la versión nueva de `/start`) eliges tu usuario, el
+idioma y tu preferencia de IA (Claude, Gemini o Codex), con la marca de Scroll Builder. **No pide proyectos, GitHub ni Tailscale y nunca pide claves de IA.** Al terminar creas
+tu cuenta (o entras con ella) y vas **directamente a la app de tu cuenta, aunque no tengas ordenador**: allí ves tu
+correo y lo que falta para que trabajen agentes (conectar un proveedor de IA y elegir/conectar un destino para los
+documentos, además de un equipo donde ejecutarse). Puedes dejar guardadas esas preferencias sin que se conecten solas.
+
+Si prefieres instalar en un ordenador desde el principio, el último paso del móvil tiene una opción plegable para
+compartir o copiar un enlace para el ordenador. Abre `scrollbuilder.dev/start/#pc=CÓDIGO`, con la orden
+`… | sh -s -- --setup=CÓDIGO`, que trae tu usuario y tu idioma y **no crea proyectos**. Nunca lleva contraseñas.
+Para usar Claude Code completo, inicia sesión en Claude en ese ordenador; Codex cubre conversación y resumen en
+esta beta y Gemini necesita configuración aparte (la app lo recuerda). Después, desde Ajustes → Cuenta puedes
+[vincular ese equipo](cuentas.md#vincular-tu-equipo). Los enlaces antiguos que guardaban proyectos solo los ofrecen con tu confirmación.
 
 ## Primer uso y proyectos
 
@@ -18,7 +24,7 @@ sin cifrar: no escribas ahí nada secreto.
 En una instalación sin proyectos ni conversaciones, lo primero que sale es la bienvenida:
 
 1. **Lo que ya tienes**: al abrirse busca sola tus agentes (Claude Code, Codex…) y tus proyectos: tus repos git y las carpetas donde has usado Claude Code o Codex (de ese historial solo la carpeta y la fecha). La búsqueda se hace en tu ordenador y sus resultados no se envían a nadie más. Sin Claude Code, o sin su sesión iniciada, te dice qué hacer; puedes seguir sin él, pero no hay objetivos, y la marca sale solo si tu proyecto ya la tiene (logo, colores o letra).
-2. **Selecciona 1 proyecto** de la lista, o escribe la ruta en **Otra carpeta…**.
+2. **Selecciona 1 proyecto** de la lista. Con **Otra carpeta o una nueva…** (o directamente, si no se encuentra ninguno) ves las carpetas de tu carpeta personal y eliges una pulsando, creas una con **Crear una carpeta nueva** o escribes la ruta.
 3. **El permiso**: qué se envía a Claude, con tu cuenta, y **Analizar**. Gasta de tu plan, cuenta en el consumo de ese proyecto y no cambia nada en él.
 4. **Tu marca**: logo, nombre, colores y qué es. Si no tiene, Claude te propone una.
 5. **Tres objetivos**. Desmarca o cambia los que quieras y acepta.
@@ -35,7 +41,7 @@ Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos]
 Para volver a verla, añade `?guia` al final de la dirección de Scroll Builder.
 
 Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
-añade desde esa guía o desde **Nueva conversación → Añadir proyecto…**: Scroll Builder propone los
+añade desde esa guía o desde **Nueva conversación → + (Nuevo proyecto)**, sobre la caja de texto: Scroll Builder propone los
 repos git de tu carpeta personal (hasta 4 niveles) y con **Otra carpeta…** escribes la ruta de
 cualquier otra (no hace falta git). Queda disponible al momento y se guarda como una tabla
 `[proyectos.<id>]` al final de tu `config.toml`, sin tocar lo demás. No se puede añadir la raíz, tu

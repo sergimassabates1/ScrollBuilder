@@ -62,6 +62,10 @@ const CLAVE = "una-contraseña-larga";
   if (await abrirFuera.count()) await abrirFuera.click();
   await pc.waitForSelector("text=Tu servicio de cuentas no abre túneles");
   await foto(pc, "5-ajustes-vinculada");
+  // De serie basta la cuenta: se enciende la contraseña para ver también esa pantalla.
+  r.pideDeSerie = await pc.locator("#cta-pass").isChecked();
+  await pc.click('label[for="cta-pass"]');
+  await pc.waitForSelector("text=Una sola vez por dispositivo");
 
   // 2. En un móvil nuevo: botón, código, contraseña una vez.
   const movil = await nuevo(390, 844, true);

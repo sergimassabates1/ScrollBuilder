@@ -1,6 +1,6 @@
 # Reportes y objetivos
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](reportes-y-objetivos.en.md)
 
 Vienen en las instalaciones nuevas. Si la tenías de antes, añade a `extensiones` de
 `~/.config/bandeja/config.toml` y reinicia:
@@ -52,6 +52,9 @@ contando las de todo lo que cuelga de él. Arriba sale lo que toca ahora y lo qu
   antes va otra cosa. Nada se aparta solo. Vuelve a los 14 días, con «Verla ya» o, si su tarea tiene
   fecha, 72 horas antes. No sale en permisos, en lo que la pregunta o su tarea marcan como legal ni
   con la fecha a menos de 72 horas; una pregunta legal sin marcar sí se puede apartar.
+- **Tareas de un objetivo que ya no sigue:** las tareas automáticas no arrancan las de un objetivo
+  abandonado o sustituido, ni las de lo que cuelga de él, y dicen cuál es. Para que arranquen,
+  cuélgalas de otro objetivo desde su ficha. Un objetivo propuesto no las para.
 - **Terminal:** `bandeja objetivos arbol --scope <proyecto>`, `validar` y
   `cambiar --id <id> --data '{…}' --by <rol> --motivo <por qué> --origen <de dónde>`. Cada cambio
   queda en el historial del objetivo.

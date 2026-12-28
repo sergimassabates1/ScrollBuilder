@@ -293,10 +293,12 @@ def servir_prueba(puerto: int, *, abrir: bool = True) -> int:
     i18n.fijar("en")
     ruta = ruta_config()
     instalar.crear_config(ruta, puerto, "en")
-    # Sin demos: una demo es un servicio aparte (systemd, SSH) que sobreviviría al borrado.
+    # Sin demos ni cuentas: una demo es un servicio aparte que sobreviviría al borrado,
+    # y vincular en la prueba dejaría el equipo dado de alta o su cookie de un año.
     texto = ruta.read_text(encoding="utf-8").replace('  "bandeja.demos_ext:extension",\n', "")
+    extra = f'\ncookie = "{COOKIE}"\naviso_fijo = {json.dumps(AVISO, ensure_ascii=False)}\n'
     ruta.write_text(
-        f'{texto}\ncookie = "{COOKIE}"\naviso_fijo = {json.dumps(AVISO, ensure_ascii=False)}\n',
+        f'cuentas_url = ""\n{texto}{extra}',
         encoding="utf-8",
     )
     cfg = cargar_config(ruta)
