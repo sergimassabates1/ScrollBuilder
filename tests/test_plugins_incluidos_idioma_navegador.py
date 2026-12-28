@@ -28,6 +28,9 @@ INGLES = re.compile(
     r"remove)\b",
     re.IGNORECASE,
 )
+# El último segundo de un domingo (UTC). Las dos pasadas guardan el foco de «esta semana»: con el reloj
+# de verdad, si la medianoche caía entre una y otra guardaban semanas distintas.
+RELOJ = "2026-12-27T23:59:59Z"
 
 
 def _recorrer(tmp_path: Path, idioma: str) -> tuple[dict[str, list[str]], dict[str, Any]]:
@@ -47,7 +50,7 @@ def _recorrer(tmp_path: Path, idioma: str) -> tuple[dict[str, list[str]], dict[s
             url,
             carpeta_capturas(tmp_path),
             timeout=150,
-            extra=[idioma],
+            extra=[idioma, RELOJ],
         )
     assert res["errores"] == []
     return res["vistas"], p.datos("lanza-tu-marca")
@@ -73,4 +76,5 @@ def test_pantallas_de_los_incluidos(tmp_path: Path) -> None:
     assert _sin_momentos(guardado_en) == _sin_momentos(guardado_es)
     guardado = json.dumps(guardado_en, ensure_ascii=False)
     # Se llegó a guardar lo que se quería comprobar: la voz como lista y el foco de cada periodo.
-    assert '["uno", "dos"]' in guardado and '"semana-' in guardado and '"mes-' in guardado
+    assert '["uno", "dos"]' in guardado
+    assert '"semana-2026-12-21"' in guardado and '"mes-2026-12"' in guardado
