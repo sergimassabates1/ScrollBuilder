@@ -7,7 +7,7 @@ from typing import Any
 from navegador import CLAVE, USUARIO, WEB, RunnerFalso, config
 from starlette.testclient import TestClient
 
-from bandeja import objetivos_ext, proyectos_estado
+from bandeja import objetivos_ext, objetivos_vista
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.extensiones import Registro
@@ -50,7 +50,7 @@ def test_parado_solo_cuando_nada_se_mueve(tmp_path: Path) -> None:
     _pregunta(store, "pregunta")
     proyectos = {s: s.title() for s in (*con_meta, "sin")}
 
-    r = proyectos_estado.resumen(store, proyectos, AHORA)
+    r = objetivos_vista.como_van(store, proyectos, AHORA)
     estados = {p["id"]: p["estado"] for p in r["proyectos"]}
     assert estados == {
         "ayer": "avanza",
@@ -62,7 +62,7 @@ def test_parado_solo_cuando_nada_se_mueve(tmp_path: Path) -> None:
         "sin": None,
     }
     assert r["hayParados"] is True
-    assert proyectos_estado.resumen(store, {}, AHORA) == {
+    assert objetivos_vista.como_van(store, {}, AHORA) == {
         "proyectos": [],
         "resumen": [],
         "hayParados": False,
@@ -76,7 +76,7 @@ def test_de_ocho_proyectos_salen_tres_con_los_parados_delante(tmp_path: Path) ->
     for i, scope in enumerate(proyectos):
         _objetivo(store, scope)
         _tarea(store, f"T-{i}", scope, "done", doneAt=_hace(20 if i in (5, 7) else 1))
-    r = proyectos_estado.resumen(store, proyectos, AHORA)
+    r = objetivos_vista.como_van(store, proyectos, AHORA)
     assert r["resumen"] == ["p5", "p7", "p0"]
     assert [p["id"] for p in r["proyectos"]] == list(proyectos)  # la vista guarda su orden
 

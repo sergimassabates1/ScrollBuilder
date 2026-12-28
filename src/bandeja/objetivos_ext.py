@@ -7,7 +7,7 @@ la carta «Nuevo objetivo» y «Aún no toca».
 - `PATCH /api/arbol/{id}` `{if_version, title?, due?, status?}`: renombra, fecha, logrado o
   abandonado.
 - `GET  /api/proyectos-estado`: objetivo, pasos y estado de cada proyecto y `hayParados`
-  (`proyectos_estado.py`), para la vista «Proyectos», «Tus proyectos» y la barra.
+  (`objetivos_vista.py`), para la vista «Proyectos», «Tus proyectos» y la barra.
 - `PUT  /api/arbol-tarea/{id}` `{goal}`: cuelga la tarea (`null`: la suelta).
 - `/api/mazo/aun-no`, `/aun-no/deshacer` y `/ya` (`objetivos_momento.py`).
 
@@ -34,14 +34,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import (
-    i18n,
-    objetivos,
-    objetivos_foto,
-    objetivos_momento,
-    objetivos_vista,
-    proyectos_estado,
-)
+from bandeja import i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
 from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
 from bandeja.store import Store
@@ -122,7 +115,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     @protegido(False)
     async def estado_proyectos(request: Request) -> Response:
         nombres = {sid: s.name for sid, s in n.cfg.scopes.items()}
-        datos = proyectos_estado.resumen(n.store, nombres, ahora())
+        datos = objetivos_vista.como_van(n.store, nombres, ahora())
         return JSONResponse({**datos, "editable": propia})
 
     vista = [*vista, Route("/api/proyectos-estado", estado_proyectos)]
