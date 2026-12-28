@@ -5037,6 +5037,8 @@
  "el núcleo se para": "the core is stopping",
  "el objetivo necesita un título de hasta {0} caracteres": "the goal needs a title of up to {0} characters",
  "el objetivo {0} es de otro proyecto": "goal {0} belongs to another project",
+ "el objetivo «{1}» está abandonado": "the goal “{1}” was dropped",
+ "el objetivo «{1}» se sustituyó por otro": "the goal “{1}” was replaced by another",
  "el oído de la GPU falla (%s): este pase va por Whisper": "the GPU listener fails (%s): this pass goes through Whisper",
  "el oído de la GPU no arrancó hace poco: se espera para reintentar": "the GPU listener failed to start recently: waiting before retrying",
  "el oído no contesta": "the listener isn’t responding",
