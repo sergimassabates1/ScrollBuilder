@@ -3,13 +3,14 @@ import itertools
 import json
 import os
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from bandeja import hilo, i18n
-from bandeja.bandeja import preguntas_chat
+from bandeja.bandeja import items, preguntas_chat
 from bandeja.bases import VIDA_S, Bases
 from bandeja.config import Config
 from bandeja.extensiones import Extension, PaqueteClaude, Registro
@@ -1468,6 +1469,65 @@ def test_run_que_acaba_pidiendo_un_paso_en_el_pc_lo_deja_en_el_feed(
     (carta,) = preguntas_chat(store, None)
     assert carta["bloqueoPc"] is True
     assert carta["questions"][0]["pasos"] == [{"comando": "gh auth login"}]
+
+
+def test_un_mensaje_que_pide_un_paso_y_pregunta_deja_las_dos_cartas(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si el paso tapa la pregunta, el usuario no sabe que Claude espera su decisión."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL",
+        "Pega esto en tu terminal:\n\n```bash\nmake demo\n```\n\n¿Publico ya la versión nueva?",
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    assert sorted(c["bloqueoPc"] for c in preguntas_chat(store, None)) == [False, True]
+
+
+@pytest.mark.parametrize("primero", ["hecho", "ajustar"])
+def test_resolver_la_imagen_o_el_paso_no_quita_la_otra_carta(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    primero: str,
+) -> None:
+    """Si contestar una carta borra la otra, el paso se queda sin hacer o la imagen sin ver."""
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_FINAL", "Pega esto en tu terminal:\n\n```bash\ngh auth login\n```"
+    )
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+    asyncio.run(_correr(runner, sid, "hola"))
+    (d,) = store.query("runs", [("session", "==", sid)])
+    ficha = {"clase": "imagen", "id": "a" * 32, "titulo": "Web", "para": "mirar"}
+    pasos = [{"type": "tool", "id": "m", "visual": ficha}, *d["data"]["steps"]]
+    store.update("runs", d["id"], {"steps": pasos}, d["version"])
+
+    def cartas() -> tuple[int, int]:
+        b = items(store, None, datetime.now(UTC))
+        assert all(c["visuales"] == [] for c in b["preguntas_chat"])
+        return len(b["preguntas_chat"]), len(b["visuales_por_juzgar"])
+
+    assert cartas() == (1, 1)
+    (carta,) = preguntas_chat(store, None)
+    monkeypatch.setenv("FAKE_CLAUDE_FINAL", "Vale.")
+    como = {"responde_a": carta["id"]} if primero == "hecho" else {"deja_pendientes": True}
+
+    async def contestar() -> None:
+        await runner.wait(await runner.start(sid, "Vale", **como))  # type: ignore[arg-type]
+        if primero == "ajustar":
+            store.set("veredictos", "a" * 32, {"session": sid, "tipo": "ajustar"}, None)
+
+    asyncio.run(contestar())
+    # «Ajustar» ya juzga la imagen: lo que queda es el paso
+    assert cartas() == ((0, 1) if primero == "hecho" else (1, 0))
 
 
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(

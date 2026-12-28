@@ -74,6 +74,7 @@ from bandeja.acumulado import sumar as _sumar
 from bandeja.adjuntos import Adjuntos, bloque
 from bandeja.bases import Bases
 from bandeja.bloqueo_pc import NOMBRE_COMPLETO as BLOQUEO_PC
+from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.config import Config, carpetas_reales, guardar_efectiva, modelo_para
 from bandeja.contexto import Contexto
 from bandeja.entorno import quitar_claves_api, scrubbed_env
@@ -81,9 +82,12 @@ from bandeja.esperas import (
     ORIGENES_SOLA,
     PENDIENTES_MAX,
     ids_pendientes,
+    no_cierra,
     origen_de,
+    paso_de_pregunta,
     pendiente_de,
     pendiente_sin,
+    run_de_bandeja,
 )
 from bandeja.extensiones import (
     GASTOS_SUELTOS,
@@ -957,7 +961,7 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
     }
     if run.get("skillsPlugins"):
         ev["skillsPlugins"] = run["skillsPlugins"]
-    if run.get("origen") in ORIGENES_SOLA:  # no cierra las tarjetas sin contestar
+    if no_cierra(run):  # no cierra las tarjetas sin contestar
         ev["sola"] = True
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
@@ -1673,8 +1677,7 @@ class Runner:
             posteriores = [
                 d["data"]
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
-                if str(d["data"].get("createdAt") or "") > creado
-                and d["data"].get("origen") not in ORIGENES_SOLA
+                if str(d["data"].get("createdAt") or "") > creado and not no_cierra(d["data"])
             ]
             sesion = self.store.get("sessions", session_id)
             if sesion is None or any(not d.get("respondeA") for d in posteriores):
@@ -1742,12 +1745,14 @@ class Runner:
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
         tambien_responde_a: list[str] | None = None,
+        deja_pendientes: bool = False,
     ) -> str:
         """Encola `prompt`; `display` es lo que verá el usuario en el chat (si no, el prompt).
 
         `responde_a` es el `tool_use_id` de la pregunta con botones que contesta este mensaje, y
         `respuestas` lo que eligió (para marcar la tarjeta como respondida).
         `tambien_responde_a`: las demás preguntas de un grupo que este mensaje cierra.
+        `deja_pendientes`: este mensaje no contesta a ninguna ni las cierra.
 
         `adjuntos` (de `Adjuntos.resolver`) van al final del prompt con su ruta, solo en lo que
         recibe `claude`: el run guarda el prompt y los adjuntos sin las rutas del PC.
@@ -1764,6 +1769,8 @@ class Runner:
         rid = str(uuid.uuid4())
         entrada = prompt + self._pistas(sesion_doc["data"], prompt) + bloque(adjuntos or [])
         vivo = self._en_vivo(session_id, prompt, origen)
+        # Hacer un paso en el PC no deja atrás lo que enseñó su turno: la Bandeja lo sigue mirando
+        tras = self._run_del_bloqueo(sesion_doc["data"], responde_a)
         self.store.set(
             "runs",
             rid,
@@ -1781,6 +1788,8 @@ class Runner:
                 ),
                 **({"respuestas": respuestas} if responde_a and respuestas else {}),
                 **({"origen": origen} if origen else {}),
+                **({"dejaPendientes": True} if deja_pendientes else {}),
+                **({"trasBloqueo": tras} if tras else {}),
                 "tipo": tipo,
                 **({"tarea": str(tarea)} if tarea else {}),
                 **({"tamano": tamano} if tarea and tamano in ("S", "M", "L") else {}),
@@ -1802,7 +1811,7 @@ class Runner:
         self._ultimo_mensaje(session_id, creado)
         if responde_a:
             self._pregunta_contestada(session_id, {responde_a, *(tambien_responde_a or [])})
-        elif origen not in ORIGENES_SOLA:  # seguir sola no contesta a nada
+        elif origen not in ORIGENES_SOLA and not deja_pendientes:  # seguir sola no contesta a nada
             self._pregunta_contestada(session_id)
         if vivo is not None and vivo.proc.escribir(
             mensaje_stdin(rid, entrada, ya=vivo.admite_ya and not vivo.compactando)
@@ -1827,6 +1836,15 @@ class Runner:
         self._actualizar(
             "runs", rid, {"inyectado": {"__delete__": True}, "proceso": {"__delete__": True}}
         )
+
+    def _run_del_bloqueo(self, sesion: dict[str, Any], tool: str | None) -> str | None:
+        """El run que dejó la «Acción en tu PC» `tool`, o None si `tool` no es una pendiente."""
+        pend = sesion.get("preguntaPendiente")
+        if not tool or tool not in ids_pendientes(pend):
+            return None
+        rid = origen_de(pend, tool)[0]
+        paso = paso_de_pregunta(sesion, run_de_bandeja(self.store, rid), tool)
+        return rid if paso is not None and es_bloqueo(paso["pregunta"]) else None
 
     def _en_vivo(self, session_id: str, prompt: str, origen: str | None) -> _Vivo | None:
         """El `claude` en marcha de la sesión, si este mensaje puede entrar en él. Solo
@@ -3100,8 +3118,8 @@ class Runner:
             # Una pregunta escrita en texto plano también va al mazo: el usuario no entra a la
             # conversación a buscarla. Un chat sin proyecto no: es una charla que ya está leyendo.
             # Lo mismo con un paso que tiene que hacer en su equipo («Pega esto en tu terminal»).
+            pasos.pregunta_en_texto(rid)
             pasos.accion_en_texto(rid)
-            pasos.pregunta_en_texto(rid)  # si ya hay tarjeta, no añade otra
         cambios: dict[str, Any] = {
             "status": "stopped" if parado else "done" if ok else "failed",
             "endedAt": ahora_iso(),
@@ -3359,7 +3377,7 @@ class Runner:
             return True
         ultimo = self.store.get("runs", rid)
         datos = ultimo["data"] if ultimo else {}
-        return not (datos.get("respondeA") or datos.get("origen") in ORIGENES_SOLA)
+        return not (datos.get("respondeA") or no_cierra(datos))
 
     def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
         """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero

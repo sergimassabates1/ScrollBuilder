@@ -65,6 +65,8 @@ class RunnerLike(Protocol):
         responde_a: str | None = None,
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
+        *,
+        deja_pendientes: bool = False,
     ) -> str: ...
 
 
@@ -253,7 +255,6 @@ def preguntas_chat(
         # Una conversación puede dejar varias tarjetas sin contestar (varias llamadas a
         # `preguntar` en el mismo run): cada una es una carta suelta, en el orden de hacerse.
         ids = ids_pendientes(pend)
-        solo_bloqueos = _solo_bloqueos(store, s)
         for orden, tool in enumerate(ids):
             suyo, at = origen_de(pend, tool)  # puede venir de un run anterior
             del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
@@ -274,9 +275,7 @@ def preguntas_chat(
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "conImagen": _con_imagen(preguntas),
                     "bloqueoPc": es_bloqueo(preguntas),
-                    "visuales": []
-                    if solo_bloqueos  # cada imagen tiene su propia carta
-                    else _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
+                    "visuales": _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
                     "diasEsperando": _dias(at, ahora),
                     "colgadas": todas[:COLGADAS_MAX],
                     "colgadasTotal": len(todas),
@@ -289,7 +288,7 @@ def preguntas_chat(
     return sorted(out, key=lambda p: (not p["conImagen"], p["since"]))
 
 
-def _solo_bloqueos(store: Store, sesion: dict[str, Any]) -> bool:
+def solo_bloqueos(store: Store, sesion: dict[str, Any]) -> bool:
     """¿Todo lo que espera la conversación es «Acción en tu PC», sin ninguna pregunta?"""
     pend = sesion.get("preguntaPendiente")
     pasos = [
@@ -324,6 +323,7 @@ def _visuales_del_turno(
 
 CERRADAS = ("done", "failed", "cancelled")
 COLGADAS_MAX = 20
+CADENA_MAX = 5  # turnos seguidos que solo contestan a una «Acción en tu PC»
 _CONTEO_TAREAS = re.compile(r"\b(\d+)\s+tareas?\b", re.I)
 
 
@@ -745,7 +745,7 @@ def visuales_por_juzgar(
         if (
             not isinstance(ultimo, dict)
             or s.get("hiddenAt")
-            or (s.get("preguntaPendiente") and not _solo_bloqueos(store, s))
+            or (s.get("preguntaPendiente") and not solo_bloqueos(store, s))
             or str(ultimo.get("id") or "") in registrados
             or (s.get("auto") and not s.get("usuarioAt"))  # las automáticas el chat las oculta
             or (scope and s.get("scope") != scope)
@@ -763,7 +763,16 @@ def visuales_por_juzgar(
                 continue
         except ValueError:  # una fecha mal formada no tumba la bandeja entera
             continue
-        fichas = sin_conceptos_superados(fichas_de_run(rid, run))
+        # De qué run es cada una: el último y, si solo contestó a una «Acción en tu PC», el de antes
+        cadena = [(rid, run)]
+        while (previo := str(cadena[0][1].get("trasBloqueo") or "")) and len(cadena) < CADENA_MAX:
+            anterior = run_de_bandeja(store, previo)
+            if anterior is None or previo in registrados:
+                break
+            cadena.insert(0, (previo, anterior))
+        de_run = {f["id"]: r for r, d in cadena for f in fichas_de_run(r, d)}
+        todas = {f["id"]: f for r, d in cadena for f in fichas_de_run(r, d)}
+        fichas = sin_conceptos_superados(list(todas.values()))
         if isinstance(s.get("task"), str) and any(f.get("origen") == "generada" for f in fichas):
             tarea = store.get("tasks", s["task"])
             # La hora en que empezó el turno: el que entrega acaba después de `deliverable.at`.
@@ -780,7 +789,7 @@ def visuales_por_juzgar(
                 {
                     "id": vid,
                     "session": doc["id"],
-                    "run": rid,
+                    "run": de_run[vid],
                     "scope": str(s.get("scope") or ""),
                     "title": str(s.get("title") or doc["id"]),
                     "since": desde,
@@ -961,17 +970,19 @@ def items(
     chat = [
         p for p in preguntas_chat(store, scope, ahora, ficha_de) if del_mazo(p, "chat", p["title"])
     ]
-    imagenes = [
-        v
-        for v in visuales_por_juzgar(store, scope, ahora, ficha_de)
-        if del_mazo(v, "imagen", v["titulo"] or v["title"])
-    ]
+    por_juzgar = visuales_por_juzgar(store, scope, ahora, ficha_de)
+    veredictos = {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")}
+    vistas = {v["id"] for v in por_juzgar} | set(veredictos)
+    for c in chat:
+        if c["bloqueoPc"]:  # una imagen con su propia carta, o ya juzgada, no se repite en esta
+            c["visuales"] = [v for v in c["visuales"] if v["id"] not in vistas]
+    imagenes = [v for v in por_juzgar if del_mazo(v, "imagen", v["titulo"] or v["title"])]
     out = {
         "preguntas": sorted(preguntas, key=lambda i: i["since"]),  # la más antigua, primero
         "preguntas_chat": chat,
         "visuales_por_juzgar": imagenes,
         "pospuestas_mazo": sorted(pospuestas_mazo, key=lambda p: p["hasta"]),
-        "veredictos": {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")},
+        "veredictos": veredictos,
         "esperando": esperando,
         "acciones_tuyas": sorted(acciones, key=lambda i: i["id"]),
         "pospuestas": sorted(pospuestas, key=lambda i: i["id"]),

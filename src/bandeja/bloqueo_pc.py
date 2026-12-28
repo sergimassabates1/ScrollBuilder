@@ -253,45 +253,101 @@ def es_bloqueo(preguntas: Sequence[Any] | Any) -> bool:
 
 # --- el paso que Claude dejó escrito en el texto, sin usar la herramienta -------------------------
 
-_VALLA = re.compile(r"^```([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
+_VALLA = re.compile(r"[ \t]{0,8}(`{3,}|~{3,})[ \t]{0,4}([\w+-]{0,20})")
 _DE_TERMINAL = frozenset(
     {"", "bash", "sh", "shell", "zsh", "console", "terminal", "powershell", "ps1", "cmd"}
 )
+_TAPADO = "\0"  # ocupa el sitio del código y de las citas: no son lo que Claude pide
+_CERCA = 200  # el bloque va justo detrás de la frase que lo pide
+# Todas las repeticiones van acotadas: el mensaje entero (20.000 caracteres) se lee en milisegundos.
 # «Falta un paso tuyo: subir los instaladores.», «Te toca a ti: …», «One step left for you: …». Al
 # empezar una línea: en mitad de una frase o en una tabla se está contando, no pidiendo.
 _PASO_TUYO = re.compile(
-    r"^[ \t]*(?:#+ )?[*_]*(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
-    r"(?:un|una|el|este|\d+)? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|"
+    r"^[ \t]{0,4}(?:#{1,6} )?[*_]{0,3}(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
+    r"(?:un|una|el|este|\d{1,2})? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|"
     r"(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)"
-    r"[*_]*:[*_ \t]*(?P<que>[^\n]+)",
+    r"[*_]{0,3}:[*_ \t]{0,8}(?:\n{1,2}[ \t]{0,4}(?:[-*] |\d{1,2}[.)] )?)?(?P<que>[^\n\0]{0,400})",
     re.IGNORECASE | re.MULTILINE,
+)
+_NADA = re.compile(r"(?:nada|ningun[oa]?|nothing|none|no\b)", re.IGNORECASE)
+_VERBO = (
+    r"(?:pega|pégal[oa]s?|copia|cópial[oa]s?|ejecuta|ejecútal[oa]s?|escribe|teclea|"
+    r"paste|run|enter|type)"
+)
+_SITIO = (
+    r"(?:terminal|consola|powershell|"
+    r"(?:tu|your|el|the) (?:pc|ordenador|equipo|mac|computer|machine))"
 )
 # La orden de llevar algo a la terminal, al empezar una frase: «se ejecuta en la terminal» no pide
 # nada.
 _A_LA_TERMINAL = re.compile(
-    r"(?:^|[.:;,!)]\s+|\b(?:y|and|then|luego|después|ahora|solo|sólo|please)\s+)[*_ \t]*"
-    r"(?:pega|pégal[oa]s?|copia|cópial[oa]s?|ejecuta|ejecútal[oa]s?|escribe|teclea|lanza|"
-    r"paste|run|enter|type)\b[^.\n]{0,80}?\b(?:terminal|consola|"
-    r"(?:tu|your|el|the) (?:pc|ordenador|equipo|mac|computer|machine))\b",
+    r"(?:^|[.:;,!)][ \t]{1,4}|\b(?:y|and|then|luego|después|ahora|solo|sólo|please) )[*_ \t]{0,8}"
+    rf"(?:{_VERBO}\b[^.\n\0]{{0,80}}?\b{_SITIO}\b|"
+    rf"(?:abre|open)\b[^.\n\0]{{0,40}}?\b{_SITIO} (?:y|and) {_VERBO}\b|"
+    r"(?:tienes que|necesito que|te (?:falta|queda)|(?:you|i) need (?:you )?to|you have to) "
+    rf"(?:ejecut|peg|copi|run|paste)\w{{0,8}}\b[^.\n\0]{{0,80}}?\b{_SITIO}\b)",
+    re.IGNORECASE | re.MULTILINE,
+)
+# «Ejecuta `gh auth login` en tu terminal», sin bloque aparte
+_EN_LINEA = re.compile(
+    rf"(?:^|[.:;,!)][ \t]{{1,4}})[*_ \t]{{0,8}}{_VERBO}[ \t]`([^`\n\0]{{2,400}})`[ \t]"
+    rf"(?:en|in)[^.\n\0]{{0,20}}?\b{_SITIO}\b",
     re.IGNORECASE | re.MULTILINE,
 )
 
 
+def _partes(texto: str) -> tuple[str, list[tuple[int, str, str]]]:
+    """El texto con el código y las citas tapados (mismas posiciones) y sus bloques de código:
+    `(posición, lenguaje, contenido)`. Uno sin cerrar llega hasta el final."""
+    prosa: list[str] = []
+    bloques: list[tuple[int, str, str]] = []
+    valla, lenguaje, dentro, desde, pos = "", "", [""], 0, 0
+    for linea in texto.splitlines(keepends=True):
+        m = _VALLA.match(linea)
+        largo = len(linea.rstrip("\r\n"))
+        tapada = _TAPADO * largo + "\n" * (len(linea) - largo)
+        if valla:
+            if m and m[1].startswith(valla) and not linea.strip().strip(valla[0]):
+                bloques.append((desde, lenguaje, "".join(dentro)))
+                valla = ""
+            else:
+                dentro.append(linea)
+        elif m:
+            valla, lenguaje, dentro, desde = m[1], m[2].lower(), [], pos
+        elif not linea.lstrip().startswith(">"):
+            tapada = linea
+        prosa.append(tapada)
+        pos += len(linea)
+    if valla:
+        bloques.append((desde, lenguaje, "".join(dentro)))
+    return "".join(prosa), bloques
+
+
 def _comandos(bloque: str) -> list[str]:
-    """Los comandos de un bloque, uno por línea, o ninguno si partirlo cambiaría lo que hace (un
-    `if`, un heredoc, unas comillas que siguen en otra línea) o no cabe en la tarjeta."""
-    lineas = [x.strip() for x in re.sub(r"\\\n\s*", " ", bloque).splitlines()]
-    lineas = [x.removeprefix("$ ") for x in lineas if x and not x.startswith("#")]
+    """Los comandos de un bloque, uno por línea, o ninguno si no es seguro que cada línea sea un
+    comando entero: la tarjeta manda entonces a la conversación, que lo enseña tal cual."""
+    lineas = [x.strip() for x in bloque.splitlines() if x.strip()]
+    # Una línea que sigue en la siguiente (`\`, el acento grave de PowerShell, `^` de cmd), también
+    # si es un comentario
+    if any(x.endswith(("\\", "`", "^")) for x in lineas):
+        return []
+    lineas = [x for x in lineas if not x.startswith("#")]
+    con_prompt = sum(x.startswith("$ ") for x in lineas)
+    if con_prompt and con_prompt != len(lineas):
+        return []  # lo que no lleva `$` es la salida, no un comando
+    lineas = [x.removeprefix("$ ") for x in lineas]
     if len(lineas) > PASOS_N_MAX:
         return []
     for x in lineas:
         if (
             len(x) > COMANDO_MAX
             or "<<" in x
-            or re.match(
-                r"(?:if|for|while|until|case|function|do|then|else|fi|done|esac|[{}()])\b", x
-            )
-            or re.search(r"(?:\{|\(|\||&&|\bdo|\bthen)$", x)
+            or re.search(r"\s#", x)
+            or re.match(r"(?:PS|[A-Z]:\\)[^>]{0,200}>|[\w.-]{1,60}@[^\s]{1,200}[$#%] ", x)
+            or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in x)
+            or re.match(r"(?:if|for|while|until|case|function|do|then|else|fi|done|esac)\b", x)
+            or x.startswith(("{", "}", "(", ")", "|", "&"))
+            or x.endswith(("{", "(", "|", "&&", " do", " then"))
         ):
             return []
         try:
@@ -301,39 +357,51 @@ def _comandos(bloque: str) -> list[str]:
     return lineas
 
 
+def _titulo(que: str) -> str:
+    """La primera frase, sin el formato de Markdown y sin tocar lo que lleve dentro («*.log»)."""
+    frase = re.split(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])", que, maxsplit=1)[0]
+    frase = "".join(c for c in frase if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
+    frase = " ".join(frase.replace("**", "").replace("`", "").split()).rstrip(" .:")
+    if len(frase) > ACCION_MAX:
+        frase = frase[: ACCION_MAX - 1] + "…"
+    return frase[:1].upper() + frase[1:]
+
+
 def desde_texto(texto: str) -> dict[str, Any] | None:
     """La entrada de `bloqueo_pc` de un mensaje que le pide al usuario un paso en su equipo solo con
     palabras, o None. Es una red: la regla es usar la herramienta, que da un título mejor. Cuenta un
-    «Falta un paso tuyo: …» o un «Pega esto en tu terminal» con su bloque de código detrás."""
-    # Sin código ni citas, pero con las mismas posiciones
-    prosa = _VALLA.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), texto)
-    prosa = re.sub(r"^[ \t]*>[^\n]*", lambda m: " " * len(m[0]), prosa, flags=re.MULTILINE)
-    tuyo, terminal = _PASO_TUYO.search(prosa), _A_LA_TERMINAL.search(prosa)
-    if tuyo is None and terminal is None:
-        return None
-    desde = min(m.start() for m in (tuyo, terminal) if m is not None)
-    bloques = [m[2] for m in _VALLA.finditer(texto, desde) if m[1].lower() in _DE_TERMINAL]
-    if tuyo is None and not bloques:
-        return None
-    accion = i18n.t("Pega un comando en tu terminal")
-    if tuyo is not None:
-        frase = re.split(r"(?<=[.!?])[*_]*\s", tuyo["que"])[0]
-        frase = " ".join(re.sub(r"[*_`]", "", frase).split()).rstrip(" .:")
-        if frase:
-            accion = frase[0].upper() + frase[1:]
-            if len(accion) > ACCION_MAX:
-                accion = accion[: ACCION_MAX - 1] + "…"
-    comandos = _comandos(bloques[0]) if len(bloques) == 1 else []
-    entrada = {
-        "accion": accion,
-        # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat
-        "pasos": [{"comando": c} for c in comandos]
-        or [{"texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")}],
-        "por_que": i18n.t("Claude lo dejó escrito en la conversación como un paso tuyo."),
-        "desbloquea": i18n.t("Lo que esta conversación deja a la espera de ese paso."),
-        "si_no": i18n.t("Se queda como está; puedes hacerlo otro día."),
-    }
-    try:
-        return validar(entrada)
-    except BloqueoInvalido:
-        return None
+    «Falta un paso tuyo: …» o un «Pega esto en tu terminal» con su comando detrás."""
+    prosa, bloques = _partes(texto)
+    tuyo = _PASO_TUYO.search(prosa)
+    if tuyo is not None and (_NADA.match(tuyo["que"]) or "?" in tuyo["que"]):
+        tuyo = None  # no queda nada, o es una pregunta: esa tiene su propia tarjeta
+    de_terminal: list[str] = []
+    pedido = None
+    for m in _A_LA_TERMINAL.finditer(prosa):
+        cerca = [b for b in bloques if m.end() <= b[0] <= m.end() + _CERCA]
+        if cerca and cerca[0][1] in _DE_TERMINAL:
+            pedido = m
+            break
+    if tuyo is None and pedido is None:
+        en_linea = _EN_LINEA.search(prosa)
+        if en_linea is None:
+            return None
+        de_terminal = [en_linea[1]]
+    else:
+        desde = min(m.start() for m in (tuyo, pedido) if m is not None)
+        detras = [b for b in bloques if b[0] >= desde]
+        if len(detras) == 1 and detras[0][1] in _DE_TERMINAL:
+            de_terminal = [detras[0][2]]
+    generico = i18n.t("Pega un comando en tu terminal")
+    # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat
+    comandos = _comandos(de_terminal[0]) if de_terminal else []
+    return validar(
+        {
+            "accion": (_titulo(tuyo["que"]) if tuyo is not None else "") or generico,
+            "pasos": [{"comando": c} for c in comandos]
+            or [{"texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")}],
+            "por_que": i18n.t("Claude lo dejó escrito en la conversación como un paso tuyo."),
+            "desbloquea": i18n.t("Lo que esta conversación deja a la espera de ese paso."),
+            "si_no": i18n.t("Se queda como está; puedes hacerlo otro día."),
+        }
+    )

@@ -1,6 +1,7 @@
 """«Acción en tu PC»: lo que solo el usuario puede hacer en su PC sale como un tipo de aviso
 propio de la bandeja (tarjeta, Bandeja, push y prompt de los runs)."""
 
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -277,9 +278,19 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
     ("texto", "accion", "pasos"),
     [
         (
-            "Listo. Ejecuta esto en tu PC:\n\n```\n$ sudo a\n# nota\nb\n```",
+            "Listo. Ejecuta esto en tu PC:\n\n```\nsudo a\n# nota\nb\n```",
             "Pega un comando en tu terminal",
             [{"comando": "sudo a"}, {"comando": "b"}],
+        ),
+        (
+            "Ejecuta `gh auth login` en tu terminal.",
+            "Pega un comando en tu terminal",
+            [{"comando": "gh auth login"}],
+        ),
+        (
+            "Falta un paso tuyo:\n\n1. Borra `*.log` y MI_CLAVE_A (p. ej. a mano). Gracias.",
+            "Borra *.log y MI_CLAVE_A (p. ej. a mano)",
+            None,
         ),
         (
             "Your turn: sign in to GitHub.\n\nRun this in your terminal:\n```sh\ngh auth login\n```",
@@ -287,18 +298,6 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
             [{"comando": "gh auth login"}],
         ),
         ("Te toca a ti: enchufar el micrófono.", "Enchufar el micrófono", None),
-        # Partir un bucle en líneas sueltas lo rompería
-        (
-            "Pega esto en tu terminal:\n```bash\nfor f in *; do\n  echo $f\ndone\n```",
-            "Pega un comando en tu terminal",
-            None,
-        ),
-        # Varios bloques: no se sabe cuál es el paso
-        (
-            "Pega esto en tu terminal:\n```\na\n```\nSaldrá:\n```\nok\n```",
-            "Pega un comando en tu terminal",
-            None,
-        ),
     ],
 )
 def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
@@ -314,8 +313,48 @@ def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
 
 
 @pytest.mark.parametrize(
+    "bloque",
+    [
+        "```bash\nfor f in *; do\n  echo $f\ndone\n```",  # partir un bucle lo rompería
+        "```\na\n```\nSaldrá:\n```json\n{}\n```",  # varios bloques: no se sabe cuál es el paso
+        "```bash\ncurl https://example.com/a\\\nb\n```",
+        "```bash\n# nota \\\nrm x\nls\n```",
+        "```powershell\nSet-X a `\n -B c\n```",
+        "```\n$ gh auth status\nLogged in\n```",  # la segunda línea es la salida
+        "```bash\ncat a | # nota\nsudo tee b\n```",
+        "```bash\nprintf 'a\tb'\n```",
+        "```powershell\nPS C:\\> dir\n```",  # con el prompt delante no se puede pegar
+    ],
+)
+def test_si_no_es_seguro_partir_el_bloque_manda_a_la_conversacion(bloque: str) -> None:
+    """Si la tarjeta da un comando distinto del que Claude escribió, el usuario ejecuta otra cosa."""
+    e = bloqueo_pc.desde_texto(f"Pega esto en tu terminal:\n{bloque}")
+    assert e is not None and [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+@pytest.mark.parametrize(
     "texto",
     [
+        "Este es el resultado:\n```json\n" + "x" * 20_000 + "\n```",
+        "Dice:\n> " + "x" * 20_000,
+        "Falta un paso tuyo:" + " " * 20_000,
+        "```\na\n" * 3_000,
+        "pega " * 4_000,
+        ". " * 10_000,
+    ],
+)
+def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
+    """Si leer un mensaje cuesta segundos, la app entera se queda parada al acabar el turno."""
+    antes = time.perf_counter()
+    bloqueo_pc.desde_texto(texto)
+    assert time.perf_counter() - antes < 1  # tarda unos milisegundos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Te toca a ti: nada, está todo hecho.",
+        "Te toca a ti: ¿publico la web ahora o espero?",  # es una pregunta: tiene su tarjeta
         "El guion se ejecuta en tu PC:\n```bash\nls\n```",
         "Ejecuté esto en la terminal:\n```bash\npytest\n```\nTodo en verde.",
         "> Pega esto en tu terminal:\n\nEso decía el correo:\n```\nls\n```",

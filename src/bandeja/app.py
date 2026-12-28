@@ -1163,7 +1163,13 @@ def crear_app(
                 vid,
                 str(meta.get("clase") or "imagen"),
             )
-            run = _run(await runner.start(sid, texto))
+            sesion = store.get("sessions", sid)
+            # Lo que falta por hacer en el PC sigue faltando
+            deja = sesion is not None and bandeja.solo_bloqueos(store, sesion["data"])
+            enviar = (
+                runner.start(sid, texto, deja_pendientes=True) if deja else runner.start(sid, texto)
+            )
+            run = _run(await enviar)
         store.set(
             "veredictos",
             vid,
