@@ -6,11 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Cuatro sitios más donde se perdía algo:** si falla guardar el inicio o el fin de una tarea, al salir del campo se vuelve a intentar; un inicio que pasa del fin ya no acaba pisando un cambio hecho desde otro sitio; las imágenes de «Otra…» siguen en la pregunta aunque se repinte; y si recargas tras escribir «Otra fecha» y la tarea había cambiado, sale en «sin enviar» con su fecha y «Reenviar».
-- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
-- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
-- **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
-- **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
-- **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
+
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
 ### La bienvenida, al instalar
