@@ -48,7 +48,6 @@ from bandeja import (
     modelos,
     objetivos_cambiar,
     objetivos_modelo,
-    pedidos,
     piezas,
     recordatorios,
     repetidas,
@@ -538,7 +537,7 @@ def _comprobar_manos(store: Store, writes: list[Any]) -> tuple[str, set[str]] | 
 
 def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
     """Los encargos que Claude apunta en una conversación de la persona (no en una automática):
-    su entrega vuelve al Feed como carta «Resultado». Cuáles son, en `pedidos.encargo`."""
+    su entrega vuelve al Feed como carta «Resultado». Cuáles son, en `resultados.encargo`."""
     sid = os.environ.get("BANDEJA_SESSION") or os.environ.get(ENV_SESION)
     sesion = store.get("sessions", sid) if sid else None
     if sesion is None or sesion["data"].get("auto") or _automatica(store) is not None:
@@ -550,7 +549,7 @@ def _marcar_pedidas(store: Store, writes: list[Any]) -> None:
         if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") == "delete":
             continue
         datos = w.get("data")
-        if not isinstance(datos, dict) or not pedidos.encargo(datos):
+        if not isinstance(datos, dict) or not resultados.encargo(datos):
             continue
         if store.get("tasks", str(w.get("doc_id"))) is None:
             datos["pedida"] = at
@@ -588,7 +587,7 @@ def _comprobar_prueba(store: Store, writes: list[Any]) -> None:
     for tid, (antes, despues) in finales.items():
         if not (resultados.pedida(antes) or resultados.pedida(despues)):
             continue
-        if motivo := pedidos.motivo_sin_prueba(tid, antes, despues, meta):
+        if motivo := resultados.motivo_sin_prueba(tid, antes, despues, meta):
             raise ValueError(motivo)
 
 

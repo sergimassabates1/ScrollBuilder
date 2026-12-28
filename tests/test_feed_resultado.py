@@ -13,7 +13,6 @@ from bandeja import (
     automaticas,
     bloqueos,
     ciclo,
-    pedidos,
     piezas,
     recordatorios,
     resultados,
@@ -232,11 +231,12 @@ VISUALES = {
             {"check": {"evidence": ["http://[::]:8000/", "http://0.0.0.0:80", "http://127.1"]}},
             False,
         ),
+        ({"check": {"evidence": "comprobado\nhttps://ejemplo.invalid/a\n"}}, True),
         ({"check": {"evidence": "curl https://ejemplo.invalid/api -> 200"}}, False),
     ],
 )
 def test_que_cuenta_como_prueba(entrega: dict[str, Any], vale: bool) -> None:
-    assert pedidos.hay_prueba(entrega, VISUALES.get) is vale
+    assert resultados.hay_prueba(entrega, VISUALES.get) is vale
 
 
 def test_un_encargo_no_se_entrega_sin_prueba(
