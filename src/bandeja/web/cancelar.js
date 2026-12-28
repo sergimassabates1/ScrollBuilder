@@ -222,7 +222,7 @@
   // La confirmación abierta en la ficha: {id, motivo, dependientes, enviando, error, enfocado, dependen, cascada, version}.
   // Vive aquí (no en el DOM) porque la ficha se repinta entera con cada refresco de datos.
   let abierta = null;
-  const botonDeLaFicha = () => [...document.querySelectorAll(".sheet .sh-acts button")].find((b) => b.textContent === "Cancelar tarea");
+  const botonDeLaFicha = () => [...document.querySelectorAll(".sheet .sh-acts button")].find((b) => b.textContent === /*tr*/"Cancelar tarea");
   async function alternarConfirmacion(t) {
     if (abierta && abierta.id === t.id) { abierta = null; repintar(); return; }
     const c = (abierta = { id: t.id, motivo: "", dependientes: "mantener", enviando: false, error: "", enfocado: false, dependen: 0, cascada: 0, version: t.version });

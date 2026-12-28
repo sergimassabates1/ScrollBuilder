@@ -2324,7 +2324,15 @@
   }
   // El motor que corre un modelo: "codex", "opencode" o "" (Claude).
   const motorDe = (m) => (/^codex\//.test(m || "") ? "codex" : proveedorDe(m) ? "opencode" : "");
-  // El botón del chat dice el modelo y de dónde viene: «Sonnet · Claude», «qwen3:8b · Ollama».
+  // El símbolo de quien sirve el modelo, a una tinta. Go y Zen comparten el de OpenCode: el nombre entero va en su etiqueta.
+  const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
+  function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
+    if (!LOGO_PROVEEDOR[id]) return null;
+    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+  }
+  // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
+  const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
+  // Con palabras, el modelo y de dónde viene: «Sonnet · Claude», «qwen3:8b · Ollama».
   function modeloYProveedor(m) {
     const de = proveedorDe(m), t = String(m || "");
     if (!t) return "";
@@ -2467,7 +2475,7 @@
     componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
       const ids = adjuntos.map((a) => a.id);
       if (!ext && !tarea) await Promise.race([cuotasAlDia(n), dormir(2500)]); // sin red, sale con lo último sabido
-      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id } : {}) };
+      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id, espacio_origen: SBESP.activo.de } : {}) };
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
@@ -2535,10 +2543,10 @@
     const d = (s && s.data) || {};
     const compactar = h("button", { class: "btn sm c-compactar", type: "button", title: "Resume la conversación para liberar contexto (/compact)", onclick: () => compactarSesion(id, compactar) }, "Compactar");
     cabecera(d.title || "Conversación", [
-      d.model ? h("span", { class: "c-modelo-tag", title: "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, nombreModelo(modeloEfectivo(d))) : null,
+      d.model ? h("span", { class: "c-modelo-tag", title: modeloYProveedor(modeloEfectivo(d)) + "\n" + "Modelo de esta conversación (se cambia en ⋯, junto a Enviar)" }, logoProveedor(proveedorDe(modeloEfectivo(d)) || "claude"), h("span", {}, modeloSolo(modeloEfectivo(d)))) : null,
       botonAg, ctxCaja, compactar,
       d.task ? h("button", { class: "tlink", type: "button", "data-open": d.task }, `Ver ${d.task}`) : null,
-      d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id)) : null,
+      d.espacio && EXT.etiquetaEspacio ? EXT.etiquetaEspacio(d.espacio, () => quitarEspacio(id), d.espacio_origen) : null,
       s ? accionesSesion(s) : null,
     ].flat());
     pintarContexto();
@@ -3236,15 +3244,16 @@
     sw.addEventListener("change", () => ponerDetalle(sw.checked));
     const modelo = selectorModelo();
     // Como «Pensar» en ChatGPT: el modelo a la vista, y al tocarlo, las opciones.
-    const etiqueta = h("span", { class: "c-opciones-t" }, modelo ? modelo.nombre() : "");
+    const resumen = h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), h("span", { class: "c-opciones-t" }));
+    if (modelo) modelo.rotular(resumen);
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
     const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
     const donde = dondeOpciones();
     if (opcionesEn !== donde) opcionesEn = "";
     // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.
-    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); etiqueta.textContent = modelo ? modelo.nombre() : ""; } },
-      h("summary", { "aria-label": "Opciones del chat", title: "Opciones" }, iconoVoz("ajustes"), etiqueta),
+    return h("details", { class: "c-opciones", open: opcionesEn === donde ? "" : null, ontoggle: (ev) => { alternarOpciones(ev.currentTarget, donde); if (ev.currentTarget.open && modelo) modelo.pintar(); if (modelo) modelo.rotular(resumen); } },
+      resumen,
       h("div", { class: "c-opciones-menu" },
         h("button", { type: "button", class: "c-opc-x", "aria-label": "Cerrar", onclick: (ev) => { ev.currentTarget.closest(".c-opciones").open = false; } }, "✕"),
         modelo ? modelo.el : null,
@@ -3328,7 +3337,14 @@
     let botones = [], grafico = null, pintado = "";
     const caja = h("div", { class: "c-modelos" });
     const zonaEsfuerzo = h("div", { class: "c-esfuerzo" });
-    const nombre = () => { const m = actual(), e = nivelDe(m); return e ? `${modeloYProveedor(m)} · ${ESFUERZOS[e]}` : modeloYProveedor(m); };
+    // El botón cerrado: símbolo del proveedor, modelo y esfuerzo. El proveedor, con palabras, al pasar por encima.
+    const rotular = (resumen) => {
+      const m = actual(), e = nivelDe(m), con = (t) => (e ? `${t} · ${ESFUERZOS[e]}` : t);
+      if (!m) return;
+      resumen.firstElementChild.replaceWith(logoProveedor(proveedorDe(m) || "claude"));
+      resumen.querySelector(".c-opciones-t").textContent = con(modeloSolo(m));
+      resumen.title = con(modeloYProveedor(m));
+    };
     const pintar = () => {
       const a = actual();
       for (const b of botones) {
@@ -3339,8 +3355,7 @@
       }
       pintarEsfuerzo(a);
       pintarCurva();
-      const t = caja.closest(".c-opciones");
-      if (t) t.querySelector(".c-opciones-t").textContent = nombre();
+      rotularModelo();
     };
     function pintarEsfuerzo(ref) {
       const niveles = (fichaDe(ref) || {}).esfuerzos || [], e = nivelDe(ref);
@@ -3424,7 +3439,7 @@
         const nota = (suyos.length && no) || g.nota;
         if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
         hijos.push(h("details", { class: "c-prov", open: g.id === de ? "" : null },
-          h("summary", {}, h("b", {}, g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
+          h("summary", {}, h("b", {}, logoProveedor(g.id, true), g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
           nota ? h("small", { class: "c-prov-nota" }, nota) : null,
           h("div", { class: "c-prov-chips" }, suyos)));
       }
@@ -3439,7 +3454,7 @@
       } else { poner(caja, ...detalle); montarGrafico(); }
       pintar();
     };
-    rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) t.querySelector(".c-opciones-t").textContent = nombre(); };
+    rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) rotular(t.querySelector("summary")); };
     // Todos los proveedores salen a la vez: hasta que contestan, el cargador; después, lo último visto al momento.
     const refrescar = () => {
       if (catalogo) llenar(catalogo);
@@ -3448,7 +3463,7 @@
     };
     return {
       pintar: refrescar,
-      nombre,
+      rotular,
       el: h("div", { class: "c-opc" },
         h("span", { class: "c-opc-t" }, h("b", {}, "Calidad y gasto"), sid ? h("small", {}, "Vale desde el siguiente mensaje.") : null),
         caja),
@@ -5201,7 +5216,7 @@
     // Un paso más en «Empieza por aquí»: `{id, titulo, listo(), hecho(), cuerpo() -> nodos}`. Se puede saltar.
     primerPaso(def) { const i = pasosExt.findIndex((d) => d.id === def.antesDe); pasosExt.splice(i < 0 ? pasosExt.length : i, 0, def); },
     abrirPrimero: (id, hecho) => { pasoAbierto = id; abiertoHecho = !!hecho; }, seguirPrimeros, repintarPrimeros: () => { if (S.listo) pintarListaSesiones(); },
-    // `fn(id, quitar)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
+    // `fn(id, quitar, origen)` -> nodo | null: en la cabecera de un chat abierto en un espacio, de qué plugin lleva instrucciones.
     etiquetaEspacio(fn) { EXT.etiquetaEspacio = typeof fn === "function" ? fn : null; },
     borrador: proponerBorrador, // (texto): abre un chat nuevo con ese borrador, sin enviarlo
     borradorPlugin, // (texto): como `borrador`, para crear un plugin: sin proyectos, añade antes el de los plugins

@@ -99,7 +99,13 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         cerrada = {"abierta": False, "chat": True}
         assert o["equis"] == cerrada and o.get("atras", cerrada) == cerrada
         assert o["escape"] == {"globo": False, "menu": True}
-        assert o["alto"] == "Opus · Claude"
+        assert o["alto"] == "Opus"
+        assert o["cerrado"] == {
+            "texto": "kimi-k3.2-flash-de-nombre-larguísimo",
+            "logo": "OpenCode Go",
+            "pintado": True,
+            "fila": True,
+        }
         assert o["gratis"] == 1 and o["nota"].startswith("Va por la que más cuota")
         assert o["unica"] == "Solo una de tus suscripciones llega a este nivel."
         assert ancho == "1280" or o["baja"], o
