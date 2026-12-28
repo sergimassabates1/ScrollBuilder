@@ -127,6 +127,33 @@ def test_un_objetivo_en_pausa_para_sus_tareas(m: Mundo) -> None:
     assert _motivos(m) == {"T-1": "«mes» está parado"}
 
 
+@pytest.mark.parametrize(
+    ("estado", "motivo"),
+    [
+        ("abandonado", "el objetivo «Ferias» está abandonado"),
+        ("sustituido", "el objetivo «Ferias» se sustituyó por otro"),
+        ("propuesto", None),
+        ("activo", None),
+    ],
+)
+def test_un_objetivo_que_ya_no_sigue_para_sus_tareas(
+    m: Mundo, estado: str, motivo: str | None
+) -> None:
+    """Si no paran, se gasta en lo que la persona dejó; ni un foco que aún lo nombre las suelta."""
+    mes = {"scope": "web", "type": "goal", "title": "Ferias", "status": estado}
+    m.store.set("goals", "mes", mes, None)
+    m.store.set("goals", "semana", {"scope": "web", "type": "goal", "parent": "mes"}, None)
+    m.tarea("T-HIJO", goal="semana")
+    m.tarea("T-MES", goal="mes")
+    _poner(m, tipo="foco", objetivos=["mes"])
+    esperado = {"T-MES": motivo} if motivo else {}
+    assert {k: v for k, v in _motivos(m).items() if k == "T-MES"} == esperado
+    m.store.delete("directivas", "dir-web-1", m.store.get("directivas", "dir-web-1")["version"])
+    assert _motivos(m) == ({"T-MES": motivo, "T-HIJO": motivo} if motivo else {})
+    m.pasada()
+    assert sorted(m.sesiones("task")) == ([] if motivo else ["T-HIJO", "T-MES"])
+
+
 def test_con_relleno_el_foco_va_delante(m: Mundo) -> None:
     """Si con el modo relleno manda la antigüedad, lo de fuera del foco le quita el sitio."""
     m.encender("web", a_la_vez=1)
