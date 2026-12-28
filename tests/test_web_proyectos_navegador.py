@@ -108,3 +108,49 @@ def test_proyectos_en_el_ordenador_y_en_el_movil(
     assert "Desde otro sitio" in res["aviso"] and res["guardado"] == "Desde otro sitio"
     assert res["al_estrechar"] == 0 and res["movil_resumen"] == 0
     assert res["movil_desborda"] is False
+
+
+def test_foco_borradores_y_lo_que_espera(tmp_path: Path) -> None:
+    """Si falla, el teclado se queda sin sitio, se pierde lo escrito, cientos de pasos no se ven o
+    una pregunta pospuesta lleva a un Feed vacío."""
+    store = Store(tmp_path / "t.db")
+    log = [{"at": _iso(30), "by": "yo", "cambio": "creado (mes, activo)"}]
+    for i in range(3):
+        titulo = "Vender más " * 14 if i == 2 else f"Meta {i}"
+        meta = {"scope": f"p{i}", "title": titulo.strip(), "horizon": "mes", "log": log}
+        store.set("goals", f"g{i}", meta, None)
+    for n in range(300):
+        tarea: dict[str, Any] = {
+            "title": f"Paso {n}",
+            "scope": "p1",
+            "goal": "g1",
+            "status": "done" if n < 150 else "frontier",
+            **({"doneAt": _iso(1 if n == 7 else 2)} if n < 150 else {}),
+        }
+        store.set("tasks", f"T-{n}", tarea, None)
+    pospuesta = {
+        "title": "Reservas",
+        "scope": "p0",
+        "status": "blocked-question",
+        "question": {"text": "¿Abro ya?", "to": "yo"},
+        "snoozeUntil": _iso(-1),
+    }
+    store.set("tasks", "Q-1", pospuesta, None)
+    repo = str(tmp_path)
+    base = config(tmp_path).model_dump(exclude_unset=True)
+    base.pop("scopes", None)
+    base["proyectos"] = {f"p{i}": {"repo": repo, "name": NOMBRES[i]} for i in range(3)}
+    cfg = Config.model_validate(base)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion("proyectos_foco_navegador.js", url, carpeta_capturas(tmp_path), timeout=150)
+
+    assert res["errores"] == []
+    assert res["punto"]["punto"] is True
+    assert res["lineas"] == ["Lo dejaste para más tarde", "Lo último: Paso 7", ""]
+    assert res["barra"] == [0, 50]
+    assert res["foco_tras_cambio"] == "p1:cambiar"
+    assert res["foco_tras_cancelar"] == "p1:cambiar"
+    assert res["borrador"] == ["A medio escribir", "A medio escribir"]
+    assert res["largo"][0] > 120 and res["largo"][1] == "2030-05-20"
+    assert "Q-1" in res["ficha"]

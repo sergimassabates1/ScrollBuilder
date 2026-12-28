@@ -25,6 +25,7 @@ editor de objetivos, sus cartas y sus reglas puede cargarla solo para la vista, 
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -115,8 +116,13 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
     @protegido(False)
     async def estado_proyectos(request: Request) -> Response:
         nombres = {sid: s.name for sid, s in n.cfg.scopes.items()}
-        datos = objetivos_vista.como_van(n.store, nombres, ahora())
-        return JSONResponse({**datos, "editable": propia})
+
+        def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
+            foto = n.store.foto()
+            datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            return JSONResponse({**datos, "editable": propia})
+
+        return await asyncio.to_thread(calcular)
 
     vista = [*vista, Route("/api/proyectos-estado", estado_proyectos)]
     if not propia:

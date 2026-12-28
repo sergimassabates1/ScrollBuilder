@@ -1,17 +1,19 @@
 """«Avanza» o «Parado», lo que sale junto al Feed y cambiar un objetivo sin pisar otro cambio."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from navegador import CLAVE, USUARIO, WEB, RunnerFalso, config
 from starlette.testclient import TestClient
 
-from bandeja import objetivos_ext, objetivos_vista
+from bandeja import objetivos_cambiar, objetivos_ext, objetivos_vista
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.extensiones import Registro
-from bandeja.store import Store
+from bandeja.store import Foto, Store
 
 AHORA = datetime(2026, 6, 16, 12, tzinfo=UTC)
 
@@ -21,7 +23,7 @@ def _hace(dias: float) -> str:
 
 
 def _objetivo(store: Store, scope: str, puesto: float = 30, **extra: Any) -> None:
-    log = [{"at": _hace(puesto), "by": "yo", "cambio": "creado"}]
+    log = [{"at": _hace(puesto), "by": "yo", "cambio": "creado (mes, activo)"}]
     meta = {"scope": scope, "title": f"Meta de {scope}", "horizon": "mes", "log": log}
     store.set("goals", f"g-{scope}", {**meta, **extra}, None)
 
@@ -81,8 +83,24 @@ def test_de_ocho_proyectos_salen_tres_con_los_parados_delante(tmp_path: Path) ->
     assert [p["id"] for p in r["proyectos"]] == list(proyectos)  # la vista guarda su orden
 
 
-def test_cambiar_texto_y_fecha_no_pisa_un_cambio_a_la_vez(tmp_path: Path) -> None:
-    """Si la versión no manda, guardar en el móvil borra sin aviso lo que se cambió en el PC."""
+def test_cambiar_texto_y_fecha_no_pisa_un_cambio_a_la_vez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si la versión no manda, guardar en el móvil borra sin aviso lo que se cambió en el PC; y si
+    la lectura no va en otro hilo sobre una foto, el servidor no contesta a nadie mientras dura."""
+    lecturas: list[tuple[bool, bool]] = []
+    como_van = objetivos_vista.como_van
+
+    def espia(store: Store, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        try:
+            asyncio.get_running_loop()
+            en_el_bucle = True
+        except RuntimeError:
+            en_el_bucle = False
+        lecturas.append((en_el_bucle, isinstance(store, Foto)))
+        return como_van(store, *args, **kwargs)
+
+    monkeypatch.setattr(objetivos_vista, "como_van", espia)
     crear_usuario(tmp_path / "auth.json", USUARIO, CLAVE)
     store = Store(tmp_path / "t.db")
     cfg = config(tmp_path).model_copy(update={"extensiones": ["bandeja.objetivos_ext:extension"]})
@@ -119,3 +137,83 @@ def test_cambiar_texto_y_fecha_no_pisa_un_cambio_a_la_vez(tmp_path: Path) -> Non
     sin_fecha = {"if_version": despues["version"], "due": None}
     assert c.patch(ruta, json=sin_fecha).status_code == 200
     assert leer()["due"] is None
+    assert set(lecturas) == {(False, True)}
+
+
+def _estado(store: Store, ahora: datetime = AHORA) -> dict[str, Any]:
+    r = objetivos_vista.como_van(store, {"web": "Web"}, ahora)
+    return dict(r["proyectos"][0])
+
+
+def _cambiar(store: Store, dias: int, **cambios: Any) -> None:
+    doc = store.get("goals", "g-web")
+    objetivos_cambiar.cambiar(
+        store,
+        "g-web",
+        cambios,
+        by="yo",
+        motivo="prueba",
+        origen="persona",
+        ahora=AHORA - timedelta(days=dias),
+        if_version=doc["version"] if doc else None,
+    )
+
+
+def test_los_siete_dias_cuentan_desde_que_quedo_activo(tmp_path: Path) -> None:
+    """Si se cuenta desde que se propuso, aceptarlo hoy ya lo pinta «Parado»; si la fecha se va
+    con el historial recortado, uno parado hace semanas deja de avisar."""
+    store = Store(tmp_path / "t.db")
+    meta = {"scope": "web", "title": "Vender", "horizon": "mes"}
+    _cambiar(store, 10, **meta, status="propuesto")
+    _cambiar(store, 0, status="activo")
+    assert _estado(store)["estado"] == "avanza"
+
+    _cambiar(store, 0, status="abandonado")
+    _cambiar(store, 20, status="activo")
+    for n in range(35):  # el historial se queda en 30: la activación se cae de él
+        _cambiar(store, 1, title=f"Vender {n}")
+    assert _estado(store)["estado"] == "parado"
+
+    # Uno de antes, sin `activeAt`: vale la entrada que lo activó; sin ninguna, no se dice nada.
+    doc = store.get("goals", "g-web")
+    assert doc is not None
+    sin = {k: v for k, v in doc["data"].items() if k != "activeAt"}
+    store.set("goals", "g-web", sin, doc["version"])
+    assert _estado(store)["estado"] is None
+    activado = {"at": _hace(9), "cambio": "status: 'propuesto' → 'activo'"}
+    store.set("goals", "g-web", {**sin, "log": [activado]}, doc["version"] + 1)
+    assert _estado(store)["estado"] == "parado"
+
+
+def test_cuando_se_cerro_una_tarea(tmp_path: Path) -> None:
+    """Si colgar hoy una tarea vieja cuenta como avance, o un `doneOn` cuenta desde medianoche,
+    el estado miente."""
+    store = Store(tmp_path / "t.db")
+    _objetivo(store, "web")
+    hoy = {"at": _hace(0), "by": "yo", "summary": "Objetivo cambiado"}
+    _tarea(store, "Vieja", "web", "done", updatedAt=_hace(20), lastAction=hoy)
+    assert (_estado(store)["estado"], _estado(store)["ultimo"]) == ("parado", "Vieja")
+    # Hace 7 días y medio desde la medianoche de ese día, 6 y medio desde que acabó.
+    dia = (AHORA - timedelta(days=7)).date().isoformat()
+    _tarea(store, "con-dia", "web", "done", doneOn=dia)
+    assert _estado(store)["estado"] == "avanza"
+
+
+def test_cada_pregunta_dice_donde_se_contesta(tmp_path: Path) -> None:
+    """Si una pospuesta, o la de una tarea que no está en el Feed, lleva al Feed, no hay nada."""
+    store = Store(tmp_path / "t.db")
+    _objetivo(store, "web")
+    q = {"text": "¿Sigo?", "to": "yo"}
+    _tarea(store, "abierta", "web", "blocked-question", question=q)
+    manana = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _tarea(store, "pospuesta", "web", "blocked-question", question=q, snoozeUntil=manana)
+    _tarea(store, "lista", "web", "frontier", question=q)
+    _tarea(store, "fallida", "web", "failed", question=q)
+    p = _estado(store, datetime.now(UTC))
+    assert p["estado"] == "parado"
+    assert {e["tarea"]: (e["donde"], e["tarde"]) for e in p["esperan"]} == {
+        "abierta": ("feed", False),
+        "pospuesta": ("tarea", True),
+        "lista": ("tarea", False),
+        "fallida": ("tarea", False),
+    }

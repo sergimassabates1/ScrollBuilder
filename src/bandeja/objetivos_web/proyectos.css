@@ -19,9 +19,10 @@
 .pr-est.parado::before{background:var(--urgent)}
 .pr-obj{margin:var(--e2) 0;font-size:var(--letra-4);font-weight:600;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}
 .pr-tramos{display:flex;gap:var(--e1)}
-.pr-tramos.juntos{gap:1px}
 .pr-tramos i{flex:1;min-width:0;height:6px;border-radius:var(--radio-control);background:var(--line)}
 .pr-tramos i.on{background:var(--accent)}
+.pr-barra{height:6px;border-radius:var(--radio-control);background:var(--line);overflow:hidden}
+.pr-barra i{display:block;height:100%;background:var(--accent)}
 .pr-med{display:flex;align-items:center;justify-content:space-between;gap:var(--e2)}
 .pr-link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:var(--letra-2);font-weight:500;color:var(--accent)}
 .pr-ahora{margin:0;font-size:var(--letra-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
