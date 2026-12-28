@@ -373,20 +373,36 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.principal = await boton();
     out.sinEscribir = await p.locator('[data-f="ruta"]').isVisible();
     out.medidas = await medidas();
+    const sobra = () => p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
+    out.sobra = [await sobra()];
+    out.rutaALaVista = await aLaVista('[data-f="otra"]');
     await foto(`${idioma}-carpetas`);
     // Un nombre suelto no llega al permiso: se dice y se ofrece crear la carpeta.
     await p.locator('[data-f="otra"]').click();
     await p.locator('[data-f="ruta"]').fill("sock shop");
     await p.locator('[data-f="usar"]').click();
     await p.locator(".bv-error").waitFor();
+    const visto = async () => [await aLaVista(".bv-error"), await aLaVista('[data-f="crear-suelto"]')];
+    const conBoton = await visto();
+    await foto(`${idioma}-nombre-suelto`);
+    // Con Intro, desde arriba, igual.
+    await p.locator(".bv-cuerpo").evaluate((n) => { n.scrollTop = 0; });
+    await p.locator('[data-f="ruta"]').fill("sock shops");
+    await p.locator('[data-f="ruta"]').press("Enter");
+    await p.locator('[data-f="crear-suelto"]', { hasText: "sock shops" }).waitFor();
+    const conIntro = await visto();
+    out.avisoALaVista = [conBoton[0], conIntro[0]];
+    out.crearALaVista = [conBoton[1], conIntro[1]];
+    await p.locator('[data-f="ruta"]').fill("sock shop");
+    await p.locator('[data-f="usar"]').click();
+    await p.locator('[data-f="crear-suelto"]', { hasText: /sock shop(?!s)/ }).waitFor();
     out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
     out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
-    await p.locator('[data-f="crear-suelto"]').scrollIntoViewIfNeeded();
-    await foto(`${idioma}-nombre-suelto`);
     // Mirar dentro de una, subir y elegirla pulsando.
     await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
     await fila("blog").waitFor();
     out.dentro = await p.locator(".bv-lugar .bv-camino").innerText();
+    out.sobra.push(await sobra());
     await foto(`${idioma}-dentro`);
     await p.locator('[data-f="subir"]').click();
     await fila("notas").click();
@@ -409,6 +425,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await atras();
     await fila("sock shop").waitFor();
     // Escribir la ruta sigue valiendo.
+    await p.locator('[data-f="otra"]').click(); // al cambiar de carpeta se plegó
     await p.locator('[data-f="ruta"]').fill("~/notas");
     await p.locator('[data-f="usar"]').click();
     await aviso();

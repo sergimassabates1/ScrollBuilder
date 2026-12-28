@@ -264,7 +264,10 @@
     try {
       const r = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {} });
       if (V !== mia) return;
-      if (V.carpeta && V.carpeta.ruta !== r.ruta) Object.assign(V, { ruta: "", errorRuta: "" }); // lo escrito era de la anterior
+      if (V.carpeta && V.carpeta.ruta !== r.ruta) { // lo escrito era de la anterior, y la nueva se ve desde arriba
+        Object.assign(V, { ruta: "", errorRuta: "" });
+        V.abiertos.delete("otra");
+      }
       Object.assign(V, { carpeta: r, filtro: "", pagina: 0 });
     } catch (e) {
       if (V !== mia) return;
@@ -350,7 +353,13 @@
       if (V !== mia) return;
       Object.assign(V, { ocupado: false, errorRuta: frase(e) });
       pintar();
+      verRuta(); // el aviso y «Crear la carpeta» quedan bajo la lista: se traen a la vista
     }
+  }
+
+  function verRuta() {
+    const n = V.cuerpo.querySelector(".bv-otra");
+    if (n) n.scrollIntoView({ block: "nearest" });
   }
 
   function atras() {
@@ -666,7 +675,12 @@
       h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
         error(V.errorRuta && suelto ? /*tr*/`«${V.ruta.trim()}» no es una ruta. Elige tu carpeta en la lista o créala.` : V.errorRuta),
         V.errorRuta && suelto ? boton(/*tr*/`Crear la carpeta «${V.ruta.trim()}»`, () => aNombrar(V.ruta.trim()), { f: /*id*/"crear-suelto" }) : null));
-    d.addEventListener("toggle", () => { if (V) { if (d.open) V.abiertos.add("otra"); else V.abiertos.delete("otra"); } });
+    d.addEventListener("toggle", () => {
+      if (!V) return;
+      if (!d.open) { V.abiertos.delete("otra"); return; }
+      // Un repintado la vuelve a abrir solo: la vista se mueve únicamente cuando la abre la persona.
+      if (!V.abiertos.has("otra")) { V.abiertos.add("otra"); verRuta(); }
+    });
     return d;
   }
 
@@ -694,7 +708,8 @@
 
   const botonCrear = () => (V.ctx.puedeAnadir ? boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" }) : null);
   const seguirCon = () => (V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null);
-  const dondeEsta = () => titulo("¿Dónde está tu proyecto?", "Elige su carpeta o crea una nueva.");
+  // Dentro de una carpeta, su línea («‹ Subir · ruta») ocupa el sitio de la frase.
+  const dondeEsta = () => titulo("¿Dónde está tu proyecto?", V.carpeta && V.carpeta.arriba !== null ? "" : "Elige su carpeta o crea una nueva.");
 
   function proyectos() {
     const vacia = !!V.lista && !V.lista.length;

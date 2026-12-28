@@ -307,7 +307,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("idioma", ["es", "en"])
-@pytest.mark.parametrize("ancho", [375, 1280])
+@pytest.mark.parametrize("ancho", [375, 390, 1280])
 def test_sin_proyectos_y_saltarla(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, idioma: str
 ) -> None:
@@ -318,6 +318,10 @@ def test_sin_proyectos_y_saltarla(
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     for repo in casa.rglob(".git"):
         repo.rmdir()
+    # Más de cinco, fuera y dentro, como en cualquier ordenador: con dos todo cabe y no se mide nada.
+    for nombre in ("recibos", "tienda", "trabajo", "ventas", "viajes"):
+        (casa / nombre).mkdir()
+        (casa / "proyectos" / nombre).mkdir()
     cfg.idioma = idioma
     _agentes(monkeypatch)
     _casa(monkeypatch, casa)
@@ -328,7 +332,12 @@ def test_sin_proyectos_y_saltarla(
         "Claude Code ya está conectado." if es else "Claude Code is already connected."
     )
     assert res["vacio"] == ("¿Dónde está tu proyecto?" if es else "Where is your project?")
-    assert res["carpetas"] == ["notas", "proyectos"] and not res["sinEscribir"]
+    assert res["carpetas"] == ["notas", "proyectos", "recibos", "tienda", "trabajo"]
+    assert not res["sinEscribir"]
+    # Todo cabe sin desplazar, «Escribir la ruta» incluida, también dentro de una carpeta.
+    assert res["sobra"] == [0, 0] and res["rutaALaVista"]
+    # El aviso y «Crear la carpeta» se ven tal cual, con el botón y con Intro.
+    assert res["avisoALaVista"] == [True, True] == res["crearALaVista"]
     assert res["botonCrear"] and res["principal"] == (
         "Crear una carpeta nueva" if es else "Create a new folder"
     )
