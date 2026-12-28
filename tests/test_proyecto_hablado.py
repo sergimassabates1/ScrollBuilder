@@ -221,7 +221,13 @@ def test_crear_deja_proyecto_objetivos_colores_y_consumo(casa: Path) -> None:
     assert equipo.store.list("goals") == [] and not (casa / "Faro").exists()
     r = equipo.web.post("/api/proyecto-nuevo/crear", json={}, headers=equipo.csrf)
     assert r.status_code == 200, r.text
-    assert r.json() == {"id": "faro", "name": "Faro", "creado": True}
+    assert r.json() == {
+        "id": "faro",
+        "name": "Faro",
+        "creado": True,
+        "faltan": [],
+        "sinGuardar": [],
+    }
     assert (casa / "Faro").is_dir() and "faro" in cargar_config(equipo.ruta).scopes
     ficha = equipo.ver("faro")
     assert (ficha["origen"], ficha["tipo"], ficha["unidoA"]) == ("cero", "empresa", "tienda")
@@ -249,3 +255,49 @@ def test_crear_empezado_pide_carpeta_y_usa_la_elegida(casa: Path) -> None:
     r = equipo.web.post("/api/proyecto-nuevo/crear", json={}, headers=equipo.csrf)
     assert r.status_code == 200, r.text
     assert equipo.ver("huerta")["origen"] == "empezado"
+
+
+@pytest.mark.parametrize(("parte", "que"), [("_objetivos", "objetivos"), ("_identidad", "colores")])
+def test_si_falla_lo_de_despues_el_proyecto_queda_y_se_dice_que_falto(
+    casa: Path, monkeypatch: pytest.MonkeyPatch, parte: str, que: str
+) -> None:
+    equipo, motor, _ = _motor(
+        casa,
+        leido(
+            nombre="Faro",
+            idea="Un boletín",
+            objetivos=["Publicar cada lunes"],
+            colores=["#1a2b3c", "#000000", "#ffffff"],
+        ),
+    )
+    _contar(motor, "Faro, un boletín")
+
+    def roto(*_: Any) -> None:
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(Borrador, parte, roto)
+    r = equipo.web.post("/api/proyecto-nuevo/crear", json={}, headers=equipo.csrf)
+    assert r.status_code == 200, r.text
+    assert r.json()["faltan"] == [que]
+    sin = ["Publicar cada lunes"] if que == "objetivos" else []
+    assert r.json()["sinGuardar"] == sin
+    # El proyecto queda, lo demás que sí entró también, y no hay borrador que lo cree dos veces.
+    assert (casa / "Faro").is_dir() and "faro" in cargar_config(equipo.ruta).scopes
+    assert len(equipo.store.list("goals")) == (0 if que == "objetivos" else 1)
+    assert motor.leer() is None
+
+
+def test_lo_personal_lleva_un_solo_color(casa: Path) -> None:
+    colores = ["#1a2b3c", "#000000", "#ffffff"]
+    equipo, motor, _ = _motor(
+        casa, leido(nombre="Huerto", idea="Mi huerto", tipo="personal", colores=colores)
+    )
+    assert _contar(motor, "Huerto, algo mío")["colores"] == colores[:1]
+    assert motor.cambiar({"colores": ["#223344"]})["colores"] == ["#223344"]
+    # Si pasa a empresa, los otros dos siguen ahí.
+    assert motor.cambiar({"tipo": "empresa"})["colores"] == ["#223344", *colores[1:]]
+    motor.cambiar({"tipo": "personal"})
+    r = equipo.web.post("/api/proyecto-nuevo/crear", json={}, headers=equipo.csrf)
+    assert r.status_code == 200, r.text
+    identidad = equipo.store.get("scopes", "huerto")
+    assert identidad and identidad["data"]["identidad"]["colores"] == ["#223344"]

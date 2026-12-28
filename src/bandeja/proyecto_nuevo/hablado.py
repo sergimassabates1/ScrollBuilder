@@ -258,7 +258,7 @@ class Borrador:
             "leido": d["leido"],
             "porLeer": "\n".join(p["texto"] for p in d["porLeer"]),
             "ficha": f,
-            "colores": d["colores"],
+            "colores": _colores(d),
             "pregunta": {"id": pregunta, "texto": i18n.t(PREGUNTAS[pregunta])}
             if pregunta
             else None,
@@ -461,10 +461,11 @@ class Borrador:
             elif (
                 campo == "colores"
                 and isinstance(valor, list)
-                and len(valor) == 3
+                and len(valor) in (1, 3)  # lo personal enseña uno: los otros dos se guardan
                 and all(isinstance(c, str) and _HEX.fullmatch(c) for c in valor)
             ):
-                otros["colores"] = [c.lower() for c in valor]
+                resto = (self._doc() or {}).get("colores", [])[len(valor) :]
+                otros["colores"] = [c.lower() for c in valor] + resto
             elif campo == "carpeta" and isinstance(valor, str):
                 otros["carpeta"] = str(proyectos.validar_ruta(self.cfg, valor, self.config_ruta))
             elif campo == "madre" and isinstance(valor, str):
@@ -523,20 +524,39 @@ class Borrador:
                 cuerpo["carpeta"] = d["carpeta"]
             hecho = proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
             sid = hecho["id"]
-            self._objetivos(sid, f["objetivos"])
-            self._identidad(sid, d["colores"])
-            self._gastos_de(sid, d["gastos"])
+            # Con el proyecto ya creado, un fallo en lo de después no lo deshace ni se calla.
+            faltan: list[str] = []
+            for que, paso in (
+                ("objetivos", functools.partial(self._objetivos, sid, f["objetivos"])),
+                ("colores", functools.partial(self._identidad, sid, publico["colores"])),
+            ):
+                try:
+                    paso()
+                except Exception:
+                    log.exception("el proyecto %s se creó, pero faltan sus %s", sid, que)
+                    faltan.append(que)
+            try:
+                self._gastos_de(sid, d["gastos"])
+            except Exception:  # solo cambia a qué proyecto se apunta: no hay nada que rehacer
+                log.exception("no se pudo apuntar el consumo a %s", sid)
+            sin_guardar = [t for t in f["objetivos"] if t not in self._titulos_de(sid)]
             # SB-623 y SB-627: «Crear logo y marca» entra antes de este paso, con el borrador
             # entero, y lo que dibuje se guarda aquí en el proyecto recién creado.
             self.descartar()
-        return {"id": sid, "name": hecho["name"], "creado": hecho["creado"]}
+        return {
+            "id": sid,
+            "name": hecho["name"],
+            "creado": hecho["creado"],
+            "faltan": faltan,
+            "sinGuardar": sin_guardar,
+        }
+
+    def _titulos_de(self, sid: str) -> set[str]:
+        goals = self.store.list(objetivos.COLECCION)
+        return {str(d["data"].get("title")) for d in goals if d["data"].get("scope") == sid}
 
     def _objetivos(self, sid: str, titulos: list[str]) -> None:
-        ya = {
-            d["data"].get("title")
-            for d in self.store.list(objetivos.COLECCION)
-            if d["data"].get("scope") == sid
-        }
+        ya = self._titulos_de(sid)
         for titulo in titulos:
             if titulo not in ya:
                 objetivos.crear(self.store, sid, titulo, "mes")
@@ -552,12 +572,16 @@ class Borrador:
             identidad = dict(actual) if isinstance(actual, dict) else {}
             identidad["colores"] = colores
             if not identidad.get("texto"):
-                texto = i18n.t("Colores de la marca: principal {0}; además, {1} y {2}.")
+                texto = (
+                    i18n.t("Colores de la marca: principal {0}; además, {1} y {2}.")
+                    if len(colores) == 3
+                    else i18n.t("Color de la marca: {0}.")
+                )
                 identidad["texto"] = texto.format(*colores)
             with contextlib.suppress(VersionConflict):
                 self.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
                 return
-        log.warning("no se pudieron guardar los colores de %s", sid)
+        raise VersionConflict("scopes", sid, None)
 
     def _gastos_de(self, sid: str, ids: list[str]) -> None:
         for gid in ids:
@@ -570,6 +594,12 @@ class Borrador:
 def _corta(ruta: str | None) -> str | None:
     """La ruta como se lee: desde `~` si está en la carpeta personal."""
     return proyectos.corta(Path(ruta), Path("~").expanduser()) if ruta else None
+
+
+def _colores(d: Mapping[str, Any]) -> list[str]:
+    """Los tres de la marca, o solo el primero en un proyecto personal."""
+    todos: list[str] = d["colores"]
+    return todos[:1] if d["ficha"]["tipo"] == "personal" else todos
 
 
 def _titulos(valores: list[str]) -> list[str]:

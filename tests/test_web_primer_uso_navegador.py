@@ -87,9 +87,7 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
     assert "no existe" in res["error"]
     assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["mi-tienda"]
-    assert res["enNueva"] == ["mi-tienda", "notas", "Sin proyecto"] and res["elegidoTras"] == [
-        "notas"
-    ]
+    assert res["enNueva"] == ["mi-tienda", "notas"] and res["elegidoTras"] == ["notas"]
     assert res["borrador"] == "no me borres"
     assert res["guia"] == 0  # con conversaciones y proyectos, ya no sale
     assert res["acceso"] is True

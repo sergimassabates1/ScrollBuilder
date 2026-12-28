@@ -850,7 +850,6 @@ body:has(>.aviso-fijo)>.bv{position:relative;inset:auto} /* la bienvenida, debaj
 .proy-cuerpo .proy-error.espera{color:var(--muted)}
 .proy-error:empty{display:none}
 .proy-botones{display:flex;flex-wrap:wrap;gap:8px}
-.c-anadir{padding:3px 4px}
 @media (max-width:760px){.proy-ruta{font-size:var(--letra-3)}}
 .c-grp{display:flex;align-items:center;gap:6px;width:100%;padding:10px 14px 4px;font-size:var(--letra-1);font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;text-align:left}
 .c-grp .n{font-weight:500;color:var(--faint)}
@@ -1024,8 +1023,10 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .c-adj-x{color:var(--muted);font-size:var(--letra-3);line-height:1;padding:0 4px}
 .c-adj-x:hover{color:var(--text)}
 .c-adj-ver{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:zoom-in}
-.c-mas-menu{position:absolute;left:0;bottom:calc(100% + 6px);z-index:6;display:flex;flex-direction:column;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow);padding:4px}
-.c-mas-menu[hidden]{display:none}
+.c-mas-menu,.c-proy-menu{position:absolute;left:0;bottom:calc(100% + 6px);z-index:6;display:flex;flex-direction:column;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow);padding:4px}
+.c-mas-menu[hidden],.c-proy-menu[hidden]{display:none}
+.c-proy-menu{max-width:min(320px,100%);max-height:50dvh;overflow-y:auto}
+.c-proy-menu button{display:flex;flex:none;align-items:center;gap:var(--e2);white-space:nowrap}
 /* Menú de skills («/» al empezar el mensaje): pegado encima del cuadro, a su ancho. */
 .sk-menu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:7;max-height:min(328px,45vh);overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-tarjeta);box-shadow:var(--shadow);padding:4px}
 .sk-menu[hidden]{display:none}
@@ -1060,13 +1061,25 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .sk-menu:not(.buscando) .sk-fila:not(.sk-plug) .sk-desc{grid-column:2/4;margin-left:0}
 }
 .sk-nota{margin:0;padding:10px;font-size:var(--letra-1);color:var(--muted)}
-.c-mas-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--radio-control);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-.c-mas-menu button:hover{background:var(--hover)}
+.c-mas-menu button,.c-proy-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--radio-control);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.c-mas-menu button:hover,.c-proy-menu button:hover{background:var(--hover)}
 .t-adj{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .t-adj-img img{display:block;max-width:220px;max-height:160px;border-radius:var(--radio-control);border:1px solid var(--line);object-fit:cover}
 .c-parar[hidden]{display:none}
 .c-cuadro{width:9px;height:9px;border-radius:0;background:currentColor}
-.c-empresas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+/* Barra de proyectos sobre la caja: una sola línea; los chips se desplazan y los nombres largos se recortan. */
+.c-empresas{position:relative;display:flex;align-items:center;gap:6px;margin-bottom:var(--e2)}
+.c-empresas .chip{border-radius:var(--radio-pildora);flex:none;min-height:32px;background:none;color:var(--text);font-family:inherit;cursor:pointer}
+.c-empresas .chip:hover{background:var(--hover)}
+.c-empresas .chip.on{background:var(--accent-soft)}
+.c-proy-tira{position:relative;display:flex;gap:inherit;min-width:0;overflow-x:auto;scrollbar-width:none;margin:-4px;padding:4px}
+.c-proy-tira::-webkit-scrollbar{display:none}
+.c-empresas .c-proy-mas{color:var(--muted)}
+.c-empresas .c-proy-nuevo{width:32px;justify-content:center;padding:0}
+.c-proy-nuevo .voz-ico{width:16px;height:16px}
+.c-proy-n{overflow:hidden;text-overflow:ellipsis}
+.c-proy-tira .c-proy-n{max-width:140px}
+@media (max-width:760px),(pointer:coarse){.c-empresas{gap:var(--e1)}.c-empresas .chip{min-height:36px;padding-inline:var(--e2)}.c-empresas .c-proy-nuevo{width:36px;padding:0}}
 .turno{padding:14px 0;border-bottom:1px solid var(--line);max-width:860px}
 .turno:last-child{border-bottom:0}
 .t-yo{display:flex;gap:8px;background:var(--hover);border-radius:var(--radio-control);padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere}

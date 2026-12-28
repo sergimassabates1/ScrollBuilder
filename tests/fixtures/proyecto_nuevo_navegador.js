@@ -1,7 +1,7 @@
 // Crear un proyecto hablando: la pregunta, lo que sale de lo contado, corregir, recargar, fallos y «Crear proyecto».
 // Uso: node proyecto_nuevo_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, ancho, tema, idioma] = process.argv.slice(3);
+const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
   const b = await chromium.launch();
@@ -31,13 +31,29 @@ const [base, carpeta, ancho, tema, idioma] = process.argv.slice(3);
   await p.waitForSelector("html[data-sb-listo]");
   await p.evaluate(() => document.fonts.ready);
 
-  // Se entra desde una conversación nueva.
+  // Se entra desde el «+» de la barra de proyectos de una conversación nueva.
   await p.locator('[data-view="chat"]:visible').first().click();
   if (!movil) await p.mouse.move(900, 500);
   await p.locator("button:visible", { hasText: es ? /^Nueva( conversación)?$/ : /^New( conversation)?$/ }).first().click();
-  await p.click(".c-nuevo");
+  await p.click(".c-proy-nuevo");
   await p.waitForSelector(".pn-pregunta");
   await p.waitForSelector(".pn-texto");
+  if (modo === "medias") { // se crea el proyecto y falla algo de lo de después
+    await enviar("Taller Norte, bicis");
+    await p.waitForSelector(".pn-nombre");
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn-sin-guardar");
+    out.dicho = await p.locator(".pn-dentro").innerText();
+    out.cabe = await cabe(".pn-crear");
+    await foto("2f-a-medias");
+    await p.click('[data-f="abrir"]');
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   out.paso1 = await p.locator(".pn-dentro").innerText();
   out.botones1 = await p.locator(".pn-cuerpo button").count();
   out.cabe1 = await cabe(".pn-caja");
@@ -69,16 +85,31 @@ const [base, carpeta, ancho, tema, idioma] = process.argv.slice(3);
   out.quieto = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
 
   await enviar(es ? "vender veinte bicis al mes y tener web" : "sell twenty bikes a month and have a website");
-  await p.waitForSelector(".pn-quitable");
+  await p.waitForSelector(".pn-mas");
   await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
   out.pregunta2 = await p.locator(".pn-siguiente").innerText();
   out.cabe2b = await cabe(".pn-crear");
   await foto("2b-objetivos");
-  await p.locator(".pn-quitar").nth(1).click(); // los que la persona deja
+  // Con tres largos: dos a la vista, «1 más» abre el resto y el botón principal no se va.
+  out.vistos = [await p.locator(".pn-p-objetivo").count(), await p.locator(".pn-mas").innerText()];
+  await p.click(".pn-mas");
+  await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 3);
+  out.botonConTodos = await p.locator(".pn-crear").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  await foto("2b-todos");
+  await p.locator(".pn-quitable:has(.pn-p-objetivo) .pn-quitar").nth(2).click(); // los que la persona deja
+  await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 2);
+  await p.locator(".pn-quitable:has(.pn-p-objetivo) .pn-quitar").nth(1).click();
   await p.waitForFunction(() => document.querySelectorAll(".pn-quitable").length === 1);
   await boton(".pn-opciones button", es ? "Empresa" : "Company").click();
   await p.waitForSelector(".pn-siguiente", { state: "detached" }).catch(() => null);
   out.tipo = await p.locator('[data-f="tipo"]').innerText();
+
+  // Unir a otro proyecto, a mano.
+  await p.selectOption(".pn-unir select", { label: "Tienda" });
+  await p.waitForSelector(".pn-unir", { state: "detached" });
+  out.unido = await p.locator(".pn-dentro").innerText();
+  out.cabeUnido = await cabe(".pn-crear");
+  await foto("2b-unido");
 
   // Con el teclado: el nombre se cambia sin ratón y Escape deja de editar sin cerrar.
   await p.focus('[data-f="nombre-0"]');
@@ -127,16 +158,17 @@ const [base, carpeta, ancho, tema, idioma] = process.argv.slice(3);
   out.carpeta = await p.locator(".pn-carpeta").innerText();
   out.cabe2e = await cabe(".pn-crear");
   await foto("2e-empezado");
+  const nombreFinal = await p.locator(".pn-nombre").innerText();
 
   await p.click(".pn-crear");
   await p.waitForSelector(".pn", { state: "detached" });
-  await p.waitForSelector(".c-empresas .chip");
+  await p.waitForFunction((n) => [...document.querySelectorAll('.c-empresas .chip[aria-pressed="true"]')].some((c) => c.textContent === n), nombreFinal).catch(() => null);
   out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
   out.inerte = await p.evaluate(() => document.getElementById("root").inert);
   await foto("3-conversacion");
 
   // Otro, y descartarlo pide confirmación.
-  await p.click(".c-nuevo");
+  await p.click(".c-proy-nuevo");
   await p.waitForSelector(".pn-pregunta");
   out.limpio = await p.locator(".pn-descartar").isHidden();
   await p.keyboard.press("Escape");

@@ -41,7 +41,7 @@ three can be skipped one by one. “Not now” hides it on that device.
 To see it again, add `?guia` to the end of the Scroll Builder address.
 
 A project is a folder where conversations work: Claude can read it and change it. It is
-added from that guide or from **New conversation → Add project…**: Scroll Builder suggests the
+added from that guide or from **New conversation → See more → Add a folder**, above the text box (**+** creates a project by talking about it): Scroll Builder suggests the
 git repos in your home folder (up to 4 levels) and with **Other folder…** you type the path of
 any other one (git is not needed). It is available right away and is saved as a
 `[proyectos.<id>]` table at the end of your `config.toml`, without touching the rest. You cannot add the root, your

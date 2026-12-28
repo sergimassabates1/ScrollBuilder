@@ -208,7 +208,8 @@ const volverALaPestana = (p) => p.evaluate(() => window.dispatchEvent(new Event(
   out.enviosTrasAbrir = envios.length;
   // «/» ofrece las skills de los plugins; elegir con el teclado la escribe y no envía nada
   await p.evaluate(() => window.BandejaExt.borrador("x"));
-  await p.click('.chat .chip:has-text("Sin proyecto"), button:has-text("Sin proyecto")');
+  await p.click(".chat .c-proy-mas");
+  await p.click('.chat .c-proy-menu button:has-text("Sin proyecto")');
   await cuadro.fill("/");
   await p.locator(".sk-fila").first().waitFor();
   out.menu = await p.locator(".sk-fila b").allTextContents();

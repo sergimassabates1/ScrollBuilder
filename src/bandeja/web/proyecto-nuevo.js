@@ -28,7 +28,7 @@
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, ocupado: "", firma: "", reloj: 0, confirmar: false, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, confirmar: false, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -153,9 +153,31 @@
       return;
     }
     if (V !== mia) return;
+    V.ocupado = "";
+    // Creado, pero algo de lo de después no entró: se dice antes de irse.
+    if (r.faltan.length) { V.hecho = r; V.b = null; pintar(); return; }
+    await irAlProyecto(r);
+  }
+
+  async function irAlProyecto(r) {
     const alCrear = V.alCrear || window.SBN.proyectoCreado;
     cerrar();
-    await alCrear(r.id, r.name);
+    try {
+      await alCrear(r.id, r.name);
+    } catch (e) {
+      console.error("bandeja: proyecto nuevo", e);
+      window.SBN.avisoBreve(/*tr*/`«${r.name}» ya está creado, pero no se pudo abrir su conversación. Ábrela desde sus proyectos.`);
+    }
+  }
+
+  function creadoAMedias() {
+    const r = V.hecho;
+    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : /*tr*/"los colores")).join(", ");
+    return [
+      h("h1", { class: "pn-pregunta", tabindex: "-1" }, /*tr*/`«${r.name}» ya está creado`),
+      h("p", { class: "pn-error", role: "alert" }, /*tr*/`No se han podido guardar: ${que}.`),
+      r.sinGuardar.length ? h("ul", { class: "pn-sin-guardar" }, ...r.sinGuardar.map((t) => h("li", {}, t))) : null,
+    ];
   }
 
   async function descartar() {
@@ -261,7 +283,7 @@
   }
 
   function muestras() {
-    const colores = V.b.colores;
+    const colores = V.b.colores; // uno solo en lo personal
     if (!colores.length) return null;
     return h("div", { class: "pn-muestras", role: "group", "aria-label": "Colores de la marca" }, ...colores.map((c, i) => {
       const elegir = h("input", { type: "color", value: c, "aria-label": /*tr*/`Color ${i + 1}: ${c}`, "data-f": `color-${i}` });
@@ -280,6 +302,17 @@
   const quitable = (dentro, rotulo, alQuitar, f) => h("span", { class: "chip pn-pildora pn-quitable" }, dentro,
     h("button", { class: "pn-quitar", type: "button", "aria-label": rotulo, "data-f": f, onclick: alQuitar }, "✕"));
 
+  // Unir a mano: el selector del sistema, sobre su píldora. Solo si hay a qué unirlo.
+  function unir() {
+    if (!V.proyectos.length) return null;
+    const elegir = h("select", { "aria-label": "Unir a otro proyecto", "data-f": /*id*/"unir" },
+      h("option", { value: "" }, "Unir a otro proyecto"), ...V.proyectos.map((s) => h("option", { value: s.id }, s.name)));
+    elegir.addEventListener("change", () => { if (elegir.value) cambiar({ unidoA: elegir.value }); });
+    return h("label", { class: "chip pn-pildora pn-unir" }, h("span", { "aria-hidden": "true" }, "Unir a otro proyecto"), elegir);
+  }
+
+  const OBJETIVOS_A_LA_VISTA = 2;
+
   function pildoras() {
     const f = V.b.ficha;
     // El dato que se está preguntando sale abajo, en sus dos opciones: no se repite aquí.
@@ -287,10 +320,12 @@
     return h("div", { class: "pn-pildoras" },
       preguntado === /*id*/"tipo" ? null : pildora(/*id*/"tipo", { empresa: "Empresa", personal: "Personal" }, { empresa: /*id*/"personal", personal: /*id*/"empresa" }),
       preguntado === /*id*/"origen" ? null : pildora(/*id*/"origen", { cero: "De cero", empezado: "Ya empezado" }, { cero: /*id*/"empezado", empezado: /*id*/"cero" }),
-      f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : null,
-      ...f.objetivos.map((o, i) => quitable(
+      ...(V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA)).map((o, i) => quitable(
         h("span", { class: "pn-p-objetivo" }, h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
-        /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)));
+        /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)),
+      f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("button", { class: "chip pn-pildora pn-mas", type: "button", "aria-expanded": String(V.todos), "data-f": /*id*/"mas",
+        onclick: () => { V.todos = !V.todos; pintar(); } }, V.todos ? "Menos" : /*tr*/`${f.objetivos.length - OBJETIVOS_A_LA_VISTA} más`) : null,
+      f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir());
   }
 
   function siguiente() {
@@ -314,6 +349,7 @@
   // Debajo de la caja: la carpeta, lo que falte y el botón.
   function pie() {
     const b = V.b;
+    if (V.hecho) return [h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"abrir", onclick: () => irAlProyecto(V.hecho) }, "Abrir el proyecto")];
     const error = V.error ? h("p", { class: "pn-error", role: "alert" }, V.error) : null;
     if (!b || !b.leido) return [error];
     const f = b.ficha;
@@ -335,7 +371,7 @@
   function pintar() {
     if (!V) return;
     const b = V.b;
-    const firma = JSON.stringify([V.cargado, b, V.error, V.editando, V.ocupado, V.confirmar]);
+    const firma = JSON.stringify([V.cargado, b, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, !!V.hecho]);
     if (V.hoja) { pintarHoja(); return; }
     if (firma === V.firma) return;
     V.firma = firma;
@@ -345,8 +381,9 @@
     V.descarte.hidden = !b;
     V.descarte.textContent = V.confirmar ? "¿Descartar? Sí" : "Descartar";
     if (!V.editando || !V.cuerpo.querySelector(".pn-editar")) {
-      poner(V.cuerpo, h("div", { class: "pn-dentro" }, ...(!V.cargado && !V.error ? [giro("Cargando…")] : paso === 2 ? marcaEmpezada() : pregunta())));
+      poner(V.cuerpo, h("div", { class: "pn-dentro" }, ...(V.hecho ? creadoAMedias() : !V.cargado && !V.error ? [giro("Cargando…")] : paso === 2 ? marcaEmpezada() : pregunta())));
     }
+    V.compositor.form.hidden = !!V.hecho;
     poner(V.bajo, ...pie());
     V.compositor.ajustar();
     const foco = clave && V.nodo.querySelector(`[data-f="${clave}"]`);

@@ -12,9 +12,10 @@ from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright,
 from test_proyecto_hablado import leido
 from test_web_bienvenida_navegador import _preparar
 
-from bandeja import i18n, objetivos
+from bandeja import i18n, objetivos, proyecto_nuevo
 from bandeja.config import Config
 from bandeja.extensiones import registro_de
+from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -24,14 +25,16 @@ TEXTOS = {
     "es": (
         "Taller Norte",
         "Bicis hechas a mano en el barrio",
-        "vender 20 bicis al mes",
-        "tener web",
+        "vender veinte bicis hechas a mano cada mes",
+        "tener una web donde reservar la revisión",
+        "abrir el taller del barrio los sábados",
     ),
     "en": (
         "North Workshop",
         "Handmade bikes for the neighbourhood",
-        "sell 20 bikes a month",
-        "have a website",
+        "sell twenty handmade bikes every month",
+        "have a website where people book a check-up",
+        "open the neighbourhood workshop on Saturdays",
     ),
 }
 
@@ -50,9 +53,11 @@ def _probar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str, idioma: str
 ) -> tuple[dict[str, Any], Config, Store]:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma)
-    nombre, idea, meta, web = TEXTOS[idioma]
+    nombre, idea, *metas = TEXTOS[idioma]
+    otro = {"nombre": "Tienda", "idea": "La tienda", "origen": "cero", "tipo": "empresa"}
+    proyecto_nuevo.crear(store, cfg, ruta, otro)  # para que haya a qué unirlo
     primero = leido(nombre=nombre, idea=idea, colores=COLORES)
-    modelo = Modelo(store, [primero, leido(objetivos=[meta, web]), None, leido()])
+    modelo = Modelo(store, [primero, leido(objetivos=metas), None, leido()])
     try:
         with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
             res = guion(
@@ -76,14 +81,25 @@ def test_de_la_pregunta_al_proyecto(
 ) -> None:
     res, cfg, store = _probar(tmp_path, monkeypatch, ancho, tema, idioma)
     es = idioma == "es"
-    nombre, _, meta, _ = TEXTOS[idioma]
+    nombre, _, meta, *_ = TEXTOS[idioma]
     # Paso 1: solo la pregunta, la línea de apoyo y la caja.
     assert res["botones1"] == 0
     assert res["paso1"].split("\n")[0] == (
         "¿Qué quieres crear?" if es else "What do you want to create?"
     )
     assert len([x for x in res["paso1"].split("\n") if x]) == 2
-    for clave in ("cabe1", "cabe2", "cabe2b", "cabeFallo", "cabeElegir", "cabeHoja", "cabe2e"):
+    assert res["vistos"] == [2, "1 más" if es else "1 more"] and res["botonConTodos"]
+    assert ("Unido a Tienda" if es else "Linked to Tienda") in res["unido"]
+    for clave in (
+        "cabeUnido",
+        "cabe1",
+        "cabe2",
+        "cabe2b",
+        "cabeFallo",
+        "cabeElegir",
+        "cabeHoja",
+        "cabe2e",
+    ):
         assert res[clave], clave
     assert res["sinRed"][1] == "Taller Norte" and res["sinRed"][0]
     assert res["nombre"] == nombre and res["muestras"] == 3
@@ -93,7 +109,11 @@ def test_de_la_pregunta_al_proyecto(
     assert res["tipo"] == ("Empresa" if es else "Company")
     assert res["movimiento"] != "none" and res["quieto"] == "none"
     assert res["sigueAbierta"] == 1 and res["foco"]
-    assert res["recargado"] == ["Taller Sur" if es else "South Workshop", res["tipo"], 1]
+    assert res["recargado"] == [
+        "Taller Sur" if es else "South Workshop",
+        res["tipo"],
+        2,
+    ]  # el objetivo y la unión
     assert res["fallo"] and res["sinCarpeta"] and "mi-tienda" in res["carpeta"]
     assert res["limpio"] and not res["inerte"]
     sid = next(i for i, s in cfg.scopes.items() if s.name == res["recargado"][0])
@@ -103,3 +123,27 @@ def test_de_la_pregunta_al_proyecto(
     assert ficha and ficha["data"]["origen"] == "empezado"
     assert ficha["data"]["identidad"]["colores"] == COLORES
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
+
+
+def test_creado_a_medias_se_dice_y_se_puede_abrir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+
+    def roto(*_: Any) -> None:
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(Borrador, "_objetivos", roto)
+    dicho = leido(nombre="Taller Norte", idea="Bicis", objetivos=["tener web"], colores=COLORES)
+    modelo = Modelo(store, [dicho])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=["375", "light", "es", "medias"],
+        )
+    assert res["errores"] == [] and res["cabe"]
+    assert "ya está creado" in res["dicho"] and "los objetivos" in res["dicho"]
+    assert "tener web" in res["dicho"] and res["elegido"] == "Taller Norte"
