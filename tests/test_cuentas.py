@@ -18,7 +18,7 @@ from bandeja import cli
 from bandeja.acceso import Acceso
 from bandeja.app import COOKIE, crear_app
 from bandeja.auth import Auth, crear_usuario
-from bandeja.config import Config
+from bandeja.config import Config, cargar_config
 from bandeja.cuentas import Cuentas, ErrorCuenta, _reto
 from bandeja.store import Store
 
@@ -72,14 +72,20 @@ def app(tmp_path: Path, servicio: ServicioFalso) -> Any:
     return _app(tmp_path, servicio)
 
 
-def _app(tmp_path: Path, servicio: ServicioFalso, hosts: Sequence[str] = ()) -> Any:
+def _app(
+    tmp_path: Path,
+    servicio: Any,
+    hosts: Sequence[str] = (),
+    cuentas_url: str = SERVICIO,
+    cuentas: Cuentas | None = None,
+) -> Any:
     carpeta = tmp_path / "cfg"
     crear_usuario(carpeta / "auth.json", "ana", PASS)
     cfg = Config.model_validate(
         {
             "hosts": ["testserver", "127.0.0.1", *hosts],
             "auth_path": str(carpeta / "auth.json"),
-            "cuentas_url": SERVICIO,
+            "cuentas_url": cuentas_url,
         }
     )
     static = tmp_path / "web"
@@ -95,7 +101,7 @@ def _app(tmp_path: Path, servicio: ServicioFalso, hosts: Sequence[str] = ()) -> 
         static_dir=static,
         usuario="ana",
         acceso=acceso,
-        cuentas=Cuentas(carpeta, SERVICIO, pedir=servicio),
+        cuentas=cuentas or Cuentas(carpeta, cuentas_url, pedir=servicio),
     )
     app.acceso_de_prueba = acceso
     return app
@@ -370,14 +376,59 @@ def test_desvincular_y_volver_a_vincular(app: Any, servicio: ServicioFalso) -> N
     assert (r["vinculada"], r["avisado"]) == (False, False)
 
 
-def test_apagadas_de_serie(tmp_path: Path) -> None:
-    assert Config().cuentas_url == ""
+def test_cuentas_en_el_dominio_de_marca_de_serie_y_personalizables(tmp_path: Path) -> None:
+    assert Config().cuentas_url == "https://app.scrollbuilder.dev"
+    assert Config.model_validate(
+        {"cuentas_url": "https://cuentas.mi-dominio.example"}
+    ).cuentas_url == ("https://cuentas.mi-dominio.example")
+    # También se pueden apagar a mano; así no se abre ninguna conexión externa.
+    assert Config.model_validate({"cuentas_url": ""}).cuentas_url == ""
     cuentas = Cuentas(tmp_path, "")
     assert not cuentas.vinculada
     with pytest.raises(ErrorCuenta):
         cuentas.iniciar("vincular", "https://a.com", "PC", "")
     with pytest.raises(ValueError):
         Config.model_validate({"cuentas_url": "http://malo.com"})
+
+
+def test_cuentas_url_en_toml_real_gana_al_default_incluso_con_tablas_debajo(tmp_path: Path) -> None:
+    repo = tmp_path / "demo"
+    repo.mkdir()
+    for valor, esperado in (
+        ('""', ""),
+        ('"https://cuentas.mi-dominio.example"', "https://cuentas.mi-dominio.example"),
+    ):
+        ruta = tmp_path / "config.toml"
+        ruta.write_text(
+            f'cuentas_url = {valor}\n[proyectos.demo]\nname = "Demo"\nrepo = "{repo}"\n',
+            encoding="utf-8",
+        )
+        assert cargar_config(ruta).cuentas_url == esperado
+    ruta.write_text(f'[proyectos.demo]\nname = "Demo"\nrepo = "{repo}"\n', encoding="utf-8")
+    assert cargar_config(ruta).cuentas_url == "https://app.scrollbuilder.dev"
+
+
+def test_el_default_de_marca_no_llama_fuera_ni_en_login_ni_en_ajustes(tmp_path: Path) -> None:
+    llamadas: list[str] = []
+
+    def espia(metodo: str, url: str, cuerpo: Any, llave: str | None) -> Any:
+        llamadas.append(f"{metodo} {url}")
+        raise AssertionError("llamada saliente sin vincular")
+
+    app = _app(
+        tmp_path,
+        espia,
+        cuentas_url="https://app.scrollbuilder.dev",
+        cuentas=None,
+    )
+    # `_app` pasa `pedir=servicio` (aquí `espia`) al Cuentas real: si alguna ruta contacta fuera, falla.
+    # Y para `cuentas_url` pasamos el default explícito, igual que Config() sin `cuentas_url`.
+    assert Config().cuentas_url == "https://app.scrollbuilder.dev"
+    with _nav(app) as c:
+        assert c.get("/cuenta").status_code == 200
+        _login(c)
+        assert c.get("/api/cuenta").status_code == 200
+    assert llamadas == []
 
 
 def test_los_intentos_caducan_y_nadie_de_fuera_deja_sin_sitio(
