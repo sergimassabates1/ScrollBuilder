@@ -1,107 +1,217 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Scroll Builder: start on your phone</title><meta name="theme-color" content="#faf9f5"><link rel="icon" href="icono.svg">
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Scroll Builder</title><meta name="theme-color" content="#10140f"><meta name="description" content="Crea tu cuenta de Scroll Builder desde el móvil y entra directo en tu app.">
+<meta name="sb-cuentas-url" content="https://app.scrollbuilder.dev"><meta name="sb-web-url" content="https://scrollbuilder.dev">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
 <style>
 @font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
-:root{--ink:#17140f;--bg:#faf9f5;--red:#c9302a;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9}
+:root{--ink:#17140f;--dark:#10140f;--bg:#faf9f5;--red:#e8483d;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9;--mint:#a9d582;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif}
-main{max-width:480px;min-height:100vh;min-height:100svh;margin:auto;padding:14px 20px 18px;display:flex;flex-direction:column}
-body.pc main{max-width:820px;justify-content:center;padding:40px 32px}
-h1{font:400 38px/1.04 Gloock,serif;letter-spacing:-.01em;margin:16px 0 6px;text-wrap:balance;outline:0}
-body.pc h1{font-size:64px}p{margin:0;color:var(--mut)}a{color:inherit}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}h1:focus-visible{outline:0}
-header{display:flex;align-items:center;gap:10px;min-height:44px}header img{width:30px;height:30px}
-header b{font:400 20px/1 Gloock,serif;margin-right:auto}
-.lang{display:flex;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
-.lang button{font:600 13px/1 Inter;min-width:44px;height:40px;border:0;background:none;color:var(--ink);cursor:pointer}.lang [aria-pressed=true]{background:var(--ink);color:#fff}
-.bar{display:flex;gap:6px;margin-top:8px}.bar i{flex:1;height:8px;border:2px solid var(--ink);border-radius:9px}.bar i.on{background:var(--ink)}
-.f{display:block;margin-top:14px;font-weight:600}.f small{font-weight:400;color:var(--mut)}
-input,textarea{display:block;width:100%;font:16px/1.35 Inter,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:10px;padding:11px 13px;margin-top:6px;resize:none}
-::placeholder{color:#7a746c}
-.ac{list-style:none;margin:14px 0 0;padding:0;border-top:2px solid var(--ink)}
-.ac li{border-bottom:2px solid var(--line);padding:10px 0;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
-.ac p{font-size:14px;line-height:1.35}.ac a{grid-column:1/-1;justify-self:start;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
-.ac button{font:600 14px/1 Inter;min-height:44px;min-width:92px;border:2px solid var(--ink);border-radius:99px;background:#fff;color:var(--ink);cursor:pointer}.ac [aria-pressed=true]{background:var(--ink);color:#fff}
-.pie{margin-top:auto;padding-top:16px;display:grid;gap:4px}
-.b{font:400 23px/1.1 Gloock,serif;min-height:56px;border:3px solid var(--ink);border-radius:12px;background:var(--red);color:#fff;cursor:pointer;width:100%;padding:8px 14px}.b:active{transform:translateY(2px)}
-.t{font:600 15px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.err{color:#a3221d;font-weight:600;font-size:14px;min-height:20px}
-.mi{border:3px solid var(--ink);border-radius:14px;background:#fff;padding:12px 16px;margin-top:12px}.mi h2{font:400 21px/1.1 Gloock,serif;margin:0 0 6px}
-.mi ul{list-style:none;margin:0;padding:0}.mi li{display:flex;gap:10px;align-items:center;min-height:29px;font-size:15px}
-.mi li:before{content:"";flex:none;width:18px;height:18px;border:2px solid var(--ink);border-radius:50%}.mi li.ok:before{content:"✓";background:var(--ink);color:#fff;font:700 11px/14px Inter;text-align:center}
-.mi.falta{box-shadow:-5px 5px 0 #e8483d,5px 5px 0 var(--blue)}.cab{display:flex;align-items:flex-end;gap:12px}.cab div{flex:1}.cab img{width:84px;height:84px;object-fit:contain}
-.cmd{background:var(--ink);color:#fff;border-radius:14px;padding:20px;display:flex;gap:18px;align-items:center;margin:22px 0}.cmd code{flex:1;min-width:0;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;max-height:120px;overflow:auto}.cmd .b{width:150px;flex:none;border-color:#fff}
-.ps{margin:0;padding-left:22px;font-size:17px}.ps li{padding:5px 0}.nota{font-size:14px;margin-top:16px}
-@media(max-height:700px){h1{font-size:32px;margin-top:10px}.f{margin-top:7px}input,textarea{padding:9px 13px}.cab img{width:64px;height:64px}.mi{padding:9px 14px;margin-top:10px}.mi li{min-height:26px}.ac{margin-top:8px}.ac li{padding:6px 0}.pie{padding-top:10px}main{padding-bottom:10px}}
-@media(max-width:700px){body.pc main{padding:20px;justify-content:flex-start}body.pc h1{font-size:38px}.cmd{display:block}.cmd .b{width:100%;margin-top:14px}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:hidden}
+main{max-width:480px;height:100dvh;min-height:100svh;margin:auto;padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px}
+header{flex:none;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--dark);color:var(--bg);display:flex;align-items:center;gap:10px;box-shadow:0 2px 0 rgba(23,20,15,.12)}
+header .logo{width:36px;height:36px;flex:none}header .nombre{font:400 22px/1 Gloock,serif;letter-spacing:-.01em}header .beta{font:500 11px/1 Inter;border:1px solid #555950;color:#deded7;border-radius:99px;padding:4px 7px}
+.lang{margin-left:auto;display:flex;border:1.5px solid #777b73;border-radius:9px;overflow:hidden;flex:none}.lang button{font:600 13px/1 Inter;min-width:44px;height:40px;border:0;background:transparent;color:var(--bg);cursor:pointer}.lang [aria-pressed=true]{background:var(--bg);color:var(--dark)}
+#v{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.bar{flex:none;display:flex;align-items:center;gap:6px;min-height:12px}.bar i{flex:1;height:6px;border:1.5px solid var(--ink);border-radius:99px;background:transparent}.bar i.on{background:var(--ink)}
+.pantalla{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.contenido{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:4px 2px 10px}
+.pie{flex:none;display:grid;gap:2px;padding-top:6px;background:var(--bg)}
+h1{font:400 36px/1.03 Gloock,serif;letter-spacing:-.015em;margin:0;text-wrap:balance;outline:0}h2{font:400 23px/1.12 Gloock,serif;margin:0}p{margin:0;color:var(--mut)}a{color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}h1:focus{outline:0}h1:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:4px}
+.sub{font-size:16px;line-height:1.42;color:var(--mut);text-wrap:pretty}.paso-etiqueta{align-self:flex-start;font:600 12px/1 Inter;color:var(--mut);border:1.5px solid var(--line);border-radius:99px;padding:6px 9px;background:var(--white)}
+.hero-marca{border:2.5px solid var(--ink);border-radius:18px;background:var(--white);padding:20px 20px 18px;box-shadow:-5px 5px 0 var(--red),5px 5px 0 var(--blue);margin:4px 5px 8px;display:flex;flex-direction:column;gap:14px}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.cinta{font:600 12px/1 Inter;padding:6px 9px;border-radius:99px;background:#e7f1df;color:var(--ink);border:1.5px solid var(--ink)}
+.hero-fila{display:flex;align-items:center;gap:14px}.hero-fila>div{flex:1;min-width:0}img.lechuga{width:96px;height:104px;object-fit:contain;flex:none;margin:-4px -2px -4px 0}
+[data-paso="bienvenida"] .contenido,[data-paso="usuario"] .contenido{justify-content:safe center}
+.valores{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:7px}.valores li{font-size:12.5px;font-weight:500;padding:6px 9px;border:1.5px solid var(--ink);border-radius:99px;background:var(--bg)}
+.f{display:block;font-weight:600;font-size:15px;color:var(--ink)}input{display:block;width:100%;margin-top:8px;font:500 18px/1.3 Inter,sans-serif;color:var(--ink);background:var(--white);border:2px solid var(--ink);border-radius:12px;padding:13px 14px;min-height:54px}input::placeholder{color:#7a746c;font-weight:400}
+.ayuda{font-size:13.5px;color:var(--mut)}.err{color:#a3221d;font-weight:600;font-size:14px;min-height:20px}.nota-segura{display:flex;align-items:center;gap:10px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#f3f0e8;font-size:13.5px;color:var(--mut)}.nota-segura b{color:var(--ink)}
+.b{font:600 17px/1.2 Inter,sans-serif;min-height:52px;border:2px solid var(--ink);border-radius:12px;background:var(--dark);color:#fff;cursor:pointer;width:100%;padding:10px 16px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 0 var(--line)}
+.b:active{transform:translateY(2px);box-shadow:none}.b:focus-visible{outline-color:var(--blue)}.b2{font:600 15px/1.2 Inter;min-height:46px;border:2px solid var(--ink);border-radius:10px;background:var(--white);color:var(--ink);cursor:pointer;padding:9px 13px}
+.t{font:500 14.5px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--mut);cursor:pointer;text-decoration:underline;text-underline-offset:3px}.t:hover{color:var(--ink)}
+.tiene-cuenta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center;font-size:14px;color:var(--mut);text-decoration:none}.tiene-cuenta b{color:var(--ink);font-weight:600;margin-left:4px}
+.proveedores{display:grid;gap:9px}.prov{border:2px solid var(--line);border-radius:16px;background:var(--white);overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s}.prov.sel{border-color:var(--ink);box-shadow:0 4px 0 var(--ink);transform:translateY(-2px)}
+.prov-elegir{width:100%;min-height:70px;padding:10px 12px;display:grid;grid-template-columns:44px 1fr 26px;gap:12px;align-items:center;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.prov-icono{width:44px;height:44px;border:2px solid var(--ink);border-radius:11px;display:grid;place-items:center;color:var(--ink)}.prov-icono svg{width:26px;height:26px}
+.prov-txt{display:flex;flex-direction:column;gap:3px;min-width:0}.prov-txt b{font-size:18px;line-height:1.2}.prov-txt small{font-size:13px;line-height:1.3;color:var(--mut)}
+.radio{width:22px;height:22px;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;background:var(--white)}.prov.sel .radio{background:var(--ink)}.prov.sel .radio:after{content:"";width:7px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+.prov-pie{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 8px 68px}.prov-estado{font-size:12px;color:var(--mut);font-weight:600}.prov.sel .prov-estado{color:var(--ink)}
+.prov-abrir{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--blue);text-decoration:none;white-space:nowrap}.prov-abrir:hover{text-decoration:underline}
+.resumen{border:2.5px solid var(--ink);border-radius:16px;background:var(--white);padding:8px 14px;box-shadow:-4px 4px 0 var(--red),4px 4px 0 var(--blue);margin:2px 4px 6px}
+.resumen ul{list-style:none;margin:0;padding:0}.resumen li{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1.5px solid var(--line)}.resumen li:last-child{border-bottom:0}.resumen li span.marca-paso{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#e7f1df;border:1.5px solid var(--ink);font-size:12px;font-weight:700;flex:none}.resumen li div{display:flex;flex-direction:column}.resumen li small{font-size:12px;color:var(--mut)}.resumen .marca-paso.neutro{background:var(--bg);color:var(--mut)}.resumen li b{font-size:15px;font-weight:600;color:var(--ink)}
+.siguientes{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#f3f0e8;display:grid;gap:8px}.siguientes p{font-size:13px;font-weight:600;color:var(--ink)}.pendientes{display:grid;gap:6px}.pendiente-fila{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)}.pendiente-fila i{font-style:normal;font-size:12px;color:var(--mut);border:1px solid var(--line);background:var(--white);border-radius:99px;padding:2px 7px}
+details.pc-opciones{border-top:1px solid var(--line);padding-top:2px}details.pc-opciones summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mut);font-size:13.5px;font-weight:600;list-style:none}details.pc-opciones summary::-webkit-details-marker{display:none}details.pc-opciones summary:after{content:"›";margin-left:auto;font-size:20px;transition:transform .15s}details.pc-opciones[open] summary:after{transform:rotate(90deg)}
+.pc-opciones-in{display:grid;gap:8px;padding:4px 0 8px}.pc-opciones-in p{font-size:13px}.aviso-compartir{font-size:13px;color:var(--ink);font-weight:500;overflow-wrap:anywhere}.aviso-compartir input{font:13px ui-monospace,monospace;padding:10px}
+body.pc main{max-width:880px;height:auto;min-height:100svh;padding:32px;gap:18px}body.pc header{padding:12px 16px}body.pc h1{font-size:clamp(44px,6vw,68px);max-width:760px}
+.pc-vista{display:grid;gap:24px;margin:auto;width:100%}.pc-hero{display:flex;align-items:center;gap:28px}.pc-hero>div{flex:1}.pc-hero img{width:180px;height:190px;object-fit:contain}
+.cmd{border:2.5px solid var(--ink);border-radius:16px;background:var(--white);box-shadow:-6px 6px 0 var(--red),6px 6px 0 var(--blue);overflow:hidden;margin:4px 6px}
+.cmd-top{background:var(--mint);border-bottom:2.5px solid var(--ink);padding:9px 16px;font:600 13px Inter;color:var(--ink);display:flex;gap:7px;align-items:center}.cmd-top i{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);background:#fff}
+.cmd-cuerpo{background:var(--dark);color:#fff;padding:24px;display:flex;gap:20px;align-items:center}.cmd code{flex:1;min-width:0;font:500 15px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;max-height:150px;overflow:auto;color:#fff}.cop{width:150px;flex:none;background:#b52b24;border-color:var(--ink);box-shadow:0 4px 0 #fff;font-family:Inter,sans-serif;font-weight:600;font-size:17px}
+.ps{margin:0;padding-left:24px;display:grid;gap:10px;font-size:16px;color:var(--ink)}.ps li{padding-left:4px}.ps li::marker{font-weight:700;color:var(--blue)}.ps a{font-weight:600}.aviso-pc{font-size:14px;line-height:1.5;color:var(--mut)}.pc-acciones{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}.pc-acciones .b{width:auto;min-width:250px}.pc-acciones .t{text-decoration:underline}
+@media(max-height:720px){main{padding-top:8px;gap:7px}header{min-height:50px;padding:5px 10px}header .logo{width:32px;height:32px}header .nombre{font-size:20px}.contenido{gap:9px}.hero-marca{padding:14px;margin:2px 4px 4px;gap:9px}h1{font-size:32px}img.lechuga{width:82px;height:88px}.valores{gap:5px}.valores li{padding:4px 7px;font-size:11.5px}.sub{font-size:14.5px}.pie{padding-top:3px}.b{min-height:48px}.prov{ } .prov-elegir{min-height:68px;padding:9px 10px}.prov-pie{padding-left:62px}.prov-icono{width:40px;height:40px}}
+@media(max-width:380px){main{padding-left:13px;padding-right:13px}header{padding-left:9px;padding-right:9px;gap:7px}header .nombre{font-size:20px}header .beta{display:none}.prov-pie{padding-left:12px;justify-content:space-between}.hero-fila{align-items:flex-start}img.lechuga{width:82px;height:90px}}
+@media(max-width:700px){body.pc main{padding:16px;height:auto;min-height:100dvh;overflow:visible}body.pc h1{font-size:36px}.pc-hero{gap:12px}.pc-hero img{width:90px;height:100px}.cmd-cuerpo{display:block;padding:18px}.cop{width:100%;margin-top:14px}.pc-acciones{display:grid}.pc-acciones .b{width:100%;min-width:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
-<header><img src="icono.svg" alt=""><b>Scroll Builder</b><div class="lang" role="group" aria-label="Language / Idioma"><button data-l="en">EN</button><button data-l="es">ES</button></div></header>
+<header><img class="logo" src="icono.svg" alt=""><span class="nombre">Scroll Builder</span><span class="beta">Beta</span><div class="lang" role="group" aria-label="Language / Idioma"><button type="button" data-l="en" lang="en" aria-pressed="false">EN</button><button type="button" data-l="es" lang="es" aria-pressed="false">ES</button></div></header>
 <div id="v"></div><noscript><p>This page needs JavaScript. To install: https://scrollbuilder.dev</p></noscript>
 </main><script>
-// Todo queda en este teléfono (localStorage) hasta que la persona lo guarda con su cuenta (servicio de cuentas) o se
-// manda un enlace, donde va en el fragmento, que el navegador no manda a ningún servidor. Nunca se piden contraseñas.
+// Antes de pulsar «Crear cuenta y entrar», todo queda en este navegador. Al crear la cuenta se manda únicamente el
+// código sin secretos; el fragmento `#pc=` de los enlaces a un ordenador nunca se envía en la petición HTTP.
 "use strict";
 const T={en:{
- s1:"Let’s set you up.",s1p:"It takes two minutes.",user:"Pick a username",userh:"Lowercase letters and numbers.",userbad:"Use lowercase letters, numbers, dots or dashes.",
- s2:"What do you want to build?",s2p:"Up to three. Each one gets its own folder.",p1:"First project",p2:"Second",p3:"Third",opt:"(optional)",idea:"What is the first one about?",ideaph:"A shop for hand-painted socks",ph:"Sock shop",
- s3:"Your accounts",s3p:"Create the ones you are missing.",cl:"With a plan that includes Claude Code. It does the work.",gh:"Optional. To publish your code.",ts:"Optional app. Reaches your computer from anywhere.",mk:"Create account ↗",get:"Get the app ↗",have:"I have it",
- next:"Next",back:"Back",half:"Half done.",halfp:"The rest is on your computer. Save it and continue when you are at it.",onph:"On your phone",onpc:"On your computer",un:"Username",pr:"projects",pr1:"project",nopr:"Projects: add them later",acc:"Claude account",accno:"Claude account: still to do",
- i1:"Paste one command",i2:"Pick a password",i3:"Scan a code with this phone",save:"Save my progress",send:"Just send me a link",sent:"Copied. Paste it somewhere your computer can read.",sub:"Finish Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
- hi:"Now the other half",hi0:"Install Scroll Builder",hip:"This command brings what you chose on your phone.",hig:"One command and you are in.",came:"I started on my phone",copy:"Copy",copied:"Copied",man:"Press Ctrl + C",
- c0:"Install <a href='https://code.claude.com/docs/en/setup'>Claude Code</a> and sign in, if you have not yet.",c1:"Paste the command in a terminal. Linux, macOS, or Windows with WSL2.",c20:"Pick a password.",c2:"Pick a password. It creates your project folders if you say yes.",c3:"In Settings → Access, turn on remote access and scan the code with your phone. That is it.",
- warn:"It is a beta, and agents run commands on your computer. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Read the security notes first</a>.",onphone:"You are on your phone. Open this link on your computer.",mine:"Start on this phone instead"},
+ s1:"All your agents. One place.",s1p:"Create your account in a minute and go straight into your Scroll Builder space. On your phone, with or without a computer.",
+ chip1:"From your phone",chip2:"Claude, Gemini or Codex",chip3:"No AI keys here",start:"Start",hasAccount:"Already have an account?",enter:"Sign in",paso2:"Step 2 of 4",paso3:"Step 3 of 4",paso4:"Step 4 of 4",
+ s2:"What should we call you?",s2p:"This will be your username if you install Scroll Builder on a computer. It is not public.",user:"Username",ph:"ana",userh:"Lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",userbad:"Use lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",
+ s3:"Choose your AI provider",s3p:"We only save your preference. Connecting your account happens later, without pasting keys on this page.",
+ pCl:"The full experience: code, tasks and questions with buttons.",pGe:"With Google. Not a direct agent connection in this beta.",pCo:"With ChatGPT. Chats and summaries in this beta.",choose:"Choose",chosen:"Selected",go:"Open",canSkip:"You can continue without choosing and decide inside the app.",
+ s4:"Ready to go.",s4p:"We will create your account —or sign you into the one you already have— and take you straight into your app.",
+ un:"Username",ai:"AI preference",noAi:"No preference yet",pr:"Projects",noPr:"None created",nextWhat:"Inside your account you will see what is left to connect:",pendAi:"Connect your AI provider",pendDoc:"Choose where to keep your documents",
+ createEnter:"Create account and enter the app",next:"Next",back:"Back",pcNow:"I have a computer right now",pcWhy:"If you prefer to install on a computer first, send this link there. It opens the installer with your username.",send:"Send link to my computer",sent:"Link copied. Open it on your computer.",sub:"Set up Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
+ app:"Open my account in Scroll Builder",guardarCuentaApp:"Save to my account and enter",hi:"Finish on this computer",hi0:"Install Scroll Builder on your computer", hip:"The command applies username and language and creates no projects. To save your AI preference in your account, use the button above.",hig:"One command installs Scroll Builder. Your account is waiting for you too.",
+ copy:"Copy",copied:"Copied",man:"Press Ctrl + C",windows:"On your computer",cmdTitle:"Installation command",
+ c0:"Install <a href='https://code.claude.com/docs/en/setup' target='_blank' rel='noopener noreferrer'>Claude Code</a> and sign in if you want the full experience.",
+ c1:"Paste the command in a terminal. Linux, macOS or Windows with WSL2.",c20:"Choose a password for this installation.",c2No:"Choose a password. It does not create projects.",c2Old:"Choose a password. It offers the folders saved from an older link, only if you confirm them.",c3:"Open the app that appears. In Settings → Account you can link this computer to your account.",
+ warn:"Beta: agents can run commands on your computer. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Read the security notes</a> before installing.",onphone:"You are on your phone. Open this link on your computer.",mine:"Start here on my phone instead",
+ noPcTag:"With or without a PC"},
 es:{
- s1:"Vamos a prepararlo.",s1p:"Son dos minutos.",user:"Elige un usuario",userh:"Minúsculas y números.",userbad:"Usa minúsculas, números, puntos o guiones.",
- s2:"¿Qué quieres construir?",s2p:"Hasta tres. Cada uno tendrá su carpeta.",p1:"Primer proyecto",p2:"Segundo",p3:"Tercero",opt:"(opcional)",idea:"¿De qué va el primero?",ideaph:"Una tienda de calcetines pintados a mano",ph:"Tienda de calcetines",
- s3:"Tus cuentas",s3p:"Crea las que te falten.",cl:"Con un plan que incluya Claude Code. Hace el trabajo.",gh:"Opcional. Para publicar tu código.",ts:"App opcional. Llega a tu ordenador desde fuera.",mk:"Crear cuenta ↗",get:"Descargar la app ↗",have:"Ya la tengo",
- next:"Siguiente",back:"Atrás",half:"Vas por la mitad.",halfp:"Lo que queda se hace en tu ordenador. Guárdalo y sigue cuando lo tengas delante.",onph:"En tu móvil",onpc:"En tu ordenador",un:"Usuario",pr:"proyectos",pr1:"proyecto",nopr:"Proyectos: los añades luego",acc:"Cuenta de Claude",accno:"Cuenta de Claude: pendiente",
- i1:"Pega una orden",i2:"Pon una contraseña",i3:"Escanea un código con este móvil",save:"Guardar lo que llevo",send:"Solo envíame un enlace",sent:"Copiado. Pégalo donde tu ordenador pueda leerlo.",sub:"Termina Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
- hi:"Ahora, la otra mitad",hi0:"Instala Scroll Builder",hip:"Esta orden trae lo que elegiste en el móvil.",hig:"Una orden y ya estás dentro.",came:"Empecé en el móvil",copy:"Copiar",copied:"Copiado",man:"Pulsa Ctrl + C",
- c0:"Instala <a href='https://code.claude.com/docs/en/setup'>Claude Code</a> e inicia sesión, si aún no lo has hecho.",c1:"Pega la orden en una terminal. Linux, macOS o Windows con WSL2.",c20:"Pon una contraseña.",c2:"Pon una contraseña. Si dices que sí, crea las carpetas de tus proyectos.",c3:"En Ajustes → Acceso, activa el acceso desde fuera y escanea el código con el móvil. Ya está.",
- warn:"Es una beta, y los agentes ejecutan órdenes en tu ordenador. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Lee antes las notas de seguridad</a>.",onphone:"Estás en el móvil. Abre este enlace en tu ordenador.",mine:"Empezar en este móvil"}};
-const CUENTAS="https://cuentas.sergimassabates.com",K="sb.start",URL_="https://scrollbuilder.dev/start/",CURL="curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh",V=document.getElementById("v");
-const D={paso:0,l:/^es/i.test(navigator.language)?"es":"en",u:"",p:["","",""],i:"",c:{}};
-try{const g=JSON.parse(localStorage.getItem(K));if(g&&typeof g==="object")Object.assign(D,g)}catch{}
-const guarda=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch{}};
-const movil=matchMedia("(max-width:700px)").matches||(matchMedia("(pointer:coarse)").matches&&!matchMedia("(any-pointer:fine)").matches);
-const codigo=()=>{const o={v:1,u:D.u,l:D.l,p:D.p.map(x=>x.trim()).filter(Boolean)};if(o.p.length&&D.p[0].trim()&&D.i.trim())o.i=D.i.trim();
- return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
-let recibido=(location.hash.match(/^#pc=([A-Za-z0-9_-]{1,2000})$/)||[])[1]||"";
-if(recibido)try{const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(recibido.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));if(o.v!==1)throw 0;if(Object.hasOwn(T,o.l))D.l=o.l}catch{recibido=""}
+ s1:"Tus agentes. Un solo lugar.",s1p:"Crea tu cuenta en un minuto y entra directo en tu espacio de Scroll Builder. Desde el móvil, con PC o sin él.",
+ chip1:"Desde tu móvil",chip2:"Claude, Gemini o Codex",chip3:"Sin claves aquí",start:"Empezar",hasAccount:"¿Ya tienes cuenta?",enter:"Entrar",paso2:"Paso 2 de 4",paso3:"Paso 3 de 4",paso4:"Paso 4 de 4",
+ s2:"¿Cómo te llamamos?",s2p:"Será tu nombre de usuario si instalas Scroll Builder en un ordenador. No es público.",user:"Nombre de usuario",ph:"ana",userh:"Minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",userbad:"Usa minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",
+ s3:"Elige tu proveedor de IA",s3p:"Solo guardamos tu preferencia. La conexión con tu cuenta se hace después, sin pegar claves en esta página.",
+ pCl:"La experiencia completa: código, tareas y preguntas con botones.",pGe:"Con Google. En esta beta no es conexión directa del agente.",pCo:"Con ChatGPT. En esta beta: conversar y resumir.",choose:"Elegir",chosen:"Elegida",go:"Ir a",canSkip:"Puedes seguir sin elegir y decidirlo dentro de la app.",
+ s4:"Todo listo para entrar.",s4p:"Creamos tu cuenta —o te dejamos entrar si ya existe— y aterrizas directamente en tu app.",
+ un:"Usuario",ai:"Preferencia de IA",noAi:"Sin preferencia todavía",pr:"Proyectos",noPr:"Ninguno creado",nextWhat:"Dentro verás tu cuenta y lo que falta para trabajar:",pendAi:"Conectar tu proveedor de IA",pendDoc:"Elegir dónde guardar tus documentos",
+ createEnter:"Crear cuenta y entrar en la app",next:"Siguiente",back:"Atrás",pcNow:"Tengo un ordenador ahora mismo",pcWhy:"Si prefieres instalar antes en un ordenador, mándate este enlace. Abre la instalación con tu usuario.",send:"Enviar enlace a mi ordenador",sent:"Enlace copiado. Ábrelo en tu ordenador.",sub:"Instala Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
+ app:"Abrir mi cuenta en Scroll Builder",guardarCuentaApp:"Guardar en mi cuenta y entrar",hi:"Termina en este ordenador",hi0:"Instala Scroll Builder en tu ordenador",hip:"La orden aplica usuario e idioma y no crea proyectos. Para guardar tu preferencia de IA en tu cuenta, usa el botón de arriba.",hig:"Una orden instala Scroll Builder. Tu cuenta también te espera.",
+ copy:"Copiar",copied:"Copiado",man:"Pulsa Ctrl + C",windows:"En tu ordenador",cmdTitle:"Orden de instalación",
+ c0:"Instala <a href='https://code.claude.com/docs/en/setup' target='_blank' rel='noopener noreferrer'>Claude Code</a> e inicia sesión si quieres la experiencia completa.",
+ c1:"Pega la orden en una terminal. Linux, macOS o Windows con WSL2.",c20:"Pon una contraseña para esta instalación.",c2No:"Pon una contraseña. No crea proyectos.",c2Old:"Pon una contraseña. Te ofrecerá las carpetas de un enlace antiguo, solo si las confirmas.",c3:"Se abre la app. En Ajustes → Cuenta puedes vincular este equipo a tu cuenta.",
+ warn:"Es una beta: los agentes pueden ejecutar órdenes en tu ordenador. <a href='https://github.com/sergimassabates1/scrollbuilder#security-and-privacy'>Lee las notas de seguridad</a> antes de instalar.",onphone:"Estás en el móvil. Abre este enlace en tu ordenador.",mine:"Empezar aquí en el móvil",
+ noPcTag:"Con o sin ordenador"}};
+
+const PROVS=[
+ {id:"claude",nombre:"Claude",color:"#d8ccf2",url:"https://claude.ai/"},
+ {id:"gemini",nombre:"Gemini",color:"#cfe4f8",url:"https://gemini.google.com/"},
+ {id:"codex",nombre:"Codex",color:"#d8efd0",url:"https://chatgpt.com/codex"},
+];
+const meta=(n)=>document.querySelector(`meta[name="${n}"]`)?.content||"";
+const origenOk=(v)=>{try{const u=new URL(String(v)),s=String(v).replace(/\/+$/,"");return u.protocol==="https:"&&u.origin===s?s:""}catch{return ""}};
+const CUENTAS=origenOk(window.SB_CUENTAS_URL)||origenOk(meta("sb-cuentas-url"))||"https://app.scrollbuilder.dev";
+const WEB=origenOk(meta("sb-web-url"))||"https://scrollbuilder.dev",URL_=WEB+"/start/";
+const K="sb.start.v2",V=document.getElementById("v"),CURL="curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh";
+const idiomaInicial=/^es/i.test(navigator.language)?"es":"en";
+const D={paso:0,l:idiomaInicial,u:"",m:""};
+try{const g=JSON.parse(localStorage.getItem(K));if(g&&typeof g==="object"){if(g.l==="es"||g.l==="en")D.l=g.l;if(typeof g.u==="string")D.u=g.u.slice(0,32);if(PROVS.some(p=>p.id===g.m))D.m=g.m;D.paso=Number.isInteger(g.paso)?g.paso:0}}catch{}
+// En el paso final no se guarda un «medio hecho» bloqueante: si vuelve, aterriza en la bienvenida con «Ya tengo cuenta».
+const guarda=()=>{try{localStorage.setItem(K,JSON.stringify({...D,paso:D.paso===3?0:D.paso}))}catch{}};
+const usuarioOk=(u)=>/^[a-z0-9][a-z0-9._-]{0,31}$/.test(u);
+const movil=matchMedia("(max-width:700px)").matches||(matchMedia("(pointer:coarse)").matches&&!matchMedia("(any-pointer:fine)").matches)||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+const b64url=(bytes)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const codigo=()=>{const o={v:1,u:D.u.trim().toLowerCase(),l:D.l,p:[]};if(D.m)o.m=D.m;return b64url(new TextEncoder().encode(JSON.stringify(o)))};
+const decodificar=(c)=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/-/g,"+").replace(/_/g,"/")),ch=>ch.charCodeAt(0))));
+let recibido=(location.hash.match(/^#pc=([A-Za-z0-9_-]{1,2000})$/)||[])[1]||"",recibidoDatos=null;
+if(recibido)try{const o=decodificar(recibido);if(o.v!==1)throw 0;recibidoDatos=o;if(Object.hasOwn(T,o.l))D.l=o.l;if(typeof o.u==="string")D.u=o.u.toLowerCase().slice(0,32);if(PROVS.some(p=>p.id===o.m))D.m=o.m}catch{recibido="";recibidoDatos=null}
 addEventListener("hashchange",()=>location.reload());
 let pc=!!recibido||!movil;
-// `e(etiqueta, atributos, ...hijos)`: los textos de la persona entran siempre como texto, nunca como HTML.
+
+// `e(etiqueta, atributos, ...hijos)`: lo que escribe o elige la persona entra siempre como texto, nunca como HTML.
 const e=(n,a,...h)=>{const x=document.createElement(n);for(const k in a||{}){if(k==="on")x.onclick=a[k];else if(k==="html")x.innerHTML=a[k];else if(a[k]!==false&&a[k]!=null)x.setAttribute(k,a[k])}x.append(...h.filter(y=>y!=null));return x};
-const copia=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{return false}};
-const cabeza=(t,p)=>[e("h1",{tabindex:"-1"},t),e("p",{},p)];
-const ve=n=>{D.paso=n;guarda();pinta(true);scrollTo(0,0)};
-const pie=(sig,texto)=>e("div",{class:"pie"},e("button",{class:"b",type:"submit"},texto),D.paso?e("button",{class:"t",type:"button",on:()=>ve(D.paso-1)},T[D.l].back):null);
-const forma=(sig,...h)=>{const f=e("form",{novalidate:"",style:"display:flex;flex-direction:column;flex:1"},...h);f.onsubmit=x=>{x.preventDefault();sig()};return f};
-const campo=(et,op,attrs,val,pon)=>{const i=e(attrs.rows?"textarea":"input",{type:attrs.rows?null:"text",autocomplete:"off",...attrs});i.value=val;i.oninput=()=>{pon(i);guarda()};return e("label",{class:"f"},et,op?e("small",{}," "+op):null,i)};
-const P=[t=>{const err=e("p",{class:"err",role:"alert"});
-  const c=campo(t.user,"",{autocapitalize:"none",autocorrect:"off",spellcheck:"false",maxlength:32,placeholder:"ana"},D.u,i=>{D.u=i.value.trim().toLowerCase();err.textContent=""});
-  return forma(()=>{if(/^[a-z0-9][a-z0-9._-]{0,31}$/.test(D.u))ve(1);else{err.textContent=t.userbad;c.querySelector("input").focus()}},...cabeza(t.s1,t.s1p),c,e("p",{style:"font-size:14px;margin-top:6px"},t.userh),err,pie(0,t.next))},
- t=>forma(()=>ve(2),...cabeza(t.s2,t.s2p),...[t.p1,t.p2,t.p3].map((n,k)=>campo(n,k?t.opt:"",{maxlength:40,placeholder:k?null:t.ph},D.p[k],i=>{D.p[k]=i.value})),
-  campo(t.idea,t.opt,{rows:2,maxlength:280,placeholder:t.ideaph},D.i,i=>{D.i=i.value}),pie(1,t.next)),
- t=>forma(()=>ve(3),...cabeza(t.s3,t.s3p),e("ul",{class:"ac"},...[["claude","Claude",t.cl,t.mk,"https://claude.com/pricing"],["github","GitHub",t.gh,t.mk,"https://github.com/signup"],["tailscale","Tailscale",t.ts,t.get,"https://tailscale.com/download"]].map(([k,n,d,a,u])=>
-   e("li",{},e("div",{},e("b",{},n),e("p",{},d)),e("button",{type:"button","aria-pressed":String(!!D.c[k]),"aria-label":`${n}: ${t.have}`,on:x=>{D.c[k]=!D.c[k];guarda();x.currentTarget.setAttribute("aria-pressed",String(D.c[k]))}},t.have),e("a",{href:u,target:"_blank",rel:"noopener noreferrer"},a)))),pie(2,t.next)),
- t=>{const n=D.p.filter(x=>x.trim()).length,li=(x,ok)=>e("li",{class:ok?"ok":null},x),aviso=e("p",{class:"err",role:"status",style:"color:var(--ink);overflow-wrap:anywhere"});
-  const manda=async()=>{const url=URL_+"#pc="+codigo();if(navigator.share)try{await navigator.share({title:t.sub,text:t.body,url});return}catch(x){if(x.name==="AbortError")return}
-   if(await copia(url)){aviso.textContent=t.sent;return}
-   const i=e("input",{readonly:"","aria-label":t.nocopy});i.value=url;V.querySelector(".mi").hidden=true;aviso.replaceChildren(t.nocopy,i);i.select()};
-  // La cuenta se pide aquí, al final. El formulario lleva lo elegido y el servicio lo guarda solo si entra.
-  const guardar=e("form",{method:"post",action:CUENTAS+"/preparar",style:"display:flex;flex-direction:column;flex:1"},e("input",{type:"hidden",name:"codigo",value:codigo()}),e("div",{class:"cab"},e("div",{},...cabeza(t.half,t.halfp)),e("img",{src:"lechuga.svg",alt:""})),
-   e("section",{class:"mi"},e("h2",{},t.onph),e("ul",{},li(`${t.un}: ${D.u}`,1),li(n?`${n} ${n===1?t.pr1:t.pr}`:t.nopr,n),li(D.c.claude?t.acc:t.accno,D.c.claude))),
-   e("section",{class:"mi falta"},e("h2",{},t.onpc),e("ul",{},li(t.i1),li(t.i2),li(t.i3))),aviso,
-   e("div",{class:"pie"},e("button",{class:"b",type:"submit"},t.save),e("div",{style:"display:flex;justify-content:space-between"},e("button",{class:"t",type:"button",on:()=>ve(2)},t.back),e("button",{class:"t",type:"button",on:manda},t.send))));return guardar}];
-function ordenador(t){const orden=CURL+(recibido?` -s -- --setup=${recibido}`:""),code=e("code",{tabindex:"0"},orden),b=e("button",{class:"b",type:"button","aria-live":"polite",on:async()=>{const ok=await copia(orden);if(!ok)getSelection().selectAllChildren(code);b.textContent=ok?t.copied:t.man;setTimeout(()=>{b.textContent=t.copy},2500)}},t.copy);
- return e("div",{},...cabeza(recibido?t.hi:t.hi0,recibido?t.hip:t.hig),recibido?null:e("a",{class:"t",style:"display:inline-flex;align-items:center",href:CUENTAS+"/"},t.came),movil?e("p",{class:"err",role:"status"},t.onphone):null,e("div",{class:"cmd"},code,b),e("ol",{class:"ps"},...[t.c0,t.c1,recibido?t.c2:t.c20,t.c3].map(x=>e("li",{html:x}))),e("p",{class:"nota",html:t.warn}),movil?e("button",{class:"t",type:"button",on:()=>{pc=false;pinta(true)}},t.mine):null)}
-function pinta(foco){const t=T[D.l];document.documentElement.lang=D.l;document.body.classList.toggle("pc",pc);document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.l===D.l)));
- if(D.paso>0&&!D.u)D.paso=0;D.paso=Math.min(Math.max(D.paso|0,0),3);
- const barra=e("div",{class:"bar",role:"img","aria-label":`${D.paso+1} / 6`},...[0,1,2,3,4,5].map(k=>e("i",{class:k<D.paso?"on":null})));
- V.style.cssText="display:flex;flex-direction:column;flex:1";if(pc)V.style.flex="none";
- V.replaceChildren(...(pc?[ordenador(t)]:[barra,P[D.paso](t)]));if(foco)V.querySelector("h1").focus({preventScroll:true})}
-document.querySelector(".lang").onclick=x=>{const b=x.target.closest("button");if(b){D.l=b.dataset.l;guarda();pinta()}};
+const copia=async(t)=>{try{await navigator.clipboard.writeText(t);return true}catch{try{const i=e("textarea",{style:"position:fixed;left:-9999px"});i.value=t;document.body.append(i);i.select();const ok=document.execCommand("copy");i.remove();return ok}catch{return false}}};
+const cabeza=(t,p,etiqueta)=>[etiqueta?e("span",{class:"paso-etiqueta"},etiqueta):null,e("h1",{tabindex:"-1"},t),e("p",{class:"sub"},p)];
+const ve=(n)=>{D.paso=n;guarda();pinta(true);scrollTo(0,0)};
+const accionFoco=(fn)=>()=>fn();
+
+function botonAtras(t){return D.paso?e("button",{class:"t",type:"button",on:accionFoco(()=>ve(D.paso-1))},`‹ ${t.back}`):null}
+function piePrimario(t,texto,atributos={}){return e("div",{class:"pie"},e("button",{class:"b",type:"submit","data-principal":"1",...atributos},texto),botonAtras(t))}
+function formPantalla(id,contenido,pie,alEnviar,extra={}){const f=e("form",{class:"pantalla","data-paso":id,novalidate:"",...extra},e("div",{class:"contenido"},...contenido),pie);f.onsubmit=(ev)=>{ev.preventDefault();alEnviar()};return f}
+
+function iconoProv(id){
+ const NS="http://www.w3.org/2000/svg",p=PROVS.find(x=>x.id===id),s=document.createElementNS(NS,"svg"),cam=document.createElementNS(NS,"path");
+ s.setAttribute("viewBox","0 0 24 24");s.setAttribute("aria-hidden","true");
+ const d=id==="claude"?"M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4":id==="gemini"?"M12 2.5c.8 5.2 2.9 7.5 8 8-5.1.5-7.2 2.8-8 8-.8-5.2-2.9-7.5-8-8 5.1-.5 7.2-2.8 8-8z":"M5 7l5 5-5 5M12.5 17H19";
+ cam.setAttribute("d",d);cam.setAttribute("fill",id==="gemini"?"currentColor":"none");cam.setAttribute("stroke","currentColor");cam.setAttribute("stroke-width",id==="claude"?"1.7":"1.8");cam.setAttribute("stroke-linecap","round");cam.setAttribute("stroke-linejoin","round");s.append(cam);
+ const caja=e("span",{class:"prov-icono","aria-hidden":"true"},s);caja.style.background=p.color;return caja;
+}
+
+const P=[
+ // 1. Marca primero: quién eres y qué vas a obtener, antes de cualquier formulario.
+ t=>e("section",{class:"pantalla","data-paso":"bienvenida"},
+  e("div",{class:"contenido"},
+   e("div",{class:"hero-marca"},
+    e("div",{class:"hero-top"},e("span",{class:"cinta"},t.chip1),e("span",{class:"ayuda"},t.noPcTag)),
+    e("h1",{tabindex:"-1"},t.s1),
+    e("div",{class:"hero-fila"},e("p",{class:"sub"},t.s1p),e("img",{class:"lechuga",src:"lechuga.svg",alt:""})),
+    e("ul",{class:"valores","aria-label":"Scroll Builder"},e("li",{},t.chip2),e("li",{},t.chip3))),
+   e("a",{class:"tiene-cuenta","data-cuentas-link":"1",href:CUENTAS+"/"},`${t.hasAccount} `,e("b",{},t.enter))),
+  e("div",{class:"pie"},e("button",{class:"b",type:"button","data-principal":"1","data-accion":"empezar",on:()=>ve(1)},t.start))),
+
+ // 2. Un usuario para tu instalación; no es un registro local disfrazado ni pide contraseña.
+  t=>{const err=e("p",{class:"err",role:"alert"});const i=e("input",{id:"usuario",name:"usuario",type:"text",autocapitalize:"none",autocorrect:"off",spellcheck:"false",autocomplete:"off",enterkeyhint:"next",maxlength:32,placeholder:t.ph,"aria-describedby":"usuario-ayuda usuario-error"});
+  i.value=D.u;i.oninput=()=>{D.u=i.value.trim().toLowerCase();err.textContent="";i.removeAttribute("aria-invalid");guarda()};err.id="usuario-error";
+  return formPantalla("usuario",[
+   ...cabeza(t.s2,t.s2p,t.paso2),
+   e("label",{class:"f",for:"usuario"},t.user,i),
+   e("p",{class:"ayuda",id:"usuario-ayuda"},t.userh),err,
+  ],piePrimario(t,t.next),()=>{if(usuarioOk(D.u))ve(2);else{err.textContent=t.userbad;i.setAttribute("aria-invalid","true");i.focus()}})},
+
+ // 3. Preferencia de IA, con alcance real de la beta y sin credenciales.
+ t=>formPantalla("ia",[
+  ...cabeza(t.s3,t.s3p,t.paso3),
+  e("div",{class:"proveedores",role:"group","aria-label":t.s3},...PROVS.map(p=>{
+   const sel=D.m===p.id,desc=p.id==="claude"?t.pCl:p.id==="gemini"?t.pGe:t.pCo;
+   const tarjeta=e("div",{class:`prov${sel?" sel":""}`,"data-prov":p.id});
+   const boton=e("button",{class:"prov-elegir",type:"button","aria-pressed":String(sel),"data-elegir":p.id,on:()=>{D.m=D.m===p.id?"":p.id;guarda();pinta(false);V.querySelector(`[data-elegir="${p.id}"]`)?.focus({preventScroll:true})}},
+    iconoProv(p.id),e("span",{class:"prov-txt"},e("b",{},p.nombre),e("small",{},desc)),e("span",{class:"radio","aria-hidden":"true"}));
+   tarjeta.append(boton,e("div",{class:"prov-pie"},e("span",{class:"prov-estado"},sel?t.chosen:t.choose),e("a",{class:"prov-abrir",href:p.url,target:"_blank",rel:"noopener noreferrer","data-enlace":p.id},`${t.go} ${p.nombre} ↗`)));
+   return tarjeta;
+  })),
+  e("p",{class:"ayuda"},t.canSkip),
+ ],piePrimario(t,t.next),()=>ve(3)),
+
+ // 4. Cuenta y entrada directa a la app. Instalar en un ordenador queda como opción aparte, nunca como salida obligatoria.
+ t=>{
+  const nombreIa=(PROVS.find(p=>p.id===D.m)||{}).nombre||t.noAi,aviso=e("p",{class:"aviso-compartir",role:"status"});
+  const filaResumen=(etiqueta,valor,listo)=>e("li",{},e("span",{class:`marca-paso${listo?"":" neutro"}`,"aria-hidden":"true"},listo?"✓":"•"),e("div",{},e("small",{},etiqueta),e("b",{},valor)));
+  const manda=async()=>{const url=URL_+"#pc="+codigo();if(navigator.share)try{await navigator.share({title:t.sub,text:t.body,url});return}catch(x){if(x&&x.name==="AbortError")return}
+   if(await copia(url)){aviso.textContent=t.sent;return}const inp=e("input",{readonly:"","aria-label":t.nocopy});inp.value=url;aviso.replaceChildren(`${t.nocopy} `,inp);inp.focus();inp.select()};
+  const resumen=e("div",{class:"resumen"},e("ul",{},filaResumen(t.un,D.u,true),filaResumen(t.ai,nombreIa,Boolean(D.m))));
+  const siguientes=e("div",{class:"siguientes"},e("p",{},t.nextWhat),e("div",{class:"pendientes"},
+   e("div",{class:"pendiente-fila"},e("i",{},"1"),e("span",{},t.pendAi)),
+   e("div",{class:"pendiente-fila"},e("i",{},"2"),e("span",{},t.pendDoc))));
+  const detallesPc=e("details",{class:"pc-opciones"},e("summary",{},t.pcNow),e("div",{class:"pc-opciones-in"},e("p",{},t.pcWhy),e("button",{class:"b2",type:"button","data-accion":"enviar-pc",on:manda},t.send),aviso));
+  // GET top-level al dominio de la app con el código SOLO en el fragmento: nunca sale en query ni depende de cookies cross-site.
+  const entrarApp=e("a",{class:"b",href:`${CUENTAS}/preparar#codigo=${codigo()}`,"data-principal":"1","data-form-cuenta":"1","data-accion":"entrar-app"},t.createEnter);
+  const pie=e("div",{class:"pie"},entrarApp,botonAtras(t));
+  return e("section",{class:"pantalla","data-paso":"cuenta"},
+   e("div",{class:"contenido"},...cabeza(t.s4,t.s4p,t.paso4),resumen,siguientes,detallesPc),pie)}
+];
+
+function ordenador(t){
+ const antiguos=recibidoDatos&&Array.isArray(recibidoDatos.p)?recibidoDatos.p.filter(x=>typeof x==="string"&&x.trim()).length:0;
+ const orden=CURL+(recibido?` -s -- --setup=${recibido}`:""),code=e("code",{tabindex:"0"},orden);
+ const b=e("button",{class:"b cop",type:"button","aria-live":"polite",on:async()=>{const ok=await copia(orden);b.textContent=ok?t.copied:t.man;if(!ok){const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}setTimeout(()=>{b.textContent=t.copy},2500)}},t.copy);
+ return e("div",{class:"pc-vista"},
+  e("div",{class:"pc-hero"},e("div",{},...cabeza(recibido?t.hi:t.hi0,recibido?t.hip:t.hig)),e("img",{src:"lechuga.svg",alt:""})),
+  e("div",{class:"pc-acciones"},e("a",{class:"b","data-ir-app":"1",href:`${CUENTAS}/preparar#codigo=${recibido||codigo()}`},recibido?t.guardarCuentaApp:t.app)),
+  movil?e("button",{class:"b2",type:"button",on:()=>{pc=false;guarda();ve(0)}},t.mine):null,
+  movil?e("p",{class:"nota-segura",role:"status"},t.onphone):null,
+  e("div",{},e("p",{class:"ayuda",style:"margin:0 0 8px;font-weight:600"},t.cmdTitle),e("div",{class:"cmd"},e("div",{class:"cmd-top"},e("i",{}),e("i",{}),e("i",{}),t.windows),e("div",{class:"cmd-cuerpo"},code,b))),
+  e("ol",{class:"ps"},...[t.c0,t.c1,antiguos?t.c2Old:t.c2No,t.c3].map(x=>e("li",{html:x}))),
+  e("p",{class:"aviso-pc",html:t.warn}));
+}
+
+function barra(){const b=e("div",{class:"bar",role:"progressbar","aria-label":"Scroll Builder","aria-valuemin":"1","aria-valuemax":"4","aria-valuenow":String(D.paso+1),"aria-valuetext":`${D.paso+1} / 4`});for(let k=0;k<4;k++)b.append(e("i",{class:k<=D.paso?"on":null}));return b}
+function pinta(foco){
+ const t=T[D.l];document.documentElement.lang=D.l;document.title=t.s1+" · Scroll Builder";document.body.classList.toggle("pc",pc);
+ document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.l===D.l)));
+ if(D.paso>=2&&!usuarioOk(D.u))D.paso=1;D.paso=Math.min(Math.max(D.paso|0,0),3);
+ V.replaceChildren(...(pc?[ordenador(t)]:[barra(),P[D.paso](t)]));
+ const titular=V.querySelector("h1");if(titular&&!pc)document.title=`${titular.textContent} · Scroll Builder`;else document.title="Scroll Builder";
+ if(foco&&titular)titular.focus({preventScroll:true})
+}
+document.querySelector(".lang").addEventListener("click",(ev)=>{const b=ev.target.closest("button");if(!b)return;D.l=b.dataset.l;guarda();pinta(false);document.querySelector(`[data-l="${D.l}"]`)?.focus({preventScroll:true})});
 pinta();
 </script></body></html>
