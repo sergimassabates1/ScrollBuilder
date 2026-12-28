@@ -18,7 +18,7 @@ def test_conversacion_nueva_sin_proyecto(tmp_path: Path) -> None:
         res: dict[str, Any] = guion(
             "sin_proyecto_navegador.js", url, carpeta_capturas(tmp_path), timeout=60
         )
-    assert res["chips"] == ["Demo", "Sin proyecto"]
+    assert res["chips"] == ["Demo", "Ver más"] and res["enVerMas"] == ["Sin proyecto"]
     assert res["marcados"] == ["Sin proyecto"]
     assert "no carga ningún proyecto" in res["texto"]
     assert res["cuerpo"]["scope"] == "" and "task" not in res["cuerpo"]

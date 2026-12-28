@@ -2119,7 +2119,7 @@
       // El foco vuelve a quien lo abrió; si la lista se repintó, a su sitio en la pantalla.
       setTimeout(() => {
         if (document.activeElement && document.activeElement !== document.body) return;
-        const destino = [abridor, ...[".c-anadir", ".pu .pu-enlace", ".c-lista-cab .btn"].map((q) => nodoC.querySelector(q))]
+        const destino = [abridor, ...[".c-proy-nuevo", ".pu .pu-enlace", ".c-lista-cab .btn"].map((q) => nodoC.querySelector(q))]
           .find((n) => n && n.isConnected && n.getClientRects().length);
         if (destino) destino.focus();
       }, 0);
@@ -2149,6 +2149,7 @@
       if (!S.scopes.some((s) => s.id === r.id)) S.scopes = [...S.scopes, { id: r.id, name: r.name, pendientes: 0, modelo: "" }];
       pintarListaSesiones();
       repintarTablero();
+      pintarBarra();
       const seguir = h("button", { class: "btn pri", type: "button", onclick: () => { cerrar(); (alConversar || conversarEn)(r.id); } }, "Empezar una conversación");
       poner(cuerpo, h("p", { role: "status" }, `✓ «${r.name}» ya es un proyecto.`), h("p", {}, "Sus conversaciones trabajan en esa carpeta."),
         h("div", { class: "proy-botones" }, seguir, h("button", { class: "btn", type: "button", onclick: cerrar }, "Ahora no")));
@@ -2471,6 +2472,7 @@
     if (!o || !/^[a-z][A-Za-z0-9_]*$/.test(String(o.campo || "")) || CAMPOS_PROPIOS.has(o.campo) || !o.id) { console.error("bandeja: hablarDe necesita campo e id"); return; }
     await cargarSesiones().catch(() => null);
     const propias = S.chat.sesiones.filter((s) => s.data[o.campo] === o.id);
+    camposLigados.add(o.campo);
     if (propias.length) abrirSesion(propias[0].id, true);
     else {
       nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, ruta: o.ruta, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, true);
@@ -2567,40 +2569,123 @@
       if (r.run) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos });
       escuchar(r.session.id);
       abajo(true);
-    }, n.tarea ? null : selectorEmpresa(n), undefined, () => ({ scope: n.scope }));
+    }, null, undefined, () => ({ scope: n.scope }));
+    pintarBarra();
   }
 
-  // Tras añadir un proyecto desde «Nueva conversación», se elige sin perder lo escrito.
-  function elegirEnNueva(n, id) {
-    if (S.chat.nueva !== n) { conversarEn(id); return; }
-    n.scope = id;
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
+  const RECIENTES = 3;
+  // Por la última conversación de la persona; los que no tienen ninguna, detrás y en el orden de siempre.
+  function proyectosPorUso() {
+    const ultima = new Map();
+    for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
+    return [...S.scopes].sort((a, b) => (ultima.get(b.id) || "").localeCompare(ultima.get(a.id) || ""));
+  }
+  // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
+  // extensión (`hablarDe`), ni en el espacio de un plugin.
+  const camposLigados = new Set(["task", "informe"]);
+  function proyectoDeBarra() {
+    const id = S.chat.sesion, n = S.chat.nueva;
+    const enEspacio = !!(window.SBESP && SBESP.activo);
+    if (!id) return n && !n.tarea && (!enEspacio || n.clave === "propuesta") ? n.scope : null;
+    const d = (sesion(id) || {}).data;
+    if (!d || enEspacio || d.espacio || [...camposLigados].some((c) => d[c])) return null;
+    return d.scope || "";
+  }
+  function pintarBarra() {
+    if (S.chat.sesion && zonaComponer.dataset.clave !== S.chat.sesion) return; // el cuadro aún es de otra
     const actual = zonaComponer.querySelector(".c-empresas");
-    if (actual) actual.replaceWith(selectorEmpresa(n));
+    const elegido = proyectoDeBarra();
+    if (elegido === null) { if (actual) actual.remove(); return; }
+    const barra = barraProyectos(elegido);
+    if (!actual) { const form = zonaComponer.querySelector(".c-form"); if (form) form.before(barra); }
+    else if (actual.dataset.firma !== barra.dataset.firma) actual.replaceWith(barra); // igual: no se toca (foco, menú)
+  }
+
+  function barraProyectos(elegido) {
+    const orden = proyectosPorUso();
+    const aLaVista = orden.slice(0, RECIENTES);
+    // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
+    const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
+    caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
+    const enMarcha = S.chat.sesion ? "Abre una conversación nueva en este proyecto" : null;
+    const nombre = (s) => [s.id ? punto(colorScope(s.id)) : null, h("span", { class: "c-proy-n" }, s.name)];
+    const chips = aLaVista.map((s) => h("button", {
+      class: `chip${s.id === elegido ? " on" : ""}`, type: "button", "aria-pressed": String(s.id === elegido),
+      title: s.id === elegido ? s.name : enMarcha || s.name, onclick: () => { if (s.id !== proyectoDeBarra()) elegirProyecto(s.id); },
+    }, ...nombre(s)));
+
+    let mas = null, menu = null;
+    if (resto.length || S.puedeAnadir) {
+      const fuera = (ev) => { if (!caja.isConnected || !caja.contains(ev.target)) cerrar(); };
+      const esc = (ev) => {
+        if (!caja.isConnected) { cerrar(); return; }
+        if (ev.key !== "Escape") return;
+        ev.preventDefault(); ev.stopPropagation(); // que no pare la respuesta en marcha
+        cerrar(); mas.focus();
+      };
+      const abrir = (si) => {
+        menu.hidden = !si;
+        mas.setAttribute("aria-expanded", String(si));
+        const accion = si ? "addEventListener" : "removeEventListener";
+        document[accion]("pointerdown", fuera);
+        document[accion]("keydown", esc, true);
+        if (si) menu.style.left = `${Math.max(0, Math.min(mas.offsetLeft, caja.clientWidth - menu.offsetWidth))}px`;
+      };
+      const cerrar = () => abrir(false);
+      mas = h("button", { class: "chip c-proy-mas", type: "button", "aria-expanded": "false", onclick: () => abrir(menu.hidden) }, "Ver más");
+      // Antes de actuar, el foco vuelve a «Ver más»: lo que se abra lo devuelve ahí.
+      const fila = (al, hijos, titulo) => h("button", { type: "button", title: titulo, onclick: () => { cerrar(); mas.focus(); al(); } }, ...hijos);
+      menu = h("div", { class: "c-proy-menu", hidden: true },
+        ...resto.map((s) => fila(() => elegirProyecto(s.id), nombre(s), enMarcha || s.name)),
+        S.puedeAnadir ? fila(anadirCarpeta, ["Añadir una carpeta"]) : null);
+      caja.addEventListener("focusout", (ev) => { if (ev.relatedTarget && !caja.contains(ev.relatedTarget)) cerrar(); });
+    }
+    poner(caja, chips, mas, menu,
+      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
+    return caja;
+  }
+
+  const anadirCarpeta = () => dialogoProyecto({ alConversar: elegirProyecto });
+  // Lo que hace «+». Cuando exista la pantalla de crear un proyecto hablando, se abre desde aquí.
+  const nuevoProyecto = () => anadirCarpeta();
+
+  // En una conversación nueva cambia su proyecto; en una empezada (que no cambia de carpeta) abre otra en el elegido.
+  function elegirProyecto(id) {
+    const n = S.chat.nueva;
+    if (!S.chat.sesion && n && !n.tarea) elegirEnNueva(n, id);
+    else { llevarAlBorradorNuevo(S.chat.sesion); conversarEn(id); }
+    const chip = zonaComponer.querySelector('.c-empresas [aria-pressed="true"]');
+    if (chip) chip.focus({ preventScroll: true });
+  }
+
+  // Lo que se estaba escribiendo se va con quien cambia de proyecto: la caja no se vacía al tocar un chip. Se queda en
+  // su conversación si se está enviando o dictando, o si es el resumen que dejó «Llevar a un proyecto».
+  function llevarAlBorradorNuevo(id) {
+    const cuadro = id && compositores.get(id), destino = compositores.get("nueva");
+    if (!cuadro || cuadro.btn.disabled || cuadro.voz.vivo() || (destino && destino.voz.vivo())) return;
+    if (window.SBLLEVAR && window.SBLLEVAR.texto(id, (sesion(id) || {}).data) !== null) return;
+    const texto = S.chat.borradores[id] || "";
+    if (texto.trim()) {
+      S.chat.borradores.nueva = [S.chat.borradores.nueva, texto].filter((t) => t && t.trim()).join("\n\n");
+      delete S.chat.borradores[id];
+    }
+    const suyos = S.chat.adjuntos[id] || [];
+    const nuevos = S.chat.adjuntos.nueva || (S.chat.adjuntos.nueva = []);
+    nuevos.push(...suyos.splice(0, Math.max(0, ADJ_MAX - nuevos.length))); // lo que no quepa se queda donde estaba
+  }
+
+  function elegirEnNueva(n, id) {
+    n.scope = id;
+    if (!id && motorDe(n.model) === "opencode") n.model = null;
+    pintarBarra();
     const vacio = turnosC.querySelector(".empty");
     if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
     pintarAyuda();
-    const op = zonaComponer.querySelector(".c-opciones");
+    const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
     if (op) op.replaceWith(opcionesChat());
-  }
-
-  function selectorEmpresa(n) {
-    return h("div", { class: "c-empresas", role: "group", "aria-label": "Empresa" },
-      ...[...S.scopes, { id: "", name: SIN_PROYECTO }].map((s) => h("button", {
-        class: `chip${n.scope === s.id ? " on" : ""}`, type: "button", "aria-pressed": String(n.scope === s.id),
-        onclick: (ev) => { n.scope = s.id; for (const c of ev.currentTarget.parentNode.querySelectorAll(".chip")) {
-          const si = c === ev.currentTarget;
-          c.classList.toggle("on", si);
-          c.setAttribute("aria-pressed", String(si));
-        }
-          const vacio = turnosC.querySelector(".empty");
-          if (!n.scope && motorDe(n.model) === "opencode") n.model = null;
-          if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
-          pintarAyuda();
-          const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
-          if (op) op.replaceWith(opcionesChat());
-        },
-      }, s.id ? punto(colorScope(s.id)) : null, s.name)),
-      S.puedeAnadir ? h("button", { class: "tlink c-anadir", type: "button", onclick: () => dialogoProyecto({ alConversar: (id) => elegirEnNueva(n, id) }) }, "Añadir proyecto…") : null);
   }
 
   // La conversación deja de llevar las instrucciones del espacio donde se abrió, desde el siguiente mensaje.
@@ -2624,6 +2709,7 @@
     pintarContexto();
     pintarBotonAg();
     pintarAyuda();
+    pintarBarra();
   }
 
   // --- subagentes activos y su mapa, como el «Agent map» de Claude Code ----------
@@ -2826,6 +2912,7 @@
     form.insertBefore(parar, btn);
     S.chat.parar = parar;
     refrescarParar();
+    pintarBarra();
   }
 
   // Hay algo que parar si algún turno del hilo está en cola o trabajando.

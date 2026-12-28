@@ -1,4 +1,4 @@
-// Conversación sin proyecto: el último chip de «Nueva conversación», su texto y el envío.
+// Conversación sin proyecto: se elige en «Ver más», sobre la caja; su texto y el envío.
 // Uso: node sin_proyecto_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, pregunta = "hola", espera = ""] = process.argv.slice(3);
@@ -17,7 +17,9 @@ const [base, carpeta, pregunta = "hola", espera = ""] = process.argv.slice(3);
   await p.locator("button:visible", { hasText: /^Nueva$/ }).first().click();
   await p.waitForSelector(".c-empresas .chip");
   const out = { chips: await p.locator(".c-empresas .chip").allTextContents() };
-  await p.locator(".c-empresas .chip", { hasText: "Sin proyecto" }).click();
+  await p.locator(".c-proy-mas").click();
+  out.enVerMas = await p.locator(".c-proy-menu button").allTextContents();
+  await p.locator(".c-proy-menu button", { hasText: "Sin proyecto" }).click();
   out.marcados = await p.locator('.c-empresas .chip[aria-pressed="true"]').allTextContents();
   out.texto = await p.locator(".empty:visible").first().textContent();
   await p.screenshot({ path: `${carpeta}/sin-proyecto-nueva.png` });
