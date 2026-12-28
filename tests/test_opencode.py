@@ -946,7 +946,13 @@ def test_opencode_trabaja_en_las_carpetas_extra_y_no_ve_los_datos_de_la_bandeja(
     fuera = config["permission"]["external_directory"]
     assert next(iter(fuera.items())) == ("*", "deny")  # en OpenCode gana la última regla que casa
     assert fuera[f"{arboles}/*"] == "allow"
-    assert "ask" not in json.dumps(config)  # sin nadie que conteste, un `ask` corta al agente
+    # sin nadie que conteste, un `ask` corta al agente; se miran los permisos, no las rutas
+    acciones = {
+        accion
+        for regla in config["permission"].values()
+        for accion in (regla.values() if isinstance(regla, dict) else [regla])
+    }
+    assert acciones <= {"allow", "deny"}
     assert "experimental" not in config  # `continue_loop_on_deny` quitaría el freno de bucles
 
 
