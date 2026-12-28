@@ -83,7 +83,7 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
     for ancho in ("390", "1280"):
         o = v[ancho]
         assert o["antes"] == {"cargador": True, "modelos": 0}, o  # nada a medias
-        assert o["paradas"] == ["Mínimo", "Rápido", "Medio", "Alto", "Máximo"]
+        assert o["paradas"] == ["Básico", "Mínimo", "Rápido", "Medio", "Alto", "Máximo"]
         assert o["curva"] == {
             "on": "medio",
             "tarjetas": ["opencode-go/kimi-k3.2-flash", "codex/gpt-6.2-sol", "sonnet"],
@@ -91,17 +91,29 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
             "cabe": True,
             "dentro": True,
         }
-        assert o["globo"]["filas"] == ["Kimi K3.2", "GPT-6.2 Sol", "Sonnet", "MiniMax M4"]
+        # Kimi se midió en «max» y Sonnet 5.6 no tiene nota propia: aquí no hay ningún número.
+        texto = o["textoMedio"]
+        assert "Kimi K3.2 · Bajo" in texto and "Sonnet · Medio" in texto
+        assert not {"1780", "1771", "1756", "Índice"} & set(texto.replace(":", " ").split()), texto
+        filas = ["Kimi K3.2 · Bajo", "GPT-6.2 Sol", "Sonnet · Medio", "MiniMax M4"]
+        assert o["globo"]["filas"] == filas
         assert o["globo"]["logos"] == 4 and o["globo"]["dentro"] and o["sinGlobo"]
-        assert o["maximo"].endswith("· Máximo")
+        assert o["maximo"].endswith("· Muy alto")
+        assert "Opus · Muy alto" in o["textoMaximo"]  # 1853 se midió en «high»
+        assert "1853" not in o["textoMaximo"] and "Índice" not in o["textoMaximo"]
+        assert "Opus · Alto" in o["textoAlto"] and "Índice 1853" in o["textoAlto"]
+        assert "Índice: Arena WebDev · CC BY 4.0" in o["textoAlto"].splitlines()
+        assert o["pasos"] == 6 and (ancho == "1280" or o["bajaDeslizador"]), o
+        assert o["deslizado"] == {"nivel": "maximo", "tarjeta": "Opus · Bajo", "abierta": True}
+        assert o["desplegado"] == {"cerrados": 0, "logos": 4, "comparar": False, "puntos": 0}
         assert o["tirador"] == 1
         assert o["arrastre"] == {"abierta": True, "tirador": 0, "encoge": False}
         cerrada = {"abierta": False, "chat": True}
         assert o["equis"] == cerrada and o.get("atras", cerrada) == cerrada
         assert o["escape"] == {"globo": False, "menu": True}
-        assert o["alto"] == "Opus"
+        assert o["alto"] == "Opus · Alto"
         assert o["cerrado"] == {
-            "texto": "kimi-k3.2-flash-de-nombre-larguísimo",
+            "texto": "kimi-k3.2-flash · Bajo-de-nombre-larguísimo",
             "logo": "OpenCode Go",
             "pintado": True,
             "fila": True,
@@ -145,3 +157,32 @@ def test_la_hoja_del_modelo_deja_un_solo_paso_atras(
         "enviar": [False, lista],
         "raton": [0, False],
     }
+
+
+def test_el_deslizador_de_esfuerzo_con_el_dedo_y_el_raton_guarda_y_no_miente(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el paso que ya marca el tirador no se puede elegir, o la hoja enseña un esfuerzo que no se
+    guardó, la conversación corre con otro del que se ve."""
+    fichas = [modelos_web._ficha(m, m, "", opencode.ESFUERZOS_CLAUDE) for m in modelos.MODELOS]
+    claude = modelos_web._grupo("claude", "suscripcion", fichas, nombre="Claude")
+    sol = modelos_web._ficha("codex/gpt-6.2-sol", "GPT-6.2 Sol", "", ("low", "medium", "high"))
+    codex = modelos_web._grupo("codex", "suscripcion", [sol], nombre="Codex")
+    monkeypatch.setattr(
+        modelos_web, "catalogo_de_chat", lambda *a, **k: {"grupos": [claude, codex]}
+    )
+    store = Store(tmp_path / "t.db")
+    for ancho in ("390", "1280"):  # cada ancho, su conversación: la otra ya queda con esfuerzo
+        ficha = {"scope": "demo", "title": f"Charla {ancho}", "owner": "ana", "model": "opus"}
+        store.set("sessions", f"a{ancho}", {**ficha, "started": True}, None)
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        v = guion("selector_esfuerzo_navegador.js", url, carpeta_capturas(tmp_path))
+    assert v["errores"] == []
+    for ancho in ("390", "1280"):
+        o = v[ancho]
+        assert o["auto"] == ["alto", "Auto", "Opus · Auto"], o
+        assert o["medio"] == ["alto", "Medio", "Opus · Medio"], o
+        assert o["parche"] == {"effort": {"opus": "medium"}}
+        assert o["fallo"] == o["antes"] == ["alto", "Alto", "Opus · Alto"], o
+        assert o["boton"].endswith("· Alto")
+        assert o["tarjeta"] == "medio" and o["hueco"] == "", o
