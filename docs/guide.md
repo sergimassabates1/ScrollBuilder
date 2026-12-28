@@ -32,7 +32,7 @@ Nothing is read aloud: you read the replies on the screen.
 
 A new install, with no projects or chats yet, first shows a **welcome screen**: it finds your projects
 by itself, analyses the one you pick (it tells you first what it will send to Claude) and proposes three
-goals. You can skip it; add `?bienvenida` to the address to see it again ([details, in Spanish](primer-uso.md#la-bienvenida)).
+goals. You can skip it; add `?bienvenida` to the address to see it again ([details](primer-uso.en.md#the-welcome)).
 After it, **Chat** shows a short guide, **Start here**:
 
 1. **Ask something without a project.** Claude can only search the web and read the files you attach.
@@ -65,7 +65,7 @@ After it, **Chat** shows a short guide, **Start here**:
 - **Anthropic can change its terms and limit or suspend your account without notice.**
 - **API keys work too.** Scroll Builder does not change how Claude Code signs in. With `ANTHROPIC_API_KEY`
   set, Claude Code uses it and **you pay per token**, including titles and automatic work. The background
-  service does not inherit your terminal's variables: see [configuration](configuracion.md) (in Spanish).
+  service does not inherit your terminal's variables: see [configuration](configuracion.en.md).
 - It can **use up your plan limits faster than the terminal does** (extra instructions, automatic
   titles, several conversations at once, automatic resume).
 
@@ -244,10 +244,10 @@ Read this before installing: **this app lets Claude run commands on your compute
   with the app you have installed or starred (the totals are public), and each day Scroll Builder's failures: which of its own modules or screens, the type of error and how many times. Never what you or
   Claude write, project names, paths, keys or usernames, or the message or traceback of a failure. Your IP address is not stored with the data. You can
   preview the exact payload and delete your data from Settings; details and who is responsible for
-  the data are shown there and in [docs/privacidad.md](privacidad.md).
+  the data are shown there and in [docs/privacidad.en.md](privacidad.en.md).
 - **Plugin stars.** If you star a public plugin, which plugin it is and a random tag are sent, even with
   telemetry off; opening “Plugins” fetches the totals. See
-  [privacy](privacidad.md#estrellas-de-los-plugins).
+  [privacy](privacidad.en.md#plugin-stars).
 - **Other network traffic.** Claude Code talks to Anthropic. The web page serves its own
   fonts. Features you turn on (cloud voice, Gmail, images, OpenCode, remote access, push
   notifications, git backup) send data to the services involved.

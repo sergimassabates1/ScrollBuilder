@@ -1,6 +1,6 @@
 # Instalación en detalle
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](instalacion.en.md)
 
 ## Probarlo sin instalar
 
