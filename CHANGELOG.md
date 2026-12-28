@@ -29,6 +29,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ### Además
 
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 - **En «En directo», el reparto por proyecto se entiende de un vistazo:** cada línea lleva su nombre, lo usado y lo asignado van con su rótulo, las cifras son más pequeñas y el resto de proyectos sale con «Ver más». El selector de suscripciones desaparece: en el móvil ya están en la barra de arriba, y en PC lo usado en total va junto a «A la vez».
 - **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: la siguiente vez que entras en el Feed, una tarjeta pequeña que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.

@@ -151,7 +151,7 @@ def msg_sin_repo() -> str:
 # así que la segunda lectura solo puede volver la guarda más estricta.
 _LIMPIA = [False]
 _ANTES_DE_COMENTARIO = set(" \t\n;&|()<>")
-_HEREDOC = re.compile(r"<<-?[ \t]*(\\?)(['\"]?)([A-Za-z_][\w.-]*)\2")
+_HEREDOC = re.compile(r"<<(-?)[ \t]*(\\?)(['\"]?)([A-Za-z_][\w.-]*)\3")
 
 
 def _linea_de_heredoc(linea: str) -> str:
@@ -171,7 +171,7 @@ def _sin_comentarios(texto: str) -> str:
     out: list[str] = []
     comilla = ""  # "", "'", '"' o "$'"
     previo = "\n"  # el carácter que decide si un `#` empieza palabra
-    finales: list[str] = []  # heredocs abiertos en esta línea
+    finales: list[tuple[str, bool, bool]] = []  # abiertos en esta línea: (cierre, `<<-`, literal)
     i, n = 0, len(texto)
     while i < n:
         c = texto[i]
@@ -196,21 +196,43 @@ def _sin_comentarios(texto: str) -> str:
         elif texto.startswith("<<", i) and previo != "<":
             abre = _HEREDOC.match(texto, i)
             if abre:
-                finales.append(abre.group(3))
+                literal = bool(abre.group(2) or abre.group(3))
+                finales.append((abre.group(4), bool(abre.group(1)), literal))
         out.append(c)
         previo, i = c, i + 1
         if c == "\n" and finales:
-            for final in finales:
+            for final, sin_tabs, literal in finales:
+                partida = ""  # lo que llevamos de una línea partida con `\`
                 while i < n:
                     fin = texto.find("\n", i)
                     linea = texto[i:] if fin < 0 else texto[i:fin]
                     i = n if fin < 0 else fin + 1
-                    cierra = linea.strip() == final
-                    out.append((linea if cierra else _linea_de_heredoc(linea)) + "\n")
+                    if partida and sin_tabs:
+                        linea = linea.lstrip("\t")
+                    # Con `<<EOF` bash une antes de buscar el cierre; con `<<'EOF'`, el cierre manda
+                    entera = linea if literal else partida + linea
+                    cierra = entera.strip() == final
                     if cierra:
+                        if partida and literal:
+                            out.append(_linea_de_heredoc(partida) + "\n")
+                        out.append(entera + "\n")
+                        partida = ""
                         break
+                    partida += linea
+                    if _sigue_en_la_otra(partida) and i < n:
+                        partida = partida[:-1]
+                        continue
+                    out.append(_linea_de_heredoc(partida) + "\n")
+                    partida = ""
             finales = []
     return "".join(out)
+
+
+def _sigue_en_la_otra(linea: str) -> bool:
+    """La línea acaba en un `\\` que la une con la siguiente. Uno escapado (`\\\\`) o dentro de
+    un comentario, no."""
+    limpia = _sin_comentarios(linea)
+    return (len(limpia) - len(limpia.rstrip("\\"))) % 2 == 1
 
 
 def dos_lecturas(evaluar_una: Callable[[], str | None]) -> str | None:
