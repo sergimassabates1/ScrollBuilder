@@ -342,5 +342,8 @@ def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
     js = (WEB / "plugins_web" / "plugins.js").read_text(encoding="utf-8")
     en = i18n.traducir_js(js)
     assert "docs/privacy.md#plugin-stars" in en and "docs/privacidad.md" not in en
-    aviso = (WEB.parents[1] / "docs" / "privacy.md").read_text(encoding="utf-8")
+    # Desde el repo de las pruebas, no desde el paquete: instalado, `docs/` no va a su lado.
+    aviso = (Path(__file__).resolve().parents[1] / "docs" / "privacy.md").read_text(
+        encoding="utf-8"
+    )
     assert "\n## Plugin stars\n" in aviso
