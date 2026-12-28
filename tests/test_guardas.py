@@ -224,6 +224,15 @@ FUERZA = "git push -f origin feat"
         "bash <<EOF\ngit pu\\\nsh -f origin feat\nEOF",
         "bash <<-EOF\n\tgit pu\\\n\tsh -f origin feat\n\tEOF",
         f"cat <<EOF > s.sh\n{QUITA} \\\n ../tarea\nEOF\nsh s.sh",
+        # sin comillas, bash deja `\\` en `\` y la shell de dentro une la línea
+        "bash <<EOF\ngit push origin feat \\\\\n --force\nEOF",
+        "bash <<EOF\ngit pu\\\\\nsh -f origin feat\nEOF",
+        "bash <<-EOF\n\tgit pu\\\\\n\tsh -f origin feat\n\tEOF",
+        f"cat <<EOF > s.sh\n{QUITA} \\\\\n ../tarea\nEOF\nsh s.sh",
+        # lo que entra en una shell por la entrada también se lee con las líneas unidas
+        'bash <<< "git push origin feat \\\n --force"',
+        'bash <<< "git push origin feat \\\\\n --force"',
+        'echo "git push origin feat \\\\\n --force" | sh',
     ],
 )
 def test_ni_comentarios_ni_lineas_partidas_ni_atajos(repo: Path, orden: str) -> None:
@@ -240,6 +249,8 @@ def test_ni_comentarios_ni_lineas_partidas_ni_atajos(repo: Path, orden: str) -> 
         "# no borrar: git branch -D main\ngit branch",
         "git commit -m 'arregla #12 # y más' && git log -1",
         "git config user.name x && git log | grep sh",
+        # con comillas en el cierre, `\\` llega tal cual y la línea no se une
+        "bash <<'EOF'\necho git push origin feat \\\\\n --force\nEOF",
     ],
 )
 def test_una_orden_normal_con_comentarios_pasa(repo: Path, orden: str) -> None:

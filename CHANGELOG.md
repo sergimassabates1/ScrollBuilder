@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **En la bienvenida eliges la carpeta de tu proyecto pulsándola, o creas una poniéndole nombre,** sin escribir la ruta (que sigue estando). Un nombre suelto ya no llega al permiso para fallar después.
+- **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
 - **Si un encargo por voz se corta antes de empezar** (la app se cierra justo al crearlo), al volver a entrar sale «Tu encargo no llegó a empezar» con su nombre y un botón para lanzarlo.
@@ -16,8 +17,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **El chat de debajo de un plugin tampoco lo sigue su sustituto:** si cambias un plugin por otro con el mismo identificador, el nuevo empieza con el chat vacío. La conversación anterior sigue en Chat (y vuelve abajo si vuelves al de antes); actualizar un plugin la conserva.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin. Ahora sale destacado, también cuenta como «a medias» lo dibujado o hecho solo con el teclado, y el plugin ya no dice que tienes arriba un enlace o una descarga que no se ofrece.
+- **Una tarea que necesita tu respuesta ya queda como bloqueada**, no «en marcha»: Claude hacía la pregunta en el chat y luego la app le rechazaba guardarla en la tarea.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
-- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba.
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba. Tampoco pasa ya partiéndola con `\\` en un heredoc sin comillas, que bash convierte en `\`, ni en lo que una shell recibe por la entrada (`bash <<<`, `| sh`).
 ### Revisa al actualizar
 
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
