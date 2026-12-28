@@ -1,11 +1,11 @@
-# GitHub anda corto de Macs: a veces ningún runner recoge el trabajo `macos` del CI, lo cancela a los
-# ~15 minutos sin ejecutar un paso y `main` sale en rojo. Aquí se relanza solo ese caso.
+# GitHub anda corto de Macs: a veces ningún runner recoge el trabajo de `macos.yml`, y lo cancela a los
+# ~15 minutos sin ejecutar un paso. Aquí se relanza solo ese caso.
 # Usa el código de `main` (nunca el de un PR) y el único permiso de escritura es relanzar.
 name: Reintento macOS
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [macOS]
     types: [completed]
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   reintento:
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository
