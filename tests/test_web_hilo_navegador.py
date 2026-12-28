@@ -80,6 +80,7 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
     assert res["numeros"] == ["31 %", "19 %", "12 %"]
     assert res["filas"] == ["Tienda · 40 %", "Blog · 30 %", "App móvil · sin límite"]
     assert res["cabecera"] == ["Límite por proyecto", "Usado", "Límite"]
+    assert res["enPausa"] == ["Blog · en pausa · 30 %"]
     assert res["detalle"].startswith("2 tareas ahora") and res["cerrado"]
     assert res["sinScrollLateral"] and res["automodePlegado"] and res["automodeAbierto"]
     assert res["deEntrada"] == 2 and res["equipoPlegado"]
