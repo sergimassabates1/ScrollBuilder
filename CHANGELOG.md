@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, telemetría, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
+- **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
 - **La bienvenida ya no se queda en «Un momento…» si tu ordenador no contesta:** lo dice y deja reintentar (a los 20 segundos; a los 45 mientras mira tus programas).
 - **Al acabarse el cupo de Claude, la app ya no reintenta sola:** antes mandaba el mensaje tres veces más contra el límite de sesión, semanal, de Opus, de Sonnet o de gasto mensual. Ahora hay un solo envío y el botón «Reanudar» para cuando se renueve. Una tarea automática tampoco lo cuenta ya como fallo suyo.
@@ -55,6 +55,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
 - **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
 - **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
+- **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, telemetría, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
