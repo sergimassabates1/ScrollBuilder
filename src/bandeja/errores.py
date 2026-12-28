@@ -156,6 +156,7 @@ MODULOS = (
     "opencode_web",
     "oportunidades",
     "oportunidades_web",
+    "parciales",
     "pareto",
     "pausas",
     "pedir_estrella",

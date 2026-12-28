@@ -35,7 +35,16 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import bandeja, i18n, mazo_preferencias, modelos, objetivos_momento, sesiones, uso
+from bandeja import (
+    bandeja,
+    i18n,
+    mazo_preferencias,
+    modelos,
+    objetivos_momento,
+    parciales,
+    sesiones,
+    uso,
+)
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro, Trabajo
 from bandeja.objetivos_ext import aun_no_activo as objetivos_momento_activo
@@ -281,7 +290,15 @@ async def _seguir(n: Nucleo, it: dict[str, Any], dias: int) -> bool:
     if uso.agotado(n.store, modelo or modelos.modelo_de_tipo(n.store, "conversacion")):
         return False  # sin cupo: se intenta cuando lo haya
     respuestas, lineas = [], []
-    for q in it["questions"]:
+    hechas = parciales.leer(n.store, tool)  # lo que la persona sí contestó manda
+    if any(r.get("adjuntos") for r in hechas.values()):
+        return False  # sus imágenes no caben en esta respuesta: espera a que conteste el resto
+    for k, q in enumerate(it["questions"]):
+        if suya := hechas.get(str(k)):
+            respuestas.append({c: suya[c] for c in ("header", "elegidas", "otra", "nota")})
+            dicho = ", ".join([*suya["elegidas"], *([suya["otra"]] if suya["otra"] else [])])
+            lineas.append(f"- {suya['header']}: {dicho} (lo contestó la persona)")
+            continue
         opciones = q.get("options") or []
         indice = _indice(q) if q.get("informativo") is not True else 0
         label = str(opciones[indice].get("label")) if indice is not None and opciones else ""

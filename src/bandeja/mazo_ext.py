@@ -39,6 +39,7 @@ from bandeja import (
     mazo_preferencias,
     mazo_rutas,
     oportunidades_web,
+    parciales,
     piezas,
     recordatorios,
     repetidas,
@@ -88,14 +89,19 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
             owner_de=n.cfg.owner_de,
         ),
         Route("/api/mazo/piezas", n.protegido(False)(ver_piezas)),
+        *parciales.rutas(n),
         *rumbo.rutas(n),
         *oportunidades_web.rutas(n),
     ]
 
 
 def items(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
-    """Lo que el Mazo añade a `/api/bandeja`: los tipos de carta que el usuario silenció."""
-    return {"mazo_prefs": {"no_preguntar": sorted(mazo_preferencias.silenciados(store))}}
+    """Lo que el Mazo añade a `/api/bandeja`: los tipos de carta que el usuario silenció y lo ya
+    contestado de las consultas a las que les falta alguna pregunta."""
+    return {
+        "mazo_prefs": {"no_preguntar": sorted(mazo_preferencias.silenciados(store))},
+        "parciales": parciales.todas(store),
+    }
 
 
 def extension(cfg: Config) -> Extension:
@@ -116,6 +122,7 @@ def extension(cfg: Config) -> Extension:
         ),
         estaticos=WEB,
         bandeja=items,
+        privadas=(parciales.COLECCION,),
         al_arrancar=lambda n: piezas.marcar(n.store, piezas.propias(n.cfg)),
     )
     if not piezas.propias(cfg):  # otra extensión trae las suyas: el Mazo solo

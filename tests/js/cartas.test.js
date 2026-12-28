@@ -446,13 +446,11 @@ test("una carta sin clasificar con texto legal, irreversible o de dinero (dólar
 
 // --- El feed: cada carta pendiente es un post ---------------------------------------------------------------------
 const IMG = "a".repeat(32), VID = "b".repeat(32);
-test("el post enseña los medios de la carta; sin ellos, la primera imagen de las opciones hace de portada", () => {
+test("el post enseña los medios de la carta; sin ellos, las imágenes de las opciones en el orden de sus botones", () => {
   const conMedios = { medios: [{ clase: "video", id: VID }], pasos: [] };
   assert.deepEqual(C.mediosDePost(conMedios).map((m) => m.clase), ["video"]);
-  const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID }] }] };
-  const m = C.mediosDePost(conImagenEnOpcion);
-  assert.equal(m.length, 1);
-  assert.deepEqual([m[0].clase, m[0].id, m[0].titulo], ["imagen", IMG, "B"]);
+  const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID, rec: true }] }] };
+  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "C"], ["imagen", IMG, "B"]]);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [{ opciones: [{ label: "A", imagen: "no-es-un-id" }] }] }), []);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [] }), []);
   assert.deepEqual(C.mediosDePost(null), []);
@@ -503,4 +501,27 @@ test("la imagen va en pequeño si acompaña a una decisión, y grande si hay que
   assert.equal(C.conMiniatura(c("pregunta", IMG), img), false);
   assert.equal(C.conMiniatura(c("demostracion", null), img), false);
   assert.equal(C.conMiniatura(c("pregunta", null), [...img, ...img]), false);
+});
+
+// --- una pregunta por publicación -------------------------------------------------------------------------------------------
+const consulta = (extra = {}) => chat("t1", "x", [pregunta({ question: "¿Qué precio?" }), pregunta({ question: "¿Lo publicamos?", options: [op("Sí"), op("No")], por_que: { tipo: "legal", texto: "Sale con tu nombre." } }), pregunta({ question: "¿Qué color?", header: "Color", options: [op("Azul"), op("Verde")] })], { regla: [false, false, true], ...extra });
+const separadas = (it, ocultas, parciales) => C.separarPreguntas(C.repartir({ preguntas_chat: [it], parciales }), ocultas);
+
+test("una consulta con tres preguntas son tres cartas, cada una con lo suyo", () => {
+  const cs = separadas(consulta({ objetivos: { proyectos: [] } }));
+  assert.deepEqual(cs.map((c) => [c.key, c.titulo, c.tipo, c.pasos.length]), [["c:t1#0", "¿Qué precio?", "pregunta", 1], ["c:t1#1", "¿Lo publicamos?", "sino", 1], ["c:t1#2", "¿Qué color?", "pregunta", 1]]);
+  assert.equal(cs[1].texto, "Sale con tu nombre.");
+  assert.equal(C.pideTocar(cs[1]), "es legal");
+  assert.notEqual(C.pideTocar(cs[2]), "es legal"); // lo legal de una no frena a las demás
+  assert.deepEqual(cs.map((c) => C.admiteRegla(c)), [false, false, true]);
+  assert.deepEqual(cs.map((c) => !!c.metas), [true, false, false]); // la foto de los objetivos, una vez
+  assert.equal(cs[2].parte.madre.key, "c:t1");
+});
+
+test("lo ya contestado de una consulta no sale, y una pregunta sola sigue igual", () => {
+  const hecha = consulta(), guardado = { t1: { 0: { header: "Precio", elegidas: ["9 €"], otra: "", nota: "" } } };
+  assert.deepEqual(separadas(hecha, null, guardado).map((c) => c.key), ["c:t1#1", "c:t1#2"]);
+  assert.deepEqual(separadas(hecha, new Set(["c:t1#1"]), guardado).map((c) => c.key), ["c:t1#2"]);
+  const sola = separadas(chat("t2", "x", [pregunta()]));
+  assert.deepEqual([sola[0].key, sola[0].parte], ["c:t2", undefined]);
 });

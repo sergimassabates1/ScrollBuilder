@@ -2,7 +2,7 @@
 // Carrusel de izquierda a derecha: varias imágenes, vídeos o lo que sea en un solo sitio,
 // para no scrollear una pantalla entera por cada opción. Lo usan las preguntas con imagen en cada
 // opción (preguntas.js: chat y Bandeja), las imágenes concepto de `imaginar` (app.js) y los visuales
-// de una tarea de la Bandeja. Se desliza con el dedo (scroll-snap, sin JS), con las flechas, con las
+// de una tarea de la Bandeja. Se desliza con el dedo (scroll-snap, sin JS), arrastrando con el ratón, con las flechas, con las
 // letras (A, B, C…) o con las flechas del teclado. El contenido lo pone quien lo pide; aquí solo
 // se coloca, sin tocar su HTML. Si se quita o se añade una diapositiva, se recuenta solo.
 (function () {
@@ -13,7 +13,7 @@
 
   // opts: { diapositivas: [Node] (cada una pasa a ser una diapositiva: se le añade la clase `carr-diapo`), nombre, pie?: Node, alCambiar?(k),
   //         numeros?, asoma?, sinFichas? }. `pie` va entre la pista y las letras.
-  // (grupo de preguntas del Mazo), tres opciones que no cambian el uso de antes: `numeros` rotula 1, 2, 3 en vez de A, B, C (las letras son
+  // Tres opciones que no cambian el uso de antes (las usa la tira de imágenes del Feed): `numeros` rotula 1, 2, 3 en vez de A, B, C (las letras son
   // de las opciones); `asoma` deja ver el borde de la siguiente (la diapositiva es más estrecha que la pista y `ir(k)` se desplaza con el
   // `offsetLeft` de la diapositiva); `sinFichas` quita la fila de letras (el indicador de quien lo usa ya dice dónde está).
   // Devuelve { el, pista, ir(k, suave), actual(), total(), refrescar() }.
@@ -88,6 +88,46 @@
       if (ev.key === "ArrowLeft") { ev.preventDefault(); ir(cur - 1, true); }
       else if (ev.key === "ArrowRight") { ev.preventDefault(); ir(cur + 1, true); }
     });
+    // Con el ratón también se arrastra, como en el visor: la pista sigue al puntero y al soltar pasa a la vecina (o vuelve).
+    let tira = null;
+    const esControl = (ev) => ev.target.tagName === "VIDEO" && ev.clientY > ev.target.getBoundingClientRect().bottom - 64;
+    pista.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType !== "mouse" || ev.button !== 0 || total() < 2 || esControl(ev) || ev.target.closest("input, textarea, select")) return;
+      tira = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, izq: pista.scrollLeft, k: cur, vivo: false, vx: 0, ult: { x: ev.clientX, t: ev.timeStamp } };
+    });
+    pista.addEventListener("pointermove", (ev) => {
+      if (!tira || ev.pointerId !== tira.id) return;
+      const dx = ev.clientX - tira.x;
+      if (!tira.vivo) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(ev.clientY - tira.y)) return;
+        tira.vivo = true;
+        try { pista.setPointerCapture(ev.pointerId); } catch (_) { /* el puntero ya no está */ }
+        pista.classList.add("arrastrando"); // sin imán mientras se arrastra
+      }
+      const dt = ev.timeStamp - tira.ult.t;
+      if (dt > 0) { tira.vx = (ev.clientX - tira.ult.x) / dt; tira.ult = { x: ev.clientX, t: ev.timeStamp }; }
+      pista.scrollLeft = tira.izq - dx;
+    });
+    let arrastrada = false; // el clic que sigue a un arrastre no abre la imagen
+    const soltar = (ev) => {
+      if (!tira || ev.pointerId !== tira.id) return;
+      const t = tira, dx = ev.clientX - t.x;
+      tira = null;
+      if (!t.vivo) return;
+      arrastrada = true;
+      setTimeout(() => { arrastrada = false; }, 80);
+      const pasa = ev.type !== "pointercancel" && (Math.abs(dx) > ancho() * 0.2 || (Math.abs(t.vx) > 0.4 && Math.sign(t.vx) === Math.sign(dx)));
+      ir(pasa ? t.k - Math.sign(dx) : t.k, true);
+      // el imán vuelve cuando la pista ha llegado: antes cortaría la animación
+      const listo = () => { clearTimeout(tope); pista.removeEventListener("scrollend", listo); if (!tira) pista.classList.remove("arrastrando"); };
+      const tope = setTimeout(listo, 600);
+      pista.addEventListener("scrollend", listo);
+    };
+    pista.addEventListener("pointerup", soltar);
+    pista.addEventListener("pointercancel", soltar);
+    pista.addEventListener("click", (ev) => { if (arrastrada) { arrastrada = false; ev.preventDefault(); ev.stopPropagation(); } }, true);
+    pista.addEventListener("dragstart", (ev) => ev.preventDefault()); // ni la imagen ni el enlace se arrastran fuera
+    pista.addEventListener("selectstart", (ev) => { if (tira) ev.preventDefault(); });
     // Al girar el móvil o cambiar el ancho, la diapositiva actual se queda en su sitio.
     // Solo si cambia el ANCHO: una imagen que acaba de llegar cambia el alto y no debe devolver el carrusel a la anterior.
     let anchoVisto = 0;
