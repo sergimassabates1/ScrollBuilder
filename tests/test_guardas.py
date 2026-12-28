@@ -229,6 +229,10 @@ FUERZA = "git push -f origin feat"
         "bash <<EOF\ngit pu\\\\\nsh -f origin feat\nEOF",
         "bash <<-EOF\n\tgit pu\\\\\n\tsh -f origin feat\n\tEOF",
         f"cat <<EOF > s.sh\n{QUITA} \\\\\n ../tarea\nEOF\nsh s.sh",
+        # lo que entra en una shell por la entrada también se lee con las líneas unidas
+        'bash <<< "git push origin feat \\\n --force"',
+        'bash <<< "git push origin feat \\\\\n --force"',
+        'echo "git push origin feat \\\\\n --force" | sh',
     ],
 )
 def test_ni_comentarios_ni_lineas_partidas_ni_atajos(repo: Path, orden: str) -> None:
