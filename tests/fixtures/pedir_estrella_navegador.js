@@ -35,7 +35,9 @@ const res = { errores: [] };
   q.on("pageerror", (e) => res.errores.push(e.message));
   // la quinta, con el Feed delante: no aparece y las cartas que quedan no bajan
   await contestar(5);
-  await p.waitForTimeout(400);
+  // la carta 5 sale y las de abajo suben: hasta que acaban, medir daría el final de ese deslizamiento
+  await p.waitForFunction(() => !document.querySelector(".cj-post.sale") &&
+    !document.getAnimations().some((a) => a.playState === "running" && a.effect.target.closest(".cj-post")));
   const arriba = () => p.evaluate(() => Math.round([...document.querySelectorAll(".cj-post:not(.sale)")][0].getBoundingClientRect().top));
   const antes = await arriba();
   await p.waitForTimeout(2600);

@@ -23,7 +23,7 @@ const [base, carpeta, ancho, idioma] = process.argv.slice(3);
   await p.evaluate(() => { document.querySelector("details.gpu").open = true; });
   out.cabeza = await p.textContent("details.gpu .ghead");
   out.filas = await p.locator("details.gpu .lrow").allInnerTexts();
-  await p.locator("details.gpu").scrollIntoViewIfNeeded();
+  await p.locator("details.gpu").evaluate((e) => e.scrollIntoView({ block: "nearest" })); // la vista se repinta sola
   await p.waitForTimeout(400);
   await p.screenshot({ path: `${carpeta}/gpu-${ancho}-${idioma}.png` });
   out.cabe = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);

@@ -29,6 +29,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   const principal = ".bv-pie .bv-boton";
   const boton = () => p.locator(principal).innerText();
   const titulo = () => p.locator(".bv h1").innerText();
+  // Tras recargar, «Un momento…» sale mientras el PC contesta cómo iba: no es aún la pantalla a la que se vuelve.
+  const tituloRetomado = async () => { await p.waitForFunction(() => { const t = document.querySelector(".bv h1"); return t && t.textContent !== "Un momento…"; }); return titulo(); };
   // El texto del botón no puede ser del color de su fondo.
   const seLee = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor), sel);
   const posts = () => p.locator(".bv-post").evaluateAll((l) => l.map((n) => n.dataset.post));
@@ -157,7 +159,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.sobra = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
     if (out.controles) {
       // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
-      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
+      // Por maquetación (`offsetTop`), no por lo pintado: la pantalla entra deslizándose 8 px y a media entrada saldría otro alto.
+      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => { let y = 0; for (let e = n.querySelector(".bv-otra"); e && e !== n && e !== n.offsetParent; e = e.offsetParent) y += e.offsetTop; return n.querySelector(".bv-otra").offsetParent === n ? y : y - n.offsetTop; });
       out.recuento = await p.locator('.bv-cuantos[aria-live="polite"]').innerText();
       out.paginas = [await pagina()];
       out.altos = [await alto()];
@@ -253,7 +256,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("6-pensando");
     await p.reload();
     await listo();
-    out.trasRecargar = await titulo();
+    out.trasRecargar = await tituloRetomado();
     await p.locator('[data-f="aceptar"]').waitFor();
     await p.locator(".bv-objetivo input").nth(2).waitFor();
     out.botonFinal = await aLaVista(principal);
