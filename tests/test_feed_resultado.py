@@ -228,6 +228,11 @@ VISUALES = {
         ({"visuales": ["no-existe"]}, False),
         ({"visuales": ["pr"]}, False),
         ({"check": {"evidence": ["http://localhost:8000", "https://github.com/a/b"]}}, False),
+        (
+            {"check": {"evidence": ["http://[::]:8000/", "http://0.0.0.0:80", "http://127.1"]}},
+            False,
+        ),
+        ({"check": {"evidence": "curl https://ejemplo.invalid/api -> 200"}}, False),
     ],
 )
 def test_que_cuenta_como_prueba(entrega: dict[str, Any], vale: bool) -> None:
@@ -266,6 +271,31 @@ def test_un_encargo_no_se_entrega_sin_prueba(
     assert main(["tablero", "batch", "--data", json.dumps([{**lote, "data": datos}])]) == 2
     enlace = {**entrega, "check": {"evidence": ["https://ejemplo.invalid/informe"]}}
     assert cambiar("PEDIDA", {"status": "done", "deliverable": enlace}) == 0
+    # dos escrituras en un lote: cuenta cómo queda, ni se cuela ni se rechaza de más
+    store.set("tasks", "LOTE", pedida, None)
+
+    def lotear(*cambios: dict[str, Any]) -> int:
+        version = store.get("tasks", "LOTE")["version"]
+        base_w = {"op": "update", "collection": "tasks", "doc_id": "LOTE"}
+        lista = [{**base_w, "if_version": version + i, "data": c} for i, c in enumerate(cambios)]
+        return main(["tablero", "batch", "--data", json.dumps(lista)])
+
+    con = {"at": "2026-12-25T09:00:00Z", "check": {"evidence": ["https://ejemplo.invalid/a"]}}
+    lane = {"entregada": "x"}
+    assert lotear({"lane": lane, "deliverable": con}, {"deliverable": entrega}) == 2
+    assert lotear({"deliverable": con}, {"status": "done"}) == 0
+    # un `set` que se deja la marca ni se salta el rechazo ni la borra
+    store.set("tasks", "ENTERA", pedida, None)
+    orden = ["tablero", "set", "--coll", "tasks", "--id", "ENTERA", "--if-version", "1", "--data"]
+    assert main([*orden, json.dumps({"scope": "demo", **hecha})]) == 2
+    assert main([*orden, json.dumps({"scope": "demo", "status": "running"})]) == 0
+    assert store.get("tasks", "ENTERA")["data"]["pedida"] == pedida["pedida"]
+    # quien revisa anota su comprobación sobre lo entregado sin prueba, pero no quita la que había
+    store.set("tasks", "REVISION", {**pedida, "lane": lane, "deliverable": entrega}, None)
+    visto = {**entrega, "check": {"evidence": ["repetido ok"]}}
+    assert cambiar("REVISION", {"status": "done", "deliverable": visto}) == 0
+    store.set("tasks", "CON-PRUEBA", {**pedida, "lane": lane, "deliverable": con}, None)
+    assert cambiar("CON-PRUEBA", {"deliverable": visto}) == 2
     # dejarla a medias no pide nada
     assert cambiar("MEDIAS", {"status": "frontier", "deliverable": entrega}) == 0
 

@@ -572,20 +572,35 @@ def _comprobar_prueba(store: Store, writes: list[Any]) -> None:
         except (OSError, ValueError, KeyError):
             return None
 
+    finales: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}  # id → (antes, después)
     for w in writes:
-        if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") == "delete":
-            continue
-        datos = w.get("data")
-        if not isinstance(datos, dict):
+        if not isinstance(w, dict) or w.get("collection") != "tasks":
             continue
         tid = str(w.get("doc_id"))
         previo = store.get("tasks", tid)
-        antes = previo["data"] if previo else {}
-        despues = datos if w.get("op") == "set" else _mezclar(antes, datos)
-        if not resultados.pedida(despues):
+        base: dict[str, Any] = previo["data"] if previo else {}
+        antes, ahora = finales.get(tid, (base, base))
+        datos = w.get("data")
+        if w.get("op") == "delete" or not isinstance(datos, dict):
+            continue
+        # un lote puede escribir varias veces la misma: cuenta cómo queda al final
+        finales[tid] = (antes, datos if w.get("op") == "set" else _mezclar(ahora, datos))
+    for tid, (antes, despues) in finales.items():
+        if not (resultados.pedida(antes) or resultados.pedida(despues)):
             continue
         if motivo := pedidos.motivo_sin_prueba(tid, antes, despues, meta):
             raise ValueError(motivo)
+
+
+def _conservar_pedida(store: Store, writes: list[Any]) -> None:
+    """Un `set` que reescribe la tarea entera sin la marca no la borra."""
+    for w in writes:
+        if not isinstance(w, dict) or w.get("collection") != "tasks" or w.get("op") != "set":
+            continue
+        datos = w.get("data")
+        previo = store.get("tasks", str(w.get("doc_id")))
+        if isinstance(datos, dict) and previo and previo["data"].get("pedida"):
+            datos.setdefault("pedida", previo["data"]["pedida"])
 
 
 def _apuntar_creadas(store: Store, manos: tuple[str, set[str]] | None) -> None:
@@ -761,6 +776,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                     store, [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
                 )
             escritura = [{"op": a, "collection": args.coll, "doc_id": args.id, "data": datos}]
+            _conservar_pedida(store, escritura)
             _marcar_pedidas(store, escritura)
             _comprobar_prueba(store, escritura)
             escribir = store.set if a == "set" else store.update
@@ -788,6 +804,7 @@ def main(args: argparse.Namespace, *, github: bool = True) -> int:
                 repetidas.comprobar_escritura(store, writes)
                 if github:
                     _comprobar_cierre(store, writes)
+                _conservar_pedida(store, writes)
                 _marcar_pedidas(store, writes)
                 _comprobar_prueba(store, writes)
             docs = store.batch(writes)

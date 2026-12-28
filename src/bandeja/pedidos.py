@@ -21,7 +21,7 @@ NO_SON_LA_PERSONA = frozenset(
     {"ia", "agente", "agent", "claude", "revision", "auditoria", "hallazgo", "triaje"}
 )
 _PLANES = ("epic", "plan-epic", "recordatorio")
-_URL = re.compile(r"https?://[^\s)\]>\"'«»]+")
+_URL = re.compile(r"https?://[^\s<>\"'«»]+")
 # Ahí está el código, no el resultado.
 _NO_SON_EL_PRODUCTO = ("github.com", "gitlab.com", "bitbucket.org")
 
@@ -39,27 +39,29 @@ def encargo(t: dict[str, Any]) -> bool:
 
 def en_vivo(url: str) -> bool:
     """¿Lo puede abrir la persona desde su móvil y ver el resultado?"""
-    host = (urlsplit(url).hostname or "").lower()
-    if not host or host == "localhost" or host.endswith(".local"):
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:  # una dirección a medias («http://[::»)
         return False
     if any(host == h or host.endswith(f".{h}") for h in _NO_SON_EL_PRODUCTO):
         return False
     try:
-        return not ipaddress.ip_address(host).is_loopback
+        ip = ipaddress.ip_address(host)
     except ValueError:
-        return True
+        # un nombre con su dominio: ni `localhost` ni abreviaturas como `127.1`
+        dominio = host.rsplit(".", 1)[-1]
+        return "." in host and not dominio.isdigit() and dominio not in ("local", "localhost")
+    return not (ip.is_loopback or ip.is_unspecified)
 
 
 def enlace(entrega: dict[str, Any]) -> str | None:
-    """El primer enlace en vivo de la evidencia de una entrega."""
+    """El primer enlace en vivo de la evidencia: una línea que es solo la dirección. Una URL
+    citada dentro de la salida de una orden no es «pruébalo aquí»."""
     check = entrega.get("check")
     evidencia = check.get("evidence") if isinstance(check, dict) else None
     for texto in evidencia if isinstance(evidencia, list) else [evidencia]:
-        if not isinstance(texto, str):
-            continue
-        for m in _URL.finditer(texto):
-            if en_vivo(url := m.group(0).rstrip(".,;")):
-                return url
+        if isinstance(texto, str) and _URL.fullmatch(url := texto.strip()) and en_vivo(url):
+            return url
     return None
 
 
@@ -90,11 +92,12 @@ def motivo_sin_prueba(
     despues: dict[str, Any],
     meta: Callable[[str], dict[str, Any] | None],
 ) -> str | None:
-    """Por qué no vale esta escritura de un encargo de la persona, o `None`. Solo mira la que
-    lo entrega (o cambia lo entregado)."""
+    """Por qué no vale dejar así un encargo de la persona, o `None`. Se pide al entregarlo; a
+    lo que ya estaba entregado (quien revisa anota su comprobación) solo se le impide perder la
+    prueba que tenía."""
     if despues.get("owner") == "yo" or despues.get("kind") in _PLANES or not _entregada(despues):
         return None
-    if _entregada(antes) and antes.get("deliverable") == despues.get("deliverable"):
+    if _entregada(antes) and not hay_prueba(antes.get("deliverable"), meta):
         return None
     if hay_prueba(despues.get("deliverable"), meta):
         return None
@@ -104,6 +107,6 @@ def motivo_sin_prueba(
         "`mcp__bandeja__mostrar` (`para`: «prueba», `origen`: «captura»); si no se ve porque es "
         "algo interno, dibuja un antes → después con sus cifras en un HTML o SVG (`origen`: "
         "«dibujo»). Pon el id que te devuelve en `deliverable.visuales`, en esta misma "
-        "escritura. También vale un enlace en vivo en `deliverable.check.evidence` (un PR o "
-        "localhost no)."
+        "escritura. También vale un enlace en vivo, solo en su línea de "
+        "`deliverable.check.evidence` (un PR o localhost no)."
     ).format(tid)

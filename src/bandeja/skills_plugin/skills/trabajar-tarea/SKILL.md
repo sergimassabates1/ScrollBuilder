@@ -49,7 +49,8 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - **Un encargo suyo (`pedida`) se entrega con algo que pueda abrir**, o la escritura se rechaza:
   - una captura o un vídeo de **lo ya desplegado** (no de tu rama), enseñado con
     `mcp__bandeja__mostrar` (`para: "prueba"`); pon sus ids en `deliverable.visuales` (hasta 4);
-  - o una demo o un enlace en vivo en `check.evidence` (un PR o localhost no valen);
+  - o una demo, o un enlace en vivo que sea por sí solo una línea de `check.evidence` (un PR o
+    localhost no valen);
   - si no hay nada que ver (algo interno, o nadie puede abrirlo todavía), un **antes → después con
     sus cifras**, dibujado en un HTML o SVG (`origen: "dibujo"`). Un concepto generado no vale.
   Captura después de fusionar y desplegar; no des por visto lo que no has abierto.
