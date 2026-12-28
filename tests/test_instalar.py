@@ -46,6 +46,10 @@ class Sistema:
         return subprocess.CompletedProcess(argv, 0, "", "")
 
 
+def _ok(nombre: str) -> instalar.Comprobacion:
+    return instalar.Comprobacion(nombre, "ok", "")
+
+
 FIJAR_IDIOMA = instalar.fijar_idioma
 
 
@@ -203,6 +207,44 @@ def test_init_wsl_sin_systemd_explica_como_activarlo(
     assert "Instalada. Arráncala con `bandeja serve`" in texto
     assert not (equipo / ".config/systemd/user/bandeja.service").exists()
     assert (equipo / ".config/bandeja/auth.json").is_file()  # lo demás sí queda hecho
+
+
+@pytest.mark.parametrize("interop", [True, False])
+def test_init_wsl_sujeta_la_distro_o_avisa(
+    equipo: Path, monkeypatch: pytest.MonkeyPatch, interop: bool
+) -> None:
+    """WSL apaga la distro al cerrar la ventana: o queda un `wsl.exe` abierto, o se dice."""
+    monkeypatch.setattr(instalar, "detectar_sistema", lambda: "wsl")
+    monkeypatch.setattr(instalar, "web_responde", lambda p, e=0.0: True)
+    monkeypatch.setattr(instalar, "comprobar_web", lambda *a, **k: _ok("web"))
+    monkeypatch.setattr(instalar, "probar_login", lambda *a: _ok("login"))
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu-24.04")
+    sistema = Sistema()
+
+    def ejec(argv: Sequence[str]) -> "subprocess.CompletedProcess[str]":
+        if argv[0].endswith("wsl.exe") and not interop:
+            return subprocess.CompletedProcess(argv, 126, "", "Exec format error")
+        return sistema(argv)
+
+    salida: list[str] = []
+    assert _init(ejec, salida) == 0, salida
+    carpeta = equipo / ".config/systemd/user"
+    sujeta = carpeta / "bandeja-wsl.service"
+    assert sujeta.is_file() is interop
+    assert ("Wants=bandeja-wsl.service" in (carpeta / "bandeja.service").read_text()) is interop
+    assert ("WSL apaga Scroll Builder" in "\n".join(salida)) is not interop
+    if interop:
+        assert "-d Ubuntu-24.04 --exec sleep infinity" in sujeta.read_text()
+    assert any(c[:2] == ["loginctl", "enable-linger"] for c in sistema.llamadas)
+
+
+def test_ejecutar_un_binario_que_no_arranca_no_revienta(tmp_path: Path) -> None:
+    """En WSL sin interop `wsl.exe` existe, pero Linux no lo puede ejecutar."""
+    exe = tmp_path / "wsl.exe"
+    exe.write_bytes(b"\x00\x01\x02\x03")
+    exe.chmod(0o755)
+    r = instalar.ejecutar([str(exe)])
+    assert r.returncode == 126 and r.stderr
 
 
 def test_init_sin_servicio(equipo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

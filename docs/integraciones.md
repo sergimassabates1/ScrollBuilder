@@ -1,6 +1,6 @@
 # Integraciones, imágenes, Gmail, Codex y OpenCode
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](integraciones.en.md)
 
 ## Integraciones y Gmail
 

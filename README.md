@@ -50,8 +50,8 @@ conversation, and the tasks and cards the voice looks up). That can include othe
 Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
 If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
 with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot reach your computer, it stops sending after 4 s.
-[Step by step](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
-[Details, per provider](docs/privacy.md#voice-calls) (the step by step is in Spanish).
+[Step by step](docs/voz-y-reunion.en.md#call-talk-to-scroll-builder) ·
+[Details, per provider](docs/privacy.md#voice-calls).
 
 ## Security and privacy
 
@@ -79,7 +79,7 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
   Anthropic, and results on the weekly limit disagree). We have not measured it ourselves.
 - **One person, one install.** It only shows the chats you start from Scroll Builder.
 - **In English:** the app's screens, the ready-made plugins and the terminal help for installing and
-  running it. **Still in Spanish:** most guides, command and option names, the ids of plugin skills,
+  running it, and the guides. **Still in Spanish:** command and option names, the ids of plugin skills,
   and some error and log messages. Instructions the app sends Claude behind the scenes are partly in
   Spanish too; Claude is told to answer you in English. Plugins other people publish come in their
   author's language.
@@ -100,7 +100,7 @@ how to do a job, or turns the whole app into your own tool, with its own menu an
 - **Share it,** or keep it to yourself.
 
 Nobody reviews other people's plugins: check what they ask for before installing.
-[How plugins work](docs/extensiones.md) (in Spanish).
+[How plugins work](docs/extensiones.en.md).
 
 ---
 
@@ -108,7 +108,8 @@ Nobody reviews other people's plugins: check what they ask for before installing
 [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) ·
 [MIT license](LICENSE) · [Third parties](TERCEROS.md)
 
-<sub>More guides, in Spanish: [first use](docs/primer-uso.md) · [installation](docs/instalacion.md) ·
-[configuration](docs/configuracion.md) · [Feed](docs/mazo.md) · [demos](docs/demos.md) ·
-[reports and goals](docs/reportes-y-objetivos.md) · [voice and meetings](docs/voz-y-reunion.md) ·
-[integrations](docs/integraciones.md) · [accounts](docs/cuentas.md) · [telemetry](docs/privacy.md)</sub>
+<sub>More guides: [first use](docs/primer-uso.en.md) · [installation](docs/instalacion.en.md) ·
+[configuration](docs/configuracion.en.md) · [Feed](docs/mazo.en.md) · [demos](docs/demos.en.md) ·
+[reports and goals](docs/reportes-y-objetivos.en.md) · [voice and meetings](docs/voz-y-reunion.en.md) ·
+[integrations](docs/integraciones.en.md) · [accounts](docs/cuentas.en.md) · [telemetry](docs/privacy.md) ·
+[local images](docs/imagenes-locales.en.md)</sub>

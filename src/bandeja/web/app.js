@@ -2399,7 +2399,7 @@
   const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
   function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
     if (!LOGO_PROVEEDOR[id]) return null;
-    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+    return h("i", { class: "nv-logo", "data-prov": id, ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
   }
   // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
   const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));
@@ -5314,8 +5314,9 @@
   function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => { comprobarVersion(yo, false); pintarSinArrancar(yo.sinArrancar); }).catch(() => null); }
   // Un encargo por voz que se cortó antes de llegar a un agente: un solo aviso, de uno en uno.
   let avisoEncargo = null;
+  const encargosAtendidos = new Set(); // lanzados o descartados aquí: un `/api/yo` pedido antes aún los trae
   function pintarSinArrancar(lista) {
-    const [primero, ...resto] = Array.isArray(lista) ? lista : [];
+    const [primero, ...resto] = (Array.isArray(lista) ? lista : []).filter((e) => !encargosAtendidos.has(e.id));
     if (!primero) { if (avisoEncargo) avisoEncargo.remove(); avisoEncargo = null; return; }
     if (avisoEncargo && avisoEncargo.dataset.de === `${primero.id} ${resto.length}`) return; // no se repinta bajo el dedo
     if (!avisoEncargo) { avisoEncargo = h("div", { class: "encargo-aviso", role: "status" }); document.body.append(avisoEncargo); }
@@ -5326,6 +5327,7 @@
       fallo.hidden = true;
       try {
         await api(que(encodeURIComponent(primero.id)), { metodo: "POST" });
+        encargosAtendidos.add(primero.id);
         pintarSinArrancar(resto);
       } catch (e) {
         for (const b of botones) b.disabled = false;
