@@ -67,6 +67,7 @@ def test_cada_logo_cita_su_origen_y_es_inofensivo() -> None:
     fuentes = (logos / "FUENTES.md").read_text(encoding="utf-8")
     svgs = sorted(logos.glob("*.svg"))
     assert [s.name for s in svgs] == [
+        "atomic.svg",
         "claude-c.svg",
         "codex.svg",
         "deepseek.svg",
@@ -79,6 +80,7 @@ def test_cada_logo_cita_su_origen_y_es_inofensivo() -> None:
         "meta.svg",
         "minimax.svg",
         "mistral.svg",
+        "ollama.svg",
         "openai.svg",
         "opencode.svg",
         "openrouter.svg",
