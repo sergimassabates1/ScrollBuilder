@@ -758,7 +758,7 @@ function dirSeat(s,c){
 function dxFila({lista,id,titulo,color,nombre,icono,linea,extra="",cancela=false,corre=false,yo=false}){
   const C=window.SBN_CANCELAR, x=!!(id&&cancela&&C&&C.enFila), k=lista+":"+id;
   const cab=`${id?`<span class="id">${esc(id)}</span>`:""}<span class="tt">${esc(titulo)}</span>`;
-  return `<div class="dx-fila${yo?" yo":""}${x?" con-x":""}"><div class="dx-att">${statusIcon(icono)}<span class="dot" style="background:${col(color)}" title="${esc(nombre||"")}"></span><div class="dx-an">${id?`<button class="dx-at" type="button" data-open="${esc(id)}">${cab}</button>`:`<div class="dx-at">${cab}</div>`}<div class="dx-aw">${linea}</div></div></div>${x?`<button class="dx-x" type="button" data-cnc="x" data-cnc-k="${esc(k)}" data-id="${esc(id)}"${corre?" data-corre":""} aria-label="${esc("Cancelar "+id)}" aria-expanded="${C.abierta(k)}">✕</button>${C.enFila(k)}`:""}${extra}</div>`;
+  return `<div class="dx-fila${yo?" yo":""}${x?" con-x":""}"><div class="dx-att">${statusIcon(icono)}<span class="dot" style="background:${col(color)}" title="${esc(nombre||"")}"></span><div class="dx-an">${id?`<button class="dx-at" type="button" data-open="${esc(id)}">${cab}</button>`:`<div class="dx-at">${cab}</div>`}<div class="dx-aw">${linea}</div></div></div>${x?`<button class="dx-x" type="button" data-cnc="x" data-cnc-k="${esc(k)}" data-id="${esc(id)}"${corre?" data-corre":""} aria-label="${esc("Cancelar "+id)}" aria-expanded="${C.abierta(k)}"><span aria-hidden="true">✕</span><small>${"Cancelar"}</small></button>${C.enFila(k)}`:""}${extra}</div>`;
 }
 /* La misma fila como nodo, para las extensiones (no escriben HTML): `linea` es texto y `mas` un nodo que la sigue. */
 function dxFilaNodo(o){
