@@ -36,4 +36,4 @@ Con su sí, cada cambio con una orden:
 - Nuevo: un id corto y claro (p. ej. `tienda-semana-primeras-ventas`) y `{"scope": "<proyecto>", "title": "…", "horizon": "semana", "due": "AAAA-MM-DD"}`; `parent` es el id del objetivo del que cuelga, que tiene que ser más lejano.
 - Si la orden falla, di lo que responde. No lo cambies por otra vía.
 
-Al final, `bandeja objetivos validar` y un resumen de 3 líneas: qué ha cambiado y qué es lo siguiente. Si tienes `preguntar`, mándalo como aviso (`informativo: true`) con `objetivos: true`: ahora la foto ya enseña cómo han quedado. Si no puedes ejecutar órdenes, dale la lista para que la apunte en «Objetivos».
+Al final, `bandeja objetivos validar` y un resumen de 3 líneas: qué ha cambiado y qué es lo siguiente. Si tienes `preguntar`, deja el resumen en el chat y manda además un aviso de una frase corta (`informativo: true`) con `objetivos: true`: ahora la foto ya enseña cómo han quedado. Si no puedes ejecutar órdenes, dale la lista para que la apunte en «Objetivos».

@@ -36,4 +36,4 @@ With their yes, make each change with one command:
 - New: a short, clear id (for example `tienda-semana-primeras-ventas`) and `{"scope": "<proyecto>", "title": "…", "horizon": "semana", "due": "YYYY-MM-DD"}`. `parent` is the id of the objective it hangs from, which has to be more distant.
 - If the command fails, report what it replies. Do not change it through another route.
 
-At the end, run `bandeja objetivos validar` and give a 3-line summary: what has changed and what comes next. If you have `preguntar`, send it as a notice (`informativo: true`) with `objetivos: true`: now the picture shows how they ended up. If you cannot run commands, give the person the list so they can note it under "Objectives".
+At the end, run `bandeja objetivos validar` and give a 3-line summary: what has changed and what comes next. If you have `preguntar`, leave the summary in the chat and also send a notice of one short sentence (`informativo: true`) with `objetivos: true`: now the picture shows how they ended up. If you cannot run commands, give the person the list so they can note it under "Objectives".
