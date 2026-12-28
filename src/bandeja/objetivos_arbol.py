@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from bandeja import i18n
 from bandeja import objetivos_modelo as modelo
 from bandeja.tareas import estado as estado_tarea
 
@@ -194,7 +195,7 @@ class Arbol:
             return 2, "sin objetivo activo"
         bloqueos = self.bloqueado_por(g)
         if bloqueos:
-            return 1, f"su objetivo {g} espera a {', '.join(bloqueos)}"
+            return 1, i18n.t("su objetivo {0} espera a {1}").format(g, ", ".join(bloqueos))
         return 0, f"objetivo {g} (rango {rango_texto(self.efectivo(g))})"
 
     def clave(self, task: dict[str, Any]) -> tuple[Any, ...]:
@@ -243,7 +244,7 @@ class Arbol:
         ]
         bloqueos = self.bloqueado_por(i) if modelo.estado(g) in modelo.VIVOS else []
         if bloqueos:
-            partes.append(f"espera a {', '.join(bloqueos)}")
+            partes.append(i18n.t("espera a {0}").format(", ".join(bloqueos)))
         return " · ".join(p for p in partes if p)
 
     def texto(self, solo_vivos: bool = True) -> str:

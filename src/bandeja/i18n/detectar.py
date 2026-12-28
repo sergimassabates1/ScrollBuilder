@@ -26,6 +26,7 @@ hace cuando como pero si sí aún solo nuevo nueva tarea tareas día días hora 
 trabajando apagado libre corriendo esperando ocupado ocupados
 trabajando apagado libre corriendo esperando
 proyecto proyectos abierto cerrado hecho listo lista guardar cerrar enviar
+pregunta preguntas falta antes
 """
 _PALABRAS = frozenset(_PALABRAS_TXT.split())
 _CAPITALIZADA = re.compile(r"^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+[.…:?!]?$")

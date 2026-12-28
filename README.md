@@ -82,7 +82,8 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
   running it. **Still in Spanish:** most guides, command and option names, the ids of plugin skills,
   and some error and log messages. Instructions the app sends Claude behind the scenes are partly in
   Spanish too; Claude is told to answer you in English. Plugins other people publish come in their
-  author's language.
+  author's language. **Translated next, in this order:** how plugins work, first use and
+  installation.
 - **Not affiliated with, endorsed by or supported by Anthropic.**
 
 [Tell us in one minute whether it worked](https://github.com/sergimassabates1/scrollbuilder/issues/new?template=installed.yml) ·
