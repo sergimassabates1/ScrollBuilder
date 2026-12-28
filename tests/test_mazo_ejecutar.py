@@ -151,7 +151,7 @@ async def test_una_opcion_fuera_de_rango_no_responde_nada(
 
 
 @asincrono
-async def test_responder_con_palabras_recorta_y_exige_texto(
+async def test_responder_con_palabras_exige_texto_y_no_recorta(
     ej: Ejecutor, store: Store, runner: RunnerFalso
 ) -> None:
     carta = _carta_de(store, "pregunta")
@@ -161,7 +161,7 @@ async def test_responder_con_palabras_recorta_y_exige_texto(
     assert hecho.texto.startswith("Respondida con tus palabras")
     doc = store.get("tasks", carta.crudo["id"])
     assert doc is not None
-    assert len(doc["data"]["question"]["answer"]) <= mazo_ejecutar.TEXTO_RESPUESTA_MAX
+    assert doc["data"]["question"]["answer"] == " ".join(("x " * 600).split())
 
 
 @asincrono

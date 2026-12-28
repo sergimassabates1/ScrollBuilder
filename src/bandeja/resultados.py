@@ -210,7 +210,7 @@ def cerrar(
     accion = cuerpo.get("accion")
     if accion not in ACCIONES:
         raise ValueError(f"accion: {', '.join(ACCIONES)}")
-    comentario = " ".join(str(cuerpo.get("comentario") or "").split())[:280]
+    comentario = " ".join(str(cuerpo.get("comentario") or "").split())
     entrega = cuerpo.get("entrega")
     cogera = accion == "rehacer" and retoma(tid)
     for _ in range(3):
@@ -234,6 +234,7 @@ def cerrar(
             "rehacer": i18n.t("A rehacer"),
         }[accion]
         if comentario:
+            cambios["veredicto"]["comentario"] = comentario  # entero: `ciclo.prompt_de` lo lee
             resumen = f"{resumen}: «{comentario}»"
         cambios["lastAction"] = {"at": at, "by": "yo", "summary": resumen[:400]}
         if accion == "aceptar" and t.get("status") != "done":

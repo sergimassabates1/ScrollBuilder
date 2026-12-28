@@ -48,7 +48,7 @@
     const loLeen = () => !!(root.SBOBJ_EXT && root.SBOBJ_EXT.soloVista);
     function abrirCambiar(J, c, v) {
       cerrarHoja();
-      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "600", placeholder: "Qué cambiarías de este objetivo", "aria-label": "Qué cambiarías de este objetivo" });
+      const ta = h("textarea", { class: "cj-ta", rows: "3", placeholder: "Qué cambiarías de este objetivo", "aria-label": "Qué cambiarías de este objetivo" });
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
       const enviar = h("button", { class: "cj-r pri", type: "button" }, loLeen() ? "Enviar el cambio" : "Descartar con este motivo");
       const nota = loLeen() ? null : h("p", { class: "obj-nota-cambio" }, "Se descarta esta propuesta y el motivo queda en su historial. Para tener otra, pídesela a Claude en el chat.");
@@ -85,7 +85,7 @@
     // vuelve sola a su plazo o con «Verla ya».
     function abrirAunNo(J, c) {
       cerrarHoja();
-      const ta = h("textarea", { class: "cj-ta", rows: "3", maxlength: "300", placeholder: "¿Qué va antes? (opcional)", "aria-label": `Qué va antes que: ${c.titulo}` });
+      const ta = h("textarea", { class: "cj-ta", rows: "3", placeholder: "¿Qué va antes? (opcional)", "aria-label": `Qué va antes que: ${c.titulo}` });
       const voz = E.c.dictado ? E.c.dictado(ta, c.sesion) : null;
       const aviso = h("p", { class: "cj-ta-aviso", role: "status" });
       const enviar = h("button", { class: "cj-r pri", type: "button" }, "Apartarla");

@@ -168,6 +168,11 @@ def prompt_de(task: Mapping[str, Any], extra: str = "", reglas: Reglas | None = 
     entregarla."""
     r = reglas or Reglas()
     partes = [str(x) for x in (task.get("desc"), task.get("prompt"), extra) if x]
+    v = task.get("veredicto")
+    if isinstance(v, dict) and v.get("accion") == "rehacer" and not task.get("deliverable"):
+        # Lo que dijo al mandarla rehacer; una entrega nueva lo cierra.
+        dicho = i18n.t("El usuario la mandó rehacer y dijo: «{0}»")
+        partes += [dicho.format(v["comentario"])] if v.get("comentario") else []
     cabecera = i18n.t("Contexto de la tarea {0} ({1}):").format(task.get("id"), task.get("title"))
     return "\n".join([cabecera, *partes]) + "\n\n" + i18n.t(r.textos.cierre)
 

@@ -1374,7 +1374,7 @@
       return b;
     }
     // El cuadro de escribir de una hoja, el mismo del chat (`.c-form`): adjuntar, texto, micro y enviar. Se cierra con la ✕ o con
-    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, max, opcional?, sesion, adj?, ponerAdj?(lista),
+    // Escape, y lo escrito se queda. `o`: {titulo, ayuda, etiqueta, enviar (el nombre del botón), leer(), clave?, opcional?, sesion, adj?, ponerAdj?(lista),
     // guardar(texto), alCerrar?, alEnviar(texto, listos)}; `alEnviar` cierra la hoja si todo va bien o devuelve qué falta.
     // Un dictado sin acabar al cerrar guarda su cuadro en `dictando`: al reabrir vuelve ese mismo, con su texto, y no una copia.
     const dictando = new Map(); // clave → la `hojaDe` del cuadro cerrado
@@ -1390,7 +1390,7 @@
       cerrarHoja();
       const previo = dictando.get(o.clave || v.c.key);
       if (previo) { previo.reabrir(J, v, o); return; }
-      const ta = h("textarea", { class: "cj-ta", rows: "1", maxlength: String(o.max || 600), placeholder: o.ayuda, "aria-label": o.etiqueta });
+      const ta = h("textarea", { class: "cj-ta", rows: "1", placeholder: o.ayuda, "aria-label": o.etiqueta });
       ta.value = o.leer() || "";
       const clave = o.clave || v.c.key;
       let veces = 0; // las que se ha abierto: un envío a medias no sigue si se cerró entretanto
@@ -1488,7 +1488,7 @@
         ayuda: imagen ? `Qué cambiarías ${deEsto}` : "Dilo o escríbelo",
         etiqueta: "Tu comentario",
         enviar: libre ? "Decidir" : viaja ? "Guardar el comentario" : imagen ? "Enviar el ajuste" : "Enviar",
-        leer: () => st[campo] || (demo && st.comentario) || "", max: (valora && valora.max) || 600, sesion: c.sesion, guardar,
+        leer: () => st[campo] || (demo && st.comentario) || "", sesion: c.sesion, guardar,
         alCerrar: () => { if (demo) v.repintarResp(); },
         alEnviar: (texto) => {
           if (!texto) return "Escribe o dicta tu comentario.";
@@ -1630,7 +1630,7 @@
         ayuda: informativo ? "Dilo o escríbelo" : "Tu respuesta con tus palabras",
         etiqueta: `Tu respuesta: ${c.titulo}`,
         enviar: multiPaso ? "Guardar" : "Enviar",
-        leer: () => st.otra[paso], clave: `${c.key}#${paso}`, max: 2000, sesion: c.sesion, adj: (st.adj[paso] ||= []),
+        leer: () => st.otra[paso], clave: `${c.key}#${paso}`, sesion: c.sesion, adj: (st.adj[paso] ||= []),
         ponerAdj: (lista) => { st.adj[paso] = lista; },
         guardar: (texto) => { st.otra[paso] = texto; },
         alCerrar: () => v.repintarResp(),

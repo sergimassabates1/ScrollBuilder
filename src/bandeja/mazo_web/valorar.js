@@ -35,7 +35,7 @@
     const nombre = voto === "like" ? "Me gusta" : "No me gusta";
     return h("button", { class: clase, type: "button", "data-voto": voto, "aria-pressed": "false", "aria-label": nombre, title: nombre }, pulgar(voto === /*id*/"dislike"));
   };
-  const campoComentario = () => h("textarea", { class: "val-campo", rows: "2", maxlength: "280", placeholder: "Qué cambiarías (opcional)", "aria-label": "Qué cambiarías (opcional)" });
+  const campoComentario = () => h("textarea", { class: "val-campo", rows: "2", placeholder: "Qué cambiarías (opcional)", "aria-label": "Qué cambiarías (opcional)" });
 
   // --- el valorador de la web: `{sello, lineas, tira, destruir}` de un visual, o null si no se pide valorarlo ---
   const tiras = new Set(); // las de quien está escribiendo: la web no repinta encima
@@ -108,7 +108,6 @@
   const queDe = (c) => (c.fuente === "visual" ? { tipo: "visual", id: c.dato.id } : { tipo: "carta", id: c.key });
   const feed = {
     opcional: true, // «Visto» sin valorar también cierra la carta
-    max: 600, // lo que cabe en el comentario (el mismo tope que en el servidor)
     escrito: (st) => !!String((st.nota ? st.comentario : st.ajuste) || "").trim(), // lo que se perdería al apartar la carta
     falta: (st) => (st.nota ? "" : "Pon 👍 o 👎 para guardar tu comentario, o bórralo."),
     // `st.nota`: 5 me gusta, 1 no me gusta, 0 sin valorar.
@@ -141,7 +140,7 @@
       }
       return out;
     },
-    comentario(st, texto) { st.comentario = texto.slice(0, 600); }, // lo que se escribe al tocar el bocadillo
+    comentario(st, texto) { st.comentario = texto; }, // lo que se escribe al tocar el bocadillo
     guardar(ctx, c, st, seguir) {
       if (!st.nota && !st.habia) return Promise.resolve();
       const que = queDe(c);
