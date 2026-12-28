@@ -4033,11 +4033,14 @@
       const fijado = (t) => t.fin <= v.desde + 0.05 || (v.cubierto >= t.fin && !suelta(t));
       while (x.repasos.length && fijado(x.repasos[0])) {
         if (x.descartar || x.tocado || x.componiendo) return;
-        const fijas = D.repasarFijas(x.fijas, x.repasos.shift());
-        const junto = (ws) => ws.map((w) => w.texto).join(" ");
-        if (!fijas || ta.value.slice(x.ini0, x.r.ini).trim() !== junto(x.fijas)) continue;
-        x.fijas = fijas;
-        const w = escribir(x, { ini: x.ini0, fin: x.r.ini }, junto(fijas), "");
+        const t = x.repasos[0], c = D.repasarFijas(x.fijas, t), escrito = ta.value.slice(x.ini0, x.r.ini);
+        if (!c || escrito.trim() !== x.fijas.map((w) => w.texto).join(" ")) { x.repasos.shift(); continue; }
+        const base = x.ini0 + escrito.length - escrito.trimStart().length, r = { ini: base + c.ini, fin: base + c.fin };
+        // Con el cursor o la selección dentro del tramo, espera: quizá lo va a corregir. Fuera, se queda en su palabra.
+        if (ta.selectionStart < r.fin && ta.selectionEnd > r.ini) return;
+        x.repasos.shift();
+        x.fijas = c.fijas;
+        const w = escribir(x, r, t.texto, "");
         x.r.ini += w.d; x.r.fin += w.d;
       }
     }

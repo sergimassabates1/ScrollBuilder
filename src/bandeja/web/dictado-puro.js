@@ -130,13 +130,15 @@
 
   // --- el repaso de un trozo, mientras se sigue hablando ------------------------------------------------
   // `fijas`: lo escrito que ya no cambia, [{ini, fin, texto}]; `t`: un trozo que el PC ha vuelto a oír entero, con más
-  // contexto. Devuelve lo escrito con ese tramo sustituido, o null si no hay nada que cambiar o no es de fiar.
+  // contexto. Devuelve lo escrito con ese tramo sustituido (`fijas`) y qué letras de lo escrito cambian (`ini`, `fin`), o
+  // null si no hay nada que cambiar o no es de fiar.
   function repasarFijas(fijas, t) {
     const mid = (w) => (w.ini + w.fin) / 2;
     const antes = fijas.filter((w) => mid(w) < t.ini), dentro = fijas.filter((w) => mid(w) >= t.ini && mid(w) < t.fin);
     const viejo = dentro.map((w) => w.texto).join(" ");
     if (viejo === t.texto || !refinadoValido(viejo, t.texto)) return null;
-    return [...antes, { ini: t.ini, fin: t.fin, texto: t.texto }, ...fijas.filter((w) => mid(w) >= t.fin)];
+    const ini = antes.map((w) => w.texto + " ").join("").length;
+    return { ini, fin: ini + viejo.length, fijas: [...antes, { ini: t.ini, fin: t.fin, texto: t.texto }, ...fijas.filter((w) => mid(w) >= t.fin)] };
   }
 
   // --- una edición del usuario mientras dicta ------------------------------------------------------

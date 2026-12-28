@@ -43,10 +43,24 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await esperar(async () => (await texto()).includes("ola equipo"));
   await p.evaluate((s) => { const t = document.querySelector(s); t.focus(); t.setSelectionRange(0, 3); }, TA);
   await p.keyboard.type("Adiós");
-  await dormir(2500);
+  await dormir(4000);
   out.tocado = await texto();
   await p.click(BTN);
   await esperar(async () => (await estado()) === "reposo");
+
+  // C y D. con una palabra seleccionada para corregirla: detrás del tramo sigue seleccionada; dentro, el repaso espera
+  for (const [clave, palabra, espera] of [["detras", "seguimos", "Hola, equipo."], ["dentro", "equipo", null]]) {
+    await p.fill(TA, "");
+    await p.click(BTN);
+    await esperar(async () => (await texto()).includes("equipo seguimos"));
+    await p.evaluate(([s, w]) => { const t = document.querySelector(s), i = t.value.indexOf(w); t.focus(); t.setSelectionRange(i, i + w.length); }, [TA, palabra]);
+    if (espera) await esperar(async () => (await texto()).includes(espera)); else await dormir(4000);
+    out[clave] = await p.evaluate((s) => { const t = document.querySelector(s); return t.value.slice(t.selectionStart, t.selectionEnd); }, TA);
+    await p.keyboard.type("equipazo");
+    out[`${clave}Texto`] = await texto();
+    await p.click(BTN);
+    await esperar(async () => (await estado()) === "reposo");
+  }
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

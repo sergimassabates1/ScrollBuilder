@@ -16,7 +16,7 @@ pytestmark = requiere_playwright
 
 
 class OidoConRepaso:
-    """«ola equipo» y una pausa, y luego «seguimos»; pasados 3 s de audio, manda el repaso."""
+    """«ola equipo» y una pausa, y luego «seguimos»; pasados 4 s de audio, manda el repaso."""
 
     en_vivo = True
     refina = ()
@@ -33,7 +33,7 @@ class OidoConRepaso:
     def pasada_vista(
         self, id_: str, audio: Any, idioma: str | None, final: bool, res: Any = None
     ) -> None:
-        if res is not None and not final and res["segundos"] > 3 and id_ not in self.mandado:
+        if res is not None and not final and res["segundos"] > 4 and id_ not in self.mandado:
             self.mandado.add(id_)
             res["repaso"] = [{"ini": 0.0, "fin": 1.5, "texto": "Hola, equipo."}]
 
@@ -81,3 +81,13 @@ def test_lo_repasado_se_ve_sin_parar_y_lo_demas_sigue_igual(corrida: dict[str, A
 def test_lo_que_corrige_la_persona_no_se_pisa(corrida: dict[str, Any]) -> None:
     """Si el repaso escribiera encima, se perdería su corrección."""
     assert corrida["tocado"].startswith("Adiós equipo") and "Hola" not in corrida["tocado"]
+
+
+def test_una_palabra_seleccionada_para_corregirla_sigue_seleccionada(
+    corrida: dict[str, Any],
+) -> None:
+    """Si el repaso moviera la selección, lo que se teclea caería en mitad de otras palabras."""
+    assert corrida["detras"] == "seguimos"
+    assert corrida["detrasTexto"].startswith("Hola, equipo. equipazo")
+    assert corrida["dentro"] == "equipo"
+    assert corrida["dentroTexto"].startswith("ola equipazo seguimos")
