@@ -2,6 +2,12 @@
 
 - `GET /api/proyectos/candidatos`: repos git del equipo que aún no son proyectos.
 - `POST /api/proyectos` `{ruta, nombre?}`: añade la carpeta (`proyectos.py`).
+- `POST /api/proyectos/nuevo` `{nombre, origen, tipo, unidoA?, madre?, carpeta?}`: el proyecto
+  entero, todo o nada (`proyecto_nuevo.py`). `origen: "cero"` crea la carpeta `nombre` dentro de
+  `madre` (sin ella, la personal); `"empezado"` usa `carpeta`, que ya existe. `tipo`: `"empresa"` o
+  `"personal"`. Responde `{id, name, carpeta, origen, tipo, unidoA, creado}`; repetir la misma
+  petición devuelve el mismo proyecto con `creado: false`. Lo que no vale es un 400
+  `{error, detalle}`, con `scope` si la carpeta ya es otro proyecto.
 - `POST /api/proyectos/plugins`: sin proyectos, añade la carpeta de los plugins propios; `{id}`
   (null si ya hay otros).
 """
@@ -17,14 +23,16 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import i18n, proyectos
+from bandeja import i18n, proyecto_nuevo, proyectos
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
+from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
 
 
 def rutas(
+    store: Store,
     cfg: Config,
     config_ruta: Path | None,
     *,
@@ -54,6 +62,18 @@ def rutas(
         return JSONResponse({"id": sid, "name": nombre})
 
     @protegido(True)
+    async def entero(request: Request) -> Response:
+        body = await leer_json(request)
+        try:
+            hecho = await asyncio.to_thread(proyecto_nuevo.crear, store, cfg, config_ruta, body)
+        except proyectos.YaAnadida as e:
+            cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
+            raise ErrorHttp(400, cuerpo) from None
+        if hecho["creado"]:
+            al_anadir()
+        return JSONResponse(hecho)
+
+    @protegido(True)
     async def plugins(request: Request) -> Response:
         sid = await asyncio.to_thread(proyectos.anadir_plugins, cfg, config_ruta)
         if sid:
@@ -63,5 +83,6 @@ def rutas(
     return [
         Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
+        Route("/api/proyectos/nuevo", entero, methods=["POST"]),
         Route("/api/proyectos", nuevo, methods=["POST"]),
     ]
