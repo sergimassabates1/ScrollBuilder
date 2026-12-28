@@ -338,7 +338,7 @@
       const motivo = (x) => {
         const m = x.momento || {};
         const antes = (m.espera || []).map((e) => e.titulo).join(" · ");
-        if (m.origen !== "arbol" && m.nota) return `Dijiste: «${m.nota}»${antes ? ` · Antes: ${antes}` : ""}`;
+        if (m.origen !== "arbol" && m.nota) return `Dijiste: «${m.nota}»${antes ? /*tr*/` · Antes: ${antes}` : ""}`;
         return antes ? `Antes: ${antes}` : "Aún no toca";
       };
       const filas = lista.map((x) => {
