@@ -22,6 +22,7 @@ from bandeja.bloqueo_pc import es_bloqueo
 from bandeja.esperas import (
     esperando_del_store,
     ids_pendientes,
+    origen_de,
     paso_de_pregunta,
     pregunta_viva,
     run_de_bandeja,
@@ -210,7 +211,10 @@ def visuales_de_pregunta(
 
 def _pospuesta(t: dict[str, Any], ahora: datetime) -> bool:
     hasta = t.get("snoozeUntil")
-    return bool(hasta) and _instante(str(hasta)) > ahora
+    try:
+        return bool(hasta) and _instante(str(hasta)) > ahora
+    except ValueError:  # una fecha mala ya guardada no tumba la Bandeja: no está pospuesta
+        return False
 
 
 def preguntas_chat(
@@ -250,8 +254,10 @@ def preguntas_chat(
         # `preguntar` en el mismo run): cada una es una carta suelta, en el orden de hacerse.
         ids = ids_pendientes(pend)
         for orden, tool in enumerate(ids):
-            tarjeta = paso if tool == pend.get("tool") else paso_de_pregunta(s, datos, tool)
-            if tarjeta is None:
+            suyo, at = origen_de(pend, tool)  # puede venir de un run anterior
+            del_run = datos if suyo == rid else run_de_bandeja(store, suyo)
+            tarjeta = paso if tool == pend.get("tool") else paso_de_pregunta(s, del_run, tool)
+            if del_run is None or tarjeta is None:
                 continue
             preguntas = copy.deepcopy(tarjeta["pregunta"])  # el run se comparte: no se toca
             _poner_conteo_real(preguntas, len(todas))
@@ -259,16 +265,16 @@ def preguntas_chat(
                 {
                     "id": tool,
                     "session": doc["id"],
-                    "run": rid,
+                    "run": suyo,
                     "scope": str(s.get("scope") or ""),
                     "title": str(s.get("title") or doc["id"]),
-                    "since": _hora_en_orden(str(pend.get("at") or ""), orden, len(ids) > 1),
+                    "since": _hora_en_orden(at, orden, len(ids) > 1),
                     "questions": preguntas,
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "conImagen": _con_imagen(preguntas),
                     "bloqueoPc": es_bloqueo(preguntas),
-                    "visuales": _visuales_del_turno(rid, datos, preguntas, ficha_de),
-                    "diasEsperando": _dias(str(pend.get("at") or ""), ahora),
+                    "visuales": _visuales_del_turno(suyo, del_run, preguntas, ficha_de),
+                    "diasEsperando": _dias(at, ahora),
                     "colgadas": todas[:COLGADAS_MAX],
                     "colgadasTotal": len(todas),
                     "key": f"c:{tool}"[:200],
@@ -450,7 +456,7 @@ def registrar(
         pend = doc["data"].get("preguntaPendiente")
         if clave[2:] not in ids_pendientes(pend):
             raise ValueError(i18n.t("ese aviso ya no es la pregunta que espera la conversación"))
-        run_id = str((pend or {}).get("run") or "")
+        run_id = origen_de(pend, clave[2:])[0]
         run = store.get("runs", run_id)
         paso = paso_de_pregunta(doc["data"], run["data"] if run else None, clave[2:])
         preguntas = paso["pregunta"] if paso else []
@@ -1200,19 +1206,24 @@ async def hablar(
 
 
 def posponer(
-    store: Store, task_id: str, *, if_version: int, hasta: datetime, ahora: datetime
+    store: Store, task_id: str, *, if_version: int, hasta: datetime | None, ahora: datetime
 ) -> Doc:
+    """`hasta` None: deja de estar pospuesta (el «deshaz»). Una fecha, solo futura."""
+    if hasta is not None and (hasta <= ahora or hasta - ahora > POSPUESTA_MAX):
+        raise ValueError(i18n.t("la hora tiene que ser futura y dentro de un año"))
     at = _iso(ahora)
     return store.update(
         "tasks",
         task_id,
         {
-            "snoozeUntil": _iso(hasta),
+            "snoozeUntil": {"__delete__": True} if hasta is None else _iso(hasta),
             "updatedAt": at,
             "lastAction": {
                 "at": at,
                 "by": "yo",
-                "summary": i18n.t("Pospuesta hasta {0}").format(_iso(hasta)),
+                "summary": i18n.t("Ya no está pospuesta")
+                if hasta is None
+                else i18n.t("Pospuesta hasta {0}").format(_iso(hasta)),
             },
         },
         if_version,
