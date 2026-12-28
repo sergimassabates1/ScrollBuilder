@@ -148,18 +148,11 @@ REANUDAR_SESION = (
     "La sesión se cortó antes de terminar ({motivo}). Continúa donde lo dejaste: mira lo que ya "
     "está hecho y sigue con lo que falte."
 )
-# Reanudación automática: errores en los que reintentar solo gasta intentos (el login caducó o se
-# llegó a un límite de uso; los resuelve la persona o el paso del tiempo, no un «continue»).
+# Reanudación automática: errores en los que reintentar solo gasta intentos (el login caducó; lo
+# resuelve la persona, no un «continue»). Los límites de uso los reconoce `_es_limite`.
 _NO_AUTO_REANUDAR = (
     "authenticate",
     "login",
-    "usage limit",
-    "rate limit",
-    "rate_limit",
-    "quota",
-    "credit balance",
-    "limit reached",
-    "hit your limit",
     "invalid api key",
     "not logged in",
 )
@@ -812,6 +805,14 @@ def _reanudable(error: str) -> bool:
     )
 
 
+def _reintentar_no_sirve(error: str) -> bool:
+    """Si el fallo es del login o de un límite de uso: otro «continue» daría el mismo error."""
+    texto = error.lower()
+    return any(m in texto for m in _NO_AUTO_REANUDAR) or (
+        errores.motivo_sin_respuesta(texto) == "limite"
+    )
+
+
 # Lo que `fallo_de_instalacion` distingue.
 SIN_SESION = "sin_sesion"
 INSTALACION = "instalacion"
@@ -830,7 +831,7 @@ def fallo_de_instalacion(run: Mapping[str, Any]) -> str | None:
     sin_claude = (NO_INSTALADO, i18n.t(NO_INSTALADO))
     if error.startswith(sin_claude) or any(m in original for m in _SIN_LOGIN):
         return SIN_SESION
-    if error == REINICIO or not _reanudable(error) or any(m in original for m in _NO_AUTO_REANUDAR):
+    if error == REINICIO or not _reanudable(error) or _reintentar_no_sirve(original):
         return INSTALACION
     return None
 
@@ -3152,8 +3153,8 @@ class Runner:
                 if cambios["status"] == "done":
                     self._intentos_auto(session_id, 0)
                 return
-            error = str(cambios.get("errorOriginal") or cambios.get("error") or "").lower()
-            if self.cfg.auto_reanudar_max <= 0 or any(m in error for m in _NO_AUTO_REANUDAR):
+            error = str(cambios.get("errorOriginal") or cambios.get("error") or "")
+            if self.cfg.auto_reanudar_max <= 0 or _reintentar_no_sirve(error):
                 return
             if self._no_auto(session_id):
                 return
