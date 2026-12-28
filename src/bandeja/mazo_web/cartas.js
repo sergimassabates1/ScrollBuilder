@@ -593,9 +593,9 @@
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, c); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
-      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Una pregunta no los tiene: los suyos van
-      // arriba, junto al «⋯», y la publicación no gasta una fila más.
-      const arriba = c.tipo === "pregunta";
+      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Sin símbolos (una pregunta, un Sí / No) esos
+      // dos van arriba, junto al «⋯», y la publicación no gasta una fila más.
+      const arriba = !resp.classList.contains("simbolos");
       if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
       const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
