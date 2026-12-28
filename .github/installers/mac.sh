@@ -12,10 +12,10 @@ waitfor() {
   return 1
 }
 
-# Already there on the person's side of the test: a signed-in Claude Code (fake) and uv.
+# Already there on the person's side of the test: only a signed-in Claude Code (fake).
 printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (fake)"\n' > "$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"
-curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$HOME/.local/bin" sh
+if command -v uv; then brew uninstall uv || rm -f "$(command -v uv)"; fi
 
 hdiutil attach -nobrowse -mountpoint /tmp/dmg dist/Scroll-Builder-mac.dmg
 test -L /tmp/dmg/Applications

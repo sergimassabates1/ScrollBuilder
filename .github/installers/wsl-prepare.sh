@@ -1,6 +1,6 @@
 #!/bin/bash
 # CI only: a fresh Ubuntu as a person leaves it after its first run (their user, systemd), plus a
-# fake `claude` that is already signed in and `uv`, so nothing has to be typed.
+# fake `claude` that is already signed in.
 set -euxo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -11,4 +11,3 @@ printf '[boot]\nsystemd=true\n[user]\ndefault=ci\n' > /etc/wsl.conf
 printf '#!/bin/sh\n[ "$1" = "auth" ] && echo "{\\"loggedIn\\": true}" || echo "2.0.0 (fake)"\n' \
   > /usr/local/bin/claude
 chmod +x /usr/local/bin/claude
-curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL=/usr/local/bin sh

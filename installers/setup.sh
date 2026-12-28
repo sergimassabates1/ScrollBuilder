@@ -40,6 +40,11 @@ if ! claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'; 
 fi
 
 step "3 of 3. Installing Scroll Builder. It will ask you for a username and a password."
+# install.sh would stop to ask about `uv`: opening the installer already said yes.
+if ! command -v uv > /dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh || stop "uv did not install."
+fi
+
 # A first install asks nothing about extras: no on-device dictation (900 MB; `--voice` adds it later).
 # An update passes nothing, so it keeps what is there.
 voice=--no-voice
