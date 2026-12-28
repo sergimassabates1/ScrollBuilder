@@ -210,15 +210,19 @@
     s.append(p);
     return s;
   }
-  function cabeceraPost(post, preguntas, insignia) {
-    const P = PURO(), ruta = P && P.logoProyecto(post.scope), q0 = preguntas[0] || {};
+  // Quién: el logo del proyecto (o su inicial), su nombre y una línea.
+  function quienPost(post, meta) {
+    const P = PURO(), ruta = P && P.logoProyecto(post.scope);
     const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
     const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
     if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });
+    return [logo, h("span", { class: "pq-post-quien" }, h("b", {}, post.nombre), h("small", {}, meta))];
+  }
+  function cabeceraPost(post, preguntas, insignia) {
+    const q0 = preguntas[0] || {};
     const sello = preguntas.length === 1 && q0.por_que && TIPOS[q0.por_que.tipo]; // con varias, cada una lleva el suyo
     const meta = [post.hace, ...(preguntas.length === 1 ? [q0.header] : []), sello].filter((t, k, l) => t && l.indexOf(t) === k).join(" · ");
-    return h("header", { class: "pq-post-cab" }, logo,
-      h("span", { class: "pq-post-quien" }, h("b", {}, post.nombre), h("small", {}, meta)),
+    return h("header", { class: "pq-post-cab" }, ...quienPost(post, meta),
       h("span", { class: "pq-post-der" }, q0.bloqueoPc === true && window.SBPASOS
         ? h("span", { class: "pq-post-tipo pc" }, window.SBPASOS.iconoPc(13), tipoPost(preguntas))
         : h("span", { class: "pq-post-tipo" }, tipoPost(preguntas)), insignia));
@@ -724,5 +728,14 @@
     return { el, cerrar: () => cerrar(false), tarjeta: t, ajustar: () => ajustar(0) };
   }
 
-  window.SBP = { tarjeta, textoRespuestas, limpia, esRec, conContexto, hoja };
+  // Un proyecto recién creado desde el chat (`crear_proyecto`): el mismo post, con el botón que lleva a él.
+  function proyectoCreado(p, abrir) {
+    const limite = p.limite ? /*tr*/`Proyecto creado · ${Number(p.limite).toLocaleString("es-ES")} % de la semana` : "Proyecto creado";
+    return h("section", { class: "pq pq-post pq-creado", style: estiloPost({ scope: p.proyecto }), "aria-label": `Proyecto creado: ${p.nombre}` },
+      h("header", { class: "pq-post-cab" }, ...quienPost({ scope: p.proyecto, nombre: p.nombre }, limite)),
+      h("p", { class: "pq-post-texto" }, p.encargo),
+      h("button", { class: "btn pri", type: "button", onclick: abrir }, "Abrir conversación"));
+  }
+
+  window.SBP = { tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
 })();
