@@ -21,6 +21,10 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     const c = document.querySelector(".pn-cuerpo"), x = document.querySelector(s).getBoundingClientRect();
     return c.scrollHeight <= c.clientHeight + 1 && x.top >= 0 && x.left >= 0 && x.bottom <= innerHeight && x.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
   }, sel);
+  // Lo que se pulsa y no llega a 44 px de alto o de ancho (los selectores van sobre su píldora).
+  const pequenos = () => p.evaluate(() => [...document.querySelectorAll(".pn button, .pn label.chip, .pn label.pn-muestra")]
+    .map((n) => [n.className, n.getBoundingClientRect()]).filter(([, r]) => r.width && (r.width < 43.5 || r.height < 43.5))
+    .map(([c, r]) => `${c} ${Math.round(r.width)}x${Math.round(r.height)}`));
   const enviar = async (texto) => { await p.fill(".pn-texto", texto); await p.click(".pn-enviar"); };
   const boton = (sel, t) => p.locator(sel, { hasText: t });
 
@@ -165,7 +169,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.movimiento = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
   out.cabe2 = await cabe(".pn-crear");
   out.destino = await p.locator(".pn-carpeta").textContent();
-  out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => [...n.children].every((c) => c.getClientRects().length === 1) && n.getBoundingClientRect().height <= 34);
+  out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => [...n.children].every((c) => c.getClientRects().length === 1) && n.getBoundingClientRect().height <= 46);
   await foto("2-marca");
 
   // Con «menos movimiento», nada se anima.
@@ -177,6 +181,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
   out.pregunta2 = await p.locator(".pn-siguiente").innerText();
   out.cabe2b = await cabe(".pn-crear");
+  out.pequenos = await pequenos();
+  out.lineas = await p.locator(".pn-p-objetivo .pn-t").first().evaluate((n) => [Math.round(n.clientHeight / parseFloat(getComputedStyle(n).lineHeight)), n.scrollHeight > n.clientHeight + 1]);
   await foto("2b-objetivos");
   // Con tres largos: dos a la vista, «1 más» abre el resto y el botón principal no se va.
   out.vistos = [await p.locator(".pn-p-objetivo").count(), await p.locator(".pn-mas").innerText()];
@@ -245,6 +251,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.waitForSelector(".pn-hoja", { state: "detached" });
   out.carpeta = await p.locator(".pn-carpeta").innerText();
   out.cabe2e = await cabe(".pn-crear");
+  out.pequenos.push(...(await pequenos()));
   await foto("2e-empezado");
   const nombreFinal = await p.locator(".pn-nombre").innerText();
 

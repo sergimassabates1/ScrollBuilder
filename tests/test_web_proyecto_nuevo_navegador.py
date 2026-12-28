@@ -95,6 +95,9 @@ def test_de_la_pregunta_al_proyecto(
     assert res["destinoLinea"]
     assert res["vistos"] == [2, "1 más" if es else "1 more"] and res["botonConTodos"]
     assert ("Unido a Tienda" if es else "Linked to Tienda") in res["unido"]
+    assert res["pequenos"] == []
+    # Con sitio, el objetivo se lee entero (dos líneas); sin él, una.
+    assert ancho != 390 or res["lineas"] == [2, False], res["lineas"]
     for clave in (
         "cabeUnido",
         "cabe1",
@@ -130,8 +133,9 @@ def test_de_la_pregunta_al_proyecto(
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
 
 
+@pytest.mark.parametrize("ancho", [390, 375])
 def test_creado_a_medias_se_dice_y_se_puede_abrir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
 
@@ -153,7 +157,7 @@ def test_creado_a_medias_se_dice_y_se_puede_abrir(
             url,
             carpeta_capturas(tmp_path),
             timeout=120,
-            extra=["375", "light", "es", "medias"],
+            extra=[str(ancho), "light", "es", "medias"],
         )
     assert res["errores"] == [] and res["cabe"]
     assert "ya está creado" in res["dicho"] and "los objetivos" in res["dicho"]
@@ -191,8 +195,9 @@ def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anc
     assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]
 
 
+@pytest.mark.parametrize("ancho", [390, 375])
 def test_nada_sin_leer_o_sin_enviar_se_pierde_al_crear(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
 ) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
     ficha = leido(nombre="Faro", idea="Un boletín", colores=COLORES)
@@ -204,7 +209,7 @@ def test_nada_sin_leer_o_sin_enviar_se_pierde_al_crear(
             url,
             carpeta_capturas(tmp_path),
             timeout=120,
-            extra=["375", "light", "es", "pendiente"],
+            extra=[str(ancho), "light", "es", "pendiente"],
         )
     assert res["errores"] == []
     assert res["antes"] == {"creado": False, "dicho": "y mil suscriptores", "caja": ""}

@@ -19,7 +19,9 @@
 .pn-siguiente{margin-top:var(--e3) !important;text-align:center}
 .pn-apoyo{max-width:320px !important;font-size:var(--letra-3);color:var(--muted)}
 .pn-nombre{font:600 var(--letra-5)/1.2 var(--font);letter-spacing:-.02em;color:inherit;background:none;border:0;padding:0 var(--e2);min-height:44px;cursor:pointer;overflow-wrap:anywhere;text-align:center}
-.pn-idea{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none;width:100%;padding:0 var(--e2);border:0;background:none;color:var(--muted);font:inherit;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.pn-idea{flex:none;width:100%;min-height:44px;padding:0 var(--e2);border:0;background:none;color:var(--muted);font:inherit;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.pn-idea .pn-t,.pn-p-objetivo .pn-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-justo .pn-p-objetivo .pn-t{-webkit-line-clamp:1}
 .pn-vacio{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .pn-editar{width:100%;min-height:44px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);font:var(--letra-3)/1.45 var(--font);text-align:center;resize:none}
 .pn-nota{font-size:var(--letra-1);color:var(--muted);text-align:center}
@@ -33,10 +35,10 @@
 .pn-supuesto{border-style:dashed}
 .pn-quitable{padding-right:0;cursor:default}
 .pn-p-objetivo{display:flex;align-items:center;gap:var(--e1);min-width:0}
-.pn-p-texto{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
-.pn-p-objetivo .pn-p-texto{min-height:42px;max-width:min(320px,52vw)}
-.pn-p-objetivo .pn-editar{min-height:36px;width:min(260px,52vw);white-space:normal}
-.pn-quitar{flex:none;min-width:40px;min-height:42px;border:0;background:none;color:var(--muted);cursor:pointer}
+.pn-p-texto{min-width:0;min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+.pn-p-objetivo .pn-p-texto{white-space:normal;text-align:left;line-height:1.25;max-width:min(320px,56vw)}
+.pn-p-objetivo .pn-editar{min-height:44px;width:min(260px,52vw);white-space:normal}
+.pn-quitar{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);cursor:pointer}
 .pn-unir{position:relative;color:var(--muted)}
 .pn-unir select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:var(--letra-3)}
 .pn-unir:focus-within{outline:2px solid var(--accent);outline-offset:2px}
@@ -55,6 +57,7 @@
 .pn-caja .voz-caja{flex:1;display:flex;align-items:center;gap:var(--e1)}
 .pn-caja .voz-texto{flex:1;min-width:0}
 .pn-caja .voz-ctl{position:static;min-height:46px}
+.pn-caja .voz-btn,.pn-caja .voz-x{min-width:44px;min-height:44px}
 .pn-texto{display:block;width:100%;max-height:96px;padding:var(--e2) 0;border:0;background:transparent;color:var(--text);font:var(--letra-3)/1.45 var(--font);resize:none;overflow-y:auto}
 .pn-texto:focus-visible{outline:0}
 .pn-texto::placeholder{color:var(--muted);opacity:1}
@@ -62,7 +65,7 @@
 .pn-enviar .voz-ico{width:20px;height:20px}
 /* En el paso 1, sin nada escrito, hablar es la acción principal; con texto, enviar. */
 .pn[data-paso="1"] .pn-caja:has(.pn-enviar[hidden]) .voz-caja[data-voz="reposo"] .voz-btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.pn-carpeta{align-self:center;min-height:32px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;font-size:var(--letra-1)}
+.pn-carpeta{align-self:center;min-height:44px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;font-size:var(--letra-1)}
 .pn-carpeta:has(.pn-c-frase){display:flex;align-items:center;justify-content:center;white-space:normal}
 .pn-c-frase{flex:none;max-width:calc(100% - 5ch)}
 .pn-c-nombre{flex:0 1000 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -88,13 +91,16 @@
 }
 /* Pantallas bajas: los colores encogen antes que mover el botón. */
 @media (max-height:700px){
-.pn-muestra{width:48px;height:48px}
-.pn-siguiente{margin-top:var(--e1) !important;font-size:var(--letra-4)}
+.pn-muestra{width:44px;height:44px}
+.pn-muestras{margin:0}
+.pn-dentro{padding:0}
+.pn-siguiente{margin-top:0 !important;font-size:var(--letra-3)}
+.pn-cab{min-height:44px}
+.pn-centro{gap:var(--e1)}
 .pn-dentro{gap:var(--e1)}
-.pn-idea{-webkit-line-clamp:1}
+.pn-idea .pn-t{-webkit-line-clamp:1}
 .pn-pildoras{gap:var(--e1)}
-.pn-pildora{min-height:40px}
-.pn-p-objetivo .pn-p-texto,.pn-quitar{min-height:38px}
+.pn-bajo{gap:var(--e1)}
 }
 @media (prefers-reduced-motion:no-preference){
 .pn-giro{animation:voz-gira 1s linear infinite}

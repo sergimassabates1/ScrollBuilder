@@ -142,7 +142,9 @@ Toda la app tiene que verse premium: limpia, con aire y de una sola pieza. Estas
   - **Muestras de color (`.pn-muestras`):** tres cuadros de 64 px (48 en pantallas bajas), radio 16, o uno solo si el proyecto es personal; tocar uno abre el selector de color. Los colores de la marca de la persona solo salen aquí.
   - **Micro en el paso 1:** relleno con `--accent` mientras no hay nada escrito; con texto, la acción principal es enviar. La carpeta nueva se dice con palabras («Se guardará en tu carpeta personal, en “…”») y, si no cabe, se recorta el nombre.
   - **Píldoras de datos (`.pn-pildora`):** `.chip` de 44 px; un supuesto lleva borde discontinuo y la palabra «supuesto». Lo que se puede quitar lleva ✕. Los objetivos enseñan dos y «N más» abre el resto. Con otros proyectos, «Unir a otro proyecto» es una píldora que abre el selector del sistema.
-  - **Creado a medias:** si algo de después de crear falla, la misma pantalla dice que el proyecto está creado y qué faltó, con un solo botón, «Abrir el proyecto».
+  - **Creado a medias:** si algo de después de crear falla, la misma pantalla dice que el proyecto está creado y qué faltó, con «Reintentar» y «Abrir el proyecto».
+  - **Algo contado sin leer:** se enseña el texto, con «Reintentar» abajo y «Crear sin esto» encima; «Crear proyecto» no sale hasta resolverlo.
+  - **Pulsables:** 44 px como mínimo, también en pantallas bajas. Un objetivo ocupa dos líneas si sobra sitio y una si no.
   - La pantalla cabe sin desplazar; si algo no cabe se desplaza el contenido, nunca la caja ni el botón. Con `prefers-reduced-motion`, sin giro ni fundidos.
   - La **lista de estado de la espera** (paso 3) llega con la creación de la marca.
 ## 6. Movimiento

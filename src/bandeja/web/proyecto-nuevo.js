@@ -363,7 +363,7 @@
       return entrada;
     }
     return h("button", { class: `${clase}${valor ? "" : " pn-vacio"}`, type: "button", "data-f": `${campo}-${i || 0}`, title: "Toca para cambiarlo",
-      onclick: () => { V.editando = { campo, i }; pintar(); } }, valor || vacio);
+      onclick: () => { V.editando = { campo, i }; pintar(); } }, h("span", { class: "pn-t" }, valor || vacio));
   }
 
   function muestras() {
@@ -469,6 +469,12 @@
     return [carpeta, error, falta ? h("p", { class: "pn-nota", role: "status" }, falta) : null, crearlo];
   }
 
+  // Los objetivos ocupan dos líneas si sobra sitio; si la pantalla tendría que desplazarse, una.
+  function ajustarAlto() {
+    V.cuerpo.classList.remove("pn-justo");
+    if (V.cuerpo.scrollHeight > V.cuerpo.clientHeight + 1) V.cuerpo.classList.add("pn-justo");
+  }
+
   function pintar() {
     if (!V) return;
     const b = V.b;
@@ -489,6 +495,7 @@
     V.compositor.ajustar();
     const foco = clave && V.nodo.querySelector(`[data-f="${clave}"]`);
     if (foco) foco.focus({ preventScroll: true });
+    ajustarAlto();
   }
 
   // --- la carpeta, con el explorador de la bienvenida (SB-74) ----------------------------------
