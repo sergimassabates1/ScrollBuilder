@@ -42,7 +42,6 @@ COLECCION = "valoraciones"
 ORIGEN = "bandeja"  # la web solo se registra si el GET es de este módulo
 VOTOS = ("like", "dislike")
 TIPOS = ("visual", "carta")
-COMENTARIO_MAX = 600
 TITULO_MAX = 80
 CLASE_MAX = 20
 ID_MAX = 200
@@ -85,7 +84,7 @@ def apuntar(store: Store, entrada: dict[str, Any], *, ahora: datetime) -> dict[s
         charla = store.get("sessions", sesion)
         proyecto = str(charla["data"].get("scope") or "") if charla else ""
     antes = previo["data"] if previo else {}
-    comentario = str(entrada.get("comentario") or "").strip()[:COMENTARIO_MAX]
+    comentario = str(entrada.get("comentario") or "").strip()
     datos = {
         **base,
         "comentario": comentario,

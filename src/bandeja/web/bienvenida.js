@@ -992,18 +992,40 @@
 
   // --- lo que queda en el Feed -----------------------------------------------------------------
 
-  let F = null; // {scope, piezas, guardados, enlaces, nodo, vigia}
+  let F = null; // {scope, piezas, guardados, enlaces, nodo, vigia, reloj, version}
 
   async function prepararFeed(scope) {
     if (!scope || F) return;
-    F = { scope, piezas: [], guardados: 0, enlaces: "", ocupado: false, error: "", nodo: h("div", { class: "bv-posts" }), vigia: null };
+    F = { scope, piezas: [], guardados: 0, enlaces: "", ocupado: false, error: "", nodo: h("div", { class: "bv-posts" }), vigia: null, reloj: 0, version: 0 };
     try {
       const r = await api(`/api/bienvenida?scope=${encodeURIComponent(scope)}`);
       ponerPiezas(r.analisis);
     } catch (_) { F = null; }
   }
 
+  // El logo que Claude aún dibuja cuando se llega al Feed: se pregunta hasta que acaba y solo se cambia el dibujo, para
+  // no quitar el foco ni mover nada. `version`: lo que contesta después de decidir un post ya no vale.
+  function esperarLogo(analisis) {
+    clearTimeout(F.reloj);
+    if (!analisis || !analisis.dibujando || !F.piezas.some((p) => p.tipo === /*id*/"marca")) return;
+    const version = F.version;
+    F.reloj = setTimeout(async () => {
+      let a = null;
+      try { a = (await api(`/api/bienvenida?scope=${encodeURIComponent(F.scope)}`)).analisis; } catch (_) { /* se vuelve a preguntar */ }
+      if (F.version !== version) return;
+      if (!a || a.dibujando || F.ocupado) return esperarLogo(analisis);
+      const p = F.piezas.find((x) => x.tipo === /*id*/"marca");
+      const nueva = ((a.piezas) || []).find((x) => x.id === p.id);
+      if (!nueva || nueva.marca.logo === p.marca.logo) return;
+      p.marca = nueva.marca;
+      const viejo = F.nodo.querySelector('[data-post="marca"] .bv-logo');
+      if (viejo) viejo.replaceWith(logoDe(p.marca));
+    }, CONSULTA_MS);
+  }
+
   function ponerPiezas(analisis) {
+    F.version += 1;
+    clearTimeout(F.reloj);
     F.guardados = ((analisis && analisis.piezas) || []).filter((p) => p.tipo === /*id*/"objetivo" && p.estado === "aceptada").length;
     F.piezas = ((analisis && analisis.piezas) || []).filter((p) => p.estado === "propuesta" && (p.tipo === "marca" || p.tipo === "primer_paso"));
     // Una marca aceptada arriba (al «Mejorarla») tampoco vuelve.
@@ -1019,6 +1041,7 @@
       F.vigia.observe(document.body, { childList: true, subtree: true });
     }
     colgar();
+    esperarLogo(analisis);
   }
 
   // Las vistas a las que llevan los posts pueden registrarse después de pintarlos.

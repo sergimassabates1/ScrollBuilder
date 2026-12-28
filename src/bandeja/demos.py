@@ -58,7 +58,7 @@ COLECCION = "demos"
 CONFIG = ("demos_config", "main")
 SITIOS = ("local", "servidor", "externo")
 HORAS_MIN, HORAS_MAX, HORAS_DEFECTO = 1, 24, 4
-COMANDO_MAX, URL_MAX, NOTA_MAX = 1000, 500, 1000
+COMANDO_MAX, URL_MAX = 1000, 500
 ARRANQUE = timedelta(minutes=3)  # lo que puede tardar en responder antes de darla por fallida
 LANZANDO = timedelta(minutes=2)  # reservada pero aún sin proceso: otro la está lanzando
 CACHE_URL_S = 8.0

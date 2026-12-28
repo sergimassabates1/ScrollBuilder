@@ -86,13 +86,14 @@ class Modelo(RunnerFalso):
         self.espera = espera
         self.marca = marca
         self.logos = [_logo(r) for r in (20, 30)]
+        self.tarda_logo = 1.5
         self.analisis = 0  # cuántas veces se le piden los objetivos: cada una gasta plan
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
             return self.marca
         if sistema == SISTEMA_LOGO:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(self.tarda_logo)
             return self.logos.pop(0) if self.logos else None
         self.analisis += 1
         await asyncio.sleep(self.espera)
@@ -435,6 +436,21 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     assert res["antes"] == res["despues"] and res["trasFallar"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_el_logo_que_llega_tarde_sale_en_el_feed_sin_recargar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0, marca=json.dumps(marca))
+    modelo.tarda_logo = 12
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "logotarde", ancho)
+    assert res["alEntrar"] == 0  # llegó al Feed antes que el logo
+    assert res["pintado"] and res["foco"]  # sale solo y no quita el foco de donde estaba
+    assert res["consultas"] == 0
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])

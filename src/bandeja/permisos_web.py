@@ -25,7 +25,6 @@ from bandeja.permisos import reglas_nucleo
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
-MOTIVO_MAX = 500
 
 
 def denegaciones(
@@ -73,7 +72,7 @@ def contestar(
     elif respuestas:
         libre = str(respuestas[0].get("otra") or respuestas[0].get("nota") or "").strip()
         if libre:
-            motivo = i18n.t("El usuario dice: «{0}».").format(libre[:MOTIVO_MAX])
+            motivo = i18n.t("El usuario dice: «{0}».").format(libre)
     return pedir_permiso.mensaje_al_modelo(regla, elegido, motivo)
 
 

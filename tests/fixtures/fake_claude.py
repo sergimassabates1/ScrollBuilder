@@ -278,6 +278,24 @@ if os.environ.get("FAKE_CLAUDE_CONTEXTO"):
                 "session_id": sid,
             }
         )
+if os.environ.get("FAKE_CLAUDE_USO_Y_CUELGA"):  # el modelo empieza a contestar y no acaba
+    uso_cortado = {
+        "input_tokens": 40,
+        "output_tokens": 1,
+        "cache_read_input_tokens": 900,
+        "cache_creation_input_tokens": 60,
+    }
+    emit(
+        {
+            "type": "stream_event",
+            "event": {
+                "type": "message_start",
+                "message": {"id": "msg_c", "model": "claude-sonnet-5-5", "usage": uso_cortado},
+            },
+            "session_id": sid,
+        }
+    )
+    time.sleep(3600)
 if os.environ.get("FAKE_CLAUDE_BADLINE"):
     print("123", flush=True)  # stream-json válido pero no es un objeto
 if os.environ.get("FAKE_CLAUDE_CHILD"):

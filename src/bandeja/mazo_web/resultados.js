@@ -22,7 +22,7 @@
     function abrirCampo(ctx, J, c, st, v) {
       ctx.abrirCuadro(J, v, {
         titulo: "Rehacer", ayuda: "Qué cambiarías (opcional)", etiqueta: "Qué cambiarías (opcional)", enviar: "Mandar a rehacer",
-        leer: () => leer(c, st), clave: `resultado:${c.dato.id}`, max: 280, opcional: true,
+        leer: () => leer(c, st), clave: `resultado:${c.dato.id}`, opcional: true,
         guardar: (texto) => { st.comentario = texto; borradores.set(c.dato.id, texto); },
         alEnviar: () => { ctx.cerrarHoja(); ctx.responder(J, c, { id: "rehacer" }, null); return ""; },
       });

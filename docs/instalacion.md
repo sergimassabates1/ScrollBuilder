@@ -57,6 +57,24 @@ abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sud
 lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;
 el programa se quita con `install.sh --uninstall`.
 
+## Descargables para Windows y Mac
+
+En la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe`
+(Windows) y `Scroll-Builder-mac.dmg` (Mac con Intel o chip de Apple). Al abrirlos, una ventana instala lo que
+falte: Claude Code, que pide iniciar sesión en tu navegador, uv y Scroll Builder, que pide usuario y contraseña.
+
+- **Van sin firmar, así que el sistema avisa.** Windows: «Más información» → «Ejecutar de todas formas». Mac:
+  cierra el aviso, abre Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
+- **Windows:** si no tienes Ubuntu (WSL2), lo instala Windows, que pide permiso y puede pedir reiniciar; al volver
+  sigue solo. Ubuntu pide inventar un usuario y una contraseña: al acabar, escribe `exit`.
+- **Mac:** arrastra Scroll Builder a Aplicaciones y ábrelo. Si faltan las herramientas de desarrollo de Apple,
+  abre su instalador y espera a que termines.
+- Después, el mismo icono abre la app. Desinstalar el `.exe` o tirar la app del Mac a la papelera quita
+  solo el acceso: el programa se quita con `install.sh --uninstall` (en Windows, dentro de Ubuntu).
+- **Probado** en equipos de GitHub (Windows y Mac con Intel), con Ubuntu ya puesto y un Claude simulado. **Sin
+  probar:** que el instalador ponga Ubuntu, Claude Code o las herramientas de Apple, el reinicio de Windows, el inicio
+  de sesión real y el uso diario. En Mac con chip de Apple se instaló, pero la prueba no llegó a completarse. [Dinos qué falla](https://github.com/sergimassabates1/scrollbuilder/issues).
+
 ## Instalarla
 Requisitos: Linux, macOS o Windows con WSL2; [uv](https://docs.astral.sh/uv/) (baja Python 3.13 o
 posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/overview) con tu sesión iniciada
@@ -161,7 +179,7 @@ que arranques con `scrollbuilder serve`. El navegador solo se abre si hay escrit
 ## Conectar el móvil (o entrar desde fuera)
 
 De serie Scroll Builder solo se abre en el propio equipo. En **Ajustes → Acceso** hay dos formas de
-llegar desde otro sitio, y en las dos se pide usuario y contraseña:
+llegar desde otro sitio, y en las dos se pide usuario y contraseña (o tu cuenta, si la vinculaste):
 
 - **Tailscale** (la recomendada para uso propio): instala Tailscale en el equipo y en el móvil con la
   misma cuenta y pulsa «Activar Tailscale». La dirección es privada: solo la abren tus equipos.

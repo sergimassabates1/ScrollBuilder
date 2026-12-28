@@ -238,6 +238,15 @@ def test_el_parcial_no_borra_la_entrega_anterior(store: Store) -> None:
     assert "lane" not in tarea
 
 
+def test_un_intento_cortado_no_pierde_lo_dicho_al_rehacer(store: Store) -> None:
+    dicho = {"accion": "rehacer", "entrega": VIEJA, "at": VIEJA, "comentario": "Más corto"}
+    _arrancada(store, {"status": "running"}, veredicto=dicho)
+    assert ciclo.soltar_con_parcial(store, "T-1", "s-1", AHORA, "sin cuota", ["x"])
+    tarea = {**_datos(store, "tasks", "T-1"), "id": "T-1"}
+    assert "Más corto" in ciclo.prompt_de(tarea)
+    assert "Más corto" not in ciclo.prompt_de({**tarea, "deliverable": {"verdict": "completa"}})
+
+
 def test_lo_que_se_suelta_va_en_la_misma_transaccion(store: Store) -> None:
     """Si falla, se libera un turno de una tarea que sigue en marcha porque otro la escribió."""
     _arrancada(store, {"status": "done"})

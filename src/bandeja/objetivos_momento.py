@@ -34,7 +34,6 @@ Momento = dict[str, Any]
 COLECCION = "aun_no"  # una marca por carta que la persona apartó o pidió ver ya
 ESPERAS_MAX = 3
 NOMBRE_MAX = 60
-NOTA_MAX = 300
 AUN_NO_DIAS = 14
 NO_APARTAR_SI_LLEGA_LA_FECHA = timedelta(hours=72)
 LISTAS = ("preguntas", "preguntas_chat")
@@ -280,7 +279,7 @@ def rutas(
             return falta("esa carta ya no está", 404)
         if motivo_no_apartable(carta[1], ahora(), _Tablero(store).tarea(*carta)):
             return falta("esta carta no se puede apartar", 409)
-        nota = " ".join(str(cuerpo.get("nota") or "").split())[:NOTA_MAX]
+        nota = " ".join(str(cuerpo.get("nota") or "").split())
         previo = {"aunNo": _marca(store, key).get("aunNo")}
         marca = {"aunNo": {"nota": nota, "at": _iso(ahora())}, "previo": previo}
         _guardar(store, key, marca)
