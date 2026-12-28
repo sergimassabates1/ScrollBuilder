@@ -46,6 +46,9 @@ const [base, carpeta] = process.argv.slice(3);
 
   // Sin dar tiempo a que la lista se ponga al día sola: pide la pantalla de A.
   await marco.locator("#pedir").click();
+  // Ha pulsado dentro, así que no se recarga sola: lo dice y la persona pulsa «Recargar».
+  await p.locator(".pl-cambiado").waitFor({ timeout: 10000 });
+  await p.locator('.pl-barra button:has-text("Recargar")').click();
   out.cargaElNuevo = await marco.locator("#soy-b").waitFor({ timeout: 10000 }).then(() => true, () => false);
   await p.screenshot({ path: `${carpeta}/sustituido.png` });
 
