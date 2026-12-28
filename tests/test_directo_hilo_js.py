@@ -32,3 +32,18 @@ def test_teclado_desde_sin_limite_baja_del_techo_y_vuelve() -> None:
 
 def test_pasado_del_techo_la_linea_llega_hasta_lo_usado() -> None:
     assert js("[m.escala({techo:90,u:62}),m.escala({techo:90,u:93.4})]") == [90, 94]
+
+
+def test_al_redondear_las_partes_siguen_sumando_el_techo() -> None:
+    assert js("m.enteros([54,22.5,13.5],90)") == [54, 23, 13]
+    # a medio mover no suman el techo: se quedan como están
+    assert js("m.enteros([70,22.5,13.5],90)") == [70, 22.5, 13.5]
+
+
+def test_la_linea_solo_dice_ultima_visita_si_la_hubo_y_entra_en_lo_guardado() -> None:
+    anillos = str(HILO.with_name("anillos.js"))
+    casos = (
+        "[['','2026-01-02T00:00:00Z'],['2026-01-02T00:00:00.000Z','2026-01-02T00:00:00Z'],"
+        "['2025-12-01T00:00:00Z','2025-12-26T00:00:00Z']]"
+    )
+    assert _js(f"{casos}.map(c=>require({anillos!r}).periodo(...c))") == ["dia", "visita", "tope"]

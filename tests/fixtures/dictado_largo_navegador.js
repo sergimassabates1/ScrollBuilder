@@ -1,4 +1,4 @@
-// Un dictado largo en un navegador real. Uso: node dictado_largo_navegador.js <playwright> <url> <capturas> <habla|calla|cae>.
+// Un dictado largo en un navegador real. Uso: node dictado_largo_navegador.js <playwright> <url> <capturas> <habla|calla|cae|cae-sin-vivo>.
 // Última línea: JSON. Micro de mentira de Chromium; el oído también es de mentira.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, modo] = process.argv.slice(3);
@@ -71,9 +71,14 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     out.estadoTrasMinutos = await estado();
     out.reloj = await p.locator(".c-componer .voz-reloj").textContent();
     await p.click(BTN);
-  } else if (modo === "cae") {
+  } else if (modo === "cae" || modo === "cae-sin-vivo") {
+    // `cae-sin-vivo`: al volver, el PC rechaza el texto en vivo y al parar se transcribe de una vez.
     let caido = true;
-    await p.route("**/api/voz/parcial*", (r) => (caido ? r.abort() : r.continue()));
+    const volver = (r) => (modo === "cae" ? r.continue() : r.fulfill({ status: 400, json: { error: "x" } }));
+    await p.route("**/api/voz/parcial*", (r) => (caido ? r.abort() : volver(r)));
+    // Qué contestó el PC al dictado: si la prueba falla, dice por qué camino fue.
+    out.voz = [];
+    p.on("response", (r) => { const u = r.url().split("/api/voz/")[1]; if (u) out.voz.push(`${r.status()} ${u.split("?")[0]}`); });
     await p.evaluate(() => window.CONEXIONES.forEach((c) => c.close()));
     await dormir(7000);
     out.estadoCaido = await estado();
