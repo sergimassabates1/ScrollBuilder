@@ -24,9 +24,7 @@ def _q(header: str, opciones: tuple[str, str]) -> dict[str, Any]:
     }
 
 
-def test_dos_tarjetas_pendientes_se_contestan_con_un_mensaje_y_salen_respondidas_al_recargar(
-    tmp_path: Path,
-) -> None:
+def _dos_pendientes(tmp_path: Path) -> Store:
     store = Store(tmp_path / "t.db")
     at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     store.set(
@@ -46,6 +44,13 @@ def test_dos_tarjetas_pendientes_se_contestan_con_un_mensaje_y_salen_respondidas
     assert doc is not None
     pend = {"run": "run-dos", "tool": "q2", "tambien": ["q1"], "at": at}
     store.update("sessions", "s-dos", {"preguntaPendiente": pend}, doc["version"])
+    return store
+
+
+def test_dos_tarjetas_pendientes_se_contestan_con_un_mensaje_y_salen_respondidas_al_recargar(
+    tmp_path: Path,
+) -> None:
+    store = _dos_pendientes(tmp_path)
     with servidor(tmp_path, store, RunnerFalso(store)) as url:
         res: dict[str, Any] = guion(
             "pendientes_navegador.js", url, carpeta_capturas(tmp_path), timeout=120
@@ -54,4 +59,15 @@ def test_dos_tarjetas_pendientes_se_contestan_con_un_mensaje_y_salen_respondidas
     assert res["antes"] == ["Pregunta para ti"] * 2, res  # en el chat, ninguna sale caducada
     assert res["trasEnviar"] == ["Respondida"] * 2, res
     assert res["trasRecargar"] == ["Respondida"] * 2, res  # y al recargar siguen respondidas
+    assert res["errores"] == []
+
+
+def test_al_contestar_una_la_otra_sigue_viva_en_el_chat(tmp_path: Path) -> None:
+    store = _dos_pendientes(tmp_path)
+    with servidor(tmp_path, store, RunnerFalso(store)) as url:
+        res: dict[str, Any] = guion(
+            "pendientes_navegador.js", url, carpeta_capturas(tmp_path), extra=["una"], timeout=120
+        )
+    assert res["trasEnviar"] == ["Respondida", "Pregunta para ti"], res
+    assert res["trasRecargar"] == ["Respondida", "Pregunta para ti"], res
     assert res["errores"] == []

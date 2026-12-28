@@ -104,6 +104,15 @@ def test_sin_saber_si_el_si_sigue_no_conecta(
     assert "no se conecta" in res["aviso"]
 
 
+def test_al_volver_de_una_pausa_reintenta_sin_enviar_y_la_llamada_sigue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    res, _ = correr(tmp_path, monkeypatch, "gemini", "en-llamada", "pausa")
+    assert res["aviso"] == ""  # no se cuelga
+    assert res["preguntas"] >= 2 and res["sinEnviar"] == 0
+    assert res["despues"] > 10  # con el sí confirmado, vuelve a enviar
+
+
 def test_en_llamada_sin_respuesta_del_pc_deja_de_enviar_y_cuelga(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
