@@ -142,13 +142,16 @@
       if (paso) ev.preventDefault();
       if (b) { b.focus(); b.click(); }
     };
+    let conIndice = false; // la fuente solo se cita si alguna tarjeta enseña su número
     const tarjetas = !nv ? [] : nv.opciones.map((o) => {
       const no = porQueNo(o.grupo), si = o.ref === actual, e = si ? esfuerzo : o.esfuerzo;
+      // El índice es la nota de Arena WebDev del gráfico, y solo si es de este modelo con este mismo esfuerzo.
+      const indice = o.calidad && e && e === o.medidoCon ? o.calidad : null;
+      conIndice = conIndice || !!indice;
       const pie = o.agotada ? "Sin cuota ahora" : o.libre === null ? "Cuota sin dato" : /*tr*/`${pct(o.libre)} libre`;
       return h("button", { type: "button", class: `nv-tarjeta${si ? " on" : ""}`, "data-ref": o.ref, "data-foco": o.ref, "aria-pressed": String(si), disabled: no ? "" : null, title: no || o.ventana || null, onclick: () => elegir(o.ref, "", si ? esfuerzo : o.esfuerzo, nv.id) },
         h("b", {}, logo(h, o.marca), e || (si && admite.length) ? `${nombre(o)} · ${e ? esfuerzos[e] : "Auto"}` : nombre(o)), h("small", {}, o.suscripcion),
-        // El índice de inteligencia: la nota de Arena WebDev del gráfico (es del modelo, no cambia con el esfuerzo).
-        o.calidad ? h("span", { class: "nv-iq", title: o.notaDe ? /*tr*/`Nota de ${o.notaDe}: la suya aún no está publicada.` : null }, /*tr*/`Índice ${o.calidad}`) : null,
+        indice ? h("span", { class: "nv-iq" }, /*tr*/`Índice ${indice}`) : null,
         h("span", { class: "nv-libre" }, pie),
         h("span", { class: "nv-barra" }, h("i", { style: `width:${Math.round((o.libre || 0) * 100)}%` })));
     });
@@ -169,10 +172,11 @@
     sitio.style.minHeight = alto && nv ? `${alto}px` : ""; // sin nivel no se reserva el hueco de las tarjetas
     sitio.replaceChildren(
       curva,
-      h("div", { class: "nv-ejes" }, h("span", {}, "gasta menos"), ...(nv && nv.opciones.some((o) => o.calidad) ? [h("span", {}, "Índice: Arena WebDev · CC BY 4.0")] : []), h("span", {}, "gasta más")),
+      h("div", { class: "nv-ejes" }, h("span", {}, "gasta menos"), h("span", {}, "gasta más")),
       globo.el,
       ...(nv ? [h("p", { class: "nv-para" }, nv.para)] : []),
       ...(tarjetas.length ? [h("div", { class: "nv-tarjetas" }, ...tarjetas)] : []),
+      ...(conIndice ? [h("p", { class: "nv-nota" }, "Índice: Arena WebDev · CC BY 4.0")] : []),
       ...(nv && admite.length && nv.opciones.some((o) => o.ref === actual && !porQueNo(o.grupo)) ? [deslizador(sitio, admite, esfuerzo, esfuerzos, (v) => ponerEsfuerzo(actual, v, nv.id), h)] : []),
       ...[nota, ...apagados].filter(Boolean).map((t) => h("p", { class: "nv-nota" }, t)),
       ...(g ? [h("button", { type: "button", class: `nv-gratis${g.ref === actual ? " on" : ""}`, "data-ref": g.ref, "data-foco": g.ref, "aria-pressed": String(g.ref === actual), onclick: () => elegir(g.ref) },

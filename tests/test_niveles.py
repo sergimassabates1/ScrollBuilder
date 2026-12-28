@@ -119,3 +119,10 @@ def test_una_ventana_agotada_o_solo_de_un_modelo() -> None:
     assert n["maximo"]["opciones"][1]["agotada"]
     assert _refs(n["medio"])[0] == "sonnet"  # el tope de Opus no aparta a Sonnet
     assert n["medio"]["opciones"][-1]["libre"] is None  # sin dato, la última y sin inventar el %
+
+
+def test_cada_nota_dice_con_que_esfuerzo_se_midio_y_la_heredada_no_dice_ninguno() -> None:
+    """Si no, la tarjeta enseñaría como suyo el número de otro modelo o de otro esfuerzo."""
+    con = {r: modelos_web._ficha(r, r)["medidoCon"] for r in ("opus", "sonnet", "haiku")}
+    assert con == {"opus": "high", "sonnet": "", "haiku": ""}
+    assert modelos_web._ficha("opencode-go/kimi-k3.2-flash", "Kimi")["medidoCon"] == "max"

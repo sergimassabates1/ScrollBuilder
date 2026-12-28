@@ -41,7 +41,7 @@ const [base, carpeta] = process.argv.slice(3);
       return { on: document.querySelector(".nv-parada.on").dataset.nivel, tarjetas: [...document.querySelectorAll(".nv-tarjeta")].map((x) => x.dataset.ref),
         puesta: document.querySelector(".nv-tarjeta.on").dataset.ref, cabe: m.scrollHeight <= m.clientHeight + 1, dentro: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
     });
-    o.indices = await p.$$eval(".nv-tarjeta", (x) => x.map((c) => (c.querySelector(".nv-iq") || {}).textContent || ""));
+    o.textoMedio = await p.locator(".c-niveles").innerText(); // lo que se lee, no el código
     await p.screenshot({ path: `${carpeta}/selector-curva-${ancho}.png` });
     // El globo dice qué modelos entran; se ve entero y tocar fuera lo quita.
     o.globo = await p.evaluate(() => { const g = document.querySelector(".nv-globo"), r = g.getBoundingClientRect(); return { filas: [...g.querySelectorAll(".nv-fila")].map((x) => x.textContent), logos: g.querySelectorAll(".nv-logo").length, dentro: g.matches(":popover-open") && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
@@ -83,7 +83,7 @@ const [base, carpeta] = process.argv.slice(3);
     await p.keyboard.press("ArrowRight");
     await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
     o.maximo = await p.$eval(".c-opciones-t", (x) => x.textContent);
-    o.tarjetaMaximo = await p.$eval(".nv-tarjeta.on", (x) => [x.querySelector("b").textContent, x.querySelector(".nv-iq").textContent]);
+    o.textoMaximo = await p.locator(".c-niveles").innerText();
     await p.screenshot({ path: `${carpeta}/selector-maximo-${ancho}.png` });
     o.unica = await p.locator(".nv-nota").first().innerText();
     // El deslizador cambia el esfuerzo sin salir del nivel, y otra tarjeta, el proveedor.
@@ -127,6 +127,7 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click('[data-nivel="alto"]');
     await p.waitForSelector('.nv-parada.on[data-nivel="alto"]');
     o.alto = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    o.textoAlto = await p.locator(".c-niveles").innerText();
     await p.click(".nv-para");
     await p.evaluate(() => localStorage.removeItem("sb.esfuerzo"));
     await p.click(".c-concreto > summary");

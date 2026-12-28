@@ -202,7 +202,7 @@ def calcular(
                     "grupo": g["id"],
                     "suscripcion": g["nombre"],
                     "calidad": m["calidad"],
-                    "notaDe": m.get("notaDe") or "",
+                    "medidoCon": m.get("medidoCon") or "",
                     "gasto": m["gasto"],
                     **cuota(ventanas, str(m["ref"]), ahora),
                 }
