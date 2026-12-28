@@ -551,6 +551,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.objetivos = await q.locator(".bv-objetivo input").count();
   }
 
+  // Una ruta que aún está pidiendo al servidor cuando se cierra el navegador rompe el guion entero
+  // («Request context disposed»). Ya está todo mirado: se sueltan antes, sin esperarlas.
+  await p.unrouteAll({ behavior: "ignoreErrors" }); await p.context().close();
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
