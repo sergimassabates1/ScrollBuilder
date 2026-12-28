@@ -1336,8 +1336,11 @@ function guardarFecha(campo,alIrse){
   const f=campo.dataset.tf, t=openTask&&D.tasks[openTask]; if(!t) return;
   const v=campo.value, o=f==="start"?t.due:t.start, d=v||null;
   if(!v&&campo.validity.badInput) return; /* a medias: no borra la que había */
+  /* Sin tocar (o ya enviada) no se guarda: la ficha no se repinta con el cursor dentro y esa fecha pisaría la puesta desde otro sitio. */
+  if(v===campo.defaultValue) return;
   if(d&&d<"2000"){toast("Revisa el año de la fecha");return;}
   if(d&&o&&(f==="start"?d>o:d<o)){toast("El inicio no puede ir después del fin");campo.value=t[f]||"";return;}
+  campo.defaultValue=v;
   if(d!==(t[f]||null)) editTask(t.id,{[f]:d},alIrse);
 }
 const esFecha=n=>!!(n&&n.dataset&&(n.dataset.tf==="start"||n.dataset.tf==="due"));
