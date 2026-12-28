@@ -5,9 +5,11 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **En el chat, el modelo va con el símbolo de su proveedor** (Claude, Codex, OpenCode, Ollama o Atomic) en vez de con su nombre. Ocupa menos, y un modelo de nombre largo ya no baja el micrófono a otra línea. El menú enseña cada símbolo junto a su nombre.
 - **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
 - **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
+- **Las guardas de git ya leen las órdenes partidas con `\` dentro de un heredoc** (`bash <<EOF`…): antes, partiendo la línea, un push forzado o un borrado a la fuerza pasaba.
 ### Revisa al actualizar
 
 - **`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` y `SKILL.md` tampoco suben directo a la rama principal** con «Abrir PRs» encendido: dan órdenes a los agentes. Y un `git push` sin destino ya no pasa si git no sabe decir en qué rama estás.
@@ -16,6 +18,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ### Además
 
+- **En «En directo», el reparto por proyecto se entiende de un vistazo:** cada línea lleva su nombre, lo usado y lo asignado van con su rótulo, las cifras son más pequeñas y el resto de proyectos sale con «Ver más». El selector de suscripciones desaparece: en el móvil ya están en la barra de arriba, y en PC lo usado en total va junto a «A la vez».
 - **La app pide la estrella de GitHub una sola vez**, después de que hayas contestado cinco cartas en el Feed: la siguiente vez que entras en el Feed, una tarjeta pequeña que no flota ni tapa nada y se quita con «No, gracias». No da nada a cambio ni llama a GitHub.
 - **Llamada de voz: quitar tu sí o borrar la clave ahora corta la llamada que esté en marcha.** Con Qwen y OpenRouter no sale nada más (tu equipo cierra en menos de 1 s). Con Gemini, que va directo desde la página, la página pregunta cada segundo y cuelga en 1 o 2 s; si no puede preguntar a tu equipo, deja de enviar a los 4 s y después cuelga. Cambiar la clave también corta la llamada, y una pestaña de Integraciones que se quedó abierta no devuelve el sí que quitaste. Un permiso ya emitido tampoco conecta. Vale también si tenías `consentimiento_previo`. **Al actualizar:** recarga la página. Si marcaste la casilla a mano, vuelve a marcarla en Integraciones (cambió su texto); con `consentimiento_previo` no hace falta. El README explica cómo poner la clave y qué sale de tu equipo.
 - **«En directo» empieza por tu semana.** Una línea fina por proyecto con el % de la suscripción que lleva gastado. Arrastra el punto para ponerle un límite, o llévalo al final para quitarlo; toca el número para ver el detalle o pausar el proyecto. El Automode se abre desde su punto verde, arriba a la derecha. Para repartir el uso se cuentan, en tu equipo, los tokens de tus conversaciones de Claude Code, como ya hacía «Consumo». Sin dato de uso todavía, la vista sigue como antes.
@@ -35,6 +38,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las mismas letras y bordes en toda la app.** Chat, En directo, Más, Ajustes, Objetivos, Consumo y Plugins usan ahora los mismos seis tamaños de letra. En «En directo» se distingue lo que ya está en producción de las otras tareas terminadas, y la leyenda explica el «×5». Un subagente del que no se sabe cómo acabó dice «sin confirmar».
 - **«En directo»: un clic en la franja de tareas a la vez ya no se pierde** si sus medidores se actualizan justo entonces.
 - **Encargar por voz escribe menos veces en disco**, así que la confirmación llega antes con el disco ocupado.
+- **Un encargo por voz cortado por un apagón ya no se queda «en marcha» sin nadie:** al arrancar, la tarea vuelve a estar libre.
 
 ## 0.11.0 · 2026-12-27 · Que solo empiece solo lo prioritario
 
@@ -226,8 +230,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Cartas mejor redactadas, si tú quieres:** en Ajustes, «Redactar mejor las cartas» hace que Claude reescriba cada pregunta antes de enseñártela en el Feed (título claro, el porqué y opciones que se entienden), sin cambiar las opciones ni lo que se contesta. La original queda en «Ver más». Con «Mal planteada» la redacta otra vez. **Revisa al actualizar:** viene apagado, porque usa tu suscripción.
 - **Valorar de un toque:** cuando Claude pide tu valoración de algo que enseña, o al dar por visto algo en el Feed, tocas me gusta o no me gusta. Si no te gusta puedes decir qué cambiarías (opcional). El pulgar elegido sale relleno y, con «No me gusta» puesto, el botón dice «Enviar y cerrar». Se puede cambiar o quitar, y se queda en tu equipo: sin gasto.
 - **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar». No bloquea ninguna tarea.
-- **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras (una o dos llamadas cortas a un modelo ligero por pregunta).
-- **Con las cartas redactadas, la misma pregunta no cuenta dos veces:** si repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra. Lo que se contesta sigue siendo la opción original.
+- **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras, con las mismas cifras o con las opciones en otro orden (una o dos llamadas cortas a un modelo ligero por pregunta); lo que se contesta sigue siendo la opción original.
 - **Aprende de lo que le dices:** si dictas «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta (para todo o para un proyecto), te lo confirma y lo sigue en las siguientes conversaciones y tareas automáticas. En **Ajustes → Lo que he aprendido de ti** lo ves, editas, pausas o borras. Empieza vacío. Si no te lo confirma, no lo ha apuntado (a veces pasa cuando el mensaje es solo eso): díselo otra vez. No usa ningún modelo aparte: solo suma unas líneas a cada conversación.
 
 ## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma
