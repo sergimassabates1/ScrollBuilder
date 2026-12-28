@@ -36,7 +36,7 @@ def pausadas(store: Store) -> list[dict[str, Any]]:
                 "title": (tarea["data"].get("title") if tarea else None) or d["id"],
                 "scope": d["data"].get("scope") or (tarea["data"].get("scope") if tarea else None),
                 "at": d["data"].get("at"),
-                "motivo": i18n.t(str(d["data"].get("motivo") or "")),
+                "motivo": pausas.motivo_de(d["data"]),
                 "sessions": list(d["data"].get("sessions") or []),
             }
         )
