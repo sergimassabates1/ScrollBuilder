@@ -35,7 +35,7 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
 **Empieza por aquí**):
 
 1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes.
-2. **Añade una carpeta desde la web** (**Add project…**, en español **Añadir proyecto…**). Propone tus repos git y admite otras
+2. **Añade una carpeta desde la web** (desde la guía, o con **+** y **Ver más → Añadir una carpeta** sobre la caja del chat). Propone tus repos git y admite otras
    carpetas. Claude puede leer y cambiar lo que haya dentro. No hace falta reiniciar.
 3. **Conecta el móvil con un QR.** En **Ajustes → Acceso**, activa Tailscale (privado, solo tus
    equipos) o un túnel de Cloudflare, pulsa **Conectar un móvil** y escanea el código. Vale una vez y

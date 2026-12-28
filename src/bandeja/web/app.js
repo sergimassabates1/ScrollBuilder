@@ -661,7 +661,7 @@
   }
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
-  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; }
+  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra(); }
 
   // El filtro guardado puede ser de un proyecto que ya no está: sin esto, la Bandeja sale vacía y sin su chip. Si aún
   // tiene tarjetas, su chip sale y el filtro se respeta. Se mira al entrar y otra vez con lo real, por si se entró con la copia.
@@ -1749,6 +1749,7 @@
     S.chat.sesiones = await api("/api/sesiones");
     S.chat.cargadas = true;
     subirVistosDeAntes();
+    pintarBarra();
     if (S.listo && terminadas() !== S.chat.enMenu) repintarTablero(); // el contador del menú
   }
   const sesion = (id) => S.chat.sesiones.find((s) => s.id === id) || null;
@@ -2119,7 +2120,7 @@
       // El foco vuelve a quien lo abrió; si la lista se repintó, a su sitio en la pantalla.
       setTimeout(() => {
         if (document.activeElement && document.activeElement !== document.body) return;
-        const destino = [abridor, ...[".c-anadir", ".pu .pu-enlace", ".c-lista-cab .btn"].map((q) => nodoC.querySelector(q))]
+        const destino = [abridor, ...[".c-proy-nuevo", ".pu .pu-enlace", ".c-lista-cab .btn"].map((q) => nodoC.querySelector(q))]
           .find((n) => n && n.isConnected && n.getClientRects().length);
         if (destino) destino.focus();
       }, 0);
@@ -2149,6 +2150,7 @@
       if (!S.scopes.some((s) => s.id === r.id)) S.scopes = [...S.scopes, { id: r.id, name: r.name, pendientes: 0, modelo: "" }];
       pintarListaSesiones();
       repintarTablero();
+      pintarBarra();
       const seguir = h("button", { class: "btn pri", type: "button", onclick: () => { cerrar(); (alConversar || conversarEn)(r.id); } }, "Empezar una conversación");
       poner(cuerpo, h("p", { role: "status" }, `✓ «${r.name}» ya es un proyecto.`), h("p", {}, "Sus conversaciones trabajan en esa carpeta."),
         h("div", { class: "proy-botones" }, seguir, h("button", { class: "btn", type: "button", onclick: cerrar }, "Ahora no")));
@@ -2471,6 +2473,7 @@
     if (!o || !/^[a-z][A-Za-z0-9_]*$/.test(String(o.campo || "")) || CAMPOS_PROPIOS.has(o.campo) || !o.id) { console.error("bandeja: hablarDe necesita campo e id"); return; }
     await cargarSesiones().catch(() => null);
     const propias = S.chat.sesiones.filter((s) => s.data[o.campo] === o.id);
+    camposLigados.add(o.campo);
     if (propias.length) abrirSesion(propias[0].id, true);
     else {
       nuevaConversacion({ id: o.id, scope: o.scope, titulo: o.titulo, ext: { campo: o.campo, ruta: o.ruta, cabecera: o.cabecera || "Conversación", vacio: o.vacio || "" } }, true);
@@ -2544,10 +2547,10 @@
     turnosC.append(h("div", { class: "empty" }, ext ? ext.ext.vacio : tarea
       ? `Lo que escribas lo recibe quien lleva ${tarea.id} (${tarea.titulo || ""}), con el contexto de la tarea.`
       : textoNueva(n.scope, n.model || deNivel(n))));
-    componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", async (texto, adjuntos) => {
+    const enviar = async (texto, adjuntos, m) => { // `m`: la conversación nueva tal como estaba al pulsar Enviar
       const ids = adjuntos.map((a) => a.id);
-      if (!ext && !tarea) await Promise.race([cuotasAlDia(n), dormir(2500)]); // sin red, sale con lo último sabido
-      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: n.scope, adjuntos: ids, ...(n.model || deNivel(n) ? { model: n.model || deNivel(n) } : {}), ...esfuerzoDeNueva(n), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id, espacio_origen: SBESP.activo.de } : {}) };
+      if (!ext && !tarea) await Promise.race([cuotasAlDia(m), dormir(2500)]); // sin red, sale con lo último sabido
+      const cuerpo = ext ? { texto, [ext.ext.campo]: ext.id, adjuntos: ids } : tarea ? { texto, task: tarea.id, adjuntos: ids } : { texto, scope: m.scope, adjuntos: ids, ...(m.model || deNivel(m) ? { model: m.model || deNivel(m) } : {}), ...esfuerzoDeNueva(m), ...(window.SBESP && SBESP.activo ? { espacio: SBESP.activo.id, espacio_origen: SBESP.activo.de } : {}) };
       const r = await enviarSeguro({ ruta: (ext && ext.ext.ruta) || "/api/sesiones", propia: !!(ext && ext.ext.ruta), cuerpo, texto });
       if (!r) return; // guardado en el móvil: se envía al volver la conexión
       await cargarSesiones().catch(() => null);
@@ -2567,40 +2570,152 @@
       if (r.run) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos });
       escuchar(r.session.id);
       abajo(true);
-    }, n.tarea ? null : selectorEmpresa(n), undefined, () => ({ scope: n.scope }));
+    };
+    enviar.fijar = () => ({ ...n });
+    componer(ext ? `${ext.ext.campo}:${ext.id}` : tarea ? `tarea:${tarea.id}` : n.clave || "nueva", enviar, null, undefined, () => ({ scope: n.scope }));
+    pintarBarra();
   }
 
-  // Tras añadir un proyecto desde «Nueva conversación», se elige sin perder lo escrito.
-  function elegirEnNueva(n, id) {
-    if (S.chat.nueva !== n) { conversarEn(id); return; }
-    n.scope = id;
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
+  const RECIENTES = 3;
+  // Por la última conversación de la persona; los que no tienen ninguna, detrás y en el orden de siempre.
+  function proyectosPorUso() {
+    const ultima = new Map();
+    for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
+    return [...S.scopes].sort((a, b) => (ultima.get(b.id) || "").localeCompare(ultima.get(a.id) || ""));
+  }
+  // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
+  // extensión (`hablarDe`), ni en el espacio de un plugin.
+  const camposLigados = new Set(["task", "informe"]);
+  function proyectoDeBarra() {
+    const id = S.chat.sesion, n = S.chat.nueva;
+    const enEspacio = !!(window.SBESP && SBESP.activo);
+    if (!id) return n && !n.tarea && (!enEspacio || n.clave === "propuesta") ? n.scope : null;
+    const d = (sesion(id) || {}).data;
+    if (!d || enEspacio || d.espacio || [...camposLigados].some((c) => d[c])) return null;
+    return d.scope || "";
+  }
+  function pintarBarra() {
+    if (S.chat.sesion && zonaComponer.dataset.clave !== S.chat.sesion) return; // el cuadro aún es de otra
     const actual = zonaComponer.querySelector(".c-empresas");
-    if (actual) actual.replaceWith(selectorEmpresa(n));
+    const elegido = proyectoDeBarra();
+    if (elegido === null) { if (actual) actual.remove(); return; }
+    const barra = barraProyectos(elegido);
+    if (!actual) { const form = zonaComponer.querySelector(".c-form"); if (form) form.before(barra); }
+    else if (actual.dataset.firma !== barra.dataset.firma) cambiarBarra(actual, barra); // igual: no se toca
+  }
+  // Llegan proyectos o conversaciones con la barra en uso: «Ver más» sigue abierto y el foco, donde estaba.
+  function cambiarBarra(vieja, barra) {
+    const menu = vieja.querySelector(".c-proy-menu"), abierto = !!menu && !menu.hidden, alto = abierto ? menu.scrollTop : 0;
+    const foco = vieja.contains(document.activeElement) ? document.activeElement.dataset.p : null;
+    if (abierto) vieja.abrir(false);
+    vieja.replaceWith(barra);
+    if (abierto && barra.abrir) { barra.abrir(true); barra.querySelector(".c-proy-menu").scrollTop = alto; }
+    if (!foco) return;
+    const el = [...barra.querySelectorAll("[data-p]")].find((x) => x.dataset.p === foco && x.getClientRects().length);
+    const destino = el || barra.querySelector(".c-proy-mas");
+    if (destino) destino.focus({ preventScroll: true });
+  }
+
+  // Desplaza solo la tira (`scrollIntoView` movería también la página). El margen deja ver el aro del foco.
+  function traerALaVista(tira, chip) {
+    if (!chip || !tira.clientWidth) return;
+    const margen = 4, desde = chip.offsetLeft - margen, hasta = chip.offsetLeft + chip.offsetWidth + margen;
+    if (desde < tira.scrollLeft) tira.scrollLeft = desde;
+    else if (hasta > tira.scrollLeft + tira.clientWidth) tira.scrollLeft = hasta - tira.clientWidth;
+  }
+
+  function barraProyectos(elegido) {
+    const orden = proyectosPorUso();
+    const aLaVista = orden.slice(0, RECIENTES);
+    // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
+    const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
+    caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
+    const enMarcha = S.chat.sesion ? "Abre una conversación nueva en este proyecto" : null;
+    const nombre = (s) => [s.id ? punto(colorScope(s.id)) : null, h("span", { class: "c-proy-n" }, s.name)];
+    const chips = aLaVista.map((s) => h("button", {
+      class: `chip${s.id === elegido ? " on" : ""}`, type: "button", "aria-pressed": String(s.id === elegido),
+      title: s.id === elegido ? s.name : enMarcha || s.name, "data-p": `p:${s.id}`, onclick: () => { if (s.id !== proyectoDeBarra()) elegirProyecto(s.id); },
+    }, ...nombre(s)));
+
+    let mas = null, menu = null;
+    if (resto.length || S.puedeAnadir) {
+      const fuera = (ev) => { if (!caja.isConnected || !caja.contains(ev.target)) cerrar(); };
+      const esc = (ev) => {
+        if (!caja.isConnected) { cerrar(); return; }
+        if (ev.key !== "Escape") return;
+        ev.preventDefault(); ev.stopPropagation(); // que no pare la respuesta en marcha
+        cerrar(); mas.focus();
+      };
+      const abrir = (si) => {
+        menu.hidden = !si;
+        mas.setAttribute("aria-expanded", String(si));
+        const accion = si ? "addEventListener" : "removeEventListener";
+        document[accion]("pointerdown", fuera);
+        document[accion]("keydown", esc, true);
+        if (si) menu.style.left = `${Math.max(0, Math.min(mas.offsetLeft, caja.clientWidth - menu.offsetWidth))}px`;
+      };
+      const cerrar = () => abrir(false);
+      caja.abrir = abrir;
+      mas = h("button", { class: "chip c-proy-mas", type: "button", "data-p": "mas", "aria-expanded": "false", onclick: () => abrir(menu.hidden) }, "Ver más");
+      // Antes de actuar, el foco vuelve a «Ver más»: lo que se abra lo devuelve ahí.
+      const fila = (p, al, hijos, titulo) => h("button", { type: "button", title: titulo, "data-p": p, onclick: () => { cerrar(); mas.focus(); al(); } }, ...hijos);
+      menu = h("div", { class: "c-proy-menu", hidden: true },
+        ...resto.map((s) => fila(`p:${s.id}`, () => elegirProyecto(s.id), nombre(s), enMarcha || s.name)),
+        S.puedeAnadir ? fila("carpeta", anadirCarpeta, ["Añadir una carpeta"]) : null);
+      caja.addEventListener("focusout", (ev) => { if (ev.relatedTarget && !caja.contains(ev.relatedTarget)) cerrar(); });
+    }
+    // Los chips se desplazan en su línea; «Ver más» y «+» no se mueven.
+    const tira = h("div", { class: "c-proy-tira" }, ...chips);
+    tira.addEventListener("focusin", (ev) => traerALaVista(tira, ev.target));
+    // Al ponerse en pantalla o cambiar de ancho, el elegido queda a la vista.
+    if (window.ResizeObserver) new ResizeObserver(() => traerALaVista(tira, tira.querySelector('[aria-pressed="true"]'))).observe(tira);
+    poner(caja, tira, mas, menu,
+      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "data-p": /*id*/"nuevo", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
+    return caja;
+  }
+
+  const anadirCarpeta = () => dialogoProyecto({ alConversar: elegirProyecto });
+  // Lo que hace «+». Cuando exista la pantalla de crear un proyecto hablando, se abre desde aquí.
+  const nuevoProyecto = () => anadirCarpeta();
+
+  // En una conversación nueva cambia su proyecto; en una empezada (que no cambia de carpeta) abre otra en el elegido.
+  function elegirProyecto(id) {
+    const n = S.chat.nueva;
+    if (!S.chat.sesion && n && !n.tarea) elegirEnNueva(n, id);
+    else { llevarAlBorradorNuevo(S.chat.sesion); conversarEn(id); }
+    const chip = zonaComponer.querySelector('.c-empresas [aria-pressed="true"]');
+    if (chip) chip.focus({ preventScroll: true });
+  }
+
+  // Lo que se estaba escribiendo se va con quien cambia de proyecto: la caja no se vacía al tocar un chip. Se queda en
+  // su conversación si se está enviando o dictando, o si es el resumen que dejó «Llevar a un proyecto».
+  function llevarAlBorradorNuevo(id) {
+    const cuadro = id && compositores.get(id), destino = compositores.get("nueva");
+    if (!cuadro || cuadro.btn.disabled || cuadro.voz.vivo() || (destino && (destino.btn.disabled || destino.voz.vivo()))) return;
+    if (enVuelo.get(id) || enVuelo.get("nueva")) return; // al acabar, el envío borra su borrador y se llevaría lo juntado
+    if (window.SBLLEVAR && window.SBLLEVAR.texto(id, (sesion(id) || {}).data) !== null) return;
+    const texto = S.chat.borradores[id] || "";
+    if (texto.trim()) {
+      S.chat.borradores.nueva = [S.chat.borradores.nueva, texto].filter((t) => t && t.trim()).join("\n\n");
+      delete S.chat.borradores[id];
+    }
+    const suyos = S.chat.adjuntos[id] || [];
+    const nuevos = S.chat.adjuntos.nueva || (S.chat.adjuntos.nueva = []);
+    nuevos.push(...suyos.splice(0, Math.max(0, ADJ_MAX - nuevos.length))); // lo que no quepa se queda donde estaba
+  }
+
+  function elegirEnNueva(n, id) {
+    n.scope = id;
+    if (!id && motorDe(n.model) === "opencode") n.model = null;
+    pintarBarra();
     const vacio = turnosC.querySelector(".empty");
     if (vacio) vacio.textContent = textoNueva(id, n.model || deNivel(n));
     pintarAyuda();
-    const op = zonaComponer.querySelector(".c-opciones");
+    const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
     if (op) op.replaceWith(opcionesChat());
-  }
-
-  function selectorEmpresa(n) {
-    return h("div", { class: "c-empresas", role: "group", "aria-label": "Empresa" },
-      ...[...S.scopes, { id: "", name: SIN_PROYECTO }].map((s) => h("button", {
-        class: `chip${n.scope === s.id ? " on" : ""}`, type: "button", "aria-pressed": String(n.scope === s.id),
-        onclick: (ev) => { n.scope = s.id; for (const c of ev.currentTarget.parentNode.querySelectorAll(".chip")) {
-          const si = c === ev.currentTarget;
-          c.classList.toggle("on", si);
-          c.setAttribute("aria-pressed", String(si));
-        }
-          const vacio = turnosC.querySelector(".empty");
-          if (!n.scope && motorDe(n.model) === "opencode") n.model = null;
-          if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
-          pintarAyuda();
-          const op = zonaComponer.querySelector(".c-opciones"); // los modelos que valen dependen del proyecto
-          if (op) op.replaceWith(opcionesChat());
-        },
-      }, s.id ? punto(colorScope(s.id)) : null, s.name)),
-      S.puedeAnadir ? h("button", { class: "tlink c-anadir", type: "button", onclick: () => dialogoProyecto({ alConversar: (id) => elegirEnNueva(n, id) }) }, "Añadir proyecto…") : null);
   }
 
   // La conversación deja de llevar las instrucciones del espacio donde se abrió, desde el siguiente mensaje.
@@ -2624,6 +2739,7 @@
     pintarContexto();
     pintarBotonAg();
     pintarAyuda();
+    pintarBarra();
   }
 
   // --- subagentes activos y su mapa, como el «Agent map» de Claude Code ----------
@@ -2826,6 +2942,7 @@
     form.insertBefore(parar, btn);
     S.chat.parar = parar;
     refrescarParar();
+    pintarBarra();
   }
 
   // Hay algo que parar si algún turno del hilo está en cola o trabajando.
@@ -2998,6 +3115,7 @@
   // `skills`: de dónde son las del menú «/» ({sesion} o {scope}); sin él, no hay menú.
   // Con un dictado aún esperando al PC, el cuadro de esa conversación es el mismo al volver: su texto se escribirá ahí.
   const compositores = new Map(); // clave -> el último cuadro que se montó
+  const enVuelo = new Map(); // clave -> envíos sin respuesta (el cuadro puede haberse vuelto a montar entre tanto)
   function componer(clave, alEnviar, encima, ayuda, skills) {
     zonaComponer.dataset.clave = clave;
     const pie = h("div", { class: "c-ayuda" }, [TACTIL ? "" : "Enter para enviar · Mayús + Enter, nueva línea", ayuda, TACTIL ? "" : "pega o arrastra archivos e imágenes"].filter(Boolean).join(" · "));
@@ -3069,6 +3187,8 @@
       // Enter dos veces (o la tecla que se repite) mientras se envía o acaba el dictado: un solo
       // envío. `requestSubmit` lanza el submit aunque el botón esté desactivado.
       if (cerrandoVoz || btn.disabled) return;
+      // A quién va se decide al pulsar Enviar: lo que se toque mientras acaba el dictado o sale el envío no lo cambia.
+      const alEnviar = este.alEnviar, fijado = alEnviar.fijar && alEnviar.fijar();
       if (!leido && !mirarFin()) { aviso("El mensaje sigue más abajo: léelo hasta el final antes de enviarlo."); setTimeout(() => aviso(""), 6000); return; }
       if (voz.activo()) { // enviar dictando: para, fija lo que falte y envía
         cerrandoVoz = true; btn.disabled = true;
@@ -3083,8 +3203,9 @@
       if (!texto && !listos.length) return;
       pulso(form, btn);
       btn.disabled = true;
+      enVuelo.set(clave, (enVuelo.get(clave) || 0) + 1);
       try {
-        await este.alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })));
+        await alEnviar(texto, listos.map((a) => ({ id: a.id, nombre: a.nombre, tipo: a.tipo, tamano: a.tamano })), fijado);
         delete S.chat.borradores[clave]; ta.value = ""; crecer();
         // Lo enviado y lo que ya había fallado: lo añadido mientras se enviaba se queda para el siguiente mensaje.
         const fuera = adj.filter((x) => listos.includes(x) || fallidos.includes(x));
@@ -3093,7 +3214,7 @@
         pintarAdj();
       }
       catch (e) { aviso(e.message || "No se pudo enviar."); setTimeout(() => aviso(""), 5000); }
-      finally { btn.disabled = false; }
+      finally { btn.disabled = false; enVuelo.set(clave, enVuelo.get(clave) - 1); }
     } }, chips, clip, entrada, galeria, menu, voz.caja, btn);
     // El cuadro crece con el texto hasta su max-height (CSS) y, una vez en varias líneas, se queda
     // así hasta vaciarlo, como ChatGPT: si volviera a una línea al ganar ancho, parpadearía.
@@ -4004,8 +4125,13 @@
     // --- el texto va al cuadro según llega ---
     // El trozo vivo se escribe con D.volcarEn (cursor incluido); aquí solo lo que es del DOM.
     function volcar(x, fijo, prov) {
+      const w = escribir(x, x.r, fijo, prov);
+      x.r.ini = w.ini; x.r.fin = w.fin;
+      x.letras += fijo.length; x.prov = prov;
+    }
+    function escribir(x, r, fijo, prov) {
       const enFoco = document.activeElement === ta;
-      const w = D.volcarEn(ta, x.r, fijo, prov);
+      const w = D.volcarEn(ta, r, fijo, prov);
       if (w.cambio) {
         // Sin foco el cursor también se coloca; si el navegador se lo da al cuadro por ello, se le quita.
         if (!enFoco && document.activeElement === ta) ta.blur();
@@ -4016,9 +4142,29 @@
       }
       // Otro dictado con su trozo más allá de lo escrito se corre lo que creció o menguó este.
       if (w.d) for (const o of vivas()) if (o !== x && o.r && o.r.ini >= w.finAntes) { o.r.ini += w.d; o.r.fin += w.d; if (o.ini0 >= w.finAntes) o.ini0 += w.d; else o.tocado = true; }
-      x.r.ini = w.ini; x.r.fin = w.fin;
-      x.letras += fijo.length; x.prov = prov;
       previo = ta.value;
+      return w;
+    }
+    // Lo que el PC ya ha vuelto a oír con más contexto sustituye a lo escrito de ese tramo mientras se sigue hablando,
+    // en vez de cambiar todo de golpe al parar. Un trozo espera a que lo suyo esté fijado. Si el usuario ha tocado lo
+    // dictado, o el cuadro no dice lo que se escribió, no se cambia nada.
+    function repasar(x) {
+      const v = x.vivo;
+      // Fijado: el corte de la web ya lo pasa, o lo que queda entre los dos es solo pausa (no siempre cortan en el mismo punto).
+      const suelta = (t) => [...(v.provVisto || []), ...((v.ultima && v.ultima.pal) || [])].some((w) => (w.ini + w.fin) / 2 < t.fin);
+      const fijado = (t) => t.fin <= v.desde + 0.05 || (v.cubierto >= t.fin && !suelta(t));
+      while (x.repasos.length && fijado(x.repasos[0])) {
+        if (x.descartar || x.tocado || x.componiendo) return;
+        const t = x.repasos[0], c = D.repasarFijas(x.fijas, t), escrito = ta.value.slice(x.ini0, x.r.ini);
+        if (!c || escrito.trim() !== x.fijas.map((w) => w.texto).join(" ")) { x.repasos.shift(); continue; }
+        const base = x.ini0 + escrito.length - escrito.trimStart().length, r = { ini: base + c.ini, fin: base + c.fin };
+        // Con el cursor o la selección dentro del tramo, espera: quizá lo va a corregir. Fuera, se queda en su palabra.
+        if (ta.selectionStart < r.fin && ta.selectionEnd > r.ini) return;
+        x.repasos.shift();
+        x.fijas = c.fijas;
+        const w = escribir(x, r, t.texto, "");
+        x.r.ini += w.d; x.r.fin += w.d;
+      }
     }
     // El usuario escribe mientras dicta: si toca lo último que se oyó, eso ya es suyo y el dictado sigue
     // detrás de lo que escribió; si escribe antes, el trozo vivo se desplaza.
@@ -4236,6 +4382,7 @@
     // corta y empieza en silencio.
     function aplicar(x, r, desde, final) {
       const v = x.vivo;
+      x.repasos.push(...(r.repaso || []));
       const antes = ta.value.slice(Math.max(0, x.r.ini - 200), x.r.ini);
       const pl = D.planAplicar({ r, desde, final, antes, letras: x.letras, idioma: v.idioma, hipotesis: v.hipotesis });
       v.oidoHasta = pl.dur;
@@ -4263,6 +4410,8 @@
       // Lo provisional no baila: una corrección de lo que ya se ve espera a que dos pasadas la confirmen.
       const visto = D.estabilizarProv(v, resto, performance.now(), !!c);
       if (pal.length || c) volcar(x, fijas.map((w) => w.texto).join(" "), visto.map((w) => w.texto).join(" "));
+      x.fijas.push(...fijas);
+      repasar(x);
     }
     // Al parar, lo que la última pasada oyó antes de una pausa ya no va a cambiar: se fija sin
     // repasarlo, y la pasada final empieza en esa pausa (si después solo hubo silencio, tarda nada).
@@ -4408,7 +4557,7 @@
       const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
       let listo;
       const x = { rec, flujo, id, trozos: [], t0: Date.now(), tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
-        niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", letras: 0, editado: false, componiendo: false,
+        niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", fijas: [], repasos: [], letras: 0, editado: false, componiendo: false,
         listo: new Promise((res) => { listo = res; }), soltar: () => listo(),
         vivo: { enVuelo: null, roto: false, fallos: 0, hastaOtra: 0, resync: 0, ultimo: 0, enviados: 0, parte: 0, desde: 0, cubierto: 0, gen: 0, idioma: null, hipotesis: [], ultima: null, finalHecha: false, finVisto: -1, metrica: null, ws: null, estEnviado: "", pcm: false, refinar: [], oidoHasta: 0, finVoz: 0 },
         tRec: performance.now(), marcas: [] };
