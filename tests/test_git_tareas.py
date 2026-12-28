@@ -10,7 +10,7 @@ import pytest
 
 from bandeja import cli, git_tareas
 from bandeja.cli_tablero import db_path
-from bandeja.config import cargar_config
+from bandeja.config import cargar_config, guardar_efectiva
 from bandeja.store import Store
 
 AHORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -146,48 +146,21 @@ def test_con_copia_desplegada_no_se_cierra_hasta_que_lo_tiene(
     assert _cerrar(capsys)[0] == 0
 
 
-def test_una_copia_de_otro_repo_no_deja_lo_terminado_sin_desplegar(
-    instalacion: tuple[Path, str, Store], gh: GitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Pasó de verdad: con `despliegue` en la copia de otro repo, ninguna fusión estaba nunca en
-    ella y cientos de tareas hechas salían «sin desplegar»."""
-    conf, sha, store = instalacion
-    ajena = conf.parent / "ajena"
-    ajena.mkdir()
-    _git(ajena, "init", "-q", "-b", "main")
-    _git(ajena, "commit", "-q", "--allow-empty", "-m", "otro repo")
-    _git(ajena, "remote", "add", "origin", "https://github.com/ana/otro.git")
-    base = conf.read_text()
-    gh.pr(sha, "MERGED")
-    for ruta in (ajena, conf.parent / "no-existe"):
-        conf.write_text(base + f'despliegue = "{ruta}"\n')
-        git_tareas.actualizar(cargar_config(conf), store, AHORA)
-        assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "integrado"  # type: ignore[index]
-    assert _cerrar(capsys)[0] == 0
-
-
-def test_scroll_builder_se_mide_con_la_version_instalada(
+def test_una_sesion_ve_lo_mismo_que_el_servidor_sin_copia_desplegada(
     instalacion: tuple[Path, str, Store],
     gh: GitHub,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Las sesiones leen la config efectiva (JSON): sin `despliegue`, lo fusionado salía «sin
+    desplegar» y no se podía cerrar."""
     conf, sha, store = instalacion
-    instalada = {"commit": _git(conf.parent / "demo", "rev-parse", "main")}
-
-    class Paquete:
-        def read_text(self, _: str) -> str:
-            vcs = {"vcs": "git", "commit_id": instalada["commit"]}
-            return json.dumps({"url": "https://github.com/Ana/Demo", "vcs_info": vcs})
-
-    monkeypatch.setattr(git_tareas, "distribution", lambda _: Paquete())
+    efectiva = guardar_efectiva(cargar_config(conf), conf.parent / "config-efectiva.json")
+    monkeypatch.setenv("BANDEJA_CONFIG", str(efectiva))
     gh.pr(sha, "MERGED")
-    codigo, error = _cerrar(capsys)
-    assert codigo == 2 and "no desplegado" in error
-    instalada["commit"] = sha  # se actualiza Scroll Builder
+    git_tareas.actualizar(cargar_config(), store, AHORA)
+    assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "integrado"  # type: ignore[index]
     assert _cerrar(capsys)[0] == 0
-    git_tareas.actualizar(cargar_config(conf), store, AHORA)
-    assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "desplegado"  # type: ignore[index]
 
 
 def test_sin_gh_vale_lo_guardado(

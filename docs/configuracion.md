@@ -231,10 +231,6 @@ name = "Mi proyecto"
 despliegue = "/ruta/de/la/copia/en/produccion"
 ```
 
-Si esa carpeta no existe o es un clon de otro repo, no se tiene en cuenta (lo dice el registro) y
-fusionar es el final. Si el proyecto es el propio Scroll Builder instalado desde GitHub, no hace falta
-ponerla: se mira la versión instalada.
-
 Sin `gh`, sin sesión o sin red, vale lo último que se leyó; si nunca se leyó, no se bloquea nada.
 
 ## Tablero desde la terminal

@@ -5439,7 +5439,6 @@
  "git tiene acceso configurado para GitHub": "git has access to GitHub",
  "git y gh no usan la GPU: córrelos sin `gpu usar`.": "git and gh do not use the GPU: run them without `gpu usar`.",
  "git {0}": "git {0}",
- "git_tareas: %s no es un clon de %s; no se mide el despliegue con ella": null,
  "gratis": "free",
  "guarda la dirección del servidor antes de probar": "save the server address before testing",
  "guardar en él las imágenes y los vídeos que elijas en tu equipo": "store in it the images and videos you pick from your device",

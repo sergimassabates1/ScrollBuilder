@@ -13,8 +13,7 @@ Sin `gh`, sin sesión, sin red o sin un remoto de GitHub no se lee nada y no se 
 se supiera ya.
 
 Regla de cierre: una tarea no pasa a `done` con un PR abierto ni, si el proyecto dice dónde está
-su copia desplegada (o es el propio Scroll Builder instalado), con uno fusionado que aún no esté
-ahí.
+su copia desplegada, con uno fusionado que esa copia aún no tenga.
 """
 
 from __future__ import annotations
@@ -26,13 +25,11 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
-from functools import lru_cache
-from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from typing import Any
 
 from bandeja import i18n
-from bandeja.config import Config, ScopeCfg
+from bandeja.config import Config
 from bandeja.github_estado import ejecutar
 from bandeja.store import DELETE, Store, VersionConflict
 
@@ -174,16 +171,15 @@ def desplegado_en(copias: dict[str, Path]) -> Desplegado:
 
     def f(slug: str, sha: str) -> bool:
         copia = copias.get(slug)
-        return copia is None or _contiene(copia, sha, "HEAD")
+        if copia is None:
+            return True
+        r = subprocess.run(
+            ["git", "-C", str(copia), "merge-base", "--is-ancestor", sha, "HEAD"],
+            capture_output=True,
+        )
+        return r.returncode == 0
 
     return f
-
-
-def _contiene(repo: Path, sha: str, commit: str) -> bool:
-    r = subprocess.run(
-        ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, commit], capture_output=True
-    )
-    return r.returncode == 0
 
 
 # ---------------------------------------------------------------- ramas, commits y PRs
@@ -372,47 +368,6 @@ def slug_de(repo: Path, remoto: str = "origin") -> str | None:
     return m.group(1) if m else None
 
 
-def instalado() -> tuple[str, str] | None:
-    """(`dueño/repo`, commit) del que se instaló este Scroll Builder; None si no vino de GitHub (una
-    copia de desarrollo, un paquete suelto)."""
-    try:
-        datos = json.loads(distribution("bandeja").read_text("direct_url.json") or "{}")
-    except (PackageNotFoundError, OSError, ValueError):
-        return None
-    m = _SLUG.match(str(datos.get("url") or ""))
-    commit = (datos.get("vcs_info") or {}).get("commit_id")
-    return (m.group(1), str(commit)) if m and commit else None
-
-
-@lru_cache(maxsize=64)  # se lee cada 5 minutos: se avisa una vez por ruta
-def _avisar_copia_ajena(copia: Path, slug: str) -> None:
-    log.warning(
-        "git_tareas: %s no es un clon de %s; no se mide el despliegue con ella", copia, slug
-    )
-
-
-def produccion(proyecto: ScopeCfg, slug: str) -> Desplegado | None:
-    """Con qué se sabe si una fusión de `slug` está en producción (None: con nada, y entonces el
-    camino acaba al fusionar).
-
-    Si el proyecto es el propio Scroll Builder, producción es la versión instalada. Si no, su
-    `despliegue`, salvo que no sea un clon de ese repo: ahí no estaría nunca ninguna fusión, y todo
-    lo terminado saldría «sin desplegar»."""
-    aqui = instalado()
-    if aqui and aqui[0].casefold() == slug.casefold():
-        repo, commit = proyecto.repo, aqui[1]
-        return lambda de, sha: de.casefold() != slug.casefold() or _contiene(repo, sha, commit)
-    copia = proyecto.despliegue
-    if copia is None:
-        return None
-    # Un clon hecho desde una carpeta no dice de qué repo de GitHub es: se da por bueno.
-    origen = slug_de(copia)
-    if not _git(copia, "rev-parse", "HEAD") or (origen or slug).casefold() != slug.casefold():
-        _avisar_copia_ajena(copia, slug)
-        return None
-    return desplegado_en({slug: copia})
-
-
 def _lista_gh(slug: str, estado: str, campos: str) -> list[dict[str, Any]] | None:
     codigo, salida = ejecutar(
         ["gh", "pr", "list", "--repo", slug, "--state", estado, "--limit", "200", "--json", campos]
@@ -492,14 +447,15 @@ def leer_proyecto(cfg: Config, scope: str, ids: Sequence[str]) -> dict[str, dict
         for p in prs
         if p.get("headRefOid") and (run := _run_de_checks(p.get("statusCheckRollup")))
     }
-    desplegado = produccion(proyecto, slug)
+    copia = proyecto.despliegue
+    desplegado = desplegado_en({slug: copia} if copia else {})
     data = collect(
         [(slug, proyecto.repo)],
         lambda _: prs,
         ids_de(ids),
-        fases=(lambda _: runs.get, desplegado or desplegado_en({})),
+        fases=(lambda _: runs.get, desplegado),
     )
-    if desplegado is None:  # sin producción que mirar el camino acaba al fusionar
+    if copia is None:  # sin copia desplegada el camino acaba al fusionar
         for g in data.values():
             if g.get("fase") == "desplegado":
                 g["fase"] = "integrado"
@@ -533,12 +489,13 @@ def actualizar(cfg: Config, store: Store, ahora: datetime) -> list[str]:
                 if isinstance(previo, dict) and previo.get("atascada"):
                     nuevas[tid] = {**previo, "atascada": False}
         elif (data := leer_proyecto(cfg, scope, list(tareas))) is not None:
-            desplegado = produccion(proyecto, str(slug_de(proyecto.repo)))
+            copia, slug = proyecto.despliegue, str(slug_de(proyecto.repo))
+            desplegado = desplegado_en({slug: copia} if copia else {})
             reconoce = ids_de(list(tareas))
             for tid, t in tareas.items():
                 if tid not in data and isinstance(t.get("git"), dict) and reconoce(tid):
-                    data[tid] = sin_rastro(t["git"], ahora, desplegado or desplegado_en({}))
-                    if desplegado is None and data[tid].get("fase") == "desplegado":
+                    data[tid] = sin_rastro(t["git"], ahora, desplegado)
+                    if copia is None and data[tid].get("fase") == "desplegado":
                         data[tid]["fase"] = "integrado"
             for tid, git in data.items():
                 previo = tareas[tid].get("git")
