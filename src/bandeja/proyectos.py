@@ -20,7 +20,7 @@ import threading
 import time
 import tomllib
 import unicodedata
-from collections.abc import Callable, Iterator, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -44,8 +44,8 @@ TIEMPO_MAX_S = 2.0
 NOMBRE_MAX = 60
 # Las carpetas que enseña la bienvenida de una vez; las demás, escribiendo la ruta.
 CARPETAS_MAX = 300
-# `casa` es la carpeta personal en la pestaña Terminal.
-IDS_RESERVADOS = frozenset({"casa"})
+# `casa` es la carpeta personal en la pestaña Terminal; `quitados`, una ruta de la web.
+IDS_RESERVADOS = frozenset({"casa", "quitados"})
 _SALTAR = frozenset(
     {"node_modules", "venv", "env", "__pycache__", "site-packages", "Library", "snap"}
 )
@@ -59,6 +59,9 @@ _COMODINES = frozenset("*?[]{}")
 _SIN_MAYUSCULAS = sys.platform == "darwin"
 # Lo que une o matiza un emoji compuesto (👨‍👩‍👧, banderas): formato, pero no «caracteres raros».
 _DE_EMOJI = frozenset({0x200C, 0x200D, *range(0xE0020, 0xE0080)})
+
+# Al lado de la config, lo que ella decía de los proyectos quitados (`proyectos_quitar`).
+QUITADOS = "proyectos-quitados.json"
 
 _candado = threading.Lock()
 
@@ -475,6 +478,104 @@ def _sin_proyectos(cfg: Config) -> dict[str, Any]:
     return cfg.model_dump(mode="json", exclude={"scopes"})
 
 
+def quitados_de(config_ruta: Path | None) -> dict[str, Any]:
+    """Id → lo que decía la config de cada proyecto quitado."""
+    if config_ruta is None:
+        return {}
+    try:
+        datos = json.loads((config_ruta.resolve().parent / QUITADOS).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise ValueError(
+            i18n.t("No pude leer {0}. Revísalo y vuelve a probar.").format(QUITADOS)
+        ) from None
+    return datos if isinstance(datos, dict) else {}
+
+
+def tabla_de(datos: Mapping[str, Any]) -> str:
+    """La tabla del TOML donde están los proyectos."""
+    return "scopes" if "scopes" in datos and "proyectos" not in datos else "proyectos"
+
+
+def _valor_toml(valor: Any) -> str:
+    if isinstance(valor, bool):
+        return "true" if valor else "false"
+    if isinstance(valor, int | float):
+        return repr(valor)
+    if isinstance(valor, str):
+        return _cadena_toml(valor)
+    if isinstance(valor, list):
+        return "[" + ", ".join(_valor_toml(v) for v in valor) + "]"
+    if isinstance(valor, dict):
+        pares = (f"{_cadena_toml(str(k))} = {_valor_toml(v)}" for k, v in valor.items())
+        return "{ " + ", ".join(pares) + " }" if valor else "{}"
+    raise ValueError(f"valor TOML: {type(valor).__name__}")
+
+
+def con_tabla(texto: str, tabla: str, sid: str, ficha: Mapping[str, Any]) -> str:
+    """El TOML con el proyecto `sid` al final, en su propia tabla."""
+    salto = "\r\n" if "\r\n" in texto else "\n"
+    clave = sid if re.fullmatch(r"[A-Za-z0-9_-]+", sid) else _cadena_toml(sid)
+    lineas = [f"[{tabla}.{clave}]", *(f"{k} = {_valor_toml(v)}" for k, v in ficha.items())]
+    if texto and not texto.endswith("\n"):
+        texto += salto
+    return texto + (salto if texto else "") + salto.join(lineas) + salto
+
+
+def sin_en_linea(texto: str, datos: Mapping[str, Any], tabla: str) -> str:
+    """Con los proyectos en una sola línea (`proyectos = { … }`), el TOML no admite otra tabla
+    detrás: esa línea pasa a una tabla por proyecto, al final. Si no está así, el mismo texto."""
+    m = re.search(rf"^[ \t]*{tabla}[ \t]*=[ \t]*\{{.*\}}[ \t]*(?:#.*)?(?:\r?\n|\Z)", texto, re.M)
+    if m is None:
+        return texto
+    texto = texto[: m.start()] + texto[m.end() :]
+    for sid, ficha in datos[tabla].items():
+        texto = con_tabla(texto, tabla, sid, ficha)
+    return texto
+
+
+def reemplazar(
+    destino: Path,
+    nuevo: str,
+    modo: int,
+    previa: Config | None,
+    vale: Callable[[Config], bool],
+    a_mano: str,
+    antes: Callable[[], Callable[[], object]] | None = None,
+) -> Config:
+    """Cambia la config por `nuevo` de una vez y devuelve la leída. Antes comprueba que se lee, que
+    los proyectos son los que tocan (`vale`) y que lo demás sigue igual; si no, `ValueError` con
+    `a_mano` y el fichero intacto."""
+    destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp_nombre = tempfile.mkstemp(dir=destino.parent, prefix=".config-", suffix=".toml")
+    tmp = Path(tmp_nombre)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(nuevo)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, modo)
+        try:
+            revisada = cargar_config(tmp)
+        except ValueError:
+            raise ValueError(a_mano) from None
+        if not vale(revisada) or (
+            previa is not None and _sin_proyectos(revisada) != _sin_proyectos(previa)
+        ):
+            raise ValueError(a_mano)
+        deshacer = antes() if antes else None
+        try:
+            os.replace(tmp, destino)
+        except BaseException:
+            if deshacer is not None:
+                deshacer()
+            raise
+    finally:
+        tmp.unlink(missing_ok=True)
+    return revisada
+
+
 def limpiar_nombre(nombre: str) -> str:
     """El nombre tal como se guarda: sin caracteres raros, espacios de sobra ni pasarse de largo."""
     return limpiar_texto(nombre)[:NOMBRE_MAX].strip()
@@ -571,49 +672,29 @@ def _guardar(
         raise ValueError(
             i18n.t("Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla.")
         )
-    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS | ocupados)
-    tabla = "scopes" if "scopes" in datos and "proyectos" not in datos else "proyectos"
-    salto = "\r\n" if "\r\n" in texto else "\n"
-    lineas = [f"[{tabla}.{sid}]", f"repo = {_cadena_toml(str(repo))}"]
-    lineas.append(f"name = {_cadena_toml(nombre)}")
-    if texto and not texto.endswith("\n"):
-        texto += salto
-    nuevo = texto + (salto if texto else "") + salto.join(lineas) + salto
-
-    destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd, tmp_nombre = tempfile.mkstemp(dir=destino.parent, prefix=".config-", suffix=".toml")
-    tmp = Path(tmp_nombre)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(nuevo)
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, modo)
-        try:
-            revisada = cargar_config(tmp)
-            resto = dict(revisada.scopes)
-            alta = resto.pop(sid)
-            intacta = alta.repo == repo and resto == en_disco
-            if previa is not None:
-                intacta = intacta and _sin_proyectos(revisada) == _sin_proyectos(previa)
-            if not intacta:
-                raise ValueError(i18n.t("el resultado no coincide"))
-        except (ValueError, KeyError):
-            raise ValueError(
-                i18n.t(
-                    "No puedo añadirlo sin tocar lo que ya tienes. Añádelo a mano en "
-                    "{0} con una tabla [{1}.{2}] y reinicia Scroll Builder."
-                ).format(destino, tabla, sid)
-            ) from None
-        deshacer = antes(sid) if antes else None
-        try:
-            os.replace(tmp, destino)
-        except BaseException:
-            if deshacer is not None:
-                deshacer()
-            raise
-    finally:
-        tmp.unlink(missing_ok=True)
+    quitados = set(quitados_de(destino))  # su id guarda sus conversaciones: no se da a otro
+    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS | ocupados | quitados)
+    tabla = tabla_de(datos)
+    texto = sin_en_linea(texto, datos, tabla)
+    nuevo = con_tabla(texto, tabla, sid, {"repo": str(repo), "name": nombre})
+    a_mano = i18n.t(
+        "No puedo añadirlo sin tocar lo que ya tienes. Añádelo a mano en "
+        "{0} con una tabla [{1}.{2}] y reinicia Scroll Builder."
+    ).format(destino, tabla, sid)
+    revisada = reemplazar(
+        destino,
+        nuevo,
+        modo,
+        previa,
+        lambda c: (
+            c.scopes.get(sid) is not None
+            and c.scopes[sid].repo == repo
+            and {k: v for k, v in c.scopes.items() if k != sid} == en_disco
+        ),
+        a_mano,
+        (lambda: antes(sid)) if antes else None,
+    )
+    alta = revisada.scopes[sid]
     # Un diccionario nuevo (no se muta el de antes): quien lo esté recorriendo no se entera.
     cfg.scopes = {**cfg.scopes, sid: alta}
     return sid

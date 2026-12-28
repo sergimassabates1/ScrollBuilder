@@ -43,7 +43,9 @@ def sincronizar(store: Store, cfg: Config) -> None:
                 continue
             datos = doc["data"]
             cambios: dict[str, object] = {}
-            if MARCA in datos:
+            if "quitado" in datos and "fuera" in datos:  # vuelve a estar en la config
+                cambios = {"fuera": {DELETE: True}, "quitado": {DELETE: True}}
+            elif MARCA in datos:
                 if datos.get("name") == datos[MARCA] and sc.name != datos[MARCA]:
                     cambios = {"name": sc.name, MARCA: sc.name}
                 if "fuera" in datos:

@@ -8,6 +8,8 @@
   `"empresa"` o `"personal"`. Responde `{id, name, carpeta, origen, tipo, unidoA, idea, creado}`;
   repetir la misma petición devuelve el mismo proyecto con `creado: false`. Lo que no vale es un
   400 `{error, detalle}`, con `scope` si la carpeta ya es otro proyecto.
+- `DELETE /api/proyectos/<id>`: lo quita (`proyectos_quitar.py`); 409 si está trabajando.
+- `GET /api/proyectos/quitados` y `POST /api/proyectos/quitados/<id>`: los quitados y recuperar uno.
 - `POST /api/proyectos/plugins`: sin proyectos, añade la carpeta de los plugins propios; `{id}`
   (null si ya hay otros).
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +26,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import i18n, proyecto_nuevo, proyectos
+from bandeja import i18n, proyecto_nuevo, proyectos, proyectos_quitar
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.store import Store
+
+
+def _at() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
 
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -53,8 +61,16 @@ def rutas(
             raise ValueError(
                 i18n.t("Escribe la ruta de la carpeta, por ejemplo ~/proyectos/mi-web.")
             )
+
+        def poner() -> tuple[str, str]:
+            previo = proyectos_quitar.quitado_en(store, cfg, config_ruta, ruta)
+            if previo is None:
+                return proyectos.anadir(cfg, config_ruta, ruta, nombre)
+            # Se quitó antes: vuelve con sus conversaciones y sus tareas.
+            return previo, proyectos_quitar.recuperar(store, cfg, config_ruta, previo, _at())
+
         try:
-            sid, nombre = await asyncio.to_thread(proyectos.anadir, cfg, config_ruta, ruta, nombre)
+            sid, nombre = await asyncio.to_thread(poner)
         except proyectos.YaAnadida as e:
             cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
             raise ErrorHttp(400, cuerpo) from None
@@ -80,7 +96,35 @@ def rutas(
             al_anadir()
         return JSONResponse({"id": sid})
 
+    @protegido(True)
+    async def quitar(request: Request) -> Response:
+        sid = request.path_params["id"]
+        try:
+            nombre = await asyncio.to_thread(
+                proyectos_quitar.quitar, store, cfg, config_ruta, sid, _at()
+            )
+        except proyectos_quitar.Trabajando as e:
+            raise ErrorHttp(409, {"error": "trabajando", "detalle": str(e)}) from None
+        al_anadir()
+        return JSONResponse({"id": sid, "name": nombre})
+
+    @protegido(False)
+    async def quitados(request: Request) -> Response:
+        return JSONResponse(await asyncio.to_thread(proyectos_quitar.quitados, store))
+
+    @protegido(True)
+    async def recuperar(request: Request) -> Response:
+        sid = request.path_params["id"]
+        nombre = await asyncio.to_thread(
+            proyectos_quitar.recuperar, store, cfg, config_ruta, sid, _at()
+        )
+        al_anadir()
+        return JSONResponse({"id": sid, "name": nombre})
+
     return [
+        Route("/api/proyectos/quitados", quitados),
+        Route("/api/proyectos/quitados/{id}", recuperar, methods=["POST"]),
+        Route("/api/proyectos/{id}", quitar, methods=["DELETE"]),
         Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
         Route("/api/proyectos/nuevo", entero, methods=["POST"]),

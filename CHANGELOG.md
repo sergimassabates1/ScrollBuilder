@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Quitar un proyecto desde la app.** En Ajustes › «Por proyecto», «Quitar proyecto» lo saca de Scroll Builder al momento, sin reiniciar ni tocar `config.toml`. Su carpeta, sus conversaciones y sus tareas no se borran: «Deshacer», «Recuperar» o añadir otra vez su carpeta lo devuelven como estaba. Si tiene una conversación trabajando, no se quita y lo dice.
+- **Añadir un proyecto ya funciona si los tienes en una sola línea** (`proyectos = { … }`) en `config.toml`: pasan a una tabla cada uno.
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
