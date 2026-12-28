@@ -1,11 +1,14 @@
 // Abre la pantalla de cada plugin incluido, la usa y devuelve lo que se lee (ADR-045).
-// Uso: node plugins_idioma_navegador.js <playwright> <url> <capturas> <idioma>. Última línea: JSON.
+// Uso: node plugins_idioma_navegador.js <playwright> <url> <capturas> <idioma> <reloj ISO>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, idioma] = process.argv.slice(3);
+const [base, carpeta, idioma, reloj] = process.argv.slice(3);
 
 (async () => {
   const b = await chromium.launch();
-  const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  const contexto = await b.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: "UTC" });
+  // La fecha del navegador (marcos de los plugins incluidos) no se mueve; los temporizadores, sí.
+  await contexto.clock.setFixedTime(reloj);
+  const p = await contexto.newPage();
   p.setDefaultTimeout(15000);
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));

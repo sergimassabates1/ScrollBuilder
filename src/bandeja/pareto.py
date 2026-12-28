@@ -16,6 +16,7 @@ La pinta `web/pareto.js`.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from functools import cache
 from pathlib import Path
@@ -88,9 +89,14 @@ def _filas() -> dict[str, dict[str, Any]]:
     return {str(m["id"]): m for m in filas if not m["local"]}
 
 
+# Arena pone en el nombre de la fila con qué esfuerzo se midió: «Claude Opus 5.6 (high)».
+_MEDIDO_CON = re.compile(r"\((none|minimal|low|medium|high|xhigh|max)\)$")
+
+
 def medida(ref: str) -> dict[str, Any]:
-    """`{calidad, precio, notaDe}` de un modelo del selector (`opus`, `codex/…`, `opencode-go/…`).
-    `notaDe` es el nombre de la versión anterior cuando la nota es suya."""
+    """`{calidad, precio, notaDe, medidoCon}` de un modelo del selector (`opus`, `codex/…`…).
+    `notaDe` es el nombre de la versión anterior cuando la nota es suya. `medidoCon` es el esfuerzo
+    de la medida; "" si no se sabe o la nota es de otro modelo."""
     proveedor, _, nombre = ref.rpartition("/")
     if not proveedor:
         id_ = next((i for i, ops in _CODIGO.items() if ("claude", ref) in ops), "")
@@ -101,12 +107,15 @@ def medida(ref: str) -> dict[str, Any]:
         id_ = ref if ref in _filas() else next((i for i, r in _EN_GO.items() if r == ref), "")
     fila = _filas().get(id_)
     if fila is None:
-        return {"calidad": None, "precio": None, "notaDe": ""}
+        return {"calidad": None, "precio": None, "notaDe": "", "medidoCon": ""}
     anterior = _filas().get(_ANTERIOR.get(id_, "")) if fila["calidad"] is None else None
     return {
         "calidad": (anterior or fila)["calidad"],
         "precio": fila["precio"],
         "notaDe": str(anterior["nombre"]) if anterior else "",
+        "medidoCon": con[1]
+        if not anterior and (con := _MEDIDO_CON.search(str(fila["nombre"])))
+        else "",
     }
 
 

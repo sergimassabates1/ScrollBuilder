@@ -41,6 +41,7 @@ const [base, carpeta] = process.argv.slice(3);
       return { on: document.querySelector(".nv-parada.on").dataset.nivel, tarjetas: [...document.querySelectorAll(".nv-tarjeta")].map((x) => x.dataset.ref),
         puesta: document.querySelector(".nv-tarjeta.on").dataset.ref, cabe: m.scrollHeight <= m.clientHeight + 1, dentro: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
     });
+    o.textoMedio = await p.locator(".c-niveles").innerText(); // lo que se lee, no el código
     await p.screenshot({ path: `${carpeta}/selector-curva-${ancho}.png` });
     // El globo dice qué modelos entran; se ve entero y tocar fuera lo quita.
     o.globo = await p.evaluate(() => { const g = document.querySelector(".nv-globo"), r = g.getBoundingClientRect(); return { filas: [...g.querySelectorAll(".nv-fila")].map((x) => x.textContent), logos: g.querySelectorAll(".nv-logo").length, dentro: g.matches(":popover-open") && r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
@@ -50,6 +51,8 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click(".nv-para");
     o.sinGlobo = await p.$eval(".nv-globo", (g) => !g.matches(":popover-open"));
     await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
+    await p.click('[data-nivel="rapido"]'); // repinta con la altura nueva
+    await p.click(".nv-para");
     await p.waitForTimeout(100);
     o.baja = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });
     await p.screenshot({ path: `${carpeta}/selector-curva-baja-${ancho}.png` });
@@ -80,8 +83,19 @@ const [base, carpeta] = process.argv.slice(3);
     await p.keyboard.press("ArrowRight");
     await p.waitForSelector('.nv-parada.on[data-nivel="maximo"]');
     o.maximo = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    o.textoMaximo = await p.locator(".c-niveles").innerText();
     await p.screenshot({ path: `${carpeta}/selector-maximo-${ancho}.png` });
     o.unica = await p.locator(".nv-nota").first().innerText();
+    // El deslizador cambia el esfuerzo sin salir del nivel, y otra tarjeta, el proveedor.
+    const mover = (v) => p.$eval(".nv-esfuerzo input", (x, i) => { x.value = i; x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+    o.pasos = await p.$eval(".nv-esfuerzo input", (x) => Number(x.max) + 1);
+    await p.setViewportSize({ width: ancho === 390 ? 375 : ancho, height: 667 });
+    await mover("1"); // el 0 es Auto
+    await p.waitForTimeout(100);
+    o.deslizado = await p.evaluate(() => ({ nivel: document.querySelector(".nv-parada.on").dataset.nivel, tarjeta: document.querySelector(".nv-tarjeta.on b").textContent, abierta: document.querySelector(".c-opciones").open }));
+    o.bajaDeslizador = await p.evaluate(() => { const m = document.querySelector(".c-opciones-menu"); return m.scrollHeight <= m.clientHeight + 1; });
+    await p.screenshot({ path: `${carpeta}/selector-deslizador-${ancho}.png` });
+    await p.setViewportSize({ width: ancho, height: 844 });
     // Arrastrar de Máximo a Rápido, con el dedo o el ratón: al soltar elige, y la hoja sigue abierta y no encoge.
     const altoAntes = await p.$eval(".c-opciones-menu", (m) => m.offsetHeight);
     const centro = (id) => p.$eval(`[data-nivel="${id}"] i`, (x) => { const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
@@ -113,9 +127,13 @@ const [base, carpeta] = process.argv.slice(3);
     await p.click('[data-nivel="alto"]');
     await p.waitForSelector('.nv-parada.on[data-nivel="alto"]');
     o.alto = await p.$eval(".c-opciones-t", (x) => x.textContent);
+    o.textoAlto = await p.locator(".c-niveles").innerText();
     await p.click(".nv-para");
     await p.evaluate(() => localStorage.removeItem("sb.esfuerzo"));
     await p.click(".c-concreto > summary");
+    o.desplegado = await p.evaluate(() => ({ cerrados: document.querySelectorAll(".c-prov:not([open])").length, logos: document.querySelectorAll(".c-prov b .nv-logo").length,
+      comparar: document.querySelector(".c-comparar").open, puntos: document.querySelectorAll(".pa-punto").length }));
+    await p.click(".c-comparar > summary");
     await p.waitForSelector(".c-pareto .pa-etiqueta");
     await p.waitForTimeout(200);
     Object.assign(o, await p.evaluate(() => {
