@@ -170,7 +170,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         solo_sin_otro_lanzador()
         body = await leer_json(request)
         if not isinstance(activo := body.get("activo"), bool):
-            raise ValueError("activo: sí o no")
+            raise ValueError(i18n.t("activo: sí o no"))
         scope = proyecto(body.get("scope"))
         bloqueos.fijar_prioritarias(nucleo.store, scope, activo, ahora(), "yo")
         return JSONResponse(await vista())
@@ -201,7 +201,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     async def retirar(request: Request) -> Response:
         solo_sin_otro_lanzador()
         directivas.retirar(
-            nucleo.store, request.path_params["id"], "retirada en Ajustes", ahora(), "yo"
+            nucleo.store, request.path_params["id"], i18n.t("retirada en Ajustes"), ahora(), "yo"
         )
         return JSONResponse(await vista())
 
@@ -210,7 +210,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         solo_sin_otro_lanzador()
         body = await leer_json(request)
         if not isinstance(pausar := body.get("pausar"), bool):
-            raise ValueError("pausar: sí o no")
+            raise ValueError(i18n.t("pausar: sí o no"))
         tid = request.path_params["id"]
         reanudada = False
         if pausar:

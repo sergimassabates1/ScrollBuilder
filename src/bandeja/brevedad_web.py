@@ -44,7 +44,7 @@ def rutas(
         body = await leer_json(request)
         nuevo = body.get("modo")
         if not isinstance(nuevo, str):
-            raise ValueError("falta modo")
+            raise ValueError(i18n.t("falta modo"))
         brevedad.guardar(store, nuevo, if_version=version(body), by=brevedad.QUIEN)
         return JSONResponse(vista(store))
 
