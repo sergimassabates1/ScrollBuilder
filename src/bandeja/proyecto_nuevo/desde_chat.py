@@ -110,6 +110,7 @@ def validar(entrada: Any) -> dict[str, Any]:
             raise ValueError(i18n.t("{0}: tiene que ser un texto").format(campo))
     nombre = proyectos.limpiar_nombre(_visible(entrada.get("nombre") or ""))
     encargo = _visible((entrada.get("encargo") or "").replace("\r\n", "\n").replace("\t", "  "))
+    encargo = re.sub(r"\n(?:[^\S\n]*\n)+", "\n\n", encargo)  # nada escondido tras un hueco
     if not nombre:
         raise ValueError(i18n.t("Ponle un nombre al proyecto."))
     if not encargo or len(encargo) > ENCARGO_MAX:

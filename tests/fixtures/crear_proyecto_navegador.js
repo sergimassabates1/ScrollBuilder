@@ -27,7 +27,13 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.evaluate(() => SBT.setView("cartas"));
   const post = p.locator(".cj-post", { hasText: "Club de Lectura" });
   await post.waitFor({ timeout: 10000 });
+  await p.waitForTimeout(500);
   await p.screenshot({ path: `${carpeta}/crear-proyecto-feed.png` });
+  out.enFeed = await post.evaluate((x) => {
+    const t = x.querySelector(".cj-post-texto"), si = x.querySelector('[data-resp="si"]');
+    const cabe = (n) => n.scrollHeight <= n.clientHeight + 1;
+    return { entero: cabe(t) && cabe(x) && t.clientHeight > 1000, siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
+  });
   await post.locator('[data-resp="no"]').click();
   out.feed = await enviado(1);
 

@@ -14,7 +14,7 @@ from bandeja.store import Store
 
 pytestmark = requiere_playwright
 
-ENCARGO = "Haz una web para el club:\n- apuntarse\n- ver el libro del mes"
+ENCARGO = "Haz una web para el club:\n- apuntarse\n- ver el libro del mes" + "\n- otra cosa" * 80
 
 
 def _run(store: Store, sid: str, scope: str, pasos: list[dict[str, Any]], **mas: Any) -> None:
@@ -71,3 +71,4 @@ def test_la_confirmacion_ensena_el_encargo_entero_y_solo_dos_botones(res: dict[s
     assert res["confirma"]["lineas"] is True  # el encargo conserva sus líneas
     assert res["chat"] == ["Crear proyecto"]
     assert res["feed"] == ["Ahora no"]
+    assert res["enFeed"] == {"entero": True, "siDebajo": True}

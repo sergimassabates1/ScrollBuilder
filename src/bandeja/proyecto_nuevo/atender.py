@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import shutil
+import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -19,7 +20,7 @@ from typing import Any
 
 from bandeja import directo_semana, github_estado, i18n, proyecto_nuevo, proyectos
 from bandeja.config import Config
-from bandeja.extensiones import Nucleo, Semana
+from bandeja.extensiones import Nucleo
 from bandeja.plugins_mcp import NOMBRE_COMPLETO as PLUGIN_ENTREGAR
 from bandeja.proyecto_nuevo import desde_chat
 from bandeja.proyecto_nuevo.desde_chat import COLECCION
@@ -31,6 +32,7 @@ CADA_S = 0.5
 GUARDAR_DIAS = 7  # lo que espera una tarjeta sin contestar
 CALCULANDO_INTENTOS = 6  # `Semana.ver` ya espera unos segundos en cada uno
 RESUMEN_MAX = 200
+VER_PASOS_S = 3.0  # la llamada ya está en los pasos del run en curso; si no, algo falta por leer
 # En un chat sin proyecto, lo único que puede haber usado sin leer nada que no escribiera el usuario
 SIN_LEER = frozenset({desde_chat.NOMBRE_COMPLETO, PLUGIN_ENTREGAR, "ToolSearch"})
 
@@ -48,6 +50,8 @@ def clonar(repo: str, destino: Path) -> None:
         codigo, _ = github_estado.ejecutar(orden, plazo=desde_chat.CLONAR_S)
         if codigo == 0:
             return
+        if codigo < 0:  # lo han matado (Scroll Builder se apaga): no se empieza otro
+            break
         if codigo == 124:
             raise ValueError(
                 i18n.t("github.com/{0} tarda demasiado en clonarse.").format(repo)
@@ -59,6 +63,10 @@ def clonar(repo: str, destino: Path) -> None:
             repo
         )
     )
+
+
+def _hace(segundos: float) -> str:
+    return (datetime.now(UTC) - timedelta(seconds=segundos)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def madre(cfg: Config) -> str | None:
@@ -108,10 +116,14 @@ class Creador:
     async def ronda(self) -> list[asyncio.Task[None]]:
         """Empieza lo que esté pedido, cada cosa en su tarea."""
         nuevas = []
+        caduca = _hace(desde_chat.ESPERA_S)
         pedidas = await asyncio.to_thread(
             self.store.query, COLECCION, [("estado", "==", desde_chat.PEDIDA)]
         )
         for doc in pedidas:
+            if str(doc["data"].get("at") or "") < caduca:  # quien la pidió ya no espera
+                self._pasar(doc, estado=desde_chat.FALLIDA, datos={"__delete__": True})
+                continue
             if not self._pasar(doc, estado=desde_chat.EN_MARCHA):
                 continue
             tarea = asyncio.create_task(self._atender(doc["id"], doc["data"]))
@@ -130,7 +142,7 @@ class Creador:
     def _recoger(self) -> None:
         """Al arrancar: lo que un reinicio cortó no se repite (el proyecto pudo crearse), y lo
         viejo se borra."""
-        viejo = (datetime.now(UTC) - timedelta(days=GUARDAR_DIAS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        viejo = _hace(GUARDAR_DIAS * 86400)
         for doc in self.store.list(COLECCION):
             if str(doc["data"].get("at") or "") < viejo:
                 with contextlib.suppress(VersionConflict):
@@ -174,6 +186,8 @@ class Creador:
         if confirmada is None and await asyncio.to_thread(self._ha_leido, origen, s):
             return desde_chat.POR_CONFIRMAR, desde_chat.respuesta_por_confirmar(accion)
         hecho = await asyncio.to_thread(self._alta, datos)
+        if not hecho["creado"]:  # dos peticiones iguales a la vez: la otra ya lo ha arrancado
+            raise ValueError(self._repetido(datos["nombre"]))
         self.al_anadir()
         limite = datos.get("limite")
         if limite is not None:
@@ -208,51 +222,66 @@ class Creador:
         return desde_chat.HECHA, desde_chat.respuesta_creado(ficha, donde, avisos)
 
     def _tomar_confirmada(self, sesion: str) -> dict[str, Any] | None:
-        """Los datos que el usuario vio y aceptó en la tarjeta. Valen una vez, y son esos aunque
-        Claude mande ahora otros."""
+        """Los datos que el usuario vio y aceptó en la tarjeta, si su último mensaje fue ese botón.
+        Valen una vez, y son esos aunque Claude mande ahora otros."""
         esperan = self.store.query(
             COLECCION, [("sesion", "==", sesion), ("estado", "==", desde_chat.CONFIRMADA)]
         )
-        for doc in sorted(esperan, key=lambda d: str(d["data"].get("at") or "")):
-            if self._pasar(doc, estado=desde_chat.HECHA, datos={"__delete__": True}):
-                return desde_chat.validar(doc["data"].get("datos"))
-        return None
+        if not esperan:
+            return None
+        runs = self.store.query("runs", [("session", "==", sesion)], sin=("steps",))
+        ultimo = sorted(runs, key=lambda r: str(r["data"].get("createdAt") or ""))[-1]["data"]
+        pulsada = desde_chat.accion_de(self.store, sesion, str(ultimo.get("respondeA") or ""))
+        vista = None
+        for doc in esperan:
+            gastada = self._pasar(doc, estado=desde_chat.HECHA, datos={"__delete__": True})
+            if gastada and doc["id"] == pulsada:
+                vista = desde_chat.validar(doc["data"].get("datos"))
+                vista.pop("idea", None)  # la tarjeta no la enseña
+        return vista
 
     def _ha_leido(self, sesion: str, s: dict[str, Any]) -> bool:
         """¿Ha entrado en este chat sin proyecto algo que no escribió el usuario? En uno con
         proyecto no se mira: ahí Claude ya puede ejecutar órdenes."""
         if s.get("scope"):
             return False
-        if s.get("asesor"):  # en cada mensaje recibe títulos y textos de las tareas
+        # El asesor recibe en cada mensaje textos de las tareas; el espacio de un plugin, los suyos
+        if s.get("asesor") or s.get("espacio"):
             return True
+        fin = time.monotonic() + VER_PASOS_S
         usadas = set(self.nucleo.runner.herramientas_en_curso(sesion))
+        while desde_chat.NOMBRE_COMPLETO not in usadas:
+            if time.monotonic() > fin:  # tras un reinicio sus pasos aún no están: no se sabe
+                return True
+            time.sleep(0.1)
+            usadas = set(self.nucleo.runner.herramientas_en_curso(sesion))
         for run in self.store.query("runs", [("session", "==", sesion)]):
             for paso in run["data"].get("steps") or []:
                 if isinstance(paso, dict) and paso.get("type") == "tool":
                     usadas.add(str(paso.get("name")))
         return bool(usadas - SIN_LEER)
 
-    def _semana(self) -> Semana:
-        registro = self.nucleo.registro
-        return (registro.directo().semana if registro else None) or directo_semana.PAQUETE
-
+    # Siempre con la del paquete, que es la que frena un run: la de una instalación con su propio
+    # reparto (`Directo(semana=...)`) puede no frenar nada. Si aquí no se puede, no se crea.
     def _limitar(self, proyecto: str, limite: float) -> None:
-        self._semana().guardar(self.nucleo, proyecto, limite, datetime.now(UTC))
+        directo_semana.PAQUETE.guardar(self.nucleo, proyecto, limite, datetime.now(UTC))
 
     def _se_puede_limitar(self) -> bool:
         for _ in range(CALCULANDO_INTENTOS):
-            semana = self._semana().ver(self.nucleo, datetime.now(UTC))
+            semana = directo_semana.PAQUETE.ver(self.nucleo, datetime.now(UTC))
             if not semana.get("calculando"):
                 return bool(semana.get("limitable"))
         return False
 
+    def _repetido(self, nombre: str) -> str:
+        return i18n.t(
+            "ya hay un proyecto «{0}». Si el usuario quiere otro, ponle otro nombre."
+        ).format(nombre)
+
     def _alta(self, datos: dict[str, Any]) -> dict[str, Any]:
         nombre = datos["nombre"]
         if any(s.name.casefold() == nombre.casefold() for s in self.cfg.scopes.values()):
-            raise ValueError(
-                i18n.t("ya hay un proyecto «{0}». Si el usuario quiere otro, ponle otro nombre.")
-                .format(nombre)
-            )  # fmt: skip
+            raise ValueError(self._repetido(nombre))
         if not proyectos.editable(self.config_ruta):
             raise ValueError(i18n.t("esta instalación no deja añadir proyectos desde la app."))
         if datos.get("limite") is not None and not self._se_puede_limitar():

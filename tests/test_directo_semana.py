@@ -97,9 +97,12 @@ def test_reparte_el_uso_y_dice_lo_de_fuera(montar: Any) -> None:
 
 
 def test_un_proyecto_creado_desde_el_chat_nace_con_su_limite(montar: Any, tmp_path: Path) -> None:
-    """Si se rompe, el «10 % de la semana» que pediste no sale en «En directo» ni frena nada."""
+    """Si se rompe, el «10 % de la semana» que pediste no frena nada; tampoco donde la instalación
+    trae su propio reparto, cuyo punto no es un límite."""
     c, store, cfg = montar()
-    nucleo = Nucleo(store=store, cfg=cfg, registro=Registro([extension(cfg)]))
+    propia = Semana(ver=lambda _n, _a: {"limitable": True, "partes": True}, guardar=lambda *_: None)
+    suya = Extension(nombre="suya", directo=Directo(semana=propia))
+    nucleo = Nucleo(store=store, cfg=cfg, registro=Registro([extension(cfg), suya]))
     creador = atender.Creador(nucleo, None, al_anadir=lambda: None, abrir=None)  # type: ignore[arg-type]
     usar(store, 0.05)
     assert not creador._se_puede_limitar()  # poco uso para calcularlo
@@ -109,6 +112,9 @@ def test_un_proyecto_creado_desde_el_chat_nace_con_su_limite(montar: Any, tmp_pa
     creador._limitar("club", 10.0)
     d = c.get("/api/directo/semana").json()
     assert [p["limite"] for p in d["proyectos"] if p["id"] == "club"] == [10.0]
+    assert circulo.limites(store)["club"] > 0  # lo que mira el run antes de arrancar
+    nucleo.registro = Registro([suya])
+    assert not creador._se_puede_limitar()  # sin lo que lo frena no se promete
 
 
 def test_el_limite_en_pct_frena_al_llegar_a_ese_pct(montar: Any) -> None:
