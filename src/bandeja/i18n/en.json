@@ -6831,5 +6831,14 @@
  "✗ sistema: Windows no está soportado\n    → Usa WSL": "✗ system: Windows is not supported\n    → Use WSL",
  "✗ usuario: falta el nombre o la contraseña\n    → Usa `--usuario {0}` y `--password-stdin`": "✗ user: missing name or password\n    → Use `--usuario {0}` and `--password-stdin`",
  "❌ No pasa": "❌ Not passed",
- "＋ Imagen": "＋ Image"
+ "＋ Imagen": "＋ Image",
+ "En esta instalación solo puedes trabajar dentro de la carpeta del proyecto: puedes leer, crear y editar ficheros en ella y buscar en la web. No tienes terminal ni puedes ejecutar programas, y no puedes leer ni escribir fuera. Si algo lo necesita, dilo en una frase y no intentes rodearlo: lo decide el usuario en Ajustes. Si la carpeta tiene un CLAUDE.md, léelo antes de empezar.": "In this install you can only work inside the project folder: you can read, create and edit files in it and search the web. You have no terminal and cannot run programs, and you cannot read or write outside it. If something needs that, say so in one sentence and do not try to work around it: the user decides in Settings. If the folder has a CLAUDE.md, read it before you start.",
+ "Con «Solo la carpeta del proyecto» encendido solo contesta Claude: Codex y OpenCode no quedan encerrados en la carpeta. Cambia el modelo del chat.": "With “Project folder only” on, only Claude answers: Codex and OpenCode are not locked into the folder. Change the chat's model.",
+ "Con «Solo la carpeta del proyecto» encendido, las tareas automáticas no corren: necesitan la terminal. Apágalo en Ajustes o pide la tarea en un chat.": "With “Project folder only” on, automatic tasks do not run: they need the terminal. Turn it off in Settings or ask for the task in a chat.",
+ "La carpeta de este proyecto contiene tu carpeta personal o los ajustes de Scroll Builder, así que limitar a ella no protege nada. Elige una carpeta más concreta para el proyecto.": "This project's folder contains your home folder or Scroll Builder's settings, so limiting to it protects nothing. Pick a narrower folder for the project.",
+ "Ahora Claude puede leer archivos de tu equipo y ejecutar programas sin preguntarte cada vez.": "Right now Claude can read files on your computer and run programs without asking you each time.",
+ "Claude lee y escribe solo en la carpeta del proyecto y en lo que adjuntes, y no usa la terminal. Puede buscar en la web.": "Claude reads and writes only in the project folder and in what you attach, and does not use the terminal. It can search the web.",
+ "No se pudo leer el ajuste.": "Could not read the setting.",
+ "Solo la carpeta del proyecto": "Project folder only",
+ "Vale desde la siguiente respuesta; lo que ya está en marcha acaba como empezó. No ejecuta programas ni git, no mueve tareas del tablero y las tareas automáticas no corren. Los conectores y plugins tampoco.": "Applies from the next reply; whatever is already running finishes as it started. It does not run programs or git, does not move board tasks, and automatic tasks do not run. Connectors and plugins are off too."
 }
