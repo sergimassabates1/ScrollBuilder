@@ -1,49 +1,49 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Scroll Builder</title><meta name="theme-color" content="#10140f"><meta name="description" content="Crea tu cuenta de Scroll Builder desde el móvil y entra directo en tu app.">
+<title>Scroll Builder</title><meta name="theme-color" content="#f4f3f0"><meta name="description" content="Crea tu cuenta de Scroll Builder desde el móvil y entra directo en tu app.">
 <meta name="sb-cuentas-url" content="https://app.scrollbuilder.dev"><meta name="sb-web-url" content="https://scrollbuilder.dev">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
 <style>
-@font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
-:root{--ink:#17140f;--dark:#10140f;--bg:#faf9f5;--red:#e8483d;--blue:#3a5fd0;--mut:#55504a;--line:#d8d4c9;--mint:#a9d582;--white:#fff}
+/* Los tokens y botones de la portada (`fuente/web.html`): papel, tinta, Inter y píldoras. */
+:root{--ink:#111214;--papel:#f4f3f0;--mut:#5c5e64;--lin:#dcdad4;--suave:#efede8;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:hidden}
-main{max-width:480px;height:100dvh;min-height:100svh;margin:auto;padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px}
-header{flex:none;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--dark);color:var(--bg);display:flex;align-items:center;gap:10px;box-shadow:0 2px 0 rgba(23,20,15,.12)}
-header .logo{width:36px;height:36px;flex:none}header .nombre{font:400 22px/1 Gloock,serif;letter-spacing:-.01em}header .beta{font:500 11px/1 Inter;border:1px solid #555950;color:#deded7;border-radius:99px;padding:4px 7px}
-.lang{margin-left:auto;display:flex;border:1.5px solid #777b73;border-radius:9px;overflow:hidden;flex:none}.lang button{font:600 13px/1 Inter;min-width:44px;height:40px;border:0;background:transparent;color:var(--bg);cursor:pointer}.lang [aria-pressed=true]{background:var(--bg);color:var(--dark)}
-#v{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
-.bar{flex:none;display:flex;align-items:center;gap:6px;min-height:12px}.bar i{flex:1;height:6px;border:1.5px solid var(--ink);border-radius:99px;background:transparent}.bar i.on{background:var(--ink)}
+body{margin:0;background:radial-gradient(120% 70% at 60% 30%,#fff 0,#f4f3f0 52%,#e8e6e1 100%) fixed var(--papel);color:var(--ink);font:17px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+main{max-width:480px;height:100dvh;min-height:100svh;margin:auto;padding:8px 20px calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+header{flex:none;min-height:52px;display:flex;align-items:center;gap:10px}
+header .logo{width:32px;height:32px;flex:none}header .nombre{font-weight:600;font-size:20px;letter-spacing:-.035em}header .beta{font:500 12px/1 Inter;color:var(--mut);border:1px solid var(--lin);border-radius:99px;padding:5px 8px}
+.lang{margin-left:auto;display:flex;padding:3px;border-radius:99px;background:var(--suave);flex:none}.lang button{font:600 13px/1 Inter;min-width:44px;height:44px;border:0;border-radius:99px;background:none;color:var(--ink);cursor:pointer}.lang [aria-pressed=true]{background:var(--ink);color:#fff}
+#v{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px}
+.bar{flex:none;display:flex;gap:6px}.bar i{flex:1;height:4px;border-radius:99px;background:var(--lin)}.bar i.on{background:var(--ink)}
 .pantalla{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
-.contenido{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:4px 2px 10px}
-.pie{flex:none;display:grid;gap:2px;padding-top:6px;background:var(--bg)}
-h1{font:400 36px/1.03 Gloock,serif;letter-spacing:-.015em;margin:0;text-wrap:balance;outline:0}h2{font:400 23px/1.12 Gloock,serif;margin:0}p{margin:0;color:var(--mut)}a{color:inherit}
-:focus-visible{outline:3px solid var(--blue);outline-offset:3px}h1:focus{outline:0}h1:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:4px}
-.sub{font-size:16px;line-height:1.42;color:var(--mut);text-wrap:pretty}.paso-etiqueta{align-self:flex-start;font:600 12px/1 Inter;color:var(--mut);border:1.5px solid var(--line);border-radius:99px;padding:6px 9px;background:var(--white)}
-.hero-marca{border:2.5px solid var(--ink);border-radius:18px;background:var(--white);padding:20px 20px 18px;box-shadow:-5px 5px 0 var(--red),5px 5px 0 var(--blue);margin:4px 5px 8px;display:flex;flex-direction:column;gap:14px}
-.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.cinta{font:600 12px/1 Inter;padding:6px 9px;border-radius:99px;background:#e7f1df;color:var(--ink);border:1.5px solid var(--ink)}
-.hero-fila{display:flex;align-items:center;gap:14px}.hero-fila>div{flex:1;min-width:0}img.lechuga{width:96px;height:104px;object-fit:contain;flex:none;margin:-4px -2px -4px 0}
-[data-paso="bienvenida"] .contenido,[data-paso="usuario"] .contenido{justify-content:safe center}
-.valores{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:7px}.valores li{font-size:12.5px;font-weight:500;padding:6px 9px;border:1.5px solid var(--ink);border-radius:99px;background:var(--bg)}
-.f{display:block;font-weight:600;font-size:15px;color:var(--ink)}input{display:block;width:100%;margin-top:8px;font:500 18px/1.3 Inter,sans-serif;color:var(--ink);background:var(--white);border:2px solid var(--ink);border-radius:12px;padding:13px 14px;min-height:54px}input::placeholder{color:#7a746c;font-weight:400}
-.ayuda{font-size:13.5px;color:var(--mut)}.err{color:#a3221d;font-weight:600;font-size:14px;min-height:20px}.nota-segura{display:flex;align-items:center;gap:10px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#f3f0e8;font-size:13.5px;color:var(--mut)}.nota-segura b{color:var(--ink)}
-.b{font:600 17px/1.2 Inter,sans-serif;min-height:52px;border:2px solid var(--ink);border-radius:12px;background:var(--dark);color:#fff;cursor:pointer;width:100%;padding:10px 16px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 0 var(--line)}
-.b:active{transform:translateY(2px);box-shadow:none}.b:focus-visible{outline-color:var(--blue)}.b2{font:600 15px/1.2 Inter;min-height:46px;border:2px solid var(--ink);border-radius:10px;background:var(--white);color:var(--ink);cursor:pointer;padding:9px 13px}
-.t{font:500 14.5px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--mut);cursor:pointer;text-decoration:underline;text-underline-offset:3px}.t:hover{color:var(--ink)}
-.b.cla{background:var(--white);color:var(--ink)}.b .g{flex:none;width:28px;height:28px;padding:5px;border-radius:50%;background:#fff}
-.puertas{gap:10px}.puertas .mas{display:flex;justify-content:center;gap:4px 22px;flex-wrap:wrap}.puertas .mas a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--mut);text-underline-offset:3px}
-.proveedores{display:grid;gap:9px}.prov{border:2px solid var(--line);border-radius:16px;background:var(--white);overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s}.prov.sel{border-color:var(--ink);box-shadow:0 4px 0 var(--ink);transform:translateY(-2px)}
-.prov-elegir{width:100%;min-height:70px;padding:10px 12px;display:grid;grid-template-columns:44px 1fr 26px;gap:12px;align-items:center;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
-.prov-icono{width:44px;height:44px;border:2px solid var(--ink);border-radius:11px;display:grid;place-items:center;color:var(--ink)}.prov-icono svg{width:26px;height:26px}
-.prov-txt{display:flex;flex-direction:column;gap:3px;min-width:0}.prov-txt b{font-size:18px;line-height:1.2}.prov-txt small{font-size:13px;line-height:1.3;color:var(--mut)}
-.radio{width:22px;height:22px;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;background:var(--white)}.prov.sel .radio{background:var(--ink)}.prov.sel .radio:after{content:"";width:7px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
-.prov-pie{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 8px 68px}.prov-estado{font-size:12px;color:var(--mut);font-weight:600}.prov.sel .prov-estado{color:var(--ink)}
-.prov-abrir{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--blue);text-decoration:none;white-space:nowrap}.prov-abrir:hover{text-decoration:underline}
-.resumen{border:2.5px solid var(--ink);border-radius:16px;background:var(--white);padding:8px 14px;box-shadow:-4px 4px 0 var(--red),4px 4px 0 var(--blue);margin:2px 4px 6px}
-.resumen ul{list-style:none;margin:0;padding:0}.resumen li{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1.5px solid var(--line)}.resumen li:last-child{border-bottom:0}.resumen li span.marca-paso{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#e7f1df;border:1.5px solid var(--ink);font-size:12px;font-weight:700;flex:none}.resumen li div{display:flex;flex-direction:column}.resumen li small{font-size:12px;color:var(--mut)}.resumen .marca-paso.neutro{background:var(--bg);color:var(--mut)}.resumen li b{font-size:15px;font-weight:600;color:var(--ink)}
-.aviso-compartir{font-size:13px;color:var(--ink);font-weight:500;overflow-wrap:anywhere}.aviso-compartir input{font:13px ui-monospace,monospace;padding:10px}
-@media(max-height:720px){main{padding-top:8px;gap:7px}header{min-height:50px;padding:5px 10px}header .logo{width:32px;height:32px}header .nombre{font-size:20px}.contenido{gap:9px}.hero-marca{padding:14px;margin:2px 4px 4px;gap:9px}h1{font-size:32px}img.lechuga{width:82px;height:88px}.valores{gap:5px}.valores li{padding:4px 7px;font-size:11.5px}.sub{font-size:14.5px}.pie{padding-top:3px}.puertas{gap:8px}.b{min-height:48px}.prov{ } .prov-elegir{min-height:68px;padding:9px 10px}.prov-pie{padding-left:62px}.prov-icono{width:40px;height:40px}}
-@media(max-width:380px){main{padding-left:13px;padding-right:13px}header{padding-left:9px;padding-right:9px;gap:7px}header .nombre{font-size:20px}header .beta{display:none}.prov-pie{padding-left:12px;justify-content:space-between}.hero-fila{align-items:flex-start}img.lechuga{width:82px;height:90px}}
+.contenido{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:4px 3px 28px;margin:0 -3px;-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+.pie{flex:none;display:grid;gap:4px;padding-top:6px}
+h1{font-size:38px;font-weight:600;line-height:1.04;letter-spacing:-.045em;margin:0;text-wrap:balance;outline:0}p{margin:0;color:var(--mut)}a{color:inherit}
+:focus-visible{outline:3px solid #2f6bff;outline-offset:3px}h1:focus{outline:0}h1:focus-visible{outline:2px solid #2f6bff;outline-offset:4px;border-radius:4px}
+.sub{font-size:18px;font-weight:500;letter-spacing:-.018em;line-height:1.35;text-wrap:pretty}.paso-etiqueta{font:600 14px/1 Inter;color:var(--mut)}
+/* Bienvenida: el titular y el móvil de la portada, cortado por abajo. */
+[data-paso="bienvenida"] .contenido{overflow:hidden;gap:10px;text-align:center;padding-bottom:0;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent)}.movil{flex:1 1 0;min-height:0;overflow:hidden;margin-top:8px}
+.pant{width:286px;height:420px;margin:0 auto;border:3px solid #a9a59e;border-radius:44px;box-shadow:0 0 0 5px #050506 inset;background:linear-gradient(180deg,rgba(6,8,12,.5),rgba(6,8,12,.2) 60%,rgba(6,8,12,.35)),url(../foto/ciudad.webp) 60% 50%/cover;color:#fff;text-align:left;padding:32px 17px 0}
+.pant b{display:block;font-size:26px;font-weight:600;letter-spacing:-.04em;line-height:1.1}.pant>small{display:block;font-size:15px;font-weight:500;margin:4px 0 14px}
+.pant div{display:flex;align-items:center;gap:11px;height:60px;margin-top:8px;padding:0 10px;border:1px solid #2b2f36;border-radius:13px;background:rgba(20,23,28,.94)}.pant img{width:40px;height:40px;border-radius:9px;object-fit:cover;flex:none}.pant span{font-size:15px;font-weight:600;letter-spacing:-.015em;line-height:1.25}.pant span small{display:block;font-size:13px;font-weight:400;letter-spacing:0;color:#a4a9b1}
+.f{display:block;font-weight:600;font-size:15px}input{display:block;width:100%;margin-top:8px;font:500 18px/1.3 Inter,sans-serif;color:var(--ink);background:var(--white);border:1px solid #8b8c90;border-radius:14px;padding:13px 16px;min-height:56px}input::placeholder{color:#6f7177;font-weight:400}
+.ayuda{font-size:14.5px}.err{color:#a3221d;font-weight:600;font-size:14.5px;min-height:20px}
+.b{font:600 17px/1.2 Inter,sans-serif;letter-spacing:-.015em;min-height:54px;border:0;border-radius:99px;background:var(--ink);color:#fff;cursor:pointer;width:100%;padding:10px 20px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:10px}@media(hover:hover){.b:hover{background:#33353a}}
+.b.cla{background:var(--white);color:var(--ink);box-shadow:0 0 0 1px var(--lin) inset}@media(hover:hover){.b.cla:hover{background:var(--suave)}}.b .g{flex:none;width:28px;height:28px;padding:5px;border-radius:50%;background:#fff}
+.t{font:600 15px/1.2 Inter;min-height:44px;border:0;background:none;color:var(--mut);cursor:pointer}.t:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.puertas{gap:10px}.puertas .mas{display:flex;justify-content:center;gap:0 24px;flex-wrap:wrap}.puertas .mas a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:500;color:var(--mut);text-underline-offset:4px}
+.proveedores{display:grid;gap:10px}.prov{border-radius:20px;background:var(--white);box-shadow:0 0 0 1px var(--lin) inset}.prov.sel{box-shadow:0 0 0 2px var(--ink) inset}
+.prov-elegir{width:100%;min-height:70px;padding:14px 16px 4px;display:grid;grid-template-columns:44px 1fr 24px;gap:12px;align-items:center;text-align:left;border:0;border-radius:20px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.prov-icono{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--suave)}.prov-icono svg{width:25px;height:25px}
+.prov-txt{display:flex;flex-direction:column;gap:2px;min-width:0}.prov-txt b{font-size:18px;font-weight:600;letter-spacing:-.025em;line-height:1.2}.prov-txt small{font-size:14px;line-height:1.35;color:var(--mut)}
+.radio{width:24px;height:24px;border:1.5px solid #8b8c90;border-radius:50%;display:grid;place-items:center}.prov.sel .radio{background:var(--ink);border-color:var(--ink)}.prov.sel .radio:after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translateY(-1px)}
+.prov-pie{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 16px 4px 72px}.prov-estado{font-size:14px;color:var(--mut)}.prov.sel .prov-estado{color:var(--ink);font-weight:600}
+.prov-abrir{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}.prov-abrir:hover{text-decoration:underline;text-underline-offset:4px}
+.resumen{border-radius:20px;background:var(--white);box-shadow:0 0 0 1px var(--lin) inset;padding:4px 18px}.resumen ul{list-style:none;margin:0;padding:0}.resumen li{display:flex;align-items:center;gap:12px;min-height:64px}.resumen li+li{border-top:1px solid var(--lin)}
+.marca-paso{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font-size:13px;font-weight:700;flex:none}.marca-paso.neutro{background:var(--suave);color:var(--mut)}.resumen li div{display:flex;flex-direction:column}.resumen small{font-size:14px;color:var(--mut)}.resumen b{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.aviso-compartir{font-size:15px;color:var(--ink);font-weight:500;overflow-wrap:anywhere}.aviso-compartir input{font:14px ui-monospace,monospace;padding:10px 14px}
+@media(max-height:720px){main{gap:8px}h1{font-size:33px}.sub{font-size:16.5px}.b{min-height:48px}.puertas{gap:8px}.contenido{gap:10px}.prov-elegir{min-height:58px;padding-top:8px;padding-bottom:0}.prov:not(.sel) .prov-txt small{display:none}.proveedores{gap:8px}.movil{margin-top:2px}.pant{padding-top:16px}.pant b{font-size:21px}.pant>small{font-size:13.5px;margin:1px 0 8px}.pant div{height:45px;margin-top:5px}.pant img{width:34px;height:34px}.pant span{font-size:14.5px}.prov:not(.sel) .prov-pie{display:none}.prov:not(.sel) .prov-elegir{padding-bottom:8px}}
+@media(max-height:600px){.movil{display:none}[data-paso="bienvenida"] .contenido{justify-content:center;overflow-y:auto}[data-paso="ia"] .sub{display:none}[data-paso="bienvenida"] .contenido{-webkit-mask-image:none;mask-image:none}.resumen li{min-height:44px}.resumen li div{flex-direction:row;align-items:baseline;gap:8px}}
+@media(max-width:350px){main{padding-left:14px;padding-right:14px}header .beta{display:none}h1{font-size:30px}.prov-pie{padding-left:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <header><img class="logo" src="icono.svg" alt=""><span class="nombre">Scroll Builder</span><span class="beta">Beta</span><div class="lang" role="group" aria-label="Language / Idioma"><button type="button" data-l="en" lang="en" aria-pressed="false">EN</button><button type="button" data-l="es" lang="es" aria-pressed="false">ES</button></div></header>
@@ -54,30 +54,30 @@ h1{font:400 36px/1.03 Gloock,serif;letter-spacing:-.015em;margin:0;text-wrap:bal
 // código sin secretos; el fragmento `#pc=` de los enlaces a `/download/` nunca se envía en la petición HTTP.
 "use strict";
 const T={en:{
- s1:"All your agents. One place.",s1p:"Create your account in a minute and go straight into your Scroll Builder space. On your phone, with or without a computer.",
- chip1:"From your phone",chip2:"Claude, Gemini or Codex",chip3:"No AI keys here",google:"Sign up with Google",enter:"I have an account: log in",install:"Install on my computer",email:"Sign up with email",priv:"Privacy",paso2:"Step 1 of 3",paso3:"Step 2 of 3",paso4:"Step 3 of 3",
+ s1:"All your companies. Only the decisions.",s1p:"Claude does the work. The decisions come to you, in one feed.",
+ dia:"Good morning.",hoy:"3 decisions today.",d1:"Open a second shop?",n1:"Bakery",d2:"Raise summer prices?",n2:"Cabin rental",d3:"Take this sponsor?",n3:"Podcast",
+ google:"Sign up with Google",enter:"I have an account: log in",install:"Install on my computer",email:"Sign up with email",priv:"Privacy",paso2:"Step 1 of 3",paso3:"Step 2 of 3",paso4:"Step 3 of 3",
  s2:"What should we call you?",s2p:"This will be your username if you install Scroll Builder on a computer. It is not public.",user:"Username",ph:"ana",userh:"Lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",userbad:"Use lowercase letters, numbers, dots, underscores or dashes, starting with a letter or number.",
  s3:"Choose your AI provider",s3p:"We only save your preference. Connecting your account happens later, without pasting keys on this page.",
  pCl:"The full experience: code, tasks and questions with buttons.",pGe:"With Google. Not a direct agent connection in this beta.",pCo:"With ChatGPT. Chats and summaries in this beta.",choose:"Choose",chosen:"Selected",go:"Open",canSkip:"You can continue without choosing and decide inside the app.",
  s4:"Install it on your computer.",s4p:"Send yourself this link and open it on your computer. It carries what you chose here.",
- un:"Username",ai:"AI preference",noAi:"No preference yet",pr:"Projects",noPr:"None created",
- createEnter:"Not now: create my account",next:"Next",back:"Back",send:"Send link to my computer",sent:"Link copied. Open it on your computer.",sub:"Set up Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:",
- noPcTag:"With or without a PC"},
+ un:"Username",ai:"AI preference",noAi:"No preference yet",
+ createEnter:"Not now: create my account",next:"Next",back:"Back",send:"Send link to my computer",sent:"Link copied. Open it on your computer.",sub:"Set up Scroll Builder on your computer",body:"Open this on your computer:",nocopy:"Copy this link and open it on your computer:"},
 es:{
- s1:"Tus agentes. Un solo lugar.",s1p:"Crea tu cuenta en un minuto y entra directo en tu espacio de Scroll Builder. Desde el móvil, con PC o sin él.",
- chip1:"Desde tu móvil",chip2:"Claude, Gemini o Codex",chip3:"Sin claves aquí",google:"Registrarse con Google",enter:"Ya tengo cuenta: entrar",install:"Instalar en mi ordenador",email:"Registrarse con correo",priv:"Privacidad",paso2:"Paso 1 de 3",paso3:"Paso 2 de 3",paso4:"Paso 3 de 3",
+ s1:"Todas tus empresas. Solo las decisiones.",s1p:"Claude trabaja. Las decisiones te llegan a ti, en un solo feed.",
+ dia:"Buenos días.",hoy:"3 decisiones hoy.",d1:"¿Abrimos otra tienda?",n1:"Panadería",d2:"¿Subimos los precios?",n2:"Cabañas",d3:"¿Sí al patrocinio?",n3:"Pódcast",
+ google:"Registrarse con Google",enter:"Ya tengo cuenta: entrar",install:"Instalar en mi ordenador",email:"Registrarse con correo",priv:"Privacidad",paso2:"Paso 1 de 3",paso3:"Paso 2 de 3",paso4:"Paso 3 de 3",
  s2:"¿Cómo te llamamos?",s2p:"Será tu nombre de usuario si instalas Scroll Builder en un ordenador. No es público.",user:"Nombre de usuario",ph:"ana",userh:"Minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",userbad:"Usa minúsculas, números, puntos, guion bajo o guion, empezando por letra o número.",
  s3:"Elige tu proveedor de IA",s3p:"Solo guardamos tu preferencia. La conexión con tu cuenta se hace después, sin pegar claves en esta página.",
  pCl:"La experiencia completa: código, tareas y preguntas con botones.",pGe:"Con Google. En esta beta no es conexión directa del agente.",pCo:"Con ChatGPT. En esta beta: conversar y resumir.",choose:"Elegir",chosen:"Elegida",go:"Ir a",canSkip:"Puedes seguir sin elegir y decidirlo dentro de la app.",
  s4:"Instálalo en tu ordenador.",s4p:"Mándate este enlace y ábrelo en el ordenador. Lleva lo que has elegido aquí.",
- un:"Usuario",ai:"Preferencia de IA",noAi:"Sin preferencia todavía",pr:"Proyectos",noPr:"Ninguno creado",
- createEnter:"Ahora no: crear mi cuenta",next:"Siguiente",back:"Atrás",send:"Enviar enlace a mi ordenador",sent:"Enlace copiado. Ábrelo en tu ordenador.",sub:"Instala Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:",
- noPcTag:"Con o sin ordenador"}};
+ un:"Usuario",ai:"Preferencia de IA",noAi:"Sin preferencia todavía",
+ createEnter:"Ahora no: crear mi cuenta",next:"Siguiente",back:"Atrás",send:"Enviar enlace a mi ordenador",sent:"Enlace copiado. Ábrelo en tu ordenador.",sub:"Instala Scroll Builder en tu ordenador",body:"Abre esto en tu ordenador:",nocopy:"Copia este enlace y ábrelo en tu ordenador:"}};
 
 const PROVS=[
- {id:"claude",nombre:"Claude",color:"#d8ccf2",url:"https://claude.ai/"},
- {id:"gemini",nombre:"Gemini",color:"#cfe4f8",url:"https://gemini.google.com/"},
- {id:"codex",nombre:"Codex",color:"#d8efd0",url:"https://chatgpt.com/codex"},
+ {id:"claude",nombre:"Claude",url:"https://claude.ai/"},
+ {id:"gemini",nombre:"Gemini",url:"https://gemini.google.com/"},
+ {id:"codex",nombre:"Codex",url:"https://chatgpt.com/codex"},
 ];
 const meta=(n)=>document.querySelector(`meta[name="${n}"]`)?.content||"";
 const origenOk=(v)=>{try{const u=new URL(String(v)),s=String(v).replace(/\/+$/,"");return u.protocol==="https:"&&u.origin===s?s:""}catch{return ""}};
@@ -114,22 +114,20 @@ function piePrimario(t,texto,atributos={}){return e("div",{class:"pie"},e("butto
 function formPantalla(id,contenido,pie,alEnviar,extra={}){const f=e("form",{class:"pantalla","data-paso":id,novalidate:"",...extra},e("div",{class:"contenido"},...contenido),pie);f.onsubmit=(ev)=>{ev.preventDefault();alEnviar()};return f}
 
 function iconoProv(id){
- const NS="http://www.w3.org/2000/svg",p=PROVS.find(x=>x.id===id),s=document.createElementNS(NS,"svg"),cam=document.createElementNS(NS,"path");
+ const NS="http://www.w3.org/2000/svg",s=document.createElementNS(NS,"svg"),cam=document.createElementNS(NS,"path");
  s.setAttribute("viewBox","0 0 24 24");s.setAttribute("aria-hidden","true");
  const d=id==="claude"?"M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4":id==="gemini"?"M12 2.5c.8 5.2 2.9 7.5 8 8-5.1.5-7.2 2.8-8 8-.8-5.2-2.9-7.5-8-8 5.1-.5 7.2-2.8 8-8z":"M5 7l5 5-5 5M12.5 17H19";
  cam.setAttribute("d",d);cam.setAttribute("fill",id==="gemini"?"currentColor":"none");cam.setAttribute("stroke","currentColor");cam.setAttribute("stroke-width",id==="claude"?"1.7":"1.8");cam.setAttribute("stroke-linecap","round");cam.setAttribute("stroke-linejoin","round");s.append(cam);
- const caja=e("span",{class:"prov-icono","aria-hidden":"true"},s);caja.style.background=p.color;return caja;
+ const caja=e("span",{class:"prov-icono","aria-hidden":"true"},s);return caja;
 }
 
 const P=[
  // 1. Marca y las tres puertas. Registrarse no pide nada antes: Google (o el correo) y dentro.
  t=>e("section",{class:"pantalla","data-paso":"bienvenida"},
   e("div",{class:"contenido"},
-   e("div",{class:"hero-marca"},
-    e("div",{class:"hero-top"},e("span",{class:"cinta"},t.chip1),e("span",{class:"ayuda"},t.noPcTag)),
-    e("h1",{tabindex:"-1"},t.s1),
-    e("div",{class:"hero-fila"},e("p",{class:"sub"},t.s1p),e("img",{class:"lechuga",src:"lechuga.svg",alt:""})),
-    e("ul",{class:"valores","aria-label":"Scroll Builder"},e("li",{},t.chip2),e("li",{},t.chip3)))),
+   e("h1",{tabindex:"-1"},t.s1),e("p",{class:"sub"},t.s1p),
+   e("div",{class:"movil","aria-hidden":"true"},e("div",{class:"pant"},e("b",{},t.dia),e("small",{},t.hoy),
+    ...[["pan",t.d1,t.n1],["cabana",t.d2,t.n2],["podcast",t.d3,t.n3]].map(([foto,d,n])=>e("div",{},e("img",{src:`../foto/${foto}.webp`,alt:""}),e("span",{},d,e("small",{},n))))))),
   e("div",{class:"pie puertas"},
    e("a",{class:"b","data-principal":"1","data-puerta":"google",href:puerta("/oauth/google")},logoGoogle(),t.google),
    e("a",{class:"b cla","data-puerta":"entrar",href:puerta("/entrar")},t.enter),
