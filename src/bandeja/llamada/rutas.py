@@ -129,10 +129,14 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             [{"id": p.id, "nombre": p.nombre} for p in lista if p.en_tarjeta and p.disponible()]
         )
 
-    def permitido(proveedor: str) -> bool:
-        """¿Siguen la clave y el sí? Se lee del disco cada vez: se retira desde cualquier sitio."""
+    def permitido(proveedor: str, huella: str | None = None) -> bool:
+        """¿Siguen la clave y el sí? Se lee del disco cada vez: se retira desde cualquier sitio.
+        `huella` (`claveId`) es la de la clave con la que se abrió la llamada: otra ya no vale."""
         integ = integraciones()
-        return bool(integ.proveedor(proveedor).get("clave")) and bool(integ.consentido(proveedor))
+        conf = integ.proveedor(proveedor)
+        if huella is not None and str(conf.get("claveId") or "") != huella:
+            return False
+        return bool(conf.get("clave")) and bool(integ.consentido(proveedor))
 
     @protegido(False)
     async def live_permiso(request: Request) -> Response:
@@ -146,7 +150,8 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         }.get(modelo)
         if proveedor is None:
             raise ValueError("modelo debe ser gemini, qwen u openrouter")
-        vigente = await asyncio.to_thread(permitido, proveedor)
+        huella = request.query_params.get("huella")
+        vigente = await asyncio.to_thread(permitido, proveedor, huella)
         return JSONResponse({"vigente": vigente}, headers={"Cache-Control": "no-store"})
 
     @protegido(True)
@@ -166,7 +171,9 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             raise ValueError("modelo debe ser gemini, qwen u openrouter")
         proveedor, nombre, motores = opciones[modelo]
         integ = integraciones()
-        clave = integ.proveedor(proveedor).get("clave")
+        conf = integ.proveedor(proveedor)
+        clave = conf.get("clave")
+        huella = str(conf.get("claveId") or "")
         if not clave:
             raise ErrorHttp(
                 409,
@@ -231,7 +238,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
                 llamada=llamada,
                 sesion=sesion or None,
                 consentido=consentido,
-                sigue=lambda: permitido("gemini"),
+                sigue=lambda: permitido("gemini", huella),
                 **entorno,
             )
         except SinConsentimiento as exc:
@@ -242,26 +249,28 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             ) from exc
         except ErrorGoogle as exc:
             raise ErrorHttp(502, {"error": "google", "detalle": str(exc)[:300]}) from exc
-        return JSONResponse({**datos, "usuario": _quien()})
+        return JSONResponse({**datos, "usuario": _quien(), "huella": huella})
 
     async def live_qwen_ws(ws: WebSocket) -> None:
         """El puente con Qwen Omni Realtime. El ticket de un solo uso lo emitió `live_token` con
         el login; la clave de DashScope no sale del núcleo."""
         cfg_setup = llamada_qwen.canjear_ticket(ws.query_params.get("ticket") or "")
         integ = integraciones()
-        clave = integ.proveedor("qwen").get("clave")
+        conf = integ.proveedor("qwen")
+        clave, huella = conf.get("clave"), str(conf.get("claveId") or "")
         # El sí se puede retirar entre el ticket y la conexión, o durante la llamada.
         if cfg_setup is None or not clave or not integ.consentido("qwen"):
             await ws.close(code=4401)
             return
         await ws.accept()
-        await llamada_qwen.puente(ws, cfg_setup, str(clave), vigente=lambda: permitido("qwen"))
+        await llamada_qwen.puente(ws, cfg_setup, str(clave), vigente=lambda: permitido("qwen", huella))
 
     async def live_openrouter_ws(ws: WebSocket) -> None:
         """El puente con OpenRouter en directo, con el ticket de un solo uso de `live_token`."""
         dado = llamada_openrouter.canjear_ticket(ws.query_params.get("ticket") or "")
         integ = integraciones()
-        clave = integ.proveedor(llamada_openrouter.INTEGRACION).get("clave")
+        conf = integ.proveedor(llamada_openrouter.INTEGRACION)
+        clave, huella = conf.get("clave"), str(conf.get("claveId") or "")
         if dado is None or not clave or not integ.consentido(llamada_openrouter.INTEGRACION):
             await ws.close(code=4401)
             return
@@ -277,7 +286,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             str(clave),
             modelo=dado["modelo"],
             al_coste=al_coste,
-            vigente=lambda: permitido(llamada_openrouter.INTEGRACION),
+            vigente=lambda: permitido(llamada_openrouter.INTEGRACION, huella),
         )
 
     @protegido(True)
