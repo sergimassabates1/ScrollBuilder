@@ -583,6 +583,7 @@
       fallaEntrada("");
       S.csrf = yo.csrf;
       comprobarVersion(yo, true);
+      pintarSinArrancar(yo.sinArrancar);
       S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
       S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
       S.codexPorDefecto = !!yo.codexPorDefecto;
@@ -5181,7 +5182,39 @@
     }
     pintarAvisoVersion(yo);
   }
-  function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => comprobarVersion(yo, false)).catch(() => null); }
+  function revisarVersion() { if (S.dentro && !document.hidden) api(`/api/yo?desde=${encodeURIComponent(WEB)}`).then((yo) => { comprobarVersion(yo, false); pintarSinArrancar(yo.sinArrancar); }).catch(() => null); }
+  // Un encargo por voz que se cortó antes de llegar a un agente: un solo aviso, de uno en uno.
+  let avisoEncargo = null;
+  function pintarSinArrancar(lista) {
+    const [primero, ...resto] = Array.isArray(lista) ? lista : [];
+    if (!primero) { if (avisoEncargo) avisoEncargo.remove(); avisoEncargo = null; return; }
+    if (avisoEncargo && avisoEncargo.dataset.de === `${primero.id} ${resto.length}`) return; // no se repinta bajo el dedo
+    if (!avisoEncargo) { avisoEncargo = h("div", { class: "encargo-aviso", role: "status" }); document.body.append(avisoEncargo); }
+    avisoEncargo.dataset.de = `${primero.id} ${resto.length}`;
+    const fallo = h("small", { hidden: true }, "No se pudo. Inténtalo otra vez.");
+    const hacer = async (que) => {
+      for (const b of botones) b.disabled = true;
+      fallo.hidden = true;
+      try {
+        await api(`/api/encargos/${encodeURIComponent(primero.id)}/${que}`, { metodo: "POST" });
+        pintarSinArrancar(resto);
+      } catch (e) {
+        for (const b of botones) b.disabled = false;
+        fallo.hidden = false;
+      }
+    };
+    const botones = [
+      h("button", { class: "btn pri sm", type: "button", onclick: () => hacer("lanzar") }, "Lanzarlo"),
+      h("button", { class: "btn sm vn-x", type: "button", "aria-label": "Descartar el aviso", onclick: () => hacer("descartar") }, "×"),
+    ];
+    avisoEncargo.replaceChildren(
+      h("span", { class: "vn-t" },
+        h("b", {}, "Tu encargo no llegó a empezar"),
+        h("small", {}, primero.titulo),
+        resto.length ? h("small", {}, /*tr*/`Y ${resto.length} más`) : null,
+        fallo),
+      ...botones);
+  }
   RELOJ.cada("version", 60 * 1000, revisarVersion);
   window.addEventListener("focus", revisarVersion);
 

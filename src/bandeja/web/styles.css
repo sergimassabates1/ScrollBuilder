@@ -861,16 +861,19 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 .c-mas{display:block;width:100%;padding:12px;font-size:var(--letra-1);color:var(--muted);text-align:center}
 .c-mas:hover{color:var(--text)}
 .c-ses-snip{font-size:var(--letra-1);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:2px}
-.version-nueva{position:fixed;width:max-content;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--accent);border-radius:var(--radio-control);box-shadow:var(--shadow);padding:10px 12px 10px 14px;font-size:var(--letra-2);max-width:calc(100vw - 24px)}
+.version-nueva,.encargo-aviso{position:fixed;width:max-content;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--accent);border-radius:var(--radio-control);box-shadow:var(--shadow);padding:10px 12px 10px 14px;font-size:var(--letra-2);max-width:calc(100vw - 24px)}
 .version-nueva{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .version-nueva.moviendo{cursor:grabbing}
 .version-nueva.soltando{transition:translate .2s ease-out,opacity .2s}
-.version-nueva .vn-x{font-size:var(--letra-4);line-height:1;min-width:32px;min-height:32px;justify-content:center;flex:none}
+.version-nueva .vn-x,.encargo-aviso .vn-x{font-size:var(--letra-4);line-height:1;min-width:32px;min-height:32px;justify-content:center;flex:none}
 @media (prefers-reduced-motion:reduce){.version-nueva.soltando{transition:none}}
-.version-nueva .vn-t{display:flex;flex-direction:column;gap:2px;min-width:0}
-.version-nueva .vn-t small{color:var(--muted);font-size:var(--letra-1);overflow-wrap:anywhere}
+.version-nueva .vn-t,.encargo-aviso .vn-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.version-nueva .vn-t small,.encargo-aviso .vn-t small{color:var(--muted);font-size:var(--letra-1);overflow-wrap:anywhere}
 /* en el móvil, justo bajo la cabecera: abajo tapaba los botones de dictado y envío */
-@media (max-width:760px){.version-nueva{bottom:auto;top:calc(56px + env(safe-area-inset-top,0px))}}
+@media (max-width:760px){.version-nueva,.encargo-aviso{bottom:auto;top:calc(56px + env(safe-area-inset-top,0px))}}
+/* con el aviso de versión puesto, este se aparta para no taparlo */
+body:has(>.version-nueva)>.encargo-aviso{translate:0 -96px}
+@media (max-width:760px){body:has(>.version-nueva)>.encargo-aviso{translate:0 96px}}
 @media (max-width:760px){
 .c-buscar{font-size:var(--letra-3)}
 }
