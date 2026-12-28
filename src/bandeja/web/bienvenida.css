@@ -75,6 +75,13 @@ a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-proyecto small,.bv-proyecto .bv-p-dato{font-size:var(--letra-1);color:var(--muted)}
 .bv-proyecto small{font-family:var(--mono)}
 .bv-proyecto .bv-p-dato{flex:none}
+/* Las carpetas: pulsar la fila la elige; «Ver dentro», aparte. */
+.bv-dos{display:flex;align-items:center}
+.bv-fila-carpeta{flex:1;min-width:0;justify-content:flex-start}
+.bv-fila-carpeta .bv-icono{display:grid}
+.bv-dentro{flex:none;margin-right:var(--e2);white-space:nowrap}
+.bv-lugar{display:flex;align-items:center;gap:var(--e2)}
+.bv-lugar .bv-camino{flex:1;min-width:0}
 /* La lista paginada no cambia de alto: filas fijas y hueco para cinco, haya las que haya. */
 .bv-lista{display:flex;flex-direction:column;gap:var(--e2)}
 .bv-lista .bv-proyecto{height:60px}
@@ -155,6 +162,10 @@ img.bv-logo{border:1px solid var(--line)}
   .bv-hallado{min-height:60px}
   .bv-logo,.bv-cuerpo>.bv-logo{width:96px;height:96px}
   .bv-proyectos>.bv-sub+*{margin-top:var(--e1)}
+  /* Las carpetas van en una línea: filas más bajas para que la pantalla quepa entera. */
+  .bv-lista .bv-fila-carpeta{height:48px;min-height:48px;padding-top:var(--e1);padding-bottom:var(--e1)}
+  .bv-fila-carpeta .bv-icono{width:var(--e5);height:var(--e5)}
+  .bv-hoja:has(.bv-fila-carpeta){min-height:246px}
   .bv-pie{padding-top:var(--e2);gap:0}
 }
 

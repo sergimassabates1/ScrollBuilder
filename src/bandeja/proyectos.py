@@ -20,6 +20,7 @@ import threading
 import time
 import tomllib
 import unicodedata
+from collections.abc import Iterator
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -41,6 +42,8 @@ PROFUNDIDAD_MAX = 4
 CANDIDATOS_MAX = 30
 TIEMPO_MAX_S = 2.0
 NOMBRE_MAX = 60
+# Las carpetas que enseña la bienvenida de una vez; las demás, escribiendo la ruta.
+CARPETAS_MAX = 300
 # `casa` es la carpeta personal en la pestaña Terminal.
 IDS_RESERVADOS = frozenset({"casa"})
 _SALTAR = frozenset(
@@ -95,11 +98,12 @@ def _casa_patron(ruta: tuple[str, ...], patron: tuple[str, ...]) -> bool:
     return bool(ruta) and fnmatchcase(ruta[0], patron[0]) and _casa_patron(ruta[1:], patron[1:])
 
 
-def _protegida(cfg: Config, real: Path) -> bool:
+def _protegida(cfg: Config, real: Path, *, contiene: bool = True) -> bool:
     """¿Cae la carpeta en las `rutas_protegidas`? Sí si ella (o una que la contiene) casa con el
     patrón, o si dentro tiene una carpeta protegida entera y sin comodines (`~/x/y/**`). Un fichero
     o un patrón con comodines por el medio no cierran las carpetas de encima: su regla `deny`
-    sigue valiendo dentro del proyecto."""
+    sigue valiendo dentro del proyecto. Con `contiene=False`, solo si la protegida es ella (o una
+    que la contiene): por dentro de una carpeta que guarda otra protegida sí se puede mirar."""
     for patron in cfg.rutas_protegidas:
         if patron.startswith("//"):  # sintaxis de permisos: `//ruta` es absoluta
             patron = patron[1:]
@@ -115,7 +119,10 @@ def _protegida(cfg: Config, real: Path) -> bool:
         partes = _partes(real)
         if any(_casa_patron(partes[:i], completo) for i in range(1, len(partes) + 1)):
             return True
-        if base is None or base == Path(base.anchor):
+        if not contiene or base is None or base == Path(base.anchor):
+            # `~/x/**` protege también `~/x`, se mire como se mire.
+            if base is not None and resto and all(t == "**" for t in resto) and real == base:
+                return True
             continue
         entera = bool(resto) and all(t in ("*", "**") for t in resto)
         # La carpeta protegida en sí (`~/x/**` protege también `~/x`) y las que la contienen.
@@ -208,6 +215,121 @@ def validar_ruta(cfg: Config, texto: str, config_ruta: Path | None = None) -> Pa
         if _partes(_resolver(s.repo)) == _partes(real):
             raise YaAnadida(i18n.t("Esa carpeta ya está añadida como «{0}».").format(s.name), sid)
     return real
+
+
+def _se_puede_mirar(cfg: Config, real: Path, casa: Path, config_ruta: Path | None) -> bool:
+    """¿Se enseña esta carpeta y lo que tiene dentro? Solo dentro de la carpeta personal, y nunca
+    las ocultas, las protegidas, las de la bandeja ni la del plugin de las sesiones."""
+    if not _dentro(real, casa):
+        return False
+    partes = _partes(real)[len(casa.parts) :]
+    if partes and (any(p.startswith(".") for p in partes) or partes[0] == _partes("Library")[0]):
+        return False
+    if any(_raro(c) for c in str(real)) or _protegida(cfg, real, contiene=False):
+        return False
+    carpetas = _de_la_bandeja(cfg, config_ruta)[0]
+    if cfg.plugin_dir is not None:
+        carpetas = [*carpetas, _resolver(cfg.plugin_dir)]
+    return not any(_dentro(real, c) for c in carpetas)
+
+
+def _para_mirar(cfg: Config, texto: str | None, config_ruta: Path | None) -> tuple[Path, Path]:
+    """`(carpeta real, personal)` de la carpeta que se quiere ver; sin `texto`, la personal."""
+    casa = _resolver(Path.home())
+    try:
+        real = Path(texto).expanduser().resolve(strict=True) if texto else casa
+        if real.is_dir() and _se_puede_mirar(cfg, real, casa, config_ruta):
+            return real, casa
+    except (OSError, RuntimeError, ValueError):
+        pass
+    raise ValueError(i18n.t("No puedo abrir esa carpeta. Revisa la ruta y sus permisos."))
+
+
+def _subcarpetas(carpeta: Path) -> Iterator[Path]:
+    """Las carpetas visibles de dentro, sin seguir enlaces."""
+    try:
+        with os.scandir(carpeta) as entradas:
+            for e in entradas:
+                if e.name.startswith(".") or e.name in _SALTAR:
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    yield Path(e.path)
+    except OSError:
+        return
+
+
+def ficha(cfg: Config, real: Path, config_ruta: Path | None = None) -> dict[str, Any]:
+    """Lo que la pantalla necesita de una carpeta; `elegible` si se puede añadir o ya está."""
+    casa = _resolver(Path.home())
+    scope, elegible = None, True
+    try:
+        validar_ruta(cfg, str(real), config_ruta)
+    except YaAnadida as e:
+        scope = e.scope
+    except ValueError:
+        elegible = False
+    return {
+        "nombre": real.name,
+        "ruta": str(real),
+        "corta": corta(real, casa),
+        "elegible": elegible,
+        "scope": scope,
+    }
+
+
+def listar(cfg: Config, texto: str | None, config_ruta: Path | None = None) -> dict[str, Any]:
+    """Una carpeta y las que tiene dentro, para elegir pulsando. Solo nombres: no abre ficheros."""
+    real, casa = _para_mirar(cfg, texto, config_ruta)
+    hijas = sorted(_subcarpetas(real), key=lambda p: p.name.casefold())
+    visibles = [p for p in hijas if _se_puede_mirar(cfg, p, casa, config_ruta)]
+    return {
+        **ficha(cfg, real, config_ruta),
+        "arriba": None if real == casa else str(real.parent),
+        "carpetas": [
+            {**ficha(cfg, p, config_ruta), "dentro": next(_subcarpetas(p), None) is not None}
+            for p in visibles[:CARPETAS_MAX]
+        ],
+        "hay_mas": len(visibles) > CARPETAS_MAX,
+    }
+
+
+def crear_carpeta(
+    cfg: Config, madre: str | None, nombre: str, config_ruta: Path | None = None
+) -> Path:
+    """Crea una carpeta vacía para un proyecto nuevo dentro de `madre` (o de la personal)."""
+    real, _ = _para_mirar(cfg, madre, config_ruta)
+    nombre = " ".join(nombre.split())
+    if not nombre:
+        raise ValueError(i18n.t("Ponle un nombre a la carpeta."))
+    if (
+        nombre.startswith((".", "~"))
+        or len(nombre) > NOMBRE_MAX
+        or {"/", "\\"} & set(nombre)
+        or _COMODINES & set(nombre)
+        or any(_raro(c) for c in nombre)
+    ):
+        raise ValueError(
+            i18n.t(
+                "Ese nombre no vale. Usa letras, números y espacios, sin / ni punto al principio."
+            )
+        )
+    nueva = real / nombre
+    # Antes de crear: en un sitio protegido no se deja ni la carpeta vacía.
+    if _protegida(cfg, nueva):
+        raise ValueError(i18n.t("Esa carpeta está protegida en tu configuración. Elige otra."))
+    try:
+        nueva.mkdir()
+    except FileExistsError:
+        raise ValueError(
+            i18n.t("Ya hay algo con ese nombre. Elígelo en la lista o usa otro nombre.")
+        ) from None
+    except (OSError, UnicodeEncodeError):
+        raise ValueError(i18n.t("No pude crear la carpeta. Prueba con otro nombre.")) from None
+    try:
+        return validar_ruta(cfg, str(nueva), config_ruta)
+    except ValueError:
+        nueva.rmdir()
+        raise
 
 
 def corta(ruta: Path, casa: Path) -> str:
