@@ -1,6 +1,7 @@
 // Primer uso: la caja «Empieza por aquí», añadir un proyecto y conversar en él.
 // Uso: node primer_uso_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho> <otra carpeta>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, otra] = process.argv.slice(3);
 
 (async () => {
@@ -79,7 +80,7 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   await p.waitForSelector(".proy-dlg", { state: "detached" });
   await (await buscada).finished();
   await p.waitForTimeout(300);
-  await p.unroute("**/api/proyectos/candidatos", lenta);
+  await quitar(p, "**/api/proyectos/candidatos", lenta);
   out.foco = await p.evaluate(() => document.activeElement.className);
 
   await ir("cartas");

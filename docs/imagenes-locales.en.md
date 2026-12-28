@@ -96,7 +96,7 @@ These are the messages Scroll Builder shows:
 
 | Message | What to do |
 |---|---|
-| No image server is listening on `…` | Start `sd-server` or fix the address in Integrations |
+| No image server is listening at `…` | Start `sd-server` or fix the address in Integrations |
 | The image server has no model loaded | Start it with `--diffusion-model` or choose the model on its web page |
 | The image server answered `<code>: …` | Whatever the server says. If you ask for reference images and it does not have `/v1/images/edits`, this message appears |
-| The image server at `…` did not answer in 15 min | Check its window: it may still be generating, or the model may not fit on your GPU. Use a more compressed one |
+| The image server at `…` didn't answer within 15 min | Check its window: it may still be generating, or the model may not fit on your GPU. Use a more compressed one |

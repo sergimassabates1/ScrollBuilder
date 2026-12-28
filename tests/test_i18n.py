@@ -302,6 +302,17 @@ def test_unir_no_pierde_textos_ni_elige_por_nadie() -> None:
     assert chocan == ["choca"]
 
 
+def test_la_lista_de_pendientes_no_guarda_textos_ya_traducidos_o_borrados() -> None:
+    """Una huella que sobra dejaría volver ese texto sin inglés."""
+    ahora = pendientes.sin_traducir()
+    sobran = {
+        f: s
+        for f, huellas in pendientes.leer().items()
+        if (s := set(huellas) - {pendientes.huella(x) for x in ahora.get(f, [])})
+    }
+    assert not sobran, f"uv run python -m bandeja.i18n.pendientes: {sobran}"
+
+
 def test_lo_bilingue_de_las_guardas_exige_las_dos_versiones() -> None:
     """Las guardas llevan los dos idiomas en el código: se reconocen solo si están los dos."""
     completo = """

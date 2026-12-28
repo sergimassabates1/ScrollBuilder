@@ -51,8 +51,8 @@ It is not on by default and needs your key for a voice provider, which charges f
 4. On the **Feed**, choose the provider in the selector next to **“Call”** (Gemini comes by default) and press
    **“Call”** (or start it from a conversation). On a phone, HTTPS is required.
 
-Without the box, nothing is sent. If you remove it or delete the key, the call in progress is cut off within a
-few seconds. What leaves your computer and what each provider does with it:
+Without the box, nothing is sent. If you remove it, or delete or change the key, the call in progress stops
+sending within a few seconds and is cut off. What leaves your computer and what each provider does with it:
 [privacy](privacidad.en.md#voice-call). By voice you can hand over work and answer or dismiss Feed questions;
 permissions, images, rules, goals and anything legal or irreversible you decide on screen.
 

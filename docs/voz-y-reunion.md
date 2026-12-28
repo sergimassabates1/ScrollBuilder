@@ -51,8 +51,8 @@ No viene encendida y necesita tu clave de un proveedor de voz, que cobra él.
 4. En el **Feed**, elige el proveedor en el selector junto a **«Llamar»** (sale Gemini de serie) y pulsa
    **«Llamar»** (o hazlo desde una conversación). Con el móvil hace falta HTTPS.
 
-Sin la casilla no se envía nada. Si la quitas o borras la clave, la llamada en marcha se corta en unos
-segundos. Qué sale de tu equipo y qué hace con ello cada proveedor:
+Sin la casilla no se envía nada. Si la quitas, o borras o cambias la clave, la llamada en marcha deja de
+enviar en unos segundos y se corta. Qué sale de tu equipo y qué hace con ello cada proveedor:
 [privacidad](privacidad.md#llamada-de-voz). Por voz puedes encargar trabajo y contestar o descartar
 preguntas del Feed; los permisos, las imágenes, las reglas, los objetivos y lo legal o irreversible
 los decides en pantalla.

@@ -126,7 +126,7 @@ exactly when you install, `init` keeps 8790 and that app will not be able to sta
 computer, be careful with access from outside: turning on Tailscale publishes on port 443 without checking whether something was already there, and turning it off turns that off too.
 When uninstalling, only the Tailscale entries that point to the port written in your `config.toml` are turned off; if that
 file cannot be read, nothing is turned off and it says so. If the server of another person or of another installation
-answers on your port, it does not give the green light: it says “there is another server on the port” and shows
+answers on your port, it does not give the green light: it says “another server is using port …” and shows
 who is listening. `scrollbuilder doctor --informe` prints the same without personal paths, users, emails,
 tokens or computer name, to paste into an issue.
 

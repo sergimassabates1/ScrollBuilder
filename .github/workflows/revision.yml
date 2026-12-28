@@ -1,0 +1,63 @@
+# Marca `revision` de cada PR. El commit nuevo nace «pendiente» y solo pasa a verde cuando quien es
+# dueño del repo comenta el veredicto con el commit revisado, en una de estas dos formas:
+#   APROBADO (revisión independiente, commit <sha>)
+#   APROBADO <sha>
+# Con punto final o sin él. <sha> es el completo (40 caracteres); menos de 9 no vale.
+# Un `CAMBIOS SOLICITADOS` posterior devuelve el commit a «pendiente».
+# No baja ni ejecuta código del PR. Los dos sucesos usan este fichero tal como está en `main`.
+name: Review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+jobs:
+  # El estado existe desde el principio: si un PR trae un trabajo llamado `revision`, GitHub exige
+  # que pasen los dos, y este sigue pendiente. Nunca añadir aquí un checkout.
+  sin-marca:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    steps:
+      - name: dejar el commit pendiente de revisión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
+            -f state=pending -f context=revision -f description="Falta la revisión" >/dev/null
+
+  marca:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      github.event.comment.author_association == 'OWNER' &&
+      (startsWith(github.event.comment.body, 'APROBADO ') ||
+       startsWith(github.event.comment.body, 'CAMBIOS SOLICITADOS'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: marcar o desmarcar el commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.comment.body }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          linea="${BODY%%$'\n'*}"
+          linea="${linea%$'\r'}"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" -q .head.sha)"
+          if [[ "$linea" == 'CAMBIOS SOLICITADOS'* ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$head" \
+              -f state=pending -f context=revision -f description="Cambios solicitados" >/dev/null
+            exit 0
+          fi
+          forma='^APROBADO( \([^()]*commit ([0-9a-f]{9,40})\)| ([0-9a-f]{9,40}))\.?[[:space:]]*$'
+          [[ "$linea" =~ $forma ]] || { echo "falta el sha (9 caracteres o más)"; exit 1; }
+          sha="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+          [[ "$head" == "$sha"* ]] || { echo "el PR está en $head, no en $sha"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$head" \
+            -f state=success -f context=revision -f description="APROBADO por el revisor" >/dev/null

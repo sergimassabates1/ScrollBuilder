@@ -126,10 +126,10 @@ Code: `src/bandeja/telemetria.py` (the closed list is `EVENTOS`); tests:
 None of this is telemetry: **we do not receive it**. The call only exists if you put **your key** for a provider
 (Gemini Live, Qwen Omni or OpenRouter) in **Integrations** and tick, for each one, the yes box next to the key.
 Without that yes it does not connect. You can remove it, or delete the key, at any time and from any tab or
-device: there are no more calls and the one in progress is cut off. With Qwen and OpenRouter, which go through
+device: there are no more calls and the one in progress is cut off. Changing the key cuts it too. With Qwen and OpenRouter, which go through
 your computer, nothing else leaves and it closes in under 1 s. With Gemini the page talks directly to Google: it
 checks with your computer every second and hangs up in 1 or 2 s; if it cannot check, it stops sending at 4 s
-and hangs up in 7 s at most. What has already been sent is handled by the provider under its terms (table below).
+and then hangs up. What has already been sent is handled by the provider under its terms (table below).
 
 **What is sent to the provider when you call**, from your computer and with your key: your voice and everything
 the microphone picks up (also that of anyone speaking nearby: tell them beforehand), what you say and what it

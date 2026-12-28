@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from bandeja import atascos, ciclo, i18n
+from bandeja import atascos, ciclo, directivas, i18n
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Doc, Store, VersionConflict
 from bandeja.tareas import estado, instante_o_none
@@ -194,6 +194,17 @@ def _resumen(sid: str | None, reglas: Reglas) -> str:
     if sid:
         return i18n.t(reglas.textos.se_reanuda_en).format(sid)
     return i18n.t(reglas.textos.se_reanuda_a_mano)
+
+
+def motivo_de(pausa: Mapping[str, Any]) -> str:
+    """El motivo de una pausa en el idioma de la app. El de un veto o un objetivo parado lleva
+    nombres dentro y se rehace de su `porQue`; si ya no es el de ese `porQue` (la persona pausó
+    encima), manda `motivo`."""
+    motivo = str(pausa.get("motivo") or "")
+    causa = pausa.get("porQue")
+    if causa and directivas.decir(causa, str) == motivo:
+        return directivas.decir(causa)
+    return i18n.t(motivo)
 
 
 async def pausar(
