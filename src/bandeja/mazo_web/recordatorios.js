@@ -53,9 +53,7 @@
       const p = c.dato.pregunta;
       const filas = p.options.map((o, k) => {
         const rec = o === p.recommended;
-        const b = h("button", { class: `cj-op${rec ? " rec" : ""}`, type: "button", "data-resp": "o" + k },
-          h("span", { class: "cj-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)),
-          h("span", { class: "cj-op-t" }, h("b", {}, o), rec ? h("span", { class: "cj-rec" }, "Recomendada") : null));
+        const b = window.SBPIEZAS.opcion({ letra: String.fromCharCode(65 + k), label: o, rec, attrs: { "data-resp": "o" + k } });
         b.addEventListener("click", () => ctx.responder(J, c, { id: "decidir", eleccion: o }, b));
         return b;
       });

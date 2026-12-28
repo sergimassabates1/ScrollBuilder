@@ -1,0 +1,79 @@
+"""La foto de los objetivos que acompaña a una pregunta sobre ellos: cómo quedan y qué cambió."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from bandeja import objetivos_cambiar, objetivos_foto
+from bandeja.store import Store
+
+HOY = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
+
+
+def _cambiar(store: Store, gid: str, dias: int, **cambios: Any) -> None:
+    doc = store.get("goals", gid)
+    objetivos_cambiar.cambiar(
+        store,
+        gid,
+        cambios,
+        by="yo",
+        motivo="prueba",
+        origen="persona",
+        ahora=HOY - timedelta(days=dias),
+        if_version=doc["version"] if doc else None,
+    )
+
+
+def _semana(store: Store, gid: str, dias: int, **extra: Any) -> None:
+    _cambiar(store, gid, dias, scope="web", title=gid, horizon="semana", **extra)
+
+
+def test_cada_objetivo_dice_como_queda_y_lo_que_le_paso_esta_semana(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for gid in ("igual", "hecho", "fecha", "quitado", "antiguo"):
+        _semana(store, gid, 30, due="2026-03-05")
+    _semana(store, "reciente", 1)
+    _semana(store, "idea", 1, status="propuesto")
+    _cambiar(store, "hecho", 2, status="logrado")
+    _cambiar(store, "fecha", 2, due="2026-03-20")
+    _cambiar(store, "quitado", 2, status="abandonado")
+    _cambiar(store, "antiguo", 20, status="logrado")  # hace más de una semana: ya no es noticia
+    for tid, estado in (("T-1", "done"), ("T-2", "frontier")):
+        tarea = {"title": tid, "scope": "web", "status": estado, "goal": "igual"}
+        store.set("tasks", tid, tarea, None)
+
+    foto = objetivos_foto.foto(store, HOY, {"web": "Tienda"})
+    assert foto is not None
+    [p] = foto["proyectos"]
+    metas = {m["id"]: m for m in p["metas"]}
+    assert p["nombre"] == "Tienda"
+    assert {i: m["cambio"] for i, m in metas.items()} == {
+        "igual": None,
+        "hecho": "logrado",
+        "fecha": "fecha",
+        "quitado": "fuera",
+        "reciente": "nuevo",
+        "idea": "propuesto",
+    }
+    assert (metas["igual"]["hechas"], metas["igual"]["total"]) == (1, 2)
+    assert metas["igual"]["vencido"] and not metas["fecha"]["vencido"]
+
+
+def test_solo_los_proyectos_en_foco_y_el_de_la_pregunta_delante(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for scope, hz in (("a", "semana"), ("b", "mes"), ("c", "semana")):
+        _cambiar(store, f"g-{scope}", 1, scope=scope, title=scope, horizon=hz)
+    store.set("config", "main", {"focus": ["a", "b"]}, None)
+    foto = objetivos_foto.foto(store, HOY, {}, primero="b")
+    assert foto is not None
+    assert [p["id"] for p in foto["proyectos"]] == ["b", "a"]  # «b» solo tiene objetivos de mes
+
+
+def test_solo_la_lleva_la_pregunta_que_la_pide(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    _semana(store, "g", 1)
+    pide = {"scope": "web", "questions": [{"question": "¿Seguimos?", "objetivos": True}]}
+    otra = {"scope": "web", "questions": [{"question": "¿Azul?"}]}
+    r = objetivos_foto.poner(store, {"preguntas_chat": [pide, otra]}, HOY, {})["preguntas_chat"]
+    assert r[0]["objetivos"]["proyectos"][0]["metas"][0]["titulo"] == "g"
+    assert r[1] == otra

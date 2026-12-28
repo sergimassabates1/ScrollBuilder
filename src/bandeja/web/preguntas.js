@@ -232,7 +232,7 @@
   function cuerpoPost(q, extra, pc) {
     const por = q.por_que && q.por_que.texto;
     const colgadas = (extra && extra.colgadas) || [], total = Math.max(Number((extra && extra.total) || 0), colgadas.length);
-    const fila = (k, ...v) => [h("dt", {}, k), h("dd", {}, ...v)];
+    const fila = (k, ...v) => [{ k, v }];
     const filas = [
       ...(pc && por ? fila("Por qué", enl(por)) : []),
       ...(q.desbloquea ? fila("Desbloquea", enl(q.desbloquea)) : []),
@@ -241,10 +241,8 @@
       ...(q.si_no ? fila("Si no contestas", enl(q.si_no)) : []),
       ...(enPildoras(q) ? (q.options || []).filter((o) => o.description).flatMap((o) => fila(limpia(o.label), o.description)) : []),
     ];
-    const det = filas.length ? h("dl", { class: "pq-post-det", hidden: true }, ...filas) : null;
-    const mas = det ? h("button", { class: "pq-post-mas", type: "button", "aria-expanded": "false" }, "Ver más") : null;
-    if (mas) mas.addEventListener("click", () => { det.hidden = !det.hidden; mas.setAttribute("aria-expanded", String(!det.hidden)); mas.textContent = det.hidden ? "Ver más" : "Ver menos"; });
-    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, det, mas];
+    // la misma lámina que en el Feed (piezas.js)
+    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, window.SBPIEZAS.lamina([window.SBPIEZAS.tabla(filas)])];
   }
 
   function bloque(q, i, uid, extra, conAdjuntos, post, varias) {
