@@ -322,21 +322,14 @@ async def _explorar(nucleo: Nucleo, scope: str, ahora: datetime) -> None:
     argv[argv.index("--effort") + 1] = "medium"
     ronda: dict[str, Any] = {"at": iso(ahora), "modelo": usado, "nuevas": 0}
 
-    def apuntar(resultado: dict[str, Any]) -> None:
+    def apuntar(tokens: dict[str, dict[str, int]]) -> None:
         # En «Consumo»: esta llamada no deja transcript del que contarla
-        tokens = runner._tokens(resultado.get("modelUsage") or {})
-        if tokens:
-            gasto = {
-                "scope": scope,
-                "createdAt": iso(ahora),
-                "tokens": tokens,
-                "tipo": "oportunidades",
-            }
-            store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
-            ronda["tokens"] = sum(sum(t.values()) for t in tokens.values())
+        gasto = {"scope": scope, "createdAt": iso(ahora), "tokens": tokens, "tipo": "oportunidades"}
+        store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
+        ronda["tokens"] = sum(sum(t.values()) for t in tokens.values())
 
-    bruto = await titulos.preguntar(
-        argv, _entrada(datos).encode(), scrubbed_env({}), TIMEOUT_S, al_acabar=apuntar
+    bruto = await runner.preguntar_contando(
+        argv, _entrada(datos).encode(), scrubbed_env({}), TIMEOUT_S, apuntar
     )
     filas = leer_respuesta(bruto) if bruto else None
     if filas is None:

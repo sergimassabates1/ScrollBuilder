@@ -922,25 +922,23 @@ async def revisar(nucleo: Nucleo, ahora: datetime) -> None:
             argv = titulos.argv_titulo(getattr(nucleo.runner, "claude_bin", "claude"), SISTEMA)
             medida: dict[str, Any] = {}
 
-            def apuntar(resultado: dict[str, Any]) -> None:
+            def apuntar(tokens: dict[str, dict[str, int]]) -> None:
                 # En «Consumo»: esta llamada no deja transcript del que contarla
-                tokens = runner._tokens(resultado.get("modelUsage") or {})
-                if tokens:
-                    gasto = {
-                        "scope": "",  # mira todos los proyectos: no es de ninguno
-                        "createdAt": iso(ahora),
-                        "tokens": tokens,
-                        "tipo": "limpieza",
-                    }
-                    store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
+                gasto = {
+                    "scope": "",  # mira todos los proyectos: no es de ninguno
+                    "createdAt": iso(ahora),
+                    "tokens": tokens,
+                    "tipo": "limpieza",
+                }
+                store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
 
-            bruto = await titulos.preguntar(
+            bruto = await runner.preguntar_contando(
                 argv,
                 _entrada(datos).encode(),
                 scrubbed_env({}),
                 TIMEOUT_S,
-                medida=medida,
-                al_acabar=apuntar,
+                apuntar,
+                medida,
             )
             nueva["tokens"] = _tokens(medida)
             nueva["coste"] = medida.get("total_cost_usd")

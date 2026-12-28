@@ -43,7 +43,7 @@ def pedidos(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def preguntar(argv: list[str], entrada: bytes, env: Any, t: Any, **kw: Any) -> str | None:
         lista.append({"argv": argv, "datos": entrada.decode()})
         uso_ = {"claude-sonnet": {"inputTokens": 900, "outputTokens": 100}}
-        kw["al_acabar"]({"modelUsage": uso_})
+        kw["al_evento"]({"type": "result", "modelUsage": uso_})
         return lista.respuesta
 
     monkeypatch.setattr(titulos, "preguntar", preguntar)
