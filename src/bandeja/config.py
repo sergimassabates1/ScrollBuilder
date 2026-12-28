@@ -247,10 +247,11 @@ class Config(BaseModel):
     claves_path: Path = Field(default_factory=lambda: dir_config() / "secretos" / "claves.json")
     # Proveedor de voz de serie (`local`, `groq`…): sin él, el primer audio pregunta.
     voz: str | None = None
-    # Servicio de cuentas (entrar con Google, GitHub o un código por correo; `cuentas.py`). Vacío,
-    # apagado. Nada sale del equipo hasta que se vincula desde Ajustes → Cuenta.
+    # Servicio de cuentas (`cuentas.py`): por defecto, el oficial en el dominio de marca; se
+    # puede personalizar o apagar con "". Sin vincular no contacta; vinculada consulta consumo.
     cuentas_url: str = Field(
-        default="", pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$"
+        default="https://app.scrollbuilder.dev",
+        pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$",
     )
     # Pestaña «Terminal»: una shell real en este equipo, detrás del mismo login. `false` la quita.
     terminal: bool = True
