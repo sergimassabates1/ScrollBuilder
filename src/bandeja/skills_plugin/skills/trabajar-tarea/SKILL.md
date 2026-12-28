@@ -47,6 +47,9 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 - Si trabajas con la persona delante y no hay revisión, ciérrala solo si el `oracle` pasa:
   `status: "done"`, `doneOn` (`AAAA-MM-DD`) y borra `lane`.
 
+Si lo hecho es un proceso de varias pantallas o pasos, enséñalo con `mostrar` como `recorrido`: una
+captura real de cada paso, de principio a fin y muy corto.
+
 Marca cada cifra que des como medida, calculada o supuesta.
 
 ## Qué preguntas y qué decides
