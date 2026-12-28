@@ -102,6 +102,7 @@ def test_el_selector_del_chat_carga_todo_a_la_vez_con_su_grafico_y_su_esfuerzo(
         assert o["alto"] == "Opus"
         assert o["cerrado"] == {
             "texto": "kimi-k3.2-flash-de-nombre-larguísimo",
+            "color": "rgb(59, 130, 214)",
             "logo": "OpenCode Go",
             "pintado": True,
             "fila": True,

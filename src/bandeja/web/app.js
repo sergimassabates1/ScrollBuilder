@@ -2398,7 +2398,7 @@
   const LOGO_PROVEEDOR = { claude: "claude-c", codex: "codex", "opencode-go": "opencode", opencode: "opencode", atomic: "atomic", ollama: "ollama" };
   function logoProveedor(id, adorno) { // `adorno`: el nombre ya está escrito al lado
     if (!LOGO_PROVEEDOR[id]) return null;
-    return h("i", { class: "nv-logo", ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
+    return h("i", { class: "nv-logo", "data-prov": id, ...(adorno ? { "aria-hidden": "true" } : { role: "img", "aria-label": id === "claude" ? "Claude" : PROVEEDORES[id][0] }), style: `--logo:url(/static/logos/${LOGO_PROVEEDOR[id]}.svg)` });
   }
   // Al lado de su símbolo, el modelo va sin el nombre del proveedor: «kimi-k3.2-flash».
   const modeloSolo = (m) => (proveedorDe(m) && m !== "codex/default" ? m.slice(m.indexOf("/") + 1) : nombreModelo(m));

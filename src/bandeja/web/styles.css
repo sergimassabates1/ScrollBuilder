@@ -903,6 +903,13 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .c-acceso{margin:6px 0 0;font-size:var(--letra-1);color:var(--faint)}
 .c-prov>summary,.c-prov-off{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;min-height:28px;line-height:28px;font-size:var(--letra-2)}
 .c-prov>summary{cursor:pointer;border-radius:var(--radio-control)}
+/* El símbolo del proveedor, en su color (tonos medios: valen en claro y en oscuro); el nombre sigue en gris. */
+.nv-logo[data-prov="claude"]{color:#c96442}
+.nv-logo[data-prov="codex"]{color:#10926f}
+.nv-logo[data-prov="opencode-go"]{color:#3b82d6}
+.nv-logo[data-prov="opencode"]{color:#b07d1a}
+.nv-logo[data-prov="ollama"]{color:#8474d6}
+.nv-logo[data-prov="atomic"]{color:#c9518a}
 .c-prov b>.nv-logo{display:inline-block;margin-right:8px;vertical-align:-2px}
 .c-prov>summary:hover{background:var(--hover)}
 .c-prov small,.c-prov-off small{color:var(--muted);font-size:var(--letra-1)}
