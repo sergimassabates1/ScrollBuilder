@@ -1,0 +1,35 @@
+# GitHub anda corto de Macs: a veces ningún runner recoge el trabajo `macos` del CI, lo cancela a los
+# ~15 minutos sin ejecutar un paso y `main` sale en rojo. Aquí se relanza solo ese caso.
+# Usa el código de `main` (nunca el de un PR) y el único permiso de escritura es relanzar.
+name: Reintento macOS
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: reintento-macos-${{ github.event.workflow_run.id }}
+
+jobs:
+  reintento:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: relanzar macOS si no le dieron máquina
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/reintentar_macos.py
