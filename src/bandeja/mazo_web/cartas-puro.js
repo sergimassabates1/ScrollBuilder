@@ -195,7 +195,7 @@
     const qs = it.questions || [];
     const q0 = qs[0] || {};
     const pasos = qs.map((q) => ({
-      header: q.header || "", pregunta: q.question || "", multi: !!q.multiSelect, informativo: q.informativo === true, permiso: esPermiso(q), bloqueo: q.bloqueoPc === true,
+      header: q.header || "", pregunta: q.question || "", multi: !!q.multiSelect, informativo: q.informativo === true, permiso: esPermiso(q), entero: !!(q.permiso && q.permiso.proyecto), bloqueo: q.bloqueoPc === true,
       opciones: (q.options || []).map((o, i) => ({ i, label: limpia(o.label), efecto: o.description || "", rec: esRec(o.label), imagen: ID_VISUAL.test(String(o.imagen || "")) ? o.imagen : null, texto: quitaRec(o.label) })),
     }));
     const medios = [];
@@ -323,7 +323,7 @@
         const no = ops.find((o) => esNo(o.label));
         return [
           { id: "si", label: "Sí", efecto: esta ? esta.efecto : "", i: esta ? esta.i : 0 },
-          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : 2 },
+          { id: "no", label: "No", efecto: no ? no.efecto : "", i: no ? no.i : ops.length - 1 },
           ...(siempre ? [{ id: "siempre", label: "Sí, siempre", efecto: siempre.efecto, i: siempre.i }] : []),
         ];
       }

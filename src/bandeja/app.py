@@ -103,6 +103,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
+from bandeja.proyecto_nuevo import atender, desde_chat
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -1376,13 +1377,26 @@ def crear_app(
             _cambiar_sesion(sid, {"esfuerzo": {r: n for r, n in esfuerzo.items() if n}})
         rid = await runner.start(sid, texto, adjuntos=adjuntos)
         _marcar_cid(rid, cid)
+        _titular(sid, scope, modelo, texto, provisional)
+        _mostrar(sid)
+        return JSONResponse({"session": store.get("sessions", sid), "run": _run(rid)})
+
+    def _titular(sid: str, scope: str, modelo: str | None, texto: str, provisional: str) -> None:
         # Con un modelo local nada sale del equipo, tampoco para ponerle título con Haiku.
         lista = _fuera_de_claude(scope) if scope and not modelo else []
         en_equipo = any(opencode.es_local(r) for r in [modelo, *lista])
         if titulador is not None and not en_equipo:  # Haiku cambia el provisional por 2-4 palabras
             titulador.lanzar(sid, texto, provisional)
+
+    async def abrir_en_proyecto(scope: str, texto: str, origen: str) -> str:
+        """La primera conversación de un proyecto pedido desde otra (`origen`)."""
+        provisional = _titulo(texto, [])
+        sid = runner.new_session(scope, provisional, None, cfg.owner_de(scope))
+        _cambiar_sesion(sid, {"pedidaDesde": origen})
+        await runner.start(sid, texto)
+        _titular(sid, scope, None, texto, provisional)
         _mostrar(sid)
-        return JSONResponse({"session": store.get("sessions", sid), "run": _run(rid)})
+        return sid
 
     @protegido(escribe=True)
     async def cambiar_sesion(request: Request) -> Response:
@@ -1553,6 +1567,16 @@ def crear_app(
                 responde_a=responde_a,
                 respuestas=respuestas,
                 origen="permiso",
+            )
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid)})
+        proyecto = desde_chat.accion_de(store, sid, responde_a) if responde_a else None
+        if proyecto is not None:
+            # El botón de crear un proyecto: Claude recibe un mensaje fijo y el usuario ve lo suyo.
+            visto, texto = texto, desde_chat.contestar(store, sid, proyecto, respuestas)
+            rid = await runner.start(
+                sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
             )
             _marcar_cid(rid, cid)
             _mostrar(sid)
@@ -2298,4 +2322,8 @@ def crear_app(
             modelos_web.catalogo_de_chat(cfg.chat_models, claves_opencode, catalogo_opencode)
 
     app.state.precargar_modelos = precargar_modelos
+    # Los proyectos que se piden desde un chat: `cli` lo deja corriendo en su lifespan.
+    app.state.creador = atender.Creador(
+        nucleo, config_ruta, al_anadir=al_anadir, abrir=abrir_en_proyecto
+    )
     return app
