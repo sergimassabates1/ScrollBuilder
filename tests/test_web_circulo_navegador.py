@@ -22,7 +22,12 @@ PROYECTOS = (("tienda", "Tienda"), ("blog", "Blog"), ("app", "App móvil"))
 
 def sembrar(store: Store) -> None:
     ahora = datetime.now(UTC)
-    iso = lambda h: (ahora - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    # Nunca antes del inicio de la semana: recién empezada, «hace 1 h» sería la semana pasada.
+    inicio = circulo.semana(store, ahora)[0]
+
+    def iso(horas: int) -> str:
+        return max(ahora - timedelta(hours=horas), inicio).strftime("%Y-%m-%dT%H:%M:%SZ")
+
     estados = ["running", "frontier", "frontier", "pending", "pending", "blocked-question"]
     for n, (pid, nombre) in enumerate(PROYECTOS):
         for k in range(14 - 3 * n):
