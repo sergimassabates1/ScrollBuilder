@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). Si uno aún no tiene carpeta, su límite empieza a contar cuando la tenga.
+- **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). En los que aún no tienen carpeta no se lanza nada, y su fila lo dice.
 - **En el círculo puedes elegir varios proyectos a la vez:** toca los que quieras y se ven solo esos; «Todos» vuelve a enseñarlos todos. Se recuerda en cada dispositivo.
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.

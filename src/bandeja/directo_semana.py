@@ -2,8 +2,8 @@
 
 - `GET /api/directo/semana`: `{u, techo, at, resetsAt, porHora, proyectos: [{id, name, color, pct,
   dia, limite, enMarcha, sinCarpeta}], resto, limitable, quitable}`, todo en % de la semana. Salen
-  todos los proyectos, también uno recién creado que no ha gastado nada; con `sinCarpeta`, el límite
-  espera a que la tenga, porque hasta entonces no se lanza nada en él. `{}` si no hay dato de uso;
+  todos los proyectos, también uno recién creado que no ha gastado nada; con `sinCarpeta` no se
+  lanza nada en él, así que su límite aún no frena nada. `{}` si no hay dato de uso;
   `{"calculando": true}` mientras se leen las conversaciones por primera vez.
 - `PUT /api/directo/semana/{id}` `{limite}`: hasta qué % de la semana puede llegar; `null` lo quita.
 

@@ -8,7 +8,7 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  // De entrada, solo los dos que más gastan; los demás, tras «Ver más».
+  // De entrada, solo los dos que más gastan; los demás, tras «Ver los N proyectos».
   const VISIBLES = 2;
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
@@ -112,7 +112,7 @@
     const mandos = root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
     // El nombre, lo usado y lo asignado ya están en la fila: aquí, solo lo que no se ve.
     const datos = [...(lim === null && p.conLimite && !(p.id in S.local) ? ["Con límite, aún sin %"] : partes() && !lim ? ["Fuera del reparto"] : !partes() && alTope({ ...p, limite: lim }) ? [/*tr*/`Al tope de su ${cifra(lim)} %`] : []),
-      ...(p.sinCarpeta ? ["Sin carpeta todavía: el límite contará cuando la tenga"] : []),
+      ...(p.sinCarpeta ? ["Sin carpeta: aún no se lanza nada aquí"] : []),
       p.enMarcha === 1 ? "1 tarea ahora" : /*tr*/`${p.enMarcha || 0} tareas ahora`,
       ...(num(p.dia) === null ? [] : [/*tr*/`${cifra(p.dia)} % en 24 h`])];
     return h("div", { class: "hilo-d", id },

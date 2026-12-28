@@ -92,9 +92,8 @@
   const porEstrella = (a, b) => (b.x ? 1 : 0) - (a.x ? 1 : 0) || idNum(a, b);
 
   // `tareas`: [{i, s, w, e, x?, l?}]; `scopes`: [{id, name, color}] en su orden; `quien(w, scope)` →
-  // {name, sigla, cos}; `filtro`: id de proyecto o null (todas). `o.sigla`: letras de cada sigla;
+  // {name, sigla, cos}; `filtro`: ids de los proyectos que se ven, en lista o uno suelto (vacío, todos). `o.sigla`: letras de cada sigla;
   // `o.arrimar`: con pocas tareas, el backlog se arrima a las próximas.
-  // `filtro`: los proyectos que se ven, una lista de ids o uno suelto; vacío, todos.
   const elegidos = (filtro) => [].concat(filtro || []);
   function disposicion(tareas, scopes, quien, filtro, o) {
     const largoSigla = (o && o.sigla) || 8, arrimar = !o || o.arrimar !== false;
@@ -364,8 +363,10 @@
   // Lo que se cuenta es lo de los proyectos elegidos, como el círculo.
   function delFiltro(m) {
     const d = o.disp(), solo = elegidos(o.filtro());
-    const filtrado = !!d && d.sectores.length > 0 && d.sectores.every((x) => solo.includes(x.scope));
-    const va = (x) => !filtrado || solo.includes(x.s);
+    // Los que se ven dibujados: uno elegido que se queda sin tareas abiertas ya no tiene chip y no cuenta.
+    const vistos = d ? d.sectores.map((x) => x.scope) : [];
+    const filtrado = vistos.length > 0 && vistos.every((id) => solo.includes(id));
+    const va = (x) => !filtrado || vistos.includes(x.s);
     return { desde: m.desde, terminadas: m.terminadas.filter(va), empezadas: m.empezadas.filter(va) };
   }
   function desdeTexto(iso) {
