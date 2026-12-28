@@ -1,6 +1,6 @@
 "use strict";
 // La página a la que vuelve el servicio de cuentas: lee el código del fragmento, lo borra del historial y
-// lo canjea. En un dispositivo nuevo, la bandeja pide además su contraseña, una sola vez.
+// lo canjea. Si está encendido en Ajustes → Cuenta, un dispositivo nuevo pide además la contraseña, una sola vez.
 (function () {
   const datos = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname);

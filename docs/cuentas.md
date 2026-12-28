@@ -39,9 +39,11 @@ vinculado.
    Ajustes → Acceso.
 3. En el móvil abre la dirección de tu Scroll Builder y pulsa «Entrar con mi cuenta», o abre la lista de equipos del servicio.
 
-En un **dispositivo nuevo** se pide también la contraseña de Scroll Builder, una sola vez: quien entra aquí usa tu
-equipo, y así no basta con que alguien entre en tu correo. Se apaga en Ajustes → Cuenta. Cerrar sesión olvida el
-dispositivo y te lleva a cerrar también tu cuenta en ese navegador (hazlo si el equipo no es tuyo), y cambiar la contraseña los olvida todos. El usuario y la contraseña siguen valiendo siempre.
+En un **dispositivo nuevo** basta con tu cuenta. Quien entra aquí usa tu equipo, así que protege tu correo, Google o
+GitHub con la verificación en dos pasos. Si quieres que además se pida la contraseña de Scroll Builder, una sola vez
+por dispositivo, enciéndelo en Ajustes → Cuenta (si vinculaste cuando venía encendido, sigue como estaba, también si quitas el equipo y lo vinculas otra vez).
+
+Cerrar sesión olvida el dispositivo y te lleva a cerrar también tu cuenta en ese navegador (hazlo si el equipo no es tuyo), y cambiar la contraseña los olvida todos. El usuario y la contraseña siguen valiendo siempre.
 
 ## Qué sale de tu equipo
 Desde un ordenador al vincular: el nombre de tu equipo, su dirección y cuándo se vincula y se usa por última vez

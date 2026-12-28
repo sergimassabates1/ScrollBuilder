@@ -36,9 +36,11 @@ account's app, even if you have no computer linked yet.
    Settings → Access.
 3. On your phone, open your Scroll Builder's address and press “Sign in with my account”, or open the service's list of computers.
 
-On a **new device** the Scroll Builder password is also asked for, just once: whoever gets in here uses your
-computer, so it is not enough for someone to get into your email. You turn this off in Settings → Account. Signing out forgets the
-device and takes you to sign out of your account in that browser too (do it if the computer is not yours), and changing the password forgets all of them. The username and password always keep working.
+On a **new device** your account is enough. Whoever gets in here uses your computer, so protect your email, Google or
+GitHub with two-step verification. If you also want the Scroll Builder password to be asked for, just once per device,
+turn it on in Settings → Account (if you linked when it came turned on, it stays as it was, even if you remove the computer and link it again).
+
+Signing out forgets the device and takes you to sign out of your account in that browser too (do it if the computer is not yours), and changing the password forgets all of them. The username and password always keep working.
 
 ## What leaves your computer
 From a computer, when you link: its name, its address and when it is linked and last used (pressing “Link”, before you
