@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import circulo, directo
+from bandeja import circulo, directo, i18n
 from bandeja.store import Store, VersionConflict
 
 COLECCION = "directo-fotos"
@@ -95,7 +95,7 @@ def vista(
     else:
         f = foto(store, cual)
         if f is None:
-            raise KeyError(f"no hay foto {cual}")
+            raise KeyError(i18n.t("no hay foto {0}").format(cual))
         items = [x for x in f.get("t") or [] if visible(x)]
         at, vivo = str(f.get("at") or ""), False
     return {

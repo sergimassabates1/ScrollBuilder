@@ -848,9 +848,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--temporal", help="el TMPDIR de los comandos de Codex")
     p.add_argument("--leer", action="append", default=[], help="lo que se lee sin proyecto")
     p.add_argument(
-        "--carpeta", action="append", default=[], help="carpeta de trabajo extra de OpenCode"
+        "--carpeta",
+        action="append",
+        default=[],
+        help=i18n.t("carpeta de trabajo extra de OpenCode"),
     )
-    p.add_argument("--negar-orden", action="append", default=[], help="órdenes que OpenCode niega")
+    p.add_argument(
+        "--negar-orden", action="append", default=[], help=i18n.t("órdenes que OpenCode niega")
+    )
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
     p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
     a = p.parse_args(argv)
