@@ -390,6 +390,7 @@ def test_volver_a_analizar_una_carpeta_que_ya_no_esta_vacia(
     res = _correr(tmp_path, cfg, ruta, store, modelo, "llena", 390, marca=caso)
     assert res["despues"][0] == "¿Analizo notas?"
     assert res["despues"][1].startswith("Envío partes")
+    assert res["trasAtras"] == "¿Analizo notas?"
     assert modelo.analisis == 1
 
 

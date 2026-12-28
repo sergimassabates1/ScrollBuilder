@@ -218,7 +218,7 @@
       if (e.vacia) { // si ya le han metido algo, antes se enseña el permiso entero
         const c = await conLimite("/api/bienvenida/carpetas/comprobar", { metodo: "POST", cuerpo: { ruta: e.ruta } });
         if (V !== mia) return;
-        if (!c.vacia) { e.vacia = false; V.ocupado = false; ir("aviso"); return; } // también desde «Volver a analizar»
+        if (!c.vacia) { e.llena = true; V.ocupado = false; ir("aviso"); return; } // también desde «Volver a analizar»
       }
       let ya = false; // lo añadió otra pestaña, o esta antes de recargar: se sigue con lo que haya
       if (!e.scope) {
@@ -791,14 +791,16 @@
     return [[
       ...titulo(/*tr*/`¿Te propongo objetivos para ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
+      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta, y gastará un poco de tu plan." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
       error(),
     ], [boton(V.ocupado ? "Empezando…" : sinClaude() ? "Continuar" : "Proponer objetivos", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }
 
   function aviso() {
     const e = V.elegido;
-    if (e.vacia) return avisoVacia();
+    if (e.vacia && !e.llena) return avisoVacia();
+    // Solo pulsar aquí da el permiso entero: con «Atrás», «Volver a analizar» trae otra vez a esta pantalla.
+    const aceptar = () => { e.vacia = false; analizar(); };
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
@@ -806,7 +808,7 @@
       plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),
-    ], [boton(V.ocupado ? "Empezando…" : "Analizar", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
+    ], [boton(V.ocupado ? "Empezando…" : "Analizar", aceptar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }
 
   // --- 4. leyendo ------------------------------------------------------------------------------

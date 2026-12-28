@@ -400,6 +400,16 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('[data-f="primero"]').click();
     await p.locator(".bv-plegado").waitFor();
     out.despues = [await titulo(), await p.locator(".bv-legal").innerText()];
+    // Echarse atrás no es dar el permiso: «Volver a analizar» vuelve a enseñarlo.
+    await p.locator(".bv-atras").click();
+    await p.locator(".bv-plegado").waitFor({ state: "detached" });
+    const seguir = p.locator('[data-f="continuar"]');
+    if (await seguir.count()) await seguir.click();
+    else await p.locator(".bv-filas li", { hasText: "notas" }).locator("button").first().click();
+    await p.locator('[data-f="primero"], .bv-plegado').first().waitFor();
+    if (await p.locator('[data-f="primero"]').count()) await p.locator('[data-f="primero"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.trasAtras = await titulo();
   }
 
   if (caso === "logotarde") { // el logo llega cuando ya está en el Feed
