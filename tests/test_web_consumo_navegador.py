@@ -22,6 +22,12 @@ def test_consumo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, id
     (raiz / "-p").mkdir(parents=True)
     cuando = (datetime.now(UTC) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
     store = Store(tmp_path / "t.db")
+    # La semana abierta alrededor de ahora: sin ella acaba el lunes a las 00:00 UTC y, justo después,
+    # lo gastado «hace 5 minutos» cae en la anterior y la vista sale vacía.
+    fin = (datetime.now(UTC) + timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.set(
+        "uso", "claude", {"windows": {"seven_day": {"utilization": 0.42, "resetsAt": fin}}}, None
+    )
     for i, (titulo, modelo) in enumerate(
         [("Portada de la tienda", "claude-opus-5"), ("Carrito", "claude-sonnet-5")]
     ):
