@@ -1,7 +1,7 @@
-"""Relanza el trabajo `macos` del CI de `main` cuando GitHub no le dio máquina.
+"""Relanza el trabajo `macos` de `main` (`macos.yml`) cuando GitHub no le dio máquina.
 
 GitHub cancela a los ~15 minutos un trabajo que ningún runner ha recogido: no ejecuta ningún paso y
-la ejecución sale en rojo sin que el código tenga nada. Solo ese caso se relanza; un fallo de verdad
+la ejecución no sale en verde sin que el código tenga nada. Solo ese caso se relanza; uno de verdad
 (con pasos ejecutados, o en otro trabajo) se queda en rojo.
 """
 
@@ -43,7 +43,8 @@ def vigilar(api: Api, repo: str, run: str, dormir: Callable[[float], None] = tim
         if e["status"] != "completed" or e["run_attempt"] <= pedido:
             dormir(PAUSA)
             continue
-        if e["conclusion"] != "failure":
+        # Si el único trabajo se queda sin máquina, la ejecución puede salir como `cancelled`.
+        if e["conclusion"] not in ("failure", "cancelled"):
             return f"nada que relanzar: {e['conclusion']}"
         job = sin_maquina(api(f"{base}/runs/{run}/jobs?per_page=100")["jobs"])
         if job is None:

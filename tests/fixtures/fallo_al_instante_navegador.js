@@ -10,6 +10,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const p = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   const errores = [];
   p.on("pageerror", (e) => errores.push(e.message));
+  const pendientes = new Set(); // para decir qué se quedó sin llegar si la captura no sale
+  p.on("request", (r) => pendientes.add(r));
+  p.on("requestfinished", (r) => pendientes.delete(r));
+  p.on("requestfailed", (r) => pendientes.delete(r));
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -28,7 +32,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.waitForSelector(".c-turnos .turno", { timeout: 10000 });
   await p.waitForSelector(".c-turnos .t-error", { timeout: 5000 }).catch(() => null);
   const hilo = await p.locator(".c-turnos").innerText();
-  await p.screenshot({ path: `${carpeta}/fallo-al-instante.png` });
+  await p.screenshot({ path: `${carpeta}/fallo-al-instante.png` }).catch((e) => {
+    console.error(`sin contestar: ${[...pendientes].map((r) => r.url()).join(" ") || "nada"}`);
+    throw e;
+  });
   console.log(JSON.stringify({ hilo, errores }));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

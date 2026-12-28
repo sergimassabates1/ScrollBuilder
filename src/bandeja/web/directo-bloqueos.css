@@ -15,8 +15,9 @@
 .dx-ap-b.on i{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
 .dx-ap-n{order:1;margin:0;font-size:var(--letra-1);color:var(--muted)}
 .dx-ap-proy{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-top:8px}
-/* Sin franja de controles, los proyectos van bajo el mando. */
+/* Los proyectos, bajo el mando. */
 .dx-ap>.dx-ap-proy{order:2;width:100%}
+.dx-ap-proy .dxc-t{color:var(--muted)}
 .dx-ap>.dx-ap-proy .dxc-t{font-size:var(--letra-2);font-weight:600}
 .dx-ap-res{font:500 var(--letra-1) var(--mono);color:var(--muted)}
 .dx-ap-proy.hay .dx-ap-res{color:var(--s-prog)}
