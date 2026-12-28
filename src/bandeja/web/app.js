@@ -2673,7 +2673,7 @@
     // Al ponerse en pantalla o cambiar de ancho, el elegido queda a la vista.
     if (window.ResizeObserver) new ResizeObserver(() => traerALaVista(tira, tira.querySelector('[aria-pressed="true"]'))).observe(tira);
     poner(caja, tira, mas, menu,
-      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "data-p": "nuevo", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
+      S.puedeAnadir ? h("button", { class: "chip c-proy-nuevo", type: "button", "data-p": /*id*/"nuevo", "aria-label": "Nuevo proyecto", title: "Nuevo proyecto", onclick: nuevoProyecto }, iconoVoz("mas")) : null);
     return caja;
   }
 
