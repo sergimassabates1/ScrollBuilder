@@ -122,6 +122,14 @@ WSL2 needs systemd for autostart: add `[boot]` and `systemd=true` to `/etc/wsl.c
 `wsl --shutdown` from Windows. Without it (or in a container), Scroll Builder is installed all the same:
 start it by hand with `scrollbuilder serve`.
 
+WSL2 shuts a distro down seconds after its last window closes, even with systemd services running.
+`scrollbuilder init` keeps it on by leaving a `wsl.exe` process open while Scroll Builder runs
+(`bandeja-wsl.service`), so you can close the Ubuntu window. If you installed it before this, run
+`scrollbuilder init` again. After restarting Windows (or `wsl --shutdown`), open Ubuntu once: nothing
+starts it for you. A PC that sleeps does not answer either. To let WSL shut down, stop the app:
+`systemctl --user stop bandeja`. If `scrollbuilder doctor` says it cannot keep it on, leave the
+window open (minimized is fine).
+
 **About the name:** the app is Scroll Builder, formerly Bandeja. `scrollbuilder` and `bandeja` are the same
 command. The package, service and folders are still called `bandeja`, so existing installs keep
 working.
