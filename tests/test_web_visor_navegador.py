@@ -37,6 +37,7 @@ def test_la_imagen_ocupa_toda_la_pantalla_y_los_botones_flotan(res: dict[str, An
     for texto in ("Pantalla del móvil", "Fíjate en la cabecera", "Abrir aparte"):
         assert texto in res["detalles"]["texto"]
     assert res["detallesFuera"] == res["alAbrir"]
+    assert res["atrasDetalles"] == res["alAbrir"]
     assert res["cerradoConX"] is True
 
 
@@ -46,6 +47,7 @@ def test_en_el_ordenador_clic_fuera_cierra(res: dict[str, Any]) -> None:
     assert res["pcZoom"] is True
     assert (res["pcQuieto"], res["pcMueve"]) == (True, False)
     assert res["pcFuera"] is False and res["pcHistorial"] is None
+    assert res["pcDebajo"] == 0
     assert res["pcTeclado"] is False  # con el teclado no se esconden
     assert res["pcEscapeDetalles"] == [True, True] and res["pcEscape"] is False
 

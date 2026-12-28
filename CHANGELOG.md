@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Las imágenes se ven a pantalla completa de verdad.** Sin barra arriba: una captura de móvil ocupa toda la pantalla. La ✕ flota encima, translúcida, y se va sola; vuelve al tocar o al mover el ratón. En el ordenador, un clic fuera de la imagen la cierra. El título, la nota, «Comentar», «Abrir aparte» y la valoración están en «⋯».
+- **Las imágenes se ven a pantalla completa de verdad.** Sin barra arriba: una captura de móvil ocupa toda la pantalla. La ✕ flota encima, translúcida, y se va sola; vuelve al tocar o al mover el ratón. En el ordenador, un clic fuera de la imagen la cierra. El título, la nota, «Comentar» y «Abrir aparte» están en «⋯»; una foto tuya del chat lleva solo la ✕. Si se pide tu valoración, los pulgares flotan arriba.
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
 

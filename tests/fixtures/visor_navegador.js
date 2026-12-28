@@ -61,6 +61,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.screenshot({ path: `${carpeta}/visor-detalles.png` });
   await toque(195, 700); await dormir(600);
   out.detallesFuera = await flotan(); // tocar fuera solo cierra los detalles
+  await p.tap(".vis-mas"); await dormir(200);
+  await p.goBack(); await dormir(400);
+  out.atrasDetalles = await flotan(); // atrás, igual
   await p.tap(".vis-cerrar"); await dormir(300);
   out.cerradoConX = await p.evaluate(() => !document.querySelector(".vis-full"));
 
@@ -168,8 +171,11 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.pcQuieto = await pc.evaluate(() => document.querySelector(".vis-full").classList.contains("limpio"));
   await pc.mouse.move(300, 300); await dormir(100);
   out.pcMueve = await pc.evaluate(() => document.querySelector(".vis-full").classList.contains("limpio"));
-  await pc.mouse.click(200, 400); await dormir(400);
+  // Un doble clic fuera: cierra, y el segundo clic no llega a lo de debajo.
+  await pc.evaluate(() => { window.debajo = 0; document.addEventListener("click", (ev) => { if (!ev.target.closest(".vis-full")) window.debajo++; }, true); });
+  await pc.mouse.click(200, 400); await dormir(200); await pc.mouse.click(200, 400); await dormir(500);
   out.pcFuera = await abiertoPc();
+  out.pcDebajo = await pc.evaluate(() => window.debajo);
   out.pcHistorial = await pc.evaluate(() => (history.state && history.state.sbVisual) || null);
   await enPc({ origen: "captura" }); await dormir(500);
   await pc.keyboard.press("Tab"); await dormir(2800);

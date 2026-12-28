@@ -396,18 +396,19 @@
     }
     // Clic fuera de la imagen: se apaga donde está. El doble clic que la abrió no cuenta como «fuera».
     const nacido = performance.now();
+    let saliendo = false;
     function salir() {
       if (performance.now() - nacido < 400) return;
-      const d = diapo(), t = quieto() ? 0 : 140;
+      saliendo = true;
       v.el.classList.add("arrastrando");
-      for (const x of [d, v.fondo]) if (x && t) { x.style.transition = `opacity ${t}ms`; x.style.opacity = "0"; }
-      v.cerrar(t);
+      for (const x of [diapo(), v.fondo]) if (x) { x.style.transition = quieto() ? "none" : "opacity .14s"; x.style.opacity = "0"; }
+      v.cerrar(350); // ya no se ve, pero recoge el segundo clic de un doble clic: no cae en lo de debajo
     }
     // Los controles de un vídeo (barra de abajo) son suyos: arrastrar ahí es moverse por el vídeo.
     const esControl = (ev) => ev.target.tagName === "VIDEO" && ev.clientY > ev.target.getBoundingClientRect().bottom - 64;
     function baja(ev, zona) {
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
-      if (document.fullscreenElement || esControl(ev)) return;
+      if (saliendo || document.fullscreenElement || esControl(ev)) return;
       dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const parado = frenar(); // tocar un PDF en marcha solo lo para
       if (dedos.size === 2) { // pellizco: deja lo que hubiera a medias
@@ -594,11 +595,14 @@
     const sig = h("button", { class: "vis-flota vis-paso sig", type: "button", "aria-label": "Siguiente", onclick: () => paso(1) }, trazo(/*id*/"M9 5l7 7-7 7"));
     const fondo = h("div", { class: "vis-full-fondo" });
     // Encima de la imagen solo flotan la ✕ y, si hay algo más que contar o hacer, «⋯» con los detalles.
-    const mas = h("button", { class: "vis-flota vis-mas", type: "button", "aria-label": "Detalles", "aria-expanded": "false", onclick: () => { if (!cerrarInfo()) abrirInfo(); } });
+    const mas = h("button", { class: "vis-flota vis-mas", type: "button", "aria-label": "Detalles", "aria-expanded": "false", onclick: () => { if (!cerrarInfo()) abrirInfo(); } }, trazo(/*id*/"M5 12h.01M12 12h.01M19 12h.01", 3.5));
     const info = h("div", { class: "vis-full-info", hidden: true },
       h("div", { class: "vis-full-t" }, selloSlot, titulo, nota),
       h("div", { class: "vis-full-acts" }, comentarSlot, aparteSlot, real), val);
-    const cab = h("div", { class: "vis-full-cab" }, varios ? cuenta : null, mas, x);
+    // Si se pide tu valoración, los pulgares flotan también: valorar es un toque. Tras «no me gusta», el comentario va en los detalles.
+    const votos = h("div", { class: "vis-votos" });
+    votos.addEventListener("click", () => { const t = val.querySelector(".val-tira"); if (t && !t.hidden) abrirInfo(); });
+    const cab = h("div", { class: "vis-full-cab" }, votos, varios ? cuenta : null, mas, x);
     const el = h("div", { class: `vis-full${quieto() ? "" : " entra"}`, role: "dialog", "aria-modal": "true", "aria-label": "Visual" },
       fondo, cab, info,
       h("div", { class: "vis-full-mar" }, varios ? ant : null, cuerpo, varios ? sig : null));
@@ -612,7 +616,7 @@
       clearTimeout(reloj);
       reloj = setTimeout(() => {
         if (!el.isConnected || fijos()) return;
-        if (window.matchMedia("(hover: hover)").matches && el.querySelector(".vis-flota:hover")) mostrar();
+        if (window.matchMedia("(hover: hover)").matches && el.querySelector(".vis-flota:hover, .vis-votos:hover")) mostrar();
         else el.classList.add("limpio");
       }, VISIBLES_MS);
     }
@@ -705,11 +709,8 @@
       const vv = o.lista && !o.sinValorar && window.SBN && window.SBN.valorador
         ? window.SBN.valorador({ que: { tipo: "visual", id: v.id }, titulo: v.titulo || "", clase: v.clase, autor: v.autor, pide: v.pideNota })
         : null;
-      if (vv) poner(val, h("div", { class: "vis-full-val-fila" }, vv.sello, vv.lineas), vv.tira);
-      const pide = !!(vv && v.pideNota);
-      mas.classList.toggle("con-texto", pide);
-      poner(mas, pide ? "Valorar" : trazo(/*id*/"M5 12h.01M12 12h.01M19 12h.01", 3.5));
-      mas.setAttribute("aria-label", pide ? "Valorar" : "Detalles");
+      poner(votos, vv ? vv.sello : null);
+      if (vv) poner(val, vv.lineas, vv.tira);
       mas.hidden = v.clase === "imagen" && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
     }
     pintar();
@@ -723,6 +724,10 @@
 
   // Atrás con la pantalla completa abierta: con algo ampliado, vuelve al ajuste; si no, la cierra (tablero.js repinta la misma vista).
   window.addEventListener("popstate", () => {
+    // Con los detalles abiertos, atrás solo los cierra: se repone la entrada que se acaba de gastar.
+    if (abierta && abierta.empujada && abierta.cerrarInfo()) {
+      try { history.pushState({ ...(history.state || {}), sbVisual: abierta.ampliada ? 2 : 1 }, ""); return; } catch (_) { /* sin historial: se cierra */ }
+    }
     if (abierta && abierta.ampliada && history.state && history.state.sbVisual === 1) {
       abierta.ampliada = false;
       if (!abierta.mando.ajustar()) cerrar(false); // ya se había encogido con los dedos: atrás cierra
