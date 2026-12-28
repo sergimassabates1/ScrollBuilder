@@ -1042,7 +1042,10 @@
         contestar(!acoplado ? { error: "sin_permiso" } : r ? { resultado: r } : { error: "hilo_no_valido" });
         return;
       }
+      // Con «Ha cambiado» puesto no se ofrece nada: se le dice, para que no cuente que está arriba.
+      const noCabe = () => avisado && (contestar({ error: "ha_cambiado" }), true);
       if (d.metodo === "enlaces.proponer") {
+        if (noCabe()) return;
         const u = permitido(p, "enlaces.proponer") ? urlSegura(args.url) : null;
         if (!u) { contestar({ error: "enlace_no_valido" }); return; }
         const resto = `${u.pathname === "/" ? "" : u.pathname}${u.search}${u.hash}`; // el dominio, siempre entero
@@ -1051,6 +1054,7 @@
         return;
       }
       if (d.metodo === "datos.descargar") {
+        if (noCabe()) return;
         if (typeof args.nombre !== "string" || !MEDIO.test(args.nombre)) { contestar({ error: "nombre_no_valido" }); return; }
         // Si el plugin ya es otro, la descarga falla (409) y al pulsar se vuelve a mirar la lista.
         ofrecerUnRato(h("a", { class: "btn sm pl-mensaje", href: rutaDe(p, `medios/${args.nombre}`), download: args.nombre, onclick: () => { recargarLista(); } }, `Guardar ${args.nombre.length > 30 ? `${args.nombre.slice(0, 29)}…` : args.nombre}`));
@@ -1080,6 +1084,7 @@
         if (!vivo || vivo.oir !== oir || !marco.isConnected) return; // ya se salió del plugin
         const texto = res && typeof res.texto === "string" ? res.texto : args.texto;
         if (typeof texto !== "string" || !texto.trim() || texto.length > 4000) { contestar({ error: "texto_no_valido" }); return; }
+        if (noCabe()) return;
         contestar({ resultado: res });
         // El plugin no abre el chat: si lo hiciera, «Enviar» saldría bajo el cursor de quien está pulsando dentro. El
         // mensaje espera en la barra de la Bandeja, donde el plugin no llega, y lo abre la persona.

@@ -26,6 +26,10 @@ def sembrar(store: Store) -> None:
     # Dentro de esta semana también en su primera hora (los lunes, «hace una hora» es la anterior).
     gastado = max(iso(1), circulo.semana(store, ahora)[0].strftime("%Y-%m-%dT%H:%M:%SZ"))
     estados = ["running", "frontier", "frontier", "pending", "pending", "blocked-question"]
+    # La semana abierta alrededor de ahora: sin ella empieza el lunes a las 00:00 UTC y, en la primera
+    # hora, el gasto de «hace 1 h» cae en la anterior y ningún proyecto llega a su tope.
+    fin = (ahora + timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.set("uso", "claude", {"windows": {"seven_day": {"resetsAt": fin}}}, None)
     for n, (pid, nombre) in enumerate(PROYECTOS):
         for k in range(14 - 3 * n):
             estado = estados[k % len(estados)]
