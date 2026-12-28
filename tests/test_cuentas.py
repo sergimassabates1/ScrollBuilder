@@ -1,5 +1,5 @@
 """Entrar con una cuenta: solo la cuenta que vinculó esta bandeja abre, solo desde el navegador que
-empezó, y en un dispositivo nuevo hace falta además la contraseña."""
+empezó, y en un dispositivo nuevo, si se enciende, hace falta además la contraseña."""
 
 import asyncio
 import json
@@ -126,6 +126,12 @@ def _vincular(app: Any) -> tuple[TestClient, dict[str, str]]:
     return c, {"x-csrf": v.json()["csrf"]}  # al vincular se abre una sesión nueva
 
 
+def _vincular_con_password(app: Any) -> tuple[TestClient, dict[str, str]]:
+    c, h = _vincular(app)
+    assert c.patch("/api/cuenta", json={"pedirPassword": True}, headers=h).status_code == 200
+    return c, h
+
+
 def _entrar(c: TestClient) -> Any:
     r = c.post("/cuenta/entrar", json={})
     assert r.status_code == 200, r.text
@@ -143,7 +149,7 @@ def test_vincular_deja_el_equipo_accesible_desde_fuera(app: Any, servicio: Servi
     # Desde el móvil, por el host nuevo: la bandeja lo admite y pide entrar.
     movil = _nav(app, "https://b-0a1b.ejemplo.com")
     assert movil.get("/api/yo").status_code == 401
-    assert _entrar(movil).json() == {"falta": "password"}
+    assert "csrf" in _entrar(movil).json()
     _post(c, h, "/api/cuenta/desvincular")
     assert acceso.fuera() is None and sistema.servicio is None
     assert movil.get("/api/yo").status_code == 400  # el host ya no vale
@@ -220,7 +226,7 @@ def test_con_un_host_publico_en_la_config_no_se_abre_otro(
 
 
 def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
-    _vincular(app)
+    _vincular_con_password(app)
     movil = _nav(app)
     assert _entrar(movil).json() == {"falta": "password"}
     assert movil.get("/api/yo").status_code == 401
@@ -233,15 +239,54 @@ def test_dispositivo_nuevo_pide_la_contrasena_una_vez(app: Any) -> None:
 
 
 def test_cerrar_sesion_olvida_el_dispositivo(app: Any) -> None:
-    c, h = _vincular(app)
+    c, h = _vincular_con_password(app)
     r = c.post("/logout", headers=h)
     assert r.json()["salirDe"] == f"{SERVICIO}/salir"  # la sesión de la cuenta también se cierra
     assert _entrar(c).json() == {"falta": "password"}
 
 
-def test_sin_pedir_contrasena_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
+@pytest.mark.parametrize(
+    ("previa", "pide"),
+    [
+        (None, False),
+        ({"servicio": SERVICIO}, True),  # de antes de guardar el ajuste
+        ({"servicio": SERVICIO, "pedirPassword": True}, True),
+        ({"servicio": "https://otro.ejemplo.com", "pedirPassword": True}, True),
+        ({"servicio": SERVICIO, "pedirPassword": False}, False),
+    ],
+)
+def test_vincular_otra_vez_conserva_si_se_pide_la_contrasena(
+    app: Any, tmp_path: Path, previa: dict[str, Any] | None, pide: bool
+) -> None:
+    if previa is not None:
+        ruta = tmp_path / "cfg" / "cuenta.json"
+        ruta.write_text(json.dumps({"cuenta": "cuenta-ana", "llave": "vieja", **previa}))
+    c, _ = _vincular(app)
+    assert c.get("/api/cuenta").json()["pedirPassword"] is pide
+
+
+@pytest.mark.parametrize("quitado_desde_el_servicio", [False, True])
+def test_quitar_y_vincular_otra_vez_conserva_la_contrasena(
+    app: Any, tmp_path: Path, servicio: ServicioFalso, quitado_desde_el_servicio: bool
+) -> None:
+    c, h = _vincular_con_password(app)
+    if quitado_desde_el_servicio:
+        servicio.llaves.clear()
+    assert _post(c, h, "/api/cuenta/desvincular").json()["vinculada"] is False
+    guardado = json.loads((tmp_path / "cfg" / "cuenta.json").read_text())
+    assert guardado == {"pedirPassword": True}  # ni la cuenta ni la llave
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
+def test_con_el_fichero_roto_se_pide_la_contrasena(app: Any, tmp_path: Path) -> None:
+    (tmp_path / "cfg" / "cuenta.json").write_text("{a medias")
+    _vincular(app)
+    assert _entrar(_nav(app)).json() == {"falta": "password"}
+
+
+def test_de_serie_entra_directo_y_no_queda_de_confianza(app: Any) -> None:
     c, h = _vincular(app)
-    assert c.patch("/api/cuenta", json={"pedirPassword": False}, headers=h).status_code == 200
     movil = _nav(app)
     assert "csrf" in _entrar(movil).json()
     c.patch("/api/cuenta", json={"pedirPassword": True}, headers=h)
@@ -277,7 +322,7 @@ def test_vincular_exige_sesion_al_ir_y_al_volver(app: Any) -> None:
 
 
 def test_confirmar_comparte_el_bloqueo_del_login(app: Any) -> None:
-    _vincular(app)
+    _vincular_con_password(app)
     movil = _nav(app)
     _entrar(movil)
     for _ in range(5):
