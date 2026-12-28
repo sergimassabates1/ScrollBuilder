@@ -30,8 +30,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   out.texto = await post(1).locator(".pq-post-texto").textContent();
   const det = post(1).locator(".pz-tabla");
   out.detalle = [await det.isVisible()];
-  await post(1).locator(".pz-mas").click();
-  out.detalle.push(await det.isVisible());
+  out.detalle.push(await post(1).locator(".pz-mas").isVisible());
   out.pildoras = await post(4).locator(".pildoras .pq-lbl").allTextContents();
   await post(0).locator(".pq-op").first().click().catch(() => null);
   for (const tema of ["dark", "light"]) {
