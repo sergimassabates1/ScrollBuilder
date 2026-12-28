@@ -1,6 +1,6 @@
 # Extensiones y cómo hacerla tuya
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](extensiones.en.md)
 
 ## Plugin o extensión
 
@@ -157,7 +157,7 @@ queda como de serie.
 
 En Ajustes › «Por proyecto» (identidad visual y git) se suman datos con `Extension(ajustes_proyecto=AjustesProyecto(...))`: `detalle(nucleo, id, ficha, detalle)` añade claves a `GET /api/proyectos/<id>`, `fila(nucleo, id, ficha)` a cada proyecto de la lista y `solo_tablero=True` deja fuera los proyectos sin ficha en el tablero. Los bloques se ponen en la web con `SBPP.bloque({ id, orden, pintar(ctx) })` (la identidad va en 20 y GitHub en 40) y sus textos se cambian en `SBPP.textos`.
 
-Ajustes › «Comprobaciones (CI)» lee GitHub Actions del repo de cada proyecto y solo mira. En la web, `SBCI.bloque({ id, orden, pintar(ctx) })` añade un bloque (runners van en 10, lo de ahora en 20 y los flujos en 50; con el mismo `id` sustituye al de serie, y con `nodo` queda fijo arriba) y `SBCI.textos` cambia los textos. Si tu instalación lee sus propios datos, `Extension(sirve_ci=True)` quita la ruta de serie y pones tu `GET /api/ci`, que puede partir de `bandeja.ci.leer`.
+Ajustes › «Comprobaciones automáticas (CI)» lee GitHub Actions del repo de cada proyecto y solo mira. En la web, `SBCI.bloque({ id, orden, pintar(ctx) })` añade un bloque (runners van en 10, lo de ahora en 20 y los flujos en 50; con el mismo `id` sustituye al de serie, y con `nodo` queda fijo arriba) y `SBCI.textos` cambia los textos. Si tu instalación lee sus propios datos, `Extension(sirve_ci=True)` quita la ruta de serie y pones tu `GET /api/ci`, que puede partir de `bandeja.ci.leer`.
 
 **Cancelar una tarea** también es de serie. `directo.yo` es además el nombre que firma la cancelación
 (sin él, «ti»), y `Extension(al_cancelar=cancelar.Reglas(soltar=...))` cambia cómo se escribe la tarea
