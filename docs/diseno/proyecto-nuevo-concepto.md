@@ -15,4 +15,4 @@ Imagen aprobada por quien mantiene el proyecto: en la Bandeja, visual `5f09c4b96
 - Lo que cuentas se convierte en algo tuyo a la vista: nombre y colores antes de acabar de hablar.
 - La espera es parte del momento: el logo se dibuja y se ve qué está hecho.
 - El final es algo que se enseña a otra persona (tu logo en tu página), no un «proyecto creado».
-- Nada existe en el equipo hasta «Crear proyecto».
+- Hasta «Crear proyecto» no hay ni carpeta ni proyecto: solo un borrador en la app.
