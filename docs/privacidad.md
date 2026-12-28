@@ -1,6 +1,6 @@
 # Datos de uso (telemetría)
 
-[← README](../README.es.md) · La [llamada de voz](#llamada-de-voz) va aparte.
+[← README](../README.es.md) · [English](privacy.md) · La [llamada de voz](#llamada-de-voz) va aparte.
 
 La telemetría está **apagada hasta que digas que sí**. Solo puede mandar datos de uso **sin
 contenido**, para saber si Scroll Builder se instala y se actualiza bien, cuánto se usa, cuánto cuesta
