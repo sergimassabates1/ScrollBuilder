@@ -424,8 +424,13 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
     await fila("blog").waitFor();
     out.dentro = await p.locator(".bv-lugar .bv-camino").innerText();
+    out.subir = await p.locator('[data-f="subir"]').innerText();
     out.sobra.push(await sobra());
     await foto(`${idioma}-dentro`);
+    // Con una sola a la vista, el recuento va en singular.
+    await p.locator('[data-f="filtro"]').fill("recib");
+    out.una = await p.locator(".bv-cuantos").innerText();
+    await p.locator('[data-f="filtro"]').fill("");
     await p.locator('[data-f="subir"]').click();
     await fila("notas").click();
     await aviso();

@@ -710,14 +710,14 @@
         V.errorCarpeta ? boton("Volver a probar", () => abrirCarpeta(null), { f: /*id*/"mirar" }) : null, escribirRuta()];
     }
     const lugar = c.arriba === null ? null : h("div", { class: "bv-lugar" },
-      boton("‹ Subir", () => abrirCarpeta(c.arriba), { f: /*id*/"subir" }),
+      boton(/*tr*/"‹ Subir", () => abrirCarpeta(c.arriba), { f: /*id*/"subir" }),
       h("span", { class: "bv-camino" }, c.corta),
       c.elegible ? boton("Usar esta", () => elegir(c), { f: /*id*/"usar-esta" }) : null);
     return [
       error(V.errorCarpeta),
       lugar,
       c.carpetas.length ? listaPaginada(c.carpetas, filaCarpeta, {
-        nombre: "Tus carpetas", buscar: "Buscar una carpeta", uno: "1 carpeta",
+        nombre: "Tus carpetas", buscar: "Buscar una carpeta", uno: /*tr*/"1 carpeta",
         varios: (n) => /*tr*/`${n} carpetas`, ninguno: "Ninguna carpeta coincide con lo que buscas.",
       }) : nota("Aquí no hay más carpetas."),
       c.hay_mas ? nota("Hay más carpetas de las que enseño: si falta la tuya, escribe la ruta.") : null,

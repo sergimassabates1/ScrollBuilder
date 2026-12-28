@@ -350,6 +350,8 @@ def test_sin_proyectos_y_saltarla(
     assert "sock shop" in res["suelto"][1] and "~" not in res["suelto"][1]
     assert "sock shop" in res["ofrece"]
     assert res["dentro"] == "~/proyectos"
+    assert res["subir"] == ("\u2039 Subir" if es else "\u2039 Up")
+    assert res["una"] == ("1 carpeta" if es else "1 folder")
     assert res["tituloAviso"] == ("¿Analizo notas?" if es else "Shall I analyse notas?")
     assert res["repetida"].startswith("Ya hay algo" if es else "Something already")
     assert "sock shop" in res["tituloNueva"] and (casa / "sock shop").is_dir()
