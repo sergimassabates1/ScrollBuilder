@@ -4560,6 +4560,12 @@
   // Como el servidor: contestar unas preguntas deja las demás pendientes y seguir sola no contesta
   // a nada; cualquier otro mensaje las cierra todas.
   const cierraPreguntas = (m) => !m.respondeA && !m.sola;
+  // ¿Un turno posterior a `run` es un mensaje suelto? Entonces lo que `run` pregunte ya no espera a nadie, aunque la
+  // tarjeta nazca después (el mensaje salió con el turno en marcha): la misma regla que `_pregunta_pendiente`.
+  const cerradaDespues = (run) => {
+    const todos = [...S.chat.turnos], i = todos.findIndex(([k]) => k === run);
+    return i >= 0 && todos.slice(i + 1).some(([, t]) => cierraPreguntas(t.m));
+  };
 
   function anadirTurno(m) {
     const vacio = turnosC.querySelector(":scope > .empty");
@@ -4733,6 +4739,7 @@
       });
       const resp = S.chat.respuestas.get(ev.id);
       if (resp) c.marcar(resp.respuestas, resp.texto);
+      else if (cerradaDespues(this.m.run)) c.caducar();
       if (ev.id) S.chat.tarjetas.set(ev.id, c);
       if (ev.id) this.herramientas.set(ev.id, { pregunta: c }); // Sus imágenes, con el resultado
       this.pasos.append(c.el);

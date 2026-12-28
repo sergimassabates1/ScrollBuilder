@@ -208,7 +208,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
             cambios["texto"] = aprendizajes.limpiar(body["texto"])
         if "estado" in body:
             if body["estado"] not in aprendizajes.ESTADOS:
-                raise ValueError("estado desconocido")
+                raise ValueError(i18n.t("estado desconocido"))
             cambios["estado"] = body["estado"]
         if not cambios:
             raise ValueError(i18n.t("no hay cambios"))
