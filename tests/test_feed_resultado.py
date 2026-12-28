@@ -187,6 +187,19 @@ def test_aceptar_con_el_cambio_sin_publicar_no_falla_y_se_cierra_al_publicarse(
     doc = m.store.get("tasks", "A-1")
     assert doc and doc["data"]["status"] == "running"
     assert not revision.pendientes(m.store).entregas  # ya la aceptó: no se gasta en revisarla
+    # reabierta y en manos de otro run (sin `entregada`): no se la cierra a mitad
+    m.store.update(
+        "tasks",
+        "A-1",
+        {"lane": {"by": "otro"}, "git": {"prs": [{"state": "merged"}]}},
+        doc["version"],
+    )
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    m.store.update("tasks", "A-1", {"lane": lane, "git": abierto}, doc["version"])
+    doc = m.store.get("tasks", "A-1")
+    assert doc
     fusionado = {"prs": [{"n": 120, "state": "merged"}], "fase": "desplegado"}
     m.store.update("tasks", "A-1", {"git": fusionado}, doc["version"])
     assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == ["A-1"]

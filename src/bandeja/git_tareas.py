@@ -528,7 +528,10 @@ def cerrar_aceptadas(store: Store, ids: Sequence[str], ahora: datetime) -> list[
         if doc is None:
             continue
         t = doc["data"]
-        if estado(t) != "running" or not aceptada(t) or sin_desplegar(t.get("git")) is not None:
+        lane = t.get("lane")  # sin `entregada`, alguien la reabrió y la está trabajando
+        if estado(t) != "running" or not (isinstance(lane, dict) and lane.get("entregada")):
+            continue
+        if not aceptada(t) or sin_desplegar(t.get("git")) is not None:
             continue
         prs = (t.get("git") or {}).get("prs") or []
         publicada = any(p and p.get("state") == "merged" for p in prs)
