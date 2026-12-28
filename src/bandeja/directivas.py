@@ -429,7 +429,9 @@ def guardar_relleno(store: Store, cambios: Mapping[str, Any], ahora: datetime, b
         "lastAction": {
             "at": iso(ahora),
             "by": by,
-            "summary": "modo relleno encendido" if activo else "modo relleno apagado",
+            "summary": i18n.t("modo relleno encendido")
+            if activo
+            else i18n.t("modo relleno apagado"),
         },
     }
     for intento in (1, 2):
@@ -495,7 +497,11 @@ def crear(
         "estado": "vigente",
         "at": iso(ahora),
         "by": by,
-        "lastAction": {"at": iso(ahora), "by": by, "summary": f"Directiva de {tipo} creada"},
+        "lastAction": {
+            "at": iso(ahora),
+            "by": by,
+            "summary": i18n.t("Directiva de {0} creada").format(tipo),
+        },
     }
     try:  # cada palabra vale sola, pero juntas forman un solo patrón: también tiene que valer
         desde_doc(i, {**doc, "caduca": None}, ahora, reglas)
