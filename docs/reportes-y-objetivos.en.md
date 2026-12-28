@@ -51,6 +51,9 @@ counting those of everything hanging from it. At the top you see what is due now
   something else comes first. Nothing is set aside on its own. It comes back after 14 days, with “See it now” or, if its task has
   a date, 72 hours before it. It does not appear in permissions, in what the question or its task marks as legal, or
   with the deadline less than 72 hours away; an unmarked legal question can still be set aside.
+- **Tasks of a goal that is no longer going:** automatic tasks do not start those of a dropped or replaced
+  goal, or of anything under it, and they say which goal it is. To let them start, move them to another goal from
+  their card. A proposed goal does not stop them.
 - **Terminal:** `bandeja objetivos arbol --scope <project>`, `validar` and
   `cambiar --id <id> --data '{…}' --by <role> --motivo <why> --origen <where from>`. Each change
   stays in the goal's history.
