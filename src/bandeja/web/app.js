@@ -4804,7 +4804,7 @@
       this.reiniciar();
       for (const p of m.steps || []) {
         if (p.type === "text") this.texto(p.text, true);
-        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta }); }
+        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta, proyecto: p.proyecto }); }
         else if (p.type === "fondo") this.fondo(p);
       }
       this.fin(m);
@@ -4845,7 +4845,8 @@
     // `guardado`: viene del historial, no del directo (lo que ya estaba no emerge).
     herramienta(ev, guardado) {
       this.bloque = null; // el texto siguiente va en un bloque nuevo, debajo de la herramienta
-      if (ev.pregunta && window.SBP) { this.pregunta(ev); return; }
+      const creaProyecto = ev.name === /*id*/"mcp__bandeja__crear_proyecto"; // su tarjeta llega con el resultado
+      if (ev.pregunta && window.SBP && !creaProyecto) { this.pregunta(ev); return; }
       if (ev.visual && window.SBV) { this.visual(ev, guardado); return; }
       if (ev.visuales && window.SBV) { this.imagenes(ev, guardado); return; }
       if (ev.agent || ev.name === "Agent" || ev.name === "Task") { this.agente(ev); return; }
@@ -4869,10 +4870,25 @@
       const padre = ev.parent && this.herramientas.get(ev.parent);
       (padre ? padre.hijos : this.pasos).append(fila);
       if (padre && padre.agente) padre.pasosAg.hidden = false;
-      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos });
+      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos, creaProyecto: creaProyecto && ev.name });
       this.cuenta.set(ev.name || "?", (this.cuenta.get(ev.name || "?") || 0) + 1);
       this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
       this.compacto.hidden = false;
+      if (creaProyecto && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
+      abajo(false);
+    }
+    // `mcp__bandeja__crear_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
+    proyecto(ev, t) {
+      t.fila.remove();
+      const quedan = this.cuenta.get(ev.name) - 1;
+      if (quedan > 0) this.cuenta.set(ev.name, quedan); else this.cuenta.delete(ev.name);
+      this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
+      this.compacto.hidden = !this.cuenta.size;
+      if (ev.pregunta) { this.pregunta(ev); return; }
+      const p = ev.proyecto;
+      this.herramientas.set(ev.id, { proyecto: p });
+      this.pasos.append(window.SBP.proyectoCreado(p, () => abrirSesion(p.sesion)));
+      if (!S.scopes.some((s) => s.id === p.proyecto)) cargarScopes().then(() => Promise.all([cargarSesiones(), window.SBT && SBT.recargar()])).then(pintarListaSesiones).catch(() => null);
       abajo(false);
     }
     // `mcp__bandeja__preguntar`: no es una fila de herramienta sino una tarjeta con botones.
@@ -5002,6 +5018,8 @@
     resultado(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t) return;
+      if (t.creaProyecto && !this.acabado) this.trabajando();
+      if (t.creaProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.creaProyecto }, t); return; }
       if (t.visual) {
         if (ev.visual && !ev.isError) t.visual.listo(ev.visual);
         else t.visual.fallo(ev.isError && ev.output ? ev.output : "No se pudo mostrar.");
@@ -5069,6 +5087,7 @@
         if (t.visual) { if (!t.visual.hecho) t.visual.fallo(parado ? "Parado antes de mostrarse." : "No llegó a mostrarse."); continue; }
         if (t.visuales) { for (const c of t.visuales) if (!c.hecho) c.fallo(parado ? "Parado antes de generarse." : "No llegó a generarse."); continue; }
         if (t.pregunta) { t.pregunta.sinImagenes(); continue; }
+        if (t.proyecto) continue;
         if (t.agente) {
           if (EN_MARCHA.has(t.agente.status)) { t.agente.status = parado ? "stopped" : "unknown"; if (!t.agente.endedAt && m.endedAt) t.agente.endedAt = m.endedAt; pintarAgente(t); }
           continue;
@@ -5271,13 +5290,19 @@
 
   function enLinea(texto) {
     const frag = document.createDocumentFragment();
-    const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))/g;
+    // Un enlace es de la web o de una conversación de aquí (`/?abrir=sesion:<id>`, el que da `crear_proyecto`).
+    const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+|\/\?abrir=sesion:[A-Za-z0-9-]{1,64})\))/g;
     let i = 0, m;
     while ((m = re.exec(texto))) {
       if (m.index > i) frag.append(enlazar(texto.slice(i, m.index)));
       if (m[1]) frag.append(h("code", {}, m[1].slice(1, -1)));
       else if (m[2]) frag.append(h("strong", {}, enlazar(m[2].slice(2, -2))));
-      else frag.append(h("a", { href: m[4], target: "_blank", rel: "noopener" }, m[3].slice(1, m[3].indexOf("]("))));
+      else {
+        const id = m[4][0] === "/" && m[4].split(":")[1], txt = m[3].slice(1, m[3].indexOf("]("));
+        frag.append(id
+          ? h("a", { href: m[4], onclick: (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); abrirSesion(id); } }, txt)
+          : h("a", { href: m[4], target: "_blank", rel: "noopener" }, txt));
+      }
       i = re.lastIndex;
     }
     if (i < texto.length) frag.append(enlazar(texto.slice(i)));

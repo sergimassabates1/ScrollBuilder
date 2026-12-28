@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Puedes crear un proyecto contándolo.** «+», sobre la caja del chat, pregunta solo qué quieres crear: hablando o escribiendo salen el nombre, tres colores, de qué va y tus objetivos, que corriges tocando. No inventa lo que no dices, y no se crea nada hasta que pulsas «Crear proyecto».
+- **Pídele un proyecto a Claude desde cualquier chat,** también sin proyecto: «crea un proyecto para…», con su nombre, lo que quieres que haga y, si quieres, un repo de GitHub que ya tengas y un límite en % de la semana. Crea la carpeta (o clona el repo), pone el límite, empieza la primera conversación con tu encargo y te deja el enlace. Si ese chat sin proyecto ha leído webs, archivos o tareas, antes te enseña el encargo entero y espera a que pulses «Crear proyecto». Con Claude; Codex y OpenCode, todavía no.
 - **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.

@@ -35,7 +35,8 @@ by itself, analyses the one you pick (it tells you first what it will send to Cl
 goals. You can skip it; add `?bienvenida` to the address to see it again ([details](primer-uso.en.md#the-welcome)).
 After it, **Chat** shows a short guide, **Start here**:
 
-1. **Ask something without a project.** Claude can only search the web and read the files you attach.
+1. **Ask something without a project.** Claude can only search the web and read the files you attach. It
+   can also [create a project](#create-a-project-from-a-chat) if you ask.
 2. **Add a folder from the web** (from the guide, or with **See more → Add a folder** above the chat box; **+** creates a project by talking about it). It suggests your git repositories and accepts
    other folders. Claude can read and change what is inside. No restart needed.
 3. **Connect your phone with a QR code.** In **Settings → Access**, turn on
@@ -46,6 +47,21 @@ After it, **Chat** shows a short guide, **Start here**:
    (`gh auth setup-git`) and your git name and email.
 
 `scrollbuilder init` also turns on the Feed for pending decisions, integrations and image generation.
+
+### Create a project from a chat
+
+In any conversation with Claude, with or without a project, ask in your own words: “create a project called
+Book Club that builds a sign-up website, with 10% of the week”. The name and what you want are enough; the
+GitHub repository (one that already exists) and the limit are optional.
+
+- **What it does:** creates the folder next to your other projects (or clones the repository there), sets the
+  limit, starts the first conversation with your request and leaves you a card with **Open conversation**.
+- **When it asks first:** in a chat with no project where websites, files or tasks have been read. What was
+  read could ask for the project on your behalf, so you see the full request and nothing is created until you
+  press **Create project**. Inside a project it does not ask: Claude can already work on your computer there.
+- **When it cannot:** in automatic tasks, with Codex or OpenCode, and in projects set to “Project folder
+  only”. If you ask for a limit and there is not enough usage to work it out (it takes 10% of
+  this week or the previous one), it tells you and creates nothing.
 
 ## Requirements
 
@@ -200,8 +216,8 @@ Read this before installing: **this app lets Claude run commands on your compute
     skills. Automatic tasks do not start, get reviewed or resume (Settings says why). Codex and
     OpenCode do not answer in any chat, including chats with no project. If the project folder is
     your whole home folder (or contains it), nothing is launched.
-  - **What it does not close:** chats with no project stay as they were with Claude (web and
-    attachments). Claude Code keeps some of its own files readable (skills, plugins, agents and notes in your Claude folder). Claude still searches and opens web pages, and what it reads in the
+  - **What it does not close:** chats with no project stay as they were with Claude (web,
+    attachments and [creating a project](#create-a-project-from-a-chat) if you ask). Claude Code keeps some of its own files readable (skills, plugins, agents and notes in your Claude folder). Claude still searches and opens web pages, and what it reads in the
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
