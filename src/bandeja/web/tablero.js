@@ -1129,7 +1129,7 @@ function renderSheet(){
   const qq=t.question||null;
   let qBlock="";
   if(qq&&qq.answer) qBlock=`<div class="qbox"><b>${esc(qq.id||"q")} · respondida</b><div style="margin-top:4px">${esc(qq.text)}</div><div style="margin-top:6px"><b>Respuesta:</b> ${esc(qq.answer)}</div></div>`;
-  else if(qq&&qq.text) qBlock=`<div class="qbox"><b>${esc(qq.id||"q")} · pregunta ${qq.to==="yo"?"para ti":"para "+esc(ownerName(qq.to,true))}</b><div style="margin-top:4px">${esc(qq.text)}</div></div>`;
+  else if(qq&&qq.text) qBlock=/*tr*/`<div class="qbox"><b>${esc(qq.id||"q")} · pregunta ${qq.to==="yo"?"para ti":"para "+esc(ownerName(qq.to,true))}</b><div style="margin-top:4px">${esc(qq.text)}</div></div>`;
   const role=D.roles[t.owner];
   let promptBlock="";
   if(t.prompt&&t.noctx) promptBlock=`<div class="prompt"><div class="prompt-h">Prompt para pegar<span class="spacer"></span><button class="btn pri" data-act="copy" type="button">Copiar prompt</button></div><pre>${esc(t.prompt)}</pre></div>`;
