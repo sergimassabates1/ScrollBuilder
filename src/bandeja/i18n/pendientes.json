@@ -43,11 +43,6 @@
   "f3e785f4b9",
   "f9f6516d38"
  ],
- "aprendizajes_web.py": [
-  "0cdc520f69",
-  "866827e381",
-  "9d0d28b29d"
- ],
  "asesor.py": [
   "071bd9c3e9",
   "2d6459463d",
@@ -89,24 +84,8 @@
   "de5c7f20eb",
   "dff1a94935"
  ],
- "automaticas_web.py": [
-  "195cb99a4d",
-  "34bfe5b1bb",
-  "cb5624e60f"
- ],
  "bloqueos.py": [
-  "021f4ad2b2",
-  "3bb5053119",
-  "d6b785c16c"
- ],
- "ci.py": [
-  "884e5afb74",
-  "acbf9c6c95",
-  "ca8cf48caa",
-  "dd0b5e2478"
- ],
- "circulo_historia.py": [
-  "a90a87ea80"
+  "3bb5053119"
  ],
  "cli.py": [
   "b2b6f14046"
@@ -119,35 +98,21 @@
   "5397350322",
   "6def1c9f0e",
   "8cbc54759b",
-  "8e5ef6f72b",
   "aa88e66010",
   "bbc02cc241",
   "e774e2ce05",
   "ee654f29ac",
   "f73f79b486"
  ],
- "config.py": [
-  "5f9606758d"
- ],
  "consumo_semanal.py": [
   "347fb841ce"
- ],
- "coste.py": [
-  "48a28403dc",
-  "97ea6171f4"
- ],
- "directivas.py": [
-  "0a8eb6378b",
-  "f011e16437"
  ],
  "directo_web.py": [
   "7ecd3dbde5",
   "f6f4a3830e"
  ],
  "git_tareas.py": [
-  "1f70956016",
-  "2da0d86a86",
-  "37defaf571"
+  "1f70956016"
  ],
  "limpieza.py": [
   "4231e0b428",
@@ -476,13 +441,6 @@
   "30ed2a643c",
   "d01a2737b2"
  ],
- "mazo_preferencias.py": [
-  "0d5690c9c4",
-  "66a4aa45eb",
-  "83b5fb955f",
-  "a0c6fe97fe",
-  "c656c17ebd"
- ],
  "modelo_tarea.py": [
   "6088737882"
  ],
@@ -497,12 +455,9 @@
  ],
  "opencode_adapter.py": [
   "67547abbb8",
-  "88dbe5093f",
-  "8df2fdcfaf",
-  "ea1c1779b2"
+  "88dbe5093f"
  ],
  "oportunidades.py": [
-  "0d73a17c0c",
   "1779724020",
   "4ebb102056",
   "7ccdcf5d80",
@@ -526,9 +481,6 @@
  "preguntas.py": [
   "d9af315985"
  ],
- "proyectos.py": [
-  "b78f268679"
- ],
  "recursos.py": [
   "fc6e2b4b9b"
  ],
@@ -548,8 +500,7 @@
   "fee83eb3c1"
  ],
  "rumbo.py": [
-  "a62e13fbf3",
-  "c28325d4cf"
+  "a62e13fbf3"
  ],
  "runner.py": [
   "01dfa8378d",

@@ -449,7 +449,7 @@
     const b = S.borradores[f.id] || (S.borradores[f.id] = {
       clave: "", url: f.urlBase || "", modelo: f.modelo, tope: conTope ? String(f.topeEur) : "",
       activo: f.estado !== "sin-clave" ? f.activo : !otraActiva, // la primera clave, sin otra en uso, ya se usa
-      consentir: cons ? !!cons.dado : false,
+      consentir: null, // null: la persona no ha tocado la casilla y manda lo guardado
     });
     const clave = h("input", {
       class: "in-clave", type: "password", autocomplete: "off", spellcheck: "false", autocapitalize: "none",
@@ -477,8 +477,9 @@
     topeIn.addEventListener("input", () => { b.tope = topeIn.value; });
     const usar = h("input", { type: "checkbox", checked: b.activo });
     usar.addEventListener("change", () => { b.activo = usar.checked; });
-    const doy = h("input", { type: "checkbox", checked: b.consentir, "aria-label": `Doy mi sí a enviar mi voz y el contexto a ${f.nombre}` });
-    doy.addEventListener("change", () => { b.consentir = doy.checked; });
+    const si = () => (b.consentir === null ? !!(cons && cons.dado) : b.consentir);
+    const doy = h("input", { type: "checkbox", checked: si(), "aria-label": `Doy mi sí a enviar mi voz y el contexto a ${f.nombre}` });
+    doy.addEventListener("change", () => { b.consentir = doy.checked === !!(cons && cons.dado) ? null : doy.checked; });
     const listo = local ? !off : !!f.clave; // ya dado de alta: se puede probar y desconectar
     const guardar = h("button", { class: "btn pri in-guardar", type: "button" }, off ? "Guardar y conectar" : "Guardar");
     const probar = h("button", { class: "btn", type: "button", disabled: !listo }, "Probar");
@@ -530,8 +531,9 @@
       }
       // Con la primera clave se manda siempre si se usa: si no, el servidor la activaría sola.
       if (!esIA(f) && (b.activo !== f.activo || (datos.clave && !f.clave) || (local && off))) datos.activo = b.activo;
-      if (cons && b.consentir !== !!cons.dado) datos.consentimiento = b.consentir;
-      if (cons && !b.consentir && (datos.clave || !f.clave)) {
+      // Solo si tocó la casilla: una hoja abierta antes en otra pestaña no puede devolver un sí ya retirado.
+      if (cons && b.consentir !== null) datos.consentimiento = b.consentir;
+      if (cons && !si() && (datos.clave || !f.clave)) {
         aviso(f.id, "Marca tu sí a enviar tu voz y el contexto: sin él no hay llamadas.", "mal"); pintarHoja(); return;
       }
       if (!local && !f.clave && !datos.clave) { aviso(f.id, "Pega la clave para conectar.", "mal"); pintarHoja(); return; }

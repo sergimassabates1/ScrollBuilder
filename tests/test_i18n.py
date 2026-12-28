@@ -302,6 +302,17 @@ def test_unir_no_pierde_textos_ni_elige_por_nadie() -> None:
     assert chocan == ["choca"]
 
 
+def test_la_lista_de_pendientes_no_guarda_textos_ya_traducidos_o_borrados() -> None:
+    """Una huella que sobra dejaría volver ese texto sin inglés."""
+    ahora = pendientes.sin_traducir()
+    sobran = {
+        f: s
+        for f, huellas in pendientes.leer().items()
+        if (s := set(huellas) - {pendientes.huella(x) for x in ahora.get(f, [])})
+    }
+    assert not sobran, f"uv run python -m bandeja.i18n.pendientes: {sobran}"
+
+
 def test_lo_bilingue_de_las_guardas_exige_las_dos_versiones() -> None:
     """Las guardas llevan los dos idiomas en el código: se reconocen solo si están los dos."""
     completo = """
@@ -323,3 +334,13 @@ raise NoPude("no pude leer la rama")
         "no pude leer la rama",
         "sin inglés todavía",
     ]
+
+
+def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
+    """Si el enlace «Privacy» no cambia con el idioma (o el ancla no existe), quien usa la app en
+    inglés acaba en el aviso en español."""
+    js = (WEB / "plugins_web" / "plugins.js").read_text(encoding="utf-8")
+    en = i18n.traducir_js(js)
+    assert "docs/privacy.md#plugin-stars" in en and "docs/privacidad.md" not in en
+    aviso = (WEB.parents[1] / "docs" / "privacy.md").read_text(encoding="utf-8")
+    assert "\n## Plugin stars\n" in aviso

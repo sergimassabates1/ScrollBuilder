@@ -45,7 +45,8 @@ const soltar = tablero.match(/\n  const ae=document\.activeElement; if\(ae&&ae\.
 const metodo = (n) => src.match(new RegExp(`\n    ${n}\\([a-z, ]*\\) \\{[^]*?\n    },\n`))[0];
 const scopes = src.match(/\n  async function cargarScopes\(\).*\n/)[0];
 const f = new Function(...Object.keys(deps),
-  ["escribiendo", "campoEnUso", "controlPregunta", "iniciarPush"].map(fuente).join("") + scopes
+  ["escribiendo", "campoEnUso", "controlPregunta", "iniciarPush"].map(fuente).join("")
+  + (src.match(/\n  const SIN_CURSOR = .*\n/) || [""])[0] + scopes
   + "return { escribiendo, campoEnUso, controlPregunta, iniciarPush, cargarScopes };")(...Object.values(deps));
 (async () => {
   f.controlPregunta({ id: "X-1" });
@@ -62,6 +63,15 @@ const f = new Function(...Object.keys(deps),
     document.activeElement = a;
     return f.escribiendo();
   });
+  // Campos de escribir sin marca propia (la «Nota opcional», el título de una conversación, el
+  // buscador del tablero, una fecha) y lo que no tiene cursor.
+  r.campos = [["text", ""], ["search", ""], ["text", "q"], ["checkbox", ""], ["date", ""]]
+    .map(([type, id]) => {
+      const a = el("INPUT", type);
+      a.id = id;
+      document.activeElement = a;
+      return f.escribiendo();
+    });
   const arranque = async () => { pintadas = 0; await f.iniciarPush(); return pintadas; };
   document.activeElement = null;
   r.sinPermiso = await arranque();
@@ -136,6 +146,12 @@ def test_el_cursor_en_que_cambiarias_frena_el_repintado(res: dict[str, Any]) -> 
     assert res["ajuste"] == [True, False]
 
 
+def test_el_cursor_en_cualquier_campo_de_escribir_frena_el_repintado(res: dict[str, Any]) -> None:
+    """La «Nota opcional» de una pregunta no tenía marca: el sondeo le quitaba el cursor. Igual
+    el buscador del tablero y una fecha a medias; una casilla no tiene qué perder."""
+    assert res["campos"] == [True, True, True, False, True]
+
+
 def test_registrar_el_push_no_repinta_por_las_buenas(res: dict[str, Any]) -> None:
     """Si al acabar de registrar el service worker (un rato después de abrir) se repinta sin mirar,
     la tarjeta se sustituye bajo los dedos: se corta lo que se escribe o se toca."""
@@ -168,3 +184,39 @@ def test_lo_que_una_extension_registra_antes_de_estar_listo_se_pinta(res: dict[s
     pintada y aún cargando, sin marca no salen hasta el siguiente cambio."""
     assert res["tarde"] == [True, True, True]
     assert res["huecosFuera"] == 1  # el control tira los huecos vacíos que guardaron las tarjetas
+
+
+# `visuales.js` con lo justo de DOM: se escribe en «Qué cambiarías», la tarjeta se rehace y se mira.
+BORRADOR = r"""
+const vm = require("vm");
+const h = (tag, attrs, ...hijos) => {
+  const e = { tag, value: "", oir: {}, hidden: !!(attrs || {}).hidden, class: (attrs || {}).class,
+    hijos: hijos.flat().filter((c) => c && typeof c === "object"), setAttribute() {}, focus() {},
+    addEventListener(t, f) { e.oir[t] = f; }, append(...x) { e.hijos.push(...x); },
+    replaceChildren(...x) { e.hijos = x; } };
+  return e;
+};
+const window = { SBN: { h, poner: (e, ...x) => e.replaceChildren(...x.flat()) }, addEventListener() {} };
+vm.runInNewContext(require("fs").readFileSync(process.argv[1], "utf8"),
+  { window, document: { addEventListener() {} }, history: {}, console });
+const busca = (e, c) => e.class === c ? e : e.hijos.map((x) => busca(x, c)).find(Boolean);
+const tarjeta = (id) => busca(window.SBV.juicio({ id, clase: "imagen" }, { juzgar: async () => {} }),
+  "vis-juicio-campo");
+const id = "a".repeat(32);
+const campo = tarjeta(id);
+campo.value = "el título más grande";
+campo.oir.input && campo.oir.input();
+const otra = tarjeta(id);
+process.stdout.write(JSON.stringify([otra.value, otra.hidden, tarjeta("b".repeat(32)).value]));
+"""
+
+
+def test_lo_escrito_en_que_cambiarias_sigue_al_rehacerse_la_tarjeta() -> None:
+    r = subprocess.run(
+        [str(NODE), "-e", BORRADOR, str(JS.with_name("visuales.js"))],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert json.loads(r.stdout) == ["el título más grande", False, ""]

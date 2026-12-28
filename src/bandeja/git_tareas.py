@@ -162,8 +162,8 @@ def sin_desplegar(git: Any) -> str | None:
         return None
     abiertos = [f"#{p.get('n')}" for p in git.get("prs") or [] if p and p.get("state") == "open"]
     if abiertos:
-        return f"PR {', '.join(abiertos)} sin fusionar"
-    return "fusionado sin desplegar" if git.get("fase") == "fusionado" else None
+        return i18n.t("PR {0} sin fusionar").format(", ".join(abiertos))
+    return i18n.t("fusionado sin desplegar") if git.get("fase") == "fusionado" else None
 
 
 def desplegado_en(copias: dict[str, Path]) -> Desplegado:
@@ -528,7 +528,7 @@ def motivo_no_cerrar(
     falta = sin_desplegar(git)
     if falta is None:
         return None
-    if falta == "fusionado sin desplegar":
+    if falta in i18n.variantes("fusionado sin desplegar"):
         texto = i18n.t(
             "{0} no puede quedar hecha: su cambio está fusionado pero aún no desplegado. "
             "Despliégalo y vuelve a cerrarla."

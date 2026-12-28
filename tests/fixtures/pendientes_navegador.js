@@ -2,7 +2,7 @@
 // mensaje de grupo (`respondeA` con la lista) y, al recargar el chat, las dos salen «Respondida».
 // Uso: node pendientes_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta] = [process.argv[3], process.argv[4]];
+const [base, carpeta, modo] = [process.argv[3], process.argv[4], process.argv[5]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -32,13 +32,14 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await abrirChat();
   out.antes = await estados();
   await p.screenshot({ path: `${carpeta}/pendientes-chat-antes.png` });
-  await p.evaluate(async () => {
+  await p.evaluate(async (modo) => {
     const its = window.__ctx.b.preguntas_chat.filter((x) => x.session === "s-dos");
+    if (modo === "una") { await window.__ctx.responderChat(its[0], "Respuestas del usuario:\n- Color: Azul", [{ header: "Color", elegidas: ["Azul"], otra: "", nota: "" }]); return; }
     await window.__ctx.responderGrupo(its, "Respuestas del usuario:\n- Color: Azul\n- Tamaño: Grande", [
       { header: "Color", elegidas: ["Azul"], otra: "", nota: "" },
       { header: "Tamaño", elegidas: ["Grande"], otra: "", nota: "" },
     ]);
-  });
+  }, modo);
   await dormir(500);
   out.trasEnviar = await estados();
   await p.reload();
@@ -46,7 +47,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(1000);
   await abrirChat();
   out.trasRecargar = await estados();
-  await p.screenshot({ path: `${carpeta}/pendientes-chat-recargado.png` });
+  await p.screenshot({ path: `${carpeta}/pendientes-chat-recargado${modo || ""}.png` });
   out.errores = errores;
   await b.close();
   console.log(JSON.stringify(out));
