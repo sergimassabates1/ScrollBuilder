@@ -40,7 +40,7 @@ ESFUERZO = "low"
 ESPERA_S = 45.0
 INTENTOS = 2
 TEXTO_MAX = 4000
-OBJETIVOS_MAX = 5
+OBJETIVOS_MAX = 20  # los que no quepan se dicen en pantalla
 PREGUNTAS = {
     "objetivos": "¿Qué quieres conseguir primero?",
     "tipo": "¿Es una empresa o algo personal?",
@@ -280,6 +280,7 @@ class Borrador:
             "porLeer": "\n".join(p["texto"] for p in d["porLeer"]),
             "ficha": f,
             "colores": _colores(d),
+            "noCaben": d.get("noCaben", []),
             "pregunta": {"id": pregunta, "texto": i18n.t(PREGUNTAS[pregunta])}
             if pregunta
             else None,
@@ -455,7 +456,9 @@ class Borrador:
             f["unidoA"] = next(
                 (p["id"] for p in self.proyectos() if p["name"].casefold() == igual), f["unidoA"]
             )
-        f["objetivos"] = _sumar(f["objetivos"], enviado["objetivos"], lectura)
+        todos = _sumar(f["objetivos"], enviado["objetivos"], lectura)
+        f["objetivos"] = todos[:OBJETIVOS_MAX]
+        d["noCaben"] = list(dict.fromkeys([*d.get("noCaben", []), *todos[OBJETIVOS_MAX:]]))
         colores = [c.lower() for c in nuevo.get("colores", []) if _HEX.fullmatch(c)]
         if len(colores) == 3:
             d["colores"] = colores
@@ -502,7 +505,9 @@ class Borrador:
                 proyecto_nuevo.validar(self.store, self.cfg, {"unidoA": valor})
                 ficha["unidoA"] = valor
             elif campo == "objetivos" and isinstance(valor, list):
-                ficha["objetivos"] = _titulos([v for v in valor if isinstance(v, str)])
+                titulos = _titulos([v for v in valor if isinstance(v, str)])
+                ficha["objetivos"] = titulos[:OBJETIVOS_MAX]
+                otros["noCaben"] = []  # ya lo ha visto y ha tocado la lista
             elif (
                 campo == "colores"
                 and isinstance(valor, list)
@@ -706,4 +711,4 @@ def _colores(d: Mapping[str, Any]) -> list[str]:
 
 def _titulos(valores: list[str]) -> list[str]:
     limpios = (_una_linea(v, objetivos.TITULO_MAX) for v in valores)
-    return list(dict.fromkeys(t for t in limpios if t))[:OBJETIVOS_MAX]
+    return list(dict.fromkeys(t for t in limpios if t))

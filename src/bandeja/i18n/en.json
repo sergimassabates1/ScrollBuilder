@@ -885,6 +885,7 @@
  "CLIENTE: ": "CUSTOMER: ",
  "CONECTANDO": "CONNECTING",
  "CSV de una línea base para comparar": "Baseline CSV to compare with",
+ "Caben {0} objetivos. No he apuntado: {1}": "There's room for {0} goals. I didn't note: {1}",
  "Caché leída": "Cache read",
  "Caché leída / escritura de caché": "Cache read / cache write",
  "Cada cuánto llega la carta": "How often the card arrives",

@@ -468,3 +468,23 @@ def test_quitar_solo_toca_lo_que_se_le_mando_al_modelo(casa: Path) -> None:
     asyncio.run(ir())
     visto = motor.leer()
     assert visto and visto["ficha"]["objetivos"] == ["dos"]
+
+
+def test_un_objetivo_de_mas_no_se_pierde_en_silencio(casa: Path) -> None:
+    base = {"nombre": "Faro", "idea": "Un boletín"}
+    cinco = [f"meta {n}" for n in range(5)]
+    tope = [f"meta {n}" for n in range(hablado.OBJETIVOS_MAX)]
+    _, motor, _ = _motor(
+        casa,
+        leido(**base, objetivos=cinco),
+        leido(**base, objetivos=[*cinco, "la sexta"]),
+        leido(**base, objetivos=[*tope, "la que sobra"]),
+    )
+    _contar(motor, "Faro, cinco metas")
+    visto = _contar(motor, "y la sexta")
+    assert visto["ficha"]["objetivos"] == [*cinco, "la sexta"] and visto["noCaben"] == []
+    visto = _contar(motor, "y muchas más")
+    assert len(visto["ficha"]["objetivos"]) == hablado.OBJETIVOS_MAX
+    assert "la que sobra" in visto["noCaben"]
+    assert not set(visto["noCaben"]) & set(visto["ficha"]["objetivos"])
+    assert motor.cambiar({"objetivos": tope[:3]})["noCaben"] == []

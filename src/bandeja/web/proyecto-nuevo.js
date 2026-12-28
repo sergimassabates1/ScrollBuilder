@@ -427,6 +427,7 @@
     editable(/*id*/"idea", V.b.ficha.idea || "", "pn-idea", "Cuenta de qué va"),
     muestras(),
     pildoras(),
+    V.b.noCaben.length ? h("p", { class: "pn-nota pn-no-caben", role: "status" }, /*tr*/`Caben ${V.b.ficha.objetivos.length} objetivos. No he apuntado: ${V.b.noCaben.join(" · ")}`) : null,
     ...siguiente(),
   ];
 
