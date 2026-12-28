@@ -16,7 +16,7 @@
 .dxa-cont b{font:600 var(--letra-2) var(--mono);font-variant-numeric:tabular-nums}
 .dxa-cont.prod b{color:var(--ok-texto,var(--ok))}
 .dxa-cont span{font-size:var(--letra-1);color:var(--muted)}
-.dxa-mov{display:flex;align-items:center;justify-content:center;gap:10px;min-height:32px;padding-top:4px}
+.dxa-mov{display:flex;align-items:center;justify-content:center;gap:10px;min-height:32px;padding-bottom:4px}
 .dxa-mov[hidden]{display:none}
 .dxa-mov-t{margin:0;font-size:var(--letra-1);line-height:1.35;color:var(--muted);text-align:center}
 .dxa-mov-t b{color:var(--text);font-weight:600}

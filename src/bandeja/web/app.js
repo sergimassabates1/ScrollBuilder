@@ -623,7 +623,7 @@
     if (window.SBBV && S.scopesCargados && S.chat.cargadas) SBBV.entrar({
       nueva,
       enlace: sinEnlace && !guiaPedida,
-      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: () => apiPlano("/api/scopes"),
+      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: (o) => apiPlano("/api/scopes", o),
     });
     if (S.boot) await S.boot();
     S.listo = true;
@@ -3447,15 +3447,27 @@
       if (!sid) { n.model = ref; n.esfuerzo = null; guardarNivel(""); } // a mano: ya no manda el nivel
       pintar();
     }
-    const elegir = async (m, nivel = "", esfuerzo = null) => {
+    // El nivel que se está mirando: cambiar de proveedor o de esfuerzo no lo mueve.
+    let visto = "";
+    // El deslizador del nivel: cambia el esfuerzo sin dejar de ir por nivel.
+    async function esfuerzoDelNivel(ref, nivel, enNivel) {
+      if (nivel !== nivelDe(ref)) {
+        if (!sid) { n.model = ref; n.esfuerzo = nivel; visto = enNivel; }
+        else if (await cambiarSesion(sid, { effort: { [ref]: nivel || null } })) visto = enNivel;
+      }
+      pintar(); // también si no se guardó: el deslizador vuelve a lo que hay
+    }
+    const elegir = async (m, nivel = "", esfuerzo = null, enNivel = nivel) => {
       const antes = nivelDe(m);
-      if (!sid) guardarNivel(nivel); // un modelo concreto apaga el reparto; una conversación ya abierta no cambia las siguientes
+      // Un modelo concreto apaga el reparto; otra tarjeta del nivel no, y una conversación ya abierta no cambia las siguientes.
+      if (!sid && (nivel || !enNivel)) guardarNivel(nivel);
       const quiere = esfuerzo === null ? esfuerzoInicial(m) : esfuerzo, cambiaEsfuerzo = esfuerzo !== null && quiere !== antes;
-      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
+      if (m === actual() && (sid || n.model) && !cambiaEsfuerzo) { visto = enNivel; if (!sid) n.esfuerzo = esfuerzo; pintar(); return; } // en una nueva, tocar el de serie lo fija
       if (sid) {
         const e = antes && !cambiaEsfuerzo ? "" : quiere;
-        await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) });
+        if (await cambiarSesion(sid, { model: m, ...(e || cambiaEsfuerzo ? { effort: { [m]: e || null } } : {}) })) visto = enNivel;
       } else {
+        visto = enNivel;
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
@@ -3465,12 +3477,12 @@
       pintar();
       if (grafico) grafico.elegir({ proveedor: "chat", modelo: actual() });
     };
-    // La curva de tres niveles: lo primero que se ve. Lo demás queda en «Elegir un modelo concreto».
+    // La curva de niveles: lo primero que se ve. Lo demás queda en «Elegir un modelo concreto».
     const zonaCurva = h("div", { class: "c-niveles" });
-    let concreto = false;
+    let concreto = false, comparando = false;
     function pintarCurva() {
       if (!window.SBNiveles) return;
-      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (!o.ref.includes("/") ? nombreModelo(o.ref) : o.nombre), elegir, esfuerzo: nivelDe(actual()), esfuerzos: ESFUERZOS, h });
+      window.SBNiveles.pintar(zonaCurva, { niveles, actual: actual(), auto: sid ? "" : nivelGuardado(), visto, admite: (fichaDe(actual()) || {}).esfuerzos || [], ponerEsfuerzo: esfuerzoDelNivel, abierta: !!sid, fijo: !sid && !!n.model, porQueNo, nombre: (o) => (!o.ref.includes("/") ? nombreModelo(o.ref) : o.nombre), elegir, esfuerzo: nivelDe(actual()), esfuerzos: ESFUERZOS, h });
     }
     // Calidad frente a gasto de lo que va en una suscripción. Lo de pago por uso y lo local no gastan cuota: solo en la lista.
     const puntos = (grupos) => {
@@ -3497,7 +3509,6 @@
       pintado = firma;
       if (grafico) { grafico.destruir(); grafico = null; }
       botones = [];
-      const a = actual(), de = proveedorDe(a) || "claude";
       let acceso = "";
       const hijos = [], lista = h("div", { class: "c-mlista", role: "radiogroup", "aria-label": "Modelo" });
       for (const g of grupos) {
@@ -3511,8 +3522,8 @@
           return b;
         });
         const nota = (suyos.length && no) || g.nota;
-        if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
-        hijos.push(h("details", { class: "c-prov", open: g.id === de ? "" : null },
+        if (!suyos.length) { hijos.push(h("p", { class: "c-prov-off" }, h("b", {}, logoProveedor(g.id, true), g.nombre), h("small", {}, nota || "Sin modelos."))); continue; }
+        hijos.push(h("details", { class: "c-prov", open: "" },
           h("summary", {}, h("b", {}, logoProveedor(g.id, true), g.nombre), h("small", {}, `${suyos.length} ${suyos.length === 1 ? "modelo" : "modelos"}`)),
           nota ? h("small", { class: "c-prov-nota" }, nota) : null,
           h("div", { class: "c-prov-chips" }, suyos)));
@@ -3520,12 +3531,14 @@
       poner(lista, ...hijos);
       const ms = window.SBPareto ? puntos(grupos) : [], sitio = h("div", { class: "c-pareto" });
       const hayCurva = window.SBNiveles && niveles.some((x) => x.opciones.length);
-      const detalle = [ms.length > 1 ? sitio : null, zonaEsfuerzo, lista];
-      const montarGrafico = () => { if (ms.length > 1 && !grafico) grafico = window.SBPareto.montar(sitio, { grafico: "chat", proveedor: "chat", datos: { mejor: "alto", modelos: ms, ...notas }, elegido: { proveedor: "chat", modelo: actual() }, alElegir: (id) => elegir(id) }); };
+      const montarGrafico = () => { if (!grafico) grafico = window.SBPareto.montar(sitio, { grafico: "chat", proveedor: "chat", datos: { mejor: "alto", modelos: ms, ...notas }, elegido: { proveedor: "chat", modelo: actual() }, alElegir: (id) => elegir(id) }); };
+      const comparar = ms.length > 1 ? h("details", { class: "c-comparar", open: comparando ? "" : null, ontoggle: (ev) => { comparando = ev.currentTarget.open; if (comparando) montarGrafico(); } },
+        h("summary", {}, "Comparar calidad y gasto"), sitio) : null;
+      const detalle = [zonaEsfuerzo, lista, comparar].filter(Boolean);
       if (hayCurva) {
-        poner(caja, zonaCurva, h("details", { class: "c-concreto", open: concreto ? "" : null, ontoggle: (ev) => { concreto = ev.currentTarget.open; if (concreto) montarGrafico(); } },
-          h("summary", {}, "Elegir un modelo concreto"), ...detalle.filter(Boolean)));
-      } else { poner(caja, ...detalle); montarGrafico(); }
+        poner(caja, zonaCurva, h("details", { class: "c-concreto", open: concreto ? "" : null, ontoggle: (ev) => { concreto = ev.currentTarget.open; } },
+          h("summary", {}, "Elegir un modelo concreto"), ...detalle));
+      } else poner(caja, ...detalle);
       pintar();
     };
     rotularModelo = () => { const t = caja.closest(".c-opciones"); if (t) rotular(t.querySelector("summary")); };
