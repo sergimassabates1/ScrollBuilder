@@ -62,6 +62,7 @@ from bandeja import (
     modelos,
     opencode,
     opencode_adapter,
+    proyecto_nuevo,
     proyectos,
     solo_carpeta,
     telemetria,
@@ -563,6 +564,7 @@ def argv_solo_carpeta(
     store: Store | None = None,
     config_efectiva: Path | None = None,
     deny: Sequence[str] = (),
+    regla_unido: str = "",
     regla_brevedad: str = "",
     esfuerzo: str = "",
 ) -> list[str]:
@@ -573,7 +575,13 @@ def argv_solo_carpeta(
         ENV_RAICES_VISUALES: json.dumps(solo_carpeta.raices_visuales(cfg, repo)),
         ENV_SOLO: ",".join(solo_carpeta.HERRAMIENTAS_BANDEJA),
     }
-    sistema = (solo_carpeta.REGLA, REGLA_PREGUNTAS, regla_brevedad, regla_idioma())
+    sistema = (
+        solo_carpeta.REGLA,
+        REGLA_PREGUNTAS,
+        regla_unido,
+        regla_brevedad,
+        regla_idioma(),
+    )
     return solo_carpeta.argv(
         cfg=cfg,
         repo=repo,
@@ -2229,6 +2237,7 @@ class Runner:
                 store=self.store,
                 config_efectiva=self._config_efectiva(),
                 deny=self.registro.permisos()[1],
+                regla_unido=proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
                 regla_brevedad=regla_brevedad,
                 esfuerzo=esfuerzo,
             )
@@ -2251,6 +2260,7 @@ class Runner:
                     *self.registro.reglas(),
                     *(e.regla for e in escuchas),
                     *self._pista_area(s),
+                    proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
                     *reglas_sesion,
                 ],
                 store=self.store,

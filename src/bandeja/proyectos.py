@@ -20,7 +20,7 @@ import threading
 import time
 import tomllib
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Set
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -466,13 +466,34 @@ def _sin_proyectos(cfg: Config) -> dict[str, Any]:
     return cfg.model_dump(mode="json", exclude={"scopes"})
 
 
+def limpiar_nombre(nombre: str) -> str:
+    """El nombre tal como se guarda: sin caracteres raros, espacios de sobra ni pasarse de largo."""
+    return limpiar_texto(nombre)[:NOMBRE_MAX].strip()
+
+
+def limpiar_texto(texto: str) -> str:
+    """En una línea, sin caracteres raros ni espacios de sobra."""
+    return " ".join("".join(" " if _raro(c) else c for c in texto).split())
+
+
+# Recibe el id que va a tener el proyecto, justo antes de escribir la config, y devuelve cómo
+# deshacer lo suyo si la config no llega a escribirse.
+Antes = Callable[[str], Callable[[], object]]
+
+
 def anadir(
-    cfg: Config, config_ruta: Path | None, ruta: str, nombre: str | None = None
+    cfg: Config,
+    config_ruta: Path | None,
+    ruta: str,
+    nombre: str | None = None,
+    *,
+    ocupados: Set[str] = frozenset(),
+    antes: Antes | None = None,
 ) -> tuple[str, str]:
     """Añade el proyecto a la config (fichero y memoria) y devuelve `(id, nombre)`.
 
     `cfg` es el objeto que comparten la web, el runner y los permisos: queda disponible sin
-    reiniciar."""
+    reiniciar. `ocupados`: ids que tampoco se pueden usar."""
     if config_ruta is None:
         raise ValueError(
             i18n.t(
@@ -489,8 +510,7 @@ def anadir(
         )
     with _candado:
         real = validar_ruta(cfg, ruta, config_ruta)
-        limpio = "".join(" " if _raro(c) else c for c in (nombre or real.name))
-        limpio = " ".join(limpio.split())[:NOMBRE_MAX].strip() or "Proyecto"
+        limpio = limpiar_nombre(nombre or real.name) or "Proyecto"
         try:
             str(real).encode()
         except UnicodeEncodeError:
@@ -498,7 +518,7 @@ def anadir(
                 i18n.t("El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar.")
             ) from None
         try:
-            sid = _guardar(cfg, config_ruta.resolve(), real, limpio)
+            sid = _guardar(cfg, config_ruta.resolve(), real, limpio, ocupados, antes)
         except OSError as e:
             raise ValueError(
                 i18n.t("No pude escribir en {0} ({1}). Revisa sus permisos.").format(
@@ -508,7 +528,14 @@ def anadir(
     return sid, limpio
 
 
-def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
+def _guardar(
+    cfg: Config,
+    destino: Path,
+    repo: Path,
+    nombre: str,
+    ocupados: Set[str],
+    antes: Antes | None,
+) -> str:
     previa: Config | None = None
     datos: dict[str, Any] = {}
     modo = 0o600
@@ -535,7 +562,7 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
         raise ValueError(
             i18n.t("Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla.")
         )
-    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS)
+    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS | ocupados)
     tabla = "scopes" if "scopes" in datos and "proyectos" not in datos else "proyectos"
     salto = "\r\n" if "\r\n" in texto else "\n"
     lineas = [f"[{tabla}.{sid}]", f"repo = {_cadena_toml(str(repo))}"]
@@ -569,7 +596,13 @@ def _guardar(cfg: Config, destino: Path, repo: Path, nombre: str) -> str:
                     "{0} con una tabla [{1}.{2}] y reinicia Scroll Builder."
                 ).format(destino, tabla, sid)
             ) from None
-        os.replace(tmp, destino)
+        deshacer = antes(sid) if antes else None
+        try:
+            os.replace(tmp, destino)
+        except BaseException:
+            if deshacer is not None:
+                deshacer()
+            raise
     finally:
         tmp.unlink(missing_ok=True)
     # Un diccionario nuevo (no se muta el de antes): quien lo esté recorriendo no se entera.

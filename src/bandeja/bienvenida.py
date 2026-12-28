@@ -264,7 +264,9 @@ class Bienvenida:
         docs = [
             d
             for d in self.store.list(COLECCION)
-            if d["id"] in self.cfg.scopes and (scope is None or d["id"] == scope)
+            if d["id"] in self.cfg.scopes
+            and (scope is None or d["id"] == scope)
+            and d["data"].get("estado")  # solo con `descripcion`: aún no se ha analizado
         ]
         if not docs:
             return None
@@ -286,6 +288,8 @@ class Bienvenida:
                     tenia = len(objetivos.arbol(self.store, scope)["objetivos"])
                 # El logo que ya le dibujó Claude sirve para la marca que salga ahora.
                 dibujado = _dibujado(d)
+                # Lo que la persona contó de su proyecto manda sobre lo que diga el repo.
+                propia = d.get("descripcion") if d.get("descripcionPropia") else None
                 # Lo aceptado es de la persona: se queda. Lo demás se vuelve a proponer.
                 piezas = [p for p in d.get("piezas", []) if p["estado"] == "aceptada"]
                 descartados = d.get("descartados", []) + [
@@ -304,6 +308,8 @@ class Bienvenida:
                     tenia=tenia,
                     dibujado=dibujado,
                 )
+                if propia:
+                    d.update(descripcion=propia, descripcionPropia=True)
                 _paso(d, "marca", "en_curso", i18n.t("Mirando tus colores, letras y logo…"))
                 _paso(d, "que_es", "en_curso", i18n.t("Leyendo tu proyecto…"))
 
@@ -510,9 +516,10 @@ class Bienvenida:
             else:
                 texto = i18n.t("No veo una marca todavía: te preparo una.")
                 _paso(d, "marca", "en_curso", texto)
-            if proyecto.descripcion:
+            if proyecto.descripcion and not d.get("descripcionPropia"):
                 d["descripcion"] = proyecto.descripcion
-                _paso(d, "que_es", "en_curso", proyecto.descripcion)
+            if d.get("descripcion"):
+                _paso(d, "que_es", "en_curso", d["descripcion"])
             _paso(d, "falta", "en_curso", i18n.t("Viendo qué le falta…"))
             _paso(d, "objetivos", "en_curso", i18n.t("Pensando tus objetivos. Tarda un minuto."))
 
