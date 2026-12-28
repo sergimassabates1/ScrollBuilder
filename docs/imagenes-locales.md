@@ -1,5 +1,7 @@
 # Imágenes en tu equipo
 
+[← README](../README.es.md) · [English](imagenes-locales.en.md)
+
 Scroll Builder puede crear las imágenes concepto con un servidor tuyo, en este equipo o en otro de tu
 red. No cuesta dinero y ni el texto ni las imágenes salen de tu red. A cambio, hace falta GPU para
 que no sea muy lento y cada imagen puede tardar minutos.
@@ -90,9 +92,11 @@ Escucha en `http://127.0.0.1:1234`. Déjalo abierto mientras quieras crear imág
 
 ## Si algo falla
 
+Estos son los mensajes que enseña Scroll Builder:
+
 | Mensaje | Qué hacer |
 |---|---|
-| No hay ningún servidor de imágenes escuchando | Arranca `sd-server` o corrige la dirección |
-| No tiene ningún modelo cargado | Arráncalo con `--diffusion-model` o elige el modelo en su web |
-| No admite imágenes de referencia | Tu servidor no tiene `/v1/images/edits` |
-| No contestó en 15 min | El modelo no cabe en tu GPU o falta memoria: usa uno más comprimido |
+| No hay ningún servidor de imágenes escuchando en `…` | Arranca `sd-server` o corrige la dirección en Integraciones |
+| El servidor de imágenes no tiene ningún modelo cargado | Arráncalo con `--diffusion-model` o elige el modelo en su web |
+| El servidor de imágenes respondió `<código>: …` | Lo que diga el servidor. Si pides referencias y no tiene `/v1/images/edits`, sale este mensaje |
+| El servidor de imágenes de `…` no contestó en 15 min | Mira su ventana: puede que siga generando, o que el modelo no quepa en tu GPU. Usa uno más comprimido |

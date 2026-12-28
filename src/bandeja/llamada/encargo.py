@@ -281,6 +281,9 @@ async def crear_encargo(
                 "priority": 2,
                 "labels": ["Voz", *([f"llamada:{llamada}"] if llamada else [])],
                 "source": fuente,
+                # Va en la misma escritura que la tarea: si esto se corta antes de llegar al
+                # agente, lanzarlo desde el aviso le da lo que se dictó (`sin_arrancar`).
+                "dictado": texto,
                 "createdAt": at,
                 "updatedAt": at,
                 "status": "running",

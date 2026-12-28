@@ -80,6 +80,12 @@ def test_si_no_arranca_el_aviso_sigue_y_se_puede_reintentar(store: Store) -> Non
     assert asyncio.run(_lanzar(store, RunnerFalso(store))) == "r1"
 
 
+def test_sin_dictado_guardado_se_lanza_con_la_frase_de_siempre(store: Store) -> None:
+    runner = RunnerFalso(store)
+    asyncio.run(_lanzar(store, runner))
+    assert "«Haz este encargo.»" in runner.prompts[0]
+
+
 def test_descartar_quita_el_aviso_y_deja_la_tarea_libre(store: Store) -> None:
     sin_arrancar.descartar(store, "VOZ-1", AHORA)
     assert sin_arrancar.pendientes(store) == []
