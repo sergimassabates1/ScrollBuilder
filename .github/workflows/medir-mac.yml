@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        so: [macos-15, macos-15-intel, macos-14]
+        so: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.so }}
     timeout-minutes: 20
     steps:
