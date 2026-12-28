@@ -4,10 +4,11 @@ const { chromium } = require(process.argv[2]);
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
-  const b = await chromium.launch();
+  const voz = modo === "dictado"; // con un micro de mentira
+  const b = await chromium.launch(voz ? { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } : {});
   const movil = Number(ancho) < 761;
   const alto = { 390: 844, 375: 667 }[ancho] || 800;
-  const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema });
+  const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema, permissions: voz ? ["microphone"] : [] });
   const p = await contexto.newPage();
   p.setDefaultTimeout(15000);
   const errores = [];
@@ -38,6 +39,36 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.click(".c-proy-nuevo");
   await p.waitForSelector(".pn-pregunta");
   await p.waitForSelector(".pn-texto");
+  if (voz) {
+    const micro = () => p.locator(".pn-caja .voz-btn").evaluate((n) => getComputedStyle(n).backgroundColor);
+    const enviarVisible = () => p.locator(".pn-enviar").isVisible();
+    const reposo = () => p.waitForSelector('.pn-caja .voz-caja[data-voz="reposo"]');
+    const oir = (trozo) => p.waitForFunction((t) => document.querySelector(".pn-texto").value.includes(t), trozo);
+    out.acento = await p.evaluate(() => { const i = document.createElement("i"); i.style.color = "var(--accent)"; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+    await p.mouse.move(5, 300);
+    out.sinTexto = { micro: await micro(), enviar: await enviarVisible() };
+    await p.click(".pn-caja .voz-btn");
+    await oir("Hola, equipo.");
+    await p.click(".pn-caja .voz-btn");
+    await reposo();
+    await p.mouse.move(5, 300);
+    await p.waitForTimeout(400);
+    out.dictado = await p.inputValue(".pn-texto");
+    out.conTexto = { micro: await micro(), enviar: await enviarVisible() };
+    await p.click(".pn-enviar");
+    await p.waitForSelector(".pn-nombre");
+    await p.mouse.move(5, 300);
+    await p.waitForTimeout(400);
+    out.paso2Micro = await micro();
+    await p.click(".pn-caja .voz-btn");
+    await oir("ola equipo");
+    await p.click(".pn-caja .voz-btn");
+    await reposo();
+    out.paso2Dictado = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "medias") { // se crea el proyecto y falla algo de lo de después
     await enviar("Taller Norte, bicis");
     await p.waitForSelector(".pn-nombre");
@@ -78,6 +109,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.pregunta1 = await p.locator(".pn-siguiente").innerText();
   out.movimiento = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
   out.cabe2 = await cabe(".pn-crear");
+  out.destino = await p.locator(".pn-carpeta").textContent();
+  out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => [...n.children].every((c) => c.getClientRects().length === 1) && n.getBoundingClientRect().height <= 34);
   await foto("2-marca");
 
   // Con «menos movimiento», nada se anima.

@@ -346,6 +346,14 @@
     ...siguiente(),
   ];
 
+  // Dónde quedará la carpeta nueva, con palabras. Si no cabe, se recorta el nombre y no la frase.
+  function destino(madre, nombre) {
+    const enCasa = madre === "~";
+    const frase = !nombre ? (enCasa ? "Se guardará en tu carpeta personal" : /*tr*/`Se guardará en ${madre}`)
+      : enCasa ? "Se guardará en tu carpeta personal, en “" : /*tr*/`Se guardará en ${madre}, en “`;
+    return [h("span", { class: "pn-c-frase" }, frase), ...(nombre ? [h("span", { class: "pn-c-nombre" }, nombre), h("span", {}, "”")] : [])];
+  }
+
   // Debajo de la caja: la carpeta, lo que falte y el botón.
   function pie() {
     const b = V.b;
@@ -355,7 +363,7 @@
     const f = b.ficha;
     let carpeta;
     if (f.origen === /*id*/"cero") {
-      carpeta = h("button", { class: "pn-enlace pn-carpeta", type: "button", "data-f": /*id*/"carpeta", onclick: () => abrirHoja(/*id*/"madre") }, /*tr*/`Carpeta nueva en ${b.madreCorta}`);
+      carpeta = h("button", { class: "pn-enlace pn-carpeta", type: "button", "data-f": /*id*/"carpeta", onclick: () => abrirHoja(/*id*/"madre") }, ...destino(b.madreCorta, f.nombre));
     } else if (b.carpeta) {
       carpeta = h("button", { class: "pn-enlace pn-carpeta", type: "button", "data-f": /*id*/"carpeta", onclick: () => abrirHoja(/*id*/"carpeta") }, /*tr*/`Carpeta: ${b.carpetaCorta}`);
     } else {

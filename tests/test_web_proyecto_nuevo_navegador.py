@@ -11,6 +11,7 @@ import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_proyecto_hablado import leido
 from test_web_bienvenida_navegador import _preparar
+from test_web_dictado_repaso_navegador import OidoConRepaso
 
 from bandeja import i18n, objetivos, proyecto_nuevo
 from bandeja.config import Config
@@ -88,6 +89,10 @@ def test_de_la_pregunta_al_proyecto(
         "¿Qué quieres crear?" if es else "What do you want to create?"
     )
     assert len([x for x in res["paso1"].split("\n") if x]) == 2
+    casa = "tu carpeta personal" if es else "your home folder"
+    inicio = "Se guardará en" if es else "It will be saved in"
+    assert res["destino"] == f"{inicio} {casa}, {'en' if es else 'in'} “{nombre}”"
+    assert res["destinoLinea"]
     assert res["vistos"] == [2, "1 más" if es else "1 more"] and res["botonConTodos"]
     assert ("Unido a Tienda" if es else "Linked to Tienda") in res["unido"]
     for clave in (
@@ -147,3 +152,32 @@ def test_creado_a_medias_se_dice_y_se_puede_abrir(
     assert res["errores"] == [] and res["cabe"]
     assert "ya está creado" in res["dicho"] and "los objetivos" in res["dicho"]
     assert "tener web" in res["dicho"] and res["elegido"] == "Taller Norte"
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+    """El dictado del chat en esta pantalla; en el paso 1 el micro es la acción principal."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    modelo = Modelo(store, [leido(nombre="Taller Norte", idea="Bicis", colores=COLORES)])
+    registro = registro_de(cfg)
+    with servidor(
+        tmp_path,
+        store,
+        modelo,
+        registro,
+        cfg=cfg,
+        config_ruta=ruta,
+        transcriptor=OidoConRepaso(),
+    ) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "dictado"],
+        )
+    assert res["errores"] == []
+    assert res["sinTexto"] == {"micro": res["acento"], "enviar": False}
+    assert res["conTexto"]["micro"] != res["acento"] and res["conTexto"]["enviar"]
+    assert res["dictado"] == "Hola, equipo. seguimos"
+    assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]

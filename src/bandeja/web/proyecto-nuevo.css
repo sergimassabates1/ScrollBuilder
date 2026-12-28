@@ -61,7 +61,12 @@
 .pn-texto::placeholder{color:var(--muted);opacity:1}
 .pn-enviar{flex:none;width:44px;height:44px;margin-bottom:1px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);cursor:pointer}
 .pn-enviar .voz-ico{width:20px;height:20px}
+/* En el paso 1, sin nada escrito, hablar es la acción principal; con texto, enviar. */
+.pn[data-paso="1"] .pn-caja:has(.pn-enviar[hidden]) .voz-caja[data-voz="reposo"] .voz-btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .pn-carpeta{align-self:center;min-height:32px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;font-size:var(--letra-1)}
+.pn-carpeta:has(.pn-c-frase){display:flex;align-items:center;justify-content:center;white-space:normal}
+.pn-c-frase{flex:none;max-width:calc(100% - 5ch)}
+.pn-c-nombre{flex:0 1000 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pn-elegir{min-height:44px;justify-content:center;font-size:var(--letra-2)}
 .pn-crear{width:100%;min-height:48px;justify-content:center;font-size:var(--letra-3);font-weight:600}
 .pn-bajo .pn-crear{margin-top:var(--e1)}
