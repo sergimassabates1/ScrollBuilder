@@ -442,7 +442,13 @@
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado. Con varios, una tira que se desliza hacia un lado. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
+    // Un recorrido va suelto, con su tira y su botón; lo demás, en la caja de medios.
     function portadasDom(c, medios) {
+      const sueltos = medios.filter(esRecorrido);
+      if (sueltos.length) {
+        const otros = medios.filter((m) => !esRecorrido(m));
+        return [...sueltos.map((m) => window.SBV.recorrido(m)), ...(otros.length ? [portadasDom(c, otros)] : [])];
+      }
       const caja = h("div", { class: `cj-portadas${medios.length > 1 ? " varias" : ""}`, "data-n": String(medios.length) });
       medios.forEach((m) => {
         const ruta = `/api/visuales/${m.id}`;
@@ -487,7 +493,8 @@
         h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
-          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre)));
+          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
+          P.mediosDePost(c).some(esRecorrido) ? h("span", { class: "cj-pill cj-post-rec" }, "Recorrido") : null));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
@@ -1033,7 +1040,7 @@
       const cab = h("header", { class: "cj-cab2" },
         h("span", { class: "cj-chip", style: estiloProyecto(c.scope) }, c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope)),
         marca(c.scope, 40),
-        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
+        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, c.medios.some(esRecorrido) ? "Recorrido" : tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
         h("span", { class: "spacer" }), enlace);
       // la pastilla de una «Acción en tu PC», la prioridad (solo si es alta o media) y el tema del editor, en una línea propia bajo la cabecera
       const etiquetas = c.prioridad < 3 || c.tema || c.tipo === "accion" ? h("div", { class: "cj-etiquetas" },
@@ -2039,7 +2046,10 @@
         M.z = { z: 1, x: 0, y: 0 };
         M.activo = false;
         let nodo;
-        if (m.clase === "imagen") {
+        if (esRecorrido(m)) {
+          nodo = window.SBV.recorrido(m);
+          cuerpo.dataset.clase = "recorrido"; M.img = null;
+        } else if (m.clase === "imagen") {
           const img = h("img", { src: ruta(m), alt: m.titulo || "", decoding: "async", draggable: "false" });
           img.addEventListener("load", () => { if (img.naturalWidth && img.naturalHeight) cuerpo.style.setProperty("--ar", `${img.naturalWidth} / ${img.naturalHeight}`); if (onCarga) onCarga(); });
           img.addEventListener("error", () => poner(cuerpo, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -2057,7 +2067,7 @@
         }
         poner(cuerpo, nodo);
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
-        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" ? null : ampliar);
+        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" || esRecorrido(m) ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
         cuerpo.style.removeProperty("--ar");
@@ -2070,6 +2080,7 @@
       pintar();
       return { el: caja, M };
     }
+    const esRecorrido = (m) => !!(window.SBV && window.SBV.esRecorrido(m));
     const svgLupa = () => svg("svg", { viewBox: "0 0 24 24", width: "14", height: "14", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }, svg("circle", { cx: "10.5", cy: "10.5", r: "5.5" }), svg("path", { d: "M15 15l4.5 4.5" }));
     const svgAmpliar = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }));
 

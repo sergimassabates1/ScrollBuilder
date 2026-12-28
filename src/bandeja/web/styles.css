@@ -2654,3 +2654,16 @@ button.pz-mas[hidden]{display:none}
 .pz-cambio.nuevo,.pz-cambio.propuesto{color:var(--text)}
 .pz-cambio.logrado{color:var(--ok-texto)}
 .pz-cambio.vencido{color:var(--peligro-texto)}
+
+/* La portada de un recorrido (visuales.js): la tira de capturas numeradas, «N pasos · M partes» y su botón. */
+.rec{display:flex;flex-direction:column;gap:var(--e2);width:100%;min-width:0;flex:none}
+.rec-tira{display:flex;align-items:flex-start;gap:var(--e2);width:100%;padding:0;border:0;background:none;overflow:hidden;cursor:pointer}
+.rec-paso{position:relative;flex:0 0 calc((100% - 3 * var(--e2)) / 4);aspect-ratio:9/16;overflow:hidden;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--hover)}
+.rec-tira.hay-mas .rec-paso{flex-basis:29%}
+.rec-paso.apaisada{flex-basis:44%;aspect-ratio:16/10}
+.rec .rec-paso img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.rec-paso b{position:absolute;top:var(--e1);left:var(--e1);display:flex;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--text);font-size:var(--letra-1);font-weight:600}
+.rec-cuenta{margin:0;font-size:var(--letra-1);color:var(--muted)}
+.btn.rec-ver{justify-content:center;width:100%;min-height:44px;font-size:var(--letra-2)}
+.vis[data-clase="recorrido"] .vis-marco{display:block;aspect-ratio:auto;min-height:0;max-height:none;padding:var(--e2) var(--e3);background:none}
+@media (max-height:700px){.rec-paso{flex-basis:22%}.rec-tira.hay-mas .rec-paso{flex-basis:27%}.rec-paso.apaisada,.rec-tira.hay-mas .rec-paso.apaisada{flex-basis:36%}}
