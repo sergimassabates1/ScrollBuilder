@@ -847,7 +847,7 @@ def crear_app(
     def _version(body: dict[str, Any]) -> int:
         v = body.get("if_version")
         if not isinstance(v, int) or isinstance(v, bool):
-            raise ValueError("falta if_version")
+            raise ValueError(i18n.t("falta if_version"))
         return v
 
     @protegido(escribe=True)
@@ -987,7 +987,7 @@ def crear_app(
         body = await _json(request)
         cambios = body.get("cambios")
         if not isinstance(cambios, dict):
-            raise ValueError("falta cambios")
+            raise ValueError(i18n.t("falta cambios"))
         previo = store.get("tasks", request.path_params["id"])
         if previo and cambios.get("status") == "done" and not registro_.sigue_git():
             antes = previo["data"]
