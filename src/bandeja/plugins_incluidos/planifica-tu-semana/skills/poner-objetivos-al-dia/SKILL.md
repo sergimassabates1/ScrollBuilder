@@ -22,6 +22,8 @@ Enséñale en pocas líneas lo que hay y señala lo raro: fechas pasadas, algo s
 ## 3. Propón los cambios
 Una lista corta: **sigue**, **logrado**, **lo dejamos** y **nuevo**. Cada objetivo nuevo dice cómo se sabrá que está hecho (un número o un hecho que se pueda ver) y para cuándo. Pocos: mejor uno o dos por semana que diez. «Trabajar en la web» no es un objetivo; «que 3 personas la prueben antes del día 20» sí.
 
+Si está la persona y tienes la herramienta `preguntar`, pide ahí el sí a la lista y pon `objetivos: true` en la primera pregunta: la tarjeta enseña la foto de los objetivos. Es lo que hay ahora, sin los cambios que propones: di en la pregunta y en sus opciones qué cambia, y no repitas los datos de la foto.
+
 ## 4. Aplica solo lo que acepte
 Pide un sí claro a la lista. Sin él no cambies nada. En una tarea automática, o si no está la persona, deja la propuesta escrita y para ahí.
 
@@ -34,4 +36,4 @@ Con su sí, cada cambio con una orden:
 - Nuevo: un id corto y claro (p. ej. `tienda-semana-primeras-ventas`) y `{"scope": "<proyecto>", "title": "…", "horizon": "semana", "due": "AAAA-MM-DD"}`; `parent` es el id del objetivo del que cuelga, que tiene que ser más lejano.
 - Si la orden falla, di lo que responde. No lo cambies por otra vía.
 
-Al final, `bandeja objetivos validar` y un resumen de 3 líneas: qué ha cambiado y qué es lo siguiente. Si no puedes ejecutar órdenes, dale la lista para que la apunte en «Objetivos».
+Al final, `bandeja objetivos validar` y un resumen de 3 líneas: qué ha cambiado y qué es lo siguiente. Si tienes `preguntar`, deja el resumen en el chat y manda además un aviso de una frase corta (`informativo: true`) con `objetivos: true`: ahora la foto ya enseña cómo han quedado. Si no puedes ejecutar órdenes, dale la lista para que la apunte en «Objetivos».
