@@ -23,6 +23,7 @@
   const limpia = (label) => String(label).replace(REC, "").trim() || String(label);
 
   const BORRADORES = new Map(); // id de la pregunta → [{ sel: [índices u "otra"], otra, nota }]
+  const ADJUNTOS = new Map(); // id de la pregunta → [las imágenes de «Otra…» de cada una], también entre repintados
   const PASOS = new Map(); // id de la pregunta → paso en el que se quedó el carrusel (un repintado de la lista no lo devuelve al 1/3)
   let contador = 0;
 
@@ -247,7 +248,7 @@
     return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, det, mas];
   }
 
-  function bloque(q, i, uid, extra, conAdjuntos, post, varias) {
+  function bloque(q, i, uid, extra, conAdjuntos, post, varias, adj) {
     const multi = !!q.multiSelect;
     const nombre = `pq-${uid}-${i}`;
     const tipo = multi ? "checkbox" : "radio";
@@ -274,7 +275,6 @@
     const otra = h("textarea", { class: "dc-otra pq-otra", "data-borrador": "", rows: "2", placeholder: "Escribe tu respuesta", "aria-label": `Otra respuesta: ${q.header}`, hidden: true });
     const nota = h("input", { class: "pq-nota", "data-borrador": "", type: "text", maxlength: "500", placeholder: "Nota opcional", "aria-label": `Nota para ${q.header}`, autocomplete: "off" });
     // Las imágenes de «Otra…», con el mismo control que el chat (galería o cámara en el móvil).
-    const adj = [];
     let chipsAdj = null, cajaAdj = null, ctl = null;
     if (conAdjuntos && controlAdjuntos) {
       chipsAdj = h("div", { class: "c-adj pq-adj-chips" });
@@ -288,6 +288,7 @@
       });
     }
     const verOtra = () => { otra.hidden = !otraIn.checked; if (cajaAdj) cajaAdj.hidden = !otraIn.checked && !adj.length; };
+    if (ctl && adj.length) { chipsAdj.replaceChildren(...ctl.chips()); verOtra(); }
     const ctx = post ? { el: null, adjunto: q.visual && typeof q.visual === "object" ? adjunto(q.visual) : null } : contexto(q, i === 0 ? extra : null); // las tareas que cuelgan son de la decisión: una vez
     // Una «Acción en tu PC»: el título es la acción y los pasos van debajo, con sus comandos para copiar (pasos.js).
     const pc = window.SBPASOS ? window.SBPASOS.partir(q) : null;
@@ -353,7 +354,9 @@
   // `post`: { scope, nombre, hace } la pinta como un post del Feed (el hilo del chat).
   function tarjeta({ id, preguntas, enviar, colgadas, total, dias, hoja, conAdjuntos, post }) {
     const uid = ++contador;
-    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1));
+    const adjs = (id && ADJUNTOS.get(id)) || [];
+    if (id) ADJUNTOS.set(id, adjs);
+    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1, (adjs[i] ||= [])));
     const pasos = !hoja && bloques.length > 1;
     const deslizable = !!hoja || pasos;
     const insignia = h("span", { class: "pq-estado" }, ESTADOS.pendiente);
@@ -461,7 +464,7 @@
     // Marca la tarjeta como respondida con lo que se eligió (`respuestas`, del servidor) o, si no
     // se sabe, con el texto del mensaje que la contestó.
     function marcar(respuestas, texto) {
-      if (id) { BORRADORES.delete(id); PASOS.delete(id); }
+      if (id) { BORRADORES.delete(id); PASOS.delete(id); ADJUNTOS.delete(id); }
       const lista = Array.isArray(respuestas) ? respuestas : [];
       bloques.forEach((b, i) => {
         const r = lista[i] && lista[i].header === b.q.header ? lista[i] : lista.find((x) => x.header === b.q.header);
