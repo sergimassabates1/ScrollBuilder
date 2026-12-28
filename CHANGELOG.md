@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Si cambias un plugin por otro con el mismo identificador,** el nuevo ya no hereda el espacio que tenías activado (colores, menú e instrucciones de los chats abiertos en él) ni ve lo que publicó el anterior. Con «Cambiar» a uno de Scroll Builder, el historial de publicaciones se conserva como el resto de lo guardado.
+- **Un plugin que cambia mientras lo tienes abierto:** si habías escrito o pulsado algo dentro, ya no se recarga solo; sale «Ha cambiado…», que se lee entero en el móvil y no lo tapa nada de lo que proponga el plugin.
 - **La limpieza de adjuntos ya no puede borrar uno que sigues citando** con algo pegado delante (una tilde, un emoji, `%20` o una cifra).
 ### Revisa al actualizar
 
@@ -225,8 +227,7 @@ Se encienden en Ajustes. Nada de esto gasta ni cambia nada hasta que lo encienda
 - **Cartas mejor redactadas, si tú quieres:** en Ajustes, «Redactar mejor las cartas» hace que Claude reescriba cada pregunta antes de enseñártela en el Feed (título claro, el porqué y opciones que se entienden), sin cambiar las opciones ni lo que se contesta. La original queda en «Ver más». Con «Mal planteada» la redacta otra vez. **Revisa al actualizar:** viene apagado, porque usa tu suscripción.
 - **Valorar de un toque:** cuando Claude pide tu valoración de algo que enseña, o al dar por visto algo en el Feed, tocas me gusta o no me gusta. Si no te gusta puedes decir qué cambiarías (opcional). El pulgar elegido sale relleno y, con «No me gusta» puesto, el botón dice «Enviar y cerrar». Se puede cambiar o quitar, y se queda en tu equipo: sin gasto.
 - **Recordatorios en el Feed:** pídele a Claude «recuérdame…» y la carta sale cuando toca, con «Hecho», «Más tarde» (tú eliges cuándo) y «Descartar». No bloquea ninguna tarea.
-- **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras (una o dos llamadas cortas a un modelo ligero por pregunta).
-- **Con las cartas redactadas, la misma pregunta no cuenta dos veces:** si repite las mismas cifras, o pone las opciones en otro orden, ya no cuenta como otra. Lo que se contesta sigue siendo la opción original.
+- **La misma pregunta no te llega dos veces:** si ya te espera en un chat o en una tarea, la segunda no se envía y Claude recibe dónde está la primera. Con «Redactar mejor las cartas» encendido, también si viene escrita con otras palabras, con las mismas cifras o con las opciones en otro orden (una o dos llamadas cortas a un modelo ligero por pregunta); lo que se contesta sigue siendo la opción original.
 - **Aprende de lo que le dices:** si dictas «siempre…», «nunca…» o «a partir de ahora…», Claude lo apunta (para todo o para un proyecto), te lo confirma y lo sigue en las siguientes conversaciones y tareas automáticas. En **Ajustes → Lo que he aprendido de ti** lo ves, editas, pausas o borras. Empieza vacío. Si no te lo confirma, no lo ha apuntado (a veces pasa cuando el mensaje es solo eso): díselo otra vez. No usa ningún modelo aparte: solo suma unas líneas a cada conversación.
 
 ## 0.6.0 · 2026-12-24 · El primer mensaje llega, y la instalación habla tu idioma
