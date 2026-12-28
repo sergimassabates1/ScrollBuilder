@@ -59,8 +59,8 @@ Publicar, ramas y comandos: `publicar-sin-github.md` (propuesta en revisión, PR
 siempre visible (88 px en vez de 56) y, abajo, el «Chat acoplado» para pedir algo, en el Feed y en Proyectos.
 
 **Dos cuidados con Reuniones en la barra:** hoy su icono es un micrófono y quedaría al lado del botón de micrófono, así que
-en la barra lleva una onda de voz; y es un plugin de serie que puede no estar
-encendido: su entrada se queda y lleva a encenderlo. Demos ocupa su sitio solo si la persona lo quitó a propósito.
+en la barra lleva una onda de voz; y es un plugin de serie que puede no estar o estar
+apagado: entonces su sitio lo ocupa Demos, y nadie llega a una pantalla que pida editar un fichero.
 
 ## Reglas
 - **Estado:** con algo en marcha, siempre «Avanza». Sin nada en marcha, «Parado» si espera una respuesta o si no se ha
@@ -115,8 +115,7 @@ desde el Feed.
 1. **La barra y «Más».** Destinos (Feed, Proyectos, Reuniones, Más), «Avanzado» y el interruptor (`nav-movil.js`, `tablero.js`). «Modelos» y «Permisos»
    abren Ajustes en su sitio. *Prueba (navegador, 375 y 1280):* cada vista de hoy se abre en 2 toques o menos con el
    interruptor en los dos lados; la barra de una instalación que ya existe no cambia sin un sí; una vista de extensión
-   desconocida y las fijadas siguen saliendo; con Reuniones sin encender, su entrada sigue y lleva a
-   encenderlo; quitado a propósito, sale Demos; con un proyecto parado sale el punto en «Proyectos» y sin ninguno, no.
+   desconocida y las fijadas siguen saliendo; sin Reuniones, o con él apagado, sale Demos; con un proyecto parado sale el punto en «Proyectos» y sin ninguno, no.
 2. **El Feed como un hilo.** La publicación con el logo en su columna, en los dos tamaños, y «Tus proyectos» solo en el
    ordenador, con la misma lectura de estado, objetivo y pasos que la 3. *Prueba:* a 375 no sale el resumen; todo el
    contenido de una publicación empieza en la misma línea; las respuestas de la primera caben sin moverse a 375×667; los casos
