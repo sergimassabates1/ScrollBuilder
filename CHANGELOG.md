@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo quedan** y lo que cambió esta semana (plugin «Planifica tu semana»).
+- **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac

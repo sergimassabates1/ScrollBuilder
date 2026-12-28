@@ -22,7 +22,7 @@ Show them in a few lines what there is and point out anything odd: past dates, s
 ## 3. Propose the changes
 A short list: **continue**, **achieved**, **drop** and **new**. Each new objective says how it will be known that it is done (a number or a fact that can be seen) and by when. Keep them few: better one or two a week than ten. "Work on the website" is not an objective; "3 people try it before the 20th" is.
 
-If you have the `preguntar` tool, ask for the yes to the list there and set `objetivos: true` on the first question: the card shows a picture of how the objectives stand and what changed this week. Do not repeat that information in the text.
+If the person is there and you have the `preguntar` tool, ask for the yes to the list there and set `objetivos: true` on the first question: the card shows a picture of the objectives. It is what there is now, without the changes you propose: say in the question and its options what changes, and do not repeat what the picture shows.
 
 ## 4. Apply only what they accept
 Ask for a clear yes to the list. Without it, change nothing. In an automatic task, or if the person is not there, leave the proposal written down and stop there.
@@ -36,4 +36,4 @@ With their yes, make each change with one command:
 - New: a short, clear id (for example `tienda-semana-primeras-ventas`) and `{"scope": "<proyecto>", "title": "…", "horizon": "semana", "due": "YYYY-MM-DD"}`. `parent` is the id of the objective it hangs from, which has to be more distant.
 - If the command fails, report what it replies. Do not change it through another route.
 
-At the end, run `bandeja objetivos validar` and give a 3-line summary: what has changed and what comes next. If you cannot run commands, give the person the list so they can note it under "Objectives".
+At the end, run `bandeja objetivos validar` and give a 3-line summary: what has changed and what comes next. If you have `preguntar`, send it as a notice (`informativo: true`) with `objetivos: true`: now the picture shows how they ended up. If you cannot run commands, give the person the list so they can note it under "Objectives".
