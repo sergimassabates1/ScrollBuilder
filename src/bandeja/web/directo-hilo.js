@@ -29,7 +29,18 @@
   }
   const alTope = (p) => p.limite !== null && p.limite !== undefined && p.pct >= p.limite;
 
-  const API = { escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
+  // En un reparto las partes suman el techo: al redondear, el sobrante va a los mayores restos y lo siguen
+  // sumando. Si no suman el techo (uno a medio mover) o alguno es menor de 1, se quedan como están.
+  function enteros(vs, total) {
+    const suma = vs.reduce((a, v) => a + v, 0);
+    if (Math.abs(suma - total) > 0.05 * vs.length + 1e-9 || vs.some((v) => v > 0 && v < 1)) return vs;
+    const r = vs.map(Math.floor);
+    const sobra = Math.round(total) - r.reduce((a, v) => a + v, 0);
+    vs.map((v, i) => [v - r[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, Math.max(0, sobra)).forEach(([, i]) => { r[i] += 1; });
+    return r;
+  }
+
+  const API = { enteros, escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) return;
 
@@ -50,18 +61,18 @@
 
   function cabecera() {
     const titulo = !conAsignado() ? "Uso por proyecto" : partes() ? "Reparto de la suscripción" : "Límite por proyecto";
-    const ayuda = !S.d.limitable ? "Lo que ha usado cada uno esta semana." : partes() ? "Arrastra el punto: cuánto le toca a cada proyecto." : "Arrastra el punto: hasta dónde puede gastar cada proyecto.";
+    const ayuda = !S.d.limitable ? "Lo que ha usado cada uno esta semana." : partes() ? (num(S.d.techo) !== null && S.d.techo < 100 ? /*tr*/`Arrastra el punto: se reparte el ${cifra(S.d.techo)} %, tu techo.` : "Arrastra el punto: cuánto le toca a cada proyecto.") : "Arrastra el punto: hasta dónde puede gastar cada proyecto.";
     return h("header", { class: "hilo-cab" },
       h("div", { class: "hilo-tit" }, h("h2", {}, titulo), S.modo || null),
       h("p", {}, ayuda),
       h("div", { class: "hilo-cols", "aria-hidden": "true" }, h("span", {}, "Usado"), conAsignado() ? h("span", {}, partes() ? "Asignado" : "Límite") : null));
   }
 
-  function fila(p, max) {
-    const lim = limite(p), abierta = S.abierto === p.id, fin = lim === null ? max : Math.min(lim, max);
+  function fila(p, max, parte) {
+    const lim = limite(p), dice = lim === null || parte === undefined ? lim : parte, abierta = S.abierto === p.id, fin = lim === null ? max : Math.min(lim, max);
     const mueve = S.d.limitable && !p.fijo, dentro = `hilo-d-${p.id}`;
     const oculto = lim === null && p.conLimite && !(p.id in S.local);
-    const texto = oculto ? "con límite, aún sin %" : dicho(lim);
+    const texto = oculto ? "con límite, aún sin %" : dicho(dice);
     const abrir = () => { S.abierto = abierta ? null : p.id; pintar(); foco(`[data-ver="${CSS.escape(p.id)}"]`); };
     const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, onclick: abrir }, ...usado(p.pct));
     const punto = !mueve && lim === null ? null : h("span", {
@@ -73,7 +84,7 @@
       h("i", { class: "hilo-gasto", style: `width:${ancho(p.pct, max)}%` }), punto);
     // El nombre abre lo mismo que el número: con teclado y lector ya está el número.
     return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${!partes() && alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
-      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", "aria-hidden": "true", onclick: abrir }, h("span", {}, p.name), conAsignado() ? h("b", {}, asignado(lim, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null);
+      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", "aria-hidden": "true", onclick: abrir }, h("span", {}, p.name), conAsignado() ? h("b", {}, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null);
   }
 
   function detalle(p, lim, id) {
@@ -92,8 +103,9 @@
   function cuerpo() {
     const max = escala(S.d), ps = S.d.proyectos, tope = visibles(), corta = !S.todos && ps.length > tope + 1;
     const vistos = corta ? ps.slice(0, tope) : ps;
+    const redondas = partes() ? enteros(ps.map((p) => limite(p) || 0), num(S.d.techo) || 100) : [];
     return h("ul", { class: `hilo-ls${S.abierto && vistos.some((p) => p.id === S.abierto) ? " con-abierta" : ""}` },
-      ...vistos.map((p) => fila(p, max)),
+      ...vistos.map((p, i) => fila(p, max, redondas[i])),
       num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
         h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" }, h("span", {}, "Fuera de tus proyectos")), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(S.d.resto, max)}%` })))) : null,
       ps.length > tope + 1 ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? "Ver más" : "Ver menos")) : null);
