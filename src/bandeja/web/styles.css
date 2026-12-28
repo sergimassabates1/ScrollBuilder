@@ -912,6 +912,7 @@ body:has(>.version-nueva)>.encargo-aviso{translate:0 calc(-1 * var(--alto-versio
 .nv-logo[data-prov="opencode"]{color:#b07d1a}
 .nv-logo[data-prov="ollama"]{color:#8474d6}
 .nv-logo[data-prov="atomic"]{color:#c9518a}
+.c-prov-off .nv-logo[data-prov]{color:var(--muted)}
 .c-prov b>.nv-logo{display:inline-block;margin-right:8px;vertical-align:-2px}
 .c-prov>summary:hover{background:var(--hover)}
 .c-prov small,.c-prov-off small{color:var(--muted);font-size:var(--letra-1)}
