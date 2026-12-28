@@ -530,7 +530,7 @@
     if (espera) return hallado(/*id*/"proyectos", "carpeta", "Buscando tus proyectos…", "", null);
     if (V.errorLista) return hallado(/*id*/"proyectos", "carpeta", "No he podido buscar tus proyectos", "", false);
     const n = V.lista.length;
-    if (!n) return hallado(/*id*/"proyectos", "carpeta", "No veo ningún proyecto", "Dime tú en qué carpeta está", false);
+    if (!n) return hallado(/*id*/"proyectos", "carpeta", "No veo ningún proyecto", "Elige su carpeta o crea una", false);
     const nombres = V.lista.slice(0, 2).map((p) => p.nombre).join(", ");
     return hallado(/*id*/"proyectos", "carpeta", n === 1 ? "1 proyecto" : /*tr*/`${n} proyectos`, n > 2 ? /*tr*/`${nombres} y ${n - 2} más` : nombres, true);
   }
@@ -577,7 +577,7 @@
         filaProyectos(V.agentes === null || V.lista === null || V.resueltas <= vistos.length))),
       h("p", { class: "bv-oculto", role: "status" }, buscando ? "" : "Búsqueda terminada."),
     ], [
-      boton("Elegir un proyecto", aLaLista, { pri: true, f: /*id*/"elegir", apagado: buscando }),
+      boton(V.lista && !V.lista.length ? "Elegir o crear carpeta" : "Elegir un proyecto", aLaLista, { pri: true, f: /*id*/"elegir", apagado: buscando }),
       nota("Buscar no envía nada de tus proyectos."),
       loMirado(),
     ]];
@@ -722,7 +722,10 @@
 
   function nueva() {
     const caja = h("input", { class: "bv-ruta", type: "text", maxlength: "60", "aria-label": "Nombre de la carpeta", placeholder: "Nombre de tu proyecto", autocomplete: "off", "data-f": /*id*/"nombre", value: V.nombreNuevo });
-    caja.addEventListener("input", () => { V.nombreNuevo = caja.value; });
+    caja.addEventListener("input", () => {
+      V.nombreNuevo = caja.value;
+      if (V.error) { V.error = ""; V.cuerpo.querySelector(".bv-error").remove(); } // era del nombre anterior
+    });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") crear(); });
     const donde = V.carpeta && V.carpeta.arriba !== null ? V.carpeta.corta : null;
     return [[
