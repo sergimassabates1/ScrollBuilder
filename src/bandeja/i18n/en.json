@@ -2394,7 +2394,7 @@
  "La calidad mide desarrollo web. Con suscripción no pagas por token: el precio orienta cuánto gasta tu cuota.": "Quality measures web development. With a subscription you don’t pay per token: price shows how much of your quota it uses.",
  "La captura de audio se detuvo": "The audio capture stopped",
  "La carpeta de este proyecto contiene tu carpeta personal o los ajustes de Scroll Builder, así que limitar a ella no protege nada. Elige una carpeta más concreta para el proyecto.": "This project's folder contains your home folder or Scroll Builder's settings, so limiting to it protects nothing. Pick a narrower folder for the project.",
- "La carpeta está vacía. Sin Claude Code solo puedo prepararle una marca con su nombre.": "The folder is empty. Without Claude Code I can only make it a brand from its name.",
+ "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code.": "The folder is empty. I need Claude Code to suggest a brand and goals.",
  "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan.": "The folder is empty: there is nothing to read. I only send its name to Claude (Anthropic), with your account, and it uses a little of your plan.",
  "La cita de {0} no ha quedado clara: revísala.": "The appointment for {0} wasn't clear: check it.",
  "La clave de OpenCode no vale: {0} Renuévala en Ajustes.": "The OpenCode key isn't valid: {0} Renew it in Settings.",

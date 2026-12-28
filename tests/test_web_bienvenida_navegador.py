@@ -371,6 +371,27 @@ def test_sin_proyectos_y_saltarla(
     assert res["otraVez"] == 0 and res["conEnlace"] == 1
 
 
+@pytest.mark.parametrize("recarga", ["sigue", "recarga"])
+def test_volver_a_analizar_una_carpeta_que_ya_no_esta_vacia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recarga: str
+) -> None:
+    """Se aceptó con la carpeta vacía y falló: si ya tiene algo, «Volver a analizar» enseña el
+    permiso entero y no envía nada."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    for repo in casa.rglob(".git"):
+        repo.rmdir()
+    _agentes(monkeypatch)
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    caso = Path(f"{recarga}|{casa / 'notas'}")
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "llena", 390, marca=caso)
+    assert res["despues"][0] == "¿Analizo notas?"
+    assert res["despues"][1].startswith("Envío partes")
+    assert modelo.analisis == 1
+
+
 @pytest.mark.parametrize("ancho", [320, 375, 1280])
 def test_sin_claude_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
     cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)

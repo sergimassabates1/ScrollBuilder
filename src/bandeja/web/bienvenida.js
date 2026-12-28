@@ -62,11 +62,11 @@
     V.atascada = !!(scope && g.atascada);
     pintarMarco();
     if (scope && !conEnlace) {
-      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, scope };
+      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, vacia: g.vacia, scope };
       if (g.etapa === /*id*/"objetivos") V.etapa = g.etapa;
       retomar(scope);
     } else if (aMedias && !conEnlace) {
-      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo };
+      V.elegido = { ruta: g.ruta, nombre: g.nombre, corta: g.corta, ultimo: g.ultimo, vacia: g.vacia };
       ir("aviso");
     } else {
       guardar({ paso: "inicio" });
@@ -205,7 +205,7 @@
 
   function recordar() {
     const e = V.elegido;
-    guardar({ paso: "analisis", scope: e.scope, ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo });
+    guardar({ paso: "analisis", scope: e.scope, ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo, vacia: e.vacia });
   }
 
   async function analizar() {
@@ -218,11 +218,11 @@
       if (e.vacia) { // si ya le han metido algo, antes se enseña el permiso entero
         const c = await conLimite("/api/bienvenida/carpetas/comprobar", { metodo: "POST", cuerpo: { ruta: e.ruta } });
         if (V !== mia) return;
-        if (!c.vacia) { e.vacia = false; V.ocupado = false; pintar(); return; }
+        if (!c.vacia) { e.vacia = false; V.ocupado = false; ir("aviso"); return; } // también desde «Volver a analizar»
       }
       let ya = false; // lo añadió otra pestaña, o esta antes de recargar: se sigue con lo que haya
       if (!e.scope) {
-        guardar({ paso: /*id*/"anadiendo", ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo });
+        guardar({ paso: /*id*/"anadiendo", ruta: e.ruta, nombre: e.nombre, corta: e.corta, ultimo: e.ultimo, vacia: e.vacia });
         try {
           const r = await conLimite("/api/proyectos", { metodo: "POST", cuerpo: { ruta: e.ruta } });
           if (V !== mia) return;
@@ -242,7 +242,7 @@
       // Si un intento anterior se perdió, el PC puede tenerlo ya hecho: se recoge en vez de gastar plan otra vez.
       ya = ya || V.perdidos.has(e.scope);
       let a = ya ? (await conLimite(`/api/bienvenida?scope=${encodeURIComponent(e.scope)}`)).analisis : null;
-      if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope } });
+      if (!a || a.estado === "fallo") a = await conLimite("/api/bienvenida/analizar", { metodo: "POST", cuerpo: { scope: e.scope, vacia: !!e.vacia } });
       if (V !== mia) return;
       V.perdidos.delete(e.scope);
       Object.assign(V, { analisis: a, ocupado: false, marcas: new Map(), animadas: new Set(), desde: Date.now() });
@@ -791,7 +791,7 @@
     return [[
       ...titulo(/*tr*/`¿Te propongo objetivos para ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Sin Claude Code solo puedo prepararle una marca con su nombre." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
+      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
       error(),
     ], [boton(V.ocupado ? "Empezando…" : sinClaude() ? "Continuar" : "Proponer objetivos", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }

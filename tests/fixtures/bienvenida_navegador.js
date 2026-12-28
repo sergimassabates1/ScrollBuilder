@@ -386,6 +386,22 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.trasAhoraNo = await p.locator(".bv-post").count();
   }
 
+  if (caso === "llena") {
+    const [recarga, carpetaVacia] = marca.split("|"); // el sexto argumento: si recarga y qué carpeta elige
+    const falla = () => p.locator('[data-f="primero"]').waitFor();
+    await p.locator('[data-f="elegir"]').click();
+    await p.locator(".bv-filas li", { hasText: "notas" }).locator("button").first().click();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="objetivos"], [data-f="primero"]').first().waitFor();
+    if (await p.locator('[data-f="objetivos"]').count()) await p.locator('[data-f="objetivos"]').click();
+    await falla();
+    fs.writeFileSync(`${carpetaVacia}/privado.py`, "CLIENTE='Ejemplo SA'\n");
+    if (recarga === "recarga") { await p.reload(); await listo(); await falla(); }
+    await p.locator('[data-f="primero"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.despues = [await titulo(), await p.locator(".bv-legal").innerText()];
+  }
+
   if (caso === "vacio") {
     const idioma = marca; // el sexto argumento: en qué idioma corre
     const fila = (nombre) => p.locator(".bv-fila-carpeta", { hasText: nombre });
