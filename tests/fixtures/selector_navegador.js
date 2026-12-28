@@ -68,7 +68,7 @@ const [base, carpeta] = process.argv.slice(3);
       parar.className = "c-redondo c-parar";
       form.append(parar);
       const y = [".c-mas", ".c-opciones", ".c-parar", ".voz-btn", ".c-enviar"].map((q) => form.querySelector(q)).filter((x) => x && x.offsetWidth).map((x) => { const r = x.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
-      const r = { texto, logo: i.getAttribute("aria-label"), pintado: i.offsetWidth === 16 && /opencode\.svg/.test(getComputedStyle(i).maskImage), fila: y.length >= 3 && Math.max(...y) - Math.min(...y) < 3 };
+      const r = { texto, color: getComputedStyle(i).color, logo: i.getAttribute("aria-label"), pintado: i.offsetWidth === 16 && /opencode\.svg/.test(getComputedStyle(i).maskImage), fila: y.length >= 3 && Math.max(...y) - Math.min(...y) < 3 };
       t.textContent = antes;
       form.classList.toggle("multi", multi);
       parar.remove();
