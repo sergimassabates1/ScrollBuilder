@@ -180,9 +180,10 @@ def _sumar(ahora: list[str], enviados: list[str], lectura: Lectura) -> list[str]
     """Los objetivos de la ficha con lo nuevo. Ninguno se pierde porque el modelo no lo repita:
     solo sale el que la persona dice que ya no quiere (`quitar`), y el que quitó tocando no
     vuelve."""
-    fuera = {t.casefold() for t in _titulos(lectura.quitar)}
+    vistos = {t.casefold() for t in enviados}
+    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & vistos
     quedan = [t for t in ahora if t.casefold() not in fuera]
-    vistos = {t.casefold() for t in [*ahora, *enviados]}
+    vistos |= {t.casefold() for t in ahora}
     nuevos = [t for t in lectura.objetivos if t.strip().casefold() not in vistos]
     return _titulos([*quedan, *nuevos])
 

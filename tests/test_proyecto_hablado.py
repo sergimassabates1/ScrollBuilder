@@ -444,3 +444,27 @@ def test_el_cupo_y_el_consumo_son_los_del_modelo_elegido(casa: Path) -> None:
     visto = _contar(motor, "y otra cosa")
     assert (visto["estado"], visto["motivo"]) == ("fallo", "sin_cupo")
     assert len(modelo.entradas) == 1
+
+
+def test_quitar_solo_toca_lo_que_se_le_mando_al_modelo(casa: Path) -> None:
+    base = {"nombre": "Faro", "idea": "Un boletín"}
+    _, motor, modelo = _motor(casa, leido(**base, objetivos=["uno"]))
+    _contar(motor, "Faro, uno")
+
+    async def ir() -> None:
+        sigue = asyncio.Event()
+
+        async def resumir(*_: Any, **__: Any) -> str:
+            await sigue.wait()
+            return leido(**base, quitar=["uno", "dos"])
+
+        modelo.resumir = resumir  # type: ignore[method-assign]
+        motor.contar("ni uno ni dos")
+        await asyncio.sleep(0)
+        motor.cambiar({"objetivos": ["uno", "dos"]})  # «dos», a mano mientras lee
+        sigue.set()
+        await motor.esperar()
+
+    asyncio.run(ir())
+    visto = motor.leer()
+    assert visto and visto["ficha"]["objetivos"] == ["dos"]
