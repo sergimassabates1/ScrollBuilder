@@ -887,7 +887,7 @@ body:has(>.aviso-fijo)>#root{flex:1;min-height:0;padding-top:0}
 .c-grp-flecha{display:inline-block;transition:transform .15s}
 .c-grp-ocultas[aria-expanded="true"] .c-grp-flecha{transform:rotate(90deg)}
 .c-modelo-tag>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c-modelo-tag{flex:0 1 auto;min-width:36px;max-width:200px;display:inline-flex;align-items:center;gap:6px;font-size:var(--letra-1);color:var(--muted);border:1px solid var(--line);border-radius:var(--radio-pildora);padding:1px 8px}
+.c-modelo-tag{flex:none;max-width:200px;display:inline-flex;align-items:center;gap:6px;font-size:var(--letra-1);color:var(--muted);border:1px solid var(--line);border-radius:var(--radio-pildora);padding:1px 8px}
 .c-opc{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
 .c-opc-t{display:flex;flex-direction:column;gap:2px;font-size:var(--letra-2)}
 .c-opc-t small{color:var(--muted);font-size:var(--letra-1)}
