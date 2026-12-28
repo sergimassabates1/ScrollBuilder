@@ -318,7 +318,7 @@ def rutas(n: Nucleo) -> list[BaseRoute]:
         disponible()
         cada = (await leer_json(request)).get("frecuencia")
         if cada not in FRECUENCIAS:
-            raise ValueError("frecuencia: nunca, dia o semana")
+            raise ValueError(i18n.t("frecuencia: nunca, dia o semana"))
         _guardar(n.store, {"frecuencia": cada})
         preparar(n.store, n.cfg, n.registro or Registro(), ahora(), desde_hora=0)
         return JSONResponse(estado())

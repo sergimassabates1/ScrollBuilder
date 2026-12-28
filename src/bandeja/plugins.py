@@ -857,9 +857,13 @@ def leer_manifiesto(crudo: bytes) -> Manifiesto:
     if not isinstance(datos, dict):
         raise _invalido(i18n.t("{0} tiene que ser un objeto").format(MANIFIESTO))
     if sobran := sorted(set(datos) - _CLAVES - {"escucha", "skills", "espacio", "datos", "redes"}):
-        raise _invalido(f"{MANIFIESTO}: clave desconocida {', '.join(map(repr, sobran[:5]))}")
+        raise _invalido(
+            i18n.t("{0}: clave desconocida {1}").format(
+                MANIFIESTO, ", ".join(map(repr, sobran[:5]))
+            )
+        )
     if faltan := sorted(_CLAVES - set(datos)):
-        raise _invalido(f"{MANIFIESTO}: falta {', '.join(faltan)}")
+        raise _invalido(i18n.t("{0}: falta {1}").format(MANIFIESTO, ", ".join(faltan)))
     if type(datos["formato"]) is not int or datos["formato"] != FORMATO:
         raise _invalido(i18n.t("{0}: «formato» tiene que ser {1}").format(MANIFIESTO, FORMATO))
     version = datos["version"]
