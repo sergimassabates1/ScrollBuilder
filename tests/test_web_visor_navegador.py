@@ -48,6 +48,7 @@ def test_en_el_ordenador_clic_fuera_cierra(res: dict[str, Any]) -> None:
     assert (res["pcQuieto"], res["pcMueve"]) == (True, False)
     assert res["pcFuera"] is False and res["pcHistorial"] is None
     assert res["pcDebajo"] == 0
+    assert res["pcVotoFalla"] is True
     assert res["pcTeclado"] is False  # con el teclado no se esconden
     assert res["pcEscapeDetalles"] == [True, True] and res["pcEscape"] is False
 

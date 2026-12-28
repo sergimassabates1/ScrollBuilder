@@ -710,7 +710,12 @@
         ? window.SBN.valorador({ que: { tipo: "visual", id: v.id }, titulo: v.titulo || "", clase: v.clase, autor: v.autor, pide: v.pideNota })
         : null;
       poner(votos, vv ? vv.sello : null);
-      if (vv) poner(val, vv.lineas, vv.tira);
+      if (vv) {
+        poner(val, vv.lineas, vv.tira);
+        // «No se guardó» sale en los detalles: si pasa, se abren.
+        const fallo = vv.lineas.querySelector(".val-fallo");
+        if (fallo) new MutationObserver(() => { if (!fallo.hidden && fallo.isConnected) abrirInfo(); }).observe(fallo, { attributes: true, attributeFilter: ["hidden"] });
+      }
       mas.hidden = v.clase === "imagen" && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
     }
     pintar();

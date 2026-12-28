@@ -186,6 +186,20 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await pc.keyboard.press("Escape"); await dormir(300);
   out.pcEscape = await abiertoPc();
 
+  // Un voto que no se guarda abre los detalles, donde sale el aviso.
+  await pc.evaluate(() => {
+    const { h } = window.SBN;
+    window.SBN.valorador = () => {
+      const fallo = h("span", { class: "val-fallo" }, "No se guardó."), si = h("button", { class: "val-voto", type: "button" }, "+");
+      fallo.hidden = true;
+      si.addEventListener("click", () => setTimeout(() => { fallo.hidden = false; }, 50));
+      return { sello: h("div", {}, si), lineas: h("div", {}, fallo), tira: h("div", { class: "val-tira", hidden: true }) };
+    };
+  });
+  await enPc(); await dormir(500);
+  await pc.click(".vis-votos .val-voto"); await dormir(300);
+  out.pcVotoFalla = await pc.locator(".vis-full-info .val-fallo").isVisible();
+
   out.errores = errores;
   console.log(JSON.stringify(out));
   await b.close();
