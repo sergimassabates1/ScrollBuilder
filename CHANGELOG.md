@@ -5,7 +5,6 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
 - **Puedes dejar a Claude ver solo la carpeta del proyecto** (Ajustes, apagado de serie): no lee ni escribe fuera y no usa la terminal, así que tampoco ejecuta programas ni git, y las tareas automáticas no corren. Probado en Linux; en Mac, todavía no.
 - **El chat ya no deja esperando una pregunta que ya no lo está:** si escribes otra cosa mientras Claude trabaja y después pregunta, la tarjeta sale «Sin responder» al momento, como en el Feed, sin tener que recargar.
 - **Una nota de quien coordina o revisa ya no retrasa 24 horas una tarea:** si lo último escrito en ella es de `<proyecto>-cos`, `-revisor` o `-evaluador`, puede arrancar. Lo que escriba otro rol sigue esperando.
@@ -16,6 +15,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
 - **En Windows (WSL2), Scroll Builder sigue encendido al cerrar la ventana de Ubuntu.** Antes WSL lo apagaba en unos segundos, con el móvil y las tareas programadas. **Al actualizar en WSL2:** ejecuta `scrollbuilder init` una vez. Después de reiniciar Windows hay que abrir Ubuntu una vez.
+- **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
 
 ## 0.12.0 · 2026-12-28 · La bienvenida, nueva, y un logo si no tienes
 
