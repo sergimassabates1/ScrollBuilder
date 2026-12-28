@@ -477,6 +477,7 @@ def crear_app(
     try:
         cfg.quitados = frozenset(proyectos.quitados_de(config_ruta)) - cfg.scopes.keys()
     except ValueError:
+        cfg.quitados = None
         log.exception("no se pudo leer qué proyectos están quitados")
     poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una

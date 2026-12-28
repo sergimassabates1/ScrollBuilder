@@ -2157,6 +2157,11 @@ class Runner:
             pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
             self._cerrar(session_id, rid, None, motivo, pasos, 0.0)
             return
+        # Se quitó con el mensaje ya aceptado, o se reinició con él en la cola.
+        if self.cfg.quitado(s.get("scope")):
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(proyectos.QUITADO), pasos, 0.0)
+            return
         modelo = self._modelo_del_run(session_id, rid, s)
         # El esfuerzo va por modelo: si contesta otro (se agotó, cambió Ajustes), va con el suyo.
         niveles = s.get("esfuerzo") if isinstance(s.get("esfuerzo"), dict) else {}

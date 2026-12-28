@@ -60,7 +60,8 @@ def sincronizar(store: Store, cfg: Config) -> None:
         datos = doc["data"]
         if sid in cfg.scopes or datos.get("fuera") is True:
             continue
-        if cfg.quitado(sid):  # se quitó desde la app y su ficha no se llegó a marcar
+        # Se quitó desde la app y su ficha no se llegó a marcar.
+        if cfg.quitados and sid in cfg.quitados:
             with contextlib.suppress(VersionConflict):
                 store.update("scopes", sid, {"fuera": True, "quitado": ""}, doc["version"])
             continue

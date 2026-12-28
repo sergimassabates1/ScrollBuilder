@@ -3,7 +3,9 @@
 import asyncio
 import json
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from navegador import (
@@ -19,7 +21,7 @@ from navegador import (
 )
 from starlette.testclient import TestClient
 
-from bandeja import circulo, fichas, proyectos, proyectos_quitar
+from bandeja import bandeja, circulo, fichas, proyectos, proyectos_quitar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, cargar_config
@@ -206,6 +208,77 @@ def test_sus_conversaciones_no_siguen_con_los_permisos_de_todos(casa: Path) -> N
     with pytest.raises(ValueError, match="está quitado"):
         asyncio.run(runner.start("s1", "sigue"))
     assert store.list("runs") == []
+
+
+def test_sin_saber_cuales_estan_quitados_se_cierran_los_que_faltan(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    guardado = ruta.parent / proyectos.QUITADOS
+    bueno = guardado.read_text()
+    guardado.write_text("{roto")
+    otra = cargar_config(ruta)
+    crear_usuario(otra.auth_path, USUARIO, CLAVE)
+    crear_app(
+        store, RunnerFalso(store), Auth(otra.auth_path), otra, static_dir=WEB, config_ruta=ruta
+    )
+    assert otra.quitado("uno") and not otra.quitado("dos") and not otra.quitado("")
+    with pytest.raises(ValueError, match="No pude leer"):
+        proyectos_quitar.quitar(store, otra, ruta, "dos", AT)
+    guardado.write_text(bueno)  # arreglado a mano, sin reiniciar
+    proyectos_quitar.recuperar(store, otra, ruta, "uno", AT)
+    assert not otra.quitado("uno") and "uno" in otra.scopes
+
+
+def test_un_mensaje_que_entra_mientras_se_quita_no_llega_a_claude(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    runner = Runner(store, cfg, casa / "runs", claude_bin="/no/se/lanza")
+    sid = runner.new_session("uno", "x", None, "uno")
+    pistas = runner._pistas
+
+    def quitar_a_la_vez(*a: Any) -> str:  # entre la comprobación de `start` y su escritura
+        proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+        return pistas(*a)
+
+    monkeypatch.setattr(runner, "_pistas", quitar_a_la_vez)
+
+    async def mandar() -> dict[str, Any]:
+        rid = await runner.start(sid, "sigue")
+        return dict((await asyncio.wait_for(runner.wait(rid), 20))["data"])
+
+    run = asyncio.run(mandar())
+    assert run["status"] == "failed" and "está quitado" in run["error"]
+
+
+def test_su_pregunta_espera_con_el_y_vuelve_al_recuperarlo(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    ahora = datetime.now(UTC)
+    pregunta = {"id": "Q1", "to": "yo", "text": "¿A o B?", "at": AT}
+    tarea = {"title": "T", "scope": "uno", "owner": "uno", "status": "blocked-question"}
+    store.set("tasks", "T1", {**tarea, "question": pregunta, "updatedAt": AT}, None)
+    runner = Runner(store, cfg, casa / "runs", claude_bin="/no/se/lanza")
+    en_el_feed = lambda: [i["id"] for i in bandeja.items(store, None, ahora)["preguntas"]]  # noqa: E731
+    assert en_el_feed() == ["T1"]
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    assert en_el_feed() == []
+    with pytest.raises(ValueError, match="está quitado"):  # desde otra pantalla abierta
+        asyncio.run(
+            bandeja.responder(
+                store,
+                runner,
+                "T1",
+                if_version=1,
+                option=None,
+                texto="A",
+                ahora=ahora,
+                owner_de=cfg.owner_de,
+                nota="",
+            )
+        )
+    assert store.get("tasks", "T1")["version"] == 1 and store.list("runs") == []
+    proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
+    assert en_el_feed() == ["T1"]
 
 
 def test_la_carpeta_de_uno_quitado_no_da_otro_proyecto(casa: Path) -> None:

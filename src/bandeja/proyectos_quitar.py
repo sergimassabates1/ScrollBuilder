@@ -189,8 +189,10 @@ def quitar(store: Store, cfg: Config, config_ruta: Path | None, sid: str, at: st
         if nombre is None or cfg.quitado(sid):
             raise KeyError(i18n.t("proyecto desconocido: {0}").format(sid))
         ruta = _con_ruta(config_ruta)
+        guardados = proyectos.quitados_de(ruta)
         antes = cfg.quitados
-        cfg.quitados = antes | {sid}  # desde aquí no entra ningún mensaje nuevo
+        # Desde aquí no entra ningún mensaje nuevo.
+        cfg.quitados = frozenset({*guardados, sid}) - (cfg.scopes.keys() - {sid})
         try:
             if n := en_marcha(store, sid):
                 texto = (
@@ -205,7 +207,7 @@ def quitar(store: Store, cfg: Config, config_ruta: Path | None, sid: str, at: st
             if sid in cfg.scopes:
                 _sacar_de_config(ruta, sid, apunte)
             else:
-                _guardar(ruta, {**proyectos.quitados_de(ruta), sid: apunte})
+                _guardar(ruta, {**guardados, sid: apunte})
         except OSError as e:
             cfg.quitados = antes
             raise ValueError(_no_escribe(ruta, e)) from None
@@ -235,7 +237,7 @@ def recuperar(store: Store, cfg: Config, config_ruta: Path | None, sid: str, at:
             raise ValueError(_no_escribe(config_ruta, e)) from None
         if alta is not None:
             cfg.scopes = {**cfg.scopes, sid: alta}
-        cfg.quitados = cfg.quitados - {sid}
+        cfg.quitados = frozenset(guardados) - cfg.scopes.keys() - {sid}
     return str(apunte["name"])
 
 
