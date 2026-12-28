@@ -15,6 +15,7 @@ from bandeja.auth import Auth, crear_usuario
 from bandeja.circulo_ext import extension
 from bandeja.config import Config
 from bandeja.extensiones import Directo, Extension, Nucleo, Registro, Semana
+from bandeja.proyecto_nuevo import atender
 from bandeja.store import Store
 
 AHORA = datetime.now(UTC)
@@ -114,6 +115,27 @@ def test_un_proyecto_recien_creado_sale_y_se_le_pone_limite(montar: Any) -> None
     c.put("/api/directo/semana/nuevo", json={"limite": None})
     assert nuevo()["limite"] is None
     assert c.put("/api/directo/semana/quitado", json={"limite": 10}).status_code == 404
+
+
+def test_un_proyecto_creado_desde_el_chat_nace_con_su_limite(montar: Any, tmp_path: Path) -> None:
+    """Si se rompe, el «10 % de la semana» que pediste no frena nada; tampoco donde la instalación
+    trae su propio reparto, cuyo punto no es un límite."""
+    c, store, cfg = montar()
+    propia = Semana(ver=lambda _n, _a: {"limitable": True, "partes": True}, guardar=lambda *_: None)
+    suya = Extension(nombre="suya", directo=Directo(semana=propia))
+    nucleo = Nucleo(store=store, cfg=cfg, registro=Registro([extension(cfg), suya]))
+    creador = atender.Creador(nucleo, None, al_anadir=lambda: None, abrir=None)  # type: ignore[arg-type]
+    usar(store, 0.05)
+    assert not creador._se_puede_limitar()  # poco uso para calcularlo
+    usar(store, 0.5)
+    assert creador._se_puede_limitar()
+    cfg.scopes["club"] = cfg.scopes["blog"].model_copy(update={"name": "Club"})
+    creador._limitar("club", 10.0)
+    d = c.get("/api/directo/semana").json()
+    assert [p["limite"] for p in d["proyectos"] if p["id"] == "club"] == [10.0]
+    assert circulo.limites(store)["club"] > 0  # lo que mira el run antes de arrancar
+    nucleo.registro = Registro([suya])
+    assert not creador._se_puede_limitar()  # sin lo que lo frena no se promete
 
 
 def test_el_limite_en_pct_frena_al_llegar_a_ese_pct(montar: Any) -> None:

@@ -5,8 +5,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). En los que aún no tienen carpeta no se lanza nada, y su fila lo dice.
+- **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). En los que aún no tienen carpeta no se lanza nada; lo dicen al tocarlos.
 - **En el círculo puedes elegir varios proyectos a la vez:** toca los que quieras y se ven solo esos; «Todos» vuelve a enseñarlos todos. Se recuerda en cada dispositivo.
+- **Pídele un proyecto a Claude desde cualquier chat,** también sin proyecto: «crea un proyecto para…», con su nombre, lo que quieres que haga y, si quieres, un repo de GitHub que ya tengas y un límite en % de la semana. Crea la carpeta (o clona el repo), pone el límite, empieza la primera conversación con tu encargo y te deja el enlace. Si ese chat sin proyecto ha leído webs, archivos o tareas, antes te enseña el encargo entero y espera a que pulses «Crear proyecto». Con Claude; Codex y OpenCode, todavía no.
 - **Al poner los objetivos al día con Claude, la pregunta enseña la foto de cómo están** y, al acabar, un aviso enseña cómo han quedado (plugin «Planifica tu semana»). La foto se titula ahora «Así están los objetivos».
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.

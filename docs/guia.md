@@ -6,10 +6,6 @@ Todo lo que no cabe en el README.
 
 ## Lejos de la mesa
 
-<img src="img/mountain.png" width="480" alt="Ilustración: la lechuga camina por un sendero de montaña leyendo el móvil, junto a una tienda de calcetines, un tomate y una zanahoria; en la cima espera un cohete">
-
-<sub>Una ilustración. La app no te llama ni te lee nada en voz alta.</sub>
-
 Lo que funciona hoy, y lo que se prepara una vez:
 
 1. **Deja el ordenador encendido** y con conexión. Claude trabaja ahí, no en el móvil.
@@ -34,7 +30,8 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
 ([detalles](primer-uso.md#la-bienvenida)). Después, **Chat** enseña la guía **Start here** (en español,
 **Empieza por aquí**):
 
-1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes.
+1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes. También puede
+   [crear un proyecto](#crear-un-proyecto-desde-un-chat) si se lo pides.
 2. **Añade una carpeta desde la web** (desde la guía, o con **+** y **Ver más → Añadir una carpeta** sobre la caja del chat). Propone tus repos git y admite otras
    carpetas. Claude puede leer y cambiar lo que haya dentro. No hace falta reiniciar.
 3. **Conecta el móvil con un QR.** En **Ajustes → Acceso**, activa Tailscale (privado, solo tus
@@ -46,6 +43,21 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
    (`gh auth setup-git`) y tu nombre y correo en git.
 
 `scrollbuilder init` deja además encendidos el Feed de cartas, las integraciones y las imágenes.
+
+### Crear un proyecto desde un chat
+
+En cualquier conversación con Claude, con proyecto o sin él, pídelo con tus palabras: «crea un proyecto
+Club de Lectura que haga una web para apuntarse, con el 10 % de la semana». Con el nombre y lo que quieres
+basta; el repo de GitHub (uno que ya exista) y el límite son opcionales.
+
+- **Qué hace:** crea la carpeta junto a las de tus otros proyectos (o clona ahí el repo), pone el límite,
+  empieza la primera conversación con tu encargo y te deja una tarjeta con **Abrir conversación**.
+- **Cuándo pregunta antes:** si es un chat sin proyecto y en él se han leído webs, archivos o tareas. Lo
+  leído podría pedir el proyecto por ti, así que ves el encargo entero y no se crea nada hasta que pulsas
+  **Crear proyecto**. En un proyecto no pregunta: ahí Claude ya puede trabajar en tu equipo.
+- **Cuándo no puede:** en las tareas automáticas, con Codex u OpenCode y en los proyectos con «Solo la
+  carpeta del proyecto». Si pides un límite y aún no hay uso con que calcularlo (hace falta haber gastado un
+  10 % de esta semana o de la anterior), te lo dice y no crea nada.
 
 ## Qué necesitas
 
@@ -199,7 +211,8 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
     dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
     Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
-  - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web y adjuntos).
+  - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web, adjuntos y
+    [crear un proyecto](#crear-un-proyecto-desde-un-chat) si lo pides).
     Claude Code mantiene legibles algunos ficheros suyos (skills, plugins, agentes y notas de tu carpeta de Claude). Claude sigue buscando y abriendo páginas web, y lo que lee de la carpeta viaja
     a Anthropic como en cualquier chat. Los ficheros que escriba en la carpeta, si luego los ejecutas
     tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
