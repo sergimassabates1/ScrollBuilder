@@ -5,11 +5,15 @@
 # Con punto final o sin él. <sha> es el completo (40 caracteres); menos de 9 no vale.
 # Un `CAMBIOS SOLICITADOS` posterior devuelve el commit a «pendiente».
 # No baja ni ejecuta código del PR. Los dos sucesos usan este fichero tal como está en `main`.
+# Sin `pull_request_target`: GitHub lo bloquea de serie en los repos públicos y el run ni arranca
+# (`startup_failure`). `workflow_run` salta cuando GitHub pide el CI de un PR, por su nombre.
 name: Review
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [CI]
+    # Solo `requested`: volver a lanzar el CI no lo repite, así que no pisa un APROBADO.
+    types: [requested]
   issue_comment:
     types: [created]
 
@@ -18,16 +22,16 @@ permissions:
   statuses: write
 
 jobs:
-  # El estado existe desde el principio: si un PR trae un trabajo llamado `revision`, GitHub exige
-  # que pasen los dos, y este sigue pendiente. Nunca añadir aquí un checkout.
+  # El estado existe desde el principio: si un PR trae un trabajo llamado `revision`, su verde no
+  # tapa este pendiente. Nunca añadir aquí un checkout.
   sin-marca:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: dejar el commit pendiente de revisión
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
             -f state=pending -f context=revision -f description="Falta la revisión" >/dev/null

@@ -27,7 +27,7 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
   await bloque.locator(".au-cab").first().locator(".btn").waitFor(); // «A partes iguales»
   await bloque.locator(".au-sw").click();
   await bloque.locator('.au-sw[aria-checked="true"]').waitFor();
-  await bloque.scrollIntoViewIfNeeded();
+  await bloque.evaluate((e) => e.scrollIntoView({ block: "nearest" })); // la vista se repinta sola
   await bloque.screenshot({ path: `${carpeta}/reparto-ajustes-${idioma}.png` });
   out.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   // Guardar el reparto ya cuenta como el de esta semana: la carta vuelve la siguiente
