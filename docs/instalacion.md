@@ -56,11 +56,16 @@ posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-Qué hace `install.sh`, en orden: comprueba el sistema (Linux, macOS o WSL2) y git; si falta uv,
-pregunta y usa el instalador oficial de Astral (sin terminal, para y da la orden); instala con
+Qué hace `install.sh`, en orden: comprueba el sistema (Linux, macOS o WSL2) y git; si falta git, lo
+explica, pregunta y lo instala (en Linux con `sudo`, que pide tu contraseña del equipo; en macOS abre la
+ventana de Apple y espera); si falta uv, pregunta y usa el instalador oficial de Astral (sin terminal, para
+y da la orden); instala con
 `uv tool install` la última etiqueta `vX.Y.Z` publicada, o `main` si no hay ninguna; y ejecuta
-`scrollbuilder init`. No usa sudo y no instala Claude Code. Sin terminal (o sin Claude con sesión) instala
-el programa y dice lo que queda. Repetirlo actualiza: respeta los extras (`voz`, `reunion`), no toca
+`scrollbuilder init`. Si falta Claude Code,
+pregunta y lanza el instalador oficial de Anthropic (`claude.ai/install.sh`, sin modificar); después te pide
+que inicies sesión tú en la página de Anthropic y sigue solo (necesitas un plan de pago de Claude). Scroll
+Builder nunca ve ni guarda tus credenciales. `sudo` solo se usa para git. Sin terminal (o con
+`--no-interactive`) no pregunta ni instala nada de eso: instala el programa y dice lo que queda. Repetirlo actualiza: respeta los extras (`voz`, `reunion`), no toca
 config, usuario ni servicio, y solo reinicia. Si instalaste con `--with`, `--editable` o desde
 una carpeta, hace `uv tool upgrade` y, si sigues en una etiqueta vieja, lo dice y da la orden. Si no puede
 leer las etiquetas, avisa de que instala `main`.

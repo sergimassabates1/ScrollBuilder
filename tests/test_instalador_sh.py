@@ -73,6 +73,7 @@ class Equipo:
         self.falso("launchctl", 'echo "launchctl $*" >> "$HOME/llamadas"\n')
 
     def falso(self, nombre: str, cuerpo: str) -> None:
+        (self.bin / nombre).unlink(missing_ok=True)  # puede ser un enlace a la de verdad
         (self.bin / nombre).write_text(f"#!/bin/sh\n{cuerpo}", encoding="utf-8")
         (self.bin / nombre).chmod(0o755)
 
@@ -459,7 +460,7 @@ def test_instalacion_nueva_pregunta_por_el_dictado(
     equipo: Equipo, teclas: str, con_voz: bool
 ) -> None:
     """Si quien instala no puede dictar al acabar (Enter no pone la voz) o la recibe tras decir que no."""
-    (equipo.bin / "claude").unlink()  # sin `claude` no hay `init` que pregunte nada más
+    (equipo.bin / "claude").unlink()  # sin `claude` ni `curl` no se ofrece nada más
     salida = _en_terminal(equipo, teclas)
     assert "400 MB" in salida and "500 MB" in salida
     assert ("bandeja[voz] @ git+" in equipo.llamadas()) is con_voz
@@ -543,3 +544,86 @@ def test_idioma_del_instalador(equipo: Equipo, config: str | None, bilingue: boo
     salida = r.stdout + r.stderr
     assert ("ES:" in salida) is bilingue, salida
     assert (" / " in salida) is bilingue, salida
+
+
+def _sin_git_ni_claude(equipo: Equipo) -> None:
+    """Un Ubuntu recién puesto: `sudo`, `apt-get`, `curl` y `claude` falsos que hacen lo mínimo."""
+    (equipo.bin / "git").unlink()
+    (equipo.bin / "claude").unlink()
+    (equipo.bin / "bash").symlink_to(str(equipo.bin / "sh"))
+    equipo.falso("id", "echo 1000\n")
+    equipo.falso("sudo", 'echo "sudo $*" >> "$HOME/llamadas"\n"$@"\n')
+    git = "#!/bin/sh\\n" + 'echo "x refs/tags/v0.10.0"'
+    equipo.falso(
+        "apt-get",
+        f"[ \"$2\" != install ] || {{ printf '%b\\n' '{git}' > '{equipo.bin}/git'; "
+        f"chmod +x '{equipo.bin}/git'; }}\n",
+    )
+    claude = (
+        "#!/bin/sh\n"
+        'echo "claude $*" >> "$HOME/llamadas"\n'
+        '[ "$2" != login ] || : > "$HOME/sesion"\n'
+        '[ "$2" != status ] || { [ -f "$HOME/sesion" ] && echo \'{"loggedIn": true}\'; }\n'
+    )
+    _escribir(equipo.home / "claude.falso", claude)
+    equipo.falso(
+        "curl",
+        'echo "curl $*" >> "$HOME/llamadas"\n'
+        'echo \'mkdir -p "$HOME/.local/bin"; cat "$HOME/claude.falso" > "$HOME/.local/bin/claude"; '
+        'chmod +x "$HOME/.local/bin/claude"\'\n',
+    )
+
+
+def test_lo_que_falta_se_instala_con_permiso_y_llega_a_init(equipo: Equipo) -> None:
+    """Si a quien le falta git y Claude Code se le vuelve a dejar con órdenes por escribir."""
+    _sin_git_ni_claude(equipo)
+    salida = _en_terminal(equipo, "\n\n\n\n\n")  # git, dictado, Claude Code, sesión
+    llamadas = equipo.llamadas()
+    assert "sudo apt-get -qq install -y git" in llamadas
+    assert "claude.ai/install.sh" in llamadas
+    assert llamadas.index("claude auth login") < llamadas.index("bandeja init")
+    assert "To finish the setup" not in salida
+
+
+@pytest.mark.parametrize(
+    ("teclas", "queda"),
+    [("\nn\n", "claude.ai/install.sh | bash"), ("\n\nn\n", "claude auth login")],
+    ids=["sin-claude", "sin-sesion"],
+)
+def test_decir_que_no_deja_la_orden_para_copiar(equipo: Equipo, teclas: str, queda: str) -> None:
+    """Si decir que no instala algo igualmente, o se da un enlace en vez de la orden."""
+    _sin_git_ni_claude(equipo)
+    salida = _en_terminal(equipo, "\n" + teclas)
+    assert "To finish the setup" in salida and queda in salida.split("To finish the setup")[1]
+    assert "claude auth login\n" not in equipo.llamadas()
+    assert "bandeja init" not in equipo.llamadas()
+
+
+def test_sin_permiso_o_sin_terminal_no_se_instala_nada(equipo: Equipo) -> None:
+    """Si git se instala con sudo sin que nadie haya dicho que sí."""
+    _sin_git_ni_claude(equipo)
+    r = equipo.instalar()
+    assert r.returncode == 1 and "git is missing" in r.stderr
+    assert equipo.llamadas() == ""
+
+
+def test_con_todo_puesto_no_hay_preguntas_nuevas(equipo: Equipo) -> None:
+    """Si quien ya tiene git, uv y Claude Code con sesión ve más preguntas que la del dictado."""
+    salida = _en_terminal(equipo, "n\n")
+    assert salida.count("[Y/n]") == 1 and "400 MB" in salida
+
+
+def test_en_mac_abre_el_instalador_de_git_y_sigue_solo(equipo: Equipo) -> None:
+    """Si en un Mac sin herramientas de desarrollo se vuelve a parar en vez de esperar a git."""
+    _sin_git_ni_claude(equipo)
+    equipo.falso("uname", "echo Darwin\n")
+    git = 'echo "x refs/tags/v0.10.0"'
+    equipo.falso(
+        "xcode-select",
+        f"echo xcode-select >> \"$HOME/llamadas\"\nprintf '#!/bin/sh\\n%s\\n' '{git}' > '{equipo.bin}/git'\n"
+        f"chmod +x '{equipo.bin}/git'\n",
+    )
+    _en_terminal(equipo, "\n\n\n\n\n")
+    llamadas = equipo.llamadas()
+    assert "xcode-select" in llamadas and "sudo" not in llamadas
+    assert "bandeja init" in llamadas

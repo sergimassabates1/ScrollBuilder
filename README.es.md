@@ -17,8 +17,8 @@ tu criterio y tu creatividad.
 
 ## Instalar
 
-Necesitas Linux, macOS o Windows con WSL2, `curl` y `git` ([detalles](docs/guia.md#qué-necesitas)), y [Claude Code](https://code.claude.com/docs/en/overview)
-con la sesión iniciada con tu cuenta. Lee antes [Seguridad y privacidad](#seguridad-y-privacidad).
+Necesitas Linux, macOS o Windows con WSL2, `curl` y tu cuenta de Claude con plan de pago ([detalles](docs/guia.md#qué-necesitas)).
+Si faltan `git` o [Claude Code](https://code.claude.com/docs/en/overview), el instalador se ofrece a ponerlos y espera a que inicies sesión. Lee antes [Seguridad y privacidad](#seguridad-y-privacidad).
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
