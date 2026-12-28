@@ -34,7 +34,9 @@ log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
 
 COLECCION = "proyecto_nuevo"
 DOC = "borrador"
-MODELO = bienvenida.MODELO_MARCA  # el rápido
+# Medido con veinte casos: acierta más que Haiku y contesta antes.
+MODELO = "sonnet"
+ESFUERZO = "low"
 ESPERA_S = 45.0
 INTENTOS = 2
 TEXTO_MAX = 4000
@@ -73,18 +75,21 @@ siempre que se entienda de qué va el proyecto.
 - origen: "cero" solo si dice que empieza desde cero o que no hay nada hecho; "empezado" solo si
   dice que ya existe algo (web, ficheros, material, clientes, ventas). Querer crear o tener una idea
   no dice ninguna de las dos: null.
-- tipo: "empresa" solo si dice que es una empresa o un negocio, o que vende o cobra; "personal"
-  solo si dice que es personal, por gusto o sin ánimo de ganar dinero. Que suene a negocio no
-  basta: null.
+- tipo: "empresa" solo si dice que es una empresa o un negocio, o que vende, cobra o le van a
+  pagar; "personal" solo si dice que es personal, que es para sí (para su propio uso), por gusto o
+  afición, o sin ánimo de ganar dinero. Que suene a negocio no basta: null.
 - unidoA: el nombre, tal cual está en <proyectos>, del proyecto al que dice que va unido, ligado o
   del que forma parte. Que se parezca a otro o use la misma palabra no es unirlo: null.
-- objetivos: todo lo que dice que quiere conseguir, tener o que otros puedan hacer con ello. Repasa
-  la frase hasta el final: cada cosa que quiere es un objetivo aparte, también las que añade \
-con «y»,
-  aunque sea una función o una pieza del producto. Cortos (máximo 90 caracteres), en sus palabras,
-  sin «quiero», con su cifra y su plazo, los números en cifras. No son objetivos la descripción de
-  qué es, ni lo que ya está hecho. Si un paso solo sirve para llegar a un resultado que también
-  dice, el objetivo es el resultado.
+- objetivos: lo que dice que quiere lograr CON el proyecto, aparte de hacerlo: resultados (cuánta
+  gente, cuántas ventas, algo terminado para una fecha, algo que le pase a él o a ella) y cosas que
+  además quiere que tenga o que se pueda hacer con él. Lo que define el proyecto no es un objetivo:
+  que quiere hacer, montar, abrir, crear, organizar o lanzar eso mismo, qué es, qué hace, a quién
+  ayuda o para qué sirve van en idea y nunca en objetivos. Si quitando una frase ya no se sabe de
+  qué va el proyecto, esa frase era la idea. Si solo ha dicho eso, objetivos es []. Repasa hasta el
+  final: cada cosa que quiere lograr es un objetivo aparte, también las que añade con «y». Cortos
+  (máximo 90 caracteres), en sus palabras, sin «quiero», con su cifra y su plazo, los números en
+  cifras. Lo que ya está hecho no es un objetivo. Si un paso solo sirve para llegar a un resultado
+  que también dice, el objetivo es el resultado.
 - quitar: los objetivos de <ficha>, copiados tal cual, que <contado> dice que ya no quiere o que
   cambia por otro. Si no lo dice, [].
 - colores: tres "#rrggbb" para su marca, propios de lo que hace: el primero con carácter y los
@@ -355,7 +360,13 @@ class Borrador:
             medida: dict[str, Any] = {}
             try:
                 bruto = await resumir(
-                    entrada, sistema, None, modelo=MODELO, espera_s=ESPERA_S, medida=medida
+                    entrada,
+                    sistema,
+                    None,
+                    modelo=MODELO,
+                    esfuerzo=ESFUERZO,
+                    espera_s=ESPERA_S,
+                    medida=medida,
                 )
             except OSError:
                 log.warning("no se pudo preguntar por el proyecto nuevo", exc_info=True)

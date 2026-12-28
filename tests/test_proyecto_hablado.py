@@ -9,6 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_proyecto_nuevo import Equipo, casa
 
+from bandeja import uso
 from bandeja.config import cargar_config
 from bandeja.extensiones import ErrorHttp
 from bandeja.proyecto_nuevo import hablado
@@ -423,3 +424,23 @@ def test_lo_que_falto_se_reintenta_sin_perder_los_objetivos(
         r = equipo.web.post(completar, json=cuerpo, headers=equipo.csrf)
         assert r.json()["faltan"] == [] and r.json()["sinGuardar"] == [], r.text
     assert [g["data"]["title"] for g in equipo.store.list("goals")] == ["Publicar cada lunes"]
+
+
+def test_el_cupo_y_el_consumo_son_los_del_modelo_elegido(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa, leido(nombre="Faro", idea="Un boletín"))
+    pedido: dict[str, Any] = {}
+    resumir = modelo.resumir
+
+    async def anotar(*args: Any, **como: Any) -> str | None:
+        pedido.update(como)
+        return await resumir(*args, **como)
+
+    modelo.resumir = anotar  # type: ignore[method-assign]
+    _contar(motor, "Faro")
+    assert (pedido["modelo"], pedido["esfuerzo"]) == (hablado.MODELO, hablado.ESFUERZO)
+    # Con la semana de ese modelo agotada no se le pregunta.
+    ventana = f"{uso.VENTANA_SEMANAL}_{hablado.MODELO}"
+    uso.registrar(equipo.store, {"rateLimitType": ventana, "utilization": 1}, "test")
+    visto = _contar(motor, "y otra cosa")
+    assert (visto["estado"], visto["motivo"]) == ("fallo", "sin_cupo")
+    assert len(modelo.entradas) == 1
