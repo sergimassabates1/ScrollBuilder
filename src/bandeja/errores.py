@@ -174,6 +174,7 @@ MODULOS = (
     "preguntas",
     "proyecto_nuevo",
     "proyectos",
+    "proyectos_quitar",
     "proyectos_web",
     "prueba",
     "recordatorios",
