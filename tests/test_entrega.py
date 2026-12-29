@@ -125,7 +125,10 @@ def test_un_cambio_posterior_en_el_mismo_fichero_tambien_vale(
     git(mundo.repo, "push", "-q", "origin", "main")
     git(mundo.repo, "checkout", "-q", "fix/x")
     (mundo.paquete / "a.py").write_text("tres\n")
-    assert _paso(capsys, codigo=0) == "EN PRODUCCIÓN"
+    assert entrega.main() == 0
+    salida = capsys.readouterr().out
+    assert salida.endswith("EN PRODUCCIÓN\n")
+    assert "sin comprobaciones en verde" in salida and "sin aprobar" in salida  # se saltó pasos
 
 
 def test_solo_aprueba_el_dueno_este_commit_y_el_ultimo_veredicto() -> None:

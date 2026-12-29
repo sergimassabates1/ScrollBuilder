@@ -279,19 +279,19 @@ PROMPT_LIGERA = (
 HERRAMIENTAS_LIGERA = ("WebSearch", "WebFetch", "Read")
 # Con la app en inglés (ADR-045): las instrucciones, las herramientas y los mensajes automáticos
 # siguen en español, y sin esto Claude contesta en español. En español no se añade nada.
-_INGLES = (
+REGLA_INGLES = (
     "LANGUAGE: this installation is in English. These instructions, the tool descriptions, the "
     "skills and the messages the app sends on its own are written in Spanish; that is not the "
     "user's language and must not change yours. Write everything the user reads in English: "
     "replies, progress notes, questions, option labels and descriptions, headers, titles, task "
-    "texts and notices. "
+    f"texts and notices. In {PREGUNTAR}, end the recommended option's label with « (Recommended)», "
+    "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
+    "that one instead."
 )
-_INGLES_SALVO = (
-    "If the user writes to you in another language, or asks for one, use that one instead."
-)
-REGLA_INGLES = (
-    f"{_INGLES}In {PREGUNTAR}, end the recommended option's label with « (Recommended)», "
-    f"not « (Recomendada)». {_INGLES_SALVO}"
+# Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe en español.
+REGLA_IDIOMA_DEL_USUARIO = (
+    "LANGUAGE: these instructions are in Spanish, but that says nothing about the user. Always "
+    "reply in the language of the user's own message."
 )
 
 
@@ -322,9 +322,7 @@ def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str,
             "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_SIN_GIT,),
         }
     textos = {motor: [*de, *suyas] for motor, de in codigo.items()}
-    if i18n.idioma() == "en":  # la última, como en `argv_claude`; sin la herramienta de preguntas
-        textos = {m: [*x, _INGLES + _INGLES_SALVO] for m, x in textos.items() if x}
-    return {motor: "\n\n".join(x) for motor, x in textos.items() if x}
+    return {m: "\n\n".join([*x, REGLA_IDIOMA_DEL_USUARIO]) for m, x in textos.items() if x}
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")

@@ -1082,9 +1082,11 @@ def test_un_run_de_opencode_lleva_las_reglas_que_lleva_claude(tmp_path: Path) ->
     assert texto.startswith(f"{mod.REGLA_RAMA}\n\n{mod.REGLA_ENTREGA}")
     assert "PREFERENCIA-1" in texto and "mcp__" not in texto  # esa herramienta aquí no existe
     # Codex no puede escribir en git: no se le pide una rama, se le pide que lo diga
-    assert reglas["codex"] == f"{mod.REGLA_SIN_GIT}\n\nPREFERENCIA-1"
+    idioma = mod.REGLA_IDIOMA_DEL_USUARIO  # las reglas en español no deciden en qué se contesta
+    assert reglas["codex"] == f"{mod.REGLA_SIN_GIT}\n\nPREFERENCIA-1\n\n{idioma}"
     # sin proyecto no hay código que entregar
-    assert mod.reglas_otros_motores(None, ["P"]) == {"opencode": "P", "codex": "P"}
+    sin = f"P\n\n{idioma}"
+    assert mod.reglas_otros_motores(None, ["P"]) == {"opencode": sin, "codex": sin}
     assert mod.reglas_otros_motores(None, []) == {}
 
 

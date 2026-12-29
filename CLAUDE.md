@@ -59,7 +59,8 @@ sin que te lo pidan aparte; «funciona en mi carpeta» no es el final:
    dale a la orden un plazo de 60). Unos tests sueltos no bastan.
 5. **Revisión de otro:** un subagente o una sesión nueva que reciba la petición y el diff, no tu
    explicación, y deje el `APROBADO` de arriba. Quien escribió el cambio no se aprueba a sí mismo.
-6. **Fusión:** `gh pr merge <n> --merge`.
+6. **Fusión:** `gh pr merge <n> --merge`, solo cuando `./entrega.py` diga que el siguiente paso es
+   fusionar. Un commit nuevo vuelve a pasar por los pasos 4 y 5.
 7. **Despliegue:** `./entrega.py --esperar` hasta que diga `EN PRODUCCIÓN`.
 
 `./entrega.py` dice en cualquier momento por dónde vas y el siguiente paso: córrelo antes de dar algo por

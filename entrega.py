@@ -148,6 +148,10 @@ def revisar(esperar: bool) -> None:
     )  # fmt: skip
     if pr and pr["state"] == "MERGED" and pr["headRefOid"] == sha:
         hecho(f"PR #{pr['number']} fusionado")
+        if not checks_verdes(pr["statusCheckRollup"]):
+            print("  ojo: se fusionó sin comprobaciones en verde en su último commit. Dilo.")
+        if not aprobado(pr["comments"], sha):
+            print("  ojo: se fusionó sin aprobar su último commit. Dilo.")
         desplegado(pr["mergeCommit"]["oid"], esperar)
         return
     if not orden("git", "rev-list", "-1", "origin/main..HEAD"):
