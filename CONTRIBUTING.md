@@ -15,7 +15,8 @@ uv run ruff format --check .
 uv run mypy
 ```
 
-`./ci-local.sh` runs the same steps as CI on a clean clone of your last commit.
+`./ci-local.sh` runs the same steps as CI on a clean clone of your last commit. `./entrega.py` says how far
+your branch is on its way to production and what the next step is.
 
 ## Core, plugin or extension?
 
