@@ -11,9 +11,9 @@ Scroll Builder junta esas preguntas en un solo Feed. Claude Code hace el trabajo
 te necesita. Contestas con un toque, desde el ordenador o el móvil, y dedicas tu tiempo a lo que pide
 tu criterio y tu creatividad.
 
-[![Vídeo: «All your projects in One Feed.». Una lechuga dibujada a mano lleva sus proyectos desde un solo Feed en el móvil. Le dice a la IA que el jefe de un juego es demasiado mono, elige un póster, decide sobre un robot y publica una app. «Attention is all you have. Spend it where it matters. Download it now. Free. $0. scrollbuilder.dev» (gratis)](docs/img/promo.gif)](docs/img/promo.mp4)
+[<img src="docs/img/promo.gif" width="360" alt="Vídeo, en inglés: «Make the big calls. Skip the noise.» (decide lo importante, sáltate el ruido). Un móvil enseña tres decisiones, de una panadería, unas cabañas y un pódcast. Cada una se contesta con un toque y Claude sigue. «Your attention matters. Get it free. scrollbuilder.dev»">](docs/img/promo.mp4)
 
-<sub>Es una ilustración, no la app. [Verlo con sonido](docs/img/promo.mp4).</sub>
+<sub>Es una ilustración con empresas inventadas, no la app. [Verlo con sonido](docs/img/promo.mp4).</sub>
 
 ## Instalar
 

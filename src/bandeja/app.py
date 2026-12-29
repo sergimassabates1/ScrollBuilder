@@ -475,6 +475,11 @@ def crear_app(
         poner_fichas()
         getattr(runner, "config_cambiada", lambda: None)()
 
+    try:
+        cfg.quitados = frozenset(proyectos.quitados_de(config_ruta)) - cfg.scopes.keys()
+    except ValueError:
+        cfg.quitados = None
+        log.exception("no se pudo leer qué proyectos están quitados")
     poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una
     # página abierta qué cambió desde la suya. Se guardan en disco: cada despliegue reinicia el
@@ -1491,7 +1496,12 @@ def crear_app(
     async def mensaje(request: Request) -> Response:
         body = await _json(request)
         sid = request.path_params["id"]
-        if store.get("sessions", sid) is None:
+        sesion = store.get("sessions", sid)
+        if sesion is not None and cfg.quitado(sesion["data"].get("scope")):
+            # Aquí, y no solo en el runner: antes de conceder un permiso o apuntar una respuesta.
+            cuerpo = {"error": "proyecto_quitado", "detalle": i18n.t(proyectos.QUITADO)}
+            return JSONResponse(cuerpo, status_code=409)
+        if sesion is None:
             raise KeyError(sid)
         texto, adjuntos = _mensaje(body)
         cid = _cid(body)
