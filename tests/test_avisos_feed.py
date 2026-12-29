@@ -296,3 +296,15 @@ def test_un_aviso_de_algo_que_no_esta_en_el_feed_no_se_cierra_solo(
     assert movil.push.revisar(store, MANANA + timedelta(minutes=2)) == ["De un plugin"]
     movil.push.revisar(store, MANANA + timedelta(minutes=4))
     assert not any(a.get("cierra") for a in movil.avisos)
+
+
+def test_si_no_se_puede_leer_el_feed_un_aviso_de_extension_sale_una_sola_vez(
+    movil: Movil, store: Store
+) -> None:
+    def falla(_s: Store, _a: datetime) -> dict[str, Carta]:
+        raise RuntimeError("no se puede leer")
+
+    movil.push.feed = falla
+    movil.push.extras = lambda _s, _a: [("rec:1@10", {"title": "Llamar", "mazo": "rec:1"})]
+    assert movil.push.revisar_extras(store, MANANA) == ["Llamar"]
+    assert movil.push.revisar_extras(store, MANANA + timedelta(seconds=10)) == []

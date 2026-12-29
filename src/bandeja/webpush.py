@@ -590,7 +590,11 @@ class Push:
                     en_feed.append(str(aviso["mazo"]))
         # Solo las que están en el Feed: a otra, el sondeo le cerraría el aviso al momento.
         if en_feed:
-            cartas = self.feed(store, ahora) if self.feed else {}
+            try:
+                cartas = self.feed(store, ahora) if self.feed else {}
+            except Exception:  # ya se mandaron: hay que apuntarlos igual, o sonarían en cada sondeo
+                log.exception(i18n.t("sondeo de avisos push"))
+                cartas = {}
             en_feed = [k for k in en_feed if k in cartas]
         with self._candado:
             datos = self._leer()

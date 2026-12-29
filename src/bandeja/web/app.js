@@ -381,15 +381,16 @@
   window.addEventListener("offline", () => { aviso(""); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && corte.activo()) vigilarCorte(true); });
 
-  // `bruto`: un Blob que va tal cual (el audio del dictado), en vez de `cuerpo` en JSON.
+  // Con la app pintada de la copia (`yoGuardado`), lo que escribe espera a que la sesión de verdad dé su CSRF.
+  // Si no llega (`false`), es como no tener conexión: la cola lo guarda y lo reintenta.
   const conCsrf = async () => { if (!S.csrf && pedirSesion) { await pedirSesion().catch(() => null); return !!S.csrf; } return true; };
+
+  // `bruto`: un Blob que va tal cual (el audio del dictado), en vez de `cuerpo` en JSON.
   // `form`: un FormData (multipart: el audio de un turno de la llamada); el navegador pone el content-type con su frontera.
   // `seguir`: la petición sigue aunque se cierre la página (lo que una Bandeja alternativa manda al irse con algo sin enviar).
   // `cid`: la acción lleva su identificador (cabecera X-Cid) para que un reenvío no la repita (ver `enviarAccion`).
   // `limiteMs`: si el PC no ha empezado a contestar en ese tiempo, se corta (y cuenta como un fallo de conexión, que se reintenta).
   async function apiPlano(path, { metodo = "GET", cuerpo, bruto, form, seguir, limiteMs, cid, alEvento, errorPropio } = {}) {
-    // Con la app pintada de la copia (`yoGuardado`), lo que escribe espera a que la sesión de verdad dé su CSRF.
-    // Si no llega, es como no tener conexión: la cola lo guarda y lo reintenta.
     if (metodo !== "GET" && !path.startsWith("/login") && !await conCsrf()) throw new ErrorApi(0, null);
     const opts = { method: metodo, credentials: "same-origin", headers: {} };
     if (seguir) opts.keepalive = true;
