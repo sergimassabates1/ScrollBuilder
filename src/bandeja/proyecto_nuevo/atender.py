@@ -18,7 +18,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import directo_semana, github_estado, i18n, proyecto_nuevo, proyectos
+from bandeja import (
+    directo_semana,
+    github_estado,
+    i18n,
+    plataforma_mcp,
+    proyecto_nuevo,
+    proyectos,
+)
 from bandeja.config import Config
 from bandeja.extensiones import Nucleo
 from bandeja.plugins_mcp import NOMBRE_COMPLETO as PLUGIN_ENTREGAR
@@ -35,7 +42,13 @@ RESUMEN_MAX = 200
 VER_PASOS_S = 3.0  # la llamada ya está en los pasos del run en curso; si no, algo falta por leer
 # En un chat sin proyecto, lo único que puede haber usado sin leer nada que no escribiera el usuario
 SIN_LEER = frozenset(
-    {desde_chat.NOMBRE_COMPLETO, quitar_chat.NOMBRE_COMPLETO, PLUGIN_ENTREGAR, "ToolSearch"}
+    {
+        desde_chat.NOMBRE_COMPLETO,
+        quitar_chat.NOMBRE_COMPLETO,
+        PLUGIN_ENTREGAR,
+        plataforma_mcp.NOMBRE_CREAR_TAREA,
+        "ToolSearch",
+    }
 )
 
 Clonar = Callable[[str, Path], None]
@@ -154,6 +167,9 @@ class Creador:
         if peticion.get("herramienta") == quitar_chat.HERRAMIENTA:
             await self._atender_quitar(accion, peticion)
             return
+        if peticion.get("herramienta") == plataforma_mcp.CREAR_TAREA:
+            await self._atender_tarea(accion, peticion)
+            return
         try:
             estado, respuesta = await self._resolver(accion, peticion)
         except ValueError as exc:
@@ -177,6 +193,32 @@ class Creador:
             raise ValueError(i18n.t("no se sabe desde qué conversación se pide."))
         s = sesion["data"]
         return s, bool(s.get("auto") and not s.get("usuarioAt"))
+
+    # --- crear una tarea desde un chat sin proyecto --------------------------------
+
+    async def _atender_tarea(self, accion: str, peticion: dict[str, Any]) -> None:
+        estado = desde_chat.FALLIDA
+        try:
+            origen = str(peticion.get("sesion") or "")
+            s, automatica = self._sesion(origen)
+            if automatica:
+                raise ValueError(i18n.t("una tarea solo se crea cuando la pide el usuario."))
+            datos = plataforma_mcp.validar_tarea(self.cfg, peticion.get("datos"), None)
+            leido = await asyncio.to_thread(
+                self._ha_leido, origen, s, plataforma_mcp.NOMBRE_CREAR_TAREA
+            )
+            respuesta = await asyncio.to_thread(
+                plataforma_mcp.crear_tarea, self.store, self.cfg, datos, leido=leido
+            )
+            estado = desde_chat.HECHA
+        except ValueError as exc:
+            respuesta = i18n.t("No se ha creado: {0}").format(exc)
+        except Exception:
+            log.exception("no se pudo crear la tarea pedida desde un chat")
+            respuesta = i18n.t("Algo ha fallado. Mira el tablero antes de repetirlo.")
+        doc = self.store.get(COLECCION, accion)
+        if doc is not None:
+            self._pasar(doc, estado=estado, respuesta=respuesta, datos={"__delete__": True})
 
     # --- quitar y recuperar --------------------------------------------------------
 
@@ -273,7 +315,9 @@ class Creador:
                 vista.pop("idea", None)  # la tarjeta no la enseña
         return vista
 
-    def _ha_leido(self, sesion: str, s: dict[str, Any]) -> bool:
+    def _ha_leido(
+        self, sesion: str, s: dict[str, Any], llamada: str = desde_chat.NOMBRE_COMPLETO
+    ) -> bool:
         """¿Ha entrado en este chat sin proyecto algo que no escribió el usuario? En uno con
         proyecto no se mira: ahí Claude ya puede ejecutar órdenes."""
         if s.get("scope"):
@@ -283,7 +327,7 @@ class Creador:
             return True
         fin = time.monotonic() + VER_PASOS_S
         usadas = set(self.nucleo.runner.herramientas_en_curso(sesion))
-        while desde_chat.NOMBRE_COMPLETO not in usadas:
+        while llamada not in usadas:
             if time.monotonic() > fin:  # tras un reinicio sus pasos aún no están: no se sabe
                 return True
             time.sleep(0.1)

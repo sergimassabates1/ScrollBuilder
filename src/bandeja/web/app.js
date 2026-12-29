@@ -4837,7 +4837,7 @@
       this.reiniciar();
       for (const p of m.steps || []) {
         if (p.type === "text") this.texto(p.text, true);
-        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta, proyecto: p.proyecto }); }
+        else if (p.type === "tool") { this.herramienta(p, true); if (p.output !== undefined) this.resultado({ id: p.id, output: p.output, isError: p.isError, agent: p.agent, visual: p.visual, visuales: p.visuales, pregunta: p.pregunta, proyecto: p.proyecto, carta: p.carta }); }
         else if (p.type === "fondo") this.fondo(p);
       }
       this.fin(m);
@@ -4910,6 +4910,16 @@
       this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
       this.compacto.hidden = false;
       if (crea && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
+      abajo(false);
+    }
+    // `mcp__bandeja__ensenar`: la carta del Feed (o la tarea) que se pidió ver, debajo de su fila.
+    carta(c, t) {
+      if (t.conCarta) return;
+      t.conCarta = true;
+      const abrir = () => (c.key ? abrirDeAviso(null, null, c.key) : window.SBT && SBT.openTaskSheet(c.tarea));
+      const opciones = { ...opcionesVisual(true), compacta: false };
+      this.pasos.append(window.SBP.cartaEnsenada(c, abrir),
+        ...(window.SBV && c.visuales.length ? [h("div", { class: `vis-grupo${c.visuales.length > 1 ? " varias" : ""}` }, ...c.visuales.map((v) => window.SBV.tarjeta(v, opciones).el))] : []));
       abajo(false);
     }
     // `crear_proyecto` y `quitar_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
@@ -5053,6 +5063,7 @@
     resultado(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t) return;
+      if (ev.carta && window.SBP) this.carta(ev.carta, t);
       if (t.deProyecto && !this.acabado) this.trabajando();
       if (t.deProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.deProyecto }, t); return; }
       if (t.visual) {

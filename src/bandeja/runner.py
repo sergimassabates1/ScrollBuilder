@@ -62,6 +62,7 @@ from bandeja import (
     modelos,
     opencode,
     opencode_adapter,
+    plataforma_mcp,
     proyecto_nuevo,
     proyectos,
     solo_carpeta,
@@ -453,6 +454,7 @@ def argv_claude(
                 REGLA_EN_VIVO,
                 desde_chat.REGLA,
                 quitar_chat.REGLA,
+                plataforma_mcp.REGLA,
                 regla_modelos,
                 regla_brevedad,  # respuestas más cortas (interruptor en Ajustes)
                 *reglas_extra,  # las de las extensiones (`Extension.reglas`)
@@ -514,7 +516,7 @@ def argv_ligera(
     web = [h for h in herramientas if h.startswith("Web")]
     oidas = list(dict.fromkeys(h for e in escuchas for h in e.herramientas))
     if crea_proyectos:
-        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA]
+        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA, *plataforma_mcp.HERRAMIENTAS]
     libres = [*web, *(f"mcp__{SERVIDOR_MCP}__{h}" for h in oidas)]
     libres += [f"Skill({orden})" for p in skills for orden in p.ordenes]
     if skills:
@@ -555,7 +557,11 @@ def argv_ligera(
             x
             for x in (
                 sistema,
-                *((desde_chat.REGLA, quitar_chat.REGLA) if crea_proyectos else ()),
+                *(
+                    (desde_chat.REGLA, quitar_chat.REGLA, plataforma_mcp.REGLA)
+                    if crea_proyectos
+                    else ()
+                ),
                 *(e.regla for e in escuchas),
                 *reglas_sesion,
                 regla_brevedad,

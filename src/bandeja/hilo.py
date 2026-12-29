@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
+from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, plataforma_mcp, preguntas, visuales
 from bandeja.esperas import no_cierra
 from bandeja.extensiones import SIN_PERSONA
 from bandeja.proyecto_nuevo import desde_chat, quitar_chat
@@ -437,6 +437,9 @@ class Pasos:
                 ev["pregunta"] = copy.deepcopy(paso["pregunta"])
         if tid in self._proyectos and not error:
             self._proyecto(paso, ev, texto)
+        ensenada = paso.get("name") == plataforma_mcp.NOMBRE_ENSENAR and not error
+        if ensenada and (ficha := plataforma_mcp.ficha_ensenada(texto)):
+            self._poner(paso, ev, "carta", ficha)
         quita = paso.get("name") == quitar_chat.NOMBRE_COMPLETO and not error
         if quita and (tarjeta := quitar_chat.pregunta(texto)):
             self._poner(paso, ev, "pregunta", [tarjeta])
@@ -474,7 +477,7 @@ class Pasos:
         tarjeta se añade al run en curso, para que no se pierda del historial."""
         if len(self._pasos) >= PASOS_MAX:
             return
-        tarjeta = ("visual", "visuales", "proyecto", "pregunta")
+        tarjeta = ("visual", "visuales", "proyecto", "pregunta", "carta")
         extra = json.dumps([paso[c] for c in tarjeta if c in paso], ensure_ascii=False)
         if self._cabe(str(paso["name"]), str(paso["summary"]), str(paso["input"]), extra):
             self._pasos.append(paso)
