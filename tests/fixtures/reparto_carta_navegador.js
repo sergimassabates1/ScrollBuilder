@@ -16,6 +16,7 @@ const [base, carpeta, idioma] = [process.argv[3], process.argv[4], process.argv[
   await botones.first().waitFor({ timeout: 15000 });
   await p.waitForTimeout(600); // el ajuste de alturas de los posts
   await p.screenshot({ path: `${carpeta}/reparto-carta-${idioma}.png` });
+  await p.locator('.cj-post[data-tipo="cuotas"] .cj-post-pie [data-voto="like"]').click();
   await botones.nth(1).click();
   const cajas = p.locator(".cj-hoja .cj-pct");
   await cajas.first().waitFor();

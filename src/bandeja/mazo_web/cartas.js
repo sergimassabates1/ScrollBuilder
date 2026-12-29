@@ -47,6 +47,8 @@
     const uiDe = (c) => UI[c && c.tipo] || null;
     const etiquetaDe = (c, clave, defecto) => { const u = uiDe(c); return (u && u.etiquetas && u.etiquetas[clave]) || defecto; };
     const sinAcciones = (c) => { const u = uiDe(c); return !!(u && u.sinAcciones); };
+    // `ui.pulgares`: la carta lleva el pie de todas (👍 👎 y «Comentar»); lo que se ponga ahí se guarda al contestarla.
+    const conPulgares = (c) => { const u = uiDe(c); return !!(u && u.pulgares && VALORACION && VALORACION.pulgares); };
     const repartir = () => {
       const b = E.c.b;
       const todas = P.repartir(b, E.ocultas, (id) => (window.SBT && SBT.tarea ? SBT.tarea(id) : null), (id) => (window.SBT && SBT.objetivo ? SBT.objetivo(id) : null));
@@ -558,8 +560,20 @@
       const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
       const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
       noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
+      // `ui.alMenu`: las respuestas que no son la principal van en el «⋯»
+      const alMenu = (uiDe(c) || {}).alMenu || (() => false);
+      const enMenu = P.respuestasDe(c, 0).filter(alMenu).map((r) => {
+        const b = h("button", { class: "cj-bar-b", type: "button", "data-resp": r.id }, r.label);
+        b.addEventListener("click", () => { F.vista = v; responder(F, c, r, b); });
+        return b;
+      });
+      const votar = h("div", { class: "cj-votar simbolos", hidden: true }); // los pulgares de una carta que se decide con texto: al pie, con «Comentar»
       const pintarResp = () => {
-        const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp);
+        const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp).filter((b) => !enMenu.some((m) => m.dataset.resp === b.dataset.resp));
+        if (conPulgares(c) && botones.some((b) => b.matches(".cj-r:not(.val-feed)") && b.dataset.resp !== "visto")) {
+          const fila = botones.findIndex((b) => b.matches(".val-fila"));
+          if (fila >= 0) { poner(votar, ...botones.splice(fila, 1)); votar.hidden = false; }
+        }
         const k = botones.findIndex((b) => b.dataset && b.dataset.resp === apartar);
         if (k >= 0) { botones.splice(k, 1); noImporta.hidden = false; }
         // o todas las respuestas son un símbolo o ninguna: mezcladas, el texto parecería la única respuesta. Con un comentario a
@@ -593,8 +607,8 @@
       btnTarde.addEventListener("click", enPost(() => masTarde(F, c)));
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, enteraDe(c)); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
-      menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
-      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, comentar, vivo);
+      menuPost(cab, conv, ...enMenu, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
+      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, votar.hidden ? null : votar, comentar, vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
       const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
@@ -1116,11 +1130,11 @@
     // --- el micro «Comentar»: siempre visible; cada carta lo recibe a su manera ----------------------------------------------------
     // Una pregunta: tu respuesta con tus palabras (voz o texto). Un aviso o una imagen: tu comentario o tu ajuste. Una regla o un
     // objetivo: el comentario viaja con lo que contestes. Un recordatorio: tu propia decisión. Un resultado: su opinión. Un aviso
-    // del editor: va con la valoración. El reparto no se comenta.
+    // del editor, el Rumbo, una oportunidad o el reparto: va con la valoración.
     const CON_OTRA = new Set(["pregunta", "sino", "accion"]); // se contestan también con tus palabras
     function comentarDom(J, c, st, v, multiPaso) {
       const ui = uiDe(c);
-      if ((c.fuente === "aviso" && !(c.tipo === "demostracion" && VALORACION && VALORACION.comentario)) || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar))) return null;
+      if (!conPulgares(c) && ((c.fuente === "aviso" && !(c.tipo === "demostracion" && VALORACION && VALORACION.comentario)) || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar)))) return null;
       const nota = ui && ui.notaViaja ? st.nota : CON_OTRA.has(c.tipo) ? st.otra[st.paso] : "";
       const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
       b.addEventListener("click", () => {
@@ -1238,9 +1252,9 @@
     function abrirComentario(J, c, st, v) {
       const imagen = c.fuente === "visual";
       const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
-      const demo = c.tipo === "demostracion";
+      const demo = c.tipo === "demostracion" || conPulgares(c);
       const campo = demo ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
-      const viaja = c.fuente === "aviso" || !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
+      const viaja = c.fuente === "aviso" || conPulgares(c) || !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
       const libre = uiDe(c) && uiDe(c).libre; // lo escrito ES la respuesta (la decisión de un recordatorio)
       const valora = demo && VALORACION ? VALORACION : null;
       const guardar = (texto) => { st[campo] = texto; if (valora && valora.comentario) valora.comentario(st, texto.trim()); };
@@ -1301,13 +1315,14 @@
       }
       const ui = uiDe(c);
       if (ui && ui.dom) return ui.dom(ctx, J, c, st, v, rs);
-      if (c.tipo === "demostracion" && VALORACION) return VALORACION.dom(ctx, J, c, st, v, rs);
+      if (VALORACION && (c.tipo === "demostracion" || (conPulgares(c) && rs.some((r) => r.id === "visto")))) return VALORACION.dom(ctx, J, c, st, v, rs);
       rs.forEach((r, k) => {
         const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}${r.id !== "noimporta" && marcaVoz(J, c, k + 1) ? " voz-elegida" : ""}`, type: "button", "data-resp": r.id, "data-n": r.id === "noimporta" ? null : String(k + 1) }, r.label);
         if (r.efecto && r.id === "noimporta") b.title = r.efecto;
         b.addEventListener("click", () => responder(J, c, r, b));
         out.push(b);
       });
+      if (conPulgares(c)) out.push(VALORACION.pulgares(ctx, J, c, st, v));
       if (c.tipo === "sino" && rs.some((r) => r.rec)) out.unshift(h("p", { class: "cj-rec-linea" }, PZ.estrella(), ` ${rs.find((r) => r.rec).label}`));
       return out;
     }
@@ -1419,6 +1434,7 @@
     // --- contestar: la carta se va, el aviso deja 8 s para deshacer y entonces se manda -----------------------------------
     function responder(J, c, r, boton) {
       const ui = uiDe(c);
+      if (faltaVoto(J, c)) return;
       if (ui && ui.elegir && ui.elegir(ctx, J, c, r)) return; // abre su propia hoja (cambiar, decidir…)
       resolver(J, c, r, boton, "");
     }
@@ -1444,7 +1460,7 @@
       const tarea = (a, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/${a}`, { if_version: it.version }, seguir);
       const adjuntosDe = () => st.adj.flatMap((l) => (l || []).filter((a) => a.id).map((a) => a.id));
       const ui = uiDe(c);
-      if (ui && ui.accion) return ui.accion(ctx, J, c, r, nota, st);
+      if (ui && ui.accion) return conVoto(J, c, ui.accion(ctx, J, c, r, nota, st));
       if (c.parte && c.tipo !== "demostracion") return deParte(c, respuestaDe(c, st, r), adjuntosDe(), r.id === "noimporta" ? "Decide el equipo" : "");
       if (c.tipo === "demostracion") {
         // «Visto» cierra con su valoración, si la hay (la misma que un resultado): primero se guarda la nota y luego se cierra la carta.
@@ -1453,7 +1469,7 @@
         if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
         const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
-        const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
+        const pulgar = notaDicha(st);
         // Con un comentario escrito y sin valorar, «Visto» lo envía. El aviso del editor no tiene conversación: hace falta el pulgar.
         const dicho = visto && VALORACION && VALORACION.opcional && !st.nota ? String(st.ajuste || "").trim() : "";
         if (dicho && c.fuente === "aviso") { avisoBreve(J, VALORACION.falta(st)); return null; }
@@ -1551,6 +1567,21 @@
     // La nota y luego el cierre; al irse la página salen a la vez (la que esperase a la otra ya no saldría).
     const trasGuardar = (guardado, cierre, s) => (s ? Promise.all([guardado, cierre(s)]) : guardado.then(() => cierre(s)));
 
+    const notaDicha = (st) => (VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "");
+    // El pie de `ui.pulgares`: un comentario escrito necesita su pulgar para guardarse, y los dos salen antes que la respuesta.
+    function faltaVoto(J, c) {
+      if (!conPulgares(c)) return false;
+      const st = estadoDe(J, c), falta = VALORACION.escrito(st) ? VALORACION.falta(st) : "";
+      if (falta) avisoBreve(J, falta);
+      return !!falta;
+    }
+    function conVoto(J, c, a) {
+      if (!a || !conPulgares(c)) return a;
+      if (faltaVoto(J, c)) return null;
+      const st = estadoDe(J, c);
+      return { ...a, texto: `${a.texto}${notaDicha(st)}`, commit: (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), a.commit, s) };
+    }
+
     // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
     // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
     function conLoEscrito(J, c, a) {
@@ -1581,7 +1612,7 @@
       else if (c.parte) a = deParte(c, { header: c.pasos[0].header, elegidas: [], otra: `${USUARIO} descarta esta pregunta: ya no aplica. No es una decisión.`, nota: "" }, [], "Descartada");
       else if (c.fuente === "chat") a = { texto: "Descartada", commit: (s) => x.devolverChat(it, it.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`, s) };
       else a = { texto: "Descartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
-      if (!(ui && ui.descartar)) a = conLoEscrito(J, c, a);
+      a = ui && ui.descartar ? conVoto(J, c, a) : conLoEscrito(J, c, a);
       if (!a) return;
       decidir(J, c, a.texto, a.commit, "descartar", a.inverso);
     }
@@ -2183,7 +2214,7 @@
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
-    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta? }`
+    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta?, pulgares? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`, `noPreguntar`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {

@@ -70,6 +70,7 @@ def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -
         )
     assert res == {"errores": [], "desborda": False, "estado": 200}
     assert cuotas.vigente(store) == {"web": 0.5, "blog": 0.3, "app": 0.2}
+    assert [d["data"]["voto"] for d in store.list("valoraciones")] == ["like"]
 
 
 def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> None:
