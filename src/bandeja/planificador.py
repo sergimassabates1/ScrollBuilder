@@ -19,7 +19,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import asesor, automaticas, comprobar, git_tareas, i18n, limpieza, turno_gpu
+from bandeja import (
+    asesor,
+    automaticas,
+    comprobar,
+    git_tareas,
+    i18n,
+    integradas,
+    limpieza,
+    turno_gpu,
+)
 from bandeja.adjuntos import Adjuntos
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
@@ -30,6 +39,7 @@ DOC = "bandeja-planificador"
 TICK_S = 60
 RESPALDO = "respaldo"
 GITHUB = "github"
+INTEGRADAS = "integradas"
 ADJUNTOS = "adjuntos"
 ADJUNTOS_CADA_MIN = 6 * 60
 # Un respaldo que falla no cuenta como hecho: se reintenta a los `REINTENTO_RESPALDO_MIN` minutos, y
@@ -173,6 +183,15 @@ async def ronda(
                 hechos.append(GITHUB)
         except Exception:
             log.exception("GitHub de las tareas: lectura fallida")
+    # Lo ya fusionado e instalado que nadie entregó; lee `git`, lo rellene quien lo rellene.
+    if cfg.scopes and toca(ultimo.get(INTEGRADAS), ahora, git_tareas.CADA_MIN):
+        ultimo[INTEGRADAS] = _iso(ahora)
+        cambiado = True
+        try:
+            if await asyncio.to_thread(integradas.pasada, cfg, store, ahora):
+                hechos.append(INTEGRADAS)
+        except Exception:
+            log.exception(i18n.t("tareas integradas: pasada fallida"))
     try:  # que no quede a la vista el turno de GPU de un proceso muerto
         if await asyncio.to_thread(turno_gpu.limpiar, store):
             hechos.append("gpu")
