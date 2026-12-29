@@ -25,7 +25,7 @@ from test_proyecto_marca import (
 )
 from test_proyecto_nuevo import Equipo, casa
 
-from bandeja import analisis, logo_dibujado
+from bandeja import analisis, bienvenida, logo_dibujado
 from bandeja.bienvenida import Bienvenida
 from bandeja.proyecto_nuevo import web_marca
 from bandeja.proyecto_nuevo.hablado import Borrador
@@ -66,6 +66,16 @@ __all__ = ["casa"]
         "<svg><text>Faro</text></svg>",
         "<svg><p>a</p></svg>",
         '<div data-x="1">a</div>',
+        "<style>p::after{Content:' 500 clientes'}</style>",
+        "<style>:root{--x:' 500 clientes'}p::after{content:var(--x)}</style>",
+        "<style>li{list-style-type:'500 '}</style>",
+        "<style>p::after{content/**/:'gratis'}</style>",
+        "<style>body{background:darkred !important}</style>",
+        "<style>p{color:rgb(1,2,3)}</style>",
+        "<style>p{color:hsl(3 50% 50%)}</style>",
+        "<style>:root{--claro:black;--oscuro:black}</style>",
+        '<p style="color:tomato">a</p>',
+        '<svg><circle r="1" fill="tomato"/></svg>',
     ],
 )
 def test_lo_que_no_esta_en_la_lista_tira_la_pagina(malo: str) -> None:
@@ -116,6 +126,32 @@ def test_sean_cuales_sean_los_colores_se_lee(colores: list[str]) -> None:
     assert web_marca.contraste(v["sobre-principal"], v["principal"]) >= 4.5
 
 
+def test_lo_inofensivo_pasa_y_lo_que_sobra_no_se_copia() -> None:
+    estilo = (
+        "/* it's 1 */p{font-family:'Segoe UI',sans-serif;color:#fff;white-space:nowrap;"
+        "box-shadow:0 0 4px rgba(0, 0, 0, .1);border-color:transparent;fill:currentColor}"
+        'p::after{content:""}circle{stroke-dasharray:.0001}'
+    )
+    plantilla, _ = web_marca.limpiar(pagina(resto=f"<style>{estilo}</style>"), "Faro")
+    assert "nowrap" in plantilla and "rgba(0, 0, 0" in plantilla and "currentColor" in plantilla
+    assert "Segoe" not in plantilla and "stroke-dasharray" not in plantilla
+
+
+@pytest.mark.parametrize(
+    "bruto",
+    [
+        pagina(titular=""),
+        pagina().replace('<a class="boton" href="#">Apuntarme</a>', ""),
+        pagina().replace("Apuntarme", " "),
+        '<body><span class="logo"></span><span class="nombre"></span></body>',
+    ],
+    ids=["sin-titular", "sin-boton", "boton-vacio", "solo-huecos"],
+)
+def test_sin_titular_o_sin_boton_no_sirve(bruto: str) -> None:
+    with pytest.raises(ValueError):
+        web_marca.limpiar(bruto, "Faro")
+
+
 # --- la carpeta ---------------------------------------------------------------------------------
 
 
@@ -161,6 +197,18 @@ def test_solo_se_rehace_si_nadie_la_ha_tocado(tmp_path: Path, que: str) -> None:
     assert sorted(f.name for f in (tmp_path / "web").iterdir()) == (
         [] if que == "borrada" else ["index.html"]
     )
+
+
+@pytest.mark.parametrize("que", ["fichero", "enlace"])
+def test_si_la_carpeta_ya_no_es_una_carpeta_no_falla(tmp_path: Path, que: str) -> None:
+    puesta = web_marca.guardar(tmp_path, b"una", None)
+    (tmp_path / "web").rename(tmp_path / "sitio")
+    if que == "fichero":
+        (tmp_path / "web").write_text("mio")
+    else:
+        (tmp_path / "web").symlink_to(tmp_path / "sitio")
+    assert web_marca.guardar(tmp_path, b"dos", puesta) == puesta
+    assert (tmp_path / "sitio" / "index.html").read_bytes() == b"una"
 
 
 # --- la pieza -----------------------------------------------------------------------------------
@@ -451,3 +499,111 @@ def test_una_pagina_que_no_sale_se_dice_en_ajustes_y_se_reintenta(casa: Path) ->
     assert equipo.ver("faro")["identidad"]["sinSalir"] is None
     assert logo_dibujado.limpiar(svg("#ffffff")).decode() == _logo_de(_web(equipo))
     assert _apuntado(equipo, equipo.store.list("proyecto_nuevo")[0]["id"].removeprefix("creado-"))
+
+
+async def _con_marca(motor: Borrador) -> str:
+    bid = await _listo(motor)
+    motor.marca(bid, "crear")
+    await motor.esperar_marca()
+    return bid
+
+
+def _roto(*_: Any, **__: Any) -> None:
+    raise OSError("disco lleno")
+
+
+@pytest.mark.parametrize("paso", ["_publicar_marca", "_identidad"], ids=["marca", "colores"])
+@pytest.mark.parametrize("luego", ["reintentar", "reinicio"])
+def test_la_pagina_guardada_sin_logo_o_sin_colores_se_rehace(
+    casa: Path, monkeypatch: pytest.MonkeyPatch, paso: str, luego: str
+) -> None:
+    equipo, motor, _ = _motor(casa)
+    bid = asyncio.run(_con_marca(motor))
+    with monkeypatch.context() as m:
+        m.setattr(Borrador, paso, _roto)
+        assert motor.crear(borrador=bid)["faltan"] == [
+            "marca" if paso == "_publicar_marca" else "colores"
+        ]
+    assert list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))  # aún hacen falta
+    assert motor.completar(bid)["faltan"] == []
+    if luego == "reinicio":
+        Borrador(equipo.store, equipo.cfg, Pintor(), equipo.ruta).pendientes()
+    _al_dia(equipo)
+
+
+def test_la_pagina_que_falla_al_crear_se_retoma_sin_reintentar(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, _ = _motor(casa)
+    bid = asyncio.run(_con_marca(motor))
+    with monkeypatch.context() as m:
+        m.setattr(web_marca, "guardar", _roto)
+        assert motor.crear(borrador=bid)["faltan"] == ["web"]
+    Borrador(equipo.store, equipo.cfg, Pintor(), equipo.ruta).pendientes()
+    _al_dia(equipo)
+
+
+def test_una_pagina_tardia_que_no_se_escribe_se_dice_en_ajustes(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.parar("logo")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await _girar(motor, lambda v: v["marca"]["piezas"][2]["estado"] == "listo")
+        await asyncio.to_thread(motor.crear, False, bid)
+        with monkeypatch.context() as m:
+            m.setattr(web_marca, "guardar", _roto)
+            modelo.soltar("logo")
+            await motor.esperar_marca()
+            assert equipo.ver("faro")["identidad"]["sinSalir"] == "web"
+        await motor.reintentar_pendiente("faro")
+
+    asyncio.run(ir())
+    _al_dia(equipo)
+    assert equipo.ver("faro")["identidad"]["sinSalir"] is None
+
+
+@pytest.mark.parametrize("colores", [COLORES, []], ids=["con-colores", "sin-colores"])
+def test_la_pagina_usa_los_colores_aceptados_en_la_bienvenida(
+    casa: Path, colores: list[str]
+) -> None:
+    equipo, motor, modelo = _motor(casa, Pintor(_ficha(colores)))
+    suyos = ["#0000aa", "#000011", "#eeeeff"]
+    tarda = "logo" if colores else "colores"
+    modelo.parar(tarda)
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await asyncio.sleep(0.1)
+        motor.marca(bid, "seguir")
+        await asyncio.to_thread(motor.crear, False, bid)
+        marca = {"nombre": "Faro", "colores": suyos, "fuentes": [], "origen": "propuesta"}
+        pieza = {**bienvenida._pieza("marca", "Faro", "", marca=marca), "estado": "aceptada"}
+        Bienvenida(equipo.store, equipo.cfg, None)._mutar(
+            "faro", lambda d: d.update(scope="faro", piezas=[pieza])
+        )
+        modelo.soltar(tarda)
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    assert _principal(_web(equipo)) == web_marca.variables(suyos)["principal"]
+
+
+def test_en_personal_la_pagina_escondida_no_impide_otra_marca(casa: Path) -> None:
+    _, motor, modelo = _motor(casa)
+    modelo.parar("web")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await _girar(motor, lambda v: v["marca"]["piezas"][1]["estado"] == "listo")
+        marca = motor.cambiar({"tipo": "personal"})["marca"]
+        assert motor.marca(bid, "otra", marca["id"])["marca"]["id"] != marca["id"]
+        modelo.soltar("web")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())

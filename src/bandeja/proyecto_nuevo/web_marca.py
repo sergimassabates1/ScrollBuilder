@@ -47,7 +47,8 @@ Es UNA pantalla que se entiende de un vistazo:
 Colores, SOLO con estas variables, que ya están definidas (no las declares tú): var(--claro) de
 fondo, var(--oscuro) para el texto, var(--principal) en el botón con var(--sobre-principal) encima,
 var(--suave) para cajas y var(--acento) solo como detalle del dibujo. Además, solo blanco (#fff).
-Ningún otro color, ni en el CSS ni en el SVG. En el SVG: fill="var(--principal)".
+Ningún otro color (ni nombres, rgb() o hsl()), ni en el CSS ni en el SVG. En el SVG:
+fill="var(--principal)". En el CSS no escribas textos: content, si lo usas, vacío.
 
 Tamaños: en móvil (menos de 760 px de ancho), en una columna y TODO cabe sin desplazarse en
 390 x 600, dibujo incluido (el SVG con viewBox, sin ancho fijo y max-height:30vh). Desde 760 px,
@@ -74,21 +75,66 @@ _DE_SVG = frozenset(
 # Inofensivos, pero no se copian: con guiones diminutos el navegador tarda minutos en pintar.
 _SIN_COPIAR = frozenset(("stroke-dasharray", "stroke-dashoffset"))
 _PROHIBIDO = re.compile(
-    r"url\s*\(|@import|@font-face|@namespace|image-set|image\s*\(|cross-fade|expression|binding|"
-    r"behavior\s*:|\\|<",
+    r"url\s*\(|@import|@font-face|@namespace|@property|@counter-style|image-set|image\s*\(|"
+    r"cross-fade|expression|binding|behavior\s*:|\\|<",
     re.IGNORECASE,
 )
-# Un color escrito a mano no cambiaría con los de la marca: solo blanco y negro.
-_COLOR_FIJO = re.compile(r"#(?!(?:fff|ffffff|000|000000)(?![0-9a-f]))[0-9a-f]{3,8}(?![\w-])", re.I)
+# Comentarios y cadenas, en el orden en que los lee el navegador.
+_TROZOS = re.compile(r"""/\*.*?(?:\*/|\Z)|"[^"\n]*"?|'[^'\n]*'?""", re.DOTALL)
+# La letra la pone el servidor y los guiones diminutos cuelgan el navegador: no se copian.
+_SOBRA = re.compile(
+    r"(?<![-\w])(?:font-family\s*:[^;{}]*?[\"']|stroke-dash(?:array|offset)\s*:)[^;{}]*;?",
+    re.IGNORECASE,
+)
+_GENERADO = re.compile(r"(?<![-\w])content\s*:[^;}]*?(?:attr\s*\(|counter)", re.IGNORECASE)
+_DE_LA_MARCA = re.compile(r"--(?:principal|sobre-principal|oscuro|claro|suave|acento)\s*:", re.I)
+# Un color escrito a mano no cambiaría con los de la marca: solo blanco, negro, `transparent` y
+# `currentColor`.
+_NOMBRADOS = (
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque blanchedalmond blue blueviolet "
+    "brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan "
+    "darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta "
+    "darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue "
+    "darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey "
+    "dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod "
+    "gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender "
+    "lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow "
+    "lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue "
+    "lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta "
+    "maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen "
+    "mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream "
+    "mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid "
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum "
+    "powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown "
+    "seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen "
+    "steelblue tan teal thistle tomato turquoise violet wheat whitesmoke yellow yellowgreen "
+    # Los del sistema.
+    "canvas canvastext linktext visitedtext activetext buttonface buttontext buttonborder field "
+    "fieldtext highlight highlighttext graytext mark marktext accentcolor accentcolortext "
+).split()
+_COLOR_FIJO = re.compile(
+    r"#(?!(?:fff|ffffff|000|000000)(?![0-9a-f]))[0-9a-f]{3,8}(?![\w-])"
+    # rgb() solo si es blanco o negro (las sombras).
+    r"|(?<![-\w])rgba?\((?!\s*(?:0[\s,]+0[\s,]+0|255[\s,]+255[\s,]+255)(?![\d.%]))"
+    r"|(?<![-\w])(?:hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk|light-dark|contrast-color)\("
+    rf"|(?<![-\w])(?:{'|'.join(_NOMBRADOS)})(?![-\w(])",
+    re.IGNORECASE,
+)
 _DECLARACION = re.compile(r":([^;{}]*)(?=[;}]|$)")
-_CONTENIDO = re.compile(r"""(?<![-\w])content\s*:\s*[^;}]*?(?:["'][^"']*\w|attr\s*\(|counter)""")
 
 
-def _css(texto: str, *, color: bool = True) -> str:
-    """CSS (o el valor de un atributo) que no sale a buscar nada ni escribe texto."""
-    if _PROHIBIDO.search(texto) or _CONTENIDO.search(texto):
+def _sin_comentario(m: re.Match[str]) -> str:
+    return " " if m[0].startswith("/*") else m[0]
+
+
+def _css(texto: str) -> str:
+    """CSS que no sale a buscar nada, ni escribe texto, ni cambia los colores de la marca."""
+    texto = _SOBRA.sub("", _TROZOS.sub(_sin_comentario, texto))
+    if any(t[0] != "/" and re.search(r"[^\W_]", t) for t in _TROZOS.findall(texto)):
+        raise ValueError("texto escrito en el CSS")
+    if _PROHIBIDO.search(texto) or _GENERADO.search(texto) or _DE_LA_MARCA.search(texto):
         raise ValueError("CSS no admitido")
-    if color and any(_COLOR_FIJO.search(v) for v in _DECLARACION.findall(texto)):
+    if any(_COLOR_FIJO.search(v) for v in _DECLARACION.findall(texto)):
         raise ValueError("color fuera de las variables")
     return texto
 
@@ -104,6 +150,7 @@ class _Limpia(HTMLParser):
         self.pila: list[str] = []
         self.callado = ""  # «style», «title» o «hueco»: lo de dentro no va al cuerpo
         self.hondo = 0
+        self.titular = self.boton = ""  # lo que dicen el h1 y el botón
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self.callado == "hueco":
@@ -131,9 +178,12 @@ class _Limpia(HTMLParser):
         if tag == "br":
             self.cuerpo.append("<br>")
             return
+        atributos = dict(attrs)
+        clases = (atributos.get("class") or "").split()
+        if tag == "a" and atributos.get("href") == "#" and "boton" in clases:
+            self.pila.append("boton")
         self.cuerpo.append(f"<{tag}{escritos}>")
         self.pila.append(tag)
-        clases = (dict(attrs).get("class") or "").split()
         if tag == "span" and (hueco := next((c for c in ("logo", "nombre") if c in clases), None)):
             self.cuerpo.append(f"<!--{hueco}-->")
             self.callado, self.hondo = "hueco", 0
@@ -149,9 +199,10 @@ class _Limpia(HTMLParser):
             elif clave not in _COMUNES and not (tag in _SVG and clave in _DE_SVG):
                 raise ValueError(f"atributo no admitido: {clave[:30]!r}")
             elif clave == "style":
-                _css(valor)
+                valor = _css(valor)
             elif clave != "aria-label":
-                _css(valor, color=False)
+                if _PROHIBIDO.search(valor):
+                    raise ValueError("atributo no admitido")
                 if clave in ("fill", "stroke") and _COLOR_FIJO.search(valor):
                     raise ValueError("color fuera de las variables")
             else:
@@ -179,6 +230,8 @@ class _Limpia(HTMLParser):
         if tag in self.pila:
             while self.pila:
                 cerrada = self.pila.pop()
+                if cerrada == "boton":  # la marca de que se está dentro, no una etiqueta
+                    continue
                 self.cuerpo.append(f"</{cerrada}>")
                 if cerrada == tag:
                     break
@@ -192,6 +245,8 @@ class _Limpia(HTMLParser):
             if data.strip():
                 raise ValueError("texto dentro del dibujo")
         else:
+            self.titular += data.strip() if "h1" in self.pila else ""
+            self.boton += data.strip() if "boton" in self.pila else ""
             self.visible.append(data)
             trozos = self.nombre.split(data) if self.nombre else [data]
             hueco = '<span class="nombre"><!--nombre--></span>'
@@ -208,8 +263,11 @@ def limpiar(bruto: str | None, nombre: str) -> tuple[str, str]:
     lector = _Limpia(nombre)
     lector.feed(texto[inicio.start() : fin])
     lector.close()
+    if not lector.titular or not lector.boton:
+        raise ValueError("falta el titular o el botón")
     for abierta in reversed(lector.pila):
-        lector.cuerpo.append(f"</{abierta}>")
+        if abierta != "boton":
+            lector.cuerpo.append(f"</{abierta}>")
     css, cuerpo = _css("\n".join(lector.css)), "".join(lector.cuerpo)
     if "<!--logo-->" not in cuerpo or "<!--nombre-->" not in cuerpo:
         raise ValueError("faltan los huecos del logo o del nombre")
@@ -363,7 +421,7 @@ def guardar(repo: Path, crudo: bytes, antes: dict[str, str] | None) -> dict[str,
                     otro = f".index-{secrets.token_hex(4)}"
                     _escribe(carpeta, otro, crudo)
                     os.replace(otro, "index.html", src_dir_fd=carpeta, dst_dir_fd=carpeta)
-            except FileNotFoundError:
+            except (FileNotFoundError, NotADirectoryError):  # quitada o cambiada por otra cosa
                 return antes
             return {"ruta": antes["ruta"], "v": nuevo}
         for n in range(1, NOMBRES_MAX + 1):
