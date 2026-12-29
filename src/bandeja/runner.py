@@ -67,6 +67,7 @@ from bandeja import (
     solo_carpeta,
     telemetria,
     titulos,
+    versiones,
 )
 from bandeja.acumulado import contiene, restaurado
 from bandeja.acumulado import restar as _restar
@@ -184,6 +185,18 @@ REGLA_RAMA = (
     "../_worktrees/<rama> -b <rama> origin/main` desde la raíz del repo y trabaja dentro. No "
     "cambies de rama ni dejes cambios en la carpeta principal, que comparten todas las sesiones. "
     "Los plugins de Scroll Builder aparte: `bandeja plugin nuevo`, sin git."
+)
+# Sin remoto no hay `origin/main` del que partir; y sin git, ni ramas.
+REGLA_SIN_REMOTO = (
+    "Este proyecto no tiene remoto: antes de editar, `git worktree add ../_worktrees/<rama> "
+    "-b <rama> HEAD` desde la raíz del repo y trabaja dentro; al acabar, di que el cambio está "
+    "en esa rama. No intentes `fetch`, subir ni abrir un PR. No cambies de rama ni dejes cambios "
+    "en la carpeta principal, que comparten todas las sesiones."
+)
+REGLA_SIN_GIT = (
+    "Esta carpeta no usa git y quien la usa quizá no programa: trabaja directamente en ella, sin "
+    "`git init`, ramas ni worktrees. La app guarda sola una versión antes y después de cada turno; "
+    "si piden volver atrás, `bandeja versiones volver ayer` (o `hoy`; `bandeja versiones lista`)."
 )
 # En su lugar, en la carpeta de los plugins propios (`proyectos.carpeta_plugins`): no es un repo
 # y quien la usa quizá no programa.
@@ -403,6 +416,12 @@ def argv_claude(
         reglas_nucleo(cfg, data, repo, scope, store, *permisos_extra, sesion=session_id),
     )
     ajustes["hooks"] = guardas.hooks(git_proyectos.efectivo(cfg, store, scope), i18n.idioma())
+    if proyectos.es_carpeta_plugins(repo):
+        regla_carpeta = REGLA_CARPETA_PLUGINS
+    else:
+        regla_carpeta = {"sin-git": REGLA_SIN_GIT, "sin-remoto": REGLA_SIN_REMOTO}.get(
+            versiones.sin_remoto(repo) or "", REGLA_RAMA
+        )
     argv = [
         "claude",
         "-p",
@@ -440,7 +459,7 @@ def argv_claude(
         "\n\n".join(
             x
             for x in (
-                REGLA_CARPETA_PLUGINS if proyectos.es_carpeta_plugins(repo) else REGLA_RAMA,
+                regla_carpeta,
                 REGLA_PREGUNTAS,
                 REGLA_PERMISOS,
                 REGLA_BLOQUEO_PC,
@@ -2088,6 +2107,7 @@ class Runner:
         # Un run readoptado ya está vivo (lo lanzó antes del reinicio): no espera plaza.
         if rid in self._readopcion:
             await self._ejecutar(session_id, rid, prompt)
+            await self._foto(session_id, "turno")
             return
         await self._esperar_motor(session_id, rid)  # antes de la plaza: quien espera no la ocupa
         # Sin plaza libre, el run sigue en `queued` (y lo dice) hasta que salga
@@ -2098,11 +2118,21 @@ class Runner:
                 doc = self._actualizar("runs", rid, {"status": "stopped", "endedAt": ahora_iso()})
                 self._publicar(session_id, {"type": "done", "run": doc})
             else:
+                # Antes, para tener a dónde volver; después, lo que haya cambiado el turno.
+                await self._foto(session_id, "antes")
                 await self._ejecutar(session_id, rid, prompt)
+                await self._foto(session_id, "turno")
         finally:
             if tiene_plaza:
                 self._plazas_en_uso -= 1
                 self._plazas.release()
+
+    async def _foto(self, session_id: str, tipo: str) -> None:
+        """La versión automática del proyecto de la conversación (`versiones`)."""
+        sesion = self.store.get("sessions", session_id)
+        scope = str(sesion["data"].get("scope") or "") if sesion else ""
+        if scope:
+            await asyncio.to_thread(versiones.foto_de_turno, self.cfg, scope, tipo)
 
     def _fallo_del_run(self, session_id: str, rid: str, exc: Exception) -> None:
         """El run falló por un error del núcleo: pasa a `failed` con el motivo visible en el chat,

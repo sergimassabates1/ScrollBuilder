@@ -86,3 +86,20 @@ def test_la_identidad_crea_la_ficha_del_proyecto_que_no_la_tenia(tmp_path: Path)
     assert doc is not None and doc["data"]["name"] == "Demo"
     nada = c.put("/api/proyectos/nada/git", json={"if_version": 0, "cambios": {}}, headers=cab)
     assert nada.status_code == 404
+
+
+def test_versiones_volver_y_copia_piden_sesion_csrf_y_el_si(tmp_path: Path) -> None:
+    c, _ = _app(tmp_path)
+    base = "/api/proyectos/demo/versiones"
+    assert c.get(base).status_code == 401
+    cab = _entrar(c)
+    assert c.post(f"{base}/volver", json={"a": "ayer"}, headers=ORIGEN).status_code == 403
+    d = c.get(base).json()
+    assert d["versiones"] == [] and d["ayer"] is None and "base de datos" in d["aviso"]
+    r = c.post(f"{base}/volver", json={"a": "ayer"}, headers=cab)
+    assert r.status_code == 400
+    (tmp_path / "nube").mkdir()
+    # la carpeta de datos de la app no vale como destino, y sin «confirmado» no se copia
+    cuerpo = {"carpeta": str(tmp_path / "nube")}
+    assert c.put(f"{base}/copia", json=cuerpo, headers=cab).status_code == 400
+    assert c.get("/api/proyectos/nada/versiones").status_code == 404

@@ -316,6 +316,12 @@ Found a vulnerability? See [SECURITY.md](../SECURITY.md).
 
 Claude Code keeps its own session history where it always does.
 
+### Versions of your projects
+
+Before and after every turn that changes something, the app saves a version of the project in its data (`versiones/<project>`), outside the project folder: if it uses git, its branches, index and log are untouched and nothing is pushed. To go back, ask Claude or run `bandeja versiones volver ayer` (yesterday; `hoy` undoes it; `lista` lists them).
+
+Left out: whatever the project ignores, key files by name (`.env`, `*.pem`…), dependencies, databases and anything over 10 MB. A key written inside your code is saved. Copying to another folder is off: it only turns on with your yes from the web.
+
 ## Update
 
 **Make a copy first:** your data lives in `~/.config/bandeja` and `~/.local/share/bandeja`. Read the

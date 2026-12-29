@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Cada proyecto guarda sus versiones solo.** Antes y después de cada turno que cambia algo. Pídele a Claude «vuelve a la versión de ayer» (y «la de hoy» para deshacerlo); el botón en pantalla llega más adelante. No vuelven la base de datos de una app, las claves ni las dependencias. **Al actualizar:** ocupa sitio en los datos de la app (medido: 29 MB para un proyecto de unos 1.100 ficheros).
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
