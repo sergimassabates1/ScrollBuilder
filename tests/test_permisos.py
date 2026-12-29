@@ -395,7 +395,9 @@ def test_gpu_usar_no_se_permite_solo_y_los_demas_subcomandos_siguen(
         for orden in ("gpu usar -- x", "gpu usar --gb 1 -- rm -rf /", "--config c gpu usar -- x"):
             assert not permitida(f"{antes}uv run bandeja {orden}"), antes + orden
     (sub,) = [a for a in _parser()._actions if a.dest == "cmd"]
-    antes_valian = [c for c in (sub.choices or {}) if c != "gpu"]  # type: ignore[union-attr]
+    # Encender la actualización sola o cambiar de canal es de la persona: nunca sin preguntar.
+    assert not permitida("uv run bandeja actualizar activar")
+    antes_valian = [c for c in (sub.choices or {}) if c not in ("gpu", "actualizar")]  # type: ignore[union-attr]
     for c in (*antes_valian, "proyectos", "gpu estado"):
         for antes in prefijos[:2]:
             assert permitida(f"{antes}uv run bandeja {c}"), c

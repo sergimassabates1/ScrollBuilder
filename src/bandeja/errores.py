@@ -31,6 +31,9 @@ from types import TracebackType
 MODULOS = (
     "acceso",
     "acceso_web",
+    "actualizacion",
+    "actualizaciones_web",
+    "actualizador",
     "acumulado",
     "adjuntos",
     "agentes",
