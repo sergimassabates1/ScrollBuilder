@@ -351,6 +351,7 @@
     corte.ok();
     aviso("");
     if (habia && cola) cola.despertar(); // lo guardado se reenvía ya, sin esperar a su turno
+    if (pushSinPc) reenlazarPush();
   }
   // Mientras dura el corte se pregunta al PC con espera creciente (1, 2, 4, 8 y 15 s): el aviso se actualiza con
   // lo que dura y desaparece al contestar, aunque la persona no toque nada.
@@ -1099,7 +1100,28 @@
   const aBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
   // Suscribe este dispositivo y se lo cuenta al núcleo (idempotente: se repite en cada arranque).
   // `probar`: la primera vez, una notificación de prueba para que el usuario vea que llega.
+  // Si no se llega al PC (un corte al abrir desde un aviso), queda pendiente y `hayConexion` la repite.
+  let pushSinPc = false;
   async function suscribirPush(probar) {
+    try { await enlazarPush(probar); } catch (e) {
+      // Solo un fallo de conexión: con otro (un 500), la propia respuesta cuenta como «hay conexión» y no pararía.
+      pushSinPc = !!e && (e.status === 0 || COLA.sinPc(e.status));
+      throw e;
+    }
+  }
+  async function reenlazarPush() {
+    pushSinPc = false;
+    if (!S.dentro || permiso() !== "granted" || avisosApagados()) return;
+    try { await suscribirPush(false); } catch (_) { return; } // sigue sin verse el PC: la próxima vez que conteste
+    pushCambiado();
+  }
+  // Sin pisar a quien ya está escribiendo.
+  function pushCambiado() {
+    avisosCambio();
+    if (escribiendo()) S.alSoltar.add(pintarBandeja);
+    else pintarBandeja();
+  }
+  async function enlazarPush(probar) {
     // `ready` no falla nunca: si el service worker no se registró, se quedaría esperando para siempre.
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, mal) => setTimeout(mal, 10000))]);
     let sub = await reg.pushManager.getSubscription();
@@ -1147,11 +1169,7 @@
       history.replaceState(null, "", location.pathname);
       abrirDeAviso(tipo === "sesion" ? id : null, tipo === "tarea" ? id : null, tipo === "mazo" ? id : undefined, tipo === "vista" ? id : null);
     }
-    // Solo si quedó suscrito (sale el botón «Avisarme»); y sin pisar a quien ya está escribiendo.
-    if (!S.push) return;
-    avisosCambio();
-    if (escribiendo()) S.alSoltar.add(pintarBandeja);
-    else pintarBandeja();
+    if (S.push) pushCambiado(); // solo si quedó suscrito (sale el botón «Avisarme»)
   }
   // Con la pestaña oculta, tablero.js no sondea: la bandeja se mira cada 30 s para el «(2)» del título y los avisos
   // (el navegador puede espaciarlo hasta 1 min en segundo plano).

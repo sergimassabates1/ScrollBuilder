@@ -77,3 +77,5 @@ def test_vienen_encendidos_y_se_pueden_apagar(tmp_path: Path) -> None:
         "No se han podido activar aquí. Enciéndelo para probar otra vez.",
     ]  # no le pide un permiso que ya dio
     assert res["reintento"] == "true"
+    assert res["cortado"] == ["false"]  # sin llegar al PC aún no hay avisos
+    assert res["vuelve"] == ["suscribir", "true"]  # al volver se repite sola, una vez, sin recargar
