@@ -130,8 +130,17 @@ def fusiones(task: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def por_revisar(task: Mapping[str, Any]) -> bool:
-    """Tiene un cambio ya fusionado que ninguna revisión ha visto (`bandeja.integradas`): no se
-    devuelve a la cola, que se rehacería trabajo hecho."""
+    """Tiene un cambio ya fusionado que ninguna revisión ha visto y que `bandeja.integradas` puede
+    entregar: no se devuelve a la cola, que se rehacería trabajo hecho. Lo que allí no se entrega
+    (lo de la persona, epics, servicios) tampoco se retiene."""
+    lane, etiquetas = task.get("lane"), task.get("labels")
+    if (
+        not es_ia(dict(task))
+        or (isinstance(lane, Mapping) and lane.get("by") == "yo")
+        or task.get("kind") in ("epic", "plan-epic", KIND_RECORDATORIO)
+        or (isinstance(etiquetas, list) and "servicio" in etiquetas)
+    ):
+        return False
     marca = task.get("integrada")
     vistos = marca.get("commits") if isinstance(marca, Mapping) else None
     vistos = vistos if isinstance(vistos, list) else []

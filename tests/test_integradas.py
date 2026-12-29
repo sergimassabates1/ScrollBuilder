@@ -10,6 +10,7 @@ import pytest
 from bandeja import ciclo, git_tareas, integradas, revision
 from bandeja.config import Config, cargar_config
 from bandeja.store import Store
+from bandeja.tareas import por_revisar
 
 AHORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 ANTES = "2026-12-01T09:00:00Z"
@@ -190,3 +191,37 @@ def test_dos_tareas_en_un_mismo_pr(tmp_path: Path) -> None:
         [("ana/demo", repo)], lambda _: [pr], git_tareas.ids_de(["T-1", "T-2", "T-3"])
     )
     assert {tid for tid, d in datos.items() if d["prs"]} == {"T-1", "T-2"}
+
+
+def test_una_reabierta_y_antes_aceptada_va_a_revision(cfg: Config, store: Store) -> None:
+    _tarea(store, deliverable={"at": ANTES}, veredicto={"accion": "aceptar", "entrega": ANTES})
+    assert integradas.pasada(cfg, store, AHORA) == ["T-1"]
+    assert "veredicto" not in _data(store)
+    assert [e.task for e in revision.pendientes(store).entregas] == ["T-1"]
+
+
+def test_lo_que_no_se_entrega_tampoco_se_retiene(cfg: Config, store: Store) -> None:
+    _tarea(store, owner="yo")
+    assert not por_revisar(_data(store))
+
+
+def test_la_entregada_sin_instalar_queda_apuntada(
+    cfg: Config, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(integradas, "instalado", lambda: ("ana/demo", "b" * 40))
+    monkeypatch.setattr(integradas, "_contiene", lambda *a: False)
+    _tarea(store, lane={"by": "demo-revisor", "entregada": ANTES})
+    integradas.pasada(cfg, store, AHORA)
+    assert _data(store)["integrada"]["commits"] == ["a" * 40]
+
+
+def test_un_chat_viejo_no_acorta_el_margen_de_quien_late_fuera(cfg: Config, store: Store) -> None:
+    _tarea(store, lane={"by": "demo-cto", "beatAt": "2026-12-01T11:20:00Z"})
+    _run(store, "done")
+    assert integradas.pasada(cfg, store, AHORA) == []
+
+
+def test_lo_que_paro_la_persona_no_se_entrega(cfg: Config, store: Store) -> None:
+    _tarea(store)
+    _run(store, "stopped")
+    assert integradas.pasada(cfg, store, AHORA) == []

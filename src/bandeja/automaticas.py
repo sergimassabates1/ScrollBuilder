@@ -2342,7 +2342,10 @@ class _Pasada:
         lane = task.get("lane")
         lane = lane if isinstance(lane, dict) else {}
         nota = self.reglas.textos.nota
-        if lane.get("entregada") or por_revisar(task):  # ya fusionado: lo entrega `integradas`
+        if lane.get("entregada"):
+            return
+        parada = any(ciclo.la_paro(foto.ultimo(s)) for s in foto.de_tarea.get(tid, []))
+        if por_revisar(task) and not parada:  # ya fusionado: lo entrega `integradas`
             return
         if not (foto.lanzada(tid) or lane.get("note") == nota):
             self._retomar_ajena(tid, task, lane, foto)

@@ -20,17 +20,13 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from bandeja import atascos, git_tareas, i18n, pausas
-from bandeja.ciclo import LOG_ENTREGAS
+from bandeja import atascos, ciclo, git_tareas, i18n, pausas
 from bandeja.config import Config
 from bandeja.esperas import esperando_del_store
 from bandeja.github_estado import ejecutar
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Store, VersionConflict
 from bandeja.tareas import (
-    aceptada,
-    es_ia,
-    es_recordatorio,
     espera_al_usuario,
     estado,
     fusiones,
@@ -43,7 +39,7 @@ log = logging.getLogger(__name__)
 POR = "planificador"
 # Silencio antes de dar por acabado a quien la trabajaba: con sus conversaciones a la vista, poco
 # (la que fusiona aún puede estar escribiendo su entrega); sin ellas solo queda el latido.
-QUIETA = timedelta(minutes=15)
+QUIETA = timedelta(minutes=30)
 A_CIEGAS = timedelta(minutes=45)
 
 
@@ -99,18 +95,23 @@ def _instalada(cfg: Config, task: Mapping[str, Any], version: tuple[str, str] | 
 def _quieta(
     store: Store, pres: atascos.Presencia, tid: str, task: Mapping[str, Any], ahora: datetime
 ) -> bool:
-    """Nadie trabajándola: ni un run, ni una pregunta, y en silencio un rato."""
+    """Nadie trabajándola: ni un run, ni una pregunta, ni parada por la persona, y en silencio un
+    rato. El margen corto solo vale con la conversación de quien la tiene (`lane`) a la vista."""
     propia = {**task, "id": tid}
     if pres.con_chat(propia):
         return False
     ids = pres.ids(propia)
     runs = store.list_in("runs", "session", ids, sin=("steps",)) if ids else []
+    if any(ciclo.la_paro(r) for r in ciclo.ultimos_runs(store, ids).values()):
+        return False
     marcas = [instante_o_none(r["data"].get("endedAt")) for r in runs]
     lane = task.get("lane")
     lane = lane if isinstance(lane, dict) else {}
     marcas.append(instante_o_none(lane.get("beatAt")))
     ultima = max((m for m in marcas if m), default=None)
-    return ultima is None or ahora - ultima >= (QUIETA if runs else A_CIEGAS)
+    suyas = {str(lane.get(k)) for k in ("session", "bandejaSession") if lane.get(k)}
+    a_la_vista = any(r["data"].get("session") in suyas for r in runs)
+    return ultima is None or ahora - ultima >= (QUIETA if a_la_vista else A_CIEGAS)
 
 
 def _devuelta_despues(task: Mapping[str, Any]) -> bool:
@@ -127,12 +128,7 @@ def _devuelta_despues(task: Mapping[str, Any]) -> bool:
 
 def _toca(task: Mapping[str, Any]) -> bool:
     """Candidata por lo que dice el tablero, sin mirar si alguien sigue en ella."""
-    if not por_revisar(task) or es_recordatorio(task) or atascos.es_servicio(task):
-        return False
-    if task.get("kind") in ("epic", "plan-epic") or not es_ia(task) or espera_al_usuario(task):
-        return False
-    lane = task.get("lane")
-    if isinstance(lane, dict) and lane.get("by") == "yo":
+    if not por_revisar(task) or espera_al_usuario(task):
         return False
     if estado(task) == "running":
         return True
@@ -209,14 +205,12 @@ def _cambios(task: Mapping[str, Any], ahora: datetime) -> dict[str, Any]:
     if estado(task) != "running":
         cambios["status"] = "running"
         cambios["timeline"] = anadir(task.get("timeline"), entrada(at, "running", POR))
-    if aceptada(task):  # la persona ya la aceptó: su entrega no se toca, la cierra `git_tareas`
-        return cambios
     cambios["deliverable"] = _entrega(task, at)
     if isinstance(previa := task.get("deliverable"), dict):
         antes = [x for x in task.get("deliverableLog") or [] if isinstance(x, dict)]
-        cambios["deliverableLog"] = [*antes, previa][-LOG_ENTREGAS:]
-        if task.get("veredicto"):  # era de otra entrega
-            cambios["veredicto"] = {DELETE: True}
+        cambios["deliverableLog"] = [*antes, previa][-ciclo.LOG_ENTREGAS :]
+    if task.get("veredicto"):  # era de otra entrega: que no la cierre sin revisión
+        cambios["veredicto"] = {DELETE: True}
     return cambios
 
 
@@ -237,8 +231,7 @@ def pasada(cfg: Config, store: Store, ahora: datetime) -> list[str]:
             ya = isinstance(lane, dict) and bool(lane.get("entregada"))
             cambios: dict[str, Any] = {}
             if ya and estado(task) == "running":
-                if not _instalada(cfg, task, version):  # la entregó quien la hizo: se apunta
-                    continue
+                pass  # la entregó quien la hizo: se apunta, instalado o no
             elif (
                 not _toca(task)
                 or tid in en_pausa
