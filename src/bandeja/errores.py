@@ -180,6 +180,7 @@ MODULOS = (
     "recordatorios",
     "recursos",
     "redes",
+    "renovacion",
     "reparto",
     "repetidas",
     "reportes",
