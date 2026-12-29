@@ -41,7 +41,7 @@ Ajustes o Integraciones), [conectar GitHub](#github) y [dónde corren tus demos]
 Para volver a verla, añade `?guia` al final de la dirección de Scroll Builder.
 
 Un proyecto es una carpeta donde trabajan las conversaciones: Claude puede leerla y cambiarla. Se
-añade desde esa guía o desde **Nueva conversación → + (Nuevo proyecto)**, sobre la caja de texto: Scroll Builder propone los
+añade desde esa guía o desde **Nueva conversación → Ver más → Añadir una carpeta**, sobre la caja de texto (**+** crea un proyecto contándolo): Scroll Builder propone los
 repos git de tu carpeta personal (hasta 4 niveles) y con **Otra carpeta…** escribes la ruta de
 cualquier otra (no hace falta git). Queda disponible al momento y se guarda como una tabla
 `[proyectos.<id>]` al final de tu `config.toml`, sin tocar lo demás. No se puede añadir la raíz, tu

@@ -72,12 +72,15 @@ def validar(store: Store, cfg: Config, datos: Mapping[str, Any], *, sid: str | N
 def limpiar_idea(valor: object) -> str | None:
     """La idea como se guarda: en una línea, sin caracteres raros ni secretos. None si va vacía."""
     from bandeja.analisis import tachar
+    from bandeja.bienvenida import _visible
 
     if valor is None:
         return None
     if not isinstance(valor, str) or len(valor) > IDEA_MAX:
         raise ValueError(i18n.t("idea: un texto de hasta {0} caracteres").format(IDEA_MAX))
-    return tachar(proyectos.limpiar_texto(valor))[:IDEA_MAX] or None
+    # También lo invisible que sirve para esconder una frase (las «etiquetas» U+E0020-E007F).
+    visto = "".join(c if _visible(c) else " " for c in valor)
+    return tachar(proyectos.limpiar_texto(visto))[:IDEA_MAX] or None
 
 
 def _analisis(store: Store, sid: str) -> Doc | None:
@@ -176,7 +179,8 @@ def _ya_creado(
     datos: Mapping[str, Any],
     idea: str | None,
 ) -> str | None:
-    """El id del proyecto que ya se creó con estos mismos datos (una petición repetida)."""
+    """El id del proyecto que ya se creó con estos mismos datos (una petición repetida).
+    `ValueError` si la carpeta es de un proyecto y ya no está: ni se da por bueno ni se rehace."""
     try:
         real = Path(carpeta).expanduser().resolve()
         sid = next(
@@ -184,6 +188,10 @@ def _ya_creado(
         )
     except (OSError, RuntimeError, ValueError):
         return None
+    if sid and not real.is_dir():
+        raise ValueError(
+            i18n.t("La carpeta de ese proyecto ya no está. Vuelve a crearla o usa otro nombre.")
+        )
     doc = store.get("scopes", sid) if sid else None
     if doc is None or doc["data"].get("name") != nombre:
         return None
@@ -200,17 +208,24 @@ def _guardar(
     """Guarda la ficha y la idea, y devuelve cómo borrarlas."""
     ficha: Write = {"op": "set", "collection": "scopes", "doc_id": sid, "data": datos}
     escritas = [ficha, *([_escribir_idea(store, sid, idea)] if idea else [])]
-    hechas = store.batch(escritas)
-    borrar: list[Write] = [
-        {
-            "op": "delete",
-            "collection": w["collection"],
-            "doc_id": sid,
-            "if_version": doc["version"],
-        }
-        for w, doc in zip(escritas, hechas, strict=True)
-    ]
-    return lambda: store.batch(borrar)
+    store.batch(escritas)
+    return lambda: _borrar(store, sid, [w["collection"] for w in escritas])
+
+
+def _borrar(store: Store, sid: str, colecciones: list[str]) -> None:
+    """Quita lo recién escrito en la versión que tenga ahora: otra alta que sincronice las fichas
+    a la vez puede haber tocado la ficha (aún no está en la config y la marca `fuera`)."""
+    for _ in range(5):
+        borrar: list[Write] = [
+            {"op": "delete", "collection": c, "doc_id": sid, "if_version": doc["version"]}
+            for c in colecciones
+            if (doc := store.get(c, sid))
+        ]
+        with contextlib.suppress(VersionConflict):
+            store.batch(borrar)
+            return
+    log = logging.getLogger("bandeja")
+    log.error("no se pudo deshacer la ficha de %s", sid)
 
 
 def _completar(store: Store, sid: str, cambios: Mapping[str, Any]) -> None:
