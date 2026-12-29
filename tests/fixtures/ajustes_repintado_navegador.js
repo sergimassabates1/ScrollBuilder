@@ -45,9 +45,9 @@ const base = process.argv[3];
   await au.locator(".au-reparto .au-cab").first().locator(".btn").waitFor(); // «A partes iguales»
   await au.getByRole("button", { name: "Reanudar todo" }).waitFor(); // lo nuevo, al salir del campo
 
-  // Los topes, que se guardan con su botón
-  await au.getByRole("radio", { name: "Más" }).click();
-  const max = await coger(au.getByLabel("Como mucho a la vez"));
+  // Un tope, que se guarda con su botón
+  const gpu = au.getByLabel("Memoria de GPU máxima (GB)");
+  const max = await coger(gpu);
   await p.keyboard.type("5");
   await repintar();
   out.tope = await sigue(max);
@@ -57,17 +57,15 @@ const base = process.argv[3];
   await p.keyboard.press("Enter");
   await puesto;
   out.trasIntro = await p.evaluate(() => document.activeElement.tagName); // fuera del campo: se ve cómo quedó
-  // Con el tabulador se pasa al siguiente: lo del primero sigue escrito, y el foco donde está
-  await coger(au.getByLabel("Como mucho a la vez"));
+  // Al pasar a otro campo, lo del primero sigue escrito y el foco donde está
+  await coger(gpu);
   await p.keyboard.type("6");
-  await p.keyboard.press("Tab");
-  const otro = await p.evaluateHandle(() => document.activeElement);
-  await p.keyboard.press("Control+a");
+  const otro = await coger(au.getByLabel("Tope por tarea (millones de tokens)"));
   await p.keyboard.type("5");
   await repintar();
   out.siguiente = await sigue(otro);
   puesto = guardado();
-  await p.keyboard.press("Enter");
+  await au.locator(".au-guardar-topes").click();
   await puesto;
   await b.close();
   console.log(JSON.stringify(out));

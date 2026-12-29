@@ -4,9 +4,8 @@
 - `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?, porHora?, cortar?,
   topeTarea?}`; devuelve lo mismo
   que el GET.
-- `PUT /api/automaticas/proyectos` `{if_version, proyectos, maxVisto, max?}`
-  (`automaticas.encender`, «En directo»): solo dónde y cuántas a la vez; 409 sin escribir nada si
-  algo cambió. Devuelve lo mismo que el GET.
+- `PUT /api/automaticas/proyectos` `{if_version, proyectos}` (`automaticas.encender`, «En
+  directo»): solo dónde; 409 sin escribir nada si algo cambió. Devuelve lo mismo que el GET.
 - `PUT /api/automaticas/reparto` `{pct?, cartaSemanal?}` (`automaticas.guardar_reparto`);
   devuelve lo mismo que el GET.
 - `PUT /api/automaticas/subir` `{veces}` (0, 1, 3 o 5 por semana) y `PUT /api/tareas/{id}/modelo`
@@ -120,11 +119,8 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         automaticas.encender(
             nucleo.store,
             proyectos=body.get("proyectos"),
-            maximo=body.get("max"),
-            max_visto=body.get("maxVisto"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
-            ahora=ahora(),
         )
         return JSONResponse(await vista())
 

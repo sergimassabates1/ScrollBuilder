@@ -221,6 +221,9 @@ def validar(
         else:
             datos[campo] = nuevos[campo]
     v, _ = _mezcla(datos, base)
+    if v["min"] > v["max"]:
+        plantilla = i18n.t("El mínimo ({0}) no puede pasar del máximo ({1})")
+        raise ValueError(plantilla.format(v["min"], v["max"]))
     if v["min"] > v["media"]:
         plantilla = i18n.t("El mínimo ({0}) no puede pasar de la media ({1})")
         raise ValueError(plantilla.format(v["min"], v["media"]))

@@ -222,59 +222,50 @@ def test_con_otro_lanzador_no_se_da_ninguna(tmp_path: Path) -> None:
     assert _quien(c, csrf, store, "T-1", claude=False).status_code == 403
 
 
-def test_encender_desde_en_directo_guarda_todo_o_nada(tmp_path: Path) -> None:
-    """Gasta la suscripción: con algo cambiado en otra pantalla no sube cuántas van a la vez, y lo
-    puesto en Ajustes sigue igual."""
+def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> None:
+    """Gasta la suscripción: con algo cambiado en otra pantalla no se escribe, y los topes y lo
+    puesto en Ajustes siguen igual."""
     c, csrf = _cliente(tmp_path)
     ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50, "repartir": True, "topeTarea": 4}
     c.put("/api/automaticas", json={"if_version": 0, **ajustes}, headers=csrf)
     c.put("/api/automaticas/concurrencia", json={"max": 9, "media": 8}, headers=csrf)
 
     def encender(**cambios: Any) -> Any:
-        cuerpo = {"if_version": 1, "proyectos": ["web"], "maxVisto": 9, "max": 7, **cambios}
+        cuerpo = {"if_version": 1, "proyectos": ["web"], **cambios}
         return c.put("/api/automaticas/proyectos", json=cuerpo, headers=csrf)
 
     assert encender(if_version=0).status_code == 409
-    assert encender(maxVisto=None).status_code == 409
     assert encender(proyectos=["otro"]).status_code == 400
-    assert encender(max=99).status_code == 400
     d = c.get("/api/automaticas").json()
-    assert (d["concurrencia"]["max"], d["proyectos"][0]["activo"], d["version"]) == (9, False, 1)
+    assert (d["proyectos"][0]["activo"], d["version"]) == (False, 1)
     d = encender().json()
     assert d["proyectos"][0]["activo"]
-    assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (7, 7)
+    assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (9, 8)
     assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
 
 
 def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:
-    """Sin una sola transacción quedaría puesto cuántas van a la vez y las tareas sin encender."""
-    c, csrf = _cliente(tmp_path)
-    c.put("/api/automaticas/concurrencia", json={"max": 9}, headers=csrf)
+    """Sin una sola transacción quedarían encendidas y con un mínimo por encima de su máximo."""
+    _cliente(tmp_path)
     store = Store(tmp_path / "t.db")
+    store.set("config", "concurrencia", {"min": 2, "media": 3}, None)
     with closing(sqlite3.connect(tmp_path / "t.db")) as con, con:
         con.execute(
-            "CREATE TRIGGER rota BEFORE INSERT ON docs WHEN NEW.id = 'automaticas' "
+            "CREATE TRIGGER rota BEFORE UPDATE ON docs WHEN NEW.id = 'concurrencia' "
             "BEGIN SELECT RAISE(ABORT, 'disco roto'); END"
         )
-    antes = store.get("config", "concurrencia")
     with pytest.raises(sqlite3.IntegrityError):
-        automaticas.encender(
-            store,
-            proyectos=["web"],
-            maximo=7,
-            max_visto=9,
-            if_version=0,
-            conocidos={"web": None},
-            ahora=datetime.now(UTC),
-        )
-    assert store.get("config", "concurrencia") == antes
+        automaticas.encender(store, proyectos=["web"], if_version=0, conocidos={"web": None})
+    assert store.get("config", "automaticas") is None
 
 
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     """Sin tareas automáticas no sale; encendidas, guarda, no avisa si no llega al mínimo y bajar
     cuántas a la vez no tropieza con un mínimo puesto antes."""
     c, csrf = _cliente(tmp_path)
-    assert c.get("/api/concurrencia").json() == {}
+    # También apagadas: el tope se ve y se cambia antes de empezar a gastar
+    d = c.get("/api/concurrencia").json()
+    assert (d["encendidas"], d["ajustes"]["max"]) == (False, 1)
     cuerpo: dict[str, Any] = {"if_version": 0, "proyectos": ["web"], "aLaVez": 3, "limite": 90}
     c.put("/api/automaticas", json=cuerpo, headers=csrf)
     d = c.get("/api/concurrencia").json()
@@ -282,6 +273,9 @@ def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
     assert d["ajustes"]["min"] == 2 and "estado" not in d
     assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
+    # El motivo habla de lo que se ve en la barra, no de la media
+    r = c.put("/api/concurrencia", json={"min": 9, "media": 9}, headers=csrf)
+    assert (r.status_code, "El mínimo (9)" in r.text) == (400, True)
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text
     d = c.get("/api/concurrencia").json()

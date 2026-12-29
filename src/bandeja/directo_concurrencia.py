@@ -1,8 +1,10 @@
 """La franja de tareas a la vez de «En directo»: cuántas, con cuánta RAM y hasta qué % de la semana.
 
-- `GET /api/concurrencia`: `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha,
-  ramUsadaGb, ramTotalGb, gpuUsadaGb, gpuTotalGb}, uso: {at, u, resetsAt, porHora}}`; `{}`
-  si no hay tareas automáticas encendidas, y entonces la franja no sale.
+- `GET /api/concurrencia`: `{encendidas, ajustes: {min, media, max, tope, ramMaxGb, techo},
+  ahora: {enMarcha, ramUsadaGb, ramTotalGb, gpuUsadaGb, gpuTotalGb}, uso: {at, u, resetsAt,
+  porHora}}`; `{}`
+  si no hay proyectos, y entonces la franja no sale. Con las tareas automáticas apagadas
+  (`encendidas: false`) solo sale al ir a encenderlas: el tope se ve antes de gastar.
 - `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian (`null`
   lo quita). 400 con el motivo si no vale. Devuelve lo mismo que el GET.
 
@@ -33,7 +35,7 @@ MIN_RITMO = timedelta(minutes=30)
 
 def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     store = nucleo.store
-    if not automaticas.leer(store).proyectos:
+    if not nucleo.cfg.scopes:
         return {}
     lectura = recursos.leer()
     a_la_vez = automaticas.a_la_vez(store)
@@ -48,10 +50,12 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
     techo = automaticas.limite_semanal(store) / 100
     semana = ritmo.calcular(uso.leer(store, ahora), ahora, techo=techo, zona=UTC)
     return {
+        "encendidas": bool(automaticas.leer(store).proyectos),
         "ajustes": {
             "min": minimo,
             "media": media,
             "max": a_la_vez,
+            "tope": concurrencia.TOPE,
             "ramMaxGb": ram_max,
             "techo": techo,
         },
