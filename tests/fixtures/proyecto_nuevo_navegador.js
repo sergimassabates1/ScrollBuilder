@@ -55,6 +55,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     out.sinTexto = { micro: await micro(), enviar: await enviarVisible() };
     await p.click(".pn-caja .voz-btn");
     await oir("Hola, equipo.");
+    // Grabando, lo dicho se lee a lo ancho de la caja.
+    out.anchoGrabando = await p.evaluate(() => document.querySelector(".pn-texto").getBoundingClientRect().width / document.querySelector(".pn-caja").getBoundingClientRect().width);
     await p.click(".pn-caja .voz-btn");
     await reposo();
     await p.mouse.move(5, 300);
@@ -71,6 +73,19 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await p.click(".pn-caja .voz-btn");
     await reposo();
     out.paso2Dictado = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "atascos") { // nada claro que sacar, y después sin sesión en Claude
+    await enviar("veces");
+    await p.waitForSelector(".pn-fallo");
+    out.sinDatos = { reintentar: await p.locator('[data-f="reintentar"]').count() };
+    await enviar("un taller de bicis");
+    await p.waitForSelector(".pn-fallo code");
+    out.sinSesion = { texto: await p.locator(".pn-fallo").innerText(), orden: await p.locator(".pn-fallo code").innerText(), reintentar: await p.locator('[data-f="reintentar"]').count() };
+    out.cabe = await cabe('[data-f="reintentar"]');
+    await foto("2i-sin-sesion");
     await b.close();
     console.log(JSON.stringify(out));
     return;

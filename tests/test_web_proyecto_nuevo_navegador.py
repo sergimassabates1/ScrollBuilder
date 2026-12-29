@@ -207,8 +207,41 @@ def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anc
     assert res["errores"] == []
     assert res["sinTexto"] == {"micro": res["acento"], "enviar": False}
     assert res["conTexto"]["micro"] != res["acento"] and res["conTexto"]["enviar"]
+    assert res["anchoGrabando"] > 0.75
     assert res["dictado"] == "Hola, equipo. seguimos"
     assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]
+
+
+class SinSesion(Modelo):
+    """Dos lecturas sin nada que sacar y, después, Claude Code sin la sesión iniciada."""
+
+    async def resumir(self, texto: str, sistema: str, *_: Any, **kw: Any) -> str | None:
+        if self.respuestas:
+            return self.respuestas.pop(0)
+        kw["medida"]["error"] = "Invalid API key · Please run /login"
+        return None
+
+
+def test_lo_que_atasca_se_dice_sin_callejones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    modelo = SinSesion(store, ["{}", "{}"])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=["390", "light", "es", "atascos"],
+        )
+    assert res["errores"] == []
+    # Sin nada que sacar no se ofrece releer lo mismo: se cuenta más.
+    assert res["sinDatos"] == {"reintentar": 0}
+    # La orden va aparte, sin las comillas de escribir código a la vista.
+    assert res["sinSesion"]["orden"] == "claude auth login"
+    assert "`" not in res["sinSesion"]["texto"] and res["sinSesion"]["reintentar"] == 1
+    assert res["cabe"]
 
 
 @pytest.mark.parametrize("ancho", [390, 375])

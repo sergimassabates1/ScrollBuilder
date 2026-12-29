@@ -48,6 +48,7 @@ button.pn-p-texto{min-height:44px}
 .pn-giro{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%}
 .pn-dicho{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;color:var(--muted);overflow-wrap:anywhere}
 .pn-fallo{display:flex;flex-direction:column;align-items:inherit;gap:var(--e2)}
+.pn-fallo code{font-family:var(--mono);padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);user-select:all}
 .pn-error{color:var(--peligro-texto);font-weight:600;text-align:center;overflow-wrap:anywhere}
 
 /* Abajo: la caja de dictado, la carpeta y el botón. */
@@ -59,6 +60,9 @@ button.pn-p-texto{min-height:44px}
 .pn-caja .voz-texto{flex:1;min-width:0}
 .pn-caja .voz-ctl{position:static;min-height:46px}
 .pn-caja .voz-btn,.pn-caja .voz-x{min-width:44px;min-height:44px}
+/* Dictando, como en el chat: el texto a todo el ancho y los mandos debajo, o en el móvil no se lee lo dicho. */
+.pn-caja .voz-caja:not([data-voz="reposo"]){flex-wrap:wrap;justify-content:flex-end}
+.pn-caja .voz-caja:not([data-voz="reposo"]) .voz-texto{flex-basis:100%}
 .pn-texto{display:block;width:100%;max-height:96px;padding:var(--e2) 0;border:0;background:transparent;color:var(--text);font:var(--letra-3)/1.45 var(--font);resize:none;overflow-y:auto}
 .pn-texto:focus-visible{outline:0}
 .pn-texto::placeholder{color:var(--muted);opacity:1}
