@@ -557,7 +557,7 @@ def argv_ligera(
                 "--settings",
                 json.dumps({"hooks": plataforma_mcp.guarda_web(cfg.data_dir, session_id)}),
             ]
-            if crea_proyectos and session_id
+            if crea_proyectos and session_id and web
             else []
         ),
         "--system-prompt",
