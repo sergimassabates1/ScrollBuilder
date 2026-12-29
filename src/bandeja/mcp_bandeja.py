@@ -19,6 +19,8 @@ Habla MCP (JSON-RPC 2.0, un mensaje por línea) por stdio y ofrece estas herrami
   (`Extension.puede_pedir_nota`).
 - `crear_proyecto`: un proyecto nuevo con su primera conversación, cuando el usuario lo pide
   (`proyecto_nuevo/desde_chat.py`). La hace la bandeja; aquí se pide y se espera.
+- `quitar_proyecto`: quitar un proyecto o recuperarlo (`proyecto_nuevo/quitar_chat.py`). Deja
+  siempre una tarjeta con botones, y la bandeja lo hace cuando el usuario pulsa.
 - `imaginar`, solo si una extensión aporta un proveedor de la capacidad `imagen`: genera
   imágenes concepto y las deja como tarjetas, igual que `mostrar` (`imaginar.py`).
 
@@ -42,7 +44,7 @@ from typing import Any, TextIO
 
 from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
 from bandeja.extensiones import Nucleo, Proveedor, Registro
-from bandeja.proyecto_nuevo import desde_chat
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 
 VERSIONES = ("2025-06-18", "2025-03-26", "2024-11-05")  # de más a menos reciente
 SERVIDOR = {"name": "bandeja", "version": "1.0.0"}
@@ -77,6 +79,11 @@ HERRAMIENTA_CREAR_PROYECTO = {
     "name": desde_chat.HERRAMIENTA,
     "description": desde_chat.DESCRIPCION,
     "inputSchema": desde_chat.ESQUEMA,
+}
+HERRAMIENTA_QUITAR_PROYECTO = {
+    "name": quitar_chat.HERRAMIENTA,
+    "description": quitar_chat.DESCRIPCION,
+    "inputSchema": quitar_chat.ESQUEMA,
 }
 HERRAMIENTA_IMAGINAR = {
     "name": imaginar.HERRAMIENTA,
@@ -164,6 +171,7 @@ def _herramientas() -> list[dict[str, Any]]:
         HERRAMIENTA_PEDIR_PERMISO,
         HERRAMIENTA_BLOQUEO_PC,
         HERRAMIENTA_CREAR_PROYECTO,
+        HERRAMIENTA_QUITAR_PROYECTO,
     ]
     nombres = {h["name"] for h in propias}
     for objeto in _de_extensiones():
@@ -442,6 +450,8 @@ def _llamar(params: Any) -> dict[str, Any]:
         return _bloqueo_pc(params.get("arguments"))
     if nombre == desde_chat.HERRAMIENTA:
         return desde_chat.llamar(params.get("arguments"))
+    if nombre == quitar_chat.HERRAMIENTA:
+        return quitar_chat.llamar(params.get("arguments"))
     if nombre != preguntas.HERRAMIENTA:
         for objeto in _de_extensiones():
             try:
