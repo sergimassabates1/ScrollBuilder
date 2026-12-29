@@ -287,14 +287,13 @@
       if (!E.vistas.length || !hayDatos()) return;
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
-      const cartas = repartir();
+      const cartas = E.modo === "feed" ? P.loNuevoArriba(repartir()) : repartir();
       if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
-      const enOrden = E.modo === "feed" ? P.loNuevoArriba(cartas) : cartas;
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
-      const sig = JSON.stringify([E.modo, E.modo === "feed" ? enOrden.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
       const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
       for (const V of E.vistas) {
@@ -316,7 +315,7 @@
         if (V.menu) V.menu.boton.classList.toggle("aviso", !!(posp.length || desp.length)); // hay algo apartado: un punto en el «⋯»
         V.top.hidden = V.bloques.hidden = enFeed;
         if (V.feed) V.feed.hidden = !enFeed;
-        if (enFeed) pintarFeed(V, enOrden);
+        if (enFeed) pintarFeed(V, cartas);
         else {
           poner(V.top, bloqueTop(cartas, nuevo("top")));
           poner(V.bloques, grupos.length ? h("section", { class: "cj-proyectos", "aria-label": "Por proyecto" }, ...grupos.map((p) => renglon(p, nuevo(p.scope)))) : null);
