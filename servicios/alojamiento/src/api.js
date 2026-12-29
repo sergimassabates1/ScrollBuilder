@@ -1,0 +1,234 @@
+// La API que usa la app (contrato en el README). Cada instalación solo ve y toca lo suyo: toda consulta
+// de un sitio va filtrada por su instalación.
+import { claveDe, purgar } from "./limpieza.js";
+import { esPrograma, manifiesto, nombreValido, topes } from "./reglas.js";
+import { azar, cabe, correr, Fallo, fila, filas, redDe, sha } from "./util.js";
+
+const MANIFIESTO_MAX = 256 * 1024;
+const RESPUESTA = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+export const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...RESPUESTA, "content-type": "application/json; charset=utf-8" } });
+
+export async function cuerpo(request, tope) {
+  if (Number(request.headers.get("content-length") || 0) > tope) throw new Fallo(413, "grande");
+  const trozos = [];
+  let n = 0;
+  for await (const t of request.body ?? []) {
+    if ((n += t.byteLength) > tope) throw new Fallo(413, "grande");
+    trozos.push(t);
+  }
+  return new Uint8Array(await new Blob(trozos).arrayBuffer());
+}
+
+async function cuerpoJson(request, tope = 4096) {
+  const b = await cuerpo(request, tope);
+  try { return (b.length && JSON.parse(new TextDecoder().decode(b))) || {}; } catch { throw new Fallo(400, "json"); }
+}
+
+export const cortado = async (env) => (await fila(env.DB, "SELECT valor FROM ajustes WHERE clave = 'corte'"))?.valor === "1";
+
+const credencialNueva = () => `sbp_${azar(32)}`;
+
+async function alta(request, env, ahora) {
+  const modo = env.REGISTRO || "invitacion";
+  if (modo === "cerrado") throw new Fallo(403, "registro_cerrado");
+  const d = await cuerpoJson(request);
+  if (modo === "abierto") {
+    if (!(await cabe(env, "alta", redDe(request), 3, ahora))) throw new Fallo(429, "demasiadas");
+  } else {
+    // Un solo uso: se gasta al borrarla.
+    const r = await correr(env.DB, "DELETE FROM invitaciones WHERE hash = ? AND caduca > ?", await sha(String(d.invitacion || "")), ahora);
+    if (!r.meta.changes) throw new Fallo(403, "invitacion");
+  }
+  const id = crypto.randomUUID(), credencial = credencialNueva();
+  await correr(env.DB, "INSERT INTO instalaciones (id, hash, creada) VALUES (?, ?, ?)", id, await sha(credencial), ahora);
+  return json({ instalacion: id, credencial, topes: topes(env) }, 201);
+}
+
+async function quien(request, env) {
+  const m = /^Bearer (sbp_[\w-]{43})$/.exec(request.headers.get("authorization") || "");
+  const i = m && (await fila(env.DB, "SELECT id, revocada FROM instalaciones WHERE hash = ?", await sha(m[1])));
+  if (!i) throw new Fallo(401, "credencial");
+  // Bloqueada: ya no cambia nada, pero puede leer el motivo y llevarse sus ficheros.
+  if (i.revocada && request.method !== "GET") throw new Fallo(403, "instalacion_bloqueada");
+  return i.id;
+}
+
+// Qué se le dice a quien publicó: qué se retiró, por qué, con qué base y cómo reclamar.
+async function motivoDe(env, s) {
+  if (s.estado !== "retirada") return undefined;
+  const d = await fila(env.DB, "SELECT id AS referencia, categoria, alcance, origen, hechos, base, actuada AS fecha FROM decisiones WHERE sitio = ? AND decision = 'retirada' ORDER BY actuada DESC, rowid DESC LIMIT 1", s.nombre);
+  return { ...d, reclamar: env.ABUSO_CORREO || null, plazo_dias: 30 };
+}
+
+// Un nombre ajeno responde igual que uno que no existe: no se dice de quién es ni en qué estado está.
+async function miSitio(env, yo, nombre) {
+  const s = await fila(env.DB, "SELECT * FROM sitios WHERE nombre = ? AND instalacion = ?", nombre, yo);
+  if (!s) throw new Fallo(404, "no_existe");
+  return s;
+}
+
+const versionesDe = (env, nombre) =>
+  filas(env.DB, "SELECT id AS version, bytes, publicada FROM versiones WHERE sitio = ? AND estado = 'lista' ORDER BY publicada DESC, rowid DESC", nombre);
+
+async function nuevaVersion(request, env, yo, nombre, ahora) {
+  const t = topes(env);
+  if (!nombreValido(nombre)) throw new Fallo(422, "nombre");
+  if (await cortado(env)) throw new Fallo(503, "parado");
+  const m = manifiesto(env, await cuerpoJson(request, MANIFIESTO_MAX));
+  let s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
+  if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
+  if (s?.estado === "retirada") throw new Fallo(403, "retirada");
+  const total = await fila(env.DB, "SELECT COALESCE(SUM(bytes), 0) AS n FROM versiones");
+  if (total.n + m.bytes > t.bytesTotal) throw new Fallo(507, "servicio_lleno");
+  if (!(await cabe(env, "publicar", yo, t.publicacionesDia, ahora))) throw new Fallo(429, "demasiadas_publicaciones", { tope: t.publicacionesDia });
+  if (!s || s.estado === "borrada") {
+    // La cuenta y el alta van en la misma sentencia: dos peticiones a la vez no pasan el tope.
+    const r = await correr(env.DB,
+      `INSERT INTO sitios (nombre, instalacion, creada) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM sitios WHERE instalacion = ?2 AND estado != 'borrada') < ?4
+       ON CONFLICT (nombre) DO UPDATE SET estado = 'activa', creada = ?3 WHERE sitios.instalacion = ?2 AND sitios.estado = 'borrada'`,
+      nombre, yo, ahora, t.sitios);
+    if (!r.meta.changes) {
+      s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
+      if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
+      if (s?.estado !== "activa") throw new Fallo(403, "demasiadas_webs", { tope: t.sitios });
+    }
+  }
+  // Un borrador por web: el anterior a medias se tira.
+  await purgar(env, "sitio = ? AND estado = 'borrador'", nombre);
+  const id = azar(12);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO versiones (id, sitio, creada, bytes) VALUES (?, ?, ?, ?)").bind(id, nombre, ahora, m.bytes),
+    env.DB.prepare("INSERT INTO ficheros (version, ruta, i, bytes, sha256) SELECT ?, value ->> 'ruta', key, value ->> 'bytes', value ->> 'sha256' FROM json_each(?)").bind(id, JSON.stringify(m.ficheros)),
+  ]);
+  return json({ version: id, subir: m.ficheros.map((f, i) => ({ i, ruta: f.ruta })) }, 201);
+}
+
+async function subir(request, env, nombre, version, i) {
+  if (await cortado(env)) throw new Fallo(503, "parado");
+  const f = await fila(env.DB, "SELECT f.bytes, f.sha256, f.subido FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? AND v.estado = 'borrador' AND f.i = ?", version, nombre, i);
+  if (!f) throw new Fallo(404, "no_existe");
+  if (f.subido) return json({ i, subido: true }); // repetir no vuelve a escribir
+  const b = await cuerpo(request, f.bytes);
+  if (b.length !== f.bytes) throw new Fallo(422, "tamano");
+  if (esPrograma(b)) throw new Fallo(422, "tipo");
+  const clave = claveDe(version, i);
+  try {
+    await env.WEBS.put(clave, b, { sha256: f.sha256 }); // R2 rechaza lo que no coincide con la huella
+  } catch (e) {
+    if (/checksum|SHA-?256|did not match/i.test(String(e?.message))) throw new Fallo(422, "huella");
+    throw e;
+  }
+  const r = await correr(env.DB, "UPDATE ficheros SET subido = 1 WHERE version = ? AND i = ?", version, i);
+  if (!r.meta.changes) { // la versión se borró mientras subía
+    await env.WEBS.delete(clave);
+    throw new Fallo(404, "no_existe");
+  }
+  return json({ i, subido: true });
+}
+
+// Todo o nada: la web cambia en una sola transacción y solo si no falta ningún fichero.
+async function publicar(env, yo, nombre, version, ahora) {
+  if (await cortado(env)) throw new Fallo(503, "parado");
+  const [, r] = await env.DB.batch([
+    env.DB.prepare(`UPDATE versiones SET estado = 'lista', publicada = ? WHERE id = ? AND sitio = ? AND estado = 'borrador'
+      AND NOT EXISTS (SELECT 1 FROM ficheros WHERE version = versiones.id AND subido = 0)
+      AND EXISTS (SELECT 1 FROM sitios WHERE nombre = versiones.sitio AND instalacion = ? AND estado = 'activa')`).bind(ahora, version, nombre, yo),
+    env.DB.prepare(`UPDATE sitios SET version = ? WHERE nombre = ? AND instalacion = ? AND estado = 'activa'
+      AND EXISTS (SELECT 1 FROM versiones WHERE id = ? AND sitio = sitios.nombre AND estado = 'lista')`).bind(version, nombre, yo, version),
+  ]);
+  if (!r.meta.changes) {
+    const falta = await filas(env.DB, "SELECT f.i, f.ruta FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? AND f.subido = 0", version, nombre);
+    throw falta.length ? new Fallo(409, "faltan_ficheros", { subir: falta }) : new Fallo(404, "no_existe");
+  }
+  // Se guardan la que se ve y las últimas; el resto se borra.
+  const resto = topes(env).versiones - 1;
+  await purgar(env, "sitio = ?1 AND estado = 'lista' AND id != ?2 AND id NOT IN (SELECT id FROM versiones WHERE sitio = ?1 AND estado = 'lista' AND id != ?2 ORDER BY publicada DESC, rowid DESC LIMIT ?3)", nombre, version, resto);
+}
+
+async function volver(request, env, s) {
+  if (await cortado(env)) throw new Fallo(503, "parado");
+  if (s.estado !== "activa") throw new Fallo(403, s.estado);
+  const { version } = await cuerpoJson(request);
+  const lista = await versionesDe(env, s.nombre);
+  const actual = lista.findIndex((v) => v.version === s.version);
+  const destino = version ? lista.find((v) => v.version === version) : actual < 0 ? undefined : lista[actual + 1];
+  if (!destino) throw new Fallo(409, "sin_version_anterior");
+  const r = await correr(env.DB, "UPDATE sitios SET version = ? WHERE nombre = ? AND instalacion = ? AND estado = 'activa' AND EXISTS (SELECT 1 FROM versiones WHERE id = ? AND sitio = sitios.nombre)",
+    destino.version, s.nombre, s.instalacion, destino.version);
+  if (!r.meta.changes) throw new Fallo(409, "cambio_a_la_vez");
+  return destino.version;
+}
+
+// Borrar del todo: deja de verse ya y se van sus ficheros. Queda el nombre, para que no lo ocupe otra persona.
+// Lo retirado no lo borra quien publicó: se guarda 6 meses (`limpieza.js`) por si hay reclamación u orden.
+async function borrar(env, donde, a) {
+  await correr(env.DB, `UPDATE sitios SET version = NULL, estado = 'borrada' WHERE ${donde} AND estado != 'retirada'`, a);
+  await purgar(env, `sitio IN (SELECT nombre FROM sitios WHERE ${donde} AND estado != 'retirada')`, a);
+}
+
+export async function api(request, env, url, direccion) {
+  const ahora = Date.now(), metodo = request.method, p = url.pathname.split("/").slice(2);
+  if (metodo === "POST" && url.pathname === "/v1/instalaciones") return alta(request, env, ahora);
+  const yo = await quien(request, env);
+
+  if (p[0] === "instalacion") {
+    if (metodo === "GET" && p.length === 1) { // exportar: todo lo que el servicio sabe de esta instalación
+      const sitios = await filas(env.DB, "SELECT nombre, estado, version, creada FROM sitios WHERE instalacion = ?", yo);
+      const cuenta = await fila(env.DB, "SELECT id AS instalacion, creada FROM instalaciones WHERE id = ?", yo);
+      return json({ ...cuenta, topes: topes(env), sitios: await Promise.all(sitios.map(async (s) => ({ ...s, direccion: direccion(s.nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, s.nombre) }))) });
+    }
+    if (metodo === "POST" && p[1] === "credencial") {
+      const credencial = credencialNueva();
+      await correr(env.DB, "UPDATE instalaciones SET hash = ? WHERE id = ?", await sha(credencial), yo);
+      return json({ credencial }, 201);
+    }
+    if (metodo === "DELETE" && p.length === 1) {
+      await borrar(env, "instalacion = ?", yo);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE sitios SET instalacion = NULL WHERE instalacion = ?").bind(yo),
+        env.DB.prepare("DELETE FROM instalaciones WHERE id = ?").bind(yo),
+      ]);
+      return json({ borrada: true });
+    }
+  }
+
+  if (p[0] !== "sitios" || !p[1]) throw new Fallo(404, "no_existe");
+  const nombre = p[1];
+  if (metodo === "POST" && p.length === 3 && p[2] === "versiones") return nuevaVersion(request, env, yo, nombre, ahora);
+  const s = await miSitio(env, yo, nombre);
+  const responder = (version) => json({ nombre, version, direccion: direccion(nombre) });
+
+  if (p.length === 2 && metodo === "GET") return json({ nombre, estado: s.estado, version: s.version, direccion: direccion(nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, nombre) });
+  if (p.length === 2 && metodo === "DELETE") {
+    if (s.estado === "retirada") throw new Fallo(403, "retirada");
+    await borrar(env, "nombre = ?", nombre);
+    return json({ borrada: true });
+  }
+  if (p.length === 3 && p[2] === "volver" && metodo === "POST") return responder(await volver(request, env, s));
+
+  if (p[2] === "versiones" && p[3]) {
+    const version = p[3], i = Number(p[5]);
+    if (p.length === 5 && p[4] === "publicar" && metodo === "POST") {
+      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      await publicar(env, yo, nombre, version, ahora);
+      return responder(version);
+    }
+    const esFichero = p.length === 6 && p[4] === "ficheros" && /^\d{1,4}$/.test(p[5]);
+    if (esFichero && metodo === "PUT") {
+      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      return subir(request, env, nombre, version, i);
+    }
+    if (p.length === 4 && metodo === "GET") { // exportar: el manifiesto de una versión
+      const lista = await filas(env.DB, "SELECT f.i, f.ruta, f.bytes, f.sha256 FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? ORDER BY f.i", version, nombre);
+      if (!lista.length) throw new Fallo(404, "no_existe");
+      return json({ nombre, version, ficheros: lista });
+    }
+    if (esFichero && metodo === "GET") {
+      const f = await fila(env.DB, "SELECT f.i FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? AND f.i = ? AND f.subido = 1", version, nombre, i);
+      const o = f && (await env.WEBS.get(claveDe(version, i)));
+      if (!o) throw new Fallo(404, "no_existe");
+      return new Response(o.body, { headers: { ...RESPUESTA, "content-type": "application/octet-stream", "content-disposition": "attachment" } });
+    }
+  }
+  throw new Fallo(404, "no_existe");
+}
