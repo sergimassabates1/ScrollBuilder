@@ -270,7 +270,9 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
     (q,) = carta["questions"]
     assert carta["bloqueoPc"] is True and carta["visuales"] == []
     assert q["question"].startswith("Subir los instaladores a GitHub · ")
-    assert q["pasos"] == [{"comando": "cd ~/instaladores && gh release create v1.0.0 app.exe"}]
+    (paso,) = q["pasos"]
+    assert paso["texto"] == "Ya están construidos. Pega esto en tu terminal"
+    assert paso["comando"] in _EN_TEXTO and paso["comando"].startswith("cd ~/instaladores && gh ")
     assert [v["id"] for v in b["visuales_por_juzgar"]] == ["a" * 32]
 
 
@@ -316,7 +318,7 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
             "Pega un comando en tu terminal",
             [
                 {
-                    "texto": "If you don't want to wait, run uv tool upgrade app in your terminal",
+                    "texto": "If you don't want to wait, run … in your terminal",
                     "comando": "uv tool upgrade app",
                 }
             ],
@@ -378,6 +380,10 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
     "texto",
     [
         "Si algo va mal, ejecuta `git revert HEAD` en tu terminal.",
+        "- **Para volver atrás:** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Para deshacerlo.** Ejecuta `git revert HEAD` en tu terminal.",
+        "**Rollback:** run this in your terminal:\n```bash\ngit revert HEAD\n```",
+        "**Cuando algo falle,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Si algo va mal,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "Si quieres volver atrás, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "Te toca a ti: nada, está todo hecho.",
@@ -393,6 +399,30 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
 def test_contar_algo_no_es_pedir_un_paso(texto: str) -> None:
     """Si cualquier bloque de código se vuelve tarjeta, el Feed se llena de avisos que no lo son."""
     assert bloqueo_pc.desde_texto(texto) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Esto reinicia la app. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "**Reinicia la app:** ejecuta esto en tu terminal:\n```\nx\n```",
+        "Te toca a ti: actualizar. Ejecuta esto en tu PC (reinicia la app):\n```\nx\n```",
+        "Ejecuta `" + "a" * 150 + "` en tu terminal. Reinicia la app.",
+        "Hoy " + "nada " * 40 + ". Esto reinicia la app. Pega esto en tu terminal:\n```\nx\n```",
+    ],
+)
+def test_la_tarjeta_dice_lo_que_hace_el_comando(texto: str) -> None:
+    """Si el aviso se queda en el chat, el usuario pega desde el Feed algo que le corta el trabajo."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and "reinicia la app" in e["pasos"][0]["texto"].lower()
+
+
+def test_un_por_si_acaso_no_tapa_el_paso_de_verdad() -> None:
+    e = bloqueo_pc.desde_texto(
+        "**Si algo va mal,** ejecuta `git revert HEAD` en tu terminal.\n\n"
+        "Ejecuta `gh auth login` en tu terminal."
+    )
+    assert e is not None and e["pasos"] == [{"comando": "gh auth login"}]
 
 
 def test_si_ya_lo_pidio_con_la_herramienta_no_sale_dos_veces() -> None:

@@ -301,10 +301,22 @@ _EN_LINEA = re.compile(
 # «Si algo va mal, ejecuta…» no es un paso pendiente; «Si no quieres esperar, ejecuta…» sí: se puede
 # hacer ya y solo lo puede hacer el usuario
 _YA = (
-    r"(?:no quieres esperar|prefieres no esperar|tienes prisa|(?:lo |la )?quieres (?:ya|ahora)|"
-    r"you (?:don['\u2019]t|do not) want to wait|you['\u2019]d rather not wait|you want it now)"
+    r"(?:no (?:quieres|puedes) esperar|prefieres (?:no esperar|hacerlo (?:ya|ahora))|tienes prisa|"
+    r"quieres adelantarlo|l[oa]s? quieres (?:ya|ahora)|you (?:don['\u2019]t|do not) want to wait|"
+    r"you (?:can['\u2019]t|cannot) wait|you(?:['\u2019]d| would) rather not wait|you want it now|"
+    r"you['\u2019]re in a hurry)"
 )
-_CONDICION = re.compile(rf"\b(?:si|if)\b(?! {_YA}\b)[^.\n\0]{{0,100}}$", re.IGNORECASE)
+# «**Para volver atrás:** ejecuta…» tampoco
+_POR_SI_ACASO = (
+    r"(?:\bpara (?:volver atrás|(?:deshacer|revertir)\w{0,4})|\ben caso de|\bin case of|"
+    r"\b(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|\bto (?:undo|revert|roll back)|"
+    r"(?:^|\n)[-*_# \t]{0,8}rollback)"
+)
+_CONDICION = re.compile(
+    rf"(?:\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)[^.\n\0]{{0,100}}|"
+    rf"{_POR_SI_ACASO}\b[^.\n\0]{{0,60}}[.:]?[*_\s]{{0,6}})\Z",
+    re.IGNORECASE,
+)
 
 
 def _antes(m: re.Match[str]) -> tuple[int, int]:
@@ -374,23 +386,39 @@ def _limpia(frase: str, maximo: int) -> str:
     return frase if len(frase) <= maximo else frase[: maximo - 1] + "…"
 
 
+_FRASE = re.compile(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])")
+_LISTO = re.compile(
+    r"[*_ \t]{0,4}(?:listo|hecho|vale|perfecto|ok|done|ready)\b\W{0,6}", re.IGNORECASE
+)
+
+
 def _titulo(que: str) -> str:
     """La primera frase de lo que pide."""
-    frase = re.split(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])", que, maxsplit=1)[0]
-    return _limpia(frase, ACCION_MAX)
+    return _limpia(_FRASE.split(que, maxsplit=1)[0], ACCION_MAX)
 
 
-def _que_hace(prosa: str, m: re.Match[str], fin: int) -> str:
-    """Lo que Claude dijo del comando al pedirlo («Si no quieres esperar, … Reinicia la app»), hasta
-    `fin`: quien lo pega desde el Feed tiene que saberlo. Vacío si solo dice que se pegue."""
+def _que_hace(prosa: str, m: re.Match[str], desde: int, fin: int) -> str:
+    """Lo que Claude dijo del comando al pedirlo («Si no quieres esperar, … Reinicia la app»), entre
+    `desde` y `fin`: quien lo pega desde el Feed debe saberlo. Vacío si solo dice que se pegue."""
     verbo = m.start() + len(m[0]) - len(m[0].lstrip(".:;,!)*_ \t"))
-    antes = prosa[prosa.rfind("\n", 0, verbo) + 1 : verbo][-PASO_TEXTO_MAX:]
-    antes = re.split(r"[.!?:][*_]{0,3}[ \t]", antes)[-1]
+    linea = prosa.rfind("\n", 0, verbo) + 1
+    antes = prosa[max(linea, desde, verbo - 4 * PASO_TEXTO_MAX) : verbo]
     antes = re.sub(r"^[ \t]{0,8}(?:[-*]|\d{1,2}[.)]|#{1,6})[ \t]", "", antes)
+    antes = _LISTO.sub("", antes, count=1) if _LISTO.match(antes) else antes
+    pide = prosa[verbo : m.end()]
+    if m.re is _EN_LINEA:  # el comando ya va en su bloque
+        pide = pide.replace(m[1], "…")
     despues = prosa[m.end() : min(fin, m.end() + 2 * PASO_TEXTO_MAX)]
     if not re.search(r"\w{3}", antes + " " + despues):
         return ""
-    return _limpia(antes + prosa[verbo : m.end()] + despues, PASO_TEXTO_MAX)
+    # Si no cabe todo, sobra lo más lejano: lo que hace suele ir pegado a la petición
+    frases = _FRASE.split(antes)
+    while len(frases) > 1 and len(" ".join(frases) + pide + despues) > PASO_TEXTO_MAX:
+        frases.pop(0)
+    antes = " ".join(frases)
+    if len(antes) > PASO_TEXTO_MAX // 2 and len(antes + pide + despues) > PASO_TEXTO_MAX:
+        antes = ""
+    return _limpia(antes + pide + despues, PASO_TEXTO_MAX)
 
 
 def desde_texto(texto: str) -> dict[str, Any] | None:
@@ -403,19 +431,24 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
         tuyo = None  # no queda nada, o es una pregunta: esa tiene su propia tarjeta
     de_terminal = que_hace = ""
     pedido = None
+    tras_titulo = 0
+    if tuyo is not None:
+        tras_titulo = tuyo.start("que") + len(_FRASE.split(tuyo["que"], maxsplit=1)[0])
     for m in _A_LA_TERMINAL.finditer(prosa):
         cerca = [b for b in bloques if m.end() <= b[0] <= m.end() + _CERCA]
         if cerca and cerca[0][1] in _DE_TERMINAL and not _CONDICION.search(prosa, *_antes(m)):
             pedido = m
-            que_hace = _que_hace(prosa, m, cerca[0][0])
+            que_hace = _que_hace(prosa, m, tras_titulo, cerca[0][0])
             break
     if tuyo is None and pedido is None:
-        en_linea = _EN_LINEA.search(prosa)
-        if en_linea is None or _CONDICION.search(prosa, *_antes(en_linea)):
+        en_linea = next(
+            (m for m in _EN_LINEA.finditer(prosa) if not _CONDICION.search(prosa, *_antes(m))), None
+        )
+        if en_linea is None:
             return None
         de_terminal = en_linea[1]
         fin = prosa.find("\n", en_linea.end())
-        que_hace = _que_hace(prosa, en_linea, fin if fin >= 0 else len(prosa))
+        que_hace = _que_hace(prosa, en_linea, 0, fin if fin >= 0 else len(prosa))
     else:
         desde = min(m.start() for m in (tuyo, pedido) if m is not None)
         detras = [b for b in bloques if b[0] >= desde]
@@ -428,7 +461,7 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
         {
             "accion": (_titulo(tuyo["que"]) if tuyo is not None else "") or generico,
             "pasos": [
-                {"comando": comando, **({"texto": que_hace} if que_hace and tuyo is None else {})}
+                {"comando": comando, **({"texto": que_hace} if que_hace else {})}
                 if comando
                 else {
                     "texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")
