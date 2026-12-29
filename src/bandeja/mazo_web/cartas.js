@@ -290,6 +290,7 @@
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
       const cartas = repartir();
+      if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
       const desp = paraDespues();
@@ -459,13 +460,20 @@
     // El nombre y el color del proyecto pueden llegar después que las cartas: cuando llegan, el post se rehace.
     const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML en su marco aislado. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
+    // Un recorrido va suelto, con su tira y su botón; lo demás, en la caja de medios.
     function portadasDom(c, medios, pareja) { // `pareja`: una por opción, lado a lado sobre su botón
+      const sueltos = medios.filter(esRecorrido);
+      if (sueltos.length) {
+        const otros = medios.filter((m) => !esRecorrido(m));
+        return [...sueltos.map((m) => window.SBV.recorrido(m)), ...(otros.length ? [portadasDom(c, otros, pareja)] : [])];
+      }
       const caja = h("div", { class: "cj-portadas" });
       const figs = medios.map((m) => {
         const ruta = `/api/visuales/${m.id}`;
         const fig = h("figure", { class: "cj-portada", "data-clase": m.clase });
+        const enGrande = () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); };
         if (m.clase === "imagen") {
           const img = h("img", { src: ruta, alt: m.titulo || "", loading: "lazy", decoding: "async", draggable: "false" });
           img.addEventListener("error", () => poner(fig, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -474,7 +482,7 @@
             else if (medios.length === 1 && img.naturalHeight) caja.style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(3)); // una apaisada no se recorta por los lados
           });
           const abrir = h("button", { class: "cj-portada-abrir", type: "button", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, img);
-          abrir.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); });
+          abrir.addEventListener("click", enGrande);
           fig.append(abrir);
         } else if (m.clase === "video") {
           fig.append(h("video", { src: `${ruta}#t=0.1`, controls: true, playsinline: true, preload: "metadata", "aria-label": m.titulo || "Vídeo" }));
@@ -489,6 +497,14 @@
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         if (m.opcion && !pareja) fig.append(h("div", { class: "cj-portada-origen" }, h("span", { class: "vis-sello" }, m.opcion))); // de qué opción es
         else if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
+        // El icono de ampliar, en todo lo que se abre en el visor. Una imagen o un PDF ya se abren tocándolos enteros: ahí solo lo
+        // señala. Un HTML o un vídeo se quedan los toques: es su botón.
+        if (m.clase === "imagen" || m.clase === "pdf") fig.append(h("span", { class: "cj-ampliar", "aria-hidden": "true" }, svgAmpliar()));
+        else if (m.clase !== "url") {
+          const b = h("button", { class: "cj-ampliar", type: "button", title: "Ver en grande", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, svgAmpliar());
+          b.addEventListener("click", () => { const video = fig.querySelector("video"); if (video) video.pause(); enGrande(); });
+          fig.append(b);
+        }
         return fig;
       });
       if (pareja) caja.classList.add("parejas");
@@ -512,7 +528,8 @@
         h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
-          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre)));
+          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
+          P.mediosDePost(c).some(esRecorrido) ? h("span", { class: "cj-pill cj-post-rec" }, "Recorrido") : null));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
@@ -617,7 +634,9 @@
       const comentar = comentarDom(F, c, st, v, multiPaso);
       if (comentar) comentar.firstElementChild.replaceWith(trazo(BOCADILLO));
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")) : null;
+      // una carta que da nombre a su enlace («Probar») lo lleva escrito; el resto, solo el símbolo
+      const nombreVivo = (uiDe(c) || {}).nombreVivo;
+      const vivo = vivoUrl ? h("a", { class: `cj-vivo${nombreVivo ? " con-nombre" : ""}`, href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, ...(nombreVivo ? [h("span", {}, nombreVivo), trazo(FUERA)] : [trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")])) : null;
       const conv = c.sesion || c.tarea ? h("button", { class: "cj-bar-b cj-ir-conv", type: "button" }, "Ir a la conversación") : null;
       if (conv) conv.addEventListener("click", () => irAConversacion(c));
       const enPost = (fn) => () => { F.vista = v; fn(); };
@@ -640,7 +659,7 @@
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
         : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
-      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
@@ -837,7 +856,8 @@
         const deMas = l.contains(v.btnMas) ? v.btnMas.offsetHeight + parseFloat(getComputedStyle(l).rowGap || 0) : 0;
         return l.scrollHeight - deMas > l.clientHeight + 1;
       });
-      const falta = visibles.map((v, k) => cortas[k] || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      // El adjunto de una «Acción en tu PC» solo sale desplegada (cartas.css): sin «Ver más» no habría cómo verlo.
+      const falta = visibles.map((v, k) => cortas[k] || !!v.el.querySelector(':scope[data-tipo="accion"]>.cj-portadas') || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
       visibles.forEach((v, k) => {
         const l = v.el.querySelector(".cj-lamina");
         if (!l) return;
@@ -1056,7 +1076,7 @@
       const cab = h("header", { class: "cj-cab2" },
         h("span", { class: "cj-chip", style: estiloProyecto(c.scope) }, c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope)),
         marca(c.scope, 40),
-        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
+        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, c.medios.some(esRecorrido) ? "Recorrido" : tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
         h("span", { class: "spacer" }), enlace);
       // la pastilla de una «Acción en tu PC», la prioridad (solo si es alta o media) y el tema del editor, en una línea propia bajo la cabecera
       const etiquetas = c.prioridad < 3 || c.tema || c.tipo === "accion" ? h("div", { class: "cj-etiquetas" },
@@ -1090,7 +1110,7 @@
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, `${(uiDe(c) || {}).nombreVivo || "Abrir en vivo"} `, h("span", { "aria-hidden": "true" }, "↗")) : null;
       const der = P.gestoDerecha(c);
       v.der = der;
       const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? /*tr*/`→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : /*tr*/"← descarta"].filter(Boolean).join(" · "));
@@ -1933,7 +1953,10 @@
         M.z = { z: 1, x: 0, y: 0 };
         M.activo = false;
         let nodo;
-        if (m.clase === "imagen") {
+        if (esRecorrido(m)) {
+          nodo = window.SBV.recorrido(m);
+          cuerpo.dataset.clase = "recorrido"; M.img = null;
+        } else if (m.clase === "imagen") {
           const img = h("img", { src: ruta(m), alt: m.titulo || "", decoding: "async", draggable: "false" });
           img.addEventListener("load", () => { if (img.naturalWidth && img.naturalHeight) cuerpo.style.setProperty("--ar", `${img.naturalWidth} / ${img.naturalHeight}`); if (onCarga) onCarga(); });
           img.addEventListener("error", () => poner(cuerpo, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -1951,7 +1974,7 @@
         }
         poner(cuerpo, nodo);
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
-        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" ? null : ampliar);
+        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "url" || esRecorrido(m) ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
         cuerpo.style.removeProperty("--ar");
@@ -1964,6 +1987,7 @@
       pintar();
       return { el: caja, M };
     }
+    const esRecorrido = (m) => !!(window.SBV && window.SBV.esRecorrido(m));
     const svgLupa = () => svg("svg", { viewBox: "0 0 24 24", width: "14", height: "14", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }, svg("circle", { cx: "10.5", cy: "10.5", r: "5.5" }), svg("path", { d: "M15 15l4.5 4.5" }));
     const svgAmpliar = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }));
 
@@ -2302,6 +2326,7 @@
       },
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
       // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
+      cuantas: () => (hayDatos() ? total() : null),
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
@@ -2349,6 +2374,7 @@
     montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
     alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
     insignia() { return nube.impl ? nube.impl.insignia() : null; },
+    cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora: el «(2)» del título
   });
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.

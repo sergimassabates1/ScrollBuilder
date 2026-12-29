@@ -52,6 +52,7 @@ from bandeja import (
     ci_web,
     circulo,
     codex,
+    comprobar_web,
     dictado_log,
     directo,
     directo_concurrencia,
@@ -71,6 +72,7 @@ from bandeja import (
     movil,
     opencode,
     opencode_web,
+    orden_proyectos,
     pareto,
     pedir_estrella,
     pedir_permiso,
@@ -118,7 +120,7 @@ from bandeja.voz import (
     Grabaciones,
     TranscriptorLike,
 )
-from bandeja.webpush import Extras, Push
+from bandeja.webpush import Extras, Feed, Push
 
 COOKIE = "bandeja_sesion"  # de serie; cada instalación usa `cfg.cookie`
 COOKIE_CONFIANZA = "bandeja_dispositivo"  # ya se escribió aquí la contraseña (`cuentas.py`)
@@ -409,7 +411,12 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
 Handler = Callable[[Request], Awaitable[Response]]
 
 
-def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = None) -> Push:
+def push_defecto(
+    cfg: Config,
+    data: Path | None = None,
+    extras: Extras | None = None,
+    feed: Feed | None = None,
+) -> Push:
     """Las claves del push, en `Config.push_path` y nunca dentro de un repo ni de los
     datos. `sub` (el contacto VAPID) es el primer nombre público de `hosts`."""
     publico = next(
@@ -425,6 +432,8 @@ def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = 
             *([cfg.respaldo_repo] if cfg.respaldo_repo else []),
         ],
         extras=extras,
+        feed=feed,
+        ficha_de=Visuales(cfg.visuales, ()).ficha,  # como `/api/bandeja`: lo construido no avisa
     )
 
 
@@ -632,13 +641,7 @@ def crear_app(
     base_hosts = hosts or hosts_validos(cfg)
     cuentas_ = cuentas or Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     visuales_ = Visuales(cfg.visuales, ())  # solo se lee: lo guarda el servidor MCP
-
-    def ficha_visual(vid: str) -> dict[str, Any] | None:
-        """La ficha pública de un visual del almacén, o None si ya no está."""
-        try:
-            return Visuales.publico(visuales_.meta(vid))
-        except KeyError:
-            return None
+    ficha_visual = visuales_.ficha
 
     # Un solo login a la vez: así `bloqueada` y `check` no se cuelan en paralelo.
     candado_login = asyncio.Lock()
@@ -828,7 +831,10 @@ def crear_app(
             if fila["id"] not in altas:
                 altas[fila["id"]] = store.alta_de("scopes", fila["id"])
             fila["creado"] = altas[fila["id"]]
-        return out
+        partes = orden_proyectos.asignado(store, cfg, registro_)
+        for fila in out:
+            fila["asignado"] = round(partes.get(fila["id"], 0.0), 2)
+        return sorted(out, key=lambda f: -f["asignado"])
 
     @protegido(escribe=False)
     async def ver_bandeja(request: Request) -> Response:
@@ -2302,6 +2308,7 @@ def crear_app(
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
+        *comprobar_web.rutas(nucleo),
         # La limpieza del tablero: propone qué sobra; la persona acepta o descarta.
         *limpieza_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.

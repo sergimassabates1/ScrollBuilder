@@ -47,9 +47,10 @@ dev = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-# Las imágenes y el vídeo del README y la grabación que los genera no van en el paquete fuente.
+# Las imágenes y el vídeo del README y la grabación que los genera no van en el paquete fuente, ni el
+# servicio de alojamiento (se despliega aparte).
 [tool.hatch.build.targets.sdist]
-exclude = ["/docs/img", "/docs/demo"]
+exclude = ["/docs/img", "/docs/demo", "/servicios"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bandeja"]

@@ -19,14 +19,15 @@ const fecha = (due) => {
   const hoy = new Date().getFullYear();
   return new Date(y, m - 1, d).toLocaleDateString("es-ES", y === hoy || y === hoy + 1 ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
 };
-// El logo, con el mismo color y la misma tinta que en el Feed (`cartas-puro.js`).
+// Sin logo propio: el mismo color y la misma tinta que en el Feed (`cartas-puro.js`).
 function colores(id) {
   const Z = window.SBC_PURO, propio = BandejaExt.colorScope(id);
   if (!Z) return propio ? `--sc:${propio}` : "";
   const fondo = Z.colorProyecto(id, propio).b;
   return `--sc:${fondo};color:${Z.tintaSobre(fondo)}`;
 }
-const sello = (p) => h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+// El logo del proyecto, si nació con uno (siempre como imagen); si no, su inicial sobre su color.
+const sello = (p) => /^\/api\/bienvenida\/logo\//.test(p.logo || "") ? h("img", { class: "pr-sello", src: p.logo, alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 

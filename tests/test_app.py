@@ -376,6 +376,7 @@ def test_scopes(entorno: Any) -> None:
     _login(c)
     (web,) = c.get("/api/scopes").json()
     assert web.pop("creado")
+    assert web.pop("asignado") == 0
     assert web == {
         "id": "web",
         "name": "Mi web",
