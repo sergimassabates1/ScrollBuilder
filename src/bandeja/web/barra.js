@@ -103,7 +103,9 @@ function ocultar(){
 }
 function abrir(){
   if(!hoja) crear();
-  if(!campo.value.trim()||proyecto===null) proyecto=loQueSeVe(); /* con algo ya dictado, no se cambia de proyecto solo */
+  /* Con algo ya dictado no se cambia de proyecto solo, salvo que ese proyecto ya no esté (lo quitaron). */
+  const quitado=proyecto&&!window.SBT.proyectos().some(s=>s.id===proyecto);
+  if(!campo.value.trim()||proyecto===null||quitado) proyecto=loQueSeVe();
   pintarProyectos(); fallo.hidden=true;
   raiz.classList.add("mic-abierto"); rotular();
   abiertaEn=Date.now(); tecleado=false;

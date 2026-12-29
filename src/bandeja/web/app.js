@@ -4051,6 +4051,7 @@
   // `sesion`: la conversación de la que salen los nombres que el dictado tiene que escribir bien (o una función que la da al empezar).
   // `o.suelto`: quien lo pide guarda el borrador solo y reutiliza este mismo cuadro al volver (el chat y el de un plugin);
   // así, el dictado que ya paró y espera al PC no frena el repintado y se puede cambiar de vista.
+  let cortarElOtro = null; // el `cortar` del último cuadro que abrió micro: nunca graban dos a la vez
   function dictado(ta, sesion, o) {
     const suelto = !!(o && o.suelto);
     const btn = h("button", { type: "button", class: "voz-btn", "aria-label": "Dictar", title: "Dictar" }, iconoVoz("mic"));
@@ -4542,6 +4543,8 @@
     async function empezar() {
       if (estado !== "reposo") return;
       ponerEstado("pidiendo"); // antes del await: un doble toque no abre dos micros
+      if (cortarElOtro && cortarElOtro !== cortar) cortarElOtro(); // lo dictado allí se queda escrito
+      cortarElOtro = cortar;
       const yo = ++pedido;
       despertarNotas(); // con el toque: después, el navegador ya no deja abrir el sonido
       const cursor = tocado ? [ta.selectionStart, ta.selectionEnd] : [ta.value.length, ta.value.length];

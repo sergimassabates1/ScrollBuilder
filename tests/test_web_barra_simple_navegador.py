@@ -149,6 +149,19 @@ def test_el_boton_dice_lo_que_hace_y_el_foco_no_se_pierde(micro: dict[str, Any])
     assert micro["focoDentro"] and micro["focoAlCerrar"] == "bb-mic"
 
 
+def test_nunca_hay_dos_microfonos_ni_uno_bajo_crear_proyecto(micro: dict[str, Any]) -> None:
+    """Si el chat y la barra graban a la vez, o crear un proyecto hablando deja uno sin verse."""
+    assert (micro["dosALaVez"], micro["trasCerrar"]) == (1, 0)
+    assert (micro["bajoProyectoNuevo"], micro["proyectoNuevoCerrado"]) == (0, 0)
+
+
+def test_un_proyecto_quitado_no_sale_en_los_chips(micro: dict[str, Any]) -> None:
+    """Si a un proyecto quitado se le sigue ofreciendo pedir, o el borrador se queda con él."""
+    assert "Taller Ruiz" not in micro["quitado"]["chips"]
+    assert "Taller Ruiz" not in micro["quitado"]["pide"]
+    assert micro["quitado"]["marcados"] == 1  # y se envía a uno de los que se ven
+
+
 def test_un_doble_toque_no_envia_el_borrador(micro: dict[str, Any]) -> None:
     """Si el segundo toque de un doble toque manda lo que estaba a medias."""
     assert micro["dobleBorrador"] == {"queda": "a medias", "abierta": False}

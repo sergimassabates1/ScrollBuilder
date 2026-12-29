@@ -145,6 +145,53 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".mic-hoja .mic-x");
   await dormir(1600);
   out.aviso = (await p.locator(".mic-linea").isVisible()) ? await p.locator(".mic-dice").textContent() : "";
+
+  // Al final (dejan borradores y conversaciones propias), en un móvil limpio.
+  await p.context().close();
+  await entrar();
+  // Nunca dos a la vez: con el chat grabando, el de la barra corta el otro (que además queda tapado).
+  await inicio();
+  await p.evaluate(async () => { const r = await window.SBN.api("/api/sesiones", { metodo: "POST", cuerpo: { texto: "otra", scope: "demo" } }); window.BandejaExt.abrirConversacion(r.session.id); });
+  await p.click(".c-componer .voz-btn");
+  await p.waitForSelector('.c-componer .voz-caja[data-voz="grabando"]');
+  await p.click(".bb-mic");
+  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  await dormir(300);
+  out.dosALaVez = await vivas();
+  await p.click(".mic-hoja .mic-x");
+  await dormir(500);
+  out.trasCerrar = await vivas();
+
+  // Crear un proyecto hablando: tapa la hoja (y su micro se suelta); cerrarla mientras pide el micro no deja nada grabando.
+  await inicio();
+  await p.click(".bb-mic");
+  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  await p.evaluate(() => window.SBPN.abrir());
+  await dormir(700);
+  out.bajoProyectoNuevo = await vivas();
+  await p.evaluate(() => { window.__retraso = 500; });
+  await p.click(".pn .voz-btn");
+  await dormir(60);
+  await p.click(".pn-cerrar");
+  await dormir(1200);
+  out.proyectoNuevoCerrado = await vivas();
+  await p.evaluate(() => { window.__retraso = 0; });
+
+  // Un proyecto quitado no sale en los chips, tampoco si el borrador era para él.
+  await inicio();
+  await p.evaluate(() => { window.__sinMicro = true; localStorage.removeItem("sb-micro"); });
+  await p.click(".bb-mic");
+  await p.locator(".mic-hoja .chip", { hasText: "Taller Ruiz" }).click();
+  await p.fill(".mic-hoja textarea", "para el taller");
+  await p.locator(".mic-hoja textarea").blur();
+  await p.click(".mic-hoja .mic-x");
+  await p.route("**/api/scopes", async (ruta) => { const r = await ruta.fetch(); await ruta.fulfill({ response: r, json: (await r.json()).filter((s) => s.id !== "taller") }); });
+  await p.evaluate(() => window.SBN.proyectosCambiados());
+  await dormir(500);
+  await p.click(".bb-mic");
+  out.quitado = { chips: await p.locator(".mic-hoja .chip").allTextContents(), pide: await p.locator(".mic-a").textContent(), marcados: await p.locator('.mic-hoja .chip[aria-checked="true"]').count() };
+  await p.click(".mic-hoja .mic-x");
+  await quitar(p, "**/api/scopes");
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
