@@ -38,8 +38,9 @@
   const falladas = (m) => (m ? m.piezas.filter((x) => x.estado === "fallo") : []);
   const paso = (b) => (!b || !b.leido ? 1 : !b.marca ? 2 : !b.marca.seguida && (haciendo(b.marca) || falladas(b.marca).length) ? 3 : 4);
   const personal = () => V.b.ficha.tipo === "personal";
-  // Cómo se llama cada pieza. Una tercera línea se suma aquí y en el servidor.
+  // Cómo se llama cada pieza.
   function nombrePieza(id) {
+    if (id === /*id*/"web") return /*tr*/"Página web";
     if (id === /*id*/"logo") return personal() ? /*tr*/"Icono" : /*tr*/"Logo";
     return personal() ? /*tr*/"Color y letra" : /*tr*/"Colores y letra";
   }
@@ -49,7 +50,7 @@
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, ideas: false, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, web: null, ideas: false, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -61,6 +62,7 @@
   function escapar(ev) {
     if (ev.key !== "Escape" || !V) return;
     ev.stopPropagation();
+    if (document.querySelector(".vis-full")) return; // la página en grande se cierra ella
     if (V.editando) { V.editando = null; pintar(); }
     else if (V.hoja) cerrarHoja();
     else cerrar();
@@ -306,7 +308,7 @@
 
   function creadoAMedias() {
     const r = V.hecho;
-    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : x === /*id*/"marca" ? /*tr*/"la marca" : /*tr*/"los colores")).join(", ");
+    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : x === /*id*/"marca" ? /*tr*/"la marca" : x === /*id*/"web" ? /*tr*/"la página web" : /*tr*/"los colores")).join(", ");
     return [
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, /*tr*/`«${r.name}» ya está creado`),
       h("p", { class: "pn-error", role: "alert" }, /*tr*/`No se han podido guardar: ${que}.`),
@@ -439,6 +441,27 @@
     return V.logo;
   }
 
+  // La página web, a escala de ordenador y sin poder tocar nada de dentro; al tocarla, en grande.
+  const ANCHO_WEB = 1000, ALTO_WEB = 460, WEB_MIN = 88;
+  function vistaWeb() {
+    const url = V.b.marca.web;
+    if (!url) return null;
+    if (!V.web || V.web.dataset.v !== url) {
+      const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
+      const caja = h("div", { class: "pn-web", "data-v": url }, marco,
+        h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
+          onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
+      new ResizeObserver(() => {
+        const ancho = caja.clientWidth, alto = caja.clientHeight;
+        if (!ancho || !alto) return;
+        const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
+        marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
+      }).observe(caja);
+      V.web = caja;
+    }
+    return V.web;
+  }
+
   // Paso 3: el estado real de cada pieza, sin barras inventadas.
   function creando() {
     const m = V.b.marca, tarda = haciendo(m) && m.seguirEn <= 0;
@@ -493,13 +516,21 @@
   function loQueFalta() {
     const m = V.b.marca;
     if (haciendo(m)) {
-      return [giro(!m.logo ? (personal() ? "El icono llega en cuanto esté. Si creas ya, se guarda en el proyecto."
-        : "El logo llega en cuanto esté. Si creas ya, se guarda en el proyecto.") : "Sigue en marcha lo que faltaba.")];
+      const falta = !m.logo ? (personal() ? "El icono llega en cuanto esté. Si creas ya, se guarda en el proyecto."
+        : "El logo llega en cuanto esté. Si creas ya, se guarda en el proyecto.")
+        : !personal() && !m.web && m.piezas.some((x) => x.id === /*id*/"web" && x.estado === /*id*/"haciendo")
+          ? "La página web llega en cuanto esté. Si creas ya, se guarda en el proyecto." : "Sigue en marcha lo que faltaba.";
+      return [giro(falta)];
     }
-    return falladas(m).map((x) => h("p", { class: "pn-error", role: "status" },
-      x.id !== /*id*/"logo" ? "No me ha salido la letra." : m.logo ? "No me ha salido otro; se queda el de antes."
-        : personal() ? "No me ha salido el icono." : "No me ha salido el logo.",
-      " ", h("button", { class: "pn-enlace", type: "button", "data-f": `otra-vez-${x.id}`, onclick: () => marcar(/*id*/"reintentar") }, "Reintentar")));
+    const noSalio = (id) => {
+      if (id === /*id*/"web") return m.web ? "No me ha salido otra página; se queda la de antes." : "No me ha salido la página web.";
+      if (id !== /*id*/"logo") return "No me ha salido la letra.";
+      if (m.logo) return "No me ha salido otro; se queda el de antes.";
+      return personal() ? "No me ha salido el icono." : "No me ha salido el logo.";
+    };
+    const linea = (id, texto) => h("p", { class: "pn-error", role: "status" }, texto, " ",
+      h("button", { class: "pn-enlace", type: "button", "data-f": `otra-vez-${id}`, onclick: () => marcar(/*id*/"reintentar") }, "Reintentar"));
+    return [...falladas(m).map((x) => linea(x.id, noSalio(x.id))), m.sinWeb ? linea(/*id*/"web", "Falta la página web.") : null];
   }
 
   // Paso 4: el logo, los colores, los objetivos y «Otra marca».
@@ -508,7 +539,7 @@
       h("div", { class: "pn-firma" }, logo(), editable(/*id*/"nombre", V.b.ficha.nombre || "", "pn-nombre", "Ponle un nombre")),
       V.b.ficha.propuesto ? h("p", { class: "pn-nota" }, "Nombre propuesto") : null),
     muestras(),
-    // SB-627: la vista previa de la web va aquí, entre los colores y los objetivos.
+    vistaWeb(),
     objetivos(),
     ...loQueFalta(),
     V.b.noCaben.length ? h("p", { class: "pn-nota pn-no-caben", role: "status" }, /*tr*/`Caben ${V.b.ficha.objetivos.length} objetivos. No he apuntado: ${V.b.noCaben.join(" · ")}`) : null,
@@ -627,14 +658,19 @@
     const solo = mal.length === 1 ? mal[0].id : "";
     return [error,
       h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar-marca", onclick: () => marcar(/*id*/"reintentar") },
-        solo === /*id*/"logo" ? (personal() ? /*tr*/"Reintentar el icono" : /*tr*/"Reintentar el logo") : /*tr*/"Reintentar"),
+        solo === /*id*/"logo" ? (personal() ? /*tr*/"Reintentar el icono" : /*tr*/"Reintentar el logo")
+          : solo === /*id*/"web" ? /*tr*/"Reintentar la página web" : /*tr*/"Reintentar"),
       seguir("pn-sin", /*tr*/"Seguir sin ello")];
   }
 
   // Los objetivos ocupan dos líneas si sobra sitio; si la pantalla tendría que desplazarse, una.
   function ajustarAlto() {
     V.cuerpo.classList.remove("pn-justo");
-    if (V.cuerpo.scrollHeight > V.cuerpo.clientHeight + 1) V.cuerpo.classList.add("pn-justo");
+    const web = V.cuerpo.querySelector(".pn-web"), sobra = () => V.cuerpo.scrollHeight - V.cuerpo.clientHeight;
+    if (web) web.style.height = "";
+    if (sobra() > 1) V.cuerpo.classList.add("pn-justo");
+    // La vista previa encoge antes que quitar lo demás.
+    if (web && sobra() > 1) web.style.height = `${Math.max(WEB_MIN, web.offsetHeight - sobra())}px`;
   }
 
   // Al abrir el resto de objetivos, las opciones de la pregunta no se quedan bajo la caja.
