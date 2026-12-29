@@ -103,6 +103,11 @@ def test_el_microfono_no_tapa_nada_y_se_pide_al_proyecto_elegido(es: dict[str, A
     assert "Cosas de casa" not in es["chips"]
 
 
+def test_con_el_teclado_enviar_es_del_tamano_del_dedo_y_no_toca_activar(es: dict[str, Any]) -> None:
+    for medida in es["enviar"]:
+        assert medida["alto"] >= 44 and medida["hueco"] >= 8, es["enviar"]
+
+
 def test_reuniones_apagada_por_la_persona_deja_su_sitio_a_demos(es: dict[str, Any]) -> None:
     """Si al apagar Reuniones sigue en la barra o queda un hueco."""
     assert es["quitada"] == ["Feed", "Proyectos", "Demos", "Más"]
