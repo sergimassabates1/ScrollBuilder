@@ -97,3 +97,16 @@ def test_crear_uno_con_su_nombre_no_lo_duplica(equipo: Equipo) -> None:
     assert (ficha["idea"], ficha["tipo"]) == ("Un club de barrio", "personal")
     doc = equipo.store.get("scopes", "club")
     assert doc is not None and doc["data"]["prefix"] == "CL"
+
+
+def test_con_los_proyectos_en_una_sola_linea(casa: Path) -> None:  # noqa: F811
+    """Si se rompe, en una instalación migrada el botón dice que no puede añadirlo."""
+    (casa / "vieja").mkdir()
+    (casa / "lecturas").mkdir()
+    linea = f'proyectos = {{ "vieja" = {{ "repo" = "{casa}/vieja", "name" = "Vieja" }} }}\n'
+    equipo = Equipo(casa, linea)
+    equipo.store.set("scopes", "club", {"name": "Club de Lectura", "prefix": "CL"}, None)
+    r = poner(equipo, ruta="~/lecturas")
+    assert r.status_code == 200, r.text
+    scopes = cargar_config(equipo.ruta).scopes
+    assert {i: s.repo.name for i, s in scopes.items()} == {"vieja": "vieja", "club": "lecturas"}
