@@ -152,6 +152,11 @@
   const urlImagen = (id) => `/api/adjuntos/${encodeURIComponent(id)}`;
   const TIPOS_IMG = /^image\/(png|jpeg|gif|webp)$/;
 
+  const MOTIVOS_MARCA = {
+    sin_cupo: "Claude no tiene cupo ahora.", sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador. Ejecuta `claude auth login` y reintenta.",
+    no_responde: "Claude no ha contestado.", no_valido: "Lo que ha contestado Claude no me vale.",
+  };
+
   function bloqueIdentidad() {
     const d = S.det, ide = d.identidad, b = bor("ide");
     const texto = b.texto !== undefined ? b.texto : ide.texto;
@@ -210,6 +215,7 @@
         /^\/api\/bienvenida\/logo\//.test(ide.logo || "") ? h("img", { class: "pp-ide-logo", src: ide.logo, alt: "Logo del proyecto" }) : null,
         // La marca que se ha dejado de pedir: se dice y se puede volver a pedir.
         ide.sinSalir ? h("p", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : "Los colores no han salido.", " ",
+          MOTIVOS_MARCA[ide.sinSalirMotivo] ? h("span", {}, MOTIVOS_MARCA[ide.sinSalirMotivo], " ") : null,
           h("button", { class: "btn sm", type: "button", disabled: S.pidiendoMarca ? "" : null, onclick: pedirMarca }, S.pidiendoMarca ? "Pidiendo…" : "Reintentar")) : null,
         imgs.length ? h("div", { class: "pp-ide-grid", role: "list", "aria-label": "Imágenes de referencia" }, ...imgs.map(tarjeta)) : h("p", { class: "pp-nota" }, "Sin imágenes de referencia todavía."),
         botones),

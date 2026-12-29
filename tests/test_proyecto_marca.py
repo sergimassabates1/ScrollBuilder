@@ -806,3 +806,227 @@ def test_un_propuesto_mal_formado_es_un_400(casa: Path, propuesto: object) -> No
         headers=equipo.csrf,
     )
     assert r.status_code == 400 and "propuesto" in r.text, (r.status_code, r.text)
+
+
+# --- lo que puede quedar en vuelo al crear ------------------------------------------------------
+#
+# Pieza (colores, logo y objetivos propuestos), primera marca u «Otra marca» y qué pasa después.
+# Los propuestos llegan con los colores: si no estaban al crear, nadie los aceptó.
+
+LOGO_1, LOGO_2 = svg("#ffffff"), svg("#00ff00")
+SUYOS = ["#0000aa", "#000011", "#eeeeff"]
+DICHO = "publicar cada lunes"
+EN_VUELO = {"colores": "colores", "logo": "logo", "objetivos": "colores"}
+
+
+def _ficha(colores: list[str]) -> str:
+    return leido(nombre="Faro", idea="Un boletín", objetivos=[DICHO], colores=colores)
+
+
+def _scope(equipo: Equipo) -> dict[str, Any]:
+    doc = equipo.store.get("scopes", "faro")
+    assert doc
+    return doc["data"].get("identidad") or {}
+
+
+def _metas(equipo: Equipo) -> list[str]:
+    return sorted(g["data"]["title"] for g in equipo.store.list(objetivos.COLECCION))
+
+
+def _pieza_marca(equipo: Equipo) -> dict[str, Any] | None:
+    doc = equipo.store.get("bienvenida", "faro")
+    piezas = doc["data"].get("piezas", []) if doc else []
+    return next((p["marca"] for p in piezas if p["tipo"] == "marca"), None)
+
+
+def _cambiar_despues(equipo: Equipo, pieza: str) -> None:
+    """La persona cambia esa pieza con el proyecto ya creado."""
+    if pieza == "logo":
+        suyo = analisis.Logo(svg("#123456").encode(), ".svg", "")
+        Bienvenida(equipo.store, equipo.cfg, None)._guardar_logo("faro", suyo)
+    elif pieza == "colores":
+        doc = equipo.store.get("scopes", "faro")
+        assert doc
+        identidad = {**_scope(equipo), "colores": SUYOS, "texto": "lo mío"}
+        equipo.store.update("scopes", "faro", {"identidad": identidad}, doc["version"])
+    else:
+        for meta in equipo.store.list(objetivos.COLECCION):
+            cambio = {"title": f"{meta['data']['title']}, lo mío"}
+            equipo.store.update(objetivos.COLECCION, meta["id"], cambio, meta["version"])
+
+
+@pytest.mark.parametrize("suceso", ["llega", "falla", "reinicio", "cambiado"])
+@pytest.mark.parametrize("vez", ["primera", "otra"])
+@pytest.mark.parametrize("pieza", ["colores", "logo", "objetivos"])
+def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso: str) -> None:
+    # Sin colores en lo contado, la primera marca los pone; con ellos, ya se ven.
+    sin_colores = pieza == "colores" and vez == "primera"
+    equipo, motor, modelo = _motor(casa, Pintor(_ficha([] if sin_colores else COLORES)))
+    otro_motor, otro_modelo = motor, modelo
+
+    async def ir() -> list[str]:
+        nonlocal otro_motor, otro_modelo
+        bid = await _listo(motor)
+        espera = EN_VUELO[pieza]
+        if vez == "otra":
+            motor.marca(bid, "crear")
+            await motor.esperar_marca()
+            modelo.colores = [marca_dicha(OTROS, ("Elegir un tema",))]
+            modelo.logos = [LOGO_2]
+        if suceso == "falla":
+            modelo.colores = ["x"] * 2 if espera == "colores" else modelo.colores
+            modelo.logos = ["x"] * 2 if espera == "logo" else modelo.logos
+        modelo.parar(espera)
+        if vez == "otra":
+            motor.marca(bid, "otra", motor.leer()["marca"]["id"])  # type: ignore[index]
+        else:
+            motor.marca(bid, "crear")
+        if espera == "logo":
+            await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        else:
+            await asyncio.sleep(0.05)
+        # Solo se puede aceptar una propuesta que ya estaba.
+        aceptados = [p for p in motor.leer()["propuestos"]][:1]  # type: ignore[index]
+        for p in aceptados:
+            motor.cambiar({"propuesto": {"id": p["id"], "aceptado": True}})
+        motor.marca(bid, "seguir")
+        hecho = await asyncio.to_thread(motor.crear, False, bid)
+        assert hecho["faltan"] == []
+        metas = sorted([DICHO, *(p["texto"] for p in aceptados)])
+        assert _metas(equipo) == metas
+        if suceso == "reinicio":
+            for t in list(motor._haciendo):
+                t.cancel()
+            await motor.esperar_marca()
+            otro_modelo = Pintor()
+            otro_modelo.colores = [marca_dicha(OTROS, ("Otra cosa",))]
+            otro_modelo.logos = [LOGO_2 if vez == "otra" else LOGO_1]
+            otro_motor = Borrador(equipo.store, equipo.cfg, otro_modelo, equipo.ruta)
+            otro_motor.pendientes()
+            await otro_motor.esperar_marca()
+            return metas
+        if suceso == "cambiado":
+            _cambiar_despues(equipo, pieza)
+            metas = _metas(equipo)
+        antes = (_scope(equipo).get("colores"), _puesto_o_nada(equipo))
+        modelo.soltar(espera)
+        await motor.esperar_marca()
+        if suceso == "falla":
+            # Lo que no sale deja lo de antes, y el logo no se pide con colores rechazados.
+            assert (_scope(equipo).get("colores"), _puesto_o_nada(equipo)) == antes
+            modelo.colores = [marca_dicha(OTROS, ("Otra cosa",))]
+            modelo.logos = [LOGO_2 if vez == "otra" else LOGO_1]
+            motor.pendientes()
+            await motor.esperar_marca()
+        return metas
+
+    metas = asyncio.run(ir())
+    primera_marca = OTROS if sin_colores else COLORES
+    colores = OTROS if vez == "otra" or sin_colores else primera_marca
+    logo = LOGO_2 if vez == "otra" else LOGO_1
+    if suceso == "cambiado" and pieza == "colores":
+        colores = SUYOS
+        assert _scope(equipo)["texto"] == "lo mío"
+    else:
+        assert _scope(equipo)["texto"] == marca.texto_identidad(colores, "Inter")
+    if suceso == "cambiado" and pieza == "logo":
+        logo = svg("#123456")
+    assert _scope(equipo)["colores"] == colores
+    # El que puso la persona está tal cual; el dibujado pasa por `limpiar`.
+    suyo = suceso == "cambiado" and pieza == "logo"
+    assert _puesto_o_nada(equipo) == (logo if suyo else logo_dibujado.limpiar(logo).decode())
+    # La propuesta de la bienvenida dice lo mismo (con los colores de la persona, no se toca).
+    ficha = _pieza_marca(equipo)
+    assert ficha
+    if not (suceso == "cambiado" and pieza == "colores"):
+        assert ficha["colores"] == colores
+    # Los objetivos son los dichos y los aceptados: lo que llega tarde no añade ninguno.
+    assert _metas(equipo) == metas
+    pedidos = [(p, t) for p, t, _ in otro_modelo.pedidos]
+    if suceso in ("falla", "reinicio") and EN_VUELO[pieza] == "colores":
+        ultimo = [t for p, t in pedidos if p == "colores"][-1]
+        assert ("ya no quiere: " + ", ".join(COLORES) in ultimo) == (vez == "otra")
+    # El logo se pide siempre con los colores que se quedan, salvo si ya iba antes que el cambio.
+    dibujados = [t for p, t in pedidos if p == "logo"]
+    if EN_VUELO[pieza] == "colores" and suceso != "cambiado" and dibujados:
+        assert colores[0] in dibujados[-1]
+    doc = next(d for d in equipo.store.list("proyecto_nuevo") if d["id"].startswith("creado-"))
+    a_deber = doc["data"]["marca"]
+    assert not (a_deber["esperaLogo"] or a_deber["esperaColores"] or a_deber.get("sinGuardar"))
+    assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
+
+
+def _puesto_o_nada(equipo: Equipo) -> str | None:
+    ruta = Bienvenida(equipo.store, equipo.cfg, None).logo("faro")
+    return ruta.read_text() if ruta else None
+
+
+@pytest.mark.parametrize("identidad", [True, False])
+def test_los_colores_tardios_no_pisan_una_marca_aceptada_en_la_bienvenida(
+    casa: Path, identidad: bool
+) -> None:
+    equipo, motor, modelo = _motor(casa, Pintor(_ficha([])))
+    modelo.parar("colores")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await asyncio.sleep(0.05)
+        await asyncio.to_thread(motor.crear, False, bid)
+        if identidad:
+            _cambiar_despues(equipo, "colores")
+        ficha = {"nombre": "Faro", "colores": SUYOS, "fuentes": ["Lora"], "origen": "propuesta"}
+        pieza = {"id": "pz-1", "tipo": "marca", "estado": "aceptada", "marca": ficha}
+        doc = equipo.store.get("bienvenida", "faro")
+        datos = {**(doc["data"] if doc else {"scope": "faro"}), "piezas": [pieza]}
+        equipo.store.set("bienvenida", "faro", datos, doc["version"] if doc else None)
+        modelo.soltar("colores")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    ficha = _pieza_marca(equipo)
+    assert ficha and (ficha["colores"], ficha["fuentes"]) == (SUYOS, ["Lora"])
+    assert ficha["logo"]  # el logo, que no tenía, sí llega
+    assert _scope(equipo).get("colores") == (SUYOS if identidad else None)
+    assert SUYOS[0] in next(t for p, t, _ in modelo.pedidos if p == "logo")
+
+
+@pytest.mark.parametrize(
+    ("error", "motivo"),
+    [("Not logged in · Please run /login", "sin_sesion"), (None, "no_valido")],
+)
+def test_reintentar_que_vuelve_a_fallar_se_sigue_diciendo(
+    casa: Path, error: str | None, motivo: str
+) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.logos = [None]
+
+    async def ir() -> None:
+        await _creado_sin_logo(motor, modelo)
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        modelo.logos = ["x"] * (marca.RETOMAR_MAX * marca.INTENTOS)
+        for _ in range(marca.RETOMAR_MAX):
+            motor.pendientes()
+            await motor.esperar_marca()
+        de_siempre = modelo.resumir
+        if error:
+
+            async def caido(*_: Any, medida: dict[str, Any], **__: Any) -> None:
+                medida["error"] = error
+
+            modelo.resumir = caido  # type: ignore[method-assign,assignment]
+        else:
+            modelo.logos = ["x"] * marca.INTENTOS
+        await motor.reintentar_pendiente("faro")
+        identidad = equipo.ver("faro")["identidad"]
+        assert (identidad["sinSalir"], identidad["sinSalirMotivo"]) == ("logo", motivo)
+        modelo.resumir = de_siempre  # type: ignore[method-assign]
+        modelo.logos = [LOGO_1]
+        await motor.reintentar_pendiente("faro")  # lo que se ve se puede volver a pedir
+        motor.pendientes()
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    assert equipo.ver("faro")["identidad"]["sinSalir"] is None
+    assert _puesto_o_nada(equipo)

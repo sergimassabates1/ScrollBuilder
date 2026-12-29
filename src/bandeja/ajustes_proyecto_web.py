@@ -167,10 +167,12 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
             {"id": im["id"], "pie": im.get("pie", ""), "nombre": nombre, "falta": falta}
         )
     del_repo, recortado = _design_md(nucleo.cfg, sid)
+    sin_salir = marca.sin_salir(nucleo.store, sid)
     return {
         "texto": str(x.get("texto") or ""),
         "logo": bienvenida.url_logo_aceptado(nucleo.store, nucleo.cfg, sid),
-        "sinSalir": marca.sin_salir(nucleo.store, sid),
+        "sinSalir": sin_salir[0] if sin_salir else None,
+        "sinSalirMotivo": sin_salir[1] if sin_salir else None,
         "imagenes": imagenes,
         "delRepo": del_repo,
         "delRepoRecortado": recortado,

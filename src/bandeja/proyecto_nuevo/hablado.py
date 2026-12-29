@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
-from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
+from bandeja.proyecto_nuevo.marca import Marca, a_deber, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
@@ -646,7 +646,7 @@ class Borrador(Marca):
             }
             # Antes de cerrar el borrador: para repetir «Crear» y para reintentar lo que faltó.
             self._apuntar_hecho(d["id"], {**datos, "respuesta": respuesta})
-            if "marca" not in faltan and not _a_deber(datos["marca"]):
+            if "marca" not in faltan and not a_deber(datos["marca"]):
                 self._borrar_logos(d["id"])
             self._cerrar()
         return respuesta
@@ -659,6 +659,12 @@ class Borrador(Marca):
                 raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
             self._sigue_ahi(doc)
             datos = doc["data"]
+            # Lo que llegó tarde se guarda por su camino, que respeta lo que la persona ha puesto.
+            if (datos.get("marca") or {}).get("sinGuardar"):
+                self._guardar_tarde(str(borrador))
+                doc = self._hecho_de(borrador)
+                assert doc
+                datos = doc["data"]
             respuesta = dict(datos["respuesta"])
             respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
                 respuesta["id"], respuesta["name"], respuesta["faltan"], datos
@@ -666,7 +672,7 @@ class Borrador(Marca):
             if "marca" not in respuesta["faltan"] and datos.get("marca"):
                 datos = {**datos, "marca": {**datos["marca"], "sinGuardar": False}}
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
-            if "marca" not in respuesta["faltan"] and not _a_deber(datos.get("marca")):
+            if "marca" not in respuesta["faltan"] and not a_deber(datos.get("marca")):
                 self._borrar_logos(str(borrador))
         return {**respuesta, "creado": False}
 
@@ -746,11 +752,6 @@ class Borrador(Marca):
 def _corta(ruta: str | None) -> str | None:
     """La ruta como se lee: desde `~` si está en la carpeta personal."""
     return proyectos.corta(Path(ruta), Path("~").expanduser()) if ruta else None
-
-
-def _a_deber(marca: Mapping[str, Any] | None) -> bool:
-    """Si aún se espera algo para el proyecto: su logo sigue haciendo falta."""
-    return bool(marca and (marca.get("esperaLogo") or marca.get("esperaColores")))
 
 
 def _colores(d: Mapping[str, Any]) -> list[str]:
