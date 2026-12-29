@@ -147,7 +147,10 @@ Toda la app tiene que verse premium: limpia, con aire y de una sola pieza. Estas
   - **Algo contado sin leer:** se enseña el texto, con «Reintentar» abajo y «Crear sin esto» encima; «Crear proyecto» no sale hasta resolverlo.
   - **Pulsables:** 44 px como mínimo, también en pantallas bajas. Un objetivo ocupa dos líneas si sobra sitio y una si no.
   - La pantalla cabe sin desplazar; si algo no cabe se desplaza el contenido, nunca la caja ni el botón. Con `prefers-reduced-motion`, sin giro ni fundidos.
-  - La **lista de estado de la espera** (paso 3) llega con la creación de la marca.
+  - **Botón de la marca:** con nombre e idea, el principal es «Crear logo y marca» («Crear icono» en lo personal); «Crear sin logo» va en su misma fila como texto, para no quitar alto.
+  - **Lista de estado de la espera (`.pn-piezas`):** una tarjeta de 1 px y radio 16 por pieza, con giro, ✓ en `--accent` o «!» en `--peligro-texto` y el motivo debajo. Debajo, «Unos N segundos» con lo medido, nunca una barra. A los 45 s sale «Seguir»; si algo falló, el principal lo reintenta y debajo se puede seguir sin ello. Encima, el boceto (círculo discontinuo).
+  - **Logo (`.pn-logo`):** siempre una imagen. 120 px en la espera y 64 junto al nombre al final (88 y 48 en pantallas bajas). Se destapa al llegar (600 ms); con `prefers-reduced-motion` aparece sin más.
+  - **Objetivos del final (`.pn-objetivos`):** una fila por objetivo. Los propuestos dicen «Propuesto», llevan borde discontinuo hasta que se aceptan con «+» y se descartan con ✕; se leen enteros. «Otra marca» es un enlace subrayado.
 ## 6. Movimiento
 Mínimo y funcional: transiciones de 150-240 ms, sin rebote. **Excepción declarada:** la salida de un post del Feed (§5, «El Feed») encadena dos tramos de 200 ms, unos 400 ms en total. Respeta `prefers-reduced-motion`. El pulso y el «emerger» solo viven en las pocas piezas donde ya están (onda al enviar en el chat y el Mazo de cartas: ver «Estilo del Feed» en el §5) y no se extienden a otras vistas sin cambiar este fichero.
 
@@ -169,6 +172,7 @@ Estilo de la portada de la web: tinta `#111214` sobre papel `#f4f3f0`, y negro `
 Las vistas que nacieron antes de esta base pueden usar lenguajes propios (tipografías propias, colores fijos de gráficos, mono y bordes duros). Ninguna es un fallo: se realinean vista a vista, una por PR y con captura antes y después, y no se imitan en una vista nueva. 
 
 ## Historial
+- 2026-12-29 · «Proyecto nuevo»: botón de la marca, lista de estado de la espera, logo y objetivos del final (brief de crear un proyecto hablando, pasos 2 a 4; vía a del §8).
 - 2026-12-28 · Piezas de lanzamiento (§8b): fuera el estilo «garabato» y la lechuga; pasan al estilo de la portada nueva (pedido por el dueño, vía a del §8).
 - 2026-12-28 · Componente «Proyecto creado» en el chat (crear un proyecto desde cualquier chat; vía b del §8, sin tocar lo existente).
 - 2026-12-28 · Componente «Barra de proyectos» sobre la caja del chat (concepto de crear un proyecto hablando, vía a del §8).

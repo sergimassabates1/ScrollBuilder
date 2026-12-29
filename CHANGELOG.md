@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Tu proyecto nuevo nace con logo y colores.** Después de contarlo, «Crear logo y marca» («Crear icono» si es algo personal) dibuja el logo, pone la letra y te propone hasta dos objetivos, que solo cuentan si los aceptas. «Otra marca» hace otra, y también puedes crear sin logo. Al crear, quedan en Ajustes › «Por proyecto». Gasta de tu suscripción.
 - **Puedes crear un proyecto contándolo.** «+», sobre la caja del chat, pregunta solo qué quieres crear: hablando o escribiendo salen el nombre, tres colores, de qué va y tus objetivos, que corriges tocando. No inventa lo que no dices, y no se crea nada hasta que pulsas «Crear proyecto».
 - **Pídele a Claude que quite o recupere un proyecto desde un chat:** «quita el proyecto Club de Lectura» o «recupéralo». Siempre sale una tarjeta que dice cuál es y su carpeta, y no se hace nada hasta que pulsas **Quitar proyecto** o **Recuperar proyecto**. No borra su carpeta, sus chats ni sus tareas. El de la propia conversación se quita desde otro chat o en Ajustes › «Por proyecto».
 - **Las imágenes se ven a pantalla completa de verdad.** Sin barra arriba: una captura de móvil ocupa toda la pantalla. La ✕ flota encima, translúcida, y se va sola; vuelve al tocar o al mover el ratón. En el ordenador, un clic fuera de la imagen la cierra. El título, la nota, «Comentar» y «Abrir aparte» están en «⋯»; una foto tuya del chat lleva solo la ✕. Si se pide tu valoración, los pulgares flotan arriba.

@@ -1,6 +1,6 @@
 "use strict";
-// Crear un proyecto hablando (docs/diseno/proyecto-nuevo-brief.md, pasos 1 y 2): una pregunta, lo que se cuenta se
-// vuelve nombre, colores y datos, y «Crear proyecto». El borrador es del servidor (`/api/proyecto-nuevo`), así que
+// Crear un proyecto hablando (docs/diseno/proyecto-nuevo-brief.md): una pregunta, lo que se cuenta se vuelve nombre,
+// colores y datos, «Crear logo y marca», la espera con el estado de cada pieza y «Crear proyecto». El borrador es del servidor (`/api/proyecto-nuevo`), así que
 // recargar no pierde nada. Todo lo que viene de la persona o del modelo se pinta con textContent.
 (function () {
   const { api, h, poner } = window.SBN;
@@ -26,12 +26,30 @@
     interrumpido: "Se interrumpió al reiniciar. Lo que has contado está guardado.",
   };
 
+  // Por qué no salió una pieza de la marca.
+  const FALLOS_MARCA = {
+    sin_cupo: "Claude no tiene cupo ahora.",
+    sin_sesion: "Claude Code no tiene la sesión iniciada en tu ordenador. Ejecuta `claude auth login` y reintenta.",
+    no_responde: "Claude no ha contestado.",
+    no_valido: "Lo que ha contestado Claude no me vale.",
+    interrumpido: "Se interrumpió al reiniciar.",
+  };
+  const haciendo = (m) => !!m && m.piezas.some((x) => x.estado === "haciendo");
+  const falladas = (m) => (m ? m.piezas.filter((x) => x.estado === "fallo") : []);
+  const paso = (b) => (!b || !b.leido ? 1 : !b.marca ? 2 : !b.marca.seguida && (haciendo(b.marca) || falladas(b.marca).length) ? 3 : 4);
+  const personal = () => V.b.ficha.tipo === "personal";
+  // Cómo se llama cada pieza. Una tercera línea se suma aquí y en el servidor.
+  function nombrePieza(id) {
+    if (id === /*id*/"logo") return personal() ? /*tr*/"Icono" : /*tr*/"Logo";
+    return personal() ? /*tr*/"Color y letra" : /*tr*/"Colores y letra";
+  }
+
   // --- entrar y salir --------------------------------------------------------------------------
 
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -66,14 +84,15 @@
   const reanudar = () => { if (leerLocal(ABIERTA)) abrir(); };
 
   async function cargar() {
-    const mia = V;
+    const mia = V, rev = V.rev;
     try {
       const r = await pedir("/api/proyecto-nuevo");
       if (V !== mia) return;
+      if (rev !== V.rev) return vigilar(); // mientras tanto se cambió algo: esto ya es viejo
       V.b = r.borrador;
       V.proyectos = r.proyectos;
       V.cargado = true;
-      V.error = "";
+      if (V.error === SIN_RED) V.error = "";
       const creando = leerLocal(CREANDO);
       if (creando && r.borrador && r.borrador.id !== creando) guardarLocal(CREANDO, "");
       // Sin borrador y con un «Crear» sin respuesta (se recargó): se lleva a lo creado.
@@ -91,11 +110,11 @@
     vigilar();
   }
 
-  // Mientras Claude lee (o el PC no contesta) se vuelve a preguntar.
+  // Mientras Claude lee o dibuja (o el PC no contesta) se vuelve a preguntar.
   function vigilar() {
     if (!V) return;
     clearTimeout(V.reloj);
-    if (!V.cargado || (V.b && V.b.estado === "pensando")) V.reloj = setTimeout(cargar, V.cargado ? CONSULTA_MS : CONSULTA_MS * 4);
+    if (!V.cargado || (V.b && (V.b.estado === "pensando" || haciendo(V.b.marca)))) V.reloj = setTimeout(cargar, V.cargado ? CONSULTA_MS : CONSULTA_MS * 4);
   }
 
   // --- lo que se hace --------------------------------------------------------------------------
@@ -113,6 +132,7 @@
       if (V !== mia) return;
       ta.value = "";
       guardarLocal(ESCRITO, "");
+      V.rev += 1;
       V.b = r.borrador;
       V.error = "";
       V.compositor.ajustar();
@@ -139,6 +159,7 @@
     try {
       const r = await pedir(ruta, cuerpo);
       if (V !== mia) return false;
+      V.rev += 1;
       V.b = r.borrador;
       V.error = "";
     } catch (e) {
@@ -159,23 +180,42 @@
     return V.cambios;
   };
 
-  async function crear(sinLoPendiente) {
+  // Antes de crear (la marca o el proyecto): lo que se está corrigiendo y lo escrito cuentan. Con `false`, no se
+  // sigue: un cambio no entró o había algo sin enviar, que se envía y se ve primero.
+  async function alDia() {
     const mia = V, { ta, voz } = V.compositor;
-    if (V.ocupado) return;
-    if (V.editando && document.activeElement) document.activeElement.blur(); // lo que se está corrigiendo cuenta
+    if (V.ocupado) return false;
+    if (V.editando && document.activeElement) document.activeElement.blur();
     V.ocupado = /*id*/"crear";
     V.error = "";
     pintar();
     const fallos = V.fallos;
     await V.cambios;
-    if (V !== mia) return;
-    // Si un cambio no entró, no se crea con lo de antes. Lo escrito sin enviar se envía, y se ve antes de crear.
+    if (V !== mia) return false;
     if (V.fallos !== fallos || voz.activo() || ta.value.trim()) {
       V.ocupado = "";
       if (V.fallos === fallos) await enviar();
       else pintar();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  // «Crear logo y marca», «Otra marca», reintentar y seguir. Todo va con el borrador (y la marca) que se ve.
+  const marcar = (accionMarca) => accion("/api/proyecto-nuevo/marca", { borrador: V.b.id, accion: accionMarca, marca: V.b.marca ? V.b.marca.id : null });
+
+  async function crearMarca() {
+    const mia = V;
+    if (!(await alDia())) return;
+    await marcar(/*id*/"crear");
+    if (V !== mia) return;
+    V.ocupado = "";
+    pintar();
+  }
+
+  async function crear(sinLoPendiente) {
+    const mia = V;
+    if (!(await alDia())) return;
     const borrador = V.b && V.b.id;
     guardarLocal(CREANDO, borrador);
     let r;
@@ -237,7 +277,12 @@
       if (V !== mia) return;
       V.ocupado = "";
       V.error = motivoDe(e);
-      pintar();
+      if (e.status === 409) { // ya se ha quitado: no queda nada que completar
+        guardarLocal(CREANDO, "");
+        V.hecho = null;
+        await cargar();
+      }
+      if (V === mia) pintar();
     }
   }
 
@@ -254,7 +299,7 @@
 
   function creadoAMedias() {
     const r = V.hecho;
-    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : /*tr*/"los colores")).join(", ");
+    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : x === /*id*/"marca" ? /*tr*/"la marca" : /*tr*/"los colores")).join(", ");
     return [
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, /*tr*/`«${r.name}» ya está creado`),
       h("p", { class: "pn-error", role: "alert" }, /*tr*/`No se han podido guardar: ${que}.`),
@@ -376,6 +421,80 @@
     }));
   }
 
+  // El logo, siempre como imagen. Se dibuja al aparecer; repintar no lo vuelve a pedir ni a dibujar.
+  function logo() {
+    const url = V.b.marca && V.b.marca.logo;
+    if (!url) return h("div", { class: `pn-logo pn-boceto${haciendo(V.b.marca) ? " pn-vivo" : ""}`, "aria-hidden": "true" });
+    if (!V.logo || V.logo.dataset.v !== url) {
+      V.logo = h("img", { class: "pn-logo pn-dibuja", src: url, alt: personal() ? "Icono del proyecto" : "Logo del proyecto", "data-v": url });
+      V.logo.addEventListener("animationend", (ev) => ev.target.classList.remove("pn-dibuja"));
+    }
+    return V.logo;
+  }
+
+  // Paso 3: el estado real de cada pieza, sin barras inventadas.
+  function creando() {
+    const m = V.b.marca, tarda = haciendo(m) && m.seguirEn <= 0;
+    const linea = (x) => h("li", { class: "pn-pieza", "data-pieza": x.id, "data-estado": x.estado },
+      h("span", { class: x.estado === /*id*/"haciendo" ? "pn-giro" : `pn-marca-estado pn-${x.estado}`, "aria-hidden": "true" }, x.estado === /*id*/"listo" ? "✓" : x.estado === /*id*/"fallo" ? "!" : ""),
+      h("span", {}, nombrePieza(x.id), x.estado === /*id*/"fallo" ? h("small", {}, FALLOS_MARCA[x.motivo] || FALLOS_MARCA.no_responde) : null),
+      h("span", { class: "pn-solo-lector" }, x.estado === /*id*/"listo" ? /*tr*/"terminado" : x.estado === /*id*/"fallo" ? /*tr*/"no ha salido" : /*tr*/"en marcha"));
+    return [
+      logo(),
+      h("h1", { class: "pn-pregunta", tabindex: "-1" }, m.otra ? "Creando otra marca" : "Creando tu marca"),
+      h("ul", { class: "pn-piezas", "aria-live": "polite" }, ...m.piezas.map(linea)),
+      !haciendo(m) ? null : h("p", { class: "pn-nota pn-tiempo", role: "status" }, tarda ? "Está tardando más de lo normal. Puedes seguir: lo que falte llega después." : /*tr*/`Unos ${m.segundos} segundos`),
+    ];
+  }
+
+  // Los objetivos del paso 4: los dichos, con sus palabras, y los propuestos, que solo cuentan si se aceptan.
+  function objetivos() {
+    const f = V.b.ficha, dichos = V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA);
+    if (!f.objetivos.length && !V.b.propuestos.length) return null;
+    const fila = (dentro, rotulo, alQuitar, datos, clase) => h("li", { class: `pn-objetivo${clase}` }, ...dentro,
+      h("button", { class: "pn-quitar", type: "button", "aria-label": rotulo, "data-f": datos, onclick: alQuitar }, "✕"));
+    return h("ul", { class: "pn-objetivos", "aria-label": "Objetivos" },
+      ...dichos.map((o, i) => fila([h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
+        /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`, "")),
+      f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("li", {}, masObjetivos()) : null,
+      ...V.b.propuestos.map((x) => fila([
+        h("button", { class: "pn-propuesto", type: "button", "aria-pressed": String(x.aceptado), "data-f": `propuesto-${x.id}`,
+          onclick: () => cambiar({ propuesto: { id: x.id, aceptado: !x.aceptado } }) },
+          h("small", {}, x.aceptado ? "Propuesto · añadido" : "Propuesto"), h("span", { class: "pn-t" }, x.texto),
+          h("span", { class: "pn-mas-menos", "aria-hidden": "true" }, x.aceptado ? "✓" : "+"))],
+        /*tr*/`Descartar la propuesta «${x.texto}»`, () => cambiar({ propuesto: { id: x.id, aceptado: null } }), `descartar-${x.id}`, x.aceptado ? "" : " pn-sin-aceptar")));
+  }
+
+  const masObjetivos = () => h("button", { class: "chip pn-pildora pn-mas", type: "button", "aria-expanded": String(V.todos), "data-f": /*id*/"mas",
+    onclick: () => { V.todos = !V.todos; pintar(); if (V.todos) aLaVista(); } }, V.todos ? "Menos" : /*tr*/`${V.b.ficha.objetivos.length - OBJETIVOS_A_LA_VISTA} más`);
+
+  // Lo que falta de la marca en el paso 4: se dice, y si falló se puede volver a pedir.
+  function loQueFalta() {
+    const m = V.b.marca;
+    if (haciendo(m)) {
+      return [giro(!m.logo ? (personal() ? "El icono llega en cuanto esté. Si creas ya, se guarda en el proyecto."
+        : "El logo llega en cuanto esté. Si creas ya, se guarda en el proyecto.") : "Sigue en marcha lo que faltaba.")];
+    }
+    return falladas(m).map((x) => h("p", { class: "pn-error", role: "status" },
+      x.id !== /*id*/"logo" ? "No me ha salido la letra." : m.logo ? "No me ha salido otro; se queda el de antes."
+        : personal() ? "No me ha salido el icono." : "No me ha salido el logo.",
+      " ", h("button", { class: "pn-enlace", type: "button", "data-f": `otra-vez-${x.id}`, onclick: () => marcar(/*id*/"reintentar") }, "Reintentar")));
+  }
+
+  // Paso 4: el logo, los colores, los objetivos y «Otra marca».
+  const marcaHecha = () => [
+    h("div", { class: "pn-firma" }, logo(), editable(/*id*/"nombre", V.b.ficha.nombre || "", "pn-nombre", "Ponle un nombre")),
+    V.b.ficha.propuesto ? h("p", { class: "pn-nota" }, "Nombre propuesto") : null,
+    muestras(),
+    objetivos(),
+    ...loQueFalta(),
+    V.b.noCaben.length ? h("p", { class: "pn-nota pn-no-caben", role: "status" }, /*tr*/`Caben ${V.b.ficha.objetivos.length} objetivos. No he apuntado: ${V.b.noCaben.join(" · ")}`) : null,
+    h("div", { class: "pn-pildoras" },
+      V.b.ficha.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${V.b.ficha.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir(),
+      h("button", { class: "pn-enlace pn-otra", type: "button", "data-f": /*id*/"otra", disabled: haciendo(V.b.marca), onclick: () => marcar(/*id*/"otra") }, "Otra marca")),
+    ...estado(),
+  ];
+
   // La píldora de un dato de dos valores: se cambia tocándola y, si es un supuesto, lo dice.
   function pildora(campo, textos, otro) {
     const f = V.b.ficha, supuesto = f[`${campo}Supuesto`];
@@ -407,8 +526,7 @@
       ...(V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA)).map((o, i) => quitable(
         h("span", { class: "pn-p-objetivo" }, h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)),
-      f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("button", { class: "chip pn-pildora pn-mas", type: "button", "aria-expanded": String(V.todos), "data-f": /*id*/"mas",
-        onclick: () => { V.todos = !V.todos; pintar(); if (V.todos) aLaVista(); } }, V.todos ? "Menos" : /*tr*/`${f.objetivos.length - OBJETIVOS_A_LA_VISTA} más`) : null,
+      f.objetivos.length > OBJETIVOS_A_LA_VISTA ? masObjetivos() : null,
       f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir());
   }
 
@@ -464,10 +582,28 @@
       carpeta = h("button", { class: "btn pn-elegir", type: "button", "data-f": /*id*/"carpeta", onclick: () => abrirHoja(/*id*/"carpeta") }, "Elegir carpeta");
     }
     const falta = { nombre: "Falta el nombre.", idea: "Falta contar de qué va.", carpeta: "Falta elegir su carpeta." }[b.falta];
-    // SB-623 y SB-627: aquí el botón principal pasa a ser «Crear logo y marca» y «Crear proyecto» va al final.
-    const crearlo = h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"crear", onclick: () => crear(),
-      disabled: !!b.falta || V.ocupado === /*id*/"crear" || !!b.porLeer || b.estado === "pensando" }, V.ocupado === /*id*/"crear" ? "Creando…" : "Crear proyecto");
-    return [carpeta, error, falta ? h("p", { class: "pn-nota", role: "status" }, falta) : null, crearlo];
+    const parado = !!b.falta || V.ocupado === /*id*/"crear" || !!b.porLeer || b.estado === "pensando";
+    const nota = falta ? h("p", { class: "pn-nota", role: "status" }, falta) : null;
+    const principal = (texto, alPulsar) => h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"crear", onclick: alPulsar, disabled: parado },
+      V.ocupado === /*id*/"crear" ? "Creando…" : texto);
+    if (b.marca) return [carpeta, error, nota, principal(/*tr*/"Crear proyecto", () => crear())];
+    // En la misma fila que el principal: no le quita alto a lo contado.
+    return [carpeta, error, nota, h("div", { class: "pn-acciones" },
+      h("button", { class: "pn-enlace pn-sin-logo", type: "button", "data-f": /*id*/"sin-logo", disabled: parado, onclick: () => crear() },
+        personal() ? "Crear sin icono" : "Crear sin logo"),
+      principal(personal() ? /*tr*/"Crear icono" : /*tr*/"Crear logo y marca", crearMarca))];
+  }
+
+  // Paso 3: nada que pulsar mientras va en hora; después, seguir; si algo falló, reintentarlo.
+  function pieEspera() {
+    const m = V.b.marca, mal = falladas(m), error = V.error ? h("p", { class: "pn-error", role: "alert" }, V.error) : null;
+    const seguir = (clase, texto) => h("button", { class: `btn pn-crear ${clase}`, type: "button", "data-f": /*id*/"seguir", onclick: () => marcar(/*id*/"seguir") }, texto);
+    if (haciendo(m)) return [error, m.seguirEn <= 0 ? seguir("pri", /*tr*/"Seguir") : null];
+    const solo = mal.length === 1 ? mal[0].id : "";
+    return [error,
+      h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar-marca", onclick: () => marcar(/*id*/"reintentar") },
+        solo === /*id*/"logo" ? (personal() ? /*tr*/"Reintentar el icono" : /*tr*/"Reintentar el logo") : /*tr*/"Reintentar"),
+      seguir("pn-sin", /*tr*/"Seguir sin ello")];
   }
 
   // Los objetivos ocupan dos líneas si sobra sitio; si la pantalla tendría que desplazarse, una.
@@ -478,27 +614,29 @@
 
   // Al abrir el resto de objetivos, las opciones de la pregunta no se quedan bajo la caja.
   function aLaVista() {
-    const q = V.cuerpo.querySelector(".pn-opciones") || V.cuerpo.querySelector(".pn-siguiente");
+    const q = V.cuerpo.querySelector(".pn-opciones") || V.cuerpo.querySelector(".pn-siguiente") || V.cuerpo.querySelector(".pn-mas");
     if (q) q.scrollIntoView({ block: "nearest" });
   }
 
   function pintar() {
     if (!V) return;
     const b = V.b;
-    const firma = JSON.stringify([V.cargado, b, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, V.hecho]);
+    // Lo que queda para poder seguir cambia en cada consulta: solo importa si ya se puede.
+    const visto = b && b.marca ? { ...b, marca: { ...b.marca, seguirEn: b.marca.seguirEn <= 0 } } : b;
+    const firma = JSON.stringify([V.cargado, visto, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, V.hecho]);
     if (V.hoja) { pintarHoja(); return; }
     if (firma === V.firma) return;
     V.firma = firma;
     const activo = document.activeElement, clave = activo && V.nodo.contains(activo) ? activo.getAttribute("data-f") : null;
-    const paso = b && b.leido ? 2 : 1;
-    V.nodo.dataset.paso = String(paso);
+    const en = paso(b);
+    V.nodo.dataset.paso = String(en);
     V.descarte.hidden = !b;
     V.descarte.textContent = V.confirmar ? "¿Descartar? Sí" : "Descartar";
     if (!V.editando || !V.cuerpo.querySelector(".pn-editar")) {
-      poner(V.cuerpo, h("div", { class: "pn-dentro" }, ...(V.hecho ? creadoAMedias() : !V.cargado && !V.error ? [giro("Cargando…")] : paso === 2 ? marcaEmpezada() : pregunta())));
+      poner(V.cuerpo, h("div", { class: "pn-dentro" }, ...(V.hecho ? creadoAMedias() : !V.cargado && !V.error ? [giro("Cargando…")] : en === 4 ? marcaHecha() : en === 3 ? creando() : en === 2 ? marcaEmpezada() : pregunta())));
     }
     V.compositor.form.hidden = !!V.hecho;
-    poner(V.bajo, ...pie());
+    poner(V.bajo, ...(!V.hecho && en === 3 ? pieEspera() : pie()));
     V.compositor.ajustar();
     const foco = clave && V.nodo.querySelector(`[data-f="${clave}"]`);
     if (foco) foco.focus({ preventScroll: true });

@@ -206,6 +206,8 @@
     return bloque("ide", "Identidad visual", textos.identidadNota,
       h("div", { class: "pp-filas" },
         area, h("div", { class: "pp-ide-pie" }, cuenta),
+        // El logo con el que nació el proyecto: como imagen, nunca como HTML.
+        /^\/api\/bienvenida\/logo\//.test(ide.logo || "") ? h("img", { class: "pp-ide-logo", src: ide.logo, alt: "Logo del proyecto" }) : null,
         imgs.length ? h("div", { class: "pp-ide-grid", role: "list", "aria-label": "Imágenes de referencia" }, ...imgs.map(tarjeta)) : h("p", { class: "pp-nota" }, "Sin imágenes de referencia todavía."),
         botones),
       { guardar: () => guardarBloque("ide", "/identidad", { if_version: d.versiones.scope, cambios: { ...b } }, textos.identidadGuardada) });
