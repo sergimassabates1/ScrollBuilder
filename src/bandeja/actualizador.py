@@ -262,7 +262,15 @@ def ensayar(entorno: Path, config: Path | None, datos: Path, commit: str) -> Non
         raise Fallo(_t("no responde bien (portada {0}, sesión {1})", portada, sin_login))
 
 
+def sabe_ensayar(entorno: Path) -> bool:
+    """Sin el modo de prueba arrancaría de verdad, con planificador y runs, contra la copia."""
+    orden = [str(entorno / "bin" / "python"), "-c", "from bandeja.actualizacion import ENSAYO"]
+    return _run(orden).returncode == 0
+
+
 def probar(nueva: Path, ahora: Path, cfg: Config, config: Path | None, commit: str) -> None:
+    if not sabe_ensayar(nueva):
+        raise Fallo(_t("esa versión no sabe probarse: no se arranca"))
     with tempfile.TemporaryDirectory(prefix="scrollbuilder-ensayo-") as tmp:
         datos = Path(tmp)
         base = datos / "tablero.db"

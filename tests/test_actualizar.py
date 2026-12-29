@@ -225,6 +225,18 @@ def test_el_si_pone_temporizador_y_el_no_lo_deja_como_estaba(
     assert orden.readlink() == Path("/x/.local/share/uv/tools/bandeja/bin/bandeja")
 
 
+def test_una_version_sin_modo_de_prueba_no_se_arranca(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def arrancar(*a: Any) -> None:
+        raise AssertionError("se arrancó")
+
+    monkeypatch.setattr(actualizador, "ensayar", arrancar)
+    cfg = Config.model_validate({"data_dir": str(tmp_path / "datos")})
+    with pytest.raises(actualizador.Fallo):
+        actualizador.probar(tmp_path / "sin-python", tmp_path, cfg, None, SHA)
+
+
 def test_un_websocket_abierto_cuenta_como_ocupada() -> None:
     from starlette.applications import Starlette
     from starlette.routing import WebSocketRoute

@@ -5451,6 +5451,7 @@
  "esa reunión se está grabando: páralo primero": "that meeting is being recorded: stop it first",
  "esa suscripción no existe": "that subscription doesn't exist",
  "esa tarjeta se contesta sola, no junto con otras preguntas": "that card is answered on its own, not together with other questions",
+ "esa versión no sabe probarse: no se arranca": "that version cannot run in test mode: not starting it",
  "escribiendo cambios": "writing changes",
  "ese aviso ya no es la pregunta que espera la conversación": "that notice is no longer the question the conversation is waiting on",
  "ese fichero no es del tipo que dice su nombre": "that file is not the type its name says",
