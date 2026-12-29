@@ -892,7 +892,7 @@ class Herramientas:
         if puesto:  # con el orden de la pantalla: el «N de M» de su montón
             intro = puesto
         motivo = motivo_no_por_voz(c)
-        if c.agrupada:  # la pantalla las junta: por voz solo se cerraría la primera
+        if c.agrupada:  # hay otras de su conversación: por voz solo se cerraría una
             texto = f"{intro}, {corto(t.titulo)}. {i18n.t(GRUPO_EN_PANTALLA)}"
         elif motivo is None:
             texto = plantillas.tarjeta(t, intro, letras=True)
