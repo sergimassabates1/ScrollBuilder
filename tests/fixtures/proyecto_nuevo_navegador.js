@@ -117,6 +117,20 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     console.log(JSON.stringify(out));
     return;
   }
+  if (modo === "sesion") { // dos objetivos y, al contar más, sin sesión en Claude
+    await enviar(es ? "Quiero montar Taller Norte, bicis hechas a mano en el barrio" : "I want to start North Workshop, handmade bikes for the neighbourhood");
+    await p.waitForSelector(".pn-nombre");
+    await enviar(es ? "y que la gente del barrio pueda reservar la revisión por la web sin tener que llamar por teléfono" : "and people in the neighbourhood should be able to book a check-up on the web without having to phone");
+    await p.waitForSelector(".pn-fallo code");
+    const sobra = () => p.locator(".pn-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
+    out.objetivos = await p.locator(".pn-p-objetivo").count();
+    out.sobra = await sobra();
+    out.cabe = await cabe('[data-f="reintentar"]');
+    await foto("2l-sin-sesion-objetivos");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   if (modo === "tope") { // más objetivos de los que caben: se dice
     await enviar("Faro, un boletín con muchas metas");
     await p.waitForSelector(".pn-no-caben");
