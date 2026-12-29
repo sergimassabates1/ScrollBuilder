@@ -40,12 +40,18 @@ URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2"
 )
+# Los pesos del `encoder` van aparte y se mueven los primeros: con él ya en su sitio, están.
+PESOS = "encoder.int8.weights"
 FICHEROS = {
-    "encoder.int8.onnx": "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3",
+    PESOS: "db43529de7127784ec7caddc94e1fe59bedd9571ac27efbd249d6ffb14e9b53d",
+    "encoder.int8.onnx": "8acac1919699fbb0e1d10bb60fd502e41929e3850c739534cbc5a6a451720c22",
     "decoder.int8.onnx": "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922",
     "joiner.int8.onnx": "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2",
     "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
 }
+# El `encoder` de antes del 25-12-2026 llevaba los pesos dentro (~650 MB): quien lo tiene no lo
+# vuelve a bajar. El de ahora, sin ellos, ocupa unos 40 MB.
+ENTERO_MIN = 300_000_000
 DIR_POR_DEFECTO = Path.home() / ".local" / "share" / "bandeja" / "voz" / MODELO
 OCIOSO_S = 10 * 60.0
 HILOS_MAX = 4  # con más apenas va más rápido y se nota en lo demás que esté abierto
@@ -92,7 +98,10 @@ class Descarga:
         self._candado = threading.Lock()
 
     def lista(self) -> bool:
-        return all((self.carpeta / f).is_file() for f in FICHEROS)
+        if not all((self.carpeta / f).is_file() for f in FICHEROS if f != PESOS):
+            return False
+        encoder = self.carpeta / "encoder.int8.onnx"
+        return (self.carpeta / PESOS).is_file() or encoder.stat().st_size >= ENTERO_MIN
 
     def bajando(self) -> bool:
         return self._hilo is not None and self._hilo.is_alive()
@@ -141,7 +150,7 @@ class Descarga:
 
     @staticmethod
     def _sacar(tar: Path, sale: Path) -> None:
-        """Saca solo los cuatro ficheros, por su nombre, y comprueba que son los medidos."""
+        """Saca solo los ficheros de `FICHEROS`, por su nombre, y comprueba que son los medidos."""
         with tarfile.open(tar) as t:
             for m in t:
                 nombre = Path(m.name).name

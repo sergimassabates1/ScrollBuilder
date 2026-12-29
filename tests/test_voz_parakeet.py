@@ -21,6 +21,7 @@ from bandeja.store import Store  # noqa: E402
 
 M = voz.MUESTREO
 FALSOS = {n: n.encode() for n in voz_parakeet.FICHEROS}
+PUBLICADOS = dict(voz_parakeet.FICHEROS)  # antes de que `_huellas` los cambie
 
 
 def _tar(tmp_path: Path, ficheros: dict[str, bytes]) -> str:
@@ -58,6 +59,25 @@ def test_un_modelo_cambiado_no_se_usa_y_se_dice(tmp_path: Path) -> None:
     d.lanzar()
     assert not d.esperar(10) and not d.carpeta.exists()
     assert "tokens.txt no es el esperado" in (d.error or "")
+
+
+def test_las_huellas_son_las_del_paquete_publicado() -> None:
+    """El 25-12-2026 se volvió a publicar el paquete (k2-fsa/sherpa-onnx#4595): otro `encoder` y sus
+    pesos aparte. Con las huellas de antes, nadie que instalara de nuevo podía dictar."""
+    assert PUBLICADOS["encoder.int8.onnx"].startswith("8acac1919699fbb0")
+    assert PUBLICADOS["encoder.int8.weights"].startswith("db43529de7127784")
+    assert next(iter(PUBLICADOS)) == "encoder.int8.weights"  # se mueven antes que el `encoder`
+
+
+def test_quien_ya_tenia_el_modelo_entero_no_lo_vuelve_a_bajar(tmp_path: Path) -> None:
+    d = voz_parakeet.Descarga(tmp_path)
+    for n in voz_parakeet.FICHEROS:
+        if n != voz_parakeet.PESOS:
+            (tmp_path / n).write_bytes(b"x")
+    assert not d.lista()  # al paquete de ahora, sin sus pesos, le falta algo
+    with (tmp_path / "encoder.int8.onnx").open("wb") as f:
+        f.truncate(voz_parakeet.ENTERO_MIN)  # disperso: no ocupa disco
+    assert d.lista()
 
 
 class Reconocedor:
