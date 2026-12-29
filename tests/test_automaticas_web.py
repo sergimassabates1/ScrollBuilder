@@ -247,7 +247,7 @@ def test_encender_desde_en_directo_guarda_todo_o_nada(tmp_path: Path) -> None:
 
 
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
-    """Sin tareas automáticas no sale; encendidas, guarda, dice por qué no llega al mínimo y bajar
+    """Sin tareas automáticas no sale; encendidas, guarda, no avisa si no llega al mínimo y bajar
     cuántas a la vez no tropieza con un mínimo puesto antes."""
     c, csrf = _cliente(tmp_path)
     assert c.get("/api/concurrencia").json() == {}
@@ -255,9 +255,8 @@ def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     c.put("/api/automaticas", json=cuerpo, headers=csrf)
     d = c.get("/api/concurrencia").json()
     assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (0, 0, 3)
-    assert d["estado"] == {"nivel": "ok"}
     d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
-    assert d["estado"]["nivel"] == "bajo_minimo" and d["estado"]["causaTexto"]
+    assert d["ajustes"]["min"] == 2 and "estado" not in d
     assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text
