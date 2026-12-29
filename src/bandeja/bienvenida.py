@@ -762,7 +762,7 @@ class Bienvenida:
 
     # --- la marca, al plugin ----------------------------------------------------------------------
 
-    def _entregar_marca(self, scope: str, marca: dict[str, Any]) -> bool:
+    def _entregar_marca(self, scope: str, marca: dict[str, Any], avisar: bool = False) -> bool:
         """Pasa la marca aceptada a «Lanza tu Marca» como una entrega suya (lo mismo que hace
         `bandeja plugin medio` y `bandeja plugin entregar`), si está instalado y no tiene ya una
         marca con ese nombre: lo que la persona haya tocado allí no se pisa."""
@@ -796,6 +796,8 @@ class Bienvenida:
                     ]
             caja.entregar(PLUGIN_MARCA, json.dumps({"para": para, "marca": ficha}).encode())
         except (plugins.ErrorPlugin, OSError):
+            if avisar:  # quien llama lo apunta como pendiente y lo reintenta
+                raise
             log.warning("la marca no llegó a %s", PLUGIN_MARCA, exc_info=True)
             return False
         return True

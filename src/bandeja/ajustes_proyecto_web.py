@@ -34,7 +34,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import git_proyectos, i18n, proyecto_nuevo
+from bandeja import bienvenida, git_proyectos, i18n, proyecto_nuevo
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.config import Config
 from bandeja.extensiones import AjustesProyecto, Nucleo
@@ -166,8 +166,15 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
             {"id": im["id"], "pie": im.get("pie", ""), "nombre": nombre, "falta": falta}
         )
     del_repo, recortado = _design_md(nucleo.cfg, sid)
+    logo = None
+    # La copia de la bienvenida, que se sirve aislada.
+    if isinstance(x.get("logo"), dict) and bienvenida.Bienvenida(
+        nucleo.store, nucleo.cfg, None
+    ).logo(sid):
+        logo = f"/api/bienvenida/logo/{sid}?v={x['logo'].get('v', '')}"
     return {
         "texto": str(x.get("texto") or ""),
+        "logo": logo,
         "imagenes": imagenes,
         "delRepo": del_repo,
         "delRepoRecortado": recortado,
