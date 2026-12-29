@@ -237,7 +237,7 @@ REGLA_VISUALES = (
     "Lo que el usuario deba ver (demo, captura, imagen, HTML, PDF o vídeo) enséñaselo con "
     f"{MOSTRAR}, no con la ruta: de una web o una demo, una captura; un HTML autocontenido, tal "
     "cual. Un subagente también puede usarla; si no la tiene, pone la ruta en su informe."
-)
+) + " Un proceso de varias pantallas se entrega como `recorrido`, con sus capturas."
 # Solo si hay un proveedor de imágenes (`Extension.proveedores`, capacidad `imagen`).
 REGLA_IMAGINAR = (
     "Antes de construir algo visual, nunca después, enseña una imagen concepto con "

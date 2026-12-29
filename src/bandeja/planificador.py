@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import asesor, automaticas, git_tareas, i18n, limpieza, turno_gpu
+from bandeja import asesor, automaticas, comprobar, git_tareas, i18n, limpieza, turno_gpu
 from bandeja.adjuntos import Adjuntos
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.respaldo import respaldar as respaldar_git
@@ -178,6 +178,14 @@ async def ronda(
             hechos.append("gpu")
     except Exception:
         log.exception("turno de GPU: limpieza fallida")
+    try:  # las comprobaciones en este equipo de los proyectos que la persona encendió
+        fallos = await asyncio.to_thread(comprobar.de(cfg).pasada)
+        push = nucleo.extra.get("push")
+        if push is not None:
+            for aviso in comprobar.avisos(cfg, fallos):
+                await asyncio.to_thread(push.avisar, aviso)
+    except Exception:
+        log.exception("comprobaciones: pasada fallida")
     try:  # las tareas automáticas: apagadas de serie, y nunca si una extensión ya lanza
         if await automaticas.pasada(nucleo, ahora):
             hechos.append("automaticas")

@@ -1,0 +1,17 @@
+{
+  "name": "scrollbuilder-alojamiento",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "local": "node test/local.js",
+    "medir": "node test/medir.js"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}
