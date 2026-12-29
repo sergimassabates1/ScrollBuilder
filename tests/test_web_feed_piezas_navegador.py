@@ -47,7 +47,7 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path, barra: st
     assert res["envia"] == "Enviar y cerrar"
     assert res["desnivel"] <= 2
     assert res["hoja"] <= 1
-    assert res["aparta"] == "Apartada · comentario guardado"
+    assert res["aparta"] == "Deshacer: Apartada · comentario guardado"
     assert (res["guardado"]["voto"], res["guardado"]["comentario"]) == ("dislike", "Falta el menú")
     (valoracion,) = store.query("valoraciones", [])
     assert valoracion["data"]["comentario"] == "Falta el menú"
