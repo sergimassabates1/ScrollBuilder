@@ -67,7 +67,7 @@ def test_se_enciende_llega_la_carta_y_se_cambia_lo_primero(
             extra=[idioma, ancho],
         )
     texto = res.pop("texto")
-    assert res.pop("hueco") >= 8
+    assert res.pop("pie") == {"botones": 4, "enFila": True, "dedo": True}
     assert ("80 %" in texto) or ("80%" in texto), texto
     assert ("Waiting for your answer" if idioma == "en" else "Espera tu respuesta") in texto
     assert res == {
@@ -76,7 +76,12 @@ def test_se_enciende_llega_la_carta_y_se_cambia_lo_primero(
         "estado": 200,
         "habia": True,
         "trasUndo": False,
+        "sigue": 1,
+        "votada": "true",
     }
+    (voto,) = [d["data"] for d in store.list("valoraciones")]
+    assert (voto["voto"], voto["comentario"]) == ("dislike", "Sobra la suscripción")
+    assert (voto["clase"], voto["que"]["tipo"]) == ("rumbo", "carta")
     orden = "1. Arreglar el pago (Tienda online)\n2. Fotos (Tienda online)"
     revisar = "Reviews first" if idioma == "en" else "Primero, revisar"
     entran = "Starting, in order" if idioma == "en" else "Entran, en orden"
