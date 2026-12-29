@@ -49,3 +49,26 @@ def test_titulo_icono_y_ajustes(tmp_path: Path) -> None:
     assert res["barra"] == "2"  # la barra dice lo mismo que el título
     assert "Instalar la app" in res["ajustes"]
     assert res["instalada"] and res["botonFuera"]
+
+
+def test_vienen_encendidos_y_se_pueden_apagar(tmp_path: Path) -> None:
+    """Si hubiera que ir a Ajustes, casi nadie los encendería; y si al recargar volvieran solos,
+    apagarlos no serviría."""
+    store = Store(tmp_path / "t.db")
+    hace = (datetime.now(UTC) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pregunta = {"to": "yo", "text": "¿Azul o verde?", "options": ["Azul", "Verde"], "at": hace}
+    tarea = {"scope": "demo", "status": "blocked-question", "title": "Color"}
+    store.set("tasks", "PRJ-1", {**tarea, "question": pregunta}, None)
+    cfg = config(tmp_path)
+    registro = Registro([extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
+        res = guion("avisos_encendidos_navegador.js", url, carpeta_capturas(tmp_path))
+
+    assert res["errores"] == []
+    assert res["alCargar"] == []  # sin un toque, el navegador no deja pedirlo
+    assert res["primerToque"] == ["permiso", "suscribir", "probar"]
+    assert res["encendido"] == "true"
+    assert res["apagar"] == ["baja", "quitada", "false"]
+    assert res["recargado"] == ["false"]  # apagados siguen apagados, sin volver a preguntar
+    assert res["otraVez"] == "true"
+    assert res["sinContestar"] == ["permiso", "false"]  # se pregunta una vez, no en cada toque
