@@ -1603,6 +1603,7 @@
  "El máximo": "The maximum",
  "El mínimo": "The minimum",
  "El mínimo ({0}) no puede pasar de la media ({1})": "The minimum ({0}) can't be above the average ({1})",
+ "El mínimo ({0}) no puede pasar del máximo ({1})": "The minimum ({0}) can't be above the maximum ({1})",
  "El móvil ha callado el micrófono (¿una llamada u otra app?). Vuelve aquí para seguir.": "The phone muted the microphone (a call or another app?). Come back here to continue.",
  "El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar.": "The folder name isn't valid text. Rename it and try again.",
  "El número que conviene bajar: tokens ponderados gastados por cada tarea cerrada a la primera.": "The number worth lowering: weighted tokens spent for each task closed first time.",

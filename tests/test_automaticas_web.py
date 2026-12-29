@@ -255,6 +255,9 @@ def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
     assert d["ajustes"]["min"] == 2 and "estado" not in d
     assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
+    # El motivo habla de lo que se ve en la barra, no de la media
+    r = c.put("/api/concurrencia", json={"min": 9, "media": 9}, headers=csrf)
+    assert (r.status_code, "El mínimo (9)" in r.text) == (400, True)
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text
     d = c.get("/api/concurrencia").json()

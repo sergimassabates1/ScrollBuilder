@@ -117,7 +117,7 @@
 
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h } = root.BandejaExt;
-  const S = { nodo: null, d: null, local: null, tarea: null, error: "", timers: {}, guardando: 0, pide: null, el: {}, arrastrando: new Set() };
+  const S = { nodo: null, d: null, local: null, tarea: null, error: "", timers: {}, guardando: 0, pide: null, el: {}, arrastrando: new Set(), escala: null };
 
   const pct = (v, max) => `${max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0}%`;
 
@@ -168,7 +168,12 @@
   }
 
   const hayPendiente = (l) => !!(l && (l.tareas || l.techo !== undefined || (l.liberar !== undefined && l.liberar !== null)));
-  function m() { return modelo(S.d, S.local); }
+  // Con un punto en la mano la línea no cambia de largo, aunque llegue lo guardado: el mismo sitio sería otro número
+  function m() {
+    const x = modelo(S.d, S.local);
+    if (x && S.escala) x.escala = Math.max(S.escala, x.max);
+    return x;
+  }
   const actual = () => ({ min: m().min, media: m().media, max: m().max });
 
   const cifraDe = (valor, unidad) => (unidad ? [valor, h("small", {}, unidad)] : [valor]);
@@ -266,6 +271,7 @@
       if (asaViva === null) return;
       asaViva = null;
       S.arrastrando.delete(tipo);
+      if (tipo === "tareas") { S.escala = null; pintar(); }
       if (movido) guardar(tipo);
     };
     caja.addEventListener("pointerdown", (ev) => {
@@ -284,6 +290,7 @@
       // El punto se mueve con el dedo desde donde se cogió, sin saltar hasta él
       asaViva = el.dataset.asa; x0 = ev.clientX; desvio = x0 - centro(el); movido = false;
       S.arrastrando.add(tipo);
+      if (tipo === "tareas") S.escala = m().escala;
       el.focus({ preventScroll: true });
     });
     caja.addEventListener("pointermove", (ev) => {
