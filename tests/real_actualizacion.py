@@ -14,6 +14,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import random
 import shlex
 import shutil
 import socket
@@ -125,9 +126,15 @@ def publicar(version: str, *, clave: Path | None, romper: bool = False) -> None:
 
 
 def libre() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+    """Un puerto fijo por debajo de los efímeros: entre reinicios no se lo lleva otro programa."""
+    while True:
+        puerto = random.randrange(20000, 30000)
+        with socket.socket() as sk:
+            try:
+                sk.bind(("127.0.0.1", puerto))
+            except OSError:
+                continue
+        return puerto
 
 
 class Web:
@@ -202,7 +209,7 @@ def prueba() -> None:
     servicio = unidades / f"{UNIDAD}.service"
     entorno = "".join(f"Environment={shlex.quote(f'{k}={v}')}\n" for k, v in env.items())
     servicio.write_text(
-        f"[Service]\nExecStart={orden} --config {config} serve\n{entorno}[Install]\nWantedBy=default.target\n"
+        f"[Service]\nExecStart={orden} --config {config} serve\nRestart=on-failure\nRestartSec=5\n{entorno}[Install]\nWantedBy=default.target\n"
     )
     run("systemctl", "--user", "daemon-reload")
     run("systemctl", "--user", "enable", "--now", f"{UNIDAD}.service")
