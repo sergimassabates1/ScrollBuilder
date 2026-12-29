@@ -635,6 +635,8 @@ class Borrador(Marca):
             if datos["marca"] and datos["marca"]["web"]:
                 partes.append("web")
             faltan, sin_guardar = self._despues(sid, hecho["name"], partes, datos)
+            if datos["marca"]:  # que `pendientes` la retome aunque no se pulse «Reintentar»
+                datos["marca"]["webSinGuardar"] = "web" in faltan
             try:
                 self._gastos_de(sid, d["gastos"])
             except Exception:  # solo cambia a qué proyecto se apunta: no hay nada que rehacer
@@ -667,12 +669,17 @@ class Borrador(Marca):
                 assert doc
                 datos = doc["data"]
             respuesta = dict(datos["respuesta"])
+            partes = respuesta["faltan"]
+            # Lo que se guardó sin los colores o sin el logo se rehace con ellos.
+            if {"colores", "marca"} & set(partes) and (datos.get("marca") or {}).get("web"):
+                partes = [*(p for p in partes if p != "web"), "web"]
             respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
-                respuesta["id"], respuesta["name"], respuesta["faltan"], datos
+                respuesta["id"], respuesta["name"], partes, datos
             )
             if datos.get("marca"):
-                hecho = {"sinGuardar": "marca", "webSinGuardar": "web"}
-                ya = {k: False for k, parte in hecho.items() if parte not in respuesta["faltan"]}
+                ya = {"webSinGuardar": "web" in respuesta["faltan"]}
+                if "marca" not in respuesta["faltan"]:
+                    ya["sinGuardar"] = False
                 datos = {**datos, "marca": {**datos["marca"], **ya}}
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
             self._soltar_ficheros(str(borrador), {**datos, "respuesta": respuesta})
@@ -698,7 +705,7 @@ class Borrador(Marca):
         }
         if marca:
             pasos["marca"] = functools.partial(self._publicar_marca, sid, nombre, colores, marca)
-            pasos["web"] = functools.partial(self._publicar_web, sid, marca)
+            pasos["web"] = functools.partial(self._publicar_web, sid, datos)
         faltan: list[str] = []
         for que in partes:
             try:

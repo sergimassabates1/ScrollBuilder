@@ -25,7 +25,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from bandeja import analisis, bienvenida, i18n, logo_dibujado, objetivos, uso
 from bandeja.config import Config
@@ -149,6 +149,8 @@ def sin_salir(store: Store, sid: str) -> tuple[str, str | None] | None:
             debidas = [p for p, espera, _ in DEUDAS if p != "letra" and marca.get(espera)]
         if debidas:
             return debidas[-1], marca.get("motivo")
+        if marca.get("webSinGuardar"):  # llegó y no se pudo escribir en la carpeta
+            return "web", None
     return None
 
 
@@ -276,7 +278,7 @@ class Marca:
             raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
         if accion == "otra":
             if actual["id"] != marca or any(
-                p["estado"] == "haciendo" for p in actual["piezas"].values()
+                actual["piezas"].get(n, {}).get("estado") == "haciendo" for n in _piezas_de(d)
             ):
                 return self._publico(d)
             return self._empezar(d, _piezas_de(d), otra=True, nueva=True)
@@ -759,27 +761,27 @@ class Marca:
                 return
         raise OSError("no se pudo guardar la identidad")
 
-    def _publicar_web(self, sid: str, marca: dict[str, Any]) -> None:
+    def _publicar_web(self, sid: str, datos: Mapping[str, Any]) -> None:
         """La escribe en la carpeta del proyecto, o la rehace si nadie la ha tocado, con el
         nombre, los colores y el logo que el proyecto tenga ahora."""
         from bandeja import proyecto_nuevo
 
+        marca = datos["marca"]
         nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
         sc = self.cfg.scopes.get(sid)
         if nombre is None or sc is None:
             raise OSError("el proyecto no tiene carpeta")
-        scope = self.store.get("scopes", sid)
-        identidad = (scope["data"].get("identidad") if scope else None) or {}
         plantilla = (self._carpeta_logos() / marca["web"]["fichero"]).read_text(encoding="utf-8")
         logo = bienvenida.Bienvenida(self.store, self.cfg, None).logo(sid)
-        crudo = web_marca.montar(plantilla, nombre, identidad.get("colores") or [], logo)
+        crudo = web_marca.montar(plantilla, nombre, self._colores_de_la_web(sid, datos) or [], logo)
         marca["webEn"] = web_marca.guardar(sc.repo, crudo, marca.get("webEn"))
         self._en_identidad(sid, {"web": marca["webEn"]})
 
-    def _web_a_la_carpeta(self, respuesta: dict[str, Any], marca: dict[str, Any]) -> None:
+    def _web_a_la_carpeta(self, datos: Mapping[str, Any]) -> None:
         """Con el proyecto ya creado. Si no puede, queda apuntado como lo demás que falta."""
+        respuesta, marca = datos["respuesta"], datos["marca"]
         try:
-            self._publicar_web(respuesta["id"], marca)
+            self._publicar_web(respuesta["id"], datos)
         except Exception:
             log.exception("no se pudo guardar la página en %s", respuesta["id"])
             marca["webSinGuardar"] = True
@@ -793,14 +795,14 @@ class Marca:
         if doc is None:
             return
         datos = doc["data"]
-        self._web_a_la_carpeta(datos["respuesta"], datos["marca"])
+        self._web_a_la_carpeta(datos)
         self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
         self._soltar_ficheros(bid, datos)
 
     def _soltar_ficheros(self, bid: str, datos: Mapping[str, Any]) -> None:
         """Los del borrador, cuando ya nada los necesita."""
         faltan = set(datos["respuesta"]["faltan"])
-        if not faltan & {"marca", "web"} and not a_deber(datos.get("marca")):
+        if not faltan & {"colores", "marca", "web"} and not a_deber(datos.get("marca")):
             self._borrar_logos(bid)
 
     def _web_tarde(self, bid: str, intento: str, plantilla: str) -> None:
@@ -843,7 +845,7 @@ class Marca:
         datos = hecho["data"]
         datos["marca"]["esperaLogo"] = None
         if datos["marca"].get("web"):  # la página lleva el suyo
-            self._web_a_la_carpeta(datos["respuesta"], datos["marca"])
+            self._web_a_la_carpeta(datos)
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
         self._soltar_ficheros(bid, datos)
 
@@ -885,6 +887,7 @@ class Marca:
                 suyos = self._colores_de_la_persona(sid, datos)
             if suyos:
                 marca["deLaPersona"] = True  # ya para siempre: lo que llegue después, tampoco
+                marca["generados"] = datos["colores"]
                 datos["colores"] = suyos  # el logo que falte se pide con ellos
             elif datos["colores"] and not marca.get("deLaPersona"):
                 self._cambiar_colores(sid, datos["colores"], marca)
@@ -907,9 +910,21 @@ class Marca:
             marca["sinGuardar"] = False
             respuesta["faltan"] = [x for x in respuesta["faltan"] if x != "marca"]
             if marca.get("web"):  # con los colores o el logo que acaban de llegar
-                self._web_a_la_carpeta(respuesta, marca)
+                self._web_a_la_carpeta(datos)
         self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
         self._soltar_ficheros(bid, datos)
+
+    def _colores_de_la_web(self, sid: str, datos: Mapping[str, Any]) -> list[str] | None:
+        """Los que la persona haya puesto (en Ajustes o aceptando otra marca) mandan."""
+        scope = self.store.get("scopes", sid)
+        identidad = ((scope["data"].get("identidad") if scope else None) or {}).get("colores")
+        marca, suyos = datos["marca"], cast("list[str] | None", datos["colores"])
+        if not marca.get("deLaPersona"):
+            return self._colores_de_la_persona(sid, datos) or identidad or suyos
+        # `datos["colores"]` ya son los suyos; si después cambia los de Ajustes, mandan esos.
+        if identidad and identidad not in (marca.get("sustituyeColores"), marca.get("generados")):
+            return list(identidad)
+        return suyos
 
     def _colores_de_la_persona(self, sid: str, datos: Mapping[str, Any]) -> list[str] | None:
         """Los colores de Ajustes o de una marca aceptada en la bienvenida que no son ni los que
@@ -959,15 +974,11 @@ class Marca:
         avisar: list[str] = []
         for bid, datos in self._debidos():
             marca = datos.get("marca") or {}
-            if marca.get("sinGuardar"):
+            if marca.get("sinGuardar") or marca.get("webSinGuardar"):
                 with self._guardando:
-                    self._guardar_tarde(bid)
-                doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
-                assert doc
-                marca = doc["data"]["marca"]
-            if marca.get("webSinGuardar"):
-                with self._guardando:
-                    self._guardar_web(bid)
+                    # Lo que llegó tarde incluye su página.
+                    guardar = self._guardar_tarde if marca.get("sinGuardar") else self._guardar_web
+                    guardar(bid)
                 doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
                 assert doc
                 marca = doc["data"]["marca"]
@@ -998,9 +1009,13 @@ class Marca:
         """«Reintentar» de Ajustes: vuelve a contar desde cero y espera a que conteste."""
         tareas = []
         for bid, datos in self._debidos():
+            if datos["respuesta"]["id"] != sid:
+                continue
             marca = datos.get("marca") or {}
-            se_ve = _agotadas(marca) or marca.get("aLaVista")
-            if datos["respuesta"]["id"] != sid or not se_ve:
+            if marca.get("webSinGuardar"):
+                with self._guardando:
+                    self._guardar_web(bid)
+            if not (_agotadas(marca) or marca.get("aLaVista")):
                 continue
             doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
             assert doc
