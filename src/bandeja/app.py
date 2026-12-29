@@ -103,7 +103,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
-from bandeja.proyecto_nuevo import atender, desde_chat
+from bandeja.proyecto_nuevo import atender, desde_chat, quitar_chat
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -1581,6 +1581,24 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
+        quitando = (
+            desde_chat.accion_de(store, sid, responde_a, quitar_chat.CLAVE) if responde_a else None
+        )
+        if quitando is not None:
+            # El botón de quitar o recuperar un proyecto: se hace aquí, con lo que se vio en la
+            # tarjeta, y Claude solo recibe lo que ha pasado.
+            visto = texto
+            texto, cambiados = await asyncio.to_thread(
+                quitar_chat.contestar, store, cfg, config_ruta, sid, quitando, respuestas
+            )
+            if cambiados:
+                al_anadir()
+            rid = await runner.start(
+                sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
+            )
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
         rid = await runner.start(
