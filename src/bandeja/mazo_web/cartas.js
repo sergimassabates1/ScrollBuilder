@@ -457,7 +457,7 @@
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML asomado en su marco aislado (tocarlo lo abre), todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
     // Un recorrido va suelto, con su tira y su botón; lo demás, en la caja de medios.
     function portadasDom(c, medios, pareja) { // `pareja`: una por opción, lado a lado sobre su botón
@@ -487,14 +487,16 @@
           const p = window.SBV && window.SBV.portada(m, medios.length > 1 ? medios : undefined);
           if (p) fig.append(p);
         } else {
-          fig.append(window.SBV.portadaHtml(m, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined, titulo: c.titulo }));
+          const marco = window.SBV && window.SBV.marcoHtml ? window.SBV.marcoHtml(m.id, m.titulo || c.titulo) : h("iframe", { src: ruta, sandbox: "allow-scripts", title: m.titulo || "HTML", referrerpolicy: "no-referrer" });
+          marco.loading = "lazy";
+          fig.append(marco);
         }
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         if (m.opcion && !pareja) fig.append(h("div", { class: "cj-portada-origen" }, h("span", { class: "vis-sello" }, m.opcion))); // de qué opción es
         else if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
-        // El icono de ampliar, en todo lo que se abre en el visor. Todo se abre tocándolo entero y ahí solo lo señala, menos un
-        // vídeo, que se queda los toques: es su botón.
-        if (m.clase === "imagen" || m.clase === "pdf" || m.clase === "html") fig.append(h("span", { class: "cj-ampliar", "aria-hidden": "true" }, svgAmpliar()));
+        // El icono de ampliar, en todo lo que se abre en el visor. Una imagen o un PDF ya se abren tocándolos enteros: ahí solo lo
+        // señala. Un HTML o un vídeo se quedan los toques: es su botón.
+        if (m.clase === "imagen" || m.clase === "pdf") fig.append(h("span", { class: "cj-ampliar", "aria-hidden": "true" }, svgAmpliar()));
         else if (m.clase !== "url") {
           const b = h("button", { class: "cj-ampliar", type: "button", title: "Ver en grande", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, svgAmpliar());
           b.addEventListener("click", () => { const video = fig.querySelector("video"); if (video) video.pause(); enGrande(); });
@@ -1935,7 +1937,7 @@
           nodo = (window.SBV && window.SBV.portada(m, lista.length > 1 ? lista : undefined)) || h("span", { class: "cj-medio-err" }, "No se pudo mostrar.");
           cuerpo.dataset.clase = m.clase; M.img = null;
         } else {
-          nodo = window.SBV.portadaHtml(m, { lista: lista.length > 1 ? lista.map((x) => ({ ...x })) : undefined, titulo: c.titulo });
+          nodo = h("iframe", { src: ruta(m), sandbox: "allow-scripts", title: m.titulo || "HTML", referrerpolicy: "no-referrer", loading: "lazy" });
           cuerpo.dataset.clase = "html"; M.img = null;
         }
         poner(cuerpo, nodo);

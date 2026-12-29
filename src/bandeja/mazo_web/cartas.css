@@ -491,7 +491,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 @media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
 .cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
-.cj-portada[data-clase="html"]{border-color:color-mix(in srgb,var(--text) 28%,transparent)} /* en oscuro, 1 px de --line no se ve */
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
 .cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
 .cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
@@ -504,6 +503,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada>.cj-ampliar{position:absolute;top:var(--e2);right:var(--e2);z-index:1;padding:0;cursor:pointer}
 .cj-portada>button.cj-ampliar::after{content:"";position:absolute;inset:-5px}
 .cj-portada>span.cj-ampliar{pointer-events:none}
+@media (pointer:fine){.cj-portada[data-clase="html"]>.cj-ampliar{right:24px}} /* deja libre la barra de desplazamiento del HTML */
 .cj-post:not(.abierto) .cj-post-fila .cj-ampliar{top:4px;right:4px;width:24px;height:24px}
 .cj-post:not(.abierto) .cj-post-fila .cj-ampliar svg{width:14px;height:14px}
 

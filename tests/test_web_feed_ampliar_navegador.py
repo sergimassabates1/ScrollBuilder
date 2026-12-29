@@ -79,11 +79,8 @@ def test_el_icono_abre_a_pantalla_completa(res: dict[str, Any], ancho: str, clas
 
 
 @pytest.mark.parametrize("ancho", ["390", "1280"])
-def test_un_html_se_reconoce_se_abre_al_tocarlo_y_va_firmado(
-    res: dict[str, Any], ancho: str
-) -> None:
+def test_un_html_va_firmado_debajo_de_su_contenido(res: dict[str, Any], ancho: str) -> None:
     visto = res[ancho]
-    assert visto["pildora"].startswith("HTML") and "Toca para verlo entero" in visto["pildora"]
     assert visto["firma"] == "by Scroll Builder"
     assert visto["debajo"]  # también con el `body` en fila
 

@@ -36,12 +36,8 @@ const { chromium } = require(PW);
       await p.waitForTimeout(400);
       vistos[clase] = { dentro, abre, llena, cierra: await p.locator(".vis-full").count() === 0 && await post.isVisible() };
     }
-    // Un HTML dice que lo es y se abre tocándolo en cualquier parte; dentro, la firma va debajo del contenido.
-    const post = p.locator(".cj-post", { hasText: "Mira html" }), hoja = post.locator(".cj-portada");
-    await hoja.scrollIntoViewIfNeeded();
-    vistos.pildora = await post.locator(".vis-html").innerText();
-    const c = await hoja.boundingBox();
-    await p[movil ? "touchscreen" : "mouse"][movil ? "tap" : "click"](c.x + 40, c.y + c.height / 3);
+    // Dentro de un HTML, la firma va debajo del contenido.
+    await p.locator(".cj-post", { hasText: "Mira html" }).locator(".cj-ampliar").click();
     const doc = p.frameLocator(".vis-full iframe"), firma = doc.locator("sb-firma");
     await firma.scrollIntoViewIfNeeded();
     vistos.firma = await firma.locator("span").innerText();

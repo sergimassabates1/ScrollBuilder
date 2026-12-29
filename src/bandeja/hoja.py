@@ -14,27 +14,33 @@ from pathlib import Path
 
 _WEB = Path(__file__).with_name("web")
 _MARCA = b"<sb-firma"
-_CON_ESTILO = re.compile(rb"<style\b|<link\b[^>]*\bstylesheet\b", re.IGNORECASE)
+_CON_ESTILO = re.compile(
+    rb"<style\b|<link\b[^>]*\bstylesheet\b|createElement\(.style\b", re.IGNORECASE
+)
+# Colores fijos puestos en las etiquetas: están pensados para fondo claro y en oscuro no se leerían.
+_CON_COLOR = re.compile(
+    rb"\bbgcolor=|\bstyle=(\"[^\"]*|'[^']*)(color|background|fill|stroke)\b"
+    rb"|\b(fill|stroke|color)=[\"']?(?!none|currentcolor|transparent)[#\w]",
+    re.IGNORECASE,
+)
 _CON_VIEWPORT = re.compile(rb"<meta\b[^>]*\bviewport\b", re.IGNORECASE)
 
 # Los colores y medidas son los de la app (DESIGN.md §1.1 y §3).
-COLORES = """
-:root{color-scheme:light dark;--bg:#f7f7f9;--panel:#fff;--line:#e4e5ea;--text:#1c1d21;\
+_CLARO = """
+:root{color-scheme:light;--bg:#f7f7f9;--panel:#fff;--line:#e4e5ea;--text:#1c1d21;\
 --muted:#6c7079;--accent:#5e6ad2;\
 --sombra:0 1px 2px rgba(20,22,28,.05),0 12px 32px rgba(20,22,28,.09)}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--panel:#16171a;--line:#25272c;\
---text:#e7e8eb;--muted:#8d929b;--accent:#7c86ea;--sombra:0 16px 40px rgba(0,0,0,.45)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);overflow-wrap:anywhere;\
 -webkit-font-smoothing:antialiased;\
 font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 h1{font-size:28px;line-height:1.08;font-weight:600;letter-spacing:-.03em;text-wrap:balance;\
 margin:0 0 16px}
-h2{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin:48px 0 8px}
-h1+p{font-size:16px;line-height:1.45;color:var(--muted);max-width:60ch;margin:0 0 32px}
+h2{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin:40px 0 8px}
+h1+p{font-size:16px;line-height:1.45;color:var(--muted);max-width:60ch;margin:0 0 24px}
 table{width:100%;margin:16px 0 24px;border-collapse:collapse;border-top:1px solid var(--line);\
 font-size:14px;line-height:1.45}
-th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;\
+th,td{text-align:left;vertical-align:top;padding:8px 16px 8px 0;\
 border-bottom:1px solid var(--line)}
 th{font-size:12px;font-weight:500;color:var(--muted)}
 td:first-child{font-weight:600}
@@ -44,16 +50,24 @@ li::marker{color:var(--muted)}
 @media (min-width:700px){h1{font-size:48px;letter-spacing:-.04em}h1+p{font-size:20px}}
 """
 
+_OSCURO = """
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1012;--panel:#16171a;\
+--line:#25272c;--text:#e7e8eb;--muted:#8d929b;--accent:#7c86ea;\
+--sombra:0 16px 40px rgba(0,0,0,.45)}}
+"""
+COLORES = _CLARO + _OSCURO
+
 # Lo que un HTML sin CSS puede usar: etiquetas normales, `<progress>` y tres clases.
 _HOJA = """
-body{max-width:752px;margin:auto;padding:32px 16px 0}
-h3{font-size:16px;font-weight:600;margin:32px 0 4px}
+body{max-width:752px;margin:auto;padding:24px 16px 0}
+h3{font-size:16px;font-weight:600;margin:24px 0 4px}
 p{margin:0 0 16px}
 small,.nota,figcaption{font-size:14px;color:var(--muted)}
 a{color:var(--accent)}
 b,strong{font-weight:600}
 hr{height:1px;border:0;background:var(--line);margin:40px 0}
 img,video,svg{max-width:100%;height:auto}
+svg text:not([fill]){fill:currentColor}
 figure{margin:24px 0}
 figure img,body>img,main>img{display:block;border:1px solid var(--line);border-radius:16px;\
 box-shadow:var(--sombra)}
@@ -83,16 +97,23 @@ background:var(--panel)}
 # La firma va en su propio árbol (shadow DOM declarado en el HTML): el CSS del documento no la toca.
 # Fondo de tinta propio, para que se lea sobre cualquier color.
 _FIRMA_CSS = (
-    ":host{all:initial;display:block;clear:both;padding:48px 16px 32px;text-align:center}"
-    "span{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;"
+    ":host{all:initial;display:block;clear:both;padding:40px 16px 24px;text-align:center}"
+    "span{display:inline-flex;align-items:center;gap:8px;padding:8px 16px 8px 8px;"
     "border:1px solid rgba(255,255,255,.14);border-radius:999px;background:#10140f;color:#a9ada6;"
     'font:400 12px/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
     "white-space:nowrap}b{font-weight:600;color:#fff}svg{width:22px;height:22px}"
 )
 # En un `body` en fila (flex o grid) la firma saldría al lado del contenido: pasa a ir debajo.
 _DEBAJO = (
-    "<script>(function(f){if(/flex|grid/.test(getComputedStyle(document.body).display))"
-    "document.documentElement.append(f)})(document.currentScript.previousElementSibling)</script>"
+    "if(/flex|grid/.test(getComputedStyle(document.body).display))"
+    "document.documentElement.append(f);"
+)
+# Un HTML que avisa de su alto (`sbAltura`, ver visuales.js) no cuenta la firma: se avisa tras él.
+_ALTURA = (
+    "function a(){setTimeout(function(){parent.postMessage({sbAltura:"
+    "Math.ceil(f.getBoundingClientRect().bottom+scrollY)},'*')})}"
+    "addEventListener('load',a);addEventListener('resize',a);"
+    "new ResizeObserver(a).observe(document.body);"
 )
 
 
@@ -138,5 +159,10 @@ def vestir(datos: bytes) -> bytes:
     if not _CON_ESTILO.search(datos):
         if not _CON_VIEWPORT.search(datos):
             cola += '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        cola += f"<style>{letra()}{COLORES}{_HOJA}</style>"
-    return datos + f"\n{cola}{firma()}{_DEBAJO}\n".encode("ascii")
+        colores = _CLARO if _CON_COLOR.search(datos) else COLORES
+        cola += f"<style>{letra()}{colores}{_HOJA}</style>"
+    guion = _DEBAJO + (_ALTURA if b"sbAltura" in datos else "")
+    cola += (
+        f"{firma()}<script>(function(f){{{guion}}})(document.currentScript.previousElementSibling)"
+    )
+    return datos + f"\n{cola}</script>\n".encode("ascii")

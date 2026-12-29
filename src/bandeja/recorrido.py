@@ -174,10 +174,10 @@ def _leer(vis: visuales.Visuales, ruta: str, cwd: Path | None) -> tuple[Path, st
 # `<summary>` pasa a ocupar la pantalla. Sin `:target`, que dejaría entradas en el historial y
 # rompería el «atrás» del visor.
 _CSS = """
-main{max-width:1180px;margin:auto;padding:32px 16px 0}
+main{max-width:1180px;margin:auto;padding:24px 16px 0}
 h2{margin-top:64px}
 h2+p{margin:0;font-size:14px;color:var(--muted)}
-.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:32px 16px;align-items:start;\
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px 16px;align-items:start;\
 margin-top:24px}
 figure{margin:0;min-width:0}
 .v{grid-column:span 3}
@@ -196,7 +196,7 @@ details.largo[open] summary img{max-height:none}
 details[open] summary::after{content:"\\00d7";position:fixed;top:8px;right:8px;width:44px;\
 height:44px;border-radius:50%;background:var(--panel);color:var(--text);\
 font-size:28px;line-height:42px;text-align:center}
-figcaption{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 8px;padding-top:12px;\
+figcaption{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 8px;padding-top:8px;\
 font-size:14px;line-height:1.45;color:var(--muted)}
 figcaption i{grid-row:span 2;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;\
 background:var(--panel);color:var(--text);font:600 12px/22px Inter,sans-serif;text-align:center}
@@ -206,7 +206,7 @@ figcaption span{grid-column:2}
 background:var(--panel)}
 .fin h2{margin:0}
 @media (max-width:700px){.v{grid-column:span 6}.a{grid-column:span 12}
-h2{margin-top:48px}th,td{padding-right:8px}}
+h2{margin-top:40px}th,td{padding-right:8px}}
 """
 
 
