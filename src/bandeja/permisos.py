@@ -113,6 +113,10 @@ _BASH_PERMITIDO = (
     "uv run pytest *",
     "uv run ruff *",
     "bandeja tablero *",
+    # Las que dictan las reglas de carpeta del runner, tal cual las dicen (sin `uv run`)
+    "bandeja versiones",
+    "bandeja versiones *",
+    "bandeja plugin nuevo *",
     "export *",
     "git fetch*",
     "git worktree *",
