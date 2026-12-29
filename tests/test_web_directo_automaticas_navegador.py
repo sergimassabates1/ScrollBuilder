@@ -50,5 +50,8 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
     assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
     assert "Blog" not in res["trasChoque"]  # no se guardó encima
     assert (res["focoTras"], res["focoSigue"], res["boton"]) == ("abrir", "abrir", "Apagar")
+    # Fallo de red con cambio ajeno: se avisa y lo elegido a medias se suelta
+    assert res["redConCambio"][0].startswith("Otra pantalla") and res["redConCambio"][1] == "false"
+    assert res["colgado"].startswith("Sin conexión")  # a los 25 s como mucho
     assert automaticas.leer(store).proyectos == ()
     assert concurrencia.propios(store).max == 10 and res["crece"] == "20"

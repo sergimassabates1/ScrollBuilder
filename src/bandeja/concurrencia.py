@@ -19,7 +19,7 @@ from typing import Any
 from bandeja import i18n
 from bandeja.linea import iso
 from bandeja.recursos import Lectura
-from bandeja.store import DELETE, Doc, Store
+from bandeja.store import DELETE, Doc, Store, Write
 
 COLECCION = "config"
 DOC = "concurrencia"
@@ -260,14 +260,27 @@ def guardar(
     by: str,
     lectura: Lectura | None = None,
 ) -> Doc:
+    """Escribe lo que prepara `escritura`."""
+    return store.batch([escritura(store, base, cambios, ahora, by, lectura)])[0]
+
+
+def escritura(
+    store: Store,
+    base: Ajustes,
+    cambios: dict[str, Any],
+    ahora: datetime,
+    by: str,
+    lectura: Lectura | None = None,
+) -> Write:
     """Valida `cambios` (un subconjunto de `CAMPOS`; `None` borra el campo y vuelve a la base) junto
-    a lo que ya vale y escribe `config/concurrencia` con `if_version`. Lanza `ValueError` con el
-    motivo si no cuadra y `VersionConflict` si otro escribió entre medias."""
+    a lo que ya vale y devuelve la escritura de `config/concurrencia` con su `if_version`. Lanza
+    `ValueError` con el motivo si no cuadra; al aplicarla, `VersionConflict` si otro escribió."""
     nuevos, previo = validar(store, base, cambios, lectura)
-    escritura: dict[str, Any] = {c: nuevos[c] for c, v in cambios.items() if v is not None}
-    escritura["at"] = iso(ahora)
-    escritura["by"] = by
-    if previo is None:
-        return store.set(COLECCION, DOC, escritura, None)
-    borrar = {c: {DELETE: True} for c, v in cambios.items() if v is None}
-    return store.update(COLECCION, DOC, {**escritura, **borrar}, previo["version"])
+    datos: dict[str, Any] = {c: nuevos[c] for c, v in cambios.items() if v is not None}
+    datos["at"] = iso(ahora)
+    datos["by"] = by
+    op = "set" if previo is None else "update"
+    if previo is not None:
+        datos |= {c: {DELETE: True} for c, v in cambios.items() if v is None}
+    version = previo["version"] if previo else None
+    return {"op": op, "collection": COLECCION, "doc_id": DOC, "data": datos, "if_version": version}

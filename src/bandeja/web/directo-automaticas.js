@@ -8,6 +8,7 @@
   const { api, h } = window.BandejaExt;
   const S = { nodo: null, el: {}, d: null, sel: null, abierto: false, todos: false, guardando: false, error: "", foco: null, pide: null, reloj: null, vez: 0 };
   const LIMITE_MS = 20000; // una petición que no contesta no deja el bloque en «Guardando…» para siempre
+  const RELECTURA_MS = 5000; // tras un guardado fallido el aviso espera a releer: con el PC colgado, 25 s en total
   const CAMBIADO = "Otra pantalla lo había cambiado: mira cómo queda y vuelve a elegir.";
   const VISIBLES = 3; // de entrada; los encendidos y los que tienen algo listo salen siempre
 
@@ -106,10 +107,10 @@
       if (st === 409) { soltar(); S.error = CAMBIADO; } else if (!st || st >= 502) { dudoso = true; S.error = "Sin conexión con el PC: no se ha guardado"; } else S.error = e.message || "No se pudo guardar.";
     }
     if (S.error) {
-      const d = await leer(); // sin soltar los controles: lo que se tocara ahora sería sobre lo de antes
+      const d = await leer(RELECTURA_MS); // sin soltar los controles: lo que se tocara ahora sería sobre lo de antes
       // Se cortó la respuesta, no el guardado: lo que hay ya es lo que se pidió
       if (d && dudoso && mismos(d, proyectos)) { soltar(); S.abierto = false; S.error = ""; }
-      if (d !== undefined) S.d = d;
+      if (d !== undefined) adoptar(d);
     }
     S.guardando = false; S.vez++;
     const foco = conFoco();
@@ -121,7 +122,13 @@
     if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");
   }
 
-  const leer = () => api("/api/automaticas", { limiteMs: LIMITE_MS }).then((d) => (d.disponible ? d : null)).catch(() => undefined);
+  // Lo elegido a medias era sobre otra cosa: no se guarda encima de lo que cambió otra pantalla
+  function adoptar(d) {
+    if (d && S.d && S.sel && d.version !== S.d.version) { soltar(); S.error = CAMBIADO; }
+    S.d = d;
+  }
+
+  const leer = (limiteMs = LIMITE_MS) => api("/api/automaticas", { limiteMs }).then((d) => (d.disponible ? d : null)).catch(() => undefined);
   async function recargar() {
     if (S.pide || S.guardando) return S.pide;
     const vez = S.vez;
@@ -129,9 +136,7 @@
       const d = await leer();
       S.pide = null;
       if (d === undefined || vez !== S.vez) return; // sin dato nuevo se queda lo que había; si se guardó mientras, esto es viejo
-      // Lo elegido a medias era sobre otra cosa: no se guarda encima de lo que cambió otra pantalla
-      if (d && S.d && S.sel && d.version !== S.d.version) { soltar(); S.error = CAMBIADO; }
-      S.d = d;
+      adoptar(d);
       pintar();
     })());
   }

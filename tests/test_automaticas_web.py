@@ -1,5 +1,7 @@
 """Las rutas de Ajustes de las tareas automáticas: leer, guardar, 409 y con otro lanzador."""
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_automaticas import Mundo, Runner
 
+from bandeja import automaticas
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -239,6 +242,21 @@ def test_encender_desde_en_directo_solo_cambia_los_proyectos(tmp_path: Path) -> 
     assert d["proyectos"][0]["activo"]
     assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (9, 8)
     assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
+
+
+def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:
+    """Sin una sola transacción quedarían encendidas y con un mínimo por encima de su máximo."""
+    _cliente(tmp_path)
+    store = Store(tmp_path / "t.db")
+    store.set("config", "concurrencia", {"min": 2, "media": 3}, None)
+    with closing(sqlite3.connect(tmp_path / "t.db")) as con, con:
+        con.execute(
+            "CREATE TRIGGER rota BEFORE UPDATE ON docs WHEN NEW.id = 'concurrencia' "
+            "BEGIN SELECT RAISE(ABORT, 'disco roto'); END"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        automaticas.encender(store, proyectos=["web"], if_version=0, conocidos={"web": None})
+    assert store.get("config", "automaticas") is None
 
 
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
