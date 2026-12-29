@@ -62,6 +62,7 @@ TAG = "sb-feed"
 FEED_CADA_S = 60
 FEED_ESPERA_S = 30 * 60
 FEED_DESDE_H, FEED_HASTA_H = 8, 23
+FRENO_MAX_S = 5 * 60  # con el servicio caído, lo más que se tarda en volver a probar
 EXTRAS_GUARDADOS = 60  # claves de avisos de extensión que se recuerdan (las más recientes)
 CLAVE_MAX = 600
 # Servicios de push de los navegadores. El núcleo hace POST al `endpoint` que le dan: sin esta lista
@@ -427,7 +428,11 @@ class Push:
             or any(k not in hechos and not a.get("mazo") for k, a in extras)
         ):
             self._feed_mirado = ahora
-            cartas = self.feed(store, ahora)
+            try:
+                cartas = self.feed(store, ahora)
+            except Exception:  # una extensión rota no calla las preguntas del núcleo
+                log.exception(i18n.t("sondeo de avisos push"))
+                cartas = avisos_feed.cartas(store, None, ahora, self.ficha_de)
             self._total = sum(c.n for c in cartas.values())
             self._urgentes = set(al_momento)
             avisados = self._revisar_feed(cartas, al_momento, estado, ahora)
@@ -458,8 +463,11 @@ class Push:
         suenan = [k for k in nuevas if k in al_momento]
         if not suenan and self._toca_feed(estado.get("at"), ahora):
             suenan = nuevas
-        # Lo contestado se quita también de noche, pero solo cuando ya no queda nada.
-        baja = self._total < puesto and (not self._total or self._de_dia(ahora))
+        # El aviso ya no dice la verdad: hay menos, o se contestó la que nombra. De noche no se toca
+        # hasta que no queda nada.
+        dicha = estado.get("dicha")
+        cambia = self._total < puesto or bool(puesto and dicha and dicha not in cartas)
+        baja = cambia and (not self._total or self._de_dia(ahora))
         siguiente = {**estado, "vistas": vistas, "n": puesto}
         if self._frenado(ahora) or not (suenan or baja):
             self._guardar_feed(siguiente)
@@ -482,14 +490,15 @@ class Push:
         self._fallos = 0
         if suenan:
             siguiente = {"vistas": list(cartas), "at": _ahora_iso(ahora)}
-        self._guardar_feed({**siguiente, "n": self._total})
+        self._guardar_feed({**siguiente, "n": self._total, "dicha": ultima})
         return [titulo] if suenan else []
 
     def _frenado(self, ahora: datetime) -> bool:
-        """Tras `INTENTOS_MAX` fallos seguidos se espera media hora entre intentos."""
+        """Tras `INTENTOS_MAX` fallos seguidos se espera cada vez más: 1, 2, 4 y 5 minutos."""
         if self._fallos < INTENTOS_MAX or self._fallo_at is None:
             return False
-        return 0 <= (ahora - self._fallo_at).total_seconds() < FEED_ESPERA_S
+        espera = min(60 << min(self._fallos - INTENTOS_MAX, 9), FRENO_MAX_S)
+        return 0 <= (ahora - self._fallo_at).total_seconds() < espera
 
     @staticmethod
     def _de_dia(ahora: datetime) -> bool:

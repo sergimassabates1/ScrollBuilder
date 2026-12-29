@@ -285,8 +285,9 @@
   // El Feed: lo más nuevo, arriba (pedido por el dueño el 2026-12-29); lo que no dice desde cuándo está, al final. Los montones,
   // el Top 5 y la voz siguen el orden de `repartir`.
   function loNuevoArriba(cartas) {
-    const ms = (c) => { const d = Date.parse(c.since || ""); return isFinite(d) ? d : 0; };
-    return [...cartas].sort((x, y) => ms(y) - ms(x));
+    // por segundos: las preguntas de una misma tanda se llevan 1 ms (`_hora_en_orden`) y conservan el orden en que se hicieron
+    const seg = (c) => { const d = Date.parse(c.since || ""); return isFinite(d) ? Math.floor(d / 1000) : 0; };
+    return [...cartas].sort((x, y) => seg(y) - seg(x));
   }
 
   // `{ proyectos: [{scope, cartas, tipos: [{tipo, n}]}], paraTodos: {…} | null, total, nProyectos }`. Los proyectos con más

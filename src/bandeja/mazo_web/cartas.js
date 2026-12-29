@@ -678,6 +678,11 @@
       // Lo nuevo entra arriba: si ya se ha bajado, lo que se está leyendo no se mueve (Safari no lo sujeta solo).
       const scroll = V.raiz.closest("#content");
       const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && cartas.some((c) => !posts.has(c.key));
+      // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
+      if (posts.size && !entran && cartas.length && !posts.has(cartas[0].key) && !vuelven.includes(cartas[0].key)) {
+        F.ocupada = true;
+        setTimeout(() => { F.ocupada = false; }, 400);
+      }
       const foto = salen.length || vuelven.length || entran ? mirarFeed(V) : null;
       let efecto = false;
       for (const k of salen) {
@@ -760,7 +765,7 @@
         if (Math.abs(d) >= 1) scroll.scrollTop += d;
         if (veces) sujetar(veces - 1); else scroll.style.overflowAnchor = "";
       });
-      sujetar(entran ? 2 : 0);
+      sujetar(entran && !efecto ? 2 : 0);
       if (!efecto) return;
       for (const x of items) { // el hueco se cierra: cada post a la vista se desliza desde donde se veía
         const p = posts.get(x.key);

@@ -28,8 +28,14 @@ const POST = ".cj-post:not(.sale)";
   };
   res.alAbrir = await orden();
   await p.screenshot({ path: `${OUT}/feed-orden-390.png` });
-  // arriba del todo, lo nuevo se ve entrar
-  await llega(5);
+  // arriba del todo, lo nuevo se ve entrar; el toque que ya iba hacia la de antes no contesta la nueva
+  await p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva/5`);
+  await p.evaluate(async (sel) => {
+    const visto = new Promise((r) => { const o = new MutationObserver(() => { const e = document.querySelector(sel); if (e) { o.disconnect(); r(e); } }); o.observe(document.body, { childList: true, subtree: true }); });
+    window.BandejaExt.cargarBandeja();
+    (await visto).querySelector(".cj-resp .cj-op").click();
+  }, `${POST}[data-key="c:t5"]`);
+  await p.waitForTimeout(500);
   res.arriba = await orden();
   res.seVe = (await top("c:t5")) < 200;
   // leyendo más abajo, entra encima sin mover lo que se lee

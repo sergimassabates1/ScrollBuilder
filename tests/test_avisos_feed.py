@@ -201,3 +201,75 @@ def test_si_el_envio_falla_lo_reintenta_mas_tarde(
     movil.codigo = 201
     assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == ["1 consulta en el Feed"]
     assert json.loads(movil.push.ruta.read_text("utf-8"))["feed"]["vistas"] == ["r:1"]
+
+
+def test_si_no_llega_que_ha_bajado_el_numero_se_reintenta(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    movil.push.revisar(store, MANANA)
+    cartas["r:1"] = Carta("Uno")
+    movil.push.revisar(store, MANANA + timedelta(minutes=1))
+    cartas.clear()
+    movil.codigo = 500
+    movil.push.revisar(store, MANANA + timedelta(minutes=2))
+    movil.codigo = 201
+    movil.push.revisar(store, MANANA + timedelta(minutes=2, seconds=10))
+    movil.push.revisar(store, MANANA + timedelta(minutes=4))
+    assert [a["n"] for a in movil.avisos] == [1, 0, 0]  # el fallido, el bueno y nada más
+
+
+def test_tras_un_corte_largo_avisa_en_minutos(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    """Con una espera fija de media hora, 20 segundos sin red callaban el móvil media hora."""
+    movil.push.revisar(store, MANANA)
+    cartas["r:1"] = Carta("Uno")
+    movil.codigo = 500
+    vuelve = MANANA + timedelta(hours=1)
+    for s in range(60, 3600, 10):
+        movil.push.revisar(store, MANANA + timedelta(seconds=s))
+    assert len(movil.avisos) < 20  # sin machacar al servicio
+    movil.codigo = 201
+    sonado = [movil.push.revisar(store, vuelve + timedelta(seconds=s)) for s in range(0, 301, 10)]
+    assert ["1 consulta en el Feed"] in sonado
+
+
+def test_si_se_contesta_la_que_nombra_el_aviso_cambia_aunque_el_numero_sea_el_mismo(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    movil.push.revisar(store, MANANA)
+    cartas["r:1"] = Carta("Uno")
+    movil.push.revisar(store, MANANA + timedelta(minutes=1))
+    del cartas["r:1"]
+    cartas["r:2"] = Carta("Dos")
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=3)) == []
+    ultimo = movil.avisos[-1]
+    assert (ultimo["body"], ultimo["mazo"], ultimo["mudo"]) == ("Dos", "r:2", True)
+
+
+def test_una_extension_rota_no_calla_las_preguntas(tmp_path: Path, store: Store) -> None:
+    def rota(*_: Any) -> dict[str, Any]:
+        raise RuntimeError("fallo de la extensión")
+
+    registro = Registro([Extension(nombre="rota", bandeja=rota)])
+    movil = Movil(
+        tmp_path / "secretos" / "webpush.json",
+        lambda s, a: avisos_feed.cartas(s, registro, a, None),
+    )
+    movil.push.revisar(store, MANANA)
+    pregunta = {"to": "yo", "text": "¿Publicamos?", "at": "2026-11-30T09:00:00Z"}
+    tarea = {"scope": "demo", "title": "Web", "status": "blocked-question", "question": pregunta}
+    store.set("tasks", "T-1", tarea, None)
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["1 consulta en el Feed"]
+
+
+def test_lee_el_fichero_de_la_version_anterior(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    datos = json.loads(movil.push.ruta.read_text("utf-8"))
+    viejo = {"avisadas": ["c:1"], "avisados": {"c:1": "c:1"}, "cerradas": [], "racha": {"n": 1}}
+    feed = {"vistas": ["r:1"], "avisadas": ["r:1"], "at": "2026-11-30T08:00:00Z"}
+    movil.push.ruta.write_text(json.dumps({**datos, **viejo, "feed": feed}), "utf-8")
+    cartas.update({"r:1": Carta("Uno"), "r:2": Carta("Dos")})
+    assert movil.push.revisar(store, MANANA) == ["2 consultas en el Feed"]
+    assert not viejo.keys() & json.loads(movil.push.ruta.read_text("utf-8")).keys()
