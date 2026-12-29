@@ -6101,6 +6101,7 @@
  "operación desconocida: {0}": "unknown operation: {0}",
  "operador no soportado: {0}": "unsupported operator: {0}",
  "option inválida": "invalid option",
+ "orden de los proyectos: lo asignado no se entiende; se deja el que había": null,
  "origen debe ser uno de: {0}": "origen must be one of: {0}",
  "otra": null,
  "otra tarea": "another task",
