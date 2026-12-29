@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from bandeja import bandeja, i18n, voz_prioridad
+from bandeja import avisos_feed, bandeja, i18n, voz_prioridad
 from bandeja.avisos_feed import Carta
 from bandeja.bloqueo_pc import NOMBRE as BLOQUEO_PC
 from bandeja.store import Store
@@ -52,28 +52,21 @@ log = logging.getLogger("bandeja.webpush")
 NOMBRE = "webpush.json"
 DICTADO_MAX_S = 15  # lo que un sondeo espera a que acabe un dictado
 INTERVALO_S = 10  # la meta es «menos de 30 s»: un sondeo cada 10 s lo cumple de sobra
-_CLAVE_CIERRE = "\0cierre"  # clave de `_intentos` del cierre de avisos (no choca con una carta)
-INTENTOS_MAX = 3  # reintentos de un aviso que no llegó a ningún móvil por un fallo pasajero
+INTENTOS_MAX = 3  # intentos seguidos de un aviso que no llegó a ningún móvil por un fallo pasajero
 SUSCRIPCIONES_MAX = 10  # el usuario tiene un par de móviles y navegadores; más es un abuso
 TTL_S = 3600  # un aviso que el servicio no pudo entregar en una hora ya no sirve
 CUERPO_MAX = 180
-# El mismo para todos: un aviso nuevo sustituye al anterior en el móvil.
-TAG = "bandeja-mazo"
-RACHA_S = 120  # avisos seguidos (menos de 2 min entre uno y otro) se agrupan en uno
-# «Tienes 3 cosas en el Feed»: lo que no es urgente se junta en un aviso. Se mira cada minuto, sale
-# como mucho cada media hora y solo si hay algo nuevo; de noche espera a las 8 (hora del equipo).
-TAG_FEED = "sb-feed"
+# En el móvil hay un solo aviso, «3 consultas en el Feed», y va cambiando: un `tag` para todos.
+# Lo que frena algo sale al momento; lo demás se mira cada minuto, suena como mucho cada media hora
+# y de noche espera a las 8 (hora del equipo). Lo que se contesta baja el número sin sonar.
+TAG = "sb-feed"
 FEED_CADA_S = 60
 FEED_ESPERA_S = 30 * 60
 FEED_DESDE_H, FEED_HASTA_H = 8, 23
-FEED_CLAVES = 40  # las claves viajan en el aviso, que no puede pasar de 4 KB
+DEL_NUCLEO = ("t:", "c:", "v:")  # las claves de las cartas que no son de extensiones
+FRENO_MAX_S = 5 * 60  # con el servicio caído, lo más que se tarda en volver a probar
 EXTRAS_GUARDADOS = 60  # claves de avisos de extensión que se recuerdan (las más recientes)
 CLAVE_MAX = 600
-# Lo que ya no espera al usuario se cierra en su móvil: `tag` del push silencioso que se
-# lo dice al service worker, y cuántas tarjetas avisadas se recuerdan para saber cuándo cerrarlas.
-TAG_CIERRE = "sb-cierre"
-AVISADOS_GUARDADOS = 60
-CERRADAS_GUARDADAS = 60  # cartas ya cerradas que se recuerdan para cerrar un agrupado entero
 # Servicios de push de los navegadores. El núcleo hace POST al `endpoint` que le dan: sin esta lista
 # sería una forma de hacerle pedir cualquier URL.
 SERVICIOS = (
@@ -194,78 +187,40 @@ def al_momento(it: dict[str, Any]) -> bool:
     return True
 
 
-def _visible(it: dict[str, Any], titulo: Any, texto: Any) -> tuple[str, str]:
-    """Lo que dice la notificación: la redacción del editor del Feed, si la tarjeta la trae."""
-    r = it.get("redaccion") or {}
-    pasos = r.get("pasos") or [{}]
-    return str(r.get("titulo") or titulo), str(pasos[0].get("pregunta") or texto or "")
+def _visible(it: dict[str, Any]) -> str:
+    """El título de la carta: el del editor del Feed, si lo trae."""
+    return str((it.get("redaccion") or {}).get("titulo") or it["title"])
 
 
-def avisos_pendientes(
-    store: Store, ahora: datetime, ficha_de: FichaDe | None = None
-) -> dict[str, dict[str, Any]]:
-    """Lo que espera al usuario ahora, con la clave de cada aviso y lo que dice la notificación.
+def urgentes(store: Store, ahora: datetime, ficha_de: FichaDe | None = None) -> dict[str, str]:
+    """Las cartas del Feed que avisan al momento (`al_momento`): su clave y lo que dice el aviso.
 
-    Mismas claves y mismos textos que `notificar` de `web/app.js`: una pregunta de tarea cambia de
-    clave si cambia su texto; una de conversación, si es otra herramienta de Claude. Es lo que
-    hay en el mazo: lo que el usuario aparta (descartar, más tarde) ya no sale aquí.
-    `mazo` es la clave de la tarjeta, para abrir el mazo en ella al tocar el aviso. Solo avisa al
-    momento lo prioritario (`al_momento`); el resto va en el resumen diario de la extensión."""
+    Es lo que hay en el mazo: lo que el usuario aparta (descartar, más tarde) ya no sale aquí."""
     b = bandeja.items(store.foto(), None, ahora, ficha_de)
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, str] = {}
     for it in b["preguntas"]:
-        if not al_momento(it):
-            continue
-        titulo, texto = _visible(it, it["title"], it.get("text"))
-        out[f"t:{it['id']}|{it.get('text') or ''}"] = {
-            "title": i18n.t("Pregunta para ti: {0}").format(titulo),
-            "body": texto,
-            "tag": TAG,
-            "tarea": it["id"],
-            "mazo": it["key"],
-            "imagen": False,
-        }
+        if al_momento(it):
+            out[it["key"]] = i18n.t("Pregunta para ti: {0}").format(_visible(it))
     for it in b["preguntas_chat"]:
         if not al_momento(it):
             continue
-        primera = (it.get("questions") or [{}])[0]
-        con_imagen = bool(it.get("conImagen"))
-        visible, texto = _visible(it, it["title"], primera.get("question"))
         if it.get("bloqueoPc"):
-            titulo = f"{BLOQUEO_PC}: {visible}"
-        elif con_imagen:
-            titulo = i18n.t("Elige concepto: {0}").format(visible)
+            out[it["key"]] = f"{BLOQUEO_PC}: {_visible(it)}"
+        elif it.get("conImagen"):
+            out[it["key"]] = i18n.t("Elige concepto: {0}").format(_visible(it))
         else:
-            titulo = i18n.t("Pregunta en «{0}»").format(visible)
-        out[f"c:{it['id']}"] = {
-            "title": titulo,
-            "body": texto,
-            "tag": TAG,
-            "sesion": it["session"],
-            "mazo": it["key"],
-            "imagen": con_imagen,
-        }
+            out[it["key"]] = i18n.t("Pregunta en «{0}»").format(_visible(it))
     for it in b["visuales_por_juzgar"]:
-        out[f"v:{it['id']}"] = {
-            "title": i18n.t("{0} por juzgar: {1}").format(
-                i18n.t(_QUE.get(it["clase"], "Imagen")), it["titulo"] or it["title"]
-            ),
-            "body": str(it.get("nota") or i18n.t("En «{0}»").format(it["title"])),
-            "tag": TAG,
-            "mazo": it["key"],
-            "imagen": False,
-        }
+        out[it["key"]] = i18n.t("{0} por juzgar: {1}").format(
+            i18n.t(_QUE.get(it["clase"], "Imagen")), it["titulo"] or it["title"]
+        )
     return out
 
 
-def _aviso_agrupado(titulos: list[str], total: int) -> dict[str, Any]:
-    """«3 cosas nuevas por decidir», con los títulos de lo último de cuerpo; abre el mazo."""
-    return {
-        "title": i18n.t("{0} cosas nuevas por decidir").format(total),
-        "body": " · ".join(titulos),
-        "tag": TAG,
-        "mazo": "",
-    }
+def cuantas(n: int) -> str:
+    return (
+        i18n.t("1 consulta en el Feed") if n == 1 else i18n.t("{0} consultas en el Feed").format(n)
+    )
 
 
 class Push:
@@ -291,13 +246,17 @@ class Push:
         self.sub = sub
         self._enviar = enviar or _enviar_http
         self._candado = threading.Lock()
-        self._intentos: dict[str, int] = {}
+        self._intentos: dict[str, int] = {}  # por aviso suelto
+        self._fallos = 0  # seguidos, del aviso del Feed
+        self._fallo_at: datetime | None = None
         # Avisos de una vez de las extensiones: `(store, ahora)` → `[(clave, aviso)]`.
         self.extras = extras
-        # Todo lo que enseña el Feed (`avisos_feed.cartas`); sin él, ni aviso del Feed ni número.
-        self.feed = feed
+        # Todo lo que enseña el Feed; sin él, lo del núcleo (sin lo que añaden las extensiones).
+        self.feed: Feed = feed or (lambda s, a: avisos_feed.cartas(s, None, a, ficha_de))
         self.ficha_de = ficha_de
         self._feed_mirado: datetime | None = None
+        self._urgentes: set[str] = set()  # las de entonces: si cambian, se mira ya
+        self._total = 0  # cuántas cosas había en el Feed la última vez que se miró
 
     # --- almacén -------------------------------------------------------------------------------
 
@@ -400,11 +359,19 @@ class Push:
         return self._enviar(s["endpoint"], cifrar(carga, s["p256dh"], s["auth"]), cabeceras)
 
     def avisar(self, aviso: dict[str, Any]) -> dict[str, int]:
+        """Un aviso suelto, que no es una carta del Feed (el respaldo falla, un plugin). Ocupa el
+        sitio del único aviso, así que dice también cuántas consultas hay."""
+        cola = f" · {cuantas(self._total)}" if self._total else ""
+        cuerpo = str(aviso.get("body", ""))[: CUERPO_MAX - len(cola)] + cola
+        return self._mandar({**aviso, "body": cuerpo.removeprefix(" · "), "suelto": True})
+
+    def _mandar(self, aviso: dict[str, Any]) -> dict[str, int]:
         """Manda el aviso a todos los móviles suscritos. Quita los que el servicio da por muertos
         (404 y 410: el usuario desinstaló la PWA o quitó el permiso). Devuelve cuántos llegaron,
         cuántos fallaron por algo pasajero y cuántos se quitaron."""
         carga = json.dumps(
-            {**aviso, "body": str(aviso.get("body", ""))[:CUERPO_MAX]}, ensure_ascii=False
+            {**aviso, "tag": TAG, "body": str(aviso.get("body", ""))[:CUERPO_MAX]},
+            ensure_ascii=False,
         ).encode()
         with self._candado:
             datos = self._leer()
@@ -435,99 +402,119 @@ class Push:
             {
                 "title": i18n.t("Avisos activados"),
                 "body": i18n.t("Te avisaré aquí cuando el equipo te necesite."),
-                "tag": "sb-prueba",
             }
         )
 
     # --- el bucle ------------------------------------------------------------------------------
 
     def revisar(self, store: Store, ahora: datetime) -> list[str]:
-        """Un sondeo: avisa de lo que esperaba y no estaba avisado. Devuelve los títulos avisados.
+        """Un sondeo: pone al día el aviso del Feed y manda los sueltos. Devuelve lo que ha sonado.
 
-        La primera vez (sin lista de avisadas) solo se anota lo que ya había: no se avisa de un
-        montón de preguntas viejas al activar. Lo que desaparece (el usuario contestó) sale de la
-        lista, así que si vuelve a esperar, vuelve a avisar."""
-        avisados = self._revisar_preguntas(store, ahora)
-        avisados.extend(self.revisar_extras(store, ahora))
-        avisados.extend(self.revisar_feed(store, ahora))
-        return avisados
-
-    def _con_numero(self, aviso: dict[str, Any], store: Store, ahora: datetime) -> dict[str, Any]:
-        """El aviso con cuántas cosas hay en el Feed (`n`): el número del icono de la app."""
-        if self.feed is None:
-            return aviso
-        try:
-            return {**aviso, "n": sum(c.n for c in self.feed(store, ahora).values())}
-        except Exception:  # sin número, pero el aviso sale
-            log.exception(i18n.t("sondeo de avisos push"))
-            return aviso
-
-    def revisar_feed(self, store: Store, ahora: datetime) -> list[str]:
-        """«Tienes 3 cosas en el Feed»: un aviso para todo lo que llega al Feed sin aviso propio.
-
-        La primera vez solo se anota lo que ya había. Lo que no sale todavía (de noche, o hace poco
-        del último) no se da por visto: entra en el siguiente. Cuando ya no queda ninguna carta de
-        las avisadas, el aviso se cierra en el móvil."""
-        if self.feed is None:
-            return []
-        if self._feed_mirado and 0 <= (ahora - self._feed_mirado).total_seconds() < FEED_CADA_S:
-            return []
-        if not self.n_suscripciones():
-            return []
-        self._feed_mirado = ahora
-        cartas = self.feed(store, ahora)
+        La primera vez (o al volver a haber un móvil suscrito) solo se anota lo que ya había: no se
+        avisa de un montón de preguntas viejas al activar."""
         with self._candado:
-            estado = self._leer().get("feed")
+            datos = self._leer()
+        estado = datos.get("feed")
+        if not datos.get("subs"):
+            if estado is not None:
+                self._guardar_feed(None)
+            self._total = 0  # al volver a encenderlos no se dice un número viejo
+            return []
+        extras = list(self.extras(store, ahora)) if self.extras else []
+        # Un recordatorio también es una carta: suena al momento, con el aviso de todas.
+        al_momento = {str(a["mazo"]): str(a.get("title") or "") for _, a in extras if a.get("mazo")}
+        al_momento |= urgentes(store, ahora, self.ficha_de)
+        hechos = set(datos.get("extras") or [])
+        if (
+            self._toca_mirar(ahora)
+            or al_momento.keys() != self._urgentes
+            or any(k not in hechos and not a.get("mazo") for k, a in extras)
+        ):
+            self._feed_mirado = ahora
+            try:
+                cartas = self.feed(store, ahora)
+            except Exception:  # una extensión rota no calla las preguntas del núcleo
+                log.exception(i18n.t("sondeo de avisos push"))
+                # Las de extensiones ya vistas se dan por presentes: al recuperarse no son nuevas.
+                vistas = (str(k) for k in (estado or {}).get("vistas") or [])
+                cartas = {k: Carta("") for k in vistas if not k.startswith(DEL_NUCLEO)}
+                cartas |= avisos_feed.cartas(store, None, ahora, self.ficha_de)
+            self._total = sum(c.n for c in cartas.values())
+            self._urgentes = set(al_momento)
+            avisados = self._revisar_feed(cartas, al_momento, estado, ahora)
+            sueltos = [(k, a) for k, a in extras if str(a.get("mazo") or "") not in cartas]
+            return [*avisados, *self._revisar_sueltos(sueltos)]  # después: ocupan su sitio
+        return []
+
+    def _toca_mirar(self, ahora: datetime) -> bool:
+        antes = self._feed_mirado
+        return antes is None or not 0 <= (ahora - antes).total_seconds() < FEED_CADA_S
+
+    def _revisar_feed(
+        self,
+        cartas: dict[str, Carta],
+        al_momento: dict[str, str],
+        estado: Any,
+        ahora: datetime,
+    ) -> list[str]:
+        """«3 consultas en el Feed». Suena con lo nuevo; si solo se ha contestado, el número baja
+        sin sonar y, sin nada pendiente, el aviso se quita. Lo que aún no toca (de noche, o hace
+        poco del último) no se da por visto: entra en el siguiente."""
         if not isinstance(estado, dict):
-            self._guardar_feed({"vistas": list(cartas), "avisadas": [], "at": None})
+            self._guardar_feed({"vistas": list(cartas), "n": 0, "at": None})
             return []
         vistas = [k for k in estado.get("vistas") or [] if k in cartas]
-        avisadas = [str(k) for k in estado.get("avisadas") or []]
-        nuevo = {**estado, "vistas": vistas}
-        if avisadas and not any(k in cartas for k in avisadas):
-            cierre: dict[str, Any] = {"title": "Scroll Builder", "body": "", "tag": TAG_CIERRE}
-            cierre["cierra"] = avisadas[:FEED_CLAVES]  # las que llevaba el aviso
-            self.avisar({**cierre, "n": sum(c.n for c in cartas.values())})
-            nuevo["avisadas"] = []  # si no llegó, el siguiente aviso lo sustituye
-        # Lo urgente y los recordatorios ya avisan por su cuenta: no suenan dos veces.
-        propias = {
-            str(a.get("mazo")) for a in avisos_pendientes(store, ahora, self.ficha_de).values()
-        }
-        propias |= {
-            str(a.get("mazo")) for _, a in (self.extras(store, ahora) if self.extras else [])
-        }
-        nuevo["vistas"] = [*vistas, *(k for k in cartas if k in propias and k not in vistas)]
-        nuevas = [k for k in cartas if k not in nuevo["vistas"]]
-        if not nuevas or not self._toca_feed(estado.get("at"), ahora):
-            self._guardar_feed(nuevo)
+        puesto = int(estado.get("n") or 0)  # lo que dice el aviso que hay en el móvil
+        nuevas = [k for k in cartas if k not in vistas]
+        suenan = [k for k in nuevas if k in al_momento]
+        if not suenan and self._toca_feed(estado.get("at"), ahora):
+            suenan = nuevas
+        # El aviso ya no dice la verdad: hay menos, o se contestó la que nombra. De noche no se toca
+        # hasta que no queda nada.
+        dicha = estado.get("dicha")
+        cambia = self._total < puesto or bool(puesto and dicha and dicha not in cartas)
+        baja = cambia and (not self._total or self._de_dia(ahora))
+        siguiente = {**estado, "vistas": vistas, "n": puesto}
+        if not (suenan or baja):
+            self._fallos = 0  # nada que mandar: un corte de antes ya no cuenta
+        if self._frenado(ahora) or not (suenan or baja):
+            self._guardar_feed(siguiente)
             return []
-        total = sum(c.n for c in cartas.values())
-        titulo = (
-            i18n.t("Tienes 1 cosa en el Feed")
-            if total == 1
-            else i18n.t("Tienes {0} cosas en el Feed").format(total)
-        )
-        cuenta = self.avisar(
-            {
-                "title": titulo,
-                "body": " · ".join(cartas[k].titulo for k in nuevas if cartas[k].titulo),
-                "tag": TAG_FEED,
-                "mazo": nuevas[0] if total == 1 else "",
-                "claves": list(cartas)[:FEED_CLAVES],
-                "n": total,
-            }
-        )
+        ultima = max(suenan or cartas, key=lambda k: cartas[k].since, default="")
+        titulo = cuantas(self._total) if cartas else i18n.t("Nada pendiente en el Feed")
+        aviso: dict[str, Any] = {
+            "title": titulo,
+            "body": al_momento.get(ultima) or (cartas[ultima].titulo if ultima else ""),
+            "mazo": ultima if self._total == 1 else "",  # con varias, abre el Feed
+            "n": self._total,
+        }
+        cuenta = self._mandar(aviso if suenan else {**aviso, "mudo": True})
         if not cuenta["enviados"]:
-            # Sin darlas por vistas: se reintenta pasada la espera, no en cada sondeo.
-            self._guardar_feed({**nuevo, "at": _ahora_iso(ahora)})
+            if cuenta["fallos"]:
+                self._fallos, self._fallo_at = self._fallos + 1, ahora
+                self._feed_mirado = None  # el siguiente sondeo lo reintenta
+            self._guardar_feed(siguiente)  # sin darlas por vistas: se reintenta
             return []
-        todas = list(cartas)
-        self._guardar_feed({"vistas": todas, "avisadas": todas, "at": _ahora_iso(ahora)})
-        return [titulo]
+        self._fallos = 0
+        if suenan:
+            siguiente = {"vistas": list(cartas), "at": _ahora_iso(ahora)}
+        self._guardar_feed({**siguiente, "n": self._total, "dicha": ultima})
+        return [titulo] if suenan else []
+
+    def _frenado(self, ahora: datetime) -> bool:
+        """Tras `INTENTOS_MAX` fallos seguidos se espera cada vez más: 1, 2, 4 y 5 minutos."""
+        if self._fallos < INTENTOS_MAX or self._fallo_at is None:
+            return False
+        espera = min(60 << min(self._fallos - INTENTOS_MAX, 9), FRENO_MAX_S)
+        return 0 <= (ahora - self._fallo_at).total_seconds() < espera
 
     @staticmethod
-    def _toca_feed(ultimo: Any, ahora: datetime) -> bool:
-        if not FEED_DESDE_H <= ahora.astimezone().hour < FEED_HASTA_H:
+    def _de_dia(ahora: datetime) -> bool:
+        return FEED_DESDE_H <= ahora.astimezone().hour < FEED_HASTA_H
+
+    @classmethod
+    def _toca_feed(cls, ultimo: Any, ahora: datetime) -> bool:
+        if not cls._de_dia(ahora):
             return False
         try:
             hace = ahora - datetime.fromisoformat(str(ultimo).replace("Z", "+00:00"))
@@ -535,29 +522,28 @@ class Push:
             return True
         return not 0 <= hace.total_seconds() < FEED_ESPERA_S
 
-    def _guardar_feed(self, estado: dict[str, Any]) -> None:
+    def _guardar_feed(self, estado: dict[str, Any] | None) -> None:
         with self._candado:
             datos = self._leer()
             if datos.get("feed") == estado:
                 return
+            for vieja in ("avisadas", "avisados", "cerradas", "racha"):  # de un aviso por carta
+                datos.pop(vieja, None)
             datos["feed"] = estado
             self._escribir(datos)
 
-    def revisar_extras(self, store: Store, ahora: datetime) -> list[str]:
-        """Los avisos de una vez que dan las extensiones (`Push.extras`, p. ej. el aviso diario de
-        un mazo de valoración): cada uno trae su clave y se manda una sola vez por clave. Sin
-        móviles suscritos no se anotan: avisarán cuando haya uno. Un fallo pasajero del servicio se
+    def _revisar_sueltos(self, avisos: Sequence[tuple[str, dict[str, Any]]]) -> list[str]:
+        """Los avisos de una vez de las extensiones (`Push.extras`) que no son una carta del Feed:
+        cada uno trae su clave y se manda una sola vez por clave. Un fallo pasajero del servicio se
         reintenta `INTENTOS_MAX` veces y después se da por hecho. Devuelve los títulos avisados."""
-        if self.extras is None:
-            return []
         with self._candado:
             hechos = list(self._leer().get("extras") or [])
-        pendientes = [(k, a) for k, a in self.extras(store, ahora) if k not in hechos]
-        if not pendientes or not self.n_suscripciones():
+        pendientes = [(k, a) for k, a in avisos if k not in hechos]
+        if not pendientes:
             return []
         avisados: list[str] = []
         for clave, aviso in pendientes:
-            cuenta = self.avisar(self._con_numero(aviso, store, ahora))
+            cuenta = self.avisar(aviso)
             if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
                 self._intentos[clave] = self._intentos.get(clave, 0) + 1
                 if self._intentos[clave] < INTENTOS_MAX:
@@ -571,137 +557,6 @@ class Push:
             datos["extras"] = hechos[-EXTRAS_GUARDADOS:]
             self._escribir(datos)
         return avisados
-
-    def _recordar_avisados(self, nuevos: dict[str, str]) -> None:
-        """Las tarjetas de las que sí se avisó (clave del aviso → clave de la tarjeta): cuando dejen
-        de esperar al usuario, se cierra su aviso en el móvil."""
-        if not nuevos:
-            return
-        with self._candado:
-            datos = self._leer()
-            avisados = {**(datos.get("avisados") or {}), **nuevos}
-            datos["avisados"] = dict(list(avisados.items())[-AVISADOS_GUARDADOS:])
-            # Una tarjeta que vuelve a avisarse ya no cuenta como cerrada (su aviso nuevo seguiría
-            # cerrándose con un cierre ajeno).
-            datos["cerradas"] = [c for c in datos.get("cerradas") or [] if c not in nuevos.values()]
-            self._escribir(datos)
-
-    def _cerrar_avisos(
-        self, pendientes: dict[str, dict[str, Any]], store: Store, ahora: datetime
-    ) -> None:
-        """Las tarjetas avisadas que ya no esperan (contestadas, retiradas por el editor, vencidas o
-        apartadas) dejan su aviso en la pantalla del móvil: un push que el service worker usa para
-        cerrarlas. Sin móviles suscritos no hay nada que cerrar. Un fallo del servicio se
-        reintenta `INTENTOS_MAX` veces y después se da por hecho."""
-        with self._candado:
-            datos = self._leer()
-            avisados = {str(k): str(v) for k, v in (datos.get("avisados") or {}).items()}
-            cerradas = [str(c) for c in datos.get("cerradas") or []]
-        idas = {k: v for k, v in avisados.items() if k not in pendientes}
-        if not idas:
-            return
-        # Una pregunta con otro texto cambia de clave de aviso pero sigue esperando: no se cierra.
-        siguen = {str(p.get("mazo")) for p in pendientes.values() if p.get("mazo")}
-        cierran = sorted({v for v in idas.values() if v not in siguen})
-        # Un aviso agrupado [A, B] solo se cierra si el mismo push trae todas sus claves: si B se
-        # fue en un sondeo anterior, al irse A se repiten las ya cerradas (las que no esperan).
-        previas = [c for c in cerradas if c not in siguen and c not in cierran]
-        if cierran and self.n_suscripciones():
-            cierre = {
-                "title": "Scroll Builder",
-                "body": "",
-                "tag": TAG_CIERRE,
-                "cierra": [*previas, *cierran],
-            }
-            cuenta = self.avisar(self._con_numero(cierre, store, ahora))
-            if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
-                self._intentos[_CLAVE_CIERRE] = self._intentos.get(_CLAVE_CIERRE, 0) + 1
-                if self._intentos[_CLAVE_CIERRE] < INTENTOS_MAX:
-                    return  # el siguiente sondeo lo reintenta
-            self._intentos.pop(_CLAVE_CIERRE, None)
-        with self._candado:
-            datos = self._leer()
-            datos["avisados"] = {k: v for k, v in avisados.items() if k not in idas}
-            datos["cerradas"] = [*previas, *cierran][-CERRADAS_GUARDADAS:]
-            self._escribir(datos)
-
-    def _revisar_preguntas(self, store: Store, ahora: datetime) -> list[str]:
-        pendientes = avisos_pendientes(store, ahora, self.ficha_de)
-        self._cerrar_avisos(pendientes, store, ahora)
-        with self._candado:
-            datos = self._leer()
-        anteriores = datos.get("avisadas")
-        if anteriores is None:
-            self._guardar_avisadas(list(pendientes))
-            return []
-        nuevas = [k for k in pendientes if k not in anteriores]
-        orden = sorted(nuevas, key=lambda k: not pendientes[k].get("imagen"))  # conceptos primero
-        hechas = [k for k in anteriores if k in pendientes]
-        if not orden:
-            self._guardar_avisadas(hechas)
-            return []
-        if (
-            not self.n_suscripciones()
-        ):  # sin móviles no se acumula: al suscribirse no llega lo de antes
-            self._guardar_avisadas(hechas + orden)
-            return []
-        # Lo nuevo de este sondeo, y lo de hace un momento, sale como un solo aviso.
-        previos, claves_previas = self._racha(datos, ahora)
-        total = previos + len(orden)
-        titulos = [pendientes[k]["title"] for k in orden]
-        aviso = _aviso_agrupado(titulos, total) if total > 1 else pendientes[orden[0]]
-        claves = [str(pendientes[k]["mazo"]) for k in orden if pendientes[k].get("mazo")]
-        todas = [*claves_previas, *(c for c in claves if c not in claves_previas)]
-        if total > 1 and todas:  # el agrupado cubre también la racha anterior (sustituye su aviso)
-            aviso = {**aviso, "claves": todas}
-        cuenta = self.avisar(self._con_numero(aviso, store, ahora))
-        if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
-            intento = max(self._intentos.get(k, 0) for k in orden) + 1
-            if intento < INTENTOS_MAX:
-                for k in orden:
-                    self._intentos[k] = intento
-                self._guardar_avisadas(hechas)
-                return []  # sin anotarlas: el siguiente sondeo lo reintenta
-        for k in orden:
-            self._intentos.pop(k, None)
-        self._guardar_avisadas(hechas + orden)
-        if cuenta["enviados"]:
-            self._guardar_racha(total, ahora, todas)
-            self._recordar_avisados(
-                {k: str(pendientes[k]["mazo"]) for k in orden if pendientes[k].get("mazo")}
-            )
-            return titulos
-        return []
-
-    @staticmethod
-    def _racha(datos: dict[str, Any], ahora: datetime) -> tuple[int, list[str]]:
-        """Cuántas cosas se avisaron en los últimos `RACHA_S` segundos y sus claves."""
-        racha = datos.get("racha")
-        if not isinstance(racha, dict):
-            return 0, []
-        try:
-            hace = ahora - datetime.fromisoformat(str(racha.get("at")).replace("Z", "+00:00"))
-        except ValueError:
-            return 0, []
-        n = racha.get("n")
-        if not (isinstance(n, int) and 0 <= hace.total_seconds() < RACHA_S):
-            return 0, []
-        claves = racha.get("claves")
-        return n, [str(c) for c in claves] if isinstance(claves, list) else []
-
-    def _guardar_racha(self, n: int, ahora: datetime, claves: list[str]) -> None:
-        with self._candado:
-            datos = self._leer()
-            datos["racha"] = {"at": _ahora_iso(ahora), "n": n, "claves": claves}
-            self._escribir(datos)
-
-    def _guardar_avisadas(self, claves: list[str]) -> None:
-        with self._candado:
-            datos = self._leer()
-            if datos.get("avisadas") == claves:
-                return
-            datos["avisadas"] = claves
-            self._escribir(datos)
 
 
 async def bucle(push: Push, store: Store, *, cada: float = INTERVALO_S) -> None:

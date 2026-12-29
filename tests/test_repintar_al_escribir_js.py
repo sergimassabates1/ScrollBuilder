@@ -35,6 +35,7 @@ const deps = {
   suscribirPush: async () => { S.push = true; }, location: { search: "" },
   history: {}, abrirDeAviso: () => {}, pintarBandeja: () => { pintadas++; },
   seccionesOcupadas: () => false, pintarBarra: () => {}, avisosCambio: () => {}, avisosApagados: () => false,
+  quitarAviso: () => {},
 };
 deps.api = async () => [{ id: "p", name: "Proyecto" }];
 const tablero = require("fs").readFileSync(process.argv[2], "utf8");

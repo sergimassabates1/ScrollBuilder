@@ -144,7 +144,7 @@ class Ejecutor:
                 owner_de=self.owner_de,
                 nota=self.nota,
             )
-            run = self.store.get("runs", rid)
+            run = self.store.get("runs", rid) if rid else None
             sid = str(run["data"].get("session") or "") if run else ""
         else:
             sid = str(carta.crudo["session"])
@@ -216,7 +216,7 @@ class Ejecutor:
                 owner_de=self.owner_de,
                 nota=self.nota,
             )
-            run = self.store.get("runs", rid)
+            run = self.store.get("runs", rid) if rid else None
             sid = str(run["data"].get("session") or "") if run else ""
         else:
             sid = str(carta.crudo["session"])

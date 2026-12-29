@@ -45,23 +45,24 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         "Con el catálogo de temporada ya montado, ¿a quién se lo enviamos primero para no "
         "saturar a las tiendas que todavía no han contestado al pedido de otoño?"
     )
+    # minutos que llevan: en el Feed, lo más nuevo va arriba
     preguntas = (
-        ("marea", 200, "¿Abro ya las reservas de los cursos de verano?",
+        ("marea", 2, "¿Abro ya las reservas de los cursos de verano?",
          "Todo está listo. Marea espera tu respuesta para seguir.",
          [("Sí, hoy (Recomendada)", "Con 10 % si reservan antes de febrero", None),
           ("Esperar a marzo", "Cuando suelen preguntar", None)]),
-        ("olivar", 100, "¿Qué portada dejo en la tienda?", "La tienda abre el lunes.",
+        ("olivar", 3, "¿Qué portada dejo en la tienda?", "La tienda abre el lunes.",
          [("Foto grande", "Una imagen y un botón", fotos[0]),
           ("Seis productos (Recomendada)", "Se compran desde la portada", fotos[1])]),
-        ("nido", 60, "¿Qué precio le digo a la guardería Arcoíris?", "Piden precio para 60 familias.",
+        ("nido", 5, "¿Qué precio le digo a la guardería Arcoíris?", "Piden precio para 60 familias.",
          [("49 € al mes (Recomendada)", "Lo que pagan las otras cuatro", None),
           ("39 € al mes", "Más fácil que digan que sí", None)]),
-        ("olivar", 20, largo, largo,
+        ("olivar", 7, largo, largo,
          [("Primero a las tiendas que repiten cada año (Recomendada)", largo, None),
           ("A todas a la vez, con el mismo texto", "Sin ordenar", None),
           ("Solo a las que han pedido este mes", "Pocas, pero seguras", None),
           ("Esperar a que contesten las de otoño", "Sin fecha", None)]),
-        ("nido", 5, "¿Qué foto va en la web?", "",
+        ("nido", 8, "¿Qué foto va en la web?", "",
          [(f"Foto {n}", "Apaisada", fotos[0]) for n in (1, 2, 3)]),
     )  # fmt: skip
     ahora = datetime.now(UTC)

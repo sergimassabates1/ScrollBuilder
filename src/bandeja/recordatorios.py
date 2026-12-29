@@ -294,7 +294,6 @@ def avisos(store: Store, ahora: datetime) -> list[tuple[str, dict[str, Any]]]:
             {
                 "title": i18n.t("Recordatorio: {0}").format(c["title"])[:120],
                 "body": (c["texto"] or i18n.t("Hecho, más tarde o descartar."))[:200],
-                "tag": f"sb-rec-{c['id']}",
                 "mazo": c["key"],
                 "tarea": c["id"],
             },

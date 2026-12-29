@@ -1,6 +1,7 @@
 // Primer uso: la caja «Empieza por aquí», añadir un proyecto y conversar en él.
 // Uso: node primer_uso_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho> <otra carpeta>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const USO = '.tel-tarjeta[aria-label="Datos de uso"]'; // la de actualizaciones comparte clase
 const { quitar } = require("./rutas");
 const [base, carpeta, ancho, otra] = process.argv.slice(3);
 
@@ -44,7 +45,7 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
     pasos: await p.locator(".pu-n").nth(4).waitFor().then(() => p.locator(".pu-n").allTextContents()),
     candidatos: await p.locator(".pu .proy-fila button").evaluateAll((l) => l.map((x) => x.getAttribute("aria-label"))),
   };
-  const tarjeta = () => p.locator(".tel-tarjeta").isVisible();
+  const tarjeta = () => p.locator(USO).isVisible();
   await p.waitForTimeout(500);
   out.tarjeta = [await tarjeta()];
   await p.waitForSelector(".pu-req", { state: "attached" });
@@ -111,19 +112,19 @@ const [base, carpeta, ancho, otra] = process.argv.slice(3);
   await foto("5-conversacion");
   out.cuerpo = await enviar("hola");
   await p.waitForSelector(".turno");
-  await p.locator(".tel-tarjeta").waitFor();
+  await p.locator(USO).waitFor();
   out.tarjeta.push(await tarjeta());
   await foto("5b-tarjeta");
   // Plegada es una línea y no pisa el campo de escribir.
   const caja = (s) => p.locator(s).first().boundingBox();
-  const [t, c] = [await caja(".tel-tarjeta"), await caja(".c-componer")];
+  const [t, c] = [await caja(USO), await caja(".c-componer")];
   out.barra = t.height <= 48 && t.y + t.height <= c.y;
   await p.locator(".tel-cab").click();
   await foto("5c-tarjeta-abierta");
-  const [a, d] = [await caja(".tel-tarjeta"), await caja(".c-componer")];
+  const [a, d] = [await caja(USO), await caja(".c-componer")];
   out.abiertaNoTapa = a.y + a.height <= d.y && d.y + d.height <= (movil ? 844 : 800);
-  await p.locator(".tel-tarjeta button", { hasText: "No, gracias" }).click();
-  await p.locator(".tel-tarjeta").waitFor({ state: "hidden" });
+  await p.locator(`${USO} button`, { hasText: "No, gracias" }).click();
+  await p.locator(USO).waitFor({ state: "hidden" });
 
   await volver();
   await p.locator("button:visible", { hasText: /^Nueva$/ }).first().click();

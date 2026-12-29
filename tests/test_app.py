@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import git_tareas, pesos
+from bandeja import __version__, git_tareas, pesos
 from bandeja.app import crear_app, nombre_cookie
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, huella_instalacion
@@ -242,6 +242,7 @@ def test_salud_es_publica_y_trae_la_huella_de_la_instalacion(entorno: Any) -> No
     assert r.status_code == 200
     assert r.json()["bandeja"] is True
     assert r.json()["instalacion"] == huella_instalacion(entorno[3].data_dir)
+    assert r.json()["version"] == __version__ and r.json()["ocupada"] is False
     assert c.get("/api/yo").status_code == 401
 
 

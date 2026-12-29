@@ -289,7 +289,7 @@
       if (!E.vistas.length || !hayDatos()) return;
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
-      const cartas = repartir();
+      const cartas = E.modo === "feed" ? P.loNuevoArriba(repartir()) : repartir();
       if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
@@ -523,13 +523,15 @@
     // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
     // urgencia solo si es P1; lo demás lo oye el lector de pantalla.
     function cabPost(c, tipo, proyecto, hace, nav) {
+      const medios = P.mediosDePost(c); // en oscuro, un HTML se confundía con el texto del post: lo dice su etiqueta
+      const etiqueta = medios.some(esRecorrido) ? "Recorrido" : c.tipo !== "accion" && medios.some((m) => m.clase === "html") ? "HTML" : null;
       return h("header", { class: "cj-post-cab" },
         h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 32)),
         h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
           c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
-          P.mediosDePost(c).some(esRecorrido) ? h("span", { class: "cj-pill cj-post-rec" }, "Recorrido") : null));
+          etiqueta ? h("span", { class: "cj-pill cj-post-rec" }, etiqueta) : null));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
@@ -593,7 +595,7 @@
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
-      const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
+      const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}${P.soloLetras(c) ? " letras" : medios.some((m) => m.opcion) ? " con-letra" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
       const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
       const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
       noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
@@ -666,7 +668,7 @@
       return v;
     }
 
-    // Los posts de la pestaña, uno por carta pendiente y en el orden del reparto (lo más prioritario y antiguo, primero). Se pinta por clave:
+    // Los posts de la pestaña, uno por carta pendiente y con la más nueva arriba. Se pinta por clave:
     // el que no cambió es el mismo nodo (conserva el scroll, lo escrito y las estrellas puestas), el que cambió se rehace, el que se
     // contestó se quita y el que vuelve (deshacer) se coloca en su sitio.
     function pintarFeed(V, cartas) {
@@ -677,7 +679,15 @@
       const salen = [...posts.keys()].filter((k) => !claves.has(k));
       const vuelven = cartas.filter((c) => F.idas.has(c.key) && !posts.has(c.key)).map((c) => c.key);
       for (const k of vuelven) { F.idas.delete(k); const s = V.salidas && V.salidas.get(k); if (s) s(); } // deshecha a media salida: sin restos
-      const foto = salen.length || vuelven.length ? mirarFeed(V) : null;
+      // Lo nuevo entra arriba: si ya se ha bajado, lo que se está leyendo no se mueve (Safari no lo sujeta solo).
+      const scroll = V.raiz.closest("#content");
+      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && cartas.some((c) => !posts.has(c.key));
+      // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
+      if (posts.size && !entran && cartas.length && !posts.has(cartas[0].key) && !vuelven.includes(cartas[0].key)) {
+        F.ocupada = true;
+        setTimeout(() => { F.ocupada = false; }, 400);
+      }
+      const foto = salen.length || vuelven.length || entran ? mirarFeed(V) : null;
       let efecto = false;
       for (const k of salen) {
         const p = posts.get(k);
@@ -710,7 +720,7 @@
       const todos = medirFeed(V) || V.porMedir; // otro alto: se ajustan todos, no solo los nuevos
       V.porMedir = false;
       ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
-      if (foto) recolocarFeed(V, foto, salen, vuelven, efecto);
+      if (foto) recolocarFeed(V, foto, salen, vuelven, efecto, entran);
       if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // Inter no mide lo mismo que la de reserva
     }
     // --- salir del feed: la carta implosiona y lo de abajo sube a su sitio (DESIGN.md, «El Feed») ----------------------
@@ -730,7 +740,7 @@
     }
     // Se sostiene lo que se estaba leyendo (el primer post a la vista). Si es el que se fue, el siguiente empieza donde empezaba (o bajo
     // la barra, si se había bajado dentro de él). Cuando la lista se queda corta, un hueco al final evita que el navegador suba la vista.
-    function recolocarFeed(V, foto, salen, vuelven, efecto) {
+    function recolocarFeed(V, foto, salen, vuelven, efecto, entran) {
       const { scroll, barra, items } = foto, posts = V.posts;
       const fuera = new Set(salen), vueltos = new Set(vuelven.map((k) => posts.get(k).v.el));
       const i = items.findIndex((x) => x.bottom > barra + 1), lector = items[i];
@@ -747,13 +757,19 @@
       const debajo = items.some((x, k) => fuera.has(x.key) && items.slice(k + 1).some((y) => posts.has(y.key)));
       const quiere = el ? scroll.scrollTop + el.getBoundingClientRect().top - top : null;
       let falta = 0;
-      if (quiere !== null && (debajo || vuelven.length)) {
+      if (quiere !== null && (debajo || vuelven.length || entran)) {
         V.feedLista.style.paddingBottom = `${scroll.clientHeight}px`; // con la lista más corta que la pantalla, `scrollHeight` no dice cuánto falta
         falta = Math.max(0, Math.ceil(quiere - (scroll.scrollHeight - 2 * scroll.clientHeight)));
       }
       V.feedLista.style.paddingBottom = falta ? `${falta}px` : "";
       if (quiere !== null) scroll.scrollTop = quiere;
-      requestAnimationFrame(() => { scroll.style.overflowAnchor = ""; });
+      // lo que entra encima cambia de alto al quedar fuera de la pantalla (`content-visibility`): se corrige en los dos cuadros siguientes
+      const sujetar = (veces) => requestAnimationFrame(() => {
+        const d = veces && el && el.isConnected ? el.getBoundingClientRect().top - top : 0;
+        if (Math.abs(d) >= 1) scroll.scrollTop += d;
+        if (veces) sujetar(veces - 1); else scroll.style.overflowAnchor = "";
+      });
+      sujetar(entran && !efecto ? 2 : 0);
       if (!efecto) return;
       for (const x of items) { // el hueco se cierra: cada post a la vista se desliza desde donde se veía
         const p = posts.get(x.key);
@@ -1015,7 +1031,7 @@
     // La línea de «vence sola» de cada pregunta.
     const venceDe = (c, p) => P.lineaVence((c.dato || {}).vence, p);
     const lineaDom = (c, p) => (venceDe(c, p) ? h("p", { class: "cj-vence" }, venceDe(c, p)) : null);
-    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => venceDe(c, p))]);
+    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => [venceDe(c, p), (p.opciones || []).map((o) => o.imagen)])]);
     function posicion() {
       const J = E.juego;
       J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
@@ -1089,7 +1105,7 @@
       const { filas, sueltas } = P.partirDetalle(c);
       const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
-      const medio = c.medios.length ? medioDom(c, null) : null;
+      const medio = P.mediosDePost(c).length ? medioDom(c, null) : null;
       // respuestas
       const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
       const pintarResp = () => poner(resp, ...respuestasDom(J, c, st, v, multiPaso, pintarResp));
@@ -1338,7 +1354,7 @@
         const opciones = rs.filter((r) => r.id !== "otra");
         opciones.forEach((r, k) => {
           const marcada = sel.has(r.i);
-          const b = PZ.opcion({ letra: letra(k), label: r.label, efecto: r.efecto, rec: r.rec, marcada, clase: marcaVoz(J, c, k + 1) ? "voz-elegida" : "", attrs: { "data-resp": r.id, "data-n": String(k + 1), "aria-pressed": multiPaso ? String(marcada) : null } });
+          const b = PZ.opcion({ letra: letra(k), label: r.label, efecto: r.efecto, rec: r.rec, marcada, clase: marcaVoz(J, c, k + 1) ? "voz-elegida" : "", attrs: { "data-resp": r.id, "data-n": String(k + 1), "aria-label": P.soloLetras(c) ? r.label : null, "aria-pressed": multiPaso ? String(marcada) : null } });
           b.addEventListener("click", () => elegir(J, c, st, v, r, b, multiPaso, repintar));
           out.push(b);
         });
@@ -1937,7 +1953,7 @@
 
     // --- el medio: imagen (con zoom y arrastre), vídeo o HTML, a todo el ancho -----------------------------------------
     function medioDom(c, onCarga) {
-      const lista = c.medios;
+      const lista = P.mediosDePost(c); // con opciones con imagen, las suyas y con su letra
       const M = { i: 0, z: { z: 1, x: 0, y: 0 } };
       const caja = h("div", { class: "cj-medio", "data-n": String(lista.length) });
       const cuerpo = h("div", { class: "cj-medio-c" });
@@ -1973,7 +1989,7 @@
           cuerpo.dataset.clase = "html"; M.img = null;
         }
         poner(cuerpo, nodo);
-        const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
+        const sl = m.opcion ? h("span", { class: "vis-sello" }, m.opcion) : window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "url" || esRecorrido(m) ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
@@ -2330,12 +2346,41 @@
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
-    try { if (history.state && history.state.sbCarta) { const { sbCarta, ...resto } = history.state; history.replaceState(resto, ""); } } catch (_) { /* sin historial */ }
+    const soltarEntrada = () => { try { if (history.state && history.state.sbCarta) { const { sbCarta, ...resto } = history.state; history.replaceState(resto, ""); } } catch (_) { /* sin historial */ } };
+    soltarEntrada();
     // La Bandeja pudo cargar antes de que llegara esta lógica (scripts en paralelo y datos ya precargados): su `alBandeja` se
     // perdió, así que se toma el contexto vivo para que la insignia cuente desde el primer pintado.
     if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
     BandejaExt.repintar(); // la pestaña ya puede contar y, si se entró por ella, montarse
-    // La voz (o un aviso) abre una carta del Mazo (sin tocar el montón de nadie más): si ya hay una abierta del mismo
+    // Antes de ir a donde lleva un aviso: una carta abierta (la voz las abre y al colgar se quedan) lo taparía. Va antes de cambiar de
+    // vista, para que su entrada del historial no quede marcada debajo.
+    const despejar = () => { if (E.juego) { cerrarJuego(true); soltarEntrada(); } };
+    // Un aviso (o quien lleva a contestar una pregunta) enseña la carta en el feed: su post, justo bajo la barra, sin abrirla a pantalla
+    // completa. `false` si aún no está pintada o ya no espera.
+    const verEnFeed = (key) => {
+      if (E.modo !== "feed") return abrirCarta(key);
+      const V = E.vistas.find((x) => x.propia && x.raiz.isConnected);
+      const scroll = V && V.raiz.closest("#content");
+      const c = scroll && V.posts && hayDatos() ? repartir().find((x) => esLa(x, key) || x.tarea === key) : null;
+      const post = () => { const p = V.posts.get(c.key); return p && p.v.el; };
+      if (!c || !post()) return false;
+      // Los posts que no se han visto miden a ojo (`content-visibility`): se recoloca hasta que el sitio no cambia, salvo que ya se esté tocando.
+      const gestos = ["pointerdown", "wheel", "keydown"];
+      let quedan = 40;
+      const parar = () => { quedan = 0; for (const g of gestos) window.removeEventListener(g, parar, true); };
+      for (const g of gestos) window.addEventListener(g, parar, { capture: true, passive: true });
+      const colocar = () => {
+        const el = post();
+        if (!quedan || !el || !el.isConnected || !scroll.isConnected) { parar(); return; }
+        quedan -= 1;
+        const d = el.getBoundingClientRect().top - V.spacer.parentNode.getBoundingClientRect().bottom;
+        if (Math.abs(d) >= 1) scroll.scrollTop += d;
+        requestAnimationFrame(colocar);
+      };
+      colocar();
+      return true;
+    };
+    // La voz abre una carta del Mazo (sin tocar el montón de nadie más): si ya hay una abierta del mismo
     // montón, salta a ella; si es de otro, cierra la abierta y abre la suya. `false` si la carta ya no está.
     const abrirCarta = (key) => {
       if (!hayDatos()) return false;
@@ -2351,10 +2396,10 @@
       abrirJuego(c.scope, delMonton(c.scope, todas).findIndex((x) => x.key === c.key), null);
       return true;
     };
-    // Lo que la voz de la llamada usa del Mazo de cartas (nada de otra pantalla): abrir y recorrer cartas, la que se ve, el orden
+    // `ver` y `despejar` son para los avisos. El resto es lo que la voz de la llamada usa del Mazo de cartas (nada de otra pantalla): abrir y recorrer cartas, la que se ve, el orden
     // pintado, marcar y retener una opción con su «Deshacer», resolverla y deshacerla.
     window.SBCARTAS = {
-      ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta,
+      ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta, ver: verEnFeed, despejar,
       orden: ordenPintado, tarjetaActiva, retener, soltar: (clave) => { const J = juegoVivo(); if (!vozDe(J, clave) || !J.voz.enviando) return false; vozLimpiar(J); return true; }, enviando: (clave) => { const J = juegoVivo(); return !!(vozDe(J, clave) && vozEnviando(J.voz)); }, resuelta: (clave, o) => resueltaPorVoz(clave, o || {}), deshecho: deshechoPorVoz, aviso: avisoVoz,
       // Lo retenido, cancelado antes de tiempo (el botón «Deshacer» de la carta hace lo mismo).
       deshacer: () => { const J = juegoVivo(); if (!J || !J.voz) return false; const v = J.voz; vozLimpiar(J); try { if (v.alCancelar) v.alCancelar(); } catch (_) { /* nada */ } return true; },

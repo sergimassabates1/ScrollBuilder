@@ -37,8 +37,10 @@ _DESCRIPCION = (
     "`prompt` con `n` (1 a {0}) da variantes del mismo prompt. La calidad por defecto es el "
     "borrador rápido; «alta» solo para la versión casi final. Para corregir una imagen, vuelve a "
     "llamarla con su ruta en `referencias` y pide solo el cambio: es una edición, no empieza de "
-    "cero. Para que el usuario elija entre varias, pásalas como `image` de cada opción de "
-    "`preguntar` en cuanto lleguen, y no sigas con el brief ni el código hasta que conteste. "
+    "cero. Varias en una llamada le salen juntas en una sola publicación para que elija A, B, C o "
+    "D: pide así las alternativas de una decisión, y cada tema en su llamada. Si cada opción "
+    "necesita explicarse, pásalas como `image` de cada opción de `preguntar`. No sigas con el "
+    "brief ni el código hasta que conteste. "
     "Cuesta dinero: hay un tope mensual y, si se alcanza, falla sin gastar."
 )
 DESCRIPCION = i18n.t(_DESCRIPCION).format(N_MAX)

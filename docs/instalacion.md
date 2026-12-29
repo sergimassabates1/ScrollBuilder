@@ -206,6 +206,30 @@ de ella. Sin arranque automático, reinicia `scrollbuilder serve` a mano.
 
 Si trabajas desde un clon, sigue [ACTUALIZAR.md](../ACTUALIZAR.md).
 
+### Que se actualice sola (Linux y WSL)
+
+Con el arranque automático de systemd, Scroll Builder puede actualizarse sola. Lo pregunta una vez (una
+tarjeta en el chat, y **Ajustes › Actualizaciones**); GitHub y PyPI ven la IP de tu equipo. Sin un sí no
+pasa nada.
+
+- Cada versión nueva se instala al lado de la actual, con las dependencias exactas de `uv.lock`, y arranca
+  contra una copia de tus datos sin planificador, runs ni avisos (no gasta suscripción). La prueba ve
+  que la nueva y la de ahora arrancan con esos datos; no lee una a una tus tareas y conversaciones.
+- Después cambia y reinicia. Si la nueva no responde con su versión, o faltan tareas o chats, vuelve sola,
+  lo dice y no repite esa versión. Tus datos no se restauran nunca.
+- Espera mientras haya una terminal, una llamada o un dictado abiertos. Las conversaciones siguen.
+- Solo se instalan versiones firmadas con una clave de `src/bandeja/firmantes`. Mientras no haya ninguna,
+  la tarjeta no sale.
+- Quien desarrolla la app puede seguir `main`, elegido solo en su equipo:
+  `scrollbuilder actualizar canal main` y `scrollbuilder actualizar activar`. Un commit se instala solo si
+  pasó el CI de GitHub o, cuando GitHub no lo ejecutó, `ci-local.sh --publicar` sobre ese mismo código.
+  Si tienes `gh` con sesión, las comprobaciones se miran con tu cuenta (GitHub la ve); sin él, sin
+  cuenta, y GitHub solo admite 60 consultas por hora.
+- **Desactivar** deja de buscar versiones y se queda en la que corre; no vuelve a la anterior.
+- No es un aislamiento: quien corra con tu usuario puede cambiar estos ficheros.
+
+En un Mac, sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.
+
 ## Desinstalar
 
 Si activaste el acceso por Tailscale o Cloudflare, apágalo antes en Ajustes → Acceso. Después:
