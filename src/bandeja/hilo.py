@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
-from bandeja.esperas import ORIGENES_SOLA
+from bandeja.esperas import no_cierra
 from bandeja.extensiones import SIN_PERSONA
 from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.store import Doc
@@ -636,6 +636,41 @@ class Pasos:
         self._bytes, self._lleno = 0, False
         return hecho
 
+    def accion_en_texto(self, run_id: str) -> str | None:
+        """Si el turno acabó pidiendo al usuario un paso en su equipo solo con palabras («Pega esto
+        en tu terminal»), lo añade como «Acción en tu PC» para que salga en el Feed. Devuelve el id
+        del paso, o None si no pide nada o ya lo pidió con su herramienta (o con un permiso). Va
+        después de `pregunta_en_texto`: un mensaje puede pedir un paso y además preguntar."""
+        if not self._pasos or any(
+            q.get("bloqueoPc") is True or q.get("permiso")
+            for p in self._pasos
+            if not p.get("isError")  # una llamada rechazada no dejó tarjeta que valga
+            for q in p.get("pregunta") or []
+        ):
+            return None
+        ultimo: dict[str, Any] = next(
+            (p for p in reversed(self._pasos) if not p.get("enTexto")), {}
+        )
+        if ultimo.get("type") != "text" or not isinstance(ultimo.get("text"), str):
+            return None
+        entrada = bloqueo_pc.desde_texto(ultimo["text"])
+        if entrada is None:
+            return None
+        paso_id = f"texto-pc-{run_id}"
+        self._pasos.append(
+            {
+                "type": "tool",
+                "id": paso_id,
+                "name": bloqueo_pc.NOMBRE_COMPLETO,
+                "summary": _corta(entrada["accion"], RESUMEN_MAX),
+                "input": "",
+                "parent": None,
+                "pregunta": [bloqueo_pc.pregunta(entrada)],
+                "enTexto": True,  # la escribió el modelo en texto: no pasó por la herramienta
+            }
+        )
+        return paso_id
+
     def pregunta_en_texto(self, run_id: str) -> str | None:
         """Si el turno acabó con una pregunta al usuario escrita en texto plano (sin la herramienta
         de preguntas), la añade como tarjeta con respuestas (`_opciones_de_texto`) para que llegue
@@ -784,7 +819,7 @@ def mensajes(
                 "tambienRespondeA": r.get("tambienRespondeA") or [],
                 "respuestas": r.get("respuestas"),
                 # Sigue sola tras un corte: no cierra las preguntas sin contestar.
-                "sola": r.get("origen") in ORIGENES_SOLA,
+                "sola": no_cierra(r),
                 # Automática que cargó skills de estos plugins.
                 "skillsPlugins": r.get("skillsPlugins") or [],
                 # Ya está dentro del `claude` en marcha; lo lee enseguida.

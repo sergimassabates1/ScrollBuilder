@@ -12,6 +12,8 @@ reanuda la sesión para que lo compruebe y siga con lo que quedó parado.
 
 from __future__ import annotations
 
+import re
+import shlex
 import unicodedata
 from collections.abc import Sequence
 from typing import Any
@@ -246,4 +248,261 @@ def es_bloqueo(preguntas: Sequence[Any] | Any) -> bool:
     """¿La tarjeta guardada es un «Acción en tu PC»? Lo dice la marca que puso el código."""
     return isinstance(preguntas, list) and any(
         isinstance(q, dict) and q.get("bloqueoPc") is True for q in preguntas
+    )
+
+
+# --- el paso que Claude dejó escrito en el texto, sin usar la herramienta -------------------------
+
+_VALLA = re.compile(r"[ \t]{0,8}(`{3,}|~{3,})[ \t]{0,4}([\w+-]{0,20})")
+_DE_TERMINAL = frozenset(
+    {"", "bash", "sh", "shell", "zsh", "console", "terminal", "powershell", "ps1", "cmd"}
+)
+_TAPADO = "\0"  # ocupa el sitio del código y de las citas: no son lo que Claude pide
+_CERCA = 200  # el bloque va justo detrás de la frase que lo pide
+# Todas las repeticiones van acotadas: el mensaje entero (20.000 caracteres) se lee en milisegundos.
+# «Falta un paso tuyo: subir los instaladores.», «Te toca a ti: …», «One step left for you: …». Al
+# empezar una línea: en mitad de una frase o en una tabla se está contando, no pidiendo.
+_PASO_TUYO = re.compile(
+    r"^[ \t]{0,4}(?:#{1,6} |[-*] )?[*_]{0,3}"
+    r"(?:(?:ya )?(?:solo |sólo )?(?:falta|queda)n? (?:solo |sólo )?"
+    r"(?:un|una|el|este|\d{1,2})? ?(?:pasos?|cosas?|acción) tuy[oa]s?|(?:ahora )?te toca(?: a ti)?|"
+    r"(?:only )?(?:one|a|1) (?:step|thing) (?:is )?(?:left )?(?:for|from) you|your turn)"
+    r"[*_]{0,3}:[*_ \t]{0,8}(?:\n{1,2}[ \t]{0,4}(?:[-*] |\d{1,2}[.)] )?)?(?P<que>[^\n\0]{0,400})",
+    re.IGNORECASE | re.MULTILINE,
+)
+_NADA = re.compile(r"(?:nada|ningun[oa]?|nothing|none|no\b)", re.IGNORECASE)
+_VERBO = (
+    r"(?:pega|pégal[oa]s?|copia|cópial[oa]s?|ejecuta|ejecútal[oa]s?|escribe|teclea|"
+    r"paste|run|enter|type)"
+)
+_SITIO = (
+    r"(?:terminal|consola|powershell|"
+    r"(?:tu|your|el|the) (?:pc|ordenador|equipo|mac|computer|machine))"
+)
+# La orden de llevar algo a la terminal, al empezar una frase: «se ejecuta en la terminal» no pide
+# nada.
+_A_LA_TERMINAL = re.compile(
+    r"(?:^|[.:;,!)][*_]{0,3}[ \t]{1,4}|"
+    r"\b(?:y|and|then|luego|después|ahora|solo|sólo|please) )[*_ \t]{0,8}"
+    rf"(?:{_VERBO}\b[^.\n\0]{{0,80}}?\b{_SITIO}\b|"
+    rf"(?:abre|open)\b[^.\n\0]{{0,40}}?\b{_SITIO} (?:y|and) {_VERBO}\b|"
+    r"(?:tienes que|necesito que|te (?:falta|queda)|(?:you|i) need (?:you )?to|you have to) "
+    rf"(?:ejecut|peg|copi|run|paste)\w{{0,8}}\b[^.\n\0]{{0,80}}?\b{_SITIO}\b)",
+    re.IGNORECASE | re.MULTILINE,
+)
+# «Ejecuta `gh auth login` en tu terminal», sin bloque aparte
+_EN_LINEA = re.compile(
+    rf"(?:^|[.:;,!)][*_]{{0,3}}[ \t]{{1,4}})[*_ \t]{{0,8}}{_VERBO}[ \t]`([^`\n\0]{{2,400}})`[ \t]"
+    rf"(?:en|in)[^.\n\0]{{0,20}}?\b{_SITIO}\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+# «Si algo va mal, ejecuta…» no es un paso pendiente; «Si no quieres esperar, ejecuta…» sí: se puede
+# hacer ya y solo lo puede hacer el usuario
+_YA = (
+    r"(?:no (?:quieres|puedes) esperar|prefieres (?:no esperar|hacerlo (?:ya|ahora))|tienes prisa|"
+    r"quieres adelantarlo|l[oa]s? quieres (?:ya|ahora)|you (?:don['\u2019]t|do not) want to wait|"
+    r"you (?:can['\u2019]t|cannot) wait|you(?:['\u2019]d| would) rather not wait|you want it now|"
+    r"you['\u2019]re in a hurry)"
+)
+# «**Para volver atrás:** ejecuta…» tampoco. Solo si abre la frase: «He añadido un botón para volver
+# atrás. Ejecuta…» sí pide algo
+_VOLVER = (
+    r"(?:"
+    r"(?:para|cómo) (?:volver atrás|(?:deshacer|revertir)\w{0,4})|en caso de|in case of|"
+    r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
+    r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"
+)
+_POR_SI_ACASO = rf"(?:^|[\n.!?:;])[-*_# \t]{{0,8}}{_VOLVER}"
+_SI = rf"\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)"
+# En la misma línea vale cualquier frase a medias. Antes de una línea en blanco, solo un título
+# («### Si algo va mal», «**Para volver atrás.**») o algo que acaba en «:»; «Para deshacerlo, pulsa
+# ↶» ya está completo, y lo que sigue es otra cosa
+_CONDICION = re.compile(
+    rf"(?:{_SI}[^.\n\0]{{0,100}}\n?|{_POR_SI_ACASO}[^.\n\0]{{0,100}}|"
+    rf"(?:{_POR_SI_ACASO}|(?:^|\n)[-*_# \t]{{0,8}}{_SI})"
+    r"(?:[^.,\n\0]{0,100}|[^.\n\0]{0,100}:)(?:\.[*_]{2,3}|[*_]{0,3})[ \t]{0,4}"
+    r"(?:\n[ \t]{0,4}){0,3}(?:\d{1,2})?)\Z",
+    re.IGNORECASE,
+)
+
+
+# Un título así unas líneas antes («**Si algo va mal:**», «1. Cierra la app.», «2. Ejecuta…»)
+_TITULO_POR_SI = re.compile(
+    rf"(?:^|\n)(?:[ \t]{{0,4}}#{{1,6}}[ \t][^\n\0]{{0,8}}?(?:{_SI}|\b{_VOLVER})|"
+    rf"[^\w\n\0]{{0,8}}(?:{_SI}|{_VOLVER})[^\n\0]{{0,100}}:[*_ \t]{{0,4}}\n)",
+    re.IGNORECASE,
+)
+
+
+def _antes(m: re.Match[str]) -> tuple[int, int]:
+    """Lo escrito justo antes de una frase, para `search(texto, desde, hasta)`."""
+    return max(0, m.start() - 120), m.start()
+
+
+def _partes(texto: str) -> tuple[str, list[tuple[int, str, str]]]:
+    """El texto con el código y las citas tapados (mismas posiciones) y sus bloques de código:
+    `(posición, lenguaje, contenido)`. Uno sin cerrar llega hasta el final."""
+    prosa: list[str] = []
+    bloques: list[tuple[int, str, str]] = []
+    valla, lenguaje, dentro, desde, pos = "", "", [""], 0, 0
+    for linea in texto.splitlines(keepends=True):
+        m = _VALLA.match(linea)
+        if m and m[1][0] == "`" and "`" in linea[m.end(1) :]:
+            m = None  # ```código``` en una sola línea: no abre un bloque
+        largo = len(linea.rstrip("\r\n"))
+        tapada = _TAPADO * largo + "\n" * (len(linea) - largo)
+        if valla:
+            if m and m[1].startswith(valla) and not linea.strip().strip(valla[0]):
+                bloques.append((desde, lenguaje, "".join(dentro)))
+                valla = ""
+            else:
+                dentro.append(linea)
+        elif m:
+            valla, lenguaje, dentro, desde = m[1], m[2].lower(), [], pos
+        elif not linea.lstrip().startswith(">"):
+            tapada = linea
+        prosa.append(tapada)
+        pos += len(linea)
+    if valla:
+        bloques.append((desde, lenguaje, "".join(dentro)))
+    return "".join(prosa), bloques
+
+
+def _comando(bloque: str) -> str | None:
+    """El comando de un bloque, si es uno solo y se puede pegar tal cual. Con varias líneas no se
+    sabe si van sueltas (lo de detrás de un `ssh` es para el servidor): se leen en el chat."""
+    lineas = [x.strip() for x in bloque.splitlines() if x.strip()]
+    lineas = [x for x in lineas if not x.startswith("#") or x.endswith("\\")]
+    if len(lineas) != 1:
+        return None
+    x = lineas[0].removeprefix("$ ")
+    if (
+        len(x) > COMANDO_MAX
+        or "<<" in x
+        or x.startswith(("#", "> "))
+        or x.endswith(("\\", "`", "^", "|", "&&"))
+        or re.match(r"(?:PS|[A-Z]:\\)[^>]{0,200}>|[\w.-]{1,60}@[^\s]{1,200}[$#%] ", x)
+        or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in x)
+    ):
+        return None
+    try:
+        shlex.split(x)
+    except ValueError:
+        return None
+    return x
+
+
+def _limpia(frase: str, maximo: int) -> str:
+    """En una línea, sin el formato de Markdown y sin tocar lo que lleve dentro («*.log»)."""
+    frase = " ".join(frase.replace("**", "").replace("`", "").split())
+    frase = "".join(c for c in frase if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
+    frase = frase.strip().rstrip(" .:")
+    frase = frase[:1].upper() + frase[1:]
+    return frase if len(frase) <= maximo else frase[: maximo - 1] + "…"
+
+
+_FRASE = re.compile(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])")
+_LISTO = re.compile(
+    r"[*_ \t]{0,4}(?:listo|hecho|vale|perfecto|ok|done|ready)[*_]{0,3}[.,:!]\W{0,6}", re.IGNORECASE
+)
+
+
+def _titulo(que: str) -> str:
+    """La primera frase de lo que pide."""
+    return _limpia(_FRASE.split(que, maxsplit=1)[0], ACCION_MAX)
+
+
+def _que_hace(prosa: str, m: re.Match[str], desde: int, fin: int) -> str:
+    """Lo que Claude dijo del comando al pedirlo («Si no quieres esperar, … Reinicia la app»), entre
+    `desde` y `fin`: quien lo pega desde el Feed debe saberlo. Vacío si solo dice que se pegue."""
+    verbo = m.start() + len(m[0]) - len(m[0].lstrip(".:;,!)*_ \t"))
+    linea = prosa.rfind("\n", 0, verbo) + 1
+    antes = prosa[max(linea, desde, verbo - 4 * PASO_TEXTO_MAX) : verbo]
+    antes = re.sub(r"^[ \t]{0,8}(?:[-*]|\d{1,2}[.)]|#{1,6})[ \t]", "", antes)
+    antes = _LISTO.sub("", antes, count=1) if _LISTO.match(antes) else antes
+    pide = prosa[verbo : m.end()]
+    if m.re is _EN_LINEA:  # el comando ya va en su bloque
+        pide = pide.replace(m[1], "…", 1)
+    despues = prosa[m.end() : min(fin, m.end() + 2 * PASO_TEXTO_MAX)]
+    if not re.search(r"\w{3}", antes + " " + despues):
+        return ""
+    # Si no cabe todo, sobra lo más lejano: lo que hace suele ir pegado a la petición
+    frases = _FRASE.split(antes)
+    while len(frases) > 1 and len(" ".join(frases) + pide + despues) > PASO_TEXTO_MAX:
+        frases.pop(0)
+    return _limpia(" ".join(frases) + pide + despues, PASO_TEXTO_MAX)
+
+
+def _es_su_comando(
+    prosa: str,
+    tuyo: re.Match[str] | None,
+    pedido: re.Match[str] | None,
+    tras_titulo: int,
+    bloque: int,
+) -> bool:
+    """¿El bloque es el comando de ese paso? Con un «Falta un paso tuyo: …», solo si entre él y la
+    línea que lo pide no hay nada escrito: podría ser el de volver atrás o la salida de unos tests,
+    y la tarjeta lo daría como el paso. En la duda, se lee en la conversación."""
+    linea = prosa.rfind("\n", 0, pedido.start() + 1) + 1 if pedido is not None else bloque
+    if tuyo is not None:
+        return linea >= tuyo.start() and not prosa[tras_titulo:linea].strip(" \t\r\n*_:.")
+    return not _TITULO_POR_SI.search(prosa[max(0, linea - 400) : linea].rpartition(_TAPADO)[2])
+
+
+def desde_texto(texto: str) -> dict[str, Any] | None:
+    """La entrada de `bloqueo_pc` de un mensaje que le pide al usuario un paso en su equipo solo con
+    palabras, o None. Es una red: la regla es usar la herramienta, que da un título mejor. Cuenta un
+    «Falta un paso tuyo: …» o un «Pega esto en tu terminal» con su comando detrás."""
+    prosa, bloques = _partes(texto)
+    tuyo = _PASO_TUYO.search(prosa)
+    if tuyo is not None and (_NADA.match(tuyo["que"]) or "?" in tuyo["que"]):
+        tuyo = None  # no queda nada, o es una pregunta: esa tiene su propia tarjeta
+    de_terminal = que_hace = ""
+    pedido = None
+    tras_titulo = 0
+    if tuyo is not None:
+        tras_titulo = tuyo.start("que") + len(_FRASE.split(tuyo["que"], maxsplit=1)[0])
+    for m in _A_LA_TERMINAL.finditer(prosa):
+        cerca = [b for b in bloques if m.end() <= b[0] <= m.end() + _CERCA]
+        if cerca and cerca[0][1] in _DE_TERMINAL and not _CONDICION.search(prosa, *_antes(m)):
+            pedido = m
+            que_hace = _que_hace(prosa, m, tras_titulo, cerca[0][0])
+            break
+    if tuyo is None and pedido is None:
+        en_linea = next(
+            (m for m in _EN_LINEA.finditer(prosa) if not _CONDICION.search(prosa, *_antes(m))), None
+        )
+        if en_linea is None:
+            return None
+        de_terminal = en_linea[1]
+        fin = prosa.find("\n", en_linea.end())
+        que_hace = _que_hace(prosa, en_linea, 0, fin if fin >= 0 else len(prosa))
+    else:
+        desde = min(m.start() for m in (tuyo, pedido) if m is not None)
+        detras = [b for b in bloques if b[0] >= desde]
+        if (
+            len(detras) == 1
+            and detras[0][1] in _DE_TERMINAL
+            and _es_su_comando(prosa, tuyo, pedido, tras_titulo, detras[0][0])
+        ):
+            de_terminal = detras[0][2]
+    generico = i18n.t("Pega un comando en tu terminal")
+    # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat
+    comando = _comando(de_terminal) if de_terminal else None
+    return validar(
+        {
+            "accion": (_titulo(tuyo["que"]) if tuyo is not None else "") or generico,
+            "pasos": [
+                {"comando": comando, **({"texto": que_hace} if que_hace else {})}
+                if comando
+                else {
+                    "texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")
+                }
+            ],
+            "por_que": i18n.t("Claude lo dejó escrito en la conversación como un paso tuyo."),
+            "desbloquea": i18n.t("Lo que esta conversación deja a la espera de ese paso."),
+            "si_no": i18n.t("Se queda como está; puedes hacerlo otro día."),
+        }
     )

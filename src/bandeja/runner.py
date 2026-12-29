@@ -81,6 +81,7 @@ from bandeja.esperas import (
     ORIGENES_SOLA,
     PENDIENTES_MAX,
     ids_pendientes,
+    no_cierra,
     origen_de,
     pendiente_de,
     pendiente_sin,
@@ -213,7 +214,9 @@ REGLA_BLOQUEO_PC = (
     "Si algo no se puede terminar porque falta lo que solo el usuario puede hacer en su PC (un "
     "`sudo`, iniciar sesión, una clave que solo está ahí, enchufar o reiniciar algo), avísale UNA "
     f"vez con {BLOQUEO_PC} (le sale como «Acción en tu PC») y los pasos exactos, con todo lo "
-    f"demás ya hecho. Un permiso de Claude Code no es esto: va con {PEDIR_PERMISO}."
+    "demás ya hecho. Un comando o un paso suyo escrito solo en tu respuesta no le sale en el Feed: "
+    "úsala también si es opcional, y otra vez si cambia o hay que pedirlo de nuevo. Un permiso de "
+    f"Claude Code no es esto: va con {PEDIR_PERMISO}."
 )
 # El usuario juzga lo visual desde la bandeja (móvil y PC): se le enseña, no se le da la
 # ruta.
@@ -964,7 +967,7 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
     }
     if run.get("skillsPlugins"):
         ev["skillsPlugins"] = run["skillsPlugins"]
-    if run.get("origen") in ORIGENES_SOLA:  # no cierra las tarjetas sin contestar
+    if no_cierra(run):  # no cierra las tarjetas sin contestar
         ev["sola"] = True
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
@@ -1680,8 +1683,7 @@ class Runner:
             posteriores = [
                 d["data"]
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
-                if str(d["data"].get("createdAt") or "") > creado
-                and d["data"].get("origen") not in ORIGENES_SOLA
+                if str(d["data"].get("createdAt") or "") > creado and not no_cierra(d["data"])
             ]
             sesion = self.store.get("sessions", session_id)
             if sesion is None or any(not d.get("respondeA") for d in posteriores):
@@ -1749,12 +1751,14 @@ class Runner:
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
         tambien_responde_a: list[str] | None = None,
+        deja_pendientes: bool = False,
     ) -> str:
         """Encola `prompt`; `display` es lo que verá el usuario en el chat (si no, el prompt).
 
         `responde_a` es el `tool_use_id` de la pregunta con botones que contesta este mensaje, y
         `respuestas` lo que eligió (para marcar la tarjeta como respondida).
         `tambien_responde_a`: las demás preguntas de un grupo que este mensaje cierra.
+        `deja_pendientes`: este mensaje no contesta a ninguna ni las cierra.
 
         `adjuntos` (de `Adjuntos.resolver`) van al final del prompt con su ruta, solo en lo que
         recibe `claude`: el run guarda el prompt y los adjuntos sin las rutas del PC.
@@ -1774,6 +1778,9 @@ class Runner:
         rid = str(uuid.uuid4())
         entrada = prompt + self._pistas(sesion_doc["data"], prompt) + bloque(adjuntos or [])
         vivo = self._en_vivo(session_id, prompt, origen)
+        # Contestar una carta no deja atrás lo que enseñó el turno anterior: sigue por juzgar
+        sigue = responde_a or deja_pendientes or origen in ORIGENES_SOLA
+        tras = str((sesion_doc["data"].get("lastRun") or {}).get("id") or "") if sigue else ""
         self.store.set(
             "runs",
             rid,
@@ -1791,6 +1798,8 @@ class Runner:
                 ),
                 **({"respuestas": respuestas} if responde_a and respuestas else {}),
                 **({"origen": origen} if origen else {}),
+                **({"dejaPendientes": True} if deja_pendientes else {}),
+                **({"tras": tras} if tras else {}),
                 "tipo": tipo,
                 **({"tarea": str(tarea)} if tarea else {}),
                 **({"tamano": tamano} if tarea and tamano in ("S", "M", "L") else {}),
@@ -1812,7 +1821,7 @@ class Runner:
         self._ultimo_mensaje(session_id, creado)
         if responde_a:
             self._pregunta_contestada(session_id, {responde_a, *(tambien_responde_a or [])})
-        elif origen not in ORIGENES_SOLA:  # seguir sola no contesta a nada
+        elif origen not in ORIGENES_SOLA and not deja_pendientes:  # seguir sola no contesta a nada
             self._pregunta_contestada(session_id)
         if vivo is not None and vivo.proc.escribir(
             mensaje_stdin(rid, entrada, ya=vivo.admite_ya and not vivo.compactando)
@@ -3117,7 +3126,9 @@ class Runner:
         if ok and not parado and continua is None and con_proyecto:
             # Una pregunta escrita en texto plano también va al mazo: el usuario no entra a la
             # conversación a buscarla. Un chat sin proyecto no: es una charla que ya está leyendo.
+            # Lo mismo con un paso que tiene que hacer en su equipo («Pega esto en tu terminal»).
             pasos.pregunta_en_texto(rid)
+            pasos.accion_en_texto(rid)
         cambios: dict[str, Any] = {
             "status": "stopped" if parado else "done" if ok else "failed",
             "endedAt": ahora_iso(),
@@ -3375,7 +3386,7 @@ class Runner:
             return True
         ultimo = self.store.get("runs", rid)
         datos = ultimo["data"] if ultimo else {}
-        return not (datos.get("respondeA") or datos.get("origen") in ORIGENES_SOLA)
+        return not (datos.get("respondeA") or no_cierra(datos))
 
     def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
         """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero
