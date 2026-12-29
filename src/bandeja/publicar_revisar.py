@@ -37,11 +37,14 @@ _CORREO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 _DNI = re.compile(r"\b([XYZ]\d{7}|\d{8})-?([A-HJ-NP-TV-Z])\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 _TELEFONO = re.compile(
-    r"(?:tel:|(?:\+|\b00)34[ .-]?)[6789](?:[ .-]?\d){8}\b"
+    r"(?:tel:|(?:\+|(?<![\d.])00)34[ .-]?)[6789](?:[ .-]?\d){8}\b"
     # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
     r"|(?<![\w/-])(?<![^A-Za-z]\.)[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
     r"(?![\w/-])(?![.,]\d)"
 )
+# Tras una coma, solo si es el final de la línea o sigue texto: así es un CSV, y no la lista de
+# constantes de una librería minificada (MD5, SHA), que también tiene cifras de nueve dígitos.
+_TRAS_COMA = re.compile(r"[ \t\r]*(?:$|\n|,[ \t]*[\"'A-Za-z])")
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.
 _GOOGLE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
 _NO_CORREO = ("example.com", "example.org", "ejemplo.com", ".png", ".jpg", ".webp", ".svg")
@@ -117,6 +120,8 @@ def _datos(texto: str) -> Iterator[tuple[str, str]]:
     for iban in _ibanes(texto):
         yield "IBAN", iban
     for m in _TELEFONO.finditer(texto):
+        if texto[m.start() - 1 : m.start()] == "," and not _TRAS_COMA.match(texto, m.end()):
+            continue
         yield "telefono", re.sub(r"\D", "", m[0])[-9:]
     for m in _GOOGLE.finditer(texto):
         yield "google", m[0]

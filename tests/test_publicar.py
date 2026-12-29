@@ -407,7 +407,17 @@ def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "texto", ["3.612345678", "612345678,5", "ref-612345678", "1612345678", "a=.612345678"]
+    "texto",
+    [
+        "3.612345678",
+        "612345678,5",
+        "ref-612345678",
+        "1612345678",
+        "a=.612345678",
+        "f(a,17,606105819)",
+        "[1,606105819,2]",
+        "0.0034612345678",
+    ],
 )
 def test_una_cifra_larga_no_es_un_telefono(caso: Caso, texto: str) -> None:
     caso.escribir("public/a.txt", texto)
