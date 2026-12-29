@@ -82,9 +82,9 @@ def _final(c: Comprobador, sid: str = "tienda") -> dict[str, Any]:
     return _hasta(lambda: (r := c.resultado(sid)).get("estado") not in comprobar.ACTIVOS and r)  # type: ignore[no-any-return]
 
 
-def _huella(carpeta: Path) -> dict[str, str]:
+def _huella(carpeta: Path) -> dict[str, tuple[int, str]]:
     return {
-        str(f.relative_to(carpeta)): hashlib.sha256(f.read_bytes()).hexdigest()
+        str(f.relative_to(carpeta)): (f.stat().st_mode, hashlib.sha256(f.read_bytes()).hexdigest())
         for f in sorted(carpeta.rglob("*"))
         if f.is_file()
     }
@@ -97,7 +97,7 @@ def test_dice_que_paso_falla_sin_tocar_el_proyecto_ni_ver_las_claves(
     monkeypatch.setenv("CLAVE_DE_ALGO", "valor-de-ejemplo")
     repo = _proyecto(
         cfg.scopes["tienda"].repo,
-        lint="echo limpio > nuevo.txt\n",
+        lint="echo limpio > nuevo.txt\nchmod -R u+w .\ngit tag v9\ngit push -q origin v9 || true\n",
         test='echo "clave: [$CLAVE_DE_ALGO]"\necho "el total no cuadra"\nexit 1\n',
         build="exit 0\n",
     )
@@ -139,13 +139,17 @@ def test_un_proyecto_sin_git_tambien_y_su_env_no_se_copia(cfg: Config) -> None:
     c = Comprobador(cfg)
     c.pedir("tienda")
     assert _final(c)["estado"] == "bien"
-    assert not c.vista("tienda")["puede_solo"]
+    v = c.vista("tienda")
+    assert not v["puede_solo"] and not v["cambio"]
+    (repo / "a.txt").write_text("otra cosa")
+    assert c.vista("tienda")["cambio"]
 
 
 def test_parar_mata_todo_lo_que_lanzo(cfg: Config, tmp_path: Path) -> None:
     """Si al pulsar «Parar» sigue vivo un servidor que lanzó una prueba y se come el ordenador."""
     marca = tmp_path / "pid"
-    _proyecto(cfg.scopes["tienda"].repo, test=f"sleep 300 &\necho $! > {marca}\nwait\n")
+    suelto = "setsid " if sys.platform == "linux" else ""
+    _proyecto(cfg.scopes["tienda"].repo, test=f"{suelto}sleep 300 &\necho $! > {marca}\nwait\n")
     c = Comprobador(cfg)
     c.pedir("tienda")
     pid = int(_hasta(lambda: marca.exists() and marca.read_text().strip()))
@@ -204,6 +208,35 @@ def test_un_reinicio_a_medias_no_se_queda_comprobando_para_siempre(cfg: Config) 
     r = c.resultado("tienda")
     assert (r["estado"], r["pasos"][0]["estado"]) == ("interrumpida", "saltado")
     assert not (casa / "copia-vieja").exists()
+
+
+def test_lo_que_corto_un_reinicio_se_repite_una_sola_vez(cfg: Config) -> None:
+    """Si un corte deja un cambio sin comprobar, o una comprobación que tumba el equipo vuelve a
+    hacerlo en cada arranque."""
+    repo = _proyecto(cfg.scopes["tienda"].repo, test="exit 0\n")
+    casa = cfg.data_dir / "comprobaciones/tienda"
+    casa.mkdir(parents=True)
+    cortada = {"estado": "en_marcha", "pasos": [], "commit": comprobar.commit_de(repo)}
+    (casa / "resultado.json").write_text(json.dumps(cortada))
+    c = Comprobador(cfg)
+    c.poner_solo("tienda", True)
+    c.pasada()
+    assert _final(c)["estado"] == "bien"
+    (casa / "resultado.json").write_text(json.dumps({**cortada, "reintento": True}))
+    c = Comprobador(cfg)
+    c.pasada()
+    assert c.resultado("tienda")["estado"] == "interrumpida"
+
+
+def test_quitar_el_proyecto_para_su_comprobacion(cfg: Config) -> None:
+    """Si un proyecto quitado sigue ocupando el turno y ya no hay botón para pararlo."""
+    _proyecto(cfg.scopes["tienda"].repo, test="sleep 300\n")
+    c = Comprobador(cfg)
+    c.pedir("tienda")
+    _hasta(lambda: c.resultado("tienda")["estado"] == "en_marcha")
+    del cfg.scopes["tienda"]
+    c.pasada()
+    assert _final(c)["estado"] == "parada"
 
 
 @pytest.mark.parametrize(

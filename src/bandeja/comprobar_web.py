@@ -6,7 +6,8 @@
 - `PUT /api/comprobar` `{proyecto, solo}`.
 
 Todas devuelven lo mismo que el GET y piden la sesión de la web (y el CSRF para escribir): correr el
-código de un proyecto lo decide la persona, no una conversación.
+código de un proyecto lo decide la persona, no una conversación. Lo que enciende para que corra solo
+vale también para las versiones que guarde Claude, y la pantalla lo dice junto al interruptor.
 """
 
 from __future__ import annotations

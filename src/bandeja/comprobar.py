@@ -4,6 +4,7 @@
 corre sobre una copia limpia de lo guardado (el commit de la carpeta o, sin git, sus ficheros), de
 proyecto en proyecto, con poca prioridad y sin las claves del proceso. La carpeta del proyecto no se
 toca. No es un aislamiento: los pasos son código del proyecto y corren con el usuario de siempre.
+Lo que un paso deje suelto se para al acabar; en macOS, solo si sigue en su grupo de procesos.
 
 El resultado y la salida quedan en `<datos>/comprobaciones/<proyecto>/`, en este equipo. Se corre
 cuando la persona lo pide o, si lo enciende en ese proyecto, al cambiar el commit de su carpeta
@@ -13,6 +14,8 @@ cuando la persona lo pide o, si lo enciende en ese proyecto, al cambiar el commi
 from __future__ import annotations
 
 import contextlib
+import fnmatch
+import hashlib
 import json
 import logging
 import os
@@ -47,6 +50,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _NOMBRE = re.compile(r"^[A-Za-z0-9_.-]+")
 _SIN_PRUEBAS = "test specified"  # lo que `npm init` deja en `scripts.test`
 
+MARCA = "BANDEJA_COMPROBACION"  # la heredan los procesos de una comprobación
 ACTIVOS = ("en_cola", "en_marcha")
 
 
@@ -162,7 +166,11 @@ def pasos_de(carpeta: Path) -> list[Paso]:
 def _git(carpeta: Path, *args: str, plazo: float = 20) -> str | None:
     try:
         r = subprocess.run(
-            ["git", "-C", str(carpeta), *args],
+            # Nada de lo que configure el proyecto se ejecuta por mirar su git
+            [
+                *("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"),
+                *("-C", str(carpeta), *args),
+            ],
             capture_output=True,
             text=True,
             errors="replace",
@@ -180,13 +188,37 @@ def commit_de(carpeta: Path) -> str | None:
     return _git(carpeta, "rev-parse", "--verify", "HEAD^{commit}")
 
 
+def huella_de(repo: Path) -> str:
+    """La de los ficheros de un proyecto sin git (nombre, tamaño y fecha)."""
+    h = hashlib.sha256()
+    for raiz, carpetas, ficheros in os.walk(repo):
+        carpetas[:] = sorted(c for c in carpetas if not _fuera(c))
+        for f in sorted(ficheros):
+            with contextlib.suppress(OSError):
+                s = os.lstat(ruta := os.path.join(raiz, f))
+                h.update(f"{ruta}\0{s.st_size}\0{s.st_mtime_ns}\n".encode("utf-8", "replace"))
+    return h.hexdigest()
+
+
+def _fuera(nombre: str) -> bool:
+    return nombre == ".git" or any(fnmatch.fnmatch(nombre, p) for p in FUERA)
+
+
+def _borrar(carpeta: Path) -> None:
+    """También lo que un paso dejó sin permiso de escritura."""
+    for raiz, _, _ in os.walk(carpeta):
+        with contextlib.suppress(OSError):
+            os.chmod(raiz, 0o700)
+    shutil.rmtree(carpeta, ignore_errors=True)
+
+
 def _copiar(repo: Path, destino: Path) -> tuple[Path, str | None]:
     """Copia limpia de lo guardado: `(carpeta del proyecto en la copia, commit)`."""
     commit = commit_de(repo)
     if commit is None:
         total = 0
         for raiz, carpetas, ficheros in os.walk(repo):
-            carpetas[:] = [c for c in carpetas if c not in FUERA and c != ".git"]
+            carpetas[:] = [c for c in carpetas if not _fuera(c)]
             for f in ficheros:
                 with contextlib.suppress(OSError):
                     total += os.lstat(os.path.join(raiz, f)).st_size
@@ -205,7 +237,11 @@ def _copiar(repo: Path, destino: Path) -> tuple[Path, str | None]:
     hecho = (
         raiz_git is not None
         and dentro is not None
-        and _git(repo, "clone", "-q", "--no-checkout", raiz_git, str(destino), plazo=300)
+        # `--no-hardlinks`: con enlaces, un paso que cambie su copia cambiaría el git del proyecto
+        and _git(
+            *(repo, "clone", "-q", "--no-hardlinks", "--no-checkout", raiz_git, str(destino)),
+            plazo=300,
+        )
         is not None
         # Un commit que no está en ninguna rama no viene en el clon
         and (
@@ -213,10 +249,15 @@ def _copiar(repo: Path, destino: Path) -> tuple[Path, str | None]:
             or _git(destino, "fetch", "-q", raiz_git, commit, plazo=300) is not None
         )
         and _git(destino, "checkout", "-q", "--detach", commit, plazo=300) is not None
+        # Sin `origin`: un paso que publique (`git push`) no llega al proyecto
+        and _git(destino, "remote", "remove", "origin") is not None
     )
     if not hecho:
         raise NoSePuede(i18n.t("No se pudo copiar el proyecto."))
-    return destino / (dentro or ""), commit
+    carpeta = destino / (dentro or "")
+    if not carpeta.is_dir():  # el repo de fuera no la guarda
+        raise NoSePuede(i18n.t("El proyecto no tiene nada guardado todavía."))
+    return carpeta, commit
 
 
 # --- correr ---------------------------------------------------------------------------------------
@@ -230,9 +271,22 @@ def _entorno() -> dict[str, str]:
     return env
 
 
-def _matar(pgid: int) -> None:
+def _matar(pgid: int, marca: str) -> None:
     with contextlib.suppress(OSError):
         os.killpg(pgid, signal.SIGKILL)
+    if not marca:
+        return
+    # Lo que se fue a otro grupo (`setsid`) lleva la marca en su entorno
+    buscada = f"{MARCA}={marca}".encode()
+    for _ in range(3):
+        quedan = False
+        for p in Path("/proc").glob("[0-9]*"):
+            with contextlib.suppress(OSError):
+                if buscada in (p / "environ").read_bytes().split(b"\0"):
+                    os.kill(int(p.name), signal.SIGKILL)
+                    quedan = True
+        if not quedan:
+            return
 
 
 def correr(
@@ -245,6 +299,8 @@ def correr(
 ) -> str:
     """Corre un paso en su propio grupo y devuelve `pasa`, `falla`, `tiempo`, `salida` o `parada`.
     Al acabar no queda nada suyo vivo (un servidor que dejó una prueba)."""
+    if parar.is_set():
+        return "parada"
     nice = shutil.which("nice")
     argv = [nice, "-n", "10", *orden] if nice else list(orden)
     with salida.open("ab") as f:
@@ -274,7 +330,7 @@ def correr(
                 if os.fstat(f.fileno()).st_size > SALIDA_MAX:
                     return "salida"
         finally:
-            _matar(p.pid)
+            _matar(p.pid, env.get(MARCA, ""))
             p.wait()
 
 
@@ -323,10 +379,11 @@ class Comprobador:
         self._parar: dict[str, threading.Event] = {}
         self._estado: dict[str, dict[str, Any]] = {}
         self._visto: dict[str, str] = {}  # el commit que cada proyecto ya puso solo en la cola
+        self._reintento: set[str] = set()  # lo que se repite tras un reinicio
         self._fallos: list[str] = []  # proyectos que fallaron sin que nadie mirara
         # Lo que dejara a medias un proceso anterior
         for resto in self.base.glob("*/copia-*"):
-            shutil.rmtree(resto, ignore_errors=True)
+            _borrar(resto)
 
     # --- lo guardado
 
@@ -357,6 +414,7 @@ class Comprobador:
 
     def _poner(self, sid: str, datos: dict[str, Any]) -> None:
         with self._cerrojo:
+            datos["reintento"] = sid in self._reintento
             self._estado[sid] = datos
             try:
                 _escribir(self._ruta(sid), datos)
@@ -365,12 +423,13 @@ class Comprobador:
 
     # --- la cola
 
-    def pedir(self, sid: str, sola: bool = False) -> bool:
+    def pedir(self, sid: str, sola: bool = False, reintento: bool = False) -> bool:
         """Pone el proyecto en la cola; False si ya estaba o se está comprobando."""
         with self._cerrojo:
             if sid in self._parar:
                 return False
             self._parar[sid] = threading.Event()
+            self._reintento = {*self._reintento, sid} if reintento else self._reintento - {sid}
             self._poner(sid, {"estado": "en_cola", "at": _iso(), "pasos": []})
             self._cola.append((sid, sola))
             if self._hilo is None:
@@ -410,7 +469,7 @@ class Comprobador:
             with self._cerrojo:
                 self._poner(sid, datos)
                 self._parar.pop(sid, None)
-                if sola and datos["estado"] == "mal":
+                if sola and datos["estado"] in ("mal", "error"):
                     self._fallos.append(sid)
 
     def _comprobar(self, sid: str, parar: threading.Event) -> dict[str, Any]:
@@ -424,9 +483,12 @@ class Comprobador:
         casa = self.base / sid
         casa.mkdir(parents=True, exist_ok=True, mode=0o700)
         trabajo = Path(tempfile.mkdtemp(prefix="copia-", dir=casa))
+        # Corto: los sockets de las pruebas no admiten rutas de más de 107 letras
+        tmp = Path(tempfile.mkdtemp(prefix="sbc-"))
         try:
+            huella = None if commit_de(sc.repo) else huella_de(sc.repo)  # antes de copiar
             carpeta, commit = _copiar(sc.repo, trabajo / "p")
-            datos["commit"] = commit
+            datos |= {"commit": commit, "huella": huella}
             pasos = pasos_de(carpeta)
             datos["pasos"] = [{"id": p.id, "estado": "pendiente"} for p in pasos]
             if not pasos:
@@ -438,8 +500,7 @@ class Comprobador:
                 raise NoSePuede(
                     i18n.t("Falta un programa en este ordenador: {0}.").format(", ".join(faltan))
                 )
-            (trabajo / "t").mkdir()
-            env = {**_entorno(), "CI": "1", "NO_COLOR": "1", "TMPDIR": str(trabajo / "t")}
+            env = {**_entorno(), "CI": "1", "NO_COLOR": "1", "TMPDIR": str(tmp), MARCA: tmp.name}
             final = "bien"
             sin_preparar = False
             for paso, d in zip(pasos, datos["pasos"], strict=True):
@@ -472,13 +533,16 @@ class Comprobador:
             datos["segundos"] = round(time.monotonic() - t0)
             return datos
         finally:
-            shutil.rmtree(trabajo, ignore_errors=True)
+            _borrar(trabajo)
+            _borrar(tmp)
 
     # --- sola, y lo que se enseña
 
     def pasada(self) -> list[str]:
         """Pone en la cola los proyectos encendidos cuyo commit cambió. Devuelve los que fallaron
         solos desde la última vez."""
+        for sid in [s for s in list(self._parar) if s not in self.cfg.scopes]:
+            self.parar(sid)  # el proyecto se quitó mientras se comprobaba
         for sid, encendido in self._ajustes().items():
             sc = self.cfg.scopes.get(sid)
             if encendido is not True or sc is None or not sc.repo.is_dir():
@@ -487,9 +551,12 @@ class Comprobador:
             previo = self.resultado(sid)
             if commit is None or previo.get("estado") in ACTIVOS:
                 continue
-            if previo.get("commit") != commit and self._visto.get(sid) != commit:
+            # Lo que cortó un reinicio se repite una vez: si es la comprobación lo que tumba el
+            # equipo, no vuelve a hacerlo en cada arranque.
+            cortada = previo.get("estado") == "interrumpida" and not previo.get("reintento")
+            if (previo.get("commit") != commit or cortada) and self._visto.get(sid) != commit:
                 self._visto[sid] = commit
-                self.pedir(sid, sola=True)
+                self.pedir(sid, sola=True, reintento=cortada)
         with self._cerrojo:
             fallos, self._fallos = self._fallos, []
         return fallos
@@ -506,9 +573,10 @@ class Comprobador:
             "solo": self.solo(sid),
             "puede_solo": commit is not None,
             # Lo comprobado ya no es lo que hay
-            "cambio": bool(d.get("commit") and commit and d["commit"] != commit),
+            "cambio": bool(d.get("commit") and commit and d["commit"] != commit)
+            or bool(hay and commit is None and d.get("huella") not in (None, huella_de(sc.repo))),
             "sin_guardar": commit is not None
-            and bool(_git(sc.repo, "status", "--porcelain", "--untracked-files=no", "--", ".")),
+            and bool(_git(sc.repo, "status", "--porcelain", "--", ".")),
         }
 
 
@@ -529,7 +597,7 @@ def avisos(cfg: Config, fallos: Sequence[str]) -> list[dict[str, Any]]:
     """El aviso al móvil de cada proyecto que falló sin que nadie mirara."""
     return [
         {
-            "title": i18n.t("{0}: algo ha dejado de funcionar").format(cfg.scopes[sid].name),
+            "title": i18n.t("{0}: revisa las comprobaciones").format(cfg.scopes[sid].name),
             "body": i18n.t("Míralo en Ajustes, en Comprobaciones."),
             "tag": f"sb-comprobar-{sid}",
         }

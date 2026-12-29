@@ -18,11 +18,12 @@
   function como(d) {
     const r = d.resultado;
     if (!r) return ["", "Sin comprobar todavía"];
-    if (r.estado === "bien") return d.cambio ? ["", "Hay cambios nuevos sin comprobar"] : ["ok", "Todo funciona"];
+    if (d.cambio && !activo()) return ["", "Hay cambios nuevos sin comprobar"];
+    if (r.estado === "bien") return ["ok", "Todo funciona"];
     if (r.estado === "mal") return ["mal", r.falta || "Algo falla"];
     if (r.estado === "en_cola") return ["", "Esperando su turno…"];
     if (r.estado === "en_marcha") return ["", "Comprobando…"];
-    if (r.estado === "nada") return ["", "Este proyecto aún no tiene nada que comprobar"];
+    if (r.estado === "nada") return ["", "No sé qué comprobar en este proyecto"];
     if (r.estado === "error") return ["mal", r.falta || "No se pudo comprobar"];
     return ["", "La última se paró a medias"];
   }
@@ -56,7 +57,7 @@
       r && (r.pasos || []).length ? h("ul", { class: "ci-filas co-pasos" }, ...r.pasos.map(paso)) : null,
       d.sin_guardar && !corre ? h("p", { class: "ci-nota ci-vacio" }, "Hay cambios a medias: solo se comprueba lo ya guardado.") : null,
       d.puede_solo ? h("label", { class: "c-switch co-solo" }, sw,
-        h("span", {}, h("b", {}, "Comprobar sin que lo pidas"), h("small", {}, "Cada vez que se guarda una versión. Te avisa solo si algo falla."))) : null,
+        h("span", {}, h("b", {}, "Comprobar sin que lo pidas"), h("small", {}, "Cada vez que tú o Claude guardáis una versión. Te avisa solo si algo falla."))) : null,
       h("p", { class: "co-boton" }, corre
         ? h("button", { class: "btn", type: "button", "data-que": "accion", disabled: S.enviando, onclick: () => mandar("POST", "/api/comprobar/parar", {}) }, "Parar")
         : h("button", { class: "btn pri", type: "button", "data-que": "accion", disabled: S.enviando, onclick: () => { S.abiertos.clear(); mandar("POST", "/api/comprobar", {}); } }, "Comprobar ahora")),

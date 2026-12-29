@@ -220,7 +220,7 @@
   // Los proyectos y el elegido, de un bloque que los sabe antes de que conteste GitHub.
   function proyectos(lista, id) {
     S.proyectos = lista;
-    if (!S.id && id) S.id = id;
+    if (id && !lista.some((p) => p.id === S.id)) S.id = id; // el elegido ya no está
     pintarTabs();
   }
   window.SBCI = { bloque: anadirBloque, textos, proyectos };
