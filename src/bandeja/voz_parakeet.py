@@ -190,12 +190,15 @@ def a_palabras(
     """Las piezas del modelo juntas en palabras `{ini, fin, texto}`: una que empieza por espacio
     abre palabra; la puntuación se pega a la anterior."""
     out: list[dict[str, Any]] = []
+    abre = False  # las cifras llegan tras un espacio suelto: la siguiente pieza abre palabra
     for k, (pieza, ini) in enumerate(zip(tokens, tiempos, strict=False)):
         fin = ini + (duraciones[k] if k < len(duraciones) else 0.08)
         texto = pieza.replace("▁", " ")
-        if not out or texto.startswith(" "):
-            if not texto.strip():
-                continue
+        if not texto.strip():
+            abre = True
+            continue
+        nueva, abre = abre or texto.startswith(" "), False
+        if not out or nueva:
             out.append({"ini": ini, "fin": fin, "texto": texto.strip()})
         else:
             out[-1]["texto"] += texto

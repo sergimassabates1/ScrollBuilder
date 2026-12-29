@@ -80,6 +80,12 @@ def test_quien_ya_tenia_el_modelo_entero_no_lo_vuelve_a_bajar(tmp_path: Path) ->
     assert d.lista()
 
 
+def test_las_cifras_no_se_pegan_a_la_palabra_de_antes() -> None:
+    piezas = [" vend", "er", " ", "2", "0", " bicis", "."]
+    palabras = voz_parakeet.a_palabras(piezas, [n / 10 for n in range(7)], [0.1] * 7)
+    assert [p["texto"] for p in palabras] == ["vender", "20", "bicis."]
+
+
 class Reconocedor:
     """Contesta «hola mundo» y apunta cuánto audio y qué pistas le llegan."""
 
