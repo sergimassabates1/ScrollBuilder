@@ -12,7 +12,6 @@ import contextlib
 import logging
 import shutil
 import time
-from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -67,15 +66,6 @@ def clonar(repo: str, destino: Path) -> None:
 
 def _hace(segundos: float) -> str:
     return (datetime.now(UTC) - timedelta(seconds=segundos)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def madre(cfg: Config) -> str | None:
-    """La carpeta donde el usuario ya tiene sus proyectos (dos o más); si no, la personal."""
-    repos = {s.repo.expanduser().resolve() for s in cfg.scopes.values()}
-    comun = Counter(r.parent for r in repos).most_common(1)
-    if not comun or comun[0][1] < 2 or not comun[0][0].is_relative_to(Path.home().resolve()):
-        return None
-    return str(comun[0][0])
 
 
 class Creador:
@@ -278,6 +268,10 @@ class Creador:
             "ya hay un proyecto «{0}». Si el usuario quiere otro, ponle otro nombre."
         ).format(nombre)
 
+    def _poner(self, sid: str, carpeta: str | None) -> dict[str, Any]:
+        hecho = proyecto_nuevo.poner_carpeta(self.store, self.cfg, self.config_ruta, sid, carpeta)
+        return {**hecho, "creado": True}
+
     def _alta(self, datos: dict[str, Any]) -> dict[str, Any]:
         nombre = datos["nombre"]
         if any(s.name.casefold() == nombre.casefold() for s in self.cfg.scopes.values()):
@@ -291,15 +285,20 @@ class Creador:
                     "Pregunta al usuario si lo quiere sin límite."
                 )
             )
+        previo = proyecto_nuevo.sin_carpeta_llamado(self.store, self.cfg, nombre)
         cuerpo = {"nombre": nombre, "tipo": datos["tipo"], "idea": datos.get("idea")}
-        donde = madre(self.cfg)
+        donde = proyectos.madre(self.cfg)
         repo = datos.get("repo")
         if not repo:
+            if previo:  # ya está en el tablero, sin carpeta: se le pone a ese
+                return self._poner(previo, None)
             cuerpo |= {"origen": "cero", "madre": donde}
             return proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
         carpeta = proyectos.crear_carpeta(self.cfg, donde, repo.partition("/")[2], self.config_ruta)
         try:
             self.clonar(repo, carpeta)
+            if previo:
+                return self._poner(previo, str(carpeta))
             cuerpo |= {"origen": "empezado", "carpeta": str(carpeta)}
             return proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
         except BaseException:

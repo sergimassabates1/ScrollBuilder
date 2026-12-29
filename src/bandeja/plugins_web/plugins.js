@@ -958,7 +958,7 @@
       if (!fallo) mirarla(); // si no, el «Hecho.» del mensaje anterior taparía el aviso
     };
     pedir("/api/scopes").then((l) => {
-      hay = (Array.isArray(l) ? l : []).filter((s) => s && typeof s.id === "string");
+      hay = (Array.isArray(l) ? l : []).filter((s) => s && typeof s.id === "string" && !s.sinCarpeta);
       poner(proyecto, ...hay.map((s) => h("option", { value: s.id }, txt(s.name || s.id, 40))), h("option", { value: "" }, "Sin proyecto"));
       elegir(); calma();
     }).catch(() => poner(proyecto, h("option", { value: "" }, "Sin proyecto")));

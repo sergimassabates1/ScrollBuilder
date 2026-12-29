@@ -275,6 +275,49 @@ def crear(
     return _hecho(cfg, sid, nombre, datos, idea, creado=True)
 
 
+def sin_carpeta(store: Store, cfg: Config) -> dict[str, str]:
+    """Id y nombre de los proyectos que solo están en el tablero: alguien (Claude, una skill)
+    escribió su ficha y aún no se sabe en qué carpeta trabajan. Los cerrados no cuentan."""
+    out = {}
+    for d in store.list("scopes"):
+        sid, datos = d["id"], d["data"]
+        if sid in cfg.scopes or datos.get("fuera") or datos.get("cerrada") or cfg.quitado(sid):
+            continue
+        if _ID.match(sid) and sid not in proyectos.IDS_RESERVADOS:
+            out[sid] = proyectos.limpiar_nombre(str(datos.get("name") or sid)) or sid
+    return out
+
+
+def sin_carpeta_llamado(store: Store, cfg: Config, nombre: str) -> str | None:
+    suyos = sin_carpeta(store, cfg).items()
+    return next((sid for sid, n in suyos if n.casefold() == nombre.casefold()), None)
+
+
+def poner_carpeta(
+    store: Store, cfg: Config, config_ruta: Path | None, sid: str, ruta: str | None
+) -> dict[str, Any]:
+    """Le pone carpeta a un proyecto que solo está en el tablero: la de `ruta` o, sin ella, una
+    nueva y vacía con su nombre. Conserva el id, y con él sus tareas y su límite."""
+    with _candado:
+        nombre = sin_carpeta(store, cfg).get(sid)
+        if nombre is None:
+            if sid in cfg.scopes:
+                raise ValueError(i18n.t("Ese proyecto ya tiene su carpeta."))
+            raise KeyError(i18n.t("proyecto desconocido: {0}").format(sid))
+        nueva: Path | None = None
+        if ruta is None:
+            limpio = re.sub(r"[/\\*?\[\]{}]+", " ", nombre).strip(" .~") or sid
+            nueva = proyectos.crear_carpeta(cfg, proyectos.madre(cfg), limpio, config_ruta)
+        try:
+            proyectos.anadir(cfg, config_ruta, str(nueva or ruta), nombre, sid=sid)
+        except BaseException:
+            if nueva is not None:  # solo la recién creada, y solo si sigue vacía
+                with contextlib.suppress(OSError):
+                    nueva.rmdir()
+            raise
+    return {"id": sid, "name": nombre, "carpeta": str(cfg.scopes[sid].repo)}
+
+
 def _hecho(
     cfg: Config,
     sid: str,

@@ -168,6 +168,20 @@ def test_clona_el_repo_y_si_falla_no_deja_nada(
     assert (casa / "club" / "README.md").exists()
 
 
+def test_uno_que_ya_estaba_en_el_tablero_conserva_su_id(
+    casa: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si se rompe, sale dos veces: el de sus tareas, sin carpeta, y otro vacío."""
+    chat = Chat(Equipo(casa), monkeypatch)
+    chat.store.set("scopes", "cl", {"name": PEDIDO["nombre"], "prefix": "CL"}, None)
+    error, texto = chat.pide(**PEDIDO)
+    assert not error, texto
+    assert chat.proyectos == ["cl"]
+    nueva = chat.store.get("sessions", chat.pasos[-1]["proyecto"]["sesion"])
+    assert nueva is not None and nueva["data"]["scope"] == "cl"
+
+
 def test_tras_leer_una_web_solo_lo_crea_el_boton_y_con_lo_que_se_vio(
     casa: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
