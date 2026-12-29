@@ -50,6 +50,7 @@ MODULOS = (
     "autonomia_ext",
     "avisos_feed",
     "bandeja",
+    "barra",
     "bases",
     "bienvenida",
     "bienvenida_proyectos",
