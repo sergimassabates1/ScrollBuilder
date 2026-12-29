@@ -156,7 +156,7 @@ def test_el_registro_por_defecto_solo_edita_y_el_explicito_tambien_añade(store:
 
 
 def test_el_push_pasa_por_el_registro_por_defecto(store_con_pregunta_chat: Store) -> None:
-    assert webpush.avisos_pendientes(store_con_pregunta_chat, AHORA) != {}
+    assert webpush.urgentes(store_con_pregunta_chat, AHORA) != {}
     bandeja.registro_defecto(
         Registro(
             [
@@ -167,9 +167,9 @@ def test_el_push_pasa_por_el_registro_por_defecto(store_con_pregunta_chat: Store
             ]
         )
     )
-    assert webpush.avisos_pendientes(store_con_pregunta_chat, AHORA) == {}
+    assert webpush.urgentes(store_con_pregunta_chat, AHORA) == {}
     bandeja.registro_defecto(None)
-    assert webpush.avisos_pendientes(store_con_pregunta_chat, AHORA) != {}
+    assert webpush.urgentes(store_con_pregunta_chat, AHORA) != {}
 
 
 def test_responder_con_by_y_resumen_no_parece_el_ceo(store: Store) -> None:

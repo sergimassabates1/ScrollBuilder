@@ -253,7 +253,7 @@
     };
   }
 
-  // Todas las cartas de la Bandeja (`/api/bandeja`), de la más antigua a la más reciente: lo que lleva esperando, primero.
+  // Todas las cartas de la Bandeja (`/api/bandeja`), por prioridad y, a igualdad, lo que lleva más esperando primero.
   // `oportunidades_por_validar` es la fuente del tipo Oportunidad: aún no existe en el servidor,
   // así que hoy no llega ninguna; el tipo ya está listo para cuando llegue.
   // La fila de cifras de una carta con tarea: VENCE (`due` de la tarea), DESBLOQUEA (cuántas tareas esperan esta) y OBJETIVO (el nombre
@@ -287,6 +287,14 @@
     const ms = (v) => { const d = Date.parse(v || ""); return isFinite(d) ? d : Infinity; };
     // Primero lo más prioritario (1 antes que 3); a igual prioridad, lo que lleva más esperando.
     return out.sort((x, y) => x.prioridad - y.prioridad || ms(x.since) - ms(y.since) || (x.key < y.key ? -1 : 1));
+  }
+
+  // El Feed: lo más nuevo, arriba (pedido por el dueño el 2026-12-29); lo que no dice desde cuándo está, al final. Los montones,
+  // el Top 5 y la voz siguen el orden de `repartir`.
+  function loNuevoArriba(cartas) {
+    // por segundos: las preguntas de una misma tanda se llevan 1 ms (`_hora_en_orden`) y conservan el orden en que se hicieron
+    const seg = (c) => { const d = Date.parse(c.since || ""); return isFinite(d) ? Math.floor(d / 1000) : 0; };
+    return [...cartas].sort((x, y) => seg(y) - seg(x));
   }
 
   // `{ proyectos: [{scope, cartas, tipos: [{tipo, n}]}], paraTodos: {…} | null, total, nProyectos }`. Los proyectos con más
@@ -533,7 +541,7 @@
     return out;
   }
 
-  const API = { partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
+  const API = { loNuevoArriba, partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);
