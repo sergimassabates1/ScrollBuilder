@@ -70,6 +70,7 @@ from bandeja import (
     movil,
     opencode,
     opencode_web,
+    orden_proyectos,
     pareto,
     pedir_estrella,
     pedir_permiso,
@@ -818,7 +819,10 @@ def crear_app(
             if fila["id"] not in altas:
                 altas[fila["id"]] = store.alta_de("scopes", fila["id"])
             fila["creado"] = altas[fila["id"]]
-        return out
+        partes = orden_proyectos.asignado(store, cfg, registro_)
+        for fila in out:
+            fila["asignado"] = round(partes.get(fila["id"], 0.0), 2)
+        return sorted(out, key=lambda f: -f["asignado"])
 
     @protegido(escribe=False)
     async def ver_bandeja(request: Request) -> Response:

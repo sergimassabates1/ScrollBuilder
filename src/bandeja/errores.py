@@ -156,6 +156,7 @@ MODULOS = (
     "opencode_web",
     "oportunidades",
     "oportunidades_web",
+    "orden_proyectos",
     "parciales",
     "pareto",
     "pausas",
