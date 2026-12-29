@@ -62,7 +62,7 @@ _CONFIG = re.compile(r"--config[ =]([\w./-]+)")
 _IMPORTA = re.compile(
     r"""(?:\bfrom\s*|\bimport(?:\s*\()?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']"""
 )
-_CD = re.compile(r"(?:\bcd|(?:^|\s)-C)[ \t]+([\w./-]+)")  # `cd x`, `make -C x`
+_CD = re.compile(r"(?:\bcd|\bmake(?:[ \t]+[^\s;&|]+)*?[ \t]+-C)[ \t]+([\w./-]+)")
 # Lo que un programa lanza aparte: `spawn("node", ["x.js"])`, `subprocess.run(["sh", "x.sh"])`.
 _LANZA = re.compile(
     r"\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|run|Popen)\s*\("
@@ -72,8 +72,6 @@ _CADENA = re.compile(r"""["']([^"'\n]+)["']""")
 _SCRIPT = re.compile(r"\b(?:npm|pnpm|yarn|bun)[ \t]+(?:run(?:-script)?[ \t]+)?([\w:.-]+)")
 # Adonde va una redirección es salida del comando, no un programa.
 _REDIRIGE = re.compile(r">>?[ \t]*[\w./\"'-]+")
-# Lo que deja un build: cambia solo. Lo que el comando nombra sigue contando esté donde esté.
-_GENERADO = {"dist", "out", ".output", ".next", ".nuxt", ".svelte-kit", ".astro"}
 _DE_ORDENES = ("package.json", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile")
 # Scripts de `package.json` que no construyen: suelen nombrar lo ya construido.
 _NO_CONSTRUYEN = {"start", "dev", "serve", "preview", "test", "watch", "deploy"}
@@ -98,29 +96,22 @@ def _llamados(texto: str, fichero: Path | None) -> list[str]:
 def _lanzados(texto: str) -> list[str]:
     nombres: list[str] = []
     for m in _LANZA.finditer(texto):
-        for cadena in _CADENA.findall(texto[m.end() : m.end() + 200].split(")")[0]):
-            if cadena.endswith(_CODIGO):
-                nombres.append(cadena)
-            else:
-                nombres += [t[2] for t in _INTERPRETE.finditer(cadena)]
+        cadenas = _CADENA.findall(texto[m.end() : m.end() + 200].split(")")[0])
+        orden = " ".join(cadenas)
+        nombres += [t[2] for t in _INTERPRETE.finditer(orden)] + _DIRECTO.findall(orden)
+        if m[0].startswith("fork"):
+            nombres += cadenas[:1]
     return nombres
 
 
 def _scripts(scripts: Mapping[str, Any], comando: str) -> str:
-    """Los que construyen, y los que el comando o esos llaman."""
+    """Los que construyen, y `deploy` si el comando o uno de esos lo llama."""
     usados = {k for k in scripts if k not in _NO_CONSTRUYEN}
-    usados |= {k for k in _SCRIPT.findall(comando) if k in scripts}
-    pendientes = list(usados)
-    while pendientes:
-        for k in _SCRIPT.findall(str(scripts[pendientes.pop()])):
-            if k in scripts and k not in usados:
-                usados.add(k)
-                pendientes.append(k)
+    llamados = _SCRIPT.findall(comando)
+    llamados += [n for k in usados for n in _SCRIPT.findall(str(scripts[k]))]
+    if "deploy" in scripts and "deploy" in llamados:
+        usados.add("deploy")
     return "\n".join(str(scripts[k]) for k in scripts if k in usados)
-
-
-def _generado(repo: Path, ruta: Path) -> bool:
-    return not _GENERADO.isdisjoint(Path(os.path.relpath(ruta, repo)).parts[:-1])
 
 
 def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
@@ -161,8 +152,6 @@ def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
                         p.suffix in _CODIGO
                         and os.path.isfile(p)
                         and p.resolve().is_relative_to(raiz)
-                        # Un `dist/` importado desde fuera es lo que acaba de salir del build.
-                        and (ruta is None or _generado(repo, ruta) or not _generado(repo, p))
                     ):
                         cola.append((p, ""))
     return vistos | partida
@@ -318,8 +307,7 @@ class Publicaciones:
                 rel = (aqui / f).relative_to(repo).as_posix()
                 # En la salida solo cuenta lo que el comando nombra o llama: el resto lo deja
                 # el build y cambia cada vez.
-                construye = not en_salida and not _generado(repo, aqui / f)
-                if f in nombres or (construye and _PROGRAMAS.search(rel)):
+                if f in nombres or (not en_salida and _PROGRAMAS.search(rel)):
                     rutas.add(aqui / f)
         rutas = _seguir(repo, str(comando), rutas)
         return {

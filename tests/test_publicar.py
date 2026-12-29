@@ -518,7 +518,6 @@ def test_una_ruta_imposible_en_un_programa_no_rompe(caso: Caso) -> None:
             {"package.json": '{"scripts": {"build": "npm run deploy", "deploy": "node lib/b.js"}}'},
             "lib/b.js",
         ),
-        ("npm run test", {"package.json": '{"scripts": {"test": "node lib/b.js"}}'}, "lib/b.js"),
     ],
 )
 def test_lo_que_se_lanza_por_otro_camino_tambien_cuenta(
@@ -541,10 +540,29 @@ def test_la_salida_redirigida_no_es_un_programa(caso: Caso) -> None:
     assert caso.p.publicar("web")["publicada"]
 
 
-def test_importar_lo_que_acaba_de_construir_no_vuelve_a_preguntar(caso: Caso) -> None:
-    caso.escribir("prerender.js", "import './dist/server/entry.mjs'")
-    caso.escribir("build.sh", "mkdir -p dist/server; date +%s%N > dist/server/entry.mjs")
-    caso.listo(construir="sh build.sh && true prerender.js")
-    caso.aprobar()
-    caso.p.publicar("web")
-    assert caso.p.publicar("web")["publicada"]
+@pytest.mark.parametrize(
+    ("comando", "ficheros", "fuente"),
+    [
+        ("node a.js", {"a.js": 'spawn("cp", ["src/app.js", "public/app.js"])'}, "src/app.js"),
+        ("tar -C public -cf /dev/null .", {"public/sw.mjs": "1"}, "public/sw.mjs"),
+        (
+            "npm run build && npm test",
+            {"package.json": '{"scripts": {"build": "true", "test": "node public/i.js"}}'},
+            "public/i.js",
+        ),
+    ],
+)
+def test_lo_que_solo_se_copia_o_se_comprueba_no_vuelve_a_preguntar(
+    caso: Caso, comando: str, ficheros: dict[str, str], fuente: str
+) -> None:
+    for rel, texto in {**ficheros, fuente: ficheros.get(fuente, "// uno")}.items():
+        caso.escribir(rel, texto)
+    caso.listo(construir=comando)
+    assert fuente not in caso.p.estado("web")["programas"]
+
+
+def test_un_programa_en_una_carpeta_dist_tambien_cuenta(caso: Caso) -> None:
+    caso.escribir("tools/dist/cli.js", "// uno")
+    caso.escribir("package.json", '{"scripts": {"build": "node tools/dist/cli.js"}}')
+    caso.listo(construir="npm run build")
+    assert "tools/dist/cli.js" in caso.p.estado("web")["programas"]
