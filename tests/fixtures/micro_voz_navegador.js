@@ -43,6 +43,15 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     };
   });
 
+  // Por encima de lo que #content deja libre (28 px) no se pinta nada de la barra: ni botón ni muesca.
+  out.invade = await p.evaluate(() => {
+    const libre = document.querySelector("#content").getBoundingClientRect().bottom;
+    const c = document.querySelector(".bb-hueco").getBoundingClientRect();
+    let n = 0;
+    for (let y = libre - 20; y < libre - 0.5; y += 1) for (let x = c.left + 1; x < c.right; x += 2) if (document.elementFromPoint(x, y)?.closest(".bbar")) n++;
+    return n;
+  });
+
   if (modo === "con") {
     const salidas = {
       cerrar: async () => { await p.click(".mic-hoja .mic-x"); await p.click('.bbar [data-view="proyectos"]'); },

@@ -62,7 +62,7 @@ def test_sin_voz_la_navegacion_sigue_y_se_pide_a_quien_se_ve(sin: dict[str, Any]
 def test_la_hoja_cabe_y_no_tapa(sin: dict[str, Any]) -> None:
     """Si el botón de cerrar queda fuera, los botones son pequeños o «Deshacer» pisa el micrófono."""
     assert sin["hoja"]["dentro"] and sin["hoja"]["equis"] == 1 and sin["hoja"]["chips"] >= 44
-    assert sin["avisoTapa"] == 0
+    assert sin["avisoTapa"] == 0 and sin["invade"] == 0
 
 
 def test_mas_sin_repetidos_con_el_interruptor_a_mano_y_legible(sin: dict[str, Any]) -> None:
