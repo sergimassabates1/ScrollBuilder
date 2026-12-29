@@ -152,7 +152,9 @@ paso "uv sync" bash -c 'uv python install 3.13 && uv sync'
 paso "ruff check" uv run ruff check .
 paso "ruff format --check" uv run ruff format --check .
 paso "mypy" uv run mypy
-paso "pytest (todo)" uv run pytest
+# En paralelo: en serie son unos 14 minutos. Como mucho la mitad de los núcleos, y nunca más de 10.
+N=$(($(getconf _NPROCESSORS_ONLN) / 2)); [ "$N" -gt 10 ] && N=10; [ "$N" -lt 1 ] && N=1
+paso "pytest (todo)" uv run --with pytest-xdist==3.8.0 pytest -n "$N"
 paso "test_sin_credenciales" uv run pytest tests/test_sin_credenciales.py
 paso "sin datos de nadie en el repo" sin_datos
 paso "paquete: uv tool install + --help" bash -c 'uv tool install . && bandeja --help'
