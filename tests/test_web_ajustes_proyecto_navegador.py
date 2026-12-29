@@ -123,3 +123,20 @@ def test_subir_imagenes_escribiendo_no_esconde_el_fallo_ni_frena_guardar(tmp_pat
     assert r["imagenes"] == 3
     ide = store.get("scopes", "demo")  # lo del primer toque en «Guardar»
     assert ide is not None and "Verde y gris" in str(ide["data"])
+
+
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_la_marca_sin_sesion_se_dice_como_en_el_proyecto_nuevo(tmp_path: Path, ancho: int) -> None:
+    store = Store(tmp_path / "t.db")
+    marca = {"aLaVista": True, "esperaLogo": True, "motivo": "sin_sesion"}
+    store.set("proyecto_nuevo", "creado-x", {"respuesta": {"id": "demo"}, "marca": marca}, None)
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=config(tmp_path)) as url:
+        r = guion(
+            "ajustes_proyecto_sesion_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO, str(ancho)],
+        )
+    assert r["errores"] == [] and r["cabe"]
+    assert r["orden"] == "claude auth login" and "`" not in r["texto"]
+    assert "Claude Code no tiene la sesión iniciada en tu ordenador." in r["texto"]
