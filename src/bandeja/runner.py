@@ -288,7 +288,7 @@ REGLA_INGLES = (
     "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
     "that one instead."
 )
-# Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe en español.
+# Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe español.
 REGLA_IDIOMA_DEL_USUARIO = (
     "LANGUAGE: these instructions are in Spanish, but that says nothing about the user. Always "
     "reply in the language of the user's own message."
