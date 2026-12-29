@@ -314,9 +314,15 @@ _POR_SI_ACASO = (
     r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
     r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"
 )
+_SI = rf"\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)"
+# En la misma línea vale cualquier frase a medias. Antes de una línea en blanco, solo un título
+# («### Si algo va mal», «**Para volver atrás.**») o algo que acaba en «:»; «Para deshacerlo, pulsa
+# ↶» ya está completo, y lo que sigue es otra cosa
 _CONDICION = re.compile(
-    rf"(?:\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)[^.\n\0]{{0,100}}\n?|"
-    rf"{_POR_SI_ACASO}[^.\n\0]{{0,60}}[.:]?[*_\s]{{0,6}})\Z",
+    rf"(?:{_SI}[^.\n\0]{{0,100}}\n?|{_POR_SI_ACASO}[^.\n\0]{{0,100}}|"
+    rf"(?:{_POR_SI_ACASO}|(?:^|\n)[-*_# \t]{{0,8}}{_SI})"
+    r"(?:[^.,\n\0]{0,100}|[^.\n\0]{0,100}:)(?:\.[*_]{2,3}|[*_]{0,3})[ \t]{0,4}"
+    r"(?:\n[ \t]{0,4}){0,3}(?:\d{1,2})?)\Z",
     re.IGNORECASE,
 )
 
@@ -451,7 +457,12 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
     else:
         desde = min(m.start() for m in (tuyo, pedido) if m is not None)
         detras = [b for b in bloques if b[0] >= desde]
-        if len(detras) == 1 and detras[0][1] in _DE_TERMINAL:
+        # Sin una frase que lo pida, el bloque es del paso solo si va pegado a él: el de «Si algo
+        # va mal, ejecuta…» o la salida de unos tests no lo son
+        suyo = pedido is not None or (
+            bool(detras) and not prosa[tras_titulo : detras[0][0]].strip(" \t\n*_:.")
+        )
+        if suyo and len(detras) == 1 and detras[0][1] in _DE_TERMINAL:
             de_terminal = detras[0][2]
     generico = i18n.t("Pega un comando en tu terminal")
     # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat

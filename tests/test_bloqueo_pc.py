@@ -384,6 +384,11 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
         "**Para deshacerlo.** Ejecuta `git revert HEAD` en tu terminal.",
         "**Si algo va mal:**\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Rollback:** run this in your terminal:\n```bash\ngit revert HEAD\n```",
+        "### Si algo va mal\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Si algo va mal.**\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "Si algo va mal, haz esto:\n\nEjecuta esto en tu terminal:\n```\ngit revert HEAD\n```",
+        "**Para volver atrás**\n\n1. Ejecuta esto en tu terminal:\n```\ngit revert HEAD\n```",
+        "## Rollback\n\nRun this in your terminal:\n```bash\ngit revert HEAD\n```",
         "**Cuando algo falle,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Si algo va mal,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "Si quieres volver atrás, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
@@ -425,12 +430,31 @@ def test_la_tarjeta_dice_lo_que_hace_el_comando(texto: str) -> None:
         "He añadido un botón para volver atrás. ",
         "Ya avisa cuando una tarea falla. ",
         "Rollback terminado. ",
+        "Para deshacerlo, pulsa ↶.\n\n",
+        "Cuando una tarea falla, sale un aviso.\n\n",
+        "- Si algo falla, te aviso\n\n",
     ],
 )
 def test_hablar_de_volver_atras_no_calla_el_paso(antes: str) -> None:
     """Si contar lo hecho calla el paso, el usuario no se entera de que le toca algo."""
     e = bloqueo_pc.desde_texto(f"{antes}Ejecuta esto en tu terminal:\n```\nactualiza\n```")
     assert e is not None and e["pasos"][0]["comando"] == "actualiza"
+
+
+@pytest.mark.parametrize(
+    "detras",
+    [
+        "\n\nSi algo va mal, ejecuta esto en tu terminal:\n\n```bash\ngit revert HEAD\n```",
+        " Si algo va mal, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "\n\n**Para volver atrás:**\n```bash\ngit revert HEAD\n```",
+        "\n\nLos tests, en verde:\n```\n120 passed in 3.2s\n```",
+    ],
+)
+def test_el_comando_de_volver_atras_no_se_da_como_el_paso(detras: str) -> None:
+    """Si la tarjeta lo da, el usuario deshace lo recién hecho creyendo que era su paso."""
+    e = bloqueo_pc.desde_texto(f"Falta un paso tuyo: probar la web en el móvil.{detras}")
+    assert e is not None and e["accion"] == "Probar la web en el móvil"
+    assert [list(x) for x in e["pasos"]] == [["texto"]]
 
 
 def test_un_por_si_acaso_no_tapa_el_paso_de_verdad() -> None:
