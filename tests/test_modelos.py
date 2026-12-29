@@ -13,7 +13,7 @@ from bandeja import modelos
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
-from bandeja.runner import Runner
+from bandeja.runner import REGLA_ENTREGA, REGLA_RAMA, Runner
 from bandeja.store import Store, VersionConflict
 
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
@@ -579,6 +579,9 @@ def test_un_tipo_con_cadena_corre_por_opencode_y_el_resto_por_claude(
         "opencode/big-pickle": {"input": 7, "output": 3, "cacheRead": 0, "cacheWrite": 0}
     }
     assert not argv_log.exists()  # `claude` ni se lanzó
+    # Con las mismas reglas de trabajo que un run de Claude
+    reglas = (runner.estado_opencode() / "reglas" / f"{sid}.md").read_text("utf-8")
+    assert REGLA_RAMA in reglas and REGLA_ENTREGA in reglas
     sesion = store.get("sessions", sid)
     assert sesion is not None and sesion["data"]["motor"] == "opencode"
     assert sesion["data"]["started"] is True

@@ -45,7 +45,7 @@ _LETRA = re.compile(r"^\s*([A-Z])\s*[\):.\-·]")
 # Los visuales que van con la pregunta de una tarea (sus ids, en `question.visuales`).
 VISUALES_MAX = 6
 _ID_VISUAL = re.compile(r"^[0-9a-f]{32}$")
-_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url")
+_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url", "recorrido")
 _CLASES_VISUALES = ("imagen", "video", "html", "pdf", "url")
 # Cómo se llama cada clase en lo que lee la conversación.
 NOMBRE_CLASE = {"imagen": "imagen", "video": "vídeo", "html": "HTML", "pdf": "PDF", "url": "enlace"}
@@ -181,6 +181,23 @@ def _item(doc: Doc, ficha_de: Callable[[str], dict[str, Any] | None] | None = No
         "status": str(t.get("status") or ""),
         "visuales": visuales_de_pregunta(q, ficha_de),
     }
+
+
+def pregunta_de_tarea(
+    store: Store,
+    task_id: str,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
+) -> Item:
+    """La pregunta abierta para el usuario de una tarea, como la enseña la Bandeja y esté o no en
+    ella (p. ej. pospuesta): con ella se contesta desde la ficha."""
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    t = doc["data"]
+    q = t.get("question") or {}
+    if t.get("status") != "blocked-question" or q.get("to") != "yo" or q.get("answer"):
+        raise ValueError(i18n.t("{0} no tiene una pregunta abierta").format(task_id))
+    return _item(doc, ficha_de)
 
 
 def visuales_de_pregunta(
@@ -634,6 +651,7 @@ class VisualPorJuzgar(TypedDict):
     nota: str
     origen: str | None  # generada | captura | dibujo
     modelo: str | None
+    recorrido: dict[str, Any] | None  # pasos, partes y capturas de un «recorrido»
     task: str | None
     key: str  # `v:<id del visual>`
 
@@ -804,6 +822,7 @@ def visuales_por_juzgar(
                     "nota": str(f.get("nota") or ""),
                     "origen": f.get("origen") if isinstance(f.get("origen"), str) else None,
                     "modelo": f.get("modelo") if isinstance(f.get("modelo"), str) else None,
+                    "recorrido": f.get("recorrido"),
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "key": f"v:{vid}",
                 }
@@ -1092,6 +1111,8 @@ async def _contestar(
         "question": q,
         "qlog": [*(t.get("qlog") or []), dict(q)],
         "status": "running",
+        # La siguiente pregunta de la tarea no nace pospuesta.
+        "snoozeUntil": {"__delete__": True},
         "timeline": anadir(t.get("timeline"), entrada(at, "running", by)),
         "updatedAt": at,
         "lastAction": {

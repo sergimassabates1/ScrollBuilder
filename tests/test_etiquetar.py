@@ -59,7 +59,9 @@ def test_solo_un_mac_que_fallo_de_verdad_impide_etiquetar(
     gh = tmp_path / "bin/gh"
     gh.parent.mkdir()
     # Como la API: sin `filter=all` solo da el último intento. El `--jq` de verdad lo aplica `jq`.
+    lanzados = tmp_path / "lanzados"
     gh.write_text(f"""#!/bin/sh
+[ "$1" = workflow ] && {{ echo "$*" >> "{lanzados}"; exit 0; }}
 case "$2" in
   */jobs*) run="${{2%/jobs*}}"; run="${{run##*/}}"
     case "$2" in *filter=all*) f="$run";; *) f="$run-ultimo";; esac;;
@@ -70,10 +72,12 @@ exec jq -r "$4" "{api}/$f.json"
     gh.chmod(0o755)
     entorno = os.environ | {
         "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
-        "HAY_CLAVE": "true",
         "GITHUB_REPOSITORY": "ejemplo/demo",
     }
     hecho = subprocess.run(["bash", "-e", "-c", paso], cwd=copia, env=entorno, check=False)
 
     assert (hecho.returncode == 0) is etiqueta
     assert ("v1.2.3" in _git(origen, "tag")) is etiqueta
+    # La etiqueta del token del flujo no dispara `installers.yml`: hay que lanzarlo.
+    orden = "workflow run installers.yml --repo ejemplo/demo --ref v1.2.3\n"
+    assert (lanzados.read_text() if lanzados.exists() else "") == (orden if etiqueta else "")

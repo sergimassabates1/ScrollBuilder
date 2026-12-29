@@ -525,6 +525,7 @@
     if (S.cache) S.cache.borrar(); // sin sesión no se guarda nada de lo que había: otra persona podría abrir esta pantalla
     copias = new Map();
     pintarPend();
+    ponerTitulo(); // sin sesión, sin número
     $("#root").hidden = true;
     if (window.SBBV) SBBV.cerrar();
     $("#login").hidden = false;
@@ -838,7 +839,12 @@
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
-    if (cols.has("scopes")) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); }).catch(() => null);
+    // Y si cambia lo asignado (el reparto o un límite), el orden también.
+    if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
+      const orden = () => S.scopes.map((s) => s.id).join("|"), antes = orden();
+      // El tablero y el Feed se pintaron con el orden de antes: si es otro, se rehacen.
+      cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
+    }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -871,12 +877,12 @@
       else pintarBandeja();
     }
     avisarNuevas();
-    ponerTitulo();
     // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
     for (const [id, d] of EXT.registro) {
       if (typeof d.alBandeja !== "function") continue;
       try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
     }
+    ponerTitulo(); // con el Feed ya al día
     return firmaTablero() !== antes;
   }
   // Las preguntas de las tareas más las que Claude dejó con botones en una conversación.
@@ -906,7 +912,7 @@
     const b = S.bandeja;
     return { n: b && Number.isInteger(b.en_marcha_n) ? b.en_marcha_n : null, objetivo: b && Number.isInteger(b.objetivo) ? b.objetivo : 0 };
   };
-  const firmaTablero = () => `${pendientes()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
+  const firmaTablero = () => `${pendientes()}|${enElFeed()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
 
   // --- avisos del navegador ---------------------------------------------------
   // Con la bandeja abierta (en otra pestaña o en otra vista), una pregunta nueva sale como
@@ -922,11 +928,25 @@
   const TITULO = document.title || "Scroll Builder";
   const avisadas = new Set();
   let avisosListos = false;
+  let numeroIcono = null;
   const permiso = () => (NOTIF ? Notification.permission : "denied");
+  // Cuántas cosas esperan: las cartas del Feed, las mismas que dice su pestaña; sin Feed (o mientras carga), la Bandeja.
+  const enElFeed = () => {
+    const d = EXT.registro.get("cartas");
+    if (!d || typeof d.cuantas !== "function") return pendientes();
+    try { const n = d.cuantas(); return Number.isInteger(n) ? n : pendientes(); } catch (e) { console.error("bandeja: cuantas", e); return pendientes(); }
+  };
   function ponerTitulo() {
-    const n = pendientes();
-    document.title = n ? `(${n}) ${TITULO}` : TITULO;
+    const n = S.dentro ? enElFeed() : 0;
+    const titulo = n ? `(${n}) ${TITULO}` : TITULO;
+    if (document.title !== titulo) document.title = titulo;
+    // El número del icono de la app instalada (en Android el sistema enseña un punto con el aviso).
+    if (n === numeroIcono || !("setAppBadge" in navigator)) return;
+    numeroIcono = n;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
   }
+  // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); } });
   const primeraImagen = (qs) => {
     for (const q of qs || []) for (const o of (q && q.options) || []) if (o && /^[0-9a-f]{32}$/.test(String(o.imagen || ""))) return o.imagen;
     return null;
@@ -966,7 +986,7 @@
       return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
     if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando haya algo en el Feed" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
     b.addEventListener("click", async () => {
       b.disabled = true;
@@ -979,11 +999,47 @@
     });
     return h("div", { class: "b-avisos-caja" }, b);
   }
+  // Chrome y Edge ofrecen instalar la app con este evento: se guarda para el botón «Instalar la app» de Ajustes.
+  let instalar = null;
+  const avisosCambio = () => window.dispatchEvent(new Event("sb-avisos"));
+  window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); instalar = ev; avisosCambio(); });
+  window.addEventListener("appinstalled", () => { instalar = null; avisosCambio(); });
+  function botonInstalar() {
+    if (!instalar || INSTALADA) return null;
+    const b = h("button", { class: "btn sm", type: "button" }, "Instalar la app");
+    b.addEventListener("click", async () => {
+      const ev = instalar;
+      instalar = null; // el navegador solo deja usarlo una vez
+      try { await ev.prompt(); await ev.userChoice; } catch (_) { /* nada */ }
+      avisosCambio();
+    });
+    return b;
+  }
+  function botonProbar() {
+    const b = h("button", { class: "btn sm", type: "button" }, "Enviar una prueba");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { const r = await api("/api/push/probar", { metodo: "POST" }); aviso(r.enviados ? "Prueba enviada" : "La prueba no ha llegado a ningún dispositivo"); }
+      catch (_) { aviso("No se pudo enviar la prueba"); }
+      b.disabled = false;
+    });
+    return b;
+  }
   // En Ajustes: con Feed, la vista Bandeja no existe. En un iPhone sin instalar no hay `Notification`: ahí sale cómo instalarla.
   if (NOTIF || (ES_IOS && !INSTALADA)) registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
-    const pintar = () => { const b = botonAvisos(); poner(donde, b ? h("section", { class: "aj-bloque", "aria-label": "Avisos" }, h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")), b) : null); };
+    const pintar = () => {
+      const activos = PUSH && S.push && permiso() === "granted";
+      const estado = activos ? "Este dispositivo te avisa cuando hay algo en el Feed, también con la app cerrada."
+        : NOTIF && permiso() === "denied" ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
+        : NOTIF ? "Te llega un aviso cuando hay algo en el Feed, también con la app cerrada." : null;
+      const botones = [activos ? botonProbar() : botonAvisos(), botonInstalar()].filter(Boolean);
+      poner(donde, h("section", { class: "aj-bloque aj-avisos", "aria-label": "Avisos" },
+        h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")),
+        estado ? h("p", { class: "hint" }, estado) : null,
+        botones.length ? h("div", { class: "aj-avisos-b" }, ...botones) : null));
+    };
     pintar();
-    window.addEventListener("sb-avisos", () => { if (donde.isConnected) pintar(); });
+    window.addEventListener("sb-avisos", pintar); // también con Ajustes cerrado: su nodo se guarda y no se vuelve a montar
   } });
 
   // --- Web Push ------------------------------------------------------------------
@@ -1037,13 +1093,14 @@
     }
     // Solo si quedó suscrito (sale el botón «Avisarme»); y sin pisar a quien ya está escribiendo.
     if (!S.push) return;
+    avisosCambio();
     if (escribiendo()) S.alSoltar.add(pintarBandeja);
     else pintarBandeja();
   }
-  // Con la pestaña oculta, tablero.js no sondea: si hay permiso, la bandeja se mira cada 30 s
+  // Con la pestaña oculta, tablero.js no sondea: la bandeja se mira cada 30 s para el «(2)» del título y los avisos
   // (el navegador puede espaciarlo hasta 1 min en segundo plano).
   RELOJ.cada("fondo", 30000, () => {
-    if (!S.dentro || permiso() !== "granted") return;
+    if (!S.dentro) return;
     cargarBandeja().then((c) => { if (c) repintarTablero(); }).catch(() => null);
   }, { oculta: true });
   const delFiltro = (lista) => lista.filter((it) => !S.filtro || it.scope === S.filtro);
@@ -1224,9 +1281,11 @@
     return { caja: null, pendiente: () => false, guardar: async () => true, it, ...(c || {}) };
   }
 
-  function tarjeta(it) {
+  // `ficha`: dentro de la ficha de la tarea (que ya enseña proyecto, título y pregunta): solo lo
+  // que hace falta para contestar. `alEnviar` avisa de que la respuesta ya salió.
+  function tarjeta(it, { ficha = false, alEnviar } = {}) {
     const clave = claveBorrador(it);
-    const nombre = `op-${it.id}`;
+    const nombre = `${ficha ? "opf" : "op"}-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
     const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
@@ -1278,7 +1337,7 @@
     mostrarOtra();
     pintarAdjT();
 
-    const npq = (S.npqs[clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
+    const npq = (S.npqs[ficha ? `ficha|${clave}` : clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
     const enviar = h("button", { class: "btn pri", type: "button", onclick: async () => {
       if (voz.activo()) {
         enviar.disabled = true;
@@ -1314,12 +1373,13 @@
         delete S.adjTarjetas[clave];
         const run = (r && r.run && r.run.data) || {};
         S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null };
+        if (alEnviar) alEnviar(!!r); // false: guardada en la cola, sin conexión
         await cargarBandeja();
         repintarTablero();
       } catch (e) {
         enviar.disabled = false;
         estado.className = "dc-estado mal";
-        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => cargarBandeja().catch(() => null), 1500); }
+        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => { cargarBandeja().catch(() => null); if (ficha && window.SBT) SBT.recargar(); }, 1500); }
         else estado.textContent = e.message || "No se pudo enviar.";
       }
     } }, "Enviar");
@@ -1352,6 +1412,11 @@
     const visuales = lista.length ? h("div", { class: "dc-vis" },
       h("p", { class: "dc-vis-cab" }, pista),
       carrusel ? carrusel.el : h("div", { class: "dc-visuales", role: "group", "aria-label": "Lo que Claude te enseña" }, ...miniaturas)) : null;
+    const acciones = [fs, voz.caja, cajaAdj,
+      h("div", { class: "dc-acts" }, enviar, ficha ? null : botonesAplazar(it, false)),
+      npq.caja,
+      estado];
+    if (ficha) return h("article", { class: "dcard dc-ficha" }, visuales, ...acciones);
     return h("article", { class: "dcard", id: `card-${it.id}`, "data-id": it.id, style: `--sc:${colorCss(colorScope(it.scope), "var(--accent)")}` },
       h("div", { class: "dc-meta" }, punto(colorScope(it.scope)), nombreScope(it.scope), " · ",
         h("button", { class: "tlink", type: "button", "data-open": it.id, title: "Abrir la tarea" }, it.id),
@@ -1359,10 +1424,41 @@
       h("h3", { class: `dc-q${(it.text || it.title).length > 180 ? " larga" : ""}` }, it.text || it.title),
       it.text ? h("p", { class: "dc-t" }, it.title) : null,
       visuales,
-      fs, voz.caja, cajaAdj,
-      h("div", { class: "dc-acts" }, enviar, botonesAplazar(it, false)),
-      npq.caja,
-      estado);
+      ...acciones);
+  }
+
+  // La respuesta dentro de la ficha de una tarea. El mismo nodo entre repintados (no se pierde lo
+  // elegido ni lo escrito); `firma` es la pregunta: si cambia, se rehace.
+  const FICHAS = new Map();
+  function preguntaFicha(id, version, pregunta) {
+    const firma = JSON.stringify(pregunta);
+    let f = FICHAS.get(id);
+    if (!f || f.firma !== firma) {
+      f = { firma, version, it: null, enviada: false, caja: h("div", { class: "preg-ficha" }) };
+      FICHAS.set(id, f);
+      cargarFicha(id, f);
+    } else if (f.version !== version) {
+      f.version = version;
+      if (f.enviada) { f.enviada = false; f.it = null; } // cambió y sigue sin respuesta: se vuelve a ofrecer
+      cargarFicha(id, f);
+    }
+    return f.caja;
+  }
+  async function cargarFicha(id, f) {
+    try {
+      const it = await api(`/api/tareas/${encodeURIComponent(id)}/pregunta`);
+      if (f.it) { f.it.version = it.version; return; } // la misma pregunta: solo la versión con la que se envía
+      f.it = it;
+      poner(f.caja, [tarjeta(it, { ficha: true, alEnviar: (llego) => {
+        f.enviada = true;
+        poner(f.caja, [h("p", { class: "infobox", role: "status" }, llego ? /*tr*/"Respuesta enviada." : /*tr*/"Respuesta guardada: se enviará al volver la conexión.")]);
+        if (window.SBT) SBT.recargar();
+      } })]);
+    } catch (e) {
+      if (f.it) return;
+      poner(f.caja, [h("p", { class: "dc-estado mal", role: "alert" }, /*tr*/"No se pudo cargar la pregunta."),
+        h("button", { class: "btn sm", type: "button", onclick: () => cargarFicha(id, f) }, /*tr*/"Reintentar")]);
+    }
   }
 
   // Estilo: contestar una pregunta o validar algo es la acción principal de su
@@ -2607,14 +2703,14 @@
     pintarBarra();
   }
 
-  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
-  const RECIENTES = 3;
-  // Por la última conversación de la persona; uno sin ninguna cuenta desde que se creó, así que el nuevo sale el primero.
-  function proyectosPorUso() {
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
+  const A_LA_VISTA = 3;
+  // A igual asignación (o sin ninguna), por la última conversación de la persona; uno sin ninguna cuenta desde que se creó.
+  function proyectosEnOrden() {
     const ultima = new Map();
     for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
     const uso = (s) => ultima.get(s.id) || s.creado || "";
-    return [...S.scopes].sort((a, b) => uso(b).localeCompare(uso(a)));
+    return [...S.scopes].sort((a, b) => (b.asignado || 0) - (a.asignado || 0) || uso(b).localeCompare(uso(a)));
   }
   // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
   // extensión (`hablarDe`), ni en el espacio de un plugin.
@@ -2658,10 +2754,10 @@
   }
 
   function barraProyectos(elegido) {
-    const orden = proyectosPorUso();
-    const aLaVista = orden.slice(0, RECIENTES);
+    const orden = proyectosEnOrden();
+    const aLaVista = orden.slice(0, A_LA_VISTA);
     // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
-    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(A_LA_VISTA - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
     const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
     const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
     caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
@@ -5652,6 +5748,7 @@
     nombreScope, colorScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
+    ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
     // (id): lleva a una conversación recién creada, con la lista ya al día.
     abrirConversacion: async (id) => { await cargarSesiones().catch(() => null); abrirSesion(id); },
@@ -5675,7 +5772,7 @@
   }
 
   window.SBN = {
-    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
@@ -5683,6 +5780,7 @@
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
+    asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
     // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
     proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),

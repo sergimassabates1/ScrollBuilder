@@ -7,6 +7,7 @@ import json
 import stat
 import sys
 import time
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -432,6 +433,15 @@ def test_argv_solo_niega_rutas_reales_que_existen_y_no_da_tmp(tmp_path: Path) ->
         f'"{tmp_path / "secreto"}"="deny"}}'
     )
     assert 'shell_environment_policy.set={TMPDIR="/un/temporal"}' in argv
+
+
+def test_las_reglas_de_la_bandeja_van_aparte_de_las_del_proyecto() -> None:
+    reglas = 'di «no» y "sí" 👍\nfin'
+    argv = codex_adapter.argv_codex("codex", "codex/x", None, [], "/t", reglas=reglas)
+    ajuste = next(a for a in argv if a.startswith("developer_instructions="))
+    assert tomllib.loads(ajuste)["developer_instructions"] == reglas
+    sin = codex_adapter.argv_codex("codex", "codex/x", None, [], "/t")
+    assert not any(a.startswith("developer_instructions") for a in sin)
 
 
 def test_cada_modelo_de_la_cadena_va_con_su_esfuerzo(
