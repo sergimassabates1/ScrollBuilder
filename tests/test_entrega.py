@@ -33,6 +33,8 @@ class Mundo:
     def __init__(self, tmp: Path) -> None:
         self.repo, self.paquete = tmp / "repo", tmp / "instalado"
         self.pr: dict[str, Any] | None = None
+        self.permiso = "READ"  # quien mira: `ADMIN` es quien mantiene el repo
+        self.bateria: dict[str, str] = {}  # estado `ci-local` de cada commit
         git(tmp, "init", "-q", "--bare", "-b", "main", "origin.git")
         git(tmp, "clone", "-q", "origin.git", "repo")
         git(self.repo, "checkout", "-q", "-b", "main")
@@ -74,6 +76,10 @@ def mundo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mundo:
     real = entrega.orden
 
     def orden(*args: str) -> str | None:
+        if args[:2] == ("gh", "api"):
+            return m.bateria.get(args[2].split("/")[-2], "")
+        if args[:3] == ("gh", "repo", "view"):
+            return json.dumps({"url": entrega.REPO, "viewerPermission": m.permiso})
         if args[0] == "gh":
             return json.dumps(m.pr) if m.pr else None
         return None if args[0] == "systemctl" else real(*args)
@@ -112,6 +118,53 @@ def test_de_editar_en_main_a_produccion(mundo: Mundo, capsys: pytest.CaptureFixt
     assert f"esperar al despliegue (faltan {FICHERO})" in _paso(capsys)
     (mundo.paquete / "a.py").write_text("dos\n")
     assert _paso(capsys, codigo=0) == "EN PRODUCCIÓN"
+
+
+def test_quien_mantiene_entrega_directo_a_main(
+    mundo: Mundo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mundo.permiso = "ADMIN"
+    git(mundo.repo, "checkout", "-q", "-b", "fix/x")
+    assert "hacer commit" in _paso(capsys)  # recién creada: no es «en producción»
+    (mundo.repo / "src/bandeja/b.py").write_text("b\n")
+    git(mundo.repo, "add", ".")
+    git(mundo.repo, "commit", "-qm", "primero")
+    mundo.escribir("dos\n")
+    assert "git push origin HEAD:main" in _paso(capsys)
+    git(mundo.repo, "checkout", "-q", "main")
+    (mundo.repo / "otro.md").write_text("de otra sesión\n")
+    git(mundo.repo, "add", ".")
+    git(mundo.repo, "commit", "-qm", "otro")
+    git(mundo.repo, "push", "-q", "origin", "main")
+    git(mundo.repo, "checkout", "-q", "fix/x")
+    assert "git merge origin/main" in _paso(capsys)
+    git(mundo.repo, "merge", "-q", "--no-edit", "origin/main")
+    git(mundo.repo, "push", "-q", "origin", "HEAD:main")
+    sha = git(mundo.repo, "rev-parse", "HEAD")
+    assert "batería completa en verde antes de instalar" in _paso(capsys)
+    mundo.bateria[sha] = "failure"
+    assert "salió roja" in _paso(capsys)
+    git(mundo.repo, "commit", "-q", "--allow-empty", "-m", "arreglo")
+    git(mundo.repo, "push", "-q", "origin", "HEAD:main")
+    mundo.bateria[git(mundo.repo, "rev-parse", "HEAD")] = "success"  # un commit que lo contiene
+    git(mundo.repo, "reset", "-q", "--keep", sha)
+    assert "esperar al despliegue" in _paso(capsys)
+    (mundo.paquete / "a.py").write_text("dos\n")
+    assert "src/bandeja/b.py" in _paso(capsys)  # también lo del primer commit
+    (mundo.paquete / "b.py").write_text("b\n")
+    assert _paso(capsys, codigo=0) == "EN PRODUCCIÓN"
+
+
+def test_con_un_pr_abierto_o_sin_mantener_el_repo_se_va_por_pr(
+    mundo: Mundo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(mundo.repo, "checkout", "-q", "-b", "fix/x")
+    mundo.escribir("dos\n")
+    assert "git push -u origin fix/x" in _paso(capsys)
+    mundo.permiso = "ADMIN"
+    git(mundo.repo, "push", "-q", "origin", "fix/x")
+    mundo.abrir_pr()
+    assert "ci-local.sh --publicar" in _paso(capsys)
 
 
 def test_un_cambio_posterior_en_el_mismo_fichero_tambien_vale(
@@ -162,9 +215,9 @@ def test_un_servicio_parado_no_esta_en_marcha(
         return "@9999999999" if "show" in args else (estado if estado == "active" else None)
 
     monkeypatch.setattr(entrega, "orden", orden)
-    assert entrega.arrancado_despues(mundo.paquete, fusion)
+    assert entrega.arrancado_despues(mundo.paquete, f"{fusion}^1", fusion)
     estado = "inactive"
-    assert not entrega.arrancado_despues(mundo.paquete, fusion)
+    assert not entrega.arrancado_despues(mundo.paquete, f"{fusion}^1", fusion)
 
 
 def test_solo_aprueba_el_dueno_este_commit_y_el_ultimo_veredicto() -> None:
