@@ -606,5 +606,8 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* dos imágenes, una por opción: las dos rejillas son iguales y cada imagen mide lo que su opción */
 .cj-post .cj-resp.dos,.cj-post>.cj-portadas.parejas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .cj-post>.cj-portadas.parejas{flex:0 0 auto;height:96px;min-height:0;grid-template-rows:100%}
-@media (min-width:761px){.cj-post>.cj-portadas.parejas{height:clamp(200px,32vh,300px)}} /* una vertical se ve entera (`.alta`) */
+@media (min-width:761px){
+  .cj-post>.cj-portadas.parejas{height:clamp(200px,32vh,300px)}
+  .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
+}
 .cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */

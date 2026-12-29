@@ -47,6 +47,7 @@ const medir = () => {
     hace: posts[0].querySelector(".cj-post-quien small").textContent,
     // cuánto más ancho es el hueco de la izquierda de la columna que el de la derecha
     descentrado: Math.round(Math.abs((caja(posts[0]).left - vista.left) - (vista.right - caja(posts[0]).right))),
+    imagenes: posts.flatMap((p) => [...p.querySelectorAll(".cj-portada-abrir img")].map((img) => ({ ajuste: getComputedStyle(img).objectFit, carrusel: !!img.closest(".carr-pista") }))),
     parejas: posts.flatMap((p) => [...p.querySelectorAll(".cj-portadas.parejas .cj-portada")].map((f, i) => {
       const a = caja(f), o = caja(p.querySelectorAll(".cj-op")[i]), img = f.querySelector("img");
       return { desfase: Math.max(Math.abs(a.left - o.left), Math.abs(a.width - o.width)), suya: p.querySelectorAll(".cj-op b")[i].textContent === img.alt, alto: Math.round(a.height), vertical: img.naturalHeight > img.naturalWidth, ajuste: getComputedStyle(img).objectFit };

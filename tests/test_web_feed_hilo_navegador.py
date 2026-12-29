@@ -61,6 +61,8 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
           ("A todas a la vez, con el mismo texto", "Sin ordenar", None),
           ("Solo a las que han pedido este mes", "Pocas, pero seguras", None),
           ("Esperar a que contesten las de otoño", "Sin fecha", None)]),
+        ("nido", 5, "¿Qué foto va en la web?", "",
+         [(f"Foto {n}", "Apaisada", fotos[0]) for n in (1, 2, 3)]),
     )  # fmt: skip
     ahora = datetime.now(UTC)
     for i, (scope, hace, texto, porque, opciones) in enumerate(preguntas):
@@ -161,6 +163,13 @@ def test_cada_imagen_mide_lo_que_su_opcion_y_en_el_ordenador_es_grande(
         if clave.startswith("1280"):
             assert all(x["alto"] >= 200 for x in m["parejas"]), clave
         assert [x["ajuste"] for x in m["parejas"] if x["vertical"]] == ["contain"], clave
+
+
+def test_en_el_ordenador_las_imagenes_se_ven_enteras(res: dict[str, Any]) -> None:
+    """Si el hueco no tiene la forma de la foto y se rellena recortando, se pierden los lados."""
+    imagenes = res["medidas"]["1280-es-light"]["imagenes"]
+    assert any(x["carrusel"] for x in imagenes) and any(not x["carrusel"] for x in imagenes)
+    assert {x["ajuste"] for x in imagenes} == {"contain"}
 
 
 def test_se_comenta_se_contesta_y_se_deshace(res: dict[str, Any]) -> None:
