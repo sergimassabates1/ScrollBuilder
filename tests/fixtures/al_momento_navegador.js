@@ -109,7 +109,8 @@ const DESHACER = 20000; // más que el plazo que se mide: nada de lo que cambie 
     await p.waitForSelector(".cj-post");
     await p.waitForSelector(".pr-lado .pr-linea");
     await p.waitForTimeout(1900); // lo que llegó el último ya se ha pintado
-    const pinta = (sel) => p.$eval(sel, (x) => { const s = getComputedStyle(x); return `${s.backgroundColor} ${s.color}`; });
+    // Buscar y leer en el mismo paso: entre uno y otro, un repintado dejaría el nodo fuera de la página y sin estilos.
+    const pinta = (sel) => p.evaluate((q) => { const s = getComputedStyle(document.querySelector(q)); return `${s.backgroundColor} ${s.color}`; }, sel);
     const vista = {
       feed: await p.$$eval(".cj-post-quien b", (l) => [...new Set(l.map((x) => x.textContent))].sort()),
       lado: await p.$$eval(".pr-linea b", (l) => l.map((x) => x.textContent).sort()),
