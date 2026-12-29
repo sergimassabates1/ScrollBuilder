@@ -1,9 +1,8 @@
 """Una pregunta, una sola vez: el gancho `antes_de_preguntar` del paquete.
 
-Primero se comparan las palabras, en local. Con «Redactar mejor las cartas» encendido, lo que las
-palabras dejan pasar lo mira además un modelo ligero (el del tipo «Resumen de textos», un
-`claude -p` sin herramientas: unos 1.300 tokens y 3 s), solo contra las abiertas. Ese interruptor
-es el permiso para gastar suscripción.
+Primero se comparan las palabras, en local. Lo que las palabras dejan pasar lo mira además
+un modelo ligero (el del tipo «Resumen de textos», un `claude -p` sin herramientas: unos 1.300
+tokens y 3 s), solo contra las abiertas.
 
 Antes de enviar una pregunta (con `preguntar`, o al escribir una tarea en `blocked-question`) se
 compara con las que ya esperan a la persona en el mismo proyecto: las de tareas, las de
@@ -316,12 +315,6 @@ def _aviso(a: Abierta, pregunta: dict[str, Any]) -> str:
     return i18n.t(AVISO).format(a.donde, texto[:120])
 
 
-def _modelo_activo(store: Store) -> bool:
-    from bandeja import editor  # perezoso: el editor importa las extensiones
-
-    return editor.activo(store)
-
-
 def antes_de_preguntar(
     nucleo: Nucleo, sesion: str, preguntas: list[dict[str, Any]], novedad: str | None
 ) -> str | None:
@@ -334,7 +327,6 @@ def antes_de_preguntar(
     tarea = escrita or str(s.get("task") or "")
     scope = str((preguntas[0].get("scope") if escrita else s.get("scope")) or "")
     huellas = [huella(q) for q in preguntas]
-    modelo = _modelo_activo(store)
     if not (novedad and novedad.strip()):
         abiertas = list(_abiertas(store, escrita))
         for q, h in zip(preguntas, huellas, strict=True):
@@ -349,17 +341,17 @@ def antes_de_preguntar(
                     candidatas.append((cerca, a))
             if not escrita and (aviso := _contestada(store, tarea, h, ahora)):
                 return aviso
-            if modelo:  # las de la misma tarea o conversación, primero
-                ordenadas = [a for _, a in sorted(candidatas, key=lambda c: not c[0])]
-                if repetida := _segun_el_modelo(nucleo, q, ordenadas[:CANDIDATAS_MAX]):
-                    return _aviso(repetida, q)
+            # las de la misma tarea o conversación, primero
+            ordenadas = [a for _, a in sorted(candidatas, key=lambda c: not c[0])]
+            if repetida := _segun_el_modelo(nucleo, q, ordenadas[:CANDIDATAS_MAX]):
+                return _aviso(repetida, q)
     # Con imagen o adjunto el envío aún puede fallar: sin marca, para no frenar su reintento.
     con_fichero = any(
         q.get("visual") or any(isinstance(o, dict) and o.get("image") for o in q.get("options", []))
         for q in preguntas
     )
     if not escrita and doc and not con_fichero:
-        plenos = [_pleno(q) if modelo else "" for q in preguntas]
+        plenos = [_pleno(q) for q in preguntas]
         _marcar(store, sesion, huellas, plenos, ahora)
     return None
 

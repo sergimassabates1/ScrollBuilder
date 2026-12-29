@@ -20,6 +20,16 @@ TEXTO = "¿Publicamos la landing de precios con el plan anual?"
 PREGUNTA = [{"question": TEXTO, "options": [{"label": "Sí (Recomendada)"}, {"label": "No"}]}]
 
 
+@pytest.fixture(autouse=True)
+def sin_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El modelo mira cada pregunta que las palabras dejan pasar: aquí dice siempre que no."""
+
+    async def claude(argv: list[str], entrada: bytes, env: dict[str, str], t: float) -> str:
+        return '{"misma": 0}'
+
+    monkeypatch.setattr("bandeja.titulos.preguntar", claude)
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> Store:
     s = Store(tmp_path / "t.db")
@@ -67,9 +77,7 @@ def test_una_tarea_no_repite_en_el_tablero_lo_que_ya_espera(
     assert store.get("tasks", "T-1") is None and "«s1»" in capsys.readouterr().err
 
 
-def test_el_modelo_frena_la_reescrita_solo_con_el_editor_encendido(
-    store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_el_modelo_frena_la_reescrita(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
     vistas: list[str] = []
 
     async def claude(argv: list[str], entrada: bytes, env: dict[str, str], t: float) -> str:
@@ -84,15 +92,6 @@ def test_el_modelo_frena_la_reescrita_solo_con_el_editor_encendido(
         return _registro().antes_de_preguntar(nucleo, sid, preguntas, None)
 
     assert preguntar("s1", PREGUNTA) is None
-    assert preguntar("s2", otra) is None and not vistas  # apagado: ni una llamada
-    store.set("config", "editor", {"activo": True}, None)
-    store.set(
-        "tarjetas_vivas", "s2", {"preguntas": []}, store.get("tarjetas_vivas", "s2")["version"]
-    )
-    store.set(
-        "tarjetas_vivas", "s1", {"preguntas": []}, store.get("tarjetas_vivas", "s1")["version"]
-    )
-    assert preguntar("s1", PREGUNTA) is None and not vistas  # sin otras abiertas, tampoco
     aviso = preguntar("s2", otra)
     assert aviso and "«s1»" in aviso and TEXTO in vistas[0]
 
