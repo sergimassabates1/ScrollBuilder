@@ -2885,9 +2885,12 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
 def _concurrencia(store: Store) -> dict[str, Any]:
     """Lo propio de `config/concurrencia` y lo que tiene el equipo, para Ajustes."""
     propio = concurrencia.propios(store)
+    minimo, media = concurrencia.objetivos(store)
     lectura = recursos.leer()
     return {
         "max": propio.max,
+        "min": minimo,
+        "media": media,
         "ramMaxGb": propio.ram_max_gb,
         "gpuMaxGb": propio.gpu_max_gb,
         "techo": None if propio.techo is None else round(propio.techo * 100),

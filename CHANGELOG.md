@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
 - **Todo proyecto que se crea sale en el selector de encima de donde escribes,** lo crees tú, lo cree Claude o lo cree una tarea, y sin recargar en los demás dispositivos. El recién creado va el primero. Si aún no tiene carpeta, al tocarlo eliges una o creas una nueva con un botón, y conserva sus tareas y su límite.
 - **El Feed se lee como un hilo.** Cada publicación lleva el logo del proyecto en su columna y, a su derecha, todo lo demás; en un móvil pequeño caben dos decisiones enteras. Comentar y «Abrir en vivo» suben junto al «⋯» cuando las respuestas van en texto, y dos opciones con imagen enseñan las dos imágenes, cada una sobre la suya.
 - **Vista «Proyectos» (en «Más»):** cada proyecto con su objetivo en grande, sus pasos, si avanza o está parado y en qué se está ahora. Al tocar uno, lo que espera de ti y lo hecho esta semana. El objetivo y su fecha se cambian ahí mismo. En el ordenador, a la derecha del Feed salen tres proyectos, los parados delante; en el móvil el Feed sigue siendo solo publicaciones.
