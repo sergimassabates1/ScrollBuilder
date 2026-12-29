@@ -6,13 +6,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from navegador import CLAVE, USUARIO, WEB, RunnerFalso
+from starlette.testclient import TestClient
 from test_proyecto_hablado import Modelo, leido
 from test_proyecto_nuevo import Equipo, casa
 
 from bandeja import logo_dibujado, objetivos, uso
+from bandeja.app import crear_app
+from bandeja.auth import Auth
 from bandeja.bienvenida import Bienvenida
 from bandeja.config import cargar_config
-from bandeja.extensiones import ErrorHttp
+from bandeja.extensiones import ErrorHttp, registro_de
 from bandeja.plugins import Plugins
 from bandeja.proyecto_nuevo import hablado, marca
 from bandeja.proyecto_nuevo.hablado import Borrador
@@ -495,3 +499,124 @@ def test_la_marca_pide_lo_suyo(casa: Path) -> None:
     assert equipo.web.get("/api/proyecto-nuevo/logo").status_code == 404
     assert equipo.web.post("/api/proyecto-nuevo/marca", json={}).status_code == 403
     assert hablado.MODELO == marca.MODELO
+
+
+async def _creado_sin_logo(motor: Borrador, modelo: Pintor) -> str:
+    """Crea el proyecto con el logo en el aire; devuelve el borrador."""
+    modelo.parar("logo")
+    bid = await _listo(motor)
+    motor.marca(bid, "crear")
+    await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+    await asyncio.to_thread(motor.crear, False, bid)
+    return bid
+
+
+def _apuntado(equipo: Equipo, bid: str) -> dict[str, Any]:
+    doc = equipo.store.get("proyecto_nuevo", f"creado-{bid}")
+    assert doc
+    return doc["data"]
+
+
+def test_un_logo_cortado_por_un_reinicio_se_apunta_y_se_vuelve_a_pedir(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+
+    async def ir() -> None:
+        bid = await _creado_sin_logo(motor, modelo)
+        assert _apuntado(equipo, bid)["marca"]["esperaLogo"]
+        for t in list(motor._haciendo):  # el servidor se apaga
+            t.cancel()
+        await motor.esperar_marca()
+        otro = Pintor()
+        nuevo = Borrador(equipo.store, equipo.cfg, otro, equipo.ruta)
+        nuevo.pendientes()
+        nuevo.pendientes()  # abrir dos pestañas no lo pide dos veces
+        await nuevo.esperar_marca()
+        assert [p for p, _, _ in otro.pedidos] == ["logo"]
+        assert not _apuntado(equipo, bid)["marca"]["esperaLogo"]
+        nuevo.pendientes()
+        await nuevo.esperar_marca()
+        assert len(otro.pedidos) == 1
+
+    asyncio.run(ir())
+    assert Bienvenida(equipo.store, equipo.cfg, None).logo("faro")
+    assert equipo.ver("faro")["identidad"]["logo"]
+    assert {d["data"]["scope"] for d in equipo.store.list("gastos")} == {"faro"}
+
+
+def test_un_logo_que_no_sale_no_se_pide_sin_fin(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.logos = [None]
+
+    async def ir() -> None:
+        bid = await _creado_sin_logo(motor, modelo)
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        modelo.logos = ["no es un svg"] * 20
+        antes = len(modelo.pedidos)
+        for _ in range(marca.RETOMAR_MAX + 3):
+            motor.pendientes()
+            await motor.esperar_marca()
+        assert len(modelo.pedidos) - antes == marca.RETOMAR_MAX * marca.INTENTOS
+        assert _apuntado(equipo, bid)["marca"]["esperaLogo"]  # sigue apuntado que falta
+
+    asyncio.run(ir())
+
+
+def test_un_logo_tardio_que_no_se_guarda_queda_apuntado_y_se_reintenta(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, modelo = _motor(casa)
+    bueno = Bienvenida._guardar_logo
+
+    def roto(*_: Any) -> None:
+        raise OSError("disco lleno")
+
+    async def ir() -> str:
+        bid = await _creado_sin_logo(motor, modelo)
+        monkeypatch.setattr(Bienvenida, "_guardar_logo", roto)
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        return bid
+
+    bid = asyncio.run(ir())
+    assert _apuntado(equipo, bid)["respuesta"]["faltan"] == ["marca"]
+    assert motor.completar(bid)["faltan"] == ["marca"]  # «Reintentar» lo ofrece
+    motor.pendientes()  # sigue roto: no se pierde ni se vuelve a pedir
+    monkeypatch.setattr(Bienvenida, "_guardar_logo", bueno)
+    antes = len(modelo.pedidos)
+    motor.pendientes()
+    assert len(modelo.pedidos) == antes
+    assert Bienvenida(equipo.store, equipo.cfg, None).logo("faro")
+    assert _apuntado(equipo, bid)["respuesta"]["faltan"] == []
+    assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
+
+
+def test_las_listas_de_proyectos_llevan_el_logo_con_el_que_nacio(casa: Path) -> None:
+    equipo, motor, _ = _motor(casa)
+
+    async def ir() -> str:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await motor.esperar_marca()
+        return bid
+
+    motor.crear(borrador=asyncio.run(ir()))
+    # «Proyectos» y «Tus proyectos» los pone la extensión de objetivos.
+    equipo.cfg.extensiones = ["bandeja.objetivos_ext:extension"]
+    app = crear_app(
+        equipo.store,
+        RunnerFalso(equipo.store),
+        Auth(equipo.cfg.auth_path),
+        equipo.cfg,
+        static_dir=WEB,
+        config_ruta=equipo.ruta,
+        registro=registro_de(equipo.cfg),
+    )
+    web = TestClient(app, base_url="https://testserver")
+    web.post("/login", json={"usuario": USUARIO, "password": CLAVE})
+    r = web.get("/api/proyectos-estado")
+    assert r.status_code == 200, (r.status_code, r.text[:200], sorted(equipo.cfg.scopes))
+    (uno,) = r.json()["proyectos"]
+    assert uno["logo"] == equipo.ver("faro")["identidad"]["logo"]
+    assert uno["logo"].startswith("/api/bienvenida/logo/faro?v=")
+    assert equipo.web.post("/api/proyecto-nuevo/pendientes").status_code == 403

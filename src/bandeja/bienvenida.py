@@ -805,6 +805,16 @@ class Bienvenida:
         return True
 
 
+def url_logo_aceptado(store: Store, cfg: Config, sid: str) -> str | None:
+    """La dirección del logo con el que nació el proyecto (`identidad.logo`), o None."""
+    doc = store.get("scopes", sid)
+    identidad = doc["data"].get("identidad") if doc else None
+    logo = identidad.get("logo") if isinstance(identidad, dict) else None
+    if not isinstance(logo, dict) or not Bienvenida(store, cfg, None).logo(sid):
+        return None
+    return f"/api/bienvenida/logo/{sid}?v={logo.get('v', '')}"
+
+
 def _material_corto(proyecto: analisis.Proyecto) -> str:
     """El nombre y de qué va: lo justo para la marca y el logo."""
     texto = proyecto.material.removesuffix("\n</proyecto>")[:MATERIAL_MARCA_MAX]

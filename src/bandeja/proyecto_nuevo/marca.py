@@ -4,7 +4,8 @@ Cada pieza (`colores`, con la letra y los objetivos propuestos, y `logo`) tiene 
 ficha del intento en curso: lo que llega solo se aplica si sigue siendo el que se espera. La
 persona manda: lo que toca mientras tanto no se pisa. Claude trabaja **sin herramientas** y su SVG
 pasa por `logo_dibujado.limpiar`. Si la persona crea el proyecto sin esperar al logo, se guarda en
-él cuando llegue, sin cambiar nada de lo que ya tenga.
+él cuando llegue, sin cambiar nada de lo que ya tenga; que falta queda apuntado en su «creado», y
+si un reinicio o un fallo lo cortan, se retoma al abrir la app (`pendientes`).
 
 `Marca` es parte de `Borrador` (`hablado.py`).
 """
@@ -38,6 +39,7 @@ ESPERA_S = 90.0  # tras `SEGUIR_S` se sigue sin ello: puede llegar después
 SEGUIR_S = 45.0  # desde aquí se puede seguir sin esperar
 SEGUNDOS = 3  # medido con 5 proyectos: 2,6 a 3,2 s del botón al paso 4
 INTENTOS = 2
+RETOMAR_MAX = 3  # cuántas veces se vuelve a pedir un logo que quedó a deber
 PIEZAS = ("colores", "logo")  # en el orden en que se leen
 PROPUESTOS_MAX = 2
 
@@ -510,6 +512,7 @@ class Marca:
         return {
             "fuente": m["fuente"],
             "logo": m["logo"],
+            "idea": d["ficha"]["idea"],  # para volver a pedir el logo si se queda a deber
             "esperaLogo": p["logo"]["intento"]
             if not m["logo"] and p["logo"]["estado"] == "haciendo"
             else None,
@@ -571,12 +574,23 @@ class Marca:
         if hecho is None:
             return
         # Si entre tanto el proyecto ya tiene uno, manda ese.
-        if bienvenida.Bienvenida(self.store, self.cfg, None).logo(hecho["data"]["respuesta"]["id"]):
-            return
         datos = hecho["data"]
+        if bienvenida.Bienvenida(self.store, self.cfg, None).logo(datos["respuesta"]["id"]):
+            datos["marca"]["esperaLogo"] = None
+            self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
+            return
         logo = {**self._guardar_fichero(bid, crudo, extension), "suyo": suyo}
-        datos["marca"].update(logo=logo, esperaLogo=None)
+        datos["marca"].update(logo=logo, esperaLogo=None, sinGuardar=True)
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
+        self._guardar_tarde(bid)
+
+    def _guardar_tarde(self, bid: str) -> None:
+        """Pasa al proyecto el logo que llegó después de crearlo. Si no puede, queda apuntado:
+        `completar` lo ofrece y `pendientes` lo reintenta."""
+        doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
+        if doc is None:
+            return
+        datos = doc["data"]
         respuesta = datos["respuesta"]
         try:
             self._publicar_marca(
@@ -584,9 +598,74 @@ class Marca:
             )
         except Exception:
             log.exception("el logo llegó tarde y no se pudo guardar en %s", respuesta["id"])
-            return
-        if "marca" not in respuesta["faltan"]:
+            respuesta["faltan"] = list(dict.fromkeys([*respuesta["faltan"], "marca"]))
+        else:
+            datos["marca"]["sinGuardar"] = False
+            respuesta["faltan"] = [x for x in respuesta["faltan"] if x != "marca"]
             self._borrar_logos(bid)
+        self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
+
+    # --- lo que quedó a deber -------------------------------------------------------------------
+
+    def pendientes(self) -> None:
+        """Lo que se quedó sin llegar a un proyecto ya creado (un reinicio o un fallo al
+        guardarlo): se guarda o se vuelve a pedir. Se llama al abrir la app."""
+        from bandeja import proyecto_nuevo
+
+        for doc in self.store.list("proyecto_nuevo"):
+            marca = doc["data"].get("marca") or {}
+            if not doc["id"].startswith("creado-"):
+                continue
+            sid = doc["data"]["respuesta"]["id"]
+            if proyecto_nuevo.nombre_de(self.store, self.cfg, sid) is None:
+                continue
+            bid = doc["id"].removeprefix("creado-")
+            if marca.get("sinGuardar"):
+                with self._guardando:
+                    self._guardar_tarde(bid)
+            elif (
+                (intento := marca.get("esperaLogo"))
+                and intento not in self._intentos
+                and marca.get("fallidos", 0) < RETOMAR_MAX
+            ):
+                self._intentos.add(intento)
+                tarea = asyncio.create_task(self._retomar(bid, intento))
+                self._haciendo.add(tarea)
+                tarea.add_done_callback(self._haciendo.discard)
+
+    async def _retomar(self, bid: str, intento: str) -> None:
+        try:
+            hecho = self._esperado(bid, "esperaLogo", intento)
+            if hecho is None:
+                return
+            datos = hecho["data"]
+            ficha = {"nombre": datos["respuesta"]["name"], "idea": datos["marca"].get("idea")}
+            entrada = logo_dibujado.pedido(
+                self._material({"ficha": ficha}) + "\n</proyecto>", datos["colores"], None
+            )
+            fallo = "no_valido"
+            for _ in range(INTENTOS):
+                bruto, sin = await self._preguntar(bid, entrada, logo_dibujado.SISTEMA_LOGO)
+                if sin:
+                    fallo = sin
+                    break
+                try:
+                    crudo = logo_dibujado.limpiar(bruto)
+                except ValueError as e:
+                    log.warning("el logo del proyecto nuevo no sirve: %s", e)
+                    continue
+                await asyncio.to_thread(self._poner_logo, bid, intento, crudo, ".svg", False)
+                return
+            if fallo != "sin_cupo":  # sin cupo no se ha gastado un intento
+                with self._guardando:
+                    if hecho := self._esperado(bid, "esperaLogo", intento):
+                        marca = hecho["data"]["marca"]
+                        marca["fallidos"] = marca.get("fallidos", 0) + 1
+                        self.store.set(
+                            "proyecto_nuevo", hecho["id"], hecho["data"], hecho["version"]
+                        )
+        finally:
+            self._intentos.discard(intento)
 
     def _fuente_tarde(self, bid: str, intento: str, fuente: str | None) -> None:
         hecho = self._esperado(bid, "esperaFuente", intento)

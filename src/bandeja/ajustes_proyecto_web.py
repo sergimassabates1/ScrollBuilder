@@ -166,15 +166,9 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
             {"id": im["id"], "pie": im.get("pie", ""), "nombre": nombre, "falta": falta}
         )
     del_repo, recortado = _design_md(nucleo.cfg, sid)
-    logo = None
-    # La copia de la bienvenida, que se sirve aislada.
-    if isinstance(x.get("logo"), dict) and bienvenida.Bienvenida(
-        nucleo.store, nucleo.cfg, None
-    ).logo(sid):
-        logo = f"/api/bienvenida/logo/{sid}?v={x['logo'].get('v', '')}"
     return {
         "texto": str(x.get("texto") or ""),
-        "logo": logo,
+        "logo": bienvenida.url_logo_aceptado(nucleo.store, nucleo.cfg, sid),
         "imagenes": imagenes,
         "delRepo": del_repo,
         "delRepoRecortado": recortado,

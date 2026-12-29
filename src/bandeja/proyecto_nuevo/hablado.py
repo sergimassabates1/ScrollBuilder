@@ -661,6 +661,8 @@ class Borrador(Marca):
             respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
                 respuesta["id"], respuesta["name"], respuesta["faltan"], datos
             )
+            if "marca" not in respuesta["faltan"] and datos.get("marca"):
+                datos = {**datos, "marca": {**datos["marca"], "sinGuardar": False}}
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
             if "marca" not in respuesta["faltan"] and not (datos.get("marca") or {}).get(
                 "esperaLogo"
