@@ -13,9 +13,20 @@
 
   // La cifra del centro: la del servidor (`enMarcha`, por proyecto); sin ella, las celdas en marcha.
   const centro = (v, filtro, celdas) => (!v.enMarcha ? celdas
-    : filtro ? num(v.enMarcha[filtro]) : Object.values(v.enMarcha).reduce((a, b) => a + num(b), 0));
+    : (filtro.length ? filtro.map((id) => v.enMarcha[id]) : Object.values(v.enMarcha)).reduce((a, b) => a + num(b), 0));
   // Sin ninguna tarea ni nada en marcha no hay nada que dibujar: la vista explica qué hacer.
-  const vacio = (v) => !v.tareas.length && !centro(v, "", 0);
+  const vacio = (v) => !v.tareas.length && !centro(v, [], 0);
+
+  // Los proyectos elegidos (ninguno, todos). Un chip pone o quita el suyo; un gajo deja solo el suyo y, si ya
+  // estaba solo, vuelve a todos.
+  const conChip = (filtro, id) => (!id ? [] : filtro.includes(id) ? filtro.filter((x) => x !== id) : [...filtro, id]);
+  const conGajo = (filtro, id) => (filtro.length === 1 && filtro[0] === id ? [] : [id]);
+  // Lo guardado: una lista; antes era un id suelto.
+  function leerFiltro(texto) {
+    if (!texto) return [];
+    try { const v = JSON.parse(texto); if (Array.isArray(v)) return v.filter((x) => typeof x === "string" && x); } catch (_) { /* un id suelto */ }
+    return [texto];
+  }
 
   // Frase que lee el círculo: solo cifras que salen de los datos. Las que están en curso ya las dice el centro.
   function lectura(c) {
@@ -42,7 +53,7 @@
 
   const millones = (n) => `${(Math.round(num(n) * 100) / 100).toLocaleString("es-ES")} M`;
 
-  const API = { nombreCorto, rotulos, RING, ESTADOS, tinta, arco, rejilla, disposicion, lectura, millones };
+  const API = { nombreCorto, rotulos, RING, ESTADOS, tinta, arco, rejilla, disposicion, lectura, millones, centro, conChip, conGajo, leerFiltro };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) return;
 
@@ -55,7 +66,7 @@
   const lsSet = (k, v) => { try { root.localStorage.setItem(k, v); } catch (_) { /* nada */ } };
   const FILTRO_KEY = "bandeja-circulo-filtro";
 
-  const S = { nodo: null, limites: null, ctx: null, datos: null, filtro: lsGet(FILTRO_KEY) || "", huella: "", ultimo: 0, pide: null, error: "", errorLimite: "" };
+  const S = { nodo: null, limites: null, ctx: null, datos: null, filtro: leerFiltro(lsGet(FILTRO_KEY)), huella: "", ultimo: 0, pide: null, error: "", errorLimite: "" };
 
   async function refrescar(forzar) {
     if (S.pide) return S.pide;
@@ -97,7 +108,7 @@
     const fig = h("div", { class: "dxa-fig" });
     fig.append(s("svg", { viewBox: "0 0 1000 1000", class: "dxa-svg", role: "img", "aria-label": "El trabajo por proyecto" }), ...base.capaVuelos());
     n.append(
-      h("div", { class: "dxa-top" }, h("div", { class: "dxa-chips", role: "group", "aria-label": "Proyecto" })),
+      h("div", { class: "dxa-top" }, h("div", { class: "dxa-chips", role: "group", "aria-label": "Proyectos" })),
       h("div", { class: "dxa-cuerpo" }, h("div", { class: "dxa-izq" }, base.lineaMovimiento(), fig), h("aside", { class: "dxa-lado" })),
       h("div", { class: "dxa-suelo", "aria-hidden": "true" }));
     n.querySelector(".dxa-mov").hidden = true; // hasta que haya algo que contar
@@ -124,9 +135,10 @@
     if (huella === S.huella) return;
     const primera = S.huella === "";
     S.huella = huella;
-    const todas = disposicion(v.tareas, v.proyectos, S.ctx.quien, "");
-    const filtro = todas.sectores.some((x) => x.scope === S.filtro) ? S.filtro : "";
-    const mk = (id, nombre, color, n) => h("button", { class: `dxa-chip${filtro === id ? " on" : ""}`, type: "button", "data-filtro": id, "aria-pressed": String(filtro === id), title: `${n} tareas abiertas` },
+    const todas = disposicion(v.tareas, v.proyectos, S.ctx.quien, []);
+    const filtro = S.filtro.filter((id) => todas.sectores.some((x) => x.scope === id));
+    const puesto = (id) => (id ? filtro.includes(id) : !filtro.length);
+    const mk = (id, nombre, color, n) => h("button", { class: `dxa-chip${puesto(id) ? " on" : ""}`, type: "button", "data-filtro": id, "aria-pressed": String(puesto(id)), title: `${n} tareas abiertas` },
       color ? h("span", { class: "dot", style: `background:${colorCss(color)}` }) : null, h("span", {}, nombre), h("span", { class: "dxa-cc" }, String(n)));
     poner(q(".dxa-chips"), mk("", "Todos", null, todas.total), ...todas.sectores.map((x) => mk(x.scope, x.name, x.color, x.total)));
     const d = dibujar(v, q(".dxa-svg"), v.proyectos, filtro);
@@ -142,7 +154,7 @@
       ...claves.map(([id, nombre, forma]) => h("li", {}, leySvg(id, 22, 14), h("span", {}, h("b", {}, nombre), ` · ${forma}`))),
       h("li", {}, leySvg("esp", 22, 14), h("span", {}, h("b", {}, "Espera algo"), /*tr*/" · borde rojo")),
       h("li", {}, leySvg("star", 22, 14), h("span", {}, h("b", {}, "Estrella"), /*tr*/" · prioridad 1 (×5: cinco juntas)")));
-    const todas = v.tareas.filter((t) => t.x && (!filtro || t.s === filtro));
+    const todas = v.tareas.filter((t) => t.x && (!filtro.length || filtro.includes(t.s)));
     const lst = todas.length
       ? h("div", { class: "dxa-estrellas" }, h("h3", {}, todas.length > 8 ? `Estrellas 8 de ${todas.length}` : `Estrellas ${todas.length}`),
         ...todas.slice(0, 8).map((t) => h("button", { class: "dxa-el", type: "button", "data-open": t.i }, h("span", { class: "id" }, t.i), h("span", { class: "tt" }, t.l || t.i))))
@@ -154,8 +166,12 @@
   function alClic(ev) {
     const ch = ev.target.closest(".dxa-chip"), sec = ev.target.closest("[data-scope]");
     if (ch || sec) {
-      const id = ch ? ch.dataset.filtro : sec.dataset.scope === S.filtro ? "" : sec.dataset.scope;
-      mov.saltar(); S.filtro = id; lsSet(FILTRO_KEY, id); pintar();
+      const id = ch ? ch.dataset.filtro : sec.dataset.scope;
+      // Uno elegido que hoy no tiene tareas no tiene chip: no puede contar sin verse.
+      const vistos = S.filtro.filter((x) => q(`.dxa-chip[data-filtro="${CSS.escape(x)}"]`));
+      const fila = q(".dxa-chips"), x = fila.scrollLeft;
+      mov.saltar(); S.filtro = ch ? conChip(vistos, id) : conGajo(vistos, id); lsSet(FILTRO_KEY, JSON.stringify(S.filtro)); pintar();
+      fila.scrollLeft = x; // en el móvil la fila se desplaza: elegir otro no la devuelve al principio
       const b = q(`.dxa-chip[data-filtro="${CSS.escape(id)}"]`);
       if (b) b.focus({ preventScroll: true });
     } else if (ev.target.closest('[data-cir="reintentar"]')) refrescar(true);

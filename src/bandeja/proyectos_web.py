@@ -8,6 +8,8 @@
   `"empresa"` o `"personal"`. Responde `{id, name, carpeta, origen, tipo, unidoA, idea, creado}`;
   repetir la misma petición devuelve el mismo proyecto con `creado: false`. Lo que no vale es un
   400 `{error, detalle}`, con `scope` si la carpeta ya es otro proyecto.
+- `POST /api/proyectos/<id>/carpeta` `{ruta?}`: se la pone a un proyecto que solo está en el
+  tablero; sin `ruta`, crea una vacía con su nombre. Responde `{id, name, carpeta}`.
 - `DELETE /api/proyectos/<id>`: lo quita (`proyectos_quitar.py`); 409 si está trabajando.
 - `GET /api/proyectos/quitados` y `POST /api/proyectos/quitados/<id>`: los quitados y recuperar uno.
 - `POST /api/proyectos/plugins`: sin proyectos, añade la carpeta de los plugins propios; `{id}`
@@ -92,6 +94,22 @@ def rutas(
         return JSONResponse(hecho)
 
     @protegido(True)
+    async def carpeta(request: Request) -> Response:
+        ruta = (await leer_json(request)).get("ruta")
+        if not isinstance(ruta, str | None):
+            raise ValueError(i18n.t("{0}: tiene que ser un texto").format("ruta"))
+        sid = request.path_params["id"]
+        try:
+            hecho = await asyncio.to_thread(
+                proyecto_nuevo.poner_carpeta, store, cfg, config_ruta, sid, ruta
+            )
+        except proyectos.YaAnadida as e:
+            cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
+            raise ErrorHttp(400, cuerpo) from None
+        al_anadir()
+        return JSONResponse(hecho)
+
+    @protegido(True)
     async def plugins(request: Request) -> Response:
         sid = await asyncio.to_thread(proyectos.anadir_plugins, cfg, config_ruta)
         if sid:
@@ -126,6 +144,7 @@ def rutas(
     return [
         Route("/api/proyectos/quitados", quitados),
         Route("/api/proyectos/quitados/{id}", recuperar, methods=["POST"]),
+        Route("/api/proyectos/{id}/carpeta", carpeta, methods=["POST"]),
         Route("/api/proyectos/{id}", quitar, methods=["DELETE"]),
         Route("/api/proyectos/plugins", plugins, methods=["POST"]),
         Route("/api/proyectos/candidatos", candidatos),
