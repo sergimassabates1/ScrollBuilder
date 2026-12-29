@@ -1639,8 +1639,8 @@ a.vis-medio{cursor:pointer}
 .vis-hoja{display:grid;place-items:center;width:100%;background:#fff}
 .vis-diapo .vis-hoja img{display:block;width:100%;height:100%;max-height:none}
 :is(.vis-pagina,.vis-opcion){position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:4px 12px;border-radius:var(--radio-pildora);background:var(--flota);color:#fff;font:500 var(--letra-1)/18px var(--mono);pointer-events:none}
-/* El nombre de la opción, entero hasta dos líneas */
-.vis-opcion{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));overflow:hidden;overflow-wrap:anywhere;text-align:center}
+/* El nombre de la opción, entero hasta dos líneas: el aire de arriba y abajo es borde, que un relleno dejaría asomar la tercera */
+.vis-opcion{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));overflow:hidden;overflow-wrap:anywhere;text-align:center;padding-block:0;border:solid transparent;border-width:4px 0}
 :is(.vis-pagina,.vis-opcion)[hidden]{display:none}
 .vis-diapo iframe{width:100%;height:100%;border:0;background:#fff}
 @media (max-width:760px){

@@ -94,10 +94,10 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   const m = await entrar({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   res.enMovil = await titulos(m);
   await m.screenshot({ path: `${OUT}/una-pregunta-movil.png` });
-  // un nombre largo, en el móvil: hasta dos líneas y sin salirse
-  await m.evaluate(() => window.SBV.abrir({ id: "b".repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo" }, { lista: ["b", "c"].map((l) => ({ id: l.repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo" })) }));
+  // un nombre larguísimo, en el móvil: dos líneas justas (18 px cada una), sin asomar la tercera ni salirse
+  await m.evaluate(() => window.SBV.abrir({ id: "b".repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo, con un marco fino y el nombre del autor al pie" }, { lista: ["b", "c"].map((l) => ({ id: l.repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo, con un marco fino y el nombre del autor al pie" })) }));
   await m.waitForTimeout(500);
-  res.nombreLargo = (await visor(m)).slice(2);
+  res.nombreLargo = [...(await visor(m)).slice(2), await m.locator(".vis-opcion").evaluate((e) => [e.clientHeight, e.scrollHeight > e.clientHeight])];
   await m.screenshot({ path: `${OUT}/una-pregunta-visor-movil.png` });
   await m.locator(".vis-cerrar").click(); await m.waitForTimeout(400);
   // «Esto no me lo preguntes»: Escape y «Atrás» devuelven el foco al «⋯»; al aceptarla, cuenta como contestada
