@@ -1,6 +1,6 @@
 /* «Tareas automáticas» de «En directo» (DESIGN.md §5): encenderlas sin ir a Ajustes. Las filas son las de Ajustes (`.au-*`). */
 .aut{margin:var(--e3) 18px 0}
-.aut[hidden]{display:none}
+.aut[hidden],.aut [hidden]{display:none}
 .aut-cab{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--e3);min-height:44px}
 .aut-cab h2{margin:0;font-size:var(--letra-3);font-weight:600}
 .aut-estado{flex:1;min-width:0;font-size:var(--letra-1);color:var(--muted)}
@@ -12,6 +12,6 @@
 .aut-paso .btn{min-width:44px;min-height:44px;justify-content:center;font-size:var(--letra-3)}
 .aut-paso output{min-width:32px;text-align:center;font-size:var(--letra-3);font-variant-numeric:tabular-nums}
 .aut-ok{min-height:44px;padding:0 22px;font-size:var(--letra-2)}
-.aut-ok:disabled,.aut-paso .btn:disabled{opacity:.45;cursor:default}
+.aut [aria-disabled="true"]{opacity:.45;cursor:default}
 @media (pointer:coarse){.aut .dx-conf{min-height:44px}}
 @media (max-width:760px){.aut{margin:var(--e2) 12px 0}.aut-ok{width:100%;justify-content:center}}

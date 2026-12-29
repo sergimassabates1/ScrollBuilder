@@ -2,11 +2,13 @@
 // «Tareas automáticas» (En directo, arriba del todo): encenderlas, elegir en qué proyectos y cuántas a la vez.
 // Apagadas sale abierta: la franja y el Automode se esconden sin ningún proyecto encendido, y sin esto no habría
 // desde dónde encenderlas. Encendidas es una línea con «Cambiar». Nada se guarda hasta pulsar el botón: gastan la
-// suscripción. Lo demás (reparto, topes, foco) sigue en Ajustes, con las mismas rutas (`/api/automaticas`). Con
-// otro lanzador no sale. textContent siempre.
+// suscripción. Va todo en una petición (`PUT /api/automaticas/proyectos`), que no escribe nada si otra pantalla lo
+// cambió. Lo demás (reparto, topes, foco) sigue en Ajustes. Con otro lanzador no sale. textContent siempre.
 (function () {
   const { api, h } = window.BandejaExt;
-  const S = { nodo: null, d: null, sel: null, n: null, abierto: false, todos: false, guardando: false, error: "", pide: null, reloj: null, vez: 0 };
+  const S = { nodo: null, el: {}, d: null, sel: null, n: null, abierto: false, todos: false, guardando: false, error: "", foco: null, pide: null, reloj: null, vez: 0 };
+  const LIMITE_MS = 20000; // una petición que no contesta no deja el bloque en «Guardando…» para siempre
+  const CAMBIADO = "Otra pantalla lo había cambiado: mira cómo queda y vuelve a elegir.";
   const VISIBLES = 3; // de entrada; los encendidos y los que tienen algo listo salen siempre
 
   const activos = () => S.d.proyectos.filter((p) => p.activo);
@@ -34,17 +36,17 @@
       h("span", { class: "au-txt" }, h("b", {}, p.nombre), h("small", {}, situacion(p))),
       h("button", {
         type: "button", role: "switch", class: `au-sw${on ? " on" : ""}`, "aria-checked": String(on), "data-foco": `p-${p.id}`,
-        "aria-label": `Tareas automáticas en ${p.nombre}`, disabled: S.guardando || null,
-        onclick: () => { const s = new Set(elegidos()); if (!s.delete(p.id)) s.add(p.id); S.sel = s; pintar(); },
+        "aria-label": `Tareas automáticas en ${p.nombre}`, "aria-disabled": String(S.guardando),
+        onclick: () => { if (S.guardando) return; const s = new Set(elegidos()); if (!s.delete(p.id)) s.add(p.id); S.sel = s; pintar(); },
       }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
   }
 
   function contador() {
     const n = cuantas(), tope = S.d.concurrencia.tope;
-    const boton = (d, texto, rotulo) => h("button", {
-      class: "btn", type: "button", "aria-label": rotulo, "data-foco": `n${d}`, disabled: S.guardando || n + d < 1 || n + d > tope || null,
-      onclick: () => { S.n = n + d; pintar(); },
-    }, texto);
+    const boton = (d, texto, rotulo) => {
+      const no = S.guardando || n + d < 1 || n + d > tope;
+      return h("button", { class: "btn", type: "button", "aria-label": rotulo, "data-foco": `n${d}`, "aria-disabled": String(no), onclick: () => { if (no) return; S.n = n + d; pintar(); } }, texto);
+    };
     return h("div", { class: "aut-n" }, h("span", {}, "Como mucho a la vez"),
       h("span", { class: "aut-paso" }, boton(-1, "−", "Una menos a la vez"), h("output", { "aria-live": "polite" }, String(n)), boton(1, "+", "Una más a la vez")));
   }
@@ -53,74 +55,103 @@
     const sel = elegidos();
     const orden = [...S.d.proyectos].sort((a, b) => Number(b.activo) - Number(a.activo) || Number(parado(a)) - Number(parado(b)) || b.listas - a.listas);
     const vistos = S.todos ? orden : orden.filter((p, i) => i < VISIBLES || sel.has(p.id) || (p.listas && !parado(p)));
-    const quedan = sel.size > 0;
+    const quedan = sel.size > 0, no = S.guardando || (!encendidas && !quedan);
     return h("div", { class: "aut-panel" },
       h("ul", { class: "au-lista" }, ...vistos.map((p) => fila(p, sel))),
       vistos.length < orden.length ? h("button", { class: "hilo-mas", type: "button", "data-foco": "mas", onclick: () => { S.todos = true; pintar(); } }, "Ver más") : null,
       quedan ? contador() : null,
       quedan ? h("p", { class: "aut-nota" }, `Gastan tu suscripción: paran al llegar al ${techo()} % de tu semana.`) : null,
       h("button", {
-        class: "btn pri aut-ok", type: "button", "data-foco": "ok", disabled: S.guardando || (!encendidas && !quedan) || null, onclick: guardar,
+        class: "btn pri aut-ok", type: "button", "data-foco": "ok", "aria-disabled": String(no), onclick: () => { if (!no) guardar(); },
       }, S.guardando ? "Guardando…" : !encendidas ? "Encender" : quedan ? "Guardar" : "Apagar"));
   }
 
+  // El estado y el error son siempre los mismos nodos: un lector de pantalla solo los dice cuando cambian.
+  function armar() {
+    const e = S.el;
+    e.estado = h("span", { class: "aut-estado", role: "status" });
+    e.boton = h("button", { class: "dx-conf", type: "button", "data-foco": "abrir", onclick: () => {
+      if (S.guardando) return;
+      S.abierto = !S.abierto; S.sel = null; S.n = null; S.error = ""; pintar();
+    } });
+    e.frase = h("p", { class: "aut-nota" });
+    e.panel = h("div", {});
+    e.error = h("p", { class: "aut-nota aut-mal", role: "alert" });
+    S.nodo = h("section", { class: "aut", "aria-label": "Tareas automáticas", hidden: true },
+      h("header", { class: "aut-cab" }, h("h2", {}, "Tareas automáticas"), e.estado, e.boton), e.frase, e.panel, e.error);
+    // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.
+    S.nodo.addEventListener("focusin", (ev) => { S.foco = ev.target.dataset.foco || null; });
+    S.nodo.addEventListener("focusout", () => setTimeout(() => { if (!S.nodo.contains(document.activeElement)) S.foco = null; }, 0));
+  }
+  const decir = (el, texto) => { if (el.textContent !== texto) el.textContent = texto; el.hidden = !texto; };
+  const enfocar = (cual) => { const el = S.nodo.querySelector(`[data-foco="${CSS.escape(cual)}"]`); if (el && !el.hidden) el.focus({ preventScroll: true }); };
+  const conFoco = () => (S.nodo.contains(document.activeElement) ? document.activeElement.dataset.foco : null);
+
   function pintar() {
     if (!S.nodo) return;
-    const d = S.d;
+    const d = S.d, e = S.el;
     S.nodo.hidden = !d || !d.proyectos.length;
     if (S.nodo.hidden) return;
-    const a = document.activeElement, foco = S.nodo.contains(a) ? a.dataset.foco : null;
+    const foco = conFoco();
     const on = activos(), encendidas = on.length > 0, abierto = !encendidas || S.abierto;
     const nombres = on.length > 2 ? `${on.length} proyectos` : on.map((p) => p.nombre).join(", ");
+    decir(e.estado, encendidas ? `${nombres} · hasta ${vigente()} a la vez` : "Apagadas");
+    e.boton.hidden = !encendidas;
+    e.boton.textContent = abierto ? "Cerrar" : "Cambiar";
+    e.boton.setAttribute("aria-expanded", String(abierto));
     // Con un mínimo puesto, por qué no arrancan ya lo dice «Tu equipo», debajo
-    const frase = !encendidas ? "Claude no empieza tareas solo. Elige en qué proyectos." : (!d.concurrencia.min && d.paradoFrase) || "";
-    S.nodo.replaceChildren(
-      h("header", { class: "aut-cab" },
-        h("h2", {}, "Tareas automáticas"),
-        h("span", { class: "aut-estado", role: "status" }, encendidas ? `${nombres} · hasta ${vigente()} a la vez` : "Apagadas"),
-        encendidas ? h("button", {
-          class: "dx-conf", type: "button", "data-foco": "abrir", "aria-expanded": String(abierto),
-          onclick: () => { S.abierto = !S.abierto; S.sel = null; S.n = null; S.error = ""; pintar(); },
-        }, abierto ? "Cerrar" : "Cambiar") : null),
-      ...(frase ? [h("p", { class: "aut-nota" }, frase)] : []),
-      ...(abierto ? [panel(encendidas)] : []),
-      ...(S.error ? [h("p", { class: "aut-nota aut-mal", role: "alert" }, S.error)] : []));
-    if (foco) { const el = S.nodo.querySelector(`[data-foco="${CSS.escape(foco)}"]`); if (el) el.focus({ preventScroll: true }); }
+    decir(e.frase, !encendidas ? "Claude no empieza tareas solo. Elige en qué proyectos." : (!d.concurrencia.min && d.paradoFrase) || "");
+    e.panel.replaceChildren(...(abierto ? [panel(encendidas)] : []));
+    decir(e.error, S.error);
+    if (foco && conFoco() !== foco) enfocar(foco);
   }
 
-  // Primero cuántas y después dónde: al revés, arrancarían con el número de antes.
+  const mismos = (d, ids) => d.proyectos.filter((p) => p.activo).map((p) => p.id).join() === ids.join();
+  const soltar = () => { S.sel = null; S.n = null; };
+
   async function guardar() {
     if (S.guardando) return;
-    const proyectos = S.d.proyectos.map((p) => p.id).filter((id) => elegidos().has(id)), n = cuantas();
+    const visto = S.d.concurrencia.max, n = cuantas(), sel = elegidos();
+    const proyectos = S.d.proyectos.map((p) => p.id).filter((id) => sel.has(id));
+    const cambia = proyectos.length > 0 && n !== (visto === null ? S.d.aLaVez : visto);
     S.guardando = true; S.error = ""; S.vez++;
     pintar();
+    let dudoso = false;
     try {
-      let d = S.d;
-      const version = d.version;
-      if (proyectos.length && n !== (d.concurrencia.max === null ? d.aLaVez : d.concurrencia.max)) {
-        d = await api("/api/automaticas/concurrencia", { metodo: "PUT", cuerpo: { max: n } });
-      }
-      S.d = await api("/api/automaticas", { metodo: "PUT", cuerpo: { if_version: version, proyectos, aLaVez: d.aLaVez, limite: d.limite, repartir: d.repartir } });
-      S.sel = null; S.n = null; S.abierto = false;
+      S.d = await api("/api/automaticas/proyectos", { metodo: "PUT", limiteMs: LIMITE_MS, cuerpo: { if_version: S.d.version, proyectos, maxVisto: visto, ...(cambia ? { max: n } : {}) } });
+      soltar(); S.abierto = false;
     } catch (e) {
-      if (e && e.status === 409) { S.sel = null; S.n = null; }
-      S.error = e && e.status === 409 ? "Otra pantalla lo había cambiado: mira cómo queda y vuelve a elegir." : `No se pudo guardar: ${e && e.message ? e.message : "sin conexión"}`;
+      const st = e ? e.status : 0;
+      if (st === 409) { soltar(); S.error = CAMBIADO; } else if (!st || st >= 502) { dudoso = true; S.error = "Sin conexión con el PC: no se ha guardado"; } else S.error = e.message || "No se pudo guardar.";
     }
     S.guardando = false; S.vez++;
+    const foco = conFoco();
     pintar();
-    if (S.error) recargar();
-    // «Tu equipo» y el Automode aparecen o se van con esto
-    else if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");
+    if (!S.error) {
+      if (foco) enfocar(activos().length ? "abrir" : "ok");
+      // «Tu equipo» y el Automode aparecen o se van con esto
+      if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");
+      return;
+    }
+    const d = await leer();
+    if (!d || S.guardando) return;
+    // Se cortó la respuesta, no el guardado: lo que hay ya es lo que se pidió
+    if (dudoso && mismos(d, proyectos) && (!cambia || d.concurrencia.max === n)) { soltar(); S.abierto = false; S.error = ""; }
+    S.d = d;
+    pintar();
   }
 
+  const leer = () => api("/api/automaticas", { limiteMs: LIMITE_MS }).then((d) => (d.disponible ? d : null)).catch(() => undefined);
   async function recargar() {
     if (S.pide || S.guardando) return S.pide;
     const vez = S.vez;
     return (S.pide = (async () => {
-      const d = await api("/api/automaticas").catch(() => null); // sin dato nuevo se queda lo que había
+      const d = await leer();
       S.pide = null;
-      if (!d || vez !== S.vez) return; // se guardó algo mientras: esto ya es viejo
-      S.d = d.disponible ? d : null;
+      if (d === undefined || vez !== S.vez) return; // sin dato nuevo se queda lo que había; si se guardó mientras, esto es viejo
+      // Lo elegido a medias era sobre otra cosa: no se guarda encima de lo que cambió otra pantalla
+      if (d && S.d && (S.sel || S.n !== null) && (d.version !== S.d.version || d.concurrencia.max !== S.d.concurrencia.max)) { soltar(); S.error = CAMBIADO; }
+      S.d = d;
       pintar();
     })());
   }
@@ -130,11 +161,11 @@
     orden: 6, // encima del reparto: sin esto encendido, lo demás no hace nada
     montar(donde) {
       if (!donde) return;
-      if (!S.nodo) S.nodo = h("section", { class: "aut", "aria-label": "Tareas automáticas", hidden: true });
-      const a = document.activeElement, foco = S.nodo.contains(a) ? a : null;
+      if (!S.nodo) armar();
+      const foco = S.foco;
       donde.replaceChildren(S.nodo);
-      if (foco) foco.focus({ preventScroll: true });
-      pintar(); // los datos pueden haber llegado antes que la caja (`refrescar` corre al entrar)
+      pintar();
+      if (foco && document.activeElement === document.body) enfocar(foco); // los datos pueden haber llegado antes que la caja (`refrescar` corre al entrar)
       if (!S.d) recargar();
     },
     refrescar: () => recargar(),

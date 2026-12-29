@@ -37,11 +37,12 @@ def test_se_encienden_y_se_apagan_desde_en_directo(tmp_path: Path, ancho: int) -
             extra=[str(ancho)],
         )
     assert res["errores"] == [] and res["desborda"] is False
-    assert (res["apagadas"], res["sinElegir"], res["equipoAntes"]) == ("Apagadas", True, False)
+    assert (res["apagadas"], res["sinElegir"], res["equipoAntes"]) == ("Apagadas", "true", False)
     assert (res["propone"], res["sinPulsar"]) == ("8", 0)
-    # Primero cuántas y luego dónde: al revés arrancarían con el número de antes
-    assert res["envios"] == ["/api/automaticas/concurrencia", "/api/automaticas"]
-    assert "Tienda" in res["encendidas"] and "7" in res["encendidas"]
-    assert (res["focoSigue"], res["boton"]) == ("abrir", "Apagar")
+    # Una sola petición: o se guarda todo o nada
+    assert res["envios"] == ["/api/automaticas/proyectos"]
+    assert res["encendidas"] == "Tienda · hasta 7 a la vez"
+    assert res["trasChoque"] == "Tienda · hasta 12 a la vez"  # sin Blog: no se guardó encima
+    assert (res["focoTras"], res["focoSigue"], res["boton"]) == ("abrir", "abrir", "Apagar")
     assert automaticas.leer(store).proyectos == ()
-    assert concurrencia.propios(store).max == 7
+    assert concurrencia.propios(store).max == 12
