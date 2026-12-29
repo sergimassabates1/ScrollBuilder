@@ -1066,9 +1066,9 @@
       if (typeof d.alAbrir === "function") { try { d.alAbrir("aviso"); } catch (e) { console.error("bandeja: alAbrir", vista, e); } }
       SBT.setView(vista, { origen: "aviso" });
     } else if (typeof mazo === "string" && !EXT.bandeja && window.SBT && EXT.registro.has("cartas")) {
-      // El aviso de una carta abre el Mazo (la pestaña propia) en esa carta; con varias, solo el Mazo.
+      // El aviso de una carta abre el Feed en su publicación (nunca la carta a pantalla completa); con varias, solo el Feed.
       SBT.setView("cartas", { origen: "aviso" });
-      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.abrir(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
+      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.ver(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
     } else if (typeof mazo === "string" && EXT.bandeja) {
       S.vistaB = "alterna";
       if (EXT.bandeja.enfocar) { try { EXT.bandeja.enfocar(mazo); } catch (e) { console.error("bandeja: enfocar", e); } }

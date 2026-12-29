@@ -1272,10 +1272,10 @@ function setView(v,o){
   if(panel){const m=$(".main"),a=document.activeElement;if(m&&m.focus&&(!a||a===document.body)) m.focus({preventScroll:true});} /* el teclado sigue dentro del panel */
   navPush(!!(o&&o.reemplazar));
 }
-/* Abre la pregunta de una tarea donde se contesta: su carta en el Feed o, sin él, su tarjeta en la Bandeja. */
+/* Abre la pregunta de una tarea donde se contesta: su publicación en el Feed o, sin él, su tarjeta en la Bandeja. */
 function irAPregunta(id){
   SBN.enfocarTarjeta(id); setView("bandeja"); if(view!=="cartas") return;
-  const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.abrir(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);
+  const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.ver(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);
 }
 document.addEventListener("click",e=>{
   if(e.target.id==="ov"){cerrarFicha();return;}
