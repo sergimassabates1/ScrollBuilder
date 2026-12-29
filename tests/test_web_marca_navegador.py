@@ -99,9 +99,9 @@ def test_fallo_reintento_recarga_y_otra_marca(
         else ["Create logo and brand", "Create without logo"]
     )
     assert res["titulo3"] == ("Creando tu marca" if es else "Creating your brand")
-    assert res["tiempo"] == (f"Unos {marca.SEGUNDOS["empresa"]}" if es else f"About {marca.SEGUNDOS["empresa"]}") + (
-        " segundos" if es else " seconds"
-    )
+    assert res["tiempo"] == (
+        f"Unos {marca.SEGUNDOS['empresa']}" if es else f"About {marca.SEGUNDOS['empresa']}"
+    ) + (" segundos" if es else " seconds")
     assert res["enMarcha"][1] == res["recargado"][1] == "logo:haciendo"
     assert res["fallo"][0] == ["colores:listo", "logo:fallo", "web:listo"]
     assert res["fallo"][1] == ("Reintentar el logo" if es else "Retry the logo")

@@ -75,7 +75,12 @@ def test_lo_que_no_esta_en_la_lista_tira_la_pagina(malo: str) -> None:
 
 @pytest.mark.parametrize(
     "bruto",
-    [None, "no es html", pagina().replace('<span class="logo"></span>', ""), pagina() + "x" * 40000],
+    [
+        None,
+        "no es html",
+        pagina().replace('<span class="logo"></span>', ""),
+        pagina() + "x" * 40000,
+    ],
 )
 def test_sin_pagina_o_sin_huecos_no_sirve(bruto: str | None) -> None:
     with pytest.raises(ValueError):
@@ -202,7 +207,9 @@ def _al_dia(equipo: Equipo) -> None:
 @pytest.mark.parametrize(
     "suceso", ["llega", "falla", "reinicio", "color-en-el-borrador", "color-creado", "logo-suyo"]
 )
-def test_lo_que_llega_tarde_a_la_pagina(casa: Path, vuelo: list[str], vez: str, suceso: str) -> None:
+def test_lo_que_llega_tarde_a_la_pagina(
+    casa: Path, vuelo: list[str], vez: str, suceso: str
+) -> None:
     # Sin colores en lo contado, la primera marca los pone y el logo y la página los esperan.
     sin_colores = vuelo == ["colores"] and vez == "primera"
     equipo, motor, modelo = _motor(casa, Pintor(_ficha([] if sin_colores else COLORES)))
@@ -399,7 +406,7 @@ def test_al_pasar_a_personal_y_volver(casa: Path) -> None:
 
 
 def test_una_pagina_con_cifras_inventadas_u_objetivos_no_sirve(casa: Path) -> None:
-    equipo, motor, modelo = _motor(casa, Pintor(_ficha(COLORES)))
+    _, motor, modelo = _motor(casa, Pintor(_ficha(COLORES)))
     modelo.webs = [pagina(titular="500 lectores ya"), pagina(titular="Dos mil lectores")]
 
     async def ir() -> None:

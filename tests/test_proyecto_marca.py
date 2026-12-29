@@ -18,7 +18,7 @@ from bandeja.bienvenida import Bienvenida
 from bandeja.config import cargar_config
 from bandeja.extensiones import ErrorHttp, registro_de
 from bandeja.plugins import Plugins
-from bandeja.proyecto_nuevo import hablado, marca, web_marca
+from bandeja.proyecto_nuevo import hablado, marca
 from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.runner import Runner
 
@@ -48,10 +48,10 @@ def pagina(titular: str = "Leer sin ruido", resto: str = "") -> str:
     return (
         "<!doctype html><html lang=es><head><meta charset=utf-8><title>Faro</title><style>"
         "body{color:var(--oscuro)}.boton{background:var(--principal);color:var(--sobre-principal)}"
-        "</style></head><body><header><span class=\"logo\"></span><span class=\"nombre\"></span>"
-        f"</header><main><h1>{titular}</h1><p>Un boletín.</p><a class=\"boton\" href=\"#\">"
-        f"Apuntarme</a>{resto}<svg viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\" "
-        "fill=\"var(--principal)\"/></svg></main></body></html>"
+        '</style></head><body><header><span class="logo"></span><span class="nombre"></span>'
+        f'</header><main><h1>{titular}</h1><p>Un boletín.</p><a class="boton" href="#">'
+        f'Apuntarme</a>{resto}<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" '
+        'fill="var(--principal)"/></svg></main></body></html>'
     )
 
 
