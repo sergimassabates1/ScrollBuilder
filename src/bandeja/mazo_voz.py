@@ -58,7 +58,7 @@ class Carta:
     crudo: dict[str, Any] = field(compare=False)
     # Solo las preguntas de tarea y las conversaciones de una sola pregunta se contestan por voz.
     resoluble: bool = True
-    # En pantalla va en una sola carta con otras preguntas de su conversación (`_en_grupo`).
+    # Su conversación espera también otras preguntas (`_en_grupo`): se contestan en la pantalla.
     agrupada: bool = False
 
     # Lo que el editor del mazo deja en la carta: sin editor, vacío.
@@ -313,8 +313,8 @@ def _es_permiso(q: dict[str, Any]) -> bool:
 
 
 def _en_grupo(items: list[dict[str, Any]]) -> set[str]:
-    """Las preguntas que el Mazo junta en UNA carta con otras de su conversación (`entraEnGrupo`
-    de `cartas-puro.js`). La voz no contesta grupos: cerraría solo la primera."""
+    """Las preguntas que esperan junto a otras de su misma conversación. En el Feed cada una es su
+    publicación; la voz no las contesta, para no cerrar una creyendo que las cierra todas."""
     grupos: dict[tuple[str, str], list[str]] = {}
     for it in items:
         qs = [q for q in it.get("questions") or [] if isinstance(q, dict)]

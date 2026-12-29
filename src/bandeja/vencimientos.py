@@ -35,7 +35,16 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import bandeja, i18n, mazo_preferencias, modelos, objetivos_momento, sesiones, uso
+from bandeja import (
+    bandeja,
+    i18n,
+    mazo_preferencias,
+    modelos,
+    objetivos_momento,
+    parciales,
+    sesiones,
+    uso,
+)
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Nucleo, Registro, Trabajo
 from bandeja.objetivos_ext import aun_no_activo as objetivos_momento_activo
@@ -272,6 +281,11 @@ def _ya_contestada(store: Store, sid: str, tool: str) -> bool:
     )
 
 
+def _comentada(store: Store, tool: str) -> bool:
+    """¿Escribió o adjuntó algo la persona en esa consulta? Entonces hay que enviarlo."""
+    return any(r.get("otra") or r.get("adjuntos") for r in parciales.leer(store, tool).values())
+
+
 async def _seguir(n: Nucleo, it: dict[str, Any], dias: int) -> bool:
     sid, tool = str(it["session"]), str(it["id"])
     if _ya_contestada(n.store, sid, tool):
@@ -281,10 +295,20 @@ async def _seguir(n: Nucleo, it: dict[str, Any], dias: int) -> bool:
     if uso.agotado(n.store, modelo or modelos.modelo_de_tipo(n.store, "conversacion")):
         return False  # sin cupo: se intenta cuando lo haya
     respuestas, lineas = [], []
-    for q in it["questions"]:
+    hechas = parciales.leer(n.store, tool)  # lo que la persona sí contestó manda
+    if any(r.get("adjuntos") for r in hechas.values()):
+        return False  # sus imágenes no caben en esta respuesta: espera a que conteste el resto
+    for k, q in enumerate(it["questions"]):
+        if suya := hechas.get(str(k)):
+            respuestas.append({c: suya[c] for c in ("header", "elegidas", "otra", "nota")})
+            dicho = ", ".join([*suya["elegidas"], *([suya["otra"]] if suya["otra"] else [])])
+            lineas.append(f"- {suya['header']}: {dicho} (lo contestó la persona)")
+            continue
         opciones = q.get("options") or []
-        indice = _indice(q) if q.get("informativo") is not True else 0
+        indice = _indice(q)
         label = str(opciones[indice].get("label")) if indice is not None and opciones else ""
+        if q.get("informativo") is True:
+            label = "Visto"
         header = str(q.get("header") or "")[:HEADER_MAX]
         respuestas.append({"header": header, "elegidas": [label[:500]], "otra": "", "nota": ""})
         lineas.append(f"- {header}: {label}")
@@ -335,7 +359,7 @@ async def vencer(n: Nucleo, ahora: datetime) -> bool:
         if _silenciada(store, it, silenciados):
             continue
         try:
-            if que == "visto":
+            if que == "visto" and not _comentada(store, str(it["id"])):
                 bandeja.registrar(
                     store,
                     it["key"],

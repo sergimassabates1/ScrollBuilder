@@ -6,10 +6,6 @@ Everything that does not fit in the README.
 
 ## Away from your desk
 
-<img src="img/mountain.png" width="480" alt="Illustration: the lettuce walks a mountain path, reading its phone, past a sock shop, a tomato and a carrot; a rocket waits at the top">
-
-<sub>An illustration. The app does not call you or read anything aloud.</sub>
-
 What works today, and what you set up once:
 
 1. **Keep your computer on** and connected. Claude runs there, not on your phone.
@@ -62,6 +58,16 @@ GitHub repository (one that already exists) and the limit are optional.
 - **When it cannot:** in automatic tasks, with Codex or OpenCode, and in projects set to “Project folder
   only”. If you ask for a limit and there is not enough usage to work it out (it takes 10% of
   this week or the previous one), it tells you and creates nothing.
+
+### Remove or restore a project from a chat
+
+Ask the same way: “remove the Book Club project” or “restore Book Club”. A card **always** appears, inside a
+project too, with its name and folder: nothing is done until you press **Remove project** or **Restore
+project**. Its folder, chats and tasks are not deleted.
+
+You cannot remove the project of the conversation itself (ask from another chat or do it in
+**Settings → By project**) or one with conversations working. It is not available in automatic tasks, with
+Codex or OpenCode, or in projects set to “Project folder only”.
 
 ## Requirements
 

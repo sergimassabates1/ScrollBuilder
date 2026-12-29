@@ -38,10 +38,9 @@ const medir = () => {
     logo: posts.map((p) => { const l = p.querySelector(".cj-marca"); return [Math.round(caja(l).left - caja(p).left), Math.round(caja(l).width)]; }),
     deLadoALado: posts.map((p) => [Math.round(caja(p).left - vista.left), Math.round(vista.right - caja(p).right)]),
     cortado: posts.flatMap((p) => [...p.querySelectorAll(".cj-post-titulo, .cj-op, .cj-op b, .cj-r, .cj-post-quien b")]
-      .filter((x) => x.offsetParent !== null && (x.scrollWidth > x.clientWidth + 1 || (!x.closest(".carr-pista") && caja(x).right > caja(p).right + 0.5))).map((x) => `${p.dataset.key} ${x.className}`)),
+      .filter((x) => x.offsetParent !== null && (x.scrollWidth > x.clientWidth + 1 || caja(x).right > caja(p).right + 0.5)).map((x) => `${p.dataset.key} ${x.className}`)),
     desborde: document.documentElement.scrollWidth - innerWidth,
-    // el cuerpo del grupo en pantallas bajas mide menos de 44 ya en main: su cabecera la mide `toqueReal`
-    toques: posts.filter((p) => !p.classList.contains("cj-grupo")).flatMap((p) => [...p.querySelectorAll("button, a[href]")].filter((x) => x.offsetParent !== null && !x.closest(".cj-menu-l, .cj-post-texto")).map((x) => {
+    toques: posts.flatMap((p) => [...p.querySelectorAll("button, a[href]")].filter((x) => x.offsetParent !== null && !x.closest(".cj-menu-l, .cj-post-texto")).map((x) => {
       const c = caja(x), mas = getComputedStyle(x, "::after"), extra = mas.content !== "none" && mas.position === "absolute" ? -2 * parseFloat(mas.top || 0) : 0;
       return [x.className || x.tagName, Math.round(c.height + extra)];
     }).filter(([, h]) => h < 44)),
@@ -50,7 +49,7 @@ const medir = () => {
     descentrado: Math.round(Math.abs((caja(posts[0]).left - vista.left) - (vista.right - caja(posts[0]).right))),
     parejas: posts.flatMap((p) => [...p.querySelectorAll(".cj-portadas.parejas .cj-portada")].map((f, i) => {
       const a = caja(f), o = caja(p.querySelectorAll(".cj-op")[i]), img = f.querySelector("img");
-      return { desfase: Math.max(Math.abs(a.left - o.left), Math.abs(a.width - o.width)), alto: Math.round(a.height), vertical: img.naturalHeight > img.naturalWidth, ajuste: getComputedStyle(img).objectFit };
+      return { desfase: Math.max(Math.abs(a.left - o.left), Math.abs(a.width - o.width)), suya: p.querySelectorAll(".cj-op b")[i].textContent === img.alt, alto: Math.round(a.height), vertical: img.naturalHeight > img.naturalWidth, ajuste: getComputedStyle(img).objectFit };
     })),
   };
 };
@@ -83,9 +82,9 @@ async function hojaCentrada(p, post) {
     await p.screenshot({ path: `${OUT}/${clave}.png` });
     if (clave === "375-es-light") {
       const post = (texto) => p.locator(".cj-post:not(.sale)", { hasText: texto });
-      // primera publicación, sin mover nada; miniatura y grupo, con la cabecera a media pantalla
+      // primera publicación, sin mover nada; miniatura y una pregunta de una consulta, con la cabecera a media pantalla
       res.toques = { primera: await toqueReal(p.locator(".cj-post").first()) };
-      for (const [nombre, texto] of [["miniatura", "cartel"], ["grupo", "¿De qué color va el toldo?"]]) {
+      for (const [nombre, texto] of [["miniatura", "cartel"], ["parte", "¿De qué color va el toldo?"]]) {
         await post(texto).evaluate((e) => { e.scrollIntoView({ block: "start" }); document.querySelector("#content").scrollTop -= 120; });
         await p.waitForTimeout(400);
         res.toques[nombre] = await toqueReal(post(texto));

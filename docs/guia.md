@@ -6,10 +6,6 @@ Todo lo que no cabe en el README.
 
 ## Lejos de la mesa
 
-<img src="img/mountain.png" width="480" alt="Ilustración: la lechuga camina por un sendero de montaña leyendo el móvil, junto a una tienda de calcetines, un tomate y una zanahoria; en la cima espera un cohete">
-
-<sub>Una ilustración. La app no te llama ni te lee nada en voz alta.</sub>
-
 Lo que funciona hoy, y lo que se prepara una vez:
 
 1. **Deja el ordenador encendido** y con conexión. Claude trabaja ahí, no en el móvil.
@@ -62,6 +58,16 @@ basta; el repo de GitHub (uno que ya exista) y el límite son opcionales.
 - **Cuándo no puede:** en las tareas automáticas, con Codex u OpenCode y en los proyectos con «Solo la
   carpeta del proyecto». Si pides un límite y aún no hay uso con que calcularlo (hace falta haber gastado un
   10 % de esta semana o de la anterior), te lo dice y no crea nada.
+
+### Quitar o recuperar un proyecto desde un chat
+
+Pídelo igual: «quita el proyecto Club de Lectura» o «recupera Club de Lectura». Sale **siempre** una tarjeta,
+también dentro de un proyecto, con su nombre y su carpeta: no se hace nada hasta que pulsas **Quitar proyecto**
+o **Recuperar proyecto**. Su carpeta, sus chats y sus tareas no se borran.
+
+No se puede quitar el proyecto de la propia conversación (pídelo desde otro chat o hazlo en
+**Ajustes → Por proyecto**) ni uno con conversaciones trabajando. Tampoco está en las tareas automáticas,
+con Codex u OpenCode ni en los proyectos con «Solo la carpeta del proyecto».
 
 ## Qué necesitas
 

@@ -51,8 +51,8 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
          [("Sí, hoy (Recomendada)", "Con 10 % si reservan antes de febrero", None),
           ("Esperar a marzo", "Cuando suelen preguntar", None)]),
         ("olivar", 100, "¿Qué portada dejo en la tienda?", "La tienda abre el lunes.",
-         [("Foto grande (Recomendada)", "Una imagen y un botón", fotos[0]),
-          ("Seis productos", "Se compran desde la portada", fotos[1])]),
+         [("Foto grande", "Una imagen y un botón", fotos[0]),
+          ("Seis productos (Recomendada)", "Se compran desde la portada", fotos[1])]),
         ("nido", 60, "¿Qué precio le digo a la guardería Arcoíris?", "Piden precio para 60 familias.",
          [("49 € al mes (Recomendada)", "Lo que pagan las otras cuatro", None),
           ("39 € al mes", "Más fácil que digan que sí", None)]),
@@ -78,7 +78,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
         pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
         store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
-    # una decisión con una sola imagen (miniatura) y dos preguntas seguidas de una conversación (grupo)
+    # una decisión con una sola imagen (miniatura) y una consulta de dos preguntas
     at = (ahora - timedelta(minutes=10)).isoformat(timespec="seconds").replace("+00:00", "Z")
     cartel = almacen.guardar_fichero(
         tmp / "1.png", "Cartel", "", de_confianza=True, origen="dibujo"
@@ -86,7 +86,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     si_no = [{"label": "Sí"}, {"label": "No"}]
     for sid, textos, extra in (
         ("mini", ["¿Pongo este cartel en el escaparate?"], {"visual": cartel["id"]}),
-        ("grupo", ["¿De qué color va el toldo?", "¿Y la puerta?"], {}),
+        ("consulta", ["¿De qué color va el toldo?", "¿Y la puerta?"], {}),
     ):
         preguntas_ = [{"question": x, "header": "Tienda", "options": si_no} | extra for x in textos]
         paso = {"id": f"t-{sid}", "pregunta": preguntas_}
@@ -142,10 +142,7 @@ def test_los_botones_de_la_cabecera_reciben_44_px_de_dedo(res: dict[str, Any]) -
     """Si el post los recorta o algo los tapa, se toca Comentar o «⋯» y no pasa nada."""
     for donde, botones in res["toques"].items():
         assert len(botones) >= 1, donde
-        cortos = [b for b in botones if b["alto"] < 44 or b["ancho"] < 44]
-        # las flechas «1/2» del grupo van pegadas a su cuenta: se les pide el alto
-        cortos = [b for b in cortos if not ("cj-gi-b" in b["b"] and b["alto"] >= 44)]
-        assert cortos == [], donde
+        assert [b for b in botones if b["alto"] < 44 or b["ancho"] < 44] == [], donde
 
 
 def test_la_columna_va_centrada_y_la_hoja_y_el_aviso_con_ella(res: dict[str, Any]) -> None:
@@ -160,7 +157,7 @@ def test_cada_imagen_mide_lo_que_su_opcion_y_en_el_ordenador_es_grande(
     """Si no coinciden no se sabe cuál es cuál; si es baja, una vertical no se distingue."""
     for clave, m in res["medidas"].items():
         assert len(m["parejas"]) == 2, clave
-        assert all(x["desfase"] <= 1 for x in m["parejas"]), (clave, m["parejas"])
+        assert all(x["desfase"] <= 1 and x["suya"] for x in m["parejas"]), (clave, m["parejas"])
         if clave.startswith("1280"):
             assert all(x["alto"] >= 200 for x in m["parejas"]), clave
         assert [x["ajuste"] for x in m["parejas"] if x["vertical"]] == ["contain"], clave
