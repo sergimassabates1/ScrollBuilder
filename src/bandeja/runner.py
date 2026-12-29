@@ -224,7 +224,7 @@ REGLA_VISUALES = (
     "Lo que el usuario deba ver (demo, captura, imagen, HTML, PDF o vídeo) enséñaselo con "
     f"{MOSTRAR}, no con la ruta: de una web o una demo, una captura; un HTML autocontenido, tal "
     "cual. Un subagente también puede usarla; si no la tiene, pone la ruta en su informe."
-)
+) + " Un proceso de varias pantallas se entrega como `recorrido`, con sus capturas."
 # Solo si hay un proveedor de imágenes (`Extension.proveedores`, capacidad `imagen`).
 REGLA_IMAGINAR = (
     "Antes de construir algo visual, nunca después, enseña una imagen concepto con "
@@ -1628,6 +1628,27 @@ class Runner:
                 self._actualizar("sessions", session_id, cambios)
         except Exception:
             log.exception("no se pudo guardar lastRun en la sesión %s", session_id)
+
+    def _ensenado(self, session_id: str, pasos: Pasos) -> None:
+        """Lo que el turno en marcha ya enseñó va a su run en cuanto se enseña, para que salga en
+        el Feed sin esperar a que acabe (puede tardar horas). `_cerrar` lo cambia por `steps`."""
+        vivo = self._vivos.get(session_id)
+        if vivo is None:
+            return
+        # Solo la tarjeta: la ruta del equipo y el prompt del paso no hacen falta aquí.
+        lista = [
+            {c: p[c] for c in ("id", "isError", "visual", "visuales") if c in p}
+            for p in pasos.lista()
+            if "visual" in p or "visuales" in p
+        ]
+        try:  # es un aviso: si falla, el run sigue y al acabar sale igual
+            run = self.store.get("runs", vivo.rid)
+            previo = ((run["data"] if run else {}).get("ensenado") or {}).get("pasos") or []
+            if lista == previo[: len(lista)]:
+                return  # al releer el log tras un reinicio: ya estaba, con su hora
+            self._actualizar("runs", vivo.rid, {"ensenado": {"at": ahora_iso(), "pasos": lista}})
+        except Exception:
+            log.exception("no se pudo guardar lo enseñado en el run %s", vivo.rid)
 
     def _ultimo_mensaje(self, session_id: str, at: str) -> None:
         try:  # como `_ultimo`: el orden de la lista no tumba el envío
@@ -3134,6 +3155,7 @@ class Runner:
             "endedAt": ahora_iso(),
             "seconds": round(segundos, 3),
             "steps": pasos.lista(),
+            "ensenado": {"__delete__": True},  # ya va en `steps`
             "autor": pasos.autor_turno(),  # De quién es, para valorarla
         }
         if continua is not None:
@@ -3656,6 +3678,10 @@ class Runner:
                 return ev
             for evento in eventos:
                 self._publicar(session_id, evento)
+            if any(
+                e["type"] == "tool_result" and ("visual" in e or "visuales" in e) for e in eventos
+            ):
+                self._ensenado(session_id, pasos)
             if any(e["type"] in _CUENTAN for e in eventos):
                 self._contar_subagentes(session_id, pasos)
         return resultado

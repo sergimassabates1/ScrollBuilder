@@ -45,7 +45,7 @@ _LETRA = re.compile(r"^\s*([A-Z])\s*[\):.\-·]")
 # Los visuales que van con la pregunta de una tarea (sus ids, en `question.visuales`).
 VISUALES_MAX = 6
 _ID_VISUAL = re.compile(r"^[0-9a-f]{32}$")
-_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url")
+_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url", "recorrido")
 _CLASES_VISUALES = ("imagen", "video", "html", "pdf", "url")
 # Cómo se llama cada clase en lo que lee la conversación.
 NOMBRE_CLASE = {"imagen": "imagen", "video": "vídeo", "html": "HTML", "pdf": "PDF", "url": "enlace"}
@@ -634,6 +634,7 @@ class VisualPorJuzgar(TypedDict):
     nota: str
     origen: str | None  # generada | captura | dibujo
     modelo: str | None
+    recorrido: dict[str, Any] | None  # pasos, partes y capturas de un «recorrido»
     task: str | None
     key: str  # `v:<id del visual>`
 
@@ -656,9 +657,9 @@ def id_de_enlace(run: str, url: str) -> str:
 
 def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
     """Lo que un run enseñó (`mostrar` e `imaginar`), en orden, con id y sin repetidos; lo que
-    falló, fuera."""
+    falló, fuera. Uno en marcha aún no tiene `steps`: lo enseñado hasta ahora está en `ensenado`."""
     out: dict[str, dict[str, Any]] = {}
-    for paso in datos.get("steps") or []:
+    for paso in datos.get("steps") or (datos.get("ensenado") or {}).get("pasos") or []:
         if paso.get("isError"):
             continue  # una llamada rechazada no enseñó nada
         fichas = [paso["visual"]] if isinstance(paso.get("visual"), dict) else []
@@ -722,7 +723,8 @@ def visuales_por_juzgar(
     ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> list[VisualPorJuzgar]:
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
-    conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
+    conversación, también si sigue en marcha, sin que el usuario las haya juzgado
+    (`veredictos`) ni la conversación haya seguido
     sin ellas (un mensaje suyo ya las dejó atrás; contestar otra carta, no), de los últimos 7 días.
     Las imágenes de una pregunta con botones no salen aquí: esa pregunta ya está en la bandeja
     (`preguntas_chat`). Con una «Acción en tu PC» sí: son dos cartas. Ni las
@@ -751,7 +753,9 @@ def visuales_por_juzgar(
         run = run_de_bandeja(store, rid)
         if run is None:
             continue
-        desde = str(run.get("endedAt") or run.get("createdAt") or "")
+        # En marcha, desde que lo enseñó: el turno pudo empezar horas antes
+        en_marcha = (run.get("ensenado") or {}).get("at")
+        desde = str(run.get("endedAt") or en_marcha or run.get("createdAt") or "")
         try:
             if not desde or ahora - _instante(desde) > VENTANA_POR_JUZGAR:
                 continue
@@ -801,6 +805,7 @@ def visuales_por_juzgar(
                     "nota": str(f.get("nota") or ""),
                     "origen": f.get("origen") if isinstance(f.get("origen"), str) else None,
                     "modelo": f.get("modelo") if isinstance(f.get("modelo"), str) else None,
+                    "recorrido": f.get("recorrido"),
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "key": f"v:{vid}",
                 }

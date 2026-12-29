@@ -25,7 +25,7 @@
       }),
       respuestasDe: () => [{ id: "probar", label: "Hacer la prueba", primaria: true }, { id: "no", label: "No me interesa" }],
       ui: {
-        sinComentar: true,
+        pulgares: true,
         sinAcciones: true,
         izquierda: "No me interesa.",
         accion: (ctx, J, c, r) => responder(ctx, c, r.id, r.id === "probar" ? "Prueba en la cola" : "Descartada"),

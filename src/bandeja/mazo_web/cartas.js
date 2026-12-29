@@ -47,6 +47,8 @@
     const uiDe = (c) => UI[c && c.tipo] || null;
     const etiquetaDe = (c, clave, defecto) => { const u = uiDe(c); return (u && u.etiquetas && u.etiquetas[clave]) || defecto; };
     const sinAcciones = (c) => { const u = uiDe(c); return !!(u && u.sinAcciones); };
+    // `ui.pulgares`: la carta lleva el pie de todas (👍 👎 y «Comentar»); lo que se ponga ahí se guarda al contestarla.
+    const conPulgares = (c) => { const u = uiDe(c); return !!(u && u.pulgares && VALORACION && VALORACION.pulgares); };
     const repartir = () => {
       const b = E.c.b;
       const todas = P.repartir(b, E.ocultas, (id) => (window.SBT && SBT.tarea ? SBT.tarea(id) : null), (id) => (window.SBT && SBT.objetivo ? SBT.objetivo(id) : null));
@@ -286,6 +288,7 @@
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
       const cartas = repartir();
+      if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
       const desp = paraDespues();
@@ -452,15 +455,22 @@
       };
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
-    const firmaPost = (c) => `${c.tipo}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
+    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
-    // y HTML en su marco aislado. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
+    // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
+    // Un recorrido va suelto, con su tira y su botón; lo demás, en la caja de medios.
     function portadasDom(c, medios, pareja) { // `pareja`: una por opción, lado a lado sobre su botón
+      const sueltos = medios.filter(esRecorrido);
+      if (sueltos.length) {
+        const otros = medios.filter((m) => !esRecorrido(m));
+        return [...sueltos.map((m) => window.SBV.recorrido(m)), ...(otros.length ? [portadasDom(c, otros, pareja)] : [])];
+      }
       const caja = h("div", { class: "cj-portadas" });
       const figs = medios.map((m) => {
         const ruta = `/api/visuales/${m.id}`;
         const fig = h("figure", { class: "cj-portada", "data-clase": m.clase });
+        const enGrande = () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); };
         if (m.clase === "imagen") {
           const img = h("img", { src: ruta, alt: m.titulo || "", loading: "lazy", decoding: "async", draggable: "false" });
           img.addEventListener("error", () => poner(fig, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -469,7 +479,7 @@
             else if (medios.length === 1 && img.naturalHeight) caja.style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(3)); // una apaisada no se recorta por los lados
           });
           const abrir = h("button", { class: "cj-portada-abrir", type: "button", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, img);
-          abrir.addEventListener("click", () => { if (window.SBV) window.SBV.abrir({ ...m }, { lista: medios.length > 1 ? medios.map((x) => ({ ...x })) : undefined }); });
+          abrir.addEventListener("click", enGrande);
           fig.append(abrir);
         } else if (m.clase === "video") {
           fig.append(h("video", { src: `${ruta}#t=0.1`, controls: true, playsinline: true, preload: "metadata", "aria-label": m.titulo || "Vídeo" }));
@@ -484,6 +494,14 @@
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         if (m.opcion && !pareja) fig.append(h("div", { class: "cj-portada-origen" }, h("span", { class: "vis-sello" }, m.opcion))); // de qué opción es
         else if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
+        // El icono de ampliar, en todo lo que se abre en el visor. Una imagen o un PDF ya se abren tocándolos enteros: ahí solo lo
+        // señala. Un HTML o un vídeo se quedan los toques: es su botón.
+        if (m.clase === "imagen" || m.clase === "pdf") fig.append(h("span", { class: "cj-ampliar", "aria-hidden": "true" }, svgAmpliar()));
+        else if (m.clase !== "url") {
+          const b = h("button", { class: "cj-ampliar", type: "button", title: "Ver en grande", "aria-label": `Ver en grande: ${m.titulo || c.titulo}` }, svgAmpliar());
+          b.addEventListener("click", () => { const video = fig.querySelector("video"); if (video) video.pause(); enGrande(); });
+          fig.append(b);
+        }
         return fig;
       });
       if (pareja) caja.classList.add("parejas");
@@ -507,7 +525,8 @@
         h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
-          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre)));
+          c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
+          P.mediosDePost(c).some(esRecorrido) ? h("span", { class: "cj-pill cj-post-rec" }, "Recorrido") : null));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).
@@ -575,8 +594,20 @@
       const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
       const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
       noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
+      // `ui.alMenu`: las respuestas que no son la principal van en el «⋯»
+      const alMenu = (uiDe(c) || {}).alMenu || (() => false);
+      const enMenu = P.respuestasDe(c, 0).filter(alMenu).map((r) => {
+        const b = h("button", { class: "cj-bar-b", type: "button", "data-resp": r.id }, r.label);
+        b.addEventListener("click", () => { F.vista = v; responder(F, c, r, b); });
+        return b;
+      });
+      const votar = h("div", { class: "cj-votar simbolos", hidden: true }); // los pulgares de una carta que se decide con texto: al pie, con «Comentar»
       const pintarResp = () => {
-        const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp);
+        const botones = respuestasDom(F, c, st, v, multiPaso, pintarResp).filter((b) => !enMenu.some((m) => m.dataset.resp === b.dataset.resp));
+        if (conPulgares(c) && botones.some((b) => b.matches(".cj-r:not(.val-feed)") && b.dataset.resp !== "visto")) {
+          const fila = botones.findIndex((b) => b.matches(".val-fila"));
+          if (fila >= 0) { poner(votar, ...botones.splice(fila, 1)); votar.hidden = false; }
+        }
         const k = botones.findIndex((b) => b.dataset && b.dataset.resp === apartar);
         if (k >= 0) { botones.splice(k, 1); noImporta.hidden = false; }
         // o todas las respuestas son un símbolo o ninguna: mezcladas, el texto parecería la única respuesta. Con un comentario a
@@ -600,7 +631,9 @@
       const comentar = comentarDom(F, c, st, v, multiPaso);
       if (comentar) comentar.firstElementChild.replaceWith(trazo(BOCADILLO));
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")) : null;
+      // una carta que da nombre a su enlace («Probar») lo lleva escrito; el resto, solo el símbolo
+      const nombreVivo = (uiDe(c) || {}).nombreVivo;
+      const vivo = vivoUrl ? h("a", { class: `cj-vivo${nombreVivo ? " con-nombre" : ""}`, href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, ...(nombreVivo ? [h("span", {}, nombreVivo), trazo(FUERA)] : [trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")])) : null;
       const conv = c.sesion || c.tarea ? h("button", { class: "cj-bar-b cj-ir-conv", type: "button" }, "Ir a la conversación") : null;
       if (conv) conv.addEventListener("click", () => irAConversacion(c));
       const enPost = (fn) => () => { F.vista = v; fn(); };
@@ -610,12 +643,12 @@
       btnTarde.addEventListener("click", enPost(() => masTarde(F, c)));
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, enteraDe(c)); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
-      menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
-      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Sin símbolos (una pregunta, un Sí / No) esos
-      // dos van arriba, junto al «⋯», y la publicación no gasta una fila más.
-      const arriba = !resp.classList.contains("simbolos");
+      menuPost(cab, conv, ...enMenu, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
+      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Sin símbolos ni pulgares (una pregunta, un Sí / No)
+      // esos dos van arriba, junto al «⋯», y la publicación no gasta una fila más.
+      const arriba = !resp.classList.contains("simbolos") && votar.hidden;
       if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
-      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, arriba ? null : comentar, arriba ? null : vivo);
+      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, votar.hidden ? null : votar, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
       const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
@@ -623,7 +656,7 @@
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
         : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
-      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
@@ -820,7 +853,8 @@
         const deMas = l.contains(v.btnMas) ? v.btnMas.offsetHeight + parseFloat(getComputedStyle(l).rowGap || 0) : 0;
         return l.scrollHeight - deMas > l.clientHeight + 1;
       });
-      const falta = visibles.map((v, k) => cortas[k] || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
+      // El adjunto de una «Acción en tu PC» solo sale desplegada (cartas.css): sin «Ver más» no habría cómo verlo.
+      const falta = visibles.map((v, k) => cortas[k] || !!v.el.querySelector(':scope[data-tipo="accion"]>.cj-portadas') || [...v.el.querySelectorAll(".cj-lamina>:first-child,.cj-post-quien small,.cj-post-titulo,.cj-post-texto,.cj-op-t small,.cj-cifras dd")].some(recortado));
       visibles.forEach((v, k) => {
         const l = v.el.querySelector(".cj-lamina");
         if (!l) return;
@@ -1039,7 +1073,7 @@
       const cab = h("header", { class: "cj-cab2" },
         h("span", { class: "cj-chip", style: estiloProyecto(c.scope) }, c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope)),
         marca(c.scope, 40),
-        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
+        h("span", { class: "cj-tipo" }, c.tipo === "accion" ? null : h("b", {}, c.medios.some(esRecorrido) ? "Recorrido" : tipo.nombre), h("small", {}, c.since ? E.c.hace(c.since) : "")),
         h("span", { class: "spacer" }), enlace);
       // la pastilla de una «Acción en tu PC», la prioridad (solo si es alta o media) y el tema del editor, en una línea propia bajo la cabecera
       const etiquetas = c.prioridad < 3 || c.tema || c.tipo === "accion" ? h("div", { class: "cj-etiquetas" },
@@ -1073,7 +1107,7 @@
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, `${(uiDe(c) || {}).nombreVivo || "Abrir en vivo"} `, h("span", { "aria-hidden": "true" }, "↗")) : null;
       const der = P.gestoDerecha(c);
       v.der = der;
       const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? /*tr*/`→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : /*tr*/"← descarta"].filter(Boolean).join(" · "));
@@ -1137,11 +1171,11 @@
     // --- el micro «Comentar»: siempre visible; cada carta lo recibe a su manera ----------------------------------------------------
     // Una pregunta: tu respuesta con tus palabras (voz o texto). Un aviso o una imagen: tu comentario o tu ajuste. Una regla o un
     // objetivo: el comentario viaja con lo que contestes. Un recordatorio: tu propia decisión. Un resultado: su opinión. Un aviso
-    // del editor: va con la valoración. El reparto no se comenta.
+    // del editor, el Rumbo, una oportunidad o el reparto: va con la valoración.
     const CON_OTRA = new Set(["pregunta", "sino", "accion"]); // se contestan también con tus palabras
     function comentarDom(J, c, st, v, multiPaso) {
       const ui = uiDe(c);
-      if ((c.fuente === "aviso" && !(c.tipo === "demostracion" && VALORACION && VALORACION.comentario)) || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar))) return null;
+      if (!conPulgares(c) && ((c.fuente === "aviso" && !(c.tipo === "demostracion" && VALORACION && VALORACION.comentario)) || sinAcciones(c) || (ui && (typeof ui.sinComentar === "function" ? ui.sinComentar(c) : ui.sinComentar)))) return null;
       const nota = ui && ui.notaViaja ? st.nota : CON_OTRA.has(c.tipo) ? st.otra[st.paso] : "";
       const b = h("button", { class: "cj-comentar", type: "button", "aria-label": "Comentar con voz o por texto" }, iconoMic(), h("span", {}, "Comentar"), nota ? h("small", {}, `«${corto(nota, 40)}»`) : null);
       b.addEventListener("click", () => {
@@ -1259,9 +1293,9 @@
     function abrirComentario(J, c, st, v) {
       const imagen = c.fuente === "visual";
       const deEsto = imagen && (c.medios[0] || {}).clase !== "imagen" ? "de esto" : "de esta imagen";
-      const demo = c.tipo === "demostracion";
+      const demo = c.tipo === "demostracion" || conPulgares(c);
       const campo = demo ? "ajuste" : "nota"; // en una demostración `nota` es la valoración: el comentario va aparte
-      const viaja = c.fuente === "aviso" || !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
+      const viaja = c.fuente === "aviso" || conPulgares(c) || !!(uiDe(c) && uiDe(c).notaViaja); // no decide nada: se guarda y viaja con lo que contestes
       const libre = uiDe(c) && uiDe(c).libre; // lo escrito ES la respuesta (la decisión de un recordatorio)
       const valora = demo && VALORACION ? VALORACION : null;
       const guardar = (texto) => { st[campo] = texto; if (valora && valora.comentario) valora.comentario(st, texto.trim()); };
@@ -1322,13 +1356,14 @@
       }
       const ui = uiDe(c);
       if (ui && ui.dom) return ui.dom(ctx, J, c, st, v, rs);
-      if (c.tipo === "demostracion" && VALORACION) return VALORACION.dom(ctx, J, c, st, v, rs);
+      if (VALORACION && (c.tipo === "demostracion" || (conPulgares(c) && rs.some((r) => r.id === "visto")))) return VALORACION.dom(ctx, J, c, st, v, rs);
       rs.forEach((r, k) => {
         const b = h("button", { class: `cj-r${r.primaria ? " pri" : ""}${r.id !== "noimporta" && marcaVoz(J, c, k + 1) ? " voz-elegida" : ""}`, type: "button", "data-resp": r.id, "data-n": r.id === "noimporta" ? null : String(k + 1) }, r.label);
         if (r.efecto && r.id === "noimporta") b.title = r.efecto;
         b.addEventListener("click", () => responder(J, c, r, b));
         out.push(b);
       });
+      if (conPulgares(c)) out.push(VALORACION.pulgares(ctx, J, c, st, v));
       if (c.tipo === "sino" && rs.some((r) => r.rec)) out.unshift(h("p", { class: "cj-rec-linea" }, PZ.estrella(), ` ${rs.find((r) => r.rec).label}`));
       return out;
     }
@@ -1440,6 +1475,7 @@
     // --- contestar: la carta se va, el aviso deja 8 s para deshacer y entonces se manda -----------------------------------
     function responder(J, c, r, boton) {
       const ui = uiDe(c);
+      if (faltaVoto(J, c)) return;
       if (ui && ui.elegir && ui.elegir(ctx, J, c, r)) return; // abre su propia hoja (cambiar, decidir…)
       resolver(J, c, r, boton, "");
     }
@@ -1465,7 +1501,7 @@
       const tarea = (a, seguir) => post(`/api/tareas/${encodeURIComponent(it.id)}/${a}`, { if_version: it.version }, seguir);
       const adjuntosDe = () => st.adj.flatMap((l) => (l || []).filter((a) => a.id).map((a) => a.id));
       const ui = uiDe(c);
-      if (ui && ui.accion) return ui.accion(ctx, J, c, r, nota, st);
+      if (ui && ui.accion) return conVoto(J, c, ui.accion(ctx, J, c, r, nota, st));
       if (c.parte && c.tipo !== "demostracion") return deParte(c, respuestaDe(c, st, r), adjuntosDe(), r.id === "noimporta" ? "Decide el equipo" : "");
       if (c.tipo === "demostracion") {
         // «Visto» cierra con su valoración, si la hay (la misma que un resultado): primero se guarda la nota y luego se cierra la carta.
@@ -1474,7 +1510,7 @@
         if (visto && VALORACION && !VALORACION.opcional && !st.nota) return null;
         const valorada = (cierre) => (VALORACION ? (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), cierre, s) : cierre);
         // `opcional`: los pulgares del Feed; quien valora con estrellas las sigue viendo.
-        const pulgar = VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "";
+        const pulgar = notaDicha(st);
         // Con un comentario escrito y sin valorar, «Visto» lo envía. El aviso del editor no tiene conversación: hace falta el pulgar.
         const dicho = visto && VALORACION && VALORACION.opcional && !st.nota ? String(st.ajuste || "").trim() : "";
         if (dicho && c.fuente === "aviso") { avisoBreve(J, VALORACION.falta(st)); return null; }
@@ -1572,6 +1608,21 @@
     // La nota y luego el cierre; al irse la página salen a la vez (la que esperase a la otra ya no saldría).
     const trasGuardar = (guardado, cierre, s) => (s ? Promise.all([guardado, cierre(s)]) : guardado.then(() => cierre(s)));
 
+    const notaDicha = (st) => (VALORACION && st.nota ? (VALORACION.opcional ? (st.nota >= 4 ? " · 👍" : st.nota <= 2 ? " · 👎" : "") : ` · ${st.nota}★`) : "");
+    // El pie de `ui.pulgares`: un comentario escrito necesita su pulgar para guardarse, y los dos salen antes que la respuesta.
+    function faltaVoto(J, c) {
+      if (!conPulgares(c)) return false;
+      const st = estadoDe(J, c), falta = VALORACION.escrito && VALORACION.falta && VALORACION.escrito(st) ? VALORACION.falta(st) : "";
+      if (falta) avisoBreve(J, falta);
+      return !!falta;
+    }
+    function conVoto(J, c, a) {
+      if (!a || !conPulgares(c)) return a;
+      if (faltaVoto(J, c)) return null;
+      const st = estadoDe(J, c);
+      return { ...a, texto: `${a.texto}${notaDicha(st)}`, commit: (s) => trasGuardar(VALORACION.guardar(ctx, c, st, s), a.commit, s) };
+    }
+
     // Apartar sin darlo por visto no tira lo escrito en la valoración: se guarda antes de quitar la carta y el aviso lo dice.
     // Si no se puede guardar así (`falta` dice por qué), la carta se queda.
     function conLoEscrito(J, c, a) {
@@ -1602,7 +1653,7 @@
       else if (c.parte) a = deParte(c, { header: c.pasos[0].header, elegidas: [], otra: `${USUARIO} descarta esta pregunta: ya no aplica. No es una decisión.`, nota: "" }, [], "Descartada");
       else if (c.fuente === "chat") a = { texto: "Descartada", commit: (s) => x.devolverChat(it, it.descarte || `${USUARIO} descarta la pregunta: ya no aplica. No es una decisión.`, s) };
       else a = { texto: "Descartada", commit: (s) => post("/api/mazo/descartar", { key: c.key }, s), inverso: () => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key: c.key } }) };
-      if (!(ui && ui.descartar)) a = conLoEscrito(J, c, a);
+      a = ui && ui.descartar ? conVoto(J, c, a) : conLoEscrito(J, c, a);
       if (!a) return;
       decidir(J, c, a.texto, a.commit, "descartar", a.inverso);
     }
@@ -1870,7 +1921,10 @@
         M.z = { z: 1, x: 0, y: 0 };
         M.activo = false;
         let nodo;
-        if (m.clase === "imagen") {
+        if (esRecorrido(m)) {
+          nodo = window.SBV.recorrido(m);
+          cuerpo.dataset.clase = "recorrido"; M.img = null;
+        } else if (m.clase === "imagen") {
           const img = h("img", { src: ruta(m), alt: m.titulo || "", decoding: "async", draggable: "false" });
           img.addEventListener("load", () => { if (img.naturalWidth && img.naturalHeight) cuerpo.style.setProperty("--ar", `${img.naturalWidth} / ${img.naturalHeight}`); if (onCarga) onCarga(); });
           img.addEventListener("error", () => poner(cuerpo, h("span", { class: "cj-medio-err" }, "No se pudo cargar la imagen.")));
@@ -1888,7 +1942,7 @@
         }
         poner(cuerpo, nodo);
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
-        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "pdf" || m.clase === "url" ? null : ampliar);
+        poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "url" || esRecorrido(m) ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;
         cuerpo.style.removeProperty("--ar");
@@ -1901,6 +1955,7 @@
       pintar();
       return { el: caja, M };
     }
+    const esRecorrido = (m) => !!(window.SBV && window.SBV.esRecorrido(m));
     const svgLupa = () => svg("svg", { viewBox: "0 0 24 24", width: "14", height: "14", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }, svg("circle", { cx: "10.5", cy: "10.5", r: "5.5" }), svg("path", { d: "M15 15l4.5 4.5" }));
     const svgAmpliar = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }));
 
@@ -2204,13 +2259,13 @@
     // `window.SBCARTAS_EXT`: las extensiones se apuntan con `window.SBCARTAS_EXT.push((api) => …)`, antes o después de que arranque el Mazo.
     //   api.tipo(def)       un tipo de carta: `def` es de `P.registrarTipo` y su `def.ui` el aspecto y las respuestas (ver DESIGN.md)
     //   api.usuario(nombre) cómo se llama a quien usa la bandeja en lo que se escribe a la conversación (por defecto, «El usuario»)
-    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta? }`
+    //   api.valoracion(v)   cómo se valora lo que se da por visto: `{ dom, guardar, comentario?, max?, opcional?, escrito?, falta?, pulgares? }`
     //   api.gancho(n, fn)   `malPlanteada`, `aunNo`, `verYa`, `noPreguntar`
     //   api.tipoMazo        fuente → tipo que se puede silenciar; api.P, api.Z y api.ctx, lo que pueden usar
     const API_EXT = {
       P, Z, ctx, tipoMazo: TIPO_MAZO,
       tipo(def) { P.registrarTipo(def); if (def.ui) UI[def.id] = def.ui; if (hayDatos()) pintarVista(true); },
-      valoracion(v) { VALORACION = v; },
+      valoracion(v) { VALORACION = v; if (hayDatos()) pintarVista(true); }, // si llega tarde (red lenta), las cartas ya puestas reciben su pie
       usuario(nombre) { USUARIO = String(nombre); },
       accionDe: (J, c, r) => accionDe(J, c, r, ""),
       gancho(nombre, fn) { GANCHOS[nombre] = fn; if (hayDatos()) pintarVista(true); },
@@ -2238,6 +2293,7 @@
       },
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
       // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
+      cuantas: () => (hayDatos() ? total() : null),
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
@@ -2285,6 +2341,7 @@
     montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
     alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
     insignia() { return nube.impl ? nube.impl.insignia() : null; },
+    cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora: el «(2)» del título
   });
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.

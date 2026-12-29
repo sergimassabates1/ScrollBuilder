@@ -477,6 +477,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
 .cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
+.cj-post>.rec-caja{margin-block:var(--e1)}
+.cj-medio-c[data-clase="recorrido"]{display:block;aspect-ratio:auto;max-height:none;padding:var(--e2);touch-action:auto;cursor:auto}
+.cj-post-rec{padding:2px var(--e2);border-radius:var(--radio-control);background:var(--hover)}
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
@@ -496,6 +499,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portada-origen{position:absolute;bottom:var(--e2);right:var(--e2);pointer-events:none}
 .cj-portada-origen .vis-sello{display:inline-block;padding:3px 10px;border-radius:var(--radio-pildora);border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:var(--letra-1);white-space:nowrap}
 .cj-portada-origen .vis-det{display:none}
+/* el icono de ampliar: arriba a la derecha (abajo van el sello y los controles del vídeo), con 44 px de toque */
+.cj-portada>.cj-ampliar{position:absolute;top:var(--e2);right:var(--e2);z-index:1;padding:0;cursor:pointer}
+.cj-portada>button.cj-ampliar::after{content:"";position:absolute;inset:-5px}
+.cj-portada>span.cj-ampliar{pointer-events:none}
+@media (pointer:fine){.cj-portada[data-clase="html"]>.cj-ampliar{right:24px}} /* deja libre la barra de desplazamiento del HTML */
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar{top:4px;right:4px;width:24px;height:24px}
+.cj-post:not(.abierto) .cj-post-fila .cj-ampliar svg{width:14px;height:14px}
 
 /* las acciones del post, en una fila y sin cajas: lo que pesa son las respuestas */
 .cj-post-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--e1);padding-right:var(--e1)} /* el toque del «⋯» no se sale del post */
@@ -565,19 +575,24 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 /* sin sitio ni para eso: queda solo el enlace */
 .cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
 .cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
+/* un resultado enseña lo que pediste, la imagen y sus botones: lo demás, solo tras «Ver más» */
+.cj-post.tras-boton:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:0;border:0;background:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina::after{content:none}
+.cj-post.tras-boton:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
 .simbolos .cj-pulgares{display:flex;gap:var(--e1)}
 .cj-post-pie:empty{display:none}
 .cj-post .cj-resp.simbolos{flex:none;max-width:100%;flex-flow:row wrap;gap:var(--e1);margin:0}
-.cj-resp.simbolos .val-fila{flex:none;gap:var(--e1)}
+.cj-resp.simbolos .val-fila,.cj-votar .val-fila{flex:none;gap:var(--e1)}
 .cj-post .cj-r.sim,.cj-post .simbolos .val-feed,.cj-post .cj-post-pie>.cj-comentar,.cj-post .cj-post-pie>.cj-vivo{flex:none;display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text)}
 .cj-post .cj-r.sim.pri{color:var(--accent)}
 .cj-post .simbolos .val-feed[aria-pressed="true"]{background:none;color:var(--accent)}
 .cj-post .cj-post-pie>.cj-comentar>span,.cj-post .cj-post-pie>.cj-comentar>small{display:none}
 .cj-post .cj-post-pie>.cj-vivo{margin-left:auto}
 .cj-post .cj-post-pie>.cj-vivo::after{content:none}
+.cj-post .cj-post-pie>.cj-vivo.con-nombre{display:flex;align-items:center;gap:var(--e1);width:auto;padding:0 var(--e2);border-radius:var(--radio-pildora);color:var(--accent)}
 @media (hover:hover){.cj-post .cj-r.sim:hover,.cj-post .simbolos .val-feed:hover,.cj-post .cj-post-pie>.cj-comentar:hover,.cj-post .cj-post-pie>.cj-vivo:hover{background:var(--hover);filter:none}}
 @media (min-width:761px){article.cj-post .cj-resp.simbolos:not(.dos) .cj-r{flex:none;min-width:44px}}
 .cj-op-t>.pz-rec{margin-left:auto}

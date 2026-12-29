@@ -126,7 +126,9 @@ const focusScopes=()=>focusIds().map(id=>D.scopes[id]).filter(Boolean);
 const focusScope=()=>focusScopes()[0]||null;
 const focusNames=()=>focusScopes().map(s=>s.name).join(" y ");
 const scope=id=>{const s=D.scopes[id]||{id:id,name:id||"Sin ámbito",type:"personal"};return Object.assign({},s,{color:col(s.color)});};
-const scopesArr=()=>Object.values(D.scopes).filter(s=>!s.fuera).sort((a,b)=>rankScope(a)-rankScope(b));
+/* Primero los que más tokens tienen asignados (app.js); a igualdad, el orden de siempre. */
+const asignadoDe=s=>window.SBN&&SBN.asignadoDe?SBN.asignadoDe(s.id):0;
+const scopesArr=()=>Object.values(D.scopes).filter(s=>!s.fuera).sort((a,b)=>asignadoDe(b)-asignadoDe(a)||rankScope(a)-rankScope(b));
 function rankScope(s){ if(isFocus(s.id)) return -100+focusIds().indexOf(s.id); if(s.type==="personal") return -50+(s.order||0); return s.order||0; }
 const rolesArr=()=>Object.values(D.roles).sort((a,b)=>rankScope(scope(a.scope))-rankScope(scope(b.scope))||(a.order||99)-(b.order||99)||a.name.localeCompare(b.name));
 const tasksArr=()=>Object.values(D.tasks);
