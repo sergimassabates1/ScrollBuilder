@@ -107,6 +107,10 @@ _ID = re.compile(r"^[0-9a-f]{32}$")
 ID_EN_RESPUESTA = re.compile(r"\(visual ([0-9a-f]{32})\)")
 _PERMITIDAS = ", ".join(sorted(TIPOS))
 # La línea de la respuesta de `mostrar` cuando la petición de nota cumple la regla.
+# La línea «recorrido <id>: …» de la respuesta: lo que la carta necesita para pintar su portada.
+RECORRIDO_EN_RESPUESTA = re.compile(
+    r"^recorrido ([0-9a-f]{32}): pasos=(\d+) partes=(\d+) capturas=([0-9a-f,]+)$", re.MULTILINE
+)
 PIDE_NOTA_EN_RESPUESTA = re.compile(
     r"^(?:Nota pedida al usuario|Rating requested from the user): (.{1,90})$", re.MULTILINE
 )
@@ -123,8 +127,11 @@ DESCRIPCION = i18n.t(
     "sale como una tarjeta en el chat, que puede abrir a pantalla completa. "
     "Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
     "una demo, haz una captura y enséñala; un HTML autocontenido se enseña tal "
-    "cual (se abre aislado y no carga nada de internet). Pasa `ruta` (un fichero "
-    "de tus carpetas de trabajo, hasta {0} MB) o `url`, nunca las dos, y `para`: "
+    "cual (se abre aislado y no carga nada de internet). Pasa solo una: `ruta` (un "
+    "fichero de tus carpetas de trabajo, hasta {0} MB), `url` o `recorrido`. Al "
+    "terminar un proceso de varias pantallas o pasos, la entrega es un `recorrido` "
+    "con una captura real de cada paso, de principio a fin y muy corto; para una "
+    "sola pantalla basta una captura. Pasa también `para`: "
     "«mirar» solo si el usuario tiene que verlo para juzgar o decidir algo (le "
     "sale en el Feed); «prueba» si es la evidencia de que algo funciona (antes y "
     "después, otro tamaño, un test): se queda en esta conversación y no le "
@@ -149,6 +156,59 @@ ESQUEMA: dict[str, Any] = {
             ),
         },
         "url": {"type": "string", "description": i18n.t("URL http o https (en vez de `ruta`).")},
+        "recorrido": {
+            "type": "object",
+            "description": i18n.t(
+                "Un proceso entero con sus capturas (en vez de `ruta` o `url`): 1 a 6 partes, 1 a "
+                "12 pasos por parte y 30 en total. Textos de una línea. `resumen` (tabla de 2 a 4 "
+                "columnas, hasta 8 filas) y `cierre` (hasta 5 puntos) son opcionales."
+            ),
+            "properties": {
+                "resumen": {
+                    "type": "object",
+                    "properties": {
+                        "columnas": {"type": "array", "items": {"type": "string"}},
+                        "filas": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "string"}},
+                        },
+                    },
+                    "required": ["columnas", "filas"],
+                },
+                "partes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "titulo": {"type": "string"},
+                            "nota": {"type": "string"},
+                            "pasos": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "imagen": {"type": "string"},
+                                        "titulo": {"type": "string"},
+                                        "nota": {"type": "string"},
+                                    },
+                                    "required": ["imagen", "titulo"],
+                                },
+                            },
+                        },
+                        "required": ["titulo", "pasos"],
+                    },
+                },
+                "cierre": {
+                    "type": "object",
+                    "properties": {
+                        "titulo": {"type": "string"},
+                        "puntos": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["titulo", "puntos"],
+                },
+            },
+            "required": ["partes"],
+        },
         "titulo": {
             "type": "string",
             "maxLength": TITULO_CORTO_MAX,
@@ -262,18 +322,27 @@ def _ruta(valor: Any) -> str:
     return ruta
 
 
-def validar(entrada: Any) -> dict[str, str]:
-    """La entrada normalizada (`ruta` o `url`, `titulo`, `nota` y `para`) o `VisualInvalido`.
+def validar(entrada: Any) -> dict[str, Any]:
+    """La entrada normalizada (`ruta`, `url` o `recorrido`, `titulo`, `nota` y `para`) o
+    `VisualInvalido`.
     Aquí `para` es opcional y valen los topes largos: también relee lo enseñado antes de ellos.
     Lo que se exige a una llamada nueva está en `exigir_demo`."""
     if not isinstance(entrada, dict):
         raise VisualInvalido(
             i18n.t("los argumentos deben ser un objeto con `ruta` o `url` y `titulo`")
         )
-    tiene_ruta, tiene_url = entrada.get("ruta") is not None, entrada.get("url") is not None
-    if tiene_ruta == tiene_url:
-        raise VisualInvalido(i18n.t("pasa ruta o url (una de las dos)"))
-    fuente = {"ruta": _ruta(entrada["ruta"])} if tiene_ruta else {"url": _url(entrada["url"])}
+    fuentes = [k for k in ("ruta", "url", "recorrido") if entrada.get(k) is not None]
+    if len(fuentes) != 1:
+        raise VisualInvalido(i18n.t("pasa ruta o url o recorrido (solo una de las tres)"))
+    fuente: dict[str, Any]
+    if fuentes == ["ruta"]:
+        fuente = {"ruta": _ruta(entrada["ruta"])}
+    elif fuentes == ["url"]:
+        fuente = {"url": _url(entrada["url"])}
+    else:
+        from bandeja import recorrido  # aquí: `recorrido` usa este módulo
+
+        fuente = {"recorrido": recorrido.validar(entrada["recorrido"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
     origen = origen_declarado(entrada.get("origen"), "origen")
     para = entrada.get("para")
@@ -289,7 +358,7 @@ def validar(entrada: Any) -> dict[str, str]:
     }
 
 
-def exigir_demo(validado: dict[str, str]) -> None:
+def exigir_demo(validado: dict[str, Any]) -> None:
     """Lo que se exige a una llamada nueva a `mostrar`: decir si el usuario tiene que mirarlo y
     un título y una nota que se entiendan sin conocer el trabajo."""
     if "para" not in validado:
@@ -422,12 +491,14 @@ def linea_origen(meta: dict[str, Any]) -> str:
     return f"origen {meta['id']}: {meta['origen']}{modelo}"
 
 
-def ficha(validado: dict[str, str]) -> dict[str, str]:
+def ficha(validado: dict[str, Any]) -> dict[str, str]:
     """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota, para qué se
     enseña y la URL."""
     datos: dict[str, str] = {k: validado[k] for k in ("titulo", "nota", "para") if k in validado}
     if "url" in validado:
         return {"clase": "url", **datos, "url": validado["url"]}
+    if "recorrido" in validado:
+        return {"clase": "html", **datos}
     clase = TIPOS[_ext(validado["ruta"].rsplit("/", 1)[-1])][1]
     return {"clase": clase, **datos}
 
@@ -448,6 +519,11 @@ def respuesta(meta: dict[str, Any], pedida: str | None = None, rechazo: str | No
         ).format(meta["id"])
     if linea := linea_origen(meta):
         texto += f"\n{linea}"
+    if r := meta.get("recorrido"):
+        texto += (
+            f"\nrecorrido {meta['id']}: pasos={r['pasos']} partes={r['partes']} "
+            f"capturas={','.join(r['capturas'])}"
+        )
     if pedida:
         texto += i18n.t("\nNota pedida al usuario: {0}").format(pedida)
     elif rechazo:
@@ -514,6 +590,10 @@ class Visuales:
         v = validar(entrada)
         if "url" in v:
             return ficha(v)
+        if "recorrido" in v:
+            from bandeja import recorrido
+
+            return recorrido.guardar(self, v, cwd)
         real = self.fichero(v["ruta"], cwd)
         return self.guardar_fichero(
             real, v["titulo"], v["nota"], origen=v.get("origen"), exigir_origen=exigir_origen
@@ -620,6 +700,28 @@ class Visuales:
         self._ruta_meta(vid).write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
         return self.publico(meta)
 
+    def anotar(self, vid: str, datos: dict[str, Any]) -> dict[str, Any]:
+        """Suma datos a la ficha de un visual ya guardado y devuelve lo que ve la web."""
+        ruta = self._ruta_meta(vid)
+        meta = {**json.loads(ruta.read_text("utf-8")), **datos}
+        ruta.write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
+        return self.publico(meta)
+
+    def _juntar_recorridos(self, grupos: dict[str, list[tuple[Path, int, float]]]) -> None:
+        """Las capturas de portada de un recorrido se cuentan con él: la purga se las lleva o las
+        deja juntas."""
+        for clave in list(grupos):
+            if clave not in grupos:
+                continue
+            try:
+                meta = json.loads(self._ruta_meta(clave).read_text("utf-8"))
+                capturas = meta["recorrido"]["capturas"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            for captura in capturas:
+                if captura != clave:
+                    grupos[clave] += grupos.pop(captura, [])
+
     def _hacer_sitio(self, necesario: int) -> None:
         """Si `necesario` no cabe en la cuota, borra los visuales más viejos, nunca los de
         las últimas 24 h. Si ni así cabe: «almacén lleno». Los restos `.parcial` de más de una hora
@@ -641,6 +743,7 @@ class Visuales:
         ocupado = sum(t for g in grupos.values() for _, t, _ in g)
         if ocupado + necesario <= CUOTA_MAX:
             return
+        self._juntar_recorridos(grupos)
         viejos = sorted(
             (min(m for _, _, m in g), clave)
             for clave, g in grupos.items()
@@ -843,7 +946,7 @@ class Visuales:
         """Lo que ve la web: sin la ruta del PC."""
         claves = (
             *("id", "clase", "tipo", "titulo", "nota", "nombre", "tamano", "vista"),
-            *("origen", "modelo"),
+            *("origen", "modelo", "recorrido"),
         )
         return {k: meta[k] for k in claves if k in meta}
 

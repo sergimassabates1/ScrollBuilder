@@ -477,6 +477,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
 .cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
+.cj-post>.rec-caja{margin-block:var(--e1)}
+.cj-medio-c[data-clase="recorrido"]{display:block;aspect-ratio:auto;max-height:none;padding:var(--e2);touch-action:auto;cursor:auto}
+.cj-post-rec{padding:2px var(--e2);border-radius:var(--radio-control);background:var(--hover)}
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}

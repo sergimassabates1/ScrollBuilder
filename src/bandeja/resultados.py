@@ -495,7 +495,7 @@ def enganchar(fabrica: Callable[[Config], Extension]) -> Callable[[Config], Exte
                 return None
             if not meta:
                 return None
-            claves = ("id", "clase", "titulo", "origen", "url", "vista", "nombre")
+            claves = ("id", "clase", "titulo", "origen", "url", "vista", "nombre", "recorrido")
             return {k: meta[k] for k in claves if k in meta}
 
         nucleo: list[Nucleo] = []  # el del servidor, para saber si Claude la retomará
