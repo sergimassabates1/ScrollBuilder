@@ -25,6 +25,8 @@ from bandeja import bandeja, circulo, fichas, proyectos, proyectos_quitar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, cargar_config
+from bandeja.extensiones import Registro
+from bandeja.mazo_ext import extension
 from bandeja.runner import Runner
 from bandeja.store import Store
 
@@ -397,3 +399,49 @@ def test_al_quitar_el_ultimo_se_puede_deshacer_aunque_falle_una_vez(tmp_path: Pa
     assert "Todavía no hay proyectos" in r["vacio"]
     assert "Todavía no hay proyectos" in r["trasFallar"] and "no va" in r["trasFallar"]
     assert r["pestanas"] == ["demo"]
+
+
+@requiere_playwright
+@pytest.mark.parametrize("ancho", [375, 1280])
+def test_su_pregunta_sale_del_feed_sin_recargar_y_vuelve(tmp_path: Path, ancho: int) -> None:
+    cfg = config(tmp_path)
+    (tmp_path / "otro").mkdir()
+    ruta = tmp_path / "config.toml"
+    ruta.write_text(
+        f'[proyectos.demo]\nrepo = "{cfg.scopes["demo"].repo}"\nname = "Demo"\n'
+        f'[proyectos.otro]\nrepo = "{tmp_path / "otro"}"\nname = "Otro"\n'
+    )
+    cfg.scopes = cargar_config(ruta).scopes
+    store = Store(tmp_path / "t.db")
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Una de cada: la que se queda (Demo) y la del proyecto que se quita (Otro).
+    for n, scope in ((1, "demo"), (2, "otro")):
+        sid, tool = f"s{n}", f"t{n}"
+        pregunta = {
+            "question": f"¿Seguimos con {scope}?",
+            "header": "Seguir",
+            "options": [{"label": "Sí"}, {"label": "No"}],
+        }
+        store.set("sessions", sid, {"scope": scope, "title": "Web", "createdAt": at}, None)
+        paso = {"id": tool, "pregunta": [pregunta]}
+        store.set("runs", f"p{n}", {"session": sid, "status": "done", "steps": [paso]}, None)
+        pendiente = {"run": f"p{n}", "tool": tool, "at": at}
+        store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+
+    registro = Registro([extension(cfg)])
+    with servidor(
+        tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg, config_ruta=ruta
+    ) as url:
+        r = guion(
+            "quitar_proyecto_feed_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[USUARIO, str(ancho)],
+        )
+    print(ancho, {k: v for k, v in r.items() if k.startswith(("quitar", "volver"))})
+    assert r["errores"] == [] and r["cargas"] == 0
+    assert r["quitarEsta"] <= 2 and r["volverEsta"] <= 2
+    assert r["quitarOtra"] <= 11 and r["volverOtra"] <= 11  # sondea cada 10 s, más la respuesta
+    assert "¿Seguimos con otro?" in r["antes"]
+    # Sin mirar mayúsculas: en la primera carga la carta puede nombrar el proyecto por su id.
+    assert [t.lower() for t in r["despues"]] == [r["antes"].lower()] * 2

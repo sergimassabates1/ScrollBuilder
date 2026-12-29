@@ -832,13 +832,14 @@
     // También las sesiones: la pregunta con botones pendiente se apunta en la suya.
     // Y la configuración: las extensiones pueden añadir a la Bandeja lo que esperan del usuario.
     // Y lo contestado a medias en otro dispositivo: esas preguntas ya no se enseñan.
-    if (["tasks", "runs", "sessions", "config", "respuestas_parciales"].some((c) => cols.has(c))) {
+    // Con `scopes` la pide `ponerProyectos`, después de la lista de proyectos.
+    if (!cols.has("scopes") && ["tasks", "runs", "sessions", "config", "respuestas_parciales"].some((c) => cols.has(c))) {
       cargarBandeja().then((cambio) => { if (cambio) repintarTablero(); }).catch(() => null);
     }
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
-    // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
-    if (cols.has("scopes")) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); }).catch(() => null);
+    // Un proyecto creado, quitado o recuperado en otro sitio (otro dispositivo, Claude, una tarea) se ve sin recargar.
+    if (cols.has("scopes")) ponerProyectos();
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -849,6 +850,11 @@
       if (runs.length && pendiente) cargarHilo(sid).catch(() => null);
     }
   }
+
+  // La lista de proyectos cambió: con ella cambia lo que espera en la Bandeja y el Feed (lo de un proyecto quitado
+  // no sale y vuelve al recuperarlo). Los proyectos van antes: las tarjetas y el filtro los nombran.
+  const ponerProyectos = () => cargarScopes().catch(() => null).then(cargarBandeja)
+    .then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null);
 
   // --- bandeja -----------------------------------------------------------------------
 
@@ -5685,7 +5691,7 @@
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
     // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
-    proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),
+    proyectosCambiados: ponerProyectos,
     nombreScope, hayVista: (id) => EXT.registro.has(id), // bienvenida.js: sus posts del Feed
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable
     // La vista que recoge a una antigua (o la misma si no hay alias) y si hubo cambio.
