@@ -42,13 +42,16 @@
       id: "resultado", nombre: "Resultado", sello: "#c2417a", detalle: "Lo que pediste, ya hecho: lo aceptas o lo mandas rehacer", respuestas: ["Aceptar", "Rehacer"],
       fuentes: [{ clave: "resultados", fuente: "resultado" }],
       carta: (it) => ({
-        titulo: it.title, texto: it.resumen || "", detalle: juntar(...(it.hecho || [])), medios: (it.visuales || []).map(medioDe).filter(Boolean), pasos: [],
-        cifras: [...(it.ronda > 1 ? [{ k: "Entrega", v: `${it.ronda}.ª` }] : []), ...(it.cifras || []).filter((m) => m.nombre && m.despues != null).map((m) => ({ k: String(m.nombre).slice(0, 18), v: `${m.despues}${m.unidad ? ` ${m.unidad}` : ""}` }))].slice(0, 3),
+        // a la vista, lo que pediste con tus palabras; qué se hizo y las cifras, tras «Ver más»
+        titulo: it.title, texto: it.pedido ? `Pediste: «${it.pedido}»` : it.resumen || "", medios: (it.visuales || []).map(medioDe).filter(Boolean), pasos: [], cifras: [],
+        detalle: juntar(it.pedido ? it.resumen : "", ...(it.hecho || []), it.ronda > 1 ? `Entrega: ${it.ronda}.ª` : "", ...(it.cifras || []).filter((m) => m.nombre && m.despues != null).map((m) => `${m.nombre}: ${m.despues}${m.unidad ? ` ${m.unidad}` : ""}`)),
         sesion: null, tarea: it.id,
       }),
       respuestasDe: () => [{ id: "aceptar", label: "Aceptar", primaria: true }, { id: "rehacer", label: "Rehacer" }],
       ui: {
         sinInverso: true,
+        nombreVivo: "Probar",
+        detalleTrasBoton: true,
         etiquetas: { tarde: "No lo vi", descartar: "Abandonar encargo", gestoIzq: "Con el botón", tituloTarde: "No lo has visto: ¿cuándo te la vuelvo a enseñar?" },
         izquierda: "Abandonar un encargo se hace con su botón.",
         vivo: (c) => (c.dato && c.dato.enlace) || "",
