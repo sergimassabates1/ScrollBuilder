@@ -69,6 +69,16 @@ const res = { errores: [] };
     await ajustes();
     res.sinContestar = [...llamadas, await puesto()];
   });
+  await abrir("granted", async ({ p, ajustes, sw, puesto }) => { // acepta, pero el servicio de push falla
+    await p.route("**/api/push/suscribir", (r) => r.fulfill({ status: 500, json: {} }));
+    await p.locator("body").click({ position: { x: 5, y: 5 } });
+    await ajustes();
+    res.falla = [await puesto(), await p.locator(".aj-avisos small").textContent()];
+    await p.unroute("**/api/push/suscribir");
+    await sw.click();
+    await p.waitForTimeout(300);
+    res.reintento = await puesto();
+  });
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.log(JSON.stringify(res)); console.error(e); process.exit(1); });

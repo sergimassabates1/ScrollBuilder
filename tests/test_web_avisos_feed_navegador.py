@@ -72,3 +72,8 @@ def test_vienen_encendidos_y_se_pueden_apagar(tmp_path: Path) -> None:
     assert res["recargado"] == ["false"]  # apagados siguen apagados, sin volver a preguntar
     assert res["otraVez"] == "true"
     assert res["sinContestar"] == ["permiso", "false"]  # se pregunta una vez, no en cada toque
+    assert res["falla"] == [
+        "false",
+        "No se han podido activar aquí. Enciéndelo para probar otra vez.",
+    ]  # no le pide un permiso que ya dio
+    assert res["reintento"] == "true"

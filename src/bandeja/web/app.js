@@ -916,8 +916,8 @@
 
   // --- avisos del navegador ---------------------------------------------------
   // Con la bandeja abierta (en otra pestaña o en otra vista), una pregunta nueva sale como
-  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, con un
-  // botón en la Bandeja, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
+  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, en el
+  // primer toque dentro de la app, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
   // Web Push: el núcleo lo envía y `sw.js` lo enseña. Esto de aquí queda para el título
   // y para los navegadores sin push.
   const NOTIF = typeof window.Notification === "function";
@@ -991,7 +991,7 @@
     recordarAvisos("pedido");
     try { await Notification.requestPermission(); } catch (_) { /* nada */ }
     if (PUSH && permiso() === "granted" && !avisosApagados()) {
-      try { await suscribirPush(true); } catch (_) { aviso("No se pudieron activar los avisos en este dispositivo"); }
+      try { await suscribirPush(true); } catch (_) { S.push = false; aviso("No se pudieron activar los avisos en este dispositivo"); }
     }
     if (escribiendo()) S.alSoltar.add(pintarBandeja); else pintarBandeja();
     avisosCambio();
@@ -1055,9 +1055,10 @@
     let ocupado = false;
     const pintar = () => {
       const bloqueados = NOTIF && permiso() === "denied";
-      const activos = NOTIF && permiso() === "granted" && !avisosApagados() && (!PUSH || S.push);
+      const activos = NOTIF && permiso() === "granted" && !avisosApagados() && (!PUSH || !!S.push);
       const explica = bloqueados ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
-        : NOTIF && !activos && !avisosApagados() ? "Falta tu permiso: enciéndelo y acepta."
+        : NOTIF && permiso() === "default" && !avisosApagados() ? "Falta tu permiso: enciéndelo y acepta."
+        : NOTIF && S.push === false && !avisosApagados() ? "No se han podido activar aquí. Enciéndelo para probar otra vez."
         : "Cuando hay algo en el Feed, también con la app cerrada.";
       const sw = NOTIF && !bloqueados ? h("button", {
         type: "button", role: "switch", class: "au-sw" + (activos ? " on" : ""), "aria-checked": String(activos), "aria-label": "Avisos en este dispositivo",
@@ -1082,7 +1083,8 @@
   // Suscribe este dispositivo y se lo cuenta al núcleo (idempotente: se repite en cada arranque).
   // `probar`: la primera vez, una notificación de prueba para que el usuario vea que llega.
   async function suscribirPush(probar) {
-    const reg = await navigator.serviceWorker.ready;
+    // `ready` no falla nunca: si el service worker no se registró, se quedaría esperando para siempre.
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, mal) => setTimeout(mal, 10000))]);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
       const { clave } = await api("/api/push/clave");
@@ -1118,7 +1120,7 @@
       await navigator.serviceWorker.register("/sw.js");
       navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.tipo === "abrir") abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); });
       if (permiso() === "granted" && !avisosApagados()) await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
-    } catch (_) { /* sin push: queda el aviso con Scroll Builder abierto */ }
+    } catch (_) { if (!S.push) { S.push = false; avisosCambio(); } } // sin push: queda el aviso con Scroll Builder abierto
     const abrir = new URLSearchParams(location.search).get("abrir"); // la PWA estaba cerrada: viene del aviso
     if (abrir) {
       const [tipo, ...resto] = abrir.split(":");
