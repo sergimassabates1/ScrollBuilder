@@ -32,6 +32,7 @@ const { chromium } = require(PW);
   const falta = p.locator(".pp-sin-marca");
   await falta.scrollIntoViewIfNeeded();
   out.falta = await falta.innerText();
+  out.alto = Math.round((await falta.locator("button").boundingBox()).height);
   await foto("ajustes-sin-logo");
   await falta.locator("button", { hasText: es ? "Reintentar" : "Retry" }).click();
   await p.locator(".pp-ide-logo").waitFor();

@@ -200,4 +200,4 @@ def test_la_carpeta_se_avisa_y_un_logo_agotado_se_reintenta(
     assert res["errores"] == []
     assert ("Claude" in res["sale"]) and ("Faro" in res["aviso"])
     assert res["falta"].startswith("El logo no ha salido." if es else "The logo didn't come out.")
-    assert res["despues"] == 0
+    assert res["despues"] == 0 and res["alto"] >= 44
