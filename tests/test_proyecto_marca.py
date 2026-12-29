@@ -883,6 +883,9 @@ def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso
             motor.marca(bid, "crear")
         if espera == "logo":
             await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        elif pieza == "objetivos" and vez == "primera":
+            # El logo sale de los colores dichos, sin esperar a lo parado: si llega tarde, cambia el «antes».
+            await _girar(motor, lambda _: _estados(motor)["logo"] == "listo")
         else:
             await asyncio.sleep(0.05)
         # Solo se puede aceptar una propuesta que ya estaba.
