@@ -520,13 +520,15 @@
     // Como en una red social: logo, proyecto y hace cuánto. El tipo solo se ve en una «Acción en tu PC» (se hace fuera de aquí) y la
     // urgencia solo si es P1; lo demás lo oye el lector de pantalla.
     function cabPost(c, tipo, proyecto, hace, nav) {
+      const medios = P.mediosDePost(c); // en oscuro, un HTML se confundía con el texto del post: lo dice su etiqueta
+      const etiqueta = medios.some(esRecorrido) ? "Recorrido" : c.tipo !== "accion" && medios.some((m) => m.clase === "html") ? "HTML" : null;
       return h("header", { class: "cj-post-cab" },
         h("span", { class: "cj-post-av", "aria-hidden": "true" }, marca(c.scope, 32)),
         h("span", { class: "cj-post-quien" }, h("b", {}, proyecto), h("small", {}, hace)),
         h("span", { class: "cj-post-der" }, nav,
           c.prioridad < 2 ? h("span", { class: `cj-prio p${c.prioridad}`, title: (c.motivos || []).join(" · ") }, `P${c.prioridad}`) : null,
           c.tipo === "accion" ? pastillaPc(tipo) : h("span", { class: "cj-post-tipo cj-oculto" }, tipo.nombre),
-          P.mediosDePost(c).some(esRecorrido) ? h("span", { class: "cj-pill cj-post-rec" }, "Recorrido") : null));
+          etiqueta ? h("span", { class: "cj-pill cj-post-rec" }, etiqueta) : null));
     }
     // El detalle de un post es una lámina, como la página de un documento: con imágenes, la última de su tira; sin ellas, bajo el
     // texto. Lo que no cabe se funde, y tocarla despliega el post entero (abierta, ya no lo pliega).

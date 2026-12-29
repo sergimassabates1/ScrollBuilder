@@ -76,6 +76,7 @@ def test_el_icono_abre_a_pantalla_completa(res: dict[str, Any], ancho: str, clas
     assert visto["abre"] == {"mini": "imagen", "accion": "html"}.get(clase, clase)
     assert visto["llena"]
     assert visto["cierra"]  # atrás lo cierra y se sigue en el Feed
+    assert visto["etiqueta"] == ("HTML" if clase == "html" else "")  # se reconoce sin abrirlo
 
 
 @pytest.mark.parametrize("ancho", ["390", "1280"])

@@ -737,5 +737,18 @@
       h("button", { class: "btn pri", type: "button", onclick: abrir }, "Abrir conversación"));
   }
 
-  window.SBP = { tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
+  // Una carta del Feed (o una tarea) enseñada en un chat: el mismo post que allí. Aquí no se
+  // responde: tocar una opción o el botón la abre. `c` es la ficha de `plataforma_mcp.py`; `abrir` la lleva a donde se contesta.
+  function cartaEnsenada(c, abrir) {
+    const opciones = (c.opciones || []).map((label, i) => window.SBPIEZAS.opcion({ label, rec: i === c.recomendada, attrs: { onclick: abrir } }));
+    return h("section", { class: "pq pq-post pq-ensenada", style: estiloPost({ scope: c.proyecto }), "aria-label": /*tr*/"Tarjeta del Feed" },
+      h("header", { class: "pq-post-cab" }, ...quienPost({ scope: c.proyecto, nombre: c.nombre }, [c.tarea, c.estado].filter(Boolean).join(" · ")),
+        h("span", { class: "pq-post-der" }, h("span", { class: "pq-post-tipo" }, c.key ? /*tr*/"En el Feed" : /*tr*/"Tarea"))),
+      h("h3", { class: "pq-t" }, c.titulo),
+      c.texto && c.texto !== c.titulo ? window.SBPIEZAS.lamina([h("p", { class: "pq-texto" }, c.texto)]) : null,
+      opciones.length ? h("div", { class: "pq-ensenada-ops" }, ...opciones) : null,
+      h("div", { class: "dc-acts pq-acts" }, h("button", { class: "btn pri", type: "button", onclick: abrir }, c.key ? /*tr*/"Abrir en el Feed" : /*tr*/"Abrir la tarea")));
+  }
+
+  window.SBP = { cartaEnsenada, tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
 })();

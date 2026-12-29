@@ -34,7 +34,7 @@ const { chromium } = require(PW);
       await p.screenshot({ path: `${OUT}/ampliar-${ancho}-${clase}-abierto.png` });
       if (abre) await p.goBack();
       await p.waitForTimeout(400);
-      vistos[clase] = { dentro, abre, llena, cierra: await p.locator(".vis-full").count() === 0 && await post.isVisible() };
+      vistos[clase] = { etiqueta: (await post.locator(".cj-post-rec").allInnerTexts()).join(), dentro, abre, llena, cierra: await p.locator(".vis-full").count() === 0 && await post.isVisible() };
     }
     // Dentro de un HTML, la firma va debajo del contenido.
     await p.locator(".cj-post", { hasText: "Mira html" }).locator(".cj-ampliar").click();
