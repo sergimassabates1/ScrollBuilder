@@ -88,6 +88,7 @@ from bandeja import (
     uso,
     voz_config,
     voz_gpu,
+    voz_prioridad,
     voz_vocabulario,
     voz_ws,
 )
@@ -2091,6 +2092,7 @@ def crear_app(
         except ValueError:
             return JSONResponse({"error": i18n.t("El audio es demasiado largo.")}, status_code=413)
         try:
+            voz_prioridad.dictando()
             bucle = asyncio.get_running_loop()
             t_pasada = time.monotonic()
             if parte == 0:

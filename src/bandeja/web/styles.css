@@ -1741,7 +1741,6 @@ a.vis-medio{cursor:pointer}
 .espbox .esp-t{flex:1 1 220px;color:var(--text)}
 .b-avisos-caja{display:flex;justify-content:flex-end;margin:6px 18px 0}
 .b-avisos{color:var(--muted)}
-.aj-avisos .hint{margin:12px 0 0}
 .aj-avisos-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .aj-avisos-b .b-avisos-caja{margin:0}
 .pill.larga{background:var(--urgent-soft);color:var(--urgent);flex:none}
@@ -2015,6 +2014,8 @@ a.vis-medio{cursor:pointer}
 
 /* La pregunta en el hilo del chat: el mismo post que en el Feed (DESIGN.md §5). */
 .pq.pq-post{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;margin:10px 0;padding:var(--e3) 0 var(--e2);border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+/* La carta que se enseña en un chat: se contesta al abrirla */
+.pq-ensenada-ops{display:flex;flex-direction:column;gap:var(--e2)}
 .pq-post-cab{display:flex;align-items:center;gap:10px;min-width:0}
 .pq-post-av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:var(--radio-control);overflow:hidden}
 .pq-post-av img{display:block;width:100%;height:100%;object-fit:contain}
@@ -2063,7 +2064,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .pq-post .pq-otra,.pq-post .pq-nota{margin:0}
 /* la nota y «Enviar» llegan al elegir; contestada, lo que no se usó se va */
 .pq-post .pq-q:not(:has(.pq-ops input:checked)) .pq-nota:placeholder-shown,.pq-post .pq-nota[hidden]{display:none} /* con texto se ve siempre: se envía */
-.pq-post:not(.pq-modo-pasos):not(:has(.pq-q input:checked)) .pq-acts{display:none}
+.pq-post:not(.pq-modo-pasos,.pq-ensenada):not(:has(.pq-q input:checked)) .pq-acts{display:none}
 .pq-post:not([data-estado="pendiente"]) :is(.pq-tu,.pq-otra-op):not(:has(input:checked)){display:none}
 .pq-post .pq-post-pie:not(:has(.pq-otra-op)){display:none}
 .pq-post .pq-acts,.pq-post .pq-pasos,.pq-post .pq-texto{margin:0}
