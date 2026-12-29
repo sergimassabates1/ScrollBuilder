@@ -9,6 +9,7 @@ from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_pla
 from test_plugins_acoplado_navegador import OidoFalso
 
 from bandeja import circulo_ext, demos_ext, mazo_ext, objetivos_ext, plugins_ext, reunion_ext
+from bandeja.config import cargar_config
 from bandeja.extensiones import Registro
 from bandeja.store import Store
 
@@ -22,6 +23,7 @@ def _correr(
     sin: tuple[Any, ...] = (),
     oido: Any = None,
     mas: list[str] | None = None,
+    quitable: bool = False,
 ) -> dict[str, Any]:
     store = Store(tmp / "t.db")
     existente = guion_.startswith("barra_")  # los del micrófono, con la sencilla ya puesta
@@ -39,9 +41,23 @@ def _correr(
     modulos = [mazo_ext, objetivos_ext, demos_ext, circulo_ext, plugins_ext]
     if idioma == "es":
         modulos.append(reunion_ext)
+    ruta = None
+    if quitable:  # con los proyectos en un `config.toml`, se pueden quitar de verdad desde la app
+        ruta = tmp / "config.toml"
+        nombres = {"demo": "Demo", "taller": "Taller Ruiz"}
+        for sid in nombres:
+            (tmp / sid).mkdir()
+        ruta.write_text(
+            "".join(
+                f'[proyectos.{s}]\nrepo = "{tmp / s}"\nname = "{n}"\n' for s, n in nombres.items()
+            )
+        )
+        cfg.scopes = cargar_config(ruta).scopes
     registro = Registro([m.extension(cfg) for m in modulos if m not in sin])
     runner = RunnerFalso(store)
-    with servidor(tmp, store, runner, registro=registro, cfg=cfg, transcriptor=oido) as url:
+    with servidor(
+        tmp, store, runner, registro=registro, cfg=cfg, config_ruta=ruta, transcriptor=oido
+    ) as url:
         res = guion(guion_, url, carpeta_capturas(tmp), extra=mas or [idioma])
     res["sesiones"] = [d["data"] for d in store.list("sessions")]
     de = {d["id"]: d["data"]["scope"] for d in store.list("sessions")}

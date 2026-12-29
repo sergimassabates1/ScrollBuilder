@@ -197,7 +197,13 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 .mic-fallo{color:var(--urgent);margin:4px 0 0}
 .mic-enviar{display:none}
 .teclado .mic-enviar{display:block;margin-left:auto}
-.mic-con-linea:not(.mic-abierto):not(.teclado) .mic-linea{display:flex;align-items:center;gap:8px;position:fixed;left:8px;right:8px;bottom:calc(var(--bbar-h) + 30px);z-index:29;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow)}
+.mic-con-linea:not(.mic-abierto):not(.teclado) .mic-linea{display:flex;flex-direction:column;gap:6px;max-height:45dvh;overflow-y:auto;position:fixed;left:8px;right:8px;bottom:calc(var(--bbar-h) + 30px);z-index:29;padding:6px 6px 6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radio-control);box-shadow:var(--shadow)}
+.mic-fila,.mic-ap{display:flex;align-items:center;gap:8px}
+.mic-fila[hidden]{display:none}
+.mic-ap-t{flex:1;min-width:0;font-size:var(--letra-1);overflow-wrap:anywhere}
+.mic-ap-t small{display:block;color:var(--muted)}
+.mic-ap .btn{flex:none;min-height:36px}
+.mic-hoja .mic-ap{margin-top:6px}
 .mic-dice{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--letra-1)}
 .mic-linea[data-e="mal"] .mic-dice{color:var(--urgent)}
 .mic-linea .btn{flex:none;min-height:36px}

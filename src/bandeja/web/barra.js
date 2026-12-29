@@ -36,7 +36,7 @@ function mirarOferta(){
 new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:true});
 
 /* ---------- El micrófono ---------- */
-let hoja=null, linea=null, campo, voz, caja, quien, chips, fallo, dice, abrirConv;
+let hoja=null, linea=null, fila, enHoja, enLinea, campo, voz, caja, quien, chips, fallo, dice, abrirConv;
 let proyecto=null, envios=Promise.resolve(), reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false, apertura=0, sinVoz;
 const K="sb-micro";
 const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
@@ -74,17 +74,55 @@ function nuevoCuadro(){
   c.campo=h("textarea",{rows:"3",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
   c.voz=SBN.dictado(c.campo,()=>sesionDe(proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
   const descartar=c.voz.caja.querySelector(".voz-x"); if(descartar) descartar.textContent="Descartar"; /* una sola ×: la de la hoja */
-  c.campo.addEventListener("input",e=>{ if(e.isTrusted&&c===caja) tecleado=true; });
+  c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; atender(); });
   return c;
 }
 function ponerCuadro(){ caja=nuevoCuadro(); campo=caja.campo; voz=caja.voz; }
-/* Lo que quedó escrito en un cuadro apartado vuelve al borrador que se ve. */
+/* Un texto que no salió nunca se añade a otro borrador: vuelve al cuadro solo si está vacío y quieto; si no, se
+   guarda aparte hasta que la persona lo recupere o lo descarte. */
+const libre=()=>!campo.value.trim()&&!voz.vivo()&&!caja.enviando;
+const existe=p=>!p||window.SBT.proyectos().some(s=>s.id===p);
+function escribir(texto,a){
+  if(existe(a)){proyecto=a;pintarProyectos();}
+  campo.value=texto;
+  campo.dispatchEvent(new Event("input",{bubbles:true}));
+}
+/* `true`: ha vuelto al cuadro. `false`: se ha apartado. `null`: no había texto. */
 function devolver(c){
   const texto=c.campo.value.trim();
-  if(!texto) return;
+  if(!texto) return null;
   c.campo.value="";
-  campo.value=campo.value.trim()?`${campo.value.trim()} ${texto}`:texto;
-  campo.dispatchEvent(new Event("input",{bubbles:true}));
+  if(libre()&&existe(c.a)){escribir(texto,c.a);return true;}
+  SBN.apartados.poner({texto,a:c.a,nombre:c.nombre});
+  return false;
+}
+const pedidos=new Set(); /* lo que se ha pedido recuperar y espera a que el cuadro quede libre */
+function atender(){
+  if(!pedidos.size||!libre()) return;
+  const it=SBN.apartados.lista().find(i=>pedidos.has(i.id));
+  if(!it){pedidos.clear();return;}
+  pedidos.delete(it.id);
+  SBN.apartados.quitar(it.id);
+  escribir(it.texto,it.a);
+  if(!abierta()){clearTimeout(reloj);seguida=null;decir("Recuperado: está en el borrador.");}
+}
+function filaAparte(it){
+  const espera=pedidos.has(it.id), corto=it.texto.length>50?`${it.texto.slice(0,49)}…`:it.texto;
+  return h("div",{class:"mic-ap"},
+    h("span",{class:"mic-ap-t"},h("span",{},`No se ha enviado a ${it.nombre}: «${corto}»`),espera?h("small",{},"Se recuperará cuando el cuadro quede libre."):null),
+    h("button",{type:"button",class:"btn sm",disabled:espera?"":null,onclick:()=>{pedidos.add(it.id);atender();pintarAparte();}},"Recuperar"),
+    h("button",{type:"button",class:"mic-x","aria-label":"Descartar",onclick:()=>{pedidos.delete(it.id);SBN.apartados.quitar(it.id);}},"✕"));
+}
+function pintarAparte(){
+  const lista=raiz.classList.contains("hay-mic")?SBN.apartados.lista():[];
+  if(!hoja){ if(!lista.length) return; crear(); }
+  for(const sitio of [enHoja,enLinea]) sitio.replaceChildren(...lista.map(filaAparte));
+  rayar();
+}
+/* La línea existe si hay algo que contar o algo apartado. */
+function rayar(){
+  raiz.classList.toggle("mic-con-linea",!!(dice.textContent||enLinea.childElementCount));
+  fila.hidden=!dice.textContent;
 }
 /* La línea de estado para lo que está a medias: se recuerda para actualizarla solo si nadie ha dicho otra cosa. */
 function contar(c,texto,e){ clearTimeout(reloj); seguida=null; decir(texto,e); c.aviso=turno; }
@@ -94,6 +132,7 @@ function alAcabar(c,r){
   if(r.descartado) c.descartado=true;
   if(c.enviando) return; /* quien envía dice cómo acabó */
   if(c.fuera){ devolver(c); return; }
+  queueMicrotask(atender);
   if(r.fallo){
     if(abierta()) falloVoz();
     else if(c.aviso===turno) decir(null); /* lo cuenta la tira, con sus botones */
@@ -112,10 +151,11 @@ function crear(){
   fallo=h("p",{class:"mic-fallo",role:"alert",hidden:true});
   hoja=h("div",{class:"mic-hoja",role:"dialog","aria-label":"Pedir algo a Claude"},
     h("div",{class:"mic-cab"},quien,h("button",{type:"button",class:"mic-x","aria-label":"Cerrar",onclick:cerrar},"×")),
-    chips,voz.caja,sinVoz,fallo,h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
+    chips,voz.caja,sinVoz,fallo,enHoja=h("div",{class:"mic-aparte"}),h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
   dice=h("div",{class:"mic-dice",role:"status"});
   abrirConv=h("button",{type:"button",class:"btn sm",onclick:()=>window.BandejaExt.abrirSesion(seguida)},"Conversación ›");
-  linea=h("div",{class:"mic-linea"},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
+  fila=h("div",{class:"mic-fila",hidden:true},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
+  linea=h("div",{class:"mic-linea"},fila,enLinea=h("div",{class:"mic-aparte"}));
   document.body.append(hoja,linea);
   /* El contenido deja hueco a la línea con su alto de verdad. Escondida (hoja abierta, teclado) mide 0: no cuenta. */
   if(typeof ResizeObserver==="function") new ResizeObserver(()=>{ const alto=linea.offsetHeight; if(alto) raiz.style.setProperty("--mic-l",alto+"px"); }).observe(linea);
@@ -153,6 +193,7 @@ function ocultar(){
     apartar(c);
     contar(c,c.fase==="transcribiendo"?`Se enviará a ${nombreDe(c.a)} en cuanto esté transcrito; no cierres la app.`:`Enviando a ${nombreDe(c.a)}…`,"va");
   }else if(estaba&&pendiente) contar(c,"Tu dictado se escribirá en el borrador, sin enviar.","va");
+  atender();
   return tenia;
 }
 function apartar(c){
@@ -183,14 +224,15 @@ function abrir(){
     else if(lista===true&&!ya&&!tecleado) voz.empezar();
   });
   clearInterval(vigia); vigia=setInterval(vigilar,200);
+  atender();
 }
 function cerrar(){ const tenia=ocultar(), b=boton(); if(tenia&&b) b.focus({preventScroll:true}); }
 function decir(texto,e){
   turno++;
   clearTimeout(texto===null?reloj:0);
-  raiz.classList.toggle("mic-con-linea",!!texto);
-  if(!texto){seguida=null;return;}
+  if(!texto){seguida=null;if(dice){dice.textContent="";rayar();}return;}
   dice.textContent=texto; linea.dataset.e=e||""; abrirConv.hidden=!seguida;
+  rayar();
 }
 async function mirar(sesion){
   clearTimeout(reloj);
@@ -233,10 +275,16 @@ async function enviar(){
   if(!c.voz.activo()) c.voz.cortar(); /* un micro pedido que aún no ha abierto se anula */
   if(!c.campo.value.trim()&&!c.voz.vivo()){cerrar();return;} /* segundo toque sin nada */
   c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true;
-  const a=c.a=proyecto; /* a quién va se decide al pulsar */
-  /* Si no sale: el texto se queda (o vuelve) al borrador y se dice donde se esté mirando. */
+  /* Qué se envía y a quién se decide al pulsar: después solo se añade la transcripción de su propio dictado. */
+  const a=c.a=proyecto; c.nombre=nombreDe(a); c.campo.readOnly=true;
+  /* Si no sale, se dice donde se esté mirando. El cuadro apartado devuelve su texto sin mezclarlo con otro. */
   const falla=texto=>{
-    if(c.fuera) devolver(c);
+    if(c.aviso===turno) decir(null);
+    if(c.fuera){
+      const vuelto=devolver(c);
+      if(vuelto===false) return; /* lo cuenta su propia fila */
+      if(vuelto) texto=`No se ha enviado a ${c.nombre}. Tu texto está en el cuadro.`;
+    }
     if(abierta()){fallo.textContent=texto;fallo.hidden=false;} else contar(c,texto,"mal");
   };
   try{
@@ -253,7 +301,7 @@ async function enviar(){
     }
     const texto=c.campo.value.trim();
     if(!texto){ if(!c.fuera){c.enviando=false;cerrar();} else if(c.aviso===turno) contar(c,"No se ha oído nada: no se ha enviado.","mal"); return; }
-    c.fase="enviando";
+    c.fase="enviando"; c.campo.readOnly=false;
     if(c.fuera&&c.aviso===turno) contar(c,`Enviando a ${nombreDe(a)}…`,"va");
     /* De uno en uno: el segundo mensaje a un proyecto entra en la conversación que abrió el primero. */
     const turnoMio=envios.then(()=>mandarA(a,texto));
@@ -268,7 +316,7 @@ async function enviar(){
     if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,sesion);return;}
     enviado(a,sesion);
   }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
-  finally{c.enviando=false;}
+  finally{c.enviando=false;c.campo.readOnly=false;atender();}
 }
 /* Por la cola del móvil (`cid`): si la respuesta se pierde, se reintenta sin mandarlo dos veces. `r` null: queda guardado. */
 async function mandarA(a,texto){
@@ -292,10 +340,12 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&abierta()){ e.preventDefault(); e.stopPropagation(); cerrar(); } },true);
 window.addEventListener("popstate",()=>{ if(abierta()) ocultar(); });
 window.addEventListener("pagehide",()=>{ if(hoja) voz.cortar(); });
-document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden") voz.cortar(); });
+/* Lo que estaba por abrir el micro se anula: al volver a la app no se pone a grabar sola. */
+document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
+window.addEventListener("sb-cola",pintarAparte);
 estrecho.addEventListener("change",()=>{ if(!estrecho.matches&&abierta()) ocultar(); mirarOferta(); });
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"); if(hay&&!raiz.classList.contains("hay-mic")) mirarVoz(); raiz.classList.toggle("hay-mic",hay);rotular();})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

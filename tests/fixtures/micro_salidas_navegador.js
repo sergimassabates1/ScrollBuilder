@@ -1,9 +1,10 @@
 // Todas las salidas de la hoja del micrófono en cada estado, el micro con la app oculta y la voz que falla.
-// Uso: node micro_salidas_navegador.js <playwright> <url> <carpeta> <estado|oculto|fallo> [voz|sinvoz]. Última línea: JSON.
+// Uso: node micro_salidas_navegador.js <playwright> <url> <carpeta> <estado|oculto|fallo|sin-pc|rechazo|quitado> [voz|sinvoz] [<ancho>x<alto>]. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, estado, voz] = process.argv.slice(3);
+const [base, carpeta, estado, voz, tam] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const MOVIL = { width: 375, height: 667 };
+const [width, height] = (tam || "375x667").split("x").map(Number);
+const MOVIL = { width, height };
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
   const out = { errores: [], filas: {} };
@@ -69,6 +70,143 @@ const MOVIL = { width: 375, height: 667 };
     await probar("recordaba-no", false, "config", 0);
     await probar("sin-saber", null, "config", 0);
     await probar("abriendo-el-micro", true, "", 1500);
+    // Se sale y se vuelve antes de que el PC conteste: no se pone a grabar sola.
+    await limpia();
+    await p.evaluate(() => localStorage.setItem("sb-micro", JSON.stringify({ voz: false })));
+    lento = { ruta: "config", ms: 2000 };
+    await p.reload();
+    await p.waitForSelector(".bb-mic");
+    await p.click(".bb-mic");
+    await dormir(200);
+    await visibilidad("hidden");
+    await dormir(200);
+    await visibilidad("visible");
+    await dormir(3500);
+    out.filas.vuelve = { vivas: await vivas(), pedidos: await p.evaluate(() => window.__pedidos) };
+  } else if (estado === "rechazo" || estado === "quitado") {
+    // El PC rechaza un envío: su texto nunca se mezcla con otro borrador ni con otro mensaje.
+    /* «quitado» no finge nada: rechaza el servidor de verdad. */
+    if (estado === "rechazo") await p.route(/\/api\/sesiones/, async (route) => {
+      const r = route.request();
+      if (r.method() !== "POST" || !(r.postData() || "").includes("rechaza")) return route.fallback();
+      await dormir(2500);
+      await route.fulfill({ status: 400, contentType: "application/json", body: '{"error":"no"}' });
+    });
+    const filas = () => p.evaluate(() => [...document.querySelectorAll(".mic-ap")].filter((n) => n.getClientRects().length).map((n) => n.textContent));
+    const caja = () => p.locator(".mic-hoja textarea");
+    const escribir = async (x) => { await caja().fill(x); await caja().blur(); };
+    const parar = async () => {
+      await grabando();
+      await p.click(".mic-hoja .voz-btn");
+      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="reposo"]');
+    };
+    const abrirParado = async (proyecto) => { await p.click(".bb-mic"); await chip(proyecto); await parar(); };
+    const cerrarHoja = () => p.click(".mic-hoja .mic-cab .mic-x");
+    const enviar = async (x) => { await escribir(x); await dormir(700); await p.click(".bb-mic"); await dormir(200); };
+    const desdeCero = async () => {
+      await limpia();
+      await p.evaluate(async () => { for (const it of window.SBN.apartados.lista()) await window.SBN.apartados.quitar(it.id); });
+    };
+    if (estado === "quitado") {
+      await desdeCero();
+      await p.click(".bb-mic");
+      await chip("Taller Ruiz");
+      await grabando();
+      await escribir("rechazado-D1 ");
+      await dormir(1200);
+      await p.click(".bb-mic");
+      await dormir(200);
+      await cerrarHoja();
+      await p.evaluate(async () => { await window.SBN.api("/api/proyectos/taller", { metodo: "DELETE" }); await window.SBN.proyectosCambiados(); });
+      await p.click(".bb-mic");
+      await chip("Guardería Sol");
+      await grabando();
+      await escribir("bueno-D2 ");
+      await dormir(1200);
+      await p.click(".bb-mic");
+      await p.waitForSelector(".mic-hoja .mic-ap", { timeout: 40000 }).catch(() => null);
+      await p.screenshot({ path: `${carpeta}/rechazado-aparte-${width}.png` });
+      await dormir(9000);
+      await p.click(".bb-mic");
+      await parar().catch(() => null);
+      await escribir("");
+      out.filas.aparte = await filas();
+      await p.click(".mic-hoja .mic-ap .btn");
+      await dormir(600);
+      out.filas.recuperado = await caja().inputValue();
+      await chip("Guardería Sol");
+      await dormir(700);
+      await p.click(".bb-mic");
+      await dormir(3000);
+    } else {
+      // Cuadro vacío y quieto: vuelve a él, con su proyecto.
+      await desdeCero();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-vacio");
+      await cerrarHoja();
+      await dormir(3500);
+      out.filas.vacio = { linea: await linea(), borrador: await texto(), filas: (await filas()).length };
+      // Con otro texto: se queda aparte y «Recuperar» espera a que el cuadro esté libre.
+      await desdeCero();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-contexto");
+      await cerrarHoja();
+      await abrirParado("Guardería Sol");
+      await escribir("otro borrador");
+      await dormir(3500);
+      const conTexto = { borrador: await texto(), filas: await filas() };
+      await p.click(".mic-hoja .mic-ap .btn");
+      await dormir(400);
+      conTexto.esperando = { borrador: await texto(), parado: await p.locator(".mic-hoja .mic-ap .btn").isDisabled() };
+      await escribir("");
+      await dormir(400);
+      conTexto.despues = { borrador: await texto(), filas: (await filas()).length };
+      await cerrarHoja();
+      conTexto.linea = await linea();
+      out.filas.texto = conTexto;
+      // Dictando.
+      await desdeCero();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-dictando");
+      await cerrarHoja();
+      await p.click(".bb-mic");
+      await grabando();
+      await dormir(3500);
+      out.filas.dictando = { borrador: await texto(), filas: await filas() };
+      await cerrarHoja();
+      // Enviando otra cosa: le llega sola.
+      await desdeCero();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-enviando");
+      await cerrarHoja();
+      await abrirParado("Guardería Sol");
+      await enviar("segundo");
+      await dormir(4500);
+      await p.click(".bb-mic").catch(() => null);
+      out.filas.enviando = { filas: await filas() };
+      // Dos seguidos: dos filas; se descarta una y la otra sigue tras recargar.
+      await desdeCero();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-uno");
+      await cerrarHoja();
+      await abrirParado("Taller Ruiz");
+      await enviar("rechaza-dos");
+      await cerrarHoja();
+      await abrirParado("Guardería Sol");
+      await escribir("ocupado");
+      await dormir(6500);
+      const dos = { filas: await filas(), borrador: await texto() };
+      await p.screenshot({ path: `${carpeta}/dos-rechazados-${width}.png` });
+      await p.locator(".mic-hoja .mic-ap .mic-x").first().click();
+      await dormir(400);
+      dos.trasDescartar = (await filas()).length;
+      await p.reload();
+      await p.waitForSelector(".bb-mic");
+      await dormir(1500);
+      dos.trasRecargar = await filas();
+      await p.screenshot({ path: `${carpeta}/rechazado-tras-recargar-${width}.png` });
+      out.filas.dos = dos;
+    }
   } else if (estado === "sin-pc") {
     let caido = false;
     await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => (caido ? route.abort() : route.continue()));

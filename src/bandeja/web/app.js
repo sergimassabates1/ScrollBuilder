@@ -3780,6 +3780,13 @@
     return sinConfirmar();
   }
   const olvidarPendiente = (ids) => Promise.all(ids.map((id) => cola.descartar(id)));
+  // Textos que el PC rechazó y no caben en ningún borrador (la hoja del micrófono): se guardan con lo pendiente, así
+  // sobreviven a recargar y «Cerrar sesión» avisa de ellos antes de borrarlos.
+  const apartados = {
+    poner: (x) => listoCola.then(() => cola && cola.apartar({ ...x, id: idUnico(), tipo: "mensaje", creado: Date.now() })),
+    lista: () => (cola ? cola.lista().filter((i) => i.apartado) : []),
+    quitar: (id) => (cola ? cola.descartar(id) : Promise.resolve()),
+  };
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
 
   // El navegador rechaza con `keepalive` un cuerpo de más de 64 KB: solo va en el primer intento, el que puede pillar la página cerrándose.
@@ -3921,7 +3928,10 @@
       const dur = it.tipo === "audio" ? fmtDur(it.dur || 0) : "";
       const curso = cola.enCurso(it.id);
       const titulo = it.tipo === "audio" ? `Dictado de ${dur}` : `${it.tipo === "accion" ? it.etiqueta || "Acción" : "Mensaje"}${it.texto ? ` «${recorte(it.texto)}»` : ""}`;
-      if (it.estado === "fallido") {
+      if (it.apartado) {
+        // Con el micrófono a la vista los cuenta él, con «Recuperar».
+        if (!document.documentElement.classList.contains("hay-mic")) filas.push(filaPend(`${titulo}: no se pudo enviar.`, [btn("Copiar", () => { navigator.clipboard.writeText(it.texto).then(() => cola.descartar(it.id), () => avisoBreve("No se pudo copiar.")); }), btn("Descartar", () => cola.descartar(it.id))]));
+      } else if (it.estado === "fallido") {
         const motivo = String(it.error === "version" ? "La tarea cambió desde que la miraste." : it.error || "error").replace(/\.+$/, "");
         filas.push(filaPend(it.tipo === "audio" ? `${titulo}: no se pudo transcribir (${motivo}).` : `${titulo}: no se pudo enviar (${motivo}).`,
           [btn("Reenviar", () => reenviarFallido(it)), btn("Descartar", () => cola.descartar(it.id))]));
@@ -5715,7 +5725,7 @@
     campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
-    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
+    api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
     valorador: (opts) => (EXT.valorador ? EXT.valorador(opts) : null), // Lo da la extensión (`BandejaExt.valorador`)
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)

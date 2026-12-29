@@ -112,13 +112,73 @@ def test_sin_respuesta_del_pc_la_linea_dice_la_verdad(tmp_path: Path) -> None:
     assert _enviados(r, "se-va") == ["taller"] and r["errores"] == []
 
 
-def test_con_la_app_oculta_el_micro_no_graba(tmp_path: Path) -> None:
+TAMANOS = pytest.mark.parametrize(
+    ("tam", "idioma"), [("375x667", "es"), ("390x844", "en")], ids=["375-es", "390-en"]
+)
+NO_ENVIADO = {"es": "No se ha enviado a Taller Ruiz", "en": "Not sent to Taller Ruiz"}
+
+
+@TAMANOS
+def test_un_rechazado_no_sale_pegado_al_mensaje_de_otro_proyecto(
+    tmp_path: Path, tam: str, idioma: str
+) -> None:
+    """Si al quitar un proyecto, lo que iba para él le llega a otro junto a su mensaje, o se pierde."""
+    r = _correr(
+        tmp_path,
+        idioma,
+        "micro_salidas_navegador.js",
+        oido=OidoLento(),
+        mas=["quitado", "voz", tam],
+        quitable=True,
+    )
+    f = r["filas"]
+    assert len(f["aparte"]) == 1 and f["aparte"][0].startswith(NO_ENVIADO[idioma])
+    assert "rechazado-D1" in f["recuperado"]
+    d1, d2 = ([(s, t) for s, t in r["mensajes"] if m in t] for m in ("rechazado-D1", "bueno-D2"))
+    assert [s for s, _ in d2] == ["demo"] and "rechazado-D1" not in d2[0][1]
+    assert [s for s, _ in d1] == ["demo"] and "bueno-D2" not in d1[0][1]  # recuperado y reenviado
+    assert r["errores"] == []
+
+
+@TAMANOS
+def test_un_rechazado_solo_vuelve_a_un_cuadro_vacio_y_quieto(
+    tmp_path: Path, tam: str, idioma: str
+) -> None:
+    """Si pisa o alarga otro borrador, se pierde sin descartarlo o la línea sigue diciendo «Enviando»."""
+    r = _correr(
+        tmp_path,
+        idioma,
+        "micro_salidas_navegador.js",
+        oido=OidoFalso(),
+        mas=["rechazo", "voz", tam],
+    )
+    f, aviso = r["filas"], NO_ENVIADO[idioma]
+    assert f["vacio"]["borrador"] == "rechaza-vacio" and f["vacio"]["filas"] == 0
+    assert f["vacio"]["linea"].startswith(aviso)
+    t = f["texto"]
+    assert t["borrador"] == "otro borrador" and len(t["filas"]) == 1
+    assert t["esperando"] == {"borrador": "otro borrador", "parado": True}
+    assert t["despues"] == {"borrador": "rechaza-contexto", "filas": 0}
+    assert "Enviando" not in t["linea"] and "Sending" not in t["linea"]
+    assert "rechaza" not in f["dictando"]["borrador"] and len(f["dictando"]["filas"]) == 1
+    assert [t for _, t in r["mensajes"]] == ["segundo"] and len(f["enviando"]["filas"]) == 1
+    dos = f["dos"]
+    assert dos["borrador"] == "ocupado" and len(dos["filas"]) == 2
+    assert dos["trasDescartar"] == 1 and len(dos["trasRecargar"]) == 1
+    assert "rechaza-dos" in dos["trasRecargar"][0] and r["errores"] == []
+
+
+@TAMANOS
+def test_con_la_app_oculta_el_micro_no_graba(tmp_path: Path, tam: str, idioma: str) -> None:
     """Si una respuesta que llega tarde abre el micro cuando la persona ya está en otra app."""
-    r = _correr(tmp_path, "es", "micro_salidas_navegador.js", oido=OidoFalso(), mas=["oculto"])
+    r = _correr(
+        tmp_path, idioma, "micro_salidas_navegador.js", oido=OidoFalso(), mas=["oculto", "voz", tam]
+    )
     assert r["filas"] == {
         "recordaba-no": {"vivas": 0},
         "sin-saber": {"vivas": 0},
         "abriendo-el-micro": {"vivas": 0},
+        "vuelve": {"vivas": 0, "pedidos": 0},
     }
     assert r["errores"] == []
 
