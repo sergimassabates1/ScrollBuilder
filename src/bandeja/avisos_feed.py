@@ -7,6 +7,7 @@ igual que lo cuenta la web (`repartir` y `separarPreguntas` de `mazo_web/cartas-
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -52,10 +53,16 @@ def _publicaciones(it: dict[str, Any], hechas: Any) -> int:
     return max(1, faltan if faltan > 0 else n)
 
 
-def cartas(store: Store, registro: Registro, ahora: datetime) -> dict[str, Carta]:
-    """Clave → carta de todo lo que el Feed enseña ahora, sin los tipos silenciados."""
+def cartas(
+    store: Store,
+    registro: Registro,
+    ahora: datetime,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None,
+) -> dict[str, Carta]:
+    """Clave → carta de todo lo que el Feed enseña ahora, sin los tipos silenciados. `ficha_de`
+    (`Visuales.ficha`), como en `/api/bandeja`: sin ella cuenta los conceptos ya construidos."""
     foto = store.foto()
-    b = bandeja.items(foto, None, ahora, registro=registro)
+    b = bandeja.items(foto, None, ahora, ficha_de, registro)
     fuera: set[str] = set()
     if callar := preferencias.silenciados(store):
         todas = mazo_voz.cartas(foto, ahora, con_ocultas=True)

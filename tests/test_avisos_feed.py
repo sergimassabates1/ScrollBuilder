@@ -76,11 +76,37 @@ def test_cuenta_las_preguntas_que_faltan_y_lo_de_las_extensiones(
         "parciales": {"q": {"0": "Azul"}},
     }
     registro = Registro([Extension(nombre="x", bandeja=lambda *_a: extra)])
-    assert avisos_feed.cartas(store, registro, MANANA) == {
+    assert avisos_feed.cartas(store, registro, MANANA, None) == {
         "c:q": Carta("Web", 2),
         "r:1": Carta("Informe"),
         "sig:1": Carta("Tienda"),
     }
+
+
+def test_un_concepto_ya_construido_ni_cuenta_ni_avisa(store: Store) -> None:
+    """La web lo retira al entregarse la tarea con su captura; el móvil contaría uno de más."""
+    ahora = datetime.now().astimezone()
+
+    def hora(minutos: int) -> str:
+        return (ahora - timedelta(minutes=minutos)).isoformat(timespec="seconds")
+
+    concepto = {"clase": "imagen", "id": "a" * 32, "titulo": "Idea", "origen": "generada"}
+    paso = {"type": "tool", "id": "m1", "visual": {**concepto, "para": "mirar"}}
+    ultimo = {"id": "r1", "status": "done", "endedAt": hora(50)}
+    sesion = {"scope": "demo", "title": "Diseño", "task": "T-1", "lastRun": ultimo}
+    store.set("sessions", "s1", sesion, None)
+    run = {"session": "s1", "status": "done", "createdAt": hora(55), "endedAt": hora(50)}
+    store.set("runs", "r1", {**run, "steps": [paso]}, None)
+    tarea = {"scope": "demo", "status": "running", "title": "Portada"}
+    store.set("tasks", "T-1", tarea, None)
+    fichas = {"b" * 32: {"origen": "captura"}}
+    registro = Registro([])
+    assert list(avisos_feed.cartas(store, registro, ahora, fichas.get)) == [f"v:{'a' * 32}"]
+    assert webpush.avisos_pendientes(store, ahora, fichas.get)
+    entrega = {"at": hora(10), "done": ["Listo"], "visuales": ["b" * 32]}
+    store.set("tasks", "T-1", {**tarea, "status": "done", "deliverable": entrega}, 1)
+    assert avisos_feed.cartas(store, registro, ahora, fichas.get) == {}
+    assert webpush.avisos_pendientes(store, ahora, fichas.get) == {}
 
 
 def test_avisa_de_lo_nuevo_una_vez_y_con_el_numero(
@@ -137,7 +163,8 @@ def test_al_vaciar_el_feed_se_quita_el_aviso(
 def test_lo_urgente_no_suena_dos_veces(tmp_path: Path, store: Store) -> None:
     registro = Registro([])
     movil = Movil(
-        tmp_path / "secretos" / "webpush.json", lambda s, a: avisos_feed.cartas(s, registro, a)
+        tmp_path / "secretos" / "webpush.json",
+        lambda s, a: avisos_feed.cartas(s, registro, a, None),
     )
     movil.push.revisar(store, MANANA)
     pregunta = {"to": "yo", "text": "¿Publicamos?", "at": "2026-11-30T09:00:00Z"}

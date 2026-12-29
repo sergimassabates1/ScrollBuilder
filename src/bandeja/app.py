@@ -430,6 +430,7 @@ def push_defecto(
         ],
         extras=extras,
         feed=feed,
+        ficha_de=Visuales(cfg.visuales, ()).ficha,  # como `/api/bandeja`: lo construido no avisa
     )
 
 
@@ -637,13 +638,7 @@ def crear_app(
     base_hosts = hosts or hosts_validos(cfg)
     cuentas_ = cuentas or Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     visuales_ = Visuales(cfg.visuales, ())  # solo se lee: lo guarda el servidor MCP
-
-    def ficha_visual(vid: str) -> dict[str, Any] | None:
-        """La ficha pública de un visual del almacén, o None si ya no está."""
-        try:
-            return Visuales.publico(visuales_.meta(vid))
-        except KeyError:
-            return None
+    ficha_visual = visuales_.ficha
 
     # Un solo login a la vez: así `bloqueada` y `check` no se cuelan en paralelo.
     candado_login = asyncio.Lock()

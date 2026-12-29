@@ -334,6 +334,7 @@ def servir(
     from bandeja.telemetria import Telemetria
     from bandeja.titulos import Titulador
     from bandeja.uso import Sondeo
+    from bandeja.visuales import Visuales
     from bandeja.webpush import bucle as bucle_push
 
     logging.basicConfig(level=nivel_log.upper(), format="%(asctime)s %(name)s %(message)s")
@@ -360,10 +361,11 @@ def servir(
         sondeo.lanzar
     )  # un solo sondeo del uso: el de `/api/uso` y el de las extensiones
     # Web Push; las extensiones pueden añadir avisos de una vez (`Extension.avisos_push`).
+    ficha_de = Visuales(cfg.visuales, ()).ficha
     push = push_defecto(
         cfg,
         extras=lambda st, ahora: registro.avisos_push(nucleo, st, ahora),
-        feed=lambda st, ahora: avisos_feed.cartas(st, registro, ahora),
+        feed=lambda st, ahora: avisos_feed.cartas(st, registro, ahora, ficha_de),
     )
     nucleo.extra["push"] = push  # el planificador avisa si el respaldo falla seguido
 

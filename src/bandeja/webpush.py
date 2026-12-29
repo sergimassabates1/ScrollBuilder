@@ -86,6 +86,7 @@ SERVICIOS = (
 Enviar = Callable[[str, bytes, dict[str, str]], int]
 Extras = Callable[[Store, datetime], Sequence[tuple[str, dict[str, Any]]]]
 Feed = Callable[[Store, datetime], dict[str, Carta]]
+FichaDe = Callable[[str], dict[str, Any] | None]
 
 
 _QUE = {"imagen": "Imagen", "video": "Vídeo", "html": "HTML", "pdf": "PDF", "url": "Enlace"}
@@ -199,7 +200,9 @@ def _visible(it: dict[str, Any], titulo: Any, texto: Any) -> tuple[str, str]:
     return str(r.get("titulo") or titulo), str(pasos[0].get("pregunta") or texto or "")
 
 
-def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]]:
+def avisos_pendientes(
+    store: Store, ahora: datetime, ficha_de: FichaDe | None = None
+) -> dict[str, dict[str, Any]]:
     """Lo que espera al usuario ahora, con la clave de cada aviso y lo que dice la notificación.
 
     Mismas claves y mismos textos que `notificar` de `web/app.js`: una pregunta de tarea cambia de
@@ -207,7 +210,7 @@ def avisos_pendientes(store: Store, ahora: datetime) -> dict[str, dict[str, Any]
     hay en el mazo: lo que el usuario aparta (descartar, más tarde) ya no sale aquí.
     `mazo` es la clave de la tarjeta, para abrir el mazo en ella al tocar el aviso. Solo avisa al
     momento lo prioritario (`al_momento`); el resto va en el resumen diario de la extensión."""
-    b = bandeja.items(store.foto(), None, ahora)
+    b = bandeja.items(store.foto(), None, ahora, ficha_de)
     out: dict[str, dict[str, Any]] = {}
     for it in b["preguntas"]:
         if not al_momento(it):
@@ -274,6 +277,7 @@ class Push:
         enviar: Enviar | None = None,
         extras: Extras | None = None,
         feed: Feed | None = None,
+        ficha_de: FichaDe | None = None,
     ) -> None:
         real = ruta.expanduser().resolve()
         for p in prohibidas:
@@ -291,6 +295,7 @@ class Push:
         self.extras = extras
         # Todo lo que enseña el Feed (`avisos_feed.cartas`); sin él, ni aviso del Feed ni número.
         self.feed = feed
+        self.ficha_de = ficha_de
         self._feed_mirado: datetime | None = None
 
     # --- almacén -------------------------------------------------------------------------------
@@ -484,7 +489,9 @@ class Push:
             self.avisar({**cierre, "n": sum(c.n for c in cartas.values())})
             nuevo["avisadas"] = []  # si no llegó, el siguiente aviso lo sustituye
         # Lo urgente y los recordatorios ya avisan por su cuenta: no suenan dos veces.
-        propias = {str(a.get("mazo")) for a in avisos_pendientes(store, ahora).values()}
+        propias = {
+            str(a.get("mazo")) for a in avisos_pendientes(store, ahora, self.ficha_de).values()
+        }
         propias |= {
             str(a.get("mazo")) for _, a in (self.extras(store, ahora) if self.extras else [])
         }
@@ -618,7 +625,7 @@ class Push:
             self._escribir(datos)
 
     def _revisar_preguntas(self, store: Store, ahora: datetime) -> list[str]:
-        pendientes = avisos_pendientes(store, ahora)
+        pendientes = avisos_pendientes(store, ahora, self.ficha_de)
         self._cerrar_avisos(pendientes, store, ahora)
         with self._candado:
             datos = self._leer()
