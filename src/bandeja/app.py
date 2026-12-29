@@ -51,6 +51,7 @@ from bandeja import (
     cancelar_web,
     ci_web,
     codex,
+    comprobar_web,
     dictado_log,
     directo,
     directo_concurrencia,
@@ -2253,6 +2254,7 @@ def crear_app(
         *cancelar_web.rutas(nucleo),
         # Ajustes: las comprobaciones de GitHub de cada proyecto (solo lectura).
         *ci_web.rutas(nucleo),
+        *comprobar_web.rutas(nucleo),
         # La limpieza del tablero: propone qué sobra; la persona acepta o descarta.
         *limpieza_web.rutas(nucleo),
         # Ajustes: regla de brevedad de las conversaciones.
