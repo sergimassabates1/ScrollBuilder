@@ -418,6 +418,7 @@ class Push:
         if not datos.get("subs"):
             if estado is not None:
                 self._guardar_feed(None)
+            self._total = 0  # al volver a encenderlos no se dice un número viejo
             return []
         extras = list(self.extras(store, ahora)) if self.extras else []
         # Un recordatorio también es una carta: suena al momento, con el aviso de todas.

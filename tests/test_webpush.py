@@ -599,6 +599,23 @@ def test_un_aviso_suelto_no_esconde_las_consultas_que_hay(
     assert carga["suelto"] and carga["vista"] == "p-habitos"
 
 
+def test_al_volver_a_encender_los_avisos_no_se_dice_un_numero_viejo(
+    tmp_path: Path, servicio: Servicio, store: Store
+) -> None:
+    push = _con_extras(tmp_path, servicio, lambda _s, _a: [])
+    push.suscribir(_navegador()[1], AHORA)
+    push.revisar(store, AHORA)
+    _tarea(store, "T-1", "¿Sí?")
+    push.revisar(store, AHORA)
+    push.baja(push._leer()["subs"][0]["endpoint"])
+    push.revisar(store, AHORA)
+    ua, sub = _navegador()
+    push.suscribir(sub, AHORA)
+    push.avisar({"title": "Prueba", "body": "Funciona"})
+    carga = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
+    assert carga["body"] == "Funciona"
+
+
 def test_un_recordatorio_que_esta_en_el_feed_va_en_el_aviso_de_todas(
     tmp_path: Path, servicio: Servicio, store: Store
 ) -> None:
