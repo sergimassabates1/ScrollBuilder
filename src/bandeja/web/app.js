@@ -607,6 +607,7 @@
     $("#root").hidden = false;
     S.dentro = true;
     if (window.SBTEL) SBTEL.entrar(); // La tarjeta de datos de uso, solo si aún no decidió
+    if (window.SBACT) SBACT.entrar();
     marcarSesion(true);
     let sinVista = false; // ¿entra sin haber elegido vista ni venir de un enlace?
     try { sinVista = !sessionStorage.getItem("sb-vista") && !location.hash && !location.search; } catch (_) { /* nada */ }
@@ -1962,7 +1963,7 @@
     return huboRespuesta && !(guia && guia.getClientRects().length);
   };
   // Después de pintar: hasta entonces no se sabe si la guía está en pantalla.
-  function revisarTarjeta() { setTimeout(() => { if (window.SBTEL) SBTEL.revisar(); }, 0); }
+  function revisarTarjeta() { setTimeout(() => { if (window.SBTEL) SBTEL.revisar(); if (window.SBACT) SBACT.revisar(); }, 0); }
 
   function pedirCandidatos() {
     if (proy.pidiendo) return proy.pidiendo;

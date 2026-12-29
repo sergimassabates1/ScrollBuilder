@@ -304,6 +304,15 @@ spec() {
   fi
 }
 
+# Undo self-updating before touching the install: links and service go back to the uv tool.
+# What you chose is kept, and the app turns it on again when it starts.
+release_updater() {
+  launcher="${XDG_DATA_HOME:-$HOME/.local/share}/bandeja/versiones/bin/bandeja"
+  [ -x "$launcher" ] || return 0
+  run "$launcher" actualizar soltar > /dev/null ||
+    say "warning: could not turn self-updating off; see: $launcher actualizar estado"
+}
+
 install_tool() { run uv tool install --python 3.13 --force --reinstall-package bandeja "$(spec)"; }
 
 install_program() {
@@ -633,6 +642,7 @@ stop_remote_access() {
 
 uninstall() {
   step "$(both "Removing Scroll Builder" "Desinstalando")"
+  release_updater
   check_ownership uninstall
   stop_remote_access
   if [ "$SO" = mac ]; then
@@ -782,6 +792,7 @@ main() {
   step "$(both "Checking your system ($SO)" "Comprobando tu equipo")"
   check_git
   check_uv
+  release_updater
   check_ownership install
   if ! has claude; then
     say "note: Claude Code not found yet; you will need it (https://code.claude.com/docs/en/setup)"

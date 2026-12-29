@@ -33,6 +33,7 @@ jobs:
       - name: etiquetar la versión nueva
         env:
           HAY_CLAVE: ${{ secrets.RELEASE_KEY != '' }}
+          FIRMA: ${{ secrets.TAG_SIGNING_KEY }} # clave ssh sin contraseña; sin ella, sin firma
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$HAY_CLAVE" == true ]] || { echo "sin clave en el entorno: no se etiqueta"; exit 0; }
@@ -57,5 +58,14 @@ jobs:
               --jq '[.jobs[] | select(.status == "completed" and .conclusion != "success") | .steps | length] | add // 0')"
             [[ "$pasos" == 0 ]] || { echo "el último macOS que se ejecutó salió mal (run $run): no se etiqueta"; exit 1; }
           done <<< "$macs"
-          git tag "v$version"
+          # Firmada, se actualizan solas las copias que la tienen en `src/bandeja/firmantes`.
+          if [[ -n "${FIRMA:-}" ]]; then
+            clave="$(mktemp)"
+            trap 'rm -f "$clave"' EXIT
+            printf '%s\n' "$FIRMA" > "$clave"
+            git -c user.name=release -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              -c gpg.format=ssh -c user.signingkey="$clave" tag -s -m "v$version" "v$version"
+          else
+            git tag "v$version"
+          fi
           git push origin "refs/tags/v$version"

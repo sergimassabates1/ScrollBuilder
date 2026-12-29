@@ -41,7 +41,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from bandeja import (
+    __version__,
     acceso_web,
+    actualizacion,
+    actualizaciones_web,
     ajustes_proyecto_web,
     asesor_web,
     automaticas_web,
@@ -768,11 +771,19 @@ def crear_app(
             mirando_github = asyncio.create_task(asyncio.to_thread(github_estado.comprobar))
         return JSONResponse(await asyncio.shield(mirando_github))
 
+    commit = actualizacion.commit_instalado()  # el que se cargó, aunque luego cambie el disco
+
     async def salud(request: Request) -> Response:
-        """Sin login y sin datos: solo dice que es una bandeja y de quién. `/api/yo`
-        sigue igual para los clientes ya instalados."""
+        """Sin login y sin datos: que es una bandeja, de quién, qué versión corre y si un
+        reinicio cortaría algo (para el actualizador). `/api/yo` sigue igual."""
         return JSONResponse(
-            {"bandeja": True, "instalacion": huella_instalacion(cfg.data_dir)},
+            {
+                "bandeja": True,
+                "instalacion": huella_instalacion(cfg.data_dir),
+                "version": __version__,
+                "commit": commit,
+                "ocupada": actualizacion.ocupada(),
+            },
             headers={"Cache-Control": "no-store"},
         )
 
@@ -2374,6 +2385,7 @@ def crear_app(
             acceso=acceso_,
             cookie_intento=nombre_cookie(cfg, cuentas_web.COOKIE_INTENTO),
         ),
+        *actualizaciones_web.rutas(protegido=protegido, leer_json=_json),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *_rutas_de_extensiones(registro_, nucleo),
         *(
@@ -2393,6 +2405,7 @@ def crear_app(
             # /api/datos pesa ~0,9 MB. Starlette no comprime text/event-stream: el SSE no se toca.
             Middleware(GZipMiddleware, minimum_size=1000, compresslevel=4),
             Middleware(CabecerasHtml, version_valida=_version_valida),
+            Middleware(actualizacion.Conexiones),
         ],
     )
     # El servidor carga la voz al arrancar (oído siempre encendido): `cli` lo llama en su lifespan.
