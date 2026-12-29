@@ -80,6 +80,8 @@ DOCS_DEL_NUCLEO = frozenset(
         # Las oportunidades: una tarea no enciende su gasto ni se aprueba una propuesta.
         ("config", "oportunidades"),
         ("config", "oportunidades-estado"),
+        ("config", "siguientes"),
+        ("config", "siguientes-estado"),
         ("config", "automaticas-estado"),
         ("config", "concurrencia"),
         ("config", "apagado"),

@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
+- **Cuando un proyecto casi ha cumplido sus objetivos, el Feed te pregunta qué sigue.** Una sola carta con hasta tres objetivos: tocas uno, dices el tuyo («Otro objetivo…») o «Ahora no». El elegido queda en marcha con su primera tarea, y se puede deshacer. **Al actualizar:** viene encendido y usa tu suscripción (medido: unos 3 mil tokens por pregunta; una cada 14 días por proyecto como mucho, o dos si la primera falla). Se apaga en Ajustes › «Siguientes objetivos».
 - **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). En los que aún no tienen carpeta no se lanza nada; lo dicen al tocarlos.
 - **En el círculo puedes elegir varios proyectos a la vez:** toca los que quieras y se ven solo esos; «Todos» vuelve a enseñarlos todos. Se recuerda en cada dispositivo.
 - **Todo proyecto que se crea sale en el selector de encima de donde escribes,** lo crees tú, lo cree Claude o lo cree una tarea, y sin recargar en los demás dispositivos. El recién creado va el primero. Si aún no tiene carpeta, al tocarlo eliges una o creas una nueva con un botón, y conserva sus tareas y su límite.

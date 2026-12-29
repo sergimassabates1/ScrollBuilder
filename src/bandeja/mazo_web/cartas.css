@@ -205,6 +205,11 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-carta:has(.cj-op.voz-elegida) .cj-op.rec:not(.voz-elegida) .cj-letra{border-color:var(--line);color:var(--muted)}
 .cj-decide{align-self:flex-start;min-height:32px;padding:0 2px;border:0;background:none;font-size:var(--letra-1);color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .cj-seguir{margin:0}
+/* el siguiente objetivo: las opciones, sueltas, y debajo el tuyo o «Ahora no» */
+.cj-resp.t-siguiente{gap:8px;border:0;border-radius:0;overflow:visible}
+.sig-ops{display:flex;flex-direction:column;gap:8px}
+.sig-ops .cj-op{min-height:56px;border:1px solid var(--line);border-radius:var(--radio-control)}
+.sig-pie{display:flex;gap:8px}
 /* las respuestas de las cartas que se aceptan o se cambian: botones, una principal */
 .cj-resp.t-sino,.cj-resp.t-accion,.cj-resp.t-demostracion,.cj-resp.t-resultado,.cj-resp.t-objetivo,.cj-resp.t-aprendizaje,.cj-resp.t-oportunidad,.cj-resp.t-recordatorio,.cj-resp.t-reparto,.cj-resp.t-cuotas,.cj-resp.t-rumbo{flex-direction:row;flex-wrap:wrap;gap:8px;border:0;border-radius:0;overflow:visible}
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:var(--radio-control);border:1px solid var(--line);background:var(--panel);font-size:var(--letra-2);font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
