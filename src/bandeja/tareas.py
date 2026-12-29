@@ -105,6 +105,14 @@ def es_ia(task: Mapping[str, Any]) -> bool:
     return bool(owner) and owner != "yo"
 
 
+def aceptada(task: Mapping[str, Any]) -> bool:
+    """La persona ya aceptó en el Feed la entrega que tiene ahora."""
+    v, d = task.get("veredicto"), task.get("deliverable")
+    if not isinstance(v, Mapping) or not isinstance(d, Mapping):
+        return False
+    return v.get("accion") == "aceptar" and v.get("entrega") == d.get("at")
+
+
 def es_recordatorio(task: Mapping[str, Any] | None) -> bool:
     """Una tarea del usuario que insiste hasta que decide."""
     return bool(task) and task.get("kind") == KIND_RECORDATORIO  # type: ignore[union-attr]

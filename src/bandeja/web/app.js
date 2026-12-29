@@ -525,6 +525,7 @@
     if (S.cache) S.cache.borrar(); // sin sesión no se guarda nada de lo que había: otra persona podría abrir esta pantalla
     copias = new Map();
     pintarPend();
+    ponerTitulo(); // sin sesión, sin número
     $("#root").hidden = true;
     if (window.SBBV) SBBV.cerrar();
     $("#login").hidden = false;
@@ -840,6 +841,12 @@
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
     // Un proyecto creado, quitado o recuperado en otro sitio (otro dispositivo, Claude, una tarea) se ve sin recargar.
     if (cols.has("scopes")) ponerProyectos();
+    // Si cambia lo asignado (el reparto o un límite), cambia el orden de los proyectos.
+    else if (lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
+      const orden = () => S.scopes.map((s) => s.id).join("|"), antes = orden();
+      // El tablero y el Feed se pintaron con el orden de antes: si es otro, se rehacen.
+      cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
+    }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -853,8 +860,12 @@
 
   // La lista de proyectos cambió: con ella cambia lo que espera en la Bandeja y el Feed (lo de un proyecto quitado
   // no sale y vuelve al recuperarlo). Los proyectos van antes: las tarjetas y el filtro los nombran.
-  const ponerProyectos = () => cargarScopes().catch(() => null).then(cargarBandeja)
-    .then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null);
+  const ponerProyectos = () => {
+    const foto = () => JSON.stringify(S.scopes), antes = foto();
+    return cargarScopes().catch(() => null).then(cargarBandeja).catch(() => false)
+      .then((cambio) => { revisarFiltro(); pintarListaSesiones(); return cambio || foto() !== antes ? repintarTablero() : null; })
+      .catch(() => null);
+  };
 
   // --- bandeja -----------------------------------------------------------------------
 
@@ -877,12 +888,12 @@
       else pintarBandeja();
     }
     avisarNuevas();
-    ponerTitulo();
     // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
     for (const [id, d] of EXT.registro) {
       if (typeof d.alBandeja !== "function") continue;
       try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
     }
+    ponerTitulo(); // con el Feed ya al día
     return firmaTablero() !== antes;
   }
   // Las preguntas de las tareas más las que Claude dejó con botones en una conversación.
@@ -912,7 +923,7 @@
     const b = S.bandeja;
     return { n: b && Number.isInteger(b.en_marcha_n) ? b.en_marcha_n : null, objetivo: b && Number.isInteger(b.objetivo) ? b.objetivo : 0 };
   };
-  const firmaTablero = () => `${pendientes()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
+  const firmaTablero = () => `${pendientes()}|${enElFeed()}|${enMarcha().n}|${JSON.stringify((S.bandeja && S.bandeja.esperando) || {})}`;
 
   // --- avisos del navegador ---------------------------------------------------
   // Con la bandeja abierta (en otra pestaña o en otra vista), una pregunta nueva sale como
@@ -928,11 +939,25 @@
   const TITULO = document.title || "Scroll Builder";
   const avisadas = new Set();
   let avisosListos = false;
+  let numeroIcono = null;
   const permiso = () => (NOTIF ? Notification.permission : "denied");
+  // Cuántas cosas esperan: las cartas del Feed, las mismas que dice su pestaña; sin Feed (o mientras carga), la Bandeja.
+  const enElFeed = () => {
+    const d = EXT.registro.get("cartas");
+    if (!d || typeof d.cuantas !== "function") return pendientes();
+    try { const n = d.cuantas(); return Number.isInteger(n) ? n : pendientes(); } catch (e) { console.error("bandeja: cuantas", e); return pendientes(); }
+  };
   function ponerTitulo() {
-    const n = pendientes();
-    document.title = n ? `(${n}) ${TITULO}` : TITULO;
+    const n = S.dentro ? enElFeed() : 0;
+    const titulo = n ? `(${n}) ${TITULO}` : TITULO;
+    if (document.title !== titulo) document.title = titulo;
+    // El número del icono de la app instalada (en Android el sistema enseña un punto con el aviso).
+    if (n === numeroIcono || !("setAppBadge" in navigator)) return;
+    numeroIcono = n;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
   }
+  // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); } });
   const primeraImagen = (qs) => {
     for (const q of qs || []) for (const o of (q && q.options) || []) if (o && /^[0-9a-f]{32}$/.test(String(o.imagen || ""))) return o.imagen;
     return null;
@@ -972,7 +997,7 @@
       return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
     if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando haya algo en el Feed" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
     b.addEventListener("click", async () => {
       b.disabled = true;
@@ -985,11 +1010,47 @@
     });
     return h("div", { class: "b-avisos-caja" }, b);
   }
+  // Chrome y Edge ofrecen instalar la app con este evento: se guarda para el botón «Instalar la app» de Ajustes.
+  let instalar = null;
+  const avisosCambio = () => window.dispatchEvent(new Event("sb-avisos"));
+  window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); instalar = ev; avisosCambio(); });
+  window.addEventListener("appinstalled", () => { instalar = null; avisosCambio(); });
+  function botonInstalar() {
+    if (!instalar || INSTALADA) return null;
+    const b = h("button", { class: "btn sm", type: "button" }, "Instalar la app");
+    b.addEventListener("click", async () => {
+      const ev = instalar;
+      instalar = null; // el navegador solo deja usarlo una vez
+      try { await ev.prompt(); await ev.userChoice; } catch (_) { /* nada */ }
+      avisosCambio();
+    });
+    return b;
+  }
+  function botonProbar() {
+    const b = h("button", { class: "btn sm", type: "button" }, "Enviar una prueba");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { const r = await api("/api/push/probar", { metodo: "POST" }); aviso(r.enviados ? "Prueba enviada" : "La prueba no ha llegado a ningún dispositivo"); }
+      catch (_) { aviso("No se pudo enviar la prueba"); }
+      b.disabled = false;
+    });
+    return b;
+  }
   // En Ajustes: con Feed, la vista Bandeja no existe. En un iPhone sin instalar no hay `Notification`: ahí sale cómo instalarla.
   if (NOTIF || (ES_IOS && !INSTALADA)) registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
-    const pintar = () => { const b = botonAvisos(); poner(donde, b ? h("section", { class: "aj-bloque", "aria-label": "Avisos" }, h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")), b) : null); };
+    const pintar = () => {
+      const activos = PUSH && S.push && permiso() === "granted";
+      const estado = activos ? "Este dispositivo te avisa cuando hay algo en el Feed, también con la app cerrada."
+        : NOTIF && permiso() === "denied" ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
+        : NOTIF ? "Te llega un aviso cuando hay algo en el Feed, también con la app cerrada." : null;
+      const botones = [activos ? botonProbar() : botonAvisos(), botonInstalar()].filter(Boolean);
+      poner(donde, h("section", { class: "aj-bloque aj-avisos", "aria-label": "Avisos" },
+        h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")),
+        estado ? h("p", { class: "hint" }, estado) : null,
+        botones.length ? h("div", { class: "aj-avisos-b" }, ...botones) : null));
+    };
     pintar();
-    window.addEventListener("sb-avisos", () => { if (donde.isConnected) pintar(); });
+    window.addEventListener("sb-avisos", pintar); // también con Ajustes cerrado: su nodo se guarda y no se vuelve a montar
   } });
 
   // --- Web Push ------------------------------------------------------------------
@@ -1043,13 +1104,14 @@
     }
     // Solo si quedó suscrito (sale el botón «Avisarme»); y sin pisar a quien ya está escribiendo.
     if (!S.push) return;
+    avisosCambio();
     if (escribiendo()) S.alSoltar.add(pintarBandeja);
     else pintarBandeja();
   }
-  // Con la pestaña oculta, tablero.js no sondea: si hay permiso, la bandeja se mira cada 30 s
+  // Con la pestaña oculta, tablero.js no sondea: la bandeja se mira cada 30 s para el «(2)» del título y los avisos
   // (el navegador puede espaciarlo hasta 1 min en segundo plano).
   RELOJ.cada("fondo", 30000, () => {
-    if (!S.dentro || permiso() !== "granted") return;
+    if (!S.dentro) return;
     cargarBandeja().then((c) => { if (c) repintarTablero(); }).catch(() => null);
   }, { oculta: true });
   const delFiltro = (lista) => lista.filter((it) => !S.filtro || it.scope === S.filtro);
@@ -2613,14 +2675,14 @@
     pintarBarra();
   }
 
-  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
-  const RECIENTES = 3;
-  // Por la última conversación de la persona; uno sin ninguna cuenta desde que se creó, así que el nuevo sale el primero.
-  function proyectosPorUso() {
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
+  const A_LA_VISTA = 3;
+  // A igual asignación (o sin ninguna), por la última conversación de la persona; uno sin ninguna cuenta desde que se creó.
+  function proyectosEnOrden() {
     const ultima = new Map();
     for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
     const uso = (s) => ultima.get(s.id) || s.creado || "";
-    return [...S.scopes].sort((a, b) => uso(b).localeCompare(uso(a)));
+    return [...S.scopes].sort((a, b) => (b.asignado || 0) - (a.asignado || 0) || uso(b).localeCompare(uso(a)));
   }
   // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
   // extensión (`hablarDe`), ni en el espacio de un plugin.
@@ -2664,10 +2726,10 @@
   }
 
   function barraProyectos(elegido) {
-    const orden = proyectosPorUso();
-    const aLaVista = orden.slice(0, RECIENTES);
+    const orden = proyectosEnOrden();
+    const aLaVista = orden.slice(0, A_LA_VISTA);
     // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
-    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(A_LA_VISTA - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
     const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
     const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
     caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
@@ -5658,6 +5720,7 @@
     nombreScope, colorScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
+    ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
     abrirSesion, hablarDeTarea, escribiendo, pendientes, enfocarTarjeta,
     // (id): lleva a una conversación recién creada, con la lista ya al día.
     abrirConversacion: async (id) => { await cargarSesiones().catch(() => null); abrirSesion(id); },
@@ -5689,6 +5752,7 @@
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
+    asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
     // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
     proyectosCambiados: ponerProyectos,

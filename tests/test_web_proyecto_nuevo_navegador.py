@@ -10,10 +10,11 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_proyecto_hablado import leido
+from test_proyecto_marca import marca_dicha, svg
 from test_web_bienvenida_navegador import _preparar
 from test_web_dictado_repaso_navegador import OidoConRepaso
 
-from bandeja import i18n, objetivos, proyecto_nuevo
+from bandeja import analisis, i18n, logo_dibujado, objetivos, proyecto_nuevo
 from bandeja.config import Config
 from bandeja.extensiones import registro_de
 from bandeja.proyecto_nuevo.hablado import Borrador
@@ -47,6 +48,10 @@ class Modelo(RunnerFalso):
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         await asyncio.sleep(1.2)
+        if sistema == logo_dibujado.SISTEMA_LOGO:
+            return svg("#f2ead8")
+        if sistema.startswith("Completas la marca"):
+            return marca_dicha()
         return self.respuestas.pop(0)
 
 
@@ -107,9 +112,13 @@ def test_de_la_pregunta_al_proyecto(
         "cabeElegir",
         "cabeHoja",
         "cabe2e",
+        "sinLogo",
+        "cabe4",
     ):
         assert res[clave], clave
     assert res["sinRed"][1] == "Taller Norte" and res["sinRed"][0]
+    assert res["boton2"] == ("Crear logo y marca" if es else "Create logo and brand")
+    assert res["boton4"] == ("Crear proyecto" if es else "Create project")
     assert res["nombre"] == nombre and res["muestras"] == 3
     assert ("supuesto" if es else "assumed") in res["pildoras"]
     assert res["pregunta1"].startswith("¿Qué quieres conseguir" if es else "What do you want")
@@ -129,7 +138,9 @@ def test_de_la_pregunta_al_proyecto(
     assert cfg.scopes[sid].repo.name == "mi-tienda"
     ficha = store.get("scopes", sid)
     assert ficha and ficha["data"]["origen"] == "empezado"
-    assert ficha["data"]["identidad"]["colores"] == COLORES
+    # Pasa a «ya empezado» con su carpeta: la marca parte de la que la carpeta ya tiene.
+    suyos = analisis.mirar(cfg.scopes[sid].repo).marca.colores
+    assert suyos and ficha["data"]["identidad"]["colores"][: len(suyos[:3])] == suyos[:3]
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
 
 
