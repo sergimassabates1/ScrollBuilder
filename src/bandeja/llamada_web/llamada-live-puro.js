@@ -404,10 +404,22 @@
   const MEDIO = { COLA_MS: 450 };
 
   /** Cómo se oye la llamada: "duplex" (micro siempre abierto, con cascos) o "medio" (micro cerrado mientras suena la IA).
-   *  `pref`: lo que la persona eligió, "cascos" o "altavoz". Sin elegir, dúplex también en el móvil («casi
-   *  siempre hablo contigo con auriculares» y pulsar «Hablar» para cortar a la IA le incomoda); el altavoz es opt-in. */
-  function modoAudio(pref) {
-    return pref === "altavoz" ? "medio" : "duplex";
+   *  `pref`: lo que la persona eligió, "cascos" o "altavoz". Sin elegir manda lo medido en esta llamada (`eco`, de
+   *  `detectarEco`): con cascos acaba en dúplex sin pulsar nada; por el altavoz, o mientras no se sabe, medio. */
+  function modoAudio(pref, eco) {
+    if (pref === "altavoz") return "medio";
+    return pref === "cascos" || eco === "limpio" ? "duplex" : "medio";
+  }
+
+  // ¿El micro oye el altavoz? Se mide con la IA sonando y el micro cerrado. En el móvil sin cascos la voz de la IA
+  // entraba al micro a 0,2-0,27 (la persona, a 0,01-0,04) y en dúplex la IA se cortaba a sí misma a los 0,4 s.
+  const DETECTAR = { ALTOS: 5, TROZOS: 37 }; // trozos de 40 ms: 0,2 s fuertes son eco; 1,5 s sin ellos, no lo hay
+  /** `{estado, veredicto}`: veredicto "eco", "limpio" o null (falta escuchar). Solo cuentan los trozos con la IA sonando. */
+  function detectarEco(estado, rms, suena) {
+    const e = estado || { trozos: 0, altos: 0 };
+    if (!suena) return { estado: e, veredicto: null };
+    const n = { trozos: e.trozos + 1, altos: e.altos + (rms >= ECO_CASCOS.UMBRAL ? 1 : 0) };
+    return { estado: n, veredicto: n.altos >= DETECTAR.ALTOS ? "eco" : n.trozos >= DETECTAR.TROZOS ? "limpio" : null };
   }
 
   /** La compuerta que toca: la de cascos salvo que la persona haya dicho que oye por el altavoz. */
@@ -507,7 +519,7 @@
     return "No he podido abrir el micrófono.";
   }
 
-const API = { errorMicro, quienEs, usuario, dichoReciente, otroModo, limitarPosicion, alVolver, bytesDeB64, b64DeBytes, pcm16LE, pcmAFloat32, mensajeDe, transcripcionesDe, audioDe, toolResponse, tituloDeSesion, sinCodigos, rmsPcm16, compuerta, ECO, ECO_CASCOS, configEco, MEDIO, modoAudio, puertaMedioDuplex, abrirMicroMedioDuplex, descartarAudio, textoModoAudio, VISTAS_FIJAS, vistaDestino, textoDeEncargo, encargoVacio, usoDeMetadata, sumaUso, totalUso, acumularUso, maxUso, agruparTranscripcion, cerrarTranscripcion, latencias, markdownJuez, mmss, hace, textoTranscripcion, nombreTranscripcion };
+const API = { errorMicro, quienEs, usuario, dichoReciente, otroModo, limitarPosicion, alVolver, bytesDeB64, b64DeBytes, pcm16LE, pcmAFloat32, mensajeDe, transcripcionesDe, audioDe, toolResponse, tituloDeSesion, sinCodigos, rmsPcm16, compuerta, ECO, ECO_CASCOS, configEco, MEDIO, modoAudio, detectarEco, puertaMedioDuplex, abrirMicroMedioDuplex, descartarAudio, textoModoAudio, VISTAS_FIJAS, vistaDestino, textoDeEncargo, encargoVacio, usoDeMetadata, sumaUso, totalUso, acumularUso, maxUso, agruparTranscripcion, cerrarTranscripcion, latencias, markdownJuez, mmss, hace, textoTranscripcion, nombreTranscripcion };
   root.SBLLLIVE_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

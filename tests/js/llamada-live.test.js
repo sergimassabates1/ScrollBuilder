@@ -237,11 +237,28 @@ test("markdownJuez pone el cambio de pantalla en la línea de tiempo", () => {
 
 // --- ABC-362: llamada sin auriculares (medio dúplex) ---------------------------------------------
 
-test("modoAudio: sin elegir, dúplex también en el móvil (ABC-370); solo «altavoz» cierra el micro mientras suena la IA", () => {
-  assert.equal(G.modoAudio(null), "duplex");
-  assert.equal(G.modoAudio("cascos"), "duplex");
-  assert.equal(G.modoAudio("altavoz"), "medio");
-  assert.equal(G.modoAudio("basura"), "duplex"); // un valor raro del almacenamiento no manda
+test("modoAudio: lo elegido manda; sin elegir, medio hasta medir que el micro no oye el altavoz (SB-695)", () => {
+  assert.equal(G.modoAudio("cascos", "eco"), "duplex");
+  assert.equal(G.modoAudio("altavoz", "limpio"), "medio");
+  assert.equal(G.modoAudio(null, "limpio"), "duplex");
+  assert.equal(G.modoAudio(null, "eco"), "medio");
+  assert.equal(G.modoAudio(null, null), "medio");
+  assert.equal(G.modoAudio("basura", null), "medio"); // un valor raro del almacenamiento no manda
+});
+
+const medir = (niveles, suena = true) => {
+  let e = null, v = null, i = 0;
+  for (; i < niveles.length && !v; i++) ({ estado: e, veredicto: v } = G.detectarEco(e, niveles[i], suena));
+  return [v, i];
+};
+
+test("detectarEco: el altavoz en el micro (niveles de la llamada del móvil) se ve en 0,2 s de voz de la IA", () => {
+  assert.deepEqual(medir([0.001, 0.002, 0.266, 0.212, 0.19, 0.07, 0.2, 0.2]), ["eco", 7]);
+});
+
+test("detectarEco: con cascos no hay eco tras 1,5 s, ni cuenta lo que se oye con la IA callada", () => {
+  assert.deepEqual(medir(Array(40).fill(0.012)), ["limpio", 37]);
+  assert.deepEqual(medir(Array(40).fill(0.3), false), [null, 40]);
 });
 
 test("compuerta de cascos (ABC-370): corta antes con voz de verdad, y el ruido y el eco de la IA no abren", () => {
