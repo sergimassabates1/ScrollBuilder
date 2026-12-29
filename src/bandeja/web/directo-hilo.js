@@ -8,7 +8,7 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  // De entrada, solo los dos que más gastan; los demás, tras «Ver los N proyectos».
+  // De entrada, solo los dos con más asignado (el servidor los da en orden); los demás, tras «Ver los N proyectos».
   const VISIBLES = 2;
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
@@ -40,7 +40,13 @@
     return r;
   }
 
-  const API = { enteros, escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
+  // `ps` en el orden de `ids`; los que no estaban, al final.
+  function enSuSitio(ps, ids) {
+    const sitio = (p) => { const i = ids.indexOf(p.id); return i < 0 ? ids.length : i; };
+    return [...ps].sort((a, b) => sitio(a) - sitio(b));
+  }
+
+  const API = { enSuSitio, enteros, escala, cifra, ancho, limiteDeX, limiteDeTecla, alTope };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) return;
 
@@ -203,6 +209,11 @@
     clearTimeout(S.espera[id]);
     S.espera[id] = setTimeout(() => guardar(id), 450);
   }
+  // Con un punto en la mano o enfocado, o un detalle abierto, las filas siguen donde estaban: mover un punto no se las lleva de debajo del dedo.
+  function quietas(d) {
+    const enUso = S.abierto || S.tareas || S.mano || (S.nodo && S.nodo.contains(document.activeElement) && document.activeElement.dataset.punto);
+    return enUso && hay() && Array.isArray(d.proyectos) ? { ...d, proyectos: enSuSitio(d.proyectos, S.d.proyectos.map((p) => p.id)) } : d;
+  }
   // Un solo envío a la vez: dos seguidos podrían acabar en otro orden y dejar guardado el primero.
   async function guardar(id) {
     S.sucios.add(id);
@@ -217,7 +228,7 @@
       S.vez++;
       try {
         const d = await api(`/api/directo/semana/${encodeURIComponent(k)}`, { metodo: "PUT", cuerpo: { limite: v } });
-        if (num(d.u) !== null) S.d = d;
+        if (num(d.u) !== null) S.d = quietas(d);
       } catch (e) { avisoBreve(`No se pudo guardar: ${e && e.message ? e.message : "sin conexión"}`); }
       S.vez++;
       S.enviando = null;
@@ -234,7 +245,7 @@
       const d = await api("/api/directo/semana").catch(() => null);
       S.pide = null;
       if (vez !== S.vez) return recargar(); // se guardó algo mientras: esto ya es viejo
-      if (d && d.calculando) { clearTimeout(S.reloj); S.reloj = setTimeout(recargar, 3000); } else if (d) S.d = d;
+      if (d && d.calculando) { clearTimeout(S.reloj); S.reloj = setTimeout(recargar, 3000); } else if (d) S.d = quietas(d);
       pintar();
     })());
   }

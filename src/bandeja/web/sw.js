@@ -32,9 +32,16 @@ async function cerrarAvisos(cierra) {
   for (const n of mudas) n.close();
 }
 
+// El número del icono de la app: cuántas cosas hay en el Feed (`n`). Donde no se puede (Android enseña un punto), nada.
+function ponerNumero(n) {
+  if (!Number.isInteger(n) || !self.navigator || !("setAppBadge" in self.navigator)) return Promise.resolve();
+  return (n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()).catch(() => undefined);
+}
+
 self.addEventListener("push", (ev) => {
   let d = {};
   try { d = ev.data ? ev.data.json() : {}; } catch (_) { d = { title: "Scroll Builder", body: ev.data ? ev.data.text() : "" }; }
+  ev.waitUntil(ponerNumero(d.n));
   if (Array.isArray(d.cierra)) { ev.waitUntil(cerrarAvisos(d.cierra)); return; }
   // iOS exige enseñar siempre una notificación por cada push (si no, retira la suscripción).
   ev.waitUntil(self.registration.showNotification(String(d.title || "Scroll Builder"), {
