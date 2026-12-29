@@ -41,6 +41,32 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     return { abierto: true, cuenta: el.querySelector(".vis-cuenta").textContent, zoom: m ? Number(m[1]) : 1, limpio: el.classList.contains("limpio"), fondo: Number(el.querySelector(".vis-full-fondo").style.opacity || 1) };
   });
   const out = {};
+  // Una captura del tamaño del móvil lo ocupa entero; los botones flotan encima, se van solos y vuelven al tocar.
+  await p.route(/\/api\/visuales\/d{32}$/, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1688"><rect width="780" height="1688" fill="#fff"/><rect x="40" y="40" width="700" height="90" fill="#5e6ad2"/></svg>' }));
+  await p.evaluate(() => window.SBV.abrir({ id: "d".repeat(32), clase: "imagen", titulo: "Pantalla del móvil", nota: "Fíjate en la cabecera", origen: "captura" }));
+  await dormir(500);
+  const flotan = () => p.evaluate(() => {
+    const el = document.querySelector(".vis-full"), r = el.querySelector(".vis-diapo img").getBoundingClientRect();
+    return { imagen: [r.x, r.y, r.width, r.height].map(Math.round), limpio: el.classList.contains("limpio"), opacidad: Number(getComputedStyle(el.querySelector(".vis-full-cab")).opacity), detalles: !el.querySelector(".vis-full-info").hidden };
+  });
+  out.alAbrir = await flotan();
+  await p.screenshot({ path: `${carpeta}/visor-entero.png` });
+  await dormir(2700);
+  out.solos = await flotan();
+  await p.screenshot({ path: `${carpeta}/visor-solo-imagen.png` });
+  await toque(195, 420); await dormir(600);
+  out.alTocar = await flotan();
+  await p.tap(".vis-mas"); await dormir(200);
+  out.detalles = { ...(await flotan()), texto: await p.locator(".vis-full-info").innerText() };
+  await p.screenshot({ path: `${carpeta}/visor-detalles.png` });
+  await toque(195, 700); await dormir(600);
+  out.detallesFuera = await flotan(); // tocar fuera solo cierra los detalles
+  await p.tap(".vis-mas"); await dormir(200);
+  await p.goBack(); await dormir(400);
+  out.atrasDetalles = await flotan(); // atrás, igual
+  await p.tap(".vis-cerrar"); await dormir(300);
+  out.cerradoConX = await p.evaluate(() => !document.querySelector(".vis-full"));
+
   await abrir();
   await dormir(500);
   await p.screenshot({ path: `${carpeta}/visor-abierto.png` });
@@ -62,11 +88,6 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await toque(195, 420); await dormir(80); await toque(195, 420);
   await dormir(500);
 
-  await toque(195, 420); // un toque: solo la imagen
-  await dormir(600);
-  out.unToque = await estado();
-  await toque(195, 420);
-  await dormir(600);
 
   await arrastrar([[320, 420]], [[80, 425]]); // a la siguiente
   await dormir(500);
@@ -105,7 +126,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     window.SBV.abrir(lista[0], { lista });
   });
   await dormir(500);
-  await toque(195, 420); await dormir(600);
+  await toque(195, 420); await dormir(600); // esconde los botones
+  out.unToque = await estado();
   await arrastrar([[320, 420]], [[80, 425]]); await dormir(600);
   out.html = await p.evaluate(() => ({ limpio: document.querySelector(".vis-full").classList.contains("limpio"), clase: document.querySelector(".vis-full-cuerpo").dataset.clase }));
   await p.click(".vis-cerrar");
@@ -124,6 +146,59 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".vis-cerrar");
   await dormir(400);
   out.htmlCerrado = await p.evaluate(() => !document.querySelector(".vis-full"));
+
+  // En el ordenador: clic en la imagen amplía, clic fuera cierra, y el doble clic que la abre no la cierra.
+  const pc = await (await b.newContext({ viewport: { width: 1280, height: 800 }, storageState: await ctx.storageState() })).newPage();
+  pc.on("pageerror", (e) => errores.push(e.message));
+  await pc.goto(base);
+  await pc.waitForFunction(() => window.SBV && window.SBZ && document.documentElement.hasAttribute("data-sb-listo"), null, { timeout: 15000 });
+  await pc.route(/\/api\/visuales\/d{32}$/, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1688"><rect width="780" height="1688" fill="#fff"/><rect x="40" y="40" width="700" height="90" fill="#5e6ad2"/></svg>' }));
+  const enPc = (extra) => pc.evaluate((x) => {
+    const v = { id: "d".repeat(32), clase: "imagen", titulo: "Pantalla del móvil", ...x };
+    window.SBV.abrir(v, { lista: [v, { ...v }] });
+  }, extra || {});
+  const abiertoPc = () => pc.evaluate(() => !!document.querySelector(".vis-full"));
+  await enPc();
+  await pc.mouse.click(200, 400); await dormir(300);
+  out.pcDobleClic = await abiertoPc();
+  await dormir(300);
+  await pc.screenshot({ path: `${carpeta}/visor-pc.png` });
+  out.pcFotoSola = await pc.evaluate(() => document.querySelector(".vis-mas").hidden);
+  await pc.mouse.click(640, 400); await dormir(400);
+  out.pcZoom = await pc.evaluate(() => /scale\(2\.5\)/.test(document.querySelector(".vis-diapo img").style.transform));
+  await pc.mouse.click(640, 400); await dormir(400);
+  await dormir(2700);
+  out.pcQuieto = await pc.evaluate(() => document.querySelector(".vis-full").classList.contains("limpio"));
+  await pc.mouse.move(300, 300); await dormir(100);
+  out.pcMueve = await pc.evaluate(() => document.querySelector(".vis-full").classList.contains("limpio"));
+  // Un doble clic fuera: cierra, y el segundo clic no llega a lo de debajo.
+  await pc.evaluate(() => { window.debajo = 0; document.addEventListener("click", (ev) => { if (!ev.target.closest(".vis-full")) window.debajo++; }, true); });
+  await pc.mouse.click(200, 400); await dormir(200); await pc.mouse.click(200, 400); await dormir(500);
+  out.pcFuera = await abiertoPc();
+  out.pcDebajo = await pc.evaluate(() => window.debajo);
+  out.pcHistorial = await pc.evaluate(() => (history.state && history.state.sbVisual) || null);
+  await enPc({ origen: "captura" }); await dormir(500);
+  await pc.keyboard.press("Tab"); await dormir(2800);
+  out.pcTeclado = await pc.evaluate(() => document.querySelector(".vis-full").classList.contains("limpio"));
+  await pc.click(".vis-mas");
+  await pc.keyboard.press("Escape"); await dormir(100);
+  out.pcEscapeDetalles = [await abiertoPc(), await pc.evaluate(() => document.querySelector(".vis-full-info").hidden)];
+  await pc.keyboard.press("Escape"); await dormir(300);
+  out.pcEscape = await abiertoPc();
+
+  // Un voto que no se guarda abre los detalles, donde sale el aviso.
+  await pc.evaluate(() => {
+    const { h } = window.SBN;
+    window.SBN.valorador = () => {
+      const fallo = h("span", { class: "val-fallo" }, "No se guardó."), si = h("button", { class: "val-voto", type: "button" }, "+");
+      fallo.hidden = true;
+      si.addEventListener("click", () => setTimeout(() => { fallo.hidden = false; }, 50));
+      return { sello: h("div", {}, si), lineas: h("div", {}, fallo), tira: h("div", { class: "val-tira", hidden: true }) };
+    };
+  });
+  await enPc(); await dormir(500);
+  await pc.click(".vis-votos .val-voto"); await dormir(300);
+  out.pcVotoFalla = await pc.locator(".vis-full-info .val-fallo").isVisible();
 
   out.errores = errores;
   console.log(JSON.stringify(out));

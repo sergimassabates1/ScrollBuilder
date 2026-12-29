@@ -1,0 +1,296 @@
+// Crear un proyecto hablando: la pregunta, lo que sale de lo contado, corregir, recargar, fallos y «Crear proyecto».
+// Uso: node proyecto_nuevo_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
+
+(async () => {
+  const voz = modo === "dictado"; // con un micro de mentira
+  const b = await chromium.launch(voz ? { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } : {});
+  const movil = Number(ancho) < 761;
+  const alto = { 390: 844, 375: 667 }[ancho] || 800;
+  const contexto = await b.newContext({ viewport: { width: Number(ancho), height: alto }, hasTouch: movil, isMobile: movil, colorScheme: tema, permissions: voz ? ["microphone"] : [] });
+  const p = await contexto.newPage();
+  p.setDefaultTimeout(15000);
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(e.message));
+  const out = { errores };
+  const es = idioma === "es";
+  const foto = async (n) => { await p.waitForTimeout(350); await p.screenshot({ path: `${carpeta}/proyecto-nuevo-${ancho}-${tema}-${idioma}-${n}.png` }); };
+  // Cabe sin desplazarse y lo que se pulsa está dentro de la ventana.
+  const cabe = (sel) => p.evaluate((s) => {
+    const c = document.querySelector(".pn-cuerpo"), x = document.querySelector(s).getBoundingClientRect();
+    return c.scrollHeight <= c.clientHeight + 1 && x.top >= 0 && x.left >= 0 && x.bottom <= innerHeight && x.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+  }, sel);
+  // Lo que se pulsa y no llega a 44 px de alto o de ancho (los selectores van sobre su píldora).
+  const pequenos = () => p.evaluate(() => [...document.querySelectorAll(".pn button, .pn label.chip, .pn label.pn-muestra")]
+    .map((n) => [n.className, n.getBoundingClientRect()]).filter(([, r]) => r.width && (r.width < 43.5 || r.height < 43.5))
+    .map(([c, r]) => `${c} ${Math.round(r.width)}x${Math.round(r.height)}`));
+  const enviar = async (texto) => { await p.fill(".pn-texto", texto); await p.click(".pn-enviar"); };
+  const boton = (sel, t) => p.locator(sel, { hasText: t });
+
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
+  await p.waitForSelector("html[data-sb-listo]");
+  await p.evaluate(() => document.fonts.ready);
+
+  // Se entra desde el «+» de la barra de proyectos de una conversación nueva.
+  await p.locator('[data-view="chat"]:visible').first().click();
+  if (!movil) await p.mouse.move(900, 500);
+  await p.locator("button:visible", { hasText: es ? /^Nueva( conversación)?$/ : /^New( conversation)?$/ }).first().click();
+  await p.click(".c-proy-nuevo");
+  await p.waitForSelector(".pn-pregunta");
+  await p.waitForSelector(".pn-texto");
+  if (voz) {
+    const micro = () => p.locator(".pn-caja .voz-btn").evaluate((n) => getComputedStyle(n).backgroundColor);
+    const enviarVisible = () => p.locator(".pn-enviar").isVisible();
+    const reposo = () => p.waitForSelector('.pn-caja .voz-caja[data-voz="reposo"]');
+    const oir = (trozo) => p.waitForFunction((t) => document.querySelector(".pn-texto").value.includes(t), trozo);
+    out.acento = await p.evaluate(() => { const i = document.createElement("i"); i.style.color = "var(--accent)"; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+    await p.mouse.move(5, 300);
+    out.sinTexto = { micro: await micro(), enviar: await enviarVisible() };
+    await p.click(".pn-caja .voz-btn");
+    await oir("Hola, equipo.");
+    await p.click(".pn-caja .voz-btn");
+    await reposo();
+    await p.mouse.move(5, 300);
+    await p.waitForTimeout(400);
+    out.dictado = await p.inputValue(".pn-texto");
+    out.conTexto = { micro: await micro(), enviar: await enviarVisible() };
+    await p.click(".pn-enviar");
+    await p.waitForSelector(".pn-nombre");
+    await p.mouse.move(5, 300);
+    await p.waitForTimeout(400);
+    out.paso2Micro = await micro();
+    await p.click(".pn-caja .voz-btn");
+    await oir("ola equipo");
+    await p.click(".pn-caja .voz-btn");
+    await reposo();
+    out.paso2Dictado = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "tope") { // más objetivos de los que caben: se dice
+    await enviar("Faro, un boletín con muchas metas");
+    await p.waitForSelector(".pn-no-caben");
+    out.dicho = await p.locator(".pn-no-caben").innerText();
+    await p.locator(".pn-no-caben").scrollIntoViewIfNeeded();
+    // Con un nombre corto, dónde se guarda cabe en una línea.
+    out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => new Set([...n.children].map((c) => Math.round(c.getBoundingClientRect().top))).size === 1 && n.getBoundingClientRect().height <= 46);
+    await foto("2h-no-caben");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "vuelo") { // renombrar y pulsar «Crear» antes de que el cambio llegue
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.route("**/api/proyecto-nuevo/cambiar", async (r) => { await new Promise((ok) => setTimeout(ok, 900)); await r.continue(); });
+    await p.click(".pn-nombre");
+    await p.fill("input.pn-editar", "Marea");
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: /Marea|Faro/ }).waitFor();
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "perdida" || modo === "perdida-recarga") { // «Crear» se hace, pero la respuesta no llega
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn-error");
+    out.dicho = await p.locator(".pn-error").innerText();
+    if (modo === "perdida") await p.click(".pn-crear"); else await p.reload();
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Faro" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "pendiente") { // escrito sin enviar, y Claude que no contesta
+    await enviar("Faro, un boletín");
+    await p.waitForSelector(".pn-nombre");
+    await p.fill(".pn-texto", "y mil suscriptores");
+    await p.click(".pn-crear"); // primero se envía
+    await p.waitForSelector(".pn-fallo");
+    out.antes = { creado: !(await p.locator(".pn").count()), dicho: await p.locator(".pn-dicho").innerText(), caja: await p.inputValue(".pn-texto") };
+    out.cabe = await cabe('[data-f="reintentar"]');
+    out.crear = await p.locator('[data-f="crear"]').count();
+    await foto("2g-sin-leer");
+    await p.click('[data-f="sin"]');
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Faro" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await p.click(".c-proy-nuevo");
+    await p.waitForSelector(".pn-texto");
+    out.siguiente = await p.inputValue(".pn-texto");
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  if (modo === "medias") { // se crea el proyecto y falla algo de lo de después
+    await enviar("Taller Norte, bicis");
+    await p.waitForSelector(".pn-nombre");
+    await p.click(".pn-crear");
+    await p.waitForSelector(".pn-sin-guardar");
+    out.dicho = await p.locator(".pn-dentro").innerText();
+    out.cabe = await cabe(".pn-crear");
+    await foto("2f-a-medias");
+    await p.click('[data-f="completar"]'); // sigue roto: se dice y no se pierde
+    await p.waitForSelector(".pn-nota");
+    out.sigue = await p.locator(".pn-dentro").innerText();
+    await p.reload(); // y sigue ahí al recargar
+    await p.waitForSelector(".pn-sin-guardar");
+    await p.click('[data-f="completar"]');
+    await p.waitForSelector(".pn", { state: "detached" });
+    await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);
+    out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
+  out.paso1 = await p.locator(".pn-dentro").innerText();
+  out.botones1 = await p.locator(".pn-cuerpo button").count();
+  out.cabe1 = await cabe(".pn-caja");
+  await foto("1-pregunta");
+
+  // Sin conexión, lo escrito sigue ahí.
+  await contexto.setOffline(true);
+  await enviar("Taller Norte");
+  await p.waitForSelector(".pn-error");
+  out.sinRed = [await p.locator(".pn-error").innerText(), await p.inputValue(".pn-texto")];
+  await contexto.setOffline(false);
+
+  await enviar(es ? "Quiero montar Taller Norte, bicis hechas a mano en el barrio" : "I want to start North Workshop, handmade bikes for the neighbourhood");
+  await p.waitForSelector(".pn-estado");
+  out.esperando = await p.locator(".pn-estado").innerText();
+  await foto("1b-esperando");
+  await p.waitForSelector(".pn-nombre");
+  await p.waitForSelector(".pn-siguiente");
+  out.nombre = await p.locator(".pn-nombre").innerText();
+  out.muestras = await p.locator(".pn-muestra").count();
+  out.pildoras = await p.locator(".pn-dentro>.pn-pildoras").first().innerText();
+  out.pregunta1 = await p.locator(".pn-siguiente").innerText();
+  out.movimiento = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
+  out.cabe2 = await cabe(".pn-crear");
+  out.destino = await p.locator(".pn-carpeta").textContent();
+  out.destinoLinea = await p.locator(".pn-carpeta").evaluate((n) => [...n.children].every((c) => c.getClientRects().length === 1) && n.getBoundingClientRect().height <= 46);
+  await foto("2-marca");
+
+  // Con «menos movimiento», nada se anima.
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  out.quieto = await p.locator(".pn-muestra").first().evaluate((n) => getComputedStyle(n).animationName);
+
+  await enviar(es ? "vender veinte bicis al mes y tener web" : "sell twenty bikes a month and have a website");
+  await p.waitForSelector(".pn-mas");
+  await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
+  out.pregunta2 = await p.locator(".pn-siguiente").innerText();
+  out.cabe2b = await cabe(".pn-crear");
+  out.pequenos = await pequenos();
+  out.lineas = await p.locator(".pn-p-objetivo .pn-t").first().evaluate((n) => [Math.round(n.clientHeight / parseFloat(getComputedStyle(n).lineHeight)), n.scrollHeight > n.clientHeight + 1]);
+  await foto("2b-objetivos");
+  // Con tres largos: dos a la vista, «1 más» abre el resto y el botón principal no se va.
+  out.vistos = [await p.locator(".pn-p-objetivo").count(), await p.locator(".pn-mas").innerText()];
+  await p.click(".pn-mas");
+  await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 3);
+  out.botonConTodos = await p.locator(".pn-crear").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  // Las opciones de la pregunta quedan a la vista, enteras.
+  out.opciones = await p.evaluate(() => {
+    const c = document.querySelector(".pn-cuerpo").getBoundingClientRect();
+    const o = [...document.querySelectorAll(".pn-opciones button")].map((n) => n.getBoundingClientRect());
+    return [o.length, o.every((r) => r.top >= c.top - 1 && r.bottom <= c.bottom + 1)];
+  });
+  await foto("2b-todos");
+  await p.locator(".pn-quitable:has(.pn-p-objetivo) .pn-quitar").nth(2).click(); // los que la persona deja
+  await p.waitForFunction(() => document.querySelectorAll(".pn-p-objetivo").length === 2);
+  await p.locator(".pn-quitable:has(.pn-p-objetivo) .pn-quitar").nth(1).click();
+  await p.waitForFunction(() => document.querySelectorAll(".pn-quitable").length === 1);
+  await boton(".pn-opciones button", es ? "Empresa" : "Company").click();
+  await p.waitForSelector(".pn-siguiente", { state: "detached" }).catch(() => null);
+  out.tipo = await p.locator('[data-f="tipo"]').innerText();
+
+  // Unir a otro proyecto, a mano.
+  await p.selectOption(".pn-unir select", { label: "Tienda" });
+  await p.waitForSelector(".pn-unir", { state: "detached" });
+  out.unido = await p.locator(".pn-dentro").innerText();
+  out.centrado = await p.locator(".pn-quitable:has(span.pn-p-texto)").evaluate((n) => {
+    const r = document.createRange(); r.selectNodeContents(n.querySelector("span.pn-p-texto"));
+    const t = r.getBoundingClientRect(), x = n.getBoundingClientRect();
+    return Math.abs((t.top + t.bottom) / 2 - (x.top + x.bottom) / 2);
+  });
+  out.cabeUnido = await cabe(".pn-crear");
+  await foto("2b-unido");
+
+  // Con el teclado: el nombre se cambia sin ratón y Escape deja de editar sin cerrar.
+  await p.focus('[data-f="nombre-0"]');
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar:focus");
+  await p.keyboard.press("Escape");
+  out.sigueAbierta = await p.locator(".pn").count();
+  await p.focus('[data-f="nombre-0"]');
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar:focus");
+  await p.keyboard.type(es ? "Taller Sur" : "South Workshop");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("input.pn-editar", { state: "detached" });
+  await p.waitForFunction(() => /Sur|South/.test(document.querySelector(".pn-nombre").textContent));
+  await p.focus('[data-f="origen"]');
+  await p.keyboard.press("Tab");
+  out.foco = await p.evaluate(() => !!document.activeElement.closest(".pn"));
+
+  // Recargar no pierde nada y vuelve a la misma pantalla.
+  await p.reload();
+  await p.waitForSelector(".pn-nombre");
+  out.recargado = [await p.locator(".pn-nombre").innerText(), await p.locator('[data-f="tipo"]').innerText(), await p.locator(".pn-quitable").count()];
+
+  // Un fallo de Claude se dice y se reintenta.
+  await enviar(es ? "y que se pueda reservar" : "and people can book");
+  await p.waitForSelector(".pn-fallo");
+  out.fallo = await p.locator(".pn-fallo p:not(.pn-dicho)").innerText();
+  out.cabeFallo = await cabe(".pn-crear");
+  await foto("2c-fallo");
+  await p.click('[data-f="reintentar"]');
+  await p.waitForSelector(".pn-fallo", { state: "detached" });
+  await p.waitForSelector(".pn-estado", { state: "detached" });
+
+  // Ya empezado: hay que elegir su carpeta antes de crear.
+  await p.click('[data-f="origen"]');
+  await p.waitForSelector(".pn-elegir");
+  out.sinCarpeta = await p.locator(".pn-crear").isDisabled();
+  out.cabeElegir = await cabe(".pn-crear");
+  await p.click(".pn-elegir");
+  await p.waitForSelector(".pn-carpetas");
+  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  await foto("2d-carpetas");
+  await p.click(`.pn-carpetas button[aria-label="${es ? "Ver dentro de" : "Look inside"} proyectos"]`);
+  await boton(".pn-carpetas .bv-proyecto", "mi-tienda").click();
+  await p.waitForSelector(".pn-hoja", { state: "detached" });
+  out.carpeta = await p.locator(".pn-carpeta").innerText();
+  out.cabe2e = await cabe(".pn-crear");
+  out.pequenos.push(...(await pequenos()));
+  await foto("2e-empezado");
+  const nombreFinal = await p.locator(".pn-nombre").innerText();
+
+  await p.click(".pn-crear");
+  await p.waitForSelector(".pn", { state: "detached" });
+  await p.waitForFunction((n) => [...document.querySelectorAll('.c-empresas .chip[aria-pressed="true"]')].some((c) => c.textContent === n), nombreFinal).catch(() => null);
+  out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
+  out.inerte = await p.evaluate(() => document.getElementById("root").inert);
+  await foto("3-conversacion");
+
+  // Otro, y descartarlo pide confirmación.
+  await p.click(".c-proy-nuevo");
+  await p.waitForSelector(".pn-pregunta");
+  out.limpio = await p.locator(".pn-descartar").isHidden();
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(".pn", { state: "detached" });
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
