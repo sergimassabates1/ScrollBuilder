@@ -1,4 +1,4 @@
-"""El editor del Feed: apagado no llama; encendido la pregunta llega reescrita; lo inválido no."""
+"""El editor del Feed: la pregunta llega reescrita, también donde estaba apagado; lo inválido no."""
 
 import asyncio
 import json
@@ -108,12 +108,9 @@ def _api(store: Store, tmp_path: Path) -> TestClient:
     return c
 
 
-def test_api_apagado_de_serie_y_mal_planteada(store: Store, tmp_path: Path) -> None:
+def test_mal_planteada_sin_interruptor(store: Store, tmp_path: Path) -> None:
     c = _api(store, tmp_path)
-    assert c.get("/api/editor").json() == {"activo": False, "version": 0}
-    assert c.post("/api/editor/mal", json={"key": "c:toolu_1"}).status_code >= 400
-    r = c.put("/api/editor", json={"if_version": 0, "activo": True})
-    assert r.json() == {"activo": True, "version": 1}
+    assert c.get("/api/editor").status_code == 404
     red = {"titulo": "t", "subtitulo": "", "pasos": []}
     store.set("redacciones", "a", {"key": "c:toolu_1", "t": 1.0, "redaccion": red}, None)
     assert c.post("/api/editor/mal", json={"key": "c:toolu_1"}).status_code == 200
@@ -121,19 +118,14 @@ def test_api_apagado_de_serie_y_mal_planteada(store: Store, tmp_path: Path) -> N
     assert [d["data"]["veces"] for d in quejas] == [1]
 
 
-def test_apagado_no_llama(store: Store, argv_log: Path) -> None:
-    antes, _ = _dos_vistas(store)
-    assert len(antes["preguntas_chat"]) == 1 and "editor" not in antes
-    assert "redaccion" not in antes["preguntas_chat"][0]
-    assert not argv_log.exists()
-
-
-def test_encendido_llega_reescrita_con_una_sola_llamada(
-    store: Store, argv_log: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("guardado", [None, {"activo": False}], ids=["nueva", "la_tenia_apagada"])
+def test_llega_reescrita_con_una_sola_llamada(
+    store: Store, argv_log: Path, monkeypatch: pytest.MonkeyPatch, guardado: dict[str, Any] | None
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_RESULTADO", json.dumps(BUENA))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-no")
-    store.set("config", "editor", {"activo": True}, None)
+    if guardado:
+        store.set("config", "editor", guardado, None)
     antes, despues = _dos_vistas(store)
     assert antes["preguntas_chat"] == [] and antes["editor"] == {"redactando": 1}
     (carta,) = despues["preguntas_chat"]
@@ -150,7 +142,6 @@ def test_salida_invalida_deja_la_original(
     store: Store, argv_log: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_RESULTADO", "no es un JSON")
-    store.set("config", "editor", {"activo": True}, None)
     _, despues = _dos_vistas(store)
     assert "redaccion" not in despues["preguntas_chat"][0]
     assert len(argv_log.read_text().splitlines()) == 1  # no se reintenta

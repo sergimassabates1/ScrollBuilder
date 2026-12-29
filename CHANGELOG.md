@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Las cartas se redactan mejor siempre.** Claude reescribe cada pregunta antes de enseñártela (título claro, el porqué y opciones que se entienden) y frena la que ya te espera dicha con otras palabras. El interruptor «Redactar mejor las cartas» desaparece de Ajustes. **Al actualizar:** queda encendido aunque lo tuvieras apagado, y usa tu suscripción (una o dos llamadas cortas a un modelo ligero por pregunta; la redacción, como mucho 30 por hora).
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
