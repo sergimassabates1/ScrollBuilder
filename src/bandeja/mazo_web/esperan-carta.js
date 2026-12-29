@@ -52,7 +52,7 @@
       carta: (it) => (Array.isArray(it.tareas)
         ? { titulo: /*tr*/`${it.tareas.length} cosas más te esperan en ${it.proyecto}`, texto: "Toca una para hacerla o dársela a Claude.", detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null }
         : { titulo: it.title, texto: it.texto || "", detalle: it.detalle ? [it.detalle] : [], medios: [], pasos: [], cifras: it.bloquea ? [{ k: "Desbloquea", v: String(it.bloquea) }] : [], sesion: null, tarea: it.id }),
-      respuestasDe: (c) => (juntas(c) ? [] : [{ id: "hecho", label: "Hecho", primaria: true }, ...(c.dato.claude ? [{ id: "claude", label: "Que lo haga Claude" }] : [])]),
+      respuestasDe: (c) => (juntas(c) ? [] : [{ id: "hecho", label: "Hecho", primaria: true }, ...(c.dato.claude && window.SBN.tareasDeClaude() ? [{ id: "claude", label: "Que lo haga Claude" }] : [])]),
       ui: {
         sinComentar: true,
         detalleTrasBoton: true,

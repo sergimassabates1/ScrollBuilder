@@ -42,6 +42,16 @@ def _corto(texto: str, tope: int) -> str:
     return texto if len(texto) <= tope else texto[: tope - 1].rsplit(" ", 1)[0] + "…"
 
 
+def _se_ve_entera(t: dict[str, Any]) -> bool:
+    """Si la carta enseña todo lo que Claude recibiría: sin encargo aparte (`prompt`), sin cortar la
+    descripción y sin perder ningún enlace. Si no, antes de dársela hay que abrir la tarea."""
+    desc = str(t.get("desc") or "")
+    entero = _plano(desc)
+    if t.get("prompt") or len(entero) > DETALLE_MAX or "](" in desc:
+        return False
+    return all(u in entero for u in re.findall(r"https?://[^\s)\]>]+", desc))
+
+
 def _vence_pronto(t: dict[str, Any], ahora: datetime) -> bool:
     due = str(t.get("due") or "")[:10]
     return bool(due) and due <= (ahora + PRONTO).date().isoformat()
@@ -130,7 +140,7 @@ def _suelta(store: Store, cfg: Config, fila: dict[str, Any], doc: Any) -> dict[s
         "due": str(t["due"]) if t.get("due") else None,
         "bloquea": fila["bloquea"],
         "version": doc["version"],
-        "claude": automaticas.puede_darse(store, cfg, t),
+        "claude": _se_ve_entera(t) and automaticas.puede_darse(store, cfg, t),
     }
 
 

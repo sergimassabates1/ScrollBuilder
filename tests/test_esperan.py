@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from bandeja import automaticas, bandeja, esperan
 from bandeja.config import Config
 from bandeja.store import Store
@@ -81,6 +83,24 @@ def test_un_proyecto_fuera_del_foco_cuenta_si_claude_trabaja_en_el(tmp_path: Pat
         conocidos=cfg.scopes,
     )
     assert [c["id"] for c in esperan.tarjetas(store, cfg, None, AHORA)] == ["B-1"]
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        {"prompt": "Haz además esto otro."},
+        {"desc": "palabra " * 300},
+        {"desc": "Mira [la guía](https://ejemplo.example/guia)."},
+        {"desc": "Abre https://ejemplo.example/pagina#paso-2 y sigue."},
+    ],
+)
+def test_no_se_ofrece_a_claude_lo_que_la_carta_no_ensena_entero(
+    tmp_path: Path, datos: dict[str, str]
+) -> None:
+    store, cfg = _mundo(tmp_path)
+    _tarea(store, "T-1", **datos)
+    [carta] = esperan.tarjetas(store, cfg, None, AHORA)
+    assert carta["claude"] is False
 
 
 def test_apartada_no_vuelve_hasta_su_hora(tmp_path: Path) -> None:

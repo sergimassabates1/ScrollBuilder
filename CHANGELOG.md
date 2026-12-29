@@ -6,7 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **En el Feed sale lo que solo puedes hacer tú.** Cada tarea tuya que frena a Claude o vence pronto tiene su carta, con «Hecho» y «Que lo haga Claude»; las demás van juntas, una carta por proyecto, y se abren de una en una.
-- **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y ya no tiene ninguna conversación abierta desde la que la escribió, se puede coger a los 30 minutos.
+- **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y en ese proyecto no hay ningún trabajo en marcha desde antes de la nota, se puede coger a los 30 minutos.
 - **«En directo» ya no se queda con cifras viejas** si una petición se cuelga (móvil dormido o cambio de red): a los 20 segundos se abandona y se vuelve a pedir.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.

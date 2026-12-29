@@ -1,7 +1,7 @@
 // Lo que espera algo de la persona, en el Feed: la carta de una tarea (se hace o se le da a Claude) y la que junta el resto
 // (se despliega y abre una). Uso: node esperan_navegador.js <playwright> <url> <capturas> <idioma> <ancho>.
 const { chromium } = require(process.argv[2]);
-const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
+const [base, carpeta, idioma, ancho, lanzador] = process.argv.slice(3, 8);
 
 (async () => {
   const b = await chromium.launch();
@@ -20,6 +20,10 @@ const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
   const post = (id) => p.locator(`.cj-post[data-tipo="espera"][data-key^="y:${id}@"]`);
   const juntas = p.locator('.cj-post[data-key="y:resto-demo"]');
   await post("D-1").waitFor();
+  if (lanzador === "ajeno") { // las tareas las lanza una extensión: no hay a quién dárselas desde aquí
+    console.log(JSON.stringify({ errores, hecho: await post("D-1").locator('[data-resp="hecho"]').count(), claude: await p.locator('[data-resp="claude"]').count() }));
+    return b.close();
+  }
   await p.waitForTimeout(800); // el ajuste de alturas de los posts
   const posts = await p.locator('.cj-post[data-tipo="espera"]').count();
   const foto = async (nodo, n) => { await nodo.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/esperan-${n}-${idioma}-${ancho}.png` }); };

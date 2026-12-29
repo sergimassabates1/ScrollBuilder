@@ -273,12 +273,15 @@ def _ventana(task: Mapping[str, Any], ahora: datetime) -> timedelta | None:
     return timedelta(minutes=TRASPASO_MIN) if _traspaso_explicito(task, ahora) else None
 
 
-def libre_desde(task: Mapping[str, Any], ahora: datetime) -> datetime | None:
-    """Cuándo deja de contar como reciente la última acción de la tarea."""
+def libre_desde(
+    task: Mapping[str, Any], ahora: datetime, ventana: timedelta | None = None
+) -> datetime | None:
+    """Cuándo deja de contar como reciente la última acción de la tarea (`ventana`, si ya se
+    sabe cuánto cuenta)."""
     ultima = _ultima_marca(task)
     if ultima is None:
         return None
-    return ultima + (_ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
+    return ultima + (ventana or _ventana(task, ahora) or timedelta(hours=ACTIVIDAD_HORAS))
 
 
 def _actor_ajeno(

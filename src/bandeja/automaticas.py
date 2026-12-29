@@ -628,36 +628,37 @@ class _Foto:
         return leer(self.store).tope_tarea
 
     @cached_property
-    def en_conversacion(self) -> dict[tuple[str, str], datetime]:
-        """(proyecto, rol) → desde cuándo existe la más antigua de sus conversaciones que tiene
-        algo corriendo ahora mismo."""
-        out: dict[tuple[str, str], datetime] = {}
+    def en_conversacion(self) -> dict[str, datetime]:
+        """Proyecto → desde cuándo existe la más antigua de sus conversaciones que tiene algo
+        corriendo ahora mismo, sea del rol que sea."""
+        out: dict[str, datetime] = {}
         for run in self.store.list_in("runs", "status", list(ciclo.VIVOS), sin=("steps",)):
             s = self.sesiones.get(str(run["data"].get("session"))) or {}
-            clave = (str(s.get("scope")), str(s.get("owner")))
-            if desde := instante_o_none(s.get("createdAt")):
-                out[clave] = min(desde, out.get(clave, desde))
+            scope = str(s.get("scope"))
+            # sin fecha legible no se sabe desde cuándo: cuenta como anterior a cualquier nota
+            desde = instante_o_none(s.get("createdAt")) or datetime.min.replace(tzinfo=UTC)
+            out[scope] = min(desde, out.get(scope, desde))
         return out
 
     def autor_ausente(self, task: Mapping[str, Any]) -> bool:
-        """Una tarea sin reclamar (sin `lane`) cuya última anotación es de un rol de su proyecto que
-        no tiene abierta ninguna conversación desde la que la pudo escribir: nadie la está
-        trabajando, solo la anotó."""
+        """Una tarea sin reclamar (sin `lane`) cuya última anotación es de un rol de su proyecto, y
+        en el proyecto no hay ningún trabajo en marcha desde antes de la nota: nadie la está
+        trabajando, solo la anotó. Cuenta cualquier rol: la nota pudo escribirla otro en su
+        nombre."""
         scope, ultima = str(task.get("scope")), task.get("lastAction") or {}
         por = str(ultima.get("by") or "")
         cuando = instante_o_none(ultima.get("at") or task.get("updatedAt"))
         if task.get("lane") or not por.startswith(f"{scope}-") or cuando is None:
             return False
-        desde = self.en_conversacion.get((scope, por))
+        desde = self.en_conversacion.get(scope)
         return desde is None or desde > cuando
 
     def libre_desde(self, task: Mapping[str, Any], ahora: datetime) -> datetime | None:
         """Como `tareas.libre_desde`, sabiendo quién sigue en ello."""
-        libre = tareas.libre_desde(task, ahora)
-        if libre is None or not self.autor_ausente(task):
-            return libre
-        marca = instante_o_none((task.get("lastAction") or {}).get("at")) or libre
-        return min(libre, marca + timedelta(minutes=tareas.TRASPASO_MIN))
+        ausente = self.autor_ausente(task)
+        return tareas.libre_desde(
+            task, ahora, timedelta(minutes=tareas.TRASPASO_MIN) if ausente else None
+        )
 
     def ultimo(self, sid: str) -> dict[str, Any]:
         runs = self.runs.get(sid)
