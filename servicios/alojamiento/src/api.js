@@ -2,7 +2,9 @@
 // de un sitio va filtrada por su instalación.
 import { claveDe, marcar, purgar, vaciar } from "./limpieza.js";
 import { esPrograma, manifiesto, nombreValido, topes } from "./reglas.js";
+import { completo, VERSION, vigentes } from "./textos.js";
 import { azar, cabe, correr, Fallo, fila, filas, redDe, sha } from "./util.js";
+import { zip } from "./zip.js";
 
 const MANIFIESTO_MAX = 256 * 1024;
 const RESPUESTA = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
@@ -70,10 +72,28 @@ async function miSitio(env, yo, nombre) {
 const versionesDe = (env, nombre) =>
   filas(env.DB, "SELECT id AS version, bytes, publicada FROM versiones WHERE sitio = ? AND estado = 'lista' ORDER BY publicada DESC, rowid DESC", nombre);
 
-async function nuevaVersion(request, env, yo, nombre, ahora) {
+// 18 años, condiciones y encargo, antes de publicar. Se acepta la versión vigente, no «la que haya».
+async function aceptar(request, env, yo, ahora, direccion) {
+  const d = await cuerpoJson(request);
+  if (d.version !== VERSION || d.mayor_de_edad !== true) throw new Fallo(422, "aceptacion", vigentes(env, direccion("api")));
+  await correr(env.DB, "INSERT OR IGNORE INTO aceptaciones (instalacion, version, fecha) VALUES (?, ?, ?)", yo, VERSION, ahora);
+  return json({ aceptada: VERSION }, 201);
+}
+
+// Exportar la web de una vez.
+async function comprimido(env, nombre, version) {
+  const lista = await filas(env.DB, "SELECT f.i, f.ruta, f.bytes FROM ficheros f JOIN versiones v ON v.id = f.version WHERE v.id = ? AND v.sitio = ? AND v.estado = 'lista' ORDER BY f.i", version, nombre);
+  if (!lista.length) throw new Fallo(404, "no_existe");
+  const ficheros = lista.map((f) => ({ ruta: f.ruta, bytes: f.bytes, leer: async () => new Uint8Array(await (await env.WEBS.get(claveDe(version, f.i))).arrayBuffer()) }));
+  return new Response(zip(ficheros), { headers: { ...RESPUESTA, "content-type": "application/zip", "content-disposition": `attachment; filename="${nombre}.zip"` } });
+}
+
+async function nuevaVersion(request, env, yo, nombre, ahora, direccion) {
   const t = topes(env);
   if (!nombreValido(nombre)) throw new Fallo(422, "nombre");
   if (await cortado(env)) throw new Fallo(503, "parado");
+  if (!completo(env)) throw new Fallo(503, "sin_textos");
+  if (!(await fila(env.DB, "SELECT 1 AS x FROM aceptaciones WHERE instalacion = ? AND version = ?", yo, VERSION))) throw new Fallo(403, "condiciones", vigentes(env, direccion("api")));
   const m = manifiesto(env, await cuerpoJson(request, MANIFIESTO_MAX));
   let s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
   if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
@@ -178,14 +198,17 @@ async function borrar(env, donde, a) {
 export async function api(request, env, url, direccion) {
   const ahora = Date.now(), metodo = request.method, p = url.pathname.split("/").slice(2);
   if (metodo === "POST" && url.pathname === "/v1/instalaciones") return alta(request, env, ahora);
+  if (metodo === "GET" && url.pathname === "/v1/condiciones") return json(vigentes(env, direccion("api"))); // se leen antes del alta
   const yo = await quien(request, env);
 
   if (p[0] === "instalacion") {
     if (metodo === "GET" && p.length === 1) { // exportar: todo lo que el servicio sabe de esta instalación
       const sitios = await filas(env.DB, "SELECT nombre, estado, version, creada FROM sitios WHERE instalacion = ?", yo);
       const cuenta = await fila(env.DB, "SELECT id AS instalacion, creada FROM instalaciones WHERE id = ?", yo);
-      return json({ ...cuenta, topes: topes(env), sitios: await Promise.all(sitios.map(async (s) => ({ ...s, direccion: direccion(s.nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, s.nombre) }))) });
+      const aceptaciones = await filas(env.DB, "SELECT version, fecha FROM aceptaciones WHERE instalacion = ? ORDER BY fecha", yo);
+      return json({ ...cuenta, cierre: env.CIERRE || null, aceptaciones, topes: topes(env), sitios: await Promise.all(sitios.map(async (s) => ({ ...s, direccion: direccion(s.nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, s.nombre) }))) });
     }
+    if (metodo === "POST" && p[1] === "aceptacion") return aceptar(request, env, yo, ahora, direccion);
     if (metodo === "POST" && p[1] === "credencial") {
       const credencial = credencialNueva();
       await correr(env.DB, "UPDATE instalaciones SET hash = ? WHERE id = ?", await sha(credencial), yo);
@@ -196,6 +219,7 @@ export async function api(request, env, url, direccion) {
       await env.DB.batch([
         env.DB.prepare("UPDATE sitios SET instalacion = NULL WHERE instalacion = ?").bind(yo),
         env.DB.prepare("DELETE FROM instalaciones WHERE id = ?").bind(yo),
+        env.DB.prepare("UPDATE aceptaciones SET fin = ? WHERE instalacion = ?").bind(ahora, yo),
       ]);
       return json({ borrada: true });
     }
@@ -203,7 +227,7 @@ export async function api(request, env, url, direccion) {
 
   if (p[0] !== "sitios" || !p[1]) throw new Fallo(404, "no_existe");
   const nombre = p[1];
-  if (metodo === "POST" && p.length === 3 && p[2] === "versiones") return nuevaVersion(request, env, yo, nombre, ahora);
+  if (metodo === "POST" && p.length === 3 && p[2] === "versiones") return nuevaVersion(request, env, yo, nombre, ahora, direccion);
   const s = await miSitio(env, yo, nombre);
   const responder = (version) => json({ nombre, version, direccion: direccion(nombre) });
 
@@ -222,6 +246,7 @@ export async function api(request, env, url, direccion) {
       await publicar(env, yo, nombre, version, ahora);
       return responder(version);
     }
+    if (p.length === 5 && p[4] === "zip" && metodo === "GET") return comprimido(env, nombre, version);
     const esFichero = p.length === 6 && p[4] === "ficheros" && /^\d{1,4}$/.test(p[5]);
     if (esFichero && metodo === "PUT") {
       if (s.estado !== "activa") throw new Fallo(403, s.estado);

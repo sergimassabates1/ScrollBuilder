@@ -5,6 +5,7 @@ import { admin, denunciar } from "./abuso.js";
 import { api, json } from "./api.js";
 import { limpiar } from "./limpieza.js";
 import { pagina } from "./paginas.js";
+import { enlaces, legal } from "./textos.js";
 import { visitar } from "./visitas.js";
 import { Fallo } from "./util.js";
 
@@ -19,7 +20,9 @@ export default {
       if (url.pathname.startsWith("/v1/")) return await api(request, env, url, direccion);
       if (url.pathname === "/denunciar") return await denunciar(request, env, ctx, url);
       if (url.pathname === "/admin") return await admin(request, env, ctx);
-      if (url.pathname === "/") return pagina("Webs publicadas con Scroll Builder", `<p><a href="/denunciar">Denunciar una web</a></p>`);
+      if (url.pathname === "/") return pagina("Webs publicadas con Scroll Builder", enlaces);
+      const texto = legal(env, url.pathname);
+      if (texto) return texto;
       throw new Fallo(404, "no_existe");
     } catch (e) {
       if (e instanceof Fallo) return json({ error: e.codigo, ...e.mas }, e.status);

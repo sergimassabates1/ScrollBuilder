@@ -84,6 +84,7 @@ describe("abuso", () => {
     const r = await e.formulario("/admin", { clave: ADMIN, accion: "csv" });
     const lineas = r.texto.trim().split("\r\n");
     assert.equal(lineas.length, 6); // cabecera, retirada, restaurada, bloqueo, restaurada y retirada
+    assert.ok(lineas[1].includes(`"${DENUNCIA.url}"`) && lineas[0].includes("direccion"));
     assert.ok(r.texto.includes(`"'=REINCIDE()"`));
     assert.ok(!r.texto.includes("persona@example.com") && !r.texto.includes("Persona de Ejemplo"));
   });

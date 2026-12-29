@@ -35,7 +35,7 @@ describe("visitas", () => {
   test("solo GET y HEAD; sin service workers ni cookies", async () => {
     for (const m of ["POST", "PUT", "DELETE", "OPTIONS", "PATCH"]) assert.equal((await e.web("mi-web", "/", { method: m })).status, 405, m);
     const h = await e.web("mi-web", "/", { method: "HEAD" });
-    assert.deepEqual([h.status, h.texto, h.headers.get("content-length")], [200, "", "7"]);
+    assert.deepEqual([h.status, h.texto, h.headers.get("content-length")], [200, "", String(Buffer.byteLength((await e.web("mi-web")).entero))]);
     assert.equal((await e.web("mi-web", "/carta", { headers: { "service-worker": "script" } })).status, 403);
     assert.equal((await e.web("mi-web")).headers.get("set-cookie"), null);
   });
