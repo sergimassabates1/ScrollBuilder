@@ -175,13 +175,20 @@ def test_feed_cuenta_lo_que_la_voz_no_lee(nucleo: Nucleo, monkeypatch: pytest.Mo
     original = bandeja.items
 
     def items(*args: Any, **kw: Any) -> Any:
-        extra = {"key": "r:WEB-9", "scope": "web", "title": "Landing entregada"}
+        extra = {
+            "key": "r:WEB-9",
+            "id": "WEB-9",
+            "scope": "web",
+            "title": "Landing entregada",
+            "resumen": "La landing ya está publicada",
+        }
         return {**original(*args, **kw), "resultados": [extra]}
 
     monkeypatch.setattr(bandeja, "items", items)
     assert "Landing entregada" in _llamar("feed")[0]
     ficha = plataforma_mcp.ficha_ensenada(_llamar("ensenar", ref="landing")[0])
-    assert ficha and ficha["key"] == "r:WEB-9"
+    assert ficha and ficha["key"] == "r:WEB-9" and ficha["tarea"] == "WEB-9"
+    assert ficha["texto"] == "La landing ya está publicada"
 
 
 def test_una_carta_larga_tambien_sale(nucleo: Nucleo) -> None:
@@ -212,3 +219,16 @@ def test_tras_leer_el_feed_el_chat_sin_proyecto_no_navega(
     assert subprocess.run(orden, shell=True, check=False).returncode == 0
     _llamar("feed")
     assert (subprocess.run(orden, shell=True, check=False).returncode == 2) is cerrada
+
+
+def test_lo_que_la_voz_no_contesta_dice_su_pregunta_y_no_la_frase_de_la_llamada(
+    nucleo: Nucleo,
+) -> None:
+    _chat(nucleo)
+    doc = nucleo.store.get("tasks", "WEB-1")
+    assert doc
+    q = {k: v for k, v in doc["data"]["question"].items() if k not in ("options", "recommendation")}
+    nucleo.store.update("tasks", "WEB-1", {"question": q}, doc["version"])
+    ficha = plataforma_mcp.ficha_ensenada(_llamar("ensenar", ref="WEB-1")[0])
+    assert ficha and ficha["texto"] == "¿Cuánto cobramos?"
+    assert "por voz" not in _llamar("feed")[0]
