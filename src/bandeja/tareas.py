@@ -70,6 +70,10 @@ def _sin_veto(task: dict[str, Any], t: object) -> str | None:
     return None
 
 
+def _no_consta(task: dict[str, Any], t: object) -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class Reglas[T: Tablero]:
     """Lo propio de cada instalación. Los dos vetos devuelven el motivo o None y van en puntos
@@ -78,6 +82,9 @@ class Reglas[T: Tablero]:
     veto_antes: Callable[[dict[str, Any], T], str | None] = _sin_veto
     veto_despues: Callable[[dict[str, Any], T], str | None] = _sin_veto
     neutrales: Callable[[str | None], Collection[str]] = neutrales_de_serie
+    # ¿Consta que quien hizo la última anotación ya no está en ella? Entonces solo frena
+    # `TRASPASO_MIN`, no `ACTIVIDAD_HORAS`. De serie no consta: quien lo sabe es cada lanzador.
+    ausente: Callable[[dict[str, Any], T], bool] = _no_consta
     textos: Textos = field(default_factory=Textos)
 
 
@@ -371,7 +378,8 @@ def motivo_no_lista[T: Tablero](
         return "lane vivo"
     if task.get("kind") == "plan-epic" and _hijas(task, t):
         return "plan-epic con hijas"
-    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, _ventana(task, ahora)):
+    ventana = timedelta(minutes=TRASPASO_MIN) if r.ausente(task, t) else _ventana(task, ahora)
+    if _actor_ajeno(task, r.neutrales) and _actividad_viva(task, ahora, ventana):
         return "actividad ajena reciente"
     padre = t.tasks.get(str(task.get("epic") or ""))
     if (

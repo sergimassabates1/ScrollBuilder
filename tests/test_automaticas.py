@@ -1489,3 +1489,32 @@ def test_la_recien_tocada_dice_desde_cuando_podra_empezar(m: Mundo) -> None:
     motivo = automaticas.motivo(foto, foto.tablero.tasks["T-1"], m.ahora)
     libre = (toque + timedelta(hours=24)).astimezone()
     assert motivo and f"desde las {libre:%H:%M}" in motivo
+
+
+@pytest.mark.parametrize(
+    ("por", "chat_desde", "arranca"),
+    [
+        # La anotó un rol y ya no hay ninguna conversación suya en marcha: no frena un día entero
+        ("web-cto", None, True),
+        # Su conversación sigue abierta desde antes de anotarla: la está trabajando
+        ("web-cto", -60, False),
+        # La que tiene abierta empezó después: no es la que la anotó
+        ("web-cto", -5, True),
+        # De quien no es un rol del proyecto no se sabe si sigue: como siempre
+        ("otro", None, False),
+    ],
+)
+def test_una_nota_de_quien_ya_no_esta_no_frena_un_dia(
+    m: Mundo, por: str, chat_desde: int | None, arranca: bool
+) -> None:
+    hace = _iso(m.ahora - timedelta(minutes=40))
+    m.tarea("T-1", updatedAt=hace, lastAction={"at": hace, "by": por, "summary": "Anotado"})
+    if chat_desde is not None:
+        creada = _iso(m.ahora + timedelta(minutes=chat_desde - 30))
+        chat = {"scope": "web", "owner": "web-cto", "createdAt": creada}
+        m.store.set("sessions", "chat", chat, None)
+        run = {"session": "chat", "status": "running", "createdAt": creada}
+        m.store.set("runs", "r-chat", run, None)
+    m.encender("web", a_la_vez=3)
+    m.pasada()
+    assert m.sesiones("task") == (["T-1"] if arranca else [])
