@@ -101,7 +101,7 @@
     e.boton.textContent = abierto ? "Cerrar" : encendidas ? "Cambiar" : "Encender";
     e.boton.className = abierto || encendidas ? "dx-conf" : "btn pri aut-abrir";
     e.boton.setAttribute("aria-expanded", String(abierto));
-    // Con un mínimo puesto, por qué no arrancan ya lo dice «Tu equipo», debajo
+    // Con un mínimo puesto no se repite aquí: el porqué sale en «Trabajando ahora»
     decir(e.frase, !encendidas ? (abierto ? "Claude no empieza tareas solo. Elige en qué proyectos." : "") : (!d.concurrencia.min && d.paradoFrase) || "");
     e.panel.replaceChildren(...(abierto ? [panel(encendidas)] : []));
     decir(e.error, S.error);
