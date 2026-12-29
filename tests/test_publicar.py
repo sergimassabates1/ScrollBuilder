@@ -1,4 +1,4 @@
-"""Publicar lo aprobado: qué sale, cuándo se vuelve a preguntar y la regla de fusión."""
+"""Publicar lo aprobado: qué sale, cuándo se vuelve a preguntar."""
 
 from __future__ import annotations
 
@@ -403,7 +403,9 @@ def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
     assert [h["que"] for h in informe.hallazgos] == ["teléfono"]
 
 
-@pytest.mark.parametrize("texto", ["3.612345678", "612345678,5", "ref-612345678", "1612345678"])
+@pytest.mark.parametrize(
+    "texto", ["3.612345678", "612345678,5", "ref-612345678", "1612345678", "a=.612345678"]
+)
 def test_una_cifra_larga_no_es_un_telefono(caso: Caso, texto: str) -> None:
     caso.escribir("public/a.txt", texto)
     assert publicar_revisar.revisar(caso.repo / "public").hallazgos == []
@@ -434,3 +436,52 @@ def test_una_carpeta_con_el_nombre_de_la_marca_no_publica(caso: Caso) -> None:
     caso.p.publicar("web")
     caso.escribir("public/version-publicada.txt/a.html", "x")
     caso.no_publica("bloqueo", "No se publica")
+
+
+@pytest.mark.parametrize(
+    ("ficheros", "comando"),
+    [
+        ({"tsconfig.json": '{"compilerOptions": {"outDir": "./public"}}'}, "true"),
+        (
+            {"package.json": '{"scripts": {"build": "true", "start": "node public/index.js"}}'},
+            "true",
+        ),
+        ({"package.json": '{"scripts": {"build": "true --outfile=./public/index.js"}}'}, "true"),
+        (
+            {"webpack.config.js": "module.exports = {entry: './src/app.js'}", "src/app.js": "1"},
+            "true",
+        ),
+    ],
+)
+def test_una_configuracion_no_convierte_en_programa_lo_que_nombra(
+    caso: Caso, ficheros: dict[str, str], comando: str
+) -> None:
+    for rel, texto in {**ficheros, "public/index.js": "// 1"}.items():
+        caso.escribir(rel, texto)
+    caso.listo(construir=comando)
+    programas = caso.p.estado("web")["programas"]
+    assert "public/index.js" not in programas and "src/app.js" not in programas
+    caso.escribir("public/index.js", "// 2")
+    caso.p.publicar("web")
+
+
+@pytest.mark.parametrize(
+    ("comando", "programa"),
+    [
+        ("cd public && true", "public/package.json"),
+        ("cd public && true", "public/Makefile"),
+        ("true --config otra.js", "otra.js"),
+        ("true", "gulpfile.js"),
+    ],
+)
+def test_lo_que_se_usa_sin_nombrarlo_tambien_cuenta(
+    caso: Caso, comando: str, programa: str
+) -> None:
+    caso.escribir(programa, "{}")
+    caso.listo(construir=comando)
+    assert programa in caso.p.estado("web")["programas"]
+
+
+def test_una_ruta_imposible_en_un_programa_no_rompe(caso: Caso) -> None:
+    caso.escribir("build.sh", "node ./" + "a" * 300)
+    caso.listo(construir="true build.sh")

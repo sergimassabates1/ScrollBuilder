@@ -39,7 +39,7 @@ _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b
 _TELEFONO = re.compile(
     r"(?:tel:|\+34[ .-]?)[6789](?:[ .-]?\d){8}\b"
     # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
-    r"|(?<![\w/-])(?<!\d[.,])[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
+    r"|(?<![\w/-])(?<![^A-Za-z][.,])[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
     r"(?![\w/-])(?![.,]\d)"
 )
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.

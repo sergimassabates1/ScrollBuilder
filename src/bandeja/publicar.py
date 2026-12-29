@@ -45,27 +45,43 @@ _PROGRAMAS = re.compile(
     r"|requirements[^/]*\.txt|[^/]*\.toml|(?:GNU)?[Mm]akefile|[^/]*\.mk|Dockerfile|[Jj]ustfile"
     r"|[^/]*\.(?:sh|bash|py|rb|pl|mjs|cjs)|[^/]*\.config\.[cm]?[jt]s|tsconfig[^/]*\.json"
     r"|\.[^/]*rc(?:\.[^/]*)?)$"
+    r"|(?:^|/)(?:gulpfile|Gruntfile|\.eleventy)\.[cm]?[jt]s$"
     r"|(?:^|/)(?:scripts|tools|bin|build-tools)/"
 )
 _CODIGO = (".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx", ".sh", ".bash", ".py")
-# `node hacer.js`, `sh x`, `python -u x.py`: lo que sigue a un intérprete hasta el siguiente paso.
+# `node hacer.js`, `sh x`, `python -u x.py`: el fichero que se le da a un intérprete (tras sus
+# opciones; `-r x` y `--require x` cargan además ese otro).
 _INTERPRETE = re.compile(
     r"(?:^|[\s;&|(\"'])(?:node|bun|deno run|tsx|ts-node|sh|bash|source|python3?|ruby|perl)"
-    r"[ \t]+([^;&|\n)]+)"
+    r"((?:[ \t]+(?:(?:-r|--require|--import)[ \t]+[^\s;&|)]+|-[^\s;&|)]*))*)"
+    r"[ \t]+([^\s;&|)]+)"
 )
-_DIRECTO = re.compile(r"(?:^|[\s;&|(\"'=])(\.\.?/[\w./-]+)")  # `./hacer.js`
+# `./hacer.js` solo donde va una orden: en una configuración, `"./public"` no es un programa.
+_DIRECTO = re.compile(r"(?:^|[;&|\n])[ \t]*(\.\.?/[\w./-]+)")
+_CONFIG = re.compile(r"--config[ =]([\w./-]+)")
 _IMPORTA = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']"""
+    r"""(?:\bfrom\s*|\bimport(?:\s*\()?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']"""
 )
 _CD = re.compile(r"\bcd[ \t]+([\w./-]+)")
+_DE_ORDENES = ("package.json", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile")
+# Scripts de `package.json` que no construyen: suelen nombrar lo ya construido.
+_NO_CONSTRUYEN = {"start", "dev", "serve", "preview", "test", "watch", "deploy"}
 
 
-def _llamados(texto: str, programa: bool) -> list[str]:
-    """Las rutas que un programa (o el propio comando) ejecuta o importa."""
-    trozos = [t for m in _INTERPRETE.finditer(texto) for t in m[1].split()]
-    trozos += _DIRECTO.findall(texto)
-    nombres = [t.strip("\"',") for t in trozos if not t.startswith("-")]
-    return nombres + (_IMPORTA.findall(texto) if programa else [])
+def _llamados(texto: str, fichero: Path | None) -> list[str]:
+    """Las rutas que el comando o un programa ejecuta o importa."""
+    if fichero is not None and fichero.suffix in _CODIGO and fichero.suffix not in (".sh", ".bash"):
+        return _IMPORTA.findall(texto)
+    if fichero is not None and not (
+        fichero.name in _DE_ORDENES or fichero.suffix in (".sh", ".bash", ".mk")
+    ):
+        return []  # una configuración (`tsconfig.json`…) no ejecuta nada
+    nombres = []
+    for m in _INTERPRETE.finditer(texto):
+        nombres += [t for t in m[1].split() if not t.startswith("-")]
+        nombres.append(m[2])
+    nombres += _DIRECTO.findall(texto) + _CONFIG.findall(texto)
+    return [n.strip("\"',") for n in nombres]
 
 
 def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
@@ -78,7 +94,7 @@ def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
     while cola:
         ruta, texto = cola.pop()
         if ruta is not None:
-            if ruta in vistos or not ruta.is_file():
+            if ruta in vistos or not os.path.isfile(ruta):
                 continue
             vistos.add(ruta)
             if ruta.stat().st_size > 1_000_000:
@@ -86,18 +102,25 @@ def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
             texto = ruta.read_text("utf-8", "replace")
             if ruta.name == "package.json":
                 try:
-                    texto = "\n".join(map(str, json.loads(texto)["scripts"].values()))
+                    scripts = json.loads(texto)["scripts"]
+                    texto = "\n".join(str(v) for k, v in scripts.items() if k not in _NO_CONSTRUYEN)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
         bases = [ruta.parent if ruta else repo, repo, *carpetas]
         bases += [repo / c for c in _CD.findall(texto)]
-        for nombre in _llamados(texto, ruta is not None and ruta.suffix in _CODIGO):
+        for nombre in _llamados(texto, ruta):
+            if len(nombre) > 200:
+                continue  # no es una ruta
             for base in bases:
                 otra = Path(os.path.normpath(base / nombre))
                 posibles = [otra, *(otra.parent / (otra.name + e) for e in _CODIGO)]
                 posibles += [otra / f"index{e}" for e in _CODIGO]
                 for p in posibles:
-                    if p.suffix in _CODIGO and p.is_file() and p.resolve().is_relative_to(raiz):
+                    if (
+                        p.suffix in _CODIGO
+                        and os.path.isfile(p)
+                        and p.resolve().is_relative_to(raiz)
+                    ):
                         cola.append((p, ""))
     return vistos | partida
 
@@ -234,6 +257,14 @@ class Publicaciones:
         for patron in receta.get("programas", []):
             declarados.update(repo.glob(patron))
         salida = repo / receta["carpeta"]
+        for carpeta in _CD.findall(str(comando)):
+            dentro = Path(os.path.normpath(repo / carpeta))
+            if dentro.is_dir() and dentro.is_relative_to(repo):
+                declarados.update(
+                    f
+                    for f in dentro.iterdir()
+                    if f.is_file() and _PROGRAMAS.search(f.relative_to(repo).as_posix())
+                )
         rutas = set(declarados)  # lo nombrado o declarado cuenta esté donde esté
         for raiz, dirs, ficheros in os.walk(repo):
             aqui = Path(raiz)
