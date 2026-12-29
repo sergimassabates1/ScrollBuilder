@@ -6034,6 +6034,7 @@
  "no se pudo guardar el registro del dictado en vivo: %s": "couldn't save the live dictation log: %s",
  "no se pudo guardar en el móvil": "couldn't save on the phone",
  "no se pudo guardar la reunión terminada": "couldn't save the finished meeting",
+ "no se pudo guardar lo enseñado en el run %s": null,
  "no se pudo hablar con Gmail (sin red o tarda demasiado)": "couldn't reach Gmail (no network or too slow)",
  "no se pudo hablar con OpenCode": "couldn't reach OpenCode",
  "no se pudo hablar con OpenCode Go": "couldn't reach OpenCode Go",
