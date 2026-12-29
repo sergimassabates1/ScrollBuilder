@@ -830,7 +830,8 @@
     const cols = new Set(lista.map(([c]) => c));
     // También las sesiones: la pregunta con botones pendiente se apunta en la suya.
     // Y la configuración: las extensiones pueden añadir a la Bandeja lo que esperan del usuario.
-    if (cols.has("tasks") || cols.has("runs") || cols.has("sessions") || cols.has("config")) {
+    // Y lo contestado a medias en otro dispositivo: esas preguntas ya no se enseñan.
+    if (["tasks", "runs", "sessions", "config", "respuestas_parciales"].some((c) => cols.has(c))) {
       cargarBandeja().then((cambio) => { if (cambio) repintarTablero(); }).catch(() => null);
     }
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
