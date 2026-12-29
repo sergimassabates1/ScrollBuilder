@@ -1733,7 +1733,6 @@ a.vis-medio{cursor:pointer}
 .espbox .esp-t{flex:1 1 220px;color:var(--text)}
 .b-avisos-caja{display:flex;justify-content:flex-end;margin:6px 18px 0}
 .b-avisos{color:var(--muted)}
-.aj-avisos .hint{margin:12px 0 0}
 .aj-avisos-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .aj-avisos-b .b-avisos-caja{margin:0}
 .pill.larga{background:var(--urgent-soft);color:var(--urgent);flex:none}
