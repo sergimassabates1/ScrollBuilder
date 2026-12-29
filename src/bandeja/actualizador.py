@@ -4,9 +4,10 @@ Corre aparte de la app (`bandeja actualizar pasada`, desde un temporizador de sy
 versión que hay puesta. Nada de la versión nueva se ejecuta antes de comprobar su firma (canal
 `publicadas`) o que su CI salió verde (canal `main`, solo para quien desarrolla la app).
 
-Los datos no se restauran nunca solos: volver atrás cambia el programa, no lo que se hizo hoy. Por
-eso la prueba arranca la versión nueva contra una copia y después, contra esa misma copia, la de
-ahora: si la de ahora ya no sabe leerla, no se instala.
+Los datos no se restauran nunca solos: volver atrás cambia el programa, no lo que se hizo hoy. La
+prueba arranca la versión nueva contra una copia y después, contra esa misma copia, la de ahora: ve
+que las dos arrancan con esos datos, no que lean cada tarea o conversación. Quien cambie el formato
+de los datos tiene que dejar que la versión anterior los siga leyendo.
 """
 
 from __future__ import annotations
@@ -85,6 +86,13 @@ def _numero(etiqueta: str) -> tuple[int, ...]:
 
 
 def _github(ruta: str) -> Any:
+    """Con `gh`, si este equipo lo tiene con sesión: sin cuenta GitHub da 60 consultas por hora y
+    por IP, que se agotan solas. El canal `main` es el de quien desarrolla, que ya usa `gh`."""
+    if gh := shutil.which("gh"):
+        r = _run([gh, "api", f"repos/{ruta}"], 30, env={**os.environ, "GH_PROMPT_DISABLED": "1"})
+        if r.returncode == 0:
+            with contextlib.suppress(ValueError):
+                return json.loads(r.stdout)
     try:
         with urllib.request.urlopen(f"https://api.github.com/repos/{ruta}", timeout=20) as r:
             return json.load(r)
@@ -105,10 +113,14 @@ def ci_verde(repo: str, sha: str, pedir: Callable[[str], Any] = _github) -> bool
     if propios and all(x.get("conclusion") == "success" for x in propios):
         return True
     for run in propios:
-        if run.get("conclusion") == "failure":
-            trabajos = pedir(f"{r}/actions/runs/{run['id']}/jobs").get("jobs", [])
-            if any(j.get("conclusion") == "failure" and j.get("steps") for j in trabajos):
-                return False
+        if run.get("conclusion") == "success":
+            continue
+        # En marcha, cancelado o sin tiempo: GitHub aún puede decir que no.
+        if run.get("conclusion") not in ("failure", "startup_failure"):
+            return False
+        trabajos = pedir(f"{r}/actions/runs/{run['id']}/jobs").get("jobs", [])
+        if any(j.get("conclusion") == "failure" and j.get("steps") for j in trabajos):
+            return False
     commit = pedir(f"{r}/git/commits/{sha}")
     mismo = [sha]
     for padre in (p["sha"] for p in commit.get("parents", [])):

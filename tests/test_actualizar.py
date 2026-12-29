@@ -76,6 +76,9 @@ SHA, PADRE = "a" * 40, "b" * 40
         (None, 0, PADRE, "otro", False),  # otro código
         ("failure", 3, SHA, "t", False),  # salió rojo de verdad: no lo tapa nada
         ("failure", 0, SHA, "t", True),  # ni arrancó (sin presupuesto)
+        ("en marcha", 0, SHA, "t", False),  # GitHub aún puede decir que no
+        ("cancelled", 0, SHA, "t", False),
+        ("timed_out", 0, SHA, "t", False),
     ],
 )
 def test_main_solo_con_las_comprobaciones_en_verde(
@@ -83,7 +86,12 @@ def test_main_solo_con_las_comprobaciones_en_verde(
 ) -> None:
     def pedir(ruta: str) -> Any:
         if "workflows/ci.yml" in ruta:
-            run = {"id": 1, "event": "push", "head_sha": SHA, "conclusion": ci}
+            run = {
+                "id": 1,
+                "event": "push",
+                "head_sha": SHA,
+                "conclusion": None if ci == "en marcha" else ci,
+            }
             return {"workflow_runs": [run] if ci else []}
         if ruta.endswith("/jobs"):
             return {"jobs": [{"conclusion": "failure", "steps": [{}] * pasos}]}
@@ -235,6 +243,19 @@ def test_una_version_sin_modo_de_prueba_no_se_arranca(
     cfg = Config.model_validate({"data_dir": str(tmp_path / "datos")})
     with pytest.raises(actualizador.Fallo):
         actualizador.probar(tmp_path / "sin-python", tmp_path, cfg, None, SHA)
+
+
+def test_con_gh_no_se_gasta_el_cupo_sin_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
+    ordenes: list[list[str]] = []
+
+    def run(orden: list[str], *a: Any, **kw: Any) -> subprocess.CompletedProcess[str]:
+        ordenes.append(orden)
+        return subprocess.CompletedProcess(orden, 0, '{"ok": 1}', "")
+
+    monkeypatch.setattr(actualizador, "_run", run)
+    monkeypatch.setattr(actualizador.shutil, "which", lambda _: "/usr/bin/gh")
+    assert actualizador._github("x/y/git/commits/abc") == {"ok": 1}
+    assert ordenes == [["/usr/bin/gh", "api", "repos/x/y/git/commits/abc"]]
 
 
 def test_un_websocket_abierto_cuenta_como_ocupada() -> None:

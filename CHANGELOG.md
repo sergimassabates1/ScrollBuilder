@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Scroll Builder puede actualizarse sola (Linux y WSL).** Prueba cada versión con una copia de tus datos, cambia sin cortar conversaciones y, si falla, vuelve a la anterior y lo dice. Se pregunta una vez y se apaga en Ajustes › «Actualizaciones». **Al actualizar:** viene apagado, y solo se ofrecerá cuando las versiones publicadas vayan firmadas.
+- **Scroll Builder puede actualizarse sola (Linux y WSL).** Arranca cada versión con una copia de tus datos, cambia sin cortar conversaciones y, si falla, vuelve a la anterior y lo dice. Se pregunta una vez y se apaga en Ajustes › «Actualizaciones». **Al actualizar:** viene apagado, y solo se ofrecerá cuando las versiones publicadas vayan firmadas.
 - **El instalador termina solo:** si falta git o Claude Code, explica qué son, pregunta, los instala (git con `sudo`; Claude Code con el instalador oficial de Anthropic), espera a que inicies sesión tú en la página de Anthropic y sigue hasta abrir la app. Sin terminal o con `--no-interactive` no pregunta ni instala nada de eso.
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».

@@ -30,7 +30,7 @@
     poner(tarjeta,
       h("h2", {}, titulo),
       h("p", { class: "tel-resumen" }, preguntar
-        ? "Cada versión nueva se prueba con una copia de tus datos antes de cambiar, y si falla vuelve la anterior."
+        ? "Cada versión nueva se arranca con una copia de tus datos antes de cambiar, y si falla vuelve la anterior."
         : textoUltimo(d.ultimo)),
       preguntar ? h("p", { class: "tel-nota" }, `${d.servidores} verán la IP de este equipo.`) : null,
       S.error ? h("p", { class: "aj-error", role: "alert" }, S.error) : null,

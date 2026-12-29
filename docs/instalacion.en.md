@@ -211,7 +211,9 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
 **Settings › Updates**); GitHub and PyPI see your computer's IP address. Nothing happens without a yes.
 
 - Each new version is installed next to the current one, with the exact dependencies of `uv.lock`, and
-  started against a copy of your data with no scheduler, no runs and no notifications (no subscription use).
+  started against a copy of your data with no scheduler, no runs and no notifications (no subscription use). The trial checks
+  that the new and the current version both start with that data; it does not read your tasks and conversations one
+  by one.
 - Then it switches and restarts. If the new one does not answer with its version, or tasks or chats are
   missing, it goes back on its own, says so and does not try that version again. Your data is never restored.
 - It waits while a terminal, a call or dictation is open. Conversations in progress keep running.
@@ -220,6 +222,8 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
 - Developers of the app can follow `main` instead, chosen on their computer only:
   `scrollbuilder actualizar canal main`, then `scrollbuilder actualizar activar`. A commit is installed only
   if GitHub's CI passed on it or, when GitHub did not run it, `ci-local.sh --publicar` passed on that same code.
+  If you have `gh` signed in, the checks are read with your account (GitHub sees it); without it, with no
+  account, and GitHub only allows 60 requests an hour.
 - It is not a sandbox: whoever runs as your user can change these files.
 
 On a Mac, without systemd, or with your own packages in the install, update by running the installer.

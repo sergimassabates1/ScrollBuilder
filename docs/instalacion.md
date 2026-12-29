@@ -213,7 +213,8 @@ tarjeta en el chat, y **Ajustes › Actualizaciones**); GitHub y PyPI ven la IP 
 pasa nada.
 
 - Cada versión nueva se instala al lado de la actual, con las dependencias exactas de `uv.lock`, y arranca
-  contra una copia de tus datos sin planificador, runs ni avisos (no gasta suscripción).
+  contra una copia de tus datos sin planificador, runs ni avisos (no gasta suscripción). La prueba ve
+  que la nueva y la de ahora arrancan con esos datos; no lee una a una tus tareas y conversaciones.
 - Después cambia y reinicia. Si la nueva no responde con su versión, o faltan tareas o chats, vuelve sola,
   lo dice y no repite esa versión. Tus datos no se restauran nunca.
 - Espera mientras haya una terminal, una llamada o un dictado abiertos. Las conversaciones siguen.
@@ -222,6 +223,8 @@ pasa nada.
 - Quien desarrolla la app puede seguir `main`, elegido solo en su equipo:
   `scrollbuilder actualizar canal main` y `scrollbuilder actualizar activar`. Un commit se instala solo si
   pasó el CI de GitHub o, cuando GitHub no lo ejecutó, `ci-local.sh --publicar` sobre ese mismo código.
+  Si tienes `gh` con sesión, las comprobaciones se miran con tu cuenta (GitHub la ve); sin él, sin
+  cuenta, y GitHub solo admite 60 consultas por hora.
 - No es un aislamiento: quien corra con tu usuario puede cambiar estos ficheros.
 
 En un Mac, sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.

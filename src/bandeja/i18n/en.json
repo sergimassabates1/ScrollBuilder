@@ -930,7 +930,7 @@
  "Cada publicación la confirmas tú": "You confirm every post",
  "Cada punto es un día. Cuanto más abajo, más autónomo.": "Each dot is one day. The lower, the more autonomous.",
  "Cada semana": "Weekly",
- "Cada versión nueva se prueba con una copia de tus datos antes de cambiar, y si falla vuelve la anterior.": "Each new version is tested on a copy of your data before switching, and if it fails the previous one comes back.",
+ "Cada versión nueva se arranca con una copia de tus datos antes de cambiar, y si falla vuelve la anterior.": "Each new version is started with a copy of your data before switching, and if it fails the previous one comes back.",
  "Cada vez gasta unos {0} mil tokens de tu suscripción con {1}. Sale en «Consumo» como «Oportunidades».": "Each search uses about {0}k tokens of your subscription with {1}. It shows in “Usage” as “Opportunities”.",
  "Cada vez que Claude trabaja en una conversación o una tarea es una ejecución. Si intenta algo para lo que no tiene permiso, la acción se bloquea. Cuantos menos bloqueos y preguntas, más trabajo hace sin ti.": "Each time Claude works on a conversation or a task is one run. If it tries something it has no permission for, the action is blocked. The fewer blocks and questions, the more it gets done without you.",
  "Cada vez que la web lanza a Claude con un texto (un turno de una tarea, una revisión…). Una sesión puede tener varias.": "Each time the web app starts Claude with some text (a turn of a task, a review…). A session can have several.",
