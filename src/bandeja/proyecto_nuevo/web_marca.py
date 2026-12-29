@@ -40,7 +40,8 @@ Es UNA pantalla que se entiende de un vistazo:
 - arriba, <span class="logo"></span> y <span class="nombre"></span>, los dos vacíos: el logo y el
   nombre los pone la app. No escribas el nombre del proyecto en ningún otro sitio;
 - un titular grande de 3 a 6 palabras que diga qué gana quien lo use, con las palabras del proyecto;
-- una frase de apoyo y un solo botón (<a class="boton" href="#">) con la acción concreta;
+- una frase de apoyo y un solo botón (<a class="boton" href="#">) con lo que hace quien visita
+  (pedir, reservar, apuntarse…): todo se escribe para el cliente, no para quien lleva el proyecto;
 - un dibujo sencillo en SVG en línea, plano, sin texto dentro, que tenga que ver con lo que hace.
 
 Colores, SOLO con estas variables, que ya están definidas (no las declares tú): var(--claro) de

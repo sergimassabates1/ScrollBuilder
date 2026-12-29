@@ -40,8 +40,8 @@ MODELO = "sonnet"
 ESFUERZO = "low"
 ESPERA_S = 90.0  # tras `SEGUIR_S` se sigue sin ello: puede llegar después
 SEGUIR_S = 45.0  # desde aquí se puede seguir sin esperar
-# Medido con 5 proyectos, del botón al paso 4: lo personal no lleva página web.
-SEGUNDOS = {"empresa": 3, "personal": 3}
+# Medido del botón al paso 4: 6,8 a 8,2 s con 5 empresas y 2,4 a 2,8 s con 2 personales (sin web).
+SEGUNDOS = {"empresa": 8, "personal": 3}
 INTENTOS = 2
 # Cuántas respuestas que no sirven se admiten al retomar lo que quedó a deber. No contestar (sin
 # red, sin sesión, sin cupo) no cuenta.
