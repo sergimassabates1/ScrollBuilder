@@ -193,6 +193,21 @@ REGLA_CARPETA_PLUGINS = (
     "sin git, ramas ni worktrees. Al terminar di solo qué hace y dónde abrirlo, sin rutas ni "
     "jerga técnica."
 )
+# Con cualquier motor: sin esto, un modelo que no fuera Claude editaba, pasaba los tests y paraba.
+REGLA_ENTREGA = (
+    "Un cambio de código no está terminado porque funcione en tu carpeta. Sigue, sin que te lo "
+    "pidan, el proceso de entrega que digan las instrucciones del proyecto (`CLAUDE.md`, "
+    "`AGENTS.md`, `CONTRIBUTING.md`) hasta su último paso, también revisión, fusión y despliegue "
+    "si los pide y tus permisos lo dejan, salvo que el usuario diga otra cosa. Si el proyecto no "
+    "dice cómo se entrega, déjalo en un commit de tu rama. Si te quedas antes del final, la "
+    "primera línea de tu respuesta dice que aún no está en producción y qué falta."
+)
+# La sandbox de Codex no deja escribir en `.git` ni salir a la red (`codex_adapter`).
+REGLA_SIN_GIT = (
+    "Aquí no puedes escribir en git ni usar la red: deja los cambios en la carpeta, sin commit. Si "
+    "has cambiado código, la primera línea de tu respuesta dice que aún no está en producción y "
+    "que falta subirlo (rama, PR, revisión, fusión y despliegue, lo que pida el proyecto)."
+)
 # En `claude -p` nadie contesta `AskUserQuestion`; la bandeja ofrece su propia herramienta.
 REGLA_PREGUNTAS = (
     "Pregunta al usuario solo lo que es suyo (legal, irreversible, estrategia o un gusto que "
@@ -273,12 +288,45 @@ REGLA_INGLES = (
     "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
     "that one instead."
 )
+# Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe español.
+REGLA_IDIOMA_DEL_USUARIO = (
+    "LANGUAGE: write everything the user reads, above all your final answer, in the language of "
+    "the user's own message, whatever the language of these instructions, the code or the "
+    "documents."
+)
 
 
 def regla_idioma() -> str:
     """La regla de idioma del system prompt; vacía con la app en español. Se lee en cada run: el
     idioma se cambia en Ajustes sin reiniciar."""
     return REGLA_INGLES if i18n.idioma() == "en" else ""
+
+
+def reglas_codigo(repo: Path) -> tuple[str, ...]:
+    """Cómo se trabaja y se entrega el código en esa carpeta, con cualquier motor que use git."""
+    if proyectos.es_carpeta_plugins(repo):
+        return (REGLA_CARPETA_PLUGINS,)
+    return (REGLA_RAMA, REGLA_ENTREGA)
+
+
+def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str, str]:
+    """Las reglas de un run que no es de Claude, por motor. `repo` es None sin proyecto.
+
+    `comunes` son las de la persona y sus extensiones. Las líneas que nombran una herramienta MCP de
+    la bandeja no van: estos motores no la tienen."""
+    lineas = (
+        "\n".join(x for x in r.splitlines() if "mcp__" not in x).strip() for r in comunes if r
+    )
+    suyas = [r for r in lineas if r]
+    codigo: dict[str, tuple[str, ...]] = {"opencode": (), "codex": ()}
+    if repo is not None:
+        plugins = proyectos.es_carpeta_plugins(repo)
+        codigo = {
+            "opencode": reglas_codigo(repo),
+            "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_SIN_GIT,),
+        }
+    textos = {motor: [*de, *suyas] for motor, de in codigo.items()}
+    return {m: "\n\n".join([*x, REGLA_IDIOMA_DEL_USUARIO]) for m, x in textos.items() if x}
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
@@ -440,7 +488,7 @@ def argv_claude(
         "\n\n".join(
             x
             for x in (
-                REGLA_CARPETA_PLUGINS if proyectos.es_carpeta_plugins(repo) else REGLA_RAMA,
+                *reglas_codigo(repo),
                 REGLA_PREGUNTAS,
                 REGLA_PERMISOS,
                 REGLA_BLOQUEO_PC,
@@ -2251,7 +2299,8 @@ class Runner:
         escuchas = [] if sin_usuario else self.registro.escuchas(sin_proyecto=scope is None)
         skills = self._skills_del_run(s, prompt, sin_usuario)
         reglas_sesion = [] if sin_usuario else self.registro.reglas_sesion(s)
-        reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_siempre = self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_sesion += reglas_siempre
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
         cerrado = scope is not None and solo_carpeta.activo(self.cfg)
@@ -2272,6 +2321,14 @@ class Runner:
                 session_id, cadena, s["cwd"], limpiar["temporal"], solo_lectura=scope is None,
                 esfuerzo={r: str(n) for r, n in (niveles or {}).items() if n and r in cadena},
                 scope=scope,
+                reglas=reglas_otros_motores(
+                    Path(s["cwd"]) if scope is not None else None,
+                    [
+                        regla_brevedad,
+                        *(self.registro.reglas() if scope is not None else []),
+                        *reglas_siempre,  # las de los plugins no: se aceptaron para Claude
+                    ],
+                ),
             )  # fmt: skip
         elif es_asesor:
             if self._consumo_asesor is None:
@@ -2705,6 +2762,7 @@ class Runner:
         solo_lectura: bool = False,
         esfuerzo: Mapping[str, str] | None = None,
         scope: str | None = None,
+        reglas: Mapping[str, str] | None = None,
     ) -> list[str]:
         git = git_proyectos.efectivo(self.cfg, self.store, scope)
         return [
@@ -2728,6 +2786,11 @@ class Runner:
             *(x for r, n in (esfuerzo or {}).items() for x in ("--esfuerzo", f"{r}={n}")),
             *(x for c in self._carpetas_opencode() for x in ("--carpeta", c) if not solo_lectura),
             *(x for o in ordenes_git_denegadas(git) for x in ("--negar-orden", o)),
+            *(
+                x
+                for motor, texto in (reglas or {}).items()
+                for x in ("--reglas", f"{motor}={texto}")
+            ),
         ]
 
     def _carpetas_opencode(self) -> list[str]:

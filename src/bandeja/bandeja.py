@@ -183,6 +183,23 @@ def _item(doc: Doc, ficha_de: Callable[[str], dict[str, Any] | None] | None = No
     }
 
 
+def pregunta_de_tarea(
+    store: Store,
+    task_id: str,
+    ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
+) -> Item:
+    """La pregunta abierta para el usuario de una tarea, como la enseña la Bandeja y esté o no en
+    ella (p. ej. pospuesta): con ella se contesta desde la ficha."""
+    doc = store.get("tasks", task_id)
+    if doc is None:
+        raise KeyError(task_id)
+    t = doc["data"]
+    q = t.get("question") or {}
+    if t.get("status") != "blocked-question" or q.get("to") != "yo" or q.get("answer"):
+        raise ValueError(i18n.t("{0} no tiene una pregunta abierta").format(task_id))
+    return _item(doc, ficha_de)
+
+
 def visuales_de_pregunta(
     q: dict[str, Any], ficha_de: Callable[[str], dict[str, Any] | None] | None
 ) -> list[dict[str, Any]]:
@@ -1094,6 +1111,8 @@ async def _contestar(
         "question": q,
         "qlog": [*(t.get("qlog") or []), dict(q)],
         "status": "running",
+        # La siguiente pregunta de la tarea no nace pospuesta.
+        "snoozeUntil": {"__delete__": True},
         "timeline": anadir(t.get("timeline"), entrada(at, "running", by)),
         "updatedAt": at,
         "lastAction": {

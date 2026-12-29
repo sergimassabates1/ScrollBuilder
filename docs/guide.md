@@ -165,7 +165,7 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; voice dictation (optional,
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. In Settings › “Checks” you test on
 your own computer, without GitHub, that a project still works; if it is on GitHub, below it shows, view only, its GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
@@ -230,8 +230,10 @@ Read this before installing: **this app lets Claude run commands on your compute
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
-  - **Tested** with Claude Code 2.1.358 on Linux (`uv run python tests/real_solo_carpeta.py` repeats
-    it with your account). **Not tested on Mac.**
+  - **Tested on Linux and macOS 15 (Intel Mac)**, with Claude Code 2.1.358. On Linux, with a real
+    session (`uv run python tests/real_solo_carpeta.py` repeats it with your account); on Mac, with
+    the same program and a script standing in for the model
+    (`uv run python tests/medir_solo_carpeta_sin_sesion.py`, no account and no usage).
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml
