@@ -1,6 +1,7 @@
 """«Acción en tu PC»: lo que solo el usuario puede hacer en su PC sale como un tipo de aviso
 propio de la bandeja (tarjeta, Bandeja, push y prompt de los runs)."""
 
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -221,3 +222,267 @@ def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is False
     assert webpush.avisos_pendientes(store, AHORA)["c:q1"]["title"] == "Pregunta en «Precio»"
+
+
+# --- un paso suyo escrito solo en el texto ------------------------------------------------------
+
+_EN_TEXTO = """**Falta un paso tuyo: subir los instaladores a GitHub.** Ya están construidos. Pega esto \
+en tu terminal:
+
+```bash
+cd ~/instaladores && gh release create v1.0.0 app.exe
+```
+
+| Qué | Estado |
+|---|---|
+| Subir los ficheros | **Te toca a ti** |"""
+
+
+def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: Store) -> None:
+    """Si un chat acaba en «Pega esto en tu terminal» sin tarjeta, o la tarjeta esconde la imagen
+    que enseñó el mismo turno, el usuario no se entera de una de las dos cosas."""
+    p = Pasos("/tmp")
+    p._pasos.append(
+        {
+            "type": "tool",
+            "id": "m1",
+            "visual": {"clase": "imagen", "id": "a" * 32, "titulo": "Web", "para": "mirar"},
+        }
+    )
+    p.texto(_EN_TEXTO)
+    assert p.accion_en_texto("r1") == "texto-pc-r1"
+    fin = "2026-12-03T11:59:00Z"
+    store.set(
+        "sessions",
+        "s1",
+        {
+            "scope": "web",
+            "title": "Versión",
+            "lastRun": {"id": "r1", "status": "done", "endedAt": fin},
+            "preguntaPendiente": {"run": "r1", "tool": "texto-pc-r1", "at": fin},
+        },
+        None,
+    )
+    run = {"session": "s1", "status": "done", "endedAt": fin, "steps": p.lista()}
+    store.set("runs", "r1", run, None)
+    b = bandeja.items(store, None, AHORA)
+    (carta,) = b["preguntas_chat"]
+    (q,) = carta["questions"]
+    assert carta["bloqueoPc"] is True and carta["visuales"] == []
+    assert q["question"].startswith("Subir los instaladores a GitHub · ")
+    (paso,) = q["pasos"]
+    assert paso["texto"] == "Ya están construidos. Pega esto en tu terminal"
+    assert paso["comando"] in _EN_TEXTO and paso["comando"].startswith("cd ~/instaladores && gh ")
+    assert [v["id"] for v in b["visuales_por_juzgar"]] == ["a" * 32]
+
+
+@pytest.mark.parametrize(
+    ("texto", "accion", "pasos"),
+    [
+        (
+            "Listo. Ejecuta esto en tu PC:\n\n```\n# nota\n$ sudo a\n```",
+            "Pega un comando en tu terminal",
+            [{"comando": "sudo a"}],
+        ),
+        (
+            "Ejecuta `gh auth login` en tu terminal.",
+            "Pega un comando en tu terminal",
+            [{"comando": "gh auth login"}],
+        ),
+        (
+            "Falta un paso tuyo:\n\n1. Borra `*.log` y MI_CLAVE_A (p. ej. a mano). Gracias.",
+            "Borra *.log y MI_CLAVE_A (p. ej. a mano)",
+            None,
+        ),
+        (
+            "Your turn: sign in to GitHub.\n\nRun this in your terminal:\n```sh\ngh auth login\n```",
+            "Sign in to GitHub",
+            [{"comando": "gh auth login"}],
+        ),
+        ("Te toca a ti: enchufar el micrófono.", "Enchufar el micrófono", None),
+        (  # opcional, pero solo lo puede hacer el usuario
+            "- **Si no quieres esperar,** ejecuta esto en una terminal del PC. Reinicia la app y "
+            "corta los chats en marcha:\n\n```bash\nuv tool install --force app\n```\n\nMientras "
+            "tanto puedes probar la foto.",
+            "Pega un comando en tu terminal",
+            [
+                {
+                    "texto": "Si no quieres esperar, ejecuta esto en una terminal del PC. "
+                    "Reinicia la app y corta los chats en marcha",  # antes de pegarlo, hay que saberlo
+                    "comando": "uv tool install --force app",
+                }
+            ],
+        ),
+        (
+            "If you don't want to wait, run `uv tool upgrade app` in your terminal.",
+            "Pega un comando en tu terminal",
+            [
+                {
+                    "texto": "If you don't want to wait, run … in your terminal",
+                    "comando": "uv tool upgrade app",
+                }
+            ],
+        ),
+    ],
+)
+def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
+    texto: str, accion: str, pasos: list[dict[str, str]] | None
+) -> None:
+    """Si el comando sale partido o mezclado con otra cosa, el usuario pega algo que no es."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and e["accion"] == accion
+    if pasos is None:
+        assert [list(x) for x in e["pasos"]] == [["texto"]]
+    else:
+        assert e["pasos"] == pasos
+
+
+@pytest.mark.parametrize(
+    "bloque",
+    [
+        "```bash\nssh servidor\nsudo reboot\n```",  # la segunda es para el servidor
+        "```bash\nfor f in *; do\n  echo $f\ndone\n```",  # partir un bucle lo rompería
+        "```\na\n```\nSaldrá:\n```json\n{}\n```",  # varios bloques: no se sabe cuál es el paso
+        "```bash\ncurl https://example.com/a\\\nb\n```",
+        "```bash\n# nota \\\nrm x\nls\n```",
+        "```powershell\nSet-X a `\n -B c\n```",
+        "```\n$ gh auth status\nLogged in\n```",  # la segunda línea es la salida
+        "```bash\ncat a | # nota\nsudo tee b\n```",
+        "```bash\nprintf 'a\tb'\n```",
+        "```powershell\nPS C:\\> dir\n```",  # con el prompt delante no se puede pegar
+    ],
+)
+def test_si_no_es_seguro_partir_el_bloque_manda_a_la_conversacion(bloque: str) -> None:
+    """Si la tarjeta da un comando distinto del que Claude escribió, el usuario ejecuta otra cosa."""
+    e = bloqueo_pc.desde_texto(f"Pega esto en tu terminal:\n{bloque}")
+    assert e is not None and [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Este es el resultado:\n```json\n" + "x" * 20_000 + "\n```",
+        "Dice:\n> " + "x" * 20_000,
+        "Falta un paso tuyo:" + " " * 20_000,
+        "```\na\n" * 3_000,
+        "pega " * 4_000,
+        ". " * 10_000,
+    ],
+)
+def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
+    """Si leer un mensaje cuesta segundos, la app entera se queda parada al acabar el turno."""
+    antes = time.perf_counter()
+    bloqueo_pc.desde_texto(texto)
+    assert time.perf_counter() - antes < 1  # tarda unos milisegundos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Si algo va mal, ejecuta `git revert HEAD` en tu terminal.",
+        "- **Para volver atrás:** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Para deshacerlo.** Ejecuta `git revert HEAD` en tu terminal.",
+        "**Si algo va mal:**\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Rollback:** run this in your terminal:\n```bash\ngit revert HEAD\n```",
+        "### Si algo va mal\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Si algo va mal.**\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "Si algo va mal, haz esto:\n\nEjecuta esto en tu terminal:\n```\ngit revert HEAD\n```",
+        "**Para volver atrás**\n\n1. Ejecuta esto en tu terminal:\n```\ngit revert HEAD\n```",
+        "## Rollback\n\nRun this in your terminal:\n```bash\ngit revert HEAD\n```",
+        "**Cuando algo falle,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "**Si algo va mal,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "Si quieres volver atrás, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "Te toca a ti: nada, está todo hecho.",
+        "Te toca a ti: ¿publico la web ahora o espero?",  # es una pregunta: tiene su tarjeta
+        "El guion se ejecuta en tu PC:\n```bash\nls\n```",
+        "Ejecuté esto en la terminal:\n```bash\npytest\n```\nTodo en verde.",
+        "> Pega esto en tu terminal:\n\nEso decía el correo:\n```\nls\n```",
+        "Puedes pegarlo cuando quieras. Pega el texto en tu ordenador y listo.",
+        "| Subir | Te toca a ti |",
+        "Desplegado.\n```python\nprint(1)\n```",
+    ],
+)
+def test_contar_algo_no_es_pedir_un_paso(texto: str) -> None:
+    """Si cualquier bloque de código se vuelve tarjeta, el Feed se llena de avisos que no lo son."""
+    assert bloqueo_pc.desde_texto(texto) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Esto reinicia la app. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "**Reinicia la app:** ejecuta esto en tu terminal:\n```\nx\n```",
+        "Te toca a ti: actualizar. Ejecuta esto en tu PC (reinicia la app):\n```\nx\n```",
+        "Ejecuta `" + "a" * 150 + "` en tu terminal. Reinicia la app.",
+        "Hoy " + "nada " * 40 + ". Esto reinicia la app. Pega esto en tu terminal:\n```\nx\n```",
+    ],
+)
+def test_la_tarjeta_dice_lo_que_hace_el_comando(texto: str) -> None:
+    """Si el aviso se queda en el chat, el usuario pega desde el Feed algo que le corta el trabajo."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and "reinicia la app" in e["pasos"][0]["texto"].lower()
+
+
+@pytest.mark.parametrize(
+    "antes",
+    [
+        "He guardado una copia para deshacerlo.\n\n",
+        "He añadido un botón para volver atrás. ",
+        "Ya avisa cuando una tarea falla. ",
+        "Rollback terminado. ",
+        "Para deshacerlo, pulsa ↶.\n\n",
+        "Cuando una tarea falla, sale un aviso.\n\n",
+        "- Si algo falla, te aviso\n\n",
+    ],
+)
+def test_hablar_de_volver_atras_no_calla_el_paso(antes: str) -> None:
+    """Si contar lo hecho calla el paso, el usuario no se entera de que le toca algo."""
+    e = bloqueo_pc.desde_texto(f"{antes}Ejecuta esto en tu terminal:\n```\nactualiza\n```")
+    assert e is not None and e["pasos"][0]["comando"] == "actualiza"
+
+
+@pytest.mark.parametrize(
+    "detras",
+    [
+        "\n\nSi algo va mal, ejecuta esto en tu terminal:\n\n```bash\ngit revert HEAD\n```",
+        " Si algo va mal, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "\n\n**Para volver atrás:**\n```bash\ngit revert HEAD\n```",
+        "\n\nLos tests, en verde:\n```\n120 passed in 3.2s\n```",
+        "\n\n**Si algo va mal:**\n\n1. Cierra la app.\n2. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "\n\n### Plan B\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+    ],
+)
+def test_el_comando_de_volver_atras_no_se_da_como_el_paso(detras: str) -> None:
+    """Si la tarjeta lo da, el usuario deshace lo recién hecho creyendo que era su paso."""
+    e = bloqueo_pc.desde_texto(f"Falta un paso tuyo: probar la web en el móvil.{detras}")
+    assert e is not None and e["accion"] == "Probar la web en el móvil"
+    assert [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "**Si algo va mal:**\n\n1. Cierra la app.\n2. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "### ⚠️ Si algo va mal, vuelve\n\nCierra la app.\n\nEjecuta esto en tu terminal:\n```\nx\n```",
+        "Ejecuta esto en tu terminal:\n```\nx\n```\nFalta un paso tuyo: probar la web.",
+    ],
+)
+def test_en_la_duda_el_comando_se_lee_en_la_conversacion(texto: str) -> None:
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is None or [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+def test_un_por_si_acaso_no_tapa_el_paso_de_verdad() -> None:
+    e = bloqueo_pc.desde_texto(
+        "**Si algo va mal,** ejecuta `git revert HEAD` en tu terminal.\n\n"
+        "Ejecuta `gh auth login` en tu terminal."
+    )
+    assert e is not None and e["pasos"] == [{"comando": "gh auth login"}]
+
+
+def test_si_ya_lo_pidio_con_la_herramienta_no_sale_dos_veces() -> None:
+    p = Pasos("/tmp")
+    p.herramienta({"id": "b1", "name": NOMBRE, "input": _entrada()})
+    p.texto(_EN_TEXTO)
+    assert p.accion_en_texto("r1") is None
+    assert p.preguntas() == ["b1"]

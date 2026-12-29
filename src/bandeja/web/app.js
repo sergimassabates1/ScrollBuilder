@@ -623,7 +623,7 @@
     if (window.SBBV && S.scopesCargados && S.chat.cargadas) SBBV.entrar({
       nueva,
       enlace: sinEnlace && !guiaPedida,
-      scopes: S.scopes, puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: (o) => apiPlano("/api/scopes", o),
+      scopes: conCarpeta(), puedeAnadir: S.puedeAnadir, salir: salirDeBienvenida, proyectos: (o) => apiPlano("/api/scopes", o),
     });
     if (S.boot) await S.boot();
     S.listo = true;
@@ -663,6 +663,10 @@
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
   async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra(); }
+
+  // Un proyecto que solo está en el tablero sale en el selector, pero no puede conversar hasta que se le pone carpeta.
+  const conCarpeta = () => S.scopes.filter((s) => !s.sinCarpeta);
+  const sinCarpeta = (id) => S.scopes.find((s) => s.id === id && s.sinCarpeta);
 
   // El filtro guardado puede ser de un proyecto que ya no está: sin esto, la Bandeja sale vacía y sin su chip. Si aún
   // tiene tarjetas, su chip sale y el filtro se respeta. Se mira al entrar y otra vez con lo real, por si se entró con la copia.
@@ -833,6 +837,8 @@
     }
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
+    // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
+    if (cols.has("scopes")) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); }).catch(() => null);
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -1512,7 +1518,7 @@
     catch (e) { if (e && e.status === 409) { S.juzgadas[v.id] = "ya"; cargarBandeja().then(repintarTablero).catch(() => null); } throw e; }
     S.juzgadas[v.id] = tipo;
     if (r && S.chat.sesion === sid) {
-      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto: r.run.data.prompt, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: [], inyectado: !!r.run.data.inyectado });
+      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto: r.run.data.prompt, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: [], inyectado: !!r.run.data.inyectado, sola: !!r.run.data.dejaPendientes });
       escuchar(sid);
       abajo(true);
     }
@@ -1663,7 +1669,7 @@
   nodoC.append(
     h("aside", { class: "c-lista", "aria-label": "Conversaciones" },
       h("div", { class: "c-lista-cab" }, h("b", {}, "Conversaciones"), h("span", { class: "spacer" }),
-        h("button", { class: "btn pri sm", type: "button", onclick: () => nuevaConversacion(null) }, "Nueva")),
+        h("button", { class: "btn pri sm", type: "button", onclick: () => nuevaDelFiltro(null) }, "Nueva")),
       h("div", { class: "c-buscar-caja" }, buscadorEl),
       listaSes),
     hiloC);
@@ -1931,7 +1937,7 @@
   const guardarLocal = (k) => { try { localStorage.setItem(k, "1"); } catch (_) { /* sin almacenamiento: vuelve al recargar */ } };
   const pasosExt = [];
   const pasosVisibles = () => pasosExt.filter((d) => d.listo() && !leerLocal(`sb.primeros.saltado.${d.id}`));
-  const faltaBasico = () => !(misSesiones().length && (S.scopes.length || !S.puedeAnadir));
+  const faltaBasico = () => !(misSesiones().length && (conCarpeta().length || !S.puedeAnadir));
   // `?guia` en la dirección la abre aunque ya esté todo puesto, hasta «Ahora no» o la siguiente carga.
   // Un enlace a una tarea o a un aviso (`#…`, `?abrir=`) manda sobre ella.
   let guiaPedida = !location.hash && /[?&]guia\b/.test(location.search) && !/[?&]abrir=/.test(location.search);
@@ -2054,12 +2060,12 @@
   function cajaPrimeros() {
     if (!guiaPedida) guardarLocal(CLAVE_VISTA); // verla a petición no la trae de vuelta en las siguientes cargas
     mirarMovil();
-    const preguntado = !!misSesiones().length, conProyecto = !!S.scopes.length;
+    const preguntado = !!misSesiones().length, conProyecto = !!conCarpeta().length;
     if (!conProyecto && S.puedeAnadir && proy.lista === null && !proy.error) pedirCandidatos();
     const otra = h("button", { class: "tlink pu-enlace", type: "button", onclick: () => dialogoProyecto({ escribir: true }) }, "Otra carpeta…");
     let dos = [];
     if (conProyecto) {
-      dos = [h("p", {}, S.scopes.length === 1 ? `Ya tienes «${S.scopes[0].name}».` : `Ya tienes ${S.scopes.length} proyectos.`), otra];
+      dos = [h("p", {}, conCarpeta().length === 1 ? `Ya tienes «${conCarpeta()[0].name}».` : `Ya tienes ${conCarpeta().length} proyectos.`), otra];
     } else if (proy.error) {
       dos = [h("p", { role: "alert" }, proy.error), h("button", { class: "btn", type: "button", onclick: () => { pedirCandidatos(); pintarListaSesiones(); } }, "Reintentar"), otra];
     } else if (proy.lista === null) {
@@ -2109,13 +2115,23 @@
     for (const ms of [50, 500, 1500]) setTimeout(() => { const n = document.getElementById("aj-acceso"); if (n) n.scrollIntoView({ block: "start" }); }, ms);
   }
 
+  // Las carpetas que se llaman como el proyecto, las primeras; las demás siguen por fecha.
+  function parecidas(lista, para) {
+    if (!para) return lista;
+    const palabras = sinTildes(para.name).split(/[^a-z0-9]+/).filter((x) => x.length > 2);
+    const puntos = (c) => palabras.filter((x) => sinTildes(c.nombre).includes(x)).length;
+    return [...lista].sort((a, b) => puntos(b) - puntos(a));
+  }
+
   // `anadir`: añade esa ruta nada más abrirse. `escribir`: va directo al campo de la ruta.
   // `alConversar(id)`: qué hace «Empezar una conversación» (de serie, una nueva en ese proyecto).
-  function dialogoProyecto({ anadir, escribir, alConversar } = {}) {
-    const dlg = h("dialog", { class: "proy-dlg", "aria-label": "Añadir proyecto" });
+  // `para`: un proyecto que ya existe sin carpeta: se elige la suya y se sigue directamente a conversar.
+  function dialogoProyecto({ anadir, escribir, alConversar, para } = {}) {
+    const titulo = para ? `¿Dónde trabaja «${para.name}»?` : "Añadir proyecto";
+    const dlg = h("dialog", { class: "proy-dlg", "aria-label": titulo });
     const cuerpo = h("div", { class: "proy-cuerpo" });
     const cerrar = () => { dlg.close(); };
-    dlg.append(h("header", {}, h("h2", {}, "Añadir proyecto"), h("span", { class: "spacer" }),
+    dlg.append(h("header", {}, h("h2", {}, titulo), h("span", { class: "spacer" }),
       h("button", { class: "c-ico", type: "button", "aria-label": "Cerrar", onclick: cerrar }, "✕")), cuerpo);
     const abridor = document.activeElement;
     dlg.addEventListener("close", () => {
@@ -2136,10 +2152,10 @@
       if (ocupado) return;
       ocupado = true;
       error.classList.add("espera");
-      error.textContent = "Añadiendo…";
+      error.textContent = para && !ruta ? "Creando la carpeta…" : "Añadiendo…";
       let r;
       try {
-        r = await api("/api/proyectos", { metodo: "POST", cuerpo: { ruta } });
+        r = await api(para ? `/api/proyectos/${encodeURIComponent(para.id)}/carpeta` : "/api/proyectos", { metodo: "POST", cuerpo: ruta ? { ruta } : {} });
       } catch (e) {
         ocupado = false;
         if (!error.isConnected || !cuerpo.contains(campo)) elegir(); // se abrió para añadir directamente
@@ -2150,10 +2166,11 @@
       ocupado = false;
       if (proy.lista) proy.lista = proy.lista.filter((c) => c.ruta !== ruta);
       await cargarScopes().catch(() => null);
-      if (!S.scopes.some((s) => s.id === r.id)) S.scopes = [...S.scopes, { id: r.id, name: r.name, pendientes: 0, modelo: "" }];
+      if (!conCarpeta().some((s) => s.id === r.id)) S.scopes = [...S.scopes.filter((s) => s.id !== r.id), { id: r.id, name: r.name, pendientes: 0, modelo: "" }];
       pintarListaSesiones();
       repintarTablero();
       pintarBarra();
+      if (para) { if (dlg.open) { cerrar(); (alConversar || conversarEn)(r.id); } return; }
       const seguir = h("button", { class: "btn pri", type: "button", onclick: () => { cerrar(); (alConversar || conversarEn)(r.id); } }, "Empezar una conversación");
       poner(cuerpo, h("p", { role: "status" }, `✓ «${r.name}» ya es un proyecto.`), h("p", {}, "Sus conversaciones trabajan en esa carpeta."),
         h("div", { class: "proy-botones" }, seguir, h("button", { class: "btn", type: "button", onclick: cerrar }, "Ahora no")));
@@ -2166,13 +2183,19 @@
         if (proy.error) poner(lista, h("p", { role: "alert" }, proy.error));
         else if (proy.lista === null) poner(lista, h("p", { role: "status" }, "Buscando carpetas en tu ordenador… (unos segundos)"));
         else if (!proy.lista.length) poner(lista, h("p", {}, proy.incompleto ? SIN_TIEMPO : "No veo carpetas con git sin añadir. Escribe la ruta."));
-        else poner(lista, h("ul", { class: "proy-lista" }, ...proy.lista.map((c) => filaCandidato(c, () => guardar(c.ruta)))), proy.incompleto ? h("p", {}, SIN_TIEMPO) : null);
+        else poner(lista, h("ul", { class: "proy-lista" }, ...parecidas(proy.lista, para).map((c) => filaCandidato(c, () => guardar(c.ruta)))), proy.incompleto ? h("p", {}, SIN_TIEMPO) : null);
       };
       pintarCandidatos();
       proy.lista = null; // se busca de nuevo: puede haber carpetas nuevas
       pedirCandidatos().then(pintarCandidatos);
-      const forma = h("form", { class: "proy-otra", onsubmit: (ev) => { ev.preventDefault(); guardar(campo.value); } },
+      const forma = h("form", { class: "proy-otra", onsubmit: (ev) => { ev.preventDefault(); if (campo.value.trim() || !para) guardar(campo.value); } },
         h("label", {}, "Otra carpeta…", campo), h("button", { class: "btn", type: "submit" }, "Añadir"));
+      if (para) {
+        const crear = h("button", { class: "btn pri", type: "button", onclick: () => guardar() }, "Crear una carpeta nueva");
+        poner(cuerpo, h("p", {}, "Aún no tiene carpeta. Claude podrá leer y cambiar lo que haya en la que elijas."),
+          h("div", { class: "proy-botones" }, crear), error, h("h3", {}, "O usa una que ya tienes"), lista, forma);
+        return;
+      }
       poner(cuerpo, h("p", {}, "Claude podrá leer y cambiar lo que haya en la carpeta que añadas."), ...(escribir ? [forma, error, lista] : [lista, forma, error]));
     }
 
@@ -2382,7 +2405,7 @@
   function irAConversacion(c) {
     if (c === conversacion()) return;
     if (!c) cerrarConversacion();
-    else if (c === "+") nuevaConversacion(ultimaNueva);
+    else if (c === "+") nuevaDelFiltro(ultimaNueva);
     else ponerSesion(c);
   }
 
@@ -2444,6 +2467,11 @@
     if (window.SBT) SBT.setView("chat", { reemplazar });
   }
 
+  // «Nueva» con la lista filtrada por un proyecto sin carpeta: se le pide antes de escribir.
+  function nuevaDelFiltro(tarea) {
+    nuevaConversacion(tarea);
+    if (!tarea && !(window.SBESP && SBESP.activo) && sinCarpeta(S.filtro)) elegirProyecto(S.filtro);
+  }
   function nuevaConversacion(tarea, reemplazar, borrador) {
     S.chat.sesion = null;
     recordarSesion(null);
@@ -2453,7 +2481,7 @@
     // En el espacio de un plugin se habla de lo suyo, no de un proyecto: sin él, Claude ve sus datos y no toca código.
     // Un borrador propuesto («Crear uno», una investigación) sí es un encargo y necesita dónde trabajar.
     const enEspacio = !tarea && !borrador && window.SBESP && SBESP.activo;
-    S.chat.nueva = { scope: enEspacio ? "" : (tarea && tarea.scope) || S.filtro || (S.scopes[0] && S.scopes[0].id) || "", tarea };
+    S.chat.nueva = { scope: enEspacio ? "" : (tarea && tarea.scope) || (!sinCarpeta(S.filtro) && S.filtro) || (conCarpeta()[0] || {}).id || "", tarea };
     ultimaNueva = tarea || null;
     pintarListaSesiones();
     pintarNueva();
@@ -2502,7 +2530,7 @@
   let abriendoPlugin = false;
   async function borradorPlugin(texto) {
     if (abriendoPlugin) return;
-    if (!S.scopes.length && S.puedeAnadir) {
+    if (!conCarpeta().length && S.puedeAnadir) {
       abriendoPlugin = true;
       try {
         await api("/api/proyectos/plugins", { metodo: "POST", cuerpo: {} });
@@ -2581,11 +2609,12 @@
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
   const RECIENTES = 3;
-  // Por la última conversación de la persona; los que no tienen ninguna, detrás y en el orden de siempre.
+  // Por la última conversación de la persona; uno sin ninguna cuenta desde que se creó, así que el nuevo sale el primero.
   function proyectosPorUso() {
     const ultima = new Map();
     for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
-    return [...S.scopes].sort((a, b) => (ultima.get(b.id) || "").localeCompare(ultima.get(a.id) || ""));
+    const uso = (s) => ultima.get(s.id) || s.creado || "";
+    return [...S.scopes].sort((a, b) => uso(b).localeCompare(uso(a)));
   }
   // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
   // extensión (`hablarDe`), ni en el espacio de un plugin.
@@ -2686,6 +2715,8 @@
 
   // En una conversación nueva cambia su proyecto; en una empezada (que no cambia de carpeta) abre otra en el elegido.
   function elegirProyecto(id) {
+    const falta = sinCarpeta(id);
+    if (falta) { dialogoProyecto({ para: falta, alConversar: elegirProyecto }); return; }
     const n = S.chat.nueva;
     if (!S.chat.sesion && n && !n.tarea) elegirEnNueva(n, id);
     else { llevarAlBorradorNuevo(S.chat.sesion); conversarEn(id); }
@@ -3448,7 +3479,7 @@
     if (modelo) modelo.rotular(resumen);
     // llevar.js: solo una conversación sin proyecto ya empezada.
     const suelta = S.chat.sesion && ((sesion(S.chat.sesion) || {}).data || {}).scope === "";
-    const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, () => S.scopes) : null;
+    const llevar = suelta && window.SBLLEVAR ? window.SBLLEVAR.entrada(S.chat.sesion, conCarpeta) : null;
     const donde = dondeOpciones();
     if (opcionesEn !== donde) opcionesEn = "";
     // Si el cuadro se vuelve a montar con el menú abierto (llega un mensaje, cambia el proyecto), sigue abierto.

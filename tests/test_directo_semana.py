@@ -96,6 +96,27 @@ def test_reparte_el_uso_y_dice_lo_de_fuera(montar: Any) -> None:
     assert (d["u"], d["resto"], d["limitable"]) == (50.0, 10.0, True)
 
 
+def test_un_proyecto_recien_creado_sale_y_se_le_pone_limite(montar: Any) -> None:
+    """Sin gasto y solo en el tablero: si no sale, no hay dónde ponerle un límite antes de que gaste."""
+    c, store, _ = montar()
+    usar(store, 0.5)
+    store.set("scopes", "nuevo", {"name": "Nuevo"}, None)
+    store.set("scopes", "quitado", {"name": "Quitado", "fuera": True}, None)
+
+    def nuevo() -> dict[str, Any]:
+        d = c.get("/api/directo/semana").json()
+        assert [p["id"] for p in d["proyectos"]] == ["tienda", "blog", "nuevo"]
+        return dict(d["proyectos"][-1])
+
+    assert (nuevo()["pct"], nuevo()["limite"], nuevo()["sinCarpeta"]) == (0, None, True)
+    assert c.put("/api/directo/semana/nuevo", json={"limite": 10}).status_code == 200
+    assert nuevo()["limite"] == 10
+    assert "nuevo" in c.get("/api/circulo").json()["conLimite"]
+    c.put("/api/directo/semana/nuevo", json={"limite": None})
+    assert nuevo()["limite"] is None
+    assert c.put("/api/directo/semana/quitado", json={"limite": 10}).status_code == 404
+
+
 def test_un_proyecto_creado_desde_el_chat_nace_con_su_limite(montar: Any, tmp_path: Path) -> None:
     """Si se rompe, el «10 % de la semana» que pediste no frena nada; tampoco donde la instalación
     trae su propio reparto, cuyo punto no es un límite."""
