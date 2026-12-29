@@ -23,7 +23,7 @@ PRIVADO = {"runs": ("steps", "adjuntos", "ensenado")}
 # Colecciones que no salen del store local ni enteras (datos personales de terceros): no entran
 # en el volcado, su huella ni la copia a GitHub.
 # Las de demos llevan comandos, el servidor del usuario y la salida de los fallos.
-LOCAL = frozenset({"personas", "personas_bloqueadas", "demos", "demos_config"})
+LOCAL = frozenset({"personas", "personas_bloqueadas", "demos", "demos_config", "publicaciones"})
 
 
 def _publico(coll: str, data: dict[str, Any]) -> dict[str, Any]:

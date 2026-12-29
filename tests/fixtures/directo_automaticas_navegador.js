@@ -1,6 +1,7 @@
 // «Tareas automáticas» en «En directo»: se encienden, se cambian y se apagan sin ir a Ajustes.
 // Uso: node directo_automaticas_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho] = process.argv.slice(3);
 
 (async () => {
@@ -28,13 +29,27 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await foto("0-linea");
   const linea = { apagadas: await estado.textContent(), plegado: await ok.count() === 0 };
   await p.locator('[data-foco="abrir"]').click();
-  const out = { ...linea, sinElegir: await ok.getAttribute("aria-disabled"), equipoAntes: await p.locator(".dxc").isVisible() };
+  await p.locator(".aut .au-lista").waitFor();
+  // Sin nada elegido no hay un botón muerto: la frase de arriba dice qué tocar
+  const botonMuerto = await p.locator('.aut-panel button[aria-disabled="true"]:not([data-foco^="n"])').count();
+  const out = { ...linea, botonMuerto, pide: await p.locator(".aut > .aut-nota").first().textContent(), equipoAntes: await p.locator(".dxc").isVisible() };
   await foto("1-apagadas");
   await sw("tienda").click();
   out.propone = await p.locator(".aut-paso output").textContent();
   await p.locator('[data-foco="n-1"]').click();
   out.sinPulsar = envios.length; // elegir no gasta nada
   await foto("2-elegido");
+  out.falta = await p.locator(".aut > .aut-nota").first().textContent();
+  // Un choque con las tres apagadas vacía lo elegido y «Encender» se va: el foco no se queda en la nada
+  await p.route("**/api/automaticas/proyectos", (r) => r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"conflicto"}' }), { times: 1 });
+  await ok.focus();
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => document.querySelector(".aut-mal").textContent.startsWith("Otra pantalla") && !document.querySelector(".aut-ok"));
+  out.focoChoque = await p.evaluate(() => document.activeElement.dataset.foco || null);
+  errores.length = 0;
+  envios.length = 0;
+  await sw("tienda").click();
+  await p.locator('[data-foco="n-1"]').click();
   await ok.focus();
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".aut-estado").textContent !== "Apagadas");
@@ -56,8 +71,30 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.boton = await ok.textContent();
   await ok.click();
   await p.waitForFunction(() => document.querySelector(".aut-estado").textContent === "Apagadas");
+  // Se corta la red al guardar y, al releer, otra pantalla había cambiado algo: nada queda elegido
+  await p.locator('[data-foco="abrir"]').click();
+  await sw("blog").click();
+  await p.evaluate(() => BandejaExt.api("/api/automaticas/concurrencia", { metodo: "PUT", cuerpo: { max: 6 } }));
+  await p.route("**/api/automaticas/proyectos", (r) => r.abort());
+  await ok.click();
+  const mal = p.locator(".aut-mal");
+  await mal.filter({ hasText: /\S/ }).waitFor();
+  out.redConCambio = [await mal.textContent(), await sw("blog").getAttribute("aria-checked")];
+  // Con el PC colgado (no contesta ni al guardar ni al releer) el aviso no se hace esperar
+  await sw("blog").click();
+  await quitar(p, "**/api/automaticas/proyectos");
+  await p.clock.install();
+  let colgadas = 0;
+  await p.route(/\/api\/automaticas(\/proyectos)?$/, () => { colgadas++; });
+  await ok.click();
+  await p.clock.runFor(20100);
+  for (let i = 0; i < 100 && colgadas < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  await p.clock.runFor(5000);
+  for (let i = 0; i < 20 && !(out.colgado = await mal.textContent()); i++) await new Promise((r) => setTimeout(r, 50));
+  errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to load/.test(e)));
   out.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   out.errores = errores;
+  await p.unrouteAll({ behavior: "ignoreErrors" }); await p.context().close();
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
