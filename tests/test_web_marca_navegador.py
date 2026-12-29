@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_proyecto_hablado import leido
-from test_proyecto_marca import COLORES, OTROS, marca_dicha, svg
+from test_proyecto_marca import COLORES, OTROS, marca_dicha, pagina, svg
 from test_web_bienvenida_navegador import _preparar
 
 from bandeja import i18n, logo_dibujado, objetivos
@@ -40,6 +40,8 @@ class Pintor(RunnerFalso):
             await asyncio.sleep(tarda)
             return dice
         await asyncio.sleep(0.3)
+        if sistema.startswith("Escribes la primera página"):
+            return pagina()
         if sistema.startswith("Completas la marca"):
             return marca_dicha(OTROS, PROPUESTOS)
         return self.ficha
@@ -97,11 +99,11 @@ def test_fallo_reintento_recarga_y_otra_marca(
         else ["Create logo and brand", "Create without logo"]
     )
     assert res["titulo3"] == ("Creando tu marca" if es else "Creating your brand")
-    assert res["tiempo"] == (f"Unos {marca.SEGUNDOS}" if es else f"About {marca.SEGUNDOS}") + (
+    assert res["tiempo"] == (f"Unos {marca.SEGUNDOS["empresa"]}" if es else f"About {marca.SEGUNDOS["empresa"]}") + (
         " segundos" if es else " seconds"
     )
     assert res["enMarcha"][1] == res["recargado"][1] == "logo:haciendo"
-    assert res["fallo"][0] == ["colores:listo", "logo:fallo"]
+    assert res["fallo"][0] == ["colores:listo", "logo:fallo", "web:listo"]
     assert res["fallo"][1] == ("Reintentar el logo" if es else "Retry the logo")
     assert res["animado"] == "pn-dibuja" and res["quieto"] == "none"
     assert res["recorte"] == ["none", "none"]
@@ -110,7 +112,9 @@ def test_fallo_reintento_recarga_y_otra_marca(
     assert res["plegadasDespues"].endswith("Añadidas: 1" if es else "Added: 1")
     assert min(res["huecos"]) >= 16 and max(res["huecos"]) == min(res["huecos"]), res["huecos"]
     assert all(arriba >= 6 and abajo >= 6 for arriba, abajo in res["relleno"]), res["relleno"]
-    print("CON VISTA PREVIA", ancho, idioma, res["conVista"], res["huecos"], res["relleno"])
+    alto, escala = res["vista"]
+    assert alto >= 88 and escala < 0.6, res["vista"]
+    assert res["grande"] == [1, "", True]  # un solo botón (cerrar), sin scripts, y se cierra
     assert res["otra"] == [("Creando otra marca" if es else "Creating another brand"), True]
     assert res["mientras"] == [True, True]
     assert res["elegido"] == "Taller Norte"
@@ -123,6 +127,8 @@ def test_fallo_reintento_recarga_y_otra_marca(
     assert identidad and identidad["data"]["identidad"]["colores"] == OTROS
     logo = Bienvenida(store, cfg, None).logo(sid)
     assert logo and "#000000" in logo.read_text()
+    guardada = (cfg.scopes[sid].repo / "web" / "index.html").read_text()
+    assert "Leer sin ruido" in guardada and "Content-Security-Policy" in guardada
 
 
 @pytest.mark.parametrize(

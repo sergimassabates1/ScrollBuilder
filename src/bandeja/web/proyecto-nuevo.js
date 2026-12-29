@@ -61,8 +61,8 @@
   // En el documento: un repintado puede dejar el foco fuera de la pantalla.
   function escapar(ev) {
     if (ev.key !== "Escape" || !V) return;
-    ev.stopPropagation();
     if (document.querySelector(".vis-full")) return; // la página en grande se cierra ella
+    ev.stopPropagation();
     if (V.editando) { V.editando = null; pintar(); }
     else if (V.hoja) cerrarHoja();
     else cerrar();

@@ -39,7 +39,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const piezas = () => p.locator(".pn-pieza").evaluateAll((l) => l.map((n) => `${n.dataset.pieza}:${n.dataset.estado}`));
   const src = () => p.locator(".pn-firma img").getAttribute("src");
 
-  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  // Solo en la página: el marco aislado de la web no tiene almacenamiento.
+  await p.addInitScript(() => { if (window === top) localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -106,17 +107,16 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
   // Los propuestos, plegados: se ven los dichos y una línea que los abre.
   out.plegadas = [await p.locator(".pn-propuesto").count(), await p.locator(".pn-ideas").innerText(), await p.locator(".pn-objetivo").count()];
-  // Con la vista previa de la web (SB-627, 160 px) entre colores y objetivos: cuánto sobra.
-  out.conVista = await p.evaluate(() => {
-    const hueco = document.createElement("div");
-    hueco.style.cssText = "height:160px;width:100%;flex:none";
-    document.querySelector(".pn-muestras").after(hueco);
-    const c = document.querySelector(".pn-cuerpo");
-    c.classList.add("pn-justo");
-    const sobra = c.scrollHeight - c.clientHeight;
-    hueco.remove();
-    return { sobra, alto: c.clientHeight };
-  });
+  // La página web, a escala entre los colores y los objetivos; tocarla la enseña en grande.
+  await p.waitForSelector(".pn-web iframe[style]");
+  out.vista = await p.locator(".pn-web").evaluate((n) => [n.offsetHeight, n.querySelector("iframe").getBoundingClientRect().width / n.querySelector("iframe").offsetWidth]);
+  await p.click(".pn-web button");
+  await p.frameLocator(".vis-full iframe").locator("h1").waitFor();
+  await foto("4-web");
+  const botones = await p.locator(".vis-full button:visible").count(), caja = await p.locator(".vis-full iframe").getAttribute("sandbox");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(".vis-full", { state: "detached" });
+  out.grande = [botones, caja, await p.locator('.pn[data-paso="4"]').count() === 1];
   out.huecos = await p.evaluate(() => {
     const l = [...document.querySelector(".pn-dentro").children].map((n) => n.getBoundingClientRect());
     return l.slice(1).map((r, i) => Math.round(r.top - l[i].bottom));
