@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **«Encender» de las tareas automáticas ya no parece bloqueado.** En «En directo», con todo apagado, salía un botón atenuado que no hacía nada hasta marcar un proyecto. Ahora no sale: una línea te pide tocar el interruptor de un proyecto, y al tocarlo aparece «Encender».
+- **El instalador termina solo:** si falta git o Claude Code, explica qué son, pregunta, los instala (git con `sudo`; Claude Code con el instalador oficial de Anthropic), espera a que inicies sesión tú en la página de Anthropic y sigue hasta abrir la app. Sin terminal o con `--no-interactive` no pregunta ni instala nada de eso.
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
