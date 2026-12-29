@@ -292,9 +292,11 @@ def prueba() -> None:
 
     web("/api/actualizaciones/decidir", {"activar": False})
     texto = servicio.read_text()
-    assert f"ExecStart={orden} " in texto, texto
+    assert f"ExecStart={orden} " not in texto and "versiones/bin/bandeja" in texto, texto
     assert not (unidades / f"{UNIDAD}-actualizar.timer").exists()
-    dicho("«No»: sin temporizador y el servicio como estaba")
+    run("/usr/bin/systemctl", "--user", "restart", f"{UNIDAD}.service")
+    esperar("que vuelva tras reiniciar", lambda: web.salud().get("version") == "1.0.1")
+    dicho("«No»: sin temporizador y, al reiniciar, sigue en 1.0.1 (no vuelve a la de partida)")
     print("PASA")
 
 
