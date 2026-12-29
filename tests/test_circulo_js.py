@@ -37,3 +37,29 @@ process.stdout.write(JSON.stringify([...api.rotulos(["Proyecto 1", "Proyecto 2",
 """
     r = subprocess.run(["node", "-e", guion], capture_output=True, text=True, check=True)
     assert json.loads(r.stdout) == ["PROY. 1", "PROY. 2", "TIENDA"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="sin Node")
+def test_se_eligen_varios_proyectos_y_vale_lo_guardado_antes() -> None:
+    guion = f"""
+const api = require({json.dumps(str(JS))});
+const tareas = ["a", "b", "c"].map((s) => ({{ i: s, s, w: "yo", e: "r" }}));
+const ve = (f) => api.disposicion(tareas, [], () => ({{}}), f).sectores.map((x) => x.scope).join("");
+const v = {{ enMarcha: {{ a: 1, b: 2, c: 4 }} }};
+const ab = api.conChip(api.conChip([], "a"), "b");
+process.stdout.write(JSON.stringify({{
+  ve: [ve([]), ve(ab), ve("c")],
+  centro: [api.centro(v, [], 0), api.centro(v, ab, 0)],
+  chip: [ab, api.conChip(ab, "a"), api.conChip(ab, "")],
+  gajo: [api.conGajo(ab, "a"), api.conGajo(["a"], "a")],
+  guardado: ["", "a", '["a","b"]', null].map(api.leerFiltro),
+}}));
+"""
+    r = subprocess.run(["node", "-e", guion], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == {
+        "ve": ["abc", "ab", "c"],
+        "centro": [7, 3],
+        "chip": [["a", "b"], ["b"], []],
+        "gajo": [["a"], []],
+        "guardado": [[], ["a"], ["a", "b"], []],
+    }
