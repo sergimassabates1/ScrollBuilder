@@ -90,6 +90,9 @@ class RunnerFalso:
     async def stop(self, session_id: str) -> int:
         return 0
 
+    def herramientas_en_curso(self, session_id: str) -> set[str]:
+        return set()
+
 
 def config(tmp_path: Path) -> Config:
     """La `Config` de un servidor de prueba: un proyecto, y todo lo que escribe dentro de `tmp_path`."""

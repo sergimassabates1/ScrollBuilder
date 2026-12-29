@@ -19,6 +19,7 @@ from typing import Any
 from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
 from bandeja.esperas import ORIGENES_SOLA
 from bandeja.extensiones import SIN_PERSONA
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.store import Doc
 
 RECORTE = 2000  # caracteres de entrada y de resultado por herramienta
@@ -195,6 +196,7 @@ class Pasos:
         self._skills: dict[str, str] = {}  # tool_use_id del padre ("" = hilo principal) → su skill
         self._pasos: list[dict[str, Any]] = []
         self._herramientas: dict[str, dict[str, Any]] = {}
+        self._proyectos: dict[str, dict[str, Any]] = {}  # tool_use_id → el proyecto que se pide
         self._tareas: dict[str, str] = {}  # task_id del subagente → tool_use_id de su Agent
         self._fondo: dict[str, dict[str, Any]] = {}  # task_id → tarea en segundo plano
         self._otras: dict[str, dict[str, Any]] = {}  # task_id → tarea en primer plano, por si pasa
@@ -322,6 +324,14 @@ class Pasos:
                 ev["visuales"] = [{**f, "autor": autor} for f in imaginar.fichas(validado)]
                 ev["summary"] = validado["titulo"]
                 extra.append(json.dumps(ev["visuales"], ensure_ascii=False))
+        if nombre == desde_chat.NOMBRE_COMPLETO:
+            with contextlib.suppress(ValueError):
+                datos = desde_chat.validar(entrada_)
+                ev["summary"] = datos["nombre"]
+                self._proyectos[ev["id"]] = datos
+        if nombre == quitar_chat.NOMBRE_COMPLETO:
+            with contextlib.suppress(ValueError):
+                ev["summary"] = _corta(quitar_chat.validar(entrada_)["proyecto"], RESUMEN_MAX)
         padre = self._herramientas.get(parent or "")
         if nombre == HANDBACK and padre is not None and "agent" in padre:
             ev["input"] = i18n.t(
@@ -425,6 +435,11 @@ class Pasos:
                 ev["preguntaFallida"] = True
             elif preguntas.poner_imagenes(paso["pregunta"], texto):
                 ev["pregunta"] = copy.deepcopy(paso["pregunta"])
+        if tid in self._proyectos and not error:
+            self._proyecto(paso, ev, texto)
+        quita = paso.get("name") == quitar_chat.NOMBRE_COMPLETO and not error
+        if quita and (tarjeta := quitar_chat.pregunta(texto)):
+            self._poner(paso, ev, "pregunta", [tarjeta])
         # Con el informe ya en la ficha del agente, no se guarda dos veces.
         guardar = "" if agente is not None and agente.get("report") else texto
         if self._cabe(guardar):
@@ -432,13 +447,35 @@ class Pasos:
             paso["isError"] = error
         return [ev]
 
+    def _proyecto(self, paso: dict[str, Any], ev: dict[str, Any], texto: str) -> None:
+        """`crear_proyecto` deja una tarjeta: el proyecto creado, o la pregunta que lo confirma con
+        los datos que de verdad se van a usar."""
+        valor: Any
+        if ficha := desde_chat.creado(texto):
+            clave, valor = "proyecto", ficha
+        elif accion := desde_chat.por_confirmar(texto):
+            clave, valor = "pregunta", [desde_chat.pregunta(self._proyectos[ev["id"]], accion)]
+        else:
+            return
+        self._poner(paso, ev, clave, valor)
+
+    def _poner(self, paso: dict[str, Any], ev: dict[str, Any], clave: str, valor: Any) -> None:
+        """La tarjeta que llega con el resultado, en el paso guardado y en el directo."""
+        paso[clave] = valor
+        ev[clave] = copy.deepcopy(valor)
+        if not any(p is paso for p in self._pasos):
+            self._sumar_tardio(paso)
+        else:
+            self._cabe(json.dumps(valor, ensure_ascii=False))
+
     def _sumar_tardio(self, paso: dict[str, Any]) -> None:
-        """El resultado de `mostrar` o `imaginar` llegó después de que un mensaje del
-        usuario cortara el run en el que empezó (`cortar`): ese run ya se guardó sin el id del
-        visual. La tarjeta se añade al run en curso, para que no se pierda del historial."""
+        """El resultado de `mostrar`, `imaginar` o `crear_proyecto` llegó después de que un mensaje
+        del usuario cortara el run en el que empezó (`cortar`): ese run ya se guardó sin él. La
+        tarjeta se añade al run en curso, para que no se pierda del historial."""
         if len(self._pasos) >= PASOS_MAX:
             return
-        extra = json.dumps(paso.get("visual") or paso.get("visuales"), ensure_ascii=False)
+        tarjeta = ("visual", "visuales", "proyecto", "pregunta")
+        extra = json.dumps([paso[c] for c in tarjeta if c in paso], ensure_ascii=False)
         if self._cabe(str(paso["name"]), str(paso["summary"]), str(paso["input"]), extra):
             self._pasos.append(paso)
 

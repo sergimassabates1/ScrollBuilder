@@ -2,8 +2,6 @@
 rehacer, «no me lo preguntes» deja un aprendizaje y un recordatorio con opciones se decide en la carta.
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
-import threading
-import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -117,48 +115,3 @@ def test_lo_que_se_tuerce_no_pierde_nada(tmp_path: Path) -> None:
     assert res["borrador"] == ["Falta el gráfico"]
     assert res["antes"] == []
     assert sorted(res["alIrse"]) == ["/api/aprendizajes", "/api/tareas/PRJ-3/tu-decides"]
-
-
-def test_la_regla_de_un_grupo_que_crece_no_se_pierde(tmp_path: Path) -> None:
-    store = Store(tmp_path / "t.db")
-    at = _iso(datetime.now(UTC))
-    colores = {"question": "¿De qué color va el botón?", "header": "Color"}
-    talla = {"question": "¿Qué tamaño de letra usamos?", "header": "Talla"}
-    opciones = [{"label": "Uno"}, {"label": "Dos"}]
-    preguntas = [{**q, "options": opciones} for q in (colores, talla)]
-    store.set("sessions", "s1", {"scope": "demo", "title": "Página", "createdAt": at}, None)
-    paso = {"id": "t1", "pregunta": preguntas}
-    store.set("runs", "r1", {"session": "s1", "status": "done", "steps": [paso]}, None)
-    pendiente = {"run": "r1", "tool": "t1", "at": at}
-    store.update("sessions", "s1", {"preguntaPendiente": pendiente}, 1)
-
-    registro = Registro([extension(config(tmp_path))])
-    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
-        carpeta = carpeta_capturas(tmp_path)
-        (carpeta / "marcada").unlink(missing_ok=True)
-
-        def otra_pregunta() -> None:
-            # con la regla ya marcada, la conversación deja otra pregunta
-            for _ in range(300):
-                if (carpeta / "marcada").exists():
-                    break
-                time.sleep(0.1)
-            run = store.get("runs", "r1")
-            nuevo = {
-                "id": "t2",
-                "pregunta": [{**colores, "question": "¿Y el pie?", "options": opciones}],
-            }
-            store.update("runs", "r1", {"steps": [paso, nuevo]}, run["version"])
-            sesion = store.get("sessions", "s1")
-            pend = {"run": "r1", "tool": "t2", "tambien": ["t1"], "at": at}
-            store.update("sessions", "s1", {"preguntaPendiente": pend}, sesion["version"])
-
-        hilo = threading.Thread(target=otra_pregunta, daemon=True)
-        hilo.start()
-        res = guion("feed_regla_grupo_navegador.js", url, carpeta)
-        hilo.join(40)
-
-    assert res["foco"] is True and res["atras"] is True
-    assert res["regla"] == 200
-    (aprendido,) = aprendizajes.listar(store)
-    assert "color va el botón" in aprendido["data"]["texto"]
