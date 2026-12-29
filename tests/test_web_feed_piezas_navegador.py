@@ -17,7 +17,8 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
-def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path) -> None:
+@pytest.mark.parametrize("barra", ["clasica", "sencilla"])
+def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path, barra: str) -> None:
     store = Store(tmp_path / "t.db")
     ayer = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     tid, datos = recordatorios.nuevo(store, titulo="Renovar el dominio", cuando=ayer, scope="demo")
@@ -34,7 +35,7 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path) -> None:
     store.update("sessions", "s1", {"preguntaPendiente": pendiente}, 1)
 
     registro = Registro([extension(config(tmp_path))])
-    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro, barra=barra) as url:
         res = guion("feed_piezas_navegador.js", url, carpeta_capturas(tmp_path))
 
     assert res["errores"] == []

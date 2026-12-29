@@ -2204,7 +2204,7 @@ def crear_app(
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
         *pedir_estrella.rutas(store, protegido=protegido),
-        *barra.rutas(store, registro_, protegido=protegido, leer_json=_json),
+        *barra.rutas(store, protegido=protegido, leer_json=_json),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,

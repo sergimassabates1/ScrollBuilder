@@ -6,8 +6,6 @@ un sí: se queda como estaba y el Feed ofrece una vez «Probar» o «Seguir como
 
 - `POST /api/barra` `{"simple": bool}`: la elección de la persona (el post o el interruptor de Más).
   Cualquiera de las dos cierra la oferta.
-- `GET /api/barra` `{"reunionesQuitada": bool}`: la persona apagó el plugin de Reuniones (su sitio
-  en la barra lo ocupa Demos). Sin el plugin en la config, la entrada se queda.
 
 La web lo lee del tablero (`/api/datos`, colección `config`).
 """
@@ -23,7 +21,6 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import i18n
-from bandeja.extensiones import Registro
 from bandeja.store import Store, VersionConflict
 
 _DOC = ("config", "barra")
@@ -56,19 +53,10 @@ def elegir(store: Store, simple: bool) -> dict[str, Any]:
 
 def rutas(
     store: Store,
-    registro: Registro,
     *,
     protegido: Callable[[bool], Callable[[Handler], Handler]],
     leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
 ) -> list[Route]:
-    @protegido(False)
-    async def estado(request: Request) -> Response:
-        quitada = any(
-            p["id"] == "reunion" and not p["activo"] and not p["privado"]
-            for p in registro.plugins_de_serie()
-        )
-        return JSONResponse({"reunionesQuitada": quitada})
-
     @protegido(True)
     async def cambiar(request: Request) -> Response:
         simple = (await leer_json(request)).get("simple")
@@ -76,4 +64,4 @@ def rutas(
             raise ValueError(i18n.t("`simple` es true o false"))
         return JSONResponse(elegir(store, simple))
 
-    return [Route("/api/barra", estado), Route("/api/barra", cambiar, methods=["POST"])]
+    return [Route("/api/barra", cambiar, methods=["POST"])]

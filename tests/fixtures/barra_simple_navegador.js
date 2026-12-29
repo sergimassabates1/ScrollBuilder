@@ -21,6 +21,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const barra = () => p.$$eval(".bbar .bb-t", (l) => l.map((x) => x.textContent));
   const estado = async () => ({ barra: await barra(), mic: (await p.locator(".bb-mic").count()) > 0, oferta: await p.locator(".sb-oferta").count() });
   out.antes = await estado();
+  const antes = await entrar({ viewport: { width: 1280, height: 800 } });
+  out.oferta_pc = await antes.locator(".sb-oferta").textContent();
+  await foto(antes, "1280-oferta");
   await foto(p, "375-oferta");
   await p.click(".sb-oferta .btn.pri");
   await p.waitForSelector(".bb-mic");
@@ -70,6 +73,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.waitForSelector(".mic-hoja .chip");
   const quien = () => p.locator(".mic-a").textContent();
   out.pides = [await quien()];
+  out.chips = await p.locator(".mic-hoja .chip").allTextContents();
   await p.locator(".mic-hoja .chip", { hasText: "Guardería Sol" }).click();
   out.pides.push(await quien());
   await p.fill(".mic-hoja textarea", "Prepara el recibo de enero");
@@ -99,9 +103,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(500);
   await foto(pc, "1280-mas");
 
-  if (!vistas.some((v) => v.id === "reunion")) { /* sin el plugin en la config: la entrada se queda y explica cómo encenderlo */
-    await p.click('.bbar [data-view="reunion"]');
-    out.apagada = await p.locator("#content .empty").textContent();
+  if (!vistas.some((v) => v.id === "reunion")) { /* sin la extensión en la config: su sitio lo ocupa Demos desde el principio */
     await b.close();
     return console.log(JSON.stringify(out));
   }

@@ -40,8 +40,9 @@ const github = (toca) => ({ listo: false, pasos: REQUISITOS.map(([id, titulo, or
         if ((await cab.getAttribute("aria-expanded")) !== "true") await cab.click();
         await p.waitForTimeout(250);
         const medida = await p.evaluate(() => {
-          const barra = [...document.querySelectorAll('[data-view="chat"]')].find((n) => n.getClientRects().length).closest("nav");
-          return { sobra: Math.round(document.querySelector(".pu").getBoundingClientRect().bottom - barra.getBoundingClientRect().top) };
+          // Lo que la guía no puede pisar: la barra y, con la sencilla, el botón del micrófono, que sobresale de ella.
+          const tope = Math.min(...[...document.querySelectorAll(".bbar,.bb-mic")].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect().top));
+          return { sobra: Math.round(document.querySelector(".pu").getBoundingClientRect().bottom - tope) };
         });
         const nombre = titulo === "Conecta GitHub" ? `${titulo} (${REQUISITOS[toca][0]})` : titulo;
         out.pasos.push({ tam: `${width}x${height}`, paso: nombre, sobra: medida.sobra });

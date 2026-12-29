@@ -107,6 +107,12 @@
 :root .cj .cj-feed-aviso{bottom:calc(12px + var(--bbar-h))}
 }
 
+/* El ancho de la barra lateral, para quien se coloca a su lado. */
+:root{--ancho-barra:56px}
+@media (min-width:761px){:root:has(.app.simple){--ancho-barra:88px}}
+/* El punto de «Proyectos» (algún proyecto parado): redondo y con el color de «Parado». */
+.cnt-punto.parado{border:0;border-radius:50%;background:var(--urgent)}
+
 /* La barra sencilla (SB-650) y el micrófono (SB-617). «Más»: arriba lo de cada día; «Avanzado», en dos columnas. */
 .mas-h-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .mas-avanzado .mas-filas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
@@ -136,9 +142,11 @@
 .app.simple .side:not(.abierta) .nav-t{position:static;width:auto;height:auto;max-width:100%;clip-path:none;font-size:var(--letra-1)}
 .app.simple .side:not(.abierta) .nav-i .cnt{right:14px}
 .app.simple .side:not(.abierta) .nav-i .cnt-punto{right:26px}
-.app.simple~.flota-vela,.app.simple~#flota-fondo,.app.simple .flota-vela{left:88px}
-body:has(.app.simple) #flota-fondo{left:88px}
-.app.simple.flota>.main{left:88px;width:min(980px,calc(100vw - 168px))}
+.flota-vela,#flota-fondo,.app.flota>.main{left:var(--ancho-barra)}
+.app.flota>.main{width:min(980px,calc(100vw - 80px - var(--ancho-barra)))}
+/* Las hojas y el aviso del Feed se centran con su columna, mida lo que mida la barra. */
+.app.simple .cj-post .cj-hoja{left:var(--ancho-barra)}
+.app.simple .cj .cj-feed-aviso{left:calc(var(--ancho-barra) + 12px)}
 }
 
 @media (max-width:760px){
@@ -180,4 +188,11 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 @media (max-width:760px){
 .bbar:has(.bb-mas[aria-expanded="true"]) .bb-hueco{visibility:hidden}
 .sb-oferta .btn{min-height:44px}
+}
+/* En una pantalla baja, la guía de primer uso se aprieta lo justo para que quepa entera sobre el micrófono. */
+@media (max-width:760px) and (max-height:700px){
+.app.con-mic .pu{margin-block:2px}
+.app.con-mic .pu>header{padding-block:4px}
+.app.con-mic .pu .proy-fila{padding-block:0}
+.app.con-mic .pu-cuerpo{gap:2px;padding-bottom:2px}
 }

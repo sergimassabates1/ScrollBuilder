@@ -14,22 +14,27 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
-def _correr(tmp: Path, idioma: str) -> dict[str, Any]:
+def _correr(tmp: Path, idioma: str, guion_: str = "barra_simple_navegador.js") -> dict[str, Any]:
     store = Store(tmp / "t.db")
-    store.set("config", "barra", {"simple": False, "ofrecer": True}, None)
+    existente = guion_ == "barra_simple_navegador.js"
+    store.set("config", "barra", {"simple": not existente, "ofrecer": existente}, None)
     for i, (sid, nombre) in enumerate((("demo", "Guardería Sol"), ("taller", "Taller Ruiz")), 1):
         store.set("scopes", sid, {"name": nombre, "color": "#2a78d6", "order": i}, None)
     pregunta = {"to": "yo", "text": "¿Subimos el precio en enero?", "options": ["Sí", "No"]}
     tarea = {"scope": "taller", "status": "blocked-question", "title": "Precio"}
     store.set("tasks", "PRJ-1", {**tarea, "question": pregunta}, None)
-    cfg = config(tmp).model_copy(update={"idioma": idioma})
+    base = config(tmp)
+    otro = base.scopes["demo"].model_copy(update={"name": "Taller Ruiz"})
+    cfg = base.model_copy(update={"idioma": idioma, "scopes": {**base.scopes, "taller": otro}})
+    # Un ámbito del tablero que no es un proyecto: el servidor no admite pedirle nada.
+    store.set("scopes", "casa", {"name": "Cosas de casa", "order": 3}, None)
     modulos = [mazo_ext, objetivos_ext, demos_ext, circulo_ext, plugins_ext]
     if idioma == "es":
         modulos.append(reunion_ext)
     registro = Registro([m.extension(cfg) for m in modulos])
     runner = RunnerFalso(store)
     with servidor(tmp, store, runner, registro=registro, cfg=cfg) as url:
-        res = guion("barra_simple_navegador.js", url, carpeta_capturas(tmp), extra=[idioma])
+        res = guion(guion_, url, carpeta_capturas(tmp), extra=[idioma])
     res["sesiones"] = [d["data"] for d in store.list("sessions")]
     return res
 
@@ -66,10 +71,11 @@ def test_el_microfono_no_tapa_nada_y_se_pide_al_proyecto_elegido(es: dict[str, A
     assert es["tapa"] == {"390x844": False, "375x667": False, "con_linea": False}
     assert es["pides"] == ["Pides a: Taller Ruiz", "Pides a: Guardería Sol"]
     assert [s["scope"] for s in es["sesiones"]] == ["demo"]
+    assert "Cosas de casa" not in es["chips"]
 
 
 def test_reuniones_apagada_por_la_persona_deja_su_sitio_a_demos(es: dict[str, Any]) -> None:
-    """Si al quitar Reuniones a propósito sigue en la barra o queda un hueco."""
+    """Si al apagar Reuniones sigue en la barra o queda un hueco."""
     assert es["quitada"] == ["Feed", "Proyectos", "Demos", "Más"]
 
 
@@ -86,11 +92,40 @@ def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any])
         "nombres": True,
     }
     assert es["errores"] == []
+    assert "Chat se queda" in es["oferta_pc"] and "Chat y lo" not in es["oferta_pc"]
 
 
-def test_en_ingles_y_sin_el_plugin_reuniones_lleva_a_encenderlo(tmp_path: Path) -> None:
-    """Si sin el plugin la entrada desaparece o da error, o la app en inglés habla en español."""
+def test_en_ingles_y_sin_la_extension_de_reuniones_sale_demos(tmp_path: Path) -> None:
+    """Si sin la extensión queda un hueco o una pantalla muerta, o la app en inglés habla en español."""
     r = _correr(tmp_path, "en")
-    assert r["probada"]["barra"] == ["Feed", "Projects", "Meetings", "More"]
+    assert r["probada"]["barra"] == ["Feed", "Projects", "Demos", "More"]
     assert r["pides"][0].startswith("Asking:") and r["errores"] == []
-    assert "reunion_ext" in r["apagada"] and "not switched on" in r["apagada"]
+
+
+@pytest.fixture(scope="module")
+def micro(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    tmp = tmp_path_factory.mktemp("micro")
+    return _correr(tmp, "es", "micro_privacidad_navegador.js")
+
+
+def test_nunca_queda_un_microfono_abierto_sin_verse(micro: dict[str, Any]) -> None:
+    """Si al cerrar, tocar dos veces, cambiar de vista, girar o dejar la app se sigue grabando."""
+    assert {k: v for k, v in micro["casos"].items() if v} == {}
+    assert len(micro["casos"]) == 21
+    assert (micro["chatSigue"], micro["chatPara"]) == (1, 0)  # el dictado del chat, como estaba
+
+
+def test_el_boton_dice_lo_que_hace_y_el_foco_no_se_pierde(micro: dict[str, Any]) -> None:
+    """Si un lector de pantalla oye «Pedir» cuando envía, o el teclado cae al principio de la página."""
+    assert micro["cerrado"] == ["Pedir algo a Claude", "false"]
+    assert micro["abierto"] == ["Enviar a Claude", "true"]
+    assert micro["focoDentro"] and micro["focoAlCerrar"] == "bb-mic"
+
+
+def test_ni_se_envia_dos_veces_ni_se_borra_lo_escrito(micro: dict[str, Any]) -> None:
+    """Si al perderse una respuesta se duplica el encargo, o se borra lo tecleado mientras salía."""
+    assert micro["reintentos"] >= 2
+    assert [s["title"] for s in micro["sesiones"]].count("uno solo") == 1
+    assert micro["queda"] == "y algo más"
+    assert "No se ha enviado" in micro["aviso"]
+    assert micro["errores"] == []

@@ -116,7 +116,7 @@ function barraHtml(c){
   if(c.mic) items.splice(Math.ceil(items.length/2),0,MIC);
   return `<nav class="bbar" aria-label="Navegación principal">${items.join("")}${volver}</nav>`;
 }
-const MIC=`<span class="bb-hueco"><button class="bb-mic" data-micro type="button" aria-label="Pedir algo a Claude"><svg class="bb-mic-voz" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><svg class="bb-mic-env" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></span>`;
+const MIC=`<span class="bb-hueco"><button class="bb-mic" data-micro type="button" aria-label="Pedir algo a Claude" aria-haspopup="dialog" aria-expanded="false"><svg class="bb-mic-voz" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><svg class="bb-mic-env" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></span>`;
 const CHEVRON='<svg class="mf-ch" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PIN='<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 2h4M5.6 2v3.6L3.8 8h6.4L8.4 5.6V2M7 8v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /* El pie de «Más» (sin búsqueda): la marca Beta, contar un fallo y la estrella. Enlaces sin más: la app no llama a GitHub. */
@@ -133,7 +133,7 @@ function cuerpoHtml(c){
   const grupos=filtrar(c.grupos,c.q);
   if(!grupos.length) return `<p class="mas-nada">Ninguna vista se llama así.</p>`;
   /* `directo`: el interruptor de la barra (true: Chat y En directo están en ella). null: aquí no se ofrece. */
-  const interruptor=c.q||c.directo==null?"":`<button class="mas-sw" data-act="barradirecto" type="button" role="switch" aria-checked="${!!c.directo}"><span class="mf-t">Chat y En directo en la barra<small class="mf-nota">Proyectos y Reuniones pasan a «Más»</small></span><span class="mas-sw-p" aria-hidden="true"></span></button>`;
+  const interruptor=c.q||c.directo==null?"":`<button class="mas-sw" data-act="barradirecto" type="button" role="switch" aria-checked="${!!c.directo}"><span class="mf-t">Chat y En directo en la barra<small class="mf-nota">Lo demás pasa a «Más»</small></span><span class="mas-sw-p" aria-hidden="true"></span></button>`;
   return grupos.map(g=>`<section class="mas-grupo${g.titulo===AVANZADO?" mas-avanzado":""}" aria-label="${esc(g.titulo)}"><h3 class="mas-h${g.titulo===PRINCIPAL?" mas-h-oculto":""}">${esc(g.titulo)}</h3><div class="mas-filas">${g.vistas.map(fila).join("")}</div></section>`).join("")+interruptor+(c.q?"":PIE);
 }
 function masHtml(c){

@@ -96,13 +96,20 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["mi-tienda", "notas"]
 
 
+@pytest.mark.parametrize("barra", ["clasica", "sencilla"])
 def test_la_guia_cabe_en_el_movil_con_cualquier_paso(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, barra: str
 ) -> None:
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     (casa / "proyectos/web/.git").mkdir(parents=True)  # tres: el máximo que ofrece la guía
     with servidor(
-        tmp_path, store, RunnerFalso(store), registro_de(cfg), cfg=cfg, config_ruta=ruta
+        tmp_path,
+        store,
+        RunnerFalso(store),
+        registro_de(cfg),
+        cfg=cfg,
+        config_ruta=ruta,
+        barra=barra,
     ) as url:
         res = guion("primer_uso_alto.js", url, carpeta_capturas(tmp_path), timeout=120)
     assert len(res["pasos"]) == 20  # 2 tamaños: 6 pasos, y GitHub con sus otros 4 requisitos

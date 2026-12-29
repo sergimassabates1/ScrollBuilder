@@ -118,6 +118,7 @@ def servidor(
     cfg: Config | None = None,
     config_ruta: Path | None = None,
     telemetria: Telemetria | None = None,
+    barra: str = "clasica",
 ) -> Iterator[str]:
     """Levanta la bandeja en un puerto libre y devuelve su URL; la apaga al salir."""
     crear_usuario(tmp_path / "auth.json", USUARIO, CLAVE)
@@ -126,9 +127,10 @@ def servidor(
     if telemetria is None:
         telemetria = Telemetria(tmp_path)
         telemetria.rechazar()
-    # Los guiones describen la barra de siempre; los de la sencilla la ponen antes de llamar (SB-650).
+    # La barra de la prueba (SB-650): sin decirlo, la de siempre, que es la que recorren los guiones. `sencilla`, la de una
+    # instalación nueva. Si la prueba ya puso la suya en el store, manda esa.
     if not store.get("config", "barra"):
-        store.set("config", "barra", {"simple": False, "ofrecer": False}, None)
+        store.set("config", "barra", {"simple": barra == "sencilla", "ofrecer": False}, None)
     app = crear_app(
         store,
         runner,

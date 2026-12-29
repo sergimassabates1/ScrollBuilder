@@ -4057,13 +4057,16 @@
     const reloj = h("span", { class: "voz-reloj", "aria-hidden": "true", hidden: true });
     const caja = h("div", { class: "voz-caja", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), vozPosible() ? h("div", { class: "voz-ctl" }, reloj, cancelar, btn) : null);
     const nada = { caja, activo: () => false, vivo: () => false, acabar: () => Promise.resolve(true) };
-    if (!vozPosible()) return { ...nada, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
+    if (!vozPosible()) return { ...nada, cortar: () => {}, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
     caja.classList.add("con-voz");
 
     // `g`: la grabación en curso, con todo lo suyo (micro, recorder, trozos, relojes). Cada una
     // es un objeto aparte: una que acaba tarde no pisa a la siguiente. `x.r` es el trozo [ini, fin)
     // del cuadro que aún puede cambiar (lo último que se oyó); lo de antes ya es texto normal.
     let estado = "reposo", g = null;
+    // La petición de micro en curso (`cortar` la anula): si la pista llega tarde, se suelta sin grabar.
+    let pedido = 0, abriendo = null;
+    const soltarPedido = (f, pre) => { if (f) for (const t of f.getTracks()) t.stop(); if (pre) pre.ctx.close().catch(() => null); };
     // Los dictados que ya pararon pero esperan al PC (sin conexión): siguen escribiendo en este cuadro cuando llegue
     // su texto, así que también siguen lo que el usuario teclea.
     const enFondo = new Set();
@@ -4536,6 +4539,7 @@
     async function empezar() {
       if (estado !== "reposo") return;
       ponerEstado("pidiendo"); // antes del await: un doble toque no abre dos micros
+      const yo = ++pedido;
       despertarNotas(); // con el toque: después, el navegador ya no deja abrir el sonido
       const cursor = tocado ? [ta.selectionStart, ta.selectionEnd] : [ta.value.length, ta.value.length];
       let flujo;
@@ -4545,11 +4549,14 @@
         flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       } catch (e) {
         if (pre) pre.ctx.close().catch(() => null);
+        if (yo !== pedido) return; // anulado mientras se pedía: sin aviso
         ponerEstado("reposo");
         dormirLasNotas();
         avisoBreve(e && e.name === "NotAllowedError" ? "Sin permiso para el micro: actívalo en los ajustes del navegador para esta web." : "No encuentro ningún micro.");
         return;
       }
+      if (yo !== pedido) { soltarPedido(flujo, pre); return; }
+      abriendo = flujo;
       const tipo = tipoAudio();
       let rec;
       try { rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined); }
@@ -4564,6 +4571,8 @@
       // El PC carga Whisper mientras hablas. Sin proveedor elegido (428) o con uno de nube no hay texto en vivo:
       // se graba y, al parar, se pregunta o se transcribe de una vez.
       await iniciarPcm(x, pre);
+      if (yo !== pedido) { soltarMicro(x); if (pre) pre.ctx.close().catch(() => null); return; }
+      abriendo = null;
       abrirContinua(x);
       const deSesion = typeof sesion === "function" ? sesion() : sesion;
       const deCual = deSesion ? `?sesion=${encodeURIComponent(deSesion)}` : "";
@@ -4596,6 +4605,15 @@
       }, 100);
       medirNivel(x);
       ponerPantalla(x);
+    }
+    // Suelta el micro ya, en cualquier estado: pidiéndolo (no llega a grabar) o grabando (se para y queda el texto).
+    function cortar() {
+      if (estado !== "pidiendo") { parar(false); return; }
+      pedido++;
+      soltarPedido(abriendo);
+      abriendo = null;
+      ponerEstado("reposo");
+      dormirLasNotas();
     }
     function parar(cancelado) {
       const x = g;
@@ -4690,7 +4708,7 @@
     // no debe borrar minutos de dictado. Descartar es solo el ×.
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && estado === "grabando") { ev.preventDefault(); parar(false); } });
     return {
-      caja, empezar,
+      caja, empezar, cortar,
       activo: () => !!g,
       vivo: () => estado !== "reposo" || vivas().length > 0, // también el que ya paró y espera al PC: aún va a escribir en este cuadro
       // Enviar mientras se dicta: para, fija lo que falte y deja el texto listo.

@@ -68,7 +68,7 @@ function insigniaNav(k,clase){
   const x=EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;
   if(!x) return "";
   const tit=typeof x.titulo==="string"?x.titulo:"";
-  if(x.punto) return `<span class="cnt-punto" title="${esc(tit)}" role="img" aria-label="${esc(tit)}"></span>`;
+  if(x.punto) return `<span class="cnt-punto${k===/*id*/"proyectos"||k===/*id*/"objetivos"?" parado":""}" title="${esc(tit)}" role="img" aria-label="${esc(tit)}"></span>`;
   return Number(x.n)>0?`<span class="${clase||"cnt"}" title="${esc(tit)}">${Number(x.n)}</span>`:"";
 }
 function syncViews(){
@@ -83,8 +83,6 @@ function syncViews(){
   [...trasExt].reverse().forEach(v=>{const i=ppal.findIndex(p=>p[0]===v.despues); if(i<0) ppal.push(par(v)); else ppal.splice(i+1,0,par(v));}); /* al revés: varias tras la misma quedan en su orden */
   const mas=ext.filter(v=>v.grupo==="mas");
   VIEWS=ppal.concat(VIEWS_BASE.filter(v=>MAS_BASE.includes(v[0])),mas.map(par));
-  /* «Reuniones» está aunque la config no traiga el plugin (lleva a cómo encenderlo), salvo que la persona lo haya apagado. */
-  if(!ext.some(v=>v.id==="reunion")&&!reunionesQuitada()) VIEWS.push(["reunion","Reuniones"]);
   EXT_FIJAS=ext.filter(v=>v.fijada).map(v=>v.id); INTERNAS=new Set(ext.filter(v=>v.interna).map(v=>v.id)); /* sin menú: solo con /#id */
   FEED_ROTO=ext.some(v=>v.id==="cartas"&&v.rota);
   EXT_IDS=new Set(ext.map(v=>v.id)); EXT_ICON=Object.create(null); EXT_IMG=Object.create(null);
@@ -429,7 +427,7 @@ function render(alTeclear){
   const title=isEmp?scope(curScope).name:ESP.nombre(view)||(VIEWS.find(v=>v[0]===view)||VIEWS[0])[1];
   const tlw=isEmp&&empTab==="crono"; /* el cronograma global ya no existe: solo el de cada empresa */
   const montado=view==="bandeja"||view==="chat"||view==="ajustes"||EXT_IDS.has(view);
-  const body=montado?`<div id="montaje"></div>`:isEmp?viewEmpresa():view==="silla"?viewSilla():view==="directo"?viewDirecto():view==="reunion"?viewReunionApagada():view==="empresas"?viewEmpresas():view==="roles"?viewRoles():viewTodas();
+  const body=montado?`<div id="montaje"></div>`:isEmp?viewEmpresa():view==="silla"?viewSilla():view==="directo"?viewDirecto():view==="empresas"?viewEmpresas():view==="roles"?viewRoles():viewTodas();
   const vivo=(view==="plugins"||view==="reunion"||view.startsWith("p-"))&&root.querySelector&&root.querySelector("#content.montado-"+view+" [data-vivo]");
   const html=`<div class="app${flota?" flota":""}${barraDe().simple===true?" simple":""}${hayMic()?" con-mic":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
     <aside class="side${sideOpen?" abierta":""}" aria-label="Navegación">
@@ -498,16 +496,6 @@ function datosMas(){
   return {esc,q:masQ,grupos,directo:ESP.activo||!got.config?null:barraDe().simple!==true};
 }
 const hayMic=()=>barraDe().simple===true&&!ESP.activo&&esMovil();
-/* Si la persona apagó el plugin de Reuniones (lo dice el servidor): se pregunta una vez cuando la vista no está. */
-let quitada=null;
-function reunionesQuitada(){
-  if(quitada===null&&SBN.dentro&&SBN.dentro()){quitada=false;SBN.api("/api/barra").then(r=>{if(r&&r.reunionesQuitada){quitada=true;scheduleRender();}}).catch(()=>{quitada=null;});}
-  return quitada===true;
-}
-/* «Reuniones» sin el plugin en la config: qué es y cómo se enciende. No se enciende solo: graba las voces de otras personas. */
-function viewReunionApagada(){
-  return `<div class="empty"><b>Reuniones no está encendido.</b><br>Graba una reunión y te da quién dijo qué y el resumen. Graba las voces de quien esté delante: avísales antes.<p>Para encenderlo, añade <code>bandeja.reunion_ext:extension</code> a «extensiones» en config.toml y reinicia Scroll Builder.</p></div>`;
-}
 async function ponerBarra(simple){
   try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
   catch(e){ toast("No se ha guardado. Prueba otra vez."); }
@@ -1525,6 +1513,6 @@ async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia=
 const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
 /* La barra del móvil y la del ordenador no son iguales: al cambiar de ancho se repinta. */
 if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
-window.SBT={barra:barraDe,ponerBarra,proyectoVisto:()=>view==="empresa"?curScope:null,proyectos:()=>scopesArr().filter(s=>s.type!=="personal").map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+window.SBT={barra:barraDe,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>view==="empresa"?curScope:null,proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

@@ -1,0 +1,128 @@
+// El micrófono del móvil no deja una pista viva sin verse, no envía dos veces y se deja usar con teclado.
+// Uso: node micro_privacidad_navegador.js <playwright> <url> <carpeta>. Última línea: JSON.
+const { chromium } = require(process.argv[2]);
+const [base] = [process.argv[3]];
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["microphone"], serviceWorkers: "block" });
+  await ctx.addInitScript(() => {
+    window.__pistas = []; window.__retraso = 0;
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (o) => {
+      await new Promise((r) => setTimeout(r, window.__retraso));
+      if (window.__sinMicro) throw new DOMException("no", "NotAllowedError"); // los envíos se prueban con texto escrito
+      const f = await real(o);
+      window.__pistas.push(...f.getTracks());
+      return f;
+    };
+  });
+  const p = await ctx.newPage();
+  const out = { errores: [], casos: {} };
+  p.on("pageerror", (e) => out.errores.push(e.message));
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
+  await p.waitForSelector(".bb-mic");
+  await p.waitForSelector(".cj-post");
+  const vivas = () => p.evaluate(() => window.__pistas.filter((t) => t.readyState === "live").length);
+  const inicio = async () => {
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); window.SBT.setView("cartas"); });
+    await p.waitForSelector(".bb-mic");
+    await dormir(150);
+  };
+  const salidas = {
+    cerrar: () => p.click(".mic-hoja .mic-x"),
+    doble: () => p.click(".bb-mic"),
+    escape: () => p.keyboard.press("Escape"),
+    vista: () => p.click('.bbar [data-view="objetivos"]'),
+    mas: () => p.click('.bbar [data-act="mas"]'),
+    giro: () => p.setViewportSize({ width: 844, height: 390 }),
+    fondo: () => p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }),
+  };
+  for (const [nombre, salir] of Object.entries(salidas)) {
+    for (const retraso of [300, 800, 0]) { // 0: ya grabando
+      await inicio();
+      await p.evaluate((r) => { window.__retraso = r; }, retraso);
+      await p.click(".bb-mic");
+      if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]'); }
+      await salir();
+      await dormir(retraso + 700);
+      out.casos[`${nombre}-${retraso}`] = await vivas();
+      if (await p.locator(".mas-hoja").count()) await p.click(".mas-x");
+      await p.evaluate(() => { if (document.documentElement.classList.contains("mic-abierto")) document.querySelector(".mic-hoja .mic-x").click(); });
+      await dormir(300);
+    }
+  }
+  // El dictado del chat, con la misma función, no se corta por dejar la app.
+  await inicio();
+  await p.evaluate(async () => {
+    window.__retraso = 0;
+    const r = await window.SBN.api("/api/sesiones", { metodo: "POST", cuerpo: { texto: "hola", scope: "demo" } });
+    window.BandejaExt.abrirSesion(r.session.id);
+  });
+  await p.click(".c-componer .voz-btn");
+  await p.waitForSelector('.c-componer .voz-caja[data-voz="grabando"]');
+  await salidas.fondo();
+  await dormir(500);
+  out.chatSigue = await vivas();
+  await p.click(".c-componer .voz-x");
+  await dormir(500);
+  out.chatPara = await vivas();
+
+  // Nombre, estado y foco.
+  await inicio();
+  const boton = () => p.$eval(".bb-mic", (x) => [x.getAttribute("aria-label"), x.getAttribute("aria-expanded")]);
+  out.cerrado = await boton();
+  await p.evaluate(() => { window.__retraso = 0; });
+  await p.click(".bb-mic");
+  out.abierto = await boton();
+  out.focoDentro = await p.evaluate(() => !!document.activeElement.closest(".mic-hoja"));
+  await p.keyboard.press("Escape");
+  out.focoAlCerrar = await p.evaluate(() => document.activeElement.className);
+
+  await p.evaluate(() => { window.__sinMicro = true; });
+  // Se pierde la respuesta del primer envío: sale una sola conversación.
+  let cortes = 0;
+  await p.route("**/api/sesiones", async (ruta) => {
+    if (ruta.request().method() !== "POST" || cortes++) return ruta.continue();
+    await ruta.fetch(); await ruta.abort();
+  });
+  await inicio();
+  await p.click(".bb-mic");
+  await p.fill(".mic-hoja textarea", "uno solo");
+  await p.locator(".mic-hoja textarea").blur();
+  await dormir(200);
+  await p.click(".bb-mic");
+  await dormir(9000);
+  out.reintentos = cortes;
+  await p.unroute("**/api/sesiones");
+
+  // Lo que se escribe mientras se envía no se borra; y si falla con la hoja cerrada, se ve.
+  const lenta = async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.continue(); };
+  await p.route("**/api/sesiones/*/mensajes", lenta);
+  await inicio();
+  await p.click(".bb-mic");
+  await p.fill(".mic-hoja textarea", "primero");
+  await p.locator(".mic-hoja textarea").blur();
+  await dormir(200);
+  await p.click(".bb-mic");
+  await dormir(150);
+  await p.fill(".mic-hoja textarea", "primero y algo más");
+  await p.locator(".mic-hoja textarea").blur();
+  await dormir(2000);
+  out.queda = await p.inputValue(".mic-hoja textarea");
+  await p.unroute("**/api/sesiones/*/mensajes");
+  await p.route("**/api/sesiones/*/mensajes", async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.fulfill({ status: 400, json: { error: "inválido" } }); });
+  await p.locator(".mic-hoja textarea").blur();
+  await dormir(200);
+  await p.click(".bb-mic");
+  await dormir(150);
+  await p.click(".mic-hoja .mic-x");
+  await dormir(1600);
+  out.aviso = (await p.locator(".mic-linea").isVisible()) ? await p.locator(".mic-dice").textContent() : "";
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
