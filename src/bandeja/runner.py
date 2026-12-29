@@ -64,6 +64,7 @@ from bandeja import (
     opencode_adapter,
     proyecto_nuevo,
     proyectos,
+    renovacion,
     solo_carpeta,
     telemetria,
     titulos,
@@ -1528,6 +1529,7 @@ class Runner:
         self._subagentes: dict[str, int] = {}  # sesión → subagentes en marcha guardados
         self._vivos: dict[str, _Vivo] = {}  # sesión → su `claude` en marcha
         self._auto: set[asyncio.Task[None]] = set()  # reanudaciones automáticas a la espera
+        self.al_renovar = renovacion.AlRenovar(self)  # «Enviar cuando se renueve»
         # Log de un run readoptado → mensajes que se le escribieron antes del reinicio.
         self._pendientes_readopcion: dict[str, dict[str, str]] = {}
         self._config_ruta: Path | None = None  # `_config_efectiva`
@@ -3191,6 +3193,11 @@ class Runner:
                     base.clear()
                     base.update(total)
             cambios["permissionDenials"] = resultado.get("permission_denials") or []
+            lim = resultado.get("limiteCupo")
+            if lim and not parado and self._motor_del_run(rid) == "claude":
+                if self._no_auto(session_id) or self._de_automatica(session_id):
+                    lim = {**lim, "sePuedeEsperar": False}  # solo las conversaciones de la persona
+                cambios["limite"] = lim
             # Cortar el turno para leer el mensaje siguiente no es un fallo, aunque `claude` lo dé
             # como `error_during_execution` si aún no había escrito nada.
             relevado = continua is not None and str(
@@ -3272,6 +3279,7 @@ class Runner:
         if (fin := self._fin.get(rid)) is not None:  # un run que no sacó el worker
             fin.set()
         self.limpiar_logs()
+        self.al_renovar.al_cerrar(session_id, cambios["status"])
         self._reanudar_sola(session_id, rid, cambios, continua)
 
     def _ofrecer_codex(self, session_id: str, rid: str) -> tuple[str, dict[str, Any] | None]:
@@ -3322,7 +3330,9 @@ class Runner:
                     self._intentos_auto(session_id, 0)
                 return
             error = str(cambios.get("errorOriginal") or cambios.get("error") or "")
-            if self.cfg.auto_reanudar_max <= 0 or _reintentar_no_sirve(error):
+            if cambios.get("limite") or self.cfg.auto_reanudar_max <= 0:
+                return
+            if _reintentar_no_sirve(error):
                 return
             if self._no_auto(session_id):
                 return
@@ -3341,6 +3351,12 @@ class Runner:
         doc = self.store.get("sessions", session_id)
         d = doc["data"] if doc else {}
         return doc is None or any(d.get(c) for c in _NO_AUTO_CAMPOS)
+
+    def _de_automatica(self, session_id: str) -> bool:
+        """Una sesión automática en la que la persona no ha escrito."""
+        doc = self.store.get("sessions", session_id)
+        d = doc["data"] if doc else {}
+        return bool(d.get("auto")) and not d.get("usuarioAt")
 
     def _intentos(self, session_id: str) -> int:
         doc = self.store.get("sessions", session_id)
@@ -3490,6 +3506,7 @@ class Runner:
         # El último `result` del run en curso si aún queda un mensaje del usuario por leer.
         ultimo: dict[str, Any] | None = None
         compactando = False  # el turno puede empezar compactando, minutos casi sin escribir
+        rechazo: dict[str, Any] | None = None  # el límite que rechazó el turno (`renovacion`)
         # Tras un `result` con tareas de fondo vivas, hasta cuándo se las espera
         # (monotónico). `claude` retoma el turno solo al acabar cada una.
         esperando: float | None = None
@@ -3633,6 +3650,9 @@ class Runner:
                     elif tipo == "user" and bloque_ev.get("type") == "tool_result":
                         eventos += pasos.resultado(bloque_ev, ev.get("tool_use_result"))
             elif tipo == "rate_limit_event":
+                info = ev.get("rate_limit_info")
+                rechazado = isinstance(info, dict) and info.get("status") == "rejected"
+                rechazo = info if rechazado else None
                 if fin > uso_desde:
                     try:  # Un fallo del dato de uso no tumba el run
                         registrar_uso(self.store, ev.get("rate_limit_info"), "run")
@@ -3642,6 +3662,8 @@ class Runner:
                 if _previo_al_turno(ev):
                     resultado = ev
                     continue
+                if lim := renovacion.limite(rechazo, ev):
+                    ev["limiteCupo"] = lim
                 if vivo is not None and fin > uso_desde:  # La marca de cada resultado
                     vivo.marcas.add(
                         "result",
@@ -3861,6 +3883,7 @@ class Runner:
                 await self.start(sid, CONTINUAR, display=i18n.t(AVISO_CONTINUAR), origen="reinicio")
                 n["continuados"] += 1
         n["reanudados"] = self._reanudar_cortes_recientes()
+        n["alRenovar"] = self.al_renovar.recuperar()
         # Aquí y no arriba: `encargo` lleva a `bandeja` y `automaticas`, que importan este módulo.
         from bandeja.llamada.encargo import soltar_sin_agente
 

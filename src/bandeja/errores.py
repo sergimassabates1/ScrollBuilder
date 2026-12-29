@@ -259,7 +259,7 @@ _SIN_SESION = re.compile(
 )
 _LIMITE = re.compile(
     r"usage limit|rate[- _]?limit|quota|credit balance|limit reached|spend cap"
-    r"|hit your [\w' ]{0,40}limit|out of [\w ]{0,20}(usage|credits)|too many requests|\b429\b"
+    r"|hit your [\w' -]{0,40}limit|out of [\w ]{0,20}(usage|credits)|too many requests|\b429\b"
 )
 _SATURADO = re.compile(
     r"overloaded|at capacity|high demand|internal server error|\b529\b"
@@ -280,6 +280,9 @@ def motivo_sin_respuesta(
     dice que es de la persona o del proveedor, nunca como fallo nuestro (un mensaje que no se
     conoce abriría una carta falsa). `sin_salida`: el proceso no llegó a escribir ni una línea."""
     t = texto.lower()
+    # Un freno pasajero del servicio que dice «not your usage limit»: no es el cupo de la persona.
+    if "not your usage limit" in t:
+        return "saturado"
     for motivo, patron in (("sin_sesion", _SIN_SESION), ("limite", _LIMITE),
                            ("saturado", _SATURADO)):  # fmt: skip
         if patron.search(t):
