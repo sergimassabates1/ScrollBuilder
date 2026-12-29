@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -141,8 +142,13 @@ class Web:
         datos = None if cuerpo is None else json.dumps(cuerpo).encode()
         cabeceras = {"content-type": "application/json", "x-csrf": self.csrf}
         peticion = urllib.request.Request(self.base + ruta, datos, cabeceras)
-        with self.abrir.open(peticion, timeout=30) as r:
-            return json.loads(r.read() or b"null")
+        try:
+            with self.abrir.open(peticion, timeout=30) as r:
+                texto = r.read()
+        except urllib.error.HTTPError as e:
+            print(ruta, e.code, e.read()[:400])
+            raise
+        return json.loads(texto) if texto[:1] in (b"{", b"[") else None
 
     def salud(self) -> dict[str, Any]:
         try:
@@ -188,7 +194,10 @@ def prueba() -> None:
     puerto = libre()
     config = home / ".config/bandeja/config.toml"
     config.parent.mkdir(parents=True)
-    config.write_text(f"port = {puerto}\n")
+    (base / "proyecto").mkdir()
+    config.write_text(
+        f'port = {puerto}\n[proyectos.demo]\nrepo = "{base}/proyecto"\nname = "Demo"\n'
+    )
     run(orden, "usuario", "prueba", "--password-stdin", input=CLAVE_WEB + "\n", env=env)
     servicio = unidades / f"{UNIDAD}.service"
     entorno = "".join(f"Environment={shlex.quote(f'{k}={v}')}\n" for k, v in env.items())
@@ -200,7 +209,7 @@ def prueba() -> None:
 
     web = Web(puerto)
     esperar("arranca 1.0.0", lambda: web.salud().get("version") == "1.0.0", 60)
-    web("/api/login", {"usuario": "prueba", "password": CLAVE_WEB})
+    web("/login", {"usuario": "prueba", "password": CLAVE_WEB})
     web.csrf = web("/api/yo")["csrf"]
     run(
         orden,
@@ -214,7 +223,7 @@ def prueba() -> None:
         '{"title": "una tarea", "status": "frontier"}',
         env=env,
     )
-    chat = web("/api/sesiones", {"texto": "una conversación larga"})
+    chat = web("/api/sesiones", {"texto": "una conversación larga", "scope": "demo"})
     sid, rid = chat["session"]["id"], chat["run"]["id"]
 
     def run_actual() -> dict[str, Any]:

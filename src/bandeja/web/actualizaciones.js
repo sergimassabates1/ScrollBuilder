@@ -58,6 +58,7 @@
         : null,
       h("details", {}, h("summary", {}, "Ver detalle"),
         h("p", { class: "tel-nota" }, `${d.version} · ${d.commit || "—"} · ${d.canal}`),
+        d.mirado ? h("p", { class: "tel-nota" }, d.mirado.at.slice(0, 16).replace("T", " ") + /*id*/ " UTC · " + d.mirado.que) : null,
         d.ultimo && d.ultimo.detalle ? h("pre", { class: "tel-json", tabindex: "0" }, d.ultimo.detalle) : null));
   }
 

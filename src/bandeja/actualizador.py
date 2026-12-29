@@ -84,19 +84,41 @@ def _numero(etiqueta: str) -> tuple[int, ...]:
     return tuple(int(x) for x in etiqueta.removeprefix("v").split("."))
 
 
-def ci_verde(repo: str, sha: str) -> bool:
-    """El flujo CI de GitHub sobre ese commit exacto terminó bien."""
+def _github(ruta: str) -> Any:
+    try:
+        with urllib.request.urlopen(f"https://api.github.com/repos/{ruta}", timeout=20) as r:
+            return json.load(r)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Aplazada(_t("no pude mirar el CI: {0}", e)) from None
+
+
+def ci_verde(repo: str, sha: str, pedir: Callable[[str], Any] = _github) -> bool:
+    """Ese commit exacto pasó las comprobaciones: el flujo CI de GitHub o, si GitHub no llegó a
+    ejecutarlo, el estado `ci-local` (`ci-local.sh --publicar`) sobre ese mismo código (el commit o
+    el padre de la unión con idéntico árbol). Un CI que se ejecutó y salió rojo no lo tapa nada."""
     m = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", repo)
     if not m:
         return False
-    url = f"https://api.github.com/repos/{m[1]}/actions/workflows/ci.yml/runs?head_sha={sha}"
-    try:
-        with urllib.request.urlopen(url, timeout=20) as r:
-            runs = json.load(r)["workflow_runs"]
-    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        raise Aplazada(_t("no pude mirar el CI: {0}", e)) from None
+    r = m[1]
+    runs = pedir(f"{r}/actions/workflows/ci.yml/runs?head_sha={sha}").get("workflow_runs", [])
     propios = [x for x in runs if x.get("event") == "push" and x.get("head_sha") == sha]
-    return bool(propios) and all(x.get("conclusion") == "success" for x in propios)
+    if propios and all(x.get("conclusion") == "success" for x in propios):
+        return True
+    for run in propios:
+        if run.get("conclusion") == "failure":
+            trabajos = pedir(f"{r}/actions/runs/{run['id']}/jobs").get("jobs", [])
+            if any(j.get("conclusion") == "failure" and j.get("steps") for j in trabajos):
+                return False
+    commit = pedir(f"{r}/git/commits/{sha}")
+    mismo = [sha]
+    for padre in (p["sha"] for p in commit.get("parents", [])):
+        if pedir(f"{r}/git/commits/{padre}")["tree"]["sha"] == commit["tree"]["sha"]:
+            mismo.append(padre)
+    return any(
+        e.get("context") == "ci-local" and e.get("state") == "success"
+        for c in mismo
+        for e in pedir(f"{r}/commits/{c}/status").get("statuses", [])
+    )
 
 
 def buscar(repo: str, canal: str, version: str, commit: str) -> Candidata | None:
@@ -402,11 +424,13 @@ def pasada(
         if not actual.exists():
             return _t("sin preparar")
         try:
-            return _actualizar(cfg, config, version, puerto, estado, verde)
+            que = _actualizar(cfg, config, version, puerto, estado, verde)
         except Aplazada as e:
             log.warning("%s", e)
             _apuntar_resultado("aplazada", "", str(e))
-            return str(e)
+            que = str(e)
+        act.guardar_estado(mirado={"at": _momento(), "que": que})  # para «Ver detalle»
+        return que
 
 
 def _actualizar(

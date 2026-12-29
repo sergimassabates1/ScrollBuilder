@@ -335,6 +335,7 @@ def resumen(version: str, ejec: Ejecutor = instalar.ejecutar) -> dict[str, Any]:
         "version": version,
         "commit": commit_instalado()[:9],
         "ultimo": ultimo,
+        "mirado": estado.get("mirado"),
         "servidores": i18n.t(SERVIDORES),
     }
 
