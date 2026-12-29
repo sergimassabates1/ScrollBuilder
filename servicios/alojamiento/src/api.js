@@ -58,7 +58,9 @@ async function quien(request, env) {
 // Qué se le dice a quien publicó: qué se retiró, por qué, con qué base y cómo reclamar.
 async function motivoDe(env, s) {
   if (s.estado !== "retirada") return undefined;
-  const d = await fila(env.DB, "SELECT id AS referencia, categoria, alcance, origen, hechos, base, actuada AS fecha FROM decisiones WHERE sitio = ? AND decision = 'retirada' ORDER BY actuada DESC, rowid DESC LIMIT 1", s.nombre);
+  // La que la retiró (la primera desde la última restauración): contestar después otras denuncias no la cambia.
+  const d = await fila(env.DB, `SELECT id AS referencia, categoria, alcance, origen, hechos, base, actuada AS fecha FROM decisiones WHERE sitio = ?1 AND decision = 'retirada'
+    AND rowid > COALESCE((SELECT MAX(rowid) FROM decisiones WHERE sitio = ?1 AND decision = 'restaurada'), 0) ORDER BY rowid LIMIT 1`, s.nombre);
   return { ...d, reclamar: env.ABUSO_CORREO || null, plazo_dias: 30 };
 }
 

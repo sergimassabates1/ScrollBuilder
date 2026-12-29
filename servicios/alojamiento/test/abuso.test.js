@@ -116,6 +116,40 @@ describe("abuso", () => {
 });
 
 describe("correos", () => {
+  test("una denuncia de una web ya retirada se contesta como retirada: por otra denuncia o por un bloqueo", async () => {
+    const enviados = [];
+    const { Response } = await import("miniflare");
+    const e = await entorno({ RESEND_CLAVE: "clave-falsa", REMITENTE: "hola@example.com" },
+      { outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
+    try {
+      const cred = await e.instalacion();
+      const id = (await e.api(cred, "GET", "/v1/instalacion")).datos.instalacion;
+      await e.publicar(cred, "falsa-tienda", { "index.html": "timo" });
+      await e.publicar(cred, "otra-web", { "index.html": "x" });
+      const denunciar = async (url) => /<strong>([\w-]{12})<\/strong>/.exec((await e.formulario("/denunciar", { ...DENUNCIA, url })).texto)[1];
+      const refs = [await denunciar("falsa-tienda"), await denunciar("falsa-tienda"), await denunciar("otra-web")];
+      const porque = { hechos: "Pedía tarjetas", base: "Condiciones de uso" };
+      const retirar = (sitio, denuncia, mas) => e.panel({ accion: "retirar", sitio, denuncia, ...porque, ...mas });
+      await retirar("falsa-tienda", refs[0]);
+      await e.panel({ accion: "bloquear", instalacion: id, ...porque, hechos: "Reincide" }); // baja «otra-web»
+      const falsa = await e.panel({ accion: "descartar", sitio: "falsa-tienda", denuncia: refs[1], ...porque });
+      assert.ok(falsa.texto.includes("ya está retirada"));
+      await retirar("falsa-tienda", refs[1], { hechos: "Segunda denuncia" });
+      await retirar("otra-web", refs[2], { hechos: "Denuncia tras el bloqueo" });
+      await retirar("otra-web", refs[2]); // repetir no vuelve a escribir a nadie
+      await new Promise((r) => setTimeout(r, 300));
+      for (const ref of refs) {
+        const decision = enviados.filter((m) => m.subject === `Tu denuncia ${ref}: decisión`);
+        assert.equal(decision.length, 1, ref);
+        assert.ok(decision[0].text.includes("Hemos retirado"));
+      }
+      assert.ok((await e.panel({})).texto.includes("Denuncias sin decidir (0)"));
+      // Quien publicó sigue viendo por qué se retiró, no lo que se contestó después.
+      assert.equal((await e.api(cred, "GET", "/v1/sitios/falsa-tienda")).datos.retirada.hechos, "Pedía tarjetas");
+      assert.equal((await e.api(cred, "GET", "/v1/sitios/otra-web")).datos.retirada.hechos, "Reincide");
+    } finally { await e.cerrar(); }
+  });
+
   test("acuse, aviso y decisión salen por Resend cuando hay remitente", async () => {
     const enviados = [];
     const { Response } = await import("miniflare");

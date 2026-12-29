@@ -64,6 +64,10 @@ async function retirar(env, sitio, ahora) {
   return (await correr(env.DB, "UPDATE sitios SET estado = 'retirada', retirada = ? WHERE nombre = ? AND estado != 'retirada'", ahora, sitio)).meta.changes > 0;
 }
 
+// Una denuncia sin contestar de una web que ya no se ve (por otra denuncia o por un bloqueo).
+const pendienteDeRetirada = (env, id, sitio) => fila(env.DB, `SELECT 1 AS x FROM denuncias WHERE id = ?1 AND sitio = ?2
+  AND EXISTS (SELECT 1 FROM sitios WHERE nombre = ?2 AND estado = 'retirada') AND NOT EXISTS (SELECT 1 FROM decisiones WHERE denuncia = ?1)`, id, sitio);
+
 const COLUMNAS = ["referencia", "denuncia", "recibida", "actuada", "web", "direccion", "categoria", "decision", "alcance", "origen", "hechos", "base"];
 async function csv(env) {
   const lista = await filas(env.DB, "SELECT id AS referencia, denuncia, recibida, actuada, sitio AS web, url AS direccion, categoria, decision, alcance, origen, hechos, base FROM decisiones ORDER BY actuada");
@@ -79,13 +83,17 @@ async function hacer(env, ctx, d, ahora) {
   switch (d.get("accion")) {
     case "cortar": await correr(env.DB, "INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('corte', '1')"); return "Corte general activado: no se ve ninguna web.";
     case "abrir": await correr(env.DB, "DELETE FROM ajustes WHERE clave = 'corte'"); return "Corte general quitado.";
-    case "retirar":
+    case "retirar": {
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base: quien publicó tiene derecho a saberlos.";
-      if (!(await retirar(env, sitio, ahora))) return `No existe o ya estaba retirada: ${sitio}`;
+      const ahoraSale = await retirar(env, sitio, ahora);
+      if (!ahoraSale && !(await pendienteDeRetirada(env, d.get("denuncia"), sitio))) return `No existe o ya estaba retirada: ${sitio}`;
       await decidir(env, ctx, d, sitio, "retirada", "web", ahora);
-      return `Retirada: ${sitio}`;
+      return ahoraSale ? `Retirada: ${sitio}` : `Ya estaba retirada; denuncia contestada: ${sitio}`;
+    }
     case "descartar":
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base de la decisión.";
+      // «No hemos retirado» sería mentira.
+      if (await pendienteDeRetirada(env, d.get("denuncia"), sitio)) return `${sitio} ya está retirada: contesta la denuncia con «Retirar».`;
       await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
