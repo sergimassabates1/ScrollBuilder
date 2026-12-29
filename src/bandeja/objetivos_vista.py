@@ -391,6 +391,7 @@ def como_van(
                 "ultimo": str(hechas[0][1].get("title") or hechas[0][1]["id"]) if hechas else None,
                 "objetivo": objetivo,
                 "esperan": le_esperan[:LISTA_MAX],
+                "esperanN": len(le_esperan),
                 "hecho": [
                     {"id": t["id"], "titulo": str(t.get("title") or t["id"])}
                     for c, t in hechas[:LISTA_MAX]

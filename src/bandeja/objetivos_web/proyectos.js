@@ -33,7 +33,7 @@ const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, 
 // Lo ya contestado y aún sin enviar (aquí, en otra pestaña o recién enviado y sin releer) no se enseña como pendiente.
 function contestada(clave) {
   let m = P.aqui[clave] || P.enviadas.get(clave);
-  for (const o of P.otras.values()) m = m || o.pend[clave];
+  for (const o of P.otras.values()) m = m || (o[clave] && o[clave].modo);
   return m;
 }
 function sinLoContestado(r) {
@@ -42,7 +42,9 @@ function sinLoContestado(r) {
       const m = contestada(e.clave);
       return !m ? [e] : m === "tarde" ? [{ ...e, tarde: true, donde: e.sesion ? "chat" : /*id*/"tarea" }] : [];
     });
-    return { ...p, esperan, estado: p.esperan.length && !esperan.length ? p.estadoSin : p.estado };
+    // La lista viene recortada: cuenta el total, no solo las que se ven.
+    const quedan = p.esperanN - (p.esperan.length - esperan.length);
+    return { ...p, esperan, quedan, estado: p.esperanN && !quedan ? p.estadoSin : p.estado };
   });
   return { ...r, proyectos, hayParados: proyectos.some((p) => p.estado === "parado") };
 }
@@ -157,8 +159,8 @@ async function guardar(p) {
 // La línea de abajo: lo que se está haciendo; si no, lo que lo para; si no, lo último terminado; si no, nada.
 function linea(p) {
   if (p.ahora) return h("p", { class: "pr-ahora" }, h("span", {}, "Ahora:"), " ", p.ahora);
-  if (p.esperan.length) {
-    const tarde = !p.esperan.some((e) => !e.tarde);
+  if (p.quedan) {
+    const tarde = p.quedan === p.esperan.length && !p.esperan.some((e) => !e.tarde);
     return h("p", { class: "pr-ahora parado" }, tarde ? "Lo dejaste para más tarde" : p.estado === "parado" ? "Parado hasta que contestes" : "Espera tu respuesta");
   }
   return p.ultimo ? h("p", { class: "pr-ahora" }, h("span", {}, "Lo último:"), " ", p.ultimo) : null;
@@ -299,26 +301,46 @@ new MutationObserver(() => {
 /* ---------- Lo que se contesta en el Feed, al momento ---------- */
 const canal = window.BroadcastChannel ? new BroadcastChannel("sb-feed") : null; // las demás pestañas de este navegador
 const YO = Math.random().toString(36).slice(2);
-const CADUCA = 90000; // una pestaña que se cerró sin decir más: se deja de creer lo suyo
+// Lo de otra pestaña se cree lo que dura su «Deshacer» y un margen para el envío: después manda el servidor.
+const CADUCA = (Number(window.__sbDeshacerMs) > 0 ? Number(window.__sbDeshacerMs) : 50000) + 2000;
 const repintado = () => { poneAlDia(); pintar(); };
+// Deja de enseñarse hasta la próxima lectura, que ya es la del servidor.
 function enviada(claves) {
   for (const [k, m] of Object.entries(claves)) P.enviadas.set(k, m);
   cargar();
 }
+const decir = () => { if (canal) canal.postMessage({ de: YO, pend: P.aqui }); };
 window.addEventListener("sb:feed-pendientes", (ev) => {
   P.aqui = ev.detail;
-  if (canal) canal.postMessage({ de: YO, pend: ev.detail });
+  decir();
   repintado();
 });
 window.addEventListener("sb:feed-enviada", (ev) => {
   enviada(ev.detail);
   if (canal) canal.postMessage({ de: YO, enviada: ev.detail });
 });
+// Al irse la página, las demás vuelven a preguntar: puede que su respuesta no llegara a salir.
+window.addEventListener("pagehide", () => { if (canal && Object.keys(P.aqui).length) canal.postMessage({ de: YO, adios: true }); });
+window.addEventListener("pageshow", (ev) => { if (ev.persisted) decir(); });
+function caducar(de) {
+  const suyas = P.otras.get(de);
+  if (!suyas) return;
+  const fuera = {};
+  for (const [k, x] of Object.entries(suyas)) if (Date.now() - x.desde >= CADUCA) { fuera[k] = x.modo; delete suyas[k]; }
+  if (Object.keys(fuera).length) enviada(fuera);
+}
 if (canal) canal.addEventListener("message", ({ data }) => {
   if (data.enviada) { enviada(data.enviada); return; }
-  const antes = P.otras.get(data.de);
-  if (antes) clearTimeout(antes.t);
-  P.otras.set(data.de, { pend: data.pend, t: setTimeout(() => { P.otras.delete(data.de); repintado(); }, CADUCA) });
+  const antes = P.otras.get(data.de) || {};
+  if (data.adios) {
+    P.otras.delete(data.de);
+    enviada(Object.fromEntries(Object.entries(antes).map(([k, x]) => [k, x.modo])));
+    return;
+  }
+  const suyas = {};
+  for (const [k, modo] of Object.entries(data.pend)) suyas[k] = { modo, desde: antes[k] ? antes[k].desde : Date.now() };
+  P.otras.set(data.de, suyas);
+  if (Object.keys(data.pend).some((k) => !antes[k])) setTimeout(() => caducar(data.de), CADUCA);
   repintado();
 });
 

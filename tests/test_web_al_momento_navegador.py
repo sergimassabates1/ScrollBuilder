@@ -3,13 +3,15 @@ y un solo color. Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
+import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
 
 from bandeja import mazo_ext, objetivos_cambiar, objetivos_ext
 from bandeja.config import Config
 from bandeja.extensiones import Registro
-from bandeja.store import Store
+from bandeja.store import DELETE, Store
 
 pytestmark = requiere_playwright
 
@@ -66,16 +68,32 @@ def _datos(store: Store) -> None:
             store.update("sessions", ses, {"preguntaPendiente": pendiente}, 1)
 
 
+class _Runner(RunnerFalso):
+    """Como el de verdad: la respuesta cierra la pregunta de su conversación."""
+
+    async def start(self, session_id: str, prompt: str, *a: Any, **k: Any) -> str:
+        rid = await super().start(session_id, prompt, *a, **k)
+        doc = self.store.get("sessions", session_id)
+        assert doc is not None
+        self.store.update(
+            "sessions", session_id, {"preguntaPendiente": {DELETE: True}}, doc["version"]
+        )
+        return rid
+
+
+def _config(tmp_path: Path) -> Config:
+    base = config(tmp_path).model_dump(exclude_unset=True)
+    base.pop("scopes", None)
+    base["proyectos"] = {s: {"repo": str(tmp_path), "name": n} for s, n in PROYECTOS.items()}
+    return Config.model_validate(base)
+
+
 def test_contestar_se_ve_al_momento_y_el_logo_no_cambia(tmp_path: Path) -> None:
     """Si falla, tras contestar «Proyectos» sigue pidiendo la respuesta, o el Feed enseña el id de
     un proyecto por su nombre, o su logo cambia de color de una pantalla a otra."""
     store = Store(tmp_path / "t.db")
     _datos(store)
-    repo = str(tmp_path)
-    base = config(tmp_path).model_dump(exclude_unset=True)
-    base.pop("scopes", None)
-    base["proyectos"] = {s: {"repo": repo, "name": n} for s, n in PROYECTOS.items()}
-    cfg = Config.model_validate(base)
+    cfg = _config(tmp_path)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
         res = guion("al_momento_navegador.js", url, carpeta_capturas(tmp_path), timeout=280)
@@ -91,3 +109,32 @@ def test_contestar_se_ve_al_momento_y_el_logo_no_cambia(tmp_path: Path) -> None:
         assert vista["lado"] == sorted(PROYECTOS.values())
         assert vista["colorFeed"] == vista["colorLado"] == vista["colorProyectos"]
     assert len({v["colorFeed"] for v in res["aperturas"]}) == 1
+
+
+@pytest.mark.parametrize(("ancho", "alto"), [(1280, 800), (375, 667)])
+def test_sin_red_no_se_da_por_contestado(tmp_path: Path, ancho: int, alto: int) -> None:
+    """Si falla, «Proyectos» dice «Avanza» con la respuesta sin salir del dispositivo y el PC
+    esperándola, o sigue diciéndolo cuando otra pestaña se fue sin enviarla."""
+    store = Store(tmp_path / "t.db")
+    _datos(store)
+    for n in range(11):  # más de las que se listan
+        tarea = {"title": f"Duda {n}", "scope": "marea", "status": "blocked-question"}
+        store.set("tasks", f"Q-{n}", {**tarea, "question": {"text": f"¿{n}?", "to": "yo"}}, None)
+    duda = {"title": "Duda", "scope": "nido", "status": "blocked-question"}
+    store.set("tasks", "Q-nido", {**duda, "question": {"text": "¿Envío?", "to": "yo"}}, None)
+    cfg = _config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    with servidor(tmp_path, store, _Runner(store), registro=registro, cfg=cfg) as url:
+        res = guion(
+            "al_momento_sin_red_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=200,
+            extra=[str(ancho), str(alto)],
+        )
+
+    print("tiempos (ms):", res["tiempos"])
+    assert res["errores"] == []
+    assert res["fallos"] == []
+    assert res["pendientes"] == [1, 1, 0]  # ni al cerrar ni sin red llega; con red, sí
+    assert res["diez_contestadas"] is True  # quedan más de las que viajan en la lista

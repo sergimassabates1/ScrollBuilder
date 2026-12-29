@@ -1709,7 +1709,10 @@
         if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
         refrescarUndo();
         pintarVista();
+        for (const k of p.keys) sinRed.add(k);
+        avisarFuera("pendientes", enVuelo());
         BandejaExt.esperarEnvios(guardadas).then((r) => {
+          for (const k of p.keys) sinRed.delete(k);
           if (r.ok) { p.resultado = r.resp === undefined ? null : r.resp; p.enviada = true; return cerrar(p, alIrse); }
           return fallar(p, new Error(r.error || "el PC lo rechazó"));
         }).catch((e) => console.error("mazo: respuesta en cola", e));
@@ -1719,15 +1722,21 @@
     }
     // Lo contestado aquí que el servidor aún no sabe (espera sus segundos de «Deshacer»): `{ clave: "resuelta" | "tarde" }`, solo de
     // las cartas a las que no les queda nada por contestar. Lo usa «Proyectos» para no decir que sigue esperando.
+    // Lo guardado en la cola sin conexión no cuenta como contestado: el PC no lo tiene y sigue esperando.
+    const sinRed = new Set();
     function enVuelo() {
       const out = {};
       if (!E.ocultas.size || !hayDatos()) return out;
       const vivas = new Set(repartir().map((c) => enteraDe(c).key));
       for (const k of E.ocultas) { const clave = k.replace(/~\d+$/, ""); if (!vivas.has(clave)) out[clave] = "resuelta"; }
+      // Y lo que se está enviando, si la cola ya sabe que no llega al PC (`confirmar` tarda en darlo por guardado).
+      const cortadas = BandejaExt.sinSalir && BandejaExt.sinSalir() ? E.pend.filter((p) => p.hecho && !p.enviada).flatMap((p) => p.keys) : [];
+      for (const k of [...sinRed, ...cortadas]) delete out[k.replace(/~\d+$/, "")];
       for (const p of E.pend) if (p.accion === "mas-tarde") for (const k of p.keys) if (out[k]) out[k] = "tarde";
       return out;
     }
     const avisarFuera = (que, detail) => window.dispatchEvent(new CustomEvent(`sb:feed-${que}`, { detail }));
+    window.addEventListener("sb-cola", () => { if (E.ocultas.size) avisarFuera("pendientes", enVuelo()); });
     // Justo antes de soltar lo que ya llegó al servidor: quien lo oculta lo sigue haciendo hasta leerlo de nuevo.
     function avisarEnviada(claves, modo) {
       const antes = enVuelo();
@@ -1735,7 +1744,7 @@
       for (const k of claves) { const clave = k.replace(/~\d+$/, ""); if (antes[clave]) out[clave] = modo || antes[clave]; }
       avisarFuera("enviada", out);
     }
-    const soltarClaves = (p) => { for (const k of p.keys || [p.key]) E.ocultas.delete(k); avisarFuera("pendientes", enVuelo()); };
+    const soltarClaves = (p) => { for (const k of p.keys || [p.key]) { E.ocultas.delete(k); sinRed.delete(k); } avisarFuera("pendientes", enVuelo()); };
     async function fallar(p, e) {
       soltarClaves(p);
       E.pend = E.pend.filter((x) => x !== p);

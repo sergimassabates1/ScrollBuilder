@@ -3792,6 +3792,8 @@
   }
   const olvidarPendiente = (ids) => Promise.all(ids.map((id) => cola.descartar(id)));
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
+  // ¿Hay algo que ya se intentó enviar y el PC no tiene? (sin red, o el PC no contesta).
+  const sinSalir = () => !!cola && cola.lista().some((i) => i.estado !== "fallido" && i.intentos > 0);
 
   // El navegador rechaza con `keepalive` un cuerpo de más de 64 KB: solo va en el primer intento, el que puede pillar la página cerrándose.
   const keepalive = (it) => !!it.seguir && !it.intentos;
@@ -5659,7 +5661,7 @@
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), h, poner, hace, colorCss, aviso, punto, avisoBreve,
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
-    enCola, esperarEnvios,
+    enCola, esperarEnvios, sinSalir,
     nombreScope, colorScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,

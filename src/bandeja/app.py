@@ -979,6 +979,17 @@ def crear_app(
         ]
         return JSONResponse(docs)
 
+    def con_color(foto: Store, docs: list[Any]) -> list[Any]:
+        """Un proyecto sin color propio sale en el tablero con el mismo que en el resto."""
+        fichas = {d["id"]: d["data"] for d in foto.list("scopes")}
+        color = circulo.colores(cfg.scopes, fichas)
+        return [
+            d
+            if d["data"].get("color") or d["id"] not in color
+            else {**d, "data": {**d["data"], "color": color[d["id"]]}}
+            for d in docs
+        ]
+
     @protegido(escribe=False)
     async def datos(request: Request) -> Response:
         """El tablero entero (solo lectura), o solo `?docs=coll/id,…` para refrescar lo cambiado."""
@@ -989,6 +1000,7 @@ def crear_app(
             def tablero() -> Response:
                 foto = store.foto()
                 body: dict[str, Any] = {c: foto.list(c) for c in COLECCIONES_TABLERO}
+                body["scopes"] = con_color(foto, body["scopes"])
                 body["seq"] = seq
                 return JSONResponse(body)
 
@@ -1006,6 +1018,8 @@ def crear_app(
                 borrados.append(ref)
             else:
                 out[coll].append(doc)
+        if out.get("scopes"):
+            out["scopes"] = con_color(store, out["scopes"])
         out["borrados"] = borrados
         out["seq"] = seq
         return JSONResponse(out)
