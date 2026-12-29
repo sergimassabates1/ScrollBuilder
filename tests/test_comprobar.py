@@ -194,8 +194,10 @@ def test_si_falta_un_programa_lo_dice_y_no_insiste(cfg: Config, tmp_path: Path) 
     c.pasada()
     r = _final(c)
     assert r["estado"] == "error" and "bun" in r["falta"]
-    c.pasada()
-    assert c.resultado("tienda") == r
+    fallos = c.pasada()
+    assert c.resultado("tienda") == r and fallos == ["tienda"]
+    otra = Comprobador(cfg)  # un reinicio
+    assert otra.pasada() == [] and otra.resultado("tienda") == r and not otra._parar
 
 
 def test_un_reinicio_a_medias_no_se_queda_comprobando_para_siempre(cfg: Config) -> None:
@@ -226,6 +228,23 @@ def test_lo_que_corto_un_reinicio_se_repite_una_sola_vez(cfg: Config) -> None:
     c = Comprobador(cfg)
     c.pasada()
     assert c.resultado("tienda")["estado"] == "interrumpida"
+
+
+def test_no_da_el_resultado_hasta_que_se_puede_volver_a_pedir(
+    cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si lo que se guarda mientras se borra la copia se queda sin comprobar."""
+    repo = _proyecto(cfg.scopes["tienda"].repo, test="exit 0\n")
+    borrar = comprobar._borrar
+    monkeypatch.setattr(comprobar, "_borrar", lambda p: (time.sleep(0.2), borrar(p)))
+    c = Comprobador(cfg)
+    c.poner_solo("tienda", True)
+    c.pasada()
+    assert _final(c)["estado"] == "bien"
+    (repo / "test.sh").write_text("exit 1\n")
+    _guardar(repo)
+    c.pasada()
+    assert _final(c)["estado"] == "mal"
 
 
 def test_quitar_el_proyecto_para_su_comprobacion(cfg: Config) -> None:

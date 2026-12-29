@@ -51,6 +51,7 @@ _NOMBRE = re.compile(r"^[A-Za-z0-9_.-]+")
 _SIN_PRUEBAS = "test specified"  # lo que `npm init` deja en `scripts.test`
 
 MARCA = "BANDEJA_COMPROBACION"  # la heredan los procesos de una comprobación
+TMP = "sbc-"
 ACTIVOS = ("en_cola", "en_marcha")
 
 
@@ -239,7 +240,8 @@ def _copiar(repo: Path, destino: Path) -> tuple[Path, str | None]:
         and dentro is not None
         # `--no-hardlinks`: con enlaces, un paso que cambie su copia cambiaría el git del proyecto
         and _git(
-            *(repo, "clone", "-q", "--no-hardlinks", "--no-checkout", raiz_git, str(destino)),
+            *(repo, "clone", "-q", "--no-hardlinks", "--no-checkout"),
+            *("--origin", "origin", raiz_git, str(destino)),
             plazo=300,
         )
         is not None
@@ -274,6 +276,10 @@ def _entorno() -> dict[str, str]:
 def _matar(pgid: int, marca: str) -> None:
     with contextlib.suppress(OSError):
         os.killpg(pgid, signal.SIGKILL)
+    _matar_marca(marca)
+
+
+def _matar_marca(marca: str) -> None:
     if not marca:
         return
     # Lo que se fue a otro grupo (`setsid`) lleva la marca en su entorno
@@ -383,6 +389,12 @@ class Comprobador:
         self._fallos: list[str] = []  # proyectos que fallaron sin que nadie mirara
         # Lo que dejara a medias un proceso anterior
         for resto in self.base.glob("*/copia-*"):
+            with contextlib.suppress(OSError, ValueError):
+                tmp = Path((resto / "tmp").read_text(encoding="utf-8"))
+                # Un paso pudo escribir ahí: solo vale una carpeta como las que se crean aquí
+                if tmp.parent == Path(tempfile.gettempdir()) and tmp.name.startswith(TMP):
+                    _matar_marca(tmp.name)
+                    _borrar(tmp)
             _borrar(resto)
 
     # --- lo guardado
@@ -430,7 +442,9 @@ class Comprobador:
                 return False
             self._parar[sid] = threading.Event()
             self._reintento = {*self._reintento, sid} if reintento else self._reintento - {sid}
-            self._poner(sid, {"estado": "en_cola", "at": _iso(), "pasos": []})
+            sc = self.cfg.scopes.get(sid)
+            commit = commit_de(sc.repo) if sc else None
+            self._poner(sid, {"estado": "en_cola", "at": _iso(), "pasos": [], "commit": commit})
             self._cola.append((sid, sola))
             if self._hilo is None:
                 self._hilo = threading.Thread(target=self._trabajar, name="comprobar", daemon=True)
@@ -447,7 +461,7 @@ class Comprobador:
             if en_cola:  # aún no había empezado
                 self._cola.remove(en_cola)
                 self._parar.pop(sid)
-                self._poner(sid, {"estado": "parada", "at": _iso(), "pasos": []})
+                self._poner(sid, {**self._estado[sid], "estado": "parada", "at": _iso()})
             return True
 
     def _trabajar(self) -> None:
@@ -458,7 +472,9 @@ class Comprobador:
                     return
                 sid, sola = self._cola.popleft()
                 parar = self._parar[sid]
-            datos: dict[str, Any] = {"estado": "error", "at": _iso(), "pasos": []}
+            # Con su commit: sin él, cada reinicio lo daría por nuevo
+            commit = self.resultado(sid).get("commit")
+            datos: dict[str, Any] = {"estado": "error", "at": _iso(), "pasos": [], "commit": commit}
             try:
                 datos = self._comprobar(sid, parar)
             except NoSePuede as exc:
@@ -478,15 +494,22 @@ class Comprobador:
             raise NoSePuede(i18n.t("La carpeta del proyecto no está."))
         t0 = time.monotonic()
         limite = t0 + self.plazo
-        datos: dict[str, Any] = {"estado": "en_marcha", "at": _iso(), "pasos": []}
+        commit = commit_de(sc.repo)
+        datos: dict[str, Any] = {
+            "estado": "en_marcha",
+            "at": _iso(),
+            "pasos": [],
+            "commit": commit,
+        }
         self._poner(sid, datos)
         casa = self.base / sid
         casa.mkdir(parents=True, exist_ok=True, mode=0o700)
         trabajo = Path(tempfile.mkdtemp(prefix="copia-", dir=casa))
         # Corto: los sockets de las pruebas no admiten rutas de más de 107 letras
-        tmp = Path(tempfile.mkdtemp(prefix="sbc-"))
+        tmp = Path(tempfile.mkdtemp(prefix=TMP))
+        (trabajo / "tmp").write_text(str(tmp), encoding="utf-8")  # para limpiarla tras un corte
         try:
-            huella = None if commit_de(sc.repo) else huella_de(sc.repo)  # antes de copiar
+            huella = None if commit else huella_de(sc.repo)  # antes de copiar
             carpeta, commit = _copiar(sc.repo, trabajo / "p")
             datos |= {"commit": commit, "huella": huella}
             pasos = pasos_de(carpeta)
@@ -526,12 +549,14 @@ class Comprobador:
                     sin_preparar = paso.id == "preparar"
                 if r != "parada":
                     d["detalle"] = _detalle(salida)
-            datos["estado"] = "mal" if final == "tiempo" else final
-            if final == "tiempo":
-                datos["falta"] = i18n.t("Tardó demasiado y se cortó.")
-            datos["at"] = _iso()
-            datos["segundos"] = round(time.monotonic() - t0)
-            return datos
+            # Otro diccionario: `datos` ya se está enseñando, y aún falta borrar la copia
+            return {
+                **datos,
+                **({"falta": i18n.t("Tardó demasiado y se cortó.")} if final == "tiempo" else {}),
+                "estado": "mal" if final == "tiempo" else final,
+                "at": _iso(),
+                "segundos": round(time.monotonic() - t0),
+            }
         finally:
             _borrar(trabajo)
             _borrar(tmp)
@@ -554,9 +579,9 @@ class Comprobador:
             # Lo que cortó un reinicio se repite una vez: si es la comprobación lo que tumba el
             # equipo, no vuelve a hacerlo en cada arranque.
             cortada = previo.get("estado") == "interrumpida" and not previo.get("reintento")
-            if (previo.get("commit") != commit or cortada) and self._visto.get(sid) != commit:
+            toca = (previo.get("commit") != commit or cortada) and self._visto.get(sid) != commit
+            if toca and self.pedir(sid, sola=True, reintento=cortada):
                 self._visto[sid] = commit
-                self.pedir(sid, sola=True, reintento=cortada)
         with self._cerrojo:
             fallos, self._fallos = self._fallos, []
         return fallos
@@ -568,13 +593,18 @@ class Comprobador:
         commit = commit_de(sc.repo) if hay else None
         for p in d.get("pasos") or []:
             p["nombre"] = nombre_paso(p["id"])
+        if d.get("commit") and commit:
+            cambio = d["commit"] != commit
+        elif d.get("huella") and d["estado"] not in ACTIVOS:  # sin git cuando se comprobó
+            cambio = commit is not None or (hay and d["huella"] != huella_de(sc.repo))
+        else:
+            cambio = False
         return {
             "resultado": d or None,
             "solo": self.solo(sid),
             "puede_solo": commit is not None,
             # Lo comprobado ya no es lo que hay
-            "cambio": bool(d.get("commit") and commit and d["commit"] != commit)
-            or bool(hay and commit is None and d.get("huella") not in (None, huella_de(sc.repo))),
+            "cambio": cambio,
             "sin_guardar": commit is not None
             and bool(_git(sc.repo, "status", "--porcelain", "--", ".")),
         }
