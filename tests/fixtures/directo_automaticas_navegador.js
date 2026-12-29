@@ -70,12 +70,13 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await sw("blog").click();
   await quitar(p, "**/api/automaticas/proyectos");
   await p.clock.install();
+  await p.clock.pauseAt(Date.now() + 1000); // solo avanza lo que se le pide
   let colgadas = 0;
   await p.route(/\/api\/automaticas(\/proyectos)?$/, () => { colgadas++; });
   await ok.click();
   await p.clock.runFor(20100);
   for (let i = 0; i < 100 && colgadas < 2; i++) await new Promise((r) => setTimeout(r, 50));
-  await p.clock.runFor(5000);
+  await p.clock.runFor(4400); // 24,5 s en total: el resto hasta 25 es del equipo
   for (let i = 0; i < 20 && !(out.colgado = await mal.textContent()); i++) await new Promise((r) => setTimeout(r, 50));
   errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to load/.test(e)));
   out.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

@@ -8,7 +8,7 @@
   const { api, h } = window.BandejaExt;
   const S = { nodo: null, el: {}, d: null, sel: null, n: null, abierto: false, todos: false, guardando: false, error: "", foco: null, pide: null, reloj: null, vez: 0 };
   const LIMITE_MS = 20000; // una petición que no contesta no deja el bloque en «Guardando…» para siempre
-  const RELECTURA_MS = 5000; // tras un guardado fallido el aviso espera a releer: con el PC colgado, 25 s en total
+  const RELECTURA_MS = 4000; // tras un guardado fallido el aviso espera a releer: con el PC colgado, 24 s en total
   const CAMBIADO = "Otra pantalla lo había cambiado: mira cómo queda y vuelve a elegir.";
   const VISIBLES = 3; // de entrada; los encendidos y los que tienen algo listo salen siempre
 
