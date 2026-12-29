@@ -102,6 +102,7 @@ def test_contestar_se_ve_al_momento_y_el_logo_no_cambia(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert res["antes"]["punto"] and res["antes"]["aviso"] and res["antes"]["lado"] == "Parado"
     assert res["fallos"] == []  # cada cambio, en 2 s o menos
+    assert res["otra_sin_enviar"] is True
     assert res["sin_enviar"] == 1 and res["sin_enviar_movil"] == 1  # la respuesta no sale antes
     assert len(res["aperturas"]) == 20
     for vista in res["aperturas"]:
@@ -113,15 +114,13 @@ def test_contestar_se_ve_al_momento_y_el_logo_no_cambia(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("ancho", "alto"), [(1280, 800), (375, 667)])
 def test_sin_red_no_se_da_por_contestado(tmp_path: Path, ancho: int, alto: int) -> None:
-    """Si falla, «Proyectos» dice «Avanza» con la respuesta sin salir del dispositivo y el PC
-    esperándola, o sigue diciéndolo cuando otra pestaña se fue sin enviarla."""
+    """Si falla, «Proyectos» dice «Avanza» con el PC esperando la respuesta: porque no ha salido
+    del dispositivo, porque no se pudo leer si llegó o porque otra pestaña la dio por enviada."""
     store = Store(tmp_path / "t.db")
     _datos(store)
     for n in range(11):  # más de las que se listan
         tarea = {"title": f"Duda {n}", "scope": "marea", "status": "blocked-question"}
         store.set("tasks", f"Q-{n}", {**tarea, "question": {"text": f"¿{n}?", "to": "yo"}}, None)
-    duda = {"title": "Duda", "scope": "nido", "status": "blocked-question"}
-    store.set("tasks", "Q-nido", {**duda, "question": {"text": "¿Envío?", "to": "yo"}}, None)
     cfg = _config(tmp_path)
     registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
     with servidor(tmp_path, store, _Runner(store), registro=registro, cfg=cfg) as url:
@@ -129,12 +128,13 @@ def test_sin_red_no_se_da_por_contestado(tmp_path: Path, ancho: int, alto: int) 
             "al_momento_sin_red_navegador.js",
             url,
             carpeta_capturas(tmp_path),
-            timeout=200,
+            timeout=240,
             extra=[str(ancho), str(alto)],
         )
 
     print("tiempos (ms):", res["tiempos"])
     assert res["errores"] == []
     assert res["fallos"] == []
+    assert res["nunca_avanza"] is True  # la otra pestaña, mientras el PC espera
     assert res["pendientes"] == [1, 1, 0]  # ni al cerrar ni sin red llega; con red, sí
     assert res["diez_contestadas"] is True  # quedan más de las que viajan en la lista

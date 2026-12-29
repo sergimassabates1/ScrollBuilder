@@ -5,7 +5,7 @@
 (function () {
 const { api, h, poner, avisoBreve } = BandejaExt;
 const ancho = window.matchMedia("(min-width: 1000px)"); // donde cabe la columna sin estrechar el Feed
-const P = { real: null, datos: null, enviadas: new Map(), otras: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
+const P = { real: null, datos: null, enviadas: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
 const TRAMOS = 12; // con más pasos, una barra continua: los tramos se quedarían sin ancho
 const raiz = h("section", { class: "pr", "aria-label": "Proyectos" });
 const lado = h("aside", { class: "pr-lado", "aria-label": "Tus proyectos" });
@@ -30,11 +30,9 @@ const sello = (p) => h("span", { class: "pr-sello", style: colores(p.id), "aria-
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 
-// Lo ya contestado y aún sin enviar (aquí, en otra pestaña o recién enviado y sin releer) no se enseña como pendiente.
+// Lo contestado en esta pestaña, aún sin enviar o recién enviado y sin releer, no se enseña como pendiente.
 function contestada(clave) {
-  let m = P.aqui[clave] || P.enviadas.get(clave);
-  for (const o of P.otras.values()) m = m || (o[clave] && o[clave].modo);
-  return m;
+  return P.aqui[clave] || P.enviadas.get(clave);
 }
 function sinLoContestado(r) {
   const proyectos = r.proyectos.map((p) => {
@@ -63,7 +61,14 @@ function cargar() {
       P.real = r; P.error = false;
       poneAlDia();
     })
-    .catch((e) => { if (!e || e.status !== 401) P.error = true; })
+    .catch((e) => {
+      if (e && e.status === 401) return;
+      P.error = true;
+      P.enviadas.clear(); // sin lectura que lo confirme, nada se da por enviado: manda lo último que dijo el servidor
+      poneAlDia();
+      clearTimeout(P.reintento);
+      P.reintento = setTimeout(cargar, 5000);
+    })
     .finally(() => { P.pide = null; pintar(); if (P.otra) { P.otra = false; cargar(); } });
   return P.pide;
 }
@@ -298,51 +303,18 @@ new MutationObserver(() => {
   requestAnimationFrame(mirarFeed);
 }).observe(document.body, { childList: true, subtree: true });
 
-/* ---------- Lo que se contesta en el Feed, al momento ---------- */
-const canal = window.BroadcastChannel ? new BroadcastChannel("sb-feed") : null; // las demás pestañas de este navegador
-const YO = Math.random().toString(36).slice(2);
-// Lo de otra pestaña se cree lo que dura su «Deshacer» y un margen para el envío: después manda el servidor.
-const CADUCA = (Number(window.__sbDeshacerMs) > 0 ? Number(window.__sbDeshacerMs) : 50000) + 2000;
-const repintado = () => { poneAlDia(); pintar(); };
-// Deja de enseñarse hasta la próxima lectura, que ya es la del servidor.
-function enviada(claves) {
-  for (const [k, m] of Object.entries(claves)) P.enviadas.set(k, m);
-  cargar();
-}
-const decir = () => { if (canal) canal.postMessage({ de: YO, pend: P.aqui }); };
+/* ---------- Lo que se contesta en el Feed de esta pestaña, al momento (las demás esperan a que salga) ---------- */
 window.addEventListener("sb:feed-pendientes", (ev) => {
   P.aqui = ev.detail;
-  decir();
-  repintado();
+  poneAlDia();
+  pintar();
 });
+// Deja de enseñarse hasta la próxima lectura, que ya es la del servidor.
 window.addEventListener("sb:feed-enviada", (ev) => {
-  enviada(ev.detail);
-  if (canal) canal.postMessage({ de: YO, enviada: ev.detail });
+  for (const [k, m] of Object.entries(ev.detail)) P.enviadas.set(k, m);
+  cargar();
 });
-// Al irse la página, las demás vuelven a preguntar: puede que su respuesta no llegara a salir.
-window.addEventListener("pagehide", () => { if (canal && Object.keys(P.aqui).length) canal.postMessage({ de: YO, adios: true }); });
-window.addEventListener("pageshow", (ev) => { if (ev.persisted) decir(); });
-function caducar(de) {
-  const suyas = P.otras.get(de);
-  if (!suyas) return;
-  const fuera = {};
-  for (const [k, x] of Object.entries(suyas)) if (Date.now() - x.desde >= CADUCA) { fuera[k] = x.modo; delete suyas[k]; }
-  if (Object.keys(fuera).length) enviada(fuera);
-}
-if (canal) canal.addEventListener("message", ({ data }) => {
-  if (data.enviada) { enviada(data.enviada); return; }
-  const antes = P.otras.get(data.de) || {};
-  if (data.adios) {
-    P.otras.delete(data.de);
-    enviada(Object.fromEntries(Object.entries(antes).map(([k, x]) => [k, x.modo])));
-    return;
-  }
-  const suyas = {};
-  for (const [k, modo] of Object.entries(data.pend)) suyas[k] = { modo, desde: antes[k] ? antes[k].desde : Date.now() };
-  P.otras.set(data.de, suyas);
-  if (Object.keys(data.pend).some((k) => !antes[k])) setTimeout(() => caducar(data.de), CADUCA);
-  repintado();
-});
+window.addEventListener("online", () => { if (P.error) cargar(); });
 
 // También sin nada a la vista, más despacio: la barra avisa de que hay un proyecto parado.
 const interesa = () => raiz.isConnected || (ancho.matches && !!elFeed());

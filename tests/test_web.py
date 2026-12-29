@@ -92,6 +92,7 @@ API_EXT = [
     "resumen",
     "seccion",
     "seguirPrimeros",
+    "sinSalir",
     "tarea",
     "tarjetaPregunta",
     "tarjetaVisual",

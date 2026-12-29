@@ -41,53 +41,62 @@ const CON_MARGEN = DESHACER + 6000; // lo que dura «Deshacer» y lo que tarda e
   const volver = (p) => p.evaluate(() => { window.fetch = window.__fetch; window.dispatchEvent(new Event("online")); });
   const contestar = (p) => p.locator('.cj-post[data-key^="c:"]:not(.sale) .cj-op').first().click();
 
-  // --- contestar, perder la red y cerrar la página ---
-  let c = await contexto();
-  let feed = await abrir(c, true);
-  await irA(feed, "cartas");
-  let otra = await enProyectos(c);
-  await feed.bringToFront();
+  // Con dos pestañas: la primera contesta en el Feed y la segunda mira «Proyectos».
+  const dos = async () => {
+    const c = await contexto();
+    const feed = await abrir(c, true);
+    await irA(feed, "cartas");
+    const otra = await enProyectos(c);
+    await feed.bringToFront();
+    return { c, feed, otra };
+  };
+
+  // --- contestar, perder la red (las dos), cerrar la que contestó y volver la red a los 20 s ---
+  let { c, feed, otra } = await dos();
   await contestar(feed);
-  await mide("contestada", otra, false, 2000);
   await cortar(feed);
+  await cortar(otra);
   await feed.goto("about:blank");
-  await mide("cerrada sin red", otra, true, 2000);
+  res.nunca_avanza = true;
+  const vigila = async (ms) => {
+    for (const fin = Date.now() + ms; Date.now() < fin; await otra.waitForTimeout(200)) if (!parado(await dice(otra))) res.nunca_avanza = false;
+  };
+  await vigila(20000);
+  await volver(otra);
+  await vigila(8000);
   res.pendientes.push(await pendientes(otra));
   await c.close();
 
-  // --- contestar y quedarse sin red antes de que salga; después vuelve ---
-  c = await contexto();
-  feed = await abrir(c, true);
-  await irA(feed, "cartas");
-  otra = await enProyectos(c);
-  await feed.bringToFront();
+  // --- contestar y quedarse sin red antes de que salga; vuelve, pero «Proyectos» aún no se puede leer ---
+  ({ c, feed, otra } = await dos());
   await contestar(feed);
   await cortar(feed);
+  await cortar(otra);
   await irA(feed, "proyectos");
-  await mide("sin red, esta pestaña", feed, true, CON_MARGEN);
-  await mide("sin red, la otra", otra, true, 2000);
+  await mide("sin red, la que contesta", feed, true, CON_MARGEN);
+  if (!parado(await dice(otra))) res.fallos.push("sin red, la otra");
   res.pendientes.push(await pendientes(otra));
   await feed.screenshot({ path: `${OUT}/sin-red-${ANCHO}.png` });
-  await volver(feed);
-  await mide("vuelve la red, esta pestaña", feed, false, 15000);
-  await mide("vuelve la red, la otra", otra, false, 15000);
+  await feed.evaluate(() => {
+    window.fetch = (ruta, o) => (String(ruta).includes("/api/proyectos-estado") ? Promise.reject(new TypeError("sin red")) : window.__fetch(ruta, o));
+    window.dispatchEvent(new Event("online"));
+  });
+  for (const fin = Date.now() + 20000; (await pendientes(otra)) && Date.now() < fin; ) await otra.waitForTimeout(200);
   res.pendientes.push(await pendientes(otra));
+  await feed.waitForTimeout(1500);
+  if (!parado(await dice(feed))) res.fallos.push("enviada sin poder leerlo"); // sin confirmarlo, no se da por hecho
+  await volver(feed);
+  await volver(otra);
+  await mide("al poder leer, la que contesta", feed, false, 2000);
+  await mide("al salir, la otra", otra, false, 15000);
 
-  // --- lo que dice otra pestaña, contra el servidor ---
-  const claves = (id) => otra.evaluate(async (s) => (await window.BandejaExt.api("/api/proyectos-estado")).proyectos.find((x) => x.id === s).esperan.map((e) => e.clave), id);
-  const fantasma = (lista) => feed.evaluate((l) => new BroadcastChannel("sb-feed").postMessage({ de: "fantasma", pend: Object.fromEntries(l.map((k) => [k, "resuelta"])) }), lista);
-  const diez = await claves("marea");
-  await fantasma(diez);
-  await otra.waitForTimeout(500);
-  res.diez_contestadas = diez.length === 10 && parado(await dice(otra, "marea"));
-  await fantasma(await claves("nido"));
-  await otra.waitForTimeout(500);
-  if (parado(await dice(otra, "nido"))) res.fallos.push("la otra pestaña no hace caso");
-  // Desaparece sin despedirse: pasado lo que dura «Deshacer», manda el servidor.
-  const t0 = Date.now();
-  while (!parado(await dice(otra, "nido")) && Date.now() - t0 < CON_MARGEN) await otra.waitForTimeout(100);
-  res.tiempos["sin despedirse"] = Date.now() - t0;
-  if (!parado(await dice(otra, "nido"))) res.fallos.push("sin despedirse");
+  // --- más esperas que las que viajan en la lista ---
+  res.diez_contestadas = await otra.evaluate(async () => {
+    const marea = async () => (await window.BandejaExt.api("/api/proyectos-estado")).proyectos.find((x) => x.id === "marea");
+    const diez = (await marea()).esperan.map((e) => e.clave);
+    window.dispatchEvent(new CustomEvent("sb:feed-pendientes", { detail: Object.fromEntries(diez.map((k) => [k, "resuelta"])) }));
+    return diez.length === 10 && document.querySelector('.pr-bloque[data-proyecto="marea"]').textContent.includes("Parado hasta que contestes");
+  });
 
   console.log(JSON.stringify(res));
   await b.close();

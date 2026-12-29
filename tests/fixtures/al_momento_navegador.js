@@ -65,12 +65,11 @@ const DESHACER = 20000; // más que el plazo que se mide: nada de lo que cambie 
   await contestar(pc);
   await mide("1280 Tus proyectos", pc, (v) => v.lado !== "Parado" && !v.punto && !v.aviso);
   res.sin_enviar = (await lee(pc)).servidor;
-  await mide("1280 otra pestaña", otra, (v) => !v.bloque.includes(parado) && !v.aviso);
+  res.otra_sin_enviar = (await lee(otra)).bloque.includes(parado); // las demás pestañas, lo que diga el servidor
   await pc.waitForTimeout(700); // que la publicación contestada termine de salir
   await pc.screenshot({ path: `${OUT}/al-momento-1280-feed.png` });
   await deshacer(pc);
   await mide("1280 deshacer Tus proyectos", pc, (v) => v.lado === "Parado" && v.punto);
-  await mide("1280 deshacer otra pestaña", otra, (v) => v.bloque.includes(parado) && v.aviso);
   await contestar(pc);
   await irA(pc, "proyectos");
   await mide("1280 Proyectos", pc, (v) => v.bloque !== null && !v.bloque.includes(parado) && !v.punto);
