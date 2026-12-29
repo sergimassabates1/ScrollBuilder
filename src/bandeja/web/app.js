@@ -1533,6 +1533,7 @@
     // sola al volver, sin un 409 «ya tiene respuesta» (lleva su `cid`). `r` es null si quedó guardada.
     const r = await enviarSeguro({ ruta: `/api/sesiones/${encodeURIComponent(sid)}/mensajes`, cuerpo: { texto, respondeA: tool, respuestas, ...(ids.length ? { adjuntos: ids } : {}) }, texto, sesion: sid, seguir });
     for (const t of varias ? tool : [tool]) S.chat.respuestas.set(t, { texto, respuestas });
+    if (r && r.proyectos) window.SBN.proyectosCambiados(); // se quitó o recuperó uno desde su tarjeta
     if (r && S.chat.sesion === sid) {
       if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: r.run.data.adjuntos || [], respondeA: primera, ...(varias ? { tambienRespondeA: tool.slice(1) } : {}), respuestas, inyectado: !!r.run.data.inyectado });
       escuchar(sid);
@@ -4844,8 +4845,10 @@
     // `guardado`: viene del historial, no del directo (lo que ya estaba no emerge).
     herramienta(ev, guardado) {
       this.bloque = null; // el texto siguiente va en un bloque nuevo, debajo de la herramienta
-      const creaProyecto = ev.name === /*id*/"mcp__bandeja__crear_proyecto"; // su tarjeta llega con el resultado
-      if (ev.pregunta && window.SBP && !creaProyecto) { this.pregunta(ev); return; }
+      const crea = ev.name === /*id*/"mcp__bandeja__crear_proyecto";
+      // La tarjeta de `crear_proyecto` y la de `quitar_proyecto` llegan con el resultado
+      const deProyecto = crea || ev.name === /*id*/"mcp__bandeja__quitar_proyecto";
+      if (ev.pregunta && window.SBP && !deProyecto) { this.pregunta(ev); return; }
       if (ev.visual && window.SBV) { this.visual(ev, guardado); return; }
       if (ev.visuales && window.SBV) { this.imagenes(ev, guardado); return; }
       if (ev.agent || ev.name === "Agent" || ev.name === "Task") { this.agente(ev); return; }
@@ -4869,14 +4872,14 @@
       const padre = ev.parent && this.herramientas.get(ev.parent);
       (padre ? padre.hijos : this.pasos).append(fila);
       if (padre && padre.agente) padre.pasosAg.hidden = false;
-      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos, creaProyecto: creaProyecto && ev.name });
+      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos, deProyecto: deProyecto && ev.name });
       this.cuenta.set(ev.name || "?", (this.cuenta.get(ev.name || "?") || 0) + 1);
       this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
       this.compacto.hidden = false;
-      if (creaProyecto && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
+      if (crea && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
       abajo(false);
     }
-    // `mcp__bandeja__crear_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
+    // `crear_proyecto` y `quitar_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
     proyecto(ev, t) {
       t.fila.remove();
       const quedan = this.cuenta.get(ev.name) - 1;
@@ -5017,8 +5020,8 @@
     resultado(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t) return;
-      if (t.creaProyecto && !this.acabado) this.trabajando();
-      if (t.creaProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.creaProyecto }, t); return; }
+      if (t.deProyecto && !this.acabado) this.trabajando();
+      if (t.deProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.deProyecto }, t); return; }
       if (t.visual) {
         if (ev.visual && !ev.isError) t.visual.listo(ev.visual);
         else t.visual.fallo(ev.isError && ev.output ? ev.output : "No se pudo mostrar.");
@@ -5638,6 +5641,8 @@
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
+    // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
+    proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),
     nombreScope, hayVista: (id) => EXT.registro.has(id), // bienvenida.js: sus posts del Feed
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable
     // La vista que recoge a una antigua (o la misma si no hay alias) y si hubo cambio.

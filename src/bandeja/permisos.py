@@ -40,6 +40,7 @@ from bandeja.pedir_permiso import NOMBRE_COMPLETO as PEDIR_PERMISO
 from bandeja.plugins import carpeta_propia
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.proyecto_nuevo.desde_chat import NOMBRE_COMPLETO as CREAR_PROYECTO
+from bandeja.proyecto_nuevo.quitar_chat import NOMBRE_COMPLETO as QUITAR_PROYECTO
 from bandeja.store import Store
 from bandeja.visuales import NOMBRE_COMPLETO as MOSTRAR
 
@@ -462,6 +463,7 @@ def reglas_nucleo(
     allow.append(PEDIR_PERMISO)  # pedir una regla estrecha al usuario en vez de rendirse
     allow.append(BLOQUEO_PC)  # avisar de lo que solo el usuario puede hacer en su PC
     allow.append(CREAR_PROYECTO)  # crear un proyecto cuando el usuario lo pide
+    allow.append(QUITAR_PROYECTO)  # solo deja la tarjeta: se hace al pulsar el botón
     allow += [f"Edit({_abs(p)})" for p in carpetas_escribibles(cfg, data, repo)]
     allow += [f"Bash({c})" for c in _BASH_PERMITIDO]
     # Un prefijo de variable impide casar la regla; con la ruta literal, sin `*`
