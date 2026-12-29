@@ -1,6 +1,6 @@
 // La API que usa la app (contrato en el README). Cada instalación solo ve y toca lo suyo: toda consulta
 // de un sitio va filtrada por su instalación.
-import { claveDe, purgar } from "./limpieza.js";
+import { claveDe, marcar, purgar, vaciar } from "./limpieza.js";
 import { esPrograma, manifiesto, nombreValido, topes } from "./reglas.js";
 import { azar, cabe, correr, Fallo, fila, filas, redDe, sha } from "./util.js";
 
@@ -78,28 +78,34 @@ async function nuevaVersion(request, env, yo, nombre, ahora) {
   let s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
   if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
   if (s?.estado === "retirada") throw new Fallo(403, "retirada");
-  const total = await fila(env.DB, "SELECT COALESCE(SUM(bytes), 0) AS n FROM versiones");
-  if (total.n + m.bytes > t.bytesTotal) throw new Fallo(507, "servicio_lleno");
   if (!(await cabe(env, "publicar", yo, t.publicacionesDia, ahora))) throw new Fallo(429, "demasiadas_publicaciones", { tope: t.publicacionesDia });
   if (!s || s.estado === "borrada") {
     // La cuenta y el alta van en la misma sentencia: dos peticiones a la vez no pasan el tope.
     const r = await correr(env.DB,
-      `INSERT INTO sitios (nombre, instalacion, creada) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM sitios WHERE instalacion = ?2 AND estado != 'borrada') < ?4
+      `INSERT INTO sitios (nombre, instalacion, creada) SELECT ?1, ?2, ?3
+       WHERE EXISTS (SELECT 1 FROM instalaciones WHERE id = ?2 AND revocada IS NULL)
+         AND (SELECT COUNT(*) FROM sitios WHERE instalacion = ?2 AND estado != 'borrada') < ?4
+         AND (SELECT COUNT(*) FROM sitios WHERE instalacion = ?2 AND nombre != ?1) < ?5
        ON CONFLICT (nombre) DO UPDATE SET estado = 'activa', creada = ?3 WHERE sitios.instalacion = ?2 AND sitios.estado = 'borrada'`,
-      nombre, yo, ahora, t.sitios);
+      nombre, yo, ahora, t.sitios, t.nombres);
     if (!r.meta.changes) {
       s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
       if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
       if (s?.estado !== "activa") throw new Fallo(403, "demasiadas_webs", { tope: t.sitios });
     }
   }
-  // Un borrador por web: el anterior a medias se tira.
-  await purgar(env, "sitio = ? AND estado = 'borrador'", nombre);
+  // En una sola transacción: se tira el borrador anterior (uno por web) y entra el nuevo solo si cabe.
   const id = azar(12);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO versiones (id, sitio, creada, bytes) VALUES (?, ?, ?, ?)").bind(id, nombre, ahora, m.bytes),
-    env.DB.prepare("INSERT INTO ficheros (version, ruta, i, bytes, sha256) SELECT ?, value ->> 'ruta', key, value ->> 'bytes', value ->> 'sha256' FROM json_each(?)").bind(id, JSON.stringify(m.ficheros)),
+  const [viejas, alta] = await env.DB.batch([
+    marcar(env.DB, "sitio = ? AND estado = 'borrador'", nombre),
+    env.DB.prepare(`INSERT INTO versiones (id, sitio, creada, bytes) SELECT ?1, ?2, ?3, ?4
+      WHERE (SELECT COALESCE(SUM(bytes), 0) FROM versiones WHERE estado != 'borrando') + ?4 <= ?5
+        AND EXISTS (SELECT 1 FROM sitios WHERE nombre = ?2 AND instalacion = ?6 AND estado = 'activa')`).bind(id, nombre, ahora, m.bytes, t.bytesTotal, yo),
+    env.DB.prepare(`INSERT INTO ficheros (version, ruta, i, bytes, sha256) SELECT ?1, value ->> 'ruta', key, value ->> 'bytes', value ->> 'sha256' FROM json_each(?2)
+      WHERE EXISTS (SELECT 1 FROM versiones WHERE id = ?1)`).bind(id, JSON.stringify(m.ficheros)),
   ]);
+  await vaciar(env, viejas.results);
+  if (!alta.meta.changes) throw new Fallo(507, "servicio_lleno");
   return json({ version: id, subir: m.ficheros.map((f, i) => ({ i, ruta: f.ruta })) }, 201);
 }
 
@@ -118,7 +124,7 @@ async function subir(request, env, nombre, version, i) {
     if (/checksum|SHA-?256|did not match/i.test(String(e?.message))) throw new Fallo(422, "huella");
     throw e;
   }
-  const r = await correr(env.DB, "UPDATE ficheros SET subido = 1 WHERE version = ? AND i = ?", version, i);
+  const r = await correr(env.DB, "UPDATE ficheros SET subido = 1 WHERE version = ?1 AND i = ?2 AND EXISTS (SELECT 1 FROM versiones WHERE id = ?1 AND estado = 'borrador')", version, i);
   if (!r.meta.changes) { // la versión se borró mientras subía
     await env.WEBS.delete(clave);
     throw new Fallo(404, "no_existe");
@@ -153,7 +159,7 @@ async function volver(request, env, s) {
   const actual = lista.findIndex((v) => v.version === s.version);
   const destino = version ? lista.find((v) => v.version === version) : actual < 0 ? undefined : lista[actual + 1];
   if (!destino) throw new Fallo(409, "sin_version_anterior");
-  const r = await correr(env.DB, "UPDATE sitios SET version = ? WHERE nombre = ? AND instalacion = ? AND estado = 'activa' AND EXISTS (SELECT 1 FROM versiones WHERE id = ? AND sitio = sitios.nombre)",
+  const r = await correr(env.DB, "UPDATE sitios SET version = ? WHERE nombre = ? AND instalacion = ? AND estado = 'activa' AND EXISTS (SELECT 1 FROM versiones WHERE id = ? AND sitio = sitios.nombre AND estado = 'lista')",
     destino.version, s.nombre, s.instalacion, destino.version);
   if (!r.meta.changes) throw new Fallo(409, "cambio_a_la_vez");
   return destino.version;

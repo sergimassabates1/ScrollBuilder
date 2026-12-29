@@ -41,7 +41,7 @@ reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 ## Qué se admite
 
 - Topes (variables del Worker): 500 ficheros, 10 MB por fichero, 25 MB por web, 5 webs y 30 publicaciones al día
-  por instalación, 3 versiones guardadas, 9 GB en total.
+  por instalación (20 nombres contando las borradas), 3 versiones guardadas, 9 GB en total.
 - Tiene que haber `index.html`. Solo tipos de web (`TIPOS` en `src/reglas.js`): ni ejecutables, ni comprimidos,
   ni mapas de código, ni ficheros ocultos (`.env`, `.git`).
 - Nombres: 3 a 40 letras, cifras o guiones; sin marcas, bancos, `login`, `admin` o `soporte`.
@@ -88,5 +88,6 @@ En una cuenta de Cloudflare solo para esto y un dominio que no sea el de la app 
 1. Cuenta, verificación en dos pasos, R2 activado y dominio (Registrar).
 2. DNS: registro `AAAA`, nombre `*`, valor `100::`, con proxy (nube naranja).
 3. Token de API con Workers Scripts, D1, R2 y Workers Routes (editar).
-4. `CLOUDFLARE_API_TOKEN=… ./desplegar.sh <dominio>` (sin probar contra una cuenta real).
+4. `CLOUDFLARE_API_TOKEN=… ./desplegar.sh <dominio>` (sin probar contra una cuenta real). Contactos de denuncia y
+   remitente, en el mismo entorno: `ABUSO_CORREO`, `REMITENTE`, `AVISOS_A`.
 5. En el panel: Workers → este Worker → Settings → Variables and Secrets → secreto `ADMIN` (24+ al azar).

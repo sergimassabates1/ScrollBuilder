@@ -9,6 +9,7 @@ export const topes = (env) => {
     bytesFichero: n(env.MAX_FICHERO, 10 * MB),
     bytesSitio: n(env.MAX_SITIO, 25 * MB),
     sitios: n(env.MAX_SITIOS, 5),
+    nombres: n(env.MAX_NOMBRES, 20), // contando las borradas: el nombre sigue reservado
     publicacionesDia: n(env.PUBLICACIONES_DIA, 30),
     versiones: n(env.VERSIONES, 3),
     bytesTotal: n(env.TOPE_TOTAL, 9000 * MB), // de todo el servicio: bajo los 10 GB gratis de R2
@@ -27,9 +28,9 @@ export const TIPOS = {
 };
 export const extension = (ruta) => ruta.slice(ruta.lastIndexOf(".") + 1).toLowerCase();
 
-// Programas y comprimidos con nombre cambiado: Windows (MZ), Linux (ELF) y ZIP (también APK y JAR).
-export const esPrograma = (b) =>
-  (b[0] === 0x4d && b[1] === 0x5a) || (b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46) || (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4);
+// Programas y comprimidos con nombre cambiado, por cómo empiezan: Windows, Linux, ZIP (también APK y JAR), gzip, 7z y RAR.
+const FIRMAS = [[0x4d, 0x5a], [0x7f, 0x45, 0x4c, 0x46], [0x50, 0x4b, 3, 4], [0x1f, 0x8b], [0x37, 0x7a, 0xbc, 0xaf], [0x52, 0x61, 0x72, 0x21]];
+export const esPrograma = (b) => FIRMAS.some((f) => f.every((x, i) => b[i] === x));
 
 // Nada de `..`, rutas absolutas, `\`, ocultos (.env, .git), caracteres de control ni formas Unicode distintas.
 export function rutaValida(r) {

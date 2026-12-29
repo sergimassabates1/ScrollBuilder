@@ -30,7 +30,8 @@ export async function denunciar(request, env, ctx, url) {
   const sitio = sitioDe(env, direccion);
   const s = sitio && (await fila(env.DB, "SELECT version FROM sitios WHERE nombre = ?", sitio));
   if (!s) return denuncia(env, direccion, "No hay ninguna web en esa dirección.");
-  if (!(await cabe(env, "denuncia", redDe(request), 10, ahora)) || !(await cabe(env, "denuncias", "todas", 500, ahora))) {
+  // El cupo común de lo demás no puede dejar fuera un aviso de abuso a menores: va aparte.
+  if (!(await cabe(env, "denuncia", redDe(request), 10, ahora)) || !(await cabe(env, motivo === "menores" ? "denuncias-menores" : "denuncias", "todas", 500, ahora))) {
     return denuncia(env, direccion, "Hoy no podemos recoger más denuncias desde aquí. Escríbenos por correo.");
   }
   const ref = azar(9);
@@ -86,7 +87,8 @@ async function hacer(env, ctx, d, ahora) {
       await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
-      const r = await correr(env.DB, "UPDATE sitios SET estado = CASE WHEN version IS NULL THEN 'borrada' ELSE 'activa' END, retirada = NULL WHERE nombre = ? AND estado = 'retirada'", sitio);
+      const r = await correr(env.DB, `UPDATE sitios SET estado = CASE WHEN version IS NULL OR instalacion IS NULL THEN 'borrada' ELSE 'activa' END,
+        version = CASE WHEN instalacion IS NULL THEN NULL ELSE version END, retirada = NULL WHERE nombre = ? AND estado = 'retirada'`, sitio);
       if (!r.meta.changes) return `No estaba retirada: ${sitio}`;
       // Una reclamación aceptada devuelve también el derecho a publicar.
       await correr(env.DB, "UPDATE instalaciones SET revocada = NULL WHERE id = (SELECT instalacion FROM sitios WHERE nombre = ?)", sitio);
@@ -134,14 +136,25 @@ export async function admin(request, env, ctx) {
   if (!(await iguales(clave, env.ADMIN))) return entrada("<p><strong>Clave incorrecta.</strong></p>", 401);
   if (d.get("accion") === "csv") return csv(env);
   const hecho = await hacer(env, ctx, d, ahora), corte = await cortado(env);
-  const sitios = await filas(env.DB, "SELECT nombre, estado, instalacion FROM sitios ORDER BY creada DESC LIMIT 200");
-  const den = await filas(env.DB, "SELECT id, sitio, url, motivo, detalle, nombre, correo, creada FROM denuncias WHERE id NOT IN (SELECT denuncia FROM decisiones WHERE denuncia IS NOT NULL) ORDER BY creada LIMIT 100");
+  const buscada = campo(d, "buscar", 40).toLowerCase(), desde = Math.max(0, Number(d.get("desde")) || 0);
+  const COLS = "SELECT nombre, estado, instalacion FROM sitios";
+  const una = buscada ? await filas(env.DB, `${COLS} WHERE nombre = ?`, buscada) : [];
+  const retiradas = await filas(env.DB, `${COLS} WHERE estado = 'retirada' ORDER BY retirada DESC LIMIT 200`);
+  const sitios = await filas(env.DB, `${COLS} WHERE estado != 'retirada' ORDER BY creada DESC LIMIT 100`);
+  const sinDecidir = "FROM denuncias WHERE id NOT IN (SELECT denuncia FROM decisiones WHERE denuncia IS NOT NULL) AND (?1 = '' OR sitio = ?1)";
+  const total = (await fila(env.DB, `SELECT COUNT(*) AS n ${sinDecidir}`, buscada)).n;
+  const den = await filas(env.DB, `SELECT id, sitio, url, motivo, detalle, nombre, correo, creada ${sinDecidir}
+    ORDER BY CASE motivo WHEN 'menores' THEN 0 WHEN 'amenazas' THEN 1 WHEN 'suplantacion' THEN 2 WHEN 'estafa' THEN 2 ELSE 3 END, creada LIMIT 100 OFFSET ?2`, buscada, desde);
+  const web = (s) => `<hr><p><strong>${esc(s.nombre)}</strong> · ${esc(s.estado)}</p>${s.estado === "retirada"
+    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")}`)
+    : orden(clave, { sitio: s.nombre, instalacion: s.instalacion ?? "" }, `${porque("")}${boton("retirar", "Retirar")}${s.instalacion ? ` ${boton("bloquear", "Bloquear su instalación")}` : ""}`)}`;
   return pagina("Panel", `${hecho ? `<p><strong>${esc(hecho)}</strong></p>` : ""}
 ${orden(clave, {}, `<p>Corte general: ${corte ? `ACTIVADO ${boton("abrir", "Quitar el corte")}` : `apagado ${boton("cortar", "Parar todas las webs")}`}</p><p>${boton("invitar", "Crear invitación")} ${boton("csv", "Descargar el registro (CSV)")}</p>`)}
-<h2>Retirar por nombre</h2>${orden(clave, {}, `<input name="sitio" required maxlength="40" aria-label="Nombre de la web" placeholder="Nombre de la web"> ${porque("")}${boton("retirar", "Retirar")}`)}
-<h2>Denuncias sin decidir (${den.length})</h2>${den.map((x) => `<hr><p><strong>${esc(x.sitio)}</strong> · ${esc(MOTIVOS[x.motivo])} · ${new Date(x.creada).toISOString().slice(0, 16)} · ref. ${x.id}<br>${esc(x.url)}<br>${esc(x.detalle)}<br><small>${esc(x.nombre)} ${esc(x.correo)}</small></p>
+<h2>Buscar una web</h2>${orden(clave, {}, `<input name="buscar" required maxlength="40" value="${esc(buscada)}" aria-label="Nombre de la web" placeholder="Nombre de la web"> <button>Buscar</button>`)}
+${buscada ? una.map(web).join("") || "<p>No hay ninguna con ese nombre.</p>" : ""}
+<h2>Denuncias sin decidir (${total})</h2>${den.map((x) => `<hr><p><strong>${esc(x.sitio)}</strong> · ${esc(MOTIVOS[x.motivo])} · ${new Date(x.creada).toISOString().slice(0, 16)} · ref. ${x.id}<br>${esc(x.url)}<br>${esc(x.detalle)}<br><small>${esc(x.nombre)} ${esc(x.correo)}</small></p>
 ${orden(clave, { sitio: x.sitio, denuncia: x.id }, `${porque(MOTIVOS[x.motivo])}${boton("retirar", "Retirar")} ${boton("descartar", "No retirar")}`)}`).join("")}
-<h2>Webs (${sitios.length})</h2>${sitios.map((s) => `<hr><p><strong>${esc(s.nombre)}</strong> · ${esc(s.estado)}</p>${s.estado === "retirada"
-    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")}`)
-    : orden(clave, { sitio: s.nombre, instalacion: s.instalacion ?? "" }, `${porque("")}${boton("retirar", "Retirar")}${s.instalacion ? ` ${boton("bloquear", "Bloquear su instalación")}` : ""}`)}`).join("")}`);
+${total > desde + den.length ? orden(clave, { desde: desde + 100, buscar: buscada }, "<p><button>Siguientes denuncias</button></p>") : ""}
+<h2>Retiradas (${retiradas.length})</h2>${retiradas.map(web).join("")}
+<h2>Últimas webs (${sitios.length})</h2>${sitios.map(web).join("")}`);
 }

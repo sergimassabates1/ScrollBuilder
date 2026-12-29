@@ -23,7 +23,7 @@ CREATE INDEX IF NOT EXISTS ix_sitios_instalacion ON sitios (instalacion);
 CREATE TABLE IF NOT EXISTS versiones (
   id TEXT PRIMARY KEY,
   sitio TEXT NOT NULL,
-  estado TEXT NOT NULL DEFAULT 'borrador' CHECK (estado IN ('borrador', 'lista')),
+  estado TEXT NOT NULL DEFAULT 'borrador' CHECK (estado IN ('borrador', 'lista', 'borrando')), -- borrando: ya nadie la toca
   creada INTEGER NOT NULL,
   publicada INTEGER,                -- la primera vez: ordena «volver a la anterior»
   bytes INTEGER NOT NULL

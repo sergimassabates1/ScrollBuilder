@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Crea la base y el almacén (en la UE), aplica el esquema y despliega en la cuenta del token.
-#   CLOUDFLARE_API_TOKEN=… ./desplegar.sh mi-dominio.ejemplo
+#   CLOUDFLARE_API_TOKEN=… [ABUSO_CORREO=… REMITENTE=… AVISOS_A=…] ./desplegar.sh mi-dominio.ejemplo
 # Repetible. No toca ADMIN: se pone a mano en el panel de Cloudflare (README «Desplegar»).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,6 +16,10 @@ w r2 bucket info "$nombre" --jurisdiction eu > /dev/null 2>&1 || w r2 bucket cre
 
 # La configuración con tu dominio y tu base no entra en git.
 sed -e "s/ejemplo\.test/$dominio/g" -e "s/00000000-0000-0000-0000-000000000000/$(id)/" wrangler.toml > wrangler.produccion.toml
+# Contactos y remitente salen del entorno: el repo es público.
+for v in ABUSO_CORREO REMITENTE AVISOS_A; do
+  [ -z "${!v:-}" ] || { sed "s|^$v = \"\"|$v = \"${!v}\"|" wrangler.produccion.toml > wrangler.tmp && mv wrangler.tmp wrangler.produccion.toml; }
+done
 w d1 execute "$nombre" --remote --yes --file schema.sql -c wrangler.produccion.toml
 w deploy -c wrangler.produccion.toml
 w secret list -c wrangler.produccion.toml | grep -q PIMIENTA ||
