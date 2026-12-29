@@ -8,6 +8,7 @@
   const ESCRITO = "sb.pn.escrito"; // lo que aún no ha llegado al servidor
   const CREANDO = "sb.pn.creando"; // el borrador cuyo «Crear» aún no ha dado la cara
   const CONSULTA_MS = 700;
+  const LINEA = 22, LINEAS_MAX = 8; // la caja de dictado (proyecto-nuevo.css)
   const ESPERA_MS = 20000;
   let V = null; // lo abierto; null si no está en pantalla
   let tanda = 0; // cambia al crear o descartar
@@ -361,8 +362,14 @@
     const ajustar = () => {
       boton.hidden = !ta.value.trim() && !voz.activo();
       if (!ta.isConnected) return;
-      ta.style.height = "auto";
-      ta.style.height = `${ta.scrollHeight}px`;
+      // Hasta 8 líneas; si con eso la pantalla tendría que desplazarse, las que quepan (dos como poco).
+      const medir = (lineas) => { ta.style.setProperty("--lineas", lineas); ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight}px`; };
+      medir(2);
+      if (!V || !V.cuerpo) return;
+      ajustarAlto();
+      medir(LINEAS_MAX);
+      const sobra = V.cuerpo.scrollHeight - V.cuerpo.clientHeight;
+      if (sobra > 1) medir(Math.max(2, Math.round(ta.clientHeight / LINEA) - Math.ceil(sobra / LINEA)));
     };
     const mio = { tanda };
     ta.addEventListener("input", () => { if (mio.tanda === tanda) guardarLocal(ESCRITO, ta.value); ajustar(); });
@@ -386,7 +393,8 @@
   const sinLeer = () => !!(V.b && V.b.estado === "fallo" && V.b.porLeer);
 
   // Sin sesión, solo la persona puede iniciarla: la orden va aparte, como en la bienvenida.
-  const comoEntrar = () => [h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login")];
+  // Lo usa también Ajustes › «Por proyecto».
+  const comoEntrar = () => h("div", { class: "pn-entrar" }, h("p", {}, "Escribe esto en una terminal y vuelve aquí:"), h("code", {}, "claude auth login"));
 
   // Qué está pasando con lo contado: leyéndose o con un fallo que se puede reintentar.
   function estado() {
@@ -488,7 +496,7 @@
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, m.otra ? "Creando otra marca" : "Creando tu marca"),
       h("ul", { class: "pn-piezas", "aria-live": "polite" }, ...m.piezas.map(linea)),
       comun ? h("p", { class: "pn-nota pn-motivo", role: "status" }, comun) : null,
-      falladas(m).some((x) => x.motivo === /*id*/"sin_sesion") ? h("div", { class: "pn-fallo" }, comoEntrar()) : null,
+      falladas(m).some((x) => x.motivo === /*id*/"sin_sesion") ? comoEntrar() : null,
       !haciendo(m) ? null : h("p", { class: "pn-nota pn-tiempo", role: "status" }, tarda ? "Está tardando más de lo normal. Puedes seguir: lo que falte llega después." : /*tr*/`Unos ${m.segundos} segundos`),
     ];
   }
@@ -743,10 +751,9 @@
     }
     V.compositor.form.hidden = !!V.hecho;
     poner(V.bajo, ...(!V.hecho && en === 3 ? pieEspera() : pie()));
-    V.compositor.ajustar();
     const foco = clave && V.nodo.querySelector(`[data-f="${clave}"]`);
     if (foco) foco.focus({ preventScroll: true });
-    ajustarAlto();
+    V.compositor.ajustar(); // y con ella, el alto de lo de arriba
   }
 
   // --- la carpeta, con el explorador de la bienvenida (SB-74) ----------------------------------
@@ -822,5 +829,5 @@
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }
   }
 
-  window.SBPN = { abrir, reanudar };
+  window.SBPN = { abrir, reanudar, comoEntrar };
 })();

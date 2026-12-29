@@ -212,6 +212,33 @@ def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anc
     assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]
 
 
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_un_dictado_largo_se_repasa_por_lineas_enteras(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    ficha = leido(
+        nombre="Taller Norte",
+        idea="Una empresa de bicis hechas a mano en el barrio.",
+        objetivos=["Vender 20 bicis al mes"],
+        colores=COLORES,
+    )
+    with servidor(
+        tmp_path, store, Modelo(store, [ficha]), registro_de(cfg), cfg=cfg, config_ruta=ruta
+    ) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "largo"],
+        )
+    assert res["errores"] == []
+    assert res["paso1"]["lineasEnteras"] and res["paso1"]["entero"]
+    assert res["paso2"]["lineasEnteras"] and res["paso2"]["lineas"] >= 2
+    assert res["paso2"]["sobra"] <= 1 and res["cabe"]
+
+
 class SinSesion(Modelo):
     """Dos lecturas sin nada que sacar y, después, Claude Code sin la sesión iniciada."""
 
