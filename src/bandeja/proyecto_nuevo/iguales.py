@@ -42,7 +42,7 @@ def _tabla(idioma: str) -> dict[str, int]:
 
 _TABLAS = {idioma: _tabla(idioma) for idioma in ("es", "en")}
 _UNO = {"es": ("uno", "un", "una"), "en": ("one",)}
-_PUNTUACION = re.compile(r"(?<!\d)[.,:/]|[.,:/](?!\d)|[;!?¡¿\"'«»“”‘’()\[\]…]")
+_PUNTUACION = re.compile(r"(?<!\d)[.,:/]|[.,:/](?!\d)|[;!?¡¿\"'«»“”\u2018\u2019()\[\]…]")
 
 
 def _sin_tildes(texto: str) -> str:

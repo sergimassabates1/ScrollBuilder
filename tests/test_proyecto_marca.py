@@ -1174,7 +1174,7 @@ def test_una_letra_que_no_sale_tras_un_reinicio_se_dice_y_se_puede_reintentar(ca
 def test_lo_apuntado_de_un_creado_viejo_sin_deudas_se_borra(
     casa: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    equipo, motor, modelo = _motor(casa)
+    equipo, motor, _ = _motor(casa)
 
     async def crear() -> str:
         bid = await _listo(motor)
