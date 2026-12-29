@@ -37,7 +37,7 @@ new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:
 
 /* ---------- El micrófono ---------- */
 let hoja=null, linea=null, fila, enHoja, enLinea, campo, voz, caja, quien, chips, fallo, dice, abrirConv;
-let proyecto=null, envios=Promise.resolve(), reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false, apertura=0, sinVoz;
+let envios=Promise.resolve(), reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false, apertura=0, sinVoz;
 const K="sb-micro";
 const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
 const guardar=x=>{try{localStorage.setItem(K,JSON.stringify({...leer(),...x}));}catch(e){}};
@@ -61,60 +61,85 @@ function loQueSeVe(){
   const marca=post&&post.querySelector(".cj-post-av [data-scope]");
   return vale(window.SBT.proyectoVisto())||vale(marca&&marca.dataset.scope)||vale(leer().ultimo)||(window.SBT.proyectos()[0]||{id:""}).id;
 }
+/* La regla de la hoja: cada cuadro nace con su proyecto y cada dictado con su cuadro, y ninguno cambia de dueño por sí
+   solo. Un cuadro con un dictado vivo o un envío en marcha no está vacío: al salir se aparta entero y se estrena otro.
+   Nunca se pasa texto de un cuadro a otro; solo la persona cambia el proyecto de un cuadro, tocando un chip. */
 function pintarProyectos(){
-  quien.textContent=`Pides a: ${nombreDe(proyecto)}`;
+  quien.textContent=`Pides a: ${nombreDe(caja.proyecto)}`;
   const todos=[...window.SBT.proyectos(),{id:"",nombre:"Sin proyecto"}];
-  chips.replaceChildren(...todos.map(s=>h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===proyecto),onclick:()=>{proyecto=s.id;pintarProyectos();}},s.nombre)));
+  chips.replaceChildren(...todos.map(s=>h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===caja.proyecto),disabled:caja.enviando?"":null,onclick:()=>{caja.proyecto=s.id;caja.nombre=s.nombre;pintarProyectos();}},s.nombre)));
   const on=chips.querySelector('[aria-checked="true"]'); if(on) chips.scrollLeft=on.offsetLeft-chips.offsetLeft-8;
 }
-/* El cuadro y su dictado van juntos: si se sale con un envío en marcha, ese envío se queda con los suyos y la hoja
-   estrena otros. Así lo que se escriba después no se mezcla ni se va al proyecto de antes. */
-function nuevoCuadro(){
-  const c={enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false};
+const cuadros=new Set(); /* el de la hoja y los apartados que aún esperan algo */
+function nuevoCuadro(proyecto){
+  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false};
   c.campo=h("textarea",{rows:"3",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
-  c.voz=SBN.dictado(c.campo,()=>sesionDe(proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
+  c.voz=SBN.dictado(c.campo,()=>sesionDe(c.proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
   const descartar=c.voz.caja.querySelector(".voz-x"); if(descartar) descartar.textContent="Descartar"; /* una sola ×: la de la hoja */
-  c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; atender(); });
+  c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; atender(); pintarAparte(); });
+  cuadros.add(c);
   return c;
 }
-function ponerCuadro(){ caja=nuevoCuadro(); campo=caja.campo; voz=caja.voz; }
-/* Un texto que no salió nunca se añade a otro borrador: vuelve al cuadro solo si está vacío y quieto; si no, se
-   guarda aparte hasta que la persona lo recupere o lo descarte. */
+function usar(c){ caja=c; campo=c.campo; voz=c.voz; }
+/* Pone `c` en la hoja en el sitio del que estaba. */
+function mostrar(c){
+  const antes=caja.voz.caja;
+  usar(c);
+  hoja.replaceChild(c.voz.caja,antes);
+  ponerVoz(vozLista!==false);
+  pintarProyectos();
+}
+/* Estrena cuadro. El de antes, si aún tiene algo en marcha, sigue por detrás con lo suyo; si no, se olvida. */
+function estrenar(proyecto,seguir){
+  if(seguir) caja.fuera=true; else cuadros.delete(caja);
+  mostrar(nuevoCuadro(proyecto));
+}
+/* Un texto que no ha salido y no puede quedarse a la vista se guarda con su proyecto hasta que la persona lo recupere
+   o lo descarte. */
+function guardarAparte(c,borrador){
+  const texto=c.campo.value.trim(), viejos=c.ids;
+  c.ids=[]; c.campo.value="";
+  SBN.apartados.poner({texto,a:c.proyecto,nombre:c.nombre,borrador}).then(()=>viejos.forEach(id=>SBN.apartados.quitar(id)));
+}
 const libre=()=>!campo.value.trim()&&!voz.vivo()&&!caja.enviando;
 const existe=p=>!p||window.SBT.proyectos().some(s=>s.id===p);
-function escribir(texto,a){
-  if(existe(a)){proyecto=a;pintarProyectos();}
-  campo.value=texto;
-  campo.dispatchEvent(new Event("input",{bubbles:true}));
-}
-/* `true`: ha vuelto al cuadro. `false`: se ha apartado. `null`: no había texto. */
-function devolver(c){
-  const texto=c.campo.value.trim();
-  if(!texto) return null;
-  c.campo.value="";
-  if(libre()&&existe(c.a)){escribir(texto,c.a);return true;}
-  SBN.apartados.poner({texto,a:c.a,nombre:c.nombre});
-  return false;
+/* Un cuadro apartado que ya no espera nada: vuelve entero a la hoja si está cerrada, el suyo está libre y su proyecto
+   sigue ahí (`true`); si no, su texto queda aparte (`false`). `null`: no tenía texto. */
+function recoger(c,borrador){
+  const hay=!!c.campo.value.trim();
+  if(hay&&existe(c.proyecto)&&!abierta()&&libre()){
+    cuadros.delete(caja); c.fuera=false; c.campo.readOnly=false; mostrar(c);
+    return true;
+  }
+  cuadros.delete(c);
+  if(hay) guardarAparte(c,borrador);
+  return hay?false:null;
 }
 const pedidos=new Set(); /* lo que se ha pedido recuperar y espera a que el cuadro quede libre */
+/* Recuperar es cosa de la persona: estrena un cuadro con el proyecto de lo guardado. Lo guardado no se borra hasta que se
+   envía o se descarta. */
 function atender(){
   if(!pedidos.size||!libre()) return;
   const it=SBN.apartados.lista().find(i=>pedidos.has(i.id));
   if(!it){pedidos.clear();return;}
   pedidos.delete(it.id);
-  SBN.apartados.quitar(it.id);
-  escribir(it.texto,it.a);
+  estrenar(existe(it.a)?it.a:caja.proyecto,false);
+  caja.ids=[it.id];
+  campo.value=it.texto;
+  campo.dispatchEvent(new Event("input",{bubbles:true}));
   if(!abierta()){clearTimeout(reloj);seguida=null;decir("Recuperado: está en el borrador.");}
 }
+/* Lo guardado que ya está en un cuadro no se ofrece otra vez. */
+const enUso=id=>[...cuadros].some(c=>c.ids.includes(id)&&(c.enviando||c.campo.value.trim()));
 function filaAparte(it){
   const espera=pedidos.has(it.id), corto=it.texto.length>50?`${it.texto.slice(0,49)}…`:it.texto;
   return h("div",{class:"mic-ap"},
-    h("span",{class:"mic-ap-t"},h("span",{},`No se ha enviado a ${it.nombre}: «${corto}»`),espera?h("small",{},"Se recuperará cuando el cuadro quede libre."):null),
+    h("span",{class:"mic-ap-t"},h("span",{},it.borrador?`Sin enviar, para ${it.nombre}: «${corto}»`:`No se ha enviado a ${it.nombre}: «${corto}»`),espera?h("small",{},"Se recuperará cuando el cuadro quede libre."):null),
     h("button",{type:"button",class:"btn sm",disabled:espera?"":null,onclick:()=>{pedidos.add(it.id);atender();pintarAparte();}},"Recuperar"),
     h("button",{type:"button",class:"mic-x","aria-label":"Descartar",onclick:()=>{pedidos.delete(it.id);SBN.apartados.quitar(it.id);}},"✕"));
 }
 function pintarAparte(){
-  const lista=raiz.classList.contains("hay-mic")?SBN.apartados.lista():[];
+  const lista=raiz.classList.contains("hay-mic")?SBN.apartados.lista().filter(i=>!enUso(i.id)):[];
   if(!hoja){ if(!lista.length) return; crear(); }
   for(const sitio of [enHoja,enLinea]) sitio.replaceChildren(...lista.map(filaAparte));
   rayar();
@@ -131,7 +156,13 @@ function alAcabar(c,r){
   if(r.fallo){ c.fallo=true; mirarVoz().then(lista=>{ if(c===caja) ponerVoz(lista!==false); }); }
   if(r.descartado) c.descartado=true;
   if(c.enviando) return; /* quien envía dice cómo acabó */
-  if(c.fuera){ devolver(c); return; }
+  if(c.fuera){
+    if(c.voz.vivo()) return;
+    const vuelto=recoger(c,true);
+    if(c.aviso===turno) contar(c,vuelto?"Tu dictado está en el borrador, sin enviar.":null);
+    pintarAparte();
+    return;
+  }
   queueMicrotask(atender);
   if(r.fallo){
     if(abierta()) falloVoz();
@@ -144,7 +175,7 @@ function alAcabar(c,r){
   if(c.aviso===turno) contar(c,hay&&!abierta()?"Tu dictado está en el borrador, sin enviar.":null);
 }
 function crear(){
-  ponerCuadro();
+  usar(nuevoCuadro(window.SBT.proyectos().length?loQueSeVe():""));
   sinVoz=h("p",{class:"mic-sinvoz",hidden:true},h("span",{},"Para dictar, activa la voz"),h("button",{type:"button",class:"btn sm",onclick:activarVoz},"Activar"));
   quien=h("div",{class:"mic-a",role:"status",tabindex:"-1"});
   chips=h("div",{class:"mic-proys",role:"radiogroup","aria-label":"A qué proyecto se pide"});
@@ -189,25 +220,22 @@ function ocultar(){
   raiz.classList.remove("mic-abierto"); clearInterval(vigia); voz.cortar(); rotular();
   const c=caja, pendiente=c.voz.vivo();
   c.voz.soltar();
-  if(estaba&&c.enviando){ /* lo pedido sigue por detrás */
-    apartar(c);
-    contar(c,c.fase==="transcribiendo"?`Se enviará a ${nombreDe(c.a)} en cuanto esté transcrito; no cierres la app.`:`Enviando a ${nombreDe(c.a)}…`,"va");
-  }else if(estaba&&pendiente) contar(c,"Tu dictado se escribirá en el borrador, sin enviar.","va");
-  atender();
+  if(estaba&&(c.enviando||pendiente)){ /* lo suyo sigue por detrás, en su cuadro */
+    estrenar(c.proyecto,true);
+    if(!c.enviando) contar(c,"Tu dictado se escribirá en el borrador, sin enviar.","va");
+    else contar(c,c.fase==="transcribiendo"?`Se enviará a ${c.nombre} en cuanto esté transcrito; no cierres la app.`:`Enviando a ${c.nombre}…`,"va");
+  }
+  atender(); pintarAparte();
   return tenia;
-}
-function apartar(c){
-  c.fuera=true;
-  const antes=c.voz.caja;
-  ponerCuadro();
-  hoja.replaceChild(caja.voz.caja,antes);
-  ponerVoz(vozLista!==false);
 }
 function abrir(){
   if(!hoja) crear();
-  /* Con algo ya dictado no se cambia de proyecto solo, salvo que ese proyecto ya no esté (lo quitaron). */
-  const quitado=proyecto&&!window.SBT.proyectos().some(s=>s.id===proyecto);
-  if(!campo.value.trim()||proyecto===null||quitado) proyecto=loQueSeVe();
+  /* Un cuadro con algo conserva su proyecto. Vacío, o si su proyecto ya no está (lo quitaron), se estrena otro. */
+  if(!abierta()){
+    const p=loQueSeVe();
+    if(campo.value.trim()&&!existe(caja.proyecto)){ guardarAparte(caja,true); estrenar(p,false); }
+    else if(libre()&&caja.proyecto!==p) estrenar(p,false);
+  }
   pintarProyectos(); fallo.hidden=true;
   if(caja.aviso===turno&&!voz.vivo()) decir(null); /* ya se ve en el cuadro */
   raiz.classList.add("mic-abierto"); rotular();
@@ -216,15 +244,16 @@ function abrir(){
   const yo=++apertura, ya=vozLista===true;
   ponerVoz(vozLista!==false);
   (vozLista===false?campo:quien).focus({preventScroll:true});
+  const suyo=caja;
   if(ya) voz.empezar();
   mirarVoz().then(lista=>{
-    if(yo!==apertura||!abierta()) return;
+    if(yo!==apertura||!abierta()||caja!==suyo) return;
     ponerVoz(lista!==false);
     if(lista===false){ voz.cortar(); voz.soltar(); if(document.activeElement===quien) campo.focus({preventScroll:true}); }
     else if(lista===true&&!ya&&!tecleado) voz.empezar();
   });
   clearInterval(vigia); vigia=setInterval(vigilar,200);
-  atender();
+  atender(); pintarAparte();
 }
 function cerrar(){ const tenia=ocultar(), b=boton(); if(tenia&&b) b.focus({preventScroll:true}); }
 function decir(texto,e){
@@ -276,12 +305,13 @@ async function enviar(){
   if(!c.campo.value.trim()&&!c.voz.vivo()){cerrar();return;} /* segundo toque sin nada */
   c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true;
   /* Qué se envía y a quién se decide al pulsar: después solo se añade la transcripción de su propio dictado. */
-  const a=c.a=proyecto; c.nombre=nombreDe(a); c.campo.readOnly=true;
+  const a=c.proyecto; c.campo.readOnly=true; pintarProyectos();
   /* Si no sale, se dice donde se esté mirando. El cuadro apartado devuelve su texto sin mezclarlo con otro. */
   const falla=texto=>{
     if(c.aviso===turno) decir(null);
+    c.enviando=false;
     if(c.fuera){
-      const vuelto=devolver(c);
+      const vuelto=recoger(c,false); pintarAparte();
       if(vuelto===false) return; /* lo cuenta su propia fila */
       if(vuelto) texto=`No se ha enviado a ${c.nombre}. Tu texto está en el cuadro.`;
     }
@@ -294,13 +324,17 @@ async function enviar(){
       await c.voz.terminado(false);
     }
     if(c.fuera) await c.voz.terminado(true);
-    if(c.descartado){ if(c.fuera){devolver(c);if(c.aviso===turno) decir(null);} return; }
+    if(c.descartado){ if(c.fuera){c.enviando=false;recoger(c,true);if(c.aviso===turno) decir(null);} return; }
     if(c.fallo){
       if(abierta()&&!c.fuera) falloVoz(); else falla("No se ha enviado. Tu audio está en «Pendiente de enviar».");
       return;
     }
     const texto=c.campo.value.trim();
-    if(!texto){ if(!c.fuera){c.enviando=false;cerrar();} else if(c.aviso===turno) contar(c,"No se ha oído nada: no se ha enviado.","mal"); return; }
+    if(!texto){
+      c.enviando=false;
+      if(!c.fuera) cerrar(); else { recoger(c,true); if(c.aviso===turno) contar(c,"No se ha oído nada: no se ha enviado.","mal"); }
+      return;
+    }
     c.fase="enviando"; c.campo.readOnly=false;
     if(c.fuera&&c.aviso===turno) contar(c,`Enviando a ${nombreDe(a)}…`,"va");
     /* De uno en uno: el segundo mensaje a un proyecto entra en la conversación que abrió el primero. */
@@ -310,13 +344,15 @@ async function enviar(){
     /* Lo escrito mientras se enviaba se queda, con la hoja abierta. */
     const ahora=c.campo.value.trim();
     c.campo.value=ahora===texto?"":ahora.startsWith(texto)?ahora.slice(texto.length).trim():c.campo.value;
-    if(c.fuera) devolver(c); else if(!c.campo.value&&!c.voz.vivo()){c.enviando=false;cerrar();}
+    c.ids.forEach(id=>SBN.apartados.quitar(id)); c.ids=[]; /* enviado: ya no hace falta guardarlo */
+    c.enviando=false;
+    if(c.fuera) recoger(c,true); else if(!c.campo.value&&!c.voz.vivo()) cerrar();
     clearTimeout(reloj);
     seguida=r?sesion:null;
     if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,sesion);return;}
     enviado(a,sesion);
   }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
-  finally{c.enviando=false;c.campo.readOnly=false;atender();}
+  finally{c.enviando=false;c.campo.readOnly=false;if(c===caja) pintarProyectos();atender();pintarAparte();}
 }
 /* Por la cola del móvil (`cid`): si la respuesta se pierde, se reintenta sin mandarlo dos veces. `r` null: queda guardado. */
 async function mandarA(a,texto){

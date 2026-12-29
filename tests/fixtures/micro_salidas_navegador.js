@@ -321,6 +321,8 @@ const MOVIL = { width, height };
         fila.navega = await p.waitForSelector(".pr", { state: "visible", timeout: 3000 }).then(() => true, () => false);
       }
       await dormir(estado === "abriendo" ? 1800 : 8000);
+      /* Lo siguiente vuelve entero a la hoja cuando su dictado tiene texto. */
+      if (estado === "reabrir") await p.waitForFunction(() => document.querySelector(".mic-hoja textarea").value, null, { timeout: 60000 }).catch(() => null);
       fila.vivasDespues = await vivas();
       fila.borrador = await texto();
       fila.linea = await linea();

@@ -4429,6 +4429,8 @@
     // empieza a media palabra, Whisper se inventa o repite palabras. Así la pasada siguiente es
     // corta y empieza en silencio.
     function aplicar(x, r, desde, final) {
+      // Un dictado ya terminado no vuelve a escribir: una respuesta que llega tarde pisaría lo que la persona puso después.
+      if (x.cerrada) return;
       const v = x.vivo;
       x.repasos.push(...(r.repaso || []));
       const antes = ta.value.slice(Math.max(0, x.r.ini - 200), x.r.ini);

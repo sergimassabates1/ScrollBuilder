@@ -44,7 +44,8 @@ def _correr(
     ruta = None
     if quitable:  # con los proyectos en un `config.toml`, se pueden quitar de verdad desde la app
         ruta = tmp / "config.toml"
-        nombres = {"demo": "Demo", "taller": "Taller Ruiz"}
+        nombres = {"demo": "Demo", "taller": "Taller Ruiz", "olivar": "Olivar"}
+        store.set("scopes", "olivar", {"name": "Olivar", "order": 4}, None)
         for sid in nombres:
             (tmp / sid).mkdir()
         ruta.write_text(
