@@ -739,6 +739,8 @@ class Bienvenida:
         if accion != "cambiar":
             patch["status"] = "abandonado" if accion == "descartar" else "activo"
             patch["oculto"] = True if accion == "descartar" else {DELETE: True}
+            if accion != "descartar" and doc["data"].get("status", "activo") != "activo":
+                patch["activeAt"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.store.update(objetivos.COLECCION, doc["id"], patch, doc["version"])
 
     def _colgar_semanas(self, scope: str, mes: str) -> None:

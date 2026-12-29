@@ -165,6 +165,9 @@ def cambiar(
         "origen": origen,
     }
     despues["log"] = [*(despues.get("log") or []), entrada][-modelo.LOG_MAX :]
+    # Desde cuándo está activo, aparte del historial (que se recorta): lo lee «Proyectos».
+    if modelo.estado(despues) == "activo" and (antes is None or modelo.estado(antes) != "activo"):
+        despues["activeAt"] = entrada["at"]
     if antes_de_escribir:
         antes_de_escribir(despues)
     return store.set(COLL, goal_id, despues, if_version if doc else None)
