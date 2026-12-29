@@ -671,11 +671,13 @@ class Visuales:
         origen: str | None = None,
         exigir_origen: bool = False,
         campo_origen: str = "origen",
+        reutilizar: bool = False,
     ) -> dict[str, Any]:
         """Copia al almacén un fichero ya validado (`fichero`) o que generó el propio núcleo (las
         imágenes de `imaginar`) y devuelve lo que ve la web. Salvo `de_confianza` (lo
         generó el núcleo, y puede estar fuera de las carpetas), al copiarlo se vuelve a comprobar
-        que sigue dentro de las carpetas permitidas."""
+        que sigue dentro de las carpetas permitidas. Con `reutilizar`, una imagen que ya se
+        enseñó conserva su id: así se sabe que es la misma y no sale dos veces en el Feed."""
         ext = _ext(real.name)
         if ext not in TIPOS:
             raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
@@ -704,6 +706,9 @@ class Visuales:
         finally:
             os.close(fd)
         tipo, clase = TIPOS[ext]
+        if reutilizar and (previa := self._ya_guardada(destino, origen)) is not None:
+            destino.unlink(missing_ok=True)
+            return previa
         meta: dict[str, Any] = {
             "id": vid,
             "clase": clase,
@@ -723,6 +728,30 @@ class Visuales:
             meta["vista"] = self._vista_pdf(destino, vid)
         self._ruta_meta(vid).write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
         return self.publico(meta)
+
+    def _ya_guardada(self, copia: Path, origen: str | None) -> dict[str, Any] | None:
+        """El visual de las últimas 24 h con la misma imagen y el mismo origen que `copia`."""
+        reciente = time.time() - EDAD_MIN_PURGA_S
+        datos = copia.read_bytes()
+        for f in self.carpeta.glob(f"*{copia.suffix}"):
+            try:
+                info = f.stat()
+                if (
+                    f == copia
+                    or not _ID.match(f.stem)
+                    or info.st_size != len(datos)
+                    or info.st_mtime < reciente
+                    or f.read_bytes() != datos
+                ):
+                    continue
+                meta = json.loads(self._ruta_meta(f.stem).read_text("utf-8"))
+                if meta.get("origen") != origen:
+                    continue
+                os.utime(f)  # vuelve a estar a la vista: la purga no se la lleva
+                return self.publico(meta)
+            except (OSError, ValueError):  # a medias o sin ficha: no sirve para reutilizar
+                continue
+        return None
 
     def anotar(self, vid: str, datos: dict[str, Any]) -> dict[str, Any]:
         """Suma datos a la ficha de un visual ya guardado y devuelve lo que ve la web."""

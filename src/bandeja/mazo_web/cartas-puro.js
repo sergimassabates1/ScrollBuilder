@@ -92,6 +92,7 @@
     if (fuente === "visual") return "demostracion";
     if (TIPO_DE_FUENTE[fuente]) return TIPO_DE_FUENTE[fuente];
     if (fuente === "aviso") return "demostracion"; // lo que el editor decidió sin el usuario: se lee y se da por visto
+    if (it.eleccion) return "pregunta"; // se elige una imagen, se llamen como se llamen
     if (fuente === "tarea") return esSiNo(it.options || []) ? "sino" : "pregunta";
     // una pregunta con botones de una conversación: manda la primera pregunta
     const q = (it.questions || [])[0] || {};

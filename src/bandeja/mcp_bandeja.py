@@ -350,6 +350,7 @@ def _preguntar(argumentos: Any) -> dict[str, Any]:
                     origen=o.get("image_origen"),
                     exigir_origen=True,
                     campo_origen="image_origen",
+                    reutilizar=True,
                 )
             except visuales.VisualInvalido as exc:
                 return _invalida_en(donde, exc)

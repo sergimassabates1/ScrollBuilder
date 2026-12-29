@@ -26,6 +26,8 @@ test("una pregunta de tarea con dos opciones Sí / No es Sí / No; con otras, es
   assert.equal(C.tipoDe("tarea", tarea("A-2", "x", ["A) No", "B) Sí"])), "sino");
   assert.equal(C.tipoDe("tarea", tarea("A-3", "x", ["A) ejemplo.app", "B) ejemplo.com", "C) getejemplo.com"])), "pregunta");
   assert.equal(C.tipoDe("tarea", tarea("A-4", "x", ["A) Sí", "B) No", "C) Quizá"])), "pregunta");
+  const deImagenes = { eleccion: true, questions: [pregunta({ options: [op("Sí"), op("No")] })] };
+  assert.equal(C.tipoDe("chat", deImagenes), "pregunta"); // se elige una imagen, aunque se llamen Sí y No
   assert.equal(C.tipoDe("tarea", tarea("A-5", "x", [])), "pregunta"); // sin opciones: solo «Otra…»
 });
 
@@ -446,11 +448,13 @@ test("una carta sin clasificar con texto legal, irreversible o de dinero (dólar
 
 // --- El feed: cada carta pendiente es un post ---------------------------------------------------------------------
 const IMG = "a".repeat(32), VID = "b".repeat(32);
-test("el post enseña los medios de la carta; sin ellos, las imágenes de las opciones en el orden de sus botones", () => {
+test("el post enseña primero las imágenes de las opciones, con la letra de su botón, y luego los medios de la carta", () => {
   const conMedios = { medios: [{ clase: "video", id: VID }], pasos: [] };
   assert.deepEqual(C.mediosDePost(conMedios).map((m) => m.clase), ["video"]);
   const conImagenEnOpcion = { medios: [], pasos: [{ opciones: [{ label: "A", imagen: null }, { label: "B", imagen: IMG }, { label: "C", imagen: VID, rec: true }] }] };
-  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "C"], ["imagen", IMG, "B"]]);
+  assert.deepEqual(C.mediosDePost(conImagenEnOpcion).map((m) => [m.clase, m.id, m.opcion]), [["imagen", VID, "A · C"], ["imagen", IMG, "C · B"]]);
+  const conLosDos = { ...conImagenEnOpcion, medios: [{ clase: "pdf", id: "c".repeat(32) }] };
+  assert.deepEqual(C.mediosDePost(conLosDos).map((m) => m.clase), ["imagen", "imagen", "pdf"]);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [{ opciones: [{ label: "A", imagen: "no-es-un-id" }] }] }), []);
   assert.deepEqual(C.mediosDePost({ medios: [], pasos: [] }), []);
   assert.deepEqual(C.mediosDePost(null), []);

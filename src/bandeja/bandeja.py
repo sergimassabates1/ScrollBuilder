@@ -312,6 +312,16 @@ def _pregunta_algo(run: dict[str, Any]) -> bool:
     return any(p.get("pregunta") and not es_bloqueo(p["pregunta"]) for p in run.get("steps") or [])
 
 
+def _imagenes_de_opciones(preguntas: Any) -> set[str]:
+    return {
+        str(o["imagen"])
+        for q in (preguntas if isinstance(preguntas, list) else [])
+        if isinstance(q, dict)
+        for o in q.get("options") or []
+        if isinstance(o, dict) and o.get("imagen")
+    }
+
+
 def _visuales_del_turno(
     run: str,
     datos: dict[str, Any],
@@ -319,17 +329,11 @@ def _visuales_del_turno(
     ficha_de: Callable[[str], dict[str, Any] | None] | None,
 ) -> list[dict[str, Any]]:
     """Lo que el run de una pregunta enseñó, salvo lo que ya va como imagen de una opción."""
-    en_opciones = {
-        o.get("imagen")
-        for q in (preguntas if isinstance(preguntas, list) else [])
-        if isinstance(q, dict)
-        for o in q.get("options") or []
-        if isinstance(o, dict)
-    }
+    en_opciones = _imagenes_de_opciones(preguntas)
     out: dict[str, dict[str, Any]] = {}
     for f in fichas_de_run(run, datos):
-        if any(en_opciones) and f.get("grupo"):
-            continue  # las candidatas ya son las opciones de la pregunta (con otra copia, otro id)
+        if f.get("grupo"):
+            continue  # o son las opciones de esta pregunta, o van en su propia carta
         if f["id"] not in en_opciones:
             if f["clase"] == "pdf" and ficha_de:
                 f = {**(ficha_de(f["id"]) or {}), **f}
@@ -705,7 +709,8 @@ def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
 # imagen: elegir una ya descarta las demás. Son alternativas las de una llamada a `imaginar` y las
 # que `mostrar` enseña con la misma `opcion_de`. Lo demás, aunque vaya junto, es otra carta.
 ELIGE = "elige-"  # + el id de su primera imagen: lo que lleva `respondeA` al contestar
-_NUMERADA = re.compile(r" \((\d+)/\d+\)$")  # «Logo (2/4)», de `imaginar.titulo_de`
+_RECOMENDADA = re.compile(r"\s*\((?:recomendada|recommended)\)\s*$", re.I)
+_NUMERADA = re.compile(r" \(\d+/\d+\)$")  # «Logo (2/4)», de `imaginar.titulo_de`
 
 
 def _agrupar_opciones(pasos: list[dict[str, Any]], fichas: list[dict[str, Any]]) -> None:
@@ -726,12 +731,12 @@ def _agrupar_opciones(pasos: list[dict[str, Any]], fichas: list[dict[str, Any]])
         for n, f in enumerate(suyas, 1):
             titulo = str(f.get("titulo") or "")
             if de == "imaginar":
-                numero = _NUMERADA.search(titulo)
-                nombre = i18n.t("Opción {0}").format(chr(64 + int(numero[1]) if numero else 64 + n))
+                nombre = i18n.t("Opción {0}").format(chr(64 + n))
                 que = _NUMERADA.sub("", titulo)
                 decision = i18n.t("{0}: ¿cuál eliges?").format(que) if que else ""
             else:
-                nombre, decision = titulo, str(f["opcion_de"])
+                # sin la marca: la web la quita de lo que contesta y pone esa opción la primera
+                nombre, decision = _RECOMENDADA.sub("", titulo), str(f["opcion_de"])
             if not nombre or nombre in usados:
                 nombre = f"{nombre} ({n})".strip()
             usados.add(nombre)
@@ -811,7 +816,10 @@ def texto_eleccion(
 ) -> str:
     """Lo que recibe la conversación: lo que contestó la persona y de qué imágenes habla, con su
     id, para que Claude siga desde la elegida sin preguntar otra vez."""
-    lista = "; ".join(f"{f['opcion']} (visual {f['id']})" for f in opciones)
+    # Con la letra que vio: un comentario puede decir solo «la B, más clara»
+    lista = "; ".join(
+        f"{chr(65 + k)}: {f['opcion']} (visual {f['id']})" for k, f in enumerate(opciones)
+    )
     texto = i18n.t("{0}\n\nLas opciones de «{1}» eran: {2}.").format(
         dicho, opciones[0]["decision"], lista
     )
@@ -945,28 +953,39 @@ def ensenado_por_juzgar(
         except ValueError:  # una fecha mal formada no tumba la bandeja entera
             continue
         # El último turno y los de antes, mientras cada uno solo contestara a una carta. Lo que
-        # enseñó uno que pregunta va dentro de su pregunta, no aparte.
+        # enseñó uno que pregunta va dentro de su pregunta, no aparte, salvo las alternativas de
+        # otra decisión: son su propia carta.
         cadena = [(rid, run)]
         while (previo := str(cadena[0][1].get("tras") or "")) and len(cadena) < CADENA_MAX:
             anterior = run_de_bandeja(store, previo)
             if anterior is None or previo in registrados:
                 break
             cadena.insert(0, (previo, anterior))
-        sueltos = [
-            (r, d)
-            for r, d in cadena
-            if not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
-        ]
-        de_run = {f["id"]: r for r, d in sueltos for f in fichas_de_run(r, d)}
-        de_marcha = {f["id"]: "ensenado" in d for r, d in sueltos for f in fichas_de_run(r, d)}
-        todas = {f["id"]: f for r, d in sueltos for f in fichas_de_run(r, d)}
+        de_run: dict[str, str] = {}
+        de_marcha: dict[str, bool] = {}
+        todas: dict[str, dict[str, Any]] = {}
+        en_preguntas: set[str] = set()  # los grupos que ya son las opciones de una pregunta
+        for r, d in cadena:
+            suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
+            opciones = _imagenes_de_opciones(
+                [q for p in d.get("steps") or [] for q in p.get("pregunta") or []]
+            )
+            for f in fichas_de_run(r, d):
+                if f["id"] in opciones and f.get("grupo"):
+                    en_preguntas.add(f["grupo"])
+                if suelto or f.get("grupo"):
+                    todas[f["id"]], de_run[f["id"]] = f, r
+                    de_marcha[f["id"]] = "ensenado" in d
         # Elegida una (o contestado el grupo con palabras), las demás no piden nada
-        resueltos = {str(d.get("respondeA") or "") for _, d in cadena} | {
-            str(f.get("grupo") or "")
+        resueltos = {
+            f["grupo"]
             for f in todas.values()
-            if juzgados.get(f["id"]) in ("esta", "ajustar")
-        }
-        resueltos.discard("")
+            if f.get("grupo") and juzgados.get(f["id"]) in ("esta", "ajustar")
+        } | en_preguntas
+        if any(f.get("grupo") for f in todas.values()):
+            # De todos los runs: con el turno en marcha, el que contesta aún no es el último
+            suyos = store.query("runs", [("session", "==", doc["id"])], sin=("steps",))
+            resueltos |= {str(d["data"]["respondeA"]) for d in suyos if d["data"].get("respondeA")}
         quedan = Counter(f.get("grupo") for f in todas.values() if f["id"] not in juzgados)
         fichas = sin_conceptos_superados(
             [f for f in todas.values() if f.get("grupo") not in resueltos]

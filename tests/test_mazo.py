@@ -543,7 +543,8 @@ def test_contestar_con_palabras_cierra_la_eleccion_y_deja_lo_demas(store: Store)
     _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
     (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     fin = {"status": "done", "endedAt": "2026-11-30T11:30:00Z", "steps": []}
-    store.set("runs", "r2", {**fin, "tras": "r-s1", "respondeA": c["id"]}, None)
+    run = {**fin, "session": "s1", "tras": "r-s1", "respondeA": c["id"]}
+    store.set("runs", "r2", run, None)
     s = store.get("sessions", "s1")
     assert s is not None
     store.update("sessions", "s1", {"lastRun": {"id": "r2"}}, s["version"])
@@ -564,13 +565,63 @@ def test_las_opciones_de_mostrar_esperan_a_estar_todas(store: Store) -> None:
     assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
 
 
-def test_la_pregunta_con_las_candidatas_en_sus_opciones_no_las_repite(store: Store) -> None:
+@pytest.mark.parametrize("en_opciones", ["ab", "ef", ""])
+def test_un_turno_que_pregunta_no_pierde_ni_repite_las_alternativas(
+    store: Store, en_opciones: str
+) -> None:
+    """Si son las opciones de la pregunta, van en ella; si son de otra decisión, en su carta."""
     q = _q()
-    q[0]["options"] = [{"label": x, "imagen": x * 32} for x in "ef"]  # copias, con otro id
-    _chat(store, "s1", "t1", q, "2026-11-29T09:00:00Z")
-    run = store.get("runs", "run-s1")
+    if en_opciones:
+        q[0]["options"] = [{"label": x, "imagen": x * 32} for x in en_opciones]
+    at = "2026-11-30T09:00:00Z"
+    _chat(store, "s1", "t1", q, at)
+    run, s = store.get("runs", "run-s1"), store.get("sessions", "s1")
+    assert run is not None and s is not None
+    pasos = [_img("9", "captura"), _tanda("Logo", *"ab"), *run["data"]["steps"]]
+    store.update("runs", run["id"], {"steps": pasos, "endedAt": at}, run["version"])
+    store.update("sessions", "s1", {"lastRun": {"id": "run-s1", "endedAt": at}}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    cartas = {c["id"]: c for c in b["preguntas_chat"]}
+    assert [v["id"][0] for v in cartas["t1"]["visuales"]] == ["9"]
+    otras = set() if en_opciones == "ab" else {"elige-" + "a" * 32}
+    assert set(cartas) == {"t1", *otras} and b["visuales_por_juzgar"] == []
+
+
+def test_contestada_con_el_turno_en_marcha_no_vuelve_a_salir(store: Store) -> None:
+    """La respuesta está en cola y el último turno de la conversación sigue siendo el que enseñó."""
+    ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": [_tanda("Logo", *"abcd")]}
+    store.set("runs", "r1", {"session": "s1", "status": "running", "ensenado": ensenado}, None)
+    ultimo = {"id": "r1", "status": "running"}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    run = {"session": "s1", "status": "queued", "tras": "r1", "respondeA": c["id"]}
+    store.set("runs", "r2", run, None)
+    b = bandeja.items(store, None, AHORA)
+    assert b["preguntas_chat"] == [] and b["visuales_por_juzgar"] == []
+
+
+def test_si_falla_una_direccion_las_letras_van_seguidas(store: Store) -> None:
+    """La letra del botón, la de la imagen y la que lee Claude tienen que ser la misma."""
+    tanda = _tanda("Logo", *"abcd")
+    del tanda["visuales"][1]
+    _enseno(store, "s1", [tanda], "2026-11-30T11:00:00Z")
+    (c,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
+    assert [o["label"] for o in c["questions"][0]["options"]] == [
+        "Opción A",
+        "Opción B",
+        "Opción C",
+    ]
+
+
+def test_a_claude_le_llega_la_letra_y_el_nombre_sin_la_marca(store: Store) -> None:
+    pasos = [_img("a", "dibujo"), _img("b", "dibujo")]
+    for p, nombre in zip(pasos, ("Azul", "Teja (Recomendada)"), strict=True):
+        p["visual"].update(opcion_de="¿Qué portada usamos?", titulo=nombre)
+    _enseno(store, "s1", pasos, "2026-11-30T11:00:00Z")
+    run = store.get("runs", "r-s1")
     assert run is not None
-    pasos = [_tanda("Logo", *"ab"), _img("9", "captura"), *run["data"]["steps"]]
-    store.update("runs", run["id"], {"steps": pasos}, run["version"])
-    (p,) = bandeja.preguntas_chat(store, None, AHORA)
-    assert [v["id"][0] for v in p["visuales"]] == ["9"]
+    store.update("runs", "r-s1", {"session": "s1"}, run["version"])
+    opciones = bandeja.opciones_de(store, "s1", "elige-" + "a" * 32)
+    assert [f["opcion"] for f in opciones] == ["Azul", "Teja"]
+    texto = bandeja.texto_eleccion(opciones, None, "la B, más clara")
+    assert f"A: Azul (visual {'a' * 32}); B: Teja (visual {'b' * 32})" in texto
