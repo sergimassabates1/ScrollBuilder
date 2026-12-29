@@ -210,6 +210,8 @@ MODULOS = (
     "uso",
     "valoraciones",
     "vencimientos",
+    "versiones",
+    "versiones_web",
     "vistas_uso",
     "visuales",
     "volcado",

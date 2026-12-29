@@ -88,6 +88,7 @@ _SUBCOMANDOS = (
     "consumo",
     "plugin",
     "gpu estado",
+    "versiones",
 )
 _BANDEJA = tuple(f"uv run bandeja {s}{resto}" for s in _SUBCOMANDOS for resto in ("", " *"))
 _BANDEJA += ("uv run bandeja --help", "uv run bandeja --version")
