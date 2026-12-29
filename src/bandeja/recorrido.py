@@ -12,12 +12,11 @@ import base64
 import os
 import struct
 import uuid
-from functools import lru_cache
 from html import escape
 from pathlib import Path
 from typing import Any
 
-from bandeja import i18n, visuales
+from bandeja import hoja, i18n, visuales
 from bandeja.visuales import VisualInvalido, _una_linea
 
 PARTES_MAX = 6
@@ -35,7 +34,6 @@ CELDA_MAX = 90
 ALTO_MAX = 2.2
 # La letra, los estilos y el texto, además de las imágenes.
 _MARGEN = 512 * 1024
-_FUENTES = Path(__file__).with_name("web") / "fonts"
 
 
 def _objeto(valor: Any, donde: str) -> dict[str, Any]:
@@ -172,50 +170,15 @@ def _leer(vis: visuales.Visuales, ruta: str, cwd: Path | None) -> tuple[Path, st
         return real, tipo, f.read(visuales.TAMANO_MAX + 1)
 
 
-@lru_cache(maxsize=1)
-def _letra() -> str:
-    """La Inter de la app, dentro del documento (si no está, la del sistema)."""
-    caras = []
-    for nombre, rango in (
-        ("inter-latin", "U+0000-00FF,U+2000-206F,U+20AC,U+2191-2193"),
-        ("inter-latin-ext", "U+0100-02BA,U+1E00-1E9F"),
-    ):
-        try:
-            datos = (_FUENTES / f"{nombre}.woff2").read_bytes()
-        except OSError:
-            continue
-        b64 = base64.b64encode(datos).decode()
-        caras.append(
-            '@font-face{font-family:"Inter";font-weight:200 600;'
-            f"src:url(data:font/woff2;base64,{b64}) format('woff2');unicode-range:{rango}}}"
-        )
-    return "".join(caras)
-
-
-# Los colores son los de la app (DESIGN.md §3). Una captura se abre en grande con `<details>`: su
+# Encima de `hoja.COLORES`. Una captura se abre en grande con `<details>`: su
 # `<summary>` pasa a ocupar la pantalla. Sin `:target`, que dejaría entradas en el historial y
 # rompería el «atrás» del visor.
 _CSS = """
-:root{color-scheme:light dark;--bg:#f7f7f9;--panel:#fff;--line:#e4e5ea;--text:#1c1d21;\
---muted:#6c7079}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--panel:#16171a;--line:#25272c;\
---text:#e7e8eb;--muted:#8d929b}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);overflow-wrap:anywhere;\
-font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:1180px;margin:auto;padding:24px 16px 40px}
-h1{font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.02em;margin:0 0 16px}
-h2{font-size:20px;font-weight:600;letter-spacing:-.01em;margin:40px 0 4px}
-p{margin:0;color:var(--muted)}
-h1+p{margin:-8px 0 16px}
-table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);\
-border:1px solid var(--line);border-radius:16px;overflow:hidden}
-th,td{text-align:left;vertical-align:top;padding:8px 16px;border-bottom:1px solid var(--line)}
-tr:last-child td{border-bottom:0}
-th{font-size:12px;font-weight:500;color:var(--muted)}
-td:first-child{font-weight:600}
-.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start;\
-margin-top:16px}
+main{max-width:1180px;margin:auto;padding:24px 16px 0}
+h2{margin-top:64px}
+h2+p{margin:0;font-size:14px;color:var(--muted)}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px 16px;align-items:start;\
+margin-top:24px}
 figure{margin:0;min-width:0}
 .v{grid-column:span 3}
 .a{grid-column:span 4}
@@ -224,21 +187,26 @@ details,summary{display:block;width:100%;height:100%}
 summary{list-style:none;cursor:zoom-in}
 summary::-webkit-details-marker{display:none}
 summary img{display:block;width:100%;height:100%;object-fit:cover;object-position:top;\
-border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--sombra)}
 details[open] summary{position:fixed;inset:0;z-index:2;display:flex;width:auto;height:auto;\
 overflow:auto;padding:16px;background:rgba(8,9,11,.96);cursor:zoom-out}
 details[open] summary img{margin:auto;flex:none;width:auto;height:auto;max-width:100%;\
-max-height:calc(100vh - 32px);object-fit:contain;border:0;border-radius:0}
+max-height:calc(100vh - 32px);object-fit:contain;border:0;border-radius:0;box-shadow:none}
 details.largo[open] summary img{max-height:none}
 details[open] summary::after{content:"\\00d7";position:fixed;top:8px;right:8px;width:44px;\
 height:44px;border-radius:50%;background:var(--panel);color:var(--text);\
 font-size:28px;line-height:42px;text-align:center}
-figcaption{padding:8px 2px 0;color:var(--muted)}
-figcaption b{display:block;font-weight:600;color:var(--text)}
-ul{margin:8px 0 0;padding-left:20px}
-li{margin:8px 0}
+figcaption{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 8px;padding-top:8px;\
+font-size:14px;line-height:1.45;color:var(--muted)}
+figcaption i{grid-row:span 2;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;\
+background:var(--panel);color:var(--text);font:600 12px/22px Inter,sans-serif;text-align:center}
+figcaption b{font-weight:600;line-height:24px;color:var(--text)}
+figcaption span{grid-column:2}
+.fin{margin-top:64px;padding:24px;border:1px solid var(--line);border-radius:16px;\
+background:var(--panel)}
+.fin h2{margin:0}
 @media (max-width:700px){.v{grid-column:span 6}.a{grid-column:span 12}
-th,td{padding:8px}table{font-size:12px}}
+h2{margin-top:40px}th,td{padding-right:8px}}
 """
 
 
@@ -252,13 +220,13 @@ def _figura(n: int, paso: dict[str, str], tipo: str, datos: bytes, wh: tuple[int
     largo = alto > ancho * ALTO_MAX
     proporcion = f"{ancho}/{min(alto, round(ancho * ALTO_MAX))}"
     titulo = escape(paso["titulo"])
-    nota = escape(paso["nota"])
+    nota = f"<span>{escape(paso['nota'])}</span>" if paso["nota"] else ""
     etiqueta = escape(i18n.t("Ver en grande: {0}").format(paso["titulo"]))
     return (
         f'<figure class="{clases}"><div class="c" style="aspect-ratio:{proporcion}">'
         f'<details{' class="largo"' if largo else ""}><summary aria-label="{etiqueta}">'
         f'<img src="data:{tipo};base64,{base64.b64encode(datos).decode()}" alt="{titulo}">'
-        f"</summary></details></div><figcaption><b>{n}. {titulo}</b>{nota}</figcaption></figure>"
+        f"</summary></details></div><figcaption><i>{n}</i><b>{titulo}</b>{nota}</figcaption></figure>"
     )
 
 
@@ -291,12 +259,14 @@ def documento(
         )
     if cierre := recorrido.get("cierre"):
         puntos = "".join(f"<li>{escape(x)}</li>" for x in cierre["puntos"])
-        partes.append(f"<h2>{escape(cierre['titulo'])}</h2><ul>{puntos}</ul>")
+        partes.append(
+            f'<section class="fin"><h2>{escape(cierre["titulo"])}</h2><ul>{puntos}</ul></section>'
+        )
     return (
         f'<!doctype html><html lang="{i18n.idioma()}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>{escape(titulo)}</title><style>{_letra()}{_CSS}</style></head>"
-        f"<body><main>{''.join(partes)}</main></body></html>"
+        f"<title>{escape(titulo)}</title><style>{hoja.letra()}{hoja.COLORES}{_CSS}</style>"
+        f"</head><body><main>{''.join(partes)}</main>{hoja.firma()}</body></html>"
     )
 
 

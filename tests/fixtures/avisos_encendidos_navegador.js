@@ -81,6 +81,22 @@ const res = { errores: [] };
     await p.waitForTimeout(300);
     res.reintento = await puesto();
   });
+  // Un corte justo al abrir desde un aviso: la suscripción falla y se repite sola al volver el PC, sin recargar.
+  await abrir("granted", async ({ p, llamadas, lista, ajustes, puesto }) => {
+    await p.evaluate(() => localStorage.setItem("prueba-permiso", "granted")); // el permiso ya estaba concedido
+    const cortadas = ["**/api/push/suscribir", "**/api/salud"];
+    for (const ruta of cortadas) await p.route(ruta, (r) => r.abort());
+    llamadas.length = 0;
+    await p.goto(`${URL.replace(/\/$/, "")}/?abrir=vista:ajustes`);
+    await lista();
+    await ajustes();
+    res.cortado = [...llamadas, await puesto()];
+    for (const ruta of cortadas) await quitar(p, ruta);
+    await p.locator('.aj-avisos [role="switch"][aria-checked="true"]').waitFor({ timeout: 20000 });
+    await p.waitForTimeout(1500);
+    res.vuelve = [...llamadas, await puesto()];
+    await p.screenshot({ path: `${OUT}/avisos-tras-corte-390.png` });
+  });
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.log(JSON.stringify(res)); console.error(e); process.exit(1); });

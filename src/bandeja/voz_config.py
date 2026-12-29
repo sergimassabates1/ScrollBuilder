@@ -561,6 +561,8 @@ class GestorVoz:
         ligero = getattr(self.actual(), "ligero", None) if activo else None
         return {
             "proveedor": activo,
+            # ¿Se puede dictar ya, sin preguntar nada? (la hoja del micrófono)
+            "lista": self.fijo is not None or (activo is not None and self.actual() is not None),
             "sencillo": self.sencillo(),
             "de_serie": ligero is not None,  # se dicta con Parakeet Ultra
             "descarga": None

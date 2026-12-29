@@ -22,8 +22,11 @@ from bandeja.visuales import Visuales
 
 pytestmark = requiere_playwright
 CLASES = ["html", "pdf", "video", "imagen", "mini", "accion"]
-HTML = "<!doctype html><meta name=viewport content='width=device-width'><h1>Informe</h1>" + (
-    "<p>Una línea del informe que hay que leer entera.</p>" * 60
+HTML = (
+    "<!doctype html><meta name=viewport content='width=device-width'>"
+    "<style>body{display:flex}</style><main><h1>Informe</h1>"
+    + "<p>Una línea del informe que hay que leer entera.</p>" * 60
+    + "</main>"
 )
 
 
@@ -73,6 +76,14 @@ def test_el_icono_abre_a_pantalla_completa(res: dict[str, Any], ancho: str, clas
     assert visto["abre"] == {"mini": "imagen", "accion": "html"}.get(clase, clase)
     assert visto["llena"]
     assert visto["cierra"]  # atrás lo cierra y se sigue en el Feed
+    assert visto["etiqueta"] == ("HTML" if clase == "html" else "")  # se reconoce sin abrirlo
+
+
+@pytest.mark.parametrize("ancho", ["390", "1280"])
+def test_un_html_va_firmado_debajo_de_su_contenido(res: dict[str, Any], ancho: str) -> None:
+    visto = res[ancho]
+    assert visto["firma"] == "by Scroll Builder"
+    assert visto["debajo"]  # también con el `body` en fila
 
 
 def test_sin_errores(res: dict[str, Any]) -> None:

@@ -35,6 +35,7 @@ const deps = {
   suscribirPush: async () => { S.push = true; }, location: { search: "" },
   history: {}, abrirDeAviso: () => {}, pintarBandeja: () => { pintadas++; },
   seccionesOcupadas: () => false, pintarBarra: () => {}, avisosCambio: () => {}, avisosApagados: () => false,
+  quitarAviso: () => {},
 };
 deps.api = async () => [{ id: "p", name: "Proyecto" }];
 const tablero = require("fs").readFileSync(process.argv[2], "utf8");
@@ -45,7 +46,7 @@ const soltar = tablero.match(/\n  const ae=document\.activeElement; if\(ae&&ae\.
 const metodo = (n) => src.match(new RegExp(`\n    ${n}\\([a-z, ]*\\) \\{[^]*?\n    },\n`))[0];
 const scopes = fuente("cargarScopes");
 const f = new Function(...Object.keys(deps),
-  ["escribiendo", "campoEnUso", "controlPregunta", "iniciarPush"].map(fuente).join("")
+  ["escribiendo", "campoEnUso", "controlPregunta", "iniciarPush", "pushCambiado"].map(fuente).join("")
   + (src.match(/\n  const SIN_CURSOR = .*\n/) || [""])[0] + scopes
   + "return { escribiendo, campoEnUso, controlPregunta, iniciarPush, cargarScopes };")(...Object.values(deps));
 (async () => {

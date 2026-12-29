@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from bandeja import i18n
+from bandeja import hoja, i18n
 from bandeja.config import dir_datos
 from bandeja.preguntas import ORIGEN_EN_RESPUESTA, SERVIDOR
 
@@ -60,6 +60,7 @@ EDAD_MIN_PURGA_S = 24 * 3600
 PARCIAL_MAX_S = 3600  # una copia a medias de hace más de una hora es un resto de un run caído
 TITULO_MAX = 80
 MOTIVO_NOTA_MAX = 90  # de `pedir_nota`
+DECISION_MAX = 90  # de `opcion_de`
 NOTA_MAX = 300
 # Para qué se enseña: `mirar`, el usuario tiene que verlo y sale en el Feed como carta por juzgar;
 # `prueba`, es la evidencia de que algo funciona y se queda en el hilo de su conversación.
@@ -127,7 +128,11 @@ DESCRIPCION = i18n.t(
     "sale como una tarjeta en el chat, que puede abrir a pantalla completa. "
     "Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
     "una demo, haz una captura y enséñala; un HTML autocontenido se enseña tal "
-    "cual (se abre aislado y no carga nada de internet). Pasa solo una: `ruta` (un "
+    "cual (se abre aislado y no carga nada de internet). Si ese HTML lo escribes tú "
+    "(informe, resumen, antes y después), hazlo sin `<style>` ni CSS: la app le pone su diseño, "
+    "claro y oscuro, a las etiquetas normales, a `<progress>` y a `.cifras` "
+    "(`<div><b>37</b>reservas</div>` por cifra), `.comparar` (un `<div>` por lado) y `.nota`; en "
+    "un SVG, `currentColor` en vez de negro. La firma la añade ella. Pasa solo una: `ruta` (un "
     "fichero de tus carpetas de trabajo, hasta {0} MB), `url` o `recorrido`. Al "
     "terminar un proceso de varias pantallas o pasos, la entrega es un `recorrido` "
     "con una captura real de cada paso, de principio a fin y muy corto; para una "
@@ -143,7 +148,10 @@ DESCRIPCION = i18n.t(
     "hecho con código); las que generó `imaginar` salen solas como «generada». "
     "El usuario lo ve en una etiqueta y juzga distinto una captura (lo que hay) "
     "que un concepto (lo que podría haber). Se guarda una copia: si cambias el "
-    "fichero, vuelve a llamarla. También vale desde un subagente."
+    "fichero, vuelve a llamarla. También vale desde un subagente. Cada llamada es una "
+    "publicación de su Feed: una por tema, aunque estén relacionados. Pero si son "
+    "alternativas de una misma decisión (cuatro logos, tres portadas), pon en todas la "
+    "misma `opcion_de`: salen juntas en una sola y elige A, B, C o D."
 ).format(TAMANO_MAX // (1024 * 1024), TITULO_CORTO_MAX, NOTA_CORTA_MAX)
 
 ESQUEMA: dict[str, Any] = {
@@ -239,6 +247,15 @@ ESQUEMA: dict[str, Any] = {
             "type": "string",
             "maxLength": NOTA_CORTA_MAX,
             "description": i18n.t("Opcional: una línea con qué debe mirar el usuario."),
+        },
+        "opcion_de": {
+            "type": "string",
+            "maxLength": DECISION_MAX,
+            "description": i18n.t(
+                "Solo si esta imagen es una de varias alternativas entre las que el usuario elige "
+                "una: la decisión, en una pregunta corta e idéntica en todas («¿Qué logo "
+                "usamos?»). El `titulo` es el nombre de esta opción."
+            ),
         },
         "pedir_nota": {
             "type": "string",
@@ -344,6 +361,11 @@ def validar(entrada: Any) -> dict[str, Any]:
 
         fuente = {"recorrido": recorrido.validar(entrada["recorrido"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
+    decision = _una_linea(entrada.get("opcion_de"), "opcion_de", DECISION_MAX, obligatorio=False)
+    if decision and TIPOS[_ext(str(fuente.get("ruta") or "x.html"))][1] != "imagen":
+        raise VisualInvalido(
+            i18n.t("`opcion_de` solo va con una imagen: de lo demás, enseña una captura")
+        )
     origen = origen_declarado(entrada.get("origen"), "origen")
     para = entrada.get("para")
     if para is not None and para not in PARA:
@@ -355,6 +377,7 @@ def validar(entrada: Any) -> dict[str, Any]:
         **({"origen": origen} if origen else {}),
         **({"para": para} if para else {}),
         **({"pedir_nota": pide} if pide else {}),
+        **({"opcion_de": decision} if decision else {}),
     }
 
 
@@ -370,6 +393,10 @@ def exigir_demo(validado: dict[str, Any]) -> None:
         )
     if validado.get("pedir_nota") and validado["para"] != "mirar":
         raise VisualInvalido(i18n.t("`pedir_nota` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado["para"] != "mirar":
+        raise VisualInvalido(i18n.t("`opcion_de` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado.get("pedir_nota"):
+        raise VisualInvalido(i18n.t("con `opcion_de` no se pide nota: elegir ya es la respuesta"))
     titulo, nota = validado["titulo"], validado["nota"]
     if len(titulo) > TITULO_CORTO_MAX:
         raise VisualInvalido(
@@ -494,7 +521,8 @@ def linea_origen(meta: dict[str, Any]) -> str:
 def ficha(validado: dict[str, Any]) -> dict[str, str]:
     """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota, para qué se
     enseña y la URL."""
-    datos: dict[str, str] = {k: validado[k] for k in ("titulo", "nota", "para") if k in validado}
+    claves = ("titulo", "nota", "para", "opcion_de")
+    datos: dict[str, str] = {k: validado[k] for k in claves if k in validado}
     if "url" in validado:
         return {"clase": "url", **datos, "url": validado["url"]}
     if "recorrido" in validado:
@@ -647,11 +675,13 @@ class Visuales:
         origen: str | None = None,
         exigir_origen: bool = False,
         campo_origen: str = "origen",
+        reutilizar: bool = False,
     ) -> dict[str, Any]:
         """Copia al almacén un fichero ya validado (`fichero`) o que generó el propio núcleo (las
         imágenes de `imaginar`) y devuelve lo que ve la web. Salvo `de_confianza` (lo
         generó el núcleo, y puede estar fuera de las carpetas), al copiarlo se vuelve a comprobar
-        que sigue dentro de las carpetas permitidas."""
+        que sigue dentro de las carpetas permitidas. Con `reutilizar`, una imagen que ya se
+        enseñó conserva su id: así se sabe que es la misma y no sale dos veces en el Feed."""
         ext = _ext(real.name)
         if ext not in TIPOS:
             raise VisualInvalido(i18n.t("extensión no permitida; vale: {0}").format(_PERMITIDAS))
@@ -680,6 +710,11 @@ class Visuales:
         finally:
             os.close(fd)
         tipo, clase = TIPOS[ext]
+        if clase == "html":  # la copia, nunca el fichero de quien lo enseña
+            destino.write_bytes(hoja.vestir(destino.read_bytes()))
+        if reutilizar and (previa := self._ya_guardada(destino, origen)) is not None:
+            destino.unlink(missing_ok=True)
+            return previa
         meta: dict[str, Any] = {
             "id": vid,
             "clase": clase,
@@ -699,6 +734,30 @@ class Visuales:
             meta["vista"] = self._vista_pdf(destino, vid)
         self._ruta_meta(vid).write_text(json.dumps(meta, ensure_ascii=False), "utf-8")
         return self.publico(meta)
+
+    def _ya_guardada(self, copia: Path, origen: str | None) -> dict[str, Any] | None:
+        """El visual de las últimas 24 h con la misma imagen y el mismo origen que `copia`."""
+        reciente = time.time() - EDAD_MIN_PURGA_S
+        datos = copia.read_bytes()
+        for f in self.carpeta.glob(f"*{copia.suffix}"):
+            try:
+                info = f.stat()
+                if (
+                    f == copia
+                    or not _ID.match(f.stem)
+                    or info.st_size != len(datos)
+                    or info.st_mtime < reciente
+                    or f.read_bytes() != datos
+                ):
+                    continue
+                meta = json.loads(self._ruta_meta(f.stem).read_text("utf-8"))
+                if meta.get("origen") != origen:
+                    continue
+                os.utime(f)  # vuelve a estar a la vista: la purga no se la lleva
+                return self.publico(meta)
+            except (OSError, ValueError):  # a medias o sin ficha: no sirve para reutilizar
+                continue
+        return None
 
     def anotar(self, vid: str, datos: dict[str, Any]) -> dict[str, Any]:
         """Suma datos a la ficha de un visual ya guardado y devuelve lo que ve la web."""

@@ -5,10 +5,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
 from plugins_falsos import manifiesto, png
 
-from bandeja import plugins_ext
+from bandeja import mazo_ext, objetivos_ext, plugins_ext
 from bandeja.extensiones import Registro
 from bandeja.plugins import Plugins
 from bandeja.store import Store
@@ -163,7 +164,11 @@ class OidoDeNube(OidoFalso):
 
 
 def _dicta(
-    tmp_path: Path, oido: OidoFalso, *extra: str, guion_: str = "plugins_dictado_navegador.js"
+    tmp_path: Path,
+    oido: OidoFalso,
+    *extra: str,
+    guion_: str = "plugins_dictado_navegador.js",
+    barra: str = "clasica",
 ) -> tuple[dict[str, Any], RunnerFalso]:
     cfg = config(tmp_path)
     p = Plugins(cfg.data_dir)
@@ -172,8 +177,10 @@ def _dicta(
     p.instalar_carpeta(tmp_path / "src" / "hilos")
     store = Store(tmp_path / "t.db")
     runner = RunnerFalso(store)
-    ext = Registro([plugins_ext.extension(cfg)])
-    with servidor(tmp_path, store, runner, ext, transcriptor=oido, cfg=cfg) as url:
+    # La barra sencilla pide el Feed y Objetivos.
+    otras = (mazo_ext, objetivos_ext) if barra == "sencilla" else ()
+    ext = Registro([m.extension(cfg) for m in (plugins_ext, *otras)])
+    with servidor(tmp_path, store, runner, ext, transcriptor=oido, cfg=cfg, barra=barra) as url:
         x = guion(guion_, url, carpeta_capturas(tmp_path), 150, list(extra))
     return x, runner
 
@@ -189,12 +196,13 @@ def test_se_dicta_en_el_chat_acoplado(tmp_path: Path) -> None:
     assert x["desborda"] == [False, False]
 
 
-def test_con_voz_de_nube_se_envia_dictando_y_la_tira_no_tapa(tmp_path: Path) -> None:
-    x, runner = _dicta(tmp_path, OidoDeNube(), "nube")
+@pytest.mark.parametrize("barra", ["clasica", "sencilla"])
+def test_con_voz_de_nube_se_envia_dictando_y_la_tira_no_tapa(tmp_path: Path, barra: str) -> None:
+    x, runner = _dicta(tmp_path, OidoDeNube(), "nube", barra=barra)
     assert x["errores"] == []
     assert x["vacio"] == ""
     assert [q.split("\n\n")[1] for q in runner.prompts] == ["más corto"]
-    assert x["tapa"] is False
+    assert x["tapa"] is False and x["sencilla"] == (barra == "sencilla")
 
 
 def test_recargar_el_plugin_no_pierde_lo_dictado(tmp_path: Path) -> None:

@@ -276,8 +276,18 @@
       return a.hecho;
     }
 
+    // Guarda algo que no salió y que solo decide la persona: nunca se reenvía solo. Si el móvil no deja guardarlo,
+    // sigue en la memoria de esta página.
+    async function apartar(item) {
+      const it = { intentos: 0, ...item, estado: "fallido", apartado: true };
+      items.set(it.id, it);
+      avisar();
+      await almacen.poner(it).catch(() => null);
+      return it;
+    }
+
     return {
-      recuperar, anadir, lista,
+      recuperar, anadir, apartar, lista,
       // Reenvía un item guardado (recuperado o fallido), quizá con otro destino.
       reenviar(id) { const it = items.get(id); if (!it) return null; it.estado = "pendiente"; it.intentos = 0; it.lentos = 0; it.e500 = 0; delete it.error; avisar(); return lanzar(it); },
       async descartar(id) { items.delete(id); if (salida) salida.quitar(id); await almacen.borrar(id); avisar(); const a = activos.get(id); if (a) a.despertar(); },

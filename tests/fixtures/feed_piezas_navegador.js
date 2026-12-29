@@ -18,6 +18,7 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   await p.click("button[type=submit]");
   const espera = (sel) => p.waitForSelector(sel, { timeout: 15000, state: "attached" }).catch(() => null);
   await espera(".cj-post");
+  res.sencilla = (await p.locator(".app.simple").count()) > 0;
   const recordatorio = p.locator(".cj-post", { hasText: "Renovar el dominio" });
   if (await espera('.cj-post:has-text("Renovar el dominio")')) {
     await recordatorio.first().scrollIntoViewIfNeeded();
