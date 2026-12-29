@@ -4,7 +4,11 @@
     ./entrega.py             la rama de la carpeta donde estás
     ./entrega.py --esperar   además, espera hasta 15 min a que lo fusionado esté instalado
 
-Solo mira: no sube, no aprueba, no fusiona. Sale con 0 si el cambio está fusionado y, en un equipo
+Quien mantiene el repo entrega directo a `main`: subir, batería completa en verde y desplegar.
+Con un PR abierto, o sin ser quien lo mantiene, el camino es el del PR: comprobaciones, revisión y
+fusión.
+
+Solo mira: no sube, no aprueba, no fusiona. Sale con 0 si el cambio está en `main` y, en un equipo
 con Scroll Builder instalado, también en lo instalado y en marcha. Si no, sale con 1 y la última
 línea dice qué falta. Que la revisión la hiciera otro no lo puede comprobar: comparten cuenta.
 """
@@ -19,9 +23,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+REPO = "https://github.com/sergimassabates1/scrollbuilder"
 PAQUETE = "src/bandeja/"
 APROBADO = re.compile(r"^APROBADO(?: \([^()]*commit ([0-9a-f]{40})\)| ([0-9a-f]{40}))\.?\s*$")
 ESPERA_S, CADA_S = 15 * 60, 20
+MIRAR = 50  # commits de `main`, los más nuevos, en los que se busca la batería
 BIEN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 
@@ -72,6 +78,35 @@ def aprobado(comentarios: list[dict[str, Any]], sha: str) -> bool:
     return vale
 
 
+def mantiene() -> bool:
+    """¿`origin` es este repo y lo mira quien lo mantiene? Si no se sabe, no: camino del PR."""
+    url = orden("git", "remote", "get-url", "origin") or ""
+    datos = json.loads(orden("gh", "repo", "view", url, "--json", "url,viewerPermission") or "{}")
+    mismo = str(datos.get("url")).lower() == REPO
+    return mismo and datos.get("viewerPermission") == "ADMIN"
+
+
+def bateria_verde(sha: str) -> str:
+    """El commit de `main` que contiene `sha` y tiene `ci-local` en verde."""
+    despues = (orden("git", "rev-list", "--ancestry-path", f"{sha}..origin/main") or "").split()
+    rojo = None
+    consulta = '[.statuses[] | select(.context=="ci-local") | .state][0] // ""'
+    for commit in [*despues[:MIRAR], sha]:
+        ruta = "repos/{owner}/{repo}/commits/" + commit + "/status"
+        estado = orden("gh", "api", ruta, "--jq", consulta)
+        if estado == "success":
+            return commit
+        if estado in ("failure", "error"):
+            rojo = rojo or commit
+    repetir = "./ci-local.sh --publicar --ref origin/main"
+    if rojo:
+        raise Falta(
+            f"la batería salió roja en {rojo[:9]}: no instales; arréglalo o revierte (git revert), "
+            f"súbelo y repite {repetir}"
+        )
+    raise Falta(f"batería completa en verde antes de instalar: {repetir}")
+
+
 def instalado() -> Path | None:
     """La carpeta del paquete que usa la instalación de este equipo, si hay."""
     base = orden("uv", "tool", "dir")
@@ -79,16 +114,16 @@ def instalado() -> Path | None:
     return next(rutas, None)
 
 
-def sin_desplegar(fusion: str, paquete: Path) -> list[str]:
-    """Los ficheros del cambio que aún no están en lo instalado. Vale cualquier versión de `main`
-    desde la fusión: otro cambio posterior puede haber tocado el mismo fichero."""
-    cambiados = orden("git", "diff", "--name-only", f"{fusion}^1", fusion, "--", PAQUETE)
+def sin_desplegar(desde: str, hasta: str, paquete: Path) -> list[str]:
+    """Los ficheros del cambio (`desde`..`hasta`) que aún no están en lo instalado. Vale cualquier
+    versión de `main` desde `hasta`: otro cambio posterior puede haber tocado el mismo fichero."""
+    cambiados = orden("git", "diff", "--name-only", desde, hasta, "--", PAQUETE)
     if cambiados is None:
-        raise Falta(f"no encuentro la fusión {fusion[:9]}: git fetch origin")
+        raise Falta(f"no encuentro el commit {hasta[:9]}: git fetch origin")
     faltan = []
     for ruta in cambiados.splitlines():
-        despues = orden("git", "rev-list", f"{fusion}..origin/main", "--", ruta) or ""
-        validos = {orden("git", "rev-parse", f"{c}:{ruta}") for c in [fusion, *despues.split()]}
+        despues = orden("git", "rev-list", f"{hasta}..origin/main", "--", ruta) or ""
+        validos = {orden("git", "rev-parse", f"{c}:{ruta}") for c in [hasta, *despues.split()]}
         copia = paquete / ruta.removeprefix(PAQUETE)
         actual = orden("git", "hash-object", "--no-filters", str(copia)) if copia.exists() else None
         if actual not in validos:  # `None` en los dos: se borró
@@ -96,9 +131,9 @@ def sin_desplegar(fusion: str, paquete: Path) -> list[str]:
     return faltan
 
 
-def arrancado_despues(paquete: Path, fusion: str) -> bool:
+def arrancado_despues(paquete: Path, desde: str, hasta: str) -> bool:
     """¿El servicio arrancó después de instalarse el cambio? Sin systemd no se sabe: sí."""
-    cambiados = orden("git", "diff", "--name-only", f"{fusion}^1", fusion, "--", PAQUETE) or ""
+    cambiados = orden("git", "diff", "--name-only", desde, hasta, "--", PAQUETE) or ""
     copias = [paquete / r.removeprefix(PAQUETE) for r in cambiados.splitlines()]
     puesto = max((c.stat().st_ctime for c in copias if c.exists()), default=0.0)
     for servicio in ("bandeja", "scrollbuilder"):
@@ -110,16 +145,16 @@ def arrancado_despues(paquete: Path, fusion: str) -> bool:
     return True
 
 
-def desplegado(fusion: str, esperar: bool) -> None:
+def desplegado(desde: str, hasta: str, esperar: bool) -> None:
     paquete = instalado()
     if paquete is None:
-        hecho("aquí no hay Scroll Builder instalado: fusionar es el último paso")
+        hecho("aquí no hay Scroll Builder instalado: estar en main es el último paso")
         return
     limite = time.monotonic() + (ESPERA_S if esperar else 0)
     while True:
         orden("git", "fetch", "-q", "origin")
-        faltan = sin_desplegar(fusion, paquete)
-        if not faltan and arrancado_despues(paquete, fusion):
+        faltan = sin_desplegar(desde, hasta, paquete)
+        if not faltan and arrancado_despues(paquete, desde, hasta):
             hecho("instalado y en marcha en este equipo")
             return
         if time.monotonic() >= limite:
@@ -130,6 +165,32 @@ def desplegado(fusion: str, esperar: bool) -> None:
             )
             raise Falta(f"esperar al despliegue ({que}): ./entrega.py --esperar")
         time.sleep(CADA_S)
+
+
+def avisar_changelog() -> None:
+    tocados = (orden("git", "diff", "--name-only", "origin/main...HEAD") or "").splitlines()
+    if any(t.startswith(PAQUETE) for t in tocados) and "CHANGELOG.md" not in tocados:
+        print("  ojo: sin línea en CHANGELOG.md. Si el usuario lo va a notar, añádela.")
+
+
+def directo(rama: str, sha: str, esperar: bool) -> None:
+    """Sin PR: subir a `main`, batería completa sobre `main` y desplegar."""
+    if orden("git", "merge-base", "--is-ancestor", sha, "origin/main") is None:
+        hecho("cambio en un commit")
+        avisar_changelog()
+        if orden("git", "merge-base", "--is-ancestor", "origin/main", sha) is None:
+            raise Falta("unir lo último de main y volver a probar: git merge origin/main")
+        raise Falta(
+            "probar en local (ruff, format, mypy y los tests de lo cambiado) y subir a main, sin "
+            "forzar: git push origin HEAD:main"
+        )
+    # De dónde salió la rama: lo que haya desde ahí es lo que tiene que acabar instalado
+    historia = (orden("git", "log", "-g", "--format=%H", f"refs/heads/{rama}") or "").split()
+    if len(historia) < 2:
+        raise Falta("hacer commit del cambio: esta rama no tiene nada que no esté en main")
+    hecho("cambio en main")
+    hecho(f"batería completa en verde en {bateria_verde(sha)[:9]}")
+    desplegado(historia[-1], sha, esperar)
 
 
 def revisar(esperar: bool) -> None:
@@ -159,20 +220,23 @@ def revisar(esperar: bool) -> None:
         orden("git", "fetch", "-q", "origin", f"refs/pull/{pr['number']}/head")
         if orden("git", "merge-base", "--is-ancestor", sha, pr["headRefOid"]) is not None:
             raise Falta(f"traer lo último del PR: git merge --ff-only {pr['headRefOid']}")
-    if pr and pr["state"] == "MERGED" and pr["headRefOid"] == sha:
+    fusionado = bool(pr) and pr["state"] == "MERGED" and pr["headRefOid"] == sha
+    if not fusionado and not (pr and pr["state"] == "OPEN") and mantiene():
+        directo(rama, sha, esperar)
+        return
+    if fusionado:
         hecho(f"PR #{pr['number']} fusionado")
         if not checks_verdes(pr["statusCheckRollup"]):
             print("  ojo: se fusionó sin comprobaciones en verde en su último commit. Dilo.")
         if not aprobado(pr["comments"], sha):
             print("  ojo: se fusionó sin aprobar su último commit. Dilo.")
-        desplegado(pr["mergeCommit"]["oid"], esperar)
+        fusion = pr["mergeCommit"]["oid"]
+        desplegado(f"{fusion}^1", fusion, esperar)
         return
     if not orden("git", "rev-list", "-1", "origin/main..HEAD"):
         raise Falta("hacer commit del cambio: esta rama no tiene nada que no esté en main")
     hecho("cambio en un commit")
-    tocados = (orden("git", "diff", "--name-only", "origin/main...HEAD") or "").splitlines()
-    if any(t.startswith(PAQUETE) for t in tocados) and "CHANGELOG.md" not in tocados:
-        print("  ojo: sin línea en CHANGELOG.md. Si el usuario lo va a notar, añádela.")
+    avisar_changelog()
     if orden("git", "rev-parse", f"origin/{rama}") != sha:
         raise Falta(f"subir la rama: git push -u origin {rama}")
     hecho("rama subida")
