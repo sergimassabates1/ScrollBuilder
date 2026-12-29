@@ -388,7 +388,11 @@
   // `limiteMs`: si el PC no ha empezado a contestar en ese tiempo, se corta (y cuenta como un fallo de conexión, que se reintenta).
   async function apiPlano(path, { metodo = "GET", cuerpo, bruto, form, seguir, limiteMs, cid, alEvento, errorPropio } = {}) {
     // Con la app pintada de la copia (`yoGuardado`), lo que escribe espera a que la sesión de verdad dé su CSRF.
-    if (metodo !== "GET" && !S.csrf && entrada && path !== "/login") await entrada.catch(() => null);
+    // Si no llega, es como no tener conexión: la cola lo guarda y lo reintenta.
+    if (metodo !== "GET" && !S.csrf && pedirSesion && !path.startsWith("/login")) {
+      await pedirSesion().catch(() => null);
+      if (!S.csrf) throw new ErrorApi(0, null);
+    }
     const opts = { method: metodo, credentials: "same-origin", headers: {} };
     if (seguir) opts.keepalive = true;
     if (metodo !== "GET") {
@@ -458,14 +462,24 @@
   // Sube con cada entrada: el 401 de una petición anterior que llega tarde no cierra lo recién abierto.
   let turnoSesion = 0;
   async function api(path, o = {}) {
+    if (o.copia) return conCopia(path);
     if (lector && (o.metodo || "GET") === "GET" && !o.bruto && !o.form && window.SBN_CACHE.guardable(path)) return lector.leer(path, copias.get(path));
     return apiPlano(path, o);
+  }
+  // Lo que una vista necesita para arrancar: la de verdad y, viniendo de un aviso, la copia de la última vez si la hay.
+  async function conCopia(ruta) {
+    window.SBN_CACHE.admitir(ruta);
+    const real = apiPlano(ruta).then((d) => { if (S.cache) S.cache.guardar(ruta, d); return d; });
+    const copia = DE_AVISO && S.cache ? await S.cache.leer(ruta) : undefined;
+    if (copia === undefined) return real;
+    real.catch(() => null);
+    return copia;
   }
   const conSesion = () => { try { return localStorage.getItem("sb.sesion") === "1"; } catch (_) { return false; } };
   const marcarSesion = (si) => { try { if (si) localStorage.setItem("sb.sesion", "1"); else { localStorage.removeItem("sb.sesion"); localStorage.removeItem("sb.yo"); } } catch (_) { /* nada */ } };
   // La última respuesta de `/api/yo`, sin nada de la sesión: al tocar un aviso, el Feed se pinta con ella y con las copias
   // sin esperar al PC. Solo si es de esta misma versión de la web (sus vistas son las de estos ficheros) y hubo sesión.
-  function guardarYo({ csrf: _c, usuario: _u, sinArrancar: _s, cambios: _k, ...yo }) { try { localStorage.setItem("sb.yo", JSON.stringify({ at: Date.now(), yo })); } catch (_) { /* nada */ } }
+  function guardarYo({ csrf: _c, usuario: _u, persona: _p, sinArrancar: _s, cambios: _k, ...yo }) { try { localStorage.setItem("sb.yo", JSON.stringify({ at: Date.now(), yo })); } catch (_) { /* nada */ } }
   function yoGuardado() {
     try {
       const { at, yo } = JSON.parse(localStorage.getItem("sb.yo")) || {};
@@ -481,6 +495,7 @@
     const alTerminar = () => { copiaReal.pendientes = Math.max(0, copiaReal.pendientes - 1); aviso(""); };
     lector = CA.lector({
       cache: S.cache, pedir: (ruta) => apiPlano(ruta),
+      alServir: () => { copiaReal.pendientes++; aviso(""); },
       alReal: (ruta, real) => { lector.dejar(ruta, real); alTerminar(); if (S.listo) ponerAlDia(ruta); else S.alDia.add(ruta); },
       alFallo: () => alTerminar(), // sin conexión: el aviso del corte dice el resto
     });
@@ -488,7 +503,7 @@
     if (conSesion()) for (const ruta of CA.RUTAS) lector.precargar(ruta);
     lector.copiasListas = Promise.all([...CA.RUTAS].map(async (ruta) => {
       const c = await S.cache.leer(ruta);
-      if (c !== undefined) { copias.set(ruta, c); copiaReal.pendientes++; }
+      if (c !== undefined) copias.set(ruta, c);
     })).then(() => {
       copiaReal.desde = Date.now();
       aviso("");
@@ -539,6 +554,7 @@
     marcarSesion(false);
     if (S.cache) S.cache.borrar(); // sin sesión no se guarda nada de lo que había: otra persona podría abrir esta pantalla
     copias = new Map();
+    copiaReal.pendientes = 0;
     pintarPend();
     ponerTitulo(); // sin sesión, sin número
     $("#root").hidden = true;
@@ -550,6 +566,7 @@
 
   // Entrar mientras el primer `/api/yo` sigue en camino: se le espera, o su 401 cerraría lo recién abierto.
   let entrada = null, reintento = 0;
+  let pedirSesion = null; // con la app pintada de lo guardado y hasta tener la de verdad: la pide, o espera a la que ya viaja
   const fallaEntrada = (texto) => {
     $("#entrada-fallo").hidden = !texto;
     if (texto) $("#entrada-fallo p").textContent = texto;
@@ -569,6 +586,8 @@
     try {
       if (entrada) await Promise.race([entrada.catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
       const r = await api("/login", { metodo: "POST", cuerpo: { usuario: f.get("usuario"), password: f.get("password") } });
+      // Se había pintado con lo guardado y la sesión estaba caducada: lo que las vistas pidieron al cargar falló. De cero.
+      if (pedirSesion) { marcarSesion(true); location.reload(); return; }
       S.csrf = r.csrf;
       turnoSesion++;
       delete $("#login").dataset.sinSesion;
@@ -596,18 +615,12 @@
     // Pintado con lo guardado, la sesión pudo caducar: su 401 enseña la entrada y el arranque no sigue por detrás.
     const fuera = () => !!previo && (turno !== turnoSesion || $("#login").dataset.sinSesion === "1");
     try {
-      entrada = api("/api/yo");
       if (previo) confirmarYo(turno, tarda);
+      else entrada = api("/api/yo");
       const yo = previo || await entrada;
       if (turno !== turnoSesion) return; // ya se entró con otra
       if (!previo) { fallaEntrada(""); recibirYo(yo); }
-      S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
-      S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
-      S.codexPorDefecto = !!yo.codexPorDefecto;
-      S.pesos = yo.pesos || {};
-      S.puedeAnadir = yo.puedeAnadirProyectos === true;
-      S.tareasDeClaude = yo.tareasDeClaude === true;
-      S.persona = typeof yo.persona === "string" ? yo.persona : "";
+      ajustesDeYo(yo);
       EXT.anunciadas = vistasValidas(yo.vistas);
       S.logo = typeof yo.logo === "string" && /^\/ext\/[\w-]+\/[\w.-]+\.(svg|png)$/.test(yo.logo) ? yo.logo : "";
     } catch (e) {
@@ -668,18 +681,39 @@
     if (!S.pushIniciado) { S.pushIniciado = true; iniciarPush(); }
   }
 
+  function ajustesDeYo(yo) {
+    S.modelos = Array.isArray(yo.modelos) ? yo.modelos.map(String) : [];
+    S.modeloSinProyecto = String(yo.modeloSinProyecto || "");
+    S.codexPorDefecto = !!yo.codexPorDefecto;
+    S.pesos = yo.pesos || {};
+    S.puedeAnadir = yo.puedeAnadirProyectos === true;
+    S.tareasDeClaude = yo.tareasDeClaude === true;
+    S.persona = typeof yo.persona === "string" ? yo.persona : "";
+  }
   function recibirYo(yo) {
     S.csrf = yo.csrf;
+    pedirSesion = null;
     guardarYo(yo);
     comprobarVersion(yo, true);
     pintarSinArrancar(yo.sinArrancar);
   }
-  // Tras pintar con lo guardado: la sesión de verdad. Un 401 ya enseñó la entrada; sin conexión, se vuelve a pedir.
+  // Tras pintar con lo guardado: la sesión de verdad. Un 401 ya enseñó la entrada; sin conexión, se vuelve a pedir a los
+  // 10 s o en cuanto algo se quiera enviar.
   function confirmarYo(turno, tarda) {
-    const esta = entrada;
-    esta.then((yo) => { if (turno === turnoSesion) { fallaEntrada(""); recibirYo(yo); } }, (e) => {
-      if (turno === turnoSesion && e.status !== 401) setTimeout(() => { if (turno === turnoSesion && !S.csrf && !entrada) { entrada = api("/api/yo"); confirmarYo(turno, 0); } }, 10000);
-    }).finally(() => { clearTimeout(tarda); if (entrada === esta) entrada = null; });
+    let luego = 0;
+    pedirSesion = () => {
+      if (entrada) return entrada;
+      clearTimeout(luego);
+      const esta = entrada = api("/api/yo").then((yo) => {
+        if (turno !== turnoSesion) return;
+        fallaEntrada("");
+        recibirYo(yo);
+        ajustesDeYo(yo);
+      }).finally(() => { clearTimeout(tarda); if (entrada === esta) entrada = null; });
+      esta.catch((e) => { if (turno === turnoSesion && e.status !== 401) luego = setTimeout(() => { if (turno === turnoSesion && pedirSesion) pedirSesion().catch(() => null); }, 10000); });
+      return esta;
+    };
+    pedirSesion().catch(() => null);
   }
 
   // Pregunta al PC sin copia. Si falla, tarda o trae algo, no está vacía.
@@ -1000,7 +1034,8 @@
   }
   const abrirFeed = () => { if (!S.listo || !window.SBT || SBT.vista() !== "cartas") return; cerrarAvisosFeed(); NOVEDADES.abrir(); ponerTitulo(); };
   let ultimaActividad = 0, revisarLuego = 0;
-  for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "scroll"]) {
+  // `scroll` no vale: también salta cuando la página se mueve sola.
+  for (const ev of ["pointerdown", "pointermove", "touchmove", "keydown", "wheel"]) {
     document.addEventListener(ev, () => {
       if (Date.now() - ultimaActividad < 1000) return;
       ultimaActividad = Date.now();

@@ -475,10 +475,16 @@ class Push:
             return []
         if self._feed_mirado and 0 <= (ahora - self._feed_mirado).total_seconds() < FEED_CADA_S:
             return []
-        if not self.n_suscripciones():
+        moviles = self.n_suscripciones()
+        if not moviles and not feed_visto.leer(store):
             return []
         self._feed_mirado = ahora
         cartas = self.feed(store, ahora)
+        # Lo que ya no está en el Feed deja de estar visto: si vuelve («Más tarde»), avisa y cuenta.
+        # La web no basta: manda lo suyo antes de que el PC sepa que la persona lo aplazó.
+        feed_visto.apuntar(store, [], cartas)
+        if not moviles:
+            return []
         with self._candado:
             estado = self._leer().get("feed")
         if not isinstance(estado, dict):
@@ -565,7 +571,12 @@ class Push:
         if not pendientes or not self.n_suscripciones():
             return []
         avisados: list[str] = []
+        visto = set(feed_visto.leer(store))
+        en_feed: list[str] = []  # sus tarjetas: el aviso se cierra al verlas, como el del Feed
         for clave, aviso in pendientes:
+            if aviso.get("mazo") and aviso["mazo"] in visto:  # ya la tuvo delante
+                hechos.append(clave)
+                continue
             cuenta = self.avisar(self._con_numero(aviso, store, ahora))
             if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
                 self._intentos[clave] = self._intentos.get(clave, 0) + 1
@@ -575,8 +586,13 @@ class Push:
             hechos.append(clave)
             if cuenta["enviados"]:
                 avisados.append(str(aviso.get("title", "")))
+                if aviso.get("mazo"):
+                    en_feed.append(str(aviso["mazo"]))
         with self._candado:
             datos = self._leer()
+            if en_feed and isinstance(datos.get("feed"), dict):
+                previas = datos["feed"].get("avisadas") or []
+                datos["feed"]["avisadas"] = list(dict.fromkeys([*previas, *en_feed]))
             datos["extras"] = hechos[-EXTRAS_GUARDADOS:]
             self._escribir(datos)
         return avisados

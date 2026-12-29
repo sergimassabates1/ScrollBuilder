@@ -5239,6 +5239,7 @@
  "clave válida, pero los {0} modelos probados están desactivados en tu workspace (actívalos en la consola de OpenCode, apartado Models)": "valid key, but the {0} models tested are disabled in your workspace (turn them on in the OpenCode console, under Models)",
  "clave válida, pero sin saldo: los modelos de pago de Zen piden créditos (recarga en la consola de OpenCode); los gratis funcionan sin ellos": "valid key, but no balance: paid Zen models need credits (top up in the OpenCode console); free ones work",
  "clave válida, pero {0} ya alcanzó su límite": "valid key, but {0} already hit its limit",
+ "claves inválidas": "invalid keys",
  "cloudflared no está en marcha": "cloudflared isn't running",
  "codex no contestó a {0}": "codex didn't answer {0}",
  "codex rechazó {0}": "codex rejected {0}",

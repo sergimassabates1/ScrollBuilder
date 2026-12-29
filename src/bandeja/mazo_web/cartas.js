@@ -2373,7 +2373,7 @@
   // aparte: si no llegan, el Feed sigue sin ellas.
   const PIEZAS = ["recordatorios.js", "resultados.js", "regla.js", "editor.js", "vencer.js", "reparto-semanal.js", "rumbo-carta.js", "oportunidades-carta.js", "siguientes-carta.js"];
   let valorado = null;
-  const piezas = arrancado.then(() => BandejaExt.api("/api/mazo/piezas")).then((p) => {
+  const piezas = arrancado.then(() => BandejaExt.api("/api/mazo/piezas", { copia: true })).then((p) => {
     if (!p || !p.activas) return null;
     valorado = new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
     return Promise.all(PIEZAS.map((n) => new Promise((ok) => pedir(n, () => false, ok, ok))));

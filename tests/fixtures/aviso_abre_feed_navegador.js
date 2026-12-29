@@ -2,10 +2,11 @@
 // tarda RED ms. node aviso_abre_feed_navegador.js <playwright> <url> <capturas> <ancho>. Última línea: JSON.
 const [, , PW, URL_, OUT, ANCHO] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas");
 const ancho = +ANCHO, RED = 1500;
 const base = URL_.replace(/\/$/, "");
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const res = { errores: [], red: RED };
+const res = { errores: [], sinCsrf: [], red: RED };
 
 // La señal que se ve: dónde está, si lleva caja y si pisa alguna publicación.
 const mirar = () => {
@@ -22,6 +23,7 @@ const mirar = () => {
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   p.on("pageerror", (e) => res.errores.push(e.message));
+  p.on("response", (r) => { if (r.status() === 403) res.sinCsrf.push(r.url().replace(base, "")); });
   // Sin servicio de push de verdad: la suscripción no contesta nunca, y no puede frenar el Feed.
   // Y sin permiso de avisos, que Chromium sin pantalla no concede: los puestos se apuntan en el navegador.
   await p.addInitScript(() => {
@@ -79,12 +81,30 @@ const mirar = () => {
   res.abiertaAvisos = await avisos();
 
   // La sesión caducó: con la copia pintada, la entrada sale igual y no queda nada de lo de antes.
-  await p.unroute("**/api/**");
+  await quitar(p, "**/api/**");
+
+  // La sesión no llega a la primera (un corte): lo que se envía no sale sin su CSRF, la pide otra vez y llega.
+  let cortes = 0;
+  await p.route("**/api/yo*", (r) => (cortes++ ? r.continue() : r.abort()));
+  await nueva();
+  const enviado = p.waitForResponse((r) => r.url().endsWith("/api/feed/visto") && r.ok());
+  await p.goto(`${base}/?abrir=mazo:`);
+  await post("Nueva 3").waitFor();
+  await p.evaluate(() => BandejaExt.api("/api/feed/visto", { metodo: "POST", cuerpo: { claves: [] } }).catch(() => null));
+  res.trasCorte = await enviado.then(() => true, () => false);
+  await quitar(p, "**/api/yo*");
   await ctx.clearCookies();
   await p.goto(`${base}/?abrir=mazo:`);
   await p.locator("#form-login").waitFor();
   await dormir(500);
   res.caducada = await p.evaluate(() => ({ raiz: document.querySelector("#root").checkVisibility(), yo: localStorage.getItem("sb.yo"), titulo: document.title }));
+  // Al volver a entrar, la señal no se queda puesta.
+  await p.fill("input[name=usuario]", "ana");
+  await p.fill("input[name=password]", "una-contraseña-larga");
+  await p.click("button[type=submit]");
+  await post("Informe").first().waitFor();
+  await dormir(1500);
+  res.trasEntrar = await p.evaluate(mirar);
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.log(JSON.stringify(res)); console.error(e); process.exit(1); });

@@ -66,7 +66,7 @@ const ctx = {
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, __log: [],
   document: {
     querySelector: (s) => nodos[s] || (nodos[s] = el(s)), addEventListener(t, f) { if (t === "visibilitychange") falso.oyentes.push(f); }, createElement: el,
-    createTextNode: (t) => ({ t }), createDocumentFragment: () => el("frag"), head, body: el("body"), documentElement: { dataset: {} },
+    createTextNode: (t) => ({ t }), createDocumentFragment: () => el("frag"), head, body: el("body"), documentElement: { dataset: {}, toggleAttribute() {} },
     hidden: false, activeElement: null, title: "",
   },
   location: { origin: "https://bandeja.test", href: "https://bandeja.test/", hash: "", pathname: "/", search: "" },
@@ -74,7 +74,7 @@ const ctx = {
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   navigator: {}, history: { state: null, pushState() {}, replaceState() {} }, URL, Node: class {}, Event: class {},
   requestAnimationFrame: (f) => f(), IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, Blob: class {},
-  FormData: class {}, EventSource: class {},
+  FormData: class {}, EventSource: class {}, URLSearchParams,
   fetch: async (ruta) => {
     falso.peticiones.push(ruta);
     const cuerpo = ruta === "/api/yo" ? esc.yo : ruta === "/api/scopes" || ruta === "/api/sesiones" ? []
@@ -86,7 +86,7 @@ ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 // Lo que index.html carga antes de app.js y que app.js usa al arrancar.
-for (const f of ["reloj.js", "cola-envio.js", "cache-rapida.js", "suscripciones.js"]) {
+for (const f of ["reloj.js", "cola-envio.js", "cache-rapida.js", "novedades.js", "suscripciones.js"]) {
   vm.runInContext(fs.readFileSync(path.join(path.dirname(src), f), "utf8"), ctx, { filename: f });
 }
 vm.runInContext(fs.readFileSync(src, "utf8"), ctx, { filename: "app.js" });

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
+from bandeja import i18n
 from bandeja.store import Store, VersionConflict
 
 COLECCION, ID = "config", "feed_visto"
@@ -25,9 +26,9 @@ def leer(store: Store) -> list[str]:
 
 def validas(claves: Any) -> list[str]:
     if not isinstance(claves, list) or len(claves) > CLAVES_MAX:
-        raise ValueError("claves inválidas")
+        raise ValueError(i18n.t("claves inválidas"))
     if not all(isinstance(k, str) and 0 < len(k) <= CLAVE_MAX for k in claves):
-        raise ValueError("claves inválidas")
+        raise ValueError(i18n.t("claves inválidas"))
     return claves
 
 

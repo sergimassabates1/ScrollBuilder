@@ -849,8 +849,10 @@ def test_una_pregunta_vista_en_el_feed_cierra_su_aviso_y_no_suena_otra_vez(
 
 def test_la_web_apunta_lo_visto_y_solo_lo_que_hay_en_el_feed(api: Api) -> None:
     cab = api.login()
+    api.push._feed_mirado = AHORA
     r = api.c.post("/api/feed/visto", json={"claves": ["no-existe"]}, headers=cab)
     assert (r.status_code, r.json()) == (200, {"visto": []})
+    assert api.push._feed_mirado is None  # el próximo sondeo cierra ya los avisos
     assert api.c.get("/api/bandeja").json()["feed_visto"] == []
     malas = api.c.post("/api/feed/visto", json={"claves": "x"}, headers=cab)
     assert malas.status_code == 400

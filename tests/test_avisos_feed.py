@@ -247,3 +247,41 @@ def test_lo_que_se_va_del_feed_y_vuelve_es_nuevo_otra_vez(store: Store) -> None:
     assert feed_visto.apuntar(store, ["a", "b", "ajena"], {"a", "b"}) == ["a", "b"]
     assert feed_visto.apuntar(store, [], {"a"}) == ["a"]
     assert feed_visto.leer(store) == ["a"]
+
+
+@pytest.mark.parametrize("con_movil", [True, False])
+def test_lo_aplazado_deja_de_estar_visto_aunque_la_web_no_lo_diga(
+    movil: Movil, store: Store, cartas: dict[str, Carta], con_movil: bool
+) -> None:
+    """La web manda lo visto antes de que el PC sepa del «Más tarde» (espera al «Deshacer»): si solo
+    se limpiara entonces, la pregunta volvería a su hora sin sonar ni contar."""
+    if not con_movil:
+        movil.push.baja("https://web.push.apple.com/a")
+    cartas["c:1"] = Carta("Pregunta")
+    movil.push.revisar(store, MANANA)
+    feed_visto.apuntar(store, ["c:1"], cartas)
+    del cartas["c:1"]
+    movil.push.revisar(store, MANANA + timedelta(minutes=2))
+    assert feed_visto.leer(store) == []
+    cartas["c:1"] = Carta("Pregunta")
+    suena = movil.push.revisar(store, MANANA + timedelta(hours=1))
+    assert suena == (["Tienes 1 cosa nueva en el Feed"] if con_movil else [])
+
+
+def test_un_recordatorio_cuenta_lo_no_visto_y_se_cierra_al_ver_el_feed(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    cartas["r:vista"] = Carta("Ya vista")
+    movil.push.revisar(store, MANANA)
+    feed_visto.apuntar(store, ["r:vista"], cartas)
+    cartas["rec:1"] = Carta("Llamar al gestor")
+    movil.push.extras = lambda _s, _a: [("rec:1@10", {"title": "Llamar", "mazo": "rec:1"})]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=2)) == ["Llamar"]
+    assert movil.avisos[-1]["n"] == 1
+    feed_visto.apuntar(store, ["rec:1"], cartas)
+    movil.push.feed_mirado()
+    movil.push.revisar(store, MANANA + timedelta(minutes=3))
+    assert movil.avisos[-1]["cierra"] == ["rec:1"]
+    # Uno que ya tiene delante no suena.
+    movil.push.extras = lambda _s, _a: [("rec:1@11", {"title": "Otra vez", "mazo": "rec:1"})]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == []

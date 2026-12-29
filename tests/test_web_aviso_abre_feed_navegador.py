@@ -45,7 +45,9 @@ def test_tocar_un_aviso(tmp_path: Path, ancho: int) -> None:
             "aviso_abre_feed_navegador.js", url, carpeta_capturas(tmp_path), extra=[str(ancho)]
         )
 
-    assert res["errores"] == []
+    assert res["errores"] == [] and res["sinCsrf"] == []
+    assert res["trasCorte"] is True
+    assert res["trasEntrar"] is None
     # Con la app cerrada: el Feed sale antes de que el PC conteste a nada.
     assert res["feedMs"] < res["red"] < res["nuevaMs"]
     senal = {"texto": "Actualizando…", "cuantas": 1, "enLaBarra": True, "caja": False}
