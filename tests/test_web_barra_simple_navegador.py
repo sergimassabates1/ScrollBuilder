@@ -44,6 +44,10 @@ def _correr(
     with servidor(tmp, store, runner, registro=registro, cfg=cfg, transcriptor=oido) as url:
         res = guion(guion_, url, carpeta_capturas(tmp), extra=mas or [idioma])
     res["sesiones"] = [d["data"] for d in store.list("sessions")]
+    de = {d["id"]: d["data"]["scope"] for d in store.list("sessions")}
+    res["mensajes"] = [
+        (de.get(r["data"]["session"]), r["data"]["prompt"]) for r in store.list("runs")
+    ]
     return res
 
 

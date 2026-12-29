@@ -4091,7 +4091,7 @@
     // ya lo dice el aria-label del botón.
     const reloj = h("span", { class: "voz-reloj", "aria-hidden": "true", hidden: true });
     const caja = h("div", { class: "voz-caja", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), vozPosible() ? h("div", { class: "voz-ctl" }, reloj, cancelar, btn) : null);
-    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true) };
+    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true), terminado: () => Promise.resolve() };
     if (!vozPosible()) return { ...nada, cortar: () => {}, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
     caja.classList.add("con-voz");
 
@@ -4528,9 +4528,10 @@
           }
           // Sin proveedor elegido (428) o con uno que falla (clave caducada, sin red del servicio…): la
           // tarjeta pregunta con el audio esperando; un error nunca lo borra.
-          // Un cuadro `sinPregunta` (la hoja del micrófono) no enseña proveedores ni modelos: la voz se activa en Ajustes.
-          if (elegir && o && o.sinPregunta) porque = e.status === 428 ? "Para dictar, activa la voz" : "No se pudo transcribir. Tu audio está guardado.";
-          else if (window.SBVOZ && elegir) {
+          // Un cuadro `sinPregunta` (la hoja del micrófono) no enseña proveedores ni modelos, y su fallo lo cuenta él
+          // (`alAcabar`): aquí ni tarjeta ni aviso flotante, que lo taparía.
+          const callado = !!(o && o.sinPregunta);
+          if (window.SBVOZ && elegir && !callado) {
             reloj.textContent = "Esperando tu elección…";
             btn.replaceChildren(iconoVoz("mic")); // sin el círculo de espera: la onda de la tarjeta ya cuenta la espera
             const dur = Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000));
@@ -4541,9 +4542,9 @@
           }
           // Un fallo que no se arregla reintentando: lo dictado queda guardado en el móvil y se ofrece al volver a abrir.
           x.fallo = true;
-          x.motivo = e.status === 524 ? "el PC tardó demasiado en contestar" : porque || e.message;
+          x.motivo = e.status === 524 ? "el PC tardó demasiado en contestar" : callado ? (e.status === 428 ? "falta activar la voz" : "la voz ha fallado") : porque || e.message;
           if (e.status === 524) avisoBreve("El PC tardó demasiado en transcribir: dicta en trozos más cortos.");
-          else if (e.status !== 401) avisoBreve(porque || "No se pudo transcribir.");
+          else if (e.status !== 401 && !callado) avisoBreve(porque || "No se pudo transcribir.");
           await sinIme();
           if (!x.descartar) volcar(x, x.prov, "");
           return;
@@ -4573,8 +4574,10 @@
         paso();
       } catch (_) { /* sin AudioContext: graba igual, sin aro */ }
     }
+    // `o.soloVisible`: este cuadro no abre el micro con la app oculta, llegue por donde llegue la petición.
+    const oculta = () => !!(o && o.soloVisible) && document.visibilityState === "hidden";
     async function empezar() {
-      if (estado !== "reposo") return;
+      if (estado !== "reposo" || oculta()) return;
       ponerEstado("pidiendo"); // antes del await: un doble toque no abre dos micros
       if (cortarElOtro && cortarElOtro !== cortar) cortarElOtro(); // lo dictado allí se queda escrito
       cortarElOtro = cortar;
@@ -4594,23 +4597,25 @@
         avisoBreve(e && e.name === "NotAllowedError" ? "Sin permiso para el micro: actívalo en los ajustes del navegador para esta web." : "No encuentro ningún micro.");
         return;
       }
-      if (yo !== pedido) { soltarPedido(flujo, pre); return; }
+      const noGrabar = () => { ponerEstado("reposo"); dormirLasNotas(); };
+      if (yo !== pedido || oculta()) { soltarPedido(flujo, pre); if (yo === pedido) noGrabar(); return; }
       abriendo = flujo;
       const tipo = tipoAudio();
       let rec;
       try { rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined); }
       catch (_) { for (const t of flujo.getTracks()) t.stop(); if (pre) pre.ctx.close().catch(() => null); ponerEstado("reposo"); dormirLasNotas(); avisoBreve("Este navegador no deja grabar audio."); return; }
       const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
-      let listo;
+      let listo, acabado;
       const x = { rec, flujo, id, trozos: [], t0: Date.now(), tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
         niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", fijas: [], repasos: [], letras: 0, editado: false, componiendo: false,
         listo: new Promise((res) => { listo = res; }), soltar: () => listo(),
+        fin: new Promise((res) => { acabado = res; }), acabado: () => acabado(),
         vivo: { enVuelo: null, roto: false, fallos: 0, hastaOtra: 0, resync: 0, ultimo: 0, enviados: 0, parte: 0, desde: 0, cubierto: 0, gen: 0, idioma: null, hipotesis: [], ultima: null, finalHecha: false, finVisto: -1, metrica: null, ws: null, estEnviado: "", pcm: false, refinar: [], oidoHasta: 0, finVoz: 0 },
         tRec: performance.now(), marcas: [] };
       // El PC carga Whisper mientras hablas. Sin proveedor elegido (428) o con uno de nube no hay texto en vivo:
       // se graba y, al parar, se pregunta o se transcribe de una vez.
       await iniciarPcm(x, pre);
-      if (yo !== pedido) { soltarMicro(x); if (pre) pre.ctx.close().catch(() => null); return; }
+      if (yo !== pedido || oculta()) { soltarMicro(x); if (pre) pre.ctx.close().catch(() => null); if (yo === pedido) { abriendo = null; noGrabar(); } return; }
       abriendo = null;
       abrirContinua(x);
       const deSesion = typeof sesion === "function" ? sesion() : sesion;
@@ -4713,6 +4718,8 @@
       if (!tarde) ponerEstado("reposo");
       if (!(x.enFondo && suelto)) S.dictando = Math.max(0, S.dictando - 1); // el suelto ya se descontó
       soltarPendientes();
+      if (o && o.alAcabar) o.alAcabar({ fallo: !!x.fallo, descartado: !!x.descartar });
+      x.acabado();
       x.soltar();
       // Aunque el texto quede igual, se avisa de que acabó. `detail`: lo dictado (vacío si se descartó o quedó guardado).
       ta.dispatchEvent(new CustomEvent("sb-dictado-fin", { detail: x.descartar || x.fallo ? "" : ta.value.slice(x.ini0, x.r.fin).trim() }));
@@ -4754,6 +4761,8 @@
     return {
       caja, empezar, cortar, soltar,
       activo: () => !!g,
+      // Cuando todo lo dictado esté escrito (o haya fallado). `todo`: también lo que espera a que vuelva el PC.
+      terminado: (todo) => Promise.all(vivas().filter((x) => todo || !x.fallando).map((x) => x.fin)),
       vivo: () => estado !== "reposo" || vivas().length > 0, // también el que ya paró y espera al PC: aún va a escribir en este cuadro
       // Enviar mientras se dicta: para, fija lo que falte y deja el texto listo.
       // Resuelve con false si el texto aún no está en el cuadro (se está esperando al PC): quien envía no debe mandar a medias.

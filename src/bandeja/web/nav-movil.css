@@ -177,6 +177,9 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 .mic-cab{position:sticky;top:-10px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel)}
 .mic-a{font-size:var(--letra-3);font-weight:600;overflow-wrap:anywhere}
 .mic-x{flex:none;width:44px;height:44px;color:var(--muted);font-size:var(--letra-4)}
+/* La tira «Pendiente de enviar» no tapa la hoja (vuelve al cerrarla), ni la línea de estado. */
+.mic-abierto .pend-envio{display:none}
+.mic-con-linea:not(.teclado) .pend-envio{bottom:calc(var(--bbar-h) + var(--mic-l,0px) + 36px)}
 .mic-proys{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
 .mic-proys .chip{flex:none;min-height:44px;cursor:pointer}
 /* El micro, el contador y «Descartar», debajo de lo escrito: nada lo tapa. */
