@@ -12,6 +12,7 @@ crea hasta que él pulse «Crear proyecto» en una tarjeta con los datos exactos
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -218,30 +219,50 @@ def respuesta_por_confirmar(accion: str) -> str:
 # --- la respuesta del usuario a la tarjeta -------------------------------------------------------
 
 
-def accion_de(store: Store, sesion: str, tool_id: str) -> str | None:
-    """La petición que confirma la pregunta `tool_id`, leída de los pasos guardados del run (nunca
-    de lo que mande el navegador); None si esa pregunta no es de un proyecto."""
-    for run in store.query("runs", [("session", "==", sesion)]):
-        for paso in run["data"].get("steps") or []:
-            if not isinstance(paso, dict) or paso.get("id") != tool_id:
-                continue
-            for q in paso.get("pregunta") or []:
-                permiso = q.get("permiso") if isinstance(q, dict) else None
-                if isinstance(permiso, dict) and isinstance(permiso.get("proyecto"), str):
-                    return str(permiso["proyecto"])
+def accion_de(
+    store: Store,
+    sesion: str,
+    tool_id: str,
+    clave: str = "proyecto",
+    en_curso: Sequence[Mapping[str, Any]] = (),
+) -> str | None:
+    """La petición que confirma la pregunta `tool_id`, leída de los pasos del run (nunca de lo que
+    mande el navegador); None si esa pregunta no es de este tipo (`clave`). `en_curso`: las del run
+    que aún no ha acabado (`Runner.preguntas_en_curso`), que no están en el store."""
+    guardados = (
+        paso
+        for run in store.query("runs", [("session", "==", sesion)])
+        for paso in run["data"].get("steps") or []
+    )
+    for paso in itertools.chain(en_curso, guardados):
+        if not isinstance(paso, Mapping) or paso.get("id") != tool_id:
+            continue
+        for q in paso.get("pregunta") or []:
+            permiso = q.get("permiso") if isinstance(q, dict) else None
+            if isinstance(permiso, dict) and isinstance(permiso.get(clave), str):
+                return str(permiso[clave])
     return None
 
 
-def _acepta(respuestas: Sequence[Mapping[str, Any]]) -> bool:
-    """Solo el botón «Crear proyecto», sin nada escrito al lado. En los dos idiomas: la tarjeta
-    pudo salir antes de cambiarlo."""
-    if len(respuestas) != 1 or str(respuestas[0].get("otra") or "").strip():
+def acepta(respuestas: Sequence[Mapping[str, Any]], boton: str) -> bool:
+    """Solo ese botón, sin nada escrito al lado. En los dos idiomas: la tarjeta pudo salir antes
+    de cambiarlo."""
+    if len(respuestas) != 1 or any(
+        str(respuestas[0].get(campo) or "").strip() for campo in ("otra", "nota")
+    ):
         return False
     elegidas = [str(e).strip().casefold() for e in respuestas[0].get("elegidas") or []]
     return elegidas in (
-        [CREAR.casefold()],
-        [(i18n.catalogo().get(CREAR) or CREAR).casefold()],
+        [boton.casefold()],
+        [(i18n.catalogo().get(boton) or boton).casefold()],
     )
+
+
+def dicho(respuestas: Sequence[Mapping[str, Any]]) -> str:
+    """Lo que el usuario escribió en vez de pulsar (o al lado), para que Claude lo lea."""
+    r = respuestas[0] if respuestas else {}
+    libre = str(r.get("otra") or r.get("nota") or "").strip()
+    return " " + i18n.t("El usuario dice: «{0}».").format(libre) if libre else ""
 
 
 def contestar(store: Store, sesion: str, accion: str, respuestas: Sequence[dict[str, Any]]) -> str:
@@ -249,7 +270,7 @@ def contestar(store: Store, sesion: str, accion: str, respuestas: Sequence[dict[
     doc = store.get(COLECCION, accion)
     if doc is None or doc["data"].get("sesion") != sesion:
         doc = None
-    si = _acepta(respuestas) and not str(respuestas[0].get("nota") or "").strip()
+    si = acepta(respuestas, CREAR)
     if doc is not None and doc["data"].get("estado") == POR_CONFIRMAR:
         store.update(
             COLECCION, accion, {"estado": CONFIRMADA if si else DESCARTADA}, doc["version"]
@@ -264,11 +285,7 @@ def contestar(store: Store, sesion: str, accion: str, respuestas: Sequence[dict[
             "El usuario ha pulsado «{0}», pero esa petición ya no está. Llama otra vez a {1} con "
             "los mismos datos."
         ).format(i18n.t(CREAR), NOMBRE_COMPLETO)
-    r = respuestas[0] if respuestas else {}
-    libre = str(r.get("otra") or r.get("nota") or "").strip()
-    return i18n.t("El usuario no ha creado el proyecto.") + (
-        " " + i18n.t("El usuario dice: «{0}».").format(libre) if libre else ""
-    )
+    return i18n.t("El usuario no ha creado el proyecto.") + dicho(respuestas)
 
 
 # --- el lado del servidor MCP --------------------------------------------------------------------
@@ -282,10 +299,21 @@ def _ahora() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def pedir(store: Store, sesion: str, datos: Mapping[str, Any], espera_s: float = ESPERA_S) -> Any:
+def pedir(
+    store: Store,
+    sesion: str,
+    datos: Mapping[str, Any],
+    espera_s: float = ESPERA_S,
+    *,
+    herramienta: str | None = None,  # sin ella, `crear_proyecto`
+    sin_respuesta: str | None = None,
+    tarda: str | None = None,
+) -> Any:
     """Deja la petición y espera a que Scroll Builder la atienda: `(estado, respuesta)`."""
     accion = uuid.uuid4().hex
     peticion = {"sesion": sesion, "datos": dict(datos), "estado": PEDIDA, "at": _ahora()}
+    if herramienta:
+        peticion["herramienta"] = herramienta
     store.set(COLECCION, accion, peticion, None)
     fin = time.monotonic() + espera_s
     while True:
@@ -299,10 +327,12 @@ def pedir(store: Store, sesion: str, datos: Mapping[str, Any], espera_s: float =
     if estado == PEDIDA:  # nadie la ha cogido: que no se cree más tarde, sin nadie mirando
         try:
             store.delete(COLECCION, accion, doc["version"])
-            return FALLIDA, i18n.t("Scroll Builder no responde: no se ha creado nada.")
+            return FALLIDA, sin_respuesta or i18n.t(
+                "Scroll Builder no responde: no se ha creado nada."
+            )
         except VersionConflict:
             pass
-    return EN_MARCHA, i18n.t(
+    return EN_MARCHA, tarda or i18n.t(
         "Está tardando más de lo normal. Puede que el proyecto se acabe de crear en un momento: "
         "dile al usuario que mire su lista de proyectos antes de volver a pedirlo."
     )
