@@ -43,7 +43,9 @@ def sincronizar(store: Store, cfg: Config) -> None:
                 continue
             datos = doc["data"]
             cambios: dict[str, object] = {}
-            if MARCA in datos:
+            if "quitado" in datos and "fuera" in datos:  # vuelve a estar en la config
+                cambios = {"fuera": {DELETE: True}, "quitado": {DELETE: True}}
+            elif MARCA in datos:
                 if datos.get("name") == datos[MARCA] and sc.name != datos[MARCA]:
                     cambios = {"name": sc.name, MARCA: sc.name}
                 if "fuera" in datos:
@@ -56,7 +58,14 @@ def sincronizar(store: Store, cfg: Config) -> None:
                 store.update("scopes", sid, cambios, doc["version"])
     for sid, doc in docs.items():
         datos = doc["data"]
-        if sid in cfg.scopes or MARCA not in datos or datos.get("fuera") is True:
+        if sid in cfg.scopes or datos.get("fuera") is True:
+            continue
+        # Se quitó desde la app y su ficha no se llegó a marcar.
+        if cfg.quitados and sid in cfg.quitados:
+            with contextlib.suppress(VersionConflict):
+                store.update("scopes", sid, {"fuera": True, "quitado": ""}, doc["version"])
+            continue
+        if MARCA not in datos:
             continue
         with contextlib.suppress(VersionConflict):
             if _intacta(datos):
