@@ -60,7 +60,7 @@ FUERZA_PISTAS = 4.0
 # `PASADA_MAX_S`, se oye sin ellos.
 CONTEXTO_S = 6.0
 CONTEXTO_VENTANA_S = 15.0  # con más que esto por oír (vuelve la conexión), no hace falta
-PASADA_MAX_S = 1.0
+PASADA_MAX_S = 0.4  # la web espera otro tanto entre pasadas: cada décima aquí se nota doble
 CADA_S = 0.4  # entre pasadas del texto en vivo: seguidas tendrían el procesador siempre ocupado
 
 

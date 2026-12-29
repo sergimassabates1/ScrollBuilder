@@ -659,3 +659,34 @@ def test_la_entrega_atascada_no_sale_tambien_en_la_limpieza(tmp_path: Path) -> N
     git = {"fase": "ci-roto", "atascada": True}
     _tarea(store, "T-1", "Vieja", updatedAt=_hace(70), createdAt=_hace(90), git=git)
     assert _codigos(store) == {}
+
+
+def test_pedirla_otra_vez_sin_cambios_no_relee_el_tablero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Se pide con cada cambio: releerlo entero ocupaba el servidor y frenaba el dictado."""
+    store = Store(tmp_path / "t.db")
+    _sembrar(store)
+    store.set("sessions", "s1", {"task": "T-1"}, None)
+    store.set("runs", "r1", {"session": "s1", "status": "done", "createdAt": _hace(1)}, None)
+    antes = _codigos(store)
+    leidas: list[str] = []
+    leer = Store._leer
+
+    def espia(self: Store, coll: str, *resto: Any) -> Any:
+        leidas.append(coll)
+        return leer(self, coll, *resto)
+
+    monkeypatch.setattr(Store, "_leer", espia)
+    assert _codigos(store) == antes
+    assert not {"tasks", "sessions"} & set(leidas)
+
+
+def test_trabajando_es_la_del_ultimo_run_vivo(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for n, estados in {"1": ["running"], "2": ["running", "done"], "3": ["done"]}.items():
+        store.set("sessions", f"s{n}", {"task": f"T-{n}"}, None)
+        for i, estado in enumerate(estados):
+            datos = {"session": f"s{n}", "status": estado, "createdAt": _hace(5 - i)}
+            store.set("runs", f"r{n}{i}", datos, None)
+    assert limpieza._trabajando(store) == {"T-1"}
