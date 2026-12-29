@@ -82,6 +82,7 @@ def test_reuniones_apagada_por_la_persona_deja_su_sitio_a_demos(es: dict[str, An
 def test_el_punto_de_proyectos_sale_solo_con_aviso(es: dict[str, Any]) -> None:
     """Si el punto de «Proyectos» sale sin nada parado o no sale cuando lo hay."""
     assert es["punto"] == [False, True]
+    assert es["punto_en_mas"] == [[True, "50%"]]  # sin «Proyectos» en la barra, redondo y en «Más»
 
 
 def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any]) -> None:

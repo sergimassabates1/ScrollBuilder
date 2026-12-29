@@ -367,9 +367,9 @@ function fijadas(rep){if(ESP.activo) return []; /* lo fijado es de la vista habi
   return SBNAV.fijas.lista(EXT_FIJAS,k=>k.startsWith("empresa:")?!!D.scopes[k.slice(8)]:ids.has(k)&&!fuera.has(k));}
 /* Los avisos de las vistas que solo están en «Más»: {suma, puntos, quien}. La Bandeja no cuenta: su número es el del Mazo. */
 function avisosMas(rep,sin){
-  let suma=0,puntos=0;const quien=[];
-  rep.grupos.forEach(g=>g.vistas.forEach(([k,n])=>{if(k==="bandeja"||sin.includes(k))return;const x=datoInsignia(k);if(!x)return;if(x.punto){puntos++;quien.push(n);}else if(num(x.n)>0){suma+=num(x.n);quien.push(n);}}));
-  return {suma,puntos,tit:esc("Avisos en: "+quien.join(", "))};
+  let suma=0,puntos=0,parado=0;const quien=[];
+  rep.grupos.forEach(g=>g.vistas.forEach(([k,n])=>{if(k==="bandeja"||sin.includes(k))return;const x=datoInsignia(k);if(!x)return;if(x.punto){puntos++;if(k===/*id*/"proyectos"||k===/*id*/"objetivos") parado++;quien.push(n);}else if(num(x.n)>0){suma+=num(x.n);quien.push(n);}}));
+  return {suma,puntos,soloParado:puntos>0&&puntos===parado,tit:esc("Avisos en: "+quien.join(", "))};
 }
 function lateralHtml(rep,insignia){
   const fijos=rep.barra.map(b=>b[0]), pins=fijadas(rep), ahora=flota&&flotaDe?flotaDe.clave:claveVista();
@@ -377,7 +377,7 @@ function lateralHtml(rep,insignia){
   const suelta=[...fijos,...pins].includes(ahora)||ahora==="ajustes"||(ahora.startsWith("empresa:")&&!D.scopes[ahora.slice(8)])?[]:[ahora];
   const boton=k=>{const e=k.startsWith("empresa:")?k.slice(8):"",on=k===ahora;
     return `<button class="nav-i ${on?"on":""}" ${e?`data-act="goscope" data-id="${esc(e)}"`:`data-view="${esc(k)}"`} type="button"${on?' aria-current="page"':""} title="${esc(nombreVista(k))}">${e?`<span class="dot" style="background:${scope(e).color}"></span>`:fijos.includes(k)?navIcon(k):iconoMas(k)}<span class="nav-t">${esc(nombreVista(k))}</span>${e?"":insignia(k)}</button>`;};
-  const av=avisosMas(rep,pins), aviso=av.suma?`<span class="cnt warn" title="${av.tit}">${av.suma+av.puntos}</span>`:av.puntos?`<span class="cnt-punto" title="${av.tit}" role="img" aria-label="${av.tit}"></span>`:"";
+  const av=avisosMas(rep,pins), aviso=av.suma?`<span class="cnt warn" title="${av.tit}">${av.suma+av.puntos}</span>`:av.puntos?`<span class="cnt-punto${av.soloParado?" parado":""}" title="${av.tit}" role="img" aria-label="${av.tit}"></span>`:"";
   const otras=[...pins,...suelta];
   return `<nav class="nav">${fijos.map(boton).join("")}</nav>${otras.length?`<nav class="nav nav-fijas" aria-label="Vistas fijadas">${otras.map(boton).join("")}</nav>`:""}
       <nav class="nav"><button class="nav-i nav-mas${flota||masAbierta?" on":""}" data-act="mas" type="button" aria-haspopup="dialog" aria-expanded="${masAbierta}" title="Más vistas (Ctrl K)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${SBNAV.MAS_ICONO}</svg><span class="nav-t">Más</span>${aviso}</button></nav>${ESP.activo?`<nav class="nav nav-volver"><button class="nav-i" data-act="espaciosalir" type="button" title="Volver a Scroll Builder"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${SBNAV.VOLVER}</svg><span class="nav-t">Volver a Scroll Builder</span></button></nav>`:""}`;
@@ -481,7 +481,7 @@ function barraMovil(nb,nch,nvivo,vivoTxt){
   const av=avisosMas(rep,[]), suma=av.suma; /* «Más» avisa si alguna vista de dentro tiene aviso */
   const sinVer=nch&&!rep.barra.some(b=>b[0]==="chat"); /* con Chat en «Más», su aviso va en «Más» */
   const puntos=av.puntos+(sinVer?1:0), tit=sinVer&&!suma&&!av.puntos?esc("Avisos en: Chat"):av.tit;
-  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
+  const masInsignia=suma>0?`<span class="bb-cnt" title="${tit}" role="img" aria-label="${tit}">${suma+puntos}</span>`:puntos?`<span class="cnt-punto${av.soloParado&&!sinVer?" parado":""}" title="${tit}" role="img" aria-label="${tit}"></span>`:"";
   return SBNAV.barraHtml({esc,destinos,mic:hayMic(),masOn:rep.enMas.has(view)||view==="empresa",masAbierta,masInsignia,volver:!!ESP.activo});
 }
 function datoInsignia(k){return EXT_IDS.has(k)&&SBN.insigniaVista?SBN.insigniaVista(k):null;}

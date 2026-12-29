@@ -111,6 +111,15 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.reload();
   await p.waitForSelector('.bbar [data-view="demo"]', { timeout: 10000 });
   out.quitada = await barra();
+
+  /* El punto de «Proyectos», con la barra de siempre: redondo y en «Más», que es donde está. */
+  await p.evaluate(async () => { await window.SBN.api("/api/barra", { metodo: "POST", cuerpo: { simple: false } }); });
+  await p.reload();
+  await p.waitForSelector('.bbar [data-view="chat"]', { timeout: 10000 });
+  await dormir(500);
+  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "objetivos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
+  const forma = (sel) => p.locator(sel).evaluateAll((n) => n.map((x) => [x.classList.contains("parado"), getComputedStyle(x).borderRadius]));
+  out.punto_en_mas = await forma(".bbar .cnt-punto");
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
