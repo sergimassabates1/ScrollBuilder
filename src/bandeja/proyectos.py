@@ -21,6 +21,7 @@ import threading
 import time
 import tomllib
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Set
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -346,6 +347,15 @@ def crear_carpeta(
         raise
 
 
+def madre(cfg: Config) -> str | None:
+    """La carpeta donde el usuario ya tiene sus proyectos (dos o más); si no, la personal."""
+    repos = {s.repo.expanduser().resolve() for s in cfg.scopes.values()}
+    comun = Counter(r.parent for r in repos).most_common(1)
+    if not comun or comun[0][1] < 2 or not comun[0][0].is_relative_to(Path.home().resolve()):
+        return None
+    return str(comun[0][0])
+
+
 def corta(ruta: Path, casa: Path) -> str:
     return f"~/{ruta.relative_to(casa)}" if ruta.is_relative_to(casa) else str(ruta)
 
@@ -618,11 +628,13 @@ def anadir(
     *,
     ocupados: Set[str] = frozenset(),
     antes: Antes | None = None,
+    sid: str | None = None,
 ) -> tuple[str, str]:
     """Añade el proyecto a la config (fichero y memoria) y devuelve `(id, nombre)`.
 
     `cfg` es el objeto que comparten la web, el runner y los permisos: queda disponible sin
-    reiniciar. `ocupados`: ids que tampoco se pueden usar."""
+    reiniciar. `ocupados`: ids que tampoco se pueden usar. `sid`: el id, si el proyecto ya lo tiene
+    (está en el tablero, sin carpeta)."""
     if config_ruta is None:
         raise ValueError(
             i18n.t(
@@ -654,7 +666,7 @@ def anadir(
                 i18n.t("El nombre de la carpeta no es texto válido. Cámbialo y vuelve a probar.")
             ) from None
         try:
-            sid = _guardar(cfg, config_ruta.resolve(), real, limpio, ocupados, antes)
+            sid = _guardar(cfg, config_ruta.resolve(), real, limpio, ocupados, antes, sid)
         except OSError as e:
             raise ValueError(
                 i18n.t("No pude escribir en {0} ({1}). Revisa sus permisos.").format(
@@ -671,6 +683,7 @@ def _guardar(
     nombre: str,
     ocupados: Set[str],
     antes: Antes | None,
+    fijo: str | None = None,
 ) -> str:
     previa: Config | None = None
     datos: dict[str, Any] = {}
@@ -699,7 +712,10 @@ def _guardar(
             i18n.t("Esa carpeta ya está en tu configuración: reinicia Scroll Builder para verla.")
         )
     quitados = set(quitados_de(destino))  # su id guarda sus conversaciones: no se da a otro
-    sid = _slug(nombre, set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS | ocupados | quitados)
+    usados = set(cfg.scopes) | set(en_disco) | IDS_RESERVADOS | quitados
+    if fijo in usados:
+        raise ValueError(i18n.t("Ese proyecto ya tiene su carpeta."))
+    sid = fijo or _slug(nombre, usados | ocupados)
     tabla = tabla_de(datos)
     texto = sin_en_linea(texto, datos, tabla)
     nuevo = con_tabla(texto, tabla, sid, {"repo": str(repo), "name": nombre})

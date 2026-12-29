@@ -130,7 +130,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
     proyectos: [hilo("Tienda", "#2a78d6", 30, 20), hilo("Blog", "#eb6834", 10, 70), hilo("App", "#1baf7a", 0, 0)] } }));
   await p.evaluate(() => window.SBN.refrescarSecciones("directo"));
   await p.waitForSelector('[data-ver="Blog"]');
-  await p.locator(".hilo:not(.dxc) .hilo-mas").click(); // son tres: el tercero, tras «Ver más»
+  await p.locator(".hilo:not(.dxc) .hilo-mas").click(); // son tres: el tercero, tras «Ver los 3 proyectos»
   await p.locator('[data-ver="Tienda"]').click();
   out.partes = { filas: await filas(), cabecera: await p.locator(".hilo:not(.dxc) .hilo-cab h2, .hilo-cols span").allTextContents(), detalle: await p.locator(".hilo-d").textContent(), tope: await p.locator(".hilo-f.tope").count(), punto: await p.locator('[data-punto="App"]').getAttribute("aria-valuetext") };
   await foto("6-partes");

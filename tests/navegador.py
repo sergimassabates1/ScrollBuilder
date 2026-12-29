@@ -203,3 +203,12 @@ def png(ruta: Path, tono: int, w: int = 640, h: int = 400) -> None:
         + trozo(b"IDAT", zlib.compress(filas))
         + trozo(b"IEND", b"")
     )
+
+
+def dar_de_alta(store: Store, ids: list[str], cuando: str) -> None:
+    """Como si esos proyectos se hubieran creado en esa fecha (y no al arrancar el test)."""
+    with store._conn() as con:
+        con.executemany(
+            "INSERT INTO changes (coll, id, at) VALUES ('scopes', ?, ?)",
+            [(sid, cuando) for sid in ids],
+        )

@@ -374,9 +374,9 @@ def test_tareas_y_ficha(entorno: Any) -> None:
 def test_scopes(entorno: Any) -> None:
     c = _cliente(entorno)
     _login(c)
-    assert c.get("/api/scopes").json() == [
-        {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
-    ]
+    (web,) = c.get("/api/scopes").json()
+    assert web.pop("creado")
+    assert web == {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
 
 
 def test_nueva_sesion_lanza_run(entorno: Any) -> None:

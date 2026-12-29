@@ -45,6 +45,7 @@ from bandeja import (
     repetidas,
     resultados,
     rumbo,
+    siguientes_web,
     valoraciones,
     vencimientos,
 )
@@ -92,6 +93,7 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         *parciales.rutas(n),
         *rumbo.rutas(n),
         *oportunidades_web.rutas(n),
+        *siguientes_web.rutas(n),
     ]
 
 
@@ -139,6 +141,7 @@ def extension(cfg: Config) -> Extension:
         cuotas_carta.enganchar,
         rumbo.enganchar,
         oportunidades_web.enganchar,
+        siguientes_web.enganchar,
         vencimientos.enganchar,
     ):
         fabrica = sumar(fabrica)

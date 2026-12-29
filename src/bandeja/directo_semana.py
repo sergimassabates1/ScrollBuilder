@@ -1,8 +1,10 @@
 """La semana de la suscripción por proyecto, en «En directo»: cuánto lleva cada uno y hasta dónde.
 
 - `GET /api/directo/semana`: `{u, techo, at, resetsAt, porHora, proyectos: [{id, name, color, pct,
-  dia, limite, enMarcha}], resto, limitable, quitable}`, todo en % de la semana. `{}` si no hay dato
-  de uso; `{"calculando": true}` mientras se leen las conversaciones por primera vez.
+  dia, limite, enMarcha, sinCarpeta}], resto, limitable, quitable}`, todo en % de la semana. Salen
+  todos los proyectos, también uno recién creado que no ha gastado nada; con `sinCarpeta` no se
+  lanza nada en él, así que su límite aún no frena nada. `{}` si no hay dato de uso;
+  `{"calculando": true}` mientras se leen las conversaciones por primera vez.
 - `PUT /api/directo/semana/{id}` `{limite}`: hasta qué % de la semana puede llegar; `null` lo quita.
 
 El % de cada proyecto es un reparto del uso que da Claude Code en proporción a sus tokens
@@ -75,8 +77,6 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
             limite = float(en_pct[pid]["pct"])
         elif punto and pid in limites:
             limite = max(0.0, pct + (limites[pid] - gastado.get(pid, 0.0)) / punto)
-        if not (pct >= 0.05 or pid in limites or en_marcha.get(pid) or pid in cfg.scopes):
-            continue
         proyectos.append(
             {
                 **p,
@@ -85,7 +85,7 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
                 "limite": None if limite is None else round(limite, 1),
                 "conLimite": pid in limites,
                 "enMarcha": en_marcha.get(pid, 0),
-                "fijo": pid not in cfg.scopes,
+                "sinCarpeta": pid not in cfg.scopes,
             }
         )
     proyectos.sort(key=lambda x: -float(str(x["pct"])))

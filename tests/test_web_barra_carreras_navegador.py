@@ -7,7 +7,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
+from navegador import (
+    RunnerFalso,
+    carpeta_capturas,
+    config,
+    dar_de_alta,
+    guion,
+    requiere_playwright,
+    servidor,
+)
 
 from bandeja.config import Config
 from bandeja.store import Store
@@ -46,6 +54,7 @@ def correr(tmp_path: Path, caso: str) -> dict[str, Any]:
     ruta = tmp_path / "config.toml"
     ruta.write_text("")
     store = Store(tmp_path / "t.db")
+    dar_de_alta(store, list(datos["scopes"]), "2025-01-01T00:00:00Z")
     conversacion(store, 0, 0, "2026-01-03T00:00:00Z")
     conversacion(store, 1, 1, "2026-01-02T00:00:00Z")
     carpeta = carpeta_capturas(tmp_path)
