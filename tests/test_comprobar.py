@@ -230,6 +230,13 @@ def test_un_reinicio_a_medias_no_se_queda_comprobando_para_siempre(cfg: Config) 
             },
             ["pnpm install --frozen-lockfile", "pnpm run build"],
         ),
+        (
+            {
+                "pyproject.toml": '[tool.uv.workspace]\nmembers=["p/*"]\n'
+                '[dependency-groups]\ndev=["pytest"]\n'
+            },
+            ["uv sync --all-packages", "uv run --no-sync pytest -q"],
+        ),
         ({"pyproject.toml": "esto no es toml [", "package.json": "[]"}, []),
         ({"index.html": "<p>hola</p>"}, []),
     ],

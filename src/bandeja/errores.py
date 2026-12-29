@@ -71,6 +71,8 @@ MODULOS = (
     "cli_tablero",
     "codex",
     "codex_adapter",
+    "comprobar",
+    "comprobar_web",
     "concurrencia",
     "config",
     "consumo",

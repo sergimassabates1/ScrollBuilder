@@ -99,7 +99,9 @@ def _python(carpeta: Path) -> list[Paso]:
         if isinstance(dep, str) and (m := _NOMBRE.match(dep))
     }
     congelado = ("--frozen",) if (carpeta / "uv.lock").is_file() else ()
-    pasos = [Paso("preparar", ("uv", "sync", *congelado))]
+    # Un repo con varios paquetes: `uv sync` a secas solo instala el de la raíz
+    todos = ("--all-packages",) if "workspace" in _tabla(herramientas, "uv") else ()
+    pasos = [Paso("preparar", ("uv", "sync", *congelado, *todos))]
     if "ruff" in tiene:
         pasos.append(Paso("estilo", ("uv", "run", "--no-sync", "ruff", "check", ".")))
     if "mypy" in tiene:
