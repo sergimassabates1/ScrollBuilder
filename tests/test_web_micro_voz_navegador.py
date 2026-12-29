@@ -73,14 +73,17 @@ def test_mas_sin_repetidos_con_el_interruptor_a_mano_y_legible(sin: dict[str, An
     assert {k: v for k, v in sin["contraste"].items() if v < 4.5} == {}
 
 
-def test_con_voz_cerrar_acaba_el_dictado_por_cualquier_via(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("tam", "idioma"), [("375x667", "es"), ("390x844", "en")])
+def test_con_voz_cerrar_acaba_el_dictado_por_cualquier_via(
+    tmp_path: Path, tam: str, idioma: str
+) -> None:
     """Si mientras se transcribe la app se queda en el Feed, o se pierde lo dictado."""
     r = _correr(
         tmp_path,
-        "es",
+        idioma,
         "micro_voz_navegador.js",
         oido=OidoLento(),
-        mas=["con", "375x667", "es"],
+        mas=["con", tam, idioma],
     )
     assert r["salidas"] == {"cerrar": True, "escape": True, "directo": True}
     assert r["vivas"] == 0 and "corto" in r["escrito"] and r["errores"] == []
