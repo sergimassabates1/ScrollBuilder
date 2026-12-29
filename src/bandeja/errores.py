@@ -166,6 +166,7 @@ MODULOS = (
     "pesos",
     "piezas",
     "planificador",
+    "plataforma_mcp",
     "plugins",
     "plugins_cli",
     "plugins_ext",

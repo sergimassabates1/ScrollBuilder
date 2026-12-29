@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Scroll Builder se usa hablando, desde cualquier chat.** Pregunta «¿qué tengo en el Feed?», pide que te enseñe una tarjeta (sale en el chat, con «Abrir en el Feed») o que cree una tarea en un proyecto. En un chat sin proyecto que haya leído webs, ficheros o tarjetas, la tarea queda a tu nombre y no empieza sola. No vale en los chats que van con Codex u OpenCode ni con «Solo la carpeta del proyecto».
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
