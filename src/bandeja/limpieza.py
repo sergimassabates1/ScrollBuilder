@@ -563,7 +563,9 @@ def _version_del_tablero(store: Store, ahora: datetime) -> tuple[Any, ...]:
     return (
         ahora.strftime("%Y-%m-%dT%H"),  # las reglas cuentan días
         i18n.idioma(),
-        *(frozenset(store.versiones(c).items()) for c in colecciones),
+        # De los mismos docs con los que se calcula: `versiones` lee lo de ahora y, con una `foto`,
+        # daría por actual lo calculado con lo de antes.
+        *(frozenset((d["id"], d["version"]) for d in store.list(c)) for c in colecciones),
         config,
         frozenset(_trabajando(store)),
     )

@@ -680,6 +680,11 @@ def test_pedirla_otra_vez_sin_cambios_no_relee_el_tablero(
     monkeypatch.setattr(Store, "_leer", espia)
     assert _codigos(store) == antes
     assert not {"tasks", "sessions"} & set(leidas)
+    doc = store.get("tasks", "T-1")
+    assert doc is not None
+    store.update("tasks", "T-1", {"title": "Otra"}, doc["version"])
+    _codigos(store)  # al cambiar una tarea se recalcula, pero solo se relee esa
+    assert not {"tasks", "sessions"} & set(leidas)
 
 
 def test_trabajando_es_la_del_ultimo_run_vivo(tmp_path: Path) -> None:
@@ -690,3 +695,25 @@ def test_trabajando_es_la_del_ultimo_run_vivo(tmp_path: Path) -> None:
             datos = {"session": f"s{n}", "status": estado, "createdAt": _hace(5 - i)}
             store.set("runs", f"r{n}{i}", datos, None)
     assert limpieza._trabajando(store) == {"T-1"}
+
+
+def test_un_cambio_mientras_se_calcula_no_deja_propuestas_viejas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si se quedaran, aceptar una quitaría una tarea que ya no cumple la regla."""
+    store = Store(tmp_path / "t.db")
+    _sembrar(store)
+    original = limpieza._version_del_tablero
+    escrito: list[bool] = []
+
+    def cruzada(s: Store, ahora: datetime) -> Any:
+        if not escrito:
+            escrito.append(True)
+            doc = store.get("tasks", "T-5")
+            assert doc is not None
+            store.update("tasks", "T-5", {"goal": None}, doc["version"])
+        return original(s, ahora)
+
+    monkeypatch.setattr(limpieza, "_version_del_tablero", cruzada)
+    limpieza.propuestas(store, AHORA)  # la lectura que se cruza con la escritura
+    assert "T-5" not in _codigos(store)

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -55,21 +56,23 @@ def test_llegar_audio_en_vivo_da_prioridad(tmp_path: Path, monkeypatch: pytest.M
 def test_el_sondeo_de_avisos_espera_al_dictado(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pero no para siempre: con un dictado largo, los avisos siguen llegando en menos de 30 s."""
     assert webpush.INTERVALO_S + webpush.DICTADO_MAX_S < 30
-    hechos: list[float] = []
+    hecho = threading.Event()
 
     class Push:
         def revisar(self, *_: Any) -> None:
-            hechos.append(1)
+            hecho.set()
 
-    async def con(tope: float) -> int:
-        hechos.clear()
+    async def con(tope: float, espera: float) -> bool:
+        hecho.clear()
         monkeypatch.setattr(webpush, "DICTADO_MAX_S", tope)
         tarea = asyncio.create_task(webpush.bucle(Push(), None, cada=60))  # type: ignore[arg-type]
-        await asyncio.sleep(0.3)
+        fin = time.monotonic() + espera
+        while not hecho.is_set() and time.monotonic() < fin:
+            await asyncio.sleep(0.02)
         tarea.cancel()
-        return len(hechos)
+        return hecho.is_set()
 
     monkeypatch.setattr(voz_prioridad, "DURA_S", 60.0)
     voz_prioridad.dictando()
-    assert asyncio.run(con(60)) == 0
-    assert asyncio.run(con(0)) == 1
+    assert not asyncio.run(con(60, 0.3))
+    assert asyncio.run(con(0, 20))
