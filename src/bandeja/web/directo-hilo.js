@@ -124,7 +124,7 @@
     return h("div", { class: "hilo-d", id },
       ...datos.map((t) => h("span", {}, t)),
       h("span", { class: "hilo-acc" },
-        p.sinCarpeta && root.SBN && root.SBN.sinCarpeta().length ? h("button", { class: "btn sm", type: "button", "data-carpeta": p.id, onclick: () => root.SBN.ponerCarpeta(p.id, recargar) }, "Ponerle carpeta") : null,
+        p.sinCarpeta && root.SBN && root.SBN.sinCarpeta().some((s) => s.id === p.id) ? h("button", { class: "btn sm", type: "button", "data-carpeta": p.id, onclick: () => root.SBN.ponerCarpeta(p.id, () => recargar().then(() => foco(`[data-ver="${CSS.escape(p.id)}"]`))) }, "Ponerle carpeta") : null,
         parado === null ? null : h("button", { class: "btn sm", type: "button", "data-pausar": p.id, onclick: () => mandos.alternar(p.id) }, parado ? "Reanudar" : "Pausar"),
         lim !== null && S.d.quitable && S.d.limitable && !p.fijo ? h("button", { class: "btn sm", type: "button", onclick: () => { S.local[p.id] = null; pintar(); guardar(p.id); } }, "Quitar límite") : null));
   }

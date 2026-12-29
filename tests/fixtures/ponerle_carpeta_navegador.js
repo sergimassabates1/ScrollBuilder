@@ -1,5 +1,6 @@
 // «Ponerle carpeta» desde el detalle de «En directo» y desde Ajustes.
 // Uso: node ponerle_carpeta_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
+const fs = require("fs");
 const { chromium } = require(process.argv[2]);
 const [base, carpeta, ancho] = process.argv.slice(3);
 
@@ -35,6 +36,10 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await crear();
   await boton.waitFor({ state: "detached" });
   out.directo = await boton.count();
+  await p.waitForFunction(() => document.activeElement && document.activeElement.dataset.ver === "club");
+  out.focos = ["club"];
+  await p.locator('[data-ver="viejo"]').first().click();
+  out.cerrado = await p.locator('[data-carpeta="viejo"]').count();
   await foto("3-directo-hecho");
 
   await p.evaluate(() => window.SBT.setView("ajustes"));
@@ -46,8 +51,21 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await crear();
   await otro.waitFor({ state: "detached" });
   out.ajustes = await otro.count();
-  await p.locator('.pp-tab[data-proyecto="coro"]').waitFor();
-  out.pestanas = await p.locator(".pp-tab").count();
+  await p.waitForTimeout(500);
+  out.focos.push(await p.evaluate(() => (document.activeElement === document.body ? "BODY" : "BODY no")));
+  // Con Ajustes ya cargado: llega otro, y se le pone carpeta desde «En directo».
+  const huerto = p.locator('[data-sin-carpeta="huerto"]');
+  fs.writeFileSync(`${carpeta}/llega-ajustes`, "");
+  await huerto.waitFor({ state: "attached" });
+  out.llega = await huerto.count();
+  await p.evaluate(() => window.SBT.setView("directo"));
+  if (await p.locator('.hilo [data-mas][aria-expanded="false"]').count()) await p.locator(".hilo [data-mas]").click();
+  await p.locator('[data-ver="huerto"]').first().click();
+  await p.locator('[data-carpeta="huerto"]').click();
+  await crear();
+  await p.evaluate(() => window.SBT.setView("ajustes"));
+  await huerto.waitFor({ state: "detached" });
+  out.desdeDirecto = await huerto.count();
   await p.locator('.pp-tab[data-proyecto="coro"]').scrollIntoViewIfNeeded();
   await foto("5-ajustes-hecho");
   await b.close();

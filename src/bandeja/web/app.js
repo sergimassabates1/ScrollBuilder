@@ -668,8 +668,10 @@
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
   async function cargarScopes() {
     const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
-    const antes = firma();
+    const quienes = () => JSON.stringify(S.scopes.map((s) => [s.id, !!s.sinCarpeta]).sort());
+    const antes = firma(), estaban = quienes();
     S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    if (quienes() !== estaban) window.dispatchEvent(new Event("sb-proyectos")); // ajustes-proyecto.js
     // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
     if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
   }

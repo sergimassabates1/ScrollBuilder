@@ -95,14 +95,35 @@ def test_boton_en_directo_y_en_ajustes(
     dar_de_alta(store, ["p0"], "2025-01-01T00:00:00Z")
     store.set("scopes", "club", {"name": "Club de Lectura"}, None)
     store.set("scopes", "coro", {"name": "Coro"}, None)
+    store.set("scopes", "viejo", {"name": "Viejo", "cerrada": True}, None)
     ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     semana = {"at": ahora, "windows": {"seven_day": {"utilization": 0.2}}}
     store.set("uso", "claude", semana, None)
     carpeta = carpeta_capturas(tmp_path)
     cfg = Config.model_validate(datos)
-    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg, config_ruta=ruta) as url:
-        res = guion("ponerle_carpeta_navegador.js", url, carpeta, timeout=90, extra=[str(ancho)])
+    senal = carpeta / "llega-ajustes"
+    senal.unlink(missing_ok=True)
+    fin = threading.Event()
+
+    def llega() -> None:
+        while not fin.wait(0.1):
+            if senal.exists():
+                store.set("scopes", "huerto", {"name": "Huerto"}, None)
+                return
+
+    hilo = threading.Thread(target=llega)
+    hilo.start()
+    try:
+        with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg, config_ruta=ruta) as url:
+            res = guion(
+                "ponerle_carpeta_navegador.js", url, carpeta, timeout=90, extra=[str(ancho)]
+            )
+    finally:
+        fin.set()
+        hilo.join(5)
     assert res["errores"] == [] and res["desborda"] is False
     assert res["directo"] == 0 and res["ajustes"] == 0  # hecho, el botón se va
-    assert res["pestanas"] >= 3
+    assert res["cerrado"] == 0  # a uno cerrado no se le ofrece
+    assert res["focos"] == ["club", "BODY no"]  # el foco no se pierde al terminar
+    assert res["llega"] == 1 and res["desdeDirecto"] == 0  # Ajustes, al día sin recargar
     assert {"club", "coro"} <= set(cfg.scopes)  # el mismo id: sus tareas y su límite siguen
