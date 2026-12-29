@@ -28,7 +28,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const enviar = async (texto) => { await p.fill(".pn-texto", texto); await p.click(".pn-enviar"); };
   const boton = (sel, t) => p.locator(sel, { hasText: t });
 
-  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  // Solo en la página: el marco aislado de la web no tiene almacenamiento.
+  await p.addInitScript(() => { if (window === top) localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
