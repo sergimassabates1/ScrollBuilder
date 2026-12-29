@@ -1274,6 +1274,7 @@ function setView(v,o){
 }
 /* Abre la pregunta de una tarea donde se contesta: su publicación en el Feed o, sin él, su tarjeta en la Bandeja. */
 function irAPregunta(id){
+  if(window.SBCARTAS&&window.SBCARTAS.despejar) window.SBCARTAS.despejar();
   SBN.enfocarTarjeta(id); setView("bandeja"); if(view!=="cartas") return;
   const abre=n=>{if(!(window.SBCARTAS&&window.SBCARTAS.ver(id))&&n<10&&view==="cartas") setTimeout(()=>abre(n+1),400);}; setTimeout(()=>abre(0),150);
 }

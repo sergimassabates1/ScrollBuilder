@@ -44,6 +44,21 @@ const res = { errores: [] };
   res.habiaMazo = await p.locator(".cj-juego").count();
   await avisar({ mazo: claves[3] });
   res.sobreMazo = await mirar(claves[3]);
+  // una carta abierta sobre el chat y un aviso de varias cosas: se ve el Feed, y «atrás» sigue cerrando la siguiente carta
+  await p.evaluate(() => window.SBT.setView("chat"));
+  await p.evaluate((k) => window.SBCARTAS.abrir(k), claves[0]);
+  await avisar({ mazo: "" });
+  await p.waitForTimeout(600);
+  res.varias = await p.evaluate(() => [window.SBT.vista(), !!document.querySelector(".cj-juego")]);
+  await p.goBack();
+  await p.waitForTimeout(400);
+  await p.evaluate((k) => window.SBCARTAS.abrir(k), claves[0]);
+  res.otraCarta = await p.locator(".cj-juego").count();
+  await p.goBack();
+  await p.waitForTimeout(400);
+  res.trasAtras = await p.locator(".cj-juego").count();
+  await avisar({ mazo: claves[3] });
+  await p.waitForTimeout(600);
   // al bajar o subir después, el sitio es de quien lo mueve
   await avisar({ mazo: claves[3] });
   await p.waitForTimeout(300);

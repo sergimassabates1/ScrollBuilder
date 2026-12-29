@@ -1097,6 +1097,7 @@
   // `mazo`: la clave de la tarjeta que abre el aviso en la Bandeja alternativa, o "" si eran varias.
   // `vista`: el id de una vista de extensión (su `alAbrir("aviso")` corre antes de abrirla).
   function abrirDeAviso(sesion, tarea, mazo, vista) {
+    if (window.SBCARTAS && window.SBCARTAS.despejar) window.SBCARTAS.despejar();
     if (typeof vista === "string" && EXT.alias.has(vista)) { const vieja = vista; vista = EXT.alias.get(vista); if (EXT.registro.get(vista)?.alAbrir) { try { EXT.registro.get(vista).alAbrir("alias", vieja); } catch (e) { console.error("bandeja: alAbrir", vista, e); } } }
     if (typeof vista === "string" && vista && EXT.registro.has(vista) && window.SBT) {
       const d = EXT.registro.get(vista);

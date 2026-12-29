@@ -34,4 +34,6 @@ def test_el_aviso_abre_el_feed_en_su_publicacion(tmp_path: Path) -> None:
     assert res["porTarea"] == en_su_sitio
     assert res["habiaMazo"] == 1
     assert res["sobreMazo"] == en_su_sitio
+    assert res["varias"] == ["cartas", False]
+    assert [res["otraCarta"], res["trasAtras"]] == [1, 0]
     assert res["arriba"] == 0
