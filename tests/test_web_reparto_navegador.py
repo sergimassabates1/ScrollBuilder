@@ -68,7 +68,7 @@ def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -
             timeout=150,
             extra=[idioma],
         )
-    assert res == {"errores": [], "desborda": False, "estado": 200}
+    assert res == {"errores": [], "desborda": False, "estado": 200, "foco": "like"}
     assert cuotas.vigente(store) == {"web": 0.5, "blog": 0.3, "app": 0.2}
     assert [d["data"]["voto"] for d in store.list("valoraciones")] == ["like"]
 

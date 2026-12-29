@@ -971,7 +971,7 @@
     // La línea de «vence sola» de cada pregunta.
     const venceDe = (c, p) => P.lineaVence((c.dato || {}).vence, p);
     const lineaDom = (c, p) => (venceDe(c, p) ? h("p", { class: "cj-vence" }, venceDe(c, p)) : null);
-    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => venceDe(c, p))]);
+    const firmaCarta = (c) => JSON.stringify([!!VALORACION, c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => venceDe(c, p))]);
     function posicion() {
       const J = E.juego;
       J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
@@ -1571,7 +1571,7 @@
     // El pie de `ui.pulgares`: un comentario escrito necesita su pulgar para guardarse, y los dos salen antes que la respuesta.
     function faltaVoto(J, c) {
       if (!conPulgares(c)) return false;
-      const st = estadoDe(J, c), falta = VALORACION.escrito(st) ? VALORACION.falta(st) : "";
+      const st = estadoDe(J, c), falta = VALORACION.escrito && VALORACION.falta && VALORACION.escrito(st) ? VALORACION.falta(st) : "";
       if (falta) avisoBreve(J, falta);
       return !!falta;
     }
@@ -2220,7 +2220,7 @@
     const API_EXT = {
       P, Z, ctx, tipoMazo: TIPO_MAZO,
       tipo(def) { P.registrarTipo(def); if (def.ui) UI[def.id] = def.ui; if (hayDatos()) pintarVista(true); },
-      valoracion(v) { VALORACION = v; },
+      valoracion(v) { VALORACION = v; if (hayDatos()) pintarVista(true); }, // si llega tarde (red lenta), las cartas ya puestas reciben su pie
       usuario(nombre) { USUARIO = String(nombre); },
       accionDe: (J, c, r) => accionDe(J, c, r, ""),
       gancho(nombre, fn) { GANCHOS[nombre] = fn; if (hayDatos()) pintarVista(true); },

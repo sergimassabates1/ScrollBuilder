@@ -121,14 +121,20 @@
       const si = boton("like", "cj-r val-feed"), no = boton(/*id*/"dislike", "cj-r val-feed");
       si.setAttribute("aria-pressed", String(st.nota === 5));
       no.setAttribute("aria-pressed", String(st.nota === 1));
+      const poner = (nota, voto) => { // repinta los botones: el foco del teclado sigue en el pulgar
+        const foco = document.activeElement === (voto === "like" ? si : no);
+        st.nota = st.nota === nota ? 0 : nota;
+        v.repintarResp();
+        const b = foco && v.el && v.el.querySelector(`.val-feed[data-voto="${voto}"]`);
+        if (b) b.focus({ preventScroll: true });
+      };
       si.addEventListener("click", () => {
-        if (!alGustar) { st.nota = st.nota === 5 ? 0 : 5; v.repintarResp(); return; }
-        if (st.nota === 5) { st.nota = 0; v.repintarResp(); return; }
+        if (!alGustar || st.nota === 5) { poner(5, "like"); return; }
         if (ctx.faltaDictado(J, c)) return;
         st.nota = 5;
         alGustar(si);
       });
-      no.addEventListener("click", () => { st.nota = st.nota === 1 ? 0 : 1; v.repintarResp(); });
+      no.addEventListener("click", () => poner(1, /*id*/"dislike"));
       return h("div", { class: "val-fila", role: "group", "aria-label": "Valorar" }, si, no);
     },
     dom(ctx, J, c, st, v, rs) {
@@ -151,7 +157,7 @@
       const voto = st.nota === 5 ? "like" : st.nota === 1 ? /*id*/"dislike" : null;
       const comentario = voto ? String(st.comentario || "").trim() : "";
       return enviar({ que, voto, comentario, titulo: titulo(c.titulo), clase: c.fuente === "visual" ? "imagen" : c.tipo === "demostracion" ? "aviso" : c.tipo, proyecto: c.scope }, seguir)
-        .then(() => apuntar(que, voto, comentario));
+        .then(() => { st.habia = !!voto; apuntar(que, voto, comentario); }); // si la carta vuelve («Deshacer»), quitarlo también se guarda
     },
   };
 
