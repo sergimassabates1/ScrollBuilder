@@ -1,5 +1,7 @@
 """Las rutas de Ajustes de las tareas automáticas: leer, guardar, 409 y con otro lanzador."""
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_automaticas import Mundo, Runner
 
+from bandeja import automaticas
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -241,6 +244,30 @@ def test_encender_desde_en_directo_guarda_todo_o_nada(tmp_path: Path) -> None:
     assert d["proyectos"][0]["activo"]
     assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (7, 7)
     assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
+
+
+def test_si_falla_la_segunda_escritura_no_se_guarda_nada(tmp_path: Path) -> None:
+    """Sin una sola transacción quedaría puesto cuántas van a la vez y las tareas sin encender."""
+    c, csrf = _cliente(tmp_path)
+    c.put("/api/automaticas/concurrencia", json={"max": 9}, headers=csrf)
+    store = Store(tmp_path / "t.db")
+    with closing(sqlite3.connect(tmp_path / "t.db")) as con, con:
+        con.execute(
+            "CREATE TRIGGER rota BEFORE INSERT ON docs WHEN NEW.id = 'automaticas' "
+            "BEGIN SELECT RAISE(ABORT, 'disco roto'); END"
+        )
+    antes = store.get("config", "concurrencia")
+    with pytest.raises(sqlite3.IntegrityError):
+        automaticas.encender(
+            store,
+            proyectos=["web"],
+            maximo=7,
+            max_visto=9,
+            if_version=0,
+            conocidos={"web": None},
+            ahora=datetime.now(UTC),
+        )
+    assert store.get("config", "concurrencia") == antes
 
 
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
