@@ -35,7 +35,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
+from bandeja import bienvenida, i18n, objetivos, objetivos_foto, objetivos_momento, objetivos_vista
 from bandeja.bandeja import MAZO
 from bandeja.extensiones import Extension, Nucleo, Vista
 from bandeja.store import Store
@@ -120,6 +120,8 @@ def rutas(n: Nucleo) -> Sequence[BaseRoute]:
         def calcular() -> Response:  # en otro hilo: mientras, el servidor sigue contestando
             foto = n.store.foto()
             datos = objetivos_vista.como_van(foto, nombres, ahora(), aparta=aun_no_activo(n.cfg))
+            for p in datos["proyectos"]:
+                p["logo"] = bienvenida.url_logo_aceptado(n.store, n.cfg, p["id"])
             return JSONResponse({**datos, "editable": propia})
 
         return await asyncio.to_thread(calcular)
