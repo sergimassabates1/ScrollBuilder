@@ -53,7 +53,7 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path, barra: st
     assert valoracion["data"]["comentario"] == "Falta el menú"
 
 
-@pytest.mark.parametrize("preguntas", [1, 2])  # dos: la carta agrupada, una línea por pregunta
+@pytest.mark.parametrize("preguntas", [1, 2])  # dos: dos publicaciones, cada una con su línea
 def test_la_carta_que_vence_dice_que_saldra_sin_desplegarla(tmp_path: Path, preguntas: int) -> None:
     store = Store(tmp_path / "t.db")
     at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -79,7 +79,9 @@ def test_la_carta_que_vence_dice_que_saldra_sin_desplegarla(tmp_path: Path, preg
         res = guion("feed_vence_navegador.js", url, carpeta_capturas(tmp_path))
 
     assert res["errores"] == []
-    for (carta,) in res["vistas"]:
-        assert carta["lineas"] == ["Si no contestas, mañana sale «Azul»"] * preguntas
+    for cartas in res["vistas"]:
+        assert len(cartas) == preguntas
+    for carta in (c for cartas in res["vistas"] for c in cartas):
+        assert carta["lineas"] == ["Si no contestas, mañana sale «Azul»"]
         assert carta["encima"] and not carta["repetida"]
         assert carta["alto"] <= 0.9 * carta["pantalla"]

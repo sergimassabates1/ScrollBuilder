@@ -41,6 +41,7 @@ TRADUCIDAS = {
     "web/carriles.js": 0,
     "web/primer-herramientas.js": 0,
     "web/bienvenida.js": 0,
+    "web/proyecto-nuevo.js": 0,
     "web/preguntas.js": 3,
     "web/tablero.js": 14,
     "mazo_web/cartas.js": 0,

@@ -627,6 +627,7 @@
     });
     if (S.boot) await S.boot();
     S.listo = true;
+    if (window.SBPN) SBPN.reanudar(); // crear un proyecto a medias (proyecto-nuevo.js)
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
     // aún no refrescaba el título: sin esto quedaba con la cuenta vieja hasta el siguiente repintado. `data-sb-listo` marca que la
     // Bandeja terminó de cargar (los tests de navegador esperan a esta señal, no a que pase un rato).
@@ -826,7 +827,8 @@
     const cols = new Set(lista.map(([c]) => c));
     // También las sesiones: la pregunta con botones pendiente se apunta en la suya.
     // Y la configuración: las extensiones pueden añadir a la Bandeja lo que esperan del usuario.
-    if (cols.has("tasks") || cols.has("runs") || cols.has("sessions") || cols.has("config")) {
+    // Y lo contestado a medias en otro dispositivo: esas preguntas ya no se enseñan.
+    if (["tasks", "runs", "sessions", "config", "respuestas_parciales"].some((c) => cols.has(c))) {
       cargarBandeja().then((cambio) => { if (cambio) repintarTablero(); }).catch(() => null);
     }
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
@@ -1533,6 +1535,7 @@
     // sola al volver, sin un 409 «ya tiene respuesta» (lleva su `cid`). `r` es null si quedó guardada.
     const r = await enviarSeguro({ ruta: `/api/sesiones/${encodeURIComponent(sid)}/mensajes`, cuerpo: { texto, respondeA: tool, respuestas, ...(ids.length ? { adjuntos: ids } : {}) }, texto, sesion: sid, seguir });
     for (const t of varias ? tool : [tool]) S.chat.respuestas.set(t, { texto, respuestas });
+    if (r && r.proyectos) window.SBN.proyectosCambiados(); // se quitó o recuperó uno desde su tarjeta
     if (r && S.chat.sesion === sid) {
       if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: r.run.data.adjuntos || [], respondeA: primera, ...(varias ? { tambienRespondeA: tool.slice(1) } : {}), respuestas, inyectado: !!r.run.data.inyectado });
       escuchar(sid);
@@ -2678,8 +2681,8 @@
   }
 
   const anadirCarpeta = () => dialogoProyecto({ alConversar: elegirProyecto });
-  // Lo que hace «+». Cuando exista la pantalla de crear un proyecto hablando, se abre desde aquí.
-  const nuevoProyecto = () => anadirCarpeta();
+  // Lo que hace «+»: crear un proyecto hablando. Si esa pantalla no cargó, el diálogo de siempre.
+  const nuevoProyecto = () => (window.SBPN ? window.SBPN.abrir() : anadirCarpeta());
 
   // En una conversación nueva cambia su proyecto; en una empezada (que no cambia de carpeta) abre otra en el elegido.
   function elegirProyecto(id) {
@@ -4862,8 +4865,10 @@
     // `guardado`: viene del historial, no del directo (lo que ya estaba no emerge).
     herramienta(ev, guardado) {
       this.bloque = null; // el texto siguiente va en un bloque nuevo, debajo de la herramienta
-      const creaProyecto = ev.name === /*id*/"mcp__bandeja__crear_proyecto"; // su tarjeta llega con el resultado
-      if (ev.pregunta && window.SBP && !creaProyecto) { this.pregunta(ev); return; }
+      const crea = ev.name === /*id*/"mcp__bandeja__crear_proyecto";
+      // La tarjeta de `crear_proyecto` y la de `quitar_proyecto` llegan con el resultado
+      const deProyecto = crea || ev.name === /*id*/"mcp__bandeja__quitar_proyecto";
+      if (ev.pregunta && window.SBP && !deProyecto) { this.pregunta(ev); return; }
       if (ev.visual && window.SBV) { this.visual(ev, guardado); return; }
       if (ev.visuales && window.SBV) { this.imagenes(ev, guardado); return; }
       if (ev.agent || ev.name === "Agent" || ev.name === "Task") { this.agente(ev); return; }
@@ -4887,14 +4892,14 @@
       const padre = ev.parent && this.herramientas.get(ev.parent);
       (padre ? padre.hijos : this.pasos).append(fila);
       if (padre && padre.agente) padre.pasosAg.hidden = false;
-      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos, creaProyecto: creaProyecto && ev.name });
+      if (ev.id) this.herramientas.set(ev.id, { fila, cuerpo, estado, hijos, deProyecto: deProyecto && ev.name });
       this.cuenta.set(ev.name || "?", (this.cuenta.get(ev.name || "?") || 0) + 1);
       this.compacto.textContent = resumenHerramientas(this.cuenta, this.errores);
       this.compacto.hidden = false;
-      if (creaProyecto && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
+      if (crea && ev.summary && !guardado) this.trabajando(`Creando «${ev.summary}»…`); // clonar un repo tarda
       abajo(false);
     }
-    // `mcp__bandeja__crear_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
+    // `crear_proyecto` y `quitar_proyecto`: su fila deja el sitio al proyecto creado o a la pregunta que lo confirma.
     proyecto(ev, t) {
       t.fila.remove();
       const quedan = this.cuenta.get(ev.name) - 1;
@@ -5035,8 +5040,8 @@
     resultado(ev) {
       const t = this.herramientas.get(ev.id);
       if (!t) return;
-      if (t.creaProyecto && !this.acabado) this.trabajando();
-      if (t.creaProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.creaProyecto }, t); return; }
+      if (t.deProyecto && !this.acabado) this.trabajando();
+      if (t.deProyecto && (ev.proyecto || ev.pregunta) && window.SBP) { this.proyecto({ ...ev, name: t.deProyecto }, t); return; }
       if (t.visual) {
         if (ev.visual && !ev.isError) t.visual.listo(ev.visual);
         else t.visual.fallo(ev.isError && ev.output ? ev.output : "No se pudo mostrar.");
@@ -5646,8 +5651,18 @@
     irA: (vista) => { if (!window.SBT) return; if (vista === "chat") alPulsarChat(); SBT.setView(vista); },
   };
 
+  // El que se crea hablando (proyecto-nuevo.js): aparece en la app y se abre una conversación en él.
+  async function proyectoCreado(id, name) {
+    await cargarScopes().catch(() => null);
+    if (!S.scopes.some((s) => s.id === id)) S.scopes = [...S.scopes, { id, name, pendientes: 0, modelo: "" }];
+    pintarListaSesiones();
+    repintarTablero();
+    llevarAlBorradorNuevo(S.chat.sesion); // lo que se estaba escribiendo se va con la persona
+    conversarEn(id);
+  }
+
   window.SBN = {
-    campoFecha,
+    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
@@ -5656,6 +5671,8 @@
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
+    // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
+    proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),
     nombreScope, hayVista: (id) => EXT.registro.has(id), // bienvenida.js: sus posts del Feed
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable
     // La vista que recoge a una antigua (o la misma si no hay alias) y si hubo cambio.
