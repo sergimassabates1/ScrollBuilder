@@ -1,0 +1,52 @@
+// Un proyecto que llega al tablero con la página abierta: sale en la barra, se le pone carpeta y se conversa.
+// Uso: node proyecto_sin_carpeta_navegador.js <ruta de playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
+const fs = require("fs");
+const { chromium } = require(process.argv[2]);
+const [base, carpeta, ancho] = process.argv.slice(3);
+
+(async () => {
+  const b = await chromium.launch();
+  const movil = Number(ancho) < 761;
+  const p = await (await b.newContext({ viewport: { width: Number(ancho), height: movil ? 667 : 800 }, hasTouch: movil, isMobile: movil, reducedMotion: "reduce" })).newPage();
+  p.setDefaultTimeout(20000);
+  const out = { errores: [] };
+  p.on("pageerror", (e) => out.errores.push(e.message));
+  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  await p.goto(base);
+  await p.fill('input[name="usuario"]', "ana");
+  await p.fill('input[name="password"]', "una-contraseña-larga");
+  await p.click("#form-login button[type=submit]");
+  await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
+  await p.evaluate(() => window.SBT.setView("chat"));
+  await p.locator(".c-lista-cab .btn.pri").click();
+  await p.locator(".c-empresas .chip").first().waitFor();
+  const barra = () => p.locator(".c-empresas .chip[aria-pressed]").allTextContents();
+  const elegido = () => p.locator('.c-empresas .chip[aria-pressed="true"]').allTextContents();
+  const foto = (n) => p.screenshot({ path: `${carpeta}/sin-carpeta-${ancho}-${n}.png` });
+  out.antes = await barra();
+  await p.fill(".c-componer textarea", "lo que iba a pedir");
+  fs.writeFileSync(`${carpeta}/llega`, "");
+  const nuevo = p.locator(".c-proy-tira .chip", { hasText: "Club de Lectura" });
+  await nuevo.waitFor();
+  out.despues = await barra();
+  await foto("1-barra");
+  await nuevo.click();
+  const dlg = p.locator(".proy-dlg");
+  await dlg.locator(".proy-lista li").first().waitFor();
+  out.titulo = await dlg.locator("h2").innerText();
+  out.primera = await dlg.locator(".proy-lista li").first().innerText();
+  await foto("2-carpeta");
+  await dlg.locator('button[aria-label="Cerrar"]').click();
+  out.trasCerrar = await elegido();
+  await nuevo.click();
+  await dlg.locator(".btn.pri").first().click();
+  await dlg.waitFor({ state: "detached" });
+  out.elegido = await elegido();
+  out.texto = await p.locator(".c-componer textarea").inputValue();
+  await foto("3-listo");
+  const sale = p.waitForRequest((r) => r.method() === "POST" && /\/api\/sesiones$/.test(r.url()));
+  await p.click(".c-componer .c-enviar");
+  out.envio = (await sale).postDataJSON().scope;
+  await b.close();
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });

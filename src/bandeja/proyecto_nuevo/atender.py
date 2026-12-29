@@ -13,7 +13,6 @@ import contextlib
 import logging
 import shutil
 import time
-from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -70,15 +69,6 @@ def clonar(repo: str, destino: Path) -> None:
 
 def _hace(segundos: float) -> str:
     return (datetime.now(UTC) - timedelta(seconds=segundos)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def madre(cfg: Config) -> str | None:
-    """La carpeta donde el usuario ya tiene sus proyectos (dos o más); si no, la personal."""
-    repos = {s.repo.expanduser().resolve() for s in cfg.scopes.values()}
-    comun = Counter(r.parent for r in repos).most_common(1)
-    if not comun or comun[0][1] < 2 or not comun[0][0].is_relative_to(Path.home().resolve()):
-        return None
-    return str(comun[0][0])
 
 
 class Creador:
@@ -335,7 +325,7 @@ class Creador:
                 )
             )
         cuerpo = {"nombre": nombre, "tipo": datos["tipo"], "idea": datos.get("idea")}
-        donde = madre(self.cfg)
+        donde = proyectos.madre(self.cfg)
         repo = datos.get("repo")
         if not repo:
             cuerpo |= {"origen": "cero", "madre": donde}
