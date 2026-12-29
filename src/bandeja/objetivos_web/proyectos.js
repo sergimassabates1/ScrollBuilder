@@ -65,10 +65,13 @@ function editor(p) {
       h("button", { class: "btn pri", type: "submit", "data-foco": `${p.id}:guardar` }, "Guardar"),
       boton("btn", "Cancelar", () => cerrar(p.id), { "data-foco": `${p.id}:cancelar` })));
 }
+// El foco vuelve a «Cambiar» solo si seguía en ese editor: quien ya escribe en otro no se mueve.
 function cerrar(id) {
+  const activo = document.activeElement;
+  const enEl = !!(activo && activo.closest(".pr-editar") && activo.dataset.foco.startsWith(`${id}:`));
   delete P.borradores[id];
   pintar(true);
-  enfocar(`${id}:cambiar`);
+  if (enEl) enfocar(`${id}:cambiar`);
 }
 function editar(p) {
   const o = p.objetivo;

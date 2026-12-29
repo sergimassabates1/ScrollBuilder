@@ -217,3 +217,23 @@ def test_cada_pregunta_dice_donde_se_contesta(tmp_path: Path) -> None:
         "lista": ("tarea", False),
         "fallida": ("tarea", False),
     }
+
+
+def test_reactivarlo_hoy_vuelve_a_contar(tmp_path: Path) -> None:
+    """Si manda lo último terminado aunque sea viejo, un objetivo aceptado o reactivado hoy nace
+    «Parado»."""
+    store = Store(tmp_path / "t.db")
+    _cambiar(store, 30, scope="web", title="Vender", horizon="mes", status="activo")
+    _tarea(store, "Vieja", "web", "done", doneAt=_hace(20))
+    assert _estado(store)["estado"] == "parado"
+    _cambiar(store, 0, status="abandonado")
+    _cambiar(store, 0, status="activo")
+    assert _estado(store)["estado"] == "avanza"
+
+
+def test_escribir_el_estado_por_primera_vez_no_es_activarlo(tmp_path: Path) -> None:
+    """Si `None → activo` cuenta como activación, un objetivo de siempre parece puesto hoy."""
+    store = Store(tmp_path / "t.db")
+    store.set("goals", "g-web", {"scope": "web", "title": "Vender", "horizon": "mes"}, None)
+    _cambiar(store, 0, status="activo")
+    assert _estado(store)["estado"] is None

@@ -10,8 +10,8 @@ El orden lo calcula el servidor (`objetivos_arbol`): la vista no recalcula prior
 - `como_van` (`GET /api/proyectos-estado`): cada proyecto con su objetivo en grande, sus pasos y
   si avanza o está parado, para la vista «Proyectos», «Tus proyectos» y la barra (`hayParados`).
   Con algo en marcha, «avanza». Sin nada en marcha, «parado» si algo espera una respuesta, o si han
-  pasado más de 7 días desde lo último terminado de su objetivo (sin nada terminado, desde que se
-  puso activo). Sin objetivo, o sin saber desde cuándo y sin nada hecho, no hay estado.
+  pasado más de 7 días desde lo último terminado de su objetivo y desde que se puso activo (lo
+  que sea más reciente). Sin objetivo, o sin saber desde cuándo y sin nada hecho, no hay estado.
 """
 
 from __future__ import annotations
@@ -185,7 +185,8 @@ LISTA_MAX = 10
 # El objetivo que se enseña en grande: el del mes; sin él, el destino, la semana o el día.
 PREFERENCIA = ("mes", "destino", "semana", "dia")
 ORDEN_RESUMEN = {"parado": 0, None: 1, "avanza": 2}  # lo que pide algo a la persona, delante
-ACTIVADO = re.compile(r"status: [^;]*→ 'activo'")  # así lo apunta `objetivos_cambiar` en el log
+# Así apunta `objetivos_cambiar` una activación. Desde `None` no lo es: sin estado ya estaba activo.
+ACTIVADO = re.compile(r"status: '[a-z]+' → 'activo'")
 
 
 def _cuando(valor: Any) -> datetime | None:
@@ -367,8 +368,9 @@ def como_van(
                 else None,
             }
             suyos = {gid, *arbol.descendientes(gid)}
-            desde = next((c for c, t in hechas if t.get("goal") in suyos), None)
-            desde = desde or _activo_desde(g)
+            ultima = next((c for c, t in hechas if t.get("goal") in suyos), None)
+            # La más reciente de las dos: reactivarlo hoy también vuelve a contar.
+            desde = max((c for c in (ultima, _activo_desde(g)) if c), default=None)
             if ahora_en:
                 como = "avanza"
             elif le_esperan:

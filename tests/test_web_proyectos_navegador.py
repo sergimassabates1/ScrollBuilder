@@ -151,6 +151,7 @@ def test_foco_borradores_y_lo_que_espera(tmp_path: Path) -> None:
     assert res["barra"] == [0, 50]
     assert res["foco_tras_cambio"] == "p1:cambiar"
     assert res["foco_tras_cancelar"] == "p1:cambiar"
+    assert res["foco_en_otro"] == "p2:texto" and res["foco_tras_guardar"] == "p2:cambiar"
     assert res["borrador"] == ["A medio escribir", "A medio escribir"]
     assert res["largo"][0] > 120 and res["largo"][1] == "2030-05-20"
     assert "Q-1" in res["ficha"]

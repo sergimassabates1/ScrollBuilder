@@ -2,6 +2,7 @@
 // node proyectos_foco_navegador.js <playwright> <url> <capturas>. Última línea: JSON. Datos inventados.
 const [, , PW, URL, OUT] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas");
 
 (async () => {
   const b = await chromium.launch();
@@ -58,11 +59,27 @@ const { chromium } = require(PW);
   res.borrador = [uno, await bloque("p1").locator("textarea").inputValue()];
   await bloque("p1").locator("button", { hasText: "Cancelar" }).click();
 
+  // Guardar uno mientras ya se escribe en otro no se lleva el foco
+  await bloque("p1").locator(".pr-med .pr-link").click();
+  await bloque("p2").locator(".pr-med .pr-link").click();
+  await bloque("p1").locator("textarea").fill("Guardado mientras escribo en otro");
+  let soltar;
+  const espera = new Promise((r) => { soltar = r; });
+  await p.route("**/api/arbol/*", async (ruta) => { await espera; await ruta.continue(); });
+  await bloque("p1").locator("button[type=submit]").click();
+  await bloque("p2").locator("textarea").focus();
+  soltar();
+  await bloque("p1").locator(".pr-editar").waitFor({ state: "detached", timeout: 10000 });
+  res.foco_en_otro = await foco();
+  await quitar(p, "**/api/arbol/*");
+  await bloque("p2").locator("button", { hasText: "Cancelar" }).click();
+
   // Con un título más largo de lo que admite el campo, la fecha se cambia igual
   await bloque("p2").locator(".pr-med .pr-link").click();
   await bloque("p2").locator("input[type=date]").fill("2030-05-20");
   await bloque("p2").locator("button[type=submit]").click();
   await bloque("p2").locator(".pr-editar").waitFor({ state: "detached", timeout: 10000 });
+  res.foco_tras_guardar = await foco();
   res.largo = await p.evaluate(async () => {
     const o = (await window.BandejaExt.api("/api/proyectos-estado")).proyectos[2].objetivo;
     return [o.titulo.length, o.due];
