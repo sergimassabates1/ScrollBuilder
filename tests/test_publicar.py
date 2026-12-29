@@ -401,6 +401,8 @@ def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> No
         '["Ana,612345678"]',
         "Ana,612345678.",
         "0034612345678",
+        "Llama al (612) 345 678.",
+        "(612)34 56 78",
     ],
 )
 def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
@@ -501,3 +503,48 @@ def test_lo_que_se_usa_sin_nombrarlo_tambien_cuenta(
 def test_una_ruta_imposible_en_un_programa_no_rompe(caso: Caso) -> None:
     caso.escribir("build.sh", "node ./" + "a" * 300)
     caso.listo(construir="true build.sh")
+
+
+@pytest.mark.parametrize(
+    ("comando", "ficheros", "llamado"),
+    [
+        ("make -C public", {"public/Makefile": "a:\n\tnode hacer.js"}, "public/hacer.js"),
+        ("node a.ts", {"a.ts": "import './lib/b.js'"}, "lib/b.ts"),
+        ("node a.js", {"a.js": 'spawn("node", ["lib/b.js"])'}, "lib/b.js"),
+        ("node a.js", {"a.js": 'execSync("node lib/b.js --x")'}, "lib/b.js"),
+        ("sh a.py", {"a.py": 'subprocess.run(["sh", "lib/b.sh"])'}, "lib/b.sh"),
+        (
+            "npm run build",
+            {"package.json": '{"scripts": {"build": "npm run deploy", "deploy": "node lib/b.js"}}'},
+            "lib/b.js",
+        ),
+        ("npm run test", {"package.json": '{"scripts": {"test": "node lib/b.js"}}'}, "lib/b.js"),
+    ],
+)
+def test_lo_que_se_lanza_por_otro_camino_tambien_cuenta(
+    caso: Caso, comando: str, ficheros: dict[str, str], llamado: str
+) -> None:
+    for rel, texto in {**ficheros, llamado: "// uno"}.items():
+        caso.escribir(rel, texto)
+    caso.listo(construir=comando)
+    caso.escribir(llamado, "// otro")
+    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
+        caso.p.publicar("web")
+
+
+def test_la_salida_redirigida_no_es_un_programa(caso: Caso) -> None:
+    caso.escribir("build.sh", "date +%s%N")
+    caso.escribir("public/i.js", "0")  # ya salió de un build anterior
+    caso.listo(construir="sh build.sh > public/i.js")
+    caso.aprobar()
+    caso.p.publicar("web")
+    assert caso.p.publicar("web")["publicada"]
+
+
+def test_importar_lo_que_acaba_de_construir_no_vuelve_a_preguntar(caso: Caso) -> None:
+    caso.escribir("prerender.js", "import './dist/server/entry.mjs'")
+    caso.escribir("build.sh", "mkdir -p dist/server; date +%s%N > dist/server/entry.mjs")
+    caso.listo(construir="sh build.sh && true prerender.js")
+    caso.aprobar()
+    caso.p.publicar("web")
+    assert caso.p.publicar("web")["publicada"]

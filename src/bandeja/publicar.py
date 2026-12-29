@@ -62,7 +62,18 @@ _CONFIG = re.compile(r"--config[ =]([\w./-]+)")
 _IMPORTA = re.compile(
     r"""(?:\bfrom\s*|\bimport(?:\s*\()?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']"""
 )
-_CD = re.compile(r"\bcd[ \t]+([\w./-]+)")
+_CD = re.compile(r"(?:\bcd|(?:^|\s)-C)[ \t]+([\w./-]+)")  # `cd x`, `make -C x`
+# Lo que un programa lanza aparte: `spawn("node", ["x.js"])`, `subprocess.run(["sh", "x.sh"])`.
+_LANZA = re.compile(
+    r"\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork|run|Popen)\s*\("
+)
+_CADENA = re.compile(r"""["']([^"'\n]+)["']""")
+# `npm run x`, `yarn x`: el script de `package.json` que se llama, aunque suela no construir.
+_SCRIPT = re.compile(r"\b(?:npm|pnpm|yarn|bun)[ \t]+(?:run(?:-script)?[ \t]+)?([\w:.-]+)")
+# Adonde va una redirección es salida del comando, no un programa.
+_REDIRIGE = re.compile(r">>?[ \t]*[\w./\"'-]+")
+# Lo que deja un build: cambia solo. Lo que el comando nombra sigue contando esté donde esté.
+_GENERADO = {"dist", "out", ".output", ".next", ".nuxt", ".svelte-kit", ".astro"}
 _DE_ORDENES = ("package.json", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile")
 # Scripts de `package.json` que no construyen: suelen nombrar lo ya construido.
 _NO_CONSTRUYEN = {"start", "dev", "serve", "preview", "test", "watch", "deploy"}
@@ -71,7 +82,7 @@ _NO_CONSTRUYEN = {"start", "dev", "serve", "preview", "test", "watch", "deploy"}
 def _llamados(texto: str, fichero: Path | None) -> list[str]:
     """Las rutas que el comando o un programa ejecuta o importa."""
     if fichero is not None and fichero.suffix in _CODIGO and fichero.suffix not in (".sh", ".bash"):
-        return _IMPORTA.findall(texto)
+        return _IMPORTA.findall(texto) + _lanzados(texto)
     if fichero is not None and not (
         fichero.name in _DE_ORDENES or fichero.suffix in (".sh", ".bash", ".mk")
     ):
@@ -82,6 +93,34 @@ def _llamados(texto: str, fichero: Path | None) -> list[str]:
         nombres.append(m[2])
     nombres += _DIRECTO.findall(texto) + _CONFIG.findall(texto)
     return [n.strip("\"',") for n in nombres]
+
+
+def _lanzados(texto: str) -> list[str]:
+    nombres: list[str] = []
+    for m in _LANZA.finditer(texto):
+        for cadena in _CADENA.findall(texto[m.end() : m.end() + 200].split(")")[0]):
+            if cadena.endswith(_CODIGO):
+                nombres.append(cadena)
+            else:
+                nombres += [t[2] for t in _INTERPRETE.finditer(cadena)]
+    return nombres
+
+
+def _scripts(scripts: Mapping[str, Any], comando: str) -> str:
+    """Los que construyen, y los que el comando o esos llaman."""
+    usados = {k for k in scripts if k not in _NO_CONSTRUYEN}
+    usados |= {k for k in _SCRIPT.findall(comando) if k in scripts}
+    pendientes = list(usados)
+    while pendientes:
+        for k in _SCRIPT.findall(str(scripts[pendientes.pop()])):
+            if k in scripts and k not in usados:
+                usados.add(k)
+                pendientes.append(k)
+    return "\n".join(str(scripts[k]) for k in scripts if k in usados)
+
+
+def _generado(repo: Path, ruta: Path) -> bool:
+    return not _GENERADO.isdisjoint(Path(os.path.relpath(ruta, repo)).parts[:-1])
 
 
 def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
@@ -102,8 +141,7 @@ def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
             texto = ruta.read_text("utf-8", "replace")
             if ruta.name == "package.json":
                 try:
-                    scripts = json.loads(texto)["scripts"]
-                    texto = "\n".join(str(v) for k, v in scripts.items() if k not in _NO_CONSTRUYEN)
+                    texto = _scripts(dict(json.loads(texto)["scripts"]), comando)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
         bases = [ruta.parent if ruta else repo, repo, *carpetas]
@@ -115,11 +153,16 @@ def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
                 otra = Path(os.path.normpath(base / nombre))
                 posibles = [otra, *(otra.parent / (otra.name + e) for e in _CODIGO)]
                 posibles += [otra / f"index{e}" for e in _CODIGO]
+                if otra.suffix in (".js", ".jsx", ".mjs", ".cjs"):  # TypeScript lo importa así
+                    ts = otra.suffix.replace("j", "t")
+                    posibles += [otra.with_suffix(ts)]
                 for p in posibles:
                     if (
                         p.suffix in _CODIGO
                         and os.path.isfile(p)
                         and p.resolve().is_relative_to(raiz)
+                        # Un `dist/` importado desde fuera es lo que acaba de salir del build.
+                        and (ruta is None or _generado(repo, ruta) or not _generado(repo, p))
                     ):
                         cola.append((p, ""))
     return vistos | partida
@@ -251,7 +294,8 @@ class Publicaciones:
         if not comando:
             return {}
         repo = self._repo(pid)
-        trozos = [p.strip("\"';&|()=") for p in re.split(r"[\s=]+", str(comando))]
+        sin_salidas = _REDIRIGE.sub(" ", str(comando))
+        trozos = [p.strip("\"';&|()=") for p in re.split(r"[\s=]+", sin_salidas)]
         nombres = {PurePosixPath(t).name for t in trozos if t and not t.startswith("-")}
         declarados = {repo / n for n in trozos if n and not n.startswith("-")}
         for patron in receta.get("programas", []):
@@ -274,7 +318,8 @@ class Publicaciones:
                 rel = (aqui / f).relative_to(repo).as_posix()
                 # En la salida solo cuenta lo que el comando nombra o llama: el resto lo deja
                 # el build y cambia cada vez.
-                if f in nombres or (not en_salida and _PROGRAMAS.search(rel)):
+                construye = not en_salida and not _generado(repo, aqui / f)
+                if f in nombres or (construye and _PROGRAMAS.search(rel)):
                     rutas.add(aqui / f)
         rutas = _seguir(repo, str(comando), rutas)
         return {

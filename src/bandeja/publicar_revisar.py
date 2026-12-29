@@ -38,6 +38,7 @@ _DNI = re.compile(r"\b([XYZ]\d{7}|\d{8})-?([A-HJ-NP-TV-Z])\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 _TELEFONO = re.compile(
     r"(?:tel:|(?:\+|(?<![\d.])00)34[ .-]?)[6789](?:[ .-]?\d){8}\b"
+    r"|(?<![\w)])\([67]\d{2}\)[ .-]?(?:\d{3}[ .-]?\d{3}|\d{2}[ .-]?\d{2}[ .-]?\d{2})(?!\w)"
     # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
     r"|(?<![\w/-])(?<![^A-Za-z]\.)[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
     r"(?![\w/-])(?![.,]\d)"
