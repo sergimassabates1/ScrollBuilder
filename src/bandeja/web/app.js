@@ -1512,7 +1512,7 @@
     catch (e) { if (e && e.status === 409) { S.juzgadas[v.id] = "ya"; cargarBandeja().then(repintarTablero).catch(() => null); } throw e; }
     S.juzgadas[v.id] = tipo;
     if (r && S.chat.sesion === sid) {
-      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto: r.run.data.prompt, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: [], inyectado: !!r.run.data.inyectado });
+      if (r.run && !S.chat.turnos.has(r.run.id)) anadirTurno({ run: r.run.id, status: r.run.data.status, texto: r.run.data.prompt, steps: [], error: r.run.data.error, prompt: r.run.data.prompt, createdAt: r.run.data.createdAt, adjuntos: [], inyectado: !!r.run.data.inyectado, sola: !!r.run.data.dejaPendientes });
       escuchar(sid);
       abajo(true);
     }
