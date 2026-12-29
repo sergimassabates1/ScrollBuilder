@@ -104,8 +104,9 @@ def arrancado_despues(paquete: Path, fusion: str) -> bool:
     for servicio in ("bandeja", "scrollbuilder"):
         dato = orden("systemctl", "--user", "show", servicio, "--timestamp=unix",
                      "-p", "ActiveEnterTimestamp", "--value")  # fmt: skip
-        if dato and dato.startswith("@"):
-            return int(dato[1:]) + 1 >= puesto
+        if dato and dato.startswith("@"):  # parado, systemd conserva la hora: no basta con ella
+            activo = orden("systemctl", "--user", "is-active", servicio) == "active"
+            return activo and int(dato[1:]) + 1 >= puesto
     return True
 
 
@@ -122,7 +123,11 @@ def desplegado(fusion: str, esperar: bool) -> None:
             hecho("instalado y en marcha en este equipo")
             return
         if time.monotonic() >= limite:
-            que = f"faltan {', '.join(faltan[:3])}" if faltan else "el servicio no ha reiniciado"
+            que = (
+                f"faltan {', '.join(faltan[:3])}"
+                if faltan
+                else "el servicio no ha arrancado con él"
+            )
             raise Falta(f"esperar al despliegue ({que}): ./entrega.py --esperar")
         time.sleep(CADA_S)
 
@@ -144,8 +149,16 @@ def revisar(esperar: bool) -> None:
     sha = orden("git", "rev-parse", "HEAD") or ""
     pr = json.loads(
         orden("gh", "pr", "view", rama, "--json",
-              "number,state,headRefOid,mergeable,mergeCommit,statusCheckRollup,comments") or "null"
+              "number,state,baseRefName,headRefOid,mergeable,mergeCommit,statusCheckRollup,comments")
+        or "null"
     )  # fmt: skip
+    if pr and pr["baseRefName"] != "main":
+        raise Falta(f"el PR #{pr['number']} va a {pr['baseRefName']}: tiene que ir a main")
+    # GitHub («Update branch») o una revisión añadieron commits a la rama, y aquí no están
+    if pr and pr["headRefOid"] != sha:
+        orden("git", "fetch", "-q", "origin", f"refs/pull/{pr['number']}/head")
+        if orden("git", "merge-base", "--is-ancestor", sha, pr["headRefOid"]) is not None:
+            raise Falta(f"traer lo último del PR: git merge --ff-only {pr['headRefOid']}")
     if pr and pr["state"] == "MERGED" and pr["headRefOid"] == sha:
         hecho(f"PR #{pr['number']} fusionado")
         if not checks_verdes(pr["statusCheckRollup"]):

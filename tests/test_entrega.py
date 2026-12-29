@@ -52,7 +52,7 @@ class Mundo:
     def abrir_pr(self, **campos: Any) -> str:
         sha = git(self.repo, "rev-parse", "HEAD")
         self.pr = {
-            "number": 7, "state": "OPEN", "headRefOid": sha, "mergeable": "MERGEABLE",
+            "number": 7, "state": "OPEN", "baseRefName": "main", "headRefOid": sha, "mergeable": "MERGEABLE",
             "mergeCommit": None, "statusCheckRollup": [], "comments": [], **campos,
         }  # fmt: skip
         return sha
@@ -129,6 +129,42 @@ def test_un_cambio_posterior_en_el_mismo_fichero_tambien_vale(
     salida = capsys.readouterr().out
     assert salida.endswith("EN PRODUCCIÓN\n")
     assert "sin comprobaciones en verde" in salida and "sin aprobar" in salida  # se saltó pasos
+
+
+def test_un_pr_que_avanzo_sin_esta_copia_o_que_no_va_a_main(
+    mundo: Mundo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """«Update branch» en GitHub mueve el PR: aquí parecía que no había nada que entregar."""
+    git(mundo.repo, "checkout", "-q", "-b", "fix/x")
+    mundo.escribir("dos\n")
+    git(mundo.repo, "push", "-q", "origin", "fix/x")
+    mundo.escribir("tres\n")
+    git(mundo.repo, "push", "-q", "origin", "fix/x")
+    delante = mundo.abrir_pr()
+    git(mundo.repo, "checkout", "-q", "-B", "fix/x", "HEAD~1")
+    assert f"git merge --ff-only {delante}" in _paso(capsys)
+    mundo.abrir_pr(state="MERGED", baseRefName="otra")
+    assert "tiene que ir a main" in _paso(capsys)
+
+
+def test_un_servicio_parado_no_esta_en_marcha(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(mundo.repo, "checkout", "-q", "-b", "fix/x")
+    mundo.escribir("dos\n")
+    mundo.fusionar()
+    assert mundo.pr
+    fusion, previa, estado = mundo.pr["mergeCommit"]["oid"], entrega.orden, "active"
+
+    def orden(*args: str) -> str | None:
+        if args[0] != "systemctl":
+            return previa(*args)
+        return "@9999999999" if "show" in args else (estado if estado == "active" else None)
+
+    monkeypatch.setattr(entrega, "orden", orden)
+    assert entrega.arrancado_despues(mundo.paquete, fusion)
+    estado = "inactive"
+    assert not entrega.arrancado_despues(mundo.paquete, fusion)
 
 
 def test_solo_aprueba_el_dueno_este_commit_y_el_ultimo_veredicto() -> None:

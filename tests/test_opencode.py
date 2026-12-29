@@ -1077,7 +1077,9 @@ def test_un_run_de_opencode_lleva_las_reglas_que_lleva_claude(tmp_path: Path) ->
     """Sin ellas editaba en la carpeta principal, pasaba unos tests y se paraba sin rama ni PR."""
     import bandeja.runner as mod
 
-    reglas = mod.reglas_otros_motores(tmp_path, ["PREFERENCIA-1", "usa mcp__bandeja__mostrar", ""])
+    reglas = mod.reglas_otros_motores(
+        tmp_path, ["PREFERENCIA-1\nenseña con mcp__x__y", "mcp__x__z", ""]
+    )
     texto = reglas["opencode"]
     assert texto.startswith(f"{mod.REGLA_RAMA}\n\n{mod.REGLA_ENTREGA}")
     assert "PREFERENCIA-1" in texto and "mcp__" not in texto  # esa herramienta aquí no existe

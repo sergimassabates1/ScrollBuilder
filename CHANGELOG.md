@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Con OpenCode y Codex también valen tus preferencias y la forma de entregar de cada proyecto.** Antes solo le llegaban a Claude: otro modelo cambiaba el código en la carpeta principal y se paraba ahí. Ahora todos trabajan en su rama y siguen los pasos que diga tu proyecto hasta el final; si no pueden, lo primero que te dicen es qué falta. Codex no puede subir código (no tiene red ni git) y ahora lo avisa.
+- **Con OpenCode y Codex también valen tus preferencias y la forma de entregar de cada proyecto.** Antes solo le llegaban a Claude: otro modelo cambiaba el código en la carpeta principal y se paraba ahí. Ahora OpenCode trabaja en su rama y sigue los pasos que diga tu proyecto hasta el final; si no puede, lo primero que te dice es qué falta. Codex no puede subir código (no tiene red ni git) y ahora lo avisa. **Al actualizar:** lo que Scroll Builder ha aprendido de ti se envía también al modelo que elijas en cada conversación.
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.

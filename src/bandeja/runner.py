@@ -198,9 +198,9 @@ REGLA_ENTREGA = (
     "Un cambio de código no está terminado porque funcione en tu carpeta. Sigue, sin que te lo "
     "pidan, el proceso de entrega que digan las instrucciones del proyecto (`CLAUDE.md`, "
     "`AGENTS.md`, `CONTRIBUTING.md`) hasta su último paso, también revisión, fusión y despliegue "
-    "si los pide y tus permisos lo dejan. Si el proyecto no dice cómo se entrega, déjalo en un "
-    "commit de tu rama. Si te quedas antes del final, la primera línea de tu respuesta dice que "
-    "aún no está en producción y qué falta."
+    "si los pide y tus permisos lo dejan, salvo que el usuario diga otra cosa. Si el proyecto no "
+    "dice cómo se entrega, déjalo en un commit de tu rama. Si te quedas antes del final, la "
+    "primera línea de tu respuesta dice que aún no está en producción y qué falta."
 )
 # La sandbox de Codex no deja escribir en `.git` ni salir a la red (`codex_adapter`).
 REGLA_SIN_GIT = (
@@ -312,9 +312,12 @@ def reglas_codigo(repo: Path) -> tuple[str, ...]:
 def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str, str]:
     """Las reglas de un run que no es de Claude, por motor. `repo` es None sin proyecto.
 
-    `comunes` son las de la persona y sus extensiones. Las que nombran una herramienta MCP de la
-    bandeja no van: estos motores no la tienen."""
-    suyas = [r for r in comunes if r and "mcp__" not in r]
+    `comunes` son las de la persona y sus extensiones. Las líneas que nombran una herramienta MCP de
+    la bandeja no van: estos motores no la tienen."""
+    lineas = (
+        "\n".join(x for x in r.splitlines() if "mcp__" not in x).strip() for r in comunes if r
+    )
+    suyas = [r for r in lineas if r]
     codigo: dict[str, tuple[str, ...]] = {"opencode": (), "codex": ()}
     if repo is not None:
         plugins = proyectos.es_carpeta_plugins(repo)
@@ -2296,7 +2299,8 @@ class Runner:
         escuchas = [] if sin_usuario else self.registro.escuchas(sin_proyecto=scope is None)
         skills = self._skills_del_run(s, prompt, sin_usuario)
         reglas_sesion = [] if sin_usuario else self.registro.reglas_sesion(s)
-        reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_siempre = self.registro.reglas_siempre(self.store, s)  # también en lo automático
+        reglas_sesion += reglas_siempre
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
         cerrado = scope is not None and solo_carpeta.activo(self.cfg)
@@ -2322,7 +2326,7 @@ class Runner:
                     [
                         regla_brevedad,
                         *(self.registro.reglas() if scope is not None else []),
-                        *reglas_sesion,
+                        *reglas_siempre,  # las de los plugins no: se aceptaron para Claude
                     ],
                 ),
             )  # fmt: skip
