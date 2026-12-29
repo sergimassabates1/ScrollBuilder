@@ -308,12 +308,13 @@ _YA = (
 )
 # «**Para volver atrás:** ejecuta…» tampoco. Solo si abre la frase: «He añadido un botón para volver
 # atrás. Ejecuta…» sí pide algo
-_POR_SI_ACASO = (
-    r"(?:^|[\n.!?:;])[-*_# \t]{0,8}(?:"
+_VOLVER = (
+    r"(?:"
     r"(?:para|cómo) (?:volver atrás|(?:deshacer|revertir)\w{0,4})|en caso de|in case of|"
     r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
     r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"
 )
+_POR_SI_ACASO = rf"(?:^|[\n.!?:;])[-*_# \t]{{0,8}}{_VOLVER}"
 _SI = rf"\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)"
 # En la misma línea vale cualquier frase a medias. Antes de una línea en blanco, solo un título
 # («### Si algo va mal», «**Para volver atrás.**») o algo que acaba en «:»; «Para deshacerlo, pulsa
@@ -323,6 +324,14 @@ _CONDICION = re.compile(
     rf"(?:{_POR_SI_ACASO}|(?:^|\n)[-*_# \t]{{0,8}}{_SI})"
     r"(?:[^.,\n\0]{0,100}|[^.\n\0]{0,100}:)(?:\.[*_]{2,3}|[*_]{0,3})[ \t]{0,4}"
     r"(?:\n[ \t]{0,4}){0,3}(?:\d{1,2})?)\Z",
+    re.IGNORECASE,
+)
+
+
+# Un título así unas líneas antes («**Si algo va mal:**», «1. Cierra la app.», «2. Ejecuta…»)
+_TITULO_POR_SI = re.compile(
+    rf"(?:^|\n)(?:[ \t]{{0,4}}#{{1,6}}[ \t][^\n\0]{{0,8}}?(?:{_SI}|\b{_VOLVER})|"
+    rf"[^\w\n\0]{{0,8}}(?:{_SI}|{_VOLVER})[^\n\0]{{0,100}}:[*_ \t]{{0,4}}\n)",
     re.IGNORECASE,
 )
 
@@ -426,6 +435,22 @@ def _que_hace(prosa: str, m: re.Match[str], desde: int, fin: int) -> str:
     return _limpia(" ".join(frases) + pide + despues, PASO_TEXTO_MAX)
 
 
+def _es_su_comando(
+    prosa: str,
+    tuyo: re.Match[str] | None,
+    pedido: re.Match[str] | None,
+    tras_titulo: int,
+    bloque: int,
+) -> bool:
+    """¿El bloque es el comando de ese paso? Con un «Falta un paso tuyo: …», solo si entre él y la
+    línea que lo pide no hay nada escrito: podría ser el de volver atrás o la salida de unos tests,
+    y la tarjeta lo daría como el paso. En la duda, se lee en la conversación."""
+    linea = prosa.rfind("\n", 0, pedido.start() + 1) + 1 if pedido is not None else bloque
+    if tuyo is not None:
+        return linea >= tuyo.start() and not prosa[tras_titulo:linea].strip(" \t\r\n*_:.")
+    return not _TITULO_POR_SI.search(prosa[max(0, linea - 400) : linea].rpartition(_TAPADO)[2])
+
+
 def desde_texto(texto: str) -> dict[str, Any] | None:
     """La entrada de `bloqueo_pc` de un mensaje que le pide al usuario un paso en su equipo solo con
     palabras, o None. Es una red: la regla es usar la herramienta, que da un título mejor. Cuenta un
@@ -457,12 +482,11 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
     else:
         desde = min(m.start() for m in (tuyo, pedido) if m is not None)
         detras = [b for b in bloques if b[0] >= desde]
-        # Sin una frase que lo pida, el bloque es del paso solo si va pegado a él: el de «Si algo
-        # va mal, ejecuta…» o la salida de unos tests no lo son
-        suyo = pedido is not None or (
-            bool(detras) and not prosa[tras_titulo : detras[0][0]].strip(" \t\n*_:.")
-        )
-        if suyo and len(detras) == 1 and detras[0][1] in _DE_TERMINAL:
+        if (
+            len(detras) == 1
+            and detras[0][1] in _DE_TERMINAL
+            and _es_su_comando(prosa, tuyo, pedido, tras_titulo, detras[0][0])
+        ):
             de_terminal = detras[0][2]
     generico = i18n.t("Pega un comando en tu terminal")
     # Con varios bloques no se sabe cuáles son pasos y cuáles un ejemplo: se leen en el chat

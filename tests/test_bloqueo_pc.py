@@ -448,6 +448,8 @@ def test_hablar_de_volver_atras_no_calla_el_paso(antes: str) -> None:
         " Si algo va mal, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "\n\n**Para volver atrás:**\n```bash\ngit revert HEAD\n```",
         "\n\nLos tests, en verde:\n```\n120 passed in 3.2s\n```",
+        "\n\n**Si algo va mal:**\n\n1. Cierra la app.\n2. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "\n\n### Plan B\n\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
     ],
 )
 def test_el_comando_de_volver_atras_no_se_da_como_el_paso(detras: str) -> None:
@@ -455,6 +457,19 @@ def test_el_comando_de_volver_atras_no_se_da_como_el_paso(detras: str) -> None:
     e = bloqueo_pc.desde_texto(f"Falta un paso tuyo: probar la web en el móvil.{detras}")
     assert e is not None and e["accion"] == "Probar la web en el móvil"
     assert [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "**Si algo va mal:**\n\n1. Cierra la app.\n2. Ejecuta esto en tu terminal:\n```\nx\n```",
+        "### ⚠️ Si algo va mal, vuelve\n\nCierra la app.\n\nEjecuta esto en tu terminal:\n```\nx\n```",
+        "Ejecuta esto en tu terminal:\n```\nx\n```\nFalta un paso tuyo: probar la web.",
+    ],
+)
+def test_en_la_duda_el_comando_se_lee_en_la_conversacion(texto: str) -> None:
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is None or [list(x) for x in e["pasos"]] == [["texto"]]
 
 
 def test_un_por_si_acaso_no_tapa_el_paso_de_verdad() -> None:
