@@ -14,7 +14,7 @@ uvx --from git+https://github.com/sergimassabates1/scrollbuilder scrollbuilder t
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --try
 ```
 
-- Usa tu sesión de Claude Code (hace falta `claude` instalado y con sesión) y gasta tu suscripción.
+- Usa tu sesión de Claude Code (hace falta `claude` instalado y con sesión) y gasta tu plan o tu saldo de API.
 - Su config y sus datos van a una carpeta temporal. **Ctrl+C** (o cerrar la terminal) corta lo que
   hayan dejado en marcha sus conversaciones y la borra. No instala servicio ni toca
   `~/.config/bandeja` ni una instalación que ya tengas, y sus conversaciones tienen prohibido leer
@@ -76,9 +76,10 @@ falte: Claude Code, que pide iniciar sesión en tu navegador, uv y Scroll Builde
   de sesión real y el uso diario. En Mac con chip de Apple se instaló, pero la prueba no llegó a completarse. [Dinos qué falla](https://github.com/sergimassabates1/scrollbuilder/issues).
 
 ## Instalarla
-Requisitos: Linux, macOS o Windows con WSL2; [uv](https://docs.astral.sh/uv/) (baja Python 3.13 o
-posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/overview) con tu sesión iniciada
-(`claude auth login`).
+Requisitos: Linux, macOS o Windows con WSL2, curl y tu propia cuenta de Claude (plan de pago o API).
+[uv](https://docs.astral.sh/uv/) (baja Python 3.13 o posterior si no lo tienes), git y
+[Claude Code](https://code.claude.com/docs/en/overview) también hacen falta: si no están, el instalador se
+ofrece a ponerlos (con terminal).
 
 **Con un comando** (comprueba todo, instala y configura):
 
@@ -86,11 +87,16 @@ posterior si no lo tienes), git y [Claude Code](https://code.claude.com/docs/en/
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-Qué hace `install.sh`, en orden: comprueba el sistema (Linux, macOS o WSL2) y git; si falta uv,
-pregunta y usa el instalador oficial de Astral (sin terminal, para y da la orden); instala con
+Qué hace `install.sh`, en orden: comprueba el sistema (Linux, macOS o WSL2) y git; si falta git, lo
+explica, pregunta y lo instala (en Linux con `sudo`, que pide tu contraseña del equipo; en macOS abre la
+ventana de Apple y espera); si falta uv, pregunta y usa el instalador oficial de Astral (sin terminal, para
+y da la orden); instala con
 `uv tool install` la última etiqueta `vX.Y.Z` publicada, o `main` si no hay ninguna; y ejecuta
-`scrollbuilder init`. No usa sudo y no instala Claude Code. Sin terminal (o sin Claude con sesión) instala
-el programa y dice lo que queda. Repetirlo actualiza: respeta los extras (`voz`, `reunion`), no toca
+`scrollbuilder init`. Si falta Claude Code,
+pregunta y lanza el instalador oficial de Anthropic (`claude.ai/install.sh`, sin modificar); después te pide
+que inicies sesión tú en la página de Anthropic y sigue solo (con tu propia cuenta: plan de pago o API). Scroll
+Builder nunca ve ni guarda tus credenciales. `sudo` solo se usa para git. Sin terminal (o con
+`--no-interactive`) no pregunta ni instala nada de eso: instala el programa y dice lo que queda. Repetirlo actualiza: respeta los extras (`voz`, `reunion`), no toca
 config, usuario ni servicio, y solo reinicia. Si instalaste con `--with`, `--editable` o desde
 una carpeta, hace `uv tool upgrade` y, si sigues en una etiqueta vieja, lo dice y da la orden. Si no puede
 leer las etiquetas, avisa de que instala `main`.

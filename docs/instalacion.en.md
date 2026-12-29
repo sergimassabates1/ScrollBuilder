@@ -13,7 +13,7 @@ uvx --from git+https://github.com/sergimassabates1/scrollbuilder scrollbuilder t
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh -s -- --try
 ```
 
-- It uses your Claude Code session (you need `claude` installed and signed in) and spends your subscription.
+- It uses your Claude Code session (you need `claude` installed and signed in) and spends your plan or your API credit.
 - Its config and data go to a temporary folder. **Ctrl+C** (or closing the terminal) stops whatever its
   conversations left running and deletes it. It does not install a service or touch
   `~/.config/bandeja` or an installation you already have, and its conversations are not allowed to read
@@ -75,9 +75,10 @@ missing: Claude Code, which asks you to sign in from your browser, uv and Scroll
   use. On an Apple chip Mac it installed, but the test did not finish. [Tell us what breaks](https://github.com/sergimassabates1/scrollbuilder/issues).
 
 ## Installing it
-Requirements: Linux, macOS or Windows with WSL2; [uv](https://docs.astral.sh/uv/) (it downloads Python 3.13 or
-newer if you do not have it), git and [Claude Code](https://code.claude.com/docs/en/overview) signed in
-(`claude auth login`).
+Requirements: Linux, macOS or Windows with WSL2, curl and your own Claude account (a paid plan or API).
+[uv](https://docs.astral.sh/uv/) (it downloads Python 3.13 or newer if you do not have it), git and
+[Claude Code](https://code.claude.com/docs/en/overview) are needed too: if they are missing, the installer
+offers to install them (with a terminal).
 
 **With one command** (checks everything, installs and configures):
 
@@ -85,11 +86,16 @@ newer if you do not have it), git and [Claude Code](https://code.claude.com/docs
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
 ```
 
-What `install.sh` does, in order: checks the system (Linux, macOS or WSL2) and git; if uv is missing,
+What `install.sh` does, in order: checks the system (Linux, macOS or WSL2) and git; if git is missing, it
+explains it, asks and installs it (on Linux with `sudo`, which asks for your computer password; on macOS it
+opens Apple's window and waits); if uv is missing,
 it asks and uses Astral's official installer (without a terminal, it stops and gives the command); installs with
 `uv tool install` the latest published `vX.Y.Z` tag, or `main` if there is none; and runs
-`scrollbuilder init`. It does not use sudo and does not install Claude Code. Without a terminal (or without Claude signed in) it installs
-the program and says what is left. Running it again updates: it keeps the extras (`voz`, `reunion`), does not touch
+`scrollbuilder init`. If Claude Code is missing,
+it asks and runs Anthropic's official installer (`claude.ai/install.sh`, unmodified); then it asks you
+to sign in yourself on Anthropic's page and carries on by itself (with your own account: paid plan or API). Scroll
+Builder never sees or stores your credentials. `sudo` is only used for git. Without a terminal (or with
+`--no-interactive`) it asks nothing and installs none of that: it installs the program and says what is left. Running it again updates: it keeps the extras (`voz`, `reunion`), does not touch
 config, user or service, and only restarts. If you installed with `--with`, `--editable` or from
 a folder, it runs `uv tool upgrade` and, if you are still on an old tag, says so and gives the command. If it cannot
 read the tags, it warns that it is installing `main`.
