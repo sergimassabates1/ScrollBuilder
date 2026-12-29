@@ -47,6 +47,11 @@ counting those of everything hanging from it. At the top you see what is due now
 
 - **Proposed:** a proposed goal is accepted or discarded in the view or in the Feed (“New goal”). “Change” discards the
   proposal and keeps your reason in its history; to get another one, ask Claude for it.
+- **Next goals:** when the active goals of a project average 90% or more (leaving out the destination, and with no
+  month goal under half), or all of them are achieved, the Feed asks what's next with up to three to pick from. A goal
+  with a figure counts by its figure, not by its tasks. The one you pick, or your own in your words, becomes active for
+  a month with its first task; if the project is focused on others, it joins them. It asks at most once every 14 days per project, uses your subscription and is turned
+  off in Settings.
 - **“Not yet due”:** with active goals in the project, you can set aside a card from the Feed because
   something else comes first. Nothing is set aside on its own. It comes back after 14 days, with “See it now” or, if its task has
   a date, 72 hours before it. It does not appear in permissions, in what the question or its task marks as legal, or

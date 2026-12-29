@@ -277,6 +277,7 @@ NOMBRES_DE_GASTO = {
     "consulta": "Consultas sueltas",
     "limpieza": "Limpieza",
     "oportunidades": "Oportunidades",
+    "siguientes": "Siguientes objetivos",
 }
 
 
