@@ -4,7 +4,10 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import stat
+import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -23,7 +26,7 @@ from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
 from bandeja.extensiones import Extension, Registro
 from bandeja.store import Store
-from bandeja.webpush import Push, avisos_pendientes, b64, desb64
+from bandeja.webpush import Push, b64, desb64, urgentes
 
 AHORA = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 APPLE = "https://web.push.apple.com/QGaaaaaa"
@@ -225,7 +228,7 @@ def test_avisar_envia_cifrado_con_vapid_y_el_movil_lo_descifra(
     assert cab["Authorization"].startswith("vapid t=")
     assert cab["Authorization"].endswith(f"k={push.clave_publica()}")
     carga = json.loads(_descifrar(cuerpo, ua, sub["keys"]["auth"]))
-    assert carga["title"] == "Elige concepto: Landing" and carga["tag"] == "bandeja-t1"
+    assert carga["title"] == "Elige concepto: Landing" and carga["tag"] == "sb-feed"
     assert b"Landing" not in cuerpo  # viaja cifrado: el servicio no lo lee
 
 
@@ -289,114 +292,71 @@ def store(tmp_path: Path) -> Store:
     return Store(tmp_path / "t.db")
 
 
-def test_lo_que_ya_esperaba_al_activar_no_avisa_y_lo_nuevo_avisa_una_sola_vez(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
+@pytest.fixture
+def movil(push: Push, servicio: Servicio) -> Callable[[], list[dict[str, Any]]]:
+    """Un móvil suscrito: da los avisos que le han llegado, ya descifrados."""
     ua, sub = _navegador()
     push.suscribir(sub, AHORA)
+    return lambda: [
+        json.loads(_descifrar(c, ua, sub["keys"]["auth"])) for _, c, _ in servicio.recibido
+    ]
+
+
+Movil = Callable[[], list[dict[str, Any]]]
+
+
+def test_lo_que_ya_esperaba_al_activar_no_avisa_y_lo_nuevo_avisa_una_sola_vez(
+    push: Push, movil: Movil, store: Store
+) -> None:
     _tarea(store, "T-1", "¿Publicamos?")
     assert push.revisar(store, AHORA) == []  # línea base: las viejas no se avisan
     assert push.revisar(store, AHORA) == []
-    assert servicio.recibido == []
+    assert movil() == []
     _concepto(store, "s1", "tool-1")
-    assert push.revisar(store, AHORA) == ["Elige concepto: Landing"]
+    assert push.revisar(store, AHORA) == ["2 consultas en el Feed"]
     assert push.revisar(store, AHORA) == []  # no se repite
-    assert len(servicio.recibido) == 1
-    carga = json.loads(_descifrar(servicio.recibido[0][1], ua, sub["keys"]["auth"]))
-    assert carga == {
-        "title": "Elige concepto: Landing",
-        "body": "¿Qué dirección?",
-        "tag": "bandeja-mazo",
-        "sesion": "s1",
-        "mazo": "c:tool-1",
-        "imagen": True,
-    }
+    assert movil() == [
+        {
+            "title": "2 consultas en el Feed",
+            "body": "Elige concepto: Landing",
+            "tag": "sb-feed",
+            "mazo": "",
+            "n": 2,
+        }
+    ]
 
 
-def test_una_pregunta_de_tarea_nueva_o_con_otro_texto_avisa(
-    push: Push, servicio: Servicio, store: Store
+def test_el_aviso_es_siempre_el_mismo_y_va_cambiando(
+    push: Push, movil: Movil, store: Store
 ) -> None:
-    push.suscribir(_navegador()[1], AHORA)
-    push.revisar(store, AHORA)
-    _tarea(store, "T-2", "¿Pagamos 20 €?")
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-2"]
-    doc = store.get("tasks", "T-2")
-    assert doc is not None
-    store.update("tasks", "T-2", {"question": {"text": "¿Y 30 €?", "to": "yo"}}, doc["version"])
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-2"]
-    assert len(servicio.recibido) == 2
-
-
-def test_varias_cosas_nuevas_a_la_vez_salen_como_un_solo_aviso_con_los_conceptos_primero(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
-    push.revisar(store, AHORA)
-    _tarea(store, "T-3", "¿Sí?")
-    _concepto(store, "s2", "tool-2")
-    assert push.revisar(store, AHORA) == ["Elige concepto: Landing", "Pregunta para ti: Tarea T-3"]
-    assert len(servicio.recibido) == 1
-    carga = json.loads(_descifrar(servicio.recibido[0][1], ua, sub["keys"]["auth"]))
-    assert carga["title"] == "2 cosas nuevas por decidir" and carga["tag"] == "bandeja-mazo"
-    assert carga["body"] == "Elige concepto: Landing · Pregunta para ti: Tarea T-3"
-    assert carga["mazo"] == ""  # abre el mazo, sin tarjeta concreta
-
-
-def test_tres_cosas_nuevas_dicen_tres(push: Push, servicio: Servicio, store: Store) -> None:
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
+    """Con un aviso por pregunta, el móvil acababa con cuatro notificaciones en la pantalla."""
     push.revisar(store, AHORA)
     for n in range(3):
-        _tarea(store, f"T-{n + 10}", "¿Sí?")
-    push.revisar(store, AHORA)
-    carga = json.loads(_descifrar(servicio.recibido[0][1], ua, sub["keys"]["auth"]))
-    assert carga["title"] == "3 cosas nuevas por decidir"
-
-
-def test_los_avisos_seguidos_se_agrupan_con_el_mismo_tag_y_pasado_un_rato_vuelven_a_ser_uno(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
-    push.revisar(store, AHORA)
-
-    def cargas() -> list[dict[str, Any]]:
-        return [json.loads(_descifrar(c, ua, sub["keys"]["auth"])) for _, c, _ in servicio.recibido]
-
-    _tarea(store, "T-20", "¿Sí?")
-    push.revisar(store, AHORA)
-    _tarea(store, "T-21", "¿Y esto?")
-    push.revisar(store, AHORA + timedelta(seconds=30))  # seguido: el aviso nuevo cuenta las dos
-    _tarea(store, "T-22", "¿Y aquello?")
-    push.revisar(store, AHORA + timedelta(seconds=60))
-    assert [c["title"] for c in cargas()] == [
-        "Pregunta para ti: Tarea T-20",
-        "2 cosas nuevas por decidir",
-        "3 cosas nuevas por decidir",
+        _tarea(store, f"T-{n}", "¿Sí?")
+        push.revisar(store, AHORA + timedelta(minutes=10 * n))
+    assert [c["title"] for c in movil()] == [
+        "1 consulta en el Feed",
+        "2 consultas en el Feed",
+        "3 consultas en el Feed",
     ]
-    assert {c["tag"] for c in cargas()} == {
-        "bandeja-mazo"
-    }  # mismo tag: cada uno sustituye al anterior
-    _tarea(store, "T-23", "¿Mucho después?")
-    push.revisar(store, AHORA + timedelta(minutes=10))  # fuera de la racha: otra vez uno solo
-    assert cargas()[-1]["title"] == "Pregunta para ti: Tarea T-23"
+    assert {c["tag"] for c in movil()} == {"sb-feed"}
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    assert movil()[0]["mazo"] == clave  # con una sola se abre esa; con varias, el Feed
+    assert movil()[2]["mazo"] == ""
 
 
 def test_una_imagen_por_juzgar_nueva_avisa_y_abre_el_mazo_en_ella(
-    push: Push, servicio: Servicio, store: Store
+    push: Push, movil: Movil, store: Store
 ) -> None:
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
     push.revisar(store, AHORA)
     vid = "b" * 32
     store.set("sessions", "sv", {"scope": "proy-a", "title": "Casa", "lastRun": {"id": "rv"}}, None)
     paso = {"visual": {"id": vid, "clase": "imagen", "titulo": "Fachada", "origen": "generada"}}
     run = {"session": "sv", "status": "done", "endedAt": "2026-11-30T11:55:00Z", "steps": [paso]}
     store.set("runs", "rv", run, None)
-    assert push.revisar(store, AHORA) == ["Imagen por juzgar: Fachada"]
-    carga = json.loads(_descifrar(servicio.recibido[0][1], ua, sub["keys"]["auth"]))
-    assert carga["mazo"] == f"v:{vid}" and carga["tag"] == "bandeja-mazo"
+    assert push.revisar(store, AHORA) == ["1 consulta en el Feed"]
+    (carga,) = movil()
+    assert (carga["body"], carga["mazo"]) == ("Imagen por juzgar: Fachada", f"v:{vid}")
 
 
 def test_lo_descartado_en_el_mazo_no_avisa(push: Push, servicio: Servicio, store: Store) -> None:
@@ -417,7 +377,7 @@ def test_un_fallo_pasajero_se_reintenta_y_no_se_pierde(
     servicio.codigo = 503
     assert push.revisar(store, AHORA) == []
     servicio.codigo = 201
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-4"]  # el segundo intento llega
+    assert push.revisar(store, AHORA) == ["1 consulta en el Feed"]  # el segundo intento llega
 
 
 def test_un_servicio_caido_no_reintenta_para_siempre(
@@ -430,6 +390,8 @@ def test_un_servicio_caido_no_reintenta_para_siempre(
     for _ in range(webpush.INTENTOS_MAX + 3):
         push.revisar(store, AHORA)
     assert len(servicio.recibido) == webpush.INTENTOS_MAX
+    servicio.codigo = 201  # y no se pierde: vuelve a probar pasada media hora
+    assert push.revisar(store, AHORA + timedelta(minutes=31)) == ["1 consulta en el Feed"]
 
 
 def test_contestada_y_vuelta_a_preguntar_avisa_de_nuevo(
@@ -446,7 +408,7 @@ def test_contestada_y_vuelta_a_preguntar_avisa_de_nuevo(
     doc = store.get("tasks", "T-6")
     assert doc is not None
     store.update("tasks", "T-6", {"status": "blocked-question"}, doc["version"])
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-6"]
+    assert push.revisar(store, AHORA) == ["1 consulta en el Feed"]
 
 
 def test_sin_dispositivos_no_se_envia_nada_ni_se_acumula(
@@ -620,16 +582,43 @@ def test_un_aviso_de_extension_reintenta_si_el_servicio_falla_y_acaba_dandolo_po
     assert len(servicio.recibido) == webpush.INTENTOS_MAX
 
 
-def test_sin_extras_la_revision_no_hace_nada_de_mas(push: Push, store: Store) -> None:
-    assert push.revisar_extras(store, AHORA) == []
+def test_un_aviso_suelto_no_esconde_las_consultas_que_hay(
+    tmp_path: Path, servicio: Servicio, store: Store
+) -> None:
+    """Ocupa el sitio del único aviso: sin el número, parecería que ya no queda nada."""
+    avisos: list[tuple[str, dict[str, Any]]] = []
+    push = _con_extras(tmp_path, servicio, lambda _s, _a: avisos)
+    ua, sub = _navegador()
+    push.suscribir(sub, AHORA)
+    push.revisar(store, AHORA)
+    _tarea(store, "T-1", "¿Sí?")
+    avisos.append(("p:1", {"title": "Hábitos", "body": "x" * 300, "vista": "p-habitos"}))
+    assert push.revisar(store, AHORA) == ["1 consulta en el Feed", "Hábitos"]
+    carga = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
+    assert carga["body"].endswith("x · 1 consulta en el Feed") and len(carga["body"]) == 180
+    assert carga["suelto"] and carga["vista"] == "p-habitos"
 
 
-# --- avisos por prioridad y cierre del aviso -----------------------------------------
+def test_un_recordatorio_que_esta_en_el_feed_va_en_el_aviso_de_todas(
+    tmp_path: Path, servicio: Servicio, store: Store
+) -> None:
+    avisos: list[tuple[str, dict[str, Any]]] = []
+    push = _con_extras(tmp_path, servicio, lambda _s, _a: avisos)
+    push.suscribir(_navegador()[1], AHORA)
+    push.revisar(store, AHORA)
+    _tarea(store, "T-1", "¿Sí?")
+    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
+    avisos.append(("rec:1", {"title": "Recordatorio: Llamar", "mazo": clave}))
+    assert push.revisar(store, AHORA) == ["1 consulta en el Feed"]
+    assert len(servicio.recibido) == 1
+
+
+# --- avisos por prioridad y lo que se contesta -------------------------------------------
 
 
 def _con_prioridades(niveles: dict[str, int]) -> None:
-    """El editor del mazo, a lo mínimo: pone a cada pregunta el nivel de prioridad que diga `niveles`
-    por id de tarea (las que no salen no llevan prioridad, como una carta que salió cruda)."""
+    """El editor del mazo, a lo mínimo: pone a cada pregunta el nivel de prioridad que diga
+    `niveles` por id de tarea (las que no salen no llevan, como una carta que salió cruda)."""
 
     def editar(store: Store, items: dict[str, Any], ahora: datetime) -> dict[str, Any]:
         lista = [
@@ -642,23 +631,17 @@ def _con_prioridades(niveles: dict[str, int]) -> None:
 
 
 def test_solo_lo_prioritario_avisa_al_momento_y_lo_que_no_tiene_prioridad_tambien(
-    push: Push, servicio: Servicio, store: Store
+    store: Store,
 ) -> None:
     """Si una carta de nivel 2 o 3 avisara al momento, el móvil sonaría por cosas que pueden
-    esperar al resumen; si la cruda (sin prioridad) callara, se perdería un aviso.
-    """
-    push.suscribir(_navegador()[1], AHORA)
-    push.revisar(store, AHORA)
+    esperar; si la cruda (sin prioridad) callara, se perdería un aviso."""
     _con_prioridades({"T-1": 1, "T-2": 2, "T-3": 3})
     for tid in ("T-1", "T-2", "T-3", "T-4"):  # T-4 salió cruda: sin prioridad
         _tarea(store, tid, f"¿{tid}?")
-    # Solo T-1 y T-4, en un solo aviso agrupado (T-2 y T-3 esperan al resumen del día).
-    assert push.revisar(store, AHORA) == [
+    assert set(urgentes(store, AHORA).values()) == {
         "Pregunta para ti: Tarea T-1",
         "Pregunta para ti: Tarea T-4",
-    ]
-    assert len(servicio.recibido) == 1
-    assert set(avisos_pendientes(store, AHORA)) == {"t:T-1|¿T-1?", "t:T-4|¿T-4?"}
+    }
 
 
 def test_el_aviso_dice_lo_mismo_que_la_carta_redactada(store: Store) -> None:
@@ -670,155 +653,47 @@ def test_el_aviso_dice_lo_mismo_que_la_carta_redactada(store: Store) -> None:
 
     bandeja.registro_defecto(Registro([Extension(nombre="ed", editar_bandeja=editar)]))
     _tarea(store, "T-1", "Fijar pricing.tier_basic")
-    (aviso,) = avisos_pendientes(store, AHORA).values()
-    assert aviso["title"] == "Pregunta para ti: Precio del plan"
-    assert aviso["body"] == "¿Cuánto cobramos?"
+    assert list(urgentes(store, AHORA).values()) == ["Pregunta para ti: Precio del plan"]
 
 
-def test_una_carta_que_sube_a_prioridad_1_avisa_entonces(
-    push: Push, servicio: Servicio, store: Store
+def test_al_contestar_el_numero_baja_sin_sonar_y_con_cero_se_quita(
+    push: Push, movil: Movil, store: Store
 ) -> None:
-    """Si una carta que sube a nivel 1 no avisara al subir, lo que ya bloquea trabajo se quedaría
-    sin sonar.
-    """
-    push.suscribir(_navegador()[1], AHORA)
+    """Si no bajara, el móvil diría «2 consultas» con el Feed ya vacío; si sonara, avisaría de lo
+    que la persona acaba de contestar."""
     push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 2})
-    _tarea(store, "T-1", "¿Publicamos?")
-    assert push.revisar(store, AHORA) == [] and servicio.recibido == []
-    _con_prioridades({"T-1": 1})  # el editor la sube (llevaba 7 días esperando)
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-1"]
+    _tarea(store, "T-1", "¿A?")
+    _tarea(store, "T-2", "¿B?")
+    push.revisar(store, AHORA)
+    una, otra = [i["key"] for i in bandeja.items(store, None, AHORA)["preguntas"]]
+    bandeja.descartar(store, una, ahora=AHORA)
+    assert push.revisar(store, AHORA + timedelta(minutes=1)) == []
+    assert (movil()[-1]["title"], movil()[-1]["mudo"]) == ("1 consulta en el Feed", True)
+    assert movil()[-1]["mazo"] == otra
+    push.revisar(store, AHORA + timedelta(minutes=2))
+    assert len(movil()) == 2  # una vez
+    bandeja.descartar(store, otra, ahora=AHORA)
+    push.revisar(store, AHORA + timedelta(minutes=3))
+    assert (movil()[-1]["n"], movil()[-1]["mudo"]) == (0, True)
+    push.revisar(store, AHORA + timedelta(minutes=4))
+    assert len(movil()) == 3
 
 
-def test_al_dejar_de_esperar_una_carta_avisada_se_manda_el_cierre_de_su_aviso(
-    push: Push, servicio: Servicio, store: Store
+def test_lo_contestado_sin_haber_avisado_no_manda_nada(
+    push: Push, movil: Movil, store: Store
 ) -> None:
-    """Si al retirar una carta no se mandara el cierre de su aviso, el usuario tocaría una
-    notificación
-    de algo que ya no existe; y si se mandara más de una vez, gastaría pushes.
-    """
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 1})
     _tarea(store, "T-1", "¿Publicamos?")
-    assert push.revisar(store, AHORA) == ["Pregunta para ti: Tarea T-1"]
-    clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
-    assert push.revisar(store, AHORA) == [] and len(servicio.recibido) == 1  # sigue esperando
-
-    bandeja.descartar(store, clave, ahora=AHORA)  # el editor la retira, el usuario la aparta...
-    assert push.revisar(store, AHORA) == []  # el cierre no es un aviso nuevo
-    assert len(servicio.recibido) == 2
-    cierre = json.loads(_descifrar(servicio.recibido[1][1], ua, sub["keys"]["auth"]))
-    assert cierre["cierra"] == [clave] and cierre["tag"] == "sb-cierre"
-    push.revisar(store, AHORA)
-    assert len(servicio.recibido) == 2  # el cierre se manda una sola vez
-
-
-def test_el_cierre_no_sale_de_una_carta_de_la_que_no_se_avisó(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    """Si se mandara un cierre de una carta que nunca avisó, el móvil recibiría un push vacío sin
-    motivo.
-    """
-    push.suscribir(_navegador()[1], AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 3})
-    _tarea(store, "T-1", "¿Publicamos?")
-    push.revisar(store, AHORA)
+    push.revisar(store, AHORA)  # ya estaba: no hay aviso en el móvil
     clave = bandeja.items(store, None, AHORA)["preguntas"][0]["key"]
     bandeja.descartar(store, clave, ahora=AHORA)
-    push.revisar(store, AHORA)
-    assert servicio.recibido == []
+    push.revisar(store, AHORA + timedelta(minutes=1))
+    assert movil() == []
 
 
-def test_un_cierre_que_falla_se_reintenta(push: Push, servicio: Servicio, store: Store) -> None:
-    """Si un fallo del servicio perdiera el cierre, el aviso se quedaría en la pantalla; y si se
-    reintentara sin tope, se golpearía al servicio sin parar.
-    """
-    push.suscribir(_navegador()[1], AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 1})
-    _tarea(store, "T-1", "¿Publicamos?")
-    push.revisar(store, AHORA)
-    bandeja.descartar(store, bandeja.items(store, None, AHORA)["preguntas"][0]["key"], ahora=AHORA)
-    servicio.codigo = 500
-    push.revisar(store, AHORA)
-    servicio.codigo = 201
-    push.revisar(store, AHORA)
-    assert len(servicio.recibido) == 3  # aviso, cierre fallido, cierre bueno
-
-
-def test_un_cierre_que_siempre_falla_se_da_por_hecho_tras_INTENTOS_MAX(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    """Si el cierre se reintentara sin tope, un servicio caído recibiría un push cada sondeo para
-    siempre."""
-    push.suscribir(_navegador()[1], AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 1})
-    _tarea(store, "T-1", "¿Publicamos?")
-    push.revisar(store, AHORA)
-    bandeja.descartar(store, bandeja.items(store, None, AHORA)["preguntas"][0]["key"], ahora=AHORA)
-    servicio.codigo = 500
-    for _ in range(webpush.INTENTOS_MAX + 2):
-        push.revisar(store, AHORA)
-    assert len(servicio.recibido) == 1 + webpush.INTENTOS_MAX  # el aviso y los intentos del cierre
-
-
-def test_al_contestar_una_de_un_aviso_agrupado_el_cierre_no_quita_la_que_sigue_esperando(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    """Si el aviso agrupado solo llevara las claves de la última tanda (no las de la racha
-    anterior), al retirar B el cierre quitaría el agrupado y A (prioridad 1, aún esperando) se
-    quedaría sin aviso."""
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 1, "T-2": 1})
-    _tarea(store, "T-1", "¿A?")
-    push.revisar(store, AHORA)
-    _tarea(store, "T-2", "¿B?")
-    push.revisar(store, AHORA + timedelta(seconds=30))  # seguido: el agrupado cubre A y B
-    claves = {i["id"]: i["key"] for i in bandeja.items(store, None, AHORA)["preguntas"]}
-    agrupado = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
-    assert set(agrupado["claves"]) == {claves["T-1"], claves["T-2"]}
-    bandeja.descartar(store, claves["T-2"], ahora=AHORA)
-    push.revisar(store, AHORA + timedelta(seconds=40))
-    cierre = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
-    assert cierre["cierra"] == [claves["T-2"]]  # A no se cierra: el agrupado la cubría
-    # y el agrupado sigue vivo mientras A espere: el service worker solo lo cierra si se van todas.
-    assert claves["T-1"] in agrupado["claves"]
-
-
-def test_el_service_worker_cierra_los_avisos_de_las_cartas_retiradas() -> None:
-    """Si `sw.js` perdiera el manejo de `cierra` (no hay otro test del service worker), los avisos
-    de cartas retiradas se quedarían en la pantalla del móvil."""
-    sw = (Path(__file__).parents[1] / "src/bandeja/web/sw.js").read_text("utf-8")
-    assert "d.cierra" in sw and "getNotifications" in sw and ".close()" in sw
-    assert "claves" in sw  # un aviso agrupado se cierra solo si todas sus cartas se fueron
-
-
-def test_un_aviso_agrupado_se_cierra_aunque_sus_cartas_se_contesten_en_sondeos_distintos(
-    push: Push, servicio: Servicio, store: Store
-) -> None:
-    """Si el cierre de la última carta no repitiera las ya cerradas, el service worker (que exige
-    todas las claves del agrupado en un mismo cierre) dejaría el aviso en la pantalla para siempre.
-    """
-    ua, sub = _navegador()
-    push.suscribir(sub, AHORA)
-    push.revisar(store, AHORA)
-    _con_prioridades({"T-1": 1, "T-2": 1})
-    _tarea(store, "T-1", "¿A?")
-    push.revisar(store, AHORA)
-    _tarea(store, "T-2", "¿B?")
-    push.revisar(store, AHORA + timedelta(seconds=30))
-    claves = {i["id"]: i["key"] for i in bandeja.items(store, None, AHORA)["preguntas"]}
-    agrupado = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
-    bandeja.descartar(store, claves["T-2"], ahora=AHORA)
-    push.revisar(store, AHORA + timedelta(seconds=40))  # sondeo 1: se va B
-    bandeja.descartar(store, claves["T-1"], ahora=AHORA)
-    push.revisar(store, AHORA + timedelta(seconds=50))  # sondeo 2: se va A
-    cierre = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
-    assert cierre["tag"] == "sb-cierre"
-    assert set(agrupado["claves"]) <= set(cierre["cierra"])
+@pytest.mark.skipif(shutil.which("node") is None, reason="sin node")
+def test_el_service_worker_deja_una_sola_notificacion() -> None:
+    js = Path(__file__).parent / "js" / "sw.test.js"
+    r = subprocess.run(
+        ["node", "--test", str(js)], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert r.returncode == 0, r.stdout + r.stderr

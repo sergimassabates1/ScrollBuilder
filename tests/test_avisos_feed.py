@@ -1,4 +1,4 @@
-"""«Tienes 3 cosas en el Feed»: lo que cuenta, cuándo suena en el móvil y cuándo se calla."""
+"""«3 consultas en el Feed»: lo que cuenta, cuándo suena en el móvil y cuándo se calla."""
 
 import json
 import re
@@ -25,13 +25,13 @@ class Movil:
         self.avisos: list[dict[str, Any]] = []
         self.codigo = 201
         self.push = Push(ruta, sub="https://x.test", enviar=lambda *_: self.codigo, feed=feed)
-        original = self.push.avisar
+        original = self.push._mandar
 
         def avisar(aviso: dict[str, Any]) -> dict[str, int]:
             self.avisos.append(aviso)
             return original(aviso)
 
-        self.push.avisar = avisar  # type: ignore[method-assign]
+        self.push._mandar = avisar  # type: ignore[method-assign]
         from cryptography.hazmat.primitives.asymmetric import ec
 
         punto = webpush._punto(ec.generate_private_key(ec.SECP256R1()).public_key())
@@ -102,11 +102,11 @@ def test_un_concepto_ya_construido_ni_cuenta_ni_avisa(store: Store) -> None:
     fichas = {"b" * 32: {"origen": "captura"}}
     registro = Registro([])
     assert list(avisos_feed.cartas(store, registro, ahora, fichas.get)) == [f"v:{'a' * 32}"]
-    assert webpush.avisos_pendientes(store, ahora, fichas.get)
+    assert webpush.urgentes(store, ahora, fichas.get)
     entrega = {"at": hora(10), "done": ["Listo"], "visuales": ["b" * 32]}
     store.set("tasks", "T-1", {**tarea, "status": "done", "deliverable": entrega}, 1)
     assert avisos_feed.cartas(store, registro, ahora, fichas.get) == {}
-    assert webpush.avisos_pendientes(store, ahora, fichas.get) == {}
+    assert webpush.urgentes(store, ahora, fichas.get) == {}
 
 
 def test_avisa_de_lo_nuevo_una_vez_y_con_el_numero(
@@ -116,7 +116,7 @@ def test_avisa_de_lo_nuevo_una_vez_y_con_el_numero(
     assert movil.push.revisar(store, MANANA) == []  # lo de antes de activar no suena
     cartas["r:1"] = Carta("Informe de ventas", 2)
     un_minuto = MANANA + timedelta(minutes=1)
-    assert movil.push.revisar(store, un_minuto) == ["Tienes 3 cosas en el Feed"]
+    assert movil.push.revisar(store, un_minuto) == ["3 consultas en el Feed"]
     (aviso,) = movil.avisos
     assert (aviso["body"], aviso["n"], aviso["mazo"]) == ("Informe de ventas", 3, "")
     assert movil.push.revisar(store, MANANA + timedelta(hours=2)) == []  # nada nuevo
@@ -127,13 +127,11 @@ def test_lo_seguido_espera_media_hora_y_no_se_pierde(
 ) -> None:
     movil.push.revisar(store, MANANA)
     cartas["r:1"] = Carta("Uno")
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["1 consulta en el Feed"]
     assert movil.avisos[-1]["mazo"] == "r:1"  # con una sola, abre esa carta
     cartas["r:2"] = Carta("Dos")
     assert movil.push.revisar(store, MANANA + timedelta(minutes=10)) == []
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=32)) == [
-        "Tienes 2 cosas en el Feed"
-    ]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=32)) == ["2 consultas en el Feed"]
     assert movil.avisos[-1]["body"] == "Dos"
 
 
@@ -144,7 +142,7 @@ def test_de_noche_calla_y_avisa_por_la_manana(
     cartas["r:1"] = Carta("Uno")
     noche = MANANA.replace(hour=3) + timedelta(days=1)
     assert movil.push.revisar(store, noche) == []
-    assert movil.push.revisar(store, noche.replace(hour=8)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, noche.replace(hour=8)) == ["1 consulta en el Feed"]
 
 
 def test_al_vaciar_el_feed_se_quita_el_aviso(
@@ -155,7 +153,7 @@ def test_al_vaciar_el_feed_se_quita_el_aviso(
     movil.push.revisar(store, MANANA + timedelta(minutes=1))
     cartas.clear()
     movil.push.revisar(store, MANANA + timedelta(minutes=2))
-    assert (movil.avisos[-1]["cierra"], movil.avisos[-1]["n"]) == (["r:1"], 0)
+    assert (movil.avisos[-1]["mudo"], movil.avisos[-1]["n"]) == (True, 0)
     movil.push.revisar(store, MANANA + timedelta(minutes=4))
     assert len(movil.avisos) == 2  # se quita una sola vez
 
@@ -170,29 +168,27 @@ def test_lo_urgente_no_suena_dos_veces(tmp_path: Path, store: Store) -> None:
     pregunta = {"to": "yo", "text": "¿Publicamos?", "at": "2026-11-30T09:00:00Z"}
     tarea = {"scope": "demo", "title": "Web", "status": "blocked-question", "question": pregunta}
     store.set("tasks", "T-1", tarea, None)
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["Pregunta para ti: Web"]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["1 consulta en el Feed"]
     assert movil.push.revisar(store, MANANA + timedelta(hours=1)) == []
     assert [a["n"] for a in movil.avisos] == [1]  # y lleva el número del icono
     store.update("tasks", "T-1", {"status": "done"}, 1)  # se contesta en el ordenador
     movil.push.revisar(store, MANANA + timedelta(hours=2))
-    assert movil.avisos[-1]["cierra"] and movil.avisos[-1]["n"] == 0  # el icono vuelve a cero
+    assert movil.avisos[-1]["mudo"] and movil.avisos[-1]["n"] == 0  # el icono vuelve a cero
 
 
-def test_con_muchas_cartas_el_aviso_sigue_mientras_quede_alguna(
+def test_de_noche_el_numero_no_cambia_hasta_que_no_queda_nada(
     movil: Movil, store: Store, cartas: dict[str, Carta]
 ) -> None:
     movil.push.revisar(store, MANANA)
-    cartas.update({f"r:{i}": Carta("Uno") for i in range(webpush.FEED_CLAVES + 1)})
+    cartas.update({"r:1": Carta("Uno"), "r:2": Carta("Dos")})
     movil.push.revisar(store, MANANA + timedelta(minutes=1))
-    assert len(movil.avisos[-1]["claves"]) == webpush.FEED_CLAVES
-    ultima = list(cartas)[-1]
-    for k in list(cartas)[:-1]:
-        del cartas[k]
-    movil.push.revisar(store, MANANA + timedelta(minutes=2))
+    noche = MANANA.replace(hour=3) + timedelta(days=1)
+    del cartas["r:1"]
+    movil.push.revisar(store, noche)
     assert len(movil.avisos) == 1
-    del cartas[ultima]
-    movil.push.revisar(store, MANANA + timedelta(minutes=4))
-    assert len(movil.avisos[-1]["cierra"]) == webpush.FEED_CLAVES
+    cartas.clear()
+    movil.push.revisar(store, noche + timedelta(minutes=2))
+    assert [a["n"] for a in movil.avisos] == [2, 0]
 
 
 def test_si_el_envio_falla_lo_reintenta_mas_tarde(
@@ -203,6 +199,5 @@ def test_si_el_envio_falla_lo_reintenta_mas_tarde(
     movil.codigo = 500
     assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == []
     movil.codigo = 201
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == []  # sin insistir
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=40)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == ["1 consulta en el Feed"]
     assert json.loads(movil.push.ruta.read_text("utf-8"))["feed"]["vistas"] == ["r:1"]

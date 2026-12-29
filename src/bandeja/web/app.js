@@ -946,7 +946,12 @@
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
   }
   // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); quitarAviso(); } });
+  // Con la app delante, el aviso ya ha hecho su trabajo.
+  async function quitarAviso() {
+    if (!PUSH || document.hidden) return;
+    try { for (const n of await (await navigator.serviceWorker.ready).getNotifications()) n.close(); } catch (_) { /* sin service worker */ }
+  }
   const primeraImagen = (qs) => {
     for (const q of qs || []) for (const o of (q && q.options) || []) if (o && /^[0-9a-f]{32}$/.test(String(o.imagen || ""))) return o.imagen;
     return null;
@@ -961,16 +966,17 @@
     if (S.push) return; // el aviso ya lo manda Web Push, también con la pestaña oculta
     if (permiso() !== "granted" || (!document.hidden && nodoB.isConnected)) return; // ya la está mirando
     nuevas.sort((a, b2) => Number(!!b2.it.conImagen) - Number(!!a.it.conImagen));
-    for (const n of nuevas.slice(0, 3)) notificar(n.it, n.chat);
+    if (nuevas.length) notificar(nuevas[0].it, nuevas[0].chat);
   }
+  // Una sola notificación, que va cambiando: cuántas consultas hay y la última (lo mismo que manda `webpush.py`).
   function notificar(it, chat) {
     const img = chat && it.conImagen ? primeraImagen(it.questions) : null;
     const red = it.redaccion; // la del editor del Feed, como en la carta
     const nombre = (red && red.titulo) || it.title;
-    const titulo = chat ? (it.bloqueoPc ? `Acción en tu PC: ${nombre}` : it.conImagen ? `Elige concepto: ${nombre}` : `Pregunta en «${nombre}»`) : `Pregunta para ti: ${nombre}`;
-    const paso = red && red.pasos && red.pasos[0];
-    const cuerpo = paso ? String(paso.pregunta) : chat ? String(((it.questions || [])[0] || {}).question || "") : String(it.text || "");
-    const opciones = { body: cuerpo.slice(0, 180), tag: `sb-${it.id}`, icon: img ? `/api/visuales/${img}` : "/static/icon-192.png" };
+    const cual = chat ? (it.bloqueoPc ? `Acción en tu PC: ${nombre}` : it.conImagen ? `Elige concepto: ${nombre}` : `Pregunta en «${nombre}»`) : `Pregunta para ti: ${nombre}`;
+    const cuantas = enElFeed();
+    const titulo = cuantas === 1 ? "1 consulta en el Feed" : `${cuantas} consultas en el Feed`;
+    const opciones = { body: cual.slice(0, 180), tag: "sb-feed", renotify: true, icon: img ? `/api/visuales/${img}` : "/static/icon-192.png" };
     if (img) opciones.image = `/api/visuales/${img}`;
     try {
       const n = new Notification(titulo, opciones);
@@ -1082,6 +1088,7 @@
     try {
       await navigator.serviceWorker.register("/sw.js");
       navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.tipo === "abrir") abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); });
+      quitarAviso();
       if (permiso() === "granted") await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
     } catch (_) { /* sin push: queda el aviso con Scroll Builder abierto */ }
     const abrir = new URLSearchParams(location.search).get("abrir"); // la PWA estaba cerrada: viene del aviso

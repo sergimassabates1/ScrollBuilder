@@ -97,7 +97,6 @@ async def _respaldo_fallido(
         "body": i18n.t("Falló {0} veces seguidas.{1} {2}").format(
             fallos, desde, str(exc)[:120] or type(exc).__name__
         ),
-        "tag": "sb-respaldo",
     }
     try:
         cuenta = await asyncio.to_thread(push.avisar, aviso)

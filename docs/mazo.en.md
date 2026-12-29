@@ -4,7 +4,7 @@
 
 ## The Feed of cards
 
-With the `bandeja.mazo_ext:extension` extension (`extensiones = [...]` in the config), everything waiting for an answer from you (questions from a task, questions with buttons from a conversation, images to judge, alerts) is dealt into **cards**, grouped by project into piles (or into a feed). You answer by tapping; swiping right picks the recommended option and left discards; what you answered waits 50 s so you can **Undo**. The call's voice reads the same cards (`bandeja.mazo_voz`) and the **Feed** tab takes the first spot on the phone's bar. Without further extensions it brings three types of card: **Question**, **Yes / No** and **Demonstration**.
+With the `bandeja.mazo_ext:extension` extension (`extensiones = [...]` in the config), everything waiting for an answer from you (questions from a task, questions with buttons from a conversation, images to judge, alerts) is dealt into **cards**, grouped by project into piles (or into a feed, newest on top). You answer by tapping; swiping right picks the recommended option and left discards; what you answered waits 50 s so you can **Undo**. The call's voice reads the same cards (`bandeja.mazo_voz`) and the **Feed** tab takes the first spot on the phone's bar. Without further extensions it brings three types of card: **Question**, **Yes / No** and **Demonstration**.
 
 **Your own kinds of card** (a result to rate, a proposed rule, a note…) are one more extension, without touching the core:
 - *The data:* your cards come in through `Extension.bandeja` (new keys of `/api/bandeja`, e.g. `notas_por_ver`).

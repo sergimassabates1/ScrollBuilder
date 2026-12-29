@@ -200,10 +200,8 @@ def test_la_bandeja_lo_marca_y_el_push_lo_avisa_con_su_nombre(store: Store) -> N
     _bloqueo_pendiente(store, "s1", "b1")
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is True and it["conImagen"] is False
-    aviso = webpush.avisos_pendientes(store, AHORA)["c:b1"]
-    assert aviso["title"] == "Acción en tu PC: Despliegue PR 300"
-    assert aviso["body"].startswith("Reiniciar el servicio de la demo con sudo")
-    assert aviso["sesion"] == "s1" and aviso["mazo"] == "c:b1"
+    aviso = webpush.urgentes(store, AHORA)["c:b1"]
+    assert aviso == "Acción en tu PC: Despliegue PR 300"
 
 
 def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
@@ -221,7 +219,7 @@ def test_una_pregunta_normal_no_es_un_bloqueo(store: Store) -> None:
     store.update("sessions", "s2", {"preguntaPendiente": pend}, doc["version"])
     (it,) = bandeja.items(store, None, AHORA)["preguntas_chat"]
     assert it["bloqueoPc"] is False
-    assert webpush.avisos_pendientes(store, AHORA)["c:q1"]["title"] == "Pregunta en «Precio»"
+    assert webpush.urgentes(store, AHORA)["c:q1"] == "Pregunta en «Precio»"
 
 
 # --- un paso suyo escrito solo en el texto ------------------------------------------------------

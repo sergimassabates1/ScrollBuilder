@@ -320,6 +320,12 @@ test("repartir ordena por prioridad y luego por antigüedad", () => {
   assert.deepEqual(cartas[1].motivos, ["vence"]);
 });
 
+test("en el Feed, lo más nuevo arriba, sea cual sea su prioridad; sin fecha, al final", () => {
+  const con = (id, since, nivel) => chat(id, "x", [pregunta()], { since, prioridad: { nivel, puntos: 1, motivos: [] } });
+  const cartas = C.repartir({ preguntas_chat: [con("vieja", "2026-12-01T08:00:00Z", 1), con("nueva", "2026-12-03T08:00:00Z", 3), con("sin", "", 1), con("media", "2026-12-02T10:00:00+01:00", 2)] });
+  assert.deepEqual(C.loNuevoArriba(cartas).map((c) => c.id), ["nueva", "media", "vieja", "sin"]);
+});
+
 test("un aviso del editor es una Demostración", () => {
   const aviso = { key: "e:2026-12-08", id: "e:2026-12-08", scope: "*", titulo: "Decidido sin ti", texto: "Se eligió la opción recomendada en 2 cartas.", since: "2026-12-08T00:00:00Z", fuente: "aviso" };
   assert.equal(C.tipoDe("aviso", aviso), "demostracion");

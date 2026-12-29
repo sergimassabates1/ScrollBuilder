@@ -1,4 +1,4 @@
-"""Las cartas del Feed que vencen solas y el orden por prioridad. Apagado de serie.
+"""Las cartas del Feed que vencen solas y su prioridad. Apagado de serie.
 
 Encendido en Ajustes («Que las cartas no esperen para siempre»), por código y sin modelo:
 
@@ -10,7 +10,7 @@ Encendido en Ajustes («Que las cartas no esperen para siempre»), por código y
   publicar o de enviar (aunque venga declarado reversible), los permisos, las acciones en el PC,
   las preguntas sin `por_que` o sin recomendada y las de tarea
   (no dicen de qué clase son). Ante la duda, espera.
-- Las cartas salen por prioridad (lo que frena tareas, lo que solo puede decidir la persona, lo que
+- Las cartas llevan su prioridad (lo que frena tareas, lo que solo puede decidir la persona, lo que
   está a punto de vencer, los días que lleva), cada una con sus motivos.
 
 El plazo cuenta desde la primera vez que la carta se ve con esto encendido: encenderlo no contesta

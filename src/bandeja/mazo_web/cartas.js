@@ -289,11 +289,12 @@
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
       const cartas = repartir();
       if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
+      const enOrden = E.modo === "feed" ? P.loNuevoArriba(cartas) : cartas;
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
-      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      const sig = JSON.stringify([E.modo, E.modo === "feed" ? enOrden.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
       const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
       for (const V of E.vistas) {
@@ -315,7 +316,7 @@
         if (V.menu) V.menu.boton.classList.toggle("aviso", !!(posp.length || desp.length)); // hay algo apartado: un punto en el «⋯»
         V.top.hidden = V.bloques.hidden = enFeed;
         if (V.feed) V.feed.hidden = !enFeed;
-        if (enFeed) pintarFeed(V, cartas);
+        if (enFeed) pintarFeed(V, enOrden);
         else {
           poner(V.top, bloqueTop(cartas, nuevo("top")));
           poner(V.bloques, grupos.length ? h("section", { class: "cj-proyectos", "aria-label": "Por proyecto" }, ...grupos.map((p) => renglon(p, nuevo(p.scope)))) : null);
@@ -663,7 +664,7 @@
       return v;
     }
 
-    // Los posts de la pestaña, uno por carta pendiente y en el orden del reparto (lo más prioritario y antiguo, primero). Se pinta por clave:
+    // Los posts de la pestaña, uno por carta pendiente y con la más nueva arriba. Se pinta por clave:
     // el que no cambió es el mismo nodo (conserva el scroll, lo escrito y las estrellas puestas), el que cambió se rehace, el que se
     // contestó se quita y el que vuelve (deshacer) se coloca en su sitio.
     function pintarFeed(V, cartas) {
@@ -674,7 +675,10 @@
       const salen = [...posts.keys()].filter((k) => !claves.has(k));
       const vuelven = cartas.filter((c) => F.idas.has(c.key) && !posts.has(c.key)).map((c) => c.key);
       for (const k of vuelven) { F.idas.delete(k); const s = V.salidas && V.salidas.get(k); if (s) s(); } // deshecha a media salida: sin restos
-      const foto = salen.length || vuelven.length ? mirarFeed(V) : null;
+      // Lo nuevo entra arriba: si ya se ha bajado, lo que se está leyendo no se mueve (Safari no lo sujeta solo).
+      const scroll = V.raiz.closest("#content");
+      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && cartas.some((c) => !posts.has(c.key));
+      const foto = salen.length || vuelven.length || entran ? mirarFeed(V) : null;
       let efecto = false;
       for (const k of salen) {
         const p = posts.get(k);
@@ -707,7 +711,7 @@
       const todos = medirFeed(V) || V.porMedir; // otro alto: se ajustan todos, no solo los nuevos
       V.porMedir = false;
       ajustarPosts([...posts.values()].filter((p) => todos || p.nuevo).map((p) => p.v), () => { for (const p of posts.values()) p.nuevo = false; });
-      if (foto) recolocarFeed(V, foto, salen, vuelven, efecto);
+      if (foto) recolocarFeed(V, foto, salen, vuelven, efecto, entran);
       if (!V.fuentes && document.fonts) { V.fuentes = true; document.fonts.ready.then(() => ajustarPosts([...V.posts.values()].map((p) => p.v))); } // Inter no mide lo mismo que la de reserva
     }
     // --- salir del feed: la carta implosiona y lo de abajo sube a su sitio (DESIGN.md, «El Feed») ----------------------
@@ -727,7 +731,7 @@
     }
     // Se sostiene lo que se estaba leyendo (el primer post a la vista). Si es el que se fue, el siguiente empieza donde empezaba (o bajo
     // la barra, si se había bajado dentro de él). Cuando la lista se queda corta, un hueco al final evita que el navegador suba la vista.
-    function recolocarFeed(V, foto, salen, vuelven, efecto) {
+    function recolocarFeed(V, foto, salen, vuelven, efecto, entran) {
       const { scroll, barra, items } = foto, posts = V.posts;
       const fuera = new Set(salen), vueltos = new Set(vuelven.map((k) => posts.get(k).v.el));
       const i = items.findIndex((x) => x.bottom > barra + 1), lector = items[i];
@@ -744,13 +748,19 @@
       const debajo = items.some((x, k) => fuera.has(x.key) && items.slice(k + 1).some((y) => posts.has(y.key)));
       const quiere = el ? scroll.scrollTop + el.getBoundingClientRect().top - top : null;
       let falta = 0;
-      if (quiere !== null && (debajo || vuelven.length)) {
+      if (quiere !== null && (debajo || vuelven.length || entran)) {
         V.feedLista.style.paddingBottom = `${scroll.clientHeight}px`; // con la lista más corta que la pantalla, `scrollHeight` no dice cuánto falta
         falta = Math.max(0, Math.ceil(quiere - (scroll.scrollHeight - 2 * scroll.clientHeight)));
       }
       V.feedLista.style.paddingBottom = falta ? `${falta}px` : "";
       if (quiere !== null) scroll.scrollTop = quiere;
-      requestAnimationFrame(() => { scroll.style.overflowAnchor = ""; });
+      // lo que entra encima cambia de alto al quedar fuera de la pantalla (`content-visibility`): se corrige en los dos cuadros siguientes
+      const sujetar = (veces) => requestAnimationFrame(() => {
+        const d = veces && el && el.isConnected ? el.getBoundingClientRect().top - top : 0;
+        if (Math.abs(d) >= 1) scroll.scrollTop += d;
+        if (veces) sujetar(veces - 1); else scroll.style.overflowAnchor = "";
+      });
+      sujetar(entran ? 2 : 0);
       if (!efecto) return;
       for (const x of items) { // el hueco se cierra: cada post a la vista se desliza desde donde se veía
         const p = posts.get(x.key);

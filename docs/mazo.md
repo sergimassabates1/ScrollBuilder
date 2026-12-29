@@ -4,7 +4,7 @@
 
 ## El Feed de cartas
 
-Con la extensión `bandeja.mazo_ext:extension` (`extensiones = [...]` en la config), todo lo que espera una respuesta tuya (preguntas de una tarea, preguntas con botones de una conversación, imágenes por juzgar, avisos) se reparte en **cartas**, agrupadas por proyecto en montones (o en un feed). Se contesta tocando; deslizar a la derecha elige la recomendada y a la izquierda descarta; lo contestado espera 50 s para poder **Deshacer**. La voz de la llamada lee las mismas cartas (`bandeja.mazo_voz`) y la pestaña **Feed** ocupa el primer sitio de la barra del móvil. Sin más extensiones trae tres tipos de carta: **Pregunta**, **Sí / No** y **Demostración**.
+Con la extensión `bandeja.mazo_ext:extension` (`extensiones = [...]` en la config), todo lo que espera una respuesta tuya (preguntas de una tarea, preguntas con botones de una conversación, imágenes por juzgar, avisos) se reparte en **cartas**, agrupadas por proyecto en montones (o en un feed, con lo más nuevo arriba). Se contesta tocando; deslizar a la derecha elige la recomendada y a la izquierda descarta; lo contestado espera 50 s para poder **Deshacer**. La voz de la llamada lee las mismas cartas (`bandeja.mazo_voz`) y la pestaña **Feed** ocupa el primer sitio de la barra del móvil. Sin más extensiones trae tres tipos de carta: **Pregunta**, **Sí / No** y **Demostración**.
 
 **Tus propias clases de carta** (un resultado por valorar, una regla propuesta, una nota…) son una extensión más, sin tocar el núcleo:
 - *Los datos:* tus tarjetas entran por `Extension.bandeja` (claves nuevas de `/api/bandeja`, p. ej. `notas_por_ver`).
