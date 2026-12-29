@@ -72,6 +72,21 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   await p.click(".bb-mic");
   await p.waitForSelector(".mic-hoja .chip");
+  /* Con el teclado y sin voz (instalación nueva), «Enviar» es del tamaño del dedo y no toca «Activar». */
+  await p.waitForSelector(".mic-sinvoz", { state: "visible" });
+  out.enviar = [];
+  for (const [w, h] of [[375, 667], [390, 844]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.evaluate(() => document.documentElement.classList.add("teclado"));
+    await dormir(200);
+    out.enviar.push(await p.evaluate(() => {
+      const e = document.querySelector(".mic-enviar").getBoundingClientRect(), a = document.querySelector(".mic-sinvoz .btn").getBoundingClientRect();
+      return { alto: e.height, hueco: e.top - a.bottom };
+    }));
+    await foto(p, `${w}-teclado`);
+    await p.evaluate(() => document.documentElement.classList.remove("teclado"));
+  }
+  await p.setViewportSize({ width: 375, height: 667 });
   const quien = () => p.locator(".mic-a").textContent();
   out.pides = [await quien()];
   out.chips = await p.locator(".mic-hoja .chip").allTextContents();
