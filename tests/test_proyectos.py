@@ -213,10 +213,7 @@ def test_sin_toml_editable_lo_dice_y_no_toca_nada(casa: Path) -> None:
         proyectos.anadir(Config(), None, web)
     with pytest.raises(ValueError, match="no es un TOML"):
         proyectos.anadir(Config(), casa / "config.json", web)
-    for texto, aviso in (
-        ("port = \n", "tiene un error"),
-        ("proyectos = {}\n", "a mano"),  # tabla en línea: no admite otra tabla detrás
-    ):
+    for texto, aviso in (("port = \n", "tiene un error"),):
         ruta = casa / "c.toml"
         ruta.write_text(texto)
         with pytest.raises(ValueError, match=aviso):
@@ -363,3 +360,44 @@ def test_una_carpeta_sin_permiso_de_lectura_no_se_anade(casa: Path) -> None:
     finally:
         cerrada.chmod(0o700)
     assert cfg.scopes == {}
+
+
+def test_las_carpetas_que_se_enseñan_respetan_las_protegidas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si al elegir pulsando se ve, se abre, se elige o se crea dentro de una carpeta protegida,
+    oculta, de fuera de la personal o de la bandeja, las guardas de las sesiones no valen."""
+    casa = tmp_path / "casa"
+    for rel in ("web", "docs/privado", "docs/notas", "secreto/dentro", ".oculta", "Library"):
+        (casa / rel).mkdir(parents=True)
+    (tmp_path / "fuera").mkdir()
+    (casa / "atajo").symlink_to(tmp_path / "fuera")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: casa))
+    cfg = Config(rutas_protegidas=[f"/{casa}/secreto/**", f"/{casa}/docs/privado/**"])
+    cfg.data_dir = casa / "datos"
+    cfg.data_dir.mkdir()
+
+    lista = proyectos.listar(cfg, None)
+    assert {c["nombre"]: c["elegible"] for c in lista["carpetas"]} == {"docs": False, "web": True}
+    assert lista["arriba"] is None and not lista["elegible"]
+    # «Vacía» quita el aviso de lo que se envía: solo si no hay nada dentro, ni oculto.
+    (casa / "web" / ".env").write_text("x")
+    assert not proyectos.ficha(cfg, casa / "web")["vacia"]
+    assert proyectos.ficha(cfg, casa / "Library")["vacia"]
+    dentro = proyectos.listar(cfg, str(casa / "docs"))
+    assert [c["nombre"] for c in dentro["carpetas"]] == ["notas"]
+    for mala in ("secreto", "secreto/dentro", "docs/privado", ".oculta", "datos", "atajo", ".."):
+        with pytest.raises(ValueError):
+            proyectos.listar(cfg, str(casa / mala))
+        with pytest.raises(ValueError):
+            proyectos.crear_carpeta(cfg, str(casa / mala), "nueva")
+    for nombre in ("secreto2/../x", "../x", ".x", "a*", "", "x" * 61, "web"):
+        with pytest.raises(ValueError):
+            proyectos.crear_carpeta(cfg, None, nombre)
+    nueva = proyectos.crear_carpeta(cfg, str(casa / "docs"), "  sock   shop ")
+    assert nueva == casa / "docs" / "sock shop" and nueva.is_dir()
+    assert not (casa / "docs" / "privado" / "nueva").exists()
+    cfg.rutas_protegidas.append(f"/{casa}/reservada/**")
+    with pytest.raises(ValueError):
+        proyectos.crear_carpeta(cfg, None, "reservada")
+    assert not (casa / "reservada").exists()

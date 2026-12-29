@@ -40,6 +40,7 @@ TRADUCIDAS = {
     "web/carriles.js": 0,
     "web/primer-herramientas.js": 0,
     "web/bienvenida.js": 0,
+    "web/proyecto-nuevo.js": 0,
     "web/preguntas.js": 3,
     "web/tablero.js": 14,
     "mazo_web/cartas.js": 0,
@@ -342,5 +343,18 @@ def test_el_aviso_de_privacidad_en_ingles_lleva_a_la_version_inglesa() -> None:
     js = (WEB / "plugins_web" / "plugins.js").read_text(encoding="utf-8")
     en = i18n.traducir_js(js)
     assert "docs/privacy.md#plugin-stars" in en and "docs/privacidad.md" not in en
-    aviso = (WEB.parents[1] / "docs" / "privacy.md").read_text(encoding="utf-8")
+    # Desde el repo de las pruebas, no desde el paquete: instalado, `docs/` no va a su lado.
+    aviso = (Path(__file__).resolve().parents[1] / "docs" / "privacy.md").read_text(
+        encoding="utf-8"
+    )
     assert "\n## Plugin stars\n" in aviso
+
+
+def test_la_linea_de_un_objetivo_no_mezcla_idiomas() -> None:
+    from bandeja.objetivos_arbol import Arbol
+
+    meta = {"title": "Ship it", "scope": "demo", "horizon": "destino", "due": "2030-01-31"}
+    i18n.fijar("en")
+    linea = Arbol({"g": meta}, {}, "demo").linea("g")
+    assert "no tasks" in linea and "due 2030-01-31" in linea and "rank " in linea
+    assert not any(p in linea for p in ("tareas", "vence", "rango", "de la persona", "de Claude"))

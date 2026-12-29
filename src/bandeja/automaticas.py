@@ -13,6 +13,8 @@ El planificador llama a `pasada`, que junta piezas que ya existen (`bandeja.tare
   contando las revisiones y lo que ya corre (`ciclo.en_marcha`).
 - **Equipo:** por encima de 3, o con un tope de RAM o de GPU puesto, no arranca lo que no cabe.
 - **Apagado total** (`bandeja.apagado`): además de no arrancar, para lo que corre y no revisa.
+- **Solo la carpeta del proyecto** (`solo_carpeta`): encendido no arranca, revisa ni reanuda nada,
+  porque sin terminal cada intento fallaría.
 - **Uso:** no arranca nada al llegar al límite semanal elegido, con la ventana de 5 h agotada ni
   sin un dato de uso reciente. Solo se lanza con Claude, que es de quien se mide el uso.
 - **Repartir en la semana** (apagado de serie): encendido, tampoco arranca nada con el uso semanal
@@ -73,6 +75,7 @@ from bandeja import (
     recursos,
     revision,
     ritmo,
+    solo_carpeta,
     tareas,
     uso,
 )
@@ -122,6 +125,7 @@ RITMO = "ritmo"
 SIN_FECHA = "sin_fecha"  # con reparto y sin saber cuándo se renueva la semana
 SIN_REPARTO = "reparto"  # todos los proyectos encendidos a 0 %
 EN_PAUSA = "en pausa"
+SOLO_CARPETA = "solo_carpeta"
 
 SEMANA = timedelta(days=7)
 # Lo que se le apunta a un run que sigue vivo (aún no ha dicho cuánto gasta), en tokens ponderados:
@@ -992,7 +996,7 @@ def plan(
     foto = foto or _foto(store, ahora)
     foto.sin_parte = _sin_parte(store, activos)
     limite, en_marcha = limite_semanal(store), ciclo.en_marcha(store)
-    parada = _parada(store, activos, ahora)
+    parada = _parada(store, cfg, activos, ahora)
     hueco = max(0, a_la_vez(store) - en_marcha)
     if (sitio := sitio_en_el_equipo(store)[0]) is not None:
         hueco = min(hueco, sitio)
@@ -1103,7 +1107,7 @@ def _plan_de_cortadas(
     esperan: list[dict[str, Any]] = []
     if apagado.modo(store) != "encendido":
         return siguen, esperan
-    if parado in (SIN_SESION, FALLANDO):
+    if parado in (SIN_SESION, FALLANDO, SOLO_CARPETA):
         hueco = 0  # el lanzador no arranca nada mientras dura esa espera
     limite, repartir = limite_semanal(store), leer(store).repartir
     for doc in store.list(pausas.COLECCION):
@@ -1514,7 +1518,7 @@ def _sin_revisar(
     tope = _concurrencia(store)["techo"]
     limite = leer(store).limite if tope is None else tope
     modelo = modelos.modelo_de_tipo(store, revision.TIPO, scope)
-    return _frase_del_freno(_parada(store, {scope}, ahora, modelo), limite)
+    return _frase_del_freno(_parada(store, cfg, {scope}, ahora, modelo), limite)
 
 
 def salidas(store: Store, cfg: Config, tid: str, ahora: datetime) -> dict[str, bool]:
@@ -1665,7 +1669,7 @@ def ficha(
                 )
         if por_que:
             out["motivo"] = por_que
-        elif general := _espera_general(store, activos, ahora):
+        elif general := _espera_general(store, cfg, activos, ahora):
             out["espera"] = general
     return out
 
@@ -1677,7 +1681,7 @@ def quien_retoma(
     con lo mismo que el lanzador (proyecto encendido, frenos que paran a todas, pausas, topes y
     cuota de su modelo). El cupo de «a la vez» lleno no cuenta: entra cuando haya sitio."""
     activos = {x for x in leer(store).proyectos if x in cfg.scopes}
-    if not activos or _parada(store, activos, ahora)["parado"] is not None:
+    if not activos or _parada(store, cfg, activos, ahora)["parado"] is not None:
         return lambda _tid: False
     foto = _foto(store, ahora)
     foto.sin_parte = _sin_parte(store, activos)
@@ -1733,8 +1737,10 @@ async def pausar(nucleo: Nucleo, tid: str, ahora: datetime) -> None:
 
 async def reanudar(nucleo: Nucleo, tid: str, ahora: datetime) -> bool:
     """Si la conversación volvió a arrancar; False si solo se quitó la pausa. ValueError si un
-    veto o un objetivo parado la sigue frenando."""
+    veto, un objetivo parado o «Solo la carpeta del proyecto» la siguen frenando."""
     store = nucleo.store
+    if solo_carpeta.activo(nucleo.cfg):  # sigue en pausa: se reanuda al apagar el ajuste
+        raise ValueError(i18n.t(solo_carpeta.SIN_AUTOMATICAS))
     doc = store.get("tasks", tid)
     reglas = PAUSA
     if (pausa := store.get(pausas.COLECCION, tid)) is not None:
@@ -1807,6 +1813,44 @@ def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
             if_version=a.version,
             conocidos=dict.fromkeys(a.proyectos),
         )
+
+
+def encender(
+    store: Store,
+    *,
+    proyectos: Any,
+    maximo: Any,
+    max_visto: Any,
+    if_version: int,
+    conocidos: Mapping[str, Any],
+    ahora: datetime,
+) -> None:
+    """En qué proyectos y, con `maximo` (None, el que haya), cuántas a la vez, todo junto.
+
+    Si algo no vale o ya no es lo que la persona veía (`if_version`, `max_visto`), no se escribe
+    nada. Lo demás se queda como estaba."""
+    if not isinstance(proyectos, list) or not all(isinstance(x, str) for x in proyectos):
+        raise ValueError(i18n.t("proyectos debe ser una lista"))
+    if desconocidos := [x for x in proyectos if x not in conocidos]:
+        raise ValueError(i18n.t("proyecto desconocido: {0}").format(desconocidos[0]))
+    a = leer(store)
+    if a.version != if_version:
+        raise VersionConflict(COLECCION, DOC, a.version)
+    if concurrencia.propios(store).max != max_visto:
+        doc = store.get(concurrencia.COLECCION, concurrencia.DOC)
+        raise VersionConflict(
+            concurrencia.COLECCION, concurrencia.DOC, doc["version"] if doc else 0
+        )
+    if maximo is not None:
+        ajustar(store, {"max": maximo}, ahora)  # antes de encender: arrancan ya con este número
+    guardar(
+        store,
+        proyectos=proyectos,
+        a_la_vez=a.a_la_vez,
+        limite=a.limite,
+        if_version=if_version,
+        conocidos=conocidos,
+    )
 
 
 def _vigilar(store: Store, scope: str) -> None:
@@ -1907,6 +1951,8 @@ class _Pasada:
         return a_la_vez(self.store) - ciclo.en_marcha(self.store)
 
     def _frenado(self, tipo_modelo: str) -> bool:
+        if solo_carpeta.activo(self.cfg):  # se puede encender a media pasada
+            return True
         if _esperando(self.espera, self.ahora):
             return True
         if not self._sitio_leido:
@@ -1941,7 +1987,8 @@ class _Pasada:
             await self._paso(self._revisar)
         limite, repartir = limite_semanal(self.store), leer(self.store).repartir
         if (
-            self._hueco() > 0
+            not solo_carpeta.activo(self.cfg)  # ni intentos gastados ni preguntas de tope
+            and self._hueco() > 0
             and not _esperando(self.espera, self.ahora)
             and freno(self.store, self.ahora, limite, repartir=repartir)
             in (None, SIN_DATO, SIN_FECHA)
@@ -2143,6 +2190,8 @@ class _Pasada:
             return
         if pausa.get("motivo") != CORTE_LIMITE:
             return  # lo del tope espera a la persona
+        if solo_carpeta.activo(self.cfg):
+            return
         if _pasada_del_tope(
             foto, tid, getattr(self.runner, "tokens_en_vivo", None)
         ):  # seguirla sería cortarla al minuto
@@ -2599,10 +2648,14 @@ async def pasada(nucleo: Nucleo, ahora: datetime) -> bool:
 # --- por qué no arranca nada ----------------------------------------------------------------------
 
 
-def _parada(store: Store, activos: set[str], ahora: datetime, modelo: str = "") -> dict[str, Any]:
+def _parada(
+    store: Store, cfg: Config, activos: set[str], ahora: datetime, modelo: str = ""
+) -> dict[str, Any]:
     """El freno que para a las tareas automáticas ahora (`parado`, None si ninguno), con
     `reintento` si vuelve solo y `toca` (el % que se puede llevar gastado) con el reparto
     semanal. Con `modelo`, también su ventana propia (`modelo` en la respuesta si es esa)."""
+    if solo_carpeta.activo(cfg):  # manda sobre todo lo demás, y aun sin proyectos encendidos
+        return {"parado": SOLO_CARPETA}
     a = leer(store)
     doc = store.get(COLECCION, DOC_ESTADO)
     espera = (doc["data"].get("espera") if doc else None) or {}
@@ -2702,6 +2755,7 @@ def _frase_del_freno(parada: Mapping[str, Any], limite: int | float) -> str | No
             str(parada["modelo"]).capitalize()
         )
     textos = {
+        SOLO_CARPETA: i18n.t(solo_carpeta.SIN_AUTOMATICAS),
         EN_PAUSA: i18n.t("Está en pausa: no empiezo tareas nuevas hasta que lo reanudes."),
         AGOTADA: i18n.t("Tu suscripción está agotada por ahora: espero a que se renueve."),
         SIN_SESION: i18n.t("Parado: Claude no tiene la sesión iniciada"),
@@ -2725,10 +2779,10 @@ def _limite_dicho(store: Store) -> int:
     return leer(store).limite if techo is None else round(techo * 100)
 
 
-def _espera_general(store: Store, activos: set[str], ahora: datetime) -> str | None:
+def _espera_general(store: Store, cfg: Config, activos: set[str], ahora: datetime) -> str | None:
     """Por qué una tarea sin motivo propio no arranca ya: el freno que las para a todas o, sin
     él, el cupo de «a la vez» lleno. None si puede entrar en la siguiente pasada."""
-    if frase := _frase_del_freno(_parada(store, activos, ahora), _limite_dicho(store)):
+    if frase := _frase_del_freno(_parada(store, cfg, activos, ahora), _limite_dicho(store)):
         return frase
     van, caben = ciclo.en_marcha(store), a_la_vez(store)
     if van < caben:
@@ -2820,7 +2874,7 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
             if s.get(campo) and sid in foto.runs
         )
 
-    parada = _parada(store, activos, ahora)
+    parada = _parada(store, cfg, activos, ahora)
     if activos and parada["parado"] is None and activos <= foto.sin_parte:
         parada["parado"] = SIN_REPARTO
     elif (
@@ -2869,9 +2923,12 @@ def resumen(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
 def _concurrencia(store: Store) -> dict[str, Any]:
     """Lo propio de `config/concurrencia` y lo que tiene el equipo, para Ajustes."""
     propio = concurrencia.propios(store)
+    minimo, media = concurrencia.objetivos(store)
     lectura = recursos.leer()
     return {
         "max": propio.max,
+        "min": minimo,
+        "media": media,
         "ramMaxGb": propio.ram_max_gb,
         "gpuMaxGb": propio.gpu_max_gb,
         "techo": None if propio.techo is None else round(propio.techo * 100),

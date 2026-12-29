@@ -103,7 +103,8 @@
       poner(nodo,
         h("h3", {}, "Entra desde cualquier dispositivo"),
         texto("Vincula este equipo a tu cuenta (Google, GitHub o un código a tu correo) y ábrelo desde el móvil u otro ordenador, con tus proyectos y tu configuración."),
-        texto("Tus proyectos y conversaciones no salen de aquí: la cuenta solo guarda tu correo, el nombre de este equipo y su dirección."),
+        texto("Tus proyectos y conversaciones no salen de aquí: la cuenta guarda tu correo, el nombre y la dirección de este equipo y cuándo se vincula y se usa."),
+        d.pedirPassword ? null : texto("Quien entre en tu cuenta podrá usar este equipo: protégela con la verificación en dos pasos. Después puedes pedir también la contraseña aquí."),
         err, h("div", { class: "cta-b" }, btn("Vincular este equipo", vincular, true)));
       return;
     }

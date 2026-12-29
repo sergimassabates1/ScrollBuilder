@@ -53,9 +53,7 @@
       const p = c.dato.pregunta;
       const filas = p.options.map((o, k) => {
         const rec = o === p.recommended;
-        const b = h("button", { class: `cj-op${rec ? " rec" : ""}`, type: "button", "data-resp": "o" + k },
-          h("span", { class: "cj-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)),
-          h("span", { class: "cj-op-t" }, h("b", {}, o), rec ? h("span", { class: "cj-rec" }, "Recomendada") : null));
+        const b = window.SBPIEZAS.opcion({ letra: String.fromCharCode(65 + k), label: o, rec, attrs: { "data-resp": "o" + k } });
         b.addEventListener("click", () => ctx.responder(J, c, { id: "decidir", eleccion: o }, b));
         return b;
       });
@@ -73,7 +71,7 @@
       ui: {
         // sin nada que decidir no hay qué comentar; con opciones, el micro es la decisión libre
         sinComentar: (c) => !c.dato.pregunta,
-        libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto.slice(0, 300)); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
+        libre: (ctx, J, c, texto) => { const d = decidir(ctx, c, texto); ctx.decidir(J, c, d.texto, d.commit, "respuesta"); },
         dom: (ctx, J, c, st, v, rs) => (c.dato.pregunta ? opciones(ctx, J, c, v) : rs.map((r) => {
           const b = ctx.h("button", { class: "cj-r pri", type: "button", "data-resp": r.id }, r.label);
           b.addEventListener("click", () => ctx.responder(J, c, r, b));

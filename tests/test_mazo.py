@@ -434,6 +434,17 @@ def test_las_pruebas_no_llegan_a_por_juzgar(store: Store) -> None:
     assert [v["titulo"] for v in lista] == ["b", "c"]  # lo anterior a `para` sigue llegando
 
 
+def test_lo_de_un_turno_en_marcha_lleva_la_hora_en_que_se_enseno(store: Store) -> None:
+    """Con la hora de inicio, lo recién enseñado en un encargo largo nacería viejo y hundido."""
+    ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": [_img("a", "dibujo")]}
+    run = {"status": "running", "createdAt": "2026-11-30T08:00:00Z", "ensenado": ensenado}
+    store.set("runs", "r1", run, None)
+    ultimo = {"id": "r1", "status": "running"}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    (v,) = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert (v["titulo"], v["since"]) == ("a", "2026-11-30T11:59:00Z")
+
+
 def test_la_pregunta_de_un_chat_lleva_lo_ensenado_en_su_turno(store: Store) -> None:
     _chat(store, "s1", "t1", _q(), "2026-11-29T09:00:00Z")
     run = store.get("runs", str(store.get("sessions", "s1")["data"]["preguntaPendiente"]["run"]))  # type: ignore[index]

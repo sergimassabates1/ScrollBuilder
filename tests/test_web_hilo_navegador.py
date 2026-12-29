@@ -80,13 +80,20 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
     assert res["numeros"] == ["31 %", "19 %", "12 %"]
     assert res["filas"] == ["Tienda · 40 %", "Blog · 30 %", "App móvil · sin límite"]
     assert res["cabecera"] == ["Límite por proyecto", "Usado", "Límite"]
+    assert res["enPausa"] == ["Blog · en pausa · 30 %"]
     assert res["detalle"].startswith("2 tareas ahora") and res["cerrado"]
     assert res["sinScrollLateral"] and res["automodePlegado"] and res["automodeAbierto"]
-    assert res["semana"] is (ancho > 760)  # en el móvil ya está en la barra de arriba
+    assert res["deEntrada"] == 2 and res["equipoPlegado"]
+    assert [t.split(" · ")[0] for t in res["tareas"]] == ["Prioritarias", "Secundarias"]
+    assert res["equipo"] == [
+        "Tareas a la vez",
+        "RAM que quiero liberar",
+        "Memoria de la GPU",
+        "Techo de la semana",
+    ]
     assert res["foco"] == "tienda"  # un repintado no se lo quita a quien va con teclado
-    vistos = 4 if ancho < 761 else 6
-    mas = ["Ver más", "Ver menos"]
-    assert res["extremos"] == {"filas": vistos, "tope": 1, "mas": mas, "todas": 8}
+    mas = ["Ver los 8 proyectos", "Ver menos"]
+    assert res["extremos"] == {"filas": 2, "tope": 1, "mas": mas, "todas": 8}
     assert res["partes"]["filas"] == ["Tienda · 20 %", "Blog · 70 %", "App · 0 %"]
     assert res["partes"]["cabecera"] == ["Reparto de la suscripción", "Usado", "Asignado"]
     assert res["partes"]["detalle"].startswith("0 tareas ahora")

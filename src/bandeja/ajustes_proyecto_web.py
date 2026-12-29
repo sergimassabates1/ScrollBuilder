@@ -4,12 +4,16 @@
 - identidad visual: el texto que describe el estilo del proyecto y sus imágenes de referencia, en
   `scopes/<id>.identidad` (`{texto, imagenes: [{id, pie}]}`; las imágenes son adjuntos). Si el repo
   tiene un `DESIGN.md`, se ofrece como punto de partida.
+- origen, tipo y «unido a» (`proyecto_nuevo`): `scopes/<id>.{origen, tipo, unidoA}`;
+  la idea, en la `descripcion` de la bienvenida.
 - permisos de git y gh: override en `config/git` del store (`git_proyectos`), encima de la config;
   vale desde el siguiente run. La web nunca escribe el fichero de configuración.
 
 - `GET /api/proyectos`: la lista para el selector.
 - `GET /api/proyectos/<id>`: todo lo del proyecto y las versiones.
 - `PUT /api/proyectos/<id>/identidad`: `{if_version, cambios: {texto?, imagenes?}}`.
+- `PUT /api/proyectos/<id>/ficha`: `{if_version, cambios: {origen?, tipo?, unidoA?, idea?}}`;
+  `if_version` es `versiones.scope`; `unidoA: null` lo suelta e `idea: null` la quita.
 - `PUT /api/proyectos/<id>/git`: `{if_version, cambios: {push?, pr?, merge?, remote?}}`.
 
 Todas piden la sesión de la web (y el CSRF para escribir), y `bandeja tablero` no escribe
@@ -30,7 +34,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import git_proyectos, i18n
+from bandeja import git_proyectos, i18n, proyecto_nuevo
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.config import Config
 from bandeja.extensiones import AjustesProyecto, Nucleo
@@ -186,6 +190,7 @@ async def detalle(nucleo: Nucleo, sid: str) -> dict[str, Any]:
         "name": str(d.get("name") or sid),
         "color": d.get("color"),
         "versiones": {"scope": doc["version"]},
+        **proyecto_nuevo.leer(nucleo.store, nucleo.cfg, sid, d),
         "identidad": _identidad(nucleo, sid, doc),
         "git": await _git(nucleo, sid),
     }
@@ -280,6 +285,17 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return JSONResponse(await detalle(nucleo, sid))
 
     @protegido(True)
+    async def poner_ficha(request: Request) -> Response:
+        sid = request.path_params["id"]
+        body = await leer_json(request)
+        doc = scope_de(nucleo, sid)
+        cambios = cambios_de(body, (*proyecto_nuevo.CAMPOS, "idea"))
+        proyecto_nuevo.validar(store, cfg, cambios, sid=sid)
+        firma = {"lastAction": _firma(ahora, i18n.t("Datos del proyecto"))}
+        proyecto_nuevo.corregir(store, doc, cambios, firma, entero(body, "if_version"))
+        return JSONResponse(await detalle(nucleo, sid))
+
+    @protegido(True)
     async def poner_git(request: Request) -> Response:
         sid = request.path_params["id"]
         body = await leer_json(request)
@@ -293,5 +309,6 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         Route("/api/proyectos", lista),
         Route("/api/proyectos/{id}", ver),
         Route("/api/proyectos/{id}/identidad", poner_identidad, methods=["PUT"]),
+        Route("/api/proyectos/{id}/ficha", poner_ficha, methods=["PUT"]),
         Route("/api/proyectos/{id}/git", poner_git, methods=["PUT"]),
     ]

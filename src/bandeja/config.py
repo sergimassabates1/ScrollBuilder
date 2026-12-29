@@ -31,7 +31,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from bandeja import i18n
 from bandeja.entorno import quitar_claves_api
@@ -132,7 +132,14 @@ class ScopeCfg(BaseModel):
     # cambio fusionado esté ahí. Sin ella, fusionar es el final (`bandeja.git_tareas`).
     despliegue: Path | None = None
 
-    _abs = field_validator("repo", "despliegue", mode="before")(_ruta)
+    _abs = field_validator("repo", mode="before")(_ruta)
+
+    @field_validator("despliegue", mode="before")
+    @classmethod
+    def _despliegue_abs(cls, valor: Any) -> str | None:
+        # La config efectiva (JSON) trae `null`: con `_ruta` sería la carpeta «None» del directorio
+        # actual, y ahí nunca está ninguna fusión.
+        return None if valor is None else _ruta(valor)
 
 
 class Config(BaseModel):
@@ -157,6 +164,7 @@ class Config(BaseModel):
     add_dirs: list[Path] = []
     auth_path: Path = Field(default_factory=lambda: dir_config() / "auth.json")
     # Proyectos (en el TOML, `[proyectos.<id>]`). Sin ninguno, la web ofrece uno: el home.
+    _quitados: frozenset[str] | None = PrivateAttr(default=frozenset())
     scopes: dict[str, ScopeCfg] = Field(default_factory=dict, alias="proyectos")
     models: dict[str, str] = {"*": "sonnet"}
     # Los que se pueden elegir en el chat: alias de `claude --model`.
@@ -247,10 +255,11 @@ class Config(BaseModel):
     claves_path: Path = Field(default_factory=lambda: dir_config() / "secretos" / "claves.json")
     # Proveedor de voz de serie (`local`, `groq`…): sin él, el primer audio pregunta.
     voz: str | None = None
-    # Servicio de cuentas (entrar con Google, GitHub o un código por correo; `cuentas.py`). Vacío,
-    # apagado. Nada sale del equipo hasta que se vincula desde Ajustes → Cuenta.
+    # Servicio de cuentas (`cuentas.py`): por defecto, el oficial en el dominio de marca; se
+    # puede personalizar o apagar con "". Sin vincular no contacta; vinculada consulta consumo.
     cuentas_url: str = Field(
-        default="", pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$"
+        default="https://app.scrollbuilder.dev",
+        pattern=r"^(|https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$",
     )
     # Pestaña «Terminal»: una shell real en este equipo, detrás del mismo login. `false` la quita.
     terminal: bool = True
@@ -336,6 +345,23 @@ class Config(BaseModel):
     def dir_sin_proyecto(self) -> Path:
         """Carpeta de trabajo, vacía, de las conversaciones sin proyecto."""
         return self.data_dir / "sin-proyecto"
+
+    @property
+    def quitados(self) -> frozenset[str] | None:
+        """Los proyectos quitados desde la app (`proyectos_quitar`). No es un ajuste: no se lee del
+        TOML ni se escribe en él. None: no se pudo saber cuáles son."""
+        return self._quitados
+
+    @quitados.setter
+    def quitados(self, ids: frozenset[str] | None) -> None:
+        self._quitados = ids
+
+    def quitado(self, scope_id: str | None) -> bool:
+        """¿Está quitado? Sin saber cuáles lo están, lo está todo el que no esté en la config: sin
+        ella, sus conversaciones irían con los permisos de git de todos."""
+        if self._quitados is None:
+            return bool(scope_id) and scope_id not in self.scopes
+        return scope_id in self._quitados
 
     def owner_de(self, scope_id: str) -> str:
         return self.owner_chat.replace("{scope}", scope_id)

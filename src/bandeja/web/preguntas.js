@@ -23,6 +23,7 @@
   const limpia = (label) => String(label).replace(REC, "").trim() || String(label);
 
   const BORRADORES = new Map(); // id de la pregunta → [{ sel: [índices u "otra"], otra, nota }]
+  const ADJUNTOS = new Map(); // id de la pregunta → [las imágenes de «Otra…» de cada una], también entre repintados
   const PASOS = new Map(); // id de la pregunta → paso en el que se quedó el carrusel (un repintado de la lista no lo devuelve al 1/3)
   let contador = 0;
 
@@ -153,7 +154,7 @@
   function carruselOpciones(q, opciones, ops) {
     const letra = window.SBC.letra;
     const nombre = h("b", { class: "pq-carr-nombre" });
-    const rec = h("span", { class: "pill rec" }, "Recomendada");
+    const rec = window.SBPIEZAS.estrella();
     const elegir = h("button", { class: "btn sm pq-elegir", type: "button", "aria-pressed": "false" });
     const pie = h("div", { class: "pq-carr-pie" }, h("span", { class: "pq-carr-cual" }, nombre, rec), elegir);
     const c = window.SBC.carrusel({
@@ -209,15 +210,19 @@
     s.append(p);
     return s;
   }
-  function cabeceraPost(post, preguntas, insignia) {
-    const P = PURO(), ruta = P && P.logoProyecto(post.scope), q0 = preguntas[0] || {};
+  // Quién: el logo del proyecto (o su inicial), su nombre y una línea.
+  function quienPost(post, meta) {
+    const P = PURO(), ruta = P && P.logoProyecto(post.scope);
     const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
     const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
     if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });
+    return [logo, h("span", { class: "pq-post-quien" }, h("b", {}, post.nombre), h("small", {}, meta))];
+  }
+  function cabeceraPost(post, preguntas, insignia) {
+    const q0 = preguntas[0] || {};
     const sello = preguntas.length === 1 && q0.por_que && TIPOS[q0.por_que.tipo]; // con varias, cada una lleva el suyo
     const meta = [post.hace, ...(preguntas.length === 1 ? [q0.header] : []), sello].filter((t, k, l) => t && l.indexOf(t) === k).join(" · ");
-    return h("header", { class: "pq-post-cab" }, logo,
-      h("span", { class: "pq-post-quien" }, h("b", {}, post.nombre), h("small", {}, meta)),
+    return h("header", { class: "pq-post-cab" }, ...quienPost(post, meta),
       h("span", { class: "pq-post-der" }, q0.bloqueoPc === true && window.SBPASOS
         ? h("span", { class: "pq-post-tipo pc" }, window.SBPASOS.iconoPc(13), tipoPost(preguntas))
         : h("span", { class: "pq-post-tipo" }, tipoPost(preguntas)), insignia));
@@ -232,7 +237,7 @@
   function cuerpoPost(q, extra, pc) {
     const por = q.por_que && q.por_que.texto;
     const colgadas = (extra && extra.colgadas) || [], total = Math.max(Number((extra && extra.total) || 0), colgadas.length);
-    const fila = (k, ...v) => [h("dt", {}, k), h("dd", {}, ...v)];
+    const fila = (k, ...v) => [{ k, v }];
     const filas = [
       ...(pc && por ? fila("Por qué", enl(por)) : []),
       ...(q.desbloquea ? fila("Desbloquea", enl(q.desbloquea)) : []),
@@ -241,13 +246,11 @@
       ...(q.si_no ? fila("Si no contestas", enl(q.si_no)) : []),
       ...(enPildoras(q) ? (q.options || []).filter((o) => o.description).flatMap((o) => fila(limpia(o.label), o.description)) : []),
     ];
-    const det = filas.length ? h("dl", { class: "pq-post-det", hidden: true }, ...filas) : null;
-    const mas = det ? h("button", { class: "pq-post-mas", type: "button", "aria-expanded": "false" }, "Ver más") : null;
-    if (mas) mas.addEventListener("click", () => { det.hidden = !det.hidden; mas.setAttribute("aria-expanded", String(!det.hidden)); mas.textContent = det.hidden ? "Ver más" : "Ver menos"; });
-    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, det, mas];
+    // la misma lámina que en el Feed (piezas.js)
+    return [por && !pc ? h("p", { class: "pq-post-texto" }, enl(por)) : null, window.SBPIEZAS.lamina([window.SBPIEZAS.tabla(filas)])];
   }
 
-  function bloque(q, i, uid, extra, conAdjuntos, post, varias) {
+  function bloque(q, i, uid, extra, conAdjuntos, post, varias, adj) {
     const multi = !!q.multiSelect;
     const nombre = `pq-${uid}-${i}`;
     const tipo = multi ? "checkbox" : "radio";
@@ -261,7 +264,7 @@
         (post && !pildoras) || (conImagen && window.SBC) ? h("b", { class: "pq-letra", "aria-hidden": "true" }, String.fromCharCode(65 + k)) : null,
         h("span", { class: "dc-txt" }, window.SBC ? null : mini ? mini.el : null, h("b", { class: "pq-lbl" }, limpia(o.label)),
           o.description && !pildoras ? h("small", { class: "pq-desc" }, o.description) : null),
-        rec ? h("span", { class: "pill rec" }, "Recomendada") : null);
+        rec ? window.SBPIEZAS.estrella() : null);
       return { input, label, texto: limpia(o.label), mini, rec };
     });
     // Un aviso informativo: «Entendido» ya viene marcada, y «Otra…» es «Comentar…».
@@ -272,9 +275,8 @@
     const tuLabel = h("label", { class: "dc-op pq-op pq-tu" }, tuIn, h("span", { class: "dc-txt" }, h("b", { class: "pq-lbl" }, TU_DECIDES)));
     otraLabel.classList.add("pq-otra-op");
     const otra = h("textarea", { class: "dc-otra pq-otra", "data-borrador": "", rows: "2", placeholder: "Escribe tu respuesta", "aria-label": `Otra respuesta: ${q.header}`, hidden: true });
-    const nota = h("input", { class: "pq-nota", "data-borrador": "", type: "text", maxlength: "500", placeholder: "Nota opcional", "aria-label": `Nota para ${q.header}`, autocomplete: "off" });
+    const nota = h("input", { class: "pq-nota", "data-borrador": "", type: "text", placeholder: "Nota opcional", "aria-label": `Nota para ${q.header}`, autocomplete: "off" });
     // Las imágenes de «Otra…», con el mismo control que el chat (galería o cámara en el móvil).
-    const adj = [];
     let chipsAdj = null, cajaAdj = null, ctl = null;
     if (conAdjuntos && controlAdjuntos) {
       chipsAdj = h("div", { class: "c-adj pq-adj-chips" });
@@ -288,6 +290,7 @@
       });
     }
     const verOtra = () => { otra.hidden = !otraIn.checked; if (cajaAdj) cajaAdj.hidden = !otraIn.checked && !adj.length; };
+    if (ctl && adj.length) { chipsAdj.replaceChildren(...ctl.chips()); verOtra(); }
     const ctx = post ? { el: null, adjunto: q.visual && typeof q.visual === "object" ? adjunto(q.visual) : null } : contexto(q, i === 0 ? extra : null); // las tareas que cuelgan son de la decisión: una vez
     // Una «Acción en tu PC»: el título es la acción y los pasos van debajo, con sus comandos para copiar (pasos.js).
     const pc = window.SBPASOS ? window.SBPASOS.partir(q) : null;
@@ -343,7 +346,7 @@
     };
   }
 
-  // opts: { id, preguntas, enviar(texto, respuestas) → promesa, colgadas?, total?, dias? }. Devuelve { el, marcar, caducar, estado }.
+  // opts: { id, preguntas, enviar(texto, respuestas) → promesa, colgadas?, total?, dias?, objetivos? }. Devuelve { el, marcar, caducar, estado }.
   // `hoja`: la tarjeta dentro de la hoja móvil a pantalla completa. Cada pregunta es una
   // diapositiva (deslizar en horizontal) y «Enviar» solo sale en la última; antes, «Siguiente».
   // `hoja.alSlide(i, n)` avisa de en cuál está.
@@ -351,9 +354,14 @@
   // carrusel de pasos, una pregunta a la vista, un contador «1/3» con sus puntos y una sola respuesta («Siguiente»
   // hasta la última; «Enviar» envía todas juntas). Con una sola pregunta, la tarjeta es la de siempre.
   // `post`: { scope, nombre, hace } la pinta como un post del Feed (el hilo del chat).
-  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, hoja, conAdjuntos, post }) {
+  function tarjeta({ id, preguntas, enviar, colgadas, total, dias, objetivos, hoja, conAdjuntos, post }) {
     const uid = ++contador;
-    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1));
+    // La foto de los objetivos, como en el Feed: una vez, encima de las preguntas (`objetivos` la calcula el servidor)
+    const fotoDe = (o) => (o && !hoja && PURO() ? window.SBPIEZAS.metas({ titulo: /*tr*/"Así están los objetivos", ...o }, { fecha: PURO().fechaCorta, color: (s) => PURO().colorProyecto(s).a }) : null);
+    let foto = fotoDe(objetivos);
+    const adjs = (id && ADJUNTOS.get(id)) || [];
+    if (id) ADJUNTOS.set(id, adjs);
+    const bloques = (preguntas || []).map((q, i) => bloque(q, i, uid, { colgadas, total, dias }, conAdjuntos, post, preguntas.length > 1, (adjs[i] ||= [])));
     const pasos = !hoja && bloques.length > 1;
     const deslizable = !!hoja || pasos;
     const insignia = h("span", { class: "pq-estado" }, ESTADOS.pendiente);
@@ -374,7 +382,7 @@
     if (anterior) acts.prepend(anterior);
     const el = h("section", { class: `pq${bloques.some((b) => b.el.classList.contains("con-ctx")) ? " con-ctx" : ""}${hoja ? " pq-modo-hoja" : ""}${pasos ? " pq-modo-pasos" : ""}${post ? " pq-post" : ""}`, style: post ? estiloPost(post) : null, "data-estado": "pendiente", "aria-label": "Pregunta con opciones" },
       post ? cabeceraPost(post, preguntas || [], insignia) : h("div", { class: "pq-barra" }, h("b", {}, "Claude te pregunta"), h("span", { class: "spacer" }), insignia),
-      ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
+      ...(foto ? [foto] : []), ...(indicador ? [indicador] : []), slides, ...(ultimaDer ? [] : pie));
     if (ultimaDer) ultimaDer.append(...pie);
     let estado = "pendiente";
     const quieto = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -461,7 +469,7 @@
     // Marca la tarjeta como respondida con lo que se eligió (`respuestas`, del servidor) o, si no
     // se sabe, con el texto del mensaje que la contestó.
     function marcar(respuestas, texto) {
-      if (id) { BORRADORES.delete(id); PASOS.delete(id); }
+      if (id) { BORRADORES.delete(id); PASOS.delete(id); ADJUNTOS.delete(id); }
       const lista = Array.isArray(respuestas) ? respuestas : [];
       bloques.forEach((b, i) => {
         const r = lista[i] && lista[i].header === b.q.header ? lista[i] : lista.find((x) => x.header === b.q.header);
@@ -530,7 +538,9 @@
     const imagenes = (lista) => bloques.forEach((b, i) => b.imagenes((lista || [])[i]));
     const sinImagenes = () => bloques.forEach((b) => b.sinImagenes());
 
-    return { el, marcar, caducar, imagenes, sinImagenes, estado: () => estado, slides, irA, indice: () => idx, bloques };
+    // Si la tarjeta se pintó antes de que llegaran los datos de la Bandeja (al recargar), la foto se añade sin rehacer lo marcado.
+    const ponerObjetivos = (o) => { if (foto || estado !== "pendiente" || !(foto = fotoDe(o))) return; (indicador || slides).before(foto); };
+    return { el, marcar, caducar, ponerObjetivos, imagenes, sinImagenes, estado: () => estado, slides, irA, indice: () => idx, bloques };
   }
 
   // ¿Alguna pregunta trae contexto para decidir? Solo esas tienen fila corta y hoja en el móvil.
@@ -718,5 +728,14 @@
     return { el, cerrar: () => cerrar(false), tarjeta: t, ajustar: () => ajustar(0) };
   }
 
-  window.SBP = { tarjeta, textoRespuestas, limpia, esRec, conContexto, hoja };
+  // Un proyecto recién creado desde el chat (`crear_proyecto`): el mismo post, con el botón que lleva a él.
+  function proyectoCreado(p, abrir) {
+    const limite = p.limite ? /*tr*/`Proyecto creado · ${Number(p.limite).toLocaleString("es-ES")} % de la semana` : "Proyecto creado";
+    return h("section", { class: "pq pq-post pq-creado", style: estiloPost({ scope: p.proyecto }), "aria-label": `Proyecto creado: ${p.nombre}` },
+      h("header", { class: "pq-post-cab" }, ...quienPost({ scope: p.proyecto, nombre: p.nombre }, limite)),
+      h("p", { class: "pq-post-texto" }, p.encargo),
+      h("button", { class: "btn pri", type: "button", onclick: abrir }, "Abrir conversación"));
+  }
+
+  window.SBP = { tarjeta, proyectoCreado, textoRespuestas, limpia, esRec, conContexto, hoja };
 })();

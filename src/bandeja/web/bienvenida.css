@@ -30,6 +30,7 @@ a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-boton{min-width:240px;min-height:48px;padding:var(--e2) var(--e4);border:0;border-radius:var(--radio-control);font-size:var(--letra-3);font-weight:600}
 .bv .bv-boton,.bv-posts .bv-boton{background:var(--accent);color:var(--on-accent)} /* el Feed pinta sus botones por su cuenta */
 .bv-boton:hover:not(:disabled){filter:brightness(1.07)}
+.bv-pie .bv-boton{max-width:100%;overflow-wrap:anywhere} /* un nombre de carpeta largo */
 .bv-enlace{padding:0 var(--e2);border:0;border-radius:var(--radio-control);background:none;color:var(--muted);font-weight:500}
 .bv-enlace:hover:not(:disabled){color:var(--text)}
 .bv-boton:disabled,.bv-enlace:disabled{opacity:.5;cursor:default}
@@ -75,6 +76,13 @@ a.bv-boton{display:grid;place-items:center;text-decoration:none}
 .bv-proyecto small,.bv-proyecto .bv-p-dato{font-size:var(--letra-1);color:var(--muted)}
 .bv-proyecto small{font-family:var(--mono)}
 .bv-proyecto .bv-p-dato{flex:none}
+/* Las carpetas: pulsar la fila la elige; «Ver dentro», aparte. */
+.bv-dos{display:flex;align-items:center}
+.bv-fila-carpeta{flex:1;min-width:0;justify-content:flex-start}
+.bv-fila-carpeta .bv-icono{display:grid}
+.bv-dentro{flex:none;margin-right:var(--e2);white-space:nowrap}
+.bv-lugar{display:flex;align-items:center;gap:var(--e2)}
+.bv-lugar .bv-camino{flex:1;min-width:0}
 /* La lista paginada no cambia de alto: filas fijas y hueco para cinco, haya las que haya. */
 .bv-lista{display:flex;flex-direction:column;gap:var(--e2)}
 .bv-lista .bv-proyecto{height:60px}
@@ -155,6 +163,10 @@ img.bv-logo{border:1px solid var(--line)}
   .bv-hallado{min-height:60px}
   .bv-logo,.bv-cuerpo>.bv-logo{width:96px;height:96px}
   .bv-proyectos>.bv-sub+*{margin-top:var(--e1)}
+  /* Las carpetas van en una línea: filas más bajas para que la pantalla quepa entera. */
+  .bv-lista .bv-fila-carpeta{height:48px;min-height:48px;padding-top:var(--e1);padding-bottom:var(--e1)}
+  .bv-fila-carpeta .bv-icono{width:var(--e5);height:var(--e5)}
+  .bv-hoja:has(.bv-fila-carpeta){min-height:246px}
   .bv-pie{padding-top:var(--e2);gap:0}
 }
 

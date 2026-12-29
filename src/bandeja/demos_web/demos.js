@@ -118,7 +118,7 @@
         // Sin aprobar, el comando ya está a la vista encima: no se repite.
         if (!porAprobar(f)) partes.push(h("div", { class: "dmo-op" }, h("span", {}, r.comando ? "Ejecuta" : "Dirección"), h("code", {}, r.comando || r.url), r.comando ? h("span", {}, lugar(f)) : null));
         if (quieta) {
-          const nota = h("input", { class: "dmo-in", type: "text", maxlength: "1000", placeholder: "Qué cambiar", "aria-label": `Qué cambiar en la demo de ${f.nombre}`, value: S.notas[f.id] || "", oninput: (ev) => { S.notas[f.id] = ev.target.value; } });
+          const nota = h("input", { class: "dmo-in", type: "text", placeholder: "Qué cambiar", "aria-label": `Qué cambiar en la demo de ${f.nombre}`, value: S.notas[f.id] || "", oninput: (ev) => { S.notas[f.id] = ev.target.value; } });
           partes.push(h("form", { class: "dmo-campo dmo-cambio", onsubmit: (ev) => { ev.preventDefault(); preparar(f, nota.value.trim()); } }, nota, h("button", { class: "btn", type: "submit", disabled: S.ocupadas.has(f.id) }, "Cambiar con Claude")));
         }
       }

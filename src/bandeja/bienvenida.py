@@ -264,7 +264,9 @@ class Bienvenida:
         docs = [
             d
             for d in self.store.list(COLECCION)
-            if d["id"] in self.cfg.scopes and (scope is None or d["id"] == scope)
+            if d["id"] in self.cfg.scopes
+            and (scope is None or d["id"] == scope)
+            and d["data"].get("estado")  # solo con `descripcion`: aún no se ha analizado
         ]
         if not docs:
             return None
@@ -273,8 +275,9 @@ class Bienvenida:
 
     # --- analizar -------------------------------------------------------------------------------
 
-    def analizar(self, scope: str) -> dict[str, Any]:
-        """Arranca el análisis (si ya corre, no hace nada) y devuelve cómo está."""
+    def analizar(self, scope: str, vacia: bool = False) -> dict[str, Any]:
+        """Arranca el análisis (si ya corre, no hace nada) y devuelve cómo está. Con `vacia`, el
+        permiso fue el de carpeta vacía: a Claude solo va su nombre."""
         if scope not in self.cfg.scopes:
             raise ErrorHttp(404, {"error": "no_existe", "detalle": i18n.t("Ese proyecto no está.")})
         if scope not in self._tareas:
@@ -286,6 +289,8 @@ class Bienvenida:
                     tenia = len(objetivos.arbol(self.store, scope)["objetivos"])
                 # El logo que ya le dibujó Claude sirve para la marca que salga ahora.
                 dibujado = _dibujado(d)
+                # Lo que la persona contó de su proyecto manda sobre lo que diga el repo.
+                propia = d.get("descripcion") if d.get("descripcionPropia") else None
                 # Lo aceptado es de la persona: se queda. Lo demás se vuelve a proponer.
                 piezas = [p for p in d.get("piezas", []) if p["estado"] == "aceptada"]
                 descartados = d.get("descartados", []) + [
@@ -303,7 +308,10 @@ class Bienvenida:
                     descartados=descartados[-DESCARTADOS_MAX:],
                     tenia=tenia,
                     dibujado=dibujado,
+                    vacia=vacia,
                 )
+                if propia:
+                    d.update(descripcion=propia, descripcionPropia=True)
                 _paso(d, "marca", "en_curso", i18n.t("Mirando tus colores, letras y logo…"))
                 _paso(d, "que_es", "en_curso", i18n.t("Leyendo tu proyecto…"))
 
@@ -335,12 +343,18 @@ class Bienvenida:
 
         self._mutar(scope, fallo)
 
-    async def _analizar(self, scope: str) -> None:
+    async def _mirar(self, scope: str) -> analisis.Proyecto:
+        """El proyecto, hasta donde llega el permiso que dio la persona."""
         repo = Path(self.cfg.scopes[scope].repo).expanduser()
+        doc = self.store.get(COLECCION, scope)
+        mirar = analisis.solo_nombre if doc and doc["data"].get("vacia") else analisis.mirar
+        return await asyncio.to_thread(mirar, repo)
+
+    async def _analizar(self, scope: str) -> None:
         reloj = asyncio.get_running_loop().time
         inicio = reloj()
         try:
-            proyecto = await asyncio.to_thread(analisis.mirar, repo)
+            proyecto = await self._mirar(scope)
         except analisis.ErrorGit:
             log.warning("git falló en %s", scope)
             self._fallar(
@@ -437,7 +451,8 @@ class Bienvenida:
         aparte: asyncio.Task[None] | None,
     ) -> None:
         entrada = proyecto.material
-        aceptados = self._aceptados(scope)
+        doc = self.store.get(COLECCION, scope)
+        aceptados = [] if doc and doc["data"].get("vacia") else self._aceptados(scope)
         if aceptados:
             entrada += "\nObjetivos que ya ha aceptado (no los repitas):\n- " + "\n- ".join(
                 aceptados
@@ -510,9 +525,10 @@ class Bienvenida:
             else:
                 texto = i18n.t("No veo una marca todavía: te preparo una.")
                 _paso(d, "marca", "en_curso", texto)
-            if proyecto.descripcion:
+            if proyecto.descripcion and not d.get("descripcionPropia"):
                 d["descripcion"] = proyecto.descripcion
-                _paso(d, "que_es", "en_curso", proyecto.descripcion)
+            if d.get("descripcion"):
+                _paso(d, "que_es", "en_curso", d["descripcion"])
             _paso(d, "falta", "en_curso", i18n.t("Viendo qué le falta…"))
             _paso(d, "objetivos", "en_curso", i18n.t("Pensando tus objetivos. Tarda un minuto."))
 
@@ -629,9 +645,8 @@ class Bienvenida:
             raise ErrorHttp(404, {"error": "no_existe", "detalle": detalle})
         if motivo := self.frena(scope):
             raise ErrorHttp(409, {"error": "limite", "detalle": motivo})
-        repo = Path(self.cfg.scopes[scope].repo).expanduser()
         try:
-            proyecto = await asyncio.to_thread(analisis.mirar, repo)
+            proyecto = await self._mirar(scope)
         except (OSError, RuntimeError):
             detalle = i18n.t("No puedo leer la carpeta del proyecto.")
             raise ErrorHttp(409, {"error": "carpeta", "detalle": detalle}) from None
@@ -724,6 +739,8 @@ class Bienvenida:
         if accion != "cambiar":
             patch["status"] = "abandonado" if accion == "descartar" else "activo"
             patch["oculto"] = True if accion == "descartar" else {DELETE: True}
+            if accion != "descartar" and doc["data"].get("status", "activo") != "activo":
+                patch["activeAt"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.store.update(objetivos.COLECCION, doc["id"], patch, doc["version"])
 
     def _colgar_semanas(self, scope: str, mes: str) -> None:

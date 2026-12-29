@@ -5,6 +5,7 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 import asyncio
 import json
+import os
 import subprocess
 import threading
 import time
@@ -21,6 +22,7 @@ from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import registro_de
 from bandeja.instalar import preinstalar_plugins
 from bandeja.logo_dibujado import SISTEMA_LOGO
+from bandeja.prueba import AVISO
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -84,13 +86,14 @@ class Modelo(RunnerFalso):
         self.espera = espera
         self.marca = marca
         self.logos = [_logo(r) for r in (20, 30)]
+        self.tarda_logo = 1.5
         self.analisis = 0  # cuántas veces se le piden los objetivos: cada una gasta plan
 
     async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
         if sistema == SISTEMA_MARCA:  # llega antes que los objetivos
             return self.marca
         if sistema == SISTEMA_LOGO:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(self.tarda_logo)
             return self.logos.pop(0) if self.logos else None
         self.analisis += 1
         await asyncio.sleep(self.espera)
@@ -130,6 +133,12 @@ def _tienda(casa: Path) -> None:
             subprocess.run(["git", "-C", str(repo), *quien, *orden], check=True)
 
 
+def _casa(monkeypatch: pytest.MonkeyPatch, casa: Path) -> None:
+    """La `~` de las rutas escritas, a la carpeta inventada (sin tocar `HOME`, como `Path.home`)."""
+    expandir = os.path.expanduser
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(casa) if p == "~" else expandir(p))
+
+
 def _preparar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, idioma: str = "es"
 ) -> tuple[Config, Path, Store, Path]:
@@ -137,6 +146,7 @@ def _preparar(
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     cfg.idioma = idioma
+    _casa(monkeypatch, casa)
     _tienda(casa)
     preinstalar_plugins(cfg, lambda _: None)
     return cfg, ruta, store, casa
@@ -288,7 +298,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["lista"] == [
         "Select 1 project",
         "Yours first, newest to oldest.",
-        "Search by name or path",
+        "Search by name or folder",
         "6 projects",
         "\u2039 Previous",
         "1 of 2",
@@ -300,26 +310,88 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["posts"] == ["marca", "primer_paso"]
 
 
-@pytest.mark.parametrize("ancho", [375, 1280])
+@pytest.mark.parametrize("idioma", ["es", "en"])
+@pytest.mark.parametrize("ancho", [375, 390, 1280])
 def test_sin_proyectos_y_saltarla(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, idioma: str
 ) -> None:
+    """Sin proyectos con git se elige una carpeta y se crea otra pulsando, sin escribir una ruta; un
+    nombre suelto no llega al permiso."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
+    cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
+    for repo in casa.rglob(".git"):
+        repo.rmdir()
+    # Más de cinco, fuera y dentro, como en cualquier ordenador: con dos todo cabe y no se mide nada.
+    for nombre in ("recibos", "tienda", "trabajo", "ventas", "viajes"):
+        (casa / nombre).mkdir()
+        (casa / "proyectos" / nombre).mkdir()
+    cfg.idioma = idioma
+    _agentes(monkeypatch)
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "vacio", ancho, marca=Path(idioma))
+    es = idioma == "es"
+    assert res["tituloInicio"] == (
+        "Claude Code ya está conectado." if es else "Claude Code is already connected."
+    )
+    assert res["vacio"] == ("¿Dónde está tu proyecto?" if es else "Where is your project?")
+    assert res["carpetas"] == ["notas", "proyectos", "recibos", "tienda", "trabajo"]
+    assert not res["sinEscribir"]
+    # Todo cabe sin desplazar, «Escribir la ruta» incluida, también dentro de una carpeta.
+    assert res["sobra"] == [0, 0] and res["rutaALaVista"]
+    # El aviso y «Crear la carpeta» se ven tal cual, con el botón y con Intro.
+    assert res["avisoALaVista"] == [True, True] == res["crearALaVista"]
+    assert res["botonCrear"] and res["principal"] == (
+        "Crear una carpeta nueva" if es else "Create a new folder"
+    )
+    assert set(res["medidas"]["letras"]) <= {"12px", "14px", "16px", "20px", "28px", "48px"}
+    assert set(res["medidas"]["radios"]) <= {"8px", "16px", "999px", "50%"}
+    # «sock shop» escrito a mano: se queda en la pantalla y ofrece crearla.
+    assert res["suelto"][0] == res["vacio"] and res["suelto"][2] == 0
+    assert "sock shop" in res["suelto"][1] and "~" not in res["suelto"][1]
+    assert "sock shop" in res["ofrece"]
+    assert res["dentro"] == "~/proyectos"
+    assert res["subir"] == ("\u2039 Subir" if es else "\u2039 Up")
+    assert res["una"] == ("1 carpeta" if es else "1 folder")
+    assert res["principalSuelto"] == res["ofrece"]
+    # Vacía: ni «analizar» ni el aviso de código y claves; solo se dice que sale su nombre.
+    assert res["tituloAviso"] == (
+        "¿Te propongo objetivos para notas?" if es else "Shall I suggest goals for notas?"
+    )
+    assert res["repetida"].startswith("Ya hay algo" if es else "Something already")
+    assert "sock shop" in res["tituloNueva"] and (casa / "sock shop").is_dir()
+    assert res["permisoVacia"][0].startswith(
+        "La carpeta está vacía" if es else "The folder is empty"
+    )
+    assert res["permisoVacia"][1:] == ["Proponer objetivos" if es else "Suggest goals", 0]
+    assert res["yaConAlgo"][0] == ("¿Analizo sock shop?" if es else "Shall I analyse sock shop?")
+    assert res["yaConAlgo"][1].startswith("Envío partes" if es else "I send parts")
+    assert res["escrita"] == res["tituloAviso"]
+    assert res["guia"] == 1  # la guía, después
+    assert res["otraVez"] == 0 and res["conEnlace"] == 1
+
+
+@pytest.mark.parametrize("recarga", ["sigue", "recarga"])
+def test_volver_a_analizar_una_carpeta_que_ya_no_esta_vacia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recarga: str
+) -> None:
+    """Se aceptó con la carpeta vacía y falló: si ya tiene algo, «Volver a analizar» enseña el
+    permiso entero y no envía nada."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "sin-claude"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "sin-codex"))
     cfg, ruta, store, casa = instalacion_nueva(tmp_path, monkeypatch)
     for repo in casa.rglob(".git"):
         repo.rmdir()
     _agentes(monkeypatch)
-    res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "vacio", ancho)
-    assert res["tituloInicio"] == "Claude Code ya está conectado."
-    assert (
-        res["vacio"] == "¿Dónde está tu proyecto?"
-        and res["rutaALaVista"]
-        and res["usarEsPrincipal"]
-    )
-    assert res["tituloAviso"] == "¿Analizo notas?"
-    assert res["guia"] == 1  # la guía, después
-    assert res["otraVez"] == 0 and res["conEnlace"] == 1
+    _casa(monkeypatch, casa)
+    modelo = Modelo(store, [None], 0)
+    caso = Path(f"{recarga}|{casa / 'notas'}")
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "llena", 390, marca=caso)
+    assert res["despues"][0] == "¿Analizo notas?"
+    assert res["despues"][1].startswith("Envío partes")
+    assert res["trasAtras"] == "¿Analizo notas?"
+    assert modelo.analisis == 1
 
 
 @pytest.mark.parametrize("ancho", [320, 375, 1280])
@@ -365,6 +437,21 @@ def test_un_proyecto_sin_marca_recibe_una_propuesta(
     assert res["antes"] == res["despues"] and res["trasFallar"]
     assert res["pregunta"] == "¿Te quedas con esta marca?"
     assert res["trasMejorar"] == ["primer_paso"] and res["trasAhoraNo"] == 0
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_el_logo_que_llega_tarde_sale_en_el_feed_sin_recargar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    marca = {"colores": ["#112233", "#445566"], "fuentes": ["Lora"]}
+    modelo = Modelo(store, [json.dumps(PROPUESTA)], espera=0, marca=json.dumps(marca))
+    modelo.tarda_logo = 12
+    res = _correr(tmp_path, cfg, ruta, store, modelo, "logotarde", ancho)
+    assert res["alEntrar"] == 0  # llegó al Feed antes que el logo
+    assert res["pintado"] and res["foco"]  # sale solo y no quita el foco de donde estaba
+    assert res["consultas"] == 0
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])
@@ -442,7 +529,7 @@ def test_dos_proyectos_seguidos_y_respuestas_tardias(
     assert res["sinRestos"] == "" and res["segundo"]
     assert res["tarde"].startswith("¿Analizo") and "blog" not in res["tarde"].lower()
     assert res["seguir"] == 0
-    assert res["escribiendo"] == ["Selecciona 1 proyecto", "~/notas", "ruta"]
+    assert res["escribiendo"] == ["¿Dónde está tu proyecto?", "~/notas", "ruta"]
     assert res["ruta"] == "~/notas"
     assert res["repite"] == ["Buscando lo que ya tienes…", True] == res["desdeElPrincipio"]
 
@@ -459,6 +546,25 @@ def test_si_aceptar_falla_siempre_hay_salida(
     assert [d["data"]["title"] for d in store.list("goals")] == [
         PROPUESTA["objetivos"][0]["titulo"]
     ]
+
+
+@pytest.mark.parametrize(("ancho", "alto"), [(1280, 800), (390, 844), (375, 667)])
+def test_el_aviso_de_la_prueba_se_ve_tambien_en_la_bienvenida(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, alto: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch)
+    _agentes(monkeypatch)
+    cfg.aviso_fijo = AVISO
+    modelo = Modelo(store, [None], 0.2)
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "aviso_fijo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            extra=[str(ancho), str(alto)],
+        )
+    bien = {"visible": True, "debajo": True, "cabe": True}
+    assert res == {"errores": [], "bienvenida": bien, "app": bien}
 
 
 @pytest.mark.parametrize("ancho", [390])

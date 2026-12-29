@@ -21,13 +21,18 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
   const foto = async (n) => { await p.waitForTimeout(300); await p.screenshot({ path: `${carpeta}/bienvenida-${n}-${ancho}-${tema}.png` }); };
   const quitar = (ruta) => quitarDe(p, ruta);
   const listo = (q = p) => q.waitForSelector("html[data-sb-listo]", { state: "attached" });
+  // La pantalla se rehace mientras carga (replaceChildren): buscar el nodo y medirlo van en el mismo paso dentro de la
+  // página. Con locator().evaluate() son dos, y entre ambos el nodo puede quedar fuera del documento y medir cero.
   // ¿Está entero en la primera pantalla, sin bajar?
-  const aLaVista = (sel) => p.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); });
+  const aLaVista = (sel) => p.evaluate((s) => { const n = document.querySelector(s); if (!n) return false; const r = n.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (x === n || n.contains(x)); }, sel);
+  const altoHallados = () => p.evaluate(() => document.querySelector(".bv-hallados").offsetHeight);
   const principal = ".bv-pie .bv-boton";
   const boton = () => p.locator(principal).innerText();
   const titulo = () => p.locator(".bv h1").innerText();
+  // Tras recargar, «Un momento…» sale mientras el PC contesta cómo iba: no es aún la pantalla a la que se vuelve.
+  const tituloRetomado = async () => { await p.waitForFunction(() => { const t = document.querySelector(".bv h1"); return t && t.textContent !== "Un momento…"; }); return titulo(); };
   // El texto del botón no puede ser del color de su fondo.
-  const seLee = (sel) => p.locator(sel).evaluateAll((l) => l.every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor));
+  const seLee = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].every((n) => getComputedStyle(n).color !== getComputedStyle(n).backgroundColor), sel);
   const posts = () => p.locator(".bv-post").evaluateAll((l) => l.map((n) => n.dataset.post));
   const abrirTienda = async (nombre = "mi-tienda", q = p) => {
     await q.locator('[data-f="elegir"], [data-f="seguir"]').click();
@@ -127,7 +132,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     if (caso === "recorrido") { // busca sola: sin pulsar nada
       await p.locator('[data-hallado="proyectos"] .bv-giro').waitFor();
       await p.locator('[data-hallado="codex"]').waitFor();
-      out.altoAntes = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
+      out.altoAntes = await altoHallados();
       out.tituloBusca = await titulo();
       out.espera = await p.locator(principal).isDisabled();
       await foto("0-buscando");
@@ -154,7 +159,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.sobra = await p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
     if (out.controles) {
       // Lo que ocupa el cuerpo entero: si la lista cambia de alto, cambia.
-      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => Math.round(n.querySelector(".bv-otra").getBoundingClientRect().top + n.scrollTop));
+      // Por maquetación (`offsetTop`), no por lo pintado: la pantalla entra deslizándose 8 px y a media entrada saldría otro alto.
+      const alto = () => p.locator(".bv-cuerpo").evaluate((n) => { let y = 0; for (let e = n.querySelector('[data-f="carpetas"]'); e && e !== n && e !== n.offsetParent; e = e.offsetParent) y += e.offsetTop; return n.querySelector('[data-f="carpetas"]').offsetParent === n ? y : y - n.offsetTop; });
       out.recuento = await p.locator('.bv-cuantos[aria-live="polite"]').innerText();
       out.paginas = [await pagina()];
       out.altos = [await alto()];
@@ -205,7 +211,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     const vistas = {};
     out.tituloInicio = await titulo();
     out.hallados = await p.locator("[data-hallado]").evaluateAll((l) => l.map((n) => n.dataset.hallado));
-    out.altoDespues = await p.locator(".bv-hallados").evaluate((n) => n.offsetHeight);
+    out.altoDespues = await altoHallados();
     out.atrasInicio = await p.locator(".bv-atras").isVisible();
     await foto("1-encontrado");
     juntar(vistas, await medidas());
@@ -250,7 +256,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await foto("6-pensando");
     await p.reload();
     await listo();
-    out.trasRecargar = await titulo();
+    out.trasRecargar = await tituloRetomado();
     await p.locator('[data-f="aceptar"]').waitFor();
     await p.locator(".bv-objetivo input").nth(2).waitFor();
     out.botonFinal = await aLaVista(principal);
@@ -380,19 +386,138 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.trasAhoraNo = await p.locator(".bv-post").count();
   }
 
-  if (caso === "vacio") {
-    out.tituloInicio = await titulo();
-    await foto("sin-proyectos-1");
+  if (caso === "llena") {
+    const [recarga, carpetaVacia] = marca.split("|"); // el sexto argumento: si recarga y qué carpeta elige
+    const falla = () => p.locator('[data-f="primero"]').waitFor();
     await p.locator('[data-f="elegir"]').click();
-    await p.locator(".bv-ruta").waitFor();
+    await p.locator(".bv-filas li", { hasText: "notas" }).locator("button").first().click();
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator('[data-f="objetivos"], [data-f="primero"]').first().waitFor();
+    if (await p.locator('[data-f="objetivos"]').count()) await p.locator('[data-f="objetivos"]').click();
+    await falla();
+    fs.writeFileSync(`${carpetaVacia}/privado.py`, "CLIENTE='Ejemplo SA'\n");
+    if (recarga === "recarga") { await p.reload(); await listo(); await falla(); }
+    await p.locator('[data-f="primero"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.despues = [await titulo(), await p.locator(".bv-legal").innerText()];
+    // Echarse atrás no es dar el permiso: «Volver a analizar» vuelve a enseñarlo.
+    await p.locator(".bv-atras").click();
+    await p.locator(".bv-plegado").waitFor({ state: "detached" });
+    const seguir = p.locator('[data-f="continuar"]');
+    if (await seguir.count()) await seguir.click();
+    else await p.locator(".bv-filas li", { hasText: "notas" }).locator("button").first().click();
+    await p.locator('[data-f="primero"], .bv-plegado').first().waitFor();
+    if (await p.locator('[data-f="primero"]').count()) await p.locator('[data-f="primero"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.trasAtras = await titulo();
+  }
+
+  if (caso === "logotarde") { // el logo llega cuando ya está en el Feed
+    await abrirTienda("blog");
+    await p.locator('[data-f="analizar"]').click();
+    await aObjetivos();
+    await p.locator(principal).click();
+    const post = '.bv-post[data-post="marca"]';
+    await p.locator(post).waitFor();
+    out.alEntrar = await p.locator(`${post} img.bv-logo`).count();
+    await foto("feed-sin-logo");
+    const si = p.locator(`${post} button`, { hasText: "Sí, es esta" });
+    await si.focus();
+    await p.locator(`${post} img.bv-logo`).waitFor();
+    out.pintado = await p.locator(`${post} img.bv-logo`).evaluate((n) => n.complete || n.decode().then(() => true));
+    out.foco = await si.evaluate((n) => n === document.activeElement);
+    await foto("feed-con-logo");
+    let consultas = 0; // con el logo puesto, ya no se pregunta más
+    p.on("request", (r) => { if (r.url().includes("/api/bienvenida?scope=")) consultas++; });
+    await p.waitForTimeout(2500);
+    out.consultas = consultas;
+  }
+
+  if (caso === "vacio") {
+    const idioma = marca; // el sexto argumento: en qué idioma corre
+    const fila = (nombre) => p.locator(".bv-fila-carpeta", { hasText: nombre });
+    const atras = () => p.locator('[data-f="atras"]').click();
+    const aviso = () => p.locator('[data-f="analizar"]').waitFor();
+    out.tituloInicio = await titulo();
+    await foto(`${idioma}-sin-proyectos-1`);
+    await p.locator('[data-f="elegir"]').click();
+    await fila("notas").waitFor();
     out.vacio = await titulo();
-    out.rutaALaVista = await aLaVista(".bv-ruta");
-    out.usarEsPrincipal = await p.locator('[data-f="usar"]').evaluate((n) => n.classList.contains("bv-boton"));
-    await foto("sin-proyectos");
-    await p.locator(".bv-ruta").fill("~/notas");
+    out.carpetas = await p.locator(".bv-fila-carpeta b").allInnerTexts();
+    out.botonCrear = await aLaVista('[data-f="nueva"]');
+    out.principal = await boton();
+    out.sinEscribir = await p.locator('[data-f="ruta"]').isVisible();
+    out.medidas = await medidas();
+    const sobra = () => p.locator(".bv-cuerpo").evaluate((n) => n.scrollHeight - n.clientHeight);
+    out.sobra = [await sobra()];
+    out.rutaALaVista = await aLaVista('[data-f="otra"]');
+    await foto(`${idioma}-carpetas`);
+    // Un nombre suelto no llega al permiso: se dice y se ofrece crear la carpeta.
+    await p.locator('[data-f="otra"]').click();
+    await p.locator('[data-f="ruta"]').fill("sock shop");
     await p.locator('[data-f="usar"]').click();
+    await p.locator(".bv-error").waitFor();
+    const visto = async () => [await aLaVista(".bv-error"), await aLaVista('[data-f="crear-suelto"]')];
+    const conBoton = await visto();
+    await foto(`${idioma}-nombre-suelto`);
+    // Con Intro, desde arriba, igual.
+    await p.locator(".bv-cuerpo").evaluate((n) => { n.scrollTop = 0; });
+    await p.locator('[data-f="ruta"]').fill("sock shops");
+    await p.locator('[data-f="ruta"]').press("Enter");
+    await p.locator('[data-f="crear-suelto"]', { hasText: "sock shops" }).waitFor();
+    const conIntro = await visto();
+    out.avisoALaVista = [conBoton[0], conIntro[0]];
+    out.crearALaVista = [conBoton[1], conIntro[1]];
+    await p.locator('[data-f="ruta"]').fill("sock shop");
+    await p.locator('[data-f="usar"]').click();
+    await p.locator('[data-f="crear-suelto"]', { hasText: /sock shop(?!s)/ }).waitFor();
+    out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
+    out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
+    out.principalSuelto = await boton(); // crearla es el botón principal, no un texto suelto
+    // Mirar dentro de una, subir y elegirla pulsando.
+    await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
+    await fila("blog").waitFor();
+    out.dentro = await p.locator(".bv-lugar .bv-camino").innerText();
+    out.subir = await p.locator('[data-f="subir"]').innerText();
+    out.sobra.push(await sobra());
+    await foto(`${idioma}-dentro`);
+    // Con una sola a la vista, el recuento va en singular.
+    await p.locator('[data-f="filtro"]').fill("recib");
+    out.una = await p.locator(".bv-cuantos").innerText();
+    await p.locator('[data-f="filtro"]').fill("");
+    await p.locator('[data-f="subir"]').click();
+    await fila("notas").click();
+    await aviso();
     out.tituloAviso = await titulo();
-    await p.locator('[data-f="atras"]').click();
+    await atras();
+    // Crear una nueva poniéndole nombre.
+    await p.locator('[data-f="nueva"]').click();
+    await p.locator('[data-f="nombre"]').fill("notas");
+    await p.locator('[data-f="crear"]').click();
+    await p.locator(".bv-error").waitFor();
+    out.repetida = await p.locator(".bv-error").innerText();
+    await p.locator('[data-f="nombre"]').fill("sock shop");
+    await foto(`${idioma}-nombrar`);
+    await p.locator('[data-f="crear"]').click();
+    await aviso();
+    out.tituloNueva = await titulo();
+    out.permisoVacia = [await p.locator(".bv-legal").innerText(), await boton(), await p.locator('[data-plegado="envio"], .bv-plegado').count()];
+    await foto(`${idioma}-permiso-nueva`);
+    // Si mientras tanto le meten algo, se enseña el permiso entero y no se envía nada.
+    await p.route("**/api/bienvenida/carpetas/comprobar", async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), vacia: false } }); });
+    await p.locator('[data-f="analizar"]').click();
+    await p.locator(".bv-plegado").waitFor();
+    out.yaConAlgo = [await titulo(), await p.locator(".bv-legal").innerText()];
+    await quitar("**/api/bienvenida/carpetas/comprobar");
+    await atras();
+    await fila("sock shop").waitFor();
+    // Escribir la ruta sigue valiendo.
+    await p.locator('[data-f="otra"]').click(); // al cambiar de carpeta se plegó
+    await p.locator('[data-f="ruta"]').fill("~/notas");
+    await p.locator('[data-f="usar"]').click();
+    await aviso();
+    out.escrita = await titulo();
+    await atras();
     await salida().click();
     await p.locator(".pu").waitFor();
     out.guia = await p.locator(".pu").count();
@@ -494,7 +619,9 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator('.bv-o-pie button[aria-label^="Cambiar"]').first().click();
     await p.locator('[data-f="atras"]').click();
     await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="carpetas"]').click();
     out.sinRestos = await p.locator('[data-f="ruta"]').inputValue();
+    await p.locator('[data-f="atras"]').click();
     await p.locator(".bv-proyecto", { hasText: "blog" }).click();
     await p.locator('[data-f="analizar"]').click();
     await aObjetivos();
@@ -518,6 +645,7 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.reload();
     await listo();
     await p.locator('[data-f="atras"]').click();
+    await p.locator('[data-f="carpetas"]').click();
     await p.locator('[data-f="otra"]').click();
     await p.locator('[data-f="ruta"]').fill("~/notas");
     await p.waitForTimeout(2600);

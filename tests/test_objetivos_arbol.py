@@ -151,11 +151,13 @@ def test_aun_no_toca_aparta_una_carta_y_verla_ya_la_devuelve(tmp_path: Path) -> 
     (carta,) = c.get("/api/bandeja").json()["preguntas"]
     assert carta["puedeApartar"]
 
-    def pedir(ruta: str) -> dict[str, list[dict[str, object]]]:
-        r = c.post(ruta, json={"key": carta["key"]}, headers={"x-csrf": csrf})
+    def pedir(ruta: str, **extra: str) -> dict[str, list[dict[str, object]]]:
+        r = c.post(ruta, json={"key": carta["key"], **extra}, headers={"x-csrf": csrf})
         assert r.status_code == 200, r.text
         return c.get("/api/bandeja").json()
 
-    b = pedir("/api/mazo/aun-no")
+    largo = "porqué " * 1000
+    b = pedir("/api/mazo/aun-no", nota=largo)
     assert b["preguntas"] == [] and [x["key"] for x in b["para_despues"]] == [carta["key"]]
+    assert b["para_despues"][0]["momento"]["nota"] == " ".join(largo.split())
     assert [x["key"] for x in pedir("/api/mazo/ya")["preguntas"]] == [carta["key"]]

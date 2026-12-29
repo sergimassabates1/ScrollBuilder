@@ -11,15 +11,18 @@ Scroll Builder puts those questions in one feed. Claude Code does the work and a
 you. You answer with a tap, from your computer or your phone, and spend your time on what needs your
 judgement and your creativity.
 
-[![Promo video: "All your projects in One Feed." A hand-drawn lettuce runs its projects from one feed on a phone. It tells the AI that a game boss is too cute, picks a poster, decides on a robot and deploys an app. "Attention is all you have. Spend it where it matters. Download it now. Free. $0. scrollbuilder.dev"](docs/img/promo.gif)](docs/img/promo.mp4)
+[<img src="docs/img/promo.gif" width="360" alt="Promo video: &quot;Make the big calls. Skip the noise.&quot; A phone shows three decisions, from a bakery, a cabin rental and a podcast. Each one is answered with a tap and Claude carries on. &quot;Your attention matters. Get it free. scrollbuilder.dev&quot;">](docs/img/promo.mp4)
 
-<sub>An illustration, not the app. [Watch with sound](docs/img/promo.mp4).</sub>
+<sub>An illustration with made-up companies, not the app. [Watch with sound](docs/img/promo.mp4).</sub>
 
 ## Install
 
 You need Linux, macOS or Windows with WSL2, `curl` and your own Claude account (a paid plan, or an API account)
 ([details](docs/guide.md#requirements)). If `git` or [Claude Code](https://code.claude.com/docs/en/overview)
 are missing, the installer offers to install them and waits while you sign in. Read [Security and privacy](#security-and-privacy) first.
+
+**Windows or Mac, with a double click:** [download the installer](https://github.com/sergimassabates1/scrollbuilder/releases/latest)
+([what to expect](docs/instalacion.en.md#windows-and-mac-downloads)). Or, with one command:
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main/install.sh | sh
@@ -50,15 +53,15 @@ conversation, and the tasks and cards the voice looks up). That can include othe
 Nothing is sent without your consent. Scroll Builder does not keep the audio unless you turn that on.
 If you withdraw consent or delete the key, the call in progress stops sending and is cut: in under 1 s
 with Qwen or OpenRouter, and in 1 or 2 s with Gemini. If the Gemini page cannot reach your computer, it stops sending after 4 s.
-[Step by step](docs/voz-y-reunion.md#llamada-hablar-con-scroll-builder) ·
-[Details, per provider](docs/privacy.md#voice-calls) (the step by step is in Spanish).
+[Step by step](docs/voz-y-reunion.en.md#call-talk-to-scroll-builder) ·
+[Details, per provider](docs/privacy.md#voice-calls).
 
 ## Security and privacy
 
 - **Claude can run commands on your computer without asking each time**, and can read files outside
   your projects. There are rules, but it is **not a sandbox**: do not install it next to data you could
   not afford to leak.
-- **It is only open on your computer** until you turn on remote access, which asks for your password.
+- **It is only open on your computer** until you turn on remote access or link your account. From outside it asks for your password or, if you linked it, your account.
 - **Pushing code and pull requests are off** in a new install, and so is telemetry unless you say yes (it includes counts of which part failed and
   what type of error, never the message).
 - **With “Open PRs” on, Claude does not push code straight to the main branch:** it pushes a branch and
@@ -69,7 +72,7 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
 
 ## Before you start
 
-- **It is a beta:** things will break. Tested on Linux. On macOS the package installs and starts in an automated test, but nobody has used it day to day yet; WSL2 is not proven.
+- **It is a beta:** things will break. Tested on Linux. On macOS the package installs and starts in an automated test, but nobody has used it day to day yet; Windows is only tested on GitHub's machines.
 - **It uses your Claude plan**, and can use up its limits faster than the terminal does.
   [Check your plan's terms](docs/guide.md#your-claude-account-and-plan), especially for work.
 - On plans with a **5-hour window**, other users measure in controlled tests that headless mode
@@ -79,7 +82,7 @@ Read [the full notes](docs/guide.md#security-and-privacy) before installing.
   Anthropic, and results on the weekly limit disagree). We have not measured it ourselves.
 - **One person, one install.** It only shows the chats you start from Scroll Builder.
 - **In English:** the app's screens, the ready-made plugins and the terminal help for installing and
-  running it. **Still in Spanish:** most guides, command and option names, the ids of plugin skills,
+  running it, and the guides. **Still in Spanish:** command and option names, the ids of plugin skills,
   and some error and log messages. Instructions the app sends Claude behind the scenes are partly in
   Spanish too; Claude is told to answer you in English. Plugins other people publish come in their
   author's language.
@@ -100,7 +103,7 @@ how to do a job, or turns the whole app into your own tool, with its own menu an
 - **Share it,** or keep it to yourself.
 
 Nobody reviews other people's plugins: check what they ask for before installing.
-[How plugins work](docs/extensiones.md) (in Spanish).
+[How plugins work](docs/extensiones.en.md).
 
 ---
 
@@ -108,7 +111,8 @@ Nobody reviews other people's plugins: check what they ask for before installing
 [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) ·
 [MIT license](LICENSE) · [Third parties](TERCEROS.md)
 
-<sub>More guides, in Spanish: [first use](docs/primer-uso.md) · [installation](docs/instalacion.md) ·
-[configuration](docs/configuracion.md) · [Feed](docs/mazo.md) · [demos](docs/demos.md) ·
-[reports and goals](docs/reportes-y-objetivos.md) · [voice and meetings](docs/voz-y-reunion.md) ·
-[integrations](docs/integraciones.md) · [accounts](docs/cuentas.md) · [telemetry](docs/privacy.md)</sub>
+<sub>More guides: [first use](docs/primer-uso.en.md) · [installation](docs/instalacion.en.md) ·
+[configuration](docs/configuracion.en.md) · [Feed](docs/mazo.en.md) · [demos](docs/demos.en.md) ·
+[reports and goals](docs/reportes-y-objetivos.en.md) · [voice and meetings](docs/voz-y-reunion.en.md) ·
+[integrations](docs/integraciones.en.md) · [accounts](docs/cuentas.en.md) · [telemetry](docs/privacy.md) ·
+[local images](docs/imagenes-locales.en.md)</sub>

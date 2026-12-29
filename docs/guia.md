@@ -6,10 +6,6 @@ Todo lo que no cabe en el README.
 
 ## Lejos de la mesa
 
-<img src="img/mountain.png" width="480" alt="Ilustración: la lechuga camina por un sendero de montaña leyendo el móvil, junto a una tienda de calcetines, un tomate y una zanahoria; en la cima espera un cohete">
-
-<sub>Una ilustración. La app no te llama ni te lee nada en voz alta.</sub>
-
 Lo que funciona hoy, y lo que se prepara una vez:
 
 1. **Deja el ordenador encendido** y con conexión. Claude trabaja ahí, no en el móvil.
@@ -34,8 +30,9 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
 ([detalles](primer-uso.md#la-bienvenida)). Después, **Chat** enseña la guía **Start here** (en español,
 **Empieza por aquí**):
 
-1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes.
-2. **Añade una carpeta desde la web** (**Add project…**, en español **Añadir proyecto…**). Propone tus repos git y admite otras
+1. **Pregunta algo sin proyecto.** Claude solo busca en la web y lee lo que adjuntes. También puede
+   [crear un proyecto](#crear-un-proyecto-desde-un-chat) si se lo pides.
+2. **Añade una carpeta desde la web** (desde la guía, o con **Ver más → Añadir una carpeta** sobre la caja del chat; **+** crea un proyecto contándolo). Propone tus repos git y admite otras
    carpetas. Claude puede leer y cambiar lo que haya dentro. No hace falta reiniciar.
 3. **Conecta el móvil con un QR.** En **Ajustes → Acceso**, activa Tailscale (privado, solo tus
    equipos) o un túnel de Cloudflare, pulsa **Conectar un móvil** y escanea el código. Vale una vez y
@@ -46,6 +43,31 @@ objetivos. Se puede saltar; para volver a verla, añade `?bienvenida` a la direc
    (`gh auth setup-git`) y tu nombre y correo en git.
 
 `scrollbuilder init` deja además encendidos el Feed de cartas, las integraciones y las imágenes.
+
+### Crear un proyecto desde un chat
+
+En cualquier conversación con Claude, con proyecto o sin él, pídelo con tus palabras: «crea un proyecto
+Club de Lectura que haga una web para apuntarse, con el 10 % de la semana». Con el nombre y lo que quieres
+basta; el repo de GitHub (uno que ya exista) y el límite son opcionales.
+
+- **Qué hace:** crea la carpeta junto a las de tus otros proyectos (o clona ahí el repo), pone el límite,
+  empieza la primera conversación con tu encargo y te deja una tarjeta con **Abrir conversación**.
+- **Cuándo pregunta antes:** si es un chat sin proyecto y en él se han leído webs, archivos o tareas. Lo
+  leído podría pedir el proyecto por ti, así que ves el encargo entero y no se crea nada hasta que pulsas
+  **Crear proyecto**. En un proyecto no pregunta: ahí Claude ya puede trabajar en tu equipo.
+- **Cuándo no puede:** en las tareas automáticas, con Codex u OpenCode y en los proyectos con «Solo la
+  carpeta del proyecto». Si pides un límite y aún no hay uso con que calcularlo (hace falta haber gastado un
+  10 % de esta semana o de la anterior), te lo dice y no crea nada.
+
+### Quitar o recuperar un proyecto desde un chat
+
+Pídelo igual: «quita el proyecto Club de Lectura» o «recupera Club de Lectura». Sale **siempre** una tarjeta,
+también dentro de un proyecto, con su nombre y su carpeta: no se hace nada hasta que pulsas **Quitar proyecto**
+o **Recuperar proyecto**. Su carpeta, sus chats y sus tareas no se borran.
+
+No se puede quitar el proyecto de la propia conversación (pídelo desde otro chat o hazlo en
+**Ajustes → Por proyecto**) ni uno con conversaciones trabajando. Tampoco está en las tareas automáticas,
+con Codex u OpenCode ni en los proyectos con «Solo la carpeta del proyecto».
 
 ## Qué necesitas
 
@@ -83,8 +105,11 @@ Claude Code con el instalador oficial de Anthropic, sin modificar); la sesión l
 Anthropic. Sin terminal o con --no-interactive no instala ninguno y dice qué ejecutar. Repetirlo actualiza Scroll Builder sin tocar tu configuración. Las opciones van
 detrás de `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**¿Empezaste en el móvil?** `scrollbuilder.dev/start` te da esta misma orden con `--setup=CÓDIGO`: trae el usuario,
-el idioma y los proyectos que elegiste. Nunca una contraseña.
+**¿Empezaste en el móvil?** En `https://scrollbuilder.dev/start/` (con la versión nueva publicada) eliges usuario,
+idioma y preferencia de IA (Claude, Gemini o Codex), sin proyectos, GitHub ni Tailscale. Al terminar entras directo en la app de tu cuenta,
+con ordenador o sin él. Si prefieres instalar ya en un ordenador, usa su opción de enlace para el ordenador: abre
+`/start/#pc=CÓDIGO` con esta orden con `--setup=CÓDIGO`, que trae el usuario y el idioma y no crea proyectos.
+Nunca lleva una contraseña. Los enlaces antiguos que guardaban proyectos los ofrecen solo si los confirmas.
 
 **¿Prefieres leerlo antes?** Descárgalo, léelo y ejecútalo:
 
@@ -123,6 +148,14 @@ En WSL2 el arranque automático necesita systemd: añade `[boot]` y `systemd=tru
 ejecuta `wsl --shutdown` desde Windows. Sin él (o en un contenedor) queda instalado igual: arráncalo a
 mano con `scrollbuilder serve`.
 
+WSL2 apaga la distro segundos después de cerrar su última ventana, aunque haya servicios de systemd.
+`scrollbuilder init` la mantiene encendida dejando abierto un proceso `wsl.exe` mientras Scroll Builder
+está en marcha (`bandeja-wsl.service`), así que puedes cerrar la ventana de Ubuntu. Si lo instalaste
+antes de esto, ejecuta `scrollbuilder init` otra vez. Después de reiniciar Windows (o de
+`wsl --shutdown`), abre Ubuntu una vez: nada lo arranca por ti. Un PC en reposo tampoco contesta. Para
+que WSL se apague, para la app: `systemctl --user stop bandeja`. Si `scrollbuilder doctor` dice que no
+puede mantenerla encendida, deja la ventana abierta (se puede minimizar).
+
 **Sobre el nombre:** la app es Scroll Builder, antes Bandeja. `scrollbuilder` y `bandeja` son la misma orden. El
 paquete, el servicio y las carpetas siguen llamándose `bandeja`, así que las instalaciones que ya existen
 siguen funcionando.
@@ -131,7 +164,7 @@ siguen funcionando.
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
 con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; dictado por voz (opcional, en tu
-equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones (CI)» ves, sin poder
+equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones automáticas (CI)» ves, sin poder
 tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
@@ -165,7 +198,8 @@ suscripción, atender a varias personas ni trabajar con tu equipo apagado o susp
 Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equipo.**
 
 - **Local de serie.** El servidor escucha solo en `127.0.0.1`. Desde fuera se llega solo si activas
-  el acceso remoto, que siempre pide contraseña. Una dirección de Cloudflare está en internet: usa una
+  el acceso remoto o vinculas tu cuenta, y entonces pide tu contraseña o, si la vinculaste, tu cuenta: protege
+  esa cuenta con la verificación en dos pasos. Una dirección de Cloudflare está en internet: usa una
   contraseña fuerte. Tras varios fallos, el login se bloquea 15 minutos.
 - **Claude Code corre con el modo de permisos `auto`:** no se pide permiso para cada acción. Hay
   reglas que permiten y deniegan, y el clasificador de Claude Code decide el resto. De serie, una
@@ -176,10 +210,29 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   fusionar PR viene apagado en una instalación nueva.** Las reglas hacen lo que pueden, **no son
   una caja de arena**: es como dejar a Claude Code trabajando solo con tu usuario. En la configuración,
   `permission_mode` admite `acceptEdits` o `dontAsk`; no hay `bypassPermissions`.
-- **Una sesión puede leer ficheros de tu equipo**, no solo los de tus proyectos. La web deniega a las
+- **Sin ese ajuste, una sesión puede leer ficheros de tu equipo**, no solo los de tus proyectos. La web deniega a las
   sesiones su propio login, sus claves y su carpeta de secretos, pero esa protección es **de mejor
   esfuerzo**: un programa que la sesión ejecute podría leerlos igual. No la instales junto a datos que
   no puedas permitirte que se filtren.
+- **Puedes dejar a Claude ver solo la carpeta del proyecto.** En **Ajustes → Solo la carpeta del
+  proyecto → Encendido** (apagado de serie, vale para todos los proyectos y desde la siguiente respuesta).
+  - **Qué cierra:** Claude lee, crea y edita ficheros solo en la carpeta del proyecto y lee lo que
+    adjuntes (los adjuntos de todos los chats). No tiene terminal, así que no ejecuta programas ni
+    git. Lo que no está permitido se deniega, sin preguntar. No se cargan tus ajustes de Claude Code
+    ni los del repo, ni ganchos, ni otros conectores (MCP) o plugins. No puede escribir en `.git`.
+  - **Qué pierdes:** pasar tests o arrancar la app, subir a GitHub, mover tareas del tablero,
+    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
+    dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
+    Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
+  - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web, adjuntos y
+    [crear un proyecto](#crear-un-proyecto-desde-un-chat) si lo pides).
+    Claude Code mantiene legibles algunos ficheros suyos (skills, plugins, agentes y notas de tu carpeta de Claude). Claude sigue buscando y abriendo páginas web, y lo que lee de la carpeta viaja
+    a Anthropic como en cualquier chat. Los ficheros que escriba en la carpeta, si luego los ejecutas
+    tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
+    ya está en marcha acaba como empezó. No es una caja del sistema operativo: son los permisos de
+    Claude Code.
+  - **Probado** con Claude Code 2.1.358 en Linux (`uv run python tests/real_solo_carpeta.py` lo
+    repite con tu cuenta). **En Mac no está probado.**
 - **GitHub está apagado hasta que lo enciendas.** `scrollbuilder init` escribe esta línea en
   `config.toml`:
 

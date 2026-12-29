@@ -191,6 +191,7 @@ def _init(args: argparse.Namespace) -> int:
     from bandeja import desde_movil, instalar
     from bandeja.config import ruta_config
 
+    _claude_al_alcance()
     ruta = (args.config or ruta_config()).expanduser().resolve()
     instalar.fijar_idioma(ruta)
     usuario: str | None = args.usuario
@@ -297,12 +298,11 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _claude_al_alcance() -> None:
-    """Recién instalado, `claude` puede no estar aún en el PATH de la terminal que arranca
-    `serve`: sin esto, el primer mensaje falla. Misma carpeta que mira `install.sh`."""
-    if shutil.which("claude") is None:
-        local = Path.home() / ".local" / "bin"
-        if shutil.which("claude", path=str(local)):
-            os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local)])
+    """Recién instalados, `claude` y `uv` pueden no estar aún en el PATH de la terminal: sin esto,
+    `init` dice que faltan y en `serve` falla el primer mensaje. Misma carpeta que `install.sh`."""
+    local = str(Path.home() / ".local" / "bin")
+    if any(shutil.which(x) is None and shutil.which(x, path=local) for x in ("claude", "uv")):
+        os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), local])
 
 
 def servir(
@@ -394,6 +394,7 @@ def servir(
         await asyncio.to_thread(_telemetria_arranque, tel)
         envios = asyncio.create_task(_bucle_telemetria(tel))
         consumo = asyncio.create_task(_bucle_consumo(cuentas, push))
+        crear = asyncio.create_task(_app.state.creador.bucle())
         # Los errores que nadie cuenta: solo dónde y de qué tipo, y solo con el sí (`errores.py`).
         errores.marcar_extensiones(registro.extensiones)
         quitar_errores = errores.instalar(tel.error)
@@ -405,6 +406,7 @@ def servir(
             avisos.cancel()
             envios.cancel()
             consumo.cancel()
+            crear.cancel()
             for e in registro.extensiones:
                 with contextlib.suppress(Exception):
                     await _llamar(e.al_parar, nucleo)

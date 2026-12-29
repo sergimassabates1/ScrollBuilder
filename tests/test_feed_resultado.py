@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, bloqueos, piezas, recordatorios, resultados
+from bandeja import automaticas, bloqueos, ciclo, piezas, recordatorios, resultados, valoraciones
 from bandeja.cli import main
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -57,6 +57,24 @@ def test_rehacer_devuelve_la_tarea_y_una_entrega_vieja_no_se_contesta(store: Sto
         resultados.cerrar(store, "A", cuerpo, ahora=AHORA)
 
 
+def test_el_comentario_de_rehacer_no_se_recorta(store: Store) -> None:
+    _entregada(store, "A")
+    largo = "cambio " * 1000
+    resultados.cerrar(
+        store,
+        "A",
+        {"accion": "rehacer", "entrega": "2026-12-25T09:00:00Z", "comentario": largo},
+        ahora=AHORA,
+    )
+    entero = " ".join(largo.split())
+    (v,) = valoraciones.recientes(store)
+    assert v["comentario"] == entero
+    # Y llega a quien la rehace; con otra entrega ya no se repite.
+    t = store.get("tasks", "A")["data"]
+    assert entero in ciclo.prompt_de({**t, "id": "A"})
+    assert entero not in ciclo.prompt_de({**t, "id": "A", "deliverable": {"at": "x"}})
+
+
 def test_un_recordatorio_con_opciones_se_decide_una_vez(store: Store) -> None:
     for opciones in (["una"], ["a", "b", "c", "d", "e"]):
         with pytest.raises(ValueError, match="de 2 a 4"):
@@ -67,10 +85,11 @@ def test_un_recordatorio_con_opciones_se_decide_una_vez(store: Store) -> None:
         store, titulo="X", cuando="2026-12-24", pregunta="¿Cuál?", opciones=["a", "b"]
     )
     store.set("tasks", tid, datos, None)
-    recordatorios.decidir(store, tid, "b", if_version=1, ahora=AHORA)
+    largo = "b" * 5000  # con sus palabras: no se recorta
+    recordatorios.decidir(store, tid, largo, if_version=1, ahora=AHORA)
     hecho = store.get("tasks", tid)
     assert hecho and hecho["data"]["status"] == "done"
-    assert hecho["data"]["recordatorio"]["respuesta"]["eleccion"] == "b"
+    assert hecho["data"]["recordatorio"]["respuesta"]["eleccion"] == largo
 
 
 @pytest.mark.parametrize("con_piezas", [True, False])

@@ -105,7 +105,7 @@ def test_toda_pregunta_del_hilo_es_un_post(tmp_path: Path) -> None:
     assert res["antiguo"] == 0
     assert res["tipos"] == ["Pregunta", "Pregunta", "Pregunta", "Acción en tu PC", "Sí / No"]
     assert res["texto"] == POR_QUE
-    assert res["detalle"] == [False, True]  # plegado hasta «Ver más»
+    assert res["detalle"] == [True, False]  # corto: cabe entero en su lámina, sin «Ver más»
     assert res["pildoras"] == ["Sí, esta vez", "Sí, siempre", "No"]
     assert res["enviar"] == [False, True]  # llega al elegir
     assert res["comentar"] is True

@@ -1,4 +1,4 @@
-// Sin una config que se pueda editar: ni el paso de añadir ni «Añadir proyecto…».
+// Sin una config que se pueda editar: ni el paso de añadir ni «+» ni «Añadir una carpeta».
 // Uso: node primer_uso_sin_anadir.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
 const [base, carpeta] = process.argv.slice(3);
@@ -20,7 +20,7 @@ const [base, carpeta] = process.argv.slice(3);
   await p.screenshot({ path: `${carpeta}/primer-uso-sin-anadir.png` });
   await p.locator(".pu button", { hasText: "Nueva conversación" }).click();
   await p.waitForSelector(".c-empresas .chip");
-  const anadir = await p.locator(".c-anadir").count();
+  const anadir = await p.locator(".c-proy-nuevo, .c-proy-menu button:has-text('Añadir')").count();
   await b.close();
   console.log(JSON.stringify({ pasos, anadir, pedidos, errores }));
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -374,9 +374,9 @@ def test_tareas_y_ficha(entorno: Any) -> None:
 def test_scopes(entorno: Any) -> None:
     c = _cliente(entorno)
     _login(c)
-    assert c.get("/api/scopes").json() == [
-        {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
-    ]
+    (web,) = c.get("/api/scopes").json()
+    assert web.pop("creado")
+    assert web == {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
 
 
 def test_nueva_sesion_lanza_run(entorno: Any) -> None:
@@ -999,6 +999,23 @@ def test_pdf_con_enlace_firmado_se_lee_sin_cookie(entorno: Any) -> None:
     for resto in ("paginas", "pagina/1"):
         assert sin_cookie.get(f"/api/visuales/{pdf['id']}/{resto}").status_code == 401
     assert sin_cookie.get("/api/tareas?t=" + firma).status_code == 401  # solo vale para el visual
+
+
+def test_veredicto_con_comentario_largo_no_se_recorta(entorno: Any) -> None:
+    store, runner, *_ = entorno
+    sid = runner.new_session("web", "Visual", None, "web-cos")
+    meta = _visual(entorno, "a.png", b"\x89PNG-datos")
+    c = _cliente(entorno)
+    csrf = _login(c)
+    largo = "x" * 5000
+    r = c.post(
+        f"/api/visuales/{meta['id']}/veredicto",
+        json={"sesion": sid, "tipo": "ajustar", "comentario": largo},
+        headers={"x-csrf": csrf},
+    )
+    assert r.status_code == 200, r.text
+    assert store.get("veredictos", meta["id"])["data"]["comentario"] == largo
+    assert largo in runner.starts[0][1]
 
 
 def test_mensaje_con_adjuntos_llega_al_runner(entorno: Any) -> None:
@@ -1641,7 +1658,7 @@ def test_mensaje_normal_no_lleva_respondeA(entorno: Any) -> None:
     assert all(m["respondeA"] is None for m in hist)
 
 
-def test_las_respuestas_se_recortan(entorno: Any) -> None:
+def test_las_opciones_se_recortan_y_el_comentario_no(entorno: Any) -> None:
     sid = _con_pregunta(entorno)
     c = _cliente(entorno)
     csrf = _login(c)
@@ -1655,8 +1672,8 @@ def test_las_respuestas_se_recortan(entorno: Any) -> None:
     assert (len(g["header"]), len(g["elegidas"][0]), len(g["otra"]), len(g["nota"])) == (
         40,
         500,
-        2000,
-        2000,
+        5000,
+        5000,
     )
 
 

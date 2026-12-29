@@ -62,7 +62,9 @@ from bandeja import (
     modelos,
     opencode,
     opencode_adapter,
+    proyecto_nuevo,
     proyectos,
+    solo_carpeta,
     telemetria,
     titulos,
 )
@@ -79,6 +81,7 @@ from bandeja.esperas import (
     ORIGENES_SOLA,
     PENDIENTES_MAX,
     ids_pendientes,
+    no_cierra,
     origen_de,
     pendiente_de,
     pendiente_sin,
@@ -98,13 +101,16 @@ from bandeja.permisos import (
     carpetas_escribibles,
     ordenes_git_denegadas,
     reglas_nucleo,
+    secretos_deny,
     secretos_rutas,
 )
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.preguntas import SERVIDOR as SERVIDOR_MCP
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.reparto import Reparto
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.uso import registrar as registrar_uso
+from bandeja.visuales import ENV_RAICES as ENV_RAICES_VISUALES
 from bandeja.visuales import NOMBRE_COMPLETO as MOSTRAR
 from bandeja.visuales import entorno as entorno_visuales
 
@@ -208,7 +214,9 @@ REGLA_BLOQUEO_PC = (
     "Si algo no se puede terminar porque falta lo que solo el usuario puede hacer en su PC (un "
     "`sudo`, iniciar sesión, una clave que solo está ahí, enchufar o reiniciar algo), avísale UNA "
     f"vez con {BLOQUEO_PC} (le sale como «Acción en tu PC») y los pasos exactos, con todo lo "
-    f"demás ya hecho. Un permiso de Claude Code no es esto: va con {PEDIR_PERMISO}."
+    "demás ya hecho. Un comando o un paso suyo escrito solo en tu respuesta no le sale en el Feed: "
+    "úsala también si es opcional, y otra vez si cambia o hay que pedirlo de nuevo. Un permiso de "
+    f"Claude Code no es esto: va con {PEDIR_PERMISO}."
 )
 # El usuario juzga lo visual desde la bandeja (móvil y PC): se le enseña, no se le da la
 # ruta.
@@ -443,6 +451,8 @@ def argv_claude(
                     comandos=max(cfg.espera_comandos_s // 60, 1),
                 ),
                 REGLA_EN_VIVO,
+                desde_chat.REGLA,
+                quitar_chat.REGLA,
                 regla_modelos,
                 regla_brevedad,  # respuestas más cortas (interruptor en Ajustes)
                 *reglas_extra,  # las de las extensiones (`Extension.reglas`)
@@ -481,6 +491,7 @@ def argv_ligera(
     skills: Sequence[PaqueteClaude] = (),
     reglas_sesion: Sequence[str] = (),
     esfuerzo: str = "",
+    crea_proyectos: bool = False,
 ) -> list[str]:
     """argv de una conversación sin proyecto: Claude sin nada de la bandeja ni del usuario (reglas,
     plugin, CLAUDE.md, memoria, skills, hooks, MCP). Medido: 2.700 tokens de
@@ -489,7 +500,9 @@ def argv_ligera(
     entorno del run (`_ejecutar`).
 
     Sin `session_id`, no guarda la sesión; sin `herramientas`, no puede hacer nada más que
-    contestar (`Runner.resumir`).
+    contestar (`Runner.resumir`). Con `crea_proyectos`, además puede crear un proyecto si el
+    usuario se lo pide (`proyecto_nuevo.desde_chat`), y quitarlo o recuperarlo
+    (`proyecto_nuevo.quitar_chat`); lo hace la bandeja, no él.
 
     Con `escuchas` (un plugin instalado quiere oír algo de lo que diga el usuario), el servidor de
     la bandeja va con las herramientas que piden y ninguna otra. Con `skills` (las de sus plugins),
@@ -500,6 +513,8 @@ def argv_ligera(
         sesion = ["--resume" if resume else "--session-id", session_id]
     web = [h for h in herramientas if h.startswith("Web")]
     oidas = list(dict.fromkeys(h for e in escuchas for h in e.herramientas))
+    if crea_proyectos:
+        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA]
     libres = [*web, *(f"mcp__{SERVIDOR_MCP}__{h}" for h in oidas)]
     libres += [f"Skill({orden})" for p in skills for orden in p.ordenes]
     if skills:
@@ -540,6 +555,7 @@ def argv_ligera(
             x
             for x in (
                 sistema,
+                *((desde_chat.REGLA, quitar_chat.REGLA) if crea_proyectos else ()),
                 *(e.regla for e in escuchas),
                 *reglas_sesion,
                 regla_brevedad,
@@ -548,6 +564,49 @@ def argv_ligera(
             if x
         ),
     ]
+
+
+def argv_solo_carpeta(
+    *,
+    session_id: str,
+    resume: bool,
+    model: str,
+    cfg: Config,
+    repo: Path,
+    store: Store | None = None,
+    config_efectiva: Path | None = None,
+    deny: Sequence[str] = (),
+    regla_unido: str = "",
+    regla_brevedad: str = "",
+    esfuerzo: str = "",
+) -> list[str]:
+    """argv de un run con «Solo la carpeta del proyecto» (`solo_carpeta`)."""
+    entorno = {
+        **entorno_visuales(cfg, repo, repo),
+        **_entorno_mcp(store, session_id, config_efectiva),
+        ENV_RAICES_VISUALES: json.dumps(solo_carpeta.raices_visuales(cfg, repo)),
+        ENV_SOLO: ",".join(solo_carpeta.HERRAMIENTAS_BANDEJA),
+    }
+    sistema = (
+        solo_carpeta.REGLA,
+        REGLA_PREGUNTAS,
+        regla_unido,
+        regla_brevedad,
+        regla_idioma(),
+    )
+    return solo_carpeta.argv(
+        cfg=cfg,
+        repo=repo,
+        session_id=session_id,
+        resume=resume,
+        model=model,
+        mcp=mcp_config(entorno),
+        servidor=SERVIDOR_MCP,
+        # La carpeta del proyecto podría ser la que contiene lo secreto: las mismas `deny`
+        deny=[*deny, *secretos_deny(cfg), f"Read(/{cfg.claves_path})"],
+        sistema="\n\n".join(x for x in sistema if x),
+        esfuerzo=esfuerzo,
+    )
 
 
 def _entorno_mcp(store: Store | None, session_id: str, config: Path | None) -> dict[str, str]:
@@ -688,6 +747,45 @@ class Uso:
             t["cacheRead"] += _entero(u.get("cache_read_input_tokens"))
             t["cacheWrite"] += _entero(u.get("cache_creation_input_tokens"))
         return out
+
+
+async def preguntar_contando(
+    argv: list[str],
+    entrada: bytes,
+    env: dict[str, str],
+    espera_s: float | None,
+    apuntar: Callable[[dict[str, dict[str, int]]], None],
+    medida: dict[str, Any] | None = None,
+) -> str | None:
+    """`titulos.preguntar` que apunta los tokens de todo intento, acabe o no.
+
+    Con `result`, los suyos. Si se corta antes (tarda demasiado, se cancela o el proceso muere),
+    los vistos en el directo: la entrada es la buena y la salida se queda corta. Si se corta
+    antes de que el modelo empiece a contestar, no hay nada que apuntar."""
+    uso = Uso()
+    total: dict[str, dict[str, int]] = {}
+
+    def ver(ev: dict[str, Any]) -> None:
+        tipo = ev.get("type")
+        if tipo == "result":
+            total.update(_tokens(ev.get("modelUsage") or {}))
+        elif tipo == "assistant":
+            uso.ver(ev.get("message"))
+        elif tipo == "stream_event":
+            se = ev.get("event") or {}
+            if se.get("type") == "message_start":
+                uso.abre(se.get("message"))
+            elif se.get("type") == "message_delta":
+                uso.delta(se.get("usage"))
+
+    if "--include-partial-messages" not in argv:  # sin esto, un corte no deja ni la entrada
+        argv = [*argv[:2], "--include-partial-messages", *argv[2:]]  # tras `claude -p`
+    try:
+        return await titulos.preguntar(argv, entrada, env, espera_s, medida=medida, al_evento=ver)
+    finally:
+        # Un error propio de Claude (el límite) trae un modelo `<synthetic>` a cero: no es un gasto.
+        if tokens := {m: t for m, t in (total or uso.tokens()).items() if any(t.values())}:
+            apuntar(tokens)
 
 
 def _tareas_fondo(tareas: Any) -> list[dict[str, str]]:
@@ -869,7 +967,7 @@ def _evento_start(rid: str, run: dict[str, Any]) -> dict[str, Any]:
     }
     if run.get("skillsPlugins"):
         ev["skillsPlugins"] = run["skillsPlugins"]
-    if run.get("origen") in ORIGENES_SOLA:  # no cierra las tarjetas sin contestar
+    if no_cierra(run):  # no cierra las tarjetas sin contestar
         ev["sola"] = True
     if run.get("respondeA"):  # contesta a una pregunta con botones
         ev.update({"respondeA": run["respondeA"], "respuestas": run.get("respuestas")})
@@ -1531,6 +1629,27 @@ class Runner:
         except Exception:
             log.exception("no se pudo guardar lastRun en la sesión %s", session_id)
 
+    def _ensenado(self, session_id: str, pasos: Pasos) -> None:
+        """Lo que el turno en marcha ya enseñó va a su run en cuanto se enseña, para que salga en
+        el Feed sin esperar a que acabe (puede tardar horas). `_cerrar` lo cambia por `steps`."""
+        vivo = self._vivos.get(session_id)
+        if vivo is None:
+            return
+        # Solo la tarjeta: la ruta del equipo y el prompt del paso no hacen falta aquí.
+        lista = [
+            {c: p[c] for c in ("id", "isError", "visual", "visuales") if c in p}
+            for p in pasos.lista()
+            if "visual" in p or "visuales" in p
+        ]
+        try:  # es un aviso: si falla, el run sigue y al acabar sale igual
+            run = self.store.get("runs", vivo.rid)
+            previo = ((run["data"] if run else {}).get("ensenado") or {}).get("pasos") or []
+            if lista == previo[: len(lista)]:
+                return  # al releer el log tras un reinicio: ya estaba, con su hora
+            self._actualizar("runs", vivo.rid, {"ensenado": {"at": ahora_iso(), "pasos": lista}})
+        except Exception:
+            log.exception("no se pudo guardar lo enseñado en el run %s", vivo.rid)
+
     def _ultimo_mensaje(self, session_id: str, at: str) -> None:
         try:  # como `_ultimo`: el orden de la lista no tumba el envío
             self._actualizar("sessions", session_id, {"lastMessageAt": at})
@@ -1585,8 +1704,7 @@ class Runner:
             posteriores = [
                 d["data"]
                 for d in self.store.query("runs", [("session", "==", session_id)], sin=("steps",))
-                if str(d["data"].get("createdAt") or "") > creado
-                and d["data"].get("origen") not in ORIGENES_SOLA
+                if str(d["data"].get("createdAt") or "") > creado and not no_cierra(d["data"])
             ]
             sesion = self.store.get("sessions", session_id)
             if sesion is None or any(not d.get("respondeA") for d in posteriores):
@@ -1654,12 +1772,14 @@ class Runner:
         respuestas: list[dict[str, Any]] | None = None,
         origen: str | None = None,
         tambien_responde_a: list[str] | None = None,
+        deja_pendientes: bool = False,
     ) -> str:
         """Encola `prompt`; `display` es lo que verá el usuario en el chat (si no, el prompt).
 
         `responde_a` es el `tool_use_id` de la pregunta con botones que contesta este mensaje, y
         `respuestas` lo que eligió (para marcar la tarjeta como respondida).
         `tambien_responde_a`: las demás preguntas de un grupo que este mensaje cierra.
+        `deja_pendientes`: este mensaje no contesta a ninguna ni las cierra.
 
         `adjuntos` (de `Adjuntos.resolver`) van al final del prompt con su ruta, solo en lo que
         recibe `claude`: el run guarda el prompt y los adjuntos sin las rutas del PC.
@@ -1667,6 +1787,9 @@ class Runner:
         sesion_doc = self.store.get("sessions", session_id)
         if sesion_doc is None:
             raise KeyError(i18n.t("sesión desconocida: {0}").format(session_id))
+        if self.cfg.quitado(sesion_doc["data"].get("scope")):
+            # Sin su config iría con los permisos de git de todos, y puede que los suyos sean menos.
+            raise ValueError(i18n.t(proyectos.QUITADO))
         tipo = modelos.tipo_de_run(sesion_doc["data"], prompt)  # Se mide por tipo
         # El enlace ejecución → tarea es un dato, no algo que haya que deducir del texto
         tarea = sesion_doc["data"].get("task") or sesion_doc["data"].get("review")
@@ -1676,6 +1799,9 @@ class Runner:
         rid = str(uuid.uuid4())
         entrada = prompt + self._pistas(sesion_doc["data"], prompt) + bloque(adjuntos or [])
         vivo = self._en_vivo(session_id, prompt, origen)
+        # Contestar una carta no deja atrás lo que enseñó el turno anterior: sigue por juzgar
+        sigue = responde_a or deja_pendientes or origen in ORIGENES_SOLA
+        tras = str((sesion_doc["data"].get("lastRun") or {}).get("id") or "") if sigue else ""
         self.store.set(
             "runs",
             rid,
@@ -1693,6 +1819,8 @@ class Runner:
                 ),
                 **({"respuestas": respuestas} if responde_a and respuestas else {}),
                 **({"origen": origen} if origen else {}),
+                **({"dejaPendientes": True} if deja_pendientes else {}),
+                **({"tras": tras} if tras else {}),
                 "tipo": tipo,
                 **({"tarea": str(tarea)} if tarea else {}),
                 **({"tamano": tamano} if tarea and tamano in ("S", "M", "L") else {}),
@@ -1714,7 +1842,7 @@ class Runner:
         self._ultimo_mensaje(session_id, creado)
         if responde_a:
             self._pregunta_contestada(session_id, {responde_a, *(tambien_responde_a or [])})
-        elif origen not in ORIGENES_SOLA:  # seguir sola no contesta a nada
+        elif origen not in ORIGENES_SOLA and not deja_pendientes:  # seguir sola no contesta a nada
             self._pregunta_contestada(session_id)
         if vivo is not None and vivo.proc.escribir(
             mensaje_stdin(rid, entrada, ya=vivo.admite_ya and not vivo.compactando)
@@ -1928,14 +2056,13 @@ class Runner:
             env.pop("BANDEJA_SCOPE", None)
             self.cfg.adjuntos.mkdir(parents=True, exist_ok=True, mode=0o700)
 
-            def apuntar(resultado: dict[str, Any]) -> None:
-                tokens = _tokens(resultado.get("modelUsage") or {})
-                if scope and tokens:
+            def apuntar(tokens: dict[str, dict[str, int]]) -> None:
+                if scope:
                     gasto = {"scope": scope, "createdAt": ahora_iso(), "tokens": tokens}
                     self.store.set(GASTOS_SUELTOS, str(uuid.uuid4()), gasto, None)
 
             entrada = mensaje_stdin(str(uuid.uuid4()), texto)
-            return await titulos.preguntar(argv, entrada, env, espera_s, medida, al_acabar=apuntar)
+            return await preguntar_contando(argv, entrada, env, espera_s, apuntar, medida)
         finally:
             self._plazas_en_uso -= 1
             self._plazas.release()
@@ -2069,6 +2196,11 @@ class Runner:
             pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
             self._cerrar(session_id, rid, None, motivo, pasos, 0.0)
             return
+        # Se quitó con el mensaje ya aceptado, o se reinició con él en la cola.
+        if self.cfg.quitado(s.get("scope")):
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(proyectos.QUITADO), pasos, 0.0)
+            return
         modelo = self._modelo_del_run(session_id, rid, s)
         # El esfuerzo va por modelo: si contesta otro (se agotó, cambió Ajustes), va con el suyo.
         niveles = s.get("esfuerzo") if isinstance(s.get("esfuerzo"), dict) else {}
@@ -2122,6 +2254,18 @@ class Runner:
         reglas_sesion += self.registro.reglas_siempre(self.store, s)  # también en lo automático
         if scope is None:
             self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cerrado = scope is not None and solo_carpeta.activo(self.cfg)
+        motivo = ""
+        if cerrado and sin_usuario:
+            motivo = solo_carpeta.SIN_AUTOMATICAS
+        elif cerrado and solo_carpeta.carpeta_amplia(self.cfg, Path(s["cwd"])):
+            motivo = solo_carpeta.CARPETA_AMPLIA
+        if solo_carpeta.activo(self.cfg) and cadena:
+            motivo = solo_carpeta.SOLO_CLAUDE
+        if motivo:
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(motivo), pasos, 0.0)
+            return
         if cadena:  # El tipo corre con Codex u OpenCode; el adaptador habla como `claude`
             limpiar = self._preparar_limpieza(rid, s["cwd"])
             argv = self._argv_opencode(
@@ -2150,6 +2294,8 @@ class Runner:
                 regla_brevedad=regla_brevedad,
                 reglas_sesion=[*reglas_sesion, estado_actual],
                 esfuerzo=esfuerzo,
+                entorno_mcp=_entorno_mcp(self.store, session_id, self._config_efectiva()),
+                crea_proyectos=True,
             )
             argv[0] = self.claude_bin
         elif scope is None:
@@ -2165,6 +2311,22 @@ class Runner:
                 # pagan en cada chat sin proyecto.
                 skills=[*skills, *([skills_propias()] if pide_propia(prompt) else [])],
                 reglas_sesion=reglas_sesion,
+                esfuerzo=esfuerzo,
+                crea_proyectos=not sin_usuario,
+            )
+            argv[0] = self.claude_bin
+        elif cerrado:
+            argv = argv_solo_carpeta(
+                session_id=session_id,
+                resume=bool(s.get("started")),
+                model=modelo,
+                cfg=self.cfg,
+                repo=Path(s["cwd"]),
+                store=self.store,
+                config_efectiva=self._config_efectiva(),
+                deny=self.registro.permisos()[1],
+                regla_unido=proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
+                regla_brevedad=regla_brevedad,
                 esfuerzo=esfuerzo,
             )
             argv[0] = self.claude_bin
@@ -2186,6 +2348,7 @@ class Runner:
                     *self.registro.reglas(),
                     *(e.regla for e in escuchas),
                     *self._pista_area(s),
+                    proyecto_nuevo.regla_unido(self.store, self.cfg, scope),
                     *reglas_sesion,
                 ],
                 store=self.store,
@@ -2215,6 +2378,8 @@ class Runner:
             # `--setting-sources ""` no apaga la memoria automática (la de la raíz git del cwd).
             env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         env.update(self.registro.entorno_run(s))  # lo que pidan las extensiones (`entorno_run`)
+        if cerrado:
+            env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"  # vive fuera de la carpeta
         # `--add-dir` la necesita: sin la carpeta, `claude` no arranca.
         self.cfg.adjuntos.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Una conversación nueva de `claude` con proyecto puede nacer copiando una ya preparada, y
@@ -2224,7 +2389,7 @@ class Runner:
         con_claude = not cadena and not sin_local
         if s.get("started") and con_claude:
             previo = self._acumulado(session_id)
-        elif self.bases is not None and scope is not None and con_claude:
+        elif self.bases is not None and scope is not None and con_claude and not cerrado:
             argv, env, base = self.bases.preparar(argv, session_id, s["cwd"], env)
             previo = _tokens(base.tokens) if base else None
         run = self._actualizar(
@@ -2982,12 +3147,15 @@ class Runner:
         if ok and not parado and continua is None and con_proyecto:
             # Una pregunta escrita en texto plano también va al mazo: el usuario no entra a la
             # conversación a buscarla. Un chat sin proyecto no: es una charla que ya está leyendo.
+            # Lo mismo con un paso que tiene que hacer en su equipo («Pega esto en tu terminal»).
             pasos.pregunta_en_texto(rid)
+            pasos.accion_en_texto(rid)
         cambios: dict[str, Any] = {
             "status": "stopped" if parado else "done" if ok else "failed",
             "endedAt": ahora_iso(),
             "seconds": round(segundos, 3),
             "steps": pasos.lista(),
+            "ensenado": {"__delete__": True},  # ya va en `steps`
             "autor": pasos.autor_turno(),  # De quién es, para valorarla
         }
         if continua is not None:
@@ -3240,7 +3408,7 @@ class Runner:
             return True
         ultimo = self.store.get("runs", rid)
         datos = ultimo["data"] if ultimo else {}
-        return not (datos.get("respondeA") or datos.get("origen") in ORIGENES_SOLA)
+        return not (datos.get("respondeA") or no_cierra(datos))
 
     def _pausa_pasajera(self, session_id: str, tipo: str = "") -> float:
         """Segundos hasta que vuelve el motor de la sesión si está apartado por un fallo pasajero
@@ -3510,6 +3678,10 @@ class Runner:
                 return ev
             for evento in eventos:
                 self._publicar(session_id, evento)
+            if any(
+                e["type"] == "tool_result" and ("visual" in e or "visuales" in e) for e in eventos
+            ):
+                self._ensenado(session_id, pasos)
             if any(e["type"] in _CUENTAN for e in eventos):
                 self._contar_subagentes(session_id, pasos)
         return resultado
@@ -3576,6 +3748,19 @@ class Runner:
         herramientas = [e for e in eventos if e.get("type") == "tool" and not e.get("parent")]
         ultima = str(herramientas[-1].get("name") or "") if herramientas else ""
         return {"herramienta": ultima, "pasos": len(herramientas)}
+
+    def herramientas_en_curso(self, session_id: str) -> set[str]:
+        """Los nombres de las herramientas que ha usado el run en curso de la sesión."""
+        eventos = self._en_curso.get(session_id, [])
+        return {str(e.get("name")) for e in eventos if e.get("type") == "tool"}
+
+    def preguntas_en_curso(self, session_id: str) -> list[dict[str, Any]]:
+        """Las tarjetas que ha sacado el run en curso de la sesión: sus pasos no se guardan hasta
+        que acaba, y el usuario puede contestar antes."""
+        return [e for e in self._en_curso.get(session_id, []) if e.get("pregunta")]
+
+    def hay_en_marcha(self) -> bool:
+        return bool(self._vivos)
 
     def subagentes_vivos(self, session_id: str) -> list[dict[str, Any]]:
         """Los subagentes en marcha del run en curso de la sesión, como los dejó su último evento

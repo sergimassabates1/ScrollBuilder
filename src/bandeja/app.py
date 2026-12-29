@@ -78,6 +78,7 @@ from bandeja import (
     proyectos,
     proyectos_web,
     skills,
+    solo_carpeta_web,
     suscripciones,
     telemetria_web,
     uso,
@@ -102,6 +103,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
+from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat, sin_carpeta
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -469,10 +471,25 @@ def crear_app(
         except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
             log.exception("no se pudieron poner las fichas de los proyectos")
 
+    avisados = set(cfg.scopes)
+    altas: dict[str, str] = {}  # cuándo se creó cada proyecto: no cambia, se lee una vez
+
     def al_anadir() -> None:
         poner_fichas()
+        # Las páginas abiertas (otro móvil, otra pestaña) se enteran por `/api/cambios`, aunque el
+        # proyecto no tenga ficha en el tablero.
+        for sid in avisados ^ cfg.scopes.keys():
+            store.avisar("scopes", sid)
+            altas.pop(sid, None)
+        avisados.clear()
+        avisados.update(cfg.scopes)
         getattr(runner, "config_cambiada", lambda: None)()
 
+    try:
+        cfg.quitados = frozenset(proyectos.quitados_de(config_ruta)) - cfg.scopes.keys()
+    except ValueError:
+        cfg.quitados = None
+        log.exception("no se pudo leer qué proyectos están quitados")
     poner_fichas()
     # Las últimas versiones de la web servidas (huella → huella de cada fichero), para decir a una
     # página abierta qué cambió desde la suya. Se guardan en disco: cada despliegue reinicia el
@@ -771,7 +788,7 @@ def crear_app(
         return JSONResponse(await asyncio.to_thread(_scopes))
 
     def _scopes() -> list[dict[str, Any]]:
-        out = []
+        out: list[dict[str, Any]] = []
         foto = store.foto()  # la misma lectura para todos los proyectos
         for sid, s in cfg.scopes.items():
             items = bandeja.items(foto, sid, _ahora(), ficha_visual, registro_)
@@ -792,6 +809,15 @@ def crear_app(
             else:
                 modelo = modelos.modelo_de_tipo(store, "conversacion", sid)
             out.append({"id": sid, "name": s.name, "pendientes": pendientes, "modelo": modelo})
+        # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
+        # elegirlos.
+        for sid, nombre in sin_carpeta(store, cfg).items():
+            suyo = {"pendientes": 0, "modelo": "", "sinCarpeta": True}
+            out.append({"id": sid, "name": nombre, **suyo})
+        for fila in out:
+            if fila["id"] not in altas:
+                altas[fila["id"]] = store.alta_de("scopes", fila["id"])
+            fila["creado"] = altas[fila["id"]]
         return out
 
     @protegido(escribe=False)
@@ -1145,8 +1171,6 @@ def crear_app(
             raise ValueError(
                 i18n.t("tipo debe ser uno de: {0}").format(", ".join(bandeja.VEREDICTOS))
             )
-        if len(comentario) > 1000:
-            raise ValueError(i18n.t("el comentario supera 1000 caracteres"))
         if tipo == "ajustar" and not comentario:
             raise ValueError(i18n.t("di qué cambiarías: el comentario no puede estar vacío"))
         if store.get("veredictos", vid) is not None:
@@ -1164,7 +1188,13 @@ def crear_app(
                 vid,
                 str(meta.get("clase") or "imagen"),
             )
-            run = _run(await runner.start(sid, texto))
+            sesion = store.get("sessions", sid)
+            # Ajustar una imagen con su propia carta no contesta a lo demás que espera
+            deja = sesion is not None and bandeja.imagen_suelta(store, sesion["data"], vid)
+            enviar = (
+                runner.start(sid, texto, deja_pendientes=True) if deja else runner.start(sid, texto)
+            )
+            run = _run(await enviar)
         store.set(
             "veredictos",
             vid,
@@ -1372,13 +1402,26 @@ def crear_app(
             _cambiar_sesion(sid, {"esfuerzo": {r: n for r, n in esfuerzo.items() if n}})
         rid = await runner.start(sid, texto, adjuntos=adjuntos)
         _marcar_cid(rid, cid)
+        _titular(sid, scope, modelo, texto, provisional)
+        _mostrar(sid)
+        return JSONResponse({"session": store.get("sessions", sid), "run": _run(rid)})
+
+    def _titular(sid: str, scope: str, modelo: str | None, texto: str, provisional: str) -> None:
         # Con un modelo local nada sale del equipo, tampoco para ponerle título con Haiku.
         lista = _fuera_de_claude(scope) if scope and not modelo else []
         en_equipo = any(opencode.es_local(r) for r in [modelo, *lista])
         if titulador is not None and not en_equipo:  # Haiku cambia el provisional por 2-4 palabras
             titulador.lanzar(sid, texto, provisional)
+
+    async def abrir_en_proyecto(scope: str, texto: str, origen: str) -> str:
+        """La primera conversación de un proyecto pedido desde otra (`origen`)."""
+        provisional = _titulo(texto, [])
+        sid = runner.new_session(scope, provisional, None, cfg.owner_de(scope))
+        _cambiar_sesion(sid, {"pedidaDesde": origen})
+        await runner.start(sid, texto)
+        _titular(sid, scope, None, texto, provisional)
         _mostrar(sid)
-        return JSONResponse({"session": store.get("sessions", sid), "run": _run(rid)})
+        return sid
 
     @protegido(escribe=True)
     async def cambiar_sesion(request: Request) -> Response:
@@ -1468,17 +1511,24 @@ def crear_app(
                 {
                     "header": r["header"][:40],
                     "elegidas": [e[:500] for e in elegidas],
-                    "otra": (r.get("otra") or "")[:2000],
-                    "nota": (r.get("nota") or "")[:2000],
+                    "otra": r.get("otra") or "",
+                    "nota": r.get("nota") or "",
                 }
             )
         return out
+
+    quitandose: set[str] = set()  # peticiones de `quitar_proyecto` que se están haciendo ahora
 
     @protegido(escribe=True)
     async def mensaje(request: Request) -> Response:
         body = await _json(request)
         sid = request.path_params["id"]
-        if store.get("sessions", sid) is None:
+        sesion = store.get("sessions", sid)
+        if sesion is not None and cfg.quitado(sesion["data"].get("scope")):
+            # Aquí, y no solo en el runner: antes de conceder un permiso o apuntar una respuesta.
+            cuerpo = {"error": "proyecto_quitado", "detalle": i18n.t(proyectos.QUITADO)}
+            return JSONResponse(cuerpo, status_code=409)
+        if sesion is None:
             raise KeyError(sid)
         texto, adjuntos = _mensaje(body)
         cid = _cid(body)
@@ -1548,6 +1598,61 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
+        # Antes que el store: al acabar un run, sus pasos se guardan y después dejan de estar aquí
+        mirar = getattr(runner, "preguntas_en_curso", None)
+        vivas = mirar(sid) if mirar and responde_a else []
+        if tambien and any(
+            desde_chat.accion_de(store, sid, str(i), clave, vivas)
+            for i in (responde_a, *tambien)
+            for clave in ("proyecto", quitar_chat.CLAVE)
+        ):
+            raise ValueError(i18n.t("esa tarjeta se contesta sola, no junto con otras preguntas"))
+        proyecto = (
+            desde_chat.accion_de(store, sid, responde_a, en_curso=vivas) if responde_a else None
+        )
+        if proyecto is not None:
+            # El botón de crear un proyecto: Claude recibe un mensaje fijo y el usuario ve lo suyo.
+            visto, texto = texto, desde_chat.contestar(store, sid, proyecto, respuestas)
+            rid = await runner.start(
+                sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
+            )
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid)})
+        quitando = (
+            desde_chat.accion_de(store, sid, responde_a, quitar_chat.CLAVE, vivas)
+            if responde_a
+            else None
+        )
+        if quitando is None and responde_a and quitar_chat.sin_tarjeta(store, sid, respuestas):
+            # Pulsó un botón cuya tarjeta aún no se encuentra (p. ej. tras un reinicio): a Claude
+            # no le llega, porque lo contaría como hecho.
+            espera = i18n.t("Claude aún está trabajando. Vuelve a pulsar en un momento.")
+            return JSONResponse({"error": "espera", "detalle": espera}, status_code=409)
+        if quitando is not None:
+            # El botón de quitar o recuperar un proyecto: se hace aquí, con lo que se vio en la
+            # tarjeta, y Claude solo recibe lo que ha pasado.
+            if quitando in quitandose:  # otro dispositivo la acaba de contestar
+                return JSONResponse(
+                    {"error": "respondida", "detalle": i18n.t("esa pregunta ya tiene respuesta")},
+                    status_code=409,
+                )
+            quitandose.add(quitando)
+            try:
+                visto = texto
+                texto, cambiados = await asyncio.to_thread(
+                    quitar_chat.contestar, store, cfg, config_ruta, sid, quitando, respuestas
+                )
+                if cambiados:
+                    al_anadir()
+                rid = await runner.start(
+                    sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
+                )
+            finally:
+                quitandose.discard(quitando)
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
         rid = await runner.start(
@@ -2196,10 +2301,23 @@ def crear_app(
         ),
         # Los permisos «siempre» que concede el usuario a las sesiones.
         *permisos_web.rutas(store, protegido=protegido, leer_json=_json),
+        # Ajustes: «Solo la carpeta del proyecto».
+        *solo_carpeta_web.rutas(cfg, protegido=protegido, leer_json=_json),
         # Añadir proyectos desde la web (primer uso).
         *proyectos_web.rutas(
+            store,
             cfg,
             config_ruta,
+            protegido=protegido,
+            leer_json=_json,
+            al_anadir=al_anadir,
+        ),
+        # Crear un proyecto hablando: su borrador y «Crear proyecto».
+        *hablado_web.rutas(
+            store,
+            cfg,
+            config_ruta,
+            runner,
             protegido=protegido,
             leer_json=_json,
             al_anadir=al_anadir,
@@ -2286,4 +2404,8 @@ def crear_app(
             modelos_web.catalogo_de_chat(cfg.chat_models, claves_opencode, catalogo_opencode)
 
     app.state.precargar_modelos = precargar_modelos
+    # Los proyectos que se piden desde un chat: `cli` lo deja corriendo en su lifespan.
+    app.state.creador = atender.Creador(
+        nucleo, config_ruta, al_anadir=al_anadir, abrir=abrir_en_proyecto
+    )
     return app

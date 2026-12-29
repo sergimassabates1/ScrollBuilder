@@ -1,0 +1,93 @@
+"""Las rutas de crear un proyecto hablando (`hablado.py`), con login y CSRF.
+
+- `GET  /api/proyecto-nuevo`: `{borrador, proyectos}`; el borrador o null.
+- `POST /api/proyecto-nuevo/contar` `{texto}`: guarda lo contado y lo lee en segundo plano.
+- `POST /api/proyecto-nuevo/reintentar`: vuelve a leer lo que quedó sin leer.
+- `POST /api/proyecto-nuevo/cambiar` `{cambios}`: lo que la persona corrige tocando.
+- `POST /api/proyecto-nuevo/descartar`: borra el borrador.
+- `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
+  colores; `{id, name, creado, faltan, sinGuardar}`. Repetirlo devuelve el mismo proyecto.
+- `POST /api/proyecto-nuevo/completar` `{borrador}`: reintenta lo que faltó.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from bandeja import proyectos
+from bandeja.config import Config
+from bandeja.extensiones import ErrorHttp
+from bandeja.proyecto_nuevo.hablado import Borrador
+from bandeja.store import Store
+
+Handler = Callable[[Request], Awaitable[Response]]
+
+
+def rutas(
+    store: Store,
+    cfg: Config,
+    config_ruta: Path | None,
+    runner: Any,
+    *,
+    protegido: Callable[[bool], Callable[[Handler], Handler]],
+    leer_json: Callable[[Request], Awaitable[dict[str, Any]]],
+    al_anadir: Callable[[], object],
+) -> list[Route]:
+    motor = Borrador(store, cfg, runner, config_ruta)
+
+    @protegido(False)
+    async def ver(request: Request) -> Response:
+        return JSONResponse({"borrador": motor.leer(), "proyectos": motor.proyectos()})
+
+    @protegido(True)
+    async def contar(request: Request) -> Response:
+        return JSONResponse({"borrador": motor.contar((await leer_json(request)).get("texto"))})
+
+    @protegido(True)
+    async def reintentar(request: Request) -> Response:
+        return JSONResponse({"borrador": motor.reintentar()})
+
+    @protegido(True)
+    async def cambiar(request: Request) -> Response:
+        cambios = (await leer_json(request)).get("cambios")
+        return JSONResponse({"borrador": motor.cambiar(cambios)})
+
+    @protegido(True)
+    async def descartar(request: Request) -> Response:
+        motor.descartar()
+        return JSONResponse({"borrador": None})
+
+    @protegido(True)
+    async def crear(request: Request) -> Response:
+        cuerpo = await leer_json(request)
+        sin = cuerpo.get("sinLoPendiente") is True
+        try:
+            hecho = await asyncio.to_thread(motor.crear, sin, cuerpo.get("borrador"))
+        except proyectos.YaAnadida as e:
+            cuerpo = {"error": "inválido", "detalle": str(e), "scope": e.scope}
+            raise ErrorHttp(400, cuerpo) from None
+        if hecho["creado"]:
+            al_anadir()
+        return JSONResponse(hecho)
+
+    @protegido(True)
+    async def completar(request: Request) -> Response:
+        borrador = (await leer_json(request)).get("borrador")
+        return JSONResponse(await asyncio.to_thread(motor.completar, borrador))
+
+    return [
+        Route("/api/proyecto-nuevo", ver),
+        Route("/api/proyecto-nuevo/contar", contar, methods=["POST"]),
+        Route("/api/proyecto-nuevo/reintentar", reintentar, methods=["POST"]),
+        Route("/api/proyecto-nuevo/cambiar", cambiar, methods=["POST"]),
+        Route("/api/proyecto-nuevo/descartar", descartar, methods=["POST"]),
+        Route("/api/proyecto-nuevo/crear", crear, methods=["POST"]),
+        Route("/api/proyecto-nuevo/completar", completar, methods=["POST"]),
+    ]

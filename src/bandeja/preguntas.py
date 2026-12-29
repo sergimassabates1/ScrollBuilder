@@ -225,6 +225,16 @@ ESQUEMA: dict[str, Any] = {
                             "respuesta, puede seguirse sola."
                         ),
                     },
+                    "objetivos": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": i18n.t(
+                            "true si la pregunta (o el aviso) es sobre los objetivos de los "
+                            "proyectos, como una revisión semanal: la tarjeta enseña sola la "
+                            "foto de cómo están ahora y qué cambió, sin lo que propongas. "
+                            "No la repitas."
+                        ),
+                    },
                     "multiSelect": {
                         "type": "boolean",
                         "default": False,
@@ -558,6 +568,8 @@ def _pregunta(
         out["informativo"] = True
     elif p.get("reversible") is True:  # solo así puede vencer sola (vencimientos.py)
         out["reversible"] = True
+    if p.get("objetivos") is True:
+        out["objetivos"] = True
     hicimos = _una_linea(
         _texto(p.get("hicimos"), f"{donde}.hicimos", HICIMOS_MAX, obligatorio=False, avisos=avisos),
         f"{donde}.hicimos",

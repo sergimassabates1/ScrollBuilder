@@ -1,6 +1,6 @@
 # Instalación en detalle
 
-[← README](../README.es.md)
+[← README](../README.es.md) · [English](instalacion.en.md)
 
 ## Probarlo sin instalar
 
@@ -37,13 +37,43 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
   ejemplo `ssh -D`), lo que entre por él cuenta como tuyo. No lo compartas mientras pruebas.
 - Un enlace pinchado desde otra web no entra: pégalo en la barra del navegador.
 
-## Paquete `.deb` (Ubuntu y Debian; todavía sin publicar)
+## Paquete `.deb` (Ubuntu y Debian)
 
-`deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` (reproducible: mismo commit,
+[Descargar el `.deb`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/scrollbuilder_0.12.0_all.deb).
+Si el sistema no lo abre: `sudo apt install ./scrollbuilder_0.12.0_all.deb`, en la carpeta donde esté. No
+hay que bajar otro con cada versión: la primera vez instala la última.
+
+Para comprobar que ha bajado entero, baja también
+[`SHA256SUMS`](https://github.com/sergimassabates1/scrollbuilder/releases/download/v0.12.0/SHA256SUMS) a la
+misma carpeta y ejecuta en ella `sha256sum -c SHA256SUMS`: tiene que decir `OK`. Detecta una descarga
+rota; no es una firma. Para no fiarte de la release, constrúyelo tú desde su etiqueta y compara la suma.
+
+Desde el menú encuentra Claude Code en el PATH, en `~/.local/bin` y en nvm (la versión de node más nueva
+que lo tenga), sin ejecutar tu `.bashrc`.
+
+`deb/build.sh` genera `dist/scrollbuilder_<versión>_all.deb` y `dist/SHA256SUMS` (reproducible: mismo commit,
 mismos bytes). Añade «Scroll Builder» al menú de aplicaciones. No lleva el programa: la primera vez
 abre una terminal y ejecuta el `install.sh` de siempre (para tu usuario, sin sudo); después arranca
 lo instalado y abre la app. Quitar el paquete (`sudo apt remove scrollbuilder`) quita solo el icono;
 el programa se quita con `install.sh --uninstall`.
+
+## Descargables para Windows y Mac
+
+En la [última versión](https://github.com/sergimassabates1/scrollbuilder/releases/latest): `ScrollBuilder-Setup.exe`
+(Windows) y `Scroll-Builder-mac.dmg` (Mac con Intel o chip de Apple). Al abrirlos, una ventana instala lo que
+falte: Claude Code, que pide iniciar sesión en tu navegador, uv y Scroll Builder, que pide usuario y contraseña.
+
+- **Van sin firmar, así que el sistema avisa.** Windows: «Más información» → «Ejecutar de todas formas». Mac:
+  cierra el aviso, abre Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
+- **Windows:** si no tienes Ubuntu (WSL2), lo instala Windows, que pide permiso y puede pedir reiniciar; al volver
+  sigue solo. Ubuntu pide inventar un usuario y una contraseña: al acabar, escribe `exit`.
+- **Mac:** arrastra Scroll Builder a Aplicaciones y ábrelo. Si faltan las herramientas de desarrollo de Apple,
+  abre su instalador y espera a que termines.
+- Después, el mismo icono abre la app. Desinstalar el `.exe` o tirar la app del Mac a la papelera quita
+  solo el acceso: el programa se quita con `install.sh --uninstall` (en Windows, dentro de Ubuntu).
+- **Probado** en equipos de GitHub (Windows y Mac con Intel), con Ubuntu ya puesto y un Claude simulado. **Sin
+  probar:** que el instalador ponga Ubuntu, Claude Code o las herramientas de Apple, el reinicio de Windows, el inicio
+  de sesión real y el uso diario. En Mac con chip de Apple se instaló, pero la prueba no llegó a completarse. [Dinos qué falla](https://github.com/sergimassabates1/scrollbuilder/issues).
 
 ## Instalarla
 Requisitos: Linux, macOS o Windows con WSL2, curl y tu propia cuenta de Claude (plan de pago o API).
@@ -155,7 +185,7 @@ que arranques con `scrollbuilder serve`. El navegador solo se abre si hay escrit
 ## Conectar el móvil (o entrar desde fuera)
 
 De serie Scroll Builder solo se abre en el propio equipo. En **Ajustes → Acceso** hay dos formas de
-llegar desde otro sitio, y en las dos se pide usuario y contraseña:
+llegar desde otro sitio, y en las dos se pide usuario y contraseña (o tu cuenta, si la vinculaste):
 
 - **Tailscale** (la recomendada para uso propio): instala Tailscale en el equipo y en el móvil con la
   misma cuenta y pulsa «Activar Tailscale». La dirección es privada: solo la abren tus equipos.

@@ -8,8 +8,8 @@
 // La primera mitad es pura (tests/test_directo_hilo_js.py, con Node); la segunda, DOM con textContent.
 (function (root) {
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  // Las demás, tras «Ver más»; en el móvil menos, para que el círculo asome en la primera pantalla.
-  const visibles = () => (root.matchMedia && root.matchMedia("(max-width:760px)").matches ? 4 : 6);
+  // De entrada, solo los dos que más gastan; los demás, tras «Ver los N proyectos».
+  const VISIBLES = 2;
 
   // Hasta dónde llegan las líneas: el techo o, si ya se ha pasado, lo usado.
   const escala = (d) => Math.max(1, Math.ceil(Math.max(num(d.techo) || 100, num(d.u) || 0)));
@@ -46,7 +46,7 @@
 
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h, avisoBreve } = root.BandejaExt;
-  const S = { nodo: null, d: null, abierto: null, todos: false, local: {}, mano: null, sucios: new Set(), enviando: null, pide: null, reloj: null, espera: {}, vez: 0, foco: null };
+  const S = { nodo: null, d: null, abierto: null, tareas: null, todos: false, local: {}, mano: null, sucios: new Set(), enviando: null, pide: null, reloj: null, espera: {}, vez: 0, foco: null };
   const color = (c) => (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(c || "")) ? c : "var(--muted)");
   const hay = () => !!(S.d && num(S.d.u) !== null && Array.isArray(S.d.proyectos));
   // `partes`: el punto es lo que le toca del reparto, que no frena; los demás se reajustan al moverlo.
@@ -73,8 +73,9 @@
     const mueve = S.d.limitable && !p.fijo, dentro = `hilo-d-${p.id}`;
     const oculto = lim === null && p.conLimite && !(p.id in S.local);
     const texto = oculto ? "con límite, aún sin %" : dicho(dice);
+    const enPausa = !!(root.SBN_BLOQUEOS && root.SBN_BLOQUEOS.bloqueado(p.id));
     const abrir = () => { S.abierto = abierta ? null : p.id; pintar(); foco(`[data-ver="${CSS.escape(p.id)}"]`); };
-    const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, onclick: abrir }, ...usado(p.pct));
+    const n = h("button", { class: "hilo-n", type: "button", "data-ver": p.id, "aria-expanded": String(abierta), "aria-controls": abierta ? dentro : null, "aria-label": `${p.name}: ${cifra(p.pct)} % de la semana, ${texto}`, "aria-description": enPausa ? "en pausa" : null, onclick: abrir }, ...usado(p.pct));
     const punto = !mueve && lim === null ? null : h("span", {
       class: `hilo-punto${libre(lim) ? " libre" : ""}${mueve ? "" : " fijo"}`, style: `left:${ancho(fin, max)}%`,
       ...(mueve ? { role: "slider", tabindex: "0", "data-punto": p.id, "aria-label": partes() ? /*tr*/`Parte de ${p.name}` : `Límite de ${p.name}`, "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(Math.round(fin)), "aria-valuetext": texto } : {}),
@@ -84,13 +85,34 @@
       h("i", { class: "hilo-gasto", style: `width:${ancho(p.pct, max)}%` }), punto);
     // El nombre abre lo mismo que el número: con teclado y lector ya está el número.
     return h("li", { class: `hilo-f${abierta ? " abierta" : ""}${!partes() && alTope({ ...p, limite: lim }) ? " tope" : ""}`, style: `--c:${color(p.color)}` },
-      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", "aria-hidden": "true", onclick: abrir }, h("span", {}, p.name), conAsignado() ? h("b", {}, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null);
+      n, h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom", onclick: abrir }, h("span", { "aria-hidden": "true" }, p.name, enPausa ? h("small", {}, " · ", h("span", {}, "en pausa")) : null), botonTareas(p), conAsignado() ? h("b", { "aria-hidden": "true" }, asignado(dice, oculto)) : null), linea), abierta ? detalle(p, lim, dentro) : null, S.tareas === p.id ? lista(p) : null);
+  }
+
+  // Lo que le queda por hacer a un proyecto, en lista: primero lo prioritario (urgente o alta).
+  function botonTareas(p) {
+    if (!root.SBT || !root.SBT.pendientesDe || !root.SBT.pendientesDe(p.id).length) return null;
+    const abierta = S.tareas === p.id;
+    return h("button", { class: "hilo-ver", type: "button", "data-tareas": p.id, "aria-expanded": String(abierta), "aria-label": /*tr*/`Tareas pendientes de ${p.name}`,
+      onclick: (ev) => { ev.stopPropagation(); S.tareas = abierta ? null : p.id; pintar(); foco(`[data-tareas="${CSS.escape(p.id)}"]`); } }, "Tareas");
+  }
+  function lista(p) {
+    const ts = root.SBT.pendientesDe(p.id), estrella = root.SBN_PRIORIDAD;
+    const fila = (t) => {
+      const alta = t.priority === 1 || t.priority === 2;
+      return h("li", {},
+        estrella ? h("button", { class: "hilo-star", type: "button", "data-estrella": t.id, "aria-pressed": String(alta), "aria-label": /*tr*/`${t.id}: prioritaria`, onclick: () => estrella(t.id, !alta).then(pintar) }, alta ? "★" : "☆") : null,
+        h("button", { class: "hilo-t", type: "button", "data-t": t.id, onclick: () => root.BandejaExt.abrirTarea(t.id) }, h("span", {}, t.title), h("small", {}, t.status === "running" ? "en marcha" : t.id)));
+    };
+    const grupo = (titulo, g) => (g.length ? [h("h3", {}, `${titulo} · ${g.length}`), h("ul", {}, ...g.map(fila))] : []);
+    const alta = (t) => t.priority === 1 || t.priority === 2;
+    return h("div", { class: "hilo-tareas" }, ...grupo(/*id*/"Prioritarias", ts.filter(alta)), ...grupo(/*id*/"Secundarias", ts.filter((t) => !alta(t))));
   }
 
   function detalle(p, lim, id) {
     const mandos = root.SBN_BLOQUEOS, parado = mandos && mandos.bloqueado ? mandos.bloqueado(p.id) : null;
     // El nombre, lo usado y lo asignado ya están en la fila: aquí, solo lo que no se ve.
     const datos = [...(lim === null && p.conLimite && !(p.id in S.local) ? ["Con límite, aún sin %"] : partes() && !lim ? ["Fuera del reparto"] : !partes() && alTope({ ...p, limite: lim }) ? [/*tr*/`Al tope de su ${cifra(lim)} %`] : []),
+      ...(p.sinCarpeta ? ["Sin carpeta: aún no se lanza nada aquí"] : []),
       p.enMarcha === 1 ? "1 tarea ahora" : /*tr*/`${p.enMarcha || 0} tareas ahora`,
       ...(num(p.dia) === null ? [] : [/*tr*/`${cifra(p.dia)} % en 24 h`])];
     return h("div", { class: "hilo-d", id },
@@ -101,14 +123,14 @@
   }
 
   function cuerpo() {
-    const max = escala(S.d), ps = S.d.proyectos, tope = visibles(), corta = !S.todos && ps.length > tope + 1;
-    const vistos = corta ? ps.slice(0, tope) : ps;
+    const max = escala(S.d), ps = S.d.proyectos, corta = !S.todos && ps.length > VISIBLES;
+    const vistos = corta ? ps.slice(0, VISIBLES) : ps;
     const redondas = partes() ? enteros(ps.map((p) => limite(p) || 0), num(S.d.techo) || 100) : [];
     return h("ul", { class: `hilo-ls${S.abierto && vistos.some((p) => p.id === S.abierto) ? " con-abierta" : ""}` },
       ...vistos.map((p, i) => fila(p, max, redondas[i])),
-      num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
+      !corta && num(S.d.resto) >= 1 ? h("li", { class: "hilo-f resto", style: "--c:var(--faint)" }, h("span", { class: "hilo-n" }, ...usado(S.d.resto)),
         h("div", { class: "hilo-c" }, h("div", { class: "hilo-nom" }, h("span", {}, "Fuera de tus proyectos")), h("div", { class: "hilo-l" }, h("i", { class: "hilo-gasto", style: `width:${ancho(S.d.resto, max)}%` })))) : null,
-      ps.length > tope + 1 ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? "Ver más" : "Ver menos")) : null);
+      ps.length > VISIBLES ? h("li", {}, h("button", { class: "hilo-mas", type: "button", "data-mas": "1", "aria-expanded": String(S.todos), onclick: () => { S.todos = !S.todos; pintar(); } }, corta ? /*tr*/`Ver los ${ps.length} proyectos` : "Ver menos")) : null);
   }
 
   const foco = (sel) => { const el = S.nodo.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
@@ -119,7 +141,7 @@
     document.documentElement.classList.toggle("con-hilo", hay());
     if (!hay() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    const vuelve = a && ["punto", "ver", "mas", "pausar"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
+    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
     S.nodo.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
@@ -232,7 +254,7 @@
         S.nodo.addEventListener("pointerdown", alBajar);
         S.nodo.addEventListener("keydown", alTeclado);
         // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.
-        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
+        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
         S.nodo.addEventListener("focusout", () => setTimeout(() => { if (!S.nodo.contains(document.activeElement)) S.foco = null; }, 0));
       }
       const vuelve = S.foco;
