@@ -3901,7 +3901,7 @@
           [btn(it.tipo === "audio" ? "Transcribir" : "Reenviar", () => { it.fuera = true; cola.reenviar(it.id); }), btn("Descartar", () => cola.descartar(it.id))]));
       }
     }
-    for (const [id, f] of fondoVoz) filas.push(filaPend(`Dictado de ${fmtDur(f.dur)}: guardado, ${f.espera()}.`, [btn("Descartar", () => f.descartar(id))]));
+    for (const [id, f] of fondoVoz) if (!f.oculto()) filas.push(filaPend(`Dictado de ${fmtDur(f.dur)}: guardado, ${f.espera()}.`, [btn("Descartar", () => f.descartar(id))]));
     for (const r of resultadosVoz) {
       filas.push(filaPend(r.texto ? `Dictado recuperado: «${recorte(r.texto, 90)}»` : "El dictado recuperado no tenía palabras.", [
         r.texto ? btn("Añadir al mensaje", () => { if (usarDictado(r.texto)) quitarResultado(r.id); }) : null,
@@ -4060,7 +4060,7 @@
     // ya lo dice el aria-label del botón.
     const reloj = h("span", { class: "voz-reloj", "aria-hidden": "true", hidden: true });
     const caja = h("div", { class: "voz-caja", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), vozPosible() ? h("div", { class: "voz-ctl" }, reloj, cancelar, btn) : null);
-    const nada = { caja, activo: () => false, vivo: () => false, acabar: () => Promise.resolve(true) };
+    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true) };
     if (!vozPosible()) return { ...nada, cortar: () => {}, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
     caja.classList.add("con-voz");
 
@@ -4497,7 +4497,9 @@
           }
           // Sin proveedor elegido (428) o con uno que falla (clave caducada, sin red del servicio…): la
           // tarjeta pregunta con el audio esperando; un error nunca lo borra.
-          if (window.SBVOZ && elegir) {
+          // Un cuadro `sinPregunta` (la hoja del micrófono) no enseña proveedores ni modelos: la voz se activa en Ajustes.
+          if (elegir && o && o.sinPregunta) porque = e.status === 428 ? "Para dictar, activa la voz" : "No se pudo transcribir. Tu audio está guardado.";
+          else if (window.SBVOZ && elegir) {
             reloj.textContent = "Esperando tu elección…";
             btn.replaceChildren(iconoVoz("mic")); // sin el círculo de espera: la onda de la tarjeta ya cuenta la espera
             const dur = Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000));
@@ -4636,6 +4638,7 @@
     async function esperarFase(x, fase) {
       const t0 = Date.now();
       for (;;) {
+        if (x.soltado) return true;
         const fin = await Promise.race([fase.then(() => true, () => true), dormir(500).then(() => false)]);
         if (fin) return false;
         if (x.fallando && (bajando(x) || Date.now() - t0 >= VENTANA_UI_MS)) return true;
@@ -4644,6 +4647,7 @@
     // El dictado sigue esperando al PC fuera de la pantalla: el micro vuelve a estar libre y su texto se escribirá
     // en el cuadro cuando llegue. Mientras, la tira de abajo lo cuenta.
     function dejarEnFondo(x) {
+      if (x.enFondo) return;
       x.enFondo = true;
       enFondo.add(x);
       if (suelto) S.dictando = Math.max(0, S.dictando - 1);
@@ -4651,10 +4655,11 @@
         dur: Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000)),
         espera: () => (bajando(x) ? `se escribirá solo al acabar de descargar la voz (${x.bajando} %)` : "se transcribirá al volver la conexión"),
         descartar: () => { x.descartar = true; olvidarAudio(x); fondoVoz.delete(x.id); pintarPend(); },
+        oculto: () => x.soltado && !x.fallando, // se cerró su cuadro y el PC contesta: no hay nada que contar
       });
       if (g === x) g = null;
       ponerEstado("reposo");
-      if (!bajando(x)) avisoBreve("Guardado, se enviará al volver la conexión", true); // lo de la descarga ya lo dice la tira
+      if (!bajando(x) && !x.soltado) avisoBreve("Guardado, se enviará al volver la conexión", true); // lo de la descarga ya lo dice la tira
       pintarPend();
       x.soltar(); // el «enviar mientras dictas» no se queda esperando
       if (suelto) soltarPendientes(); // la vista que se pidió mientras terminaba
@@ -4667,7 +4672,7 @@
           if (x.editado) volcar(x, "", "");
           else if (ta.value !== x.original) { ta.value = x.original; ta.dispatchEvent(new Event("input", { bubbles: true })); }
         }
-      } else if (!x.letras && !x.prov && !x.editado) { if (!x.fallo) avisoBreve("No he oído nada. Prueba otra vez, más cerca del micro."); } // un fallo ya dijo el suyo
+      } else if (!x.letras && !x.prov && !x.editado) { if (!x.fallo && !x.soltado) avisoBreve("No he oído nada. Prueba otra vez, más cerca del micro."); } // un fallo ya dijo el suyo
       else if (!tarde && !tactil() && ta.isConnected && document.activeElement !== ta && !(document.activeElement instanceof HTMLIFrameElement)) { // si ya está en un plugin, no se le quita el foco
         ta.focus(); ta.setSelectionRange(x.r.fin, x.r.fin); } // en el móvil, sin teclado encima
       x.cerrada = true;
@@ -4691,8 +4696,7 @@
       sonarNotas("acaba"); // sea cual sea el motivo: el botón, el silencio o el navegador
       soltarMicro(x);
       if (!x.descartar && x.trozos.length) {
-        ponerEstado("transcribiendo");
-        reloj.textContent = "Terminando…";
+        if (!x.enFondo) { ponerEstado("transcribiendo"); reloj.textContent = "Terminando…"; }
         guardarAudio(x, "pendiente");
         const fase = (async () => {
           while (x.vivo.enVuelo) await x.vivo.enVuelo;
@@ -4705,7 +4709,7 @@
         })();
         if (await esperarFase(x, fase)) { dejarEnFondo(x); fase.then(() => rematar(x, true), () => rematar(x, true)); return; }
       } else olvidarAudio(x); // descartado, o sin nada grabado
-      rematar(x, false);
+      rematar(x, !!x.enFondo);
     }
 
     btn.addEventListener("click", (ev) => { ev.preventDefault(); if (estado === "grabando") parar(false); else empezar(); });
@@ -4713,8 +4717,11 @@
     // Esc para y se queda con el texto, como el botón: con el foco en el cuadro, un Esc por reflejo
     // no debe borrar minutos de dictado. Descartar es solo el ×.
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && estado === "grabando") { ev.preventDefault(); parar(false); } });
+    // Su cuadro se ha cerrado: el dictado deja ya de ocupar la app (se puede navegar y repintar). Lo que falte
+    // por transcribir sigue por detrás y se escribe en el cuadro cuando llegue.
+    function soltar() { const x = g; if (!x) return; x.soltado = true; dejarEnFondo(x); }
     return {
-      caja, empezar, cortar,
+      caja, empezar, cortar, soltar,
       activo: () => !!g,
       vivo: () => estado !== "reposo" || vivas().length > 0, // también el que ya paró y espera al PC: aún va a escribir en este cuadro
       // Enviar mientras se dicta: para, fija lo que falte y deja el texto listo.

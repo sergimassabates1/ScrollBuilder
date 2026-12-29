@@ -168,14 +168,27 @@
 .mic-con-linea:not(.teclado) .app.con-mic #content{margin-bottom:calc(32px + var(--mic-l,0px))}
 .teclado .app.con-mic #content{margin-bottom:0} /* con el teclado no hay barra, botón ni línea que librar */
 body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
+/* «Respuesta enviada · Deshacer», por encima del botón (y de la línea de estado si está). */
+.app.con-mic .cj .cj-feed-aviso{margin-bottom:24px}
+.mic-con-linea:not(.teclado) .app.con-mic .cj .cj-feed-aviso{margin-bottom:calc(var(--mic-l,0px) + 36px)}
 
-.mic-abierto .mic-hoja{display:block;position:fixed;left:0;right:0;bottom:var(--bbar-h);z-index:29;padding:10px 12px 36px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow)}
-.teclado.mic-abierto .mic-hoja{bottom:var(--kb,0px);padding-bottom:10px}
-.mic-cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mic-abierto .mic-hoja{box-sizing:border-box;max-height:calc(100dvh - var(--bbar-h) - 16px);overflow-y:auto;overscroll-behavior:contain;display:block;position:fixed;left:0;right:0;bottom:var(--bbar-h);z-index:29;padding:10px 12px 36px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow)}
+.teclado.mic-abierto .mic-hoja{bottom:var(--kb,0px);max-height:calc(100dvh - var(--kb,0px) - 8px);padding-bottom:10px}
+.mic-cab{position:sticky;top:-10px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel)}
 .mic-a{font-size:var(--letra-3);font-weight:600;overflow-wrap:anywhere}
 .mic-x{flex:none;width:44px;height:44px;color:var(--muted);font-size:var(--letra-4)}
 .mic-proys{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
-.mic-proys .chip{flex:none;min-height:36px;cursor:pointer}
+.mic-proys .chip{flex:none;min-height:44px;cursor:pointer}
+/* El micro, el contador y «Descartar», debajo de lo escrito: nada lo tapa. */
+.mic-hoja .voz-ctl{position:static;justify-content:flex-end}
+.mic-hoja .voz-caja.con-voz:not(.en-pildora) .voz-texto>*{padding-right:0;min-height:72px}
+.mic-hoja .voz-btn{width:44px;height:44px}
+.mic-hoja .voz-x{width:auto;height:44px;padding:0 12px;border-radius:var(--radio-control);font-size:var(--letra-2)}
+.mic-hoja .voz-x[hidden],.mic-hoja .voz-reloj[hidden]{display:none}
+.mic-hoja.sin-voz .voz-ctl{display:none}
+.mic-sinvoz{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 0;color:var(--muted)}
+.mic-sinvoz[hidden]{display:none}
+.mic-sinvoz .btn{flex:none;min-height:44px}
 .mic-proys .chip[aria-checked="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
 .mic-hoja textarea{width:100%;box-sizing:border-box;min-height:72px;max-height:30vh;resize:none;border:0;background:none;color:var(--text);font:inherit;font-size:var(--letra-3);outline:0}
 .mic-fallo{color:var(--urgent);margin:4px 0 0}
@@ -199,3 +212,8 @@ body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 .app.con-mic .pu .proy-fila{padding-block:0}
 .app.con-mic .pu-cuerpo{gap:2px;padding-bottom:2px}
 }
+/* El aviso de «Más», el mismo punto redondo que el de «Proyectos». */
+.bb-mas .cnt-punto,.nav-mas .cnt-punto,.mas-hoja .cnt-punto{border:0;border-radius:50%;background:var(--urgent)}
+/* Contraste de al menos 4,5:1 en «Más» (barra lateral) y en el destino activo del móvil. */
+.side .nav-mas{color:var(--muted)}
+.bb-i.on{color:color-mix(in srgb,var(--accent) 88%,var(--text))}

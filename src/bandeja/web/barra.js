@@ -37,12 +37,21 @@ new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:
 
 /* ---------- El micrófono ---------- */
 let hoja=null, linea=null, campo, voz, quien, chips, fallo, dice, abrirConv;
-let proyecto=null, enviando=false, reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false;
+let proyecto=null, enviando=false, reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false, apertura=0, sinVoz;
 const K="sb-micro";
 const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
-const guardar=x=>{try{localStorage.setItem(K,JSON.stringify(x));}catch(e){}};
+const guardar=x=>{try{localStorage.setItem(K,JSON.stringify({...leer(),...x}));}catch(e){}};
 const sesionDe=p=>(leer().sesiones||{})[p]||null;
 const nombreDe=p=>(window.SBT.proyectos().find(s=>s.id===p)||{nombre:"Sin proyecto"}).nombre;
+
+/* ¿Se puede dictar ya? Lo último que dijo el PC (`lista`), recordado para que el toque grabe sin esperar. */
+let vozLista=leer().voz;
+async function mirarVoz(){
+  try{ const d=await SBN.api("/api/voz/config"); if(typeof d.lista==="boolean"){vozLista=d.lista;guardar({voz:d.lista});} }catch(e){}
+  return vozLista;
+}
+function ponerVoz(hay){ hoja.classList.toggle("sin-voz",!hay); sinVoz.hidden=hay; }
+function activarVoz(){ ocultar(); if(window.SBAJ) window.SBAJ.ir("voz"); window.SBT.setView("ajustes"); }
 
 /* El proyecto de lo que se está viendo: el de la pantalla de un proyecto, el de la publicación de arriba del Feed o el
    último al que se pidió. */
@@ -60,13 +69,15 @@ function pintarProyectos(){
 }
 function crear(){
   campo=h("textarea",{rows:"3",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
-  voz=SBN.dictado(campo,()=>sesionDe(proyecto),{suelto:true});
+  voz=SBN.dictado(campo,()=>sesionDe(proyecto),{suelto:true,sinPregunta:true});
+  const descartar=voz.caja.querySelector(".voz-x"); if(descartar) descartar.textContent="Descartar"; /* una sola ×: la de la hoja */
+  sinVoz=h("p",{class:"mic-sinvoz",hidden:true},h("span",{},"Para dictar, activa la voz"),h("button",{type:"button",class:"btn sm",onclick:activarVoz},"Activar"));
   quien=h("div",{class:"mic-a",role:"status",tabindex:"-1"});
   chips=h("div",{class:"mic-proys",role:"radiogroup","aria-label":"A qué proyecto se pide"});
   fallo=h("p",{class:"mic-fallo",role:"alert",hidden:true});
   hoja=h("div",{class:"mic-hoja",role:"dialog","aria-label":"Pedir algo a Claude"},
     h("div",{class:"mic-cab"},quien,h("button",{type:"button",class:"mic-x","aria-label":"Cerrar",onclick:cerrar},"×")),
-    chips,voz.caja,fallo,h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
+    chips,voz.caja,sinVoz,fallo,h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
   dice=h("div",{class:"mic-dice",role:"status"});
   abrirConv=h("button",{type:"button",class:"btn sm",onclick:()=>window.BandejaExt.abrirSesion(seguida)},"Conversación ›");
   linea=h("div",{class:"mic-linea"},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
@@ -98,7 +109,9 @@ function vigilar(){
 function ocultar(){
   if(!hoja) return;
   const tenia=hoja.contains(document.activeElement)||document.activeElement===boton();
-  raiz.classList.remove("mic-abierto"); clearInterval(vigia); voz.cortar(); rotular();
+  /* Cerrar la hoja acaba el dictado por cualquier vía: ni graba, ni deja la app esperándolo. */
+  if(hoja.contains(document.activeElement)) document.activeElement.blur();
+  raiz.classList.remove("mic-abierto"); clearInterval(vigia); voz.cortar(); voz.soltar(); rotular();
   return tenia;
 }
 function abrir(){
@@ -109,8 +122,17 @@ function abrir(){
   pintarProyectos(); fallo.hidden=true;
   raiz.classList.add("mic-abierto"); rotular();
   abiertaEn=Date.now(); tecleado=false;
-  quien.focus({preventScroll:true});
-  voz.empezar();
+  /* Sin voz activada la hoja es para escribir: no graba ni pregunta nada. */
+  const yo=++apertura, ya=vozLista===true;
+  ponerVoz(vozLista!==false);
+  (vozLista===false?campo:quien).focus({preventScroll:true});
+  if(ya) voz.empezar();
+  mirarVoz().then(lista=>{
+    if(yo!==apertura||!abierta()) return;
+    ponerVoz(lista!==false);
+    if(lista===false){ voz.cortar(); voz.soltar(); if(document.activeElement===quien) campo.focus({preventScroll:true}); }
+    else if(lista===true&&!ya&&!tecleado) voz.empezar();
+  });
   clearInterval(vigia); vigia=setInterval(vigilar,200);
 }
 function cerrar(){ const tenia=ocultar(), b=boton(); if(tenia&&b) b.focus({preventScroll:true}); }
@@ -200,6 +222,6 @@ document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityS
 estrecho.addEventListener("change",()=>{ if(!estrecho.matches&&abierta()) ocultar(); mirarOferta(); });
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-new MutationObserver(()=>{raiz.classList.toggle("hay-mic",!!document.querySelector(".app.con-mic"));rotular();})
+new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"); if(hay&&!raiz.classList.contains("hay-mic")) mirarVoz(); raiz.classList.toggle("hay-mic",hay);rotular();})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

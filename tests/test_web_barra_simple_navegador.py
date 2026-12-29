@@ -21,6 +21,7 @@ def _correr(
     guion_: str = "barra_simple_navegador.js",
     sin: tuple[Any, ...] = (),
     oido: Any = None,
+    mas: list[str] | None = None,
 ) -> dict[str, Any]:
     store = Store(tmp / "t.db")
     existente = guion_.startswith("barra_")  # los del micrófono, con la sencilla ya puesta
@@ -41,7 +42,7 @@ def _correr(
     registro = Registro([m.extension(cfg) for m in modulos if m not in sin])
     runner = RunnerFalso(store)
     with servidor(tmp, store, runner, registro=registro, cfg=cfg, transcriptor=oido) as url:
-        res = guion(guion_, url, carpeta_capturas(tmp), extra=[idioma])
+        res = guion(guion_, url, carpeta_capturas(tmp), extra=mas or [idioma])
     res["sesiones"] = [d["data"] for d in store.list("sessions")]
     return res
 

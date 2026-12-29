@@ -36,7 +36,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await foto(p, "375-feed");
 
   const vistas = await p.evaluate(() => window.SBN.vistasExt());
-  const ids = vistas.filter((v) => !v.interna && v.id !== "objetivos-cartas").map((v) => v.id).concat(["chat", "directo", "todas", "ajustes"]);
+  const ids = vistas.filter((v) => !v.interna && v.id !== "objetivos-cartas" && v.id !== "objetivos") /* con «Proyectos», «Objetivos» no sale en «Más»: es lo mismo */.map((v) => v.id).concat(["chat", "directo", "todas", "ajustes"]);
   const faltan = async (nombre) => {
     const barraIds = await p.$$eval(".bbar [data-view]", (l) => l.map((x) => x.dataset.view));
     await p.click('.bbar [data-act="mas"]');
@@ -87,9 +87,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.tapa.con_linea = await tapa();
   await foto(p, "375-enviado");
 
-  const hayPunto = () => p.locator('.bbar [data-view="objetivos"] .cnt-punto').count().then((n) => n > 0);
+  const hayPunto = () => p.locator('.bbar [data-view="proyectos"] .cnt-punto').count().then((n) => n > 0);
   out.punto = [await hayPunto()];
-  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "objetivos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
+  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "proyectos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
   out.punto.push(await hayPunto());
 
   const pc = await entrar({ viewport: { width: 1280, height: 800 } });
@@ -118,7 +118,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.reload();
   await p.waitForSelector('.bbar [data-view="chat"]', { timeout: 10000 });
   await dormir(500);
-  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "objetivos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
+  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "proyectos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
   const forma = (sel) => p.locator(sel).evaluateAll((n) => n.map((x) => [x.classList.contains("parado"), getComputedStyle(x).borderRadius]));
   out.punto_en_mas = await forma(".bbar .cnt-punto");
   await b.close();

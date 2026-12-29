@@ -38,7 +38,9 @@ function distribuir(vistas,ocultas,espacio,modo){
   const siempre=[...(sinMazo?[sinMazo]:[]),...DESTINOS.filter(d=>ids.has(d[0])).map(([id])=>[id,nombre(id)])];
   const barra=suya.length?suya:m.simple&&puede?sencilla:siempre;
   const enBarra=new Set(barra.map(b=>b[0]));
-  const resto=vistas.filter(v=>!enBarra.has(v[0])&&!ocultasSet.has(v[0]));
+  /* Con «Proyectos», «Objetivos» es lo mismo: no sale dos veces. */
+  const repetida=id=>id===/*id*/"objetivos"&&ids.has(/*id*/"proyectos");
+  const resto=vistas.filter(v=>!enBarra.has(v[0])&&!ocultasSet.has(v[0])&&!repetida(v[0]));
   const etiqueta=v=>v[0]===proy?[v[0],"Proyectos"]:v[0]==="reunion"?[v[0],"Reuniones"]:v;
   const principal=["cartas",proy,"chat","reunion","demo","ajustes"].map(id=>resto.find(v=>v[0]===id)).filter(Boolean);
   const sitio=v=>{const i=ORDEN_AVANZADO.indexOf(v[0]);return i<0?ORDEN_AVANZADO.length:i;};
@@ -137,7 +139,10 @@ function cuerpoHtml(c){
   if(!grupos.length) return `<p class="mas-nada">Ninguna vista se llama así.</p>`;
   /* `directo`: el interruptor de la barra (true: Chat y En directo están en ella). null: aquí no se ofrece. */
   const interruptor=c.q||c.directo==null?"":`<button class="mas-sw" data-act="barradirecto" type="button" role="switch" aria-checked="${!!c.directo}"><span class="mf-t">Chat y En directo en la barra<small class="mf-nota">Lo demás pasa a «Más»</small></span><span class="mas-sw-p" aria-hidden="true"></span></button>`;
-  return grupos.map(g=>`<section class="mas-grupo${g.titulo===AVANZADO?" mas-avanzado":""}" aria-label="${esc(g.titulo)}"><h3 class="mas-h${g.titulo===PRINCIPAL?" mas-h-oculto":""}">${esc(g.titulo)}</h3><div class="mas-filas">${g.vistas.map(fila).join("")}</div></section>`).join("")+interruptor+(c.q?"":PIE);
+  const secciones=grupos.map(g=>`<section class="mas-grupo${g.titulo===AVANZADO?" mas-avanzado":""}" aria-label="${esc(g.titulo)}"><h3 class="mas-h${g.titulo===PRINCIPAL?" mas-h-oculto":""}">${esc(g.titulo)}</h3><div class="mas-filas">${g.vistas.map(fila).join("")}</div></section>`);
+  /* El interruptor, justo debajo de lo de cada día (Chat, Demos, Ajustes). */
+  secciones.splice(grupos.length&&grupos[0].titulo===PRINCIPAL?1:0,0,interruptor);
+  return secciones.join("")+(c.q?"":PIE);
 }
 function masHtml(c){
   const esc=c.esc;

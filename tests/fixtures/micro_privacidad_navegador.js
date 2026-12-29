@@ -43,7 +43,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     cerrar: () => p.click(".mic-hoja .mic-x"),
     doble: () => p.click(".bb-mic"),
     escape: () => p.keyboard.press("Escape"),
-    vista: () => p.click('.bbar [data-view="objetivos"]'),
+    vista: () => p.click('.bbar [data-view="proyectos"]'),
     mas: () => p.click('.bbar [data-act="mas"]'),
     giro: () => p.setViewportSize({ width: 844, height: 390 }),
     fondo: () => p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }),
