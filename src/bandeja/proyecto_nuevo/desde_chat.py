@@ -12,6 +12,7 @@ crea hasta que él pulse «Crear proyecto» en una tarjeta con los datos exactos
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -218,17 +219,28 @@ def respuesta_por_confirmar(accion: str) -> str:
 # --- la respuesta del usuario a la tarjeta -------------------------------------------------------
 
 
-def accion_de(store: Store, sesion: str, tool_id: str, clave: str = "proyecto") -> str | None:
-    """La petición que confirma la pregunta `tool_id`, leída de los pasos guardados del run (nunca
-    de lo que mande el navegador); None si esa pregunta no es de este tipo (`clave`)."""
-    for run in store.query("runs", [("session", "==", sesion)]):
-        for paso in run["data"].get("steps") or []:
-            if not isinstance(paso, dict) or paso.get("id") != tool_id:
-                continue
-            for q in paso.get("pregunta") or []:
-                permiso = q.get("permiso") if isinstance(q, dict) else None
-                if isinstance(permiso, dict) and isinstance(permiso.get(clave), str):
-                    return str(permiso[clave])
+def accion_de(
+    store: Store,
+    sesion: str,
+    tool_id: str,
+    clave: str = "proyecto",
+    en_curso: Sequence[Mapping[str, Any]] = (),
+) -> str | None:
+    """La petición que confirma la pregunta `tool_id`, leída de los pasos del run (nunca de lo que
+    mande el navegador); None si esa pregunta no es de este tipo (`clave`). `en_curso`: las del run
+    que aún no ha acabado (`Runner.preguntas_en_curso`), que no están en el store."""
+    guardados = (
+        paso
+        for run in store.query("runs", [("session", "==", sesion)])
+        for paso in run["data"].get("steps") or []
+    )
+    for paso in itertools.chain(en_curso, guardados):
+        if not isinstance(paso, Mapping) or paso.get("id") != tool_id:
+            continue
+        for q in paso.get("pregunta") or []:
+            permiso = q.get("permiso") if isinstance(q, dict) else None
+            if isinstance(permiso, dict) and isinstance(permiso.get(clave), str):
+                return str(permiso[clave])
     return None
 
 

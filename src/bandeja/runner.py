@@ -3717,6 +3717,11 @@ class Runner:
         eventos = self._en_curso.get(session_id, [])
         return {str(e.get("name")) for e in eventos if e.get("type") == "tool"}
 
+    def preguntas_en_curso(self, session_id: str) -> list[dict[str, Any]]:
+        """Las tarjetas que ha sacado el run en curso de la sesión: sus pasos no se guardan hasta
+        que acaba, y el usuario puede contestar antes."""
+        return [e for e in self._en_curso.get(session_id, []) if e.get("pregunta")]
+
     def hay_en_marcha(self) -> bool:
         return bool(self._vivos)
 

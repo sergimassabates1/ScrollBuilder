@@ -13,6 +13,17 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   await p.fill('input[name="password"]', "una-contraseña-larga");
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector("html[data-sb-listo]", { timeout: 10000 });
+  await p.waitForFunction(() => window.BandejaExt && window.SBT);
+  await p.evaluate(() => SBT.setView("cartas"));
+  const post = p.locator(".cj-post", { hasText: "¿Quito el proyecto" });
+  await post.waitFor({ timeout: 10000 });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${carpeta}/quitar-proyecto-feed.png` });
+  out.enFeed = await post.evaluate((x) => {
+    const t = x.querySelector(".cj-post-texto"), si = x.querySelector('[data-resp="si"]');
+    const cabe = (n) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1;
+    return { entero: cabe(t) && cabe(x), carpeta: t.innerText.includes("una-carpeta-de-ejemplo-larga/otro"), siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
+  });
   await p.evaluate(() => window.BandejaExt.abrirSesion("s-confirma"));
   const q = p.locator(".turno .pq");
   await q.waitFor({ timeout: 10000 });

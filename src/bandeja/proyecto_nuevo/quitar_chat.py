@@ -74,7 +74,7 @@ def _activos(store: Store, cfg: Config) -> dict[str, str]:
     """Id → nombre de los de la config y los que solo están en el tablero."""
     ids = dict.fromkeys([*cfg.scopes, *(d["id"] for d in store.list("scopes"))])
     nombres = ((sid, nombre_de(store, cfg, sid)) for sid in ids if not cfg.quitado(sid))
-    return {sid: nombre for sid, nombre in nombres if nombre is not None}
+    return {sid: proyectos.limpiar_nombre(n) or sid for sid, n in nombres if n is not None}
 
 
 def _buscar(entre: Mapping[str, str], texto: str) -> list[str]:
@@ -92,9 +92,12 @@ def resolver(
 ) -> dict[str, str]:
     """Lo que enseñará la tarjeta: `{proyecto, accion, nombre, carpeta}`. Si no se puede hacer,
     `ValueError` con el porqué."""
-    texto, accion = datos["proyecto"], datos["accion"]
+    texto, accion = proyectos.limpiar_texto(datos["proyecto"]), datos["accion"]
     activos = _activos(store, cfg)
-    fuera = {p["id"]: p["name"] for p in proyectos_quitar.quitados(cfg, config_ruta)}
+    fuera = {
+        p["id"]: proyectos.limpiar_nombre(p["name"]) or p["id"]
+        for p in proyectos_quitar.quitados(cfg, config_ruta)
+    }
     suyos, otros = (activos, fuera) if accion == QUITAR else (fuera, activos)
     hallados = _buscar(suyos, texto)
     if len(hallados) > 1:
@@ -176,7 +179,7 @@ def pregunta(texto: str) -> dict[str, Any] | None:
         return None
     lineas = [i18n.t("Su carpeta, sus chats y sus tareas no se borran.")]
     if carpeta:
-        lineas.append(i18n.t("Carpeta: {0}").format(carpeta))
+        lineas.append(i18n.t("Carpeta: {0}").format(proyectos.limpiar_texto(carpeta)))
     frase = (
         i18n.t("¿Quito el proyecto «{0}»?")
         if accion == QUITAR
@@ -205,14 +208,25 @@ def _hacer(
     sesion: str,
     visto: Mapping[str, str],
 ) -> str:
-    """Hace lo que se vio en la tarjeta, si sigue siendo lo mismo. Devuelve el nombre."""
+    """Hace lo que se vio en la tarjeta, si sigue siendo lo mismo. Devuelve el nombre que salía."""
     doc = store.get("sessions", sesion)
     ahora = resolver(store, cfg, config_ruta, doc["data"] if doc else {}, visto)
     if (ahora["proyecto"], ahora["carpeta"]) != (visto["proyecto"], visto["carpeta"]):
         raise ValueError(i18n.t("el proyecto ha cambiado desde que salió la tarjeta."))
     hacer = proyectos_quitar.quitar if visto["accion"] == QUITAR else proyectos_quitar.recuperar
     at = datetime.now(UTC).isoformat(timespec="seconds")
-    return hacer(store, cfg, config_ruta, visto["proyecto"], at)
+    hacer(store, cfg, config_ruta, visto["proyecto"], at)
+    return ahora["nombre"]
+
+
+def sin_tarjeta(store: Store, sesion: str, respuestas: Sequence[Mapping[str, Any]]) -> bool:
+    """¿Es uno de estos botones, y en la conversación hay una petición esperándolo?"""
+    return any(desde_chat.acepta(respuestas, b) for b in BOTONES.values()) and any(
+        d["data"].get("herramienta") == HERRAMIENTA
+        for d in store.query(
+            COLECCION, [("sesion", "==", sesion), ("estado", "==", desde_chat.POR_CONFIRMAR)]
+        )
+    )
 
 
 def contestar(
