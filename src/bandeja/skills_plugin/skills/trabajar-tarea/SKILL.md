@@ -100,6 +100,12 @@ Tras tres intentos sin información nueva, para: di qué probaste y cambia de m�
   options, recommendation}`, con las opciones ya preparadas. Una pregunta anterior respondida se
   guarda en `qlog`. **Esa escritura ya es la pregunta** y le llega a la persona como carta: no la
   mandes además con `preguntar` (la segunda se rechaza y la tarea se queda en marcha).
+- La carta solo enseña el título de la tarea, `question.text` y las opciones: escríbelos para quien
+  dirige el proyecto y no programa. Qué notarán él o sus clientes, no qué cambia en el código, y sin
+  nombres técnicos que no necesite. Entre `text` y la opción recomendada tiene que leerse qué pasa si
+  acepta, cuánto cuesta y qué riesgo corre, también si no se puede deshacer; cada una de las demás
+  opciones dice qué gana y qué pierde. Si un dato no lo sabes, dilo: no lo inventes ni calles un
+  riesgo para que se lea mejor.
 - La dejas: `status: "frontier"`, borra `lane` y escribe un `deliverable` parcial.
 - No se puede seguir ni hay nada que preguntar: `status: "failed"` y por qué.
 

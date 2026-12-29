@@ -248,3 +248,12 @@ def test_las_skills_de_tareas_existen_y_usan_comandos_del_cli() -> None:
             argv = orden.split()[1:]
             argv = [re.sub(r"^'?<.*>'?$", "1", a) for a in argv]
             _parser().parse_args(argv)
+
+
+def test_la_pregunta_de_una_tarea_pide_lenguaje_llano_coste_y_riesgo() -> None:
+    """Si falla, la skill vuelve a pedir solo texto, opciones y recomendación, y la carta de una
+    tarea puede callar lo que cuesta o lo que se arriesga."""
+    texto = (SKILLS_PLUGIN / "skills" / "trabajar-tarea" / "SKILL.md").read_text("utf-8")
+    regla = " ".join(texto.split("## Parar sin terminar")[1].split("\n## ")[0].split())
+    for pide in ("no programa", "qué pasa si acepta", "cuánto cuesta", "qué riesgo corre"):
+        assert pide in regla
