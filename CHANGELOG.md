@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y cuántas a la vez, y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
 - **Cuando un proyecto casi ha cumplido sus objetivos, el Feed te pregunta qué sigue.** Una sola carta con hasta tres objetivos: tocas uno, dices el tuyo («Otro objetivo…») o «Ahora no». El elegido queda en marcha con su primera tarea, y se puede deshacer. **Al actualizar:** viene encendido y usa tu suscripción (medido: unos 3 mil tokens por pregunta; una cada 14 días por proyecto como mucho, o dos si la primera falla). Se apaga en Ajustes › «Siguientes objetivos».
 - **En «En directo» están todos tus proyectos, también los recién creados,** y a todos les puedes poner un límite antes de que gasten. El botón dice cuántos hay («Ver los 12 proyectos»). En los que aún no tienen carpeta no se lanza nada; lo dicen al tocarlos.
