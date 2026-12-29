@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from bandeja import bandeja, i18n
+from bandeja import bandeja, i18n, voz_prioridad
 from bandeja.avisos_feed import Carta
 from bandeja.bloqueo_pc import NOMBRE as BLOQUEO_PC
 from bandeja.store import Store
@@ -50,6 +50,7 @@ from bandeja.store import Store
 log = logging.getLogger("bandeja.webpush")
 
 NOMBRE = "webpush.json"
+DICTADO_MAX_S = 15  # lo que un sondeo espera a que acabe un dictado
 INTERVALO_S = 10  # la meta es «menos de 30 s»: un sondeo cada 10 s lo cumple de sobra
 _CLAVE_CIERRE = "\0cierre"  # clave de `_intentos` del cierre de avisos (no choca con una carta)
 INTENTOS_MAX = 3  # reintentos de un aviso que no llegó a ningún móvil por un fallo pasajero
@@ -706,6 +707,9 @@ class Push:
 async def bucle(push: Push, store: Store, *, cada: float = INTERVALO_S) -> None:
     """Sondea hasta que lo cancelan. Un fallo no lo mata: el siguiente sondeo lo reintenta."""
     while True:
+        tope = time.monotonic() + DICTADO_MAX_S
+        while voz_prioridad.activa() and time.monotonic() < tope:
+            await asyncio.sleep(1)
         try:
             await asyncio.to_thread(push.revisar, store, datetime.now(UTC))
         except asyncio.CancelledError:

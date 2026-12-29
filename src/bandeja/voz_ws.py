@@ -49,7 +49,7 @@ from urllib.parse import urlsplit
 
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
-from bandeja import i18n
+from bandeja import i18n, voz_prioridad
 from bandeja.dictado_log import dispositivo
 from bandeja.voz import ID_GRABACION, MUESTREO, FueraDeOrden, Grabaciones
 
@@ -188,6 +188,7 @@ async def servir(ws: WebSocket, c: Contexto) -> None:
                     return
                 if (b := m.get("bytes")) is not None:
                     if b:
+                        voz_prioridad.dictando()
                         e.pendiente.append(b)
                         e.llegada = time.monotonic()
                 elif (t := m.get("text")) is not None:

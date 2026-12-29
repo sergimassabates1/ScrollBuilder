@@ -50,7 +50,7 @@ os.environ["BANDEJA_CODEX_BIN"] = "/nonexistent/codex"
 # Ni baja o carga el modelo de voz de verdad (0,5 GB); los tests que lo prueban lo encienden.
 os.environ["BANDEJA_PARAKEET"] = "off"
 
-from bandeja import coste, estrellas, github_estado, instalar, reunion, suscripciones  # noqa: E402
+from bandeja import coste, estrellas, github_estado, instalar, reunion, suscripciones, voz_prioridad  # noqa: E402
 
 
 def _sin_red(*_: object, **__: object) -> None:
@@ -159,6 +159,14 @@ def _sin_congelar_procesos_del_equipo(
     trabajo de otra tarea): `voz_gpu` queda apagado y, si un test lo enciende, apunta aparte."""
     monkeypatch.delenv("BANDEJA_OIDO_CEDER_GPU", raising=False)
     monkeypatch.setenv("BANDEJA_GPU_CEDIDA_DIR", str(tmp_path_factory.mktemp("gpu-cedida")))
+
+
+@pytest.fixture(autouse=True)
+def _sin_dictado_a_medias() -> Iterator[None]:
+    """La prioridad del dictado es de todo el proceso y dura unos segundos: que no pase a otra."""
+    yield
+    if voz_prioridad.activa():
+        voz_prioridad.soltar()
 
 
 @pytest.fixture(autouse=True)
