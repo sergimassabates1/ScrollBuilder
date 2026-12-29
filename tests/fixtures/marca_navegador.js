@@ -77,8 +77,11 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     }
     // «Crear» se hace pero la respuesta no llega; al recargar se lleva a lo creado.
     await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    // Tampoco llegan las consultas: si no, la app se recupera sola antes de verse el aviso.
+    await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click(".pn-crear");
     await p.waitForSelector(".pn-error");
+    await p.unroute("**/api/proyecto-nuevo");
     await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });
     await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);

@@ -104,8 +104,11 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await enviar("Faro, un boletín");
     await p.waitForSelector(".pn-nombre");
     await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    // Tampoco llegan las consultas: si no, la app se recupera sola antes de verse el aviso.
+    await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click('[data-f="sin-logo"]');
     await p.waitForSelector(".pn-error");
+    await p.unroute("**/api/proyecto-nuevo");
     out.dicho = await p.locator(".pn-error").innerText();
     if (modo === "perdida") await p.click('[data-f="sin-logo"]'); else await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });

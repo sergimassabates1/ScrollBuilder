@@ -71,15 +71,15 @@ def _probar(
     try:
         with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
             res = guion(
-                "marca_navegador.js",
+                "marca_vuelta_navegador.js" if modo == "vuelta" else "marca_navegador.js",
                 url,
                 carpeta_capturas(tmp_path),
                 timeout=150,
-                extra=[str(ancho), tema, idioma, modo],
+                extra=[str(ancho)] if modo == "vuelta" else [str(ancho), tema, idioma, modo],
             )
     finally:
         i18n.fijar("es")
-    assert res["errores"] == [] and res["mal"] == []
+    assert res["errores"] == [] and res.get("mal", []) == []
     return res, cfg, store
 
 
@@ -207,3 +207,22 @@ def test_la_carpeta_se_avisa_y_un_logo_agotado_se_reintenta(
     assert ("Claude" in res["sale"]) and ("Faro" in res["aviso"])
     assert res["falta"].startswith("El logo no ha salido." if es else "The logo didn't come out.")
     assert res["despues"] == 0 and res["alto"] >= 44
+
+
+@pytest.mark.parametrize("ancho", [375, 390])
+def test_el_foco_la_pagina_los_fallos_y_crear_sin_respuesta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    # El logo tarda lo bastante para que la consulta periódica siga durante casi todo.
+    logos = [(25.0, svg("#f2ead8"))]
+    res, cfg, _ = _probar(tmp_path, monkeypatch, "vuelta", ancho, "light", "es", logos)
+    assert res["visor"] == [True, ""] and res["pedidas"] == 0
+    for paso in ("paso4", "paso3"):
+        visto = res[paso]
+        assert visto["desborda"] <= 1 and not visto["fuera"], (paso, visto)
+        assert visto["reintentar"] == 1, (paso, visto)
+    assert res["paso4"]["dicho"] == [
+        "No ha salido: letra, logo y página web. Se queda lo de antes. Reintentar"
+    ]
+    assert res["sigue"] == 1 and res["creado"]
+    assert len([s for s in cfg.scopes.values() if s.name == "Taller Norte"]) == 1
