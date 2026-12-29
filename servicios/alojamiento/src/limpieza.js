@@ -33,9 +33,10 @@ export async function limpiar(env, ahora = Date.now()) {
   await correr(env.DB, "DELETE FROM sitios WHERE publicada IS NULL AND estado = 'activa' AND creada < ? AND NOT EXISTS (SELECT 1 FROM versiones WHERE sitio = sitios.nombre)", ahora - DIA_MS);
   await correr(env.DB, "DELETE FROM limites WHERE hasta < ?", ahora);
   await correr(env.DB, "DELETE FROM invitaciones WHERE caduca < ?", ahora);
-  await correr(env.DB, "UPDATE sitios SET version = NULL WHERE estado = 'retirada' AND retirada < ?", ahora - RETIRADO_MS);
-  await purgar(env, "sitio IN (SELECT nombre FROM sitios WHERE estado = 'retirada' AND retirada < ?)", ahora - RETIRADO_MS);
+  await correr(env.DB, "UPDATE sitios SET version = NULL WHERE estado = 'retirada' AND conservar IS NULL AND retirada < ?", ahora - RETIRADO_MS);
+  await purgar(env, "sitio IN (SELECT nombre FROM sitios WHERE estado = 'retirada' AND conservar IS NULL AND retirada < ?)", ahora - RETIRADO_MS);
   await purgar(env, "estado = 'borrando'"); // lo que un fallo dejó a medias
   await correr(env.DB, "DELETE FROM denuncias WHERE creada < ?", ahora - REGISTRO_MS);
   await correr(env.DB, "DELETE FROM decisiones WHERE actuada < ?", ahora - REGISTRO_MS);
+  await correr(env.DB, "DELETE FROM aceptaciones WHERE fin < ?", ahora - REGISTRO_MS);
 }

@@ -8,7 +8,7 @@ const CABECERAS = {
 };
 
 export const pagina = (titulo, cuerpo, status = 200) => new Response(
-  `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(titulo)}</title><style>body{font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;line-height:1.5}input,select,textarea,button{font:inherit;max-width:100%;padding:.4rem}textarea{width:100%}table{border-collapse:collapse}td,th{border:1px solid #888;padding:.2rem .4rem;text-align:left;vertical-align:top}</style><h1>${esc(titulo)}</h1>${cuerpo}</html>`,
+  `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(titulo)}</title><style>body{font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;line-height:1.5}input,select,textarea,button{font:inherit;max-width:100%;padding:.4rem}textarea{width:100%;box-sizing:border-box}table{border-collapse:collapse}td,th{border:1px solid #888;padding:.2rem .4rem;text-align:left;vertical-align:top}</style><h1>${esc(titulo)}</h1>${cuerpo}</html>`,
   { status, headers: CABECERAS });
 
 export const MOTIVOS = {
@@ -26,5 +26,7 @@ export const denuncia = (env, url, fallo = "") => pagina("Denunciar una web",
 <p><label>Tu correo<br><input name="correo" type="email" maxlength="254" autocomplete="email"></label></p>
 <p><small>Nombre y correo son obligatorios salvo en abuso sexual a menores. Si hay peligro inmediato, llama antes al 112.</small></p>
 <p><label><input type="checkbox" name="veraz" value="1" required> Creo de buena fe que lo que cuento es cierto y está completo</label></p>
-<p><button>Enviar denuncia</button></p></form>${env.ABUSO_CORREO ? `<p>También por correo: ${esc(env.ABUSO_CORREO)}</p>` : ""}`,
+<p><button>Enviar denuncia</button></p></form>${env.ABUSO_CORREO ? `<p>También por correo: ${esc(env.ABUSO_CORREO)}</p>` : ""}
+<p><small>Intentamos actuar en 24 horas con phishing, programas maliciosos, menores, amenazas e imágenes íntimas, y en 72 horas con lo demás. Las órdenes de una autoridad, en el plazo que digan.</small></p>
+<p><small><a href="/condiciones">Condiciones</a> · <a href="/privacidad">Privacidad</a> · <a href="/aviso-legal">Aviso legal</a></small></p>`,
   fallo ? 400 : 200);

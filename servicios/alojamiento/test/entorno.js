@@ -9,6 +9,9 @@ const raiz = fileURLToPath(new URL("..", import.meta.url));
 export const ADMIN = "clave-de-prueba-del-panel-0123456789";
 export const sha = (b) => createHash("sha256").update(b).digest("hex");
 
+export const TITULAR = { TITULAR_NOMBRE: "Titular de Ejemplo", TITULAR_NIF: "00000000T", TITULAR_DOMICILIO: "Calle de Ejemplo 1", TITULAR_CORREO: "titular@example.com" };
+export const PIE = /\n<div data-sb-pie [^]*<\/div>$/;
+
 export async function crearEsquema(db) {
   const sql = readFileSync(`${raiz}/schema.sql`, "utf8").replace(/--.*$/gm, "");
   for (const s of sql.split(/;\s*$/m).filter((x) => x.trim())) await db.prepare(s).run();
@@ -21,7 +24,7 @@ export async function entorno(vars = {}, { script = "src/index.js", ...mas } = {
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: await empaquetar(script),
     compatibilityDate: "2026-12-01", d1Databases: { DB: "pruebas" }, r2Buckets: { WEBS: "pruebas" },
-    bindings: { DOMINIO: "sitios.test", ADMIN, PIMIENTA: "pimienta-de-prueba", REGISTRO: "abierto", ABUSO_CORREO: "denuncias@example.com", ...vars },
+    bindings: { DOMINIO: "sitios.test", ADMIN, PIMIENTA: "pimienta-de-prueba", REGISTRO: "abierto", ABUSO_CORREO: "denuncias@example.com", ...TITULAR, ...vars },
     ...mas,
   }));
   const db = await mf.getD1Database("DB"), r2 = await mf.getR2Bucket("WEBS");
@@ -40,9 +43,13 @@ export async function entorno(vars = {}, { script = "src/index.js", ...mas } = {
     return { status: r.status, datos };
   };
   let n = 0;
-  const instalacion = async () => {
+  const instalacion = async ({ aceptar = true } = {}) => {
     const r = await api(null, "POST", "/v1/instalaciones", {}, { "cf-connecting-ip": `192.0.2.${++n}` });
     if (r.status !== 201) throw new Error(`alta: ${r.status} ${JSON.stringify(r.datos)}`);
+    if (aceptar) {
+      const { datos } = await api(null, "GET", "/v1/condiciones");
+      await api(r.datos.credencial, "POST", "/v1/instalacion/aceptacion", { version: datos.version, mayor_de_edad: true });
+    }
     return r.datos.credencial;
   };
   const manifiesto = (ficheros) => ({ ficheros: Object.entries(ficheros).map(([ruta, c]) => ({ ruta, bytes: Buffer.byteLength(c), sha256: sha(c) })) });
@@ -66,7 +73,8 @@ export async function entorno(vars = {}, { script = "src/index.js", ...mas } = {
   const objetos = async () => (await r2.list()).objects.length;
   const web = async (nombre, ruta = "/", opciones) => {
     const r = await pedir(nombre, ruta, opciones);
-    return { status: r.status, headers: r.headers, texto: await r.text() };
+    const entero = await r.text();
+    return { status: r.status, headers: r.headers, texto: entero.replace(PIE, ""), entero };
   };
   return { mf, db, r2, pedir, api, instalacion, manifiesto, publicar, formulario, panel, objetos, web, cerrar: () => mf.dispose() };
 }

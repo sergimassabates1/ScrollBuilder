@@ -6,7 +6,8 @@ export async function enviar(env, para, subject, text) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_CLAVE}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.REMITENTE, to: [para], subject, text }),
+      // Responder al correo es reclamar: llega al buzón, no al remitente.
+      body: JSON.stringify({ from: env.REMITENTE, to: [para], subject, text, ...(env.ABUSO_CORREO && { reply_to: env.ABUSO_CORREO }) }),
     });
     if (!r.ok) throw new Error(`Resend responde ${r.status}`);
   } else if (env.CORREO) await env.CORREO.send({ from: env.REMITENTE, to: para, subject, text });
