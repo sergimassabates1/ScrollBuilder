@@ -7,7 +7,7 @@ Concepto: `proyecto-nuevo-concepto.md`. Móvil primero; en escritorio, la misma 
 - **En 5 segundos:** entiende que solo tiene que contarlo; siente que es fácil.
 
 ## La entrada: barra sobre la caja de texto
-`.chip` con el punto de color de cada proyecto: los tres de uso más reciente, «Ver más» (el resto, «Sin proyecto» y
+`.chip` con el punto de color de cada proyecto: los tres con más tokens asignados, «Ver más» (el resto, «Sin proyecto» y
 añadir una carpeta) y «+». Una sola línea. El elegido siempre se ve. En una conversación empezada, tocar otro
 proyecto abre una nueva en él.
 

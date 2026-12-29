@@ -48,9 +48,11 @@ def test_cada_proyecto_ensena_lo_suyo_y_nada_se_pide_sin_mirar(
     assert r["errores"] == []
     # ni antes de abrir Ajustes ni con el panel fuera de la pantalla
     assert r["antesDeAbrir"] == 0 and r["debajo"] and r["sinVerlo"] == 0 and gh.llamadas
-    assert "no tiene un repositorio de GitHub" in r["sinRepo"]
+    # sin GitHub no falta nada: se comprueba en este ordenador
+    assert "En este ordenador".upper() in r["sinRepo"].upper()
+    assert "GitHub" not in r["sinRepo"].replace("Sin GitHub", "")
     for trozo in ("equipo-1", "corriendo", "estilo", "Falló", "Última terminada"):
         assert trozo in r["texto"]
     assert r["desborda"] <= 0
-    # solo lectura: nada que relance o cancele
-    assert set(r["botones"]) == {"Sin GitHub", "Mi web", "Actualizar"}
+    # de GitHub, solo lectura: nada que relance o cancele
+    assert set(r["botones"]) == {"Sin GitHub", "Mi web", "Actualizar", "Comprobar ahora"}
