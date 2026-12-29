@@ -68,7 +68,9 @@
       return el;
     };
     // Los colores del proyecto (su inicial y su punto) y la tinta que se lee encima.
-    const estiloProyecto = (scope) => { const k = P.colorProyecto(scope); return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`; };
+    // El color es el del proyecto (el mismo que en el resto de la app); sus tonos salen de él.
+    const colorDe = (scope) => P.colorProyecto(scope, E.c && E.c.colorScope ? E.c.colorScope(scope) : "");
+    const estiloProyecto = (scope) => { const k = colorDe(scope); return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`; };
     // Cada tipo de carta, en «Qué incluye»: un punto liso de su color.
     const sello = (tipo, px) => svg("svg", { viewBox: "0 0 48 48", width: String(px), height: String(px), class: "cj-sello", "aria-hidden": "true", focusable: "false", "data-tipo": tipo },
       svg("circle", { cx: "24", cy: "24", r: "20", fill: P.TIPOS[tipo].sello }));
@@ -293,7 +295,7 @@
       const posp = pospuestas();
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
-      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
+      const sig = JSON.stringify([E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
       const redactando = Math.max(0, Number(E.c.b.editor && E.c.b.editor.redactando) || 0);
       for (const V of E.vistas) {
@@ -455,7 +457,8 @@
       };
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
-    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}`;
+    // El nombre y el color del proyecto pueden llegar después que las cartas: cuando llegan, el post se rehace.
+    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
@@ -533,7 +536,7 @@
     const laminaDom = (v, partes) => (partes.length ? PZ.marco(partes, v.btnMas, "cj-lamina cj-post-detalle") : null);
     const tablaDom = (filas) => PZ.tabla(filas.map((f) => ({ ...f, v: ENL(f.v) })));
     // La foto de los objetivos (`c.metas`): la misma pieza en cualquier tarjeta que la traiga.
-    const metasDom = (c) => (c.metas ? PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => P.colorProyecto(id).a }) : null);
+    const metasDom = (c) => (c.metas ? PZ.metas(c.metas, { fecha: P.fechaCorta, color: (id) => colorDe(id).b }) : null);
     // Desplegar un post entero: el post y su lámina van a la vez.
     function abrirPost(v, abierto) {
       v.el.classList.toggle("abierto", abierto);
@@ -1726,6 +1729,7 @@
       E.c.repintar(); // el título y los chips de la Bandeja
       pintarVista();
       refrescarUndo();
+      avisarFuera("pendientes", enVuelo());
       p.timer = setTimeout(() => confirmar(p, false), DESHACER_MS);
     }
     function mostrarAviso(J, p, extra) {
@@ -1756,7 +1760,10 @@
         if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
         refrescarUndo();
         pintarVista();
+        for (const k of p.keys) sinRed.add(k);
+        avisarFuera("pendientes", enVuelo());
         BandejaExt.esperarEnvios(guardadas).then((r) => {
+          for (const k of p.keys) sinRed.delete(k);
           if (r.ok) { p.resultado = r.resp === undefined ? null : r.resp; p.enviada = true; return cerrar(p, alIrse); }
           return fallar(p, new Error(r.error || "el PC lo rechazó"));
         }).catch((e) => console.error("mazo: respuesta en cola", e));
@@ -1764,7 +1771,31 @@
       }
       await cerrar(p, alIrse);
     }
-    const soltarClaves = (p) => { for (const k of p.keys || [p.key]) E.ocultas.delete(k); };
+    // Lo contestado aquí que el servidor aún no sabe (espera sus segundos de «Deshacer»): `{ clave: "resuelta" | "tarde" }`, solo de
+    // las cartas a las que no les queda nada por contestar. Lo usa «Proyectos» para no decir que sigue esperando.
+    // Lo guardado en la cola sin conexión no cuenta como contestado: el PC no lo tiene y sigue esperando.
+    const sinRed = new Set();
+    function enVuelo() {
+      const out = {};
+      if (!E.ocultas.size || !hayDatos()) return out;
+      const vivas = new Set(repartir().map((c) => enteraDe(c).key));
+      for (const k of E.ocultas) { const clave = k.replace(/~\d+$/, ""); if (!vivas.has(clave)) out[clave] = "resuelta"; }
+      // Y lo que se está enviando, si la cola ya sabe que no llega al PC (`confirmar` tarda en darlo por guardado).
+      const cortadas = BandejaExt.sinSalir && BandejaExt.sinSalir() ? E.pend.filter((p) => p.hecho && !p.enviada).flatMap((p) => p.keys) : [];
+      for (const k of [...sinRed, ...cortadas]) delete out[k.replace(/~\d+$/, "")];
+      for (const p of E.pend) if (p.accion === "mas-tarde") for (const k of p.keys) if (out[k]) out[k] = "tarde";
+      return out;
+    }
+    const avisarFuera = (que, detail) => window.dispatchEvent(new CustomEvent(`sb:feed-${que}`, { detail }));
+    window.addEventListener("sb-cola", () => { if (E.ocultas.size) avisarFuera("pendientes", enVuelo()); });
+    // Justo antes de soltar lo que ya llegó al servidor: quien lo oculta lo sigue haciendo hasta leerlo de nuevo.
+    function avisarEnviada(claves, modo) {
+      const antes = enVuelo();
+      const out = {};
+      for (const k of claves) { const clave = k.replace(/~\d+$/, ""); if (antes[clave]) out[clave] = modo || antes[clave]; }
+      avisarFuera("enviada", out);
+    }
+    const soltarClaves = (p) => { for (const k of p.keys || [p.key]) { E.ocultas.delete(k); sinRed.delete(k); } avisarFuera("pendientes", enVuelo()); };
     async function fallar(p, e) {
       soltarClaves(p);
       E.pend = E.pend.filter((x) => x !== p);
@@ -1791,6 +1822,7 @@
       liberar(p);
       refrescarUndo();
       await E.c.recargar();
+      avisarEnviada(p.keys, p.accion === "mas-tarde" ? "tarde" : "resuelta");
       soltarClaves(p);
       if (E.juego && E.juego.pend === p) ocultarAviso(E.juego);
       if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
@@ -2117,7 +2149,8 @@
       avisoBreve(J, (o && o.texto) || "Respondida");
       pintarCarta(true);
       E.voz = null; // la recarga de `despues` tiene que poder pintar; la carta sigue fuera porque está en `ocultas`
-      try { if (o && o.despues) await o.despues(); } finally { E.ocultas.delete(entera); pintarVista(); }
+      avisarFuera("pendientes", enVuelo());
+      try { if (o && o.despues) await o.despues(); } finally { avisarEnviada([entera]); E.ocultas.delete(entera); avisarFuera("pendientes", enVuelo()); pintarVista(); }
       return true;
     }
 

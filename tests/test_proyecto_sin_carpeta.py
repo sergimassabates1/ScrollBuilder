@@ -110,3 +110,22 @@ def test_con_los_proyectos_en_una_sola_linea(casa: Path) -> None:  # noqa: F811
     assert r.status_code == 200, r.text
     scopes = cargar_config(equipo.ruta).scopes
     assert {i: s.repo.name for i, s in scopes.items()} == {"vieja": "vieja", "club": "lecturas"}
+
+
+def test_tiene_el_mismo_color_en_el_tablero_que_en_el_selector(equipo: Equipo) -> None:
+    """Si falla, un proyecto sin color propio sale de un color en el Feed y el Chat y en gris en el
+    tablero, antes y después de ponerle carpeta."""
+
+    def colores() -> tuple[str, str, str]:
+        entero = equipo.web.get("/api/datos").json()["scopes"]
+        uno = equipo.web.get("/api/datos?docs=scopes/club").json()["scopes"]
+        tablero = {d["id"]: d["data"].get("color") for d in entero}
+        return selector(equipo)["club"]["color"], tablero["club"], uno[0]["data"].get("color")
+
+    antes = colores()
+    assert antes[0] and len(set(antes)) == 1
+    assert poner(equipo).status_code == 200
+    despues = colores()
+    assert despues[0] and len(set(despues)) == 1
+    doc = equipo.store.get("scopes", "club")
+    assert doc is not None and "color" not in doc["data"]  # leer no escribe en la ficha

@@ -514,7 +514,8 @@
   }
   const SIN_PROYECTO = "Sin proyecto"; // una conversación con `scope` vacío: Claude sin plugin ni ficheros
   const nombreScope = (id) => !id ? SIN_PROYECTO : (S.scopes.find((s) => s.id === id) || {}).name || (window.SBT ? SBT.scopeName(id) : id);
-  const colorScope = (id) => (id && window.SBT ? SBT.scopeColor(id) : "");
+  // El color lo da el servidor con la lista de proyectos (llega en la primera carga); el tablero, para los que no están en ella.
+  const colorScope = (id) => !id ? "" : (S.scopes.find((s) => s.id === id) || {}).color || (window.SBT ? SBT.scopeColor(id) : "");
   const repintarTablero = () => { if (window.SBT) SBT.render(); };
 
   // --- login y arranque ------------------------------------------------------------
@@ -663,7 +664,20 @@
   }
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
-  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra(); }
+  async function cargarScopes() {
+    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
+    const antes = firma();
+    S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
+    if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
+  }
+  // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
+  function avisarVistas() {
+    for (const [id, d] of EXT.registro) {
+      if (typeof d.alBandeja !== "function") continue;
+      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
+    }
+  }
 
   // Un proyecto que solo está en el tablero sale en el selector, pero no puede conversar hasta que se le pone carpeta.
   const conCarpeta = () => S.scopes.filter((s) => !s.sinCarpeta);
@@ -841,8 +855,8 @@
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
     // Y si cambia lo asignado (el reparto o un límite), el orden también.
     if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
-      const orden = () => S.scopes.map((s) => s.id).join("|"), antes = orden();
-      // El tablero y el Feed se pintaron con el orden de antes: si es otro, se rehacen.
+      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color])), antes = orden();
+      // El tablero y el Feed se pintaron con el orden, los nombres y los colores de antes: si son otros, se rehacen.
       cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
     }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
@@ -877,11 +891,7 @@
       else pintarBandeja();
     }
     avisarNuevas();
-    // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
-    for (const [id, d] of EXT.registro) {
-      if (typeof d.alBandeja !== "function") continue;
-      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
-    }
+    avisarVistas();
     ponerTitulo(); // con el Feed ya al día
     return firmaTablero() !== antes;
   }
@@ -3914,6 +3924,8 @@
   }
   const olvidarPendiente = (ids) => Promise.all(ids.map((id) => cola.descartar(id)));
   const enCola = () => (cola ? cola.lista().filter((i) => i.estado !== "fallido").map((i) => i.id) : []);
+  // ¿Hay algo que ya se intentó enviar y el PC no tiene? (sin red, o el PC no contesta).
+  const sinSalir = () => !!cola && cola.lista().some((i) => i.estado !== "fallido" && i.intentos > 0);
 
   // El navegador rechaza con `keepalive` un cuerpo de más de 64 KB: solo va en el primer intento, el que puede pillar la página cerrándose.
   const keepalive = (it) => !!it.seguir && !it.intentos;
@@ -5781,7 +5793,7 @@
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), h, poner, hace, colorCss, aviso, punto, avisoBreve,
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
-    enCola, esperarEnvios,
+    enCola, esperarEnvios, sinSalir,
     nombreScope, colorScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,

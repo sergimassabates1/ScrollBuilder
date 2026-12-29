@@ -50,6 +50,7 @@ from bandeja import (
     brevedad_web,
     cancelar_web,
     ci_web,
+    circulo,
     codex,
     comprobar_web,
     dictado_log,
@@ -794,6 +795,7 @@ def crear_app(
     def _scopes() -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         foto = store.foto()  # la misma lectura para todos los proyectos
+        color = circulo.colores(cfg.scopes, {d["id"]: d["data"] for d in foto.list("scopes")})
         for sid, s in cfg.scopes.items():
             items = bandeja.items(foto, sid, _ahora(), ficha_visual, registro_)
             pendientes = (
@@ -812,12 +814,20 @@ def crear_app(
                 modelo = lista[0]
             else:
                 modelo = modelos.modelo_de_tipo(store, "conversacion", sid)
-            out.append({"id": sid, "name": s.name, "pendientes": pendientes, "modelo": modelo})
+            out.append(
+                {
+                    "id": sid,
+                    "name": s.name,
+                    "color": color[sid],
+                    "pendientes": pendientes,
+                    "modelo": modelo,
+                }
+            )
         # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
         # elegirlos.
         for sid, nombre in sin_carpeta(store, cfg).items():
             suyo = {"pendientes": 0, "modelo": "", "sinCarpeta": True}
-            out.append({"id": sid, "name": nombre, **suyo})
+            out.append({"id": sid, "name": nombre, "color": color.get(sid), **suyo})
         for fila in out:
             if fila["id"] not in altas:
                 altas[fila["id"]] = store.alta_de("scopes", fila["id"])
@@ -976,6 +986,17 @@ def crear_app(
         ]
         return JSONResponse(docs)
 
+    def con_color(foto: Store, docs: list[Any]) -> list[Any]:
+        """Un proyecto sin color propio sale en el tablero con el mismo que en el resto."""
+        fichas = {d["id"]: d["data"] for d in foto.list("scopes")}
+        color = circulo.colores(cfg.scopes, fichas)
+        return [
+            d
+            if d["data"].get("color") or d["id"] not in color
+            else {**d, "data": {**d["data"], "color": color[d["id"]]}}
+            for d in docs
+        ]
+
     @protegido(escribe=False)
     async def datos(request: Request) -> Response:
         """El tablero entero (solo lectura), o solo `?docs=coll/id,…` para refrescar lo cambiado."""
@@ -986,6 +1007,7 @@ def crear_app(
             def tablero() -> Response:
                 foto = store.foto()
                 body: dict[str, Any] = {c: foto.list(c) for c in COLECCIONES_TABLERO}
+                body["scopes"] = con_color(foto, body["scopes"])
                 body["seq"] = seq
                 return JSONResponse(body)
 
@@ -1003,6 +1025,8 @@ def crear_app(
                 borrados.append(ref)
             else:
                 out[coll].append(doc)
+        if out.get("scopes"):
+            out["scopes"] = con_color(store, out["scopes"])
         out["borrados"] = borrados
         out["seq"] = seq
         return JSONResponse(out)

@@ -5,7 +5,7 @@
 (function () {
 const { api, h, poner, avisoBreve } = BandejaExt;
 const ancho = window.matchMedia("(min-width: 1000px)"); // donde cabe la columna sin estrechar el Feed
-const P = { datos: null, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
+const P = { real: null, datos: null, enviadas: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
 const TRAMOS = 12; // con más pasos, una barra continua: los tramos se quedarían sin ancho
 const raiz = h("section", { class: "pr", "aria-label": "Proyectos" });
 const lado = h("aside", { class: "pr-lado", "aria-label": "Tus proyectos" });
@@ -19,20 +19,57 @@ const fecha = (due) => {
   const hoy = new Date().getFullYear();
   return new Date(y, m - 1, d).toLocaleDateString("es-ES", y === hoy || y === hoy + 1 ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
 };
+// Sin logo propio: el mismo color y la misma tinta que en el Feed (`cartas-puro.js`).
+function colores(id) {
+  const Z = window.SBC_PURO, propio = BandejaExt.colorScope(id);
+  if (!Z) return propio ? `--sc:${propio}` : "";
+  const fondo = Z.colorProyecto(id, propio).b;
+  return `--sc:${fondo};color:${Z.tintaSobre(fondo)}`;
+}
 // El logo del proyecto, si nació con uno (siempre como imagen); si no, su inicial sobre su color.
-const sello = (p) => /^\/api\/bienvenida\/logo\//.test(p.logo || "") ? h("img", { class: "pr-sello", src: p.logo, alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: `--sc:${BandejaExt.colorScope(p.id)}`, "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+const sello = (p) => /^\/api\/bienvenida\/logo\//.test(p.logo || "") ? h("img", { class: "pr-sello", src: p.logo, alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 
+// Lo contestado en esta pestaña, aún sin enviar o recién enviado y sin releer, no se enseña como pendiente.
+function contestada(clave) {
+  return P.aqui[clave] || P.enviadas.get(clave);
+}
+function sinLoContestado(r) {
+  const proyectos = r.proyectos.map((p) => {
+    const esperan = p.esperan.flatMap((e) => {
+      const m = contestada(e.clave);
+      return !m ? [e] : m === "tarde" ? [{ ...e, tarde: true, donde: e.sesion ? "chat" : /*id*/"tarea" }] : [];
+    });
+    // La lista viene recortada: cuenta el total, no solo las que se ven.
+    const quedan = p.esperanN - (p.esperan.length - esperan.length);
+    return { ...p, esperan, quedan, estado: p.esperanN && !quedan ? p.estadoSin : p.estado };
+  });
+  return { ...r, proyectos, hayParados: proyectos.some((p) => p.estado === "parado") };
+}
+function poneAlDia() {
+  if (!P.real) return;
+  const habia = !!(P.datos && P.datos.hayParados);
+  P.datos = sinLoContestado(P.real);
+  if (habia !== P.datos.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+}
 function cargar() {
   if (P.pide) { P.otra = true; return P.pide; }
+  const enviadas = [...P.enviadas.keys()]; // lo que esta lectura ya trae
   P.pide = api("/api/proyectos-estado")
     .then((r) => {
-      const habia = !!(P.datos && P.datos.hayParados);
-      P.datos = r; P.error = false;
-      if (habia !== !!r.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+      for (const k of enviadas) P.enviadas.delete(k);
+      P.real = r; P.error = false;
+      poneAlDia();
     })
-    .catch((e) => { if (!e || e.status !== 401) P.error = true; })
+    .catch((e) => {
+      if (e && e.status === 401) return;
+      P.error = true;
+      P.enviadas.clear(); // sin lectura que lo confirme, nada se da por enviado: manda lo último que dijo el servidor
+      poneAlDia();
+      clearTimeout(P.reintento);
+      P.reintento = setTimeout(cargar, 5000);
+    })
     .finally(() => { P.pide = null; pintar(); if (P.otra) { P.otra = false; cargar(); } });
   return P.pide;
 }
@@ -128,8 +165,8 @@ async function guardar(p) {
 // La línea de abajo: lo que se está haciendo; si no, lo que lo para; si no, lo último terminado; si no, nada.
 function linea(p) {
   if (p.ahora) return h("p", { class: "pr-ahora" }, h("span", {}, "Ahora:"), " ", p.ahora);
-  if (p.esperan.length) {
-    const tarde = !p.esperan.some((e) => !e.tarde);
+  if (p.quedan) {
+    const tarde = p.quedan === p.esperan.length && !p.esperan.some((e) => !e.tarde);
     return h("p", { class: "pr-ahora parado" }, tarde ? "Lo dejaste para más tarde" : p.estado === "parado" ? "Parado hasta que contestes" : "Espera tu respuesta");
   }
   return p.ultimo ? h("p", { class: "pr-ahora" }, h("span", {}, "Lo último:"), " ", p.ultimo) : null;
@@ -267,6 +304,19 @@ new MutationObserver(() => {
   requestAnimationFrame(mirarFeed);
 }).observe(document.body, { childList: true, subtree: true });
 
+/* ---------- Lo que se contesta en el Feed de esta pestaña, al momento (las demás esperan a que salga) ---------- */
+window.addEventListener("sb:feed-pendientes", (ev) => {
+  P.aqui = ev.detail;
+  poneAlDia();
+  pintar();
+});
+// Deja de enseñarse hasta la próxima lectura, que ya es la del servidor.
+window.addEventListener("sb:feed-enviada", (ev) => {
+  for (const [k, m] of Object.entries(ev.detail)) P.enviadas.set(k, m);
+  cargar();
+});
+window.addEventListener("online", () => { if (P.error) cargar(); });
+
 // También sin nada a la vista, más despacio: la barra avisa de que hay un proyecto parado.
 const interesa = () => raiz.isConnected || (ancho.matches && !!elFeed());
 let espera = 0;
@@ -282,6 +332,12 @@ BandejaExt.vista(/*id*/"proyectos", {
     cargar();
   },
   montada() { return raiz.isConnected; },
+  // Los colores pueden llegar después que los proyectos: con ellos, los logos se repintan.
+  alBandeja() {
+    if (!P.datos) return;
+    const firma = P.datos.proyectos.map((p) => colores(p.id)).join();
+    if (firma !== P.colores) { P.colores = firma; pintar(); }
+  },
   insignia() { return P.datos && P.datos.hayParados ? { punto: true, titulo: "Hay un proyecto parado" } : null; },
   cambios(lista) {
     if (lista.some(([c]) => c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();
