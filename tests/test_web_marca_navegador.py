@@ -24,7 +24,7 @@ from bandeja.store import Store
 
 pytestmark = requiere_playwright
 
-PROPUESTOS = ("Abrir una lista de espera para las primeras revisiones", "Elegir las tres bicis")
+PROPUESTOS = ("Abrir una lista de espera para las primeras revisiones", "Elegir las primeras bicis")
 
 
 class Pintor(RunnerFalso):
