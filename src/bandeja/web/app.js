@@ -5638,6 +5638,8 @@
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
+    // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
+    proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),
     nombreScope, hayVista: (id) => EXT.registro.has(id), // bienvenida.js: sus posts del Feed
     tareasDeClaude: () => !!S.tareasDeClaude, // tablero.js: «Que la haga Claude» y el nombre del responsable
     // La vista que recoge a una antigua (o la misma si no hay alias) y si hubo cambio.

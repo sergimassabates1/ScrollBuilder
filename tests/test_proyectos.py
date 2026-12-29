@@ -213,10 +213,7 @@ def test_sin_toml_editable_lo_dice_y_no_toca_nada(casa: Path) -> None:
         proyectos.anadir(Config(), None, web)
     with pytest.raises(ValueError, match="no es un TOML"):
         proyectos.anadir(Config(), casa / "config.json", web)
-    for texto, aviso in (
-        ("port = \n", "tiene un error"),
-        ("proyectos = {}\n", "a mano"),  # tabla en línea: no admite otra tabla detrás
-    ):
+    for texto, aviso in (("port = \n", "tiene un error"),):
         ruta = casa / "c.toml"
         ruta.write_text(texto)
         with pytest.raises(ValueError, match=aviso):

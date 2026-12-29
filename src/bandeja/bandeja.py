@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
-from bandeja import i18n, piezas, recordatorios
+from bandeja import i18n, piezas, proyectos, recordatorios
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.automaticas import PREGUNTA as PREGUNTA_DE_TOPE
 from bandeja.bloqueo_pc import es_bloqueo
@@ -989,7 +989,7 @@ def items(
         if c["bloqueoPc"]:  # una imagen con su propia carta, o ya juzgada, no se repite en esta
             c["visuales"] = [v for v in c["visuales"] if v["id"] not in vistas]
     imagenes = [v for v in por_juzgar if del_mazo(v, "imagen", v["titulo"] or v["title"])]
-    out = {
+    out: dict[str, Any] = {
         "preguntas": sorted(preguntas, key=lambda i: i["since"]),  # la más antigua, primero
         "preguntas_chat": chat,
         "visuales_por_juzgar": imagenes,
@@ -999,6 +999,15 @@ def items(
         "acciones_tuyas": sorted(acciones, key=lambda i: i["id"]),
         "pospuestas": sorted(pospuestas, key=lambda i: i["id"]),
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
+    }
+    # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
+    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
+    if fuera := {sid for sid, f in fichas.items() if f.get("fuera") and "quitado" in f}:
+        for clave, lista in out.items():
+            if isinstance(lista, list):
+                out[clave] = [i for i in lista if i.get("scope") not in fuera]
+    out = {
+        **out,
         **(registro.items_bandeja(store, scope, ahora) if registro and propios else {}),
     }
     return registro.editar_bandeja(store, out, ahora) if registro else out
@@ -1050,6 +1059,9 @@ async def _contestar(
         raise ValueError(i18n.t("{0} no tiene pregunta").format(task_id))
     if t.get("status") != "blocked-question" or q.get("answer"):
         raise ValueError(i18n.t("{0} no tiene una pregunta abierta").format(task_id))
+    cfg = getattr(runner, "cfg", None)  # antes de escribir: si no, quedaría en marcha sin nadie
+    if cfg is not None and cfg.quitado(t.get("scope")):
+        raise ValueError(i18n.t(proyectos.QUITADO))
     # La sesión se resuelve ANTES de escribir: si falla (scope desconocido), la pregunta sigue ahí.
     sid = _sesion_de(store, task_id)
     if sid is None:

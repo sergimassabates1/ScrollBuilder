@@ -1764,6 +1764,9 @@ class Runner:
         sesion_doc = self.store.get("sessions", session_id)
         if sesion_doc is None:
             raise KeyError(i18n.t("sesión desconocida: {0}").format(session_id))
+        if self.cfg.quitado(sesion_doc["data"].get("scope")):
+            # Sin su config iría con los permisos de git de todos, y puede que los suyos sean menos.
+            raise ValueError(i18n.t(proyectos.QUITADO))
         tipo = modelos.tipo_de_run(sesion_doc["data"], prompt)  # Se mide por tipo
         # El enlace ejecución → tarea es un dato, no algo que haya que deducir del texto
         tarea = sesion_doc["data"].get("task") or sesion_doc["data"].get("review")
@@ -2169,6 +2172,11 @@ class Runner:
         if motivo := self.registro.frena_run(self.store, s):
             pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
             self._cerrar(session_id, rid, None, motivo, pasos, 0.0)
+            return
+        # Se quitó con el mensaje ya aceptado, o se reinició con él en la cola.
+        if self.cfg.quitado(s.get("scope")):
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(proyectos.QUITADO), pasos, 0.0)
             return
         modelo = self._modelo_del_run(session_id, rid, s)
         # El esfuerzo va por modelo: si contesta otro (se agotó, cambió Ajustes), va con el suyo.
