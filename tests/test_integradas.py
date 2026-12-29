@@ -225,3 +225,12 @@ def test_lo_que_paro_la_persona_no_se_entrega(cfg: Config, store: Store) -> None
     _tarea(store)
     _run(store, "stopped")
     assert integradas.pasada(cfg, store, AHORA) == []
+
+
+def test_una_parada_antigua_no_anula_la_entrega(cfg: Config, store: Store) -> None:
+    _tarea(store)
+    _run(store, "done")
+    store.set("sessions", "s0", {"scope": "demo", "task": "T-1"}, None)
+    vieja = {"session": "s0", "status": "stopped", "createdAt": "2026-11-20T09:00:00Z"}
+    store.set("runs", "r0", vieja, None)
+    assert integradas.pasada(cfg, store, AHORA) == ["T-1"]

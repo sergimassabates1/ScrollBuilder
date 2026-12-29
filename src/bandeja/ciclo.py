@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -334,6 +334,13 @@ def sesion_cortada(run: Mapping[str, Any], ahora: datetime, arranque: datetime) 
         return False
     fin = fecha(run.get("endedAt"))
     return fin is not None and ahora - max(fin, arranque) >= GRACIA_HUERFANA
+
+
+def parada_al_final(runs: Iterable[Mapping[str, Any]]) -> bool:
+    """Lo último que corrió en la tarea, en cualquiera de sus conversaciones, lo paró la persona.
+    Una parada anterior a algo que se retomó ya no cuenta."""
+    ultimo = max(runs, key=lambda r: str(r.get("createdAt") or ""), default=None)
+    return ultimo is not None and la_paro(ultimo)
 
 
 def devolver_sin_entrega(

@@ -102,7 +102,7 @@ def _quieta(
         return False
     ids = pres.ids(propia)
     runs = store.list_in("runs", "session", ids, sin=("steps",)) if ids else []
-    if any(ciclo.la_paro(r) for r in ciclo.ultimos_runs(store, ids).values()):
+    if ciclo.parada_al_final(r["data"] for r in runs):
         return False
     marcas = [instante_o_none(r["data"].get("endedAt")) for r in runs]
     lane = task.get("lane")

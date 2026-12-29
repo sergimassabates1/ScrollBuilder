@@ -2344,7 +2344,9 @@ class _Pasada:
         nota = self.reglas.textos.nota
         if lane.get("entregada"):
             return
-        parada = any(ciclo.la_paro(foto.ultimo(s)) for s in foto.de_tarea.get(tid, []))
+        suyas = [*foto.de_tarea.get(tid, [])]
+        suyas += [str(x) for k in ("session", "bandejaSession") if (x := lane.get(k))]
+        parada = ciclo.parada_al_final(r["data"] for s in suyas for r in foto.runs.get(s, []))
         if por_revisar(task) and not parada:  # ya fusionado: lo entrega `integradas`
             return
         if not (foto.lanzada(tid) or lane.get("note") == nota):
