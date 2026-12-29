@@ -30,7 +30,8 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             "texto": "Cambia lo que paga cada cliente y no se puede deshacer sin avisarles.",
         },
         "desbloquea": "La página de precios",
-        "si_no": "Se queda como está.",
+        # largo a propósito: la lámina no cabe entera y hay algo que desplegar
+        "si_no": "Se queda como está, con el precio de siempre y sin avisar a nadie. " * 4,
     }
     tres = [
         {"label": "Subirlo ahora (Recomendada)", "description": "Más margen desde enero."},

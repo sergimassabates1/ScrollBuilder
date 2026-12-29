@@ -152,6 +152,7 @@
         V.feed,
         V.btnFuera,
         propia ? E.feed.aviso : null);
+      if (propia) centrarConLaColumna(V);
       E.vistas.push(V);
       if (caja) caja.append(V.raiz);
       refrescarUndo();
@@ -429,6 +430,19 @@
     // quién (proyecto, hace cuánto), el texto recortado con «Ver más», el medio grande con el título encima, las respuestas y las
     // acciones. Contesta con la misma lógica que la carta abierta (`respuestasDom`, `decidir`, `accionDe`): mismos endpoints, mismo
     // «Deshacer». `F` hace de «juego» sin pantalla propia: guarda las respuestas a medio dar y el aviso de abajo.
+    // En el ordenador, las hojas y el aviso (fijos a la pantalla) se centran con la columna de publicaciones: se mide dónde
+    // está, así da igual lo que ocupen la barra lateral o lo que otra extensión ponga al lado del Feed. Cambia el ancho de la
+    // vista (ventana, barra, relleno de un panel) y se vuelve a medir.
+    function centrarConLaColumna(V) {
+      if (!window.ResizeObserver) return;
+      new ResizeObserver(() => {
+        const r = V.feed.getBoundingClientRect();
+        if (!r.width) return;
+        V.raiz.style.setProperty("--cj-col-izq", `${r.left}px`);
+        V.raiz.style.setProperty("--cj-col-der", `${document.documentElement.clientWidth - r.right}px`);
+      }).observe(V.raiz);
+    }
+
     function nuevoFeed() {
       return {
         scope: "feed", cartas: [], i: 0, sel: new Map(), cerrada: false, ocupada: false, hoja: null, hojaDe: null, vista: null, voz: null, vozHecha: null, pend: null,
@@ -442,7 +456,7 @@
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
-    function portadasDom(c, medios) {
+    function portadasDom(c, medios, pareja) { // `pareja`: una por opción, lado a lado sobre su botón
       const caja = h("div", { class: "cj-portadas" });
       const figs = medios.map((m) => {
         const ruta = `/api/visuales/${m.id}`;
@@ -468,11 +482,12 @@
           fig.append(marco);
         }
         const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
-        if (m.opcion) fig.append(h("div", { class: "cj-portada-origen" }, h("span", { class: "vis-sello" }, m.opcion))); // de qué opción es
+        if (m.opcion && !pareja) fig.append(h("div", { class: "cj-portada-origen" }, h("span", { class: "vis-sello" }, m.opcion))); // de qué opción es
         else if (sl) fig.append(h("div", { class: "cj-portada-origen" }, sl));
         return fig;
       });
-      if (figs.length < 2 || !window.SBC) { caja.dataset.n = String(figs.length); caja.append(...figs); return caja; }
+      if (pareja) caja.classList.add("parejas");
+      if (pareja || figs.length < 2 || !window.SBC) { caja.dataset.n = String(figs.length); caja.append(...figs); return caja; }
       const carr = window.SBC.carrusel({ nombre: "Imágenes", diapositivas: figs, numeros: true, asoma: true, sinFichas: true });
       carr.el.classList.add("cj-portadas", "varias");
       carr.el.classList.toggle("opciones", !!medios[0].opcion);
@@ -522,6 +537,8 @@
       const pasos = c.pasos || [];
       const multiPaso = pasos.length > 1 || pasos.some((p) => p.multi);
       const medios = P.mediosDePost(c);
+      // Dos opciones en columnas, cada una con su imagen: lado a lado, cada una sobre la suya. Con más, o con etiquetas largas, el carrusel.
+      const parejas = P.enDosColumnas(c) && medios.length === 2 && medios.every((m) => m.opcion);
       const proyecto = c.scope === "*" ? "Para todos" : E.c.nombreScope(c.scope);
       // el título es la decisión; el nombre de la cosa («Envío de prueba») baja a la línea de arriba, para reconocerla
       const { titulo: decision, nombre } = P.tituloDePost(c);
@@ -550,7 +567,7 @@
       v.btnMas = btnMas;
       const lamina = laminaDom(v, detalle); // su «Ver más» va dentro de lo que despliega
       const metas = metasDom(c);
-      const portadas = medios.length ? portadasDom(c, medios) : null;
+      const portadas = medios.length ? portadasDom(c, medios, parejas) : null;
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
@@ -594,7 +611,11 @@
       btnMal.addEventListener("click", enPost(() => { if (GANCHOS.malPlanteada && !F.hoja && !F.ocupada) GANCHOS.malPlanteada(ctx, F, enteraDe(c)); }));
       btnDescartar.addEventListener("click", enPost(() => descartar(F, c)));
       menuPost(cab, conv, btnTarde, noImporta, decide, btnReglaDe(F, v, c), btnMal, btnDescartar);
-      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, comentar, vivo);
+      // Las respuestas con símbolo comparten fila al pie con comentar y «abrir en vivo». Sin símbolos (una pregunta, un Sí / No) esos
+      // dos van arriba, junto al «⋯», y la publicación no gasta una fila más.
+      const arriba = !resp.classList.contains("simbolos");
+      if (arriba) cab.querySelector(".cj-post-der").append(...[comentar, vivo].filter(Boolean));
+      const pie = h("footer", { class: "cj-post-pie" }, resp.classList.contains("simbolos") ? resp : null, arriba ? null : comentar, arriba ? null : vivo);
       const manual = manualDom(c); // «Copiar todo» va en la línea de los enlaces
       const enlaces = h("div", { class: "cj-post-enlaces" }, lamina ? null : btnMas, manual && manual.querySelector(".pasos-pc-todo"));
       // una imagen que solo acompaña a la decisión va en pequeño; la que hay que juzgar (demo, resultado, opciones con imagen), a lo ancho
