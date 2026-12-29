@@ -16,6 +16,9 @@
 .bv-cuerpo{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:var(--e3);padding:var(--e2) var(--e4);text-align:center}
 .bv-cuerpo>*{flex:none;width:100%;max-width:560px}
 .bv-cuerpo>h1{max-width:760px}
+/* Con un nombre suelto, el aviso y «Crear» piden sitio: lo de apoyo se aparta para que nada se corte. */
+.bv-cuerpo:has(.bv-suelto) :is(.bv-sub,.bv-cuantos,.bv-busca:placeholder-shown){display:none}
+.bv-cuerpo:has(.bv-suelto){padding-top:0;padding-bottom:0}
 .bv-pie{flex:none;display:flex;flex-direction:column;align-items:center;gap:var(--e2);padding:var(--e4) var(--e4) 0;text-align:center}
 
 .bv-sub{font-size:var(--letra-3);color:var(--muted);text-wrap:balance}

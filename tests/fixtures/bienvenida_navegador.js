@@ -459,6 +459,8 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     await p.locator(".bv-error").waitFor();
     const visto = async () => [await aLaVista(".bv-error"), await aLaVista('[data-f="crear-suelto"]')];
     const conBoton = await visto();
+    // Nada se corta bajo la cabecera: el título entero y sin desplazar.
+    out.sueltoCabe = [await sobra(), await aLaVista(".bv h1")];
     await foto(`${idioma}-nombre-suelto`);
     // Con Intro, desde arriba, igual.
     await p.locator(".bv-cuerpo").evaluate((n) => { n.scrollTop = 0; });

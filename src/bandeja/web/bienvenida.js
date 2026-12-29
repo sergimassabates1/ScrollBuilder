@@ -700,7 +700,7 @@
     caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
     const suelto = nombreSuelto();
-    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
+    const d = h("details", { class: suelto ? /*id*/"bv-otra bv-suelto" : "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
       h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
         error(suelto ? /*tr*/`«${suelto}» es solo un nombre. Elige tu carpeta en la lista o créala.` : V.errorRuta)));
     d.addEventListener("toggle", () => {

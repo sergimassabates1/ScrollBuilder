@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Los avisos ya no salen como fallidos tras un corte corto.** Si al abrir Scroll Builder la conexión fallaba unos segundos, Ajustes decía «No se han podido activar aquí» hasta recargar. Ahora se reintenta solo al volver la conexión.
 
 - **La llamada en el móvil ya no se corta sola ni se queda callada.** Sin cascos, la IA oía su propia voz por el altavoz y se interrumpía a media palabra. Ahora la llamada lo comprueba al empezar: si se oye a sí misma, cierra el micro mientras habla (para interrumpir, «Hablar»); con cascos, el micro se queda abierto como antes, tras un segundo y medio. Y si una consulta tarda más de 6 segundos, te lo dice y te da la respuesta cuando llega.
