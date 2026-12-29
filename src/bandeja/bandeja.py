@@ -980,8 +980,11 @@ def ensenado_por_juzgar(
         for r, d in cadena:
             suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
             for f in fichas_de_run(r, d):
+                # Copias antiguas solo las hay de `imaginar`: con `opcion_de` es otra decisión, que
+                # puede volver a enseñar la de antes junto a una nueva
+                de_antes = huellas and not f.get("opcion_de")
                 if f.get("grupo") and (
-                    f["id"] in opciones or (huellas and _huella(f["id"], ficha_de) in huellas)
+                    f["id"] in opciones or (de_antes and _huella(f["id"], ficha_de) in huellas)
                 ):
                     en_preguntas.add(f["grupo"])
                 if suelto or f.get("grupo"):

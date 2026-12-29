@@ -623,6 +623,27 @@ def test_las_opciones_de_una_pregunta_no_vuelven_como_eleccion(
     assert b["visuales_por_juzgar"] == []
 
 
+def test_la_de_antes_junto_a_una_nueva_es_otra_eleccion(store: Store) -> None:
+    at = "2026-11-30T09:00:00Z"
+    q = _q()
+    q[0]["options"] = [{"label": x, "imagen": x * 32} for x in "ab"]
+    fin = {"session": "s1", "status": "done", "endedAt": at}
+    store.set("runs", "r1", {**fin, "steps": [{"id": "t1", "pregunta": q}]}, None)
+    pasos = [_img("e", "generada"), _img("f", "generada")]
+    for p, nombre in zip(pasos, ("La de antes", "En verde"), strict=True):
+        p["visual"].update(opcion_de="¿Cuál se queda?", titulo=nombre)
+    store.set("runs", "r2", {**fin, "steps": pasos, "tras": "r1", "respondeA": "t1"}, None)
+    ultimo = {"id": "r2", "status": "done", "endedAt": at}
+    store.set("sessions", "s1", {"scope": "proy-a", "title": "Charla", "lastRun": ultimo}, None)
+    tamanos = {"a": 101, "b": 102, "e": 101, "f": 103}  # «e» es otra copia de «a»
+
+    def ficha_de(vid: str) -> dict[str, Any]:
+        return {"id": vid, "origen": "generada", "tamano": tamanos[vid[0]]}
+
+    (c,) = bandeja.items(store, None, AHORA, ficha_de)["preguntas_chat"]
+    assert [o["label"] for o in c["questions"][0]["options"]] == ["La de antes", "En verde"]
+
+
 def test_contestada_con_el_turno_en_marcha_no_vuelve_a_salir(store: Store) -> None:
     """La respuesta está en cola y el último turno de la conversación sigue siendo el que enseñó."""
     ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": [_tanda("Logo", *"abcd")]}
