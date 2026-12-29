@@ -63,6 +63,33 @@ def test_solo_se_instala_la_etiqueta_que_firmo_quien_debe(tmp_path: Path) -> Non
         actualizador.verificar_firma(repo, "v1.0.0", firmantes)
 
 
+@pytest.mark.parametrize("tipo", ["PGP SIGNATURE", "SIGNED MESSAGE"])
+def test_una_firma_que_no_es_ssh_no_vale(tmp_path: Path, tipo: str) -> None:
+    repo = tmp_path / "origen"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "commit", "-qm", "uno", "--allow-empty")
+    firmantes = tmp_path / "firmantes"
+    firmantes.write_text(f'release namespaces="git" {_clave(tmp_path / "buena")}\n')
+    # El verificador de la persona, que daría por buena una clave ajena de su llavero.
+    confiado = tmp_path / "gpg"
+    confiado.write_text(
+        "#!/bin/sh\ncat > /dev/null\n"
+        "printf '[GNUPG:] NEWSIG\\n[GNUPG:] GOODSIG 0 x\\n[GNUPG:] TRUST_ULTIMATE 0\\n'\n"
+    )
+    confiado.chmod(0o755)
+    casa = tmp_path / "casa"
+    casa.mkdir(exist_ok=True)
+    (casa / ".gitconfig").write_text(
+        f'[gpg]\n\tprogram = {confiado}\n[gpg "x509"]\n\tprogram = {confiado}\n'
+    )
+    mensaje = f"v1.0.0\n-----BEGIN {tipo}-----\n\nabc\n-----END {tipo}-----\n"
+    _git(repo, "tag", "-a", "-m", mensaje, "v1.0.0")
+
+    with pytest.raises(actualizador.Aplazada):
+        actualizador.verificar_firma(repo, "v1.0.0", firmantes)
+
+
 SHA, PADRE = "a" * 40, "b" * 40
 
 
@@ -231,6 +258,19 @@ def test_el_si_pone_temporizador_y_el_no_lo_deja_como_estaba(
     act.decidir(False, ejec)
     assert unidad.read_text() == antes and not temporizador.exists()
     assert orden.readlink() == Path("/x/.local/share/uv/tools/bandeja/bin/bandeja")
+
+    # Desactivar después de actualizarse no vuelve a la versión de partida.
+    assert act.decidir(True, ejec) == ""
+    nueva = act.dir_versiones() / ("a" * 12)
+    nueva.mkdir()
+    act.apuntar(act.dir_versiones() / "actual", nueva)
+    act.decidir(False, ejec)
+    assert not temporizador.exists() and act.leer_estado()["consentimiento"] == "no"
+    assert f"ExecStart={act.lanzador()} " in unidad.read_text()
+    assert orden.resolve() == act.lanzador().resolve()
+
+    act.soltar(ejec)  # el instalador y desinstalar sí lo dejan como estaba
+    assert unidad.read_text() == antes
 
 
 def test_una_version_sin_modo_de_prueba_no_se_arranca(

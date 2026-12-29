@@ -167,6 +167,9 @@ def verificar_firma(repo: Path, etiqueta: str, firmantes: Path) -> None:
     if not act.hay_firmantes(firmantes):
         raise Aplazada(_t("esta copia no sabe quién firma las versiones"))
     ajustes = ["-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={firmantes}"]
+    # git elige el verificador por el tipo de firma que trae la etiqueta: sin esto, una PGP o X.509
+    # se daría por buena con las claves que la persona tenga en su llavero.
+    ajustes += ["-c", "gpg.openpgp.program=false", "-c", "gpg.x509.program=false"]
     r = _run(["git", *ajustes, "verify-tag", etiqueta], cwd=repo)
     if r.returncode != 0:
         raise Aplazada(_t("{0}: la firma no vale o falta; no se instala", etiqueta))

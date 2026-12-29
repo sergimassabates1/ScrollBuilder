@@ -224,6 +224,7 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
   if GitHub's CI passed on it or, when GitHub did not run it, `ci-local.sh --publicar` passed on that same code.
   If you have `gh` signed in, the checks are read with your account (GitHub sees it); without it, with no
   account, and GitHub only allows 60 requests an hour.
+- **Turning it off** stops looking for versions and stays on the one that is running; it does not go back.
 - It is not a sandbox: whoever runs as your user can change these files.
 
 On a Mac, without systemd, or with your own packages in the install, update by running the installer.

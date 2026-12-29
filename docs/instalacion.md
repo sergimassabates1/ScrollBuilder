@@ -225,6 +225,7 @@ pasa nada.
   pasó el CI de GitHub o, cuando GitHub no lo ejecutó, `ci-local.sh --publicar` sobre ese mismo código.
   Si tienes `gh` con sesión, las comprobaciones se miran con tu cuenta (GitHub la ve); sin él, sin
   cuenta, y GitHub solo admite 60 consultas por hora.
+- **Desactivar** deja de buscar versiones y se queda en la que corre; no vuelve a la anterior.
 - No es un aislamiento: quien corra con tu usuario puede cambiar estos ficheros.
 
 En un Mac, sin systemd o con paquetes tuyos en la instalación, se actualiza repitiendo el instalador.

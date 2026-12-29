@@ -261,14 +261,18 @@ def preparar(ejec: Ejecutor = instalar.ejecutar) -> str:
     return ""
 
 
-def soltar(ejec: Ejecutor = instalar.ejecutar) -> None:
-    """Quita el temporizador y devuelve el servicio y las órdenes a como estaban (desinstalar, o
-    reinstalar con el instalador). Lo que la persona eligió se conserva."""
+def _quitar_temporizador(ejec: Ejecutor) -> None:
     servicio, temporizador = unidades_propias()
     if _ruta_unidad(temporizador).exists():
         ejec(["systemctl", "--user", "disable", "--now", temporizador])
     for nombre in (servicio, temporizador):
         _ruta_unidad(nombre).unlink(missing_ok=True)
+
+
+def soltar(ejec: Ejecutor = instalar.ejecutar) -> None:
+    """Quita el temporizador y devuelve el servicio y las órdenes a como estaban (desinstalar, o
+    reinstalar con el instalador). Lo que la persona eligió se conserva."""
+    _quitar_temporizador(ejec)
     estado = leer_estado()
     for enlace, antes in estado.get("enlaces", {}).items():
         ruta = Path(enlace)
@@ -343,7 +347,12 @@ def resumen(version: str, ejec: Ejecutor = instalar.ejecutar) -> dict[str, Any]:
 def decidir(activar: bool, ejec: Ejecutor = instalar.ejecutar) -> str:
     """El sí o el no. Devuelve el motivo si dijo que sí y no se puede poner en marcha."""
     if not activar:
-        soltar(ejec)
+        # Si ya puso alguna versión, devolver el servicio a la de partida la arrancaría contra los
+        # datos de hoy: se queda en la que corre y solo deja de buscar.
+        if (dir_versiones() / "actual").resolve().parent == dir_versiones().resolve():
+            _quitar_temporizador(ejec)
+        else:
+            soltar(ejec)
         guardar_estado(consentimiento="no")
         return ""
     if motivo := preparar(ejec):
