@@ -212,7 +212,7 @@
   }
   // Quién: el logo del proyecto (o su inicial), su nombre y una línea.
   function quienPost(post, meta) {
-    const P = PURO(), ruta = P && P.logoProyecto(post.scope);
+    const ruta = window.BandejaExt && BandejaExt.logoScope(post.scope);
     const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
     const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
     if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });

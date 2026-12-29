@@ -110,15 +110,20 @@ const DESHACER = 20000; // más que el plazo que se mide: nada de lo que cambie 
     await p.waitForTimeout(1900); // lo que llegó el último ya se ha pintado
     // Buscar y leer en el mismo paso: entre uno y otro, un repintado dejaría el nodo fuera de la página y sin estilos.
     const pinta = (sel) => p.evaluate((q) => { const s = getComputedStyle(document.querySelector(q)); return `${s.backgroundColor} ${s.color}`; }, sel);
+    const imagen = (sel) => p.evaluate((q) => { const i = document.querySelector(q); return i && i.complete && i.naturalWidth ? i.getAttribute("src") : null; }, sel);
     const vista = {
       feed: await p.$$eval(".cj-post-quien b", (l) => [...new Set(l.map((x) => x.textContent))].sort()),
       lado: await p.$$eval(".pr-linea b", (l) => l.map((x) => x.textContent).sort()),
       colorFeed: await pinta('.cj-post .cj-marca[data-scope="olivar"]'),
       colorLado: await pinta('.pr-linea[data-proyecto="olivar"] .pr-sello'),
+      // «Nido» nació con logo propio: la misma imagen en el Feed y en «Proyectos».
+      logoFeed: await imagen('.cj-post .cj-marca[data-scope="nido"] img'),
+      logoLado: await imagen('.pr-linea[data-proyecto="nido"] img.pr-sello'),
     };
     await irA(p, "proyectos");
     await p.waitForSelector(".pr-bloque");
     vista.colorProyectos = await pinta('.pr-bloque[data-proyecto="olivar"] .pr-sello');
+    vista.logoProyectos = await imagen('.pr-bloque[data-proyecto="nido"] img.pr-sello');
     if (i === 3) await p.screenshot({ path: `${OUT}/al-momento-1280-color.png` });
     res.aperturas.push(vista);
     await c.close();

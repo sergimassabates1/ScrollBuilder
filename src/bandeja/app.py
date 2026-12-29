@@ -50,6 +50,7 @@ from bandeja import (
     automaticas_web,
     bandeja,
     barra,
+    bienvenida,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
@@ -837,6 +838,10 @@ def crear_app(
                     "modelo": modelo,
                 }
             )
+        # El logo con el que nació, si lo tiene: el mismo en el Feed y en «Proyectos».
+        for fila in out:
+            if logo := bienvenida.url_logo_aceptado(foto, cfg, fila["id"]):
+                fila["logo"] = logo
         # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
         # elegirlos.
         for sid, nombre in sin_carpeta(store, cfg).items():

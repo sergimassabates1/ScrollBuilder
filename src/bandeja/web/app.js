@@ -517,6 +517,8 @@
   const nombreScope = (id) => !id ? SIN_PROYECTO : (S.scopes.find((s) => s.id === id) || {}).name || (window.SBT ? SBT.scopeName(id) : id);
   // El color lo da el servidor con la lista de proyectos (llega en la primera carga); el tablero, para los que no están en ella.
   const colorScope = (id) => !id ? "" : (S.scopes.find((s) => s.id === id) || {}).color || (window.SBT ? SBT.scopeColor(id) : "");
+  // El logo de un proyecto, el mismo en todas partes: con el que nació o el que dé una extensión; sin él, null (su inicial).
+  const logoScope = (id) => (S.scopes.find((s) => s.id === id) || {}).logo || (window.SBC_PURO ? window.SBC_PURO.logoProyecto(id) : null);
   const repintarTablero = () => { if (window.SBT) SBT.render(); };
 
   // --- login y arranque ------------------------------------------------------------
@@ -667,7 +669,7 @@
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
   async function cargarScopes() {
-    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
+    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo]));
     const antes = firma();
     S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
     // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
@@ -857,8 +859,8 @@
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
     // Y si cambia lo asignado (el reparto o un límite), el orden también.
     if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
-      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color])), antes = orden();
-      // El tablero y el Feed se pintaron con el orden, los nombres y los colores de antes: si son otros, se rehacen.
+      const orden = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo])), antes = orden();
+      // El tablero y el Feed se pintaron con el orden, los nombres, los colores y los logos de antes: si son otros, se rehacen.
       cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
     }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
@@ -1298,7 +1300,7 @@
   function ctxBandeja() {
     const post = (ruta, cuerpo, seguir) => enviarAccion({ ruta, cuerpo, etiqueta: "Respuesta", texto: cuerpo && cuerpo.texto, seguir });
     return {
-      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, dictado, vozPosible, api,
+      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, logoScope, dictado, vozPosible, api,
       aviso: avisoBreve, escribiendo, abrirSesion, pendientes,
       iconoVoz, soltar: soltarPendientes, botonAvisos,
       // Con la lista de siempre, la Bandeja se repinta al volver a ella: lo decidido en otra vista (el Mazo) ya no sale.
@@ -5882,7 +5884,7 @@
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
     // Sirven para no dar por hecha (ni devolver al montón) una carta cuya respuesta sigue en la cola.
     enCola, esperarEnvios, sinSalir,
-    nombreScope, colorScope,
+    nombreScope, colorScope, logoScope,
     ctxBandeja: () => ctxBandeja(), // lo mismo que recibe la Bandeja alternativa (datos y acciones): una vista propia que reparte las mismas tarjetas
     cargarBandeja: () => cargarBandeja(), repintarBandeja: () => { S.sucioB = true; pintarBandeja(); }, repintar: repintarTablero,
     ponerNumero: () => ponerTitulo(), // cambió lo que enseña el Feed: el «(2)» del título y el del icono
