@@ -564,6 +564,11 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-post .cj-op:last-child{border-bottom:1px solid var(--line)}
 .cj-post .cj-op.on{border-color:var(--accent)}
 .cj-post .cj-letra{display:none}
+.cj-post .cj-resp.con-letra .cj-letra{display:grid} /* la misma letra que lleva su imagen */
+.cj-post .cj-resp.letras{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px} /* A B C D en una fila */
+.cj-post .cj-resp.letras .cj-op{justify-content:center;padding:0}
+.cj-post .cj-resp.letras .cj-op-t{display:none}
+.cj-post .cj-resp.letras .cj-letra{display:grid;width:auto;height:auto;border:0;background:none;font-size:var(--letra-2)}
 body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
 .cj-post .cj-op-t b{font-weight:500}
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}

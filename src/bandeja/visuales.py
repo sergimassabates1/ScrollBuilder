@@ -60,6 +60,7 @@ EDAD_MIN_PURGA_S = 24 * 3600
 PARCIAL_MAX_S = 3600  # una copia a medias de hace más de una hora es un resto de un run caído
 TITULO_MAX = 80
 MOTIVO_NOTA_MAX = 90  # de `pedir_nota`
+DECISION_MAX = 90  # de `opcion_de`
 NOTA_MAX = 300
 # Para qué se enseña: `mirar`, el usuario tiene que verlo y sale en el Feed como carta por juzgar;
 # `prueba`, es la evidencia de que algo funciona y se queda en el hilo de su conversación.
@@ -143,7 +144,10 @@ DESCRIPCION = i18n.t(
     "hecho con código); las que generó `imaginar` salen solas como «generada». "
     "El usuario lo ve en una etiqueta y juzga distinto una captura (lo que hay) "
     "que un concepto (lo que podría haber). Se guarda una copia: si cambias el "
-    "fichero, vuelve a llamarla. También vale desde un subagente."
+    "fichero, vuelve a llamarla. También vale desde un subagente. Cada llamada es una "
+    "publicación de su Feed: una por tema, aunque estén relacionados. Pero si son "
+    "alternativas de una misma decisión (cuatro logos, tres portadas), pon en todas la "
+    "misma `opcion_de`: salen juntas en una sola y elige A, B, C o D."
 ).format(TAMANO_MAX // (1024 * 1024), TITULO_CORTO_MAX, NOTA_CORTA_MAX)
 
 ESQUEMA: dict[str, Any] = {
@@ -239,6 +243,15 @@ ESQUEMA: dict[str, Any] = {
             "type": "string",
             "maxLength": NOTA_CORTA_MAX,
             "description": i18n.t("Opcional: una línea con qué debe mirar el usuario."),
+        },
+        "opcion_de": {
+            "type": "string",
+            "maxLength": DECISION_MAX,
+            "description": i18n.t(
+                "Solo si esta imagen es una de varias alternativas entre las que el usuario elige "
+                "una: la decisión, en una pregunta corta e idéntica en todas («¿Qué logo "
+                "usamos?»). El `titulo` es el nombre de esta opción."
+            ),
         },
         "pedir_nota": {
             "type": "string",
@@ -344,6 +357,11 @@ def validar(entrada: Any) -> dict[str, Any]:
 
         fuente = {"recorrido": recorrido.validar(entrada["recorrido"])}
     pide = _una_linea(entrada.get("pedir_nota"), "pedir_nota", MOTIVO_NOTA_MAX, obligatorio=False)
+    decision = _una_linea(entrada.get("opcion_de"), "opcion_de", DECISION_MAX, obligatorio=False)
+    if decision and TIPOS[_ext(str(fuente.get("ruta") or "x.html"))][1] != "imagen":
+        raise VisualInvalido(
+            i18n.t("`opcion_de` solo va con una imagen: de lo demás, enseña una captura")
+        )
     origen = origen_declarado(entrada.get("origen"), "origen")
     para = entrada.get("para")
     if para is not None and para not in PARA:
@@ -355,6 +373,7 @@ def validar(entrada: Any) -> dict[str, Any]:
         **({"origen": origen} if origen else {}),
         **({"para": para} if para else {}),
         **({"pedir_nota": pide} if pide else {}),
+        **({"opcion_de": decision} if decision else {}),
     }
 
 
@@ -370,6 +389,10 @@ def exigir_demo(validado: dict[str, Any]) -> None:
         )
     if validado.get("pedir_nota") and validado["para"] != "mirar":
         raise VisualInvalido(i18n.t("`pedir_nota` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado["para"] != "mirar":
+        raise VisualInvalido(i18n.t("`opcion_de` solo va con `para`: «mirar»"))
+    if validado.get("opcion_de") and validado.get("pedir_nota"):
+        raise VisualInvalido(i18n.t("con `opcion_de` no se pide nota: elegir ya es la respuesta"))
     titulo, nota = validado["titulo"], validado["nota"]
     if len(titulo) > TITULO_CORTO_MAX:
         raise VisualInvalido(
@@ -494,7 +517,8 @@ def linea_origen(meta: dict[str, Any]) -> str:
 def ficha(validado: dict[str, Any]) -> dict[str, str]:
     """Lo que `hilo.py` sabe del visual antes de su resultado: clase, título, nota, para qué se
     enseña y la URL."""
-    datos: dict[str, str] = {k: validado[k] for k in ("titulo", "nota", "para") if k in validado}
+    claves = ("titulo", "nota", "para", "opcion_de")
+    datos: dict[str, str] = {k: validado[k] for k in claves if k in validado}
     if "url" in validado:
         return {"clase": "url", **datos, "url": validado["url"]}
     if "recorrido" in validado:

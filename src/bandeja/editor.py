@@ -202,8 +202,8 @@ def _de_tarea(it: dict[str, Any]) -> dict[str, Any] | None:
 
 def _de_chat(it: dict[str, Any]) -> dict[str, Any] | None:
     preguntas = [q for q in it.get("questions") or [] if isinstance(q, dict)]
-    if not preguntas or it.get("bloqueoPc"):
-        return None
+    if not preguntas or it.get("bloqueoPc") or it.get("eleccion"):
+        return None  # elegir una imagen no lleva texto que mejorar
     for q in preguntas:
         permiso = q.get("permiso") or str(q.get("header") or "").strip().lower() == "permiso"
         if permiso or q.get("bloqueoPc") or q.get("informativo"):

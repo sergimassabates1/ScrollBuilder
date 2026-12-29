@@ -1666,9 +1666,19 @@ def crear_app(
             return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
+        opciones: list[dict[str, Any]] = []
+        elegida = None
+        if isinstance(responde_a, str) and responde_a.startswith(bandeja.ELIGE):
+            opciones = bandeja.opciones_de(store, sid, responde_a)
+        if opciones:  # eligió entre varias imágenes: a Claude le llega cuál es cada una
+            dichas = {e for r in respuestas for e in r["elegidas"]}
+            elegida = next((f for f in opciones if f["opcion"] in dichas), None)
+            grupo["display"] = texto
+            texto = bandeja.texto_eleccion(opciones, elegida, texto)
         rid = await runner.start(
             sid, texto, adjuntos=adjuntos, responde_a=responde_a, respuestas=respuestas, **grupo
         )
+        bandeja.apuntar_eleccion(store, sid, opciones, elegida, _ahora())
         _marcar_cid(rid, cid)
         if "borrador" in (store.get("sessions", sid) or {"data": {}})["data"]:  # ya se envió
             _cambiar_sesion(sid, {"borrador": {"__delete__": True}})

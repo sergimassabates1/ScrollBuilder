@@ -376,6 +376,7 @@ def test_tools_list_ofrece_mostrar() -> None:
         "nota",
         "pedir_nota",
         "para",
+        "opcion_de",
     }
     assert tool["inputSchema"]["required"] == ["titulo", "para"]
     for texto in ("captura", "HTML", "subagente", "ruta", "url"):
