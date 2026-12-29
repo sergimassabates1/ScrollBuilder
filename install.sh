@@ -182,6 +182,14 @@ check_uv() {
 
 CLAUDE_INSTALL="curl -fsSL https://claude.ai/install.sh | bash"
 
+# In WSL the Windows PATH is added to Ubuntu's: a `claude` under /mnt/c does not work inside Ubuntu
+# and has another sign in. It does not count.
+have_claude() {
+  case "$(command -v claude 2> /dev/null)" in
+    "" | /mnt/?/*) return 1 ;;
+  esac
+}
+
 claude_session() {
   claude auth status < /dev/null 2> /dev/null | grep -q '"loggedIn": *true'
 }
@@ -190,9 +198,8 @@ claude_session() {
 # then give the full path.
 claude_login() {
   found="$(command -v claude || true)"
-  case ":$ORIGINAL_PATH:" in
-    *":${found%/*}:"*) found="" ;;
-  esac
+  # Bare `claude` only if the person's own terminal would run this same one.
+  [ "$found" != "$(PATH="$ORIGINAL_PATH"; command -v claude || true)" ] || found=""
   printf '%s auth login' "${found:-claude}"
 }
 
@@ -200,7 +207,7 @@ claude_login() {
 # Claude Code stays yours: Anthropic's own installer, unmodified, and your own account.
 offer_claude() {
   has_tty || return 0
-  if ! has claude; then
+  if ! have_claude; then
     has curl && has bash || return 0
     say ""
     say "$(both "Scroll Builder works with Claude Code, Anthropic's program, and your own Claude account (a paid plan, or a Console account for API use). It is not on this computer yet." "Falta Claude Code, el programa de Anthropic con el que trabaja Scroll Builder, con tu propia cuenta (plan de pago, o cuenta de Console para API).")"
@@ -209,7 +216,7 @@ offer_claude() {
     ask "$(both "Install Claude Code now?" "¿Instalar Claude Code?")" || return 0
     say "$(both "Downloading Claude Code: a few minutes, and it may show nothing meanwhile." "Descargando: tarda unos minutos y puede no enseñar nada.")"
     sh -c "$CLAUDE_INSTALL" < /dev/null || true
-    if ! has claude; then
+    if ! have_claude; then
       say "warning: Claude Code could not be installed; see the message above."
       say "ES: No he podido instalar Claude Code."
       return 0
@@ -233,7 +240,7 @@ offer_claude() {
 check_claude() {
   CLAUDE=ok
   LOGIN="$(claude_login)"
-  if ! has claude; then
+  if ! have_claude; then
     CLAUDE=missing
     say "note: Claude Code is not installed: https://code.claude.com/docs/en/setup"
     say "ES: Falta Claude Code; instalo Scroll Builder y lo conectas después."
@@ -878,6 +885,10 @@ main() {
   # The menu launcher (.deb) has already added folders: it passes the PATH it started with.
   ORIGINAL_PATH="${SCROLLBUILDER_PATH:-$PATH}"
   PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin"
+  # With the Windows `claude` in front (WSL), the Linux one has to win.
+  case "$(command -v claude 2> /dev/null)" in
+    /mnt/?/*) PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH" ;;
+  esac
   export PATH
   if [ "$REMOVE" = 1 ]; then
     uninstall
@@ -888,7 +899,7 @@ main() {
     try_it
     return 0
   fi
-  if ! has claude && has_tty; then
+  if ! have_claude && has_tty; then
     say ""
     say "$(both "Before you start: Scroll Builder needs Claude Code with your own Claude account: a paid plan (Pro or higher, claude.com/pricing) or an Anthropic Console account (API, paid per use). A ChatGPT account does not work here. Without one, press Ctrl+C now: nothing has been installed." "Antes de empezar: necesitas Claude Code con tu propia cuenta de Claude: un plan de pago (Pro o superior, claude.com/pricing) o una cuenta de Anthropic Console (API, pago por uso). Una cuenta de ChatGPT no sirve aquí. Si no la tienes, pulsa Ctrl+C ahora: no se ha instalado nada.")"
   fi
@@ -896,7 +907,7 @@ main() {
   check_git
   check_uv
   check_ownership install
-  if ! has claude; then
+  if ! have_claude; then
     if [ "$DRY" = 1 ] && has_tty; then
       say "would ask to install Claude Code with: $CLAUDE_INSTALL"
     elif has_tty; then

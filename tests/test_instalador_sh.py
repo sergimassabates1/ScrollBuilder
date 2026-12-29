@@ -4,6 +4,7 @@ Las distribuciones limpias se prueban a mano con `tests/contenedor/instalador.py
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -692,3 +693,19 @@ def test_en_mac_abre_el_instalador_de_git_y_sigue_solo(equipo: Equipo) -> None:
     llamadas = equipo.llamadas()
     assert "xcode-select" in llamadas and "sudo" not in llamadas
     assert "bandeja init" in llamadas
+
+
+@pytest.mark.parametrize(
+    ("encontrado", "vale"),
+    [
+        ("/mnt/c/Users/ana/AppData/claude", False),
+        ("/home/ana/.local/bin/claude", True),
+        ("", False),
+    ],
+    ids=["el-de-windows", "el-de-linux", "ninguno"],
+)
+def test_el_claude_de_windows_no_cuenta_en_wsl(encontrado: str, vale: bool) -> None:
+    funcion = re.search(r"^have_claude\(\) \{.*?^\}", SCRIPT.read_text("utf-8"), re.M | re.S)
+    assert funcion
+    guion = f"command() {{ echo '{encontrado}'; }}\n{funcion.group(0)}\nhave_claude"
+    assert (subprocess.run(["sh", "-c", guion], check=False).returncode == 0) is vale
