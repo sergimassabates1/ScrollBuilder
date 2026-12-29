@@ -13,10 +13,11 @@ const estrecho=matchMedia("(max-width:760px)");
 function crearOferta(){
   const movil=estrecho.matches;
   const boton=(texto,simple,clase)=>h("button",{type:"button",class:clase,onclick:()=>window.SBT.ponerBarra(simple)},texto);
-  const sitios=window.SBT.destinos().map(n=>h("span",{},n)).concat(h("span",{},"Más"));
+  const destinos=window.SBT.destinos(), conChat=destinos.includes(/*id*/"Chat");
+  const sitios=destinos.map(n=>h("span",{},n)).concat(h("span",{},"Más"));
   if(movil) sitios.splice(Math.ceil(sitios.length/2),0,h("i",{}));
   const el=h("article",{class:"sb-oferta"},h("h2",{},"Hay una barra más sencilla"),
-    h("p",{},movil?"Lo de cada día a mano y un micrófono para pedir. Chat y lo técnico pasan a «Más»: no se pierde nada.":"Lo de cada día a mano y con su nombre. Chat se queda y lo técnico pasa a «Más»: no se pierde nada."),
+    h("p",{},movil?(conChat?"Lo de cada día a mano y un micrófono para pedir. Lo técnico pasa a «Más»: no se pierde nada.":"Lo de cada día a mano y un micrófono para pedir. Chat y lo técnico pasan a «Más»: no se pierde nada."):"Lo de cada día a mano y con su nombre. Chat se queda y lo técnico pasa a «Más»: no se pierde nada."),
     h("div",{class:"sb-oferta-barra","aria-hidden":"true"},...sitios),
     h("div",{class:"sb-oferta-b"},boton("Probar",true,"btn pri"),boton("Seguir como ahora",false,"btn")));
   el.dataset.de=firma();
@@ -24,7 +25,7 @@ function crearOferta(){
 }
 const firma=()=>`${estrecho.matches}|${window.SBT.destinos().join()}`;
 function mirarOferta(){
-  const toca=window.SBT.barra().ofrecer===true;
+  const toca=window.SBT.barra().ofrecer===true&&window.SBT.puedeSencilla();
   if(oferta&&(!toca||oferta.dataset.de!==firma())){oferta.remove();oferta=null;}
   if(!toca) return;
   const feed=[...document.querySelectorAll(".cj-feed")].find(f=>f.getClientRects().length);

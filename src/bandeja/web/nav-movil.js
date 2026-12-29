@@ -12,10 +12,11 @@ const SBN=window.SBN||null;
 const DESTINOS=[["cartas","Feed"],["chat","Chat"],["directo","En directo"]];
 const DESTINO_SIN_MAZO=["bandeja","Bandeja"];
 /* La barra sencilla (`modo.simple`): Feed, Proyectos, Chat (solo en el ordenador: en el móvil se pide con el micrófono) y
-   Reuniones. «Proyectos» es la vista `proyectos` y, mientras no la haya, Objetivos. Sin la vista `reunion` (la persona quitó
-   el plugin), su sitio es de Demos. */
+   Reuniones. «Proyectos» es la vista `proyectos` y, mientras no la haya, Objetivos. Sin la vista `reunion`, su sitio es de
+   Demos, y sin ninguna de las dos, de Chat. Sin el Feed o sin Objetivos no hay barra sencilla: ni se ofrece ni se aplica. */
 const PROYECTOS=[/*id*/"proyectos",/*id*/"objetivos"];
 const proyectos=ids=>PROYECTOS.find(id=>ids.has(id));
+const haySencilla=ids=>ids.has("cartas")&&!!proyectos(ids);
 /* «Más»: arriba lo de cada día (y lo que no esté en la barra); debajo, «Avanzado», con todo lo demás en este orden. Lo que la
    lista no nombra (una vista de extensión o un plugin) va al final de «Avanzado»: ninguna se pierde. */
 const PRINCIPAL="Más", AVANZADO="Avanzado", PLUGINS="Plugins";
@@ -29,12 +30,13 @@ const NOTAS={terminal:"La terminal solo se abre por Tailscale"};
 function distribuir(vistas,ocultas,espacio,modo){
   const m=modo||{}, ids=new Set(vistas.map(v=>v[0])), ocultasSet=ocultas||new Set();
   const nombre=id=>(vistas.find(v=>v[0]===id)||[id,id])[1];
-  const sinMazo=ids.has("cartas")?null:DESTINO_SIN_MAZO, proy=proyectos(ids);
+  const sinMazo=ids.has("cartas")?null:DESTINO_SIN_MAZO, proy=proyectos(ids), puede=haySencilla(ids);
   const suya=espacio?espacio.barra.filter(b=>ids.has(b[0])):[];
-  const cuarto=ids.has("reunion")?["reunion","Reuniones"]:ids.has("demo")?["demo",nombre("demo")]:null;
-  const sencilla=[sinMazo||["cartas",nombre("cartas")],proy?[proy,"Proyectos"]:null,m.movil||!ids.has("chat")?null:["chat",nombre("chat")],cuarto].filter(Boolean);
+  const chat=ids.has("chat")?["chat",nombre("chat")]:null;
+  const cuarto=ids.has("reunion")?["reunion","Reuniones"]:ids.has("demo")?["demo",nombre("demo")]:chat;
+  const sencilla=puede?[["cartas",nombre("cartas")],[proy,"Proyectos"],m.movil||cuarto===chat?null:chat,cuarto].filter(Boolean):null;
   const siempre=[...(sinMazo?[sinMazo]:[]),...DESTINOS.filter(d=>ids.has(d[0])).map(([id])=>[id,nombre(id)])];
-  const barra=suya.length?suya:m.simple?sencilla:siempre;
+  const barra=suya.length?suya:m.simple&&puede?sencilla:siempre;
   const enBarra=new Set(barra.map(b=>b[0]));
   const resto=vistas.filter(v=>!enBarra.has(v[0])&&!ocultasSet.has(v[0]));
   const etiqueta=v=>v[0]===proy?[v[0],"Proyectos"]:v[0]==="reunion"?[v[0],"Reuniones"]:v;
@@ -48,7 +50,7 @@ function distribuir(vistas,ocultas,espacio,modo){
   const plugins=[...gestor,...suyos], tecnico=avanzado.filter(v=>!plugins.includes(v));
   if(tecnico.length) grupos.push({titulo:AVANZADO,vistas:tecnico});
   if(plugins.length) grupos.push({titulo:PLUGINS,vistas:plugins});
-  return {barra,grupos,enMas:new Set(resto.map(v=>v[0]))};
+  return {barra,grupos,enMas:new Set(resto.map(v=>v[0])),sencilla:puede};
 }
 
 /* ---------- El buscador de «Más» ---------- */

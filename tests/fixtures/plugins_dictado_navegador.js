@@ -48,6 +48,7 @@ const [base, carpeta] = process.argv.slice(3);
       });
     });
     await p.screenshot({ path: `${carpeta}/dictado-sin-pc-390.png` });
+    out.sencilla = (await p.locator(".app.simple").count()) > 0;
     await b.close();
     console.log(JSON.stringify(out));
     return;

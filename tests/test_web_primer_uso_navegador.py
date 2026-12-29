@@ -112,6 +112,7 @@ def test_la_guia_cabe_en_el_movil_con_cualquier_paso(
         barra=barra,
     ) as url:
         res = guion("primer_uso_alto.js", url, carpeta_capturas(tmp_path), timeout=120)
+    assert set(res["sencillas"]) == {barra == "sencilla"}
     assert len(res["pasos"]) == 20  # 2 tamaños: 6 pasos, y GitHub con sus otros 4 requisitos
     assert [p for p in res["pasos"] if p["sobra"] > 0] == []
     assert res["errores"] == []

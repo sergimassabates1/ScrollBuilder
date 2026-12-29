@@ -1,6 +1,7 @@
 // El micrófono del móvil no deja una pista viva sin verse, no envía dos veces y se deja usar con teclado.
 // Uso: node micro_privacidad_navegador.js <playwright> <url> <carpeta>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas.js");
 const [base] = [process.argv[3]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
@@ -98,7 +99,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".bb-mic");
   await dormir(9000);
   out.reintentos = cortes;
-  await p.unroute("**/api/sesiones");
+  await quitar(p, "**/api/sesiones");
 
   // Lo que se escribe mientras se envía no se borra; y si falla con la hoja cerrada, se ve.
   const lenta = async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.continue(); };
@@ -114,7 +115,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.locator(".mic-hoja textarea").blur();
   await dormir(2000);
   out.queda = await p.inputValue(".mic-hoja textarea");
-  await p.unroute("**/api/sesiones/*/mensajes");
+  await quitar(p, "**/api/sesiones/*/mensajes");
   await p.route("**/api/sesiones/*/mensajes", async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.fulfill({ status: 400, json: { error: "inválido" } }); });
   await p.locator(".mic-hoja textarea").blur();
   await dormir(200);

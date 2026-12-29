@@ -125,8 +125,9 @@
 .bb-hueco,.mic-hoja,.mic-linea{display:none}
 
 /* La publicación que ofrece la barra sencilla a quien ya usaba la de siempre. */
-.sb-oferta{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);text-align:left}
-.sb-oferta h2{margin:0 0 4px;font-size:var(--letra-3)}
+/* Una publicación más del Feed: la misma raya y los mismos márgenes que `.cj-post`, sin caja. */
+.sb-oferta{padding:var(--e4) 0 var(--e2);border-top:1px solid var(--line);text-align:left}
+.sb-oferta h2{margin:0 0 4px;font-size:var(--letra-4);line-height:1.25}
 .sb-oferta p{margin:0 0 10px;color:var(--muted)}
 .sb-oferta-barra{display:flex;align-items:center;justify-content:space-around;gap:4px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);font-size:var(--letra-1);font-weight:500}
 .sb-oferta-barra i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent)}

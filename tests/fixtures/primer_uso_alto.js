@@ -13,7 +13,7 @@ const github = (toca) => ({ listo: false, pasos: REQUISITOS.map(([id, titulo, or
 
 (async () => {
   const b = await chromium.launch();
-  const out = { pasos: [], fuera: [], errores: [] };
+  const out = { pasos: [], fuera: [], errores: [], sencillas: [] };
   for (const [width, height] of [[390, 844], [375, 667]]) {
     for (let toca = 0; toca < REQUISITOS.length; toca++) {
       const p = await (await b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true })).newPage();
@@ -48,6 +48,7 @@ const github = (toca) => ({ listo: false, pasos: REQUISITOS.map(([id, titulo, or
         out.pasos.push({ tam: `${width}x${height}`, paso: nombre, sobra: medida.sobra });
         await p.screenshot({ path: `${carpeta}/alto-${width}-${titulos.indexOf(titulo)}-${toca}.png` });
       }
+      out.sencillas.push((await p.locator(".app.simple").count()) > 0);
       await p.context().close();
     }
   }

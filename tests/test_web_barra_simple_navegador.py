@@ -14,9 +14,14 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 
-def _correr(tmp: Path, idioma: str, guion_: str = "barra_simple_navegador.js") -> dict[str, Any]:
+def _correr(
+    tmp: Path,
+    idioma: str,
+    guion_: str = "barra_simple_navegador.js",
+    sin: tuple[Any, ...] = (),
+) -> dict[str, Any]:
     store = Store(tmp / "t.db")
-    existente = guion_ == "barra_simple_navegador.js"
+    existente = guion_ != "micro_privacidad_navegador.js"
     store.set("config", "barra", {"simple": not existente, "ofrecer": existente}, None)
     for i, (sid, nombre) in enumerate((("demo", "Guardería Sol"), ("taller", "Taller Ruiz")), 1):
         store.set("scopes", sid, {"name": nombre, "color": "#2a78d6", "order": i}, None)
@@ -31,7 +36,7 @@ def _correr(tmp: Path, idioma: str, guion_: str = "barra_simple_navegador.js") -
     modulos = [mazo_ext, objetivos_ext, demos_ext, circulo_ext, plugins_ext]
     if idioma == "es":
         modulos.append(reunion_ext)
-    registro = Registro([m.extension(cfg) for m in modulos])
+    registro = Registro([m.extension(cfg) for m in modulos if m not in sin])
     runner = RunnerFalso(store)
     with servidor(tmp, store, runner, registro=registro, cfg=cfg) as url:
         res = guion(guion_, url, carpeta_capturas(tmp), extra=[idioma])
@@ -94,6 +99,14 @@ def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any])
     }
     assert es["errores"] == []
     assert "Chat se queda" in es["oferta_pc"] and "Chat y lo" not in es["oferta_pc"]
+
+
+def test_sin_objetivos_ni_se_ofrece_ni_se_aplica(tmp_path: Path) -> None:
+    """Si a quien no tiene Objetivos se le ofrece la barra sencilla y se queda con «Feed · Demos»."""
+    r = _correr(tmp_path, "es", "barra_sin_objetivos_navegador.js", sin=(objetivos_ext,))
+    de_siempre = {"barra": ["cartas", "chat", "directo"], "oferta": 0, "mic": 0}
+    assert r["antes"] == r["despues"] == de_siempre
+    assert r["interruptor"] == 0 and r["errores"] == []
 
 
 def test_en_ingles_y_sin_la_extension_de_reuniones_sale_demos(tmp_path: Path) -> None:

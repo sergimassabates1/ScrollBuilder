@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, config, guion, requiere_playwright, servidor
 
-from bandeja import recordatorios
+from bandeja import mazo_ext, objetivos_ext, recordatorios
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
 from bandeja.store import Store
@@ -34,11 +34,12 @@ def test_el_feed_ensena_el_recordatorio_y_los_pulgares(tmp_path: Path, barra: st
     pendiente = {"run": "r1", "tool": "t1", "at": at}
     store.update("sessions", "s1", {"preguntaPendiente": pendiente}, 1)
 
-    registro = Registro([extension(config(tmp_path))])
+    cfg = config(tmp_path)  # la sencilla pide Objetivos además del Feed
+    registro = Registro([m.extension(cfg) for m in (mazo_ext, objetivos_ext)])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, barra=barra) as url:
         res = guion("feed_piezas_navegador.js", url, carpeta_capturas(tmp_path))
 
-    assert res["errores"] == []
+    assert res["errores"] == [] and res["sencilla"] == (barra == "sencilla")
     assert res["recordatorio"] == 1
     assert res["pulgares"] == 2
     assert res["campos"] == 0 and res["cerrada"] == 0

@@ -360,6 +360,8 @@ const ESP=window.SBESP||{activo:null,nombre:()=>null,inicio:()=>null}; /* el esp
 /* La barra sencilla la dice la instalación (`config/barra`, barra.py): hasta saberlo, la de siempre. */
 const barraDe=()=>D.config.barra||{};
 const sitiosVistas=()=>SBNAV.distribuir(VIEWS,ocultas(),ESP.activo,{simple:barraDe().simple===true,movil:esMovil()});
+/* La sencilla, solo si se eligió y esta instalación tiene con qué (Feed y Objetivos). */
+const esSencilla=()=>barraDe().simple===true&&sitiosVistas().sencilla;
 const claveVista=()=>view==="empresa"?"empresa:"+curScope:view;
 const nombreVista=k=>k.startsWith("empresa:")?scope(k.slice(8)).name:ESP.nombre(k)||(sitiosVistas().barra.find(v=>v[0]===k)||VIEWS.find(v=>v[0]===k)||[k,k])[1];
 function fijadas(rep){if(ESP.activo) return []; /* lo fijado es de la vista habitual: vuelve al salir del espacio */
@@ -429,7 +431,7 @@ function render(alTeclear){
   const montado=view==="bandeja"||view==="chat"||view==="ajustes"||EXT_IDS.has(view);
   const body=montado?`<div id="montaje"></div>`:isEmp?viewEmpresa():view==="silla"?viewSilla():view==="directo"?viewDirecto():view==="empresas"?viewEmpresas():view==="roles"?viewRoles():viewTodas();
   const vivo=(view==="plugins"||view==="reunion"||view.startsWith("p-"))&&root.querySelector&&root.querySelector("#content.montado-"+view+" [data-vivo]");
-  const html=`<div class="app${flota?" flota":""}${barraDe().simple===true?" simple":""}${hayMic()?" con-mic":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
+  const html=`<div class="app${flota?" flota":""}${esSencilla()?" simple":""}${hayMic()?" con-mic":""}">${flota?'<div class="flota-vela" data-act="flotano"></div>':""}
     <aside class="side${sideOpen?" abierta":""}" aria-label="Navegación">
       <div class="ws"><button class="ws-logo" data-act="side" type="button" aria-label="Menú" aria-expanded="${sideOpen}">${logoHtml()}</button><div><div class="ws-name">${esc(ESP.activo?ESP.activo.nombre:"Scroll Builder")}</div><div class="ws-sub">${ESP.activo?"Espacio de un plugin":`Foco: ${esc(focusNames()||"sin foco")}`}</div></div></div>
       ${lateralHtml(sitiosVistas(),insigniaLat)}
@@ -493,9 +495,9 @@ function datosMas(){
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
-  return {esc,q:masQ,grupos,directo:ESP.activo||!got.config?null:barraDe().simple!==true};
+  return {esc,q:masQ,grupos,directo:ESP.activo||!got.config||!rep.sencilla?null:!esSencilla()};
 }
-const hayMic=()=>barraDe().simple===true&&!ESP.activo&&esMovil();
+const hayMic=()=>esSencilla()&&!ESP.activo&&esMovil();
 async function ponerBarra(simple){
   try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
   catch(e){ toast("No se ha guardado. Prueba otra vez."); }
@@ -1513,6 +1515,6 @@ async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia=
 const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
 /* La barra del móvil y la del ordenador no son iguales: al cambiar de ancho se repinta. */
 if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
-window.SBT={barra:barraDe,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>view==="empresa"?curScope:null,proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+window.SBT={barra:barraDe,puedeSencilla:()=>sitiosVistas().sencilla,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>view==="empresa"?curScope:null,proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();
