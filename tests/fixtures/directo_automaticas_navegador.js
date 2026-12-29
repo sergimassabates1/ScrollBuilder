@@ -52,7 +52,16 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   if (!(await p.locator("#dxc-filas").isVisible())) await p.locator(".dxc .hilo-mas").click();
   const maxi = p.locator('[data-asa="max"]'), mini = p.locator('[data-asa="min"]');
   const poner = (cuerpo) => p.evaluate((c) => BandejaExt.api("/api/automaticas/concurrencia", { metodo: "PUT", cuerpo: c }), cuerpo);
-  const puesto = (vale) => p.waitForFunction(async (v) => { const c = (await BandejaExt.api("/api/automaticas")).concurrencia; return c.max === v[0] && c.min === v[1] && c.techo === v[2]; }, vale);
+  // Lo guardado de verdad, leído del servidor: [máximo, mínimo, techo]
+  const puesto = async (vale) => {
+    let hay;
+    for (let i = 0; i < 80; i += 1) {
+      hay = await p.evaluate(async () => { const c = (await BandejaExt.api("/api/automaticas")).concurrencia; return [c.max, c.min, c.techo]; });
+      if (JSON.stringify(hay) === JSON.stringify(vale)) return;
+      await p.waitForTimeout(100);
+    }
+    throw new Error(`se esperaba ${JSON.stringify(vale)} y hay ${JSON.stringify(hay)}`);
+  };
   const quieta = () => p.waitForFunction(() => !document.querySelector(".dxc").classList.contains("pendiente"));
   // Coge el punto por su centro, esté o no el otro encima, y lo lleva `n` tareas en una línea de `escala`
   const arrastrar = async (asa, n, escala) => {
