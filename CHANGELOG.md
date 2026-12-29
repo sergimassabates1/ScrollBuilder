@@ -6,6 +6,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **El dictado vuelve a escribir mientras hablas, también con el equipo ocupado.** Con la web abierta y muchas tareas en marcha, el texto llegaba varios segundos tarde, a veces solo al parar. Ahora, mientras dictas, el dictado va delante de lo demás, y la limpieza de tareas deja de releer el tablero entero cada vez.
+- **Con OpenCode y Codex también valen tus preferencias y la forma de entregar de cada proyecto.** Antes solo le llegaban a Claude: otro modelo cambiaba el código en la carpeta principal y se paraba ahí. Ahora OpenCode trabaja en su rama y sigue los pasos que diga tu proyecto hasta el final; si no puede, lo primero que te dice es qué falta. Codex no puede subir código (no tiene red ni git) y ahora lo avisa. **Al actualizar:** lo que Scroll Builder ha aprendido de ti se envía también al modelo que elijas en cada conversación.
+- **«Encender» de las tareas automáticas ya no parece bloqueado.** En «En directo», con todo apagado, salía un botón atenuado que no hacía nada hasta marcar un proyecto. Ahora no sale: una línea te pide tocar el interruptor de un proyecto, y al tocarlo aparece «Encender».
+- **Guardar las tareas automáticas desde «En directo» aguanta mejor los fallos.** Se guarda todo o nada; si se corta la red y otra pantalla había cambiado algo, te avisa y vuelves a elegir; y con el PC colgado el aviso sale en unos 25 segundos, no en 40.
 - **El instalador termina solo:** si falta git o Claude Code, explica qué son, pregunta, los instala (git con `sudo`; Claude Code con el instalador oficial de Anthropic), espera a que inicies sesión tú en la página de Anthropic y sigue hasta abrir la app. Sin terminal o con `--no-interactive` no pregunta ni instala nada de eso.
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».
@@ -56,7 +59,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
 - **«En directo», más simple:** dos proyectos y «Ver más», las tareas pendientes de cada uno con un toque y los límites del equipo plegados en «Tu equipo».
-- **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.**
+- **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.** Tampoco las de los objetivos que cuelgan de él. La ficha dice cuál es; para que arranque, cuélgala de otro objetivo.
 - **El símbolo del proveedor del modelo sale en su color** en el chat.
 - **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
 
