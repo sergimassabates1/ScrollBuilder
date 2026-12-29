@@ -615,7 +615,9 @@
       const comentar = comentarDom(F, c, st, v, multiPaso);
       if (comentar) comentar.firstElementChild.replaceWith(trazo(BOCADILLO));
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")) : null;
+      // una carta que da nombre a su enlace («Probar») lo lleva escrito; el resto, solo el símbolo
+      const nombreVivo = (uiDe(c) || {}).nombreVivo;
+      const vivo = vivoUrl ? h("a", { class: `cj-vivo${nombreVivo ? " con-nombre" : ""}`, href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, ...(nombreVivo ? [h("span", {}, nombreVivo), trazo(FUERA)] : [trazo(FUERA), h("span", { class: "cj-oculto" }, "Abrir en vivo")])) : null;
       const conv = c.sesion || c.tarea ? h("button", { class: "cj-bar-b cj-ir-conv", type: "button" }, "Ir a la conversación") : null;
       if (conv) conv.addEventListener("click", () => irAConversacion(c));
       const enPost = (fn) => () => { F.vista = v; fn(); };
@@ -638,7 +640,7 @@
         ? [h("div", { class: "cj-post-fila" }, h("div", { class: "cj-post-lado" }, titulo, cuerpo, enlaces), portadas), vista, metas, lamina]
         : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
-      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
+      v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
         cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
@@ -1088,7 +1090,7 @@
       // el pie: el micro «Comentar» y «Abrir en vivo» siempre a la vista, la pista del gesto y la barra de acciones
       const comentar = comentarDom(J, c, st, v, multiPaso);
       const vivoUrl = vivoDe(c);
-      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir en vivo ", h("span", { "aria-hidden": "true" }, "↗")) : null;
+      const vivo = vivoUrl ? h("a", { class: "cj-vivo", href: vivoUrl, target: "_blank", rel: "noopener noreferrer" }, `${(uiDe(c) || {}).nombreVivo || "Abrir en vivo"} `, h("span", { "aria-hidden": "true" }, "↗")) : null;
       const der = P.gestoDerecha(c);
       v.der = der;
       const pista = h("p", { class: "cj-pista-gesto" }, !der.r && (uiDe(c) || {}).izquierda ? "Se contesta tocando" : [der.r ? /*tr*/`→ elige ${letraDe(c, der.r)}` : "→ solo tocando", (uiDe(c) || {}).izquierda ? null : /*tr*/"← descarta"].filter(Boolean).join(" · "));

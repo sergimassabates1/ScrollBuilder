@@ -32,6 +32,12 @@ Si el proyecto o tu encargo traen su propia forma de llevar tareas, sigue la suy
 - Si no tiene `oracle` (cómo se comprueba), escríbelo antes de empezar.
 - En trabajos largos, renueva `lane.note` y `lane.beatAt` en cada hito.
 
+## Lo que pide la persona
+Lo que te pide en un chat vuelve a su Feed como carta «Resultado» cuando lo entregas. Al apuntarlo:
+- `source: "usuario"`, también si sale de otra tarea (`from`) o cuelga de una epic.
+- `pedido`: lo que pidió, con sus palabras y corto. Es lo que la carta le enseña.
+- Lo que se te ocurre a ti (subtareas, restos, ideas) lleva `source: "ia:<tu rol>"`: no le llega.
+
 ## Entregar
 Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
 ```json
@@ -40,6 +46,14 @@ Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
  "check": {"oracle": "…", "result": "pasa | no-pasa", "how": "qué ejecutaste o miraste",
            "evidence": ["comando y salida, ruta, commit o URL"]}}
 ```
+- **Un encargo suyo (`pedida`) se entrega con algo que pueda abrir**, o la escritura se rechaza:
+  - una captura o un vídeo de **lo ya desplegado** (no de tu rama), enseñado con
+    `mcp__bandeja__mostrar` (`para: "prueba"`); pon sus ids en `deliverable.visuales` (hasta 4);
+  - o una demo, o un enlace en vivo que sea por sí solo una línea de `check.evidence` (un PR o
+    localhost no valen);
+  - si no hay nada que ver (algo interno, o nadie puede abrirlo todavía), un **antes → después con
+    sus cifras**, dibujado en un HTML o SVG (`origen: "dibujo"`). Un concepto generado no vale.
+  Captura después de fusionar y desplegar; no des por visto lo que no has abierto.
 - Si ya había un `deliverable`, no se pierde: en la misma escritura añádelo al final de
   `deliverableLog` (una lista con los 5 últimos como mucho).
 - **Si te lanzaron sola o te piden revisión, no la cierres:** en la misma escritura pon
