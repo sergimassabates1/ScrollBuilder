@@ -2344,12 +2344,41 @@
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
-    try { if (history.state && history.state.sbCarta) { const { sbCarta, ...resto } = history.state; history.replaceState(resto, ""); } } catch (_) { /* sin historial */ }
+    const soltarEntrada = () => { try { if (history.state && history.state.sbCarta) { const { sbCarta, ...resto } = history.state; history.replaceState(resto, ""); } } catch (_) { /* sin historial */ } };
+    soltarEntrada();
     // La Bandeja pudo cargar antes de que llegara esta lógica (scripts en paralelo y datos ya precargados): su `alBandeja` se
     // perdió, así que se toma el contexto vivo para que la insignia cuente desde el primer pintado.
     if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
     BandejaExt.repintar(); // la pestaña ya puede contar y, si se entró por ella, montarse
-    // La voz (o un aviso) abre una carta del Mazo (sin tocar el montón de nadie más): si ya hay una abierta del mismo
+    // Antes de ir a donde lleva un aviso: una carta abierta (la voz las abre y al colgar se quedan) lo taparía. Va antes de cambiar de
+    // vista, para que su entrada del historial no quede marcada debajo.
+    const despejar = () => { if (E.juego) { cerrarJuego(true); soltarEntrada(); } };
+    // Un aviso (o quien lleva a contestar una pregunta) enseña la carta en el feed: su post, justo bajo la barra, sin abrirla a pantalla
+    // completa. `false` si aún no está pintada o ya no espera.
+    const verEnFeed = (key) => {
+      if (E.modo !== "feed") return abrirCarta(key);
+      const V = E.vistas.find((x) => x.propia && x.raiz.isConnected);
+      const scroll = V && V.raiz.closest("#content");
+      const c = scroll && V.posts && hayDatos() ? repartir().find((x) => esLa(x, key) || x.tarea === key) : null;
+      const post = () => { const p = V.posts.get(c.key); return p && p.v.el; };
+      if (!c || !post()) return false;
+      // Los posts que no se han visto miden a ojo (`content-visibility`): se recoloca hasta que el sitio no cambia, salvo que ya se esté tocando.
+      const gestos = ["pointerdown", "wheel", "keydown"];
+      let quedan = 40;
+      const parar = () => { quedan = 0; for (const g of gestos) window.removeEventListener(g, parar, true); };
+      for (const g of gestos) window.addEventListener(g, parar, { capture: true, passive: true });
+      const colocar = () => {
+        const el = post();
+        if (!quedan || !el || !el.isConnected || !scroll.isConnected) { parar(); return; }
+        quedan -= 1;
+        const d = el.getBoundingClientRect().top - V.spacer.parentNode.getBoundingClientRect().bottom;
+        if (Math.abs(d) >= 1) scroll.scrollTop += d;
+        requestAnimationFrame(colocar);
+      };
+      colocar();
+      return true;
+    };
+    // La voz abre una carta del Mazo (sin tocar el montón de nadie más): si ya hay una abierta del mismo
     // montón, salta a ella; si es de otro, cierra la abierta y abre la suya. `false` si la carta ya no está.
     const abrirCarta = (key) => {
       if (!hayDatos()) return false;
@@ -2365,10 +2394,10 @@
       abrirJuego(c.scope, delMonton(c.scope, todas).findIndex((x) => x.key === c.key), null);
       return true;
     };
-    // Lo que la voz de la llamada usa del Mazo de cartas (nada de otra pantalla): abrir y recorrer cartas, la que se ve, el orden
+    // `ver` y `despejar` son para los avisos. El resto es lo que la voz de la llamada usa del Mazo de cartas (nada de otra pantalla): abrir y recorrer cartas, la que se ve, el orden
     // pintado, marcar y retener una opción con su «Deshacer», resolverla y deshacerla.
     window.SBCARTAS = {
-      ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta,
+      ocultas: () => E.ocultas, estado: estadoVoz, cerrar: () => cerrarJuego(false), abrir: abrirCarta, ver: verEnFeed, despejar,
       orden: ordenPintado, tarjetaActiva, retener, soltar: (clave) => { const J = juegoVivo(); if (!vozDe(J, clave) || !J.voz.enviando) return false; vozLimpiar(J); return true; }, enviando: (clave) => { const J = juegoVivo(); return !!(vozDe(J, clave) && vozEnviando(J.voz)); }, resuelta: (clave, o) => resueltaPorVoz(clave, o || {}), deshecho: deshechoPorVoz, aviso: avisoVoz,
       // Lo retenido, cancelado antes de tiempo (el botón «Deshacer» de la carta hace lo mismo).
       deshacer: () => { const J = juegoVivo(); if (!J || !J.voz) return false; const v = J.voz; vozLimpiar(J); try { if (v.alCancelar) v.alCancelar(); } catch (_) { /* nada */ } return true; },

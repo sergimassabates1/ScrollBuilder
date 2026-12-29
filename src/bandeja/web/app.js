@@ -1113,15 +1113,16 @@
   // `mazo`: la clave de la tarjeta que abre el aviso en la Bandeja alternativa, o "" si eran varias.
   // `vista`: el id de una vista de extensión (su `alAbrir("aviso")` corre antes de abrirla).
   function abrirDeAviso(sesion, tarea, mazo, vista) {
+    if (window.SBCARTAS && window.SBCARTAS.despejar) window.SBCARTAS.despejar();
     if (typeof vista === "string" && EXT.alias.has(vista)) { const vieja = vista; vista = EXT.alias.get(vista); if (EXT.registro.get(vista)?.alAbrir) { try { EXT.registro.get(vista).alAbrir("alias", vieja); } catch (e) { console.error("bandeja: alAbrir", vista, e); } } }
     if (typeof vista === "string" && vista && EXT.registro.has(vista) && window.SBT) {
       const d = EXT.registro.get(vista);
       if (typeof d.alAbrir === "function") { try { d.alAbrir("aviso"); } catch (e) { console.error("bandeja: alAbrir", vista, e); } }
       SBT.setView(vista, { origen: "aviso" });
     } else if (typeof mazo === "string" && !EXT.bandeja && window.SBT && EXT.registro.has("cartas")) {
-      // El aviso de una carta abre el Mazo (la pestaña propia) en esa carta; con varias, solo el Mazo.
+      // El aviso de una carta abre el Feed en su publicación (nunca la carta a pantalla completa); con varias, solo el Feed.
       SBT.setView("cartas", { origen: "aviso" });
-      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.abrir(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
+      if (mazo) { const abrir = (n) => { if (!(window.SBCARTAS && window.SBCARTAS.ver(mazo)) && n < 10) setTimeout(() => abrir(n + 1), 400); }; setTimeout(() => abrir(0), 150); }
     } else if (typeof mazo === "string" && EXT.bandeja) {
       S.vistaB = "alterna";
       if (EXT.bandeja.enfocar) { try { EXT.bandeja.enfocar(mazo); } catch (e) { console.error("bandeja: enfocar", e); } }
