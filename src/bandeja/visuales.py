@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from bandeja import i18n
+from bandeja import hoja, i18n
 from bandeja.config import dir_datos
 from bandeja.preguntas import ORIGEN_EN_RESPUESTA, SERVIDOR
 
@@ -127,7 +127,11 @@ DESCRIPCION = i18n.t(
     "sale como una tarjeta en el chat, que puede abrir a pantalla completa. "
     "Úsala al terminar algo visual en vez de dar solo la ruta: para una web o "
     "una demo, haz una captura y enséñala; un HTML autocontenido se enseña tal "
-    "cual (se abre aislado y no carga nada de internet). Pasa solo una: `ruta` (un "
+    "cual (se abre aislado y no carga nada de internet). Si ese HTML lo escribes tú "
+    "(informe, resumen, antes y después), hazlo sin `<style>` ni CSS: la app le pone su diseño, "
+    "claro y oscuro, a las etiquetas normales, a `<progress>` y a `.cifras` "
+    "(`<div><b>37</b>reservas</div>` por cifra), `.comparar` (un `<div>` por lado) y `.nota`; en "
+    "un SVG, `currentColor` en vez de negro. La firma la añade ella. Pasa solo una: `ruta` (un "
     "fichero de tus carpetas de trabajo, hasta {0} MB), `url` o `recorrido`. Al "
     "terminar un proceso de varias pantallas o pasos, la entrega es un `recorrido` "
     "con una captura real de cada paso, de principio a fin y muy corto; para una "
@@ -680,6 +684,8 @@ class Visuales:
         finally:
             os.close(fd)
         tipo, clase = TIPOS[ext]
+        if clase == "html":  # la copia, nunca el fichero de quien lo enseña
+            destino.write_bytes(hoja.vestir(destino.read_bytes()))
         meta: dict[str, Any] = {
             "id": vid,
             "clase": clase,

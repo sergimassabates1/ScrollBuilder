@@ -120,6 +120,7 @@ MODULOS = (
     "github_estado",
     "guardas",
     "hilo",
+    "hoja",
     "i18n",
     "imagen",
     "imagen_ext",
