@@ -48,6 +48,10 @@ button.pn-p-texto{min-height:44px}
 .pn-giro{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%}
 .pn-dicho{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;color:var(--muted);overflow-wrap:anywhere}
 .pn-fallo{display:flex;flex-direction:column;align-items:inherit;gap:var(--e2)}
+.pn-entrar{display:flex;flex-direction:column;align-items:flex-start;gap:var(--e2)}
+.pn .pn-entrar{align-items:inherit}
+.pn-entrar p{margin:0}
+.pn-entrar code{font-family:var(--mono);padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);user-select:all}
 .pn-error{color:var(--peligro-texto);font-weight:600;text-align:center;overflow-wrap:anywhere}
 
 /* Abajo: la caja de dictado, la carpeta y el botón. */
@@ -59,7 +63,12 @@ button.pn-p-texto{min-height:44px}
 .pn-caja .voz-texto{flex:1;min-width:0}
 .pn-caja .voz-ctl{position:static;min-height:46px}
 .pn-caja .voz-btn,.pn-caja .voz-x{min-width:44px;min-height:44px}
-.pn-texto{display:block;width:100%;max-height:96px;padding:var(--e2) 0;border:0;background:transparent;color:var(--text);font:var(--letra-3)/1.45 var(--font);resize:none;overflow-y:auto}
+/* Dictando y al repasar lo dicho, como en el chat: el texto a todo el ancho y los mandos debajo. */
+.pn-caja .voz-caja:not([data-voz="reposo"]),.pn-caja:has(.pn-texto:not(:placeholder-shown)) .voz-caja{flex-wrap:wrap;justify-content:flex-end}
+.pn-caja .voz-caja:not([data-voz="reposo"]) .voz-texto,.pn-caja:has(.pn-texto:not(:placeholder-shown)) .voz-texto{flex-basis:100%}
+/* El relleno va fuera del cuadro y el alto es de líneas enteras: al desplazarse no queda ninguna a medias. */
+.pn-caja .voz-texto{padding:var(--e2) 0}
+.pn-texto{display:block;width:100%;max-height:calc(var(--lineas,8) * 22px);padding:0;border:0;background:transparent;color:var(--text);font:var(--letra-3)/22px var(--font);resize:none;overflow-y:auto}
 .pn-texto:focus-visible{outline:0}
 .pn-texto::placeholder{color:var(--muted);opacity:1}
 .pn-enviar{flex:none;width:44px;height:44px;margin-bottom:1px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);cursor:pointer}
