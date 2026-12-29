@@ -116,6 +116,7 @@ _BASH_PERMITIDO = (
     # Las que dictan las reglas de carpeta del runner, tal cual las dicen (sin `uv run`)
     "bandeja versiones",
     "bandeja versiones *",
+    "bandeja plugin nuevo",
     "bandeja plugin nuevo *",
     "export *",
     "git fetch*",
