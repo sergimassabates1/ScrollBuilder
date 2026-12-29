@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Los topes de las tareas automáticas se cambian solo en las barras de «En directo».** En «Tu equipo», la de tareas a la vez tiene ahora dos puntos, mínimo y máximo (hasta 40), junto a la RAM y al techo de la semana. Salen de Ajustes «A la vez», la RAM y «Parar al llegar a»; lo que tuvieras puesto sigue valiendo. La media deja de tener punto: sigue al mínimo cuando lo mueves.
+- **Los topes de las tareas automáticas se cambian solo en las barras de «En directo».** En «Tu equipo», la de tareas a la vez tiene ahora dos puntos, mínimo y máximo (hasta 40; con pocas, la línea es más corta y crece al llegar al final), junto a la RAM y al techo de la semana. Salen de Ajustes «A la vez», la RAM y «Parar al llegar a»; lo que tuvieras puesto sigue valiendo. La media deja de tener punto: baja con el mínimo y nunca queda por debajo de él. Con todo apagado, las barras salen al pulsar «Encender», para ver el tope antes de gastar.
 - **Las tareas automáticas se encienden desde «En directo».** Arriba del todo eliges en qué proyectos y pulsas «Encender»; encendidas, queda una línea con «Cambiar». Antes, apagadas, esa vista no decía nada y solo se podía desde Ajustes.
 - **«En directo» ya no avisa en rojo cuando hay menos tareas en marcha que tu mínimo.** La línea «Tareas a la vez, por debajo del mínimo» ocupaba sitio y parecía un error. El mínimo y la media siguen funcionando igual.
 - **El mismo pie en más tarjetas del Feed.** «Cómo van tus proyectos», las oportunidades y el reparto semanal ya se valoran con 👍 o 👎 y se comentan, como las demás. En la primera, «Poner antes…» pasa al menú «⋯».

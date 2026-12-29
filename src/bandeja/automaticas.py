@@ -1816,33 +1816,11 @@ def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
 
 
 def encender(
-    store: Store,
-    *,
-    proyectos: Any,
-    maximo: Any,
-    max_visto: Any,
-    if_version: int,
-    conocidos: Mapping[str, Any],
-    ahora: datetime,
+    store: Store, *, proyectos: Any, if_version: int, conocidos: Mapping[str, Any]
 ) -> None:
-    """En qué proyectos y, con `maximo` (None, el que haya), cuántas a la vez, todo junto.
-
-    Si algo no vale o ya no es lo que la persona veía (`if_version` y, con `maximo`, `max_visto`),
-    no se escribe nada. Lo demás se queda como estaba."""
-    if not isinstance(proyectos, list) or not all(isinstance(x, str) for x in proyectos):
-        raise ValueError(i18n.t("proyectos debe ser una lista"))
-    if desconocidos := [x for x in proyectos if x not in conocidos]:
-        raise ValueError(i18n.t("proyecto desconocido: {0}").format(desconocidos[0]))
+    """En qué proyectos. Lo demás se queda como estaba; `VersionConflict` si ya no es lo que la
+    persona veía."""
     a = leer(store)
-    if a.version != if_version:
-        raise VersionConflict(COLECCION, DOC, a.version)
-    if maximo is not None and concurrencia.propios(store).max != max_visto:
-        doc = store.get(concurrencia.COLECCION, concurrencia.DOC)
-        raise VersionConflict(
-            concurrencia.COLECCION, concurrencia.DOC, doc["version"] if doc else 0
-        )
-    if maximo is not None:
-        ajustar(store, {"max": maximo}, ahora)  # antes de encender: arrancan ya con este número
     guardar(
         store,
         proyectos=proyectos,

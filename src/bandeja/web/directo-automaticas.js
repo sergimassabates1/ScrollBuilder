@@ -1,6 +1,6 @@
 "use strict";
 // «Tareas automáticas» (En directo, arriba del todo): encenderlas y elegir en qué proyectos.
-// Una línea, también con todas apagadas (la franja y el Automode se esconden entonces, y sin esto no habría desde
+// Una línea, también con todas apagadas (el Automode se esconde entonces, y sin esto no habría desde
 // dónde encenderlas); «Encender» o «Cambiar» abre lo demás. Nada se guarda hasta pulsar el botón: gastan la
 // suscripción. Va todo en una petición (`PUT /api/automaticas/proyectos`), que no escribe nada si otra pantalla lo
 // cambió. Cuántas a la vez y hasta qué % de la semana van en las barras de «Tu equipo»; el foco, en Ajustes. Con otro lanzador no sale. textContent siempre.
@@ -13,11 +13,8 @@
 
   const activos = () => S.d.proyectos.filter((p) => p.activo);
   const elegidos = () => S.sel || new Set(activos().map((p) => p.id));
-  // Al encender sin un máximo puesto, vale la media que la persona ya tuviera; si no, irían de una en una.
-  const maximo = () => {
-    const c = S.d.concurrencia;
-    return c.max === null && !activos().length && (c.media || 0) > S.d.aLaVez ? c.media : null;
-  };
+  // Apagadas, las barras de «Tu equipo» salen al abrir: se ve cuánto van a gastar antes de encender
+  const asomar = () => { if (window.SBN_CONC && window.SBN_CONC.asomar) window.SBN_CONC.asomar(S.abierto && !activos().length); };
   const parado = (p) => S.d.pausa.todo || (S.d.pausa.scopes || []).includes(p.id);
 
   function situacion(p) {
@@ -57,7 +54,7 @@
     e.estado = h("span", { class: "aut-estado", role: "status" });
     e.boton = h("button", { class: "dx-conf", type: "button", "data-foco": "abrir", onclick: () => {
       if (S.guardando) return;
-      S.abierto = !S.abierto; S.sel = null; S.error = ""; pintar();
+      S.abierto = !S.abierto; S.sel = null; S.error = ""; pintar(); asomar();
     } });
     e.frase = h("p", { class: "aut-nota" });
     e.panel = h("div", {});
@@ -96,13 +93,13 @@
 
   async function guardar() {
     if (S.guardando) return;
-    const visto = S.d.concurrencia.max, max = maximo(), sel = elegidos();
+    const sel = elegidos();
     const proyectos = S.d.proyectos.map((p) => p.id).filter((id) => sel.has(id));
     S.guardando = true; S.error = ""; S.vez++;
     pintar();
     let dudoso = false;
     try {
-      S.d = await api("/api/automaticas/proyectos", { metodo: "PUT", limiteMs: LIMITE_MS, cuerpo: { if_version: S.d.version, proyectos, maxVisto: visto, ...(max === null ? {} : { max }) } });
+      S.d = await api("/api/automaticas/proyectos", { metodo: "PUT", limiteMs: LIMITE_MS, cuerpo: { if_version: S.d.version, proyectos } });
       soltar(); S.abierto = false;
     } catch (e) {
       const st = e ? e.status : 0;
@@ -111,13 +108,14 @@
     if (S.error) {
       const d = await leer(); // sin soltar los controles: lo que se tocara ahora sería sobre lo de antes
       // Se cortó la respuesta, no el guardado: lo que hay ya es lo que se pidió
-      if (d && dudoso && mismos(d, proyectos) && (max === null || d.concurrencia.max === max)) { soltar(); S.abierto = false; S.error = ""; }
+      if (d && dudoso && mismos(d, proyectos)) { soltar(); S.abierto = false; S.error = ""; }
       if (d !== undefined) S.d = d;
     }
     S.guardando = false; S.vez++;
     const foco = conFoco();
     pintar();
     if (S.error) return;
+    asomar();
     if (foco) enfocar("abrir");
     // «Tu equipo» y el Automode aparecen o se van con esto
     if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");

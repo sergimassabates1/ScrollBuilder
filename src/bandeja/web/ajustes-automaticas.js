@@ -352,7 +352,7 @@
       reparto(d),
       h("div", { class: "au-opcion" },
         h("span", { class: "au-txt" }, h("small", {}, "Cuántas a la vez, la RAM y hasta qué parte de la semana se cambian en «En directo».")),
-        h("button", { type: "button", class: "btn sm", onclick: () => window.BandejaExt.irA("directo") }, "Ir a En directo")),
+        h("button", { type: "button", class: "btn sm", onclick: () => { if (window.SBN_CONC && window.SBN_CONC.asomar) window.SBN_CONC.asomar(true); window.BandejaExt.irA("directo"); } }, "Ir a En directo")),
       topes(d),
       d.conClave ? null : h("p", { class: "au-nota" }, d.lecturaApagada ? "La lectura de cuota está apagada («leer_cuota = false»): el dato solo llega cuando Claude trabaja. Sin uno reciente, tus límites no se pueden comprobar y las tareas automáticas no arrancan." : "Para saber cuánta semana queda, con la web a la vista o las tareas automáticas encendidas, si el dato tiene más de 15 minutos se pide a Claude Haiku que conteste «ok», como mucho una vez cada 15 minutos. Sale de tu suscripción."),
       filaRepartir(d),

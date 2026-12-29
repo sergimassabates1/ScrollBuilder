@@ -31,8 +31,7 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
     cfg = Config.model_validate({**datos, "proyectos": proyectos})
     store = Store(tmp_path / "t.db")
     sembrar(store)
-    # Una media puesta de antes y ningún máximo: sin proponerla, encenderlas las dejaría de una en una
-    store.set("config", "concurrencia", {"min": 4, "media": 8}, None)
+    store.set("config", "concurrencia", {"min": 4, "media": 8, "max": 8}, None)
     registro = Registro([extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro, cfg=cfg) as url:
         res = guion(
@@ -48,8 +47,8 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
     # Una sola petición: o se guarda todo o nada
     assert res["envios"] == ["/api/automaticas/proyectos"]
     assert res["encendidas"] == "Tienda"
-    assert (res["maxAntes"], res["barra"]) == ("8", "máx 18")
+    assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
     assert "Blog" not in res["trasChoque"]  # no se guardó encima
     assert (res["focoTras"], res["focoSigue"], res["boton"]) == ("abrir", "abrir", "Apagar")
     assert automaticas.leer(store).proyectos == ()
-    assert concurrencia.propios(store).max == 40
+    assert concurrencia.propios(store).max == 10 and res["crece"] == "20"
