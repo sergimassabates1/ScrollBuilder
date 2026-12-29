@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La llamada en el móvil ya no se corta sola ni se queda callada.** Sin cascos, la IA oía su propia voz por el altavoz y se interrumpía a media palabra. Ahora la llamada lo comprueba al empezar: si se oye a sí misma, cierra el micro mientras habla (para interrumpir, «Hablar»); con cascos, el micro se queda abierto como antes, tras un segundo y medio. Y si una consulta tarda más de 6 segundos, te lo dice y te da la respuesta cuando llega.
 - **«Encender» de las tareas automáticas ya no parece bloqueado.** En «En directo», con todo apagado, salía un botón atenuado que no hacía nada hasta marcar un proyecto. Ahora no sale: una línea te pide tocar el interruptor de un proyecto, y al tocarlo aparece «Encender».
 - **Guardar las tareas automáticas desde «En directo» aguanta mejor los fallos.** Se guarda todo o nada; si se corta la red y otra pantalla había cambiado algo, te avisa y vuelves a elegir; y con el PC colgado el aviso sale en unos 25 segundos, no en 40.
 - **El dictado vuelve a escribir mientras hablas, también con el equipo ocupado.** Con la web abierta y muchas tareas en marcha, el texto llegaba varios segundos tarde, a veces solo al parar. Ahora, mientras dictas, el dictado va delante de lo demás, y la limpieza de tareas deja de releer el tablero entero cada vez.
