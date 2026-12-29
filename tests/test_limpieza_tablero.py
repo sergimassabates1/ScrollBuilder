@@ -659,3 +659,62 @@ def test_la_entrega_atascada_no_sale_tambien_en_la_limpieza(tmp_path: Path) -> N
     git = {"fase": "ci-roto", "atascada": True}
     _tarea(store, "T-1", "Vieja", updatedAt=_hace(70), createdAt=_hace(90), git=git)
     assert _codigos(store) == {}
+
+
+def test_pedirla_otra_vez_sin_cambios_no_relee_el_tablero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Se pide con cada cambio: releerlo entero ocupaba el servidor y frenaba el dictado."""
+    store = Store(tmp_path / "t.db")
+    _sembrar(store)
+    store.set("sessions", "s1", {"task": "T-1"}, None)
+    store.set("runs", "r1", {"session": "s1", "status": "done", "createdAt": _hace(1)}, None)
+    antes = _codigos(store)
+    leidas: list[str] = []
+    leer = Store._leer
+
+    def espia(self: Store, coll: str, *resto: Any) -> Any:
+        leidas.append(coll)
+        return leer(self, coll, *resto)
+
+    monkeypatch.setattr(Store, "_leer", espia)
+    assert _codigos(store) == antes
+    assert not {"tasks", "sessions"} & set(leidas)
+    doc = store.get("tasks", "T-1")
+    assert doc is not None
+    store.update("tasks", "T-1", {"title": "Otra"}, doc["version"])
+    _codigos(store)  # al cambiar una tarea se recalcula, pero solo se relee esa
+    assert not {"tasks", "sessions"} & set(leidas)
+
+
+def test_trabajando_es_la_del_ultimo_run_vivo(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    for n, estados in {"1": ["running"], "2": ["running", "done"], "3": ["done"]}.items():
+        store.set("sessions", f"s{n}", {"task": f"T-{n}"}, None)
+        for i, estado in enumerate(estados):
+            datos = {"session": f"s{n}", "status": estado, "createdAt": _hace(5 - i)}
+            store.set("runs", f"r{n}{i}", datos, None)
+    assert limpieza._trabajando(store) == {"T-1"}
+
+
+def test_un_cambio_mientras_se_calcula_no_deja_propuestas_viejas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si se quedaran, aceptar una quitaría una tarea que ya no cumple la regla."""
+    store = Store(tmp_path / "t.db")
+    _sembrar(store)
+    assert "T-5" in _codigos(store)  # y las tareas quedan leídas, como con el servidor en marcha
+    original = limpieza._version_del_tablero
+    escrito: list[bool] = []
+
+    def cruzada(s: Store, ahora: datetime) -> Any:
+        if not escrito:
+            escrito.append(True)
+            doc = store.get("tasks", "T-5")
+            assert doc is not None
+            store.update("tasks", "T-5", {"goal": None}, doc["version"])
+        return original(s, ahora)
+
+    monkeypatch.setattr(limpieza, "_version_del_tablero", cruzada)
+    limpieza.propuestas(store, AHORA)  # la lectura que se cruza con la escritura
+    assert "T-5" not in _codigos(store)
