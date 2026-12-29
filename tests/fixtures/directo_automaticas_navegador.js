@@ -31,8 +31,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   const out = { ...linea, sinElegir: await ok.getAttribute("aria-disabled"), equipoAntes: await p.locator(".dxc").isVisible() };
   await foto("1-apagadas");
   await sw("tienda").click();
-  out.propone = await p.locator(".aut-paso output").textContent();
-  await p.locator('[data-foco="n-1"]').click();
+  // Ni cuántas ni hasta qué %: eso son las barras de «Tu equipo»
+  out.numeros = /\d+ ?%|a la vez/.test(await p.locator(".aut").innerText());
   out.sinPulsar = envios.length; // elegir no gasta nada
   await foto("2-elegido");
   await ok.focus();
@@ -42,17 +42,43 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   out.encendidas = await estado.textContent();
   out.envios = envios.map((e) => e[0]);
   await p.locator(".dxc").waitFor();
+  // Las barras: el punto derecho es el máximo; arrastrado o con el teclado, se guarda solo
+  if (!(await p.locator("#dxc-filas").isVisible())) await p.locator(".dxc .hilo-mas").click();
+  const maxi = p.locator('[data-asa="max"]'), mini = p.locator('[data-asa="min"]');
+  const rotulo = p.locator('[data-c="tareas"] .dxc-n');
+  const puesto = (vale) => p.waitForFunction(async (v) => { const c = (await BandejaExt.api("/api/automaticas")).concurrencia; return c.max === v[0] && c.min === v[1] && c.techo === v[2]; }, vale);
+  out.maxAntes = await maxi.getAttribute("aria-valuenow");
   await foto("3-encendidas");
+  const caja = await p.locator('[data-c="tareas"] .hilo-l').boundingBox(), a = await maxi.boundingBox();
+  await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(caja.x + caja.width * 18 / 40, a.y + a.height / 2, { steps: 5 });
+  await p.mouse.up();
+  await puesto([18, 4, null]);
+  await mini.focus();
+  await p.keyboard.press("Home");
+  await p.locator('[data-asa="techo"]').focus();
+  await p.keyboard.press("End");
+  await puesto([18, 0, 100]);
+  await p.waitForFunction(() => !document.querySelector(".dxc").classList.contains("pendiente"));
+  out.barra = await rotulo.textContent();
+  await maxi.focus();
+  await p.keyboard.press("Home"); // el máximo no baja de 1
+  await puesto([1, 0, 100]);
+  await p.keyboard.press("End");
+  await puesto([40, 0, 100]);
+  await foto("4-barras");
   await p.locator('[data-foco="abrir"]').click();
   out.focoSigue = await p.evaluate(() => document.activeElement.dataset.foco);
-  // Otra pantalla sube el número mientras esta tiene algo elegido: no se guarda encima
+  // Otra pantalla enciende otro proyecto mientras esta tiene algo elegido: no se guarda encima
   await sw("blog").click();
-  await p.evaluate(() => BandejaExt.api("/api/automaticas/concurrencia", { metodo: "PUT", cuerpo: { max: 12 } }));
+  await p.evaluate(async () => { const d = await BandejaExt.api("/api/automaticas"); await BandejaExt.api("/api/automaticas/proyectos", { metodo: "PUT", cuerpo: { if_version: d.version, proyectos: ["tienda", "app"] } }); });
   if (await ok.isVisible()) await ok.click();
-  await p.waitForFunction(() => document.querySelector(".aut-mal").textContent.startsWith("Otra pantalla") && document.querySelector(".aut-estado").textContent.includes("12"));
+  await p.waitForFunction(() => document.querySelector(".aut-mal").textContent.startsWith("Otra pantalla") && document.querySelector(".aut-estado").textContent.includes(","));
   out.trasChoque = await estado.textContent();
   errores.splice(0, errores.length, ...errores.filter((e) => !/409/.test(e)));
   await sw("tienda").click();
+  await sw("app").click();
   out.boton = await ok.textContent();
   await ok.click();
   await p.waitForFunction(() => document.querySelector(".aut-estado").textContent === "Apagadas");

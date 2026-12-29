@@ -1,10 +1,10 @@
 "use strict";
 // «En directo»: la franja de arriba con las tareas a la vez, la RAM y el techo de la semana.
 // Tres deslizadores que guardan al soltar (PUT /api/concurrencia): (1) tareas a la vez, con dos asas
-// en la misma pista, mínimo y media (0 a máximo), con una marca de cuántas hay en marcha; (2) la RAM
+// en la misma pista, mínimo y máximo (de 0 a `tope`), con una marca de cuántas hay en marcha; (2) la RAM
 // que la persona quiere para ella (el lanzador usa `ramMaxGb = total - liberar`); (3) el techo de la
 // semana (30-100 %), con una marca del uso actual y una línea de previsión que se recalcula mientras
-// se arrastra. El máximo y la GPU no llevan control aquí. Si se baja del mínimo, una línea dice por
+// se arrastra. Es el único sitio donde se cambian: Ajustes no los repite. La GPU solo se mira. Si se baja del mínimo, una línea dice por
 // qué. Se toca poco: de entrada solo se ven tres medidores; al tocarlos se abren los deslizadores
 // (se recuerda en el dispositivo). Con `{}` del servidor (sin tareas automáticas) no sale.
 // La primera mitad es pura (se prueba con Node); la segunda, DOM.
@@ -16,20 +16,18 @@
   const gb = (x) => (EN ? `${r1(x)}` : `${r1(x)}`.replace(".", ",")) + " GB";
   const RAM_MIN = 1; // GB que siempre se dejan al lanzador: `ramMaxGb` nunca baja de aquí
   const PASO_RAM = 0.5;
+  const TOPE = 40; // hasta dónde llega la línea de tareas a la vez si el servidor no lo dice
   const RETARDO_MS = 450;
   const TECHO_MIN = 30, TECHO_MAX = 100; // % de la semana que se deja gastar
 
-  // Mueve el asa `asa` («min» o «media») a `v` sin que el mínimo pase de la media.
-  function mover(asa, v, a, max) {
-    const n = Math.max(0, Math.min(max, Math.round(v)));
-    return asa === "min" ? { min: Math.min(n, a.media), media: a.media } : { min: a.min, media: Math.max(n, a.min) };
-  }
-  // El asa más cercana al valor `v`; en empate, la de la media si está por encima (así se puede
-  // tirar de las dos aunque estén juntas).
-  function asaCercana(v, a) {
-    const dm = Math.abs(v - a.min), dd = Math.abs(v - a.media);
-    if (dm === dd) return v >= a.media ? "media" : "min";
-    return dm < dd ? "min" : "media";
+  // Mueve el asa `asa` («min» o «max») a `v` sin que se crucen; el máximo no baja de 1 (para no lanzar nada está el
+  // Automode). La media (por debajo de ella no frena «Repartir el límite en la semana») ya no tiene asa: sigue al
+  // mínimo cuando se mueve y nunca pasa del máximo.
+  function mover(asa, v, a, tope) {
+    const n = Math.max(0, Math.min(tope, Math.round(v)));
+    if (asa === "min") { const min = Math.min(n, a.max); return { min, media: min, max: a.max }; }
+    const max = Math.max(1, n, a.min);
+    return { min: a.min, media: Math.min(a.media, max), max };
   }
   // El valor de una posición X sobre una pista de ancho `w` que empieza en `izq`, de 0 a `max`.
   const valorDeX = (x, izq, w, max, paso) => {
@@ -97,13 +95,12 @@
     if (!d || !d.ajustes) return null;
     const a = d.ajustes, ah = d.ahora || {};
     const max = num(a.max) ?? 0;
-    const tareas = { min: num(a.min) ?? 0, media: num(a.media) ?? 0 };
+    const min = num(a.min) ?? 0;
+    const tareas = local && local.tareas ? local.tareas : { min, media: num(a.media) ?? min, max };
     const total = num(ah.ramTotalGb);
     const liberar = total === null || num(a.ramMaxGb) === null ? null : liberarDe(total, a.ramMaxGb);
     return {
-      max, enMarcha: num(ah.enMarcha) ?? 0,
-      min: local && local.tareas ? local.tareas.min : tareas.min,
-      media: local && local.tareas ? local.tareas.media : tareas.media,
+      ...tareas, escala: Math.max(num(a.tope) ?? TOPE, tareas.max), enMarcha: num(ah.enMarcha) ?? 0,
       gpuTotal: num(ah.gpuTotalGb), gpuUsada: num(ah.gpuUsadaGb),
       total, usada: num(ah.ramUsadaGb), tope: total === null ? 0 : tope(total),
       liberar: local && local.liberar !== undefined && local.liberar !== null ? local.liberar : liberar,
@@ -114,7 +111,7 @@
     };
   }
 
-  const API = { r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, textoEstado, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
+  const API = { r1, gb, mover, valorDeX, pasoTeclado, liberarDe, ramMaxDe, textoEstado, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) { if (typeof window !== "undefined") root.SBN_CONC_PURO = API; return; }
 
@@ -140,10 +137,10 @@
   }
 
   function armar() {
-    const aMin = punto("min", "Tareas a la vez: mínimo", true), aMedia = punto("media", "Tareas a la vez: media");
+    const aMin = punto("min", "Tareas a la vez: mínimo", true), aMax = punto("max", "Tareas a la vez: máximo");
     const aRam = punto("ram", "RAM que quiero liberar, en GB");
     const aTecho = punto("techo", "Techo de la semana, en % del uso semanal");
-    const t = fila(/*id*/"tareas", "Tareas a la vez", [aMin, aMedia]);
+    const t = fila(/*id*/"tareas", "Tareas a la vez", [aMin, aMax]);
     const r = fila("ram", "RAM que quiero liberar", [aRam]);
     const k = fila("techo", "Techo de la semana", [aTecho]);
     const g = fila("gpu", "Memoria de la GPU", []);
@@ -158,7 +155,7 @@
     let guardado = null;
     try { guardado = root.localStorage.getItem("sb-dxc-abierta"); } catch (_) { /* nada */ }
     plegar(guardado === "1");
-    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, estado };
+    S.el = { aMin, aMax, aRam, aTecho, t, r, k, g, estado };
     const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
       h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo"), mas), ayuda),
       ls, estado);
@@ -171,7 +168,7 @@
 
   const hayPendiente = (l) => !!(l && (l.tareas || l.techo !== undefined || (l.liberar !== undefined && l.liberar !== null)));
   function m() { return modelo(S.d, S.local); }
-  const actual = () => ({ min: m().min, media: m().media });
+  const actual = () => ({ min: m().min, media: m().media, max: m().max });
 
   const cifraDe = (valor, unidad) => (unidad ? [valor, h("small", {}, unidad)] : [valor]);
 
@@ -182,19 +179,19 @@
     nodo.hidden = false;
     const e = S.el;
     // tareas a la vez
-    for (const [el, v, texto] of [[e.aMin, x.min, `mínimo ${x.min} tareas a la vez`], [e.aMedia, x.media, `media ${x.media} tareas a la vez`]]) {
-      el.style.left = pct(v, x.max);
-      el.setAttribute("aria-valuemax", String(x.max));
+    for (const [el, v, texto] of [[e.aMin, x.min, `mínimo ${x.min} tareas a la vez`], [e.aMax, x.max, `máximo ${x.max} tareas a la vez`]]) {
+      el.style.left = pct(v, x.escala);
       el.setAttribute("aria-valuenow", String(v));
       el.setAttribute("aria-valuetext", texto);
     }
-    e.aMin.setAttribute("aria-valuemax", String(x.media));
-    e.aMedia.setAttribute("aria-valuemin", String(x.min));
+    e.aMin.setAttribute("aria-valuemax", String(x.max));
+    e.aMax.setAttribute("aria-valuemin", String(Math.max(1, x.min)));
+    e.aMax.setAttribute("aria-valuemax", String(x.escala));
     e.t.cifra.replaceChildren(...cifraDe(String(x.enMarcha)));
-    e.t.cupo.style.width = pct(x.media, x.max);
-    e.t.gasto.style.width = pct(Math.min(x.enMarcha, x.max), x.max);
-    // Sin mínimo ni media puestos, dos ceros no se entienden: no salen.
-    e.t.n.textContent = x.media > 0 ? /*tr*/`mín ${x.min} · media ${x.media}` : /*tr*/`tope ${x.max}`;
+    e.t.cupo.style.width = pct(x.max, x.escala);
+    e.t.gasto.style.width = pct(x.enMarcha, x.escala);
+    // Sin mínimo puesto, un cero no se entiende: no sale.
+    e.t.n.textContent = x.min > 0 ? /*tr*/`mín ${x.min} · máx ${x.max}` : /*tr*/`máx ${x.max}`;
     // RAM
     const hayRam = x.total !== null && x.liberar !== null;
     e.r.li.hidden = !hayRam;
@@ -243,21 +240,19 @@
   }
 
   // --- arrastrar y teclado -----------------------------------------------------------------------
-  function alMover(tipo, ev, caja, asaPrev) {
+  function alMover(tipo, ev, caja, asa) {
     const r = caja.getBoundingClientRect(), x = m();
     if (tipo === "tareas") {
-      const v = valorDeX(ev.clientX, r.left, r.width, x.max, 1);
-      const a = asaPrev || asaCercana(v, actual());
-      S.local = { ...(S.local || {}), tareas: mover(a, v, actual(), x.max) };
-      return a;
+      const v = valorDeX(ev.clientX, r.left, r.width, x.escala, 1);
+      S.local = { ...(S.local || {}), tareas: mover(asa, v, actual(), x.escala) };
+      return;
     }
     if (tipo === "techo") {
       S.local = { ...(S.local || {}), techo: techoDeX(ev.clientX, r.left, r.width) };
-      return "techo";
+      return;
     }
     const v = Math.min(x.tope, valorDeX(ev.clientX, r.left, r.width, x.total, PASO_RAM));
     S.local = { ...(S.local || {}), liberar: v };
-    return "ram";
   }
   function arrastrar(caja, tipo) {
     // Se coge por el punto; un toque sin mover no cambia ni guarda nada.
@@ -277,7 +272,7 @@
       ev.preventDefault();
       caja.setPointerCapture(ev.pointerId);
       asaViva = el.dataset.asa; x0 = ev.clientX; movido = false;
-      juntos = tipo === "tareas" && m().min === m().media;
+      juntos = tipo === "tareas" && m().min === m().max;
       S.arrastrando.add(tipo);
       el.focus({ preventScroll: true });
     });
@@ -285,7 +280,7 @@
       if (asaViva === null || !caja.hasPointerCapture(ev.pointerId)) return;
       if (!movido && Math.abs(ev.clientX - x0) < 3) return;
       // Con los dos puntos en el mismo sitio, decide hacia dónde se tira.
-      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "media";
+      if (!movido && juntos) asaViva = ev.clientX < x0 ? "min" : "max";
       movido = true;
       alMover(tipo, ev, caja, asaViva);
       pintar();
@@ -312,10 +307,10 @@
       if (nuevo === null) return;
       S.local = { ...(S.local || {}), liberar: nuevo };
     } else {
-      const [lo, hi] = nombre === "min" ? [0, x.media] : [x.min, x.max];
-      nuevo = pasoTeclado(ev.key, nombre === "min" ? x.min : x.media, lo, hi, 1);
+      const [lo, hi] = nombre === "min" ? [0, x.max] : [Math.max(1, x.min), x.escala];
+      nuevo = pasoTeclado(ev.key, x[nombre], lo, hi, 1);
       if (nuevo === null) return;
-      S.local = { ...(S.local || {}), tareas: mover(nombre, nuevo, actual(), x.max) };
+      S.local = { ...(S.local || {}), tareas: mover(nombre, nuevo, actual(), x.escala) };
     }
     ev.preventDefault();
     pintar();
@@ -333,7 +328,7 @@
     const clave = tipo === "ram" ? "liberar" : tipo === "techo" ? "techo" : /*id*/"tareas";
     const cuerpo = tipo === "ram" ? (l.liberar === undefined ? null : { ramMaxGb: ramMaxDe(x.total, l.liberar) })
       : tipo === "techo" ? (l.techo === undefined ? null : { techo: l.techo / 100 })
-      : (l.tareas ? { min: l.tareas.min, media: l.tareas.media } : null);
+      : (l.tareas || null);
     if (!cuerpo) return;
     S.guardando++;
     try {

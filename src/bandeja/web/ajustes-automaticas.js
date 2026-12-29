@@ -5,7 +5,7 @@
 // de «Respuestas más cortas» y no sale si la instalación ya tiene su propio lanzador. textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), mas: false, borrador: {}, enviando: {}, frenos: 0, freno: null, sinRuta: false, pendiente: null, abiertas: new Set() };
+  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), borrador: {}, enviando: {}, frenos: 0, freno: null, sinRuta: false, pendiente: null, abiertas: new Set() };
   // Con otro lanzador, /api/yo no lo dice: ni se pide ni sale, falle o no la red
   const toca = () => !S.sinRuta && window.SBN.tareasDeClaude();
   const nodo = h("section", { class: "pm au", "aria-label": "Tareas automáticas", "data-sin-repintar": "", hidden: true });
@@ -32,21 +32,6 @@
       if (d.apagado === "total") parado = vivo ? "Todo en pausa, pero queda algo en marcha." : "Todo parado: lo que estaba a medias sigue cuando reanudes.";
     }
     return [parado, vivo || (encendido && !parado ? "Nada en marcha." : "")].filter(Boolean);
-  }
-
-  const techoPuesto = (d) => d.concurrencia.techo;
-
-  function segmentoLimite(d) {
-    const vigente = techoPuesto(d) === null ? d.limite : techoPuesto(d);
-    return h("div", { class: "seg", role: "radiogroup", "aria-label": "Parar al llegar a" },
-      ...d.opciones.limite.map((v) => h("button", {
-        type: "button", role: "radio", class: v === vigente ? "on" : "", "aria-checked": String(v === vigente),
-        "aria-disabled": String(S.guardando), onclick: () => {
-          const escrito = "techo" in S.borrador;
-          delete S.borrador.techo; // manda el último toque
-          if (v !== vigente) ajustar({ limite: v }); else if (escrito) pintar();
-        },
-      }, `${v} %`)));
   }
 
   // Solo en los encendidos: en uno apagado no arranca nada, ni prioritario ni no
@@ -191,34 +176,15 @@
         }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {})))));
   }
 
-  // --- cuántas a la vez y sus topes ---
-
-  const ajustar = (cambios) => mandar("/api/automaticas/concurrencia", "PUT", cambios);
-
-  function selectorALaVez(d) {
-    const propio = d.concurrencia.max;
-    const otro = propio !== null && !d.opciones.aLaVez.includes(propio);
-    const vigente = S.mas || otro ? "mas" : (propio === null ? d.aLaVez : propio);
-    return h("div", { class: "seg", role: "radiogroup", "aria-label": "A la vez" },
-      ...[...d.opciones.aLaVez, "mas"].map((v) => h("button", {
-        type: "button", role: "radio", class: v === vigente ? "on" : "", "aria-checked": String(v === vigente),
-        "aria-disabled": String(S.guardando), onclick: () => {
-          if (v === "mas") { S.mas = true; pintar(); return; }
-          S.mas = false;
-          delete S.borrador.max; // manda el último toque
-          if (v === vigente) pintar(); else ajustar({ aLaVez: v });
-        },
-      }, v === "mas" ? "Más" : String(v))));
-  }
+  // --- la memoria de GPU: lo demás (a la vez, RAM y semana) se cambia en las barras de «En directo» ---
 
   const soltarConIntro = (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
 
   // Lo escrito en un tope no se guarda solo (saldría a medias, o pisaría lo que se toque después): queda como
-  // «sin guardar», aguanta los repintados y se manda con «Guardar topes» o Intro.
+  // «sin guardar», aguanta los repintados y se manda con su botón o Intro.
   function topes(d) {
     const c = d.concurrencia;
-    const puestos = c.ramMaxGb !== null || c.gpuMaxGb !== null || c.techo !== null || (c.max !== null && c.max > 3);
-    if (!S.mas && !puestos && !Object.keys(S.borrador).length) return null;
+    if (c.gpuTotalGb === null && c.gpuMaxGb === null) return null;
     // Lo que habrá cuando llegue lo que viaja; y si no, lo guardado ahora (la pantalla puede ser de antes)
     const guardado = (k) => {
       if (k in S.enviando) return S.enviando[k];
@@ -228,7 +194,7 @@
     const marcas = {}; // «Sin guardar» junto a cada campo: se ve también con el teclado abierto
     const cambiados = () => Object.keys(S.borrador).filter((k) => S.borrador[k] !== guardado(k));
     const sinGuardar = h("span", { class: "au-suma au-mal", role: "status" });
-    const boton = h("button", { type: "button", class: "btn sm au-guardar-topes", onclick: () => guardarTopes() }, "Guardar topes");
+    const boton = h("button", { type: "button", class: "btn sm au-guardar-topes", onclick: () => guardarTopes() }, "Guardar tope");
     const refrescar = () => {
       const sin = cambiados();
       sinGuardar.textContent = sin.length ? "Sin guardar" : "";
@@ -238,10 +204,7 @@
     const guardarTopes = () => {
       if (boton.disabled) return;
       const envio = Object.fromEntries(cambiados().map((k) => [k, S.borrador[k]]));
-      const cuerpo = Object.fromEntries(Object.entries(envio).map(([k, texto]) => {
-        const v = texto.trim() ? Number(texto) : null;
-        return [k, k === "techo" && v !== null ? v / 100 : v];
-      }));
+      const cuerpo = Object.fromEntries(Object.entries(envio).map(([k, texto]) => [k, texto.trim() ? Number(texto) : null]));
       Object.assign(S.enviando, envio);
       mandar("/api/automaticas/concurrencia", "PUT", cuerpo, {
         clave: "topes",
@@ -268,18 +231,9 @@
       marcas[k] = h("small", { class: "au-suma au-mal" });
       return h("label", { class: "au-campo" }, h("span", {}, rotulo, " ", marcas[k]), campo);
     };
-    const campos = [
-      numero("max", "Como mucho a la vez", { min: 0, max: c.tope, step: 1, placeholder: String(d.aLaVez) }),
-      c.ramTotalGb !== null ? numero("ramMaxGb", "Memoria RAM máxima (GB)", { min: 1, step: 1, placeholder: /*tr*/"automático" }) : null,
-      c.gpuTotalGb !== null ? numero("gpuMaxGb", "Memoria de GPU máxima (GB)", { min: 1, step: 1, placeholder: /*tr*/"sin tope" }) : null,
-      numero("techo", "Otro tope semanal (%)", { min: 30, max: 100, step: 1, placeholder: String(d.limite) }),
-    ];
+    const campo = numero("gpuMaxGb", "Memoria de GPU máxima (GB)", { min: 1, step: 1, placeholder: /*tr*/"sin tope" });
     refrescar();
-    return h("div", { class: "au-topes" }, ...campos,
-      h("div", { class: "au-cab" }, sinGuardar, boton),
-      h("p", { class: "au-nota" }, c.ramTotalGb !== null
-        ? "Por encima de 3 a la vez no arranco nada que no quepa en la memoria o con el equipo muy cargado."
-        : "Este equipo no dice cuánta memoria tiene: no puedo frenar por recursos."));
+    return h("div", { class: "au-topes" }, campo, h("div", { class: "au-cab" }, sinGuardar, boton));
   }
 
   // --- pausa, foco y veto ---
@@ -396,12 +350,10 @@
       h("p", { class: "au-nota" }, "En cada proyecto van primero las de más prioridad; a igualdad, la de fecha límite más cercana y luego la más antigua."),
       d.proyectos.some((p) => p.activo && p.soloPrioritario) ? h("p", { class: "au-nota" }, "«Solo lo prioritario»: empiezan solas las urgentes y las altas, y las que hacen falta para llegar a ellas.") : null,
       reparto(d),
-      h("div", { class: "au-opcion" }, h("span", {}, "A la vez"),
-        selectorALaVez(d)),
+      h("div", { class: "au-opcion" },
+        h("span", { class: "au-txt" }, h("small", {}, "Cuántas a la vez, la RAM y hasta qué parte de la semana se cambian en «En directo».")),
+        h("button", { type: "button", class: "btn sm", onclick: () => window.BandejaExt.irA("directo") }, "Ir a En directo")),
       topes(d),
-      h("div", { class: "au-opcion" }, h("span", {}, "Parar al llegar a"),
-        segmentoLimite(d),
-        h("small", {}, techoPuesto(d) === null ? "de tu límite semanal" : `de tu límite semanal · ahora manda tu tope del ${techoPuesto(d)} %`)),
       d.conClave ? null : h("p", { class: "au-nota" }, d.lecturaApagada ? "La lectura de cuota está apagada («leer_cuota = false»): el dato solo llega cuando Claude trabaja. Sin uno reciente, tus límites no se pueden comprobar y las tareas automáticas no arrancan." : "Para saber cuánta semana queda, con la web a la vista o las tareas automáticas encendidas, si el dato tiene más de 15 minutos se pide a Claude Haiku que conteste «ok», como mucho una vez cada 15 minutos. Sale de tu suscripción."),
       filaRepartir(d),
       filaSubir(d),

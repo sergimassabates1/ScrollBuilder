@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 
-from bandeja import automaticas, concurrencia, cuotas
+from bandeja import automaticas, concurrencia, cuotas, recursos
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
@@ -18,6 +18,9 @@ from bandeja.store import Store
 pytestmark = requiere_playwright
 
 PROYECTOS = {"web": "Tienda online", "blog": "Blog de recetas", "app": "App del gimnasio"}
+
+
+CON_GPU = recursos.Lectura(50, 8, 0.5, 16, mem_total_gb=64, gpu_usada_gb=2, gpu_total_gb=24)
 
 
 def _montar(tmp_path: Path, idioma: str) -> tuple[Store, Config]:
@@ -72,7 +75,10 @@ def test_la_carta_semanal_se_cambia_desde_el_feed(tmp_path: Path, idioma: str) -
     assert cuotas.vigente(store) == {"web": 0.5, "blog": 0.3, "app": 0.2}
 
 
-def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> None:
+def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recursos, "leer", lambda: CON_GPU)
     store, cfg = _montar(tmp_path, "es")
     registro = Registro([extension(cfg)])
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
@@ -84,10 +90,13 @@ def test_en_ajustes_un_repintado_no_quita_lo_que_se_escribe(tmp_path: Path) -> N
     assert res["trasIntro"] != "INPUT"
     assert res["siguiente"][0] is True and res["siguiente"][1].endswith("5")
     assert cuotas.vigente(store) == {"web": 0.7, "blog": 0.2, "app": 0.1}
-    assert concurrencia.propios(store).max == 6
+    assert concurrencia.propios(store).gpu_max_gb == 6
 
 
-def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
+def test_en_ajustes_no_se_pierde_ningun_cambio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recursos, "leer", lambda: CON_GPU)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # «Por proyecto» editable
     store, cfg = _montar(tmp_path, "es")
     registro = Registro([extension(cfg)])
@@ -98,7 +107,8 @@ def test_en_ajustes_no_se_pierde_ningun_cambio(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert {k: v for k, v in res["casos"].items() if v is not True} == {} and len(
         res["casos"]
-    ) == 25
+    ) == 21
+    assert res["repetidos"] == 0
     assert res["aviso"] == "Sin conexión con el PC: no se ha guardado lo de Tienda online"
 
 

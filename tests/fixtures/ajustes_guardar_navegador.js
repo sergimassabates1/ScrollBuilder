@@ -1,4 +1,4 @@
-// Ajustes › «Tareas automáticas»: los topes se guardan solo con su botón (o Intro), manda el último toque, cada
+// Ajustes › «Tareas automáticas»: un tope escrito se guarda solo con su botón (o Intro), cada
 // cambio se aplica sobre lo último guardado, el freno no espera su turno y un fallo se ve.
 // Uso: node ajustes_guardar_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
@@ -26,15 +26,16 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await p.evaluate(() => window.BandejaExt.irA("ajustes"));
     const au = p.locator(".au");
     await au.locator(".au-pct").first().waitFor();
-    if (!(await au.locator(".au-topes").count())) await au.getByRole("radio", { name: "Más" }).click();
-    await au.getByLabel("Como mucho a la vez").waitFor();
-    return { p, au, max: au.getByLabel("Como mucho a la vez"), techo: au.getByLabel("Otro tope semanal (%)"),
-      guardar: au.getByRole("button", { name: "Guardar topes" }), radio: (n) => au.getByRole("radio", { name: n, exact: true }) };
+    const max = au.getByLabel("Memoria de GPU máxima (GB)");
+    await max.waitFor();
+    // Cuántas a la vez y el límite de la semana solo se cambian en «En directo»
+    out.repetidos = await au.locator('[aria-label="A la vez"], [aria-label="Parar al llegar a"], [aria-label="Como mucho a la vez"]').count();
+    return { p, au, max, guardar: au.locator(".au-guardar-topes") };
   };
   const leer = (p) => p.evaluate(async () => {
     const d = await window.SBN.api("/api/automaticas");
     const c = d.concurrencia;
-    return { max: c.max, techo: c.techo, aLaVez: d.aLaVez, limite: d.limite, todo: d.pausa.todo, scopes: [...d.pausa.scopes].sort() };
+    return { max: c.gpuMaxGb, todo: d.pausa.todo, scopes: [...d.pausa.scopes].sort() };
   });
   // Lo guardado, cuando ya cumple `vale` (o lo que haya al cabo de unos segundos)
   const hasta = async (p, vale) => {
@@ -45,28 +46,15 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
   const escribir = async (p, campo, texto) => { await campo.click(); await campo.fill(""); await p.keyboard.type(texto); };
   const caso = (nombre, valor) => { out.casos[nombre] = valor; };
 
-  // Manda el último toque: un tope escrito y sin guardar no pisa el botón que se toca después
   for (const [donde, opciones, tocar] of [["movil", MOVIL, (l) => l.tap()], ["pc", PC, (l) => l.click({ delay: 90 })]]) {
-    const { p, au, max, techo, guardar, radio } = await abrir(opciones);
-    await escribir(p, max, "9");
-    await tocar(radio("2"));
-    await dormir(600);
-    let d = await leer(p);
-    const escrito = () => au.locator(".au-num").evaluateAll((l) => l.map((e) => e.value).join(""));
-    caso(`${donde} a la vez manda`, d.max === null && d.aLaVez === 2 && (await escrito()) === "" ? true : [d, await escrito()]);
-    await radio("Más").click();
-    await escribir(p, techo, "60");
-    await tocar(radio("90 %"));
-    await dormir(600);
-    d = await leer(p);
-    caso(`${donde} limite manda`, d.techo === null && d.limite === 90 && (await escrito()) === "" ? true : [d, await escrito()]);
+    const { p, au, max, guardar } = await abrir(opciones);
+    const antes = (await leer(p)).max;
     // Salir del campo o tocar otra cosa no guarda; lo escrito sigue ahí y «Guardar topes» lo manda
-    await au.getByRole("radio", { name: "Más" }).click();
     await escribir(p, max, "7");
     await tocar(au.getByRole("button", { name: "Pausar todo" }));
     await au.getByRole("button", { name: "Reanudar todo" }).waitFor();
-    d = await leer(p);
-    caso(`${donde} sin guardar`, d.max === null && (await max.inputValue()) === "7" && (await au.locator(".au-topes [role=status].au-mal").innerText()) === "Sin guardar" ? true : d);
+    const d = await leer(p);
+    caso(`${donde} sin guardar`, d.max === antes && (await max.inputValue()) === "7" && (await au.locator(".au-topes [role=status].au-mal").innerText()) === "Sin guardar" ? true : d);
     await tocar(guardar);
     caso(`${donde} boton`, await hasta(p, (x) => x.max === 7));
     await escribir(p, max, "8");
@@ -244,7 +232,7 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await max.tap();
     await max.fill("");
     await dormir(100);
-    const marca = () => au.locator(".au-campo", { hasText: "Como mucho a la vez" }).locator(".au-mal").innerText();
+    const marca = () => au.locator(".au-campo", { hasText: "Memoria de GPU máxima (GB)" }).locator(".au-mal").innerText();
     const mientras = await marca();
     await hasta(p, (x) => x.max === 4);
     await dormir(500);

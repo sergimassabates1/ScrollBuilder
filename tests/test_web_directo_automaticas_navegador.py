@@ -1,4 +1,5 @@
-"""Las tareas automáticas se encienden desde «En directo», también cuando están todas apagadas."""
+"""Las tareas automáticas se encienden desde «En directo», también cuando están todas apagadas, y sus
+topes se cambian ahí, en las barras de «Tu equipo»."""
 
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,7 @@ import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_web_circulo_navegador import PROYECTOS, sembrar
 
-from bandeja import automaticas, concurrencia
+from bandeja import automaticas, concurrencia, recursos
 from bandeja.circulo_ext import extension
 from bandeja.config import Config
 from bandeja.extensiones import Registro
@@ -17,7 +18,11 @@ pytestmark = requiere_playwright
 
 
 @pytest.mark.parametrize("ancho", [390, 1280])
-def test_se_encienden_y_se_apagan_desde_en_directo(tmp_path: Path, ancho: int) -> None:
+def test_se_encienden_y_se_apagan_desde_en_directo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    equipo = recursos.Lectura(33, 8, 0.5, 16, mem_total_gb=64)
+    monkeypatch.setattr(recursos, "leer", lambda: equipo)
     proyectos: dict[str, Any] = {}
     for pid, nombre in PROYECTOS:
         (tmp_path / pid).mkdir()
@@ -39,11 +44,12 @@ def test_se_encienden_y_se_apagan_desde_en_directo(tmp_path: Path, ancho: int) -
     assert res["errores"] == [] and res["desborda"] is False
     assert (res["apagadas"], res["sinElegir"], res["equipoAntes"]) == ("Apagadas", "true", False)
     assert res["plegado"]  # abierto, el círculo no cabría en la primera pantalla
-    assert (res["propone"], res["sinPulsar"]) == ("8", 0)
+    assert (res["numeros"], res["sinPulsar"]) == (False, 0)
     # Una sola petición: o se guarda todo o nada
     assert res["envios"] == ["/api/automaticas/proyectos"]
-    assert res["encendidas"] == "Tienda · hasta 7 a la vez"
-    assert res["trasChoque"] == "Tienda · hasta 12 a la vez"  # sin Blog: no se guardó encima
+    assert res["encendidas"] == "Tienda"
+    assert (res["maxAntes"], res["barra"]) == ("8", "máx 18")
+    assert "Blog" not in res["trasChoque"]  # no se guardó encima
     assert (res["focoTras"], res["focoSigue"], res["boton"]) == ("abrir", "abrir", "Apagar")
     assert automaticas.leer(store).proyectos == ()
-    assert concurrencia.propios(store).max == 12
+    assert concurrencia.propios(store).max == 40

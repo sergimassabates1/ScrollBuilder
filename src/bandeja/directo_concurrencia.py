@@ -1,6 +1,6 @@
 """La franja de tareas a la vez de «En directo»: cuántas, con cuánta RAM y hasta qué % de la semana.
 
-- `GET /api/concurrencia`: `{ajustes: {min, media, max, ramMaxGb, techo}, ahora: {enMarcha,
+- `GET /api/concurrencia`: `{ajustes: {min, media, max, tope, ramMaxGb, techo}, ahora: {enMarcha,
   ramUsadaGb, ramTotalGb, gpuUsadaGb, gpuTotalGb}, estado, uso: {at, u, resetsAt, porHora}}`; `{}`
   si no hay tareas automáticas encendidas, y entonces la franja no sale.
 - `PUT /api/concurrencia`: `{min, media, max, ramMaxGb, gpuMaxGb, techo}`, los que cambian (`null`
@@ -62,6 +62,7 @@ def _ver(nucleo: Nucleo, ahora: datetime) -> dict[str, Any]:
             "min": minimo,
             "media": media,
             "max": a_la_vez,
+            "tope": concurrencia.TOPE,
             "ramMaxGb": ram_max,
             "techo": techo,
         },

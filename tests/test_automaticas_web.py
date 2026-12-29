@@ -241,6 +241,9 @@ def test_encender_desde_en_directo_guarda_todo_o_nada(tmp_path: Path) -> None:
     assert d["proyectos"][0]["activo"]
     assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (7, 7)
     assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
+    # Sin pedir otro máximo, que la barra se haya movido entre medias no impide elegir proyectos
+    d = encender(if_version=2, proyectos=[], max=None, maxVisto=3)
+    assert d.status_code == 200 and d.json()["concurrencia"]["max"] == 7
 
 
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:

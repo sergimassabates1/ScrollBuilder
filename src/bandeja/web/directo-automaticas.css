@@ -8,10 +8,6 @@
 .aut-mal{color:var(--peligro-texto)}
 .aut-panel{max-width:520px;padding-bottom:var(--e2)}
 .aut-abrir{min-height:32px;padding:0 14px}
-.aut-n{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);min-height:44px;margin-bottom:var(--e2);font-size:var(--letra-2)}
-.aut-paso{display:flex;align-items:center;gap:var(--e2)}
-.aut-paso .btn{min-width:44px;min-height:44px;justify-content:center;font-size:var(--letra-3)}
-.aut-paso output{min-width:32px;text-align:center;font-size:var(--letra-3);font-variant-numeric:tabular-nums}
 .aut-ok{min-height:44px;padding:0 22px;font-size:var(--letra-2)}
 .aut [aria-disabled="true"]{opacity:.45;cursor:default}
 @media (pointer:coarse){.aut-cab{min-height:44px}.aut .dx-conf,.aut-abrir{min-height:44px}}

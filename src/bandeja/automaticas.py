@@ -1827,8 +1827,8 @@ def encender(
 ) -> None:
     """En qué proyectos y, con `maximo` (None, el que haya), cuántas a la vez, todo junto.
 
-    Si algo no vale o ya no es lo que la persona veía (`if_version`, `max_visto`), no se escribe
-    nada. Lo demás se queda como estaba."""
+    Si algo no vale o ya no es lo que la persona veía (`if_version` y, con `maximo`, `max_visto`),
+    no se escribe nada. Lo demás se queda como estaba."""
     if not isinstance(proyectos, list) or not all(isinstance(x, str) for x in proyectos):
         raise ValueError(i18n.t("proyectos debe ser una lista"))
     if desconocidos := [x for x in proyectos if x not in conocidos]:
@@ -1836,7 +1836,7 @@ def encender(
     a = leer(store)
     if a.version != if_version:
         raise VersionConflict(COLECCION, DOC, a.version)
-    if concurrencia.propios(store).max != max_visto:
+    if maximo is not None and concurrencia.propios(store).max != max_visto:
         doc = store.get(concurrencia.COLECCION, concurrencia.DOC)
         raise VersionConflict(
             concurrencia.COLECCION, concurrencia.DOC, doc["version"] if doc else 0
