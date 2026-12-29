@@ -586,7 +586,8 @@
     const cuenta = h("span", { class: "vis-cuenta", "aria-live": "polite" });
     const pista = h("div", { class: "vis-pista" });
     const pagina = h("span", { class: "vis-pagina", "aria-live": "polite", hidden: true });
-    const cuerpo = h("div", { class: "vis-full-cuerpo" }, pista, pagina);
+    const opcion = h("span", { class: "vis-opcion", "aria-live": "polite", hidden: true }); // de qué opción de una pregunta es
+    const cuerpo = h("div", { class: "vis-full-cuerpo" }, pista, pagina, opcion);
     const val = h("div", { class: "vis-full-val" });
     const real = h("button", { class: "btn sm vis-real", type: "button", "aria-pressed": "false" }, "Tamaño real");
     const aparteSlot = h("span", { class: "vis-full-aparte" });
@@ -693,12 +694,14 @@
       nota.textContent = v.nota || "";
       nota.hidden = !v.nota;
       cuenta.textContent = `${i + 1} de ${lista.length}`;
+      opcion.textContent = v.opcion || "";
+      opcion.hidden = !v.opcion;
       el.setAttribute("aria-label", v.titulo || "Visual");
       real.hidden = v.clase !== "imagen"; // en un PDF sale al llegar sus páginas
       pagina.hidden = true;
       cuerpo.dataset.clase = el.dataset.clase = v.clase;
       cerrarInfo();
-      if (!el.classList.contains("limpio") || fijos()) mostrar(); // si estaban escondidos, pasar de imagen no los trae
+      if (!el.classList.contains("limpio") || fijos() || v.opcion) mostrar(); // si estaban escondidos, pasar de imagen no los trae, salvo para decir qué opción es
       poner(pista, diapo(0), varios ? diapo(1) : null, varios ? diapo(-1) : null);
       mando.reiniciar();
       poner(aparteSlot, aparte(v, "Abrir aparte"));
