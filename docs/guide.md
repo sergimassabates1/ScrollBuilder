@@ -59,6 +59,16 @@ GitHub repository (one that already exists) and the limit are optional.
   only”. If you ask for a limit and there is not enough usage to work it out (it takes 10% of
   this week or the previous one), it tells you and creates nothing.
 
+### Remove or restore a project from a chat
+
+Ask the same way: “remove the Book Club project” or “restore Book Club”. A card **always** appears, inside a
+project too, with its name and folder: nothing is done until you press **Remove project** or **Restore
+project**. Its folder, chats and tasks are not deleted.
+
+You cannot remove the project of the conversation itself (ask from another chat or do it in
+**Settings → By project**) or one with conversations working. It is not available in automatic tasks, with
+Codex or OpenCode, or in projects set to “Project folder only”.
+
 ## Requirements
 
 - Linux, macOS, or Windows with WSL2 (native Windows is not supported).

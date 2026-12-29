@@ -13,7 +13,7 @@ function h(tag, attrs, ...hijos) {
     classList: { add() {}, remove() {}, toggle: () => false, contains: () => false },
     append(...x) { el.hijos.push(...x); },
     replaceChildren(...x) { el.hijos = x; },
-    addEventListener() {}, remove() {}, querySelector: () => null,
+    addEventListener() {}, remove() {}, querySelector: () => null, contains: () => false, focus() {},
     setAttribute(k, v) { el.attrs[k] = String(v); },
   };
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -30,9 +30,9 @@ function h(tag, attrs, ...hijos) {
 const poner = (el, ...x) => el.replaceChildren(...x.flat().filter((c) => c !== null && c !== undefined && c !== false));
 const ctx = {
   window: { SBN: { h, poner }, addEventListener() {}, matchMedia: () => ({ matches: false }) },
-  document: { body: { append() {} }, activeElement: null, addEventListener() {}, removeEventListener() {} },
+  document: { createElementNS: (_ns, tag) => h(tag), body: { append() {} }, activeElement: null, addEventListener() {}, removeEventListener() {} },
   history: { state: null, pushState() {}, back() {} },
-  setTimeout() {},
+  setTimeout() {}, clearTimeout() {}, performance,
   fetch: () => new Promise(() => {}), // un PDF pide sus páginas al abrirse
   console,
 };

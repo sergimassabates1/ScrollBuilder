@@ -105,7 +105,7 @@ from bandeja.permisos import (
 )
 from bandeja.preguntas import NOMBRE_COMPLETO as PREGUNTAR
 from bandeja.preguntas import SERVIDOR as SERVIDOR_MCP
-from bandeja.proyecto_nuevo import desde_chat
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.reparto import Reparto
 from bandeja.store import Doc, Store, VersionConflict
 from bandeja.uso import registrar as registrar_uso
@@ -449,6 +449,7 @@ def argv_claude(
                 ),
                 REGLA_EN_VIVO,
                 desde_chat.REGLA,
+                quitar_chat.REGLA,
                 regla_modelos,
                 regla_brevedad,  # respuestas más cortas (interruptor en Ajustes)
                 *reglas_extra,  # las de las extensiones (`Extension.reglas`)
@@ -497,7 +498,8 @@ def argv_ligera(
 
     Sin `session_id`, no guarda la sesión; sin `herramientas`, no puede hacer nada más que
     contestar (`Runner.resumir`). Con `crea_proyectos`, además puede crear un proyecto si el
-    usuario se lo pide (`proyecto_nuevo.desde_chat`); lo hace la bandeja, no él.
+    usuario se lo pide (`proyecto_nuevo.desde_chat`), y quitarlo o recuperarlo
+    (`proyecto_nuevo.quitar_chat`); lo hace la bandeja, no él.
 
     Con `escuchas` (un plugin instalado quiere oír algo de lo que diga el usuario), el servidor de
     la bandeja va con las herramientas que piden y ninguna otra. Con `skills` (las de sus plugins),
@@ -509,7 +511,7 @@ def argv_ligera(
     web = [h for h in herramientas if h.startswith("Web")]
     oidas = list(dict.fromkeys(h for e in escuchas for h in e.herramientas))
     if crea_proyectos:
-        oidas.insert(0, desde_chat.HERRAMIENTA)
+        oidas[:0] = [desde_chat.HERRAMIENTA, quitar_chat.HERRAMIENTA]
     libres = [*web, *(f"mcp__{SERVIDOR_MCP}__{h}" for h in oidas)]
     libres += [f"Skill({orden})" for p in skills for orden in p.ordenes]
     if skills:
@@ -550,7 +552,7 @@ def argv_ligera(
             x
             for x in (
                 sistema,
-                desde_chat.REGLA if crea_proyectos else "",
+                *((desde_chat.REGLA, quitar_chat.REGLA) if crea_proyectos else ()),
                 *(e.regla for e in escuchas),
                 *reglas_sesion,
                 regla_brevedad,
@@ -1760,6 +1762,9 @@ class Runner:
         sesion_doc = self.store.get("sessions", session_id)
         if sesion_doc is None:
             raise KeyError(i18n.t("sesión desconocida: {0}").format(session_id))
+        if self.cfg.quitado(sesion_doc["data"].get("scope")):
+            # Sin su config iría con los permisos de git de todos, y puede que los suyos sean menos.
+            raise ValueError(i18n.t(proyectos.QUITADO))
         tipo = modelos.tipo_de_run(sesion_doc["data"], prompt)  # Se mide por tipo
         # El enlace ejecución → tarea es un dato, no algo que haya que deducir del texto
         tarea = sesion_doc["data"].get("task") or sesion_doc["data"].get("review")
@@ -2160,6 +2165,11 @@ class Runner:
         if motivo := self.registro.frena_run(self.store, s):
             pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
             self._cerrar(session_id, rid, None, motivo, pasos, 0.0)
+            return
+        # Se quitó con el mensaje ya aceptado, o se reinició con él en la cola.
+        if self.cfg.quitado(s.get("scope")):
+            pasos = Pasos(s["cwd"], self._persona_de(s), self.registro.etiqueta_persona)
+            self._cerrar(session_id, rid, None, i18n.t(proyectos.QUITADO), pasos, 0.0)
             return
         modelo = self._modelo_del_run(session_id, rid, s)
         # El esfuerzo va por modelo: si contesta otro (se agotó, cambió Ajustes), va con el suyo.
@@ -3706,6 +3716,11 @@ class Runner:
         """Los nombres de las herramientas que ha usado el run en curso de la sesión."""
         eventos = self._en_curso.get(session_id, [])
         return {str(e.get("name")) for e in eventos if e.get("type") == "tool"}
+
+    def preguntas_en_curso(self, session_id: str) -> list[dict[str, Any]]:
+        """Las tarjetas que ha sacado el run en curso de la sesión: sus pasos no se guardan hasta
+        que acaba, y el usuario puede contestar antes."""
+        return [e for e in self._en_curso.get(session_id, []) if e.get("pregunta")]
 
     def hay_en_marcha(self) -> bool:
         return bool(self._vivos)

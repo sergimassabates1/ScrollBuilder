@@ -59,6 +59,16 @@ basta; el repo de GitHub (uno que ya exista) y el límite son opcionales.
   carpeta del proyecto». Si pides un límite y aún no hay uso con que calcularlo (hace falta haber gastado un
   10 % de esta semana o de la anterior), te lo dice y no crea nada.
 
+### Quitar o recuperar un proyecto desde un chat
+
+Pídelo igual: «quita el proyecto Club de Lectura» o «recupera Club de Lectura». Sale **siempre** una tarjeta,
+también dentro de un proyecto, con su nombre y su carpeta: no se hace nada hasta que pulsas **Quitar proyecto**
+o **Recuperar proyecto**. Su carpeta, sus chats y sus tareas no se borran.
+
+No se puede quitar el proyecto de la propia conversación (pídelo desde otro chat o hazlo en
+**Ajustes → Por proyecto**) ni uno con conversaciones trabajando. Tampoco está en las tareas automáticas,
+con Codex u OpenCode ni en los proyectos con «Solo la carpeta del proyecto».
+
 ## Qué necesitas
 
 - Linux, macOS o Windows con WSL2 (Windows a secas no está soportado).
