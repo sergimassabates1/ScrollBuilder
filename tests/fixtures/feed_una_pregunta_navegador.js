@@ -58,6 +58,24 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   await pista.click({ position: { x: 200, y: 60 } });
   await p.locator(".vis-full").waitFor();
   res.abreAlPulsar = true;
+  // a pantalla completa dice de qué opción es; escondidos los botones, pasar a otra lo vuelve a enseñar
+  const visor = (q) => q.evaluate(() => {
+    const e = document.querySelector(".vis-opcion"), r = e.getBoundingClientRect();
+    return [document.querySelector(".vis-cuenta").textContent, e.textContent, getComputedStyle(e).opacity, r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight];
+  });
+  await p.waitForTimeout(400);
+  res.nombre = [await visor(p)];
+  await p.screenshot({ path: `${OUT}/una-pregunta-visor-pc.png` });
+  await p.waitForFunction(() => document.querySelector(".vis-full").classList.contains("limpio"));
+  await p.waitForTimeout(400);
+  res.nombre.push(await visor(p));
+  await p.evaluate(() => { // el dedo pasa de imagen sin teclado ni ratón
+    const c = document.querySelector(".vis-full-cuerpo");
+    const t = (tipo, x) => c.dispatchEvent(new PointerEvent(tipo, { bubbles: true, pointerId: 1, pointerType: "touch", clientX: x, clientY: 300 }));
+    t("pointerdown", 700); t("pointermove", 500); t("pointerup", 300);
+  });
+  await p.waitForTimeout(900);
+  res.nombre.push(await visor(p));
   await p.keyboard.press("Escape"); await p.waitForTimeout(400);
 
   // contestar la primera la guarda; no sale nada a la conversación, y en el móvil tampoco vuelve a salir
@@ -76,6 +94,12 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   const m = await entrar({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   res.enMovil = await titulos(m);
   await m.screenshot({ path: `${OUT}/una-pregunta-movil.png` });
+  // un nombre largo, en el móvil: hasta dos líneas y sin salirse
+  await m.evaluate(() => window.SBV.abrir({ id: "b".repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo" }, { lista: ["b", "c"].map((l) => ({ id: l.repeat(32), clase: "imagen", titulo: "x", opcion: "Una portada de color teja con el título grande arriba y la foto del taller debajo" })) }));
+  await m.waitForTimeout(500);
+  res.nombreLargo = (await visor(m)).slice(2);
+  await m.screenshot({ path: `${OUT}/una-pregunta-visor-movil.png` });
+  await m.locator(".vis-cerrar").click(); await m.waitForTimeout(400);
   // «Esto no me lo preguntes»: Escape y «Atrás» devuelven el foco al «⋯»; al aceptarla, cuenta como contestada
   const color = m.locator('.cj-post[data-key="c:t1~1"]');
   const abrir = async () => { await color.locator(".cj-menu-post .cj-menu-b").click(); await color.locator('[data-accion="regla"]').click(); await m.locator(".cj-hoja").waitFor(); };

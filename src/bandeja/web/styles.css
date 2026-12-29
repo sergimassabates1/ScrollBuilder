@@ -1609,8 +1609,8 @@ a.vis-medio{cursor:pointer}
 .vis-full-acts{display:flex;flex-wrap:wrap;gap:8px}
 .vis-full-acts>span:empty{display:none}
 .vis-full-acts .btn{min-height:32px}
-.vis-full-cab,.vis-paso,.vis-pagina{transition:opacity .18s}
-.vis-full.limpio :is(.vis-full-cab,.vis-paso),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-info,.vis-paso,.vis-pagina){opacity:0;pointer-events:none}
+.vis-full-cab,.vis-paso,.vis-pagina,.vis-opcion{transition:opacity .18s}
+.vis-full.limpio :is(.vis-full-cab,.vis-paso,.vis-opcion),.vis-full.arrastrando :is(.vis-full-cab,.vis-full-info,.vis-paso,.vis-pagina,.vis-opcion){opacity:0;pointer-events:none}
 .vis-full:is(.limpio,.arrastrando) :is(.vis-flota,.vis-votos){pointer-events:none}
 /* Un HTML se usa: nada le flota encima. Tiene su franja arriba, que en el móvil se arrastra para cerrar (el asa). */
 .vis-full[data-clase="html"] .vis-full-mar{top:calc(max(12px,env(safe-area-inset-top)) + 52px)}
@@ -1638,8 +1638,10 @@ a.vis-medio{cursor:pointer}
 .vis-hojas:not([data-listo]){align-items:center}
 .vis-hoja{display:grid;place-items:center;width:100%;background:#fff}
 .vis-diapo .vis-hoja img{display:block;width:100%;height:100%;max-height:none}
-.vis-pagina{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:4px 12px;border-radius:var(--radio-pildora);background:var(--flota);color:#fff;font:500 var(--letra-1)/18px var(--mono);pointer-events:none}
-.vis-pagina[hidden]{display:none}
+:is(.vis-pagina,.vis-opcion){position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:4px 12px;border-radius:var(--radio-pildora);background:var(--flota);color:#fff;font:500 var(--letra-1)/18px var(--mono);pointer-events:none}
+/* El nombre de la opción, entero hasta dos líneas */
+.vis-opcion{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));overflow:hidden;overflow-wrap:anywhere;text-align:center}
+:is(.vis-pagina,.vis-opcion)[hidden]{display:none}
 .vis-diapo iframe{width:100%;height:100%;border:0;background:#fff}
 @media (max-width:760px){
 .vis{max-width:none}

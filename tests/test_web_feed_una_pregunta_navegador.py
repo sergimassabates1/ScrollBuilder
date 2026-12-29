@@ -48,6 +48,11 @@ def test_tres_preguntas_son_tres_publicaciones_y_un_envio(tmp_path: Path) -> Non
     assert res["abreAlArrastrar"] == 0
     assert res["flecha"] == 1
     assert res["abreAlPulsar"] is True
+    a_la_vista, escondido, al_pasar = res["nombre"]
+    assert a_la_vista == ["2 de 3", "Teja", "1", True]
+    assert escondido[2] == "0"
+    assert al_pasar == ["3 de 3", "Verde", "1", True]
+    assert res["nombreLargo"] == ["1", True]
     assert "faltan 2" in res["aviso"]
     assert sorted(res["enMovil"]) == sorted(textos[1:])
     assert res["foco"] == [True, True]

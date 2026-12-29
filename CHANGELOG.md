@@ -14,7 +14,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Con una carpeta vacía, la bienvenida ya no enseña el aviso de código y claves:** dice que no hay nada que leer y que solo sale su nombre. Y crear la carpeta que has escrito es un botón, no un texto.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
 - **En el Feed, una pregunta por publicación.** Si Claude te hace tres seguidas, son tres publicaciones y no una con todas dentro. Las que hizo a la vez dicen «pregunta 1 de 3»: lo que contestas se guarda en tu equipo (también si recargas o sigues en el móvil) y se envía junto al contestar la última. Hasta entonces, ↶ lo deshace.
-- **Las imágenes de una publicación, un carrusel también con el ratón:** arrastra o pulsa ‹ › para pasar a la siguiente. Una pregunta con una imagen en cada opción las enseña todas, no solo la primera.
+- **Las imágenes de una publicación, un carrusel también con el ratón:** arrastra o pulsa ‹ › para pasar a la siguiente. Una pregunta con una imagen en cada opción las enseña todas, no solo la primera, y a pantalla completa pone el nombre de la que estás viendo.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
