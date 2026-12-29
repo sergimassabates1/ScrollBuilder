@@ -5172,6 +5172,8 @@
  "bandeja mcp: herramientas de extensión rotas ({0})": "bandeja mcp: broken extension tools ({0})",
  "bandeja mcp: sin extensiones ({0})": "bandeja mcp: no extensions ({0})",
  "bandeja mcp: sin reglas de permisos ({0})": "bandeja mcp: no permission rules ({0})",
+ "bandeja plugin nuevo": null,
+ "bandeja plugin nuevo *": null,
  "bandeja vinculada a una cuenta": "inbox linked to an account",
  "bloquea {0}": "blocks {0}",
  "bloqueada por otra tarea": "blocked by another task",

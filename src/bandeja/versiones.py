@@ -175,7 +175,8 @@ class Versiones:
                 continue
             # Uno que no se puede leer no deja sin versión a los demás.
             ilegible = stat.S_ISREG(s.st_mode) and not os.access(self.carpeta / ruta, os.R_OK)
-            if ilegible or s.st_size > TOPE_FICHERO:
+            # En un enlace, `st_size` es el largo de su ruta: el tope es solo de ficheros.
+            if ilegible or (stat.S_ISREG(s.st_mode) and s.st_size > TOPE_FICHERO):
                 continue
             total += s.st_size
             dentro.append(ruta)
