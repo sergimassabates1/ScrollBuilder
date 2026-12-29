@@ -78,10 +78,16 @@ def test_la_ia_no_se_corta_con_su_altavoz(
                     visto["voz"].append(_sonoro(m))
                 if "text" in rt:
                     visto["tarde"] = rt["text"]
+                    visto["tarde_tras"] = time.monotonic() - habla_hasta
                 if "toolResponse" in m:
                     r = m["toolResponse"]["functionResponses"][0]
                     visto["respuesta"] = r["response"]["result"]
                     visto["espera"] = time.monotonic() - pidio
+                    # La voz dice que lo está mirando mientras la consulta acaba.
+                    habla_hasta = time.monotonic() + VOZ_S
+                    audio = {"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": TONO}}
+                    await enviar({"serverContent": {"modelTurn": {"parts": [audio]}}})
+                    await enviar({"serverContent": {"turnComplete": True}})
         except WebSocketDisconnect:
             pass
         finally:
@@ -124,3 +130,4 @@ def test_la_ia_no_se_corta_con_su_altavoz(
     assert "Está tardando" in visto["respuesta"]
     assert visto["espera"] < 7.5
     assert "Ha llegado lo que estabas mirando" in visto["tarde"]
+    assert visto["tarde_tras"] > 0  # después de callar, no encima

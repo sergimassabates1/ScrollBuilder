@@ -256,6 +256,17 @@ test("detectarEco: el altavoz en el micro (niveles de la llamada del móvil) se 
   assert.deepEqual(medir([0.001, 0.002, 0.266, 0.212, 0.19, 0.07, 0.2, 0.2]), ["eco", 7]);
 });
 
+test("detectarEco: un «vale» encima de la IA no deja el micro cerrado toda la llamada", () => {
+  let e = null, v = null;
+  const oir = (nivel, n) => { for (let i = 0; i < n; i++) ({ estado: e, veredicto: v } = G.detectarEco(e, nivel, true)); };
+  oir(0.06, 6);
+  assert.equal(v, "eco");
+  oir(0.001, 37);
+  assert.equal(v, "eco"); // una ventana limpia no basta
+  oir(0.001, 37);
+  assert.equal(v, "limpio");
+});
+
 test("detectarEco: con cascos no hay eco tras 1,5 s, ni cuenta lo que se oye con la IA callada", () => {
   assert.deepEqual(medir(Array(40).fill(0.012)), ["limpio", 37]);
   assert.deepEqual(medir(Array(40).fill(0.3), false), [null, 40]);

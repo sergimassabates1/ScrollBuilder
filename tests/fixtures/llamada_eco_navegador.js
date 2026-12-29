@@ -34,7 +34,7 @@ const nivel = Number(process.argv[7]);
   await p.evaluate(() => window.SBT.setView("cartas"));
   await p.click(".cj-vista .ll-llamar");
   await p.waitForSelector(".ll-panel.ll-live");
-  await p.waitForTimeout(12500); // la IA habla y la consulta lenta acaba
+  await p.waitForTimeout(21000); // la IA habla y la consulta lenta acaba
   await p.evaluate(() => window.SBLLLIVE.ponerModo("completa"));
   await p.screenshot({ path: `${carpeta}/llamada-eco-${nivel}.png` });
   await p.evaluate(() => window.SBLLAMADA.colgar());
