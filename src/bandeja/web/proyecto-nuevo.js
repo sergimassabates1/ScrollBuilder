@@ -520,7 +520,7 @@
       V.ideas ? /*tr*/"Ocultar las ideas" : ideas.length === 1 ? /*tr*/"Ver 1 idea de objetivos" : /*tr*/`Ver ${ideas.length} ideas de objetivos`,
       !V.ideas && anadidas ? h("small", {}, /*tr*/` · Añadidas: ${anadidas}`) : null));
     return h("ul", { class: "pn-objetivos", "aria-label": "Objetivos" },
-      ...dichos.map((o, i) => fila([h("small", {}, "Este mes"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
+      ...dichos.map((o, i) => fila([h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`, "")),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("li", {}, masObjetivos()) : null,
       ideas.length ? linea() : null,
@@ -615,7 +615,7 @@
       preguntado === /*id*/"tipo" ? null : pildora(/*id*/"tipo", { empresa: "Empresa", personal: "Personal" }, { empresa: /*id*/"personal", personal: /*id*/"empresa" }),
       preguntado === /*id*/"origen" ? null : pildora(/*id*/"origen", { cero: "De cero", empezado: "Ya empezado" }, { cero: /*id*/"empezado", empezado: /*id*/"cero" }),
       ...(V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA)).map((o, i) => quitable(
-        h("span", { class: "pn-p-objetivo" }, h("small", {}, "Este mes"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
+        h("span", { class: "pn-p-objetivo" }, h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? masObjetivos() : null,
       f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir());

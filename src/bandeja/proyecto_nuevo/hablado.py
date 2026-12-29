@@ -93,8 +93,7 @@ siempre que se entienda de qué va el proyecto.
   final: cada cosa que quiere lograr es un objetivo aparte, también las que añade con «y». Cortos
   (máximo 90 caracteres), en sus palabras, sin «quiero», con su cifra y su plazo, los números en
   cifras. Lo que ya está hecho no es un objetivo. Si un paso solo sirve para llegar a un resultado
-  que también dice, el objetivo es el resultado. Si vuelve a decir uno de <ficha> con otras
-  palabras, no es otro: déjalo como estaba. Si dudas de que sea el mismo, son dos.
+  que también dice, el objetivo es el resultado.
 - quitar: los objetivos de <ficha>, copiados tal cual, que <contado> dice que ya no quiere o que
   cambia por otro. Si no lo dice, [].
 - colores: tres "#rrggbb" para su marca, propios de lo que hace: el primero con carácter y los

@@ -252,7 +252,6 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
   await enviar(es ? "vender veinte bicis al mes y tener web" : "sell twenty bikes a month and have a website");
   await p.waitForSelector(".pn-mas");
-  out.plazo = await p.locator(".pn-p-objetivo small").first().innerText();
   await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
   out.pregunta2 = await p.locator(".pn-siguiente").innerText();
   out.cabe2b = await cabe(".pn-crear");

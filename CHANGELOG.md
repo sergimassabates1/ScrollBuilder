@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; los objetivos dicen que son de «Este mes»; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
+- **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.
 - **En el Feed, lo más nuevo sale arriba.** Antes iba primero lo más urgente y lo más antiguo. Si has bajado, lo que llega no mueve lo que estás leyendo.
