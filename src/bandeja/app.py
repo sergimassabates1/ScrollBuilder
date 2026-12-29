@@ -1188,7 +1188,13 @@ def crear_app(
                 vid,
                 str(meta.get("clase") or "imagen"),
             )
-            run = _run(await runner.start(sid, texto))
+            sesion = store.get("sessions", sid)
+            # Ajustar una imagen con su propia carta no contesta a lo demás que espera
+            deja = sesion is not None and bandeja.imagen_suelta(store, sesion["data"], vid)
+            enviar = (
+                runner.start(sid, texto, deja_pendientes=True) if deja else runner.start(sid, texto)
+            )
+            run = _run(await enviar)
         store.set(
             "veredictos",
             vid,

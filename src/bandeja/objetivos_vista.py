@@ -7,25 +7,31 @@ El orden lo calcula el servidor (`objetivos_arbol`): la vista no recalcula prior
   cada objetivo con progreso, bloqueo y rango, los cambios de 7 días y los propuestos.
 - `POST /api/objetivos/{id}/decidir`: `{if_version, accion: aceptar|descartar, motivo?}`. La
   persona acepta (pasa a `activo`) o descarta (pasa a `abandonado`) un objetivo propuesto.
+- `como_van` (`GET /api/proyectos-estado`): cada proyecto con su objetivo en grande, sus pasos y
+  si avanza o está parado, para la vista «Proyectos», «Tus proyectos» y la barra (`hayParados`).
+  Con algo en marcha, «avanza». Sin nada en marcha, «parado» si algo espera una respuesta, o si han
+  pasado más de 7 días desde lo último terminado de su objetivo y desde que se puso activo (lo
+  que sea más reciente). Sin objetivo, o sin saber desde cuándo y sin nada hecho, no hay estado.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime, timedelta
+import re
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from bandeja import i18n
+from bandeja import i18n, objetivos_momento
 from bandeja import objetivos_cambiar as cambiar
 from bandeja import objetivos_modelo as modelo
-from bandeja.bandeja import _apartada
+from bandeja.bandeja import MAZO, _apartada, _item, _pospuesta, preguntas_chat
 from bandeja.objetivos_arbol import Arbol, rango_texto
 from bandeja.store import Doc, Store
-from bandeja.tareas import es_ia
+from bandeja.tareas import es_ia, espera_al_usuario, instante_o_none, lane_vivo
 from bandeja.tareas import estado as estado_tarea
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -169,6 +175,231 @@ def vista(
             p["version"] = versiones.get(p["id"])
         out.append(e)
     return {"empresas": out}
+
+
+# --- cómo va cada proyecto ----------------------------------------------------------------------
+
+SIN_AVANZAR = timedelta(days=DIAS_CAMBIOS)
+EN_EL_RESUMEN = 3
+LISTA_MAX = 10
+# El objetivo que se enseña en grande: el del mes; sin él, el destino, la semana o el día.
+PREFERENCIA = ("mes", "destino", "semana", "dia")
+ORDEN_RESUMEN = {"parado": 0, None: 1, "avanza": 2}  # lo que pide algo a la persona, delante
+# Así apunta `objetivos_cambiar` una activación. Desde `None` no lo es: sin estado ya estaba activo.
+ACTIVADO = re.compile(r"status: '[a-z]+' → 'activo'")
+
+
+def _cuando(valor: Any) -> datetime | None:
+    cuando = instante_o_none(valor)
+    return cuando.replace(tzinfo=UTC) if cuando and not cuando.tzinfo else cuando
+
+
+def _terminada(t: Mapping[str, Any]) -> datetime | None:
+    """Cuándo se cerró una tarea hecha: `doneAt`; con solo `doneOn`, el final de ese día (hora del
+    equipo); sin ninguno, `updatedAt`. `lastAction` no: colgarla de un objetivo no es avanzar."""
+    if cuando := _cuando(t.get("doneAt")):
+        return cuando
+    try:
+        dia = date.fromisoformat(str(t.get("doneOn")))
+    except ValueError:
+        return _cuando(t.get("updatedAt"))
+    return datetime(dia.year, dia.month, dia.day, 23, 59, 59).astimezone()
+
+
+def _activo_desde(goal: Mapping[str, Any]) -> datetime | None:
+    """Desde cuándo está activo: `activeAt` y, en los de antes, la entrada del historial que lo
+    activó (o lo creó ya activo). None si no se puede saber."""
+    if cuando := _cuando(goal.get("activeAt")):
+        return cuando
+    log = goal.get("log")
+    creado = i18n.prefijos("creado ({0}, {1})")
+    for entrada in reversed(log if isinstance(log, list) else []):
+        if not isinstance(entrada, dict):
+            continue
+        cambio = str(entrada.get("cambio") or "")
+        nacio_activo = cambio.startswith(creado) and cambio.endswith(", activo)")
+        if nacio_activo or ACTIVADO.search(cambio):
+            return _cuando(entrada.get("at"))
+    return None
+
+
+def _en_grande(arbol: Arbol) -> str | None:
+    activos = [i for i in arbol.goals if arbol.activo(i)]
+    return min(
+        activos,
+        key=lambda i: (
+            PREFERENCIA.index(modelo.horizonte(arbol.goals[i])),
+            modelo.orden(arbol.goals[i]),
+            i,
+        ),
+        default=None,
+    )
+
+
+def _solo_avisa(preguntas: Any) -> bool:
+    """Todo son avisos para leer: no paran nada."""
+    lista = [p for p in preguntas or [] if isinstance(p, dict)]
+    return bool(lista) and all(p.get("informativo") is True for p in lista)
+
+
+def _primera_pregunta(preguntas: Any, si_no: str) -> str:
+    for p in preguntas or []:
+        if isinstance(p, dict) and p.get("question"):
+            return str(p["question"])
+    return si_no
+
+
+def _esperan(
+    store: Store, docs: list[Doc], ahora: datetime, aparta: bool
+) -> dict[str, list[dict[str, Any]]]:
+    """Por proyecto, lo que espera una respuesta y dónde se contesta: su carta del Feed (`feed`),
+    la ficha de su tarea (`tarea`) o su conversación (`chat`). `tarde`: la persona lo dejó para
+    más tarde. `aparta`: este Feed aparta lo que aún no toca."""
+    mazo = {d["id"]: d["data"] for d in store.list(MAZO)}
+    tareas = []
+    for d in docs:
+        t = d["data"]
+        abierta = estado_tarea(t) != "done" and espera_al_usuario(t)
+        if abierta and isinstance(t.get("question"), dict):
+            tareas.append((d, _item(d)))
+    chats = preguntas_chat(store, None, ahora)
+    apartadas: set[str] = set()
+    if aparta:
+        listas = {"preguntas": [i for _, i in tareas], "preguntas_chat": chats}
+        apartadas = objetivos_momento.apartadas(store, listas, ahora)
+
+    out: dict[str, list[dict[str, Any]]] = {}
+    con_carta: set[str] = set()  # tareas que ya cuentan por su pregunta
+    for d, item in tareas:
+        t = d["data"]
+        marca = _apartada(mazo.get(item["key"]), ahora)
+        if marca == "descartada":
+            continue
+        con_carta.add(d["id"])
+        tarde = marca == "pospuesta" or _pospuesta(t, ahora) or item["key"] in apartadas
+        out.setdefault(item["scope"], []).append(
+            {
+                "titulo": item["text"] or item["title"],
+                "tarea": d["id"],
+                "carta": d["id"],
+                "donde": "feed" if not tarde and t.get("status") == "blocked-question" else "tarea",
+                "tarde": tarde,
+            }
+        )
+    for p in chats:
+        marca = _apartada(mazo.get(p["key"]), ahora)
+        if marca == "descartada" or p["task"] in con_carta or _solo_avisa(p["questions"]):
+            continue
+        tarde = marca == "pospuesta" or p["key"] in apartadas
+        out.setdefault(p["scope"], []).append(
+            {
+                "titulo": _primera_pregunta(p["questions"], p["title"]),
+                "tarea": p["task"],
+                "carta": p["id"],
+                "sesion": p["session"],
+                "donde": "chat" if tarde else "feed",
+                "tarde": tarde,
+            }
+        )
+    return out
+
+
+def como_van(
+    store: Store, proyectos: Mapping[str, str], ahora: datetime, *, aparta: bool = False
+) -> dict[str, Any]:
+    """`proyectos` (id → nombre) en su orden; en `resumen`, los ids de los que salen junto al Feed
+    (tres como mucho, primero los parados), y en `hayParados`, si alguno lo está."""
+    docs = store.list("goals")
+    goals = {d["id"]: d["data"] for d in docs}
+    versiones = {d["id"]: d["version"] for d in docs}
+    tareas = store.list("tasks")
+    tasks = {d["id"]: {"id": d["id"], **d["data"]} for d in tareas}
+    colores = {d["id"]: d["data"].get("color") for d in store.list("scopes")}
+    esperan = _esperan(store, tareas, ahora, aparta)
+
+    # Lo que se está haciendo: tareas con su latido y conversaciones con un turno en marcha.
+    en_marcha: dict[str, list[str]] = {}
+    for t in tasks.values():
+        if estado_tarea(t) == "running" and lane_vivo(t, ahora):
+            en_marcha.setdefault(str(t.get("scope")), []).append(str(t.get("title") or t["id"]))
+    for run in store.query("runs", [("status", "==", "running")], sin=("steps",)):
+        sesion = store.get("sessions", str(run["data"].get("session") or ""))
+        if sesion:
+            s = sesion["data"]
+            tarea = tasks.get(str(s.get("task") or ""), {})
+            titulo = tarea.get("title") or s.get("title")
+            if titulo:
+                en_marcha.setdefault(str(s.get("scope")), []).append(str(titulo))
+
+    out: list[dict[str, Any]] = []
+    for sid, nombre in proyectos.items():
+        arbol = Arbol(goals, tasks, sid)
+        gid = _en_grande(arbol)
+        hechas = sorted(
+            (
+                (cuando, t)
+                for t in arbol.tasks.values()
+                if estado_tarea(t) == "done" and (cuando := _terminada(t))
+            ),
+            key=lambda x: (x[0], x[1]["id"]),
+            reverse=True,
+        )
+        ahora_en = en_marcha.get(sid, [])
+        le_esperan = esperan.get(sid, [])
+        objetivo = None
+        como: str | None = None
+        if gid:
+            g = arbol.goals[gid]
+            pr = arbol.progreso(gid)
+            cifra = pr.kpi if pr.kpi and isinstance(pr.kpi.get("target"), int | float) else None
+            objetivo = {
+                "id": gid,
+                "titulo": str(g.get("title") or gid),
+                "due": g.get("due"),
+                "version": versiones[gid],
+                "hechos": pr.hechas,
+                "total": pr.total,
+                "cifra": {
+                    "valor": cifra.get("value") or 0,
+                    "meta": cifra["target"],
+                    "unidad": str(cifra.get("unit") or ""),
+                }
+                if cifra
+                else None,
+            }
+            suyos = {gid, *arbol.descendientes(gid)}
+            ultima = next((c for c, t in hechas if t.get("goal") in suyos), None)
+            # La más reciente de las dos: reactivarlo hoy también vuelve a contar.
+            desde = max((c for c in (ultima, _activo_desde(g)) if c), default=None)
+            if ahora_en:
+                como = "avanza"
+            elif le_esperan:
+                como = "parado"
+            elif desde is not None:  # sin saber desde cuándo, no se dice nada
+                como = "parado" if ahora - desde > SIN_AVANZAR else "avanza"
+        out.append(
+            {
+                "id": sid,
+                "nombre": nombre,
+                "color": colores.get(sid),
+                "estado": como,
+                "ahora": ahora_en[0] if ahora_en else None,
+                "ultimo": str(hechas[0][1].get("title") or hechas[0][1]["id"]) if hechas else None,
+                "objetivo": objetivo,
+                "esperan": le_esperan[:LISTA_MAX],
+                "hecho": [
+                    {"id": t["id"], "titulo": str(t.get("title") or t["id"])}
+                    for c, t in hechas[:LISTA_MAX]
+                    if ahora - c <= SIN_AVANZAR
+                ],
+            }
+        )
+    delante = sorted(out, key=lambda p: ORDEN_RESUMEN[p["estado"]])
+    return {
+        "proyectos": out,
+        "resumen": [p["id"] for p in delante[:EN_EL_RESUMEN]],
+        "hayParados": any(p["estado"] == "parado" for p in out),
+    }
 
 
 # --- la carta «Nuevo objetivo» ----------------------------------------------------------------

@@ -3,7 +3,7 @@ cuándo. La misma regla vale para la Bandeja y para quien la lea desde una exten
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +24,13 @@ RunDe = Callable[[str], dict[str, Any] | None]  # id de run → sus datos, o Non
 
 # Mensajes que no escribe el usuario (seguir sola tras un corte): no contestan ni cierran nada
 ORIGENES_SOLA = ("reanudar-auto", "reinicio")
+
+
+def no_cierra(run: Mapping[str, Any]) -> bool:
+    """¿El mensaje de este run deja las preguntas como estaban? El que sigue solo, y el que ajusta
+    una imagen con una «Acción en tu PC» sin hacer (`dejaPendientes`)."""
+    return run.get("origen") in ORIGENES_SOLA or run.get("dejaPendientes") is True
+
 
 PENDIENTES_MAX = 20  # tope de preguntas sin contestar por conversación
 
