@@ -37,7 +37,8 @@ def test_se_encienden_y_se_apagan_desde_en_directo(tmp_path: Path, ancho: int) -
             extra=[str(ancho)],
         )
     assert res["errores"] == [] and res["desborda"] is False
-    assert (res["apagadas"], res["sinElegir"], res["equipoAntes"]) == ("Apagadas", "true", False)
+    assert (res["apagadas"], res["botonMuerto"], res["equipoAntes"]) == ("Apagadas", 0, False)
+    assert res["pide"].endswith("Toca el interruptor de un proyecto para encenderlas.")
     assert res["plegado"]  # abierto, el círculo no cabría en la primera pantalla
     assert (res["propone"], res["sinPulsar"]) == ("8", 0)
     # Una sola petición: o se guarda todo o nada

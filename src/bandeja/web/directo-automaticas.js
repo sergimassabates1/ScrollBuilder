@@ -56,15 +56,16 @@
     const sel = elegidos();
     const orden = [...S.d.proyectos].sort((a, b) => Number(b.activo) - Number(a.activo) || Number(parado(a)) - Number(parado(b)) || b.listas - a.listas);
     const vistos = S.todos ? orden : orden.filter((p, i) => i < VISIBLES || sel.has(p.id) || (p.listas && !parado(p)));
-    const quedan = sel.size > 0, no = S.guardando || (!encendidas && !quedan);
+    const quedan = sel.size > 0, no = S.guardando;
     return h("div", { class: "aut-panel" },
       h("ul", { class: "au-lista" }, ...vistos.map((p) => fila(p, sel))),
       vistos.length < orden.length ? h("button", { class: "hilo-mas", type: "button", "data-foco": "mas", onclick: () => { const nueva = orden.find((p) => !vistos.includes(p)); S.todos = true; pintar(); enfocar(`p-${nueva.id}`); } }, "Ver más") : null,
       quedan ? contador() : null,
       quedan ? h("p", { class: "aut-nota" }, `Gastan tu suscripción: paran al llegar al ${techo()} % de tu semana.`) : null,
-      h("button", {
+      // Apagadas y sin nada elegido no sale: apagado parecía un botón bloqueado, y la frase de arriba ya dice qué tocar
+      encendidas || quedan ? h("button", {
         class: "btn pri aut-ok", type: "button", "data-foco": "ok", "aria-disabled": String(no), onclick: () => { if (!no) guardar(); },
-      }, S.guardando ? "Guardando…" : !encendidas ? "Encender" : quedan ? "Guardar" : "Apagar"));
+      }, S.guardando ? "Guardando…" : !encendidas ? "Encender" : quedan ? "Guardar" : "Apagar") : null);
   }
 
   // El estado y el error son siempre los mismos nodos: un lector de pantalla solo los dice cuando cambian.
@@ -102,7 +103,7 @@
     e.boton.className = abierto || encendidas ? "dx-conf" : "btn pri aut-abrir";
     e.boton.setAttribute("aria-expanded", String(abierto));
     // Con un mínimo puesto, por qué no arrancan ya lo dice «Tu equipo», debajo
-    decir(e.frase, !encendidas ? (abierto ? "Claude no empieza tareas solo. Elige en qué proyectos." : "") : (!d.concurrencia.min && d.paradoFrase) || "");
+    decir(e.frase, !encendidas ? (abierto ? "Claude no empieza tareas solo. Toca el interruptor de un proyecto para encenderlas." : "") : (!d.concurrencia.min && d.paradoFrase) || "");
     e.panel.replaceChildren(...(abierto ? [panel(encendidas)] : []));
     decir(e.error, S.error);
     if (foco && conFoco() !== foco) enfocar(foco);

@@ -28,7 +28,10 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await foto("0-linea");
   const linea = { apagadas: await estado.textContent(), plegado: await ok.count() === 0 };
   await p.locator('[data-foco="abrir"]').click();
-  const out = { ...linea, sinElegir: await ok.getAttribute("aria-disabled"), equipoAntes: await p.locator(".dxc").isVisible() };
+  await p.locator(".aut .au-lista").waitFor();
+  // Sin nada elegido no hay un botón muerto: la frase de arriba dice qué tocar
+  const botonMuerto = await p.locator('.aut-panel button[aria-disabled="true"]:not([data-foco^="n"])').count();
+  const out = { ...linea, botonMuerto, pide: await p.locator(".aut > .aut-nota").first().textContent(), equipoAntes: await p.locator(".dxc").isVisible() };
   await foto("1-apagadas");
   await sw("tienda").click();
   out.propone = await p.locator(".aut-paso output").textContent();

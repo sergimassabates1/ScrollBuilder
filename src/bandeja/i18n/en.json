@@ -1051,7 +1051,7 @@
  "Claude las usa solo cuando toca, o las pides tú escribiendo «/».": "Claude only uses them when needed, or you ask for them by typing “/”.",
  "Claude lo deja como está": "Claude leaves it as it is",
  "Claude lo dejó escrito en la conversación como un paso tuyo.": "Claude left it written in the conversation as a step for you.",
- "Claude no empieza tareas solo. Elige en qué proyectos.": "Claude doesn't start tasks on its own. Choose which projects.",
+ "Claude no empieza tareas solo. Toca el interruptor de un proyecto para encenderlas.": "Claude doesn't start tasks on its own. Flip a project's switch to turn them on.",
  "Claude no ha contestado. Lo que has contado está guardado.": "Claude didn't answer. What you told me is saved.",
  "Claude no lo hace": "Claude does not do it",
  "Claude no respondió. Comprueba que Claude Code tiene la sesión iniciada y vuelve a probar.": "Claude did not answer. Check that Claude Code is signed in and try again.",
