@@ -215,8 +215,8 @@ REGLA_BLOQUEO_PC = (
     "`sudo`, iniciar sesión, una clave que solo está ahí, enchufar o reiniciar algo), avísale UNA "
     f"vez con {BLOQUEO_PC} (le sale como «Acción en tu PC») y los pasos exactos, con todo lo "
     "demás ya hecho. Un comando o un paso suyo escrito solo en tu respuesta no le sale en el Feed: "
-    "si cambia o hay que pedirlo de nuevo, vuelve a usarla. Un permiso de Claude Code no es esto: "
-    f"va con {PEDIR_PERMISO}."
+    "úsala también si es opcional, y otra vez si cambia o hay que pedirlo de nuevo. Un permiso de "
+    f"Claude Code no es esto: va con {PEDIR_PERMISO}."
 )
 # El usuario juzga lo visual desde la bandeja (móvil y PC): se le enseña, no se le da la
 # ruta.

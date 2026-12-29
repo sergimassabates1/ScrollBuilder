@@ -298,6 +298,18 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
             [{"comando": "gh auth login"}],
         ),
         ("Te toca a ti: enchufar el micrófono.", "Enchufar el micrófono", None),
+        (  # opcional, pero solo lo puede hacer el usuario
+            "- **Si no quieres esperar,** ejecuta esto en una terminal del PC. Reinicia la app y "
+            "corta los chats en marcha:\n\n```bash\nuv tool install --force app\n```\n\nMientras "
+            "tanto puedes probar la foto.",
+            "Pega un comando en tu terminal",
+            [{"comando": "uv tool install --force app"}],
+        ),
+        (
+            "If you don't want to wait, run `uv tool upgrade app` in your terminal.",
+            "Pega un comando en tu terminal",
+            [{"comando": "uv tool upgrade app"}],
+        ),
     ],
 )
 def test_el_paso_escrito_da_una_tarjeta_que_se_puede_seguir(
@@ -355,6 +367,8 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
     "texto",
     [
         "Si algo va mal, ejecuta `git revert HEAD` en tu terminal.",
+        "**Si algo va mal,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
+        "Si quieres volver atrás, ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "Te toca a ti: nada, está todo hecho.",
         "Te toca a ti: ¿publico la web ahora o espero?",  # es una pregunta: tiene su tarjeta
         "El guion se ejecuta en tu PC:\n```bash\nls\n```",

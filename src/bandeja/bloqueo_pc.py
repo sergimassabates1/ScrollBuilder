@@ -282,7 +282,8 @@ _SITIO = (
 # La orden de llevar algo a la terminal, al empezar una frase: «se ejecuta en la terminal» no pide
 # nada.
 _A_LA_TERMINAL = re.compile(
-    r"(?:^|[.:;,!)][ \t]{1,4}|\b(?:y|and|then|luego|después|ahora|solo|sólo|please) )[*_ \t]{0,8}"
+    r"(?:^|[.:;,!)][*_]{0,3}[ \t]{1,4}|"
+    r"\b(?:y|and|then|luego|después|ahora|solo|sólo|please) )[*_ \t]{0,8}"
     rf"(?:{_VERBO}\b[^.\n\0]{{0,80}}?\b{_SITIO}\b|"
     rf"(?:abre|open)\b[^.\n\0]{{0,40}}?\b{_SITIO} (?:y|and) {_VERBO}\b|"
     r"(?:tienes que|necesito que|te (?:falta|queda)|(?:you|i) need (?:you )?to|you have to) "
@@ -291,14 +292,19 @@ _A_LA_TERMINAL = re.compile(
 )
 # «Ejecuta `gh auth login` en tu terminal», sin bloque aparte
 _EN_LINEA = re.compile(
-    rf"(?:^|[.:;,!)][ \t]{{1,4}})[*_ \t]{{0,8}}{_VERBO}[ \t]`([^`\n\0]{{2,400}})`[ \t]"
+    rf"(?:^|[.:;,!)][*_]{{0,3}}[ \t]{{1,4}})[*_ \t]{{0,8}}{_VERBO}[ \t]`([^`\n\0]{{2,400}})`[ \t]"
     rf"(?:en|in)[^.\n\0]{{0,20}}?\b{_SITIO}\b",
     re.IGNORECASE | re.MULTILINE,
 )
 
 
-# «Si algo va mal, ejecuta…» no es un paso pendiente
-_CONDICION = re.compile(r"\b(?:si|if)\b[^.\n\0]{0,100}$", re.IGNORECASE)
+# «Si algo va mal, ejecuta…» no es un paso pendiente; «Si no quieres esperar, ejecuta…» sí: se puede
+# hacer ya y solo lo puede hacer el usuario
+_YA = (
+    r"(?:no quieres esperar|prefieres no esperar|tienes prisa|(?:lo |la )?quieres (?:ya|ahora)|"
+    r"you (?:don['\u2019]t|do not) want to wait|you['\u2019]d rather not wait|you want it now)"
+)
+_CONDICION = re.compile(rf"\b(?:si|if)\b(?! {_YA}\b)[^.\n\0]{{0,100}}$", re.IGNORECASE)
 
 
 def _antes(m: re.Match[str]) -> tuple[int, int]:
