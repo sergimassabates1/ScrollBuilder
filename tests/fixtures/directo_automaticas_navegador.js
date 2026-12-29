@@ -38,6 +38,17 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.locator('[data-foco="n-1"]').click();
   out.sinPulsar = envios.length; // elegir no gasta nada
   await foto("2-elegido");
+  out.falta = await p.locator(".aut > .aut-nota").first().textContent();
+  // Un choque con las tres apagadas vacía lo elegido y «Encender» se va: el foco no se queda en la nada
+  await p.route("**/api/automaticas/proyectos", (r) => r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"conflicto"}' }), { times: 1 });
+  await ok.focus();
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => document.querySelector(".aut-mal").textContent.startsWith("Otra pantalla") && !document.querySelector(".aut-ok"));
+  out.focoChoque = await p.evaluate(() => document.activeElement.dataset.foco || null);
+  errores.length = 0;
+  envios.length = 0;
+  await sw("tienda").click();
+  await p.locator('[data-foco="n-1"]').click();
   await ok.focus();
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".aut-estado").textContent !== "Apagadas");

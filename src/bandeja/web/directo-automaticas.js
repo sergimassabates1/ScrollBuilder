@@ -103,10 +103,15 @@
     e.boton.className = abierto || encendidas ? "dx-conf" : "btn pri aut-abrir";
     e.boton.setAttribute("aria-expanded", String(abierto));
     // Con un mínimo puesto, por qué no arrancan ya lo dice «Tu equipo», debajo
-    decir(e.frase, !encendidas ? (abierto ? "Claude no empieza tareas solo. Toca el interruptor de un proyecto para encenderlas." : "") : (!d.concurrencia.min && d.paradoFrase) || "");
+    const apagadas = elegidos().size ? "Falta pulsar «Encender»." : "Claude no empieza tareas solo. Elige un proyecto y pulsa «Encender».";
+    decir(e.frase, !encendidas ? (abierto ? apagadas : "") : (!d.concurrencia.min && d.paradoFrase) || "");
     e.panel.replaceChildren(...(abierto ? [panel(encendidas)] : []));
     decir(e.error, S.error);
-    if (foco && conFoco() !== foco) enfocar(foco);
+    if (!foco || conFoco() === foco) return;
+    // Si el control ya no está (un choque vació lo elegido y «Encender» se fue), al primer interruptor, no a la nada
+    const sigue = S.nodo.querySelector(`[data-foco="${CSS.escape(foco)}"]`);
+    const otro = S.nodo.querySelector('[role="switch"]');
+    enfocar(sigue || !otro ? foco : otro.dataset.foco);
   }
 
   const mismos = (d, ids) => d.proyectos.filter((p) => p.activo).map((p) => p.id).join() === ids.join();

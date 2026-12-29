@@ -32,6 +32,12 @@ const res = { errores: [] };
   res.alturas = [];
   for (const [t] of titulos) res.alturas.push(await post(t).evaluate((el) => el.getBoundingClientRect().height / window.innerHeight));
   res.texto = await post("Informe de ventas").innerText();
+  // qué se hizo, solo tras «Ver más»
+  await post("Informe de ventas").locator(".cj-post-mas").click();
+  res.mas = await post("Informe de ventas").innerText();
+  await foto("Informe de ventas", "resultado-abierto-390");
+  await post("Informe de ventas").locator(".cj-post-mas").click();
+  res.probar = (await post("Informe de ventas").locator(".cj-vivo.con-nombre").innerText()).trim();
 
   const envio = (parte) => p.waitForResponse((r) => r.url().includes(parte) && r.request().method() === "POST", { timeout: 20000 });
   // Aceptar, de un toque

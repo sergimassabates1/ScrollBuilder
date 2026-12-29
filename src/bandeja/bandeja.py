@@ -45,7 +45,7 @@ _LETRA = re.compile(r"^\s*([A-Z])\s*[\):.\-·]")
 # Los visuales que van con la pregunta de una tarea (sus ids, en `question.visuales`).
 VISUALES_MAX = 6
 _ID_VISUAL = re.compile(r"^[0-9a-f]{32}$")
-_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url")
+_CLAVES_VISUAL = ("clase", "titulo", "nota", "id", "vista", "nombre", "url", "recorrido")
 _CLASES_VISUALES = ("imagen", "video", "html", "pdf", "url")
 # Cómo se llama cada clase en lo que lee la conversación.
 NOMBRE_CLASE = {"imagen": "imagen", "video": "vídeo", "html": "HTML", "pdf": "PDF", "url": "enlace"}
@@ -634,6 +634,7 @@ class VisualPorJuzgar(TypedDict):
     nota: str
     origen: str | None  # generada | captura | dibujo
     modelo: str | None
+    recorrido: dict[str, Any] | None  # pasos, partes y capturas de un «recorrido»
     task: str | None
     key: str  # `v:<id del visual>`
 
@@ -804,6 +805,7 @@ def visuales_por_juzgar(
                     "nota": str(f.get("nota") or ""),
                     "origen": f.get("origen") if isinstance(f.get("origen"), str) else None,
                     "modelo": f.get("modelo") if isinstance(f.get("modelo"), str) else None,
+                    "recorrido": f.get("recorrido"),
                     "task": str(s["task"]) if isinstance(s.get("task"), str) else None,
                     "key": f"v:{vid}",
                 }
