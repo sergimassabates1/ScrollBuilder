@@ -2475,7 +2475,7 @@
  "Jugar {0} ›": "Play {0} ›",
  "Julio": "July",
  "Junio": "June",
- "LANGUAGE: these instructions are in Spanish, but that says nothing about the user. Always reply in the language of the user's own message.": null,
+ "LANGUAGE: write everything the user reads, above all your final answer, in the language of the user's own message, whatever the language of these instructions, the code or the documents.": null,
  "LISTO PARA ACTIVAR": "READY TO TURN ON",
  "La IA te enseña algo hecho": "The AI shows you something built",
  "La RAM máxima ({0} GB) no puede pasar de la memoria del PC ({1} GB)": "The maximum RAM ({0} GB) can't be above the computer's memory ({1} GB)",

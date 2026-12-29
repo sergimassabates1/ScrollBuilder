@@ -290,8 +290,9 @@ REGLA_INGLES = (
 )
 # Para los otros motores: con la de arriba, DeepSeek contestaba en inglés a quien escribe español.
 REGLA_IDIOMA_DEL_USUARIO = (
-    "LANGUAGE: these instructions are in Spanish, but that says nothing about the user. Always "
-    "reply in the language of the user's own message."
+    "LANGUAGE: write everything the user reads, above all your final answer, in the language of "
+    "the user's own message, whatever the language of these instructions, the code or the "
+    "documents."
 )
 
 
