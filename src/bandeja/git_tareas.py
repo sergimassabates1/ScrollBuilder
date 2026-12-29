@@ -197,6 +197,16 @@ def _git(repo: Path, *args: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def _de_quien(asunto: str) -> str:
+    """La parte de un asunto de commit que dice de qué tarea es: `X-1: …`, `feat(X-1): …` o
+    `… (X-1)`. Una mención suelta no cuenta, ni los commits de fusión."""
+    if asunto.startswith("Merge "):
+        return ""
+    cabeza = asunto.split(":", 1)[0] if ":" in asunto else ""
+    cola = re.search(r"\(([^()]*)\)\s*$", asunto)
+    return f"{cabeza} {cola.group(1) if cola else ''}"
+
+
 def _default_branch(repo: Path) -> str:
     head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     return head.removeprefix("origin/") if head else "main"
@@ -301,9 +311,18 @@ def collect(
                 add_commit(tid, slug, c)
 
         for pr in prs(slug):
-            for tid in dict.fromkeys(
+            nombradas = dict.fromkeys(
                 ids_in(pr.get("title", "")) + ids_for(pr.get("headRefName", ""))
-            ):
+            )
+            viajan = []  # las que van dentro: lo dice el asunto de alguno de sus commits
+            if fusion := (pr.get("mergeCommit") or {}).get("oid"):
+                viajan = [
+                    tid
+                    for c in _log(repo, f"{fusion}^1..{fusion}")
+                    for tid in ids_in(_de_quien(c["msg"]))
+                    if tid not in nombradas
+                ]
+            for tid in [*nombradas, *dict.fromkeys(viajan)]:
                 out.setdefault(tid, _empty())["prs"].append(
                     {
                         "repo": slug,

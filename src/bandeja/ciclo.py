@@ -22,7 +22,7 @@ from bandeja import i18n, modelos, uso
 from bandeja.esperas import esperando_del_store, pregunta_viva
 from bandeja.linea import anadir, entrada, iso
 from bandeja.store import DELETE, Store, VersionConflict, Write
-from bandeja.tareas import estado
+from bandeja.tareas import estado, por_revisar
 
 log = logging.getLogger(__name__)
 
@@ -375,7 +375,7 @@ def devolver_sin_entrega(
         propio = lane.get("session") == sid or (
             not lane.get("session") and lane.get("note") == t.nota
         )
-        if lane.get("entregada") or not propio:
+        if lane.get("entregada") or not propio or por_revisar(previo):
             continue
         presencia = presencia or atascos.Presencia(store)
         if presencia.ocupada({**previo, "id": tid}):  # otra conversación sigue en ella
@@ -521,6 +521,8 @@ def devolver_huerfanas(
             continue
         sid = lane.get("bandejaSession")
         if not isinstance(sid, str) or not sid or sid in de_trabajo or lane.get("entregada"):
+            continue
+        if por_revisar(previo):  # ya fusionado: lo entrega `integradas`
             continue
         if r.es_servicio(previo):
             continue

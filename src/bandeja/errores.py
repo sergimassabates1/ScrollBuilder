@@ -123,6 +123,7 @@ MODULOS = (
     "instalar",
     "integraciones",
     "integraciones_ext",
+    "integradas",
     "limpieza",
     "limpieza_web",
     "linea",

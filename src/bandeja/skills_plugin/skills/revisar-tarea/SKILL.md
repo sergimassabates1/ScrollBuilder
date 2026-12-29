@@ -25,6 +25,11 @@ diciendo qué. Si el proyecto o tu encargo traen su propia forma de revisar, sig
 
 Una evidencia que no se abre o una comprobación que no puedes repetir no dan `done`.
 
+**Entrega automática** (`deliverable.auto`): nadie la escribió; el código vio su PR fusionado e
+instalado. Fusionado no es hecho: comprueba cada punto del `oracle` y, si falta algo, devuélvela con
+ello en `notDone`. Si lo único que falta es que la persona lo pruebe, no es `frontier`:
+`blocked-question` diciendo dónde y cómo probarlo.
+
 ## Comprobar contra lo escrito antes
 Vale para el `oracle` de una tarea y para un experimento, una meta o un pronóstico, con o sin tarea.
 1. Recupera lo que se escribió **antes** de ver el resultado: qué se mide, qué cifra, con quién y hasta cuándo (`oracle`, historial, ficheros con fecha).

@@ -113,6 +113,31 @@ def aceptada(task: Mapping[str, Any]) -> bool:
     return v.get("accion") == "aceptar" and v.get("entrega") == d.get("at")
 
 
+def fusiones(task: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Los PRs fusionados de la tarea si su cambio ya está en la rama principal y no le queda PR
+    abierto ni rama por subir; vacío en otro caso (`git_tareas` rellena `git`)."""
+    git = task.get("git")
+    if not isinstance(git, Mapping) or git.get("fase") not in (
+        "integrado",
+        "desplegado",
+        "fusionado",
+    ):
+        return []
+    prs = [p for p in git.get("prs") or [] if isinstance(p, dict)]
+    if any(p.get("state") == "open" for p in prs):
+        return []
+    return [p for p in prs if p.get("state") == "merged" and p.get("mergeSha")]
+
+
+def por_revisar(task: Mapping[str, Any]) -> bool:
+    """Tiene un cambio ya fusionado que ninguna revisión ha visto (`bandeja.integradas`): no se
+    devuelve a la cola, que se rehacería trabajo hecho."""
+    marca = task.get("integrada")
+    vistos = marca.get("commits") if isinstance(marca, Mapping) else None
+    vistos = vistos if isinstance(vistos, list) else []
+    return any(p["mergeSha"] not in vistos for p in fusiones(task))
+
+
 def es_recordatorio(task: Mapping[str, Any] | None) -> bool:
     """Una tarea del usuario que insiste hasta que decide."""
     return bool(task) and task.get("kind") == KIND_RECORDATORIO  # type: ignore[union-attr]

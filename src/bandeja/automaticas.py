@@ -94,6 +94,7 @@ from bandeja.tareas import (
     instante_o_none,
     lane_vivo,
     motivo_no_lista,
+    por_revisar,
 )
 
 log = logging.getLogger(__name__)
@@ -2341,7 +2342,7 @@ class _Pasada:
         lane = task.get("lane")
         lane = lane if isinstance(lane, dict) else {}
         nota = self.reglas.textos.nota
-        if lane.get("entregada"):
+        if lane.get("entregada") or por_revisar(task):  # ya fusionado: lo entrega `integradas`
             return
         if not (foto.lanzada(tid) or lane.get("note") == nota):
             self._retomar_ajena(tid, task, lane, foto)
