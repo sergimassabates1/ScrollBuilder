@@ -223,7 +223,9 @@ def test_cancelar_la_tarea_la_cancela_la_app_sin_llamar_a_claude(
 
 def test_reabrir_la_cancelada_en_la_pregunta_no_la_relanza_ni_repite_la_pregunta(m: Mundo) -> None:
     _al_tope_de_trabajo(m)
+    m.cambiar("T-1", snoozeUntil=_iso(m.ahora + timedelta(days=30)))  # la contesta desde la ficha
     _responder(m, "T-1", option=2)
+    assert "snoozeUntil" not in m.datos("T-1")
     cancelar.reabrir(m.store, "T-1", m.ahora)
     m.pasada(600)
     assert (m.datos("T-1")["status"], m.datos("T-1")["owner"]) == ("frontier", "yo")

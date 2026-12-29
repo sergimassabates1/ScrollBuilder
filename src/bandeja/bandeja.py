@@ -28,7 +28,7 @@ from bandeja.esperas import (
     run_de_bandeja,
 )
 from bandeja.linea import anadir, entrada
-from bandeja.store import Doc, Store, VersionConflict
+from bandeja.store import DELETE, Doc, Store, VersionConflict
 from bandeja.tareas import KIND_RECORDATORIO
 
 if TYPE_CHECKING:
@@ -1196,6 +1196,7 @@ async def _cancelar_contestando(
             # intento automático sin que la vuelva a dar.
             "owner": "yo",
             "cancelada": {**(t.get("cancelada") or {}), "antes": "frontier"},
+            "snoozeUntil": {DELETE: True},  # su siguiente pregunta no nace pospuesta
         }
 
     cancelar.escribir(store, task_id, apuntar, at)
