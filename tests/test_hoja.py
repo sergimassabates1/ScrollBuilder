@@ -36,6 +36,7 @@ def test_firma_siempre_y_hoja_solo_sin_css_propio(html: bytes, con_hoja: bool) -
         (b'<body style="background:#ffffff"><p>x</p>', False),
         (b"<table bgcolor=white><tr><td>x</td></tr></table>", False),
         (b'<svg><path stroke="#000"/></svg>', False),
+        (b"<canvas></canvas><script>/* pinta en negro */</script>", False),
     ],
 )
 def test_con_colores_fijos_la_hoja_es_solo_clara(html: bytes, oscuro: bool) -> None:
@@ -44,7 +45,7 @@ def test_con_colores_fijos_la_hoja_es_solo_clara(html: bytes, oscuro: bool) -> N
 
 
 def test_si_avisa_de_su_alto_se_cuenta_la_firma() -> None:
-    aviso = b"parent.postMessage({sbAltura:"
+    aviso = b"parent.postMessage({sbFirma:"
     assert aviso in hoja.vestir(b"<style></style><script>/* sbAltura */</script>")
     assert aviso not in hoja.vestir(PROPIO)
 

@@ -15,15 +15,16 @@ from pathlib import Path
 _WEB = Path(__file__).with_name("web")
 _MARCA = b"<sb-firma"
 _CON_ESTILO = re.compile(
-    rb"<style\b|<link\b[^>]*\bstylesheet\b|createElement\(.style\b", re.IGNORECASE
+    rb"<style\b|<link\b[^>]{0,500}\bstylesheet\b|createElement\(.style\b", re.IGNORECASE
 )
-# Colores fijos puestos en las etiquetas: están pensados para fondo claro y en oscuro no se leerían.
+# Colores fijos en las etiquetas, o lo que pinte un script (un `canvas` es negro de serie): están
+# pensados para fondo claro y en oscuro no se leerían.
 _CON_COLOR = re.compile(
-    rb"\bbgcolor=|\bstyle=(\"[^\"]*|'[^']*)(color|background|fill|stroke)\b"
+    rb"<script\b|\bbgcolor=|\bstyle=(\"[^\"]*|'[^']*)(color|background|fill|stroke)\b"
     rb"|\b(fill|stroke|color)=[\"']?(?!none|currentcolor|transparent)[#\w]",
     re.IGNORECASE,
 )
-_CON_VIEWPORT = re.compile(rb"<meta\b[^>]*\bviewport\b", re.IGNORECASE)
+_CON_VIEWPORT = re.compile(rb"<meta\b[^>]{0,500}\bviewport\b", re.IGNORECASE)
 
 # Los colores y medidas son los de la app (DESIGN.md §1.1 y §3).
 _CLARO = """
@@ -67,11 +68,12 @@ a{color:var(--accent)}
 b,strong{font-weight:600}
 hr{height:1px;border:0;background:var(--line);margin:40px 0}
 img,video,svg{max-width:100%;height:auto}
-svg text:not([fill]){fill:currentColor}
+svg:not([fill]){fill:currentColor}
 figure{margin:24px 0}
 figure img,body>img,main>img{display:block;border:1px solid var(--line);border-radius:16px;\
 box-shadow:var(--sombra)}
 figcaption{margin-top:8px}
+pre,blockquote,details,.comparar>*{color:var(--text)}
 pre,blockquote,details{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:16px;\
 background:var(--panel)}
 pre{overflow-x:auto;white-space:pre-wrap}
@@ -108,13 +110,9 @@ _DEBAJO = (
     "if(/flex|grid/.test(getComputedStyle(document.body).display))"
     "document.documentElement.append(f);"
 )
-# Un HTML que avisa de su alto (`sbAltura`, ver visuales.js) no cuenta la firma: se avisa tras él.
-_ALTURA = (
-    "function a(){setTimeout(function(){parent.postMessage({sbAltura:"
-    "Math.ceil(f.getBoundingClientRect().bottom+scrollY)},'*')})}"
-    "addEventListener('load',a);addEventListener('resize',a);"
-    "new ResizeObserver(a).observe(document.body);"
-)
+# Un HTML que avisa de su alto (`sbAltura`) no cuenta la firma: ella dice
+# el suyo y visuales.js los suma.
+_ALTURA = "parent.postMessage({sbFirma:f.offsetHeight},'*');"
 
 
 @lru_cache(maxsize=1)

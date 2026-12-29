@@ -122,12 +122,15 @@
   // marco se ajusta (entre 160 y 900 px) en vez de esconder la mitad. Solo se atiende al mensaje de ese marco.
   function ajustarAltura(f) {
     let puesto = false; // el marco se crea antes de pintarse: solo se da por quitado tras haber estado
+    let alto = 0, firma = 0; // `sbFirma`: lo que mide la firma que añade hoja.py, que el HTML no cuenta
     const oir = (ev) => {
       if (f.isConnected) puesto = true;
       else if (puesto) { window.removeEventListener("message", oir); return; }
-      const a = ev.data && ev.data.sbAltura;
-      if (!f.isConnected || ev.source !== f.contentWindow || !Number.isFinite(a)) return;
-      f.style.height = `${Math.min(900, Math.max(160, Math.round(a)))}px`;
+      if (!f.isConnected || ev.source !== f.contentWindow || !ev.data) return;
+      if (Number.isFinite(ev.data.sbFirma)) firma = Math.min(200, Math.max(0, ev.data.sbFirma));
+      else if (Number.isFinite(ev.data.sbAltura)) alto = ev.data.sbAltura;
+      else return;
+      if (alto) f.style.height = `${Math.min(900, Math.max(160, Math.round(alto + firma)))}px`;
     };
     window.addEventListener("message", oir);
   }
