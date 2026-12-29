@@ -173,7 +173,9 @@ class Versiones:
                 continue
             if not (stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode)):
                 continue
-            if s.st_size > TOPE_FICHERO:
+            # Uno que no se puede leer no deja sin versión a los demás.
+            ilegible = stat.S_ISREG(s.st_mode) and not os.access(self.carpeta / ruta, os.R_OK)
+            if ilegible or s.st_size > TOPE_FICHERO:
                 continue
             total += s.st_size
             dentro.append(ruta)
@@ -188,10 +190,10 @@ class Versiones:
         quiero = self._ficheros()
         indice = os.fsdecode(self._git("ls-files", "-z")).split("\0")
         sobran = [r for r in indice if r and r not in set(quiero)]
-        for orden, rutas in (("--force-remove", sobran), ("--add", quiero)):
+        for orden, rutas in (("--force-remove", sobran), ("--add --remove", quiero)):
             if rutas:
                 entrada = b"".join(os.fsencode(r) + b"\0" for r in rutas)
-                self._git("update-index", orden, "-z", "--stdin", entrada=entrada)
+                self._git("update-index", *orden.split(), "-z", "--stdin", entrada=entrada)
         arbol = self._git("write-tree").decode().strip()
         punta = self._punta()
         if (
@@ -445,7 +447,11 @@ def sin_remoto(carpeta: Path) -> str | None:
         return None
     try:
         r = subprocess.run(
-            ["git", "-C", str(carpeta), "remote"], capture_output=True, text=True, timeout=5
+            ["git", "-C", str(carpeta), "remote"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env={**os.environ, "LC_ALL": "C"},  # el mensaje que se mira, en inglés
         )
     except (OSError, subprocess.SubprocessError):
         return None

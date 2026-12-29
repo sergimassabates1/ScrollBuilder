@@ -185,3 +185,21 @@ def test_copia_fuera_solo_donde_se_pide(
     _git(tmp_path, "clone", "-q", "-b", "fotos", str(paquete), "recuperada")
     assert _huellas(tmp_path / "recuperada").keys() == {"a"}
     assert v.poner_copia(None) == {} and paquete.exists()
+
+
+def test_un_fichero_ilegible_no_deja_sin_version_a_los_demas(
+    v: versiones.Versiones, carpeta: Path
+) -> None:
+    _poner(carpeta, {"a": "1", "cerrado": "x"})
+    (carpeta / "cerrado").chmod(0)
+    assert v.foto()
+    assert v._git("ls-files").split() == [b"a"]
+
+
+def test_sin_git_se_reconoce_tambien_con_git_en_espanol(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LC_ALL", "es_ES.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "es")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(carpeta.parent))
+    assert versiones.sin_remoto(carpeta) == "sin-git"
