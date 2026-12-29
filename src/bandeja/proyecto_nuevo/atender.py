@@ -1,4 +1,5 @@
-"""Atiende las peticiones de `crear_proyecto` (`desde_chat.py`) dentro de Scroll Builder.
+"""Atiende las peticiones de `crear_proyecto` (`desde_chat.py`) y de `quitar_proyecto`
+(`quitar_chat.py`) dentro de Scroll Builder.
 
 El orden importa: antes de crear nada se comprueba que el límite se puede poner, y se pone antes de
 arrancar la conversación, que es lo que gasta. Si algo falla antes de dar de alta el proyecto, no
@@ -21,7 +22,7 @@ from bandeja import directo_semana, github_estado, i18n, proyecto_nuevo, proyect
 from bandeja.config import Config
 from bandeja.extensiones import Nucleo
 from bandeja.plugins_mcp import NOMBRE_COMPLETO as PLUGIN_ENTREGAR
-from bandeja.proyecto_nuevo import desde_chat
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.proyecto_nuevo.desde_chat import COLECCION
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -33,7 +34,9 @@ CALCULANDO_INTENTOS = 6  # `Semana.ver` ya espera unos segundos en cada uno
 RESUMEN_MAX = 200
 VER_PASOS_S = 3.0  # la llamada ya está en los pasos del run en curso; si no, algo falta por leer
 # En un chat sin proyecto, lo único que puede haber usado sin leer nada que no escribiera el usuario
-SIN_LEER = frozenset({desde_chat.NOMBRE_COMPLETO, PLUGIN_ENTREGAR, "ToolSearch"})
+SIN_LEER = frozenset(
+    {desde_chat.NOMBRE_COMPLETO, quitar_chat.NOMBRE_COMPLETO, PLUGIN_ENTREGAR, "ToolSearch"}
+)
 
 Clonar = Callable[[str, Path], None]
 Abrir = Callable[[str, str, str], Awaitable[str]]
@@ -138,13 +141,19 @@ class Creador:
                 with contextlib.suppress(VersionConflict):
                     self.store.delete(COLECCION, doc["id"], doc["version"])
             elif doc["data"].get("estado") == desde_chat.EN_MARCHA:
-                corte = i18n.t(
-                    "Scroll Builder se reinició a medias. Mira si el proyecto ya está en la lista "
-                    "antes de volver a pedirlo."
-                )
+                if doc["data"].get("herramienta") == quitar_chat.HERRAMIENTA:
+                    corte = i18n.t("Scroll Builder se reinició a medias: vuelve a pedirlo.")
+                else:
+                    corte = i18n.t(
+                        "Scroll Builder se reinició a medias. Mira si el proyecto ya está en la "
+                        "lista antes de volver a pedirlo."
+                    )
                 self._pasar(doc, estado=desde_chat.FALLIDA, respuesta=corte)
 
     async def _atender(self, accion: str, peticion: dict[str, Any]) -> None:
+        if peticion.get("herramienta") == quitar_chat.HERRAMIENTA:
+            await self._atender_quitar(accion, peticion)
+            return
         try:
             estado, respuesta = await self._resolver(accion, peticion)
         except ValueError as exc:
@@ -161,15 +170,49 @@ class Creador:
         if doc is not None:
             self._pasar(doc, **cambios)
 
-    # --- crear ---------------------------------------------------------------------
-
-    async def _resolver(self, accion: str, peticion: dict[str, Any]) -> tuple[str, str]:
-        origen = str(peticion.get("sesion") or "")
+    def _sesion(self, origen: str) -> tuple[dict[str, Any], bool]:
+        """La conversación que pide, y si es automática (sin ningún mensaje del usuario)."""
         sesion = self.store.get("sessions", origen)
         if sesion is None:
             raise ValueError(i18n.t("no se sabe desde qué conversación se pide."))
         s = sesion["data"]
-        if s.get("auto") and not s.get("usuarioAt"):
+        return s, bool(s.get("auto") and not s.get("usuarioAt"))
+
+    # --- quitar y recuperar --------------------------------------------------------
+
+    async def _atender_quitar(self, accion: str, peticion: dict[str, Any]) -> None:
+        """Aquí solo se mira qué proyecto es: se hace al pulsar el botón (`quitar_chat`)."""
+        cambios: dict[str, Any] = {"estado": desde_chat.FALLIDA, "datos": {"__delete__": True}}
+        try:
+            s, automatica = self._sesion(str(peticion.get("sesion") or ""))
+            if automatica:
+                raise ValueError(
+                    i18n.t("un proyecto solo se quita o se recupera cuando lo pide el usuario.")
+                )
+            datos = quitar_chat.validar(peticion.get("datos"))
+            ficha = await asyncio.to_thread(
+                quitar_chat.resolver, self.store, self.cfg, self.config_ruta, s, datos
+            )
+            cambios = {
+                "estado": desde_chat.POR_CONFIRMAR,
+                "datos": ficha,
+                "respuesta": quitar_chat.respuesta_por_confirmar(accion, ficha),
+            }
+        except ValueError as exc:
+            cambios["respuesta"] = i18n.t("No se ha hecho nada: {0}").format(exc)
+        except Exception:
+            log.exception("no se pudo mirar el proyecto que se pide quitar o recuperar")
+            cambios["respuesta"] = i18n.t("Algo ha fallado. No se ha hecho nada.")
+        doc = self.store.get(COLECCION, accion)
+        if doc is not None:
+            self._pasar(doc, **cambios)
+
+    # --- crear ---------------------------------------------------------------------
+
+    async def _resolver(self, accion: str, peticion: dict[str, Any]) -> tuple[str, str]:
+        origen = str(peticion.get("sesion") or "")
+        s, automatica = self._sesion(origen)
+        if automatica:
             raise ValueError(i18n.t("un proyecto solo se crea cuando lo pide el usuario."))
         confirmada = await asyncio.to_thread(self._tomar_confirmada, origen)
         datos = confirmada or desde_chat.validar(peticion.get("datos"))
@@ -268,10 +311,6 @@ class Creador:
             "ya hay un proyecto «{0}». Si el usuario quiere otro, ponle otro nombre."
         ).format(nombre)
 
-    def _poner(self, sid: str, carpeta: str | None) -> dict[str, Any]:
-        hecho = proyecto_nuevo.poner_carpeta(self.store, self.cfg, self.config_ruta, sid, carpeta)
-        return {**hecho, "creado": True}
-
     def _alta(self, datos: dict[str, Any]) -> dict[str, Any]:
         nombre = datos["nombre"]
         if any(s.name.casefold() == nombre.casefold() for s in self.cfg.scopes.values()):
@@ -285,20 +324,15 @@ class Creador:
                     "Pregunta al usuario si lo quiere sin límite."
                 )
             )
-        previo = proyecto_nuevo.sin_carpeta_llamado(self.store, self.cfg, nombre)
         cuerpo = {"nombre": nombre, "tipo": datos["tipo"], "idea": datos.get("idea")}
         donde = proyectos.madre(self.cfg)
         repo = datos.get("repo")
         if not repo:
-            if previo:  # ya está en el tablero, sin carpeta: se le pone a ese
-                return self._poner(previo, None)
             cuerpo |= {"origen": "cero", "madre": donde}
             return proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
         carpeta = proyectos.crear_carpeta(self.cfg, donde, repo.partition("/")[2], self.config_ruta)
         try:
             self.clonar(repo, carpeta)
-            if previo:
-                return self._poner(previo, str(carpeta))
             cuerpo |= {"origen": "empezado", "carpeta": str(carpeta)}
             return proyecto_nuevo.crear(self.store, self.cfg, self.config_ruta, cuerpo)
         except BaseException:

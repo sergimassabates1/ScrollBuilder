@@ -86,3 +86,14 @@ def test_las_paginas_abiertas_se_enteran(equipo: Equipo) -> None:
     sid = equipo.crear("Otro").json()["id"]
     cambios = equipo.web.get(f"/api/cambios?desde={seq}").json()["cambios"]
     assert ["scopes", sid] in cambios
+
+
+def test_crear_uno_con_su_nombre_no_lo_duplica(equipo: Equipo) -> None:
+    """Si se rompe, salen dos iguales en el selector, o se pierde lo que contaste de él."""
+    r = equipo.crear("Club de lectura", idea="Un club de barrio", tipo="personal")
+    assert r.status_code == 200 and r.json()["id"] == "club", r.text
+    assert selector(equipo).keys() == {"vieja", "club"}
+    ficha = equipo.ver("club")
+    assert (ficha["idea"], ficha["tipo"]) == ("Un club de barrio", "personal")
+    doc = equipo.store.get("scopes", "club")
+    assert doc is not None and doc["data"]["prefix"] == "CL"

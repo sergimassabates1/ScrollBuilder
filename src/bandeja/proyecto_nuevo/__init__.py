@@ -22,7 +22,7 @@ from typing import Any
 
 from bandeja import i18n, proyectos
 from bandeja.config import Config
-from bandeja.store import DELETE, Doc, Store, Write
+from bandeja.store import DELETE, Doc, Store, VersionConflict, Write
 
 ORIGENES = ("cero", "empezado")
 TIPOS = ("empresa", "personal")
@@ -213,6 +213,16 @@ def _guardar(
     return lambda: store.batch(borrar)
 
 
+def _completar(store: Store, sid: str, cambios: Mapping[str, Any]) -> None:
+    """Lo pedido, en la ficha que el proyecto ya tenía. Si no se puede, el proyecto ya está con su
+    carpeta y esto se corrige en Ajustes."""
+    try:
+        if (doc := store.get("scopes", sid)) is not None:
+            corregir(store, doc, cambios, {}, doc["version"])
+    except (VersionConflict, sqlite3.Error):
+        logging.getLogger("bandeja").exception(i18n.t("proyecto %s sin su idea o su tipo"), sid)
+
+
 def crear(
     store: Store, cfg: Config, config_ruta: Path | None, body: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -242,6 +252,8 @@ def crear(
             destino = carpeta
         if sid := _ya_creado(store, cfg, destino, nombre, datos, idea):
             return _hecho(cfg, sid, nombre, datos, idea, creado=False)
+        # Uno con ese nombre que solo está en el tablero es este: se le pone la carpeta a él.
+        previo = sin_carpeta_llamado(store, cfg, nombre)
 
         nueva: Path | None = None
         if origen == "cero":
@@ -260,7 +272,8 @@ def crear(
                 destino,
                 nombre,
                 ocupados=_ocupados(store),
-                antes=lambda i: _guardar(store, i, ficha, idea),
+                antes=None if previo else lambda i: _guardar(store, i, ficha, idea),
+                sid=previo,
             )
         except BaseException as e:
             if nueva is not None:  # solo la recién creada, y solo si sigue vacía
@@ -272,6 +285,8 @@ def crear(
                 )
                 raise ValueError(i18n.t("No pude guardar el proyecto. Vuelve a probar.")) from None
             raise
+        if previo:
+            _completar(store, previo, {**datos, **({"idea": idea} if idea else {})})
     return _hecho(cfg, sid, nombre, datos, idea, creado=True)
 
 

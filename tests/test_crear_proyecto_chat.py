@@ -317,10 +317,11 @@ def test_que_chats_llevan_la_herramienta(tmp_path: Path) -> None:
     cfg = Config.model_validate({"data_dir": tmp_path})
     argv = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg, crea_proyectos=True)
     servidor = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["bandeja"]
-    assert servidor["env"]["BANDEJA_SOLO"] == desde_chat.HERRAMIENTA
+    assert servidor["env"]["BANDEJA_SOLO"] == f"{desde_chat.HERRAMIENTA},quitar_proyecto"
     assert desde_chat.NOMBRE_COMPLETO in argv[argv.index("--allowedTools") + 1].split(",")
     sin = argv_ligera(session_id="s", resume=False, model="sonnet", cfg=cfg)
     cerrado = argv_solo_carpeta(
         session_id="s", resume=False, model="sonnet", cfg=cfg, repo=tmp_path
     )
     assert desde_chat.HERRAMIENTA not in " ".join([*sin, *cerrado])
+    assert "quitar_proyecto" not in " ".join([*sin, *cerrado])
