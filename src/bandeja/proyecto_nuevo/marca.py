@@ -47,6 +47,8 @@ INTENTOS = 2
 # Cuántas respuestas que no sirven se admiten al retomar lo que quedó a deber. No contestar (sin
 # red, sin sesión, sin cupo) no cuenta.
 RETOMAR_MAX = 3
+# Lo apuntado de un proyecto ya creado, sin nada a deber, se borra pasado este plazo.
+GUARDAR_HECHO_S = 30 * 24 * 3600.0
 # Lo que puede quedar a deber: (pieza, qué intento se espera, cuántas veces no ha servido).
 DEUDAS = (
     ("colores", "esperaColores", "fallidosColores"),
@@ -123,7 +125,7 @@ def _agotadas(marca: Mapping[str, Any]) -> list[str]:
     return [
         pieza
         for pieza, espera, fallidos in DEUDAS
-        if pieza != "letra" and marca.get(espera) and marca.get(fallidos, 0) >= RETOMAR_MAX
+        if marca.get(espera) and marca.get(fallidos, 0) >= RETOMAR_MAX
     ]
 
 
@@ -147,7 +149,7 @@ def sin_salir(store: Store, sid: str) -> tuple[str, str | None] | None:
         marca = datos.get("marca") or {}
         debidas = _agotadas(marca)
         if marca.get("aLaVista"):
-            debidas = [p for p, espera, _ in DEUDAS if p != "letra" and marca.get(espera)]
+            debidas = [p for p, espera, _ in DEUDAS if marca.get(espera)]
         if debidas:
             return debidas[-1], marca.get("motivo")
         if marca.get("webSinGuardar"):  # llegó y no se pudo escribir en la carpeta
@@ -699,8 +701,9 @@ class Marca:
             "fuenteVieja": m["fuente"],
             "rechazados": m["base"] if m["otra"] else [],  # con «Otra marca», los que no quiere
             "personal": personal,
-            # La letra, si no se esperan colores y su pieza sigue en marcha.
-            "esperaFuente": colores if not m["fuente"] and not esperados else None,
+            # La letra, si no se esperan colores y su pieza sigue en marcha. Con «Otra marca»,
+            # la que hay es la de antes.
+            "esperaFuente": colores if not esperados and (m["otra"] or not m["fuente"]) else None,
             "web": None if personal else m.get("web"),
             "esperaWeb": web["intento"] if web and web["estado"] == "haciendo" else None,
         }
@@ -971,10 +974,33 @@ class Marca:
             is not None
         ]
 
+    def _olvidar_viejos(self) -> None:
+        """Borra lo apuntado de los creados hace tiempo a los que ya no se les debe nada: solo
+        servía para repetir «Crear» o «Reintentar». De la carpeta del proyecto no se toca nada."""
+        ahora = time.time()
+        with self._guardando:
+            for doc in self.store.list("proyecto_nuevo"):
+                if not doc["id"].startswith("creado-"):
+                    continue
+                datos = doc["data"]
+                marca = datos.get("marca")
+                if datos["respuesta"]["faltan"] or a_deber(marca):
+                    continue
+                if marca and (marca.get("sinGuardar") or marca.get("webSinGuardar")):
+                    continue
+                with contextlib.suppress(VersionConflict):
+                    if "at" not in datos:  # de antes de apuntar la fecha: el plazo empieza hoy
+                        datos["at"] = ahora
+                        self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
+                    elif ahora - datos["at"] > GUARDAR_HECHO_S:
+                        self.store.delete("proyecto_nuevo", doc["id"], doc["version"])
+                        self._borrar_logos(doc["id"].removeprefix("creado-"))
+
     def pendientes(self) -> list[str]:
         """Lo que se quedó sin llegar a un proyecto ya creado (un reinicio o un fallo): se guarda o
         se vuelve a pedir. Se llama al abrir la app. Devuelve los proyectos cuya marca se ha dejado
         de pedir y aún no se había dicho."""
+        self._olvidar_viejos()
         avisar: list[str] = []
         for bid, datos in self._debidos():
             marca = datos.get("marca") or {}

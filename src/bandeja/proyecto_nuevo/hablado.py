@@ -18,6 +18,7 @@ import logging
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -729,6 +730,7 @@ class Borrador(Marca):
 
     def _apuntar_hecho(self, borrador: str, datos: dict[str, Any]) -> None:
         doc = self._hecho_de(borrador)
+        datos.setdefault("at", time.time())  # cuándo se creó, para borrarlo cuando ya no sirva
         self.store.set(COLECCION, f"creado-{borrador}", datos, doc["version"] if doc else None)
 
     def _titulos_de(self, sid: str) -> set[str]:
