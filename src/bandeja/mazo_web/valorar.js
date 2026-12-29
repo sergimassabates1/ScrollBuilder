@@ -110,26 +110,36 @@
     opcional: true, // «Visto» sin valorar también cierra la carta
     escrito: (st) => !!String((st.nota ? st.comentario : st.ajuste) || "").trim(), // lo que se perdería al apartar la carta
     falta: (st) => (st.nota ? "" : "Pon 👍 o 👎 para guardar tu comentario, o bórralo."),
-    // `st.nota`: 5 me gusta, 1 no me gusta, 0 sin valorar.
-    dom(ctx, J, c, st, v, rs) {
+    // `st.nota`: 5 me gusta, 1 no me gusta, 0 sin valorar. Con `alGustar`, 👍 además cierra la carta.
+    pulgares(ctx, J, c, st, v, alGustar) {
       if (st.nota === undefined || st.nota === null) {
         const previa = mapa.get(clave(queDe(c)));
         st.nota = previa ? (previa.voto === "like" ? 5 : 1) : 0;
         st.habia = !!previa;
-        st.comentario = previa ? previa.comentario : "";
+        st.comentario = String(st.ajuste || "").trim() || (previa ? previa.comentario : ""); // lo escrito antes de que llegaran las valoraciones, delante
       }
-      const visto = rs.find((r) => r.id === "visto");
       const si = boton("like", "cj-r val-feed"), no = boton(/*id*/"dislike", "cj-r val-feed");
       si.setAttribute("aria-pressed", String(st.nota === 5));
       no.setAttribute("aria-pressed", String(st.nota === 1));
-      si.addEventListener("click", () => { // un toque: me gusta y queda visto
-        if (st.nota === 5) { st.nota = 0; v.repintarResp(); return; }
+      const poner = (nota, voto) => { // repinta los botones: el foco del teclado sigue en el pulgar
+        const foco = document.activeElement === (voto === "like" ? si : no);
+        st.nota = st.nota === nota ? 0 : nota;
+        v.repintarResp();
+        const b = foco && v.el && v.el.querySelector(`.val-feed[data-voto="${voto}"]`);
+        if (b) b.focus({ preventScroll: true });
+      };
+      si.addEventListener("click", () => {
+        if (!alGustar || st.nota === 5) { poner(5, "like"); return; }
         if (ctx.faltaDictado(J, c)) return;
         st.nota = 5;
-        ctx.responder(J, c, visto, si);
+        alGustar(si);
       });
-      no.addEventListener("click", () => { st.nota = st.nota === 1 ? 0 : 1; v.repintarResp(); });
-      const out = [h("div", { class: "val-fila", role: "group", "aria-label": "Valorar" }, si, no)];
+      no.addEventListener("click", () => poner(1, /*id*/"dislike"));
+      return h("div", { class: "val-fila", role: "group", "aria-label": "Valorar" }, si, no);
+    },
+    dom(ctx, J, c, st, v, rs) {
+      const visto = rs.find((r) => r.id === "visto");
+      const out = [feed.pulgares(ctx, J, c, st, v, (b) => ctx.responder(J, c, visto, b))]; // un toque: me gusta y queda visto
       for (const r of rs) {
         // Con algo escrito, «Visto» es el que envía el comentario: lo dice.
         const envia = r.id === "visto" && !!(st.nota ? st.comentario : st.ajuste);
@@ -146,8 +156,8 @@
       const que = queDe(c);
       const voto = st.nota === 5 ? "like" : st.nota === 1 ? /*id*/"dislike" : null;
       const comentario = voto ? String(st.comentario || "").trim() : "";
-      return enviar({ que, voto, comentario, titulo: titulo(c.titulo), clase: c.fuente === "visual" ? "imagen" : "aviso", proyecto: c.scope }, seguir)
-        .then(() => apuntar(que, voto, comentario));
+      return enviar({ que, voto, comentario, titulo: titulo(c.titulo), clase: c.fuente === "visual" ? "imagen" : c.tipo === "demostracion" ? "aviso" : c.tipo, proyecto: c.scope }, seguir)
+        .then(() => { st.habia = !!voto; apuntar(que, voto, comentario); }); // si la carta vuelve («Deshacer»), quitarlo también se guarda
     },
   };
 

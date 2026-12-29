@@ -56,7 +56,7 @@
       // Con todo a 0 % no hay nada que validar: la API pide que sume 100.
       respuestasDe: (c) => (todoACero(c.dato.pct) ? [{ id: "cambiar", label: "Cambiar", primaria: true }] : [{ id: "validar", label: "Validar", primaria: true }, { id: "cambiar", label: "Cambiar" }]),
       ui: {
-        sinComentar: true,
+        pulgares: true,
         sinAcciones: true, // se valida o se cambia: no se descarta ni se deja para luego
         izquierda: "El reparto se valida o se cambia.",
         elegir: (ctx, J, c, r) => { if (r.id !== "cambiar") return false; cambiar(ctx, J, c); return true; },

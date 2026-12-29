@@ -31,16 +31,30 @@ const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${carpeta}/rumbo-carta-${idioma}-${ancho}-oscuro.png` });
   await p.emulateMedia({ colorScheme: "light" });
-  // Los botones, separados entre sí
-  const [a, z] = await post.locator(".cj-resp .cj-r").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));
-  const hueco = Math.max(z.left - a.right, z.top - a.bottom);
+  // El pie de todas las cartas: 👍, 👎, Visto y Comentar en una fila, sin pisarse y con sitio para el dedo
+  const cajas = await post.locator(".cj-post-pie button").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));
+  const pie = { botones: cajas.length, enFila: cajas.every((r, i) => !i || (r.left >= cajas[i - 1].right && Math.abs(r.top - cajas[0].top) < 2)), dedo: cajas.every((r) => r.width >= 44 && r.height >= 44) };
   await post.locator(".cj-post-mas").click();
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${carpeta}/rumbo-carta-abierta-${idioma}-${ancho}.png` });
   const texto = await post.innerText();
   const desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  // Un comentario sin pulgar no se pierde ni se manda: la carta se queda
+  await post.locator(".cj-comentar").click();
+  await post.locator(".cj-hoja textarea").fill("Sobra la suscripción");
+  await post.locator(".cj-hoja .c-enviar").click();
+  await post.locator('.cj-r[data-resp="visto"]').click();
+  await p.waitForTimeout(800);
+  const sigue = await post.count();
+  await post.locator('[data-voto="dislike"]').click();
+  await p.screenshot({ path: `${carpeta}/rumbo-comentada-${idioma}-${ancho}.png` });
+  const ponerAntes = async () => {
+    await post.locator(".cj-menu-post > button, .cj-menu-post > summary").first().click();
+    await p.screenshot({ path: `${carpeta}/rumbo-menu-${idioma}-${ancho}.png` });
+    await post.locator('.cj-menu-post [data-resp^="primero:"]').first().click();
+  };
   const puesto = p.waitForResponse((r) => r.url().endsWith("/api/rumbo/carta"), { timeout: 30000 });
-  await post.locator(".cj-resp .cj-r").nth(1).click();
+  await ponerAntes();
   const estado = (await puesto).status();
   const prioridades = () => p.evaluate(async () => (await window.SBN.api("/api/rumbo")).deshacer);
   const habia = await prioridades();
@@ -48,11 +62,12 @@ const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
   await p.locator(".cj-undo:visible").first().click();
   await post.waitFor({ timeout: 10000 });
   const trasUndo = await prioridades();
-  await post.locator(".cj-resp .cj-r").nth(1).click(); // otra vez, para deshacer en Ajustes
+  const votada = await post.locator('[data-voto="dislike"]').getAttribute("aria-pressed");
+  await ponerAntes(); // otra vez, para deshacer en Ajustes
   await p.waitForResponse((r) => r.url().endsWith("/api/rumbo/carta"), { timeout: 30000 });
   await irA("ajustes");
   await ru.locator("button.btn").click(); // deshacer
   await ru.locator("button.btn").waitFor({ state: "detached" });
   await b.close();
-  console.log(JSON.stringify({ errores, desborda, estado, habia, trasUndo, hueco, texto }));
+  console.log(JSON.stringify({ errores, desborda, estado, habia, trasUndo, pie, sigue, votada, texto }));
 })();
