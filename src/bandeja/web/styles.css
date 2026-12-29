@@ -1577,6 +1577,13 @@ a.vis-medio{cursor:pointer}
 .vis-medio:has(>.vis-pdf),.vis-portada:has(>.vis-pdf){position:relative}
 .vis-pdf{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:5px 12px;border:1px solid var(--line);border-radius:var(--radio-pildora);background:var(--panel);color:var(--text);font:500 var(--letra-1)/1.3 var(--font);white-space:nowrap;pointer-events:none}
 .vis-pdf b{font-weight:700}
+/* Un HTML asomado: se funde por abajo, con su píldora encima */
+.vis-asoma{position:relative;width:100%;height:100%;overflow:hidden}
+.vis-asoma>button.vis-portada{position:absolute;inset:0;min-height:0;padding:0;background:linear-gradient(transparent calc(100% - 88px),var(--panel) calc(100% - 8px))}
+.vis-html{display:inline-flex;align-items:center;gap:6px;border-color:color-mix(in srgb,var(--text) 28%,transparent);box-shadow:var(--shadow)}
+.vis-html svg{flex:none;width:14px;height:14px;color:var(--accent)}
+@media (hover:hover){.vis-asoma>button.vis-portada:hover .vis-html{border-color:var(--accent)}}
+.vis-asoma>button.vis-portada:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 /* La primera página de un PDF: su parte de arriba a todo el ancho, como una hoja que asoma */
 .vis[data-clase="pdf"] .vis-marco img{height:clamp(180px,48vw,300px);max-height:none;object-fit:cover;object-position:top;background:#fff}
 .vis-doc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px;color:var(--muted)}

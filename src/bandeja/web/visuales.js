@@ -190,6 +190,16 @@
   // Sin vista previa no hace falta: la placa ya dice «PDF» y la píldora taparía el nombre.
   const senalPdf = (v, corta) => (v.clase === "pdf" && v.vista ? h("span", { class: "vis-pdf" }, h("b", {}, "PDF"), corta ? null : " · Toca para verlo entero") : null);
   const verEnGrande = (v) => `Ver en grande${v.clase === "pdf" ? " el PDF" : ""}: ${v.titulo || ""}`;
+  // Un HTML asomado: con el fondo oscuro se confundía con el texto de la tarjeta. Se funde por abajo y su píldora dice qué
+  // es; tocarlo en cualquier parte lo abre entero, y ahí se usa (aquí el dedo es para desplazarse).
+  function portadaHtml(v, o) {
+    const { lista, titulo } = o || {};
+    const nombre = v.titulo || titulo || "";
+    const marco = h("iframe", { class: "vis-en-linea", src: ruta(v), sandbox: "allow-scripts", title: nombre || "HTML", referrerpolicy: "no-referrer", loading: "lazy", inert: "" });
+    return h("div", { class: "vis-asoma" }, marco,
+      h("button", { class: "vis-portada", type: "button", "aria-label": verEnGrande({ ...v, titulo: nombre }), onclick: () => abrir({ ...v }, { lista }) },
+        h("span", { class: "vis-pdf vis-html" }, trazo(/*id*/"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"), h("b", {}, "HTML"), lista ? null : h("span", {}, " · Toca para verlo entero"))));
+  }
 
   // `inicio`: lo que se sabe al llegar la llamada (clase, título y nota); `listo(v)` lo pinta al
   // llegar el resultado (con el id del almacén) y `fallo(texto)` cuenta por qué no se ve.
@@ -773,14 +783,6 @@
     cerrar(true);
   });
 
-  // El HTML adjunto a una pregunta (la tarjeta del Rumbo), pintado en línea: el mismo marco aislado que
-  // la tarjeta del chat, con su alto ajustado al contenido.
-  function marcoHtml(id, titulo) {
-    const f = h("iframe", { class: "vis-en-linea", src: `/api/visuales/${id}`, sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
-    ajustarAltura(f);
-    return f;
-  }
-
   // Lo que no se pinta en línea en el Mazo: la portada de un PDF, que lo abre en el visor (con `lista`, se pasa a los demás),
   // o la de un enlace, que lo abre en otra pestaña.
   function portada(v, lista) {
@@ -789,5 +791,5 @@
     return h("a", { class: "vis-portada vis-enlace", href: v.url, target: "_blank", rel: "noopener noreferrer" }, h("b", {}, host(v.url)), h("small", {}, v.url));
   }
 
-  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, marcoHtml, portada, recorrido, esRecorrido };
+  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, portada, portadaHtml, recorrido, esRecorrido };
 })();

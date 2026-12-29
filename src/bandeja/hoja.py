@@ -1,0 +1,142 @@
+"""La firma y el diseño de los HTML que se enseñan.
+
+Todo HTML que Claude enseña acaba con «by Scroll Builder» y el logo. Al que viene sin CSS propio se
+le pone además la hoja de estilo de la app: así un informe suelto se ve como el resto sin que nadie
+la escriba cada vez. Uno con su `<style>` conserva su diseño.
+"""
+
+from __future__ import annotations
+
+import base64
+import re
+from functools import lru_cache
+from pathlib import Path
+
+_WEB = Path(__file__).with_name("web")
+_MARCA = b"<sb-firma"
+_CON_ESTILO = re.compile(rb"<style\b|<link\b[^>]*\bstylesheet\b", re.IGNORECASE)
+_CON_VIEWPORT = re.compile(rb"<meta\b[^>]*\bviewport\b", re.IGNORECASE)
+
+# Los colores y medidas son los de la app (DESIGN.md §1.1 y §3).
+COLORES = """
+:root{color-scheme:light dark;--bg:#f7f7f9;--panel:#fff;--line:#e4e5ea;--text:#1c1d21;\
+--muted:#6c7079;--accent:#5e6ad2;\
+--sombra:0 1px 2px rgba(20,22,28,.05),0 12px 32px rgba(20,22,28,.09)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--panel:#16171a;--line:#25272c;\
+--text:#e7e8eb;--muted:#8d929b;--accent:#7c86ea;--sombra:0 16px 40px rgba(0,0,0,.45)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);overflow-wrap:anywhere;\
+-webkit-font-smoothing:antialiased;\
+font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+h1{font-size:28px;line-height:1.08;font-weight:600;letter-spacing:-.03em;text-wrap:balance;\
+margin:0 0 16px}
+h2{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin:48px 0 8px}
+h1+p{font-size:16px;line-height:1.45;color:var(--muted);max-width:60ch;margin:0 0 32px}
+table{width:100%;margin:16px 0 24px;border-collapse:collapse;border-top:1px solid var(--line);\
+font-size:14px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;\
+border-bottom:1px solid var(--line)}
+th{font-size:12px;font-weight:500;color:var(--muted)}
+td:first-child{font-weight:600}
+ul,ol{margin:8px 0 0;padding-left:20px}
+li{margin:8px 0}
+li::marker{color:var(--muted)}
+@media (min-width:700px){h1{font-size:48px;letter-spacing:-.04em}h1+p{font-size:20px}}
+"""
+
+# Lo que un HTML sin CSS puede usar: etiquetas normales, `<progress>` y tres clases.
+_HOJA = """
+body{max-width:752px;margin:auto;padding:32px 16px 0}
+h3{font-size:16px;font-weight:600;margin:32px 0 4px}
+p{margin:0 0 16px}
+small,.nota,figcaption{font-size:14px;color:var(--muted)}
+a{color:var(--accent)}
+b,strong{font-weight:600}
+hr{height:1px;border:0;background:var(--line);margin:40px 0}
+img,video,svg{max-width:100%;height:auto}
+figure{margin:24px 0}
+figure img,body>img,main>img{display:block;border:1px solid var(--line);border-radius:16px;\
+box-shadow:var(--sombra)}
+figcaption{margin-top:8px}
+pre,blockquote,details{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:16px;\
+background:var(--panel)}
+pre{overflow-x:auto;white-space:pre-wrap}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+summary{cursor:pointer;font-weight:600}
+p:has(+progress){margin-bottom:0}
+progress{display:block;width:100%;height:8px;margin:8px 0 24px;border:0;border-radius:999px;\
+overflow:hidden;background:var(--line);appearance:none;-webkit-appearance:none}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--accent);border-radius:999px}
+progress::-moz-progress-bar{background:var(--accent);border-radius:999px}
+.cifras,.comparar{display:grid;gap:16px;margin:24px 0}
+.cifras{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));font-size:14px;color:var(--muted)}
+.cifras>*{padding-top:16px;border-top:1px solid var(--line)}
+.cifras b{display:block;font-size:28px;line-height:1.15;letter-spacing:-.03em;color:var(--text)}
+.comparar{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.comparar>*{min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;\
+background:var(--panel)}
+.comparar>*>:first-child{margin-top:0}
+.comparar>*>:last-child{margin-bottom:0}
+"""
+
+# La firma va en su propio árbol (shadow DOM declarado en el HTML): el CSS del documento no la toca.
+# Fondo de tinta propio, para que se lea sobre cualquier color.
+_FIRMA_CSS = (
+    ":host{all:initial;display:block;clear:both;padding:48px 16px 32px;text-align:center}"
+    "span{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;"
+    "border:1px solid rgba(255,255,255,.14);border-radius:999px;background:#10140f;color:#a9ada6;"
+    'font:400 12px/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
+    "white-space:nowrap}b{font-weight:600;color:#fff}svg{width:22px;height:22px}"
+)
+# En un `body` en fila (flex o grid) la firma saldría al lado del contenido: pasa a ir debajo.
+_DEBAJO = (
+    "<script>(function(f){if(/flex|grid/.test(getComputedStyle(document.body).display))"
+    "document.documentElement.append(f)})(document.currentScript.previousElementSibling)</script>"
+)
+
+
+@lru_cache(maxsize=1)
+def letra() -> str:
+    """La Inter de la app, dentro del documento (si no está, la del sistema)."""
+    caras = []
+    for nombre, rango in (
+        ("inter-latin", "U+0000-00FF,U+2000-206F,U+20AC,U+2191-2193"),
+        ("inter-latin-ext", "U+0100-02BA,U+1E00-1E9F"),
+    ):
+        try:
+            datos = (_WEB / "fonts" / f"{nombre}.woff2").read_bytes()
+        except OSError:
+            continue
+        b64 = base64.b64encode(datos).decode()
+        caras.append(
+            '@font-face{font-family:"Inter";font-weight:200 600;'
+            f"src:url(data:font/woff2;base64,{b64}) format('woff2');unicode-range:{rango}}}"
+        )
+    return "".join(caras)
+
+
+@lru_cache(maxsize=1)
+def firma() -> str:
+    """«by Scroll Builder» con su logo (`web/icon.svg`), para el final de un documento."""
+    svg = (_WEB / "icon.svg").read_text("utf-8").strip()
+    svg = re.sub(r"<title>.*?</title>| xmlns=\"[^\"]*\"| role=\"img\"", "", svg)
+    svg = re.sub(r"aria-label=\"[^\"]*\"", 'aria-hidden="true"', svg)
+    return (
+        f'<sb-firma><template shadowrootmode="open"><style>{_FIRMA_CSS}</style>'
+        f'<span>{svg}<i style="font-style:normal">by <b>Scroll Builder</b></i></span>'
+        "</template></sb-firma>"
+    )
+
+
+def vestir(datos: bytes) -> bytes:
+    """El HTML con su firma y, si no trae CSS, con la hoja de la app. Se añade al final del fichero:
+    el navegador lo mete en el `body` aunque ya esté cerrado, y no hay que buscar dónde."""
+    if _MARCA in datos or datos[:2] in (b"\xff\xfe", b"\xfe\xff"):  # ya firmado, o UTF-16
+        return datos
+    cola = ""
+    if not _CON_ESTILO.search(datos):
+        if not _CON_VIEWPORT.search(datos):
+            cola += '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        cola += f"<style>{letra()}{COLORES}{_HOJA}</style>"
+    return datos + f"\n{cola}{firma()}{_DEBAJO}\n".encode("ascii")
