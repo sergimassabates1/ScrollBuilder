@@ -45,8 +45,9 @@ const res = { errores: [] };
   res.nueva = (await p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva`)).status();
   await p.evaluate(() => window.__adelantar(31000));
   res.oculta = await titulo(2);
-  res.icono = await p.evaluate(() => window.__icono);
-  await p.evaluate(() => { window.__oculta = false; document.dispatchEvent(new Event("visibilitychange")); });
+  res.icono = await p.evaluate(() => [...window.__icono]);
+  // Al volver se pone otra vez, por si `sw.js` lo cambió en segundo plano.
+  res.alVolver = await p.evaluate(() => { window.__icono.length = 0; window.__oculta = false; document.dispatchEvent(new Event("visibilitychange")); return window.__icono[0]; });
 
   // Ajustes: el botón de instalar sale cuando el navegador lo ofrece.
   await p.evaluate(() => { const e = new Event("beforeinstallprompt", { cancelable: true }); e.prompt = async () => { window.__instalada = true; }; e.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(e); });

@@ -144,6 +144,26 @@ def test_lo_urgente_no_suena_dos_veces(tmp_path: Path, store: Store) -> None:
     assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["Pregunta para ti: Web"]
     assert movil.push.revisar(store, MANANA + timedelta(hours=1)) == []
     assert [a["n"] for a in movil.avisos] == [1]  # y lleva el número del icono
+    store.update("tasks", "T-1", {"status": "done"}, 1)  # se contesta en el ordenador
+    movil.push.revisar(store, MANANA + timedelta(hours=2))
+    assert movil.avisos[-1]["cierra"] and movil.avisos[-1]["n"] == 0  # el icono vuelve a cero
+
+
+def test_con_muchas_cartas_el_aviso_sigue_mientras_quede_alguna(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    movil.push.revisar(store, MANANA)
+    cartas.update({f"r:{i}": Carta("Uno") for i in range(webpush.FEED_CLAVES + 1)})
+    movil.push.revisar(store, MANANA + timedelta(minutes=1))
+    assert len(movil.avisos[-1]["claves"]) == webpush.FEED_CLAVES
+    ultima = list(cartas)[-1]
+    for k in list(cartas)[:-1]:
+        del cartas[k]
+    movil.push.revisar(store, MANANA + timedelta(minutes=2))
+    assert len(movil.avisos) == 1
+    del cartas[ultima]
+    movil.push.revisar(store, MANANA + timedelta(minutes=4))
+    assert len(movil.avisos[-1]["cierra"]) == webpush.FEED_CLAVES
 
 
 def test_si_el_envio_falla_lo_reintenta_mas_tarde(

@@ -934,6 +934,8 @@
     numeroIcono = n;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => null);
   }
+  // Con la app en segundo plano, el número lo cambia `sw.js`: al volver se pone otra vez el de aquí.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.dentro) { numeroIcono = null; ponerTitulo(); } });
   const primeraImagen = (qs) => {
     for (const q of qs || []) for (const o of (q && q.options) || []) if (o && /^[0-9a-f]{32}$/.test(String(o.imagen || ""))) return o.imagen;
     return null;
@@ -973,7 +975,7 @@
       return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
     if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
-    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando llegue una pregunta" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
+    const titulo = PUSH ? "Recibir avisos en este dispositivo cuando haya algo en el Feed" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
     b.addEventListener("click", async () => {
       b.disabled = true;

@@ -479,7 +479,8 @@ class Push:
         avisadas = [str(k) for k in estado.get("avisadas") or []]
         nuevo = {**estado, "vistas": vistas}
         if avisadas and not any(k in cartas for k in avisadas):
-            cierre = {"title": "Scroll Builder", "body": "", "tag": TAG_CIERRE, "cierra": avisadas}
+            cierre: dict[str, Any] = {"title": "Scroll Builder", "body": "", "tag": TAG_CIERRE}
+            cierre["cierra"] = avisadas[:FEED_CLAVES]  # las que llevaba el aviso
             self.avisar({**cierre, "n": sum(c.n for c in cartas.values())})
             nuevo["avisadas"] = []  # si no llegó, el siguiente aviso lo sustituye
         # Lo urgente y los recordatorios ya avisan por su cuenta: no suenan dos veces.
@@ -512,8 +513,8 @@ class Push:
             # Sin darlas por vistas: se reintenta pasada la espera, no en cada sondeo.
             self._guardar_feed({**nuevo, "at": _ahora_iso(ahora)})
             return []
-        avisadas = list(cartas)[:FEED_CLAVES]
-        self._guardar_feed({"vistas": list(cartas), "avisadas": avisadas, "at": _ahora_iso(ahora)})
+        todas = list(cartas)
+        self._guardar_feed({"vistas": todas, "avisadas": todas, "at": _ahora_iso(ahora)})
         return [titulo]
 
     @staticmethod
@@ -577,7 +578,9 @@ class Push:
             datos["cerradas"] = [c for c in datos.get("cerradas") or [] if c not in nuevos.values()]
             self._escribir(datos)
 
-    def _cerrar_avisos(self, pendientes: dict[str, dict[str, Any]]) -> None:
+    def _cerrar_avisos(
+        self, pendientes: dict[str, dict[str, Any]], store: Store, ahora: datetime
+    ) -> None:
         """Las tarjetas avisadas que ya no esperan (contestadas, retiradas por el editor, vencidas o
         apartadas) dejan su aviso en la pantalla del móvil: un push que el service worker usa para
         cerrarlas. Sin móviles suscritos no hay nada que cerrar. Un fallo del servicio se
@@ -596,14 +599,13 @@ class Push:
         # fue en un sondeo anterior, al irse A se repiten las ya cerradas (las que no esperan).
         previas = [c for c in cerradas if c not in siguen and c not in cierran]
         if cierran and self.n_suscripciones():
-            cuenta = self.avisar(
-                {
-                    "title": "Scroll Builder",
-                    "body": "",
-                    "tag": TAG_CIERRE,
-                    "cierra": [*previas, *cierran],
-                }
-            )
+            cierre = {
+                "title": "Scroll Builder",
+                "body": "",
+                "tag": TAG_CIERRE,
+                "cierra": [*previas, *cierran],
+            }
+            cuenta = self.avisar(self._con_numero(cierre, store, ahora))
             if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
                 self._intentos[_CLAVE_CIERRE] = self._intentos.get(_CLAVE_CIERRE, 0) + 1
                 if self._intentos[_CLAVE_CIERRE] < INTENTOS_MAX:
@@ -617,7 +619,7 @@ class Push:
 
     def _revisar_preguntas(self, store: Store, ahora: datetime) -> list[str]:
         pendientes = avisos_pendientes(store, ahora)
-        self._cerrar_avisos(pendientes)
+        self._cerrar_avisos(pendientes, store, ahora)
         with self._candado:
             datos = self._leer()
         anteriores = datos.get("avisadas")

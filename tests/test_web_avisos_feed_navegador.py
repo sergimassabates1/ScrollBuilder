@@ -45,6 +45,7 @@ def test_titulo_icono_y_ajustes(tmp_path: Path) -> None:
     assert res["permiso"] != "granted"
     assert [res["dos"], res["uno"], res["oculta"]] == [True, True, True]
     assert [n for n in res["icono"] if n][:3] == [2, 1, 2]
+    assert res["alVolver"] == 2
     assert res["barra"] == "2"  # la barra dice lo mismo que el título
     assert "Instalar la app" in res["ajustes"]
     assert res["instalada"] and res["botonFuera"]

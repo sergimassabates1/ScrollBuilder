@@ -3823,7 +3823,7 @@
  "Receta: {0}": "Recipe: {0}",
  "Recibido: lo lee enseguida…": "Got it: it'll read it in a moment…",
  "Recibido: lo lee entre un paso y el siguiente…": "Received: it reads between one step and the next…",
- "Recibir avisos en este dispositivo cuando llegue una pregunta": "Get alerts on this device when a question arrives",
+ "Recibir avisos en este dispositivo cuando haya algo en el Feed": "Get notifications on this device when there's something in the Feed",
  "Recibir de Claude, sin preguntarte, lo que digas en tus chats sobre lo suyo": "Get from Claude, without asking you, what you say in your chats about its topic",
  "Reclamadas en el tablero y sin nadie detrás: no cuentan como en marcha. Hay que retomarlas o soltarlas.": "Claimed on the board with nobody behind them: they don't count as running. Pick them up or release them.",
  "Recomendada": "Recommended",
