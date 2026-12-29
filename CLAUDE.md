@@ -35,7 +35,7 @@ Lee `README.md` para instalarla y usarla.
 
 ## Cómo se trabaja en el repo
 - Python 3.13, `uv`. Antes de dar nada por hecho: `uv sync && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run mypy`.
-- Cambios en rama y PR; el CI (`.github/workflows/`) debe estar en verde. Commits pequeños y descriptivos.
+- Commits pequeños y descriptivos. Un cambio se entrega como dice «Terminado es en producción».
 - Este repo es público y aquí se desarrolla: lo que subes (ficheros, ramas, mensajes, texto de PR, capturas)
   se ve al momento. Datos inventados siempre, commits con un correo `noreply` y nada del equipo de nadie.
 - Un PR de fuera se revisa leyendo el diff y el CI: no se baja ni se ejecuta en tu equipo sin entenderlo antes.
@@ -47,3 +47,21 @@ Lee `README.md` para instalarla y usarla.
 - Estructura: `src/bandeja/` (núcleo: `app.py` web y API, `runner.py` lanza `claude`, `store.py`,
   `extensiones.py` punto de extensión, `web/` front sin build), `tests/`.
 - Una extensión nueva con su test va en la carpeta de la persona, no aquí (ver la skill).
+
+## Terminado es en producción
+Vale para cualquier modelo (Claude, OpenCode, Codex). Si te piden cambiar algo del código, hazlo entero
+sin que te lo pidan aparte; «funciona en mi carpeta» no es el final:
+1. **Rama y worktree** desde `origin/main` recién traído (`git fetch origin`), nunca en la carpeta
+   principal: su `main` puede llevar muchos commits de retraso.
+2. **El cambio con su test** y, si el usuario lo va a notar, una línea en «Sin publicar» de `CHANGELOG.md`.
+3. **Commit, push y PR** contra `main`.
+4. **Comprobaciones en verde:** `./ci-local.sh --publicar` (el CI entero; puede tardar más de 10 minutos:
+   dale a la orden un plazo de 60). Unos tests sueltos no bastan.
+5. **Revisión de otro:** un subagente o una sesión nueva que reciba la petición y el diff, no tu
+   explicación, y deje el `APROBADO` de arriba. Quien escribió el cambio no se aprueba a sí mismo.
+6. **Fusión:** `gh pr merge <n> --merge`.
+7. **Despliegue:** `./entrega.py --esperar` hasta que diga `EN PRODUCCIÓN`.
+
+`./entrega.py` dice en cualquier momento por dónde vas y el siguiente paso: córrelo antes de dar algo por
+hecho. Si no puedes seguir (sin red, sin permiso, sin quien revise), la primera línea de tu respuesta dice
+que no está en producción y qué falta. Desde una copia del repo (fork), tu parte acaba en el PR.

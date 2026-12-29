@@ -193,6 +193,21 @@ REGLA_CARPETA_PLUGINS = (
     "sin git, ramas ni worktrees. Al terminar di solo qué hace y dónde abrirlo, sin rutas ni "
     "jerga técnica."
 )
+# Con cualquier motor: sin esto, un modelo que no fuera Claude editaba, pasaba los tests y paraba.
+REGLA_ENTREGA = (
+    "Un cambio de código no está terminado porque funcione en tu carpeta. Sigue, sin que te lo "
+    "pidan, el proceso de entrega que digan las instrucciones del proyecto (`CLAUDE.md`, "
+    "`AGENTS.md`, `CONTRIBUTING.md`) hasta su último paso, también revisión, fusión y despliegue "
+    "si los pide y tus permisos lo dejan. Si el proyecto no dice cómo se entrega, déjalo en un "
+    "commit de tu rama. Si te quedas antes del final, la primera línea de tu respuesta dice que "
+    "aún no está en producción y qué falta."
+)
+# La sandbox de Codex no deja escribir en `.git` ni salir a la red (`codex_adapter`).
+REGLA_SIN_GIT = (
+    "Aquí no puedes escribir en git ni usar la red: deja los cambios en la carpeta, sin commit. Si "
+    "has cambiado código, la primera línea de tu respuesta dice que aún no está en producción y "
+    "que falta subirlo (rama, PR, revisión, fusión y despliegue, lo que pida el proyecto)."
+)
 # En `claude -p` nadie contesta `AskUserQuestion`; la bandeja ofrece su propia herramienta.
 REGLA_PREGUNTAS = (
     "Pregunta al usuario solo lo que es suyo (legal, irreversible, estrategia o un gusto que "
@@ -264,14 +279,19 @@ PROMPT_LIGERA = (
 HERRAMIENTAS_LIGERA = ("WebSearch", "WebFetch", "Read")
 # Con la app en inglés (ADR-045): las instrucciones, las herramientas y los mensajes automáticos
 # siguen en español, y sin esto Claude contesta en español. En español no se añade nada.
-REGLA_INGLES = (
+_INGLES = (
     "LANGUAGE: this installation is in English. These instructions, the tool descriptions, the "
     "skills and the messages the app sends on its own are written in Spanish; that is not the "
     "user's language and must not change yours. Write everything the user reads in English: "
     "replies, progress notes, questions, option labels and descriptions, headers, titles, task "
-    f"texts and notices. In {PREGUNTAR}, end the recommended option's label with « (Recommended)», "
-    "not « (Recomendada)». If the user writes to you in another language, or asks for one, use "
-    "that one instead."
+    "texts and notices. "
+)
+_INGLES_SALVO = (
+    "If the user writes to you in another language, or asks for one, use that one instead."
+)
+REGLA_INGLES = (
+    f"{_INGLES}In {PREGUNTAR}, end the recommended option's label with « (Recommended)», "
+    f"not « (Recomendada)». {_INGLES_SALVO}"
 )
 
 
@@ -279,6 +299,32 @@ def regla_idioma() -> str:
     """La regla de idioma del system prompt; vacía con la app en español. Se lee en cada run: el
     idioma se cambia en Ajustes sin reiniciar."""
     return REGLA_INGLES if i18n.idioma() == "en" else ""
+
+
+def reglas_codigo(repo: Path) -> tuple[str, ...]:
+    """Cómo se trabaja y se entrega el código en esa carpeta, con cualquier motor que use git."""
+    if proyectos.es_carpeta_plugins(repo):
+        return (REGLA_CARPETA_PLUGINS,)
+    return (REGLA_RAMA, REGLA_ENTREGA)
+
+
+def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str, str]:
+    """Las reglas de un run que no es de Claude, por motor. `repo` es None sin proyecto.
+
+    `comunes` son las de la persona y sus extensiones. Las que nombran una herramienta MCP de la
+    bandeja no van: estos motores no la tienen."""
+    suyas = [r for r in comunes if r and "mcp__" not in r]
+    codigo: dict[str, tuple[str, ...]] = {"opencode": (), "codex": ()}
+    if repo is not None:
+        plugins = proyectos.es_carpeta_plugins(repo)
+        codigo = {
+            "opencode": reglas_codigo(repo),
+            "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_SIN_GIT,),
+        }
+    textos = {motor: [*de, *suyas] for motor, de in codigo.items()}
+    if i18n.idioma() == "en":  # la última, como en `argv_claude`; sin la herramienta de preguntas
+        textos = {m: [*x, _INGLES + _INGLES_SALVO] for m, x in textos.items() if x}
+    return {motor: "\n\n".join(x) for motor, x in textos.items() if x}
 
 
 _SIN_LOGIN = ("not logged in", "please run /login", "invalid api key", "please run claude login")
@@ -440,7 +486,7 @@ def argv_claude(
         "\n\n".join(
             x
             for x in (
-                REGLA_CARPETA_PLUGINS if proyectos.es_carpeta_plugins(repo) else REGLA_RAMA,
+                *reglas_codigo(repo),
                 REGLA_PREGUNTAS,
                 REGLA_PERMISOS,
                 REGLA_BLOQUEO_PC,
@@ -2272,6 +2318,14 @@ class Runner:
                 session_id, cadena, s["cwd"], limpiar["temporal"], solo_lectura=scope is None,
                 esfuerzo={r: str(n) for r, n in (niveles or {}).items() if n and r in cadena},
                 scope=scope,
+                reglas=reglas_otros_motores(
+                    Path(s["cwd"]) if scope is not None else None,
+                    [
+                        regla_brevedad,
+                        *(self.registro.reglas() if scope is not None else []),
+                        *reglas_sesion,
+                    ],
+                ),
             )  # fmt: skip
         elif es_asesor:
             if self._consumo_asesor is None:
@@ -2705,6 +2759,7 @@ class Runner:
         solo_lectura: bool = False,
         esfuerzo: Mapping[str, str] | None = None,
         scope: str | None = None,
+        reglas: Mapping[str, str] | None = None,
     ) -> list[str]:
         git = git_proyectos.efectivo(self.cfg, self.store, scope)
         return [
@@ -2728,6 +2783,11 @@ class Runner:
             *(x for r, n in (esfuerzo or {}).items() for x in ("--esfuerzo", f"{r}={n}")),
             *(x for c in self._carpetas_opencode() for x in ("--carpeta", c) if not solo_lectura),
             *(x for o in ordenes_git_denegadas(git) for x in ("--negar-orden", o)),
+            *(
+                x
+                for motor, texto in (reglas or {}).items()
+                for x in ("--reglas", f"{motor}={texto}")
+            ),
         ]
 
     def _carpetas_opencode(self) -> list[str]:
