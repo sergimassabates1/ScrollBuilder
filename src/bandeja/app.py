@@ -103,7 +103,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
-from bandeja.proyecto_nuevo import atender, desde_chat
+from bandeja.proyecto_nuevo import atender, desde_chat, quitar_chat
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -1498,6 +1498,8 @@ def crear_app(
             )
         return out
 
+    quitandose: set[str] = set()  # peticiones de `quitar_proyecto` que se están haciendo ahora
+
     @protegido(escribe=True)
     async def mensaje(request: Request) -> Response:
         body = await _json(request)
@@ -1577,7 +1579,18 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
-        proyecto = desde_chat.accion_de(store, sid, responde_a) if responde_a else None
+        # Antes que el store: al acabar un run, sus pasos se guardan y después dejan de estar aquí
+        mirar = getattr(runner, "preguntas_en_curso", None)
+        vivas = mirar(sid) if mirar and responde_a else []
+        if tambien and any(
+            desde_chat.accion_de(store, sid, str(i), clave, vivas)
+            for i in (responde_a, *tambien)
+            for clave in ("proyecto", quitar_chat.CLAVE)
+        ):
+            raise ValueError(i18n.t("esa tarjeta se contesta sola, no junto con otras preguntas"))
+        proyecto = (
+            desde_chat.accion_de(store, sid, responde_a, en_curso=vivas) if responde_a else None
+        )
         if proyecto is not None:
             # El botón de crear un proyecto: Claude recibe un mensaje fijo y el usuario ve lo suyo.
             visto, texto = texto, desde_chat.contestar(store, sid, proyecto, respuestas)
@@ -1587,6 +1600,40 @@ def crear_app(
             _marcar_cid(rid, cid)
             _mostrar(sid)
             return JSONResponse({"run": _run(rid)})
+        quitando = (
+            desde_chat.accion_de(store, sid, responde_a, quitar_chat.CLAVE, vivas)
+            if responde_a
+            else None
+        )
+        if quitando is None and responde_a and quitar_chat.sin_tarjeta(store, sid, respuestas):
+            # Pulsó un botón cuya tarjeta aún no se encuentra (p. ej. tras un reinicio): a Claude
+            # no le llega, porque lo contaría como hecho.
+            espera = i18n.t("Claude aún está trabajando. Vuelve a pulsar en un momento.")
+            return JSONResponse({"error": "espera", "detalle": espera}, status_code=409)
+        if quitando is not None:
+            # El botón de quitar o recuperar un proyecto: se hace aquí, con lo que se vio en la
+            # tarjeta, y Claude solo recibe lo que ha pasado.
+            if quitando in quitandose:  # otro dispositivo la acaba de contestar
+                return JSONResponse(
+                    {"error": "respondida", "detalle": i18n.t("esa pregunta ya tiene respuesta")},
+                    status_code=409,
+                )
+            quitandose.add(quitando)
+            try:
+                visto = texto
+                texto, cambiados = await asyncio.to_thread(
+                    quitar_chat.contestar, store, cfg, config_ruta, sid, quitando, respuestas
+                )
+                if cambiados:
+                    al_anadir()
+                rid = await runner.start(
+                    sid, texto, display=visto, responde_a=responde_a, respuestas=respuestas
+                )
+            finally:
+                quitandose.discard(quitando)
+            _marcar_cid(rid, cid)
+            _mostrar(sid)
+            return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
         rid = await runner.start(
