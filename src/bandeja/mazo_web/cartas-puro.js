@@ -99,6 +99,7 @@
     if (fuente === "visual") return "demostracion";
     if (TIPO_DE_FUENTE[fuente]) return TIPO_DE_FUENTE[fuente];
     if (fuente === "aviso") return "demostracion"; // lo que el editor decidió sin el usuario: se lee y se da por visto
+    if (it.eleccion) return "pregunta"; // se elige una imagen, se llamen como se llamen
     if (fuente === "tarea") return esSiNo(it.options || []) ? "sino" : "pregunta";
     // una pregunta con botones de una conversación: manda la primera pregunta
     const q = (it.questions || [])[0] || {};
@@ -447,14 +448,21 @@
   }
 
   // --- El feed: cada carta pendiente es un post (DESIGN.md, «Feed del Mazo») ---------------------------------
-  // Lo que se enseña arriba de un post: los medios de la carta (imagen, vídeo o HTML) y, si no trae ninguno, las imágenes de las
-  // opciones de una pregunta, en el orden de sus botones y con el nombre de la suya (`opcion`): se elige mirando. Sin nada, `[]`.
+  // «B · Teja»; «Opción B» ya dice la suya.
+  const conLetra = (label, k) => { const l = String.fromCharCode(65 + k); return String(label).endsWith(` ${l}`) ? label : `${l} · ${label}`; };
+  // ¿Las opciones no tienen más nombre que su letra (alternativas de `imaginar`)? Entonces basta una fila de letras: A B C D.
+  function soloLetras(c) {
+    const p = ((c && c.pasos) || [])[0];
+    return !!(c && c.tipo === "pregunta" && c.dato && c.dato.eleccion && p) && p.opciones.every((o, k) => conLetra(o.label, k) === o.label && !o.efecto);
+  }
+  // Lo que se enseña arriba de un post: las imágenes de las opciones de una pregunta, en el orden de sus botones y con la letra y el
+  // nombre de la suya (`opcion`: «B · Teja»), porque se elige mirando; y después los medios de la carta (imagen, vídeo o HTML).
   function mediosDePost(c) {
     const propios = ((c && c.medios) || []).filter(Boolean);
-    if (propios.length) return propios;
     const p = ((c && c.pasos) || [])[0] || {};
     const orden = [...(p.opciones || [])].sort((a, b) => Number(!!b.rec) - Number(!!a.rec)); // como `respuestasDe`
-    return orden.map((o) => { const m = medioDe({ clase: "imagen", id: o.imagen, titulo: o.label }); return m && { ...m, opcion: o.label }; }).filter(Boolean);
+    const deOpciones = orden.map((o, k) => { const m = medioDe({ clase: "imagen", id: o.imagen, titulo: o.label }); return m && { ...m, opcion: conLetra(o.label, k) }; }).filter(Boolean);
+    return [...deOpciones, ...propios.filter((m) => !deOpciones.some((x) => x.id === m.id))];
   }
   // Un aviso para leer (de una conversación o del editor) se contesta como una demostración, pero no enseña nada hecho: ni se llama
   // así ni pide una imagen que no tiene.
@@ -542,7 +550,7 @@
     return out;
   }
 
-  const API = { loNuevoArriba, partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
+  const API = { loNuevoArriba, partirDetalle, registrarTipo, registrarColores, registrarLogos, logoProyecto, TIPO_DE_FUENTE, juntar, plural, medioDe, mediosDePost, soloLetras, esAviso, preguntaDePost, tituloDePost, enDosColumnas, conMiniatura, TITULO_LARGO, TOP_N, top, cantos, proyectosDe, lineaVence, pideTocar, admiteRegla, gestoDerecha, TIPOS, ORDEN, COLORES, colorProyecto, luminancia, contraste, matiz, tintaSobre, esSiNo, esPermiso, esRec, limpia, partirOpcion, tipoDe, cartaDe, cifrasConTarea, repartir, agrupar, separarPreguntas, respuestasDe, fechaCorta, FUENTES };
   root.SBC_PURO = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

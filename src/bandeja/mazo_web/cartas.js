@@ -593,7 +593,7 @@
       const cifras = c.cifras.length ? h("dl", { class: "cj-cifras" }, ...c.cifras.slice(0, 3).map((x) => h("div", {}, h("dt", {}, x.k), h("dd", {}, x.v)))) : null;
       const vence = venceDe(c, pasos.find((p) => !p.informativo) || pasos[0]);
       // las respuestas: las de la carta abierta (opciones con su letra, estrellas, Sí / No…), en el sitio
-      const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
+      const resp = h("div", { class: `cj-resp t-${c.tipo}${P.enDosColumnas(c) ? " dos" : ""}${P.soloLetras(c) ? " letras" : medios.some((m) => m.opcion) ? " con-letra" : ""}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
       const apartar = c.tipo === "sino" ? "noimporta" : "nomeimporta"; // la salida sin decidir va en el «⋯»
       const noImporta = h("button", { class: "cj-bar-b", type: "button", "data-resp": apartar, hidden: true }, apartar === "noimporta" ? "No importa" : "No me importa");
       noImporta.addEventListener("click", () => { F.vista = v; const r = P.respuestasDe(c, 0).find((x) => x.id === apartar); if (r) responder(F, c, r, noImporta); });
@@ -1029,7 +1029,7 @@
     // La línea de «vence sola» de cada pregunta.
     const venceDe = (c, p) => P.lineaVence((c.dato || {}).vence, p);
     const lineaDom = (c, p) => (venceDe(c, p) ? h("p", { class: "cj-vence" }, venceDe(c, p)) : null);
-    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => venceDe(c, p))]);
+    const firmaCarta = (c) => JSON.stringify([c.key, c.titulo, c.texto, c.detalle, c.ficha, c.tema, c.prioridad, c.enlace, (c.dato && c.dato.version) || 0, c.dato && c.dato.id, (c.dato && c.dato.at) || "", c.metas || null, (c.pasos || []).map((p) => [venceDe(c, p), (p.opciones || []).map((o) => o.imagen)])]);
     function posicion() {
       const J = E.juego;
       J.pos.textContent = `${J.scope === "top" ? "TOP 5" : "FEED"} · ${J.i + 1} DE ${J.cartas.length}`;
@@ -1103,7 +1103,7 @@
       const { filas, sueltas } = P.partirDetalle(c);
       const hnd = tablaDom(filas);
       const extra = sueltas.length ? h("p", { class: "cj-extra" }, ENL(sueltas.join(" · "))) : null;
-      const medio = c.medios.length ? medioDom(c, null) : null;
+      const medio = P.mediosDePost(c).length ? medioDom(c, null) : null;
       // respuestas
       const resp = h("div", { class: `cj-resp t-${c.tipo}`, role: "group", "aria-label": `Respuestas: ${tipo.nombre}` });
       const pintarResp = () => poner(resp, ...respuestasDom(J, c, st, v, multiPaso, pintarResp));
@@ -1352,7 +1352,7 @@
         const opciones = rs.filter((r) => r.id !== "otra");
         opciones.forEach((r, k) => {
           const marcada = sel.has(r.i);
-          const b = PZ.opcion({ letra: letra(k), label: r.label, efecto: r.efecto, rec: r.rec, marcada, clase: marcaVoz(J, c, k + 1) ? "voz-elegida" : "", attrs: { "data-resp": r.id, "data-n": String(k + 1), "aria-pressed": multiPaso ? String(marcada) : null } });
+          const b = PZ.opcion({ letra: letra(k), label: r.label, efecto: r.efecto, rec: r.rec, marcada, clase: marcaVoz(J, c, k + 1) ? "voz-elegida" : "", attrs: { "data-resp": r.id, "data-n": String(k + 1), "aria-label": P.soloLetras(c) ? r.label : null, "aria-pressed": multiPaso ? String(marcada) : null } });
           b.addEventListener("click", () => elegir(J, c, st, v, r, b, multiPaso, repintar));
           out.push(b);
         });
@@ -1951,7 +1951,7 @@
 
     // --- el medio: imagen (con zoom y arrastre), vídeo o HTML, a todo el ancho -----------------------------------------
     function medioDom(c, onCarga) {
-      const lista = c.medios;
+      const lista = P.mediosDePost(c); // con opciones con imagen, las suyas y con su letra
       const M = { i: 0, z: { z: 1, x: 0, y: 0 } };
       const caja = h("div", { class: "cj-medio", "data-n": String(lista.length) });
       const cuerpo = h("div", { class: "cj-medio-c" });
@@ -1987,7 +1987,7 @@
           cuerpo.dataset.clase = "html"; M.img = null;
         }
         poner(cuerpo, nodo);
-        const sl = window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
+        const sl = m.opcion ? h("span", { class: "vis-sello" }, m.opcion) : window.SBV && m.origen ? window.SBV.sello({ origen: m.origen }) : null;
         poner(pie, lista.length > 1 ? [ant, cuenta, sig] : null, m.clase === "imagen" ? h("span", { class: "cj-pista", title: "Pellizca para ampliar" }, svgLupa(), h("span", { class: "sr" }, "Pellizca para ampliar")) : null, sl, h("span", { class: "spacer" }), m.clase === "url" || esRecorrido(m) ? null : ampliar);
         cuenta.textContent = `${M.i + 1}/${lista.length}`;
         ant.disabled = M.i <= 0; sig.disabled = M.i >= lista.length - 1;

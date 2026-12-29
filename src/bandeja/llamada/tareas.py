@@ -638,12 +638,15 @@ def apartadas(store: Store, ahora: datetime) -> list[dict[str, Any]]:
     limite = ahora - timedelta(days=DECIDIDAS_DIAS)
     estados = {d["id"]: d["data"] for d in store.list(bandeja.MAZO)}
     out: list[dict[str, Any]] = []
+    sueltas, elecciones = bandeja.repartir_opciones(
+        bandeja.ensenado_por_juzgar(store, None, ahora), ahora
+    )
     candidatas: list[dict[str, Any]] = [
-        *({**p, "tipo": "chat"} for p in bandeja.preguntas_chat(store, None, ahora)),
         *(
-            {**v, "tipo": "imagen", "title": v.get("titulo") or v.get("title")}
-            for v in bandeja.visuales_por_juzgar(store, None, ahora)
+            {**p, "tipo": "chat"}
+            for p in (*elecciones, *bandeja.preguntas_chat(store, None, ahora))
         ),
+        *({**v, "tipo": "imagen", "title": v.get("titulo") or v.get("title")} for v in sueltas),
     ]
     for it in candidatas:
         e = estados.get(it["key"])
