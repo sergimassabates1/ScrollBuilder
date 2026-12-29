@@ -125,7 +125,9 @@ def _del_proyecto(store: Store, gid: Any, scope: str) -> Doc:
     return doc
 
 
-def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = None) -> str:
+def crear(
+    store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = None, due: Any = None
+) -> str:
     if horizonte not in HORIZONTES:
         raise ValueError(i18n.t("el horizonte es «destino», «mes», «semana» o «dia»"))
     data: dict[str, Any] = {
@@ -141,19 +143,23 @@ def crear(store: Store, scope: str, titulo: Any, horizonte: Any, padre: Any = No
         if not _mas_largo(p["data"], horizonte):
             raise ValueError(i18n.t("un objetivo solo cuelga de otro más largo"))
         data["parent"] = padre
+    if due:
+        data["due"] = due  # `objetivos_cambiar` comprueba que sea una fecha que existe
     gid = f"obj-{secrets.token_hex(4)}"
     _escribir(store, gid, data, None)
     return gid
 
 
 def cambiar(store: Store, gid: str, cambios: Mapping[str, Any], version: int) -> None:
-    """Título o estado (logrado, abandonado o de vuelta a activo)."""
+    """Título, fecha (`due`; vacía la quita) o estado (logrado, abandonado o activo)."""
     doc = store.get(COLECCION, gid)
     if doc is None or not modelo.es_objetivo(doc["data"]):
         raise KeyError(gid)
     patch: dict[str, Any] = {}
     if "title" in cambios:
         patch["title"] = _titulo(cambios["title"])
+    if "due" in cambios:
+        patch["due"] = cambios["due"] or None
     if "status" in cambios:
         if cambios["status"] not in ESTADOS:
             raise ValueError(i18n.t("el estado es uno de: {0}").format(", ".join(ESTADOS)))

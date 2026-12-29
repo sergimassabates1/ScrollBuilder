@@ -471,7 +471,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
 .cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
-.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 32px) / var(--ar))} /* 32 px: los márgenes */
+.cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
@@ -505,10 +505,10 @@ body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bo
 /* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
-/* con la barra lateral (56 px), las dos se centran en la columna del Feed y no en la pantalla */
+/* en el ordenador, las dos se centran con la columna del Feed y no con la pantalla (`centrarConLaColumna` la mide) */
 @media (min-width:761px){
-  .app .cj-post .cj-hoja{left:56px}
-  .app .cj .cj-feed-aviso{left:68px}
+  .app .cj .cj-post .cj-hoja{left:var(--cj-col-izq,56px);right:var(--cj-col-der,0px)}
+  .app .cj .cj-feed-aviso{left:calc(var(--cj-col-izq,56px) + 12px);right:calc(var(--cj-col-der,0px) + 12px)}
 }
 @media (min-width:761px){
   .cj.modo-feed>*{max-width:640px}
@@ -578,3 +578,37 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-op-t>.pz-rec{margin-left:auto}
 .cj-rec-linea .pz-rec{font-size:var(--letra-1)}
 .cj-rec-linea .pz-rec::before{content:"★ ";font-size:inherit}
+
+/* ==== el hilo (DESIGN.md §5, «El Feed»): el logo en su columna y todo lo demás a su derecha, en la misma línea ==== */
+.cj-post{margin:0 -16px;padding:var(--e3) 16px var(--e2) 60px;gap:6px} /* 60 = margen 16 + logo 32 + aire 12; la línea va de lado a lado */
+.cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){padding-top:var(--e3)} /* con menos, el dedo se sale del post */
+/* La cabecera va por encima de lo que la sigue: sus botones sobresalen 12 px arriba (el relleno del post) y 12 abajo, donde
+   una miniatura o un carrusel les quitarían el dedo. El logo cuelga de ella, 44 px a su izquierda (logo 32 + aire 12). */
+.cj-post-cab{position:relative;z-index:2;gap:var(--e2);min-height:20px}
+.cj-post-cab:has(.cj-menu-l:not([hidden])){z-index:9}
+.cj-post-av{position:absolute;left:-44px;top:0}
+.cj-post-der{gap:0}
+.cj-post-der>.cj-prio{margin-right:var(--e1)}
+/* comentar y «abrir en vivo» arriba: se ven de 32 px y el dedo alcanza 44, sin alargar la cabecera */
+.cj-post .cj-post-der>.cj-comentar,.cj-post .cj-post-der>.cj-vivo{position:relative;flex:none;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;margin:-12px 0;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font-size:0}
+.cj-post .cj-post-der>.cj-comentar.con{color:var(--accent)}
+.cj-post .cj-post-der>.cj-comentar>span,.cj-post .cj-post-der>.cj-comentar>small{display:none}
+.cj-post .cj-post-der>.cj-vivo::after{content:none}
+@media (hover:hover){.cj-post .cj-post-der>.cj-comentar:hover,.cj-post .cj-post-der>.cj-vivo:hover{background:var(--hover)}}
+.cj-post-cab>.cj-menu{margin:-12px -4px -12px 4px;padding-right:0} /* 4 px: el toque del «⋯» no pisa a Comentar */
+.cj-post-pie{margin-bottom:-4px}
+.cj.modo-feed .cj-cab{box-shadow:-16px 0 var(--panel),16px 0 var(--panel)} /* tapa también los lados: la raya de lado a lado no asoma bajo la barra */
+.cj-post .cj-r:not(.sim){min-height:44px} /* «Sí / No» y demás botones de texto: zona de toque entera */
+/* dos opciones en columnas: el efecto en hasta 3 líneas y la ★ sin comerse el ancho */
+.cj-post .cj-resp.dos .cj-op{padding:6px 8px}
+.cj-post .cj-resp.dos .cj-op.rec{padding-right:22px}
+.cj-post .cj-resp.dos .cj-op .pz-rec{right:6px}
+.cj-post:not(.abierto,.apretado,.muy-apretado) .cj-resp.dos .cj-op-t small{-webkit-line-clamp:3}
+/* dos imágenes, una por opción: las dos rejillas son iguales y cada imagen mide lo que su opción */
+.cj-post .cj-resp.dos,.cj-post>.cj-portadas.parejas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cj-post>.cj-portadas.parejas{flex:0 0 auto;height:96px;min-height:0;grid-template-rows:100%}
+@media (min-width:761px){
+  .cj-post>.cj-portadas.parejas{height:clamp(200px,32vh,300px)}
+  .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
+}
+.cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */
