@@ -831,6 +831,13 @@ class Visuales:
     def _ruta_vista(self, vid: str) -> Path:
         return self.carpeta / f"{vid}.vista.png"
 
+    def ficha(self, vid: str) -> dict[str, Any] | None:
+        """La ficha pública de un visual, o None si ya no está."""
+        try:
+            return self.publico(self.meta(vid))
+        except KeyError:
+            return None
+
     @staticmethod
     def publico(meta: dict[str, Any]) -> dict[str, Any]:
         """Lo que ve la web: sin la ruta del PC."""

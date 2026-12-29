@@ -288,6 +288,7 @@
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
       const cartas = repartir();
+      if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
       const desp = paraDespues();
@@ -2269,6 +2270,7 @@
       },
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
       // El número de cartas que esperan, como el de la Bandeja (lo decidido y en su «Deshacer» ya no cuenta).
+      cuantas: () => (hayDatos() ? total() : null),
       insignia() { const n = total(); return n > 0 ? { n, titulo: `${plural(n, "carta", "cartas")} en el Feed` } : null; },
     };
     // Tras recargar con una carta abierta, la entrada del historial conserva `sbCarta`: sin quitarla, el «atrás» no cerraría la siguiente.
@@ -2316,6 +2318,7 @@
     montada() { return !!nube.impl && nube.impl.montada(); }, // un repintado del tablero no la mueve: ni scroll perdido ni HTML recargado
     alBandeja(ctx) { if (nube.impl) nube.impl.alBandeja(ctx); },
     insignia() { return nube.impl ? nube.impl.insignia() : null; },
+    cuantas() { return nube.impl ? nube.impl.cuantas() : null; }, // las publicaciones de ahora: el «(2)» del título
   });
 
   // Las dos lógicas sin DOM antes que nada (los scripts de extensión se cargan en paralelo y sin orden): si aún no están, se piden.

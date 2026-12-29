@@ -117,7 +117,7 @@ from bandeja.voz import (
     Grabaciones,
     TranscriptorLike,
 )
-from bandeja.webpush import Extras, Push
+from bandeja.webpush import Extras, Feed, Push
 
 COOKIE = "bandeja_sesion"  # de serie; cada instalación usa `cfg.cookie`
 COOKIE_CONFIANZA = "bandeja_dispositivo"  # ya se escribió aquí la contraseña (`cuentas.py`)
@@ -408,7 +408,12 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
 Handler = Callable[[Request], Awaitable[Response]]
 
 
-def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = None) -> Push:
+def push_defecto(
+    cfg: Config,
+    data: Path | None = None,
+    extras: Extras | None = None,
+    feed: Feed | None = None,
+) -> Push:
     """Las claves del push, en `Config.push_path` y nunca dentro de un repo ni de los
     datos. `sub` (el contacto VAPID) es el primer nombre público de `hosts`."""
     publico = next(
@@ -424,6 +429,8 @@ def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = 
             *([cfg.respaldo_repo] if cfg.respaldo_repo else []),
         ],
         extras=extras,
+        feed=feed,
+        ficha_de=Visuales(cfg.visuales, ()).ficha,  # como `/api/bandeja`: lo construido no avisa
     )
 
 
@@ -631,13 +638,7 @@ def crear_app(
     base_hosts = hosts or hosts_validos(cfg)
     cuentas_ = cuentas or Cuentas(cfg.auth_path.parent, cfg.cuentas_url)
     visuales_ = Visuales(cfg.visuales, ())  # solo se lee: lo guarda el servidor MCP
-
-    def ficha_visual(vid: str) -> dict[str, Any] | None:
-        """La ficha pública de un visual del almacén, o None si ya no está."""
-        try:
-            return Visuales.publico(visuales_.meta(vid))
-        except KeyError:
-            return None
+    ficha_visual = visuales_.ficha
 
     # Un solo login a la vez: así `bloqueada` y `check` no se cuelan en paralelo.
     candado_login = asyncio.Lock()

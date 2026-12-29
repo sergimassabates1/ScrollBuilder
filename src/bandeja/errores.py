@@ -48,6 +48,7 @@ MODULOS = (
     "automaticas",
     "automaticas_web",
     "autonomia_ext",
+    "avisos_feed",
     "bandeja",
     "bases",
     "bienvenida",
