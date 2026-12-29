@@ -4,8 +4,7 @@
 // en la misma pista, mínimo y media (0 a máximo), con una marca de cuántas hay en marcha; (2) la RAM
 // que la persona quiere para ella (el lanzador usa `ramMaxGb = total - liberar`); (3) el techo de la
 // semana (30-100 %), con una marca del uso actual y una línea de previsión que se recalcula mientras
-// se arrastra. El máximo y la GPU no llevan control aquí. Si se baja del mínimo, una línea dice por
-// qué. Se toca poco: de entrada solo se ven tres medidores; al tocarlos se abren los deslizadores
+// se arrastra. El máximo y la GPU no llevan control aquí. Se toca poco: de entrada solo se ven tres medidores; al tocarlos se abren los deslizadores
 // (se recuerda en el dispositivo). Con `{}` del servidor (sin tareas automáticas) no sale.
 // La primera mitad es pura (se prueba con Node); la segunda, DOM.
 (function (root) {
@@ -85,13 +84,6 @@
   const liberarDe = (total, ramMax) => Math.max(0, Math.min(tope(total), r1(total - ramMax)));
   const ramMaxDe = (total, liberar) => Math.max(RAM_MIN, Math.floor((total - Math.max(0, Math.min(tope(total), liberar))) * 10) / 10);
 
-  const CAUSA = { RAM: "limita la RAM", CPU: "limita la CPU", "GPU memoria": "limita la memoria de la GPU", techo: "se llegó al techo de uso de la semana", "sin tareas listas": "sin causa justificada, no hay tareas listas (el triaje debe crear o desbloquear trabajo)" };
-  // La línea de estado: solo cuando importa (por debajo del mínimo); si todo va bien, null.
-  function textoEstado(e) {
-    if (!e || e.nivel !== "bajo_minimo") return null;
-    const c = e.causaTexto ? e.causaTexto : e.causa ? CAUSA[e.causa] || `sin causa justificada: ${e.causa}` : "sin causa justificada: hay tareas listas y no se lanzan";
-    return `Tareas a la vez, por debajo del mínimo: ${c}`;
-  }
   // Lo que pinta la franja a partir de la respuesta del servidor y lo que la persona tiene en las manos.
   function modelo(d, local) {
     if (!d || !d.ajustes) return null;
@@ -107,14 +99,13 @@
       gpuTotal: num(ah.gpuTotalGb), gpuUsada: num(ah.gpuUsadaGb),
       total, usada: num(ah.ramUsadaGb), tope: total === null ? 0 : tope(total),
       liberar: local && local.liberar !== undefined && local.liberar !== null ? local.liberar : liberar,
-      estado: textoEstado(d.estado),
       techo: num(a.techo) === null ? null : (local && local.techo !== undefined ? local.techo : clampTecho(pctDe(a.techo))),
       uso: num(d.uso && d.uso.u) === null ? null : pctDe(d.uso.u),
       prevision: num(a.techo) === null ? null : prevision(d.uso, local && local.techo !== undefined ? local.techo : clampTecho(pctDe(a.techo))),
     };
   }
 
-  const API = { r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, textoEstado, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
+  const API = { r1, gb, mover, asaCercana, valorDeX, pasoTeclado, liberarDe, ramMaxDe, modelo, tope, PASO_RAM, RAM_MIN, techoDeX, posTecho, clampTecho, prevision, cuando, TECHO_MIN, TECHO_MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (typeof window === "undefined" || !root.BandejaExt) { if (typeof window !== "undefined") root.SBN_CONC_PURO = API; return; }
 
@@ -147,7 +138,7 @@
     const r = fila("ram", "RAM que quiero liberar", [aRam]);
     const k = fila("techo", "Techo de la semana", [aTecho]);
     const g = fila("gpu", "Memoria de la GPU", []);
-    const estado = h("p", { class: "dxc-estado", role: "status", "aria-live": "polite" });
+    const error = h("p", { class: "dxc-error", role: "status", "aria-live": "polite" });
     // Plegado de fábrica (en el móvil, lo de debajo tiene que asomar); se recuerda en el dispositivo.
     const ls = h("ul", { class: "hilo-ls" }, t.li, r.li, g.li, k.li);
     const mas = h("button", { class: "hilo-mas", type: "button", "aria-label": "Tu equipo: ver o esconder sus límites", "aria-controls": "dxc-filas" });
@@ -158,10 +149,10 @@
     let guardado = null;
     try { guardado = root.localStorage.getItem("sb-dxc-abierta"); } catch (_) { /* nada */ }
     plegar(guardado === "1");
-    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, estado };
+    S.el = { aMin, aMedia, aRam, aTecho, t, r, k, g, error };
     const nodo = h("section", { class: "hilo dxc", "aria-label": "Tareas a la vez, RAM y techo de la semana", hidden: true },
       h("header", { class: "hilo-cab" }, h("div", { class: "hilo-tit" }, h("h2", {}, "Tu equipo"), mas), ayuda),
-      ls, estado);
+      ls, error);
     arrastrar(t.linea, /*id*/"tareas");
     arrastrar(r.linea, "ram");
     arrastrar(k.linea, "techo");
@@ -236,10 +227,8 @@
     }
     // Lo que se ve sin confirmar el servidor se marca: solo es «guardado» cuando contesta.
     nodo.classList.toggle("pendiente", hayPendiente(S.local) || S.guardando > 0);
-    const linea = S.error ? `No se pudo guardar: ${S.error}` : x.estado;
-    e.estado.textContent = linea || "";
-    e.estado.hidden = !linea;
-    e.estado.classList.toggle("rojo", !!linea);
+    e.error.textContent = S.error ? `No se pudo guardar: ${S.error}` : "";
+    e.error.hidden = !S.error;
   }
 
   // --- arrastrar y teclado -----------------------------------------------------------------------
