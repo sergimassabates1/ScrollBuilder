@@ -9,7 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_consumo_ext import CLAVE, _transcript
 
-from bandeja import circulo, directo_semana, reparto
+from bandeja import automaticas, circulo, directo_semana, reparto
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.circulo_ext import extension
@@ -110,7 +110,14 @@ def test_un_proyecto_recien_creado_sale_y_se_le_pone_limite(montar: Any) -> None
 
     assert (nuevo()["pct"], nuevo()["limite"], nuevo()["sinCarpeta"]) == (0, None, True)
     assert c.put("/api/directo/semana/nuevo", json={"limite": 10}).status_code == 200
-    assert nuevo()["limite"] == 10
+    # Con 10 % asignado y los demás sin nada, pasa a ser el primero, también en el selector del chat.
+    primero = c.get("/api/directo/semana").json()["proyectos"][0]
+    assert (primero["id"], primero["limite"]) == ("nuevo", 10)
+    assert [(p["id"], p["asignado"]) for p in c.get("/api/scopes").json()] == [
+        ("nuevo", 10),
+        ("tienda", 0),
+        ("blog", 0),
+    ]
     assert "nuevo" in c.get("/api/circulo").json()["conLimite"]
     c.put("/api/directo/semana/nuevo", json={"limite": None})
     assert nuevo()["limite"] is None
@@ -226,3 +233,36 @@ def test_cambiar_un_limite_en_tokens_no_toca_los_de_pct(montar: Any) -> None:
     assert list(circulo.en_pct(store)) == ["tienda"]
     circulo.fijar(cfg, store, "tienda", 3)
     assert circulo.en_pct(store) == {}
+
+
+def test_los_proyectos_salen_por_lo_que_tienen_asignado(montar: Any) -> None:
+    """Con el reparto propio de la instalación, aunque el que menos tiene sea el que más gasta, y
+    con lo guardado ilegible la lista sigue saliendo."""
+    filas = [{"id": "tienda", "pct": 40, "limite": 20}, {"id": "blog", "pct": 1, "limite": 70}]
+    propia = Semana(ver=lambda _n, _a: {"u": 41, "proyectos": filas}, guardar=lambda *_: None)
+    c, store, _ = montar(Extension(nombre="mia", directo=Directo(semana=propia)))
+
+    def ids(ruta: str) -> list[str]:
+        d = c.get(ruta).json()
+        return [p["id"] for p in (d if isinstance(d, list) else d["proyectos"])]
+
+    store.set("config", "main", {"focus": ["blog"]}, None)
+    assert ids("/api/scopes") == ["blog", "tienda"]  # sin reparto guardado, los que están en foco
+    reparto_ = {"vigente": {"pct": {"tienda": 0.2, "blog": 0.8}}}
+    store.set("config", "reparto", reparto_, None)
+    assert ids("/api/scopes") == ids("/api/directo/semana") == ["blog", "tienda"]
+    store.set("config", "reparto", {"vigente": "roto"}, 1)
+    assert ids("/api/scopes") == ["tienda", "blog"]
+
+
+def test_sin_limites_manda_el_reparto_de_las_automaticas(montar: Any) -> None:
+    c, store, cfg = montar()
+    ids = ["tienda", "blog"]
+    automaticas.guardar(
+        store, proyectos=ids, a_la_vez=3, limite=90, if_version=0, conocidos=cfg.scopes
+    )
+    store.set("config", "reparto", {"vigente": {"pct": {"tienda": 0.3, "blog": 0.7}}}, None)
+    assert [(p["id"], p["asignado"]) for p in c.get("/api/scopes").json()] == [
+        ("blog", 70),
+        ("tienda", 30),
+    ]

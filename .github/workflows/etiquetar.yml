@@ -1,7 +1,8 @@
 # Etiqueta `vX.Y.Z` el commit de `main` que acaba de pasar el CI, si la versión de `pyproject.toml`
 # aún no tiene etiqueta. No espera al Mac (`macos.yml`), que puede quedarse sin máquina: solo se niega
-# si el último que llegó a ejecutarse en `main` salió mal. Empuja con la clave de despliegue del entorno `release` (limitado a `main`),
-# la única excepción de la regla de etiquetas. No ejecuta código del repo.
+# si el último que llegó a ejecutarse en `main` salió mal. Empuja con el token del propio flujo, sin
+# claves que guardar. Una etiqueta empujada así no dispara otros flujos: los instaladores se lanzan
+# a mano aquí (`workflow_dispatch`, que sí se permite). No ejecuta código del repo.
 name: Release tag
 
 on:
@@ -10,8 +11,8 @@ on:
     types: [completed]
 
 permissions:
-  actions: read # leer cómo salió `macos.yml`
-  contents: read
+  actions: write # leer cómo salió `macos.yml` y lanzar `installers.yml`
+  contents: write # empujar la etiqueta
 
 jobs:
   tag:
@@ -23,19 +24,15 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          ssh-key: ${{ secrets.RELEASE_KEY }}
           fetch-depth: 0
       - name: etiquetar la versión nueva
         env:
-          HAY_CLAVE: ${{ secrets.RELEASE_KEY != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$HAY_CLAVE" == true ]] || { echo "sin clave en el entorno: no se etiqueta"; exit 0; }
           version="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' pyproject.toml | head -n 1)"
           [[ -n "$version" ]] || { echo "no encuentro la versión en pyproject.toml"; exit 1; }
           # Se comprueba el commit, no el nombre: una etiqueta llamada `main` pasa las condiciones de arriba.
@@ -59,3 +56,5 @@ jobs:
           done <<< "$macs"
           git tag "v$version"
           git push origin "refs/tags/v$version"
+          gh workflow run installers.yml --repo "$GITHUB_REPOSITORY" --ref "v$version" \
+            || { echo "v$version etiquetada, pero sin instaladores: lanza installers.yml sobre la etiqueta"; exit 1; }
