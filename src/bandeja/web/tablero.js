@@ -1115,6 +1115,7 @@ function editDesc(t){
   return `<div class="md">${md(t.desc)}</div><button class="btn sm" data-act="tdesc" type="button">${t.desc?"Editar texto":"Añadir texto"}</button>`;
 }
 const fitTtl=el=>{if(el){el.style.height="auto";el.style.height=el.scrollHeight+"px";}}; /* el título crece con el texto */
+let fichaPintada=null;
 function renderSheet(){
   const host=$("#sheet-host"); if(!host) return;
   const ae=document.activeElement; /* no se repinta debajo de lo que el usuario está escribiendo */
@@ -1141,16 +1142,20 @@ function renderSheet(){
   const noArranca=sal.motivo?"No arranca: "+sal.motivo:sal.espera||""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
+  /* El repintado de la misma ficha no la devuelve arriba: se puede estar contestando abajo. */
+  const antes=host.querySelector&&host.querySelector(".sh-body"), alto=antes&&fichaPintada===t.id?antes.scrollTop:0;
+  fichaPintada=t.id;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
     <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
     <div class="sh-body">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
-      <div class="sh-acts">${asksMe(t)?`<button class="btn pri" data-act="abandeja" type="button">Responder en Scroll Builder</button>`:""}<button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
+      <div class="sh-acts"><button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
       <div class="ext-ficha"></div>
       ${taskPaused(t)?`<div class="warnbox" style="margin:0 0 14px">${esc(t.later?laterLabel():pausedLabel())}: no aparece en la lista.</div>`:""}
       ${lateOf(t)?`<div class="warnbox" style="margin:0 0 14px"><b>Fuera de fecha.</b> Vencía el ${esc(fmtLong(t.due))} (hace ${diff(t.due,today())} ${diff(t.due,today())===1?/*tr*/"día":/*tr*/"días"}).</div>`:""}
       ${espBlock(t)}
       ${qBlock}
+      <div class="preg-hueco"></div>
       <div class="props">
         ${prop("Tipo",t.kind&&KIND[t.kind]?`${kindTag(t)}<div class="kdesc">${esc(KIND[t.kind].d)}</div>`:"")}
         ${areaProp(t)}
@@ -1177,6 +1182,13 @@ function renderSheet(){
   if(ed&&host.querySelector) fitTtl(host.querySelector(".ttl-in"));
   mirarSalida(t);
   montarPanelesExt(host,t);
+  montarPregunta(host,t);
+  if(alto){const b=host.querySelector(".sh-body");if(b)b.scrollTop=alto;}
+}
+/* Una pregunta abierta para ti se contesta aquí mismo, esté o no en el Feed. */
+function montarPregunta(host,t){
+  const caja=host.querySelector&&host.querySelector(".preg-hueco"); if(!caja) return;
+  if(asksMe(t)&&rawSt(t)==="blocked-question") caja.replaceChildren(SBN.preguntaFicha(t.id,VER[t.id],t.question)); else caja.remove();
 }
 /* Los paneles de extensión de la ficha (`BandejaExt.tarea({panel(t)})`): bajo los botones, en `.ext-ficha`. Cada repintado
    de la ficha los pide otra vez; un fallo de la extensión no rompe la ficha. */
@@ -1286,7 +1298,6 @@ document.addEventListener("click",e=>{
     if(act==="extacc"){e.stopPropagation();const t=D.tasks[id];if(t&&SBN.pulsarAccionTarea) SBN.pulsarAccionTarea(+a.dataset.i,t,a.dataset.donde);return;} /* un botón que puso una extensión */
     if(act==="verconv"){e.stopPropagation();SBN.abrirSesion(id);return;}
     if(act==="copy"&&openTask){copyText(fullPrompt(D.tasks[openTask]));return;}
-    if(act==="abandeja"&&openTask){irAPregunta(openTask);return;}
     if(act==="tdone"){const t=D.tasks[id];if(!t)return;const antes=rawSt(t),nuevo=antes==="done"?"frontier":"done";editTask(id,{status:nuevo}).then(ok=>{if(ok)toastUndo(id+(nuevo==="done"?" hecha":" reabierta"),()=>editTask(id,{status:antes}));});return;}
     if(act==="tarea"&&openTask){const v=a.dataset.v;if(D.tasks[openTask].area!==v)editTask(openTask,{area:v});return;}
     if(act==="tset"&&openTask){const v=a.dataset.f==="priority"?+a.dataset.v:a.dataset.v;if(D.tasks[openTask][a.dataset.f]!==v)editTask(openTask,{[a.dataset.f]:v});return;}

@@ -426,7 +426,6 @@ def test_textos_clave() -> None:
         "Tú decides",
         "Posponer a mañana",
         "Algún día",
-        "Responder en Scroll Builder",
         "Hablar de esta tarea",
         "Terminó",
         "Falló",
