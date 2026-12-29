@@ -228,8 +228,10 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     tú, corren con tus permisos. Lo que ya está en una conversación sigue en ella. Una respuesta que
     ya está en marcha acaba como empezó. No es una caja del sistema operativo: son los permisos de
     Claude Code.
-  - **Probado** con Claude Code 2.1.358 en Linux (`uv run python tests/real_solo_carpeta.py` lo
-    repite con tu cuenta). **En Mac no está probado.**
+  - **Probado en Linux y en macOS 15 (Mac Intel)**, con Claude Code 2.1.358. En Linux, con una sesión
+    real (`uv run python tests/real_solo_carpeta.py` la repite con tu cuenta); en Mac, con el mismo
+    programa y un guion en lugar del modelo (`uv run python tests/medir_solo_carpeta_sin_sesion.py`,
+    sin cuenta ni gasto).
 - **GitHub está apagado hasta que lo enciendas.** `scrollbuilder init` escribe esta línea en
   `config.toml`:
 

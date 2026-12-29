@@ -227,8 +227,10 @@ Read this before installing: **this app lets Claude run commands on your compute
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
-  - **Tested** with Claude Code 2.1.358 on Linux (`uv run python tests/real_solo_carpeta.py` repeats
-    it with your account). **Not tested on Mac.**
+  - **Tested on Linux and macOS 15 (Intel Mac)**, with Claude Code 2.1.358. On Linux, with a real
+    session (`uv run python tests/real_solo_carpeta.py` repeats it with your account); on Mac, with
+    the same program and a script standing in for the model
+    (`uv run python tests/medir_solo_carpeta_sin_sesion.py`, no account and no usage).
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml

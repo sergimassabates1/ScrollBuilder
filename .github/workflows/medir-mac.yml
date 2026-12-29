@@ -3,6 +3,7 @@ name: Medir solo la carpeta
 on:
   push:
     branches: ["medir/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
