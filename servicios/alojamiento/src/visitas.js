@@ -3,7 +3,7 @@
 import { claveDe } from "./limpieza.js";
 import { pagina } from "./paginas.js";
 import { extension, TIPOS } from "./reglas.js";
-import { filas } from "./util.js";
+import { esc, filas } from "./util.js";
 
 const SEGURIDAD = {
   "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
@@ -15,6 +15,23 @@ const aviso = (status, titulo, texto) => {
   if (status === 503) r.headers.set("retry-after", "3600");
   return r;
 };
+
+// El enlace para denunciar, al final de cada página (RSD, art. 16). Va detrás del fichero, sin tocarlo: el
+// navegador lo mete en el `body` y lo exportado sigue siendo lo que se subió. Una web puede esconderlo con
+// su CSS; el formulario y el correo siguen ahí.
+const pie = (api, url) => new TextEncoder().encode(
+  `\n<div data-sb-pie style="display:block;clear:both;width:100%;box-sizing:border-box;margin:0;padding:8px;border-top:1px solid #ddd;background:#fff;color:#555;font:12px/1.5 system-ui,sans-serif;text-align:center">Alojada con Scroll Builder · <a href="${esc(`${api}/denunciar?url=${encodeURIComponent(`${url.protocol}//${url.host}${url.pathname}`)}`)}" style="color:#555;text-decoration:underline">Denunciar esta web</a></div>`);
+
+function conPie(cuerpo, extra, bytes) {
+  const { readable, writable } = new FixedLengthStream(bytes + extra.length);
+  (async () => {
+    await cuerpo.pipeTo(writable, { preventClose: true });
+    const w = writable.getWriter();
+    await w.write(extra);
+    await w.close();
+  })().catch((e) => console.error("pie", e?.message));
+  return readable;
+}
 
 // La ruta pedida como está en el manifiesto, o null si trae trucos (`%2f`, `%2e%2e`, `\`…).
 export function rutaPedida(pathname) {
@@ -65,12 +82,13 @@ export async function visitar(request, env, ctx, url, nombre, api) {
     status = 404;
   }
 
-  const etag = `"${f.sha256}"`;
-  const h = new Headers({ ...SEGURIDAD, "content-type": TIPOS[extension(f.ruta)], "cache-control": "no-cache", etag, "x-version": s.version, "accept-ranges": "bytes" });
+  const tipo = TIPOS[extension(f.ruta)], extra = tipo.startsWith("text/html") ? pie(api, url) : null;
+  const etag = `"${f.sha256}${extra ? "-pie" : ""}"`;
+  const h = new Headers({ ...SEGURIDAD, "content-type": tipo, "cache-control": "no-cache", etag, "x-version": s.version, "accept-ranges": extra ? "none" : "bytes" });
   if (status === 200 && request.headers.get("if-none-match")?.replace(/^W\//, "") === etag) return new Response(null, { status: 304, headers: h });
-  const rango = status === 200 && request.method === "GET" ? trozo(request.headers.get("range"), f.bytes) : null;
+  const rango = !extra && status === 200 && request.method === "GET" ? trozo(request.headers.get("range"), f.bytes) : null;
   if (rango === "fuera") return new Response(null, { status: 416, headers: { ...SEGURIDAD, "content-range": `bytes */${f.bytes}` } });
-  h.set("content-length", String(rango ? rango.hasta - rango.desde + 1 : f.bytes));
+  h.set("content-length", String(rango ? rango.hasta - rango.desde + 1 : f.bytes + (extra?.length ?? 0)));
   if (rango) h.set("content-range", `bytes ${rango.desde}-${rango.hasta}/${f.bytes}`);
   if (request.method === "HEAD") return new Response(null, { status, headers: h });
 
@@ -79,12 +97,13 @@ export async function visitar(request, env, ctx, url, nombre, api) {
     const o = await env.WEBS.get(clave, { range: { offset: rango.desde, length: rango.hasta - rango.desde + 1 } });
     return o ? new Response(o.body, { status: 206, headers: h }) : no();
   }
+  const entera = (cuerpo) => new Response(extra ? conPie(cuerpo, extra, f.bytes) : cuerpo, { status, headers: h });
   const enCache = new Request(`https://cache.interno/${clave}`);
   const guardado = await caches.default.match(enCache);
-  if (guardado) return new Response(guardado.body, { status, headers: h });
+  if (guardado) return entera(guardado.body);
   const o = await env.WEBS.get(clave);
   if (!o) return no();
   const [a, b] = o.body.tee();
   ctx.waitUntil(caches.default.put(enCache, new Response(b, { headers: { "cache-control": "max-age=86400", "content-length": String(f.bytes) } })));
-  return new Response(a, { status, headers: h });
+  return entera(a);
 }

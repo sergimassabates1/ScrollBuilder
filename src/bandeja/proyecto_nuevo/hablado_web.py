@@ -8,8 +8,11 @@
 - `POST /api/proyecto-nuevo/marca` `{borrador, accion, marca?}`: «Crear logo y marca» (`crear`),
   «Otra marca» (`otra`, con el id de la que se ve), `reintentar` lo que falló o `seguir` sin ello.
 - `GET  /api/proyecto-nuevo/logo`: el logo del borrador, aislado como los de la bienvenida.
+- `GET  /api/proyecto-nuevo/web`: la página web del borrador, y `.../web/{id}` la guardada en la
+  carpeta de un proyecto. En `sandbox` y sin nada de fuera: ni scripts, ni red, ni la app.
 - `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
-  colores; `{id, name, creado, faltan, sinGuardar}`. Repetirlo devuelve el mismo proyecto.
+  colores y su página en `web/index.html`; `{id, name, creado, faltan, sinGuardar}`. Repetirlo
+  devuelve el mismo proyecto.
 - `POST /api/proyecto-nuevo/completar` `{borrador}`: reintenta lo que faltó.
 - `POST /api/proyecto-nuevo/pendientes`: al abrir la app, retoma la marca que se quedó a deber a
   proyectos ya creados; `{sinLogo: [nombres]}` de los que se han dejado de pedir. Con
@@ -31,10 +34,18 @@ from bandeja import proyectos
 from bandeja.bienvenida_web import _AISLADO, _TIPOS
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
+from bandeja.proyecto_nuevo import web_marca
 from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.store import Store
 
 Handler = Callable[[Request], Awaitable[Response]]
+_AISLADA = {**_AISLADO, "Content-Security-Policy": f"{web_marca.CSP}; sandbox"}
+
+
+def _pagina(crudo: bytes | None) -> Response:
+    if crudo is None:
+        return JSONResponse({"error": "no_existe"}, status_code=404)
+    return Response(crudo, media_type="text/html; charset=utf-8", headers=_AISLADA)
 
 
 def rutas(
@@ -84,6 +95,19 @@ def rutas(
             return JSONResponse({"error": "no_existe"}, status_code=404)
         return FileResponse(ruta, media_type=_TIPOS.get(ruta.suffix), headers=_AISLADO)
 
+    @protegido(False)
+    async def web(request: Request) -> Response:
+        return _pagina(motor.web_borrador())
+
+    @protegido(False)
+    async def web_de(request: Request) -> Response:
+        sid = request.path_params["id"]
+        doc, sc = store.get("scopes", sid), cfg.scopes.get(sid)
+        guardada = ((doc["data"].get("identidad") if doc else None) or {}).get("web")
+        if sc is None or not isinstance(guardada, dict):
+            return _pagina(None)
+        return _pagina(web_marca.leer(sc.repo, guardada.get("ruta")))
+
     @protegido(True)
     async def crear(request: Request) -> Response:
         cuerpo = await leer_json(request)
@@ -118,6 +142,8 @@ def rutas(
         Route("/api/proyecto-nuevo/descartar", descartar, methods=["POST"]),
         Route("/api/proyecto-nuevo/marca", marca, methods=["POST"]),
         Route("/api/proyecto-nuevo/logo", logo),
+        Route("/api/proyecto-nuevo/web", web),
+        Route("/api/proyecto-nuevo/web/{id}", web_de),
         Route("/api/proyecto-nuevo/crear", crear, methods=["POST"]),
         Route("/api/proyecto-nuevo/completar", completar, methods=["POST"]),
     ]

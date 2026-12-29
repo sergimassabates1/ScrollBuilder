@@ -4,13 +4,14 @@ temas e idiomas, con teclado, sin movimiento, sin conexión y con Claude falland
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 import asyncio
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_proyecto_hablado import leido
-from test_proyecto_marca import marca_dicha, svg
+from test_proyecto_marca import marca_dicha, pagina, svg
 from test_web_bienvenida_navegador import _preparar
 from test_web_dictado_repaso_navegador import OidoConRepaso
 
@@ -52,6 +53,8 @@ class Modelo(RunnerFalso):
             return svg("#f2ead8")
         if sistema.startswith("Completas la marca"):
             return marca_dicha()
+        if sistema.startswith("Escribes la primera página"):
+            return pagina()
         return self.respuestas.pop(0)
 
 
@@ -139,6 +142,8 @@ def test_de_la_pregunta_al_proyecto(
     ficha = store.get("scopes", sid)
     assert ficha and ficha["data"]["origen"] == "empezado"
     # Pasa a «ya empezado» con su carpeta: la marca parte de la que la carpeta ya tiene.
+    # La página recién guardada se aparta: aquí se compara con lo que la carpeta ya tenía.
+    shutil.rmtree(cfg.scopes[sid].repo / "web")
     suyos = analisis.mirar(cfg.scopes[sid].repo).marca.colores
     assert suyos and ficha["data"]["identidad"]["colores"][: len(suyos[:3])] == suyos[:3]
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]

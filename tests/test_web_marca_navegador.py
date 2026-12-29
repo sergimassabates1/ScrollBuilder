@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
 from test_proyecto_hablado import leido
-from test_proyecto_marca import COLORES, OTROS, marca_dicha, svg
+from test_proyecto_marca import COLORES, OTROS, marca_dicha, pagina, svg
 from test_web_bienvenida_navegador import _preparar
 
 from bandeja import i18n, logo_dibujado, objetivos
@@ -40,6 +40,8 @@ class Pintor(RunnerFalso):
             await asyncio.sleep(tarda)
             return dice
         await asyncio.sleep(0.3)
+        if sistema.startswith("Escribes la primera página"):
+            return pagina()
         if sistema.startswith("Completas la marca"):
             return marca_dicha(OTROS, PROPUESTOS)
         return self.ficha
@@ -69,15 +71,15 @@ def _probar(
     try:
         with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
             res = guion(
-                "marca_navegador.js",
+                "marca_vuelta_navegador.js" if modo == "vuelta" else "marca_navegador.js",
                 url,
                 carpeta_capturas(tmp_path),
                 timeout=150,
-                extra=[str(ancho), tema, idioma, modo],
+                extra=[str(ancho)] if modo == "vuelta" else [str(ancho), tema, idioma, modo],
             )
     finally:
         i18n.fijar("es")
-    assert res["errores"] == [] and res["mal"] == []
+    assert res["errores"] == [] and res.get("mal", []) == []
     return res, cfg, store
 
 
@@ -97,11 +99,11 @@ def test_fallo_reintento_recarga_y_otra_marca(
         else ["Create logo and brand", "Create without logo"]
     )
     assert res["titulo3"] == ("Creando tu marca" if es else "Creating your brand")
-    assert res["tiempo"] == (f"Unos {marca.SEGUNDOS}" if es else f"About {marca.SEGUNDOS}") + (
-        " segundos" if es else " seconds"
-    )
+    assert res["tiempo"] == (
+        f"Unos {marca.SEGUNDOS['empresa']}" if es else f"About {marca.SEGUNDOS['empresa']}"
+    ) + (" segundos" if es else " seconds")
     assert res["enMarcha"][1] == res["recargado"][1] == "logo:haciendo"
-    assert res["fallo"][0] == ["colores:listo", "logo:fallo"]
+    assert res["fallo"][0] == ["colores:listo", "logo:fallo", "web:listo"]
     assert res["fallo"][1] == ("Reintentar el logo" if es else "Retry the logo")
     assert res["animado"] == "pn-dibuja" and res["quieto"] == "none"
     assert res["recorte"] == ["none", "none"]
@@ -110,7 +112,9 @@ def test_fallo_reintento_recarga_y_otra_marca(
     assert res["plegadasDespues"].endswith("Añadidas: 1" if es else "Added: 1")
     assert min(res["huecos"]) >= 16 and max(res["huecos"]) == min(res["huecos"]), res["huecos"]
     assert all(arriba >= 6 and abajo >= 6 for arriba, abajo in res["relleno"]), res["relleno"]
-    print("CON VISTA PREVIA", ancho, idioma, res["conVista"], res["huecos"], res["relleno"])
+    alto, escala = res["vista"]
+    assert alto >= 88 and escala < 0.6, res["vista"]
+    assert res["grande"] == [1, "", True]  # un solo botón (cerrar), sin scripts, y se cierra
     assert res["otra"] == [("Creando otra marca" if es else "Creating another brand"), True]
     assert res["mientras"] == [True, True]
     assert res["elegido"] == "Taller Norte"
@@ -123,6 +127,8 @@ def test_fallo_reintento_recarga_y_otra_marca(
     assert identidad and identidad["data"]["identidad"]["colores"] == OTROS
     logo = Bienvenida(store, cfg, None).logo(sid)
     assert logo and "#000000" in logo.read_text()
+    guardada = (cfg.scopes[sid].repo / "web" / "index.html").read_text()
+    assert "Leer sin ruido" in guardada and "Content-Security-Policy" in guardada
 
 
 @pytest.mark.parametrize(
@@ -201,3 +207,22 @@ def test_la_carpeta_se_avisa_y_un_logo_agotado_se_reintenta(
     assert ("Claude" in res["sale"]) and ("Faro" in res["aviso"])
     assert res["falta"].startswith("El logo no ha salido." if es else "The logo didn't come out.")
     assert res["despues"] == 0 and res["alto"] >= 44
+
+
+@pytest.mark.parametrize("ancho", [375, 390])
+def test_el_foco_la_pagina_los_fallos_y_crear_sin_respuesta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    # El logo tarda lo bastante para que la consulta periódica siga durante casi todo.
+    logos = [(25.0, svg("#f2ead8"))]
+    res, cfg, _ = _probar(tmp_path, monkeypatch, "vuelta", ancho, "light", "es", logos)
+    assert res["visor"] == [True, ""] and res["pedidas"] == 0
+    for paso in ("paso4", "paso3"):
+        visto = res[paso]
+        assert visto["desborda"] <= 1 and not visto["fuera"], (paso, visto)
+        assert visto["reintentar"] == 1, (paso, visto)
+    assert res["paso4"]["dicho"] == [
+        "No ha salido: letra, logo y página web. Se queda lo de antes. Reintentar"
+    ]
+    assert res["sigue"] == 1 and res["creado"]
+    assert len([s for s in cfg.scopes.values() if s.name == "Taller Norte"]) == 1

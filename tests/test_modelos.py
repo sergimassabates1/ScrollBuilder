@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -567,6 +568,8 @@ def opencode_falso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_un_tipo_con_cadena_corre_por_opencode_y_el_resto_por_claude(
     cfg: Config, store: Store, tmp_path: Path, argv_log: Path, opencode_falso: Path
 ) -> None:
+    for orden in (["init", "-q"], ["remote", "add", "origin", "https://example.com/r.git"]):
+        subprocess.run(["git", "-C", str(cfg.scope("web").repo), *orden], check=True)
     modelos.guardar_cadenas(store, {"codigo": ["opencode/big-pickle", "opencode-go/kimi-k3"]}, 0)
     runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
     sid = runner.new_session("web", "Código", None, "web-cto")

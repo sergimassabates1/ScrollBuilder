@@ -17,6 +17,7 @@ from bandeja.auth import Auth
 from bandeja.bienvenida import Bienvenida
 from bandeja.config import cargar_config
 from bandeja.extensiones import ErrorHttp, registro_de
+from bandeja.instalar import preinstalar_plugins
 from bandeja.plugins import Plugins
 from bandeja.proyecto_nuevo import hablado, marca
 from bandeja.proyecto_nuevo.hablado import Borrador
@@ -26,6 +27,7 @@ __all__ = ["casa"]
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_claude.py")
 COLORES = ["#1a2b3c", "#000000", "#ffffff"]
 OTROS = ["#aa3300", "#111111", "#fafafa"]
+TODO_LISTO = {"colores": "listo", "logo": "listo", "web": "listo"}
 
 
 def svg(color: str) -> str:
@@ -42,6 +44,18 @@ def marca_dicha(
     return json.dumps({"colores": colores, "fuente": "Inter", "objetivos": list(objetivos_)})
 
 
+def pagina(titular: str = "Leer sin ruido", resto: str = "") -> str:
+    """Lo que contesta Claude al pedirle la página."""
+    return (
+        "<!doctype html><html lang=es><head><meta charset=utf-8><title>Faro</title><style>"
+        "body{color:var(--oscuro)}.boton{background:var(--principal);color:var(--sobre-principal)}"
+        '</style></head><body><header><span class="logo"></span><span class="nombre"></span>'
+        f'</header><main><h1>{titular}</h1><p>Un boletín.</p><a class="boton" href="#">'
+        f'Apuntarme</a>{resto}<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" '
+        'fill="var(--principal)"/></svg></main></body></html>'
+    )
+
+
 class Pintor(Modelo):
     """Contesta a cada pieza lo que le toque; `parar` la deja en el aire hasta `soltar`."""
 
@@ -50,6 +64,7 @@ class Pintor(Modelo):
         self.ficha = ficha or leido(nombre="Faro", idea="Un boletín", colores=COLORES)
         self.colores: list[str | None] = [marca_dicha()]
         self.logos: list[str | None] = [svg("#ffffff")]
+        self.webs: list[str | None] = []  # vacía, contesta una que sirve
         self.pausas: dict[str, asyncio.Event] = {}
         self.pedidos: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -67,13 +82,20 @@ class Pintor(Modelo):
             if sistema == logo_dibujado.SISTEMA_LOGO
             else "colores"
             if sistema.startswith("Completas la marca")
+            else "web"
+            if sistema.startswith("Escribes la primera página")
             else "ficha"
         )
         self.pedidos.append((pieza, texto, como))
         como["medida"]["modelUsage"] = {"sonnet": {"inputTokens": 10, "outputTokens": 5}}
-        cola = {"logo": self.logos, "colores": self.colores, "ficha": [self.ficha]}[pieza]
+        cola = {
+            "logo": self.logos,
+            "colores": self.colores,
+            "web": self.webs,
+            "ficha": [self.ficha],
+        }[pieza]
         # Lo que contesta se decide al pedirlo: lo que tarde no coge la respuesta del siguiente.
-        dice = cola.pop(0) if cola else None
+        dice = cola.pop(0) if cola else pagina() if pieza == "web" else None
         if pausa := self.pausas.get(pieza):
             await pausa.wait()
         return dice
@@ -102,6 +124,10 @@ async def _girar(motor: Borrador, hasta: Any) -> None:
     raise AssertionError(motor.leer())
 
 
+def _solo_falta_el_logo(visto: Any) -> bool:
+    return [p["estado"] for p in visto["marca"]["piezas"]] == ["listo", "haciendo", "listo"]
+
+
 def _estados(motor: Borrador) -> dict[str, str]:
     visto = motor.leer()
     assert visto and visto["marca"]
@@ -114,7 +140,7 @@ def _logo(motor: Borrador) -> str:
     return ruta.read_text()
 
 
-def test_las_dos_piezas_con_sonnet_bajo_sin_herramientas_y_con_consumo(casa: Path) -> None:
+def test_las_tres_piezas_con_sonnet_bajo_sin_herramientas_y_con_consumo(casa: Path) -> None:
     equipo, motor, modelo = _motor(casa)
 
     async def ir() -> None:
@@ -124,9 +150,9 @@ def test_las_dos_piezas_con_sonnet_bajo_sin_herramientas_y_con_consumo(casa: Pat
         await motor.esperar_marca()
 
     asyncio.run(ir())
-    assert _estados(motor) == {"colores": "listo", "logo": "listo"}
+    assert _estados(motor) == TODO_LISTO
     piezas = [p for p, _, _ in modelo.pedidos]
-    assert sorted(piezas) == ["colores", "ficha", "logo"]
+    assert sorted(piezas) == ["colores", "ficha", "logo", "web"]
     for _, _, como in modelo.pedidos:
         assert (como["modelo"], como["esfuerzo"]) == ("sonnet", "low")
     visto = motor.leer()
@@ -135,7 +161,7 @@ def test_las_dos_piezas_con_sonnet_bajo_sin_herramientas_y_con_consumo(casa: Pat
     assert [(p["texto"], p["aceptado"]) for p in visto["propuestos"]] == [
         ("Abrir una lista de espera", False)
     ]
-    assert len(equipo.store.list("gastos")) == 3
+    assert len(equipo.store.list("gastos")) == 4
     assert equipo.store.list("goals") == [] and list(equipo.cfg.scopes) == []
 
 
@@ -178,7 +204,7 @@ def test_si_una_pieza_falla_se_dice_y_solo_se_reintenta_esa(casa: Path, malo: st
         bid = await _listo(motor)
         motor.marca(bid, "crear")
         await motor.esperar_marca()
-        assert _estados(motor) == {"colores": "listo", "logo": "fallo"}
+        assert _estados(motor) == {**TODO_LISTO, "logo": "fallo"}
         assert motor.logo_borrador() is None
         modelo.logos, antes = [svg("#ffffff")], len(modelo.pedidos)
         motor.marca(bid, "reintentar")
@@ -186,7 +212,7 @@ def test_si_una_pieza_falla_se_dice_y_solo_se_reintenta_esa(casa: Path, malo: st
         assert [p for p, _, _ in modelo.pedidos[antes:]] == ["logo"]
 
     asyncio.run(ir())
-    assert _estados(motor) == {"colores": "listo", "logo": "listo"}
+    assert _estados(motor) == TODO_LISTO
 
 
 def test_sin_cupo_no_se_pregunta(casa: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,11 +224,11 @@ def test_sin_cupo_no_se_pregunta(casa: Path, monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.setattr(uso, "agotado", lambda _, m, *a: vistos.append(m) or True)
         motor.marca(bid, "crear")
         await motor.esperar_marca()
-        assert vistos == ["sonnet", "sonnet"]
+        assert vistos == ["sonnet"] * 3
 
     asyncio.run(ir())
     visto = motor.leer()
-    assert visto and [p["motivo"] for p in visto["marca"]["piezas"]] == ["sin_cupo"] * 2
+    assert visto and [p["motivo"] for p in visto["marca"]["piezas"]] == ["sin_cupo"] * 3
     assert [p for p, _, _ in modelo.pedidos] == ["ficha"]
 
 
@@ -217,12 +243,12 @@ def test_un_reinicio_a_mitad_se_dice_y_se_reintenta(casa: Path) -> None:
         # Recargar: la misma app sigue dibujando.
         assert _estados(motor)["logo"] == "haciendo"
         nuevo = Borrador(equipo.store, equipo.cfg, Pintor(), equipo.ruta)
-        assert _estados(nuevo) == {"colores": "listo", "logo": "fallo"}
+        assert _estados(nuevo) == {**TODO_LISTO, "logo": "fallo"}
         nuevo.marca(bid, "reintentar")
         await nuevo.esperar_marca()
         modelo.soltar("logo")
         await motor.esperar_marca()
-        assert _estados(nuevo) == {"colores": "listo", "logo": "listo"}
+        assert _estados(nuevo) == TODO_LISTO
 
     asyncio.run(ir())
 
@@ -307,7 +333,6 @@ def test_al_crear_quedan_logo_colores_y_solo_los_objetivos_aceptados(casa: Path)
     equipo, motor, modelo = _motor(casa, Pintor(ficha))
     modelo.colores = [marca_dicha(objetivos_=("Abrir una lista de espera", "Elegir un tema"))]
     caja = Plugins(equipo.cfg.data_dir)
-    from bandeja.instalar import preinstalar_plugins
 
     preinstalar_plugins(equipo.cfg, lambda _: None)
 
@@ -535,7 +560,7 @@ async def _creado_sin_logo(motor: Borrador, modelo: Pintor) -> str:
     modelo.parar("logo")
     bid = await _listo(motor)
     motor.marca(bid, "crear")
-    await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+    await _girar(motor, _solo_falta_el_logo)
     await asyncio.to_thread(motor.crear, False, bid)
     return bid
 
@@ -659,7 +684,7 @@ async def _otra_en_vuelo(motor: Borrador, modelo: Pintor) -> str:
     modelo.colores, modelo.logos = [marca_dicha(OTROS)], [svg("#00ff00")]
     modelo.parar("logo")
     motor.marca(bid, "otra", motor.leer()["marca"]["id"])  # type: ignore[index]
-    await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+    await _girar(motor, _solo_falta_el_logo)
     motor.marca(bid, "seguir")
     await asyncio.to_thread(motor.crear, False, bid)
     return bid
@@ -784,7 +809,7 @@ def test_los_colores_cortados_por_un_reinicio_se_vuelven_a_pedir(casa: Path) -> 
         nuevo = Borrador(equipo.store, equipo.cfg, otro, equipo.ruta)
         nuevo.pendientes()
         await nuevo.esperar_marca()
-        assert [p for p, _, _ in otro.pedidos] == ["colores", "logo"]
+        assert [p for p, _, _ in otro.pedidos] == ["colores", "logo", "web"]
         assert OTROS[0] in otro.pedidos[1][1]
 
     asyncio.run(ir())
@@ -1033,3 +1058,58 @@ def test_reintentar_que_vuelve_a_fallar_se_sigue_diciendo(
     asyncio.run(ir())
     assert equipo.ver("faro")["identidad"]["sinSalir"] is None
     assert _puesto_o_nada(equipo)
+
+
+@pytest.mark.parametrize("tarde", [False, True], ids=["logo-antes", "logo-despues"])
+def test_el_logo_dibujado_llega_a_lanza_tu_marca(casa: Path, tarde: bool) -> None:
+    equipo, motor, modelo = _motor(casa)
+    preinstalar_plugins(equipo.cfg, lambda _: None)
+    if tarde:
+        modelo.parar("logo")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        if tarde:  # se crea con los colores y el logo aún dibujándose
+            await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        else:
+            await motor.esperar_marca()
+        await asyncio.to_thread(motor.crear, False, bid)
+        if tarde:
+            modelo.soltar("logo")
+            await motor.esperar_marca()
+
+    asyncio.run(ir())
+    entregas = Plugins(equipo.cfg.data_dir).datos("lanza-tu-marca")["entregas"]
+    logos = [e["datos"]["marca"].get("logo") for e in entregas]
+    assert [x for x in logos if x] == ["faro-logo.svg"]
+    assert len(entregas) == (2 if tarde else 1)
+
+
+@pytest.mark.parametrize("antes", ["sin-marca", "con-marca"])
+def test_el_logo_dibujado_llega_con_los_colores_de_la_persona(casa: Path, antes: str) -> None:
+    equipo, motor, modelo = _motor(casa)
+    preinstalar_plugins(equipo.cfg, lambda _: None)
+    modelo.parar("logo")
+    if antes == "sin-marca":
+        modelo.parar("marca")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        if antes == "con-marca":
+            await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        sid = (await asyncio.to_thread(motor.crear, False, bid))["id"]
+        doc = equipo.store.get("scopes", sid)
+        assert doc is not None
+        identidad = {**doc["data"].get("identidad", {}), "colores": ["#112233"]}
+        equipo.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
+        if antes == "sin-marca":
+            modelo.soltar("marca")
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    entregas = Plugins(equipo.cfg.data_dir).datos("lanza-tu-marca")["entregas"]
+    logos = [e["datos"]["marca"].get("logo") for e in entregas]
+    assert [x for x in logos if x] == ["faro-logo.svg"]

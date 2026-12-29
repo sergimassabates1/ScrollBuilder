@@ -1,4 +1,4 @@
-// Los dos ajustes de las cartas: su orden aunque un script llegue tarde, y botones que el dedo acierta.
+// Los ajustes de las cartas: cuáles salen aunque un script llegue tarde, y botones que el dedo acierta.
 // Uso: node ajustes_cartas_navegador.js <ruta de playwright> <url> <carpeta de capturas>. Última línea: JSON.
 const [, , PW, URL, OUT] = process.argv;
 const { chromium } = require(PW);
@@ -14,12 +14,12 @@ const { chromium } = require(PW);
     await p.click("button[type=submit]");
     await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
     await p.evaluate(() => window.SBT.setView("ajustes"));
-    for (const id of ["editor", "vencimientos"]) await p.waitForSelector(`[data-seccion="${id}"] .seg button`, { state: "attached" });
+    await p.waitForSelector('[data-seccion="vencimientos"] .seg button', { state: "attached" });
     await p.locator('[data-seccion="vencimientos"]').scrollIntoViewIfNeeded();
     await p.screenshot({ path: `${OUT}/ajustes-cartas-${ancho}.png` });
     return p.evaluate(() => ({
       orden: [...document.querySelectorAll("[data-seccion]")].map((x) => x.dataset.seccion).filter((x) => x === "editor" || x === "vencimientos"),
-      alto: Math.min(...[...document.querySelectorAll('[data-seccion="editor"] .seg button, [data-seccion="vencimientos"] .seg button')].map((x) => x.getBoundingClientRect().height)),
+      alto: Math.min(...[...document.querySelectorAll('[data-seccion="vencimientos"] .seg button')].map((x) => x.getBoundingClientRect().height)),
       tresDias: document.querySelector('[data-seccion="vencimientos"]').textContent.includes("a los 3 días"),
     }));
   };

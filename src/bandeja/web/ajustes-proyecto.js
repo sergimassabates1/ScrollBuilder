@@ -213,8 +213,10 @@
         area, h("div", { class: "pp-ide-pie" }, cuenta),
         // El logo con el que nació el proyecto: como imagen, nunca como HTML.
         /^\/api\/bienvenida\/logo\//.test(ide.logo || "") ? h("img", { class: "pp-ide-logo", src: ide.logo, alt: "Logo del proyecto" }) : null,
+        // La página web con la que nació, en el mismo visor aislado que al crearla.
+        ide.web ? h("button", { class: "btn sm pp-web", type: "button", onclick: () => window.SBV.abrir({ clase: "html", src: ide.web, aislada: true, titulo: /*tr*/"Página web" }) }, "Ver página web") : null,
         // La marca que se ha dejado de pedir: se dice y se puede volver a pedir.
-        ide.sinSalir ? h("p", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : "Los colores no han salido.", " ",
+        ide.sinSalir ? h("p", { class: "pp-nota pp-sin-marca", role: "status" }, ide.sinSalir === /*id*/"logo" ? "El logo no ha salido." : ide.sinSalir === /*id*/"web" ? "La página web no ha salido." : "Los colores no han salido.", " ",
           MOTIVOS_MARCA[ide.sinSalirMotivo] ? h("span", {}, MOTIVOS_MARCA[ide.sinSalirMotivo], " ") : null,
           h("button", { class: "btn sm", type: "button", disabled: S.pidiendoMarca ? "" : null, onclick: pedirMarca }, S.pidiendoMarca ? "Pidiendo…" : "Reintentar")) : null,
         imgs.length ? h("div", { class: "pp-ide-grid", role: "list", "aria-label": "Imágenes de referencia" }, ...imgs.map(tarjeta)) : h("p", { class: "pp-nota" }, "Sin imágenes de referencia todavía."),

@@ -318,6 +318,12 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
 
 Claude Code guarda su historial de sesiones donde siempre.
 
+### Versiones de tus proyectos
+
+Antes y después de cada turno que cambia algo, la app guarda una versión del proyecto en sus datos (`versiones/<proyecto>`), fuera de la carpeta del proyecto: si usa git, no toca sus ramas, índice ni registro, y no sube nada. Para volver, pídeselo a Claude o usa `bandeja versiones volver ayer` (`hoy` lo deshace; `lista` las enseña).
+
+Quedan fuera lo que el proyecto ignora, los ficheros de claves por su nombre (`.env`, `*.pem`…), las dependencias, las bases de datos y lo que pese más de 10 MB. Una clave escrita dentro del código sí se guarda. La copia en otra carpeta está apagada: solo se enciende con tu sí desde la web.
+
 ## Actualizar
 
 **Haz antes una copia:** tus datos están en `~/.config/bandeja` y `~/.local/share/bandeja`. Lee también el

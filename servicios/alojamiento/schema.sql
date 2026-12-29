@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS sitios (
   version TEXT,                     -- la que se sirve
   publicada INTEGER,                -- se publicó alguna vez: el nombre ya no se libera
   retirada INTEGER,                 -- cuándo se retiró; el porqué, en `decisiones`
+  conservar INTEGER,                -- una autoridad manda guardar lo retirado: no se borra al vencer el plazo
   creada INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_sitios_instalacion ON sitios (instalacion);
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS decisiones (
   sitio TEXT NOT NULL,
   denuncia TEXT,                    -- su referencia, si la hubo
   recibida INTEGER,                 -- cuándo llegó la denuncia
+  url TEXT NOT NULL,                -- la dirección denunciada o, sin denuncia, la de la web
   categoria TEXT NOT NULL,
   decision TEXT NOT NULL CHECK (decision IN ('retirada', 'restaurada', 'sin_retirada')),
   alcance TEXT NOT NULL CHECK (alcance IN ('web', 'instalacion')),
@@ -66,6 +68,14 @@ CREATE TABLE IF NOT EXISTS decisiones (
   actuada INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_decisiones_sitio ON decisiones (sitio, actuada);
+-- Qué condiciones aceptó cada instalación y cuándo. Se guarda 3 años desde que se borra (`fin`).
+CREATE TABLE IF NOT EXISTS aceptaciones (
+  instalacion TEXT NOT NULL,
+  version TEXT NOT NULL,
+  fecha INTEGER NOT NULL,
+  fin INTEGER,
+  PRIMARY KEY (instalacion, version)
+);
 CREATE TABLE IF NOT EXISTS limites (
   clave TEXT NOT NULL,
   ventana INTEGER NOT NULL,

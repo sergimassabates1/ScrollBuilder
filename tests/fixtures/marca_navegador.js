@@ -2,6 +2,7 @@
 // mientras dibuja con la respuesta perdida.
 // Uso: node marca_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma> <modo>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
@@ -39,7 +40,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const piezas = () => p.locator(".pn-pieza").evaluateAll((l) => l.map((n) => `${n.dataset.pieza}:${n.dataset.estado}`));
   const src = () => p.locator(".pn-firma img").getAttribute("src");
 
-  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  // Solo en la página: el marco aislado de la web no tiene almacenamiento.
+  await p.addInitScript(() => { if (window === top) localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -76,8 +78,11 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     }
     // «Crear» se hace pero la respuesta no llega; al recargar se lleva a lo creado.
     await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    // Tampoco llegan las consultas: si no, la app se recupera sola antes de verse el aviso.
+    await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click(".pn-crear");
     await p.waitForSelector(".pn-error");
+    await quitar(p, "**/api/proyecto-nuevo");
     await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });
     await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);
@@ -106,17 +111,16 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
   // Los propuestos, plegados: se ven los dichos y una línea que los abre.
   out.plegadas = [await p.locator(".pn-propuesto").count(), await p.locator(".pn-ideas").innerText(), await p.locator(".pn-objetivo").count()];
-  // Con la vista previa de la web (SB-627, 160 px) entre colores y objetivos: cuánto sobra.
-  out.conVista = await p.evaluate(() => {
-    const hueco = document.createElement("div");
-    hueco.style.cssText = "height:160px;width:100%;flex:none";
-    document.querySelector(".pn-muestras").after(hueco);
-    const c = document.querySelector(".pn-cuerpo");
-    c.classList.add("pn-justo");
-    const sobra = c.scrollHeight - c.clientHeight;
-    hueco.remove();
-    return { sobra, alto: c.clientHeight };
-  });
+  // La página web, a escala entre los colores y los objetivos; tocarla la enseña en grande.
+  await p.waitForSelector(".pn-web iframe[style]");
+  out.vista = await p.locator(".pn-web").evaluate((n) => [n.offsetHeight, n.querySelector("iframe").getBoundingClientRect().width / n.querySelector("iframe").offsetWidth]);
+  await p.click(".pn-web button");
+  await p.frameLocator(".vis-full iframe").locator("h1").waitFor();
+  await foto("4-web");
+  const botones = await p.locator(".vis-full button:visible").count(), caja = await p.locator(".vis-full iframe").getAttribute("sandbox");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(".vis-full", { state: "detached" });
+  out.grande = [botones, caja, await p.locator('.pn[data-paso="4"]').count() === 1];
   out.huecos = await p.evaluate(() => {
     const l = [...document.querySelector(".pn-dentro").children].map((n) => n.getBoundingClientRect());
     return l.slice(1).map((r, i) => Math.round(r.top - l[i].bottom));

@@ -392,7 +392,13 @@ def test_scopes(entorno: Any) -> None:
     (web,) = c.get("/api/scopes").json()
     assert web.pop("creado")
     assert web.pop("asignado") == 0
-    assert web == {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
+    assert web == {
+        "id": "web",
+        "name": "Mi web",
+        "color": "#2a78d6",
+        "pendientes": 1,
+        "modelo": "sonnet",
+    }
 
 
 def test_nueva_sesion_lanza_run(entorno: Any) -> None:

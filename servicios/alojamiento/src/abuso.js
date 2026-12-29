@@ -4,6 +4,7 @@ import { cortado, cuerpo } from "./api.js";
 import { enviar } from "./correo.js";
 import { purgar } from "./limpieza.js";
 import { denuncia, MOTIVOS, pagina } from "./paginas.js";
+import { enlaces } from "./textos.js";
 import { azar, cabe, correr, DIA_MS, esc, Fallo, fila, filas, iguales, redDe, sha } from "./util.js";
 
 const formulario = async (request) => new URLSearchParams(new TextDecoder().decode(await cuerpo(request, 16384)));
@@ -41,20 +42,21 @@ export async function denunciar(request, env, ctx, url) {
     enviar(env, correo, `Hemos recibido tu denuncia ${ref}`, `Referencia ${ref}. Te diremos qué hemos decidido y cómo reclamar.`),
     enviar(env, env.AVISOS_A, `Denuncia nueva: ${sitio}`, `Motivo: ${MOTIVOS[motivo]}. Está en el panel (${ref}).`),
   ]));
-  return pagina("Denuncia recibida", `<p>Tu referencia es <strong>${ref}</strong>. Guárdala.</p><p>Te diremos qué hemos decidido y cómo reclamar.</p>`);
+  return pagina("Denuncia recibida", `<p>Tu referencia es <strong>${ref}</strong>. Guárdala.</p><p>Te diremos qué hemos decidido y cómo reclamar.</p>${enlaces}`);
 }
 
 // Apunta la decisión y, si vino de una denuncia, se la cuenta a quien denunció.
 async function decidir(env, ctx, d, sitio, decision, alcance, ahora) {
   const den = d.get("denuncia") ? await fila(env.DB, "SELECT id, motivo, url, correo, creada FROM denuncias WHERE id = ?", d.get("denuncia")) : null;
   const hechos = campo(d, "hechos", 1000), base = campo(d, "base", 500);
+  const frase = (t) => t.replace(/[.\s]+$/, ""); // en el correo el punto ya va puesto
   const categoria = den?.motivo ?? (Object.hasOwn(MOTIVOS, d.get("categoria")) ? d.get("categoria") : "otro");
   const origen = ["denuncia", "orden", "revision"].includes(d.get("origen")) ? d.get("origen") : den ? "denuncia" : "revision";
-  await correr(env.DB, "INSERT INTO decisiones (id, sitio, denuncia, recibida, categoria, decision, alcance, origen, hechos, base, actuada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    azar(9), sitio, den?.id ?? null, den?.creada ?? null, categoria, decision, alcance, origen, hechos, base, ahora);
+  await correr(env.DB, "INSERT INTO decisiones (id, sitio, denuncia, recibida, url, categoria, decision, alcance, origen, hechos, base, actuada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    azar(9), sitio, den?.id ?? null, den?.creada ?? null, den?.url ?? `https://${sitio}.${env.DOMINIO}/`, categoria, decision, alcance, origen, hechos, base, ahora);
   if (den?.correo) {
     ctx.waitUntil(enviar(env, den.correo, `Tu denuncia ${den.id}: decisión`,
-      `Referencia ${den.id}. ${decision === "retirada" ? "Hemos retirado" : "No hemos retirado"} ${den.url}. Motivo: ${hechos}. Base: ${base}. Puedes reclamar en ${env.ABUSO_CORREO || "este correo"} en 30 días, o acudir a los tribunales.`).catch(() => {}));
+      `Referencia ${den.id}. ${decision === "retirada" ? "Hemos retirado" : "No hemos retirado"} ${den.url}. Motivo: ${frase(hechos)}. Base: ${frase(base)}. Se decidió sin medios automáticos. Puedes reclamar en ${env.ABUSO_CORREO || "este correo"} en 30 días, o acudir a los tribunales.`).catch(() => {}));
   }
 }
 
@@ -62,9 +64,13 @@ async function retirar(env, sitio, ahora) {
   return (await correr(env.DB, "UPDATE sitios SET estado = 'retirada', retirada = ? WHERE nombre = ? AND estado != 'retirada'", ahora, sitio)).meta.changes > 0;
 }
 
-const COLUMNAS = ["referencia", "denuncia", "recibida", "actuada", "web", "categoria", "decision", "alcance", "origen", "hechos", "base"];
+// Una denuncia sin contestar de una web que ya no se ve (por otra denuncia o por un bloqueo).
+const pendienteDeRetirada = (env, id, sitio) => fila(env.DB, `SELECT 1 AS x FROM denuncias WHERE id = ?1 AND sitio = ?2
+  AND EXISTS (SELECT 1 FROM sitios WHERE nombre = ?2 AND estado = 'retirada') AND NOT EXISTS (SELECT 1 FROM decisiones WHERE denuncia = ?1)`, id, sitio);
+
+const COLUMNAS = ["referencia", "denuncia", "recibida", "actuada", "web", "direccion", "categoria", "decision", "alcance", "origen", "hechos", "base"];
 async function csv(env) {
-  const lista = await filas(env.DB, "SELECT id AS referencia, denuncia, recibida, actuada, sitio AS web, categoria, decision, alcance, origen, hechos, base FROM decisiones ORDER BY actuada");
+  const lista = await filas(env.DB, "SELECT id AS referencia, denuncia, recibida, actuada, sitio AS web, url AS direccion, categoria, decision, alcance, origen, hechos, base FROM decisiones ORDER BY actuada");
   // Un texto que empiece por = + - @ sería una fórmula al abrirlo en una hoja de cálculo.
   const celda = (v) => `"${String(v ?? "").replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
   const fecha = (v) => (v ? new Date(v).toISOString() : "");
@@ -77,18 +83,22 @@ async function hacer(env, ctx, d, ahora) {
   switch (d.get("accion")) {
     case "cortar": await correr(env.DB, "INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('corte', '1')"); return "Corte general activado: no se ve ninguna web.";
     case "abrir": await correr(env.DB, "DELETE FROM ajustes WHERE clave = 'corte'"); return "Corte general quitado.";
-    case "retirar":
+    case "retirar": {
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base: quien publicó tiene derecho a saberlos.";
-      if (!(await retirar(env, sitio, ahora))) return `No existe o ya estaba retirada: ${sitio}`;
+      const ahoraSale = await retirar(env, sitio, ahora);
+      if (!ahoraSale && !(await pendienteDeRetirada(env, d.get("denuncia"), sitio))) return `No existe o ya estaba retirada: ${sitio}`;
       await decidir(env, ctx, d, sitio, "retirada", "web", ahora);
-      return `Retirada: ${sitio}`;
+      return ahoraSale ? `Retirada: ${sitio}` : `Ya estaba retirada; denuncia contestada: ${sitio}`;
+    }
     case "descartar":
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base de la decisión.";
+      // «No hemos retirado» sería mentira.
+      if (await pendienteDeRetirada(env, d.get("denuncia"), sitio)) return `${sitio} ya está retirada: contesta la denuncia con «Retirar».`;
       await decidir(env, ctx, d, sitio, "sin_retirada", "web", ahora);
       return `Apuntado sin retirar: ${sitio}`;
     case "restaurar": {
       const r = await correr(env.DB, `UPDATE sitios SET estado = CASE WHEN version IS NULL OR instalacion IS NULL THEN 'borrada' ELSE 'activa' END,
-        version = CASE WHEN instalacion IS NULL THEN NULL ELSE version END, retirada = NULL WHERE nombre = ? AND estado = 'retirada'`, sitio);
+        version = CASE WHEN instalacion IS NULL THEN NULL ELSE version END, retirada = NULL, conservar = NULL WHERE nombre = ? AND estado = 'retirada'`, sitio);
       if (!r.meta.changes) return `No estaba retirada: ${sitio}`;
       // Una reclamación aceptada devuelve también el derecho a publicar.
       await correr(env.DB, "UPDATE instalaciones SET revocada = NULL WHERE id = (SELECT instalacion FROM sitios WHERE nombre = ?)", sitio);
@@ -96,10 +106,13 @@ async function hacer(env, ctx, d, ahora) {
       return `Restaurada: ${sitio}`;
     }
     case "purgar": // borra antes de plazo los ficheros de una web ya retirada
-      if (!(await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND estado = 'retirada'", sitio))) return "Retírala antes.";
+      if (!(await fila(env.DB, "SELECT 1 AS x FROM sitios WHERE nombre = ? AND estado = 'retirada' AND conservar IS NULL", sitio))) return "Retírala antes. Si hay que conservarla, no se borra.";
       await correr(env.DB, "UPDATE sitios SET version = NULL WHERE nombre = ?", sitio);
       await purgar(env, "sitio = ?", sitio);
       return `Ficheros borrados: ${sitio}`;
+    case "conservar": // una autoridad manda guardarla: no se borra al vencer el plazo ni a mano
+      if (!(await correr(env.DB, "UPDATE sitios SET conservar = 1 WHERE nombre = ? AND estado = 'retirada'", sitio)).meta.changes) return "Retírala antes.";
+      return `Se conserva: ${sitio}`;
     case "bloquear": {
       if (!campo(d, "hechos", 1000) || !campo(d, "base", 500)) return "Escribe los hechos y la base.";
       const r = await correr(env.DB, "UPDATE instalaciones SET revocada = ? WHERE id = ?", ahora, id);
@@ -124,6 +137,7 @@ const orden = (clave, campos, dentro) =>
 const boton = (accion, texto) => `<button name="accion" value="${accion}">${esc(texto)}</button>`;
 // Una retirada es una orden: hechos y base ya vienen escritos y se pueden corregir.
 const porque = (hechos) => `<input name="hechos" value="${esc(hechos)}" aria-label="Hechos" placeholder="Hechos"> <input name="base" value="Condiciones de uso" aria-label="Base" placeholder="Base"> `;
+const esOrden = '<label><input type="checkbox" name="origen" value="orden"> Orden de autoridad</label> ';
 const entrada = (fallo = "", status = 200) => pagina("Panel",
   `${fallo}<form method="post" action="/admin"><p><label>Clave<br><input type="password" name="clave" required autocomplete="current-password"></label></p><button>Entrar</button></form>`, status);
 
@@ -146,14 +160,14 @@ export async function admin(request, env, ctx) {
   const den = await filas(env.DB, `SELECT id, sitio, url, motivo, detalle, nombre, correo, creada ${sinDecidir}
     ORDER BY CASE motivo WHEN 'menores' THEN 0 WHEN 'amenazas' THEN 1 WHEN 'suplantacion' THEN 2 WHEN 'estafa' THEN 2 ELSE 3 END, creada LIMIT 100 OFFSET ?2`, buscada, desde);
   const web = (s) => `<hr><p><strong>${esc(s.nombre)}</strong> · ${esc(s.estado)}</p>${s.estado === "retirada"
-    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")}`)
-    : orden(clave, { sitio: s.nombre, instalacion: s.instalacion ?? "" }, `${porque("")}${boton("retirar", "Retirar")}${s.instalacion ? ` ${boton("bloquear", "Bloquear su instalación")}` : ""}`)}`;
+    ? orden(clave, { sitio: s.nombre }, `${porque("Reclamación aceptada")}${boton("restaurar", "Restaurar")} ${boton("purgar", "Borrar ficheros")} ${boton("conservar", "Conservar (orden de autoridad)")}`)
+    : orden(clave, { sitio: s.nombre, instalacion: s.instalacion ?? "" }, `${porque("")}${esOrden}${boton("retirar", "Retirar")}${s.instalacion ? ` ${boton("bloquear", "Bloquear su instalación")}` : ""}`)}`;
   return pagina("Panel", `${hecho ? `<p><strong>${esc(hecho)}</strong></p>` : ""}
 ${orden(clave, {}, `<p>Corte general: ${corte ? `ACTIVADO ${boton("abrir", "Quitar el corte")}` : `apagado ${boton("cortar", "Parar todas las webs")}`}</p><p>${boton("invitar", "Crear invitación")} ${boton("csv", "Descargar el registro (CSV)")}</p>`)}
 <h2>Buscar una web</h2>${orden(clave, {}, `<input name="buscar" required maxlength="40" value="${esc(buscada)}" aria-label="Nombre de la web" placeholder="Nombre de la web"> <button>Buscar</button>`)}
 ${buscada ? una.map(web).join("") || "<p>No hay ninguna con ese nombre.</p>" : ""}
 <h2>Denuncias sin decidir (${total})</h2>${den.map((x) => `<hr><p><strong>${esc(x.sitio)}</strong> · ${esc(MOTIVOS[x.motivo])} · ${new Date(x.creada).toISOString().slice(0, 16)} · ref. ${x.id}<br>${esc(x.url)}<br>${esc(x.detalle)}<br><small>${esc(x.nombre)} ${esc(x.correo)}</small></p>
-${orden(clave, { sitio: x.sitio, denuncia: x.id }, `${porque(MOTIVOS[x.motivo])}${boton("retirar", "Retirar")} ${boton("descartar", "No retirar")}`)}`).join("")}
+${orden(clave, { sitio: x.sitio, denuncia: x.id }, `${porque(MOTIVOS[x.motivo])}${esOrden}${boton("retirar", "Retirar")} ${boton("descartar", "No retirar")}`)}`).join("")}
 ${total > desde + den.length ? orden(clave, { desde: desde + 100, buscar: buscada }, "<p><button>Siguientes denuncias</button></p>") : ""}
 <h2>Retiradas (${retiradas.length})</h2>${retiradas.map(web).join("")}
 <h2>Últimas webs (${sitios.length})</h2>${sitios.map(web).join("")}`);

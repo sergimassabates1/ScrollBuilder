@@ -45,6 +45,8 @@ requiere_playwright = pytest.mark.skipif(
 class RunnerFalso:
     """Un runner que no ejecuta nada: crea la sesión y el run en el store y recuerda los adjuntos."""
 
+    claude_bin = "/nonexistent/claude"  # las cartas se redactan siempre: que no lance el del equipo
+
     def __init__(self, store: Store) -> None:
         self.store = store
         self.adjuntos: list[list[dict[str, Any]] | None] = []

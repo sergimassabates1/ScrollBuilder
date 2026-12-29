@@ -4,8 +4,8 @@ Las webs estáticas que se publican desde Scroll Builder viven en `<nombre>.<dom
 ninguna cuenta y su código sigue en su equipo: aquí solo llega la web ya hecha. Un Worker, una base D1 (decide
 qué se ve en cada visita) y un almacén R2 (los ficheros), los dos en la UE. No corre código de nadie.
 
-Estado: probado en el simulador de Cloudflare, **sin desplegar**. No se abre a nadie de fuera hasta cumplir lo
-legal (registro por invitación de serie).
+Estado: probado en el simulador de Cloudflare, **sin desplegar**. No se abre a nadie de fuera sin que la app pida la
+aceptación y enseñe los motivos de una retirada, y sin probarlo su titular (registro por invitación de serie).
 
 ## API para la app
 
@@ -14,6 +14,9 @@ La credencial es de una instalación y solo ve y toca sus webs: guárdala como c
 
 | Petición | Qué hace | Respuesta |
 |---|---|---|
+| `GET /v1/condiciones` | Versión vigente y enlaces a condiciones, encargo, privacidad y aviso legal. Sin credencial | `200` |
+| `POST /v1/instalacion/aceptacion` `{version, mayor_de_edad: true}` | Antes de la primera publicación, con las casillas marcadas por la persona | `201` |
+| `GET /v1/sitios/<nombre>/versiones/<version>/zip` | Exportar la web en un ZIP | `200` |
 | `POST /v1/instalaciones` `{invitacion}` | Alta. Una vez | `201 {instalacion, credencial, topes}` |
 | `POST /v1/sitios/<nombre>/versiones` `{ficheros:[{ruta, bytes, sha256}]}` | Abre una versión (la web entera) | `201 {version, subir:[{i, ruta}]}` |
 | `PUT /v1/sitios/<nombre>/versiones/<version>/ficheros/<i>` (bytes) | Sube un fichero. Repetible | `200` |
@@ -32,7 +35,9 @@ La credencial es de una instalación y solo ve y toca sus webs: guárdala como c
 **Retirada** (`estado: "retirada"`): `retirada` = `{referencia, categoria, alcance, origen, hechos, base, fecha,
 reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 
-**Errores** `{error, …}`: `credencial` 401 · `invitacion`, `registro_cerrado`, `retirada`,
+**Antes de publicar** la app enseña las condiciones y el encargo, pide las dos casillas (mayor de 18 y aceptar) y llama a `aceptacion`. `cierre` (fecha) en `GET /v1/instalacion` o en las condiciones hay que enseñárselo a quien publica.
+
+**Errores** `{error, …}`: `credencial` 401 · `condiciones` 403 · `aceptacion` 422 · `sin_textos` 503 · `invitacion`, `registro_cerrado`, `retirada`,
 `instalacion_bloqueada`, `demasiadas_webs`, `demasiados_nombres` 403 · `no_existe` 404 · `nombre_ocupado`, `faltan_ficheros` (con
 `subir`), `sin_version_anterior`, `cambio_a_la_vez` 409 · `grande` 413 · `nombre`, `ruta`, `tipo`, `huella`,
 `tamano`, `sin_ficheros`, `sin_portada`, `demasiados_ficheros`, `fichero_grande`, `web_grande` 422 ·
@@ -53,6 +58,11 @@ reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 - `https://api.<dominio>/admin`: retirar (vale en la siguiente visita), restaurar, bloquear una instalación,
   parar todas las webs, crear invitaciones y bajar el registro de decisiones en CSV.
 - Lo retirado se guarda 6 meses; denuncias y decisiones, 3 años (`src/limpieza.js`).
+- Cada página HTML publicada termina con el enlace «Denunciar esta web» (se añade al servirla; el fichero no
+  cambia). Una web puede taparlo con su CSS: se retira como cualquier otro incumplimiento.
+- `/condiciones` (con el encargo), `/privacidad` y `/aviso-legal`: textos en `src/textos.js`, con los datos del
+  titular de las variables `TITULAR_*`. Borradores sin revisión de abogado.
+- Lo que una autoridad manda conservar no se borra a los 6 meses («Conservar» en el panel).
 - Correo (acuse, decisión y aviso): secreto `RESEND_CLAVE` y variables `REMITENTE` y `AVISOS_A`. Sin ellos no sale.
 
 ## Aislamiento entre webs
@@ -88,6 +98,6 @@ En una cuenta de Cloudflare solo para esto y un dominio que no sea el de la app 
 1. Cuenta, verificación en dos pasos, R2 activado y dominio (Registrar).
 2. DNS: registro `AAAA`, nombre `*`, valor `100::`, con proxy (nube naranja).
 3. Token de API con Workers Scripts, D1, R2 y Workers Routes (editar).
-4. `CLOUDFLARE_API_TOKEN=… ./desplegar.sh <dominio>` (sin probar contra una cuenta real). Contactos de denuncia y
-   remitente, en el mismo entorno: `ABUSO_CORREO`, `REMITENTE`, `AVISOS_A`.
+4. `CLOUDFLARE_API_TOKEN=… ./desplegar.sh <dominio>` (sin probar contra una cuenta real). En el mismo entorno:
+   `TITULAR_NOMBRE`, `TITULAR_NIF`, `TITULAR_DOMICILIO`, `TITULAR_CORREO`, `ABUSO_CORREO`, `REMITENTE` y `AVISOS_A`.
 5. En el panel: Workers → este Worker → Settings → Variables and Secrets → secreto `ADMIN` (24+ al azar).

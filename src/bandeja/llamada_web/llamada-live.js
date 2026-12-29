@@ -39,7 +39,7 @@
   // Cómo se llama quien usa la bandeja en la transcripción: lo dice el núcleo al emitir el token.
   const yo = () => root.SBLLLIVE_PURO.usuario().nombre;
 
-  // «Tengo cascos» se recuerda en el dispositivo: "cascos" o "altavoz"; sin elegir, medio dúplex en el móvil y dúplex en el PC.
+  // «Tengo cascos» se recuerda en el dispositivo: "cascos" o "altavoz"; sin elegir, cada llamada mide si el micro oye el altavoz.
   function leerPref() { const v = leerAjuste("audio"); return v === "cascos" || v === "altavoz" ? v : null; }
 
   // Dónde dejó la persona la ventana flotante (esquina superior izquierda, en px); se recuerda en el dispositivo.
@@ -61,7 +61,7 @@
     // La conversación de la Bandeja desde la que se llama: el servidor le da su contexto a la voz y los encargos van a ella.
     sesion: null, scopeSesion: "",
     // Sin auriculares: el modo de audio, el estado del medio dúplex y si se tira lo que aún llega de la IA tras «Hablar».
-    modelo: "gemini", pref: leerPref(), modoAudio: "duplex", medio: null, descartar: false, generando: false,
+    modelo: "gemini", pref: leerPref(), modoAudio: "medio", eco: null, ecoVisto: null, ecoMedida: null, medio: null, descartar: false, generando: false,
   };
 
   let EV = null; // los eventos del store en la llamada (llamada-live-eventos.js)
@@ -332,7 +332,7 @@
   }
 
   function fijarModoAudio(registrar) {
-    S.modoAudio = P.modoAudio(S.pref);
+    S.modoAudio = P.modoAudio(S.pref, S.ecoVisto);
     S.medio = null; S.eco = null;
     if (registrar) anadirEvento("audio_modo", { texto: P.textoModoAudio(S.modoAudio) });
     pintar();
@@ -342,6 +342,24 @@
     const conCascos = S.modoAudio === "duplex";
     S.pref = conCascos ? "altavoz" : "cascos";
     guardarAjuste("audio", S.pref); // sin almacenamiento: vale para esta llamada
+    fijarModoAudio(true);
+  }
+
+  // Sin preferencia guardada: con los primeros trozos de la IA se sabe si el micro oye el altavoz.
+  function medirEco(rms) {
+    if (S.pref || S.ecoVisto === "limpio" || S.silenciado) return;
+    const d = P.detectarEco(S.ecoMedida, rms, sonandoIA());
+    S.ecoMedida = d.estado;
+    if (!d.veredicto || d.veredicto === S.ecoVisto) return;
+    S.ecoVisto = d.veredicto;
+    fijarModoAudio(true);
+  }
+
+  // Al poner o quitar los cascos a mitad de llamada se vuelve a medir.
+  function alCambiarAparatos() {
+    S.ecoMedida = null;
+    if (S.pref || !S.ecoVisto) return;
+    S.ecoVisto = null;
     fijarModoAudio(true);
   }
 
@@ -679,6 +697,7 @@
       if (S.directo && Date.now() - S.permisoAt > PERMISO_CADA_MS) revisarPermiso(S.gen).catch((e) => console.error("llamada live: permiso", e));
       const rms = P.rmsPcm16(ev.data);
       if (EV && !S.silenciado) EV.notaMicro(rms);
+      medirEco(rms);
       let r;
       if (S.modoAudio === "medio") { r = P.puertaMedioDuplex(S.medio, sonandoIA(), Date.now()); S.medio = r.estado; }
       else {
@@ -696,6 +715,7 @@
     S.sil.gain.value = 0;
     S.worklet.connect(S.sil);
     S.sil.connect(S.ctx.destination);
+    if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", alCambiarAparatos);
     return true;
   }
 
@@ -740,6 +760,7 @@
   }
 
   function cerrarMicro() {
+    if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) navigator.mediaDevices.removeEventListener("devicechange", alCambiarAparatos);
     pararGrabacion().catch(() => null);
     if (S.worklet) { S.worklet.port.onmessage = null; try { S.worklet.disconnect(); } catch (_) { /* nada */ } S.worklet = null; }
     if (S.sil) { try { S.sil.disconnect(); } catch (_) { /* nada */ } S.sil = null; }
@@ -783,6 +804,7 @@
   // --- el sí, durante la llamada --------------------------------------------------------------
   // Qwen y OpenRouter pasan por el PC, que corta él. Gemini va directo de esta página a Google: la
   // página pregunta cada segundo si el sí y la clave siguen, y sin una respuesta reciente no envía.
+  const CONSULTA_ESPERA_MS = 6000;
   const PERMISO_CADA_MS = 1000;
   const PERMISO_ESPERA_MS = 2000;
   const PERMISO_CADUCA_MS = 4000;
@@ -1017,6 +1039,7 @@
       mandar,
       hablandoIA,
       turnoAbierto: () => S.turnoPendiente != null,
+      ocupada: () => S.generando,
       registrar: (tipo, datos) => anadirEvento(tipo, datos),
     });
     EV.iniciar();
@@ -1041,7 +1064,7 @@
       if (nombre === "encargar") resultado = await encargar(args);
       else if (nombre === "cambiar_vista") resultado = await cambiarVistaConResumen(args);
       else if (nombre === "anotar_mejora") resultado = anotarMejora(args);
-      else if (nombre === "consultar") resultado = await consultar(args);
+      else if (nombre === "consultar") resultado = await sinCallarse(consultar(args), gen);
       else if (HERR.tiene(nombre)) resultado = await HERR.atender(nombre, args);
       else resultado = `No conozco la herramienta ${nombre}.`;
     } catch (e) {
@@ -1050,6 +1073,20 @@
     if (gen !== S.gen || S.ws !== ws) return;
     const enviada = mandar(P.toolResponse(id, nombre, resultado));
     anadirEvento("herramienta", { nombre, args, resultado, ms: Date.now() - t0, enviada });
+  }
+
+  // Una lectura lenta no puede dejar la voz muda (llegaron a tardar 56 s): a los CONSULTA_ESPERA_MS se contesta
+  // que se está mirando, y lo leído llega después como aviso. Solo para herramientas que no cambian nada.
+  function sinCallarse(lectura, gen) {
+    return new Promise((ok, mal) => {
+      let tarde = false;
+      const t0 = Date.now();
+      const tm = setTimeout(() => { tarde = true; ok("Está tardando. Dile en una frase corta que lo estás mirando; el resultado te llegará en un aviso."); }, CONSULTA_ESPERA_MS);
+      // Lo leído no interrumpe: va en la siguiente pausa, y espera si se está reconectando.
+      const llega = (texto) => { if (gen === S.gen && EV) EV.contar(texto, Date.now() - t0); };
+      lectura.then((r) => { clearTimeout(tm); if (tarde) llega(r); else ok(r); },
+        (e) => { clearTimeout(tm); if (tarde) llega(`Error: ${(e && e.message) || e}`); else mal(e); });
+    });
   }
 
   function anotarMejora(args) {
@@ -1120,7 +1157,7 @@
     const r = cambiarVista(args);
     if (P.vistaDestino(String(args.vista || "")) !== "directo" || !/^(Vista cambiada|View changed)/.test(r)) return r;
     try {
-      const resumen = await consultar({ que: "en_marcha" });
+      const resumen = await sinCallarse(consultar({ que: "en_marcha" }), S.gen);
       return resumen ? `${r} ${resumen}` : r;
     } catch (_) { return r; }
   }
@@ -1174,12 +1211,12 @@
       directo: false, huella: "", permisoAt: 0, permisoPidiendo: 0,
       reintentado: false, avisarReconexion: false, nota: null, cerrando: false, llamada: null, eventos: [],
       enviandoEventos: false, envio: null, transAcum: null, turnoPendiente: null, turnoFin: null,
-      modoRegistrado: false, descartar: false, generando: false, medio: null, eco: null,
+      modoRegistrado: false, descartar: false, generando: false, medio: null, eco: null, ecoVisto: null, ecoMedida: null,
       usoAcum: {}, usoUltimo: {}, usoTotal: 0, pendiente: false, silenciado: false, verTexto: false, guardada: false,
       modo: "flotante", minimizada: false, fin: 0, firmaTarjeta: "",
       sesion: opciones && typeof opciones.sesion === "string" && opciones.sesion ? opciones.sesion : null,
       scopeSesion: opciones && typeof opciones.scope === "string" ? opciones.scope : "",
-      modoAudio: P.modoAudio(S.pref), // el interruptor ya enseña el modo bueno mientras conecta
+      modoAudio: P.modoAudio(S.pref, null), // el interruptor ya enseña el modo bueno mientras conecta
       modelo: leerModelo(),
     });
     let tok;

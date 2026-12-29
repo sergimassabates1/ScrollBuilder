@@ -68,6 +68,7 @@ from bandeja import (
     solo_carpeta,
     telemetria,
     titulos,
+    versiones,
 )
 from bandeja.acumulado import contiene, restaurado
 from bandeja.acumulado import restar as _restar
@@ -186,6 +187,18 @@ REGLA_RAMA = (
     "cambies de rama ni dejes cambios en la carpeta principal, que comparten todas las sesiones. "
     "Los plugins de Scroll Builder aparte: `bandeja plugin nuevo`, sin git."
 )
+# Sin remoto no hay `origin/main` del que partir; y sin git, ni ramas.
+REGLA_SIN_REMOTO = (
+    "Este proyecto no tiene remoto: antes de editar, `git worktree add ../_worktrees/<rama> "
+    "-b <rama> HEAD` desde la raíz del repo y trabaja dentro; al acabar, di que el cambio está "
+    "en esa rama. No intentes `fetch`, subir ni abrir un PR. No cambies de rama ni dejes cambios "
+    "en la carpeta principal, que comparten todas las sesiones."
+)
+REGLA_SIN_GIT = (
+    "Esta carpeta no usa git y quien la usa quizá no programa: trabaja directamente en ella, sin "
+    "`git init`, ramas ni worktrees. La app guarda sola una versión antes y después de cada turno; "
+    "si piden volver atrás, `bandeja versiones volver ayer` (o `hoy`; `bandeja versiones lista`)."
+)
 # En su lugar, en la carpeta de los plugins propios (`proyectos.carpeta_plugins`): no es un repo
 # y quien la usa quizá no programa.
 REGLA_CARPETA_PLUGINS = (
@@ -204,7 +217,7 @@ REGLA_ENTREGA = (
     "primera línea de tu respuesta dice que aún no está en producción y qué falta."
 )
 # La sandbox de Codex no deja escribir en `.git` ni salir a la red (`codex_adapter`).
-REGLA_SIN_GIT = (
+REGLA_CODEX_SIN_GIT = (
     "Aquí no puedes escribir en git ni usar la red: deja los cambios en la carpeta, sin commit. Si "
     "has cambiado código, la primera línea de tu respuesta dice que aún no está en producción y "
     "que falta subirlo (rama, PR, revisión, fusión y despliegue, lo que pida el proyecto)."
@@ -307,7 +320,10 @@ def reglas_codigo(repo: Path) -> tuple[str, ...]:
     """Cómo se trabaja y se entrega el código en esa carpeta, con cualquier motor que use git."""
     if proyectos.es_carpeta_plugins(repo):
         return (REGLA_CARPETA_PLUGINS,)
-    return (REGLA_RAMA, REGLA_ENTREGA)
+    # Sin git o sin remoto, su regla ya dice cómo se acaba: no hay nada que subir ni desplegar
+    sin = {"sin-git": REGLA_SIN_GIT, "sin-remoto": REGLA_SIN_REMOTO}
+    regla = sin.get(versiones.sin_remoto(repo) or "")
+    return (regla,) if regla else (REGLA_RAMA, REGLA_ENTREGA)
 
 
 def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str, str]:
@@ -324,7 +340,7 @@ def reglas_otros_motores(repo: Path | None, comunes: Sequence[str]) -> dict[str,
         plugins = proyectos.es_carpeta_plugins(repo)
         codigo = {
             "opencode": reglas_codigo(repo),
-            "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_SIN_GIT,),
+            "codex": (REGLA_CARPETA_PLUGINS,) if plugins else (REGLA_CODEX_SIN_GIT,),
         }
     textos = {motor: [*de, *suyas] for motor, de in codigo.items()}
     return {m: "\n\n".join([*x, REGLA_IDIOMA_DEL_USUARIO]) for m, x in textos.items() if x}
@@ -2150,6 +2166,7 @@ class Runner:
         # Un run readoptado ya está vivo (lo lanzó antes del reinicio): no espera plaza.
         if rid in self._readopcion:
             await self._ejecutar(session_id, rid, prompt)
+            await self._foto(session_id, "turno")
             return
         await self._esperar_motor(session_id, rid)  # antes de la plaza: quien espera no la ocupa
         # Sin plaza libre, el run sigue en `queued` (y lo dice) hasta que salga
@@ -2160,11 +2177,21 @@ class Runner:
                 doc = self._actualizar("runs", rid, {"status": "stopped", "endedAt": ahora_iso()})
                 self._publicar(session_id, {"type": "done", "run": doc})
             else:
+                # Antes, para tener a dónde volver; después, lo que haya cambiado el turno.
+                await self._foto(session_id, "antes")
                 await self._ejecutar(session_id, rid, prompt)
+                await self._foto(session_id, "turno")
         finally:
             if tiene_plaza:
                 self._plazas_en_uso -= 1
                 self._plazas.release()
+
+    async def _foto(self, session_id: str, tipo: str) -> None:
+        """La versión automática del proyecto de la conversación (`versiones`)."""
+        sesion = self.store.get("sessions", session_id)
+        scope = str(sesion["data"].get("scope") or "") if sesion else ""
+        if scope:
+            await asyncio.to_thread(versiones.foto_de_turno, self.cfg, scope, tipo)
 
     def _fallo_del_run(self, session_id: str, rid: str, exc: Exception) -> None:
         """El run falló por un error del núcleo: pasa a `failed` con el motivo visible en el chat,

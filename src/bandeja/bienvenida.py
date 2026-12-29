@@ -636,6 +636,7 @@ class Bienvenida:
             return  # entre tanto apareció el suyo
         await asyncio.to_thread(self._guardar_logo, scope, logo)
         self._mutar(scope, lambda d: _poner_logo(d, self._url_logo(scope, logo), True))
+        await asyncio.to_thread(self._entregar_logo, scope)
 
     async def otro_logo(self, scope: str) -> dict[str, Any]:
         """«Otro logo»: solo si el que hay lo dibujó Claude o no hay ninguno."""
@@ -708,13 +709,9 @@ class Bienvenida:
             pieza["tipo"] == "marca" and accion == "aceptar" and pieza["estado"] != "aceptada"
         )
         if nueva_marca and await asyncio.to_thread(self._entregar_marca, scope, nueva["marca"]):
-
-            def entregada(d: dict[str, Any]) -> None:  # el logo pudo llegar mientras se entregaba
-                for p in d["piezas"]:
-                    if p["id"] == pid:
-                        p["entregada"] = PLUGIN_MARCA
-
-            self._mutar(scope, entregada)
+            self._apuntar_entregada(scope)
+            # El logo pudo llegar mientras se entregaba la marca, ya sin él.
+            await asyncio.to_thread(self._entregar_logo, scope)
         doc = self.store.get(COLECCION, scope)
         assert doc is not None
         return self._publico(doc)
@@ -786,16 +783,8 @@ class Bienvenida:
                 "colores": [{"nombre": c, "hex": c, "uso": ""} for c in marca["colores"]],
                 "tipografias": [{"nombre": f, "uso": ""} for f in marca["fuentes"]],
             }
-            logo = self.logo(scope) if marca.get("logo") else None
-            # El plugin no admite SVG ni ICO como medio, y al `.jpeg` lo llama `.jpg`.
-            if logo and logo.suffix in (".png", ".jpg", ".jpeg", ".webp"):
-                with tempfile.TemporaryDirectory() as tmp:
-                    copia = Path(tmp) / f"{para}-logo{logo.suffix.replace('jpeg', 'jpg')}"
-                    copia.write_bytes(logo.read_bytes())
-                    ficha["logo"] = caja.poner_medio(PLUGIN_MARCA, copia)
-                    ficha["logos"] = [
-                        {"nombre": marca["nombre"], "medio": ficha["logo"], "fondo": "#ffffff"}
-                    ]
+            if medio := self._medio_logo(caja, scope, marca, para):
+                ficha.update(_con_logo(marca["nombre"], medio))
             caja.entregar(PLUGIN_MARCA, json.dumps({"para": para, "marca": ficha}).encode())
         except (plugins.ErrorPlugin, OSError):
             if avisar:  # quien llama lo apunta como pendiente y lo reintenta
@@ -803,6 +792,77 @@ class Bienvenida:
             log.warning("la marca no llegó a %s", PLUGIN_MARCA, exc_info=True)
             return False
         return True
+
+    def _apuntar_entregada(self, scope: str) -> None:
+        def entregada(d: dict[str, Any]) -> None:  # el logo pudo llegar mientras se entregaba
+            for p in d["piezas"]:
+                if p["tipo"] == "marca":
+                    p["entregada"] = PLUGIN_MARCA
+
+        self._mutar(scope, entregada)
+
+    def _medio_logo(
+        self, caja: plugins.Plugins, scope: str, marca: dict[str, Any], para: str
+    ) -> str | None:
+        """Deja el logo entre los ficheros del plugin y devuelve su nombre, si lo admite."""
+        logo = self.logo(scope) if marca.get("logo") else None
+        # ICO no se admite, y de SVG solo el que se ha dibujado aquí, ya limpio: el del proyecto
+        # puede llevar cualquier cosa. Al `.jpeg` el plugin lo llama `.jpg`.
+        validos = (".png", ".jpg", ".jpeg", ".webp")
+        if not logo or logo.suffix not in (*validos, *([".svg"] if marca.get("dibujado") else [])):
+            return None
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                copia = Path(tmp) / f"{para}-logo{logo.suffix.replace('jpeg', 'jpg')}"
+                copia.write_bytes(logo.read_bytes())
+                return caja.poner_medio(PLUGIN_MARCA, copia)
+        except (plugins.ErrorPlugin, OSError):  # sin logo, la marca llega igual
+            log.warning("el logo no llegó a %s", PLUGIN_MARCA, exc_info=True)
+            return None
+
+    def _entregar_logo(self, scope: str) -> None:
+        """El logo que Claude acaba después de aceptar la marca. Si la de allí ya tiene otro, o la
+        persona la ha quitado, no se toca; si es uno que se dejó aquí, se cambia el fichero."""
+        doc = self.store.get(COLECCION, scope)
+        piezas = doc["data"].get("piezas", []) if doc else []
+        pieza = next((p for p in piezas if p["tipo"] == "marca"), None)
+        if pieza is None or pieza.get("entregada") != PLUGIN_MARCA:
+            return
+        marca = pieza["marca"]
+        para = _slug(marca["nombre"])
+        caja = plugins.Plugins(self.cfg.data_dir)
+        try:
+            datos = caja.datos(PLUGIN_MARCA)
+            guardado = datos.get("guardado") or {}
+            visto = str(guardado.get("visto") or "")
+            alli = [
+                m
+                for m in guardado.get("marcas") or []
+                if isinstance(m, dict) and m.get("id") == para
+            ]
+            # De la más vieja a la más nueva, como las suma la pantalla.
+            sin_ver = [
+                e.get("datos") or {}
+                for e in reversed(datos.get("entregas") or [])
+                if str(e.get("cuando")) > visto
+            ]
+            fichas = [m.get("marca") or {} for m in alli]
+            fichas += [e.get("marca") or {} for e in sin_ver if e.get("para") == para]
+            if not fichas:
+                return
+            puesto = next((f["logo"] for f in reversed(fichas) if f.get("logo")), None)
+            if puesto and not str(puesto).startswith(f"{para}-logo."):
+                return
+            medio = self._medio_logo(caja, scope, marca, para)
+            if medio and medio != puesto and not any(f.get("logos") for f in fichas):
+                ficha = _con_logo(marca["nombre"], medio)
+                caja.entregar(PLUGIN_MARCA, json.dumps({"para": para, "marca": ficha}).encode())
+        except (plugins.ErrorPlugin, OSError):
+            log.warning("el logo no llegó a %s", PLUGIN_MARCA, exc_info=True)
+
+
+def _con_logo(nombre: str, medio: str) -> dict[str, Any]:
+    return {"logo": medio, "logos": [{"nombre": nombre, "medio": medio, "fondo": "#ffffff"}]}
 
 
 def url_logo_aceptado(store: Store, cfg: Config, sid: str) -> str | None:

@@ -1,6 +1,7 @@
 // Crear un proyecto hablando: la pregunta, lo que sale de lo contado, corregir, recargar, fallos y «Crear proyecto».
 // Uso: node proyecto_nuevo_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
@@ -28,7 +29,8 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const enviar = async (texto) => { await p.fill(".pn-texto", texto); await p.click(".pn-enviar"); };
   const boton = (sel, t) => p.locator(sel, { hasText: t });
 
-  await p.addInitScript(() => localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'));
+  // Solo en la página: el marco aislado de la web no tiene almacenamiento.
+  await p.addInitScript(() => { if (window === top) localStorage.setItem("sb.bienvenida", '{"fin":"saltada"}'); });
   await p.goto(base);
   await p.fill('input[name="usuario"]', "ana");
   await p.fill('input[name="password"]', "una-contraseña-larga");
@@ -103,8 +105,11 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await enviar("Faro, un boletín");
     await p.waitForSelector(".pn-nombre");
     await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    // Tampoco llegan las consultas: si no, la app se recupera sola antes de verse el aviso.
+    await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click('[data-f="sin-logo"]');
     await p.waitForSelector(".pn-error");
+    await quitar(p, "**/api/proyecto-nuevo");
     out.dicho = await p.locator(".pn-error").innerText();
     if (modo === "perdida") await p.click('[data-f="sin-logo"]'); else await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });

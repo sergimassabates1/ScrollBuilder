@@ -12,7 +12,7 @@
   const ID = /^[0-9a-f]{32}$/;
   const web = (u) => /^https?:\/\/[^\s]+$/i.test(String(u || ""));
   // `src`: lo que no está en el almacén de visuales (un adjunto del chat, o su vista previa mientras sube).
-  const SRC = /^(blob:|\/api\/adjuntos\/)/;
+  const SRC = /^(blob:|\/api\/adjuntos\/|\/api\/proyecto-nuevo\/web)/;
   const ruta = (v, vista) => (SRC.test(String(v.src || "")) ? v.src : !ID.test(String(v.id || "")) ? null : vista ? `/api/visuales/${v.id}/vista` : `/api/visuales/${v.id}`);
   // Lo que se puede pintar: un fichero del almacén o un enlace web.
   const valido = (v) => !!v && (v.clase === "url" ? web(v.url) : !!ETIQUETA[v.clase] && !!ruta(v));
@@ -140,7 +140,8 @@
     // Que el HTML navegue su marco a otra web (una página falsa de «vuelve a entrar») lo corta el
     // `frame-src 'self'` de la CSP de la bandeja (app.py), no este iframe.
     if (v.clase === "html") {
-      const f = h("iframe", { src, sandbox: "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
+      // `aislada`: la página web de una marca, sin scripts siquiera.
+      const f = h("iframe", { src, sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
       if (!grande) ajustarAltura(f);
       return f;
     }
@@ -733,7 +734,7 @@
       if (!el.classList.contains("limpio") || fijos() || v.opcion) mostrar(); // si estaban escondidos, pasar de imagen no los trae, salvo para decir qué opción es
       poner(pista, diapo(0), varios ? diapo(1) : null, varios ? diapo(-1) : null);
       mando.reiniciar();
-      poner(aparteSlot, aparte(v, "Abrir aparte"));
+      poner(aparteSlot, v.aislada ? null : aparte(v, "Abrir aparte"));
       poner(comentarSlot, o.comentar ? h("button", { class: "btn sm", type: "button", onclick: () => { cerrar(false); o.comentar(v.titulo || ""); } }, "Comentar") : null);
       // La valoración vive aquí, donde el usuario ya ha mirado lo que puntúa, y no en la miniatura.
       poner(val);
@@ -748,7 +749,7 @@
         const fallo = vv.lineas.querySelector(".val-fallo");
         if (fallo) new MutationObserver(() => { if (!fallo.hidden && fallo.isConnected) abrirInfo(); }).observe(fallo, { attributes: true, attributeFilter: ["hidden"] });
       }
-      mas.hidden = v.clase === "imagen" && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
+      mas.hidden = (v.clase === "imagen" || v.aislada) && !v.nota && !v.origen && !o.comentar && !vv; // una foto sola: nada más que la ✕
     }
     pintar();
     document.body.append(el);

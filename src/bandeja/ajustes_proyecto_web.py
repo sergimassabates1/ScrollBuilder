@@ -29,6 +29,7 @@ import subprocess
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -38,7 +39,7 @@ from bandeja import bienvenida, git_proyectos, i18n, proyecto_nuevo
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.config import Config
 from bandeja.extensiones import AjustesProyecto, Nucleo
-from bandeja.proyecto_nuevo import marca
+from bandeja.proyecto_nuevo import marca, web_marca
 from bandeja.store import Doc
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -168,9 +169,12 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
         )
     del_repo, recortado = _design_md(nucleo.cfg, sid)
     sin_salir = marca.sin_salir(nucleo.store, sid)
+    web, sc = x.get("web"), nucleo.cfg.scopes.get(sid)
+    hay_web = sc and isinstance(web, dict) and web_marca.leer(sc.repo, web.get("ruta"))
     return {
         "texto": str(x.get("texto") or ""),
         "logo": bienvenida.url_logo_aceptado(nucleo.store, nucleo.cfg, sid),
+        "web": f"/api/proyecto-nuevo/web/{quote(sid)}" if hay_web else None,
         "sinSalir": sin_salir[0] if sin_salir else None,
         "sinSalirMotivo": sin_salir[1] if sin_salir else None,
         "imagenes": imagenes,
