@@ -221,6 +221,30 @@ def test_no_toca_lo_que_corre(mundo: Mundo, porque: str, monkeypatch: pytest.Mon
     assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
 
 
+def test_un_no_dado_durante_la_pasada_la_para(
+    mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def decir_que_no(*a: Any) -> None:
+        act.guardar_estado(consentimiento="no")
+
+    monkeypatch.setattr(actualizador, "probar", decir_que_no)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+
+
+def test_repetir_init_tras_actualizarse_no_se_sale_del_lanzador() -> None:
+    config = Path("/x/config.toml")
+    de_siempre = instalar.texto_unidad(config, "/usr/bin")
+    assert str(act.lanzador()) not in de_siempre
+    act.lanzador().parent.mkdir(parents=True)
+    act.lanzador().write_text("#!/bin/sh\n")
+    act.guardar_estado(orden_original=["/x/bandeja", "serve"])
+    unidad = instalar.texto_unidad(config, "/usr/bin")
+    assert f"ExecStart={act.lanzador()} --config /x/config.toml serve\n" in unidad
+    act.guardar_estado(orden_original=None)  # soltado: el instalador escribe el suyo
+    assert instalar.texto_unidad(config, "/usr/bin") == de_siempre
+
+
 def test_una_pasada_cortada_a_medias_se_termina(mundo: Mundo) -> None:
     act.apuntar(act.dir_versiones() / "actual", mundo.nueva)
     en_curso = {"id": SHA, "desde": str(mundo.vieja), "hacia": str(mundo.nueva), "commit": SHA}

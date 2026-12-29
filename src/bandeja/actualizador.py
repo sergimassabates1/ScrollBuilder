@@ -493,6 +493,9 @@ def _actualizar(
         return _t("{0} no pasa la prueba", c.id)
     if (salud(puerto) or {}).get("ocupada"):
         return _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
+    # Bajar y probar tarda minutos: un «No» dado entretanto manda.
+    if act.leer_estado().get("consentimiento") != "si":
+        return _t("sin permiso: no sale nada")
     if not cambiar(nueva, c.id, commit, cfg, puerto):
         return _t("{0} falló: vuelta a la anterior", c.id)
     podar()
