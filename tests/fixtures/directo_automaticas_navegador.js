@@ -114,7 +114,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.mouse.up();
   await puesto([9, 0, null]);
   await quieta();
-  await p.unroute("**/api/concurrencia");
+  await quitar(p, "**/api/concurrencia");
   // Con el máximo pegado, se coge el mínimo; y con los dos juntos decide hacia dónde se tira
   await poner({ min: 2, media: 2, max: 3 });
   await p.evaluate(() => SBN_CONC.recargar());
@@ -131,7 +131,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await mini.focus();
   await p.keyboard.press("Home");
   await puesto([2, 0, null]);
-  await p.unroute("**/api/concurrencia");
+  await quitar(p, "**/api/concurrencia");
   await quieta();
   await p.locator('[data-asa="techo"]').focus();
   await p.keyboard.press("End");

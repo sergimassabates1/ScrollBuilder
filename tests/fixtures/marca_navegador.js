@@ -2,6 +2,7 @@
 // mientras dibuja con la respuesta perdida.
 // Uso: node marca_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma> <modo>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
@@ -81,7 +82,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click(".pn-crear");
     await p.waitForSelector(".pn-error");
-    await p.unroute("**/api/proyecto-nuevo");
+    await quitar(p, "**/api/proyecto-nuevo");
     await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });
     await p.locator('.c-empresas .chip[aria-pressed="true"]', { hasText: "Taller Norte" }).waitFor().catch(() => null);
