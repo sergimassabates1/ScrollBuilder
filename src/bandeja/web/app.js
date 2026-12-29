@@ -1092,7 +1092,7 @@
     }
     await api("/api/push/suscribir", { metodo: "POST", cuerpo: sub.toJSON() });
     S.push = true;
-    if (probar) await api("/api/push/probar", { metodo: "POST" });
+    if (probar) await api("/api/push/probar", { metodo: "POST" }).catch(() => null); // ya está suscrito: sin la prueba, siguen encendidos
   }
   // `mazo`: la clave de la tarjeta que abre el aviso en la Bandeja alternativa, o "" si eran varias.
   // `vista`: el id de una vista de extensión (su `alAbrir("aviso")` corre antes de abrirla).

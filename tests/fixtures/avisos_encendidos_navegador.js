@@ -3,6 +3,7 @@
 // El permiso y el servicio de push del navegador son simulados: en un Chromium sin ventana no existen.
 const [, , PW, URL, OUT] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas.js");
 const res = { errores: [] };
 
 (async () => {
@@ -74,7 +75,8 @@ const res = { errores: [] };
     await p.locator("body").click({ position: { x: 5, y: 5 } });
     await ajustes();
     res.falla = [await puesto(), await p.locator(".aj-avisos small").textContent()];
-    await p.unroute("**/api/push/suscribir");
+    await quitar(p, "**/api/push/suscribir");
+    await p.route("**/api/push/probar", (r) => r.fulfill({ status: 500, json: {} })); // sin la prueba, encendidos igual
     await sw.click();
     await p.waitForTimeout(300);
     res.reintento = await puesto();
