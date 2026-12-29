@@ -2505,14 +2505,8 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .au-opcion{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0;font-size:var(--letra-2)}
 .au-opcion>span{min-width:120px}
 .au-opcion .seg button{min-width:52px;min-height:44px;justify-content:center;font-size:var(--letra-2)}
-.au-topes{display:grid;gap:6px;margin:8px 0}
-.au-topes .au-nota{margin:0}
-.au-tope-tarea{display:grid;gap:6px;margin:8px 0}
-.au-tope-tarea .au-nota{margin:0}
 /* Un fallo al guardar se ve se esté donde se esté de la sección */
 .au-aviso:not(:empty){position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:40;max-width:520px;margin:0 auto;background:var(--panel);border:1px solid #b3261e;border-radius:var(--radio-control);padding:0 12px;cursor:pointer}
-.au-campo{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:var(--letra-2)}
-.au-num{width:110px;flex:none;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);font:inherit;font-size:var(--letra-2)}
 .au-estado{display:flex;flex-direction:column;margin:12px 0 0;font-size:var(--letra-2);color:var(--muted)}
 .au-nota{margin:-4px 0 8px;font-size:var(--letra-1);color:var(--muted)}
 .au-vacio{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:var(--letra-2);color:var(--muted)}
