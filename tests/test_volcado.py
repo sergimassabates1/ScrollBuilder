@@ -84,11 +84,17 @@ def test_volcar_no_guarda_los_pasos_de_los_runs(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     importar(store, FIX)
     pasos = [{"type": "tool", "name": "Bash", "input": "cat .env", "output": "TOKEN=secreto"}]
-    store.set("runs", "r1", {"session": "s1", "status": "done", "steps": pasos}, None)
+    ensenado = {"at": "2026-11-30T10:00:00Z", "pasos": [{"visual": {"titulo": "secreto"}}]}
+    store.set(
+        "runs",
+        "r1",
+        {"session": "s1", "status": "done", "steps": pasos, "ensenado": ensenado},
+        None,
+    )
     out = tmp_path / "d"
     volcar(store, out)
     texto = (out / "runs" / "r1.json").read_text(encoding="utf-8")
-    assert "steps" not in json.loads(texto)
+    assert "steps" not in json.loads(texto) and "ensenado" not in json.loads(texto)
     assert "secreto" not in texto
     assert json.loads(texto)["status"] == "done"
     assert store.get("runs", "r1")["data"]["steps"] == pasos  # type: ignore[index]
