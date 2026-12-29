@@ -15,11 +15,13 @@ function crearOferta(){
   const boton=(texto,simple,clase)=>h("button",{type:"button",class:clase,onclick:()=>window.SBT.ponerBarra(simple)},texto);
   const destinos=window.SBT.destinos(), conChat=destinos.includes(/*id*/"Chat");
   const sitios=destinos.map(n=>h("span",{},n)).concat(h("span",{},"Más"));
-  if(movil) sitios.splice(Math.ceil(sitios.length/2),0,h("i",{}));
+  const dibujo=h("i",{}); dibujo.innerHTML=window.SBNAV.MIC_ICONO; /* el mismo icono que el botón */
+  if(movil) sitios.splice(Math.ceil(sitios.length/2),0,dibujo);
   const el=h("article",{class:"sb-oferta"},h("h2",{},"Hay una barra más sencilla"),
     h("p",{},movil?(conChat?"Lo de cada día a mano y un micrófono para pedir. Lo técnico pasa a «Más»: no se pierde nada.":"Lo de cada día a mano y un micrófono para pedir. Chat y lo técnico pasan a «Más»: no se pierde nada."):"Lo de cada día a mano y con su nombre. Chat se queda y lo técnico pasa a «Más»: no se pierde nada."),
     h("div",{class:"sb-oferta-barra","aria-hidden":"true"},...sitios),
-    h("div",{class:"sb-oferta-b"},boton("Probar",true,"btn pri"),boton("Seguir como ahora",false,"btn")));
+    h("div",{class:"sb-oferta-b"},/* «Probar» ya se traduce como «Test» (conexiones, voz): aquí no se prueba si algo va, se prueba la barra. */
+      boton(raiz.lang==="en"?"Try it":"Probar",true,"btn pri"),boton("Seguir como ahora",false,"btn")));
   el.dataset.de=firma();
   return el;
 }
@@ -35,7 +37,7 @@ new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:
 
 /* ---------- El micrófono ---------- */
 let hoja=null, linea=null, campo, voz, quien, chips, fallo, dice, abrirConv;
-let proyecto=null, enviando=false, reloj=0, seguida=null;
+let proyecto=null, enviando=false, reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false;
 const K="sb-micro";
 const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
 const guardar=x=>{try{localStorage.setItem(K,JSON.stringify(x));}catch(e){}};
@@ -69,6 +71,9 @@ function crear(){
   abrirConv=h("button",{type:"button",class:"btn sm",onclick:()=>window.BandejaExt.abrirSesion(seguida)},"Conversación ›");
   linea=h("div",{class:"mic-linea"},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
   document.body.append(hoja,linea);
+  campo.addEventListener("input",e=>{ if(e.isTrusted) tecleado=true; });
+  /* El contenido deja hueco a la línea con su alto de verdad. Escondida (hoja abierta, teclado) mide 0: no cuenta. */
+  if(typeof ResizeObserver==="function") new ResizeObserver(()=>{ const alto=linea.offsetHeight; if(alto) raiz.style.setProperty("--mic-l",alto+"px"); }).observe(linea);
 }
 const abierta=()=>raiz.classList.contains("mic-abierto");
 const boton=()=>document.querySelector(".bb-mic");
@@ -101,17 +106,18 @@ function abrir(){
   if(!campo.value.trim()||proyecto===null) proyecto=loQueSeVe(); /* con algo ya dictado, no se cambia de proyecto solo */
   pintarProyectos(); fallo.hidden=true;
   raiz.classList.add("mic-abierto"); rotular();
+  abiertaEn=Date.now(); tecleado=false;
   quien.focus({preventScroll:true});
   voz.empezar();
   clearInterval(vigia); vigia=setInterval(vigilar,200);
 }
 function cerrar(){ const tenia=ocultar(), b=boton(); if(tenia&&b) b.focus({preventScroll:true}); }
 function decir(texto,e){
+  turno++;
   clearTimeout(texto===null?reloj:0);
   raiz.classList.toggle("mic-con-linea",!!texto);
   if(!texto){seguida=null;return;}
   dice.textContent=texto; linea.dataset.e=e||""; abrirConv.hidden=!seguida;
-  requestAnimationFrame(()=>raiz.style.setProperty("--mic-l",linea.offsetHeight+"px"));
 }
 async function mirar(sesion){
   clearTimeout(reloj);
@@ -131,6 +137,23 @@ async function mirar(sesion){
   }catch(e){}
   if(sigue&&seguida===sesion) reloj=setTimeout(()=>mirar(sesion),3000);
 }
+function enviado(a,sesion){
+  seguida=sesion;
+  decir(`Enviado a ${nombreDe(a)}. Claude está en ello…`,"va");
+  reloj=setTimeout(()=>mirar(sesion),1500);
+}
+/* Lo que se quedó guardado: cuando sale (o se rechaza, o se descarta), la línea deja de decir que espera. Si mientras
+   tanto ya dice otra cosa o la persona la quitó, no se toca. */
+async function alSalir(cid,a,anterior){
+  const mio=turno;
+  const res=await window.BandejaExt.esperarEnvios([cid]);
+  const sesion=anterior||(res.resp&&res.resp.session&&res.resp.session.id)||null;
+  if(res.ok&&sesion){const m=leer(); guardar({ultimo:a,sesiones:{...m.sesiones,[a]:sesion}});}
+  if(turno!==mio) return;
+  if(res.ok&&sesion) enviado(a,sesion);
+  else if(res.error) decir("No se ha enviado. Está en «Pendiente de enviar».","mal");
+  else decir(null);
+}
 async function enviar(){
   if(enviando) return;
   if(!campo.value.trim()&&!voz.activo()){cerrar();return;} /* segundo toque sin nada: también anula el micro pedido */
@@ -143,7 +166,8 @@ async function enviar(){
     const texto=campo.value.trim();
     if(!texto){cerrar();return;}
     /* Por la cola del móvil (`cid`): si la respuesta se pierde, se reintenta sin mandarlo dos veces. `null`: queda guardado. */
-    const mandar=(ruta,cuerpo)=>SBN.apiSeguro(ruta,{cuerpo,etiqueta:"Mensaje",texto});
+    let cid=null;
+    const mandar=(ruta,cuerpo)=>SBN.apiSeguro(ruta,{cuerpo,etiqueta:"Mensaje",texto,alGuardar:id=>{cid=id;}});
     let sesion=sesionDe(a), r=null;
     if(sesion){
       try{r=await mandar(`/api/sesiones/${encodeURIComponent(sesion)}/mensajes`,{texto});}
@@ -156,15 +180,15 @@ async function enviar(){
     campo.value=ahora===texto?"":ahora.startsWith(texto)?ahora.slice(texto.length).trim():campo.value;
     if(!campo.value&&!voz.vivo()) cerrar();
     seguida=r?sesion:null;
-    if(!r){decir("Guardado. Se enviará al volver la conexión.","va");return;}
-    decir(`Enviado a ${nombreDe(a)}. Claude está en ello…`,"va");
-    reloj=setTimeout(()=>mirar(sesion),1500);
+    if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,sesion);return;}
+    enviado(a,sesion);
   }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
   finally{enviando=false;}
 }
 document.addEventListener("click",e=>{
   const en=q=>e.target.closest&&e.target.closest(q);
-  if(en("[data-micro]")){ if(abierta()) enviar(); else abrir(); return; }
+  /* El segundo toque de un doble toque no envía: deja el borrador como estaba (si se ha tecleado entre medias, sí). */
+  if(en("[data-micro]")){ if(!abierta()) abrir(); else if(Date.now()-abiertaEn<600&&!tecleado) cerrar(); else enviar(); return; }
   if(abierta()&&en("[data-view],[data-act]")&&!hoja.contains(e.target)) ocultar(); /* otra vista u otra hoja */
 },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&abierta()){ e.preventDefault(); e.stopPropagation(); cerrar(); } },true);

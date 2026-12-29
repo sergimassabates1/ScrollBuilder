@@ -25,6 +25,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.oferta_pc = await antes.locator(".sb-oferta").textContent();
   await foto(antes, "1280-oferta");
   await foto(p, "375-oferta");
+  out.icono = await p.locator(".sb-oferta-barra i svg").isVisible();
   await p.click(".sb-oferta .btn.pri");
   await p.waitForSelector(".bb-mic");
   await p.reload();

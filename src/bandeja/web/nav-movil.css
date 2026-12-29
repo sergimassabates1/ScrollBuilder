@@ -130,7 +130,8 @@
 .sb-oferta h2{margin:0 0 4px;font-size:var(--letra-4);line-height:1.25}
 .sb-oferta p{margin:0 0 10px;color:var(--muted)}
 .sb-oferta-barra{display:flex;align-items:center;justify-content:space-around;gap:4px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);font-size:var(--letra-1);font-weight:500}
-.sb-oferta-barra i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent)}
+.sb-oferta-barra i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.sb-oferta-barra svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sb-oferta-b{display:flex;flex-wrap:wrap;gap:8px}
 
 @media (min-width:761px){
@@ -164,7 +165,8 @@
 .mic-abierto .bb-mic .bb-mic-env{display:block}
 /* El contenido acaba donde empieza el botón: no tapa ninguna respuesta. */
 .app.con-mic #content{margin-bottom:28px}
-.mic-con-linea .app.con-mic #content{margin-bottom:calc(32px + var(--mic-l,0px))}
+.mic-con-linea:not(.teclado) .app.con-mic #content{margin-bottom:calc(32px + var(--mic-l,0px))}
+.teclado .app.con-mic #content{margin-bottom:0} /* con el teclado no hay barra, botón ni línea que librar */
 body:has(.app.con-mic) .toast{bottom:calc(46px + var(--bbar-h))}
 
 .mic-abierto .mic-hoja{display:block;position:fixed;left:0;right:0;bottom:var(--bbar-h);z-index:29;padding:10px 12px 36px;background:var(--panel);border-top:1px solid var(--line);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;box-shadow:var(--shadow)}

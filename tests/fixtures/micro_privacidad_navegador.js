@@ -6,27 +6,32 @@ const [base] = [process.argv[3]];
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["microphone"], serviceWorkers: "block" });
-  await ctx.addInitScript(() => {
-    window.__pistas = []; window.__retraso = 0;
-    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = async (o) => {
-      await new Promise((r) => setTimeout(r, window.__retraso));
-      if (window.__sinMicro) throw new DOMException("no", "NotAllowedError"); // los envíos se prueban con texto escrito
-      const f = await real(o);
-      window.__pistas.push(...f.getTracks());
-      return f;
-    };
-  });
-  const p = await ctx.newPage();
-  const out = { errores: [], casos: {} };
-  p.on("pageerror", (e) => out.errores.push(e.message));
-  await p.goto(base);
-  await p.fill('input[name="usuario"]', "ana");
-  await p.fill('input[name="password"]', "una-contraseña-larga");
-  await p.click("#form-login button[type=submit]");
-  await p.waitForSelector(".bb-mic");
-  await p.waitForSelector(".cj-post");
+  const out = { errores: [], casos: {}, pedidas: {} };
+  let p;
+  /* Cada llamada, un móvil limpio (nada guardado de antes). */
+  const entrar = async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["microphone"], serviceWorkers: "block" });
+    await ctx.addInitScript(() => {
+      window.__pistas = []; window.__retraso = 0;
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (o) => {
+        await new Promise((r) => setTimeout(r, window.__retraso));
+        if (window.__sinMicro) throw new DOMException("no", "NotAllowedError"); // los envíos se prueban con texto escrito
+        const f = await real(o);
+        window.__pistas.push(...f.getTracks());
+        return f;
+      };
+    });
+    p = await ctx.newPage();
+    p.on("pageerror", (e) => out.errores.push(e.message));
+    await p.goto(base);
+    await p.fill('input[name="usuario"]', "ana");
+    await p.fill('input[name="password"]', "una-contraseña-larga");
+    await p.click("#form-login button[type=submit]");
+    await p.waitForSelector(".bb-mic");
+    await p.waitForSelector(".cj-post");
+  };
+  await entrar();
   const vivas = () => p.evaluate(() => window.__pistas.filter((t) => t.readyState === "live").length);
   const inicio = async () => {
     await p.setViewportSize({ width: 390, height: 844 });
@@ -47,14 +52,20 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const retraso of [300, 800, 0]) { // 0: ya grabando
       await inicio();
       await p.evaluate((r) => { window.__retraso = r; }, retraso);
+      const antes = await p.evaluate(() => window.__pistas.length);
       await p.click(".bb-mic");
       if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]'); }
       await salir();
       await dormir(retraso + 700);
       out.casos[`${nombre}-${retraso}`] = await vivas();
+      out.pedidas[`${nombre}-${retraso}`] = (await p.evaluate(() => window.__pistas.length)) - antes; // 0: el caso no probó nada
       if (await p.locator(".mas-hoja").count()) await p.click(".mas-x");
       await p.evaluate(() => { if (document.documentElement.classList.contains("mic-abierto")) document.querySelector(".mic-hoja .mic-x").click(); });
       await dormir(300);
+      // Con una pista colgada (ya contada), se sigue en un móvil limpio: así la prueba falla por la cuenta y no esperando.
+      if (out.casos[`${nombre}-${retraso}`]) { await p.context().close(); await entrar(); }
+      // El siguiente caso abre con el dictado anterior ya escrito (o la pista colgada, que ya se ha contado).
+      await p.waitForFunction(() => { const c = document.querySelector(".mic-hoja .voz-caja"); return !c || c.dataset.voz !== "transcribiendo"; });
     }
   }
   // El dictado del chat, con la misma función, no se corta por dejar la app.
@@ -84,7 +95,17 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.keyboard.press("Escape");
   out.focoAlCerrar = await p.evaluate(() => document.activeElement.className);
 
-  await p.evaluate(() => { window.__sinMicro = true; });
+  // Doble toque con un borrador a medias: no sale.
+  await p.evaluate(() => { window.__sinMicro = true; localStorage.removeItem("sb-micro"); });
+  await inicio();
+  await p.click(".bb-mic");
+  await p.fill(".mic-hoja textarea", "a medias");
+  await p.locator(".mic-hoja textarea").blur();
+  await p.click(".mic-hoja .mic-x");
+  await p.click(".bb-mic");
+  await p.click(".bb-mic");
+  await dormir(1200);
+  out.dobleBorrador = { queda: await p.inputValue(".mic-hoja textarea"), abierta: await p.locator(".mic-hoja").isVisible() };
   // Se pierde la respuesta del primer envío: sale una sola conversación.
   let cortes = 0;
   await p.route("**/api/sesiones", async (ruta) => {

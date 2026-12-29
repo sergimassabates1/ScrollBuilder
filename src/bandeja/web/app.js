@@ -3831,12 +3831,12 @@
   // reintenta como un mensaje. Devuelve la respuesta del PC, o null si quedó guardada esperando la conexión (quien llama
   // ya puede dar la acción por hecha). `etiqueta` y `texto` salen en la tira «Pendiente de enviar».
   // `serie`: cambios sucesivos de una misma cosa; salen en orden (ver `cola-envio.js`).
-  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie }) {
+  async function enviarAccion({ ruta, metodo = "POST", cuerpo = {}, etiqueta, texto, seguir, serie, alGuardar }) {
     await listoCola;
     const cid = idUnico();
     if (!cola) return api(ruta, { metodo, cuerpo, cid, seguir });
     try {
-      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: alGuardarEnvio });
+      return await COLA.enviarConVentana(cola, { id: cid, tipo: "accion", ruta, metodo, cuerpo, etiqueta: etiqueta || "Acción", texto: texto || "", seguir: !!seguir, serie: serie || null, creado: Date.now() }, { ventanaMs: VENTANA_ENVIO_MS, alGuardar: (it) => { alGuardarEnvio(); if (alGuardar) alGuardar(it.id); } });
     } catch (e) {
       if (e && e.noGuardado) return api(ruta, { metodo, cuerpo, cid, seguir });
       throw e;
@@ -5625,7 +5625,7 @@
     // busca en `session.data[campo]` para reabrir la que ya existe).
     hablarDe: (o) => hablarDeExt(o),
     // Lo de la web que las vistas de extensión necesitan.
-    // `apiSeguro(ruta, {metodo?, cuerpo, etiqueta?, texto?, seguir?})`: como `api` pero por la cola de reintento del móvil (lleva X-Cid;
+    // `apiSeguro(ruta, {metodo?, cuerpo, etiqueta?, texto?, seguir?, alGuardar?(cid)})`: como `api` pero por la cola de reintento del móvil (lleva X-Cid;
     // el PC no la repite si ya la aplicó). Devuelve la respuesta, o null si quedó guardada esperando la conexión: quien llama ya la da por hecha.
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), h, poner, hace, colorCss, aviso, punto, avisoBreve,
     // `enCola()` → los `cid` guardados que aún esperan al PC; `esperarEnvios(ids)` → Promise<{ok, resp}> cuando lo confirma o lo rechaza.
