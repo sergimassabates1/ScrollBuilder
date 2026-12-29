@@ -104,14 +104,43 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   const primero = await src();
   await revisar("4-lista");
 
+  // Los propuestos, plegados: se ven los dichos y una línea que los abre.
+  out.plegadas = [await p.locator(".pn-propuesto").count(), await p.locator(".pn-ideas").innerText(), await p.locator(".pn-objetivo").count()];
+  // Con la vista previa de la web (SB-627, 160 px) entre colores y objetivos: cuánto sobra.
+  out.conVista = await p.evaluate(() => {
+    const hueco = document.createElement("div");
+    hueco.style.cssText = "height:160px;width:100%;flex:none";
+    document.querySelector(".pn-muestras").after(hueco);
+    const c = document.querySelector(".pn-cuerpo");
+    c.classList.add("pn-justo");
+    const sobra = c.scrollHeight - c.clientHeight;
+    hueco.remove();
+    return { sobra, alto: c.clientHeight };
+  });
+  out.huecos = await p.evaluate(() => {
+    const l = [...document.querySelector(".pn-dentro").children].map((n) => n.getBoundingClientRect());
+    return l.slice(1).map((r, i) => Math.round(r.top - l[i].bottom));
+  });
+  await p.click(".pn-ideas");
+  await p.locator(".pn-propuesto").nth(1).waitFor();
+  await foto("4-ideas");
+  // Abiertas se leen enteras, también donde no cabe todo y lo dicho se queda en una línea.
+  out.recorte = await p.locator(".pn-propuesto .pn-t").evaluateAll((l) => l.map((n) => getComputedStyle(n).webkitLineClamp));
+  out.relleno = await p.locator(".pn-objetivo .pn-t").evaluateAll((l) => l.map((n) => {
+    const fila = n.closest(".pn-objetivo").getBoundingClientRect(), b = n.closest("button").getBoundingClientRect(), t = n.getBoundingClientRect();
+    return [Math.round(t.top - fila.top), Math.round(fila.bottom - t.bottom)];
+  }));
   await p.locator(".pn-propuesto").first().click();
   await p.waitForSelector('.pn-propuesto[aria-pressed="true"]');
   await p.locator(".pn-objetivo:has(.pn-propuesto) .pn-quitar").nth(1).click();
   await p.waitForFunction(() => document.querySelectorAll(".pn-propuesto").length === 1);
-  await revisar("4-aceptado");
+  await foto("4-aceptado"); // con las ideas abiertas, en pantallas bajas se desplaza
   await p.reload();
   await enPaso(4);
+  out.plegadasDespues = await p.locator(".pn-ideas").innerText();
+  await p.click(".pn-ideas");
   out.propuestos = await p.locator('.pn-propuesto[aria-pressed="true"]').count();
+  await p.click(".pn-ideas");
 
   // «Otra marca», con menos movimiento: la de antes sigue, y el logo nuevo no se dibuja.
   await p.emulateMedia({ reducedMotion: "reduce" });

@@ -49,7 +49,7 @@
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, ideas: false, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -81,7 +81,11 @@
     if (antes && antes.isConnected) antes.focus();
   }
 
-  const reanudar = () => { if (leerLocal(ABIERTA)) abrir(); };
+  const reanudar = () => {
+    // Un logo que se quedó a deber a un proyecto ya creado se retoma al abrir la app.
+    pedir("/api/proyecto-nuevo/pendientes", {}).catch(() => null);
+    if (leerLocal(ABIERTA)) abrir();
+  };
 
   async function cargar() {
     const mia = V, rev = V.rev;
@@ -447,22 +451,36 @@
     ];
   }
 
-  // Los objetivos del paso 4: los dichos, con sus palabras, y los propuestos, que solo cuentan si se aceptan.
+  // Los objetivos del paso 4: a la vista, los dichos, con sus palabras. Los propuestos van plegados tras una línea y solo
+  // cuentan si se aceptan.
   function objetivos() {
-    const f = V.b.ficha, dichos = V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA);
-    if (!f.objetivos.length && !V.b.propuestos.length) return null;
+    const f = V.b.ficha, dichos = V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA), ideas = V.b.propuestos;
+    if (!f.objetivos.length && !ideas.length) return null;
     const fila = (dentro, rotulo, alQuitar, datos, clase) => h("li", { class: `pn-objetivo${clase}` }, ...dentro,
       h("button", { class: "pn-quitar", type: "button", "aria-label": rotulo, "data-f": datos, onclick: alQuitar }, "✕"));
+    const propuesto = (x) => fila([
+      h("button", { class: "pn-propuesto", type: "button", "aria-pressed": String(x.aceptado), "data-f": `propuesto-${x.id}`,
+        onclick: () => cambiar({ propuesto: { id: x.id, aceptado: !x.aceptado } }) },
+        h("small", {}, x.aceptado ? "Propuesto · añadido" : "Propuesto"), h("span", { class: "pn-t" }, x.texto),
+        h("span", { class: "pn-mas-menos", "aria-hidden": "true" }, x.aceptado ? "✓" : "+"))],
+      /*tr*/`Descartar la propuesta «${x.texto}»`, () => cambiar({ propuesto: { id: x.id, aceptado: null } }), `descartar-${x.id}`, x.aceptado ? "" : " pn-sin-aceptar");
+    const anadidas = ideas.filter((x) => x.aceptado).length;
+    const linea = () => h("li", { class: "pn-linea-ideas" }, h("button", { class: "pn-enlace pn-ideas", type: "button", "aria-expanded": String(V.ideas), "data-f": /*id*/"ideas",
+      onclick: () => { V.ideas = !V.ideas; pintar(); if (V.ideas) verIdeas(); } },
+      V.ideas ? /*tr*/"Ocultar las ideas" : ideas.length === 1 ? /*tr*/"Ver 1 idea de objetivos" : /*tr*/`Ver ${ideas.length} ideas de objetivos`,
+      !V.ideas && anadidas ? h("small", {}, /*tr*/` · Añadidas: ${anadidas}`) : null));
     return h("ul", { class: "pn-objetivos", "aria-label": "Objetivos" },
       ...dichos.map((o, i) => fila([h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`, "")),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("li", {}, masObjetivos()) : null,
-      ...V.b.propuestos.map((x) => fila([
-        h("button", { class: "pn-propuesto", type: "button", "aria-pressed": String(x.aceptado), "data-f": `propuesto-${x.id}`,
-          onclick: () => cambiar({ propuesto: { id: x.id, aceptado: !x.aceptado } }) },
-          h("small", {}, x.aceptado ? "Propuesto · añadido" : "Propuesto"), h("span", { class: "pn-t" }, x.texto),
-          h("span", { class: "pn-mas-menos", "aria-hidden": "true" }, x.aceptado ? "✓" : "+"))],
-        /*tr*/`Descartar la propuesta «${x.texto}»`, () => cambiar({ propuesto: { id: x.id, aceptado: null } }), `descartar-${x.id}`, x.aceptado ? "" : " pn-sin-aceptar")));
+      ideas.length ? linea() : null,
+      ...(V.ideas ? ideas.map(propuesto) : []));
+  }
+
+  // Al abrir las ideas quedan enteras a la vista.
+  function verIdeas() {
+    const ultima = [...V.cuerpo.querySelectorAll(".pn-objetivo")].pop();
+    if (ultima) ultima.scrollIntoView({ block: "nearest" });
   }
 
   const masObjetivos = () => h("button", { class: "chip pn-pildora pn-mas", type: "button", "aria-expanded": String(V.todos), "data-f": /*id*/"mas",
@@ -483,9 +501,11 @@
 
   // Paso 4: el logo, los colores, los objetivos y «Otra marca».
   const marcaHecha = () => [
-    h("div", { class: "pn-firma" }, logo(), editable(/*id*/"nombre", V.b.ficha.nombre || "", "pn-nombre", "Ponle un nombre")),
-    V.b.ficha.propuesto ? h("p", { class: "pn-nota" }, "Nombre propuesto") : null,
+    h("div", { class: "pn-cabecera" },
+      h("div", { class: "pn-firma" }, logo(), editable(/*id*/"nombre", V.b.ficha.nombre || "", "pn-nombre", "Ponle un nombre")),
+      V.b.ficha.propuesto ? h("p", { class: "pn-nota" }, "Nombre propuesto") : null),
     muestras(),
+    // SB-627: la vista previa de la web va aquí, entre los colores y los objetivos.
     objetivos(),
     ...loQueFalta(),
     V.b.noCaben.length ? h("p", { class: "pn-nota pn-no-caben", role: "status" }, /*tr*/`Caben ${V.b.ficha.objetivos.length} objetivos. No he apuntado: ${V.b.noCaben.join(" · ")}`) : null,
@@ -623,7 +643,7 @@
     const b = V.b;
     // Lo que queda para poder seguir cambia en cada consulta: solo importa si ya se puede.
     const visto = b && b.marca ? { ...b, marca: { ...b.marca, seguirEn: b.marca.seguirEn <= 0 } } : b;
-    const firma = JSON.stringify([V.cargado, visto, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, V.hecho]);
+    const firma = JSON.stringify([V.cargado, visto, V.error, V.editando, V.ocupado, V.confirmar, V.proyectos, V.todos, V.ideas, V.hecho]);
     if (V.hoja) { pintarHoja(); return; }
     if (firma === V.firma) return;
     V.firma = firma;

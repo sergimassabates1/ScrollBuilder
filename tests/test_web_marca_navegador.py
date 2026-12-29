@@ -87,7 +87,7 @@ def _probar(
 def test_fallo_reintento_recarga_y_otra_marca(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str, idioma: str
 ) -> None:
-    logos = [(3.5, None), (0.3, svg("#f2ead8")), (5.0, svg("#000000"))]
+    logos = [(6.0, None), (0.3, svg("#f2ead8")), (5.0, svg("#000000"))]
     res, cfg, store = _probar(tmp_path, monkeypatch, "entero", ancho, tema, idioma, logos)
     es = idioma == "es"
     assert res["botones2"] == (
@@ -103,7 +103,13 @@ def test_fallo_reintento_recarga_y_otra_marca(
     assert res["fallo"][0] == ["colores:listo", "logo:fallo"]
     assert res["fallo"][1] == ("Reintentar el logo" if es else "Retry the logo")
     assert res["animado"] == "pn-dibuja" and res["quieto"] == "none"
+    assert res["recorte"] == ["none", "none"]
     assert res["propuestos"] == 1
+    assert res["plegadas"] == [0, "Ver 2 ideas de objetivos" if es else "See 2 goal ideas", 2]
+    assert res["plegadasDespues"].endswith("Añadidas: 1" if es else "Added: 1")
+    assert min(res["huecos"]) >= 16 and max(res["huecos"]) == min(res["huecos"]), res["huecos"]
+    assert all(arriba >= 6 and abajo >= 6 for arriba, abajo in res["relleno"]), res["relleno"]
+    print("CON VISTA PREVIA", ancho, idioma, res["conVista"], res["huecos"], res["relleno"])
     assert res["otra"] == [("Creando otra marca" if es else "Creating another brand"), True]
     assert res["mientras"] == [True, True]
     assert res["elegido"] == "Taller Norte"

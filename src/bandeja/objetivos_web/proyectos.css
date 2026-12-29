@@ -12,7 +12,7 @@
 .pr-nombre{min-width:0;min-height:44px;margin:calc(-1 * var(--e2)) 0;padding:0;border:0;background:none;font:inherit;font-weight:600;font-size:var(--letra-2);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-quien .spacer{flex:1}
 .pr-rotulo,.pr-med,.pr-parte h3{font-size:var(--letra-1);color:var(--muted)}
-.pr-sello{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radio-control);background:var(--sc,var(--faint));color:#fff;font-weight:600;font-size:var(--letra-1)}
+.pr-sello{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radio-control);background:var(--sc,var(--faint));color:#fff;font-weight:600;font-size:var(--letra-1);object-fit:cover}
 .pr-est{flex:none;display:inline-flex;align-items:center;gap:var(--e1);font-size:var(--letra-1);font-weight:500;color:var(--ok-texto)}
 .pr-est::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok-punto)}
 .pr-est.parado{color:var(--peligro-texto)}
