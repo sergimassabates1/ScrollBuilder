@@ -57,7 +57,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Las guías ya están en inglés:** instalación, primer uso, configuración, Feed, demos, reportes y objetivos, voz y reuniones, integraciones, cuentas, imágenes locales y plugins. El README y la guía en inglés enlazan a esas versiones. De paso se corrigen en español los mensajes de error de las imágenes locales, dónde se cambia el idioma y dos nombres de la pantalla.
 - **Al lanzar un encargo que no había empezado, el agente recibe lo que dictaste,** y una vez lanzado o descartado el aviso no vuelve a asomar.
 - **«En directo», más simple:** dos proyectos y «Ver más», las tareas pendientes de cada uno con un toque y los límites del equipo plegados en «Tu equipo».
-- **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.**
+- **Una tarea de un objetivo que quitaste o sustituiste ya no arranca sola.** Tampoco las de los objetivos que cuelgan de él. La ficha dice cuál es; para que arranque, cuélgala de otro objetivo.
 - **El símbolo del proveedor del modelo sale en su color** en el chat.
 - **Al vincular tu cuenta, un dispositivo nuevo ya no pide además la contraseña:** entras solo con Google, GitHub o el código por correo. Quien entre en esa cuenta puede usar tu equipo: ten la verificación en dos pasos, o enciende «Pedir la contraseña en un dispositivo nuevo» en Ajustes → Cuenta. **Si ya tenías el equipo vinculado, no cambia nada:** sigue como lo tuvieras, también si lo quitas y lo vinculas otra vez.
 
