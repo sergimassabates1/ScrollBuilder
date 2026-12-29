@@ -84,6 +84,50 @@ button.pn-p-texto{min-height:44px}
 .pn-escrita{display:flex;gap:var(--e2)}
 .pn-escrita .bv-ruta{flex:1}
 
+/* La marca: el logo, la lista de estado de la espera y, al final, los objetivos. Los colores de la persona solo
+   salen en sus muestras y en su logo. */
+.pn-logo{width:120px;height:120px;border-radius:var(--radio-tarjeta);box-shadow:0 0 0 1px var(--line);object-fit:cover}
+.pn-boceto{border:2px dashed var(--line);border-radius:50%;box-shadow:none}
+.pn-firma{display:flex;align-items:center;justify-content:center;gap:var(--e3);width:100%}
+.pn-firma .pn-logo{flex:none;width:64px;height:64px}
+.pn-firma>:not(.pn-logo){min-width:0}
+.pn-piezas{display:flex;flex-direction:column;gap:var(--e2);width:100%;text-align:left}
+.pn-pieza{display:flex;align-items:center;gap:var(--e3);min-height:52px;padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta)}
+.pn-pieza small{display:block;font-size:var(--letra-1);color:var(--muted)}
+.pn-pieza .pn-giro,.pn-marca-estado{flex:none;width:24px;height:24px}
+.pn-marca-estado{display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;font-weight:600}
+.pn-listo{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.pn-fallo.pn-marca-estado{display:grid;gap:0;border-color:var(--peligro-texto);color:var(--peligro-texto)}
+.pn-solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pn-objetivos{display:flex;flex-direction:column;align-items:center;gap:var(--e2);width:100%;text-align:left}
+.pn-linea-ideas{display:flex;justify-content:center;width:100%}
+.pn-ideas{text-decoration:underline;text-underline-offset:3px}
+.pn-ideas small{font-size:var(--letra-1)}
+.pn-cabecera{display:flex;flex-direction:column;align-items:center;gap:var(--e1);width:100%}
+.pn-objetivo{display:flex;align-items:center;width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--radio-control)}
+.pn-objetivo>small{flex:none;padding-left:var(--e3);font-size:var(--letra-1);color:var(--muted)}
+.pn-objetivo>.pn-p-texto,.pn-objetivo>.pn-editar{flex:1;min-width:0;min-height:44px;padding:var(--e2);white-space:normal;text-align:left}
+.pn-sin-aceptar{border-style:dashed}
+.pn-propuesto{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:var(--e2);min-height:44px;padding:var(--e2) 0 var(--e2) var(--e3);border:0;background:none;color:inherit;font:inherit;line-height:1.25;text-align:left;cursor:pointer}
+.pn-propuesto small{font-size:var(--letra-1);color:var(--muted)}
+.pn-propuesto .pn-t{overflow-wrap:anywhere}
+.pn-objetivo .pn-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-justo .pn-objetivo .pn-t{-webkit-line-clamp:1}
+/* Las ideas abiertas se leen enteras: si no caben, se desplaza. */
+.pn-objetivo .pn-propuesto .pn-t{-webkit-line-clamp:unset}
+.pn-mas-menos{grid-column:2;grid-row:1/3;min-width:32px;text-align:center;font-size:var(--letra-3);color:var(--accent)}
+.pn-otra{text-decoration:underline;text-underline-offset:3px}
+.pn-otra:disabled{opacity:.5;cursor:default}
+.pn-error .pn-enlace{text-decoration:underline;text-underline-offset:3px}
+.pn-acciones{display:flex;align-items:center;gap:var(--e2);margin-top:var(--e1)}
+.pn-acciones .pn-crear{flex:1;width:auto;min-width:0;margin-top:0}
+.pn-sin-logo{flex:none}
+.pn-sin-logo:disabled{opacity:.5;cursor:default}
+
+/* En la espera y al final, el mismo hueco entre bloques, también en pantallas bajas. */
+.pn[data-paso="3"] .pn-dentro,.pn[data-paso="4"] .pn-dentro{gap:var(--e3)}
+.pn[data-paso="4"] .pn-muestras{margin:0}
+
 /* En pantallas anchas la columna va junta y centrada. */
 @media (min-width:701px){
 .pn-centro{justify-content:center;padding-bottom:var(--e6)}
@@ -102,9 +146,17 @@ button.pn-p-texto{min-height:44px}
 .pn-idea .pn-t{-webkit-line-clamp:1}
 .pn-pildoras{gap:var(--e1)}
 .pn-bajo{gap:var(--e1)}
+.pn-logo{width:88px;height:88px}
+.pn-firma .pn-logo{width:48px;height:48px}
+.pn-firma .pn-nombre{font-size:var(--letra-4)}
+.pn-pieza{min-height:44px}
 }
 @media (prefers-reduced-motion:no-preference){
 .pn-giro{animation:voz-gira 1s linear infinite}
 .pn-muestra,.pn-nombre{animation:pn-entra 220ms ease-out both}
+.pn-boceto.pn-vivo{animation:voz-gira 6s linear infinite}
+/* El logo se dibuja al llegar; es una imagen, así que se destapa, no se traza. */
+.pn-dibuja{animation:pn-dibuja 600ms ease-out both}
+@keyframes pn-dibuja{from{clip-path:circle(0 at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
 @keyframes pn-entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 }

@@ -80,6 +80,7 @@ API_EXT = [
     "pendientes",
     "persona",
     "poner",
+    "ponerNumero",
     "primerPaso",
     "procesos",
     "pulso",
@@ -190,6 +191,7 @@ def test_estaticos_servidos(tmp_path: Path) -> None:
         "ajustes-permisos.js",
         "ajustes-ci.css",
         "ajustes-ci.js",
+        "ajustes-comprobar.js",
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",
         "ajustes-brevedad.js",
@@ -235,6 +237,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "ajustes-acceso.js",
         "ajustes-ci.css",
         "ajustes-ci.js",
+        "ajustes-comprobar.js",
         "anillos.css",
         "anillos.js",
         "directo-concurrencia.js",
@@ -701,8 +704,8 @@ def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
     assert "!document.hidden && nodoB.isConnected" in js
     assert "if (!avisosListos) { avisosListos = true; return; }" in js
     # El título de la pestaña lleva cuántas hay.
-    assert "document.title = n ? `(${n}) ${TITULO}` : TITULO;" in js
-    # (con la pestaña oculta sigue mirando la bandeja si hay permiso: test_el_reloj_… más abajo, ejecutándolo)
+    assert "const titulo = n ? `(${n}) ${TITULO}` : TITULO;" in js
+    # (con la pestaña oculta sigue mirando la bandeja: test_el_reloj_… más abajo, ejecutándolo)
     # Con permiso y push, el aviso con el móvil bloqueado lo da Web Push: sw.js lo enseña.
     assert 'navigator.serviceWorker.register("/sw.js")' in js and "PushManager" in js
     assert 'api("/api/push/clave")' in js and "/api/push/suscribir" in js
@@ -712,8 +715,8 @@ def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
 def test_el_reloj_mira_la_bandeja_oculto_y_se_para_a_la_vista_y_al_volver_refresca(
     tmp_path: Path,
 ) -> None:
-    """Con la pestaña oculta y permiso de avisos la bandeja se mira cada 30 s; a la vista no (lo hace el sondeo);
-    sin permiso, oculta no hace nada; y al volver se pide al momento la versión, sin esperar su minuto."""
+    """Con la pestaña oculta la bandeja se mira cada 30 s, con permiso de avisos o sin él (el «(2)» del título);
+    a la vista no (lo hace el sondeo); y al volver se pide al momento la versión, sin esperar su minuto."""
     yo = {"usuario": "ana", "csrf": "x", "modelos": [], "web": "", "vistas": []}
     ordenes = [
         ["avanzar", 100],
@@ -739,7 +742,7 @@ def test_el_reloj_mira_la_bandeja_oculto_y_se_para_a_la_vista_y_al_volver_refres
     sin = _app_ext(
         tmp_path, {"yo": yo, "reloj": True, "notificacion": "denied", "ordenes": ordenes}
     )
-    assert "/api/bandeja" not in sin["oculta"]
+    assert sin["oculta"].count("/api/bandeja") == 1
 
 
 def test_tarea_esperando_al_usuario_lleva_su_pastilla_con_enlace() -> None:

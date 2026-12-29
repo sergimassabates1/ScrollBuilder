@@ -1,9 +1,10 @@
 "use strict";
-// Ajustes › «Comprobaciones (CI)»: lo que GitHub Actions ejecuta en el repo de cada proyecto (runners propios, lo que
+// Ajustes › «Comprobaciones»: arriba, «En este ordenador» (ajustes-comprobar.js); debajo, si el proyecto está en GitHub,
+// lo que GitHub Actions ejecuta en su repo (runners propios, lo que
 // corre ahora y la última ejecución de cada flujo). Solo lectura. Va como bloque de «Ajustes» y solo pide los datos
 // cuando se ve. Todo texto con textContent (CSP). Suelos de 1 px, bordes duros, sin sombras.
-// Una extensión añade sus bloques con `SBCI.bloque({id, orden, pintar(ctx)?, nodo?, montar?(), refrescar?(), ocupado?()})`
-// (`orden`: runners 10, lo de ahora 20 y los flujos 50; con el mismo `id` sustituye al de serie; `nodo` va fijo arriba y
+// Una extensión añade sus bloques con `SBCI.bloque({id, orden, pintar(ctx)?, nodo?, montar?(), refrescar?(), ocupado?(),
+// ver?(), elegido?(id)})` (`orden`: runners 10, lo de ahora 20 y los flujos 50; con el mismo `id` sustituye al de serie; `nodo` va fijo arriba y
 // no espera a GitHub) y cambia los textos de `SBCI.textos`.
 (function () {
   const { api, h, poner, hace } = BandejaExt;
@@ -14,7 +15,7 @@
   const enOrden = () => [...bloques.values()].sort((a, b) => a.orden - b.orden);
   // Lo que una instalación puede decir a su manera.
   const textos = {
-    sub: "Lo que GitHub Actions ejecuta en el repo de cada proyecto. Aquí solo se mira: no se relanza ni se cancela nada.",
+    sub: "Se prueba que cada proyecto sigue funcionando después de un cambio.",
     runners: "Runners propios",
     runnersNota: "Un runner propio es un programa de un equipo tuyo que ejecuta las pruebas.",
     sinRunners: "", // vacío: sin runners propios, su bloque no sale
@@ -26,7 +27,7 @@
 
   const nodo = h("section", { class: "ci", "aria-label": "Comprobaciones automáticas" });
   const sub = h("p", { class: "ci-sub" });
-  const cab = h("header", { class: "ci-cab" }, h("h2", {}, "Comprobaciones automáticas (CI)"), sub);
+  const cab = h("header", { class: "ci-cab" }, h("h2", {}, "Comprobaciones"), sub);
   const tabs = h("div", { class: "ci-tabs" });
   const arriba = h("div", { class: "ci-arriba" });
   const cuerpo = h("div", { class: "ci-cuerpo" });
@@ -157,6 +158,8 @@
         S.error ? h("p", { class: "ci-nota ci-pie" }, h("button", { class: "ci-link", type: "button", onclick: () => cargar(true) }, "Reintentar")) : null);
       return;
     }
+    // Sin GitHub no falta nada: se comprueba en este ordenador.
+    if (S.datos.proyecto && !S.datos.repo) { poner(cuerpo); return; }
     const partes = S.datos.falta
       ? [h("p", { class: "ci-nota ci-falta", role: "status" }, S.datos.falta)]
       : enOrden().filter((b) => b.pintar).map((b) => {
@@ -181,7 +184,7 @@
       const datos = await api(q ? `/api/ci?${q}` : "/api/ci");
       if (turno !== S.turno) return;
       S.datos = datos; S.error = ""; S.leido = Date.now();
-      if (datos.proyecto) S.id = datos.proyecto;
+      if (datos.proyecto) ponerId(datos.proyecto);
     } catch (e) {
       if (turno !== S.turno) return;
       S.error = (e && e.message) || "No se pudieron leer las comprobaciones.";
@@ -190,15 +193,21 @@
     pintar();
   }
 
+  function ponerId(id) {
+    if (id === S.id) return;
+    S.id = id;
+    for (const b of enOrden()) llamar(b, "elegido", id);
+  }
+
   function elegir(id) {
     if (id === S.id) return;
-    S.id = id; S.datos = null; S.error = ""; S.aviso = "";
+    ponerId(id); S.datos = null; S.error = ""; S.aviso = "";
     try { localStorage.setItem(CLAVE, id); } catch (_) { /* sin almacenamiento */ }
     pintar();
     cargar(false);
   }
 
-  const llamar = (b, que) => { try { if (b[que]) b[que](); } catch (e) { console.error("bandeja: bloque de comprobaciones", b.id, e); } };
+  const llamar = (b, que, dato) => { try { if (b[que]) b[que](dato); } catch (e) { console.error("bandeja: bloque de comprobaciones", b.id, e); } };
 
   function anadirBloque(def) {
     if (!def || typeof def.id !== "string" || !(typeof def.pintar === "function" || def.nodo)) return;
@@ -208,7 +217,13 @@
     if (S.montada) llamar(b, "montar");
     if (S.montada || S.datos) pintar(); else sub.textContent = textos.sub;
   }
-  window.SBCI = { bloque: anadirBloque, textos };
+  // Los proyectos y el elegido, de un bloque que los sabe antes de que conteste GitHub.
+  function proyectos(lista, id) {
+    S.proyectos = lista;
+    if (id && !lista.some((p) => p.id === S.id)) S.id = id; // el elegido ya no está
+    pintarTabs();
+  }
+  window.SBCI = { bloque: anadirBloque, textos, proyectos };
 
   // --- montaje ----------------------------------------------------------------------------------------
 
@@ -225,7 +240,9 @@
     return true;
   }
   function pedir() {
-    if (!arrancar() || S.cargando || (S.datos && Date.now() - S.leido < 60000)) return;
+    if (!arrancar()) return;
+    if (!S.visto) { S.visto = true; for (const b of enOrden()) { if (S.id) llamar(b, "elegido", S.id); llamar(b, "ver"); } }
+    if (S.cargando || (S.datos && Date.now() - S.leido < 60000)) return;
     cargar(false);
   }
   try { S.id = localStorage.getItem(CLAVE); } catch (_) { /* sin almacenamiento */ }
