@@ -656,9 +656,9 @@ def id_de_enlace(run: str, url: str) -> str:
 
 def fichas_de_run(run: str, datos: dict[str, Any]) -> list[dict[str, Any]]:
     """Lo que un run enseñó (`mostrar` e `imaginar`), en orden, con id y sin repetidos; lo que
-    falló, fuera."""
+    falló, fuera. Uno en marcha aún no tiene `steps`: lo enseñado hasta ahora está en `ensenado`."""
     out: dict[str, dict[str, Any]] = {}
-    for paso in datos.get("steps") or []:
+    for paso in datos.get("steps") or datos.get("ensenado") or []:
         if paso.get("isError"):
             continue  # una llamada rechazada no enseñó nada
         fichas = [paso["visual"]] if isinstance(paso.get("visual"), dict) else []
@@ -722,7 +722,8 @@ def visuales_por_juzgar(
     ficha_de: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> list[VisualPorJuzgar]:
     """Lo que Claude enseñó (`mostrar` o `imaginar`) en el último run de cada
-    conversación, sin que el usuario las haya juzgado (`veredictos`) ni la conversación haya seguido
+    conversación, también si sigue en marcha, sin que el usuario las haya juzgado
+    (`veredictos`) ni la conversación haya seguido
     sin ellas (un mensaje suyo ya las dejó atrás; contestar otra carta, no), de los últimos 7 días.
     Las imágenes de una pregunta con botones no salen aquí: esa pregunta ya está en la bandeja
     (`preguntas_chat`). Con una «Acción en tu PC» sí: son dos cartas. Ni las
