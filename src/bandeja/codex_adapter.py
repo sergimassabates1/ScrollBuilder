@@ -39,6 +39,7 @@ def argv_codex(
     solo_lectura: bool = False,
     leer: Sequence[str] = (),
     esfuerzo: str = "",
+    reglas: str = "",
 ) -> list[str]:
     """La orden; el mensaje va por stdin (`-`), nunca en argv."""
     # Solo lo que existe y por su ruta real: con una que no está (o a través de un enlace), la
@@ -71,6 +72,9 @@ def argv_codex(
     ]
     if esfuerzo:
         ajustes.append(f"model_reasoning_effort={json.dumps(esfuerzo)}")
+    if reglas:  # las de la bandeja, aparte de las del proyecto
+        # `ensure_ascii` parte un emoji en dos `\u`, y eso no es TOML válido
+        ajustes.append(f"developer_instructions={json.dumps(reglas, ensure_ascii=False)}")
     nombre = codex.modelo(ref)
     return [
         binario,
