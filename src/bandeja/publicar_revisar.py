@@ -44,6 +44,7 @@ _TELEFONO = re.compile(
 )
 # Tras una coma, solo si es el final de la línea o sigue texto: así es un CSV, y no la lista de
 # constantes de una librería minificada (MD5, SHA), que también tiene cifras de nueve dígitos.
+_ENTRE_CIFRAS = re.compile(r"[^A-Za-z],$")  # «Ana,612345678» sí es un teléfono
 _TRAS_COMA = re.compile(r"[ \t\r]*(?:$|\n|,[ \t]*[\"'A-Za-z])")
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.
 _GOOGLE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
@@ -120,7 +121,8 @@ def _datos(texto: str) -> Iterator[tuple[str, str]]:
     for iban in _ibanes(texto):
         yield "IBAN", iban
     for m in _TELEFONO.finditer(texto):
-        if texto[m.start() - 1 : m.start()] == "," and not _TRAS_COMA.match(texto, m.end()):
+        antes = texto[max(0, m.start() - 2) : m.start()]
+        if _ENTRE_CIFRAS.search(antes) and not _TRAS_COMA.match(texto, m.end()):
             continue
         yield "telefono", re.sub(r"\D", "", m[0])[-9:]
     for m in _GOOGLE.finditer(texto):

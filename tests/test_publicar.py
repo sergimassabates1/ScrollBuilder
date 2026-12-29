@@ -397,6 +397,9 @@ def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> No
         "612.345.678",
         '"Juan",612345678',
         "1,612345678",
+        "<p>Ana,612345678</p>",
+        '["Ana,612345678"]',
+        "Ana,612345678.",
         "0034612345678",
     ],
 )
