@@ -627,6 +627,7 @@
     });
     if (S.boot) await S.boot();
     S.listo = true;
+    if (window.SBPN) SBPN.reanudar(); // crear un proyecto a medias (proyecto-nuevo.js)
     // Una vista que se carga al entrar (el Mazo) pudo registrar sus contadores antes de este punto, cuando `itemBandeja`
     // aún no refrescaba el título: sin esto quedaba con la cuenta vieja hasta el siguiente repintado. `data-sb-listo` marca que la
     // Bandeja terminó de cargar (los tests de navegador esperan a esta señal, no a que pase un rato).
@@ -2680,8 +2681,8 @@
   }
 
   const anadirCarpeta = () => dialogoProyecto({ alConversar: elegirProyecto });
-  // Lo que hace «+». Cuando exista la pantalla de crear un proyecto hablando, se abre desde aquí.
-  const nuevoProyecto = () => anadirCarpeta();
+  // Lo que hace «+»: crear un proyecto hablando. Si esa pantalla no cargó, el diálogo de siempre.
+  const nuevoProyecto = () => (window.SBPN ? window.SBPN.abrir() : anadirCarpeta());
 
   // En una conversación nueva cambia su proyecto; en una empezada (que no cambia de carpeta) abre otra en el elegido.
   function elegirProyecto(id) {
@@ -5632,8 +5633,18 @@
     irA: (vista) => { if (!window.SBT) return; if (vista === "chat") alPulsarChat(); SBT.setView(vista); },
   };
 
+  // El que se crea hablando (proyecto-nuevo.js): aparece en la app y se abre una conversación en él.
+  async function proyectoCreado(id, name) {
+    await cargarScopes().catch(() => null);
+    if (!S.scopes.some((s) => s.id === id)) S.scopes = [...S.scopes, { id, name, pendientes: 0, modelo: "" }];
+    pintarListaSesiones();
+    repintarTablero();
+    llevarAlBorradorNuevo(S.chat.sesion); // lo que se estaba escribiendo se va con la persona
+    conversarEn(id);
+  }
+
   window.SBN = {
-    campoFecha,
+    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

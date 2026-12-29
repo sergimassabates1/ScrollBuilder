@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Puedes crear un proyecto contándolo.** «+», sobre la caja del chat, pregunta solo qué quieres crear: hablando o escribiendo salen el nombre, tres colores, de qué va y tus objetivos, que corriges tocando. No inventa lo que no dices, y no se crea nada hasta que pulsas «Crear proyecto».
 - **Pídele a Claude que quite o recupere un proyecto desde un chat:** «quita el proyecto Club de Lectura» o «recupéralo». Siempre sale una tarjeta que dice cuál es y su carpeta, y no se hace nada hasta que pulsas **Quitar proyecto** o **Recuperar proyecto**. No borra su carpeta, sus chats ni sus tareas. El de la propia conversación se quita desde otro chat o en Ajustes › «Por proyecto».
 - **Las imágenes se ven a pantalla completa de verdad.** Sin barra arriba: una captura de móvil ocupa toda la pantalla. La ✕ flota encima, translúcida, y se va sola; vuelve al tocar o al mover el ratón. En el ordenador, un clic fuera de la imagen la cierra. El título, la nota, «Comentar» y «Abrir aparte» están en «⋯»; una foto tuya del chat lleva solo la ✕. Si se pide tu valoración, los pulgares flotan arriba.
 - **Quitar un proyecto desde la app.** En Ajustes › «Por proyecto», «Quitar proyecto» lo saca de Scroll Builder al momento, sin reiniciar ni tocar `config.toml`. Su carpeta, sus conversaciones y sus tareas no se borran: «Deshacer», «Recuperar» o añadir otra vez su carpeta lo devuelven como estaba. Mientras está quitado, sus conversaciones se leen pero no siguen. Sus preguntas salen del Feed y vuelven con él. Si tiene una trabajando, no se quita y lo dice.
@@ -15,7 +16,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Lo que te toca hacer en tu ordenador llega al Feed aunque Claude solo lo escriba en el chat.** Si en un proyecto acaba con «Pega esto en tu terminal» o «Falta un paso tuyo» sin su tarjeta, sale como «Acción en tu PC», con el comando para copiar si es uno solo o, si son varios, un aviso para abrir la conversación. También si es opcional («Si no quieres esperar, ejecuta esto…»). Reconoce las frases más corrientes, no todas. Y la imagen que te enseñó en el mismo mensaje tiene su propia carta: resolver una no quita la otra.
 - **Lo terminado ya no sale «sin desplegar» si tu proyecto no dice dónde está su copia en producción.** Las conversaciones lo marcaban así, y no podían cerrar la tarea, aunque el cambio ya estuviera fusionado.
 - **En el Feed, una pregunta por publicación.** Si Claude te hace tres seguidas, son tres publicaciones y no una con todas dentro. Las que hizo a la vez dicen «pregunta 1 de 3»: lo que contestas se guarda en tu equipo (también si recargas o sigues en el móvil) y se envía junto al contestar la última. Hasta entonces, ↶ lo deshace.
-- **Las imágenes de una publicación, un carrusel también con el ratón:** arrastra o pulsa ‹ › para pasar a la siguiente. Una pregunta con una imagen en cada opción las enseña todas, no solo la primera.
+- **Las imágenes de una publicación, un carrusel también con el ratón:** arrastra o pulsa ‹ › para pasar a la siguiente. Una pregunta con una imagen en cada opción las enseña todas, no solo la primera, y a pantalla completa pone el nombre de la que estás viendo.
 
 ## 0.12.1 · 2026-12-28 · Descargables para Windows y Mac
 
