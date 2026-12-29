@@ -1,0 +1,258 @@
+"""Crear un proyecto hablando, en el navegador: cada paso cabe y su botón se ve, en los anchos,
+temas e idiomas, con teclado, sin movimiento, sin conexión y con Claude fallando.
+
+Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+from navegador import RunnerFalso, carpeta_capturas, guion, requiere_playwright, servidor
+from test_proyecto_hablado import leido
+from test_web_bienvenida_navegador import _preparar
+from test_web_dictado_repaso_navegador import OidoConRepaso
+
+from bandeja import i18n, objetivos, proyecto_nuevo
+from bandeja.config import Config
+from bandeja.extensiones import registro_de
+from bandeja.proyecto_nuevo.hablado import Borrador
+from bandeja.store import Store
+
+pytestmark = requiere_playwright
+
+COLORES = ["#1f5c38", "#f2ead8", "#a63a0a"]
+TEXTOS = {
+    "es": (
+        "Taller Norte",
+        "Bicis hechas a mano en el barrio",
+        "vender veinte bicis hechas a mano cada mes",
+        "tener una web donde reservar la revisión",
+        "abrir el taller del barrio los sábados",
+    ),
+    "en": (
+        "North Workshop",
+        "Handmade bikes for the neighbourhood",
+        "sell twenty handmade bikes every month",
+        "have a website where people book a check-up",
+        "open the neighbourhood workshop on Saturdays",
+    ),
+}
+
+
+class Modelo(RunnerFalso):
+    def __init__(self, store: Store, respuestas: list[str | None]) -> None:
+        super().__init__(store)
+        self.respuestas = respuestas
+
+    async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str | None:
+        await asyncio.sleep(1.2)
+        return self.respuestas.pop(0)
+
+
+def _probar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str, idioma: str
+) -> tuple[dict[str, Any], Config, Store]:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, idioma)
+    nombre, idea, *metas = TEXTOS[idioma]
+    otro = {"nombre": "Tienda", "idea": "La tienda", "origen": "cero", "tipo": "empresa"}
+    proyecto_nuevo.crear(store, cfg, ruta, otro)  # para que haya a qué unirlo
+    primero = leido(nombre=nombre, idea=idea, colores=COLORES)
+    modelo = Modelo(store, [primero, leido(objetivos=metas), None, leido(idea=idea)])
+    try:
+        with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+            res = guion(
+                "proyecto_nuevo_navegador.js",
+                url,
+                carpeta_capturas(tmp_path),
+                timeout=150,
+                extra=[str(ancho), tema, idioma],
+            )
+    finally:
+        i18n.fijar("es")
+    assert res["errores"] == []
+    return res, cfg, store
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+@pytest.mark.parametrize("tema", ["light", "dark"])
+@pytest.mark.parametrize("ancho", [390, 375, 1280])
+def test_de_la_pregunta_al_proyecto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str, idioma: str
+) -> None:
+    res, cfg, store = _probar(tmp_path, monkeypatch, ancho, tema, idioma)
+    es = idioma == "es"
+    nombre, _, meta, *_ = TEXTOS[idioma]
+    # Paso 1: solo la pregunta, la línea de apoyo y la caja.
+    assert res["botones1"] == 0
+    assert res["paso1"].split("\n")[0] == (
+        "¿Qué quieres crear?" if es else "What do you want to create?"
+    )
+    assert len([x for x in res["paso1"].split("\n") if x]) == 2
+    casa = "tu carpeta personal" if es else "your home folder"
+    inicio = "Se guardará en" if es else "It will be saved in"
+    assert res["destino"] == f"{inicio} {casa}, {'en' if es else 'in'} “{nombre}”"
+    assert res["destinoLinea"]
+    assert res["vistos"] == [2, "1 más" if es else "1 more"] and res["botonConTodos"]
+    assert ("Unido a Tienda" if es else "Linked to Tienda") in res["unido"]
+    assert res["pequenos"] == [] and res["opciones"] == [2, True] and res["centrado"] < 3
+    # Con sitio, el objetivo se lee entero (dos líneas); sin él, una.
+    assert ancho != 390 or res["lineas"] == [2, False], res["lineas"]
+    for clave in (
+        "cabeUnido",
+        "cabe1",
+        "cabe2",
+        "cabe2b",
+        "cabeFallo",
+        "cabeElegir",
+        "cabeHoja",
+        "cabe2e",
+    ):
+        assert res[clave], clave
+    assert res["sinRed"][1] == "Taller Norte" and res["sinRed"][0]
+    assert res["nombre"] == nombre and res["muestras"] == 3
+    assert ("supuesto" if es else "assumed") in res["pildoras"]
+    assert res["pregunta1"].startswith("¿Qué quieres conseguir" if es else "What do you want")
+    assert res["pregunta2"].startswith("¿Es una empresa" if es else "Is it a business")
+    assert res["tipo"] == ("Empresa" if es else "Company")
+    assert res["movimiento"] != "none" and res["quieto"] == "none"
+    assert res["sigueAbierta"] == 1 and res["foco"]
+    assert res["recargado"] == [
+        "Taller Sur" if es else "South Workshop",
+        res["tipo"],
+        2,
+    ]  # el objetivo y la unión
+    assert res["fallo"] and res["sinCarpeta"] and "mi-tienda" in res["carpeta"]
+    assert res["limpio"] and not res["inerte"]
+    sid = next(i for i, s in cfg.scopes.items() if s.name == res["recargado"][0])
+    assert res["elegido"] == res["recargado"][0]
+    assert cfg.scopes[sid].repo.name == "mi-tienda"
+    ficha = store.get("scopes", sid)
+    assert ficha and ficha["data"]["origen"] == "empezado"
+    assert ficha["data"]["identidad"]["colores"] == COLORES
+    assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
+
+
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_creado_a_medias_se_dice_y_se_puede_abrir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+
+    bueno = Borrador._objetivos
+    intentos: list[int] = []
+
+    def roto(*args: Any) -> None:
+        intentos.append(1)
+        if len(intentos) < 3:  # al crear y al primer reintento
+            raise OSError("disco lleno")
+        bueno(*args)
+
+    monkeypatch.setattr(Borrador, "_objetivos", roto)
+    dicho = leido(nombre="Taller Norte", idea="Bicis", objetivos=["tener web"], colores=COLORES)
+    modelo = Modelo(store, [dicho])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "medias"],
+        )
+    assert res["errores"] == [] and res["cabe"]
+    assert "ya está creado" in res["dicho"] and "los objetivos" in res["dicho"]
+    assert "tener web" in res["dicho"] and res["elegido"] == "Taller Norte"
+    assert "Sigue sin poder guardarse." in res["sigue"] and "tener web" in res["sigue"]
+    assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == ["tener web"]
+
+
+@pytest.mark.parametrize("ancho", [390, 1280])
+def test_se_cuenta_hablando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int) -> None:
+    """El dictado del chat en esta pantalla; en el paso 1 el micro es la acción principal."""
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    modelo = Modelo(store, [leido(nombre="Taller Norte", idea="Bicis", colores=COLORES)])
+    registro = registro_de(cfg)
+    with servidor(
+        tmp_path,
+        store,
+        modelo,
+        registro,
+        cfg=cfg,
+        config_ruta=ruta,
+        transcriptor=OidoConRepaso(),
+    ) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "dictado"],
+        )
+    assert res["errores"] == []
+    assert res["sinTexto"] == {"micro": res["acento"], "enviar": False}
+    assert res["conTexto"]["micro"] != res["acento"] and res["conTexto"]["enviar"]
+    assert res["dictado"] == "Hola, equipo. seguimos"
+    assert res["paso2Micro"] != res["acento"] and "ola equipo" in res["paso2Dictado"]
+
+
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_nada_sin_leer_o_sin_enviar_se_pierde_al_crear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    ficha = leido(nombre="Faro", idea="Un boletín", colores=COLORES)
+    # El primero se lee; lo segundo (escrito sin enviar) falla por dos veces.
+    modelo = Modelo(store, [ficha, None, None])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "pendiente"],
+        )
+    assert res["errores"] == []
+    assert res["antes"] == {"creado": False, "dicho": "y mil suscriptores", "caja": ""}
+    assert res["cabe"] and res["crear"] == 0
+    assert res["elegido"] == "Faro" and res["siguiente"] == ""
+    assert store.list(objetivos.COLECCION) == []
+
+
+@pytest.mark.parametrize(
+    ("modo", "nombre"), [("vuelo", "Marea"), ("perdida", "Faro"), ("perdida-recarga", "Faro")]
+)
+def test_crear_espera_los_cambios_y_no_se_pierde_la_respuesta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, modo: str, nombre: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    modelo = Modelo(store, [leido(nombre="Faro", idea="Un boletín", colores=COLORES)])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=["390", "light", "es", modo],
+        )
+    assert res["errores"] == [] and res["elegido"] == nombre
+    assert [s.name for s in cfg.scopes.values()] == [nombre]
+
+
+@pytest.mark.parametrize("ancho", [390, 375])
+def test_los_objetivos_que_no_caben_se_dicen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    metas = [*(f"meta {n}" for n in range(20)), "abrir los sábados"]
+    modelo = Modelo(store, [leido(nombre="Faro", idea="Un boletín", objetivos=metas)])
+    with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=120,
+            extra=[str(ancho), "light", "es", "tope"],
+        )
+    assert res["errores"] == []
+    assert res["dicho"] == "Caben 20 objetivos. No he apuntado: abrir los sábados"
+    assert res["destinoLinea"]

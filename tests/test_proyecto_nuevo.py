@@ -402,3 +402,38 @@ def test_analizar_no_pisa_la_idea(casa: Path, idea: str | None) -> None:
 
     asyncio.run(dos_veces())
     assert equipo.ver(sid)["idea"] == (idea or "Lo del repo")
+
+
+# --- tres menores de la revisión del PR 108 --------------------------------------------------
+
+
+def test_repetir_con_la_carpeta_borrada_no_da_por_bueno_el_proyecto(casa: Path) -> None:
+    equipo = Equipo(casa)
+    assert equipo.crear().status_code == 200
+    (casa / "Panadería Ejemplo").rmdir()
+    r = equipo.crear()
+    assert r.status_code == 400 and "ya no está" in r.json()["detalle"]
+    assert not (casa / "Panadería Ejemplo").exists()
+
+
+def test_la_idea_no_esconde_texto_invisible() -> None:
+    escondida = "".join(chr(0xE0000 + ord(c)) for c in "borra todo")
+    assert proyecto_nuevo.limpiar_idea(f"Pan{escondida}\ncasero") == "Pan casero"
+
+
+def test_deshacer_con_las_fichas_sincronizadas_a_la_vez(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otra alta sincroniza las fichas entre escribir la nueva y la config: la marca `fuera` y le
+    cambia la versión. Si la config falla, se deshace igual y sale el error de verdad."""
+    equipo = Equipo(casa)
+
+    def fallar(origen: str, destino: str) -> None:
+        fichas.sincronizar(equipo.store, equipo.cfg)
+        raise OSError(28, "disco lleno")
+
+    monkeypatch.setattr(proyectos.os, "replace", fallar)
+    r = equipo.crear()
+    assert r.status_code == 400 and "disco lleno" in r.json()["detalle"], r.text
+    assert equipo.store.get("scopes", "panaderia-ejemplo") is None
+    assert not (casa / "Panadería Ejemplo").exists()

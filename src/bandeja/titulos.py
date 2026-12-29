@@ -195,6 +195,8 @@ async def _leer(
                 campos = ("usage", "total_cost_usd", "duration_ms", "num_turns", "modelUsage")
                 medida.update({k: ev[k] for k in campos if k in ev})
             if ev.get("is_error"):
+                if medida is not None:  # quien pregunta dice por qué no hay respuesta (sin cupo)
+                    medida["error"] = str(ev.get("result") or "")[:500]
                 return None
             return str(ev.get("result") or "")
     return None
