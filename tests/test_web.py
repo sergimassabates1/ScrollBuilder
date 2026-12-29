@@ -693,10 +693,10 @@ def test_bandeja_pone_primero_las_de_elegir_concepto_y_las_recarga_con_las_sesio
 
 def test_notificacion_del_navegador_con_permiso_pedido_por_boton() -> None:
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    # El permiso solo se pide al tocar el botón, nunca al cargar.
+    # El permiso se pide tras un toque, nunca al cargar (el primero en la app: test_web_avisos_feed_…).
     assert js.count("Notification.requestPermission") == 1
     boton = js.split("function botonAvisos()")[1].split("\n  }\n")[0]
-    assert "Notification.requestPermission" in boton and 'addEventListener("click"' in boton
+    assert "encenderAvisos()" in boton and 'addEventListener("click"' in boton
     assert "Avisarme en este navegador" in boton
     assert "new Notification(titulo, opciones)" in js
     assert "`Elige concepto: ${nombre}`" in js
