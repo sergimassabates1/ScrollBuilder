@@ -475,7 +475,13 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portadas{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .cj-portadas::-webkit-scrollbar{display:none}
 .cj-portada{position:relative;flex:0 0 100%;min-width:0;margin:0;height:100%;border-radius:var(--radio-control);overflow:hidden;background:var(--hover);scroll-snap-align:start}
-.cj-portadas.varias .cj-portada{flex-basis:88%}
+/* con varias, el carrusel de siempre (carrusel.js), que llena la caja: la siguiente asoma y, con ratón, se arrastra o se pasa con ‹ › */
+.cj-portadas.varias{display:block;margin:0;overflow:visible}
+.cj-portadas.varias .carr-vista,.cj-portadas.varias .carr-pista{height:100%}
+.cj-portadas.varias .cj-portada.carr-diapo{border-left:0}
+.cj-portadas.varias .cj-portada[data-clase="video"],.cj-portadas.varias .cj-portada[data-clase="html"]{border-left:1px solid var(--line)}
+@media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
+.cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
 .cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
@@ -504,9 +510,6 @@ body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-b
   .app .cj-post .cj-hoja{left:56px}
   .app .cj .cj-feed-aviso{left:68px}
 }
-@media (max-width:400px){
-  .cj-portadas.varias .cj-portada{flex-basis:92%}
-}
 @media (min-width:761px){
   .cj.modo-feed>*{max-width:640px}
   /* con ratón los botones miden lo que dicen; a todo el ancho pesaban más que el título */
@@ -519,55 +522,6 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-portada .vis-portada,.cj-medio-c .vis-portada{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;min-height:120px;padding:16px;text-align:center;text-decoration:none;color:var(--text);overflow-wrap:anywhere}
 .cj-portada .vis-portada img,.cj-medio-c .vis-portada img{width:100%;height:100%;object-fit:contain}
 
-/* Grupo de preguntas (DESIGN.md §5 «Grupo de preguntas»).
-   Varias preguntas seguidas de una conversación son una carta: un carrusel con la siguiente asomando 16 px, el indicador «1/3» junto al
-   tipo y un solo botón al pie. Todo sale de los tokens del Mazo: sin color nuevo, sin sombra, sin degradado. */
-.cj-carta.cj-grupo{touch-action:auto} /* el dedo es de las preguntas: pasa de una a otra y no contesta ni descarta */
-.cj-grupo .cj-grupo-carr{min-width:0}
-.cj-grupo .carr-flecha{display:none} /* las flechas son las del indicador, junto al tipo */
-.cj-grupo .carr-pista{touch-action:pan-x pan-y;align-items:flex-start;border-radius:0}
-.cj-grupo .cj-tipo{flex:none;gap:2px}
-.cj-gi{flex:none;display:inline-flex;align-items:center;gap:0}
-.cj-gi-n{min-width:2.6em;text-align:center;font-size:var(--letra-1);font-weight:500;line-height:1;font-variant-numeric:tabular-nums;color:var(--muted)}
-.cj-gi-b{flex:none;width:44px;height:44px;margin:-14px -14px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text);font-size:var(--letra-4);line-height:1;cursor:pointer}
-.cj-gi-b:disabled{opacity:.3;cursor:default}
-.cj-gi-b:focus-visible{outline:2px solid var(--accent);outline-offset:-6px}
-@media (hover:hover){.cj-gi-b:not(:disabled):hover{background:var(--hover)}}
-.cj-post-der .cj-gi{margin-right:2px}
-/* una diapositiva: la pregunta con su pieza de la carta (título, «para qué», «Ver más», opciones, «Que decida el equipo») */
-.cj-gd{display:flex;flex-direction:column;gap:10px;min-width:0;padding-bottom:2px}
-.cj-gd-toca{margin:0;font-size:var(--letra-1);font-weight:600;color:var(--text)}
-.cj-gd .cj-decide.on{color:var(--accent);font-weight:600;text-decoration-thickness:2px}
-.cj-gd .cj-op:last-child{border-bottom:0}
-/* el envío: la acción principal de la carta, la única píldora rellena; con preguntas por delegar lleva una segunda línea */
-.cj-r.cj-enviar{display:flex;flex-direction:column;flex-wrap:nowrap;flex:none;align-items:center;justify-content:center;gap:2px;width:100%;min-height:48px;margin:0;padding:6px 14px;text-align:center}
-.cj-r.cj-enviar.dos{min-height:56px}
-.cj-enviar-l{font-size:var(--letra-3);font-weight:600;line-height:1.2}
-.cj-enviar-x{display:block;max-width:100%;font-size:var(--letra-1);font-weight:400;line-height:1.2;color:inherit;opacity:.92;white-space:normal}
-.cj-r.cj-enviar.pide{outline:2px solid var(--on-accent,#fff);outline-offset:-5px}
-.cj-gd-meta{align-items:center;gap:8px;font-size:var(--letra-1);color:var(--muted)}
-.cj-gd-meta .cj-hace{color:var(--muted)}
-.cj-grupo .cj-etiquetas.cj-gd-meta{margin:-4px 0 0}
-/* pantallas bajas (375×667): la pregunta, sus opciones y el botón caben sin scroll; el botón no se mueve */
-@media (max-height:700px){
-  .cj-grupo .cj-cara{gap:6px;padding-top:8px}
-  .cj-grupo .cj-gd{gap:6px}
-  .cj-grupo .cj-op{min-height:40px;padding-top:3px;padding-bottom:3px}
-  .cj-grupo .cj-comentar{min-height:40px}
-  .cj-grupo .cj-pie{gap:6px;padding-top:6px}
-  .cj-grupo .cj-gd-meta:not(:has(.cj-tema,.cj-prio)){display:none} /* «hace 5 h» solo cuando sobra sitio */
-  .cj-grupo .cj-op-t small{font-size:var(--letra-1);line-height:1.25}
-  .cj-grupo .cj-gd .cj-decide{min-height:26px}
-  .cj-grupo .cj-cab2{gap:5px}
-  .cj-grupo .cj-op{min-height:38px}
-  .cj-grupo .cj-cara{padding-bottom:4px}
-  /* 375x667 sin scroll interno en el peor caso (4 opciones y botón de dos líneas) */
-  .cj-grupo .cj-gd{gap:2px}
-  .cj-grupo .cj-op{padding-top:1px;padding-bottom:1px}
-  .cj-grupo .cj-pie{gap:4px;padding-top:4px}
-  .cj-grupo .cj-cara{gap:4px}
-}
-@media (prefers-reduced-motion:reduce){.cj-grupo .carr-pista{scroll-behavior:auto}}
 /* Vence sola (vencimientos.py): se lee sin desplegar; lo que no cabe es el final, el nombre de la opción. */
 .cj .cj-vence{flex:none;min-width:0;margin:0;font-size:var(--letra-1);line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

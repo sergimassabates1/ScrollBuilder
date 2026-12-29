@@ -19,7 +19,7 @@ from typing import Any
 from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
 from bandeja.esperas import no_cierra
 from bandeja.extensiones import SIN_PERSONA
-from bandeja.proyecto_nuevo import desde_chat
+from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 from bandeja.store import Doc
 
 RECORTE = 2000  # caracteres de entrada y de resultado por herramienta
@@ -329,6 +329,9 @@ class Pasos:
                 datos = desde_chat.validar(entrada_)
                 ev["summary"] = datos["nombre"]
                 self._proyectos[ev["id"]] = datos
+        if nombre == quitar_chat.NOMBRE_COMPLETO:
+            with contextlib.suppress(ValueError):
+                ev["summary"] = _corta(quitar_chat.validar(entrada_)["proyecto"], RESUMEN_MAX)
         padre = self._herramientas.get(parent or "")
         if nombre == HANDBACK and padre is not None and "agent" in padre:
             ev["input"] = i18n.t(
@@ -434,6 +437,9 @@ class Pasos:
                 ev["pregunta"] = copy.deepcopy(paso["pregunta"])
         if tid in self._proyectos and not error:
             self._proyecto(paso, ev, texto)
+        quita = paso.get("name") == quitar_chat.NOMBRE_COMPLETO and not error
+        if quita and (tarjeta := quitar_chat.pregunta(texto)):
+            self._poner(paso, ev, "pregunta", [tarjeta])
         # Con el informe ya en la ficha del agente, no se guarda dos veces.
         guardar = "" if agente is not None and agente.get("report") else texto
         if self._cabe(guardar):
@@ -451,6 +457,10 @@ class Pasos:
             clave, valor = "pregunta", [desde_chat.pregunta(self._proyectos[ev["id"]], accion)]
         else:
             return
+        self._poner(paso, ev, clave, valor)
+
+    def _poner(self, paso: dict[str, Any], ev: dict[str, Any], clave: str, valor: Any) -> None:
+        """La tarjeta que llega con el resultado, en el paso guardado y en el directo."""
         paso[clave] = valor
         ev[clave] = copy.deepcopy(valor)
         if not any(p is paso for p in self._pasos):
