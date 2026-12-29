@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from test_automaticas import LIMITE, VIEJA, Mundo, _dar, _iso, _mundo
 
-from bandeja import automaticas, bandeja, runner
+from bandeja import automaticas, bandeja, cancelar, i18n, runner
 
 
 @pytest.fixture
@@ -175,7 +175,7 @@ def test_la_tarea_del_usuario_que_marco_en_marcha_no_se_toca(m: Mundo) -> None:
 
 
 @pytest.mark.parametrize("clase", ["trabajo", "revision"])
-@pytest.mark.parametrize("opcion", [0, 1, 2])
+@pytest.mark.parametrize("opcion", [0, 1])
 def test_cada_opcion_de_las_preguntas_tiene_salida(m: Mundo, clase: str, opcion: int) -> None:
     """La conversación contesta y no cambia el estado: el peor caso."""
     (_al_tope_de_trabajo if clase == "trabajo" else _al_tope_de_revision)(m)
@@ -193,14 +193,53 @@ def test_cada_opcion_de_las_preguntas_tiene_salida(m: Mundo, clase: str, opcion:
     assert m.datos("T-1")["status"] == "running"
 
 
-@pytest.mark.parametrize(("opcion", "estado"), [(1, "done"), (2, "cancelled")])
-def test_si_la_conversacion_la_cierra_asi_se_queda(m: Mundo, opcion: int, estado: str) -> None:
+def test_si_la_conversacion_la_da_por_hecha_asi_se_queda(m: Mundo) -> None:
     _al_tope_de_revision(m)
-    _responder(m, "T-1", option=opcion)
-    m.cambiar("T-1", status=estado)
+    _responder(m, "T-1", option=1)
+    m.cambiar("T-1", status="done")
     m.acabar()
     m.pasada(600)
-    assert m.datos("T-1")["status"] == estado
+    assert m.datos("T-1")["status"] == "done"
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+@pytest.mark.parametrize("clase", ["trabajo", "revision"])
+def test_cancelar_la_tarea_la_cancela_la_app_sin_llamar_a_claude(
+    m: Mundo, monkeypatch: pytest.MonkeyPatch, clase: str, idioma: str
+) -> None:
+    """SB-643: se le pedía a una conversación y, si no lo hacía, la tarea volvía a la cola."""
+    (_al_tope_de_trabajo if clase == "trabajo" else _al_tope_de_revision)(m)
+    if idioma == "en":  # la pregunta quedó en español y la app se cambió después
+        monkeypatch.setattr(i18n, "_idioma", "en")
+    lanzados = len(m.runner.lanzados)
+    _responder(m, "T-1", option=2, texto="ya no hace falta")
+    for _ in range(20):
+        m.pasada(60)
+    tarea = m.datos("T-1")
+    assert tarea["status"] == "cancelled" and len(m.runner.lanzados) == lanzados
+    assert tarea["cancelada"]["motivo"] == "ya no hace falta"
+    assert tarea["qlog"][-1]["answer"] == "Cancelar la tarea · ya no hace falta"
+
+
+def test_reabrir_la_cancelada_en_la_pregunta_no_la_relanza_ni_repite_la_pregunta(m: Mundo) -> None:
+    _al_tope_de_trabajo(m)
+    _responder(m, "T-1", option=2)
+    cancelar.reabrir(m.store, "T-1", m.ahora)
+    m.pasada(600)
+    assert (m.datos("T-1")["status"], m.datos("T-1")["owner"]) == ("frontier", "yo")
+    _dar(m, "T-1")
+    m.pasada()
+    assert m.datos("T-1")["status"] == "running"  # con la cuenta de intentos nueva
+
+
+def test_la_opcion_de_cancelar_de_otra_pregunta_sigue_yendo_a_su_conversacion(m: Mundo) -> None:
+    """Solo la de un tope es nuestra: en la que escribe Claude, cancelar puede llevar más pasos."""
+    _al_tope_de_trabajo(m)
+    q = {**m.datos("T-1")["question"], "id": "q-1"}
+    m.cambiar("T-1", question=q)
+    lanzados = len(m.runner.lanzados)
+    _responder(m, "T-1", option=2)
+    assert m.datos("T-1")["status"] == "running" and len(m.runner.lanzados) == lanzados + 1
 
 
 def test_la_respuesta_abre_otra_cuenta_de_revisiones_y_vuelve_a_preguntar(m: Mundo) -> None:
