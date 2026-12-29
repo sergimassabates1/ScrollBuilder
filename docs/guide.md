@@ -6,10 +6,6 @@ Everything that does not fit in the README.
 
 ## Away from your desk
 
-<img src="img/mountain.png" width="480" alt="Illustration: the lettuce walks a mountain path, reading its phone, past a sock shop, a tomato and a carrot; a rocket waits at the top">
-
-<sub>An illustration. The app does not call you or read anything aloud.</sub>
-
 What works today, and what you set up once:
 
 1. **Keep your computer on** and connected. Claude runs there, not on your phone.
