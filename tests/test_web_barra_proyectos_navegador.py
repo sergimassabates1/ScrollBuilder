@@ -108,5 +108,5 @@ def test_barra_de_proyectos(tmp_path: Path, ancho: int, cuantos: int) -> None:
         }
         assert store.get("sessions", f"c{cuantos - 1}")["data"]["scope"] == f"p{cuantos - 1}"  # type: ignore[index]
     assert res["enTarea"] == 0
-    assert res["dialogo"] == 1
+    assert res["pregunta"] == 1 and res["dialogo"] == 1
     assert res["errores"] == []

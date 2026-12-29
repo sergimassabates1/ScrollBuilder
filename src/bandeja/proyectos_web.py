@@ -3,7 +3,7 @@
 - `GET /api/proyectos/candidatos`: repos git del equipo que aún no son proyectos.
 - `POST /api/proyectos` `{ruta, nombre?}`: añade la carpeta (`proyectos.py`).
 - `POST /api/proyectos/nuevo` `{nombre, origen, tipo, unidoA?, idea?, madre?, carpeta?}`: el
-  proyecto entero, todo o nada (`proyecto_nuevo.py`). `origen: "cero"` crea la carpeta `nombre`
+  proyecto entero, todo o nada (`proyecto_nuevo`). `origen: "cero"` crea la carpeta `nombre`
   dentro de `madre` (sin ella, la personal); `"empezado"` usa `carpeta`, que ya existe. `tipo`:
   `"empresa"` o `"personal"`. Responde `{id, name, carpeta, origen, tipo, unidoA, idea, creado}`;
   repetir la misma petición devuelve el mismo proyecto con `creado: false`. Lo que no vale es un
