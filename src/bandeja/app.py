@@ -104,7 +104,7 @@ from bandeja.editar_tarea import NoEsTuya
 from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
-from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat
+from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat, sin_carpeta
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -472,8 +472,18 @@ def crear_app(
         except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
             log.exception("no se pudieron poner las fichas de los proyectos")
 
+    avisados = set(cfg.scopes)
+    altas: dict[str, str] = {}  # cuándo se creó cada proyecto: no cambia, se lee una vez
+
     def al_anadir() -> None:
         poner_fichas()
+        # Las páginas abiertas (otro móvil, otra pestaña) se enteran por `/api/cambios`, aunque el
+        # proyecto no tenga ficha en el tablero.
+        for sid in avisados ^ cfg.scopes.keys():
+            store.avisar("scopes", sid)
+            altas.pop(sid, None)
+        avisados.clear()
+        avisados.update(cfg.scopes)
         getattr(runner, "config_cambiada", lambda: None)()
 
     try:
@@ -779,7 +789,7 @@ def crear_app(
         return JSONResponse(await asyncio.to_thread(_scopes))
 
     def _scopes() -> list[dict[str, Any]]:
-        out = []
+        out: list[dict[str, Any]] = []
         foto = store.foto()  # la misma lectura para todos los proyectos
         color = circulo.colores(cfg.scopes, {d["id"]: d["data"] for d in foto.list("scopes")})
         for sid, s in cfg.scopes.items():
@@ -809,6 +819,15 @@ def crear_app(
                     "modelo": modelo,
                 }
             )
+        # Los que solo están en el tablero también son proyectos: la web les pide la carpeta al
+        # elegirlos.
+        for sid, nombre in sin_carpeta(store, cfg).items():
+            suyo = {"pendientes": 0, "modelo": "", "sinCarpeta": True}
+            out.append({"id": sid, "name": nombre, "color": color.get(sid), **suyo})
+        for fila in out:
+            if fila["id"] not in altas:
+                altas[fila["id"]] = store.alta_de("scopes", fila["id"])
+            fila["creado"] = altas[fila["id"]]
         return out
 
     @protegido(escribe=False)

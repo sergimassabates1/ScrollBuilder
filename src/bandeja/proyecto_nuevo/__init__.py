@@ -228,6 +228,16 @@ def _borrar(store: Store, sid: str, colecciones: list[str]) -> None:
     log.error("no se pudo deshacer la ficha de %s", sid)
 
 
+def _completar(store: Store, sid: str, cambios: Mapping[str, Any]) -> None:
+    """Lo pedido, en la ficha que el proyecto ya tenía. Si no se puede, el proyecto ya está con su
+    carpeta y esto se corrige en Ajustes."""
+    try:
+        if (doc := store.get("scopes", sid)) is not None:
+            corregir(store, doc, cambios, {}, doc["version"])
+    except (VersionConflict, sqlite3.Error):
+        logging.getLogger("bandeja").exception(i18n.t("proyecto %s sin su idea o su tipo"), sid)
+
+
 def crear(
     store: Store, cfg: Config, config_ruta: Path | None, body: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -257,6 +267,8 @@ def crear(
             destino = carpeta
         if sid := _ya_creado(store, cfg, destino, nombre, datos, idea):
             return _hecho(cfg, sid, nombre, datos, idea, creado=False)
+        # Uno con ese nombre que solo está en el tablero es este: se le pone la carpeta a él.
+        previo = sin_carpeta_llamado(store, cfg, nombre)
 
         nueva: Path | None = None
         if origen == "cero":
@@ -275,7 +287,8 @@ def crear(
                 destino,
                 nombre,
                 ocupados=_ocupados(store),
-                antes=lambda i: _guardar(store, i, ficha, idea),
+                antes=None if previo else lambda i: _guardar(store, i, ficha, idea),
+                sid=previo,
             )
         except BaseException as e:
             if nueva is not None:  # solo la recién creada, y solo si sigue vacía
@@ -287,7 +300,52 @@ def crear(
                 )
                 raise ValueError(i18n.t("No pude guardar el proyecto. Vuelve a probar.")) from None
             raise
+        if previo:
+            _completar(store, previo, {**datos, **({"idea": idea} if idea else {})})
     return _hecho(cfg, sid, nombre, datos, idea, creado=True)
+
+
+def sin_carpeta(store: Store, cfg: Config) -> dict[str, str]:
+    """Id y nombre de los proyectos que solo están en el tablero: alguien (Claude, una skill)
+    escribió su ficha y aún no se sabe en qué carpeta trabajan. Los cerrados no cuentan."""
+    out = {}
+    for d in store.list("scopes"):
+        sid, datos = d["id"], d["data"]
+        if sid in cfg.scopes or datos.get("fuera") or datos.get("cerrada") or cfg.quitado(sid):
+            continue
+        if _ID.match(sid) and sid not in proyectos.IDS_RESERVADOS:
+            out[sid] = proyectos.limpiar_nombre(str(datos.get("name") or sid)) or sid
+    return out
+
+
+def sin_carpeta_llamado(store: Store, cfg: Config, nombre: str) -> str | None:
+    suyos = sin_carpeta(store, cfg).items()
+    return next((sid for sid, n in suyos if n.casefold() == nombre.casefold()), None)
+
+
+def poner_carpeta(
+    store: Store, cfg: Config, config_ruta: Path | None, sid: str, ruta: str | None
+) -> dict[str, Any]:
+    """Le pone carpeta a un proyecto que solo está en el tablero: la de `ruta` o, sin ella, una
+    nueva y vacía con su nombre. Conserva el id, y con él sus tareas y su límite."""
+    with _candado:
+        nombre = sin_carpeta(store, cfg).get(sid)
+        if nombre is None:
+            if sid in cfg.scopes:
+                raise ValueError(i18n.t("Ese proyecto ya tiene su carpeta."))
+            raise KeyError(i18n.t("proyecto desconocido: {0}").format(sid))
+        nueva: Path | None = None
+        if ruta is None:
+            limpio = re.sub(r"[/\\*?\[\]{}]+", " ", nombre).strip(" .~") or sid
+            nueva = proyectos.crear_carpeta(cfg, proyectos.madre(cfg), limpio, config_ruta)
+        try:
+            proyectos.anadir(cfg, config_ruta, str(nueva or ruta), nombre, sid=sid)
+        except BaseException:
+            if nueva is not None:  # solo la recién creada, y solo si sigue vacía
+                with contextlib.suppress(OSError):
+                    nueva.rmdir()
+            raise
+    return {"id": sid, "name": nombre, "carpeta": str(cfg.scopes[sid].repo)}
 
 
 def _hecho(

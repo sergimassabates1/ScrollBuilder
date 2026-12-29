@@ -2341,6 +2341,7 @@
     pedir("reparto-semanal.js", () => false, () => {}, () => {});
     pedir("rumbo-carta.js", () => false, () => {}, () => {});
     pedir("oportunidades-carta.js", () => false, () => {}, () => {});
+    pedir("siguientes-carta.js", () => false, () => {}, () => {});
     return new Promise((ok) => pedir("valorar.js", () => !!window.SBVAL, () => window.SBVAL.listo.then(ok), ok));
   }).catch((e) => console.error("cartas: no se cargaron las piezas del Feed", e));
   if (BandejaExt.esperar) BandejaExt.esperar(Promise.all([arrancado, valorando]));

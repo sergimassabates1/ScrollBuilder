@@ -42,7 +42,18 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.locator('.dxa-pro[data-scope="blog"]').focus();
   await p.keyboard.press("Enter");
   out.filtrado = await p.locator('.dxa-chip[aria-pressed="true"]').getAttribute("data-filtro");
+  // Un segundo proyecto se suma, y los dos siguen elegidos al recargar.
+  const elegidos = async () => [await p.locator('.dxa-chip[aria-pressed="true"]').evaluateAll((es) => es.map((e) => e.dataset.filtro)), await p.locator(".dxa-pro").evaluateAll((es) => es.map((e) => e.dataset.scope)), await p.locator(".dxa-c").count(), await p.locator(".cir-num").textContent()];
+  await p.locator('.dxa-chip[data-filtro="tienda"]').click();
+  out.varios = await elegidos();
+  await foto("3-varios");
+  await p.reload();
+  await p.waitForFunction(() => document.documentElement.dataset.sbListo === "1");
+  await p.evaluate(() => BandejaExt.irA("directo"));
+  await p.waitForSelector(".dxa-c");
+  out.recargado = await elegidos();
   await p.locator('.dxa-chip[data-filtro=""]').click();
+  out.todos = await p.locator(".dxa-c").count();
   out.resumenDirecto = await p.locator(".dx-big").textContent();
 
   await p.locator('[data-dxfold="sec:circulo-limites"] > summary').click();
