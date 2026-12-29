@@ -176,6 +176,7 @@ MODULOS = (
     "proyectos_web",
     "prueba",
     "recordatorios",
+    "recorrido",
     "recursos",
     "redes",
     "reparto",

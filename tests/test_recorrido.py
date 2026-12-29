@@ -186,3 +186,13 @@ def test_la_purga_no_se_lleva_las_capturas_antes_que_su_recorrido(
         alm._hacer_sitio(1)
 
     assert all(alm.meta(v) for v in [viejo["id"], *capturas])
+
+
+def test_un_recorrido_solo_de_conceptos_no_pasa_por_capturas(tmp_path: Path) -> None:
+    alm = _alm(tmp_path)
+    entrada = _entrada(tmp_path, 2)
+    (uno, otro) = (Path(p["imagen"]) for p in entrada["recorrido"]["partes"][0]["pasos"])
+    visuales.escribir_origen_generada(uno, "un-modelo")
+    assert "origen" not in alm.guardar(entrada)  # con una captura real, no es un concepto
+    visuales.escribir_origen_generada(otro, "un-modelo")
+    assert alm.guardar(entrada)["origen"] == visuales.ORIGEN_GENERADA

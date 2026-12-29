@@ -344,4 +344,7 @@ def guardar(vis: visuales.Visuales, v: dict[str, Any], cwd: Path | None) -> dict
         for (real, _, _, origen), paso in zip(leidas[:PORTADA], pasos, strict=False)
     ]
     ficha = {"pasos": len(pasos), "partes": len(recorrido["partes"]), "capturas": portada}
-    return vis.anotar(meta["id"], {"nombre": "recorrido.html", "recorrido": ficha})
+    cambios: dict[str, Any] = {"nombre": "recorrido.html", "recorrido": ficha}
+    if all(o == visuales.ORIGEN_GENERADA for *_, o in leidas):  # un concepto no es una prueba
+        cambios["origen"] = visuales.ORIGEN_GENERADA
+    return vis.anotar(meta["id"], cambios)

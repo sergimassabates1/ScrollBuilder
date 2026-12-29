@@ -33,7 +33,7 @@
       return paso;
     });
     const n = Number(r.pasos) || ids.length, m = Number(r.partes) || 1;
-    return h("div", { class: "rec" },
+    return h("div", { class: "rec-caja" },
       h("button", { class: `rec-tira${n > ids.length ? " hay-mas" : ""}`, type: "button", "aria-label": `Ver el recorrido: ${v.titulo || ""}`, onclick: abre }, pasos),
       h("p", { class: "rec-cuenta" }, `${n} ${n === 1 ? "paso" : "pasos"} · ${m} ${m === 1 ? "parte" : "partes"}`),
       h("button", { class: "btn pri rec-ver", type: "button", onclick: abre }, "Ver el recorrido"));

@@ -21,10 +21,10 @@ const res = { errores: [], vistas: {} };
       const v = (res.vistas[`${w}-${tema}`] = {});
       const sobra = (donde) => donde.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       const foto = async (nombre) => { await p.waitForTimeout(500); if (w !== 320) await p.screenshot({ path: `${OUT}/${nombre}-${w}-${tema}.png` }); };
-      const listas = (sitio) => sitio.locator(".rec img").evaluateAll((im) => Promise.all(im.map((i) => i.decode().then(() => i.naturalWidth > 0))));
+      const listas = (sitio) => sitio.locator(".rec-caja img").evaluateAll((im) => Promise.all(im.map((i) => i.decode().then(() => i.naturalWidth > 0))));
 
       const post = p.locator(".cj-post").first();
-      await post.locator(".rec").waitFor();
+      await post.locator(".rec-caja").waitFor();
       v.cartas = await p.locator(".cj-post").count();
       v.marcosEnElPost = await post.locator("iframe").count();
       v.etiqueta = await post.locator(".cj-post-rec").innerText();
