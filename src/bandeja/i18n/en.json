@@ -1825,6 +1825,7 @@
  "Entre ejecuciones": "Between runs",
  "Entrega": "Delivery",
  "Entrega aceptada": "Delivery accepted",
+ "Entrega aceptada: se cierra al publicarse": "Delivery accepted: it closes once it is published",
  "Entregada y sin revisar.": "Delivered and not reviewed yet.",
  "Entregado a «{0}».": "Delivered to “{0}”.",
  "Enviada: lo decide el equipo": "Sent: the team decides",
