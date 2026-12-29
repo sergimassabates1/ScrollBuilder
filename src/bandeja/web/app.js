@@ -1318,9 +1318,11 @@
     return { caja: null, pendiente: () => false, guardar: async () => true, it, ...(c || {}) };
   }
 
-  function tarjeta(it) {
+  // `ficha`: dentro de la ficha de la tarea (que ya enseña proyecto, título y pregunta): solo lo
+  // que hace falta para contestar. `alEnviar` avisa de que la respuesta ya salió.
+  function tarjeta(it, { ficha = false, alEnviar } = {}) {
     const clave = claveBorrador(it);
-    const nombre = `op-${it.id}`;
+    const nombre = `${ficha ? "opf" : "op"}-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
     const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
@@ -1372,7 +1374,7 @@
     mostrarOtra();
     pintarAdjT();
 
-    const npq = (S.npqs[clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
+    const npq = (S.npqs[ficha ? `ficha|${clave}` : clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
     const enviar = h("button", { class: "btn pri", type: "button", onclick: async () => {
       if (voz.activo()) {
         enviar.disabled = true;
@@ -1408,12 +1410,13 @@
         delete S.adjTarjetas[clave];
         const run = (r && r.run && r.run.data) || {};
         S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null };
+        if (alEnviar) alEnviar(!!r); // false: guardada en la cola, sin conexión
         await cargarBandeja();
         repintarTablero();
       } catch (e) {
         enviar.disabled = false;
         estado.className = "dc-estado mal";
-        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => cargarBandeja().catch(() => null), 1500); }
+        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => { cargarBandeja().catch(() => null); if (ficha && window.SBT) SBT.recargar(); }, 1500); }
         else estado.textContent = e.message || "No se pudo enviar.";
       }
     } }, "Enviar");
@@ -1446,6 +1449,11 @@
     const visuales = lista.length ? h("div", { class: "dc-vis" },
       h("p", { class: "dc-vis-cab" }, pista),
       carrusel ? carrusel.el : h("div", { class: "dc-visuales", role: "group", "aria-label": "Lo que Claude te enseña" }, ...miniaturas)) : null;
+    const acciones = [fs, voz.caja, cajaAdj,
+      h("div", { class: "dc-acts" }, enviar, ficha ? null : botonesAplazar(it, false)),
+      npq.caja,
+      estado];
+    if (ficha) return h("article", { class: "dcard dc-ficha" }, visuales, ...acciones);
     return h("article", { class: "dcard", id: `card-${it.id}`, "data-id": it.id, style: `--sc:${colorCss(colorScope(it.scope), "var(--accent)")}` },
       h("div", { class: "dc-meta" }, punto(colorScope(it.scope)), nombreScope(it.scope), " · ",
         h("button", { class: "tlink", type: "button", "data-open": it.id, title: "Abrir la tarea" }, it.id),
@@ -1453,10 +1461,41 @@
       h("h3", { class: `dc-q${(it.text || it.title).length > 180 ? " larga" : ""}` }, it.text || it.title),
       it.text ? h("p", { class: "dc-t" }, it.title) : null,
       visuales,
-      fs, voz.caja, cajaAdj,
-      h("div", { class: "dc-acts" }, enviar, botonesAplazar(it, false)),
-      npq.caja,
-      estado);
+      ...acciones);
+  }
+
+  // La respuesta dentro de la ficha de una tarea. El mismo nodo entre repintados (no se pierde lo
+  // elegido ni lo escrito); `firma` es la pregunta: si cambia, se rehace.
+  const FICHAS = new Map();
+  function preguntaFicha(id, version, pregunta) {
+    const firma = JSON.stringify(pregunta);
+    let f = FICHAS.get(id);
+    if (!f || f.firma !== firma) {
+      f = { firma, version, it: null, enviada: false, caja: h("div", { class: "preg-ficha" }) };
+      FICHAS.set(id, f);
+      cargarFicha(id, f);
+    } else if (f.version !== version) {
+      f.version = version;
+      if (f.enviada) { f.enviada = false; f.it = null; } // cambió y sigue sin respuesta: se vuelve a ofrecer
+      cargarFicha(id, f);
+    }
+    return f.caja;
+  }
+  async function cargarFicha(id, f) {
+    try {
+      const it = await api(`/api/tareas/${encodeURIComponent(id)}/pregunta`);
+      if (f.it) { f.it.version = it.version; return; } // la misma pregunta: solo la versión con la que se envía
+      f.it = it;
+      poner(f.caja, [tarjeta(it, { ficha: true, alEnviar: (llego) => {
+        f.enviada = true;
+        poner(f.caja, [h("p", { class: "infobox", role: "status" }, llego ? /*tr*/"Respuesta enviada." : /*tr*/"Respuesta guardada: se enviará al volver la conexión.")]);
+        if (window.SBT) SBT.recargar();
+      } })]);
+    } catch (e) {
+      if (f.it) return;
+      poner(f.caja, [h("p", { class: "dc-estado mal", role: "alert" }, /*tr*/"No se pudo cargar la pregunta."),
+        h("button", { class: "btn sm", type: "button", onclick: () => cargarFicha(id, f) }, /*tr*/"Reintentar")]);
+    }
   }
 
   // Estilo: contestar una pregunta o validar algo es la acción principal de su
@@ -5770,7 +5809,7 @@
   }
 
   window.SBN = {
-    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

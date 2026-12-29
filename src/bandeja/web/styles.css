@@ -1276,6 +1276,8 @@ pre.ctxedit{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-height:0}
 .voz-caja{position:relative;min-width:0}
 .voz-texto>textarea{display:block;width:100%}
 .voz-caja.con-voz:not(.en-pildora) .voz-texto>*{padding-right:46px}
+/* La respuesta en la ficha de una tarea: la tarjeta sin su marco, bajo la pregunta. */
+.dcard.dc-ficha{margin:0 0 16px;border:0;padding:0;background:none;box-shadow:none;max-width:none}
 .dcard .voz-caja{margin-top:8px}
 .dcard .voz-caja .dc-otra{margin-top:0}
 .c-form .voz-caja{flex:1}
