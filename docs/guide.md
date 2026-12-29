@@ -72,15 +72,17 @@ Codex or OpenCode, or in projects set to “Project folder only”.
 ## Requirements
 
 - Linux, macOS, or Windows with WSL2 (native Windows is not supported).
-- curl, git and [uv](https://docs.astral.sh/uv/) (the installer offers to install uv). A fresh Ubuntu
-  desktop has neither curl nor git: `sudo apt install curl git`.
+- curl. A fresh Ubuntu desktop does not have it: `sudo apt install curl`.
+- git, [uv](https://docs.astral.sh/uv/) and [Claude Code](https://code.claude.com/docs/en/overview). If they are
+  missing, the installer offers to install them (it needs a terminal).
 - uv downloads Python (3.13 or newer) if you do not have it.
-- [Claude Code](https://code.claude.com/docs/en/overview), signed in with your own account.
+- Your own Claude account: a paid plan, or an API account.
 
 ## Your Claude account and plan
 
-- Scroll Builder does not include or modify Claude Code: it runs **the one you installed**, with your own
-  sign-in, and does not read or store your credentials. **One install per person**; do not share an account.
+- Scroll Builder does not include or modify Claude Code. It runs the one installed on your computer (by you,
+  or by Anthropic's official installer if you say yes during setup), with your own sign-in, and does not read
+  or store your credentials. **One install per person**; do not share an account.
 - **Check your plan's terms, especially for work use**
   ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
   [consumer terms](https://www.anthropic.com/legal/consumer-terms)). This is not legal advice.
@@ -98,8 +100,9 @@ curl -LsSf https://raw.githubusercontent.com/sergimassabates1/scrollbuilder/main
 ```
 
 It checks your system, asks before installing uv, installs Scroll Builder and runs `scrollbuilder init`, which asks
-for a username and a password (12+ characters). No sudo. It does not install Claude Code: if it is
-missing or signed out, it tells you what to run. Running it again updates Scroll Builder and leaves your
+for a username and a password (12+ characters). If git or Claude Code are missing, it offers to install them and asks first (sudo only for git;
+Claude Code with Anthropic's official installer, unmodified); you sign in yourself on Anthropic's page.
+Without a terminal or with --no-interactive it installs neither and tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
 **Started on your phone?** At `https://scrollbuilder.dev/start/` (once the new version is published) you choose a
@@ -162,7 +165,7 @@ working.
 ## What it does, and what it does not
 
 **It does:** chats that stream the work of `claude -p`, with resume after interruptions; questions
-with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; voice dictation (optional,
+with buttons; a task board, with a cleanup that suggests what is surplus (you decide); attachments and visuals; push notifications; voice dictation (optional,
 on your computer or through a provider you choose); a web terminal. In Settings › “Checks” you test on
 your own computer, without GitHub, that a project still works; if it is on GitHub, below it shows, view only, its GitHub Actions runs and self-hosted runners (using `gh` and
 your GitHub session). It comes with a Feed
@@ -227,8 +230,10 @@ Read this before installing: **this app lets Claude run commands on your compute
     folder goes to Anthropic as in any chat. Files it writes in the folder run with your permissions
     if you run them later. What is already in a conversation stays in it. A reply already running
     finishes as it started. This is not an operating-system sandbox: it is Claude Code's permissions.
-  - **Tested** with Claude Code 2.1.358 on Linux (`uv run python tests/real_solo_carpeta.py` repeats
-    it with your account). **Not tested on Mac.**
+  - **Tested on Linux and macOS 15 (Intel Mac)**, with Claude Code 2.1.358. On Linux, with a real
+    session (`uv run python tests/real_solo_carpeta.py` repeats it with your account); on Mac, with
+    the same program and a script standing in for the model
+    (`uv run python tests/medir_solo_carpeta_sin_sesion.py`, no account and no usage).
 - **GitHub is off until you turn it on.** `scrollbuilder init` writes this line to `config.toml`:
 
   ```toml
