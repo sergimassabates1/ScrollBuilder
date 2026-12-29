@@ -11,8 +11,9 @@
 - `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
   colores; `{id, name, creado, faltan, sinGuardar}`. Repetirlo devuelve el mismo proyecto.
 - `POST /api/proyecto-nuevo/completar` `{borrador}`: reintenta lo que faltó.
-- `POST /api/proyecto-nuevo/pendientes`: al abrir la app, retoma el logo que se quedó a deber a un
-  proyecto ya creado.
+- `POST /api/proyecto-nuevo/pendientes`: al abrir la app, retoma la marca que se quedó a deber a
+  proyectos ya creados; `{sinLogo: [nombres]}` de los que se han dejado de pedir. Con
+  `{reintentar: id}`, vuelve a pedir la de ese y responde cuando contesta.
 """
 
 from __future__ import annotations
@@ -103,8 +104,10 @@ def rutas(
 
     @protegido(True)
     async def pendientes(request: Request) -> Response:
-        motor.pendientes()
-        return JSONResponse({})
+        if sid := (await leer_json(request)).get("reintentar"):
+            await motor.reintentar_pendiente(sid)
+            return JSONResponse({})
+        return JSONResponse({"sinLogo": motor.pendientes()})
 
     return [
         Route("/api/proyecto-nuevo/pendientes", pendientes, methods=["POST"]),

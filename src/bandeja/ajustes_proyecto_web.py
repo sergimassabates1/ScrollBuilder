@@ -38,6 +38,7 @@ from bandeja import bienvenida, git_proyectos, i18n, proyecto_nuevo
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.config import Config
 from bandeja.extensiones import AjustesProyecto, Nucleo
+from bandeja.proyecto_nuevo import marca
 from bandeja.store import Doc
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -169,6 +170,7 @@ def _identidad(nucleo: Nucleo, sid: str, doc: Doc) -> dict[str, Any]:
     return {
         "texto": str(x.get("texto") or ""),
         "logo": bienvenida.url_logo_aceptado(nucleo.store, nucleo.cfg, sid),
+        "sinSalir": marca.sin_salir(nucleo.store, sid),
         "imagenes": imagenes,
         "delRepo": del_repo,
         "delRepoRecortado": recortado,

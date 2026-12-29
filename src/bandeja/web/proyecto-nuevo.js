@@ -82,8 +82,11 @@
   }
 
   const reanudar = () => {
-    // Un logo que se quedó a deber a un proyecto ya creado se retoma al abrir la app.
-    pedir("/api/proyecto-nuevo/pendientes", {}).catch(() => null);
+    // La marca que se quedó a deber a un proyecto ya creado se retoma al abrir la app; si se ha dejado de pedir, se dice.
+    pedir("/api/proyecto-nuevo/pendientes", {}).then((r) => {
+      const sin = (r && r.sinLogo) || [];
+      if (sin.length) window.SBN.avisoBreve(/*tr*/`No ha salido la marca de «${sin.join("», «")}». Puedes reintentarlo en Ajustes › Por proyecto.`);
+    }).catch(() => null);
     if (leerLocal(ABIERTA)) abrir();
   };
 
@@ -607,8 +610,10 @@
     const principal = (texto, alPulsar) => h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"crear", onclick: alPulsar, disabled: parado },
       V.ocupado === /*id*/"crear" ? "Creando…" : texto);
     if (b.marca) return [carpeta, error, nota, principal(/*tr*/"Crear proyecto", () => crear())];
+    // Lo de su carpeta que sale hacia Claude se dice antes de pulsar.
+    const sale = f.origen === /*id*/"empezado" && b.carpeta ? h("p", { class: "pn-nota pn-sale" }, "Si la carpeta ya tiene colores, Claude los recibe para hacer la marca.") : null;
     // En la misma fila que el principal: no le quita alto a lo contado.
-    return [carpeta, error, nota, h("div", { class: "pn-acciones" },
+    return [carpeta, sale, error, nota, h("div", { class: "pn-acciones" },
       h("button", { class: "pn-enlace pn-sin-logo", type: "button", "data-f": /*id*/"sin-logo", disabled: parado, onclick: () => crear() },
         personal() ? "Crear sin icono" : "Crear sin logo"),
       principal(personal() ? /*tr*/"Crear icono" : /*tr*/"Crear logo y marca", crearMarca))];

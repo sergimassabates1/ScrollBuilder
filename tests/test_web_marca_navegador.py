@@ -19,6 +19,7 @@ from bandeja.bienvenida import Bienvenida
 from bandeja.config import Config
 from bandeja.extensiones import registro_de
 from bandeja.proyecto_nuevo import marca
+from bandeja.proyecto_nuevo.hablado import Borrador
 from bandeja.store import Store
 
 pytestmark = requiere_playwright
@@ -149,3 +150,54 @@ def test_se_sigue_sin_esperar_y_se_crea_mientras_dibuja(
     assert identidad and identidad["data"]["identidad"]["logo"]
     if modo == "personal":
         assert res["muestras"] == 1 and len(identidad["data"]["identidad"]["colores"]) == 1
+
+
+@pytest.mark.parametrize(("ancho", "tema", "idioma"), [(375, "light", "es"), (1280, "dark", "en")])
+def test_la_carpeta_se_avisa_y_un_logo_agotado_se_reintenta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int, tema: str, idioma: str
+) -> None:
+    cfg, ruta, store, casa_ = _preparar(tmp_path, monkeypatch, idioma)
+    (casa_ / "huerta").mkdir(exist_ok=True)
+    modelo = Pintor(
+        store,
+        leido(nombre="Faro", idea="Un boletín", origen="cero", colores=COLORES),
+        [(60.0, None), (0.3, svg("#f2ead8"))],
+    )
+    motor = Borrador(store, cfg, modelo, ruta)
+
+    async def preparar() -> None:
+        motor.contar("Faro, un boletín")
+        await motor.esperar()
+        bid = str(motor.leer()["id"])  # type: ignore[index]
+        motor.marca(bid, "crear")
+        await asyncio.sleep(1)
+        motor.crear(borrador=bid)
+        for t in list(motor._haciendo):  # el logo se queda a deber
+            t.cancel()
+        await motor.esperar_marca()
+        doc = store.get("proyecto_nuevo", f"creado-{bid}")
+        assert doc
+        doc["data"]["marca"]["fallidos"] = marca.RETOMAR_MAX
+        store.set("proyecto_nuevo", doc["id"], doc["data"], doc["version"])
+        modelo.ficha = leido(nombre="Huerta", idea="Cestas", origen="empezado", colores=COLORES)
+        motor.contar("La huerta, que ya tengo empezada")
+        await motor.esperar()
+        motor.cambiar({"carpeta": str(casa_ / "huerta")})
+
+    asyncio.run(preparar())
+    try:
+        with servidor(tmp_path, store, modelo, registro_de(cfg), cfg=cfg, config_ruta=ruta) as url:
+            res = guion(
+                "marca_deuda_navegador.js",
+                url,
+                carpeta_capturas(tmp_path),
+                timeout=120,
+                extra=[str(ancho), tema, idioma],
+            )
+    finally:
+        i18n.fijar("es")
+    es = idioma == "es"
+    assert res["errores"] == []
+    assert ("Claude" in res["sale"]) and ("Faro" in res["aviso"])
+    assert res["falta"].startswith("El logo no ha salido." if es else "The logo didn't come out.")
+    assert res["despues"] == 0

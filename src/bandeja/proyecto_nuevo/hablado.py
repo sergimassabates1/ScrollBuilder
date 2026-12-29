@@ -534,7 +534,9 @@ class Borrador(Marca):
                 campo == "propuesto"
                 and isinstance(valor, dict)
                 and isinstance(valor.get("id"), str)
-                and valor.get("aceptado", 0) in (True, False, None)
+                # `true` o `false`; `null`, descartarlo. Un 1 o un 0 no valen.
+                and "aceptado" in valor
+                and (valor["aceptado"] is None or isinstance(valor["aceptado"], bool))
             ):
                 propuesto = (valor["id"], valor["aceptado"])
             elif campo == "carpeta" and isinstance(valor, str):
@@ -644,7 +646,7 @@ class Borrador(Marca):
             }
             # Antes de cerrar el borrador: para repetir «Crear» y para reintentar lo que faltó.
             self._apuntar_hecho(d["id"], {**datos, "respuesta": respuesta})
-            if "marca" not in faltan and not (datos["marca"] or {}).get("esperaLogo"):
+            if "marca" not in faltan and not _a_deber(datos["marca"]):
                 self._borrar_logos(d["id"])
             self._cerrar()
         return respuesta
@@ -664,9 +666,7 @@ class Borrador(Marca):
             if "marca" not in respuesta["faltan"] and datos.get("marca"):
                 datos = {**datos, "marca": {**datos["marca"], "sinGuardar": False}}
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
-            if "marca" not in respuesta["faltan"] and not (datos.get("marca") or {}).get(
-                "esperaLogo"
-            ):
+            if "marca" not in respuesta["faltan"] and not _a_deber(datos.get("marca")):
                 self._borrar_logos(str(borrador))
         return {**respuesta, "creado": False}
 
@@ -746,6 +746,11 @@ class Borrador(Marca):
 def _corta(ruta: str | None) -> str | None:
     """La ruta como se lee: desde `~` si está en la carpeta personal."""
     return proyectos.corta(Path(ruta), Path("~").expanduser()) if ruta else None
+
+
+def _a_deber(marca: Mapping[str, Any] | None) -> bool:
+    """Si aún se espera algo para el proyecto: su logo sigue haciendo falta."""
+    return bool(marca and (marca.get("esperaLogo") or marca.get("esperaColores")))
 
 
 def _colores(d: Mapping[str, Any]) -> list[str]:

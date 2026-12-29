@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from test_proyecto_hablado import Modelo, leido
 from test_proyecto_nuevo import Equipo, casa
 
-from bandeja import logo_dibujado, objetivos, uso
+from bandeja import analisis, logo_dibujado, objetivos, uso
 from bandeja.app import crear_app
 from bandeja.auth import Auth
 from bandeja.bienvenida import Bienvenida
@@ -436,7 +436,7 @@ def test_un_proyecto_empezado_parte_de_la_marca_de_su_carpeta(casa: Path) -> Non
     assert "logo" not in [p for p, _, _ in modelo.pedidos]  # ya tenía: no se dibuja otro
 
 
-def test_creado_antes_de_que_haya_colores_el_logo_llega_igual(casa: Path) -> None:
+def test_creado_antes_de_que_haya_colores_llegan_igual_que_el_logo(casa: Path) -> None:
     equipo, motor, modelo = _motor(casa, Pintor(leido(nombre="Faro", idea="Un boletín")))
     modelo.parar("colores")
 
@@ -451,7 +451,13 @@ def test_creado_antes_de_que_haya_colores_el_logo_llega_igual(casa: Path) -> Non
     asyncio.run(ir())
     assert Bienvenida(equipo.store, equipo.cfg, None).logo("faro")
     identidad = equipo.store.get("scopes", "faro")["data"]["identidad"]  # type: ignore[index]
-    assert identidad["logo"] and "colores" not in identidad  # no se habían visto: no se ponen
+    assert identidad["logo"] and identidad["colores"] == OTROS
+    assert "Inter" in identidad["texto"]
+    pieza = equipo.store.get("bienvenida", "faro")["data"]["piezas"][0]  # type: ignore[index]
+    assert pieza["marca"]["colores"] == OTROS and pieza["marca"]["logo"]
+    pedido = next(t for p, t, _ in modelo.pedidos if p == "logo")
+    assert OTROS[0] in pedido  # el logo se pide ya con ellos
+    assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
 
 
 def test_los_colores_de_la_carpeta_quedan_aunque_claude_falle(casa: Path) -> None:
@@ -484,6 +490,29 @@ def test_los_propuestos_no_repiten_lo_dicho_ni_traen_cifras(casa: Path) -> None:
         "<proyecto>\nNombre: Faro\n</proyecto>",
     )
     assert salen == ["Publicar el primero", "Otro más"]
+
+
+@pytest.mark.parametrize(
+    ("idioma", "con_letra", "sin_ella"),
+    [
+        ("es", ["Conseguir cien clientes", "Vender dos mil bicis", "Sumar una docena"], "Una web"),
+        ("es", ["Llegar a veinticinco socios", "Juntar quinientas firmas"], "Abrir un taller"),
+        ("en", ["Get one hundred readers", "Sell twenty bikes", "Sign fifteen shops"], "Ship one"),
+    ],
+)
+def test_las_cifras_con_letra_tampoco_se_inventan(
+    casa: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    idioma: str,
+    con_letra: list[str],
+    sin_ella: str,
+) -> None:
+    _, motor, _ = _motor(casa)
+    monkeypatch.setattr(marca.i18n, "idioma", lambda: idioma)
+    material = "<proyecto>\nNombre: Faro\n</proyecto>"
+    assert motor._propuestos([*con_letra, sin_ella], [], material) == [sin_ella]
+    # Si la persona la dijo, se puede repetir.
+    assert motor._propuestos([con_letra[0]], [], f"Objetivos: {con_letra[0]}") == [con_letra[0]]
 
 
 def test_la_marca_pide_lo_suyo(casa: Path) -> None:
@@ -620,3 +649,160 @@ def test_las_listas_de_proyectos_llevan_el_logo_con_el_que_nacio(casa: Path) -> 
     assert uno["logo"] == equipo.ver("faro")["identidad"]["logo"]
     assert uno["logo"].startswith("/api/bienvenida/logo/faro?v=")
     assert equipo.web.post("/api/proyecto-nuevo/pendientes").status_code == 403
+
+
+async def _otra_en_vuelo(motor: Borrador, modelo: Pintor) -> str:
+    """«Otra marca» con el logo nuevo en el aire: se sigue y se crea."""
+    bid = await _listo(motor)
+    motor.marca(bid, "crear")
+    await motor.esperar_marca()
+    modelo.colores, modelo.logos = [marca_dicha(OTROS)], [svg("#00ff00")]
+    modelo.parar("logo")
+    motor.marca(bid, "otra", motor.leer()["marca"]["id"])  # type: ignore[index]
+    await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+    motor.marca(bid, "seguir")
+    await asyncio.to_thread(motor.crear, False, bid)
+    return bid
+
+
+def _puesto(equipo: Equipo) -> str:
+    ruta = Bienvenida(equipo.store, equipo.cfg, None).logo("faro")
+    assert ruta
+    return ruta.read_text()
+
+
+def test_otra_marca_que_tarda_sustituye_al_logo_viejo_al_llegar(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+
+    async def ir() -> str:
+        bid = await _otra_en_vuelo(motor, modelo)
+        assert "#ffffff" in _puesto(equipo)  # mientras tanto, el de antes
+        antes = equipo.ver("faro")["identidad"]["logo"]
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        assert equipo.ver("faro")["identidad"]["logo"] != antes
+        return bid
+
+    bid = asyncio.run(ir())
+    assert "#00ff00" in _puesto(equipo)
+    assert not _apuntado(equipo, bid)["marca"]["esperaLogo"]
+    assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
+
+
+@pytest.mark.parametrize("reinicio", [False, True])
+def test_el_logo_que_la_persona_pone_despues_manda_sobre_el_que_tarda(
+    casa: Path, reinicio: bool
+) -> None:
+    equipo, motor, modelo = _motor(casa)
+
+    async def ir() -> None:
+        await _otra_en_vuelo(motor, modelo)
+        suyo = analisis.Logo(svg("#123456").encode(), ".svg", "")
+        Bienvenida(equipo.store, equipo.cfg, None)._guardar_logo("faro", suyo)
+        if not reinicio:
+            modelo.soltar("logo")
+            await motor.esperar_marca()
+            return
+        for t in list(motor._haciendo):
+            t.cancel()
+        await motor.esperar_marca()
+        otro = Pintor()
+        nuevo = Borrador(equipo.store, equipo.cfg, otro, equipo.ruta)
+        nuevo.pendientes()
+        await nuevo.esperar_marca()
+        assert otro.pedidos == []  # ni se pide
+
+    asyncio.run(ir())
+    assert "#123456" in _puesto(equipo)
+
+
+@pytest.mark.parametrize("error", ["Not logged in · Please run /login", "fetch failed", ""])
+def test_sin_sesion_o_sin_red_no_se_abandona_el_logo(casa: Path, error: str) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.logos = [None]
+
+    async def ir() -> None:
+        bid = await _creado_sin_logo(motor, modelo)
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        de_siempre = modelo.resumir
+
+        async def caido(*_: Any, medida: dict[str, Any], **__: Any) -> None:
+            medida["error"] = error
+
+        modelo.resumir = caido  # type: ignore[method-assign,assignment]
+        for _ in range(marca.RETOMAR_MAX + 2):
+            assert motor.pendientes() == []
+            await motor.esperar_marca()
+        modelo.resumir = de_siempre  # type: ignore[method-assign]
+        modelo.logos = [svg("#ffffff")]
+        motor.pendientes()
+        await motor.esperar_marca()
+        assert not _apuntado(equipo, bid)["marca"]["esperaLogo"]
+
+    asyncio.run(ir())
+    assert "#ffffff" in _puesto(equipo)
+
+
+def test_un_logo_agotado_se_dice_una_vez_y_se_puede_reintentar(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa)
+    modelo.logos = [None]
+
+    async def ir() -> None:
+        bid = await _creado_sin_logo(motor, modelo)
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        modelo.logos = ["no es un svg"] * (marca.RETOMAR_MAX * marca.INTENTOS)
+        for _ in range(marca.RETOMAR_MAX):
+            assert motor.pendientes() == []
+            await motor.esperar_marca()
+        assert equipo.ver("faro")["identidad"]["sinSalir"] == "logo"
+        assert motor.pendientes() == ["Faro"]
+        assert motor.pendientes() == []  # una vez
+        modelo.logos = [svg("#ffffff")]
+        await motor.reintentar_pendiente("faro")
+        assert not _apuntado(equipo, bid)["marca"]["esperaLogo"]
+
+    asyncio.run(ir())
+    assert "#ffffff" in _puesto(equipo)
+    assert equipo.ver("faro")["identidad"]["sinSalir"] is None
+
+
+def test_los_colores_cortados_por_un_reinicio_se_vuelven_a_pedir(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa, Pintor(leido(nombre="Faro", idea="Un boletín")))
+    modelo.parar("colores")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await asyncio.sleep(0.05)
+        await asyncio.to_thread(motor.crear, False, bid)
+        for t in list(motor._haciendo):
+            t.cancel()
+        await motor.esperar_marca()
+        otro = Pintor()
+        nuevo = Borrador(equipo.store, equipo.cfg, otro, equipo.ruta)
+        nuevo.pendientes()
+        await nuevo.esperar_marca()
+        assert [p for p, _, _ in otro.pedidos] == ["colores", "logo"]
+        assert OTROS[0] in otro.pedidos[1][1]
+
+    asyncio.run(ir())
+    assert equipo.store.get("scopes", "faro")["data"]["identidad"]["colores"] == OTROS  # type: ignore[index]
+    assert _puesto(equipo)
+    assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
+
+
+@pytest.mark.parametrize(
+    "propuesto",
+    [{"id": "x"}, {"id": "x", "aceptado": 1}, {"id": "x", "aceptado": 0}, {"aceptado": True}, "x"],
+)
+def test_un_propuesto_mal_formado_es_un_400(casa: Path, propuesto: object) -> None:
+    equipo, motor, _ = _motor(casa)
+    asyncio.run(_listo(motor))
+    r = equipo.web.post(
+        "/api/proyecto-nuevo/cambiar",
+        json={"cambios": {"propuesto": propuesto}},
+        headers=equipo.csrf,
+    )
+    assert r.status_code == 400 and "propuesto" in r.text, (r.status_code, r.text)
