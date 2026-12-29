@@ -82,7 +82,13 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForSelector('.pn[data-paso="4"]');
 
   // «Crear» no llega: el aviso se queda aunque las consultas sí lleguen.
-  await p.route("**/api/proyecto-nuevo/crear", (r) => r.abort(), { times: 1 });
+  // Una sola ruta para todo: quitarla (`times`) a la vez que la app vuelve a preguntar pierde esa petición.
+  let crear = "no llega";
+  await p.route("**/api/proyecto-nuevo/crear", async (r) => {
+    if (crear === "bien") return r.continue();
+    if (crear === "se pierde") { crear = "bien"; await r.fetch(); }
+    return r.abort();
+  });
   await p.click(".pn-crear");
   await p.waitForSelector(".pn-error");
   await p.waitForTimeout(3500);
@@ -91,7 +97,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   // Se hace pero la respuesta se pierde, ya sin nada en marcha (no hay consulta periódica que lo arregle): se
   // vuelve a cargar y se lleva a lo creado, sin recargar la página.
   await p.waitForSelector(".pn-firma img", { timeout: 40000 });
-  await p.route("**/api/proyecto-nuevo/crear", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+  crear = "se pierde";
   await p.click(".pn-crear");
   out.creado = await p.waitForSelector(".pn", { state: "detached", timeout: 15000 }).then(() => true, () => false);
   await b.close();

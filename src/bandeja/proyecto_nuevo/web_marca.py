@@ -76,7 +76,7 @@ _DE_SVG = frozenset(
 _SIN_COPIAR = frozenset(("stroke-dasharray", "stroke-dashoffset"))
 _PROHIBIDO = re.compile(
     r"url\s*\(|@import|@font-face|@namespace|@property|@counter-style|image-set|image\s*\(|"
-    r"cross-fade|expression|binding|behavior\s*:|\\|<",
+    r"cross-fade|expression|binding|(?<![-\w])behavior\s*:|\\|<",
     re.IGNORECASE,
 )
 # Comentarios y cadenas, en el orden en que los lee el navegador.

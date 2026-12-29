@@ -130,10 +130,11 @@ def test_lo_inofensivo_pasa_y_lo_que_sobra_no_se_copia() -> None:
     estilo = (
         "/* it's 1 */p{font-family:'Segoe UI',sans-serif;color:#fff;white-space:nowrap;"
         "box-shadow:0 0 4px rgba(0, 0, 0, .1);border-color:transparent;fill:currentColor}"
-        'p::after{content:""}circle{stroke-dasharray:.0001}'
+        'p::after{content:""}circle{stroke-dasharray:.0001}html{scroll-behavior:smooth}'
     )
     plantilla, _ = web_marca.limpiar(pagina(resto=f"<style>{estilo}</style>"), "Faro")
     assert "nowrap" in plantilla and "rgba(0, 0, 0" in plantilla and "currentColor" in plantilla
+    assert "scroll-behavior" in plantilla
     assert "Segoe" not in plantilla and "stroke-dasharray" not in plantilla
 
 
