@@ -38,8 +38,9 @@
   const falladas = (m) => (m ? m.piezas.filter((x) => x.estado === "fallo") : []);
   const paso = (b) => (!b || !b.leido ? 1 : !b.marca ? 2 : !b.marca.seguida && (haciendo(b.marca) || falladas(b.marca).length) ? 3 : 4);
   const personal = () => V.b.ficha.tipo === "personal";
-  // Cómo se llama cada pieza. Una tercera línea se suma aquí y en el servidor.
+  // Cómo se llama cada pieza.
   function nombrePieza(id) {
+    if (id === /*id*/"web") return /*tr*/"Página web";
     if (id === /*id*/"logo") return personal() ? /*tr*/"Icono" : /*tr*/"Logo";
     return personal() ? /*tr*/"Color y letra" : /*tr*/"Colores y letra";
   }
@@ -49,7 +50,7 @@
   // `alCrear(id, nombre)`: qué hacer con el proyecto creado; de serie, una conversación en él.
   function abrir({ alCrear } = {}) {
     if (V) return;
-    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, ideas: false, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
+    V = { b: null, cargado: false, error: "", editando: null, hoja: null, proyectos: [], todos: false, hecho: null, ocupado: "", firma: "", reloj: 0, rev: 0, logo: null, web: null, ideas: false, confirmar: false, cambios: Promise.resolve(), fallos: 0, alCrear, antes: document.activeElement };
     guardarLocal(ABIERTA, "1");
     marco();
     document.addEventListener("keydown", escapar, true);
@@ -60,6 +61,7 @@
   // En el documento: un repintado puede dejar el foco fuera de la pantalla.
   function escapar(ev) {
     if (ev.key !== "Escape" || !V) return;
+    if (document.querySelector(".vis-full")) return; // la página en grande se cierra ella
     ev.stopPropagation();
     if (V.editando) { V.editando = null; pintar(); }
     else if (V.hoja) cerrarHoja();
@@ -99,7 +101,9 @@
       V.b = r.borrador;
       V.proyectos = r.proyectos;
       V.cargado = true;
-      if (V.error === SIN_RED) V.error = "";
+      // Solo el aviso que puso la consulta: el de «Crear» se queda.
+      if (V.deConsulta && V.error === SIN_RED) V.error = "";
+      V.deConsulta = false;
       const creando = leerLocal(CREANDO);
       if (creando && r.borrador && r.borrador.id !== creando) guardarLocal(CREANDO, "");
       // Sin borrador y con un «Crear» sin respuesta (se recargó): se lleva a lo creado.
@@ -107,10 +111,12 @@
     } catch (e) {
       if (V !== mia) return;
       V.error = motivoDe(e);
+      V.deConsulta = true;
     }
     pintar();
     // Con ratón se puede escribir ya; con el dedo, sin sacar el teclado.
-    if (!V.nodo.contains(document.activeElement)) {
+    // Con la página en grande abierta, el foco es suyo.
+    if (!V.nodo.contains(document.activeElement) && !document.querySelector(".vis-full")) {
       const destino = matchMedia("(pointer: coarse)").matches ? V.cuerpo.querySelector("h1") : V.compositor.ta;
       if (destino) destino.focus({ preventScroll: true });
     }
@@ -232,9 +238,11 @@
       if (V !== mia) return;
       V.ocupado = "";
       if (e.status) guardarLocal(CREANDO, ""); // contestó que no; sin respuesta, quizá sí se creó
-      if (e.status === 409) await cargar(); // otra pestaña cambió algo: se enseña
+      // Otra pestaña cambió algo, o no llegó la respuesta y quizá sí se creó.
+      if (e.status === 409 || !e.status) await cargar();
       if (V !== mia) return;
       V.error = motivoDe(e);
+      V.deConsulta = false;
       pintar();
       return;
     }
@@ -306,7 +314,7 @@
 
   function creadoAMedias() {
     const r = V.hecho;
-    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : x === /*id*/"marca" ? /*tr*/"la marca" : /*tr*/"los colores")).join(", ");
+    const que = r.faltan.map((x) => (x === /*id*/"objetivos" ? /*tr*/"los objetivos" : x === /*id*/"marca" ? /*tr*/"la marca" : x === /*id*/"web" ? /*tr*/"la página web" : /*tr*/"los colores")).join(", ");
     return [
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, /*tr*/`«${r.name}» ya está creado`),
       h("p", { class: "pn-error", role: "alert" }, /*tr*/`No se han podido guardar: ${que}.`),
@@ -439,17 +447,41 @@
     return V.logo;
   }
 
+  // La página web, a escala de ordenador y sin poder tocar nada de dentro; al tocarla, en grande.
+  const ANCHO_WEB = 1000, ALTO_WEB = 460, WEB_MIN = 88;
+  function vistaWeb() {
+    const url = V.b.marca.web;
+    if (!url) return null;
+    if (!V.web || V.web.dataset.v !== url) {
+      const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
+      const caja = h("div", { class: "pn-web", "data-v": url }, marco,
+        h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
+          onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
+      new ResizeObserver(() => {
+        const ancho = caja.clientWidth, alto = caja.clientHeight;
+        if (!ancho || !alto) return;
+        const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
+        marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
+      }).observe(caja);
+      V.web = caja;
+    }
+    return V.web;
+  }
+
   // Paso 3: el estado real de cada pieza, sin barras inventadas.
   function creando() {
     const m = V.b.marca, tarda = haciendo(m) && m.seguirEn <= 0;
+    const motivos = falladas(m).map((x) => FALLOS_MARCA[x.motivo] || FALLOS_MARCA.no_responde);
+    const comun = motivos.length > 1 && new Set(motivos).size === 1 ? motivos[0] : "";
     const linea = (x) => h("li", { class: "pn-pieza", "data-pieza": x.id, "data-estado": x.estado },
       h("span", { class: x.estado === /*id*/"haciendo" ? "pn-giro" : `pn-marca-estado pn-${x.estado}`, "aria-hidden": "true" }, x.estado === /*id*/"listo" ? "✓" : x.estado === /*id*/"fallo" ? "!" : ""),
-      h("span", {}, nombrePieza(x.id), x.estado === /*id*/"fallo" ? h("small", {}, FALLOS_MARCA[x.motivo] || FALLOS_MARCA.no_responde) : null),
+      h("span", {}, nombrePieza(x.id), x.estado === /*id*/"fallo" && !comun ? h("small", {}, FALLOS_MARCA[x.motivo] || FALLOS_MARCA.no_responde) : null),
       h("span", { class: "pn-solo-lector" }, x.estado === /*id*/"listo" ? /*tr*/"terminado" : x.estado === /*id*/"fallo" ? /*tr*/"no ha salido" : /*tr*/"en marcha"));
     return [
       logo(),
       h("h1", { class: "pn-pregunta", tabindex: "-1" }, m.otra ? "Creando otra marca" : "Creando tu marca"),
       h("ul", { class: "pn-piezas", "aria-live": "polite" }, ...m.piezas.map(linea)),
+      comun ? h("p", { class: "pn-nota pn-motivo", role: "status" }, comun) : null,
       !haciendo(m) ? null : h("p", { class: "pn-nota pn-tiempo", role: "status" }, tarda ? "Está tardando más de lo normal. Puedes seguir: lo que falte llega después." : /*tr*/`Unos ${m.segundos} segundos`),
     ];
   }
@@ -493,13 +525,34 @@
   function loQueFalta() {
     const m = V.b.marca;
     if (haciendo(m)) {
-      return [giro(!m.logo ? (personal() ? "El icono llega en cuanto esté. Si creas ya, se guarda en el proyecto."
-        : "El logo llega en cuanto esté. Si creas ya, se guarda en el proyecto.") : "Sigue en marcha lo que faltaba.")];
+      const falta = !m.logo ? (personal() ? "El icono llega en cuanto esté. Si creas ya, se guarda en el proyecto."
+        : "El logo llega en cuanto esté. Si creas ya, se guarda en el proyecto.")
+        : !personal() && !m.web && m.piezas.some((x) => x.id === /*id*/"web" && x.estado === /*id*/"haciendo")
+          ? "La página web llega en cuanto esté. Si creas ya, se guarda en el proyecto." : "Sigue en marcha lo que faltaba.";
+      return [giro(falta)];
     }
-    return falladas(m).map((x) => h("p", { class: "pn-error", role: "status" },
-      x.id !== /*id*/"logo" ? "No me ha salido la letra." : m.logo ? "No me ha salido otro; se queda el de antes."
-        : personal() ? "No me ha salido el icono." : "No me ha salido el logo.",
-      " ", h("button", { class: "pn-enlace", type: "button", "data-f": `otra-vez-${x.id}`, onclick: () => marcar(/*id*/"reintentar") }, "Reintentar")));
+    const ids = falladas(m).map((x) => x.id);
+    if (m.sinWeb) ids.push(/*id*/"web");
+    if (!ids.length) return [];
+    // Una sola línea y un solo «Reintentar», falte lo que falte: la pantalla no crece.
+    return [h("p", { class: "pn-error", role: "status" }, noSalio(m, ids), " ",
+      h("button", { class: "pn-enlace", type: "button", "data-f": /*id*/"otra-vez", onclick: () => marcar(/*id*/"reintentar") }, "Reintentar"))];
+  }
+
+  function noSalio(m, ids) {
+    if (ids.length === 1) {
+      if (ids[0] === /*id*/"web") {
+        if (m.sinWeb) return "Falta la página web.";
+        return m.web ? "No me ha salido otra página; se queda la de antes." : "No me ha salido la página web.";
+      }
+      if (ids[0] !== /*id*/"logo") return "No me ha salido la letra.";
+      if (m.logo) return "No me ha salido otro; se queda el de antes.";
+      return personal() ? "No me ha salido el icono." : "No me ha salido el logo.";
+    }
+    const nombres = ids.map((id) => (id === /*id*/"web" ? /*tr*/"página web"
+      : id !== /*id*/"logo" ? /*tr*/"letra" : personal() ? /*tr*/"icono" : /*tr*/"logo"));
+    const ultimo = nombres.pop(), lista = /*tr*/`${nombres.join(", ")} y ${ultimo}`;
+    return m.logo || m.web ? /*tr*/`No ha salido: ${lista}. Se queda lo de antes.` : /*tr*/`No ha salido: ${lista}.`;
   }
 
   // Paso 4: el logo, los colores, los objetivos y «Otra marca».
@@ -508,7 +561,7 @@
       h("div", { class: "pn-firma" }, logo(), editable(/*id*/"nombre", V.b.ficha.nombre || "", "pn-nombre", "Ponle un nombre")),
       V.b.ficha.propuesto ? h("p", { class: "pn-nota" }, "Nombre propuesto") : null),
     muestras(),
-    // SB-627: la vista previa de la web va aquí, entre los colores y los objetivos.
+    vistaWeb(),
     objetivos(),
     ...loQueFalta(),
     V.b.noCaben.length ? h("p", { class: "pn-nota pn-no-caben", role: "status" }, /*tr*/`Caben ${V.b.ficha.objetivos.length} objetivos. No he apuntado: ${V.b.noCaben.join(" · ")}`) : null,
@@ -627,20 +680,40 @@
     const solo = mal.length === 1 ? mal[0].id : "";
     return [error,
       h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"reintentar-marca", onclick: () => marcar(/*id*/"reintentar") },
-        solo === /*id*/"logo" ? (personal() ? /*tr*/"Reintentar el icono" : /*tr*/"Reintentar el logo") : /*tr*/"Reintentar"),
+        solo === /*id*/"logo" ? (personal() ? /*tr*/"Reintentar el icono" : /*tr*/"Reintentar el logo")
+          : solo === /*id*/"web" ? /*tr*/"Reintentar la página web" : /*tr*/"Reintentar"),
       seguir("pn-sin", /*tr*/"Seguir sin ello")];
   }
 
   // Los objetivos ocupan dos líneas si sobra sitio; si la pantalla tendría que desplazarse, una.
   function ajustarAlto() {
     V.cuerpo.classList.remove("pn-justo");
-    if (V.cuerpo.scrollHeight > V.cuerpo.clientHeight + 1) V.cuerpo.classList.add("pn-justo");
+    const web = V.cuerpo.querySelector(".pn-web"), sobra = () => V.cuerpo.scrollHeight - V.cuerpo.clientHeight;
+    if (web) { web.style.height = ""; web.hidden = false; }
+    if (sobra() > 1) V.cuerpo.classList.add("pn-justo");
+    // La vista previa encoge antes que quitar lo demás.
+    if (web && sobra() > 1) web.style.height = `${Math.max(WEB_MIN, web.offsetHeight - sobra())}px`;
+    // Con algo que no ha salido y sin sitio ni así, se quita ella: «Reintentar» no se queda bajo la caja.
+    if (web && sobra() > 1 && V.cuerpo.querySelector(".pn-error")) web.hidden = true;
   }
 
   // Al abrir el resto de objetivos, las opciones de la pregunta no se quedan bajo la caja.
   function aLaVista() {
     const q = V.cuerpo.querySelector(".pn-opciones") || V.cuerpo.querySelector(".pn-siguiente") || V.cuerpo.querySelector(".pn-mas");
     if (q) q.scrollIntoView({ block: "nearest" });
+  }
+
+  // El marco de la página web no se saca del documento al repintar: sacarlo la vuelve a pedir.
+  function ponerDentro(partes) {
+    const hijos = partes.flat(Infinity).filter(Boolean);
+    let dentro = V.cuerpo.querySelector(":scope > .pn-dentro");
+    if (!dentro) { dentro = h("div", { class: "pn-dentro" }); poner(V.cuerpo, dentro); }
+    const fija = V.web && V.web.parentNode === dentro && hijos.includes(V.web) ? V.web : null;
+    if (!fija) { poner(dentro, ...hijos); return; }
+    for (const n of [...dentro.childNodes]) if (n !== fija) n.remove();
+    const sitio = hijos.indexOf(fija);
+    fija.before(...hijos.slice(0, sitio));
+    fija.after(...hijos.slice(sitio + 1));
   }
 
   function pintar() {
@@ -658,7 +731,7 @@
     V.descarte.hidden = !b;
     V.descarte.textContent = V.confirmar ? "¿Descartar? Sí" : "Descartar";
     if (!V.editando || !V.cuerpo.querySelector(".pn-editar")) {
-      poner(V.cuerpo, h("div", { class: "pn-dentro" }, ...(V.hecho ? creadoAMedias() : !V.cargado && !V.error ? [giro("Cargando…")] : en === 4 ? marcaHecha() : en === 3 ? creando() : en === 2 ? marcaEmpezada() : pregunta())));
+      ponerDentro((V.hecho ? creadoAMedias() : !V.cargado && !V.error ? [giro("Cargando…")] : en === 4 ? marcaHecha() : en === 3 ? creando() : en === 2 ? marcaEmpezada() : pregunta()));
     }
     V.compositor.form.hidden = !!V.hecho;
     poner(V.bajo, ...(!V.hecho && en === 3 ? pieEspera() : pie()));

@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
-from bandeja.proyecto_nuevo.marca import Marca, a_deber, texto_identidad
+from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
@@ -632,7 +632,11 @@ class Borrador(Marca):
                 "marca": self._marca_para_crear(d),
             }
             partes = ["objetivos", "colores", *(["marca"] if datos["marca"] else [])]
+            if datos["marca"] and datos["marca"]["web"]:
+                partes.append("web")
             faltan, sin_guardar = self._despues(sid, hecho["name"], partes, datos)
+            if datos["marca"]:  # que `pendientes` la retome aunque no se pulse «Reintentar»
+                datos["marca"]["webSinGuardar"] = "web" in faltan
             try:
                 self._gastos_de(sid, d["gastos"])
             except Exception:  # solo cambia a qué proyecto se apunta: no hay nada que rehacer
@@ -646,8 +650,7 @@ class Borrador(Marca):
             }
             # Antes de cerrar el borrador: para repetir «Crear» y para reintentar lo que faltó.
             self._apuntar_hecho(d["id"], {**datos, "respuesta": respuesta})
-            if "marca" not in faltan and not a_deber(datos["marca"]):
-                self._borrar_logos(d["id"])
+            self._soltar_ficheros(d["id"], {**datos, "respuesta": respuesta})
             self._cerrar()
         return respuesta
 
@@ -666,14 +669,20 @@ class Borrador(Marca):
                 assert doc
                 datos = doc["data"]
             respuesta = dict(datos["respuesta"])
+            partes = respuesta["faltan"]
+            # Lo que se guardó sin los colores o sin el logo se rehace con ellos.
+            if {"colores", "marca"} & set(partes) and (datos.get("marca") or {}).get("web"):
+                partes = [*(p for p in partes if p != "web"), "web"]
             respuesta["faltan"], respuesta["sinGuardar"] = self._despues(
-                respuesta["id"], respuesta["name"], respuesta["faltan"], datos
+                respuesta["id"], respuesta["name"], partes, datos
             )
-            if "marca" not in respuesta["faltan"] and datos.get("marca"):
-                datos = {**datos, "marca": {**datos["marca"], "sinGuardar": False}}
+            if datos.get("marca"):
+                ya = {"webSinGuardar": "web" in respuesta["faltan"]}
+                if "marca" not in respuesta["faltan"]:
+                    ya["sinGuardar"] = False
+                datos = {**datos, "marca": {**datos["marca"], **ya}}
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
-            if "marca" not in respuesta["faltan"] and not a_deber(datos.get("marca")):
-                self._borrar_logos(str(borrador))
+            self._soltar_ficheros(str(borrador), {**datos, "respuesta": respuesta})
         return {**respuesta, "creado": False}
 
     def _sigue_ahi(self, hecho: Doc) -> None:
@@ -685,8 +694,8 @@ class Borrador(Marca):
     def _despues(
         self, sid: str, nombre: str, partes: list[str], datos: Mapping[str, Any]
     ) -> tuple[list[str], list[str]]:
-        """Los objetivos, los colores y la marca del proyecto recién creado. Devuelve qué faltó y
-        qué objetivos siguen sin guardar. Se puede repetir: no duplica."""
+        """Los objetivos, los colores, la marca y la página del proyecto recién creado. Devuelve qué
+        faltó y qué objetivos siguen sin guardar. Se puede repetir: no duplica."""
         titulos, colores, marca = datos["objetivos"], datos["colores"], datos.get("marca")
         pasos = {
             "objetivos": functools.partial(self._objetivos, sid, titulos),
@@ -696,6 +705,7 @@ class Borrador(Marca):
         }
         if marca:
             pasos["marca"] = functools.partial(self._publicar_marca, sid, nombre, colores, marca)
+            pasos["web"] = functools.partial(self._publicar_web, sid, datos)
         faltan: list[str] = []
         for que in partes:
             try:

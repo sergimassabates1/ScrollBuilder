@@ -1,12 +1,13 @@
 """«Crear logo y marca»: la marca del borrador, por piezas, y cómo llega al proyecto.
 
-Cada pieza (`colores`, con la letra y los objetivos propuestos, y `logo`) tiene su estado y la
+Cada pieza (`colores`, con la letra y los objetivos propuestos; `logo`; y `web`, que lo personal no
+lleva) tiene su estado y la
 ficha del intento en curso: lo que llega solo se aplica si sigue siendo el que se espera. La
 persona manda: lo que toca mientras tanto no se pisa. Claude trabaja **sin herramientas** y su SVG
-pasa por `logo_dibujado.limpiar`. Si la persona crea el proyecto sin esperar a los colores o al
-logo, se guardan en él cuando lleguen, sin cambiar lo que haya puesto mientras; que faltan queda
-apuntado en su «creado», y si un reinicio o un fallo lo cortan, se retoman al abrir la app
-(`pendientes`).
+pasa por `logo_dibujado.limpiar` y su página por `web_marca.limpiar`. Si la persona crea el proyecto
+sin esperar a alguna, se guardan en él cuando lleguen, sin cambiar lo que haya puesto mientras; que
+faltan queda apuntado en su «creado», y si un reinicio o un fallo lo cortan, se retoman al abrir la
+app (`pendientes`).
 
 `Marca` es parte de `Borrador` (`hablado.py`).
 """
@@ -24,11 +25,12 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from bandeja import analisis, bienvenida, i18n, logo_dibujado, objetivos, uso
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
+from bandeja.proyecto_nuevo import web_marca
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.marca")
@@ -38,7 +40,8 @@ MODELO = "sonnet"
 ESFUERZO = "low"
 ESPERA_S = 90.0  # tras `SEGUIR_S` se sigue sin ello: puede llegar después
 SEGUIR_S = 45.0  # desde aquí se puede seguir sin esperar
-SEGUNDOS = 3  # medido con 5 proyectos: 2,6 a 3,2 s del botón al paso 4
+# Medido del botón al paso 4: 6,8 a 8,2 s con 5 empresas y 2,4 a 2,8 s con 2 personales (sin web).
+SEGUNDOS = {"empresa": 8, "personal": 3}
 INTENTOS = 2
 # Cuántas respuestas que no sirven se admiten al retomar lo que quedó a deber. No contestar (sin
 # red, sin sesión, sin cupo) no cuenta.
@@ -48,8 +51,9 @@ DEUDAS = (
     ("colores", "esperaColores", "fallidosColores"),
     ("letra", "esperaFuente", "fallidosLetra"),  # los colores ya estaban: solo falta la letra
     ("logo", "esperaLogo", "fallidos"),
+    ("web", "esperaWeb", "fallidosWeb"),
 )
-PIEZAS = ("colores", "logo")  # en el orden en que se leen
+PIEZAS = ("colores", "logo", "web")  # en el orden en que se leen
 PROPUESTOS_MAX = 2
 
 SISTEMA_COLORES = """\
@@ -122,14 +126,19 @@ def _agotadas(marca: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _piezas_de(d: Mapping[str, Any]) -> list[str]:
+    """Las que lleva este proyecto: lo personal no lleva página web."""
+    return [p for p in PIEZAS if p != "web" or d["ficha"]["tipo"] != "personal"]
+
+
 def a_deber(marca: Mapping[str, Any] | None) -> bool:
     """Si aún se espera algo para el proyecto: su logo sigue haciendo falta."""
     return marca is not None and any(marca.get(espera) for _, espera, _ in DEUDAS)
 
 
 def sin_salir(store: Store, sid: str) -> tuple[str, str | None] | None:
-    """Qué pieza de la marca de `sid` se ha dejado de pedir («logo» o «colores») y por qué falló
-    la última vez, para decirlo. Tras un «Reintentar» que no sale, se sigue diciendo."""
+    """Qué pieza de la marca de `sid` se ha dejado de pedir («logo», «colores» o «web») y por qué
+    falló la última vez, para decirlo. Tras un «Reintentar» que no sale, se sigue diciendo."""
     for doc in store.list("proyecto_nuevo"):
         datos = doc["data"]
         if not doc["id"].startswith("creado-") or datos["respuesta"]["id"] != sid:
@@ -140,6 +149,8 @@ def sin_salir(store: Store, sid: str) -> tuple[str, str | None] | None:
             debidas = [p for p, espera, _ in DEUDAS if p != "letra" and marca.get(espera)]
         if debidas:
             return debidas[-1], marca.get("motivo")
+        if marca.get("webSinGuardar"):  # llegó y no se pudo escribir en la carpeta
+            return "web", None
     return None
 
 
@@ -169,21 +180,46 @@ class Marca:
         if not m:
             return None
         logo = m.get("logo")
-        haciendo = any(p["estado"] == "haciendo" for p in m["piezas"].values())
+        suyas = _piezas_de(d)
+        piezas = [n for n in suyas if n in m["piezas"]]
+        haciendo = any(m["piezas"][n]["estado"] == "haciendo" for n in piezas)
+        web = self._web_montada(d) if "web" in suyas else None
         return {
             "id": m["id"],
             "piezas": [
                 {"id": n, "estado": m["piezas"][n]["estado"], "motivo": m["piezas"][n]["motivo"]}
-                for n in PIEZAS
+                for n in piezas
             ],
             "logo": f"/api/proyecto-nuevo/logo?v={logo['v']}" if logo else None,
+            "web": f"/api/proyecto-nuevo/web?v={_huella(web)}" if web else None,
+            # Era personal al pedir la marca: su página aún no se ha pedido.
+            "sinWeb": "web" in suyas and "web" not in m["piezas"],
             "seguida": m["seguida"],
             "otra": m["otra"],
-            "segundos": SEGUNDOS,
+            "segundos": SEGUNDOS["personal" if "web" not in suyas else "empresa"],
             "seguirEn": max(0.0, round(SEGUIR_S - (time.time() - m["desde"]), 2))
             if haciendo
             else 0.0,
         }
+
+    def _web_montada(self, d: Mapping[str, Any]) -> bytes | None:
+        m = d["marca"]
+        if not (web := m.get("web")):
+            return None
+        try:
+            plantilla = (self._carpeta_logos() / web["fichero"]).read_text(encoding="utf-8")
+            logo = m.get("logo")
+            ruta = self._carpeta_logos() / logo["fichero"] if logo else None
+            nombre = d["ficha"]["nombre"] or ""
+            return web_marca.montar(plantilla, nombre, d["colores"], ruta)
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def web_borrador(self) -> bytes | None:
+        d = self._doc()
+        if not d or not d.get("marca") or "web" not in _piezas_de(d):
+            return None
+        return self._web_montada(d)
 
     def _cortadas(self, d: dict[str, Any]) -> dict[str, Any] | None:
         """Las piezas que nadie está haciendo se cortaron con un reinicio: se dice."""
@@ -237,17 +273,22 @@ class Marca:
             if publico["falta"] or d["porLeer"]:
                 detalle = i18n.t("Falta contar algo antes de crear la marca.")
                 raise ErrorHttp(409, {"error": "pendiente", "detalle": detalle})
-            return self._empezar(d, list(PIEZAS), otra=False)
+            return self._empezar(d, _piezas_de(d), otra=False, nueva=True)
         if not actual:
             raise ErrorHttp(409, {"error": "nada", "detalle": i18n.t("No hay nada pendiente.")})
         if accion == "otra":
             if actual["id"] != marca or any(
-                p["estado"] == "haciendo" for p in actual["piezas"].values()
+                actual["piezas"].get(n, {}).get("estado") == "haciendo" for n in _piezas_de(d)
             ):
                 return self._publico(d)
-            return self._empezar(d, list(PIEZAS), otra=True)
+            return self._empezar(d, _piezas_de(d), otra=True, nueva=True)
         if accion == "reintentar":
-            falladas = [n for n in PIEZAS if actual["piezas"][n]["estado"] == "fallo"]
+            falladas = [
+                n
+                for n in _piezas_de(d)
+                # La que aún no se había pedido (era personal) se pide igual.
+                if actual["piezas"].get(n, {"estado": "fallo"})["estado"] == "fallo"
+            ]
             if not falladas:
                 return self._publico(d)
             return self._empezar(d, falladas, otra=actual["otra"])
@@ -257,26 +298,28 @@ class Marca:
             return self._publico(hecho)
         raise ValueError(i18n.t("No se puede cambiar así: {0}").format("marca"))
 
-    def _empezar(self, d: dict[str, Any], piezas: list[str], *, otra: bool) -> dict[str, Any]:
+    def _empezar(
+        self, d: dict[str, Any], piezas: list[str], *, otra: bool, nueva: bool = False
+    ) -> dict[str, Any]:
+        """`nueva`: es otra marca entera, con su id, y no el reintento de lo que falló."""
         intentos = {n: secrets.token_hex(6) for n in piezas}
         self._intentos.update(intentos.values())
-        primera = not d.get("marca")
 
         def apuntar(x: dict[str, Any]) -> None:
             m = x.get("marca") or {"logo": None, "fuente": None, "vistos": [], "piezas": {}}
-            if primera or (otra and len(piezas) == len(PIEZAS)):
+            if nueva:
                 m["id"] = secrets.token_hex(6)
             m.update(desde=time.time(), seguida=False, otra=otra, base=list(x["colores"]))
             for n, intento in intentos.items():
                 m["piezas"][n] = {"estado": "haciendo", "motivo": None, "intento": intento}
             x["marca"] = m
 
-        nuevo = self._mutar(apuntar, de=d["id"])
-        assert nuevo is not None
+        hecho = self._mutar(apuntar, de=d["id"])
+        assert hecho is not None
         tarea = asyncio.create_task(self._hacer(d["id"], intentos, otra))
         self._haciendo.add(tarea)
         tarea.add_done_callback(self._haciendo.discard)
-        return self._publico(nuevo)
+        return self._publico(hecho)
 
     async def esperar_marca(self) -> None:
         while self._haciendo:
@@ -295,6 +338,7 @@ class Marca:
                 d = self._doc() or d
             colores = intentos.get("colores")
             logo = intentos.get("logo")
+            web = intentos.get("web")
             # Si el logo necesita colores que aún no hay (o unos nuevos), van primero.
             antes = otra or not d["colores"]
             tareas = []
@@ -307,6 +351,8 @@ class Marca:
                     tareas.append(tarea)
             if logo:
                 tareas.append(self._pieza(bid, "logo", logo, self._logo(bid, logo, suya, d)))
+            if web:  # no espera al logo: su hueco lo rellena el servidor cuando esté
+                tareas.append(self._pieza(bid, "web", web, self._web(bid, web, d)))
             await asyncio.gather(*tareas)
         finally:
             self._intentos.difference_update(intentos.values())
@@ -559,6 +605,59 @@ class Marca:
 
             self._mutar(poner, de=bid)
 
+    async def _web(self, bid: str, intento: str, antes: dict[str, Any]) -> str | None:
+        d = self._doc()
+        if d is None or d["id"] != bid:
+            hecho = self._esperado(bid, "esperaWeb", intento)
+            if hecho is None or hecho["data"]["marca"].get("esperaColores"):
+                return None
+            d = antes
+        elif "web" not in _piezas_de(d):  # ahora es personal: ni se pide
+            self._mutar(lambda x: x["marca"]["piezas"].pop("web", None), de=bid)
+            return None
+        return await self._pedir_web(bid, intento, d["ficha"])
+
+    async def _pedir_web(self, bid: str, intento: str, ficha: Mapping[str, Any]) -> str | None:
+        """La pide y, si sirve, la pone. Los objetivos no se mandan: son internos."""
+        material = self._material({"ficha": ficha}) + "\n</proyecto>"
+        idioma = "inglés" if i18n.idioma() == "en" else "español de España"
+        sistema = web_marca.SISTEMA.replace("__IDIOMA__", idioma)
+        for _ in range(INTENTOS):
+            bruto, fallo = await self._preguntar(bid, material, sistema)
+            if fallo:
+                return fallo
+            try:
+                plantilla, visible = web_marca.limpiar(bruto, ficha["nombre"] or "")
+                if not _cifras(visible) <= _cifras(material):
+                    raise ValueError("trae cifras que no estaban")
+            except ValueError as e:
+                log.warning("la página del proyecto nuevo no sirve: %s", e)
+                self._sin_servir.add(intento)
+                continue
+            await asyncio.to_thread(self._poner_web, bid, intento, plantilla)
+            return None
+        return "no_valido"
+
+    def _poner_web(self, bid: str, intento: str, plantilla: str) -> None:
+        with self._guardando:
+            d = self._doc()
+            if d is None or d["id"] != bid:
+                self._web_tarde(bid, intento, plantilla)
+                return
+            m = d.get("marca")
+            if not m or m["piezas"].get("web", {}).get("intento") != intento:
+                return
+            web = self._guardar_fichero(bid, plantilla.encode(), ".html")
+
+            def poner(x: dict[str, Any]) -> None:
+                m = x.get("marca")
+                if not m or m["piezas"].get("web", {}).get("intento") != intento:
+                    return
+                m["piezas"]["web"].update(estado="listo", motivo=None)
+                m["web"] = web
+
+            self._mutar(poner, de=bid)
+
     # --- tocar los propuestos -------------------------------------------------------------------
 
     @staticmethod
@@ -583,6 +682,7 @@ class Marca:
         logo = p["logo"]["intento"] if p["logo"]["estado"] == "haciendo" else None
         colores = p["colores"]["intento"] if p["colores"]["estado"] == "haciendo" else None
         personal = d["ficha"]["tipo"] == "personal"
+        web = None if personal else p.get("web")
         # La misma regla que en el borrador (`_poner_colores`): si al llegar habrían cambiado.
         cambiarian = d["colores"] == m["base"] and (m["otra"] or len(d["colores"]) < 3)
         esperados = colores if cambiarian else None
@@ -600,6 +700,8 @@ class Marca:
             "personal": personal,
             # La letra, si no se esperan colores y su pieza sigue en marcha.
             "esperaFuente": colores if not m["fuente"] and not esperados else None,
+            "web": None if personal else m.get("web"),
+            "esperaWeb": web["intento"] if web and web["estado"] == "haciendo" else None,
         }
 
     def _publicar_marca(
@@ -662,6 +764,61 @@ class Marca:
                 return
         raise OSError("no se pudo guardar la identidad")
 
+    def _publicar_web(self, sid: str, datos: Mapping[str, Any]) -> None:
+        """La escribe en la carpeta del proyecto, o la rehace si nadie la ha tocado, con el
+        nombre, los colores y el logo que el proyecto tenga ahora."""
+        from bandeja import proyecto_nuevo
+
+        marca = datos["marca"]
+        nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
+        sc = self.cfg.scopes.get(sid)
+        if nombre is None or sc is None:
+            raise OSError("el proyecto no tiene carpeta")
+        plantilla = (self._carpeta_logos() / marca["web"]["fichero"]).read_text(encoding="utf-8")
+        logo = bienvenida.Bienvenida(self.store, self.cfg, None).logo(sid)
+        crudo = web_marca.montar(plantilla, nombre, self._colores_de_la_web(sid, datos) or [], logo)
+        marca["webEn"] = web_marca.guardar(sc.repo, crudo, marca.get("webEn"))
+        self._en_identidad(sid, {"web": marca["webEn"]})
+
+    def _web_a_la_carpeta(self, datos: Mapping[str, Any]) -> None:
+        """Con el proyecto ya creado. Si no puede, queda apuntado como lo demás que falta."""
+        respuesta, marca = datos["respuesta"], datos["marca"]
+        try:
+            self._publicar_web(respuesta["id"], datos)
+        except Exception:
+            log.exception("no se pudo guardar la página en %s", respuesta["id"])
+            marca["webSinGuardar"] = True
+            respuesta["faltan"] = list(dict.fromkeys([*respuesta["faltan"], "web"]))
+        else:
+            marca["webSinGuardar"] = False
+            respuesta["faltan"] = [x for x in respuesta["faltan"] if x != "web"]
+
+    def _guardar_web(self, bid: str) -> None:
+        doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
+        if doc is None:
+            return
+        datos = doc["data"]
+        self._web_a_la_carpeta(datos)
+        self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
+        self._soltar_ficheros(bid, datos)
+
+    def _soltar_ficheros(self, bid: str, datos: Mapping[str, Any]) -> None:
+        """Los del borrador, cuando ya nada los necesita."""
+        faltan = set(datos["respuesta"]["faltan"])
+        if not faltan & {"colores", "marca", "web"} and not a_deber(datos.get("marca")):
+            self._borrar_logos(bid)
+
+    def _web_tarde(self, bid: str, intento: str, plantilla: str) -> None:
+        """Llega con el proyecto ya creado."""
+        hecho = self._esperado(bid, "esperaWeb", intento)
+        if hecho is None:
+            return
+        datos = hecho["data"]
+        web = self._guardar_fichero(bid, plantilla.encode(), ".html")
+        datos["marca"].update(web=web, esperaWeb=None, webSinGuardar=True)
+        self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
+        self._guardar_web(bid)
+
     def _logo_puesto(self, sid: str) -> str | None:
         """La huella del logo que tiene ahora el proyecto."""
         ruta = bienvenida.Bienvenida(self.store, self.cfg, None).logo(sid)
@@ -690,9 +847,10 @@ class Marca:
         """La persona ya ha puesto otro: el que se esperaba se deja."""
         datos = hecho["data"]
         datos["marca"]["esperaLogo"] = None
+        if datos["marca"].get("web"):  # la página lleva el suyo
+            self._web_a_la_carpeta(datos)
         self.store.set("proyecto_nuevo", hecho["id"], datos, hecho["version"])
-        if not a_deber(datos["marca"]):
-            self._borrar_logos(bid)
+        self._soltar_ficheros(bid, datos)
 
     def _colores_tarde(
         self,
@@ -732,6 +890,7 @@ class Marca:
                 suyos = self._colores_de_la_persona(sid, datos)
             if suyos:
                 marca["deLaPersona"] = True  # ya para siempre: lo que llegue después, tampoco
+                marca["generados"] = datos["colores"]
                 datos["colores"] = suyos  # el logo que falte se pide con ellos
             elif datos["colores"] and not marca.get("deLaPersona"):
                 self._cambiar_colores(sid, datos["colores"], marca)
@@ -753,9 +912,22 @@ class Marca:
         else:
             marca["sinGuardar"] = False
             respuesta["faltan"] = [x for x in respuesta["faltan"] if x != "marca"]
-            if not a_deber(marca):
-                self._borrar_logos(bid)
+            if marca.get("web"):  # con los colores o el logo que acaban de llegar
+                self._web_a_la_carpeta(datos)
         self.store.set("proyecto_nuevo", doc["id"], datos, doc["version"])
+        self._soltar_ficheros(bid, datos)
+
+    def _colores_de_la_web(self, sid: str, datos: Mapping[str, Any]) -> list[str] | None:
+        """Los que la persona haya puesto (en Ajustes o aceptando otra marca) mandan."""
+        scope = self.store.get("scopes", sid)
+        identidad = ((scope["data"].get("identidad") if scope else None) or {}).get("colores")
+        marca, suyos = datos["marca"], cast("list[str] | None", datos["colores"])
+        if not marca.get("deLaPersona"):
+            return self._colores_de_la_persona(sid, datos) or identidad or suyos
+        # `datos["colores"]` ya son los suyos; si después cambia los de Ajustes, mandan esos.
+        if identidad and identidad not in (marca.get("sustituyeColores"), marca.get("generados")):
+            return list(identidad)
+        return suyos
 
     def _colores_de_la_persona(self, sid: str, datos: Mapping[str, Any]) -> list[str] | None:
         """Los colores de Ajustes o de una marca aceptada en la bienvenida que no son ni los que
@@ -805,9 +977,11 @@ class Marca:
         avisar: list[str] = []
         for bid, datos in self._debidos():
             marca = datos.get("marca") or {}
-            if marca.get("sinGuardar"):
+            if marca.get("sinGuardar") or marca.get("webSinGuardar"):
                 with self._guardando:
-                    self._guardar_tarde(bid)
+                    # Lo que llegó tarde incluye su página.
+                    guardar = self._guardar_tarde if marca.get("sinGuardar") else self._guardar_web
+                    guardar(bid)
                 doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
                 assert doc
                 marca = doc["data"]["marca"]
@@ -838,15 +1012,17 @@ class Marca:
         """«Reintentar» de Ajustes: vuelve a contar desde cero y espera a que conteste."""
         tareas = []
         for bid, datos in self._debidos():
+            if datos["respuesta"]["id"] != sid:
+                continue
             marca = datos.get("marca") or {}
-            se_ve = _agotadas(marca) or marca.get("aLaVista")
-            if datos["respuesta"]["id"] != sid or not se_ve:
+            if marca.get("webSinGuardar"):
+                with self._guardando:
+                    self._guardar_web(bid)
+            if not (_agotadas(marca) or marca.get("aLaVista")):
                 continue
             doc = self.store.get("proyecto_nuevo", f"creado-{bid}")
             assert doc
-            doc["data"]["marca"].update(
-                fallidos=0, fallidosColores=0, fallidosLetra=0, aLaVista=True
-            )
+            doc["data"]["marca"].update(**{fallidos: 0 for _, _, fallidos in DEUDAS}, aLaVista=True)
             self.store.set("proyecto_nuevo", doc["id"], doc["data"], doc["version"])
             if tarea := self._lanzar_retoma(bid, doc["data"]["marca"]):
                 tareas.append(tarea)
@@ -859,8 +1035,13 @@ class Marca:
             for pieza, campo, fallidos in DEUDAS[:2]:
                 if pieza in intentos:
                     await self._retomar_colores(bid, intentos[pieza], campo, fallidos)
-            if "logo" in intentos and not self._faltan_colores(bid):
-                await self._retomar_logo(bid, intentos["logo"])
+            if not self._faltan_colores(bid):
+                tareas = []
+                if "logo" in intentos:
+                    tareas.append(self._retomar_logo(bid, intentos["logo"]))
+                if "web" in intentos:
+                    tareas.append(self._retomar_web(bid, intentos["web"]))
+                await asyncio.gather(*tareas)
         finally:
             self._intentos.difference_update(intentos.values())
             self._sin_servir.difference_update(intentos.values())
@@ -919,6 +1100,15 @@ class Marca:
             await asyncio.to_thread(self._poner_logo, bid, intento, crudo, ".svg", False)
             return
         self._apuntar_fallo(bid, "esperaLogo", intento, "fallidos", motivo)
+
+    async def _retomar_web(self, bid: str, intento: str) -> None:
+        hecho = self._esperado(bid, "esperaWeb", intento)
+        if hecho is None:
+            return
+        datos = hecho["data"]
+        ficha = {"nombre": datos["respuesta"]["name"], "idea": datos["marca"].get("idea")}
+        motivo = await self._pedir_web(bid, intento, ficha)
+        self._apuntar_fallo(bid, "esperaWeb", intento, "fallidosWeb", motivo)
 
     def _apuntar_fallo(
         self, bid: str, espera: str, intento: str, fallidos: str, motivo: str | None
