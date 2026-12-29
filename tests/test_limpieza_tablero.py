@@ -703,6 +703,7 @@ def test_un_cambio_mientras_se_calcula_no_deja_propuestas_viejas(
     """Si se quedaran, aceptar una quitaría una tarea que ya no cumple la regla."""
     store = Store(tmp_path / "t.db")
     _sembrar(store)
+    assert "T-5" in _codigos(store)  # y las tareas quedan leídas, como con el servidor en marcha
     original = limpieza._version_del_tablero
     escrito: list[bool] = []
 
