@@ -303,12 +303,23 @@ def test_un_paso_escrito_en_el_chat_sale_en_el_feed_y_no_tapa_la_imagen(store: S
             "corta los chats en marcha:\n\n```bash\nuv tool install --force app\n```\n\nMientras "
             "tanto puedes probar la foto.",
             "Pega un comando en tu terminal",
-            [{"comando": "uv tool install --force app"}],
+            [
+                {
+                    "texto": "Si no quieres esperar, ejecuta esto en una terminal del PC. "
+                    "Reinicia la app y corta los chats en marcha",  # antes de pegarlo, hay que saberlo
+                    "comando": "uv tool install --force app",
+                }
+            ],
         ),
         (
             "If you don't want to wait, run `uv tool upgrade app` in your terminal.",
             "Pega un comando en tu terminal",
-            [{"comando": "uv tool upgrade app"}],
+            [
+                {
+                    "texto": "If you don't want to wait, run uv tool upgrade app in your terminal",
+                    "comando": "uv tool upgrade app",
+                }
+            ],
         ),
     ],
 )

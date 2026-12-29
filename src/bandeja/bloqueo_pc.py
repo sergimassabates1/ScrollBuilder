@@ -365,13 +365,32 @@ def _comando(bloque: str) -> str | None:
     return x
 
 
-def _titulo(que: str) -> str:
-    """La primera frase, sin el formato de Markdown y sin tocar lo que lleve dentro («*.log»)."""
-    frase = re.split(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])", que, maxsplit=1)[0]
+def _limpia(frase: str, maximo: int) -> str:
+    """En una línea, sin el formato de Markdown y sin tocar lo que lleve dentro («*.log»)."""
+    frase = " ".join(frase.replace("**", "").replace("`", "").split())
     frase = "".join(c for c in frase if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
-    frase = " ".join(frase.replace("**", "").replace("`", "").split()).rstrip(" .:")
+    frase = frase.strip().rstrip(" .:")
     frase = frase[:1].upper() + frase[1:]
-    return frase if len(frase) <= ACCION_MAX else frase[: ACCION_MAX - 1] + "…"
+    return frase if len(frase) <= maximo else frase[: maximo - 1] + "…"
+
+
+def _titulo(que: str) -> str:
+    """La primera frase de lo que pide."""
+    frase = re.split(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])", que, maxsplit=1)[0]
+    return _limpia(frase, ACCION_MAX)
+
+
+def _que_hace(prosa: str, m: re.Match[str], fin: int) -> str:
+    """Lo que Claude dijo del comando al pedirlo («Si no quieres esperar, … Reinicia la app»), hasta
+    `fin`: quien lo pega desde el Feed tiene que saberlo. Vacío si solo dice que se pegue."""
+    verbo = m.start() + len(m[0]) - len(m[0].lstrip(".:;,!)*_ \t"))
+    antes = prosa[prosa.rfind("\n", 0, verbo) + 1 : verbo][-PASO_TEXTO_MAX:]
+    antes = re.split(r"[.!?:][*_]{0,3}[ \t]", antes)[-1]
+    antes = re.sub(r"^[ \t]{0,8}(?:[-*]|\d{1,2}[.)]|#{1,6})[ \t]", "", antes)
+    despues = prosa[m.end() : min(fin, m.end() + 2 * PASO_TEXTO_MAX)]
+    if not re.search(r"\w{3}", antes + " " + despues):
+        return ""
+    return _limpia(antes + prosa[verbo : m.end()] + despues, PASO_TEXTO_MAX)
 
 
 def desde_texto(texto: str) -> dict[str, Any] | None:
@@ -382,18 +401,21 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
     tuyo = _PASO_TUYO.search(prosa)
     if tuyo is not None and (_NADA.match(tuyo["que"]) or "?" in tuyo["que"]):
         tuyo = None  # no queda nada, o es una pregunta: esa tiene su propia tarjeta
-    de_terminal = ""
+    de_terminal = que_hace = ""
     pedido = None
     for m in _A_LA_TERMINAL.finditer(prosa):
         cerca = [b for b in bloques if m.end() <= b[0] <= m.end() + _CERCA]
         if cerca and cerca[0][1] in _DE_TERMINAL and not _CONDICION.search(prosa, *_antes(m)):
             pedido = m
+            que_hace = _que_hace(prosa, m, cerca[0][0])
             break
     if tuyo is None and pedido is None:
         en_linea = _EN_LINEA.search(prosa)
         if en_linea is None or _CONDICION.search(prosa, *_antes(en_linea)):
             return None
         de_terminal = en_linea[1]
+        fin = prosa.find("\n", en_linea.end())
+        que_hace = _que_hace(prosa, en_linea, fin if fin >= 0 else len(prosa))
     else:
         desde = min(m.start() for m in (tuyo, pedido) if m is not None)
         detras = [b for b in bloques if b[0] >= desde]
@@ -406,7 +428,7 @@ def desde_texto(texto: str) -> dict[str, Any] | None:
         {
             "accion": (_titulo(tuyo["que"]) if tuyo is not None else "") or generico,
             "pasos": [
-                {"comando": comando}
+                {"comando": comando, **({"texto": que_hace} if que_hace and tuyo is None else {})}
                 if comando
                 else {
                     "texto": i18n.t("Abre la conversación: los pasos están en el último mensaje.")
