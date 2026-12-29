@@ -696,16 +696,27 @@ def test_en_mac_abre_el_instalador_de_git_y_sigue_solo(equipo: Equipo) -> None:
 
 
 @pytest.mark.parametrize(
-    ("encontrado", "vale"),
+    ("so", "encontrado", "vale"),
     [
-        ("/mnt/c/Users/ana/AppData/claude", False),
-        ("/home/ana/.local/bin/claude", True),
-        ("", False),
+        ("wsl", "/mnt/c/Users/ana/AppData/claude", False),
+        ("linux", "/mnt/d/ana/.local/bin/claude", True),
+        ("wsl", "/home/ana/.local/bin/claude", True),
+        ("wsl", "", False),
     ],
-    ids=["el-de-windows", "el-de-linux", "ninguno"],
+    ids=["el-de-windows", "disco-en-mnt-sin-wsl", "el-de-linux", "ninguno"],
 )
-def test_el_claude_de_windows_no_cuenta_en_wsl(encontrado: str, vale: bool) -> None:
+def test_el_claude_de_windows_no_cuenta_en_wsl(so: str, encontrado: str, vale: bool) -> None:
     funcion = re.search(r"^have_claude\(\) \{.*?^\}", SCRIPT.read_text("utf-8"), re.M | re.S)
     assert funcion
-    guion = f"command() {{ echo '{encontrado}'; }}\n{funcion.group(0)}\nhave_claude"
+    guion = f"SO={so}\ncommand() {{ echo '{encontrado}'; }}\n{funcion.group(0)}\nhave_claude"
     assert (subprocess.run(["sh", "-c", guion], check=False).returncode == 0) is vale
+
+
+def test_actualizar_sin_claude_no_dice_que_no_hay_nada_instalado(equipo: Equipo) -> None:
+    (equipo.bin / "claude").unlink()
+    config = equipo.home / ".config" / "bandeja"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "auth.json").write_text("{}", encoding="utf-8")
+    salida = _en_terminal(equipo, "n\n")
+    assert "nothing has been installed" not in salida
+    assert "I will offer to install it" not in salida

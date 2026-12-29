@@ -185,9 +185,14 @@ CLAUDE_INSTALL="curl -fsSL https://claude.ai/install.sh | bash"
 # In WSL the Windows PATH is added to Ubuntu's: a `claude` under /mnt/c does not work inside Ubuntu
 # and has another sign in. It does not count.
 have_claude() {
-  case "$(command -v claude 2> /dev/null)" in
-    "" | /mnt/?/*) return 1 ;;
+  case "${SO:-}:$(command -v claude 2> /dev/null)" in
+    *: | wsl:/mnt/?/*) return 1 ;;
   esac
+}
+
+# Already set up for this user: a run is an update, which does not offer Claude Code.
+installed() {
+  [ -f "$(dirname "$(config_file)")/auth.json" ] || [ -f "$(unit_file)" ]
 }
 
 claude_session() {
@@ -886,8 +891,8 @@ main() {
   ORIGINAL_PATH="${SCROLLBUILDER_PATH:-$PATH}"
   PATH="$PATH:${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin"
   # With the Windows `claude` in front (WSL), the Linux one has to win.
-  case "$(command -v claude 2> /dev/null)" in
-    /mnt/?/*) PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH" ;;
+  case "$SO:$(command -v claude 2> /dev/null)" in
+    wsl:/mnt/?/*) PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH" ;;
   esac
   export PATH
   if [ "$REMOVE" = 1 ]; then
@@ -899,7 +904,7 @@ main() {
     try_it
     return 0
   fi
-  if ! have_claude && has_tty; then
+  if ! have_claude && has_tty && ! installed; then
     say ""
     say "$(both "Before you start: Scroll Builder needs Claude Code with your own Claude account: a paid plan (Pro or higher, claude.com/pricing) or an Anthropic Console account (API, paid per use). A ChatGPT account does not work here. Without one, press Ctrl+C now: nothing has been installed." "Antes de empezar: necesitas Claude Code con tu propia cuenta de Claude: un plan de pago (Pro o superior, claude.com/pricing) o una cuenta de Anthropic Console (API, pago por uso). Una cuenta de ChatGPT no sirve aquí. Si no la tienes, pulsa Ctrl+C ahora: no se ha instalado nada.")"
   fi
@@ -910,7 +915,7 @@ main() {
   if ! have_claude; then
     if [ "$DRY" = 1 ] && has_tty; then
       say "would ask to install Claude Code with: $CLAUDE_INSTALL"
-    elif has_tty; then
+    elif has_tty && ! installed; then
       say "$(both "Claude Code is not here yet: I will offer to install it in a moment." "Falta Claude Code: ahora te ofrezco instalarlo.")"
     else
       say "note: Claude Code not found yet; you will need it (https://code.claude.com/docs/en/setup)"
