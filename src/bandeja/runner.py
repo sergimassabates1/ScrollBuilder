@@ -1635,9 +1635,18 @@ class Runner:
         vivo = self._vivos.get(session_id)
         if vivo is None:
             return
-        lista = [p for p in pasos.lista() if "visual" in p or "visuales" in p]
+        # Solo la tarjeta: la ruta del equipo y el prompt del paso no hacen falta aquí.
+        lista = [
+            {c: p[c] for c in ("id", "isError", "visual", "visuales") if c in p}
+            for p in pasos.lista()
+            if "visual" in p or "visuales" in p
+        ]
         try:  # es un aviso: si falla, el run sigue y al acabar sale igual
-            self._actualizar("runs", vivo.rid, {"ensenado": lista})
+            run = self.store.get("runs", vivo.rid)
+            previo = ((run["data"] if run else {}).get("ensenado") or {}).get("pasos") or []
+            if lista == previo[: len(lista)]:
+                return  # al releer el log tras un reinicio: ya estaba, con su hora
+            self._actualizar("runs", vivo.rid, {"ensenado": {"at": ahora_iso(), "pasos": lista}})
         except Exception:
             log.exception("no se pudo guardar lo enseñado en el run %s", vivo.rid)
 

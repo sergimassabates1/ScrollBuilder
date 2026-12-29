@@ -1600,6 +1600,7 @@ def test_lo_ensenado_sale_en_el_feed_sin_esperar_a_que_acabe_el_turno(
         run = store.get("runs", rid)
         assert run is not None and run["data"]["status"] == "running"
         assert claves() == ["v:" + "a" * 32]
+        assert "/tmp/a.png" not in json.dumps(run["data"]["ensenado"])  # ni rutas del equipo
         await runner.wait(rid)
         return rid
 
