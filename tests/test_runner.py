@@ -1574,6 +1574,42 @@ def test_la_imagen_sigue_en_el_feed_hasta_que_se_juzga(
     assert imagenes() == []
 
 
+def test_lo_ensenado_sale_en_el_feed_sin_esperar_a_que_acabe_el_turno(
+    cfg: Config,
+    store: Store,
+    tmp_path: Path,
+    argv_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un turno puede durar horas: si la carta espera al final, el usuario no sabe que tiene algo
+    que mirar. Al acabar sigue siendo la misma carta, una sola vez."""
+    monkeypatch.setenv("FAKE_CLAUDE_MUESTRA", "a" * 32)
+    monkeypatch.setenv("FAKE_CLAUDE_SLEEP", "3")
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "Logo", None, "web-cos")
+
+    def claves() -> list[str]:
+        b = items(store.foto(), None, datetime.now(UTC))
+        return [v["key"] for v in b["visuales_por_juzgar"]]
+
+    async def turno() -> str:
+        rid = await runner.start(sid, "hola")
+        async with asyncio.timeout(10):
+            while not claves():
+                await asyncio.sleep(0.05)
+        run = store.get("runs", rid)
+        assert run is not None and run["data"]["status"] == "running"
+        assert claves() == ["v:" + "a" * 32]
+        assert "/tmp/a.png" not in json.dumps(run["data"]["ensenado"])  # ni rutas del equipo
+        await runner.wait(rid)
+        return rid
+
+    run = store.get("runs", asyncio.run(turno()))
+    assert run is not None and run["data"]["status"] == "done"
+    assert "ensenado" not in run["data"]
+    assert claves() == ["v:" + "a" * 32]
+
+
 def test_run_fallido_con_pregunta_en_texto_no_la_sube_al_mazo(
     cfg: Config,
     store: Store,

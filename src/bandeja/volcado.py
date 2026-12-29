@@ -18,8 +18,8 @@ MARCA = ".bandeja-volcado"  # sin ella, volcar se niega a tocar la carpeta (podr
 MARCAS = (MARCA, ".sb-volcado")
 # Lo que no sale del PC: los pasos del chat (entradas y resultados de herramientas) pueden llevar
 # secretos o datos personales, y el volcado se sube a GitHub. Viven solo en el SQLite local. Los
-# nombres de los adjuntos, igual.
-PRIVADO = {"runs": ("steps", "adjuntos")}
+# nombres de los adjuntos y lo que enseña un turno en marcha, igual.
+PRIVADO = {"runs": ("steps", "adjuntos", "ensenado")}
 # Colecciones que no salen del store local ni enteras (datos personales de terceros): no entran
 # en el volcado, su huella ni la copia a GitHub.
 # Las de demos llevan comandos, el servidor del usuario y la salida de los fallos.

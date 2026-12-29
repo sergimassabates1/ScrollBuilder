@@ -17,7 +17,8 @@ FAKE_CLAUDE_FONDO=comando|subagente (antes del `result` anuncia una tarea de fon
 no termina nunca; con FAKE_CLAUDE_SILENCIO la anuncia y se queda callado sin `result`),
 FAKE_CLAUDE_FONDO_DESC=<texto> (el texto del comando de fondo), FAKE_CLAUDE_FINAL=<texto>
 (un último párrafo de texto en el hilo, antes del `result`), FAKE_CLAUDE_VERSION=<x.y.z> (la versión
-que dice el init), FAKE_CLAUDE_COMPACTANDO=1 (empieza compactando).
+que dice el init), FAKE_CLAUDE_COMPACTANDO=1 (empieza compactando), FAKE_CLAUDE_MUESTRA=<id>
+(enseña con mcp__bandeja__mostrar un dibujo con ese id de visual).
 
 Con `--input-format stream-json` habla como `claude`: lee el primer mensaje por stdin, lo
 repite (`--replay-user-messages`) y, tras el último `result`, atiende cada mensaje que llegue con
@@ -441,6 +442,27 @@ if EN_VIVO and os.environ.get("FAKE_CLAUDE_ESPERA_MENSAJE"):
         eco(texto, uuid)
         decir(f"Sobre «{texto}»: entendido. ")
         turnos += 1
+if muestra := os.environ.get("FAKE_CLAUDE_MUESTRA"):
+    llamada = {
+        "type": "tool_use",
+        "id": "toolu_v",
+        "name": "mcp__bandeja__mostrar",
+        "input": {"ruta": "/tmp/a.png", "titulo": "Portada", "para": "mirar", "origen": "dibujo"},
+    }
+    respuesta = {
+        "type": "tool_result",
+        "tool_use_id": "toolu_v",
+        "content": [{"type": "text", "text": f"Mostrado al usuario (visual {muestra}): lo ve"}],
+    }
+    for quien, bloque in (("assistant", llamada), ("user", respuesta)):
+        emit(
+            {
+                "type": quien,
+                "message": {"role": quien, "content": [bloque]},
+                "parent_tool_use_id": None,
+                "session_id": sid,
+            }
+        )
 if os.environ.get("FAKE_CLAUDE_PREGUNTA") and "elige" in stdin.lower():
     pregunta = {
         "questions": [
