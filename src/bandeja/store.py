@@ -335,6 +335,23 @@ class Store:
         with self._conn() as con:
             return [c for (c,) in con.execute("SELECT DISTINCT coll FROM docs ORDER BY coll")]
 
+    def alta_de(self, coll: str, doc_id: str) -> str:
+        """Cuándo se escribió por primera vez (vacío si nunca)."""
+        with self._conn() as con:
+            fila = con.execute(
+                "SELECT at FROM changes WHERE coll = ? AND id = ? ORDER BY seq LIMIT 1",
+                (coll, doc_id),
+            ).fetchone()
+        return str(fila[0]) if fila else ""
+
+    def avisar(self, coll: str, doc_id: str) -> None:
+        """Un cambio que no está en el store (p. ej. en la config), para quien sondea
+        `changes_since`."""
+        with self._conn() as con:
+            con.execute(
+                "INSERT INTO changes (coll, id, at) VALUES (?, ?, ?)", (coll, doc_id, _ahora())
+            )
+
     def changes_since(self, seq: int) -> tuple[int, _List[tuple[str, str]]]:
         """Cambios con seq > `seq` y el último seq, leídos en una sola sentencia (una foto)."""
         with self._conn() as con:
