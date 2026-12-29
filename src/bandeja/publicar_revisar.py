@@ -38,7 +38,9 @@ _DNI = re.compile(r"\b([XYZ]\d{7}|\d{8})-?([A-HJ-NP-TV-Z])\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 _TELEFONO = re.compile(
     r"(?:tel:|\+34[ .-]?)[6789](?:[ .-]?\d){8}\b"
-    r"|(?<![\w.,/-])[67]\d{2}([ -]?)\d{3}\1\d{3}(?![\w.,/-])"
+    # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
+    r"|(?<![\w/-])(?<!\d[.,])[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
+    r"(?![\w/-])(?![.,]\d)"
 )
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.
 _GOOGLE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
@@ -73,15 +75,24 @@ def _letra_dni(numero: str) -> str:
     return "TRWAGMYFPDXBNJZSQVHLCKE"[int(numero.translate(str.maketrans("XYZ", "012"))) % 23]
 
 
-def _iban(texto: str) -> str | None:
-    """El IBAN del principio del texto: detrás puede venir pegado el BIC u otra palabra."""
+def _iban(texto: str) -> tuple[str, int] | None:
+    """El IBAN del principio del texto y cuánto ocupa: detrás puede venir el BIC u otro IBAN."""
     grupos = texto.split(" ")
     while grupos:
         s = "".join(grupos)
         if 15 <= len(s) <= 34 and int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1:
-            return s
+            return s, len(" ".join(grupos))
         grupos.pop()
     return None
+
+
+def _ibanes(texto: str) -> Iterator[str]:
+    desde = 0
+    while m := _IBAN.search(texto, desde):
+        iban = _iban(m[0])
+        desde = m.start() + (iban[1] if iban else 1)
+        if iban:
+            yield iban[0]
 
 
 def _clave_de_servidor(crudo: bytes) -> bool:
@@ -103,9 +114,8 @@ def _datos(texto: str) -> Iterator[tuple[str, str]]:
     for m in _DNI.finditer(texto):
         if _letra_dni(m[1]) == m[2]:
             yield "DNI", m[0]
-    for m in _IBAN.finditer(texto):
-        if iban := _iban(m[0]):
-            yield "IBAN", iban
+    for iban in _ibanes(texto):
+        yield "IBAN", iban
     for m in _TELEFONO.finditer(texto):
         yield "telefono", re.sub(r"\D", "", m[0])[-9:]
     for m in _GOOGLE.finditer(texto):
@@ -135,6 +145,9 @@ def revisar(carpeta: Path, secretos: Sequence[str] = ()) -> Informe:
             inf.bloqueos.append(i18n.t("{0}: es un enlace a otro sitio").format(rel))
             continue
         if rel == VERSION:
+            continue
+        if rel.startswith(f"{VERSION}/"):
+            inf.bloqueos.append(i18n.t("{0}: ese nombre lo usa la app").format(rel))
             continue
         nombre = ruta.name.lower()
         if (

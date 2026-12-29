@@ -492,6 +492,13 @@ class Pasos:
                 return None
             visual["id"] = m.group(1)
         _poner_origen(visual, visual.get("id"), texto)
+        for vid, pasos, partes, capturas in visuales.RECORRIDO_EN_RESPUESTA.findall(texto):
+            if vid == visual.get("id"):
+                visual["recorrido"] = {
+                    "pasos": int(pasos),
+                    "partes": int(partes),
+                    "capturas": capturas.split(","),
+                }
         pide = visuales.PIDE_NOTA_EN_RESPUESTA.search(texto)
         if pide is not None:  # La herramienta aceptó la petición de nota (cumple la regla)
             visual["pideNota"] = pide.group(1)

@@ -24,7 +24,7 @@ PRIVADO = {"runs": ("steps", "adjuntos", "ensenado")}
 # en el volcado, su huella ni la copia a GitHub.
 # Las de demos llevan comandos, el servidor del usuario y la salida de los fallos.
 LOCAL = frozenset(
-    {"personas", "personas_bloqueadas", "demos", "demos_config", "publicaciones", "publicar_fusion"}
+    {"personas", "personas_bloqueadas", "demos", "demos_config", "publicaciones"}
 )
 
 

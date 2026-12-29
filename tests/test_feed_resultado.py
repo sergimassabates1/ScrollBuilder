@@ -1,6 +1,7 @@
 """La carta «Resultado», el recordatorio que se decide y lo que hace falta para «no me lo preguntes»."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,17 @@ from typing import Any
 import pytest
 from test_automaticas import Mundo, _mundo
 
-from bandeja import automaticas, bloqueos, ciclo, piezas, recordatorios, resultados, valoraciones
+from bandeja import (
+    automaticas,
+    bloqueos,
+    ciclo,
+    git_tareas,
+    piezas,
+    recordatorios,
+    resultados,
+    revision,
+    valoraciones,
+)
 from bandeja.cli import main
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -105,13 +116,23 @@ def test_lo_que_claude_crea_en_una_conversacion_queda_como_pedido(
     store.set("sessions", "s1", {"scope": "demo"}, None)
     piezas.marcar(store, con_piezas)
     base = '{"scope": "demo", "title": "Informe", "status": "frontier"'
-    sueltas = {"D-1": "}", "D-2": ', "from": "D-1"}', "D-3": ', "epic": "D-4"}'}
-    sueltas["D-4"] = ', "kind": "plan-epic"}'
+    sueltas = {
+        "SUELTA": "}",
+        "PARTIDA": ', "from": "SUELTA"}',  # Claude parte la suya
+        "HIJA": ', "epic": "PLAN"}',
+        "PLAN": ', "kind": "plan-epic"}',
+        "IDEA": ', "source": "ia:cto"}',  # se le ocurrió a Claude, sin `from`
+        "CON-FROM": ', "source": "usuario", "from": "SUELTA"}',  # la pidió la persona
+        "CON-EPIC": ', "source": "yo", "epic": "PLAN"}',
+        "CON-NOMBRE": ', "source": "ana:conversacion"}',
+        "MIA": ', "source": "usuario", "owner": "yo"}',
+    }
     for tid, resto in sueltas.items():
         orden = ["tablero", "set", "--coll", "tasks", "--id", tid, "--data", base + resto]
         assert main(orden) == 0
     marcadas = [d["id"] for d in store.list("tasks") if "pedida" in d["data"]]
-    assert marcadas == (["D-1"] if con_piezas else [])
+    pedidas = ["CON-EPIC", "CON-FROM", "CON-NOMBRE", "SUELTA"]
+    assert sorted(marcadas) == (pedidas if con_piezas else [])
 
 
 def test_no_promete_que_claude_la_retoma_si_algo_la_para(tmp_path: Path) -> None:
@@ -155,6 +176,63 @@ def test_aceptar_o_abandonar_sin_revisar_no_la_deja_en_marcha(tmp_path: Path) ->
     assert dejada["data"]["veredicto"]["accion"] == "abandonar"
 
 
+def test_aceptar_con_el_cambio_sin_publicar_no_falla_y_se_cierra_al_publicarse(
+    tmp_path: Path,
+) -> None:
+    m: Mundo = _mundo(tmp_path)
+    resultados.marcar_desde(m.store, m.ahora - timedelta(days=30))
+    entrega = {"at": "2026-12-23T11:00:00Z", "done": ["x"]}
+    abierto = {"prs": [{"n": 120, "state": "open"}]}
+    lane = {"entregada": entrega["at"]}
+    m.tarea("A-1", status="running", pedida=entrega["at"], deliverable=entrega, lane=lane)
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    m.store.update("tasks", "A-1", {"git": abierto}, doc["version"])
+    # antes daba 400: ahora solo dice que falta publicar
+    assert asyncio.run(resultados._falta_publicar(m.nucleo, "A-1", entrega["at"]))
+    cuerpo = {"accion": "aceptar", "entrega": entrega["at"]}
+    resultados.cerrar(m.store, "A-1", cuerpo, ahora=m.ahora, publicando=True)
+    with pytest.raises(resultados.EntregaCambiada):  # la carta se va: no se pregunta dos veces
+        resultados.por_contestar(m.store, "A-1", entrega["at"])
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
+    doc = m.store.get("tasks", "A-1")
+    assert doc and doc["data"]["status"] == "running"
+    assert not revision.pendientes(m.store).entregas  # ya la aceptó: no se gasta en revisarla
+    # reabierta y en manos de otro run (sin `entregada`): no se la cierra a mitad
+    m.store.update(
+        "tasks",
+        "A-1",
+        {"lane": {"by": "otro"}, "git": {"prs": [{"state": "merged"}]}},
+        doc["version"],
+    )
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    m.store.update("tasks", "A-1", {"lane": lane, "git": abierto}, doc["version"])
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    fusionado = {"prs": [{"n": 120, "state": "merged"}], "fase": "desplegado"}
+    m.store.update("tasks", "A-1", {"git": fusionado}, doc["version"])
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == ["A-1"]
+    doc = m.store.get("tasks", "A-1")
+    assert doc and doc["data"]["status"] == "done" and "lane" not in doc["data"]
+
+
+def test_si_el_cambio_aceptado_se_descarta_no_se_cierra_y_vuelve_al_feed(tmp_path: Path) -> None:
+    m: Mundo = _mundo(tmp_path)
+    resultados.marcar_desde(m.store, m.ahora - timedelta(days=30))
+    entrega = {"at": "2026-12-23T11:00:00Z", "done": ["x"]}
+    lane = {"entregada": entrega["at"]}
+    m.tarea("A-1", status="running", pedida=entrega["at"], deliverable=entrega, lane=lane)
+    cuerpo = {"accion": "aceptar", "entrega": entrega["at"]}
+    resultados.cerrar(m.store, "A-1", cuerpo, ahora=m.ahora, publicando=True)
+    doc = m.store.get("tasks", "A-1")
+    assert doc
+    m.store.update("tasks", "A-1", {"git": {"prs": [{"state": "closed"}]}}, doc["version"])
+    assert git_tareas.cerrar_aceptadas(m.store, ["A-1"], m.ahora) == []
+    assert resultados.por_contestar(m.store, "A-1", entrega["at"])["data"]["status"] == "running"
+
+
 def test_una_pregunta_mal_escrita_deja_el_recordatorio_sin_ella(store: Store) -> None:
     opciones = ["a", "b"]
     for n, (pregunta, sale) in enumerate(
@@ -187,3 +265,109 @@ def test_la_que_paraste_la_retoma_al_mandarla_rehacer(tmp_path: Path) -> None:
     m.runner.reloj += timedelta(minutes=1)
     m.uso()
     assert automaticas.quien_retoma(m.store, m.nucleo.cfg, Registro(), m.ahora)("A-1")
+
+
+VISUALES = {
+    "captura": {"clase": "imagen", "origen": "captura"},
+    "dibujo": {"clase": "html"},
+    "concepto": {"clase": "imagen", "origen": "generada"},
+    "pr": {"clase": "url", "url": "https://github.com/a/b/pull/1"},
+}
+
+
+@pytest.mark.parametrize(
+    ("entrega", "vale"),
+    [
+        ({"visuales": ["captura"]}, True),
+        ({"visuales": ["dibujo"]}, True),  # lo interno: un antes → después dibujado
+        ({"check": {"evidence": ["pytest: 3 passed", "https://ejemplo.invalid/a"]}}, True),
+        ({}, False),
+        ({"visuales": ["concepto"]}, False),  # es lo que podría haber
+        ({"visuales": ["no-existe"]}, False),
+        ({"visuales": ["pr"]}, False),
+        ({"check": {"evidence": ["http://localhost:8000", "https://github.com/a/b"]}}, False),
+        (
+            {"check": {"evidence": ["http://[::]:8000/", "http://0.0.0.0:80", "http://127.1"]}},
+            False,
+        ),
+        ({"check": {"evidence": "comprobado\nhttps://ejemplo.invalid/a\n"}}, True),
+        ({"check": {"evidence": "curl https://ejemplo.invalid/api -> 200"}}, False),
+    ],
+)
+def test_que_cuenta_como_prueba(entrega: dict[str, Any], vale: bool) -> None:
+    assert resultados.hay_prueba(entrega, VISUALES.get) is vale
+
+
+def test_un_encargo_no_se_entrega_sin_prueba(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "cli.db"
+    monkeypatch.setenv("BANDEJA_DB", str(db))
+    monkeypatch.delenv("BANDEJA_CONFIG", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("BANDEJA_SESSION", "s1")
+    store = Store(db)
+    store.set("sessions", "s1", {"scope": "demo"}, None)
+    piezas.marcar(store, True)
+    base = {"scope": "demo", "title": "X", "status": "running"}
+    pedida = {**base, "pedida": "2026-12-25T08:00:00Z"}
+    store.set("tasks", "PEDIDA", pedida, None)
+    store.set("tasks", "SOLA", base, None)
+    store.set("tasks", "MEDIAS", pedida, None)
+
+    def cambiar(tid: str, cambios: dict[str, Any]) -> int:
+        orden = ["tablero", "update", "--coll", "tasks", "--id", tid, "--if-version", "1"]
+        return main([*orden, "--data", json.dumps(cambios)])
+
+    entrega = {"at": "2026-12-25T09:00:00Z", "done": ["x"]}
+    hecha = {"status": "done", "deliverable": entrega}
+    assert cambiar("SOLA", hecha) == 0
+    assert cambiar("PEDIDA", hecha) == 2
+    assert "mcp__bandeja__mostrar" in capsys.readouterr().err
+    # sin revisar (`lane.entregada`) también es entregar, y por lotes no se cuela
+    datos = {"lane": {"entregada": "x"}, "deliverable": entrega}
+    lote = {"op": "update", "collection": "tasks", "doc_id": "PEDIDA", "if_version": 1}
+    assert main(["tablero", "batch", "--data", json.dumps([{**lote, "data": datos}])]) == 2
+    enlace = {**entrega, "check": {"evidence": ["https://ejemplo.invalid/informe"]}}
+    assert cambiar("PEDIDA", {"status": "done", "deliverable": enlace}) == 0
+    # dos escrituras en un lote: cuenta cómo queda, ni se cuela ni se rechaza de más
+    store.set("tasks", "LOTE", pedida, None)
+
+    def lotear(*cambios: dict[str, Any]) -> int:
+        version = store.get("tasks", "LOTE")["version"]
+        base_w = {"op": "update", "collection": "tasks", "doc_id": "LOTE"}
+        lista = [{**base_w, "if_version": version + i, "data": c} for i, c in enumerate(cambios)]
+        return main(["tablero", "batch", "--data", json.dumps(lista)])
+
+    con = {"at": "2026-12-25T09:00:00Z", "check": {"evidence": ["https://ejemplo.invalid/a"]}}
+    lane = {"entregada": "x"}
+    assert lotear({"lane": lane, "deliverable": con}, {"deliverable": entrega}) == 2
+    assert lotear({"deliverable": con}, {"status": "done"}) == 0
+    # un `set` que se deja la marca ni se salta el rechazo ni la borra
+    store.set("tasks", "ENTERA", pedida, None)
+    orden = ["tablero", "set", "--coll", "tasks", "--id", "ENTERA", "--if-version", "1", "--data"]
+    assert main([*orden, json.dumps({"scope": "demo", **hecha})]) == 2
+    assert main([*orden, json.dumps({"scope": "demo", "status": "running"})]) == 0
+    assert store.get("tasks", "ENTERA")["data"]["pedida"] == pedida["pedida"]
+    # quien revisa anota su comprobación sobre lo entregado sin prueba, pero no quita la que había
+    store.set("tasks", "REVISION", {**pedida, "lane": lane, "deliverable": entrega}, None)
+    visto = {**entrega, "check": {"evidence": ["repetido ok"]}}
+    assert cambiar("REVISION", {"status": "done", "deliverable": visto}) == 0
+    store.set("tasks", "CON-PRUEBA", {**pedida, "lane": lane, "deliverable": con}, None)
+    assert cambiar("CON-PRUEBA", {"deliverable": visto}) == 2
+    # dejarla a medias no pide nada
+    assert cambiar("MEDIAS", {"status": "frontier", "deliverable": entrega}) == 0
+
+
+def test_recupera_una_vez_lo_ya_pedido(store: Store) -> None:
+    piezas.marcar(store, True)
+    sin = {"pedida": None, "source": "yo", "epic": "P"}
+    _entregada(store, "ABIERTA", **sin, status="frontier", deliverable=None)
+    _entregada(store, "HECHA-HOY", **sin)
+    _entregada(store, "VIEJA", **sin, deliverable={"at": "2026-12-01T09:00:00Z"})
+    _entregada(store, "IA", pedida=None, source="ia:cto", status="frontier")
+    _entregada(store, "SIN-SOURCE", pedida=None, status="frontier")
+    assert sorted(resultados.recuperar(store, AHORA)) == ["ABIERTA", "HECHA-HOY"]
+    assert _cartas(store) == ["HECHA-HOY"]
+    _entregada(store, "DESPUES", **sin, status="frontier")
+    assert resultados.recuperar(store, AHORA) == []

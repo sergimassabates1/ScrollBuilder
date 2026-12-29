@@ -47,6 +47,59 @@ _PROGRAMAS = re.compile(
     r"|\.[^/]*rc(?:\.[^/]*)?)$"
     r"|(?:^|/)(?:scripts|tools|bin|build-tools)/"
 )
+_CODIGO = (".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx", ".sh", ".bash", ".py")
+# `node hacer.js`, `sh x`, `python -u x.py`: lo que sigue a un intérprete hasta el siguiente paso.
+_INTERPRETE = re.compile(
+    r"(?:^|[\s;&|(\"'])(?:node|bun|deno run|tsx|ts-node|sh|bash|source|python3?|ruby|perl)"
+    r"[ \t]+([^;&|\n)]+)"
+)
+_DIRECTO = re.compile(r"(?:^|[\s;&|(\"'=])(\.\.?/[\w./-]+)")  # `./hacer.js`
+_IMPORTA = re.compile(
+    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']"""
+)
+_CD = re.compile(r"\bcd[ \t]+([\w./-]+)")
+
+
+def _llamados(texto: str, programa: bool) -> list[str]:
+    """Las rutas que un programa (o el propio comando) ejecuta o importa."""
+    trozos = [t for m in _INTERPRETE.finditer(texto) for t in m[1].split()]
+    trozos += _DIRECTO.findall(texto)
+    nombres = [t.strip("\"',") for t in trozos if not t.startswith("-")]
+    return nombres + (_IMPORTA.findall(texto) if programa else [])
+
+
+def _seguir(repo: Path, comando: str, partida: set[Path]) -> set[Path]:
+    """`partida` más lo que sus programas llaman, y lo que llaman esos."""
+    raiz = repo.resolve()
+    vistos: set[Path] = set()
+    cola: list[tuple[Path | None, str]] = [(None, comando)]
+    cola += [(p, "") for p in sorted(partida)]
+    carpetas = [repo / c for c in _CD.findall(comando)]
+    while cola:
+        ruta, texto = cola.pop()
+        if ruta is not None:
+            if ruta in vistos or not ruta.is_file():
+                continue
+            vistos.add(ruta)
+            if ruta.stat().st_size > 1_000_000:
+                continue
+            texto = ruta.read_text("utf-8", "replace")
+            if ruta.name == "package.json":
+                try:
+                    texto = "\n".join(map(str, json.loads(texto)["scripts"].values()))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+        bases = [ruta.parent if ruta else repo, repo, *carpetas]
+        bases += [repo / c for c in _CD.findall(texto)]
+        for nombre in _llamados(texto, ruta is not None and ruta.suffix in _CODIGO):
+            for base in bases:
+                otra = Path(os.path.normpath(base / nombre))
+                posibles = [otra, *(otra.parent / (otra.name + e) for e in _CODIGO)]
+                posibles += [otra / f"index{e}" for e in _CODIGO]
+                for p in posibles:
+                    if p.suffix in _CODIGO and p.is_file() and p.resolve().is_relative_to(raiz):
+                        cola.append((p, ""))
+    return vistos | partida
 
 
 class ErrorPublicar(Exception):
@@ -185,12 +238,14 @@ class Publicaciones:
         for raiz, dirs, ficheros in os.walk(repo):
             aqui = Path(raiz)
             dirs[:] = [d for d in dirs if d not in publicar_revisar.FUERA]
-            if salida != repo and aqui.is_relative_to(salida):
-                continue  # lo que el build deja en la salida no cuenta como programa
+            en_salida = salida != repo and aqui.is_relative_to(salida)
             for f in ficheros:
                 rel = (aqui / f).relative_to(repo).as_posix()
-                if f in nombres or _PROGRAMAS.search(rel):
+                # En la salida solo cuenta lo que el comando nombra o llama: el resto lo deja
+                # el build y cambia cada vez.
+                if f in nombres or (not en_salida and _PROGRAMAS.search(rel)):
                     rutas.add(aqui / f)
+        rutas = _seguir(repo, str(comando), rutas)
         return {
             os.path.relpath(r, repo): hashlib.sha256(r.read_bytes()).hexdigest()
             for r in sorted(rutas)
@@ -451,7 +506,8 @@ class Publicaciones:
         versiones = doc.get("versiones", [])
         quedan = versiones[-GUARDADAS:]
         # Si se volvió atrás, la que está puesta no se borra aunque sea vieja.
-        quedan_ids = {v["id"] for v in quedan} | {doc.get("actual")}
+        actual: dict[str, Any] = next((v for v in versiones if v["id"] == doc.get("actual")), {})
+        quedan_ids = {v["id"] for v in quedan} | {actual.get("id"), actual.get("antes")}
         for v in versiones:
             if v["id"] not in quedan_ids:
                 shutil.rmtree(self._copias(pid) / v["id"], ignore_errors=True)

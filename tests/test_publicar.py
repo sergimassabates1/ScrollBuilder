@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import publicar, publicar_destinos, publicar_fusion, publicar_mcp, publicar_revisar
+from bandeja import publicar, publicar_destinos, publicar_mcp, publicar_revisar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, ScopeCfg
@@ -193,6 +193,8 @@ def test_si_cambian_destino_receta_o_programas_vuelve_a_preguntar(caso: Caso, qu
         ("make -C sitio", "sitio/Makefile"),
         ("make", "tools/gen.sh"),
         ("cd sitio && node hacer.js", "sitio/hacer.js"),
+        ("cd public && sh build.sh", "public/build.sh"),
+        ("cd public && node hacer.js", "public/hacer.js"),
     ],
 )
 def test_un_programa_en_una_subcarpeta_cuenta(caso: Caso, comando: str, rel: str) -> None:
@@ -342,11 +344,10 @@ def test_api_pide_sesion_y_csrf(caso: Caso, tmp_path: Path) -> None:
         registro=Registro([extension(caso.cfg)]),
     )
     with TestClient(app, base_url="https://testserver") as c:
-        assert c.put("/api/publicar/web/fusion", json={"on": True}).status_code >= 400  # sin sesión
+        assert c.post("/api/publicar/web/publicar").status_code >= 400  # sin sesión
         r = c.post("/login", json={"usuario": "ana", "password": CLAVE})
         csrf = {"x-csrf": r.json()["csrf"]}
-        assert c.put("/api/publicar/web/fusion", json={"on": True}).status_code == 403
-        assert c.get("/api/publicar/web").json()["fusion"]["on"] is False
+        assert c.post("/api/publicar/web/publicar").status_code == 403  # sin CSRF
         c.put("/api/publicar/web/receta", json=caso.receta, headers=csrf)
         firma = c.get("/api/publicar/web").json()["firma"]
         r = c.post("/api/publicar/web/publicar", headers=csrf)
@@ -357,106 +358,79 @@ def test_api_pide_sesion_y_csrf(caso: Caso, tmp_path: Path) -> None:
         assert c.post("/api/publicar/web/publicar", headers=csrf).status_code == 200
 
 
-# --- la regla de fusión ---------------------------------------------------------------------------
-
-SHA = "a" * 40
-
-
-def pr(**cambios: Any) -> dict[str, Any]:
-    return {
-        "state": "OPEN",
-        "isDraft": False,
-        "isCrossRepository": False,
-        "baseRefName": "main",
-        "headRefOid": SHA,
-        "mergeStateStatus": "CLEAN",
-        "statusCheckRollup": [
-            {"conclusion": "SUCCESS"},
-            {"context": "revision", "state": "SUCCESS"},
-        ],
-        "comments": [aprobado(SHA)],
-        **cambios,
-    }
-
-
-def aprobado(sha: str, quien: str = "OWNER") -> dict[str, str]:
-    return {
-        "body": f"APROBADO (revisión independiente, commit {sha})",
-        "authorAssociation": quien,
-    }
+@pytest.mark.parametrize(
+    ("comando", "ficheros", "llamado"),
+    [
+        ("npm run build", {"package.json": '{"scripts": {"build": "node hacer.js"}}'}, "hacer.js"),
+        ("npm run build", {"package.json": '{"scripts": {"build": "node hacer"}}'}, "hacer.js"),
+        ("sh build.sh", {"build.sh": "node pasos/uno.js"}, "pasos/uno.js"),
+        ("node hacer.js", {"hacer.js": "require('./lib/util')"}, "lib/util.js"),
+        ("sh build.sh", {"build.sh": "./paso.sh", "paso.sh": "node fin.js"}, "fin.js"),
+        ("cd public && sh build.sh", {"public/build.sh": "node gen.js"}, "public/gen.js"),
+    ],
+)
+def test_lo_que_llama_un_programa_tambien_cuenta(
+    caso: Caso, comando: str, ficheros: dict[str, str], llamado: str
+) -> None:
+    for rel, texto in {**ficheros, llamado: "// uno"}.items():
+        caso.escribir(rel, texto)
+    caso.listo(construir=comando)
+    assert llamado in caso.p.estado("web")["programas"]
+    caso.escribir(llamado, "// otro")
+    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
+        caso.p.publicar("web")
 
 
-class Gh:
-    def __init__(self, datos: dict[str, Any]) -> None:
-        self.datos, self.fusiones = datos, []
-
-    def __call__(self, args: list[str]) -> str:
-        if args[:2] == ["repo", "view"]:
-            return json.dumps({"defaultBranchRef": {"name": "main"}})
-        if args[:2] == ["pr", "list"]:
-            return json.dumps([{"number": 7, "comments": self.datos["comments"]}])
-        if args[:2] == ["pr", "merge"]:
-            self.fusiones.append(args)
-            return ""
-        return json.dumps(self.datos)
-
-
-def _fusion(caso: Caso, datos: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Any:
-    monkeypatch.setattr(publicar_fusion.ci, "repo_de", lambda _r: "ejemplo/web")
-    gh = Gh(datos)
-    return publicar_fusion.Fusion(caso.store, caso.cfg, gh), gh
-
-
-def test_apagada_de_serie(caso: Caso, monkeypatch: pytest.MonkeyPatch) -> None:
-    f, gh = _fusion(caso, pr(), monkeypatch)
-    assert f.vuelta() is False
-    with pytest.raises(publicar.ErrorPublicar, match="apagada"):
-        f.fusionar("web", 7)
-    assert gh.fusiones == []
-
-
-def test_encendida_fusiona_el_commit_revisado(caso: Caso, monkeypatch: pytest.MonkeyPatch) -> None:
-    f, gh = _fusion(caso, pr(), monkeypatch)
-    f.poner("web", True)
-    assert f.vuelta() is True
-    assert gh.fusiones[0][-2:] == ["--match-head-commit", SHA]
+def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> None:
+    caso.escribir("src/app.js", "// uno")
+    caso.escribir("public/assets/index-ab.js", "require('./x')")
+    caso.listo(construir="true src/app.js")
+    assert "public/assets/index-ab.js" not in caso.p.estado("web")["programas"]
 
 
 @pytest.mark.parametrize(
-    ("cambios", "dice"),
+    "texto",
     [
-        ({"headRefOid": "b" * 40}, "commit posterior"),
-        ({"statusCheckRollup": [{"conclusion": "FAILURE"}]}, "en verde"),
-        ({"statusCheckRollup": [{"status": "IN_PROGRESS", "conclusion": ""}]}, "en verde"),
-        ({"statusCheckRollup": []}, "en verde"),
-        ({"comments": []}, "APROBADO"),
-        ({"statusCheckRollup": [{"context": "revision", "state": "SUCCESS"}]}, "en verde"),
-        ({"comments": [{**aprobado(SHA), "body": f"APROBADO {SHA} salvo la clave"}]}, "APROBADO"),
-        (
-            {
-                "comments": [
-                    aprobado(SHA),
-                    {"body": "**Changes requested**", "authorAssociation": "OWNER"},
-                ]
-            },
-            "APRO",
-        ),
-        ({"reviewDecision": "CHANGES_REQUESTED"}, "APROBADO"),
-        ({"comments": [aprobado(SHA, "NONE")]}, "APROBADO"),
-        (
-            {"comments": [aprobado(SHA), {"body": "RECHAZADO", "authorAssociation": "OWNER"}]},
-            "APRO",
-        ),
-        ({"isCrossRepository": True}, "de fuera"),
-        ({"baseRefName": "otra"}, "no va contra"),
-        ({"mergeStateStatus": "BEHIND"}, "no la deja"),
+        "Llama al 612 345 678.",
+        "612 34 56 78",
+        "Tel.612345678, mañana",
+        "612.345.678",
     ],
 )
-def test_no_fusiona_y_dice_por_que(
-    caso: Caso, monkeypatch: pytest.MonkeyPatch, cambios: dict[str, Any], dice: str
-) -> None:
-    f, gh = _fusion(caso, pr(**cambios), monkeypatch)
-    f.poner("web", True)
-    with pytest.raises(publicar.ErrorPublicar, match=dice):
-        f.fusionar("web", 7)
-    assert gh.fusiones == []
+def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:
+    caso.escribir("public/a.txt", texto)
+    informe = publicar_revisar.revisar(caso.repo / "public")
+    assert [h["que"] for h in informe.hallazgos] == ["teléfono"]
+
+
+@pytest.mark.parametrize("texto", ["3.612345678", "612345678,5", "ref-612345678", "1612345678"])
+def test_una_cifra_larga_no_es_un_telefono(caso: Caso, texto: str) -> None:
+    caso.escribir("public/a.txt", texto)
+    assert publicar_revisar.revisar(caso.repo / "public").hallazgos == []
+
+
+def test_ve_los_dos_iban_de_una_linea(caso: Caso) -> None:
+    caso.escribir("public/a.txt", "ES91 2100 0418 4502 0005 1332 ES79 2100 0813 6101 2345 6789")
+    informe = publicar_revisar.revisar(caso.repo / "public")
+    assert [h["que"] for h in informe.hallazgos] == ["IBAN", "IBAN"]
+
+
+def test_tras_volver_atras_no_borra_la_copia_a_la_que_volveria(caso: Caso) -> None:
+    caso.listo()
+    for n in range(5):
+        caso.escribir("public/index.html", f"v{n}")
+        caso.p.publicar("web")
+    for _ in range(4):
+        caso.p.volver("web")
+    assert caso.servido() == "v0"
+    caso.escribir("public/index.html", "nueva")
+    caso.p.publicar("web")
+    caso.p.volver("web")
+    assert caso.servido() == "v0"
+
+
+def test_una_carpeta_con_el_nombre_de_la_marca_no_publica(caso: Caso) -> None:
+    caso.listo()
+    caso.p.publicar("web")
+    caso.escribir("public/version-publicada.txt/a.html", "x")
+    caso.no_publica("bloqueo", "No se publica")
