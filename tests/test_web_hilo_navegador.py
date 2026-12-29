@@ -92,7 +92,7 @@ def test_el_hilo_se_arrastra_y_guarda(tmp_path: Path, ancho: int) -> None:
         "Techo de la semana",
     ]
     assert res["foco"] == "tienda"  # un repintado no se lo quita a quien va con teclado
-    mas = ["Ver más", "Ver menos"]
+    mas = ["Ver los 8 proyectos", "Ver menos"]
     assert res["extremos"] == {"filas": 2, "tope": 1, "mas": mas, "todas": 8}
     assert res["partes"]["filas"] == ["Tienda · 20 %", "Blog · 70 %", "App · 0 %"]
     assert res["partes"]["cabecera"] == ["Reparto de la suscripción", "Usado", "Asignado"]

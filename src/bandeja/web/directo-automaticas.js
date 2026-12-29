@@ -1,7 +1,7 @@
 "use strict";
 // «Tareas automáticas» (En directo, arriba del todo): encenderlas, elegir en qué proyectos y cuántas a la vez.
-// Apagadas sale abierta: la franja y el Automode se esconden sin ningún proyecto encendido, y sin esto no habría
-// desde dónde encenderlas. Encendidas es una línea con «Cambiar». Nada se guarda hasta pulsar el botón: gastan la
+// Una línea, también con todas apagadas (la franja y el Automode se esconden entonces, y sin esto no habría desde
+// dónde encenderlas); «Encender» o «Cambiar» abre lo demás. Nada se guarda hasta pulsar el botón: gastan la
 // suscripción. Va todo en una petición (`PUT /api/automaticas/proyectos`), que no escribe nada si otra pantalla lo
 // cambió. Lo demás (reparto, topes, foco) sigue en Ajustes. Con otro lanzador no sale. textContent siempre.
 (function () {
@@ -43,12 +43,13 @@
 
   function contador() {
     const n = cuantas(), tope = S.d.concurrencia.tope;
+    if (S.el.n.textContent !== String(n)) S.el.n.textContent = String(n);
     const boton = (d, texto, rotulo) => {
       const no = S.guardando || n + d < 1 || n + d > tope;
       return h("button", { class: "btn", type: "button", "aria-label": rotulo, "data-foco": `n${d}`, "aria-disabled": String(no), onclick: () => { if (no) return; S.n = n + d; pintar(); } }, texto);
     };
     return h("div", { class: "aut-n" }, h("span", {}, "Como mucho a la vez"),
-      h("span", { class: "aut-paso" }, boton(-1, "−", "Una menos a la vez"), h("output", { "aria-live": "polite" }, String(n)), boton(1, "+", "Una más a la vez")));
+      h("span", { class: "aut-paso" }, boton(-1, "−", "Una menos a la vez"), S.el.n, boton(1, "+", "Una más a la vez")));
   }
 
   function panel(encendidas) {
@@ -58,7 +59,7 @@
     const quedan = sel.size > 0, no = S.guardando || (!encendidas && !quedan);
     return h("div", { class: "aut-panel" },
       h("ul", { class: "au-lista" }, ...vistos.map((p) => fila(p, sel))),
-      vistos.length < orden.length ? h("button", { class: "hilo-mas", type: "button", "data-foco": "mas", onclick: () => { S.todos = true; pintar(); } }, "Ver más") : null,
+      vistos.length < orden.length ? h("button", { class: "hilo-mas", type: "button", "data-foco": "mas", onclick: () => { const nueva = orden.find((p) => !vistos.includes(p)); S.todos = true; pintar(); enfocar(`p-${nueva.id}`); } }, "Ver más") : null,
       quedan ? contador() : null,
       quedan ? h("p", { class: "aut-nota" }, `Gastan tu suscripción: paran al llegar al ${techo()} % de tu semana.`) : null,
       h("button", {
@@ -76,6 +77,7 @@
     } });
     e.frase = h("p", { class: "aut-nota" });
     e.panel = h("div", {});
+    e.n = h("output", { "aria-live": "polite" });
     e.error = h("p", { class: "aut-nota aut-mal", role: "alert" });
     S.nodo = h("section", { class: "aut", "aria-label": "Tareas automáticas", hidden: true },
       h("header", { class: "aut-cab" }, h("h2", {}, "Tareas automáticas"), e.estado, e.boton), e.frase, e.panel, e.error);
@@ -93,14 +95,14 @@
     S.nodo.hidden = !d || !d.proyectos.length;
     if (S.nodo.hidden) return;
     const foco = conFoco();
-    const on = activos(), encendidas = on.length > 0, abierto = !encendidas || S.abierto;
+    const on = activos(), encendidas = on.length > 0, abierto = S.abierto;
     const nombres = on.length > 2 ? `${on.length} proyectos` : on.map((p) => p.nombre).join(", ");
     decir(e.estado, encendidas ? `${nombres} · hasta ${vigente()} a la vez` : "Apagadas");
-    e.boton.hidden = !encendidas;
-    e.boton.textContent = abierto ? "Cerrar" : "Cambiar";
+    e.boton.textContent = abierto ? "Cerrar" : encendidas ? "Cambiar" : "Encender";
+    e.boton.className = abierto || encendidas ? "dx-conf" : "btn pri aut-abrir";
     e.boton.setAttribute("aria-expanded", String(abierto));
     // Con un mínimo puesto, por qué no arrancan ya lo dice «Tu equipo», debajo
-    decir(e.frase, !encendidas ? "Claude no empieza tareas solo. Elige en qué proyectos." : (!d.concurrencia.min && d.paradoFrase) || "");
+    decir(e.frase, !encendidas ? (abierto ? "Claude no empieza tareas solo. Elige en qué proyectos." : "") : (!d.concurrencia.min && d.paradoFrase) || "");
     e.panel.replaceChildren(...(abierto ? [panel(encendidas)] : []));
     decir(e.error, S.error);
     if (foco && conFoco() !== foco) enfocar(foco);
@@ -124,21 +126,19 @@
       const st = e ? e.status : 0;
       if (st === 409) { soltar(); S.error = CAMBIADO; } else if (!st || st >= 502) { dudoso = true; S.error = "Sin conexión con el PC: no se ha guardado"; } else S.error = e.message || "No se pudo guardar.";
     }
+    if (S.error) {
+      const d = await leer(); // sin soltar los controles: lo que se tocara ahora sería sobre lo de antes
+      // Se cortó la respuesta, no el guardado: lo que hay ya es lo que se pidió
+      if (d && dudoso && mismos(d, proyectos) && (!cambia || d.concurrencia.max === n)) { soltar(); S.abierto = false; S.error = ""; }
+      if (d !== undefined) S.d = d;
+    }
     S.guardando = false; S.vez++;
     const foco = conFoco();
     pintar();
-    if (!S.error) {
-      if (foco) enfocar(activos().length ? "abrir" : "ok");
-      // «Tu equipo» y el Automode aparecen o se van con esto
-      if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");
-      return;
-    }
-    const d = await leer();
-    if (!d || S.guardando) return;
-    // Se cortó la respuesta, no el guardado: lo que hay ya es lo que se pidió
-    if (dudoso && mismos(d, proyectos) && (!cambia || d.concurrencia.max === n)) { soltar(); S.abierto = false; S.error = ""; }
-    S.d = d;
-    pintar();
+    if (S.error) return;
+    if (foco) enfocar("abrir");
+    // «Tu equipo» y el Automode aparecen o se van con esto
+    if (window.SBN && window.SBN.refrescarSecciones) window.SBN.refrescarSecciones("directo");
   }
 
   const leer = () => api("/api/automaticas", { limiteMs: LIMITE_MS }).then((d) => (d.disponible ? d : null)).catch(() => undefined);
