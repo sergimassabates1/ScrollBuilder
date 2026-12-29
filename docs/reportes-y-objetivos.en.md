@@ -50,7 +50,7 @@ counting those of everything hanging from it. At the top you see what is due now
 - **Next goals:** when the active goals of a project average 90% or more (leaving out the destination, and with no
   month goal under half), or all of them are achieved, the Feed asks what's next with up to three to pick from. A goal
   with a figure counts by its figure, not by its tasks. The one you pick, or your own in your words, becomes active for
-  a month with its first task. It asks at most once every 14 days per project, uses your subscription and is turned
+  a month with its first task; if the project is focused on others, it joins them. It asks at most once every 14 days per project, uses your subscription and is turned
   off in Settings.
 - **“Not yet due”:** with active goals in the project, you can set aside a card from the Feed because
   something else comes first. Nothing is set aside on its own. It comes back after 14 days, with “See it now” or, if its task has

@@ -26,6 +26,7 @@
       });
     }
 
+    // Lo que se acepta (el objetivo y por dónde empieza) se lee entero en su opción
     function dom(ctx, J, c, st, v, rs) {
       const { h } = ctx;
       const filas = rs.filter((r) => r.id !== "no").map((r, k) => {
@@ -44,11 +45,11 @@
       id: "siguiente", nombre: "Siguiente objetivo", sello: "#1f9d6b", detalle: "Un proyecto casi ha cumplido sus objetivos", respuestas: ["Elegir uno", "Otro objetivo…", "Ahora no"],
       fuentes: [{ clave: "siguientes", fuente: "siguiente" }],
       carta: (it) => ({
-        titulo: it.pct >= 100 ? /*tr*/`${it.nombre} ha cumplido sus objetivos. ¿Qué sigue?` : /*tr*/`${it.nombre} va por el ${it.pct} % de sus objetivos. ¿Qué sigue?`,
+        titulo: it.vacio ? /*tr*/`${it.nombre} no tiene ningún objetivo en marcha. ¿Qué sigue?` : it.pct >= 100 ? /*tr*/`${it.nombre} ha cumplido sus objetivos. ¿Qué sigue?` : /*tr*/`${it.nombre} va por el ${it.pct} % de sus objetivos. ¿Qué sigue?`,
         texto: "", detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null,
       }),
       respuestasDe: (c) => [
-        ...c.dato.opciones.map((o, i) => ({ id: `op${i}`, i, label: String(o.titulo), efecto: String(o.porque || ""), rec: i === 0, primaria: i === 0 })),
+        ...c.dato.opciones.map((o, k) => ({ id: `op${o.i}`, i: o.i, label: String(o.titulo), efecto: /*tr*/`Primero: ${o.primer_paso}`, rec: k === 0, primaria: k === 0 })),
         { id: "no", label: "Ahora no" },
       ],
       ui: {
@@ -56,7 +57,7 @@
         sinAcciones: true,
         izquierda: "Ahora no.",
         dom,
-        accion: (ctx, J, c, r) => (r.id === "no" ? contestar(ctx, c, {}, "Lo dejamos por ahora") : contestar(ctx, c, { opcion: r.i }, /*tr*/`En marcha. Primero: ${c.dato.opciones[r.i].primer_paso}`)),
+        accion: (ctx, J, c, r) => (r.id === "no" ? contestar(ctx, c, {}, "Lo dejamos por ahora") : contestar(ctx, c, { opcion: r.i }, "Objetivo en marcha")),
         descartar: (ctx, J, c) => contestar(ctx, c, {}, "Lo dejamos por ahora"),
         masTarde: () => true,
       },

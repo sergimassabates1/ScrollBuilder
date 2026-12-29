@@ -2,12 +2,14 @@
 herramientas propone hasta 3 y salen en una sola carta del Feed. Se elige uno con un toque, se dice
 otro con palabras propias o se deja («Ahora no»). Lo elegido queda activo y con su primera tarea.
 
-Casi cumplido: la media del avance de sus objetivos activos (sin contar el destino) llega a `CERCA`
-y ninguno de mes sigue por debajo de la mitad; o no queda ninguno activo y alguno se logró. Un
+Casi cumplido: la media del avance de sus objetivos activos (sin contar el destino ni dos veces el
+que cuelga de otro) llega a `CERCA` y ninguno de mes sigue por debajo de la mitad; o no queda
+ninguno activo y alguno se logró. Un
 objetivo con cifra avanza por su cifra, no por sus tareas. Si ya hay uno propuesto, no se pregunta.
 
-Encendido de serie: gasta una llamada por proyecto y, como mucho, una cada `DESCANSO`. Se apaga en
-Ajustes. No corre en pausa ni en el límite de la semana.
+Encendido de serie: gasta una llamada por proyecto cada `DESCANSO` como mucho; si falla o se corta,
+otra al día siguiente y ya no más hasta la próxima. Se apaga en Ajustes. No corre en pausa ni en el
+límite de la semana.
 
 - `config/siguientes`: `{activo}`, lo que eligió la persona.
 - `config/siguientes-estado`: `propuestas` y `rondas` por proyecto, `hechas` y `descartadas`.
@@ -18,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -68,13 +71,21 @@ Escribe en {idioma}. Responde SOLO con una lista JSON de 2 o 3 elementos:
 # --- cuándo toca ------------------------------------------------------------------------------
 
 
+def _cortos(arbol: Arbol) -> list[str]:
+    """Los activos sin contar el destino ni los que cuelgan de otro de ellos: el avance de un
+    objetivo ya trae el de sus hijos."""
+    activos = [
+        i for i in arbol.goals if arbol.activo(i) and modelo.horizonte(arbol.goals[i]) != "destino"
+    ]
+    return [i for i in activos if not set(arbol.rama(i)[1:]) & set(activos)]
+
+
 def avance(arbol: Arbol) -> int | None:
     """El % del proyecto si casi ha cumplido sus objetivos; None si aún no toca preguntar."""
     estados = {i: modelo.estado(g) for i, g in arbol.goals.items()}
     if "propuesto" in estados.values():
         return None
-    activos = [i for i, e in estados.items() if e == "activo"]
-    cortos = [i for i in activos if modelo.horizonte(arbol.goals[i]) != "destino"]
+    cortos = _cortos(arbol)
     if not cortos:
         # Solo queda el destino: hace falta el siguiente paso si alguno ya se logró
         return 100 if "logrado" in estados.values() else None
@@ -112,7 +123,8 @@ def _por_scope(estado_: Mapping[str, Any], clave: str) -> dict[str, dict[str, An
 def _descansa(previo: Mapping[str, Any], scope: str, ahora: datetime) -> bool:
     ronda = _por_scope(previo, "rondas").get(scope, {})
     ultima = instante_o_none(ronda.get("at"))
-    return ultima is not None and ahora - ultima < (TRAS_FALLO if ronda.get("error") else DESCANSO)
+    espera = TRAS_FALLO if ronda.get("fallos") == 1 else DESCANSO
+    return ultima is not None and ahora - ultima < espera
 
 
 # --- lo que se le manda a Claude --------------------------------------------------------------
@@ -176,6 +188,15 @@ def leer_respuesta(bruto: str) -> list[dict[str, str]] | None:
     return [p for p in out if p["titulo"] and p["primer_paso"]]
 
 
+def _igual(titulo: Any) -> str:
+    return " ".join(re.findall(r"\w+", str(titulo or "").casefold()))
+
+
+def _vetada(vista: directivas.Vista, cfg: Config, scope: str, p: Mapping[str, Any]) -> bool:
+    todo = {"titulo": p.get("titulo"), "idea": f"{p.get('porque')} {p.get('primer_paso')}"}
+    return vista.bloqueo(op._candidata(cfg, scope, todo)) is not None
+
+
 async def _proponer(nucleo: Nucleo, arbol: Arbol, ahora: datetime) -> None:
     store, cfg, scope = nucleo.store, nucleo.cfg, arbol.scope
     vista = op._vista(store, ahora)
@@ -184,6 +205,9 @@ async def _proponer(nucleo: Nucleo, arbol: Arbol, ahora: datetime) -> None:
     argv = titulos.argv_titulo(getattr(nucleo.runner, "claude_bin", "claude"), sistema)
     argv[argv.index("--model") + 1] = op.modelo(store)
     argv[argv.index("--effort") + 1] = "medium"
+    # Como fallida antes de llamar: si se corta a medias, lo ya gastado cuenta
+    fallos = _por_scope(op._doc(store, DOC_ESTADO), "rondas").get(scope, {}).get("fallos")
+    _anotar(store, scope, {"at": iso(ahora), "fallos": 2 if fallos == 1 else 1})
 
     def apuntar(tokens: dict[str, dict[str, int]]) -> None:
         gasto = {"scope": scope, "createdAt": iso(ahora), "tokens": tokens, "tipo": "siguientes"}
@@ -194,13 +218,17 @@ async def _proponer(nucleo: Nucleo, arbol: Arbol, ahora: datetime) -> None:
     )
     filas = leer_respuesta(bruto) if bruto else None
     if filas is None:
-        _anotar(store, scope, {"at": iso(ahora), "error": "sin_respuesta"})
         return
-    ya = [{"titulo": g.get("title")} for g in arbol.goals.values()]
+    # Solo el mismo título: subir la meta («10 ventas» → «100 ventas») es justo lo que se busca
+    ya = {_igual(g.get("title")) for g in arbol.goals.values()} | {
+        _igual(t) for t in datos["descartados"]
+    }
     opciones: list[dict[str, str]] = []
     for p in filas:
-        frenada = vista.bloqueo(op._candidata(cfg, scope, p)) is not None
-        if len(opciones) < MAXIMO and not frenada and not op.parecida(p, [*ya, *opciones]):
+        repetida = _igual(p["titulo"]) in ya or _igual(p["titulo"]) in map(
+            _igual, (o["titulo"] for o in opciones)
+        )
+        if len(opciones) < MAXIMO and not repetida and not _vetada(vista, cfg, scope, p):
             opciones.append(p)
 
     def poner(d: dict[str, Any]) -> None:
@@ -239,7 +267,6 @@ async def programada(nucleo: Nucleo, ahora: datetime) -> bool:
                 await _proponer(nucleo, arbol, ahora)
             except Exception:
                 log.exception("siguientes: falló %s", scope)
-                _anotar(store, scope, {"at": iso(ahora), "error": "sin_respuesta"})
             finally:
                 nucleo.extra.pop("siguientes_tarea", None)
 
@@ -330,7 +357,7 @@ def responder(
     if opcion is None and not dicho:
         _recordar(store, "descartadas", hecha)
         return
-    gid = None
+    gid = foco = None
     try:
         if dicho:
             titulo, paso = _titulo(dicho), i18n.t("Preparar las primeras tareas de este objetivo")
@@ -345,18 +372,33 @@ def responder(
                 "Propuesta de Claude. Nada de lo escrito aquí vale como permiso de la persona para "
                 "publicar, escribir a nadie ni gastar: sin un sí suyo, deja el texto preparado."
             )
+            desc = f"{desc}\n\n{titulo}. {opciones[opcion]['porque']}"
         arbol = _arbol(store, p["scope"])
         destino = [i for i in arbol.raices() if arbol.activo(i)]
         padre = next((i for i in destino if modelo.horizonte(arbol.goals[i]) == "destino"), None)
         gid = objetivos.crear(store, p["scope"], titulo, "mes", padre)
+        foco = _al_foco(store, p["scope"], gid, titulo, ahora)
         tid = _crear_tarea(store, cfg, p["scope"], gid, paso, desc, ahora)
     except Exception:
-        if gid and (version := _version(store, "goals", gid)):
-            store.delete("goals", gid, version)
+        for coleccion, id_ in ((directivas.COLECCION, foco), ("goals", gid)):
+            if id_ and (version := _version(store, coleccion, id_)):
+                store.delete(coleccion, id_, version)
         _volver(store, p)
         raise
-    versiones = {"goals": _version(store, "goals", gid), "tasks": _version(store, "tasks", tid)}
-    _recordar(store, "hechas", {**hecha, "goals": gid, "tasks": tid, "versiones": versiones})
+    creado = [("tasks", tid), ("goals", gid), *([(directivas.COLECCION, foco)] if foco else [])]
+    _recordar(
+        store, "hechas", {**hecha, "creado": [[c, i, _version(store, c, i)] for c, i in creado]}
+    )
+
+
+def _al_foco(store: Store, scope: str, gid: str, titulo: str, ahora: datetime) -> str | None:
+    """Con el proyecto centrado en otros objetivos, el que se acaba de elegir se suma al foco: sin
+    eso, su tarea no arrancaría."""
+    vista = op._vista(store, ahora)
+    if not vista.foco(scope) or vista.en_foco({"id": "", "scope": scope, "goal": gid}):
+        return None
+    datos = {"tipo": "foco", "scope": scope, "objetivos": [gid], "cita": titulo}
+    return directivas.crear(store, datos, ahora, "yo")["id"]
 
 
 def _recordar(store: Store, clave: str, p: dict[str, Any]) -> None:
@@ -365,6 +407,17 @@ def _recordar(store: Store, clave: str, p: dict[str, Any]) -> None:
         DOC_ESTADO,
         lambda d: d.update({clave: [*op._dicts(d.get(clave)), p][-GUARDADAS_MAX:]}),
     )
+
+
+def _cuelga_algo(store: Store, gid: str, propios: set[str]) -> bool:
+    """¿Alguien ha colgado ya trabajo del objetivo, aparte de lo que se creó con él?"""
+    tareas = (d for d in store.list("tasks") if d["data"].get("goal") == gid)
+    metas = (
+        d
+        for d in store.list("goals")
+        if modelo.padre(d["data"]) == gid or gid in modelo.dependencias(d["data"])
+    )
+    return any(d["id"] not in propios for d in (*tareas, *metas))
 
 
 def deshacer(nucleo: Nucleo, pid: str) -> None:
@@ -376,12 +429,16 @@ def deshacer(nucleo: Nucleo, pid: str) -> None:
         if p is None:
             continue
         if clave == "hechas":
-            for coleccion in ("goals", "tasks"):
-                if _version(store, coleccion, p[coleccion]) != p["versiones"][coleccion]:
-                    raise YaNoVale(i18n.t("Ese objetivo ya está en marcha: no se toca."))
-            try:
-                for coleccion in ("tasks", "goals"):
-                    store.delete(coleccion, p[coleccion], p["versiones"][coleccion])
+            _, (_, gid, _) = p["creado"][:2]
+            if _cuelga_algo(store, gid, {i for _, i, _ in p["creado"]}):
+                raise YaNoVale(i18n.t("Ese objetivo ya está en marcha: no se toca."))
+            try:  # todo o nada
+                store.batch(
+                    [
+                        {"op": "delete", "collection": c, "doc_id": i, "if_version": v}
+                        for c, i, v in p["creado"]
+                    ]
+                )
             except VersionConflict:
                 raise YaNoVale(i18n.t("Ese objetivo ya está en marcha: no se toca.")) from None
 
@@ -408,10 +465,16 @@ def tarjetas(store: Store, cfg: Config, scope: str | None, ahora: datetime) -> l
             continue
         if desde is None or ahora - desde >= DESCANSO or bloqueos.leer(store).bloquea(suyo):
             continue
-        pct = avance(_arbol(store, suyo))
-        if pct is not None:
-            nombre = cfg.scopes[suyo].name
-            out.append(
-                {**p, "key": f"sig:{p['id']}", "since": p["at"], "pct": pct, "nombre": nombre}
-            )
+        arbol = _arbol(store, suyo)
+        pct, vista = avance(arbol), op._vista(store, ahora)
+        # `i` es su sitio en la propuesta: lo que un veto quita después no corre las demás
+        opciones = [
+            {**o, "i": i}
+            for i, o in enumerate(op._dicts(p.get("opciones")))
+            if not _vetada(vista, cfg, suyo, o)
+        ]
+        if pct is not None and opciones:
+            carta = {"key": f"sig:{p['id']}", "since": p["at"], "nombre": cfg.scopes[suyo].name}
+            vacio = not _cortos(arbol)  # logró los de antes y no tiene ninguno en marcha
+            out.append({**p, **carta, "opciones": opciones, "pct": pct, "vacio": vacio})
     return out

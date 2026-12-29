@@ -19,14 +19,14 @@ pytestmark = requiere_playwright
 
 OPCIONES = {
     "es": [
-        ("Vender a las primeras 10 empresas", "La web ya cobra; falta quien compre"),
-        ("Que repitan quienes ya compraron", "Hay pedidos, pero casi nadie vuelve"),
-        ("Abrir en Portugal", "El envío es el mismo y no hace falta otra web"),
+        ("Vender a las primeras 10 empresas", "Lista de 20 empresas a las que les encaja"),
+        ("Que repitan quienes ya compraron", "Ver quién compró y no ha vuelto"),
+        ("Abrir en Portugal", "Traducir la portada y los precios"),
     ],
     "en": [
-        ("Sell to the first 10 companies", "The site takes payments; it needs buyers"),
-        ("Get past customers to buy again", "There are orders, but few come back"),
-        ("Open in Portugal", "Same shipping, no second site needed"),
+        ("Sell to the first 10 companies", "List 20 companies that fit"),
+        ("Get past customers to buy again", "See who bought and never came back"),
+        ("Open in Portugal", "Translate the home page and prices"),
     ],
 }
 
@@ -50,7 +50,7 @@ def test_se_elige_se_deshace_se_dice_otro_y_se_apaga(
         estado = "done" if i else "pending"
         tarea = {"scope": "web", "title": f"T{i}", "goal": "M1", "status": estado}
         store.set("tasks", f"T-{i}", tarea, None)
-    ops = [{"titulo": t, "porque": q, "primer_paso": t} for t, q in OPCIONES[idioma]]
+    ops = [{"titulo": t, "porque": t, "primer_paso": q} for t, q in OPCIONES[idioma]]
     propuesta = {"id": "p1", "scope": "web", "at": iso(datetime.now(UTC)), "opciones": ops}
     store.set("config", siguientes.DOC_ESTADO, {"propuestas": {"web": propuesta}}, None)
     registro = Registro([extension(cfg)])

@@ -117,6 +117,14 @@ def test_casi_cumplido_propone_una_vez_y_a_medias_no(tmp_path: Path, pedidos: An
         ([("A", "mes", 10, 10, {"kpi": {"value": 0, "target": 10}})], None),  # manda su cifra
         ([("A", "mes", 1, 1, {}), ("P", "mes", 0, 0, {"status": "propuesto"})], None),
         ([("A", "mes", 0, 0, {"status": "logrado"}), ("D", "destino", 0, 0, {})], 100),
+        # El mes ya trae lo de sus semanas: a medias no se tapa con ellas
+        (
+            [
+                ("M", "mes", 0, 4, {}),
+                *((f"S{i}", "semana", 2, 2, {"parent": "M"}) for i in range(3)),
+            ],
+            None,
+        ),
         ([(f"A{i}", "semana", 1, 1, {}) for i in range(12)] + [("N", "mes", 0, 1, {})], None),
         ([(f"A{i}", "semana", 1, 1, {}) for i in range(12)] + [("N", "semana", 0, 1, {})], 92),
     ],
@@ -161,6 +169,18 @@ def test_deshacer_no_borra_lo_que_ya_esta_en_marcha(tmp_path: Path, pedidos: Any
     assert _de(n, "goals", "Vender a diez empresas") and _de(n, "tasks", "Listarlas")
 
 
+def test_deshacer_no_deja_huerfano_el_trabajo_de_otros(tmp_path: Path, pedidos: Any) -> None:
+    n = _mundo(tmp_path)
+    _pasada(n)
+    [carta] = _cartas(n)
+    siguientes.responder(n, carta["id"], opcion=0, ahora=AHORA)
+    [gid] = [d["id"] for d in n.store.list("goals") if d["data"]["title"].startswith("Vender")]
+    n.store.set("tasks", "X-1", {"scope": "web", "title": "x", "goal": gid}, None)
+    with pytest.raises(siguientes.YaNoVale):
+        siguientes.deshacer(n, carta["id"])
+    assert n.store.get("goals", gid)
+
+
 def test_el_objetivo_con_sus_palabras_no_pierde_nada(tmp_path: Path, pedidos: Any) -> None:
     """Un dictado largo no cabe en el título: lo que se corta tiene que llegar a la tarea."""
     n = _mundo(tmp_path)
@@ -202,10 +222,60 @@ def test_si_falla_espera_un_dia_y_lo_vetado_no_sale(tmp_path: Path, pedidos: Any
     pedidos.respuesta = "No sé"
     assert _pasada(n) and _cartas(n) == []
     assert not _pasada(n, AHORA + timedelta(hours=23))
-    pedidos.respuesta = json.dumps(DOS)
+    # El veto mira también por dónde empieza
+    otro = {"titulo": "Abrir otro mercado", "porque": "", "primer_paso": "Traducir para Portugal"}
+    pedidos.respuesta = json.dumps([*DOS, otro])
     luego = AHORA + timedelta(days=1)
     assert _pasada(n, luego)
     assert [o["titulo"] for o in _cartas(n, luego)[0]["opciones"]] == ["Vender a diez empresas"]
+
+
+def test_dos_fallos_seguidos_y_no_gasta_mas(tmp_path: Path, pedidos: Any) -> None:
+    """Si cada fallo se reintentara al día siguiente, se pagaría a diario por nada."""
+    n = _mundo(tmp_path)
+    pedidos.respuesta = None
+    assert [_pasada(n, AHORA + timedelta(days=d)) for d in range(15)].count(True) == 2
+
+
+def test_subir_la_meta_de_lo_logrado_no_es_repetirse(tmp_path: Path, pedidos: Any) -> None:
+    n = _mundo(tmp_path)
+    _meta(n, "V", "mes", title="Conseguir 10 ventas", status="logrado")
+    titulos_ = ["Conseguir 100 ventas", "¡Conseguir 10 ventas!", "conseguir 100 ventas."]
+    pedidos.respuesta = json.dumps([{"titulo": t, "primer_paso": "x"} for t in titulos_])
+    _pasada(n)
+    assert [o["titulo"] for o in _cartas(n)[0]["opciones"]] == ["Conseguir 100 ventas"]
+
+
+def test_un_veto_posterior_quita_su_opcion_sin_mover_las_demas(
+    tmp_path: Path, pedidos: Any
+) -> None:
+    n = _mundo(tmp_path)
+    _pasada(n)
+    veto = {"tipo": "veto", "scope": "web", "palabras": ["empresas"], "cita": "Sin empresas"}
+    directivas.crear(n.store, veto, AHORA, "yo")
+    [carta] = _cartas(n)
+    [opcion] = carta["opciones"]
+    siguientes.responder(n, carta["id"], opcion=opcion["i"], ahora=AHORA)
+    assert _de(n, "goals", "Abrir en Portugal")
+
+
+def test_con_foco_lo_elegido_entra_en_el_y_deshacer_lo_saca(tmp_path: Path, pedidos: Any) -> None:
+    """Fuera del foco, la tarea del objetivo recién elegido no arrancaría nunca."""
+    n = _mundo(tmp_path)
+    foco = {"tipo": "foco", "scope": "web", "objetivos": ["Estrenar"], "cita": "Lo primero"}
+    directivas.crear(n.store, foco, AHORA, "yo")
+    _pasada(n)
+    [carta] = _cartas(n)
+    siguientes.responder(n, carta["id"], opcion=0, ahora=AHORA)
+    [tarea] = [d for d in n.store.list("tasks") if d["data"]["title"] == "Listarlas"]
+    vista = directivas.vista(
+        directivas.leer(n.store, AHORA),
+        {d["id"]: d["data"] for d in n.store.list("goals")},
+        {d["id"]: d["data"] for d in n.store.list("tasks")},
+    )
+    assert vista.en_foco({"id": tarea["id"], **tarea["data"]})
+    siguientes.deshacer(n, carta["id"])
+    assert len(n.store.list("directivas")) == 1
 
 
 def test_la_web_pide_sesion_y_se_apaga_con_piezas_ajenas(tmp_path: Path) -> None:
