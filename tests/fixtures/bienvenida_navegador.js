@@ -476,6 +476,28 @@ const ALTO = { 320: 568, 390: 844, 375: 667, 1280: 800, 1440: 900 };
     out.suelto = [await titulo(), await p.locator(".bv-error").innerText(), await p.locator('[data-f="analizar"]').count()];
     out.ofrece = await p.locator('[data-f="crear-suelto"]').innerText();
     out.principalSuelto = await boton(); // crearla es el botón principal, no un texto suelto
+    // Buscando con el aviso puesto: el recuento se ve, y al borrar el buscador sigue ahí.
+    const cabe = async () => [await sobra(), await aLaVista(".bv h1")];
+    const filtro = p.locator('[data-f="filtro"]');
+    out.sueltoBusca = [];
+    await p.locator('[data-f="otra"]').click(); // plegado: vuelve todo
+    out.plegado = await filtro.isVisible();
+    await filtro.fill("zzz");
+    await p.locator('[data-f="otra"]').click();
+    out.sueltoBusca.push(await p.locator(".bv-cuantos").isVisible(), ...(await cabe()));
+    await filtro.fill("");
+    out.sueltoBusca.push(await filtro.isVisible());
+    // Dentro de una carpeta, con un nombre suelto, tampoco se corta nada.
+    await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
+    await fila("blog").waitFor();
+    await p.locator('[data-f="otra"]').click();
+    await p.locator('[data-f="ruta"]').fill("sock shop");
+    await p.locator('[data-f="usar"]').click();
+    await p.locator('[data-f="crear-suelto"]').waitFor();
+    out.sueltoDentro = await cabe();
+    await foto(`${idioma}-dentro-suelto`);
+    await p.locator('[data-f="subir"]').click();
+    await fila("notas").waitFor();
     // Mirar dentro de una, subir y elegirla pulsando.
     await p.locator(".bv-filas li", { hasText: "proyectos" }).locator(".bv-dentro").click();
     await fila("blog").waitFor();

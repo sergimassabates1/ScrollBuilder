@@ -342,6 +342,8 @@ def test_sin_proyectos_y_saltarla(
     assert res["sobra"] == [0, 0] and res["rutaALaVista"]
     # El aviso y «Crear la carpeta» se ven tal cual, con el botón y con Intro.
     assert res["sueltoCabe"] == [0, True]
+    assert res["plegado"] and res["sueltoDentro"] == [0, True]
+    assert res["sueltoBusca"] == [True, 0, True, True]
     assert res["avisoALaVista"] == [True, True] == res["crearALaVista"]
     assert res["botonCrear"] and res["principal"] == (
         "Crear una carpeta nueva" if es else "Create a new folder"

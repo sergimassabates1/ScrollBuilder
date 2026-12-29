@@ -671,8 +671,8 @@
     }
     refrescar();
     if (!muchos) return h("div", {}, cuantos, filas);
-    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
-    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
+    const buscador = h("input", { class: nombreSuelto() && !V.filtro ? /*id*/"bv-ruta bv-busca bv-sobra" : /*id*/"bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
+    buscador.addEventListener("input", () => { buscador.classList.remove("bv-sobra"); V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
     return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas, dicha);
   }
 
