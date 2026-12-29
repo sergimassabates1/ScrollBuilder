@@ -36,7 +36,8 @@ For a large change, open an issue first. If a change is visible, attach before/a
 - A maintainer reviews every pull request; a new push needs a new review. The `revision` check stays pending
   until they comment `APROBADO <full commit sha>` (all 40 characters) on the first line.
 - Maintainers publish a version by raising `version` in `pyproject.toml` and closing "Sin publicar" in the
-  changelog; a workflow tags it after CI passes on `main`.
+  changelog; a workflow tags it after CI passes on `main` and starts the desktop installers on that tag.
+  It uses the workflow's own token: there is no key or secret to set up.
 - The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
   Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
   To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.

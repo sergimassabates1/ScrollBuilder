@@ -161,8 +161,8 @@ siguen funcionando.
 
 **Hace:** chats que enseñan en directo el trabajo de `claude -p` y lo reanudan si se corta; preguntas
 con botones; tablero de tareas, con una limpieza que propone qué sobra (tú decides); adjuntos y visuales; avisos push; dictado por voz (opcional, en tu
-equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones automáticas (CI)» ves, sin poder
-tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
+equipo o con el proveedor que elijas); terminal web. En Ajustes › «Comprobaciones» pruebas en tu
+ordenador, sin GitHub, que un proyecto sigue funcionando; si está en GitHub, debajo ves, sin poder tocar nada, las ejecuciones de GitHub Actions de cada proyecto y sus runners propios (con `gh` y tu
 sesión de GitHub). Trae el Feed de cartas para lo que
 espera tu decisión, Gmail, imágenes y un plugin de reuniones: transcribir necesita el extra `voz` y
 grabar en el ordenador el audio de una llamada, Linux con PipeWire. Tus propias pestañas y trabajos

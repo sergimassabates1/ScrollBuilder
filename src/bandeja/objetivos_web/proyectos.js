@@ -19,7 +19,8 @@ const fecha = (due) => {
   const hoy = new Date().getFullYear();
   return new Date(y, m - 1, d).toLocaleDateString("es-ES", y === hoy || y === hoy + 1 ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
 };
-const sello = (p) => h("span", { class: "pr-sello", style: `--sc:${BandejaExt.colorScope(p.id)}`, "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+// El logo del proyecto, si nació con uno (siempre como imagen); si no, su inicial sobre su color.
+const sello = (p) => /^\/api\/bienvenida\/logo\//.test(p.logo || "") ? h("img", { class: "pr-sello", src: p.logo, alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: `--sc:${BandejaExt.colorScope(p.id)}`, "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 

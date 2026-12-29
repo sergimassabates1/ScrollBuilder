@@ -3,7 +3,8 @@
 - `GET /api/directo/semana`: `{u, techo, at, resetsAt, porHora, proyectos: [{id, name, color, pct,
   dia, limite, enMarcha, sinCarpeta}], resto, limitable, quitable}`, todo en % de la semana. Salen
   todos los proyectos, también uno recién creado que no ha gastado nada; con `sinCarpeta` no se
-  lanza nada en él, así que su límite aún no frena nada. `{}` si no hay dato de uso;
+  lanza nada en él, así que su límite aún no frena nada. Primero, los que más tienen asignado
+  (`bandeja.orden_proyectos`). `{}` si no hay dato de uso;
   `{"calculando": true}` mientras se leen las conversaciones por primera vez.
 - `PUT /api/directo/semana/{id}` `{limite}`: hasta qué % de la semana puede llegar; `null` lo quita.
 
@@ -31,7 +32,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from bandeja import automaticas, circulo, directo, i18n, reparto, uso
+from bandeja import automaticas, circulo, directo, i18n, orden_proyectos, reparto, uso
 from bandeja.directo_concurrencia import MIN_RITMO, VENTANA_RITMO
 from bandeja.extensiones import Nucleo, Semana
 from bandeja.linea import iso
@@ -163,7 +164,14 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         return registro.directo().semana or PAQUETE
 
     async def respuesta() -> Response:
-        return JSONResponse(await asyncio.to_thread(fuente().ver, nucleo, ahora().astimezone(UTC)))
+        return JSONResponse(await asyncio.to_thread(_ordenada))
+
+    def _ordenada() -> dict[str, Any]:
+        datos = fuente().ver(nucleo, ahora().astimezone(UTC))
+        if not datos.get("proyectos"):
+            return datos
+        partes = orden_proyectos.asignado(nucleo.store, nucleo.cfg, registro)
+        return {**datos, "proyectos": orden_proyectos.ordenar(datos["proyectos"], partes)}
 
     @protegido(False)
     async def ver(request: Request) -> Response:
