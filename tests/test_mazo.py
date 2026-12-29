@@ -587,6 +587,42 @@ def test_un_turno_que_pregunta_no_pierde_ni_repite_las_alternativas(
     assert set(cartas) == {"t1", *otras} and b["visuales_por_juzgar"] == []
 
 
+@pytest.mark.parametrize("contestada", [False, True])
+@pytest.mark.parametrize("turnos", [1, 2])
+@pytest.mark.parametrize("copias", ["ab", "ef"])  # con el mismo id, o de antes: copias con otro
+def test_las_opciones_de_una_pregunta_no_vuelven_como_eleccion(
+    store: Store, copias: str, turnos: int, contestada: bool
+) -> None:
+    at = "2026-11-30T09:00:00Z"
+    q = _q()
+    q[0]["options"] = [{"label": x, "imagen": x * 32} for x in copias]
+    pregunta = {"id": "t1", "pregunta": q}
+    fin = {"session": "s1", "status": "done", "endedAt": at}
+    pasos = [[_tanda("Logo", *"ab"), pregunta]]
+    if turnos == 2:  # la conversación siguió sola y preguntó por lo que ya había enseñado
+        pasos = [[_tanda("Logo", *"ab")], [pregunta]]
+    if contestada:
+        pasos.append([])
+    for n, p in enumerate(pasos):
+        extra: dict[str, Any] = {"tras": f"r{n - 1}"} if n else {}
+        if not p:
+            extra["respondeA"] = "t1"
+        store.set("runs", f"r{n}", {**fin, "steps": p, **extra}, None)
+    sesion: dict[str, Any] = {"scope": "proy-a", "title": "Charla"}
+    sesion["lastRun"] = {"id": f"r{len(pasos) - 1}", "status": "done", "endedAt": at}
+    if not contestada:
+        sesion["preguntaPendiente"] = {"run": f"r{turnos - 1}", "tool": "t1", "at": at}
+    store.set("sessions", "s1", sesion, None)
+    tamanos = {"a": 101, "b": 102, "e": 101, "f": 102}
+
+    def ficha_de(vid: str) -> dict[str, Any]:
+        return {"id": vid, "origen": "generada", "tamano": tamanos[vid[0]]}
+
+    b = bandeja.items(store, None, AHORA, ficha_de)
+    assert [c["id"] for c in b["preguntas_chat"]] == ([] if contestada else ["t1"])
+    assert b["visuales_por_juzgar"] == []
+
+
 def test_contestada_con_el_turno_en_marcha_no_vuelve_a_salir(store: Store) -> None:
     """La respuesta está en cola y el último turno de la conversación sigue siendo el que enseñó."""
     ensenado = {"at": "2026-11-30T11:59:00Z", "pasos": [_tanda("Logo", *"abcd")]}

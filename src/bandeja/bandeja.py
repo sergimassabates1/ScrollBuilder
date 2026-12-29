@@ -322,6 +322,13 @@ def _imagenes_de_opciones(preguntas: Any) -> set[str]:
     }
 
 
+def _huella(vid: str, ficha_de: Callable[[str], dict[str, Any] | None] | None) -> int | None:
+    """El tamaño de una imagen generada: su copia pesa lo mismo, y dos distintas casi nunca. Hasta
+    el 2026-12-29 `preguntar` guardaba otra copia, con otro id, de la que `imaginar` ya enseñó."""
+    ficha = (ficha_de(vid) if ficha_de else None) or {}
+    return ficha.get("tamano") if ficha.get("origen") == "generada" else None
+
+
 def _visuales_del_turno(
     run: str,
     datos: dict[str, Any],
@@ -965,13 +972,17 @@ def ensenado_por_juzgar(
         de_marcha: dict[str, bool] = {}
         todas: dict[str, dict[str, Any]] = {}
         en_preguntas: set[str] = set()  # los grupos que ya son las opciones de una pregunta
+        # De toda la cadena: pudo enseñarlas un turno y preguntar por ellas el siguiente
+        opciones = _imagenes_de_opciones(
+            [q for _, d in cadena for p in d.get("steps") or [] for q in p.get("pregunta") or []]
+        )
+        huellas = {_huella(vid, ficha_de) for vid in opciones} - {None}
         for r, d in cadena:
             suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
-            opciones = _imagenes_de_opciones(
-                [q for p in d.get("steps") or [] for q in p.get("pregunta") or []]
-            )
             for f in fichas_de_run(r, d):
-                if f["id"] in opciones and f.get("grupo"):
+                if f.get("grupo") and (
+                    f["id"] in opciones or (huellas and _huella(f["id"], ficha_de) in huellas)
+                ):
                     en_preguntas.add(f["grupo"])
                 if suelto or f.get("grupo"):
                     todas[f["id"]], de_run[f["id"]] = f, r
