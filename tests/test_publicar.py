@@ -395,6 +395,9 @@ def test_el_codigo_que_solo_se_construye_no_vuelve_a_preguntar(caso: Caso) -> No
         "612 34 56 78",
         "Tel.612345678, mañana",
         "612.345.678",
+        '"Juan",612345678',
+        "1,612345678",
+        "0034612345678",
     ],
 )
 def test_ve_un_telefono_como_se_escriba(caso: Caso, texto: str) -> None:

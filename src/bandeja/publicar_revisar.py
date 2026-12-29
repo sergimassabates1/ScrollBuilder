@@ -37,9 +37,9 @@ _CORREO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 _DNI = re.compile(r"\b([XYZ]\d{7}|\d{8})-?([A-HJ-NP-TV-Z])\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 _TELEFONO = re.compile(
-    r"(?:tel:|\+34[ .-]?)[6789](?:[ .-]?\d){8}\b"
+    r"(?:tel:|(?:\+|\b00)34[ .-]?)[6789](?:[ .-]?\d){8}\b"
     # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
-    r"|(?<![\w/-])(?<![^A-Za-z][.,])[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
+    r"|(?<![\w/-])(?<![^A-Za-z]\.)[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
     r"(?![\w/-])(?![.,]\d)"
 )
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.
