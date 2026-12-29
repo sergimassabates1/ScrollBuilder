@@ -12,7 +12,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
-from bandeja import automaticas, circulo, cuotas
+from bandeja import automaticas, circulo, cuotas, directo
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -30,7 +30,9 @@ def asignado(store: Store, cfg: Config, registro: Registro | None) -> dict[str, 
     un orden no puede tumbar la lista de proyectos."""
     try:
         if registro is not None and registro.directo().semana is not None:
-            return {pid: 100 * _numero(v) for pid, v in cuotas.vigente(store).items()}
+            # Sin nada elegido, a partes iguales entre los que están en foco.
+            propias = cuotas.vigente(store) or cuotas.iguales(directo.foco(store))
+            return {pid: 100 * _numero(v) for pid, v in propias.items()}
         activos = {p for p in automaticas.leer(store).proyectos if p in cfg.scopes}
         partes = {pid: 100 * v for pid, v in automaticas.partes(store, activos).items()}
         return partes | {pid: _numero(x.get("pct")) for pid, x in circulo.en_pct(store).items()}

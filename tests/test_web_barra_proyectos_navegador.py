@@ -126,4 +126,5 @@ def test_primero_los_que_mas_tokens_tienen_asignados(tmp_path: Path) -> None:
     assert res["barra"] == [NOMBRES[1], NOMBRES[2], NOMBRES[0]]
     assert res["menu"][:2] == [NOMBRES[4], NOMBRES[3]]
     assert res["alCambiar"] == [NOMBRES[0], NOMBRES[2], NOMBRES[1]]
+    assert res["tablero"] == [["p0", "p2", "p1"], ["p1", "p2", "p0"]]
     assert res["errores"] == []

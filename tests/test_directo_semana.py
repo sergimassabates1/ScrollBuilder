@@ -241,13 +241,15 @@ def test_los_proyectos_salen_por_lo_que_tienen_asignado(montar: Any) -> None:
     filas = [{"id": "tienda", "pct": 40, "limite": 20}, {"id": "blog", "pct": 1, "limite": 70}]
     propia = Semana(ver=lambda _n, _a: {"u": 41, "proyectos": filas}, guardar=lambda *_: None)
     c, store, _ = montar(Extension(nombre="mia", directo=Directo(semana=propia)))
-    reparto_ = {"vigente": {"pct": {"tienda": 0.2, "blog": 0.8}}}
-    store.set("config", "reparto", reparto_, None)
 
     def ids(ruta: str) -> list[str]:
         d = c.get(ruta).json()
         return [p["id"] for p in (d if isinstance(d, list) else d["proyectos"])]
 
+    store.set("config", "main", {"focus": ["blog"]}, None)
+    assert ids("/api/scopes") == ["blog", "tienda"]  # sin reparto guardado, los que están en foco
+    reparto_ = {"vigente": {"pct": {"tienda": 0.2, "blog": 0.8}}}
+    store.set("config", "reparto", reparto_, None)
     assert ids("/api/scopes") == ids("/api/directo/semana") == ["blog", "tienda"]
     store.set("config", "reparto", {"vigente": "roto"}, 1)
     assert ids("/api/scopes") == ["tienda", "blog"]
