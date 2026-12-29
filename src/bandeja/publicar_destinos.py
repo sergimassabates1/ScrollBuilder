@@ -1,0 +1,161 @@
+"""A dónde se publica una web que ya existe. Los tres dejan volver atrás y ninguno borra lo ajeno.
+
+- `carpeta`: una carpeta de este equipo que ya sirve algo. `ruta` es un enlace que la app cambia.
+- `servidor`: lo mismo en un servidor del usuario, por SSH (con su clave de siempre).
+- `cloudflare`: un proyecto de Cloudflare Pages que ya existe, con la clave que la persona pega.
+
+En `carpeta` y `servidor`, `ruta` no puede ser una carpeta de verdad: la app no sustituye ficheros
+que no puso ella.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from bandeja import demos, i18n
+
+TIPOS = ("carpeta", "servidor", "cloudflare")
+CON_CLAVE = ("cloudflare",)
+WRANGLER = "wrangler@4.177.0"  # fijado: recibe la clave
+PLAZO = 600
+_NOMBRE = re.compile(r"[a-z0-9][a-z0-9-]{0,57}")
+_CUENTA = re.compile(r"[a-f0-9]{32}")
+
+
+class ErrorDestino(Exception):
+    pass
+
+
+def validar(datos: Any) -> dict[str, str]:
+    if not isinstance(datos, Mapping) or datos.get("tipo") not in TIPOS:
+        raise ValueError(i18n.t("`destino.tipo` es uno de: {0}").format(", ".join(TIPOS)))
+    tipo = str(datos["tipo"])
+    campos = {
+        "carpeta": ("ruta", "url"),
+        "servidor": ("servidor", "ruta", "url"),
+        "cloudflare": ("proyecto", "cuenta", "url"),
+    }[tipo]
+    if set(datos) - {"tipo", *campos}:
+        raise ValueError(i18n.t("el destino «{0}» lleva solo {1}").format(tipo, ", ".join(campos)))
+    limpio = {"tipo": tipo, "url": demos.validar_url(datos.get("url"))}
+    if tipo == "cloudflare":
+        limpio["proyecto"] = str(datos.get("proyecto") or "")
+        limpio["cuenta"] = str(datos.get("cuenta") or "")
+        if not _NOMBRE.fullmatch(limpio["proyecto"]) or not _CUENTA.fullmatch(limpio["cuenta"]):
+            raise ValueError(
+                i18n.t("faltan el nombre del proyecto y el id de la cuenta de Cloudflare")
+            )
+        return limpio
+    ruta = str(datos.get("ruta") or "").rstrip("/")
+    if not ruta.startswith("/") or len(ruta) > 300 or not ruta.isprintable():
+        raise ValueError(i18n.t("`destino.ruta` es una ruta completa, desde /"))
+    limpio["ruta"] = ruta
+    if tipo == "servidor":
+        limpio["servidor"] = demos.validar_servidor(datos.get("servidor"))
+    return limpio
+
+
+def _en_carpeta(ruta: Path, copia: Path, version: str) -> None:
+    if ruta.exists() and not ruta.is_symlink():
+        raise ErrorDestino(
+            i18n.t("«{0}» ya es una carpeta con ficheros: la app no la sustituye.").format(ruta)
+        )
+    almacen = ruta.with_name(ruta.name + ".versiones")
+    nueva = almacen / version
+    if not nueva.exists():
+        shutil.copytree(copia, nueva)
+    cambio = ruta.with_name(f".{ruta.name}.cambio")
+    cambio.unlink(missing_ok=True)
+    cambio.symlink_to(nueva)
+    os.replace(cambio, ruta)  # de golpe: nunca se ve a medias
+
+
+def _empaquetar(copia: Path) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        tar.add(copia, arcname=".")
+    return buf.getvalue()
+
+
+def _por_ssh(destino: Mapping[str, str], copia: Path, version: str) -> None:
+    ruta = shlex.quote(destino["ruta"])
+    nueva = f"{destino['ruta']}.versiones/{version}"
+    guion = (
+        f"set -eu; [ ! -e {ruta} ] || [ -L {ruta} ] || "
+        f"{{ echo real-folder >&2; exit 3; }}; "
+        f"mkdir -p {shlex.quote(nueva)}; tar -xzf - -C {shlex.quote(nueva)}; "
+        f"ln -sfn {shlex.quote(nueva)} {ruta}.cambio; mv -Tf {ruta}.cambio {ruta}"
+    )
+    argv = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--"]
+    _correr([*argv, destino["servidor"], guion], entrada=_empaquetar(copia))
+
+
+def _correr(
+    argv: Sequence[str],
+    *,
+    entrada: bytes | None = None,
+    env: Mapping[str, str] | None = None,
+    cwd: str | None = None,
+    secreto: str = "",
+) -> None:
+    try:
+        r = subprocess.run(
+            list(argv),
+            input=entrada,
+            capture_output=True,
+            env=dict(env) if env is not None else None,
+            cwd=cwd,
+            timeout=PLAZO,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise ErrorDestino(i18n.t("no está instalado: {0}").format(argv[0])) from None
+    except subprocess.TimeoutExpired:
+        raise ErrorDestino(i18n.t("tardó demasiado")) from None
+    if r.returncode != 0:
+        salida = (r.stderr or r.stdout).decode("utf-8", "replace").strip()
+        if secreto:
+            salida = salida.replace(secreto, "…")
+        raise ErrorDestino(salida[-500:] or i18n.t("sin detalle"))
+
+
+def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str) -> None:
+    env = demos._entorno(0)
+    env.pop("PORT")
+    env["CLOUDFLARE_API_TOKEN"] = clave
+    env["CLOUDFLARE_ACCOUNT_ID"] = destino["cuenta"]
+    with tempfile.TemporaryDirectory() as vacia:  # sin `wrangler.toml` de nadie a la vista
+        _correr(
+            [
+                *("npx", "--yes", WRANGLER, "pages", "deploy", str(copia)),
+                *("--project-name", destino["proyecto"], "--branch", "main"),
+            ],
+            env=env,
+            cwd=vacia,
+            secreto=clave,
+        )
+
+
+def publicar(destino: Mapping[str, str], copia: Path, version: str, clave: str | None) -> None:
+    tipo = destino["tipo"]
+    try:
+        if tipo == "carpeta":
+            _en_carpeta(Path(destino["ruta"]), copia, version)
+        elif tipo == "servidor":
+            _por_ssh(destino, copia, version)
+        else:
+            if not clave:
+                raise ErrorDestino(i18n.t("Falta la clave de Cloudflare: pégala en la app."))
+            _cloudflare(destino, copia, clave)
+    except OSError as exc:
+        raise ErrorDestino(str(exc)[:300]) from exc
