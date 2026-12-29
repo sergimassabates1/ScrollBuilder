@@ -72,3 +72,13 @@ test("en una carta que vuelve con «Deshacer», quitar el pulgar también se gua
   await env.feed.guardar({}, c, st); // ya no hay nada que quitar
   assert.deepEqual(env.enviados.map((x) => x.voto), ["dislike", null]);
 });
+
+test("lo escrito antes de que lleguen los pulgares se guarda con el voto", async () => {
+  const env = await cargar({ origen: "bandeja", valoraciones: [{ que: { tipo: "carta", id: "av:1" }, voto: "like", comentario: "viejo" }] });
+  const c = { fuente: "chat", tipo: "demostracion", key: "av:1", titulo: "Portada", scope: "web" };
+  const st = { ajuste: " Más grande " };
+  const [, no] = env.feed.pulgares({}, {}, c, st, { repintarResp() {} }).hijos;
+  no.tocar();
+  await env.feed.guardar({}, c, st);
+  assert.deepEqual(env.enviados.map((x) => [x.voto, x.comentario]), [["dislike", "Más grande"]]);
+});

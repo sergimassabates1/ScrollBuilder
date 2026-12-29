@@ -116,7 +116,7 @@
         const previa = mapa.get(clave(queDe(c)));
         st.nota = previa ? (previa.voto === "like" ? 5 : 1) : 0;
         st.habia = !!previa;
-        st.comentario = previa ? previa.comentario : "";
+        st.comentario = String(st.ajuste || "").trim() || (previa ? previa.comentario : ""); // lo escrito antes de que llegaran las valoraciones, delante
       }
       const si = boton("like", "cj-r val-feed"), no = boton(/*id*/"dislike", "cj-r val-feed");
       si.setAttribute("aria-pressed", String(st.nota === 5));
