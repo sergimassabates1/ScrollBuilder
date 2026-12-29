@@ -42,6 +42,20 @@ For a large change, open an issue first. If a change is visible, attach before/a
 - The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
   Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
   To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.
+- **If GitHub does not run the workflow** (no "Release tag" run that tagged it), a maintainer tags by hand.
+  Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
+  `main` that executed steps did not fail, and run:
+
+  ```bash
+  git fetch origin
+  git ls-remote --tags origin refs/tags/vX.Y.Z   # must print nothing
+  ./ci-local.sh --ref <commit>                   # must be green; it does not cover macOS or Windows
+  git tag vX.Y.Z <commit>
+  git push origin refs/tags/vX.Y.Z
+  ```
+
+  Pushing the tag yourself starts the desktop installers. If no run appears, start them once GitHub runs
+  workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names
@@ -57,4 +71,5 @@ Contributions are accepted under the [MIT license](LICENSE).
 como **plugin**; al núcleo van los arreglos (con test) y lo útil para cualquiera. Un PR por tema, desde
 tu copia del repo, con el CI en verde; alguien lo revisa y cada push nuevo se vuelve a revisar. Las
 capturas, con datos inventados. Todo lo que subes (también mensajes y nombres de rama) es público al
-momento. Las aportaciones se publican con licencia MIT.
+momento. Las aportaciones se publican con licencia MIT. Si GitHub no ejecuta el flujo que etiqueta una
+versión nueva, quien mantiene el repo la etiqueta a mano (los comandos, arriba).
