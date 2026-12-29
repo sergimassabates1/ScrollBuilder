@@ -5,7 +5,7 @@
 (function () {
 const { api, h, poner, avisoBreve } = BandejaExt;
 const ancho = window.matchMedia("(min-width: 1000px)"); // donde cabe la columna sin estrechar el Feed
-const P = { datos: null, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
+const P = { real: null, datos: null, enviadas: new Map(), otras: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, borradores: {}, demos: {} };
 const TRAMOS = 12; // con más pasos, una barra continua: los tramos se quedarían sin ancho
 const raiz = h("section", { class: "pr", "aria-label": "Proyectos" });
 const lado = h("aside", { class: "pr-lado", "aria-label": "Tus proyectos" });
@@ -19,17 +19,47 @@ const fecha = (due) => {
   const hoy = new Date().getFullYear();
   return new Date(y, m - 1, d).toLocaleDateString("es-ES", y === hoy || y === hoy + 1 ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
 };
-const sello = (p) => h("span", { class: "pr-sello", style: `--sc:${BandejaExt.colorScope(p.id)}`, "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+// El logo, con el mismo color y la misma tinta que en el Feed (`cartas-puro.js`).
+function colores(id) {
+  const Z = window.SBC_PURO, propio = BandejaExt.colorScope(id);
+  if (!Z) return propio ? `--sc:${propio}` : "";
+  const fondo = Z.colorProyecto(id, propio).b;
+  return `--sc:${fondo};color:${Z.tintaSobre(fondo)}`;
+}
+const sello = (p) => h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 
+// Lo ya contestado y aún sin enviar (aquí, en otra pestaña o recién enviado y sin releer) no se enseña como pendiente.
+function contestada(clave) {
+  let m = P.aqui[clave] || P.enviadas.get(clave);
+  for (const o of P.otras.values()) m = m || o.pend[clave];
+  return m;
+}
+function sinLoContestado(r) {
+  const proyectos = r.proyectos.map((p) => {
+    const esperan = p.esperan.flatMap((e) => {
+      const m = contestada(e.clave);
+      return !m ? [e] : m === "tarde" ? [{ ...e, tarde: true, donde: e.sesion ? "chat" : /*id*/"tarea" }] : [];
+    });
+    return { ...p, esperan, estado: p.esperan.length && !esperan.length ? p.estadoSin : p.estado };
+  });
+  return { ...r, proyectos, hayParados: proyectos.some((p) => p.estado === "parado") };
+}
+function poneAlDia() {
+  if (!P.real) return;
+  const habia = !!(P.datos && P.datos.hayParados);
+  P.datos = sinLoContestado(P.real);
+  if (habia !== P.datos.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+}
 function cargar() {
   if (P.pide) { P.otra = true; return P.pide; }
+  const enviadas = [...P.enviadas.keys()]; // lo que esta lectura ya trae
   P.pide = api("/api/proyectos-estado")
     .then((r) => {
-      const habia = !!(P.datos && P.datos.hayParados);
-      P.datos = r; P.error = false;
-      if (habia !== !!r.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+      for (const k of enviadas) P.enviadas.delete(k);
+      P.real = r; P.error = false;
+      poneAlDia();
     })
     .catch((e) => { if (!e || e.status !== 401) P.error = true; })
     .finally(() => { P.pide = null; pintar(); if (P.otra) { P.otra = false; cargar(); } });
@@ -266,6 +296,32 @@ new MutationObserver(() => {
   requestAnimationFrame(mirarFeed);
 }).observe(document.body, { childList: true, subtree: true });
 
+/* ---------- Lo que se contesta en el Feed, al momento ---------- */
+const canal = window.BroadcastChannel ? new BroadcastChannel("sb-feed") : null; // las demás pestañas de este navegador
+const YO = Math.random().toString(36).slice(2);
+const CADUCA = 90000; // una pestaña que se cerró sin decir más: se deja de creer lo suyo
+const repintado = () => { poneAlDia(); pintar(); };
+function enviada(claves) {
+  for (const [k, m] of Object.entries(claves)) P.enviadas.set(k, m);
+  cargar();
+}
+window.addEventListener("sb:feed-pendientes", (ev) => {
+  P.aqui = ev.detail;
+  if (canal) canal.postMessage({ de: YO, pend: ev.detail });
+  repintado();
+});
+window.addEventListener("sb:feed-enviada", (ev) => {
+  enviada(ev.detail);
+  if (canal) canal.postMessage({ de: YO, enviada: ev.detail });
+});
+if (canal) canal.addEventListener("message", ({ data }) => {
+  if (data.enviada) { enviada(data.enviada); return; }
+  const antes = P.otras.get(data.de);
+  if (antes) clearTimeout(antes.t);
+  P.otras.set(data.de, { pend: data.pend, t: setTimeout(() => { P.otras.delete(data.de); repintado(); }, CADUCA) });
+  repintado();
+});
+
 // También sin nada a la vista, más despacio: la barra avisa de que hay un proyecto parado.
 const interesa = () => raiz.isConnected || (ancho.matches && !!elFeed());
 let espera = 0;
@@ -281,6 +337,12 @@ BandejaExt.vista(/*id*/"proyectos", {
     cargar();
   },
   montada() { return raiz.isConnected; },
+  // Los colores pueden llegar después que los proyectos: con ellos, los logos se repintan.
+  alBandeja() {
+    if (!P.datos) return;
+    const firma = P.datos.proyectos.map((p) => colores(p.id)).join();
+    if (firma !== P.colores) { P.colores = firma; pintar(); }
+  },
   insignia() { return P.datos && P.datos.hayParados ? { punto: true, titulo: "Hay un proyecto parado" } : null; },
   cambios(lista) {
     if (lista.some(([c]) => c === "tasks" || c === "goals" || c === "sessions" || c === "runs" || c === "scopes" || c === "mazo" || c === "aun_no")) refrescar();

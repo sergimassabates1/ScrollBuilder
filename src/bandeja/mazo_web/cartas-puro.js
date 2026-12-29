@@ -35,9 +35,16 @@
     { a: "#8a9a3b", b: "#bcd062", c: "#e3edb4" },
   ];
   function hash(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
-  function colorProyecto(scope) {
+  // Mezcla `hex` (#rrggbb) con negro o blanco, en la proporción `t`.
+  const mezcla = (hex, con, t) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + con * t).toString(16).padStart(2, "0")).join("")}`;
+  // `propio`: el color del proyecto en la app (#rgb o #rrggbb). Sin él, uno estable por su nombre.
+  function colorProyecto(scope, propio) {
     const s = String(scope || "");
-    return COLORES[s] || RESERVA[hash(s) % RESERVA.length];
+    if (COLORES[s]) return COLORES[s];
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(propio || ""));
+    if (!m) return RESERVA[hash(s) % RESERVA.length];
+    const b = `#${m[1].length === 3 ? [...m[1]].map((x) => x + x).join("") : m[1]}`;
+    return { a: mezcla(b, 0, 0.2), b, c: mezcla(b, 255, 0.5) };
   }
   // Contraste WCAG entre dos colores #rrggbb: la inicial tiene que leerse sobre su color.
   function luminancia(hex) {

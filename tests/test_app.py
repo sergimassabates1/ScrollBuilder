@@ -375,7 +375,7 @@ def test_scopes(entorno: Any) -> None:
     c = _cliente(entorno)
     _login(c)
     assert c.get("/api/scopes").json() == [
-        {"id": "web", "name": "Mi web", "pendientes": 1, "modelo": "sonnet"}
+        {"id": "web", "name": "Mi web", "color": "#2a78d6", "pendientes": 1, "modelo": "sonnet"}
     ]
 
 

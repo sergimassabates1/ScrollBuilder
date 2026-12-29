@@ -50,6 +50,7 @@ from bandeja import (
     brevedad_web,
     cancelar_web,
     ci_web,
+    circulo,
     codex,
     dictado_log,
     directo,
@@ -780,6 +781,7 @@ def crear_app(
     def _scopes() -> list[dict[str, Any]]:
         out = []
         foto = store.foto()  # la misma lectura para todos los proyectos
+        color = circulo.colores(cfg.scopes, {d["id"]: d["data"] for d in foto.list("scopes")})
         for sid, s in cfg.scopes.items():
             items = bandeja.items(foto, sid, _ahora(), ficha_visual, registro_)
             pendientes = (
@@ -798,7 +800,15 @@ def crear_app(
                 modelo = lista[0]
             else:
                 modelo = modelos.modelo_de_tipo(store, "conversacion", sid)
-            out.append({"id": sid, "name": s.name, "pendientes": pendientes, "modelo": modelo})
+            out.append(
+                {
+                    "id": sid,
+                    "name": s.name,
+                    "color": color[sid],
+                    "pendientes": pendientes,
+                    "modelo": modelo,
+                }
+            )
         return out
 
     @protegido(escribe=False)

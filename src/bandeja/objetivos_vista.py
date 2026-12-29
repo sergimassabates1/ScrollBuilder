@@ -282,6 +282,7 @@ def _esperan(
                 "titulo": item["text"] or item["title"],
                 "tarea": d["id"],
                 "carta": d["id"],
+                "clave": item["key"],
                 "donde": "feed" if not tarde and t.get("status") == "blocked-question" else "tarea",
                 "tarde": tarde,
             }
@@ -296,6 +297,7 @@ def _esperan(
                 "titulo": _primera_pregunta(p["questions"], p["title"]),
                 "tarea": p["task"],
                 "carta": p["id"],
+                "clave": p["key"],
                 "sesion": p["session"],
                 "donde": "chat" if tarde else "feed",
                 "tarde": tarde,
@@ -348,6 +350,7 @@ def como_van(
         le_esperan = esperan.get(sid, [])
         objetivo = None
         como: str | None = None
+        sin_esperar: str | None = None  # cómo quedaría contestado todo lo que espera
         if gid:
             g = arbol.goals[gid]
             pr = arbol.progreso(gid)
@@ -372,17 +375,18 @@ def como_van(
             # La más reciente de las dos: reactivarlo hoy también vuelve a contar.
             desde = max((c for c in (ultima, _activo_desde(g)) if c), default=None)
             if ahora_en:
-                como = "avanza"
-            elif le_esperan:
-                como = "parado"
-            elif desde is not None:  # sin saber desde cuándo, no se dice nada
-                como = "parado" if ahora - desde > SIN_AVANZAR else "avanza"
+                como = sin_esperar = "avanza"
+            else:
+                if desde is not None:  # sin saber desde cuándo, no se dice nada
+                    sin_esperar = "parado" if ahora - desde > SIN_AVANZAR else "avanza"
+                como = "parado" if le_esperan else sin_esperar
         out.append(
             {
                 "id": sid,
                 "nombre": nombre,
                 "color": colores.get(sid),
                 "estado": como,
+                "estadoSin": sin_esperar,
                 "ahora": ahora_en[0] if ahora_en else None,
                 "ultimo": str(hechas[0][1].get("title") or hechas[0][1]["id"]) if hechas else None,
                 "objetivo": objetivo,

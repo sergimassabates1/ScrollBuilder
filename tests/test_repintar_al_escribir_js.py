@@ -24,7 +24,7 @@ const el = (tagName, type, padre) => ({ tagName, type, padre, attrs: {}, isConne
   setAttribute(k, v) { this.attrs[k] = v; },
   closest(s) { let n = this; while (n && !(s.slice(1, -1) in n.attrs)) n = n.padre; return n; } });
 const document = { activeElement: null, querySelector: () => null };
-const S = { dictando: 0, alSoltar: new Set(), push: false };
+const S = { dictando: 0, alSoltar: new Set(), push: false, scopes: [] };
 const caja = el("DETAILS");
 const EXT = { control: () => ({ caja }) };
 let permiso = "default", pintadas = 0;
@@ -43,7 +43,7 @@ const trozo = (inicio, fin) => tablero.slice(tablero.indexOf(inicio), tablero.in
 const soltar = tablero.match(/\n  const ae=document\.activeElement; if\(ae&&ae\.blur.*\n/)[0];
 // Un método de `window.BandejaExt`, tal cual.
 const metodo = (n) => src.match(new RegExp(`\n    ${n}\\([a-z, ]*\\) \\{[^]*?\n    },\n`))[0];
-const scopes = src.match(/\n  async function cargarScopes\(\).*\n/)[0];
+const scopes = fuente("cargarScopes");
 const f = new Function(...Object.keys(deps),
   ["escribiendo", "campoEnUso", "controlPregunta", "iniciarPush"].map(fuente).join("")
   + (src.match(/\n  const SIN_CURSOR = .*\n/) || [""])[0] + scopes

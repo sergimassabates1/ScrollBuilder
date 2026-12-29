@@ -514,7 +514,8 @@
   }
   const SIN_PROYECTO = "Sin proyecto"; // una conversación con `scope` vacío: Claude sin plugin ni ficheros
   const nombreScope = (id) => !id ? SIN_PROYECTO : (S.scopes.find((s) => s.id === id) || {}).name || (window.SBT ? SBT.scopeName(id) : id);
-  const colorScope = (id) => (id && window.SBT ? SBT.scopeColor(id) : "");
+  // El color lo da el servidor con la lista de proyectos (llega en la primera carga); el tablero, para los que no están en ella.
+  const colorScope = (id) => !id ? "" : (S.scopes.find((s) => s.id === id) || {}).color || (window.SBT ? SBT.scopeColor(id) : "");
   const repintarTablero = () => { if (window.SBT) SBT.render(); };
 
   // --- login y arranque ------------------------------------------------------------
@@ -662,7 +663,20 @@
   }
 
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
-  async function cargarScopes() { S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra(); }
+  async function cargarScopes() {
+    const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
+    const antes = firma();
+    S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
+    if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
+  }
+  // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
+  function avisarVistas() {
+    for (const [id, d] of EXT.registro) {
+      if (typeof d.alBandeja !== "function") continue;
+      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
+    }
+  }
 
   // El filtro guardado puede ser de un proyecto que ya no está: sin esto, la Bandeja sale vacía y sin su chip. Si aún
   // tiene tarjetas, su chip sale y el filtro se respeta. Se mira al entrar y otra vez con lo real, por si se entró con la copia.
@@ -833,6 +847,7 @@
     }
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
+    if (cols.has("scopes")) cargarScopes().then(repintarTablero).catch(() => null); // un nombre o un color cambiado
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -866,11 +881,7 @@
     }
     avisarNuevas();
     ponerTitulo();
-    // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
-    for (const [id, d] of EXT.registro) {
-      if (typeof d.alBandeja !== "function") continue;
-      try { d.alBandeja(ctxBandeja()); } catch (e) { console.error("bandeja: alBandeja de la vista", id, e); }
-    }
+    avisarVistas();
     return firmaTablero() !== antes;
   }
   // Las preguntas de las tareas más las que Claude dejó con botones en una conversación.

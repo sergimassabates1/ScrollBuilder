@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Contestas en el Feed y «Proyectos» lo sabe al momento:** deja de decir «Parado hasta que contestes» sin esperar a que acaben los segundos de «Deshacer» (y vuelve a decirlo si deshaces). Además, el Feed ya no enseña a veces el identificador de un proyecto en lugar de su nombre, y el logo de cada proyecto tiene el mismo color en el Feed, en «Proyectos» y en «Tus proyectos».
 - **El Feed se lee como un hilo.** Cada publicación lleva el logo del proyecto en su columna y, a su derecha, todo lo demás; en un móvil pequeño caben dos decisiones enteras. Comentar y «Abrir en vivo» suben junto al «⋯» cuando las respuestas van en texto, y dos opciones con imagen enseñan las dos imágenes, cada una sobre la suya.
 - **Vista «Proyectos» (en «Más»):** cada proyecto con su objetivo en grande, sus pasos, si avanza o está parado y en qué se está ahora. Al tocar uno, lo que espera de ti y lo hecho esta semana. El objetivo y su fecha se cambian ahí mismo. En el ordenador, a la derecha del Feed salen tres proyectos, los parados delante; en el móvil el Feed sigue siendo solo publicaciones.
 - **Puedes crear un proyecto contándolo.** «+», sobre la caja del chat, pregunta solo qué quieres crear: hablando o escribiendo salen el nombre, tres colores, de qué va y tus objetivos, que corriges tocando. No inventa lo que no dices, y no se crea nada hasta que pulsas «Crear proyecto».
