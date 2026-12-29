@@ -74,8 +74,9 @@
       }),
       respuestasDe: (c) => [{ id: "visto", label: "Visto", primaria: true }, ...c.dato.otras.map((t) => ({ id: `primero:${t.id}`, label: `Poner antes «${corto(t.titulo, 24)}»` }))],
       ui: {
-        sinComentar: true,
+        pulgares: true,
         sinAcciones: true,
+        alMenu: (r) => r.id.startsWith("primero:"),
         izquierda: "Se da por vista.",
         accion: (ctx, J, c, r) => (r.id.startsWith("primero:")
           // Ya enviada, el ↶ la deshace igual que Ajustes y la carta vuelve

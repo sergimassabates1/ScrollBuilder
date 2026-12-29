@@ -2,9 +2,9 @@
 .dxc .hilo-l.mueve{touch-action:pan-y;user-select:none}
 .dxc-n{font-weight:500;font-variant-numeric:tabular-nums}
 .dxc.pendiente .dxc-n{opacity:.55}
-.dxc .dxc-prev,.dxc .dxc-estado{font-size:var(--letra-1);color:var(--muted);margin:0 0 var(--e2)}
+.dxc .dxc-prev,.dxc .dxc-error{font-size:var(--letra-1);color:var(--muted);margin:0 0 var(--e2)}
 .dxc [hidden]{display:none}
-.dxc .dxc-prev.rojo,.dxc .dxc-estado.rojo{color:var(--peligro-texto)}
+.dxc .dxc-prev.rojo,.dxc .dxc-error{color:var(--peligro-texto)}
 
 /* El botón de una línea de control («Configurar», abierta «Cerrar»). Va dentro del `summary`: toda la línea abre.
    Lo usan también «Trabajo automático» (orquestador.js). */

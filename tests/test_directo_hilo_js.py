@@ -47,3 +47,9 @@ def test_la_linea_solo_dice_ultima_visita_si_la_hubo_y_entra_en_lo_guardado() ->
         "['2025-12-01T00:00:00Z','2025-12-26T00:00:00Z']]"
     )
     assert _js(f"{casos}.map(c=>require({anillos!r}).periodo(...c))") == ["dia", "visita", "tope"]
+
+
+def test_con_la_mano_en_una_fila_las_demas_no_se_mueven() -> None:
+    """Un límite nuevo cambia el orden del servidor: la fila no se va de debajo del dedo."""
+    filas = "[{id:'blog'},{id:'nuevo'},{id:'tienda'}]"
+    assert js(f"m.enSuSitio({filas},['tienda','blog']).map(p=>p.id)") == ["tienda", "blog", "nuevo"]

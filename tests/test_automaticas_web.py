@@ -219,8 +219,32 @@ def test_con_otro_lanzador_no_se_da_ninguna(tmp_path: Path) -> None:
     assert _quien(c, csrf, store, "T-1", claude=False).status_code == 403
 
 
+def test_encender_desde_en_directo_guarda_todo_o_nada(tmp_path: Path) -> None:
+    """Gasta la suscripción: con algo cambiado en otra pantalla no sube cuántas van a la vez, y lo
+    puesto en Ajustes sigue igual."""
+    c, csrf = _cliente(tmp_path)
+    ajustes = {"proyectos": [], "aLaVez": 1, "limite": 50, "repartir": True, "topeTarea": 4}
+    c.put("/api/automaticas", json={"if_version": 0, **ajustes}, headers=csrf)
+    c.put("/api/automaticas/concurrencia", json={"max": 9, "media": 8}, headers=csrf)
+
+    def encender(**cambios: Any) -> Any:
+        cuerpo = {"if_version": 1, "proyectos": ["web"], "maxVisto": 9, "max": 7, **cambios}
+        return c.put("/api/automaticas/proyectos", json=cuerpo, headers=csrf)
+
+    assert encender(if_version=0).status_code == 409
+    assert encender(maxVisto=None).status_code == 409
+    assert encender(proyectos=["otro"]).status_code == 400
+    assert encender(max=99).status_code == 400
+    d = c.get("/api/automaticas").json()
+    assert (d["concurrencia"]["max"], d["proyectos"][0]["activo"], d["version"]) == (9, False, 1)
+    d = encender().json()
+    assert d["proyectos"][0]["activo"]
+    assert (d["concurrencia"]["max"], d["concurrencia"]["media"]) == (7, 7)
+    assert (d["limite"], d["repartir"], d["topeTarea"]) == (50, True, 4)
+
+
 def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
-    """Sin tareas automáticas no sale; encendidas, guarda, dice por qué no llega al mínimo y bajar
+    """Sin tareas automáticas no sale; encendidas, guarda, no avisa si no llega al mínimo y bajar
     cuántas a la vez no tropieza con un mínimo puesto antes."""
     c, csrf = _cliente(tmp_path)
     assert c.get("/api/concurrencia").json() == {}
@@ -228,9 +252,8 @@ def test_la_franja_de_tareas_a_la_vez(tmp_path: Path) -> None:
     c.put("/api/automaticas", json=cuerpo, headers=csrf)
     d = c.get("/api/concurrencia").json()
     assert (d["ajustes"]["min"], d["ajustes"]["media"], d["ajustes"]["max"]) == (0, 0, 3)
-    assert d["estado"] == {"nivel": "ok"}
     d = c.put("/api/concurrencia", json={"min": 2, "media": 3}, headers=csrf).json()
-    assert d["estado"]["nivel"] == "bajo_minimo" and d["estado"]["causaTexto"]
+    assert d["ajustes"]["min"] == 2 and "estado" not in d
     assert c.put("/api/concurrencia", json={"media": 9}, headers=csrf).status_code == 400
     r = c.put("/api/automaticas/concurrencia", json={"aLaVez": 1}, headers=csrf)
     assert r.status_code == 200, r.text

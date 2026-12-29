@@ -113,7 +113,7 @@
     return `${Number(m[3])} ${meses[Number(m[2]) - 1]}`;
   };
   const LARGO = 120; // un enunciado más largo no cabe de título: manda el título de la tarea
-  const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : {}) } : null);
+  const medioDe = (v) => (v && typeof v === "object" && ID_VISUAL.test(String(v.id || "")) && ["imagen", "video", "html", "pdf", "url"].includes(v.clase) ? { clase: v.clase, id: v.id, titulo: v.titulo || "", origen: v.origen || null, ...(v.clase === "pdf" ? { vista: !!v.vista, nombre: v.nombre || "" } : v.clase === "url" ? { url: v.url || "" } : v.clase === "html" && v.recorrido ? { recorrido: v.recorrido } : {}) } : null);
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   // Las líneas «Etiqueta: texto» del detalle. Las que escribe este fichero llegan ya en el idioma de la app; las del

@@ -47,6 +47,7 @@ const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
   await p.locator(".cj-undo:visible").first().click();
   const deshacer = (await deshecho).status();
   await p.waitForTimeout(800);
+  await posts.first().locator('.cj-post-pie [data-voto="like"]').click(); // valorarla no la contesta: se guarda con la respuesta
   puesto = respuesta();
   await posts.first().locator(".cj-resp .cj-r").nth(1).click(); // no me interesa
   const no = (await puesto).status();

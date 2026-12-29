@@ -19,6 +19,26 @@
   const host = (u) => { try { return new URL(u).host; } catch (_) { return String(u); } };
   const quieto = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
+  // Un «recorrido» (un proceso entero con sus capturas) es un HTML, pero su tarjeta no lo pinta en un marco: enseña la
+  // tira de las primeras capturas numeradas y un botón que lo abre entero.
+  const esRecorrido = (v) => !!(v && v.clase === "html" && v.recorrido && Array.isArray(v.recorrido.capturas));
+  function recorrido(v, ver) {
+    const r = v.recorrido;
+    const ids = r.capturas.filter((x) => ID.test(String(x)));
+    const abre = ver || (() => abrir({ ...v }));
+    const pasos = ids.map((id, k) => {
+      const img = h("img", { src: `/api/visuales/${id}`, alt: "", loading: "lazy", decoding: "async", draggable: "false" });
+      const paso = h("span", { class: "rec-paso" }, img, h("b", {}, String(k + 1)));
+      img.addEventListener("load", () => { if (img.naturalWidth > img.naturalHeight) paso.classList.add("apaisada"); });
+      return paso;
+    });
+    const n = Number(r.pasos) || ids.length, m = Number(r.partes) || 1;
+    return h("div", { class: "rec-caja" },
+      h("button", { class: `rec-tira${n > ids.length ? " hay-mas" : ""}`, type: "button", "aria-label": `Ver el recorrido: ${v.titulo || ""}`, onclick: abre }, pasos),
+      h("p", { class: "rec-cuenta" }, `${n} ${n === 1 ? "paso" : "pasos"} · ${m} ${m === 1 ? "parte" : "partes"}`),
+      h("button", { class: "btn pri rec-ver", type: "button", onclick: abre }, "Ver el recorrido"));
+  }
+
   // De dónde sale una imagen: el usuario juzga distinto lo que hay (captura) que lo que podría
   // haber (generada por un modelo, dibujo). El texto lo pone el núcleo, no el modelo que enseña.
   const ORIGEN = { generada: "Generada", captura: "Captura", dibujo: "Dibujo" };
@@ -182,7 +202,8 @@
     const titulo = h("b", { class: "vis-t", title: o.corto ? inicio.titulo || "" : null }, o.corto || inicio.titulo || "");
     const sellos = h("span", { class: "vis-sellos" }, o.compacta ? null : sello(inicio));
     // `compacta`: la miniatura de una tira, sin etiqueta, sellos, nota, botones ni valoración; todo eso va en el visor.
-    const cab = h("figcaption", { class: "vis-cab" }, o.compacta ? null : h("span", { class: "vis-et" }, `Claude te enseña · ${ETIQUETA[inicio.clase] || "Visual"}`), o.compacta ? null : sellos, titulo);
+    const etiqueta = h("span", { class: "vis-et" }, `Claude te enseña · ${ETIQUETA[inicio.clase] || "Visual"}`);
+    const cab = h("figcaption", { class: "vis-cab" }, o.compacta ? null : etiqueta, o.compacta ? null : sellos, titulo);
     const el = h("figure", { class: `vis${o.compacta ? " compacta" : ""}${o.entra && !quieto() ? " entra" : ""}`, "data-clase": inicio.clase || "", "data-estado": "preparando" },
       cab, marco, o.compacta ? null : nota, o.compacta ? null : acts);
     const c = { el, hecho: false };
@@ -224,6 +245,13 @@
         poner(acts, aparte(v, "Abrir", true), comentar);
         return;
       }
+      if (esRecorrido(v)) {
+        etiqueta.textContent = `Claude te enseña · Recorrido`;
+        el.dataset.clase = "recorrido";
+        poner(marco, recorrido(v, () => abrir(v, o)));
+        poner(acts, aparte(v, "Abrir aparte"), comentar);
+        return;
+      }
       const m = medio(v, false);
       m.addEventListener("error", () => c.fallo("No se pudo cargar (¿se borró del PC?)."));
       // Una imagen o un PDF se abren al tocarlos; un vídeo o un HTML se usan en la tarjeta.
@@ -240,6 +268,7 @@
       const abre = () => abrir(v, { ...o, lista: o.lista, i: o.i });
       let m;
       if (v.clase === "imagen" || v.clase === "pdf") m = medio(v, false);
+      else if (esRecorrido(v) && ID.test(String(v.recorrido.capturas[0]))) m = h("img", { src: `/api/visuales/${v.recorrido.capturas[0]}`, alt: v.titulo || "", loading: "lazy", decoding: "async" });
       else if (v.clase === "video") m = h("video", { src: ruta(v), muted: true, playsinline: true, preload: "metadata" });
       else m = h("span", { class: "vis-doc" }, h("b", {}, ETIQUETA[v.clase] || "Visual"));
       if (m.addEventListener) m.addEventListener("error", () => c.fallo("No se pudo cargar (¿se borró del PC?)."));
@@ -761,5 +790,5 @@
     return h("a", { class: "vis-portada vis-enlace", href: v.url, target: "_blank", rel: "noopener noreferrer" }, h("b", {}, host(v.url)), h("small", {}, v.url));
   }
 
-  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, marcoHtml, portada };
+  window.SBV = { tarjeta, abrir, cerrar, sello, juicio, marcoHtml, portada, recorrido, esRecorrido };
 })();

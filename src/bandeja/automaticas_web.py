@@ -4,6 +4,9 @@
 - `PUT /api/automaticas`: `{if_version, proyectos, aLaVez, limite, repartir?, porHora?, cortar?,
   topeTarea?}`; devuelve lo mismo
   que el GET.
+- `PUT /api/automaticas/proyectos` `{if_version, proyectos, maxVisto, max?}`
+  (`automaticas.encender`, «En directo»): solo dónde y cuántas a la vez; 409 sin escribir nada si
+  algo cambió. Devuelve lo mismo que el GET.
 - `PUT /api/automaticas/reparto` `{pct?, cartaSemanal?}` (`automaticas.guardar_reparto`);
   devuelve lo mismo que el GET.
 - `PUT /api/automaticas/subir` `{veces}` (0, 1, 3 o 5 por semana) y `PUT /api/tareas/{id}/modelo`
@@ -107,6 +110,21 @@ def rutas(nucleo: Nucleo) -> list[Route]:
             tope_tarea=body.get("topeTarea"),
             if_version=version(body),
             conocidos=nucleo.cfg.scopes,
+        )
+        return JSONResponse(await vista())
+
+    @protegido(True)
+    async def encender(request: Request) -> Response:
+        solo_sin_otro_lanzador()
+        body = await leer_json(request)
+        automaticas.encender(
+            nucleo.store,
+            proyectos=body.get("proyectos"),
+            maximo=body.get("max"),
+            max_visto=body.get("maxVisto"),
+            if_version=version(body),
+            conocidos=nucleo.cfg.scopes,
+            ahora=ahora(),
         )
         return JSONResponse(await vista())
 
@@ -224,6 +242,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
     return [
         Route("/api/automaticas", ver),
         Route("/api/automaticas/pausa", pausa, methods=["PUT"]),
+        Route("/api/automaticas/proyectos", encender, methods=["PUT"]),
         Route("/api/automaticas/reparto", repartir, methods=["PUT"]),
         Route("/api/automaticas/prioritario", prioritario, methods=["PUT"]),
         Route("/api/automaticas/relleno", relleno, methods=["PUT"]),
