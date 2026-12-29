@@ -5,9 +5,15 @@
 - `POST /api/proyecto-nuevo/reintentar`: vuelve a leer lo que quedó sin leer.
 - `POST /api/proyecto-nuevo/cambiar` `{cambios}`: lo que la persona corrige tocando.
 - `POST /api/proyecto-nuevo/descartar`: borra el borrador.
+- `POST /api/proyecto-nuevo/marca` `{borrador, accion, marca?}`: «Crear logo y marca» (`crear`),
+  «Otra marca» (`otra`, con el id de la que se ve), `reintentar` lo que falló o `seguir` sin ello.
+- `GET  /api/proyecto-nuevo/logo`: el logo del borrador, aislado como los de la bienvenida.
 - `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
   colores; `{id, name, creado, faltan, sinGuardar}`. Repetirlo devuelve el mismo proyecto.
 - `POST /api/proyecto-nuevo/completar` `{borrador}`: reintenta lo que faltó.
+- `POST /api/proyecto-nuevo/pendientes`: al abrir la app, retoma la marca que se quedó a deber a
+  proyectos ya creados; `{sinLogo: [nombres]}` de los que se han dejado de pedir. Con
+  `{reintentar: id}`, vuelve a pedir la de ese y responde cuando contesta.
 """
 
 from __future__ import annotations
@@ -18,10 +24,11 @@ from pathlib import Path
 from typing import Any
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from bandeja import proyectos
+from bandeja.bienvenida_web import _AISLADO, _TIPOS
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.proyecto_nuevo.hablado import Borrador
@@ -65,6 +72,19 @@ def rutas(
         return JSONResponse({"borrador": None})
 
     @protegido(True)
+    async def marca(request: Request) -> Response:
+        c = await leer_json(request)
+        hecho = motor.marca(c.get("borrador"), c.get("accion"), c.get("marca"))
+        return JSONResponse({"borrador": hecho})
+
+    @protegido(False)
+    async def logo(request: Request) -> Response:
+        ruta = motor.logo_borrador()
+        if ruta is None:
+            return JSONResponse({"error": "no_existe"}, status_code=404)
+        return FileResponse(ruta, media_type=_TIPOS.get(ruta.suffix), headers=_AISLADO)
+
+    @protegido(True)
     async def crear(request: Request) -> Response:
         cuerpo = await leer_json(request)
         sin = cuerpo.get("sinLoPendiente") is True
@@ -82,12 +102,22 @@ def rutas(
         borrador = (await leer_json(request)).get("borrador")
         return JSONResponse(await asyncio.to_thread(motor.completar, borrador))
 
+    @protegido(True)
+    async def pendientes(request: Request) -> Response:
+        if sid := (await leer_json(request)).get("reintentar"):
+            await motor.reintentar_pendiente(sid)
+            return JSONResponse({})
+        return JSONResponse({"sinLogo": motor.pendientes()})
+
     return [
+        Route("/api/proyecto-nuevo/pendientes", pendientes, methods=["POST"]),
         Route("/api/proyecto-nuevo", ver),
         Route("/api/proyecto-nuevo/contar", contar, methods=["POST"]),
         Route("/api/proyecto-nuevo/reintentar", reintentar, methods=["POST"]),
         Route("/api/proyecto-nuevo/cambiar", cambiar, methods=["POST"]),
         Route("/api/proyecto-nuevo/descartar", descartar, methods=["POST"]),
+        Route("/api/proyecto-nuevo/marca", marca, methods=["POST"]),
+        Route("/api/proyecto-nuevo/logo", logo),
         Route("/api/proyecto-nuevo/crear", crear, methods=["POST"]),
         Route("/api/proyecto-nuevo/completar", completar, methods=["POST"]),
     ]
