@@ -48,6 +48,11 @@ contando las de todo lo que cuelga de él. Arriba sale lo que toca ahora y lo qu
 - **Propuestos:** un objetivo propuesto se acepta o descarta en la vista o en el Feed («Nuevo
   objetivo»). «Cambiar» descarta la propuesta y guarda tu motivo en su historial; para tener otra,
   pídesela a Claude.
+- **Siguientes objetivos:** cuando los objetivos activos de un proyecto van de media por el 90 % o más
+  (sin contar el destino, y sin ninguno de mes por debajo de la mitad), o ya están todos logrados, el
+  Feed pregunta qué sigue con hasta tres para elegir. Uno con cifra cuenta por su cifra, no por sus
+  tareas. El elegido, o el tuyo con tus palabras, queda activo a un mes y con su primera tarea.
+  Pregunta como mucho una vez cada 14 días por proyecto, usa tu suscripción y se apaga en Ajustes.
 - **«Aún no toca»:** con objetivos activos en el proyecto, puedes apartar una carta del Feed porque
   antes va otra cosa. Nada se aparta solo. Vuelve a los 14 días, con «Verla ya» o, si su tarea tiene
   fecha, 72 horas antes. No sale en permisos, en lo que la pregunta o su tarea marcan como legal ni
