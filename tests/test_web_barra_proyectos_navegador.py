@@ -15,7 +15,7 @@ from navegador import (
     servidor,
 )
 
-from bandeja import i18n
+from bandeja import automaticas, i18n
 from bandeja.config import Config
 from bandeja.store import Store
 
@@ -109,4 +109,22 @@ def test_barra_de_proyectos(tmp_path: Path, ancho: int, cuantos: int) -> None:
         assert store.get("sessions", f"c{cuantos - 1}")["data"]["scope"] == f"p{cuantos - 1}"  # type: ignore[index]
     assert res["enTarea"] == 0
     assert res["pregunta"] == 1 and res["dialogo"] == 1
+    assert res["errores"] == []
+
+
+def test_primero_los_que_mas_tokens_tienen_asignados(tmp_path: Path) -> None:
+    """El reparto manda sobre el uso reciente; los que no tienen parte van detrás, por uso."""
+    cfg, ruta, store = montar(tmp_path, 5, "es")
+    ids = ["p0", "p1", "p2"]
+    automaticas.guardar(
+        store, proyectos=ids, a_la_vez=3, limite=90, if_version=0, conocidos=cfg.scopes
+    )
+    store.set("config", "reparto", {"vigente": {"pct": {"p0": 0.2, "p1": 0.5, "p2": 0.3}}}, None)
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg, config_ruta=ruta) as url:
+        carpeta = carpeta_capturas(tmp_path)
+        res = guion("barra_orden_navegador.js", url, carpeta, timeout=60)
+    assert res["barra"] == [NOMBRES[1], NOMBRES[2], NOMBRES[0]]
+    assert res["menu"][:2] == [NOMBRES[4], NOMBRES[3]]
+    assert res["alCambiar"] == [NOMBRES[0], NOMBRES[2], NOMBRES[1]]
+    assert res["tablero"] == [["p0", "p2", "p1"], ["p1", "p2", "p0"]]
     assert res["errores"] == []
