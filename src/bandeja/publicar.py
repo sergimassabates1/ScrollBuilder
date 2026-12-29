@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -37,24 +38,14 @@ from bandeja.store import Store, VersionConflict
 COLECCION = "publicaciones"
 GUARDADAS = 5
 CONSTRUIR_PLAZO = 600
-# Lo que decide qué hace el comando de construir, además de lo que él mismo nombre.
-_PROGRAMAS = (
-    "package.json",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lockb",
-    "pyproject.toml",
-    "uv.lock",
-    "requirements.txt",
-    "Makefile",
-    "Dockerfile",
-    "*.config.js",
-    "*.config.cjs",
-    "*.config.mjs",
-    "*.config.ts",
-    "scripts/**/*",
-    "*.sh",
+# Lo que decide qué hace el comando de construir, a cualquier profundidad. El código fuente que se
+# construye (`src/*.js`) no está: cambia en cada publicación.
+_PROGRAMAS = re.compile(
+    r"(?:^|/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb|uv\.lock"
+    r"|requirements[^/]*\.txt|[^/]*\.toml|(?:GNU)?[Mm]akefile|[^/]*\.mk|Dockerfile|[Jj]ustfile"
+    r"|[^/]*\.(?:sh|bash|py|rb|pl|mjs|cjs)|[^/]*\.config\.[cm]?[jt]s|tsconfig[^/]*\.json"
+    r"|\.[^/]*rc(?:\.[^/]*)?)$"
+    r"|(?:^|/)(?:scripts|tools|bin|build-tools)/"
 )
 
 
@@ -184,15 +175,22 @@ class Publicaciones:
         if not comando:
             return {}
         repo = self._repo(pid)
-        nombrados = [p.strip("\"';&|()") for p in str(comando).split()]
-        rutas: set[Path] = set()
-        for patron in (*_PROGRAMAS, *receta.get("programas", [])):
-            rutas.update(repo.glob(patron))
+        trozos = [p.strip("\"';&|()=") for p in re.split(r"[\s=]+", str(comando))]
+        nombres = {PurePosixPath(t).name for t in trozos if t and not t.startswith("-")}
+        declarados = {repo / n for n in trozos if n and not n.startswith("-")}
+        for patron in receta.get("programas", []):
+            declarados.update(repo.glob(patron))
         salida = repo / receta["carpeta"]
-        if salida != repo:  # lo que el build deja en la salida no cuenta como programa
-            rutas = {r for r in rutas if not r.is_relative_to(salida)}
-        # Lo que el comando nombra cuenta siempre, esté donde esté.
-        rutas.update(repo / n for n in nombrados if n and not n.startswith("-"))
+        rutas = set(declarados)  # lo nombrado o declarado cuenta esté donde esté
+        for raiz, dirs, ficheros in os.walk(repo):
+            aqui = Path(raiz)
+            dirs[:] = [d for d in dirs if d not in publicar_revisar.FUERA]
+            if salida != repo and aqui.is_relative_to(salida):
+                continue  # lo que el build deja en la salida no cuenta como programa
+            for f in ficheros:
+                rel = (aqui / f).relative_to(repo).as_posix()
+                if f in nombres or _PROGRAMAS.search(rel):
+                    rutas.add(aqui / f)
         return {
             os.path.relpath(r, repo): hashlib.sha256(r.read_bytes()).hexdigest()
             for r in sorted(rutas)
@@ -211,33 +209,31 @@ class Publicaciones:
     def _secretos(self, pid: str) -> list[str]:
         return [c for c in [self.claves.obtener(clave_id(pid))] if c]
 
-    def _vista(self, pid: str, receta: Mapping[str, Any]) -> tuple[publicar_revisar.Informe, str]:
+    def _vista(
+        self, pid: str, receta: Mapping[str, Any]
+    ) -> tuple[publicar_revisar.Informe, str, str]:
+        """El informe, la firma de lo que se enseña y la de la receta que va dentro."""
         informe = publicar_revisar.revisar(self._carpeta(pid, receta), self._secretos(pid))
-        firma = _huella(
-            [
-                self.firma_receta(pid, receta),
-                informe.tipos,
-                sorted(h["id"] for h in informe.hallazgos),
-            ]
-        )
-        return informe, firma
+        de_receta = self.firma_receta(pid, receta)
+        firma = _huella([de_receta, informe.tipos, sorted(h["id"] for h in informe.hallazgos)])
+        return informe, firma, de_receta
 
     def aprobar(self, pid: str, firma: str) -> dict[str, Any]:
         """Solo la llama la web con la sesión de la persona: `firma`, la de lo que se enseñó."""
         with self._candados[pid]:
             receta = self._receta(pid)
-            informe, actual = self._vista(pid, receta)
+            informe, actual, de_receta = self._vista(pid, receta)
             if firma != actual:
                 raise ErrorPublicar(
                     i18n.t("Ha cambiado algo: revísalo y aprueba otra vez."), "cambio"
                 )
             self._bloquear(informe)
             previo = self._doc(pid).get("aprobado") or {}
-            igual = previo.get("receta") == self.firma_receta(pid, receta)
+            igual = previo.get("receta") == de_receta
             self._poner(
                 pid,
                 aprobado={
-                    "receta": self.firma_receta(pid, receta),
+                    "receta": de_receta,
                     "destino": receta["destino"],
                     # Lo aceptado antes con esta misma receta sigue aceptado.
                     "tipos": sorted({*informe.tipos, *(previo.get("tipos", []) if igual else [])}),
@@ -300,6 +296,8 @@ class Publicaciones:
         copia = self._copias(pid) / version
         copia.mkdir(parents=True, mode=0o700)
         for rel, ruta in publicar_revisar.recorrer(carpeta):
+            if rel == publicar_revisar.VERSION and not ruta.is_symlink():
+                continue  # lo pone la app
             destino = copia / rel
             destino.parent.mkdir(parents=True, exist_ok=True)
             if ruta.is_symlink():
@@ -311,10 +309,15 @@ class Publicaciones:
     def _enviar(self, pid: str, destino: Mapping[str, str], version: str) -> None:
         try:
             publicar_destinos.publicar(
-                destino, self._copias(pid) / version, version, self.claves.obtener(clave_id(pid))
+                destino,
+                self._copias(pid) / version,
+                version,
+                self.claves.obtener(clave_id(pid)),
+                self.cfg.data_dir,
             )
         except publicar_destinos.ErrorDestino as exc:
-            raise ErrorPublicar(i18n.t("No se pudo publicar: {0}").format(exc), "destino") from exc
+            codigo = "dudoso" if exc.dudoso else "destino"
+            raise ErrorPublicar(i18n.t("No se pudo publicar: {0}").format(exc), codigo) from exc
 
     def _comprobar(self, destino: Mapping[str, str], version: str) -> None:
         if not self.responde(destino["url"], version):
@@ -369,31 +372,58 @@ class Publicaciones:
                         ).format(", ".join(f"{h['que']} en {h['fichero']}" for h in datos[:5])),
                         "aprobar",
                     )
-                (copia / publicar_revisar.VERSION).write_text(version + "\n", encoding="utf-8")
-                self._enviar(pid, receta["destino"], version)
+                with (copia / publicar_revisar.VERSION).open("x", encoding="utf-8") as f:
+                    f.write(version + "\n")
             except BaseException:
                 shutil.rmtree(copia, ignore_errors=True)  # no llegó a salir
                 raise
-            versiones = [*self._doc(pid).get("versiones", []), {"id": version, "at": version[:15]}]
-            self._poner(pid, versiones=versiones, actual=version, publicada=False, fallo=None)
-            self._podar(pid)
+            try:
+                self._enviar(pid, receta["destino"], version)
+            except ErrorPublicar as exc:
+                if exc.codigo == "dudoso":  # puede estar en la calle: la copia se queda
+                    self._apuntar(pid, version, receta["destino"])
+                else:
+                    shutil.rmtree(copia, ignore_errors=True)
+                raise
+            self._apuntar(pid, version, receta["destino"])
             self._comprobar(receta["destino"], version)
             self._poner(pid, publicada=True)
         return self.estado(pid)
 
+    def _apuntar(self, pid: str, version: str, destino: Mapping[str, str]) -> None:
+        """Lo que ha salido: a dónde y qué había antes, que es a lo que se vuelve."""
+        doc = self._doc(pid)
+        nueva = {
+            "id": version,
+            "at": version[:15],
+            "destino": dict(destino),
+            "antes": doc.get("actual"),
+        }
+        versiones = [*doc.get("versiones", []), nueva]
+        self._poner(pid, versiones=versiones, actual=version, publicada=False, fallo=None)
+        self._podar(pid)
+
+    @staticmethod
+    def _anterior(doc: Mapping[str, Any], destino: Mapping[str, str]) -> str | None:
+        """La que estaba puesta antes de la actual, solo si salió a este mismo destino."""
+        por_id = {v["id"]: v for v in doc.get("versiones", [])}
+        actual = por_id.get(doc.get("actual"))
+        previa = por_id.get(actual["antes"]) if actual else None
+        if actual and previa and previa["destino"] == actual["destino"] == destino:
+            return str(previa["id"])
+        return None
+
     def volver(self, pid: str) -> dict[str, Any]:
-        """Publica otra vez la copia anterior a la que está."""
+        """Publica otra vez la copia que estaba antes, en el mismo destino."""
         with self._unico(pid):
             receta = self._receta(pid)
             doc = self._doc(pid)
             aprobado = doc.get("aprobado")
             if not aprobado or aprobado["destino"] != receta["destino"]:
                 raise ErrorPublicar(i18n.t("Apruébalo antes, una vez."), "aprobar")
-            ids = [v["id"] for v in doc.get("versiones", [])]
-            actual = doc.get("actual")
-            if actual not in ids or ids.index(actual) == 0:
+            anterior = self._anterior(doc, receta["destino"])
+            if not anterior:
                 raise ErrorPublicar(i18n.t("No hay una versión anterior."), "sin_anterior")
-            anterior = ids[ids.index(actual) - 1]
             self._enviar(pid, receta["destino"], anterior)
             self._poner(pid, actual=anterior, publicada=False, fallo=None)
             self._comprobar(receta["destino"], anterior)
@@ -419,9 +449,13 @@ class Publicaciones:
     def _podar(self, pid: str) -> None:
         doc = self._doc(pid)
         versiones = doc.get("versiones", [])
-        for v in versiones[:-GUARDADAS]:
-            shutil.rmtree(self._copias(pid) / v["id"], ignore_errors=True)
-        self._poner(pid, versiones=versiones[-GUARDADAS:])
+        quedan = versiones[-GUARDADAS:]
+        # Si se volvió atrás, la que está puesta no se borra aunque sea vieja.
+        quedan_ids = {v["id"] for v in quedan} | {doc.get("actual")}
+        for v in versiones:
+            if v["id"] not in quedan_ids:
+                shutil.rmtree(self._copias(pid) / v["id"], ignore_errors=True)
+        self._poner(pid, versiones=[v for v in versiones if v["id"] in quedan_ids])
 
     # --- lectura ---
 
@@ -429,7 +463,6 @@ class Publicaciones:
         self._repo(pid)
         doc = self._doc(pid)
         receta = doc.get("receta")
-        ids = [v["id"] for v in doc.get("versiones", [])]
         fila: dict[str, Any] = {
             "id": pid,
             "nombre": self.cfg.scopes[pid].name,
@@ -441,7 +474,8 @@ class Publicaciones:
             "versiones": doc.get("versiones", []),
             "actual": doc.get("actual"),
             "publicada": bool(doc.get("publicada")),
-            "puedeVolver": doc.get("actual") in ids[1:],
+            "puedeVolver": bool(receta and self._anterior(doc, receta["destino"])),
+            "programas": [],
             "fallo": doc.get("fallo"),
             "limite": i18n.t(
                 "No es un aislamiento: Claude trabaja con tu mismo usuario en este equipo."
@@ -450,7 +484,8 @@ class Publicaciones:
         if not receta:
             return fila
         try:
-            informe, fila["firma"] = self._vista(pid, receta)
+            informe, fila["firma"], _ = self._vista(pid, receta)
+            fila["programas"] = sorted(self._programas(pid, receta))
         except ErrorPublicar as exc:
             return {**fila, "fallo": str(exc)}
         fila["vista"] = asdict(informe)

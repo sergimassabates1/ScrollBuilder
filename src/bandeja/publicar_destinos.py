@@ -33,7 +33,9 @@ _CUENTA = re.compile(r"[a-f0-9]{32}")
 
 
 class ErrorDestino(Exception):
-    pass
+    def __init__(self, detalle: str, dudoso: bool = False) -> None:
+        super().__init__(detalle)
+        self.dudoso = dudoso  # se cortó a medias: puede que sí haya salido
 
 
 def validar(datos: Any) -> dict[str, str]:
@@ -74,16 +76,24 @@ def _en_carpeta(ruta: Path, copia: Path, version: str) -> None:
     nueva = almacen / version
     if not nueva.exists():
         shutil.copytree(copia, nueva)
+        # La lee un servidor web, que suele ser otro usuario.
+        for p in (almacen, nueva, *nueva.rglob("*")):
+            p.chmod(0o755 if p.is_dir() else 0o644)
     cambio = ruta.with_name(f".{ruta.name}.cambio")
     cambio.unlink(missing_ok=True)
     cambio.symlink_to(nueva)
     os.replace(cambio, ruta)  # de golpe: nunca se ve a medias
 
 
+def _legible(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    info.mode = 0o755 if info.isdir() else 0o644
+    return info
+
+
 def _empaquetar(copia: Path) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        tar.add(copia, arcname=".")
+        tar.add(copia, arcname=".", filter=_legible)
     return buf.getvalue()
 
 
@@ -121,7 +131,7 @@ def _correr(
     except FileNotFoundError:
         raise ErrorDestino(i18n.t("no está instalado: {0}").format(argv[0])) from None
     except subprocess.TimeoutExpired:
-        raise ErrorDestino(i18n.t("tardó demasiado")) from None
+        raise ErrorDestino(i18n.t("tardó demasiado"), dudoso=True) from None
     if r.returncode != 0:
         salida = (r.stderr or r.stdout).decode("utf-8", "replace").strip()
         if secreto:
@@ -129,12 +139,14 @@ def _correr(
         raise ErrorDestino(salida[-500:] or i18n.t("sin detalle"))
 
 
-def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str) -> None:
+def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str, datos: Path) -> None:
     env = demos._entorno(0)
     env.pop("PORT")
     env["CLOUDFLARE_API_TOKEN"] = clave
     env["CLOUDFLARE_ACCOUNT_ID"] = destino["cuenta"]
-    with tempfile.TemporaryDirectory() as vacia:  # sin `wrangler.toml` de nadie a la vista
+    # `npx` busca paquetes en las carpetas de arriba: nunca desde `/tmp`, donde escribe cualquiera.
+    with tempfile.TemporaryDirectory(dir=datos) as vacia:
+        Path(vacia, "package.json").write_text("{}", encoding="utf-8")
         _correr(
             [
                 *("npx", "--yes", WRANGLER, "pages", "deploy", str(copia)),
@@ -146,7 +158,9 @@ def _cloudflare(destino: Mapping[str, str], copia: Path, clave: str) -> None:
         )
 
 
-def publicar(destino: Mapping[str, str], copia: Path, version: str, clave: str | None) -> None:
+def publicar(
+    destino: Mapping[str, str], copia: Path, version: str, clave: str | None, datos: Path
+) -> None:
     tipo = destino["tipo"]
     try:
         if tipo == "carpeta":
@@ -156,6 +170,6 @@ def publicar(destino: Mapping[str, str], copia: Path, version: str, clave: str |
         else:
             if not clave:
                 raise ErrorDestino(i18n.t("Falta la clave de Cloudflare: pégala en la app."))
-            _cloudflare(destino, copia, clave)
+            _cloudflare(destino, copia, clave, datos)
     except OSError as exc:
         raise ErrorDestino(str(exc)[:300]) from exc

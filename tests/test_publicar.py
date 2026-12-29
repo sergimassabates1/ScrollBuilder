@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from bandeja import publicar, publicar_fusion, publicar_mcp
+from bandeja import publicar, publicar_destinos, publicar_fusion, publicar_mcp, publicar_revisar
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, ScopeCfg
@@ -131,6 +131,20 @@ def test_se_aprueba_lo_que_se_vio(caso: Caso) -> None:
         ("public/.env", "A=1", "bloqueo", "fichero privado"),
         ("public/app.js", "const k='sk-" + "a" * 30 + "'", "bloqueo", "lleva dentro una clave"),
         ("public/_worker.js", "x", "bloqueo", "código de servidor"),
+        ("public/prod.env", "A=1", "bloqueo", "fichero privado"),
+        (
+            "public/b.js",
+            "eyJhbGciOiJI.eyJyb2xlIjogInNlcnZpY2Vfcm9sZSJ9.x",
+            "bloqueo",
+            "lleva dentro",
+        ),
+        (
+            "public/i.html",
+            "ES91 2100 0418 4502 0005 1332 CAIXESBBXXX",
+            "aprobar",
+            "pinta de personales",
+        ),
+        ("public/t.html", "llama al 612 345 678", "aprobar", "pinta de personales"),
         ("public/clientes.csv", "nombre", "aprobar", "tipo de fichero nuevo"),
         ("public/eq.html", "ana@empresa.test", "aprobar", "pinta de personales"),
         ("public/dni.html", "12345678Z", "aprobar", "pinta de personales"),
@@ -170,6 +184,79 @@ def test_si_cambian_destino_receta_o_programas_vuelve_a_preguntar(caso: Caso, qu
     else:
         caso.escribir("scripts/build.sh", "echo otro")
     caso.no_publica("aprobar", "Han cambiado")
+
+
+@pytest.mark.parametrize(
+    ("comando", "rel"),
+    [
+        ("cd sitio && sh ./build.sh", "sitio/build.sh"),
+        ("make -C sitio", "sitio/Makefile"),
+        ("make", "tools/gen.sh"),
+        ("cd sitio && node hacer.js", "sitio/hacer.js"),
+    ],
+)
+def test_un_programa_en_una_subcarpeta_cuenta(caso: Caso, comando: str, rel: str) -> None:
+    caso.escribir(rel, "true")
+    caso.listo(construir=comando)
+    assert rel in caso.p.estado("web")["programas"]
+    caso.escribir(rel, "echo otro")
+    with pytest.raises(publicar.ErrorPublicar, match="Han cambiado"):
+        caso.p.publicar("web")
+
+
+def test_volver_no_saca_lo_aprobado_para_otro_destino(caso: Caso, tmp_path: Path) -> None:
+    caso.escribir("interno/index.html", "INTERNO")
+    otro = {"tipo": "carpeta", "ruta": str(tmp_path / "privado"), "url": caso.url}
+    caso.p.responde = lambda _u, _v: True
+    caso.listo(destino=otro, carpeta="interno")
+    caso.p.publicar("web")
+    caso.listo()
+    assert caso.p.publicar("web")["puedeVolver"] is False
+    with pytest.raises(publicar.ErrorPublicar, match="anterior"):
+        caso.p.volver("web")
+
+
+def test_volver_va_a_la_que_estaba_puesta(caso: Caso) -> None:
+    caso.listo()
+    for texto in ("uno", "mala"):
+        caso.escribir("public/index.html", texto)
+        caso.p.publicar("web")
+    caso.p.volver("web")
+    caso.escribir("public/index.html", "tres")
+    caso.p.publicar("web")
+    caso.p.volver("web")
+    assert caso.servido() == "uno"
+
+
+def test_un_corte_a_medias_guarda_la_copia(caso: Caso, monkeypatch: pytest.MonkeyPatch) -> None:
+    def cortado(*_a: Any) -> None:
+        raise publicar_destinos.ErrorDestino("corte", dudoso=True)
+
+    caso.listo()
+    monkeypatch.setattr(publicar_destinos, "publicar", cortado)
+    with pytest.raises(publicar.ErrorPublicar):
+        caso.p.publicar("web")
+    fila = caso.p.estado("web")
+    assert fila["actual"] and not fila["publicada"]
+    assert (caso.p._copias("web") / fila["actual"]).is_dir()
+
+
+def test_un_enlace_con_el_nombre_de_la_marca_no_pisa_nada(caso: Caso, tmp_path: Path) -> None:
+    ajeno = tmp_path / "importante.txt"
+    ajeno.write_text("no tocar")
+    caso.listo()
+    (caso.repo / "public" / publicar_revisar.VERSION).symlink_to(ajeno)
+    with pytest.raises(publicar.ErrorPublicar, match="enlace"):
+        caso.p.publicar("web")
+    assert ajeno.read_text() == "no tocar"
+
+
+def test_lo_publicado_lo_puede_leer_otro_usuario(caso: Caso) -> None:
+    caso.listo()
+    caso.p.publicar("web")
+    ruta = Path(caso.receta["destino"]["ruta"])
+    assert ruta.stat().st_mode & 0o777 == 0o755
+    assert (ruta / "index.html").stat().st_mode & 0o777 == 0o644
 
 
 @pytest.mark.parametrize("rel", ["public/hacer.sh", "../fuera.sh"])
@@ -283,7 +370,10 @@ def pr(**cambios: Any) -> dict[str, Any]:
         "baseRefName": "main",
         "headRefOid": SHA,
         "mergeStateStatus": "CLEAN",
-        "statusCheckRollup": [{"conclusion": "SUCCESS"}, {"state": "SUCCESS"}],
+        "statusCheckRollup": [
+            {"conclusion": "SUCCESS"},
+            {"context": "revision", "state": "SUCCESS"},
+        ],
         "comments": [aprobado(SHA)],
         **cambios,
     }
@@ -340,6 +430,18 @@ def test_encendida_fusiona_el_commit_revisado(caso: Caso, monkeypatch: pytest.Mo
         ({"statusCheckRollup": [{"status": "IN_PROGRESS", "conclusion": ""}]}, "en verde"),
         ({"statusCheckRollup": []}, "en verde"),
         ({"comments": []}, "APROBADO"),
+        ({"statusCheckRollup": [{"context": "revision", "state": "SUCCESS"}]}, "en verde"),
+        ({"comments": [{**aprobado(SHA), "body": f"APROBADO {SHA} salvo la clave"}]}, "APROBADO"),
+        (
+            {
+                "comments": [
+                    aprobado(SHA),
+                    {"body": "**Changes requested**", "authorAssociation": "OWNER"},
+                ]
+            },
+            "APRO",
+        ),
+        ({"reviewDecision": "CHANGES_REQUESTED"}, "APROBADO"),
         ({"comments": [aprobado(SHA, "NONE")]}, "APROBADO"),
         (
             {"comments": [aprobado(SHA), {"body": "RECHAZADO", "authorAssociation": "OWNER"}]},

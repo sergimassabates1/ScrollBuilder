@@ -8,6 +8,7 @@ y vuelve a aprobar. Es una red, no una garantía: no lee dentro de imágenes, PD
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
 import re
@@ -25,14 +26,20 @@ VERSION = "version-publicada.txt"  # lo pone la app: con él se sabe qué versi�
 _PRIVADOS = (".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db")
 _SERVIDOR = {"_worker.js", "functions"}
 _CLAVES = re.compile(
-    rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}"
+    rb"-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}"
     rb"|\bsk_live_[A-Za-z0-9]{16,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}"
-    rb"|\bxox[abp]-[A-Za-z0-9-]{20,}|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*c2VydmljZV9yb2xl"
+    rb"|\bxox[abp]-[A-Za-z0-9-]{20,}|\bglpat-[A-Za-z0-9_-]{20,}|\bnpm_[A-Za-z0-9]{36}"
+    rb"|\brk_live_[A-Za-z0-9]{16,}|\bGOCSPX-[A-Za-z0-9_-]{20,}"
+    rb"|(?i:aws_secret_access_key)[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+=]{40}"
 )
+_JWT = re.compile(rb"\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.")
 _CORREO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 _DNI = re.compile(r"\b([XYZ]\d{7}|\d{8})-?([A-HJ-NP-TV-Z])\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
-_TELEFONO = re.compile(r"(?:tel:|\+34[ .-]?)[6789](?:[ .-]?\d){8}\b")
+_TELEFONO = re.compile(
+    r"(?:tel:|\+34[ .-]?)[6789](?:[ .-]?\d){8}\b"
+    r"|(?<![\w.,/-])[67]\d{2}([ -]?)\d{3}\1\d{3}(?![\w.,/-])"
+)
 # La clave «pública» de Google va en muchas webs: se enseña y se acepta, no bloquea.
 _GOOGLE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
 _NO_CORREO = ("example.com", "example.org", "ejemplo.com", ".png", ".jpg", ".webp", ".svg")
@@ -66,11 +73,27 @@ def _letra_dni(numero: str) -> str:
     return "TRWAGMYFPDXBNJZSQVHLCKE"[int(numero.translate(str.maketrans("XYZ", "012"))) % 23]
 
 
-def _iban_vale(texto: str) -> bool:
-    s = texto.replace(" ", "")
-    if not 15 <= len(s) <= 34:
-        return False
-    return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
+def _iban(texto: str) -> str | None:
+    """El IBAN del principio del texto: detrás puede venir pegado el BIC u otra palabra."""
+    grupos = texto.split(" ")
+    while grupos:
+        s = "".join(grupos)
+        if 15 <= len(s) <= 34 and int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1:
+            return s
+        grupos.pop()
+    return None
+
+
+def _clave_de_servidor(crudo: bytes) -> bool:
+    """Un JWT que dice `service_role` (Supabase): manda sobre toda la base de datos."""
+    for m in _JWT.finditer(crudo):
+        try:
+            cuerpo = base64.urlsafe_b64decode(m[1] + b"=" * (-len(m[1]) % 4))
+        except ValueError:
+            continue
+        if b"service_role" in cuerpo:
+            return True
+    return False
 
 
 def _datos(texto: str) -> Iterator[tuple[str, str]]:
@@ -81,8 +104,8 @@ def _datos(texto: str) -> Iterator[tuple[str, str]]:
         if _letra_dni(m[1]) == m[2]:
             yield "DNI", m[0]
     for m in _IBAN.finditer(texto):
-        if _iban_vale(m[0]):
-            yield "IBAN", m[0].replace(" ", "")
+        if iban := _iban(m[0]):
+            yield "IBAN", iban
     for m in _TELEFONO.finditer(texto):
         yield "telefono", re.sub(r"\D", "", m[0])[-9:]
     for m in _GOOGLE.finditer(texto):
@@ -108,13 +131,17 @@ def revisar(carpeta: Path, secretos: Sequence[str] = ()) -> Informe:
     if not carpeta.is_dir():
         return inf
     for rel, ruta in recorrer(carpeta):
-        if rel == VERSION:
-            continue
         if ruta.is_symlink():
             inf.bloqueos.append(i18n.t("{0}: es un enlace a otro sitio").format(rel))
             continue
+        if rel == VERSION:
+            continue
         nombre = ruta.name.lower()
-        if nombre.startswith(".env") or nombre.endswith(_PRIVADOS) or nombre.startswith("id_rsa"):
+        if (
+            nombre.startswith((".env", "id_rsa"))
+            or nombre.endswith((".env", *_PRIVADOS))
+            or ".env." in nombre
+        ):
             inf.bloqueos.append(i18n.t("{0}: fichero privado, no se publica").format(rel))
             continue
         if rel.split("/")[0] in _SERVIDOR:
@@ -131,7 +158,9 @@ def revisar(carpeta: Path, secretos: Sequence[str] = ()) -> Informe:
             break
         tipos.add(ruta.suffix.lower() or i18n.t("(sin extensión)"))
         crudo = ruta.read_bytes()
-        if _CLAVES.search(crudo) or any(s in crudo for s in propios):
+        if crudo.startswith((b"\xff\xfe", b"\xfe\xff")):  # UTF-16, como exporta una hoja
+            crudo = crudo.decode("utf-16", "replace").encode()
+        if _CLAVES.search(crudo) or _clave_de_servidor(crudo) or any(s in crudo for s in propios):
             inf.bloqueos.append(i18n.t("{0}: lleva dentro una clave").format(rel))
             continue
         if b"\x00" in crudo[:4096]:

@@ -24,12 +24,12 @@ log = logging.getLogger("bandeja.publicar")
 COLECCION = "publicar_fusion"
 _CAMPOS = (
     "number,headRefOid,state,isDraft,isCrossRepository,baseRefName,mergeStateStatus,"
-    "statusCheckRollup,comments"
+    "statusCheckRollup,comments,reviewDecision"
 )
-_VEREDICTO = re.compile(
-    r"(APROBADO|NO\s+APROBADO|RECHAZADO|CAMBIOS)\b"
-    r"(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))?"
-)
+# La misma forma que acepta `revision.yml`: nada detrás del sha.
+_APRUEBA = re.compile(r"APROBADO(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))\.?")
+# Un «no» se entiende aunque venga con negritas, en minúsculas o en inglés.
+_RECHAZA = re.compile(r"[\W_]*(?:no\s+aprobado|rechazado|cambios|changes\s+requested)\b", re.I)
 _CON_PERMISO = ("OWNER", "MEMBER", "COLLABORATOR")
 
 
@@ -43,17 +43,22 @@ def motivo_para_no(pr: Mapping[str, Any], base: str) -> str | None:
         return i18n.t("no va contra {0}").format(base)
     veredicto, sha = None, None
     for c in pr.get("comments") or []:  # en orden: el último veredicto manda
-        lineas = str(c.get("body") or "").splitlines()
-        m = _VEREDICTO.match(lineas[0].strip()) if lineas else None
-        if m and c.get("authorAssociation") in _CON_PERMISO:
-            veredicto, sha = m[1], m[2] or m[3]
-    if veredicto != "APROBADO":
+        lineas = str(c.get("body") or "").strip().splitlines()
+        if not lineas or c.get("authorAssociation") not in _CON_PERMISO:
+            continue
+        if m := _APRUEBA.fullmatch(lineas[0].strip()):
+            veredicto, sha = "si", m[1] or m[2]
+        elif _RECHAZA.match(lineas[0]):
+            veredicto = "no"
+    if veredicto != "si" or pr.get("reviewDecision") == "CHANGES_REQUESTED":
         return i18n.t("no tiene una revisión APROBADO")
     if sha != pr.get("headRefOid"):
         return i18n.t("hay un commit posterior a la revisión")
     estados = [
         str(x.get("conclusion") or x.get("state") or x.get("status") or "").upper()
         for x in pr.get("statusCheckRollup") or []
+        # La marca que deja la propia revisión no es una prueba.
+        if x.get("context") != "revision"
     ]
     if "SUCCESS" not in estados or set(estados) - {"SUCCESS", "NEUTRAL", "SKIPPED"}:
         return i18n.t("las comprobaciones no están en verde")
