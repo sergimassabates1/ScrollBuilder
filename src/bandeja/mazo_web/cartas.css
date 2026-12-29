@@ -597,6 +597,7 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 @media (hover:hover){.cj-post .cj-post-der>.cj-comentar:hover,.cj-post .cj-post-der>.cj-vivo:hover{background:var(--hover)}}
 .cj-post-cab>.cj-menu{margin:-12px -4px -12px 4px;padding-right:0} /* 4 px: el toque del «⋯» no pisa a Comentar */
 .cj-post-pie{margin-bottom:-4px}
+.cj.modo-feed .cj-cab{box-shadow:-16px 0 var(--panel),16px 0 var(--panel)} /* tapa también los lados: la raya de lado a lado no asoma bajo la barra */
 .cj-post .cj-r:not(.sim){min-height:44px} /* «Sí / No» y demás botones de texto: zona de toque entera */
 /* dos opciones en columnas: el efecto en hasta 3 líneas y la ★ sin comerse el ancho */
 .cj-post .cj-resp.dos .cj-op{padding:6px 8px}
