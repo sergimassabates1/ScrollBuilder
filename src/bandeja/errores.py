@@ -194,6 +194,8 @@ MODULOS = (
     "rumbo",
     "runner",
     "sesiones",
+    "siguientes",
+    "siguientes_web",
     "skills",
     "solo_carpeta",
     "solo_carpeta_web",
