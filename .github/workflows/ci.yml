@@ -16,15 +16,20 @@ concurrency:
 
 jobs:
   # Calidad y tests con un `claude` falso: no gasta suscripción de nadie.
+  # La app va instalada, no en modo editable: un test que lee junto al paquete un fichero que no
+  # viaja en él falla aquí y no al desplegar.
   check:
     runs-on: ubuntu-latest
+    env:
+      UV_NO_EDITABLE: "1" # también para cada `uv run`, que si no volvería al modo editable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv python install 3.13
-      - run: uv sync
+      - run: uv sync --reinstall-package bandeja
+      - run: uv run python -c 'import bandeja; assert "site-packages" in bandeja.__file__, bandeja.__file__'
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
