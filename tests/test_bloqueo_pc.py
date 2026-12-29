@@ -382,6 +382,7 @@ def test_un_mensaje_largo_no_para_la_app(texto: str) -> None:
         "Si algo va mal, ejecuta `git revert HEAD` en tu terminal.",
         "- **Para volver atrás:** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Para deshacerlo.** Ejecuta `git revert HEAD` en tu terminal.",
+        "**Si algo va mal:**\nEjecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Rollback:** run this in your terminal:\n```bash\ngit revert HEAD\n```",
         "**Cuando algo falle,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
         "**Si algo va mal,** ejecuta esto en tu terminal:\n```bash\ngit revert HEAD\n```",
@@ -415,6 +416,21 @@ def test_la_tarjeta_dice_lo_que_hace_el_comando(texto: str) -> None:
     """Si el aviso se queda en el chat, el usuario pega desde el Feed algo que le corta el trabajo."""
     e = bloqueo_pc.desde_texto(texto)
     assert e is not None and "reinicia la app" in e["pasos"][0]["texto"].lower()
+
+
+@pytest.mark.parametrize(
+    "antes",
+    [
+        "He guardado una copia para deshacerlo.\n\n",
+        "He añadido un botón para volver atrás. ",
+        "Ya avisa cuando una tarea falla. ",
+        "Rollback terminado. ",
+    ],
+)
+def test_hablar_de_volver_atras_no_calla_el_paso(antes: str) -> None:
+    """Si contar lo hecho calla el paso, el usuario no se entera de que le toca algo."""
+    e = bloqueo_pc.desde_texto(f"{antes}Ejecuta esto en tu terminal:\n```\nactualiza\n```")
+    assert e is not None and e["pasos"][0]["comando"] == "actualiza"
 
 
 def test_un_por_si_acaso_no_tapa_el_paso_de_verdad() -> None:

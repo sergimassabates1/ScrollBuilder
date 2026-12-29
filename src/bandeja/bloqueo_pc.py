@@ -306,15 +306,17 @@ _YA = (
     r"you (?:can['\u2019]t|cannot) wait|you(?:['\u2019]d| would) rather not wait|you want it now|"
     r"you['\u2019]re in a hurry)"
 )
-# «**Para volver atrás:** ejecuta…» tampoco
+# «**Para volver atrás:** ejecuta…» tampoco. Solo si abre la frase: «He añadido un botón para volver
+# atrás. Ejecuta…» sí pide algo
 _POR_SI_ACASO = (
-    r"(?:\bpara (?:volver atrás|(?:deshacer|revertir)\w{0,4})|\ben caso de|\bin case of|"
-    r"\b(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|\bto (?:undo|revert|roll back)|"
-    r"(?:^|\n)[-*_# \t]{0,8}rollback)"
+    r"(?:^|[\n.!?:;])[-*_# \t]{0,8}(?:"
+    r"(?:para|cómo) (?:volver atrás|(?:deshacer|revertir)\w{0,4})|en caso de|in case of|"
+    r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
+    r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"
 )
 _CONDICION = re.compile(
-    rf"(?:\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)[^.\n\0]{{0,100}}|"
-    rf"{_POR_SI_ACASO}\b[^.\n\0]{{0,60}}[.:]?[*_\s]{{0,6}})\Z",
+    rf"(?:\b(?:si|if)\b(?![*_ ]{{1,4}}{_YA}\b)[^.\n\0]{{0,100}}\n?|"
+    rf"{_POR_SI_ACASO}[^.\n\0]{{0,60}}[.:]?[*_\s]{{0,6}})\Z",
     re.IGNORECASE,
 )
 
@@ -388,7 +390,7 @@ def _limpia(frase: str, maximo: int) -> str:
 
 _FRASE = re.compile(r"(?<=[.!?])\*{0,2}\s{1,4}(?=[*_]{0,3}[A-ZÁÉÍÓÚÑ¿¡])")
 _LISTO = re.compile(
-    r"[*_ \t]{0,4}(?:listo|hecho|vale|perfecto|ok|done|ready)\b\W{0,6}", re.IGNORECASE
+    r"[*_ \t]{0,4}(?:listo|hecho|vale|perfecto|ok|done|ready)[*_]{0,3}[.,:!]\W{0,6}", re.IGNORECASE
 )
 
 
@@ -407,7 +409,7 @@ def _que_hace(prosa: str, m: re.Match[str], desde: int, fin: int) -> str:
     antes = _LISTO.sub("", antes, count=1) if _LISTO.match(antes) else antes
     pide = prosa[verbo : m.end()]
     if m.re is _EN_LINEA:  # el comando ya va en su bloque
-        pide = pide.replace(m[1], "…")
+        pide = pide.replace(m[1], "…", 1)
     despues = prosa[m.end() : min(fin, m.end() + 2 * PASO_TEXTO_MAX)]
     if not re.search(r"\w{3}", antes + " " + despues):
         return ""
@@ -415,10 +417,7 @@ def _que_hace(prosa: str, m: re.Match[str], desde: int, fin: int) -> str:
     frases = _FRASE.split(antes)
     while len(frases) > 1 and len(" ".join(frases) + pide + despues) > PASO_TEXTO_MAX:
         frases.pop(0)
-    antes = " ".join(frases)
-    if len(antes) > PASO_TEXTO_MAX // 2 and len(antes + pide + despues) > PASO_TEXTO_MAX:
-        antes = ""
-    return _limpia(antes + pide + despues, PASO_TEXTO_MAX)
+    return _limpia(" ".join(frases) + pide + despues, PASO_TEXTO_MAX)
 
 
 def desde_texto(texto: str) -> dict[str, Any] | None:
