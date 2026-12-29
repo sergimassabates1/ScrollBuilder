@@ -91,7 +91,10 @@ async function nuevaVersion(request, env, yo, nombre, ahora) {
     if (!r.meta.changes) {
       s = await fila(env.DB, "SELECT instalacion, estado FROM sitios WHERE nombre = ?", nombre);
       if (s && s.instalacion !== yo) throw new Fallo(409, "nombre_ocupado");
-      if (s?.estado !== "activa") throw new Fallo(403, "demasiadas_webs", { tope: t.sitios });
+      if (s?.estado !== "activa") {
+        const n = (await fila(env.DB, "SELECT COUNT(*) AS n FROM sitios WHERE instalacion = ? AND nombre != ?", yo, nombre)).n;
+        throw n >= t.nombres ? new Fallo(403, "demasiados_nombres", { tope: t.nombres }) : new Fallo(403, "demasiadas_webs", { tope: t.sitios });
+      }
     }
   }
   // En una sola transacción: se tira el borrador anterior (uno por web) y entra el nuevo solo si cabe.
@@ -124,8 +127,8 @@ async function subir(request, env, nombre, version, i) {
     if (/checksum|SHA-?256|did not match/i.test(String(e?.message))) throw new Fallo(422, "huella");
     throw e;
   }
-  const r = await correr(env.DB, "UPDATE ficheros SET subido = 1 WHERE version = ?1 AND i = ?2 AND EXISTS (SELECT 1 FROM versiones WHERE id = ?1 AND estado = 'borrador')", version, i);
-  if (!r.meta.changes) { // la versión se borró mientras subía
+  const r = await correr(env.DB, "UPDATE ficheros SET subido = 1 WHERE version = ?1 AND i = ?2 AND EXISTS (SELECT 1 FROM versiones WHERE id = ?1 AND estado != 'borrando')", version, i);
+  if (!r.meta.changes) { // la versión se está borrando o ya no existe
     await env.WEBS.delete(clave);
     throw new Fallo(404, "no_existe");
   }
@@ -139,7 +142,7 @@ async function publicar(env, yo, nombre, version, ahora) {
     env.DB.prepare(`UPDATE versiones SET estado = 'lista', publicada = ? WHERE id = ? AND sitio = ? AND estado = 'borrador'
       AND NOT EXISTS (SELECT 1 FROM ficheros WHERE version = versiones.id AND subido = 0)
       AND EXISTS (SELECT 1 FROM sitios WHERE nombre = versiones.sitio AND instalacion = ? AND estado = 'activa')`).bind(ahora, version, nombre, yo),
-    env.DB.prepare(`UPDATE sitios SET version = ? WHERE nombre = ? AND instalacion = ? AND estado = 'activa'
+    env.DB.prepare(`UPDATE sitios SET version = ?, publicada = 1 WHERE nombre = ? AND instalacion = ? AND estado = 'activa'
       AND EXISTS (SELECT 1 FROM versiones WHERE id = ? AND sitio = sitios.nombre AND estado = 'lista')`).bind(version, nombre, yo, version),
   ]);
   if (!r.meta.changes) {

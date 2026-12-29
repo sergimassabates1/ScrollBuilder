@@ -41,6 +41,18 @@ describe("carreras", () => {
     assert.equal((await e.web("carrera-dos")).texto, "4");
   });
 
+  test("un PUT repetido que llega tras publicar no borra el fichero que se ve", async () => {
+    const b = await borrador("carrera-cuatro", { "index.html": "se queda" });
+    const ruta = `${de("carrera-cuatro", b.version)}/ficheros/0`;
+    const lento = e.pedir("api", ruta, { method: "PUT", body: texto("se queda"), headers: { authorization: `Bearer ${c}`, "x-lento": "1" } });
+    await pausa(200); // el lento ya leyó que no estaba subido
+    await e.api(c, "PUT", ruta, texto("se queda"));
+    assert.equal((await e.api(c, "POST", `${de("carrera-cuatro", b.version)}/publicar`)).status, 200);
+    assert.equal((await lento).status, 200);
+    assert.equal((await e.web("carrera-cuatro")).texto, "se queda");
+    await sinHuerfanos();
+  });
+
   test("subir mientras se borra la web no deja objetos sueltos", async () => {
     await e.publicar(c, "carrera-tres", { "index.html": "x" });
     const b = await borrador("carrera-tres", { "index.html": "y", "a.txt": "z" });
@@ -75,8 +87,25 @@ describe("topes a la vez", () => {
         await e.publicar(c, n, { "index.html": "x" });
         await e.api(c, "DELETE", `/v1/sitios/${n}`);
       }
-      assert.equal((await e.api(c, "POST", "/v1/sitios/cuatro-web/versiones", e.manifiesto({ "index.html": "x" }))).datos.error, "demasiadas_webs");
+      assert.equal((await e.api(c, "POST", "/v1/sitios/cuatro-web/versiones", e.manifiesto({ "index.html": "x" }))).datos.error, "demasiados_nombres");
       await e.publicar(c, "uno-web", { "index.html": "vuelve" });
+    } finally { await e.cerrar(); }
+  });
+});
+
+describe("nombres", () => {
+  test("un nombre ya publicado no se libera aunque quede con un borrador sin acabar", async () => {
+    const e = await entorno();
+    try {
+      const [a, b] = [await e.instalacion(), await e.instalacion()];
+      await e.publicar(a, "mi-nombre", { "index.html": "x" });
+      await e.api(a, "DELETE", "/v1/sitios/mi-nombre");
+      await e.api(a, "POST", "/v1/sitios/mi-nombre/versiones", e.manifiesto({ "index.html": "y" }));
+      await e.db.prepare("UPDATE versiones SET creada = creada - 172800000").run();
+      await e.db.prepare("UPDATE sitios SET creada = creada - 172800000").run();
+      await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
+      await pausa(300);
+      assert.equal((await e.api(b, "POST", "/v1/sitios/mi-nombre/versiones", e.manifiesto({ "index.html": "z" }))).datos.error, "nombre_ocupado");
     } finally { await e.cerrar(); }
   });
 });

@@ -33,7 +33,7 @@ La credencial es de una instalación y solo ve y toca sus webs: guárdala como c
 reclamar, plazo_dias}`. Hay que enseñárselo a quien publicó.
 
 **Errores** `{error, …}`: `credencial` 401 · `invitacion`, `registro_cerrado`, `retirada`,
-`instalacion_bloqueada`, `demasiadas_webs` 403 · `no_existe` 404 · `nombre_ocupado`, `faltan_ficheros` (con
+`instalacion_bloqueada`, `demasiadas_webs`, `demasiados_nombres` 403 · `no_existe` 404 · `nombre_ocupado`, `faltan_ficheros` (con
 `subir`), `sin_version_anterior`, `cambio_a_la_vez` 409 · `grande` 413 · `nombre`, `ruta`, `tipo`, `huella`,
 `tamano`, `sin_ficheros`, `sin_portada`, `demasiados_ficheros`, `fichero_grande`, `web_grande` 422 ·
 `demasiadas`, `demasiadas_publicaciones` 429 · `parado` 503 · `servicio_lleno` 507.

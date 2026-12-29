@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS sitios (
   instalacion TEXT,                 -- NULL: su instalación se borró
   estado TEXT NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa', 'retirada', 'borrada')),
   version TEXT,                     -- la que se sirve
+  publicada INTEGER,                -- se publicó alguna vez: el nombre ya no se libera
   retirada INTEGER,                 -- cuándo se retiró; el porqué, en `decisiones`
   creada INTEGER NOT NULL
 );

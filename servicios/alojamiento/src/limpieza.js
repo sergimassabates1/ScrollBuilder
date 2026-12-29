@@ -30,7 +30,7 @@ export async function limpiar(env, ahora = Date.now()) {
   await purgar(env, "estado = 'borrador' AND creada < ?", ahora - DIA_MS);
   await purgar(env, "sitio IN (SELECT nombre FROM sitios WHERE estado = 'borrada')");
   // Un nombre que nunca llegó a publicarse vuelve a quedar libre.
-  await correr(env.DB, "DELETE FROM sitios WHERE version IS NULL AND estado = 'activa' AND creada < ? AND NOT EXISTS (SELECT 1 FROM versiones WHERE sitio = sitios.nombre)", ahora - DIA_MS);
+  await correr(env.DB, "DELETE FROM sitios WHERE publicada IS NULL AND estado = 'activa' AND creada < ? AND NOT EXISTS (SELECT 1 FROM versiones WHERE sitio = sitios.nombre)", ahora - DIA_MS);
   await correr(env.DB, "DELETE FROM limites WHERE hasta < ?", ahora);
   await correr(env.DB, "DELETE FROM invitaciones WHERE caduca < ?", ahora);
   await correr(env.DB, "UPDATE sitios SET version = NULL WHERE estado = 'retirada' AND retirada < ?", ahora - RETIRADO_MS);
