@@ -154,6 +154,16 @@ def test_en_un_equipo_lento_el_vivo_no_carga_con_el_contexto(ligero: Any) -> Non
     assert ligero.r.oido[-1][0] == 1.5 * M
 
 
+def test_una_pasada_corta_no_hace_creer_que_el_equipo_es_lento(ligero: Any) -> None:
+    """Medido: 1 s de audio tarda 0,07 s y 7,5 s tardan 0,25 s. Sin contexto, el texto baila más."""
+    ligero._medir(1.0, 0.07)
+    ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 7.5 * M
+    ligero._medir(1.0, 0.3)  # con el equipo saturado, sí
+    ligero.parcial(_audio(8), 6.5, "es")
+    assert ligero.r.oido[-1][0] == 1.5 * M
+
+
 def test_con_ultra_nada_del_dictado_usa_la_gpu_ni_whisper(
     ligero: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

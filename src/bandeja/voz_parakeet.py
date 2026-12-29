@@ -60,7 +60,8 @@ FUERZA_PISTAS = 4.0
 # `PASADA_MAX_S`, se oye sin ellos.
 CONTEXTO_S = 6.0
 CONTEXTO_VENTANA_S = 15.0  # con más que esto por oír (vuelve la conexión), no hace falta
-PASADA_MAX_S = 1.0
+PASADA_MAX_S = 0.4  # la web espera otro tanto entre pasadas: cada décima aquí se nota doble
+PASADA_FIJO_S = 0.04  # lo que cuesta una pasada por corta que sea; el resto crece con el audio
 CADA_S = 0.4  # entre pasadas del texto en vivo: seguidas tendrían el procesador siempre ocupado
 
 
@@ -218,7 +219,8 @@ class OidoLigero(_OidoGPU):
         self._piezas: dict[str, int] = {}
         self._pistas = ""
         self._terminos: list[str] = []
-        self._ritmo = 0.0  # segundos que tarda por cada segundo de audio, en la última pasada
+        # Segundos que tarda por cada segundo de audio, en la última pasada y sin su coste fijo.
+        self._ritmo = 0.0
         self._turno = threading.Lock()  # el vivo y la pasada final comparten el modelo
 
     # --- cargar y soltar ---
@@ -308,15 +310,19 @@ class OidoLigero(_OidoGPU):
             s.accept_waveform(MUESTREO, pcm)
             r.decode_stream(s)
             if len(pcm) >= MUESTREO:
-                self._ritmo = (time.monotonic() - t) * MUESTREO / len(pcm)
+                self._medir(len(pcm) / MUESTREO, time.monotonic() - t)
             return s.result
+
+    def _medir(self, segundos: float, tarda: float) -> None:
+        # Sin descontar lo fijo, una pasada corta parecería lenta y la siguiente iría sin contexto.
+        self._ritmo = max(0.0, tarda - PASADA_FIJO_S) / segundos
 
     def _con_contexto(self, pcm: Any, desde: float) -> float:
         """Desde qué segundo se oye para dar el texto de `desde` en adelante."""
         nuevo = len(pcm) / MUESTREO - desde
         if desde <= 0 or not SEGUNDOS_MIN <= nuevo <= CONTEXTO_VENTANA_S:
             return desde
-        if self._ritmo * (nuevo + CONTEXTO_S) > PASADA_MAX_S:
+        if PASADA_FIJO_S + self._ritmo * (nuevo + CONTEXTO_S) > PASADA_MAX_S:
             return desde
         huecos = pausas(pcm[int(desde * MUESTREO) :], 0.0)
         if len(huecos) == 1 and huecos[0]["ini"] <= 0.01 and huecos[0]["fin"] >= nuevo - 0.01:

@@ -916,8 +916,8 @@
 
   // --- avisos del navegador ---------------------------------------------------
   // Con la bandeja abierta (en otra pestaña o en otra vista), una pregunta nueva sale como
-  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, con un
-  // botón en la Bandeja, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
+  // notificación y el título de la pestaña lleva cuántas hay. El permiso se pide una vez, en el
+  // primer toque dentro de la app, nunca al cargar. Con el móvil bloqueado o la PWA cerrada, el aviso lo da
   // Web Push: el núcleo lo envía y `sw.js` lo enseña. Esto de aquí queda para el título
   // y para los navegadores sin push.
   const NOTIF = typeof window.Notification === "function";
@@ -959,7 +959,7 @@
     for (const it of b.preguntas) { const k = `t:${it.id}|${it.text || ""}`; if (!avisadas.has(k)) { avisadas.add(k); nuevas.push({ it, chat: false }); } }
     if (!avisosListos) { avisosListos = true; return; } // lo que ya estaba al abrir no avisa
     if (S.push) return; // el aviso ya lo manda Web Push, también con la pestaña oculta
-    if (permiso() !== "granted" || (!document.hidden && nodoB.isConnected)) return; // ya la está mirando
+    if (permiso() !== "granted" || avisosApagados() || (!document.hidden && nodoB.isConnected)) return; // ya la está mirando
     nuevas.sort((a, b2) => Number(!!b2.it.conImagen) - Number(!!a.it.conImagen));
     for (const n of nuevas.slice(0, 3)) notificar(n.it, n.chat);
   }
@@ -981,22 +981,47 @@
       });
     } catch (_) { /* Android: sin service worker no hay `new Notification`; queda el título */ }
   }
+  // Los avisos vienen encendidos en cada dispositivo. El navegador exige que la persona acepte su permiso y que se pida
+  // tras un toque suyo: se pide una vez, en el primero que da dentro de la app. Apagarlos en Ajustes se recuerda aquí.
+  const CLAVE_AVISOS = "sb-avisos"; // "no": apagados; "pedido": el permiso ya se pidió solo una vez
+  const recuerdoAvisos = () => { try { return localStorage.getItem(CLAVE_AVISOS) || ""; } catch (_) { return "pedido"; } }; // sin memoria no se insiste
+  const recordarAvisos = (v) => { try { localStorage.setItem(CLAVE_AVISOS, v); } catch (_) { /* sin almacenamiento */ } };
+  const avisosApagados = () => recuerdoAvisos() === "no";
+  async function encenderAvisos() {
+    recordarAvisos("pedido");
+    try { await Notification.requestPermission(); } catch (_) { /* nada */ }
+    if (PUSH && permiso() === "granted" && !avisosApagados()) {
+      try { await suscribirPush(true); } catch (_) { S.push = false; aviso("No se pudieron activar los avisos en este dispositivo"); }
+    }
+    if (escribiendo()) S.alSoltar.add(pintarBandeja); else pintarBandeja();
+    avisosCambio();
+  }
+  async function apagarAvisos() {
+    recordarAvisos("no");
+    S.push = false;
+    avisosCambio();
+    if (!PUSH) return;
+    try {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (!sub) return;
+      await api("/api/push/baja", { metodo: "POST", cuerpo: { endpoint: sub.endpoint } });
+      await sub.unsubscribe();
+    } catch (_) { aviso("No se pudieron apagar los avisos: vuelve a intentarlo"); recordarAvisos("pedido"); S.push = true; avisosCambio(); }
+  }
+  document.addEventListener("click", (ev) => {
+    if (!PUSH || !ev.isTrusted || !S.dentro || !S.pushIniciado || permiso() !== "default" || recuerdoAvisos()) return;
+    if (window.SBBV && SBBV.activa()) return; // en la bienvenida, no: aún no hay nada de lo que avisar
+    if (ev.target.closest && ev.target.closest(".aj-avisos, .b-avisos-caja")) return; // su propio interruptor ya lo pide
+    encenderAvisos();
+  }, true);
   function botonAvisos() {
     if (ES_IOS && !INSTALADA) {
       return h("div", { class: "b-avisos-caja" }, h("span", { class: "hint" }, "Para recibir avisos en este dispositivo: Compartir → Añadir a pantalla de inicio, y abre Scroll Builder desde ahí."));
     }
-    if (!NOTIF || permiso() === "denied" || (permiso() === "granted" && (!PUSH || S.push))) return null;
+    if (!NOTIF || permiso() === "denied" || avisosApagados() || (permiso() === "granted" && (!PUSH || S.push))) return null;
     const titulo = PUSH ? "Recibir avisos en este dispositivo cuando haya algo en el Feed" : "Una notificación cuando llegue una pregunta, aunque estés en otra pestaña";
     const b = h("button", { class: "btn sm b-avisos", type: "button", title: titulo }, PUSH ? "Avisarme en este dispositivo" : "Avisarme en este navegador");
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      try { await Notification.requestPermission(); } catch (_) { /* nada */ }
-      if (PUSH && permiso() === "granted") {
-        try { await suscribirPush(true); } catch (_) { aviso("No se pudieron activar los avisos en este dispositivo"); }
-      }
-      pintarBandeja();
-      window.dispatchEvent(new Event("sb-avisos"));
-    });
+    b.addEventListener("click", () => { b.disabled = true; encenderAvisos(); });
     return h("div", { class: "b-avisos-caja" }, b);
   }
   // Chrome y Edge ofrecen instalar la app con este evento: se guarda para el botón «Instalar la app» de Ajustes.
@@ -1027,15 +1052,26 @@
   }
   // En Ajustes: con Feed, la vista Bandeja no existe. En un iPhone sin instalar no hay `Notification`: ahí sale cómo instalarla.
   if (NOTIF || (ES_IOS && !INSTALADA)) registrarSeccion("ajustes", { id: "avisos", orden: 5, montar(donde) {
+    let ocupado = false;
     const pintar = () => {
-      const activos = PUSH && S.push && permiso() === "granted";
-      const estado = activos ? "Este dispositivo te avisa cuando hay algo en el Feed, también con la app cerrada."
-        : NOTIF && permiso() === "denied" ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
-        : NOTIF ? "Te llega un aviso cuando hay algo en el Feed, también con la app cerrada." : null;
-      const botones = [activos ? botonProbar() : botonAvisos(), botonInstalar()].filter(Boolean);
+      const bloqueados = NOTIF && permiso() === "denied";
+      const activos = NOTIF && permiso() === "granted" && !avisosApagados() && (!PUSH || !!S.push);
+      const explica = bloqueados ? "Los avisos están bloqueados aquí. Ábrelos en los permisos de esta página, en el candado junto a la dirección."
+        : NOTIF && permiso() === "default" && !avisosApagados() ? "Falta tu permiso: enciéndelo y acepta."
+        : NOTIF && S.push === false && !avisosApagados() ? "No se han podido activar aquí. Enciéndelo para probar otra vez."
+        : "Cuando hay algo en el Feed, también con la app cerrada.";
+      const sw = NOTIF && !bloqueados ? h("button", {
+        type: "button", role: "switch", class: "au-sw" + (activos ? " on" : ""), "aria-checked": String(activos), "aria-label": "Avisos en este dispositivo",
+        onclick: async () => {
+          if (ocupado) return;
+          ocupado = true;
+          try { await (activos ? apagarAvisos() : encenderAvisos()); } finally { ocupado = false; }
+        },
+      }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))) : null;
+      const botones = [activos && PUSH ? botonProbar() : null, NOTIF ? null : botonAvisos(), botonInstalar()].filter(Boolean);
       poner(donde, h("section", { class: "aj-bloque aj-avisos", "aria-label": "Avisos" },
         h("header", { class: "aj-cab" }, h("h2", {}, "Avisos")),
-        estado ? h("p", { class: "hint" }, estado) : null,
+        NOTIF ? h("div", { class: "au-opcion" }, h("span", { class: "au-txt" }, h("b", {}, "Avisos en este dispositivo"), h("small", {}, explica)), sw) : null,
         botones.length ? h("div", { class: "aj-avisos-b" }, ...botones) : null));
     };
     pintar();
@@ -1047,7 +1083,8 @@
   // Suscribe este dispositivo y se lo cuenta al núcleo (idempotente: se repite en cada arranque).
   // `probar`: la primera vez, una notificación de prueba para que el usuario vea que llega.
   async function suscribirPush(probar) {
-    const reg = await navigator.serviceWorker.ready;
+    // `ready` no falla nunca: si el service worker no se registró, se quedaría esperando para siempre.
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, mal) => setTimeout(mal, 10000))]);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
       const { clave } = await api("/api/push/clave");
@@ -1055,7 +1092,7 @@
     }
     await api("/api/push/suscribir", { metodo: "POST", cuerpo: sub.toJSON() });
     S.push = true;
-    if (probar) await api("/api/push/probar", { metodo: "POST" });
+    if (probar) await api("/api/push/probar", { metodo: "POST" }).catch(() => null); // ya está suscrito: sin la prueba, siguen encendidos
   }
   // `mazo`: la clave de la tarjeta que abre el aviso en la Bandeja alternativa, o "" si eran varias.
   // `vista`: el id de una vista de extensión (su `alAbrir("aviso")` corre antes de abrirla).
@@ -1082,8 +1119,8 @@
     try {
       await navigator.serviceWorker.register("/sw.js");
       navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.tipo === "abrir") abrirDeAviso(ev.data.sesion, ev.data.tarea, ev.data.mazo, ev.data.vista); });
-      if (permiso() === "granted") await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
-    } catch (_) { /* sin push: queda el aviso con Scroll Builder abierto */ }
+      if (permiso() === "granted" && !avisosApagados()) await suscribirPush(false); // el permiso ya estaba: se vuelve a enlazar sin avisar
+    } catch (_) { if (!S.push) { S.push = false; avisosCambio(); } } // sin push: queda el aviso con Scroll Builder abierto
     const abrir = new URLSearchParams(location.search).get("abrir"); // la PWA estaba cerrada: viene del aviso
     if (abrir) {
       const [tipo, ...resto] = abrir.split(":");
@@ -1281,9 +1318,11 @@
     return { caja: null, pendiente: () => false, guardar: async () => true, it, ...(c || {}) };
   }
 
-  function tarjeta(it) {
+  // `ficha`: dentro de la ficha de la tarea (que ya enseña proyecto, título y pregunta): solo lo
+  // que hace falta para contestar. `alEnviar` avisa de que la respuesta ya salió.
+  function tarjeta(it, { ficha = false, alEnviar } = {}) {
     const clave = claveBorrador(it);
-    const nombre = `op-${it.id}`;
+    const nombre = `${ficha ? "opf" : "op"}-${it.id}`;
     const estado = h("p", { class: "dc-estado", role: "status" });
     const otra = h("textarea", { class: "dc-otra", "data-borrador": "", placeholder: "Escribe o dicta tu respuesta", "aria-label": "Tu respuesta", rows: "3" });
     const voz = dictado(otra, it.session);
@@ -1335,7 +1374,7 @@
     mostrarOtra();
     pintarAdjT();
 
-    const npq = (S.npqs[clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
+    const npq = (S.npqs[ficha ? `ficha|${clave}` : clave] ||= controlPregunta(it)); // el mismo nodo entre repintados: no se pierde lo elegido
     const enviar = h("button", { class: "btn pri", type: "button", onclick: async () => {
       if (voz.activo()) {
         enviar.disabled = true;
@@ -1371,12 +1410,13 @@
         delete S.adjTarjetas[clave];
         const run = (r && r.run && r.run.data) || {};
         S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null };
+        if (alEnviar) alEnviar(!!r); // false: guardada en la cola, sin conexión
         await cargarBandeja();
         repintarTablero();
       } catch (e) {
         enviar.disabled = false;
         estado.className = "dc-estado mal";
-        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => cargarBandeja().catch(() => null), 1500); }
+        if (e.status === 409) { estado.textContent = "La tarea cambió mientras la mirabas. Recargo Scroll Builder; tu respuesta sigue ahí."; setTimeout(() => { cargarBandeja().catch(() => null); if (ficha && window.SBT) SBT.recargar(); }, 1500); }
         else estado.textContent = e.message || "No se pudo enviar.";
       }
     } }, "Enviar");
@@ -1409,6 +1449,11 @@
     const visuales = lista.length ? h("div", { class: "dc-vis" },
       h("p", { class: "dc-vis-cab" }, pista),
       carrusel ? carrusel.el : h("div", { class: "dc-visuales", role: "group", "aria-label": "Lo que Claude te enseña" }, ...miniaturas)) : null;
+    const acciones = [fs, voz.caja, cajaAdj,
+      h("div", { class: "dc-acts" }, enviar, ficha ? null : botonesAplazar(it, false)),
+      npq.caja,
+      estado];
+    if (ficha) return h("article", { class: "dcard dc-ficha" }, visuales, ...acciones);
     return h("article", { class: "dcard", id: `card-${it.id}`, "data-id": it.id, style: `--sc:${colorCss(colorScope(it.scope), "var(--accent)")}` },
       h("div", { class: "dc-meta" }, punto(colorScope(it.scope)), nombreScope(it.scope), " · ",
         h("button", { class: "tlink", type: "button", "data-open": it.id, title: "Abrir la tarea" }, it.id),
@@ -1416,10 +1461,41 @@
       h("h3", { class: `dc-q${(it.text || it.title).length > 180 ? " larga" : ""}` }, it.text || it.title),
       it.text ? h("p", { class: "dc-t" }, it.title) : null,
       visuales,
-      fs, voz.caja, cajaAdj,
-      h("div", { class: "dc-acts" }, enviar, botonesAplazar(it, false)),
-      npq.caja,
-      estado);
+      ...acciones);
+  }
+
+  // La respuesta dentro de la ficha de una tarea. El mismo nodo entre repintados (no se pierde lo
+  // elegido ni lo escrito); `firma` es la pregunta: si cambia, se rehace.
+  const FICHAS = new Map();
+  function preguntaFicha(id, version, pregunta) {
+    const firma = JSON.stringify(pregunta);
+    let f = FICHAS.get(id);
+    if (!f || f.firma !== firma) {
+      f = { firma, version, it: null, enviada: false, caja: h("div", { class: "preg-ficha" }) };
+      FICHAS.set(id, f);
+      cargarFicha(id, f);
+    } else if (f.version !== version) {
+      f.version = version;
+      if (f.enviada) { f.enviada = false; f.it = null; } // cambió y sigue sin respuesta: se vuelve a ofrecer
+      cargarFicha(id, f);
+    }
+    return f.caja;
+  }
+  async function cargarFicha(id, f) {
+    try {
+      const it = await api(`/api/tareas/${encodeURIComponent(id)}/pregunta`);
+      if (f.it) { f.it.version = it.version; return; } // la misma pregunta: solo la versión con la que se envía
+      f.it = it;
+      poner(f.caja, [tarjeta(it, { ficha: true, alEnviar: (llego) => {
+        f.enviada = true;
+        poner(f.caja, [h("p", { class: "infobox", role: "status" }, llego ? /*tr*/"Respuesta enviada." : /*tr*/"Respuesta guardada: se enviará al volver la conexión.")]);
+        if (window.SBT) SBT.recargar();
+      } })]);
+    } catch (e) {
+      if (f.it) return;
+      poner(f.caja, [h("p", { class: "dc-estado mal", role: "alert" }, /*tr*/"No se pudo cargar la pregunta."),
+        h("button", { class: "btn sm", type: "button", onclick: () => cargarFicha(id, f) }, /*tr*/"Reintentar")]);
+    }
   }
 
   // Estilo: contestar una pregunta o validar algo es la acción principal de su
@@ -5744,7 +5820,7 @@
   }
 
   window.SBN = {
-    campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,
