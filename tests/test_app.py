@@ -286,6 +286,21 @@ def test_responder(entorno: Any) -> None:
     assert len(runner.starts) == 1
 
 
+def test_la_pregunta_de_una_tarea_se_lee_aunque_no_este_en_la_bandeja(entorno: Any) -> None:
+    store = entorno[0]
+    c = _cliente(entorno)
+    _login(c)
+    q = {"id": "q1", "to": "yo", "text": "¿A o B?", "options": ["A", "B"]}
+    base = {"scope": "web", "title": "Pago", "status": "blocked-question", "question": q}
+    store.set("tasks", "DEM-9", {**base, "snoozeUntil": "2099-01-01T00:00:00Z"}, None)
+    store.set("tasks", "DEM-10", {**base, "status": "running"}, None)
+    r = c.get("/api/tareas/DEM-9/pregunta")
+    assert r.status_code == 200
+    assert r.json()["options"] == ["A", "B"] and r.json()["version"] == 1
+    assert c.get("/api/tareas/DEM-10/pregunta").status_code == 400
+    assert c.get("/api/tareas/NO-1/pregunta").status_code == 404
+
+
 def test_responder_409_en_conflicto(entorno: Any) -> None:
     c = _cliente(entorno)
     csrf = _login(c)

@@ -524,6 +524,7 @@ def test_argv_lleva_la_regla_de_la_rama(cfg: Config, tmp_path: Path, resume: boo
     assert regla.startswith(mod.REGLA_RAMA)
     assert "git worktree add ../_worktrees/<rama> -b <rama> origin/main" in regla
     assert "carpeta principal" in regla
+    assert mod.REGLA_ENTREGA in regla  # y llevar el cambio hasta el final, como los otros motores
     assert "nunca" in regla.lower()
     assert "segundo plano" in regla  # La espera a las tareas de fondo tiene tope
     assert mod.REGLA_SEGUNDO_PLANO.split("{")[0] in regla

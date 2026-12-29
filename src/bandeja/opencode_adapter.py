@@ -7,6 +7,7 @@ con el siguiente en la misma sesión de OpenCode. Al acabar emite un `result` y 
 
     python -m bandeja.opencode_adapter --session-id SID --cadena a,b --estado DIR --dir CWD
         [--ocultar a,b] [--negar RUTA]... [--temporal DIR] [--carpeta DIR]...
+        [--reglas MOTOR=TEXTO]...
 
 Un modelo `codex/…` de la cadena lo corre `codex_adapter`. La conversación prefiere el motor que le
 contestó (`<estado>/sesiones/<sid>.motor`); si no le queda ninguno libre, sigue con otro, al que se
@@ -304,6 +305,19 @@ def config_locales(cadena: Sequence[str]) -> dict[str, Any]:
     return {"$schema": "https://opencode.ai/config.json", "provider": proveedores}
 
 
+def config_run(
+    carpetas: Sequence[str],
+    estado: Path,
+    negadas: Sequence[str] = (),
+    reglas: Path | None = None,
+) -> dict[str, Any]:
+    """La config de un run: sus permisos y, en `instructions`, el fichero con las reglas de la
+    bandeja. OpenCode lo suma al `CLAUDE.md` del proyecto en cada turno, también en sus subagentes;
+    en el mensaje se perderían al compactar la conversación."""
+    config = config_permisos(carpetas, estado, negadas)
+    return {**config, "instructions": [str(reglas)]} if reglas else config
+
+
 def config_permisos(
     carpetas: Sequence[str], estado: Path, negadas: Sequence[str] = ()
 ) -> dict[str, Any]:
@@ -352,6 +366,7 @@ def entorno(
     cadena: Sequence[str] = (),
     carpetas: Sequence[str] = (),
     negadas: Sequence[str] = (),
+    reglas: Path | None = None,
 ) -> dict[str, str]:
     """El entorno de `opencode` (y de los comandos que lance el modelo).
 
@@ -385,7 +400,7 @@ def entorno(
         XDG_CONFIG_HOME=str(config),
         OPENCODE_DISABLE_AUTOUPDATE="1",
         # Por run, no en el `opencode.json` común: cada uno lleva las suyas.
-        OPENCODE_CONFIG_CONTENT=json.dumps(config_permisos(carpetas, estado, negadas)),
+        OPENCODE_CONFIG_CONTENT=json.dumps(config_run(carpetas, estado, negadas, reglas)),
     )
     if any(opencode.es_local(r) for r in cadena):  # lo de este equipo, nunca por un proxy
         previo_np = env.get("NO_PROXY") or env.get("no_proxy") or ""
@@ -528,6 +543,14 @@ def _guardar(ruta: Path, texto: str) -> None:
     ruta.write_text(texto, encoding="utf-8")
 
 
+def _fichero_reglas(estado: Path, session_id: str, texto: str) -> Path | None:
+    """Las reglas del run en un fichero privado de su conversación, al día en cada mensaje."""
+    if not texto:
+        return None
+    _escribir(estado / "reglas", f"{session_id}.md", texto)
+    return estado / "reglas" / f"{session_id}.md"
+
+
 def _hilo(estado: Path, session_id: str, motor: str) -> Path:
     """El fichero con el id de la sesión de ese motor."""
     return estado / "sesiones" / f"{session_id}.{'codex' if motor == 'codex' else 'txt'}"
@@ -589,6 +612,7 @@ def correr(
     esfuerzo: Mapping[str, str] | None = None,
     carpetas: Sequence[str] = (),
     negadas: Sequence[str] = (),
+    reglas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     agotados = opencode.Agotados(estado / "agotados.json")
@@ -700,6 +724,7 @@ def correr(
                     codex_adapter.argv_codex(
                         codex.binario() or codex.BIN, ref, sesion, negar, propio, solo_lectura,
                         (cwd, *leer), (esfuerzo or {}).get(ref, ""),
+                        (reglas or {}).get("codex", ""),
                     ),
                     cwd, prompt, ref, emitir=emitir_codex, sumar=cuenta.sumar, texto=texto,
                     carpeta=estado / "sesiones", al_hilo=partial(_guardar, fichero),
@@ -707,12 +732,13 @@ def correr(
                 fallido = _fallo_codex(error_codex, ref, cadena) if error_codex else None
             else:
                 assert binario is not None
-                env = env or entorno(claves, estado, ocultar, cadena, carpetas, negadas)
+                suyas = _fichero_reglas(estado, session_id, (reglas or {}).get("opencode", ""))
+                env = env or entorno(claves, estado, ocultar, cadena, carpetas, negadas, suyas)
                 adjunto = adjuntar_si_largo(prompt, estado)
                 env_intento = env
                 if adjunto:  # la carpeta de este mensaje, solo para este intento
-                    permisos = config_permisos([*carpetas, str(adjunto.parent)], estado, negadas)
-                    env_intento = {**env, "OPENCODE_CONFIG_CONTENT": json.dumps(permisos)}
+                    config = config_run([*carpetas, str(adjunto.parent)], estado, negadas, suyas)
+                    env_intento = {**env, "OPENCODE_CONFIG_CONTENT": json.dumps(config)}
                 try:
                     argv = argv_opencode(binario, ref, cwd, sesion, prompt, adjunto,
                                          (esfuerzo or {}).get(ref, ""))  # fmt: skip
@@ -858,6 +884,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     p.add_argument("--solo-lectura", action="store_true", help="conversación sin proyecto")
     p.add_argument("--esfuerzo", action="append", default=[], help="modelo=nivel")
+    p.add_argument("--reglas", action="append", default=[], help="motor=texto")
     a = p.parse_args(argv)
     cadena = [r for r in a.cadena.split(",") if r]
     linea = sys.stdin.readline()
@@ -885,6 +912,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         solo_lectura=a.solo_lectura,
         leer=a.leer, esfuerzo=dict(x.rsplit("=", 1) for x in a.esfuerzo if "=" in x),
         carpetas=a.carpeta, negadas=a.negar_orden,
+        reglas=dict(x.split("=", 1) for x in a.reglas if "=" in x),
     )  # fmt: skip
     emitir(res)
     return 1 if res["is_error"] else 0

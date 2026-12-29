@@ -86,6 +86,7 @@ from bandeja import (
     uso,
     voz_config,
     voz_gpu,
+    voz_prioridad,
     voz_vocabulario,
     voz_ws,
 )
@@ -1012,6 +1013,11 @@ def crear_app(
         if doc is None:
             raise KeyError(request.path_params["id"])
         return JSONResponse(doc)
+
+    @protegido(escribe=False)
+    async def pregunta_de_tarea(request: Request) -> Response:
+        tid = request.path_params["id"]
+        return JSONResponse(bandeja.pregunta_de_tarea(store, tid, ficha_visual))
 
     @protegido(escribe=True)
     async def editar_tarea(request: Request) -> Response:
@@ -2070,6 +2076,7 @@ def crear_app(
         except ValueError:
             return JSONResponse({"error": i18n.t("El audio es demasiado largo.")}, status_code=413)
         try:
+            voz_prioridad.dictando()
             bucle = asyncio.get_running_loop()
             t_pasada = time.monotonic()
             if parte == 0:
@@ -2222,6 +2229,7 @@ def crear_app(
         Route("/api/tareas", tareas),
         Route("/api/tareas/{id}", tarea),
         Route("/api/tareas/{id}", editar_tarea, methods=["PATCH"]),
+        Route("/api/tareas/{id}/pregunta", pregunta_de_tarea),
         Route("/api/tareas/{id}/responder", responder, methods=["POST"]),
         Route("/api/tareas/{id}/tu-decides", tu_decides, methods=["POST"]),
         Route("/api/encargos/{id}/lanzar", lanzar_encargo, methods=["POST"]),

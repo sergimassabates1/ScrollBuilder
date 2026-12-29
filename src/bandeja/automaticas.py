@@ -84,7 +84,7 @@ from bandeja.esperas import esperando_del_store
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.linea import anadir, entrada, iso
 from bandeja.runner import INSTALACION, SIN_SESION, fallo_de_instalacion, llego_a_trabajar
-from bandeja.store import DELETE, Doc, Store, VersionConflict
+from bandeja.store import DELETE, Doc, Store, VersionConflict, Write
 from bandeja.tareas import (
     LANE_VIVO_MAX,
     es_ia,
@@ -250,6 +250,35 @@ def guardar(
     """ValueError si algo no vale; VersionConflict si otro escribió antes. Lo que no llegue de
     `repartir`, `por_hora`, `cortar` y `tope_tarea` (una pantalla abierta antes de actualizar) se
     queda como estaba."""
+    escritura = _escritura(
+        store,
+        proyectos=proyectos,
+        a_la_vez=a_la_vez,
+        limite=limite,
+        if_version=if_version,
+        conocidos=conocidos,
+        repartir=repartir,
+        por_hora=por_hora,
+        cortar=cortar,
+        tope_tarea=tope_tarea,
+    )
+    store.batch([escritura, *_rebaja(store, a_la_vez)])
+
+
+def _escritura(
+    store: Store,
+    *,
+    proyectos: Any,
+    a_la_vez: Any,
+    limite: Any,
+    if_version: int,
+    conocidos: Mapping[str, Any],
+    repartir: Any = None,
+    por_hora: Any = None,
+    cortar: Any = None,
+    tope_tarea: Any = None,
+) -> Write:
+    """`config/automaticas` validado, sin escribirlo todavía."""
     if not isinstance(proyectos, list) or not all(isinstance(x, str) for x in proyectos):
         raise ValueError(i18n.t("proyectos debe ser una lista"))
     if desconocidos := [x for x in proyectos if x not in conocidos]:
@@ -289,19 +318,33 @@ def guardar(
     ):
         if valor := previo if nuevo is None else nuevo:
             datos[clave] = valor
-    store.set(COLECCION, DOC, datos, doc["version"] if doc else None)
-    _bajar_objetivos(store, a_la_vez)
+    version = doc["version"] if doc else None
+    return {
+        "op": "set",
+        "collection": COLECCION,
+        "doc_id": DOC,
+        "data": datos,
+        "if_version": version,
+    }
 
 
-def _bajar_objetivos(store: Store, a_la_vez: int) -> None:
+def _rebaja(store: Store, a_la_vez: int) -> list[Write]:
     """Al bajar cuántas a la vez, el mínimo y la media bajan con ello; con un máximo propio en la
-    franja, manda ese y no se tocan."""
+    franja, manda ese y no se tocan. Devuelve la escritura que haga falta, si alguna."""
     doc = store.get(concurrencia.COLECCION, concurrencia.DOC)
     minimo, media = concurrencia.objetivos(store)
     if doc is None or concurrencia.propios(store).max is not None or media <= a_la_vez:
-        return
+        return []
     cambios = {"min": min(minimo, a_la_vez), "media": a_la_vez}
-    store.update(concurrencia.COLECCION, concurrencia.DOC, cambios, doc["version"])
+    return [
+        {
+            "op": "update",
+            "collection": concurrencia.COLECCION,
+            "doc_id": concurrencia.DOC,
+            "data": cambios,
+            "if_version": doc["version"],
+        }
+    ]
 
 
 # --- los frenos ----------------------------------------------------------------------------------
@@ -1783,6 +1826,25 @@ def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
     lo quita).
     `aLaVez` y `limite` son las opciones de serie de Ajustes: ponerlas quita el `max` o el `techo`
     propios. `ValueError` si algo no vale."""
+    escritura, serie = _ajuste(store, cambios, ahora)
+    if escritura:
+        store.batch([escritura])
+    if serie:
+        a = leer(store)
+        guardar(
+            store,
+            proyectos=list(a.proyectos),
+            a_la_vez=serie.get("aLaVez", a.a_la_vez),
+            limite=serie.get("limite", a.limite),
+            if_version=a.version,
+            conocidos=dict.fromkeys(a.proyectos),
+        )
+
+
+def _ajuste(
+    store: Store, cambios: Mapping[str, Any], ahora: datetime
+) -> tuple[Write | None, dict[str, int]]:
+    """La escritura de `config/concurrencia` que piden `cambios`, y las opciones de serie."""
     pedidos = dict(cambios)
     serie: dict[str, int] = {}
     for campo, propio, validos in (("aLaVez", "max", A_LA_VEZ), ("limite", "techo", LIMITES)):
@@ -1802,17 +1864,9 @@ def ajustar(store: Store, cambios: Mapping[str, Any], ahora: datetime) -> None:
             pedidos["min"], pedidos["media"] = min(minimo, tope), tope
     base = concurrencia.Ajustes(0, 0, a.a_la_vez, None, None, techo=a.limite / 100)
     hay = store.get(concurrencia.COLECCION, concurrencia.DOC) is not None
-    if hay or any(v is not None for v in pedidos.values()):  # sin nada puesto no se crea
-        concurrencia.guardar(store, base, pedidos, ahora, "yo", recursos.leer())
-    if serie:
-        guardar(
-            store,
-            proyectos=list(a.proyectos),
-            a_la_vez=serie.get("aLaVez", a.a_la_vez),
-            limite=serie.get("limite", a.limite),
-            if_version=a.version,
-            conocidos=dict.fromkeys(a.proyectos),
-        )
+    if not hay and all(v is None for v in pedidos.values()):  # sin nada puesto no se crea
+        return None, serie
+    return concurrencia.escritura(store, base, pedidos, ahora, "yo", recursos.leer()), serie
 
 
 def encender(
@@ -1841,9 +1895,8 @@ def encender(
         raise VersionConflict(
             concurrencia.COLECCION, concurrencia.DOC, doc["version"] if doc else 0
         )
-    if maximo is not None:
-        ajustar(store, {"max": maximo}, ahora)  # antes de encender: arrancan ya con este número
-    guardar(
+    numero = None if maximo is None else _ajuste(store, {"max": maximo}, ahora)[0]
+    encendido = _escritura(
         store,
         proyectos=proyectos,
         a_la_vez=a.a_la_vez,
@@ -1851,6 +1904,8 @@ def encender(
         if_version=if_version,
         conocidos=conocidos,
     )
+    # Con número nuevo manda ese; sin él, puede tocar bajar el mínimo y la media. Todo o nada.
+    store.batch([*([numero] if numero else _rebaja(store, a.a_la_vez)), encendido])
 
 
 def _vigilar(store: Store, scope: str) -> None:

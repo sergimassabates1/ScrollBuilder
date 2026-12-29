@@ -21,6 +21,8 @@ Habla MCP (JSON-RPC 2.0, un mensaje por línea) por stdio y ofrece estas herrami
   (`proyecto_nuevo/desde_chat.py`). La hace la bandeja; aquí se pide y se espera.
 - `quitar_proyecto`: quitar un proyecto o recuperarlo (`proyecto_nuevo/quitar_chat.py`). Deja
   siempre una tarjeta con botones, y la bandeja lo hace cuando el usuario pulsa.
+- `feed`, `ensenar` y `crear_tarea`: usar Scroll Builder hablando, en cualquier chat que lleve el
+  usuario (`plataforma_mcp.py`).
 - `imaginar`, solo si una extensión aporta un proveedor de la capacidad `imagen`: genera
   imágenes concepto y las deja como tarjetas, igual que `mostrar` (`imaginar.py`).
 
@@ -42,7 +44,15 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from bandeja import bloqueo_pc, i18n, imaginar, pedir_permiso, preguntas, visuales
+from bandeja import (
+    bloqueo_pc,
+    i18n,
+    imaginar,
+    pedir_permiso,
+    plataforma_mcp,
+    preguntas,
+    visuales,
+)
 from bandeja.extensiones import Nucleo, Proveedor, Registro
 from bandeja.proyecto_nuevo import desde_chat, quitar_chat
 
@@ -172,6 +182,7 @@ def _herramientas() -> list[dict[str, Any]]:
         HERRAMIENTA_BLOQUEO_PC,
         HERRAMIENTA_CREAR_PROYECTO,
         HERRAMIENTA_QUITAR_PROYECTO,
+        *plataforma_mcp.disponibles(),
     ]
     nombres = {h["name"] for h in propias}
     for objeto in _de_extensiones():
@@ -452,6 +463,8 @@ def _llamar(params: Any) -> dict[str, Any]:
         return desde_chat.llamar(params.get("arguments"))
     if nombre == quitar_chat.HERRAMIENTA:
         return quitar_chat.llamar(params.get("arguments"))
+    if nombre in plataforma_mcp.HERRAMIENTAS:
+        return plataforma_mcp.llamar(str(nombre), params.get("arguments"))
     if nombre != preguntas.HERRAMIENTA:
         for objeto in _de_extensiones():
             try:
