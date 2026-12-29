@@ -438,7 +438,9 @@ class Pasos:
         if tid in self._proyectos and not error:
             self._proyecto(paso, ev, texto)
         ensenada = paso.get("name") == plataforma_mcp.NOMBRE_ENSENAR and not error
-        if ensenada and (ficha := plataforma_mcp.ficha_ensenada(texto)):
+        if ensenada and (
+            ficha := plataforma_mcp.ficha_ensenada(salida(bloque.get("content"), INFORME_MAX))
+        ):
             self._poner(paso, ev, "carta", ficha)
         quita = paso.get("name") == quitar_chat.NOMBRE_COMPLETO and not error
         if quita and (tarjeta := quitar_chat.pregunta(texto)):

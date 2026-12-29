@@ -552,6 +552,14 @@ def argv_ligera(
         "--tools",
         ",".join(herramientas),
         *(["--allowedTools", ",".join(libres)] if libres else []),
+        *(
+            [
+                "--settings",
+                json.dumps({"hooks": plataforma_mcp.guarda_web(cfg.data_dir, session_id)}),
+            ]
+            if crea_proyectos and session_id
+            else []
+        ),
         "--system-prompt",
         "\n\n".join(
             x

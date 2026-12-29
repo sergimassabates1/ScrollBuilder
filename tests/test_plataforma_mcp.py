@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from bandeja import mcp_bandeja, plataforma_mcp
+from bandeja import bandeja, mcp_bandeja, plataforma_mcp
 from bandeja.config import Config, ScopeCfg
 from bandeja.extensiones import Nucleo, Registro
 from bandeja.hilo import Pasos
@@ -160,3 +161,54 @@ def test_sin_proyecto_la_tarea_no_empieza_sola_si_se_leyo_algo(
     pedida = nucleo.store.list(desde_chat.COLECCION)[0]["data"]
     assert pedida["estado"] == desde_chat.HECHA and "datos" not in pedida
     assert json.dumps(pedida)
+
+
+@pytest.mark.parametrize("marca", ["launcher", "review"])
+def test_las_automaticas_no_las_tienen_ni_tras_contestarles(nucleo: Nucleo, marca: str) -> None:
+    _chat(nucleo, **{marca: "WEB-1"}, auto=True, scope="web")
+    assert _listadas() == set() and _llamar("crear_tarea", titulo="Otra")[1]
+    assert nucleo.store.get("tasks", "WEB-2") is None
+
+
+def test_feed_cuenta_lo_que_la_voz_no_lee(nucleo: Nucleo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _chat(nucleo)
+    original = bandeja.items
+
+    def items(*args: Any, **kw: Any) -> Any:
+        extra = {"key": "r:WEB-9", "scope": "web", "title": "Landing entregada"}
+        return {**original(*args, **kw), "resultados": [extra]}
+
+    monkeypatch.setattr(bandeja, "items", items)
+    assert "Landing entregada" in _llamar("feed")[0]
+    ficha = plataforma_mcp.ficha_ensenada(_llamar("ensenar", ref="landing")[0])
+    assert ficha and ficha["key"] == "r:WEB-9"
+
+
+def test_una_carta_larga_tambien_sale(nucleo: Nucleo) -> None:
+    _chat(nucleo)
+    doc = nucleo.store.get("tasks", "WEB-1")
+    assert doc
+    q = {**doc["data"]["question"], "text": "¿" + "x" * 600, "options": ["y" * 500] * 4}
+    nucleo.store.update("tasks", "WEB-1", {"question": q}, doc["version"])
+    pasos = Pasos("/tmp", None)
+    pasos.herramienta(
+        {"type": "tool_use", "id": "t1", "name": plataforma_mcp.NOMBRE_ENSENAR, "input": {}}
+    )
+    (ev,) = pasos.resultado({"tool_use_id": "t1", "content": _llamar("ensenar", ref="WEB-1")[0]})
+    assert ev["carta"]["tarea"] == "WEB-1"
+
+
+@pytest.mark.parametrize(("scope", "cerrada"), [("", True), ("web", False)])
+def test_tras_leer_el_feed_el_chat_sin_proyecto_no_navega(
+    nucleo: Nucleo, scope: str, cerrada: bool
+) -> None:
+    _chat(nucleo, scope=scope)
+    argv = argv_ligera(
+        session_id="s1", resume=False, model="sonnet", cfg=nucleo.cfg, crea_proyectos=True
+    )
+    ajustes = json.loads(argv[argv.index("--settings") + 1])
+    (regla,) = ajustes["hooks"]["PreToolUse"]
+    orden = regla["hooks"][0]["command"]
+    assert subprocess.run(orden, shell=True, check=False).returncode == 0
+    _llamar("feed")
+    assert (subprocess.run(orden, shell=True, check=False).returncode == 2) is cerrada

@@ -156,6 +156,8 @@ class Creador:
             elif doc["data"].get("estado") == desde_chat.EN_MARCHA:
                 if doc["data"].get("herramienta") == quitar_chat.HERRAMIENTA:
                     corte = i18n.t("Scroll Builder se reinició a medias: vuelve a pedirlo.")
+                elif doc["data"].get("herramienta") == plataforma_mcp.CREAR_TAREA:
+                    corte = i18n.t("Scroll Builder se reinició a medias. Mira el tablero.")
                 else:
                     corte = i18n.t(
                         "Scroll Builder se reinició a medias. Mira si el proyecto ya está en la "
