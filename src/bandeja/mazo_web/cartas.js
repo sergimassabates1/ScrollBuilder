@@ -152,6 +152,7 @@
         V.feed,
         V.btnFuera,
         propia ? E.feed.aviso : null);
+      if (propia) centrarConLaColumna(V);
       E.vistas.push(V);
       if (caja) caja.append(V.raiz);
       refrescarUndo();
@@ -429,6 +430,19 @@
     // quién (proyecto, hace cuánto), el texto recortado con «Ver más», el medio grande con el título encima, las respuestas y las
     // acciones. Contesta con la misma lógica que la carta abierta (`respuestasDom`, `decidir`, `accionDe`): mismos endpoints, mismo
     // «Deshacer». `F` hace de «juego» sin pantalla propia: guarda las respuestas a medio dar y el aviso de abajo.
+    // En el ordenador, las hojas y el aviso (fijos a la pantalla) se centran con la columna de publicaciones: se mide dónde
+    // está, así da igual lo que ocupen la barra lateral o lo que otra extensión ponga al lado del Feed. Cambia el ancho de la
+    // vista (ventana, barra, relleno de un panel) y se vuelve a medir.
+    function centrarConLaColumna(V) {
+      if (!window.ResizeObserver) return;
+      new ResizeObserver(() => {
+        const r = V.feed.getBoundingClientRect();
+        if (!r.width) return;
+        V.raiz.style.setProperty("--cj-col-izq", `${r.left}px`);
+        V.raiz.style.setProperty("--cj-col-der", `${document.documentElement.clientWidth - r.right}px`);
+      }).observe(V.raiz);
+    }
+
     function nuevoFeed() {
       return {
         scope: "feed", cartas: [], i: 0, sel: new Map(), cerrada: false, ocupada: false, hoja: null, hojaDe: null, vista: null, voz: null, vozHecha: null, pend: null,

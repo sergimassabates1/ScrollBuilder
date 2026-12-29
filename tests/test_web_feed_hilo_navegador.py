@@ -15,6 +15,7 @@ from navegador import (
     servidor,
 )
 
+from bandeja import i18n
 from bandeja.extensiones import Registro
 from bandeja.mazo_ext import extension
 from bandeja.store import Store
@@ -31,10 +32,11 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     nombres = {"marea": "Marea", "olivar": "Olivar", "nido": "Nido"}
     base["proyectos"] = {k: {"repo": str(tmp), "name": n} for k, n in nombres.items()}
     cfg = type(config(tmp)).model_validate(base)
+    ingles = cfg.model_copy(update={"idioma": "en"})
     almacen = Visuales(tmp / "v", [tmp])
     fotos = []
-    for n in (1, 3):
-        png(tmp / f"{n}.png", n)
+    for n, ancho, alto in ((1, 640, 400), (3, 400, 700)):  # la segunda, vertical
+        png(tmp / f"{n}.png", n, ancho, alto)
         meta = almacen.guardar_fichero(
             tmp / f"{n}.png", "Portada", "", de_confianza=True, origen="dibujo"
         )
@@ -76,9 +78,34 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
         pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
         store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
-    registro = Registro([extension(cfg)])
-    with servidor(tmp, store, RunnerFalso(store), registro=registro, cfg=cfg) as url:
-        return guion("feed_hilo_navegador.js", url, carpeta_capturas(tmp))
+    # una decisión con una sola imagen (miniatura) y dos preguntas seguidas de una conversación (grupo)
+    at = (ahora - timedelta(minutes=10)).isoformat(timespec="seconds").replace("+00:00", "Z")
+    cartel = almacen.guardar_fichero(
+        tmp / "1.png", "Cartel", "", de_confianza=True, origen="dibujo"
+    )
+    si_no = [{"label": "Sí"}, {"label": "No"}]
+    for sid, textos, extra in (
+        ("mini", ["¿Pongo este cartel en el escaparate?"], {"visual": cartel["id"]}),
+        ("grupo", ["¿De qué color va el toldo?", "¿Y la puerta?"], {}),
+    ):
+        preguntas_ = [{"question": x, "header": "Tienda", "options": si_no} | extra for x in textos]
+        paso = {"id": f"t-{sid}", "pregunta": preguntas_}
+        store.set("sessions", sid, {"scope": "nido", "title": "", "createdAt": at}, None)
+        store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
+        pendiente = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
+        store.update("sessions", sid, {"preguntaPendiente": pendiente}, 1)
+    res: dict[str, Any] = {"medidas": {}}
+    for idioma, propia in (("es", cfg), ("en", ingles)):  # el idioma sale de la config
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(i18n, "_idioma", idioma)
+            mp.setenv("BANDEJA_IDIOMA", idioma)
+            registro = Registro([extension(propia)])
+            with servidor(tmp, store, RunnerFalso(store), registro=registro, cfg=propia) as url:
+                r = guion("feed_hilo_navegador.js", url, carpeta_capturas(tmp), extra=[idioma])
+        assert r["errores"] == [], idioma
+        res["medidas"] |= r.pop("medidas")
+        res |= r
+    return res
 
 
 def test_dos_decisiones_caben_enteras_en_el_movil_pequeno(res: dict[str, Any]) -> None:
@@ -105,9 +132,39 @@ def test_con_textos_largos_y_cuatro_opciones_nada_se_corta_ni_se_toca_mal(
             assert m["toques"] == [], clave
 
 
-def test_en_el_ordenador_queda_sitio_a_la_derecha(res: dict[str, Any]) -> None:
-    assert res["medidas"]["1280-es-light"]["margenDerecho"] >= 340
+def test_el_caso_en_ingles_sale_en_ingles(res: dict[str, Any]) -> None:
+    """Si el servidor no está en inglés, las medidas «en inglés» son las de español repetidas."""
+    for clave, m in res["medidas"].items():
+        assert ("ago" in m["hace"]) == ("-en-" in clave), (clave, m["hace"])
+
+
+def test_los_botones_de_la_cabecera_reciben_44_px_de_dedo(res: dict[str, Any]) -> None:
+    """Si el post los recorta o algo los tapa, se toca Comentar o «⋯» y no pasa nada."""
+    for donde, botones in res["toques"].items():
+        assert len(botones) >= 1, donde
+        cortos = [b for b in botones if b["alto"] < 44 or b["ancho"] < 44]
+        # las flechas «1/2» del grupo van pegadas a su cuenta: se les pide el alto
+        cortos = [b for b in cortos if not ("cj-gi-b" in b["b"] and b["alto"] >= 44)]
+        assert cortos == [], donde
+
+
+def test_la_columna_va_centrada_y_la_hoja_y_el_aviso_con_ella(res: dict[str, Any]) -> None:
+    """Si algo da por hecho el ancho de lo que hay a los lados, la hoja sale movida y lo tapa."""
+    assert res["medidas"]["1280-es-light"]["descentrado"] <= 1
+    assert max(res["hojaSola"], res["hojaConPanel"], res["avisoConPanel"]) <= 1
+
+
+def test_cada_imagen_mide_lo_que_su_opcion_y_en_el_ordenador_es_grande(
+    res: dict[str, Any],
+) -> None:
+    """Si no coinciden no se sabe cuál es cuál; si es baja, una vertical no se distingue."""
+    for clave, m in res["medidas"].items():
+        assert len(m["parejas"]) == 2, clave
+        assert all(x["desfase"] <= 1 for x in m["parejas"]), (clave, m["parejas"])
+        if clave.startswith("1280"):
+            assert all(x["alto"] >= 200 for x in m["parejas"]), clave
+        assert [x["ajuste"] for x in m["parejas"] if x["vertical"]] == ["contain"], clave
 
 
 def test_se_comenta_se_contesta_y_se_deshace(res: dict[str, Any]) -> None:
-    assert (res["errores"], res["hoja"], res["contestada"], res["deshecha"]) == ([], 1, True, 1)
+    assert (res["hoja"], res["contestada"], res["deshecha"]) == (1, True, 1)
