@@ -5166,7 +5166,7 @@
       // Las tareas que esperan la respuesta las calcula el servidor para la Bandeja; el hilo
       // las reutiliza mientras la pregunta sigue pendiente (una ya contestada no las necesita).
       const viva = S.bandeja ? delChat(S.bandeja).find((p) => p.id === ev.id) : null;
-      const scope = (sesion(sid) || {}).scope || "";
+      const scope = ((sesion(sid) || {}).data || {}).scope || "";
       const c = window.SBP.tarjeta({
         post: { scope, nombre: nombreScope(scope), hace: this.m.createdAt ? hace(this.m.createdAt) : "" }, // en el hilo, el mismo post que en el Feed
         id: ev.id, preguntas: conteoReal(ev.pregunta, viva ? viva.colgadasTotal : 0), colgadas: viva && viva.colgadas, total: viva && viva.colgadasTotal, dias: viva && viva.diasEsperando, objetivos: viva && viva.objetivos,

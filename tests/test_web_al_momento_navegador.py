@@ -134,6 +134,9 @@ def test_contestar_se_ve_al_momento_y_el_logo_no_cambia(tmp_path: Path) -> None:
         assert vista["lado"] == sorted(PROYECTOS.values())
         assert vista["colorFeed"] == vista["colorLado"] == vista["colorProyectos"]
         assert vista["logoFeed"] == vista["logoLado"] == vista["logoProyectos"] == LOGO_NIDO
+    for vista in res["aperturas"][:2]:
+        assert vista["chatNido"] == LOGO_NIDO
+        assert vista["chatOlivar"] == vista["colorFeed"]
     assert len({v["colorFeed"] for v in res["aperturas"]}) == 1
 
 

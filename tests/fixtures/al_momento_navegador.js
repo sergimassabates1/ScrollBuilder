@@ -124,6 +124,16 @@ const DESHACER = 20000; // más que el plazo que se mide: nada de lo que cambie 
     await p.waitForSelector(".pr-bloque");
     vista.colorProyectos = await pinta('.pr-bloque[data-proyecto="olivar"] .pr-sello');
     vista.logoProyectos = await imagen('.pr-bloque[data-proyecto="nido"] img.pr-sello');
+    // Y en la publicación dentro de su conversación.
+    if (i < 2) {
+      for (const [sid, clave] of [["s-nido", "chatNido"], ["s-olivar", "chatOlivar"]]) {
+        await p.evaluate((s) => window.BandejaExt.abrirSesion(s), sid);
+        const av = `.pq-post[aria-label="Pregunta con opciones"] .pq-post-av${sid === "s-nido" ? " img" : ".inicial"}`;
+        await p.waitForSelector(av, { timeout: 5000 }).catch(() => null);
+        vista[clave] = sid === "s-nido" ? await imagen(av) : await p.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const s = getComputedStyle(e); return `${s.backgroundColor} ${s.color}`; }, av);
+        if (i === 0) await p.screenshot({ path: `${OUT}/al-momento-1280-chat-${sid}.png` });
+      }
+    }
     if (i === 3) await p.screenshot({ path: `${OUT}/al-momento-1280-color.png` });
     res.aperturas.push(vista);
     await c.close();

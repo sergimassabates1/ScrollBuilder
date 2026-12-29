@@ -28,7 +28,13 @@ function colores(id) {
 }
 // El logo del proyecto, el mismo que en el Feed (siempre como imagen); sin él, su inicial sobre su color.
 const logo = (p) => (/^\/api\/bienvenida\/logo\//.test(p.logo || "") ? p.logo : BandejaExt.logoScope(p.id));
-const sello = (p) => logo(p) ? h("img", { class: "pr-sello", src: logo(p), alt: "", loading: "lazy" }) : h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+const inicial = (p) => h("span", { class: "pr-sello", style: colores(p.id), "aria-hidden": "true" }, p.nombre.trim().charAt(0).toUpperCase());
+function sello(p) {
+  if (!logo(p)) return inicial(p);
+  const img = h("img", { class: "pr-sello", src: logo(p), alt: "", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(inicial(p))); // roto: la inicial, como en el Feed
+  return img;
+}
 const estadoDe = (p) => (p.estado === "parado" ? h("span", { class: "pr-est parado" }, "Parado") : p.estado === "avanza" ? h("span", { class: "pr-est" }, "Avanza") : null);
 const boton = (clase, texto, alPulsar, mas = {}) => h("button", { class: clase, type: "button", onclick: alPulsar, ...mas }, texto);
 

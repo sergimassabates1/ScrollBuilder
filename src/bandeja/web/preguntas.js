@@ -230,7 +230,7 @@
   function estiloPost(post) {
     const P = PURO();
     if (!P) return "";
-    const k = P.colorProyecto(post.scope);
+    const k = P.colorProyecto(post.scope, window.BandejaExt && BandejaExt.colorScope(post.scope));
     return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`;
   }
   // El texto (por qué) a la vista; lo demás (qué desbloquea, qué pasa si no contestas, el efecto de cada botón), tras «Ver más».
