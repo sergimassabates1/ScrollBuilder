@@ -68,16 +68,18 @@ def test_las_claves_son_las_que_reparte_la_web() -> None:
 def test_cuenta_las_preguntas_que_faltan_y_lo_de_las_extensiones(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tres = {"id": "q", "key": "c:q", "title": "Web", "questions": [{}, {}, {}]}
+    tres = {"id": "q", "key": "c:q", "title": "Web", "questions": [{}, {}, {}], "bloqueoPc": False}
     monkeypatch.setattr(bandeja, "preguntas_chat", lambda *_a, **_k: [{**tres, "scope": "demo"}])
     extra = {
         "resultados": [{"key": "r:1", "title": "Informe"}, {"title": "sin clave"}],
+        "siguientes": [{"key": "sig:1", "nombre": "Tienda"}],
         "parciales": {"q": {"0": "Azul"}},
     }
     registro = Registro([Extension(nombre="x", bandeja=lambda *_a: extra)])
     assert avisos_feed.cartas(store, registro, MANANA) == {
         "c:q": Carta("Web", 2),
         "r:1": Carta("Informe"),
+        "sig:1": Carta("Tienda"),
     }
 
 

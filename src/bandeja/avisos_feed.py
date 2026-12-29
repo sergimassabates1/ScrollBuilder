@@ -29,6 +29,7 @@ CLAVES = (
     "oportunidades",
     "reparto_semanal",
     "objetivos_por_validar",
+    "siguientes",
 )
 
 
@@ -40,7 +41,8 @@ class Carta:
 
 def _titulo(it: dict[str, Any]) -> str:
     redaccion = it.get("redaccion") or {}
-    return str(redaccion.get("titulo") or it.get("titulo") or it.get("title") or "").strip()
+    propio = it.get("titulo") or it.get("title") or it.get("nombre")  # `siguientes`: el proyecto
+    return str(redaccion.get("titulo") or propio or "").strip()
 
 
 def _publicaciones(it: dict[str, Any], hechas: Any) -> int:
