@@ -79,7 +79,7 @@ def _repo(nucleo: Nucleo, sid: str) -> str | None:
     return ci.repo_de(sc.repo, remoto) if sc.repo.is_dir() else None
 
 
-def _por_defecto(nucleo: Nucleo, ids: list[str]) -> str:
+def por_defecto(nucleo: Nucleo, ids: list[str]) -> str:
     """El primero con repositorio de GitHub; sin ninguno, el primero."""
     return next((sid for sid in ids if _repo(nucleo, sid)), ids[0])
 
@@ -143,7 +143,7 @@ def rutas(nucleo: Nucleo) -> list[Route]:
         ids = [p["id"] for p in lista]
         sid = request.query_params.get("proyecto", "")
         if sid not in ids:
-            sid = await asyncio.to_thread(_por_defecto, nucleo, ids)
+            sid = await asyncio.to_thread(por_defecto, nucleo, ids)
         datos = await asyncio.to_thread(leer, sid, request.query_params.get("refrescar") == "1")
         return JSONResponse({"proyectos": lista, "proyecto": sid, **datos})
 
