@@ -839,7 +839,12 @@
     // Con `tasks` también: cancelar una tarea cierra la pregunta de su conversación.
     if (cols.has("sessions") || cols.has("runs") || cols.has("tasks")) cargarSesiones().then(() => { pintarListaSesiones(); pintarAyuda(); }).catch(() => null);
     // Un proyecto creado en otro sitio (otro dispositivo, Claude, una tarea) sale en el selector sin recargar.
-    if (cols.has("scopes")) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); }).catch(() => null);
+    // Y si cambia lo asignado (el reparto o un límite), el orden también.
+    if (cols.has("scopes") || lista.some(([c, id]) => (c === "config" && ["reparto", "automaticas"].includes(id)) || (c === "circulo" && id === "limites"))) {
+      const orden = () => S.scopes.map((s) => s.id).join("|"), antes = orden();
+      // El tablero y el Feed se pintaron con el orden de antes: si es otro, se rehacen.
+      cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return orden() === antes ? null : repintarTablero(); }).catch(() => null);
+    }
     if (window.SBAJ) SBAJ.cambios(lista); // ajustes-modelos.js
     cambiosExt(lista); // las vistas de extensión
     const sid = S.chat.sesion;
@@ -2659,14 +2664,14 @@
     pintarBarra();
   }
 
-  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los de uso más reciente, «Ver más» y «+».
-  const RECIENTES = 3;
-  // Por la última conversación de la persona; uno sin ninguna cuenta desde que se creó, así que el nuevo sale el primero.
-  function proyectosPorUso() {
+  // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
+  const A_LA_VISTA = 3;
+  // A igual asignación (o sin ninguna), por la última conversación de la persona; uno sin ninguna cuenta desde que se creó.
+  function proyectosEnOrden() {
     const ultima = new Map();
     for (const s of misSesiones()) if (s.data.scope && actividadDe(s) > (ultima.get(s.data.scope) || "")) ultima.set(s.data.scope, actividadDe(s));
     const uso = (s) => ultima.get(s.id) || s.creado || "";
-    return [...S.scopes].sort((a, b) => uso(b).localeCompare(uso(a)));
+    return [...S.scopes].sort((a, b) => (b.asignado || 0) - (a.asignado || 0) || uso(b).localeCompare(uso(a)));
   }
   // El proyecto que marca la barra; `null`: aquí no va. No va en lo ligado a una tarea, a un informe o a algo de una
   // extensión (`hablarDe`), ni en el espacio de un plugin.
@@ -2710,10 +2715,10 @@
   }
 
   function barraProyectos(elegido) {
-    const orden = proyectosPorUso();
-    const aLaVista = orden.slice(0, RECIENTES);
+    const orden = proyectosEnOrden();
+    const aLaVista = orden.slice(0, A_LA_VISTA);
     // El elegido siempre se ve: si no está entre ellos, ocupa el sitio del último.
-    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(RECIENTES - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
+    if (!aLaVista.some((s) => s.id === elegido)) aLaVista.splice(A_LA_VISTA - 1, 1, orden.find((s) => s.id === elegido) || { id: elegido, name: nombreScope(elegido) });
     const resto = [...orden, { id: "", name: SIN_PROYECTO }].filter((s) => !aLaVista.some((v) => v.id === s.id));
     const caja = h("div", { class: "c-empresas", role: "group", "aria-label": "Proyecto" });
     caja.dataset.firma = JSON.stringify([!!S.chat.sesion, S.puedeAnadir, elegido, ...[aLaVista, resto].map((l) => l.map((s) => [s.id, s.name, colorScope(s.id)]))]);
@@ -5736,6 +5741,7 @@
     sesionAbierta: () => S.chat.sesion, // valoraciones: de qué proyecto es lo valorado en el chat
     vistasExt, // las vistas de extensión registradas (tablero.js las añade al menú)
     logo: () => S.logo || "", // el logo que da una extensión (`Extension.logo`), si lo hay
+    asignadoDe: (id) => (S.scopes.find((s) => s.id === id) || {}).asignado || 0, // tablero.js: el orden de los proyectos
     esProyecto: (id) => S.scopes.some((s) => s.id === id),
     // Se quitó o se recuperó uno en Ajustes: la barra, el filtro y las listas se ponen al día sin recargar.
     proyectosCambiados: () => cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null),
