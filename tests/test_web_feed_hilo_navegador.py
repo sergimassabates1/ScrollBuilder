@@ -47,7 +47,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     )
     # minutos que llevan: en el Feed, lo más nuevo va arriba
     preguntas = (
-        ("marea", 1, "¿Abro ya las reservas de los cursos de verano?",
+        ("marea", 2, "¿Abro ya las reservas de los cursos de verano?",
          "Todo está listo. Marea espera tu respuesta para seguir.",
          [("Sí, hoy (Recomendada)", "Con 10 % si reservan antes de febrero", None),
           ("Esperar a marzo", "Cuando suelen preguntar", None)]),
