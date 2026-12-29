@@ -125,6 +125,15 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await arrastrar(mini, -1, 10);
   await puesto([3, 2, null]);
   await quieta();
+  // En la línea larga, 16 y 17 quedan a menos de un punto y el máximo tapa al mínimo: tirar hacia abajo baja el mínimo
+  await poner({ min: 16, media: 16, max: 17 });
+  await p.evaluate(() => SBN_CONC.recargar());
+  await p.waitForFunction(() => document.querySelector('[data-asa="min"]').getAttribute("aria-valuenow") === "16" && document.querySelector('[data-asa="max"]').getAttribute("aria-valuenow") === "17");
+  await mini.scrollIntoViewIfNeeded();
+  out.encima = await mini.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).dataset.asa; });
+  await arrastrar(mini, -1, Number(await maxi.getAttribute("aria-valuemax")));
+  await puesto([17, 15, null]);
+  await quieta();
   // Otra pantalla baja el máximo: mover aquí el mínimo no lo vuelve a subir
   await p.route("**/api/concurrencia", (r) => (r.request().method() === "GET" ? r.abort() : r.continue()));
   await poner({ min: 1, media: 1, max: 2 });
