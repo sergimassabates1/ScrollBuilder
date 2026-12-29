@@ -1,8 +1,8 @@
-"""Ensayo de SB-679: cola de publicación en disco. Una pasada corta; quien la repite es systemd.
+"""Ensayo de SB-679: cola de publicación en disco, sin PR; es la única que escribe en `main`. Una pasada corta; quien la repite es systemd.
 
 Fases de una tanda: probar -> instalar -> comprobar -> guardar (main) -> hecha. Cada fase se apunta
 ANTES de hacerla y repetirla no hace daño: si el proceso muere, la pasada siguiente la retoma.
-Uso: cola.py pasada | pedir <rama> <título> [--tarea ID] | estado
+Uso: cola.py pasada | pedir <carpeta> <autor> <título> [--tarea ID] | revisar <sha> <revisor> | estado
 """
 
 # ruff: noqa: E501
@@ -19,7 +19,8 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parent / "mundo"
 ORIGEN, CLON, VERS, ACTUAL = R / "origen.git", R / "clon", R / "versiones", R / "actual"
-PUERTO, UNIDAD, MAX = 18679, "ensayo679-app.service", 10
+ENTRADA = R / "entrada.git"  # los commits pedidos: ni rama ni PR en el origen
+PUERTO, UNIDAD, MAX = 18679, "ensayo679-app.service", 3
 ID = [
     "-c",
     "user.name=cola",
@@ -36,8 +37,8 @@ def bd():
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA synchronous=FULL")
     c.executescript("""
-    CREATE TABLE IF NOT EXISTS cambios(id INTEGER PRIMARY KEY, rama TEXT, sha TEXT, titulo TEXT, tarea TEXT,
-      estado TEXT, motivo TEXT DEFAULT '', solo INT DEFAULT 0, UNIQUE(rama, sha));
+    CREATE TABLE IF NOT EXISTS cambios(id INTEGER PRIMARY KEY, sha TEXT UNIQUE, autor TEXT, titulo TEXT, tarea TEXT, revisado TEXT, revisor TEXT,
+      estado TEXT, motivo TEXT DEFAULT '', solo INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS tandas(id INTEGER PRIMARY KEY, fase TEXT, miembros TEXT, base TEXT, sha TEXT, anterior TEXT);
     CREATE TABLE IF NOT EXISTS pruebas(arbol TEXT PRIMARY KEY, ok INT, detalle TEXT, segundos REAL);
     CREATE TABLE IF NOT EXISTS eventos(at REAL, pid INT, que TEXT);""")
@@ -83,6 +84,7 @@ class Cola:
             git("clone", "-q", str(ORIGEN), str(CLON), cwd=R)
         git("merge", "--abort", ok=True)
         git("fetch", "-q", "--prune", "origin")
+        git("fetch", "-q", str(ENTRADA), "refs/cola/*:refs/cola/*")
 
     def unir(self, base, ids):
         """(sha de la unión, el primero que choca o None)."""
@@ -90,9 +92,11 @@ class Cola:
         git("clean", "-qfdx")
         for i in ids:
             m = self.cambio(i)
-            if not git("merge", "-q", "--no-ff", "-m", f"une {m['rama']}", m["sha"], ok=True):
-                git("merge", "--abort", ok=True)
+            # Un commit por cambio, sin commits de unión: la historia queda en línea.
+            if not git("merge", "-q", "--squash", m["sha"], ok=True):
+                git("reset", "-q", "--merge", ok=True)
                 return None, i
+            git("commit", "-q", "--allow-empty", "-m", m["titulo"])
         return git("rev-parse", "HEAD"), None
 
     def probar(self, sha):
@@ -136,14 +140,8 @@ class Cola:
     def formar(self):
         ids = []
         for m in self.c.execute(
-            "SELECT * FROM cambios WHERE estado='esperando' ORDER BY solo, id"
+            "SELECT * FROM cambios WHERE estado='esperando' AND revisado=sha AND revisor!=autor ORDER BY solo, id"
         ).fetchall():
-            if (
-                git("rev-parse", "-q", "--verify", "origin/" + m["rama"], ok=True)
-                and git("rev-parse", "origin/" + m["rama"]) != m["sha"]
-            ):
-                self.pon([m["id"]], "parado", "ha cambiado después de aprobarse")
-                continue
             if m["solo"] and ids:
                 break
             ids.append(m["id"])
@@ -279,11 +277,19 @@ if __name__ == "__main__":
                 sys.exit(0)
             Cola().pasada()
     elif sys.argv[1] == "pedir":
-        rama, titulo, tarea = sys.argv[2], sys.argv[3], (sys.argv[5] if len(sys.argv) > 5 else None)
-        sha = git("rev-parse", rama, cwd=ORIGEN)
+        carpeta, autor, titulo = sys.argv[2:5]
+        tarea = sys.argv[6] if len(sys.argv) > 6 else None
+        sha = git("rev-parse", "HEAD", cwd=carpeta)
+        # Se copia ya: la carpeta del agente puede desaparecer sin perder el cambio.
+        git("fetch", "-q", carpeta, f"{sha}:refs/cola/{sha}", cwd=ENTRADA)
         bd().execute(
-            "INSERT OR IGNORE INTO cambios(rama, sha, titulo, tarea, estado) VALUES(?,?,?,?,'esperando')",
-            (rama, sha, titulo, tarea),
+            "INSERT OR IGNORE INTO cambios(sha, autor, titulo, tarea, estado) VALUES(?,?,?,?,'esperando')",
+            (sha, autor, titulo, tarea),
+        )
+        print(sha)
+    elif sys.argv[1] == "revisar":
+        bd().execute(
+            "UPDATE cambios SET revisado=sha, revisor=? WHERE sha=?", (sys.argv[3], sys.argv[2])
         )
     else:
         for r in bd().execute("SELECT * FROM cambios"):

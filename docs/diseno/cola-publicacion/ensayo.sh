@@ -8,7 +8,7 @@ trap quitar EXIT; quitar
 if [ -d "$M" ]; then mv "$M" "$M.$(date +%s)"; fi
 mkdir -p "$M/versiones" "$M/w"; W="$M/w"
 g() { git -C "$W" -c user.name=autor -c user.email=autor@example.invalid -c core.hooksPath=/dev/null "$@"; }
-git init -q --bare -b main "$M/origen.git"; git init -q -b main "$W"; g remote add origin "$M/origen.git"
+git init -q --bare -b main "$M/origen.git"; git init -q --bare "$M/entrada.git"; git init -q -b main "$W"; g remote add origin "$M/origen.git"
 cat > "$W/app.py" <<'P'
 import http.server, pathlib
 import tienda, arranque
@@ -32,12 +32,10 @@ class T(unittest.TestCase):
 P
 g add -A; g commit -qm base; g push -q origin main
 B=$(g rev-parse HEAD); mkdir "$M/versiones/$B"; g archive "$B" | tar x -C "$M/versiones/$B"; printf %s "$B" > "$M/versiones/$B/VERSION"; ln -s "$M/versiones/$B" "$M/actual"
-rama() { g checkout -q -b "$1" main; printf '%s\n' "$3" > "$W/$2"; g commit -qam "$1"; g push -q origin "$1"; }
-rama titulo titulo.py 'TEXTO = "Tienda de Ana"'
-rama descuento carrito.py 'def total(x): return sum(x) * 0.9'
-rama buscador buscador.py 'TEXTO = "buscador"'
-rama pie pie.py 'TEXTO = "contacto"'
-rama arranque arranque.py 'raise SystemExit("falta un ajuste")'
+cambio() { # fichero, contenido, título, [tarea]: un commit local, sin rama subida ni PR
+  g checkout -q --detach main; printf '%s\n' "$2" > "$W/$1"; g commit -qam "$3"
+  $PY "$A/cola.py" pedir "$W" autor "$3" ${4:+--tarea "$4"}; }
+revisar() { $PY "$A/cola.py" revisar "$1" "$2"; }
 systemd-run --user --quiet --unit ensayo679-app -p Restart=no $PY -B "$M/actual/app.py"
 q() { $PY - "$M/cola.db" "$1" <<'P'
 import sqlite3, sys
@@ -47,19 +45,22 @@ P
 }
 espera() { for _ in $(seq 400); do [ "$(q "$1")" = "$2" ] && return 0; sleep 0.05; done; echo "NO LLEGÓ: $1"; return 1; }
 matar() { systemctl --user kill -s KILL ensayo679-cola.service && echo "$(date +%T) >>> proceso matado (kill -9) $1"; q "INSERT INTO eventos VALUES(strftime('%s','now'),0,'>>> kill -9 $1') RETURNING 'apuntado'"; }
-$PY "$A/cola.py" pedir titulo "Título nuevo" --tarea EJ-1; $PY "$A/cola.py" pedir descuento "Descuento" --tarea EJ-2
-$PY "$A/cola.py" pedir buscador "Buscador" --tarea EJ-3; $PY "$A/cola.py" pedir pie "Pie de página"
-echo "--- 4 en cola; arranca el servicio"
+revisar "$(cambio titulo.py 'TEXTO = "Tienda de Ana"' "Título nuevo" EJ-1)" revisor
+revisar "$(cambio carrito.py 'def total(x): return sum(x) * 0.9' "Descuento" EJ-2)" revisor
+revisar "$(cambio buscador.py 'TEXTO = "buscador"' "Buscador" EJ-3)" revisor
+revisar "$(cambio pie.py 'TEXTO = "contacto"' "Pie de página")" revisor
+QUINTO=$(cambio arranque.py 'raise SystemExit("falta un ajuste")' "Ajuste nuevo"); revisar "$QUINTO" autor
+echo "--- 4 revisados y uno que se aprobó a sí mismo; arranca el servicio"
 systemd-run --user --quiet --unit ensayo679-cola --on-active=1 --timer-property=OnUnitInactiveSec=1 --timer-property=AccuracySec=100ms $PY -B "$A/cola.py" pasada
 espera "SELECT count(*)>0 FROM eventos WHERE que LIKE 'prueba %'" 1; sleep 0.7; matar "en plena prueba"
 espera "SELECT fase FROM tandas WHERE id=1" comprobar; matar "recién instalado, sin comprobar"
-espera "SELECT count(*) FROM tandas WHERE fase='hecha'" 1
+espera "SELECT count(*) FROM tandas WHERE fase='hecha'" 2; sleep 2
 $PY "$A/cola.py" estado; echo "la app dice: $(curl -s http://127.0.0.1:18679/)"
-echo "--- 5º cambio: pasa las pruebas y no arranca"
-$PY "$A/cola.py" pedir arranque "Ajuste nuevo"
-espera "SELECT count(*) FROM tandas WHERE fase='hecha'" 2
+echo "--- 5º cambio, ya revisado por otro: pasa las pruebas y no arranca"
+revisar "$QUINTO" revisor
+espera "SELECT count(*) FROM tandas WHERE fase='hecha'" 3
 $PY "$A/cola.py" estado; echo "la app dice: $(curl -s http://127.0.0.1:18679/)"
-echo "main: $(git -C "$M/origen.git" log --oneline --merges main | cut -d' ' -f2- | paste -sd, )"; echo "instalado = main: $([ "$(curl -s http://127.0.0.1:18679/version)" = "$(git -C "$M/origen.git" rev-parse main)" ] && echo sí || echo no)"
+echo "main: $(git -C "$M/origen.git" log --oneline main | cut -d' ' -f2- | paste -sd, )"; echo "ramas en el origen: $(git -C "$M/origen.git" branch --format="%(refname:short)" | paste -sd, ) · commits de unión: $(git -C "$M/origen.git" rev-list --merges --count main)"; echo "instalado = main: $([ "$(curl -s http://127.0.0.1:18679/version)" = "$(git -C "$M/origen.git" rev-parse main)" ] && echo sí || echo no)"
 $PY - "$M/cola.db" <<'P'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1]); t0 = None

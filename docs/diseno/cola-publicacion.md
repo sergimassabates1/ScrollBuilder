@@ -46,8 +46,21 @@ Recomendada: **B**, reutilizando de `sb.cola` las reglas (aprobado vigente, uni�
 5. Si `main` ya falla, no se culpa a nadie: se para y se dice.
 6. Solo entra el commit exacto que se aprobó.
 
+## Sin PR: la cola es la única que escribe en `main`
+
+Pedido por quien dirige el proyecto el 29-12 a partir de un [post de poteto](https://x.com/poteto/status/2137749795133354178) (4.654 cambios en 7 días y una vuelta atrás; cifras suyas, en las imágenes).
+
+- El agente deja su commit en la cola; no sube rama ni abre PR. La cola lo copia al momento: su carpeta puede borrarse.
+- **La revisión independiente se queda** (19 de 131 PR volvieron con cambios), pero se guarda en la cola, atada al commit exacto. Nadie aprueba lo suyo.
+- Unir `main` ya no pide otra aprobación: 44 de las 80 reaprobaciones medidas eran solo eso.
+- Tandas de 3 como mucho; un cambio que toque la propia cola o la instalación va solo.
+- Un commit por cambio, sin commits de unión: deshacer uno es deshacer un commit.
+- GitHub recibe `main` como copia. Los PR quedan para quien contribuye desde fuera.
+- Hasta que la cola esté en marcha y encendida, sigue la vía de hoy. Entonces cambian la regla de PR de `CLAUDE.md` y APR-11.
+- Pendiente: el autor y el revisor del ensayo son texto. En la app deben salir de la sesión, no de lo que diga el agente.
+
 ## Ensayo
 
-`cola-publicacion/ensayo.sh` (Linux con systemd de usuario; crea y para sus propias unidades `ensayo679-*`). Cuatro cambios, uno roto y uno sin tarea; `kill -9` en plena prueba y otro recién instalado sin comprobar. Cuatro ensayos, cuatro iguales: el roto apartado con su motivo y los otros tres en producción. Un quinto, que pasa las pruebas y no arranca, vuelve solo a la versión anterior.
+`cola-publicacion/ensayo.sh` (Linux con systemd de usuario; crea y para sus propias unidades `ensayo679-*`). Cuatro cambios revisados, uno roto y uno sin tarea, más un quinto que se aprobó a sí mismo y no entra. `kill -9` en plena prueba y otro recién instalado sin comprobar. Tres ensayos, tres iguales: el roto apartado con su motivo y los otros tres en producción, sin PR, sin ramas en el origen y sin commits de unión. El quinto, ya revisado por otro, pasa las pruebas, no arranca y vuelve solo a la versión anterior. (La primera forma, con ramas y tandas de 10, dio lo mismo cuatro veces.)
 
 **Sin ensayar:** GitHub de verdad (el origen era un repo local), apagar el equipo (se simuló matando el proceso) y dos proyectos a la vez.
