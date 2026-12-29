@@ -117,7 +117,7 @@ from bandeja.voz import (
     Grabaciones,
     TranscriptorLike,
 )
-from bandeja.webpush import Extras, Push
+from bandeja.webpush import Extras, Feed, Push
 
 COOKIE = "bandeja_sesion"  # de serie; cada instalación usa `cfg.cookie`
 COOKIE_CONFIANZA = "bandeja_dispositivo"  # ya se escribió aquí la contraseña (`cuentas.py`)
@@ -408,7 +408,12 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
 Handler = Callable[[Request], Awaitable[Response]]
 
 
-def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = None) -> Push:
+def push_defecto(
+    cfg: Config,
+    data: Path | None = None,
+    extras: Extras | None = None,
+    feed: Feed | None = None,
+) -> Push:
     """Las claves del push, en `Config.push_path` y nunca dentro de un repo ni de los
     datos. `sub` (el contacto VAPID) es el primer nombre público de `hosts`."""
     publico = next(
@@ -424,6 +429,7 @@ def push_defecto(cfg: Config, data: Path | None = None, extras: Extras | None = 
             *([cfg.respaldo_repo] if cfg.respaldo_repo else []),
         ],
         extras=extras,
+        feed=feed,
     )
 
 

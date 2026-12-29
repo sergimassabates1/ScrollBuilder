@@ -43,6 +43,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from bandeja import bandeja, i18n
+from bandeja.avisos_feed import Carta
 from bandeja.bloqueo_pc import NOMBRE as BLOQUEO_PC
 from bandeja.store import Store
 
@@ -58,6 +59,13 @@ CUERPO_MAX = 180
 # El mismo para todos: un aviso nuevo sustituye al anterior en el móvil.
 TAG = "bandeja-mazo"
 RACHA_S = 120  # avisos seguidos (menos de 2 min entre uno y otro) se agrupan en uno
+# «Tienes 3 cosas en el Feed»: lo que no es urgente se junta en un aviso. Se mira cada minuto, sale
+# como mucho cada media hora y solo si hay algo nuevo; de noche espera a las 8 (hora del equipo).
+TAG_FEED = "sb-feed"
+FEED_CADA_S = 60
+FEED_ESPERA_S = 30 * 60
+FEED_DESDE_H, FEED_HASTA_H = 8, 23
+FEED_CLAVES = 40  # las claves viajan en el aviso, que no puede pasar de 4 KB
 EXTRAS_GUARDADOS = 60  # claves de avisos de extensión que se recuerdan (las más recientes)
 CLAVE_MAX = 600
 # Lo que ya no espera al usuario se cierra en su móvil: `tag` del push silencioso que se
@@ -77,6 +85,7 @@ SERVICIOS = (
 
 Enviar = Callable[[str, bytes, dict[str, str]], int]
 Extras = Callable[[Store, datetime], Sequence[tuple[str, dict[str, Any]]]]
+Feed = Callable[[Store, datetime], dict[str, Carta]]
 
 
 _QUE = {"imagen": "Imagen", "video": "Vídeo", "html": "HTML", "pdf": "PDF", "url": "Enlace"}
@@ -264,6 +273,7 @@ class Push:
         prohibidas: Sequence[Path] = (),
         enviar: Enviar | None = None,
         extras: Extras | None = None,
+        feed: Feed | None = None,
     ) -> None:
         real = ruta.expanduser().resolve()
         for p in prohibidas:
@@ -279,6 +289,9 @@ class Push:
         self._intentos: dict[str, int] = {}
         # Avisos de una vez de las extensiones: `(store, ahora)` → `[(clave, aviso)]`.
         self.extras = extras
+        # Todo lo que enseña el Feed (`avisos_feed.cartas`); sin él, ni aviso del Feed ni número.
+        self.feed = feed
+        self._feed_mirado: datetime | None = None
 
     # --- almacén -------------------------------------------------------------------------------
 
@@ -430,7 +443,96 @@ class Push:
         lista, así que si vuelve a esperar, vuelve a avisar."""
         avisados = self._revisar_preguntas(store, ahora)
         avisados.extend(self.revisar_extras(store, ahora))
+        avisados.extend(self.revisar_feed(store, ahora))
         return avisados
+
+    def _con_numero(self, aviso: dict[str, Any], store: Store, ahora: datetime) -> dict[str, Any]:
+        """El aviso con cuántas cosas hay en el Feed (`n`): el número del icono de la app."""
+        if self.feed is None:
+            return aviso
+        try:
+            return {**aviso, "n": sum(c.n for c in self.feed(store, ahora).values())}
+        except Exception:  # sin número, pero el aviso sale
+            log.exception(i18n.t("sondeo de avisos push"))
+            return aviso
+
+    def revisar_feed(self, store: Store, ahora: datetime) -> list[str]:
+        """«Tienes 3 cosas en el Feed»: un aviso para todo lo que llega al Feed sin aviso propio.
+
+        La primera vez solo se anota lo que ya había. Lo que no sale todavía (de noche, o hace poco
+        del último) no se da por visto: entra en el siguiente. Cuando ya no queda ninguna carta de
+        las avisadas, el aviso se cierra en el móvil."""
+        if self.feed is None:
+            return []
+        if self._feed_mirado and 0 <= (ahora - self._feed_mirado).total_seconds() < FEED_CADA_S:
+            return []
+        if not self.n_suscripciones():
+            return []
+        self._feed_mirado = ahora
+        cartas = self.feed(store, ahora)
+        with self._candado:
+            estado = self._leer().get("feed")
+        if not isinstance(estado, dict):
+            self._guardar_feed({"vistas": list(cartas), "avisadas": [], "at": None})
+            return []
+        vistas = [k for k in estado.get("vistas") or [] if k in cartas]
+        avisadas = [str(k) for k in estado.get("avisadas") or []]
+        nuevo = {**estado, "vistas": vistas}
+        if avisadas and not any(k in cartas for k in avisadas):
+            cierre = {"title": "Scroll Builder", "body": "", "tag": TAG_CIERRE, "cierra": avisadas}
+            self.avisar({**cierre, "n": sum(c.n for c in cartas.values())})
+            nuevo["avisadas"] = []  # si no llegó, el siguiente aviso lo sustituye
+        # Lo urgente y los recordatorios ya avisan por su cuenta: no suenan dos veces.
+        propias = {str(a.get("mazo")) for a in avisos_pendientes(store, ahora).values()}
+        propias |= {
+            str(a.get("mazo")) for _, a in (self.extras(store, ahora) if self.extras else [])
+        }
+        nuevo["vistas"] = [*vistas, *(k for k in cartas if k in propias and k not in vistas)]
+        nuevas = [k for k in cartas if k not in nuevo["vistas"]]
+        if not nuevas or not self._toca_feed(estado.get("at"), ahora):
+            self._guardar_feed(nuevo)
+            return []
+        total = sum(c.n for c in cartas.values())
+        titulo = (
+            i18n.t("Tienes 1 cosa en el Feed")
+            if total == 1
+            else i18n.t("Tienes {0} cosas en el Feed").format(total)
+        )
+        cuenta = self.avisar(
+            {
+                "title": titulo,
+                "body": " · ".join(cartas[k].titulo for k in nuevas if cartas[k].titulo),
+                "tag": TAG_FEED,
+                "mazo": nuevas[0] if total == 1 else "",
+                "claves": list(cartas)[:FEED_CLAVES],
+                "n": total,
+            }
+        )
+        if not cuenta["enviados"]:
+            # Sin darlas por vistas: se reintenta pasada la espera, no en cada sondeo.
+            self._guardar_feed({**nuevo, "at": _ahora_iso(ahora)})
+            return []
+        avisadas = list(cartas)[:FEED_CLAVES]
+        self._guardar_feed({"vistas": list(cartas), "avisadas": avisadas, "at": _ahora_iso(ahora)})
+        return [titulo]
+
+    @staticmethod
+    def _toca_feed(ultimo: Any, ahora: datetime) -> bool:
+        if not FEED_DESDE_H <= ahora.astimezone().hour < FEED_HASTA_H:
+            return False
+        try:
+            hace = ahora - datetime.fromisoformat(str(ultimo).replace("Z", "+00:00"))
+        except ValueError:  # aún no salió ninguno
+            return True
+        return not 0 <= hace.total_seconds() < FEED_ESPERA_S
+
+    def _guardar_feed(self, estado: dict[str, Any]) -> None:
+        with self._candado:
+            datos = self._leer()
+            if datos.get("feed") == estado:
+                return
+            datos["feed"] = estado
+            self._escribir(datos)
 
     def revisar_extras(self, store: Store, ahora: datetime) -> list[str]:
         """Los avisos de una vez que dan las extensiones (`Push.extras`, p. ej. el aviso diario de
@@ -446,7 +548,7 @@ class Push:
             return []
         avisados: list[str] = []
         for clave, aviso in pendientes:
-            cuenta = self.avisar(aviso)
+            cuenta = self.avisar(self._con_numero(aviso, store, ahora))
             if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
                 self._intentos[clave] = self._intentos.get(clave, 0) + 1
                 if self._intentos[clave] < INTENTOS_MAX:
@@ -542,7 +644,7 @@ class Push:
         todas = [*claves_previas, *(c for c in claves if c not in claves_previas)]
         if total > 1 and todas:  # el agrupado cubre también la racha anterior (sustituye su aviso)
             aviso = {**aviso, "claves": todas}
-        cuenta = self.avisar(aviso)
+        cuenta = self.avisar(self._con_numero(aviso, store, ahora))
         if cuenta["enviados"] == 0 and cuenta["fallos"] > 0:
             intento = max(self._intentos.get(k, 0) for k in orden) + 1
             if intento < INTENTOS_MAX:
