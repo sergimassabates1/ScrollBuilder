@@ -382,6 +382,7 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && corte.activo()) vigilarCorte(true); });
 
   // `bruto`: un Blob que va tal cual (el audio del dictado), en vez de `cuerpo` en JSON.
+  const conCsrf = async () => { if (!S.csrf && pedirSesion) { await pedirSesion().catch(() => null); return !!S.csrf; } return true; };
   // `form`: un FormData (multipart: el audio de un turno de la llamada); el navegador pone el content-type con su frontera.
   // `seguir`: la petición sigue aunque se cierre la página (lo que una Bandeja alternativa manda al irse con algo sin enviar).
   // `cid`: la acción lleva su identificador (cabecera X-Cid) para que un reenvío no la repita (ver `enviarAccion`).
@@ -389,10 +390,7 @@
   async function apiPlano(path, { metodo = "GET", cuerpo, bruto, form, seguir, limiteMs, cid, alEvento, errorPropio } = {}) {
     // Con la app pintada de la copia (`yoGuardado`), lo que escribe espera a que la sesión de verdad dé su CSRF.
     // Si no llega, es como no tener conexión: la cola lo guarda y lo reintenta.
-    if (metodo !== "GET" && !S.csrf && pedirSesion && !path.startsWith("/login")) {
-      await pedirSesion().catch(() => null);
-      if (!S.csrf) throw new ErrorApi(0, null);
-    }
+    if (metodo !== "GET" && !path.startsWith("/login") && !await conCsrf()) throw new ErrorApi(0, null);
     const opts = { method: metodo, credentials: "same-origin", headers: {} };
     if (seguir) opts.keepalive = true;
     if (metodo !== "GET") {
@@ -1034,7 +1032,9 @@
   }
   const abrirFeed = () => { if (!S.listo || !window.SBT || SBT.vista() !== "cartas") return; cerrarAvisosFeed(); NOVEDADES.abrir(); ponerTitulo(); };
   let ultimaActividad = 0, revisarLuego = 0;
-  // `scroll` no vale: también salta cuando la página se mueve sola.
+  // `scroll` no vale: también salta cuando la página se mueve sola. Sí dice que hay que mirar qué ha quedado en pantalla.
+  let alParar = 0;
+  document.addEventListener("scroll", () => { clearTimeout(alParar); alParar = setTimeout(() => { if (S.listo && window.SBT && SBT.vista() === "cartas") ponerTitulo(); }, 250); }, { capture: true, passive: true });
   for (const ev of ["pointerdown", "pointermove", "touchmove", "keydown", "wheel"]) {
     document.addEventListener(ev, () => {
       if (Date.now() - ultimaActividad < 1000) return;
@@ -3595,6 +3595,7 @@
 
   async function subirAdjunto(fichero, nombre) {
     let r;
+    if (!await conCsrf()) throw new Error("Sin conexión con el PC");
     try {
       r = await fetch(`/api/adjuntos?nombre=${encodeURIComponent(nombre)}`, {
         method: "POST", credentials: "same-origin", body: fichero,

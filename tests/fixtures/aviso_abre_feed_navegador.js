@@ -93,6 +93,16 @@ const mirar = () => {
   await p.evaluate(() => BandejaExt.api("/api/feed/visto", { metodo: "POST", cuerpo: { claves: [] } }).catch(() => null));
   res.trasCorte = await enviado.then(() => true, () => false);
   await quitar(p, "**/api/yo*");
+  // Adjuntar algo antes de que llegue la sesión: espera a tenerla.
+  await p.route("**/api/yo*", async (r) => { await dormir(RED); await r.continue().catch(() => null); });
+  const subido = p.waitForResponse((r) => r.url().includes("/api/adjuntos?"));
+  await p.goto(`${base}/?abrir=mazo:`, { waitUntil: "commit" });
+  await post("Informe").first().waitFor();
+  await p.evaluate(() => SBT.setView("chat"));
+  await p.getByRole("button", { name: "Nueva conversación" }).first().click();
+  await p.locator('.c-componer input[type="file"]').first().setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
+  res.adjunto = await subido.then((r) => r.ok(), () => null);
+  await quitar(p, "**/api/yo*");
   await ctx.clearCookies();
   await p.goto(`${base}/?abrir=mazo:`);
   await p.locator("#form-login").waitFor();
@@ -105,6 +115,19 @@ const mirar = () => {
   await post("Informe").first().waitFor();
   await dormir(1500);
   res.trasEntrar = await p.evaluate(mirar);
+
+  // Con el Feed ya abierto: lo que llega fuera de la pantalla es nuevo hasta que la inercia lo trae, aunque el gesto acabara antes.
+  await p.setViewportSize({ width: ancho, height: 420 });
+  await dormir(10000); // lo que llega nada más abrir se da por visto
+  await nueva();
+  await p.evaluate(() => BandejaExt.cargarBandeja());
+  await post("Nueva 4").waitFor();
+  await p.mouse.move(60, 200);
+  await dormir(1300);
+  res.sinLlegar = await p.title();
+  await post("Nueva 4").evaluate((n) => n.scrollIntoView());
+  await p.waitForFunction(() => !document.title.startsWith("("), null, { timeout: 4000 }).catch(() => null);
+  res.alLlegar = await p.title();
   await b.close();
   console.log(JSON.stringify(res));
 })().catch((e) => { console.log(JSON.stringify(res)); console.error(e); process.exit(1); });

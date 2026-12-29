@@ -285,3 +285,14 @@ def test_un_recordatorio_cuenta_lo_no_visto_y_se_cierra_al_ver_el_feed(
     # Uno que ya tiene delante no suena.
     movil.push.extras = lambda _s, _a: [("rec:1@11", {"title": "Otra vez", "mazo": "rec:1"})]
     assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == []
+
+
+def test_un_aviso_de_algo_que_no_esta_en_el_feed_no_se_cierra_solo(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    cartas["r:vista"] = Carta("Ya vista")
+    movil.push.revisar(store, MANANA)
+    movil.push.extras = lambda _s, _a: [("x@1", {"title": "De un plugin", "mazo": "x:1"})]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=2)) == ["De un plugin"]
+    movil.push.revisar(store, MANANA + timedelta(minutes=4))
+    assert not any(a.get("cierra") for a in movil.avisos)

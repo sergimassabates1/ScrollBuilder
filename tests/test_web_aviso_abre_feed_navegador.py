@@ -46,8 +46,9 @@ def test_tocar_un_aviso(tmp_path: Path, ancho: int) -> None:
         )
 
     assert res["errores"] == [] and res["sinCsrf"] == []
-    assert res["trasCorte"] is True
+    assert res["trasCorte"] is True and res["adjunto"] is True
     assert res["trasEntrar"] is None
+    assert (res["sinLlegar"], res["alLlegar"]) == ("(1) Scroll Builder", "Scroll Builder")
     # Con la app cerrada: el Feed sale antes de que el PC conteste a nada.
     assert res["feedMs"] < res["red"] < res["nuevaMs"]
     senal = {"texto": "Actualizando…", "cuantas": 1, "enLaBarra": True, "caja": False}

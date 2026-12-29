@@ -588,6 +588,10 @@ class Push:
                 avisados.append(str(aviso.get("title", "")))
                 if aviso.get("mazo"):
                     en_feed.append(str(aviso["mazo"]))
+        # Solo las que están en el Feed: a otra, el sondeo le cerraría el aviso al momento.
+        if en_feed:
+            cartas = self.feed(store, ahora) if self.feed else {}
+            en_feed = [k for k in en_feed if k in cartas]
         with self._candado:
             datos = self._leer()
             if en_feed and isinstance(datos.get("feed"), dict):
