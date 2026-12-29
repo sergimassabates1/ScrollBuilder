@@ -32,6 +32,9 @@ For a large change, open an issue first. If a change is visible, attach before/a
 
 ## Pull requests
 
+The maintainer pushes their own changes straight to `main` after testing them locally; everyone else
+goes through a pull request:
+
 - One topic per pull request, from your fork. CI must be green.
 - Workflows from outside contributors wait for a maintainer to approve them before they run.
 - A maintainer reviews every pull request; a new push needs a new review. The `revision` check stays pending
