@@ -1024,6 +1024,11 @@ def crear_app(
             raise KeyError(request.path_params["id"])
         return JSONResponse(doc)
 
+    @protegido(escribe=False)
+    async def pregunta_de_tarea(request: Request) -> Response:
+        tid = request.path_params["id"]
+        return JSONResponse(bandeja.pregunta_de_tarea(store, tid, ficha_visual))
+
     @protegido(escribe=True)
     async def editar_tarea(request: Request) -> Response:
         """El usuario cambia una tarea suya: `{if_version, cambios: {status, due, …}}`."""
@@ -2233,6 +2238,7 @@ def crear_app(
         Route("/api/tareas", tareas),
         Route("/api/tareas/{id}", tarea),
         Route("/api/tareas/{id}", editar_tarea, methods=["PATCH"]),
+        Route("/api/tareas/{id}/pregunta", pregunta_de_tarea),
         Route("/api/tareas/{id}/responder", responder, methods=["POST"]),
         Route("/api/tareas/{id}/tu-decides", tu_decides, methods=["POST"]),
         Route("/api/encargos/{id}/lanzar", lanzar_encargo, methods=["POST"]),
