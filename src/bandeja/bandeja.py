@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
-from bandeja import i18n, piezas, proyectos, recordatorios
+from bandeja import cancelar, i18n, pausas, piezas, proyectos, recordatorios
 from bandeja.adjuntos import IMAGENES, Adjuntos
 from bandeja.automaticas import PREGUNTA as PREGUNTA_DE_TOPE
 from bandeja.bloqueo_pc import es_bloqueo
@@ -28,7 +28,7 @@ from bandeja.esperas import (
     run_de_bandeja,
 )
 from bandeja.linea import anadir, entrada
-from bandeja.store import Doc, Store, VersionConflict
+from bandeja.store import DELETE, Doc, Store, VersionConflict
 from bandeja.tareas import KIND_RECORDATORIO
 
 if TYPE_CHECKING:
@@ -85,6 +85,7 @@ class Item(TypedDict):
     status: str
     calidad: NotRequired[dict[str, Any]]
     visuales: list[dict[str, Any]]  # los de `question.visuales`
+    deTope: bool  # la hizo la app al llegar a un tope (`es_de_tope`)
     colgadas: NotRequired[
         list[dict[str, str]]
     ]  # tareas que esperan esta respuesta (la carta las nombra)
@@ -180,7 +181,14 @@ def _item(doc: Doc, ficha_de: Callable[[str], dict[str, Any] | None] | None = No
         "hasta": str(t["snoozeUntil"]) if t.get("snoozeUntil") else None,
         "status": str(t.get("status") or ""),
         "visuales": visuales_de_pregunta(q, ficha_de),
+        "deTope": es_de_tope(q),
     }
+
+
+def es_de_tope(q: dict[str, Any]) -> bool:
+    """¿La hizo la app al llegar a un tope de las tareas automáticas? Su texto es el mismo en todas
+    las tareas: la tarjeta tiene que llevar de titular el de la tarea."""
+    return str(q.get("id") or "").startswith(PREGUNTA_DE_TOPE)
 
 
 def pregunta_de_tarea(
@@ -1123,7 +1131,7 @@ async def _contestar(
     }
     # La pregunta de un tope de las tareas automáticas: contestarla deja la tarea para el usuario
     # (no hay más intentos sin que la vuelva a dar) y abre una cuenta nueva.
-    de_tope = by == "yo" and str(q.get("id") or "").startswith(PREGUNTA_DE_TOPE)
+    de_tope = by == "yo" and es_de_tope(q)
     if de_tope:
         cambios["owner"] = "yo"
     store.update("tasks", task_id, cambios, if_version)  # VersionConflict: no se lanza nada
@@ -1150,6 +1158,53 @@ async def _contestar(
     return rid
 
 
+async def _cancelar_contestando(
+    store: Store,
+    runner: RunnerLike,
+    task_id: str,
+    *,
+    if_version: int,
+    answer: str,
+    motivo: str,
+    ahora: datetime,
+    adjuntos: list[dict[str, Any]] | None,
+) -> None:
+    """«Cancelar la tarea» en la pregunta de un tope: la cancela la app, como el botón de la ficha.
+    Antes se le pedía a una conversación de Claude y, si no lo hacía, la tarea seguía abierta."""
+    registro = _REGISTRO
+    await cancelar.cancelar(
+        store,
+        runner,
+        task_id,
+        ahora,
+        if_version=if_version,
+        motivo=motivo,
+        parar_scope=pausas.parar_scope_systemd if getattr(runner, "systemd", False) else None,
+        nombre=registro.directo().yo if registro else None,
+        reglas=registro.al_cancelar() if registro else cancelar.REGLAS,
+    )
+    at = _iso(ahora)
+
+    def apuntar(t: dict[str, Any]) -> dict[str, Any]:
+        q = {**(t.get("question") or {}), "answer": answer, "answeredAt": at}
+        if adjuntos:
+            q["adjuntos"] = [Adjuntos.publico(a) for a in adjuntos]
+        return {
+            "question": q,
+            "qlog": [*(t.get("qlog") or []), dict(q)],
+            # Si la reabre, vuelve a la cola a su nombre: ni la pregunta ya contestada ni otro
+            # intento automático sin que la vuelva a dar.
+            "owner": "yo",
+            "cancelada": {**(t.get("cancelada") or {}), "antes": "frontier"},
+            "snoozeUntil": {DELETE: True},  # su siguiente pregunta no nace pospuesta
+        }
+
+    cancelar.escribir(store, task_id, apuntar, at)
+    sid = _sesion_de(store, task_id)
+    if sid and (sesion := store.get("sessions", sid)):  # abre una cuenta nueva de intentos
+        store.update("sessions", sid, {"topeContestado": at}, sesion["version"])
+
+
 async def responder(
     store: Store,
     runner: RunnerLike,
@@ -1164,7 +1219,9 @@ async def responder(
     adjuntos: list[dict[str, Any]] | None = None,
     by: str = "yo",
     resumen: str | None = None,
-) -> str:
+) -> str | None:
+    """Contesta y retoma la conversación de la tarea: devuelve su run. None si no hace falta
+    ninguna, porque la respuesta era cancelarla y ya está cancelada."""
     doc = store.get("tasks", task_id)
     if doc is None:
         raise KeyError(task_id)
@@ -1185,6 +1242,26 @@ async def responder(
         partes.append(i18n.t("(solo adjuntos)"))
     if not partes:
         raise ValueError(i18n.t("hace falta una opción o un texto"))
+    q = doc["data"].get("question") or {}
+    if (
+        by == "yo"
+        and option is not None
+        and es_de_tope(q)
+        and options[option] in i18n.variantes("Cancelar la tarea")
+        and doc["data"].get("status") == "blocked-question"
+        and not q.get("answer")
+    ):
+        await _cancelar_contestando(
+            store,
+            runner,
+            task_id,
+            if_version=if_version,
+            answer=" · ".join(partes),
+            motivo=(texto or "").strip(),
+            ahora=ahora,
+            adjuntos=adjuntos,
+        )
+        return None
     return await _contestar(
         store,
         runner,

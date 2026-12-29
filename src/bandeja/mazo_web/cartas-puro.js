@@ -186,7 +186,8 @@
 
   function cartaTarea(it) {
     const texto = String(it.text || "");
-    const corto = texto && texto.length <= LARGO;
+    // La de un tope dice lo mismo en todas las tareas: de titular va la tarea, o parecen la misma tarjeta que vuelve.
+    const corto = texto && texto.length <= LARGO && !it.deTope;
     const opciones = (it.options || []).map((o, i) => { const p = partirOpcion(o); return { i, label: p.titulo || limpia(o), efecto: p.efecto, rec: i === it.recommended || esRec(o), imagen: null, texto: String(o) }; });
     const cifras = [];
     if (it.due) cifras.push({ k: "Vence", v: fechaCorta(it.due) || String(it.due) });

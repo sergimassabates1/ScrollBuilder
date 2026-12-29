@@ -917,8 +917,9 @@ def crear_app(
             nota=nota_tarea,
             adjuntos=adjuntos,
         )
-        _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
-        return JSONResponse({"run": _run(rid)})
+        if rid is not None:
+            _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
+        return JSONResponse({"run": _run(rid) if rid is not None else None})
 
     @protegido(escribe=True)
     async def lanzar_encargo(request: Request) -> Response:

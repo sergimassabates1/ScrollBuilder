@@ -149,3 +149,24 @@ def test_si_no_se_puede_cerrar_lo_de_segundo_plano_se_dice(tmp_path: Path) -> No
         )
     )
     assert out["sinParar"] == 1
+
+
+def test_cancelar_desde_la_tarjeta_del_feed_no_abre_conversacion(tmp_path: Path) -> None:
+    store, c, _ = _app(tmp_path)
+    h = _entrar(c)
+    q = {
+        "id": "automaticas-trabajo",
+        "to": "yo",
+        "text": "¿Qué hago?",
+        "options": ["Mira qué ha fallado", "La hago yo", "Cancelar la tarea"],
+    }
+    datos = {"title": "Uno", "scope": "web", "status": "blocked-question", "question": q}
+    version = store.set("tasks", "T-1", datos, None)["version"]
+    cuerpo = {"if_version": version, "option": 2}
+    r = c.post("/api/tareas/T-1/responder", json=cuerpo, headers=h)
+    assert r.status_code == 200 and r.json() == {"run": None}
+    tarea = store.get("tasks", "T-1")
+    assert tarea is not None and tarea["data"]["status"] == "cancelled"
+    assert not store.list("sessions") and not store.list("runs")
+    assert not c.get("/api/bandeja").json()["preguntas"]
+    assert c.post("/api/tareas/T-1/responder", json=cuerpo, headers=h).status_code == 409

@@ -1235,10 +1235,10 @@
     for (const [id, e] of Object.entries(S.enviadas)) {
       if (Date.now() - e.at > 15 * 60000) { delete S.enviadas[id]; continue; }
       hijos.push(h("div", { class: "infobox enviada" },
-        h("span", { class: "tt" }, /*tr*/`${e.titulo || id} enviada. `, e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
+        h("span", { class: "tt" }, e.cancelada ? /*tr*/`${e.titulo || id} cancelada` : /*tr*/`${e.titulo || id} enviada. `, e.cancelada ? "" : e.fallo ? `No se pudo lanzar: ${e.fallo}` : "El equipo ya está con ella."),
         e.session ? h("button", { class: "btn sm", type: "button", onclick: () => abrirSesion(e.session) }, "Ver en el chat") : null,
         // El veredicto de una imagen no es una pregunta que escalar: sin control. El mismo nodo, para que un repintado no borre lo escrito.
-        e.sinRegla ? null : (e.npq ||= controlPregunta(e.chat ? { id, chat: e.chat } : { id })).caja,
+        e.sinRegla || e.cancelada ? null : (e.npq ||= controlPregunta(e.chat ? { id, chat: e.chat } : { id })).caja,
         h("button", { class: "btn sm", type: "button", "aria-label": "Quitar aviso", onclick: () => { delete S.enviadas[id]; pintarBandeja(); } }, "×")));
     }
     const avisos = botonAvisos();
@@ -1427,7 +1427,8 @@
         liberarPrevias(adjT); // enviada: las vistas previas locales ya no hacen falta
         delete S.adjTarjetas[clave];
         const run = (r && r.run && r.run.data) || {};
-        S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null };
+        // Contestada sin conversación (`run: null`): la respuesta era cancelarla y ya lo está.
+        S.enviadas[it.id] = { at: Date.now(), session: run.session || null, fallo: run.status === "failed" ? run.error || "error" : null, cancelada: !!r && r.run === null };
         if (alEnviar) alEnviar(!!r); // false: guardada en la cola, sin conexión
         await cargarBandeja();
         repintarTablero();

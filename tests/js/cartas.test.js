@@ -182,6 +182,12 @@ test("un aviso informativo con más preguntas detrás no es una Demostración", 
   assert.equal(C.tipoDe("chat", chat("b", "x", [aviso, pregunta()])), "pregunta");
 });
 
+test("la pregunta de un tope lleva de título la tarea: su texto es el mismo en todas", () => {
+  const c = C.cartaDe("tarea", tarea("T-3", "x", ["Mira qué ha fallado", "Cancelar la tarea"], { text: "Claude ha intentado esta tarea 3 veces.", deTope: true }));
+  assert.equal(c.titulo, "Elegir dominio");
+  assert.equal(c.texto, "Claude ha intentado esta tarea 3 veces.");
+});
+
 test("la fila de cifras se rellena desde la tarea: VENCE, DESBLOQUEA y OBJETIVO", () => {
   const q = chat("p", "proy-a", [pregunta()], { task: "PRA-146", colgadas: [{ id: "A" }, { id: "B" }], colgadasTotal: 2 });
   const tareas = { "PRA-146": { due: "2026-12-04", goal: "g1" } };
