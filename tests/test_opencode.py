@@ -1095,6 +1095,14 @@ def test_un_run_de_opencode_lleva_las_reglas_que_lleva_claude(tmp_path: Path) ->
     assert mod.reglas_otros_motores(None, []) == {}
 
 
+def test_opencode_sin_git_o_sin_remoto_no_recibe_la_regla_de_la_rama(tmp_path: Path) -> None:
+    import bandeja.runner as mod
+
+    assert mod.reglas_otros_motores(tmp_path, [])["opencode"].startswith(mod.REGLA_SIN_GIT)
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    assert mod.reglas_otros_motores(tmp_path, [])["opencode"].startswith(mod.REGLA_SIN_REMOTO)
+
+
 def test_las_reglas_llegan_a_opencode_por_su_config(tmp_path: Path) -> None:
     """De la línea del runner al `instructions` de OpenCode, también con un mensaje enorme."""
     visto = tmp_path / "visto.jsonl"
