@@ -17,7 +17,7 @@ from bandeja.auth import Auth, crear_usuario
 from bandeja.bienvenida import SISTEMA_MARCA, Bienvenida, leer_propuesta
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
-from bandeja.plugins import Plugins
+from bandeja.plugins import ErrorPlugin, Plugins
 from bandeja.store import Store
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(40)
@@ -1003,3 +1003,132 @@ def test_si_la_marca_se_atasca_o_revienta_los_objetivos_salen(
         return str(a["estado"])
 
     assert asyncio.run(con(True)) == "listo" and asyncio.run(con(False)) == "listo"
+
+
+@pytest.mark.parametrize("antes", [True, False], ids=["logo-antes", "logo-despues"])
+def test_el_logo_dibujado_llega_al_plugin(tmp_path: Path, antes: bool) -> None:
+    """La marca se suele aceptar con el logo aún dibujándose: llega igual, antes o después."""
+    repo = _repo(tmp_path / "web", {"styles.css": ":root{--color-primary:#2f6b4f}\n"})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    plugins = Plugins(cfg.data_dir)
+    visto = plugins.mirar_incluido("incluido:lanza-tu-marca")
+    plugins.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+    dibujo = _MARCO.format(_FONDO)
+
+    class Dibuja:
+        def __init__(self) -> None:
+            self.sigue = asyncio.Event()
+
+        async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str:
+            if sistema != logo_dibujado.SISTEMA_LOGO:
+                return json.dumps(PROPUESTA)
+            await self.sigue.wait()
+            return dibujo
+
+    async def recorrido() -> None:
+        modelo = Dibuja()
+        motor = Bienvenida(Store(tmp_path / "t.db"), cfg, modelo)
+        motor.analizar("web")
+        await motor.esperar("web")
+        if antes:
+            modelo.sigue.set()
+            await motor.esperar_logo("web")
+        a = motor.leer("web")
+        assert a is not None
+        await motor.decidir(a["piezas"][0]["id"], "aceptar")
+        modelo.sigue.set()
+        await motor.esperar_logo("web")
+
+    asyncio.run(recorrido())
+    entregas = plugins.datos("lanza-tu-marca")["entregas"]
+    assert len(entregas) == (1 if antes else 2)
+    assert entregas[0]["datos"]["marca"]["logo"] == "web-logo.svg"
+    tipo, ruta = plugins.medio("lanza-tu-marca", "web-logo.svg")
+    assert tipo == "image/svg+xml" and ruta.read_bytes() == logo_dibujado.limpiar(dibujo)
+
+
+@pytest.mark.parametrize(
+    "dentro",
+    [
+        "<script>alert(1)</script>",
+        '<a href="https://example.com">' + _FONDO + "</a>",
+        "<text>hola</text>",
+        '<rect onload="alert(1)" width="9" height="9"/>',
+    ],
+    ids=["script", "enlace", "texto", "evento"],
+)
+def test_el_plugin_solo_admite_el_svg_ya_limpio(tmp_path: Path, dentro: str) -> None:
+    plugins = Plugins(tmp_path / "d")
+    visto = plugins.mirar_incluido("incluido:lanza-tu-marca")
+    plugins.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+    limpio = logo_dibujado.limpiar(_MARCO.format(_FONDO))
+    malo = limpio.replace(b"</svg>", dentro.encode() + b"</svg>")
+    # Ni desde la terminal ni subido desde la pantalla, y tampoco uno válido sin reescribir.
+    for crudo in (malo, _MARCO.format(_FONDO).encode(), b"\xff<svg></svg>"):
+        (tmp_path / "x.svg").write_bytes(crudo)
+        with pytest.raises(ErrorPlugin):
+            plugins.poner_medio("lanza-tu-marca", tmp_path / "x.svg")
+        with pytest.raises(ErrorPlugin):
+            plugins.subir_medio("lanza-tu-marca", "x.svg", crudo)
+    (tmp_path / "x.svg").write_bytes(limpio)
+    assert plugins.poner_medio("lanza-tu-marca", tmp_path / "x.svg") == "x.svg"
+
+
+@pytest.mark.parametrize("raiz", ["", ' fill="#ffffff"'])
+def test_lo_que_limpiar_devuelve_vuelve_a_entrar_igual(raiz: str) -> None:
+    """Si no, el plugin rechazaría un logo que se acaba de dar por bueno."""
+    hondo = "<g><g><g>" + _FONDO + "</g></g></g>"
+    try:
+        limpio = logo_dibujado.limpiar(_MARCO.format(hondo).replace("<svg", f"<svg{raiz}", 1))
+    except ValueError:
+        assert raiz  # con el grupo añadido ya no cabe: se rechaza de entrada
+        return
+    assert logo_dibujado.limpiar(limpio.decode()) == limpio
+
+
+@pytest.mark.parametrize("allí", ["otro-logo", "marca-quitada"])
+def test_el_logo_que_llega_tarde_no_pisa_lo_tocado_en_el_plugin(tmp_path: Path, allí: str) -> None:
+    repo = _repo(tmp_path / "web", {"styles.css": ":root{--color-primary:#2f6b4f}\n"})
+    cfg = Config.model_validate(
+        {"data_dir": str(tmp_path / "d"), "proyectos": {"web": {"repo": str(repo), "name": "W"}}}
+    )
+    plugins = Plugins(cfg.data_dir)
+    visto = plugins.mirar_incluido("incluido:lanza-tu-marca")
+    plugins.instalar("incluido:lanza-tu-marca", None, visto["manifiesto"]["permisos"])
+
+    class Dibuja:
+        def __init__(self) -> None:
+            self.sigue = asyncio.Event()
+
+        async def resumir(self, texto: str, sistema: str, *_: Any, **__: Any) -> str:
+            if sistema != logo_dibujado.SISTEMA_LOGO:
+                return json.dumps(PROPUESTA)
+            await self.sigue.wait()
+            return _MARCO.format(_FONDO)
+
+    async def recorrido() -> None:
+        modelo = Dibuja()
+        motor = Bienvenida(Store(tmp_path / "t.db"), cfg, modelo)
+        motor.analizar("web")
+        await motor.esperar("web")
+        a = motor.leer("web")
+        assert a is not None
+        await motor.decidir(a["piezas"][0]["id"], "aceptar")
+        if allí == "otro-logo":
+            suyo = {"para": "web", "marca": {"logo": "mio.png"}}
+            plugins.entregar("lanza-tu-marca", json.dumps(suyo).encode())
+        else:  # la pantalla ya sumó la entrega y la persona quitó la marca
+            id_, entrada = plugins._utilizable("lanza-tu-marca")
+            vista = plugins.datos("lanza-tu-marca")["entregas"][0]["cuando"]
+            fichero = plugins._fichero_datos(id_, entrada)
+            fichero.parent.mkdir(parents=True, exist_ok=True)
+            fichero.write_text(json.dumps({"visto": vista, "marcas": []}))
+        antes = plugins.datos("lanza-tu-marca")["entregas"]
+        modelo.sigue.set()
+        await motor.esperar_logo("web")
+        assert motor.logo("web") is not None
+        assert plugins.datos("lanza-tu-marca")["entregas"] == antes
+
+    asyncio.run(recorrido())
