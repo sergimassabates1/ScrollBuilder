@@ -62,6 +62,7 @@ TAG = "sb-feed"
 FEED_CADA_S = 60
 FEED_ESPERA_S = 30 * 60
 FEED_DESDE_H, FEED_HASTA_H = 8, 23
+DEL_NUCLEO = ("t:", "c:", "v:")  # las claves de las cartas que no son de extensiones
 FRENO_MAX_S = 5 * 60  # con el servicio caído, lo más que se tarda en volver a probar
 EXTRAS_GUARDADOS = 60  # claves de avisos de extensión que se recuerdan (las más recientes)
 CLAVE_MAX = 600
@@ -432,7 +433,10 @@ class Push:
                 cartas = self.feed(store, ahora)
             except Exception:  # una extensión rota no calla las preguntas del núcleo
                 log.exception(i18n.t("sondeo de avisos push"))
-                cartas = avisos_feed.cartas(store, None, ahora, self.ficha_de)
+                # Las de extensiones ya vistas se dan por presentes: al recuperarse no son nuevas.
+                vistas = (str(k) for k in (estado or {}).get("vistas") or [])
+                cartas = {k: Carta("") for k in vistas if not k.startswith(DEL_NUCLEO)}
+                cartas |= avisos_feed.cartas(store, None, ahora, self.ficha_de)
             self._total = sum(c.n for c in cartas.values())
             self._urgentes = set(al_momento)
             avisados = self._revisar_feed(cartas, al_momento, estado, ahora)
@@ -469,6 +473,8 @@ class Push:
         cambia = self._total < puesto or bool(puesto and dicha and dicha not in cartas)
         baja = cambia and (not self._total or self._de_dia(ahora))
         siguiente = {**estado, "vistas": vistas, "n": puesto}
+        if not (suenan or baja):
+            self._fallos = 0  # nada que mandar: un corte de antes ya no cuenta
         if self._frenado(ahora) or not (suenan or baja):
             self._guardar_feed(siguiente)
             return []
