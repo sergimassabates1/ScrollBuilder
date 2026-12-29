@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
+from bandeja.proyecto_nuevo.iguales import clave
 from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -91,7 +92,8 @@ siempre que se entienda de qué va el proyecto.
   final: cada cosa que quiere lograr es un objetivo aparte, también las que añade con «y». Cortos
   (máximo 90 caracteres), en sus palabras, sin «quiero», con su cifra y su plazo, los números en
   cifras. Lo que ya está hecho no es un objetivo. Si un paso solo sirve para llegar a un resultado
-  que también dice, el objetivo es el resultado.
+  que también dice, el objetivo es el resultado. Si vuelve a decir uno de <ficha> con otras
+  palabras, no es otro: déjalo como estaba. Si dudas de que sea el mismo, son dos.
 - quitar: los objetivos de <ficha>, copiados tal cual, que <contado> dice que ya no quiere o que
   cambia por otro. Si no lo dice, [].
 - colores: tres "#rrggbb" para su marca, propios de lo que hace: el primero con carácter y los
@@ -184,11 +186,16 @@ def _sumar(ahora: list[str], enviados: list[str], lectura: Lectura) -> list[str]
     """Los objetivos de la ficha con lo nuevo. Ninguno se pierde porque el modelo no lo repita:
     solo sale el que la persona dice que ya no quiere (`quitar`), y el que quitó tocando no
     vuelve."""
-    vistos = {t.casefold() for t in enviados}
-    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & vistos
+    fuera = {t.casefold() for t in _titulos(lectura.quitar)} & {t.casefold() for t in enviados}
     quedan = [t for t in ahora if t.casefold() not in fuera]
-    vistos |= {t.casefold() for t in ahora}
-    nuevos = [t for t in lectura.objetivos if t.strip().casefold() not in vistos]
+    vistos = {clave(t) for t in [*enviados, *ahora]}
+    # El que se cambia por otro igual salvo en la forma de escribirlo entra con la nueva.
+    cambiados = {clave(t) for t in fuera}
+    nuevos = [
+        t
+        for t in lectura.objetivos
+        if t.strip().casefold() not in fuera and (clave(t) not in vistos or clave(t) in cambiados)
+    ]
     return _titulos([*quedan, *nuevos])
 
 
@@ -772,4 +779,8 @@ def _colores(d: Mapping[str, Any]) -> list[str]:
 
 def _titulos(valores: list[str]) -> list[str]:
     limpios = (_una_linea(v, objetivos.TITULO_MAX) for v in valores)
-    return list(dict.fromkeys(t for t in limpios if t))
+    unos: dict[str, str] = {}  # el mismo dicho de otra manera, una vez: gana el primero
+    for t in limpios:
+        if t:
+            unos.setdefault(clave(t), t)
+    return list(unos.values())

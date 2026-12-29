@@ -488,3 +488,35 @@ def test_un_objetivo_de_mas_no_se_pierde_en_silencio(casa: Path) -> None:
     assert "la que sobra" in visto["noCaben"]
     assert not set(visto["noCaben"]) & set(visto["ficha"]["objetivos"])
     assert motor.cambiar({"objetivos": tope[:3]})["noCaben"] == []
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [
+        ("llegar a treinta", "Llegar a 30."),
+        ("abrir los sábados", "Abrir los sabados"),
+        ("vender dos mil quinientos cuadernos", "vender 2.500 cuadernos"),
+        ("treinta y cinco socios", "35 socios"),
+    ],
+)
+def test_el_mismo_objetivo_escrito_de_otra_manera_no_se_guarda_dos_veces(
+    casa: Path, antes: str, despues: str
+) -> None:
+    _, motor, _ = _motor(casa, leido(objetivos=[antes]), leido(objetivos=[despues]))
+    _contar(motor, "una cosa")
+    assert _contar(motor, "la repito")["ficha"]["objetivos"] == [antes]
+
+
+def test_dos_objetivos_distintos_no_se_juntan(casa: Path) -> None:
+    primeros = ["llegar a 30", "cumplir un año", "vender entre veinte y treinta"]
+    otros = ["llegar a 40", "cumplir un ano", "vender 50", "vender 1,5", "vender 15"]
+    _, motor, _ = _motor(casa, leido(objetivos=primeros), leido(objetivos=otros))
+    _contar(motor, "una cosa")
+    assert _contar(motor, "y más")["ficha"]["objetivos"] == [*primeros, *otros]
+
+
+def test_el_que_se_cambia_por_el_mismo_escrito_de_otra_manera_no_se_pierde(casa: Path) -> None:
+    vuelta = leido(objetivos=["Llegar a 30"], quitar=["llegar a treinta"])
+    _, motor, _ = _motor(casa, leido(objetivos=["llegar a treinta"]), vuelta)
+    _contar(motor, "una cosa")
+    assert _contar(motor, "ponlo en cifras")["ficha"]["objetivos"] == ["Llegar a 30"]

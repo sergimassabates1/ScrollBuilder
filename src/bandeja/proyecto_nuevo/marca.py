@@ -31,6 +31,7 @@ from bandeja import analisis, bienvenida, i18n, logo_dibujado, objetivos, uso
 from bandeja.config import Config
 from bandeja.extensiones import ErrorHttp
 from bandeja.proyecto_nuevo import web_marca
+from bandeja.proyecto_nuevo.iguales import clave
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.marca")
@@ -496,14 +497,14 @@ class Marca:
         if not isinstance(valores, list):
             return []
         cifras = _cifras(material)
-        vistos = {t.casefold() for t in dichos}
+        vistos = {clave(t) for t in dichos}
         salen: list[str] = []
         for valor in valores:
             if not isinstance(valor, str):
                 continue
             texto = analisis.tachar(" ".join(valor.split()))[: objetivos.TITULO_MAX].rstrip(".")
-            if texto and texto.casefold() not in vistos and _cifras(texto) <= cifras:
-                vistos.add(texto.casefold())
+            if texto and clave(texto) not in vistos and _cifras(texto) <= cifras:
+                vistos.add(clave(texto))
                 salen.append(texto)
         return salen[:PROPUESTOS_MAX]
 
