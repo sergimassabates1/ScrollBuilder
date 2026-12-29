@@ -520,7 +520,7 @@
       V.ideas ? /*tr*/"Ocultar las ideas" : ideas.length === 1 ? /*tr*/"Ver 1 idea de objetivos" : /*tr*/`Ver ${ideas.length} ideas de objetivos`,
       !V.ideas && anadidas ? h("small", {}, /*tr*/` · Añadidas: ${anadidas}`) : null));
     return h("ul", { class: "pn-objetivos", "aria-label": "Objetivos" },
-      ...dichos.map((o, i) => fila([h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
+      ...dichos.map((o, i) => fila([h("small", {}, "Este mes"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)],
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`, "")),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? h("li", {}, masObjetivos()) : null,
       ideas.length ? linea() : null,
@@ -615,7 +615,7 @@
       preguntado === /*id*/"tipo" ? null : pildora(/*id*/"tipo", { empresa: "Empresa", personal: "Personal" }, { empresa: /*id*/"personal", personal: /*id*/"empresa" }),
       preguntado === /*id*/"origen" ? null : pildora(/*id*/"origen", { cero: "De cero", empezado: "Ya empezado" }, { cero: /*id*/"empezado", empezado: /*id*/"cero" }),
       ...(V.todos ? f.objetivos : f.objetivos.slice(0, OBJETIVOS_A_LA_VISTA)).map((o, i) => quitable(
-        h("span", { class: "pn-p-objetivo" }, h("small", {}, "Objetivo"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
+        h("span", { class: "pn-p-objetivo" }, h("small", {}, "Este mes"), editable(/*id*/"objetivos", o, "pn-p-texto", "Objetivo", i)),
         /*tr*/`Quitar el objetivo «${o}»`, () => cambiar({ objetivos: f.objetivos.filter((_, j) => j !== i) }), `quitar-${i}`)),
       f.objetivos.length > OBJETIVOS_A_LA_VISTA ? masObjetivos() : null,
       f.unidoA ? quitable(h("span", { class: "pn-p-texto" }, /*tr*/`Unido a ${f.unidoA.name}`), "Quitar la unión", () => cambiar({ unidoA: null }), "unido") : unir());
@@ -761,7 +761,7 @@
   // `para`: «carpeta» (la del proyecto ya empezado) o «madre» (dónde se crea uno de cero).
   function abrirHoja(para) {
     const panel = h("div", { class: "pn-hoja" });
-    V.hoja = { para, panel, lista: null, error: "", ruta: "" };
+    V.hoja = { para, panel, lista: null, error: "", ruta: "", escribir: false };
     V.centro.hidden = true;
     V.nodo.append(panel);
     mirar(para === /*id*/"madre" ? V.b.madre : null);
@@ -782,12 +782,20 @@
     try {
       const r = await api("/api/bienvenida/carpetas", { metodo: "POST", cuerpo: ruta ? { ruta } : {}, limiteMs: ESPERA_MS });
       if (!V || V.hoja !== mia) return;
-      Object.assign(mia, { lista: r, error: "", ruta: "" });
+      Object.assign(mia, { lista: r, error: "", ruta: "", escribir: false });
     } catch (e) {
       if (!V || V.hoja !== mia) return;
       mia.error = motivoDe(e);
     }
     pintarHoja(true);
+  }
+
+  // Escribir la ruta, plegado como en la bienvenida.
+  function escribirRuta(s, escrita) {
+    const d = h("details", { class: "bv-otra", open: s.escribir }, h("summary", { "data-f": /*id*/"escribir" }, "Escribir dónde está"),
+      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta carpeta")));
+    d.addEventListener("toggle", () => { s.escribir = d.open; });
+    return d;
   }
 
   async function usar(ruta) {
@@ -810,7 +818,7 @@
           h("span", { class: "bv-p-nombre" }, h("b", {}, x.nombre), x.scope ? h("small", {}, "Ya es un proyecto") : null)),
         x.dentro && sirve ? h("button", { class: "pn-enlace", type: "button", "aria-label": /*tr*/`Ver dentro de ${x.nombre}`, onclick: () => mirar(x.ruta) }, "Ver dentro ›") : null);
     };
-    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Ruta de la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    const escrita = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
     escrita.value = s.ruta;
     escrita.addEventListener("input", () => { s.ruta = escrita.value; });
     poner(s.panel,
@@ -823,7 +831,7 @@
       s.error ? h("p", { class: "pn-error", role: "alert" }, s.error) : null,
       !c ? (s.error ? h("button", { class: "btn", type: "button", onclick: () => mirar(null) }, "Reintentar") : giro("Mirando tus carpetas…"))
         : c.carpetas.length ? h("ul", { class: "bv-filas pn-carpetas" }, ...c.carpetas.map(fila)) : h("p", { class: "pn-nota" }, "Aquí no hay más carpetas."),
-      h("form", { class: "pn-escrita", onsubmit: (ev) => { ev.preventDefault(); if (s.ruta.trim()) usar(s.ruta.trim()); } }, escrita, h("button", { class: "btn", type: "submit" }, "Usar esta ruta")),
+      escribirRuta(s, escrita),
       c && (madre || (c.arriba !== null && c.elegible && !c.scope))
         ? h("button", { class: "btn pri pn-crear", type: "button", "data-f": /*id*/"usar-esta", onclick: () => usar(c.ruta) }, /*tr*/`Usar ${c.corta}`) : null);
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }

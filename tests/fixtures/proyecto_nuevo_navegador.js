@@ -252,6 +252,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
   await enviar(es ? "vender veinte bicis al mes y tener web" : "sell twenty bikes a month and have a website");
   await p.waitForSelector(".pn-mas");
+  out.plazo = await p.locator(".pn-p-objetivo small").first().innerText();
   await boton(".pn-siguiente", es ? "empresa" : "business").waitFor();
   out.pregunta2 = await p.locator(".pn-siguiente").innerText();
   out.cabe2b = await cabe(".pn-crear");
@@ -329,8 +330,12 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.cabeElegir = await cabe(".pn-crear");
   await p.click(".pn-elegir");
   await p.waitForSelector(".pn-carpetas");
-  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  // La ruta, plegada tras su botón: a la vista no hay nada técnico.
+  out.plegada = !(await p.locator(".pn-escrita").isVisible());
   await foto("2d-carpetas");
+  await p.click('[data-f="escribir"]');
+  out.cabeHoja = await p.locator(".pn-escrita button").evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight);
+  await foto("2d-escribir");
   await p.click(`.pn-carpetas button[aria-label="${es ? "Ver dentro de" : "Look inside"} proyectos"]`);
   await boton(".pn-carpetas .bv-proyecto", "mi-tienda").click();
   await p.waitForSelector(".pn-hoja", { state: "detached" });

@@ -117,8 +117,10 @@ def test_de_la_pregunta_al_proyecto(
         "cabe2e",
         "sinLogo",
         "cabe4",
+        "plegada",
     ):
         assert res[clave], clave
+    assert res["plazo"] == ("Este mes" if es else "This month")
     assert res["sinRed"][1] == "Taller Norte" and res["sinRed"][0]
     assert res["boton2"] == ("Crear logo y marca" if es else "Create logo and brand")
     assert res["boton4"] == ("Crear proyecto" if es else "Create project")
