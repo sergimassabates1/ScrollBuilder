@@ -5,6 +5,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Los avisos cuentan solo lo que no has visto.** El aviso del móvil, el número del icono y el «(3)» de la pestaña dicen cuántas publicaciones nuevas hay. Lo que ya viste y no puedes resolver ahora sigue en el Feed, pero no vuelve a contar ni a sonar. Vale para todos tus dispositivos. La barra de la app sigue diciendo cuántas quedan por contestar.
+- **Al abrir el Feed, sus avisos se borran solos:** los de ese dispositivo al momento y los de los demás en unos segundos.
+- **Al tocar un aviso, el Feed sale al instante** con lo último que había, sin esperar al PC. Mientras llega lo nuevo, «Actualizando…» sale en la barra de arriba, pequeño y sin recuadro; antes tapaba el centro de la pantalla.
 - **Con OpenCode y Codex también valen tus preferencias y la forma de entregar de cada proyecto.** Antes solo le llegaban a Claude: otro modelo cambiaba el código en la carpeta principal y se paraba ahí. Ahora OpenCode trabaja en su rama y sigue los pasos que diga tu proyecto hasta el final; si no puede, lo primero que te dice es qué falta. Codex no puede subir código (no tiene red ni git) y ahora lo avisa. **Al actualizar:** lo que Scroll Builder ha aprendido de ti se envía también al modelo que elijas en cada conversación.
 - **«Encender» de las tareas automáticas ya no parece bloqueado.** En «En directo», con todo apagado, salía un botón atenuado que no hacía nada hasta marcar un proyecto. Ahora no sale: una línea te pide tocar el interruptor de un proyecto, y al tocarlo aparece «Encender».
 - **Guardar las tareas automáticas desde «En directo» aguanta mejor los fallos.** Se guarda todo o nada; si se corta la red y otra pantalla había cambiado algo, te avisa y vuelves a elegir; y con el PC colgado el aviso sale en unos 25 segundos, no en 40.

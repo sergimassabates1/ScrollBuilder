@@ -1,4 +1,4 @@
-"""Lo que hay en el Feed, para el aviso «Tienes 3 cosas en el Feed» y el número del icono.
+"""Lo que hay en el Feed, para el aviso «Tienes 3 cosas nuevas en el Feed» y el número del icono.
 
 `webpush.avisos_pendientes` avisa al momento de las preguntas urgentes. El resto de lo que sale en
 el Feed (resultados, objetivos, el Rumbo, lo que puede esperar) no avisaba nunca: aquí se cuenta

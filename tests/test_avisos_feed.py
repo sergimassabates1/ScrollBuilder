@@ -1,4 +1,4 @@
-"""«Tienes 3 cosas en el Feed»: lo que cuenta, cuándo suena en el móvil y cuándo se calla."""
+"""«Tienes 3 cosas nuevas en el Feed»: lo que cuenta, cuándo suena en el móvil y cuándo se calla."""
 
 import json
 import re
@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import avisos_feed, bandeja, webpush
+from bandeja import avisos_feed, bandeja, feed_visto, webpush
 from bandeja.avisos_feed import Carta
 from bandeja.extensiones import Extension, Registro
 from bandeja.store import Store
@@ -116,7 +116,7 @@ def test_avisa_de_lo_nuevo_una_vez_y_con_el_numero(
     assert movil.push.revisar(store, MANANA) == []  # lo de antes de activar no suena
     cartas["r:1"] = Carta("Informe de ventas", 2)
     un_minuto = MANANA + timedelta(minutes=1)
-    assert movil.push.revisar(store, un_minuto) == ["Tienes 3 cosas en el Feed"]
+    assert movil.push.revisar(store, un_minuto) == ["Tienes 3 cosas nuevas en el Feed"]
     (aviso,) = movil.avisos
     assert (aviso["body"], aviso["n"], aviso["mazo"]) == ("Informe de ventas", 3, "")
     assert movil.push.revisar(store, MANANA + timedelta(hours=2)) == []  # nada nuevo
@@ -127,12 +127,14 @@ def test_lo_seguido_espera_media_hora_y_no_se_pierde(
 ) -> None:
     movil.push.revisar(store, MANANA)
     cartas["r:1"] = Carta("Uno")
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == [
+        "Tienes 1 cosa nueva en el Feed"
+    ]
     assert movil.avisos[-1]["mazo"] == "r:1"  # con una sola, abre esa carta
     cartas["r:2"] = Carta("Dos")
     assert movil.push.revisar(store, MANANA + timedelta(minutes=10)) == []
     assert movil.push.revisar(store, MANANA + timedelta(minutes=32)) == [
-        "Tienes 2 cosas en el Feed"
+        "Tienes 2 cosas nuevas en el Feed"
     ]
     assert movil.avisos[-1]["body"] == "Dos"
 
@@ -144,7 +146,7 @@ def test_de_noche_calla_y_avisa_por_la_manana(
     cartas["r:1"] = Carta("Uno")
     noche = MANANA.replace(hour=3) + timedelta(days=1)
     assert movil.push.revisar(store, noche) == []
-    assert movil.push.revisar(store, noche.replace(hour=8)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, noche.replace(hour=8)) == ["Tienes 1 cosa nueva en el Feed"]
 
 
 def test_al_vaciar_el_feed_se_quita_el_aviso(
@@ -204,5 +206,44 @@ def test_si_el_envio_falla_lo_reintenta_mas_tarde(
     assert movil.push.revisar(store, MANANA + timedelta(minutes=1)) == []
     movil.codigo = 201
     assert movil.push.revisar(store, MANANA + timedelta(minutes=5)) == []  # sin insistir
-    assert movil.push.revisar(store, MANANA + timedelta(minutes=40)) == ["Tienes 1 cosa en el Feed"]
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=40)) == [
+        "Tienes 1 cosa nueva en el Feed"
+    ]
     assert json.loads(movil.push.ruta.read_text("utf-8"))["feed"]["vistas"] == ["r:1"]
+
+
+def test_solo_cuenta_y_avisa_lo_que_no_ha_visto(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    """Una acción en el PC que ya vio no puede seguir contando cada vez que llega otra cosa."""
+    movil.push.revisar(store, MANANA)
+    cartas["c:pc"] = Carta("Acción en tu PC")
+    movil.push.revisar(store, MANANA + timedelta(minutes=1))
+    assert movil.avisos[-1]["n"] == 1
+    feed_visto.apuntar(store, ["c:pc"], cartas)
+    movil.push.feed_mirado()
+    # Al verla, su aviso se cierra en todos los dispositivos y el icono se queda sin número.
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=1, seconds=10)) == []
+    assert (movil.avisos[-1]["cierra"], movil.avisos[-1]["n"]) == (["c:pc"], 0)
+    cartas.update({f"r:{i}": Carta(f"Informe {i}") for i in range(3)})
+    tarde = MANANA + timedelta(minutes=40)
+    assert movil.push.revisar(store, tarde) == ["Tienes 3 cosas nuevas en el Feed"]
+    assert movil.avisos[-1]["n"] == 3
+    assert "c:pc" not in movil.avisos[-1]["claves"]
+
+
+def test_lo_que_llega_estando_en_el_feed_no_suena(
+    movil: Movil, store: Store, cartas: dict[str, Carta]
+) -> None:
+    movil.push.revisar(store, MANANA)
+    cartas["r:1"] = Carta("Informe")
+    feed_visto.apuntar(store, ["r:1"], cartas)
+    assert movil.push.revisar(store, MANANA + timedelta(minutes=2)) == []
+    assert movil.avisos == []
+
+
+def test_lo_que_se_va_del_feed_y_vuelve_es_nuevo_otra_vez(store: Store) -> None:
+    """Lo apartado con «Más tarde» vuelve con la misma clave: si siguiera visto, no avisaría."""
+    assert feed_visto.apuntar(store, ["a", "b", "ajena"], {"a", "b"}) == ["a", "b"]
+    assert feed_visto.apuntar(store, [], {"a"}) == ["a"]
+    assert feed_visto.leer(store) == ["a"]

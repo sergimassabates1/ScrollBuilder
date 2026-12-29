@@ -8,7 +8,7 @@
   const VERSION = 1; // sube si cambia la forma de lo guardado: una copia de otra versión se ignora
   const VIDA_MS = 3 * 24 * 3600 * 1000; // pasados 3 días la copia ya no es «la última bandeja»: se espera a la real
   // Qué lecturas de la API se guardan y se pintan al abrir. Solo GET sin parámetros: lo que se lee entero al arrancar.
-  const RUTAS = new Set(["/api/datos", "/api/bandeja", "/api/scopes", "/api/sesiones"]);
+  const RUTAS = new Set(["/api/datos", "/api/bandeja", "/api/scopes", "/api/sesiones", "/api/mazo/piezas"]);
   const guardable = (ruta) => RUTAS.has(ruta);
 
   // El almacén de IndexedDB (un objeto por ruta) y uno de memoria para las pruebas y para un navegador sin IndexedDB.

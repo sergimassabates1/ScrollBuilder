@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from starlette.testclient import TestClient
 
-from bandeja import bandeja, webpush
+from bandeja import bandeja, feed_visto, webpush
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config
@@ -822,3 +822,35 @@ def test_un_aviso_agrupado_se_cierra_aunque_sus_cartas_se_contesten_en_sondeos_d
     cierre = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
     assert cierre["tag"] == "sb-cierre"
     assert set(agrupado["claves"]) <= set(cierre["cierra"])
+
+
+def test_una_pregunta_vista_en_el_feed_cierra_su_aviso_y_no_suena_otra_vez(
+    push: Push, servicio: Servicio, store: Store
+) -> None:
+    ua, sub = _navegador()
+    push.suscribir(sub, AHORA)
+    push.revisar(store, AHORA)
+    _tarea(store, "T-1", "¿A?")
+    push.revisar(store, AHORA)
+    (clave,) = [i["key"] for i in bandeja.items(store, None, AHORA)["preguntas"]]
+    feed_visto.apuntar(store, [clave], [clave])
+    push.revisar(store, AHORA + timedelta(seconds=10))
+    cierre = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
+    assert cierre["cierra"] == [clave]
+    # La siguiente, dentro de la misma racha, sale sola: la vista ya no suma.
+    _tarea(store, "T-2", "¿B?")
+    assert push.revisar(store, AHORA + timedelta(seconds=20)) == ["Pregunta para ti: Tarea T-2"]
+    aviso = json.loads(_descifrar(servicio.recibido[-1][1], ua, sub["keys"]["auth"]))
+    assert "cosas nuevas" not in aviso["title"]
+    antes = len(servicio.recibido)
+    push.revisar(store, AHORA + timedelta(minutes=5))
+    assert len(servicio.recibido) == antes
+
+
+def test_la_web_apunta_lo_visto_y_solo_lo_que_hay_en_el_feed(api: Api) -> None:
+    cab = api.login()
+    r = api.c.post("/api/feed/visto", json={"claves": ["no-existe"]}, headers=cab)
+    assert (r.status_code, r.json()) == (200, {"visto": []})
+    assert api.c.get("/api/bandeja").json()["feed_visto"] == []
+    malas = api.c.post("/api/feed/visto", json={"claves": "x"}, headers=cab)
+    assert malas.status_code == 400

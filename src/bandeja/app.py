@@ -45,6 +45,7 @@ from bandeja import (
     ajustes_proyecto_web,
     asesor_web,
     automaticas_web,
+    avisos_feed,
     bandeja,
     bienvenida_web,
     brevedad_web,
@@ -59,6 +60,7 @@ from bandeja import (
     directo_semana,
     directo_web,
     equipo,
+    feed_visto,
     fichas,
     git_tareas,
     github_estado,
@@ -835,9 +837,23 @@ def crear_app(
             if "en_marcha_n" not in items:  # el número del menú, el mismo que en «En directo»
                 marcha = directo.totales(store, _ahora(), registro_.etiqueta_persona)
                 items["en_marcha_n"] = marcha["tareas"]
+            items["feed_visto"] = feed_visto.leer(store)  # el número cuenta solo lo no visto
             return JSONResponse(items)
 
         return await asyncio.to_thread(calcular)
+
+    @protegido(escribe=True)
+    async def ver_feed(request: Request) -> Response:
+        """La persona está mirando el Feed: estas publicaciones ya no cuentan como nuevas."""
+        claves = feed_visto.validas((await _json(request)).get("claves"))
+
+        def apuntar() -> list[str]:
+            vivas = avisos_feed.cartas(store, registro_, _ahora(), ficha_visual)
+            return feed_visto.apuntar(store, claves, vivas)
+
+        visto = await asyncio.to_thread(apuntar)
+        push_.feed_mirado()
+        return JSONResponse({"visto": visto})
 
     @protegido(escribe=False)
     async def push_clave(request: Request) -> Response:
@@ -2217,6 +2233,7 @@ def crear_app(
         Route("/api/salud", salud),
         Route("/api/scopes", scopes),
         Route("/api/bandeja", ver_bandeja),
+        Route("/api/feed/visto", ver_feed, methods=["POST"]),
         Route("/sw.js", service_worker),
         Route("/api/push/clave", push_clave),
         Route("/api/push/suscribir", push_suscribir, methods=["POST"]),

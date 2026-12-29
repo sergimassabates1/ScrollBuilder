@@ -375,6 +375,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj.modo-feed .cj-sub{min-width:0;font-size:var(--letra-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj.modo-feed .cj-redactando{flex:0 1 auto;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cj.modo-feed .cj-cab>.ll-franja{padding:0;min-height:0}
+.cj-cab .al-dia{flex:none}
+.cj:not(.modo-feed) .al-dia{display:none!important}
+:root[data-al-dia] .cj.modo-feed .cj-cab>:is(.cj-redactando,.cj-sub){display:none} /* una cosa a la vez en la barra */
 .cj.modo-feed .cj-cab>.ll-franja .ll-llamar{min-height:36px;border-radius:var(--radio-pildora)}
 @media (max-width:480px){.cj.modo-feed .cj-sub{display:none}.cj.modo-feed .cj-num-feed{display:inline}}
 

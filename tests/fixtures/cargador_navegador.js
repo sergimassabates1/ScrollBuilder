@@ -49,14 +49,18 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // Con la copia pintada y los datos de verdad en camino.
   soltar = await retener("**/api/bandeja");
   await p.reload();
-  await p.waitForSelector("#cargador:visible", { timeout: 8000 });
+  await p.waitForSelector(".al-dia:visible", { timeout: 8000 });
   await dormir(500);
-  out.datos = await mirar();
+  out.datos = await p.evaluate(() => {
+    const ns = [...document.querySelectorAll(".al-dia")].filter((n) => n.checkVisibility()), e = getComputedStyle(ns[0]);
+    return { texto: ns[0].textContent, arriba: ns[0].getBoundingClientRect().bottom <= 48, visibles: ns.length, caja: e.borderTopWidth !== "0px" || e.boxShadow !== "none" };
+  });
+  out.centro = (await mirar()).visibles;
   out.barra = await p.locator("#aviso").isVisible();
-  out.dejaTocar = await p.evaluate(() => !document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest("#cargador"));
+  out.dejaTocar = await p.evaluate(() => !document.elementFromPoint(innerWidth / 2, 20).closest(".al-dia"));
   await foto("datos");
   soltar();
-  await p.waitForSelector("#cargador", { state: "hidden", timeout: 10000 });
+  await p.waitForFunction(() => ![...document.querySelectorAll(".al-dia")].some((n) => n.checkVisibility()), null, { timeout: 10000 });
   out.trasDatos = (await mirar()).visibles;
   await quitar(p, "**/api/bandeja");
 
