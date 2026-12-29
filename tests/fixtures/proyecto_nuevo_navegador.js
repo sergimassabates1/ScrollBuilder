@@ -1,6 +1,7 @@
 // Crear un proyecto hablando: la pregunta, lo que sale de lo contado, corregir, recargar, fallos y «Crear proyecto».
 // Uso: node proyecto_nuevo_navegador.js <playwright> <url> <carpeta de capturas> <ancho> <tema> <idioma>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
 
 (async () => {
@@ -108,7 +109,7 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
     await p.route("**/api/proyecto-nuevo", (r) => r.abort());
     await p.click('[data-f="sin-logo"]');
     await p.waitForSelector(".pn-error");
-    await p.unroute("**/api/proyecto-nuevo");
+    await quitar(p, "**/api/proyecto-nuevo");
     out.dicho = await p.locator(".pn-error").innerText();
     if (modo === "perdida") await p.click('[data-f="sin-logo"]'); else await p.reload();
     await p.waitForSelector(".pn", { state: "detached" });

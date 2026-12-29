@@ -2,6 +2,7 @@
 // sin desbordar la pantalla y «Crear» cuando no llega o se pierde la respuesta.
 // Uso: node marca_vuelta_navegador.js <playwright> <url> <carpeta de capturas> <ancho>. Última línea: JSON.
 const { chromium } = require(process.argv[2]);
+const { quitar } = require("./rutas");
 const [base, carpeta, ancho] = process.argv.slice(3);
 
 (async () => {
@@ -77,7 +78,7 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   };
   out.paso4 = await medir(4, { piezas: tres, seguida: true, web: marca.web });
   out.paso3 = await medir(3, { piezas: tres, seguida: false, web: null });
-  await p.unroute("**/api/proyecto-nuevo");
+  await quitar(p, "**/api/proyecto-nuevo");
   await p.reload();
   await p.waitForSelector('.pn[data-paso="4"]');
 
