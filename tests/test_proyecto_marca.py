@@ -1059,3 +1059,32 @@ def test_el_logo_dibujado_llega_a_lanza_tu_marca(casa: Path, tarde: bool) -> Non
     logos = [e["datos"]["marca"].get("logo") for e in entregas]
     assert [x for x in logos if x] == ["faro-logo.svg"]
     assert len(entregas) == (2 if tarde else 1)
+
+
+@pytest.mark.parametrize("antes", ["sin-marca", "con-marca"])
+def test_el_logo_dibujado_llega_con_los_colores_de_la_persona(casa: Path, antes: str) -> None:
+    equipo, motor, modelo = _motor(casa)
+    preinstalar_plugins(equipo.cfg, lambda _: None)
+    modelo.parar("logo")
+    if antes == "sin-marca":
+        modelo.parar("marca")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        if antes == "con-marca":
+            await _girar(motor, lambda v: v["marca"]["piezas"][0]["estado"] == "listo")
+        sid = (await asyncio.to_thread(motor.crear, False, bid))["id"]
+        doc = equipo.store.get("scopes", sid)
+        assert doc is not None
+        identidad = {**doc["data"].get("identidad", {}), "colores": ["#112233"]}
+        equipo.store.update("scopes", sid, {"identidad": identidad}, doc["version"])
+        if antes == "sin-marca":
+            modelo.soltar("marca")
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    entregas = Plugins(equipo.cfg.data_dir).datos("lanza-tu-marca")["entregas"]
+    logos = [e["datos"]["marca"].get("logo") for e in entregas]
+    assert [x for x in logos if x] == ["faro-logo.svg"]

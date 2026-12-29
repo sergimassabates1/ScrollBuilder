@@ -635,7 +635,7 @@ class Marca:
             piezas = x.setdefault("piezas", [])
             ya = next((p for p in piezas if p["tipo"] == "marca"), None)
             if ya and solo_logo:
-                ya["marca"].update({k: v for k, v in ficha.items() if k == "logo"})
+                ya["marca"].update({k: v for k, v in ficha.items() if k in ("logo", "dibujado")})
                 return
             if ya:
                 ya["marca"].update(ficha)
@@ -643,8 +643,10 @@ class Marca:
             pieza = bienvenida._pieza("marca", nombre, "", marca=ficha)
             piezas.insert(0, {**pieza, "estado": "aceptada"})
 
-        motor._mutar(sid, publicar)
-        if not solo_logo and motor._entregar_marca(sid, ficha, avisar=True):
+        piezas = motor._mutar(sid, publicar)["piezas"]
+        pieza = next(p for p in piezas if p["tipo"] == "marca")
+        # Una vez: la que la persona haya quitado allí no vuelve a salir.
+        if not pieza.get("entregada") and motor._entregar_marca(sid, pieza["marca"], avisar=True):
             motor._apuntar_entregada(sid)
         motor._entregar_logo(sid)  # si la marca ya estaba allí sin él
 
