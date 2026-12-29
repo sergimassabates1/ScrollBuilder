@@ -85,6 +85,7 @@ from bandeja import (
     suscripciones,
     telemetria_web,
     uso,
+    versiones_web,
     voz_config,
     voz_gpu,
     voz_prioridad,
@@ -2363,6 +2364,7 @@ def crear_app(
         ),
         # Detrás: `/api/proyectos/{id}` no tapa a `/api/proyectos/candidatos`.
         *ajustes_proyecto_web.rutas(nucleo),
+        *versiones_web.rutas(nucleo),
         # La bienvenida: agentes, proyectos y análisis con marca y objetivos.
         *bienvenida_web.rutas(
             store,

@@ -29,6 +29,7 @@ from bandeja import (
     plugins_cli,
     proyectos,
     turno_gpu,
+    versiones_web,
 )
 
 if TYPE_CHECKING:
@@ -119,6 +120,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("proyectos", help=i18n.t("El id y el nombre de tus proyectos, en JSON"))
     coste.registrar(sub)
     consumo_cli.registrar(sub)
+    versiones_web.registrar(sub)
     plugins_cli.registrar(sub)
     turno_gpu.registrar(sub)
     return ap
@@ -492,6 +494,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg = cargar_config(args.config)
         i18n.fijar(cfg.idioma)
         return consumo_cli.main(args, cfg)
+    if args.cmd == "versiones":
+        from bandeja.config import cargar_config
+
+        cfg = cargar_config(args.config)
+        i18n.fijar(cfg.idioma)
+        return versiones_web.main(args, cfg)
     if args.cmd == "plugin":
         from bandeja.config import cargar_config
 
