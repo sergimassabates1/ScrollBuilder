@@ -5910,6 +5910,14 @@
 
   window.SBN = {
     preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    // Los proyectos que solo están en el tablero y «Ponerle carpeta» fuera del chat (En directo y Ajustes).
+    sinCarpeta: () => (S.puedeAnadir ? S.scopes.filter((s) => s.sinCarpeta) : []),
+    async ponerCarpeta(id, alAcabar) {
+      if (!sinCarpeta(id)) await cargarScopes().catch(() => null); // acaba de llegar al tablero
+      const para = sinCarpeta(id);
+      if (para) dialogoProyecto({ para, alConversar: () => { avisoBreve(/*tr*/`«${para.name}» ya tiene carpeta.`); if (alAcabar) alAcabar(); } });
+      else if (alAcabar) alAcabar(); // ya se la pusieron en otro sitio
+    },
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

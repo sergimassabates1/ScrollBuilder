@@ -4,6 +4,7 @@ Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
 import subprocess
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -75,3 +76,33 @@ def test_sale_sin_recargar_y_se_le_pone_carpeta(
     assert res["texto"] == "lo que iba a pedir"
     assert res["envio"] == "club"
     assert (casa / "Club de Lectura").is_dir()
+
+
+@pytest.mark.parametrize("ancho", [1280, 375])
+def test_boton_en_directo_y_en_ajustes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int
+) -> None:
+    """Si se rompe, a un proyecto sin carpeta no se le puede poner desde donde se ve que le falta."""
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    monkeypatch.setenv("HOME", str(casa))
+    datos = config(tmp_path).model_dump()
+    datos["data_dir"] = tmp_path / "datos"
+    datos["scopes"] = {"p0": {"repo": str(tmp_path), "name": "Tienda"}}
+    ruta = tmp_path / "config.toml"
+    ruta.write_text("")
+    store = Store(tmp_path / "t.db")
+    dar_de_alta(store, ["p0"], "2025-01-01T00:00:00Z")
+    store.set("scopes", "club", {"name": "Club de Lectura"}, None)
+    store.set("scopes", "coro", {"name": "Coro"}, None)
+    ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    semana = {"at": ahora, "windows": {"seven_day": {"utilization": 0.2}}}
+    store.set("uso", "claude", semana, None)
+    carpeta = carpeta_capturas(tmp_path)
+    cfg = Config.model_validate(datos)
+    with servidor(tmp_path, store, RunnerFalso(store), cfg=cfg, config_ruta=ruta) as url:
+        res = guion("ponerle_carpeta_navegador.js", url, carpeta, timeout=90, extra=[str(ancho)])
+    assert res["errores"] == [] and res["desborda"] is False
+    assert res["directo"] == 0 and res["ajustes"] == 0  # hecho, el botón se va
+    assert res["pestanas"] >= 3
+    assert {"club", "coro"} <= set(cfg.scopes)  # el mismo id: sus tareas y su límite siguen

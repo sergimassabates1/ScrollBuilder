@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Ponerle carpeta» a un proyecto que no la tiene**, desde su detalle en «En directo» y desde Ajustes. Conserva sus tareas y su límite.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.
 - **En el Feed, lo más nuevo sale arriba.** Antes iba primero lo más urgente y lo más antiguo. Si has bajado, lo que llega no mueve lo que estás leyendo.
 - **Una sola notificación en el móvil, que va cambiando:** «1 consulta en el Feed», «2 consultas en el Feed»… Antes se amontonaban varias. Al contestar, el número baja sin sonar; cuando no queda nada, o al abrir la app, se quita.

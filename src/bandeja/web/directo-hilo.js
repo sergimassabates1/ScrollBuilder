@@ -124,6 +124,7 @@
     return h("div", { class: "hilo-d", id },
       ...datos.map((t) => h("span", {}, t)),
       h("span", { class: "hilo-acc" },
+        p.sinCarpeta && root.SBN && root.SBN.sinCarpeta().length ? h("button", { class: "btn sm", type: "button", "data-carpeta": p.id, onclick: () => root.SBN.ponerCarpeta(p.id, recargar) }, "Ponerle carpeta") : null,
         parado === null ? null : h("button", { class: "btn sm", type: "button", "data-pausar": p.id, onclick: () => mandos.alternar(p.id) }, parado ? "Reanudar" : "Pausar"),
         lim !== null && S.d.quitable && S.d.limitable && !p.fijo ? h("button", { class: "btn sm", type: "button", onclick: () => { S.local[p.id] = null; pintar(); guardar(p.id); } }, "Quitar límite") : null));
   }
@@ -147,7 +148,7 @@
     document.documentElement.classList.toggle("con-hilo", hay());
     if (!hay() || S.mano) return;
     const a = S.nodo.contains(document.activeElement) ? document.activeElement : null;
-    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
+    const vuelve = a && ["punto", "ver", "mas", "pausar", /*id*/"carpeta", /*id*/"tareas", "t", "estrella"].filter((k) => a.dataset[k]).map((k) => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0];
     S.nodo.replaceChildren(cabecera(), cuerpo());
     if (vuelve) foco(vuelve);
   }
@@ -265,7 +266,7 @@
         S.nodo.addEventListener("pointerdown", alBajar);
         S.nodo.addEventListener("keydown", alTeclado);
         // La vista se rehace entera al repintarse: el foco vuelve a donde estaba, si no se fue a otro sitio.
-        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"tareas", "t", "estrella"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
+        S.nodo.addEventListener("focusin", (ev) => { const k = ["punto", "ver", "mas", "pausar", /*id*/"carpeta", /*id*/"tareas", "t", "estrella"].find((x) => ev.target.dataset[x]); S.foco = k ? `[data-${k}="${CSS.escape(ev.target.dataset[k])}"]` : null; });
         S.nodo.addEventListener("focusout", () => setTimeout(() => { if (!S.nodo.contains(document.activeElement)) S.foco = null; }, 0));
       }
       const vuelve = S.foco;
