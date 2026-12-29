@@ -35,7 +35,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from bandeja import i18n
+from bandeja import actualizacion, i18n
 from bandeja.entorno import scrubbed_env
 from bandeja.extensiones import ErrorHttp, Extension, Nucleo, Vista
 
@@ -478,6 +478,8 @@ ICONO = (
 def extension() -> Extension:
     """La extensión «terminal»; la shell de cada terminal se apaga al parar el servidor."""
     terminales = Terminales()
+    # Reiniciar cerraría las terminales: el actualizador espera a que no haya ninguna.
+    actualizacion.OCUPANTES.append(lambda: bool(terminales.lista()))
 
     async def parar(_nucleo: Nucleo) -> None:
         terminales.cerrar_todas()

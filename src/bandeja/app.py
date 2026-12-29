@@ -41,11 +41,15 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from bandeja import (
+    __version__,
     acceso_web,
+    actualizacion,
+    actualizaciones_web,
     ajustes_proyecto_web,
     asesor_web,
     automaticas_web,
     bandeja,
+    barra,
     bienvenida_web,
     brevedad_web,
     cancelar_web,
@@ -497,6 +501,7 @@ def crear_app(
         avisados.update(cfg.scopes)
         getattr(runner, "config_cambiada", lambda: None)()
 
+    barra.sembrar(store)  # antes de `poner_fichas`: mira si la instalación ya se usaba
     try:
         cfg.quitados = frozenset(proyectos.quitados_de(config_ruta)) - cfg.scopes.keys()
     except ValueError:
@@ -774,11 +779,19 @@ def crear_app(
             mirando_github = asyncio.create_task(asyncio.to_thread(github_estado.comprobar))
         return JSONResponse(await asyncio.shield(mirando_github))
 
+    commit = actualizacion.commit_instalado()  # el que se cargó, aunque luego cambie el disco
+
     async def salud(request: Request) -> Response:
-        """Sin login y sin datos: solo dice que es una bandeja y de quién. `/api/yo`
-        sigue igual para los clientes ya instalados."""
+        """Sin login y sin datos: que es una bandeja, de quién, qué versión corre y si un
+        reinicio cortaría algo (para el actualizador). `/api/yo` sigue igual."""
         return JSONResponse(
-            {"bandeja": True, "instalacion": huella_instalacion(cfg.data_dir)},
+            {
+                "bandeja": True,
+                "instalacion": huella_instalacion(cfg.data_dir),
+                "version": __version__,
+                "commit": commit,
+                "ocupada": actualizacion.ocupada(),
+            },
             headers={"Cache-Control": "no-store"},
         )
 
@@ -917,8 +930,9 @@ def crear_app(
             nota=nota_tarea,
             adjuntos=adjuntos,
         )
-        _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
-        return JSONResponse({"run": _run(rid)})
+        if rid is not None:
+            _mostrar_run(rid)  # contestar es intervenir: la conversación pasa a ser del usuario
+        return JSONResponse({"run": _run(rid) if rid is not None else None})
 
     @protegido(escribe=True)
     async def lanzar_encargo(request: Request) -> Response:
@@ -1692,9 +1706,19 @@ def crear_app(
             return JSONResponse({"run": _run(rid), "proyectos": cambiados})
         # `tambien_responde_a` solo va si hay grupo: los runners de siempre no lo conocen
         grupo: dict[str, Any] = {"tambien_responde_a": tambien} if tambien else {}
+        opciones: list[dict[str, Any]] = []
+        elegida = None
+        if isinstance(responde_a, str) and responde_a.startswith(bandeja.ELIGE):
+            opciones = bandeja.opciones_de(store, sid, responde_a)
+        if opciones:  # eligió entre varias imágenes: a Claude le llega cuál es cada una
+            dichas = {e for r in respuestas for e in r["elegidas"]}
+            elegida = next((f for f in opciones if f["opcion"] in dichas), None)
+            grupo["display"] = texto
+            texto = bandeja.texto_eleccion(opciones, elegida, texto)
         rid = await runner.start(
             sid, texto, adjuntos=adjuntos, responde_a=responde_a, respuestas=respuestas, **grupo
         )
+        bandeja.apuntar_eleccion(store, sid, opciones, elegida, _ahora())
         _marcar_cid(rid, cid)
         if "borrador" in (store.get("sessions", sid) or {"data": {}})["data"]:  # ya se envió
             _cambiar_sesion(sid, {"borrador": {"__delete__": True}})
@@ -2324,6 +2348,7 @@ def crear_app(
         *brevedad_web.rutas(store, protegido=protegido, leer_json=_json, version=_version),
         *asesor_web.rutas(nucleo),
         *pedir_estrella.rutas(store, protegido=protegido),
+        *barra.rutas(store, protegido=protegido, leer_json=_json),
         # Ajustes: desarrollo con OpenCode, cadenas de modelos por tipo.
         *opencode_web.rutas(
             store,
@@ -2415,6 +2440,7 @@ def crear_app(
             acceso=acceso_,
             cookie_intento=nombre_cookie(cfg, cuentas_web.COOKIE_INTENTO),
         ),
+        *actualizaciones_web.rutas(protegido=protegido, leer_json=_json),
         # Lo de cada extensión: sus rutas y sus ficheros (las vistas los cargan de /ext/<nombre>/).
         *_rutas_de_extensiones(registro_, nucleo),
         *(
@@ -2434,6 +2460,7 @@ def crear_app(
             # /api/datos pesa ~0,9 MB. Starlette no comprime text/event-stream: el SSE no se toca.
             Middleware(GZipMiddleware, minimum_size=1000, compresslevel=4),
             Middleware(CabecerasHtml, version_valida=_version_valida),
+            Middleware(actualizacion.Conexiones),
         ],
     )
     # El servidor carga la voz al arrancar (oído siempre encendido): `cli` lo llama en su lifespan.

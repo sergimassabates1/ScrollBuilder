@@ -1,8 +1,7 @@
-"""Lo que hay en el Feed, para el aviso «Tienes 3 cosas en el Feed» y el número del icono.
+"""Lo que hay en el Feed, para el aviso «3 consultas en el Feed» y el número del icono.
 
-`webpush.avisos_pendientes` avisa al momento de las preguntas urgentes. El resto de lo que sale en
-el Feed (resultados, objetivos, el Rumbo, lo que puede esperar) no avisaba nunca: aquí se cuenta
-igual que lo cuenta la web (`repartir` y `separarPreguntas` de `mazo_web/cartas-puro.js`).
+Se cuenta todo (también resultados, objetivos, el Rumbo y lo que puede esperar), igual que lo cuenta
+la web (`repartir` y `separarPreguntas` de `mazo_web/cartas-puro.js`).
 """
 
 from __future__ import annotations
@@ -38,6 +37,7 @@ CLAVES = (
 class Carta:
     titulo: str
     n: int = 1  # una consulta con varias preguntas son varias publicaciones
+    since: str = ""  # desde cuándo está: el aviso dice la última
 
 
 def _titulo(it: dict[str, Any]) -> str:
@@ -55,7 +55,7 @@ def _publicaciones(it: dict[str, Any], hechas: Any) -> int:
 
 def cartas(
     store: Store,
-    registro: Registro,
+    registro: Registro | None,
     ahora: datetime,
     ficha_de: Callable[[str], dict[str, Any] | None] | None,
 ) -> dict[str, Carta]:
@@ -77,5 +77,5 @@ def cartas(
             if not key or key in fuera:
                 continue
             n = _publicaciones(it, parciales.get(it.get("id"))) if clave == "preguntas_chat" else 1
-            out[str(key)] = Carta(_titulo(it), n)
+            out[str(key)] = Carta(_titulo(it), n, str(it.get("since") or ""))
     return out

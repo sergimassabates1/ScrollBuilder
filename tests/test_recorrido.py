@@ -84,7 +84,7 @@ def test_el_html_lleva_las_capturas_dentro_y_el_texto_escapado(tmp_path: Path) -
     assert "<img src=x" not in html and "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;" in html
     assert html.count('src="data:image/png;base64,') == 5
     assert str(tmp_path) not in html and "<script" not in html and "http" not in html
-    assert "<b>1. " in html and "<b>5. Paso 4</b>" in html
+    assert "<i>5</i><b>Paso 4</b>" in html and html.count("<sb-firma>") == 1
     portada = ficha["recorrido"]["capturas"]
     assert (ficha["recorrido"]["pasos"], ficha["recorrido"]["partes"], len(portada)) == (5, 1, 4)
     assert [alm.meta(v)["clase"] for v in portada] == ["imagen"] * 4

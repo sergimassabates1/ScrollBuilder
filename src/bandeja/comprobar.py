@@ -629,7 +629,6 @@ def avisos(cfg: Config, fallos: Sequence[str]) -> list[dict[str, Any]]:
         {
             "title": i18n.t("{0}: revisa las comprobaciones").format(cfg.scopes[sid].name),
             "body": i18n.t("Míralo en Ajustes, en Comprobaciones."),
-            "tag": f"sb-comprobar-{sid}",
         }
         for sid in fallos
         if sid in cfg.scopes

@@ -491,6 +491,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 @media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
 .cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
+.cj-portada[data-clase="html"]{border-color:color-mix(in srgb,var(--text) 28%,transparent)} /* en oscuro, --line no se ve */
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
 .cj-portada .vis-en-linea,.cj-portada iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
 .cj-portada-abrir{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
@@ -564,6 +565,11 @@ button.vis-portada{border:0;background:none;font:inherit;cursor:zoom-in}
 .cj-post .cj-op:last-child{border-bottom:1px solid var(--line)}
 .cj-post .cj-op.on{border-color:var(--accent)}
 .cj-post .cj-letra{display:none}
+.cj-post .cj-resp.con-letra .cj-letra{display:grid} /* la misma letra que lleva su imagen */
+.cj-post .cj-resp.letras{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px} /* A B C D en una fila */
+.cj-post .cj-resp.letras .cj-op{justify-content:center;padding:0}
+.cj-post .cj-resp.letras .cj-op-t{display:none}
+.cj-post .cj-resp.letras .cj-letra{display:grid;width:auto;height:auto;border:0;background:none;font-size:var(--letra-2)}
 body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige diciendo la letra */
 .cj-post .cj-op-t b{font-weight:500}
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
