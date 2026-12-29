@@ -45,7 +45,7 @@
       id: "siguiente", nombre: "Siguiente objetivo", sello: "#1f9d6b", detalle: "Un proyecto casi ha cumplido sus objetivos", respuestas: ["Elegir uno", "Otro objetivo…", "Ahora no"],
       fuentes: [{ clave: "siguientes", fuente: "siguiente" }],
       carta: (it) => ({
-        titulo: it.vacio ? /*tr*/`${it.nombre} no tiene ningún objetivo en marcha. ¿Qué sigue?` : it.pct >= 100 ? /*tr*/`${it.nombre} ha cumplido sus objetivos. ¿Qué sigue?` : /*tr*/`${it.nombre} va por el ${it.pct} % de sus objetivos. ¿Qué sigue?`,
+        titulo: it.vacio ? /*tr*/`${it.nombre} no tiene objetivo para este mes. ¿Qué sigue?` : it.pct >= 100 ? /*tr*/`${it.nombre} ha cumplido sus objetivos. ¿Qué sigue?` : /*tr*/`${it.nombre} va por el ${it.pct} % de sus objetivos. ¿Qué sigue?`,
         texto: "", detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null,
       }),
       respuestasDe: (c) => [

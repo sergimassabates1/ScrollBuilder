@@ -278,6 +278,25 @@ def test_con_foco_lo_elegido_entra_en_el_y_deshacer_lo_saca(tmp_path: Path, pedi
     assert len(n.store.list("directivas")) == 1
 
 
+def test_un_foco_que_caduca_no_deja_otro_para_siempre(tmp_path: Path, pedidos: Any) -> None:
+    """Si el foco nuevo no caducara, los demás objetivos dejarían de arrancar tras el de antes."""
+    n = _mundo(tmp_path)
+    foco = {"tipo": "foco", "scope": "web", "objetivos": ["Estrenar"], "cita": "Hasta el viernes"}
+    fin = AHORA + timedelta(days=3)
+    directivas.crear(n.store, {**foco, "caduca": fin.isoformat()}, AHORA, "yo")
+    _pasada(n)
+    siguientes.responder(n, _cartas(n)[0]["id"], opcion=0, ahora=AHORA)
+    assert len(directivas.leer(n.store, AHORA)) == 2
+    assert directivas.leer(n.store, fin + timedelta(hours=1)) == []
+
+
+def test_un_veto_que_casa_con_todo_no_gasta(tmp_path: Path, pedidos: Any) -> None:
+    n = _mundo(tmp_path)
+    veto = {"tipo": "veto", "scope": "web", "palabras": ["publicar"], "cita": "No publicar"}
+    directivas.crear(n.store, veto, AHORA, "yo")
+    assert not _pasada(n) and not pedidos
+
+
 def test_la_web_pide_sesion_y_se_apaga_con_piezas_ajenas(tmp_path: Path) -> None:
     cfg = Config.model_validate(
         {"data_dir": tmp_path, "auth_path": tmp_path / "a", "proyectos": {}}

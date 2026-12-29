@@ -261,6 +261,8 @@ async def programada(nucleo: Nucleo, ahora: datetime) -> bool:
         arbol = await asyncio.to_thread(_arbol, store, scope)
         if avance(arbol) is None or op.freno(store, scope, ahora, a_mano=False):
             continue
+        if _vetada(op._vista(store, ahora), cfg, scope, {}):
+            continue  # un veto que casa con cualquier tarea: no quedaría ninguna opción
 
         async def ronda(arbol: Arbol = arbol, scope: str = scope) -> None:
             try:
@@ -377,7 +379,7 @@ def responder(
         destino = [i for i in arbol.raices() if arbol.activo(i)]
         padre = next((i for i in destino if modelo.horizonte(arbol.goals[i]) == "destino"), None)
         gid = objetivos.crear(store, p["scope"], titulo, "mes", padre)
-        foco = _al_foco(store, p["scope"], gid, titulo, ahora)
+        foco = _al_foco(store, p["scope"], gid, ahora)
         tid = _crear_tarea(store, cfg, p["scope"], gid, paso, desc, ahora)
     except Exception:
         for coleccion, id_ in ((directivas.COLECCION, foco), ("goals", gid)):
@@ -391,13 +393,18 @@ def responder(
     )
 
 
-def _al_foco(store: Store, scope: str, gid: str, titulo: str, ahora: datetime) -> str | None:
+def _al_foco(store: Store, scope: str, gid: str, ahora: datetime) -> str | None:
     """Con el proyecto centrado en otros objetivos, el que se acaba de elegir se suma al foco: sin
     eso, su tarea no arrancaría."""
     vista = op._vista(store, ahora)
     if not vista.foco(scope) or vista.en_foco({"id": "", "scope": scope, "goal": gid}):
         return None
-    datos = {"tipo": "foco", "scope": scope, "objetivos": [gid], "cita": titulo}
+    # Si los que hay caducan, este también: solo, dejaría parado todo lo demás
+    docs = [store.get(directivas.COLECCION, d.id) for d in vista.de(scope, "foco")]
+    fechas = [d["data"].get("caduca") for d in docs if d]
+    caduca = max(fechas, key=lambda f: directivas._instante(f) or ahora) if all(fechas) else None
+    cita = i18n.t("Objetivo elegido en el Feed")
+    datos = {"tipo": "foco", "scope": scope, "objetivos": [gid], "cita": cita, "caduca": caduca}
     return directivas.crear(store, datos, ahora, "yo")["id"]
 
 
