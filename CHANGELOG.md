@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
+- **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Va incluido en tu suscripción a Claude» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».
 - **Quitar un proyecto ya no deja restos en algunos casos raros:** sus recordatorios, resultados y tareas dejan de salir, de contar y de leerse en la llamada; responder a una pregunta suya que se movió a otro proyecto no la deja a medias; uno que se cortó al recuperarlo aparece al reiniciar; y una pregunta de Claude con un botón «Quitar proyecto» se puede contestar.

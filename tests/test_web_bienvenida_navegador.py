@@ -201,7 +201,7 @@ def test_el_recorrido_entero(
     assert res["legal2"].startswith("Envío partes de este proyecto, también trozos de código")
     assert "Claude (Anthropic)" in res["legal2"] and "puedo fallar" in res["legal2"]
     assert (
-        "Esto no te cuesta dinero." in res["legal2"]
+        "Va incluido en tu suscripción a Claude. Scroll Builder no cobra nada." in res["legal2"]
         and "Max" not in res["legal2"]
         and "de otras personas" in res["legal2"]
     )
@@ -351,7 +351,11 @@ def test_sin_proyectos_y_saltarla(
     assert res["alEscribir"] == [res["ofrece"], 0]
     assert res["sinRinas"] == [0, 0, False]
     assert res["corregida"] == [0, 0, 0]
-    assert res["coste"] == ("Esto no te cuesta dinero." if es else "This doesn't cost you money.")
+    assert res["coste"] == (
+        "Va incluido en tu suscripción a Claude. Scroll Builder no cobra nada."
+        if es
+        else "It is included in your Claude subscription. Scroll Builder charges nothing."
+    )
     assert res["sueltoBusca"] == [True, 0, True, True]
     assert res["avisoALaVista"] == [True, True] == res["crearALaVista"]
     assert res["botonCrear"] and res["principal"] == (
@@ -395,6 +399,8 @@ def test_con_un_plan_que_cobra_por_uso_no_se_dice_que_va_incluido(
     for nombre in ("recibos", "tienda", "trabajo", "ventas", "viajes"):
         (casa / nombre).mkdir()
         (casa / "proyectos" / nombre).mkdir()
+    # Sus capturas, aparte: con el mismo nombre pisaban las de una suscripción.
+    monkeypatch.setenv("BANDEJA_CAPTURAS", str(carpeta_capturas(tmp_path) / "enterprise"))
     _agentes(monkeypatch, plan="Enterprise")
     _casa(monkeypatch, casa)
     modelo = Modelo(store, [None], 0)

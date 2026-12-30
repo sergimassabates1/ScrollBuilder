@@ -807,7 +807,7 @@
   function coste() {
     const c = claude();
     const frase = c && c.porUso ? "Esto sí se paga: se cobra cada uso. Scroll Builder no cobra nada."
-      : c && c.plan && c.plan !== "Enterprise" ? "Esto no te cuesta dinero."
+      : c && c.plan && c.plan !== "Enterprise" ? "Va incluido en tu suscripción a Claude. Scroll Builder no cobra nada."
       : "Puede que se pague: depende de cómo esté contratado tu Claude. Scroll Builder no cobra nada.";
     return h("p", { class: "bv-legal" }, frase);
   }
