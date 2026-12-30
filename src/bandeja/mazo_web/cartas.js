@@ -1411,8 +1411,8 @@
       const boton = v.el.querySelector(".cj-seguir");
       responder(J, c, { id: "enviar", primaria: false }, boton);
     }
-    // El suelo de la carta: un solo aviso y un solo «Deshacer». Manda lo que la voz tiene retenido («Elijo B · Piper local
-    // · en 10 s»), después lo que la voz ya envió («Enviada: B · Piper local», 30 s) y después el «Deshacer» de lo que contestó el usuario.
+    // El suelo de la carta: solo texto. Deshacer es siempre el ↶ de la barra de arriba (nada flota abajo con su propio botón).
+    // Manda lo que la voz tiene retenido («Elijo B · Piper local · en 10 s») y después lo que ya envió («Enviada: B · Piper local»).
     function pintarAviso(J, extra) {
       if (!J || J.cerrada) return;
       refrescarUndo(); // el ↶ sigue lo que la voz retiene o ya envió
@@ -1421,42 +1421,36 @@
         v.nodos = {
           t: h("span", { class: "cj-aviso-t" }),
           x: h("small", { class: "cj-aviso-x" }),
-          b: h("button", { class: "cj-deshacer", type: "button", onclick: () => vozDeshacer(v) }, "Deshacer"),
           c: h("span", { class: "cj-cuenta", "aria-hidden": "true", style: `--ms:${v.ms}ms;animation-delay:-${Math.max(0, Date.now() - v.t0)}ms` }),
         };
         v.nodos.t.append(document.createTextNode(""), v.nodos.x);
-        J.aviso.replaceChildren(v.nodos.t, v.nodos.b, v.nodos.c);
+        J.aviso.replaceChildren(v.nodos.t, v.nodos.c);
       }
       if (v) {
         J.aviso.hidden = false;
-        if (J.aviso.firstChild !== v.nodos.t) J.aviso.replaceChildren(v.nodos.t, v.nodos.b, v.nodos.c);
+        if (J.aviso.firstChild !== v.nodos.t) J.aviso.replaceChildren(v.nodos.t, v.nodos.c);
         const resta = Math.max(0, Math.ceil((v.vence - Date.now()) / 1000));
         v.nodos.t.firstChild.textContent = v.enviando ? /*tr*/`${v.texto} · enviando…` : `${v.texto} · en ${resta} s`;
         v.nodos.x.textContent = extra ? ` · ${extra}` : "";
-        v.nodos.b.hidden = !!v.enviando; // ya se está enviando: no hay nada que cancelar, solo se deshace después
         return;
       }
       if (J.vozHecha) {
         J.aviso.hidden = false;
-        // «Deshacer» solo si lo enviado se puede deshacer: una respuesta a una pregunta no, y por eso se retiene antes de enviarla.
-        poner(J.aviso, h("span", { class: "cj-aviso-t" }, J.vozHecha.texto, extra ? h("small", { class: "cj-aviso-x" }, ` · ${extra}`) : null),
-          J.vozHecha.alDeshacer ? h("button", { class: "cj-deshacer", type: "button", onclick: () => { const x = J.vozHecha; if (x && x.alDeshacer) x.alDeshacer(); } }, "Deshacer") : null);
+        poner(J.aviso, h("span", { class: "cj-aviso-t" }, J.vozHecha.texto, extra ? h("small", { class: "cj-aviso-x" }, ` · ${extra}`) : null));
         return;
       }
-      if (J.pend && !J.pend.hecho) { mostrarAviso(J, J.pend, extra); return; }
       if (extra) { J.aviso.hidden = false; J.aviso.replaceChildren(h("span", {}, extra)); return; }
       J.aviso.hidden = true; poner(J.aviso);
     }
     function avisoBreve(J, texto, ms) {
       J.avisoEstrellas = false;
       J.aviso.hidden = false;
-      // Con un «Deshacer» esperando, el aviso breve no lo pisa: se añade al lado y la cuenta atrás sigue por donde iba.
-      if (hayDeshacer(J)) pintarAviso(J, texto);
+      // Con la voz esperando, el aviso breve no la pisa: se añade al lado y la cuenta atrás sigue por donde iba.
+      if (J.voz || J.vozHecha) pintarAviso(J, texto);
       else J.aviso.replaceChildren(h("span", {}, texto));
       clearTimeout(J.tAviso);
       J.tAviso = setTimeout(() => { if (J.cerrada) return; pintarAviso(J); }, ms || 2600);
     }
-    const hayDeshacer = (J) => !!(J.voz || J.vozHecha || (J.pend && !J.pend.hecho));
 
     // «Otra…»: una hoja dentro de la carta con el texto, el dictado y las imágenes (el mismo control que el chat).
     function abrirOtra(J, c, st, v, multiPaso, repintar) {
@@ -1740,8 +1734,7 @@
       if (E.hechas.length > HECHAS_MAX) E.hechas.splice(0, E.hechas.length - HECHAS_MAX);
       J.cartas = J.cartas.filter((x) => x.key !== c.key && !claves.includes(enteraDe(x).key));
       J.i = Math.min(J.i, J.cartas.length - 1);
-      J.pend = p;
-      mostrarAviso(J, p);
+      pintarAviso(J);
       pintarCarta(true);
       E.c.repintar(); // el título y los chips de la Bandeja
       pintarVista();
@@ -1749,14 +1742,6 @@
       avisarFuera("pendientes", enVuelo());
       p.timer = setTimeout(() => confirmar(p, false), DESHACER_MS);
     }
-    function mostrarAviso(J, p, extra) {
-      if (J.voz || J.vozHecha) { pintarAviso(J, extra); return; } // un solo «Deshacer»: manda el de la voz
-      J.aviso.hidden = false;
-      const gastado = Math.max(0, Date.now() - (p.t0 || Date.now())); // la barra sigue donde va el temporizador real
-      poner(J.aviso, h("span", { class: "cj-aviso-t" }, p.texto, extra ? h("small", { class: "cj-aviso-x" }, ` · ${extra}`) : null), h("button", { class: "cj-deshacer", type: "button", onclick: () => deshacer(p) }, "Deshacer"),
-        h("span", { class: "cj-cuenta", "aria-hidden": "true", style: `--ms:${DESHACER_MS}ms;animation-delay:-${gastado}ms` })); // la cuenta atrás se ve
-    }
-    function ocultarAviso(J) { if (J) { J.pend = null; pintarAviso(J); } }
     async function confirmar(p, alIrse) {
       if (p.hecho) return;
       p.hecho = true;
@@ -1773,8 +1758,6 @@
       if (guardadas.length && BandejaExt.esperarEnvios) {
         p.enviada = false; // aún no está en el PC: sin «deshacer» hasta entonces (el ↶ dice que se está enviando)
         E.pend = E.pend.filter((x) => x !== p);
-        if (E.juego && E.juego.pend === p) ocultarAviso(E.juego);
-        if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
         refrescarUndo();
         pintarVista();
         for (const k of p.keys) sinRed.add(k);
@@ -1819,10 +1802,8 @@
       E.hechas = E.hechas.filter((x) => x !== p);
       refrescarUndo();
       const msg = e && e.status === 409 ? "Esa carta ya había cambiado: la recargo." : `No se pudo enviar: ${(e && e.message) || "error"}`;
-      if (E.feed && E.feed.pend === p) { E.feed.pend = null; pintarAviso(E.feed); } // en el feed la carta vuelve sola al repintar
       const J2 = E.juego;
       if (J2 && !J2.cerrada) { // el aviso del paquete queda bajo el juego: aquí se ve, y la carta vuelve
-        if (J2.pend === p) J2.pend = null;
         if (!J2.cartas.some((x) => x.key === p.key)) { J2.cartas.splice(Math.max(0, Math.min(J2.i + 1, J2.cartas.length)), 0, p.c); J2.i = J2.cartas.findIndex((x) => x.key === p.key); }
         pintarCarta(true);
         avisoBreve(J2, msg);
@@ -1841,8 +1822,6 @@
       await E.c.recargar();
       avisarEnviada(p.keys, p.accion === "mas-tarde" ? "tarde" : "resuelta");
       soltarClaves(p);
-      if (E.juego && E.juego.pend === p) ocultarAviso(E.juego);
-      if (E.feed && E.feed.pend === p) ocultarAviso(E.feed);
       pintarVista();
     }
     function liberar(p) {
@@ -1865,10 +1844,9 @@
         const todas = delMonton(J.scope, repartir());
         J.cartas = todas;
         J.i = Math.max(0, todas.findIndex((c) => c.key === p.key));
-        ocultarAviso(J);
+        pintarAviso(J);
         pintarCarta(true);
       }
-      if (E.feed && E.feed.pend === p) ocultarAviso(E.feed); // deshecho en el feed: el aviso de «enviada» se va con la carta que vuelve
       E.c.repintar();
       pintarVista(true);
       refrescarUndo();
@@ -2300,7 +2278,7 @@
     // Lo que las extensiones usan de aquí: el estado, los ayudantes de pantalla y los pasos de contestar. Se arma antes del primer pintado
     // (la sección y la pestaña se registran justo debajo): así los tipos y la valoración de una extensión ya valen al dibujar las primeras cartas.
     const ctx = {
-      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, faltaDictado, abrirCuadro, cerrarHoja, mostrarAviso, apuntarVista, pintarVista, registrarAviso,
+      h, poner, api, apiSeguro, E, P, Z, plural, corto, estadoDe, decidir, resolver, responder, avisoBreve, faltaDictado, abrirCuadro, cerrarHoja, apuntarVista, pintarVista, registrarAviso,
       vivas: (lista) => (lista || []).filter((x) => !E.ocultas.has(x.key)).length,
       enEmpresa: (lista, id) => (lista || []).filter((x) => !E.ocultas.has(x.key) && Z.deEmpresa(x, id)).length,
       empresasDe: (lista) => [...new Set((lista || []).flatMap((x) => [x.scope, ...(x.scopes || [])]).filter((s) => s && s !== "*"))],

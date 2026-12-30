@@ -151,7 +151,7 @@ def test_los_botones_de_la_cabecera_reciben_44_px_de_dedo(res: dict[str, Any]) -
 def test_la_columna_va_centrada_y_la_hoja_y_el_aviso_con_ella(res: dict[str, Any]) -> None:
     """Si algo da por hecho el ancho de lo que hay a los lados, la hoja sale movida y lo tapa."""
     assert res["medidas"]["1280-es-light"]["descentrado"] <= 1
-    assert max(res["hojaSola"], res["hojaConPanel"], res["avisoConPanel"]) <= 1
+    assert max(res["hojaSola"], res["hojaConPanel"]) <= 1
 
 
 def test_cada_imagen_mide_lo_que_su_opcion_y_en_el_ordenador_es_grande(

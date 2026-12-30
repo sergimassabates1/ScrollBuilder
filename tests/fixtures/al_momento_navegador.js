@@ -48,7 +48,7 @@ const DESHACER = 20000; // más que el plazo que se mide: nada de lo que cambie 
     await p.waitForTimeout(500); // recién devuelta, la publicación aún no admite otro toque
     await p.locator('.cj-post[data-key^="c:"]:not(.sale) .cj-op').first().click();
   };
-  const deshacer = (p) => p.locator(".cj-deshacer:visible").first().click();
+  const deshacer = (p) => p.locator(".cj-undo:visible").first().click();
 
   // --- ordenador, con otra pestaña abierta en «Proyectos» ---
   const cpc = await contexto({ viewport: { width: 1280, height: 800 } });
