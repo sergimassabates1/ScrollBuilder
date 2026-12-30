@@ -108,7 +108,7 @@
 /* ---- la carta abierta, a pantalla completa ---------------------------------------------------------------------- */
 .cj-juego{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);background:var(--bg);overflow:hidden}
 body.ll-con-pastilla .cj-juego{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: su «Deshacer» es el único a la vista */
+body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /* la llamada a pantalla completa tapa la carta: lo suyo es lo único a la vista */
 .cj-barra{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px 0 16px}
 .cj-pos{font-size:var(--letra-1);color:var(--muted);white-space:nowrap}
 .cj-barra .spacer{flex:1}
@@ -277,14 +277,13 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-horas .cj-r{flex-direction:row;flex-wrap:nowrap;justify-content:space-between;padding:0 14px}
 .cj-horas .cj-r small{flex-basis:auto;white-space:nowrap}
 
-/* el aviso con «Deshacer»: 8 s, con la cuenta atrás a la vista*/
+/* el aviso del suelo: solo texto (se deshace con el ↶ de arriba); la línea es la cuenta atrás de lo que retiene la voz */
 /* El aviso va en el flujo, debajo de la carta (no flota encima): la carta cede su alto y ni la pista del gesto ni «Comentar» ni la
    barra «Más tarde · Mal planteada · Descartar» quedan tapadas. Con la pastilla de la llamada, el padding del juego ya deja su sitio. */
 .cj-aviso,.cj-feed-aviso{position:relative;flex:none;margin:0 12px calc(12px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;align-items:center;gap:8px;padding:4px 12px;min-height:34px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);box-shadow:var(--shadow);font-size:var(--letra-2);overflow:hidden}
 body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-aviso[hidden],.cj-feed-aviso[hidden]{display:none}
 .cj-aviso .cj-aviso-t,.cj-feed-aviso .cj-aviso-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cj-deshacer{flex:none;min-height:28px;padding:0 6px;border:0;background:none;font-size:var(--letra-2);font-weight:600;color:var(--accent)}
 .cj-cuenta{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform-origin:left;animation:cj-cuenta var(--ms,8000ms) linear forwards}
 @keyframes cj-cuenta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .cj-fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center}
@@ -518,7 +517,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 /* las hojas («Comentar», «Más tarde», «Cambiar»…) se abren pegadas al borde de abajo de la pantalla, no dentro del post */
 .cj-post .cj-hoja{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:80vh;max-height:80dvh;z-index:75;border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0}
 body.ll-con-pastilla .cj-post .cj-hoja{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
-/* el aviso con «Deshacer» del feed flota abajo, como el de la carta abierta */
+/* los avisos breves del feed flotan abajo, como los de la carta abierta */
 .cj .cj-feed-aviso{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:74;max-width:600px;margin:0 auto}
 body.ll-con-pastilla .cj .cj-feed-aviso{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 /* en el ordenador, las dos se centran con la columna del Feed y no con la pantalla (`centrarConLaColumna` la mide) */

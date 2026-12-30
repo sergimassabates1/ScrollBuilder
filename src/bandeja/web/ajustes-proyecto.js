@@ -424,6 +424,16 @@
       S.avisoQuitados ? h("p", { class: "aj-aviso mal", role: "status" }, S.avisoQuitados) : null);
   }
 
+  // Los que solo están en el tablero: aún no se lanza nada en ellos hasta que se les pone carpeta.
+  function sinCarpeta() {
+    const ps = window.SBN && window.SBN.sinCarpeta ? window.SBN.sinCarpeta() : [];
+    if (!ps.length) return null;
+    return h("section", { class: "pp-bloque", "data-bloque": "sin-carpeta", "aria-label": "Proyectos sin carpeta" },
+      h("header", { class: "pp-bcab" }, h("h3", {}, "Sin carpeta"), h("p", { class: "pp-nota" }, "Aún no se lanza nada en ellos.")),
+      ...ps.map((p) => h("div", { class: "pp-quitado", "data-sin-carpeta": p.id }, h("span", {}, p.name),
+        h("button", { class: "btn sm", type: "button", "aria-label": /*tr*/`Ponerle carpeta a ${p.name}`, onclick: () => window.SBN.ponerCarpeta(p.id, () => cargar().then(sostenerFoco)) }, "Ponerle carpeta"))));
+  }
+
   // --- pintar ----------------------------------------------------------------------------------------
 
   function actualizarBotones() {
@@ -469,14 +479,14 @@
       poner(cuerpo, S.error
         ? h("div", { class: "aj-error" }, h("p", {}, S.error), h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; pintarCuerpo(); cargar(); } }, "Reintentar"))
         : h("div", { class: "loading local" }, "Cargando los proyectos…"),
-      S.error ? hecho() : null, S.error ? quitados() : null);
+      S.error ? hecho() : null, S.error ? sinCarpeta() : null, S.error ? quitados() : null);
       bloquear(cuerpo);
       return;
     }
     const entra = S.entra;
     poner(cuerpo, hecho(), diferencias(), ...enOrden().map((b) => {
       try { return b.pintar(ctx); } catch (e) { console.error("bandeja: bloque de ajustes del proyecto", b.id, e); return null; }
-    }), quitados());
+    }), sinCarpeta(), quitados());
     if (entra) S.entra = false;
     bloquear(cuerpo);
   }
@@ -585,6 +595,14 @@
   // La sección se monta antes de entrar (es de serie): los datos se piden cuando Ajustes se ve.
   let visible = false;
   if (window.ResizeObserver) new ResizeObserver(() => { const v = nodo.offsetWidth > 0; if (v && !visible) pedir(); visible = v; }).observe(nodo);
+
+  // Llega uno sin carpeta, o se la ponen desde otro sitio: la lista y su bloque, al día sin recargar.
+  window.addEventListener("sb-proyectos", () => {
+    if (!S.lista || S.cargando) return;
+    if (!S.id) { cargar(); return; }
+    refrescarLista();
+    pintarDeFuera();
+  });
 
   BandejaExt.seccion("ajustes", {
     id: "proyecto",
