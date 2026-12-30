@@ -639,3 +639,27 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
   .cj-post .cj-portada-abrir img{object-fit:contain;object-position:50% 50%} /* en el ordenador, toda imagen entera: nada recortado por los lados */
 }
 .cj .bv-post{margin:0 -16px;padding-left:16px;padding-right:16px} /* los de la bienvenida, con la misma línea de lado a lado */
+
+/* «Te espera» (esperan-carta.js): una tarea ya preparada. El correo va en una caja con una fila por dato y su icono de copiar */
+.cj-post .cj-resp.t-espera,.cj-resp.t-espera{display:flex;flex-direction:column;gap:var(--e2);border:0;border-radius:0;overflow:visible}
+.esp-falta{margin:0;font-size:var(--letra-2);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.esp-falta b{color:var(--text);font-weight:600}
+.esp-ops{display:flex;flex-direction:column;gap:var(--e2)}
+.esp-ops .cj-op{border:1px solid var(--line);border-radius:var(--radio-control)}
+.esp-acts{display:flex;flex-wrap:wrap;gap:var(--e2)}
+.esp-acts a.cj-r{text-decoration:none}
+.esp-correo{border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel)}
+.esp-fila{display:flex;align-items:center;gap:var(--e2);padding:0 4px 0 12px;border-bottom:1px solid var(--line)}
+.esp-fila:last-child{border-bottom:0}
+.esp-fila.alto{align-items:flex-start}
+.esp-fila.alto .pasos-pc-b{margin-top:6px}
+.esp-k{flex:none;width:52px;font-size:var(--letra-1);color:var(--muted)}
+.esp-campo{flex:1;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 0;border:0;border-radius:0;background:none;color:var(--text);font:var(--letra-2)/1.45 var(--font);resize:none;user-select:text;-webkit-user-select:text}
+.esp-campo:focus{outline:0}
+.esp-fila:focus-within{box-shadow:inset 0 0 0 1px var(--accent)}
+.esp-campo::placeholder{color:var(--faint)}
+textarea.esp-campo{display:block;max-height:46vh;overflow-y:auto}
+@media (pointer:coarse){.esp-campo{font-size:16px}} /* menos, y iOS amplía la página al tocarlo */
+.esp-pie{display:flex;flex-wrap:wrap;gap:0 var(--e4)}
+.cj-post .esp-pie .cj-link,.esp-pie .cj-link{min-height:44px;padding:0;color:var(--muted);font-size:var(--letra-2)}
+.cj-resp.t-espera .pasos-pc ol{max-height:none}

@@ -94,13 +94,14 @@
     if (root.ResizeObserver) new ResizeObserver(mira).observe(lista);
   }
 
+  // `texto`: lo que se copia, o una función que lo da al tocar (un campo que se puede editar).
   function boton(clase, etiqueta, nombre, texto) {
     const b = nodo("button", clase); b.type = "button"; b.setAttribute("aria-label", nombre);
     const t = nodo("span", "", etiqueta); t.setAttribute("aria-live", "polite");
     b.append(iconoCopiar(), t);
     let reloj = 0;
     b.addEventListener("click", async () => {
-      const ok = await copiar(texto);
+      const ok = await copiar(typeof texto === "function" ? texto() : texto);
       t.textContent = ok ? "Copiado" : "Cópialo a mano";
       b.classList.toggle("ok", ok); b.classList.toggle("no", !ok);
       clearTimeout(reloj);
@@ -135,7 +136,7 @@
     return caja;
   }
 
-  const API = { partir, todo, dom, enlazar, iconoPc };
+  const API = { partir, todo, dom, enlazar, iconoPc, copiar: (nombre, texto) => boton("pasos-pc-b", "Copiar", nombre, texto) };
   root.SBPASOS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);
