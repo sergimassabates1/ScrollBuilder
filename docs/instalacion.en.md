@@ -221,7 +221,8 @@ With the systemd automatic start, Scroll Builder can update itself. It asks once
   card does not appear.
 - Developers of the app can follow `main` instead, chosen on their computer only:
   `scrollbuilder actualizar canal main`, then `scrollbuilder actualizar activar`. A commit is installed only
-  if GitHub's CI passed on it or, when GitHub did not run it, `ci-local.sh --publicar` passed on that same code.
+  if GitHub's CI passed on it or, when GitHub did not run it, `ci-local.sh --publicar` passed on that same code
+  (the “Fusionado con CI local” note the repository owner leaves on that merge's PR counts too).
   If you have `gh` signed in, the checks are read with your account (GitHub sees it); without it, with no
   account, and GitHub only allows 60 requests an hour.
 - **Turning it off** stops looking for versions and stays on the one that is running; it does not go back.
