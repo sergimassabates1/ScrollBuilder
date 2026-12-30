@@ -4168,6 +4168,7 @@
  "Publicada": "Published",
  "Publicado": "Published",
  "Publicado en privado: solo lo ves tú.": "Published as private: only you see it.",
+ "Publicado, pero falló tras-publicar.sh": "Published, but tras-publicar.sh failed",
  "Publicado.": "Posted.",
  "Publicado. Ya lo puede instalar cualquiera.": "Published. Anyone can install it now.",
  "Publicado: {0}": "Published: {0}",

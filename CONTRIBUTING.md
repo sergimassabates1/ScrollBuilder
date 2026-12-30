@@ -45,8 +45,10 @@ goes through a pull request:
 - The macOS check is its own workflow, run on `main` and by hand: GitHub sometimes has no Mac to give it.
   Tagging does not wait for it, but refuses while the last macOS run that actually executed steps failed.
   To clear that, merge a fix (or re-run macOS), then re-run CI on `main`.
-- **If GitHub does not run the workflow** (no "Release tag" run that tagged it), a maintainer tags by hand.
-  Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
+- **With the publish queue on**, the maintainer's computer also tags: the queue runs `./tras-publicar.sh`
+  after pushing to `main`, so it does not depend on GitHub running anything. It builds no installers.
+- **If neither ran** (no tag), a maintainer runs `./tras-publicar.sh` from a checkout of the published commit,
+  or tags by hand. Take the commit on `main`'s first-parent line that raised the version, check that the last macOS run on
   `main` that executed steps did not fail, and run:
 
   ```bash
