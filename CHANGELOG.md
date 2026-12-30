@@ -6,6 +6,10 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Cola de publicación (apagada de serie):** la enciendes por proyecto en «Ajustes › Por proyecto». Junta lo que otra conversación ha revisado, lo prueba en tu equipo, aparta lo que falla (te sale en el Feed) y lo sube a `main` sin PR. Linux y WSL.
+- **El Feed ya no se mueve cuando llega algo nuevo.** Arriba sale «Mostrar 3 publicaciones», con el logo de sus proyectos; al tocarlo entran y el Feed sube arriba del todo.
+- **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
+- **En «Así están los objetivos», cada proyecto se abre por separado.** «Ver más» añade proyectos en vez de desplegarlo todo de golpe.
+- **Si se corta la conexión al guardar las tareas automáticas, ves cómo han quedado.** «En directo» vuelve a leer: antes podía decir «no se ha guardado» y dejar un proyecto encendido, o no enseñar lo que habías cambiado en otra pantalla.
 - **Cuando se acaba tu uso de Claude, ya no ves un error.** El chat dice cuándo se renueva y un botón, «Enviar cuando se renueve», manda tu mensaje solo a esa hora (también si reinicias). Mientras espera sale en el Feed sin sumar en el número, y al terminar te avisa. Sin tocar el botón no se envía nada; en un límite de gasto solo lo explica.
 - **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.
 - **Comentar cada objetivo desde la propia pregunta.** Cuando Claude te enseña cómo están los objetivos, tocas uno y ves su fecha, su medida, sus tareas y a qué sirve, con un cuadro para comentarlo por voz o por texto. Los comentarios van con tu respuesta, o solos con «Enviar 2 comentarios». Además, los nombres largos ya no se cortan en una línea.
@@ -37,7 +41,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
-- Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.
+- Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte. Vale también para lo que se sube directo, y un cambio solo cuenta para sus tareas: ya no vuelve a revisión una que no tiene nada nuevo.
 - **En el Feed, lo más nuevo sale arriba.** Antes iba primero lo más urgente y lo más antiguo. Si has bajado, lo que llega no mueve lo que estás leyendo.
 - **Una sola notificación en el móvil, que va cambiando:** «1 consulta en el Feed», «2 consultas en el Feed»… Antes se amontonaban varias. Al contestar, el número baja sin sonar; cuando no queda nada, o al abrir la app, se quita.
 - **Tocar un aviso te lleva al Feed, a su publicación.** Antes se abría encima la carta a pantalla completa. Vale con la app cerrada, abierta en otra vista y para los avisos del navegador.

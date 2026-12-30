@@ -147,7 +147,7 @@
         else window.addEventListener("sb-llamada-lista", montar, { once: true });
       }
       V.raiz = h("section", { class: propia ? "cj cj-vista" : "cj", "aria-label": "Feed" },
-        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo),
+        h("header", { class: "cj-cab" }, V.titulo = h("h2", { class: "cj-t" }, "Feed"), V.num, V.cuenta, V.spacer, V.btnDesp, V.btnPosp, V.btnUndo, propia ? nuevasDom(V) : null),
         V.redactando,
         llamar,
         V.posp,
@@ -162,6 +162,28 @@
       if (caja) caja.append(V.raiz);
       refrescarUndo();
       return V;
+    }
+
+    // Lo que llega con el Feed a la vista espera tras esta píldora (como en Twitter): entra al tocarla, y la vista sube arriba del todo.
+    function nuevasDom(V) {
+      V.nuevas = h("button", { class: "cj-nuevas", type: "button", hidden: true });
+      V.nuevas.addEventListener("click", () => {
+        const scroll = V.raiz.closest("#content");
+        V.sube = true; // va arriba del todo: no se sujeta lo que se leía
+        soltarNuevas(V);
+        V.sube = false;
+        if (scroll) scroll.scrollTo({ top: 0, behavior: quieto() ? "auto" : "smooth" });
+      });
+      return h("div", { class: "cj-nuevas-sitio", role: "status" }, V.nuevas);
+    }
+    const mismaTarea = (c) => (c.tarea ? `${c.tipo}|${c.tarea}` : "");
+    function soltarNuevas(V) { V.entran = true; pintarVista(true); }
+    function pintarNuevas(V) {
+      const n = V.esperan.length;
+      V.nuevas.hidden = !n;
+      if (!n) return;
+      const scopes = [...new Set(V.esperan.map((c) => c.scope))].slice(0, 3);
+      poner(V.nuevas, trazo(/*id*/"M6 15l6-6 6 6", 18), h("span", { class: "cj-nuevas-logos" }, ...scopes.map((s) => marca(s, 24))), h("span", {}, n === 1 ? "Mostrar 1 publicación" : `Mostrar ${n} publicaciones`));
     }
 
     // Un botón «⋯» con su menú. Se cierra al elegir, al tocar fuera y con Escape.
@@ -297,7 +319,7 @@
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
       const enMarcha = !!(window.SBN.hayEnMarcha && window.SBN.hayEnMarcha());
-      const decisiones = cartas.filter((c) => c.tipo !== "demostracion" && c.tipo !== "al-renovar").length; // un aviso para leer no es una decisión
+      const decisiones = cartas.filter((c) => !["demostracion", "al-renovar", "cumplido"].includes(c.tipo)).length; // un aviso para leer no es una decisión
       E.enMarcha = enMarcha;
       const sig = JSON.stringify([enMarcha, E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
@@ -458,6 +480,7 @@
         aviso: h("div", { class: "cj-feed-aviso", role: "status", "aria-live": "polite", hidden: true }),
         btnMal: h("button", { type: "button", hidden: true }), // `abrirMalPlanteada` le devuelve el foco: aquí no hay botón fijo
         sale: new Set(), idas: new Set(), // lo que acaba de contestar el usuario (sale con efecto) y lo que ya se fue (si vuelve, a su sitio)
+        devueltas: new Set(), // tareas cuya respuesta llegó tarde: su entrega nueva entra sin esperar (`pintarFeed`)
       };
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
@@ -691,10 +714,26 @@
     // Los posts de la pestaña, uno por carta pendiente y con la más nueva arriba. Se pinta por clave:
     // el que no cambió es el mismo nodo (conserva el scroll, lo escrito y las estrellas puestas), el que cambió se rehace, el que se
     // contestó se quita y el que vuelve (deshacer) se coloca en su sitio.
+    // Lo que llega mientras se mira no entra solo: espera en `V.esperan` (`nuevasDom`). Sin nada pintado o al volver al Feed, entra.
     function pintarFeed(V, cartas) {
       const F = E.feed;
-      F.cartas = cartas;
       const posts = V.posts || (V.posts = new Map());
+      const pedidas = !!V.entran;
+      V.entran = false;
+      V.esperan = [];
+      if (!pedidas && V.raiz.isConnected && V.feedLista.offsetParent) {
+        // no es nueva la entrega que sustituye a una que se veía, ni la que devuelve una respuesta que llegó tarde: lo escrito sigue en ella
+        const quedan = new Set(cartas.map((c) => c.key));
+        const sigueA = new Set([...posts.values()].filter((p) => !quedan.has(p.v.c.key)).map((p) => mismaTarea(p.v.c)));
+        const estan = cartas.filter((c) => {
+          if (posts.has(c.key) || F.idas.has(c.key)) return true;
+          const t = mismaTarea(c);
+          return !!t && (sigueA.has(t) || F.devueltas.delete(t));
+        });
+        if (estan.length) { V.esperan = cartas.filter((c) => !estan.includes(c)); cartas = estan; }
+      }
+      pintarNuevas(V);
+      F.cartas = cartas;
       const claves = new Set(cartas.map((c) => c.key));
       const salen = [...posts.keys()].filter((k) => !claves.has(k));
       const vuelven = cartas.filter((c) => F.idas.has(c.key) && !posts.has(c.key)).map((c) => c.key);
@@ -704,7 +743,7 @@
       // Igual si cambia el orden de las que ya estaban (un proyecto se para y su pregunta sube).
       const antes = [...posts.keys()].filter((k) => claves.has(k)).sort((a, b) => (posts.get(a).v.el.compareDocumentPosition(posts.get(b).v.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
       const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
-      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
+      const entran = !V.sube && posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
       // Lo que cambia bajo el dedo no se contesta por un momento, que iba hacia la de antes.
       // También a media pantalla: cambian de sitio las que ya estaban o una nueva se cuela por delante de alguna.
       const nueva = (c) => !posts.has(c.key) && !vuelven.includes(c.key);
@@ -1856,6 +1895,7 @@
       E.pend = E.pend.filter((x) => x !== p);
       E.hechas = E.hechas.filter((x) => x !== p);
       refrescarUndo();
+      if (e && e.status === 409 && E.feed && mismaTarea(p.c)) E.feed.devueltas.add(mismaTarea(p.c));
       const msg = e && e.status === 409 ? "Esa carta ya había cambiado: la recargo." : `No se pudo enviar: ${(e && e.message) || "error"}`;
       const J2 = E.juego;
       if (J2 && !J2.cerrada) { // el aviso del paquete queda bajo el juego: aquí se ve, y la carta vuelve
@@ -2371,7 +2411,7 @@
       montar(donde) {
         if (!E.c && BandejaExt.ctxBandeja) E.c = BandejaExt.ctxBandeja();
         if (!propia) propia = montarVista(null, true);
-        if (donde) donde.replaceWith(propia.raiz); // sin hueco, ya está en la página: solo se pone al día
+        if (donde) { donde.replaceWith(propia.raiz); propia.entran = true; } // sin hueco, ya está en la página: solo se pone al día
         pintarVista(true);
       },
       alBandeja(ctx) { E.c = ctx; pintarVista(); },
@@ -2396,6 +2436,7 @@
       const V = E.vistas.find((x) => x.propia && x.raiz.isConnected);
       const scroll = V && V.raiz.closest("#content");
       const c = scroll && V.posts && hayDatos() ? repartir().find((x) => esLa(x, key) || x.tarea === key) : null;
+      if (c && V.esperan && V.esperan.some((x) => x.key === c.key)) soltarNuevas(V);
       const post = () => { const p = V.posts.get(c.key); return p && p.v.el; };
       if (!c || !post()) return false;
       // Los posts que no se han visto miden a ojo (`content-visibility`): se recoloca hasta que el sitio no cambia, salvo que ya se esté tocando.

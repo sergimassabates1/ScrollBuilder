@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from bandeja import cli, git_tareas
+from bandeja import cli, git_tareas, integradas
 from bandeja.cli_tablero import db_path
 from bandeja.config import cargar_config, guardar_efectiva
 from bandeja.store import Store
@@ -219,3 +219,76 @@ def test_un_ci_cancelado_no_es_verde(
     gh.prs[0]["statusCheckRollup"] = [{"status": "COMPLETED", "conclusion": "CANCELLED"}]
     git_tareas.actualizar(cargar_config(conf), store, AHORA)
     assert store.get("tasks", "T-1")["data"]["git"]["fase"] == "pr-abierto"  # type: ignore[index]
+
+
+def test_un_pr_subido_con_main_dentro_solo_cuenta_para_sus_tareas(tmp_path: Path) -> None:
+    """Si falla, unir main en la rama y subirla así cuelga el PR a todas las tareas que main llevaba
+    de más, y vuelven a revisión sin nada nuevo suyo."""
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "inicio")
+    _git(repo, "switch", "-q", "-c", "feat/t-1")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "T-1: lo suyo")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "T-3: viaja en el mismo PR")
+    cabeza = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "switch", "-q", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "T-2: de otra")
+    _git(repo, "switch", "-q", "feat/t-1")
+    _git(repo, "merge", "-q", "--no-ff", "main", "-m", "Une main en la rama")
+    fusion = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "-f", "main", fusion)
+    pr = {
+        "number": 1,
+        "title": "T-1: lo suyo",
+        "state": "MERGED",
+        "headRefName": "feat/t-1",
+        "headRefOid": cabeza,
+        "mergeCommit": {"oid": fusion},
+        "url": "u",
+    }
+    datos = git_tareas.collect(
+        [("ana/demo", repo)], lambda _: [pr], git_tareas.ids_de(["T-1", "T-2", "T-3"])
+    )
+    assert {t for t, d in datos.items() if d["prs"]} == {"T-1", "T-3"}
+    assert {t for t, d in datos.items() if d.get("directos")} == {"T-2"}
+
+
+@pytest.fixture
+def directa(instalacion: tuple[Path, str, Store], gh: GitHub) -> tuple[Path, Store]:
+    """El cambio de T-1, subido a main sin PR."""
+    conf, sha, store = instalacion
+    _git(conf.parent / "demo", "branch", "-f", "main", sha)
+    return conf, store
+
+
+def test_lo_subido_directo_a_main_se_entrega_una_vez(
+    directa: tuple[Path, Store], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si falla, una tarea que se publicó sin PR se queda en marcha para siempre, o se entrega en
+    bucle."""
+    conf, store = directa
+    cfg = cargar_config(conf)
+    monkeypatch.setattr(integradas, "instalado", lambda: None)
+    store.update("tasks", "T-1", {"owner": "demo-cto"}, 1)
+    git_tareas.actualizar(cfg, store, AHORA)
+    assert integradas.pasada(cfg, store, AHORA) == ["T-1"]
+    doc = store.get("tasks", "T-1")
+    assert doc is not None and doc["data"]["lane"]["entregada"]
+    store.update("tasks", "T-1", {"lane": {"by": "demo-cto"}}, doc["version"])
+    git_tareas.actualizar(cfg, store, AHORA)
+    assert integradas.pasada(cfg, store, AHORA) == []
+
+
+def test_lo_aceptado_que_se_subio_directo_se_cierra(directa: tuple[Path, Store]) -> None:
+    """Si falla, la persona acepta en el Feed algo publicado sin PR y le vuelve a salir."""
+    conf, store = directa
+    at = "2026-12-01T10:00:00Z"
+    aceptada = {
+        "lane": {"entregada": at},
+        "deliverable": {"at": at},
+        "veredicto": {"accion": "aceptar", "entrega": at},
+    }
+    store.update("tasks", "T-1", aceptada, 1)
+    git_tareas.actualizar(cargar_config(conf), store, AHORA)
+    assert store.get("tasks", "T-1")["data"]["status"] == "done"  # type: ignore[index]

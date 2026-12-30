@@ -1,5 +1,6 @@
 "use strict";
-// Lo que los objetivos añaden al Feed: la carta «Nuevo objetivo» (uno propuesto que se acepta o se cambia) y «Aún no toca» (apartar
+// Lo que los objetivos añaden al Feed: la carta «Nuevo objetivo» (uno propuesto que se acepta o se cambia), la de los objetivos
+// cumplidos de un proyecto, que se da por vista, y «Aún no toca» (apartar
 // una carta porque antes va otra cosa). Entra por los ganchos del Feed (`window.SBCARTAS_EXT`, ver `mazo_web/cartas.js`).
 (function (root) {
   // --- la parte pura: qué tarjetas hay, cómo se ordenan y cómo se pinta la carta --------------------------------------------
@@ -28,10 +29,20 @@
       fuentes: [{ clave: "objetivos_por_validar", fuente: "objetivo" }], carta, respuestasDe: respuestas };
   }
 
+  // Lo cumplido de un proyecto: se lee y se da por visto. No decide nada ni vuelve a ninguna conversación.
+  const CUMPLIDO = { id: "cumplido", despues: "objetivo", nombre: "Objetivo cumplido", sello: "#2f9d6a", detalle: "Lo que ya está conseguido", respuestas: ["Visto"],
+    fuentes: [{ clave: "objetivos_cumplidos", fuente: "cumplido" }],
+    carta: (it) => ({
+      titulo: it.metas.length === 1 ? "Objetivo cumplido" : /*tr*/`${it.metas.length} objetivos cumplidos`, texto: "", detalle: "",
+      medios: [], pasos: [], cifras: [], sesion: null, tarea: null, metas: { sinCabecera: true, proyectos: [{ id: it.scope, nombre: "", metas: it.metas }] },
+    }),
+    respuestasDe: () => [{ id: "visto", label: "Visto", primaria: true }] };
+
   function registrarPuro(P, Z) {
     Z.registrar({ tarjetas, tipoCarta });
     const def = definicion(P);
     P.registrarTipo(def);
+    P.registrarTipo(CUMPLIDO);
     return def;
   }
 
@@ -78,6 +89,16 @@
       accion: (_ctx, J, c, r, nota, st) => accion(c, r, nota, st),
       descartar: (_ctx, J, c) => ({ texto: "Objetivo descartado", commit: (s) => post(decidirRuta(c.dato.id), { if_version: c.dato.version, accion: "descartar", motivo: "El usuario lo descarta" }, s) }),
       descartarPospuesta: (_ctx, x, postear) => postear(decidirRuta(x.id), { if_version: x.version, accion: "descartar" }),
+    } });
+    const visto = (c, texto) => ({
+      texto,
+      commit: (s) => Promise.all(c.dato.vistos.map((key) => post("/api/mazo/descartar", { key }, s))),
+      inverso: () => Promise.all(c.dato.vistos.map((key) => api("/api/mazo/restaurar", { metodo: "POST", cuerpo: { key } }))),
+    });
+    ext.tipo({ ...CUMPLIDO, ui: {
+      sinComentar: true,
+      accion: (_ctx, J, c) => visto(c, "Visto"),
+      descartar: (_ctx, J, c) => visto(c, "Apartada"),
     } });
     Object.assign(ext.tipoMazo, { objetivo: "objetivo" });
 

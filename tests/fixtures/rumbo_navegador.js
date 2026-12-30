@@ -24,6 +24,8 @@ const [base, carpeta, idioma, ancho] = process.argv.slice(3, 7);
   await p.screenshot({ path: `${carpeta}/rumbo-ajustes-${idioma}-${ancho}.png` });
   await irA("cartas");
   const post = p.locator('.cj-post[data-tipo="rumbo"]');
+  // si llega con el Feed ya pintado, espera en la píldora de arriba
+  for (let k = 0; k < 60 && !(await post.count()); k++) { if (await p.locator(".cj-nuevas").isVisible()) await p.locator(".cj-nuevas").click(); await p.waitForTimeout(250); }
   await post.waitFor({ timeout: 15000 });
   await p.waitForTimeout(600); // el ajuste de alturas de los posts
   await p.screenshot({ path: `${carpeta}/rumbo-carta-${idioma}-${ancho}.png` });

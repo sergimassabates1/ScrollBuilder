@@ -74,7 +74,6 @@ def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> Non
         _objetivo(store, f"g{k}", 30, title=titulo, order=k, **base)
     _objetivo(store, "g3", 1, title="Medir las visitas", order=4, **base)
     _objetivo(store, "g4", 30, title="Elegir el nombre", order=5, **base)
-    _objetivo(store, "g4", 1, status="logrado")
     _objetivo(store, "g2", 1, due=dentro)
     for n in range(10):
         tarea = {"title": f"Tarea {n}", "scope": "demo", "status": "done" if n < 8 else "frontier"}
@@ -97,8 +96,8 @@ def test_los_objetivos_se_ven_y_ver_mas_es_igual_en_todas(tmp_path: Path) -> Non
 
     assert res["errores"] == []
     assert res["fotos"] == 1  # solo la lleva la pregunta que la pide, y una vez por grupo
-    assert res["plegada"] == ["Primeros usuarios", "Medir las visitas", "Elegir el nombre"]
-    assert res["cambios"][1:] == ["Nuevo", "Logrado"] and res["cambios"][0].startswith("Hasta el")
+    assert res["plegada"] == ["Primeros usuarios", "Medir las visitas", "Publicar la web"]
+    assert res["cambios"][1:] == ["Nuevo"] and res["cambios"][0].startswith("Hasta el")
     assert res["abierta"] == 5 and res["texto_boton"] == "Ver menos"
     # la lámina suelta, la del grupo y la del chat son la misma pieza: mismo fondo, borde y enlace
     assert len(res["estilos"]) == 1, res["estilos"]
@@ -117,6 +116,7 @@ def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> No
             _objetivo(store, f"g{p}{k}", 30 if k else 1, order=k, **datos)
             tarea = {"title": "T", "scope": f"p{p}", "status": "frontier", "goal": f"g{p}{k}"}
             store.set("tasks", f"T-{p}{k}", tarea, None)
+            store.set("tasks", f"U-{p}{k}", tarea, None)
     preguntas = [_pregunta("¿Cerramos la meta?", objetivos=True)]
     _pendiente(store, "s1", preguntas, datetime.now(UTC) - timedelta(minutes=9))
     out = carpeta_capturas(tmp_path)
@@ -139,8 +139,12 @@ def test_con_varios_proyectos_la_decision_sigue_a_la_vista(tmp_path: Path) -> No
     with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
         res: dict[str, Any] = guion("feed_objetivos_varios_navegador.js", url, out, timeout=120)
     assert res["errores"] == []
-    assert res["lineas"] == 4 and res["metas_plegada"] == 0
+    assert res["lineas"] == 3 and res["metas_plegada"] == 0
     assert res["alto_foto"] <= 340
+    # «Ver más» añade proyectos, todos plegados; cada uno se abre por su cuenta
+    assert res["boton"] == "Ver 1 proyecto más"
+    assert res["tras_ver_mas"] == {"lineas": 4, "metas": 0}
+    assert res["metas_de_uno"] == [f"Objetivo {k} del 0" for k in range(4)]
     assert res["opciones_a_la_vista"], res  # se puede contestar sin bajar
     # cerrar una tarea cambia el anillo y no pliega lo que se está leyendo ni quita el foco
     assert res["tras_cambio"] == {"abierta": True, "post": False, "foco": True}
@@ -185,3 +189,30 @@ def test_cada_objetivo_se_despliega_y_se_comenta_con_la_respuesta_o_solo(tmp_pat
     assert "En general, bien" in del_aviso["otra"] and "Del aviso" in del_aviso["otra"]
     assert solo["elegidas"] == [] and "«Publicar la web»: Comentario 1" in solo["otra"]
     assert con["elegidas"] == ["Cerrarlo"] and "Comentario 2" in con["nota"]
+
+
+def test_lo_cumplido_tiene_su_publicacion_y_se_va_al_verla(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    base = {"scope": "demo", "horizon": "semana"}
+    for k, titulo in enumerate(("Publicar la web", "Elegir el nombre", "Primeras ventas")):
+        _objetivo(store, f"g{k}", 30, title=titulo, order=k, **base)
+        estado = "done" if k < 2 else "frontier"
+        tarea = {"title": f"Paso {k}", "scope": "demo", "status": estado, "goal": f"g{k}"}
+        hecho = datetime.now(UTC) - timedelta(hours=k + 1)
+        fin = {"doneAt": hecho.strftime("%Y-%m-%dT%H:%M:%SZ")} if k < 2 else {}
+        store.set("tasks", f"T-{k}", {**tarea, **fin}, None)
+    _pendiente(store, "s1", [_pregunta("¿Seguimos?", objetivos=True)], datetime.now(UTC))
+    cfg = config(tmp_path)
+    registro = Registro([mazo_ext.extension(cfg), objetivos_ext.extension(cfg)])
+    with servidor(tmp_path, store, RunnerFalso(store), registro=registro) as url:
+        guion_js = "feed_objetivos_cumplidos_navegador.js"
+        res: dict[str, Any] = guion(guion_js, url, carpeta_capturas(tmp_path), timeout=120)
+    assert res["errores"] == []
+    assert res["en_pregunta"] == ["Primeras ventas"]
+    assert res["titulo"] == "2 objetivos cumplidos"
+    assert res["cumplidos"] == ["Publicar la web", "Elegir el nombre"]
+    # es para leer: de las tres publicaciones, solo cuentan como decisión las otras dos
+    assert len(res["tipos"]) == 3 and res["decisiones"] == "· 2 decisiones", res["tipos"]
+    assert res["deshecha"] is True and res["tras_recargar"] == 0
+    vistos = {d["id"] for d in store.list("mazo") if d["data"].get("estado") == "descartada"}
+    assert {"l:g0", "l:g1"} <= vistos

@@ -369,6 +369,16 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj.modo-feed{padding-top:0}
 .cj.modo-feed .cj-cab{position:sticky;top:0;z-index:8;flex-wrap:nowrap;align-items:center;gap:0 8px;height:48px;margin-bottom:0;background:var(--panel)}
 .cj.modo-feed .cj-t{flex:none;font-size:var(--letra-4);letter-spacing:-.01em}
+/* lo que ha llegado mientras se mira el feed: cuelga de la barra, sin ocupar sitio */
+.cj-nuevas-sitio{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:1;display:flex;justify-content:center;pointer-events:none}
+.cj:not(.modo-feed) .cj-nuevas-sitio{display:none}
+.cj .cj-nuevas{pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border:1px solid var(--line);border-radius:var(--radio-pildora);background:var(--panel);box-shadow:var(--shadow);font-size:var(--letra-2);font-weight:600;color:var(--text);white-space:nowrap}
+.cj .cj-nuevas[hidden]{display:none}
+@media (hover:hover){.cj .cj-nuevas:hover{background:var(--hover)}}
+.cj-nuevas-logos{display:flex}
+.cj-nuevas-logos .cj-marca{border-radius:50%;background-color:var(--panel);box-shadow:0 0 0 2px var(--panel)}
+.cj-nuevas-logos .cj-marca.inicial{background:var(--b)}
+.cj-nuevas-logos .cj-marca+.cj-marca{margin-left:-7px}
 .cj-num-feed{display:none}
 .cj.modo-feed .cj-num-feed{display:inline;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--letra-2);color:var(--muted);font-variant-numeric:tabular-nums}
 .cj.modo-feed .cj-sub{min-width:0;font-size:var(--letra-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -395,7 +405,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post>*{flex:none} /* solo encoge el medio */
 .cj-post.abierto,.cj-post.suelto,.cj-post.entero{max-height:none}
 /* con los objetivos desplegados o comentados, el post crece: si no, sus opciones quedaban debajo del siguiente */
-.cj-post:has(.pz-metas.abierta,.pz-meta-d:not([hidden]),.pz-notas-pie:not([hidden])){max-height:none}
+.cj-post:has(.pz-metas.abierta,.pz-linea[aria-expanded="true"],.pz-meta-d:not([hidden]),.pz-notas-pie:not([hidden])){max-height:none}
 .cj-post.midiendo{content-visibility:visible}
 .cj-post:has(.cj-hoja){content-visibility:visible} /* la hoja es fija a la pantalla: sin contención no se recorta ni cambia de referencia */
 .cj-feed-lista>.cj-post:nth-child(1 of :not(.sale)){border-top:0;padding-top:var(--e2)}

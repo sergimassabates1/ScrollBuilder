@@ -1,4 +1,4 @@
-"""El Feed enseña arriba lo más nuevo, y lo que llega no mueve lo que se está leyendo.
+"""El Feed enseña arriba lo más nuevo, y lo que llega espera en una píldora sin mover nada.
 
 Playwright para Node (`PLAYWRIGHT_NODE`); sin él, se salta."""
 
@@ -47,6 +47,9 @@ def test_lo_mas_nuevo_arriba_sin_mover_lo_que_se_lee(tmp_path: Path) -> None:
 
     assert res["errores"] == []
     assert res["alAbrir"] == ["c:t4", "c:t3", "c:t2", "c:t1"]
-    assert res["arriba"][0] == "c:t5" and res["seVe"]
+    assert res["espera"] == res["alAbrir"] and abs(res["quieta"]) <= 1
+    assert abs(res["leyendo"]) <= 1
+    assert res["una"].strip() == "Mostrar 1 publicación"
+    assert res["dos"].strip() == "Mostrar 2 publicaciones" and res["logos"] == 1
+    assert res["arriba"] == 0 and res["seVe"] and res["oculta"]
     assert res["final"][:2] == ["c:t6", "c:t5"]
-    assert abs(res["leyendo"]) <= 2
