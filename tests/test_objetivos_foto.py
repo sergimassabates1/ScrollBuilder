@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bandeja import i18n, objetivos_cambiar, objetivos_foto
+from bandeja import bandeja, i18n, objetivos_cambiar, objetivos_foto
 from bandeja.store import Store
 
 HOY = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
@@ -49,7 +49,6 @@ def test_cada_objetivo_dice_como_queda_y_lo_que_le_paso_esta_semana(tmp_path: Pa
     assert p["nombre"] == "Tienda"
     assert {i: m["cambio"] for i, m in metas.items()} == {
         "igual": None,
-        "hecho": "logrado",
         "fecha": "fecha",
         "quitado": "fuera",
         "reciente": "nuevo",
@@ -83,9 +82,9 @@ def test_un_cambio_largo_a_la_vez_no_tapa_el_logro(tmp_path: Path) -> None:
     store = Store(tmp_path / "t.db")
     _semana(store, "g", 30, detail="a" * 300)
     _cambiar(store, "g", 1, status="logrado", detail="b" * 300)
-    foto = objetivos_foto.foto(store, HOY, {})
-    assert foto is not None
-    assert foto["proyectos"][0]["metas"][0]["cambio"] == "logrado"
+    assert objetivos_foto.foto(store, HOY, {}) is None  # lo cumplido no sale con lo que falta
+    [carta] = objetivos_foto.cumplidos(store, None, HOY)
+    assert carta["title"] == "g" and carta["since"].startswith("2026-03-09")
 
 
 def test_lo_nuevo_se_reconoce_aunque_se_apuntara_en_ingles(tmp_path: Path) -> None:
@@ -97,3 +96,53 @@ def test_lo_nuevo_se_reconoce_aunque_se_apuntara_en_ingles(tmp_path: Path) -> No
         foto = objetivos_foto.foto(store, HOY, {})
         assert foto is not None
         assert foto["proyectos"][0]["metas"][0]["cambio"] == "nuevo"
+
+
+def test_al_desplegar_un_objetivo_sale_su_detalle_y_solo_lo_que_hay(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    _cambiar(store, "mes", 30, scope="web", title="Vivir de la tienda", horizon="mes")
+    kpi = {"value": 3, "target": 10, "unit": "ventas"}
+    _semana(store, "ventas", 30, short="Vender", parent="mes", kpi=kpi)
+    _semana(store, "vacio", 30)
+    for tid, estado in (("T-1", "frontier"), ("T-2", "running"), ("T-3", "done")):
+        tarea = {"title": f"Paso {tid}", "scope": "web", "status": estado, "goal": "ventas"}
+        store.set("tasks", tid, tarea, None)
+    foto = objetivos_foto.foto(store, HOY, {})
+    assert foto is not None
+    metas = {m["id"]: m["detalle"] for m in foto["proyectos"][0]["metas"]}
+    assert metas["ventas"] == {
+        "entero": "ventas",
+        "medida": "3 de 10 ventas",
+        "tareas": ["Paso T-2", "Paso T-1"],  # lo que está en marcha, primero; lo hecho no sale
+        "sirve": "Vivir de la tienda",
+    }
+    assert metas["vacio"] == {}
+
+
+def test_lo_cumplido_sale_una_vez_por_proyecto_y_no_vuelve_al_verlo(tmp_path: Path) -> None:
+    store = Store(tmp_path / "t.db")
+    kpi = {"value": 3, "target": 10, "unit": "ventas"}
+    for gid in ("tareas", "a-medias", "logrado", "viejo"):
+        _semana(store, gid, 30)
+    _semana(store, "cifra", 30, kpi=kpi)
+    _cambiar(store, "logrado", 2, status="logrado")
+    _cambiar(store, "viejo", 20, status="logrado")  # hace más de una semana: ya no es noticia
+    for n, (gid, estado) in enumerate(
+        (("tareas", "done"), ("a-medias", "done"), ("a-medias", "frontier"), ("cifra", "done"))
+    ):
+        tarea = {"title": "T", "scope": "web", "status": estado, "goal": gid}
+        store.set("tasks", f"T-{n}", {**tarea, "doneAt": "2026-03-10T08:00:00Z"}, None)
+
+    foto = objetivos_foto.foto(store, HOY, {})
+    assert foto is not None
+    quedan = {m["id"]: m.get("pct") for m in foto["proyectos"][0]["metas"]}
+    assert quedan == {"a-medias": None, "cifra": 30}  # con sus tareas hechas, manda su cifra
+    [carta] = objetivos_foto.cumplidos(store, None, HOY)
+    assert [m["id"] for m in carta["metas"]] == ["tareas", "logrado"]  # lo último, primero
+    assert objetivos_foto.cumplidos(store, "otro", HOY) == []
+
+    bandeja.descartar(store, "l:tareas", ahora=HOY)
+    [queda] = objetivos_foto.cumplidos(store, None, HOY)
+    assert [m["id"] for m in queda["metas"]] == ["logrado"] and queda["key"] != carta["key"]
+    bandeja.descartar(store, "l:logrado", ahora=HOY)
+    assert objetivos_foto.cumplidos(store, None, HOY) == []

@@ -12,6 +12,7 @@ import pytest
 from bandeja import automaticas, bandeja, correo, esperan, esperan_ayuda
 from bandeja.config import Config
 from bandeja.esperan_ayuda import Ayudante
+from bandeja.extensiones import Nucleo
 from bandeja.store import Store, VersionConflict
 
 AHORA = datetime(2026, 12, 20, 12, tzinfo=UTC)
@@ -209,3 +210,53 @@ def test_apartada_no_vuelve_hasta_su_hora(tmp_path: Path) -> None:
     bandeja.posponer_mazo(store, carta["key"], hasta=hasta, ahora=AHORA)
     assert esperan.tarjetas(store, cfg, None, AHORA) == []
     assert len(esperan.tarjetas(store, cfg, None, datetime(2026, 12, 22, tzinfo=UTC))) == 1
+
+
+def test_lo_que_apunta_claude_y_puede_hacer_el_no_se_queda_a_nombre_de_la_persona(
+    tmp_path: Path,
+) -> None:
+    """Si no pasa, le llega como suyo un trabajo de código; si pasa de más, se relanza lo que ya
+    falló o se le quita lo que se quedó."""
+    store, cfg = _mundo(tmp_path)
+    automaticas.guardar(
+        store, proyectos=["web"], a_la_vez=1, limite=70, if_version=0, conocidos=cfg.scopes
+    )
+    ia = {"source": "ia:web-cto"}
+    _tarea(store, "CODIGO", **ia)
+    _tarea(store, "PEDIDA", source="usuario")
+    _tarea(store, "SE-LA-QUEDO", **ia, lastAction={"by": "yo"})
+    _tarea(store, "INTENTADA", **ia)
+    store.set("sessions", "s", {"task": "INTENTADA"}, None)
+    _tarea(store, "APAGADO", "blog", **ia)  # nadie la arrancaría y dejaría de verse
+    tids = ("CODIGO", "PEDIDA", "SE-LA-QUEDO", "INTENTADA", "APAGADO")
+    assert [t for t in tids if esperan.pasar_a_claude(store, cfg, t, AHORA)] == ["CODIGO"]
+    doc = store.get("tasks", "CODIGO")
+    assert doc and doc["data"]["owner"] == cfg.owner_de("web")
+
+
+def test_con_muchas_a_la_vez_ninguna_sale_sin_preparar_y_las_de_claude_se_pasan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si las que no caben salen en crudo, tapan a las que sí esperan algo de la persona."""
+    store, _ = _mundo(tmp_path)
+    pasadas: list[str] = []
+    salida = json.dumps({"quien": "claude", "tipo": "pasos", "titulo": "Arregla la web"})
+
+    async def responde(*_: Any, **__: Any) -> str:
+        return salida
+
+    monkeypatch.setattr("bandeja.titulos.preguntar", responde)
+
+    async def prueba() -> None:
+        ayudante = Ayudante()
+        ayudante.pasar = pasadas.append
+        await ayudante.al_arrancar(Nucleo(store, Config.model_validate({})))
+        tids = [f"T-{i}" for i in range(esperan_ayuda.EN_VUELO + 1)]
+        assert [ayudante.de(t, {"title": t}, []) for t in tids] == [(True, None)] * len(tids)
+        await asyncio.sleep(0)  # arrancan las que caben
+        await asyncio.gather(*ayudante.tareas)
+        assert sorted(pasadas) == tids[:-1]
+        assert ayudante.de(tids[-1], {"title": tids[-1]}, []) == (True, None)
+        await ayudante.al_parar(Nucleo(store, Config.model_validate({})))
+
+    asyncio.run(prueba())

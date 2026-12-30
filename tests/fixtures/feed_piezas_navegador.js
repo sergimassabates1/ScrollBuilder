@@ -18,6 +18,8 @@ const res = { errores: [], recordatorio: 0, pulgares: 0, desnivel: null, envia: 
   await p.click("button[type=submit]");
   const espera = (sel) => p.waitForSelector(sel, { timeout: 15000, state: "attached" }).catch(() => null);
   await espera(".cj-post");
+  // la barra sencilla se pone un instante después de la primera carta: se le da margen
+  await p.waitForSelector(".app.simple", { timeout: 3000 }).catch(() => null);
   res.sencilla = (await p.locator(".app.simple").count()) > 0;
   const recordatorio = p.locator(".cj-post", { hasText: "Renovar el dominio" });
   if (await espera('.cj-post:has-text("Renovar el dominio")')) {

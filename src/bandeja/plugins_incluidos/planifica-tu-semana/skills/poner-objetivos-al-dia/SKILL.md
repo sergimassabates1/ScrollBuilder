@@ -22,7 +22,7 @@ Enséñale en pocas líneas lo que hay y señala lo raro: fechas pasadas, algo s
 ## 3. Propón los cambios
 Una lista corta: **sigue**, **logrado**, **lo dejamos** y **nuevo**. Cada objetivo nuevo dice cómo se sabrá que está hecho (un número o un hecho que se pueda ver) y para cuándo. Pocos: mejor uno o dos por semana que diez. «Trabajar en la web» no es un objetivo; «que 3 personas la prueben antes del día 20» sí.
 
-Si está la persona y tienes la herramienta `preguntar`, pide ahí el sí a la lista y pon `objetivos: true` en la primera pregunta: la tarjeta enseña la foto de los objetivos. Es lo que hay ahora, sin los cambios que propones: di en la pregunta y en sus opciones qué cambia, y no repitas los datos de la foto.
+Si está la persona y tienes la herramienta `preguntar`, pide ahí el sí a la lista y pon `objetivos: true` en la primera pregunta: la tarjeta enseña la foto de los objetivos. Es lo que hay ahora, sin los cambios que propones: di en la pregunta y en sus opciones qué cambia, y no repitas los datos de la foto. La persona puede comentar ahí cada objetivo: su respuesta trae entonces «Sobre los objetivos:» y una línea por objetivo. Si solo llegan comentarios, aún no ha dicho que sí: ajusta la lista y vuelve a preguntar.
 
 ## 4. Aplica solo lo que acepte
 Pide un sí claro a la lista. Sin él no cambies nada. En una tarea automática, o si no está la persona, deja la propuesta escrita y para ahí.

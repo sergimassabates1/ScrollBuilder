@@ -24,11 +24,13 @@ CLAVES = (
     "visuales_por_juzgar",
     "avisos_editor",
     "recordatorios",
+    "al_renovar",
     "resultados",
     "rumbo",
     "oportunidades",
     "reparto_semanal",
     "objetivos_por_validar",
+    "objetivos_cumplidos",
     "siguientes",
     "esperan",
 )
@@ -75,7 +77,8 @@ def cartas(
         lista = b.get(clave)
         for it in lista if isinstance(lista, list) else []:
             key = it.get("key") if isinstance(it, dict) else None
-            if not key or key in fuera:
+            # Un envío que espera la hora no pide nada: no es una consulta.
+            if not key or key in fuera or it.get("espera"):
                 continue
             n = _publicaciones(it, parciales.get(it.get("id"))) if clave == "preguntas_chat" else 1
             out[str(key)] = Carta(_titulo(it), n, str(it.get("since") or ""))
