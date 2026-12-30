@@ -1368,7 +1368,7 @@
         J.hoja = hoja; J.hojaDe = de;
         if (ctl) pintarAdj(); else crecer();
         ta.focus({ preventScroll: true });
-        if (!sigueDictando(de)) ta.setSelectionRange(ta.value.length, ta.value.length);
+        ta.setSelectionRange(ta.value.length, ta.value.length); // también con un dictado acabando: si no, lo nuevo se escribiría delante
       };
       abrir();
     }
