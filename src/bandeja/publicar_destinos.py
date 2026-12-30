@@ -1,5 +1,7 @@
-"""A dónde se publica una web que ya existe. Los tres dejan volver atrás y ninguno borra lo ajeno.
+"""A dónde se publica una web que ya existe. Todos dejan volver atrás y ninguno borra lo ajeno.
 
+- `privada`: a ningún sitio de fuera. La sirve la app en `/w/<proyecto>/`, solo con la sesión de la
+  persona (`publicar_privada`); la copia guardada es la web.
 - `carpeta`: una carpeta de este equipo que ya sirve algo. `ruta` es un enlace que la app cambia.
 - `servidor`: lo mismo en un servidor del usuario, por SSH (con su clave de siempre).
 - `cloudflare`: un proyecto de Cloudflare Pages que ya existe, con la clave que la persona pega.
@@ -24,7 +26,8 @@ from typing import Any
 
 from bandeja import demos, i18n
 
-TIPOS = ("carpeta", "servidor", "cloudflare")
+PRIVADA = "privada"
+TIPOS = (PRIVADA, "carpeta", "servidor", "cloudflare")
 CON_CLAVE = ("cloudflare",)
 WRANGLER = "wrangler@4.177.0"  # fijado: recibe la clave
 PLAZO = 600
@@ -49,6 +52,10 @@ def validar(datos: Any) -> dict[str, str]:
     if not isinstance(datos, Mapping) or datos.get("tipo") not in TIPOS:
         raise ValueError(i18n.t("`destino.tipo` es uno de: {0}").format(", ".join(TIPOS)))
     tipo = str(datos["tipo"])
+    if tipo == PRIVADA:
+        if set(datos) - {"tipo"}:
+            raise ValueError(i18n.t("el destino «privada» no lleva nada más"))
+        return {"tipo": tipo}
     campos = {
         "carpeta": ("ruta", "url"),
         "servidor": ("servidor", "ruta", "url"),
@@ -180,6 +187,8 @@ def publicar(
     destino: Mapping[str, str], copia: Path, version: str, clave: str | None, datos: Path
 ) -> None:
     tipo = destino["tipo"]
+    if tipo == PRIVADA:
+        return  # la copia ya está en el equipo, que es donde se sirve
     try:
         if tipo == "carpeta":
             _en_carpeta(Path(destino["ruta"]), copia, version)

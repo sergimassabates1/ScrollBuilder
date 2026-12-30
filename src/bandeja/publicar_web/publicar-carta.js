@@ -12,7 +12,7 @@
     api.tipo({
       id: "publicar", nombre: "Publicar", sello: "#2a78d6", detalle: "Una web lista que espera tu sí para salir", respuestas: ["Revisar y publicar", "Ahora no"],
       fuentes: [{ clave: "publicar_pendientes", fuente: "publicar" }],
-      carta: (it) => ({ titulo: it.titulo, texto: `Está preparada para salir en ${String(it.url).replace(/^https?:\/\//, "")}. La miras una vez y después es un toque.`, detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null }),
+      carta: (it) => ({ titulo: it.titulo, texto: it.url ? `Está preparada para salir en ${String(it.url).replace(/^https?:\/\//, "")}. La miras una vez y después es un toque.` : "Está preparada. Solo la verás tú, con tu sesión, en tu Scroll Builder.", detalle: [], medios: [], pasos: [], cifras: [], sesion: null, tarea: null }),
       respuestasDe: () => [{ id: "revisar", label: "Revisar y publicar", primaria: true }, { id: "no", label: "Ahora no" }],
       ui: {
         sinComentar: true,

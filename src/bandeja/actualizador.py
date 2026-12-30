@@ -41,6 +41,7 @@ log = logging.getLogger("bandeja.actualizar")
 CONTADAS = ("tasks", "sessions")  # tareas y chats: tras cambiar no puede haber menos
 ESPERA_ARRANQUE_S = 120.0
 GUARDADAS = 3  # versiones que se conservan
+MIRADOS = 20  # commits de main en los que se busca el último verde
 
 
 class Fallo(Exception):
@@ -176,6 +177,43 @@ def buscar(repo: str, canal: str, version: str, commit: str) -> Candidata | None
     if not mayor or _numero(mayor) <= _numero(version):
         return None
     return Candidata(mayor, f"refs/tags/{mayor}", firmada=True)
+
+
+def historia(repo: str, punta: str, puesta: str) -> list[str] | None:
+    """Los commits de la línea principal de `main`, de la punta hacia atrás, que llevan dentro el
+    instalado (ninguno es volver atrás). `None` si `main` no lleva el instalado."""
+    carpeta = act.dir_versiones() / "historia"
+    shutil.rmtree(carpeta, ignore_errors=True)
+    try:
+        _git("init", "-q", "--bare", str(carpeta))
+        # Solo la lista de commits: sin ficheros.
+        _git("fetch", "-q", "--filter=tree:0", repo, punta, cwd=carpeta)
+
+        def lleva(sha: str) -> bool:
+            orden = ["git", "merge-base", "--is-ancestor", puesta, sha]
+            return _run(orden, cwd=carpeta).returncode == 0
+
+        if not lleva(punta):
+            return None
+        linea = _git("rev-list", "--first-parent", f"{puesta}..{punta}", cwd=carpeta).split()
+        return [sha for sha in linea[:MIRADOS] if lleva(sha)]
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def anterior_verde(
+    repo: str, punta: Candidata, puesta: str, malas: list[str], verde: Callable[[str, str], bool]
+) -> Candidata | None:
+    """Con la punta de `main` sin verde, el commit verde más reciente por debajo y posterior al
+    instalado. No se baja de uno que ya falló."""
+    for sha in (historia(repo, punta.id, puesta) if puesta else None) or []:
+        if sha == punta.id:
+            continue
+        if sha in malas:
+            break
+        if verde(repo, sha):
+            return Candidata(sha, punta.ref, firmada=False)
+    return None
 
 
 def bajar(repo: str, c: Candidata, destino: Path, firmantes: Path) -> str:
@@ -602,11 +640,17 @@ def _actualizar(
         return _t("al día")
     puesta = act.commit_instalado()
     if canal == "main" and puesta and estado.get("de_la_cola") == puesta:
-        return _t("la cola ya puso una versión más nueva que main: se espera a que la guarde")
-    if c.id in estado.get("malas", []):
+        if historia(repo, c.id, puesta) is None:
+            return _t("la cola ya puso una versión más nueva que main: se espera a que la guarde")
+        act.guardar_estado(de_la_cola=None)  # `main` ya la tiene, con más cambios encima
+    malas = estado.get("malas", [])
+    if c.id in malas:
         return _t("{0} ya falló: se espera a la siguiente", c.id)
     if canal == "main" and not verde(repo, c.id):
-        return _t("{0}: el CI aún no está en verde", c.id[:9])
+        anterior = anterior_verde(repo, c, puesta, malas, verde)
+        if anterior is None:
+            return _t("{0}: el CI aún no está en verde", c.id[:9])
+        c = anterior
     partida = act.puesta()
     fuente = act.dir_versiones() / "fuente"
     try:

@@ -236,6 +236,75 @@ def mundo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mundo:
     return Mundo(tmp_path, monkeypatch)
 
 
+@pytest.mark.parametrize(
+    ("instalado", "verdes", "malas", "de_la_cola", "elegido"),
+    [
+        ("A", "B", "", False, "B"),  # la punta sin probar no tapa al verde de debajo
+        ("A", "BD", "", False, "D"),  # la punta verde, como siempre
+        ("A", "ABC", "", False, "C"),  # el verde más reciente
+        ("A", "A", "", False, None),  # nada verde por encima del instalado
+        ("C", "AB", "", False, None),  # nunca se vuelve atrás
+        ("A", "BL", "", False, "B"),  # la rama fusionada no es la línea principal
+        ("A", "BC", "C", False, None),  # por debajo de uno que ya falló no se baja
+        ("A", "B", "", True, "B"),  # lo que puso la cola ya está en main: no se atasca
+        ("X", "B", "", True, None),  # lo de la cola aún no está en main
+    ],
+)
+def test_main_instala_el_ultimo_verde_aunque_la_punta_no_lo_este(
+    mundo: Mundo,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    instalado: str,
+    verdes: str,
+    malas: str,
+    de_la_cola: bool,
+    elegido: str | None,
+) -> None:
+    """Los cambios subidos directos a `main` no dejan estado: mirando solo la punta, la app no se
+    actualizaría mientras haya uno encima."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    quien = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+    shas: dict[str, str] = {}
+
+    def apuntar(nombre: str) -> None:
+        orden = ["git", "rev-parse", "HEAD"]
+        shas[nombre] = subprocess.check_output(orden, cwd=repo, text=True).strip()
+
+    def commit(nombre: str) -> None:
+        _git(repo, *quien, "commit", "-q", "--allow-empty", "-m", nombre)
+        apuntar(nombre)
+
+    # A · B · C (fusiona la rama L) · D. X sale de A y no llega a main.
+    commit("A")
+    _git(repo, "checkout", "-q", "-b", "cola")
+    commit("X")
+    _git(repo, "checkout", "-q", "main")
+    commit("B")
+    _git(repo, "checkout", "-q", "-b", "lado")
+    commit("L")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, *quien, "merge", "-q", "--no-ff", "-m", "C", "lado")
+    apuntar("C")
+    commit("D")
+
+    act.guardar_estado(repo=str(repo), malas=[shas[m] for m in malas])
+    if de_la_cola:
+        act.guardar_estado(de_la_cola=shas[instalado])
+    monkeypatch.setattr(act, "commit_instalado", lambda: shas[instalado])
+    monkeypatch.setattr(
+        actualizador, "buscar", lambda *a: actualizador.Candidata(shas["D"], "main", False)
+    )
+    bajados: list[str] = []
+    monkeypatch.setattr(actualizador, "bajar", lambda _, c, *a: bajados.append(c.id) or SHA)
+
+    buenos = {shas[v] for v in verdes}
+    actualizador.pasada(mundo.cfg, None, "1.0.0", verde=lambda _, sha: sha in buenos)
+
+    assert bajados == ([shas[elegido]] if elegido else [])
+
+
 def test_cambia_de_version(mundo: Mundo) -> None:
     mundo.pasada()
     assert mundo.puesta() == mundo.nueva.resolve()
