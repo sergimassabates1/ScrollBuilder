@@ -116,6 +116,7 @@ from bandeja.extensiones import ErrorHttp, Nucleo, Registro
 from bandeja.i18n import web as i18n_web
 from bandeja.llamada import sin_arrancar
 from bandeja.proyecto_nuevo import atender, desde_chat, hablado_web, quitar_chat, sin_carpeta
+from bandeja.renovacion import AlRenovar
 from bandeja.store import Store, VersionConflict
 from bandeja.telemetria import Telemetria
 from bandeja.titulos import Titulador
@@ -415,6 +416,8 @@ class RunnerApp(bandeja.RunnerLike, Protocol):
     def subscribe(self, session_id: str) -> AsyncIterator[dict[str, Any]]: ...
 
     async def stop(self, session_id: str) -> int: ...
+
+    al_renovar: AlRenovar
 
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -2274,6 +2277,19 @@ def crear_app(
     claves_opencode = opencode.Claves(cfg.opencode_claves)
     catalogo_opencode = opencode.Catalogo()
     subs = suscripciones.Suscripciones(store, claves_opencode)
+
+    @protegido(escribe=True)
+    async def al_renovar(request: Request) -> Response:
+        """«Enviar cuando se renueve» (POST, un toque) y deshacerlo (DELETE)."""
+        sid = request.path_params["id"]
+        if store.get("sessions", sid) is None:
+            raise KeyError(sid)
+        if request.method == "DELETE":
+            runner.al_renovar.anular(sid)
+        else:
+            runner.al_renovar.programar(sid, str((await _json(request)).get("run") or ""))
+        return JSONResponse({"session": store.get("sessions", sid)})
+
     rutas = [
         Route("/", index),
         Route("/login", login, methods=["POST"]),
@@ -2309,6 +2325,7 @@ def crear_app(
         Route("/api/sesiones/{id}/mensajes", historial),
         Route("/api/sesiones/{id}/runs", runs),
         Route("/api/sesiones/{id}/parar", parar, methods=["POST"]),
+        Route("/api/sesiones/{id}/al-renovar", al_renovar, methods=["POST", "DELETE"]),
         Route("/api/sesiones/{id}/compactar", compactar, methods=["POST"]),
         Route("/api/sesiones/{id}/eventos", eventos),
         Route("/api/adjuntos", subir_adjunto, methods=["POST"]),

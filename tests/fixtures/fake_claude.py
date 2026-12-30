@@ -13,6 +13,8 @@ eventos task_* y su informe en tool_use_result, como Claude Code 2026-11), FAKE_
 toolu_q1…N; FAKE_CLAUDE_PREGUNTA_ID cambia el «toolu_q»), FAKE_CLAUDE_RESULTADO=<texto> (el `result` final en vez de «Hola»), FAKE_CLAUDE_SILENCIO=1
 (empieza el turno y se queda callado sin dar `result`: una sesión colgada), FAKE_CLAUDE_API_ERROR=<texto>
 (el `result` es un error de la API, como los de los logs reales: subtype `success` con is_error),
+FAKE_CLAUDE_LIMITE=<tipo>[:<epoch>] (límite de uso como el de `claude` 2.1.358: `rate_limit_event`
+rechazado y `result` con `api_error: usage_limit_reached`),
 FAKE_CLAUDE_FONDO=comando|subagente (antes del `result` anuncia una tarea de fondo viva y, tras él,
 no termina nunca; con FAKE_CLAUDE_SILENCIO la anuncia y se queda callado sin `result`),
 FAKE_CLAUDE_FONDO_DESC=<texto> (el texto del comando de fondo), FAKE_CLAUDE_FINAL=<texto>
@@ -572,6 +574,20 @@ if os.environ.get("FAKE_CLAUDE_FINAL"):  # un último párrafo de texto, tras el
     decir("\n\n" + os.environ["FAKE_CLAUDE_FINAL"])
 time.sleep(float(os.environ.get("FAKE_CLAUDE_SLEEP", "0")))
 api_error = os.environ.get("FAKE_CLAUDE_API_ERROR")
+limite = os.environ.get("FAKE_CLAUDE_LIMITE")  # «tipo» o «tipo:epoch de renovación»
+if limite:
+    tipo_limite, _, hasta = limite.partition(":")
+    info = {"status": "rejected", "rateLimitType": tipo_limite, "isUsingOverage": False}
+    if hasta:
+        info["resetsAt"] = int(hasta)
+    emit({"type": "rate_limit_event", "rate_limit_info": info, "session_id": sid})
+    nombres = {"five_hour": "5-hour limit", "seven_day": "weekly limit",
+               "seven_day_opus": "Opus limit"}  # fmt: skip
+    api_error = (
+        "You're out of usage credits"
+        if tipo_limite == "overage"
+        else f"You've hit your {nombres.get(tipo_limite, 'limit')}"
+    )
 fail = bool(os.environ.get("FAKE_CLAUDE_FAIL")) or bool(api_error)
 fondo = os.environ.get("FAKE_CLAUDE_FONDO")
 if fondo:
@@ -596,6 +612,7 @@ emit(
         "is_error": fail,
         "result": api_error
         or ("fallo simulado" if fail else os.environ.get("FAKE_CLAUDE_RESULTADO", "Hola")),
+        **({"api_error": "usage_limit_reached"} if limite else {}),
         "duration_ms": 1234,
         "session_id": sid,
         "modelUsage": uso_acumulado(turnos),

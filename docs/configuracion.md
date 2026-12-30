@@ -158,7 +158,9 @@ recordatorios no se dan.
   otra encima, salvo que se la vuelvas a dar o que haya una entrega que revisar. Si paras tu mensaje,
   queda en pausa hasta que se la vuelvas a dar. Lo tuyo no gasta intentos. Contestar con un botón
   lo que te preguntó no cuenta: eso es seguir.
-- Una tarea automática no puede dar tareas a Claude: lo que cree queda para ti. El estado y el
+- Las tareas que una tarea automática crea las hace Claude sin preguntarte, con tu límite semanal,
+  salvo las que necesitan tus manos o tu decisión, que salen en el Feed. No puede darle a Claude una
+  que ya existía ni, con «Solo lo prioritario», crear otra prioritaria. El estado y el
   proyecto solo los cambia en su tarea y en las que ella creó; en las demás lee y anota, sin
   quitarles lo que las hace esperar («Algún día», otras tareas, su fecha de inicio, la pregunta
   para ti o las tareas de un plan), ni volver a arrancar lo que paraste.
