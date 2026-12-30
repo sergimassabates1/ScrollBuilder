@@ -757,3 +757,15 @@ def test_si_no_llega_a_instalar_no_suelta_el_actualizador(equipo: Equipo, que: s
     r = equipo.instalar()
     assert r.returncode != 0
     assert "actualizar soltar" not in equipo.llamadas()
+
+
+def test_si_la_version_instalada_no_sabe_soltar_quita_el_temporizador(equipo: Equipo) -> None:
+    lanzador = _actualizandose_sola(equipo)
+    _escribir(lanzador, "#!/bin/sh\nexit 2\n")
+    unidades = equipo.home / ".config/systemd/user"
+    temporizador = _escribir(unidades / "bandeja-actualizar.timer", "[Timer]\n")
+    r = equipo.instalar()
+    assert r.returncode == 0, r.stderr
+    if os.uname().sysname != "Darwin":
+        assert "disable --now bandeja-actualizar.timer" in equipo.llamadas()
+    assert not temporizador.exists()

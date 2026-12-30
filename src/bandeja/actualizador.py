@@ -217,8 +217,14 @@ def verificar_firma(repo: Path, etiqueta: str, firmantes: Path) -> None:
 def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
     """Un entorno completo en `versiones/<commit>`, con las dependencias exactas de `uv.lock`."""
     destino = act.dir_versiones() / commit[:12]
+    pedidos = destino / "scrollbuilder-extras"
     if (destino / act.MARCA_COMMIT).is_file():
-        return destino
+        puesta = (act.dir_versiones() / "actual").resolve() == destino.resolve()
+        # Si se añadió o quitó la voz desde que se construyó, se rehace (nunca la que corre).
+        if puesta or (
+            pedidos.is_file() and pedidos.read_text(encoding="utf-8") == ",".join(extras)
+        ):
+            return destino
     shutil.rmtree(destino, ignore_errors=True)
     orden = ["uv", "sync", "--project", str(fuente), "--frozen", "--no-dev", "--no-editable"]
     orden += ["--python", "3.13"]
@@ -229,6 +235,7 @@ def construir(fuente: Path, commit: str, extras: list[str]) -> Path:
         shutil.rmtree(destino, ignore_errors=True)
         error = r.stderr.strip()[-300:]
         raise Aplazada(_t("no se pudieron instalar sus dependencias: {0}", error))
+    pedidos.write_text(",".join(extras), encoding="utf-8")
     # Lo último: sin esta marca, la carpeta es una instalación a medias y se rehace.
     (destino / act.MARCA_COMMIT).write_text(commit + "\n", encoding="utf-8")
     return destino
@@ -385,10 +392,12 @@ def _sin_permiso() -> bool:
 
 
 def _soltado() -> Retirada:
-    return Retirada(_t("el servicio ya no arranca por el actualizador: no se cambia"))
+    return Retirada(_t("se ha instalado otra cosa mientras tanto: no se cambia"))
 
 
-def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bool:
+def cambiar(
+    nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int, partida: list[object]
+) -> bool:
     """Cambia el enlace, reinicia y comprueba. Si no responde con la versión nueva, vuelve."""
     actual = act.dir_versiones() / "actual"
     huella = huella_instalacion(cfg.data_dir)
@@ -399,7 +408,7 @@ def cambiar(nueva: Path, c_id: str, commit: str, cfg: Config, puerto: int) -> bo
     # Lo último antes de mover el enlace: bajar, probar y copiar tardan.
     if _sin_permiso():
         raise Retirada(_t("sin permiso: no sale nada"))
-    if not act.por_lanzador():
+    if not act.por_lanzador() or act.puesta() != partida:
         raise _soltado()
     en_curso = {"id": c_id, "desde": str(actual.resolve()), "hacia": str(nueva), "commit": commit}
     act.guardar_estado(en_curso=en_curso)
@@ -541,6 +550,7 @@ def instalar_probada(
                 "instalada",
                 "",
             )  # una pasada cortada ya la puso: ni reinicio ni perder la anterior
+        partida = act.puesta()
         try:
             nueva = construir(fuente, commit, list(estado.get("extras", [])))
             if (salud(puerto) or {}).get("ocupada"):
@@ -550,6 +560,8 @@ def instalar_probada(
         except Aplazada as e:
             raise DeLaCola(str(e)) from None
         except Fallo as e:
+            if act.puesta() != partida:  # se estaba instalando otra: el fallo no es de esta
+                raise DeLaCola(str(e)) from None
             return "fallo", str(e)
         # La prueba tarda minutos: algo abierto o un «No» dado entretanto mandan.
         if (salud(puerto) or {}).get("ocupada"):
@@ -561,7 +573,7 @@ def instalar_probada(
         # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.
         act.guardar_estado(de_la_cola=commit)
         try:
-            puesta = cambiar(nueva, commit, commit, cfg, puerto)
+            puesta = cambiar(nueva, commit, commit, cfg, puerto, partida)
         except Retirada as e:
             act.guardar_estado(de_la_cola=None)
             if _sin_permiso():
@@ -595,6 +607,7 @@ def _actualizar(
         return _t("{0} ya falló: se espera a la siguiente", c.id)
     if canal == "main" and not verde(repo, c.id):
         return _t("{0}: el CI aún no está en verde", c.id[:9])
+    partida = act.puesta()
     fuente = act.dir_versiones() / "fuente"
     try:
         commit = bajar(repo, c, fuente, act.firmantes())
@@ -609,13 +622,15 @@ def _actualizar(
             probar(nueva, ahora, cfg, config, commit)
             act.guardar_estado(probada=[commit, str(ahora)])
     except Fallo as e:
+        if act.puesta() != partida:
+            raise _soltado() from None
         act.guardar_estado(malas=[*estado.get("malas", []), c.id][-20:])
         _apuntar_resultado("descartada", c.id, str(e))
         log.error(_t("{0} no vale: {1}", c.id, e))
         return _t("{0} no pasa la prueba", c.id)
     if (salud(puerto) or {}).get("ocupada"):
         return _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
-    if not cambiar(nueva, c.id, commit, cfg, puerto):
+    if not cambiar(nueva, c.id, commit, cfg, puerto, partida):
         return _t("{0} falló: vuelta a la anterior", c.id)
     podar()
     return _t("actualizada a {0}", c.id)

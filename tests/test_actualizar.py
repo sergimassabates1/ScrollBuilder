@@ -337,6 +337,39 @@ def test_repetir_el_instalador_durante_la_pasada_no_da_la_version_por_mala(
     assert not estado.get("malas") and "en_curso" not in estado and "ultimo" not in estado
 
 
+@pytest.mark.parametrize("cuando", ["bien", "mal"])
+def test_instalar_mientras_se_prueba_no_se_pisa_ni_marca_la_version(
+    mundo: Mundo, cuando: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El instalador ya terminó y la app volvió a preparar el lanzador antes de acabar la prueba."""
+
+    def instalar_a_la_vez(*a: Any) -> None:
+        act.guardar_estado(soltado=1)
+        if cuando == "mal":
+            raise actualizador.Fallo("la versión de ahora no podría leer sus datos")
+
+    monkeypatch.setattr(actualizador, "probar", instalar_a_la_vez)
+    mundo.pasada()
+    assert mundo.puesta() == mundo.vieja.resolve() and mundo.reinicios == 0
+    assert not act.leer_estado().get("malas")
+
+
+def test_anadir_la_voz_rehace_la_version_que_esperaba(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    construidas: list[str] = []
+
+    def uv_sync(orden: list[str], *a: Any, **k: Any) -> subprocess.CompletedProcess[str]:
+        construidas.append(" ".join(orden))
+        Path(k["env"]["UV_PROJECT_ENVIRONMENT"]).mkdir(parents=True)
+        return subprocess.CompletedProcess(orden, 0, "", "")
+
+    monkeypatch.setattr(actualizador, "_run", uv_sync)
+    for extras in ([], [], ["voz"]):
+        actualizador.construir(tmp_path, "c" * 40, extras)
+    assert len(construidas) == 2 and "--extra voz" in construidas[-1]
+
+
 def test_repetir_init_tras_actualizarse_no_se_sale_del_lanzador() -> None:
     config = Path("/x/config.toml")
     de_siempre = instalar.texto_unidad(config, "/usr/bin")

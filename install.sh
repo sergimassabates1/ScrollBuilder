@@ -418,8 +418,18 @@ spec() {
 release_updater() {
   launcher="$(updater_launcher)"
   [ -x "$launcher" ] || return 0
-  run "$launcher" actualizar soltar > /dev/null ||
-    say "warning: could not turn self-updating off; see: $launcher actualizar estado"
+  run "$launcher" actualizar soltar > /dev/null 2>&1 || remove_updater_timer
+}
+
+# The launcher runs whatever is installed now: an older version has no `actualizar`. Without the
+# timer it stops looking for versions, and a newer one sets it up again.
+remove_updater_timer() {
+  units="$HOME/.config/systemd/user"
+  [ -f "$units/bandeja-actualizar.timer" ] || return 0
+  say "note: self-updating is off with this version."
+  run systemctl --user disable --now bandeja-actualizar.timer ||
+    say "warning: could not stop bandeja-actualizar.timer; stop it by hand."
+  run rm -f "$units/bandeja-actualizar.timer" "$units/bandeja-actualizar.service"
 }
 
 install_tool() { run uv tool install --python 3.13 --force --reinstall-package bandeja "$(spec)"; }

@@ -135,12 +135,13 @@ def _curl_voz(repo: str, version: str = "") -> str:
 
 def _orden_voz_actualizada() -> str | None:
     """Una versión que puso el actualizador no tiene recibo de uv. Solo se activa sin paquetes
-    propios, así que vale el instalador; en el canal `main`, sin bajar a la última etiqueta."""
+    propios, así que vale el instalador, fijado al commit que corre: añade la voz sin cambiar de
+    versión (la última etiqueta podría ser anterior y no leer los datos)."""
     m = re.search(r"github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", actualizacion.repositorio())
-    if not m:
+    commit = actualizacion.commit_instalado()
+    if not m or not re.fullmatch(r"[0-9a-f]{40}", commit):
         return None
-    main = actualizacion.leer_estado().get("canal") == "main"
-    return _curl_voz(m[1], "main" if main else "")
+    return _curl_voz(m[1], commit)
 
 
 def orden_voz() -> str | None:
@@ -171,9 +172,10 @@ def orden_voz() -> str | None:
             repo
             and git.netloc == "github.com"
             and not otros
-            and re.fullmatch(r"((tag|rev)=v\d[\w.]*)?", git.query)
+            and re.fullmatch(r"((tag|rev)=v\d[\w.]*|rev=main)?", git.query)
         ):
-            return _curl_voz(repo[1])
+            # Instalada desde `main`, se queda en `main`. El instalador suelta el actualizador.
+            return _curl_voz(repo[1], "main" if git.query == "rev=main" else "")
         extras = sorted({*base.get("extras", []), "voz"})
         orden = ["uv", "tool", "install", "--force"]
         if python := tool.get("python"):
