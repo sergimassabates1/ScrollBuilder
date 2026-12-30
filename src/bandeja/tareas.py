@@ -121,8 +121,8 @@ def aceptada(task: Mapping[str, Any]) -> bool:
 
 
 def fusiones(task: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Los PRs fusionados de la tarea si su cambio ya está en la rama principal y no le queda PR
-    abierto ni rama por subir; vacío en otro caso (`git_tareas` rellena `git`)."""
+    """Los PRs fusionados de la tarea, y lo que subió directo a la rama principal (sin `n`), si no
+    le queda PR abierto ni rama por subir; vacío en otro caso (`git_tareas` rellena `git`)."""
     git = task.get("git")
     if not isinstance(git, Mapping) or git.get("fase") not in (
         "integrado",
@@ -133,7 +133,10 @@ def fusiones(task: Mapping[str, Any]) -> list[dict[str, Any]]:
     prs = [p for p in git.get("prs") or [] if isinstance(p, dict)]
     if any(p.get("state") == "open" for p in prs):
         return []
-    return [p for p in prs if p.get("state") == "merged" and p.get("mergeSha")]
+    directos = [d for d in git.get("directos") or [] if isinstance(d, dict) and d.get("sha")]
+    return [p for p in prs if p.get("state") == "merged" and p.get("mergeSha")] + [
+        {**d, "mergeSha": d["sha"]} for d in directos
+    ]
 
 
 def por_revisar(task: Mapping[str, Any]) -> bool:

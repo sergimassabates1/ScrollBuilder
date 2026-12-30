@@ -2,8 +2,8 @@
 
 Entregar dependía de que la conversación escribiera `lane.entregada`: si acababa antes de la
 fusión, la tarea se quedaba en marcha para siempre. Aquí se mira `git` (lo rellena `git_tareas`) y,
-con el cambio dentro, sin PR abierto y sin nadie trabajando, se deja la entrega; la cierra o la
-devuelve la revisión de siempre. Nunca pone `done`.
+con el cambio dentro (por un PR o subido directo a main), sin PR abierto y sin nadie trabajando, se
+deja la entrega; la cierra o la devuelve la revisión de siempre. Nunca pone `done`.
 
 Una vez por commit fusionado: `integrada.commits` apunta los ya entregados (a mano o aquí), así que
 si la revisión la devuelve no se vuelve a entregar lo mismo.
@@ -170,6 +170,10 @@ def _entrega(task: Mapping[str, Any], at: str) -> dict[str, Any]:
     hecho, evidencia = list(previa.get("done") or []), list(check.get("evidence") or [])
     for p in fusiones(task):
         sha = str(p["mergeSha"])[:7]
+        if p.get("n") is None:
+            hecho.append(i18n.t("Subido directo a main e instalado (commit {0})").format(sha))
+            evidencia.append(f"{p.get('url')} · {sha}")
+            continue
         hecho.append(i18n.t("PR #{0} fusionado e instalado (commit {1})").format(p.get("n"), sha))
         evidencia += [f"{p.get('url')} · {sha}", *_prueba_del_pr(str(p.get("repo")), p.get("n"))]
     nueva = {

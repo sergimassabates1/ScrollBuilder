@@ -4741,6 +4741,7 @@
  "Su revisión falló hace poco: la repito en unos minutos.": "Its review failed a moment ago: I run it again in a few minutes.",
  "Subagente": "Subagent",
  "Subagentes": "Subagents",
+ "Subido directo a main e instalado (commit {0})": "Pushed straight to main and installed (commit {0})",
  "Subiendo…": "Uploading…",
  "Subiendo… Puedes cerrar: sigue solo.": "Uploading… You can close this: it keeps going.",
  "Subir ramas": "Push branches",
