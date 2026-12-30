@@ -28,8 +28,8 @@ Sobre `GET /api/publicar/{id}`. **Se mira de arriba abajo y gana el primero que 
 | 4 | `bloqueo` | `vista.bloqueos`, o `vista` nula | No se puede publicar | Que lo arregle Claude | los motivos; Ver detalle |
 | 5 | `nada` | `vista.ficheros` = 0 y la receta no lleva `construir` | No hay nada que publicar | Que lo arregle Claude | nombra la carpeta |
 | 6 | `clave` | `cloudflare` y `clave` nula | Conecta tu Cloudflare | Conectar (`PUT clave`) | 3 pasos y campo oculto |
-| 7 | `cambio` | `aprobada` falsa y (hay `versiones` o `nuevo`, E5) | Míralo otra vez | Aprobar y publicar | qué cambió, marcado |
-| 8 | `revisar` · `revisarsin` · `muchos` | `aprobada` falsa | Antes de publicar | Aprobar y publicar | Ahora no |
+| 7 | `cambio` · `cambioprog` · `cambiodestino` · `construida` | `aprobada` falsa y `cambio` no nulo (E5) | Míralo otra vez | Aprobar y publicar | qué cambió, dicho y marcado (abajo) |
+| 8 | `revisar` · `revisarsin` · `muchos` · `otravez` | `aprobada` falsa (sin `cambio`: nunca se aprobó o se retiró) | Antes de publicar | Aprobar y publicar | Ahora no |
 | 9 | `dudoso` | en la calle y `publicada` falsa | Sin comprobar | Publicar otra vez | `fallo` si lo hay; Volver |
 | 10 | `nosalio` | `publicada` y `fallo` | No ha salido | Probar otra vez | Abrir mi web; Que lo arregle Claude |
 | 11 | `vuelta` | `publicada` y `actual` no es la última de `versiones` | Publicado | Abrir mi web | Volver a la de hoy · Publicar los cambios |
@@ -40,6 +40,22 @@ Sobre `GET /api/publicar/{id}`. **Se mira de arriba abajo y gana el primero que 
 **Qué pasa con la web que ya está en la calle** cuando ganan 4, 5, 6 o 7: esas pantallas no la tapan. El subtítulo dice su
 estado real («Tu web sigue como estaba», o «Lo último que envié está sin comprobar» si `publicada` es falsa) y «Ahora no»
 se cambia por la fila «Abrir mi web ↗ · Ver detalle» (en el detalle está «Volver», si `puedeVolver`).
+
+**Qué cambió (fila 7).** El subtítulo sale de `cambio.que`; si la web está en la calle, se le añade «Tu web sigue como estaba.»
+
+| `cambio.que` | Subtítulo | Qué se marca | `e=` |
+|---|---|---|---|
+| `destino` | Ahora saldría a otro sitio. | «A dónde», con «(nuevo)» | `cambiodestino` |
+| `carpeta` | Ahora sale otra carpeta. | «Qué sale», con «(nueva)» | |
+| `programas` | Ha cambiado cómo se construye. | «La construye · 1 cambiado»; en la hoja, «cambiado» o «nuevo» | `cambioprog` |
+| `tipos` | Hay un tipo de fichero nuevo: {tipos}. | el tipo, con «(nuevo)» | `cambio` |
+| `hallazgos` | Hay datos nuevos que parecen personales. | la fila del dato, con «nuevo» | |
+| `construida` | Ya está construida. Esto es lo que saldrá. | nada: es la primera vez | `construida` |
+| dos o más | Han cambiado varias cosas. | todo lo anterior que toque | |
+
+**Retirar la aprobación** no es un cambio: `cambio` es nulo y sale la fila 8. Con la web en la calle (`otravez`) el
+subtítulo es «Tu web sigue como estaba. Apruébala para publicar otra vez.» y, sin `puedeVolver`, el detalle no ofrece
+«Volver a esta» y dice «Para volver atrás, aprueba primero.» (`detallesin`).
 
 **`fallo`:** es la última operación que no salió, también un «Volver». Se enseña entero en una frase y lo quita el motor con
 la siguiente vez que sale bien, al aprobar o al preparar. No se cierra a mano ni se esconde al recargar. La web no
@@ -62,7 +78,8 @@ El 409 de un `POST` se resuelve pidiendo `GET` y aplicando la tabla.
 - **Límite:** la frase `limite` de la API, tal cual, encima de «Aprobar y publicar» y al pie del detalle.
 - **Direcciones:** «Abrir mi web» usa la `url` del destino de la versión `actual`, no la de la receta.
 - **Fechas:** `versiones[].at` viene en UTC (`20261230T174000`); en hora local: «hoy», «ayer» o «26 dic». El botón dice
-  «Volver a la versión de ayer» solo si es de ayer; si no, «Volver a la del 26 dic». Sin `puedeVolver` no se pinta.
+  «Volver a la versión de ayer» solo si es de ayer; si no, «Volver a la del 26 dic». Sin `puedeVolver` no se pinta, ni
+  en la pantalla ni en las versiones del detalle (E2).
 - **Clave:** `type="password"`, `autocomplete="off"`, sin guardarla en el navegador; después solo la máscara. Enlace a
   `https://dash.cloudflare.com/profile/api-tokens`; permiso «Cuenta · Cloudflare Pages · Editar». «Cambiar» abre `clave`.
 - **«Que la prepare / lo arregle Claude»:** conversación nueva del proyecto con el texto escrito, que envía la persona:
@@ -83,10 +100,10 @@ lateral del «Registro por grupos». Sin tokens ni componentes nuevos. Movimient
 | | Cambio en `publicar.py` | Por qué |
 |---|---|---|
 | E1 | `estado` devuelve `fase`: `construyendo` (solo con `construir`), `copia`, `subiendo`, `comprobando` o nulo (nulo si nadie tiene el candado). En ese orden. La web consulta cada 2 s | Hoy `publicar` es una sola petición muda de hasta varios minutos |
-| E2 | `POST volver {version?}`: cualquiera guardada del mismo destino | Tras volver, `actual.antes` apunta aún más atrás: no se recupera la de hoy |
+| E2 | `POST volver {version?}`: cualquiera guardada del mismo destino. `puedeVolver` (arriba y en cada versión) solo si `volver` no daría 409: hay aprobación y su destino es el de la receta y el de la versión. Con test | Tras volver, `actual.antes` apunta aún más atrás: no se recupera la de hoy. **Medido:** tras «Retirar», `puedeVolver: true` y `volver` da 409 `aprobar` |
 | E3 | Carta en el Feed al quedar una receta sin aprobar (una por firma); se quita al aprobar | Sin ella nadie se entera de que falta su sí |
 | E4 | Opcional: captura de la web al comprobarla, si hay Chrome. Sin captura, la tarjeta de la web no sale | El concepto enseña la web y la CSP no deja incrustarla |
-| E5 | En `estado`: `aprobada` falsa también si `vista` trae un tipo o un hallazgo que no está en lo aprobado, y `nuevo: {tipos, hallazgos}` (ids). Con test | **Medido:** tras el 409 por un `.pdf` nuevo, `GET` da `aprobada: true` y al recargar no hay forma de volver a aprobar |
+| E5 | En `estado`: `aprobada` falsa también si `vista` trae un tipo o un hallazgo que no está en lo aprobado, y `cambio`: nulo si no hay aprobación o nada cambió; si no, `{que: [...], tipos, hallazgos, programas}` (lo nuevo o cambiado). Para saber `que`, `aprobar` guarda además `carpeta`, `construir` y la huella de cada programa. `construida` en vez de `tipos` si lo aprobado no tenía ningún fichero. Con test de cada caso | **Medido:** tras el 409 por un `.pdf` nuevo, `GET` da `aprobada: true`; con un programa cambiado, `aprobada: false`, `fallo` nulo y ningún motivo |
 | E6 | `GET /api/publicar`: `id`, `nombre` y estado corto de los proyectos con receta, sin revisar carpetas | `lista` no puede calcular huellas de todos los proyectos |
 
 Antes de activar la extensión, además, los huecos 1-3 de la revisión de SB-642.
@@ -102,5 +119,5 @@ propio y sus pantallas (SB-686), apps con servidor.
 2. Otros dos, con `revisar`: «¿Qué va a pasar si pulsas el botón?». Pasan si los dos dicen que la web sale a internet y
    nombran la dirección.
 3. Con un destino de prueba, en el móvil: aprobar, publicar dos veces, volver, recuperar la de hoy, añadir un PDF
-   (sale `cambio` y sigue tras recargar) y romper el destino (sale `nosalio` y sigue tras recargar).
+   (sale `cambio` y sigue tras recargar), cambiar un programa (sale `cambioprog`), retirar la aprobación (sale `otravez`, sin «Volver») y romper el destino (sale `nosalio` y sigue tras recargar).
 4. Cada estado a 390×844 y 375×667: `scrollHeight <= innerHeight`, salvo `datos`, el detalle y `lista` con muchos.
