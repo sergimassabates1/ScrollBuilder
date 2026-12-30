@@ -283,13 +283,13 @@ def test_candidatos(casa: Path) -> None:
         'rutas_protegidas = ["~/secreto/**"]\n[proyectos.ya]\nrepo = "~/ya"\nname = "Ya"\n',
     )
     assert ya.is_dir()
-    assert proyectos.candidatos(cfg, ruta) == (
-        [
-            {"ruta": str(nuevo), "nombre": "nuevo", "corta": "~/nuevo"},
-            {"ruta": str(viejo), "nombre": "viejo", "corta": "~/proyectos/viejo"},
-        ],
-        False,
-    )
+    lista, incompleto = proyectos.candidatos(cfg, ruta)
+    assert not incompleto
+    assert [(c["ruta"], c["corta"], c["logo"]) for c in lista] == [
+        (str(nuevo), "~/nuevo", False),
+        (str(viejo), "~/proyectos/viejo", False),
+    ]
+    assert lista[0]["cambiado"] >= lista[1]["cambiado"] > 0
     assert proyectos.candidatos(cfg, ruta, tiempo_s=0) == ([], True)
 
 
@@ -401,3 +401,19 @@ def test_las_carpetas_que_se_enseñan_respetan_las_protegidas(
     with pytest.raises(ValueError):
         proyectos.crear_carpeta(cfg, None, "reservada")
     assert not (casa / "reservada").exists()
+
+
+def test_logo_de_una_carpeta(casa: Path) -> None:
+    """Si se rompe, el buscador enseña como logo algo que no lo es o de donde no se puede mirar."""
+    web = _carpeta(casa, "web", git=True)
+    (web / "public").mkdir()
+    (web / "public" / "logo.png").write_bytes(b"\x89PNG-ejemplo")
+    (web / "secreto-icon.png").write_bytes(b"no es una imagen")
+    oculta = _carpeta(casa, ".oculta/repo", git=True)
+    (oculta / "logo.svg").write_text("<svg/>")
+    cfg, ruta = _config(casa)
+    hallado = proyectos.logo_de(cfg, str(web), ruta)
+    assert hallado is not None and hallado.ruta == "public/logo.png"
+    assert [c["logo"] for c in proyectos.candidatos(cfg, ruta)[0]] == [True]
+    with pytest.raises(ValueError):
+        proyectos.logo_de(cfg, str(oculta), ruta)

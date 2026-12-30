@@ -127,6 +127,7 @@
       R.datos = datos; R.errorDet = error;
       pintarDetalle();
     }
+    function cerrar() { R.sel = null; R.datos = null; R.pedido++; pintarLista(); pintarDetalle(); }
     function pintarLista() {
       nodo.classList.toggle("vacio", !!R.filas && !R.filas.length);
       if (!R.filas) { poner(cuerpo, h("div", { class: R.error ? "rn-gris rn-hueco" : "loading", role: "status" }, R.error || "Cargando…"), R.error ? boton("Reintentar", cargar, { clase: "rn-suelto" }) : null); return; }
@@ -138,7 +139,7 @@
         const suyo = grupo(x.inicio);
         if (suyo !== g) { g = suyo; out.push(h("h3", { class: "rn-grupo" }, g)); }
         const n = haceDias(new Date(x.inicio)) <= 1;
-        out.push(h("button", { class: `rn-fila${x.id === R.sel ? " on" : ""}`, type: "button", "data-id": x.id, "aria-current": x.id === R.sel ? "true" : null, onclick: () => abrir(x.id) },
+        out.push(h("button", { class: `rn-fila${x.id === R.sel ? " on" : ""}`, type: "button", "data-id": x.id, "aria-current": x.id === R.sel ? "true" : null, onclick: () => { const ya = R.sel === x.id; abrir(x.id); if (!ya && estrecho.matches && window.SBT) window.SBT.nav(); } },
           h("span", { class: "rn-tt" }, x.titulo), h("span", { class: "rn-dur" }, x.duracion_s ? durTxt(x.duracion_s) : ""),
           h("span", { class: `rn-sub${x.estado === "error" ? " mal" : ""}` }, x.sub || ""), h("span", { class: "rn-dur" }, n ? hora(new Date(x.inicio)) : cuando(x.inicio, true))));
       }
@@ -155,12 +156,12 @@
         poner(det, h("div", { class: "rn-nada" }, h("p", {}, f.vacio), f.vacioSub ? h("p", { class: "rn-gris" }, f.vacioSub) : null, f.nada ? f.nada() : null));
         return;
       }
-      const atras = h("button", { class: "rn-atras", type: "button", onclick: () => { R.sel = null; R.datos = null; R.pedido++; pintarLista(); pintarDetalle(); } }, "‹ Volver a la lista");
+      const atras = h("button", { class: "rn-atras", type: "button", onclick: () => (window.SBT && estrecho.matches ? window.SBT.subir(cerrar) : cerrar()) }, "‹ Volver a la lista");
       if (R.errorDet) { poner(det, atras, h("p", { class: "rn-mal", role: "alert" }, R.errorDet), boton("Reintentar", () => abrir(R.sel))); return; }
       if (!R.datos) { poner(det, R.sel ? [atras, h("div", { class: "loading local", role: "status" }, "Abriendo…")] : null); return; }
       poner(det, atras, h("div", { class: "rn-hoja" }, f.pintar(R.datos, util)));
     }
-    return { nodo, cargar, abrir, coleccion: f.coleccion };
+    return { nodo, cargar, abrir, cerrar, abierto: () => R.sel, coleccion: f.coleccion };
   }
 
   // --- «Reuniones»: lo grabado ----------------------------------------------------------------------------
@@ -477,7 +478,19 @@
     document.head.append(el);
   });
   let montada = false;
+  // En el móvil, lo abierto de un registro es un nivel del historial (`apartado:id`); en el ordenador van lado a lado.
+  const registro = () => (tabs.find((x) => x.id === S.tab) || {}).registro;
   BandejaExt.vista("reunion", {
+    nivel() { const r = estrecho.matches && registro(); return r && r.abierto() ? `${S.tab}:${r.abierto()}` : null; },
+    ponerNivel(p) {
+      if (!estrecho.matches) return;
+      if (!p) { const r = registro(); if (r && r.abierto()) r.cerrar(); return; }
+      const i = p.indexOf(":"), tab = p.slice(0, i), cual = p.slice(i + 1);
+      if (!tabs.some((x) => x.id === tab)) return;
+      if (S.tab !== tab) irTab(tab);
+      const r = registro();
+      if (r && String(r.abierto()) !== cual) r.abrir(cual);
+    },
     montar(donde) {
       if (!donde) return;
       donde.replaceWith(nodo);

@@ -34,8 +34,9 @@ const [base, carpeta] = process.argv.slice(3);
     out[nombre] = { cuadro: await p.locator(".c-componer textarea").inputValue(), nota: await p.locator(".lv-borrador").innerText() };
     await p.screenshot({ path: `${carpeta}/llevar-${nombre}-escrito.png` });
     // La original: enlace a la nueva; desde él se vuelve a ella con el borrador puesto.
+    // En el móvil, «‹» vuelve a donde se estaba: la conversación original.
     if (nombre === "movil") await p.locator(".c-volver").click();
-    await p.locator(".c-ses-fila", { hasText: `Charla ${nombre}` }).filter({ hasText: "Sin proyecto" }).locator(".c-ses").click();
+    else await p.locator(".c-ses-fila", { hasText: `Charla ${nombre}` }).filter({ hasText: "Sin proyecto" }).locator(".c-ses").click();
     await p.waitForSelector(".lv-nota .tlink");
     out[nombre].enlace = await p.locator(".lv-nota").innerText();
     await p.screenshot({ path: `${carpeta}/llevar-${nombre}-original.png` });

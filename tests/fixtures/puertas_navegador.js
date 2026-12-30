@@ -5,7 +5,7 @@ const { chromium } = require(PW);
 
 (async () => {
   const b = await chromium.launch();
-  const res = { errores: [], desbordan: [], textos: {}, aceptado: [], descartar: [], aprendizaje: [] };
+  const res = { errores: [], desbordan: [], textos: {}, aceptado: [], descartar: [], aprendizaje: [], publicacionAtras: [] };
   const api = (p, ruta) => p.evaluate((r) => window.BandejaExt.api(r), ruta);
   // Lo que se trata en el sitio: aceptar, cambiar, poner un objetivo, abrir una publicación y pausar lo aprendido.
   const ACCIONES = {
@@ -49,7 +49,14 @@ const { chromium } = require(PW);
       await p.waitForFunction(() => { const i = document.querySelector(".pr-medio img"); return i && i.complete && i.naturalWidth; });
       res.publicacion = await p.locator(".pr").innerText();
       await foto("3-publicacion");
+      // La publicación es un paso más: el atrás del sistema y «‹» vuelven al calendario, no a la portada.
+      const calendario = () => p.waitForSelector(".pr-mes", { timeout: 5000 }).then(() => true, () => false);
+      await p.evaluate(() => history.back());
+      res.publicacionAtras.push(await calendario());
+      await p.locator(".pr-pub").first().click();
+      await p.locator(".pr-medio").waitFor();
       await p.locator(".pr-volver").click();
+      res.publicacionAtras.push(await calendario());
     },
     async aprendizajes(p) {
       const boton = p.locator(".pr-apr .pr-link").first();

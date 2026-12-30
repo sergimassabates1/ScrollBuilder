@@ -439,7 +439,7 @@ function render(alTeclear){
       ${lateralHtml(sitiosVistas(),insigniaLat)}
     </aside>
     <main class="main"${flota?` tabindex="-1" role="dialog" aria-label="${esc(title)}"`:""}>
-      ${flota?cabPanel(title):`<div class="top">${isEmp?`<button class="btn sm" data-view="bandeja" type="button" aria-label="Volver">‹</button><span class="dot" style="background:${col(scope(curScope).color)}"></span>`:""}<h1>${esc(title)}</h1><span class="date">${fmtLong(T)}</span><span class="spacer"></span><span id="uso-host"></span>${syncHtml()}<button class="top-aj${view==="ajustes"?" on":""}" data-view="ajustes" type="button" title="Ajustes" aria-label="Ajustes"${view==="ajustes"?' aria-current="page"':""}>${navIcon("ajustes")}</button></div>`}
+      ${flota?cabPanel(title):`<div class="top">${sitiosVistas().barra.some(b=>b[0]===view)?"":`<button class="sb-volver" data-act="atras" type="button" aria-label="Volver">‹</button>`}${isEmp?`<span class="dot" style="background:${col(scope(curScope).color)}"></span>`:""}<h1>${esc(title)}</h1><span class="date">${fmtLong(T)}</span><span class="spacer"></span><span id="uso-host"></span>${syncHtml()}<button class="top-aj${view==="ajustes"?" on":""}" data-view="ajustes" type="button" title="Ajustes" aria-label="Ajustes"${view==="ajustes"?' aria-current="page"':""}>${navIcon("ajustes")}</button></div>`}
       ${view==="todas"?filtersHtml():""}${isEmp?empHeader():""}
       <div class="${tlw?"tl-wrap":"scroll"}${montado?" montado-"+esc(view):""}" id="content">${body}</div>
       ${barraMovil(nb,nch,nvivo,vivoTxt)}
@@ -1084,6 +1084,7 @@ async function pausarTarea(id,pausar){
 }
 /* ---------- Editar mis tareas ----------*/
 let descEdit=null, descDraft="", sheetStale=false;
+const descBorradores=new Map(); /* la descripción a medias de cada ficha: cerrarla no la tira */
 const colaEd=Object.create(null), genEd=Object.create(null), pendEd=Object.create(null);
 /* Se ve al momento y se manda en cola, una tras otra. Si una falla, las que esperaban se descartan
    y la tarea vuelve a lo que tiene el servidor: nunca queda a la vista un cambio que no se guardó. */
@@ -1132,6 +1133,7 @@ function editDesc(t){
 }
 const fitTtl=el=>{if(el){el.style.height="auto";el.style.height=el.scrollHeight+"px";}}; /* el título crece con el texto */
 let fichaPintada=null;
+const VOLVER_FICHA=`<button class="sb-volver" data-act="close" type="button" aria-label="Volver">‹</button>`;
 function renderSheet(){
   const host=$("#sheet-host"); if(!host) return;
   const ae=document.activeElement; /* no se repinta debajo de lo que el usuario está escribiendo */
@@ -1158,11 +1160,12 @@ function renderSheet(){
   const noArranca=sal.motivo?"No arranca: "+sal.motivo:sal.espera||""; /* solo en «Estado»: el pie sigue diciendo cómo editarla */
   const sinRevisar=sal.sinRevisar?"Sin revisar. "+sal.sinRevisar:"";
   if(descEdit&&descEdit!==t.id) descEdit=null;
+  if(!descEdit&&canEdit(t)&&descBorradores.has(t.id)){descEdit=t.id;descDraft=descBorradores.get(t.id);}
   /* El repintado de la misma ficha no la devuelve arriba: se puede estar contestando abajo. */
   const antes=host.querySelector&&host.querySelector(".sh-body"), alto=antes&&fichaPintada===t.id?antes.scrollTop:0;
   fichaPintada=t.id;
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">
-    <div class="sh-top"><span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
+    <div class="sh-top">${VOLVER_FICHA}<span class="dot" style="background:${colorOf(t)}"></span>${esc(s.name)} › ${esc(t.id)}</div>
     <div class="sh-body">
       ${ed?`<h2 id="sh-title" class="ed-h"><textarea class="ttl-in" data-tf="title" rows="1" maxlength="200" aria-label="Título">${esc(t.title)}</textarea></h2>`:`<h2 id="sh-title">${esc(t.title)}</h2>`}
       <div class="sh-acts"><button class="btn" data-act="hablar" type="button">Hablar de esta tarea</button>${quienBtn(t)+extAcciones(t,"ficha").map(a=>`<button class="btn${a.peligro?" peligro":""}" data-act="extacc" data-id="${esc(t.id)}" data-i="${a.i}" data-donde="ficha" type="button" title="${esc(a.titulo)}">${esc(a.texto)}</button>`).join("")}</div>
@@ -1223,7 +1226,7 @@ function renderRoleSheet(host){
   const s=scope(r.scope);
   const ts=tasksArr().filter(t=>t.owner===r.id).sort((a,b)=>SRANK[stOf(a)]-SRANK[stOf(b)]||byDue(a,b));
   host.innerHTML=`<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rl-title">
-    <div class="sh-top"><span class="dot" style="background:${col(s.color)}"></span>${esc(s.name)} › rol<span class="spacer"></span><button class="btn" data-act="close" type="button">Cerrar</button></div>
+    <div class="sh-top">${VOLVER_FICHA}<span class="dot" style="background:${col(s.color)}"></span>${esc(s.name)} › rol</div>
     <div class="sh-body">
       <h2 id="rl-title">${esc(SBAreas.nombre(r.name))} de ${esc(s.name)}</h2>
       <p class="note" style="margin:-6px 0 14px">Subagente al que delegas. Su contexto se copia en cada super prompt junto al de ${esc(s.name)}.</p>
@@ -1234,13 +1237,12 @@ function renderRoleSheet(host){
     <div style="border-top:1px solid var(--line);max-height:45%;overflow:auto">${ts.length?ts.map(t=>rowHtml(t,{noScope:true})).join(""):`<div class="empty">Sin tareas.</div>`}</div>
   </div></div>`;
 }
-/* Una ficha abierta desde otra la sustituye también en el historial: «Cerrar» vuelve a la vista, no a la ficha anterior. */
-const hayFicha=()=>!!(openTask||openRole);
-function openTaskSheet(id){const r=hayFicha();openRole=null;openTask=id;renderSheet();navPush(r);}
-function openRoleSheet(id){const r=hayFicha();openTask=null;openRole=id;renderSheet();navPush(r);}
-function closeSheet(){const ae=document.activeElement; if(esFecha(ae)) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
-/* Cerrar con el botón, el fondo o Escape: si la ficha dejó su entrada en el historial, es lo mismo que atrás. */
-function cerrarFicha(){navAtras("o",closeSheet);}
+/* Una ficha abierta desde otra se apila: «‹» vuelve a la anterior. */
+function openTaskSheet(id){openRole=null;openTask=id;renderSheet();navPush();}
+function openRoleSheet(id){openTask=null;openRole=id;renderSheet();navPush();}
+function closeSheet(){const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* con «atrás», que la fecha escrita no se pierda */ descEdit=null;sheetStale=false;openTask=null;openRole=null;$("#sheet-host").innerHTML="";}
+/* Cerrar con «‹», el fondo o Escape es lo mismo que atrás. */
+function cerrarFicha(){navVolver(closeSheet);}
 function copyText(txt){
   const done=()=>toast("Prompt copiado");
   const fallback=()=>{const ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand("copy");}catch(e){}ta.remove();ok?done():toast("No se pudo copiar: selecciona el texto y cópialo");};
@@ -1298,6 +1300,7 @@ document.addEventListener("click",e=>{
   if(a){
     const act=a.dataset.act, id=a.dataset.id;
     if(act==="close"){cerrarFicha();return;}
+    if(act==="atras"){navVolver(()=>setView(sitiosVistas().barra[0][0],{reemplazar:true}));return;}
     if(act==="side"){if(ptrTouch||e.detail===0)wantSide(!sideOpen,0);return;} /* con ratón ya la abre el cursor */
     if(act==="espaciosalir"){ESP.salir();setView("cartas",{origen:"interno"});return;}
     if(act==="mas"){if(masAbierta)cerrarMas();else abrirMas();return;}
@@ -1322,9 +1325,9 @@ document.addEventListener("click",e=>{
     if(act==="tset"&&openTask){const v=a.dataset.f==="priority"?+a.dataset.v:a.dataset.v;if(D.tasks[openTask][a.dataset.f]!==v)editTask(openTask,{[a.dataset.f]:v});return;}
     if(act==="tmove"&&openTask){const m=MOVES[+id];if(m)editTask(openTask,moveTask(D.tasks[openTask],m[1]));return;}
     if(act==="tlater"&&openTask){editTask(openTask,{later:!D.tasks[openTask].later});return;}
-    if(act==="tdesc"&&openTask){descEdit=openTask;descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
-    if(act==="tdescno"){descEdit=null;renderSheet();return;}
-    if(act==="tdescok"&&openTask){const v=descDraft;descEdit=null;editTask(openTask,{desc:v});return;}
+    if(act==="tdesc"&&openTask){descEdit=openTask;descBorradores.delete(openTask);descDraft=D.tasks[openTask].desc||"";renderSheet();const x=$("#ed-desc");if(x)x.focus();return;}
+    if(act==="tdescno"){descBorradores.delete(openTask);descEdit=null;renderSheet();return;}
+    if(act==="tdescok"&&openTask){const v=descDraft;descBorradores.delete(openTask);descEdit=null;editTask(openTask,{desc:v});return;}
     if(act==="tquien"&&openTask){cambiarQuien(openTask,a.dataset.v==="claude");return;}
     if(act==="dxprimera"){window.BandejaExt.borrador(/*tr*/"Apunta en el tablero las tareas de mi proyecto.");return;}
     if(act==="tmodelo"&&openTask){fijarModelo(openTask,a.dataset.v||null);return;}
@@ -1349,7 +1352,7 @@ document.addEventListener("keydown",e=>{
     if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();masSel+=e.key==="ArrowDown"?1:-1;marcarMas(true);return;}
     if(e.key==="Enter"){e.preventDefault();const f=document.querySelectorAll("#mas-host .mas-fila")[masSel];if(f)f.click();return;}
   }
-  if(e.key==="Escape"){ if(masAbierta){cerrarMas();return;} const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* el blur guarda lo escrito */ if(descEdit){descEdit=null;if(document.activeElement)document.activeElement.blur();renderSheet();return;} if(openTask||openRole) cerrarFicha();
+  if(e.key==="Escape"){ if(masAbierta){cerrarMas();return;} const ae=document.activeElement; if(ae&&ae.dataset&&ae.dataset.tf) ae.blur(); /* el blur guarda lo escrito */ if(descEdit){descBorradores.delete(descEdit);descEdit=null;if(document.activeElement)document.activeElement.blur();renderSheet();return;} if(openTask||openRole) cerrarFicha();
     /* El panel, al final y solo si nadie más usó esta tecla (una hoja o un visor de la propia vista). */
     else if(flota&&!e.defaultPrevented&&!document.querySelector(".vis-full,.pq-hoja,dialog[open]")) setTimeout(()=>{if(flota&&!e.defaultPrevented)cerrarPanel();},0);
     return; }
@@ -1387,7 +1390,7 @@ document.addEventListener("mousemove",e=>{ if(!masAbierta||!e.target.closest) re
 /* Tab da la vuelta dentro del buscador. */
 document.addEventListener("keydown",e=>{ if(e.key!=="Tab"||!masAbierta) return; const x=[...document.querySelectorAll("#mas-host input,#mas-host button,#mas-host a[href]")].filter(n=>n.offsetParent), i=x.indexOf(document.activeElement), fin=e.shiftKey?i<=0:i===x.length-1||i<0; if(fin&&x.length){e.preventDefault();x[e.shiftKey?x.length-1:0].focus();} });
 document.addEventListener("focusout",()=>{ if(sheetStale) scheduleRender(); });
-document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
+document.addEventListener("input",e=>{ if(e.target.classList&&e.target.classList.contains("ttl-in")){fitTtl(e.target);return;} if(e.target.id==="mas-q"){masQ=e.target.value;masSel=0;const cu=$("#mas-host .mas-cuerpo");if(cu){cu.innerHTML=SBNAV.cuerpoHtml(datosMas());cu.scrollTop=0;marcarMas(false);}return;} if(e.target.id==="ed-desc"){descDraft=e.target.value;if(descEdit) descBorradores.set(descEdit,descDraft);return;} if(e.target.id==="q"){q=e.target.value;if(!e.isComposing)filtrar(e.target);} });
 /* A media composición (un acento) no se repinta: rehacer el campo dejaría «caf´é». */
 document.addEventListener("compositionend",e=>{ if(e.target.id==="q"){q=e.target.value;filtrar(e.target);} });
 function filtrar(campo){const pos=campo.selectionStart;render(true);const n=$("#q");if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(x){}}}
@@ -1405,10 +1408,10 @@ function fromHash(){const h=(location.hash||"").slice(1).toUpperCase();if(h&&D.t
 let navAplicando=false;
 function navAhora(){
   const o=openTask?"t:"+openTask:openRole?"r:"+openRole:null, emp=view==="empresa";
-  return {sb:1,v:view,s:emp?curScope:null,e:emp?empTab:null,o:o,c:view==="chat"?SBN.conversacion():null,m:masAbierta?1:null,f:flota?1:null,h:view==="chat"&&SBN.hojaChat&&SBN.hojaChat()?1:null};
+  return {sb:1,v:view,s:emp?curScope:null,e:emp?empTab:null,o:o,c:view==="chat"?SBN.conversacion():null,m:masAbierta?1:null,f:flota?1:null,h:view==="chat"&&SBN.hojaChat&&SBN.hojaChat()?1:null,p:SBN.nivel?SBN.nivel(view):null};
 }
 const navUrl=st=>st.o&&st.o.startsWith("t:")?"#"+st.o.slice(2).toLowerCase():location.pathname+location.search;
-const NAVK=["v","s","e","o","c","m","f","h"]; /* h: la hoja del modelo del chat, en el móvil */
+const NAVK=["v","s","e","o","c","m","f","h","p"]; /* h: la hoja del modelo del chat, en el móvil; p: el nivel dentro de una vista de extensión */
 const navIgual=(a,b)=>!!a&&!!b&&NAVK.every(k=>(a[k]||null)===(b[k]||null));
 const navFoto=st=>{const f={};NAVK.forEach(k=>{f[k]=st[k]||null;});return f;};
 /* d: cuántas entradas propias hay detrás de esta (0 = la primera: atrás ya sale de la página).
@@ -1432,6 +1435,18 @@ function navAtras(campo,cerrar){
   if(st&&st.sb&&st[campo]&&st.d>0&&navIgual(st.a,Object.assign(navFoto(st),{[campo]:null}))){history.back();return;}
   cerrar(); navPush(true);
 }
+/* El «‹» de una pantalla: a lo que había justo antes, sea lo que sea; si se entró directo (un enlace, un aviso), `cerrar`. */
+function navVolver(cerrar){
+  const st=history.state;
+  if(st&&st.sb&&st.d>0){history.back();return;}
+  cerrar(); navPush(true);
+}
+/* El «‹» que nombra a su padre («‹ Instalados»): atrás si lo de detrás es un nivel de esta misma vista; si no, `cerrar`. */
+function navSubir(cerrar){
+  const st=history.state;
+  if(st&&st.sb&&st.d>0&&st.a&&st.a.v===st.v&&(st.a.p||null)!==(st.p||null)){history.back();return;}
+  cerrar(); navPush(true);
+}
 function navAplicar(st){
   navAplicando=true;
   /* Con el cursor en un cuadro de texto no se repinta (y en Android atrás solo cierra el teclado): se suelta. */
@@ -1439,18 +1454,25 @@ function navAplicar(st){
   try{
     if(st.v==="empresa"&&st.s){curScope=st.s;lsSet("sl2-scope",st.s);empTab=st.e||/*id*/"tareas";lsSet("sl2-emptab",empTab);}
     if(st.v==="chat") SBN.irAConversacion(st.c||null);
-    syncViews();{const nv=SBN.vistaAlias?SBN.vistaAlias(st.v):st.v; if(nv!==st.v&&SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",st.v); setView(VIEWS.some(x=>x[0]===nv)||nv==="empresa"?nv:"bandeja",{origen:"atras",flota:!!st.f});}
+    if(SBN.ponerNivel) SBN.ponerNivel(st.v,st.p||null);
+    syncViews();
+    /* Solo cambia lo de encima o lo de dentro de la vista: no se vuelve a abrir, y lo de debajo sigue donde estaba. */
+    if(navIgual(Object.assign(navAhora(),{o:st.o||null,m:st.m||null,h:st.h||null}),st)){
+      if(!st.o) closeSheet();
+      if(!st.m&&masAbierta) ocultarMas();
+      render();
+    } else {const nv=SBN.vistaAlias?SBN.vistaAlias(st.v):st.v; if(nv!==st.v&&SBN.alAbrirVista) SBN.alAbrirVista(nv,"alias",st.v); setView(VIEWS.some(x=>x[0]===nv)||nv==="empresa"?nv:"bandeja",{origen:"atras",flota:!!st.f});}
     if(st.m){masAbierta=true;masQ="";masSel=0;render();}
     const k=st.o?st.o.slice(0,1):"", id=st.o?st.o.slice(2):"";
-    if(k==="t"&&D.tasks[id]){openTask=id;renderSheet();}
-    else if(k==="r"&&D.roles[id]){openRole=id;renderSheet();}
+    if(k==="t"&&D.tasks[id]){openRole=null;openTask=id;renderSheet();}
+    else if(k==="r"&&D.roles[id]){openTask=null;openRole=id;renderSheet();}
   }finally{navAplicando=false;}
 }
 window.addEventListener("popstate",e=>{
   if(!SBN.dentro()) return;
   if(masAbierta&&e.state&&e.state.sb&&navIgual(Object.assign(navAhora(),{m:null}),e.state)){ocultarMas();return;} /* atrás solo cierra el buscador */
   if(e.state&&e.state.sb&&SBN.cerrarHoja&&navIgual(Object.assign(navAhora(),{h:null}),e.state)){SBN.cerrarHoja();return;} /* atrás solo cierra la hoja del chat */
-  if(e.state&&e.state.sb) navAplicar(e.state);
+  if(e.state&&e.state.sb){navAplicar(e.state);if(window.SBVolver) SBVolver.restaurar();}
   else {fromHash();navPush(true);} /* un #id escrito a mano */
 });
 window.addEventListener("hashchange",()=>{ if(!(history.state&&history.state.sb)&&SBN.dentro()){fromHash();navPush(true);} });
@@ -1503,6 +1525,8 @@ async function boot(){
   if(view==="directo"&&SBN.refrescarSecciones) SBN.refrescarSecciones("directo");
   if(openTask===null&&location.hash) fromHash();
   const ant=history.state;
+  /* Recargada dentro de un nivel (un proyecto, una puerta): se vuelve a él, que es lo que dice su entrada. */
+  if(ant&&ant.sb&&ant.v===view&&ant.p&&SBN.ponerNivel) SBN.ponerNivel(view,ant.p);
   if(ant&&ant.sb&&ant.h&&ant.d>0&&!location.hash) history.back(); /* recargada con la hoja abierta: su entrada sobra */
   else navPush(true);
   if(ESP.aviso){toast(ESP.aviso,8000);ESP.aviso="";}
@@ -1531,6 +1555,6 @@ async function recargarTareas(alDia){ try{ const r=await cargar(null); if(alDia=
 const pendientesDe=s=>tasksArr().filter(t=>t.scope===s&&["pending","frontier","blocked-question","running"].includes(rawSt(t))).sort((a,b)=>(a.priority||5)-(b.priority||5)).map(t=>({id:t.id,title:t.title,priority:t.priority,status:rawSt(t)}));
 /* La barra del móvil y la del ordenador no son iguales: al cambiar de ancho se repinta. */
 if(typeof matchMedia==="function"){const mq=matchMedia("(max-width:760px)");if(mq.addEventListener) mq.addEventListener("change",()=>scheduleRender());}
-window.SBT={barra:barraDe,puedeSencilla:()=>sitiosVistas().sencilla,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>{ if(view==="empresa") return curScope; const d=document.querySelector("#content .pr[data-proyecto]"); return d?d.dataset.proyecto:null; }, /* o el abierto en «Proyectos», en cualquiera de sus pantallas */proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
+window.SBT={barra:barraDe,puedeSencilla:()=>sitiosVistas().sencilla,destinos:()=>SBNAV.distribuir(VIEWS,ocultas(),null,{simple:true,movil:esMovil()}).barra.map(b=>b[1]),ponerBarra,proyectoVisto:()=>{ if(view==="empresa") return curScope; const d=document.querySelector("#content .pr[data-proyecto]"); return d?d.dataset.proyecto:null; }, /* o el abierto en «Proyectos», en cualquiera de sus pantallas */proyectos:()=>scopesArr().filter(s=>s.type!=="personal"&&SBN.esProyecto(s.id)).map(s=>({id:s.id,nombre:s.name||s.id,color:col(s.color)})),pendientesDe,fila:dxFilaNodo,refs:refsChat,setView,irAPregunta,abrirMas,render,recargar:recargarTareas,vista:()=>view,nav:navPush,atras:navAtras,volver:navVolver,subir:navSubir,openTaskSheet,openRoleSheet,abrirEmpresa:(id,tab)=>{curScope=id;empTab=tab||/*id*/"tareas";setView("empresa");},tarea:id=>D.tasks[id]||null,objetivo:id=>D.goals[id]||null,scopeName:id=>scope(id).name,scopeColor:id=>col(scope(id).color)};
 SBN.arrancar(boot);
 })();

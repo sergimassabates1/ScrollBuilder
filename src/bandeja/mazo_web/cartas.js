@@ -983,14 +983,14 @@
       J.btnTarde = h("button", { class: "cj-bar-b", type: "button" }, "Más tarde");
       J.btnMal = h("button", { class: "cj-bar-b", type: "button" }, "Mal planteada"); // La carta no se entiende; se lo cuenta al editor
       J.btnDescartar = h("button", { class: "cj-bar-b", type: "button" }, "Descartar");
-      J.btnX = h("button", { class: "cj-x", type: "button", "aria-label": "Cerrar el montón" }, svgX());
+      J.btnX = h("button", { class: "cj-x sb-volver", type: "button", "aria-label": "Cerrar el montón" }, "‹");
       J.btnUndo = botonUndo();
       J.ant = h("button", { class: "cj-paso ant", type: "button", "aria-label": "Carta anterior" }, "‹");
       J.sig = h("button", { class: "cj-paso sig", type: "button", "aria-label": "Carta siguiente" }, "›");
       J.escena = h("div", { class: "cj-escena" });
       J.aviso = h("div", { class: "cj-aviso", role: "status", "aria-live": "polite", hidden: true });
       J.el = h("div", { class: "cj-juego", role: "dialog", "aria-modal": "true", "aria-label": "Feed de cartas" },
-        h("div", { class: "cj-barra" }, J.pos, h("span", { class: "spacer" }), J.btnUndo, J.btnX),
+        h("div", { class: "cj-barra" }, J.btnX, J.pos, h("span", { class: "spacer" }), J.btnUndo),
         h("div", { class: "cj-mesa" }, J.ant, J.escena, J.sig), J.aviso);
       J.btnX.addEventListener("click", () => cerrarJuego(false));
       J.ant.addEventListener("click", () => pasar(-1));
@@ -1028,6 +1028,7 @@
       J.cerrar = (desdeAtras, alTerminar) => {
         if (J.cerrada) return;
         J.cerrada = true;
+        guardarEscrito(J);
         document.removeEventListener("keydown", tecla, true);
         document.removeEventListener("keydown", alTeclado, true);
         document.removeEventListener("pointerdown", alDedo, true);
@@ -1067,7 +1068,6 @@
       if (!J.teclado) { J.el.tabIndex = -1; J.el.focus({ preventScroll: true }); return; } // el foco queda en el diálogo, sin anillo
       (J.escena.querySelector(".cj-resp .cj-r.pri, .cj-resp .cj-op.rec, .cj-resp .cj-op, .cj-resp .cj-r") || J.btnX).focus({ preventScroll: true });
     }
-    const svgX = () => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" }, svg("path", { d: "M6 6l12 12M18 6L6 18" }));
     const cerrarJuego = (desdeAtras, alTerminar) => { if (E.juego) E.juego.cerrar(desdeAtras, alTerminar); };
 
     function pasar(d) {
@@ -1110,8 +1110,18 @@
     }
 
     // --- la carta -------------------------------------------------------------------------------------------------
+    // Lo escrito en una carta abierta y aún sin enviar sobrevive a cerrarla (con «‹», atrás o el gesto).
+    const escrito = new Map();
+    function guardarEscrito(J) {
+      cerrarHoja(J); // lo del cuadro abierto pasa antes al estado de su carta
+      for (const [key, st] of J.sel) {
+        const algo = st.nota || st.ajuste || st.comentario || (st.otra || []).some(Boolean) || (st.adj || []).length;
+        if (algo) escrito.set(key, { nota: st.nota, ajuste: st.ajuste, comentario: st.comentario, otra: [...(st.otra || [""])], adj: [...(st.adj || [])] });
+        else escrito.delete(key);
+      }
+    }
     const estadoDe = (J, c) => {
-      if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [] });
+      if (!J.sel.has(c.key)) J.sel.set(c.key, { paso: 0, elegidas: [new Set()], otra: [""], adj: [], ...escrito.get(c.key) });
       return J.sel.get(c.key);
     };
 
@@ -1368,7 +1378,7 @@
         J.hoja = hoja; J.hojaDe = de;
         if (ctl) pintarAdj(); else crecer();
         ta.focus({ preventScroll: true });
-        if (!sigueDictando(de)) ta.setSelectionRange(ta.value.length, ta.value.length);
+        ta.setSelectionRange(ta.value.length, ta.value.length); // también con un dictado acabando: si no, lo nuevo se escribiría delante
       };
       abrir();
     }
