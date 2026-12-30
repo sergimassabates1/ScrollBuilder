@@ -417,7 +417,62 @@ def test_con_pytest_solo_repite_lo_que_fallo_y_la_bateria_entera_una_vez_al_fina
     assert sorted(m.main()) == ["base", "cambio a", "cambio b"]
     # Dos baterías enteras (la roja y la del final); lo demás, solo la prueba que falló.
     assert ordenes.count("bateria") == 2
-    assert all("uv run pytest -q 'test_roto.py::test_x'" in o for o in ordenes if o != "bateria")
+    assert all("'test_roto.py::test_x'" in o for o in ordenes if o != "bateria")
+
+
+# Un `uv` de mentira: como en un proyecto con varios paquetes, sin `sync` las pruebas ni se importan.
+UV_FALSO = """#!/usr/bin/env bash
+if [ "$1" = sync ]; then mkdir -p .venv; exit 0; fi
+if [ ! -d .venv ]; then echo "ModuleNotFoundError: No module named 'demo'"; exit 4; fi
+if grep -q test_x test_demo.py; then echo "FAILED test_demo.py::test_x - AssertionError"; exit 1; fi
+echo "(no match in any of [<Module test_demo.py>])"; exit 4
+"""
+
+
+def test_lo_apartado_dice_que_prueba_falla_aunque_el_entorno_no_estuviera_puesto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si la prueba suelta ni se importa y se toma por verde, el motivo sale vacío (póker, PR 50)."""
+    uv = tmp_path / "bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text(UV_FALSO)
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{uv.parent}:{os.environ['PATH']}")
+    m = Mundo(tmp_path, origen=False)
+    commit(m.repo, {"test_demo.py": "def test_y(): ...\n"}, "pruebas")
+    m.montar(config(tmp_path, "demo"))
+    # La batería prepara su propio entorno en otra carpeta (`ci-local.sh`): aquí no deja `.venv`.
+    bateria = "! grep -q test_x test_demo.py || { echo 'FAILED test_demo.py::test_x - x'; false; }"
+    m.cola.poner("demo", pruebas=bateria, aviso="main ya falla: algo de antes")
+    m.entra("roto", {"test_demo.py": "def test_x(): assert False\n"})
+    m.cola.pasada("demo")
+    e = m.cola.estado("demo")
+    assert (e["cambios"][0]["estado"], e["aviso"]) == (cola.PARADO, "")
+    assert e["cambios"][0]["motivo"] == "falla test_demo.py::test_x"
+    assert m.main() == ["pruebas", "base"]
+
+
+def test_si_la_prueba_suelta_falla_por_su_entorno_no_se_culpa_a_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un extra que solo instala la orden entera: suelta falla también en `main`, que está bien."""
+    m = Mundo(tmp_path, origen=False)
+    commit(m.repo, {"test_demo.py": ""}, "pruebas")
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", pruebas="bateria")
+
+    def pruebas(orden: str, clon: Path, registros: Path) -> tuple[bool, str]:
+        mal = orden != "bateria" or (clon / "roto.txt").is_file()
+        return not mal, "FAILED test_demo.py::test_x - falta un extra\n" if mal else ""
+
+    monkeypatch.setattr(cola, "ejecutar_pruebas", pruebas)
+    m.entra("roto", {"roto.txt": ""})
+    m.entra("b", {"b.txt": "b"})
+    m.cola.pasada("demo")
+    e = m.cola.estado("demo")
+    assert e["aviso"] == ""
+    assert m.estados() == {"cambio roto": cola.PARADO, "cambio b": cola.DENTRO}
+    assert [c["motivo"] for c in e["cambios"] if c["motivo"]] == ["falla test_demo.py::test_x"]
 
 
 def test_la_app_se_instala_con_el_actualizador_antes_de_main(

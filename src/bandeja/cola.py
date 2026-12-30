@@ -576,16 +576,24 @@ class Cola:
         self, pid: str, clon: Path, sha: str, orden: str, fallos: Sequence[str]
     ) -> bool:
         """Solo las pruebas que fallaron (cada una por separado: la que aún no existe en ese commit
-        no cuenta como roja). Sin saber cuáles, o si no son de pytest, la orden entera."""
+        no cuenta como roja). Sin saber cuáles, si no son de pytest o si la suelta no llega a
+        correr, la orden entera."""
         if not fallos or not all(f.split("::")[0].endswith(".py") for f in fallos):
             return self._probar(pid, clon, sha, orden)[0]
         for f in fallos:
             fichero = f.split("::")[0]
             if not git_ok(clon, "cat-file", "-e", f"{sha}:{fichero}"):
                 continue
-            una = f"uv run pytest -q '{f}' || {{ r=$?; [ $r = 4 ] || [ $r = 5 ]; }}"
-            if not self._probar(pid, clon, sha, una)[0]:
-                return False
+            # Con su entorno puesto y sin los filtros de marcas del proyecto: si no, una prueba que
+            # ni se importa o que se descarta parecería verde.
+            una = (
+                "uv sync -q --inexact --all-packages || exit 1; "
+                f"s=$(uv run pytest -q -m '' '{f}' 2>&1); r=$?; echo \"$s\"; [ $r = 0 ] || "
+                "{ [ $r = 4 ] && [[ $s == *'match in any of'* ]]; }"
+            )
+            ok, rojas = self._probar(pid, clon, sha, una)
+            if not ok:
+                return False if rojas else self._probar(pid, clon, sha, orden)[0]
         return True
 
     # --- una pasada ------------------------------------------------------------------------------
@@ -804,14 +812,17 @@ class Cola:
             )
             self.poner(pid, aviso="")
             return True
-        if not self._pasa_lo_que_fallo(pid, clon, base, orden, fallos):
-            self._main_roto(pid, rama, t, ids, fallos)
-            return False
-        if fallos and self._pasa_lo_que_fallo(pid, clon, sha, orden, fallos):
-            fallos = []  # solo falla con todo junto: se busca con la orden entera
-            if not self._probar(pid, clon, base, orden)[0]:
-                self._main_roto(pid, rama, t, ids, [])
+        rojas = fallos  # para el motivo, aunque después se busque con la orden entera
+        suelta = self._pasa_lo_que_fallo(pid, clon, base, orden, fallos)
+        if not suelta or (fallos and self._pasa_lo_que_fallo(pid, clon, sha, orden, fallos)):
+            # Suelta no dice lo mismo que con todo junto (le puede faltar un extra o el entorno que
+            # pone la orden): se busca con la orden entera, y a lo publicado solo lo culpa ella.
+            fallos = []
+            verde, de_main = self._probar(pid, clon, base, orden)
+            if not verde:
+                self._main_roto(pid, rama, t, ids, de_main)
                 return False
+        self.poner(pid, aviso="")  # lo publicado pasa: un «ya falla» de antes no se queda puesto
         a, b = 0, len(ids)  # el prefijo de `a` cambios pasa; el de `b`, falla
         while b - a > 1:
             k = (a + b) // 2
@@ -822,7 +833,7 @@ class Cola:
                 b = k
         malo = ids[b - 1]
         parte, tambien = self._unir(clon, base, [malo])
-        nombre = ", ".join(fallos[:3]) or _t("la comprobación")
+        nombre = ", ".join(rojas[:3]) or _t("la comprobación")
         if (
             len(ids) > 1
             and tambien is None
