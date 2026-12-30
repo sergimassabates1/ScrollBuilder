@@ -51,8 +51,18 @@ Lee `README.md` para instalarla y usarla.
 
 ## Terminado es en producción
 Vale para cualquier modelo (Claude, OpenCode, Codex). Si te piden cambiar algo del código, hazlo entero
-sin que te lo pidan aparte; «funciona en mi carpeta» no es el final. Quien mantiene
-este repo (no una copia) entrega directo a `main`, sin PR ni revisión de otro:
+sin que te lo pidan aparte; «funciona en mi carpeta» no es el final.
+
+**Con la cola de publicación encendida** (herramienta `cola`, `estado`; qué hace, en `docs/cola.md`) solo
+ella escribe en `main`: ni `git push`, ni ramas subidas, ni PR, ni `gh pr merge`. Haz los pasos 1 a 3 y luego:
+- **Pedir:** `cola`, `pedir`, con la `carpeta` de tu worktree. Entra ese commit exacto; si haces otro, pídelo otra vez.
+- **Revisar:** lo aprueba **otra** conversación (`cola`, `revisar`, con el sha completo). Nadie aprueba lo suyo.
+- La cola lo prueba, lo instala y lo guarda en `main`. Has terminado cuando `estado` dice «en producción»; si
+  dice «parado» o «devuelto», lee el motivo, arréglalo y pídelo de nuevo.
+- No sigas `./entrega.py`: no conoce la cola y te mandaría hacer `git push`.
+
+**Con la cola apagada**, quien mantiene este repo (no una copia) entrega directo a `main`, sin PR ni
+revisión de otro:
 1. **Worktree** desde `origin/main` recién traído (`git fetch origin`), nunca en la carpeta principal:
    su `main` puede llevar muchos commits de retraso.
 2. **El cambio con su test** y, si el usuario lo va a notar, una línea en «Sin publicar» de `CHANGELOG.md`.
@@ -66,9 +76,12 @@ este repo (no una copia) entrega directo a `main`, sin PR ni revisión de otro:
    cambios que haya. Si sale roja, se arregla o se revierte (`git revert`) enseguida y no se instala.
 6. **Despliegue:** instala ese commit en verde y `./entrega.py --esperar` hasta que diga `EN PRODUCCIÓN`.
 
-**PR de fuera** (o una que ya esté abierta): como siempre. CI en verde, el `APROBADO` de arriba de quien
-no la escribió y `gh pr merge <n> --merge` cuando `./entrega.py` diga que toca fusionar.
+**PR abierto:** el `APROBADO` de arriba de quien no lo escribió, sobre su commit actual.
+- Con la cola encendida, si su rama está en este repo, lo publica y lo cierra ella. Si viene de otro
+  repositorio (fork), no lo coge: léelo entero, trae su commit a un worktree tuyo y entrégalo con `pedir`;
+  cuando esté «en producción», cierra el PR diciendo en qué commit entró.
+- Con la cola apagada: CI en verde y `gh pr merge <n> --merge` cuando `./entrega.py` diga que toca fusionar.
 
-`./entrega.py` dice en cualquier momento por dónde vas y el siguiente paso: córrelo antes de dar algo por
+Con la cola apagada, `./entrega.py` dice por dónde vas y el siguiente paso: córrelo antes de dar algo por
 hecho. Si no puedes seguir (sin red, sin permiso), la primera línea de tu respuesta dice que no está en
 producción y qué falta. Desde una copia del repo (fork), tu parte acaba en el PR.
