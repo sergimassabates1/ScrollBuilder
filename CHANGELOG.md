@@ -6,6 +6,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **El micrófono no cambia nada sin decirlo.** Sin conexión, dos mensajes seguidos entran en la misma conversación y en orden; con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo que tecleas mientras un dictado espera no se pierde al recargar.
+- **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.
+- **Comentar cada objetivo desde la propia pregunta.** Cuando Claude te enseña cómo están los objetivos, tocas uno y ves su fecha, su medida, sus tareas y a qué sirve, con un cuadro para comentarlo por voz o por texto. Los comentarios van con tu respuesta, o solos con «Enviar 2 comentarios». Además, los nombres largos ya no se cortan en una línea.
 - **Al Feed ya no te llegan tareas que puede hacer Claude.** Lo que descubre mientras trabaja solo (código, diseño, revisiones) lo hace él, dentro de tu límite semanal; antes te salía con «Que lo haga Claude» y se quedaba parado hasta que lo pulsaras. A ti te llega lo que necesita tus manos o tu decisión. Las que se están preparando esperan su turno en vez de salir a medias.
 - **Si sigues `main`, lo fusionado con las pruebas del equipo también llega:** la actualización sola acepta la nota de fusión del dueño del repositorio cuando lo probado es exactamente lo que entró.
 - **Los textos de varias líneas para copiar ya no se montan unos sobre otros.** En las tareas que te esperan, un encargo largo se lee dentro de su recuadro, que crece hasta seis líneas y se desliza.
