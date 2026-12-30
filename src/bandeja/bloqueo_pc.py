@@ -310,9 +310,10 @@ _YA = (
 # atrás. Ejecuta…» sí pide algo
 _VOLVER = (
     r"(?:"
-    r"(?:para|cómo) (?:volver atrás|(?:deshacer|revertir)\w{0,4})"
     # «Para revertir la migración pendiente» es el trabajo que falta, no un por si acaso
-    r"(?![^.:\n\0]{0,60}\b(?:pendientes?|que (?:falta|queda)n?)\b)|en caso de|in case of|"
+    r"(?:para|cómo) (?:volver atrás|"
+    r"(?!revertir (?:la|las) migraci\w{2,4} pendientes?\b)(?:deshacer|revertir)\w{0,4})|"
+    r"en caso de|in case of|"
     r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
     r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"
 )
@@ -419,8 +420,8 @@ def _titulo(que: str) -> str:
 # Una frase que dice lo que el comando rompe o cambia, esté donde esté
 _CONSECUENCIA = re.compile(
     r"^\W{0,6}(?:ojo|cuidado|atención|aviso|warning|careful|heads up)\b|"
-    r"\b(?:(?:borra|elimina|reinicia|corta|apaga)(?:r|n|s|rá|rán)?|(?:sobre?s?cribe|detiene|cierra|"
-    r"pierde)[ns]?|(?:perder|cerrar|sobrescribir|detendr)(?:á|ás|án)|"
+    r"\b(?:(?:borra|elimina|reinicia|corta|apaga)(?:r|n|s|rá|rás|rán)?|(?:sobre?s?cribe|detiene|cierra|"
+    r"pierde)[ns]?|(?:perder|cerrar|sobrescribir|detendr)(?:á|ás|án)?|"
     r"(?:delete|remove|restart|reboot|overwrite|erase|wipe|lose|kill|stop|shut)s?)\b",
     re.IGNORECASE,
 )
@@ -445,13 +446,14 @@ def _avisos(prosa: str, m: re.Match[str], bloque: int | None) -> list[str]:
         tapado = re.compile(r"[\0\r\n]*").match(prosa, bloque)
         fin = tapado.end() if tapado else bloque
     detras = _PARRAFO.split(prosa[fin : fin + _AVISO_MAX].lstrip())[0].partition(_TAPADO)[0]
-    return [
-        _limpia(f, _AVISO_MAX)
-        for parrafo in (antes, detras)
-        if not _SOLO_SI_FALLA.search(parrafo)
-        for f in _FRASE.split(" ".join(parrafo.split()))
-        if _CONSECUENCIA.search(f)
-    ]
+    out = []
+    for parrafo in (antes, detras):
+        for f in _FRASE.split(" ".join(parrafo.split())):
+            if _SOLO_SI_FALLA.search(f):
+                break  # desde aquí se habla de si algo falla, no de lo que hace
+            if _CONSECUENCIA.search(f):
+                out.append(_limpia(f, _AVISO_MAX))
+    return out
 
 
 def _trozos(texto: str) -> list[str]:

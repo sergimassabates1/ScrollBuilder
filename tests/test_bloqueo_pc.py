@@ -525,3 +525,20 @@ def test_bajo_un_por_si_acaso_el_comando_en_linea_no_se_da(antes: str) -> None:
 def test_revertir_algo_pendiente_es_un_paso_de_verdad() -> None:
     e = bloqueo_pc.desde_texto(f"## Para revertir la migración pendiente\n\n{_PIDE}")
     assert e is not None and e["pasos"][-1]["comando"] == "x"
+
+
+@pytest.mark.parametrize(
+    "titulo",
+    [
+        "### Para deshacer los cambios pendientes",
+        "### Para volver atrás y dejar la migración pendiente:",
+        "### Cómo volver atrás (con cambios pendientes)",
+    ],
+)
+def test_un_por_si_acaso_que_habla_de_algo_pendiente_no_da_el_comando(titulo: str) -> None:
+    assert bloqueo_pc.desde_texto(f"{titulo}\n\n{_PIDE}") is None
+
+
+def test_un_por_si_falla_detras_del_aviso_no_lo_tapa() -> None:
+    e = bloqueo_pc.desde_texto(f"Vas a perder los datos. Si falla, avísame.\n\n{_PIDE}")
+    assert e is not None and e["pasos"][0]["texto"] == "Vas a perder los datos"

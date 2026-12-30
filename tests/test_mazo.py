@@ -770,3 +770,33 @@ def test_un_concepto_con_la_captura_en_una_pregunta_ya_no_sale(store: Store, cap
     )
     salen = bandeja.visuales_por_juzgar(store, None, AHORA)
     assert "a" not in [v["titulo"] for v in salen]
+
+
+def test_la_captura_de_una_pregunta_no_quita_la_eleccion_de_su_mismo_turno(store: Store) -> None:
+    q = _q()
+    q[0]["visual"] = {"id": "9" * 32, "clase": "imagen", "origen": "captura"}
+    _turnos(
+        store,
+        "s1",
+        [("2026-11-30T10:00:00Z", [_tanda("Logo", *"ab"), {"id": "t1", "pregunta": q}])],
+    )
+    s = store.get("sessions", "s1")
+    assert s is not None
+    pend = {"run": "s1-0", "tool": "t1", "at": "2026-11-30T10:00:00Z"}
+    store.update("sessions", "s1", {"preguntaPendiente": pend}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    assert {c["id"] for c in b["preguntas_chat"]} == {"t1", "elige-" + "a" * 32}
+
+
+def test_lo_que_fue_opcion_y_se_vuelve_a_ensenar_sale(store: Store) -> None:
+    q = _q()
+    q[0]["options"] = [{"label": "Esta", "imagen": "a" * 32}]
+    _turnos(
+        store,
+        "s1",
+        [
+            ("2026-11-30T09:00:00Z", [{"id": "t1", "pregunta": q}]),
+            ("2026-11-30T10:00:00Z", [_img("a", "dibujo")]),
+        ],
+    )
+    assert [v["titulo"] for v in bandeja.visuales_por_juzgar(store, None, AHORA)] == ["a"]

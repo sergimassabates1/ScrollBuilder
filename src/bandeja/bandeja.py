@@ -1016,7 +1016,7 @@ def ensenado_por_juzgar(
         de_run: dict[str, str] = {}
         hora: dict[str, str] = {}
         ensenadas: dict[str, dict[str, Any]] = {}  # todo, también lo que va en una pregunta
-        en_cartas: set[str] = set()  # lo que ya se ve dentro de una pregunta
+        en_cartas: set[str] = set()  # lo que se vio por última vez dentro de una pregunta
         de_marcha: dict[str, bool] = {}
         todas: dict[str, dict[str, Any]] = {}
         en_preguntas: set[str] = set()  # los grupos que ya son las opciones de una pregunta
@@ -1031,7 +1031,15 @@ def ensenado_por_juzgar(
         huellas = {_huella(vid, ficha_de) for vid in opciones} - {None}
         for r, d in cadena:
             suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
-            for f in fichas_de_run(r, d):
+            suyas, en_su_pregunta = fichas_de_run(r, d), {o["id"] for o in preguntadas[r]}
+            # La captura que va en una pregunta deja atrás los conceptos de antes, no las
+            # alternativas de otra decisión enseñadas en su mismo turno: cuenta al empezarlo
+            if any(o["origen"] == "captura" for o in preguntadas[r]) or (
+                not suelto and any(f.get("origen") == "captura" for f in suyas)
+            ):
+                ensenadas[f"pregunta:{r}"] = {"id": f"pregunta:{r}", "origen": "captura"}
+            en_cartas |= en_su_pregunta
+            for f in suyas:
                 # Copias antiguas solo las hay de `imaginar`: con `opcion_de` es otra decisión, que
                 # puede volver a enseñar la de antes junto a una nueva
                 de_antes = huellas and not f.get("opcion_de")
@@ -1040,9 +1048,11 @@ def ensenado_por_juzgar(
                 ):
                     en_preguntas.add(f["grupo"])
                 vid = f["id"]
-                ensenadas.pop(vid, None)  # vuelta a enseñar, cuenta desde ahora
-                ensenadas[vid] = f
                 if suelto or f.get("grupo"):
+                    ensenadas.pop(vid, None)  # vuelta a enseñar, cuenta desde ahora
+                    ensenadas[vid] = f
+                    if vid not in en_su_pregunta:
+                        en_cartas.discard(vid)  # enseñada otra vez después de contestar
                     todas[vid], de_run[vid] = f, r
                     hora[vid] = _hora_del_turno(d, desde)
                     de_marcha[vid] = "ensenado" in d
@@ -1050,9 +1060,6 @@ def ensenado_por_juzgar(
                         en_cartas.add(vid)
                 else:
                     todas.pop(vid, None)  # ahora va dentro de su pregunta
-            if any(o["origen"] == "captura" for o in preguntadas[r]):
-                ensenadas[f"pregunta:{r}"] = {"id": f"pregunta:{r}", "origen": "captura"}
-        en_cartas |= opciones
         # Elegida una (o contestado el grupo con palabras), las demás no piden nada
         resueltos = {
             f["grupo"]
@@ -1296,7 +1303,13 @@ def items(
     veredictos = {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")}
     # Sin las que ya salen en una pregunta (también de otra conversación), y el tope al final: lo
     # apartado no quita sitio
-    en_chat = {o["id"] for p in chat for o in _imagenes_de_preguntas(p["questions"])}
+    fuera = _proyectos_quitados(store)
+    en_chat = {
+        o["id"]
+        for p in chat
+        if p["scope"] not in fuera  # su pregunta no se ve: no tapa la imagen de otro proyecto
+        for o in _imagenes_de_preguntas(p["questions"])
+    }
     imagenes = [
         v
         for v in por_juzgar
@@ -1319,7 +1332,7 @@ def items(
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
     }
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
-    if fuera := _proyectos_quitados(store):
+    if fuera:
         for clave, lista in out.items():
             if isinstance(lista, list):
                 out[clave] = [i for i in lista if i.get("scope") not in fuera]
