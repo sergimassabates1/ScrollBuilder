@@ -420,6 +420,8 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
 .cj-post:not(.abierto,.entero) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
+/* La pregunta que tiene parado su proyecto: el mismo color que «Parado» en Proyectos */
+.cj-post-para{flex-shrink:0;margin:0;font-size:var(--letra-1);font-weight:600;line-height:1.4;color:var(--peligro-texto)}
 .cj-post-ficha{font-size:var(--letra-1);color:var(--muted)}
 .cj-post-ficha ul{margin:4px 0 0;padding-left:18px}
 /* «Ver más» y «Abrir en vivo»: los enlaces del post, en azul */

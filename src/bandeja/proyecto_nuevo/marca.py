@@ -118,7 +118,7 @@ def texto_identidad(colores: list[str], fuente: str | None) -> str:
     return f"{texto} {i18n.t('Letra: {0}.').format(fuente)}" if fuente else texto
 
 
-def _huella(crudo: bytes) -> str:
+def huella(crudo: bytes) -> str:
     return hashlib.sha256(crudo).hexdigest()[:8]
 
 
@@ -195,7 +195,7 @@ class Marca:
                 for n in piezas
             ],
             "logo": f"/api/proyecto-nuevo/logo?v={logo['v']}" if logo else None,
-            "web": f"/api/proyecto-nuevo/web?v={_huella(web)}" if web else None,
+            "web": f"/api/proyecto-nuevo/web?v={huella(web)}" if web else None,
             # Era personal al pedir la marca: su página aún no se ha pedido.
             "sinWeb": "web" in suyas and "web" not in m["piezas"],
             "seguida": m["seguida"],
@@ -259,7 +259,7 @@ class Marca:
         carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
         nombre = f"{bid}-{secrets.token_hex(4)}{extension}"
         (carpeta / nombre).write_bytes(crudo)
-        return {"fichero": nombre, "v": _huella(crudo)}
+        return {"fichero": nombre, "v": huella(crudo)}
 
     # --- pedir ----------------------------------------------------------------------------------
 
@@ -577,7 +577,7 @@ class Marca:
                 return fallo
             try:
                 crudo = logo_dibujado.limpiar(bruto)
-                if _huella(crudo) in vistos:
+                if huella(crudo) in vistos:
                     raise ValueError("es el mismo de antes")
             except ValueError as e:
                 log.warning("el logo del proyecto nuevo no sirve: %s", e)
@@ -831,7 +831,7 @@ class Marca:
     def _logo_puesto(self, sid: str) -> str | None:
         """La huella del logo que tiene ahora el proyecto."""
         ruta = bienvenida.Bienvenida(self.store, self.cfg, None).logo(sid)
-        return _huella(ruta.read_bytes()) if ruta else None
+        return huella(ruta.read_bytes()) if ruta else None
 
     def _otro_logo_puesto(self, datos: Mapping[str, Any]) -> bool:
         """Si el proyecto tiene un logo que no es el que se iba a sustituir: manda ese."""
@@ -1125,7 +1125,7 @@ class Marca:
                 break
             try:
                 crudo = logo_dibujado.limpiar(bruto)
-                if _huella(crudo) == datos["marca"].get("sustituye"):
+                if huella(crudo) == datos["marca"].get("sustituye"):
                     raise ValueError("es el mismo de antes")
             except ValueError as e:
                 log.warning("el logo del proyecto nuevo no sirve: %s", e)
