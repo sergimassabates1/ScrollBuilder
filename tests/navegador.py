@@ -38,6 +38,9 @@ WEB = Path(bandeja.__file__).resolve().parent / "web"
 FIXTURES = Path(__file__).parent / "fixtures"
 USUARIO = "ana"
 CLAVE = "una-contraseña-larga"
+# Chrome ordena los campos de fecha según el idioma del equipo, no el `locale` del contexto: sin fijarlo,
+# un equipo en español lee como día/mes lo que los guiones teclean como mes/día (SB-681).
+IDIOMA = {"LANG": "en_US.UTF-8", "LANGUAGE": "en_US", "LC_ALL": "en_US.UTF-8"}
 PLAYWRIGHT = Path(os.environ["PLAYWRIGHT_NODE"]) if os.environ.get("PLAYWRIGHT_NODE") else None
 requiere_playwright = pytest.mark.skipif(
     not (shutil.which("node") and PLAYWRIGHT and PLAYWRIGHT.is_dir()),
@@ -184,6 +187,7 @@ def guion(
         text=True,
         timeout=timeout,
         check=False,
+        env={**os.environ, **IDIOMA},
     )
     assert r.returncode == 0, r.stderr
     salida: dict[str, Any] = json.loads(r.stdout.strip().splitlines()[-1])
