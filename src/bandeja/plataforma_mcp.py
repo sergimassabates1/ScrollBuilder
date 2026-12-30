@@ -166,6 +166,7 @@ _TITULOS = {
     "reparto_semanal": "Reparto de la semana",
     "oportunidades": "Oportunidades",
     "objetivos_por_validar": "Objetivo propuesto",
+    "objetivos_cumplidos": "Objetivos cumplidos",
     "siguientes": "Qué sigue",
 }
 

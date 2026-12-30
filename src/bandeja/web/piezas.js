@@ -7,10 +7,12 @@
   const NS = "http://www.w3.org/2000/svg";
   const h = (...a) => root.BandejaExt.h(...a);
   const R = 18, VUELTA = 2 * Math.PI * R;
-  const METAS_VISTA = 3; // las que se ven de cada proyecto antes de «Ver más»
+  const METAS_VISTA = 3; // los objetivos de un proyecto, o los proyectos, que se ven antes de «Ver más»
 
   // --- lo que no toca el DOM ---------------------------------------------------------------------------------------------
-  const pctDe = (m) => (m.estado === "logrado" ? 100 : m.total > 0 ? Math.max(0, Math.min(100, Math.round((m.hechas / m.total) * 100))) : 0);
+  // `pct`: el de su cifra, si se mide con una; si no, el de sus tareas.
+  const pctDe = (m) => (m.estado === "logrado" ? 100 : typeof m.pct === "number" ? m.pct : m.total > 0 ? Math.max(0, Math.min(100, Math.round((m.hechas / m.total) * 100))) : 0);
+  const conDato = (m) => typeof m.pct === "number" || m.total > 0;
   const vencida = (m) => m.estado === "activo" && !!m.vencido && pctDe(m) < 100;
   // El color dice el estado, como en «En directo»: bien, a medias, vencido o sin empezar.
   function nivel(m) {
@@ -47,9 +49,9 @@
 
   // --- la lámina y su «Ver más» ------------------------------------------------------------------------------------------
   // `clave` dice qué despliega (única en su tarjeta): por ella lo encuentra `recordar`, aunque cambie de sitio.
-  function verMas(alAlternar, clave) {
-    const b = h("button", { class: "pz-mas", "data-mas": clave, type: "button", "aria-expanded": "false" }, "Ver más");
-    b.poner = (abierto) => { b.setAttribute("aria-expanded", String(abierto)); b.textContent = abierto ? "Ver menos" : "Ver más"; };
+  function verMas(alAlternar, clave, mas = "Ver más") {
+    const b = h("button", { class: "pz-mas", "data-mas": clave, type: "button", "aria-expanded": "false" }, mas);
+    b.poner = (abierto) => { b.setAttribute("aria-expanded", String(abierto)); b.textContent = abierto ? "Ver menos" : mas; };
     b.addEventListener("click", () => { const abierto = b.getAttribute("aria-expanded") !== "true"; b.poner(abierto); alAlternar(abierto); });
     return b;
   }
@@ -64,11 +66,11 @@
   }
   // Una lámina que se mide sola: enseña el principio, se funde si le falta algo y se despliega en el sitio. `compacta`: plegada,
   // solo el enlace (donde no sobra alto). `fija`: siempre entera, sin «Ver más» (lo que hay que leer para decidir). Quien ajusta su propio alto (el post suelto del Feed) usa `marco` y `verMas`.
-  function lamina(partes, { compacta, fija, clase, clave = "detalle" } = {}) {
+  function lamina(partes, { compacta, fija, clase, clave = "detalle", mas } = {}) {
     const dentro = partes.filter(Boolean);
     if (!dentro.length) return null;
     if (fija) return h("div", { class: `pz-lamina abierta${clase ? ` ${clase}` : ""}` }, ...dentro);
-    const btn = verMas((abierta) => { el.classList.toggle("abierta", abierta); if (!abierta) medir(); }, clave);
+    const btn = verMas((abierta) => { el.classList.toggle("abierta", abierta); if (!abierta) medir(); }, clave, mas);
     const el = marco(dentro, btn, `propia${compacta ? " compacta" : ""}${clase ? ` ${clase}` : ""}`);
     function medir() {
       if (compacta || el.classList.contains("abierta") || !el.clientWidth) return;
@@ -153,13 +155,13 @@
   // Un proyecto entero como si fuera un objetivo: la media de los suyos. Uno sin dato cuenta como 0 si otro lo tiene: un 100 es que está todo.
   function conjunto(metas) {
     const con = metas.filter((m) => m.estado === "logrado" || m.estado === "activo");
-    const hay = con.some((m) => m.estado === "logrado" || m.total > 0);
+    const hay = con.some((m) => m.estado === "logrado" || conDato(m));
     const media = hay ? Math.round(con.reduce((a, m) => a + pctDe(m), 0) / con.length) : 0;
     return { estado: "activo", hechas: media, total: hay ? 100 : 0, vencido: metas.some(vencida) };
   }
-  // Con un proyecto se ven sus primeros objetivos. Con varios, plegada, una línea por proyecto (su anillo y sus cambios en titulares)
-  // para que la decisión quede a la vista; los objetivos salen con «Ver más».
-  // `foto`: `{ titulo?, proyectos: [{ id, nombre, color, metas: [{ titulo, estado, hechas, total, due, vencido, cambio }] }] }`.
+  // Con un proyecto se ven sus primeros objetivos. Con varios, una fila por proyecto (su anillo y sus cambios en titulares) que se
+  // abre por su cuenta; se ven los primeros y «Ver N proyectos más» añade los demás, también plegados.
+  // `foto`: `{ titulo?, sinCabecera?, proyectos: [{ id, nombre, color, metas: [{ titulo, estado, hechas, total, due, vencido, cambio }] }] }`.
   // Con `detalle`, cada objetivo se despliega en su sitio. `notas`: `{ clave, dictado?, enviar?, sola }` pone ahí un cuadro para
   // comentarlo; lo escrito viaja con la respuesta (`notasDe`) o, con `enviar`, solo. `sola` es la frase de al lado del botón.
   // `fecha(iso)` la escribe corta y `color(id)` da el del proyecto que no trae uno.
@@ -168,7 +170,7 @@
     if (!proyectos.length) return null;
     const varios = proyectos.length > 1;
     const anilloDe = (m) => {
-      const pct = pctDe(m), sinDato = m.estado !== "logrado" && !(m.total > 0);
+      const pct = pctDe(m), sinDato = m.estado !== "logrado" && !conDato(m);
       return anillo(pct, nivel(m), m.estado === "logrado" ? "✓" : sinDato ? "–" : pct === 100 ? "100" : `${pct}%`);
     };
     const alDia = []; // lo que cambia al escribir un comentario
@@ -233,12 +235,26 @@
       const con = ordenMetas(ms).filter((m) => cambioDe(m, fecha));
       return con.length ? con.flatMap((m, i) => [i ? " · " : null, h("b", {}, cambioDe(m, fecha)), ` ${m.titulo}`]).filter(Boolean) : [resumen(ms)];
     };
-    const linea = (p) => h("div", { class: "pz-linea" }, anilloDe(conjunto(p.metas)), h("span", {}, h("b", {}, p.nombre), h("small", {}, ...titulares(p.metas))));
-    const bloque = (p) => h("section", { class: "pz-proy", style: /^#[0-9a-f]{3,8}$/i.test(p.color || color(p.id) || "") ? `--pz-c:${p.color || color(p.id)}` : "" },
-      varios ? linea(p) : null,
-      h("header", { class: varios ? "pz-extra" : "" }, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))),
-      h("ul", { class: varios ? "pz-extra" : "" }, ...ordenMetas(p.metas).map(fila(p))));
-    const el = lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(bloque)], { clase: "pz-metas", clave: "metas" });
+    const colorDe = (p) => (/^#[0-9a-f]{3,8}$/i.test(p.color || color(p.id) || "") ? `--pz-c:${p.color || color(p.id)}` : "");
+    const lista = (p, attrs) => h("ul", attrs || {}, ...ordenMetas(p.metas).map(fila(p)));
+    function proyecto(p, k) {
+      const ul = lista(p, { hidden: true });
+      const marca = h("small", { class: "pz-comentado" });
+      const btn = h("button", { class: "pz-linea", type: "button", "data-mas": `proy:${p.id}`, "aria-expanded": "false" },
+        anilloDe(conjunto(p.metas)), h("span", {}, h("b", {}, p.nombre), h("small", { class: "pz-titulares" }, ...titulares(p.metas)), marca), h("span", { class: "pz-flecha", "aria-hidden": "true" }));
+      btn.addEventListener("click", () => { ul.hidden = !ul.hidden; btn.setAttribute("aria-expanded", String(!ul.hidden)); });
+      if (notas) { // plegado, dice que dentro hay algo comentado
+        const poner = () => { const n = NOTAS.get(notas.clave); marca.textContent = n && p.metas.some((m) => n.has(m.id) && n.get(m.id).texto.trim()) ? "Comentado" : ""; };
+        alDia.push(poner);
+        poner();
+      }
+      return h("section", { class: `pz-proy${k >= METAS_VISTA ? " pz-extra" : ""}`, style: colorDe(p) }, btn, ul);
+    }
+    const solo = (p) => h("section", { class: "pz-proy", style: colorDe(p) },
+      foto.sinCabecera ? null : h("header", {}, h("i", { "aria-hidden": "true" }), h("b", {}, p.nombre), h("small", {}, resumen(p.metas))), lista(p));
+    const quedan = varios ? proyectos.length - METAS_VISTA : 0;
+    const el = lamina([foto.titulo ? h("h3", { class: "pz-metas-t" }, foto.titulo) : null, ...proyectos.map(varios ? proyecto : solo)],
+      { clase: "pz-metas", clave: "metas", mas: quedan === 1 ? "Ver 1 proyecto más" : quedan > 1 ? /*tr*/`Ver ${quedan} proyectos más` : undefined });
     if (notas) {
       el.append(pieNotas());
       VISTAS.set(notas.clave, [...(VISTAS.get(notas.clave) || []).filter((v) => v.el.isConnected), { el, alDia: () => alDia.forEach((f) => f()) }]);

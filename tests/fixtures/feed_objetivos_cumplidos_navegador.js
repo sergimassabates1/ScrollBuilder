@@ -1,0 +1,44 @@
+// Los objetivos cumplidos: node feed_objetivos_cumplidos_navegador.js <playwright> <url> <carpeta>. Última línea: JSON. Datos ficticios.
+const [, , PW, URL, OUT] = process.argv;
+const { chromium } = require(PW);
+
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: "dark", serviceWorkers: "block" })).newPage();
+  const res = { errores: [] };
+  p.on("pageerror", (e) => res.errores.push(e.message));
+  await p.addInitScript(() => { window.__sbDeshacerMs = 1500; });
+  await p.goto(URL);
+  await p.fill("input[name=usuario]", "ana");
+  await p.fill("input[name=password]", "una-contraseña-larga");
+  await p.click("button[type=submit]");
+  const carta = p.locator('.cj-post[data-tipo="cumplido"]');
+  await carta.waitFor({ timeout: 15000 });
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(500);
+  const textos = (l) => l.locator(".pz-meta-t").allTextContents();
+  res.en_pregunta = await textos(p.locator('.cj-post[data-tipo="pregunta"]'));
+  res.titulo = await carta.locator(".cj-post-titulo").textContent();
+  res.cumplidos = await textos(carta);
+  res.decisiones = await p.evaluate(() => (document.body.innerText.match(/· \d+ decisi\S+/) || [""])[0]);
+  res.tipos = await p.$$eval(".cj-post", (l) => l.map((x) => x.dataset.tipo).sort());
+  await p.screenshot({ path: `${OUT}/cumplidos-1-feed.png` });
+  await carta.screenshot({ path: `${OUT}/cumplidos-2-carta.png` });
+  const visto = () => carta.locator('[data-resp="visto"]').first().click();
+  await visto();
+  await carta.waitFor({ state: "detached" });
+  await p.locator('[aria-label^="Deshacer"]').first().click();
+  await carta.waitFor();
+  res.deshecha = await carta.isVisible();
+  await p.waitForTimeout(600);
+  const guardados = new Set();
+  p.on("response", (r) => { if (r.url().endsWith("/api/mazo/descartar") && r.ok()) guardados.add(r.request().postData()); });
+  await visto();
+  for (let k = 0; k < 100 && guardados.size < 2; k++) await p.waitForTimeout(100);
+  await p.reload();
+  await p.waitForSelector('.cj-post[data-tipo="pregunta"]', { timeout: 15000 });
+  await p.waitForTimeout(500);
+  res.tras_recargar = await carta.count();
+  await b.close();
+  console.log(JSON.stringify(res));
+})().catch((e) => { console.error(e); process.exit(1); });

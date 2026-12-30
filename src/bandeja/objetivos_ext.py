@@ -91,7 +91,12 @@ def cartas(store: Store, scope: str | None, ahora: datetime) -> dict[str, Any]:
     quedan, pospuestas = objetivos_vista.apartar(
         objetivos_vista.propuestos(store, scope), apartadas, ahora, "title"
     )
+    cumplidos, luego = objetivos_vista.apartar(
+        objetivos_foto.cumplidos(store, scope, ahora), apartadas, ahora, "title"
+    )
+    pospuestas += luego
     return {
+        "objetivos_cumplidos": cumplidos,
         "objetivos_por_validar": sorted(quedan, key=lambda i: (i["since"], i["id"])),
         "pospuestas_ext": sorted(pospuestas, key=lambda p: p["hasta"]),
     }
