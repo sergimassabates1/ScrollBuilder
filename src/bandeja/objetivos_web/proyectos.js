@@ -52,6 +52,14 @@ function poneAlDia() {
   const habia = !!(P.datos && P.datos.hayParados);
   P.datos = sinLoContestado(P.real);
   if (habia !== P.datos.hayParados) BandejaExt.repintar(); // el punto de aviso de la barra
+  avisarAlFeed();
+}
+// Qué preguntas tienen parado su proyecto: el Feed las pone las primeras y lo dice en cada una.
+function avisarAlFeed() {
+  const claves = P.datos.proyectos.flatMap((p) => (p.estado === "parado" ? p.paran || [] : []));
+  if (String(claves) === String(window.SBPARAN || [])) return;
+  window.SBPARAN = claves;
+  window.dispatchEvent(new CustomEvent("sb:proyectos-paran"));
 }
 function cargar() {
   if (P.pide) { P.otra = true; return P.pide; }
@@ -318,7 +326,7 @@ window.addEventListener("sb:feed-enviada", (ev) => {
 window.addEventListener("online", () => { if (P.error) cargar(); });
 
 // También sin nada a la vista, más despacio: la barra avisa de que hay un proyecto parado.
-const interesa = () => raiz.isConnected || (ancho.matches && !!elFeed());
+const interesa = () => raiz.isConnected || !!elFeed();
 let espera = 0;
 function refrescar() {
   if (espera) return;

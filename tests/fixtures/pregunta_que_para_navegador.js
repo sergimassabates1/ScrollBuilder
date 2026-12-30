@@ -1,0 +1,36 @@
+// La pregunta que tiene parado un proyecto: node pregunta_que_para_navegador.js <playwright> <url> <capturas> <idioma>
+// Última línea: JSON con lo visto. Datos ficticios de test_web_pregunta_que_para_navegador.py.
+const [, , PW, URL, OUT, IDIOMA] = process.argv;
+const { chromium } = require(PW);
+const res = { errores: [] };
+const POST = ".cj-post:not(.sale)";
+
+(async () => {
+  const b = await chromium.launch();
+  for (const [ancho, alto] of [[375, 667], [1280, 800]]) {
+    const movil = ancho < 1000;
+    const p = await (await b.newContext({ viewport: { width: ancho, height: alto }, hasTouch: movil, isMobile: movil, serviceWorkers: "block" })).newPage();
+    p.on("pageerror", (e) => res.errores.push(e.message));
+    await p.goto(URL);
+    await p.fill("input[name=usuario]", "ana");
+    await p.fill("input[name=password]", "una-contraseña-larga");
+    await p.click("button[type=submit]");
+    await p.waitForSelector(POST, { timeout: 20000 });
+    await p.waitForSelector(".cj-post-para", { timeout: 20000 });
+    await p.waitForTimeout(600);
+    const ver = () => p.locator(POST).evaluateAll((l) => l.map((e) => [e.dataset.key, (e.querySelector(".cj-post-para") || {}).textContent || ""]));
+    res[`antes_${ancho}`] = await ver();
+    res[`dentro_${ancho}`] = await p.locator(".cj-post-para").first().evaluate((e) => {
+      const r = e.getBoundingClientRect(), t = e.parentElement.querySelector(".cj-post-titulo").getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && Math.abs(r.left - t.left) < 1;
+    });
+    await p.screenshot({ path: `${OUT}/para-${IDIOMA}-${ancho}.png` });
+  }
+  // Se contesta en el ordenador (lo último abierto): la frase se va con la pregunta, sin esperar a que acabe «Deshacer».
+  const p = b.contexts()[1].pages()[0];
+  await p.locator(`${POST}[data-key="c:t-s1"] .cj-resp button`).first().click();
+  await p.waitForFunction(() => !document.querySelector(".cj-post:not(.sale) .cj-post-para"), null, { timeout: 20000 });
+  res.despues = await p.locator(POST).evaluateAll((l) => l.map((e) => e.dataset.key));
+  await b.close();
+  console.log(JSON.stringify(res));
+})().catch((e) => { console.log(JSON.stringify(res)); console.error(e); process.exit(1); });

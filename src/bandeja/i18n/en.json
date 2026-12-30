@@ -1,4 +1,5 @@
 {
+ "El proyecto espera tu respuesta para seguir": "The project is waiting for your answer to continue",
  "\n\n**{0}**: de {1} a {2} tokens de contexto.\n\n": "\n\n**{0}**: from {1} to {2} context tokens.\n\n",
  "\n\nArchivos adjuntos (el usuario los ha subido desde la bandeja; léelos con Read, que también abre imágenes y PDF):\n": "\n\nAttached files (the user uploaded them from the inbox; read them with Read, which also opens images and PDFs):\n",
  "\n\nLANGUAGE (this overrides any language rule above): the user uses the app in English. Always speak English. Quoted phrases in these instructions are examples: say them in English («sí» is “yes”, «deshaz» is “undo”, «cancela» is “cancel”, «tú decides» is “you decide”). Tool results may arrive in Spanish: tell them in English. Write task requests and comments in the user's own words. Date arguments such as `cuando` must be written in Spanish («mañana», «el lunes», «en 2 horas»).": null,
