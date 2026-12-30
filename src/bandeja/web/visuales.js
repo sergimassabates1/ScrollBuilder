@@ -14,6 +14,25 @@
   // `src`: lo que no está en el almacén de visuales (un adjunto del chat, o su vista previa mientras sube).
   const SRC = /^(blob:|\/api\/adjuntos\/|\/api\/proyecto-nuevo\/web)/;
   const ruta = (v, vista) => (SRC.test(String(v.src || "")) ? v.src : !ID.test(String(v.id || "")) ? null : vista ? `/api/visuales/${v.id}/vista` : `/api/visuales/${v.id}`);
+  // Día o noche de los HTML: "" (como venga), "claro" u "oscuro". Se elige una vez y vale para todos; lo aplica
+  // el guion que hoja.py añade a cada uno, porque aquí no se puede entrar en su marco.
+  const CLAVE_TEMA = "sb-tema-html";
+  const vale = (t) => (t === "claro" || t === "oscuro" ? t : "");
+  let tema = "";
+  try { tema = vale(localStorage.getItem(CLAVE_TEMA)); } catch (_) { /* sin almacenamiento */ }
+  // `v=2`: el navegador guarda una semana los HTML, y los de antes no traen el guion.
+  const rutaHtml = (v) => (ID.test(String(v.id || "")) && !v.src ? `${ruta(v)}?v=2${tema ? `#sbtema=${tema}` : ""}` : ruta(v));
+  function ponerTema(t) {
+    tema = vale(t);
+    try { if (tema) localStorage.setItem(CLAVE_TEMA, tema); else localStorage.removeItem(CLAVE_TEMA); } catch (_) { /* sin almacenamiento */ }
+    for (const f of document.querySelectorAll('iframe[src^="/api/visuales/"]')) f.contentWindow.postMessage({ sbPon: tema }, "*");
+  }
+  // Un marco que cargó después de elegir (los de más abajo cargan tarde) aún trae el de antes: se le dice.
+  window.addEventListener("message", (ev) => {
+    const t = ev.data && vale(ev.data.sbTema);
+    if (!t || !tema || t === tema) return;
+    for (const f of document.querySelectorAll('iframe[src^="/api/visuales/"]')) if (f.contentWindow === ev.source) f.contentWindow.postMessage({ sbPon: tema }, "*");
+  });
   // Lo que se puede pintar: un fichero del almacén o un enlace web.
   const valido = (v) => !!v && (v.clase === "url" ? web(v.url) : !!ETIQUETA[v.clase] && !!ruta(v));
   const host = (u) => { try { return new URL(u).host; } catch (_) { return String(u); } };
@@ -114,8 +133,15 @@
   }
 
   function aparte(v, texto, pri) {
-    const href = v.clase === "url" ? v.url : ruta(v);
+    const href = v.clase === "url" ? v.url : v.clase === "html" ? rutaHtml(v) : ruta(v);
     return h("a", { class: `btn sm${pri ? " pri" : ""}`, href, target: "_blank", rel: "noopener noreferrer", onclick: v.clase === "pdf" ? (ev) => abrirPdf(ev, v) : null }, texto);
+  }
+
+  // Bajar el fichero. Lo del almacén, con su nombre; un adjunto del chat ya trae el suyo.
+  function descargar(v) {
+    if (v.clase === "url" || v.aislada) return null;
+    const propio = v.src ? v.src : `${ruta(v)}?descargar=1`;
+    return h("a", { class: "vis-flota vis-bajar", href: propio, download: v.nombre || v.titulo || "", "aria-label": "Descargar", title: "Descargar" }, trazo(/*id*/"M12 4v11M7 10.5l5 5 5-5M5 20h14"));
   }
 
   // Un HTML puede avisar de lo que mide (`postMessage({sbAltura})`, como la tarjeta del Rumbo) y su
@@ -144,7 +170,7 @@
     // `frame-src 'self'` de la CSP de la bandeja (app.py), no este iframe.
     if (v.clase === "html") {
       // `aislada`: la página web de una marca, sin scripts siquiera.
-      const f = h("iframe", { src, sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
+      const f = h("iframe", { src: rutaHtml(v), sandbox: v.aislada ? "" : "allow-scripts", title: v.titulo || "HTML", loading: grande ? null : "lazy", referrerpolicy: "no-referrer" });
       if (!grande) ajustarAltura(f);
       return f;
     }
@@ -629,17 +655,38 @@
     const sig = h("button", { class: "vis-flota vis-paso sig", type: "button", "aria-label": "Siguiente", onclick: () => paso(1) }, trazo(/*id*/"M9 5l7 7-7 7"));
     const fondo = h("div", { class: "vis-full-fondo" });
     // Encima de la imagen solo flotan la ✕ y, si hay algo más que contar o hacer, «⋯» con los detalles.
+    const bajarSlot = h("span", { class: "vis-slot" });
+    const cabTitulo = h("b", { class: "vis-cab-t" }); // solo en un HTML, que lleva cabecera
+    const luz = h("button", { class: "vis-flota vis-luz", type: "button", hidden: true, onclick: () => elegirTema(el.dataset.tema === "oscuro" ? "claro" : "oscuro") });
+    const temas = h("div", { class: "vis-temas", role: "group", "aria-label": "Aspecto del documento", hidden: true },
+      [["claro", "Día"], ["oscuro", "Noche"], ["", "Automático"]].map(([t, texto]) => h("button", { class: "btn sm", type: "button", "data-t": t, onclick: () => elegirTema(t) }, texto)));
     const mas = h("button", { class: "vis-flota vis-mas", type: "button", "aria-label": "Detalles", "aria-expanded": "false", onclick: () => { if (!cerrarInfo()) abrirInfo(); } }, trazo(/*id*/"M5 12h.01M12 12h.01M19 12h.01", 3.5));
     const info = h("div", { class: "vis-full-info", hidden: true },
       h("div", { class: "vis-full-t" }, selloSlot, titulo, nota),
-      h("div", { class: "vis-full-acts" }, comentarSlot, aparteSlot, real), val);
+      h("div", { class: "vis-full-acts" }, comentarSlot, aparteSlot, real), temas, val);
     // Si se pide tu valoración, los pulgares flotan también: valorar es un toque. Tras «no me gusta», el comentario va en los detalles.
     const votos = h("div", { class: "vis-votos" });
     votos.addEventListener("click", () => { const t = val.querySelector(".val-tira"); if (t && !t.hidden) abrirInfo(); });
-    const cab = h("div", { class: "vis-full-cab" }, votos, varios ? cuenta : null, mas, x);
+    const cab = h("div", { class: "vis-full-cab" }, votos, cabTitulo, varios ? cuenta : null, luz, bajarSlot, mas, x);
     const el = h("div", { class: `vis-full${quieto() ? "" : " entra"}`, role: "dialog", "aria-modal": "true", "aria-label": "Visual" },
       fondo, cab, info,
       h("div", { class: "vis-full-mar" }, varios ? ant : null, cuerpo, varios ? sig : null));
+
+    // Cómo se ve ahora el HTML (lo dice él mismo): la cabecera va a juego y el botón ofrece lo contrario.
+    function pintarTema(t) {
+      if (t) el.dataset.tema = t; else delete el.dataset.tema;
+      const noche = t === "oscuro";
+      luz.setAttribute("aria-label", noche ? "Pasar a modo día" : "Pasar a modo noche");
+      luz.title = noche ? "Pasar a modo día" : "Pasar a modo noche";
+      poner(luz, trazo(noche ? /*id*/"M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" : /*id*/"M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"));
+      for (const b of temas.children) b.setAttribute("aria-pressed", String(b.dataset.t === tema));
+    }
+    function elegirTema(t) { ponerTema(t); pintarTema(tema || el.dataset.tema); }
+    const oirTema = (ev) => {
+      if (!el.isConnected) { window.removeEventListener("message", oirTema); return; }
+      const f = pista.querySelector("iframe");
+      if (f && ev.source === f.contentWindow && ev.data && vale(ev.data.sbTema)) pintarTema(ev.data.sbTema);
+    };
 
     // Los botones se ven al abrir, al tocar o al mover el ratón, y se van solos para dejar la imagen entera.
     let reloj = 0, teclado = false, raton = "";
@@ -723,9 +770,12 @@
     function pintar() {
       const v = lista[i];
       poner(selloSlot, sello(v));
-      titulo.textContent = v.titulo || "";
+      titulo.textContent = cabTitulo.textContent = v.titulo || "";
       nota.textContent = v.nota || "";
       nota.hidden = !v.nota;
+      poner(bajarSlot, descargar(v));
+      luz.hidden = temas.hidden = v.clase !== "html" || !!v.aislada;
+      pintarTema(tema);
       cuenta.textContent = `${i + 1} de ${lista.length}`;
       opcion.textContent = v.opcion || "";
       opcion.hidden = !v.opcion;
@@ -756,6 +806,7 @@
     }
     pintar();
     document.body.append(el);
+    window.addEventListener("message", oirTema);
     let empujada = heredada;
     if (!heredada) { try { history.pushState({ ...(history.state || {}), sbVisual: 1 }, ""); empujada = true; } catch (_) { /* sin historial */ } }
     abierta = { el, empujada, ampliada: heredada && ampliadaAntes, vuelta, mando, cerrarInfo, paso: (d) => { paso(d); mostrar(); }, conTeclado: () => { teclado = true; mostrar(); } };
@@ -780,7 +831,7 @@
   // El HTML adjunto a una pregunta (la tarjeta del Rumbo), pintado en línea: el mismo marco aislado que
   // la tarjeta del chat, con su alto ajustado al contenido.
   function marcoHtml(id, titulo) {
-    const f = h("iframe", { class: "vis-en-linea", src: `/api/visuales/${id}`, sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
+    const f = h("iframe", { class: "vis-en-linea", src: rutaHtml({ id }), sandbox: "allow-scripts", title: titulo || "Adjunto", referrerpolicy: "no-referrer" });
     ajustarAltura(f);
     return f;
   }
