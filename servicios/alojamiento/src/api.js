@@ -190,7 +190,7 @@ async function publicar(env, yo, nombre, version, ahora) {
 
 async function volver(request, env, s) {
   if (await cortado(env)) throw new Fallo(503, "parado");
-  if (s.estado !== "activa") throw new Fallo(403, s.estado);
+  if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
   const { version } = await cuerpoJson(request);
   const lista = await versionesDe(env, s.nombre);
   const actual = lista.findIndex((v) => v.version === s.version);
@@ -250,7 +250,7 @@ export async function api(request, env, url, direccion) {
 
   if (p.length === 2 && metodo === "GET") return json({ nombre, estado: estadoVisible(s), version: s.version, direccion: direccion(nombre), retirada: await motivoDe(env, s), versiones: await versionesDe(env, nombre) });
   if (p.length === 2 && metodo === "DELETE") {
-    if (s.estado === "retirada") throw new Fallo(403, "retirada");
+    if (s.estado === "retirada") throw new Fallo(403, reservada(s) ? "no_disponible" : "retirada");
     await borrar(env, "nombre = ?", nombre);
     return json({ borrada: true });
   }
@@ -259,7 +259,7 @@ export async function api(request, env, url, direccion) {
   if (p[2] === "versiones" && p[3]) {
     const version = p[3], i = Number(p[5]);
     if (p.length === 5 && p[4] === "publicar" && metodo === "POST") {
-      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
       await publicar(env, yo, nombre, version, ahora);
       return responder(version);
     }
@@ -269,7 +269,7 @@ export async function api(request, env, url, direccion) {
     }
     const esFichero = p.length === 6 && p[4] === "ficheros" && /^\d{1,4}$/.test(p[5]);
     if (esFichero && metodo === "PUT") {
-      if (s.estado !== "activa") throw new Fallo(403, s.estado);
+      if (s.estado !== "activa") throw new Fallo(403, estadoVisible(s));
       return subir(request, env, nombre, version, i);
     }
     if (p.length === 4 && metodo === "GET") { // exportar: el manifiesto de una versión

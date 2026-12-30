@@ -50,12 +50,12 @@ const condiciones = (env) => `<p>Versión ${VERSION}</p>
 <h2>6. Formularios</h2><p>No recibimos ni guardamos lo que escriban tus visitantes. Si pones un formulario de otro servicio, el responsable eres tú, con ese servicio.</p>
 <h2>7. Qué podemos hacer</h2><p>No revisamos las webs antes de publicarlas. Con una denuncia, una orden de una autoridad o un riesgo claro podemos dejar de mostrar una web, bloquear tu instalación o cortar el servicio. En los casos graves actuamos de inmediato y sin aviso previo. Te diremos qué, por qué y cómo reclamar, salvo que la ley o una autoridad lo prohíban (<a href="/denunciar">denuncia y retirada</a>). Quien decide es una persona; si algún día se decide de forma automática, se dirá.</p>
 <h2>8. Límites</h2><p>Topes de tamaño, número de webs y publicaciones: los que muestra la app. No garantizamos que esté siempre disponible. En lo que la ley permita, no respondemos de lucro cesante ni de pérdidas indirectas. Esto no limita lo que la ley no deja limitar (dolo, daños a las personas, derechos de consumidores).</p>
-<h2>9. Cambios, ley y final</h2><p>Los cambios importantes se avisan en la app antes de aplicarse; si no te valen, borra tu web. Ley española. Si eres consumidor, los juzgados de tu domicilio. Puedes borrar y exportar tu web cuando quieras.</p>
+<h2>9. Cambios, ley y final</h2><p>Los cambios importantes se avisan en la app antes de aplicarse; si no te valen, borra tu web. Ley española. Si eres consumidor, los juzgados de tu domicilio. Puedes borrar y exportar tu web cuando quieras, salvo lo retirado, que no se borra mientras dure su plazo (lo retirado por terrorismo o abuso a menores tampoco se descarga), y una instalación bloqueada, que solo puede leer y exportar.</p>
 <h2 id="encargo">Anexo A · Encargo de tratamiento (RGPD, art. 28)</h2><p>Aplica cuando tu web contiene datos personales. Tú eres responsable; nosotros, encargado.</p>${lista([
   "<strong>Objeto y duración:</strong> alojar y servir tu web mientras esté publicada.",
   "<strong>Datos y personas:</strong> los que incluyas en tus ficheros, y datos técnicos de tus visitantes (IP, navegador, hora, página pedida).",
   "<strong>Instrucciones:</strong> solo hacemos lo que pides con la app y estas condiciones. Si la ley nos obliga a otra cosa, te lo decimos salvo prohibición. Esto incluye las salidas de datos fuera de la UE que se describen en «Subencargados». Si creemos que una instrucción es ilegal, te avisamos.",
-  "<strong>Confidencialidad y seguridad:</strong> quien acceda está obligado a reserva; cifrado en tránsito, acceso limitado a quien lleva el servicio, con verificación en dos pasos, y ficheros guardados con jurisdicción UE (art. 32). No guardamos registros de las visitas.",
+  "<strong>Confidencialidad y seguridad:</strong> quien acceda está obligado a reserva; cifrado en tránsito, acceso limitado a quien lleva el servicio (cuenta de alojamiento con verificación en dos pasos y panel con clave propia) y ficheros guardados con jurisdicción UE (art. 32). No guardamos registros de las visitas.",
   "<strong>Subencargados:</strong> Cloudflare, Inc. (alojamiento y red), con su acuerdo de datos; puede tratar datos fuera de la UE con las garantías que se explican en la <a href='/privacidad'>privacidad</a>. Los ficheros se guardan con jurisdicción UE. Autorizas este; avisaremos de cambios con 30 días y puedes oponerte borrando tu web.",
   "<strong>Ayuda:</strong> te ayudamos con peticiones de derechos, brechas (te avisamos sin demora) y evaluaciones de impacto.",
   "<strong>Al acabar:</strong> puedes exportar; después borramos, salvo lo que la ley o una orden obliguen a conservar (lo retirado, 6 meses).",
@@ -67,12 +67,12 @@ const condiciones = (env) => `<p>Versión ${VERSION}</p>
 const privacidad = (env) => `<p>Versión ${VERSION}. Responsable: ${titular(env)}.</p>
 <p>Esto cubre a quien publica y a quien denuncia.</p>
 <table><tr><th>Datos</th><th>Para qué</th><th>Base</th><th>Cuánto</th></tr>${[
-  ["Identificador de instalación, tus webs y la hora de cada publicación", "Prestar el servicio", "Contrato (6.1.b)", "Mientras tengas cuenta"],
+  ["Identificador de instalación, tus webs y la hora de cada publicación", "Prestar el servicio", "Contrato (6.1.b)", "Mientras tengas cuenta; el nombre de una web publicada queda reservado después"],
   ["Versión de condiciones aceptada y fecha", "Demostrar la aceptación", "Contrato (6.1.b)", "Mientras tengas cuenta y 3 años más"],
   ["Huella cifrada de tu red (no la IP) para los topes de altas y denuncias", "Seguridad y abuso", "Interés legítimo (6.1.f)", "Hasta el día siguiente"],
   ["Denuncias: nombre, correo, dirección denunciada y texto", "Atenderlas y demostrarlo", "Obligación legal (6.1.c)", "3 años"],
   ["Decisiones de retirada: web, motivo y hechos", "Dar los motivos y demostrarlo", "Obligación legal (6.1.c)", "3 años"],
-  ["Web retirada por denuncia o revisión propia", "Resolver reclamaciones y defendernos", "Interés legítimo (6.1.f)", "6 meses, sin mostrarla, aunque borres la cuenta"],
+  ["Web retirada por denuncia o revisión propia", "Resolver reclamaciones y defendernos", "Interés legítimo (6.1.f)", "6 meses, sin mostrarla, aunque borres la cuenta; más si una autoridad manda conservarla"],
   ["Contenido terrorista retirado y sus datos (instalación y registro de publicación)", "Recursos y reclamaciones; prevenir e investigar delitos de terrorismo", "Obligación legal (6.1.c; Reglamento (UE) 2021/784, art. 6)", "6 meses desde la retirada, aunque borres la web; el contenido, más si una autoridad o un juez lo pide"],
 ].map((f) => `<tr>${f.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>
 <p><strong>Visitas a las webs publicadas.</strong> La IP, el navegador y la página pedida los trata Cloudflare para servir la web y protegerla. Para servirla actuamos por encargo de quien publica, que es el responsable (<a href="/condiciones#encargo">anexo A</a>). No guardamos registros de visitas.</p>

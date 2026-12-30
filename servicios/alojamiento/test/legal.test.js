@@ -129,6 +129,49 @@ describe("legal", () => {
     assert.equal((await e.web("reservada")).status, 410);
   });
 
+  test("con la retirada reservada, ninguna petición ni correo la delata, tampoco al bloquear", async () => {
+    const otra = await e.instalacion();
+    const id = (await e.api(otra, "GET", "/v1/instalacion")).datos.instalacion;
+    await e.publicar(otra, "callada", { "index.html": "x" });
+    await e.panel({ accion: "bloquear", instalacion: id, origen: "orden", reservar: "1", hechos: "Orden", base: "Norma" });
+    assert.equal((await e.api(otra, "GET", "/v1/sitios/callada")).datos.estado, "no_disponible");
+    assert.equal((await e.web("callada")).status, 404);
+    await e.panel({ accion: "reservar", sitio: "callada" });
+    await e.panel({ accion: "reservar", sitio: "callada" });
+    const s = await e.db.prepare("SELECT reserva - retirada AS d FROM sitios WHERE nombre = 'callada'").first();
+    assert.equal(s.d, 84 * DIA);
+    const libre = await e.instalacion();
+    const v = await e.publicar(libre, "callada-dos", { "index.html": "x" });
+    await e.panel({ accion: "retirar", sitio: "callada-dos", origen: "orden", reservar: "1", hechos: "Orden", base: "Norma" });
+    for (const [m, ruta] of [["DELETE", ""], ["POST", "/volver"], ["POST", `/versiones/${v}/publicar`], ["PUT", `/versiones/${v}/ficheros/0`], ["POST", "/versiones"]]) {
+      const r = await e.api(libre, m, `/v1/sitios/callada-dos${ruta}`, m === "PUT" ? new Uint8Array([120]) : e.manifiesto({ "index.html": "x" }));
+      assert.equal(r.datos.error, "no_disponible", `${m} ${ruta}`);
+    }
+  });
+
+  test("una orden sobre una web ya retirada se apunta y protege el contenido", async () => {
+    const otra = await e.instalacion();
+    const v = await e.publicar(otra, "dos-veces", { "index.html": "x" });
+    await e.panel({ accion: "retirar", sitio: "dos-veces", hechos: "Estafa", base: "Condiciones" });
+    assert.equal((await e.api(otra, "GET", `/v1/sitios/dos-veces/versiones/${v}/zip`)).status, 200);
+    const r = await e.panel({ accion: "retirar", sitio: "dos-veces", categoria: "terrorismo", origen: "orden", hechos: "Orden", base: "Reglamento 2021/784" });
+    assert.ok(r.texto.includes("orden apuntada"));
+    assert.equal((await e.api(otra, "GET", `/v1/sitios/dos-veces/versiones/${v}/zip`)).status, 403);
+    assert.ok((await e.panel({ accion: "purgar", sitio: "dos-veces" })).texto.includes("no se borra antes"));
+  });
+
+  test("restaurar una web de una cuenta ya borrada no deja ficheros", async () => {
+    const otra = await e.instalacion();
+    await e.publicar(otra, "sin-dueno", { "index.html": "x" });
+    const antes = await e.objetos();
+    await e.panel({ accion: "retirar", sitio: "sin-dueno", hechos: "Estafa", base: "Condiciones" });
+    await e.api(otra, "DELETE", "/v1/instalacion");
+    await e.panel({ accion: "restaurar", sitio: "sin-dueno", hechos: "Reclamación", base: "Condiciones" });
+    await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await e.objetos(), antes - 1);
+  });
+
   test("P8: al borrar la instalación la aceptación se guarda 3 años y después se va", async () => {
     const otra = await e.instalacion();
     const id = (await e.api(otra, "GET", "/v1/instalacion")).datos.instalacion;

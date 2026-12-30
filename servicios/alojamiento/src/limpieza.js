@@ -42,6 +42,6 @@ export async function limpiar(env, ahora = Date.now()) {
     WHERE instalacion = instalaciones.id AND estado = 'retirada' AND (conservar IS NOT NULL OR retirada >= ?))`, ahora - RETIRADO_MS);
   await correr(env.DB, "UPDATE sitios SET instalacion = NULL WHERE instalacion NOT IN (SELECT id FROM instalaciones)");
   await correr(env.DB, "DELETE FROM denuncias WHERE creada < ?", ahora - REGISTRO_MS);
-  await correr(env.DB, "DELETE FROM decisiones WHERE actuada < ?", ahora - REGISTRO_MS);
+  await correr(env.DB, "DELETE FROM decisiones WHERE actuada < ? AND sitio NOT IN (SELECT nombre FROM sitios WHERE conservar IS NOT NULL)", ahora - REGISTRO_MS);
   await correr(env.DB, "DELETE FROM aceptaciones WHERE fin < ?", ahora - REGISTRO_MS);
 }
