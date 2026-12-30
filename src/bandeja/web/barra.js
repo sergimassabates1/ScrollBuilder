@@ -1,8 +1,9 @@
 (function(){
 "use strict";
-/* Lo de la barra sencilla que vive fuera del repintado: la publicación que la ofrece a quien ya usaba la de siempre
-   (SB-650) y el micrófono (SB-617): en la barra del móvil y en la esquina del Feed del ordenador. El botón lo pinta
-   nav-movil.js; aquí, lo que hace. */
+/* Lo de la barra que vive fuera del repintado: la publicación que ofrece la sencilla a quien ya usaba la de siempre
+   (SB-650, solo en el ordenador: en el móvil la barra es la misma para todos) y el micrófono (SB-617). En el móvil su
+   botón va en la barra (nav-movil.js); en el ordenador, encima de «Tus proyectos» (proyectos.js) o, sin esa columna, en la
+   esquina del Feed. Aquí, lo que hace: su panel y el estado de lo que se ha pedido. */
 const SBN=window.SBN;
 if(!SBN||!window.SBT) return;
 const h=SBN.h, raiz=document.documentElement;
@@ -12,23 +13,19 @@ const EN_CURSO=new Set(["running","queued"]);
 let oferta=null;
 const estrecho=matchMedia("(max-width:760px)");
 function crearOferta(){
-  const movil=estrecho.matches;
   const boton=(texto,simple,clase)=>h("button",{type:"button",class:clase,onclick:()=>window.SBT.ponerBarra(simple)},texto);
-  const destinos=window.SBT.destinos(), conChat=destinos.includes(/*id*/"Chat");
-  const sitios=destinos.map(n=>h("span",{},n)).concat(h("span",{},"Más"));
-  const dibujo=h("i",{}); dibujo.innerHTML=window.SBNAV.MIC_ICONO; /* el mismo icono que el botón */
-  if(movil) sitios.splice(Math.ceil(sitios.length/2),0,dibujo);
+  const sitios=window.SBT.destinos().map(n=>h("span",{},n)).concat(h("span",{},"Más"));
   const el=h("article",{class:"sb-oferta"},h("h2",{},"Hay una barra más sencilla"),
-    h("p",{},movil?(conChat?"Lo de cada día a mano y un micrófono para pedir. Lo técnico pasa a «Más»: no se pierde nada.":"Lo de cada día a mano y un micrófono para pedir. Chat y lo técnico pasan a «Más»: no se pierde nada."):"Lo de cada día a mano y con su nombre. Chat se queda y lo técnico pasa a «Más»: no se pierde nada."),
+    h("p",{},"Lo de cada día a mano y con su nombre. Chat se queda y lo técnico pasa a «Más»: no se pierde nada."),
     h("div",{class:"sb-oferta-barra","aria-hidden":"true"},...sitios),
     h("div",{class:"sb-oferta-b"},/* «Probar» ya se traduce como «Test» (conexiones, voz): aquí no se prueba si algo va, se prueba la barra. */
       boton(raiz.lang==="en"?"Try it":"Probar",true,"btn pri"),boton("Seguir como ahora",false,"btn")));
   el.dataset.de=firma();
   return el;
 }
-const firma=()=>`${estrecho.matches}|${window.SBT.destinos().join()}`;
+const firma=()=>window.SBT.destinos().join();
 function mirarOferta(){
-  const toca=window.SBT.barra().ofrecer===true&&window.SBT.puedeSencilla();
+  const toca=!estrecho.matches&&window.SBT.barra().ofrecer===true&&window.SBT.puedeSencilla();
   if(oferta&&(!toca||oferta.dataset.de!==firma())){oferta.remove();oferta=null;}
   if(!toca) return;
   const feed=[...document.querySelectorAll(".cj-feed")].find(f=>f.getClientRects().length);
@@ -37,8 +34,8 @@ function mirarOferta(){
 new MutationObserver(mirarOferta).observe(document.body,{subtree:true,childList:true});
 
 /* ---------- El micrófono ---------- */
-let hoja=null, linea=null, fila, enHoja, enLinea, campo, voz, caja, quien, chips, fallo, dice, abrirConv;
-let envios=Promise.resolve(), reloj=0, seguida=null, turno=0, abiertaEn=0, tecleado=false, apertura=0, sinVoz;
+let hoja=null, linea=null, fila, enHoja, enLinea, campo, voz, caja, quien, chips, fallo, dice, abrirConv, medio, onda, lienzo, tiempo, pausa, mandarB;
+let reloj=0, seguida=null, turno=0, tecleado=false, apertura=0, sinVoz;
 const K="sb-micro";
 const leer=()=>{try{return JSON.parse(localStorage.getItem(K))||{};}catch(e){return {};}};
 const guardar=x=>{try{localStorage.setItem(K,JSON.stringify({...leer(),...x}));}catch(e){}};
@@ -65,21 +62,34 @@ function loQueSeVe(){
 /* La regla de la hoja: cada cuadro nace con su proyecto y cada dictado con su cuadro, y ninguno cambia de dueño por sí
    solo. Un cuadro con un dictado vivo o un envío en marcha no está vacío: al salir se aparta entero y se estrena otro.
    Nunca se pasa texto de un cuadro a otro; solo la persona cambia el proyecto de un cuadro, tocando un chip. */
+/* Sobre un color cualquiera, blanco o negro: el que más contrasta nunca baja de 4,5:1. */
+const tintaSobre=color=>{
+  const x=color.slice(1), l=(x.length===3?[...x].map(c=>c+c):x.match(/../g)).map(c=>parseInt(c,16)/255)
+    .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((t,v,i)=>t+v*[0.2126,0.7152,0.0722][i],0);
+  return (l+0.05)/0.05>1.05/(l+0.05)?"#000":"#fff";
+};
 function pintarProyectos(){
-  quien.textContent=`Pides a: ${nombreDe(caja.proyecto)}`;
+  quien.textContent=`Pides a: ${nombreDe(caja.proyecto)}`; /* no se ve (lo dice la píldora rellena): es para el lector de pantalla */
   const todos=[...window.SBT.proyectos(),{id:"",nombre:"Sin proyecto"}];
-  chips.replaceChildren(...todos.map(s=>h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===caja.proyecto),disabled:caja.enviando?"":null,onclick:()=>{caja.proyecto=s.id;caja.nombre=s.nombre;pintarProyectos();}},s.nombre)));
+  chips.replaceChildren(...todos.map(s=>{
+    const color=s.color||"#8f98a6";
+    const b=h("button",{type:"button",class:"chip",role:"radio","aria-checked":String(s.id===caja.proyecto),disabled:caja.enviando?"":null,onclick:()=>{caja.proyecto=s.id;caja.nombre=s.nombre;pintarProyectos();}},h("span",{class:"mic-pil"},s.nombre));
+    b.style.setProperty("--p",color); b.style.setProperty("--p-tinta",tintaSobre(color));
+    return b;
+  }));
   const on=chips.querySelector('[aria-checked="true"]'); if(on) chips.scrollLeft=on.offsetLeft-chips.offsetLeft-8;
 }
+/* Con teclado de verdad, Intro envía (también grabando, con el foco en el panel) y Mayús+Intro salta de línea. */
+function conIntro(e){ if(estrecho.matches||e.key!=="Enter"||e.shiftKey||e.isComposing||e.target!==e.currentTarget) return; e.preventDefault(); enviar(); }
 const cuadros=new Set(); /* el de la hoja y los apartados que aún esperan algo */
 function nuevoCuadro(proyecto){
-  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false};
-  c.campo=h("textarea",{rows:"3",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
+  const c={proyecto,nombre:nombreDe(proyecto),ids:[],enviando:false,fuera:false,fase:"",fallo:false,descartado:false,aviso:-1,pedido:false,envio:0};
+  c.campo=h("textarea",{rows:"1",placeholder:"Dicta o escribe lo que quieres pedir","aria-label":"Mensaje para Claude"});
   c.voz=SBN.dictado(c.campo,()=>sesionDe(c.proyecto),{suelto:true,sinPregunta:true,soloVisible:true,alAcabar:r=>alAcabar(c,r)});
-  const descartar=c.voz.caja.querySelector(".voz-x"); if(descartar) descartar.textContent="Descartar"; /* una sola ×: la de la hoja */
-  c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; atender(); pintarAparte(); });
-  /* Con teclado de verdad, Intro envía y Mayús+Intro salta de línea, como en el chat. */
-  c.campo.addEventListener("keydown",e=>{ if(c===caja&&!estrecho.matches&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();enviar();} });
+  c.campo.addEventListener("input",e=>{ if(c!==caja) return; if(e.isTrusted) tecleado=true; crecer(); atender(); pintarAparte(); });
+  c.campo.addEventListener("keydown",conIntro);
+  /* El micro dice en qué está (grabando, en pausa, su reloj): la fila de mandos lo sigue. */
+  new MutationObserver(()=>{ if(c===caja&&hoja) pintarMandos(); }).observe(c.voz.caja,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-voz","data-pausa"]});
   cuadros.add(c);
   return c;
 }
@@ -88,9 +98,9 @@ function usar(c){ caja=c; campo=c.campo; voz=c.voz; }
 function mostrar(c){
   const antes=caja.voz.caja;
   usar(c);
-  hoja.replaceChild(c.voz.caja,antes);
+  medio.replaceChild(c.voz.caja,antes);
   ponerVoz(vozLista!==false);
-  pintarProyectos();
+  pintarProyectos(); pintarMandos();
 }
 /* Estrena cuadro. El de antes, si aún tiene algo en marcha, sigue por detrás con lo suyo; si no, se olvida. */
 function estrenar(proyecto,seguir){
@@ -149,8 +159,10 @@ function pintarAparte(){
 }
 /* La línea existe si hay algo que contar o algo apartado. */
 function rayar(){
-  raiz.classList.toggle("mic-con-linea",!!(dice.textContent||enLinea.childElementCount));
-  fila.hidden=!dice.textContent;
+  /* Con la lista de lo pedido delante (Feed), la línea no repite cómo va: solo los fallos y lo que la lista no tiene. */
+  const repite=!!seguida&&linea.dataset.e!=="mal"&&!!(lista&&lista.getClientRects().length);
+  fila.hidden=!dice.textContent||repite;
+  raiz.classList.toggle("mic-con-linea",!fila.hidden||!!enLinea.childElementCount);
 }
 /* La línea de estado para lo que está a medias: se recuerda para actualizarla solo si nadie ha dicho otra cosa. */
 function contar(c,texto,e){ clearTimeout(reloj); seguida=null; decir(texto,e); c.aviso=turno; }
@@ -180,27 +192,45 @@ function alAcabar(c,r){
 function crear(){
   usar(nuevoCuadro(window.SBT.proyectos().length?loQueSeVe():""));
   sinVoz=h("p",{class:"mic-sinvoz",hidden:true},h("span",{},"Para dictar, activa la voz"),h("button",{type:"button",class:"btn sm",onclick:activarVoz},"Activar"));
-  quien=h("div",{class:"mic-a",role:"status",tabindex:"-1"});
+  quien=h("div",{class:"mic-a",role:"status"});
   chips=h("div",{class:"mic-proys",role:"radiogroup","aria-label":"A qué proyecto se pide"});
   fallo=h("p",{class:"mic-fallo",role:"alert",hidden:true});
-  hoja=h("div",{class:"mic-hoja",role:"dialog","aria-label":"Pedir algo a Claude"},
-    h("div",{class:"mic-cab"},quien,h("button",{type:"button",class:"mic-x","aria-label":"Cerrar",onclick:cerrar},"×")),
-    chips,voz.caja,sinVoz,fallo,enHoja=h("div",{class:"mic-aparte"}),h("button",{type:"button",class:"btn pri mic-enviar",onclick:enviar},"Enviar"));
+  lienzo=h("canvas",{class:"mic-lienzo","aria-hidden":"true"});
+  tiempo=h("span",{class:"mic-t","aria-hidden":"true"});
+  const teclas=h("span",{class:"mic-teclas"}); teclas.innerHTML=ICONOS.teclado;
+  /* Tocar la onda para de grabar y deja el texto a la vista, para corregirlo o seguir a mano. */
+  onda=h("button",{type:"button",class:"mic-onda","aria-label":"Parar y escribir",onclick:()=>{aMano=true;voz.cortar();pintarMandos();campo.focus({preventScroll:true});}},lienzo,tiempo,teclas);
+  medio=h("div",{class:"mic-medio"},onda,voz.caja);
+  pausa=h("button",{type:"button",class:"mic-b mic-pausa",onclick:alPausa});
+  mandarB=h("button",{type:"button",class:"mic-b mic-enviar","aria-label":"Enviar a Claude",onclick:enviar}); mandarB.innerHTML=ICONOS.enviar;
+  const quitar=h("button",{type:"button",class:"mic-b mic-x mic-cancelar","aria-label":"Cancelar",onclick:cancelar}); quitar.innerHTML=ICONOS.cerrar;
+  hoja=h("div",{class:"mic-hoja",role:"dialog","aria-label":"Pedir algo a Claude",tabindex:"-1"},
+    quien,chips,h("div",{class:"mic-mandos"},quitar,medio,pausa,mandarB),sinVoz,fallo,enHoja=h("div",{class:"mic-aparte"}));
   dice=h("div",{class:"mic-dice",role:"status"});
   abrirConv=h("button",{type:"button",class:"btn sm",onclick:()=>window.BandejaExt.abrirSesion(seguida)},"Conversación ›");
   fila=h("div",{class:"mic-fila",hidden:true},dice,abrirConv,h("button",{type:"button",class:"mic-x","aria-label":"Quitar el aviso",onclick:()=>decir(null)},"×"));
   linea=h("div",{class:"mic-linea"},fila,enLinea=h("div",{class:"mic-aparte"}));
+  hoja.addEventListener("keydown",conIntro);
   document.body.append(hoja,linea);
   /* El contenido deja hueco a la línea con su alto de verdad. Escondida (hoja abierta, teclado) mide 0: no cuenta. */
   if(typeof ResizeObserver==="function") new ResizeObserver(()=>{ const alto=linea.offsetHeight; if(alto) raiz.style.setProperty("--mic-l",alto+"px"); }).observe(linea);
+  if(typeof ResizeObserver==="function") new ResizeObserver(()=>{ const alto=hoja.offsetHeight; if(alto) raiz.style.setProperty("--mic-h",alto+"px"); }).observe(hoja);
+  pintarMandos();
 }
 const abierta=()=>raiz.classList.contains("mic-abierto");
-const boton=()=>document.querySelector(".bb-mic");
+const boton=()=>[...document.querySelectorAll("[data-micro]")].find(b=>b.getClientRects().length)||null;
+/* En el ordenador, el panel se abre en el sitio del bloque «Hablar con Claude», que le guarda el hueco (`--mic-h`): «Tus
+   proyectos» baja y nada queda tapado. Sin la columna (ventana estrecha, sin proyectos), en la esquina. */
+function colocar(){
+  const b=estrecho.matches?null:document.querySelector(".pr-mic"), r=b&&b.getClientRects()[0];
+  raiz.classList.toggle("mic-col",!!r);
+  if(r) for(const [k,v] of [["--mic-x",r.left],["--mic-y",r.top],["--mic-w",r.width]]) raiz.style.setProperty(k,`${v}px`);
+}
 /* El botón dice lo que hace ahora y si la hoja está abierta. La barra se repinta: se vuelve a poner cada vez. */
 function rotular(){
+  colocar();
   const b=boton(); if(!b) return;
-  const on=abierta(), nombre=on?"Enviar a Claude":"Pedir algo a Claude";
-  if(b.getAttribute("aria-label")!==nombre) b.setAttribute("aria-label",nombre);
+  const on=abierta();
   if(b.getAttribute("aria-expanded")!==String(on)) b.setAttribute("aria-expanded",String(on));
 }
 /* Nunca hay una pista de audio viva sin que se vea: quien esconde la hoja suelta el micro, y mientras hay uno vivo se
@@ -208,7 +238,7 @@ function rotular(){
 let vigia=0;
 function vigilar(){
   if(!voz.vivo()) return;
-  const tapada=!hoja.getClientRects().length||[".mic-a","textarea",".mic-proys"].every(q=>{
+  const tapada=!hoja.getClientRects().length||[".mic-mandos",".mic-proys"].every(q=>{
     const r=hoja.querySelector(q).getBoundingClientRect(), x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return !x||!hoja.contains(x);
   });
@@ -241,24 +271,115 @@ function abrir(){
   }
   pintarProyectos(); fallo.hidden=true;
   if(caja.aviso===turno&&!voz.vivo()) decir(null); /* ya se ve en el cuadro */
-  raiz.classList.add("mic-abierto"); rotular();
-  abiertaEn=Date.now(); tecleado=false;
+  rotular(); raiz.classList.add("mic-abierto"); rotular();
+  tecleado=false;
   /* Sin voz activada la hoja es para escribir: no graba ni pregunta nada. */
   const yo=++apertura, ya=vozLista===true;
   ponerVoz(vozLista!==false);
-  (vozLista===false?campo:quien).focus({preventScroll:true});
+  pintarMandos();
+  (vozLista===false?campo:hoja).focus({preventScroll:true});
   const suyo=caja;
-  if(ya) voz.empezar();
+  /* Con un borrador a la vista no se graba solo: la nota nueva saldría pegada a él y a su proyecto, sin verlo. */
+  const solo=()=>{ if(!campo.value.trim()) voz.empezar(); };
+  if(ya) solo();
   mirarVoz().then(lista=>{
     if(yo!==apertura||!abierta()||caja!==suyo) return;
     ponerVoz(lista!==false);
-    if(lista===false){ voz.cortar(); voz.soltar(); if(document.activeElement===quien) campo.focus({preventScroll:true}); }
-    else if(lista===true&&!ya&&!tecleado) voz.empezar();
+    if(lista===false){ voz.cortar(); voz.soltar(); pintarMandos(); if(document.activeElement===hoja) campo.focus({preventScroll:true}); }
+    else if(lista===true&&!ya&&!tecleado) solo();
   });
   clearInterval(vigia); vigia=setInterval(vigilar,200);
   atender(); pintarAparte();
 }
 function cerrar(){ const tenia=ocultar(), b=boton(); if(tenia&&b) b.focus({preventScroll:true}); }
+/* ---------- La fila de mandos: cancelar · onda y tiempo (o el texto) · pausar · enviar ---------- */
+const T='fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" ${T}>${d}</svg>`;
+const ICONOS={
+  cerrar:svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  enviar:svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  pausa:svg('<path d="M9 5.5v13M15 5.5v13"/>'),
+  seguir:svg('<path d="M8 5.5l10 6.5-10 6.5z"/>'),
+  mic:svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  teclado:svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'),
+};
+const enVoz=()=>voz.caja.dataset.voz||"reposo";
+let aMano=false; /* se ha tocado la onda: el cuadro sale ya, sin esperar a que el micro acabe de cerrarse (así abre el teclado) */
+function crecer(){
+  if(!campo||voz.caja.hidden) return;
+  campo.style.height="auto";
+  if(campo.scrollHeight) campo.style.height=Math.min(campo.scrollHeight,96)+"px";
+}
+function pintarMandos(){
+  const v=enVoz();
+  if(v!=="grabando") aMano=false;
+  const graba=(v==="grabando"||v==="pidiendo")&&!aMano, parado=voz.caja.dataset.pausa==="1";
+  onda.hidden=!graba; voz.caja.hidden=graba;
+  hoja.dataset.voz=v; hoja.classList.toggle("en-pausa",parado);
+  const r=voz.caja.querySelector(".voz-reloj"); tiempo.textContent=graba?(r&&!r.hidden?r.textContent:"0:00"):"";
+  const [icono,nombre]=v==="grabando"?(parado?["seguir","Reanudar"]:["pausa","Pausar"]):["mic","Dictar"];
+  if(pausa.dataset.i!==icono){pausa.dataset.i=icono;pausa.innerHTML=ICONOS[icono];}
+  if(pausa.getAttribute("aria-label")!==nombre) pausa.setAttribute("aria-label",nombre);
+  pausa.disabled=v==="pidiendo"||v==="transcribiendo";
+  mandarB.disabled=!!caja.enviando;
+  crecer();
+  if(graba&&abierta()) animar();
+}
+function alPausa(){
+  if(enVoz()==="reposo") voz.empezar();
+  else if(voz.caja.dataset.pausa==="1") voz.reanudar();
+  else voz.pausar();
+  pintarMandos();
+}
+/* La onda: barras con la intensidad que oye el micro (`AnalyserNode`), que avanzan hacia la izquierda. Con «menos
+   movimiento» no avanzan: la altura de todas dice el nivel de ahora, dos veces por segundo. */
+const quieta=matchMedia("(prefers-reduced-motion:reduce)");
+let cuadro=0, niveles=[], ultimo=0, muestra=null;
+function nivel(){
+  const an=voz.analizador(); if(!an) return 0;
+  if(!muestra||muestra.length!==an.fftSize) muestra=new Uint8Array(an.fftSize);
+  an.getByteTimeDomainData(muestra);
+  let s=0; for(const x of muestra) s+=((x-128)/128)**2;
+  return Math.min(1,Math.sqrt(s/muestra.length)*4);
+}
+function animar(){
+  if(cuadro) return;
+  niveles=[]; ultimo=0;
+  const paso=t=>{
+    if(!abierta()||onda.hidden){cuadro=0;return;}
+    cuadro=requestAnimationFrame(paso);
+    const parado=voz.caja.dataset.pausa==="1";
+    if(t-ultimo<(quieta.matches?500:60)) return;
+    ultimo=t;
+    const W=lienzo.clientWidth, H=lienzo.clientHeight, k=window.devicePixelRatio||1;
+    if(!W) return;
+    if(lienzo.width!==Math.round(W*k)){lienzo.width=Math.round(W*k);lienzo.height=Math.round(H*k);}
+    const g=lienzo.getContext("2d"), n=Math.floor(W/5);
+    if(!parado){
+      const v=nivel(); lienzo.dataset.nivel=v.toFixed(2);
+      if(quieta.matches) niveles=Array(n).fill(v); else niveles.push(v);
+      niveles=niveles.slice(-n);
+    }
+    g.setTransform(k,0,0,k,0,0); g.clearRect(0,0,W,H);
+    g.fillStyle=getComputedStyle(lienzo).color;
+    niveles.forEach((v,i)=>{ const alto=Math.max(3,v*H); g.fillRect(W-(niveles.length-i)*5,(H-alto)/2,3,alto); });
+  };
+  cuadro=requestAnimationFrame(paso);
+}
+/* «X»: la nota no se manda y se tira, grabada o escrita, también mientras se transcribe o justo después de «enviar».
+   Solo lo que ya va de camino al PC no se puede parar: ahí se cierra y sigue lo suyo. Cerrar de otra forma (Escape,
+   cambiar de vista) sí deja el borrador. */
+async function cancelar(){
+  const c=caja;
+  if(c.enviando&&c.fase==="enviando"){cerrar();return;}
+  c.envio++; c.enviando=false; c.campo.readOnly=false; /* quien estuviera enviando ya no manda nada */
+  await c.voz.descartar(); /* solo lo de ahora: lo anterior que espera al PC sigue */
+  if(!c.voz.vivo()){
+    c.campo.value=""; c.ids.forEach(id=>SBN.apartados.quitar(id)); c.ids=[];
+    c.campo.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  if(c===caja) cerrar();
+}
 function decir(texto,e){
   turno++;
   clearTimeout(texto===null?reloj:0);
@@ -291,11 +412,11 @@ function enviado(a,sesion){
 }
 /* Lo que se quedó guardado: cuando sale (o se rechaza, o se descarta), la línea deja de decir que espera. Si mientras
    tanto ya dice otra cosa o la persona la quitó, no se toca. */
-async function alSalir(cid,a,anterior){
+async function alSalir(cid,a,texto){
   const mio=turno;
   const res=await window.BandejaExt.esperarEnvios([cid]);
-  const sesion=anterior||(res.resp&&res.resp.session&&res.resp.session.id)||null;
-  if(res.ok&&sesion){const m=leer(); guardar({ultimo:a,sesiones:{...m.sesiones,[a]:sesion}});}
+  const sesion=(res.resp&&res.resp.session&&res.resp.session.id)||null;
+  if(res.ok&&sesion){recordar(a,sesion);apuntar(a,sesion,texto);}
   if(turno!==mio) return;
   if(res.ok&&sesion) enviado(a,sesion);
   else if(res.error) decir("No se ha enviado. Está en «Pendiente de enviar».","mal");
@@ -305,8 +426,9 @@ async function enviar(){
   const c=caja;
   if(c.enviando) return;
   if(!c.voz.activo()) c.voz.cortar(); /* un micro pedido que aún no ha abierto se anula */
-  if(!c.campo.value.trim()&&!c.voz.vivo()){cerrar();return;} /* segundo toque sin nada */
-  c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true;
+  if(!c.campo.value.trim()&&!c.voz.vivo()){cerrar();return;} /* sin nada que enviar */
+  const envio=++c.envio, anulado=()=>c.envio!==envio; /* lo anula la «X» */
+  c.enviando=true; c.fallo=false; c.descartado=false; c.pedido=false; c.fase="transcribiendo"; fallo.hidden=true; mandarB.disabled=true;
   /* Qué se envía y a quién se decide al pulsar: después solo se añade la transcripción de su propio dictado. */
   const a=c.proyecto; c.campo.readOnly=true; pintarProyectos();
   /* Si no sale, se dice donde se esté mirando. El cuadro apartado devuelve su texto sin mezclarlo con otro. */
@@ -322,11 +444,13 @@ async function enviar(){
   };
   try{
     const listo=await c.voz.acabar();
+    if(anulado()) return;
     if(!c.fuera){
       if(!listo){c.pedido=true;falla("Tu dictado está guardado y se escribirá solo en cuanto se pueda. Envía entonces.");return;}
       await c.voz.terminado(false);
     }
     if(c.fuera) await c.voz.terminado(true);
+    if(anulado()) return;
     if(c.descartado){ if(c.fuera){c.enviando=false;recoger(c,true);if(c.aviso===turno) decir(null);} return; }
     if(c.fallo){
       if(abierta()&&!c.fuera) falloVoz(); else falla("No se ha enviado. Tu audio está en «Pendiente de enviar».");
@@ -338,12 +462,9 @@ async function enviar(){
       if(!c.fuera) cerrar(); else { recoger(c,true); if(c.aviso===turno) contar(c,"No se ha oído nada: no se ha enviado.","mal"); }
       return;
     }
-    c.fase="enviando"; c.campo.readOnly=false;
+    c.fase="enviando"; c.campo.readOnly=false; pintarMandos();
     if(c.fuera&&c.aviso===turno) contar(c,`Enviando a ${nombreDe(a)}…`,"va");
-    /* De uno en uno: el segundo mensaje a un proyecto entra en la conversación que abrió el primero. */
-    const turnoMio=envios.then(()=>mandarA(a,texto));
-    envios=turnoMio.catch(()=>{});
-    const {r,sesion,cid}=await turnoMio;
+    const {r,sesion,cid}=await mandarA(a,texto);
     /* Lo escrito mientras se enviaba se queda, con la hoja abierta. */
     const ahora=c.campo.value.trim();
     c.campo.value=ahora===texto?"":ahora.startsWith(texto)?ahora.slice(texto.length).trim():c.campo.value;
@@ -352,28 +473,95 @@ async function enviar(){
     if(c.fuera) recoger(c,true); else if(!c.campo.value&&!c.voz.vivo()) cerrar();
     clearTimeout(reloj);
     seguida=r?sesion:null;
-    if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,sesion);return;}
+    if(!r){decir("Guardado. Se enviará al volver la conexión.","va");if(cid) alSalir(cid,a,texto);return;}
+    apuntar(a,sesion,texto);
     enviado(a,sesion);
-  }catch(e){falla("No se ha enviado. Tu mensaje sigue aquí.");}
-  finally{c.enviando=false;c.campo.readOnly=false;if(c===caja) pintarProyectos();atender();pintarAparte();}
+  }catch(e){if(!anulado()) falla("No se ha enviado. Tu mensaje sigue aquí.");}
+  finally{if(!anulado()){c.enviando=false;c.campo.readOnly=false;}if(c===caja){pintarProyectos();pintarMandos();}atender();pintarAparte();}
 }
-/* Por la cola del móvil (`cid`): si la respuesta se pierde, se reintenta sin mandarlo dos veces. `r` null: queda guardado. */
+/* Cada nota o audio abre su propia conversación: cada petición es una tarea aparte. La última de cada proyecto se
+   recuerda solo para que el dictado escriba bien sus nombres. Por la cola del móvil (`cid`): si la respuesta se pierde,
+   se reintenta sin mandarlo dos veces. `r` null: queda guardado. */
 async function mandarA(a,texto){
   let cid=null;
-  const mandar=(ruta,cuerpo)=>SBN.apiSeguro(ruta,{cuerpo,etiqueta:"Mensaje",texto,alGuardar:id=>{cid=id;}});
-  let sesion=sesionDe(a), r=null;
-  if(sesion){
-    try{r=await mandar(`/api/sesiones/${encodeURIComponent(sesion)}/mensajes`,{texto});}
-    catch(e){if(!e||e.status!==404) throw e; sesion=null;} /* la conversación ya no está: se empieza otra */
-  }
-  if(!sesion){ r=await mandar("/api/sesiones",{texto,scope:a}); sesion=r&&r.session?r.session.id:null; }
-  const m=leer(); guardar({ultimo:a,sesiones:{...m.sesiones,...(sesion?{[a]:sesion}:null)}});
+  const r=await SBN.apiSeguro("/api/sesiones",{cuerpo:{texto,scope:a},etiqueta:"Mensaje",texto,alGuardar:id=>{cid=id;}});
+  const sesion=r&&r.session?r.session.id:null;
+  recordar(a,sesion);
   return {r,sesion,cid};
 }
+function recordar(a,sesion){ guardar({ultimo:a,...(sesion?{sesiones:{...leer().sesiones,[a]:sesion}}:null)}); }
+
+/* ---------- Lo que has pedido: cada petición y cómo va, al principio del Feed ---------- */
+/* Sus preguntas y lo que entregue llegan al Feed como lo de cualquier conversación; esto es lo que dice, sin abrir el
+   chat, si cada una está enviada, trabajando o lista. Se recuerda en este dispositivo: las 5 últimas, un día. */
+const DIA=86400000, MAX_PETICIONES=5;
+const peticiones=()=>(leer().peticiones||[]).filter(p=>p&&p.s&&Date.now()-p.at<DIA);
+const ESTADOS={enviada:"Enviada",trabajando:"Trabajando",pregunta:"Te pregunta",lista:"Lista",mal:"No ha terminado"};
+let lista=null, sondeo=0, mirando=false;
+function apuntar(a,sesion,texto){
+  if(!sesion) return;
+  guardar({peticiones:[{s:sesion,a,texto:texto.slice(0,140),e:"enviada",at:Date.now()},...peticiones().filter(p=>p.s!==sesion)].slice(0,MAX_PETICIONES)});
+  pintarPeticiones(); sondear(1500);
+}
+function quitarPeticion(s){ guardar({peticiones:peticiones().filter(p=>p.s!==s)}); pintarPeticiones(); }
+function estadoDe(d){
+  const run=(d.data.lastRun||{}).status, e=d.estado||{};
+  if(e.enCola||!run||run==="queued") return "enviada";
+  if(run==="running") return /*id*/"trabajando";
+  if(e.pregunta) return "pregunta";
+  return run==="done"?/*id*/"lista":"mal";
+}
+function sondear(ms){ clearTimeout(sondeo); sondeo=setTimeout(mirarPeticiones,ms); }
+async function mirarPeticiones(){
+  if(mirando||!peticiones().length) return;
+  if(document.visibilityState==="hidden"){sondear(5000);return;}
+  mirando=true;
+  const preguntadas=new Set(peticiones().map(p=>p.s)); /* lo enviado después no está en esta respuesta */
+  try{
+    const todas=await SBN.api("/api/sesiones");
+    const por=new Map(todas.map(d=>[d.id,d]));
+    /* Una conversación que ya no está, o que la persona ocultó, sale de la lista. */
+    guardar({peticiones:peticiones().flatMap(p=>{if(!preguntadas.has(p.s)) return [p]; const d=por.get(p.s); return !d||d.data.hiddenAt?[]:[{...p,e:estadoDe(d)}];})});
+  }catch(e){}
+  finally{mirando=false;}
+  pintarPeticiones();
+  /* Lo que no terminó puede reanudarse desde el chat o el PC: se sigue mirando, más despacio. */
+  const quedan=peticiones();
+  if(quedan.some(p=>p.e!=="lista"&&p.e!=="mal")) sondear(4000);
+  else if(quedan.some(p=>p.e==="mal")) sondear(15000);
+}
+function filaPeticion(p){
+  const color=(window.SBT.proyectos().find(s=>s.id===p.a)||{}).color||"#8f98a6";
+  const punto=h("span",{class:"sb-pet-punto","aria-hidden":"true"}); punto.style.setProperty("--p",color);
+  return h("li",{},
+    h("button",{type:"button",class:"sb-pet-abre",onclick:()=>window.BandejaExt.abrirSesion(p.s)},punto,
+      h("span",{class:"sb-pet-t"},h("span",{},p.texto),h("small",{},nombreDe(p.a))),h("span",{class:"sb-pet-e","data-e":p.e},ESTADOS[p.e]||ESTADOS.enviada)),
+    h("button",{type:"button",class:"sb-pet-x","aria-label":"Quitar de la lista",onclick:()=>quitarPeticion(p.s)},"×"));
+}
+function pintarPeticiones(){
+  const todas=raiz.classList.contains("hay-mic")?peticiones():[];
+  const feed=[...document.querySelectorAll(".cj-feed")].find(f=>f.getClientRects().length);
+  const antes=!!(lista&&lista.getClientRects().length);
+  if(!todas.length){ if(lista){lista.remove();lista=null;} }
+  else if(feed){
+    const de=JSON.stringify([todas,todas.map(p=>nombreDe(p.a))]);
+    if(!lista) lista=h("section",{class:"sb-pet","aria-label":"Lo que has pedido"});
+    if(lista.dataset.de!==de){ lista.dataset.de=de; lista.replaceChildren(h("h2",{},"Lo que has pedido"),h("ul",{},...todas.map(filaPeticion))); }
+    if(lista.parentElement!==feed) feed.prepend(lista);
+  }
+  if(dice&&antes!==!!(lista&&lista.getClientRects().length)) rayar();
+}
+/* Al volver al Feed se pregunta cómo va cada una. */
+let vista=false;
+new MutationObserver(()=>{
+  pintarPeticiones();
+  const ve=!!(lista&&lista.getClientRects().length);
+  if(ve!==vista){ vista=ve; if(dice) rayar(); if(ve) sondear(0); }
+}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden"]});
 document.addEventListener("click",e=>{
   const en=q=>e.target.closest&&e.target.closest(q);
-  /* El segundo toque de un doble toque no envía: deja el borrador como estaba (si se ha tecleado entre medias, sí). */
-  if(en("[data-micro]")){ if(!abierta()) abrir(); else if(Date.now()-abiertaEn<600&&!tecleado) cerrar(); else enviar(); return; }
+  /* El botón de la barra solo abre: se envía desde el panel (abierto, el botón no se ve). */
+  if(en("[data-micro]")){ if(!abierta()) abrir(); return; }
   if(abierta()&&en("[data-view],[data-act]")&&!hoja.contains(e.target)) ocultar(); /* otra vista u otra hoja */
 },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&abierta()){ e.preventDefault(); e.stopPropagation(); cerrar(); } },true);
@@ -383,6 +571,7 @@ window.addEventListener("pagehide",()=>{ if(hoja) voz.cortar(); });
 document.addEventListener("visibilitychange",()=>{ if(hoja&&document.visibilityState==="hidden"){apertura++;voz.cortar();} });
 window.addEventListener("sb-cola",pintarAparte);
 estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta(); });
+window.addEventListener("resize",colocar);
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
 new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})

@@ -713,11 +713,19 @@ function colocarLado(feed) {
   if (ancla.nextElementSibling !== feed) feed.before(ancla);
   feed.classList.add("con-proyectos");
 }
+// Lo primero de la columna: pedir hablando. Lo que hace es de `barra.js`, que abre su panel en este mismo sitio.
+function hablar() {
+  if (!window.SBNAV) return null;
+  const icono = h("span", { class: "pr-mic-ic", "aria-hidden": "true" });
+  icono.innerHTML = window.SBNAV.MIC_ICONO;
+  return h("button", { class: "pr-mic", type: "button", "data-micro": "", "data-foco": /*id*/"hablar", "aria-haspopup": "dialog", "aria-expanded": "false" },
+    icono, h("span", { class: "pr-t" }, h("b", {}, "Hablar con Claude"), h("small", {}, "Toca y pide lo que quieras")));
+}
 function pintarLado() {
   const feed = elFeed();
   if (!feed || !ancho.matches || !P.datos || !P.datos.proyectos.length) { quitarLado(); return; }
   const n = P.datos.proyectos.length;
-  conFoco(lado, () => poner(lado, h("h2", {}, "Tus proyectos"),
+  conFoco(lado, () => poner(lado, hablar(), h("h2", {}, "Tus proyectos"),
     h("div", { class: "pr-caja" }, conRotulo(P.datos.resumen.map(proyecto), (p) => h("button", { class: "pr-linea", type: "button", "data-proyecto": p.id, "data-foco": `linea:${p.id}`, onclick: () => irAProyecto(p.id) },
         sello(p), h("span", { class: "pr-t" }, h("b", {}, p.nombre), h("small", {}, p.objetivo ? p.objetivo.titulo : "Ponle un objetivo")), estadoDe(p)))),
     n > P.datos.resumen.length ? boton("pr-link", `Ver los ${n}`, () => irAProyecto(null), { "data-foco": /*id*/"ver" }) : null));

@@ -197,7 +197,7 @@
     }
     // El menú de un post se abre hacia abajo; si ahí no cabe, hacia arriba, y si tampoco, se baja la vista hasta verlo entero.
     function colocarMenu(caja, boton, lista) {
-      caja.classList.remove("arriba");
+      caja.classList.remove("arriba"); lista.style.maxHeight = lista.style.overflowY = "";
       const vista = caja.closest("#content");
       if (!vista || !caja.classList.contains("cj-menu-post")) return;
       const cab = caja.closest(".cj").querySelector(".cj-cab");
@@ -206,7 +206,11 @@
       const techo = Math.max(v.top, cab ? cab.getBoundingClientRect().bottom : 0);
       if (b.bottom + alto <= suelo) return;
       if (b.top - alto >= techo) caja.classList.add("arriba");
-      else vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
+      else {
+        vista.scrollTop += Math.min(b.bottom + alto - suelo, Math.max(0, b.top - techo));
+        const queda = suelo - boton.getBoundingClientRect().bottom - 8; // ni así cabe: se desplaza por dentro
+        if (queda < lista.offsetHeight) { lista.style.maxHeight = `${Math.max(88, queda)}px`; lista.style.overflowY = "auto"; }
+      }
     }
     function cerrarMenus() {
       let habia = null;

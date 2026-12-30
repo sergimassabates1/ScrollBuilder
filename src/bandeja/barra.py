@@ -1,5 +1,8 @@
 """Qué barra de navegación tiene esta instalación: la sencilla o la de siempre.
 
+Solo cambia el ordenador: en el móvil la barra es la misma para todos (Feed, Chat, micrófono, En
+directo y Más), tengan guardado lo que tengan.
+
 Se guarda en `config/barra` (`{"simple": bool, "ofrecer": bool}`), en la instalación: igual en el
 móvil y en el ordenador. Una instalación nueva la trae sencilla. Una que ya se usaba no cambia sin
 un sí: se queda como estaba y el Feed ofrece una vez «Probar» o «Seguir como ahora».

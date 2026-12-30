@@ -21,11 +21,11 @@ const [base, carpeta] = process.argv.slice(3);
   await p.waitForSelector(".cj-post");
   await p.waitForSelector(".pr-linea");
   const foto = (n) => p.screenshot({ path: `${carpeta}/ordenador-${n}.png` });
-  const visibles = () => p.locator(".bb-mic:visible").count();
+  const visibles = () => p.locator("[data-micro]:visible").count();
   const nombres = (sel) => p.$$eval(sel, (l) => l.map((x) => (x.matches(".pr-corte") ? `# ${x.textContent}` : (x.querySelector("b, .pr-nombre") || x).textContent)));
   const tapa = () => p.evaluate(() => {
-    const m = [...document.querySelectorAll(".bb-mic")].find((n) => n.getClientRects().length).getBoundingClientRect();
-    return [...document.querySelectorAll(".cj-post, .pr-lado")].some((n) => { const r = n.getBoundingClientRect(); return r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; });
+    const m = [...document.querySelectorAll("[data-micro]")].find((n) => n.getClientRects().length).getBoundingClientRect();
+    return [...document.querySelectorAll(".cj-post, .pr-lado h2, .pr-caja")].some((n) => { const r = n.getBoundingClientRect(); return r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; });
   });
   const vivas = () => p.evaluate(() => window.__pistas.filter((t) => t.readyState === "live").length);
 
@@ -41,11 +41,13 @@ const [base, carpeta] = process.argv.slice(3);
   await p.waitForSelector(".pr-linea");
 
   // Se abre grabando; irse a otra vista cierra la hoja y suelta el micro.
-  await p.click(".bb-mic:visible");
-  const graba = await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]').then(() => true, () => false);
+  await p.click(".pr-mic");
+  const graba = await p.waitForSelector(".mic-onda:visible").then(() => true, () => false);
   await p.waitForTimeout(700);
   const r = await p.locator(".mic-hoja").boundingBox();
   out.hoja = { dentro: r.x >= 0 && r.y >= 0 && r.x + r.width <= 1280 && r.y + r.height <= 800, graba };
+  out.hoja.tapa = await p.evaluate(() => document.querySelector(".mic-hoja").getBoundingClientRect().bottom > document.querySelector(".pr-lado h2").getBoundingClientRect().top);
+  out.hoja.encima = await p.evaluate(() => { const l = document.querySelector(".pr-lado").getBoundingClientRect(), m = document.querySelector(".mic-hoja").getBoundingClientRect(); return Math.abs(l.top - m.top) < 1 && Math.abs(l.width - m.width) < 1; });
   await foto("3-hablando");
   await p.click('.side [data-view="chat"]');
   await p.waitForSelector(".cj-post", { state: "detached" });
@@ -60,15 +62,16 @@ const [base, carpeta] = process.argv.slice(3);
   // Dictar, retocar y enviar con Intro.
   await p.evaluate(() => window.BandejaExt.irA("cartas"));
   await p.waitForSelector(".cj-post");
-  await p.click(".bb-mic:visible");
-  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  await p.click(".pr-mic");
+  await p.waitForSelector(".mic-onda:visible");
   await p.waitForTimeout(1200);
-  await p.click(".mic-hoja .voz-btn");
+  await p.click(".mic-hoja .mic-onda");
   out.dictado = await p.waitForFunction(() => document.querySelector(".mic-hoja textarea").value.trim()).then(() => true, () => false);
-  await p.waitForSelector('.mic-hoja .voz-caja:not([data-voz="grabando"]):not([data-voz="transcribiendo"])');
+  await p.waitForSelector('.mic-hoja .voz-caja:not([data-voz="grabando"]):not([data-voz="transcribiendo"]):visible');
   await p.fill(".mic-hoja textarea", "Pídeme el informe");
   await p.press(".mic-hoja textarea", "Enter");
-  out.linea = await p.waitForFunction(() => { const d = document.querySelector(".mic-dice"); return d.getClientRects().length && /^Enviado/.test(d.textContent) && d.textContent; }).then((x) => x.jsonValue(), () => "");
+  await p.waitForSelector(".sb-pet-abre:visible");
+  out.pedido = await p.locator(".sb-pet-t").first().innerText();
   out.cerrada = !(await p.locator(".mic-hoja").isVisible());
   await p.waitForTimeout(300);
   await foto("5-enviado");

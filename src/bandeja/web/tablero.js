@@ -497,10 +497,10 @@ function datosMas(){
   const proy=scopesArr().map(s=>({id:"empresa:"+s.id,empresa:s.id,clave:ESP.activo?"":"empresa:"+s.id,nombre:s.name||s.id,icono:`<span class="dot" style="background:${col(s.color)}"></span>`,insignia:"",fija:pins.includes("empresa:"+s.id),on:ahora==="empresa:"+s.id}));
   if(proy.length) grupos.push({titulo:"Proyectos",vistas:proy});
   grupos.push({titulo:"En la barra",soloBuscar:true,vistas:rep.barra.map(([k,n])=>Object.assign(fila(k,n),{clave:"",insignia:""}))});
-  return {esc,q:masQ,grupos,directo:ESP.activo||!got.config||!rep.sencilla?null:!esSencilla()};
+  return {esc,q:masQ,grupos,directo:ESP.activo||esMovil()||!got.config||!rep.sencilla?null:!esSencilla()};
 }
-/* El micrófono: en el móvil, en la barra sencilla y en todas las vistas; en el ordenador, en el Feed con cualquiera de las dos barras. */
-const hayMic=()=>!ESP.activo&&(esMovil()?esSencilla():view==="cartas");
+/* El micrófono: en el móvil, en todas las vistas y con la barra que sea; en el ordenador, en el Feed. */
+const hayMic=()=>!ESP.activo&&(esMovil()?hayMazo():view==="cartas");
 async function ponerBarra(simple){
   try{ D.config.barra=await SBN.api("/api/barra",{metodo:"POST",cuerpo:{simple}}); render(true); pintarMas(); recargarTareas(); }
   catch(e){ toast("No se ha guardado. Prueba otra vez."); }

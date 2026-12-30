@@ -6,7 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **«Proyectos» y «Tus proyectos» enseñan arriba los que tienen tokens asignados**, de más a menos, y debajo, bajo «Sin tokens asignados», los demás. Si cambias el reparto o un límite, el orden cambia solo.
-- **El micrófono, también en el Feed del ordenador.** Está en la esquina de abajo a la derecha y va igual que en el móvil: lo tocas, hablas, eliges el proyecto y lo envías con el mismo botón o con Intro.
+- **Habla con Claude también desde el Feed del ordenador.** Encima de «Tus proyectos» hay un bloque para pedir hablando: lo tocas y se abre ahí mismo el panel del móvil, con la onda de tu voz, pausar y enviar (o Intro).
 - **En el Feed, «Ver más» va al final del propio subtítulo.** Desaparece la tarjeta gris de debajo y ese sitio es para la imagen, casi el doble de alta en el móvil. Al tocar el texto, el detalle sale justo debajo. En el chat, igual.
 - **El Feed ya no se mueve cuando llega algo nuevo.** Arriba sale «Mostrar 3 publicaciones», con el logo de sus proyectos; al tocarlo entran y el Feed sube arriba del todo.
 - **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
@@ -15,6 +15,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 - **Cuando se acaba tu uso de Claude, ya no ves un error.** El chat dice cuándo se renueva y un botón, «Enviar cuando se renueve», manda tu mensaje solo a esa hora (también si reinicias). Mientras espera sale en el Feed sin sumar en el número, y al terminar te avisa. Sin tocar el botón no se envía nada; en un límite de gasto solo lo explica.
 - **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.
 - **Comentar cada objetivo desde la propia pregunta.** Cuando Claude te enseña cómo están los objetivos, tocas uno y ves su fecha, su medida, sus tareas y a qué sirve, con un cuadro para comentarlo por voz o por texto. Los comentarios van con tu respuesta, o solos con «Enviar 2 comentarios». Además, los nombres largos ya no se cortan en una línea.
+- **La barra de abajo del móvil es la misma para todos:** Feed, Chat, micrófono, En directo y Más, aunque tuvieras puesta la sencilla. «Proyectos» y «Reuniones» salen arriba de «Más», en grande.
+- **Pedir por voz ocupa mucho menos.** Proyectos en píldoras con su color y una sola fila: cancelar, la onda de tu voz con el tiempo, pausar y enviar. Se envía desde ahí, no con el botón de la barra.
+- **Cada nota o audio abre su propia conversación.** En el Feed, «Lo que has pedido» dice si cada una está enviada, trabajando, te pregunta o está lista, sin abrir el chat.
 - **Al Feed ya no te llegan tareas que puede hacer Claude.** Lo que descubre mientras trabaja solo (código, diseño, revisiones) lo hace él, dentro de tu límite semanal; antes te salía con «Que lo haga Claude» y se quedaba parado hasta que lo pulsaras. A ti te llega lo que necesita tus manos o tu decisión. Las que se están preparando esperan su turno en vez de salir a medias.
 - **Si sigues `main`, lo fusionado con las pruebas del equipo también llega:** la actualización sola acepta la nota de fusión del dueño del repositorio cuando lo probado es exactamente lo que entró.
 - **Los textos de varias líneas para copiar ya no se montan unos sobre otros.** En las tareas que te esperan, un encargo largo se lee dentro de su recuadro, que crece hasta seis líneas y se desliza.
