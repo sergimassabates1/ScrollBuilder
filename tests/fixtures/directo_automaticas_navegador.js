@@ -202,9 +202,9 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.keyboard.press("End");
   await puesto([2, 0, 100]);
   await maxi.focus();
-  await p.keyboard.press("Home"); // el máximo no baja de 1
+  await maxi.press("Home"); // el máximo no baja de 1
   await puesto([1, 0, 100]);
-  await p.keyboard.press("End"); // la línea corta crece al soltar en el final
+  await maxi.press("End"); // la línea corta crece al soltar en el final; la vista puede repintarse y quitar el foco
   await puesto([10, 0, 100]);
   await quieta();
   out.crece = await maxi.getAttribute("aria-valuemax");
@@ -226,12 +226,30 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.waitForFunction(() => document.querySelector('[data-sw="tienda"]').getAttribute("aria-checked") === "false");
   await sw("app").click();
   await p.waitForFunction(() => document.querySelector('[data-sw="app"]').getAttribute("aria-checked") === "false");
-  // Se corta la red al guardar: se dice, y lo que se tocó no queda encendido a medias
-  await p.route("**/api/automaticas/proyectos", (r) => r.abort());
-  await sw("blog").click();
-  await p.waitForFunction(() => document.querySelector(".au-aviso").textContent.startsWith("Sin conexión"));
-  out.redConCambio = [await p.locator(".au-aviso").textContent(), await estadoDe("blog")];
-  await quitar(p, "**/api/automaticas/proyectos");
+  // Se corta la red al guardar y no llega: se dice, y lo que se tocó no queda encendido a medias
+  const mal = p.locator(".au-aviso");
+  const cortado = async (id, llega) => {
+    await p.route("**/api/automaticas/proyectos", async (r) => {
+      if (llega) await r.fetch({ postData: JSON.stringify(llega(r.request().postDataJSON())) });
+      await r.abort();
+    });
+    await sw(id).click();
+    await p.waitForFunction(() => document.querySelector(".au-aviso").textContent.startsWith("Sin conexión al guardar"));
+    await p.waitForTimeout(200);
+    const visto = [await mal.textContent(), await estadoDe("blog"), await estadoDe("app")];
+    await quitar(p, "**/api/automaticas/proyectos");
+    await mal.locator("p").click();
+    return visto;
+  };
+  out.redSinLlegar = await cortado("blog");
+  // Mientras tanto otra pantalla enciende un proyecto: se ve sin recargar
+  out.redConCambio = await cortado("blog", (c) => ({ ...c, proyectos: ["app"] }));
+  // Lo guardado llega y se pierde la respuesta: sale encendido, no «no se ha guardado»
+  out.redLlegada = await cortado("blog", (c) => c);
+  for (const id of ["blog", "app"]) {
+    await sw(id).click();
+    await p.waitForFunction((x) => document.querySelector(`[data-sw="${x}"]`).getAttribute("aria-checked") === "false", id);
+  }
 
   // Con el PC colgado (no contesta ni al guardar ni al releer) el aviso no se hace esperar
   await p.clock.install();
@@ -242,7 +260,6 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.clock.runFor(20100);
   for (let i = 0; i < 100 && colgadas < 2; i++) await new Promise((r) => setTimeout(r, 50));
   await p.clock.runFor(4400); // 24,5 s en total: el resto hasta 25 es del equipo
-  const mal = p.locator(".au-aviso");
   for (let i = 0; i < 20 && !(out.colgado = await mal.textContent()); i++) await new Promise((r) => setTimeout(r, 50));
   errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to load/.test(e)));
   out.desborda = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

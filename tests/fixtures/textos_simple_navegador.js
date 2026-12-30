@@ -51,6 +51,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(400);
     r.permisos = await abrir("permisos");
     r.modelos = await abrir("modelos");
+    // de Ajustes a Ajustes no queda una entrada repetida: un solo «atrás» vuelve al Feed
+    await p.goBack();
+    await dormir(600);
+    r.atras = await p.evaluate(() => window.SBT.vista());
   }
   await b.close();
   console.log(JSON.stringify(out));

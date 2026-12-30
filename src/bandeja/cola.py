@@ -1,0 +1,971 @@
+"""La cola de publicación: junta lo revisado, lo prueba en este equipo, aparta lo que falla y es la
+que escribe en `main`. **Apagada de serie**, por proyecto; la enciende la persona en la app.
+
+Una pasada corta por proyecto (`bandeja cola pasada <id>`, desde un temporizador de systemd, sin
+ninguna conversación abierta). El estado, en SQLite: cada fase se apunta antes de hacerla y
+repetirla no hace daño, así que si el proceso muere la pasada siguiente la retoma.
+
+    probar -> instalar -> guardar (main)
+
+No usa el store: `bandeja tablero` no puede encender la cola ni aprobar un cambio. No es un
+aislamiento (Claude corre con el mismo usuario), y la app lo dice.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import json
+import logging
+import os
+import re
+import shutil
+import signal
+import sqlite3
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from bandeja import actualizacion, ci, i18n, recordatorios
+from bandeja.config import Config
+from bandeja.git_proyectos import efectivo
+from bandeja.store import Store
+
+log = logging.getLogger("bandeja.cola")
+
+MAX_TANDA = 3
+PLAZO_PRUEBAS_S = 3600
+# Lo que, si cambia, hace que el cambio vaya solo: la propia cola, la instalación y las pruebas.
+SOLOS = re.compile(
+    r"(^|/)(cola\w*\.py|actualiza\w+\.py|instalar\.py|install\.sh|ci-local\.sh|pyproject\.toml|"
+    r"uv\.lock)$"
+)
+_SHA = re.compile(r"[0-9a-f]{40}")
+_FALLIDA = re.compile(r"^FAILED ([\w./-]+(?:::[\w./\[\]-]+)*)", re.M)
+POR_PR = "APROBADO"  # quién revisa lo que entra por un PR
+ESPERANDO, PUBLICANDO, DENTRO, PARADO = "esperando", "publicando", "en producción", "parado"
+DEVUELTO = "devuelto"
+# El veredicto de una revisión en un PR, con la misma forma que acepta `revision.yml`.
+_APRUEBA = re.compile(r"APROBADO(?:\s\([^()]*commit\s([0-9a-f]{40})\)|\s([0-9a-f]{40}))\.?")
+_RECHAZA = re.compile(r"[\W_]*(?:no\s+aprobado|rechazado|cambios|changes\s+requested)\b", re.I)
+_CON_PERMISO = ("OWNER", "MEMBER", "COLLABORATOR")
+_CAMPOS_PR = (
+    "number,title,headRefOid,state,isDraft,isCrossRepository,baseRefName,statusCheckRollup,"
+    "comments,reviewDecision"
+)
+
+_TABLAS = """
+CREATE TABLE IF NOT EXISTS proyectos(pid TEXT PRIMARY KEY, encendida INT DEFAULT 0,
+  revision INT DEFAULT 1, pruebas TEXT DEFAULT '', aviso TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS cambios(id INTEGER PRIMARY KEY, pid TEXT, sha TEXT, autor TEXT,
+  titulo TEXT, tarea TEXT, pr INT, revisor TEXT, estado TEXT, motivo TEXT DEFAULT '',
+  solo INT DEFAULT 0, veto INT DEFAULT 0, at TEXT, UNIQUE(pid, sha));
+CREATE TABLE IF NOT EXISTS tandas(id INTEGER PRIMARY KEY, pid TEXT, fase TEXT, miembros TEXT,
+  base TEXT, sha TEXT);
+CREATE TABLE IF NOT EXISTS pruebas(pid TEXT, arbol TEXT, orden TEXT, ok INT, fallos TEXT,
+  segundos REAL, PRIMARY KEY(pid, arbol, orden));
+"""
+
+
+class ErrorCola(Exception):
+    """Lo que no se puede hacer, dicho para que se entienda."""
+
+
+class Aplazada(Exception):
+    """Ahora no (red, algo abierto): la tanda se queda en su fase y se reintenta."""
+
+
+def _t(texto: str, *huecos: object) -> str:
+    return i18n.t(texto).format(*huecos)
+
+
+def carpeta_cola(cfg: Config) -> Path:
+    return cfg.data_dir / "cola"
+
+
+def motivo_pr(pr: dict[str, Any], base: str) -> str | None:
+    """La regla de fusión de un proyecto: por qué un PR no entra, o None si entra. Solo el commit
+    exacto con `APROBADO` de quien puede escribir. Las pruebas las pasa la cola en este equipo, así
+    que no pide el CI de GitHub ni mira cómo se llama; uno en rojo sí lo para."""
+    if pr.get("state") != "OPEN" or pr.get("isDraft"):
+        return _t("no está abierto para fusionar")
+    if pr.get("isCrossRepository"):
+        return _t("viene de un repositorio de fuera")
+    if pr.get("baseRefName") != base:
+        return _t("no va contra {0}", base)
+    veredicto, sha = None, None
+    for c in pr.get("comments") or []:  # en orden: el último veredicto manda
+        lineas = str(c.get("body") or "").strip().splitlines()
+        if not lineas or c.get("authorAssociation") not in _CON_PERMISO:
+            continue
+        if m := _APRUEBA.fullmatch(lineas[0].strip()):
+            veredicto, sha = "si", m[1] or m[2]
+        elif _RECHAZA.match(lineas[0]):
+            veredicto = "no"
+    if veredicto != "si" or pr.get("reviewDecision") == "CHANGES_REQUESTED":
+        return _t("no tiene una revisión APROBADO")
+    if sha != pr.get("headRefOid"):
+        return _t("hay un commit posterior a la revisión")
+    for x in pr.get("statusCheckRollup") or []:
+        estado = str(x.get("conclusion") or x.get("state") or "").upper()
+        if x.get("context") != "revision" and estado in ("FAILURE", "ERROR"):
+            return _t("tiene una comprobación en rojo")
+    return None
+
+
+def _git_env() -> dict[str, str]:
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+
+
+def git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    r = subprocess.run(
+        ["git", "-C", str(cwd), "-c", "core.hooksPath=/dev/null", *args],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=600,
+        env={**_git_env(), **(env or {})},
+        check=False,
+    )
+    if r.returncode != 0:
+        raise ErrorCola(f"git {args[0]}: {r.stderr.strip()[-300:]}")
+    return r.stdout.strip()
+
+
+def git_ok(cwd: Path, *args: str) -> bool:
+    try:
+        git(cwd, *args)
+    except ErrorCola:
+        return False
+    return True
+
+
+def entorno_pruebas(registros: Path) -> dict[str, str]:
+    """El entorno de las pruebas: sin nada de la bandeja ni de la sesión que la arrancó."""
+    fuera = ("BANDEJA_", "CLAUDE", "ANTHROPIC_", "VIRTUAL_ENV", "PYTHONPATH")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(fuera)}
+    return {**env, "CI_LOCAL_LOG_DIR": str(registros)}
+
+
+def ejecutar_pruebas(orden: str, cwd: Path, registros: Path) -> tuple[bool, str]:
+    """`(pasa, salida)`. En su propio grupo de procesos: al cortar, no queda ningún hijo."""
+    shutil.rmtree(registros, ignore_errors=True)
+    registros.mkdir(parents=True)
+    with tempfile.TemporaryFile(mode="w+", errors="replace") as salida:
+        proc = subprocess.Popen(
+            ["bash", "-c", orden],
+            cwd=cwd,
+            env=entorno_pruebas(registros),
+            stdin=subprocess.DEVNULL,
+            stdout=salida,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            proc.wait(PLAZO_PRUEBAS_S)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        salida.seek(0)
+        texto = salida.read()[-200_000:]
+    for f in sorted(registros.glob("*.log")):
+        texto += "\n" + f.read_text("utf-8", errors="replace")[-200_000:]
+    return proc.returncode == 0, texto
+
+
+def orden_de_serie(clon: Path) -> str:
+    """Cómo se prueba un proyecto si la persona no ha dicho otra cosa; "" si no se sabe."""
+    if (clon / "ci-local.sh").is_file():
+        return "./ci-local.sh"
+    if (clon / "pyproject.toml").is_file():
+        return "uv sync --all-packages && uv run pytest -q"
+    if (clon / "package.json").is_file():
+        return "npm ci && npm test"
+    return ""
+
+
+# Instalar antes de guardar en `main`: `(clon, sha, config)` → `(resultado, motivo)` con resultado
+# `instalada`, `sin_instalar` o `fallo`; lanza `Aplazada` si ahora no se puede.
+Instalar = Callable[[Path, str, Config], tuple[str, str]]
+
+
+def instalar_app(clon: Path, sha: str, cfg: Config) -> tuple[str, str]:
+    """Con el actualizador (SB-643), solo para el proyecto que es la propia app."""
+    from bandeja import actualizador
+
+    return actualizador.instalar_probada(clon, sha, cfg)
+
+
+class Cola:
+    def __init__(
+        self,
+        cfg: Config,
+        store: Store,
+        *,
+        carpeta: Path | None = None,
+        gh: Callable[[list[str]], str] = ci.gh,
+        instalar: Instalar = instalar_app,
+    ) -> None:
+        self.cfg, self.store, self.gh, self.instalar = cfg, store, gh, instalar
+        self.carpeta = carpeta or carpeta_cola(cfg)
+        self.carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with self._bd() as c:
+            c.execute("PRAGMA journal_mode=WAL")
+            c.executescript(_TABLAS)
+
+    # --- la base ---------------------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def _bd(self) -> Iterator[sqlite3.Connection]:
+        con = sqlite3.connect(self.carpeta / "cola.db", timeout=30)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA synchronous=FULL")
+        try:
+            with con:
+                yield con
+        finally:
+            con.close()
+
+    def _uno(self, sql: str, *args: Any) -> sqlite3.Row | None:
+        with self._bd() as c:
+            fila: sqlite3.Row | None = c.execute(sql, args).fetchone()
+        return fila
+
+    def _todos(self, sql: str, *args: Any) -> list[sqlite3.Row]:
+        with self._bd() as c:
+            return c.execute(sql, args).fetchall()
+
+    def _hacer(self, sql: str, *args: Any) -> None:
+        with self._bd() as c:
+            c.execute(sql, args)
+
+    # --- el proyecto -----------------------------------------------------------------------------
+
+    def _repo(self, pid: str) -> Path:
+        if pid not in self.cfg.scopes:
+            raise KeyError(_t("no existe el proyecto {0}", pid))
+        repo = self.cfg.scopes[pid].repo
+        if not git_ok(repo, "rev-parse", "--git-dir"):
+            raise ErrorCola(_t("el proyecto {0} no es un repositorio de git", pid))
+        return repo
+
+    def ajustes(self, pid: str) -> dict[str, Any]:
+        f = self._uno("SELECT * FROM proyectos WHERE pid=?", pid)
+        return {
+            "encendida": bool(f and f["encendida"]),
+            "revision": bool(f["revision"]) if f else True,
+            "pruebas": f["pruebas"] if f else "",
+            "aviso": f["aviso"] if f else "",
+        }
+
+    def poner(self, pid: str, **cambios: Any) -> dict[str, Any]:
+        """Solo la llama la web con la sesión de la persona (y la propia cola para el aviso)."""
+        if pid not in self.cfg.scopes:
+            raise KeyError(_t("no existe el proyecto {0}", pid))
+        for k, v in cambios.items():
+            tipo = bool if k in ("encendida", "revision") else str
+            if k not in ("encendida", "revision", "pruebas", "aviso") or not isinstance(v, tipo):
+                raise ValueError(_t("cambio desconocido: {0} (valen {1})", k, "encendida…"))
+        self._hacer("INSERT OR IGNORE INTO proyectos(pid) VALUES(?)", pid)
+        for k, v in cambios.items():
+            self._hacer(f"UPDATE proyectos SET {k}=? WHERE pid=?", v, pid)
+        if cambios.get("encendida") is False:
+            # Apagada a media tanda, el actualizador no se queda esperando.
+            for t in self._todos("SELECT sha FROM tandas WHERE pid=?", pid):
+                self._soltar_version(t["sha"])
+        return self.ajustes(pid)
+
+    def encendidos(self) -> list[str]:
+        return [
+            f["pid"]
+            for f in self._todos("SELECT pid FROM proyectos WHERE encendida=1 ORDER BY pid")
+            if f["pid"] in self.cfg.scopes
+        ]
+
+    def estado(self, pid: str) -> dict[str, Any]:
+        if pid not in self.cfg.scopes:
+            raise KeyError(_t("no existe el proyecto {0}", pid))
+        filas = self._todos("SELECT * FROM cambios WHERE pid=? ORDER BY id DESC LIMIT 20", pid)
+        campos = ("sha", "titulo", "tarea", "pr", "estado", "motivo", "at")
+        return {
+            **self.ajustes(pid),
+            "cambios": [
+                {**{k: f[k] for k in campos}, "revisado": bool(f["revisor"])} for f in filas
+            ],
+        }
+
+    def _origen(self, pid: str, repo: Path) -> str:
+        """La URL del remoto, o "" si el proyecto es solo local."""
+        remoto = efectivo(self.cfg, self.store, pid).remote
+        try:
+            return git(repo, "remote", "get-url", remoto)
+        except ErrorCola:
+            return ""
+
+    def _rama(self, pid: str, repo: Path) -> str:
+        if url := self._origen(pid, repo):
+            cabeza = git(repo, "ls-remote", "--symref", url, "HEAD")
+            if m := re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", cabeza, re.M):
+                return m[1]
+        return "main" if git_ok(repo, "rev-parse", "--verify", "refs/heads/main") else "master"
+
+    def _entrada(self, pid: str) -> Path:
+        ruta = self.carpeta / pid / "entrada.git"
+        if not (ruta / "HEAD").is_file():
+            ruta.mkdir(parents=True, exist_ok=True, mode=0o700)
+            git(ruta, "init", "-q", "--bare")
+        return ruta
+
+    # --- entrar y revisar ------------------------------------------------------------------------
+
+    def pedir(
+        self, pid: str, carpeta: Path, autor: str, titulo: str = "", tarea: str = ""
+    ) -> dict[str, Any]:
+        """Deja en la cola el commit de `carpeta` (HEAD). Se copia ya: la carpeta puede borrarse."""
+        repo = self._repo(pid)
+        if not self.ajustes(pid)["encendida"]:
+            raise ErrorCola(_t("La cola está apagada en este proyecto: publica como hasta ahora."))
+        if not autor:
+            raise ErrorCola(_t("sin conversación no se sabe quién es el autor"))
+        comun = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        url = self._origen(pid, repo)
+        mismo = git_ok(carpeta, *comun) and git(carpeta, *comun) == git(repo, *comun)
+        if not mismo and not (url and self._origen(pid, carpeta) == url):
+            raise ErrorCola(_t("esa carpeta no es del repositorio de {0}", pid))
+        sha = git(carpeta, "rev-parse", "HEAD")
+        titulo = " ".join(titulo.split()) or git(carpeta, "log", "-1", "--format=%s", sha)
+        titulo = titulo.strip() or sha[:9]
+        self._meter(pid, carpeta, sha, autor, titulo, tarea)
+        return self._cambio(pid, sha)
+
+    def _meter(
+        self,
+        pid: str,
+        fuente: Path | str,
+        sha: str,
+        autor: str,
+        titulo: str,
+        tarea: str = "",
+        pr: int | None = None,
+        revisor: str = "",
+    ) -> None:
+        git(self._entrada(pid), "fetch", "-q", str(fuente), f"+{sha}:refs/cola/{sha}")
+        ya = self._uno("SELECT estado FROM cambios WHERE pid=? AND sha=?", pid, sha)
+        if ya and ya["estado"] in (PARADO, DEVUELTO):  # volver a pedirlo es volver a intentarlo
+            self._hacer(
+                "UPDATE cambios SET estado=?, motivo='', revisor=?, solo=0 WHERE pid=? AND sha=?",
+                *(ESPERANDO, revisor, pid, sha),
+            )
+        self._hacer(
+            "INSERT OR IGNORE INTO cambios(pid, sha, autor, titulo, tarea, pr, revisor, estado, at)"
+            " VALUES(?,?,?,?,?,?,?,?,?)",
+            *(pid, sha, autor, titulo[:200], tarea, pr, revisor, ESPERANDO),
+            datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+
+    def _cambio(self, pid: str, sha: str) -> dict[str, Any]:
+        f = self._uno("SELECT * FROM cambios WHERE pid=? AND sha=?", pid, sha)
+        if f is None:
+            raise ErrorCola(_t("ese commit no está en la cola: {0}", sha[:9]))
+        return dict(f)
+
+    def revisar(self, pid: str, sha: str, revisor: str, aprueba: bool, nota: str = "") -> str:
+        """La revisión, atada al commit exacto. Nadie aprueba lo suyo."""
+        if not _SHA.fullmatch(sha):
+            raise ErrorCola(_t("la revisión va con el sha completo del commit"))
+        c = self._cambio(pid, sha)
+        if not revisor or revisor == c["autor"]:
+            raise ErrorCola(_t("nadie aprueba lo suyo: lo revisa otra conversación"))
+        # Un «no» llega a tiempo mientras no esté en `main`.
+        if c["estado"] not in (ESPERANDO, DEVUELTO) and (aprueba or c["estado"] != PUBLICANDO):
+            raise ErrorCola(_t("ese cambio ya no espera revisión: {0}", c["estado"]))
+        entrada = self._entrada(pid)
+        otros = self._todos("SELECT * FROM cambios WHERE pid=? AND sha!=?", pid, sha)
+
+        def debajo(abajo: str, arriba: str) -> bool:
+            return git_ok(entrada, "merge-base", "--is-ancestor", abajo, arriba)
+
+        if aprueba and any(
+            o["veto"] and o["autor"] == revisor and debajo(o["sha"], sha) for o in otros
+        ):
+            raise ErrorCola(
+                _t("lleva debajo algo tuyo que se devolvió: lo revisa otra conversación")
+            )
+        if not aprueba:  # el «sí» que se dio a lo de encima no contaba con este «no»
+            for o in otros:
+                if o["estado"] != DENTRO and debajo(sha, o["sha"]):
+                    self._hacer("UPDATE cambios SET revisor='' WHERE id=?", o["id"])
+        self._hacer(
+            "UPDATE cambios SET revisor=?, estado=?, motivo=?, veto=? WHERE id=?",
+            revisor if aprueba else "",
+            ESPERANDO if aprueba else DEVUELTO,
+            "" if aprueba else (nota.strip()[:600] or _t("la revisión pide cambios")),
+            not aprueba,
+            c["id"],
+        )
+        return _t("aprobado") if aprueba else _t("devuelto")
+
+    def reintentar(self, pid: str) -> None:
+        """Olvida los rojos guardados y devuelve a la cola lo apartado que ya estaba revisado."""
+        with self._turno(pid) as libre:
+            if libre:  # sin pasada en marcha, una tanda atascada vuelve a la cola
+                for t in self._todos("SELECT sha FROM tandas WHERE pid=?", pid):
+                    self._soltar_version(t["sha"])
+                self._hacer("DELETE FROM tandas WHERE pid=?", pid)
+                self._hacer(
+                    "UPDATE cambios SET estado=? WHERE pid=? AND estado=?",
+                    *(ESPERANDO, pid, PUBLICANDO),
+                )
+        self._hacer("DELETE FROM pruebas WHERE pid=? AND ok=0", pid)
+        self._hacer(
+            "UPDATE cambios SET estado=?, motivo='', solo=0 WHERE pid=? AND estado=?",
+            *(ESPERANDO, pid, PARADO),
+        )
+        self.poner(pid, aviso="")
+
+    def _recoger_prs(self, pid: str, repo: Path, rama: str) -> None:
+        """Los PR abiertos con `APROBADO` sobre su commit actual entran en la cola."""
+        git_ = efectivo(self.cfg, self.store, pid)
+        gh_repo = ci.repo_de(repo, git_.remote)
+        if not gh_repo or not git_.merge:  # sin permiso de fusionar, ningún PR entra solo
+            return
+        try:
+            lista = json.loads(
+                self.gh(["pr", "list", "--repo", gh_repo, "--limit", "30", "--json", _CAMPOS_PR])
+            )
+        except (ci.ErrorGh, ValueError) as e:
+            log.warning("%s: %s", pid, e)
+            return
+        url = self._origen(pid, repo)
+        for pr in lista:
+            sha = str(pr.get("headRefOid") or "")
+            if motivo_pr(pr, rama) or not _SHA.fullmatch(sha):
+                continue
+            ya = self._uno("SELECT estado, veto FROM cambios WHERE pid=? AND sha=?", pid, sha)
+            # Un «no» de `revisar` no lo levanta un comentario en el PR.
+            if ya and (
+                ya["estado"] != DEVUELTO or ya["veto"]
+            ):  # el devuelto y vuelto a aprobar entra otra vez
+                continue
+            titulo = f"{pr.get('title') or ''} (#{int(pr['number'])})"
+            try:
+                self._meter(
+                    pid,
+                    url,
+                    sha,
+                    "pr",
+                    titulo,
+                    pr=int(pr["number"]),
+                    revisor=POR_PR,
+                )
+            except ErrorCola as e:
+                log.warning("%s #%s: %s", pid, pr["number"], e)
+
+    # --- avisos ----------------------------------------------------------------------------------
+
+    def _avisar(self, pid: str, titulo: str, detalle: str) -> None:
+        """Lo que no entra sale en el Feed: nada se queda sin subir en silencio."""
+        try:
+            manana = datetime.now(UTC) - timedelta(minutes=1)
+            tid, doc = recordatorios.nuevo(
+                self.store,
+                titulo=titulo[:120],
+                cuando=manana.astimezone().strftime("%Y-%m-%dT%H:%M"),
+                detalle=detalle,
+                scope=pid,
+            )
+            self.store.set("tasks", tid, doc, None)
+        except Exception:  # el aviso nunca para la cola
+            log.exception("aviso de la cola")
+
+    def _pon(self, ids: Sequence[int], estado: str, motivo: str = "") -> None:
+        for i in ids:
+            self._hacer("UPDATE cambios SET estado=?, motivo=? WHERE id=?", estado, motivo, i)
+            c = self._uno("SELECT * FROM cambios WHERE id=?", i)
+            assert c is not None
+            log.info("%s %s: %s %s", c["pid"], c["sha"][:9], estado, motivo)
+            if estado == PARADO:
+                self._avisar(
+                    c["pid"], _t("No se ha publicado: {0}", c["titulo"]), f"{motivo}\n{c['sha']}"
+                )
+
+    # --- git de la cola --------------------------------------------------------------------------
+
+    def _preparar_clon(self, pid: str, repo: Path, rama: str) -> Path:
+        clon = self.carpeta / pid / "clon"
+        fuente = self._origen(pid, repo) or str(repo)
+        for resto in clon.glob(".git/*.lock"):
+            resto.unlink()  # de una pasada muerta: el clon tiene un solo dueño
+        if (
+            not git_ok(clon, "rev-parse", "HEAD")
+            or git(clon, "remote", "get-url", "origin") != fuente
+        ):
+            shutil.rmtree(clon, ignore_errors=True)
+            clon.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            git(clon.parent, "clone", "-q", fuente, str(clon))
+        git_ok(clon, "reset", "-q", "--merge")
+        try:
+            git(clon, "fetch", "-q", "--prune", "origin")
+        except ErrorCola as e:
+            raise Aplazada(str(e)) from None
+        git(clon, "fetch", "-q", str(self._entrada(pid)), "+refs/cola/*:refs/cola/*")
+        return clon
+
+    def _limpiar(self, clon: Path, sha: str) -> None:
+        git(clon, "checkout", "-q", "--force", "--detach", sha)
+        git(clon, "clean", "-qfdx", "-e", ".venv", "-e", "node_modules")
+
+    def _unir(self, clon: Path, base: str, ids: Sequence[int]) -> tuple[str, int | None]:
+        """`(sha de la unión, el primero que choca o None)`: un commit por cambio, en línea."""
+        self._limpiar(clon, base)
+        for i in ids:
+            m = self._uno("SELECT * FROM cambios WHERE id=?", i)
+            assert m is not None
+            autor = git(clon, "log", "-1", "--format=%an%n%ae%n%aI", m["sha"]).split("\n")
+            # Firma quien escribió el cambio: la cola no inventa una identidad.
+            env = {
+                "GIT_AUTHOR_NAME": autor[0],
+                "GIT_AUTHOR_EMAIL": autor[1],
+                "GIT_AUTHOR_DATE": autor[2],
+                "GIT_COMMITTER_NAME": autor[0],
+                "GIT_COMMITTER_EMAIL": autor[1],
+                # La misma unión sale con el mismo sha: retomar tras un corte no la duplica.
+                "GIT_COMMITTER_DATE": autor[2],
+            }
+            try:  # la config de git de la persona (`merge.ff=false`) no decide qué choca
+                git(clon, "-c", "merge.ff=true", "merge", "-q", "--squash", m["sha"], env=env)
+            except ErrorCola as e:
+                ajeno = "unrelated histories" in str(e)
+                if not ajeno and not git(clon, "diff", "--name-only", "--diff-filter=U"):
+                    raise  # no es un choque: se dice y se reintenta, sin culpar al cambio
+                git_ok(clon, "reset", "-q", "--merge")
+                return "", i
+            if git_ok(clon, "diff", "--cached", "--quiet"):
+                continue  # ya estaba dentro
+            git(clon, "commit", "-q", "--no-verify", "-m", m["titulo"], env=env)
+        return git(clon, "rev-parse", "HEAD"), None
+
+    def _probar(self, pid: str, clon: Path, sha: str, orden: str) -> tuple[bool, list[str]]:
+        """Cada árbol se prueba una vez con cada orden: si el proceso muere, lo probado vale."""
+        arbol = git(clon, "rev-parse", f"{sha}^{{tree}}")
+        clave = (pid, arbol, orden)
+        if f := self._uno("SELECT * FROM pruebas WHERE pid=? AND arbol=? AND orden=?", *clave):
+            return bool(f["ok"]), json.loads(f["fallos"])
+        self._limpiar(clon, sha)
+        log.info("%s: probando %s (%s)", pid, sha[:9], orden[:80])
+        inicio = time.monotonic()
+        ok, salida = ejecutar_pruebas(orden, clon, self.carpeta / pid / "registros")
+        fallos = [] if ok else list(dict.fromkeys(_FALLIDA.findall(salida)))[:20]
+        if not ok:
+            (self.carpeta / pid / f"rojo-{sha[:9]}.log").write_text(salida[-100_000:], "utf-8")
+        self._hacer(
+            "INSERT OR REPLACE INTO pruebas VALUES(?,?,?,?,?,?)",
+            *(*clave, ok, json.dumps(fallos), time.monotonic() - inicio),
+        )
+        log.info("%s: %s %s", pid, sha[:9], "verde" if ok else f"rojo {fallos[:3]}")
+        return ok, fallos
+
+    def _pasa_lo_que_fallo(
+        self, pid: str, clon: Path, sha: str, orden: str, fallos: Sequence[str]
+    ) -> bool:
+        """Solo las pruebas que fallaron (cada una por separado: la que aún no existe en ese commit
+        no cuenta como roja). Sin saber cuáles, si no son de pytest o si la suelta no llega a
+        correr, la orden entera."""
+        if not fallos or not all(f.split("::")[0].endswith(".py") for f in fallos):
+            return self._probar(pid, clon, sha, orden)[0]
+        for f in fallos:
+            fichero = f.split("::")[0]
+            if not git_ok(clon, "cat-file", "-e", f"{sha}:{fichero}"):
+                continue
+            # Con su entorno puesto y sin los filtros de marcas del proyecto: si no, una prueba que
+            # ni se importa o que se descarta parecería verde.
+            una = (
+                "uv sync -q --inexact --all-packages || exit 1; "
+                f"s=$(uv run pytest -q -m '' '{f}' 2>&1); r=$?; echo \"$s\"; [ $r = 0 ] || "
+                "{ [ $r = 4 ] && [[ $s == *'match in any of'* ]]; }"
+            )
+            ok, rojas = self._probar(pid, clon, sha, una)
+            if not ok:
+                return False if rojas else self._probar(pid, clon, sha, orden)[0]
+        return True
+
+    # --- una pasada ------------------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def _turno(self, pid: str) -> Iterator[bool]:
+        (self.carpeta / pid).mkdir(parents=True, exist_ok=True, mode=0o700)
+        with (self.carpeta / pid / "turno").open("w") as turno:
+            try:
+                fcntl.flock(turno, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                yield False
+                return
+            yield True
+
+    def pasada(self, pid: str) -> str:
+        """Todo lo que se pueda ahora en un proyecto. Cada proyecto tiene su turno."""
+        repo = self._repo(pid)
+        with self._turno(pid) as libre:
+            if not libre:
+                return _t("ya hay otra pasada")
+            if not self.ajustes(pid)["encendida"]:
+                return _t("la cola está apagada")
+            try:
+                rama = self._rama(pid, repo)
+                self._recoger_prs(pid, repo, rama)
+                while self.ajustes(pid)["encendida"]:  # apagarla corta antes de la fase siguiente
+                    t = self._uno("SELECT * FROM tandas WHERE pid=? ORDER BY id LIMIT 1", pid)
+                    if t is None:
+                        if not self._formar(pid):
+                            break
+                        continue
+                    clon = self._preparar_clon(pid, repo, rama)
+                    if t["sha"] and not git_ok(clon, "cat-file", "-e", t["sha"] + "^{commit}"):
+                        # El clon se rehízo y la unión ya no está: se vuelve a unir y probar.
+                        self._soltar_version(t["sha"])
+                        self._hacer("UPDATE tandas SET fase='probar', sha=NULL WHERE id=?", t["id"])
+                        continue
+                    ids = self._siguen(pid, repo, rama, clon, t)
+                    if ids is None:
+                        continue
+                    fase = getattr(self, "_f_" + t["fase"])
+                    if fase(pid, repo, rama, clon, t, ids) is False:
+                        break
+                if not self.ajustes(pid)["encendida"]:  # apagada mientras instalaba
+                    for t in self._todos("SELECT sha FROM tandas WHERE pid=?", pid):
+                        self._soltar_version(t["sha"])
+            except (Aplazada, ErrorCola) as e:
+                log.warning("%s: %s", pid, e)
+                self.poner(pid, aviso=str(e)[:300])
+                return str(e)
+        return _t("hecho")
+
+    def _siguen(
+        self, pid: str, repo: Path, rama: str, clon: Path, t: sqlite3.Row
+    ) -> list[int] | None:
+        """Los de la tanda que aún valen. Un «no» de la revisión, o un PR con commits nuevos o ya
+        sin aprobar, la saca; entonces la tanda vuelve a probarse (None)."""
+        ids: list[int] = json.loads(t["miembros"])
+        gh_repo = ci.repo_de(repo, efectivo(self.cfg, self.store, pid).remote)
+        # Lo que ya está en la rama publicada no se puede retirar.
+        publicada = bool(t["sha"]) and git_ok(
+            clon, "merge-base", "--is-ancestor", t["sha"], f"origin/{rama}"
+        )
+        quedan = []
+        for i in ids:
+            m = self._uno("SELECT * FROM cambios WHERE id=?", i)
+            assert m is not None
+            if m["estado"] != PUBLICANDO:
+                continue
+            if not publicada and (
+                not self._aprobado(self.ajustes(pid), m) or self._sobre_un_devuelto(pid, m)
+            ):
+                self._hacer("UPDATE cambios SET estado=? WHERE id=?", ESPERANDO, i)
+                continue
+            if m["pr"] and gh_repo and not publicada:
+                try:
+                    orden = ["pr", "view", str(m["pr"]), "--repo", gh_repo, "--json", _CAMPOS_PR]
+                    motivo = motivo_pr(json.loads(self.gh(orden)), rama)
+                except (ci.ErrorGh, ValueError) as e:
+                    raise Aplazada(str(e)) from None
+                if motivo:
+                    self._pon([i], DEVUELTO, motivo)
+                    continue
+            quedan.append(i)
+        if quedan == ids:
+            return ids
+        self._soltar_version(t["sha"])
+        if quedan:
+            self._hacer(
+                "UPDATE tandas SET fase='probar', miembros=? WHERE id=?",
+                *(json.dumps(quedan), t["id"]),
+            )
+        else:
+            self._cerrar_tanda(t["id"])
+        return None
+
+    @staticmethod
+    def _aprobado(ajustes: dict[str, Any], m: sqlite3.Row) -> bool:
+        if m["veto"]:
+            return False
+        return not ajustes["revision"] or bool(m["revisor"] and m["revisor"] != m["autor"])
+
+    def _sobre_un_devuelto(self, pid: str, m: sqlite3.Row) -> bool:
+        """Un commit apilado sobre uno rechazado traería también lo rechazado. Un `revisar`
+        favorable sobre el de arriba cubre lo que lleva debajo; un comentario en un PR, no."""
+        if m["revisor"] and m["revisor"] not in (m["autor"], POR_PR):
+            return False
+        entrada = self._entrada(pid)
+        vetados = [
+            v["sha"]
+            for v in self._todos("SELECT sha FROM cambios WHERE pid=? AND veto=1", pid)
+            if v["sha"] != m["sha"]
+            and git_ok(entrada, "merge-base", "--is-ancestor", v["sha"], m["sha"])
+        ]
+        if not vetados:
+            return False
+        repo = self._repo(pid)
+        rama = self._rama(pid, repo)
+        git(entrada, "fetch", "-q", self._origen(pid, repo) or str(repo), rama)
+        # Lo que alguien ya metió en la rama publicada no frena a nadie.
+        return any(
+            not git_ok(entrada, "merge-base", "--is-ancestor", v, "FETCH_HEAD") for v in vetados
+        )
+
+    def _formar(self, pid: str) -> bool:
+        a = self.ajustes(pid)
+        ids: list[int] = []
+        for m in self._todos(
+            "SELECT * FROM cambios WHERE pid=? AND estado=? ORDER BY solo, id", pid, ESPERANDO
+        ):
+            if not self._aprobado(a, m):
+                continue
+            if self._sobre_un_devuelto(pid, m):
+                motivo = _t("lleva debajo un cambio devuelto: que otra conversación lo revise")
+                self._hacer("UPDATE cambios SET motivo=? WHERE id=?", motivo, m["id"])
+                continue
+            solo = m["solo"] or self._toca_lo_propio(pid, m["sha"])
+            if solo and ids:
+                continue
+            ids.append(m["id"])
+            if solo or len(ids) == MAX_TANDA:
+                break
+        if not ids:
+            return False
+        with self._bd() as c:
+            c.execute(
+                "INSERT INTO tandas(pid, fase, miembros) VALUES(?, 'probar', ?)",
+                (pid, json.dumps(ids)),
+            )
+            c.executemany(
+                "UPDATE cambios SET estado=?, motivo='' WHERE id=?",
+                [(PUBLICANDO, i) for i in ids],
+            )
+        return True
+
+    def _toca_lo_propio(self, pid: str, sha: str) -> bool:
+        entrada, repo = self._entrada(pid), self._repo(pid)
+        # Lo que ese commit añade respecto a la rama publicada, visto desde el repo del proyecto.
+        rama = self._rama(pid, repo)
+        try:
+            git(entrada, "fetch", "-q", self._origen(pid, repo) or str(repo), rama)
+            ficheros = git(entrada, "diff", "--name-only", f"FETCH_HEAD...{sha}")
+        except ErrorCola:
+            return True  # sin poder mirarlo, va solo
+        return any(SOLOS.search(f) for f in ficheros.splitlines())
+
+    def _cerrar_tanda(self, tid: int) -> None:
+        self._hacer("DELETE FROM tandas WHERE id=?", tid)
+
+    def _quitar(self, t: sqlite3.Row, ids: list[int], i: int, estado: str, motivo: str) -> None:
+        self._pon([i], estado, motivo)
+        if estado == ESPERANDO:
+            self._hacer("UPDATE cambios SET solo=1 WHERE id=?", i)
+        quedan = [x for x in ids if x != i]
+        if quedan:
+            self._hacer(
+                "UPDATE tandas SET fase='probar', miembros=? WHERE id=?",
+                *(json.dumps(quedan), t["id"]),
+            )
+        else:
+            self._cerrar_tanda(t["id"])
+
+    def _f_probar(
+        self,
+        pid: str,
+        repo: Path,
+        rama: str,
+        clon: Path,
+        t: sqlite3.Row,
+        ids: list[int],
+    ) -> bool:
+        base = git(clon, "rev-parse", f"origin/{rama}")
+        sha, choca = self._unir(clon, base, ids)
+        if choca is not None:
+            solo, tambien = self._unir(clon, base, [choca])
+            if solo and tambien is None:
+                motivo = _t("choca con otro de la tanda: va en la siguiente")
+                self._quitar(t, ids, choca, ESPERANDO, motivo)
+            else:
+                self._quitar(t, ids, choca, PARADO, _t("choca con lo publicado"))
+            return True
+        if sha == base:  # todo estaba ya dentro
+            self._pon(ids, DENTRO)
+            self._cerrar_tanda(t["id"])
+            return True
+        self._limpiar(clon, sha)
+        orden = self.ajustes(pid)["pruebas"] or orden_de_serie(clon)
+        if not orden:
+            raise ErrorCola(_t("no sé cómo probar este proyecto: escribe la orden en sus ajustes"))
+        ok, fallos = self._probar(pid, clon, sha, orden)
+        if ok:
+            self._hacer(
+                "UPDATE tandas SET fase='instalar', base=?, sha=? WHERE id=?",
+                *(base, sha, t["id"]),
+            )
+            self.poner(pid, aviso="")
+            return True
+        rojas = fallos  # para el motivo, aunque después se busque con la orden entera
+        suelta = self._pasa_lo_que_fallo(pid, clon, base, orden, fallos)
+        if not suelta or (fallos and self._pasa_lo_que_fallo(pid, clon, sha, orden, fallos)):
+            # Suelta no dice lo mismo que con todo junto (le puede faltar un extra o el entorno que
+            # pone la orden): se busca con la orden entera, y a lo publicado solo lo culpa ella.
+            fallos = []
+            verde, de_main = self._probar(pid, clon, base, orden)
+            if not verde:
+                self._main_roto(pid, rama, t, ids, de_main)
+                return False
+        self.poner(pid, aviso="")  # lo publicado pasa: un «ya falla» de antes no se queda puesto
+        a, b = 0, len(ids)  # el prefijo de `a` cambios pasa; el de `b`, falla
+        while b - a > 1:
+            k = (a + b) // 2
+            parte, _ = self._unir(clon, base, ids[:k])
+            if self._pasa_lo_que_fallo(pid, clon, parte, orden, fallos):
+                a = k
+            else:
+                b = k
+        malo = ids[b - 1]
+        parte, tambien = self._unir(clon, base, [malo])
+        nombre = ", ".join(rojas[:3]) or _t("la comprobación")
+        if (
+            len(ids) > 1
+            and tambien is None
+            and self._pasa_lo_que_fallo(pid, clon, parte, orden, fallos)
+        ):
+            self._quitar(t, ids, malo, ESPERANDO, _t("falla junto a otro: va solo en la siguiente"))
+        else:
+            self._quitar(t, ids, malo, PARADO, _t("falla {0}", nombre))
+        return True
+
+    def _main_roto(
+        self, pid: str, rama: str, t: sqlite3.Row, ids: list[int], fallos: Sequence[str]
+    ) -> None:
+        """Si lo publicado ya falla no se culpa a nadie: se para y se dice, una vez."""
+        aviso = _t("{0} ya falla: {1}", rama, ", ".join(fallos[:3]) or _t("la comprobación"))
+        for i in ids:
+            self._hacer(
+                "UPDATE cambios SET estado=?, motivo=? WHERE id=? AND estado=?",
+                *(ESPERANDO, aviso, i, PUBLICANDO),  # lo devuelto entretanto sigue devuelto
+            )
+        self._cerrar_tanda(t["id"])
+        if self.ajustes(pid)["aviso"] != aviso:
+            self._avisar(pid, _t("La publicación está parada: {0}", aviso), "")
+        self.poner(pid, aviso=aviso)
+
+    def _f_instalar(
+        self,
+        pid: str,
+        repo: Path,
+        rama: str,
+        clon: Path,
+        t: sqlite3.Row,
+        ids: list[int],
+    ) -> bool:
+        if git(clon, "rev-parse", f"origin/{rama}") != t["base"]:
+            self._soltar_version(t["sha"])
+            self._hacer("UPDATE tandas SET fase='probar' WHERE id=?", t["id"])
+            return True
+        self._limpiar(clon, t["sha"])
+        resultado, motivo = self.instalar(clon, t["sha"], self.cfg)
+        if resultado == "fallo":
+            if len(ids) == 1:
+                self._pon(ids, PARADO, _t("al instalarlo falló ({0}); sigue la anterior", motivo))
+            else:
+                for i in ids:
+                    self._hacer(
+                        "UPDATE cambios SET estado=?, solo=1, motivo=? WHERE id=?",
+                        *(ESPERANDO, _t("la tanda no arrancó: van de uno en uno"), i),
+                    )
+            self._cerrar_tanda(t["id"])
+            return True
+        if resultado == "sin_instalar" and motivo:
+            self.poner(pid, aviso=motivo)
+        self._hacer("UPDATE tandas SET fase='guardar' WHERE id=?", t["id"])
+        return True
+
+    def _f_guardar(
+        self,
+        pid: str,
+        repo: Path,
+        rama: str,
+        clon: Path,
+        t: sqlite3.Row,
+        ids: list[int],
+    ) -> bool:
+        url = self._origen(pid, repo)
+        punta = git(clon, "rev-parse", f"origin/{rama}")
+        if not git_ok(clon, "merge-base", "--is-ancestor", t["sha"], punta):
+            if punta != t["base"]:
+                self._soltar_version(t["sha"])
+                self._hacer("UPDATE tandas SET fase='probar' WHERE id=?", t["id"])
+                return True
+            if url:
+                try:
+                    git(clon, "push", "-q", "origin", f"{t['sha']}:refs/heads/{rama}")  # sin forzar
+                except ErrorCola as e:
+                    git(clon, "fetch", "-q", "origin")
+                    if git(clon, "rev-parse", f"origin/{rama}") == t["base"]:
+                        raise Aplazada(str(e)) from None
+                    self._soltar_version(t["sha"])
+                    self._hacer("UPDATE tandas SET fase='probar' WHERE id=?", t["id"])
+                    return True
+            else:
+                self._guardar_local(repo, rama, clon, t["sha"], t["base"])
+        self._soltar_version(t["sha"])
+        self._pon(ids, DENTRO)
+        self._cerrar_tanda(t["id"])
+        if url:
+            self._tras_subir(pid, repo, clon, t["sha"], ids)
+        return True
+
+    def _soltar_version(self, sha: str | None) -> None:
+        """Lo que instaló la cola ya está en `main` (o se descarta): el actualizador sigue. Solo si
+        lo puesto es de esta tanda: publicar en otro proyecto no toca la marca."""
+        if sha and actualizacion.leer_estado().get("de_la_cola") == sha:
+            actualizacion.guardar_estado(de_la_cola=None)
+
+    def _guardar_local(self, repo: Path, rama: str, clon: Path, sha: str, base: str) -> None:
+        git(repo, "fetch", "-q", str(clon), sha)
+        puesta = ""
+        for bloque in git(repo, "worktree", "list", "--porcelain").split("\n\n"):
+            if f"branch refs/heads/{rama}" in bloque.splitlines():
+                puesta = bloque.splitlines()[0].removeprefix("worktree ")
+        try:
+            if puesta:  # la carpeta avanza con la rama; git se niega si pisara cambios sin guardar
+                git(Path(puesta), "merge", "-q", "--ff-only", "--no-overwrite-ignore", sha)
+            else:
+                git(repo, "update-ref", f"refs/heads/{rama}", sha, base)
+        except ErrorCola as e:
+            raise Aplazada(_t("no pude guardar en {0}: {1}", rama, e)) from None
+
+    def _tras_subir(self, pid: str, repo: Path, clon: Path, sha: str, ids: Sequence[int]) -> None:
+        """Lo que se hace en GitHub después: nada de esto deshace lo publicado si falla."""
+        gh_repo = ci.repo_de(repo, efectivo(self.cfg, self.store, pid).remote)
+        if not gh_repo:
+            return
+        ordenes: list[list[str]] = []
+        if (self.ajustes(pid)["pruebas"] or orden_de_serie(clon)) == "./ci-local.sh":
+            # La batería entera pasó sobre este árbol: el actualizador la reconoce por este estado.
+            ordenes.append(
+                [
+                    *("api", f"repos/{gh_repo}/statuses/{sha}", "-f", "state=success"),
+                    *("-f", "context=ci-local", "-f", "description=cola de publicación"),
+                ]
+            )
+        for i in ids:
+            c = self._uno("SELECT pr FROM cambios WHERE id=?", i)
+            if c and c["pr"]:
+                nota = _t("Entró en la rama principal por la cola de publicación ({0}).", sha[:9])
+                ordenes.append(["pr", "close", str(c["pr"]), "--repo", gh_repo, "--comment", nota])
+        for orden in ordenes:
+            try:
+                self.gh(orden)
+            except ci.ErrorGh as e:
+                log.warning("%s: %s", pid, e)

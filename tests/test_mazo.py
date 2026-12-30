@@ -800,3 +800,45 @@ def test_lo_que_fue_opcion_y_se_vuelve_a_ensenar_sale(store: Store) -> None:
         ],
     )
     assert [v["titulo"] for v in bandeja.visuales_por_juzgar(store, None, AHORA)] == ["a"]
+
+
+def _con(letra: str, titulo: str, **extra: Any) -> dict[str, Any]:
+    v = {"clase": "imagen", "id": letra * 32, "titulo": titulo, "origen": "captura", **extra}
+    return {"visual": v}
+
+
+def _salen(store: Store) -> list[str]:
+    return sorted(v["id"][0] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"])
+
+
+def _dos_turnos(store: Store, antes: list[Any], despues: list[Any]) -> None:
+    _turnos(store, "s1", [("2026-11-30T10:30:00Z", antes), ("2026-11-30T11:00:00Z", despues)])
+
+
+def test_volver_a_ensenar_lo_mismo_deja_solo_lo_ultimo(store: Store) -> None:
+    antes = [_con("a", "El panel nuevo"), _con("b", "El panel, en el móvil")]
+    prueba = _con("d", "El panel, en el móvil", para="prueba")  # no sale: no quita nada
+    _dos_turnos(store, antes, [_con("c", "El  panel NUEVO"), prueba])
+    _enseno(store, "s2", [_con("e", "El panel nuevo")], "2026-11-30T10:00:00Z")  # otra charla
+    assert _salen(store) == ["b", "c", "e"]
+    store.set("veredictos", "c" * 32, {"tipo": "esta"}, None)
+    assert _salen(store) == ["b", "e"]  # contestada la última, la de antes no vuelve
+
+
+def test_el_mismo_titulo_en_un_turno_o_de_otra_clase_son_dos_cosas(store: Store) -> None:
+    _enseno(store, "s1", [_con("a", "Portada"), _con("b", "Portada")], "2026-11-30T11:00:00Z")
+    assert _salen(store) == ["a", "b"]
+
+
+def test_un_enlace_o_un_boceto_no_quitan_una_captura_con_su_titulo(store: Store) -> None:
+    antes = [_con("a", "Portada"), _con("b", "Panel")]
+    despues = [_con("c", "Portada", clase="video"), _con("d", "Panel", origen="generada")]
+    # el concepto de «Panel» queda superado por la última captura: la de antes no cae con él
+    _dos_turnos(store, antes, [*despues, _con("e", "Otra")])
+    assert _salen(store) == ["a", "b", "c", "e"]
+
+
+def test_si_vuelve_solo_una_de_dos_con_el_mismo_titulo_siguen_todas(store: Store) -> None:
+    dos = [_con("a", "Portada"), _con("b", "Portada")]
+    _dos_turnos(store, dos, [_con("c", "Portada")])
+    assert _salen(store) == ["a", "b", "c"]  # no se sabe a cuál sustituye

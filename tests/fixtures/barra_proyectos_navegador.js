@@ -17,16 +17,22 @@ const [base, carpeta, ancho, cuantos, idioma] = process.argv.slice(3);
   await p.click("#form-login button[type=submit]");
   await p.waitForSelector("html[data-sb-listo]", { state: "attached" });
   await p.evaluate(() => window.SBT.setView("chat"));
-  const abrir = async (titulo) => {
+  // «‹» vuelve a donde se estaba: tras pasar de una conversación a otra, hacen falta dos.
+  const aLaLista = async () => {
     const volver = p.locator(".c-volver:visible");
-    if (await volver.count()) await volver.first().click();
+    for (let i = 0; i < 6 && (await volver.count()); i++) {
+      await volver.first().click();
+      await p.waitForTimeout(150);
+    }
+  };
+  const abrir = async (titulo) => {
+    await aLaLista();
     await p.locator(".c-ses", { hasText: titulo }).click();
     // El cuadro de la anterior sigue puesto hasta que carga el hilo: se espera al de esta.
     await p.waitForFunction((t) => document.querySelector(".c-cab").textContent.includes(t) && /^(c\d+|tarea)$/.test(document.querySelector(".c-componer").dataset.clave), titulo);
   };
   const nueva = async () => {
-    const volver = p.locator(".c-volver:visible");
-    if (await volver.count()) await volver.first().click();
+    await aLaLista();
     await p.locator(".c-lista-cab .btn.pri").click();
     await p.waitForSelector(".c-empresas .chip");
   };

@@ -716,6 +716,7 @@ def test_una_tarea_automatica_no_levanta_foco_veto_ni_pausa(
                 "tasks", "N", "set", scope="web", priority=1, status="pending", blockedBy=["BAJA"]
             )
         ],
+        [_escribir("tasks", "N", "set", scope="web", priority=1, status="frontier", owner="web")],
         [_escribir("config", "niveles", "set", niveles={})],
     ],
 )

@@ -137,7 +137,7 @@
     const abierta = S.abierta === f.id, aviso = S.avisos.get(f.id);
     return h("article", { class: `dmo-fila${abierta ? " abierta" : ""}`, "data-demo": f.id, "data-estado": f.estado },
       h("div", { class: "dmo-linea" },
-        h("button", { class: "dmo-nombre", type: "button", "aria-expanded": String(abierta), "data-foco": `n:${f.id}`, onclick: () => { S.abierta = abierta ? null : f.id; pintar(); } },
+        h("button", { class: "dmo-nombre", type: "button", "aria-expanded": String(abierta), "data-foco": `n:${f.id}`, onclick: () => { if (abierta) { plegar(f.id); return; } const habia = !!S.abierta; S.abierta = f.id; pintar(); if (!habia && estrecho.matches && window.SBT) window.SBT.nav(); } },
           h("span", { class: `dmo-punto ${PUNTO[f.estado] || ""}`, "aria-hidden": "true" }),
           h("span", { class: "dmo-t" }, h("b", {}, f.nombre), h("small", { class: f.estado === "fallo" ? "mal" : "" }, frase(f))),
           h("span", { class: "dmo-mas", "aria-hidden": "true" }, "›")),
@@ -180,6 +180,11 @@
     if (n && n !== document.activeElement) n.focus({ preventScroll: true });
   }
 
+  // En el móvil, una demo abierta se ve sola: es un nivel del historial.
+  const estrecho = window.matchMedia("(max-width:760px)");
+  const cerrarFila = (id) => () => { S.abierta = null; pintar(); enfocar(`n:${id}`); };
+  const plegar = (id) => (window.SBT && estrecho.matches ? window.SBT.subir(cerrarFila(id)) : cerrarFila(id)());
+
   function pintar() {
     const activo = nodo.contains(document.activeElement) ? document.activeElement : null;
     const foco = activo && (activo.dataset.foco || activo.getAttribute("aria-label"));
@@ -196,7 +201,7 @@
     const sola = filas.some((f) => f.id === S.abierta) ? S.abierta : null;
     nodo.classList.toggle("una", !!sola);
     poner(lista,
-      sola ? h("button", { class: "tlink dmo-volver", type: "button", "data-foco": "volver", onclick: () => { S.abierta = null; pintar(); enfocar(`n:${sola}`); } }, "‹ Todas las demos") : null,
+      sola ? h("button", { class: "tlink dmo-volver", type: "button", "data-foco": "volver", onclick: () => plegar(sola) }, "‹ Todas las demos") : null,
       !filas.length ? h("div", { class: "empty box" }, "Añade un proyecto en Chat y aquí podrás enseñarlo con un botón.") : null,
       con.length ? h("section", { class: "dmo-caja", "aria-label": "Tus demos" }, ...con.map(fila)) : null,
       sin.length ? h("h3", { class: "dmo-grupo" }, "Sin demo todavía") : null,
@@ -226,5 +231,5 @@
     if (Date.now() - S.ultimo >= (deprisa ? 3000 : 15000)) cargar();
   }, 1000);
 
-  BandejaExt.vista("demo", { montar(donde) { if (donde) donde.replaceWith(nodo); S.pendiente = null; S.antes = undefined; S.cambiar = false; pintar(); cargar(true); } });
+  BandejaExt.vista("demo", { nivel: () => (estrecho.matches && S.abierta) || null, ponerNivel(p) { if (estrecho.matches && (p || null) !== S.abierta) { S.abierta = p || null; pintar(); } }, montar(donde) { if (donde) donde.replaceWith(nodo); S.pendiente = null; S.antes = undefined; S.cambiar = false; pintar(); cargar(true); } });
 })();

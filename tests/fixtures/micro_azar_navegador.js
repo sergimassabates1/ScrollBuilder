@@ -1,8 +1,8 @@
 // Secuencias al azar (con semilla) sobre la hoja del micrófono con voz de nube. Cada trozo de texto, tecleado o
 // dictado, lleva la marca del proyecto para el que se escribió. Uso: node micro_azar_navegador.js <playwright> <url>
-// <carpeta> <semilla> <secuencias>. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
+// <carpeta> <semilla> <secuencias> [vivo]. Con `vivo`, el texto llega mientras se habla. Última línea: JSON con las marcas puestas y dónde han acabado las que no salieron.
 const { chromium } = require(process.argv[2]);
-const [base, , semilla, cuantas] = process.argv.slice(3);
+const [base, , semilla, cuantas, vivo] = process.argv.slice(3);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROYECTOS = { demo: "Guardería Sol", taller: "Taller Ruiz", olivar: "Olivar" };
 let s = Number(semilla);
@@ -30,8 +30,8 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
   const json = (route, status, cuerpo) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(cuerpo) }).catch(() => null);
   await p.route(/\/api\/voz\/(preparar|parcial|transcribir)/, async (route) => {
     const u = new URL(route.request().url());
-    if (u.pathname.endsWith("preparar")) return json(route, 200, { en_vivo: false, refinar: [] });
-    if (u.pathname.endsWith("parcial")) return json(route, 501, { error: "nube" });
+    if (u.pathname.endsWith("preparar")) return json(route, 200, { en_vivo: !!vivo, refinar: [] });
+    if (u.pathname.endsWith("parcial") && !vivo) return json(route, 501, { error: "nube" });
     const id = u.searchParams.get("id");
     if (!dictados.has(id)) {
       const marca = `voz${++n}en${id.split("-")[0]}`;
@@ -41,7 +41,10 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
     pendientes++;
     await dormir(espera);
     pendientes--;
-    return json(route, 200, { texto: dictados.get(id), idioma: "es", segundos: 1, modelo: "falso" });
+    if (!u.pathname.endsWith("parcial")) return json(route, 200, { texto: dictados.get(id), idioma: "es", segundos: 1, modelo: "falso" });
+    // En vivo: la palabra se oye al principio; pasado ese corte, silencio.
+    const palabras = Number(u.searchParams.get("desde") || 0) < 0.4 ? [{ ini: 0, fin: 0.4, texto: dictados.get(id) }] : [];
+    return json(route, 200, { palabras, pausas: [], segundos: 1.4, idioma: "es", idioma_fijo: true });
   });
   await p.route(/\/api\/sesiones/, async (route) => {
     if (route.request().method() !== "POST" || !rechazar) return route.continue().catch(() => null);
@@ -65,13 +68,14 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
   const estado = () => p.evaluate(() => { const c = document.querySelector(".mic-hoja .voz-caja"); return c ? c.dataset.voz : ""; });
   const chip = () => p.evaluate(() => { const c = document.querySelector('.mic-proys [aria-checked="true"]'); return c ? c.textContent : ""; });
   const toca = (sel) => p.locator(sel).first().click({ timeout: 1500 }).then(() => true, () => false);
-  const cerrar = async () => { if (await abierta()) await toca(".mic-hoja .mic-cab .mic-x"); };
+  const cerrar = async () => { if (await abierta()) await p.keyboard.press("Escape"); }; // la X tira la nota: aquí nada se puede perder
   const acciones = {
     abrir: async () => {
       await cerrar();
       await p.evaluate((x) => { window.__visto = x; }, uno(quedan));
       await toca(".bb-mic");
       await dormir(uno([120, 350, 700]));
+      if ((await estado()) === "reposo") await toca(".mic-hoja .mic-pausa"); // con borrador no graba solo: se pide dictar
     },
     teclear: async () => {
       if (!(await abierta())) return;
@@ -80,18 +84,19 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
       const ta = p.locator(".mic-hoja textarea");
       const puesta = await ta.evaluate((t, m) => {
         if (t.readOnly) return false;
+        if (!t.getClientRects().length) { t.value += ` ${m} `; t.dispatchEvent(new Event("input", { bubbles: true })); return true; } // grabando no está a la vista
         t.focus(); t.setSelectionRange(t.value.length, t.value.length);
         const ok = document.execCommand("insertText", false, ` ${m} `);
         t.blur(); return ok && t.value.includes(m);
       }, marca);
       if (puesta) out.marcas.push(marca);
     },
-    dictar: async () => { if ((await abierta()) && (await estado()) === "reposo") { await toca(".mic-hoja .voz-btn"); await dormir(400); } },
-    parar: async () => { if ((await abierta()) && (await estado()) === "grabando") { await dormir(350); await toca(".mic-hoja .voz-btn"); } },
-    enviar: async () => { if (await abierta()) { await dormir(uno([150, 650, 650])); await toca(".bb-mic"); } },
+    dictar: async () => { if ((await abierta()) && (await estado()) === "reposo") { await toca(".mic-hoja .mic-pausa"); await dormir(400); } },
+    parar: async () => { if ((await abierta()) && (await estado()) === "grabando") { await dormir(350); await toca(".mic-hoja .mic-onda"); await p.evaluate(() => document.activeElement.blur()); } },
+    enviar: async () => { if (await abierta()) { await dormir(uno([150, 650, 650])); await toca(".mic-hoja .mic-enviar"); } },
     pausa: async () => { await dormir(uno([900, 1800])); },
     cerrar,
-    vista: async () => { await toca(`.bbar [data-view="${uno(["cartas", "proyectos"])}"]`); },
+    vista: async () => { await toca(`.bbar [data-view="${uno(["cartas", "directo"])}"]`); },
     lenta: async () => { espera = uno([150, 1200, 2500]); },
     rechazo: async () => { rechazar = true; },
     chip: async () => {

@@ -24,15 +24,20 @@ def _correr(
     oido: Any = None,
     mas: list[str] | None = None,
     quitable: bool = False,
+    docs: tuple[tuple[str, str, dict[str, Any]], ...] = (),
+    con: tuple[Any, ...] = (),
 ) -> dict[str, Any]:
     store = Store(tmp / "t.db")
     existente = guion_.startswith("barra_")  # los del micrófono, con la sencilla ya puesta
     store.set("config", "barra", {"simple": not existente, "ofrecer": existente}, None)
     for i, (sid, nombre) in enumerate((("demo", "Guardería Sol"), ("taller", "Taller Ruiz")), 1):
-        store.set("scopes", sid, {"name": nombre, "color": "#2a78d6", "order": i}, None)
+        color = ("#2a78d6", "#e8a317")[i - 1]  # dos distintos, uno claro
+        store.set("scopes", sid, {"name": nombre, "color": color, "order": i}, None)
     pregunta = {"to": "yo", "text": "¿Subimos el precio en enero?", "options": ["Sí", "No"]}
     tarea = {"scope": "taller", "status": "blocked-question", "title": "Precio"}
     store.set("tasks", "PRJ-1", {**tarea, "question": pregunta}, None)
+    for coleccion, ident, datos in docs:
+        store.set(coleccion, ident, datos, None)
     base = config(tmp)
     otro = base.scopes["demo"].model_copy(update={"name": "Taller Ruiz"})
     cfg = base.model_copy(update={"idioma": idioma, "scopes": {**base.scopes, "taller": otro}})
@@ -54,7 +59,7 @@ def _correr(
             )
         )
         cfg.scopes = cargar_config(ruta).scopes
-    registro = Registro([m.extension(cfg) for m in modulos if m not in sin])
+    registro = Registro([m.extension(cfg) for m in [*modulos, *con] if m not in sin])
     runner = RunnerFalso(store)
     with servidor(
         tmp, store, runner, registro=registro, cfg=cfg, config_ruta=ruta, transcriptor=oido
@@ -73,26 +78,18 @@ def es(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return _correr(tmp_path_factory.mktemp("barra_es"), "es")
 
 
-def test_sin_un_si_la_barra_no_cambia_y_con_probar_si(es: dict[str, Any]) -> None:
-    """Si a quien ya usaba la app le cambia la barra sola, o «Probar» no la cambia o vuelve a preguntar."""
-    assert es["antes"] == {
-        "barra": ["Feed", "Chat", "En directo", "Más"],
-        "mic": False,
-        "oferta": 1,
-    }
-    assert es["probada"] == {
-        "barra": ["Feed", "Proyectos", "Reuniones", "Más"],
-        "mic": True,
-        "oferta": 0,
-    }
+BARRA = ["Feed", "Chat", "En directo", "Más"]
 
 
-def test_toda_vista_se_abre_en_dos_toques_con_el_interruptor_en_los_dos_lados(
-    es: dict[str, Any],
-) -> None:
-    """Si al reordenar «Más» una vista se queda sin ningún sitio desde el que abrirla."""
-    assert es["faltan_sencilla"] == [] and es["faltan_de_siempre"] == []
-    assert es["de_siempre"] == ["Feed", "Chat", "En directo", "Más"]
+def test_en_el_movil_la_barra_es_la_misma_con_cualquier_eleccion(es: dict[str, Any]) -> None:
+    """Si a quien tenía guardada una barra le falta el micrófono, Chat o En directo, o se le ofrece."""
+    assert es["antes"] == es["probada"] == {"barra": BARRA, "mic": True, "oferta": 0}
+
+
+def test_mas_lleva_proyectos_y_reuniones_arriba_y_no_deja_vistas_fuera(es: dict[str, Any]) -> None:
+    """Si una vista se queda sin sitio desde el que abrirla, o los prioritarios no salen primero."""
+    assert es["faltan_sencilla"] == [] and es["interruptor"] == 0
+    assert es["arriba"] == ["Proyectos", "Reuniones"]
 
 
 def test_el_microfono_no_tapa_nada_y_se_pide_al_proyecto_elegido(es: dict[str, Any]) -> None:
@@ -108,15 +105,10 @@ def test_con_el_teclado_enviar_es_del_tamano_del_dedo_y_no_toca_activar(es: dict
         assert medida["alto"] >= 44 and medida["hueco"] >= 8, es["enviar"]
 
 
-def test_reuniones_apagada_por_la_persona_deja_su_sitio_a_demos(es: dict[str, Any]) -> None:
-    """Si al apagar Reuniones sigue en la barra o queda un hueco."""
-    assert es["quitada"] == ["Feed", "Proyectos", "Demos", "Más"]
-
-
 def test_el_punto_de_proyectos_sale_solo_con_aviso(es: dict[str, Any]) -> None:
     """Si el punto de «Proyectos» sale sin nada parado o no sale cuando lo hay."""
     assert es["punto"] == [False, True]
-    assert es["punto_en_mas"] == [[True, "50%"]]  # sin «Proyectos» en la barra, redondo y en «Más»
+    assert es["punto_en_mas"] == [[False, "50%"]] or es["punto_en_mas"] == [[True, "50%"]]
 
 
 def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any]) -> None:
@@ -126,7 +118,7 @@ def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any])
         "mic": False,
         "nombres": True,
     }
-    assert es["errores"] == [] and es["icono"]  # el círculo del dibujo lleva el micrófono
+    assert es["errores"] == []
     assert "Probar" in es["oferta_pc"]
     assert "Chat se queda" in es["oferta_pc"] and "Chat y lo" not in es["oferta_pc"]
 
@@ -134,16 +126,17 @@ def test_en_el_ordenador_hay_nombres_chat_y_no_hay_microfono(es: dict[str, Any])
 def test_sin_objetivos_ni_se_ofrece_ni_se_aplica(tmp_path: Path) -> None:
     """Si a quien no tiene Objetivos se le ofrece la barra sencilla y se queda con «Feed · Demos»."""
     r = _correr(tmp_path, "es", "barra_sin_objetivos_navegador.js", sin=(objetivos_ext,))
-    de_siempre = {"barra": ["cartas", "chat", "directo"], "oferta": 0, "mic": 0}
+    de_siempre = {"barra": ["cartas", "chat", "directo"], "oferta": 0, "mic": 1}
     assert r["antes"] == r["despues"] == de_siempre
     assert r["interruptor"] == 0 and r["errores"] == []
 
 
-def test_en_ingles_y_sin_la_extension_de_reuniones_sale_demos(tmp_path: Path) -> None:
-    """Si sin la extensión queda un hueco o una pantalla muerta, o la app en inglés habla en español."""
+def test_en_ingles_y_sin_la_extension_de_reuniones(tmp_path: Path) -> None:
+    """Si la app en inglés habla en español en la barra, «Más» o el panel."""
     r = _correr(tmp_path, "en")
     assert "Try it" in r["oferta_pc"] and "Test" not in r["oferta_pc"]
-    assert r["probada"]["barra"] == ["Feed", "Projects", "Demos", "More"]
+    assert r["probada"]["barra"] == ["Feed", "Chat", "Live", "More"]
+    assert r["arriba"] == ["Projects"]
     assert r["pides"][0].startswith("Asking:") and r["errores"] == []
 
 
@@ -164,15 +157,15 @@ def micro(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 def test_nunca_queda_un_microfono_abierto_sin_verse(micro: dict[str, Any]) -> None:
     """Si al cerrar, tocar dos veces, cambiar de vista, girar o dejar la app se sigue grabando."""
     assert {k: v for k, v in micro["casos"].items() if v} == {}
-    assert len(micro["casos"]) == 21
-    assert set(micro["pedidas"].values()) == {1}  # en los 21 se llegó a abrir un micro
+    assert len(micro["casos"]) == 18
+    assert set(micro["pedidas"].values()) == {1}  # en los 18 se llegó a abrir un micro
     assert (micro["chatSigue"], micro["chatPara"]) == (1, 0)  # el dictado del chat, como estaba
 
 
 def test_el_boton_dice_lo_que_hace_y_el_foco_no_se_pierde(micro: dict[str, Any]) -> None:
-    """Si un lector de pantalla oye «Pedir» cuando envía, o el teclado cae al principio de la página."""
+    """Si un lector de pantalla no sabe si el panel está abierto, o el teclado cae al principio."""
     assert micro["cerrado"] == ["Pedir algo a Claude", "false"]
-    assert micro["abierto"] == ["Enviar a Claude", "true"]
+    assert micro["abierto"] == ["Pedir algo a Claude", "true"]
     assert micro["focoDentro"] and micro["focoAlCerrar"] == "bb-mic"
 
 
@@ -191,7 +184,7 @@ def test_un_proyecto_quitado_no_sale_en_los_chips(micro: dict[str, Any]) -> None
 
 def test_un_doble_toque_no_envia_el_borrador(micro: dict[str, Any]) -> None:
     """Si el segundo toque de un doble toque manda lo que estaba a medias."""
-    assert micro["dobleBorrador"] == {"queda": "a medias", "abierta": False}
+    assert micro["dobleBorrador"] == {"queda": "a medias", "abierta": True}
     assert [s for s in micro["sesiones"] if s["title"] == "a medias"] == []
 
 

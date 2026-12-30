@@ -1,0 +1,695 @@
+"""La cola de publicación (`bandeja.cola`), con repos de git de verdad y pruebas de juguete: cada
+«prueba» es un fichero `test_*.sh` y la orden del proyecto corre los que haya."""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bandeja import cola, cola_mcp, cola_servicio
+from bandeja.config import Config
+from bandeja.store import Store
+
+# Corre cada prueba y dice cuál falla como lo diría pytest.
+ORDEN = 'r=0; for f in test_*.sh; do sh "$f" || { echo "FAILED $f"; r=1; }; done; exit $r'
+
+
+def git(cwd: Path, *args: str) -> str:
+    base = ["git", "-C", str(cwd), "-c", "user.name=Ana", "-c", "user.email=ana@example.com"]
+    r = subprocess.run([*base, *args], check=True, capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def commit(carpeta: Path, ficheros: dict[str, str], titulo: str) -> str:
+    for nombre, texto in ficheros.items():
+        (carpeta / nombre).write_text(texto)
+    git(carpeta, "add", "-A")
+    git(carpeta, "commit", "-qm", titulo)
+    return git(carpeta, "rev-parse", "HEAD")
+
+
+class Mundo:
+    """Un proyecto `demo`, con origen (como en GitHub) o solo local."""
+
+    def __init__(self, tmp: Path, *, origen: bool, pid: str = "demo") -> None:
+        self.tmp, self.pid = tmp, pid
+        self.repo = tmp / pid
+        self.origen = tmp / f"{pid}.git" if origen else None
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
+        git(self.repo, "config", "user.name", "Ana")
+        git(self.repo, "config", "user.email", "ana@example.com")
+        commit(self.repo, {"test_base.sh": "true\n"}, "base")
+        if self.origen:
+            subprocess.run(
+                ["git", "clone", "-q", "--bare", str(self.repo), str(self.origen)], check=True
+            )
+            git(self.repo, "remote", "add", "origin", str(self.origen))
+
+    def montar(self, cfg: Config, **kw: Any) -> None:
+        kw.setdefault("instalar", lambda clon, sha, c: ("sin_instalar", ""))
+        self.store = Store(cfg.store_path)
+        self.cola = cola.Cola(cfg, self.store, carpeta=self.tmp / "cola", **kw)
+        self.cola.poner(self.pid, encendida=True, pruebas=ORDEN)
+
+    def agente(self, nombre: str, ficheros: dict[str, str]) -> Path:
+        carpeta = self.tmp / f"wt-{self.pid}-{nombre}"
+        git(self.repo, "worktree", "add", "-q", "--detach", str(carpeta), "main")
+        commit(carpeta, ficheros, f"cambio {nombre}")
+        return carpeta
+
+    def entra(self, nombre: str, ficheros: dict[str, str], revisor: str = "otra") -> str:
+        hecho = self.cola.pedir(self.pid, self.agente(nombre, ficheros), f"autor-{nombre}")
+        if revisor:
+            self.cola.revisar(self.pid, hecho["sha"], revisor, True)
+        return str(hecho["sha"])
+
+    def main(self) -> list[str]:
+        donde = self.origen or self.repo
+        return git(donde, "log", "--format=%s", "main").splitlines()
+
+    def estados(self) -> dict[str, str]:
+        return {c["titulo"]: c["estado"] for c in self.cola.estado(self.pid)["cambios"]}
+
+
+@pytest.fixture(params=["con_origen", "solo_local"])
+def mundo(tmp_path: Path, request: pytest.FixtureRequest) -> Mundo:
+    m = Mundo(tmp_path, origen=request.param == "con_origen")
+    m.montar(config(tmp_path, m.pid))
+    return m
+
+
+def config(tmp: Path, *pids: str) -> Config:
+    return Config(
+        data_dir=tmp / "datos", scopes={p: {"name": p, "repo": str(tmp / p)} for p in pids}
+    )
+
+
+ROTO = {"test_roto.sh": "false\n"}
+
+
+def test_junta_cuatro_aparta_el_roto_y_entran_los_otros_tres(mundo: Mundo) -> None:
+    mundo.entra("a", {"a.txt": "a"})
+    mundo.entra("roto", ROTO)
+    mundo.entra("b", {"b.txt": "b"})
+    mundo.entra("c", {"c.txt": "c"})
+    assert mundo.cola.pasada("demo") == "hecho"
+    assert mundo.estados() == {
+        "cambio a": cola.DENTRO,
+        "cambio b": cola.DENTRO,
+        "cambio c": cola.DENTRO,
+        "cambio roto": cola.PARADO,
+    }
+    # En línea, un commit por cambio y sin uniones; nada de ramas en el origen.
+    assert sorted(mundo.main()) == ["base", "cambio a", "cambio b", "cambio c"]
+    donde = mundo.origen or mundo.repo
+    assert git(donde, "log", "--merges", "--oneline", "main") == ""
+    if mundo.origen:
+        assert git(mundo.origen, "branch", "--format=%(refname:short)") == "main"
+    else:  # la carpeta del proyecto avanza con la rama
+        assert (mundo.repo / "a.txt").is_file() and git(mundo.repo, "status", "-s") == ""
+    motivo = next(c for c in mundo.cola.estado("demo")["cambios"] if c["estado"] == cola.PARADO)
+    assert motivo["motivo"] == "falla test_roto.sh"
+    avisos = [d["data"]["title"] for d in mundo.store.list("tasks")]
+    assert avisos == ["No se ha publicado: cambio roto"]
+
+
+def test_sin_revisar_o_aprobado_por_su_autor_no_entra(mundo: Mundo) -> None:
+    sha = mundo.entra("a", {"a.txt": "a"}, revisor="")
+    for quien in ("autor-a", ""):
+        with pytest.raises(cola.ErrorCola, match="nadie aprueba lo suyo"):
+            mundo.cola.revisar("demo", sha, quien, True)
+    with pytest.raises(cola.ErrorCola, match="sha completo"):
+        mundo.cola.revisar("demo", sha[:9], "otra", True)
+    mundo.cola.pasada("demo")
+    assert mundo.main() == ["base"] and mundo.estados() == {"cambio a": cola.ESPERANDO}
+    mundo.cola.revisar("demo", sha, "otra", False, "falta el test")
+    mundo.cola.pasada("demo")
+    assert mundo.main() == ["base"] and mundo.estados() == {"cambio a": cola.DEVUELTO}
+
+
+def test_un_commit_posterior_a_la_revision_no_entra(mundo: Mundo) -> None:
+    mundo.entra("a", {"a.txt": "a"})
+    commit(mundo.tmp / "wt-demo-a", {"despues.txt": "sin revisar"}, "posterior")
+    mundo.cola.pasada("demo")
+    assert mundo.main() == ["cambio a", "base"]
+
+
+def test_la_carpeta_del_agente_puede_borrarse(mundo: Mundo) -> None:
+    mundo.entra("a", {"a.txt": "a"})
+    git(mundo.repo, "worktree", "remove", "--force", str(mundo.tmp / "wt-demo-a"))
+    mundo.cola.pasada("demo")
+    assert mundo.main() == ["cambio a", "base"]
+
+
+def test_si_main_ya_falla_para_y_lo_dice_sin_culpar(mundo: Mundo) -> None:
+    mundo.entra("a", {"a.txt": "a"})
+    commit(mundo.repo, ROTO, "main roto")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.cola.pasada("demo")
+    e = mundo.cola.estado("demo")
+    assert e["aviso"] == "main ya falla: test_roto.sh"
+    assert mundo.estados() == {"cambio a": cola.ESPERANDO}
+    assert mundo.main() == ["main roto", "base"]
+
+
+def test_dos_que_solo_fallan_juntos(mundo: Mundo) -> None:
+    junto = {"test_junto.sh": "test ! -f uno.txt || test ! -f dos.txt\n"}
+    commit(mundo.repo, junto, "regla")
+    if mundo.origen:
+        git(mundo.repo, "push", "-q", "origin", "main")
+    mundo.entra("uno", {"uno.txt": "1"})
+    mundo.entra("dos", {"dos.txt": "2"})
+    mundo.cola.pasada("demo")
+    assert mundo.estados() == {"cambio uno": cola.DENTRO, "cambio dos": cola.PARADO}
+
+
+def test_el_que_choca_va_despues_y_se_aparta(mundo: Mundo) -> None:
+    mundo.entra("uno", {"x.txt": "uno\n"})
+    mundo.entra("dos", {"x.txt": "dos\n"})
+    mundo.cola.pasada("demo")
+    assert mundo.estados() == {"cambio uno": cola.DENTRO, "cambio dos": cola.PARADO}
+
+
+def test_apagada_no_admite_ni_publica(mundo: Mundo) -> None:
+    mundo.entra("a", {"a.txt": "a"})
+    mundo.cola.poner("demo", encendida=False)
+    assert mundo.cola.pasada("demo") == "la cola está apagada" and mundo.main() == ["base"]
+    with pytest.raises(cola.ErrorCola, match="apagada"):
+        mundo.cola.pedir("demo", mundo.agente("b", {"b.txt": "b"}), "autor")
+
+
+def test_de_serie_apagada_y_pide_revision(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    c = cola.Cola(config(tmp_path, "demo"), Store(tmp_path / "s.db"), carpeta=tmp_path / "cola")
+    assert c.ajustes("demo") == {"encendida": False, "revision": True, "pruebas": "", "aviso": ""}
+    assert c.encendidos() == [] and m.main() == ["base"]
+
+
+def test_instala_antes_de_guardar_y_si_no_arranca_main_no_cambia(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    visto: list[list[str]] = []
+
+    def instalar(clon: Path, sha: str, cfg: Config) -> tuple[str, str]:
+        visto.append(m.main())  # lo que hay en main en el momento de instalar
+        return ("fallo", "no arrancó") if (clon / "malo.txt").is_file() else ("instalada", "")
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.entra("bueno", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    m.entra("malo", {"malo.txt": "x"})
+    m.cola.pasada("demo")
+    assert visto == [["base"], ["cambio bueno", "base"]]
+    assert m.main() == ["cambio bueno", "base"]
+    assert m.estados() == {"cambio bueno": cola.DENTRO, "cambio malo": cola.PARADO}
+
+
+def test_dos_proyectos_no_se_estorban(tmp_path: Path) -> None:
+    uno, dos = Mundo(tmp_path, origen=False, pid="uno"), Mundo(tmp_path, origen=False, pid="dos")
+    cfg = config(tmp_path, "uno", "dos")
+    uno.montar(cfg)
+    dos.montar(cfg)
+    uno.entra("a", {"a.txt": "a"})
+    dos.entra("b", {"b.txt": "b"})
+    # Con el turno de `uno` cogido (su pasada en marcha), la de `dos` sigue.
+    import fcntl
+
+    (tmp_path / "cola" / "uno").mkdir(exist_ok=True)
+    with (tmp_path / "cola" / "uno" / "turno").open("w") as turno:
+        fcntl.flock(turno, fcntl.LOCK_EX)
+        assert uno.cola.pasada("uno") == "ya hay otra pasada"
+        assert dos.cola.pasada("dos") == "hecho"
+    assert dos.main() == ["cambio b", "base"] and uno.main() == ["base"]
+
+
+def test_matar_el_proceso_en_plena_prueba(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    cfg = config(tmp_path, "demo")
+    m.montar(cfg)
+    marca = tmp_path / "probando"
+    lento = f"test -f {marca} || {{ touch {marca}; sleep 60; }}; {ORDEN}"
+    m.cola.poner("demo", pruebas=lento)
+    for n, f in (
+        ("a", {"a.txt": "a"}),
+        ("roto", ROTO),
+        ("b", {"b.txt": "b"}),
+        ("c", {"c.txt": ""}),
+    ):
+        m.entra(n, f)
+    codigo = (
+        "import sys; from pathlib import Path; from bandeja import cola; "
+        "from bandeja.config import Config; from bandeja.store import Store; "
+        "t = Path(sys.argv[1]); "
+        "cfg = Config(data_dir=t/'datos', scopes={'demo': {'name': 'demo', 'repo': str(t/'demo')}}); "
+        "cola.Cola(cfg, Store(cfg.store_path), carpeta=t/'cola', "
+        "instalar=lambda *a: ('sin_instalar', '')).pasada('demo')"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", codigo, str(tmp_path)], start_new_session=True)
+    for _ in range(200):
+        if marca.exists():
+            break
+        time.sleep(0.1)
+    os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+    assert marca.exists() and m.main() == ["base"]
+    assert m.cola.pasada("demo") == "hecho"
+    assert sorted(m.main()) == ["base", "cambio a", "cambio b", "cambio c"]
+    assert m.estados()["cambio roto"] == cola.PARADO
+
+
+def pr(sha: str, **kw: Any) -> dict[str, Any]:
+    return {
+        "number": 7,
+        "title": "un PR",
+        "headRefOid": sha,
+        "state": "OPEN",
+        "isDraft": False,
+        "isCrossRepository": False,
+        "baseRefName": "main",
+        "statusCheckRollup": [],
+        "reviewDecision": "",
+        "comments": [
+            {
+                "authorAssociation": "OWNER",
+                "body": f"APROBADO (revisión independiente, commit {sha})",
+            }
+        ],
+        **kw,
+    }
+
+
+@pytest.mark.parametrize(
+    "cambios,motivo",
+    [
+        ({}, None),
+        # El nombre del CI da igual (PK-35): las pruebas las pasa la cola.
+        ({"statusCheckRollup": [{"name": "ci", "conclusion": "SUCCESS"}]}, None),
+        ({"statusCheckRollup": [{"name": "ci", "conclusion": "FAILURE"}]}, "en rojo"),
+        ({"comments": []}, "no tiene una revisión"),
+        ({"headRefOid": "b" * 40}, "commit posterior"),
+        ({"isCrossRepository": True}, "de fuera"),
+        ({"isDraft": True}, "no está abierto"),
+    ],
+)
+def test_que_pr_entra(cambios: dict[str, Any], motivo: str | None) -> None:
+    visto = cola.motivo_pr({**pr("a" * 40), **cambios}, "main")
+    assert visto is None if motivo is None else motivo in str(visto)
+
+
+def test_un_pr_aprobado_entra_y_se_cierra_y_uno_que_cambia_no(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(cola.ci, "repo_de", lambda repo, remoto="origin": "ana/demo")
+    carpeta = m.agente("pr", {"p.txt": "p"})
+    sha = git(carpeta, "rev-parse", "HEAD")
+    git(carpeta, "push", "-q", "origin", f"{sha}:refs/pull/7/head")
+    ahora = {"pr": pr(sha)}
+    ordenes: list[list[str]] = []
+
+    def gh(args: list[str]) -> str:
+        ordenes.append(args)
+        if args[:2] == ["pr", "list"]:
+            return json.dumps([ahora["pr"]])
+        # Entre la lista y la prueba, alguien sube otro commit.
+        return json.dumps({**ahora["pr"], "headRefOid": "c" * 40})
+
+    cfg = config(tmp_path, "demo")
+    cfg.git.merge = True
+    m.montar(cfg, gh=gh)
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and m.estados() == {"un PR (#7)": cola.DEVUELTO}
+
+    def gh_quieto(args: list[str]) -> str:
+        ordenes.append(args)
+        return json.dumps([ahora["pr"]] if args[1] == "list" else ahora["pr"])
+
+    m.cola.gh = gh_quieto  # vuelve a estar aprobado sobre su commit actual
+    m.cola.pasada("demo")
+    assert m.main() == ["un PR (#7)", "base"]
+    assert ordenes[-1][:3] == ["pr", "close", "7"]
+
+
+def test_la_herramienta_toma_autor_y_revisor_de_la_conversacion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import mcp_bandeja
+
+    m = Mundo(tmp_path, origen=False)
+    cfg = config(tmp_path, "demo")
+    m.montar(cfg)
+    monkeypatch.setattr(cola, "carpeta_cola", lambda cfg: tmp_path / "cola")
+    nucleo = type("N", (), {"cfg": cfg, "store": m.store})()
+    monkeypatch.setattr(mcp_bandeja, "_nucleo", lambda: nucleo)
+    assert [d["name"] for d in cola_mcp.disponibles()] == ["cola"]
+
+    def usar(sesion: str, **args: Any) -> tuple[str, bool]:
+        monkeypatch.setenv(mcp_bandeja.ENV_SESION, sesion)
+        r = cola_mcp.llamar({"proyecto": "demo", **args})
+        return r["content"][0]["text"], r["isError"]
+
+    carpeta = str(m.agente("a", {"a.txt": "a"}))
+    assert usar("", accion="pedir", carpeta=carpeta)[1]
+    assert not usar("autor", accion="pedir", carpeta=carpeta)[1]
+    sha = git(Path(carpeta), "rev-parse", "HEAD")
+    texto, error = usar("autor", accion="revisar", sha=sha, aprueba=True, revisor="otra")
+    assert error and "nadie aprueba lo suyo" in texto
+    assert not usar("otra", accion="revisar", sha=sha, aprueba=True)[1]
+    m.cola.pasada("demo")
+    assert m.main() == ["cambio a", "base"]
+    assert "en producción" in usar("otra", accion="estado")[0]
+
+
+def test_una_carpeta_de_otro_repositorio_no_entra(mundo: Mundo) -> None:
+    ajeno = Mundo(mundo.tmp, origen=False, pid="ajeno")
+    with pytest.raises(cola.ErrorCola, match="no es del repositorio"):
+        mundo.cola.pedir("demo", ajeno.repo, "autor")
+
+
+def test_el_servicio_pone_un_temporizador_por_proyecto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ordenes: list[list[str]] = []
+
+    def ejec(orden: Any, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+        ordenes.append(list(orden))
+        return subprocess.CompletedProcess(list(orden), 0, "", "")
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert cola_servicio.activar("demo", tmp_path / "config.toml", ejec) == ""
+    unidades = sorted((tmp_path / ".config" / "systemd" / "user").glob("*-cola@.*"))
+    assert [u.suffix for u in unidades] == [".service", ".timer"]
+    assert "cola pasada %i" in unidades[0].read_text()
+    unidad = ordenes[-1][-1]
+    assert unidad.startswith(unidades[0].name.split("@")[0]) and unidad.endswith("demo.timer")
+    cola_servicio.desactivar("demo", ejec)
+    assert ordenes[-1][2] == "disable"
+
+
+def test_con_pytest_solo_repite_lo_que_fallo_y_la_bateria_entera_una_vez_al_final(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", pruebas="bateria")
+    ordenes: list[str] = []
+
+    def pruebas(orden: str, clon: Path, registros: Path) -> tuple[bool, str]:
+        ordenes.append(orden)
+        roto = (clon / "test_roto.py").is_file()
+        return not roto, "FAILED test_roto.py::test_x - AssertionError\n" if roto else ""
+
+    monkeypatch.setattr(cola, "ejecutar_pruebas", pruebas)
+    m.entra("a", {"a.txt": "a"})
+    m.entra("roto", {"test_roto.py": ""})
+    m.entra("b", {"b.txt": "b"})
+    m.cola.pasada("demo")
+    assert m.estados()["cambio roto"] == cola.PARADO
+    assert sorted(m.main()) == ["base", "cambio a", "cambio b"]
+    # Dos baterías enteras (la roja y la del final); lo demás, solo la prueba que falló.
+    assert ordenes.count("bateria") == 2
+    assert all("'test_roto.py::test_x'" in o for o in ordenes if o != "bateria")
+
+
+# Un `uv` de mentira: como en un proyecto con varios paquetes, sin `sync` las pruebas ni se importan.
+UV_FALSO = """#!/usr/bin/env bash
+if [ "$1" = sync ]; then mkdir -p .venv; exit 0; fi
+if [ ! -d .venv ]; then echo "ModuleNotFoundError: No module named 'demo'"; exit 4; fi
+if grep -q test_x test_demo.py; then echo "FAILED test_demo.py::test_x - AssertionError"; exit 1; fi
+echo "(no match in any of [<Module test_demo.py>])"; exit 4
+"""
+
+
+def test_lo_apartado_dice_que_prueba_falla_aunque_el_entorno_no_estuviera_puesto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si la prueba suelta ni se importa y se toma por verde, el motivo sale vacío (póker, PR 50)."""
+    uv = tmp_path / "bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text(UV_FALSO)
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{uv.parent}:{os.environ['PATH']}")
+    m = Mundo(tmp_path, origen=False)
+    commit(m.repo, {"test_demo.py": "def test_y(): ...\n"}, "pruebas")
+    m.montar(config(tmp_path, "demo"))
+    # La batería prepara su propio entorno en otra carpeta (`ci-local.sh`): aquí no deja `.venv`.
+    bateria = "! grep -q test_x test_demo.py || { echo 'FAILED test_demo.py::test_x - x'; false; }"
+    m.cola.poner("demo", pruebas=bateria, aviso="main ya falla: algo de antes")
+    m.entra("roto", {"test_demo.py": "def test_x(): assert False\n"})
+    m.cola.pasada("demo")
+    e = m.cola.estado("demo")
+    assert (e["cambios"][0]["estado"], e["aviso"]) == (cola.PARADO, "")
+    assert e["cambios"][0]["motivo"] == "falla test_demo.py::test_x"
+    assert m.main() == ["pruebas", "base"]
+
+
+def test_si_la_prueba_suelta_falla_por_su_entorno_no_se_culpa_a_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un extra que solo instala la orden entera: suelta falla también en `main`, que está bien."""
+    m = Mundo(tmp_path, origen=False)
+    commit(m.repo, {"test_demo.py": ""}, "pruebas")
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", pruebas="bateria")
+
+    def pruebas(orden: str, clon: Path, registros: Path) -> tuple[bool, str]:
+        mal = orden != "bateria" or (clon / "roto.txt").is_file()
+        return not mal, "FAILED test_demo.py::test_x - falta un extra\n" if mal else ""
+
+    monkeypatch.setattr(cola, "ejecutar_pruebas", pruebas)
+    m.entra("roto", {"roto.txt": ""})
+    m.entra("b", {"b.txt": "b"})
+    m.cola.pasada("demo")
+    e = m.cola.estado("demo")
+    assert e["aviso"] == ""
+    assert m.estados() == {"cambio roto": cola.PARADO, "cambio b": cola.DENTRO}
+    assert [c["motivo"] for c in e["cambios"] if c["motivo"]] == ["falla test_demo.py::test_x"]
+
+
+def test_la_app_se_instala_con_el_actualizador_antes_de_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+    from bandeja import actualizador
+
+    m = Mundo(tmp_path, origen=True)
+    clon, cfg = tmp_path / "clon", config(tmp_path, "demo")
+    subprocess.run(["git", "clone", "-q", str(m.origen), str(clon)], check=True)
+    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+
+    def pedir() -> tuple[str, str]:
+        return actualizador.instalar_probada(clon, "c" * 40, cfg, ruta=lambda: None)
+
+    monkeypatch.setattr(act, "repositorio", lambda: "https://example.com/otro/repo")
+    assert pedir() == ("sin_instalar", "")
+    monkeypatch.setattr(act, "repositorio", lambda: str(m.origen))
+    assert pedir()[0] == "sin_instalar" and "apagada" in pedir()[1]
+    act.guardar_estado(consentimiento="si")
+    (act.dir_versiones() / "actual").symlink_to(tmp_path)
+    ocupada = {"ocupada": True}
+    monkeypatch.setattr(actualizador, "construir", lambda *a: tmp_path / "nueva")
+    monkeypatch.setattr(actualizador, "salud", lambda puerto: ocupada)
+    monkeypatch.setattr(actualizador, "podar", lambda: None)
+    with pytest.raises(cola.Aplazada, match="reinicio"):
+        pedir()
+    ocupada.clear()
+
+    def mala(*a: Any) -> None:
+        raise actualizador.Fallo("no arranca")
+
+    monkeypatch.setattr(actualizador, "probar", mala)
+    assert pedir() == ("fallo", "no arranca")
+    monkeypatch.setattr(actualizador, "probar", lambda *a: None)
+    monkeypatch.setattr(actualizador, "cambiar", lambda *a: False)
+    assert pedir()[0] == "fallo" and "de_la_cola" not in act.leer_estado()
+    monkeypatch.setattr(actualizador, "cambiar", lambda *a: True)
+    assert pedir() == ("instalada", "")
+    assert act.leer_estado()["de_la_cola"] == "c" * 40
+
+
+def test_un_no_no_lo_levanta_un_pr_ni_entra_lo_apilado_encima(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(cola.ci, "repo_de", lambda repo, remoto="origin": "ana/demo")
+    sha = m.agente("pr", {"p.txt": "p"})
+    visto = git(sha, "rev-parse", "HEAD")
+    git(sha, "push", "-q", "origin", f"{visto}:refs/pull/7/head")
+    cfg = config(tmp_path, "demo")
+    cfg.git.merge = True
+    m.montar(cfg, gh=lambda a: json.dumps([pr(visto)] if a[1] == "list" else pr(visto)))
+    m.cola.pedir("demo", sha, "autor")
+    m.cola.revisar("demo", visto, "otra", False, "no")
+    m.cola.pasada("demo")
+    commit(sha, {"encima.txt": "x"}, "apilado")
+    encima = git(sha, "rev-parse", "HEAD")
+    git(sha, "push", "-q", "-f", "origin", f"{encima}:refs/pull/7/head")
+    m.cola.gh = lambda a: json.dumps([pr(encima)] if a[1] == "list" else pr(encima))
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
+    motivos = [c["motivo"] for c in m.cola.estado("demo")["cambios"]]
+    assert any("lleva debajo un cambio devuelto" in x for x in motivos)
+
+
+def test_el_arreglo_apilado_y_revisado_si_entra(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    primero = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", primero["sha"], "otra", False, "arréglalo")
+    commit(carpeta, {"a.txt": "bien"}, "arreglo")
+    arreglo = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", arreglo["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["arreglo", "base"]
+
+
+def test_pedir_revision_antes_de_guardar_tampoco_publica_lo_no_revisado(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        m.cola.poner("demo", revision=True)  # la persona la pide mientras instala
+        return "instalada", ""
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.cola.poner("demo", revision=False)
+    m.entra("a", {"a.txt": "a"}, revisor="")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and m.estados() == {"cambio a": cola.ESPERANDO}
+
+
+def test_pedir_revision_a_media_tanda_no_publica_lo_no_revisado(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    cfg = config(tmp_path, "demo")
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        raise cola.Aplazada("ocupada")
+
+    m.montar(cfg, instalar=instalar)
+    m.cola.poner("demo", revision=False)
+    m.entra("a", {"a.txt": "a"}, revisor="")
+    m.cola.pasada("demo")
+    m.cola.poner("demo", revision=True)
+    m.cola.instalar = lambda clon, sha, c: ("sin_instalar", "")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and m.estados() == {"cambio a": cola.ESPERANDO}
+
+
+def test_no_pisa_un_fichero_ignorado_de_la_carpeta(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    (m.repo / ".git" / "info" / "exclude").write_text("secreto.txt\n")
+    (m.repo / "secreto.txt").write_text("de la persona")
+    carpeta = m.agente("a", {"otro.txt": "a"})
+    (carpeta / "secreto.txt").write_text("del agente")
+    git(carpeta, "add", "-f", "secreto.txt")
+    git(carpeta, "commit", "-qm", "cambio a")
+    hecho = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", hecho["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert (m.repo / "secreto.txt").read_text() == "de la persona" and m.main() == ["base"]
+
+
+def test_la_config_de_git_no_se_confunde_con_un_choque(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ajustes = tmp_path / "gitconfig"
+    ajustes.write_text("[merge]\n\tff = false\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(ajustes))
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.main() == ["cambio a", "base"]
+
+
+def test_publicar_en_otro_proyecto_no_suelta_la_version_de_la_cola(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+
+    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+    act.guardar_estado(de_la_cola="c" * 40)
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert act.leer_estado()["de_la_cola"] == "c" * 40
+
+
+def test_apagar_la_cola_mientras_instala_no_deja_atascado_al_actualizador(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+
+    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+    m = Mundo(tmp_path, origen=True)
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        m.cola.poner("demo", encendida=False)
+        act.guardar_estado(de_la_cola=sha)  # lo que hace el actualizador al cambiar de versión
+        return "instalada", ""
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and "de_la_cola" not in act.leer_estado()
+
+
+@pytest.mark.parametrize("revision", [True, False])
+def test_un_no_abajo_anula_el_si_que_ya_tenia_lo_de_encima(tmp_path: Path, revision: bool) -> None:
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", revision=revision)
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "otro-autor")
+    m.cola.revisar("demo", encima["sha"], "rev1", True)
+    m.cola.revisar("demo", abajo["sha"], "rev2", False, "no")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
+
+
+def test_quien_escribio_lo_devuelto_no_lo_cuela_aprobando_lo_de_encima(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor-a")
+    m.cola.revisar("demo", abajo["sha"], "rev", False, "no")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "autor-b")
+    with pytest.raises(cola.ErrorCola, match="algo tuyo"):
+        m.cola.revisar("demo", encima["sha"], "autor-a", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
+
+
+def test_volver_a_probar_no_cuela_lo_apartado_que_lleva_debajo_un_no(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    falla = [True]
+    m.montar(
+        config(tmp_path, "demo"),
+        instalar=lambda clon, sha, c: ("fallo", "una vez") if falla else ("sin_instalar", ""),
+    )
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", encima["sha"], "rev1", True)
+    m.cola.pasada("demo")
+    assert m.estados()["encima"] == cola.PARADO
+    falla.clear()
+    m.cola.revisar("demo", abajo["sha"], "rev2", False, "no")
+    m.cola.reintentar("demo")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]

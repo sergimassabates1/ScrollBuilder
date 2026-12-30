@@ -23,7 +23,7 @@ RunDe = Callable[[str], dict[str, Any] | None]  # id de run → sus datos, o Non
 
 
 # Mensajes que no escribe el usuario (seguir sola tras un corte): no contestan ni cierran nada
-ORIGENES_SOLA = ("reanudar-auto", "reinicio")
+ORIGENES_SOLA = ("reanudar-auto", "reinicio", "al-renovar")
 
 
 def no_cierra(run: Mapping[str, Any]) -> bool:

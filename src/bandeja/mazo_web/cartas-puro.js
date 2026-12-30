@@ -222,7 +222,7 @@
     return conRedaccion({
       titulo: bloqueo ? bloqueo.accion : String(q0.question || it.title || ""), texto: bloqueo ? "" : String(por || (q0.informativo ? "" : it.title) || ""),
       detalle: juntar(bloqueo && por && `Por qué: ${por}`, q0.desbloquea && `Desbloquea: ${q0.desbloquea}`, q0.si_no && `Si no contestas: ${q0.si_no}`),
-      medios, pasos, manual: bloqueo ? bloqueo.pasos : [], metas: it.objetivos ? { titulo: /*tr*/"Así están los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
+      medios, pasos, manual: bloqueo ? bloqueo.pasos : q0.pasos || [], metas: it.objetivos ? { titulo: /*tr*/"Así están los objetivos", ...it.objetivos } : null, cifras, sesion: it.session || null, tarea: it.task || null,
     }, redaccionDe(it));
   }
   // El aviso del editor («Decidido sin ti»): una carta de leer, sin pasos ni conversación.
@@ -470,7 +470,7 @@
   // así ni pide una imagen que no tiene.
   const esAviso = (c) => !!c && c.tipo === "demostracion" && (c.fuente === "aviso" || ((c.pasos || []).length === 1 && !!c.pasos[0].informativo));
   // Las que piden decidir algo: un aviso para leer, no; una imagen por juzgar, sí.
-  const decisiones = (cartas) => cartas.filter((c) => !esAviso(c)).length;
+  const decisiones = (cartas) => cartas.filter((c) => !esAviso(c) && !["al-renovar", "cumplido"].includes(c.tipo)).length;
   // Un título más largo que esto (una pregunta que aún no ha redactado el editor) va en un cuerpo menor.
   const TITULO_LARGO = 48;
   // La pregunta que se enseña junto a las opciones: la de una carta redactada de un solo paso, si no repite el título ni el texto. Sin
@@ -543,7 +543,7 @@
         const suya = k === 0 ? c : cartaChat({ ...it, title: "", questions: [q], visuales: [], objetivos: null, redaccion: null, colgadas: [], colgadasTotal: 0, diasEsperando: 0 });
         const dato = { ...it, questions: [q], regla: [(it.regla || [])[k]], ...(k === 0 ? {} : { por_que: null, redaccion: null }) };
         out.push({
-          ...c, key, dato, tipo: tipoDe("chat", dato), pasos: [p], parte: { k, n, madre: c },
+          ...c, key, dato, tipo: tipoDe("chat", dato), pasos: [p], manual: (dato.questions[0] || {}).pasos || [], parte: { k, n, madre: c },
           titulo: k === 0 ? c.titulo : p.pregunta, texto: suya.texto, detalle: suya.detalle, medios: suya.medios, cifras: suya.cifras,
           enlace: k === 0 ? c.enlace : null, ficha: k === 0 ? c.ficha : [], editor: k === 0 ? c.editor : null,
           metas: primera ? c.metas || null : null, // la foto de los objetivos se ve una vez, en la primera que quede

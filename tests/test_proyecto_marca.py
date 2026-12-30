@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -929,6 +930,8 @@ def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso
 
     async def ir() -> list[str]:
         nonlocal otro_motor, otro_modelo
+        hilos = ThreadPoolExecutor()
+        asyncio.get_running_loop().set_default_executor(hilos)
         bid = await _listo(motor)
         espera = EN_VUELO[pieza]
         if vez == "otra":
@@ -964,6 +967,10 @@ def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso
             for t in list(motor._haciendo):
                 t.cancel()
             await motor.esperar_marca()
+            # Cancelar no para el hilo que ya está guardando, y un reinicio sí se lo lleva: se le espera
+            # antes de arrancar el otro, que si no escriben los dos a la vez lo mismo.
+            hilos.shutdown(wait=True)
+            asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor())
             otro_modelo = Pintor()
             otro_modelo.colores = [marca_dicha(OTROS, ("Otra cosa",))]
             otro_modelo.logos = [LOGO_2 if vez == "otra" else LOGO_1]
@@ -1273,15 +1280,19 @@ def test_una_letra_nula_o_no_valida_no_cierra_la_deuda(casa: Path, fuente: str |
     assert "Lora" in equipo.ver("faro")["identidad"]["texto"]
 
 
+@pytest.mark.parametrize("colores_al_crear", [True, False])
 @pytest.mark.parametrize("reinicio", [False, True])
-def test_la_letra_de_su_carpeta_manda_sobre_la_que_llega_tarde(casa: Path, reinicio: bool) -> None:
+def test_la_letra_de_su_carpeta_manda_sobre_la_que_llega_tarde(
+    casa: Path, reinicio: bool, colores_al_crear: bool
+) -> None:
     suya = casa / "mio"
     suya.mkdir()
     (suya / "index.html").write_text(
         "<link href='https://fonts.googleapis.com/css2?family=Merriweather' rel=stylesheet>"
         "<style>body{font-family:'Merriweather',serif}</style>"
     )
-    ficha = leido(nombre="Faro", idea="Un boletín", origen="empezado", colores=COLORES)
+    dichos = COLORES if colores_al_crear else []  # sin ellos, llegan tarde y con letra
+    ficha = leido(nombre="Faro", idea="Un boletín", origen="empezado", colores=dichos)
     equipo, motor, modelo = _motor(casa, Pintor(ficha))
     modelo.parar("colores")
 
@@ -1289,7 +1300,7 @@ def test_la_letra_de_su_carpeta_manda_sobre_la_que_llega_tarde(casa: Path, reini
         bid = await _listo(motor)
         motor.cambiar({"carpeta": str(suya)})
         motor.marca(bid, "crear")
-        await _girar(motor, lambda _: _estados(motor)["logo"] == "listo")
+        await asyncio.sleep(0.05)
         await asyncio.to_thread(motor.crear, False, bid)
         if not reinicio:
             modelo.soltar("colores")
@@ -1325,3 +1336,68 @@ def test_una_fecha_que_no_es_un_numero_cuenta_como_sin_fecha(casa: Path, at: obj
     motor.pendientes()
     assert isinstance(_apuntado(equipo, bid)["at"], float)
     assert _apuntado(equipo, bid)["at"] > 0
+
+
+def test_el_texto_que_la_persona_guarda_mientras_llegan_los_colores_se_conserva(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    equipo, motor, modelo = _motor(casa, Pintor(_ficha([])))
+    modelo.parar("colores")
+    guardar = equipo.store.update
+    suyo = "Tonos tierra, sin degradados."
+    guardado = []
+
+    def entre_medias(coll: str, doc_id: str, data: dict, if_version: int | None):
+        # La persona guarda en Ajustes entre la lectura de la marca y su escritura.
+        if coll == "scopes" and "colores" in data.get("identidad", {}) and not guardado:
+            doc = equipo.store.get("scopes", doc_id)
+            assert doc
+            identidad = {**doc["data"].get("identidad", {}), "texto": suyo}
+            guardar("scopes", doc_id, {"identidad": identidad}, doc["version"])
+            guardado.append(True)
+        return guardar(coll, doc_id, data, if_version)
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await asyncio.sleep(0.05)
+        await asyncio.to_thread(motor.crear, False, bid)
+        monkeypatch.setattr(equipo.store, "update", entre_medias)
+        modelo.soltar("colores")
+        await motor.esperar_marca()
+
+    asyncio.run(ir())
+    identidad = equipo.store.get("scopes", "faro")["data"]["identidad"]  # type: ignore[index]
+    assert guardado and identidad["texto"] == suyo
+    assert identidad["colores"] == OTROS
+
+
+def test_los_colores_que_tardan_con_una_letra_no_valida_dejan_la_letra_a_deber(casa: Path) -> None:
+    equipo, motor, modelo = _motor(casa, Pintor(_ficha([])))
+    mala = json.dumps({"colores": OTROS, "fuente": "no vale; <x>", "objetivos": []})
+    modelo.colores = [mala]
+    modelo.parar("colores")
+
+    async def ir() -> None:
+        bid = await _listo(motor)
+        motor.marca(bid, "crear")
+        await asyncio.sleep(0.05)
+        await asyncio.to_thread(motor.crear, False, bid)
+        modelo.soltar("colores")
+        await motor.esperar_marca()
+        assert _apuntado(equipo, bid)["marca"]["esperaFuente"]
+        assert equipo.ver("faro")["identidad"]["texto"] == marca.texto_identidad(OTROS, None)
+        modelo.colores = [mala] * 10
+        avisos = []
+        for _ in range(marca.RETOMAR_MAX + 1):
+            avisos += motor.pendientes()
+            await motor.esperar_marca()
+        assert avisos == ["Faro"]
+        assert marca.sin_salir(equipo.store, "faro") == ("letra", "no_valido")
+        modelo.colores = [marca_dicha(OTROS).replace("Inter", "Lora")]
+        await motor.reintentar_pendiente("faro")
+
+    asyncio.run(ir())
+    assert marca.sin_salir(equipo.store, "faro") is None
+    identidad = equipo.ver("faro")["identidad"]
+    assert identidad["texto"] == marca.texto_identidad(OTROS, "Lora")

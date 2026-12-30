@@ -247,6 +247,15 @@ def _poner(store: Store, coll: str, doc_id: str, data: dict[str, Any]) -> None:
 class Editor:
     """Uno por servidor: `al_arrancar` le da el store y el bucle donde lanza las redacciones."""
 
+    coleccion = COLECCION
+    guia = GUIA
+    marca = "pregunta"  # la etiqueta que envuelve la entrada
+    tipo_modelo = "resumen"
+    entrada_max = ENTRADA_MAX
+
+    def validar(self, bruto: str, entrada: dict[str, Any]) -> dict[str, Any] | None:
+        return validar(bruto, entrada)
+
     def __init__(self) -> None:
         self.store: Store | None = None
         self.claude_bin = "claude"
@@ -313,21 +322,23 @@ class Editor:
 
     def _reservar(self, store: Store, rid: str, key: str, texto: str) -> bool:
         """Apunta la llamada antes de hacerla: una por versión, con tope por hora y con cupo."""
-        if len(texto) > ENTRADA_MAX or uso.agotado(store, modelos.modelo_de_tipo(store, "resumen")):
+        if len(texto) > self.entrada_max or uso.agotado(
+            store, modelos.modelo_de_tipo(store, self.tipo_modelo)
+        ):
             return False
         ahora, recientes = time.time(), 0
-        for d in store.list(COLECCION):
+        for d in store.list(self.coleccion):
             t = d["data"].get("t")
             if t is None:
                 continue
             if ahora - t > GUARDAR_S:
-                store.delete(COLECCION, d["id"], d["version"])
+                store.delete(self.coleccion, d["id"], d["version"])
             elif ahora - t < 3600:
                 recientes += 1
         if recientes >= TOPE_HORA:
             return False
         try:
-            store.set(COLECCION, rid, {"key": key, "t": ahora}, None)
+            store.set(self.coleccion, rid, {"key": key, "t": ahora}, None)
         except VersionConflict:  # otra petición la reservó a la vez
             return False
         return True
@@ -354,18 +365,18 @@ class Editor:
         assert store is not None
         try:
             async with self._a_la_vez:
-                argv = titulos.argv_titulo(self.claude_bin, i18n.t(GUIA))
-                argv[argv.index("--model") + 1] = modelos.modelo_de_tipo(store, "resumen")
+                argv = titulos.argv_titulo(self.claude_bin, i18n.t(self.guia))
+                argv[argv.index("--model") + 1] = modelos.modelo_de_tipo(store, self.tipo_modelo)
                 idioma = {"es": "español", "en": "inglés (English)"}[i18n.idioma()]
                 idioma = i18n.t(idioma)
-                mensaje = i18n.t("Escribe en {0}.\n<pregunta>\n{1}\n</pregunta>").format(
-                    idioma, json.dumps(entrada, ensure_ascii=False)
+                mensaje = i18n.t("Escribe en {0}.").format(idioma) + (
+                    f"\n<{self.marca}>\n{json.dumps(entrada, ensure_ascii=False)}\n</{self.marca}>"
                 )
                 bruto = await titulos.preguntar(argv, mensaje.encode(), scrubbed_env({}), TIMEOUT_S)
-            redaccion = validar(bruto or "", entrada)
-            doc = store.get(COLECCION, rid)
+            redaccion = self.validar(bruto or "", entrada)
+            doc = store.get(self.coleccion, rid)
             if redaccion and doc:
-                store.update(COLECCION, rid, {"redaccion": redaccion}, doc["version"])
+                store.update(self.coleccion, rid, {"redaccion": redaccion}, doc["version"])
             elif not redaccion:
                 log.warning(i18n.t("redacción fallida o no válida: la carta sale como llegó"))
         finally:

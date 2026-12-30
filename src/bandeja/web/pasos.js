@@ -49,6 +49,12 @@
     return cs.some((c) => /;|\|\||(^|[^&])&([^&]|$)|\\\s*$|(^|\s)#/.test(c)) ? "" : cs.join(" &&\n");
   }
 
+  // Todo el proceso como texto, para pegarlo de una vez en otro sitio. Con comandos no: eso es `todo`, para la terminal.
+  function entero(pasos) {
+    if (pasos.some((p) => p.comando) || !pasos.some((p) => p.valor)) return "";
+    return pasos.map((p, i) => [pasos.length > 1 ? `${i + 1}. ${p.texto || ""}`.trim() : p.texto, p.valor].filter(Boolean).join("\n")).join("\n\n");
+  }
+
   // Al portapapeles. Sin HTTPS el navegador no da `navigator.clipboard`: se copia desde un campo oculto.
   async function copiar(texto) {
     try { await navigator.clipboard.writeText(texto); return true; } catch (_) { /* sin permiso o sin HTTPS */ }
@@ -76,11 +82,12 @@
   const iconoCopiar = () => icono(14, /*id*/"M6 6h7.5v7.5H6zM3.5 10H2.5V2.5H10v1");
 
   // Las direcciones de un texto, como enlaces que se abren en otra pestaña (las reconoce enlaces.js); lo demás, texto.
+  // El enlace enseña la dirección tal como está escrita: seleccionar y copiar la tarjeta tiene que dar el mismo texto.
   function enlazar(texto) {
     const t = String(texto == null ? "" : texto), frag = document.createDocumentFragment();
     for (const c of root.SBL ? root.SBL.partir(t, {}) : [{ tipo: "txt", t }]) {
       if (c.tipo !== "url" && c.tipo !== "web") { frag.append(c.t); continue; }
-      const a = nodo("a", "enlace-web", c.t.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, ""));
+      const a = nodo("a", "enlace-web", c.t);
       a.href = c.url; a.title = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
       frag.append(a);
     }
@@ -94,13 +101,14 @@
     if (root.ResizeObserver) new ResizeObserver(mira).observe(lista);
   }
 
+  // `texto`: lo que se copia, o una función que lo da al tocar (un campo que se puede editar).
   function boton(clase, etiqueta, nombre, texto) {
     const b = nodo("button", clase); b.type = "button"; b.setAttribute("aria-label", nombre);
     const t = nodo("span", "", etiqueta); t.setAttribute("aria-live", "polite");
     b.append(iconoCopiar(), t);
     let reloj = 0;
     b.addEventListener("click", async () => {
-      const ok = await copiar(texto);
+      const ok = await copiar(typeof texto === "function" ? texto() : texto);
       t.textContent = ok ? "Copiado" : "Cópialo a mano";
       b.classList.toggle("ok", ok); b.classList.toggle("no", !ok);
       clearTimeout(reloj);
@@ -120,7 +128,7 @@
       if (p.texto) { const t = nodo("p"); t.append(enlazar(p.texto)); dentro.append(t); }
       const pega = p.comando || p.valor; // `valor`: lo que se pega en un campo, no en la terminal
       if (pega) {
-        const bloque = nodo("div", "pasos-pc-cmd");
+        const bloque = nodo("div", /\n/.test(pega.trim()) ? "pasos-pc-cmd varias" : "pasos-pc-cmd"); // un encargo de varias líneas no cabe en una
         const code = nodo("code"); code.append(p.valor && !p.comando ? enlazar(pega) : pega); code.translate = false;
         bloque.append(code, boton("pasos-pc-b", "Copiar", `Copiar: ${pega}`, pega));
         dentro.append(bloque);
@@ -131,11 +139,13 @@
     caja.append(lista);
     avisaSiSigue(lista);
     const juntos = todo(pasos);
+    const proceso = juntos ? "" : entero(pasos);
     if (juntos) caja.append(boton("pasos-pc-todo", "Copiar todo", "Copiar todos los comandos", juntos));
+    else if (proceso && pasos.length > 1) caja.append(boton("pasos-pc-todo", "Copiar todo", "Copiar todos los pasos", proceso));
     return caja;
   }
 
-  const API = { partir, todo, dom, enlazar, iconoPc };
+  const API = { partir, todo, entero, dom, enlazar, iconoPc, copiar: (nombre, texto) => boton("pasos-pc-b", "Copiar", nombre, texto) };
   root.SBPASOS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

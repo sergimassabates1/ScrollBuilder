@@ -84,17 +84,17 @@ def test_primer_uso(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int)
     assert ancho < 1001 or "Pregunta algo" in res["buscando"]
     assert res["pasos"] == ["1", "2", "3", "4", "5", "6"] and res["trasSaltar"] == 5
     assert res["github"].startswith("1 de 5")  # solo el requisito que toca
-    assert sorted(res["candidatos"]) == ["Añadir blog", "Añadir mi-tienda"]
+    assert sorted(res["candidatos"]) == ["Elegir Blog", "Elegir Mi tienda"]
     assert "no existe" in res["error"]
-    assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["mi-tienda"]
+    assert res["cuerpo"]["scope"] == "mi-tienda" and res["elegido"] == ["Mi tienda"]
     # El recién añadido, el primero.
-    assert res["enNueva"] == ["notas", "mi-tienda"] and res["elegidoTras"] == ["notas"]
+    assert res["enNueva"] == ["notas", "Mi tienda"] and res["elegidoTras"] == ["notas"]
     assert res["borrador"] == "no me borres"
     assert res["guia"] == 0  # con conversaciones y proyectos, ya no sale
     assert res["acceso"] is True
     assert "No queda nada" in res["mazo"]
     assert res["errores"] == []
-    assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["mi-tienda", "notas"]
+    assert sorted(s.name for s in cargar_config(ruta).scopes.values()) == ["Mi tienda", "notas"]
 
 
 @pytest.mark.parametrize("barra", ["clasica", "sencilla"])

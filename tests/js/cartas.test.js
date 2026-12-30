@@ -556,5 +556,5 @@ test("cuentan como decisión las imágenes por juzgar, no los avisos para leer",
   const informativo = { tipo: "demostracion", fuente: "chat", pasos: [{ informativo: true }] };
   const aviso = { tipo: "demostracion", fuente: "aviso", pasos: [] };
   const imagen = { tipo: "demostracion", fuente: "visual", pasos: [] };
-  assert.equal(C.decisiones([informativo, aviso, imagen, { tipo: "pregunta", pasos: [{}] }]), 2);
+  assert.equal(C.decisiones([informativo, aviso, imagen, { tipo: "pregunta", pasos: [{}] }, { tipo: "al-renovar" }, { tipo: "cumplido" }]), 2);
 });

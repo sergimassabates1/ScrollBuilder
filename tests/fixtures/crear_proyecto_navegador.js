@@ -32,9 +32,13 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   out.enFeed = await post.evaluate((x) => {
     const t = x.querySelector(".cj-post-texto"), si = x.querySelector('[data-resp="si"]');
     const cabe = (n) => n.scrollHeight <= n.clientHeight + 1;
-    return { entero: cabe(t) && cabe(x) && t.clientHeight > 1000, siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
+    return { entero: getComputedStyle(t).webkitLineClamp === "none" && cabe(x) && t.getBoundingClientRect().height > 1000, siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
   });
+  // La app apunta la respuesta cuando el PC contesta: si la conversación ya está abierta, la tarjeta sale contestada.
+  const contestado = p.waitForResponse((r) => r.url().endsWith("/api/sesiones/s-confirma/mensajes") && r.request().method() === "POST");
   await post.locator('[data-resp="no"]').click();
+  await (await contestado).finished();
+  await p.waitForTimeout(500);
   out.feed = await enviado(1);
 
   const abrir = async (sid) => { await p.evaluate((s) => window.BandejaExt.abrirSesion(s), sid); await p.waitForSelector(`.turno[data-run="r-${sid}"]`); };

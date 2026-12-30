@@ -64,7 +64,7 @@ def test_se_contesta_desde_la_ficha(tmp_path: Path, idioma: str) -> None:
         )
     assert res["errores"] == []
     for r in res["casos"]:
-        assert r["recomendada"] == 1 and r["cerrar"] == {"es": "Cerrar", "en": "Close"}[idioma]
+        assert r["recomendada"] == 1 and r["cerrar"] == {"es": "Volver", "en": "Back"}[idioma]
         assert r["opciones"] == 4 and r["marcada"] and r["desborda"] is False, r
         assert r.get("escrito", "Both, cards first") == "Both, cards first"
     respuestas = {}

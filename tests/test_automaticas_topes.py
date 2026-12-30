@@ -163,6 +163,19 @@ def test_con_el_lane_reescrito_tambien_se_devuelve(m: Mundo) -> None:
     assert automaticas._foto(m.store, m.ahora).cuenta_trabajo("T-1").intentos == 1
 
 
+def test_con_su_cambio_ya_en_main_espera_la_revision_y_no_vuelve_a_la_cola(m: Mundo) -> None:
+    """Si falla, se rehace desde cero un trabajo que ya está publicado y solo falta revisar."""
+    m.tarea("T-1")
+    m.encender("web")
+    m.pasada()
+    git = {"fase": "integrado", "directos": [{"repo": "ana/web", "sha": "a" * 40, "at": VIEJA}]}
+    m.cambiar("T-1", lane={"by": "web", "note": "a medias", "beatAt": _iso(m.ahora)}, git=git)
+    m.acabar()
+    m.semana = 0.99  # sin gasto, para verla devuelta
+    m.pasada(60)
+    assert m.datos("T-1")["status"] == "running"
+
+
 def test_la_tarea_del_usuario_que_marco_en_marcha_no_se_toca(m: Mundo) -> None:
     _al_tope_de_trabajo(m)
     _responder(m, "T-1", option=1)

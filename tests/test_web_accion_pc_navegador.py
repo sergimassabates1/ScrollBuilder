@@ -21,6 +21,12 @@ COMANDOS = [
 ]
 
 
+# La misma hora para todas: el Feed pone lo más nuevo arriba y el montón lo más viejo, y a igualdad
+# los dos van por clave (s1, s2…). Con la hora de cada una, cambiar de segundo entre dos las reordenaba.
+AT = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+PEGA = "git clone https://www.example.com/una/ruta/larga/"
+
+
 def _accion(
     store: Store, sid: str, accion: str, pasos: Any, visual: dict[str, str] | None = None
 ) -> None:
@@ -39,8 +45,7 @@ def _accion(
     store.set("runs", f"r-{sid}", {"session": sid, "status": "done", "steps": [paso]}, None)
     doc = store.get("sessions", sid)
     assert doc is not None
-    at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-    pend = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": at}
+    pend = {"run": f"r-{sid}", "tool": f"t-{sid}", "at": AT}
     store.update("sessions", sid, {"preguntaPendiente": pend}, doc["version"])
 
 
@@ -57,7 +62,7 @@ def res(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         {"texto": f"Paso {i}, con su explicación " + "larga " * 15, "comando": COMANDOS[1]}
         for i in range(6)
     ]
-    largo += [{"valor": "https://demo.example.com/una/ruta/larga"}]
+    largo += [{"valor": PEGA}]
     titulo = (
         "Renueva el token de GitHub y vuelve a activar el servicio que cuenta las visitas al repo"
     )
@@ -102,12 +107,17 @@ def test_con_el_movil_tumbado_la_lista_conserva_su_tope(res: dict[str, Any]) -> 
 def test_las_direcciones_son_enlaces(res: dict[str, Any]) -> None:
     assert res["enlaces"] == [
         [
-            "github.com/settings/tokens?type=beta",
+            "https://github.com/settings/tokens?type=beta",
             "https://github.com/settings/tokens?type=beta",
             "_blank",
         ],
-        ["demo.example.com/una/ruta/larga", "https://demo.example.com/una/ruta/larga", "_blank"],
+        [PEGA.removeprefix("git clone "), "https://www.example.com/una/ruta/larga/", "_blank"],
     ]
+
+
+def test_seleccionar_la_tarjeta_copia_lo_escrito(res: dict[str, Any]) -> None:
+    primero = "Abre https://github.com/settings/tokens?type=beta y crea uno nuevo"
+    assert res["seleccion"] == [primero, PEGA]
 
 
 def test_nada_se_corta_y_hecho_contesta(res: dict[str, Any]) -> None:

@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_repo_publico.py\"",
+            "timeout": 45,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
