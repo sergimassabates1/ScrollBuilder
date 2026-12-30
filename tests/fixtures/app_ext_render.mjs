@@ -74,7 +74,7 @@ const ctx = {
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   navigator: {}, history: { state: null, pushState() {}, replaceState() {} }, URL, Node: class {}, Event: class {},
   requestAnimationFrame: (f) => f(), IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, Blob: class {},
-  FormData: class {}, EventSource: class {},
+  FormData: class {}, EventSource: class {}, AbortController,
   fetch: async (ruta) => {
     falso.peticiones.push(ruta);
     const cuerpo = ruta === "/api/yo" ? esc.yo : ruta === "/api/scopes" || ruta === "/api/sesiones" ? []

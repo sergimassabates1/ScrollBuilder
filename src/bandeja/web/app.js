@@ -466,9 +466,10 @@
     S.cache = CA.crear({ almacen });
     const alTerminar = () => { copiaReal.pendientes = Math.max(0, copiaReal.pendientes - 1); aviso(""); };
     lector = CA.lector({
-      cache: S.cache, pedir: (ruta) => apiPlano(ruta),
+      cache: S.cache, pedir: (ruta) => apiPlano(ruta, { limiteMs: limiteLectura(ruta) }),
       alReal: (ruta, real) => { lector.dejar(ruta, real); alTerminar(); if (S.listo) ponerAlDia(ruta); else S.alDia.add(ruta); },
-      alFallo: () => alTerminar(), // sin conexión: el aviso del corte dice el resto
+      // Sin conexión, el aviso del corte dice el resto. La cortada por tardar se pide otra vez: la copia ya está pintada.
+      alFallo: (ruta, e) => { alTerminar(); if (e.limitado) ponerAlDia(ruta); },
     });
     // La petición sale ya, a la vez que /api/yo, si esta página ya tuvo sesión (sin ella serían cuatro 401 de más).
     if (conSesion()) for (const ruta of CA.RUTAS) lector.precargar(ruta);
@@ -482,6 +483,9 @@
     });
     return lector.copiasListas;
   }
+  // La primera lista de proyectos no puede quedarse sin contestar: de ella cuelgan el Feed y el arranque. Al cortarla se
+  // sigue sin ella (ver `reintentarScopes`), y los reintentos esperan más, para que un PC lento acabe dándola.
+  const limiteLectura = (ruta) => ruta !== "/api/scopes" || S.scopesCargados ? undefined : S.scopesFallo ? 30000 : 6000;
   // La real llegó tras pintar con la copia: se pone al día lo que se pintó (sin pedirla otra vez: `dejar` la guarda).
   function ponerAlDia(ruta) {
     if (ruta === "/api/datos") { if (window.SBT && window.SBT.recargar) window.SBT.recargar(true); }

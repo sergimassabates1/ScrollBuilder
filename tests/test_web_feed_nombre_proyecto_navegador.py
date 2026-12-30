@@ -36,3 +36,9 @@ def test_la_carta_nombra_el_proyecto_en_la_primera_carga(tmp_path: Path) -> None
     assert res["errores"] == []
     assert res["tarde"] == [["Otro"]] * 6
     assert res["falla"][-1] == "Otro"
+    # incluye entrar; sin límite en la lectura no salía ninguna carta (35 s medidos)
+    assert res["colgadaUnaMs"] < 10_000
+    assert res["colgadaSiempreMs"] < 10_000
+    assert res["conCopia"] == 2
+    assert res["contestada"] == 200
+    assert store.get("tasks", "PRJ-1")["data"]["status"] != "blocked-question"

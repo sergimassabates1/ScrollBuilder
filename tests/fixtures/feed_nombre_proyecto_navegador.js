@@ -2,6 +2,7 @@
 // node feed_nombre_proyecto_navegador.js <playwright> <url> <carpeta de capturas>. Última línea: JSON. Datos ficticios.
 const [, , PW, URL, OUT] = process.argv;
 const { chromium } = require(PW);
+const { quitar } = require("./rutas.js");
 
 (async () => {
   const b = await chromium.launch();
@@ -13,6 +14,7 @@ const { chromium } = require(PW);
     p.on("pageerror", (e) => res.errores.push(e.message));
     // todo nombre que llegue a enseñar la carta, aunque sea un instante
     await p.addInitScript(() => {
+      window.__sbDeshacerMs = 500;
       window.__nombres = new Set();
       new MutationObserver(() => {
         for (const post of document.querySelectorAll(".cj-post")) {
@@ -43,9 +45,38 @@ const { chromium } = require(PW);
   // la primera lista falla: la carta sale igual (se puede contestar) y luego toma el nombre
   let veces = 0;
   const { ctx, p } = await abrir((r) => (veces++ ? r.continue() : r.fulfill({ status: 500, body: "" })));
-  await p.locator(".cj-post header", { hasText: "Otro" }).first().waitFor();
+  await p.locator(".cj-post header", { hasText: /Otro/ }).first().waitFor();
   res.falla = await nombres(p);
   await ctx.close();
+  // la lista ni falla ni contesta (una vez): la carta sale y, al reintentar, toma el nombre
+  const colgar = () => {};
+  const conCarta = async (ruta) => {
+    const t0 = Date.now();
+    const x = await abrir(ruta);
+    await x.p.locator(".cj-post").first().waitFor();
+    return { ...x, ms: Date.now() - t0 };
+  };
+  let n = 0;
+  const una = await conCarta((r) => (n++ ? r.continue() : colgar()));
+  await una.p.locator(".cj-post header", { hasText: /Otro/ }).first().waitFor();
+  res.colgadaUnaMs = una.ms;
+  // con la copia del móvil ya pintada, una relectura colgada se corta y se repite
+  let pedidas = 0;
+  await quitar(una.p, /\/api\/scopes/);
+  await una.p.route(/\/api\/scopes/, (r) => (pedidas++ ? r.continue() : colgar()));
+  const repetida = una.p.waitForResponse(/\/api\/scopes/);
+  await una.p.reload();
+  await repetida;
+  res.conCopia = pedidas;
+  await una.ctx.close();
+  // nunca contesta: la carta sale igual y se puede contestar
+  const siempre = await conCarta(colgar);
+  res.colgadaSiempreMs = siempre.ms;
+  await siempre.p.screenshot({ path: `${OUT}/feed-proyectos-colgada-390.png` });
+  const enviada = siempre.p.waitForResponse((r) => r.request().method() === "POST" && !/login/.test(r.url()) && r.ok());
+  await siempre.p.locator('.cj-post [data-resp][data-n="1"]').click();
+  res.contestada = (await enviada).status();
+  await siempre.ctx.close();
   await b.close();
   console.log(JSON.stringify(res));
 })();
