@@ -148,7 +148,9 @@ reminders are not handed over.
   on top of it, unless you give it back or there is a delivery to review. If you stop your message,
   it stays paused until you give it back. Your own work does not use up attempts. Answering what it
   asked you with a button does not count: that is carrying on.
-- An automatic task cannot give tasks to Claude: what it creates stays for you. It only changes status and
+- Claude does the tasks an automatic task creates without asking you, within your weekly limit, except the
+  ones that need your hands or your decision, which appear in the Feed. It cannot give Claude a task that
+  already existed or, with “Only priority work”, create another priority one. It only changes status and
   project on its own task and on the ones it created; on the rest it reads and takes notes, without removing
   what makes them wait (“Someday”, other tasks, their start date, the question for you or the tasks of a plan), nor starting again what you stopped.
 - `bandeja tablero` knows that the order comes from an automatic task through the `BANDEJA_SESSION` variable

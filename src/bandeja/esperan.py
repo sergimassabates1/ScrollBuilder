@@ -20,7 +20,7 @@ import asyncio
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
@@ -33,7 +33,7 @@ from bandeja.esperan_ayuda import COLECCION as AYUDAS
 from bandeja.esperan_ayuda import Ayudante
 from bandeja.extensiones import Nucleo
 from bandeja.linea import iso
-from bandeja.store import DELETE, Store
+from bandeja.store import DELETE, Store, VersionConflict
 from bandeja.tareas import es_recordatorio, espera_al_usuario
 
 if TYPE_CHECKING:
@@ -205,6 +205,36 @@ def _suya(store: Store, cfg: Config, tid: str) -> dict[str, Any]:
     return doc["data"]
 
 
+def pasar_a_claude(store: Store, cfg: Config, tid: str, ahora: datetime) -> bool:
+    """Le deja a Claude una tarea que apuntó él a nombre de la persona y que puede hacer él: no
+    tiene por qué verla. Solo la que nadie ha tocado: ni la persona, ni una conversación. Así, la
+    que Claude ya intentó o la que ella se quedó no vuelve sola."""
+    doc = store.get("tasks", tid)
+    if doc is None:
+        return False
+    t = doc["data"]
+    ultima = t.get("lastAction")
+    if (
+        str(t.get("source") or "").split(":", 1)[0] != "ia"
+        or (isinstance(ultima, dict) and ultima.get("by") == "yo")
+        or t.get("qlog")
+        or t.get("lane")
+        or t.get("scope") not in automaticas.leer(store).proyectos
+        or not automaticas.puede_darse(store, cfg, t)
+        or any(s["data"].get("task") == tid for s in store.list("sessions"))
+    ):
+        return False
+    at, owner = iso(ahora), cfg.owner_de(str(t["scope"]))
+    accion = {"at": at, "by": owner, "summary": i18n.t("La hace Claude: no hace falta la persona")}
+    try:
+        store.update(
+            "tasks", tid, {"owner": owner, "updatedAt": at, "lastAction": accion}, doc["version"]
+        )
+    except VersionConflict:  # alguien la ha tocado a la vez: manda lo suyo
+        return False
+    return True
+
+
 async def responder(
     store: Store, cfg: Config, runner: Any, tid: str, texto: str, if_version: int, ahora: datetime
 ) -> str | None:
@@ -354,6 +384,8 @@ def enganchar(fabrica: Callable[[Config], Extension]) -> Callable[[Config], Exte
         async def al_arrancar(n: Nucleo) -> None:
             if e.al_arrancar and (r := e.al_arrancar(n)) is not None:
                 await r
+            ahora = n.ahora or (lambda: datetime.now(UTC))
+            ayudante.pasar = lambda tid: pasar_a_claude(n.store, cfg, tid, ahora())
             await ayudante.al_arrancar(n)
 
         async def al_parar(n: Nucleo) -> None:

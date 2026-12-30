@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -225,6 +226,8 @@ class Ayudante(Editor):
     marca = "tarea"
     tipo_modelo = "conversacion"
     entrada_max = 24_000
+    # Qué hacer con una tarea cuando se ve que la puede hacer Claude (`esperan.pasar_a_claude`)
+    pasar: Callable[[str], object] | None = None
 
     def validar(self, bruto: str, entrada: dict[str, Any]) -> dict[str, Any] | None:
         return validar(bruto, entrada)
@@ -232,6 +235,13 @@ class Ayudante(Editor):
     async def al_parar(self, n: Nucleo) -> None:
         await super().al_parar(n)
         self.store = None
+
+    async def _redactar(self, rid: str, entrada: dict[str, Any]) -> None:
+        await super()._redactar(rid, entrada)
+        doc = self.store.get(self.coleccion, rid) if self.store else None
+        ayuda = doc["data"].get("redaccion") if doc else None
+        if doc and ayuda and ayuda["quien"] == "claude" and self.pasar:
+            self.pasar(doc["data"]["key"])
 
     def de(
         self, tid: str, t: dict[str, Any], frena: list[str]
@@ -249,8 +259,10 @@ class Ayudante(Editor):
             viva = pedida is not None and time.monotonic() - pedida < PLAZO_S
             lista: dict[str, Any] | None = doc["data"].get("redaccion")
             return (False, lista) if lista else (viva, None)
-        if self._loop is None or len(self._vivas) >= EN_VUELO:
+        if self._loop is None:
             return False, None
+        if len(self._vivas) >= EN_VUELO:
+            return True, None  # espera su turno: sin preparar, saldría en crudo y por delante
         entrada = {**propio, "desbloquea": frena, "relacionadas": _relacionadas(store, t)}
         if not self._reservar(store, rid, tid, json.dumps(entrada, ensure_ascii=False)):
             return False, None
