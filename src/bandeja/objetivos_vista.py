@@ -9,6 +9,7 @@ El orden lo calcula el servidor (`objetivos_arbol`): la vista no recalcula prior
   persona acepta (pasa a `activo`) o descarta (pasa a `abandonado`) un objetivo propuesto.
 - `como_van` (`GET /api/proyectos-estado`): cada proyecto con su objetivo en grande, sus pasos y
   si avanza o está parado, para la vista «Proyectos», «Tus proyectos» y la barra (`hayParados`).
+  En `paran`, las preguntas de un proyecto parado: el Feed las pone las primeras y lo dice.
   Con algo en marcha, «avanza». Sin nada en marcha, «parado» si algo espera una respuesta, o si han
   pasado más de 7 días desde lo último terminado de su objetivo y desde que se puso activo (lo
   que sea más reciente). Sin objetivo, o sin saber desde cuándo y sin nada hecho, no hay estado.
@@ -392,6 +393,10 @@ def como_van(
                 "objetivo": objetivo,
                 "esperan": le_esperan[:LISTA_MAX],
                 "esperanN": len(le_esperan),
+                # Las cartas que lo tienen parado: el Feed las pone las primeras.
+                "paran": [e["clave"] for e in le_esperan if not e["tarde"]]
+                if como == "parado"
+                else [],
                 "hecho": [
                     {"id": t["id"], "titulo": str(t.get("title") or t["id"])}
                     for c, t in hechas[:LISTA_MAX]

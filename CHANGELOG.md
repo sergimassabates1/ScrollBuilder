@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Imágenes por juzgar, sin repetidas.** Las variantes viejas de una conversación ya no tapan las imágenes de otra, la misma imagen no sale en dos publicaciones y un boceto desaparece cuando ya tienes la captura, aunque venga dentro de una pregunta. La tarjeta de un comando para tu equipo dice entero lo que va a hacer («Esto borra tus datos locales») y no da sin contexto el de volver atrás.
+- **Lo que tiene parado un proyecto, lo primero.** En el Feed, las preguntas de un proyecto «Parado» salen arriba y lo dicen: «El proyecto espera tu respuesta para seguir».
 - **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.
 - **El logo de cada proyecto es el mismo en todas partes.** Si nació con logo propio, el Feed ahora lo enseña; antes salía su inicial, y el logo solo en «Proyectos».
