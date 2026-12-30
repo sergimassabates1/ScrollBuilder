@@ -215,7 +215,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-r{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border-radius:var(--radio-control);border:1px solid var(--line);background:var(--panel);font-size:var(--letra-2);font-weight:500;line-height:1.2;display:flex;align-items:center;justify-content:center;gap:2px 6px;flex-wrap:wrap}
 @media (hover:hover){.cj-r:hover{background:var(--hover)}}
 .cj-r.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-@media (hover:hover){.cj-r.pri:hover{filter:brightness(1.07);background:var(--accent)}}
+@media (hover:hover){.cj-r.pri:hover{background:color-mix(in srgb,var(--accent) 88%,var(--text))}}
 .cj-r:disabled{opacity:.5}
 .cj-r small{flex-basis:100%;text-align:center;font-weight:400;font-size:var(--letra-1);opacity:.8}
 .cj-resp:not(.t-pregunta) .cj-r{flex:1 1 auto}
