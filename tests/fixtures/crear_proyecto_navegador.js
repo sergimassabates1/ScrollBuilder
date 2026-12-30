@@ -32,7 +32,7 @@ const [base, carpeta] = [process.argv[3], process.argv[4]];
   out.enFeed = await post.evaluate((x) => {
     const t = x.querySelector(".cj-post-texto"), si = x.querySelector('[data-resp="si"]');
     const cabe = (n) => n.scrollHeight <= n.clientHeight + 1;
-    return { entero: cabe(t) && cabe(x) && t.clientHeight > 1000, siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
+    return { entero: getComputedStyle(t).webkitLineClamp === "none" && cabe(x) && t.getBoundingClientRect().height > 1000, siDebajo: si.getBoundingClientRect().top >= t.getBoundingClientRect().bottom };
   });
   await post.locator('[data-resp="no"]').click();
   out.feed = await enviado(1);
