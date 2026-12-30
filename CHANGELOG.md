@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Al Feed ya no te llegan tareas que puede hacer Claude.** Lo que descubre mientras trabaja solo (código, diseño, revisiones) lo hace él, dentro de tu límite semanal; antes te salía con «Que lo haga Claude» y se quedaba parado hasta que lo pulsaras. A ti te llega lo que necesita tus manos o tu decisión. Las que se están preparando esperan su turno en vez de salir a medias.
 - **Los textos de varias líneas para copiar ya no se montan unos sobre otros.** En las tareas que te esperan, un encargo largo se lee dentro de su recuadro, que crece hasta seis líneas y se desliza.
 - **Lo mismo ya no se pregunta dos veces en el Feed.** Un trabajo terminado sale en una sola publicación: su imagen ya no aparece además suelta, y si ya la habías valorado no vuelve como «Resultado». Si algo se vuelve a enseñar con el mismo título en su conversación, sube arriba y la versión de antes se quita.
 - **Lo que te espera llega de una en una y ya preparado.** Cada tarea tuya es su propia publicación, cinco a la vez como mucho; al resolver una entra la siguiente. Claude la lee antes: si hay que escribir a alguien, el correo está redactado (con su destinatario, si la tarea lo dice) y lo envías desde ahí; si hay que decidir, tienes las opciones; si hay que hacer algo, los pasos, con un icono para copiar cada dato. Si puede hacerla Claude, lo dice. En todas puedes comentar, dejarla para mañana o decir que no la harás. Gasta un poco de tu suscripción: una lectura corta por tarea.
