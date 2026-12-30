@@ -32,14 +32,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const abierta = () => p.locator(".mic-hoja").isVisible();
   const hoja = () => p.evaluate(() => {
     const caja = (s) => document.querySelector(s).getBoundingClientRect();
-    const h = caja(".mic-hoja"), x = caja(".mic-hoja .mic-x"), t = caja(".mic-hoja textarea");
-    const reloj = document.querySelector(".mic-hoja .voz-reloj");
-    const r = reloj && reloj.getClientRects().length ? reloj.getBoundingClientRect() : null;
+    const h = caja(".mic-hoja"), x = caja(".mic-hoja .mic-x"), c = caja(".mic-hoja .mic-proys"), m = caja(".mic-hoja .mic-mandos");
     return {
       dentro: h.top >= 0 && h.bottom <= innerHeight + 0.5 && x.top >= 0 && x.bottom <= innerHeight,
       chips: Math.min(...[...document.querySelectorAll(".mic-hoja .chip")].map((c) => c.getBoundingClientRect().height)),
-      equis: [...document.querySelectorAll(".mic-hoja button")].filter((n) => n.getClientRects().length && n.textContent.trim() === "×").length,
-      tapado: !!r && r.top < t.bottom - 0.5 && r.bottom > t.top + 0.5 && r.left < t.right && r.right > t.left,
+      equis: [...document.querySelectorAll(".mic-hoja .mic-cancelar")].filter((n) => n.getClientRects().length).length,
+      tapado: m.top < c.bottom - 0.5,
     };
   });
 
@@ -54,18 +52,18 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
   if (modo === "con") {
     const salidas = {
-      cerrar: async () => { await p.click(".mic-hoja .mic-x"); await p.click('.bbar [data-view="proyectos"]'); },
-      escape: async () => { await p.keyboard.press("Escape"); await p.click('.bbar [data-view="proyectos"]'); },
-      directo: () => p.click('.bbar [data-view="proyectos"]'),
+      cerrar: async () => { await p.click(".mic-hoja .mic-x"); await p.click('.bbar [data-view="directo"]'); },
+      escape: async () => { await p.keyboard.press("Escape"); await p.click('.bbar [data-view="directo"]'); },
+      directo: () => p.click('.bbar [data-view="directo"]'),
     };
     out.salidas = {};
     for (const [nombre, salir] of Object.entries(salidas)) {
       await p.click(".bb-mic");
-      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+      await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" });
       await dormir(1200);
       if (nombre === "cerrar") { out.hoja = await hoja(); await foto("hoja"); }
       await salir();
-      out.salidas[nombre] = await vista(".pr");
+      out.salidas[nombre] = await vista('.bbar [data-view="directo"].on');
       await irAFeed();
       await dormir(300);
     }
@@ -88,7 +86,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     out.hoja = await hoja();
     await foto("hoja");
     await p.click(".mic-hoja .mic-x");
-    await p.click('.bbar [data-view="proyectos"]');
+    await p.click('.bbar [data-act="mas"]');
+    await p.click('#mas-host .mas-fila[data-view="proyectos"]');
     out.navega = await vista(".pr");
     // Con un proyecto abierto en «Proyectos», se le pide a él.
     await p.locator(".pr-nombre", { hasText: "Taller Ruiz" }).click();
@@ -108,7 +107,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.fill(".mic-hoja textarea", "Sin voz también se envía");
     await p.locator(".mic-hoja textarea").blur();
     await dormir(700);
-    await p.click(".bb-mic");
+    await p.click(".mic-hoja .mic-enviar");
     await dormir(1500);
     out.pregunto = await p.locator(".vz-hoja").count();
 
@@ -129,7 +128,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     out.mas = await p.evaluate(() => {
       const filas = [...document.querySelectorAll("#mas-host .mas-fila .mf-t")].map((n) => n.textContent);
       const sw = document.querySelector("#mas-host .mas-sw");
-      return { filas, antes: sw.previousElementSibling ? sw.previousElementSibling.querySelectorAll(".mas-fila").length : 0, ve: sw.getBoundingClientRect().bottom <= innerHeight };
+      const arriba = [...document.querySelectorAll("#mas-host .mas-fl.prio")].map((n) => n.getBoundingClientRect());
+      return { filas, interruptor: !!sw, arriba: arriba.length, juntas: arriba.length === 2 && arriba[0].top === arriba[1].top, ve: arriba.every((r) => r.bottom <= innerHeight && r.height >= 44) };
     });
     await foto("mas");
   }

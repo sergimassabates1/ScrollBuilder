@@ -302,7 +302,7 @@
     // «Que decida el equipo» solo en la pregunta con contexto para decidir; la antigua se pinta como hoy. Lo que se hace a mano en el PC no lo decide nadie.
     const ops = h("div", { class: `pq-ops${conImagen ? " con-carr" : ""}` }, ...opciones.map((o) => o.label), ...(post ? [] : [otraLabel]), ...(ctx.el && !pc ? [tuLabel] : []));
     const carr = conImagen && window.SBC ? carruselOpciones(q, opciones, ops) : null;
-    const enunciado = [h("p", { class: "pq-t" }, nbsp(pc ? pc.accion : q.question)), pc ? window.SBPASOS.dom(pc.pasos) : null];
+    const enunciado = [h("p", { class: "pq-t" }, nbsp(pc ? pc.accion : q.question)), window.SBPASOS ? window.SBPASOS.dom(pc ? pc.pasos : q.pasos || []) : null];
     const cab = h("div", { class: "pq-cab" }, h("span", { class: "pill pq-h" }, q.header), multi ? h("span", { class: "pq-multi" }, /*tr*/"varias opciones") : null, q.informativo ? h("span", { class: "pq-multi" }, /*tr*/"informativo") : null);
     // Con contexto, lo de decidir (adjunto, opciones, notas) va aparte: en PC es la columna derecha.
     const der = ctx.el ? h("div", { class: "pq-der" }, ctx.adjunto ? ctx.adjunto.grande : null, carr ? carr.el : null, ops, otra, cajaAdj, nota) : null;

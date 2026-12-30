@@ -67,6 +67,7 @@
     const r = await api("/logout", { metodo: "POST" });
     await olvidarPendiente(quedan);
     window.dispatchEvent(new Event("sb-olvidar")); // y lo escrito que otros guarden en el dispositivo
+    try { localStorage.removeItem("sb-micro"); } catch (_) { /* lo pedido por voz, con su texto, no se queda en el móvil */ }
     location.assign(r.salirDe || "/");
   });
   const ajustar = (valor) => hacer(async () => { S.d = { ...S.d, ...(await api("/api/cuenta", { metodo: "PATCH", cuerpo: { pedirPassword: valor } })) }; });

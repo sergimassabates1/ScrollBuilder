@@ -50,6 +50,7 @@ def test_vincular_y_entrar_desde_un_movil_nuevo(tmp_path: Path) -> None:
         "movilDentro": True,
         "sinTeclear": True,
         "salidaCompleta": True,
+        "pedidoBorrado": True,
         "otraFuera": True,
         "desborda": False,
         "errores": [],

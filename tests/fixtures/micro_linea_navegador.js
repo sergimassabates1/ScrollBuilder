@@ -30,7 +30,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.fill(".mic-hoja textarea", texto);
     await p.locator(".mic-hoja textarea").blur();
     await dormir(700);
-    await p.click(".bb-mic");
+    await p.click(".mic-hoja .mic-enviar");
   };
   const dice = (re) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector(".mic-dice").textContent), re);
   // Lo que pisa la línea: cada botón o cuadro que se le mete debajo, y el contenido si llega hasta ella.
@@ -50,6 +50,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   acabado = true;
   await dice("Hecho");
   await p.click(".mic-hoja .mic-x");
+  await p.click('.bbar [data-view="directo"]'); // en el Feed lo dice la lista «Lo que has pedido»
   await dormir(500);
   out.feed = await pisa();
   await p.screenshot({ path: `${carpeta}/linea-feed-${tam}.png` });
@@ -70,13 +71,15 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // Sin conexión queda guardado; cuando sale, la línea deja de decirlo.
   await p.evaluate(() => window.SBT.setView("cartas"));
   const cortar = (ruta) => (ruta.request().method() === "POST" ? ruta.abort() : ruta.continue());
-  await p.route("**/api/sesiones/*/mensajes", cortar);
+  await p.route("**/api/sesiones", cortar);
   await escribir("Y avisa a las familias");
   await dice("Guardado");
   out.guardado = await p.locator(".mic-dice").textContent();
-  await quitar(p, "**/api/sesiones/*/mensajes", cortar);
+  await quitar(p, "**/api/sesiones", cortar);
   await dice("Enviado|Hecho|en ello");
   out.despues = await p.locator(".mic-dice").textContent();
+  await p.evaluate(() => window.SBT.setView("directo"));
+  await dormir(500);
   out.conversacion = await p.locator(".mic-linea .btn").isVisible();
   await b.close();
   console.log(JSON.stringify(out));

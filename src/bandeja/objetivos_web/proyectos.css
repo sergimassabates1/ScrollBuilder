@@ -6,6 +6,7 @@
 @media (max-width:760px){.pr-cab.lista{display:none}}
 .pr-volver{width:44px;height:44px;margin-left:calc(-1 * var(--e2));padding:0;border:0;background:none;font-size:var(--letra-5);color:var(--text)}
 .pr-bloque{display:flex;align-items:center;gap:var(--e3);margin-bottom:var(--e2);padding:var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);cursor:pointer}
+.pr-corte{margin:var(--e4) 0 var(--e2);font-size:var(--letra-1);font-weight:600;color:var(--muted)}
 .pr-datos{flex:1;min-width:0}
 .pr-bloque .pr-sello,.pr-ficha .pr-sello{width:var(--e6);height:var(--e6);border-radius:var(--radio-tarjeta);font-size:var(--letra-5)}
 .pr-meta{margin:var(--e1) 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
@@ -55,15 +56,23 @@ img.pr-sello{background:transparent}
   .pr-ancla{display:block;position:sticky;top:0;z-index:9;height:0}
   .pr-lado{position:absolute;top:var(--e4);right:var(--e4);width:288px}
   .pr-lado h2{margin:0 0 var(--e2);font-size:var(--letra-1);font-weight:600;color:var(--muted)}
+  .pr-mic{display:flex;align-items:center;gap:var(--e3);box-sizing:border-box;width:100%;height:88px;margin:0 0 var(--e4);padding:0 var(--e3);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);font:inherit;color:var(--text);text-align:left;cursor:pointer}
+  .app:not(.con-mic) .pr-mic{display:none}
+  .pr-mic-ic{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+  .pr-mic-ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .pr-mic .pr-t b{font-size:var(--letra-3);font-weight:600}
+  .mic-abierto .pr-mic{height:var(--mic-h,160px);visibility:hidden}
+  .mic-con-linea:not(.mic-abierto) .pr-mic{margin-bottom:calc(var(--mic-l,56px) + var(--e4) + 8px)}
   .pr-caja{border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);overflow:hidden}
   .pr-linea{display:flex;align-items:center;gap:var(--e2);width:100%;min-height:44px;padding:var(--e2) var(--e3);border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:var(--text);text-align:left}
   .pr-linea:last-child{border-bottom:0}
+  .pr-caja .pr-corte{margin:0;padding:var(--e2) var(--e3) 0;font-weight:500}
   .pr-t{flex:1;min-width:0}
   .pr-t b,.pr-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pr-t b{font-size:var(--letra-2);font-weight:500}
   .pr-t small{font-size:var(--letra-1);color:var(--muted)}
 }
-@media (hover:hover){.pr-linea:hover,.pr-fila:hover{background:var(--hover)}.pr-link:hover{text-decoration:underline}}
+@media (hover:hover){.pr-mic:hover,.pr-linea:hover,.pr-fila:hover{background:var(--hover)}.pr-link:hover{text-decoration:underline}}
 
 /* La portada: el objetivo en grande y las puertas. */
 .pr-miga{font-size:var(--letra-1);color:var(--muted)}

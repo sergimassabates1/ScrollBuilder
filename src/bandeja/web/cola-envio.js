@@ -155,8 +155,6 @@
   // y en el orden en que se pidieron, para que en el PC quede lo último que se quiso.
   // `sondear()` (opcional) dice si el PC contesta, con una petición mínima: antes de volver a mandar un envío tras un corte se
   // espera a que sea cierto, para no subir megas de audio cada 15 s con el PC caído. `azar()` da el 0-1 del jitter.
-  // Los de la misma `fila` salen también de uno en uno y en orden, pero sin más: ninguno sustituye ni borra a otro (dos
-  // mensajes a la misma conversación).
   // `salida` (opcional, `salidaDe`): para los items con `seguir`, que no pueden esperar al almacén.
   function crearCola({ almacen, enviar, esperar, alCambiar, alConfirmar, sondear, azar, reenviarSolo, salida }) {
     const jitter = (ms) => Math.round(ms * (1 + 0.3 * (azar || Math.random)()));
@@ -224,8 +222,7 @@
       if (activos.has(it.id)) return activos.get(it.id).hecho;
       const a = { despertar: () => {}, hecho: null };
       activos.set(it.id, a);
-      const orden = it.serie || it.fila;
-      const antes = orden ? series.get(orden) : null;
+      const antes = it.serie ? series.get(it.serie) : null;
       a.hecho = (async () => {
         try {
           if (antes) {
@@ -275,7 +272,7 @@
         } finally { activos.delete(it.id); }
       })();
       a.hecho.catch(() => null); // quien no espere el resultado no deja un rechazo sin atender
-      if (orden) series.set(orden, a.hecho);
+      if (it.serie) series.set(it.serie, a.hecho);
       return a.hecho;
     }
 

@@ -107,3 +107,19 @@ def test_el_esquema_y_la_descripcion_los_anuncian() -> None:
     props = preguntas.ESQUEMA["properties"]["questions"]["items"]["properties"]
     assert "hicimos" in props and "prueba" in props
     assert "`hicimos`" in preguntas.DESCRIPCION and "`prueba`" in preguntas.DESCRIPCION
+
+
+def test_un_proceso_va_en_los_pasos_de_la_tarjeta():
+    """Los pasos y el texto a pegar viajan con la pregunta, con sus saltos de línea."""
+    correo = "ASUNTO: Hola\n\nHello,\nThank you."
+    q = {
+        "question": "¿Envías la consulta?",
+        "header": "Consulta",
+        "options": [{"label": "Sí"}, {"label": "No"}],
+        "pasos": [{"texto": "Abre el formulario"}, {"texto": "Pega", "valor": correo}],
+    }
+    validada = preguntas.validar({"questions": [q]})
+    assert preguntas.para_web(validada)[0]["pasos"][1]["valor"] == correo
+    for malo in ([{}], [{"valor": "a\u202eb"}], [{"comando": "ls\nrm x"}], "texto"):
+        with pytest.raises(preguntas.PreguntaInvalida):
+            preguntas.validar({"questions": [{**q, "pasos": malo}]})

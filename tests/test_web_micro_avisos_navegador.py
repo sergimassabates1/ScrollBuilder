@@ -37,15 +37,11 @@ def _caso(tmp: Path, caso: str) -> dict[str, Any]:
     return r
 
 
-def test_sin_red_dos_mensajes_van_a_una_sola_conversacion_en_orden(tmp_path: Path) -> None:
-    """Si se abren dos conversaciones, se cambia el orden o la tira tapa el cuadro."""
+def test_sin_red_dos_mensajes_salen_una_vez_y_nada_tapa_el_panel(tmp_path: Path) -> None:
+    """Si alguno se pierde o se repite al volver la conexión, o la tira tapa el panel."""
     r = _caso(tmp_path, "sin-red")
-    assert r["mensajes"] == [["taller", "primero"], ["taller", "segundo"]] or r["mensajes"] == [
-        ("taller", "primero"),
-        ("taller", "segundo"),
-    ]
-    assert len(r["sesiones"]) == 1 and r["tapados"] == []
-    assert len(r["tira"]) == 2 and r["queda"] == []
+    assert sorted(list(m) for m in r["mensajes"]) == [["taller", "primero"], ["taller", "segundo"]]
+    assert r["tapados"] == [] and len(r["tira"]) == 2 and r["queda"] == []
 
 
 def test_con_una_llamada_en_marcha_la_hoja_queda_entera(tmp_path: Path) -> None:
@@ -109,17 +105,6 @@ def test_en_mas_nada_flota_encima_y_el_punto_se_va_al_contestar(tmp_path: Path) 
     r = _caso(tmp_path, "mas")
     assert r["sobreMas"] == "debajo"
     assert r["puntoAntes"] and r["puntoDespues"] == ""
-
-
-def test_si_la_red_vuelve_a_mitad_la_linea_sigue_a_la_conversacion(tmp_path: Path) -> None:
-    """Si el segundo mensaje deja la línea en «Claude está en ello…» y pregunta por nada."""
-    r = _caso(tmp_path, "red-vuelve")
-    assert len(r["sesiones"]) == 1 and r["sinSesion"] == 0
-    assert (
-        r["linea"] != ["Claude está en ello…"]
-        and len(r["conversacion"]) == 1
-        and r["conversacion"][0].startswith("Conversación")
-    )
 
 
 def test_tras_un_envio_recargar_tampoco_pierde_lo_tecleado(tmp_path: Path) -> None:

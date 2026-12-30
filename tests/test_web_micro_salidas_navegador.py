@@ -15,7 +15,7 @@ from bandeja import voz_parakeet
 
 pytestmark = requiere_playwright
 
-SALIDAS = ["equis", "escape", "vista", "fondo", "giro"]
+SALIDAS = ["mas", "escape", "vista", "fondo", "giro"]
 
 
 class OidoRoto(OidoFalso):
@@ -78,8 +78,8 @@ def test_con_voz_salir_tras_enviar_envia_una_vez_al_elegido(tmp_path: Path, esta
 def test_lo_siguiente_no_se_mezcla_con_lo_que_se_esta_enviando(tmp_path: Path) -> None:
     """Si lo escrito después se va con el envío anterior, o el envío cambia de proyecto."""
     r = _salidas(tmp_path, "reabrir", "voz")
-    f = r["filas"]["equis"]
-    assert _enviados(r, "reabrir-equis") == ["taller"] and _enviados(r, "lo-siguiente") == []
+    f = r["filas"]["escape"]
+    assert _enviados(r, "reabrir-escape") == ["taller"] and _enviados(r, "lo-siguiente") == []
     assert "lo-siguiente" in f["borrador"] and "reabrir" not in f["borrador"]
 
 
@@ -161,7 +161,10 @@ def test_un_rechazado_solo_vuelve_a_un_cuadro_vacio_y_quieto(
     assert t["despues"] == {"borrador": "rechaza-contexto", "filas": 0}
     assert "Enviando" not in t["linea"] and "Sending" not in t["linea"]
     assert "rechaza" not in f["dictando"]["borrador"] and len(f["dictando"]["filas"]) == 1
-    assert [t for _, t in r["mensajes"]] == ["segundo"] and len(f["enviando"]["filas"]) == 1
+    assert [t for _, t in r["mensajes"]] == ["segundo"]
+    # «segundo» ya no hace cola detrás: el rechazado vuelve al cuadro libre o queda aparte.
+    e = f["enviando"]
+    assert len(e["filas"]) == 1 or e["borrador"] == "rechaza-enviando"
     dos = f["dos"]
     assert dos["borrador"] == "ocupado" and len(dos["filas"]) == 2
     assert dos["trasDescartar"] == 1 and len(dos["trasRecargar"]) == 1

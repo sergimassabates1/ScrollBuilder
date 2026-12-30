@@ -82,6 +82,8 @@ Subir una rama, abrir un PR o un despliegue que se puede deshacer no se pregunta
 3. Si ya está preguntado (`question` o `qlog`), no lo repitas sin algo nuevo.
 4. Algo ilegal no se pregunta: busca la forma legal.
 
+Un proceso (pasos a seguir, un texto para copiar y pegar) se pide en la propia tarjeta, nunca en un HTML aparte: en `pasos` al preguntar, o escrito entero y con sus saltos de línea en `desc` si es una tarea suya.
+
 Una pregunta de gusto lleva una imagen en cada opción. Si no puedes generarla, usa un boceto hecho con código o una captura; si tampoco, describe cada opción en una línea y di que va sin imagen.
 
 ## Antes de crear una tarea, o de hacer una que parece sobrar

@@ -65,10 +65,11 @@ def test_la_hoja_cabe_y_no_tapa(sin: dict[str, Any]) -> None:
     assert sin["barraAbajo"] == 0 and sin["invade"] == 0
 
 
-def test_mas_sin_repetidos_con_el_interruptor_a_mano_y_legible(sin: dict[str, Any]) -> None:
+def test_mas_sin_repetidos_con_lo_prioritario_arriba_y_legible(sin: dict[str, Any]) -> None:
     """Si «Objetivos» sale además de «Proyectos», el punto es cuadrado o el texto no se lee."""
     assert not {"Objetivos", "Objectives", "Goals"} & set(sin["mas"]["filas"])
-    assert sin["mas"]["antes"] >= 2 and sin["mas"]["ve"]
+    assert sin["mas"]["interruptor"] is False and sin["mas"]["ve"]
+    assert sin["mas"]["arriba"] >= 1
     assert sin["punto"] == ["50%", "0px"]
     assert {k: v for k, v in sin["contraste"].items() if v < 4.5} == {}
 
