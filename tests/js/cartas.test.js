@@ -551,3 +551,10 @@ test("lo ya contestado de una consulta no sale, y una pregunta sola sigue igual"
   const sola = separadas(chat("t2", "x", [pregunta()]));
   assert.deepEqual([sola[0].key, sola[0].parte], ["c:t2", undefined]);
 });
+
+test("cuentan como decisión las imágenes por juzgar, no los avisos para leer", () => {
+  const informativo = { tipo: "demostracion", fuente: "chat", pasos: [{ informativo: true }] };
+  const aviso = { tipo: "demostracion", fuente: "aviso", pasos: [] };
+  const imagen = { tipo: "demostracion", fuente: "visual", pasos: [] };
+  assert.equal(C.decisiones([informativo, aviso, imagen, { tipo: "pregunta", pasos: [{}] }]), 2);
+});
