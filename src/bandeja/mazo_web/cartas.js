@@ -283,7 +283,7 @@
 
     // Las cartas que se reparten ahora (con lo decidido ya fuera). Sin datos de la Bandeja aún, ninguna.
     const hayDatos = () => !!(E.c && E.c.b);
-    const total = () => (hayDatos() ? repartir().length : 0);
+    const total = () => (hayDatos() ? repartir().filter((c) => !c.dato.espera).length : 0); // lo que solo espera su hora no suma
     const paraDespues = () => (((E.c && E.c.b) || {}).para_despues || []).filter((x) => x && x.key);
     const pospuestas = () => { const b = (E.c && E.c.b) || {}; return [...(b.pospuestas || []), ...(b.pospuestas_mazo || []), ...(b.pospuestas_ext || [])]; };
     function pintarVista(forzar) {
@@ -297,7 +297,7 @@
       const desp = paraDespues();
       // Lo que cambia la vista: las cartas de cada montón y su prioridad. Si nada cambió, no se repinta.
       const enMarcha = !!(window.SBN.hayEnMarcha && window.SBN.hayEnMarcha());
-      const decisiones = cartas.filter((c) => c.tipo !== "demostracion").length; // un aviso para leer no es una decisión
+      const decisiones = cartas.filter((c) => c.tipo !== "demostracion" && c.tipo !== "al-renovar").length; // un aviso para leer no es una decisión
       E.enMarcha = enMarcha;
       const sig = JSON.stringify([enMarcha, E.modo, E.modo === "feed" ? cartas.map(firmaPost) : null, g.proyectos.map((p) => [p.scope, p.nombre, colorDe(p.scope).b, logoDe(p.scope), p.cartas.map((c) => [c.key, c.prioridad, c.titulo, c.texto])]), g.paraTodos && g.paraTodos.cartas.map((c) => c.key), E.posp, posp.map((x) => x.key), E.desp, desp.map((x) => [x.key, JSON.stringify(x.momento)]), E.fuera]);
       actualizarJuego(cartas);
@@ -2481,6 +2481,7 @@
     pedir("recordatorios.js", () => false, () => {}, () => {});
     pedir("esperan-carta.js", () => false, () => {}, () => {});
     pedir("resultados.js", () => false, () => {}, () => {});
+    pedir("al-renovar.js", () => false, () => {}, () => {});
     pedir("regla.js", () => false, () => {}, () => {});
     pedir("editor.js", () => false, () => {}, () => {});
     pedir("vencer.js", () => false, () => {}, () => {});

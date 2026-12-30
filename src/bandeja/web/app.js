@@ -1937,6 +1937,7 @@
     S.chat.cargadas = true;
     subirVistosDeAntes();
     pintarBarra();
+    pintarLimites(); // el envío programado puede haber cambiado (otro dispositivo, ya enviado)
     if (S.bandeja && hayEnMarcha() !== trabajaba) avisarVistas();
     if (S.listo && terminadas() !== S.chat.enMenu) repintarTablero(); // el contador del menú
   }
@@ -3316,6 +3317,7 @@
     if (miraHilo) for (const [, t] of nuevos) miraHilo.observe(t.el);
     ponerAnteriores(pagina.anteriores);
     volverAlSitio(sitio); // sigue mirando lo mismo
+    pintarLimites();
     refrescarParar();
     refrescarSubagentes();
     refrescarBajar();
@@ -5111,6 +5113,7 @@
     paradaDeTab(t.el); // el último turno que llega es la parada de Tab del hilo
     refrescarParar();
     refrescarSubagentes(); // el botón del mapa, ya con este turno contado
+    pintarLimites();
     return t;
   }
 
@@ -5481,7 +5484,21 @@
       this.pintarCarriles();
       for (const f of this.fondos.values()) if (EN_MARCHA.has(f.status)) f.status = parado ? "stopped" : "unknown";
       refrescarSubagentes();
-      this.pie.className = `t-pie ${st === "failed" ? "mal" : parado ? "parado" : "ok"}`;
+      // Un límite de uso no es un fallo: es una espera, con su caja en vez del error.
+      const limitado = st === "failed" && !!m.limite;
+      this.pie.className = `t-pie ${limitado || parado ? "parado" : st === "failed" ? "mal" : "ok"}`;
+      if (limitado) {
+        this.pie.replaceChildren();
+        this.valorable(m, true);
+        this.m = m; // en directo el límite llega con el final, no con el turno
+        this.limite = h("div", { class: "t-lim" });
+        this.pie.append(this.limite);
+        // El error en inglés que `claude` escribe como respuesta lo sustituye la caja.
+        for (const n of this.pasos.querySelectorAll(".t-texto")) if (String(m.error || "").includes(n.textContent.trim())) n.remove();
+        pintarLimites();
+        return;
+      }
+      this.limite = null;
       const partes = [st === "failed" ? "Falló" : parado ? "Parado" : "Hecho"];
       if (m.seconds != null) partes.push(fmtDur(m.seconds));
       const tok = Object.values(m.tokens || {});
@@ -5517,6 +5534,60 @@
       }
       if (!this.pasos.childElementCount && st !== "failed") this.pasos.append(h("div", { class: "t-texto" }, parado ? "(parado antes de responder)" : "(sin texto)"));
     }
+  }
+
+  // La caja completa solo en la última respuesta; las de antes quedan en una línea gris.
+  let relojLimite = 0;
+  function pintarLimites() {
+    clearTimeout(relojLimite);
+    const turnos = [...S.chat.turnos.values()];
+    const ultimo = turnos[turnos.length - 1];
+    const s = sesion(S.chat.sesion);
+    for (const t of turnos) {
+      if (!t.limite) continue;
+      if (t !== ultimo) {
+        const hora = horaMensaje(t.m.endedAt);
+        t.limite.className = "t-lim-vieja";
+        t.limite.replaceChildren(h("span", {}, /*tr*/"Límite de uso"), ...(hora ? [hora] : []));
+        continue;
+      }
+      const lim = t.m.limite, al = s && s.data.alRenovar;
+      const v = SBLIM.caja(lim, al);
+      t.limite.className = "t-lim";
+      const botones = v.botones.map((b) => h("button", { class: `btn${b.pri ? " pri" : ""}`, type: "button", "data-lim": b.id, onclick: (e) => tocarLimite(e.currentTarget, t, b) }, b.texto));
+      t.limite.replaceChildren(h("h3", {}, logoProveedor("claude"), v.titulo), h("p", {}, v.frase), ...botones);
+      // La pantalla cambia sola al llegar la hora.
+      const falta = Date.parse((al && al.hasta) || lim.hasta || "") - Date.now();
+      if (falta > 0) relojLimite = setTimeout(pintarLimites, Math.min(falta + 1000, 60000));
+    }
+  }
+
+  async function tocarLimite(boton, turno, accion) {
+    const id = S.chat.sesion, m = turno.m;
+    const ruta = `/api/sesiones/${encodeURIComponent(id)}/al-renovar`;
+    const poner = (doc) => {
+      const i = S.chat.sesiones.findIndex((s) => s.id === id);
+      if (i >= 0 && doc) S.chat.sesiones[i] = { ...doc, estado: S.chat.sesiones[i].estado };
+    };
+    // Sin nada guardado en `claude` va el mensaje entero; si no, que siga donde estaba.
+    const mandar = async () => {
+      const s = sesion(id), otraVez = !(s && s.data.started);
+      const texto = otraVez ? m.prompt || m.texto : SEGUIR;
+      const adjuntos = otraVez ? (m.adjuntos || []).map((a) => a.id) : [];
+      await enviarSeguro({ ruta: `/api/sesiones/${encodeURIComponent(id)}/mensajes`, cuerpo: { texto, adjuntos }, texto, sesion: id });
+      await cargarHilo(id);
+    };
+    boton.disabled = true;
+    try {
+      if (accion.id === "enviar") poner((await api(ruta, { metodo: "POST", cuerpo: { run: m.run } })).session);
+      else if (accion.id === "anular") poner((await api(ruta, { metodo: "DELETE" })).session);
+      else if (accion.id === "otro") {
+        if (!(await cambiarSesion(id, { model: accion.modelo }))) return;
+        poner((await api(ruta, { metodo: "DELETE" })).session);
+        await mandar();
+      } else await mandar();
+    } catch (e) { aviso(e.message); }
+    finally { boton.disabled = false; pintarLimites(); }
   }
 
   // Un modelo cayó a mitad: el siguiente recibe lo ya hecho y no repite el mensaje entero.
