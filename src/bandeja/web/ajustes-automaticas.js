@@ -1,11 +1,10 @@
 "use strict";
 // Ajustes › «Tareas automáticas»: Claude trabaja solo las tareas listas de los proyectos que se
-// enciendan y otra conversación revisa cada entrega. Apagado de serie. Un toque guarda; los topes que se
-// escriben, con su botón. Cuelga debajo
+// enciendan y otra conversación revisa cada entrega. Apagado de serie. Un toque guarda. Cuelga debajo
 // de «Respuestas más cortas» y no sale si la instalación ya tiene su propio lanzador. textContent siempre.
 (function () {
   const { api, h, poner } = window.SBN;
-  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), borrador: {}, enviando: {}, frenos: 0, freno: null, sinRuta: false, pendiente: null, abiertas: new Set() };
+  const S = { datos: null, error: "", guardando: false, cola: Promise.resolve(), pendientes: 0, avisos: new Map(), frenos: 0, freno: null, sinRuta: false, pendiente: null, abiertas: new Set() };
   // Con otro lanzador, /api/yo no lo dice: ni se pide ni sale, falle o no la red
   const toca = () => !S.sinRuta && window.SBN.tareasDeClaude();
   const nodo = h("section", { class: "pm au", "aria-label": "Tareas automáticas", "data-sin-repintar": "", hidden: true });
@@ -53,75 +52,6 @@
         type: "button", role: "switch", class: "au-sw" + (p.activo ? " on" : ""), "aria-checked": String(p.activo),
         "aria-label": `Tareas automáticas en ${p.nombre}`, "aria-disabled": String(S.guardando), onclick: () => alternar(p.id),
       }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
-  }
-
-  function filaInterruptor(rotulo, explica, puesto, alPulsar) {
-    return h("div", { class: "au-opcion" },
-      h("span", { class: "au-txt" }, h("b", {}, rotulo), h("small", {}, explica)),
-      h("button", {
-        type: "button", role: "switch", class: "au-sw" + (puesto ? " on" : ""), "aria-checked": String(puesto),
-        "aria-label": rotulo, "aria-disabled": String(S.guardando), onclick: alPulsar,
-      }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {}))));
-  }
-
-  function filaRepartir(d) {
-    return filaInterruptor("Repartir el límite en la semana", "Para que no se gaste todo de golpe: cada día puede gastar su parte.",
-      d.repartir, () => guardar({ repartir: !d.repartir }));
-  }
-
-  // Apagados de serie: el reparto por horas y lo que para algo que ya está en marcha.
-  function filasDeGasto(d) {
-    return [
-      d.repartir ? filaInterruptor("Repartir por horas, no por días", "Mira lo deprisa que vas y no arranca más si así no llegas a la renovación.",
-        d.porHora, () => guardar({ porHora: !d.porHora })) : null,
-      filaInterruptor("Parar lo que está en marcha al llegar al límite", "Para 2 puntos antes de tu límite, también las revisiones. La tarea queda en pausa sin perder lo hecho y sigue sola cuando vuelve a haber semana.",
-        d.cortar, () => guardar({ cortar: !d.cortar })),
-      filaTope(d),
-    ];
-  }
-
-  // Como los topes de abajo: lo escrito queda «sin guardar», aguanta los repintados y se manda con su botón o Intro.
-  function filaTope(d) {
-    const guardado = d.topeTarea ? String(d.topeTarea) : "";
-    const rotulo = "Tope por tarea (millones de tokens)";
-    const campo = h("input", { class: "au-num", type: "number", inputmode: "decimal", "aria-label": rotulo, min: 0, max: 500, step: 1, placeholder: /*tr*/"sin tope" });
-    campo.value = S.tope === undefined ? guardado : S.tope || "";
-    const sinGuardar = h("span", { class: "au-suma au-mal", role: "status" });
-    const boton = h("button", { type: "button", class: "btn sm au-guardar-tope", onclick: () => guardarTope() }, "Guardar tope");
-    const refrescar = () => {
-      sinGuardar.textContent = S.tope === undefined || S.tope === guardado ? "" : "Sin guardar";
-      boton.disabled = S.tope === undefined || S.tope === null || S.tope === guardado;
-    };
-    const guardarTope = () => {
-      if (boton.disabled) return;
-      const texto = S.tope;
-      // Vacío o 0 es «sin tope»: lo que pide un freno de menos de medio millón se sube a 1, no lo quita
-      const n = Number(texto);
-      guardar({ topeTarea: n > 0 ? Math.max(1, Math.round(n)) : Math.floor(n) }, undefined, undefined,
-        () => { if (S.tope === texto) S.tope = undefined; }); // lo tecleado mientras viajaba sigue sin guardar
-    };
-    // Con algo que no es un número el campo da "": sería quitar el tope, así que no se deja guardar
-    campo.addEventListener("input", () => {
-      S.tope = campo.validity.badInput ? null : campo.value === guardado ? undefined : campo.value;
-      refrescar();
-    });
-    campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { guardarTope(); soltarConIntro(e); } });
-    refrescar();
-    return h("div", { class: "au-tope-tarea" },
-      h("label", { class: "au-campo" }, h("span", {}, rotulo), campo),
-      h("div", { class: "au-cab" }, sinGuardar, boton),
-      h("p", { class: "au-nota" }, "Los tokens son lo que gasta Claude al leer y escribir. Una tarea normal usa unos 0,6 millones: con 2 solo se paran las que se disparan. Opus cuenta el doble. La que lo pase queda en pausa hasta que la reanudes; entonces tiene otro tope entero. Las revisiones se paran al llegar a tu límite, pero no por este tope."));
-  }
-
-  // Apagado de serie: una tarea que no quedó cerrada se reintenta con Opus, con un máximo a la semana
-  function filaSubir(d) {
-    return h("div", { class: "au-opcion au-subir" }, h("span", {}, "Si una tarea falla, reintentar con Opus"),
-      h("div", { class: "seg", role: "radiogroup", "aria-label": "Si una tarea falla, reintentar con Opus" },
-        ...[0, 1, 3, 5].map((v) => h("button", {
-          type: "button", role: "radio", class: v === d.subir ? "on" : "", "aria-checked": String(v === d.subir),
-          "aria-disabled": String(S.guardando), onclick: () => { if (v !== d.subir) mandar("/api/automaticas/subir", "PUT", { veces: v }); },
-        }, v ? String(v) : "No"))),
-      h("small", {}, d.subir ? "veces por semana como mucho. Opus gasta bastante más de tu suscripción." : "Opus gasta bastante más de tu suscripción."));
   }
 
   // --- el reparto entre proyectos (solo con dos o más encendidos) ---
@@ -176,65 +106,7 @@
         }, h("span", { class: "au-pista", "aria-hidden": "true" }, h("i", {})))));
   }
 
-  // --- la memoria de GPU: lo demás (a la vez, RAM y semana) se cambia en las barras de «En directo» ---
-
   const soltarConIntro = (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
-
-  // Lo escrito en un tope no se guarda solo (saldría a medias, o pisaría lo que se toque después): queda como
-  // «sin guardar», aguanta los repintados y se manda con su botón o Intro.
-  function topes(d) {
-    const c = d.concurrencia;
-    if (c.gpuTotalGb === null && c.gpuMaxGb === null) return null;
-    // Lo que habrá cuando llegue lo que viaja; y si no, lo guardado ahora (la pantalla puede ser de antes)
-    const guardado = (k) => {
-      if (k in S.enviando) return S.enviando[k];
-      const v = S.datos.concurrencia[k];
-      return v === null ? "" : String(v);
-    };
-    const marcas = {}; // «Sin guardar» junto a cada campo: se ve también con el teclado abierto
-    const cambiados = () => Object.keys(S.borrador).filter((k) => S.borrador[k] !== guardado(k));
-    const sinGuardar = h("span", { class: "au-suma au-mal", role: "status" });
-    const boton = h("button", { type: "button", class: "btn sm au-guardar-topes", onclick: () => guardarTopes() }, "Guardar tope");
-    const refrescar = () => {
-      const sin = cambiados();
-      sinGuardar.textContent = sin.length ? "Sin guardar" : "";
-      for (const [k, marca] of Object.entries(marcas)) marca.textContent = sin.includes(k) ? "Sin guardar" : "";
-      boton.disabled = !cambiados().length || cambiados().some((k) => S.borrador[k] === null);
-    };
-    const guardarTopes = () => {
-      if (boton.disabled) return;
-      const envio = Object.fromEntries(cambiados().map((k) => [k, S.borrador[k]]));
-      const cuerpo = Object.fromEntries(Object.entries(envio).map(([k, texto]) => [k, texto.trim() ? Number(texto) : null]));
-      Object.assign(S.enviando, envio);
-      mandar("/api/automaticas/concurrencia", "PUT", cuerpo, {
-        clave: "topes",
-        // Lo tecleado mientras viajaba sigue sin guardar
-        despues: (bien) => {
-          for (const [k, texto] of Object.entries(envio)) {
-            if (S.enviando[k] === texto) delete S.enviando[k];
-            if (bien && S.borrador[k] === texto) delete S.borrador[k];
-          }
-        },
-      });
-    };
-    const numero = (k, rotulo, atributos) => {
-      const campo = h("input", { class: "au-num", type: "number", inputmode: "decimal", "aria-label": rotulo, ...atributos });
-      campo.value = k in S.borrador ? S.borrador[k] || "" : guardado(k);
-      // Con algo que no es un número el campo da "": sería quitar el tope, así que no se deja guardar
-      campo.addEventListener("input", () => {
-        if (campo.validity.badInput) S.borrador[k] = null;
-        else if (campo.value === guardado(k)) delete S.borrador[k]; // ha vuelto a lo que había
-        else S.borrador[k] = campo.value;
-        refrescar();
-      });
-      campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { guardarTopes(); soltarConIntro(e); } });
-      marcas[k] = h("small", { class: "au-suma au-mal" });
-      return h("label", { class: "au-campo" }, h("span", {}, rotulo, " ", marcas[k]), campo);
-    };
-    const campo = numero("gpuMaxGb", "Memoria de GPU máxima (GB)", { min: 1, step: 1, placeholder: /*tr*/"sin tope" });
-    refrescar();
-    return h("div", { class: "au-topes" }, campo, h("div", { class: "au-cab" }, sinGuardar, boton));
-  }
 
   // --- pausa, foco y veto ---
 
@@ -334,7 +206,7 @@
     const cabeza = [h("h2", {}, "Tareas automáticas"),
       h("p", { class: "pm-sub" }, "Claude trabaja solo las tareas que estén listas y otra conversación revisa cada entrega. Gasta tu suscripción.")];
     const d = S.datos;
-    const enGuardar = nodo.contains(document.activeElement) && [".au-guardar", ".au-guardar-topes", ".au-guardar-tope"].find((c) => document.activeElement.matches(c));
+    const enGuardar = nodo.contains(document.activeElement) && [".au-guardar"].find((c) => document.activeElement.matches(c));
     if (!d) {
       poner(nodo, ...cabeza, h("div", { class: "aj-error" }, h("p", {}, S.error),
         h("button", { class: "btn sm", type: "button", onclick: () => { S.error = ""; cargar(); } }, "Reintentar")));
@@ -353,11 +225,7 @@
       h("div", { class: "au-opcion" },
         h("span", { class: "au-txt" }, h("small", {}, "Cuántas a la vez, la RAM y hasta qué parte de la semana se cambian en «En directo».")),
         h("button", { type: "button", class: "btn sm", onclick: () => { if (window.SBN_CONC && window.SBN_CONC.asomar) window.SBN_CONC.asomar(true); window.BandejaExt.irA("directo"); } }, "Ir a En directo")),
-      topes(d),
       d.conClave ? null : h("p", { class: "au-nota" }, d.lecturaApagada ? "La lectura de cuota está apagada («leer_cuota = false»): el dato solo llega cuando Claude trabaja. Sin uno reciente, tus límites no se pueden comprobar y las tareas automáticas no arrancan." : "Para saber cuánta semana queda, con la web a la vista o las tareas automáticas encendidas, si el dato tiene más de 15 minutos se pide a Claude Haiku que conteste «ok», como mucho una vez cada 15 minutos. Sale de tu suscripción."),
-      filaRepartir(d),
-      filaSubir(d),
-      ...filasDeGasto(d),
       h("p", { class: "au-estado", role: "status" }, ...estado(d).map((t) => h("span", {}, t))),
       avisoNodo,
       mandos(d));
@@ -415,7 +283,7 @@
       const frenos = S.frenos;
       try {
         const r = await api("/api/automaticas", { metodo: "PUT", limiteMs: LIMITE_MS, cuerpo: {
-          if_version: d.version, proyectos: d.proyectos.filter((p) => p.activo).map((p) => p.id), aLaVez: d.aLaVez, limite: d.limite, repartir: d.repartir,
+          if_version: d.version, proyectos: d.proyectos.filter((p) => p.activo).map((p) => p.id), aLaVez: d.aLaVez, limite: d.limite,
           ...(typeof cambio === "function" ? cambio(d) : cambio),
         } });
         if (S.frenos === frenos) S.datos = r; else await cargarUna();

@@ -277,9 +277,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   suscripción. Con `ANTHROPIC_API_KEY` no se lanza.
   Se apaga con `leer_cuota = false` en `config.toml` (reinicia después; no hay interruptor en Ajustes). Apagada, el
   dato solo llega cuando Claude trabaja y caduca a los 15 minutos: sin uno reciente los frenos por cuota no pueden
-  comprobarse y las tareas automáticas **no arrancan** (lo dicen en Ajustes y en la ficha). «Parar lo que está en
-  marcha al llegar al límite» tampoco actúa con el dato caducado, y lo que se pausó por el límite no sigue solo
-  hasta que haya un dato nuevo. En la práctica, solo
+  comprobarse y las tareas automáticas **no arrancan** (lo dicen en Ajustes y en la ficha). En la práctica, solo
   arrancan en los 15 minutos siguientes a que Claude haya trabajado. Lo demás que mira la cuota (limpieza, asesor,
   resúmenes) sigue como si quedara.
 - **En qué se va la suscripción.** La vista «Consumo» (en «Más») reparte la cuota de la semana por modelo, proyecto,

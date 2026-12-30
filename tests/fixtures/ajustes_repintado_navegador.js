@@ -1,5 +1,5 @@
-// Ajustes › «Tareas automáticas» se rehace sola: con un campo a medio escribir, ni pierde lo tecleado ni
-// el foco, y lo nuevo sale al salir de él. Uso: node ajustes_repintado_navegador.js <playwright> <url>.
+// Ajustes › «Tareas automáticas» se rehace sola: con un campo a medio escribir (el reparto), ni pierde
+// lo tecleado ni el foco, y lo nuevo sale al salir de él. Uso: node ajustes_repintado_navegador.js <playwright> <url>.
 const { chromium } = require(process.argv[2]);
 const base = process.argv[3];
 
@@ -45,28 +45,6 @@ const base = process.argv[3];
   await au.locator(".au-reparto .au-cab").first().locator(".btn").waitFor(); // «A partes iguales»
   await au.getByRole("button", { name: "Reanudar todo" }).waitFor(); // lo nuevo, al salir del campo
 
-  // Un tope, que se guarda con su botón
-  const gpu = au.getByLabel("Memoria de GPU máxima (GB)");
-  const max = await coger(gpu);
-  await p.keyboard.type("5");
-  await repintar();
-  out.tope = await sigue(max);
-  // Con Intro se guarda y se ve
-  const guardado = () => p.waitForResponse((r) => r.url().endsWith("/api/automaticas/concurrencia"));
-  let puesto = guardado();
-  await p.keyboard.press("Enter");
-  await puesto;
-  out.trasIntro = await p.evaluate(() => document.activeElement.tagName); // fuera del campo: se ve cómo quedó
-  // Al pasar a otro campo, lo del primero sigue escrito y el foco donde está
-  await coger(gpu);
-  await p.keyboard.type("6");
-  const otro = await coger(au.getByLabel("Tope por tarea (millones de tokens)"));
-  await p.keyboard.type("5");
-  await repintar();
-  out.siguiente = await sigue(otro);
-  puesto = guardado();
-  await au.locator(".au-guardar-topes").click();
-  await puesto;
   await b.close();
   console.log(JSON.stringify(out));
 })();
