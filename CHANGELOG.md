@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Imágenes por juzgar, sin repetidas.** Las variantes viejas de una conversación ya no tapan las imágenes de otra, la misma imagen no sale en dos publicaciones y un boceto desaparece cuando ya tienes la captura, aunque venga dentro de una pregunta. La tarjeta de un comando para tu equipo dice entero lo que va a hacer («Esto borra tus datos locales») y no da sin contexto el de volver atrás.
+- **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.
 - **El logo de cada proyecto es el mismo en todas partes.** Si nació con logo propio, el Feed ahora lo enseña; antes salía su inicial, y el logo solo en «Proyectos».
 - **«Proyectos» con cuatro puertas.** La lista enseña cada proyecto con su avance; al tocarlo, su objetivo en grande, lo que espera de ti y cuatro apartados en pantallas aparte: Marca (logo, colores, letra), Trabajo (tareas y tokens de la semana), Finanzas (sus tareas; la app no tiene ingresos ni gastos) y Contenido (lo entregado y la web publicada). Lo que está vacío lo dice y ofrece pedírselo a Claude, sin enviar nada solo.
