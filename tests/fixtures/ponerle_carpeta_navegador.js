@@ -66,7 +66,8 @@ const [base, carpeta, ancho] = process.argv.slice(3);
   await p.evaluate(() => window.SBT.setView("ajustes"));
   await huerto.waitFor({ state: "detached" });
   out.desdeDirecto = await huerto.count();
-  await p.locator('.pp-tab[data-proyecto="coro"]').scrollIntoViewIfNeeded();
+  // la lista se repinta al guardar la carpeta: se busca y se desplaza de una vez, sin esperar a que esté quieta
+  await p.locator('.pp-tab[data-proyecto="coro"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
   await foto("5-ajustes-hecho");
   await b.close();
   console.log(JSON.stringify(out));

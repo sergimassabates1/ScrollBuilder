@@ -49,6 +49,12 @@
     return cs.some((c) => /;|\|\||(^|[^&])&([^&]|$)|\\\s*$|(^|\s)#/.test(c)) ? "" : cs.join(" &&\n");
   }
 
+  // Todo el proceso como texto, para pegarlo de una vez en otro sitio. Con comandos no: eso es `todo`, para la terminal.
+  function entero(pasos) {
+    if (pasos.some((p) => p.comando) || !pasos.some((p) => p.valor)) return "";
+    return pasos.map((p, i) => [pasos.length > 1 ? `${i + 1}. ${p.texto || ""}`.trim() : p.texto, p.valor].filter(Boolean).join("\n")).join("\n\n");
+  }
+
   // Al portapapeles. Sin HTTPS el navegador no da `navigator.clipboard`: se copia desde un campo oculto.
   async function copiar(texto) {
     try { await navigator.clipboard.writeText(texto); return true; } catch (_) { /* sin permiso o sin HTTPS */ }
@@ -132,11 +138,13 @@
     caja.append(lista);
     avisaSiSigue(lista);
     const juntos = todo(pasos);
+    const proceso = juntos ? "" : entero(pasos);
     if (juntos) caja.append(boton("pasos-pc-todo", "Copiar todo", "Copiar todos los comandos", juntos));
+    else if (proceso && pasos.length > 1) caja.append(boton("pasos-pc-todo", "Copiar todo", "Copiar todos los pasos", proceso));
     return caja;
   }
 
-  const API = { partir, todo, dom, enlazar, iconoPc, copiar: (nombre, texto) => boton("pasos-pc-b", "Copiar", nombre, texto) };
+  const API = { partir, todo, entero, dom, enlazar, iconoPc, copiar: (nombre, texto) => boton("pasos-pc-b", "Copiar", nombre, texto) };
   root.SBPASOS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

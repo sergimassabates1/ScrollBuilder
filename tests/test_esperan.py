@@ -260,3 +260,11 @@ def test_con_muchas_a_la_vez_ninguna_sale_sin_preparar_y_las_de_claude_se_pasan(
         await ayudante.al_parar(Nucleo(store, Config.model_validate({})))
 
     asyncio.run(prueba())
+
+
+def test_la_tarea_entera_conserva_sus_lineas():
+    """Unos pasos o un correo en la descripción se copian como están escritos."""
+    desc = "1. **Abre** el [formulario](https://example.com)\n2. Pega:\n\n\n\nHello,\nThank you."
+    assert esperan._entera({"desc": desc}) == (
+        "1. Abre el formulario (https://example.com)\n2. Pega:\n\nHello,\nThank you."
+    )

@@ -33,6 +33,7 @@ CLAVES = (
     "objetivos_cumplidos",
     "siguientes",
     "esperan",
+    "publicar_pendientes",
 )
 
 

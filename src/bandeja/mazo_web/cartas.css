@@ -162,7 +162,7 @@ body.ll-completa .cj-aviso,body.ll-completa .cj-feed-aviso{visibility:hidden} /*
 .cj-texto p:last-child{margin-bottom:0}
 /* Hicimos / Necesito / Desbloquea: tres filas con su etiqueta, para leer la carta sin contexto */
 .cj-post[data-tipo="rumbo"] .pz-tabla dd,.cj-carta[data-tipo="rumbo"] .pz-tabla dd{white-space:pre-line} /* el plan: una tarea por línea */
-.cj-extra{flex:none;margin:0;font-size:var(--letra-1);line-height:1.4;color:var(--muted)}
+.cj-extra{flex:none;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--letra-1);line-height:1.4;color:var(--muted)}
 
 /* el medio: imagen (con zoom), vídeo o HTML, a todo el ancho */
 .cj-medio{position:relative;flex:0 0 auto;min-height:92px;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radio-control);border:1px solid var(--line);background:var(--hover)}

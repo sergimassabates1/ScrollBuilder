@@ -83,6 +83,24 @@ def test_de_ocho_proyectos_salen_tres_con_los_parados_delante(tmp_path: Path) ->
     assert [p["id"] for p in r["proyectos"]] == list(proyectos)  # la vista guarda su orden
 
 
+def test_los_que_tienen_tokens_van_delante_de_un_parado_sin_ellos(tmp_path: Path) -> None:
+    """Si el orden falla, los proyectos en los que se trabaja quedan debajo de los que no tienen nada."""
+    store = Store(tmp_path / "t.db")
+    proyectos = {f"p{i}": f"P{i}" for i in range(5)}
+    for i, scope in enumerate(proyectos):
+        _objetivo(store, scope)
+        _tarea(store, f"T-{i}", scope, "done", doneAt=_hace(20 if i == 0 else 1))
+    r = objetivos_vista.como_van(store, proyectos, AHORA, asignado={"p2": 30, "p4": 70, "p1": 0})
+    assert [(p["id"], p["asignado"]) for p in r["proyectos"]] == [
+        ("p4", 70),
+        ("p2", 30),
+        ("p0", 0),
+        ("p1", 0),
+        ("p3", 0),
+    ]
+    assert r["resumen"] == ["p4", "p2", "p0"] and r["hayParados"] is True
+
+
 def test_cambiar_texto_y_fecha_no_pisa_un_cambio_a_la_vez(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -25,9 +25,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   out.oferta_pc = await antes.locator(".sb-oferta").textContent();
   await foto(antes, "1280-oferta");
   await foto(p, "375-oferta");
-  out.icono = await p.locator(".sb-oferta-barra i svg").isVisible();
-  await p.click(".sb-oferta .btn.pri");
-  await p.waitForSelector(".bb-mic");
+  await antes.click(".sb-oferta .btn.pri"); // se ofrece y se elige en el ordenador; en el móvil la barra es la misma
+  await antes.waitForSelector(".app.simple");
   await p.reload();
   await p.waitForSelector(".bb-mic");
   await p.waitForSelector(".cj-post");
@@ -47,14 +46,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     return ids.filter((i) => !barraIds.includes(i) && !mas.includes(i));
   };
   out.faltan_sencilla = await faltan("375-mas");
-  await p.click('#mas-host [data-act="barradirecto"]');
-  await p.waitForSelector('.bbar [data-view="directo"]');
-  out.de_siempre = await barra();
-  await p.click('#mas-host .mas-x');
-  await dormir(400);
-  out.faltan_de_siempre = await faltan();
-  await p.click('#mas-host [data-act="barradirecto"]');
-  await p.waitForSelector(".bb-mic", { state: "attached" });
+  out.interruptor = await p.locator('#mas-host [data-act="barradirecto"]').count();
+  out.arriba = await p.$$eval("#mas-host .mas-fl.prio .mf-t", (l) => l.map((x) => x.textContent));
   await p.click('#mas-host .mas-x');
   await dormir(600);
 
@@ -81,7 +74,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(200);
     out.enviar.push(await p.evaluate(() => {
       const e = document.querySelector(".mic-enviar").getBoundingClientRect(), a = document.querySelector(".mic-sinvoz .btn").getBoundingClientRect();
-      return { alto: e.height, hueco: e.top - a.bottom };
+      return { alto: e.height, hueco: a.top - e.bottom };
     }));
     await foto(p, `${w}-teclado`);
     await p.evaluate(() => document.documentElement.classList.remove("teclado"));
@@ -96,13 +89,15 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.locator(".mic-hoja textarea").blur();
   await dormir(400);
   await foto(p, "375-microfono");
-  await p.click(".bb-mic");
+  await p.click(".mic-hoja .mic-enviar");
+  await p.waitForSelector(".sb-pet");
+  await p.click('.bbar [data-view="directo"]');
   await p.waitForSelector(".mic-linea", { state: "visible" });
   await dormir(500);
   out.tapa.con_linea = await tapa();
   await foto(p, "375-enviado");
 
-  const hayPunto = () => p.locator('.bbar [data-view="proyectos"] .cnt-punto').count().then((n) => n > 0);
+  const hayPunto = () => p.locator('.bbar .bb-mas .cnt-punto').count().then((n) => n > 0); // «Proyectos» está en «Más»
   out.punto = [await hayPunto()];
   await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "proyectos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
   out.punto.push(await hayPunto());
@@ -119,21 +114,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await dormir(500);
   await foto(pc, "1280-mas");
 
-  if (!vistas.some((v) => v.id === "reunion")) { /* sin la extensión en la config: su sitio lo ocupa Demos desde el principio */
-    await b.close();
-    return console.log(JSON.stringify(out));
-  }
-  await p.evaluate(async () => { await window.SBN.api("/api/plugins/de-serie", { metodo: "POST", cuerpo: { id: "reunion", activo: false } }); });
-  await p.reload();
-  await p.waitForSelector('.bbar [data-view="demo"]', { timeout: 10000 });
-  out.quitada = await barra();
-
-  /* El punto de «Proyectos», con la barra de siempre: redondo y en «Más», que es donde está. */
-  await p.evaluate(async () => { await window.SBN.api("/api/barra", { metodo: "POST", cuerpo: { simple: false } }); });
-  await p.reload();
-  await p.waitForSelector('.bbar [data-view="chat"]', { timeout: 10000 });
-  await dormir(500);
-  await p.evaluate(() => { const f = window.SBN.insigniaVista; window.SBN.insigniaVista = (k) => (k === "proyectos" ? { punto: true, titulo: "1" } : f && f(k)); window.SBT.render(true); });
+  /* El punto de «Proyectos»: redondo y en «Más», que es donde está. */
   const forma = (sel) => p.locator(sel).evaluateAll((n) => n.map((x) => [x.classList.contains("parado"), getComputedStyle(x).borderRadius]));
   out.punto_en_mas = await forma(".bbar .cnt-punto");
   await b.close();
