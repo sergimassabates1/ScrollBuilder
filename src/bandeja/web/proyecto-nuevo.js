@@ -466,20 +466,21 @@
   function vistaWeb() {
     const url = V.b.marca.web;
     if (!url) return null;
-    if (!V.web || V.web.dataset.v !== url) {
-      const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
-      const caja = h("div", { class: "pn-web", "data-v": url }, marco,
-        h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
-          onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
-      new ResizeObserver(() => {
-        const ancho = caja.clientWidth, alto = caja.clientHeight;
-        if (!ancho || !alto) return;
-        const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
-        marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
-      }).observe(caja);
-      V.web = caja;
-    }
+    if (!V.web || V.web.dataset.v !== url) V.web = cajaWeb(url);
     return V.web;
+  }
+  function cajaWeb(url) {
+    const marco = h("iframe", { src: url, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "Página web" });
+    const caja = h("div", { class: "pn-web", "data-v": url }, marco,
+      h("button", { type: "button", "data-f": /*id*/"web", "aria-label": "Ver la página web en grande",
+        onclick: () => window.SBV.abrir({ clase: "html", src: url, aislada: true, titulo: /*tr*/"Página web" }) }));
+    new ResizeObserver(() => {
+      const ancho = caja.clientWidth, alto = caja.clientHeight;
+      if (!ancho || !alto) return;
+      const escala = Math.min(ancho / ANCHO_WEB, alto / ALTO_WEB);
+      marco.style.cssText = `width:${ancho / escala}px;height:${alto / escala}px;transform:scale(${escala})`;
+    }).observe(caja);
+    return caja;
   }
 
   // Paso 3: el estado real de cada pieza, sin barras inventadas.
@@ -837,5 +838,49 @@
     if (nuevo) { const v = s.panel.querySelector('[data-f="volver"]'); if (v) v.focus(); }
   }
 
-  window.SBPN = { abrir, reanudar, comoEntrar };
+  // --- la tarjeta del proyecto recién creado, en su conversación aún vacía --------------------------
+
+  // Devuelve su nodo, o null si el proyecto no se creó hablando. `alEmpezar(mensaje)` lo envía y decide cuándo el botón
+  // vuelve a valer; `alContar()` lleva a la caja de escribir. Si la marca sigue en marcha, se completa sola al llegar.
+  const CADA_MS = 4000, VECES = 45;
+  async function tarjeta(id, { alEmpezar, alContar }) {
+    const ruta = `/api/proyecto-nuevo/tarjeta/${encodeURIComponent(id)}`;
+    let t = (await pedir(ruta)).recien, quedan = VECES;
+    if (!t) return null;
+    const marca = h("div", { class: "pn-t-marca" }), espera = h("p", { class: "pn-nota", role: "status" });
+    const objetivo = h("p", { class: "pn-t-objetivo" });
+    const empezar = h("button", { class: "btn pri pn-crear", type: "button", onclick: () => {
+      empezar.disabled = true;
+      alEmpezar(t.objetivo
+        ? /*tr*/`Empecemos por este objetivo: «${t.objetivo}». Dime cuál es el primer paso y ponte con él.`
+        : /*tr*/"Empecemos. Con lo que ya sabes de este proyecto, dime cuál es el primer paso y ponte con él.");
+    } }, "Empezar por aquí");
+    const nodo = h("section", { class: "pn-tarjeta", "aria-label": t.name }, marca,
+      objetivo, espera, empezar, h("button", { class: "pn-enlace", type: "button", onclick: alContar }, "Prefiero contarlo yo"));
+    let firma = "";
+    const ponerMarca = () => {
+      objetivo.textContent = t.objetivo ? /*tr*/`Objetivo: ${t.objetivo}` : ""; // el que se ve es el que se envía
+      objetivo.hidden = !t.objetivo;
+      espera.textContent = t.esperando && quedan > 0 ? "Claude sigue con la marca: saldrá aquí." : "";
+      espera.hidden = !espera.textContent;
+      const nueva = JSON.stringify([t.logo, t.web]);
+      if (nueva === firma) return; // el marco no se recarga sin motivo
+      firma = nueva;
+      marca.replaceChildren(...[
+        h("div", { class: "pn-firma" }, t.logo ? h("img", { class: "pn-logo", src: t.logo, alt: "Logo del proyecto" }) : null, h("h1", {}, t.name)),
+        t.web ? cajaWeb(t.web) : null].filter(Boolean));
+    };
+    const seguir = () => setTimeout(async () => {
+      if (!nodo.isConnected) return;
+      quedan -= 1;
+      if (!document.hidden) t = (await pedir(ruta).catch(() => null) || {}).recien || t;
+      ponerMarca();
+      if (t.esperando && quedan > 0) seguir();
+    }, CADA_MS);
+    ponerMarca();
+    if (t.esperando) seguir();
+    return nodo;
+  }
+
+  window.SBPN = { abrir, reanudar, comoEntrar, tarjeta };
 })();

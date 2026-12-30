@@ -103,7 +103,7 @@
     const montar = SBAJ.montar;
     SBAJ.montar = (donde) => {
       montar.call(SBAJ, donde);
-      const junto = SBAJ.nodo.querySelector(".op") || SBAJ.nodo.querySelector(".au");
+      const junto = SBAJ.nodo.querySelector(".op");
       if (!nodo.isConnected) { if (junto) junto.after(nodo); else SBAJ.nodo.append(nodo); }
       cargar();
     };

@@ -1020,7 +1020,7 @@ def aviso(r: Responsable) -> dict[str, Any]:
             i18n.t(
                 "Que Scroll Builder estuvo en marcha cada día y cuántas veces "
                 "abriste sus pantallas: Bandeja, Chat, Ajustes, En directo y "
-                "Todas, por su nombre; el Feed, los plugins y cualquier otra, "
+                "Tareas, por su nombre; el Feed, los plugins y cualquier otra, "
                 "juntas como «extension», sin su nombre."
             ),
             i18n.t(

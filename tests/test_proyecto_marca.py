@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from test_proyecto_hablado import Modelo, leido
 from test_proyecto_nuevo import Equipo, casa
 
-from bandeja import analisis, logo_dibujado, objetivos, uso
+from bandeja import analisis, logo_dibujado, objetivos, proyecto_nuevo, uso
 from bandeja.app import crear_app
 from bandeja.auth import Auth
 from bandeja.bienvenida import Bienvenida
@@ -372,6 +372,44 @@ def test_al_crear_quedan_logo_colores_y_solo_los_objetivos_aceptados(casa: Path)
     assert [e["datos"]["para"] for e in caja.datos("lanza-tu-marca")["entregas"]] == ["faro"]
     assert {d["data"]["scope"] for d in equipo.store.list("gastos")} == {"faro"}
     assert not list((equipo.cfg.data_dir / "proyecto_nuevo").glob("*"))
+
+
+def test_la_tarjeta_del_creado_se_completa_cuando_llega_el_logo(casa: Path) -> None:
+    ficha = leido(nombre="Faro", idea="Un boletín", objetivos=["publicar", "crecer"])
+    equipo, motor, modelo = _motor(casa, Pintor(ficha))
+
+    async def ir() -> dict[str, Any]:
+        await _creado_sin_logo(motor, modelo)
+        a_medias = motor.tarjeta("faro")
+        modelo.soltar("logo")
+        await motor.esperar_marca()
+        assert a_medias
+        return a_medias
+
+    a_medias = asyncio.run(ir())
+    assert (a_medias["logo"], a_medias["esperando"]) == (None, True)
+    entera = equipo.web.get("/api/proyecto-nuevo/tarjeta/faro").json()["recien"]
+    assert (entera["name"], entera["objetivo"], entera["esperando"]) == ("Faro", "publicar", False)
+    assert equipo.web.get(entera["logo"]).status_code == 200
+    assert equipo.web.get(entera["web"]).status_code == 200
+    # Con el primero hecho, el siguiente. Sin ninguno, sin objetivo.
+    for queda in ("crecer", None):
+        activos = [
+            g for g in equipo.store.list(objetivos.COLECCION) if g["data"]["status"] == "activo"
+        ]
+        uno = min(activos, key=lambda g: g["data"]["order"])
+        equipo.store.update(objetivos.COLECCION, uno["id"], {"status": "hecho"}, uno["version"])
+        tarjeta = motor.tarjeta("faro")
+        assert tarjeta and tarjeta["objetivo"] == queda
+
+
+def test_sin_tarjeta_si_no_se_creo_hablando(casa: Path) -> None:
+    equipo, motor, _ = _motor(casa)
+    otro = {"nombre": "Tienda", "idea": "La tienda", "origen": "cero", "tipo": "empresa"}
+    sid = proyecto_nuevo.crear(equipo.store, equipo.cfg, equipo.ruta, otro)["id"]
+    assert motor.tarjeta(sid) is None
+    r = equipo.web.get("/api/proyecto-nuevo/tarjeta/no-existe")
+    assert (r.status_code, r.json()) == (200, {"recien": None})
 
 
 def test_si_la_marca_no_se_guarda_el_proyecto_queda_y_se_completa(

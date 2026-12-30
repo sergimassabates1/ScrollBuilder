@@ -815,7 +815,7 @@ def repartir_opciones(
             grupos.setdefault((v["session"], v["grupo"]), []).append(v)
     juntas = {k: g for k, g in grupos.items() if len(g) > 1}
     sueltas = [v for v in vs if (v["session"], v.get("grupo")) not in juntas]
-    return sueltas[:POR_JUZGAR_MAX], [_eleccion(g, ahora) for g in juntas.values()]
+    return sueltas, [_eleccion(g, ahora) for g in juntas.values()]
 
 
 def opciones_de(store: Store, sesion: str, grupo: str) -> list[dict[str, Any]]:
@@ -876,6 +876,22 @@ def sin_conceptos_superados(fichas: list[dict[str, Any]]) -> list[dict[str, Any]
     return [f for i, f in enumerate(fichas) if i > ultima or f.get("origen") != "generada"]
 
 
+def versiones_viejas(fichas: list[dict[str, Any]]) -> set[str]:
+    """Los ids de lo que se volvió a enseñar después, en la misma conversación, con el mismo
+    título: solo cuenta lo último, que sale arriba. También si lo último ya se juzgó: la versión de
+    antes no vuelve. Ni las pruebas (no salen en el Feed) ni las alternativas de una elección."""
+    ultima: dict[str, str] = {}
+    viejas: set[str] = set()
+    for f in fichas:
+        titulo = " ".join(str(f.get("titulo") or "").casefold().split())
+        if not titulo or f.get("grupo") or f.get("para") == "prueba":
+            continue
+        if titulo in ultima:
+            viejas.add(ultima[titulo])
+        ultima[titulo] = f["id"]
+    return viejas
+
+
 def ya_construida(
     tarea: dict[str, Any],
     concepto_at: Any,
@@ -919,7 +935,35 @@ def visuales_por_juzgar(
 ) -> list[VisualPorJuzgar]:
     """Lo enseñado que se juzga por separado, sin las alternativas de una misma decisión."""
     ahora = ahora or datetime.now(UTC)
-    return repartir_opciones(ensenado_por_juzgar(store, scope, ahora, ficha_de), ahora)[0]
+    todas = ensenado_por_juzgar(store, scope, ahora, ficha_de)
+    return repartir_opciones(todas, ahora)[0][:POR_JUZGAR_MAX]
+
+
+def _imagenes_de_preguntas(preguntas: list[Any]) -> list[dict[str, Any]]:
+    """Lo que ya se ve dentro de una pregunta: la imagen de cada opción y su adjunto."""
+    out: list[dict[str, Any]] = []
+    for q in preguntas:
+        if not isinstance(q, dict):
+            continue
+        for o in q.get("options") or []:
+            if isinstance(o, dict) and o.get("imagen"):
+                out.append({"id": str(o["imagen"]), "origen": o.get("origen")})
+        adjunto = q.get("visual")
+        if isinstance(adjunto, dict) and adjunto.get("id"):
+            out.append({"id": str(adjunto["id"]), "origen": adjunto.get("origen")})
+    return out
+
+
+def _hora_del_turno(run: dict[str, Any], si_falta: str) -> str:
+    """Cuándo se enseñó lo de un turno: cada imagen lleva la suya, no la del último."""
+    hora = str(
+        run.get("endedAt") or (run.get("ensenado") or {}).get("at") or run.get("createdAt") or ""
+    )
+    try:
+        _instante(hora)
+    except ValueError:
+        return si_falta
+    return hora
 
 
 def ensenado_por_juzgar(
@@ -942,8 +986,12 @@ def ensenado_por_juzgar(
     # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
     registrados = {str(d["data"].get("run")) for d in store.list(REGISTROS) if d["data"].get("run")}
     out: list[VisualPorJuzgar] = []
+    # Antes de cortar la lista: lo oculto no ocupa sitio
+    fuera = proyectos.quitados_del_tablero(store)
     for doc in store.list("sessions"):
         s = doc["data"]
+        if s.get("scope") in fuera:
+            continue
         ultimo = s.get("lastRun")
         if (
             not isinstance(ultimo, dict)
@@ -977,17 +1025,32 @@ def ensenado_por_juzgar(
                 break
             cadena.insert(0, (previo, anterior))
         de_run: dict[str, str] = {}
+        hora: dict[str, str] = {}
+        ensenadas: dict[str, dict[str, Any]] = {}  # todo, también lo que va en una pregunta
+        en_cartas: set[str] = set()  # lo que se vio por última vez dentro de una pregunta
         de_marcha: dict[str, bool] = {}
         todas: dict[str, dict[str, Any]] = {}
         en_preguntas: set[str] = set()  # los grupos que ya son las opciones de una pregunta
         # De toda la cadena: pudo enseñarlas un turno y preguntar por ellas el siguiente
-        opciones = _imagenes_de_opciones(
-            [q for _, d in cadena for p in d.get("steps") or [] for q in p.get("pregunta") or []]
-        )
+        preguntadas = {
+            r: _imagenes_de_preguntas(
+                [q for p in d.get("steps") or [] for q in p.get("pregunta") or []]
+            )
+            for r, d in cadena
+        }
+        opciones = {o["id"] for suyas in preguntadas.values() for o in suyas}
         huellas = {_huella(vid, ficha_de) for vid in opciones} - {None}
         for r, d in cadena:
             suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
-            for f in fichas_de_run(r, d):
+            suyas, en_su_pregunta = fichas_de_run(r, d), {o["id"] for o in preguntadas[r]}
+            # La captura que va en una pregunta deja atrás los conceptos de antes, no las
+            # alternativas de otra decisión enseñadas en su mismo turno: cuenta al empezarlo
+            if any(o["origen"] == "captura" for o in preguntadas[r]) or (
+                not suelto and any(f.get("origen") == "captura" for f in suyas)
+            ):
+                ensenadas[f"pregunta:{r}"] = {"id": f"pregunta:{r}", "origen": "captura"}
+            en_cartas |= en_su_pregunta
+            for f in suyas:
                 # Copias antiguas solo las hay de `imaginar`: con `opcion_de` es otra decisión, que
                 # puede volver a enseñar la de antes junto a una nueva
                 de_antes = huellas and not f.get("opcion_de")
@@ -995,9 +1058,19 @@ def ensenado_por_juzgar(
                     f["id"] in opciones or (de_antes and _huella(f["id"], ficha_de) in huellas)
                 ):
                     en_preguntas.add(f["grupo"])
+                vid = f["id"]
                 if suelto or f.get("grupo"):
-                    todas[f["id"]], de_run[f["id"]] = f, r
-                    de_marcha[f["id"]] = "ensenado" in d
+                    ensenadas.pop(vid, None)  # vuelta a enseñar, cuenta desde ahora
+                    ensenadas[vid] = f
+                    if vid not in en_su_pregunta:
+                        en_cartas.discard(vid)  # enseñada otra vez después de contestar
+                    todas[vid], de_run[vid] = f, r
+                    hora[vid] = _hora_del_turno(d, desde)
+                    de_marcha[vid] = "ensenado" in d
+                    if de_antes and _huella(vid, ficha_de) in huellas:
+                        en_cartas.add(vid)
+                else:
+                    todas.pop(vid, None)  # ahora va dentro de su pregunta
         # Elegida una (o contestado el grupo con palabras), las demás no piden nada
         resueltos = {
             f["grupo"]
@@ -1009,9 +1082,11 @@ def ensenado_por_juzgar(
             suyos = store.query("runs", [("session", "==", doc["id"])], sin=("steps",))
             resueltos |= {str(d["data"]["respondeA"]) for d in suyos if d["data"].get("respondeA")}
         quedan = Counter(f.get("grupo") for f in todas.values() if f["id"] not in juzgados)
-        fichas = sin_conceptos_superados(
-            [f for f in todas.values() if f.get("grupo") not in resueltos]
-        )
+        vigentes = {f["id"] for f in sin_conceptos_superados(list(ensenadas.values()))}
+        vigentes -= versiones_viejas(list(ensenadas.values()))
+        fichas = [
+            f for f in todas.values() if f.get("grupo") not in resueltos and f["id"] in vigentes
+        ]
         if isinstance(s.get("task"), str) and any(f.get("origen") == "generada" for f in fichas):
             tarea = store.get("tasks", s["task"])
             # La hora en que empezó el turno: el que entrega acaba después de `deliverable.at`.
@@ -1020,7 +1095,7 @@ def ensenado_por_juzgar(
                 fichas = [f for f in fichas if f.get("origen") != "generada"]
         for f in fichas:
             vid = f["id"]
-            if f.get("para") == "prueba":
+            if f.get("para") == "prueba" or (not f.get("grupo") and vid in en_cartas):
                 continue
             # Con alguna descartada en el chat, la elección sigue entera: cada una con su letra
             if vid in juzgados and quedan[f.get("grupo")] < 2:
@@ -1037,7 +1112,7 @@ def ensenado_por_juzgar(
                 "run": de_run[vid],
                 "scope": str(s.get("scope") or ""),
                 "title": str(s.get("title") or doc["id"]),
-                "since": desde,
+                "since": hora[vid],
                 "clase": f["clase"],
                 "url": f.get("url") if f["clase"] == "url" else None,
                 "vista": bool(meta.get("vista")),
@@ -1238,11 +1313,33 @@ def items(
         if del_mazo(p, "chat", p["title"])
     ]
     veredictos = {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")}
-    vistas = {v["id"] for v in por_juzgar} | set(veredictos)
+    # Sin las que ya salen en una pregunta (también de otra conversación), y el tope al final: lo
+    # apartado no quita sitio
+    fuera = proyectos.quitados_del_tablero(store)
+    en_chat = {
+        o["id"]
+        for p in chat
+        if p["scope"] not in fuera  # su pregunta no se ve: no tapa la imagen de otro proyecto
+        for o in _imagenes_de_preguntas(p["questions"])
+    }
+    from bandeja import resultados  # aquí: importa medio núcleo
+
+    # Ni las de una carta «Resultado»: una entrega se contesta una sola vez
+    en_carta = en_chat | (
+        resultados.imagenes_en_resultado(store, ficha_de, fuera)
+        if por_juzgar and ficha_de
+        else set()
+    )
+    imagenes = [
+        v
+        for v in por_juzgar
+        if v["id"] not in en_carta and del_mazo(v, "imagen", v["titulo"] or v["title"])
+    ][:POR_JUZGAR_MAX]
+    vistas = {v["id"] for v in imagenes} | set(veredictos)
+    vistas |= {v["id"] for v in por_juzgar if v["key"] in apartadas}
     for c in chat:
         if c["bloqueoPc"]:  # una imagen con su propia carta, o ya juzgada, no se repite en esta
             c["visuales"] = [v for v in c["visuales"] if v["id"] not in vistas]
-    imagenes = [v for v in por_juzgar if del_mazo(v, "imagen", v["titulo"] or v["title"])]
     out: dict[str, Any] = {
         "preguntas": sorted(preguntas, key=lambda i: i["since"]),  # la más antigua, primero
         "preguntas_chat": chat,
@@ -1255,16 +1352,22 @@ def items(
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
     }
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
-    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
-    if fuera := {sid for sid, f in fichas.items() if f.get("fuera") and "quitado" in f}:
-        for clave, lista in out.items():
-            if isinstance(lista, list):
-                out[clave] = [i for i in lista if i.get("scope") not in fuera]
-    out = {
-        **out,
-        **(registro.items_bandeja(store, scope, ahora) if registro and propios else {}),
+    if registro and propios:
+        out = {**out, **registro.items_bandeja(store, scope, ahora)}
+    out = sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
+    return sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
+
+
+def sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
+    """Las listas de la bandeja, las del núcleo y las de las extensiones, sin lo de `fuera`."""
+    if not fuera:
+        return items
+    return {
+        clave: [i for i in valor if not (isinstance(i, dict) and str(i.get("scope")) in fuera)]
+        if isinstance(valor, list)
+        else valor
+        for clave, valor in items.items()
     }
-    return registro.editar_bandeja(store, out, ahora) if registro else out
 
 
 def _sesion_de(store: Store, task_id: str) -> str | None:
@@ -1329,6 +1432,9 @@ async def _contestar(
         except KeyError as exc:  # proyecto sin carpeta en la config: error de configuración
             raise ValueError(i18n.t("proyecto sin configurar: {0}").format(t.get("scope"))) from exc
     sesion = store.get("sessions", sid)
+    # La conversación puede ser de otro proyecto que la tarea, si esta se movió.
+    if cfg is not None and sesion and cfg.quitado(sesion["data"].get("scope")):
+        raise ValueError(i18n.t(proyectos.QUITADO))
     # Sin arrancar (recién creada, o huérfana de un intento anterior): lleva el contexto.
     nueva = not (sesion and sesion["data"].get("started"))
     at = _iso(ahora)
