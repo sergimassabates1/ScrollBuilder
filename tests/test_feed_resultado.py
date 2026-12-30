@@ -23,6 +23,7 @@ from bandeja import (
 )
 from bandeja.cli import main
 from bandeja.extensiones import Registro
+from bandeja.mazo_ext import extension
 from bandeja.store import Store
 
 AHORA = datetime(2026, 12, 25, 10, tzinfo=UTC)
@@ -555,3 +556,17 @@ def test_la_llamada_lee_la_imagen_de_un_resultado(store: Store) -> None:
     _con_visuales(store, A)
     assert [v["id"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]] == [A]
     assert _feed(store) == (["T"], [])
+
+
+def test_el_chat_de_la_persona_sabe_que_apunte_lo_que_no_acaba(
+    store: Store, tmp_path: Path
+) -> None:
+    piezas.marcar(store, True)
+    chat = {"scope": "demo"}
+    assert resultados.regla(store, chat) == resultados.REGLA
+    for otra in ({}, {**chat, "task": "A"}, {**chat, "auto": True}):
+        assert resultados.regla(store, otra) is None, otra
+    escrita = {**chat, "auto": True, "usuarioAt": "2026-12-25T09:00:00Z"}
+    assert resultados.regla(store, escrita) == resultados.REGLA
+    cfg = _mundo(tmp_path).nucleo.cfg
+    assert resultados.REGLA in "".join(Registro([extension(cfg)]).reglas_siempre(store, chat))

@@ -40,6 +40,8 @@ Lo que te pide en un chat vuelve a su Feed como carta «Resultado» cuando lo en
 - `source: "usuario"`, también si sale de otra tarea (`from`) o cuelga de una epic.
 - `pedido`: lo que pidió, con sus palabras y corto. Es lo que la carta le enseña.
 - Lo que se te ocurre a ti (subtareas, restos, ideas) lleva `source: "ia:<tu rol>"`: no le llega.
+- Una `frontier` de Claude se puede lanzar sola. Si te dijo que aún no, ponle `start` (`AAAA-MM-DD`,
+  el primer día en que puede empezar) o `later: true` si no hay fecha.
 
 ## Entregar
 Ejecuta el `oracle`. Sin evidencia no está hecha. Escribe `deliverable`:
