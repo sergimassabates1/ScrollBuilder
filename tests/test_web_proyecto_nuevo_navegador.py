@@ -397,3 +397,36 @@ def test_los_objetivos_que_no_caben_se_dicen(
     assert res["errores"] == []
     assert res["dicho"] == "Caben 20 objetivos. No he apuntado: abrir los sábados"
     assert res["destinoLinea"]
+
+
+@pytest.mark.parametrize("caso", ["objetivo", "descartar", "volver", "a-mano"])
+def test_la_tarjeta_envia_lo_que_ensena_y_una_sola_vez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caso: str
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    dicho = leido(nombre="Faro", idea="Un boletín", origen="cero", tipo="personal")
+    motor = Borrador(store, cfg, Modelo(store, [dicho]), ruta)
+
+    async def contar() -> None:
+        motor.contar("Faro, un boletín")
+        await motor.esperar()
+
+    asyncio.run(contar())
+    sid = motor.crear()["id"]
+    with servidor(tmp_path, store, Modelo(store, []), registro_de(cfg), cfg=cfg) as url:
+        res = guion(
+            "proyecto_nuevo_tarjeta_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=[caso],
+        )
+    assert res["errores"] == []
+    if caso == "objetivo":
+        assert "Objetivo: abrir en mayo" in res["visto"]
+        assert "abrir en mayo" in res["envios"][0]["texto"]
+    elif caso == "descartar":
+        assert res["guardado"] and res["alVolver"] and not res["trasDescartar"]
+    else:
+        assert [e["scope"] for e in res["envios"]] == [sid]
+        assert res["alVolver"] if caso == "volver" else res["caja"] == ""
