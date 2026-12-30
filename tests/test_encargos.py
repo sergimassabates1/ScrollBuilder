@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from bandeja import encargos
 from bandeja.store import Store
 
@@ -55,6 +57,32 @@ def test_cuenta_apuntados_y_sin_apuntar_sin_sacar_texto(tmp_path: Path) -> None:
     assert r["control"] == {"tareasPedidas": 2, "casadasConUnEncargo": 0}
     assert "secreto local" not in "".join(enviado)
     assert "logo" not in json.dumps(r) + encargos._texto(r)
+
+
+@pytest.mark.parametrize(
+    ("sesion", "antes"),
+    [
+        # Pasó de Codex u OpenCode a Claude: la conversación ya no lo dice, sus runs sí
+        ({}, {"motor": "codex"}),
+        ({}, {"modelo": "opencode-go/kimi-k3"}),
+        # Elegido el modelo y sin lanzar: ningún run lleva motor todavía
+        ({"model": "codex/modelo"}, {}),
+        ({"model": "opencode-go/kimi-k3"}, {}),
+    ],
+)
+def test_lo_escrito_para_otro_proveedor_no_llega_a_claude(
+    tmp_path: Path, sesion: dict[str, str], antes: dict[str, str]
+) -> None:
+    store = Store(tmp_path / "store.db")
+    store.set("sessions", "chat", {"scope": "demo", **sesion}, None)
+    _run(store, "chat", 1, "secreto ajeno", **antes)
+    _run(store, "chat", 2, "otro secreto")
+
+    async def clasificar(entrada: str) -> str:
+        raise AssertionError(entrada)
+
+    total = asyncio.run(encargos.contar(store, DESDE, clasificar))["total"]
+    assert total["sinClasificar"] == 2
 
 
 def test_respuesta_que_no_vale_no_se_inventa(tmp_path: Path) -> None:

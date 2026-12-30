@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import i18n, modelos, opencode, titulos, uso
+from bandeja import codex, i18n, modelos, titulos, uso
 from bandeja.entorno import scrubbed_env
 from bandeja.esperas import ORIGENES_SOLA
 from bandeja.store import Store
@@ -89,6 +89,15 @@ def _escrito(run: dict[str, Any]) -> bool:
     )
 
 
+def _de_otro_motor(sesion: dict[str, Any], runs: list[dict[str, Any]]) -> bool:
+    """Algo de la conversación se escribió, o se va a mandar, a Codex u OpenCode."""
+    return (
+        bool(sesion.get("motor"))
+        or codex.es_externo(sesion.get("model"))
+        or any(r.get("motor") or codex.es_externo(r.get("modelo")) for r in runs)
+    )
+
+
 def conversaciones(store: Store, desde: datetime) -> list[Conversacion]:
     """Lo que la persona escribió desde `desde`, por conversación y en orden."""
     sesiones = {d["id"]: d["data"] for d in store.list("sessions")}
@@ -117,7 +126,7 @@ def conversaciones(store: Store, desde: datetime) -> list[Conversacion]:
             elif abierto is not None and (r.get("respondeA") or r.get("origen") in ORIGENES_SOLA):
                 abierto.runs.append(rid)
         if mensajes:
-            fuera = bool(s.get("motor")) or opencode.es_local(s.get("model"))
+            fuera = _de_otro_motor(s, [r for _, _, r in runs])
             out.append(
                 Conversacion(str(s.get("scope") or ""), bool(s.get("task")), fuera, mensajes)
             )
