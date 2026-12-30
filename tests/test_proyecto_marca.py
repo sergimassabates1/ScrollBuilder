@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -929,6 +930,8 @@ def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso
 
     async def ir() -> list[str]:
         nonlocal otro_motor, otro_modelo
+        hilos = ThreadPoolExecutor()
+        asyncio.get_running_loop().set_default_executor(hilos)
         bid = await _listo(motor)
         espera = EN_VUELO[pieza]
         if vez == "otra":
@@ -964,6 +967,10 @@ def test_lo_que_queda_en_vuelo_al_crear(casa: Path, pieza: str, vez: str, suceso
             for t in list(motor._haciendo):
                 t.cancel()
             await motor.esperar_marca()
+            # Cancelar no para el hilo que ya está guardando, y un reinicio sí se lo lleva: se le espera
+            # antes de arrancar el otro, que si no escriben los dos a la vez lo mismo.
+            hilos.shutdown(wait=True)
+            asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor())
             otro_modelo = Pintor()
             otro_modelo.colores = [marca_dicha(OTROS, ("Otra cosa",))]
             otro_modelo.logos = [LOGO_2 if vez == "otra" else LOGO_1]
