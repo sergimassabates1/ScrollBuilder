@@ -6,6 +6,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **El Feed cuenta las imágenes por juzgar** en «N decisiones». Y pasar de «Modelos» a «Permisos» desde «Más» ya no deja un «atrás» que no hace nada.
+- **Lo que pides en el chat de un proyecto sale con el nombre de ese proyecto.** Si Claude no lo apuntaba al crear la tarea, el «Resultado» salía como «Para todos» y la tarea no estaba en la lista del proyecto.
 - **Cuando la cola de publicación aparta un cambio, dice qué prueba falla** también en proyectos con varios paquetes; antes podía poner solo «falla la comprobación». Y el aviso «main ya falla» se quita en cuanto vuelve a pasar.
 - **El micrófono no cambia nada sin decirlo.** Con una llamada en marcha, «Enviar» ya no queda tapado; si quitas el proyecto de un borrador, te pide elegir otro; descartar un texto se puede deshacer; y lo que tecleas mientras un dictado espera no se pierde al recargar.
 - **Claude aplica más método en cada área.** En Producto, cuánto prueba cada cosa que has visto y qué preguntas de entrevista sirven; antes de algo caro, ataca la propuesta; en derecho español, lee el BOE vigente; en código, comprueba que los tests fallan cuando deben. Y si le dices qué va primero, lo apunta en tus objetivos.
