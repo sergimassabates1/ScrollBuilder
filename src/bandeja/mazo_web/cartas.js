@@ -2424,6 +2424,7 @@
   const valorando = arrancado.then(() => BandejaExt.api("/api/mazo/piezas")).then((p) => {
     if (!p || !p.activas) return null;
     pedir("recordatorios.js", () => false, () => {}, () => {});
+    pedir("esperan-carta.js", () => false, () => {}, () => {});
     pedir("resultados.js", () => false, () => {}, () => {});
     pedir("regla.js", () => false, () => {}, () => {});
     pedir("editor.js", () => false, () => {}, () => {});
