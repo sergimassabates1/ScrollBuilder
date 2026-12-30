@@ -14,6 +14,9 @@ Si el proyecto o tu encargo traen su propia forma de llevar tareas, sigue la suy
   (`--data` admite `@fichero` o `-`). Cada campo que mandas sustituye entero al anterior;
   `{"campo": {"__delete__": true}}` lo borra.
 - Crear: `bandeja tablero set --coll tasks --id <ID> --data '<json>'`, sin `--if-version`.
+- Una tarea nueva lleva `scope`, el id de su proyecto (el de tu conversación es `$BANDEJA_SCOPE`);
+  `project` no es un campo. Si lo omites, el tablero pone el de la conversación; `"scope": ""` es
+  para todos.
 - Salida 3: alguien escribió antes (o ese id no existe, o ya existe al crear). Relee y rehaz.
 
 ## Toda escritura
