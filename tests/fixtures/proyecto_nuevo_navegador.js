@@ -380,6 +380,28 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.limpio = await p.locator(".pn-descartar").isHidden();
   await p.keyboard.press("Escape");
   await p.waitForSelector(".pn", { state: "detached" });
+  // Al recargar sigue ahí, y no se la lleva el catálogo de modelos que llega después, con un nivel guardado.
+  let soltar;
+  const suelto = new Promise((r) => { soltar = r; });
+  await p.route("**/api/modelos/catalogo", async (r) => { await suelto; await r.continue(); });
+  await p.evaluate(() => localStorage.setItem("sb.nivel5", "medio"));
+  await p.reload();
+  await p.waitForSelector("html[data-sb-listo]");
+  await p.locator('[data-view="chat"]:visible').first().click();
+  if (!(await p.locator(".c-empresas").isVisible())) await p.locator("button:visible", { hasText: es ? /^Nueva( conversación)?$/ : /^New( conversation)?$/ }).first().click();
+  await p.locator(".c-empresas .chip", { hasText: nombreFinal }).first().click();
+  await p.waitForSelector(".pn-tarjeta");
+  const catalogo = p.waitForResponse((r) => r.url().endsWith("/api/modelos/catalogo"));
+  soltar();
+  await (await catalogo).finished();
+  await p.waitForTimeout(300);
+  out.sigue = [await p.locator(".pn-tarjeta").count()];
+  // Ni elegir otro modelo.
+  await p.click(".c-opciones > summary");
+  await p.click(".c-concreto > summary");
+  await p.locator('.c-modelos [data-modelo="fable"]').click();
+  await p.click(".c-opc-x");
+  out.sigue.push(await p.locator(".pn-tarjeta").count());
   // «Empezar por aquí» envía el primer mensaje a este proyecto; con la conversación en marcha, la tarjeta ya no sale.
   const envio = p.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/sesiones");
   await p.click(".pn-tarjeta .pn-crear");

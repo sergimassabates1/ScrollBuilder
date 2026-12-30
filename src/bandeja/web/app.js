@@ -2781,11 +2781,17 @@
     pintarRecien(n);
   }
 
+  // Cambia el modelo en el mismo proyecto: cambia el texto; la tarjeta, si está, se queda.
+  function retocarTexto(n, vacio) {
+    if (!vacio || vacio.querySelector(".pn-tarjeta")) return;
+    vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    pintarRecien(n);
+  }
+
   // Un proyecto creado hablando y aún sin conversaciones: su tarjeta (proyecto-nuevo.js) en el sitio del texto.
   async function pintarRecien(n) {
     const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
     if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || misSesiones().some((s) => s.data.scope === scope)) return;
-    const texto = vacio.textContent;
     vacio.textContent = ""; // que el texto no asome antes que la tarjeta
     const tarjeta = await window.SBPN.tarjeta(scope, {
       async alEmpezar(mensaje) {
@@ -2799,7 +2805,7 @@
       alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
     }).catch(() => null);
     if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
-    if (tarjeta) vacio.replaceChildren(tarjeta); else vacio.textContent = texto;
+    if (tarjeta) vacio.replaceChildren(tarjeta); else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
   }
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».
@@ -3730,7 +3736,7 @@
   function repintarNueva() {
     const n = S.chat.nueva, vacio = turnosC.querySelector(".empty");
     if (!n || S.chat.sesion || n.tarea || n.ext || !nivelGuardado()) return;
-    if (vacio) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+    retocarTexto(n, vacio);
     pintarAyuda();
   }
   // Con un nivel recordado, las cuotas no pueden ser de hace horas ni faltar al enviar.
@@ -3824,7 +3830,7 @@
         n.model = m;
         n.esfuerzo = esfuerzo;
         const vacio = turnosC.querySelector(".empty");
-        if (vacio && !n.tarea) vacio.textContent = textoNueva(n.scope, n.model || deNivel(n));
+        if (!n.tarea) retocarTexto(n, vacio);
         pintarAyuda();
       }
       pintar();

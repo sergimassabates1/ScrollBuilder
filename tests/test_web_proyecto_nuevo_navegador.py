@@ -144,6 +144,7 @@ def test_de_la_pregunta_al_proyecto(
     assert ("Empezar por aquí" if es else "Start here") in res["tarjeta"]
     assert not res["repo"] and res["cabeTarjeta"] <= 1 and res["contar"], res["cabeTarjeta"]
     assert "Tienda" in res["otra"] and "repo" not in res["otra"]
+    assert res["sigue"] == [1, 1]
     assert res["envio"]["scope"] == sid and meta in res["envio"]["texto"]
     assert meta in res["hilo"]
     assert cfg.scopes[sid].repo.name == "mi-tienda"
