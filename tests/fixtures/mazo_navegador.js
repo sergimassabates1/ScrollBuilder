@@ -56,9 +56,10 @@ const ir = async (p, tipo) => {
   const clave = await p.getAttribute(".cj-carta:not([data-viejo])", "data-key");
   res.antes = await claves(p);
   await p.click('.cj-resp [data-resp="no"]');
-  await p.waitForSelector(".cj-aviso:not([hidden]) .cj-deshacer");
-  res.aviso = ((await p.textContent(".cj-aviso-t")) || "").trim();
-  await p.click(".cj-deshacer");
+  await p.waitForSelector(".cj-undo.cuenta:visible");
+  res.aviso = await p.locator(".cj-undo.cuenta:visible").getAttribute("aria-label");
+  res.barra = await p.locator(".cj-aviso:visible").count();
+  await p.click(".cj-undo:visible");
   await p.waitForTimeout(400);
   res.vuelve = await p.evaluate((k) => !!document.querySelector(`.cj-carta[data-key="${k}"]`), clave);
   await p.waitForTimeout(4500);
@@ -67,7 +68,7 @@ const ir = async (p, tipo) => {
   // 4) contestar de verdad: pasada la ventana, la respuesta sale y la tarea deja de esperar
   await ir(p, "sino");
   await p.click('.cj-resp [data-resp="no"]');
-  await p.waitForSelector(".cj-aviso:not([hidden]) .cj-deshacer");
+  await p.waitForSelector(".cj-undo.cuenta:visible");
   await p.screenshot({ path: `${OUT}/mazo-deshacer.png` });
   await p.waitForTimeout(4800);
   res.tras = await claves(p);
