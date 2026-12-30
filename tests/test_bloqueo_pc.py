@@ -484,3 +484,44 @@ def test_si_ya_lo_pidio_con_la_herramienta_no_sale_dos_veces() -> None:
     p.texto(_EN_TEXTO)
     assert p.accion_en_texto("r1") is None
     assert p.preguntas() == ["b1"]
+
+
+_PIDE = "Ejecuta esto en tu terminal:\n```\nx\n```"
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        f"Esto borra tus datos locales.\n{_PIDE}",
+        f"Esto borra tus datos locales.\n\n{_PIDE}",
+        f"{_PIDE}\n\nEsto borra tus datos locales.",
+        "Ejecuta `xx` en tu terminal.\n\nOjo: borra tus datos locales.",
+        "Falta un paso tuyo: limpiar.\n\n```\nx\n```\nEsto borra tus datos locales.",
+        f"{_PIDE[:-9]}\nAntes de nada: "
+        + "muy " * 35
+        + "esto borra tus datos locales.\n```\nx\n```",
+    ],
+)
+def test_el_aviso_llega_a_la_tarjeta_entero_este_donde_este(texto: str) -> None:
+    """Si el aviso se queda en el chat, o cortado, el usuario borra algo sin saberlo."""
+    e = bloqueo_pc.desde_texto(texto)
+    assert e is not None and e["pasos"][-1]["comando"] in ("x", "xx")
+    assert "borra tus datos locales" in " ".join(p.get("texto", "") for p in e["pasos"])
+
+
+def test_el_aviso_de_un_por_si_acaso_no_se_mezcla_con_el_paso() -> None:
+    e = bloqueo_pc.desde_texto(f"{_PIDE}\n\nSi algo va mal, esto borra la copia: `y`.")
+    assert e is not None and e["pasos"] == [{"comando": "x"}]
+
+
+@pytest.mark.parametrize(
+    "antes", ["**Si algo va mal:**\n\n1. Cierra la app.\n", "### Para volver atrás\n\nCierra.\n\n"]
+)
+def test_bajo_un_por_si_acaso_el_comando_en_linea_no_se_da(antes: str) -> None:
+    e = bloqueo_pc.desde_texto(f"{antes}2. Ejecuta `git revert HEAD` en tu terminal.")
+    assert e is not None and [list(x) for x in e["pasos"]] == [["texto"]]
+
+
+def test_revertir_algo_pendiente_es_un_paso_de_verdad() -> None:
+    e = bloqueo_pc.desde_texto(f"## Para revertir la migración pendiente\n\n{_PIDE}")
+    assert e is not None and e["pasos"][-1]["comando"] == "x"

@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Imágenes por juzgar, sin repetidas.** Las variantes viejas de una conversación ya no tapan las imágenes de otra, la misma imagen no sale en dos publicaciones y un boceto desaparece cuando ya tienes la captura, aunque venga dentro de una pregunta. La tarjeta de un comando para tu equipo dice entero lo que va a hacer («Esto borra tus datos locales») y no da sin contexto el de volver atrás.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
 - Una tarea cuyo cambio ya está fusionado e instalado se entrega sola y pasa a revisión, sin esperar a que la conversación lo apunte.

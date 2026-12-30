@@ -815,7 +815,7 @@ def repartir_opciones(
             grupos.setdefault((v["session"], v["grupo"]), []).append(v)
     juntas = {k: g for k, g in grupos.items() if len(g) > 1}
     sueltas = [v for v in vs if (v["session"], v.get("grupo")) not in juntas]
-    return sueltas[:POR_JUZGAR_MAX], [_eleccion(g, ahora) for g in juntas.values()]
+    return sueltas, [_eleccion(g, ahora) for g in juntas.values()]
 
 
 def opciones_de(store: Store, sesion: str, grupo: str) -> list[dict[str, Any]]:
@@ -919,7 +919,41 @@ def visuales_por_juzgar(
 ) -> list[VisualPorJuzgar]:
     """Lo enseñado que se juzga por separado, sin las alternativas de una misma decisión."""
     ahora = ahora or datetime.now(UTC)
-    return repartir_opciones(ensenado_por_juzgar(store, scope, ahora, ficha_de), ahora)[0]
+    todas = ensenado_por_juzgar(store, scope, ahora, ficha_de)
+    return repartir_opciones(todas, ahora)[0][:POR_JUZGAR_MAX]
+
+
+def _proyectos_quitados(store: Store) -> set[str]:
+    return {
+        d["id"] for d in store.list("scopes") if d["data"].get("fuera") and "quitado" in d["data"]
+    }
+
+
+def _imagenes_de_preguntas(preguntas: list[Any]) -> list[dict[str, Any]]:
+    """Lo que ya se ve dentro de una pregunta: la imagen de cada opción y su adjunto."""
+    out: list[dict[str, Any]] = []
+    for q in preguntas:
+        if not isinstance(q, dict):
+            continue
+        for o in q.get("options") or []:
+            if isinstance(o, dict) and o.get("imagen"):
+                out.append({"id": str(o["imagen"]), "origen": o.get("origen")})
+        adjunto = q.get("visual")
+        if isinstance(adjunto, dict) and adjunto.get("id"):
+            out.append({"id": str(adjunto["id"]), "origen": adjunto.get("origen")})
+    return out
+
+
+def _hora_del_turno(run: dict[str, Any], si_falta: str) -> str:
+    """Cuándo se enseñó lo de un turno: cada imagen lleva la suya, no la del último."""
+    hora = str(
+        run.get("endedAt") or (run.get("ensenado") or {}).get("at") or run.get("createdAt") or ""
+    )
+    try:
+        _instante(hora)
+    except ValueError:
+        return si_falta
+    return hora
 
 
 def ensenado_por_juzgar(
@@ -942,8 +976,11 @@ def ensenado_por_juzgar(
     # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
     registrados = {str(d["data"].get("run")) for d in store.list(REGISTROS) if d["data"].get("run")}
     out: list[VisualPorJuzgar] = []
+    fuera = _proyectos_quitados(store)  # antes de cortar la lista: lo oculto no ocupa sitio
     for doc in store.list("sessions"):
         s = doc["data"]
+        if s.get("scope") in fuera:
+            continue
         ultimo = s.get("lastRun")
         if (
             not isinstance(ultimo, dict)
@@ -977,13 +1014,20 @@ def ensenado_por_juzgar(
                 break
             cadena.insert(0, (previo, anterior))
         de_run: dict[str, str] = {}
+        hora: dict[str, str] = {}
+        ensenadas: dict[str, dict[str, Any]] = {}  # todo, también lo que va en una pregunta
+        en_cartas: set[str] = set()  # lo que ya se ve dentro de una pregunta
         de_marcha: dict[str, bool] = {}
         todas: dict[str, dict[str, Any]] = {}
         en_preguntas: set[str] = set()  # los grupos que ya son las opciones de una pregunta
         # De toda la cadena: pudo enseñarlas un turno y preguntar por ellas el siguiente
-        opciones = _imagenes_de_opciones(
-            [q for _, d in cadena for p in d.get("steps") or [] for q in p.get("pregunta") or []]
-        )
+        preguntadas = {
+            r: _imagenes_de_preguntas(
+                [q for p in d.get("steps") or [] for q in p.get("pregunta") or []]
+            )
+            for r, d in cadena
+        }
+        opciones = {o["id"] for suyas in preguntadas.values() for o in suyas}
         huellas = {_huella(vid, ficha_de) for vid in opciones} - {None}
         for r, d in cadena:
             suelto = not _pregunta_algo(d) or (r == rid and not s.get("preguntaPendiente"))
@@ -995,9 +1039,20 @@ def ensenado_por_juzgar(
                     f["id"] in opciones or (de_antes and _huella(f["id"], ficha_de) in huellas)
                 ):
                     en_preguntas.add(f["grupo"])
+                vid = f["id"]
+                ensenadas.pop(vid, None)  # vuelta a enseñar, cuenta desde ahora
+                ensenadas[vid] = f
                 if suelto or f.get("grupo"):
-                    todas[f["id"]], de_run[f["id"]] = f, r
-                    de_marcha[f["id"]] = "ensenado" in d
+                    todas[vid], de_run[vid] = f, r
+                    hora[vid] = _hora_del_turno(d, desde)
+                    de_marcha[vid] = "ensenado" in d
+                    if de_antes and _huella(vid, ficha_de) in huellas:
+                        en_cartas.add(vid)
+                else:
+                    todas.pop(vid, None)  # ahora va dentro de su pregunta
+            if any(o["origen"] == "captura" for o in preguntadas[r]):
+                ensenadas[f"pregunta:{r}"] = {"id": f"pregunta:{r}", "origen": "captura"}
+        en_cartas |= opciones
         # Elegida una (o contestado el grupo con palabras), las demás no piden nada
         resueltos = {
             f["grupo"]
@@ -1009,9 +1064,10 @@ def ensenado_por_juzgar(
             suyos = store.query("runs", [("session", "==", doc["id"])], sin=("steps",))
             resueltos |= {str(d["data"]["respondeA"]) for d in suyos if d["data"].get("respondeA")}
         quedan = Counter(f.get("grupo") for f in todas.values() if f["id"] not in juzgados)
-        fichas = sin_conceptos_superados(
-            [f for f in todas.values() if f.get("grupo") not in resueltos]
-        )
+        vigentes = {f["id"] for f in sin_conceptos_superados(list(ensenadas.values()))}
+        fichas = [
+            f for f in todas.values() if f.get("grupo") not in resueltos and f["id"] in vigentes
+        ]
         if isinstance(s.get("task"), str) and any(f.get("origen") == "generada" for f in fichas):
             tarea = store.get("tasks", s["task"])
             # La hora en que empezó el turno: el que entrega acaba después de `deliverable.at`.
@@ -1020,7 +1076,7 @@ def ensenado_por_juzgar(
                 fichas = [f for f in fichas if f.get("origen") != "generada"]
         for f in fichas:
             vid = f["id"]
-            if f.get("para") == "prueba":
+            if f.get("para") == "prueba" or (not f.get("grupo") and vid in en_cartas):
                 continue
             # Con alguna descartada en el chat, la elección sigue entera: cada una con su letra
             if vid in juzgados and quedan[f.get("grupo")] < 2:
@@ -1037,7 +1093,7 @@ def ensenado_por_juzgar(
                 "run": de_run[vid],
                 "scope": str(s.get("scope") or ""),
                 "title": str(s.get("title") or doc["id"]),
-                "since": desde,
+                "since": hora[vid],
                 "clase": f["clase"],
                 "url": f.get("url") if f["clase"] == "url" else None,
                 "vista": bool(meta.get("vista")),
@@ -1238,11 +1294,19 @@ def items(
         if del_mazo(p, "chat", p["title"])
     ]
     veredictos = {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")}
-    vistas = {v["id"] for v in por_juzgar} | set(veredictos)
+    # Sin las que ya salen en una pregunta (también de otra conversación), y el tope al final: lo
+    # apartado no quita sitio
+    en_chat = {o["id"] for p in chat for o in _imagenes_de_preguntas(p["questions"])}
+    imagenes = [
+        v
+        for v in por_juzgar
+        if v["id"] not in en_chat and del_mazo(v, "imagen", v["titulo"] or v["title"])
+    ][:POR_JUZGAR_MAX]
+    vistas = {v["id"] for v in imagenes} | set(veredictos)
+    vistas |= {v["id"] for v in por_juzgar if v["key"] in apartadas}
     for c in chat:
         if c["bloqueoPc"]:  # una imagen con su propia carta, o ya juzgada, no se repite en esta
             c["visuales"] = [v for v in c["visuales"] if v["id"] not in vistas]
-    imagenes = [v for v in por_juzgar if del_mazo(v, "imagen", v["titulo"] or v["title"])]
     out: dict[str, Any] = {
         "preguntas": sorted(preguntas, key=lambda i: i["since"]),  # la más antigua, primero
         "preguntas_chat": chat,
@@ -1255,8 +1319,7 @@ def items(
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
     }
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
-    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
-    if fuera := {sid for sid, f in fichas.items() if f.get("fuera") and "quitado" in f}:
+    if fuera := _proyectos_quitados(store):
         for clave, lista in out.items():
             if isinstance(lista, list):
                 out[clave] = [i for i in lista if i.get("scope") not in fuera]

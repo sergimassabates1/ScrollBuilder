@@ -682,3 +682,91 @@ def test_a_claude_le_llega_la_letra_y_el_nombre_sin_la_marca(store: Store) -> No
     assert [f["opcion"] for f in opciones] == ["Azul", "Teja"]
     texto = bandeja.texto_eleccion(opciones, None, "la B, más clara")
     assert f"A: Azul (visual {'a' * 32}); B: Teja (visual {'b' * 32})" in texto
+
+
+def _turnos(
+    store: Store, sid: str, turnos: list[tuple[str, list[dict[str, Any]]]], scope: str = "proy-a"
+) -> None:
+    """Una cadena de turnos (cada uno sigue al anterior), con su hora y sus pasos."""
+    for n, (at, pasos) in enumerate(turnos):
+        run = {"session": sid, "status": "done", "endedAt": at, "steps": pasos}
+        if n:
+            run["tras"] = f"{sid}-{n - 1}"
+        store.set("runs", f"{sid}-{n}", run, None)
+    ultimo = {"id": f"{sid}-{len(turnos) - 1}", "status": "done", "endedAt": turnos[-1][0]}
+    store.set("sessions", sid, {"scope": scope, "title": sid, "lastRun": ultimo}, None)
+
+
+def _variantes(store: Store, scope: str = "proy-a") -> None:
+    """16 imágenes en 4 turnos de un chat, y una de otro chat más nueva que los primeros."""
+    turnos = [
+        (f"2026-11-{26 + t}T10:00:00Z", [_img(x, "dibujo") for x in letras])
+        for t, letras in enumerate(("0123", "4567", "89ab", "cdef"))
+    ]
+    _turnos(store, "s1", turnos, scope)
+    _enseno(store, "s2", [_img("z", "dibujo")], "2026-11-28T12:00:00Z")
+
+
+def test_las_variantes_viejas_no_tapan_la_imagen_de_otro_chat(store: Store) -> None:
+    _variantes(store)
+    salen = [v["titulo"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+    assert len(salen) == bandeja.POR_JUZGAR_MAX and "z" in salen
+
+
+@pytest.mark.parametrize("motivo", ["quitado", "descartadas"])
+def test_lo_que_no_se_ve_no_ocupa_sitio_en_la_lista(store: Store, motivo: str) -> None:
+    _variantes(store, "proy-b")
+    _enseno(store, "s3", [_img("y", "dibujo")], "2026-11-25T10:00:00Z")  # la más vieja
+    if motivo == "quitado":
+        store.set("scopes", "proy-b", {"fuera": True, "quitado": "2026-11-30T00:00:00Z"}, None)
+    else:
+        for x in "0123456789abcdef":
+            store.set("mazo", f"v:{x * 32}", {"estado": "descartada"}, None)
+    salen = [v["titulo"] for v in bandeja.items(store, None, AHORA)["visuales_por_juzgar"]]
+    assert salen == ["z", "y"]
+
+
+@pytest.mark.parametrize("donde", ["imagen", "adjunto", "adjunto_y_mostrada", "otro_chat"])
+def test_ninguna_imagen_sale_en_dos_cartas(store: Store, donde: str) -> None:
+    vid = "a" * 32
+    q = _q()
+    if donde == "imagen" or donde == "otro_chat":
+        q[0]["options"] = [{"label": "Esta", "imagen": vid}, {"label": "Otra"}]
+    else:
+        q[0]["visual"] = {"id": vid, "clase": "imagen"}
+    pregunta: list[dict[str, Any]] = [{"id": "t1", "pregunta": q}]
+    if donde == "adjunto_y_mostrada":
+        pregunta.insert(0, _img("a", "dibujo"))
+    antes = ("2026-11-30T09:00:00Z", [_img("a", "dibujo")])
+    despues = ("2026-11-30T10:00:00Z", pregunta)
+    if donde == "otro_chat":  # `preguntar` reutiliza el id de la misma imagen
+        _turnos(store, "s2", [antes])
+        _turnos(store, "s1", [despues])
+    else:
+        _turnos(store, "s1", [antes, despues])
+    s = store.get("sessions", "s1")
+    assert s is not None
+    pend = {"run": s["data"]["lastRun"]["id"], "tool": "t1", "at": despues[0]}
+    store.update("sessions", "s1", {"preguntaPendiente": pend}, s["version"])
+    b = bandeja.items(store, None, AHORA)
+    assert [c["id"] for c in b["preguntas_chat"]] == ["t1"]
+    assert b["visuales_por_juzgar"] == []
+
+
+@pytest.mark.parametrize("captura", ["mostrada", "opcion", "adjunto"])
+def test_un_concepto_con_la_captura_en_una_pregunta_ya_no_sale(store: Store, captura: str) -> None:
+    q = _q()
+    pasos: list[dict[str, Any]] = [{"id": "t1", "pregunta": q}]
+    if captura == "mostrada":
+        pasos.insert(0, _img("b", "captura"))
+    elif captura == "opcion":
+        q[0]["options"] = [{"label": "Así", "imagen": "b" * 32, "origen": "captura"}]
+    else:
+        q[0]["visual"] = {"id": "b" * 32, "clase": "imagen", "origen": "captura"}
+    _turnos(
+        store,
+        "s1",
+        [("2026-11-30T09:00:00Z", [_img("a", "generada")]), ("2026-11-30T10:00:00Z", pasos)],
+    )
+    salen = bandeja.visuales_por_juzgar(store, None, AHORA)
+    assert "a" not in [v["titulo"] for v in salen]
