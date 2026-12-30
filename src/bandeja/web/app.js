@@ -2215,7 +2215,7 @@
     const partes = corta.split("/");
     return partes.length > 2 ? partes[partes.length - 2] : /*tr*/"Carpeta personal";
   }
-  function hace(segundos) {
+  function cambiada(segundos) {
     const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const d = new Date(segundos * 1000), dias = Math.round((dia(new Date()) - dia(d)) / 864e5);
     if (dias <= 0) return /*tr*/"cambiada hoy";
@@ -2253,7 +2253,7 @@
       "aria-label": apagada ? null : /*tr*/`Elegir ${nombreBonito(c.nombre)}`, onclick: alTocar },
       caraCarpeta(c),
       h("span", { class: "proy-t" }, h("b", {}, nombreBonito(c.nombre)),
-        h("small", {}, sub || `${dondeEsta(c.corta)}${c.cambiado ? ` · ${hace(c.cambiado)}` : ""}`)),
+        h("small", {}, sub || `${dondeEsta(c.corta)}${c.cambiado ? ` · ${cambiada(c.cambiado)}` : ""}`)),
       h("span", { class: "proy-marca", "aria-hidden": "true" }, elegida ? "✓" : "›")));
 
   function pasoPrimeros(n, { id, hecho, titulo, cuerpo }, abierto) {
