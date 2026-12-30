@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **«Publicar»: tu web sale a internet con un toque.** Claude deja preparada una carpeta ya lista, el Feed te pregunta y tú ves a dónde va, qué ficheros salen y si llevan datos que parecen personales. Lo apruebas una vez; después, «Publicar los cambios» o volver a una versión anterior es un toque. Si cambia el destino o la carpeta, o aparece un tipo de fichero nuevo, vuelve a preguntarte; un fichero privado o una clave no salen nunca. Vale para Cloudflare Pages, un servidor tuyo o una carpeta de tu equipo. De momento viene apagado: se enciende con `"bandeja.publicar_ext:extension"` en `extensiones`.
 - **En el Feed, «Ver más» va al final del propio subtítulo.** Desaparece la tarjeta gris de debajo y ese sitio es para la imagen, casi el doble de alta en el móvil. Al tocar el texto, el detalle sale justo debajo. En el chat, igual.
 - **El Feed ya no se mueve cuando llega algo nuevo.** Arriba sale «Mostrar 3 publicaciones», con el logo de sus proyectos; al tocarlo entran y el Feed sube arriba del todo.
 - **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
