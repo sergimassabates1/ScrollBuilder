@@ -139,6 +139,14 @@ def test_de_la_pregunta_al_proyecto(
     assert res["limpio"] and not res["inerte"]
     sid = next(i for i, s in cfg.scopes.items() if s.name == res["recargado"][0])
     assert res["elegido"] == res["recargado"][0]
+    # La tarjeta: el nombre, el primer objetivo y un botón que empieza por él.
+    assert res["recargado"][0] in res["tarjeta"] and meta in res["tarjeta"]
+    assert ("Empezar por aquí" if es else "Start here") in res["tarjeta"]
+    assert not res["repo"] and res["cabeTarjeta"] <= 1 and res["contar"], res["cabeTarjeta"]
+    assert "Tienda" in res["otra"] and "repo" not in res["otra"]
+    assert res["sigue"] == [1, 1]
+    assert res["envio"]["scope"] == sid and meta in res["envio"]["texto"]
+    assert meta in res["hilo"]
     assert cfg.scopes[sid].repo.name == "mi-tienda"
     ficha = store.get("scopes", sid)
     assert ficha and ficha["data"]["origen"] == "empezado"
@@ -148,6 +156,39 @@ def test_de_la_pregunta_al_proyecto(
     suyos = analisis.mirar(cfg.scopes[sid].repo).marca.colores
     assert suyos and ficha["data"]["identidad"]["colores"][: len(suyos[:3])] == suyos[:3]
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
+
+
+def test_la_tarjeta_no_se_mueve_al_repintar_ni_envia_dos_veces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    dicho = leido(nombre="Faro", idea="Un boletín", origen="cero", tipo="personal")
+    motor = Borrador(store, cfg, Modelo(store, [dicho]), ruta)
+
+    async def contar() -> None:
+        motor.contar("Faro, un boletín")
+        await motor.esperar()
+
+    asyncio.run(contar())
+    sid = motor.crear()["id"]
+    with servidor(tmp_path, store, Modelo(store, []), registro_de(cfg), cfg=cfg) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=["390", "light", "es", "recien"],
+        )
+    assert res["errores"] == []
+    # Sin logo, web ni objetivo: el nombre y los dos botones.
+    assert [x for x in res["texto"].split("\n") if x.strip()] == [
+        "Faro",
+        "Empezar por aquí",
+        "Prefiero contarlo yo",
+    ]
+    assert res["quieta"] and res["pedidas"] == 0 and res["vuelta"]
+    assert [e["scope"] for e in res["envios"]] == [sid]
+    assert "abrir en mayo" in res["envios"][0]["texto"]
 
 
 @pytest.mark.parametrize("ancho", [390, 375])

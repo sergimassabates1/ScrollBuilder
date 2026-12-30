@@ -10,6 +10,8 @@
 - `GET  /api/proyecto-nuevo/logo`: el logo del borrador, aislado como los de la bienvenida.
 - `GET  /api/proyecto-nuevo/web`: la página web del borrador, y `.../web/{id}` la guardada en la
   carpeta de un proyecto. En `sandbox` y sin nada de fuera: ni scripts, ni red, ni la app.
+- `GET  /api/proyecto-nuevo/tarjeta/{id}`: `{recien}`, con lo que se enseña al empezar en un
+  proyecto creado aquí (`{name, logo, web, objetivo, esperando}`), o null.
 - `POST /api/proyecto-nuevo/crear` `{borrador, sinLoPendiente?}`: el proyecto, sus objetivos y sus
   colores y su página en `web/index.html`; `{id, name, creado, faltan, sinGuardar}`. Repetirlo
   devuelve el mismo proyecto.
@@ -108,6 +110,10 @@ def rutas(
             return _pagina(None)
         return _pagina(web_marca.leer(sc.repo, guardada.get("ruta")))
 
+    @protegido(False)
+    async def tarjeta(request: Request) -> Response:
+        return JSONResponse({"recien": motor.tarjeta(request.path_params["id"])})
+
     @protegido(True)
     async def crear(request: Request) -> Response:
         cuerpo = await leer_json(request)
@@ -144,6 +150,7 @@ def rutas(
         Route("/api/proyecto-nuevo/logo", logo),
         Route("/api/proyecto-nuevo/web", web),
         Route("/api/proyecto-nuevo/web/{id}", web_de),
+        Route("/api/proyecto-nuevo/tarjeta/{id}", tarjeta),
         Route("/api/proyecto-nuevo/crear", crear, methods=["POST"]),
         Route("/api/proyecto-nuevo/completar", completar, methods=["POST"]),
     ]
