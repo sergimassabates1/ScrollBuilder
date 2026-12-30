@@ -36,12 +36,13 @@
   // --- DOM ---------------------------------------------------------------------------------------
   const { api, h } = root.BandejaExt;
   const REFRESCO_MS = 30000;
+  const LIMITE_MS = 20000; // como en directo-runs.js: una petición colgada no deja la lista congelada
   const reducido = () => !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const S = { nodo: null, ctx: null, lista: null, pedido: false, frenan: 0, error: "", ultimo: 0, pide: null, todas: false, timer: null, enlaceEl: null, ultEnlace: false };
 
   async function cargar() {
     try {
-      const r = await api("/api/directo/humanas");
+      const r = await api("/api/directo/humanas", { limiteMs: LIMITE_MS });
       S.lista = Array.isArray(r.t) ? r.t : []; S.frenan = num(r.frenan_total); S.error = ""; S.ultimo = Date.now();
     } catch (e) { S.error = "No llegan las tareas que te esperan."; }
   }
