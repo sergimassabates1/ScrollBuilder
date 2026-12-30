@@ -322,7 +322,9 @@ def test_un_pr_aprobado_entra_y_se_cierra_y_uno_que_cambia_no(
         # Entre la lista y la prueba, alguien sube otro commit.
         return json.dumps({**ahora["pr"], "headRefOid": "c" * 40})
 
-    m.montar(config(tmp_path, "demo"), gh=gh)
+    cfg = config(tmp_path, "demo")
+    cfg.git.merge = True
+    m.montar(cfg, gh=gh)
     m.cola.pasada("demo")
     assert m.main() == ["base"] and m.estados() == {"un PR (#7)": cola.DEVUELTO}
 
@@ -457,3 +459,102 @@ def test_la_app_se_instala_con_el_actualizador_antes_de_main(
     monkeypatch.setattr(actualizador, "cambiar", lambda *a: True)
     assert pedir() == ("instalada", "")
     assert act.leer_estado()["de_la_cola"] == "c" * 40
+
+
+def test_un_no_no_lo_levanta_un_pr_ni_entra_lo_apilado_encima(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = Mundo(tmp_path, origen=True)
+    monkeypatch.setattr(cola.ci, "repo_de", lambda repo, remoto="origin": "ana/demo")
+    sha = m.agente("pr", {"p.txt": "p"})
+    visto = git(sha, "rev-parse", "HEAD")
+    git(sha, "push", "-q", "origin", f"{visto}:refs/pull/7/head")
+    cfg = config(tmp_path, "demo")
+    cfg.git.merge = True
+    m.montar(cfg, gh=lambda a: json.dumps([pr(visto)] if a[1] == "list" else pr(visto)))
+    m.cola.pedir("demo", sha, "autor")
+    m.cola.revisar("demo", visto, "otra", False, "no")
+    m.cola.pasada("demo")
+    commit(sha, {"encima.txt": "x"}, "apilado")
+    encima = m.cola.pedir("demo", sha, "autor")
+    m.cola.revisar("demo", encima["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
+
+
+def test_pedir_revision_a_media_tanda_no_publica_lo_no_revisado(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=True)
+    cfg = config(tmp_path, "demo")
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        raise cola.Aplazada("ocupada")
+
+    m.montar(cfg, instalar=instalar)
+    m.cola.poner("demo", revision=False)
+    m.entra("a", {"a.txt": "a"}, revisor="")
+    m.cola.pasada("demo")
+    m.cola.poner("demo", revision=True)
+    m.cola.instalar = lambda clon, sha, c: ("sin_instalar", "")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and m.estados() == {"cambio a": cola.ESPERANDO}
+
+
+def test_no_pisa_un_fichero_ignorado_de_la_carpeta(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    (m.repo / ".git" / "info" / "exclude").write_text("secreto.txt\n")
+    (m.repo / "secreto.txt").write_text("de la persona")
+    carpeta = m.agente("a", {"otro.txt": "a"})
+    (carpeta / "secreto.txt").write_text("del agente")
+    git(carpeta, "add", "-f", "secreto.txt")
+    git(carpeta, "commit", "-qm", "cambio a")
+    hecho = m.cola.pedir("demo", carpeta, "autor")
+    m.cola.revisar("demo", hecho["sha"], "otra", True)
+    m.cola.pasada("demo")
+    assert (m.repo / "secreto.txt").read_text() == "de la persona" and m.main() == ["base"]
+
+
+def test_la_config_de_git_no_se_confunde_con_un_choque(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ajustes = tmp_path / "gitconfig"
+    ajustes.write_text("[merge]\n\tff = false\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(ajustes))
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.main() == ["cambio a", "base"]
+
+
+def test_publicar_en_otro_proyecto_no_suelta_la_version_de_la_cola(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+
+    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+    act.guardar_estado(de_la_cola="c" * 40)
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert act.leer_estado()["de_la_cola"] == "c" * 40
+
+
+def test_apagar_la_cola_mientras_instala_no_deja_atascado_al_actualizador(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bandeja import actualizacion as act
+
+    monkeypatch.setenv("BANDEJA_DATA_DIR", str(tmp_path / "datos"))
+    m = Mundo(tmp_path, origen=True)
+
+    def instalar(clon: Path, sha: str, c: Config) -> tuple[str, str]:
+        m.cola.poner("demo", encendida=False)
+        act.guardar_estado(de_la_cola=sha)  # lo que hace el actualizador al cambiar de versión
+        return "instalada", ""
+
+    m.montar(config(tmp_path, "demo"), instalar=instalar)
+    m.entra("a", {"a.txt": "a"})
+    m.cola.pasada("demo")
+    assert m.main() == ["base"] and "de_la_cola" not in act.leer_estado()

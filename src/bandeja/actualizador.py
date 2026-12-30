@@ -465,6 +465,7 @@ def instalar_probada(
     from bandeja.cola import Aplazada as DeLaCola
 
     def repo(url: str) -> str:
+        url = re.sub(r"^(git@github\.com:|ssh://git@github\.com/)", "https://github.com/", url)
         return url.removesuffix("/").removesuffix(".git")
 
     origen = _git("remote", "get-url", "origin", cwd=fuente).strip()
@@ -480,6 +481,13 @@ def instalar_probada(
         if not libre:
             raise DeLaCola(_t("ya hay otra pasada"))
         terminar_lo_cortado(cfg, puerto)
+        marca = actual / act.MARCA_COMMIT
+        if marca.is_file() and marca.read_text(encoding="utf-8").strip() == commit:
+            act.guardar_estado(de_la_cola=commit)
+            return (
+                "instalada",
+                "",
+            )  # una pasada cortada ya la puso: ni reinicio ni perder la anterior
         try:
             nueva = construir(fuente, commit, list(estado.get("extras", [])))
             if (salud(puerto) or {}).get("ocupada"):
@@ -490,6 +498,12 @@ def instalar_probada(
             raise DeLaCola(str(e)) from None
         except Fallo as e:
             return "fallo", str(e)
+        # La prueba tarda minutos: algo abierto o un «No» dado entretanto mandan.
+        if (salud(puerto) or {}).get("ocupada"):
+            motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
+            raise DeLaCola(motivo)
+        if act.leer_estado().get("consentimiento") != "si":
+            return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
         # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.
         act.guardar_estado(de_la_cola=commit)
         if not cambiar(nueva, commit, commit, cfg, puerto):

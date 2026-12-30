@@ -5,7 +5,9 @@ Junta lo revisado, lo prueba en este equipo, aparta lo que falla y es la que esc
 Necesita Linux o WSL con systemd de usuario.
 
 - **Qué entra:** el commit exacto que dejó una conversación (herramienta `cola`, `pedir`) y aprobó
-  **otra** (`revisar`). Un commit posterior no entra. También un PR con `APROBADO` sobre su commit actual.
+  **otra** (`revisar`). Un commit posterior no entra. También un PR con `APROBADO` sobre su commit actual, solo si el proyecto
+  deja fusionar (Ajustes › GitHub). Ahí vale el comentario, como hasta ahora: no comprueba quién lo escribió.
+  Al encenderla entran los PR abiertos que ya estén aprobados.
 - **Cómo prueba:** con la orden que escribas en los ajustes. Vacía: `./ci-local.sh`, o
   `uv sync --all-packages && uv run pytest -q`, o `npm ci && npm test`.
 - **Tandas** de 3 como mucho; lo que toca la propia cola, la instalación o las dependencias va solo.

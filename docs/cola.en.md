@@ -5,7 +5,9 @@ to `main`, without pull requests. **Off by default**; you turn it on per project
 **Settings › Per project › Publish what is approved**. Needs Linux or WSL with user systemd.
 
 - **What goes in:** the exact commit a conversation left (`cola` tool, `pedir`) and **another** one
-  approved (`revisar`). A later commit does not go in. Also a pull request with `APROBADO` on its current commit.
+  approved (`revisar`). A later commit does not go in. Also a pull request with `APROBADO` on its current commit, only if the project
+  allows merging (Settings › GitHub). There the comment counts, as before: who wrote it is not checked.
+  Turning the queue on takes in the open pull requests already approved.
 - **How it tests:** with the command you write in the settings. Empty: `./ci-local.sh`, or
   `uv sync --all-packages && uv run pytest -q`, or `npm ci && npm test`.
 - **Batches** of 3 at most; anything touching the queue, the installer or the dependencies goes alone.
