@@ -310,9 +310,12 @@ _YA = (
 # atrás. Ejecuta…» sí pide algo
 _VOLVER = (
     r"(?:"
-    # «Para revertir la migración pendiente» es el trabajo que falta, no un por si acaso
+    # «Para revertir la migración pendiente» es el trabajo que falta, no un por si acaso; con
+    # «…si algo va mal» detrás, sí lo es
     r"(?:para|cómo) (?:volver atrás|"
-    r"(?!revertir (?:la|las) migraci\w{2,4} pendientes?\b)(?:deshacer|revertir)\w{0,4})|"
+    r"(?!revertir (?:la|las) migraci\w{2,4} pendientes?\b"
+    r"(?![^.\n\0]{0,40}?\b(?:si|if)\b[^.\n\0]{0,40}?\b(?:fall|mal\b|fail|wrong|break)))"
+    r"(?:deshacer|revertir)\w{0,4})|"
     r"en caso de|in case of|"
     r"(?:cuando|por si) [^.\n\0]{0,30}\bfall\w{1,3}|(?:how )?to (?:undo|revert|roll (?:it )?back)|"
     r"(?:rollback|undo|deshacer|(?:vuelta|marcha) atrás)(?=[*_ \t]{0,4}(?:[.:,\n]|\Z)))"

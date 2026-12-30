@@ -533,6 +533,7 @@ def test_revertir_algo_pendiente_es_un_paso_de_verdad() -> None:
         "### Para deshacer los cambios pendientes",
         "### Para volver atrás y dejar la migración pendiente:",
         "### Cómo volver atrás (con cambios pendientes)",
+        "## Para revertir la migración pendiente si algo va mal:",
     ],
 )
 def test_un_por_si_acaso_que_habla_de_algo_pendiente_no_da_el_comando(titulo: str) -> None:
