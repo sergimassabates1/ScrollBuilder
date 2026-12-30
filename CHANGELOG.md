@@ -5,7 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
-- **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice que no es un pago nuevo, sino uso de tu plan de Claude; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
+- **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **El micrófono del móvil ya no tapa respuestas del Feed:** la muesca se hunde en la barra y por encima solo asoma el botón. Los botones de su línea de estado son más grandes.
 - **El logo de cada proyecto es el mismo en todas partes.** Si nació con logo propio, el Feed ahora lo enseña; antes salía su inicial, y el logo solo en «Proyectos».
 - **«Proyectos» con cuatro puertas.** La lista enseña cada proyecto con su avance; al tocarlo, su objetivo en grande, lo que espera de ti y cuatro apartados en pantallas aparte: Marca (logo, colores, letra), Trabajo (tareas y tokens de la semana), Finanzas (sus tareas; la app no tiene ingresos ni gastos) y Contenido (lo entregado y la web publicada). Lo que está vacío lo dice y ofrece pedírselo a Claude, sin enviar nada solo.

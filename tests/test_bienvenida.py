@@ -751,7 +751,13 @@ def test_el_agente_claude_dice_su_plan_solo_si_se_sabe(
     assert agentes._claude("claude").get("plan") == plan
     # Con una clave de API se puede cobrar por uso: no se dice que hay plan.
     monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-inventada")
-    assert agentes._claude("claude").get("plan") is None
+    con_clave = agentes._claude("claude")
+    assert con_clave.get("plan") is None and con_clave["porUso"] is True
+    # Con otra dirección (un proxy) no se sabe si cobra: ni plan ni «sí se paga».
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://example.com")
+    por_proxy = agentes._claude("claude")
+    assert "plan" not in por_proxy and "porUso" not in por_proxy
 
 
 def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_path: Path) -> None:

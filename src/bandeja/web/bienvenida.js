@@ -557,7 +557,8 @@
 
   function filaAgente(a) {
     const estado = a.sesion ? /*tr*/"sesión iniciada" : a.sesion === false ? /*tr*/"sin sesión" : /*tr*/"instalado";
-    const dato = a.plan ? /*tr*/`Plan ${a.plan} · ${estado}` : estado[0].toUpperCase() + estado.slice(1);
+    // Sin el nombre del plan: a quien se la instaló otro le hace dudar de quién paga.
+    const dato = a.sesion ? /*tr*/"Sesión iniciada" : a.sesion === false ? /*tr*/"Sin sesión" : /*tr*/"Instalado";
     // Fuera de quien programa, «Codex» solo no dice qué es.
     return hallado(a.id, a.id === "claude" ? "terminal" : "codigo", a.nombre, a.id === "codex" ? /*tr*/`De OpenAI · ${estado}` : dato, !!a.sesion);
   }
@@ -801,11 +802,14 @@
 
   // --- 3. el permiso ---------------------------------------------------------------------------
 
-  // Que nadie lo lea como un cobro. «Dentro de tu plan», solo si el PC dice cuál tiene y ese plan incluye uso: con clave
-  // de API y en Enterprise se paga por lo que se usa.
+  // Lo que cuesta, sin nombrar el plan y sin afirmar lo que no se sabe: con una suscripción va incluido; con clave de API,
+  // Bedrock o Vertex se paga; Enterprise y lo que el PC no reconoce dependen de su contrato.
   function coste() {
     const c = claude();
-    return h("p", { class: "bv-legal" }, c && c.plan && c.plan !== "Enterprise" ? /*tr*/`No es un pago nuevo: va dentro de tu plan ${c.plan}, como cuando usas Claude.` : "Cuenta como cualquier otro uso de Claude.");
+    const frase = c && c.porUso ? "Esto sí se paga: Claude cobra cada uso. Scroll Builder no cobra nada."
+      : c && c.plan && c.plan !== "Enterprise" ? "Esto no te cuesta dinero."
+      : "Puede que se pague: depende de cómo esté contratado tu Claude. Scroll Builder no cobra nada.";
+    return h("p", { class: "bv-legal" }, frase);
   }
 
   // Vacía no hay nada que leer: se dice lo único que sale, sin el aviso de código y claves.

@@ -200,7 +200,11 @@ def test_el_recorrido_entero(
     # Lo que hay que saber antes de aceptar, a la vista; el detalle, plegado.
     assert res["legal2"].startswith("Envío partes de este proyecto, también trozos de código")
     assert "Claude (Anthropic)" in res["legal2"] and "puedo fallar" in res["legal2"]
-    assert "va dentro de tu plan Max" in res["legal2"] and "de otras personas" in res["legal2"]
+    assert (
+        "Esto no te cuesta dinero." in res["legal2"]
+        and "Max" not in res["legal2"]
+        and "de otras personas" in res["legal2"]
+    )
     assert res["legalALaVista"] and res["botonAviso"] and ".env" in res["detalle"]
     assert res["tituloLeyendo"] == "Leyendo mi-tienda…"
     assert res["marcaAntes"] == "Los estoy preparando."  # la marca sale sin esperar a los objetivos
@@ -257,7 +261,7 @@ def test_elegir_entre_muchos_proyectos(
     for nombre in nombres:
         (casa / "proyectos" / nombre / ".git").mkdir(parents=True)
     res = _correr(tmp_path, cfg, ruta, store, Modelo(store, [None], 0), "lista", ancho)
-    assert res["plan"] == "Plan Max · sesión iniciada"
+    assert res["plan"] == "Sesión iniciada"
     assert res["hallados"].startswith(f"{cuantos} proyectos")
     assert res["titulo"] == "Selecciona 1 proyecto"
     assert res["vistos"] == cuantos and res["filas"] == 5
@@ -290,7 +294,7 @@ def test_en_ingles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     res = _correr(tmp_path, cfg, ruta, store, modelo, "ingles", 390)
     assert res["inicio"] == [
         "Everything is already connected.",
-        "Max plan · signed in",
+        "Signed in",
         "Choose a project",
     ]
     assert res["legal1"].startswith("I look at your git folders")
@@ -347,8 +351,7 @@ def test_sin_proyectos_y_saltarla(
     assert res["alEscribir"] == [res["ofrece"], 0]
     assert res["sinRinas"] == [0, 0, False]
     assert res["corregida"] == [0, 0, 0]
-    assert res["coste"].startswith("No es un pago nuevo" if es else "It is not a new payment")
-    assert "Max" in res["coste"]
+    assert res["coste"] == ("Esto no te cuesta dinero." if es else "This doesn't cost you money.")
     assert res["sueltoBusca"] == [True, 0, True, True]
     assert res["avisoALaVista"] == [True, True] == res["crearALaVista"]
     assert res["botonCrear"] and res["principal"] == (
@@ -396,7 +399,7 @@ def test_con_un_plan_que_cobra_por_uso_no_se_dice_que_va_incluido(
     _casa(monkeypatch, casa)
     modelo = Modelo(store, [None], 0)
     res = _correr(tmp_path, cfg, ruta, store, modelo, "vacio", 375, marca=Path("es"))
-    assert res["coste"] == "Cuenta como cualquier otro uso de Claude."
+    assert res["coste"].startswith("Puede que se pague")
 
 
 @pytest.mark.parametrize("recarga", ["sigue", "recarga"])
