@@ -111,6 +111,7 @@ MODULOS = (
     "equipo",
     "errores",
     "esperan",
+    "esperan_ayuda",
     "esperas",
     "estrellas",
     "extensiones",
