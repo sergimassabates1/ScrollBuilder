@@ -228,6 +228,24 @@ def test_agente_para(cfg: Config) -> None:
     assert agente_para(cfg, "yo") is None
 
 
+def test_chat_con_carpeta_movida_y_plugin_renombrado_sigue(
+    cfg: Config, store: Store, tmp_path: Path, argv_log: Path
+) -> None:
+    runner = Runner(store, cfg, tmp_path, claude_bin=FAKE)
+    sid = runner.new_session("web", "x", None, "web-cto")
+    viejo = {"cwd": str(tmp_path / "ya-no-esta"), "agent": "antes:cto", "started": True}
+    store.update("sessions", sid, viejo, store.get("sessions", sid)["version"])
+
+    asyncio.run(_correr(runner, sid))
+
+    (llamada,) = _llamadas(argv_log)
+    assert llamada["cwd"] == str(cfg.scope("web").repo)
+    assert "--resume" in llamada["argv"]
+    assert llamada["argv"][llamada["argv"].index("--agent") + 1] == "mi-plugin:cto"
+    datos = store.get("sessions", sid)["data"]
+    assert datos["cwd"] == str(cfg.scope("web").repo) and datos["agent"] == "mi-plugin:cto"
+
+
 async def _correr(runner: Runner, sid: str, prompt: str = "hola") -> dict:  # type: ignore[type-arg]
     rid = await runner.start(sid, prompt)
     return (await runner.wait(rid))["data"]

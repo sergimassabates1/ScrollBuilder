@@ -2266,6 +2266,32 @@ class Runner:
         finally:
             self._subs[session_id].remove(q)
 
+    def _al_dia(self, session_id: str, s: dict[str, Any]) -> dict[str, Any]:
+        """Un chat sigue aunque se haya movido su carpeta o renombrado el plugin: pasa a la carpeta
+        de su proyecto (`claude --resume` lo encuentra desde otra) y al agente de ahora."""
+        cambios: dict[str, Any] = {}
+        cwd = str(s.get("cwd") or "")
+        if cwd and not Path(cwd).is_dir():
+            ficha = self.cfg.scopes.get(str(s.get("scope") or ""))
+            if ficha is not None and ficha.repo.is_dir():
+                cambios["cwd"] = str(ficha.repo)
+            else:
+                self.cfg.dir_sin_proyecto.mkdir(parents=True, exist_ok=True, mode=0o700)
+                cambios["cwd"] = str(self.cfg.dir_sin_proyecto)
+        antes, _, rol = str(s.get("agent") or "").partition(":")
+        if rol and self.cfg.plugin_dir is not None:
+            nombre = nombre_plugin(self.cfg.plugin_dir)
+            if (
+                nombre
+                and antes != nombre
+                and (self.cfg.plugin_dir / "agents" / f"{rol}.md").is_file()
+            ):
+                cambios["agent"] = f"{nombre}:{rol}"
+        if not cambios:
+            return s
+        self._actualizar("sessions", session_id, cambios)
+        return {**s, **cambios}
+
     async def _ejecutar(self, session_id: str, rid: str, prompt: str) -> None:
         if rid in self._readopcion:  # vivo desde antes del reinicio: se sigue, no se relanza
             self._readopcion.discard(rid)
@@ -2273,7 +2299,7 @@ class Runner:
             return
         sesion = self.store.get("sessions", session_id)
         assert sesion is not None
-        s = sesion["data"]
+        s = self._al_dia(session_id, sesion["data"])
         if self.cfg.extensiones and self._config_efectiva() is None:
             # Sin la config efectiva, `bandeja tablero` y el servidor MCP del run no sabrían qué
             # cierran las extensiones (datos personales, ajustes del usuario): no se lanza.
