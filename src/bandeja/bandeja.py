@@ -923,12 +923,6 @@ def visuales_por_juzgar(
     return repartir_opciones(todas, ahora)[0][:POR_JUZGAR_MAX]
 
 
-def _proyectos_quitados(store: Store) -> set[str]:
-    return {
-        d["id"] for d in store.list("scopes") if d["data"].get("fuera") and "quitado" in d["data"]
-    }
-
-
 def _imagenes_de_preguntas(preguntas: list[Any]) -> list[dict[str, Any]]:
     """Lo que ya se ve dentro de una pregunta: la imagen de cada opción y su adjunto."""
     out: list[dict[str, Any]] = []
@@ -976,7 +970,8 @@ def ensenado_por_juzgar(
     # Los runs de un aviso ya registrado: sus imágenes se vieron con él (no vuelven como cartas).
     registrados = {str(d["data"].get("run")) for d in store.list(REGISTROS) if d["data"].get("run")}
     out: list[VisualPorJuzgar] = []
-    fuera = _proyectos_quitados(store)  # antes de cortar la lista: lo oculto no ocupa sitio
+    # Antes de cortar la lista: lo oculto no ocupa sitio
+    fuera = proyectos.quitados_del_tablero(store)
     for doc in store.list("sessions"):
         s = doc["data"]
         if s.get("scope") in fuera:
@@ -1303,7 +1298,7 @@ def items(
     veredictos = {d["id"]: str(d["data"].get("tipo")) for d in store.list("veredictos")}
     # Sin las que ya salen en una pregunta (también de otra conversación), y el tope al final: lo
     # apartado no quita sitio
-    fuera = _proyectos_quitados(store)
+    fuera = proyectos.quitados_del_tablero(store)
     en_chat = {
         o["id"]
         for p in chat
@@ -1332,15 +1327,22 @@ def items(
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
     }
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
-    if fuera:
-        for clave, lista in out.items():
-            if isinstance(lista, list):
-                out[clave] = [i for i in lista if i.get("scope") not in fuera]
-    out = {
-        **out,
-        **(registro.items_bandeja(store, scope, ahora) if registro and propios else {}),
+    if registro and propios:
+        out = {**out, **registro.items_bandeja(store, scope, ahora)}
+    out = sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
+    return sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
+
+
+def sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
+    """Las listas de la bandeja, las del núcleo y las de las extensiones, sin lo de `fuera`."""
+    if not fuera:
+        return items
+    return {
+        clave: [i for i in valor if not (isinstance(i, dict) and str(i.get("scope")) in fuera)]
+        if isinstance(valor, list)
+        else valor
+        for clave, valor in items.items()
     }
-    return registro.editar_bandeja(store, out, ahora) if registro else out
 
 
 def _sesion_de(store: Store, task_id: str) -> str | None:
@@ -1405,6 +1407,9 @@ async def _contestar(
         except KeyError as exc:  # proyecto sin carpeta en la config: error de configuración
             raise ValueError(i18n.t("proyecto sin configurar: {0}").format(t.get("scope"))) from exc
     sesion = store.get("sessions", sid)
+    # La conversación puede ser de otro proyecto que la tarea, si esta se movió.
+    if cfg is not None and sesion and cfg.quitado(sesion["data"].get("scope")):
+        raise ValueError(i18n.t(proyectos.QUITADO))
     # Sin arrancar (recién creada, o huérfana de un intento anterior): lleva el contexto.
     nueva = not (sesion and sesion["data"].get("started"))
     at = _iso(ahora)

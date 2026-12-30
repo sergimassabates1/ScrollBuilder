@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-from bandeja import cancelar, ciclo, i18n
+from bandeja import cancelar, ciclo, i18n, proyectos
 from bandeja.editar_tarea import MADRID
 from bandeja.esperas import esperando_del_store, pregunta_viva, run_de_bandeja
 from bandeja.git_tareas import sin_desplegar
@@ -473,8 +473,9 @@ def lista(store: Store, ahora: datetime, sin_proceso: list[dict[str, Any]]) -> d
     foto, presencia = _foto(store), Presencia(store)
     ya = {x["id"] for x in sin_proceso}
     filas, otras = _filas_sin_proceso(foto, presencia, ahora, sin_proceso), []
+    fuera = proyectos.quitados_del_tablero(store)
     for id_, task in sorted(foto.tasks.items()):
-        if id_ in ya:
+        if id_ in ya or str(task.get("scope")) in fuera:
             continue
         try:
             atasco = _atasco(task, foto, ahora)

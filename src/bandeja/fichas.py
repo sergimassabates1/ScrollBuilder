@@ -31,6 +31,22 @@ def intactas(store: Store) -> dict[str, int]:
     return {d["id"]: d["version"] for d in store.list("scopes") if _intacta(d["data"])}
 
 
+def _sin_quitar(datos: dict[str, object]) -> dict[str, object]:
+    """Lo que borra la marca de quitado de una ficha, si la tiene."""
+    if "quitado" not in datos or "fuera" not in datos:
+        return {}
+    return {"fuera": {DELETE: True}, "quitado": {DELETE: True}}
+
+
+def desmarcar(store: Store, cfg: Config) -> None:
+    """Con los proyectos del tablero, que no se sincronizan: un corte al recuperar uno deja la
+    ficha marcada con el proyecto ya en la config."""
+    for doc in store.list("scopes"):
+        if doc["id"] in cfg.scopes and (cambios := _sin_quitar(doc["data"])):
+            with contextlib.suppress(VersionConflict):
+                store.update("scopes", doc["id"], cambios, doc["version"])
+
+
 def sincronizar(store: Store, cfg: Config) -> None:
     docs = {d["id"]: d for d in store.list("scopes")}
     # Si otro escribe a la vez, manda lo suyo: se vuelve a mirar al siguiente arranque.
@@ -43,8 +59,8 @@ def sincronizar(store: Store, cfg: Config) -> None:
                 continue
             datos = doc["data"]
             cambios: dict[str, object] = {}
-            if "quitado" in datos and "fuera" in datos:  # vuelve a estar en la config
-                cambios = {"fuera": {DELETE: True}, "quitado": {DELETE: True}}
+            if vuelve := _sin_quitar(datos):  # vuelve a estar en la config
+                cambios = vuelve
             elif MARCA in datos:
                 if datos.get("name") == datos[MARCA] and sc.name != datos[MARCA]:
                     cambios = {"name": sc.name, MARCA: sc.name}
