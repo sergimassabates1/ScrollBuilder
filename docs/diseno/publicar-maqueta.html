@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- Boceto de «Publicar» (SB-692) con el CSS real de la app y datos inventados. Se abre con ?e=<estado>:
+     feed, sin, clave, revisar, cambio, bloqueo, publicando, publicado, vuelta, dudoso, detalle. -->
+<html lang="es" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Publicar · boceto</title>
+<link rel="stylesheet" href="../../src/bandeja/web/styles.css">
+<style>
+body{display:flex;flex-direction:column;background:var(--panel)}
+.cab{flex:none;height:48px;display:flex;align-items:center;gap:var(--e2);padding:0 var(--e3);border-bottom:1px solid var(--line);font-weight:600}
+.cab i{width:8px;height:8px;border-radius:50%;background:var(--viz-1,#2a78d6)}
+.cab span:last-child{margin-left:auto;color:var(--muted)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:640px;margin:0 auto;padding:var(--e3) var(--e3) var(--e2);gap:var(--e2)}
+h1{margin:0;font-size:var(--letra-5);font-weight:600;line-height:1.15;display:flex;align-items:center;gap:var(--e2)}
+h1 b{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+h1 b.q{background:var(--s-prog)}h1 b.r{background:var(--urgent)}
+.sub{margin:0;color:var(--muted)}
+.caja{flex:none;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);overflow:hidden}
+.f{display:flex;align-items:center;gap:var(--e2);min-height:44px;padding:var(--e1) var(--e3);border-top:1px solid var(--line)}
+.f:first-child{border-top:0}
+.f .k{flex:none;width:76px;color:var(--muted);font-size:var(--letra-1)}
+.f .v{flex:1;min-width:0}
+.f .v small{display:block;color:var(--muted);font-size:var(--letra-1);overflow-wrap:anywhere}
+.f .k.n{width:16px}
+.f .d{flex:none;color:var(--muted);font-size:var(--letra-1)}
+.web{flex:1 1 0;min-height:88px;display:flex;flex-direction:column}
+.web .barra{flex:none;padding:var(--e2) var(--e3);font-size:var(--letra-1);border-bottom:1px solid var(--line)}
+.web .foto{flex:1;min-height:0;background:var(--hover)}
+.web .txt{flex:none;padding:var(--e2) var(--e3);font-size:var(--letra-3);font-weight:600}
+.pie{margin-top:auto;display:flex;flex-direction:column;gap:var(--e2)}
+.pie .btn{justify-content:center;min-height:44px;font-size:var(--letra-2)}
+.enlace{min-height:44px;color:var(--accent);font-size:var(--letra-2)}
+.lim{margin:0;font-size:var(--letra-1);color:var(--muted)}
+.campo{min-height:44px;width:100%;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);padding:0 var(--e3);font:inherit;font-size:var(--letra-3)}
+.aviso{margin:0;font-size:var(--letra-1);color:var(--peligro-texto)}
+nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);font-size:var(--letra-1);text-align:center;color:var(--muted);align-items:center}
+nav b{color:var(--accent);font-weight:600}
+.velo{position:fixed;inset:0;background:var(--scrim)}
+.hoja{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--panel);border-radius:var(--radio-tarjeta) var(--radio-tarjeta) 0 0;padding:var(--e2) var(--e3) var(--e3);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:var(--e2)}
+.hoja header{display:flex;align-items:center;justify-content:space-between;font-weight:600;min-height:44px}
+.hoja .caja{flex:none}
+@media (min-width:761px){
+  nav{display:none}
+  .hoja{left:auto;top:0;width:460px;max-height:none;border-radius:0;border-left:1px solid var(--line)}
+  .velo{display:none}
+  body.con-hoja main{margin-right:calc(460px + (100% - 1100px)/2)}
+}
+</style>
+<body>
+<header class="cab"><i></i><span>Taller Nube</span><span>⋯</span></header>
+<main></main>
+<nav><span>Feed</span><span>Chat</span><span>En directo</span><b>Más</b></nav>
+<script>
+"use strict";
+const f = (k, v, d) => `<div class="f">${k ? `<span class="k">${k}</span>` : ""}<span class="v">${v}</span>${d ? `<span class="d">${d}</span>` : ""}</div>`;
+const paso = (n, v, d) => `<div class="f"><span class="k n">${n}</span><span class="v">${v}</span>${d ? `<span class="d">${d}</span>` : ""}</div>`;
+const caja = (...x) => `<div class="caja">${x.join("")}</div>`;
+const h = (titulo, sub, punto) => `<h1>${titulo}${punto !== undefined ? `<b class="${punto}"></b>` : ""}</h1><p class="sub">${sub}</p>`;
+const web = (t) => `<div class="caja web"><div class="barra">Taller Nube</div><div class="foto"></div><div class="txt">${t}</div></div>`;
+const pie = (...x) => `<div class="pie">${x.join("")}</div>`;
+const pri = (t) => `<button class="btn pri">${t}</button>`;
+const sec = (t) => `<button class="btn">${t}</button>`;
+const enl = (t) => `<button class="enlace">${t}</button>`;
+const lim = `<p class="lim">No es un aislamiento: Claude trabaja con tu mismo usuario en este equipo.</p>`;
+const revisar = (titulo, sub) => h(titulo, sub) + caja(
+  f("A dónde", "tallernube.example<small>Tu cuenta de Cloudflare</small>"),
+  f("Qué sale", "La carpeta «public»<small>14 ficheros · 2,1 MB · html, css, js, jpg, svg</small>"),
+  f("La construye", "3 programas", "Ver ›")) +
+  `<p class="sub">Parecen datos personales y se verán en tu web:</p>` +
+  caja(f("Correo", "ho…e.es<small>contacto.html</small>"), f("Teléfono", "61…5678<small>contacto.html</small>"));
+const ESTADOS = {
+  feed: () => `<p class="sub">Feed · 1 decisión</p>` + caja(`<div class="f"><span class="v"><small>Taller Nube · hace 2 min</small><b>¿Publico tu web?</b><small>Está preparada. La miras una vez y después es un toque.</small></span></div>`) + `<div class="pie" style="margin-top:0">${pri("Revisar y publicar")}${sec("Ahora no")}</div>`,
+  sin: () => h("Sin preparar", "Todavía no sé qué carpeta es tu web ni dónde va.") + pie(pri("Que la prepare Claude")),
+  clave: () => h("Conecta tu Cloudflare", "Solo la primera vez. La clave se queda en tu equipo.") + caja(
+    paso(1, "Abre Cloudflare y crea una clave", "Abrir ↗"),
+    paso(2, "Dale solo este permiso<small>Cuenta · Cloudflare Pages · Editar</small>"),
+    paso(3, "Cópiala y pégala aquí")) + `<input class="campo" type="password" placeholder="Pegar la clave" aria-label="Clave de Cloudflare">` +
+    pie(pri("Conectar"), enl("Ahora no")),
+  revisar: () => revisar("Antes de publicar", "Lo miras una vez. Después es un toque.") + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  cambio: () => revisar("Míralo otra vez", "Ha cambiado cómo se construye tu web.") + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  bloqueo: () => h("No se puede publicar", "No ha salido nada. Tu web sigue como estaba.", "r") + caja(
+    f("", "Hay un fichero privado<small>.env</small>"), f("", "Un fichero lleva dentro una clave<small>js/mapa.js</small>")) +
+    pie(pri("Que lo arregle Claude"), enl("Ver detalle")),
+  publicando: () => h("Publicando…", "Puede tardar unos minutos. Puedes salir: sigue solo.") + caja(
+    f("", "✓ Copia guardada", "Hecho"), f("", "◌ Subiendo tu web", "Ahora"), f("", "○ Comprobar que se abre")) + web("Cerámica hecha a mano"),
+  publicado: () => h("Publicado", "Hoy, 18:40 · tallernube.example", "") + web("Cerámica hecha a mano") +
+    pie(pri("Abrir mi web ↗"), sec("Publicar los cambios"), sec("Volver a la versión de ayer"), enl("Ver detalle")),
+  vuelta: () => h("Publicado", "Versión de ayer, 19:05 · la de hoy está guardada", "") + web("Cerámica de barrio") +
+    pie(pri("Abrir mi web ↗"), sec("Volver a la de hoy"), sec("Publicar los cambios"), enl("Ver detalle")),
+  dudoso: () => h("Sin comprobar", "Se ha enviado, pero tallernube.example aún no enseña la versión nueva.", "q") + web("Cerámica hecha a mano") +
+    pie(pri("Publicar otra vez"), sec("Volver a la versión de ayer"), enl("Ver detalle")),
+};
+const hoja = () => `<div class="velo"></div><section class="hoja" role="dialog" aria-label="Detalle"><header><span>Detalle</span><span>✕</span></header>` +
+  caja(f("Dónde está", "Tu cuenta de Cloudflare"), f("Carpeta", "public · 14 ficheros"), f("Programas", "3", "Ver ›"), f("Clave", "cf…9a2c", "Cambiar ›")) +
+  `<p class="sub">Versiones</p>` + caja(f("", "Hoy, 18:40", "Publicada"), f("", "Ayer, 19:05", "Volver a esta"), f("", "26 dic, 12:10", "Volver a esta")) +
+  caja(f("", "Subir cambios solo<small>Apagado. Se enciende en Ajustes.</small>", "Ajustes ›"), f("", "Retirar la aprobación<small>Volverá a preguntarte.</small>", "›")) +
+  lim + `</section>`;
+const e = new URLSearchParams(location.search).get("e") || "publicado";
+document.querySelector("main").innerHTML = ESTADOS[e === "detalle" ? "publicado" : e]();
+if (e === "detalle") { document.body.classList.add("con-hoja"); document.body.insertAdjacentHTML("beforeend", hoja()); }
+</script>
+</body>
+</html>
