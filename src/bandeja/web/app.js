@@ -668,8 +668,10 @@
   // `sucioB`: si la lista se pintó antes de llegar los proyectos, sus filas llevan el id; el siguiente repintado pone el nombre.
   async function cargarScopes() {
     const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color]));
-    const antes = firma();
+    const quienes = () => JSON.stringify(S.scopes.map((s) => [s.id, !!s.sinCarpeta]).sort());
+    const antes = firma(), estaban = quienes();
     S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    if (quienes() !== estaban) window.dispatchEvent(new Event("sb-proyectos")); // ajustes-proyecto.js
     // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
     if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
   }
@@ -5910,6 +5912,14 @@
 
   window.SBN = {
     preguntaFicha, campoFecha, proyectoCreado, avisoBreve, icono: iconoVoz,
+    // Los proyectos que solo están en el tablero y «Ponerle carpeta» fuera del chat (En directo y Ajustes).
+    sinCarpeta: () => (S.puedeAnadir ? S.scopes.filter((s) => s.sinCarpeta) : []),
+    async ponerCarpeta(id, alAcabar) {
+      if (!sinCarpeta(id)) await cargarScopes().catch(() => null); // acaba de llegar al tablero
+      const para = sinCarpeta(id);
+      if (para) dialogoProyecto({ para, alConversar: () => { avisoBreve(/*tr*/`«${para.name}» ya tiene carpeta.`); if (alAcabar) alAcabar(); } });
+      else if (alAcabar) alAcabar(); // ya se la pusieron en otro sitio
+    },
     momentoTarjeta, huecoTarjeta, // telemetria.js: cuándo puede salir su tarjeta y dónde
     cada: (nombre, ms, fn, opciones) => RELOJ.cada(nombre, ms, fn, opciones),
     api, apiSeguro: (ruta, o) => enviarAccion({ ...(o || {}), ruta }), apartados, pintarPend, enviarPendiente, olvidarPendiente, sinEnviar: sinConfirmar, arrancar, montar, montada, cambios, h, poner, dictado, vozPosible, sobreCuadro, hace, colorCss, escribiendo, campoEnUso, aplazar, soltarPulsacion, pendientes, enMarcha, enfocarTarjeta, hablarDeTarea,

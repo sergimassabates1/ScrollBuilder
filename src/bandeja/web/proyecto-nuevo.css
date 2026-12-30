@@ -53,6 +53,11 @@ button.pn-p-texto{min-height:44px}
 .pn-entrar p{margin:0}
 .pn-entrar code{font-family:var(--mono);padding:var(--e2) var(--e3);border:1px solid var(--line);border-radius:var(--radio-control);background:var(--bg);user-select:all}
 .pn-error{color:var(--peligro-texto);font-weight:600;text-align:center;overflow-wrap:anywhere}
+/* Sin sitio y con un fallo (sin sesión, con su orden): se junta antes que desplazarse. */
+.pn-justo .pn-dicho{-webkit-line-clamp:1}
+.pn-justo .pn-fallo,.pn .pn-justo .pn-entrar{gap:var(--e1)}
+.pn-justo .pn-entrar code{padding-block:var(--e1)}
+.pn-justo .pn-pildora:not(.pn-quitable){padding-inline:var(--e2)}
 
 /* Abajo: la caja de dictado, la carpeta y el botón. */
 .pn-pie,.pn-bajo{flex:none;display:flex;flex-direction:column;gap:var(--e2)}

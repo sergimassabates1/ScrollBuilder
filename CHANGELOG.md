@@ -6,6 +6,11 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 ## Sin publicar
 
 - **Los HTML se abren con cabecera, con modo día y modo noche, y todo se puede descargar.** Arriba salen el título, un botón de luna o sol, la flecha de descargar y «⋯», donde también eliges Día, Noche o Automático. Tu elección vale para todos los HTML, también los que ya tenías. Las imágenes, los vídeos y los PDF llevan su botón de descargar en el visor. Los informes nuevos, además, enseñan sus cifras en tarjetas.
+- **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
+- **En el Feed sale lo que solo puedes hacer tú.** Cada tarea tuya que frena a Claude o vence pronto tiene su carta, con «Hecho» y «Que lo haga Claude»; las demás van juntas, una carta por proyecto, y se abren de una en una.
+- **Las tareas automáticas ya no esperan un día entero por una anotación.** Si un rol de tu proyecto anota una tarea sin reclamarla y en ese proyecto no hay ningún trabajo en marcha desde antes de la nota, se puede coger a los 30 minutos.
+- **«En directo» ya no se queda con cifras viejas** si una petición se cuelga (móvil dormido o cambio de red): a los 20 segundos se abandona y se vuelve a pedir.
+- **«Ponerle carpeta» a un proyecto que no la tiene**, desde su detalle en «En directo» y desde Ajustes. Conserva sus tareas y su límite.
 - **En el móvil, la pantalla de elegir carpeta ya no se corta al escribir solo un nombre:** el título, las carpetas y «Crear la carpeta» se ven enteros.
 - **Deshacer, solo con el ↶ de arriba.** Ya no sale abajo la barra con «Deshacer» que tapaba la pantalla.
 - **El dictado vuelve a funcionar en instalaciones nuevas.** El modelo de voz se volvió a publicar el 25-12 con otros ficheros y la descarga fallaba. Si ya lo tenías, no se baja nada. Además, los números dictados ya no salen pegados a la palabra de antes («vender20»), y al dictar un proyecto nuevo en el móvil se lee lo dicho a todo el ancho.
