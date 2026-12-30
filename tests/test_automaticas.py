@@ -826,8 +826,6 @@ def test_una_conversacion_automatica_no_se_da_tareas(
     mal = cli_tablero.INVALIDO
     assert _tablero(*_orden("update", "TUYA", {"owner": "web"}, 1)) == mal
     assert _tablero(*_orden("set", "TUYA", {**m.datos("TUYA"), "owner": "web"}, 1)) == mal
-    assert _tablero(*_orden("set", "N", nueva)) == mal
-    assert _tablero(*_lote({"op": "set", "doc_id": "N", "data": nueva})) == mal
     lote = _lote({"op": "update", "doc_id": "TUYA", "if_version": 1, "data": {"owner": "web"}})
     assert _tablero(*lote) == mal
     # Borrar y volver a crear, en un lote o en dos órdenes
@@ -837,8 +835,11 @@ def test_una_conversacion_automatica_no_se_da_tareas(
     )
     assert _tablero(*lote) == mal
     assert _tablero("importar", str(tmp_path)) == mal
-    assert m.datos("TUYA")["owner"] == "yo" and m.store.get("tasks", "N") is None
-    # Lo demás, igual: escribir en la suya (con su mismo `owner` o sin él) y crear para la persona
+    assert m.datos("TUYA")["owner"] == "yo"
+    # Lo demás, igual: escribir en la suya (con su mismo `owner` o sin él) y crear, también para
+    # Claude: si no, lo que descubre le sale a la persona como trabajo suyo
+    assert _tablero(*_orden("set", "C", {**nueva, "id": "C"})) == 0
+    assert m.datos("C")["owner"] == "web"
     assert _tablero(*_orden("update", "T-1", {"status": "running", "owner": "web"}, 1)) == 0
     assert _tablero(*_orden("update", "T-1", {"status": "frontier"}, 2)) == 0
     assert _tablero(*_orden("set", "N", {**nueva, "owner": "yo"})) == 0
@@ -871,13 +872,15 @@ def test_un_subagente_hereda_la_marca(
     monkeypatch.setenv("BANDEJA_CONFIG", str(tmp_path / "config.toml"))
     (tmp_path / "config.toml").write_text("", encoding="utf-8")
     monkeypatch.setenv("PYTHONPATH", str(Path(automaticas.__file__).parents[1]))
-    nueva = '{"id": "N", "owner": "web", "status": "frontier"}'
-    orden = ["tablero", "set", "--coll", "tasks", "--id", "N", "--data", nueva]
+    nueva = (
+        '{"id": "T-1", "owner": "web", "status": "frontier"}'  # la suya, borrada y vuelta a crear
+    )
+    orden = ["tablero", "set", "--coll", "tasks", "--id", "T-1", "--data", nueva]
     hijo = f"import sys; from bandeja.cli import main; sys.exit(main({orden!r}))"
     nieto = f"import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c', {hijo!r}]))"
     r = subprocess.run([sys.executable, "-c", nieto], capture_output=True, text=True, timeout=60)
     assert r.returncode == cli_tablero.INVALIDO, r.stderr
-    assert "no da tareas" in r.stderr and m.store.get("tasks", "N") is None
+    assert "no le da a Claude" in r.stderr and m.store.get("tasks", "T-1") is None
 
 
 @pytest.mark.parametrize("campo", [{"status": "frontier"}, {"scope": "web"}])

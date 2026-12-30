@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- Boceto de «Publicar» (SB-692) con el CSS real de la app y datos inventados. Se abre con ?e=<estado>:
-     feed, sin, clave, revisar, cambio, bloqueo, publicando, publicado, vuelta, dudoso, detalle. -->
+     feed, lista, sin, clave, revisar, revisarsin, muchos, datos, programas, cambio, bloqueo, nada, listo,
+     publicando, publicado, vuelta, dudoso, nosalio, fallo, sinred, detalle, cambioprog, cambiodestino,
+     construida, otravez, detallesin. -->
 <html lang="es" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -30,6 +32,9 @@ h1 b.q{background:var(--s-prog)}h1 b.r{background:var(--urgent)}
 .web .txt{flex:none;padding:var(--e2) var(--e3);font-size:var(--letra-3);font-weight:600}
 .pie{margin-top:auto;display:flex;flex-direction:column;gap:var(--e2)}
 .pie .btn{justify-content:center;min-height:44px;font-size:var(--letra-2)}
+.p{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:var(--e1)}
+.p.q{background:var(--s-prog)}.p.r{background:var(--urgent)}
+.dos{display:flex;justify-content:center;gap:var(--e4)}
 .enlace{min-height:44px;color:var(--accent);font-size:var(--letra-2)}
 .lim{margin:0;font-size:var(--letra-1);color:var(--muted)}
 .campo{min-height:44px;width:100%;border:1px solid var(--line);border-radius:var(--radio-control);background:var(--panel);color:var(--text);padding:0 var(--e3);font:inherit;font-size:var(--letra-3)}
@@ -62,10 +67,13 @@ const pie = (...x) => `<div class="pie">${x.join("")}</div>`;
 const pri = (t) => `<button class="btn pri">${t}</button>`;
 const sec = (t) => `<button class="btn">${t}</button>`;
 const enl = (t) => `<button class="enlace">${t}</button>`;
+const dos = (...x) => `<div class="dos">${x.join("")}</div>`;
+const destino = f("A dónde", "tallernube.example<small>Tu cuenta de Cloudflare</small>");
+const quePaso = (t, d) => caja(f("", `${t}<small>${d}</small>`));
 const lim = `<p class="lim">No es un aislamiento: Claude trabaja con tu mismo usuario en este equipo.</p>`;
-const revisar = (titulo, sub) => h(titulo, sub) + caja(
-  f("A dónde", "tallernube.example<small>Tu cuenta de Cloudflare</small>"),
-  f("Qué sale", "La carpeta «public»<small>14 ficheros · 2,1 MB · html, css, js, jpg, svg</small>"),
+const revisar = (titulo, sub, tipos = "14 ficheros · 2,1 MB · html, css, js, jpg, svg") => h(titulo, sub) + caja(
+  destino,
+  f("Qué sale", `La carpeta «public»<small>${tipos}</small>`),
   f("La construye", "3 programas", "Ver ›")) +
   `<p class="sub">Parecen datos personales y se verán en tu web:</p>` +
   caja(f("Correo", "ho…e.es<small>contacto.html</small>"), f("Teléfono", "61…5678<small>contacto.html</small>"));
@@ -78,12 +86,47 @@ const ESTADOS = {
     paso(3, "Cópiala y pégala aquí")) + `<input class="campo" type="password" placeholder="Pegar la clave" aria-label="Clave de Cloudflare">` +
     pie(pri("Conectar"), enl("Ahora no")),
   revisar: () => revisar("Antes de publicar", "Lo miras una vez. Después es un toque.") + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
-  cambio: () => revisar("Míralo otra vez", "Ha cambiado cómo se construye tu web.") + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  revisarsin: () => h("Antes de publicar", "Lo miras una vez. Después es un toque.") + caja(destino,
+    f("Qué sale", "La carpeta «public»<small>Se construye al publicar. Antes de salir te enseño lo que hay.</small>"),
+    f("La construye", "1 programa", "Ver ›")) + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  muchos: () => h("Antes de publicar", "Lo miras una vez. Después es un toque.") + caja(destino,
+    f("Qué sale", "La carpeta «public»<small>14 ficheros · 2,1 MB · html, css, js, jpg, svg</small>"),
+    f("La construye", "3 programas", "Ver ›")) +
+    `<p class="sub">5 datos parecen personales y se verán en tu web.</p>` + pie(lim, pri("Ver los 5 datos"), enl("Ahora no")),
+  datos: () => h("Antes de publicar", "Parecen datos personales y se verán en tu web.") + caja(
+    f("Correo", "ho…e.es<small>contacto.html</small>"), f("Teléfono", "61…5678<small>contacto.html</small>"),
+    f("Correo", "ta…e.es<small>aviso.html</small>"), f("Teléfono", "93…1200<small>aviso.html</small>"),
+    f("DNI", "12…678Z<small>aviso.html</small>")) + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  cambio: () => revisar("Míralo otra vez", "Hay un tipo de fichero nuevo: pdf. Tu web sigue como estaba.", "15 ficheros · 2,4 MB · html, css, js, jpg, svg, <b>pdf (nuevo)</b>") +
+    pie(lim, pri("Aprobar y publicar"), dos(enl("Abrir mi web ↗"), enl("Ver detalle"))),
+  cambioprog: () => h("Míralo otra vez", "Ha cambiado cómo se construye. Tu web sigue como estaba.") + caja(destino,
+    f("Qué sale", "La carpeta «public»<small>14 ficheros · 2,1 MB · html, css, js, jpg, svg</small>"),
+    f("La construye", "3 programas · <b>1 cambiado</b>", "Ver ›")) +
+    pie(lim, pri("Aprobar y publicar"), dos(enl("Abrir mi web ↗"), enl("Ver detalle"))),
+  cambiodestino: () => h("Míralo otra vez", "Ahora saldría a otro sitio. Tu web sigue como estaba.") + caja(
+    f("A dónde", "nueva.tallernube.example <b>(nuevo)</b><small>Tu cuenta de Cloudflare</small>"),
+    f("Qué sale", "La carpeta «public»<small>14 ficheros · 2,1 MB · html, css, js, jpg, svg</small>"),
+    f("La construye", "3 programas", "Ver ›")) +
+    pie(lim, pri("Aprobar y publicar"), dos(enl("Abrir mi web ↗"), enl("Ver detalle"))),
+  construida: () => revisar("Míralo otra vez", "Ya está construida. Esto es lo que saldrá.") + pie(lim, pri("Aprobar y publicar"), enl("Ahora no")),
+  otravez: () => revisar("Antes de publicar", "Tu web sigue como estaba. Apruébala para publicar otra vez.") +
+    pie(lim, pri("Aprobar y publicar"), dos(enl("Abrir mi web ↗"), enl("Ver detalle"))),
+  nada: () => h("No hay nada que publicar", "La carpeta «public» no existe o está vacía.", "r") + pie(pri("Que lo arregle Claude")),
+  listo: () => h("Listo para publicar", "Aprobada. Sale a tallernube.example.") + caja(destino) + pie(pri("Publicar"), enl("Ver detalle")),
+  nosalio: () => h("No ha salido", "Tu web sigue con la versión de hoy, 18:40.", "r") +
+    quePaso("No se pudo publicar", "Cloudflare no ha aceptado la clave.") +
+    pie(pri("Probar otra vez"), sec("Abrir mi web ↗"), dos(enl("Que lo arregle Claude"), enl("Ver detalle"))),
+  fallo: () => h("No se ha publicado", "No ha salido nada.", "r") + quePaso("No se pudo construir", "Falta un fichero que pide tu web.") +
+    pie(pri("Probar otra vez"), dos(enl("Que lo arregle Claude"), enl("Cambiar la clave"))),
+  sinred: () => h("Tu ordenador no contesta", "No sé cómo está tu web ahora.", "q") + pie(pri("Reintentar")),
+  lista: () => h("Publicar", "Las webs de tus proyectos.") + caja(
+    f("", "Taller Nube<small><i class=\"p\"></i>Publicada · hoy, 18:40</small>", "›"), f("", "Blog de Ana<small><i class=\"p q\"></i>Falta tu sí</small>", "›"),
+    f("", "Reservas<small><i class=\"p r\"></i>No ha salido</small>", "›")),
   bloqueo: () => h("No se puede publicar", "No ha salido nada. Tu web sigue como estaba.", "r") + caja(
     f("", "Hay un fichero privado<small>.env</small>"), f("", "Un fichero lleva dentro una clave<small>js/mapa.js</small>")) +
     pie(pri("Que lo arregle Claude"), enl("Ver detalle")),
   publicando: () => h("Publicando…", "Puede tardar unos minutos. Puedes salir: sigue solo.") + caja(
-    f("", "✓ Copia guardada", "Hecho"), f("", "◌ Subiendo tu web", "Ahora"), f("", "○ Comprobar que se abre")) + web("Cerámica hecha a mano"),
+    f("", "✓ Tu web construida", "Hecho"), f("", "✓ Copia guardada", "Hecho"), f("", "◌ Subiendo tu web", "Ahora"), f("", "○ Comprobar que se abre")) + web("Cerámica hecha a mano"),
   publicado: () => h("Publicado", "Hoy, 18:40 · tallernube.example", "") + web("Cerámica hecha a mano") +
     pie(pri("Abrir mi web ↗"), sec("Publicar los cambios"), sec("Volver a la versión de ayer"), enl("Ver detalle")),
   vuelta: () => h("Publicado", "Versión de ayer, 19:05 · la de hoy está guardada", "") + web("Cerámica de barrio") +
@@ -91,14 +134,19 @@ const ESTADOS = {
   dudoso: () => h("Sin comprobar", "Se ha enviado, pero tallernube.example aún no enseña la versión nueva.", "q") + web("Cerámica hecha a mano") +
     pie(pri("Publicar otra vez"), sec("Volver a la versión de ayer"), enl("Ver detalle")),
 };
-const hoja = () => `<div class="velo"></div><section class="hoja" role="dialog" aria-label="Detalle"><header><span>Detalle</span><span>✕</span></header>` +
+const hoja = (puede = true) => `<div class="velo"></div><section class="hoja" role="dialog" aria-label="Detalle"><header><span>Detalle</span><span>✕</span></header>` +
   caja(f("Dónde está", "Tu cuenta de Cloudflare"), f("Carpeta", "public · 14 ficheros"), f("Programas", "3", "Ver ›"), f("Clave", "cf…9a2c", "Cambiar ›")) +
-  `<p class="sub">Versiones</p>` + caja(f("", "Hoy, 18:40", "Publicada"), f("", "Ayer, 19:05", "Volver a esta"), f("", "26 dic, 12:10", "Volver a esta")) +
-  caja(f("", "Subir cambios solo<small>Apagado. Se enciende en Ajustes.</small>", "Ajustes ›"), f("", "Retirar la aprobación<small>Volverá a preguntarte.</small>", "›")) +
+  `<p class="sub">Versiones</p>` + caja(f("", "Hoy, 18:40", "Publicada"), f("", "Ayer, 19:05", puede ? "Volver a esta" : ""), f("", "26 dic, 12:10", puede ? "Volver a esta" : "")) +
+  (puede ? "" : `<p class="sub">Para volver atrás, aprueba primero.</p>`) +
+  caja(f("", "Subir cambios solo<small>Apagado. Se enciende en Ajustes.</small>", "Ajustes ›"), puede ? f("", "Retirar la aprobación<small>Volverá a preguntarte.</small>", "›") : "") +
   lim + `</section>`;
+const programas = () => `<div class="velo"></div><section class="hoja" role="dialog" aria-label="Programas"><header><span>Programas</span><span>✕</span></header>` +
+  `<p class="sub">Construyen tu web. Si cambian, te vuelvo a preguntar.</p>` + caja(f("", "package.json"), f("", "scripts/portada.mjs"), f("", "hacer.sh")) + `</section>`;
 const e = new URLSearchParams(location.search).get("e") || "publicado";
-document.querySelector("main").innerHTML = ESTADOS[e === "detalle" ? "publicado" : e]();
+document.querySelector("main").innerHTML = ESTADOS[e === "detalle" ? "publicado" : e === "detallesin" ? "otravez" : e === "programas" ? "revisar" : e]();
+if (e === "programas") { document.body.classList.add("con-hoja"); document.body.insertAdjacentHTML("beforeend", programas()); }
 if (e === "detalle") { document.body.classList.add("con-hoja"); document.body.insertAdjacentHTML("beforeend", hoja()); }
+if (e === "detallesin") { document.body.classList.add("con-hoja"); document.body.insertAdjacentHTML("beforeend", hoja(false)); }
 </script>
 </body>
 </html>

@@ -17,7 +17,7 @@
     const deClaude = (c) => !!(c.dato.claude && window.SBN.tareasDeClaude());
     const enviar = (ctx, texto, url, opciones) => ({ texto, commit: (s) => ctx.apiSeguro(url, { etiqueta: "Respuesta", seguir: s, ...opciones }) });
     const hecha = (ctx, c) => enviar(ctx, "Hecho", `/api/tareas/${encodeURIComponent(c.dato.id)}`, { metodo: "PATCH", cuerpo: { if_version: c.dato.version, cambios: { status: "done" } } });
-    const aClaude = (ctx, c) => enviar(ctx, "Se la queda Claude", ruta(c.dato.id, "quien"), { metodo: "POST", cuerpo: { claude: true, if_version: c.dato.version } });
+    const aClaude = (ctx, c) => enviar(ctx, "Tarea enviada a la IA", ruta(c.dato.id, "quien"), { metodo: "POST", cuerpo: { claude: true, if_version: c.dato.version } });
     // «No ahora» no cancela nada: la carta vuelve mañana.
     const ahoraNo = (ctx, c) => enviar(ctx, "Vuelve mañana", "/api/mazo/posponer", { metodo: "POST", cuerpo: { key: c.key, hasta: new Date(Date.now() + 24 * HORA).toISOString() } });
 
@@ -126,7 +126,7 @@
     function cuerpo(ctx, J, c, v) {
       const { h } = ctx;
       const a = ayuda(c);
-      const claude = { id: "claude", label: "Que lo haga Claude" }, hecho = { id: "hecho", label: "Hecho" };
+      const claude = { id: "claude", label: "Enviar tarea a la IA" }, hecho = { id: "hecho", label: "Hecho" };
       const ver = () => { const b = h("button", { class: a ? "cj-r pri" : "cj-r", type: "button", "data-resp": "ver" }, "Ver la tarea"); b.addEventListener("click", () => abrir(c.dato.id)); return b; };
       if (!a) return [h("div", { class: "esp-acts" }, boton(ctx, J, c, hecho, true), deClaude(c) ? boton(ctx, J, c, claude) : ver())];
       // Con la tarea sin enseñar entera (o con otro lanzador) no se le da a Claude desde aquí: se abre antes.
@@ -137,14 +137,14 @@
     }
 
     api.tipo({
-      id: "espera", nombre: "Te espera", sello: "#0f8a8a", detalle: "Tareas que solo avanzan si haces algo", respuestas: ["Hecho", "Que lo haga Claude"],
+      id: "espera", nombre: "Te espera", sello: "#0f8a8a", detalle: "Tareas que solo avanzan si haces algo", respuestas: ["Hecho", "Enviar tarea a la IA"],
       fuentes: [{ clave: "esperan", fuente: "espera" }],
       carta: (it) => ({
         titulo: it.title, texto: it.texto || "", medios: [], pasos: [], sesion: null, tarea: it.id,
         detalle: [it.ayuda && it.original !== it.title ? it.original : "", it.detalle].filter(Boolean),
         cifras: it.bloquea ? [{ k: "Desbloquea", v: String(it.bloquea) }] : [],
       }),
-      respuestasDe: (c) => (c.dato.ayuda && c.dato.ayuda.quien === "claude" ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]).concat(deClaude(c) ? [{ id: "claude", label: "Que lo haga Claude" }] : []),
+      respuestasDe: (c) => (c.dato.ayuda && c.dato.ayuda.quien === "claude" ? [] : [{ id: "hecho", label: "Hecho", primaria: true }]).concat(deClaude(c) ? [{ id: "claude", label: "Enviar tarea a la IA" }] : []),
       ui: {
         sinComentar: true, // va al pie, con las otras dos
         detalleTrasBoton: true,

@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Boceto de «Enviar cuando se renueve» (SB-694) con el CSS real de la app y datos inventados.
-     ?e=hora|programado|enviado|gasto|modelo|feed|sinhora · sin ?e, todos en una lámina. -->
+     ?e=hora|programado|enviado|gasto|modelo|feed|sinhora|pasada · sin ?e, todos en una lámina. -->
 <html lang="es" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,13 +9,13 @@
 <style>
 body{display:flex;flex-direction:column;background:var(--panel)}
 .cab{flex:none;height:48px;display:flex;align-items:center;gap:var(--e2);padding:0 var(--e3);border-bottom:1px solid var(--line);font-weight:600}
-.cab i{width:8px;height:8px;border-radius:50%;background:var(--viz-1)}
+.cab i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:var(--e3);width:100%;max-width:640px;margin:0 auto;padding:var(--e3);overflow:hidden}
 .yo{align-self:flex-end;max-width:85%;background:var(--hover);border-radius:var(--radio-tarjeta);padding:var(--e2) var(--e3)}
 .lim{border:1px solid var(--line);border-radius:var(--radio-tarjeta);padding:var(--e3);display:flex;flex-direction:column;gap:var(--e2)}
 .lim h2{margin:0;font-size:var(--letra-3);font-weight:600;line-height:1.3}
 .lim p,.nota{margin:0;color:var(--muted)}
-.lim h2 i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--s-prog);margin-right:var(--e2);vertical-align:2px}
+.lim h2 .nv-logo{display:inline-block;margin-right:var(--e2);vertical-align:-1px;--logo:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M18%206.6a8%208%200%201%200%200%2010.8%22/%3E%3C/svg%3E")}
 .lim .btn,.post .btn{justify-content:center;min-height:44px}
 .nota{font-size:var(--letra-1);text-align:center}
 .caja{flex:none;margin:0 var(--e3) var(--e2);border:1px solid var(--line);border-radius:var(--radio-tarjeta);min-height:56px;display:flex;align-items:center;padding:0 var(--e3);color:var(--faint)}
@@ -23,7 +23,7 @@ nav{flex:none;height:56px;display:grid;grid-template-columns:repeat(4,1fr);borde
 nav b{color:var(--accent);font-weight:600}
 main.feed{justify-content:flex-start;padding:0;gap:0}
 .post{display:grid;grid-template-columns:32px minmax(0,1fr);gap:var(--e2) 12px;padding:var(--e3);border-bottom:1px solid var(--line)}
-.lg{width:32px;height:32px;border-radius:var(--radio-control);background:var(--viz-1);color:#fff;display:grid;place-items:center;font-weight:600}
+.lg{width:32px;height:32px;border-radius:var(--radio-control);background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:600}
 .post>div{display:flex;flex-direction:column;gap:var(--e2)}
 .post small{color:var(--muted);font-size:var(--letra-1)}
 .post h2{margin:0;font-size:var(--letra-3);font-weight:600;line-height:1.3}
@@ -37,7 +37,7 @@ main.feed{justify-content:flex-start;padding:0;gap:0}
 <script>
 "use strict";
 const yo = (t) => `<div class="yo">${t}</div>`;
-const lim = (titulo, texto, ...botones) => `<div class="lim"><h2><i></i>${titulo}</h2><p>${texto}</p>${botones.join("")}</div>`;
+const lim = (titulo, texto, ...botones) => `<div class="lim"><h2><i class="nv-logo" data-prov="claude" role="img" aria-label="Claude"></i>${titulo}</h2><p>${texto}</p>${botones.join("")}</div>`;
 const pri = (t) => `<button class="btn pri">${t}</button>`;
 const sec = (t) => `<button class="btn">${t}</button>`;
 const pedido = yo("Pon las fotos nuevas en la portada de la web");
@@ -47,13 +47,14 @@ const ESTADOS = {
   programado: [() => pedido + lim("Se enviará solo hoy a las 15:45", "Puedes cerrar la app. Si apagas el ordenador, saldrá al encenderlo.", sec("Anular envío")), "2 · Programado"],
   enviado: [() => pedido + `<p class="nota">Límite de uso · 13:10</p>` + yo("Enviado al renovarse tu límite de uso.") + `<div>Ya están las fotos nuevas en la portada. ¿Las miras?</div><p class="nota">Hecho · 2 min · 15:48</p>`, "3 · Enviado"],
   gasto: [() => pedido + lim("Has llegado a tu límite de gasto", "Esperar no lo arregla. El límite se cambia en tu cuenta de Claude."), "4 · Solo aviso (gasto)"],
-  modelo: [() => pedido + lim("Se acabó Opus por esta semana", "Se renueva el lunes 4 de enero a las 9:00.", pri("Enviar cuando se renueve (lun 9:00)"), sec("Responder ahora con Sonnet")), "5 · Límite de un modelo, días"],
-  feed: [() => post("hace 2 min", "Tu encargo saldrá solo a las 15:45", "«Pon las fotos nuevas en la portada de la web»", sec("Anular envío")) + post("ayer", "Enviado y contestado", "«Resume las reseñas de diciembre». Salió al renovarse el límite.", pri("Ver respuesta"), sec("Visto")), "6 · Feed: esperando y al terminar"],
+  modelo: [() => pedido + lim("Se acabó Opus por esta semana", "Se renueva el lunes 4 de enero a las 9:00. Tu mensaje no se ha perdido.", pri("Enviar cuando se renueve (lun 9:00)"), sec("Responder ahora con Sonnet")), "5 · Límite de un modelo, días"],
+  feed: [() => post("hace 2 min", "Tu encargo saldrá solo hoy a las 15:45", "«Pon las fotos nuevas en la portada de la web»", sec("Anular envío")) + post("ayer", "Enviado y contestado", "«Resume las reseñas de diciembre». Salió al renovarse el límite.", pri("Ver respuesta"), sec("Visto")), "6 · Feed: esperando y al terminar"],
   sinhora: [() => pedido + lim("Has llegado al límite de uso", "Claude no ha dicho a qué hora se renueva.", pri("Reintentar")), "7 · Sin hora"],
+  pasada: [() => pedido + lim("Tu uso de Claude ya se ha renovado", "Tu mensaje no se ha perdido.", pri("Enviar ahora")), "8 · La hora ya pasó"],
 };
 const e = new URLSearchParams(location.search).get("e");
 if (!e) {
-  document.body.innerHTML = `<div class="lamina">${Object.entries(ESTADOS).slice(0, 6).map(([k, [, n]]) => `<figure>${n}<iframe src="?e=${k}"></iframe></figure>`).join("")}</div>`;
+  document.body.innerHTML = `<div class="lamina">${Object.entries(ESTADOS).map(([k, [, n]]) => `<figure>${n}<iframe src="?e=${k}"></iframe></figure>`).join("")}</div>`;
   document.body.style.display = "block";
 } else {
   const feed = e === "feed";
