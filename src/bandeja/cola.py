@@ -386,6 +386,22 @@ class Cola:
         # Un «no» llega a tiempo mientras no esté en `main`.
         if c["estado"] not in (ESPERANDO, DEVUELTO) and (aprueba or c["estado"] != PUBLICANDO):
             raise ErrorCola(_t("ese cambio ya no espera revisión: {0}", c["estado"]))
+        entrada = self._entrada(pid)
+        otros = self._todos("SELECT * FROM cambios WHERE pid=? AND sha!=?", pid, sha)
+
+        def debajo(abajo: str, arriba: str) -> bool:
+            return git_ok(entrada, "merge-base", "--is-ancestor", abajo, arriba)
+
+        if aprueba and any(
+            o["veto"] and o["autor"] == revisor and debajo(o["sha"], sha) for o in otros
+        ):
+            raise ErrorCola(
+                _t("lleva debajo algo tuyo que se devolvió: lo revisa otra conversación")
+            )
+        if not aprueba:  # el «sí» que se dio a lo de encima no contaba con este «no»
+            for o in otros:
+                if o["estado"] in (ESPERANDO, PUBLICANDO) and debajo(sha, o["sha"]):
+                    self._hacer("UPDATE cambios SET revisor='' WHERE id=?", o["id"])
         self._hacer(
             "UPDATE cambios SET revisor=?, estado=?, motivo=?, veto=? WHERE id=?",
             revisor if aprueba else "",
@@ -640,7 +656,9 @@ class Cola:
             assert m is not None
             if m["estado"] != PUBLICANDO:
                 continue
-            if not publicada and not self._aprobado(self.ajustes(pid), m):
+            if not publicada and (
+                not self._aprobado(self.ajustes(pid), m) or self._sobre_un_devuelto(pid, m)
+            ):
                 self._hacer("UPDATE cambios SET estado=? WHERE id=?", ESPERANDO, i)
                 continue
             if m["pr"] and gh_repo and not publicada:

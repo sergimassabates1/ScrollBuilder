@@ -588,3 +588,32 @@ def test_apagar_la_cola_mientras_instala_no_deja_atascado_al_actualizador(
     m.entra("a", {"a.txt": "a"})
     m.cola.pasada("demo")
     assert m.main() == ["base"] and "de_la_cola" not in act.leer_estado()
+
+
+@pytest.mark.parametrize("revision", [True, False])
+def test_un_no_abajo_anula_el_si_que_ya_tenia_lo_de_encima(tmp_path: Path, revision: bool) -> None:
+    m = Mundo(tmp_path, origen=True)
+    m.montar(config(tmp_path, "demo"))
+    m.cola.poner("demo", revision=revision)
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "otro-autor")
+    m.cola.revisar("demo", encima["sha"], "rev1", True)
+    m.cola.revisar("demo", abajo["sha"], "rev2", False, "no")
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
+
+
+def test_quien_escribio_lo_devuelto_no_lo_cuela_aprobando_lo_de_encima(tmp_path: Path) -> None:
+    m = Mundo(tmp_path, origen=False)
+    m.montar(config(tmp_path, "demo"))
+    carpeta = m.agente("a", {"a.txt": "mal"})
+    abajo = m.cola.pedir("demo", carpeta, "autor-a")
+    m.cola.revisar("demo", abajo["sha"], "rev", False, "no")
+    commit(carpeta, {"b.txt": "b"}, "encima")
+    encima = m.cola.pedir("demo", carpeta, "autor-b")
+    with pytest.raises(cola.ErrorCola, match="algo tuyo"):
+        m.cola.revisar("demo", encima["sha"], "autor-a", True)
+    m.cola.pasada("demo")
+    assert m.main() == ["base"]
