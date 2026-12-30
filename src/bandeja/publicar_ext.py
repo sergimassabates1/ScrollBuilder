@@ -83,7 +83,7 @@ def _privadas(n: Nucleo, p: publicar.Publicaciones) -> list[BaseRoute]:
     @protegido(False)
     async def estado(request: Request) -> Response:
         if await _copia(request.path_params["id"]) is None:
-            return JSONResponse({"error": "sin publicar"}, 404)
+            return JSONResponse({"error": "no_publicada"}, 404)
         return JSONResponse({"publicada": True})
 
     @protegido(False)

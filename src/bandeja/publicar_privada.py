@@ -5,7 +5,7 @@ Los ficheros no salen del equipo: publicar guarda la copia y se sirve desde aqu�
 Una web corre **aislada** (`sandbox`, origen opaco): no lee la sesión ni la API. Por eso mismo el
 navegador no manda la sesión cuando ella pide sus ficheros, así que cada página sale **entera en
 una sola respuesta**, con sus estilos, scripts, imágenes y letras dentro (`data:`). Esa respuesta la
-pide `/w/<proyecto>/` (nuestra página), que sí lleva la sesión, y sirve igual por el acceso de fuera.
+pide `/w/<proyecto>/` (nuestra página), que sí lleva la sesión y sirve igual por el acceso de fuera.
 
 Límite: lo que la web pida **mientras corre** (`fetch` de un fichero suyo, `import` entre módulos,
 formularios) no funciona.

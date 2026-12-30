@@ -276,9 +276,9 @@ class Publicaciones:
             receta = self._receta(pid)
             privada = es_privada(receta["destino"])
             aprobado = self._doc(pid).get("aprobado")
-            if not privada and not aprobado:
+            if not privada and aprobado is None:
                 raise ErrorPublicar(i18n.t("Apruébalo antes, una vez."), "aprobar")
-            if not privada and aprobado["receta"] != self.firma_receta(pid, receta):
+            if not privada and (aprobado or {}).get("receta") != self.firma_receta(pid, receta):
                 raise ErrorPublicar(
                     i18n.t("Ha cambiado la carpeta o el destino: revísalo y aprueba otra vez."),
                     "aprobar",
@@ -298,7 +298,7 @@ class Publicaciones:
                 if not informe.ficheros:
                     raise ErrorPublicar(i18n.t("La carpeta está vacía."), "carpeta")
                 visto = {"tipos": informe.tipos, "hallazgos": [h["id"] for h in informe.hallazgos]}
-                si = visto if privada else aprobado
+                si: Mapping[str, Any] = visto if privada or aprobado is None else aprobado
                 if nuevos := sorted(set(informe.tipos) - set(si["tipos"])):
                     raise ErrorPublicar(
                         i18n.t("Hay un tipo de fichero nuevo ({0}): míralo y aprueba.").format(
