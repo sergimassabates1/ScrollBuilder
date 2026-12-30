@@ -205,6 +205,13 @@ def test_sesion_abierta_a_mano_que_se_corta(
     assert ("deliverable" in tarea) is vuelve
 
 
+def test_la_cortada_con_su_cambio_ya_en_main_no_vuelve_a_la_cola(store: Store) -> None:
+    """Si falla, se rehace desde cero un trabajo que ya está publicado y solo falta revisar."""
+    git = {"fase": "integrado", "directos": [{"repo": "ana/demo", "sha": "a" * 40, "at": VIEJA}]}
+    _arrancada(store, {"status": "failed", "endedAt": VIEJA}, sola=False, git=git)
+    assert ciclo.devolver_huerfanas(store, AHORA, AHORA - timedelta(days=30)) == []
+
+
 def test_no_se_devuelve_si_otra_conversacion_de_su_lane_sigue(store: Store) -> None:
     """Si falla, se le borra el `lane` a quien está trabajando y se lanza otra encima."""
     lane = {"bandejaSession": "s-1", "session": "s-2", "beatAt": VIEJA}
