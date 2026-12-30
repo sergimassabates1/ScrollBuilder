@@ -2504,7 +2504,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .op .seg{display:flex;width:fit-content;margin:0 0 8px}
 .op .au-lista+.pm-nota{margin-top:-4px}
 .op>.btn+.au-lista{margin-top:12px}
-/* Ajustes: tareas automáticas (ajustes-automaticas.js) */
+/* Ajustes: tareas automáticas (directo-automaticas.js) */
 .au-lista{list-style:none;margin:0 0 12px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel)}
 .au-fila{display:flex;align-items:center;gap:10px;min-height:52px}
 .au-fila+.au-fila{border-top:1px solid var(--line)}

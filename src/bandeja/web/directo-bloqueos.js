@@ -49,12 +49,12 @@
     S.guardando = true; pintar();
     try {
       const mandar = () => api("/api/directo/apagado", { metodo: "POST", limiteMs: LIMITE_MS, cuerpo: { modo: id } });
-      // Se pulsó el freno mientras esto viajaba y sigue siendo lo último pedido (la red puede entregarlos al revés): se
-      // vuelve a frenar, haya contestado bien o mal. Si después se volvió a encender, no.
-      const pisado = () => id !== "total" && S.frenos !== frenos && S.ultimo === "total";
+      // Se pulsó el freno mientras esto viajaba y después se pidió otra cosa (la red puede entregarlos al revés): se
+      // vuelve a mandar lo último pedido, haya contestado bien o mal.
+      const pisado = () => S.frenos !== frenos && S.ultimo !== id;
       let d;
       try { d = await mandar(); } catch (e) { if (!pisado()) throw e; }
-      if (pisado()) { id = "total"; d = await mandar(); }
+      while (pisado()) { id = S.ultimo; d = await mandar(); }
       aplicar(d);
       const hecho = (d && d.hecho) || {};
       if (hecho.fallidas && hecho.fallidas.length) avisoBreve(`No se pudo reanudar: ${hecho.fallidas.join(", ")}. Sigue apagado; vuelve a probar`);

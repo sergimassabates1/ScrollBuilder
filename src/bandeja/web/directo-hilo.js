@@ -288,7 +288,7 @@
       S.vez++;
       S.enviando = null;
       if (S.local[k] === v && !S.sucios.has(k) && S.mano !== k) delete S.local[k]; // si se movió otra vez, manda lo nuevo
-      pintar();
+      pintarDeFuera(); // la respuesta no se lleva un desplegable abierto ni un toque a medias
     }
     if (root.SBN && root.SBN.refrescarSecciones) root.SBN.refrescarSecciones("directo");
   }

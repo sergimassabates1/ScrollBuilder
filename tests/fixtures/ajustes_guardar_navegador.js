@@ -228,6 +228,28 @@ const cerrar = async (p) => { await p.unrouteAll({ behavior: "ignoreErrors" }); 
     await cerrar(p);
   }
 
+  // Freno y después «suave», con un «encendido» viejo aún de camino: al llegar no quita el freno suave
+  {
+    const { p } = await abrir(PC);
+    await desplegarModo(p);
+    await modo(p, "suave").click();
+    await p.locator('.dx-ap-b[data-modo="suave"].on').waitFor();
+    let entregar, primero = true;
+    const retenida = new Promise((ok) => { entregar = ok; });
+    await p.route("**/api/directo/apagado**", async (r) => { if (primero && r.request().postDataJSON().modo === "encendido") { primero = false; await retenida; } await r.continue(); });
+    await modo(p, "encendido").click();
+    await dormir(200);
+    await modo(p, "total").click();
+    await p.locator('.dx-ap-b[data-modo="total"].on').waitFor();
+    await modo(p, "suave").click();
+    await p.locator('.dx-ap-b[data-modo="suave"].on').waitFor();
+    entregar();
+    await dormir(1500);
+    caso("suave despues gana", await hasta(p, (x) => x.modo === "suave"));
+    await quitar(p, "**/api/directo/apagado**");
+    await cerrar(p);
+  }
+
   // Una lectura que llega después de un guardado no lo pisa; con el desplegable abierto, un cambio del tablero no lo quita
   {
     const { p } = await abrir(PC);
