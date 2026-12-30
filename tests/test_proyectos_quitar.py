@@ -25,6 +25,7 @@ from bandeja import (
     atascos,
     bandeja,
     circulo,
+    directo,
     fichas,
     mazo_voz,
     proyectos,
@@ -324,6 +325,19 @@ def test_la_voz_y_las_atascadas_no_traen_lo_de_un_proyecto_quitado(
     ahora = datetime.now(UTC)
     assert [c.crudo["scope"] for c in mazo_voz.cartas(store, ahora)] == ["dos"]
     assert [a["s"] for a in atascos.lista(store, ahora, [])["atascadas"]] == ["dos"]
+
+
+def test_una_tarea_con_el_proyecto_mal_escrito_no_tumba_el_feed_ni_en_directo(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    ahora = datetime.now(UTC)
+    lane = {"by": "dos", "beatAt": ahora.isoformat(timespec="seconds")}
+    rara = {"title": "R", "scope": ["uno"], "owner": "dos"}
+    store.set("tasks", "R1", {**rara, "status": "running", "lane": lane}, None)
+    store.set("tasks", "R2", {**rara, "status": "failed"}, None)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    _, c = _app(casa, store, ruta)
+    assert c.get("/api/bandeja").status_code == 200
+    atascos.lista(store, ahora, directo.sin_proceso(store, ahora))
 
 
 def test_sus_conversaciones_no_siguen_con_los_permisos_de_todos(casa: Path) -> None:

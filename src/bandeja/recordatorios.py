@@ -300,7 +300,7 @@ def avisos(store: Store, ahora: datetime) -> list[tuple[str, dict[str, Any]]]:
             },
         )
         for c in tarjetas(store, None, ahora)
-        if c["scope"] not in fuera
+        if str(c["scope"]) not in fuera
     ]
 
 

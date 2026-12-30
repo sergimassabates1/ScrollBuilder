@@ -475,7 +475,7 @@ def lista(store: Store, ahora: datetime, sin_proceso: list[dict[str, Any]]) -> d
     filas, otras = _filas_sin_proceso(foto, presencia, ahora, sin_proceso), []
     fuera = proyectos.quitados_del_tablero(store)
     for id_, task in sorted(foto.tasks.items()):
-        if id_ in ya or task.get("scope") in fuera:
+        if id_ in ya or str(task.get("scope")) in fuera:
             continue
         try:
             atasco = _atasco(task, foto, ahora)

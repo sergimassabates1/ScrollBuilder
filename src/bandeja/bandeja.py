@@ -1267,7 +1267,7 @@ def sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
     if not fuera:
         return items
     return {
-        clave: [i for i in valor if not (isinstance(i, dict) and i.get("scope") in fuera)]
+        clave: [i for i in valor if not (isinstance(i, dict) and str(i.get("scope")) in fuera)]
         if isinstance(valor, list)
         else valor
         for clave, valor in items.items()
