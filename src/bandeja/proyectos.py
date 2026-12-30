@@ -508,6 +508,12 @@ def quitados_de(config_ruta: Path | None) -> dict[str, dict[str, Any]]:
         ) from None
 
 
+def quitados_del_tablero(store: Store) -> set[str]:
+    """Los que la ficha da por quitados: lo suyo no se enseña ni se cuenta hasta recuperarlos."""
+    fichas = ((d["id"], d["data"]) for d in store.list("scopes"))
+    return {sid for sid, f in fichas if f.get("fuera") and "quitado" in f}
+
+
 def quitado_en(config_ruta: Path | None, real: Path) -> tuple[str, str] | None:
     """`(id, nombre)` del proyecto quitado que tenía esa carpeta, si lo hay."""
     for sid, apunte in quitados_de(config_ruta).items():

@@ -217,6 +217,11 @@ def test_cada_pregunta_dice_donde_se_contesta(tmp_path: Path) -> None:
         "lista": ("tarea", False),
         "fallida": ("tarea", False),
     }
+    # El Feed pone delante las cartas que lo tienen parado, no las que la persona dejó para luego.
+    assert sorted(p["paran"]) == sorted(e["clave"] for e in p["esperan"] if not e["tarde"])
+    assert len(p["paran"]) == 3
+    _tarea(store, "marcha", "web", "running", lane={"beatAt": _hace(0)})
+    assert _estado(store, AHORA)["paran"] == []  # con algo en marcha no lo para nada
 
 
 def test_reactivarlo_hoy_vuelve_a_contar(tmp_path: Path) -> None:

@@ -290,7 +290,7 @@
       if (!E.vistas.length || !hayDatos()) return;
       // la primera vez que hay datos, el título y los chips de la Bandeja cuentan ya lo que traen reglas, objetivos y recordatorios
       if (!E.titulado && E.c.repintar) { E.titulado = true; E.c.repintar(); }
-      const cartas = E.modo === "feed" ? P.loNuevoArriba(repartir()) : repartir();
+      const cartas = E.modo === "feed" ? P.loNuevoArriba(repartir(), window.SBPARAN) : repartir();
       if (BandejaExt.ponerNumero) BandejaExt.ponerNumero();
       const g = P.agrupar(cartas, (s) => E.c.nombreScope(s));
       const posp = pospuestas();
@@ -459,7 +459,7 @@
     }
     const conRegla = (c) => (c.fuente === "tarea" || c.fuente === "chat") && !!(BandejaExt.hayControlPregunta && BandejaExt.hayControlPregunta());
     // El nombre y el color del proyecto pueden llegar después que las cartas: cuando llegan, el post se rehace.
-    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}|${logoDe(c.scope)}`;
+    const firmaPost = (c) => `${c.tipo}|${!!VALORACION}|${firmaCarta(c)}|${conRegla(c)}|${conReglaPropia(c)}|${!!c.para}|${E.c.nombreScope(c.scope)}|${colorDe(c.scope).b}|${logoDe(c.scope)}`;
     // El medio de un post, grande y sin gestos propios (el dedo es para desplazarse): imagen (tocar la amplía), vídeo con sus controles
     // y HTML en su marco aislado, todos con su icono de ampliar. Con varios, el carrusel de siempre (carrusel.js): se desliza, se arrastra con el ratón o se pasa con sus flechas. Con medio, el título va antes que él y nunca lo tapa. Su alto es el que deja libre el resto
     // del post (cartas.css): es lo que encoge para que el post quepa y asome el siguiente.
@@ -663,7 +663,7 @@
         : [titulo, manual, cuerpo, vista, enlaces, portadas, metas, lamina];
       // crear un proyecto: se ve entero lo que se va a ejecutar antes de decir que sí
       v.el = h("article", { class: `cj-post${pasos.some((p) => p.entero) ? " entero" : ""}${(uiDe(c) || {}).detalleTrasBoton ? " tras-boton" : ""}`, style: estiloProyecto(c.scope), "data-tipo": c.tipo, "data-key": c.key, "aria-label": `${tipo.nombre}: ${decision}` },
-        cab, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
+        cab, c.para ? h("p", { class: "cj-post-para" }, "El proyecto espera tu respuesta para seguir") : null, ...alto, cifras, vence ? h("p", { class: "cj-vence" }, vence) : null, pie.contains(resp) ? null : resp, pie.childElementCount ? pie : null);
       // lo que se toca dentro del post es de ese post: las hojas («Comentar», «Más tarde», «Cambiar»…) se abren en él
       v.el.addEventListener("click", () => { F.vista = v; }, true);
       return v;
@@ -682,11 +682,22 @@
       for (const k of vuelven) { F.idas.delete(k); const s = V.salidas && V.salidas.get(k); if (s) s(); } // deshecha a media salida: sin restos
       // Lo nuevo entra arriba: si ya se ha bajado, lo que se está leyendo no se mueve (Safari no lo sujeta solo).
       const scroll = V.raiz.closest("#content");
-      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && cartas.some((c) => !posts.has(c.key));
-      // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
-      if (posts.size && !entran && cartas.length && !posts.has(cartas[0].key) && !vuelven.includes(cartas[0].key)) {
+      // Igual si cambia el orden de las que ya estaban (un proyecto se para y su pregunta sube).
+      const antes = [...posts.keys()].filter((k) => claves.has(k)).sort((a, b) => (posts.get(a).v.el.compareDocumentPosition(posts.get(b).v.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
+      const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
+      // Lo que cambia bajo el dedo no se contesta por un momento, que iba hacia la de antes.
+      // También a media pantalla: cambian de sitio las que ya estaban o una nueva se cuela por delante de alguna.
+      const nueva = (c) => !posts.has(c.key) && !vuelven.includes(c.key);
+      const cuela = cartas.findIndex(nueva);
+      const empuja = cambia || (cuela >= 0 && (cuela === 0 || cartas.slice(cuela + 1).some((c) => posts.has(c.key))));
+      // Con el Feed bajado, lo que entra solo por arriba no mueve nada de lo que se ve; lo demás sí, aunque se sujete lo que se lee.
+      const primera = cartas.findIndex((c) => posts.has(c.key));
+      const porArriba = !cambia && primera >= 0 && !cartas.slice(primera).some(nueva);
+      if (posts.size && empuja && !(entran && porArriba)) {
         F.ocupada = true;
-        setTimeout(() => { F.ocupada = false; }, 400);
+        clearTimeout(F.suelta); // dos cambios seguidos: cuenta el último
+        F.suelta = setTimeout(() => { F.ocupada = false; }, 400);
       }
       const foto = salen.length || vuelven.length || entran ? mirarFeed(V) : null;
       let efecto = false;
@@ -699,7 +710,11 @@
       }
       F.sale.clear();
       const sigue = (n) => { while (n && n.classList.contains("sale")) n = n.nextSibling; return n; }; // lo que está saliendo no cuenta para el orden
+      // La publicación en la que se está escribiendo no se mueve del DOM (perdería el foco y el teclado): se mueven las demás.
+      const conFoco = [...posts.values()].find((p) => claves.has(p.v.c.key) && (p.v.el.contains(document.activeElement) || (F.hoja && p.v.el.contains(F.hoja))));
+      const fijo = conFoco ? conFoco.v.el : null;
       let previo = null;
+      const enSuSitio = () => sigue(previo ? previo.nextSibling : V.feedLista.firstChild);
       for (const c of cartas) {
         let p = posts.get(c.key);
         const firma = firmaPost(c);
@@ -711,7 +726,10 @@
           p = { v, nuevo: true };
           posts.set(c.key, p);
         }
-        const esperado = sigue(previo ? previo.nextSibling : V.feedLista.firstChild);
+        let esperado = enSuSitio();
+        if (p.v.el === fijo) { // lo que sobra delante de ella se va al final; su turno lo recoloca
+          for (; esperado && esperado !== fijo; esperado = enSuSitio()) V.feedLista.append(esperado);
+        }
         if (p.v.el !== esperado) V.feedLista.insertBefore(p.v.el, esperado);
         previo = p.v.el;
       }
@@ -826,6 +844,7 @@
       V.mide = new ResizeObserver(() => { if (E.modo === "feed" && V.posts && medirFeed(V)) ajustarPosts([...V.posts.values()].map((p) => p.v)); });
       V.mide.observe(scroll);
     }
+    window.addEventListener("sb:proyectos-paran", () => pintarVista()); // lo que tiene parado un proyecto va primero (proyectos.js)
     document.addEventListener("focusout", () => setTimeout(() => { // lo que cambió mientras se escribía
       for (const V of E.vistas) if (V.propia && V.posts && E.modo === "feed" && V.raiz.isConnected && medirFeed(V)) ajustarPosts([...V.posts.values()].map((p) => p.v));
     }, 300));

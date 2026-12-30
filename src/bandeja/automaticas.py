@@ -1,5 +1,5 @@
 """Las tareas automáticas: Claude trabaja solo las tareas listas y otra conversación revisa cada
-entrega. Apagadas de serie; el usuario las enciende proyecto a proyecto en Ajustes.
+entrega. Apagadas de serie; el usuario las enciende proyecto a proyecto en «En directo».
 
 El planificador llama a `pasada`, que junta piezas que ya existen (`bandeja.tareas`, `ciclo` y
 `revision`) y les pone los frenos:
