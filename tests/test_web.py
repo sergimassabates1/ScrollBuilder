@@ -248,6 +248,7 @@ def test_la_web_no_arrastra_ficheros_de_otras_vistas() -> None:
         "directo-concurrencia.css",
         "ajustes-proyecto.css",
         "ajustes-proyecto.js",
+        "documento-tema.js",
         "areas.js",
         "errores.js",
         "estrella.js",
