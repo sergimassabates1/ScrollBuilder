@@ -24,14 +24,16 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field, field_validator
 
 from bandeja import analisis, bienvenida, errores, i18n, objetivos, proyecto_nuevo, proyectos, uso
 from bandeja.config import Config
 from bandeja.extensiones import GASTOS_SUELTOS, ErrorHttp
+from bandeja.proyecto_nuevo import web_marca
 from bandeja.proyecto_nuevo.iguales import clave
-from bandeja.proyecto_nuevo.marca import Marca, texto_identidad
+from bandeja.proyecto_nuevo.marca import Marca, a_deber, huella, sin_salir, texto_identidad
 from bandeja.store import Doc, Store, VersionConflict
 
 log = logging.getLogger("bandeja.proyecto_nuevo.hablado")
@@ -691,6 +693,29 @@ class Borrador(Marca):
             self._apuntar_hecho(str(borrador), {**datos, "respuesta": respuesta})
             self._soltar_ficheros(str(borrador), {**datos, "respuesta": respuesta})
         return {**respuesta, "creado": False}
+
+    def tarjeta(self, sid: str) -> dict[str, Any] | None:
+        """Lo que se enseña al empezar en un proyecto creado aquí: su logo, su página, su primer
+        objetivo y si aún se espera algo de la marca. None si no se creó hablando."""
+        hechos = (d["data"] for d in self.store.list(COLECCION) if d["id"].startswith("creado-"))
+        hecho = next((x for x in hechos if x["respuesta"]["id"] == sid), None)
+        nombre = proyecto_nuevo.nombre_de(self.store, self.cfg, sid)
+        doc, sc = self.store.get("scopes", sid), self.cfg.scopes.get(sid)
+        if hecho is None or nombre is None or doc is None or sc is None:
+            return None
+        guardada = (doc["data"].get("identidad") or {}).get("web")
+        crudo = web_marca.leer(sc.repo, guardada.get("ruta")) if guardada else None
+        metas = [d["data"] for d in self.store.list(objetivos.COLECCION)]
+        suyas = [g for g in metas if g.get("scope") == sid and g.get("status") == "activo"]
+        primera = min(suyas, key=lambda g: g.get("order") or 0, default=None)
+        web = f"/api/proyecto-nuevo/web/{quote(sid)}?v={huella(crudo)}" if crudo else None
+        return {
+            "name": nombre,
+            "logo": bienvenida.url_logo_aceptado(self.store, self.cfg, sid),
+            "web": web,
+            "objetivo": primera["title"] if primera else None,
+            "esperando": a_deber(hecho.get("marca")) and not sin_salir(self.store, sid),
+        }
 
     def _sigue_ahi(self, hecho: Doc) -> None:
         """Lo creado que ya se ha quitado ni se da por bueno ni se toca."""

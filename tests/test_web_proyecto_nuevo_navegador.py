@@ -139,6 +139,13 @@ def test_de_la_pregunta_al_proyecto(
     assert res["limpio"] and not res["inerte"]
     sid = next(i for i, s in cfg.scopes.items() if s.name == res["recargado"][0])
     assert res["elegido"] == res["recargado"][0]
+    # La tarjeta: el nombre, el primer objetivo y un botón que empieza por él.
+    assert res["recargado"][0] in res["tarjeta"] and meta in res["tarjeta"]
+    assert ("Empezar por aquí" if es else "Start here") in res["tarjeta"]
+    assert not res["repo"] and res["cabeTarjeta"] <= 1 and res["contar"], res["cabeTarjeta"]
+    assert "Tienda" in res["otra"] and "repo" not in res["otra"]
+    assert res["envio"]["scope"] == sid and meta in res["envio"]["texto"]
+    assert meta in res["hilo"]
     assert cfg.scopes[sid].repo.name == "mi-tienda"
     ficha = store.get("scopes", sid)
     assert ficha and ficha["data"]["origen"] == "empezado"

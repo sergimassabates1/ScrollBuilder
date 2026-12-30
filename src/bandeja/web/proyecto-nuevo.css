@@ -147,6 +147,20 @@ button.pn-p-texto{min-height:44px}
 .pn-web button{position:absolute;inset:0;width:100%;border:0;border-radius:inherit;background:none;cursor:zoom-in}
 .pn-web button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
+/* La tarjeta del proyecto recién creado, centrada en su conversación aún vacía. */
+.c-turnos>.empty:has(>.pn-tarjeta){display:flex;min-height:100%;box-sizing:border-box;padding:var(--e2) 0}
+.pn-tarjeta{display:flex;flex-direction:column;gap:var(--e3);box-sizing:border-box;width:100%;max-width:400px;margin:auto;padding:var(--e4);border:1px solid var(--line);border-radius:var(--radio-tarjeta);background:var(--panel);color:var(--text)}
+.pn-tarjeta :where(h1,p){margin:0}
+.pn-tarjeta [hidden]{display:none}
+.pn-t-marca{display:flex;flex-direction:column;gap:var(--e3)}
+.pn-tarjeta .pn-firma{justify-content:flex-start}
+.pn-tarjeta .pn-logo{width:48px;height:48px}
+.pn-tarjeta h1{min-width:0;font-size:var(--letra-4);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.pn-t-objetivo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pn-t-objetivo small{font-size:var(--letra-1);color:var(--muted)}
+.pn-tarjeta .pn-crear{margin:0}
+.pn-tarjeta .pn-enlace{margin-block:calc(-1*var(--e2));align-self:center;text-decoration:underline;text-underline-offset:3px}
+
 /* En la espera y al final, el mismo hueco entre bloques, también en pantallas bajas. */
 .pn[data-paso="3"] .pn-dentro,.pn[data-paso="4"] .pn-dentro{gap:var(--e3)}
 .pn[data-paso="4"] .pn-muestras{margin:0}
@@ -174,6 +188,9 @@ button.pn-p-texto{min-height:44px}
 .pn-firma .pn-nombre{font-size:var(--letra-4)}
 .pn-pieza{min-height:44px}
 .pn-web{height:120px}
+.pn-tarjeta{gap:var(--e2);padding:var(--e3)}
+.pn-t-marca{gap:var(--e2)}
+.pn-tarjeta .pn-web{height:100px}
 }
 @media (prefers-reduced-motion:no-preference){
 .pn-giro{animation:voz-gira 1s linear infinite}

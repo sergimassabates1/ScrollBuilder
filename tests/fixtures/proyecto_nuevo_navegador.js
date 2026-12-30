@@ -355,7 +355,24 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.waitForFunction((n) => [...document.querySelectorAll('.c-empresas .chip[aria-pressed="true"]')].some((c) => c.textContent === n), nombreFinal).catch(() => null);
   out.elegido = await p.locator('.c-empresas .chip[aria-pressed="true"]').innerText();
   out.inerte = await p.evaluate(() => document.getElementById("root").inert);
+  // La conversación empieza con la tarjeta del proyecto, y «repo» no sale en ningún sitio.
+  await p.waitForSelector(".pn-tarjeta .pn-web iframe");
+  await p.waitForFunction(() => { const i = document.querySelector(".pn-tarjeta .pn-logo"); return i && i.complete && i.naturalWidth > 0; });
+  out.tarjeta = await p.locator(".pn-tarjeta").innerText();
+  out.repo = /\brepo\b/i.test(await p.locator(".c-turnos").innerText());
+  out.cabeTarjeta = await p.locator(".c-turnos").evaluate((n) => n.scrollHeight - n.clientHeight);
   await foto("3-conversacion");
+  await p.click(".pn-tarjeta .pn-enlace");
+  out.contar = await p.evaluate(() => document.activeElement.matches(".c-form textarea"));
+  // En otro proyecto no sale; de vuelta, sí. Y sobrevive a recargar.
+  const otra = p.locator(".c-empresas .chip", { hasText: "Tienda" }).first();
+  if (await otra.isVisible()) {
+    await otra.click();
+    await p.waitForFunction(() => { const v = document.querySelector(".c-turnos>.empty"); return v && v.textContent && !v.querySelector(".pn-tarjeta"); });
+    out.otra = await p.locator(".c-turnos>.empty").innerText();
+    await p.locator(".c-empresas .chip", { hasText: nombreFinal }).first().click();
+    await p.waitForSelector(".pn-tarjeta");
+  }
 
   // Otro, y descartarlo pide confirmación.
   await p.click(".c-proy-nuevo");
@@ -363,6 +380,12 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   out.limpio = await p.locator(".pn-descartar").isHidden();
   await p.keyboard.press("Escape");
   await p.waitForSelector(".pn", { state: "detached" });
+  // «Empezar por aquí» envía el primer mensaje a este proyecto; con la conversación en marcha, la tarjeta ya no sale.
+  const envio = p.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/sesiones");
+  await p.click(".pn-tarjeta .pn-crear");
+  out.envio = (await envio).postDataJSON();
+  await p.waitForSelector(".pn-tarjeta", { state: "detached" });
+  out.hilo = await p.locator(".c-turnos").innerText();
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
