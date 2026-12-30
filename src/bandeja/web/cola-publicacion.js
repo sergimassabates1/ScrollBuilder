@@ -8,12 +8,24 @@
   const C = {}; // proyecto → { datos, error, ocupado, orden }
   const SINO = [{ id: "si", texto: "Sí" }, { id: "no", texto: "No" }];
 
+  // Repinta solo este bloque: los datos llegan tarde y rehacer la sección quitaría de debajo lo que
+  // se está pulsando o escribiendo en los demás.
+  function repintar(ctx, id) {
+    const viejo = document.querySelector('.pp [data-bloque="cola"]');
+    if (!viejo || !ctx.det || ctx.det.id !== id) return;
+    const nuevo = pintar(ctx);
+    if (nuevo) viejo.replaceWith(nuevo); else viejo.remove();
+  }
+
   async function hacer(ctx, id, ruta, opciones) {
     const x = C[id];
-    x.ocupado = true; x.error = ""; if (opciones) ctx.pintar();
+    x.ocupado = true; x.error = ""; if (opciones) repintar(ctx, id);
     try { x.datos = await api(ruta, opciones); if (opciones) delete x.orden; }
-    catch (e) { x.error = (e && e.cuerpo && e.cuerpo.detalle) || "No se pudo guardar."; }
-    x.ocupado = false; ctx.pintar();
+    catch (e) {
+      if (!opciones && e && e.status === 404) x.fuera = true; // sin carpeta no hay qué publicar
+      else x.error = (e && e.cuerpo && e.cuerpo.detalle) || "No se pudo guardar.";
+    }
+    x.ocupado = false; repintar(ctx, id);
   }
 
   function pintar(ctx) {
@@ -21,6 +33,7 @@
     const ruta = `/api/cola/${encodeURIComponent(id)}`;
     if (!C[id]) { C[id] = {}; hacer(ctx, id, ruta); }
     const x = C[id], d = x.datos;
+    if (x.fuera) return null;
     const titulo = "Publicar lo aprobado";
     const nota = "Junta lo revisado, lo prueba en este equipo y lo sube solo. Lo que falle se aparta y te avisa.";
     if (!d) return ctx.bloque("cola", titulo, nota, h("p", { class: "pp-nota", role: "status" }, x.error || "Cargando…"), { sinGuardar: true });
