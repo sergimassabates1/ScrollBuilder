@@ -61,15 +61,21 @@ def _plano(texto: str) -> str:
     return " ".join(re.sub(r"[*`#>]+", "", sin_enlaces).split())
 
 
+def _lineas(texto: str) -> str:
+    """Como `_plano`, pero sin juntar las líneas: unos pasos o un correo se copian enteros."""
+    limpio = "\n".join(_plano(linea) for linea in texto.split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", limpio).strip()
+
+
 def _corto(texto: str, tope: int) -> str:
     return texto if len(texto) <= tope else texto[: tope - 1].rsplit(" ", 1)[0] + "…"
 
 
 def _entera(t: dict[str, Any]) -> str:
     """Todo lo que Claude recibiría de la tarea: la descripción y, si lo hay, su encargo aparte."""
-    encargo = _plano(str(t.get("prompt") or ""))
+    encargo = _lineas(str(t.get("prompt") or ""))
     partes = [
-        _plano(str(t.get("desc") or "")),
+        _lineas(str(t.get("desc") or "")),
         *([i18n.t("Encargo: {0}").format(encargo)] * bool(encargo)),
     ]
     return "\n\n".join(p for p in partes if p)
