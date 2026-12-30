@@ -102,8 +102,9 @@ def _github(ruta: str) -> Any:
 
 def ci_verde(repo: str, sha: str, pedir: Callable[[str], Any] = _github) -> bool:
     """Ese commit exacto pasó las comprobaciones: el flujo CI de GitHub o, si GitHub no llegó a
-    ejecutarlo, el estado `ci-local` (`ci-local.sh --publicar`) sobre ese mismo código (el commit o
-    el padre de la unión con idéntico árbol). Un CI que se ejecutó y salió rojo no lo tapa nada."""
+    ejecutarlo, el estado `ci-local` (`ci-local.sh --publicar`) o la nota de la fusión
+    (`_fusionado_con_ci_local`) sobre ese mismo código (el commit o el padre de la unión con igual
+    árbol). Un CI que se ejecutó y salió rojo no lo tapa nada."""
     m = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", repo)
     if not m:
         return False
@@ -130,7 +131,28 @@ def ci_verde(repo: str, sha: str, pedir: Callable[[str], Any] = _github) -> bool
         e.get("context") == "ci-local" and e.get("state") == "success"
         for c in mismo
         for e in pedir(f"{r}/commits/{c}/status").get("statuses", [])
-    )
+    ) or _fusionado_con_ci_local(r, sha, mismo, pedir)
+
+
+def _fusionado_con_ci_local(
+    r: str, sha: str, mismo: list[str], pedir: Callable[[str], Any]
+) -> bool:
+    """El dueño del repo dejó en el PR cuya fusión es `sha` la nota «Fusionado con CI local», que
+    nombra la punta probada, y esa punta tiene el mismo código que lo fusionado. Lo que escriba
+    cualquier otra cuenta no cuenta."""
+    for pr in pedir(f"{r}/commits/{sha}/pulls"):
+        probado = pr["head"]["sha"]
+        if pr.get("merge_commit_sha") != sha or probado not in mismo:
+            continue
+        for c in pedir(f"{r}/issues/{pr['number']}/comments?per_page=100"):
+            nota = c.get("body") or ""
+            if (
+                c.get("author_association") == "OWNER"
+                and nota.startswith("**Fusionado con CI local**")
+                and f"del commit `{probado}`" in nota
+            ):
+                return True
+    return False
 
 
 def buscar(repo: str, canal: str, version: str, commit: str) -> Candidata | None:
