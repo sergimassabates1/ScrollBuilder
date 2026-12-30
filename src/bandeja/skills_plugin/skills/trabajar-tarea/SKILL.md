@@ -124,7 +124,17 @@ Tras tres intentos sin información nueva, para: di qué probaste y cambia de m�
 Lo que quede fuera, como mucho 3 tareas nuevas con `from: "<ID>"`, después de buscar duplicados.
 
 ## De quién es una tarea nueva
-Ponle siempre `owner`.
-- **Te lanzaron sola** (nadie te lo está pidiendo en el chat): `"owner": "yo"`. La persona decide si
-  te la da; no se hace sola.
-- **Te la pide la persona para que la haga Claude:** el responsable de la tarea que trabajas.
+Ponle siempre `owner`. Pregúntate quién puede hacerla, no quién la ha descubierto.
+- **La puede hacer Claude** (programar, diseñar, escribir, revisar, investigar, medir, una revisión
+  legal): el `owner` de la tarea que trabajas. Vale también si te lanzaron sola: se hace sola, sin
+  pasar por la persona. No crees una por si acaso: gasta su suscripción.
+- **Hacen falta sus manos o su decisión:** `"owner": "yo"`. Solo esas le salen en el Feed.
+- Si tiene una parte de cada uno, son dos: la tuya primero y la suya con ella en `blockedBy`.
+
+**Si solo puede hacerla la persona** (enviar algo en su nombre, firmar, pagar, abrir una cuenta, dar una
+clave, decidir), déjasela resuelta en `desc`: le llega al Feed como una tarjeta que se hace en un minuto.
+- Un correo: la dirección exacta (búscala tú), el asunto y el texto entero, listo para enviar.
+- Una decisión: de 2 a 4 opciones, qué pasa con cada una y cuál recomiendas.
+- Una acción: los pasos en orden, con la dirección web de cada uno y lo que tenga que pegar.
+- Una tarea, una cosa. Si son dos acciones distintas, son dos tareas.
+Lo que puedas hacer tú no se lo dejes como suyo: hazlo, o crea la tarea para Claude y dilo.
