@@ -41,6 +41,8 @@ _TELEFONO = re.compile(
     # Un punto o una coma detrás solo descartan si sigue otra cifra (un decimal o una versión).
     r"|(?<![\w/-])(?<![^A-Za-z]\.)[67]\d{2}(?:([ .-]?)\d{3}\1\d{3}|([ .-])\d{2}\2\d{2}\2\d{2})"
     r"(?![\w/-])(?![.,]\d)"
+    # «(612) 345 678»: entre paréntesis también los fijos, que así solo se escribe un teléfono.
+    r"|(?:(?<!\w)|(?<=\+34)|(?<=0034))\([6789]\d{2}\)[ .-]?\d{3}[ .-]?\d{3}(?![\w/-])(?![.,]\d)"
 )
 # Tras una coma, solo si es el final de la línea o sigue texto: así es un CSV, y no la lista de
 # constantes de una librería minificada (MD5, SHA), que también tiene cifras de nueve dígitos.
