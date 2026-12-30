@@ -1,6 +1,69 @@
 # Webs privadas: revisión de diseño (SB-870)
 
-**Veredicto: iterar** · CPO, 2026-12-30, sobre `4020ef28` (lo instalado). Datos inventados.
+**Veredicto vigente: iterar, con 5 retoques** · 2.ª revisión, CPO, 2026-12-31, sobre `c1470cbb` (lo instalado; la vista es
+la de `b8f85be8`). Los 8 puntos de la 1.ª están bien y no se tocan. Lo instalado se puede usar mientras tanto.
+
+## 2.ª revisión
+**Cómo se ha mirado:** el paquete instalado, en una copia con datos inventados: 14 pantallas a 390×844, 375×667 (claro y
+oscuro) y 1280×800. Desborde 0 px en las 56 capturas, ningún contenedor con scroll, 0 errores de página.
+
+| Punto de la 1.ª lista | | Evidencia |
+|---|---|---|
+| 1 Palabras de lo privado | cumple | la tabla entera; queda el nombre de la sección, decisión 1 |
+| 2 Tras entrar, a la web | cumple | desde `/w/taller/blog/` se acaba en `/w/taller/blog/` |
+| 3 Esperar sin mentir | cumple | solo «Guardando una copia en tu ordenador» |
+| 4 «Reintentar» | cumple | vuelve a pedir la página (1 → 2 peticiones) y se abre |
+| 5 La página que falta | cumple | aviso de la app, claro y oscuro; «Ir al inicio de tu web» la abre |
+| 6 «Copiar» en la fila | cumple | con versión anterior, 375×667 sin scroll |
+| 7 Enlace para el móvil | cumple | enseña la dirección de fuera; sin ella, «Solo en este ordenador» |
+| 8 Aviso de enlace de fuera | cumple | textos exactos |
+| Volver a la app instalada | cumple | barra «‹ Scroll Builder», emulada; no probada en un móvil real |
+
+### Jueces ciegos (Opus, 390; pregunta y umbral escritos antes)
+| Versión | La ve solo su dueño | Citan el nombre de la sección | Citan otra cosa |
+|---|---|---|---|
+| A · «Publicar» (instalada) | 2 de 2 | **2 de 2** | «public» 2 de 2; «Copiar» 2 de 2, y dicen que el texto de al lado lo aclara |
+| B · «Tus webs» | 2 de 2 | **0 de 2** | «public» 2 de 2; «Copiar» 2 de 2, igual |
+| B con los 5 retoques | 2 de 2 | **0 de 2** | «Nada» en las dos pantallas, 2 de 2 |
+
+Una primera ronda se anuló entera: los jueces eran subagentes y recibían el texto de la tarea. **Un juez ciego se lanza como
+proceso aparte**, en una carpeta vacía con solo las capturas, y se le pregunta si sabía algo:
+`claude -p --model opus --setting-sources project --strict-mcp-config --tools Read --allowedTools Read --no-session-persistence`
+
+### Decisiones
+1. **«Publicar» pasa a «Tus webs».** Sirve también para las que salen a internet, y la acción de esas sigue siendo «Publicar».
+   En el ordenador el nombre no sale en la cabecera, pero sí en el menú.
+2. **La prueba con el paquete instalado en una copia vale** como captura en producción de las pantallas con sesión, si los
+   ficheros de la vista son idénticos a los instalados, los datos son inventados y lo que se ve sin sesión se mira en
+   producción de verdad. No se pide la sesión del dueño ni se crea otra. No cubre un móvil real con la app instalada: eso lo
+   prueba el dueño con la pregunta abierta de SB-870.
+3. **Fuera de la lista:** «Copiar» **se queda** (sirve para abrirla en el móvil, y todos los jueces que la citan dicen que el
+   texto de al lado lo aclara). El punto verde y «Volver a la de las HH:MM» **se arreglan** (retoques 2 y 3).
+
+### Lista cerrada (2.ª)
+| # | Dónde | Hoy | Pasa a |
+|---|---|---|---|
+| 1 | Nombre de la sección (menú, cabecera y título de la lista) | Publicar | Tus webs |
+| | Enlace para volver a la lista | ‹ Tus webs | ‹ Todas |
+| | Lista, enlace de abajo | Publicar otra web | Añadir otra web |
+| 2 | Web privada, `publicado` y `vuelta`: el punto va con su palabra, como en la lista (8 px) | Tu web privada ● / Hoy, 00:33 · solo para ti | Tu web privada / ● Solo para ti · Hoy, 00:33 |
+| 3 | Botón, si la anterior y la puesta dicen la misma hora | Volver a la de las 00:33 | Volver a la anterior |
+| 4 | Detalle, versiones que dicen la misma hora | Hoy, 00:33 | Hoy, 00:33:12 |
+| 5 | Web privada, «Qué lleva»: la carpeta, solo en el detalle | La carpeta «public» / 2 ficheros · 1 KB · html | 2 ficheros / 1 KB · html |
+
+Con sus textos en inglés. Las webs que salen a internet no cambian en 2 y 5. Hay un prototipo que ya cabe en todos los
+tamaños, en la rama local `proto/sb-870-pulido-cpo` (sin pruebas ni inglés: es punto de partida, no entrega).
+
+### Se da por cerrada cuando
+Los 5 retoques están instalados, con captura de `listo`, `publicado`, dos versiones del mismo minuto, detalle y lista a
+390×844 y 375×667 (desborde 0), y dos jueces lanzados como arriba no citan el nombre de la sección ni «public». Lo comprueba
+quien revise la entrega contra esta tabla: **no hace falta otra ronda del CPO**.
+
+---
+
+# 1.ª revisión (30-12): iterar, 8 cambios, ya aplicados
+
+**Iterar** · CPO, 2026-12-30, sobre `4020ef28` (lo instalado). Datos inventados.
 Se entiende y es seguro; falla en lo que pasa alrededor: volver tras entrar, los errores y las palabras.
 
 ## Jueces ciegos (Opus; pregunta y umbral escritos antes de las capturas; deciden 2 de 2)

@@ -97,6 +97,7 @@ El 409 de un `POST` se resuelve pidiendo `GET` y aplicando la tabla.
 
 ## Web privada (SB-870)
 **Revisión del 30-12: iterar. Los 8 cambios de `publicar-privada-revision.md` están aplicados** (SB-870-PULIDO).
+**2.ª revisión (31-12): iterar con 5 retoques, sin aplicar aún.** Mandan sus textos: la sección pasa a llamarse «Tus webs».
 
 Destino `privada`: no sale del equipo; se abre en `/w/<proyecto>/` de su Scroll Builder, solo con su sesión. No pide el sí
 previo (solo la ve ella): los estados son `sin`, `listo`, `publicando`, `publicado`, `vuelta`, `fallo` y `bloqueo`.
