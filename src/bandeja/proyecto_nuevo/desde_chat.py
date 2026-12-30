@@ -19,7 +19,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -220,6 +220,27 @@ def respuesta_por_confirmar(accion: str) -> str:
 # --- la respuesta del usuario a la tarjeta -------------------------------------------------------
 
 
+def _tarjetas(
+    store: Store, sesion: str, tool_id: str, en_curso: Sequence[Mapping[str, Any]]
+) -> Iterator[Mapping[str, Any]]:
+    """Los pasos con la pregunta `tool_id`, del run en curso o ya guardados."""
+    guardados = (
+        paso
+        for run in store.query("runs", [("session", "==", sesion)])
+        for paso in run["data"].get("steps") or []
+    )
+    for paso in itertools.chain(en_curso, guardados):
+        if isinstance(paso, Mapping) and paso.get("id") == tool_id and paso.get("pregunta"):
+            yield paso
+
+
+def hay_tarjeta(
+    store: Store, sesion: str, tool_id: str, en_curso: Sequence[Mapping[str, Any]] = ()
+) -> bool:
+    """¿Se encuentra ya la pregunta que se contesta, sea del tipo que sea?"""
+    return any(True for _ in _tarjetas(store, sesion, tool_id, en_curso))
+
+
 def accion_de(
     store: Store,
     sesion: str,
@@ -230,15 +251,8 @@ def accion_de(
     """La petición que confirma la pregunta `tool_id`, leída de los pasos del run (nunca de lo que
     mande el navegador); None si esa pregunta no es de este tipo (`clave`). `en_curso`: las del run
     que aún no ha acabado (`Runner.preguntas_en_curso`), que no están en el store."""
-    guardados = (
-        paso
-        for run in store.query("runs", [("session", "==", sesion)])
-        for paso in run["data"].get("steps") or []
-    )
-    for paso in itertools.chain(en_curso, guardados):
-        if not isinstance(paso, Mapping) or paso.get("id") != tool_id:
-            continue
-        for q in paso.get("pregunta") or []:
+    for paso in _tarjetas(store, sesion, tool_id, en_curso):
+        for q in paso["pregunta"]:
             permiso = q.get("permiso") if isinstance(q, dict) else None
             if isinstance(permiso, dict) and isinstance(permiso.get(clave), str):
                 return str(permiso[clave])

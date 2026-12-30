@@ -482,9 +482,10 @@ def crear_app(
 
     def poner_fichas() -> None:
         # Con una extensión sin cargar no se sabe si los proyectos son solo los del tablero.
-        if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
-            return
         try:
+            if registro_.omitidas or registro_.ajustes_proyecto().solo_tablero:
+                fichas.desmarcar(store, cfg)
+                return
             fichas.sincronizar(store, cfg)
         except Exception:  # sin fichas se ve peor; sin arrancar no se ve nada
             log.exception("no se pudieron poner las fichas de los proyectos")
@@ -1683,7 +1684,12 @@ def crear_app(
             if responde_a
             else None
         )
-        if quitando is None and responde_a and quitar_chat.sin_tarjeta(store, sid, respuestas):
+        if (
+            quitando is None
+            and responde_a
+            and not desde_chat.hay_tarjeta(store, sid, responde_a, vivas)
+            and quitar_chat.sin_tarjeta(store, sid, respuestas)
+        ):
             # Pulsó un botón cuya tarjeta aún no se encuentra (p. ej. tras un reinicio): a Claude
             # no le llega, porque lo contaría como hecho.
             espera = i18n.t("Claude aún está trabajando. Vuelve a pulsar en un momento.")
@@ -2339,7 +2345,7 @@ def crear_app(
             leer_json=_json,
             version=_version,
         ),
-        # Ajustes: las tareas automáticas (apagadas de serie).
+        # Las tareas automáticas (apagadas de serie).
         *automaticas_web.rutas(nucleo),
         # «En directo»: lo que corre de verdad y lo que espera a la persona.
         *directo_web.rutas(nucleo),

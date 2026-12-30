@@ -32,7 +32,7 @@ Vienen en las instalaciones nuevas. Si la tenías de antes, añade a `extensione
   primera línea de lo que dice su entrega, cuántas cosas esperan tu respuesta y sus títulos, y los
   objetivos con su avance y si están abiertos o cumplidos. No van los tokens ni tus conversaciones.
   «Preguntar en un chat» manda además el reporte entero a esa conversación.
-- **En pausa:** con «Pausar todo», el apagado total o el proyecto en pausa, los automáticos esperan.
+- **En pausa:** con el apagado suave o total del Automode o el proyecto en pausa, los automáticos esperan.
   Al reanudar sale como mucho uno de cada tipo, el del último periodo terminado: nunca los atrasados.
   «Hacer uno ahora» sí funciona en pausa, porque lo pides tú. La vista dice cuántos tokens gastó el último.
 - **Preguntar:** «Preguntar en un chat» abre una conversación sobre ese reporte; Claude lo recibe con
