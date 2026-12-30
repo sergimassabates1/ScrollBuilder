@@ -113,3 +113,7 @@ def test_mostrar_trae_las_cartas_que_quedaron_fuera_por_las_preferencias(
     assert res["fuera"]["antes"] == ["otro"]
     assert res["fuera"]["tras"] == ["demo", "otro"]
     assert res["fuera"]["guardadas"] == []
+
+
+def test_el_boton_principal_se_lee_con_el_puntero_encima(res: dict[str, Any]) -> None:
+    assert min(res["contrasteEncima"].values()) >= 4.5, res["contrasteEncima"]
