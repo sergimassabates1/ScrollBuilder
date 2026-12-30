@@ -196,3 +196,78 @@ def test_cuando_esperar_no_vale_no_hay_toque(
     asyncio.run(prueba())
     (run,) = _runs(store, sid)
     assert run["limite"]["sePuedeEsperar"] is False
+
+
+def _cartas(store: Store) -> list[dict]:  # type: ignore[type-arg]
+    return renovacion.tarjetas(store, None)
+
+
+def test_la_carta_espera_sin_contar_y_acaba_contestada(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _limite(monkeypatch, en=4)
+    runner = _runner(cfg, store, tmp_path)
+    sid = _sesion(runner)
+
+    async def prueba() -> None:
+        rid = await _chocar(runner, sid)
+        assert _cartas(store) == []  # sin toque no hay nada en el Feed
+        runner.al_renovar.programar(sid, rid)
+        (carta,) = _cartas(store)
+        assert (carta["estado"], carta["espera"]) == ("esperando", True)
+        assert carta["encargo"] == "haz el encargo" and carta["hasta"]
+        monkeypatch.delenv("FAKE_CLAUDE_LIMITE")
+        await _asentar(runner, sid, 4.5)
+
+    asyncio.run(prueba())
+    (carta,) = _cartas(store)
+    assert carta["estado"] == "contestado" and "espera" not in carta
+    assert carta["encargo"] == "haz el encargo"
+
+
+def test_si_al_renovarse_vuelve_a_chocar_la_carta_dice_que_no_salio(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _limite(monkeypatch, en=4)
+    runner = _runner(cfg, store, tmp_path)
+    sid = _sesion(runner)
+
+    async def prueba() -> None:
+        rid = await _chocar(runner, sid)
+        _limite(monkeypatch, "seven_day", en=600)  # lo siguiente vuelve a chocar
+        runner.al_renovar.programar(sid, rid)
+        await _asentar(runner, sid, 4.5)
+
+    asyncio.run(prueba())
+    (carta,) = _cartas(store)
+    assert carta["estado"] == "fallo" and carta["hasta"]
+    assert not runner.al_renovar.esperas  # no se programa solo
+
+
+def test_el_limite_de_gasto_se_distingue(
+    cfg: Config, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _limite(monkeypatch, "overage", en=600)
+    runner = _runner(cfg, store, tmp_path)
+    sid = _sesion(runner)
+    asyncio.run(_chocar(runner, sid))
+    (run,) = _runs(store, sid)
+    assert run["limite"]["gasto"] is True and run["limite"]["sePuedeEsperar"] is False
+
+
+def test_visto_quita_la_carta(store: Store, cfg: Config) -> None:
+    from starlette.applications import Starlette
+    from starlette.testclient import TestClient
+
+    from bandeja.extensiones import Extension, Nucleo
+
+    store.set("sessions", "s1", {"scope": "web", "renovado": {"run": "r1", "nuevo": ""}}, None)
+    assert [c["estado"] for c in _cartas(store)] == ["fallo"]
+    nucleo = Nucleo.__new__(Nucleo)
+    object.__setattr__(nucleo, "store", store)
+    object.__setattr__(nucleo, "protegido", lambda escribe: lambda f: f)
+    ext = renovacion.enganchar(lambda _cfg: Extension(nombre="x"))(cfg)
+    assert ext.rutas is not None
+    with TestClient(Starlette(routes=ext.rutas(nucleo))) as c:
+        assert c.post("/api/al-renovar/s1/visto").status_code == 200
+    assert _cartas(store) == []
