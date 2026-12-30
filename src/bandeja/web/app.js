@@ -672,10 +672,22 @@
     const firma = () => JSON.stringify(S.scopes.map((s) => [s.id, s.name, s.color, s.logo]));
     const quienes = () => JSON.stringify(S.scopes.map((s) => [s.id, !!s.sinCarpeta]).sort());
     const antes = firma(), estaban = quienes();
-    S.scopes = await api("/api/scopes"); S.scopesCargados = true; S.sucioB = true; pintarBarra();
+    const primera = !S.scopesCargados;
+    try { S.scopes = await api("/api/scopes"); } catch (e) { reintentarScopes(); throw e; }
+    S.scopesCargados = true; S.scopesFallo = false; S.sucioB = true; pintarBarra();
     if (quienes() !== estaban) window.dispatchEvent(new Event("sb-proyectos")); // ajustes-proyecto.js
     // Lo que se pintó sin ellos (o con los de antes) se rehace: si no, queda el id por nombre y el logo gris.
-    if (S.bandeja && firma() !== antes) { avisarVistas(); pintarSeccionesB(); }
+    if (S.bandeja && (primera || firma() !== antes)) { avisarVistas(); pintarSeccionesB(); }
+  }
+  // La primera lista de proyectos falló: se deja de esperarla (el Feed sale, con ids) y se vuelve a pedir hasta que llegue.
+  let reintentoScopes = 0;
+  function reintentarScopes() {
+    if (S.scopesCargados) return;
+    S.scopesFallo = true; avisarVistas();
+    clearTimeout(reintentoScopes);
+    reintentoScopes = setTimeout(() => {
+      if (S.dentro && !S.scopesCargados) cargarScopes().then(() => { revisarFiltro(); pintarListaSesiones(); return repintarTablero(); }).catch(() => null);
+    }, 3000);
   }
   // Las vistas de extensión que pintan con los datos de la Bandeja (`alBandeja(ctx)`) los reciben aunque la Bandeja no esté a la vista.
   function avisarVistas() {
@@ -1305,7 +1317,7 @@
   function ctxBandeja() {
     const post = (ruta, cuerpo, seguir) => enviarAccion({ ruta, cuerpo, etiqueta: "Respuesta", texto: cuerpo && cuerpo.texto, seguir });
     return {
-      get b() { return S.bandeja; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, logoScope, dictado, vozPosible, api,
+      get b() { return S.bandeja; }, get sinNombres() { return !S.scopesCargados && !S.scopesFallo; }, get filtro() { return S.filtro; }, h, poner, hace, punto, colorCss, nombreScope, colorScope, logoScope, dictado, vozPosible, api,
       aviso: avisoBreve, escribiendo, abrirSesion, pendientes,
       iconoVoz, soltar: soltarPendientes, botonAvisos,
       // Con la lista de siempre, la Bandeja se repinta al volver a ella: lo decidido en otra vista (el Mazo) ya no sale.
