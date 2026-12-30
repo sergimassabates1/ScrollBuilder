@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bandeja import codex, i18n, opencode, uso
+from bandeja import codex, cola_mcp, i18n, opencode, uso
 from bandeja.pesos import PESOS
 from bandeja.store import Doc, Store, VersionConflict
 
@@ -663,6 +663,23 @@ def con_modelo(texto: str, modelo: str) -> str:
     return f"---\n{cabecera}{texto[fin:]}"
 
 
+_TOOLS = re.compile(r"^tools:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
+
+
+def con_cola(texto: str) -> str:
+    """El agente que escribe código (`Bash` y `Edit` o `Write` en su lista `tools:`), con la
+    herramienta `cola`: con la cola encendida es su única forma de publicar y de revisar. Sin
+    lista ya las tiene todas."""
+    fin = texto.find("\n---", 4) if texto.startswith("---\n") else -1
+    lista = _TOOLS.search(texto, 4, fin) if fin > 0 else None
+    if not lista:
+        return texto
+    tools = {t.strip() for t in lista[1].split(",")}
+    if "Bash" not in tools or not tools & {"Edit", "Write"} or cola_mcp.NOMBRE_COMPLETO in tools:
+        return texto
+    return f"{texto[: lista.end(1)]}, {cola_mcp.NOMBRE_COMPLETO}{texto[lista.end(1) :]}"
+
+
 def modelo_de_agente(store: Store, rol: str, scope: str | None = None) -> str | None:
     tipo = AGENTE_TIPO.get(rol)
     return modelo_de_tipo(store, tipo, scope) if tipo else None
@@ -712,7 +729,8 @@ def plugin_de_ejecucion(
     """El plugin que se pasa a `claude --plugin-dir`: el del harness con `agents/` generado.
 
     Es una carpeta de enlaces a todo lo del harness (skills, hooks, org, ops, src…) salvo
-    `agents/`, que se reescribe en cada lanzamiento con el `model` de Ajustes. Así no se toca el
+    `agents/`, que se reescribe en cada lanzamiento con el `model` de Ajustes y con `cola` en los
+    que escriben código. Así no se toca el
     checkout del harness (compartido por todas las sesiones) y un cambio en Ajustes vale desde el
     siguiente run. Si algo falla, se devuelve el harness tal cual (los agentes con su `model`) y
     quien llama lo apunta en el run (`pluginFallback`).
@@ -742,7 +760,7 @@ def plugin_de_ejecucion(
         for md in sorted((harness / "agents").glob("*.md")):
             modelo = modelo_de_agente(store, md.stem, scope)
             texto = md.read_text(encoding="utf-8")
-            nuevo = con_modelo(texto, modelo) if modelo else texto
+            nuevo = con_cola(con_modelo(texto, modelo) if modelo else texto)
             vistos.add(md.name)
             fuera = agentes / md.name
             if not fuera.is_file() or fuera.read_text(encoding="utf-8") != nuevo:
