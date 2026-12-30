@@ -100,6 +100,10 @@ def test_proyectos_en_el_ordenador_y_en_el_movil(
     assert res["solapa"] is False and res["desborda"] is False
     assert res["bloques"] == 8 and res["lado_fuera_del_feed"] == 0
     assert res["tramos"] == [5, 3]
+    assert res["avance"] == "60 %"
+    nombres = ["Brand", "Work", "Finance", "Content"] if en else None
+    nombres = nombres or ["Marca", "Trabajo", "Finanzas", "Contenido"]
+    assert [p.rstrip("\u203a") for p in res["puertas"]] == nombres
     assert res["medida"].startswith("3 of 5 steps done" if en else "3 de 5 pasos hechos")
     assert res["te_espera"] == "¿Abro ya las reservas?"
     assert res["tras_recargar"][0] == "Vender 200 cajas"
@@ -148,7 +152,7 @@ def test_foco_borradores_y_lo_que_espera(tmp_path: Path) -> None:
     assert res["errores"] == []
     assert res["punto"]["punto"] is True
     assert res["lineas"] == ["Lo dejaste para más tarde", "Lo último: Paso 7", ""]
-    assert res["barra"] == [0, 50]
+    assert res["barra"] == "50 %"
     assert res["foco_tras_cambio"] == "p1:cambiar"
     assert res["foco_tras_cancelar"] == "p1:cambiar"
     assert res["foco_en_otro"] == "p2:texto" and res["foco_tras_guardar"] == "p2:cambiar"
