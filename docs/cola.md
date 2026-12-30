@@ -1,0 +1,21 @@
+# La cola de publicación
+
+Junta lo revisado, lo prueba en este equipo, aparta lo que falla y es la que escribe en `main`, sin PR.
+**Nace apagada** y se enciende por proyecto en **Ajustes › Por proyecto › Publicar lo aprobado**.
+Necesita Linux o WSL con systemd de usuario.
+
+- **Qué entra:** el commit exacto que dejó una conversación (herramienta `cola`, `pedir`) y aprobó
+  **otra** (`revisar`). Un commit posterior no entra. También un PR con `APROBADO` sobre su commit actual, solo si el proyecto
+  deja fusionar (Ajustes › GitHub). Ahí vale el comentario, como hasta ahora: no comprueba quién lo escribió.
+  Al encenderla entran los PR abiertos que ya estén aprobados.
+- **Cómo prueba:** con la orden que escribas en los ajustes. Vacía: `./ci-local.sh`, o
+  `uv sync --all-packages && uv run pytest -q`, o `npm ci && npm test`.
+- **Tandas** de 3 como mucho; lo que toca la propia cola, la instalación o las dependencias va solo.
+- **Con un rojo** repite solo las pruebas de pytest que fallaron para hallar al culpable, lo aparta con su
+  motivo (sale en tu Feed) y pasa la batería entera una vez al final. Si `main` ya falla, para y lo dice.
+- **Scroll Builder se instala antes de guardar en `main`** si tiene encendida la actualización sola; si no
+  arranca, `main` no cambia. Sin ella, guarda en `main` y lo dice.
+- Un temporizador por proyecto (`scrollbuilder-cola@<id>`); no hace falta ninguna conversación abierta.
+  `bandeja cola estado` enseña qué espera, qué entró y qué se apartó.
+
+**Límite:** no es un aislamiento. Claude trabaja con tu mismo usuario en este equipo.

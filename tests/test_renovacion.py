@@ -101,7 +101,10 @@ def test_con_un_toque_el_encargo_acaba_tras_la_renovacion(
     async def prueba() -> None:
         rid = await _chocar(runner, sid)
         al = runner.al_renovar.programar(sid, rid)
-        assert runner.al_renovar.programar(sid, rid) == al  # dos toques, un envío
+        # el segundo toque llega en otro segundo: sigue siendo la misma espera y la misma carta
+        with monkeypatch.context() as otro:
+            otro.setattr(renovacion, "_ahora", lambda: "2000-01-01T00:00:00Z")
+            assert runner.al_renovar.programar(sid, rid) == al  # dos toques, un envío
         monkeypatch.delenv("FAKE_CLAUDE_LIMITE")
         await asyncio.sleep(0.3)
         assert len(_runs(store, sid)) == 1  # aún no es la hora

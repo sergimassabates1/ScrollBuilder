@@ -11,6 +11,7 @@ description: Método del área Coordinación (prioridades, reparto y decisiones)
 - Lo reversible se decide y se cuenta después; estrategia, gusto, dinero, legal o irreversible se pregunta.
 - Cada pregunta va una vez, con contexto, opciones y la recomendada primero.
 - Quien revisa no es quien hizo el trabajo.
+- Antes de decidir algo caro o difícil de deshacer, atácalo como dice `atacar.md` (junto a esta guía).
 
 ## Antes de dar algo por hecho
 - [ ] Cada tarea abierta tiene responsable, estado real y cómo se verifica.

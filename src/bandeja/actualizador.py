@@ -483,6 +483,63 @@ def pasada(
         return que
 
 
+def instalar_probada(
+    fuente: Path, commit: str, cfg: Config, *, ruta: Callable[[], Path | None] | None = None
+) -> tuple[str, str]:
+    """La entrada de la cola de publicación (`bandeja.cola`): instala y comprueba un commit ya
+    probado **antes** de que llegue a `main`. `fuente` es su copia del repositorio en ese commit.
+    Devuelve `(instalada | sin_instalar | fallo, motivo)`; `Aplazada` de la cola si ahora no."""
+    from bandeja.cola import Aplazada as DeLaCola
+
+    def repo(url: str) -> str:
+        url = re.sub(r"^(git@github\.com:|ssh://git@github\.com/)", "https://github.com/", url)
+        return url.removesuffix("/").removesuffix(".git")
+
+    origen = _git("remote", "get-url", "origin", cwd=fuente).strip()
+    if repo(origen) != repo(act.repositorio()):
+        return "sin_instalar", ""  # otro proyecto: no es la app
+    estado = act.leer_estado()
+    actual = act.dir_versiones() / "actual"
+    if estado.get("consentimiento") != "si" or not actual.exists():
+        return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
+    config = act.config_del_servicio() if ruta is None else ruta()
+    puerto = act.puerto_del_servicio(cfg.port)
+    with _turno() as libre:
+        if not libre:
+            raise DeLaCola(_t("ya hay otra pasada"))
+        terminar_lo_cortado(cfg, puerto)
+        marca = actual / act.MARCA_COMMIT
+        if marca.is_file() and marca.read_text(encoding="utf-8").strip() == commit:
+            act.guardar_estado(de_la_cola=commit)
+            return (
+                "instalada",
+                "",
+            )  # una pasada cortada ya la puso: ni reinicio ni perder la anterior
+        try:
+            nueva = construir(fuente, commit, list(estado.get("extras", [])))
+            if (salud(puerto) or {}).get("ocupada"):
+                motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
+                raise DeLaCola(motivo)
+            probar(nueva, actual.resolve(), cfg, config, commit)
+        except Aplazada as e:
+            raise DeLaCola(str(e)) from None
+        except Fallo as e:
+            return "fallo", str(e)
+        # La prueba tarda minutos: algo abierto o un «No» dado entretanto mandan.
+        if (salud(puerto) or {}).get("ocupada"):
+            motivo = _t("hay algo abierto que un reinicio cortaría: en la próxima pasada")
+            raise DeLaCola(motivo)
+        if act.leer_estado().get("consentimiento") != "si":
+            return "sin_instalar", _t("guardado sin instalar: la actualización sola está apagada")
+        # Hasta que `main` lo tenga, la pasada del actualizador no vuelve a la versión anterior.
+        act.guardar_estado(de_la_cola=commit)
+        if not cambiar(nueva, commit, commit, cfg, puerto):
+            act.guardar_estado(de_la_cola=None)
+            return "fallo", _t("no arrancó")
+        podar()
+    return "instalada", ""
+
+
 def _actualizar(
     cfg: Config,
     config: Path | None,
@@ -495,7 +552,11 @@ def _actualizar(
     ahora = (act.dir_versiones() / "actual").resolve()
     c = buscar(repo, canal, version, act.commit_instalado())
     if c is None:
+        act.guardar_estado(de_la_cola=None)
         return _t("al día")
+    puesta = act.commit_instalado()
+    if canal == "main" and puesta and estado.get("de_la_cola") == puesta:
+        return _t("la cola ya puso una versión más nueva que main: se espera a que la guarde")
     if c.id in estado.get("malas", []):
         return _t("{0} ya falló: se espera a la siguiente", c.id)
     if canal == "main" and not verde(repo, c.id):

@@ -21,7 +21,9 @@ const [base, carpeta, usuario, ancho] = process.argv.slice(3);
   const panel = p.locator(".ci");
   const foto = async (n) => { await panel.screenshot({ path: `${carpeta}/comprobar-${n}-${ancho}.png` }); };
   const frase = (t) => p.waitForFunction((x) => (document.querySelector(".co-como b") || {}).textContent === x, t);
-  await panel.scrollIntoViewIfNeeded();
+  // El panel pide sus datos cuando se queda a la vista, y lo de arriba de Ajustes llega después y lo empuja:
+  // se vuelve a él, como haría una persona, hasta que salen los proyectos.
+  await p.waitForFunction(() => { document.querySelector(".ci").scrollIntoView({ block: "start" }); return document.querySelector(".ci-tab"); }, null, { polling: 200 });
   await p.locator(".ci-tab", { hasText: "Mi tienda" }).click();
   await p.locator('.ci-tab.on:has-text("Mi tienda")').waitFor();
   await frase("Sin comprobar todavía");
