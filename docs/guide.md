@@ -105,11 +105,9 @@ Claude Code with Anthropic's official installer, unmodified); you sign in yourse
 Without a terminal or with --no-interactive it installs neither and tells you what to run. Running it again updates Scroll Builder and leaves your
 configuration alone. Options go after `sh -s --`: `--voice`, `--no-voice`, `--dry-run`, `--uninstall`, `--help`.
 
-**Started on your phone?** At `https://scrollbuilder.dev/start/` (once the new version is published) you choose a
-username, language and AI preference (Claude, Gemini or Codex), with no projects, GitHub or Tailscale. You finish by going straight into your account
-app, with or without a computer. If you would rather install on a computer right away, its computer-link option
-opens `/start/#pc=CODE` with this command and `--setup=CODE`, bringing username and language and creating no
-projects. Never a password. Older links that saved projects only offer them if you confirm.
+**Started on your phone?** You already have the account: install here and link this computer in
+[Settings → Account](cuentas.en.md#link-your-computer). An older link with `--setup=CODE` still works: it brings your
+username and language, never a password, and any projects it carried are only offered if you confirm.
 
 **Prefer to read it first?** Download it, read it, then run it:
 
