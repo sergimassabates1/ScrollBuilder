@@ -3074,6 +3074,8 @@
  "Montón jugado": "Pile played",
  "Mostrado al usuario en la bandeja (visual {0}): lo ve como una tarjeta en el chat. No hace falta repetir la ruta en tu respuesta. Si cambias el fichero, vuelve a mostrarlo. Si va con la pregunta de una tarea, pon este id en `question.visuales` (lista de ids): el usuario contesta en la Bandeja y solo ahí lo verá junto a la pregunta.": "Shown to the user in the app (visual {0}): it appears as a card in the chat. No need to repeat the path in your reply. If you change the file, show it again. If it goes with a task question, put this id in `question.visuales` (list of ids): the user answers in the Tray and only there will they see it next to the question.",
  "Mostrar": "Show",
+ "Mostrar 1 publicación": "Show 1 post",
+ "Mostrar {0} publicaciones": "Show {0} posts",
  "Motivo (opcional)": "Reason (optional)",
  "Motivo de la valoración": "Reason for the rating",
  "Motivo para cancelar {0} (opcional)": "Reason for cancelling {0} (optional)",

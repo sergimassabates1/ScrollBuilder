@@ -59,6 +59,7 @@ async function baja(b) {
   }), POST);
   await tres.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva`);
   await tres.evaluate(() => window.BandejaExt.cargarBandeja());
+  await tres.locator(".cj-nuevas").click(); // espera en la píldora hasta que se pide
   await cuela;
   await tres.waitForTimeout(800);
   res.colada = await orden(tres);

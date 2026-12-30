@@ -23,28 +23,40 @@ const POST = ".cj-post:not(.sale)";
   const llega = async (k) => {
     await p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva/${k}`);
     await p.evaluate(() => window.BandejaExt.cargarBandeja());
-    await p.locator(`${POST}[data-key="c:t${k}"]`).waitFor({ state: "attached" });
     await p.waitForTimeout(400);
   };
   res.alAbrir = await orden();
   await p.screenshot({ path: `${OUT}/feed-orden-390.png` });
-  // arriba del todo, lo nuevo se ve entrar; el toque que ya iba hacia la de antes no contesta la nueva
-  await p.request.get(`${URL.replace(/\/$/, "")}/api/prueba/nueva/5`);
-  await p.evaluate(async (sel) => {
-    const visto = new Promise((r) => { const o = new MutationObserver(() => { const e = document.querySelector(sel); if (e) { o.disconnect(); r(e); } }); o.observe(document.body, { childList: true, subtree: true }); });
-    window.BandejaExt.cargarBandeja();
-    (await visto).querySelector(".cj-resp .cj-op").click();
-  }, `${POST}[data-key="c:t5"]`);
-  await p.waitForTimeout(500);
-  res.arriba = await orden();
-  res.seVe = (await top("c:t5")) < 200;
-  // leyendo más abajo, entra encima sin mover lo que se lee
+  // arriba del todo, lo nuevo espera en la píldora y nada se mueve
+  const pildora = p.locator(".cj-nuevas");
+  const primera = await top("c:t4");
+  await llega(5);
+  res.espera = await orden();
+  res.quieta = (await top("c:t4")) - primera;
+  res.una = await pildora.locator("span").last().innerText();
+  // leyendo más abajo, tampoco
   await p.$eval("#content", (c) => { c.scrollTop = 700; });
   await p.waitForTimeout(400);
   const leo = await p.evaluate((q) => [...document.querySelectorAll(q)].find((e) => e.getBoundingClientRect().bottom > 120).dataset.key, POST);
   const antes = await top(leo);
   await llega(6);
   res.leyendo = (await top(leo)) - antes;
+  res.dos = await pildora.locator("span").last().innerText();
+  res.logos = await pildora.locator(".cj-marca").count();
+  await p.screenshot({ path: `${OUT}/feed-nuevas-390.png` });
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${OUT}/feed-nuevas-1280.png` });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(300);
+  // al tocarla entran y la vista sube arriba del todo
+  await pildora.click();
+  await p.waitForFunction(() => document.querySelector("#content").scrollTop === 0, null, { timeout: 5000 });
+  await p.waitForTimeout(500);
+  res.arriba = await p.$eval("#content", (c) => c.scrollTop);
+  res.seVe = (await top("c:t6")) < 200;
+  res.oculta = !(await pildora.isVisible());
+  await p.screenshot({ path: `${OUT}/feed-nuevas-tras-390.png` });
   res.final = await orden();
   await b.close();
   console.log(JSON.stringify(res));
