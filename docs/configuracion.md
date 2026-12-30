@@ -128,14 +128,10 @@ recordatorios no se dan.
   apartar o forzar un tema, «Dejar parado», «No tocar» y «Trabajar solo en».
 - **Modelo:** el de Ajustes para ese tipo de tarea. En la ficha de una tarea de Claude puedes fijar otro
   para ella («Automático» vuelve a Ajustes); vale para el trabajo, no para la revisión.
-- **Si una tarea falla, reintentar con Opus** (apagado de serie; 1, 3 o 5 veces por semana como mucho):
-  si el último intento acabó sin entregar, se quedó sin turnos o presupuesto, o la revisión la devolvió,
-  y le tocaba Haiku o Sonnet, el siguiente va con Opus, que gasta bastante más. Una sola subida por
-  tarea (para otra, fija Opus en su ficha). Pararla, un reinicio, un límite de uso, un error de Claude o
-  reabrirla no cuentan. Con un modelo fijado en la ficha o Opus sin cuota, no sube.
 - Si el modelo de una tarea está sin cuota, esa espera (su ficha lo dice) y arranca la siguiente.
 - No arranca nada al llegar al 50, 70 (de serie) o 90 % de tu límite semanal, con la ventana de 5 h
-  agotada ni sin un dato de uso reciente. Siempre con Claude, no con Codex ni OpenCode.
+  agotada ni sin un dato de uso reciente. Siempre con Claude, no con Codex ni OpenCode. Lo que ya está en
+  marcha termina: el límite no lo corta.
 - **Reparto entre proyectos** (con dos o más encendidos): el porcentaje de cada uno. El siguiente hueco
   es del que va más atrasado en gasto de la semana (solo cuentan las tareas automáticas y sus revisiones).
   Sin elegir, a partes iguales. Si a uno no le queda nada listo, su parte la usan los demás; con 0 % no
@@ -146,9 +142,6 @@ recordatorios no se dan.
 - **Por qué no pasa nada:** Ajustes lista, por proyecto, las tareas que no arrancan y su motivo; «En
   directo» dice el freno o, sin ninguna lista, cuántas hay de cada causa; la ficha de una entrega sin
   revisar dice por qué («Sin revisar. …»).
-- **Repartir el límite en la semana** (apagado de serie): encendido, tampoco arranca nada si ya llevas
-  gastada la parte del límite que toca a esa altura de la semana (el primer día, una séptima parte).
-  Necesita saber cuándo se renueva tu semana; sin esa fecha no arranca nada.
 - 3 intentos de trabajo por tarea y 3 revisiones por trabajo; al llegar, te pregunta. Contestes lo
   que contestes, la tarea queda como tuya (no hay más intentos sin que se la vuelvas a dar) y se abre
   una cuenta nueva. Cuenta toda conversación que llegó a trabajar, falle por lo que falle. La
