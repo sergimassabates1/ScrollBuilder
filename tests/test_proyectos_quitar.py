@@ -21,10 +21,11 @@ from navegador import (
 )
 from starlette.testclient import TestClient
 
-from bandeja import bandeja, circulo, fichas, proyectos, proyectos_quitar
+from bandeja import bandeja, circulo, fichas, proyectos, proyectos_quitar, recordatorios
 from bandeja.app import crear_app
 from bandeja.auth import Auth, crear_usuario
 from bandeja.config import Config, cargar_config
+from bandeja.extensiones import AjustesProyecto, Extension, Registro
 from bandeja.runner import Runner
 from bandeja.store import Store
 
@@ -197,6 +198,104 @@ def test_un_corte_al_recuperar_se_puede_repetir(
         proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
     proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
     assert cargar_config(ruta).scopes == antes == cfg.scopes
+
+
+def _app(
+    casa: Path, store: Store, ruta: Path, *extensiones: Extension
+) -> tuple[Config, TestClient]:
+    """La app recién arrancada, con la sesión iniciada."""
+    cfg = cargar_config(ruta)
+    cfg.hosts = ["testserver"]
+    if not cfg.auth_path.exists():
+        crear_usuario(cfg.auth_path, USUARIO, CLAVE)
+    app = crear_app(
+        store,
+        RunnerFalso(store),
+        Auth(cfg.auth_path),
+        cfg,
+        static_dir=WEB,
+        config_ruta=ruta,
+        registro=Registro(list(extensiones)),
+    )
+    c = TestClient(app, base_url="https://testserver")
+    assert c.post("/login", json={"usuario": USUARIO, "password": CLAVE}).status_code == 200
+    return cfg, c
+
+
+def test_con_proyectos_del_tablero_un_corte_al_recuperar_no_lo_deja_oculto(
+    casa: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La config ya lo tiene y la ficha sigue marcada: sin limpiarla al arrancar, está activo
+    pero no sale en Ajustes ni se puede recuperar."""
+    store, cfg, ruta = _montar(casa, TABLAS)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    with monkeypatch.context() as m, pytest.raises(ZeroDivisionError):
+        m.setattr(proyectos_quitar, "_marcar", lambda *_: 1 / 0)
+        proyectos_quitar.recuperar(store, cfg, ruta, "uno", AT)
+    solo = Extension(nombre="solo", ajustes_proyecto=AjustesProyecto(solo_tablero=True))
+    _, c = _app(casa, store, ruta, solo)
+    assert "uno" in [p["id"] for p in c.get("/api/proyectos").json()]
+    ficha = store.get("scopes", "uno")
+    assert ficha is not None and not {"fuera", "quitado"} & ficha["data"].keys()
+
+
+def test_una_tarea_movida_no_sigue_en_la_conversacion_de_un_proyecto_quitado(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    pregunta = {"id": "Q1", "to": "yo", "text": "¿A o B?", "at": AT}
+    tarea = {"title": "T", "scope": "dos", "owner": "dos", "status": "blocked-question"}
+    store.set("tasks", "T1", {**tarea, "question": pregunta, "updatedAt": AT}, None)
+    store.set("sessions", "s1", {"scope": "uno", "title": "T", "task": "T1"}, None)
+    runner = Runner(store, cfg, casa / "runs", claude_bin="/no/se/lanza")
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    with pytest.raises(ValueError, match="está quitado"):
+        asyncio.run(
+            bandeja.responder(
+                store,
+                runner,
+                "T1",
+                if_version=1,
+                option=None,
+                texto="A",
+                ahora=datetime.now(UTC),
+                owner_de=cfg.owner_de,
+                nota="",
+            )
+        )
+    doc = store.get("tasks", "T1")
+    assert doc is not None and doc["data"]["status"] == "blocked-question"
+    assert doc["version"] == 1 and store.list("runs") == []
+
+
+def test_lo_que_anaden_las_extensiones_y_lo_en_marcha_no_cuentan_lo_quitado(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    ahora = datetime.now(UTC).isoformat(timespec="seconds")
+    for sid in ("uno", "dos"):
+        lane = {"by": sid, "beatAt": ahora}
+        tarea = {"title": sid, "scope": sid, "owner": sid, "status": "running", "lane": lane}
+        store.set("tasks", f"T-{sid}", tarea, None)
+    claves = ("resultados", "recordatorios", "objetivos_por_validar")
+    cartas = [{"id": sid, "scope": sid} for sid in ("uno", "dos")]
+    anade = Extension(
+        nombre="anade",
+        bandeja=lambda *_: {k: list(cartas) for k in claves},
+        editar_bandeja=lambda _s, items, _a: {**items, "al_final": list(cartas)},
+    )
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    _, c = _app(casa, store, ruta, anade)
+    items = c.get("/api/bandeja").json()
+    for clave in (*claves, "al_final"):
+        assert [i["scope"] for i in items[clave]] == ["dos"], clave
+    assert items["en_marcha_n"] == 1
+
+
+def test_un_recordatorio_de_un_proyecto_quitado_no_avisa(casa: Path) -> None:
+    store, cfg, ruta = _montar(casa, TABLAS)
+    ahora = datetime.now(UTC)
+    for sid in ("uno", "dos"):
+        rid, doc = recordatorios.nuevo(store, titulo=sid, cuando="2026-01-01", scope=sid)
+        store.set("tasks", rid, doc, None)
+    proyectos_quitar.quitar(store, cfg, ruta, "uno", AT)
+    assert [a["title"] for _, a in recordatorios.avisos(store, ahora)] == ["Recordatorio: dos"]
 
 
 def test_sus_conversaciones_no_siguen_con_los_permisos_de_todos(casa: Path) -> None:

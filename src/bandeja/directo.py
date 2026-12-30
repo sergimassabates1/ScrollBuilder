@@ -23,7 +23,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bandeja import ciclo, i18n, recordatorios
+from bandeja import ciclo, i18n, proyectos, recordatorios
 from bandeja.runner import arranque, pid_vivo
 from bandeja.store import Store
 from bandeja.tareas import (
@@ -168,9 +168,10 @@ def sin_proceso(
     de la persona no es de la IA: ninguna entra."""
     vivas = tareas_con_run(store) if con_run is None else con_run
     out: list[dict[str, Any]] = []
+    fuera = proyectos.quitados_del_tablero(store)
     for d in store.list("tasks"):
         t = d["data"]
-        if t.get("status") != "running":
+        if t.get("status") != "running" or t.get("scope") in fuera:
             continue
         lane = t["lane"] if isinstance(t.get("lane"), dict) else {}
         por = lane.get("by") if isinstance(lane.get("by"), str) else ""
@@ -202,11 +203,17 @@ def _a_mano(store: Store, ahora: datetime, con_run: set[str]) -> list[dict[str, 
     `bandejaSession` es de una conversación de la app (o de sus ayudantes): esa ya cuenta por su
     run, y sin run no está trabajando. Una entregada tampoco."""
     out: list[dict[str, Any]] = []
+    fuera = proyectos.quitados_del_tablero(store)
     for d in store.list("tasks"):
         t = d["data"]
         lane = t["lane"] if isinstance(t.get("lane"), dict) else {}
         por = str(lane.get("by") or "")
-        if t.get("status") != "running" or not lane or d["id"] in con_run:
+        if (
+            t.get("status") != "running"
+            or not lane
+            or d["id"] in con_run
+            or t.get("scope") in fuera
+        ):
             continue
         if lane.get("bandejaSession") or lane.get("entregada") or "yo" in (por, t.get("owner")):
             continue

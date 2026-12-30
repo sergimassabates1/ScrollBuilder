@@ -1255,16 +1255,23 @@ def items(
         "en_marcha": sorted(en_marcha, key=lambda i: i["id"]),
     }
     # Lo de un proyecto quitado espera con él: no se puede contestar hasta que se recupera.
-    fichas = {d["id"]: d["data"] for d in store.list("scopes")}
-    if fuera := {sid for sid, f in fichas.items() if f.get("fuera") and "quitado" in f}:
-        for clave, lista in out.items():
-            if isinstance(lista, list):
-                out[clave] = [i for i in lista if i.get("scope") not in fuera]
-    out = {
-        **out,
-        **(registro.items_bandeja(store, scope, ahora) if registro and propios else {}),
+    fuera = proyectos.quitados_del_tablero(store)
+    if registro and propios:
+        out = {**out, **registro.items_bandeja(store, scope, ahora)}
+    out = _sin_lo_de(out, fuera)  # antes de editar: el editor no redacta lo que no se va a ver
+    return _sin_lo_de(registro.editar_bandeja(store, out, ahora), fuera) if registro else out
+
+
+def _sin_lo_de(items: dict[str, Any], fuera: set[str]) -> dict[str, Any]:
+    """Las listas de la bandeja, las del núcleo y las de las extensiones, sin lo de `fuera`."""
+    if not fuera:
+        return items
+    return {
+        clave: [i for i in valor if not (isinstance(i, dict) and i.get("scope") in fuera)]
+        if isinstance(valor, list)
+        else valor
+        for clave, valor in items.items()
     }
-    return registro.editar_bandeja(store, out, ahora) if registro else out
 
 
 def _sesion_de(store: Store, task_id: str) -> str | None:
@@ -1329,6 +1336,9 @@ async def _contestar(
         except KeyError as exc:  # proyecto sin carpeta en la config: error de configuración
             raise ValueError(i18n.t("proyecto sin configurar: {0}").format(t.get("scope"))) from exc
     sesion = store.get("sessions", sid)
+    # La conversación puede ser de otro proyecto que la tarea, si esta se movió.
+    if cfg is not None and sesion and cfg.quitado(sesion["data"].get("scope")):
+        raise ValueError(i18n.t(proyectos.QUITADO))
     # Sin arrancar (recién creada, o huérfana de un intento anterior): lleva el contexto.
     nueva = not (sesion and sesion["data"].get("started"))
     at = _iso(ahora)
