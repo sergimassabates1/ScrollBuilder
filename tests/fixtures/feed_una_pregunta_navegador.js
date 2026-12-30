@@ -81,7 +81,7 @@ const COLOR = { a: "#3b6ea5", b: "#a5533b", c: "#3ba56b" };
   // contestar la primera la guarda; no sale nada a la conversación, y en el móvil tampoco vuelve a salir
   await post.locator('[data-resp="op1"]').click();
   await p.waitForFunction(() => document.querySelectorAll(".cj-post:not(.sale)").length === 3);
-  res.aviso = await p.locator(".cj-feed-aviso .cj-aviso-t").textContent();
+  res.aviso = await p.locator(".cj-undo:visible").first().getAttribute("aria-label");
   await p.waitForResponse((r) => r.url().endsWith("/api/mazo/parcial"));
   await p.waitForTimeout(500);
   // el ↶ la devuelve aunque ya esté guardada; se contesta otra vez

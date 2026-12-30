@@ -671,8 +671,8 @@
     }
     refrescar();
     if (!muchos) return h("div", {}, cuantos, filas);
-    const buscador = h("input", { class: "bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
-    buscador.addEventListener("input", () => { V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
+    const buscador = h("input", { class: nombreSuelto() && !V.filtro ? /*id*/"bv-ruta bv-busca bv-sobra" : /*id*/"bv-ruta bv-busca", type: "search", "aria-label": rotulo, placeholder: rotulo, autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"filtro", value: V.filtro });
+    buscador.addEventListener("input", () => { buscador.classList.remove("bv-sobra"); V.filtro = buscador.value; V.pagina = 0; dicha.textContent = ""; refrescar(); });
     return h("div", { class: "bv-lista" }, buscador, cuantos, h("div", { class: "bv-hoja" }, filas), paginas, dicha);
   }
 
@@ -700,7 +700,7 @@
     caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
     const suelto = nombreSuelto();
-    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
+    const d = h("details", { class: suelto ? /*id*/"bv-otra bv-suelto" : "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
       h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
         error(suelto ? /*tr*/`«${suelto}» es solo un nombre. Elige tu carpeta en la lista o créala.` : V.errorRuta)));
     d.addEventListener("toggle", () => {
