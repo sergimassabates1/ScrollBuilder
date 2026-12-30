@@ -68,10 +68,13 @@ def test_se_encienden_y_se_apagan_desde_en_directo(
     assert res["trasChoque"] == ["false", "true", "true"] and res["envioTrasChoque"] == [
         "PUT /api/automaticas/proyectos"
     ]
-    # Sin conexión: se dice y el interruptor queda como estaba
-    assert res["redConCambio"][0].startswith("Sin conexión") and res["redConCambio"][1] == "false"
-    # A los 25 s como mucho, con el aviso del corte por tiempo («El PC tardó…») o el de sin conexión
-    assert res["colgado"].startswith(("Sin conexión", "El PC tardó"))
+    # Corte al guardar: se vuelve a leer y los interruptores enseñan lo guardado de verdad [blog, app]
+    aviso = "Sin conexión al guardar lo de Blog: ya ves cómo ha quedado"
+    assert res["redSinLlegar"] == [aviso, "false", "false"]
+    assert res["redConCambio"] == [aviso, "false", "true"]
+    assert res["redLlegada"] == [aviso, "true", "true"]
+    # A los 25 s como mucho sale el aviso del corte por tiempo (el del paso anterior ya está cerrado)
+    assert res["colgado"].startswith("El PC tardó")
     assert automaticas.leer(store).proyectos == ()
     # Las barras de «Tu equipo» (máximo y mínimo) se guardan aparte
     assert (res["maxAntes"], res["barra"]) == ("8", "mín 4 · máx 18")
