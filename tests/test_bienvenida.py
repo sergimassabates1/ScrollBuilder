@@ -746,7 +746,12 @@ def test_el_agente_claude_dice_su_plan_solo_si_se_sabe(
         "ejecutar",
         lambda argv, **_: subprocess.CompletedProcess(argv, 0, json.dumps(dicho), ""),
     )
+    for v in agentes.PAGO_POR_USO:
+        monkeypatch.delenv(v, raising=False)
     assert agentes._claude("claude").get("plan") == plan
+    # Con una clave de API se puede cobrar por uso: no se dice que hay plan.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-inventada")
+    assert agentes._claude("claude").get("plan") is None
 
 
 def test_un_proyecto_sin_marca_la_recibe_antes_y_todo_cuenta_en_su_consumo(tmp_path: Path) -> None:

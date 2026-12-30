@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bandeja import codex, instalar, opencode
+from bandeja.entorno import API_VARS, scrubbed_env
 
 TTL_S = 60.0
 ESPERA_S = 10.0
@@ -30,6 +31,9 @@ PLANES = {
     "team": "Team",
     "enterprise": "Enterprise",
 }
+
+# Con una de estas en el entorno, `claude -p` puede cobrar por uso aunque haya sesión con suscripción.
+PAGO_POR_USO = (*API_VARS, "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
 
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
@@ -46,6 +50,8 @@ def _claude(programa: str) -> dict[str, Any]:
             sesion = dicho if isinstance(dicho, bool) else None
             tipo = datos.get("subscriptionType")
             plan = PLANES.get(tipo.lower()) if sesion and isinstance(tipo, str) else None
+    if any(scrubbed_env({}).get(v) for v in PAGO_POR_USO):
+        plan = None
     return {"instalado": ruta is not None, "sesion": sesion} | ({"plan": plan} if plan else {})
 
 

@@ -365,6 +365,7 @@
     if (!limpia || V.ocupado) return;
     const ya = (V.lista || []).find((p) => p.ruta === limpia || p.corta === limpia);
     if (ya) { elegir(ya); return; }
+    if (nombreSuelto()) { verRuta(); return; } // ya está dicho: Intro otra vez no lo quita y lo vuelve a poner
     const mia = V, desde = V.pantalla;
     Object.assign(V, { ocupado: true, errorRuta: "" });
     pintar();
@@ -697,17 +698,21 @@
   // Para quien prefiere escribirla. Un nombre suelto no es una ruta: se ofrece crear la carpeta.
   function escribirRuta() {
     const caja = h("input", { class: "bv-ruta", type: "text", placeholder: "~/proyectos/mi-web", "aria-label": "Dónde está la carpeta", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-f": /*id*/"ruta", value: V.ruta });
-    caja.addEventListener("input", () => { V.ruta = caja.value; });
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Enter") otraCarpeta(caja.value); });
-    const suelto = nombreSuelto();
-    const d = h("details", { class: suelto ? /*id*/"bv-otra bv-suelto" : "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "Escribir dónde está"),
-      h("div", { class: "bv-carpeta" }, caja, boton("Usar esta carpeta", () => otraCarpeta(caja.value), { apagado: V.ocupado, f: /*id*/"usar" }),
-        error(suelto ? /*tr*/`«${suelto}» es solo un nombre. Elige tu carpeta en la lista o créala.` : V.errorRuta)));
+    // Un solo botón, el de abajo, que dice lo que hará con lo escrito. Un nombre suelto no es un fallo de la persona.
+    const ayuda = h("p", { class: "bv-nota", role: "status" }, "¿Es nueva? Créala abajo. Si ya la tienes, elígela en la lista.");
+    const fallo = error(V.errorRuta);
+    const d = h("details", { class: "bv-otra", open: V.abiertos.has("otra") }, h("summary", { "data-f": /*id*/"otra" }, "¿No ves tu carpeta?"),
+      h("div", { class: "bv-carpeta" }, caja, ayuda, fallo));
+    const ajustar = () => { const suelto = !!nombreSuelto(); ayuda.hidden = !suelto; if (fallo) fallo.hidden = suelto; d.classList.toggle(/*id*/"bv-suelto", suelto); };
+    ajustar();
+    // Quien escribe la tiene abierta: el aviso de «toggle» puede llegar después de la primera letra.
+    caja.addEventListener("input", () => { V.ruta = caja.value; V.abiertos.add("otra"); ajustar(); ponerPrincipal(); });
     d.addEventListener("toggle", () => {
       if (!V) return;
-      if (!d.open) { V.abiertos.delete("otra"); return; }
+      if (!d.open) { V.abiertos.delete("otra"); ponerPrincipal(); return; }
       // Un repintado la vuelve a abrir solo: la vista se mueve únicamente cuando la abre la persona.
-      if (!V.abiertos.has("otra")) { V.abiertos.add("otra"); verRuta(); }
+      if (!V.abiertos.has("otra")) { V.abiertos.add("otra"); ponerPrincipal(); verRuta(); }
     });
     return d;
   }
@@ -734,11 +739,17 @@
     ];
   }
 
+  // El botón principal sigue a lo escrito: una ruta se usa, un nombre se crea.
   function botonCrear() {
     if (!V.ctx.puedeAnadir) return null;
-    const n = nombreSuelto();
-    return n ? boton(/*tr*/`Crear la carpeta «${n}»`, () => aNombrar(n), { pri: true, f: /*id*/"crear-suelto" })
+    const escrito = V.abiertos.has("otra") ? V.ruta.trim() : "";
+    if (/[\/\\~]/.test(escrito)) return boton("Usar esta carpeta", () => otraCarpeta(V.ruta), { pri: true, apagado: V.ocupado, f: /*id*/"usar" });
+    return escrito ? boton(/*tr*/`Crear la carpeta «${escrito}»`, () => aNombrar(escrito), { pri: true, f: /*id*/"crear-suelto" })
       : boton("Crear una carpeta nueva", () => aNombrar(""), { pri: true, apagado: !V.carpeta, f: /*id*/"nueva" });
+  }
+  function ponerPrincipal() {
+    const viejo = V.pie.querySelector(".bv-boton"), nuevo = botonCrear();
+    if (viejo && nuevo) viejo.replaceWith(nuevo);
   }
   const seguirCon = () => (V.analisis ? boton(/*tr*/`Seguir con ${V.elegido.nombre}`, continuar, { f: /*id*/"continuar" }) : null);
   // Dentro de una carpeta, su línea («‹ Subir · ruta») ocupa el sitio de la frase.
@@ -785,13 +796,20 @@
 
   // --- 3. el permiso ---------------------------------------------------------------------------
 
+  // Que nadie lo lea como un cobro. «Dentro de tu plan», solo si el PC dice cuál tiene: con clave de API se paga por uso.
+  function coste() {
+    const c = claude();
+    return h("p", { class: "bv-legal" }, c && c.plan ? /*tr*/`No es un pago nuevo: va dentro de tu plan ${c.plan}, como cuando usas Claude.` : "Cuenta como cualquier otro uso de Claude.");
+  }
+
   // Vacía no hay nada que leer: se dice lo único que sale, sin el aviso de código y claves.
   function avisoVacia() {
     const e = V.elegido;
     return [[
       ...titulo(/*tr*/`¿Te propongo objetivos para ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta, y gastará un poco de tu plan." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta, y gasta un poco de tu plan."),
+      h("p", { class: "bv-legal" }, sinClaude() ? "La carpeta está vacía. Para proponerte una marca y objetivos necesito Claude Code: cuando lo tengas, solo le enviaré su nombre, con tu cuenta." : "La carpeta está vacía: no hay nada que leer. Solo envío su nombre a Claude (Anthropic), con tu cuenta."),
+      coste(),
       error(),
     ], [boton(V.ocupado ? "Empezando…" : sinClaude() ? "Continuar" : "Proponer objetivos", analizar, { pri: true, apagado: V.ocupado, f: /*id*/"analizar" })]];
   }
@@ -804,7 +822,8 @@
     return [[
       ...titulo(/*tr*/`¿Analizo ${e.nombre}?`),
       h("p", { class: "bv-camino" }, e.corta),
-      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta, y gasta de tu plan. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      h("p", { class: "bv-legal" }, "Envío partes de este proyecto, también trozos de código, a Claude (Anthropic), con tu cuenta. Intento tachar claves y correos, pero puedo fallar. Si es de tu trabajo o tiene datos de otras personas, comprueba antes que puedes."),
+      coste(),
       plegado("envio", "Qué se envía y qué no", "Envío el README, la descripción, los últimos commits, nombres de ficheros, trozos de código y los objetivos que ya aceptaste. Dejo fuera .env, ficheros con pinta de claves y lo que git ignora."),
       sinClaude() ? nota("Sin Claude Code solo sacaré tu marca: los objetivos, cuando lo tengas.") : null,
       error(),
