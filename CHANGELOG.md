@@ -5,6 +5,7 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **Al crear un proyecto hablando, sale su tarjeta en vez de un chat vacío:** su logo, su página web, su primer objetivo y «Empezar por aquí», que se pone con él. Si prefieres contarlo tú, escribes como siempre.
 - **Los HTML se abren con cabecera, con modo día y modo noche, y todo se puede descargar.** Arriba salen el título, un botón de luna o sol, la flecha de descargar y «⋯», donde también eliges Día, Noche o Automático. Tu elección vale para todos los HTML, también los que ya tenías. Las imágenes, los vídeos y los PDF llevan su botón de descargar en el visor. Los informes nuevos, además, enseñan sus cifras en tarjetas.
 - **Crear un proyecto hablando, detalles:** un objetivo repetido con las cifras en letra o con otras mayúsculas o tildes no se apunta dos veces; la letra de una marca que tarda llega, o se dice que no ha salido; escribir la ruta de la carpeta queda tras «Escribir dónde está»; y sin sesión de Claude el paso 2 cabe en móviles pequeños.
