@@ -32,7 +32,7 @@ PLANES = {
     "enterprise": "Enterprise",
 }
 
-# Con una de estas en el entorno, `claude -p` puede cobrar por uso aunque haya sesión con suscripción.
+# Con una de estas, `claude -p` puede cobrar por uso aunque haya sesión con suscripción.
 PAGO_POR_USO = (*API_VARS, "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
 
 _cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
