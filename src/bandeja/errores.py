@@ -110,6 +110,7 @@ MODULOS = (
     "directo_web",
     "editar_tarea",
     "editor",
+    "encargos",
     "entorno",
     "entrada_viva",
     "equipo",
