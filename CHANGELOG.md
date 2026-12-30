@@ -5,6 +5,9 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **La barra de abajo del móvil es la misma para todos:** Feed, Chat, micrófono, En directo y Más, aunque tuvieras puesta la sencilla. «Proyectos» y «Reuniones» salen arriba de «Más», en grande.
+- **Pedir por voz ocupa mucho menos.** Proyectos en píldoras con su color y una sola fila: cancelar, la onda de tu voz con el tiempo, pausar y enviar. Se envía desde ahí, no con el botón de la barra.
+- **Cada nota o audio abre su propia conversación.** En el Feed, «Lo que has pedido» dice si cada una está enviada, trabajando, te pregunta o está lista, sin abrir el chat.
 - **La bienvenida ya no parece que te cobre ni que te riña:** antes de analizar dice claro lo que cuesta («Esto no te cuesta dinero» con una suscripción) y ya no nombra tu plan; si escribes solo el nombre de una carpeta, no sale aviso en rojo y el único botón la crea; «Escribir dónde está» ahora es «¿No ves tu carpeta?».
 - **Un mensaje ya no se puede enviar dos veces al salir del chat y volver.** Mientras el anterior sigue saliendo, lo dice y espera; en la tarjeta del proyecto nuevo, el objetivo que ves es el que se envía.
 - **«Enviar» del micrófono se toca bien.** Con el teclado abierto y sin voz activada era pequeño y quedaba pegado a «Activar».

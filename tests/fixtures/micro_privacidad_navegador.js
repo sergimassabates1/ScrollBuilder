@@ -35,15 +35,15 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const vivas = () => p.evaluate(() => window.__pistas.filter((t) => t.readyState === "live").length);
   const inicio = async () => {
     await p.setViewportSize({ width: 390, height: 844 });
+    if (await p.evaluate(() => document.documentElement.classList.contains("mic-abierto"))) await p.keyboard.press("Escape");
     await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); window.SBT.setView("cartas"); });
     await p.waitForSelector(".bb-mic");
     await dormir(150);
   };
   const salidas = {
     cerrar: () => p.click(".mic-hoja .mic-x"),
-    doble: () => p.click(".bb-mic"),
     escape: () => p.keyboard.press("Escape"),
-    vista: () => p.click('.bbar [data-view="proyectos"]'),
+    vista: () => p.click('.bbar [data-view="directo"]'),
     mas: () => p.click('.bbar [data-act="mas"]'),
     giro: () => p.setViewportSize({ width: 844, height: 390 }),
     fondo: () => p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }),
@@ -54,7 +54,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
       await p.evaluate((r) => { window.__retraso = r; }, retraso);
       const antes = await p.evaluate(() => window.__pistas.length);
       await p.click(".bb-mic");
-      if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]'); }
+      if (retraso) await dormir(60); else { await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" }); }
       await salir();
       await dormir(retraso + 700);
       out.casos[`${nombre}-${retraso}`] = await vivas();
@@ -101,9 +101,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".bb-mic");
   await p.fill(".mic-hoja textarea", "a medias");
   await p.locator(".mic-hoja textarea").blur();
-  await p.click(".mic-hoja .mic-x");
-  await p.click(".bb-mic");
-  await p.click(".bb-mic");
+  await p.keyboard.press("Escape"); // cerrar deja el borrador; la X lo tira
+  const m = await p.locator(".bb-mic").boundingBox(); // los dos toques caen en el mismo sitio
+  await p.touchscreen.tap(m.x + m.width / 2, m.y + m.height / 2);
+  await p.touchscreen.tap(m.x + m.width / 2, m.y + m.height / 2);
   await dormir(1200);
   out.dobleBorrador = { queda: await p.inputValue(".mic-hoja textarea"), abierta: await p.locator(".mic-hoja").isVisible() };
   // Se pierde la respuesta del primer envío: sale una sola conversación.
@@ -117,30 +118,30 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.fill(".mic-hoja textarea", "uno solo");
   await p.locator(".mic-hoja textarea").blur();
   await dormir(200);
-  await p.click(".bb-mic");
+  await p.click(".mic-hoja .mic-enviar");
   await dormir(9000);
   out.reintentos = cortes;
   await quitar(p, "**/api/sesiones");
 
   // Lo que se escribe mientras se envía no se borra; y si falla con la hoja cerrada, se ve.
   const lenta = async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.continue(); };
-  await p.route("**/api/sesiones/*/mensajes", lenta);
+  await p.route("**/api/sesiones", lenta);
   await inicio();
   await p.click(".bb-mic");
   await p.fill(".mic-hoja textarea", "primero");
   await p.locator(".mic-hoja textarea").blur();
   await dormir(200);
-  await p.click(".bb-mic");
+  await p.click(".mic-hoja .mic-enviar");
   await dormir(150);
   await p.fill(".mic-hoja textarea", "primero y algo más");
   await p.locator(".mic-hoja textarea").blur();
   await dormir(2000);
   out.queda = await p.inputValue(".mic-hoja textarea");
-  await quitar(p, "**/api/sesiones/*/mensajes");
-  await p.route("**/api/sesiones/*/mensajes", async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.fulfill({ status: 400, json: { error: "inválido" } }); });
+  await quitar(p, "**/api/sesiones");
+  await p.route("**/api/sesiones", async (ruta) => { if (ruta.request().method() !== "POST") return ruta.continue(); await dormir(900); await ruta.fulfill({ status: 400, json: { error: "inválido" } }); });
   await p.locator(".mic-hoja textarea").blur();
   await dormir(200);
-  await p.click(".bb-mic");
+  await p.click(".mic-hoja .mic-enviar");
   await dormir(150);
   await p.click(".mic-hoja .mic-x");
   await dormir(1600);
@@ -155,7 +156,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click(".c-componer .voz-btn");
   await p.waitForSelector('.c-componer .voz-caja[data-voz="grabando"]');
   await p.click(".bb-mic");
-  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" });
   await dormir(300);
   out.dosALaVez = await vivas();
   await p.click(".mic-hoja .mic-x");
@@ -165,7 +166,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // Crear un proyecto hablando: tapa la hoja (y su micro se suelta); cerrarla mientras pide el micro no deja nada grabando.
   await inicio();
   await p.click(".bb-mic");
-  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]');
+  await p.waitForSelector('.mic-hoja .voz-caja[data-voz="grabando"]', { state: "attached" });
   await p.evaluate(() => window.SBPN.abrir());
   await dormir(700);
   out.bajoProyectoNuevo = await vivas();

@@ -65,7 +65,7 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
   const estado = () => p.evaluate(() => { const c = document.querySelector(".mic-hoja .voz-caja"); return c ? c.dataset.voz : ""; });
   const chip = () => p.evaluate(() => { const c = document.querySelector('.mic-proys [aria-checked="true"]'); return c ? c.textContent : ""; });
   const toca = (sel) => p.locator(sel).first().click({ timeout: 1500 }).then(() => true, () => false);
-  const cerrar = async () => { if (await abierta()) await toca(".mic-hoja .mic-cab .mic-x"); };
+  const cerrar = async () => { if (await abierta()) await p.keyboard.press("Escape"); }; // la X tira la nota: aquí nada se puede perder
   const acciones = {
     abrir: async () => {
       await cerrar();
@@ -80,18 +80,19 @@ const uno = (lista) => lista[Math.floor(azar() * lista.length)];
       const ta = p.locator(".mic-hoja textarea");
       const puesta = await ta.evaluate((t, m) => {
         if (t.readOnly) return false;
+        if (!t.getClientRects().length) { t.value += ` ${m} `; t.dispatchEvent(new Event("input", { bubbles: true })); return true; } // grabando no está a la vista
         t.focus(); t.setSelectionRange(t.value.length, t.value.length);
         const ok = document.execCommand("insertText", false, ` ${m} `);
         t.blur(); return ok && t.value.includes(m);
       }, marca);
       if (puesta) out.marcas.push(marca);
     },
-    dictar: async () => { if ((await abierta()) && (await estado()) === "reposo") { await toca(".mic-hoja .voz-btn"); await dormir(400); } },
-    parar: async () => { if ((await abierta()) && (await estado()) === "grabando") { await dormir(350); await toca(".mic-hoja .voz-btn"); } },
-    enviar: async () => { if (await abierta()) { await dormir(uno([150, 650, 650])); await toca(".bb-mic"); } },
+    dictar: async () => { if ((await abierta()) && (await estado()) === "reposo") { await toca(".mic-hoja .mic-pausa"); await dormir(400); } },
+    parar: async () => { if ((await abierta()) && (await estado()) === "grabando") { await dormir(350); await toca(".mic-hoja .mic-onda"); await p.evaluate(() => document.activeElement.blur()); } },
+    enviar: async () => { if (await abierta()) { await dormir(uno([150, 650, 650])); await toca(".mic-hoja .mic-enviar"); } },
     pausa: async () => { await dormir(uno([900, 1800])); },
     cerrar,
-    vista: async () => { await toca(`.bbar [data-view="${uno(["cartas", "proyectos"])}"]`); },
+    vista: async () => { await toca(`.bbar [data-view="${uno(["cartas", "directo"])}"]`); },
     lenta: async () => { espera = uno([150, 1200, 2500]); },
     rechazo: async () => { rechazar = true; },
     chip: async () => {

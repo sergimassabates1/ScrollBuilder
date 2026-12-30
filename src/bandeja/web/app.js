@@ -4355,7 +4355,8 @@
     // ya lo dice el aria-label del botón.
     const reloj = h("span", { class: "voz-reloj", "aria-hidden": "true", hidden: true });
     const caja = h("div", { class: "voz-caja", "data-voz": "reposo" }, h("div", { class: "voz-texto" }, ta), vozPosible() ? h("div", { class: "voz-ctl" }, reloj, cancelar, btn) : null);
-    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true), terminado: () => Promise.resolve() };
+    const nada = { caja, activo: () => false, vivo: () => false, soltar: () => {}, acabar: () => Promise.resolve(true), terminado: () => Promise.resolve(),
+      pausar: () => {}, reanudar: () => {}, descartar: () => {}, analizador: () => null };
     if (!vozPosible()) return { ...nada, cortar: () => {}, empezar: () => avisoBreve("Este navegador no deja grabar audio.") };
     caja.classList.add("con-voz");
 
@@ -4382,6 +4383,26 @@
       btn.disabled = e === "transcribiendo" || e === "pidiendo";
       cancelar.hidden = e !== "grabando";
       reloj.hidden = e === "reposo" || e === "pidiendo";
+      if (e !== "grabando") delete caja.dataset.pausa;
+    }
+    // En pausa el micro sigue abierto pero apagado (`enabled`): no se graba, no se envía audio y el reloj no corre.
+    const transcurrido = (x, hasta) => hasta - x.t0 - x.pausaMs - (x.pausado ? hasta - x.pausaDe : 0);
+    function pausar() {
+      const x = g;
+      if (estado !== "grabando" || !x || x.pausado) return;
+      try { x.rec.pause(); } catch (_) { return; }
+      x.pausado = true; x.pausaDe = Date.now();
+      for (const t of x.flujo.getTracks()) t.enabled = false;
+      caja.style.removeProperty("--nivel");
+      caja.dataset.pausa = "1";
+    }
+    function reanudar() {
+      const x = g;
+      if (estado !== "grabando" || !x || !x.pausado) return;
+      try { x.rec.resume(); } catch (_) { return; }
+      x.pausaMs += Date.now() - x.pausaDe; x.pausado = false;
+      for (const t of x.flujo.getTracks()) t.enabled = true;
+      delete caja.dataset.pausa;
     }
     // Idempotente: suelta el micro, el aro y el reloj de una grabación (se llama al parar y al acabar).
     function soltarMicro(x) {
@@ -4594,7 +4615,7 @@
         x.pcmListo = new Promise((res) => { x.pcmFin = res; });
         nodo.port.onmessage = (ev) => {
           const { pcm, fin } = ev.data, t = performance.now();
-          if (pcm.byteLength && x.vivo.pcm) { // si se sigue por HTTP, el PCM ya no se usa
+          if (pcm.byteLength && x.vivo.pcm && !x.pausado) { // si se sigue por HTTP, el PCM ya no se usa
             if (!x.tRecPcm) x.tRecPcm = t - LOTE_PCM / 16; // el primer trozo se captó 100 ms antes de llegar
             x.marcasPcm[x.pcm.length] = t;
             x.pcm.push(pcm);
@@ -4800,7 +4821,7 @@
           if (window.SBVOZ && elegir && !callado) {
             reloj.textContent = "Esperando tu elección…";
             btn.replaceChildren(iconoVoz("mic")); // sin el círculo de espera: la onda de la tarjeta ya cuenta la espera
-            const dur = Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000));
+            const dur = Math.max(1, Math.round(transcurrido(x, x.pararEn || Date.now()) / 1000));
             const r = await window.SBVOZ.pedir({ caja, dur, niveles: x.niveles, transcribir: () => transcribir(v.desde), error: e.status === 501 ? `${e.message} Tu audio sigue aquí.` : "" });
             if (r === undefined) { x.fallo = true; x.motivo = "no se pudo preguntar cómo transcribir"; avisoBreve("No se pudo preguntar cómo transcribir. Inténtalo otra vez."); }
             else { olvidarAudio(x); volcar(x, (r && r.texto) || x.prov, ""); }
@@ -4827,8 +4848,10 @@
         an.fftSize = 512;
         x.ctx.createMediaStreamSource(x.flujo).connect(an);
         const buf = new Uint8Array(an.fftSize);
+        x.an = an; // quien dibuja su propia onda (el panel del micrófono) lee de aquí
         const paso = () => {
           if (!x.flujo) return;
+          if (x.pausado) { x.anim = requestAnimationFrame(paso); return; }
           an.getByteTimeDomainData(buf);
           let pico = 0;
           for (const v of buf) pico = Math.max(pico, Math.abs(v - 128));
@@ -4872,7 +4895,7 @@
       catch (_) { for (const t of flujo.getTracks()) t.stop(); if (pre) pre.ctx.close().catch(() => null); ponerEstado("reposo"); dormirLasNotas(); avisoBreve("Este navegador no deja grabar audio."); return; }
       const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
       let listo, acabado;
-      const x = { rec, flujo, id, trozos: [], t0: Date.now(), tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
+      const x = { rec, flujo, id, trozos: [], t0: Date.now(), pausado: false, pausaDe: 0, pausaMs: 0, an: null, tic: 0, anim: 0, ctx: pre ? pre.ctx : null, descartar: false, acabada: false, cerrada: false,
         niveles: [], ultimoNivel: 0, original: ta.value, r: { ini: cursor[0], fin: cursor[1] }, ini0: cursor[0], tocado: false, prov: "", fijas: [], repasos: [], letras: 0, editado: false, componiendo: false,
         listo: new Promise((res) => { listo = res; }), soltar: () => listo(),
         fin: new Promise((res) => { acabado = res; }), acabado: () => acabado(),
@@ -4905,7 +4928,8 @@
         // Si el cuadro se repintó (otra conversación, tarjeta respondida), se para: el texto
         // acaba igual en su borrador por el evento `input`.
         if (!caja.isConnected) { parar(false); return; }
-        const sg = Math.floor((Date.now() - x.t0) / 1000);
+        if (x.pausado) { pedirParcial(x, false); return; }
+        const sg = Math.floor(transcurrido(x, Date.now()) / 1000);
         reloj.textContent = `${Math.floor(sg / 60)}:${String(sg % 60).padStart(2, "0")}`;
         const v = x.vivo;
         // El silencio lo dice el PC (el detector de voz y las palabras oídas): si va con retraso o no contesta, no se para.
@@ -4930,6 +4954,7 @@
       if (estado !== "grabando" || !x) return;
       x.descartar = cancelado;
       x.pararEn = Date.now();
+      delete caja.dataset.pausa;
       soltarMicro(x);
       try { x.rec.stop(); } catch (_) { terminar(x); }
     }
@@ -4954,7 +4979,7 @@
       enFondo.add(x);
       if (suelto) S.dictando = Math.max(0, S.dictando - 1);
       fondoVoz.set(x.id, {
-        dur: Math.max(1, Math.round(((x.pararEn || Date.now()) - x.t0) / 1000)),
+        dur: Math.max(1, Math.round(transcurrido(x, x.pararEn || Date.now()) / 1000)),
         espera: () => (bajando(x) ? `se escribirá solo al acabar de descargar la voz (${x.bajando} %)` : "se transcribirá al volver la conexión"),
         descartar: () => { x.descartar = true; olvidarAudio(x); fondoVoz.delete(x.id); pintarPend(); },
         oculto: () => x.soltado && !x.fallando, // se cerró su cuadro y el PC contesta: no hay nada que contar
@@ -5023,9 +5048,11 @@
     caja.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && estado === "grabando") { ev.preventDefault(); parar(false); } });
     // Su cuadro se ha cerrado: el dictado deja ya de ocupar la app (se puede navegar y repintar). Lo que falte
     // por transcribir sigue por detrás y se escribe en el cuadro cuando llegue.
-    function soltar() { const x = g; if (!x) return; x.soltado = true; dejarEnFondo(x); }
+    function soltar() { const x = g; if (!x || x.descartar) return; x.soltado = true; dejarEnFondo(x); } // lo descartado no espera a nada
     return {
-      caja, empezar, cortar, soltar,
+      caja, empezar, cortar, soltar, pausar, reanudar,
+      descartar: () => parar(true),
+      analizador: () => (g ? g.an : null),
       activo: () => !!g,
       // Cuando todo lo dictado esté escrito (o haya fallado). `todo`: también lo que espera a que vuelva el PC.
       terminado: (todo) => Promise.all(vivas().filter((x) => todo || !x.fallando).map((x) => x.fin)),

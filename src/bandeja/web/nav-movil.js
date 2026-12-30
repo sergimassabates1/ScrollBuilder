@@ -11,8 +11,8 @@ const SBN=window.SBN||null;
    es Scroll Builder: la barra nunca se queda con un hueco ni con un destino que no abre nada. */
 const DESTINOS=[["cartas","Feed"],["chat","Chat"],["directo","En directo"]];
 const DESTINO_SIN_MAZO=["bandeja","Bandeja"];
-/* La barra sencilla (`modo.simple`): Feed, Proyectos, Chat (solo en el ordenador: en el móvil se pide con el micrófono) y
-   Reuniones. «Proyectos» es la vista `proyectos` y, mientras no la haya, Objetivos. Sin la vista `reunion`, su sitio es de
+/* En el móvil la barra es siempre Feed, Chat, micrófono, En directo y Más, también con la sencilla guardada. La sencilla
+   (`modo.simple`) es del ordenador: Feed, Proyectos, Chat y Reuniones. «Proyectos» es la vista `proyectos` y, mientras no la haya, Objetivos. Sin la vista `reunion`, su sitio es de
    Demos, y sin ninguna de las dos, de Chat. Sin el Feed o sin Objetivos no hay barra sencilla: ni se ofrece ni se aplica. */
 const PROYECTOS=[/*id*/"proyectos",/*id*/"objetivos"];
 const proyectos=ids=>PROYECTOS.find(id=>ids.has(id));
@@ -20,6 +20,8 @@ const haySencilla=ids=>ids.has("cartas")&&!!proyectos(ids);
 /* «Más»: arriba lo de cada día (y lo que no esté en la barra); debajo, «Avanzado», con todo lo demás en este orden. Lo que la
    lista no nombra (una vista de extensión o un plugin) va al final de «Avanzado»: ninguna se pierde. */
 const PRINCIPAL="Más", AVANZADO="Avanzado", PLUGINS="Plugins";
+/* En el móvil, arriba de «Más» y en grande. */
+const PRIORIDAD=new Set([/*id*/"proyectos",/*id*/"objetivos",/*id*/"reunion"]);
 const ORDEN_AVANZADO=["directo","todas","consumo","autonomia","reportes","terminal","integraciones","aprendizajes","personas","entregables","finanzas"];
 /* La nota fija bajo una entrada: el servidor impone que la terminal solo se abra por Tailscale; aquí solo se dice. */
 const NOTAS={terminal:"La terminal solo se abre por Tailscale"};
@@ -34,9 +36,9 @@ function distribuir(vistas,ocultas,espacio,modo){
   const suya=espacio?espacio.barra.filter(b=>ids.has(b[0])):[];
   const chat=ids.has("chat")?["chat",nombre("chat")]:null;
   const cuarto=ids.has("reunion")?["reunion","Reuniones"]:ids.has("demo")?["demo",nombre("demo")]:chat;
-  const sencilla=puede?[["cartas",nombre("cartas")],[proy,"Proyectos"],m.movil||cuarto===chat?null:chat,cuarto].filter(Boolean):null;
+  const sencilla=puede?[["cartas",nombre("cartas")],[proy,"Proyectos"],cuarto===chat?null:chat,cuarto].filter(Boolean):null;
   const siempre=[...(sinMazo?[sinMazo]:[]),...DESTINOS.filter(d=>ids.has(d[0])).map(([id])=>[id,nombre(id)])];
-  const barra=suya.length?suya:m.simple&&puede?sencilla:siempre;
+  const barra=suya.length?suya:m.simple&&puede&&!m.movil?sencilla:siempre;
   const enBarra=new Set(barra.map(b=>b[0]));
   /* Con «Proyectos», «Objetivos» es lo mismo: no sale dos veces. */
   const repetida=id=>id===/*id*/"objetivos"&&ids.has(/*id*/"proyectos");
@@ -116,12 +118,12 @@ function barraHtml(c){
   const mas=`<button class="bb-i bb-mas${c.masOn||c.masAbierta?" on":""}" data-act="mas" type="button" aria-haspopup="dialog" aria-expanded="${!!c.masAbierta}"><span class="bb-ic">${svg(MAS_ICONO)}${c.masInsignia||""}</span><span class="bb-t">Más</span></button>`;
   const volver=c.volver?`<button class="bb-i bb-volver" data-act="espaciosalir" type="button" aria-label="Volver a Scroll Builder"><span class="bb-ic">${svg(VOLVER)}</span><span class="bb-t">Volver</span></button>`:"";
   const items=c.destinos.map(btn).concat(mas);
-  /* El micrófono no es un destino: va en el centro, con su hueco, y lo maneja micro.js. */
+  /* El micrófono no es un destino: va en el centro, con su hueco, y lo maneja barra.js. */
   if(c.mic) items.splice(Math.ceil(items.length/2),0,MIC);
   return `<nav class="bbar" aria-label="Navegación principal">${items.join("")}${volver}</nav>`;
 }
 const MIC_ICONO='<svg class="bb-mic-voz" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
-const MIC=`<span class="bb-hueco"><button class="bb-mic" data-micro type="button" aria-label="Pedir algo a Claude" aria-haspopup="dialog" aria-expanded="false">${MIC_ICONO}<svg class="bb-mic-env" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></span>`;
+const MIC=`<span class="bb-hueco"><button class="bb-mic" data-micro type="button" aria-label="Pedir algo a Claude" aria-haspopup="dialog" aria-expanded="false">${MIC_ICONO}</button></span>`;
 const CHEVRON='<svg class="mf-ch" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PIN='<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 2h4M5.6 2v3.6L3.8 8h6.4L8.4 5.6V2M7 8v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /* El pie de «Más» (sin búsqueda): la marca Beta, contar un fallo y la estrella. Enlaces sin más: la app no llama a GitHub. */
@@ -134,7 +136,7 @@ function cuerpoHtml(c){
   const fila=v=>{const nota=NOTAS[v.id];
     const abre=v.empresa?`data-act="goscope" data-id="${esc(v.empresa)}"`:`data-view="${esc(v.id)}"`;
     const pin=v.clave?`<button class="mas-pin${v.fija?" on":""}" data-act="fijar" data-id="${esc(v.clave)}" type="button" aria-pressed="${!!v.fija}" title="${v.fija?"Quitar de la barra":"Fijar en la barra"}" aria-label="${esc((v.fija?"Quitar de la barra: ":"Fijar en la barra: ")+v.nombre)}">${PIN}</button>`:"";
-    return `<div class="mas-fl"><button class="mas-fila${v.on?" on":""}" ${abre} type="button"${v.on?' aria-current="page"':""}><span class="mf-ic">${v.icono}</span><span class="mf-t">${esc(v.nombre)}${nota?`<small class="mf-nota">${esc(nota)}</small>`:""}</span>${v.insignia||""}${CHEVRON}</button>${pin}</div>`;};
+    return `<div class="mas-fl${!c.q&&PRIORIDAD.has(v.id)?" prio":""}"><button class="mas-fila${v.on?" on":""}" ${abre} type="button"${v.on?' aria-current="page"':""}><span class="mf-ic">${v.icono}</span><span class="mf-t">${esc(v.nombre)}${nota?`<small class="mf-nota">${esc(nota)}</small>`:""}</span>${v.insignia||""}${CHEVRON}</button>${pin}</div>`;};
   const grupos=filtrar(c.grupos,c.q);
   if(!grupos.length) return `<p class="mas-nada">Ninguna vista se llama así.</p>`;
   /* `directo`: el interruptor de la barra (true: Chat y En directo están en ella). null: aquí no se ofrece. */
@@ -227,7 +229,7 @@ const uso={
   }
 };
 
-window.SBNAV={DESTINOS,NOTAS,PIN,MAS_ICONO,VOLVER,MIC_ICONO,icono,distribuir,filtrar,fijas,barraHtml,masHtml,cuerpoHtml,iniciarTeclado,uso};
+window.SBNAV={DESTINOS,NOTAS,PIN,MAS_ICONO,VOLVER,icono,distribuir,filtrar,fijas,barraHtml,masHtml,cuerpoHtml,iniciarTeclado,uso};
 iniciarTeclado();
 uso.iniciar();
 })();
