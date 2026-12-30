@@ -2511,7 +2511,7 @@ body.ll-con-pastilla .pq-post .pq-ops .pq-letra{display:grid}
 .au-nota{margin:-4px 0 8px;font-size:var(--letra-1);color:var(--muted)}
 .au-vacio{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:var(--letra-2);color:var(--muted)}
 .au-reparto{margin-top:20px}
-.au-reparto .btn,.au-guardar-topes,.au-guardar-tope{min-height:44px;flex:none}
+.au-reparto .btn{min-height:44px;flex:none}
 .au-cuota{display:flex;align-items:center;gap:10px;min-height:56px}
 .au-cuota+.au-cuota{border-top:1px solid var(--line)}
 .au-pct-caja{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--letra-2)}

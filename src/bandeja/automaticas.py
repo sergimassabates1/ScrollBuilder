@@ -1098,10 +1098,6 @@ def _la_que_toca(
     return primeras.get(scope) if scope else None
 
 
-# Con estos errores el run trabajó hasta agotar lo que tenía y no acabó. Cualquier otro (un límite
-# de uso, un 529, un reinicio) no dice nada de la tarea.
-
-
 def _modelo_de(foto: _Foto, task: Mapping[str, Any]) -> tuple[str, str]:
     """`(tipo, modelo)` con el que se lanzaría ahora (`bandeja.modelo_tarea`)."""
     return modelo_tarea.para(foto.store, task)
@@ -1773,7 +1769,7 @@ class _Pasada:
             "hasta": iso(cuando + timedelta(minutes=ESPERAS_MIN[veces - 1])),
         }
 
-    # --- cortar lo que la persona acaba de vetar o parar, o lo que gasta de más ---
+    # --- cortar lo que la persona acaba de vetar o parar ---
 
     async def _cortar(self) -> None:
         """Para lo automático que corre sobre una tarea que un veto o un objetivo parado ya no
@@ -1858,7 +1854,7 @@ class _Pasada:
                 log.exception("%s: no pudo seguir", doc["id"])
 
     async def _seguir_una(self, doc: Doc) -> None:
-        tid, pausa, _version = str(doc["id"]), doc["data"], int(doc["version"])
+        tid, pausa = str(doc["id"]), doc["data"]
         foto = await self._mirar()
         task = foto.tablero.tasks.get(tid)
         if task is None or apagado.modo(self.store) != "encendido":
