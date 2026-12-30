@@ -22,7 +22,7 @@
   const TECHO_MIN = 30, TECHO_MAX = 100; // % de la semana que se deja gastar
 
   // Mueve el asa `asa` («min» o «max») a `v` sin que se crucen; el máximo no baja de 1 (para no lanzar nada está el
-  // Automode). La media (por debajo de ella no frena «Repartir el límite en la semana») ya no tiene asa: baja con el
+  // Automode). La media ya no tiene asa: baja con el
   // mínimo, nunca queda por debajo de él y nunca pasa del máximo.
   function mover(asa, v, a, tope) {
     const n = Math.max(0, Math.min(tope, Math.round(v)));
