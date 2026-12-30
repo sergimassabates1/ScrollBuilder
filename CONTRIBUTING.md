@@ -59,8 +59,11 @@ goes through a pull request:
   git push origin refs/tags/vX.Y.Z
   ```
 
-  Pushing the tag yourself starts the desktop installers. If no run appears, start them once GitHub runs
-  workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
+  Pushing the tag yourself starts the desktop installers, which also create the Release. If no run appears,
+  create it yourself (below); when GitHub runs workflows again: `gh workflow run installers.yml --ref vX.Y.Z`.
+- **Never create a version's Release by hand**: the website's download buttons point at the latest one. Run
+  `installers/release.sh vX.Y.Z` (also repairs a Release without installers): it publishes only once the
+  Windows and Mac installers are on it, the previous ones unless you pass tried new ones with `--from`.
 - Add a line under "Sin publicar" in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
 Never commit secrets or personal data: everything you push, including commit messages, branch names
