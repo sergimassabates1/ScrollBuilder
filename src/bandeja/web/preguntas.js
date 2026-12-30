@@ -212,7 +212,7 @@
   }
   // Quién: el logo del proyecto (o su inicial), su nombre y una línea.
   function quienPost(post, meta) {
-    const P = PURO(), ruta = P && P.logoProyecto(post.scope);
+    const ruta = window.BandejaExt && BandejaExt.logoScope(post.scope);
     const inicial = (String(post.nombre || "").match(/[\p{L}\p{N}]/u) || ["·"])[0];
     const logo = h("span", { class: `pq-post-av${ruta ? "" : " inicial"}`, "aria-hidden": "true" }, ruta ? h("img", { src: ruta, alt: "" }) : inicial);
     if (ruta) logo.firstElementChild.addEventListener("error", () => { logo.classList.add("inicial"); logo.replaceChildren(inicial); });
@@ -230,7 +230,7 @@
   function estiloPost(post) {
     const P = PURO();
     if (!P) return "";
-    const k = P.colorProyecto(post.scope);
+    const k = P.colorProyecto(post.scope, window.BandejaExt && BandejaExt.colorScope(post.scope));
     return `--a:${k.a};--b:${k.b};--c:${k.c};--on-b:${P.tintaSobre(k.b)}`;
   }
   // El texto (por qué) a la vista; lo demás (qué desbloquea, qué pasa si no contestas, el efecto de cada botón), tras «Ver más».
