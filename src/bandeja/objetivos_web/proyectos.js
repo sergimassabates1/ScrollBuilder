@@ -7,7 +7,7 @@
 (function () {
 const { api, h, poner, avisoBreve } = BandejaExt;
 const ancho = window.matchMedia("(min-width: 1000px)"); // donde cabe la columna sin estrechar el Feed
-const P = { real: null, datos: null, enviadas: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, apartado: null, borradores: {}, demos: {}, puertas: {}, fallos: {}, ver: {} };
+const P = { real: null, datos: null, enviadas: new Map(), aqui: {}, error: false, pide: null, otra: false, abierto: null, apartado: null, borradores: {}, demos: {}, puertas: {}, fallos: {}, ver: {}, sondeo: 0 };
 const PLUGIN = "p-lanza-tu-marca";
 const TRAMOS = 12; // con más pasos, una barra continua: los tramos se quedarían sin ancho
 const raiz = h("section", { class: "pr", "aria-label": "Proyectos" });
@@ -244,7 +244,7 @@ const RESUMEN = {
   marca(d) {
     const g = guiaDe(d.marca), logo = g.logos.length ? imagenLogo(g.logos[0], "Logo") : null;
     if (logo) { logo.classList.add("pr-logo"); return [logo, "Logo y marca"]; }
-    if (g.colores.length) return [h("span", { class: "pr-muestras" }, g.colores.slice(0, 4).map((c) => muestra(c.hex))), cuantas(g.colores.length, "1 color", "{n} colores")];
+    if (g.colores.length) return [h("span", { class: "pr-muestras" }, g.colores.slice(0, 4).map((c) => muestra(c.hex))), cuantas(g.colores.length, /*tr*/"1 color", /*tr*/"{n} colores")];
     return hayMarca(g) ? [null, "Cómo se ve"] : [null, "Sin marca todavía"];
   },
   trabajo(d) {
@@ -256,10 +256,10 @@ const RESUMEN = {
     return n ? [h("b", { class: "pr-cifra" }, String(n)), cuantas(n, "tarea de finanzas", "tareas de finanzas")] : [null, "Sin cifras todavía"];
   },
   contenido(d) {
-    const c = d.contenido, n = c.piezas.length, pubs = c.calendario.length;
+    const c = d.contenido, n = c.total, pubs = c.calendario.length;
     const imagen = c.calendario.map((x) => foto(x.imagen)).find(Boolean) || c.piezas.map(imagenDe).find(Boolean);
     if (pubs) return [imagen || h("b", { class: "pr-cifra" }, String(pubs)), cuantas(pubs, "1 en el calendario", "{n} en el calendario")];
-    if (n) return [imagen || h("b", { class: "pr-cifra" }, String(n)), cuantas(n, "1 pieza entregada", "{n} piezas entregadas")];
+    if (n) return [imagen || h("b", { class: "pr-cifra" }, String(n)), cuantas(n, /*tr*/"1 pieza entregada", /*tr*/"{n} piezas entregadas")];
     return c.web ? [null, "Web publicada"] : [null, "Nada todavía"];
   },
   aprendizajes(d) {
@@ -284,7 +284,8 @@ function portada(p) {
   const demo = P.demos[p.id];
   const espera = p.esperan.length ? h("section", { class: "pr-parte" },
     h("h3", {}, "Te espera"),
-    p.esperan.map((e) => boton("pr-fila", e.titulo, () => contestar(e), { "data-foco": `espera:${e.carta}` }))) : null;
+    p.esperan.map((e) => boton("pr-fila", e.titulo, () => contestar(e), { "data-foco": `espera:${e.carta}` })),
+    recorte(p.esperan.length, p.quedan)) : null;
   return [
     cabecera("Proyectos", null, volver),
     meta(p), espera,
@@ -317,7 +318,9 @@ function alternar(p, k) {
 }
 const mas = (p, k, cerrado, abre = "Ver menos") => boton("pr-link", abierto(p, k) ? abre : cerrado, () => alternar(p, k), { "aria-expanded": String(abierto(p, k)), "data-foco": `ver:${k}` });
 const corta = (p, k, lista, n) => (abierto(p, k) ? lista : lista.slice(0, n));
-const millares = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("es-ES", { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString("es-ES")} mil` : String(n));
+const millares = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("es-ES", { maximumFractionDigits: 1 })} M` : n >= 1e3 ? /*tr*/`${Math.round(n / 1e3).toLocaleString("es-ES")} mil` : String(n));
+// Lo que no cabe en una lista se dice.
+const recorte = (hay, total) => (total > hay ? h("p", { class: "pr-nota" }, `Se enseñan ${hay} de ${total}.`) : null);
 const cifra = (valor, etiqueta) => h("div", { class: "pr-dato" }, h("b", {}, String(valor)), h("span", {}, etiqueta));
 function gasto(t) {
   if (!t) return parte("Tokens esta semana", h("p", { class: "pr-nota" }, "Contando tokens…"));
@@ -521,7 +524,8 @@ const PANTALLAS = {
       c.web ? h("a", { class: "pr-fila pr-demo", href: c.web, target: "_blank", rel: "noopener noreferrer", "data-foco": /*id*/"web" }, h("span", {}, "Web publicada"), h("span", { "aria-hidden": "true" }, "↗")) : null,
       c.piezas.length ? parte("Entregado", h("div", { class: "pr-rejilla" }, corta(p, "piezas", c.piezas, 4).map((v, i) => h("button", { class: "pr-pieza", type: "button", "data-foco": `pieza:${v.id}`, onclick: () => abrirPieza(i) },
         h("span", { class: "pr-mini" }, imagenDe(v) || h("b", {}, v.clase.toUpperCase())), h("span", {}, v.titulo || v.tarea)))),
-        c.piezas.length > 4 ? mas(p, "piezas", `Ver las ${c.piezas.length}`) : null) : null,
+        c.piezas.length > 4 ? mas(p, "piezas", `Ver las ${c.piezas.length}`) : null,
+        recorte(c.piezas.length, c.total)) : null,
     ];
   },
   trabajo(p, d) {
@@ -529,16 +533,16 @@ const PANTALLAS = {
     const nada = !t.abiertas && !t.hecho.length;
     return [
       nada ? vacio(p, "trabajo", "Sin tareas abiertas ni nada hecho esta semana.", `¿Qué es lo siguiente para «${p.nombre}»? Propón las tareas.`) : h("div", { class: "pr-cifras" },
-        cifra(t.abiertas, "abiertas"), cifra(t.enMarcha, "en marcha"), cifra(t.enCola, "en cola"), cifra(t.hechasSemana, "hechas en 7 días")),
+        cifra(t.abiertas, /*tr*/"abiertas"), cifra(t.enMarcha, "en marcha"), cifra(t.enCola, "en cola"), cifra(t.hechasSemana, "hechas en 7 días")),
       gasto(t.tokens),
-      t.hecho.length ? parte("Hecho esta semana", tareas(t.hecho)) : null,
+      t.hecho.length ? parte("Hecho esta semana", tareas(t.hecho), recorte(t.hecho.length, t.hechasSemana)) : null,
     ];
   },
   finanzas(p, d) {
     const f = d.finanzas;
     const pedido = `Ayúdame con las cuentas de «${p.nombre}»: qué ingresos y gastos necesitas que te dé.`;
     if (!f.total) return [vacio(p, "finanzas", "Aquí no hay cifras: la app no tiene ingresos ni gastos de este proyecto.", pedido)];
-    return [h("p", { class: "pr-nota" }, "La app no tiene ingresos ni gastos de este proyecto. Estas son sus tareas de finanzas."), parte("Tareas de finanzas", tareas(f.tareas))];
+    return [h("p", { class: "pr-nota" }, "La app no tiene ingresos ni gastos de este proyecto. Estas son sus tareas de finanzas."), parte("Tareas de finanzas", tareas(f.tareas), recorte(f.tareas.length, f.total))];
   },
   aprendizajes(p, d) {
     const lista = d.aprendizajes;
@@ -571,12 +575,14 @@ function pantalla(p, id) {
 
 /* ---------- Ir y volver ---------- */
 function cargarPuertas(id) {
+  clearTimeout(P.sondeo); // uno solo: cada lectura sustituye al que hubiera
   delete P.fallos[id];
   return api(`/api/proyectos-estado/${encodeURIComponent(id)}`)
     .then((r) => {
       P.puertas[id] = r;
       // Mientras se cuentan los tokens, se vuelve a preguntar (solo si sigue a la vista).
-      if (!r.trabajo.tokens) setTimeout(() => { if (P.abierto === id && raiz.isConnected) cargarPuertas(id); }, 3000);
+      clearTimeout(P.sondeo);
+      if (!r.trabajo.tokens) P.sondeo = setTimeout(() => { if (P.abierto === id && raiz.isConnected) cargarPuertas(id); }, 3000);
     })
     .catch(() => { if (!P.puertas[id]) P.fallos[id] = true; })
     .finally(() => pintar());

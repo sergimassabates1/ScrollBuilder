@@ -468,6 +468,7 @@ class PorProyecto:
     total: float
     semana: Mapping[str, float]
     dia: Mapping[str, float]
+    tokens: Mapping[str, int] = field(default_factory=dict)  # sin ponderar, de esa semana
 
 
 class Reparto:
@@ -545,21 +546,6 @@ class Reparto:
             }
         return calcular(self.store, self.opciones(), self.indice, semana, ahora)
 
-    def de_proyecto(
-        self, scope: str, ahora: datetime, espera: float = 0.0
-    ) -> dict[str, Any] | None:
-        """Tokens de un proyecto en la semana de la suscripción y en la anterior entera, y qué parte
-        es de lo de esta; None mientras se leen las conversaciones."""
-        esta, antes = semanas(self.store, ahora)[:2]
-        ini, previo = uso.fecha(esta["inicio"]), uso.fecha(antes["inicio"])
-        assert ini is not None and previo is not None
-        if not self._al_dia(previo, ahora, espera):
-            return None
-        op = self.opciones()
-        actual = consumo_de(self.store, op, self.indice, scope, ini.timestamp(), ahora.timestamp())
-        pasada = consumo_de(self.store, op, self.indice, scope, previo.timestamp(), ini.timestamp())
-        return {**actual, "previos": pasada["tokens"]}
-
     def por_proyecto(
         self, ahora: datetime, espera: float = 0.0, exigir: bool = False
     ) -> list[PorProyecto] | None:
@@ -582,18 +568,38 @@ class Reparto:
                 assert ini is not None and fin is not None
                 semana: dict[str, float] = defaultdict(float)
                 dia: dict[str, float] = defaultdict(float)
+                tokens: dict[str, int] = defaultdict(int)
                 for f in _filas(self.indice, ctx, op, ini.timestamp(), fin.timestamp()):
                     semana[f.scope] += f.ponderados
+                    tokens[f.scope] += f.tokens
                     if f.msg is not None and f.msg.ts >= ahora.timestamp() - 86400:
                         dia[f.scope] += f.ponderados
-                cuentas.append(PorProyecto(None, sum(semana.values()), dict(semana), dict(dia)))
+                total = sum(semana.values())
+                cuentas.append(PorProyecto(None, total, dict(semana), dict(dia), dict(tokens)))
             hecho = (clave, cuentas)
             with self._lock:
                 self._proyectos = hecho
         return [
-            PorProyecto(s["u"], c.total, c.semana, c.dia)
+            PorProyecto(s["u"], c.total, c.semana, c.dia, c.tokens)
             for s, c in zip(todas, hecho[1], strict=False)
         ]
+
+    def de_proyecto(
+        self, scope: str, ahora: datetime, espera: float = 0.0
+    ) -> dict[str, Any] | None:
+        """Tokens de un proyecto en la semana de la suscripción y en la anterior entera, y qué parte
+        es de lo de esta (por tokens ponderados); None mientras se leen las conversaciones. Sale
+        de las cuentas de `por_proyecto`, que no se rehacen en cada consulta."""
+        cuentas = self.por_proyecto(ahora, espera)
+        if cuentas is None:
+            return None
+        esta, antes = cuentas
+        parte = esta.semana.get(scope, 0.0) / esta.total * 100 if esta.total > 0 else None
+        return {
+            "tokens": esta.tokens.get(scope, 0),
+            "parte": parte,
+            "previos": antes.tokens.get(scope, 0),
+        }
 
 
 _CREAR = threading.Lock()

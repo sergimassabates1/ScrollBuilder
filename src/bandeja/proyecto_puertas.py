@@ -110,27 +110,43 @@ def _finanzas(tareas: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _publicada(nucleo: Nucleo, sid: str) -> str | None:
-    """La dirección de su web, solo si lo publicado se comprobó que responde."""
+    """La dirección de su web, solo si lo publicado se comprobó que responde: la del destino al
+    que salió la versión actual (la receta puede haber cambiado después)."""
     doc = nucleo.store.get(publicar.COLECCION, sid)
     d = doc["data"] if doc else {}
-    url = ((d.get("receta") or {}).get("destino") or {}).get("url") if d.get("publicada") else None
+    if not d.get("publicada"):
+        return None
+    versiones = {v["id"]: v for v in d.get("versiones") or []}
+    url = ((versiones.get(d.get("actual")) or {}).get("destino") or {}).get("url")
     return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
 
 
+def _retirada(t: Mapping[str, Any]) -> bool:
+    """Cancelada o con el encargo abandonado: lo suyo no cuenta como entregado."""
+    veredicto = t.get("veredicto")
+    abandonada = isinstance(veredicto, dict) and veredicto.get("accion") == "abandonar"
+    return abandonada or estado_tarea(t) == "cancelled"
+
+
 def _contenido(nucleo: Nucleo, sid: str, tareas: list[dict[str, Any]]) -> dict[str, Any]:
-    """Lo que entregaron sus tareas (lo más reciente primero) y la web publicada."""
+    """Lo que entregaron sus tareas (lo más reciente primero; `total` cuenta también lo que no
+    cabe) y la web publicada."""
     almacen = Visuales(nucleo.cfg.visuales, ())
     piezas: list[dict[str, Any]] = []
     vistas: set[str] = set()
     for t in sorted(tareas, key=lambda t: str(t.get("doneAt") or t.get("updatedAt") or ""))[::-1]:
         entrega = t.get("deliverable")
-        for vid in (entrega.get("visuales") or []) if isinstance(entrega, dict) else []:
-            if len(piezas) >= PIEZAS_MAX:
-                break
+        if _retirada(t) or not isinstance(entrega, dict):
+            continue
+        for vid in entrega.get("visuales") or []:
             if isinstance(vid, str) and vid not in vistas and (ficha := almacen.ficha(vid)):
                 vistas.add(vid)
                 piezas.append({**ficha, "tarea": _titulo(t)})
-    return {"piezas": piezas, "web": _publicada(nucleo, sid)}
+    return {
+        "piezas": piezas[:PIEZAS_MAX],
+        "total": len(piezas),
+        "web": _publicada(nucleo, sid),
+    }
 
 
 def _objetivos(nucleo: Nucleo, sid: str) -> dict[str, Any]:

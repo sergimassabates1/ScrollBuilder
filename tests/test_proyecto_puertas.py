@@ -8,7 +8,14 @@ from typing import Any
 import httpx
 from navegador import CLAVE, USUARIO, RunnerFalso, config, png, servidor
 
-from bandeja import aprendizajes, mazo_ext, objetivos_ext, plugins, publicar
+from bandeja import (
+    aprendizajes,
+    mazo_ext,
+    objetivos_ext,
+    plugins,
+    proyecto_puertas,
+    publicar,
+)
 from bandeja.config import Config
 from bandeja.extensiones import Registro
 from bandeja.store import Store
@@ -46,7 +53,13 @@ def test_un_proyecto_sin_nada_sale_vacio(tmp_path: Path) -> None:
     }
     assert r["objetivos"] == {"lista": [], "propuestos": []} and r["aprendizajes"] == []
     assert r["finanzas"] == {"total": 0, "tareas": []}
-    assert r["contenido"] == {"piezas": [], "web": None, "calendario": [], "plugin": False}
+    assert r["contenido"] == {
+        "piezas": [],
+        "total": 0,
+        "web": None,
+        "calendario": [],
+        "plugin": False,
+    }
     assert r["trabajo"]["abiertas"] == 0 and r["trabajo"]["hecho"] == []
     assert _pedir(tmp_path, Store(tmp_path / "u.db"), config(tmp_path), "otro")[0] == 404
 
@@ -70,7 +83,8 @@ def test_cada_puerta_sale_de_lo_que_hay_de_ese_proyecto(tmp_path: Path) -> None:
         store.set("tasks", tid, {"title": tid, "scope": "demo", **t}, None)
     identidad = {"colores": ["#112233", "red"], "texto": "Cercana y clara."}
     store.set("scopes", "demo", {"name": "Demo", "identidad": identidad}, None)
-    web = {"receta": {"destino": {"url": "https://ejemplo.test"}}, "publicada": False}
+    version = {"id": "v1", "destino": {"url": "https://ejemplo.test"}}
+    web = {"versiones": [version], "actual": "v1", "publicada": False}
     store.set(publicar.COLECCION, "demo", web, None)
 
     _, r = _pedir(tmp_path, store, cfg)
@@ -82,6 +96,58 @@ def test_cada_puerta_sale_de_lo_que_hay_de_ese_proyecto(tmp_path: Path) -> None:
     assert r["marca"]["colores"] == ["#112233"] and r["marca"]["texto"] == "Cercana y clara."
     store.update(publicar.COLECCION, "demo", {"publicada": True}, 1)
     assert _pedir(tmp_path, store, cfg)[1]["contenido"]["web"] == "https://ejemplo.test"
+
+
+def _visual(tmp_path: Path, cfg: Config, i: int) -> str:
+    foto = tmp_path / f"{i}.png"
+    png(foto, i % 5 + 1)
+    almacen = Visuales(cfg.visuales, [tmp_path])
+    return str(almacen.guardar_fichero(foto, f"Pieza {i}", "", de_confianza=True)["id"])
+
+
+def test_el_total_cuenta_tambien_las_piezas_que_no_caben(tmp_path: Path) -> None:
+    """Si falla, un proyecto con muchas entregas dice que solo tiene 24."""
+    store = Store(tmp_path / "t.db")
+    cfg = config(tmp_path)
+    ids = [_visual(tmp_path, cfg, i) for i in range(proyecto_puertas.PIEZAS_MAX + 3)]
+    entrega = {"visuales": [*ids, ids[0]]}  # la repetida no suma
+    tarea = {"title": "T", "scope": "demo", "status": "done", "deliverable": entrega}
+    store.set("tasks", "T-1", tarea, None)
+    c = _pedir(tmp_path, store, cfg)[1]["contenido"]
+    assert (len(c["piezas"]), c["total"]) == (proyecto_puertas.PIEZAS_MAX, len(ids))
+
+
+def test_lo_cancelado_o_abandonado_no_sale_como_entregado(tmp_path: Path) -> None:
+    """Si falla, «Entregado» enseña trabajo que la persona tiró."""
+    store = Store(tmp_path / "t.db")
+    cfg = config(tmp_path)
+    casos: dict[str, dict[str, Any]] = {
+        "T-bien": {"status": "done"},
+        "T-cancelada": {"status": "cancelled"},
+        "T-abandonada": {"status": "done", "veredicto": {"accion": "abandonar"}},
+    }
+    ids = {}
+    for i, (tid, extra) in enumerate(casos.items()):
+        ids[tid] = _visual(tmp_path, cfg, i)
+        entrega = {"visuales": [ids[tid]]}
+        t = {"title": tid, "scope": "demo", "deliverable": entrega, **extra}
+        store.set("tasks", tid, t, None)
+    c = _pedir(tmp_path, store, cfg)[1]["contenido"]
+    assert [p["id"] for p in c["piezas"]] == [ids["T-bien"]] and c["total"] == 1
+
+
+def test_la_web_publicada_es_la_de_la_version_que_esta_puesta(tmp_path: Path) -> None:
+    """Si falla, tras cambiar la receta se enlaza a un sitio donde aún no se ha publicado nada."""
+    store = Store(tmp_path / "t.db")
+    versiones = [
+        {"id": "v1", "destino": {"url": "https://vieja.test"}},
+        {"id": "v2", "destino": {"url": "https://puesta.test"}},
+    ]
+    receta = {"destino": {"url": "https://sin-publicar.test"}}
+    web = {"receta": receta, "versiones": versiones, "actual": "v2", "publicada": True}
+    store.set(publicar.COLECCION, "demo", web, None)
+    r = _pedir(tmp_path, store, config(tmp_path))[1]
+    assert r["contenido"]["web"] == "https://puesta.test"
 
 
 def _marca_del_plugin(tmp_path: Path, cfg: Config) -> plugins.Plugins:
