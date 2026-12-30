@@ -4623,7 +4623,7 @@
  "Sigue sin cargar. Tu audio sigue aquí.": "Still not loading. Your audio is still here.",
  "Sigue sin poder guardarse.": "Still can't be saved.",
  "Sigue sola en la misma conversación": "Carries on by itself in the same conversation",
- "Sigue transcribiendo: se enviará solo. Puedes cerrar; el audio está guardado.": "Still transcribing: it will send itself. You can close; the audio is saved.",
+ "Sigue transcribiendo: se enviará solo. La ✕ lo cancela.": "Still transcribing: it will send itself. ✕ cancels it.",
  "Siguiente": "Next",
  "Siguiente objetivo": "Next goal",
  "Siguiente ›": "Next ›",

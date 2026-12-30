@@ -180,7 +180,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await enReposo();
     await dormir(2500);
     out.borrador = await caja().inputValue();
-  } else if (caso === "recarga") {
+  } else if (caso === "recarga" || caso === "recarga-en-chat") {
     // Un dictado apartado que espera al PC, con algo tecleado: al recargar, lo tecleado sigue.
     await p.route(/\/api\/voz\/(parcial|transcribir)/, (route) => route.abort());
     await p.evaluate(() => { window.SBN_VOZ_CONTINUA.posible = () => false; });
@@ -191,7 +191,16 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
     await dormir(1200);
     await cerrar();
     await dormir(1000);
-    await p.reload();
+    if (caso === "recarga-en-chat") {
+      // En el ordenador y fuera del Feed no hay micrófono: lo apuntado espera a que lo haya.
+      await p.setViewportSize({ width: 1280, height: 800 });
+      await p.evaluate(() => window.SBT.setView("chat"));
+      await dormir(1000);
+      await p.reload();
+      await dormir(4000);
+      await p.setViewportSize({ width: 375, height: 667 });
+      await p.evaluate(() => window.SBT.setView("cartas"));
+    } else await p.reload();
     await p.waitForSelector(".bb-mic");
     await dormir(1500);
     await p.click(".bb-mic");

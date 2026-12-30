@@ -74,7 +74,7 @@ function pintarProyectos(){
   const huerfano=caja.proyecto===null;
   quien.textContent=huerfano?"¿A quién se lo pides?":`Pides a: ${nombreDe(caja.proyecto)}`; /* no se ve (lo dice la píldora rellena): es para el lector de pantalla */
   const aviso=huerfano?`«${caja.nombre}» ya no está. Elige otro antes de enviar.`:
-    caja.lento?"Sigue transcribiendo: se enviará solo. Puedes cerrar; el audio está guardado.":"";
+    caja.lento?"Sigue transcribiendo: se enviará solo. La ✕ lo cancela.":"";
   if(nota.textContent!==aviso) nota.textContent=aviso;
   nota.hidden=!aviso;
   const todos=[...window.SBT.proyectos(),{id:"",nombre:"Sin proyecto"}];
@@ -126,9 +126,9 @@ const existe=p=>p===""||window.SBT.proyectos().some(s=>s.id===p);
 /* Lo escrito en un cuadro que aún espera su dictado solo vive en la pantalla: se apunta en el móvil, y si la app se
    recarga vuelve como borrador sin enviar. */
 const KB="sb-micro-escrito";
-let sesionCerrada=false;
+let sesionCerrada=false, rescatado=false;
 function respaldar(){
-  if(sesionCerrada) return;
+  if(sesionCerrada||!rescatado) return; /* sin haberlo recuperado aún, no hay cuadros y se borraría */
   const escrito=[...cuadros].filter(c=>c.voz.vivo()&&!c.ids.length&&c.fase!=="enviando"&&c.campo.value.trim())
     .map(c=>({texto:c.campo.value.trim(),a:c.proyecto,nombre:c.nombre}));
   try{ if(escrito.length) localStorage.setItem(KB,JSON.stringify(escrito)); else localStorage.removeItem(KB); }catch(e){}
@@ -633,7 +633,6 @@ estrecho.addEventListener("change",()=>{ if(abierta()) ocultar(); mirarOferta();
 window.addEventListener("resize",colocar);
 /* El hueco del botón sube el contenido sin cambiar el tamaño de nada: se apunta en <html>, que es lo que mira la tira de
    «Pendiente de enviar» para recolocarse sobre el cuadro. */
-let rescatado=false;
 new MutationObserver(()=>{const hay=!!document.querySelector(".app.con-mic"), habia=raiz.classList.contains("hay-mic"); if(hay&&!habia) mirarVoz(); if(hay&&!rescatado){rescatado=true;rescatar();} if(!hay&&abierta()) ocultar(); /* el Feed del ordenador se ha ido */ raiz.classList.toggle("hay-mic",hay);rotular(); if(hay!==habia){SBN.pintarPend();pintarAparte();}})
   .observe(document.getElementById("root"),{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 })();

@@ -63,7 +63,9 @@ def test_quitar_el_proyecto_de_un_borrador_se_dice_antes_de_enviar(tmp_path: Pat
 def test_una_transcripcion_lenta_explica_por_que_no_se_puede_editar(tmp_path: Path) -> None:
     """Si el cuadro se queda en solo lectura sin decir nada."""
     r = _caso(tmp_path, "transcribiendo")
-    assert r["espera"]["soloLectura"] and r["espera"]["nota"][0].startswith("Sigue transcribiendo")
+    assert r["espera"]["soloLectura"]
+    # La ✕ del panel descarta: el aviso no puede invitar a cerrar con ella.
+    assert r["espera"]["nota"] == ["Sigue transcribiendo: se enviará solo. La ✕ lo cancela."]
     assert r["despues"]["nota"] == []
 
 
@@ -84,6 +86,12 @@ def test_dictar_en_vivo_con_el_anterior_saliendo_no_repite(tmp_path: Path) -> No
 def test_recargar_con_un_dictado_apartado_no_pierde_lo_tecleado(tmp_path: Path) -> None:
     """Si lo escrito a mano desaparece al recargar."""
     r = _caso(tmp_path, "recarga")
+    assert len(r["filas"]) == 1 and "tecleado a mano" in r["filas"][0]
+
+
+def test_recargar_donde_no_hay_microfono_tampoco_pierde_lo_tecleado(tmp_path: Path) -> None:
+    """Si recargar fuera del Feed borra lo apuntado antes de poder recuperarlo."""
+    r = _caso(tmp_path, "recarga-en-chat")
     assert len(r["filas"]) == 1 and "tecleado a mano" in r["filas"][0]
 
 
