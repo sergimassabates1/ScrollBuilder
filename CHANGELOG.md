@@ -5,6 +5,8 @@ Cada versión dice **qué cambia para ti** y, si hay, **qué debes revisar al ac
 
 ## Sin publicar
 
+- **Los objetivos cumplidos tienen su propia publicación en el Feed**, una por proyecto, y se quitan con «Visto». La tarjeta «Así están los objetivos» enseña solo lo que falta por hacer.
+- **En «Así están los objetivos», cada proyecto se abre por separado.** «Ver más» añade proyectos en vez de desplegarlo todo de golpe.
 - **Si se corta la conexión al guardar las tareas automáticas, ves cómo han quedado.** «En directo» vuelve a leer: antes podía decir «no se ha guardado» y dejar un proyecto encendido, o no enseñar lo que habías cambiado en otra pantalla.
 - **Cuando se acaba tu uso de Claude, ya no ves un error.** El chat dice cuándo se renueva y un botón, «Enviar cuando se renueve», manda tu mensaje solo a esa hora (también si reinicias). Mientras espera sale en el Feed sin sumar en el número, y al terminar te avisa. Sin tocar el botón no se envía nada; en un límite de gasto solo lo explica.
 - **Al desplegar los objetivos de una pregunta del Feed, sus opciones ya no quedan tapadas** por la publicación siguiente: la tarjeta crece.

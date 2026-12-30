@@ -30,6 +30,7 @@ CLAVES = (
     "oportunidades",
     "reparto_semanal",
     "objetivos_por_validar",
+    "objetivos_cumplidos",
     "siguientes",
     "esperan",
 )
