@@ -280,7 +280,9 @@
           out.push(/*tr*/`- ${t} ERROR: ${ev.mensaje || ev.texto || ""}${voto}`);
         } else if (ev.tipo === "mejora") {
           out.push(/*tr*/`- ${t} MEJORA: ${ev.texto || ""}${voto}`);
-        } else if (ev.tipo === "interrupcion") out.push(`- ${t} interrupción${voto}`);
+        } else if (ev.tipo === "consulta_tarde") out.push(/*tr*/`- ${t} llega tarde lo consultado (${ev.ms || 0} ms)${voto}`);
+        else if (ev.tipo === "sin_respuesta") out.push(/*tr*/`- ${t} turno sin respuesta (${ev.ms || 0} ms): se le recuerda a la voz${voto}`);
+        else if (ev.tipo === "interrupcion") out.push(`- ${t} interrupción${voto}`);
         else if (ev.tipo === "reconexion") out.push(`- ${t} reconexión${voto}`);
         else if (ev.tipo === "goaway") out.push(/*tr*/`- ${t} goAway${voto}`);
         else if (ev.tipo === "turno_fin") out.push(`- ${t} fin del turno de ${suyo.nombre}${voto}`);
