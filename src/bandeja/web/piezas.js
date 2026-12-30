@@ -55,17 +55,27 @@
     b.addEventListener("click", () => { const abierto = b.getAttribute("aria-expanded") !== "true"; b.poner(abierto); alAlternar(abierto); });
     return b;
   }
-  // El marco: `partes` y su «Ver más» al final. Tocar lo recortado también lo despliega (abierta, tocarla no la pliega).
-  function marco(partes, btn, clase) {
-    const el = h("div", { class: `pz-lamina${clase ? ` ${clase}` : ""}` }, ...partes, btn);
+  // El texto de una publicación con su «Ver más» al final, en la misma línea: lo que despliega no ocupa nada hasta que se pide.
+  // Tocar el texto plegado también lo despliega.
+  function texto(p, btn, clase) {
+    const el = h("div", { class: `pz-texto${clase ? ` ${clase}` : ""}` }, p, " ", btn);
+    tocar(el, btn);
+    return el;
+  }
+  function tocar(el, btn) {
     el.addEventListener("click", (ev) => {
       if (ev.target.closest("a, button, textarea, .pz-meta-d") || btn.hidden || btn.getAttribute("aria-expanded") === "true" || String(root.getSelection())) return;
       btn.click();
     });
+  }
+  // El marco: `partes` y su «Ver más» al final. Tocar lo recortado también lo despliega (abierta, tocarla no la pliega).
+  function marco(partes, btn, clase) {
+    const el = h("div", { class: `pz-lamina${clase ? ` ${clase}` : ""}` }, ...partes, btn);
+    tocar(el, btn);
     return el;
   }
   // Una lámina que se mide sola: enseña el principio, se funde si le falta algo y se despliega en el sitio. `compacta`: plegada,
-  // solo el enlace (donde no sobra alto). `fija`: siempre entera, sin «Ver más» (lo que hay que leer para decidir). Quien ajusta su propio alto (el post suelto del Feed) usa `marco` y `verMas`.
+  // solo el enlace (donde no sobra alto). `fija`: siempre entera, sin «Ver más» (lo que hay que leer para decidir).
   function lamina(partes, { compacta, fija, clase, clave = "detalle", mas } = {}) {
     const dentro = partes.filter(Boolean);
     if (!dentro.length) return null;
@@ -262,7 +272,7 @@
     return el;
   }
 
-  const API = { pctDe, nivel, ordenMetas, conjunto, verMas, marco, lamina, recordar, tabla, estrella, opcion, anillo, metas, anotar, notasDe, olvidarNotas, dictandoNotas };
+  const API = { pctDe, nivel, ordenMetas, conjunto, verMas, texto, lamina, recordar, tabla, estrella, opcion, anillo, metas, anotar, notasDe, olvidarNotas, dictandoNotas };
   root.SBPIEZAS = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

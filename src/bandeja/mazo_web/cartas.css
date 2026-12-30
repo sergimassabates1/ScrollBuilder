@@ -420,7 +420,10 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post-titulo{margin:0;font-weight:600;font-size:var(--letra-4);line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
 .cj-post:not(.abierto) .cj-post-titulo:not(.entero){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cj-post-texto{margin:0;font-size:var(--letra-2);line-height:1.42;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
-.cj-post:not(.abierto,.entero) .cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cj-post:not(.abierto,.entero) .cortado>.cj-post-texto{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* el texto no cabe entero: «… Ver más» sobre el final de su última línea */
+.cj-post:not(.abierto,.entero) .cortado>button.pz-mas{position:absolute;right:0;bottom:0;padding-left:var(--e4);background:linear-gradient(90deg,transparent,var(--panel) var(--e4))}
+.cj-post:not(.abierto,.entero) .cortado>button.pz-mas::before{content:"… ";color:var(--muted)}
 .cj-post-vista{flex-shrink:0;margin:0;font-size:var(--letra-2);line-height:1.4;overflow-wrap:anywhere}
 /* La pregunta que tiene parado su proyecto: el mismo color que «Parado» en Proyectos */
 .cj-post-para{flex-shrink:0;margin:0;font-size:var(--letra-1);font-weight:600;line-height:1.4;color:var(--peligro-texto)}
@@ -450,7 +453,7 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post.apretado:not(.abierto) .cj-op-t small{-webkit-line-clamp:1}
 .cj-post.muy-apretado:not(.abierto) .cj-op-t small{display:none}
 .cj-post.muy-apretado:not(.abierto){gap:6px}
-.cj-post.muy-apretado:not(.abierto,.entero) .cj-post-texto{-webkit-line-clamp:1}
+.cj-post.muy-apretado:not(.abierto,.entero) .cortado>.cj-post-texto{-webkit-line-clamp:1}
 .cj-post.muy-apretado>.cj-portadas{min-height:64px}
 .cj-post.suelto:not(.abierto)>.cj-portadas{flex-basis:96px}
 /* las cifras, en una línea */
@@ -474,10 +477,9 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-post.abierto .cj-post-lado{flex:none}
 .cj-post.abierto .cj-post-fila>.cj-portadas{width:100%;height:clamp(150px,25vh,230px)}
 
-/* el medio: a lo ancho, bajo el título y sin nada encima; es lo único que encoge para que el post quepa. En lo que se juzga mirando
-   (Visto, Resultado) es más alto. Con varios, una tira que se desliza */
-.cj-post>.cj-portadas{flex:0 1 clamp(150px,25vh,230px);min-height:96px}
-.cj-post[data-tipo="demostracion"]>.cj-portadas,.cj-post[data-tipo="resultado"]>.cj-portadas{flex-basis:clamp(190px,42vh,380px)}
+/* el medio: a lo ancho, bajo el título y sin nada encima; es lo único que encoge para que el post quepa. Con varios,
+   una tira que se desliza */
+.cj-post>.cj-portadas{flex:0 1 clamp(190px,42vh,380px);min-height:96px}
 .cj-post.abierto>.cj-portadas{flex-shrink:0}
 .cj-post>.cj-portadas[style*="--ar"]{max-height:calc((min(100vw,672px) - 76px) / var(--ar))} /* 76 px: los márgenes y la columna del logo */
 .cj-post>.rec-caja{margin-block:var(--e1)}
@@ -492,7 +494,6 @@ body.ll-con-pastilla .cj-aviso{margin-bottom:12px}
 .cj-portadas.varias .cj-portada.carr-diapo{border-left:0}
 .cj-portadas.varias .cj-portada[data-clase="video"],.cj-portadas.varias .cj-portada[data-clase="html"]{border-left:1px solid var(--line)}
 @media (hover:none){.cj-portadas.varias .carr-flecha{display:none}} /* con el dedo se desliza: nada encima de la imagen */
-.cj-post>.cj-portadas.opciones{flex-basis:clamp(190px,42vh,380px)} /* se elige mirando */
 .cj-portada[data-clase="video"],.cj-portada[data-clase="html"]{box-sizing:border-box;background:var(--panel);border:1px solid var(--line)}
 .cj-portada[data-clase="html"]{border-color:color-mix(in srgb,var(--text) 28%,transparent)} /* en oscuro, --line no se ve */
 .cj-portada video{display:block;width:100%;height:100%;object-fit:contain;background:black}
@@ -578,16 +579,8 @@ body.ll-con-pastilla .cj-post .cj-letra{display:grid} /* en llamada se elige dic
 .cj-post .cj-op.rec,.cj-post .cj-resp.dos .cj-op.rec{padding-right:var(--e5)}
 .cj-post .cj-op .pz-rec{position:absolute;top:50%;right:var(--e3);transform:translateY(-50%)}
 .cj-post .cj-r:not(.sim){min-height:40px;font-weight:500}
-/* la lámina es la de todas las tarjetas (`.pz-lamina`, styles.css); aquí, solo lo que cede de alto en un post que no cabe */
-.cj-post .cj-lamina{flex:0 1 auto;min-height:64px;max-height:200px}
-.cj-post.abierto .cj-lamina{max-height:none;flex-shrink:0}
-/* sin sitio ni para eso: queda solo el enlace */
-.cj-post.muy-apretado:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:var(--e2) var(--e3)}
-.cj-post.muy-apretado:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
-/* un resultado enseña lo que pediste, la imagen y sus botones: lo demás, solo tras «Ver más» */
-.cj-post.tras-boton:not(.abierto) .cj-lamina{flex:none;min-height:0;padding:0;border:0;background:none}
-.cj-post.tras-boton:not(.abierto) .cj-lamina::after{content:none}
-.cj-post.tras-boton:not(.abierto) .cj-lamina>:not(.cj-post-mas){display:none}
+/* el detalle es la lámina de todas las tarjetas (`.pz-lamina`, styles.css): solo con el post desplegado */
+.cj-post:not(.abierto) .cj-lamina{display:none}
 /* los símbolos, en una sola fila */
 .cj-post-pie{flex-wrap:wrap;justify-content:flex-start;gap:var(--e1);margin-left:-11px;padding-right:0} /* el dibujo, a ras del texto: el toque de 44 px sobresale */
 .cj-post-pie>.cj-resp:not(.simbolos){flex:1 0 100%;padding-left:11px}
