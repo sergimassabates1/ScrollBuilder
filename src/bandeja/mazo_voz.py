@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from bandeja import bandeja, i18n
+from bandeja import bandeja, i18n, proyectos
 from bandeja import mazo_plantillas as plantillas
 from bandeja import mazo_preferencias as preferencias
 from bandeja.mazo_tipos import Opcion, Tarjeta, limpia_opcion
@@ -450,7 +450,7 @@ def _extension(store: Store, ahora: datetime) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for fuente in _FUENTES:
         out.update(fuente(store, ahora))
-    return out
+    return bandeja.sin_lo_de(out, proyectos.quitados_del_tablero(store))
 
 
 def fuera_de_la_voz(store: Store, ahora: datetime, en_voz: int) -> int:

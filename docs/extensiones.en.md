@@ -119,7 +119,7 @@ BandejaExt.vista("hola", {
 ```
 
 If your extension already launches board tasks its own way, declare it with `Extension(lanza_tareas=True)`:
-the built-in [automatic tasks](configuracion.en.md#automatic-tasks) do not run and their block in Settings
+the built-in [automatic tasks](configuracion.en.md#automatic-tasks) do not run and their controls in “Live”
 does not appear. And if it already fills in the branch and PR of the tasks, `Extension(sigue_git=True)` turns off the built-in
 [GitHub reading](configuracion.en.md#the-task-shows-its-branch-and-its-pr) and its closing rule.
 

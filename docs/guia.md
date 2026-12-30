@@ -223,7 +223,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
     git. Lo que no está permitido se deniega, sin preguntar. No se cargan tus ajustes de Claude Code
     ni los del repo, ni ganchos, ni otros conectores (MCP) o plugins. No puede escribir en `.git`.
   - **Qué pierdes:** pasar tests o arrancar la app, subir a GitHub, mover tareas del tablero,
-    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan (Ajustes
+    subagentes y skills. Las tareas automáticas no arrancan, se revisan ni se reanudan («En directo»
     dice por qué). Codex y OpenCode no contestan en ningún chat, tampoco en los chats sin proyecto.
     Si la carpeta del proyecto es tu carpeta personal entera (o la contiene), no se lanza nada.
   - **Qué no cierra:** los chats sin proyecto con Claude siguen como estaban (web, adjuntos y
@@ -277,7 +277,7 @@ Léelo antes de instalar: **esta web deja que Claude ejecute órdenes en tu equi
   suscripción. Con `ANTHROPIC_API_KEY` no se lanza.
   Se apaga con `leer_cuota = false` en `config.toml` (reinicia después; no hay interruptor en Ajustes). Apagada, el
   dato solo llega cuando Claude trabaja y caduca a los 15 minutos: sin uno reciente los frenos por cuota no pueden
-  comprobarse y las tareas automáticas **no arrancan** (lo dicen en Ajustes y en la ficha). En la práctica, solo
+  comprobarse y las tareas automáticas **no arrancan** (lo dicen «En directo» y la ficha). En la práctica, solo
   arrancan en los 15 minutos siguientes a que Claude haya trabajado. Lo demás que mira la cuota (limpieza, asesor,
   resúmenes) sigue como si quedara.
 - **En qué se va la suscripción.** La vista «Consumo» (en «Más») reparte la cuota de la semana por modelo, proyecto,
