@@ -108,7 +108,7 @@ a{color:var(--accent)}
 .btn{font-family:var(--font);display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:var(--radio-control);padding:5px 10px;font-size:var(--letra-1);font-weight:500;background:var(--panel);white-space:nowrap}
 .btn:hover{background:var(--hover)}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.btn.pri:hover{filter:brightness(1.07)}
+.btn.pri:hover{background:color-mix(in srgb,var(--accent) 88%,var(--text))}
 .btn.sm{padding:3px 8px;font-size:var(--letra-1)}
 .filters{display:flex;gap:6px;padding:8px 18px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;align-items:center}
 .filters .fl{flex:none;font-size:var(--letra-1);color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
