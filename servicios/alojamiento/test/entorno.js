@@ -24,7 +24,7 @@ export async function entorno(vars = {}, { script = "src/index.js", ...mas } = {
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: await empaquetar(script),
     compatibilityDate: "2026-12-01", d1Databases: { DB: "pruebas" }, r2Buckets: { WEBS: "pruebas" },
-    bindings: { DOMINIO: "sitios.test", ADMIN, PIMIENTA: "pimienta-de-prueba", REGISTRO: "abierto", ABUSO_CORREO: "denuncias@example.com", ...TITULAR, ...vars },
+    bindings: { DOMINIO: "sitios.test", ADMIN, PIMIENTA: "pimienta-de-prueba", REGISTRO: "abierto", ABUSO_CORREO: "denuncias@example.com", ORDENES_CORREO: "ordenes@example.com", ...TITULAR, ...vars },
     ...mas,
   }));
   const db = await mf.getD1Database("DB"), r2 = await mf.getR2Bucket("WEBS");

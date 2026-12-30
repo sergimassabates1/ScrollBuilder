@@ -107,7 +107,7 @@ describe("abuso", () => {
     await limpiar();
     assert.equal(await e.db.prepare("SELECT 1 FROM sitios WHERE nombre = 'sin-acabar'").first(), null);
     assert.equal(await e.objetos(), 3); // dos versiones retiradas y la de Berta
-    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'falsa-tienda'").bind(184 * DIA).run();
+    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'falsa-tienda'").bind(185 * DIA).run();
     await limpiar();
     assert.equal(await e.objetos(), 1);
     assert.equal((await e.web("falsa-tienda")).status, 410); // el nombre sigue retirado
@@ -119,8 +119,8 @@ describe("correos", () => {
   test("una denuncia de una web ya retirada se contesta como retirada: por otra denuncia o por un bloqueo", async () => {
     const enviados = [];
     const { Response } = await import("miniflare");
-    const e = await entorno({ RESEND_CLAVE: "clave-falsa", REMITENTE: "hola@example.com" },
-      { outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
+    const e = await entorno({ REMITENTE: "hola@example.com" },
+      { script: "test/correo-worker.js", outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
     try {
       const cred = await e.instalacion();
       const id = (await e.api(cred, "GET", "/v1/instalacion")).datos.instalacion;
@@ -150,18 +150,19 @@ describe("correos", () => {
     } finally { await e.cerrar(); }
   });
 
-  test("acuse, aviso y decisión salen por Resend cuando hay remitente", async () => {
+  test("acuse, aviso y decisión salen por el correo de Cloudflare, con respuesta al buzón", async () => {
     const enviados = [];
     const { Response } = await import("miniflare");
-    const e = await entorno({ RESEND_CLAVE: "clave-falsa", REMITENTE: "hola@example.com", AVISOS_A: "buzon@example.com" },
-      { outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
+    const e = await entorno({ REMITENTE: "hola@example.com", AVISOS_A: "buzon@example.com" },
+      { script: "test/correo-worker.js", outboundService: async (r) => { enviados.push(await r.json()); return new Response("{}"); } });
     try {
       await e.publicar(await e.instalacion(), "falsa-tienda", { "index.html": "timo" });
       const ref = /<strong>([\w-]{12})<\/strong>/.exec((await e.formulario("/denunciar", DENUNCIA)).texto)[1];
       await e.panel({ accion: "descartar", sitio: "falsa-tienda", denuncia: ref, hechos: "No pide nada", base: "Condiciones de uso" });
       await new Promise((r) => setTimeout(r, 300));
-      assert.deepEqual(enviados.map((m) => m.to[0]).sort(), ["buzon@example.com", "persona@example.com", "persona@example.com"]);
+      assert.deepEqual(enviados.map((m) => m.to).sort(), ["buzon@example.com", "persona@example.com", "persona@example.com"]);
       assert.ok(enviados.some((m) => m.text.includes("No hemos retirado")));
+      assert.ok(enviados.every((m) => m.replyTo === "denuncias@example.com"));
     } finally { await e.cerrar(); }
   });
 });

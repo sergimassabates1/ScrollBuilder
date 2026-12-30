@@ -82,11 +82,51 @@ describe("legal", () => {
     await e.panel({ accion: "retirar", sitio: "guardada", origen: "orden", hechos: "Orden", base: "Norma" });
     assert.ok((await e.panel({ accion: "conservar", sitio: "guardada" })).texto.includes("Se conserva"));
     await e.panel({ accion: "purgar", sitio: "guardada" });
-    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'guardada'").bind(184 * DIA).run();
+    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'guardada'").bind(185 * DIA).run();
     const antes = await e.objetos();
     await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" });
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(await e.objetos(), antes);
+  });
+
+  test("punto de contacto para órdenes, en español e inglés", async () => {
+    const t = await (await e.pedir("api", "/aviso-legal")).text();
+    assert.ok(t.includes("ordenes@example.com") && t.includes('lang="en"'));
+  });
+
+  test("contenido terrorista: no se borra antes, no se descarga y sobrevive a borrar la cuenta", async () => {
+    const otra = await e.instalacion();
+    const id = (await e.api(otra, "GET", "/v1/instalacion")).datos.instalacion;
+    const v = await e.publicar(otra, "orden-web", { "index.html": "x" });
+    const antes = await e.objetos();
+    await e.panel({ accion: "retirar", sitio: "orden-web", categoria: "terrorismo", origen: "orden", hechos: "Orden", base: "Reglamento 2021/784" });
+    assert.equal((await e.api(otra, "GET", `/v1/sitios/orden-web/versiones/${v}/zip`)).status, 403);
+    assert.equal((await e.api(otra, "GET", `/v1/sitios/orden-web/versiones/${v}/ficheros/0`)).status, 403);
+    assert.ok((await e.panel({ accion: "purgar", sitio: "orden-web" })).texto.includes("no se borra antes"));
+    await e.api(otra, "DELETE", "/v1/instalacion");
+    assert.equal((await e.api(otra, "GET", "/v1/instalacion")).status, 401);
+    const dueno = async () => (await e.db.prepare("SELECT instalacion FROM sitios WHERE nombre = 'orden-web'").first()).instalacion;
+    const cuenta = () => e.db.prepare("SELECT 1 FROM instalaciones WHERE id = ?").bind(id).first();
+    const limpiar = async () => { await (await e.mf.getWorker()).scheduled({ cron: "17 3 * * *" }); await new Promise((r) => setTimeout(r, 300)); };
+    await limpiar();
+    assert.deepEqual([await dueno(), await e.objetos()], [id, antes]);
+    assert.ok(await cuenta());
+    await e.db.prepare("UPDATE sitios SET retirada = retirada - ? WHERE nombre = 'orden-web'").bind(185 * DIA).run();
+    await limpiar();
+    assert.deepEqual([await dueno(), await cuenta(), await e.objetos()], [null, null, antes - 1]);
+  });
+
+  test("si la autoridad prohíbe avisar, ni quien publicó ni las visitas ven la retirada", async () => {
+    const otra = await e.instalacion();
+    await e.publicar(otra, "reservada", { "index.html": "x" });
+    await e.panel({ accion: "retirar", sitio: "reservada", origen: "orden", reservar: "1", hechos: "Orden", base: "Norma" });
+    const s = (await e.api(otra, "GET", "/v1/sitios/reservada")).datos;
+    assert.deepEqual([s.estado, s.retirada], ["no_disponible", undefined]);
+    assert.equal((await e.web("reservada")).status, 404);
+    assert.equal((await e.api(otra, "GET", "/v1/instalacion")).datos.sitios[0].estado, "no_disponible");
+    await e.db.prepare("UPDATE sitios SET reserva = ? WHERE nombre = 'reservada'").bind(Date.now() - DIA).run();
+    assert.equal((await e.api(otra, "GET", "/v1/sitios/reservada")).datos.retirada.hechos, "Orden");
+    assert.equal((await e.web("reservada")).status, 410);
   });
 
   test("P8: al borrar la instalación la aceptación se guarda 3 años y después se va", async () => {

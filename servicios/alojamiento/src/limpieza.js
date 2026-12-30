@@ -22,8 +22,9 @@ export async function vaciar(env, marcadas) {
 
 export const purgar = async (env, donde, ...a) => vaciar(env, (await marcar(env.DB, donde, ...a).all()).results);
 
-// Plazos del dictamen legal (SB-661): lo retirado se guarda 6 meses; denuncias y decisiones, 3 años.
-export const RETIRADO_MS = 183 * DIA_MS;
+// Plazos del dictamen legal (SB-661): lo retirado se guarda 6 meses (Reglamento (UE) 2021/784, art. 6; 184 días
+// son los seis meses naturales más largos); denuncias y decisiones, 3 años.
+export const RETIRADO_MS = 184 * DIA_MS;
 const REGISTRO_MS = 1095 * DIA_MS;
 
 export async function limpiar(env, ahora = Date.now()) {
@@ -36,6 +37,10 @@ export async function limpiar(env, ahora = Date.now()) {
   await correr(env.DB, "UPDATE sitios SET version = NULL WHERE estado = 'retirada' AND conservar IS NULL AND retirada < ?", ahora - RETIRADO_MS);
   await purgar(env, "sitio IN (SELECT nombre FROM sitios WHERE estado = 'retirada' AND conservar IS NULL AND retirada < ?)", ahora - RETIRADO_MS);
   await purgar(env, "estado = 'borrando'"); // lo que un fallo dejó a medias
+  // La cuenta borrada que se guardaba por una web retirada se va al vencer su plazo.
+  await correr(env.DB, `DELETE FROM instalaciones WHERE hash LIKE 'borrada:%' AND NOT EXISTS (SELECT 1 FROM sitios
+    WHERE instalacion = instalaciones.id AND estado = 'retirada' AND (conservar IS NOT NULL OR retirada >= ?))`, ahora - RETIRADO_MS);
+  await correr(env.DB, "UPDATE sitios SET instalacion = NULL WHERE instalacion NOT IN (SELECT id FROM instalaciones)");
   await correr(env.DB, "DELETE FROM denuncias WHERE creada < ?", ahora - REGISTRO_MS);
   await correr(env.DB, "DELETE FROM decisiones WHERE actuada < ?", ahora - REGISTRO_MS);
   await correr(env.DB, "DELETE FROM aceptaciones WHERE fin < ?", ahora - REGISTRO_MS);
