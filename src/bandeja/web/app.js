@@ -2736,6 +2736,7 @@
     : "Para preguntar algo suelto. Claude no carga ningún proyecto ni reglas: busca en la web y lee lo que adjuntes, y gasta mucho menos.");
   function pintarNueva() {
     const n = S.chat.nueva;
+    if (n && mantenerRecien(n)) return;
     turnosC.replaceChildren();
     if (!n) {
       cabecera("Chat");
@@ -2781,6 +2782,19 @@
     pintarRecien(n);
   }
 
+  // La app se repinta sola cada poco: con la tarjeta ya puesta se deja donde está (su página no se recarga, el foco no se
+  // pierde y un envío en marcha sigue siendo uno) y solo se pone al día lo de alrededor.
+  const conConversacion = (scope) => misSesiones().some((s) => s.data.scope === scope);
+  let recien = null; // {n, scope, nodo}
+  function mantenerRecien(n) {
+    if (!recien || recien.n !== n || recien.scope !== n.scope || !turnosC.contains(recien.nodo) || zonaComponer.dataset.clave !== "nueva" || conConversacion(n.scope)) return false;
+    const op = zonaComponer.querySelector(".c-opciones");
+    if (op && !op.open && !op.contains(document.activeElement)) op.replaceWith(opcionesChat());
+    pintarAyuda();
+    pintarBarra();
+    return true;
+  }
+
   // Cambia el modelo en el mismo proyecto: cambia el texto; la tarjeta, si está, se queda.
   function retocarTexto(n, vacio) {
     if (!vacio || vacio.querySelector(".pn-tarjeta")) return;
@@ -2791,7 +2805,7 @@
   // Un proyecto creado hablando y aún sin conversaciones: su tarjeta (proyecto-nuevo.js) en el sitio del texto.
   async function pintarRecien(n) {
     const vacio = turnosC.querySelector(":scope>.empty"), scope = n.scope;
-    if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || misSesiones().some((s) => s.data.scope === scope)) return;
+    if (!vacio || n.tarea || n.clave || !scope || !window.SBPN || conConversacion(scope)) return;
     vacio.textContent = ""; // que el texto no asome antes que la tarjeta
     const tarjeta = await window.SBPN.tarjeta(scope, {
       async alEmpezar(mensaje) {
@@ -2805,7 +2819,7 @@
       alContar() { const ta = zonaComponer.querySelector("textarea"); if (ta) ta.focus(); },
     }).catch(() => null);
     if (S.chat.nueva !== n || n.scope !== scope || !vacio.isConnected || vacio.textContent) return;
-    if (tarjeta) vacio.replaceChildren(tarjeta); else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
+    if (tarjeta) { vacio.replaceChildren(tarjeta); recien = { n, scope, nodo: tarjeta }; } else vacio.textContent = textoNueva(scope, n.model || deNivel(n));
   }
 
   // La barra de proyectos, justo encima de la caja (DESIGN.md §5): los que más tokens tienen asignados, «Ver más» y «+».

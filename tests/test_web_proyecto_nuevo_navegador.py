@@ -158,6 +158,38 @@ def test_de_la_pregunta_al_proyecto(
     assert [g["data"]["title"] for g in store.list(objetivos.COLECCION)] == [meta]
 
 
+def test_la_tarjeta_no_se_mueve_al_repintar_ni_envia_dos_veces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, ruta, store, _ = _preparar(tmp_path, monkeypatch, "es")
+    dicho = leido(nombre="Faro", idea="Un boletín", origen="cero", tipo="personal")
+    motor = Borrador(store, cfg, Modelo(store, [dicho]), ruta)
+
+    async def contar() -> None:
+        motor.contar("Faro, un boletín")
+        await motor.esperar()
+
+    asyncio.run(contar())
+    sid = motor.crear()["id"]
+    with servidor(tmp_path, store, Modelo(store, []), registro_de(cfg), cfg=cfg) as url:
+        res = guion(
+            "proyecto_nuevo_navegador.js",
+            url,
+            carpeta_capturas(tmp_path),
+            timeout=90,
+            extra=["390", "light", "es", "recien"],
+        )
+    assert res["errores"] == []
+    # Sin logo, web ni objetivo: el nombre y los dos botones.
+    assert [x for x in res["texto"].split("\n") if x.strip()] == [
+        "Faro",
+        "Empezar por aquí",
+        "Prefiero contarlo yo",
+    ]
+    assert res["quieta"] and res["pedidas"] == 0
+    assert [e["scope"] for e in res["envios"]] == [sid]
+
+
 @pytest.mark.parametrize("ancho", [390, 375])
 def test_creado_a_medias_se_dice_y_se_puede_abrir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ancho: int

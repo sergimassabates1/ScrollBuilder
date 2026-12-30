@@ -703,8 +703,10 @@ class Borrador(Marca):
         doc, sc = self.store.get("scopes", sid), self.cfg.scopes.get(sid)
         if hecho is None or nombre is None or doc is None or sc is None:
             return None
-        guardada = (doc["data"].get("identidad") or {}).get("web")
-        crudo = web_marca.leer(sc.repo, guardada.get("ruta")) if guardada else None
+        identidad = doc["data"].get("identidad")
+        guardada = identidad.get("web") if isinstance(identidad, dict) else None
+        ruta = guardada.get("ruta") if isinstance(guardada, dict) else None
+        crudo = web_marca.leer(sc.repo, ruta) if ruta else None
         metas = [d["data"] for d in self.store.list(objetivos.COLECCION)]
         suyas = [g for g in metas if g.get("scope") == sid and g.get("status") == "activo"]
         primera = min(suyas, key=lambda g: g.get("order") or 0, default=None)

@@ -42,6 +42,40 @@ const [base, carpeta, ancho, tema, idioma, modo] = process.argv.slice(3);
   await p.locator('[data-view="chat"]:visible').first().click();
   if (!movil) await p.mouse.move(900, 500);
   await p.locator("button:visible", { hasText: es ? /^Nueva( conversación)?$/ : /^New( conversation)?$/ }).first().click();
+  if (modo === "recien") { // creado sin marca ni objetivo: la app se repinta sola y la tarjeta no se mueve
+    let pedidas = 0;
+    const envios = [];
+    p.on("request", (r) => {
+      if (r.url().includes("/api/proyecto-nuevo/tarjeta/")) pedidas += 1;
+      if (r.method() === "POST" && new URL(r.url()).pathname === "/api/sesiones") envios.push(r.postDataJSON());
+    });
+    await p.locator(".c-empresas .chip", { hasText: "Faro" }).first().click();
+    await p.waitForSelector(".pn-tarjeta");
+    await foto("3-recien-sin-nada");
+    out.texto = await p.locator(".pn-tarjeta").innerText();
+    await p.focus(".pn-tarjeta .pn-crear");
+    const antes = pedidas;
+    out.quieta = await p.evaluate(async () => {
+      const suya = document.querySelector(".pn-tarjeta"), en = document.activeElement;
+      for (let i = 0; i < 3; i += 1) { window.SBT.render(); await new Promise((r) => setTimeout(r, 100)); }
+      return document.querySelector(".pn-tarjeta") === suya && document.activeElement === en;
+    });
+    out.pedidas = pedidas - antes;
+    // Un repintado con el envío en marcha no deja enviar otra vez.
+    let soltar;
+    const suelto = new Promise((r) => { soltar = r; });
+    await p.route("**/api/sesiones", async (r) => { if (r.request().method() === "POST") await suelto; await r.continue(); });
+    await p.click(".pn-tarjeta .pn-crear");
+    await p.waitForFunction(() => document.querySelector(".pn-tarjeta .pn-crear").disabled);
+    await p.evaluate(() => { window.SBT.render(); document.querySelector(".pn-tarjeta .pn-crear").click(); });
+    await p.waitForTimeout(300);
+    soltar();
+    await p.waitForSelector(".pn-tarjeta", { state: "detached" });
+    out.envios = envios;
+    await b.close();
+    console.log(JSON.stringify(out));
+    return;
+  }
   await p.click(".c-proy-nuevo");
   await p.waitForSelector(".pn-pregunta");
   await p.waitForSelector(".pn-texto");

@@ -157,7 +157,6 @@ button.pn-p-texto{min-height:44px}
 .pn-tarjeta .pn-logo{width:48px;height:48px}
 .pn-tarjeta h1{min-width:0;font-size:var(--letra-4);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
 .pn-t-objetivo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.pn-t-objetivo small{font-size:var(--letra-1);color:var(--muted)}
 .pn-tarjeta .pn-crear{margin:0}
 .pn-tarjeta .pn-enlace{margin-block:calc(-1*var(--e2));align-self:center;text-decoration:underline;text-underline-offset:3px}
 

@@ -856,7 +856,7 @@
       if (!salio) empezar.disabled = false;
     } }, "Empezar por aquí");
     const nodo = h("section", { class: "pn-tarjeta", "aria-label": t.name }, marca,
-      t.objetivo ? h("p", { class: "pn-t-objetivo" }, h("small", {}, "Objetivo"), " ", t.objetivo) : null,
+      t.objetivo ? h("p", { class: "pn-t-objetivo" }, /*tr*/`Objetivo: ${t.objetivo}`) : null,
       espera, empezar, h("button", { class: "pn-enlace", type: "button", onclick: alContar }, "Prefiero contarlo yo"));
     let firma = "";
     const ponerMarca = () => {
