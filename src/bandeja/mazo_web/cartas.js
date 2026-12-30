@@ -685,14 +685,18 @@
       const antes = [...posts.keys()].filter((k) => claves.has(k)).sort((a, b) => (posts.get(a).v.el.compareDocumentPosition(posts.get(b).v.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
       const cambia = String(antes) !== String(cartas.filter((c) => posts.has(c.key)).map((c) => c.key));
       const entran = posts.size > 0 && !!scroll && scroll.scrollTop > 0 && !!V.feedLista.offsetParent && (cambia || cartas.some((c) => !posts.has(c.key)));
-      // Arriba del todo sí empuja a la primera: por un momento no se contesta, que el dedo ya iba hacia la de antes.
+      // Lo que cambia bajo el dedo no se contesta por un momento, que iba hacia la de antes.
       // También a media pantalla: cambian de sitio las que ya estaban o una nueva se cuela por delante de alguna.
       const nueva = (c) => !posts.has(c.key) && !vuelven.includes(c.key);
       const cuela = cartas.findIndex(nueva);
       const empuja = cambia || (cuela >= 0 && (cuela === 0 || cartas.slice(cuela + 1).some((c) => posts.has(c.key))));
-      if (posts.size && !entran && empuja) {
+      // Con el Feed bajado, lo que entra solo por arriba no mueve nada de lo que se ve; lo demás sí, aunque se sujete lo que se lee.
+      const primera = cartas.findIndex((c) => posts.has(c.key));
+      const porArriba = !cambia && primera >= 0 && !cartas.slice(primera).some(nueva);
+      if (posts.size && empuja && !(entran && porArriba)) {
         F.ocupada = true;
-        setTimeout(() => { F.ocupada = false; }, 400);
+        clearTimeout(F.suelta); // dos cambios seguidos: cuenta el último
+        F.suelta = setTimeout(() => { F.ocupada = false; }, 400);
       }
       const foto = salen.length || vuelven.length || entran ? mirarFeed(V) : null;
       let efecto = false;

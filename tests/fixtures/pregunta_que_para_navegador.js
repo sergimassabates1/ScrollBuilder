@@ -7,8 +7,8 @@ const POST = ".cj-post:not(.sale)";
 
 // El proyecto parado arranca y su pregunta baja: mientras se escribe en otra, y justo antes de un toque.
 async function baja(b) {
-  const entrar = async () => {
-    const p = await (await b.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, serviceWorkers: "block" })).newPage();
+  const entrar = async (height = 667) => {
+    const p = await (await b.newContext({ viewport: { width: 375, height }, hasTouch: true, isMobile: true, serviceWorkers: "block" })).newPage();
     p.on("pageerror", (e) => res.errores.push(e.message));
     await p.goto(URL);
     await p.fill("input[name=usuario]", "ana");
@@ -44,7 +44,10 @@ async function baja(b) {
   res.toque = await orden(dos);
   // Con la parada fija arriba, una pregunta nueva se cuela en segundo lugar: el toque que iba a la que estaba ahí no la contesta.
   await marcha(dos, "no");
-  const tres = await entrar();
+  // Con el Feed algo bajado pasa igual: sujetar lo que se lee no sujeta a la de debajo.
+  const tres = await entrar(420);
+  res.bajado = await tres.evaluate(() => { const c = document.querySelector("#content"); c.scrollTop = 40; return c.scrollTop; });
+  await tres.waitForTimeout(400);
   const cuela = tres.evaluate((sel) => new Promise((ok) => {
     const o = new MutationObserver(() => {
       const b = document.querySelector(`${sel}[data-key="c:t-s3"] .cj-resp button`);

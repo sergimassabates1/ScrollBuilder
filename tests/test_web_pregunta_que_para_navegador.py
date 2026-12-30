@@ -153,4 +153,5 @@ def test_al_bajar_no_corta_lo_que_se_escribe_ni_deja_contestar_otra(tmp_path: Pa
         "orden": ["c:t-s2", "c:t-s1"],
     }
     assert res["toque"] == ["c:t-s2", "c:t-s1"]  # las dos siguen: no se ha contestado ninguna
+    assert res["bajado"] > 0
     assert res["colada"] == ["c:t-s1", "c:t-s3", "c:t-s2"]
